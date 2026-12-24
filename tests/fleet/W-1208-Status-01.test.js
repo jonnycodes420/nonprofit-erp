@@ -67,12 +67,12 @@ run(async () => {
 
   // The live page: the standing sentences describe the check, and every card carries its dips.
   // HONEST-12 item 3, through the route: one day of Other connection syncs that stored checks and measured nothing
-  // (40 days back, so no other day of the window is touched), removed again below.
+  // (40 Eastern days back, FIX-89 item 3, so no other day of the window is touched), removed again below.
   const MARK = "HONEST-12 fleet test: nothing to measure.";
   await q(`INSERT INTO status_checks (service, state, detail, checked_at)
-           SELECT 'connections', 'unknown', $1, date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' - INTERVAL '40 days' + (n || ' minutes')::interval
+           SELECT 'connections', 'unknown', $1, (date_trunc('day', NOW() AT TIME ZONE 'America/New_York') - INTERVAL '40 days') AT TIME ZONE 'America/New_York' + (n || ' minutes')::interval
              FROM generate_series(1, 3) n`, [MARK]);
-  const blankDay = (await q(`SELECT TO_CHAR((NOW() AT TIME ZONE 'UTC') - INTERVAL '40 days', 'YYYY-MM-DD') AS d`))[0].d;
+  const blankDay = (await q(`SELECT TO_CHAR((NOW() AT TIME ZONE 'America/New_York') - INTERVAL '40 days', 'YYYY-MM-DD') AS d`))[0].d;
   const s = await api("GET", "/status/summary").finally(() => q(`DELETE FROM status_checks WHERE detail = $1`, [MARK]));
   const blankRow = ((((s.body && s.body.services) || []).find(x => x.key === "connections") || {}).days || []).find(d => d.day === blankDay);
   ok("HONEST-12: /status/summary sends that day's bar as stored, not as 'no checks stored'",

@@ -43,10 +43,12 @@ export function GuessNotes({ u }) {
   const said = (u.dateGuesses || []).filter(g => g.sentence);
   const mixed = (u.dateGuesses || []).map(g => g.mixed).filter(Boolean);
   const tidy = u.tidiedAmounts;
-  if (!said.length && !mixed.length && !tidy) return null;
+  const dateLines = u.dateLines || [];   // FIX-89 item 4: a column called Date that isn't the gift's date
+  if (!said.length && !mixed.length && !tidy && !dateLines.length) return null;
   return (
     <div style={box} data-testid="sheet-guesses">
       <div style={h3}>What Steward tidied or read a particular way</div>
+      {dateLines.map(d => <div key={d.sheet + d.header} style={{ fontSize: 13, marginTop: 4, fontWeight: 600, color: T.brassText }} data-testid="sheet-date-not-used">{d.sentence}</div>)}
       {said.map(g => <div key={g.key} style={{ fontSize: 13, marginTop: 4 }} data-testid="sheet-date-order-said">{g.sentence}</div>)}
       {mixed.map(m => (
         <details key={m.sheet + m.header} style={{ fontSize: 13, marginTop: 6 }} data-testid="sheet-mixed-dates">

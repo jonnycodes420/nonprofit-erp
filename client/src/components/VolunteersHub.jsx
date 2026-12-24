@@ -16,6 +16,7 @@
 //
 // No money is drawn here on purpose: this is the coordinator's screen. Giving
 // is one click away on the person's record, where it is defined.
+import { orgTodayCivil } from "../lib/orgToday";
 import { useState, useEffect, useCallback, useRef } from "react";
 import Papa from "papaparse";
 import { apiFetch, API } from "../api";
@@ -627,7 +628,7 @@ function PersonPanel({ person, isReadOnly, onClose, onChanged, onOpenRecord, onL
                 working. An expiry is a thing to book, not a thing that broke,
                 so "expires in 74 days" says the number. */}
             {view.credentials.length ? view.credentials.map(c => {
-              const todayIso = new Date().toISOString().slice(0, 10);
+              const todayIso = orgTodayCivil();
               const kind = c.kind === "waiver" ? "Waiver" : "Background check";
               if (!c.expires_on) return (
                 <div key={c.id} style={{ fontSize: 13, color: T.ink, lineHeight: 1.8 }}>

@@ -13,15 +13,16 @@ const orgTime = require("../../shared/numbers/orgTime");
 // { started: { count, amount }, stopped: { count, amount } } in dollars, for the org's month starting `monthStart`.
 async function offlineMovement(query, orgId, monthStart, timezone) {
   const [r] = await query(
-    `SELECT COUNT(*) FILTER (WHERE ${orgTime.orgDayWindowSql("pl.created_at", "?", "?", null)})::int AS started_n,
-            COALESCE(SUM(ROUND(${MONTHLY_OF("pl")}, 2)) FILTER (WHERE ${orgTime.orgDayWindowSql("pl.created_at", "?", "?", null)}), 0) AS started_amt,
-            COUNT(*) FILTER (WHERE pl.canceled_at IS NOT NULL AND ${orgTime.orgDayWindowSql("pl.canceled_at", "?", "?", null)})::int AS stopped_n,
-            COALESCE(SUM(ROUND(${MONTHLY_OF("pl")}, 2)) FILTER (WHERE pl.canceled_at IS NOT NULL AND ${orgTime.orgDayWindowSql("pl.canceled_at", "?", "?", null)}), 0) AS stopped_amt
-       FROM offline_recurring_plans pl JOIN donors d ON d.id = pl.donor_id AND d.org_id = pl.org_id AND d.deleted_at IS NULL
+    `SELECT COUNT(*) FILTER (WHERE d.deleted_at IS NULL AND ${orgTime.orgDayWindowSql("pl.created_at", "?", "?", null)})::int AS started_n,
+            COALESCE(SUM(ROUND(${MONTHLY_OF("pl")}, 2)) FILTER (WHERE d.deleted_at IS NULL AND ${orgTime.orgDayWindowSql("pl.created_at", "?", "?", null)}), 0) AS started_amt,
+            COUNT(*) FILTER (WHERE d.deleted_at IS NULL AND pl.canceled_at IS NOT NULL AND ${orgTime.orgDayWindowSql("pl.canceled_at", "?", "?", null)})::int AS stopped_n,
+            COALESCE(SUM(ROUND(${MONTHLY_OF("pl")}, 2)) FILTER (WHERE d.deleted_at IS NULL AND pl.canceled_at IS NOT NULL AND ${orgTime.orgDayWindowSql("pl.canceled_at", "?", "?", null)}), 0) AS stopped_amt,
+            COUNT(*) FILTER (WHERE d.deleted_at IS NOT NULL AND pl.canceled_at IS NOT NULL AND ${orgTime.orgDayWindowSql("pl.canceled_at", "?", "?", null)})::int AS trash_n   -- FIX-89 item 6: left out of both, and said
+       FROM offline_recurring_plans pl JOIN donors d ON d.id = pl.donor_id AND d.org_id = pl.org_id
       WHERE pl.org_id = ?`,
-    [monthStart, timezone, monthStart, timezone, monthStart, timezone, monthStart, timezone, orgId]);
+    [monthStart, timezone, monthStart, timezone, monthStart, timezone, monthStart, timezone, monthStart, timezone, orgId]);
   return { started: { count: Number(r && r.started_n) || 0, amount: Number(r && r.started_amt) || 0 },
-    stopped: { count: Number(r && r.stopped_n) || 0, amount: Number(r && r.stopped_amt) || 0 } };
+    stopped: { count: Number(r && r.stopped_n) || 0, amount: Number(r && r.stopped_amt) || 0 }, trash: Number(r && r.trash_n) || 0 };
 }
 
 // The waterfall's buckets, with this month's offline starts in New and stops in Canceled (voluntary: staff stopped them).

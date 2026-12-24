@@ -543,16 +543,14 @@ function computeInsights(input) {
   // the move leaves them out, and a move that was only about them is not made. Reviewing a row's gift-ness is the books.
   const erasedIds = new Set(people.filter(p => p.erased_at).map(p => p.id));
   // HONEST-15 item 1: ONE GATE, over every move, so a new one is held unless it is named as asking nothing. A move is
-  // made from the people it may ask; a person held for a thank-you who would have had one gets the thank-you instead.
-  ctx.owed = new Set();
+  // made from the people it may ask; a person held for a thank-you gets the thank-you instead. FIX-89 item 5: all of them.
+  // It was only those another move would have asked, so somebody with two gifts and neither thanked had no move at all.
   const waysByLead = new Map(U.flatMap(x => x.ids.map(id => [id, x.ways])));
   for (const make of [...LIBRARY, impactNote, thankFirst]) {
     const kind = MAKER_KIND[make.name];
     if (!kind) throw new Error(`insights: ${make.name} has no kind in MAKER_KIND`);
     const gated = !THANK.NO_ASK_KINDS.has(kind);
     const c = make(gated ? U.filter(x => THANK.allowed(kind, x.hold)) : U, ctx, { gifts, people, units, unitOf });
-    const instead = gated ? make(U.filter(x => x.hold === "thank"), ctx, { gifts, people, units, unitOf }) : null;
-    for (const it of (instead && instead.items) || []) ctx.owed.add(it.unit || it.key);
     if (c && erasedIds.size && c.kind !== "review") c.items = c.items.map(i => Array.isArray(i.ids) && i.ids.some(id => erasedIds.has(id)) ? { ...i, ids: i.ids.filter(id => !erasedIds.has(id)) } : i).filter(i => !Array.isArray(i.ids) || i.ids.length);
     if (c) for (const it of c.items) fitHow(it, waysByLead.get(it.lead));
     if (c && c.items.length) cards.push(finishCard(c, ctx));
@@ -1183,9 +1181,9 @@ function impactNote(U, ctx) {
     why: THANK.NOTE_WHY, cardFacts: [["days", String(MAY_ASK.SECOND_ASK_DAYS)]], items,
     does: [{ action: "draft", label: "Draft a note" }, { action: "task", label: "Create tasks" }, { action: "group", label: "Make a group" }] };
 }
-// The thank-you that stands where a move would have asked (ctx.owed, filled by the gate).
+// The thank-you: everyone the gate holds for one (hold "thank"), whether or not another move would have asked them today.
 function thankFirst(U, ctx) {
-  const items = U.filter(x => reachable(x) && ctx.owed.has(x.key) && x.waiting.length).map(x => {
+  const items = U.filter(x => reachable(x) && x.hold === "thank" && x.waiting.length).map(x => {
     const g = x.waiting[0], giver = x.unit.people.find(p => p.id === g.donor_id);
     const w = THANK.thankWords({ since: g.waiting_since || null, greet: hello({ name: giver.name, unit: { people: [giver] } }), whose: x.unit.people.length > 1 ? giver.name : null,
       gifts: x.waiting.map(v => ({ id: v.id, donorId: v.donor_id, cents: v.waiting_cents ?? v.amount_cents, date: v.date })) });
@@ -1263,6 +1261,7 @@ function actionFor(kind, how) {
   if (kind === "planned") return "coffee";
   return how && how.channel === "Call" ? "calls" : "draft";
 }
+const personsIn = moves => moves.reduce((n, m) => n + (m.ids || [m.lead]).length, 0);   // FIX-89: people, where a tab's count is moves
 function buildDeck(cards, cap = DECK_CAP) {
   const byUnit = new Map();
   let order = 0;
@@ -1311,7 +1310,7 @@ function buildDeck(cards, cap = DECK_CAP) {
     t.moves.sort(t.key === "grow" ? byGrow : (a, b) => b.cents - a.cents || a.n - b.n);
     const count = t.moves.length;
     const cents = t.moves.reduce((n, m) => n + (m.cents || 0), 0);
-    out.push({ key: t.key, label: t.label, count, cents: t.key === "planned" ? null : cents, people: t.key === "planned" ? count : null,
+    out.push({ key: t.key, label: t.label, count, persons: personsIn(t.moves), cents: t.key === "planned" ? null : cents, people: t.key === "planned" ? count : null,
       atStake: t.key === "planned" ? plural(count, "person", "people") : money(cents),
       ...(t.key === "grow" ? { split: growSplit(t.moves.filter(m => m.kind === "second_gift").length, count) } : {}),
       moves: t.moves.slice(0, cap).map(({ value, n, ...m }) => m) });
@@ -1370,6 +1369,7 @@ function withDrift(deck, rows, { asOf, gone = new Set(), cap = DECK_CAP } = {}) 
   if (added.length) {
     keep.moves = [...keep.moves, ...added].sort((a, b) => b.cents - a.cents).slice(0, cap);
     keep.count += added.length;
+    keep.persons = (keep.persons || 0) + personsIn(added);
     keep.cents = (keep.cents || 0) + added.reduce((n, m) => n + m.cents, 0);
     keep.atStake = money(keep.cents);
   }
@@ -1429,6 +1429,7 @@ function withEventGuests(deck, events, { asOf, gone = new Set(), cap = DECK_CAP 
   if (!added.length) return { ...deck, tabs };
   grow.moves = [...grow.moves, ...added].sort(byGrow).slice(0, cap);
   grow.count += added.length;
+    grow.persons = (grow.persons || 0) + personsIn(added);
   grow.split = growSplit(grow.split ? grow.split.secondGifts : grow.moves.filter(m => m.kind === "second_gift").length, grow.count);
   return { ...deck, tabs, open: deck.open };
 }

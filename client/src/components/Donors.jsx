@@ -3,7 +3,6 @@ import PopulationCount from "./PopulationCount";   // DEFINE-1: the Re-engage co
 import { viewMatches } from "../lib/viewEdited";   // FLOWS-20
 import { onceById } from "../lib/pages";   // FIX-66 item 6: a list shows each person once
 import { useListFilters, anyFilterOn, listQuery } from "../lib/listFilters";
-import { givingStrengthOf } from "../../../shared/givingStrength.js";   // LIST-6 item 1   // LIST-6: one filter object, read from the address
 import { useProfileReads, openProfileReads } from "../lib/profileReads";   // LOAD-1
 import { useState, useEffect, useMemo, useRef, Component, lazy, Suspense } from "react";
 import { GrantImport } from "./GrantImport";
@@ -22,7 +21,7 @@ import { emailHint } from "../../../shared/contactCheck.js";
 import { useAuth } from "../main";
 import UpgradeModal from "./UpgradeModal";
 import { LogTouchPicker } from "./donors/LogTouchPicker";   // EDIT-2: one person, or many
-import { T, activeMark, fmtFull, daysDiff, askClaude, STAGES, contactGap, Card, AIBtn, AIPanel, PageTitle, Modal, Spin } from "./shared";
+import { T, activeMark, fmtFull, askClaude, STAGES, contactGap, Card, PageTitle, Modal, Spin } from "./shared";
 import { offerUndo } from "./EditHistory";
 import { useStewardTold } from "../lib/stewardTold";
 import { ADDS_PEOPLE } from "../lib/changes";   // QUICKADD-1: the writes that add people
@@ -30,8 +29,6 @@ import { useLive } from "../lib/liveRead";   // FRESH-2: every list and count re
 import RecordGiftDialog from "./gifts/RecordGiftDialog";   // QUICKADD-1: Record a gift, with + New person
 import { LogConversationModal } from "./LogConversation";
 import { makeT, capitalize } from "../../../shared/vocabulary";   // HONEST-12 item 1: the org's word for its givers
-import { guardSuggestion, dropLog, plainText } from "../../../shared/suggestionGuard.js";
-import { composeNextMove } from "../../../shared/nextMove.js";
 // SHELVED — voice capture works but unproven adoption assumption, revisit
 // later. Code intact, re-enable by uncommenting (see showVoiceMemo state,
 // profile button, and modal render below, and add `VoiceMemoModal` back to
@@ -81,6 +78,7 @@ function SpreadsheetImport(props) { return <Suspense fallback={null}><Spreadshee
 // link has it preloaded by app.html (scripts/prerender.mjs PAGE_CHUNKS). Until
 // it is in, the profile says what it says while a record loads.
 const ErasedProfileCode = lazy(() => retryImport(() => import("./profile/ErasedProfile")).then(m => ({ default: m.ErasedProfile })));   // SAFE-7: its own small chunk
+const CallList = lazy(() => retryImport(() => import("./CallList")));   // FIX-89 item 1
 const DonorProfileCode = lazy(() => retryImport(() => import("./DonorProfile")).then(m => ({ default: m.DonorProfile })));
 const PROFILE_CODE_LOADING = <div data-testid="person-loading" role="status" aria-live="polite" style={{padding:"40px 24px",textAlign:"center",color:T.ink3,fontSize:14}}>Loading this person…</div>;
 // SAFE-7 items 2 and 6: an erased record shows the erasure, never the controls. One flag, at the one door every profile opens through.
@@ -193,7 +191,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // as if Steward had drafted it, with no way to try again. Failures live in
   // their own map, keyed the same way, and the panel offers a retry.
   const[aiErr,setAiErr]=useState({});
-  const[callList,setCallList]=useState("");const[callLoading,setCallLoading]=useState(false);
+  const[callsOpen,setCallsOpen]=useState(false);   // FIX-89 item 1: the Call List, Steward's own (components/CallList.jsx)
   const[showAdd,setShowAdd]=useState(()=>hasDraft("add-donor","none"));const[showImport,setShowImport]=useState(false);const[showGiftImport,setShowGiftImport]=useState(false);const[showCombinedImport,setShowCombinedImport]=useState(false);const[showMerge,setShowMerge]=useState(false);const[toolsOpen,setToolsOpen]=useState(false);const[showHours,setShowHours]=useState(false);const[showGrantImport,setShowGrantImport]=useState(false);const[showOldReports,setShowOldReports]=useState(false);const[showHistory,setShowHistory]=useState(false);const[showSheetImport,setShowSheetImport]=useState(false);const[droppedFile,setDroppedFile]=useState(null);
   // HONEST-9 item 5: the Import & tools menu closes on Esc wherever the focus is, and its toggle stays above its backdrop.
   useEffect(()=>{if(!toolsOpen)return undefined;const k=e=>{if(e.key==="Escape")setToolsOpen(false);};document.addEventListener("keydown",k);return()=>document.removeEventListener("keydown",k);},[toolsOpen]);
@@ -546,7 +544,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       nextmove:`Donor: ${donor.name} | Stage: ${stage.label} | Last logged conversation: ${gap.phrase} | Total: ${fmtFull(donor.total)} (${donor.gifts} gifts) | Last: ${fmtFull(donor.lastAmount)} on ${donor.lastGift}\nNotes: ${donor.notes||"none"}\nOrg: ${data.org.name}, ${data.org.mission}\nRecent touchpoints: ${donor.interactions?.slice(0,3).map(i=>`${i.date}: ${i.type} - ${i.note}`).join("; ")||"none"}\n\nReply with JSON only, in this shape: {"when": "...", "say": "...", "for": "..."}. Each value is ONE short plain sentence she could say out loud, using only the facts above: "when" says when and how to reach out, "say" says what to tell them, "for" says what the gift would be for. Start each with a verb or with "It", never with a label.`,
       outreach:`Write an outreach strategy for ${donor.name} (${stage.label} stage).\nTotal: ${fmtFull(donor.total)}, last gift ${fmtFull(donor.lastAmount)} on ${donor.lastGift||"no date on record"}.\nLast logged conversation: ${gap.phrase}.\nNotes: ${donor.notes}\nOrg: ${data.org.mission}${threadCtx}\n\nBest channel, talking points, suggested ask amount, personal hook.`,
       email:`Write a personalized email to ${donor.name} (${stage.label} stage).\nLast gift: ${fmtFull(donor.lastAmount)} on ${donor.lastGift}. Notes: ${donor.notes}\nOrg: ${data.org.name}.${threadCtx}\n\nWarm, specific, 150 words max.`,
-      callscript:`Phone call script for ${donor.name} (${stage.label}).\nContext: ${donor.notes}\nLast gift: ${fmtFull(donor.lastAmount)}\n\nOpening, 2 listening questions, impact hook, soft ask.`,
+      callscript:`Phone call script for ${donor.name} (${stage.label}).\nContext: ${donor.notes}\nLast gift: ${fmtFull(donor.lastAmount)} on ${donor.lastGift||"no date on record"}\n\nOpening, 2 listening questions, impact hook, soft ask.`,
     };
     // A failed stream is said in the panel and the spinner stops. It used to
     // throw out of an async handler: an unhandled rejection on every profile
@@ -586,11 +584,14 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       // shows what survived; when nothing survives it shows nothing at all,
       // rather than a sentence about Steward's own plumbing.
       let out;
+      // FIX-89: the checker loads when a suggestion is asked for, not with the page (page-budget).
       if(type==="nextmove"){
+        const { composeNextMove }=await import("../../../shared/nextMove.js"); 
         const c=composeNextMove(full,record);
         if(c.log)console.info(c.log);
         out=c.text;
       } else {
+        const { guardSuggestion, dropLog, plainText }=await import("../../../shared/suggestionGuard.js");
         const g=guardSuggestion(full,record);
         if(g.dropped)console.info(dropLog(g.dropped,g.reasons));
         out=g.kept.map(k=>plainText(k.text)).join(" ");
@@ -750,16 +751,6 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       setSelected(null);
       offerUndo({message:r.sentence,undoAction:async()=>{const x=await apiFetch(`/donors/${id}/unarchive`,{method:"POST",body:"{}"});setDirReloadKey(k=>k+1);return x;}},"person");
     }catch(e){setPlanBlock(b=>b&&{...b,err:errorMessage(e,"That did not save.")});}
-  };
-
-  const generateCallList=async()=>{
-    setCallLoading(true);setCallList("");
-    const everyone=orgPeople||await allPeople({signal:leaveSignal()}).catch(e=>isAbort(e)?null:[]);   // SCALE-2: loaded for this, not on sign-in
-    if(!everyone){setCallLoading(false);return;}   // COMMS-SPEED-1: Donors was left before the list came
-    await askClaude(`You are a chief development officer. Be tactical. Max 200 words.`,
-      `Prioritized call list for this week:\n${everyone.map(d=>`${d.name} [${d.stage||"cultivate"}]: ${daysDiff(d.lastTouchpoint||d.lastGift)}d since contact, ${fmtFull(d.lastAmount)} last gift, giving strength ${givingStrengthOf(d)??"none (no gifts on file)"}, notes: ${d.notes}`).join("\n")}`,
-      chunk=>setCallList(chunk));
-    setCallLoading(false);
   };
 
   const[newDonorAssignee,setNewDonorAssignee]=useState("");
@@ -941,7 +932,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
             </button>
           ))}
         </div>
-        {data?.org?.capabilities?.ai&&<AIBtn onClick={generateCallList} loading={callLoading} label="✦ Call List"/>}
+        <button data-testid="call-list-open" aria-expanded={callsOpen} onClick={()=>setCallsOpen(o=>!o)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",color:T.ink2,fontSize:13,fontWeight:700,cursor:"pointer"}}>Call List</button>
         {/* BUILD-81 Part 5 — logging a conversation is the primary act (it IS
             creating the follow-up); above the fold at 1440 and 390. */}
         <button onClick={()=>setConvoPickerOpen(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.gold500,border:"none",borderRadius:10,padding:"10px 14px",color:T.onBrass,fontSize:13,fontWeight:800,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>Log a touch</button>
@@ -995,7 +986,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       {/* LIST-6 item 5: the whole-org views have no filter bar of their own; they read the list's (above). */}
       {wholeOrgView&&view!=="reengage"&&<FilteredChip count={reFilterN} onClear={clearFilters}/>}
 
-      {(callLoading||callList)&&<AIPanel text={callList} onClose={()=>setCallList("")}/>}
+      {callsOpen&&<Suspense fallback={null}><CallList onOpen={selectDonor} onClose={()=>setCallsOpen(false)}/></Suspense>}
 
       {/* FIX-66 item 5: the shared form wrapper: Reload and Back ask, and a draft comes back (lib/formDraft.js) */}
       {showAdd&&<LeaveGuarded data-draft="add-donor" data-draft-person="none" onClose={()=>{setShowAdd(false);setAddToast(null);}}>{leaveAdd=><Card style={{gap:10,display:"flex",flexDirection:"column"}}>

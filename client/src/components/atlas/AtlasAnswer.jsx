@@ -98,6 +98,8 @@ export default function AtlasAnswer({ line, onGo, onAsk, busy }) {
       {a.type === "why" && a.totalCents > 0 && <div data-testid="atlas-why-total" title={a.definition} style={{ fontSize: 13, color: T.ink, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
         {a.more > 0 ? `These ${a.people.length}: ${a.total} ${a.stakeWord || "at stake"}` : `Together: ${a.total} ${a.stakeWord || "at stake"}`}</div>}
       {footer}
+      {/* FIX-89 item 6: one gift or all their gifts, and the other reading one press away */}
+      {(a.choices || []).length > 0 && choices(a.choices)}
       {err && <div role="alert" style={quiet}>{err}</div>}
     </div>
   );

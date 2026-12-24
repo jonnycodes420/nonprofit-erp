@@ -67,7 +67,7 @@ async function orgFacts(orgId, role) {
     query(`SELECT provider, display_name, status, last_synced_at, last_error FROM giving_sources WHERE org_id=? ORDER BY created_at`, [orgId]),
     query(`SELECT vendor, status, last_sent_at, last_error FROM bookkeeping_connections WHERE org_id=?`, [orgId]).catch(() => []),
     query(`SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]),
-    query(`SELECT name, TO_CHAR(committed_at, 'YYYY-MM-DD') AS committed_on, rows_in, gifts_created, donors_created, rows_set_aside, rows_errored
+    query(`SELECT name, ${require("../shared/numbers/orgTime").orgDayTextSql("committed_at", "imports.org_id")} AS committed_on, rows_in, gifts_created, donors_created, rows_set_aside, rows_errored
              FROM imports WHERE org_id=? AND COALESCE(shape,'') <> 'source' ORDER BY committed_at DESC NULLS LAST LIMIT 3`, [orgId]),
     query(`SELECT (SELECT COUNT(*)::int FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL) AS donors,
                   (SELECT COUNT(*)::int FROM gifts WHERE org_id=?) AS gifts`, [orgId, orgId]),

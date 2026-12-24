@@ -239,7 +239,7 @@ app.put("/grants/:id", requireAuth, checkWriteAccess, require("../forms/refuse")
 
   // Grant closed/rejected → follow-up task in 6 months
   if ((status === 'closed' || status === 'rejected') && prevStatus !== status) {
-    const sixMonths = new Date(Date.now() + 180*24*60*60*1000).toISOString().slice(0, 10);
+    const sixMonths = require("../../shared/numbers/orgTime").addDays(orgToday(await orgTz(orgId)), 180);
     await run(
       "INSERT INTO tasks (id,org_id,title,priority,done,due,created_by,created_by_name) VALUES (?,?,?,'medium',0,?,?,?)",
       [newId("t"), orgId, `Follow up with ${funder} re: next cycle`, sixMonths, actor(req).id, actor(req).name]
@@ -1359,7 +1359,7 @@ app.get("/grants/:id/manual-match", requireAuth, wrap(async (req, res) => {
   const rows = await query("SELECT id, funder, program, amount, status FROM grants WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!rows.length) return res.status(404).json({ error: "Grant not found" });
   const g = rows[0];
-  const cutoff = new Date(Date.now() - 180 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const cutoff = require("../../shared/numbers/orgTime").addDays(orgToday(await orgTz(req.user.orgId)), -180);
   const funder = String(g.funder || "").trim().toLowerCase();
   const amt = parseFloat(g.amount) || 0;
   const matches = await query(

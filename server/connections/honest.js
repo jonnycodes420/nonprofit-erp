@@ -46,6 +46,7 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   // HONEST-4 item 1: each card's proof (its last real activity, what moved in 30 days), from its own rows.
   const PF = require("./proof"), CF = require("./cardFacts");
   const act = await PF.realActivity(deps.query, orgId);
+  const EM = require("./everMoved"), ever = await EM.everMoved(deps.query, orgId);   // FIX-89 item 2
   const xero = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "xero" && !c.heldForOrg && c.sends !== false) ? await BF.xeroFacts(deps.query, orgId, org) : null;
   // The one Stripe card is two halves: its last activity is the later of the two.
   const hist = body.cards.map(c => c.historySourceId).find(Boolean);
@@ -68,16 +69,20 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
     }
     const isQbo = card.kind === "bookkeeping" && card.provider === "quickbooks";
     const books = isQbo ? qbo : card.provider === "xero" ? xero : null;
+    card.movedBefore = EM.movedBefore(card, ever, books);
+    // every sentence on the card that says it, wherever it was written (shared/connections.js)
+    if (card.movedBefore) for (const [at, k] of [[card, "sentence"], [card, "rhythmSentence"], [card.rhythm, "sentence"]])
+      if (at && at[k]) at[k] = String(at[k]).replace("Nothing has come through it yet.", "No gift on file came through it.");
     card.removedWords = PF.removedWords(act[card.id] || null);   // FIX-86 item 3
     card.flow = flowOf(card, { today, books, demo, oauthReady, tz });
-    card.reasons = CK.reasonsOf(card, { demo, oauthReady, now, books, autoSync: isQbo ? org && org.qbo_auto_sync === true : books ? books.autoSync : null });
+    card.reasons = CK.reasonsOf(card, { tz, demo, oauthReady, now, books, autoSync: isQbo ? org && org.qbo_auto_sync === true : books ? books.autoSync : null });
     if (isQbo && skipChecks) Object.defineProperty(card, "_qbo", { value: qbo, enumerable: false });
     if (books && !isQbo && skipChecks) Object.defineProperty(card, "_qbo", { value: books, enumerable: false });
     card.checks = checks[card.id] || [];
     card.proof = PF.proofOf(card, { demo, act: act[card.id] || null, tz });
     card.example = !!(card.proof && card.proof.example);
     if (card.example && card.flow) card.flow = { ...card.flow, example: true };
-    card.badge = CK.badgeOf(card, { reasons: card.reasons, checks: card.checks, now, example: card.example });
+    card.badge = CK.badgeOf(card, { tz, reasons: card.reasons, checks: card.checks, now, example: card.example });
     // CONNECT-5 item 6: the one card shape, and its words on the badge every screen draws.
     card.shape = CF.cardShape(card, { act: act[card.id] || null, stamp: at => PF.stampWords(at, tz), waiting: books ? books.pendingCount : 0 });
     if (!card.example && card.badge && card.badge.state !== "file" && card.badge.state !== "unavailable") {

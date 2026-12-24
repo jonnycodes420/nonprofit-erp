@@ -319,6 +319,10 @@ const mock = http.createServer((req, res) => {
   const hist = off6.find(p => p.key === "history") || {};
   ok("§6 history not read says what it's for and what's missing without it, never that something is wrong", hist.connected === false && /gifts Stripe took before Steward/.test(hist.sentence || "") && /missing here/.test(hist.sentence || "") && !/not connected/i.test(hist.sentence || ""), hist);
   await q(`UPDATE giving_sources SET status='active' WHERE id=$1`, [SRC]);
+  // FIX-89 item 2: true if anything ever came through, with its donor in the Trash and with the Trash emptied.
+  await require("./lib/fix89Checks").connection({ ok, card: async () => (((await api("GET", "/connections", tok)).body || {}).cards || []).find(c => c.id === "own_stripe") || {},
+    del: () => q(`UPDATE donors SET deleted_at=NOW() WHERE id IN (SELECT DISTINCT donor_id FROM gifts WHERE org_id=$1 AND (giving_source_id IS NOT NULL OR stripe_payment_id IS NOT NULL))`, [ORG]),
+    purge: () => api("POST", "/donors/purge-trash", tok, { confirm: "empty" }) });
   ok("§6 nothing was mailed outside the sink", MAIL.every(b => /flows15\.invalid/.test(b)), MAIL.length);
 
   await q(`DELETE FROM campaign_recipients WHERE org_id=$1`, [ORG]).catch(() => {});

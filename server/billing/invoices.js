@@ -16,11 +16,11 @@ const SAID = {
   failed: "Steward couldn't reach Stripe for your invoices just now. Try again in a minute.",
 };
 
-function shape(inv) {
+function shape(inv, org = null) {
   return {
     id: inv.id,
     number: inv.number || null,
-    date: inv.created ? new Date(inv.created * 1000).toISOString().slice(0, 10) : null,
+    date: inv.created ? require("../../shared/numbers/orgTime").orgDayOf(new Date(inv.created * 1000), org) : null,
     amountCents: Number(inv.total != null ? inv.total : inv.amount_due) || 0,
     currency: String(inv.currency || "usd").toUpperCase(),
     status: inv.status || null,            // paid, open, void, uncollectible, draft
@@ -34,11 +34,11 @@ function mount(app, ctx) {
   app.get("/billing/invoices", requireAuth, requireAdmin, wrap(async (req, res) => {
     if (!billingStripe) return res.json({ invoices: [], sentence: SAID.off });
     const col = billingCustomerColumn();
-    const [org] = await query(`SELECT ${col} AS customer_id, stripe_subscription_id FROM orgs WHERE id=?`, [req.user.orgId]);
+    const [org] = await query(`SELECT ${col} AS customer_id, stripe_subscription_id, timezone FROM orgs WHERE id=?`, [req.user.orgId]);
     if (!org || !org.customer_id) return res.json({ invoices: [], sentence: org && !org.stripe_subscription_id ? SAID.manual : SAID.none });
     try {
       const list = await billingStripe.invoices.list({ customer: org.customer_id, limit: 24 });
-      const invoices = (list && list.data || []).filter(i => i.status !== "draft").map(shape);
+      const invoices = (list && list.data || []).filter(i => i.status !== "draft").map(i => shape(i, org));
       res.json({ invoices, sentence: invoices.length ? null : SAID.none });
     } catch (e) {
       console.error("[billing] invoices:", e && e.code, String(e && e.message || e).slice(0, 160));

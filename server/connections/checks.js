@@ -80,7 +80,8 @@ function ready() {
 
 // ── WHAT STOPS IT WORKING TODAY ────────────────────────────────────────────
 const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
-const monDay = at => { const d = new Date(at); return isNaN(d) ? "" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }); };
+// FIX-89 item 3: the org's day; a check run at 8 PM Eastern was "checked" the next day.
+const monDay = (at, tz) => { const d = new Date(at); return isNaN(d) ? "" : d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: OT.normalizeTimezone(tz) }); };
 
 /**
  * @param card   a card from buildConnectionCards, with its flow
@@ -112,7 +113,7 @@ function reasonsOf(card, facts = {}) {
     if (card.credentialHeld !== false && !facts.demo) {
       const at = card.lastSyncedAt ? new Date(card.lastSyncedAt).getTime() : null;
       if (!at) r.push("never read");
-      else if (now - at > DAY_MS) r.push(`not read since ${monDay(card.lastSyncedAt)}`);
+      else if (now - at > DAY_MS) r.push(`not read since ${monDay(card.lastSyncedAt, facts.tz)}`);
     }
   }
   return [...new Set(r)];
@@ -133,7 +134,7 @@ const storable = reasons => (reasons || []).filter(r => !LIVE_ONLY.has(String(r)
 
 // ── THE ONE BADGE ──────────────────────────────────────────────────────────
 // `checks` are this card's newest runs, newest first ({ at, ok, reasons, counts }).
-function badgeOf(card, { reasons = [], checks = [], now = null, example = false } = {}) {
+function badgeOf(card, { tz = null, reasons = [], checks = [], now = null, example = false } = {}) {
   const t = now ? new Date(now).getTime() : Date.now();
   const out = (state, reason = null) => ({ state, label: LABEL[state], reason, definition: DEFINITION[state],
     words: reason ? `${LABEL[state]} · ${reason}` : LABEL[state], live: state === "connected" || state === "attention" });
@@ -150,7 +151,7 @@ function badgeOf(card, { reasons = [], checks = [], now = null, example = false 
   const N = require("./checkNow");
   if (!last) return { ...out("attention", "not checked yet"), next: N.nextStep(card) };
   const at = new Date(last.at).getTime();
-  if (!(t - at <= DAY_MS)) return { ...out("attention", `not checked since ${monDay(last.at)}`), next: N.nextStep(card, { day: monDay(last.at) }) };
+  if (!(t - at <= DAY_MS)) return { ...out("attention", `not checked since ${monDay(last.at, tz)}`), next: N.nextStep(card, { day: monDay(last.at, tz) }) };
   // CONNECT-5: a reason about when it was last read is answered by a read since that check. Constant Contact said "not
   // read since Dec 8" beside "Last read Dec 16, 12:14 AM": the first was yesterday's check, the second was this morning.
   const readSince = card.lastSyncedAt && new Date(card.lastSyncedAt).getTime() > at;
@@ -171,7 +172,7 @@ function countsOf(card, facts = {}) {
   return c;
 }
 // One line for the panel: "Nov 27 · 24 gifts seen in 30 days, 9 this week · passed"
-function checkSentence(chk) {
+function checkSentence(chk, tz) {
   const n = chk.counts || {}, parts = [];
   if (n.seen != null) parts.push(`${n.seen.toLocaleString("en-US")} seen in 30 days`);
   if (n.updated != null) parts.push(`${n.updated.toLocaleString("en-US")} records updated on the last read`);
@@ -179,7 +180,7 @@ function checkSentence(chk) {
   if (n.sent != null) parts.push(`${n.sent.toLocaleString("en-US")} sent in 30 days`);
   if (n.waiting != null) parts.push(`${n.waiting.toLocaleString("en-US")} waiting`);
   const verdict = chk.ok ? "passed" : `needs attention (${(chk.reasons || []).join(", ") || "failed"})`;
-  return `${monDay(chk.at)} · ${parts.length ? parts.join(", ") + " · " : ""}${verdict}`;
+  return `${monDay(chk.at, tz)} · ${parts.length ? parts.join(", ") + " · " : ""}${verdict}`;
 }
 
 // HONEST-5 item 2 (the fleet: "nothing in 69 days" in the history beside "70 days" on the card). A check
@@ -219,7 +220,7 @@ async function recentChecks(query, orgId, per = 3, { now = null } = {}) {
     const chk = { at: checkedAt, ok: r.ok === true || (stored.length > 0 && kept.length === 0),
       reasons: kept.map(x => liveReason(String(x), { checkedAt, tz, today })),
       counts: r.counts && typeof r.counts === "object" ? r.counts : {} };
-    chk.sentence = checkSentence(chk);
+    chk.sentence = checkSentence(chk, tz);
     (by[r.card_key] = by[r.card_key] || []).push(chk);
   }
   return by;

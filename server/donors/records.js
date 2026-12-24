@@ -437,6 +437,7 @@ async function purgePeople(orgId, ids) {
   const whereAny = (t, c) => { const w = (REF_SHAPE[`${t}.${c}`] || {}).where; return `${c} = ANY(?)${w ? ` AND ${w}` : ""}`; };
   return withTransaction(async (client) => {
     const children = {}, unlinked = {};
+    await require("../connections/everMoved").markBeforePurge(runTx, client, orgId, ids);   // FIX-89 item 2
     // 1. Rows that stay, unlinked.
     for (const [t, c] of MERGE_REFS) {
       if (!PURGE_KEEP_ROW.has(`${t}.${c}`)) continue;

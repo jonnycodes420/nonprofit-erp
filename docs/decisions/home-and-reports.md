@@ -4,6 +4,9 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
 
 ## Rules
 
+- **Home's five account for everybody (FIX-89).** `server/insights/fiveAccount.js`: five, done, set aside, waiting and the
+  rest always add up to everyone, and the rest are named with why (three or fewer) or counted. Somebody waiting for a
+  thank-you always has a move. The Call List (`callList.js`) reads the same moves and never lists a do-not-call.
 - **SYBUNT holds nobody from LYBUNT (FIX-67, 18 Dec 2026).** `shared/numbers/bunt.js`: SYBUNT is a gift before the
   prior year and none in the prior year or this one, in the report, its header, the group page and the Groups starter
   (which differs from the report only by who may be asked). A LYBUNT or SYBUNT sentence on a screen counted in calendar

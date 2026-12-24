@@ -232,7 +232,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // person is in the Trash; the gift was deleted) was found by nothing. Its own whole number finds it, and it says
   // which it is. Never for somebody erased, whoever's name the statement carries.
   if (rcNo) {
-    T.receipts = `SELECT rc.id, rc.receipt_number, rc.type, rc.tax_year, rc.amount, LEFT(rc.created_at::text, 10) AS day, rc.donor_id, d.name AS donor_name,
+    T.receipts = `SELECT rc.id, rc.receipt_number, rc.type, rc.tax_year, rc.amount, ${require("../shared/numbers/orgTime").orgDayTextSql("rc.created_at", "rc.org_id")} AS day, rc.donor_id, d.name AS donor_name,
               (d.deleted_at IS NOT NULL) AS in_trash, ${RECEIPT_STATE("rc", "g")} AS state
          FROM ${BY_NUMBER} rc JOIN donors d ON d.id = rc.donor_id AND d.org_id = rc.org_id AND ${NOT_ERASED("d")}
          LEFT JOIN gifts g ON g.id = rc.gift_id AND g.org_id = rc.org_id

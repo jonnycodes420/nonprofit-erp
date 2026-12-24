@@ -147,6 +147,7 @@ module.exports = [
       const qs = S.allQuestions({ sections: typeof sv.sections === "string" ? JSON.parse(sv.sections) : sv.sections });
       const q = p.question ? qs.find(x => x.id === p.question) : null;
       if (p.question && !q) return [];
+      const { orgDayOf } = require("../../shared/numbers/orgTime"), [org] = await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]);
       const rows = await query(
         `SELECT r.id, r.anonymous, r.answers, r.submitted_at, r.donor_id, COALESCE(d.name, r.respondent_name) AS person
            FROM survey_responses r LEFT JOIN donors d ON d.id = r.donor_id AND d.org_id = r.org_id
@@ -163,7 +164,7 @@ module.exports = [
         const ans = q ? (Array.isArray(a[q.id]) ? a[q.id].join(", ") : String(a[q.id])) : null;
         out.push({ id: r.id, type: "survey_response", donor_id: r.anonymous ? null : r.donor_id,
           name: r.anonymous ? "Anonymous" : (r.person || "Not matched to a record"),
-          date: new Date(r.submitted_at).toISOString().slice(0, 10), amount: null, detail: ans });
+          date: orgDayOf(new Date(r.submitted_at), org), amount: null, detail: ans });
       }
       return out;
     },

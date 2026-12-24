@@ -37,7 +37,7 @@ async function openItems(query, orgId, donorId, { today = null, first = "They", 
   const stageWord = Object.fromEntries(P.PROPOSAL_STAGES.map(s => [s.key, s.label]));
   const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]).catch(() => []);
   const since = await require("../../shared/numbers/stewardStart").stewardStart(query, orgId, require("../../shared/numbers/orgTime").normalizeTimezone(o && o.timezone)).catch(() => null);
-  const day = today || new Date().toISOString().slice(0, 10);
+  const day = today || require("../../shared/numbers/orgTime").orgToday(o);
   const [asks, unthanked, coming] = await Promise.all([
     query(`SELECT o.id, COALESCE(NULLIF(o.name, ''), f.name) AS purpose, f.name AS fund, o.target_amount, o.proposal_stage,
                   TO_CHAR(o.expected_close, 'YYYY-MM-DD') AS due

@@ -33,7 +33,7 @@ run(async () => {
 
   const del = await api("DELETE", `/gifts/${G}`, tok);
   const after = await plan();
-  ok("its gift deleted: the plan says what was charged and that the gift was removed", del.status === 200 && /^Charged \$15(\.00)? on .+ That gift was removed, so it is in no total\.$/.test(after.removedLine || ""), { del: del.status, after });
+  ok("its gift deleted: the plan says what was charged and that the gift was removed", del.status === 200 && /^Charged \$15(\.00)? on .+ That gift was removed, so it is in no giving total\.$/.test(after.removedLine || ""), { del: del.status, after });
   const back = await api("POST", `/gifts/${G}/restore`, tok).then(r => (r.status === 404 ? api("POST", `/deleted-records/${del.body && del.body.undoId}/restore`, tok) : r));
   ok("the gift put back: the line goes", back.status === 200 && !(await plan()).removedLine, { back: back.status, body: back.body, line: (await plan()).removedLine });
 });

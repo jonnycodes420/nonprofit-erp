@@ -76,15 +76,18 @@ function answerOf(reply, ctx, { question, scoped }) {
   const out = list ? (list.left || []) : [];
   const leftOut = out.length ? `Left out ${people(out.reduce((n, x) => n + x.count, 0))}: ${out.map(x => `${x.count} ${x.why}`).join(", ")}.` : null;
   const who = shown.map(id => ctx.people.get(id));
-  const th = list && list.threshold ? require("../../../shared/numbers/threshold").said(list.threshold) : null;   // ATLAS-27 item 2
+  const TH = require("../../../shared/numbers/threshold"), th = list && list.threshold ? TH.said(list.threshold) : null;   // ATLAS-27 item 2
+  // FIX-89 item 6: one gift or all of them, said, with the other reading one press away. With dates named it is their total in them.
+  const windowed = !!list && (list.filters || []).some(f => f.field === "gave");
+  const meant = list && list.threshold && !windowed && !ask.length ? TH.meant(list.threshold, list.threshold.measure, { more: (list.filters || []).length > 1 }) : null;
   const basis0 = peopleBasis({ today: ctx.today, lifetime: rows.some(r => r.life), windows: [...new Set(who.filter(p => p.inWindow && p.windowSaid).map(p => p.windowSaid))], several: rows.some(r => r.records > 1) })
     || (amounts.size && !figures.length ? recordBasis(ctx.today) : null);
-  const basis = [th, basis0].filter(Boolean).join(" ") || null;
+  const basis = [meant && meant.said, th, basis0].filter(Boolean).join(" ") || null;
   if (!rows.length && !figures.length && !ask.length && !loosen.length && !leftOut && !basis) return null;
   const ids = list && list.ids.length ? [...new Set([...shown, ...list.ids])] : shown;
   const h = rows.length ? headOf(sentence, question) : null, head = h && h < count ? h : null;
   if (head && rows.length > head) rows.length = head;
-  return { type: "agent", question, count, ...(head ? { head } : {}), more: Math.max(0, count - rows.length), people: rows, ids, figures, choices: ask.length ? ask : loosen, leftOut, basis,
+  return { type: "agent", question, count, ...(head ? { head } : {}), more: Math.max(0, count - rows.length), people: rows, ids, figures, choices: ask.length ? ask : loosen.length || !meant ? loosen : [meant.other], leftOut, basis,
     reason: list ? (list.said || []).join("; ") : "", asked: list ? { filters: list.filters || null, purpose: list.purpose || null } : null };
 }
 
