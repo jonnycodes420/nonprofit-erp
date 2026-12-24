@@ -17,10 +17,11 @@
 "use strict";
 const { storedCentsOr0 } = require("../money/cents");
 const SAME = require("./sameName");   // ATLAS-19 item 2
+const TH = require("../../shared/numbers/threshold");
 const usd = c => require("../money/cents").formatCentsPlain(Math.round(c || 0));
 const tidy = s => String(s || "").toLowerCase().replace(/[’']/g, "'").replace(/[?.!]+\s*$/, "").replace(/\s+/g, " ").trim();
 
-const WHO = "(?:which|what|who|list|show(?: me)?|find|give me|how many)\\s+(?:of\\s+)?(?:our\\s+|the\\s+|my\\s+|all\\s+)?(?:donors?|people|supporters|givers|funders|folks)?";
+const WHO = "(?:which|what|who|list|show(?: me)?|find|give me|how many)\\s+(?:of\\s+)?(?:our\\s+|the\\s+|my\\s+|all\\s+)?(?:donors?|people|supporters|givers|funders|folks|everyone|everybody|anyone)?";
 const AMT = "\\$?\\s?([\\d,]+(?:\\.\\d{1,2})?|a|one)\\s?(k|thousand|grand)?(?:\\s+dollars)?";   // ATLAS-19 item 5: "a grand", "5k"
 const MORE = "(more than|over|above|greater than|in excess of|upwards of|at least|no less than)";
 const GAVE = "(?:(?:have|has|had)\\s+)?(?:ever\\s+)?(?:gave|given|give|donated|contributed)(?:\\s+us)?";
@@ -42,7 +43,10 @@ function amountOf(n, k) {
   return Math.round(v * (k ? 1000 : 1) * 100);
 }
 
+// FIX-89 item 6: "in one gift" after the amount is the other question, and it is answered (the Donors list's largest gift).
+const IN_ONE = /\s*,?\s*\bin (?:a|one)(?: single)? (?:gift|donation)$/;
 function readThreshold(t) {
+  if (IN_ONE.test(t)) { const st = readThreshold(t.replace(IN_ONE, "")); return st && { ...st, measure: "one_gift", words: t }; }
   if (ONE_GIFT.test(t)) return null;
   for (const [i, re] of THRESHOLD.entries()) {
     const m = re.exec(t);
@@ -113,16 +117,38 @@ const where = (cents, inclusive) => ({ conditions: [{ field: "lifetime", op: "gt
 const filterWords = (cents, inclusive) => inclusive ? `lifetime giving of ${usd(cents)} or more` : `lifetime giving over ${usd(cents)}`;
 const SHOWN = 10;
 
+// Who gave that much in one gift: the Donors list's Largest gift filter, each person's largest gift and its date.
+async function oneGift(st, { get, query, orgId }) {
+  const th = { cents: st.cents, strict: !st.inclusive }, meant = TH.meant(th, "one_gift");
+  const w = encodeURIComponent(JSON.stringify({ conditions: [{ field: "largest_gift", op: "gte", value: (st.inclusive ? st.cents : st.cents + 1) / 100 }] }));
+  const r = await get(`/donors?where=${w}&sort=lifetime&dir=desc&limit=500`);
+  const list = r.status < 300 && r.body && Array.isArray(r.body.donors) ? r.body.donors : null;
+  if (!list) return { line: "I couldn't read the Donors page just now, so I won't guess. Filter it by Largest gift to see them." };
+  const said = `${st.inclusive ? "at least" : "more than"} ${usd(st.cents)} in one gift`;
+  if (!list.length) return { line: `Nobody gave ${said}. ${meant.said}`, link: { tab: "people" }, answer: { type: "choices", options: [meant.other] } };
+  const total = Number(r.body.total != null ? r.body.total : list.length), big = await require("../../shared/numbers/largestGift").largestGifts(query, orgId, list.map(d => d.id));
+  const DD = await import("../../shared/displayDate.js");
+  const g = await SAME.collapse(list.map(d => ({ donorId: d.id, name: d.name, cents: (big.get(d.id) || {}).cents || 0, day: (big.get(d.id) || {}).date || null })), get, { query, orgId });
+  const whole = list.length >= total, n = whole ? g.rows.length : total;
+  const people = g.rows.slice().sort((a, b) => b.cents - a.cents).map(x => ({ ...x, reason: [`Largest gift ${usd(x.cents)}${x.day ? ` on ${DD.displayDate(x.day)}` : ""}`, SAME.filedAs(x)].filter(Boolean).join(" · ") }));
+  const shown = people.slice(0, SHOWN), head = `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"} gave ${said}`;
+  return { line: `${head}: ${shown.slice(0, 3).map(x => `${x.name} (${usd(x.cents)})`).join(", ")}${n > 3 ? `, and ${n - 3} more` : ""}. ${meant.said} ${TH.said(th)}`, link: { tab: "people" },
+    answer: { type: "list", unit: "people", count: n, more: Math.max(0, n - shown.length), people: shown, ids: people.map(x => x.donorId), offset: 0, choices: [meant.other], filter: said, countSentence: `${head}.`,
+      definition: `The Donors list's Largest gift filter: each person's largest single gift, not refunded in full. ${TH.said(th)}` } };
+}
+
 async function run(st, { get, query, orgId }) {
   const db = { query, orgId };   // ATLAS-24 item 3: one name and one email are one person (sameName.identical)
+  if (st.mode === "threshold" && st.measure === "one_gift") return oneGift(st, { get, query, orgId });
   if (st.mode === "threshold") {
+    const meant = TH.meant({ cents: st.cents, strict: !st.inclusive }, "gave_total");
     const w = encodeURIComponent(JSON.stringify(where(st.cents, st.inclusive)));
     const r = await get(`/donors?where=${w}&sort=lifetime&dir=desc&limit=500`);
     const list = r.status < 300 && r.body && Array.isArray(r.body.donors) ? r.body.donors : null;
     if (!list) return { line: "I couldn't read the Donors page just now, so I won't guess. Filter it by Lifetime to see them." };
     const total = Number(r.body.total != null ? r.body.total : list.length) || 0;
     const fw = filterWords(st.cents, st.inclusive);
-    if (!total) return { line: `No one has ${fw}. That is the Donors page's Lifetime filter, one row per person; a single gift that size is a different question.`, link: { tab: "people" } };
+    if (!total) return { line: `No one has ${fw}. That is the Donors page's Lifetime filter, one row per person. ${meant.said}`, link: { tab: "people" }, answer: { type: "choices", options: [meant.other] } };
     // ATLAS-19 item 2: Data Health's likely duplicates are one person here, said once, and the count says so.
     const g = await SAME.collapse(list.map(d => ({ donorId: d.id, name: d.name, cents: storedCentsOr0(d.total_giving) })), get, db);
     const people = g.rows.map(x => ({ ...x, reason: [`Lifetime ${usd(x.cents)}`, SAME.filedAs(x)].filter(Boolean).join(" · "), lifetime: `Lifetime ${usd(x.cents)}` }));
@@ -135,9 +161,9 @@ async function run(st, { get, query, orgId }) {
       ? `${total.toLocaleString("en-US")} records have ${fw}, the Donors page's Lifetime filter. They are ${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}: some of them look like the same person filed more than once (${SAME.filedSentence(people)}), so each is listed once`
       : `${total.toLocaleString("en-US")} ${total === 1 ? "person has" : "people have"} ${fw}, ${g.grouped && !doubled && whole ? "counted once each" : "one row per record"}, the Donors page's Lifetime filter`;
     return {
-      line: `${head}: ${names}${n > 3 ? `, and ${n - 3} more` : ""}. People and organizations are counted alike; a single gift that size is a different question.`,
+      line: `${head}: ${names}${n > 3 ? `, and ${n - 3} more` : ""}. ${meant.said} People and organizations are counted alike.`,
       link: { tab: "people" },
-      answer: { type: "list", unit: "people", count: n, more: Math.max(0, n - shown.length), people: shown, ids: people.map(x => x.donorId), offset: 0,
+      answer: { type: "list", unit: "people", count: n, more: Math.max(0, n - shown.length), people: shown, ids: people.map(x => x.donorId), offset: 0, choices: [meant.other],
         filter: fw, countSentence: doubled && whole ? `${n.toLocaleString("en-US")} ${n === 1 ? "person has" : "people have"} ${fw}, filed as ${total.toLocaleString("en-US")} records.` : `${total.toLocaleString("en-US")} ${total === 1 ? "person has" : "people have"} ${fw}.`,
         definition: `People with ${fw}: the profile's Lifetime (imported totals plus every gift since, refunds taken off). Records that look like one person (one name and one email, or a pair in Data Health) are listed once, at the record's own Lifetime.` },
     };

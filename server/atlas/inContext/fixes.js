@@ -189,7 +189,7 @@ async function recurring(c) {
   const person = await personOnScreenOrNamed(every ? { ...c, screen: {} } : c);
   if (!person && every) return null;
   if (!person) return { line: "Whose monthly gift? Open their record, or say their name." };
-  const [s] = await c.query(`SELECT id, status, interval, ROUND(COALESCE(amount, 0) * 100)::bigint AS cents, LEFT(current_period_end::text, 10) AS period_end
+  const [s] = await c.query(`SELECT id, status, interval, ROUND(COALESCE(amount, 0) * 100)::bigint AS cents, ${require("../../../shared/numbers/orgTime").orgDayTextSql("current_period_end", "recurring_subscriptions.org_id")} AS period_end
        FROM recurring_subscriptions WHERE org_id=? AND donor_id=? ORDER BY created_at DESC LIMIT 1`, [c.orgId, person.id]);
   if (!s) return { line: `${person.name} has no recurring gift in Steward.` };
   const failing = ["past_due", "unpaid", "failed", "incomplete", "incomplete_expired"].includes(String(s.status));

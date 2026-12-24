@@ -20,8 +20,8 @@ const removedByPlan = (orgId, planIds) => RC.removedByPlan(query, orgId, planIds
 function removedLine(r, { offline = false } = {}) {
   if (!r || !r.count) return null;
   const verb = offline ? "Paid" : "Charged";
-  if (r.count === 1) return `${verb} ${usd(r.cents)}${r.day && DD ? ` on ${DD.displayDate(r.day)}` : ""}. That gift was removed, so it is in no total.`;
-  return `${verb} ${usd(r.cents)} in ${r.count} payments whose gifts were removed, so they are in no total.`;
+  if (r.count === 1) return `${verb} ${usd(r.cents)}${r.day && DD ? ` on ${DD.displayDate(r.day)}` : ""}. That gift was removed, so it is in no giving total.`;
+  return `${verb} ${usd(r.cents)} in ${r.count} payments whose gifts were removed, so they are in no giving total.`;
 }
 
 const parts = {};

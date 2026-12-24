@@ -21,14 +21,16 @@ export const STATE_WORDS = {
 /**
  * @param f.connected  a person has set it up
  * @param f.last       { at, count, words } the last thing that really moved, or null
+ * @param f.before     something came through it once, whether or not it is still on file (FIX-89 item 2): a gift removed
+ *                     since, a payout, a charge. Then it never says "nothing has moved yet".
  * @param f.stopped    something stops it today
  * @param f.step       { label } the one step that starts it, or null
  * @param f.sentence   the card's own sentence: what is missing, or how it is going
  */
-export function shapeOf({ connected, last = null, stopped = false, step = null, sentence = "", questions = 0, disconnect = null }) {
+export function shapeOf({ connected, last = null, before = false, stopped = false, step = null, sentence = "", questions = 0, disconnect = null }) {
   const had = !!(last && last.at);
   const state = !connected ? "not_set_up" : had && !stopped ? "moving" : "set_up";
-  const w = STATE_WORDS[state === "set_up" && had ? "stopped" : state];
+  const w = STATE_WORDS[state === "set_up" && (had || before) ? "stopped" : state];
   return { state, label: w.label, definition: w.definition, sentence, step: state === "moving" ? null : step,
     last: connected && had ? last : null, questions: Number(questions) || 0, disconnect: connected ? disconnect : null };
 }

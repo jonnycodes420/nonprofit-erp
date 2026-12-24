@@ -7,7 +7,7 @@ const { SOURCES } = require("../figures/registry");
 const { toLivePerson } = require("../../shared/numbers/booksGifts"), { factRowSql } = require("../../shared/numbers/refundFacts");
 
 const payer = s => `COALESCE((SELECT customer_name FROM bookkeeping_customers b WHERE b.org_id = ${s}.org_id AND b.vendor = ${s}.vendor AND b.realm_id = ${s}.realm_id AND b.customer_id = ${s}.customer_id LIMIT 1), 'A donor')`;
-const sent = (table, key, where) => `SELECT s.id, 'sent to quickbooks' AS type, NULL AS donor_id, ${payer("s")} AS name, LEFT(s.synced_at::text, 10) AS date,
+const sent = (table, key, where) => `SELECT s.id, 'sent to quickbooks' AS type, NULL AS donor_id, ${payer("s")} AS name, ${require("../../shared/numbers/orgTime").orgDayTextSql("s.synced_at", "s.org_id")} AS date,
     ROUND(s.amount_cents::numeric / 100, 2) AS amount, CONCAT_WS(' ', s.txn_type, s.qbo_id) AS detail FROM ${table} s WHERE s.org_id = ? AND s.status = 'synced' AND ${key} = ?${where}`;
 const SQL = {
   fact: factRowSql,

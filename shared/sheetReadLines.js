@@ -302,3 +302,22 @@ export function peopleSheetGiftsOf(tables, giftTables) {
   if (!amt || !PEOPLE_MONEY_HDR_RE.test(hnorm(amt.header))) return null;
   return { sheet: one.sheet, header: amt.header, sentence: `There is no gift sheet in this file, so the ${amt.header} column is read as one gift for each person.` };
 }
+
+// FIX-89 item 4 · A COLUMN CALLED DATE THAT IS NOT THE GIFTS' DATE SAYS SO BEFORE THE IMPORT. One sentence for each column
+// whose header names a date, on a sheet of gifts, that is not the date those gifts are recorded with.
+const CALLED_DATE = /\b(date|datetime|when|given on|received on)\b/i;
+const NOT_A_GIFT_DATE = /\b(birth|dob|born|anniversary|due|event|start|end|expir\w*|renew\w*|updated|modified|joined|member|deceased|ack\w*|thank\w*|letter|receipt|deposit\w*|post(ed|ing)?|batch|pledge)\b/i;
+export function dateColumnLines(tables) {
+  const out = [];
+  for (const t of tables) {
+    if (t.kind !== "gifts") continue;
+    const used = t.cols.find(c => c.role === "date");
+    for (const c of t.cols) {
+      if (c.role === "date" || c.role === "ignore" || !CALLED_DATE.test(c.header || "") || NOT_A_GIFT_DATE.test(c.header)) continue;
+      const seen = (c.profile.sample || []).slice(0, 2).map(v => `"${v}"`).join(", ");
+      out.push({ sheet: t.sheet, header: c.header, used: used ? used.header : null,
+        sentence: `The column "${c.header}" is not used as the gift's date${seen ? ` (it says ${seen})` : ""}. ${used ? `Each gift is dated from "${used.header}".` : "These gifts would come in with no date. If it is the gift's date, choose Date for it under Columns."}` });
+    }
+  }
+  return out;
+}

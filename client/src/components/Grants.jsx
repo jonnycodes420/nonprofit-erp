@@ -6,7 +6,7 @@ import { orgTodayCivil } from "../lib/orgToday";   // MOPUP-1: pre-filled dates 
 import { useAuth } from "../main";
 import { DeadlinesView, GrantDeadlinesPanel } from "./GrantDeadlines";
 import { GrantDocuments } from "./GrantDocuments";
-import { T, activeMark, fmt, fmtFull, daysUntil, SC, askClaude, Spin, Pill, Card, SectionLabel, AIBtn, AIPanel, PageTitle, EmptyState, TouchpointTimeline, interactive, Modal } from "./shared";
+import { T, activeMark, fmt, fmtFull, daysUntil, SC, askProse, Spin, Pill, Card, SectionLabel, AIBtn, AIPanel, PageTitle, EmptyState, TouchpointTimeline, interactive, Modal } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
 import { removalPlan, confirmOpts, offerRemovalUndo } from "../lib/removeThrough";   // TRASH-1
 import { RecordLink, useUrlWriter } from "./RecordLink";
@@ -127,12 +127,12 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
     const key=`${grant.id}_${type}`;setLoadingKey(key);setAiMap(p=>({...p,[key]:""}));
     const sys=`You are an expert nonprofit grant writer and strategist. Specific, tactical. Max 250 words.`;
     const prompts={
-      analyze:`Analyze grant fit for ${grant.funder} / ${grant.program}.\nAsk: ${fmtFull(grant.amount)} | Status: ${grant.status} | Deadline: ${grant.deadline}\nDescription: ${grant.description||"not set"}\nRequirements: ${grant.requirements||"not set"}\nHistory: ${(grant.history||[]).join(", ")||"none"}\nOrg: ${org?.name}, ${org?.mission}\n\nProvide:\n**Fit Score:** X/10 with 1-sentence reason\n**Key Requirements:** top 3 things the funder wants\n**Recommended Next Steps:** 3 specific actions with timing\n**Risk Flags:** anything that could disqualify us`,
+      analyze:`Analyze grant fit for ${grant.funder} / ${grant.program}.\nAsk: ${fmtFull(grant.amount)} | Status: ${grant.status} | Deadline: ${grant.deadline}\nDescription: ${grant.description||"not set"}\nRequirements: ${grant.requirements||"not set"}\nHistory: ${(grant.history||[]).join(", ")||"none"}\nOrg: ${org?.name}, ${org?.mission}\n\nProvide, each on its own line and in words, with no score:\nFit: whether this fits, and why\nKey requirements: what the funder wants\nNext steps: what to do next\nRisks: anything that could disqualify us`,
       strategy:`Grant strategy for ${grant.funder} / ${grant.program}.\nAmount: ${fmtFull(grant.amount)} | Status: ${grant.status} | Deadline: ${grant.deadline}\nOfficer: ${grant.officer}\nNotes: ${grant.notes}\nHistory: ${(grant.history||[]).join(", ")}\nOrg: ${org?.name}, ${org?.mission}\n\nProvide: key narrative angle, what funder cares about, red flags, 3 specific things to include.`,
       loi:`Write a compelling Letter of Inquiry for ${grant.funder}.\nProgram: ${grant.program} | Ask: ${fmtFull(grant.amount)}\nOrg: ${org?.name}, ${org?.mission}\n\nWrite a 3-paragraph LOI: hook, program fit, ask.`,
       report:`Grant report outline for ${grant.funder}.\nProgram: ${grant.program} | Amount: ${fmtFull(grant.amount)} | Due: ${grant.reportDue}\nNotes: ${grant.notes}\nOrg mission: ${org?.mission}\n\nProvide: section headers, 3 key metrics to feature, narrative arc, what to emphasize.`,
     };
-    await askClaude(sys,prompts[type],chunk=>setAiMap(p=>({...p,[key]:chunk})));
+    const said=await askProse(sys,prompts[type]);setAiMap(p=>({...p,[key]:said}));
     setLoadingKey(null);
   };
 
@@ -408,6 +408,8 @@ function GrantProfile({grant,onClose,onUpdate,onDelete,isAdmin,org,isReadOnly=fa
 // Statuses still being pursued — the only ones where a deadline carries
 // urgency. Awarded/active/closed grants' application deadlines have passed by
 // definition, so they never show "Overdue" (the BUILD-33 honest-overdue rule).
+// FIX-89 item 1: funders a model names are its general knowledge, not a record, and the panel says so before the names.
+const FROM_THE_MODEL = "These names come from AI, not from your records or a list of funders. Check that each one exists and is open before you spend time on it.";
 const GRANT_ACTIONABLE = new Set(["prospecting","researching","loi","invited","applied","submitted","draft","pending"]);
 
 // Finance entity-routing FIX (2026-08-04) — award-side double-count guard.
@@ -516,11 +518,11 @@ export function Grants({data,setData,isReadOnly=false,initialGrantId,initialSect
 
   const findProspects=async()=>{
     setProspectLoading(true); setProspectAI("");
-    await askClaude(
-      `You are a nonprofit grant research expert. Be specific. Max 200 words.`,
-      `Suggest 4 new grant prospects for this org.\nOrg: ${data.org.name}\nMission: ${data.org.mission}\nPrograms: ${data.org.programs.join(", ")}\nCurrent funders: ${data.grants.map(g=>g.funder).join(", ")}\nLocation: New York City\n\nFor each prospect give: funder name, program name, estimated range, why it fits, and one specific alignment point.`,
-      chunk=>setProspectAI(chunk)
+    const said=await askProse(
+      `You are a nonprofit grant research expert. Be specific. Max 200 words. Do not state award amounts or deadlines.`,
+      `Suggest 4 new grant prospects for this org.\nOrg: ${data.org.name}\nMission: ${data.org.mission}\nPrograms: ${data.org.programs.join(", ")}\nCurrent funders: ${data.grants.map(g=>g.funder).join(", ")}\n\nFor each prospect give: funder name, program name, why it fits, and one specific alignment point.`
     );
+    setProspectAI(`${FROM_THE_MODEL}\n\n${said}`);
     setProspectLoading(false);
   };
 
@@ -631,15 +633,13 @@ Current funders: ${activeGrants}
 Board: ${data.board.map(b=>b.employer).filter(Boolean).join(", ")||"various"}
 
 For each grant, provide:
-**[Rank]. [Funder Name], [Program Name]**
-Typical award: $[X]–$[Y]
-Alignment score: [X]/10
-Why you qualify: [2 sentences specific to this org]
+[Funder Name], [Program Name]
+Why you may qualify: [sentences specific to this org]
 Next step: [concrete action]
 
-Focus on grants under $200K that match this org's size and mission. Include a mix of: private foundations, corporate foundations, and government programs. Be specific, name real programs.`;
+Do not state award amounts, deadlines or scores. Focus on grants that match this org's size and mission. Include a mix of: private foundations, corporate foundations, and government programs. Be specific, name real programs.`;
 
-    await askClaude(sys, msg, chunk=>setResults(chunk));
+    setResults(`${FROM_THE_MODEL}\n\n${await askProse(sys, msg)}`);
     setLoading(false);
   };
 
@@ -663,7 +663,7 @@ Focus on grants under $200K that match this org's size and mission. Include a mi
     </Card>
 
     {(loading||results)&&<Card style={{background:T.gold50,border:"1px solid "+T.hair,borderLeft:"3px solid "+T.gold500}}>
-      <div style={{fontSize:11,fontWeight:700,color:T.brassText,marginBottom:14}}>✦ Grant Matches, Ranked by Alignment</div>
+      <div style={{fontSize:11,fontWeight:700,color:T.brassText,marginBottom:14}}>✦ Grant ideas to check</div>
       {loading&&!results&&<div style={{display:"flex",alignItems:"center",gap:10,color:T.ink3,fontSize:13}}><Spin dark/>Analyzing your org and searching grant landscape…</div>}
       {results&&<div style={{fontSize:13,color:T.ink,lineHeight:1.85,whiteSpace:"pre-wrap"}}>{results}</div>}
     </Card>}

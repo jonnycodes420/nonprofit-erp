@@ -7,10 +7,13 @@
 // day of the 90 was checked; otherwise "Working now", with the stretch nobody checked named
 // ("no checks were stored Sep 3 to Nov 10") and the services with nothing to measure said as such.
 // Each service also carries its own longest unchecked stretch, for its card. Pure: the caller passes
-// the window's last day (UTC, as the bars are cut).
+// the window's last day (Eastern, as the bars are cut).
 "use strict";
 
 const WINDOW_DAYS = 90;
+// FIX-89 item 3: the page's clock is Eastern ("Last checked … ET") and its bars were cut in UTC, so from 7 PM it drew a bar for tomorrow.
+const STATUS_TZ = "America/New_York";
+const { orgToday } = require("../../shared/numbers/orgTime");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const dayAdd = (day, n) => new Date(Date.parse(day + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 const words = (day, lastDay) => {
@@ -43,7 +46,7 @@ const stretchWords = (g, lastDay) => (g.from === g.to ? words(g.from, lastDay) :
 
 // HONEST-8 item 1: the window's days from the first stored check on. Staging's checks began Nov 11 and prod's Oct 1;
 // the days before are "before checks began", never a stretch in which checks stopped.
-const dayOf = at => { const t = at ? new Date(at) : null; return t && !isNaN(t) ? t.toISOString().slice(0, 10) : null; };
+const dayOf = at => { const t = at ? new Date(at) : null; return t && !isNaN(t) ? orgToday({ timezone: STATUS_TZ }, t) : null; };
 function checkedWindow(lastDay, firstAt) {
   const first = dayOf(firstAt);
   return windowDays(lastDay).filter(d => !first || d >= first);
@@ -83,7 +86,7 @@ function silentOf(service, now) {
   if (!Number.isFinite(from) || now - from <= SILENT_MS) return null;
   const days = Math.max(1, Math.floor((now - from) / 864e5));
   // HONEST-7 item 5: the day it went quiet, so a page read twelve hours apart shows why N is the same number.
-  const since = MON[new Date(from).getUTCMonth()] + " " + new Date(from).getUTCDate();
+  const since = words(dayOf(from), dayOf(from));
   return { days, since, words: `Silent for ${days} ${days === 1 ? "day" : "days"}`, measuredEver: Number.isFinite(last) };
 }
 // Marks each silent service in place (state "silent", `silent`), and answers how many were.
@@ -146,4 +149,4 @@ function statusHeading(services, open, lastDay, { heartbeat } = {}) {
 }
 
 module.exports = { statusHeading, silentOf, markSilent, SILENT_MS, serviceGapSentence, gapsOf, windowDays, WINDOW_DAYS,
-  heartbeatOf, HEARTBEAT_MS, checkedWindow, firstOfAll };
+  heartbeatOf, HEARTBEAT_MS, checkedWindow, firstOfAll, STATUS_TZ, dayOf };

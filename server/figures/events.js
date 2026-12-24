@@ -98,7 +98,7 @@ module.exports = [
     params: { vpage: "id:required" },
     sentence: () => "Each time somebody sent this page's sign-up form, with the shift they picked or that they asked to hear about the next one.",
     sql: (orgId, p) => ({
-      sql: `SELECT ps.id, 'signup' AS type, ps.person_id AS donor_id, d.name, LEFT(ps.created_at::text, 10) AS date, NULL::numeric AS amount,
+      sql: `SELECT ps.id, 'signup' AS type, ps.person_id AS donor_id, d.name, ${require("../../shared/numbers/orgTime").orgDayTextSql("ps.created_at", "ps.org_id")} AS date, NULL::numeric AS amount,
                    COALESCE(CASE WHEN su.status = 'waitlisted' THEN 'Waiting list: ' ELSE '' END || COALESCE(sl.name, o.name) || ', ' || sl.date, 'Wants to hear about the next one') AS detail
               FROM volunteer_page_signups ps JOIN donors d ON d.id = ps.person_id AND d.org_id = ps.org_id
               LEFT JOIN volunteer_signups su ON su.id = ps.signup_id

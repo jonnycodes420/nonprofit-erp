@@ -27,7 +27,7 @@ function mount(ctx) {
 const { query, wrap, requireAuth, checkWriteAccess, withTransaction, withAdvisoryLock, queryTx, runTx, actor, staffWho, lastName } = ctx;
 const app = routers.r1;
 const DH = () => require("../../routes/dataHealth");
-const fmtDay = d => new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+const fmtDay = (d, org) => new Date(d).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: require("../../shared/numbers/orgTime").normalizeTimezone(org && org.timezone) });
 
 // The person, if they are in this org and theirs to see (ACCESS-2); else the same 404 as nobody.
 async function personOf(req) {
@@ -43,12 +43,13 @@ app.get("/donors/:id/merged-from", requireAuth, wrap(async (req, res) => {
     `SELECT id, merged_name, kept_name, created_at FROM donor_merges
       WHERE org_id = ? AND kept_id = ? AND undone_at IS NULL ORDER BY created_at DESC LIMIT 1`, [orgId, String(req.params.id)]);
   if (!m) return res.json({ merge: null });
+  const [org] = await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]);
   const days = DH().UNDO_DAYS;
   const canSplit = Date.now() - new Date(m.created_at).getTime() <= days * DAY_MS;
-  res.json({ merge: { id: m.id, mergedName: m.merged_name, keptName: m.kept_name, mergedOn: new Date(m.created_at).toISOString().slice(0, 10), canSplit,
+  res.json({ merge: { id: m.id, mergedName: m.merged_name, keptName: m.kept_name, mergedOn: require("../../shared/numbers/orgTime").orgDayOf(new Date(m.created_at), org), canSplit,
     sentence: canSplit
-      ? `This record was merged from two people (${m.merged_name} on ${fmtDay(m.created_at)}). Split them back into a household? Each gets back their own email, phone, photo and gifts.`
-      : `This record was merged from two people (${m.merged_name} on ${fmtDay(m.created_at)}). A merge can be split back for ${days} days; this one is older, so Steward can't split it automatically. Add ${m.merged_name} again and group them into a household.` } });
+      ? `This record was merged from two people (${m.merged_name} on ${fmtDay(m.created_at, org)}). Split them back into a household? Each gets back their own email, phone, photo and gifts.`
+      : `This record was merged from two people (${m.merged_name} on ${fmtDay(m.created_at, org)}). A merge can be split back for ${days} days; this one is older, so Steward can't split it automatically. Add ${m.merged_name} again and group them into a household.` } });
 }));
 
 app.post("/donors/:id/split-to-household", requireAuth, checkWriteAccess, wrap(async (req, res) => {

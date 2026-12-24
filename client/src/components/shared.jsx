@@ -134,6 +134,16 @@ export class ErrorBoundary extends Component {
 // warm grey = closed/low. No library blue/purple/red/amber, ever.
 export const SC = { major:T.greenText,mid:T.greenText,new:T.brassText,lapsed:T.brassText,converted:T.greenText,active:T.greenText,pending:T.brassText,prospecting:T.greenText,closed:T.ink3,high:T.brassText,medium:T.brassText,low:T.ink3 };
 export const askClaude = (system, user, onChunk) => streamAI(system, user, onChunk);
+// FIX-89 item 1: a model's paragraphs are checked whole before any of them is shown (shared/suggestionGuard.js checkedProse),
+// so nothing streams to the screen. Throws nothing: a failure is a sentence.
+export async function askProse(system, user) {
+  let full = "";
+  try { await streamAI(`${system} Write plain sentences with no markdown. Use only the figures and dates given; never add one.`, user, t => { full = t; }); }
+  catch (e) { return errorMessage(e, "Suggestions aren't available right now."); }
+  const { checkedProse, leftOutWords } = await import("../../../shared/suggestionGuard.js");
+  const c = checkedProse(full, user);
+  return [c.text || "Nothing Steward could check came back. Try again.", leftOutWords(c.left)].filter(Boolean).join("\n\n");
+}
 
 // ── Org Context Builder ────────────────────────────────────────────────────
 // SCALE-2: the donor lines come from the server (/donors/counts and the top

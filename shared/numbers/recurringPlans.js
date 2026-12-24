@@ -58,6 +58,13 @@ function PLANS(today) {
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const plansWord = n => `${n} ${n === 1 ? "plan" : "plans"}`;
 
+// FIX-89 item 6. WHICH PLANS ARE LISTED, wherever plans are listed (the Recurring page, Atlas's stopped count, recurring.csv):
+// every plan of a person not in the Trash, and every canceled plan whoever it belongs to. A canceled plan is history, and
+// history stays when its person goes to the Trash; the surfaces say how many of them that is.
+const CANCELED = (p = "p") => `${p}.status IN ('canceled','cancelled')`;
+const LISTED = (p = "p", d = "d") => `(${d}.deleted_at IS NULL OR ${CANCELED(p)})`;
+const trashWords = (n, t) => !t ? "" : n === 1 ? ", and it belongs to somebody in the Trash" : t === n ? ", all of them for people in the Trash" : `, ${t} of them for people in the Trash`;
+
 // The headline for one org on its day (YYYY-MM-DD). Amounts in cents.
 async function recurringHeadline(query, orgId, today) {
   const [r] = await query(
@@ -90,10 +97,13 @@ async function recurringHeadline(query, orgId, today) {
     : `${lead}: ${usd(h.cardMonthlyCents)} by card${cardParts}, ${usd(h.offlineMonthlyCents)} from ${offPlans}.`;
   // FIX-87 item 5: the plans that ended by being canceled, as the page's own list counts them (listParts.canceled): history
   // stays, so one whose person is in the Trash is still listed. In no count above; what an answer about monthly giving adds.
-  const [c] = await query(`SELECT COUNT(*)::int AS n FROM ${PLANS("?")} p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
-      WHERE p.org_id = ? AND p.status IN ('canceled','cancelled')`, [today, today, orgId]);
+  // FIX-89 item 6: one rule for the page, Atlas and recurring.csv (LISTED), and each says how many are of people in the Trash.
+  const [c] = await query(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE d.deleted_at IS NOT NULL)::int AS trash
+       FROM ${PLANS("?")} p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
+      WHERE p.org_id = ? AND ${CANCELED("p")}`, [today, today, orgId]);
   h.stopped = Number((c || {}).n || 0);
-  h.stoppedSentence = h.stopped ? `${plansWord(h.stopped)} ${h.stopped === 1 ? "has" : "have"} been canceled.` : "No plan has been canceled.";
+  h.stoppedInTrash = Number((c || {}).trash || 0);
+  h.stoppedSentence = h.stopped ? `${plansWord(h.stopped)} ${h.stopped === 1 ? "has" : "have"} been canceled${trashWords(h.stopped, h.stoppedInTrash)}.` : "No plan has been canceled.";
   if (h.paused) h.sentence += ` ${plansWord(h.paused)} paused, not counted.`;
   return h;
 }
@@ -131,12 +141,13 @@ async function runningPeopleIds(query, orgId, today) {
 
 // rows: the roster's, each with `counted` (its id is in runningPlanIds) and `displayStatus`.
 function listParts(rows) {
-  const parts = { all: 0, counted: 0, paused: 0, canceled: 0, declined: 0, other: 0 };
+  const parts = { all: 0, counted: 0, paused: 0, canceled: 0, declined: 0, other: 0, canceledInTrash: 0 };
   for (const r of rows || []) {
     parts.all++;
     if (r.counted) parts.counted++;
     else if (["paused", "canceled", "declined"].includes(r.displayStatus)) parts[r.displayStatus]++;
     else parts.other++;
+    if (!r.counted && r.displayStatus === "canceled" && r.inTrash) parts.canceledInTrash++;
   }
   return parts;
 }
@@ -144,7 +155,7 @@ function listSentence(rows) {
   const p = listParts(rows);
   if (!p.all) return "";
   const listed = `${plansWord(p.all)} ${p.all === 1 ? "is" : "are"} listed below`;
-  const out = [p.paused && `${p.paused} paused`, p.canceled && `${p.canceled} canceled`, p.declined && `${p.declined} declined before starting`,
+  const out = [p.paused && `${p.paused} paused`, p.canceled && `${p.canceled} canceled${p.canceledInTrash ? ` (${p.canceledInTrash} for ${p.canceledInTrash === 1 ? "somebody" : "people"} in the Trash)` : ""}`, p.declined && `${p.declined} declined before starting`,
     p.other && `${p.other} on sample records`].filter(Boolean);
   if (!out.length) return p.all === 1 ? `${listed}, and it is running and counted here.` : `${listed}, and all of them are running and counted here.`;
   const words = out.length < 2 ? out[0] : `${out.slice(0, -1).join(", ")} and ${out[out.length - 1]}`;
@@ -154,4 +165,4 @@ function listSentence(rows) {
 // FIX-86 item 6 · SQL: what plan `rs`'s current failure is called, and the id of its one task (server/tasks/cardFailedTask.js).
 const FAILURE_KEY = (rs = "rs") => `('t_cardfail_' || ${rs}.id || '_' || FLOOR(EXTRACT(EPOCH FROM ${rs}.first_failed_at))::bigint)`;
 
-module.exports = { FAILURE_KEY, PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL, runningPlanIds, runningPeopleIds, listParts, listSentence };
+module.exports = { CANCELED, LISTED, FAILURE_KEY, PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL, runningPlanIds, runningPeopleIds, listParts, listSentence };

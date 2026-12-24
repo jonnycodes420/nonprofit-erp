@@ -69,7 +69,7 @@ module.exports = [
               LEFT JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE c.org_id = ? AND c.id = ?${p.noGrants ? "" : `
             UNION ALL
-            SELECT gr.id, 'grant', gr.funder_donor_id, gr.funder, TO_CHAR(gr.awarded_at, 'YYYY-MM-DD'),
+            SELECT gr.id, 'grant', gr.funder_donor_id, gr.funder, ${require("../../shared/numbers/orgTime").orgDayTextSql("gr.awarded_at", "gr.org_id")},
                    ROUND(COALESCE(gr.amount, 0)::numeric, 2), 'Grant awarded'
               FROM grants gr WHERE gr.org_id = ? AND gr.campaign_id = ? AND gr.awarded_at IS NOT NULL`}`,
       args: p.noGrants ? [orgId, p.campaign] : [orgId, p.campaign, orgId, p.campaign],
@@ -96,7 +96,7 @@ module.exports = [
              WHERE c.org_id = ? AND c.goal_amount > 0 AND (c.id = ? OR c.parent_goal_id = ?)
              ORDER BY g.id, (c.id = ?) DESC) gg
             UNION ALL
-            SELECT gr.id, 'grant', gr.funder_donor_id, gr.funder, TO_CHAR(gr.awarded_at, 'YYYY-MM-DD'),
+            SELECT gr.id, 'grant', gr.funder_donor_id, gr.funder, ${require("../../shared/numbers/orgTime").orgDayTextSql("gr.awarded_at", "gr.org_id")},
                    ROUND(COALESCE(gr.amount, 0)::numeric, 2), 'Grant awarded'
               FROM grants gr JOIN campaigns c ON c.id = gr.campaign_id AND c.org_id = gr.org_id
              WHERE gr.org_id = ? AND c.goal_amount > 0 AND (c.id = ? OR c.parent_goal_id = ?) AND gr.awarded_at IS NOT NULL`,

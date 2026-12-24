@@ -541,7 +541,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   const RAIL_FACTS = ["rhythm", "recurring", "recurring", "thank-yous", "events", "meetings", "journey steps", "volunteering", "connected", "contact"];
   const [rhy, subs, srcRec, unthanked, events, meetingsAhead, steps, vh, origins, suppressed] = await Promise.all([
     query(`SELECT rhythm, expected_next FROM donor_rhythm WHERE org_id = ? AND donor_id = ?`, [orgId, id]),
-    query(`SELECT id, amount, interval, status, TO_CHAR(current_period_end, 'YYYY-MM-DD') AS next_charge
+    query(`SELECT id, amount, interval, status, ${require("../../shared/numbers/orgTime").orgDayTextSql("current_period_end", "recurring_subscriptions.org_id")} AS next_charge
              FROM recurring_subscriptions
             WHERE org_id = ? AND donor_id = ? AND status IN ('active','past_due','recovering','recovered','paused')
             ORDER BY (status IN ('past_due','recovering')) DESC, amount DESC LIMIT 1`, [orgId, id]),

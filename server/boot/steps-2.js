@@ -673,7 +673,7 @@ app.post("/admin/number-checks/run", requireAuth, requireSuperAdmin, wrap(async 
 // PUBLIC. Current state, the last 90 days by day, the percentage computed from
 // stored checks (and the date it starts from), and the incidents.
 app.get("/status/summary", wrap(async (req, res) => {
-  const services = [];
+  const services = [], { STATUS_TZ } = require("../admin/statusHeading");
   // FIX-67 item 4: each card's cadence, measured from its stored runs, and the checks' own spacing for the page's lede.
   const CAD = require("../admin/statusCadence");
   const cadence = await CAD.readCadences(query, STATUS_SERVICES.map(s => s.key));
@@ -681,7 +681,7 @@ app.get("/status/summary", wrap(async (req, res) => {
   for (const s of STATUS_SERVICES) {
     const [latest] = await query(`SELECT state, detail, checked_at FROM status_checks WHERE service=? ORDER BY checked_at DESC LIMIT 1`, [s.key]);
     const days = await query(
-      `SELECT TO_CHAR(checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+      `SELECT TO_CHAR(checked_at AT TIME ZONE '${STATUS_TZ}', 'YYYY-MM-DD') AS day,
               COUNT(*) FILTER (WHERE state <> 'unknown')::int AS measured,
               COUNT(*) FILTER (WHERE state IN ('up', 'quiet'))::int AS up,   -- HONEST-9 item 3: quiet ran and passed
               COUNT(*) FILTER (WHERE state = 'down')::int AS down,
@@ -690,7 +690,7 @@ app.get("/status/summary", wrap(async (req, res) => {
          FROM status_checks WHERE service=? AND checked_at > NOW() - INTERVAL '90 days' GROUP BY 1 ORDER BY 1`, [s.key]);
     // HONEST-10 item 1: what the checks that did NOT find it working said, by day, for the card's dip sentences.
     const causes = await query(
-      `SELECT TO_CHAR(checked_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, state, detail, COUNT(*)::int AS n
+      `SELECT TO_CHAR(checked_at AT TIME ZONE '${STATUS_TZ}', 'YYYY-MM-DD') AS day, state, detail, COUNT(*)::int AS n
          FROM status_checks WHERE service=? AND checked_at > NOW() - INTERVAL '14 days' AND state NOT IN ('up', 'quiet')
         GROUP BY 1, 2, 3`, [s.key]);
     const [first] = await query(`SELECT MIN(checked_at) AS since, MAX(checked_at) AS last_measured,
@@ -706,7 +706,7 @@ app.get("/status/summary", wrap(async (req, res) => {
   for (const i of incidents) i.updates = await query(`SELECT body, state, created_at FROM status_incident_updates WHERE incident_id=? ORDER BY created_at DESC`, [i.id]);
   // HONEST-6 item 1: the heading and each card's unchecked days, worded from the same stored checks the bars draw.
   const SH = require("../admin/statusHeading");
-  const lastDay = new Date().toISOString().slice(0, 10);   // the bars are cut in UTC days
+  const lastDay = SH.dayOf(new Date());   // FIX-89 item 3: the bars are cut in Eastern days, as the page's clock says
   const DIPS = require("../admin/statusDips");
   for (const s of services) {
     s.gap = SH.serviceGapSentence(s, lastDay);
@@ -730,7 +730,7 @@ app.get("/status/summary", wrap(async (req, res) => {
   // With the checks themselves stale (HONEST-8) that stays the heading, and the drafts' sentence leads its note.
   const headingNow = !drafts.slow ? heading : { ...heading, h: heading.stale ? heading.h : drafts.h, note: [drafts.note, heading.note].filter(Boolean).join(" "), allClear: false };
   res.json({ services, incidents, open, heading: headingNow, drafts, lastDay, lastCheckedAt, heartbeat,
-    checksBegan: SH.firstOfAll(services),
+    checksBegan: SH.firstOfAll(services), checksBeganDay: SH.dayOf(SH.firstOfAll(services)),
     // FIX-67 item 4: the page's lede says the checks' measured spacing (the app's own stored checks), never "every minute".
     checksCadence: CAD.cadenceWords(cadence.app),
     dayRule: CAD.DAY_RULE,

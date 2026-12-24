@@ -1,3 +1,5 @@
+import { orgTodayCivil } from "../lib/orgToday";
+import { displayOrgDateShort } from "../lib/orgDay";
 import { useState } from "react";
 import { apiFetch } from "../api";
 import { errorMessage } from "../lib/domainError";
@@ -10,7 +12,7 @@ import { T } from "./shared";
 // "1,218 against 1,217" can name the extra one. One read:
 // GET /people/everyone-breakdown (shared/numbers/everyoneBreakdown.js).
 const f = k => Number(k || 0).toLocaleString("en-US");
-const dayOf = iso => { try { return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }); } catch { return ""; } };
+const dayOf = iso => displayOrgDateShort(iso, orgTodayCivil());   // FIX-89 item 3: the org's day, as every date reads
 
 export function EveryoneBreakdown({ count }) {
   const [open, setOpen] = useState(false);

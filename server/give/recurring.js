@@ -315,9 +315,9 @@ app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
       // to 7 plans sum to $62 ... the page states no definition"). Card changes now read the person rule the MRR and the
       // offline half already read (households.PERSON), so a plan whose person was deleted moves neither, and the
       // waterfall carries its sentence.
-      `SELECT l.kind, l.old_amount, l.new_amount, l.sub_interval FROM recurring_change_log l
+      `SELECT l.kind, l.old_amount, l.new_amount, l.sub_interval, l.subscription_id, (d.deleted_at IS NOT NULL) AS in_trash FROM recurring_change_log l
          JOIN donors d ON d.id = l.donor_id AND d.org_id = l.org_id
-        WHERE l.org_id = ? AND ${require("../../shared/numbers/households").PERSON("d")} AND ${orgTime.orgDayWindowSql("l.created_at", "?", "?", null)}`,
+        WHERE l.org_id = ? AND (${require("../../shared/numbers/households").PERSON("d")} OR (d.deleted_at IS NOT NULL AND l.kind IN ('canceled_voluntary','canceled_involuntary'))) AND ${orgTime.orgDayWindowSql("l.created_at", "?", "?", null)}`,
       [orgId, mo.start, tz.timezone]),
     // 12-month sustainer retention: every subscription whose 12-month mark
     // has passed — retained means it was still alive at that mark.
@@ -333,7 +333,11 @@ app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
     paused: { count: 0, amount: 0 }, resumed: { count: 0, amount: 0 },
     involuntaryChurn: { count: 0, amount: 0 }, voluntaryChurn: { count: 0, amount: 0 },
   };
+  // FIX-89 item 6: a plan canceled this month whose person is in the Trash is in no bucket (the monthly total never had it
+  // either, HONEST-10). The card says how many that is, instead of a bare 0 over a list that has them.
+  const trashed = new Set();
   for (const c of changeRows) {
+    if (c.in_trash) { trashed.add(c.subscription_id); continue; }
     const oldEq = monthlyEq(c.old_amount, c.sub_interval);
     const newEq = monthlyEq(c.new_amount, c.sub_interval);
     if (c.kind === "created") { buckets.new.count++; buckets.new.amount += newEq; }
@@ -344,7 +348,9 @@ app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
     else if (c.kind === "canceled_involuntary") { buckets.involuntaryChurn.count++; buckets.involuntaryChurn.amount += oldEq; }
     else if (c.kind === "canceled_voluntary") { buckets.voluntaryChurn.count++; buckets.voluntaryChurn.amount += oldEq; }
   }
-  await require("./offlineMovement").addOffline(buckets, query, orgId, mo.start, tz.timezone);   // ATLAS-16 item 5: offline plans move it too
+  const offline = await require("./offlineMovement").addOffline(buckets, query, orgId, mo.start, tz.timezone);   // ATLAS-16 item 5: offline plans move it too
+  const nTrash = trashed.size + offline.trash;
+  const inTrash = { count: nTrash, sentence: nTrash ? `${nTrash} more ${nTrash === 1 ? "plan" : "plans"} canceled this month ${nTrash === 1 ? "belongs to somebody" : "belong to people"} in the Trash, so ${nTrash === 1 ? "it isn't" : "they aren't"} in this change.` : null };
   const round2 = n => Math.round(n * 100) / 100;
   for (const k of Object.keys(buckets)) buckets[k].amount = round2(buckets[k].amount);
   const net = round2(
@@ -375,7 +381,7 @@ app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
     atRiskCount: head.pastDue,
     expiringCount: expSoon[0]?.n || 0,
     mrrExpiring: round2(parseFloat(expSoon[0]?.mrr) || 0),
-    waterfall: { monthStart: mo.start, ...buckets, net, definition: waterfallSentence(mo.start) },
+    waterfall: { monthStart: mo.start, ...buckets, net, definition: waterfallSentence(mo.start), inTrash },
     // No cohort → null, never a fake 0% (the empty-state honesty rule).
     retention12: { rate: cohort ? round2((retained / cohort) * 100) : null, cohortSize: cohort, retained },
     // If the sector benchmark is cited anywhere, it is THIS, sourced:
@@ -628,11 +634,12 @@ app.post("/recurring/subs/:subId/pause", requireAuth, checkWriteAccess, wrap(asy
   if (!stripe || !org?.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
   let resumeAt = null;
   if (req.body?.resumeAt) {
-    resumeAt = new Date(req.body.resumeAt);
-    if (Number.isNaN(resumeAt.getTime()) || resumeAt <= new Date()) {
+    resumeAt = orgTime.chosenDayInstant(req.body.resumeAt, await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
+    if (!resumeAt || Number.isNaN(resumeAt.getTime()) || resumeAt <= new Date()) {
       return res.status(400).json({ error: "bad_resume_date", message: "Resume date must be in the future." });
     }
   }
+  const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId)) : null;   // ORG_TZ_SEAM_OK
   const actorName = await staffActorName(req);
   await withAdvisoryLock(`portal-sub:${sub.id}`, async () => {
     await stripe.subscriptions.update(sub.stripe_subscription_id, {
@@ -644,10 +651,10 @@ app.post("/recurring/subs/:subId/pause", requireAuth, checkWriteAccess, wrap(asy
     await logRecurringChange(org.id, sub.id, sub.donor_id, "paused",
       { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "staff", actorName });
     await noteRecurringAction(org.id, sub.donor_id,
-      `Paused their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? ` until ${resumeAt.toISOString().slice(0, 10)}` : ""}`, actorName);
+      `Paused their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? ` until ${resumeOn}` : ""}`, actorName);
     const donorNotified = await sendRecurringDonorEmail(org, { email: sub.donor_email, name: sub.donor_name },
       "Your recurring gift is paused",
-      `${displayNameCase(org.name)} has paused your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? `; it will resume automatically on ${resumeAt.toISOString().slice(0, 10)}` : ""}. No charges will occur while it's paused.`);
+      `${displayNameCase(org.name)} has paused your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? `; it will resume automatically on ${resumeOn}` : ""}. No charges will occur while it's paused.`);
     res.json({ ok: true, status: "paused", resumeAt: resumeAt ? resumeAt.toISOString() : null, donorNotified });
   });
 }));

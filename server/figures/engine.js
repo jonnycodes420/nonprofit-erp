@@ -476,7 +476,7 @@ function topGiversSql(orgId, p) {
 function auctionWinsSql(orgId, p) {
   return {
     sql: `WITH top AS (${auctionCore.TOP_BIDS_SQL})
-          SELECT i.id, 'auction_item' AS type, bd.donor_id, bd.name, TO_CHAR(top.created_at, 'YYYY-MM-DD') AS date,
+          SELECT i.id, 'auction_item' AS type, bd.donor_id, bd.name, ${require("../../shared/numbers/orgTime").orgDayTextSql("top.created_at", "i.org_id")} AS date,
                  ROUND(top.amount::numeric, 2) AS amount,
                  i.title || CASE WHEN i.paid_gift_id IS NOT NULL THEN ' · paid' ELSE ' · not paid yet' END AS detail
             FROM auction_items i JOIN auctions a ON a.id = i.auction_id AND a.org_id = i.org_id

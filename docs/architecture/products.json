@@ -112,6 +112,7 @@
       "client/src/components/Dashboards.jsx",
       "client/src/components/DataHealth.jsx",
       "client/src/components/DonorColumns.jsx",
+      "client/src/components/CallList.jsx",
       "client/src/components/DonorDirectory.jsx",
       "client/src/components/DonorFilters.jsx",
       "client/src/components/DonorMap.jsx",

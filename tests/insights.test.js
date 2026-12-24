@@ -147,6 +147,7 @@ const BRIEF = { givers: 182, y2024: 113, y2025: 72, y2026: 31, retained: 25, fir
 
 async function main() {
   if (process.env.THANK_FIRST_ONLY === "1") { await require("./lib/thankFirstChecks").thankFirst({ ok, api, q, freshOrg }); summary(); await closeDb(); return; }   // HONEST-15, alone
+  if (process.env.CALL_LIST_ONLY === "1") { await require("./lib/fix89Checks").callList({ ok, api, q, freshOrg }); summary(); await closeDb(); return; }
   // ONE-MOVE-1: ONE_MOVE_ONLY=1 runs §OM alone (a quick local loop); CI runs everything.
   if (process.env.ONE_MOVE_ONLY === "1") { await require("./lib/oneMoveChecks").oneMove({ ok, api, q, freshOrg }); summary(); await closeDb(); return; }
   const ORG = "org_ins1test";
@@ -786,6 +787,9 @@ async function main() {
 
   // HONEST-15: thank first, the second ask waits, legacy is earned (tests/lib/thankFirstChecks.js)
   await require("./lib/thankFirstChecks").thankFirst({ ok, api, q, freshOrg });
+
+  // FIX-89 items 1 and 5: the Call List, and the five account for everybody (tests/lib/fix89Checks.js)
+  await require("./lib/fix89Checks").callList({ ok, api, q, freshOrg });
 
   if (WAITING.length) {
     ok(`§M ${WAITING.length} checks wait on the memo-kept gift file (NEEDS-JONATHAN): ${WAITING.join("; ")}`, false, "fixture");

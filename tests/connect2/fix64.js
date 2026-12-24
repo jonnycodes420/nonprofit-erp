@@ -139,6 +139,7 @@ async function run({ ok, api, q }) {
     await box.waitFor({ timeout: 8000 }).catch(() => {});
     const shown = await box.evaluate(s => s.options[s.selectedIndex].text).catch(() => null);
     ok("§6 the list box shows the saved list", /^My Contacts/.test(shown || ""), shown);
+    await page.unrouteAll({ behavior: "ignoreErrors" });   // FIX-89: the cards re-read when something changes, so one may be in flight
     await ctx.close();
   } finally { await browser.close(); }
   await reset(q);

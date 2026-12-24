@@ -614,7 +614,7 @@ async function applyLow(orgId, cardId, who) {
     const intId = newId("int");
     await D.run(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata)
                  VALUES (?,?,?,?,?,?,?,?,?::jsonb)`,
-      [intId, orgId, donorId, "note", scrubBank(c.sentence || "A note arrived."), new Date().toISOString().slice(0, 10), who.id, who.name || null,
+      [intId, orgId, donorId, "note", scrubBank(c.sentence || "A note arrived."), (await D.query(`SELECT to_char(NOW() AT TIME ZONE z.tz, 'YYYY-MM-DD') AS day FROM ${ORG_ZONE} z`, [orgId]))[0].day, who.id, who.name || null,
        JSON.stringify({ via: "capture", capture_id: cardId })]);
     applied = { table: "interactions", id: intId };
     summary = `Added a note to ${d.name}'s record.`;

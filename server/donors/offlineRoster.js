@@ -65,7 +65,14 @@ async function withOffline(query, orgId, today, cardRows) {
   const rows = [...cardRows, ...(await offlineRosterRows(query, orgId, today))];
   // FIX-87 item 5: a plan whose gift was removed says what it charged, never "No gifts yet".
   const PH = require("./planHistory"), removed = await PH.removedByPlan(orgId, rows.map(r => r.id));
-  for (const r of rows) r.removedLine = PH.removedLine(removed.get(r.id), { offline: r.source === "offline" });
+  // FIX-89 item 6: what the plan charged is every charge, a removed gift's too, so removing a gift never rewrites the plan.
+  // totalGiven and linkedGiftCount stay the gifts on file, which is what every money total counts.
+  for (const r of rows) {
+    const gone = removed.get(r.id);
+    r.removedLine = PH.removedLine(gone, { offline: r.source === "offline" });
+    r.chargedTotal = (Math.round((r.totalGiven || 0) * 100) + (gone ? gone.cents : 0)) / 100;
+    r.chargedCount = (r.linkedGiftCount || 0) + (gone ? gone.count : 0);
+  }
   // FLOWS-19 item 2: the day a plan was cancelled, in the org's own calendar (an 11pm Eastern
   // cancel is that day, not the next day in UTC). The screen reads `canceledOn`.
   const [o] = rows.some(r => r.canceledAt) ? await query("SELECT timezone FROM orgs WHERE id=?", [orgId]) : [];

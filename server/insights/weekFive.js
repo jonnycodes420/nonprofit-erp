@@ -233,6 +233,9 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     const five = open.slice(0, FIVE);
     await require("./fiveStake").stakeFigures(query, orgId, [...five, ...done], ctx.asOf);
     five.sort(AT.byStake);
+    // FIX-89 item 5: the five, this week's done and set aside, the rest of the deck and whoever has no move add up to everybody.
+    const idsIn = rs => rs.flatMap(r => (r.move && r.move.ids) || r.ids || [r.donor_id || r.donorId]);
+    const account = await require("./fiveAccount").accountFor(query, orgId, { deck: ctx.deck, asOf: ctx.asOf, five: idsIn(five), done: idsIn(done), aside: idsIn(rows.filter(r => r.state !== "open" && r.state !== "done")) });
     const more = Math.max(0, total - live.length - rows.filter(r => r.state !== "open" && r.state !== "done" && ctx.ranked.some(c => c.lead === r.donor_id)).length);
     return {
       // HONEST-8 item 6: the five are the open five; a Done is replaced and listed under Done this week, counted on its own.
@@ -242,6 +245,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
       topUp: !preview && open.length < FIVE && unreplaced > 0 && ctx.ranked.some(c => !inWeek.has(c.lead)),
       allDone: open.length === 0 && done.length > 0,
       more, moreSentence: `${more.toLocaleString("en-US")} more ${more === 1 ? "person has" : "people have"} a next move in Keep, Grow, Major and Planned.`,
+      restSentence: account.sentence, notCounted: account.notCounted, account: account.parts,
       left: ctx.ranked.filter(c => !inWeek.has(c.lead)).length,
       drift: ctx.deck && ctx.deck.drift ? { ...ctx.deck.drift, people: (ctx.deck.drift.people || []).slice(0, 10) } : { count: 0, people: [] },
       planned: await plannedOf(orgId, ctx),
@@ -362,6 +366,7 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, actor, de
     await run(`UPDATE home_week_five SET called_on=COALESCE(?::date, CURRENT_DATE) WHERE id=? AND org_id=?`, [day, r.id, req.user.orgId]);
     res.json({ ok: true });
   }));
+  return { context, evidence };   // FIX-89 item 1: the Call List reads the same deck, ranking and "already reached"
 }
 
 module.exports = { mount, rankMoves, rowToday, weekStartOf, doneBy, SENTENCE, PLANNED_SENTENCE, FIVE };

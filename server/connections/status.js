@@ -90,6 +90,7 @@ function booksLines(card, q) {
   const figure = q.pendingCount ? { value: q.pendingCents / 100, kind: "money", source: q.figureSource, count: q.pendingCount, label: `Waiting to go to ${card.label}` } : null;
   return { head, fixes, figure, sentence: [head, ...fixes.map(f => f.words)].join(" ") };
 }
+const BEFORE = "It is connected, and something came through it before. The line says what is missing now.";
 const out = (state, sentence, extra = {}) => ({ state, label: STATES[state].label, definition: STATES[state].definition, sentence, ...extra });
 
 /**
@@ -99,6 +100,8 @@ const out = (state, sentence, extra = {}) => ({ state, label: STATES[state].labe
  */
 function flowOf(card, facts = {}) {
   const f = flowOfReal(card, facts);
+  // FIX-89 item 2: whatever it waits for, a card that something once came through never says nothing has.
+  if (f.state === "waiting" && card.movedBefore) Object.assign(f, { label: SW.stopped.label, definition: BEFORE });
   if (!facts.demo || !card.connected || card.kind === "statements") return f;
   // HONEST-5 item 1: the example's story, after "Example data:", with no "Connected" left in it.
   return { ...f, example: true, label: W.EXAMPLE_LABEL, definition: EXAMPLE.definition,
@@ -204,7 +207,9 @@ function flowOfReal(card, facts = {}) {
   if (last)
     return out("working", `The last gift came through ${agoWords(last.days)}.${gapIsReal(last.days, card.rhythm) ? " " + usualWords(card.rhythm) : ""}`.trim(), { lastFlow: last });
   // FIX-86 item 3: gifts of people deleted since are not "nothing yet", and are not on file either
-  return out("waiting", card.removedWords ? "Connected. No gift on file came through it yet." : "Connected. Nothing has come through it yet.");
+  return card.removedWords || card.movedBefore
+    ? out("waiting", "Connected. No gift on file came through it.")
+    : out("waiting", "Connected. Nothing has come through it yet.");
 }
 
 function lastGift(card, today) {

@@ -15,6 +15,7 @@
 //      cannot be turned on until every fund is mapped.
 import { useState, useEffect } from "react";
 import { apiFetch } from "../api";
+import { useLive } from "../lib/liveRead";
 import { T } from "./shared";
 import { LastChecks } from "./connections/cardParts";
 import { errorMessage } from "../lib/domainError";
@@ -63,6 +64,7 @@ export default function XeroSync({ card, isReadOnly, isAdmin, onChanged }) {
   const load = (keep = false) => apiFetch("/xero").then(r => { setD(r); if (!keep) setDraft(null); }).catch(() => setD(null));
   const changed = () => { load(); onChanged && onChanged(); };
   useEffect(() => { load(); }, []);
+  useLive("connections.xero", ["gift", "fund"], () => load(true));   // FIX-89 item 2: with the card above it
   if (!d) return <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 12 }}>Loading…</div>;
   if (!d.connected || d.id !== card.id) return null;
 

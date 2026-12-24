@@ -807,14 +807,14 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
         const sub = await stripe.subscriptions.retrieve(s.stripe_subscription_id,
           { expand: ["default_payment_method"] }, { stripeAccount: org.stripe_account_id });
         last4 = sub.default_payment_method?.card?.last4 || null;
-        if (sub.current_period_end && !["canceled", "paused"].includes(s.status)) {
-          nextCharge = new Date(sub.current_period_end * 1000).toISOString().slice(0, 10);
-        }
+        // FIX-89 item 3: the org's day, as the confirmation and the plan list say it, wherever this API version keeps it.
+        const ends = require("../billing/stripeDates").periodEndOf(sub);
+        if (ends && !["canceled", "paused"].includes(s.status)) nextCharge = orgTime.orgDayOf(ends, org);
       } catch { /* display-only — omit */ }
     }
     return {
       id: s.id, amount: parseFloat(s.amount) || 0, interval: s.interval || "month",
-      status: s.status, pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at,
+      status: s.status, pausedAt: s.paused_at, resumeAt: s.resume_at, resumeOn: orgTime.orgDayOf(s.resume_at, org), canceledAt: s.canceled_at,
       cardLast4: last4, nextChargeDate: nextCharge,
       paymentHistory: gifts.filter(g => g.online).slice(0, 12)
         .map(g => ({ date: g.date, amount: parseFloat(g.amount) || 0 })),
@@ -931,12 +931,13 @@ app.post("/portal/:orgSlug/recurring/:subId/pause", portalMutationLimiter, requi
   const { sub, donor } = found;
   let resumeAt = null;
   if (req.body?.resumeDate) {
-    const d = new Date(String(req.body.resumeDate));
-    if (isNaN(d) || d <= new Date() || d > new Date(Date.now() + 366 * 86400e3)) {
+    const d = orgTime.chosenDayInstant(req.body.resumeDate, org);
+    if (!d || isNaN(d) || d <= new Date() || d > new Date(Date.now() + 366 * 86400e3)) {
       return res.status(400).json({ error: "bad_resume_date", message: "Resume date must be in the next 12 months." });
     }
     resumeAt = d;
   }
+  const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, org) : null;
   await withAdvisoryLock(`portal-sub:${sub.id}`, async () => {
     const [cur] = await query(`SELECT status FROM recurring_subscriptions WHERE id = ?`, [sub.id]);
     if (!cur || !["active", "recovered", "past_due", "recovering"].includes(cur.status)) {
@@ -952,10 +953,10 @@ app.post("/portal/:orgSlug/recurring/:subId/pause", portalMutationLimiter, requi
     await portalAudit(org.id, donor.id, email, "recurring_pause", req, { subId: sub.id, resumeAt });
     await logRecurringChange(org.id, sub.id, donor.id, "paused",
       { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "donor" });
-    await portalTimeline(org.id, donor.id, `Portal: paused their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? ` until ${resumeAt.toISOString().slice(0, 10)}` : ""}`, "recurring_pause");
-    portalDriftAlert(org, donor, sub, "recurring_pause", resumeAt ? `auto-resumes ${resumeAt.toISOString().slice(0, 10)}` : "no resume date set").catch(() => {});
+    await portalTimeline(org.id, donor.id, `Portal: paused their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? ` until ${resumeOn}` : ""}`, "recurring_pause");
+    portalDriftAlert(org, donor, sub, "recurring_pause", resumeAt ? `auto-resumes ${resumeOn}` : "no resume date set").catch(() => {});
     sendPortalMutationEmail(org, email, "Your recurring gift is paused",
-      `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift is paused${resumeAt ? ` and will resume automatically on ${resumeAt.toISOString().slice(0, 10)}` : ""}. No charges will occur while paused.`).catch(() => {});
+      `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift is paused${resumeAt ? ` and will resume automatically on ${resumeOn}` : ""}. No charges will occur while paused.`).catch(() => {});
     res.json({ ok: true, status: "paused", resumeAt });
   });
 }));

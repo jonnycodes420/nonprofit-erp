@@ -107,7 +107,7 @@ function dipsOf(days, causes, { lastDay, windowDays = DIP_DAYS } = {}) {
 // and the sentence stored for "Stripe gift sync". A charge whose gift a person removed by hand is not a charge
 // Steward failed to record: it is named, and the line stays working.
 function stripeGuardLine(r, { intervalMin = 60, now = Date.now() } = {}) {
-  const day = s => { const t = new Date(s); return `${MON[t.getUTCMonth()]} ${t.getUTCDate()}`; };
+  const day = s => dayWords(require("./statusHeading").dayOf(s));   // FIX-89 item 3: Eastern, as the bars
   if (!r || !r.checkedAt) return { state: "unknown", detail: "Not checked since the last restart." };
   if (now - new Date(r.checkedAt).getTime() > 3 * intervalMin * 60000) return { state: "degraded", detail: "The reconciliation guard is overdue." };
   const divs = r.divergences || [];

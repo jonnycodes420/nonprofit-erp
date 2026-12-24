@@ -46,7 +46,7 @@ async function rowsFor(orgId) {
     // FIX-60: made_on is the day the pledge was made, as the lapse rule reads it
     // (lapseRule.js), so a pledge made in the last 12 months is giving activity.
     query(`SELECT p.id, p.donor_id, p.amount, p.due_date::text AS due_date, p.status, p.frequency, p.installment_count, p.notes, p.gift_type,
-                  LEAST(to_char(p.created_at, 'YYYY-MM-DD'), NULLIF(LEFT(p.due_date::text, 10), ''),
+                  LEAST(${require("../../shared/numbers/orgTime").orgDayTextSql("p.created_at", "p.org_id")}, NULLIF(LEFT(p.due_date::text, 10), ''),
                         (SELECT MIN(NULLIF(LEFT(pi.due_date::text, 10), '')) FROM pledge_installments pi WHERE pi.pledge_id = p.id AND pi.org_id = p.org_id)) AS made_on,
                   COALESCE(${require("../../shared/numbers/pledges").PAID_OF("p")}, 0) AS paid
              FROM pledges p WHERE p.org_id=? AND COALESCE(p.is_shell,false)=false`, [orgId]),

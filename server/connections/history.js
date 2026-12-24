@@ -6,14 +6,15 @@
 // status names, and says plainly that what it read was not kept. It never invents counts.
 "use strict";
 
+const { orgDayOf } = require("../../shared/numbers/orgTime");   // FIX-89 item 3
 const SAME_CHECK_MS = 2 * 60 * 1000;   // a run is committed a moment before last_synced_at is stamped
 
-function withLastCheck(lines, source, C) {
+function withLastCheck(lines, source, C, org = null) {
   const at = source && source.last_synced_at ? new Date(source.last_synced_at) : null;
   if (!at || isNaN(at)) return lines;
   const newestRunAt = lines.length ? Math.max(...lines.map(l => Date.parse(l.atInstant || l.at) || 0)) : 0;
   if (newestRunAt && at.getTime() - newestRunAt <= SAME_CHECK_MS) return lines;
-  const day = at.toISOString().slice(0, 10);
+  const day = orgDayOf(at, org);
   lines.unshift({ id: "last-check", at: day, atInstant: at.toISOString(), ok: true,
     sentence: "Steward checked, and it worked. What that check read was not kept, so there are no counts for it.",
     skipped: [], skippedRows: [], notices: [] });
@@ -26,13 +27,14 @@ function withLastCheck(lines, source, C) {
 // no run of either kind explains (a source the seed wrote, a sync from before runs were kept).
 async function withHistory(query, lines, source, C) {
   const CK = require("./checks");
+  const [org] = await query("SELECT timezone FROM orgs WHERE id = ?", [source.org_id]);
   const by = await CK.recentChecks(query, source.org_id, 50);
   for (const chk of by[source.id] || []) {
-    lines.push({ id: "check:" + chk.at, at: chk.at.slice(0, 10), atInstant: chk.at, ok: chk.ok, counts: chk.counts,
+    lines.push({ id: "check:" + chk.at, at: orgDayOf(chk.at, org), atInstant: chk.at, ok: chk.ok, counts: chk.counts,
       sentence: `Daily check: ${chk.sentence}.`, skipped: [], skippedRows: [], notices: [] });
   }
   lines.sort((a, b) => (Date.parse(b.atInstant || b.at) || 0) - (Date.parse(a.atInstant || a.at) || 0));
-  return withLastCheck(lines, source, C);
+  return withLastCheck(lines, source, C, org);
 }
 
 module.exports = { withLastCheck, withHistory };
