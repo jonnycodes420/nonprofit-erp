@@ -208,9 +208,13 @@ const fullPass = tok => api("POST", "/scores/recompute", tok);
   await q(`DELETE FROM donor_scores WHERE org_id=$1 AND donor_id = ANY($2)`, [ORG, fresh]);
   m = await mark();
   const shown = [];
-  for (const id of fresh) shown.push((await api("GET", `/donors/${id}/scores`, T)).body);
+  // The queue is held while they open: its job is due 3 s after the first one, and on a slow runner it ran before the twentieth
+  // and its rows were counted as the opens' own (FIX-93: 16 rows, two jobs). What is counted here is what opening them writes.
+  const due = when => q(`UPDATE job_queue SET run_after = ${when} WHERE org_id=$1 AND name='handler:scores' AND status='waiting'`, [ORG]);
+  for (const id of fresh) { shown.push((await api("GET", `/donors/${id}/scores`, T)).body); await due("NOW() + INTERVAL '10 minutes'"); }
   const inline = await since(m);
   const [{ w: waiting }] = await q(`SELECT COUNT(*)::int AS w FROM job_queue WHERE org_id=$1 AND name='handler:scores' AND status IN ('waiting','running')`, [ORG]);
+  await due("NOW()");
   row("opening 20 profiles with no score row (inline, before the queue runs)", { ...inline, queuedOrRunning: waiting });
   ok("opening 20 profiles writes no donor_scores row inline", inline.written === 0, inline);
   ok("opening 20 profiles queues at most one recompute", inline.jobs <= 1 && waiting <= 1, { ...inline, waiting });
