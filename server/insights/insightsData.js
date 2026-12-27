@@ -99,7 +99,7 @@ async function roomKnownFor(orgId, rows) {
 // day's answer built on the old code stayed "fresh" until a gift moved
 // ("Create tasks for Nov 1" and a $75,000 ask after the fix was live).
 // Bump it whenever computeInsights' output changes for the same rows.
-const ENGINE = "fix85-2026-12-22";   // FIX-85: a call needs a number, an ask on record holds the next, a running monthly gift is never slipping. FIX-81: a gift partly refunded counts at what is left. HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
+const ENGINE = "fix92-2026-12-27";   // FIX-92: nobody is asked while a gift of theirs is on its way. FIX-85: a call needs a number, an ask on record holds the next, a running monthly gift is never slipping. FIX-81: a gift partly refunded counts at what is left. HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
 async function fingerprint(orgId) {
   const [f] = await query(`SELECT
       (SELECT COUNT(*)::text || ':' || COALESCE(SUM(amount),0)::text || ':' || COALESCE(MAX(created_at)::text,'')
@@ -126,12 +126,12 @@ async function computeFor(orgId, asOf, extra = {}) {
   const rows = await rowsFor(orgId);
   // FIX-85: each person's newest ask on record (mayAsk.js), and who has a monthly gift that still goes through: a running
   // monthly plan (recurringPlans.js) whose card isn't failing.
-  const [lastAsks, plans] = await Promise.all([require("../../shared/numbers/mayAsk").lastAsks(query, orgId, asOf),
+  const [lastAsks, coming, plans] = await Promise.all([require("../../shared/numbers/mayAsk").lastAsks(query, orgId, asOf), require("../../shared/numbers/mayAsk").comingGifts(query, orgId),   // FIX-92
     query(`SELECT DISTINCT p.donor_id AS id FROM ${require("../../shared/numbers/recurringPlans").PLANS("?")} p WHERE p.org_id = ? AND p.running AND p.standing <> 'past due' AND p.donor_id IS NOT NULL`, [asOf, asOf, orgId])]);
   const monthly = new Set(plans.map(r => r.id));
   await insights.ready;   // SWEEP-1: the greeting (shared/greeting.js) and the one ask rounding (shared/smartAmounts.js)
   const roomKnown = await roomKnownFor(orgId, rows);
-  return insights.computeInsights({ ...rows, asOf, roomKnown, lastAsks, monthly, ...extra });
+  return insights.computeInsights({ ...rows, asOf, roomKnown, lastAsks, coming, monthly, ...extra });
 }
 // INSIGHTS-2: a request reads the stored answer (store.read: { result, stale,
 // preparing }). TEST_MODE reads wait for the queued build, so a suite reads

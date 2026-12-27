@@ -157,8 +157,9 @@ function badgeOf(card, { tz = null, reasons = [], checks = [], now = null, examp
   // CONNECT-5: a reason about when it was last read is answered by a read since that check. Constant Contact said "not
   // read since Dec 8" beside "Last read Dec 16, 12:14 AM": the first was yesterday's check, the second was this morning.
   const readSince = card.lastSyncedAt && new Date(card.lastSyncedAt).getTime() > at;
-  const standing = (last.reasons || []).filter(r => !(readSince && READ_REASON.test(r)));
-  if (!last.ok && !(readSince && (last.reasons || []).length && !standing.length)) return out("attention", standing[0] || "last check failed");
+  const moving = !!card.money;   // FIX-92 item 2: a silence stored this morning is answered by a payout since
+  const standing = (last.reasons || []).filter(r => !(readSince && READ_REASON.test(r)) && !(moving && /^nothing (since|in) /.test(r)));
+  if (!last.ok && !((readSince || moving) && (last.reasons || []).length && !standing.length)) return out("attention", standing[0] || "last check failed");
   return out("connected");
 }
 

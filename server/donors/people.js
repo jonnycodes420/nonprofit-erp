@@ -128,7 +128,14 @@ app.get("/donors/:id/fund-affinity", requireAuth, wrap(async (req, res) => {
   if (!s) return res.status(404).json({ error: "Donor not found" });
   const activeFunds = await query("SELECT id, name FROM fin_funds WHERE org_id=? AND retired_at IS NULL ORDER BY name ASC", [orgId]);
   const $ = c => Number(c) / 100;
+  // FIX-92 item 3 (fleet: "Consider them for ... campaign appeals" beside "No ask yet", with a $750,000 gift on its way):
+  // the Giving tab's Suggested Asks read who may be asked (shared/numbers/mayAsk.js), like every other suggestion here.
+  const MA = require("../../shared/numbers/mayAsk");
+  const [who] = await query("SELECT deceased, do_not_contact, do_not_solicit FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  const quiet = !!who && (who.deceased === true || who.do_not_contact === true || who.do_not_solicit === true);
+  const hold = (await MA.holdsFor(query, orgId, [req.params.id])).get(req.params.id) || null;
   res.json({
+    ask: { may: !quiet && !hold, sentence: quiet || !hold ? null : MA.HOLD_WORDS[hold] },
     affinity: s.funds.map(f => ({ fundId: f.fundId, fundName: f.fundName, restricted: f.restricted, imported: !!f.imported,
                                   total: $(f.cents), giftCount: f.giftCount, lastDate: f.lastDate, pct: f.pct })),
     unrestrictedTotal: $(s.unrestrictedCents),

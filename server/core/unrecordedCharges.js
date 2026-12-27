@@ -38,6 +38,10 @@ const open = (query, orgId) => query(
   `SELECT ${COLS}, d.id AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name
      FROM stripe_unrecorded s LEFT JOIN LATERAL (${PAYER} AND ${HERE} ORDER BY x.created_at LIMIT 1) d ON true
     WHERE s.org_id = ? AND ${OPEN} ORDER BY s.charged_on DESC, s.id LIMIT 200`, [orgId]);
+// How many, for how much and from when, inside another read of orgs `o` (the Stripe card), and across every organization
+// (the health check's own count, which names nobody).
+const OPEN_FACTS = o => `(SELECT json_build_object('n', COUNT(*)::int, 'cents', COALESCE(SUM(s.cents), 0)::float8, 'first', MIN(s.charged_on), 'last', MAX(s.charged_on)) FROM stripe_unrecorded s WHERE s.org_id = ${o}.id AND ${OPEN})`;
+const openEverywhere = async query => Number(((await query(`SELECT COUNT(*)::int AS n FROM stripe_unrecorded s WHERE ${OPEN}`))[0] || {}).n) || 0;
 // One of this org's, whatever its state, with the org's own Stripe account.
 const one = async (query, orgId, id) => (await query(`SELECT ${COLS}, o.stripe_account_id FROM stripe_unrecorded s JOIN orgs o ON o.id = s.org_id WHERE s.id = ? AND s.org_id = ?`, [String(id), orgId]))[0] || null;
 // The person a charge is from: the one she picked, or the one its email is.
@@ -46,4 +50,4 @@ const payerOnFile = async (query, orgId, id) => (await query(`SELECT d.id, d.nam
 const answered = (run, row, status, who, giftId = null) => run(`UPDATE stripe_unrecorded SET status = ?, gift_id = ?, answered_at = NOW(), answered_by = ?, answered_by_name = ?, payer_name = NULL, payer_email = NULL
     WHERE id = ? AND org_id = ? AND status = 'open'`, [status, giftId, who.id, who.name, row.id, row.org_id]);
 
-module.exports = { found, notAGift, givenBack, settled, open, one, personById, payerOnFile, answered };
+module.exports = { found, notAGift, givenBack, settled, open, OPEN_FACTS, openEverywhere, one, personById, payerOnFile, answered };

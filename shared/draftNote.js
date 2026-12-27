@@ -23,6 +23,7 @@
 import { ANON_DRAFT } from "./anonymousWords.js";   // SAFE-3 item 3
 import { displayDate as dateWords, displayDateLong } from "./displayDate.js";
 import { greetingName, greetingLine } from "./greeting.js";
+import { tributeKind } from "./tributeWords.js";
 export const VOICE_SAMPLE_MIN = 3;
 
 const money = cents => {
@@ -184,8 +185,8 @@ export function thankYouDraft({
   }
 
   // A tribute is mentioned once, gently, and only by the name she wrote.
-  if (tribute && tribute.name && (tribute.type === "memory" || tribute.type === "honor")) {
-    middle += tribute.type === "memory"
+  if (tribute && tribute.name && tributeKind(tribute.type)) {
+    middle += tributeKind(tribute.type) === "memory"
       ? ` We are honored that you chose to remember ${tribute.name} this way.`
       : ` It is a lovely way to honor ${tribute.name}, and we are glad to be part of it.`;
   }

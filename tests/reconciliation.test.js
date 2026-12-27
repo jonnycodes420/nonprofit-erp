@@ -21,6 +21,7 @@ const ORG = "org_recon", ACCT = "acct_recon_x", SUPER = "recon-super@test.local"
 
 // ── Stripe mock (:5603): parameterizable per scenario ───────────────────────
 let mockCharges = [];                 // charges returned for ACCT only
+let mockBalance = null, mockPayouts = [];   // FIX-92: what Stripe says is on its way, for ACCT only
 let mockCanceledPIs = new Set();      // PIs whose retrieve() reports non-succeeded
 function startStripeMock(port = STRIPE_MOCK_PORT) {
   return new Promise(resolve => {
@@ -44,6 +45,8 @@ function startStripeMock(port = STRIPE_MOCK_PORT) {
           res.end(JSON.stringify({ object: "list", data, has_more: false }));
           return;
         }
+        if (req.method === "GET" && acct === ACCT && /^\/v1\/balance(\?|$)/.test(req.url)) return res.end(JSON.stringify({ object: "balance", available: [], pending: mockBalance ? [{ amount: mockBalance, currency: "usd" }] : [] }));
+        if (req.method === "GET" && acct === ACCT && req.url.startsWith("/v1/payouts")) return res.end(JSON.stringify({ object: "list", data: mockPayouts, has_more: false }));
         const pi = req.url.match(/^\/v1\/payment_intents\/([^/?]+)/);
         if (req.method === "GET" && pi) {
           const status = mockCanceledPIs.has(pi[1]) ? "canceled" : "succeeded";
@@ -282,6 +285,38 @@ const healthRecon = async () => (await api("GET", "/health")).body.reconciliatio
     (await q(`SELECT 1 FROM stripe_unrecorded WHERE org_id=$1 AND status <> 'open' AND (payer_name IS NOT NULL OR payer_email IS NOT NULL)`, [ORG])).length === 0);
   await q(`DELETE FROM stripe_unrecorded WHERE org_id=$1`, [ORG]); await wipeB();
   mockCharges = [];
+
+  // ── Scenario 12 · FIX-92 item 2 (fleet, 26 Dec: the card said "Set up, nothing moving now" with $113.80 on its way and
+  //     five payouts; a $25 charge from Dec 20 read 0 on health and 1 in Finance). RED ON MAIN: the card reads only gifts
+  //     on file, health has no windowHours or stillOpen, and the charge is on no card. ────────
+  const card12 = async () => ((await api("GET", "/connections", adminTok)).body.cards || []).find(c => c.id === "own_stripe") || {};
+  const said12 = c => JSON.stringify([c.badge, c.flow, c.shape]), STILL = /nothing moving now|nothing has moved yet/;
+  await q(`DELETE FROM fin_transactions WHERE org_id=$1`, [ORG]); await q(`DELETE FROM gifts WHERE org_id=$1`, [ORG]);
+  await q(`UPDATE donors SET total_giving=0, gift_count=0, last_gift_amount=0, first_gift_date=NULL, last_gift_date=NULL WHERE org_id=$1`, [ORG]);   // the totals go with the gifts
+  await q(`DELETE FROM write_effects WHERE org_id=$1`, [ORG]); await q(`UPDATE orgs SET connections_moved='{own_stripe}' WHERE id=$1`, [ORG]);
+  await q(`UPDATE orgs SET stripe_money=NULL WHERE id=$1`, [ORG]).catch(() => {});
+  const po = (id, status, daysAgo, amount = 5690) => ({ id, status, amount, arrival_date: Math.floor(Date.parse(civilDay(testNow() - daysAgo * 86400000) + "T00:00:00Z") / 1000) });
+  mockPayouts = [po("po_old", "paid", 45)];
+  await runReconcile(token);
+  let c12 = await card12();
+  ok("Scenario 12: nothing on its way and the last payout 45 days ago: the card still says nothing is moving", /nothing moving now/.test(said12(c12)), c12.shape);
+  mockBalance = 11380;
+  await runReconcile(token); c12 = await card12();
+  ok("Scenario 12: money on its way is something moving, on the badge, the line and the shape", c12.shape && c12.shape.label === "Moving" && !STILL.test(said12(c12)) && /^A payout is on its way to your bank\./.test(c12.flow.sentence), [c12.shape, c12.flow]);
+  mockBalance = null; mockPayouts = [po("po_new", "paid", 4)];
+  await runReconcile(token); c12 = await card12();
+  ok("Scenario 12: so is a payout four days ago, named by its day", c12.shape && c12.shape.label === "Moving" && /^A payout reached your bank on /.test(c12.flow.sentence), [c12.shape, c12.flow]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,stripe_payment_id,created_by,created_by_name) VALUES ('g_recon_gone',$1,'d_recon',20,$2,'pi_recon_gone','system:test','test')`, [ORG, today()]);
+  const gone12 = await api("DELETE", "/gifts/g_recon_gone", adminTok); c12 = await card12();
+  ok("Scenario 12: when the gifts were removed, the card says so in one sentence", gone12.status === 200 && c12.flow.sentence === "Payouts are still arriving. The gifts they came from have been removed." && !STILL.test(said12(c12)), [gone12.status, c12.flow]);
+  const day12 = civilDay(testNow() - 7 * 86400000);
+  await q(`INSERT INTO stripe_unrecorded (id,org_id,payment_intent,charge_id,cents,charged_on,created_by,created_by_name) VALUES ('sun_recon_12',$1,'pi_recon_12','ch_recon_12',2500,$2,'system:test','test')`, [ORG, day12]);
+  await runReconcile(token); c12 = await card12(); h = await healthRecon();
+  ok("Scenario 12: a charge a week old is outside health's window, which it names, and is counted apart", h.unrecordedCharges === 0 && h.windowHours === 72 && h.stillOpen === (await q(`SELECT COUNT(*)::int AS n FROM stripe_unrecorded WHERE status='open'`))[0].n && h.stillOpen >= 1, h);
+  ok("Scenario 12: …and is on the Stripe card, as in Finance, with the way there", (await list11(adminTok)).length === 1 && (c12.flow.fixes || []).length === 1 && c12.flow.fixes[0].anchor === "fin-unrecorded" && /^1 charge of \$25\.00, from .+, isn't a gift in Steward yet\.$/.test(c12.flow.fixes[0].words), c12.flow);
+  await api("POST", "/finance/unrecorded-charges/sun_recon_12/not-a-gift", adminTok); c12 = await card12();
+  ok("Scenario 12: …until somebody answers it", !(c12.flow.fixes || []).length && !/isn't a gift in Steward/.test(c12.flow.sentence), c12.flow);
+  await q(`DELETE FROM stripe_unrecorded WHERE org_id=$1`, [ORG]); mockPayouts = [];
 
   if (smock) smock.close();
   await closeDb();

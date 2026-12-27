@@ -34,17 +34,17 @@ const UNCONFIRMED_SAYS = "For a gift that arrived from a sync and needs checking
 const signedInAdmin = () => { try { return (JSON.parse(localStorage.getItem("npe_user") || "null") || {}).role === "admin"; } catch { return false; } };
 
 export default function GiftForm({ mode = "create", form: f, setForm, pledges = [], giftCfDefs = [], pledgeCoverWords = null,
-  saving = false, error = "", onSave, onCancel, moreOpen = false, setMoreOpen = () => {}, testid }) {
+  saving = false, error = "", onEdit = () => {}, onSave, onCancel, moreOpen = false, setMoreOpen = () => {}, testid }) {
   const edit = mode === "edit";
   const tid = testid || (edit ? "gift-edit" : "dp-gift");
-  const set = patch => setForm(p => ({ ...p, ...patch }));
+  const set = patch => { if (error) onEdit(); setForm(p => ({ ...p, ...patch })); };   // FIX-92: what the last Save said is about the form as it was
   const typed = k => t => setForm(p => ((p.typed || {})[k] || "") === t ? p : { ...p, typed: { ...(p.typed || {}), [k]: t } });
   const fs = edit ? 12 : 13;
   const inp = { background: T.bg, border: "1px solid " + T.bg3, borderRadius: 8, padding: edit ? "6px 8px" : "8px 10px", color: T.ink, fontSize: fs, outline: "none", boxSizing: "border-box", width: "100%", fontFamily: "inherit" };
   const lbl = { fontSize: 11, fontWeight: 700, color: T.ink3, marginBottom: 3, display: "block" };
   const c = f.carried || {}, same = (k, v) => !edit && !!(c[k] && v && (c[k].id ? c[k].id === v.id : c[k] === v));
-  const pickAttr = k => v => setForm(p => ({ ...p, [k]: v, ...(k === "campaign" ? { campaign_id: v ? v.id || "" : "" } : {}), typed: { ...(p.typed || {}), [k]: "" } }));
-  const pickPerson = k => v => setForm(p => ({ ...p, [k]: v, typed: { ...(p.typed || {}), [k]: "" } }));
+  const pickAttr = k => v => { if (error) onEdit(); setForm(p => ({ ...p, [k]: v, ...(k === "campaign" ? { campaign_id: v ? v.id || "" : "" } : {}), typed: { ...(p.typed || {}), [k]: "" } })); };
+  const pickPerson = k => v => { if (error) onEdit(); setForm(p => ({ ...p, [k]: v, typed: { ...(p.typed || {}), [k]: "" } })); };
   const open = pledges.filter(p => p.status === "open");
   const problem = fundLinesProblem(f.amount, f.fund) || "";
   const unpicked = unpickedProblem(f);

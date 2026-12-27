@@ -20,6 +20,8 @@ const closed = ctx => require("../../auth/portfolio").isScoped(ctx.req.user);
 // A figure as the model reads it and as the card draws it. `ref` is how a reply points at it.
 function figureOf(ctx, f) {
   const ref = `f${++ctx.figures.n}`;
+  // FIX-92 item 5: a figure with no value is not 0. Retention on 9 givers was handed over as "null%", percent 0, and said as 0%.
+  if (f.value == null && f.cents == null && f.kind !== "money") return { ref: null, label: f.label, value: "not enough on file to say", ...(f.blank ? { why: f.blank } : {}) };
   const shown = f.kind === "money" ? usd(f.cents != null ? f.cents : toCents(f.value || 0)) : f.kind === "percent" ? `${f.value}%` : Number(f.value || 0).toLocaleString("en-US");
   // The days it covers and what it counts, by code (basis.js): on the card, and read by the model.
   const period = f.period || B.periodOf(f.source, f.span, ctx.today), basis = B.basisOf(f, f.span, { today: ctx.today, fyMonth: ctx.ask ? ctx.ask.fyStartMonth : null });
@@ -81,6 +83,7 @@ async function figure(input, ctx) {
       people: people.map(x => ({ id: x.donorId, name: x.name, gave: usd(toCents(x.amount)), gave_on: day(x.date), why: x.reason })) },
       people: people.map(x => ({ donorId: x.donorId, name: x.name, records: 1, recordIds: [x.donorId], reason: `${usd(toCents(x.amount))} on ${day(x.date)}: ${x.reason}` })) };
   }
+  if (input.name === "retention_rate") return { result: await retentionSaid(ctx) };
   const filters = {};
   for (const [k, list] of [["fund", actx.funds], ["campaign", actx.campaigns], ["event", actx.events]]) if (input[k]) {
     const h = named(list, input[k], k); if (h.error) return err(h.error); filters[k] = h.id;
@@ -117,6 +120,17 @@ async function figure(input, ctx) {
     ...(o.people ? { people_in_all: o.peopleCount != null ? o.peopleCount : o.people.length, people: people.map(p => ({ id: p.donorId, name: p.name, gave: p.cents != null ? usd(p.cents) : null, detail: p.detail || undefined })) } : {}) },
     people: people.filter(p => p.donorId).map(p => ({ donorId: p.donorId, name: p.name, records: p.records || 1, recordIds: p.recordIds || [p.donorId], ...(o.period ? { inWindow: p.cents != null ? usd(p.cents) : null, windowSaid: B.spanWords(o.period.from, o.period.to, ctx.today) } : { lifetime: p.cents != null ? usd(p.cents) : null }) })),
     ...(o.people ? { list: { ids: o.people.filter(p => p.donorId).map(p => p.donorId), said: [o.words], total: o.peopleCount || o.people.length, loosen: [], left: [] } } : {}) };
+}
+
+// FIX-92 item 5: RETENTION IS HOME'S: the same figure, the same two years and the same words, read from the card Home
+// draws (server/reports/homeCards.js). With too few givers it is the two counts, and no percent is handed over.
+async function retentionSaid(ctx) {
+  const h = await ctx.get("/home/cards"), r = h.status < 300 && h.body && h.body.retention;
+  if (!r) return { error: "Home's retention couldn't be read just now." };
+  if (!r.sentence) return { figures: [], retention: `Nobody gave in ${r.prevLabel}, so there is nothing to measure retention against. Say so.` };
+  const [rate, kept, prior] = await Promise.all([r.thin ? null : sourceFigure(ctx, "retention", {}, "percent", "Retention"), sourceFigure(ctx, "retention-retained", {}, "count", `Gave again in ${r.label}`), sourceFigure(ctx, "retention-prior", {}, "count", `Gave in ${r.prevLabel}`)]);
+  return { figures: [rate, kept, prior].filter(Boolean).map(f => f.fig), retention: [r.sentence, r.floorWhy].filter(Boolean).join(" "),
+    ...(r.thin ? { note: "Say the two counts and why, in these words, as Home does. There is no rate: never give a percent." } : { note: "This is Home's figure. Say it with its two counts and years." }) };
 }
 
 // ── reasons ─────────────────────────────────────────────────────────────────
@@ -163,6 +177,8 @@ async function reasons(input, ctx) {
   }
   const key = WHY_KEY[input.topic];
   const a = await require("../../ai/why").answer(ctx.orgId, key, { user: ctx.me.id }, ctx.figureDeps);
+  const ret = key === "retention" ? await retentionSaid(ctx) : null;   // FIX-92: never a rate of the Why engine's own
+  if (ret && (!a || !(a.reasons || []).length)) return { result: ret };
   const home = key === "call" ? (await homesFive(ctx)).filter(p => !hide(p.donorId)) : [];
   if (!home.length && (!a || !(a.reasons || []).length)) return { result: { nothing: key === "call" ? "Nothing pressing is on file: no large gift waiting for thanks, no ask past its date, no failed card. The next best calls are people who gave last year and not yet this year: find_people with status lybunt, purpose call." : "Nothing on file answers that.", cannot_see: (a && a.cantSee) || null } };
   // FIX-91 item 1: who to call is Home's five, in Home's order; the groups above them say what else is waiting.
@@ -173,7 +189,7 @@ async function reasons(input, ctx) {
     const f = figureOf(ctx, { label: r.label, kind: r.measure === "count" ? "count" : "money", value: r.measure === "count" ? r.count : null, cents: r.cents, source: { key: "why", params: { q: key, part: r.key } }, definition: r.definition });
     return { rank: i + 1, reason: r.label, ref: f.ref, people_count: r.count, dollars: usd(r.cents || 0), means: r.definition }; }),
     people: who.map(w => ({ id: w.donorId, name: w.name, why: w.reason, worth: w.cents ? usd(w.cents) : null })),
-    ...(a && a.facts && a.facts.rate != null ? { rate: `${a.facts.rate}%`, ...(a.facts.prevRate != null ? { rate_a_year_earlier: `${a.facts.prevRate}%` } : {}) } : {}),
+    ...(ret || {}),
     steward_suggests: a && a.step ? a.step.label : null, cannot_see: (a && a.cantSee) || null },
     people: who.map(w => ({ donorId: w.donorId, name: w.name, records: 1, recordIds: [w.donorId], reason: w.reason, worth: w.cents ? usd(w.cents) : null })) };
 }

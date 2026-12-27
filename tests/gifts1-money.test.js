@@ -289,7 +289,16 @@ const inList = (list, id) => (list || []).some(p => p.id === id || (p.members ||
         await page.goto(`${APP}/donors/${giver}?tab=giving`, { waitUntil: "networkidle", timeout: 60000 });
         await page.getByRole("tab", { name: /Giving/ }).first().click({ timeout: 10000 }).catch(() => {});
         const rowLine = await page.locator(`#gift-${TG} [data-testid="dp-gift-tribute"]`).innerText({ timeout: 15000 }).catch(() => null);
-        ok("§5 on screen: the gift row says In honor of Cornelius Ambersmith", rowLine === "In honor of Cornelius Ambersmith", rowLine);
+        // FIX-92 item 6: the row says all of the tribute's words, and who is told. RED ON MAIN: it stops at the name.
+        ok("§5 on screen: the gift row says In honor of Cornelius Ambersmith, and who to tell", rowLine === "In honor of Cornelius Ambersmith. Tell: the Ambersmith family", rowLine);
+        // FIX-92 item 6: an amount that was refused, then fixed, has no refusal under it. RED ON MAIN: it stays until the next Save.
+        await page.locator(`#gift-${TG} button`, { hasText: /^Edit$/ }).first().click({ timeout: 10000 });
+        const amt5 = page.locator('[data-testid="gift-edit-amount"]'), no5 = page.locator('[data-testid="gift-edit-amount-error"]');
+        await amt5.fill("-60"); await page.locator('[data-testid="gift-edit-save"]').click();
+        const refused5 = await no5.waitFor({ timeout: 10000 }).then(() => true, () => false);
+        await amt5.fill("60");
+        const cleared5 = await no5.waitFor({ state: "detached", timeout: 3000 }).then(() => true, () => false);
+        ok("§5 on screen: the old error goes when the amount is fixed", refused5 && cleared5, { refused5, cleared5 });
         await page.goto(`${APP}/donors/${honoree}`, { waitUntil: "networkidle", timeout: 60000 });
         const hl = await page.getByText(/Rufus Tallgrass gave \$60(\.00)? in their honor/).first().waitFor({ state: "visible", timeout: 20000 }).then(() => true, () => false);
         ok("§5 on screen: the honoree's timeline says Rufus Tallgrass gave $60 in their honor", hl === true,

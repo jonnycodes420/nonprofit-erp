@@ -8,8 +8,8 @@
 // Here, read in code: the `retention` figure (figureSources.js, the one
 // Reports and Home read: computeRetentionRate over retained.js) and its two
 // parts, each as the screen counts them, said with both fiscal years by name.
-// With no rate yet, the reason the figure itself gives (too little history)
-// and the two counts it is made of.
+// With no rate yet, Home's own sentence: the two counts, and why there is no
+// rate (FIX-92).
 "use strict";
 
 const SHAPES = [
@@ -22,10 +22,12 @@ const SHAPES = [
 // year against 13% a year ago' on a universe of 5 people, against the Home card's 5 of 16." The Why engine worked out
 // a retention of its own. Now a question about retention changing is read here: the rate is the Home and Reports
 // figure (`retention`) with its definition, the year before is the same rule a year earlier (`retention-window`), and
-// under MIN_UNIVERSE people in either year Atlas says the group is too small to call a trend and gives the counts.
+// under Home's own floor (retentionWords.js RETENTION_FLOOR) in either year Atlas says the group is too small to call a trend and gives the counts.
 // Steward can't see why someone didn't give again, and says so.
 const WHY = /^(?:why|how(?: come)?|what)\b.*\bretention\b.*\b(?:change[sd]?|changing|drop(?:ped|ping)?|fall(?:en|ing)?|fell|go(?:ne)? (?:down|up)|went (?:down|up)|rise|rose|risen|improve[sd]?|decline[sd]?|worse|better|lower|higher|down|up|different|differ)\b/;
-const MIN_UNIVERSE = 10;
+// FIX-92 item 5: the floor is Home's, 20 givers (it was 10 here, so Atlas gave a percent where Home gave the counts).
+const RW = require("../../shared/retentionWords.js");
+const floor = () => RW.RETENTION_FLOOR.MIN_PRIOR_YEAR_DONORS;
 const norm = t => String(t || "").toLowerCase().replace(/[’‘`]/g, "'").replace(/\b(what|how)'s\b/g, "$1 is").replace(/[?!.]+\s*$/, "").replace(/\s+/g, " ").trim();
 
 function read(text) {
@@ -44,11 +46,14 @@ async function run(st, { get, query, orgId }) {
   const n = Number(prior.body.value) || 0, m = Number(kept.body.value) || 0;
   const counts = `${m.toLocaleString("en-US")} of the ${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"} who gave in ${lastName} ${m === 1 ? "has" : "have"} given again in ${curName} so far (${PW.spanWords(cur.start, cur.to)})`;
   if (st.why) return whyChanged({ get, o: o || {}, FY, PW, n, m, cur, last, lastName, curName, rate });
-  const v = rate.body.value;
-  const pct = v == null ? null : Number(v) <= 1 ? Math.round(Number(v) * 1000) / 10 : Math.round(Number(v) * 10) / 10;
-  const line = pct == null
-    ? `Retention has no rate yet. ${String(rate.body.blank || "").trim()} Counted so far: ${counts}.`
-    : `Retention is ${pct}%: ${counts}. ${rate.body.sentence || ""}`.trim();
+  const pct = rate.body.value == null ? null : Number(rate.body.value);   // the figure is a whole percent already (FIX-92: 1 read as 100%)
+  // FIX-92 item 5: Home's own words (shared/retentionWords.js), then the two years by name. No rate, no percent anywhere.
+  const sm = Number(String(cur.start).slice(5, 7));
+  const label = d => FY.yearStarting(Number(String(d).slice(0, 4)), sm).chartLabel;
+  const said = RW.retentionCounts({ kept: m, prior: n, label: label(cur.start), prevLabel: label(last.start) });
+  const line = !n ? `Retention has no rate yet. ${String(rate.body.blank || "").trim()} Counted so far: ${counts}.`
+    : pct == null ? `Retention has no rate yet: ${said} ${RW.retentionFloorWhy(n)} Counted: ${counts}.`
+    : `Retention is ${pct}%: ${said} ${rate.body.sentence || ""} Counted: ${counts}.`.trim();
   return { line: line.replace(/\s+/g, " ").replace(/\.\./g, "."), link: { tab: "reports" },
     answer: { type: "figure", topic: "retention", parts: [
       { label: `Gave in ${lastName.replace(/ \(.*$/, "")}`, count: n, source: { key: "retention-prior", params: {} } },
@@ -56,7 +61,7 @@ async function run(st, { get, query, orgId }) {
 }
 
 // "Why did retention change?": this year's figure against the same rule a year earlier, both from the figure
-// sources Reports reads, and never a rate on fewer than MIN_UNIVERSE people.
+// sources Reports reads, and never a rate when Home has none, or under the floor in either year.
 async function whyChanged({ get, o, FY, PW, n, m, cur, last, lastName, curName, rate }) {
   const before = FY.fiscalYear(o, -2);
   const d = new Date(cur.to + "T12:00:00Z"); d.setUTCFullYear(d.getUTCFullYear() - 1);
@@ -74,16 +79,15 @@ async function whyChanged({ get, o, FY, PW, n, m, cur, last, lastName, curName, 
     { label: `Gave in ${lastName.replace(/ \(.*$/, "")}`, count: n, source: { key: "retention-prior", params: {} } },
     { label: `Gave again in ${curName.replace(/ \(.*$/, "")}`, count: m, source: { key: "retention-retained", params: {} } }];
   const answer = { type: "figure", topic: "retention", parts };
-  if (n < MIN_UNIVERSE || n1 == null || n1 < MIN_UNIVERSE) {
-    return { line: `That group is too small to call a trend: ${now}${then ? `; ${then}` : ""}. Under ${MIN_UNIVERSE} people in either year, one person moves the rate by ten points or more, so I won't state one. ${cantSee}`,
+  const least = floor();
+  if (rate.body.value == null || n < least || n1 == null || n1 < least) {
+    return { line: `Retention: that group is too small to call a trend. ${now}${then ? `; ${then}` : ""}. Under ${least} people in either year, one person moves the rate by 5 points or more, so I won't state one. ${cantSee}`,
       link: { tab: "reports", report: "lybunt" }, answer };
   }
-  const pct = (a, b) => Math.round(a / b * 1000) / 10;
-  const v = rate.body.value, curPct = v == null ? pct(m, n) : Number(v) <= 1 ? Math.round(Number(v) * 1000) / 10 : Math.round(Number(v) * 10) / 10;
-  const prevPct = pct(m1, n1);
+  const curPct = Number(rate.body.value), prevPct = RW.retentionPercent(m1, n1);   // both whole percents, as Home writes them
   const dir = curPct > prevPct ? "up from" : curPct < prevPct ? "down from" : "level with";
   return { line: `Retention is ${curPct}% so far this year, ${dir} ${prevPct}% at this point a year earlier: ${now}; ${then}. ${String(rate.body.sentence || "").trim()} ${cantSee}`.replace(/\s+/g, " ").replace(/\.\./g, "."),
     link: { tab: "reports", report: "lybunt" }, answer };
 }
 
-module.exports = { read, run, MIN_UNIVERSE };
+module.exports = { read, run };

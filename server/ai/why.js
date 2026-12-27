@@ -335,8 +335,11 @@ async function call(orgId, { user } = {}, deps = {}) {
 }
 
 // ── (c) Why is retention down this year? ───────────────────────────────────
-// Last year's donors who have given this year, against the same measure a year
-// earlier TO THE SAME DAY, so a part-year is never compared with a whole one.
+// Last fiscal year's donors who have given this fiscal year, against the same
+// measure a year earlier TO THE SAME DAY, so a part-year is never compared
+// with a whole one. FIX-92 item 5: the years are the org's own and the rate is
+// held back on too few givers, both as Home has them (retentionWords.js,
+// shared/numbers/retention.js); this read calendar years and said 0% of 9.
 // Split three ways, each a reason: first-year against repeat donors, monthly
 // against one-time, and by how they first gave. Ranked by donors lost.
 function channelOf(g) {
@@ -345,36 +348,41 @@ function channelOf(g) {
   if (/che(ck|que)/i.test(g.payment_method || "")) return "By check";
   return "Another way";
 }
-async function retentionCohort(orgId, year, md) {
+async function retentionCohort(orgId, w) {
   const gifts = await query(`SELECT donor_id, LEFT(date,10) AS date, amount, event_id, giving_page_id, stripe_payment_id, payment_method, recurring_subscription_id
        FROM gifts g WHERE g.org_id = ? AND ${require("../../shared/numbers/money").GIFT("g")}
         AND EXISTS (SELECT 1 FROM donors d WHERE d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL)
       ORDER BY date, id`, [orgId]);
-  const y = String(year), py = String(year - 1);
   const first = new Map(), base = new Map(), kept = new Set();
   for (const g of gifts) {
     if (!first.has(g.donor_id)) first.set(g.donor_id, g);
-    if (String(g.date || "").slice(0, 4) === py) {
+    const day = String(g.date || "");
+    if (day >= w.from1 && day <= w.to1) {
       const b = base.get(g.donor_id) || { cents: 0, last: g.date, monthly: false };
       b.cents += toC(g.amount); b.last = g.date; if (g.recurring_subscription_id) b.monthly = true;
       base.set(g.donor_id, b);
     }
-    if (String(g.date || "").slice(0, 4) === y && String(g.date || "").slice(5) <= md) kept.add(g.donor_id);
+    if (day >= w.from0 && day <= w.to0) kept.add(g.donor_id);
   }
   return { first, base, kept };
 }
 async function retention(orgId) {
-  const t = await today(orgId);
-  const Y = Number(t.slice(0, 4)), md = t.slice(5);
-  const now = await retentionCohort(orgId, Y, md), prev = await retentionCohort(orgId, Y - 1, md);
+  const { org: o, today: t } = await require("../core/orgRow").orgRow(query, orgId);
+  const R = require("../../shared/numbers/retention");
+  const sm = orgTime.orgFiscalStartMonth(o), W = R.fiscalSoFar(t, sm);
+  const yearBack = `${Number(t.slice(0, 4)) - 1}${t.slice(4)}`;   // Feb 29 reads as the day before Mar 1: these are compared, never parsed
+  const now = await retentionCohort(orgId, W), prev = await retentionCohort(orgId, { ...R.fiscalSoFar(yearBack, sm), to0: yearBack });
+  const firstDay = [...now.first.values()].map(g => g.date).filter(Boolean).sort()[0];
+  const floor = R.RETENTION_FLOOR.MIN_PRIOR_YEAR_DONORS, old = firstDay && orgTime.daysBetween(firstDay, t) >= R.RETENTION_FLOOR.MIN_HISTORY_DAYS;
+  const pctOf = (kept, base) => (old && base >= floor ? R.retentionPercent(kept, base) : null);
   const subs = new Set((await query(`SELECT DISTINCT donor_id FROM recurring_subscriptions WHERE org_id = ? AND status NOT IN ('incomplete','incomplete_expired')`, [orgId])).map(r => r.donor_id));
   const names = new Map((await query(`SELECT id, name FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL`, [orgId])).map(r => [r.id, r.name]));
-  const segs = (C, yr) => {
+  const segs = (C, w) => {
     const out = {};
     for (const [id, b] of C.base) {
       const f = C.first.get(id);
       const keys = [
-        f && f.date.slice(0, 4) === String(yr - 1) ? "firstYear" : "repeat",
+        f && f.date >= w.from1 && f.date <= w.to1 ? "firstYear" : "repeat",
         b.monthly || subs.has(id) ? "monthly" : "oneTime",
         "via:" + channelOf(f || {}),
       ];
@@ -382,19 +390,19 @@ async function retention(orgId) {
     }
     return out;
   };
-  const S = segs(now, Y), P = segs(prev, Y - 1);
-  const rate = (k, X) => (X.base.size ? Math.round((100 * [...X.base.keys()].filter(id => X.kept.has(id)).length) / X.base.size) : null);
+  const S = segs(now, W), P = segs(prev, R.fiscalSoFar(yearBack, sm));
+  const rate = X => pctOf([...X.base.keys()].filter(id => X.kept.has(id)).length, X.base.size);
   const LABEL = { firstYear: "First-year donors", repeat: "Repeat donors", monthly: "Monthly donors", oneTime: "One-time donors" };
   const labelOf = k => LABEL[k] || `Donors who first gave ${k.slice(4).toLowerCase()}`;
   const reasons = Object.entries(S).map(([k, s]) => {
     const ps = P[k];
-    const r = s.base.length ? Math.round(100 * (s.base.length - s.lost.length) / s.base.length) : null;
-    const pr = ps && ps.base.length ? Math.round(100 * (ps.base.length - ps.lost.length) / ps.base.length) : null;
+    const r = pctOf(s.base.length - s.lost.length, s.base.length);
+    const pr = ps ? pctOf(ps.base.length - ps.lost.length, ps.base.length) : null;
     const rows = s.lost.map(id => { const b = now.base.get(id); return row(id, "donor", id, names.get(id) || "", b.last, b.cents, `Gave ${fmt(b.cents)} last year, nothing yet this year`); })
       .sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.amount - a.amount);
     const label = labelOf(k);
     return { ...reason(k.replace(":", "-").replace(/\s+/g, "_"), label, rows, { measure: "count",
-      phrase: `${label.toLowerCase()}, ${s.lost.length} of ${s.base.length} not back${pr != null ? ` (${r}% kept against ${pr}% a year ago)` : ""}`,
+      phrase: `${label.toLowerCase()}, ${s.lost.length} of ${s.base.length} not back${r != null && pr != null ? ` (${r}% kept against ${pr}% a year ago)` : ""}`,
       definition: `Each of last year's ${label.toLowerCase()} who has not given this year, to today's date, with what they gave last year. Most recent first.` }),
       base: s.base.length, rate: r, prevRate: pr };
   }).filter(r => r.count > 0).sort((a, b) => b.count - a.count || b.cents - a.cents);
@@ -404,7 +412,7 @@ async function retention(orgId) {
   const who = lostAll.map(id => { const b = now.base.get(id); return { donorId: id, name: names.get(id) || "", cents: b.cents, last: b.last,
     reason: `Gave ${fmt(b.cents)} last year, most recently in ${monthOf(b.last)}, and nothing yet this year.` }; })
     .sort((a, b) => b.last.localeCompare(a.last) || b.cents - a.cents);
-  const thisRate = rate(null, now), prevRate = rate(null, prev);
+  const thisRate = rate(now), prevRate = rate(prev);
   const ids = who.map(w => w.donorId);
   return {
     facts: { rate: thisRate, prevRate, lastYearDonors: now.base.size, lostDonors: lostAll.length,
@@ -803,6 +811,7 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
   const hold = ask && ask.hold ? ask.hold : null;
   if (hold === "thank") { step.label = "Thank them first"; step.items = items("Thank them for their gift"); }
   else if (hold === "check") { step.label = "Confirm a gift's amount"; step.items = items("Confirm the amount of their largest gift"); }
+  else if (hold === "coming") { step.label = "Plan the thank-you"; step.items = items("Thank them when the gift on its way arrives"); }   // FIX-92
   else if (hold === "wait") { step.label = "Send a short note"; step.items = items("Send a short note on what their first gift did"); }
   else if (hold === "asked") { step.label = "Follow up on the ask"; step.items = items("Follow up on the ask already made"); }
   if (!hold) alsoSteps.push({ kind: "journey", preset: drifting ? "welcome_back" : "major_donor", label: drifting ? "Start Welcome back" : "Start the Major donor journey",

@@ -23,5 +23,6 @@ require("../memberships/trashTerm");   // FIX-93: the term a gift renews when it
 require("../tasks/cardFailedTask");
 require("../qbo/companyName");   // FIX-86: which QuickBooks company it is (server/core/accountNames.js)
 require("../majorGifts/plannedLine");   // FIX-87: a planned gift and its timeline line (server/donors/ownLine.js)
+require("../give/tributeTold");   // FIX-92: who a gift's tribute tells (server/core/giftTold.js)
 require("../give/planStart");   // FIX-87: a canceled plan closes its welcome (server/donors/planHistory.js)
 require("../thanks/welcomeClose");

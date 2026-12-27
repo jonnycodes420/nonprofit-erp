@@ -6,9 +6,16 @@
 
 export const TRIBUTE_LEAD = { honor: "In honor of", memory: "In memory of" };
 
+// FIX-92 item 6: "memory", "honor" or null, however the type was stored. An import wrote "memorial" while every screen and
+// letter asked for "memory": the gift's row said nothing, and a letter thanked a family for a gift "in honor of" the dead.
+export function tributeKind(type) {
+  const t = String(type || "").trim().toLowerCase();
+  return /memor|^imo$/.test(t) ? "memory" : /hono/.test(t) ? "honor" : null;
+}
+
 // "In honor of Cornelius Ambersmith", or "" when the gift is not a tribute.
 export function tributeLine(type, name) {
-  const lead = TRIBUTE_LEAD[String(type || "").toLowerCase()];
+  const lead = TRIBUTE_LEAD[tributeKind(type)];
   const who = String(name || "").trim();
   return lead && who ? `${lead} ${who}` : "";
 }
@@ -16,7 +23,7 @@ export function tributeLine(type, name) {
 // The honoree's own line for one gift: "Jo Smith gave $60 in their honor" /
 // "… in their memory". `money` is the amount already in words.
 export function honoreeLine(type, giverName, money) {
-  const word = String(type || "").toLowerCase() === "memory" ? "in their memory" : "in their honor";
+  const word = tributeKind(type) === "memory" ? "in their memory" : "in their honor";
   return `${String(giverName || "Someone").trim()} gave ${money} ${word}`;
 }
 

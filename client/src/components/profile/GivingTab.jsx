@@ -365,7 +365,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
             {/* GIFTS-3 item 1: the one gift form (gifts/GiftForm.jsx), the same component as a gift's Edit.
                 QUICKADD-1: it comes into view when it opens ("Save and record a gift" lands here). */}
             {addGiftOpen&&<GiftForm mode="create" form={addGiftForm} setForm={setAddGiftForm} pledges={pledges} pledgeCoverWords={pledgeCoverWords}
-              saving={giftSaving} error={giftErr} onSave={addGift} onCancel={cancelAddGift} moreOpen={giftMoreOpen} setMoreOpen={setGiftMoreOpen}/>}
+              saving={giftSaving} error={giftErr} onEdit={()=>setGiftErr&&setGiftErr("")} onSave={addGift} onCancel={cancelAddGift} moreOpen={giftMoreOpen} setMoreOpen={setGiftMoreOpen}/>}
 
             <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,overflow:"hidden"}}>
               {giftLoading?<div style={{padding:24,textAlign:"center",color:T.ink3,fontSize:12}}><Spin/></div>:giftReadErr?(
@@ -399,7 +399,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                       <tr key={g.id} id={`gift-${g.id}`} data-ph-mask="" style={{borderBottom:"1px solid "+T.bg3}}>
                         {giftEditId===g.id?(
                           <td colSpan={9} style={{padding:"10px 12px"}}>
-                            <GiftForm mode="edit" form={giftEditForm} setForm={setGiftEditForm} giftCfDefs={giftCfDefs} saving={giftSaving} error={giftEditErr}
+                            <GiftForm mode="edit" form={giftEditForm} setForm={setGiftEditForm} giftCfDefs={giftCfDefs} saving={giftSaving} error={giftEditErr} onEdit={()=>setGiftEditErr("")}
                               onSave={()=>saveGiftEdit(g.id,setGiftEditErr)} onCancel={()=>setGiftEditId(null)} moreOpen={giftEditMore} setMoreOpen={setGiftEditMore}/>
                           </td>
                         ):(
@@ -413,7 +413,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               {g.event_name&&<div data-testid="dp-gift-event" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{g.event_name}</div>}
                               {(g.fund_lines||[]).length>1&&<div data-testid="dp-gift-fund-lines" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Split: {g.fund_lines.map(l=>`${fmtFull(Number(l.amount))} ${l.fundName||"a fund that is gone"}`).join(" · ")}</div>}
                               {g.anonymous&&<div data-testid="dp-gift-anonymous" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{ANON_ROW}</div>}{/* SAFE-3 item 3 */}
-                              {tributeLine(g.tribute_type,g.tribute_name)&&<div data-testid="dp-gift-tribute" style={{fontSize:11,fontWeight:400,color:T.ink3}}>{tributeLine(g.tribute_type,g.tribute_name)}</div>}{/* SAFE-2 item 2 */}
+                              {tributeLine(g.tribute_type,g.tribute_name)&&<div data-testid="dp-gift-tribute" style={{whiteSpace:"normal",maxWidth:150,fontSize:11,fontWeight:400,color:T.ink3}}>{tributeLine(g.tribute_type,g.tribute_name)}{g.tribute_tell?`. Tell: ${g.tribute_tell}`:""}</div>}{/* SAFE-2 item 2 */}
                               {(g.softCreditTo||[]).length>0&&<div data-testid="dp-gift-softcredit" style={{fontSize:11,fontWeight:400,color:T.ink3}}>Soft credit to {g.softCreditTo.map(x=>x.name).join(", ")} (recognition, not in their Lifetime)</div>}
                               {/* MONEY-4: a refunded gift says so beside its amount; a refund row names the gift it refunds. */}
                               {(()=>{const rc=-giftsFull.filter(x=>x.refund_of===g.id).reduce((n,x)=>n+Math.round(x.amount*100),0);return rc>0?<div data-testid="dp-gift-refunded" style={{fontSize:11,fontWeight:600,color:T.ink3}}>{g.refunded_in_full?"Refunded in full":`Refunded ${fmtFull(rc/100)}, net ${fmtFull(Math.round(g.amount*100-rc)/100)}`}</div>:null;})()}
@@ -638,8 +638,10 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
 
                 {/* FLOWS-14 (W-1115-Finance-34X): a suggestion reads money given, never a refund: a fund
                     whose gifts net to $0 or less (a refund left alone, a gift refunded in full) is no suggestion. */}
-                {affinity.some(f=>f.fundId&&Number(f.total)>0&&Number(f.giftCount)>0)&&(
-                  <div style={{background:T.wash,border:"1px solid "+alpha(T.gold500, "40"),borderRadius:12,padding:"14px 16px"}}>
+                {/* FIX-92 item 3: and it asks only when they may be asked (the server's answer, shared/numbers/mayAsk.js). */}
+                {fundAffinity.ask&&fundAffinity.ask.sentence&&<div data-testid="dp-fund-ask-held" style={{fontSize:12,color:T.ink2}}>{fundAffinity.ask.sentence}</div>}
+                {fundAffinity.ask&&fundAffinity.ask.may&&affinity.some(f=>f.fundId&&Number(f.total)>0&&Number(f.giftCount)>0)&&(
+                  <div data-testid="dp-fund-asks" style={{background:T.wash,border:"1px solid "+alpha(T.gold500, "40"),borderRadius:12,padding:"14px 16px"}}>
                     <div style={{fontSize:12,fontWeight:700,color:T.brassText,marginBottom:8}}>Suggested Asks</div>
                     {affinity.filter(f=>f.fundId&&Number(f.total)>0&&Number(f.giftCount)>0).slice(0,2).map(f=>(
                       <div key={f.fundId} style={{fontSize:12,color:T.ink,marginBottom:4}}>

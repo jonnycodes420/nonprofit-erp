@@ -82,13 +82,19 @@ function booksLines(card, q) {
   const fixes = [];
   const fix = (words, anchor) => fixes.push({ words, anchor });
   if (q.paused) fix(`Needs attention: ${q.paused.words}.`, "qbo-try-again");
-  if (card.connected && q.autoSync === false && (q.pendingCount || !q.sentEver)) fix("Auto-sync is off.", at.auto);
+  if (card.connected && q.autoSync === false && (q.pendingCount || q.unsent || !q.sentEver)) fix("Auto-sync is off.", at.auto);
   if (q.noMatch) fix("The mapping was made for another Xero organization.", at.map);
   if (q.gapFunds && q.gapFunds.length) fix(xero ? `Choose a Xero account for ${list(q.gapFunds)}.`
     : `${plural(q.gapFunds.length, "fund")} ${q.gapFunds.length === 1 ? "isn't" : "aren't"} mapped (${list(q.gapFunds)}).`, at.map);
   if (q.noDeposit) fix(xero ? "The bank account the money lands in isn't chosen." : "The account the money lands in isn't chosen.", at.map);
-  const head = q.pendingCount ? `${plural(q.pendingCount, "gift")} (${money(q.pendingCents)}) waiting.` : "Nothing is waiting.";
-  const figure = q.pendingCount ? { value: q.pendingCents / 100, kind: "money", source: q.figureSource, count: q.pendingCount, label: `Waiting to go to ${card.label}` } : null;
+  // FIX-92 item 2 (fleet: "Nothing is waiting" over 13 gifts never sent, auto-sync off): gifts from before the day sending
+  // starts wait for nobody, so they are counted by name, with the control that moves that day.
+  const unsent = !q.pendingCount && q.unsent;
+  if (unsent) fix(`Sending starts with gifts from ${W.sinceWords(q.since)}. Change the day to send these.`, at.map);
+  const head = q.pendingCount ? `${plural(q.pendingCount, "gift")} (${money(q.pendingCents)}) waiting.`
+    : unsent ? `${plural(q.unsent, "gift")} ${q.unsent === 1 ? "hasn't" : "haven't"} been sent.` : "Nothing is waiting.";
+  const figure = q.pendingCount ? { value: q.pendingCents / 100, kind: "money", source: q.figureSource, count: q.pendingCount, label: `Waiting to go to ${card.label}` }
+    : unsent ? { value: q.unsent, kind: "count", source: { ...q.figureSource, params: { since: q.unsentSince } }, count: q.unsent, label: `Not sent to ${card.label}` } : null;
   return { head, fixes, figure, sentence: [head, ...fixes.map(f => f.words)].join(" ") };
 }
 const BEFORE = "It is connected, and something came through it before. The line says what is missing now.";
@@ -100,13 +106,28 @@ const out = (state, sentence, extra = {}) => ({ state, label: STATES[state].labe
  * @param facts { today, oauthReady?: boolean|null, books?: { pendingCount, pendingCents, gapFunds, noDeposit, sentEver, lastSentAt, figureSource } }
  */
 function flowOf(card, facts = {}) {
-  const f = flowOfReal(card, facts);
+  const f = card.kind === "own_stripe" ? withMoney(card, flowOfReal(card, facts)) : flowOfReal(card, facts);
   // FIX-89 item 2: whatever it waits for, a card that something once came through never says nothing has.
   if (f.state === "waiting" && card.movedBefore) Object.assign(f, { label: SW.stopped.label, definition: BEFORE });
   if (!facts.demo || !card.connected || card.kind === "statements") return f;
   // HONEST-5 item 1: the example's story, after "Example data:", with no "Connected" left in it.
   return { ...f, example: true, label: W.EXAMPLE_LABEL, definition: EXAMPLE.definition,
     sentence: W.exampleWords(f.sentence, { demo: true }), head: f.head ? W.exampleWords(f.head, { demo: true }) : f.head };
+}
+// FIX-92 item 2: Stripe's own answer about money (server/connections/stripeMoney.js) beside what the gifts say. While a
+// payout or a charge is moving, no line says nothing is; and a charge that is no gift here stays on the card, as on
+// Finance, until somebody records it or says it isn't one.
+function withMoney(card, f) {
+  const m = card.money, open = card.openCharges;
+  if (f.state === "not_connected" || f.state === "unavailable") return f;
+  if (m && f.state === "waiting" && card.takesGifts === false) f.sentence = `${m.sentence} ${f.sentence.replace(/^Connected, but giving/, "Giving")}`;
+  else if (m && !card.lastGiftDate && (f.state === "waiting" || f.state === "working"))
+    Object.assign(f, { state: "working", label: STATES.working.label, definition: STATES.working.definition, sentence: require("./stripeMoney").noGiftSentence(m, m.removed) });
+  else if (m && f.state === "working") f.sentence = `${f.sentence} ${m.sentence}`;
+  if (!open) return f;
+  const words = open.n === 1 ? `1 charge of ${money(open.cents)}, from ${W.sinceWords(open.first)}, isn't a gift in Steward yet.`
+    : `${open.n.toLocaleString("en-US")} charges, ${money(open.cents)} in all, aren't gifts in Steward yet. The oldest is from ${W.sinceWords(open.first)}.`;
+  return { ...f, head: f.sentence, fixes: [{ words, anchor: "fin-unrecorded" }], sentence: `${f.sentence} ${words}` };
 }
 function flowOfReal(card, facts = {}) {
   const { tz, today = null } = facts;
@@ -163,6 +184,8 @@ function flowOfReal(card, facts = {}) {
     if (q.paused) return out("needs_you", sentence, { ...extra, step: step("Try again", { section: "connections", focus }) });
     const blocked = (q.gapFunds && q.gapFunds.length) || q.noDeposit || q.noMatch;
     if (blocked) return out(q.sentEver ? "needs_you" : "waiting", sentence, { ...extra, step: step(xero ? "Choose the accounts" : "Map them", { section: "connections", focus }) });
+    if (q.unsent && !q.pendingCount)
+      return out(q.sentEver ? "needs_you" : "waiting", sentence, { ...extra, step: step("Choose the day", { section: "connections", focus }) });
     if (!q.sentEver)
       return out("waiting", `${sentence} Everything is mapped; nothing has been sent yet.`,
         { ...extra, step: step(xero ? "Send to Xero" : "Send to QuickBooks", { section: "connections", focus }) });

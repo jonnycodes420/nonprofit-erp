@@ -172,6 +172,10 @@ async function main() {
   const typed = dhSrc.split("\n").filter(l => /sentence:/.test(l) && /\(\s*\\?"\**[A-Z][a-z]+/.test(l));
   ok("§8 Data health's sentences type no example name (they come from the org's rows)", typed.length === 0, typed.map(l => l.trim().slice(0, 140)));
 
+  // FIX-92 item 6: "everyone has a way to reach them" stood under ten givers with no address. RED ON MAIN: the line is typed in, whatever is listed above it.
+  const CW = await import("../client/src/components/dataHealth/cleanWords.js").then(m => m.cleanWords, () => null);
+  ok("§8 a clean page never says everyone can be reached over people with no address", !!CW && CW({ gifts_no_address: 10 }).includes("10 givers have no mailing address") && !/everyone has a way/.test(CW({ gifts_no_address: 10 })) && /everyone has a way to reach them/.test(CW({})) && !/everyone has a way/.test(CW(null)), CW && CW({ gifts_no_address: 10 }));
+
   // ── §3 couples written as one name ──────────────────────────────────────
   const cp = ((await api("GET", "/data-health/couples", tok)).body || {}).rows || [];
   const cpNames = cp.map(r => r.name).sort();

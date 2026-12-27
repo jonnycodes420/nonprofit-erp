@@ -900,6 +900,7 @@
       "server/onboard/staging.js",
       "server/onboard/totals.js",
       "server/onboard/totalsSources.js",
+      "server/onboard/alsoInFile.js",
       "server/onboard/verify.js",
       "server/onboard/verifyRoutes.js",
       "server/org/exportZip.js",

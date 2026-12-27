@@ -15,6 +15,7 @@ import { KeptHeads, keptSentence } from "./merge/KeptHeads";   // FLOWS-2
 import { SameGifts, oneGiftIds, lifetimeAfter, goingFrom } from "./merge/SameGifts";   // FIX-63 item 4
 import { CompareGroup } from "./merge/CompareGroup";
 import { SuggestionQueue } from "./dataHealth/SuggestionQueue";   // DATA-1: the queue of suggestions
+import { cleanWords } from "./dataHealth/cleanWords";
 import { useAtlasScreen } from "../lib/atlasScreen";   // ATLAS-14: the duplicates on screen are the ones Atlas merges
 import { useLive, useLiveRev } from "../lib/liveRead";   // FIX-71 item 2
 
@@ -95,6 +96,7 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
   const [tick, setTick] = useState(0);
   // DATA-1 item 2: opened from an import's receipt, the queue shows that file's people (?dhImport=)
   const [dhImport, setDhImport] = useState(() => new URLSearchParams(window.location.search).get("dhImport") || takeImport());
+  const [queued, setQueued] = useState(null);   // FIX-92: the suggestions above by kind, so a clean list never says more than it checked
   const [cmpQ, setCmpQ] = useState(null);
   const load = () => apiFetch("/data-health").then(setHealth).catch(e => setErr(e.message || "Data health couldn't load."));
   useEffect(() => { load(); }, []);
@@ -166,7 +168,7 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }} data-testid="data-health">
       <SuggestionQueue importId={dhImport} onClearImport={() => setDhImport(null)} tick={tick} isReadOnly={isReadOnly} onOpenDonor={onOpenDonor}
-        onCompare={setCmpQ} onDone={() => { setTick(t => t + 1); load(); setTimeout(load, 1200); }} />
+        onCompare={setCmpQ} onCounts={setQueued} onDone={() => { setTick(t => t + 1); load(); setTimeout(load, 1200); }} />
       {cmpQ && <CompareGroup ids={cmpQ.ids || [cmpQ.a, cmpQ.b]} onClose={() => setCmpQ(null)} onMerged={msg => { setCmpQ(null); done(msg); }} />}
       <Card>
         <div style={{ fontSize: 14, fontWeight: 800, color: T.ink, marginBottom: 4 }}>Every check</div>
@@ -176,7 +178,7 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
         </div>
         {flash && <div role="status" data-testid="dh-flash" style={{ background: T.wash, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: T.ink, margin: "6px 0" }}>{flash}</div>}
         {clean && <div data-testid="dh-clean" style={{ fontSize: 14, color: T.ink, padding: "10px 0 4px" }}>
-          {c.people ? "Nothing to tidy: no likely duplicates, every address is written the standard way, no email to look at, and everyone has a way to reach them."
+          {c.people ? cleanWords(queued)
             : "Nothing to check yet. Once people are on file, Steward looks here for duplicates, addresses to tidy, emails that bounce and people you can't reach. Bring in a file from Import & tools."}
         </div>}
         {shown.map((l, i) => (

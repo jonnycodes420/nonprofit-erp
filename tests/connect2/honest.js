@@ -151,6 +151,20 @@ async function run({ ok, login, api, q }) {
     a1.status === 200 && a1.body.already === false && a2.status === 200 && a2.body.already === true && bad.status === 400
       && asks.length === 1 && asks[0].created_by === "u_c2hon" && asks[0].created_by_name, { a1: a1.body, a2: a2.body, bad: bad.status, rows: asks });
 
+  // ── §6 · FIX-92 item 2: gifts nobody ever sent are never "Nothing is waiting" ──
+  // Fleet: 13 posted gifts never sent, auto-sync off, sending from Dec 21: the card said "Nothing is waiting". RED ON MAIN: it still does.
+  await q(`UPDATE bookkeeping_connections SET mapping=$2::jsonb WHERE org_id=$1 AND vendor='quickbooks'`, [ORG, JSON.stringify({ qbo: { mode: "salesreceipt", startDate: civil(now + DAY), realmId: "realm_hon",
+    depositAccount: { id: "4", name: "Undeposited Funds" }, funds: { ff_hon_gen: { accountId: "79", accountName: "Contributions" }, ff_hon_bld: { accountId: "79", accountName: "Contributions" } } } })]);
+  const q6 = async () => (((await api("GET", "/connections", tok)).body || {}).cards || []).find(c => c.provider === "quickbooks") || {};
+  const u6 = await q6(), all6 = pend.body.count;
+  ok("§6 every gift from before the day sending starts is counted as not sent, with auto-sync off and the step",
+    all6 > 1 && u6.flow.head === `${all6} gifts haven't been sent.` && / Auto-sync is off\./.test(u6.flow.sentence) && !/Nothing is waiting/.test(u6.flow.sentence) && u6.flow.step && u6.flow.step.label === "Choose the day", u6.flow);
+  const rows6 = u6.flow.figure ? await api("GET", `/figures/${u6.flow.figure.source.key}/rows?${new URLSearchParams(u6.flow.figure.source.params)}`, tok) : null;
+  ok("§6 the count opens its rows", rows6 && rows6.status === 200 && Number(rows6.body.count ?? rows6.body.total ?? (rows6.body.rows || []).length) === all6, rows6 && rows6.body);
+  await q(`UPDATE orgs SET qbo_auto_sync=true WHERE id=$1`, [ORG]);
+  const on6 = await q6();
+  ok("§6 with auto-sync on, a start day still ahead is not nagged about", /^Nothing is waiting\./.test(on6.flow.sentence), on6.flow);
+
   await reset(q);
 }
 

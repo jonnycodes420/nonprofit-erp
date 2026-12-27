@@ -43,7 +43,7 @@ export function Tools() {
       ["/tools/lybunt-sybunt", "LYBUNT and SYBUNT finder", "Drop in a CSV of gifts and get both lists, ready to download.", "search"],
       ["/tools/thank-you-letter", "Thank-you letter builder", "A warm, short letter for the gift in front of you, ready to copy.", "heart"],
       ["/tools/retention", "Keep Rate calculator", "Your retention rate, and what a few points are worth.", "reports"],
-      ["/tools/lapsed-cost", "Lapse Ledger", "What last year's lapsed donors used to give.", "finance"],
+      ["/tools/lapsed-cost", "Lapse Ledger", "What last year's lapsed donors gave.", "finance"],
       ["/tools/thermometer", "Goal Gauge", "See how full your campaign goal bar is.", "events"],
     ]} />
     <FinalCta />
@@ -100,9 +100,17 @@ export function retentionMath(a, b, c) {
 export function lapsedMath(a, b, c) {
   return { lost: usd(a * b), back: usd(a * b * c / 100) };
 }
+// FIX-92: a goal or an amount raised under zero gets a sentence, never "-2%" on a full bar.
+export function thermometerProblem(g, r) {
+  if (g < 0) return "Enter your goal, a number above 0.";
+  if (r < 0) return "Enter what you have raised so far, $0 or more.";
+  return null;
+}
 export function thermometerMath(g, r) {
+  const problem = thermometerProblem(g, r);
+  if (problem) return { problem, pct: 0, raised: null, goal: null };
   const p = g ? Math.min(100, r / g * 100) : 0;
-  return { pct: p, raised: usd(r), goal: usd(g) };
+  return { problem: null, pct: p, raised: usd(r), goal: usd(g) };
 }
 
 // PROOF-2 · the retention gap on her own numbers: donors kept at each rate,
@@ -182,7 +190,7 @@ export function ToolLapsed() {
   const [v, on] = useFields({ a: "580", b: "180", c: "15" });
   const m = lapsedMath(num(v.a), num(v.b), num(v.c));
   return <>
-    <Hero eyebrow="Lapse Ledger" pillar={PILLAR[1]} crumbs={[["Free tools", "/tools"], ["Lapse Ledger"]]} h="What did last year's lapsed donors <b>used to give?</b>" lede="A quick way to put a dollar figure on the people who quietly stopped." noCta>
+    <Hero eyebrow="Lapse Ledger" pillar={PILLAR[1]} crumbs={[["Free tools", "/tools"], ["Lapse Ledger"]]} h="What did last year's <b>lapsed donors give?</b>" lede="A quick way to put a dollar figure on the people who quietly stopped." noCta>
       <div className="tool tool-hero">
         <div className="form">
           <label>Donors who did not give again<input type="number" min="0" value={v.a} onChange={on("a")} /></label>
@@ -218,13 +226,14 @@ export function ToolThermometer() {
       <div className="tool tool-hero">
         <div className="form">
           <label>Campaign name<input value={v.n} onChange={on("n")} /></label>
-          <label>Goal ($)<input type="number" value={v.g} onChange={on("g")} /></label>
-          <label>Raised so far ($)<input type="number" value={v.r} onChange={on("r")} /></label>
+          <label>Goal ($)<input type="number" min="0" value={v.g} onChange={on("g")} /></label>
+          <label>Raised so far ($)<input type="number" min="0" value={v.r} onChange={on("r")} /></label>
         </div>
         <div className="out" aria-live="polite">
           <p style={{ fontWeight: 700, fontSize: 20 }}>{v.n}</p>
           <div className="therm"><span style={{ width: m.pct + "%" }}></span></div>
-          <div className="big sm">{m.raised}</div><p>raised of {m.goal} · {m.pct.toFixed(0)}%</p>
+          {m.problem ? <p data-testid="thermometer-problem">{m.problem}</p>
+            : <><div className="big sm">{m.raised}</div><p>raised of {m.goal} · {m.pct.toFixed(0)}%</p></>}
         </div>
       </div>
     </Hero>

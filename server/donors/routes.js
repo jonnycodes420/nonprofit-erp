@@ -425,6 +425,8 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
             (SELECT COALESCE(json_agg(json_build_object('donorId', ${require("../../shared/numbers/giftPerson").PERSON_ID("sd")}, 'name', ${require("../../shared/numbers/giftPerson").PERSON_NAME("sd")}, 'amount', sc.amount) ORDER BY sd.name), '[]'::json)
                FROM gift_soft_credits sc JOIN donors sd ON sd.id = sc.donor_id AND sd.org_id = sc.org_id AND sd.deleted_at IS NULL
               WHERE sc.gift_id = g.id AND sc.org_id = g.org_id) AS soft_credit_to,
+            -- FIX-92: who the tribute tells ("Tell: the Lee family"), on the gift's own row
+            ${require("../core/giftTold").TOLD("g")} AS tribute_tell,
             -- GIFTS-2: a gift split across funds carries its lines, largest first
             (SELECT json_agg(json_build_object('fundId', l.fund_id, 'fundName', lf.name, 'amount', l.amount) ORDER BY l.amount DESC, l.fund_id)
                FROM gift_fund_lines l LEFT JOIN fin_funds lf ON lf.id = l.fund_id AND lf.org_id = l.org_id

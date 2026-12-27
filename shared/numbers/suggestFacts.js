@@ -1,6 +1,6 @@
 // shared/numbers/suggestFacts.js · FIX-85. WHAT IS TRUE OF EACH PERSON, FOR THE CHECK OF WHAT STEWARD SUGGESTS.
 //
-// server/insights/suggestCheck.js holds every suggestion to seven rules (suggestRules.js). These are the facts it holds
+// server/insights/suggestCheck.js holds every suggestion to eight rules (suggestRules.js). These are the facts it holds
 // them to, read from the rows and not from the engine that made the suggestion, so the engine can't vouch for itself.
 "use strict";
 const ASK = require("./ask"), NM = require("./nextMove");
@@ -18,7 +18,7 @@ async function factsFor(query, orgId, today, askDays) {
   const { MONEY } = require("./money"), { NET_AMOUNT } = require("./refunds");
   const { CONFIRMED } = require("./giftCheck"), { THANKED } = require("./thanks");
   const { PLANS } = require("./recurringPlans"), MA = require("./mayAsk");
-  const [people, gifts, plans, asked, talked, pledges, waiting] = await Promise.all([
+  const [people, gifts, plans, asked, talked, pledges, waiting, coming] = await Promise.all([
     query(`SELECT id, household_id, deceased, do_not_contact, erased_at, ${COLUMNS},
                   imported_import_id, ROUND(COALESCE(imported_total, 0) * 100)::float8 AS stated, imported_gift_count, ROUND(COALESCE(imported_last_gift_amount, 0) * 100)::float8 AS stated_last,
                   LEFT(imported_first_gift_date::text, 10) AS stated_first, LEFT(imported_last_gift_date::text, 10) AS stated_to
@@ -32,6 +32,7 @@ async function factsFor(query, orgId, today, askDays) {
     require("../../server/donors/meetings").talkedWith(query, orgId),
     require("./pledges").leftByPerson(query, orgId),
     MA.waitingGifts(query, orgId),
+    MA.comingGifts(query, orgId),
   ]);
   await ASK.ready;
   const from = addDays(today, -(askDays - 1));
@@ -62,6 +63,7 @@ async function factsFor(query, orgId, today, askDays) {
     const st = alive.filter(p => p.imported_import_id && Number(p.stated) > 0);
     const lastDay = past.length ? past.filter(g => g.date === past[0].date).reduce((n, g) => n + cents(g.cents), 0) : 0;
     units.set(k, { waiting: gs.filter(g => waiting.cents.has(g.id) && !(ms.find(p => p.id === g.donor_id) || {}).deceased).length,
+      coming: alive.some(p => coming.has(p.id)),
       newGiver: gs.length === 1 && !st.length && !!gs[0].date && gs[0].date >= from,
       askedOn: alive.map(p => askedOn.get(p.id)).filter(d => d && d >= from).sort().pop() || null,
       ruleCents: ruleOf(alive), lastDayCents: lastDay, giftCents: new Set(gs.map(g => cents(g.cents))),

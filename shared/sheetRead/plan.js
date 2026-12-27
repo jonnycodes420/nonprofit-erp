@@ -763,7 +763,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
                      // ASKS-1: an auction purchase: the item and what it was worth
                      auction: role("item") ? auctionFactsOf({ itemRaw: get(b, "item"), fmvRaw: get(b, "fmv"), hasFmvColumn: !!role("fmv"), answers, moneyOf }) : null };
       // IMPORT-12: what the old system knew about this gift; a refund row waits for its gift
-      if (takeGiftExtras({ base, isRefund, get: r => get(b, r), has: r => !!role(r), refundCands, columnCredits, normalizeDate })) continue;
+      if (takeGiftExtras({ base, isRefund, get: r => get(b, r), has: r => !!role(r), refundCands, columnCredits, normalizeDate, headOf: r => (role(r) || {}).header })) continue;
       const person = ensure();
       if (freq.kind === "monthly") flags.push({ personKey: pkey, who: who.name, flag: "monthly", cents: cents(amt), line: b.line, sheet: t.sheet });
       // IMPORT-5: a pledge's due dates come from the file, or from her answer

@@ -8,6 +8,9 @@
 //             (giftCheck.js). Nothing asks, and nothing thanks them for an amount that may be a slip of the keys.
 //   "thank"   a gift of theirs waits to be thanked (thankBacklog.js WAITING, the number Home and the
 //             Acknowledgments page count). The thank-you is their move, and nothing asks.
+//   "coming"  FIX-92: a gift of theirs is on its way: saved with a day that hasn't come (scheduled.js SCHEDULED). It needs
+//             no thank-you until its day, and nobody is asked for more while it is coming. A proposal's ask waits
+//             (nextMove.js askHeld); a step a person wrote stands.
 //   "wait"    a first-time donor (one gift, nothing stated from before Steward), thanked, whose first gift
 //             is under SECOND_ASK_DAYS old. One short note on what the gift did, and no ask.
 //   "asked"   FIX-85: an ask is on record inside the last SECOND_ASK_DAYS (ASKS below). Nothing asks again until those
@@ -28,12 +31,13 @@ const SECOND_ASK_DAYS = 90;
 
 const dayNo = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / 86400000 : null; };
 
-// person: { unconfirmed: n gifts whose amount nobody confirmed, waiting: n gifts not yet thanked, gifts: n gifts counted, firstGift: "YYYY-MM-DD", stated: true when a
-// file stated giving from before Steward, lastAsk: "YYYY-MM-DD" of the newest ask on record }
+// person: { unconfirmed: n gifts whose amount nobody confirmed, waiting: n gifts not yet thanked, gifts: n gifts counted, firstGift: "YYYY-MM-DD", coming: the day of the
+// soonest gift on its way, or null, stated: true when a file stated giving from before Steward, lastAsk: "YYYY-MM-DD" of the newest ask on record }
 function askHold(person, today) {
   const p = person || {};
   if (Number(p.unconfirmed) > 0) return "check";
   if (Number(p.waiting) > 0) return "thank";
+  if (p.coming) return "coming";
   const first = dayNo(p.firstGift), now = dayNo(today);
   if (Number(p.gifts) === 1 && !p.stated && first != null && now != null && now - first < SECOND_ASK_DAYS) return "wait";
   const asked = dayNo(p.lastAsk);
@@ -46,6 +50,7 @@ const mayAsk = (person, today) => askHold(person, today) === null;
 const HOLD_WORDS = {
   check: "No ask yet: one of their gifts is far larger than usual, and nobody has confirmed the amount. Confirm it on the Giving tab first.",
   thank: "No ask yet: they have a gift that isn't thanked. A thank-you comes before any new ask.",
+  coming: "No ask yet: a gift of theirs is on its way. Let it arrive, and thank them for it, before asking for more.",
   wait: `No ask yet: their first gift is under ${SECOND_ASK_DAYS} days old. Show them what it did first.`,
   asked: `No new ask yet: an ask is already on record in the last ${SECOND_ASK_DAYS} days. Follow up on that one before suggesting another.`,
 };
@@ -84,7 +89,17 @@ async function askedWhy(query, orgId, ids, today) {
   return `An ask is on record from ${say(day)}. Follow up on that one; Steward suggests no new ask before ${say(require("./orgTime").addDays(day, SECOND_ASK_DAYS))}.`;
 }
 
-// donorId -> "check" | "thank" | "wait" | "asked", for the people held today (a person who may be asked is not in the map).
+// FIX-92 item 3. SQL: gift `g` is on its way: kept money (money.js KEPT) whose day has not come.
+const COMING_ON = (g = "g") => require("./scheduled").RECEIVED_ON(g);
+const COMING = (g = "g") => `(${require("./money").KEPT(g)} AND ${require("./scheduled").SCHEDULED(g)})`;
+// donorId -> the day of their soonest gift on its way, for every person in the org who has one (the worker's build).
+async function comingGifts(query, orgId) {
+  const rows = await query(`SELECT g.donor_id AS id, MIN(${COMING_ON("g")}) AS on_day FROM gifts g
+      WHERE g.org_id = ? AND COALESCE(g.is_sample, false) = false AND ${COMING("g")} GROUP BY g.donor_id`, [orgId]);
+  return new Map(rows.map(r => [r.id, r.on_day]));
+}
+
+// donorId -> "check" | "thank" | "coming" | "wait" | "asked", for the people held today (a person who may be asked is not in the map).
 // `since` is the day the org started with Steward (reportHooks.thanksSince): an imported gift from before it
 // is history and waits for no thanks. A deceased member's gifts hold nobody.
 async function heldFor(query, orgId, donorIds, today, since) {
@@ -101,6 +116,7 @@ async function heldFor(query, orgId, donorIds, today, since) {
             COUNT(g.id) FILTER (WHERE ${COUNTED("g")})::int AS gifts,
             COUNT(g.id) FILTER (WHERE u.deceased IS NOT TRUE AND ${OWED("g", "gd")})::int AS waiting,
             COUNT(g.id) FILTER (WHERE ${UNCONFIRMED("g")})::int AS unconfirmed,
+            MIN(${COMING_ON("g")}) FILTER (WHERE ${COMING("g")}) AS coming,
             MIN(LEFT(g.date::text, 10)) FILTER (WHERE ${COUNTED("g")}) AS first,
             BOOL_OR(u.imported_import_id IS NOT NULL AND COALESCE(u.imported_total, 0) > 0) AS stated,
             MAX(k.on_day) AS last_ask
@@ -110,7 +126,7 @@ async function heldFor(query, orgId, donorIds, today, since) {
        LEFT JOIN gifts g ON g.donor_id = u.id AND g.org_id = gd.org_id AND COALESCE(g.is_sample, false) = false
       GROUP BY u.asked_id`, [orgId, ids, orgId, since, orgId, orgId, orgId, String(today).slice(0, 10), orgId]);
   for (const r of rows) {
-    const h = askHold({ unconfirmed: r.unconfirmed, waiting: r.waiting, gifts: r.gifts, firstGift: r.first, stated: r.stated === true, lastAsk: r.last_ask }, today);
+    const h = askHold({ unconfirmed: r.unconfirmed, waiting: r.waiting, coming: r.coming, gifts: r.gifts, firstGift: r.first, stated: r.stated === true, lastAsk: r.last_ask }, today);
     if (h) out.set(r.id, h);
   }
   return out;
@@ -126,7 +142,7 @@ async function dayOf(query, orgId) {
   return require("./orgTime").orgToday(o || {});   // ORG_TZ_SEAM_OK
 }
 
-// donorId -> "check" | "thank" | "wait" | "asked"
+// donorId -> "check" | "thank" | "coming" | "wait" | "asked"
 async function holdsFor(query, orgId, donorIds, today = null) {
   const ids = [...new Set((donorIds || []).filter(Boolean))];
   if (!ids.length) return new Map();
@@ -177,4 +193,4 @@ async function waitingGifts(query, orgId) {
   return { cents: new Map(rows.map(r => [r.id, r.cents])), since };
 }
 
-module.exports = { OWED, ASKS, lastAsks, askedWhy, newestOwed, waitingGifts, SECOND_ASK_DAYS, askHold, mayAsk, noAskYet, HOLD_WORDS, NOTE_WHY, heldFor, holdsFor, owedFor };
+module.exports = { OWED, ASKS, COMING, comingGifts, lastAsks, askedWhy, newestOwed, waitingGifts, SECOND_ASK_DAYS, askHold, mayAsk, noAskYet, HOLD_WORDS, NOTE_WHY, heldFor, holdsFor, owedFor };

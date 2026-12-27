@@ -35,6 +35,24 @@ const drawn = page => page.waitForFunction(() => window.__ff && window.__ff.some
 const frames = page => page.evaluate(() => window.__ff.splice(0));
 const firstOf = fr => fr.map(f => String(f.sel[0] || "").toLowerCase()).filter(Boolean);
 
+// FIX-92 item 6 (fleet, 26 Dec): the landing page and About opened on a dark, empty first frame. Read as the browser gets
+// them, with no script run: the headline is on the page, solid, in a color that isn't the ground behind it. RED ON MAIN:
+// the page's own stylesheet comes with the script, so without it the headline is unstyled ink on an ink ground.
+async function frontDoor(browser, { APP, ok }) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+  try {
+    const p = await ctx.newPage();
+    await p.route(/\.js(\?|$)/, r => r.abort());
+    for (const [at, first] of [["/", null], ["/about", "One who looks after"]]) {   // About opens on the word and its meaning; its h1 is further down
+      await p.goto(APP + at, { waitUntil: "load", timeout: 45000 }).catch(() => {});
+      const s = await p.evaluate(want => { const h = want ? [...document.querySelectorAll("main *")].filter(e => e.textContent.trim().startsWith(want)).pop() : document.querySelector("h1"); if (!h) return null; let o = 1; for (let e = h; e; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+        const r = h.getBoundingClientRect(), own = [...document.styleSheets].some(x => { try { return !x.disabled && [...x.cssRules].some(c => /\.fd-root/.test(c.cssText)); } catch { return false; } });
+        return { said: h.textContent.trim().slice(0, 60), opacity: o, color: getComputedStyle(h).color, inView: r.top < 900 && r.bottom > 0 && r.width > 100, own }; }, first);
+      ok(`§first-frame ${at} has its headline and its own styles before any script runs`, !!s && !!s.said && s.opacity > 0.9 && s.inView && s.own, s);
+    }
+  } finally { await ctx.close(); }
+}
+
 async function firstFrame(page, { APP, ok, donorId }) {
   // 1 · An address names a tab: every frame drawn shows that tab, and the address never passes through another.
   const ADDR = [
@@ -95,6 +113,7 @@ async function firstFrame(page, { APP, ok, donorId }) {
 // The leg as smoke-walk's LEGS take it: its own browser context, signed in as the demo.
 function legs({ api, ok, APP, DEMO }) {
   return { firstFrame: async browser => {
+    await frontDoor(browser, { APP, ok });
     const auth = (await api("POST", "/auth/login", null, DEMO)).body;
     const d = await api("GET", "/donors?limit=1", auth.token);
     const donorId = ((Array.isArray(d.body) ? d.body : (d.body && (d.body.donors || d.body.rows)) || [])[0] || {}).id || null;

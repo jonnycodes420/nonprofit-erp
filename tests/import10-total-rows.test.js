@@ -221,6 +221,16 @@ async function freshOrg(id, name) {
     const one9 = await api("GET", `/imports/${encodeURIComponent(c.body.importId)}`, t9);
     const f9 = (one9.body && (one9.body.footing || (one9.body.import && one9.body.import.footing))) || (row.footing || {});
     ok("§9 the Imports receipt says the same line", f9.fileTotalSentence === want, JSON.stringify(f9).slice(0, 300));
+    // FIX-92 item 6: the check page names what is no gift: the total row, the email-only row and the soft credit; and a column
+    // headed In Memory Of is kept as a memory. RED ON MAIN: the page names none of the three, and the tribute is "In honor of".
+    const g92 = [["Name", "Email", "Amount", "Date", "Soft Credit", "In Memory Of"], ["Ada Quillwort", "ada@i10f92.test", "50", "2026-10-02", "Bo Rennickby", ""], ["Cy Ballardow", "cy@i10f92.test", "75", "2026-10-03", "", "Walter Chen"], ["Total", "", "125", "", "", ""], ["jo@i10f92.test", "", "", "", "", ""]];
+    const c92 = await api("POST", "/sheet-import/commit", t9, { fileName: "named.csv", sheets: [{ name: "Sheet1", grid: g92 }], answers: {}, importId: "imp_i10_f92" });
+    const also = (((await api("GET", "/imports/imp_i10_f92/verify", t9)).body || {}).alsoInFile || []).map(x => x.sentence);
+    ok("§9 the check page names the total row, the email-only row and the soft credit", c92.status === 201 && also.length === 3 && /^Row 4 is the file's total row, \$125\.00\./.test(also[0]) && /^Row 5: only an email \(jo@i10f92\.test\)/.test(also[1]) && /soft credit to Bo Rennickby, for the \$50\.00 gift from Ada Quillwort/.test(also[2]), JSON.stringify(also));
+    const [mem] = await q(`SELECT tribute_type, tribute_name FROM gifts WHERE org_id=$1 AND amount=75 AND import_id='imp_i10_f92'`, [O9]);
+    const { tributeLine: tl92 } = await import("../shared/tributeWords.js");
+    ok("§9 an In Memory Of column is read as a memory", !!mem && tl92(mem.tribute_type, mem.tribute_name) === "In memory of Walter Chen", JSON.stringify(mem));
+    ok("§9 …and so is one an earlier import kept as memorial", tl92("memorial", "Walter Chen") === "In memory of Walter Chen", tl92("memorial", "Walter Chen"));
   }
 
   // ── §10 FIX-71 item 4

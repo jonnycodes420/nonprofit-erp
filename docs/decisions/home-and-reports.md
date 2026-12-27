@@ -32,7 +32,8 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   A move from a household's giving says so on each member and names whose gift a thank-you step is for; a trashed person
   drives no move (the Insights fingerprint counts trashed people; a stale answer's trashed pledge is dropped at read).
 - **Who may be asked is one rule (HONEST-15): `shared/numbers/mayAsk.js`.** While a gift of theirs (or of their household)
-  waits for a thank-you, nothing asks them and the thank-you is their move. A first-time donor, thanked, gets one note on
+  waits for a thank-you, nothing asks them and the thank-you is their move. While one is on its way (dated ahead, FIX-92)
+  nothing asks them either: it arrives, it is thanked, then the next ask. A first-time donor, thanked, gets one note on
   what the gift did until day 90. A legacy conversation also needs 12 months (or 3 years) of giving and a logged
   conversation (`server/insights/legacy.js`). A new move, card, script or draft that asks reads this first; a stored
   answer is checked as it is read (`askHolds.js heldDeck`).
@@ -42,7 +43,7 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   says so. An open next step is the next move only when nothing is held (`stepLeads`, FIX-81): over a gift not thanked the
   thank-you leads and the step is said as what comes after. A gift partly refunded counts at what is left of it in every ask.
   Home, Major Gifts (proposals, board, Top 100), the profile (one Next line), This week's five and Atlas read it.
-- **Every suggestion keeps seven rules, and one list holds them (FIX-85): `server/insights/suggestRules.js`.** No ask while
+- **Every suggestion keeps eight rules, and one list holds them (FIX-85, FIX-92): `server/insights/suggestRules.js`.** No ask while
   a gift waits for thanks; no second ask within 90 days of a first gift or of an ask on record (`mayAsk.js` `ASKS`: an ask
   logged, or a proposal that reached Asked), except a pledge or a plan a person made; amounts only from `ask.js`; nobody
   deceased, erased or do-not-contact, no email without an address, no call without a number; a monthly giver whose gift
