@@ -254,7 +254,9 @@ async function measure(browser, machine, auth, url, ready, rows = 1, { warm = fa
     for (const [, end] of rs) if (rs.filter(([s, e]) => s < end && e >= end).length >= 3) quiet = Math.max(quiet, end);
     const fcp = (performance.getEntriesByName("first-contentful-paint")[0] || {}).startTime || 0;
     // FIX-78: Home's photo, which now comes with the greeting (at low priority), is counted on its own line, not in firstKB.
-    const wall = document.querySelector('[data-testid="home-wallpaper"] img');
+    // FIX-93: the photo, not the blurred copy drawn before it (PHOTO-1). The first <img> is the copy while it is still up, so on a
+    // slow runner the photo was counted in firstKB after all: 318 KB, or 363 when it landed just before the screen was ready.
+    const wall = document.querySelector('[data-testid="home-wallpaper"] img:not(.home-wall-blur)');
     return { ...window.__perf, netQuiet: quiet, fcp, wallSrc: wall ? wall.src : "" };
   });
   const out = {
@@ -455,6 +457,8 @@ const FIRST_LOOK = process.env.PERF_LEG === "first-look";
 // PIPE-2 item 3 · the last ROOM_KB under either bar is said out loud, for the PR (scripts/ci/room-left.js reads the line).
 // The public site's stylesheet, which index.html links and app.html must not download (client/scripts/prerender.mjs).
 const SITE_CSS = (() => { try { return (/<link rel="stylesheet"[^>]*href="(\/assets\/[^"]+\.css)"/.exec(fs.readFileSync(path.join(DIST, "index.html"), "utf8")) || [])[1]; } catch { return ""; } })();
+// FIX-93: firstKB leaves Home's photo out, so the photo has to have been found; nothing left out by mistake, or counted by mistake.
+const photoFound = r => ok(`Home's photo is found and counted on its own line (${r.photoKB} KB)`, r.photoKB > 0, r.photoKB);
 const noSiteCss = runs => ok("Home never asks for the public site's stylesheet", !!SITE_CSS && runs.every(r => !r.siteCss.length), { file: SITE_CSS, asked: runs.map(r => r.siteCss.length) });
 const ROOM_KB = 3;
 const room = homeP => {
@@ -504,6 +508,7 @@ const room = homeP => {
     ok("Home on a phone draws with no error and no 5xx", m.ready && !m.errors.length && !m.fail5xx.length, { errors: m.errors.slice(0, 3), fail5xx: m.fail5xx.slice(0, 3) });
     ok(`Home's first look downloads at most ${JS_FIRST_KB} KB of JavaScript on a phone (${m.jsFirstKB} KB)`, m.jsFirstKB > 0 && m.jsFirstKB <= JS_FIRST_KB, m.jsFirstKB);
     ok(`Home's first look downloads at most ${FIRST_KB} KB in all on a phone (${m.firstKB} KB)`, m.firstKB > 0 && m.firstKB <= FIRST_KB, m.firstKB);
+    photoFound(m);
     noSiteCss([m]);
     ok("Home asks for none of its bundled reads twice", !m.twice.length, m.twice.slice(0, 3));
     room(m);
@@ -598,6 +603,7 @@ const room = homeP => {
   timed(`Home, a second time, usable under ${WARM_MS / 1000} s on a phone (${homeW.usable} ms)`, { ms: homeW.usable, budget: WARM_MS });
   ok(`Home's first look downloads at most ${FIRST_KB} KB in all on a phone (${homeP.firstKB} KB)`, homeP.firstKB > 0 && homeP.firstKB <= FIRST_KB, homeP.firstKB);
   room(homeP);
+  photoFound(homeP);
   noSiteCss([homeP, homeW, homeD]);
   // SHIFT-2: strict everywhere again, CI included (step 1 let it warn there
   // while the shift was found), and held to a fourth load: the header's reads late.
