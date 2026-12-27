@@ -22,3 +22,8 @@ sends since it, is a decision, and gifts before it are not counted against it. S
 without the amount, which Finance holds and opens. `/status` still speaks for the check's 72 hours.
 
 **Not reproduced.** Two gifts dated on two days before Steward: each letter named its own row's gifts, on main as well.
+
+**The slow list CI found.** The Donors list read 10,000 people in 4.7 s, four times running, then passed on the retry. `LIFETIME_SET` (SPEED-6) is
+fenced so Postgres joins it whole, but the fence hides nothing about how many rows it guesses. Just after a large import `donor_gift_summary`'s
+statistics are behind, the guess is 1, and a nested loop over all 10,000 rows per person was priced at 159,534 against 159,425 for the hashed join.
+Postgres treats costs within 1% as equal. A line that adds no row now keeps the guess at 1,000 or more, and the nested loop is priced at 1,927,072.
