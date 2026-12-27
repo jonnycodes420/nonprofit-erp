@@ -32,6 +32,7 @@ async function qboFacts(query, orgId, org) {
     gapFunds: gaps.ok ? [] : gaps.funds, noDeposit: !gaps.ok && gaps.depositAccount === false,
     sentEver: ever.gifts > 0, lastSentAt: ever.lastAt,
     figureSource: { key: "qbo-pending", params: { since } }, connected: !!c,
+    signIn: await require("../qbo/morningCheck").needsSignIn(query, orgId, c),   // FIX-93 item 6
   };
 }
 

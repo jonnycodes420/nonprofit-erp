@@ -379,6 +379,7 @@ app.get("/people/:id", requireAuth, wrap(async (req, res) => {
   res.json({ ...personOut(row, await donorLock(req.user.orgId, row)),
              volunteer_status: PT.typesOf(row).includes("volunteer")
                ? { status: volRec ? volRec.status : "active", statusWord: volRec ? volRec.statusWord : "Active", undoUntil: volRec ? volRec.undoUntil : null } : null,   // POLISH-11: Undo on return
+             inTrash: await require("./trashTwin").twinOf(req.user.orgId, row.id),   // FIX-93: their email is on somebody in the Trash, or null
              first_gift_date: row.first_gift_date || null,
              // IMPORT-4: gifts on file but none dated reads "Donor since: unknown".
              gift_count: Number(row.gift_count) || 0,

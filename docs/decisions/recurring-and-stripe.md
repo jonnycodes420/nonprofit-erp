@@ -200,3 +200,18 @@ Tone/scope guardrails (deliberate): auto-send is correct here (unlike milestone/
   local on 30 September. Both queries now read `(now() AT TIME ZONE 'UTC')::date`. Whether the
   right basis is UTC or the ORG's own timezone (`orgTime.js`) is a real question and a later
   build's; agreeing with the email is not.
+
+## FIX-93 · who money from Stripe belongs to (27 Dec 2026)
+
+- **One place finds or makes the person: `server/give/onlinePerson.js`.** Every webhook asks it, inside its one lock per
+  email. Live people only (not in the Trash, not erased), the address exactly (`LOWER(TRIM(email)) =`, never `ILIKE`: `_`
+  is a wildcard), the oldest when two share it, and a merged record answers with the one kept.
+- **Nobody is brought back from the Trash by a payment**, and their record isn't changed. The gift lands on a new person
+  and counts at once. Nothing is said of an erased person.
+- **A running plan is always on a live person.** Its next charge, paid or failed, moves it in one transaction with its
+  change history. The gifts already recorded stay where they were.
+- **The Stripe card's "came through for people deleted since" opens its list** (`GET /connections/:id/removed-gifts`,
+  `connectionGifts.js removedGiftRows`), by the SQL that counts the line. Only a gift that arrived after its person was in
+  the Trash is called out.
+- **"Needs signing in again" is one answer** (`server/qbo/morningCheck.js needsSignIn`), read live by Finance, Connections
+  and Home, and it wins over "nothing has moved yet".

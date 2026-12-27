@@ -4,6 +4,7 @@
 require("../core/signalReaders");
 require("../pledges/signals");
 require("../imports/bigJobs");   // FIX-71: the jobs running now (server/core/bigJobs.js)
+require("../donors/trashTwin");   // FIX-93: a new online person whose email is on somebody in the Trash
 require("../atlas/homeFacts");   // FIX-71: how many answers she pinned (server/core/homeFacts.js)
 require("../events/signals");
 require("../volunteers/signals");

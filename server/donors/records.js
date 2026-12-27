@@ -24,7 +24,7 @@ require("./trashList").mount(ctx);
 const {
   NOT_YOURS, OU, RESTORABLE, UNDO_SECONDS, UNKNOWN_ROLE, UNKNOWN_STATUS, actor, auditDescribe, auditQuery,
   auditShape, buildDonorListFilter, cfShape, checkWriteAccess, inviteeDisplayName, livePlanSentence,
-  livePlansFor, loadCfDefs, markDonorsForGeocoding, mayEditLogged, orgOwns, orgToday, orgTz, orgTzName, query,
+  livePlansFor, trashPlanSentence, loadCfDefs, markDonorsForGeocoding, mayEditLogged, orgOwns, orgToday, orgTz, orgTzName, query,
   queryTx, requireAdmin, requireAuth, requireCrm, run, runTx, toCsv, uuid, withTransaction, wrap,
 } = ctx;
 
@@ -376,7 +376,13 @@ app.post("/donors/trash-check", requireAuth, requireAdmin, wrap(async (req, res)
   const withThem = await PL.whatGoesWith(query, req.user.orgId, ids);
   // TRASH-1 item 2: the receipts question, in the words the confirm shows.
   const [one] = ids.length === 1 ? await query("SELECT name, kind FROM donors WHERE id=? AND org_id=?", [ids[0], req.user.orgId]) : [];
+  // FIX-93 item 3: a plan that is still running is said before she presses it, not after (THREAD-3 refuses it either way).
+  const plans = await livePlansFor(req.user.orgId, ids), holders = new Set(plans.map(p => p.donor_id)).size;
   res.json({ count: ids.length, withGifts: giving.size, ...withThem,
+    plans: plans.slice(0, 50).map(p => ({ id: p.id, donorId: p.donor_id, name: p.name, amountCents: require("../money/cents").storedCentsOr0(p.amount), interval: p.interval, sentence: trashPlanSentence(p) })), planPeople: holders,
+    plansStay: plans.every(p => giving.has(p.donor_id)),   // the list leaves people with gifts unless she ticks the box
+    planSentence: !plans.length ? null : ids.length === 1 ? plans.map(trashPlanSentence).join(" ")
+      : `${holders.toLocaleString("en-US")} of them ${holders === 1 ? "has" : "have"} a plan that is still running. Their cards will keep being charged unless you stop ${plans.length === 1 ? "the plan" : "the plans"}, so stop ${plans.length === 1 ? "it" : "them"} first, or archive ${holders === 1 ? "that person" : "those people"} instead.`,
     receiptQuestion: PL.receiptQuestion(withThem.receipts, ids.length === 1 ? PL.shortName(one) : "these people") });
 }));
 

@@ -480,6 +480,8 @@ const PROD_READONLY = [
   // FIX-82: lists, by org, live pages that offer or name a fund with no public name (the dry run before donors stop seeing them); READ ONLY, no --apply.
   "fix82-fund-names-readonly",
   "fix85-suggestions-readonly",
+  // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
+  "fix93-gifts-in-trash-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.

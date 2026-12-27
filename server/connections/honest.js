@@ -9,6 +9,7 @@
 
 const { buildConnectionCards } = require("./cards");
 const { flowOf, summarize } = require("./status");
+const { STATE_WORDS: SW } = require("../../shared/connectionCard.js");
 const W = require("../../shared/connectionWords.js");   // HONEST-5: one word per connection
 
 // Whether a provider can be connected on this deployment at all: its OAuth app is configured and
@@ -86,8 +87,8 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
     // CONNECT-5 item 6: the one card shape, and its words on the badge every screen draws.
     card.shape = CF.cardShape(card, { act: act[card.id] || null, stamp: at => PF.stampWords(at, tz), waiting: books ? books.pendingCount : 0 });
     if (!card.example && card.badge && card.badge.state !== "file" && card.badge.state !== "unavailable") {
-      const reason = card.badge.reason;
-      card.badge = { ...card.badge, label: card.shape.label, words: reason ? `${card.shape.label} · ${reason}` : card.shape.label, definition: card.shape.definition };
+      const reason = card.shape.label === SW.sign_in.label ? null : card.badge.reason;   // FIX-93: the label is the reason
+      card.badge = { ...card.badge, reason, label: card.shape.label, words: reason ? `${card.shape.label} · ${reason}` : card.shape.label, definition: card.shape.definition };
       if (card.flow) card.flow = { ...card.flow, label: card.shape.label };
     }
     wordOf(card);

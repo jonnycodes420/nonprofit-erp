@@ -497,14 +497,14 @@ async function resolveSourceDonor(orgId, source, row, { actorId, actorName, summ
   if (!email && !name) return null;
 
   if (email) {
-    const [hit] = await query("SELECT id, name FROM donors WHERE org_id=? AND email ILIKE ? AND deleted_at IS NULL LIMIT 1", [orgId, email]);
+    const hit = await require("../give/onlinePerson").liveByEmail(orgId, email);   // FIX-93: exactly this address; the oldest of two
     if (hit) return hit;
   }
   // Serialized per (org, email) for the same reason the Stripe webhook is:
   // two parallel syncs seeing the same new donor must not both insert.
   return await withAdvisoryLock(`donor:${orgId}:${email || name.toLowerCase()}`, async () => {
     if (email) {
-      const [again] = await query("SELECT id, name FROM donors WHERE org_id=? AND email ILIKE ? AND deleted_at IS NULL LIMIT 1", [orgId, email]);
+      const again = await require("../give/onlinePerson").liveByEmail(orgId, email);
       if (again) return again;
     }
     // CONNECT-2 · EMAIL, THEN NAME. A row with no email (Zeffy and Square
@@ -530,7 +530,7 @@ async function resolveSourceDonor(orgId, source, row, { actorId, actorName, summ
       const [clash] = await query(
         `SELECT id, name, email FROM donors
           WHERE org_id=? AND deleted_at IS NULL AND lower(trim(name))=lower(trim(?))
-            AND (email IS NULL OR email='' OR NOT (email ILIKE ?)) LIMIT 1`,
+            AND (email IS NULL OR email='' OR LOWER(TRIM(email)) <> ?) LIMIT 1`,
         [orgId, name, email || " never"]);
       if (clash) summary.nameCollisions.push({ name, existingDonorId: clash.id, existingEmail: clash.email || null });
     }

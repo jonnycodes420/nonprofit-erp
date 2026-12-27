@@ -46,4 +46,26 @@ async function connectionGiftRows(query, orgId, connectionId, since) {
   return { rows: out, count: out.length, totalCents: sumCents(rows), definition: DEFINITION };
 }
 
-module.exports = { OWN, DEFINITION, KEPT, CONNECTION_OF, cardGiftRows, connectionGiftRows };
+// FIX-93 item 4: THE GIFTS THE CARD LEAVES OUT, because their person was deleted. SQL (alias g); server/connections/proof.js
+// counts the card's line by it and removedGiftRows lists the same rows, so the line and its list are one number.
+const PERSON_DELETED = (g = "g") => `(${g}.refund_of IS NULL AND EXISTS (SELECT 1 FROM donors dz WHERE dz.id = ${g}.donor_id AND dz.org_id = ${g}.org_id AND dz.deleted_at IS NOT NULL))`;
+const REMOVED_DEFINITION = "Gifts that came through this connection for people deleted since. They aren't in any total on this card. A gift that arrived after its person was already in the Trash needs you; one that was deleted with its person doesn't.";
+
+// `ids`: the connection, and for Stripe its history half too. `late`: it arrived when its person was already in the Trash.
+async function removedGiftRows(query, orgId, ids) {
+  const P = require("./giftPerson"), { IN_TRASH } = require("./trash");
+  const rows = await query(
+    `SELECT g.id, g.date::text AS date, g.amount, (g.recurring_subscription_id IS NOT NULL) AS monthly, ${P.PERSON_ID("d", "d.id")} AS donor_id, ${P.PERSON_NAME("d")} AS donor_name,
+            ${IN_TRASH("d")} AS in_trash, (d.erased_at IS NULL AND COALESCE(q.created_at, g.created_at) > d.deleted_at) AS late
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+       LEFT JOIN gift_duplicate_questions q ON q.org_id = g.org_id AND q.existing_gift_id = g.id AND q.status = 'same_gift' AND q.source_id = g.giving_source_id
+      WHERE g.org_id = ? AND ${CONNECTION_OF("g")} = ANY(?::text[]) AND ${PERSON_DELETED("g")} AND COALESCE(g.is_sample, false) = false
+      ORDER BY late DESC, g.date DESC NULLS LAST, g.id DESC`, [orgId, ids]);
+  const out = rows.map(r => ({ id: r.id, date: r.date, amountCents: centsOf(r), monthly: r.monthly === true, donorId: r.donor_id, donorName: r.donor_name, inTrash: r.in_trash === true, late: r.late === true }));
+  const late = out.filter(r => r.late), n = late.length, one = new Set(late.map(r => r.donorId)).size === 1;
+  return { rows: out, count: out.length, totalCents: out.reduce((t, r) => t + r.amountCents, 0), late: n, lateCents: late.reduce((t, r) => t + r.amountCents, 0), definition: REMOVED_DEFINITION,
+    sentence: !n ? "None of these needs you: each one was deleted with its person."
+      : `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} arrived after ${n === 1 ? "its person was" : one ? "their person was" : "their people were"} already in the Trash. Bring ${one ? "that person" : "each person"} back to count ${n === 1 ? "it" : "them"}.` };
+}
+
+module.exports = { PERSON_DELETED, removedGiftRows, OWN, DEFINITION, KEPT, CONNECTION_OF, cardGiftRows, connectionGiftRows };

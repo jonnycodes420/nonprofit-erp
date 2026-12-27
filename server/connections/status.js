@@ -72,6 +72,7 @@ function quietSentence({ label, silentDays, rhythm, noun = "gift", lastDate = nu
 }
 
 const step = (label, to) => ({ label, to });
+const SIGN_IN_AGAIN = W.SIGN_IN_AGAIN;
 
 // The lines of an accounting card, connected or not (FIX-76 item 2): the waiting count and dollars, then each reason
 // as its own sentence and a link to the control that fixes it. A card not yet connected has no auto-sync to be off.
@@ -157,6 +158,8 @@ function flowOfReal(card, facts = {}) {
     const q = facts.books, xero = card.provider === "xero", focus = card.provider;
     const { figure, head, fixes, sentence } = booksLines(card, q);
     const extra = { figure, head, fixes };
+    // FIX-93 item 6: a sign-in QuickBooks refused stops everything after it, so it is said first, with the one step that fixes it.
+    if (q.signIn) return out("needs_you", `${SIGN_IN_AGAIN} ${head}`, { figure, head: `${SIGN_IN_AGAIN} ${head}`, step: { ...step("Reconnect", { section: "connections", focus }), reconnect: true } });
     if (q.paused) return out("needs_you", sentence, { ...extra, step: step("Try again", { section: "connections", focus }) });
     const blocked = (q.gapFunds && q.gapFunds.length) || q.noDeposit || q.noMatch;
     if (blocked) return out(q.sentEver ? "needs_you" : "waiting", sentence, { ...extra, step: step(xero ? "Choose the accounts" : "Map them", { section: "connections", focus }) });

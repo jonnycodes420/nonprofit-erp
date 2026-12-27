@@ -9,6 +9,7 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../../api";
 import { T, Modal } from "../shared";
+import { TrashPlans } from "./TrashPlans";   // FIX-93
 import { offerUndo } from "../EditHistory";
 import { errorMessage } from "../../lib/domainError";
 
@@ -21,6 +22,7 @@ export function BulkTrash({ ids, disabled, onDone, flash }) {
   const [check, setCheck] = useState(null);     // { count, withGifts } | { error }
   const [include, setInclude] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [turn, setTurn] = useState(0);   // FIX-93: counted again once a plan is stopped
 
   useEffect(() => {
     if (!confirm) return undefined;
@@ -30,7 +32,7 @@ export function BulkTrash({ ids, disabled, onDone, flash }) {
       .then(r => { if (live) setCheck(r); })
       .catch(e => { if (live) setCheck({ error: errorMessage(e, "Steward could not count who has gifts. Nothing was changed.") }); });
     return () => { live = false; };
-  }, [confirm]);
+  }, [confirm, turn]);
 
   const withGifts = check && !check.error ? Number(check.withGifts) || 0 : 0;
   const moving = include ? ids.length : ids.length - withGifts;
@@ -97,6 +99,7 @@ export function BulkTrash({ ids, disabled, onDone, flash }) {
                 </label>
               </div>
             )}
+            {check && !check.error && (include || !check.plansStay) && <div style={{ marginBottom: 16 }}><TrashPlans check={check} onStopped={() => setTurn(n => n + 1)} /></div>}
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button type="button" onClick={() => setConfirm(false)}
                 style={{ flex: 1, background: "transparent", border: "1px solid " + T.bg3, borderRadius: 10, padding: "11px 16px", color: T.ink3, fontSize: 13, fontWeight: 600, cursor: "pointer", minWidth: 100 }}>

@@ -104,6 +104,7 @@ function reasonsOf(card, facts = {}) {
     if (q && q.noDeposit) r.push(card.provider === "xero" ? "no bank account chosen" : "no deposit account");
     if (facts.autoSync === false) r.push("auto-sync off");
     if (q && !q.sentEver) r.push("nothing sent yet");
+    if (q && q.signIn) r.unshift("needs signing in again");   // FIX-93 item 6
     if (q && q.paused) r.unshift(q.paused.words);   // HONEST-4 item 2: the pause leads
   }
   if (card.kind === "bookkeeping" && card.sends === false) r.push("sending not available yet");
@@ -129,7 +130,8 @@ const isFileCard = c => c.kind === "statements" || c.mode === "file";
 // rested on the stored check and the sentence under it on the live read. So a check never stores a deployment fact,
 // and a stored one (rows written before this build) is read back without it: the live read, on every request, is
 // the one place that says whether connecting is on.
-const LIVE_ONLY = new Set(["connecting turned off"]);
+// FIX-93: and "needs signing in again" is over the moment she signs in, so it is read live, never from yesterday's check.
+const LIVE_ONLY = new Set(["connecting turned off", "needs signing in again"]);
 const storable = reasons => (reasons || []).filter(r => !LIVE_ONLY.has(String(r)));
 
 // ── THE ONE BADGE ──────────────────────────────────────────────────────────

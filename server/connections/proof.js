@@ -46,7 +46,7 @@ function whatOf(card) {
 // gifts taken Dec 23" over "Nothing has come through in the last 30 days": the four belonged to people deleted since,
 // which the figure leaves out and this counted. They are `removed` now, said apart, and in neither line.
 async function realActivity(query, orgId) {
-  const { KEPT } = require("../../shared/numbers/connectionGifts");
+  const { KEPT, PERSON_DELETED } = require("../../shared/numbers/connectionGifts");
   const rows = await query(
     `SELECT k, MAX(created_at) FILTER (WHERE kept AND COALESCE(is_sample, false) = false) AS real_at,
             COUNT(*) FILTER (WHERE kept AND COALESCE(is_sample, false) = false AND day = last_day)::int AS last_n,
@@ -54,7 +54,7 @@ async function realActivity(query, orgId) {
             COUNT(*) FILTER (WHERE person_deleted AND COALESCE(is_sample, false) = false)::int AS removed_n
        FROM (SELECT x.*, MAX(day) FILTER (WHERE kept AND COALESCE(is_sample, false) = false) OVER (PARTITION BY k) AS last_day
                FROM (SELECT COALESCE(g.giving_source_id, CASE WHEN g.stripe_payment_id IS NOT NULL THEN 'own_stripe' END) AS k, COALESCE(q.created_at, g.created_at) AS created_at, g.is_sample, (${KEPT("g")}) AS kept,
-                            (g.refund_of IS NULL AND EXISTS (SELECT 1 FROM donors dz WHERE dz.id = g.donor_id AND dz.org_id = g.org_id AND dz.deleted_at IS NOT NULL)) AS person_deleted,
+                            ${PERSON_DELETED("g")} AS person_deleted,
                             ${OT.orgDateOfSql("COALESCE(q.created_at, g.created_at)", OT.orgTzSql("g.org_id"))} AS day
                        FROM gifts g
                        -- CONNECT-5: a typed gift matched to a payment was read when the payment was, not when it was typed

@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const TL = require("../../donors/timelineLine");   // WIRE-1 rule 2: every act lands on the timeline
 const FAILED = require("../../core/cardFailed");   // FIX-86 item 6: a failed card is a task
+const OP = require("../../give/onlinePerson");   // FIX-93: the live person this money belongs to
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 function mount(ctx) {
@@ -133,6 +134,9 @@ async function subscriptionEvents(event, res) {
         // carries the paid-through period on its line — sync it here, the
         // event that fires on every cycle including the first.
         const paidThrough = inv.lines?.data?.[0]?.period?.end || null;
+        // FIX-93 item 3: a plan that was just paid is on a live person, whichever of its two events comes first.
+        if (existingRows.length) existingRows[0].donor_id = (await OP.planPerson(existingRows[0].org_id, existingRows[0],
+          { email: inv.customer_email, name: inv.customer_name, who: SYS_STRIPE })).id;
         if (existingRows.length && paidThrough) {
           await run("UPDATE recurring_subscriptions SET current_period_end=to_timestamp(?), updated_at=NOW() WHERE id=?",
             [paidThrough, existingRows[0].id]).catch(() => {});
@@ -363,17 +367,18 @@ async function resolveOrgAndDonorForSubscription(accountId, stripeSubscriptionId
   if (!orgRows.length) return null;
   const org = orgRows[0];
 
-  let donorRows = await query(
-    "SELECT id, name, email FROM donors WHERE org_id=? AND stripe_subscription_id=?",
-    [org.id, stripeSubscriptionId]
-  );
-  if (!donorRows.length && subscriptionMetadata?.donor_email) {
-    donorRows = await query(
-      "SELECT id, name, email FROM donors WHERE org_id=? AND email ILIKE ?",
-      [org.id, subscriptionMetadata.donor_email]
-    );
-  }
-  return { org, donor: donorRows[0] || null };
+  // FIX-93: the plan's own row first. A failing card on somebody in the Trash is still a running plan she has to see, so
+  // the plan goes to a live person here as it does when it is paid (server/give/onlinePerson.js).
+  const md = subscriptionMetadata || {}, asked = { email: md.donor_email, name: md.donor_name, who: SYS_STRIPE };
+  const person = async id => (await query("SELECT id, name, email FROM donors WHERE id=? AND org_id=?", [id, org.id]))[0] || null;
+  const plan = await OP.planOf(org.id, stripeSubscriptionId);
+  if (plan) return { org, donor: await person((await OP.planPerson(org.id, plan, asked)).id) };
+  const [linked] = await query("SELECT id FROM donors WHERE org_id=? AND stripe_subscription_id=? ORDER BY (deleted_at IS NULL AND erased_at IS NULL) DESC, created_at LIMIT 1", [org.id, stripeSubscriptionId]);
+  const own = linked ? await OP.planOwner(org.id, linked.id) : null;
+  if (own && own.live) return { org, donor: await person(own.live.id) };
+  const email = (own && own.email) || md.donor_email;
+  if (!email) return { org, donor: null };
+  return { org, donor: await person((await OP.personFor(org.id, { email, name: (own && own.name) || md.donor_name, who: SYS_STRIPE })).id) };
 }
 
 // Short "you're all set" note — a warm confirmation, not another ask.

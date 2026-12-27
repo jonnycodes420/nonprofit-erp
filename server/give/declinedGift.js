@@ -77,16 +77,8 @@ async function checkoutOf(stripe, pi, account) {
 }
 
 // The person, by email, or a new one. The same lock key the gift handlers take for this email.
-async function personFor(orgId, email, name, who = ACTOR) {
-  return withAdvisoryLock(`donor:${orgId}:${email.toLowerCase()}`, async () => {
-    const found = await query("SELECT id FROM donors WHERE org_id=? AND email ILIKE ? AND deleted_at IS NULL ORDER BY created_at LIMIT 1", [orgId, email]);
-    if (found.length) return { id: found[0].id, created: false };
-    const id = newId("d");
-    await run(`INSERT INTO donors (id, org_id, name, email, status, stage, total_giving, gift_count, created_by, created_by_name)
-               VALUES (?,?,?,?,'active','steward',0,0,?,?)`, [id, orgId, name || email, email.toLowerCase(), who.id, who.name]);
-    return { id, created: true };
-  });
-}
+// FIX-93: by the one finder every online door uses, so an underscore in an address matches only itself.
+const personFor = (orgId, email, name, who = ACTOR) => require("./onlinePerson").personFor(orgId, { email, name, who });
 
 // payment_intent.payment_failed. `deps`: { stripe }. Never throws: a decline is never lost to an error,
 // and Stripe is not asked to retry an event whose writes went through.

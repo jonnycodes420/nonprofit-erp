@@ -664,6 +664,12 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   every Group and changes nothing else: the plan keeps charging, gifts keep counting in every figure, search and links
   still open the record. `/donors?archived=1` lists only archived people. Unarchive is the Undo.
 
+- **The Trash confirm says it first** (FIX-93): `POST /donors/trash-check` returns `plans` and `planSentence` ("[Name] gives
+  $15 a month. Their card will keep being charged unless you stop the plan."), with Stop the plan and Archive instead.
+- **A new online person whose email is on somebody in the Trash** (FIX-93): their page and Home ask "Someone with this email
+  is in Trash. Bring them back and merge?" (`server/donors/trashTwin.js`). An admin restores, then the Merge screen opens.
+  "Leave them in Trash" is Data health's own "not the same person". An erased person is never offered.
+
 ## Last contact (COUNTS-1)
 
 - Last contact is the latest of a call, a meeting (logged, or a held calendar meeting), an email sent or
