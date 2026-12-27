@@ -1340,8 +1340,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       const fyName = `fiscal year ${String(ly.currentPeriod.from).slice(0, 4)}`;
       if (lyL && !String(lyL).includes(fyName)) diffs.push(`LYBUNT: Atlas's answer does not name its period ("${fyName}…"): ${lyL}`);
       const cy = key.between(`${yr}-01-01`, key.asOf);
-      const atlasCy = MONEY_RE.exec(String(totL || ""));
-      agree(`money raised in calendar year ${yr} to today${label ? ` (${label})` : ""}`, [["the key", cy.cents], ["Atlas, asked how much we raised in " + yr, atlasCy ? Math.round(num(atlasCy[1]) * 100) : (/^Nothing was raised/.test(String(totL || "")) ? 0 : undefined)]], money);
+      const none = /^Nothing was raised/.test(String(totL || "")), atlasCy = none ? null : MONEY_RE.exec(String(totL || ""));   // FIX-93: its next sentence names what it leaves out ("1 erased person's gifts ($40)"), which is not the total
+      agree(`money raised in calendar year ${yr} to today${label ? ` (${label})` : ""}`, [["the key", cy.cents], ["Atlas, asked how much we raised in " + yr, atlasCy ? Math.round(num(atlasCy[1]) * 100) : none ? 0 : undefined]], money);
       if (totL && !new RegExp(`calendar year ${yr}`).test(totL)) diffs.push(`Atlas's ${yr} total does not say its period: ${totL}`);
     }
   }
