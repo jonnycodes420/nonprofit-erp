@@ -203,7 +203,7 @@ Tone/scope guardrails (deliberate): auto-send is correct here (unlike milestone/
 
 ## FIX-93 · who money from Stripe belongs to (27 Dec 2026)
 
-- **One place finds or makes the person: `server/give/onlinePerson.js`.** Every webhook asks it, inside its one lock per
+- **One place finds or makes the person: `server/core/onlinePerson.js`.** Every webhook asks it, inside its one lock per
   email. Live people only (not in the Trash, not erased), the address exactly (`LOWER(TRIM(email)) =`, never `ILIKE`: `_`
   is a wildcard), the oldest when two share it, and a merged record answers with the one kept.
 - **Nobody is brought back from the Trash by a payment**, and their record isn't changed. The gift lands on a new person

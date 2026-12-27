@@ -9,7 +9,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const AC = require("../../events/auctionCore");   // PARITY-2 Part 4: who won, and the split
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
-const OP = require("../../give/onlinePerson");   // FIX-93: the live person this money belongs to
+const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
 
 function mount(ctx) {
 const {
@@ -148,7 +148,7 @@ async function giftEvents(event, res) {
           // donor email can't both SELECT-nothing and both INSERT a donor (which
           // would split the gift/total across two rows). The lock serializes only
           // same-email concurrent creates; everything else stays parallel.
-          // FIX-93: the lock, and the one answer to whose money this is, are server/give/onlinePerson.js. Live people only.
+          // FIX-93: the lock, and the one answer to whose money this is, are server/core/onlinePerson.js. Live people only.
           const donorRow = matched ? await query("SELECT id FROM donors WHERE id=$1 AND org_id=$2", [matched.donorId, orgId])
             : [resolvedPlan ? await OP.planPerson(orgId, resolvedPlan, { email, name: donorName, who: SYS_STRIPE }) : await OP.personFor(orgId, { email, name: donorName, who: SYS_STRIPE })];
           if (donorRow.length) {

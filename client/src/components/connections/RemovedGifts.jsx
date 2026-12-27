@@ -44,7 +44,7 @@ function RemovedList({ id, canRestore, say: setMsg, onChanged }) {
               <span>{r.date ? displayDate(r.date) : "No date"}</span><span>{r.monthly ? "Monthly" : "One time"}</span>
               <span style={{ fontWeight: 700 }}>{money(r.amountCents)}</span>
               {r.late && <span data-testid="removed-late" style={{ color: T.brassText, fontWeight: 700 }}>Arrived after they were in the Trash</span>}
-              {step && <button type="button" data-testid="removed-back" disabled={!!busy} onClick={() => bring(r)} style={link}>{busy === r.donorId ? "Bringing them back…" : "Bring them back"}</button>}
+              {step && <button type="button" data-testid="removed-back" disabled={!!busy} title={busy ? "Bringing somebody back. This is ready again in a moment." : undefined} onClick={() => bring(r)} style={link}>{busy === r.donorId ? "Bringing them back…" : "Bring them back"}</button>}
             </div>); })}
           {rows.length > SHOW && <button type="button" onClick={() => setAll(!all)} style={{ ...link, marginTop: 6 }}>{all ? "Show fewer" : `Show all ${rows.length.toLocaleString("en-US")}`}</button>}
           <div data-testid="removed-foot" style={{ borderTop: "1px solid " + T.bg3, paddingTop: 6, fontWeight: 800 }}>{got.count.toLocaleString("en-US")} {got.count === 1 ? "gift" : "gifts"}, {money(got.totalCents)}</div>

@@ -102,7 +102,7 @@ app.get("/track/:recipientId/open.gif", wrap(async (req, res) => {
         if (!recRows.length) return;
         const rec = recRows[0];
         const donorId = rec.donor_id || (rec.email
-          ? (await require("./onlinePerson").liveByEmail(rec.org_id, rec.email))?.id   // FIX-93: exactly this address, and nobody in the Trash
+          ? (await require("../core/onlinePerson").liveByEmail(rec.org_id, rec.email))?.id   // FIX-93: exactly this address, and nobody in the Trash
           : null);
         if (!donorId) return;
         const today = orgToday(await orgTz(rec.org_id));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)

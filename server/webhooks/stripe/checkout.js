@@ -8,7 +8,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const TL = require("../../donors/timelineLine");   // WIRE-1 rule 2: every act lands on the timeline
 const DG = require("../../give/declinedGift");   // MONEY-3 item 1: a declined card
-const OP = require("../../give/onlinePerson");   // FIX-93: the live person this money belongs to
+const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 function mount(ctx) {
@@ -63,7 +63,7 @@ async function checkoutEvents(event, res) {
             // the pair, so the race minted TWO donor rows for one brand-new
             // donor (caught as a ~1-in-3 flake of webhook-ordering's "Q2
             // simultaneous" case — a flaky race test is a race, not a flake).
-            // FIX-93: that lock, and who this is, are server/give/onlinePerson.js. A plan Steward already holds keeps its own
+            // FIX-93: that lock, and who this is, are server/core/onlinePerson.js. A plan Steward already holds keeps its own
             // person, so this event told again after somebody went to the Trash makes nobody new; and one that has ended and
             // whose person isn't on file any more has nothing left to do.
             const held = await OP.planOf(orgId, session.subscription);

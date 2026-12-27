@@ -497,14 +497,14 @@ async function resolveSourceDonor(orgId, source, row, { actorId, actorName, summ
   if (!email && !name) return null;
 
   if (email) {
-    const hit = await require("../give/onlinePerson").liveByEmail(orgId, email);   // FIX-93: exactly this address; the oldest of two
+    const hit = await require("../core/onlinePerson").liveByEmail(orgId, email);   // FIX-93: exactly this address; the oldest of two
     if (hit) return hit;
   }
   // Serialized per (org, email) for the same reason the Stripe webhook is:
   // two parallel syncs seeing the same new donor must not both insert.
   return await withAdvisoryLock(`donor:${orgId}:${email || name.toLowerCase()}`, async () => {
     if (email) {
-      const again = await require("../give/onlinePerson").liveByEmail(orgId, email);
+      const again = await require("../core/onlinePerson").liveByEmail(orgId, email);
       if (again) return again;
     }
     // CONNECT-2 · EMAIL, THEN NAME. A row with no email (Zeffy and Square

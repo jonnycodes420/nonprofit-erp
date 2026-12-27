@@ -78,7 +78,7 @@ async function checkoutOf(stripe, pi, account) {
 
 // The person, by email, or a new one. The same lock key the gift handlers take for this email.
 // FIX-93: by the one finder every online door uses, so an underscore in an address matches only itself.
-const personFor = (orgId, email, name, who = ACTOR) => require("./onlinePerson").personFor(orgId, { email, name, who });
+const personFor = (orgId, email, name, who = ACTOR) => require("../core/onlinePerson").personFor(orgId, { email, name, who });
 
 // payment_intent.payment_failed. `deps`: { stripe }. Never throws: a decline is never lost to an error,
 // and Stripe is not asked to retry an event whose writes went through.

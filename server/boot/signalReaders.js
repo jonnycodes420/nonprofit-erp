@@ -18,6 +18,7 @@ require("../receipts/featureState");   // ATLAS-28: what each feature is doing n
 require("../mail/featureState");
 require("../imports/depositSlips");   // FIX-86: the bank slips still standing (server/core/deposits.js)
 require("../give/planFailure");   // FIX-86: a failed card's plan, and its task (server/core/cardFailed.js)
+require("../give/planMove");   // FIX-93: a plan's own rows, when it moves to a live person (server/core/onlinePerson.js)
 require("../tasks/cardFailedTask");
 require("../qbo/companyName");   // FIX-86: which QuickBooks company it is (server/core/accountNames.js)
 require("../majorGifts/plannedLine");   // FIX-87: a planned gift and its timeline line (server/donors/ownLine.js)

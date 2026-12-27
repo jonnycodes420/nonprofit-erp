@@ -665,7 +665,7 @@ app.put("/volunteers/:id", requireAuth, checkWriteAccess, require("../server/for
   if (prevHours < 20 && newHours >= 20 && email) {
     const orgId = req.user.orgId;
     // FIX-93: exactly this address, on somebody she can see. A lookalike or a record in the Trash used to stop the prospect.
-    if (!(await require("../server/give/onlinePerson").liveByEmail(orgId, email))) {
+    if (!(await require("../server/core/onlinePerson").liveByEmail(orgId, email))) {
       const donorId = newId("d");
       await run(
         "INSERT INTO donors (id,org_id,name,email,stage,notes,gift_count,total_giving,created_by,created_by_name) VALUES (?,?,?,?,'prospect',?,0,0,?,?)",
@@ -691,7 +691,7 @@ app.get("/volunteers/donor-prospects", requireAuth, wrap(async (req, res) => {
     [orgId]
   );
   const result = await Promise.all(vols.map(async v => {
-    const donor = await require("../server/give/onlinePerson").liveByEmail(orgId, v.email);   // FIX-93: the same rule
+    const donor = await require("../server/core/onlinePerson").liveByEmail(orgId, v.email);   // FIX-93: the same rule
     return { ...v, skills: JSON.parse(v.skills || "[]"), hasDonorRecord: !!donor };
   }));
   res.json(result.filter(v => !v.hasDonorRecord));

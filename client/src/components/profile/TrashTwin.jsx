@@ -40,7 +40,7 @@ export function TrashTwin({ twin, person, isAdmin, isReadOnly, lead = null, onHo
     <div data-testid="trash-twin" data-person={person.id} role="status" style={{ display: "flex", gap: "8px 12px", alignItems: "center", flexWrap: "wrap", background: T.white, border: "1px solid " + T.gold500, borderRadius: 10, padding: "10px 14px", margin: "12px 0 0", fontSize: 13, color: T.ink, lineHeight: 1.5 }}>
       <span style={{ flex: "1 1 280px", minWidth: 0 }}>{lead}{twin.sentence}{!isAdmin && !isReadOnly ? " An admin can do this." : ""}</span>
       {isAdmin && !isReadOnly && <>
-        <button type="button" data-testid="trash-twin-back" disabled={!!busy} onClick={bring}
+        <button type="button" data-testid="trash-twin-back" disabled={!!busy} title={busy ? "Saving your last answer first." : undefined} onClick={bring}
           style={{ background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, cursor: busy ? "wait" : "pointer", fontFamily: "inherit" }}>
           {busy === "back" ? "Bringing them back…" : "Bring them back and merge"}</button>
         <button type="button" data-testid="trash-twin-leave" disabled={!!busy} onClick={leave} title="They are different people, or you don't want the old record." style={quiet}>{busy === "leave" ? "Saving…" : "Leave them in Trash"}</button>

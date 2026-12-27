@@ -1,6 +1,6 @@
 // server/donors/trashTwin.js · FIX-93. "SOMEONE WITH THIS EMAIL IS IN TRASH."
 //
-// Money that arrives online never brings a person back from the Trash (server/give/onlinePerson.js): it lands on a new
+// Money that arrives online never brings a person back from the Trash (server/core/onlinePerson.js): it lands on a new
 // person. So the new person's page and Home ask her: bring the one in the Trash back, and merge? It is asked only of
 // somebody Stripe's own door made after the other one went to the Trash, whose email is exactly the same, and never of an
 // erased person (IN_TRASH leaves them out). "Leave them in Trash" is Data health's own "not the same person" answer

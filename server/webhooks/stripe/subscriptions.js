@@ -9,7 +9,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const TL = require("../../donors/timelineLine");   // WIRE-1 rule 2: every act lands on the timeline
 const FAILED = require("../../core/cardFailed");   // FIX-86 item 6: a failed card is a task
-const OP = require("../../give/onlinePerson");   // FIX-93: the live person this money belongs to
+const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 function mount(ctx) {
@@ -368,7 +368,7 @@ async function resolveOrgAndDonorForSubscription(accountId, stripeSubscriptionId
   const org = orgRows[0];
 
   // FIX-93: the plan's own row first. A failing card on somebody in the Trash is still a running plan she has to see, so
-  // the plan goes to a live person here as it does when it is paid (server/give/onlinePerson.js).
+  // the plan goes to a live person here as it does when it is paid (server/core/onlinePerson.js).
   const md = subscriptionMetadata || {}, asked = { email: md.donor_email, name: md.donor_name, who: SYS_STRIPE };
   const person = async id => (await query("SELECT id, name, email FROM donors WHERE id=? AND org_id=?", [id, org.id]))[0] || null;
   const plan = await OP.planOf(org.id, stripeSubscriptionId);

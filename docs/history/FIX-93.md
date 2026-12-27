@@ -6,7 +6,7 @@ showed in Donors, Finance, Recurring or Reports, and nobody could cancel the pla
 **The cause.** Four webhooks each found the person by email in their own words. None asked about the Trash, and all used
 `ILIKE`, where `_` matches any letter.
 
-1. **One place finds the person**, `server/give/onlinePerson.js`: live, exact address, the oldest of two, one lock per email.
+1. **One place finds the person**, `server/core/onlinePerson.js`: live, exact address, the oldest of two, one lock per email.
    Nobody is brought back. The new person's page and Home ask (`server/donors/trashTwin.js`). An erased person is never named.
 2. **The other `ILIKE` lookups.** `helpers-2.js` (who a connected source's gift is for), `declinedGift.js` and the giving
    page's campaign link had the same two faults. In `routes/volunteer.js` a lookalike, or somebody in the Trash, hid a
