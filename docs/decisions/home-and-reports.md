@@ -32,7 +32,8 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   A move from a household's giving says so on each member and names whose gift a thank-you step is for; a trashed person
   drives no move (the Insights fingerprint counts trashed people; a stale answer's trashed pledge is dropped at read).
 - **Who may be asked is one rule (HONEST-15): `shared/numbers/mayAsk.js`.** While a gift of theirs (or of their household)
-  waits for a thank-you, nothing asks them and the thank-you is their move. A first-time donor, thanked, gets one note on
+  waits for a thank-you, nothing asks them and the thank-you is their move. While one is on its way (dated ahead, FIX-92)
+  nothing asks them either: it arrives, it is thanked, then the next ask. A first-time donor, thanked, gets one note on
   what the gift did until day 90. A legacy conversation also needs 12 months (or 3 years) of giving and a logged
   conversation (`server/insights/legacy.js`). A new move, card, script or draft that asks reads this first; a stored
   answer is checked as it is read (`askHolds.js heldDeck`).

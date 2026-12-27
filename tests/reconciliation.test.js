@@ -292,6 +292,7 @@ const healthRecon = async () => (await api("GET", "/health")).body.reconciliatio
   const card12 = async () => ((await api("GET", "/connections", adminTok)).body.cards || []).find(c => c.id === "own_stripe") || {};
   const said12 = c => JSON.stringify([c.badge, c.flow, c.shape]), STILL = /nothing moving now|nothing has moved yet/;
   await q(`DELETE FROM fin_transactions WHERE org_id=$1`, [ORG]); await q(`DELETE FROM gifts WHERE org_id=$1`, [ORG]);
+  await q(`UPDATE donors SET total_giving=0, gift_count=0, last_gift_amount=0, first_gift_date=NULL, last_gift_date=NULL WHERE org_id=$1`, [ORG]);   // the totals go with the gifts
   await q(`DELETE FROM write_effects WHERE org_id=$1`, [ORG]); await q(`UPDATE orgs SET connections_moved='{own_stripe}' WHERE id=$1`, [ORG]);
   await q(`UPDATE orgs SET stripe_money=NULL WHERE id=$1`, [ORG]).catch(() => {});
   const po = (id, status, daysAgo, amount = 5690) => ({ id, status, amount, arrival_date: Math.floor(Date.parse(civilDay(testNow() - daysAgo * 86400000) + "T00:00:00Z") / 1000) });

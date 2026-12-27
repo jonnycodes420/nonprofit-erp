@@ -78,7 +78,7 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
     // FIX-92 item 2: what Stripe itself says is moving, and the charges nobody has recorded or dismissed (Finance's list).
     if (card.kind === "own_stripe" && card.connected && !demo) {
       const left = (org && org.stripe_open) || {}, m = SM.movingOf(org && org.stripe_money, { today, openDay: left.last, tz });
-      card.openCharges = left.n ? { n: Number(left.n), cents: Number(left.cents), first: left.first } : null;
+      card.openCharges = left.n ? { n: Number(left.n), cents: left.cents, first: left.first } : null;
       if (m.moving) {
         card.money = { ...m, removed: !!((act[card.id] || {}).removed || ever.has(EM.REMOVED)) };
         // Quiet is about gifts. With money moving the card says when the last gift came, and never that nothing moves.

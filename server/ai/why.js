@@ -367,9 +367,9 @@ async function retentionCohort(orgId, w) {
   return { first, base, kept };
 }
 async function retention(orgId) {
-  const t = await today(orgId);
-  const R = require("../../shared/numbers/retention"), [o] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
-  const sm = orgTime.orgFiscalStartMonth(o || {}), W = R.fiscalSoFar(t, sm);
+  const { org: o, today: t } = await require("../core/orgRow").orgRow(query, orgId);
+  const R = require("../../shared/numbers/retention");
+  const sm = orgTime.orgFiscalStartMonth(o), W = R.fiscalSoFar(t, sm);
   const yearBack = `${Number(t.slice(0, 4)) - 1}${t.slice(4)}`;   // Feb 29 reads as the day before Mar 1: these are compared, never parsed
   const now = await retentionCohort(orgId, W), prev = await retentionCohort(orgId, { ...R.fiscalSoFar(yearBack, sm), to0: yearBack });
   const firstDay = [...now.first.values()].map(g => g.date).filter(Boolean).sort()[0];

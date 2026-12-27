@@ -89,9 +89,9 @@ async function askedWhy(query, orgId, ids, today) {
   return `An ask is on record from ${say(day)}. Follow up on that one; Steward suggests no new ask before ${say(require("./orgTime").addDays(day, SECOND_ASK_DAYS))}.`;
 }
 
-// FIX-92 item 3. SQL: gift `g` is on its way, money above zero whose day has not come.
+// FIX-92 item 3. SQL: gift `g` is on its way: kept money (money.js KEPT) whose day has not come.
 const COMING_ON = (g = "g") => require("./scheduled").RECEIVED_ON(g);
-const COMING = (g = "g") => `(${g}.amount > 0 AND ${require("./scheduled").SCHEDULED(g)})`;
+const COMING = (g = "g") => `(${require("./money").KEPT(g)} AND ${require("./scheduled").SCHEDULED(g)})`;
 // donorId -> the day of their soonest gift on its way, for every person in the org who has one (the worker's build).
 async function comingGifts(query, orgId) {
   const rows = await query(`SELECT g.donor_id AS id, MIN(${COMING_ON("g")}) AS on_day FROM gifts g

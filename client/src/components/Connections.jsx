@@ -56,6 +56,19 @@ const goTo = anchor => setTimeout(() => {
   const el = typeof document !== "undefined" ? document.getElementById(anchor) : null;
   if (el) { el.scrollIntoView({ behavior: "smooth", block: "center" }); if (el.focus) el.focus(); }
 }, 450);
+// FIX-92: a charge that is no gift is answered on Finance, below its figures. It is scrolled to once the page above it has
+// stopped growing (the same place twice running), and never after 10 seconds.
+const openCharges = onNavigate => {
+  if (!onNavigate) return;
+  onNavigate("finance");
+  let was = null, left = 40;
+  const look = () => {
+    const el = document.querySelector('[data-testid="fin-unrecorded"]'), at = el ? Math.round(el.getBoundingClientRect().top + window.scrollY) : null;
+    if (el && at === was) return el.scrollIntoView({ block: "center" });
+    was = at; if (--left > 0) setTimeout(look, 250);
+  };
+  setTimeout(look, 250);
+};
 const dotOf = c => c.flow ? FLOW_DOT[c.flow.state] : DOT[c.status];
 
 // MONEY-5: a date reads "Dec 13, 2026" (shared/displayDate.js), never "2026-12-13".
@@ -654,7 +667,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
               ))}
           </div>
           <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>{c.subtitle}</div>
-          <div data-testid="connection-sentence" style={{ fontSize: 13, color: T.ink, lineHeight: 1.55, marginTop: 6 }}>{c.flow ? <FlowSentence flow={c.flow} onFix={a => (a === "fin-unrecorded" ? onNavigate && onNavigate("finance") : goTo(a))} /> : c.sentence}</div>
+          <div data-testid="connection-sentence" style={{ fontSize: 13, color: T.ink, lineHeight: 1.55, marginTop: 6 }}>{c.flow ? <FlowSentence flow={c.flow} onFix={a => (a === "fin-unrecorded" ? openCharges(onNavigate) : goTo(a))} /> : c.sentence}</div>
 
           {/* FIX-10 D — THE TWO THINGS INSIDE THE STRIPE CARD. Stripe used to
               be two cards, both labelled Stripe, both offering "Connect", and
@@ -1052,7 +1065,7 @@ function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, on
           {card.shape && card.shape.last && <span data-testid="conn-last" style={{ fontSize: 12, color: T.ink3 }}>· {card.shape.last.words}</span>}
         </div>
         {card.flow && card.status !== "not_connected"
-          ? <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink, lineHeight: 1.5, marginTop: 4 }}><FlowSentence flow={card.flow} onFix={onButton ? anchor => { if (anchor === "fin-unrecorded") return onNavigate && onNavigate("finance"); if (!open) onButton(); goTo(anchor); } : null} /></div>
+          ? <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink, lineHeight: 1.5, marginTop: 4 }}><FlowSentence flow={card.flow} onFix={onButton ? anchor => { if (anchor === "fin-unrecorded") return openCharges(onNavigate); if (!open) onButton(); goTo(anchor); } : null} /></div>
           : card.reason && <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink3, lineHeight: 1.5, marginTop: 4 }}>{card.reason}</div>}
         {card.proof && <div data-testid="conn-proof" data-example={card.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>
           {card.proof.lastWords} · {card.proof.moved30.words}{card.proof.moved30.why ? <span data-testid="proof-why"> · {card.proof.moved30.why}</span> : null}{card.proof.removedWords ? <div data-testid="proof-removed">{card.proof.removedWords}</div> : null}</div>}

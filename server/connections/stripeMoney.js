@@ -6,9 +6,10 @@
 // already reads every connected account; it keeps these few facts in orgs.stripe_money, and the card reads them there. A
 // card never asks Stripe itself, and an account Stripe didn't answer for keeps what was last known.
 //
-//   { onWayCents, payoutOnWay, payoutDay, chargeDay, at }   days are the org's own
+//   { onWay, payoutOnWay, payoutDay, chargeDay, at }   days are the org's own; no amount is kept, Finance holds those
 "use strict";
 const OT = require("../../shared/numbers/orgTime.js");
+const { centsOf } = require("../../shared/numbers/money.js");
 
 const RECENT_DAYS = 30;
 const KNOWN_FOR_DAYS = 3;   // "on its way" is a fact about now: older than this it isn't said
@@ -22,11 +23,11 @@ const arrival = p => (p && p.arrival_date ? new Date(p.arrival_date * 1000).toIS
 // leaves the check's own window.
 function factsOf({ balance, payouts, charges }, { before = null, org = {}, now = new Date() } = {}) {
   const list = (payouts && payouts.data) || [], b = before || {};
-  const pending = ((balance && balance.pending) || []).reduce((n, x) => n + (Number(x.amount) || 0), 0);
-  const paid = list.filter(p => p.status === "paid" && Number(p.amount) > 0).map(arrival).filter(Boolean).sort().pop() || null;
+  const above = x => !!x && centsOf({ cents: x.amount }) > 0;   // Stripe writes whole cents
+  const paid = list.filter(p => p.status === "paid" && above(p)).map(arrival).filter(Boolean).sort().pop() || null;
   const took = (charges || []).filter(c => c.status === "succeeded" && (c.amount || 0) - (c.amount_refunded || 0) > 0 && c.created)
     .map(c => OT.orgDayOf(new Date(c.created * 1000).toISOString(), org)).sort().pop() || null;
-  return { onWayCents: Math.max(0, pending), payoutOnWay: list.some(p => (p.status === "pending" || p.status === "in_transit") && Number(p.amount) > 0),
+  return { onWay: ((balance && balance.pending) || []).some(above), payoutOnWay: list.some(p => (p.status === "pending" || p.status === "in_transit") && above(p)),
     payoutDay: later(paid, civil(b.payoutDay)), chargeDay: later(took, civil(b.chargeDay)), at: new Date(now).toISOString() };
 }
 
@@ -52,7 +53,7 @@ function movingOf(kept, { today, openDay = null, tz = null } = {}) {
   const fresh = !!(readDay && day && OT.daysBetween(readDay, day) <= KNOWN_FOR_DAYS);
   const chargeDay = later(civil(k.chargeDay), civil(openDay)), payoutDay = civil(k.payoutDay);
   const out = (at, words, sentence, payout) => ({ moving: true, at, words, sentence, payout });
-  if (fresh && (k.payoutOnWay || Number(k.onWayCents) > 0)) return out(k.at, "payout on its way", "A payout is on its way to your bank.", true);
+  if (fresh && (k.payoutOnWay || k.onWay)) return out(k.at, "payout on its way", "A payout is on its way to your bank.", true);
   if (recent(payoutDay) && !(recent(chargeDay) && chargeDay > payoutDay)) return out(payoutDay, `last payout ${OT.formatCivil(payoutDay)}`, `A payout reached your bank on ${OT.formatCivil(payoutDay)}.`, true);
   if (recent(chargeDay)) return out(chargeDay, `last charge ${OT.formatCivil(chargeDay)}`, `A charge went through on ${OT.formatCivil(chargeDay)}.`, recent(payoutDay));
   return { moving: false };

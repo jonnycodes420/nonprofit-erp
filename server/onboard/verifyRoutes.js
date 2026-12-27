@@ -38,8 +38,8 @@ function mount(ctx) {
   }));
 
   // DATA-1: the check page's answer as a function, so the receipt's PDF reads the same figures
-  const ALSO = require("./alsoInFile");
-  const alsoFor = async (r, summary) => ALSO.alsoInFile(summary, await ALSO.softCreditsOf(query, r.org_id, r.id, summary));
+  const ALSO = require("./alsoInFile"), CREDITS = require("../core/importCredits");
+  const alsoFor = async (r, summary) => ALSO.alsoInFile(summary, await CREDITS.softCreditsOf(query, r.org_id, r.id, summary));
 
   async function verifyDetail(req) {
     const r = await importRow(req);

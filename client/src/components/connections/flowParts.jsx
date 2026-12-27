@@ -29,7 +29,7 @@ export function FlowSentence({ flow, style, onFix = null }) {
   const fixes = flow.fixes && flow.fixes.length && flow.head ? flow.fixes : [];
   const tail = fixes.map(x => <span key={x.anchor + x.words}>{" "}{onFix
     ? <button type="button" data-testid="flow-fix" data-anchor={x.anchor} onClick={() => onFix(x.anchor)}
-      style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", fontWeight: 700,
+      style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", fontWeight: 700, textAlign: "left",
         textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" }}>{x.words}</button>
     : x.words}</span>);
   // "273 gifts ($261,998.91) waiting." — the amount is the figure, and it opens the 273 rows.
