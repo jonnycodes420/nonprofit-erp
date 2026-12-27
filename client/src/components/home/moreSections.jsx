@@ -6,7 +6,7 @@ import { displayDateShort } from "../../../../shared/displayDate";
 import { openTellSteward } from "../TellStewardOpen";
 import { atlasName } from "../../lib/atlas";
 import { tyAmounts } from "../../lib/thankYouUndo";
-import SUMS from "../../../../shared/numbers/chosenSums.js";   // FIX-92: the headline counts the rows under it
+import { readyWords } from "../../../../shared/countWords.js";   // FIX-92: the headline counts the rows under it
 import { retryImport } from "../../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 
 // FIX-63 item 5: only when there are old drafts, so Home's first look doesn't carry it.
@@ -85,7 +85,7 @@ export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel,
     <div style={{...cardWrap}} data-testid="thank-you-queue">
       <div className="dash-cpad" style={{...cPad,...sHdrPad,...sHdr}}>
         <div style={{minWidth:0,display:"flex",flexDirection:"column",alignItems:"flex-start",gap:8}}>
-          <span style={sSerif}>{SUMS.readyWords(thankYous.drafts.length)||(thankYous.before&&thankYous.before.sentence)||"No thank-you is waiting to be sent."}</span>
+          <span style={sSerif}>{readyWords(thankYous.drafts.length)||(thankYous.before&&thankYous.before.sentence)||"No thank-you is waiting to be sent."}</span>
           {/* NUMBERS-9 item 6: the gifts waiting to be thanked behind the drafts, when the counts differ */}
           {backlogLine&&<div data-testid="ty-backlog-line" style={{fontSize:12,lineHeight:1.5,color:T.ink3}}>{backlogLine}</div>}
           {thankYous.voice&&!thankYous.voice.ready&&(

@@ -1164,7 +1164,9 @@ const LIBRARY = [
 // ── HONEST-15 · THE TWO MOVES THAT ASK FOR NOTHING ─────────────────────────
 // A first-time donor, thanked, inside the ninety days: one short note on what the gift did.
 function impactNote(U, ctx) {
-  const items = U.filter(x => reachable(x) && x.hold === "wait" && x.firstDay).map(x => {
+  const items = U.filter(x => reachable(x) && x.firstDay && (x.hold === "wait"
+      // FIX-92: a first gift that is itself the one on its way is thanked ahead. The note asks for nothing.
+      || (x.hold === "coming" && x.count === 1 && !(x.statedCents > 0) && scheduledOn(x.firstDay.date, ctx.asOf)))).map(x => {
     const g = x.firstDay, until = addDays(g.date, MAY_ASK.SECOND_ASK_DAYS - 1);
     // HONEST-11 item 6: a first gift dated after today (a scheduled gift) has not come in, so nothing says it is at work.
     const ahead = !!scheduledOn(g.date, ctx.asOf);

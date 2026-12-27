@@ -32,6 +32,13 @@ export function countWords(n, one, many) {
   return `${spell(k)} ${plural(k, one, many)}`;
 }
 
+// FIX-92: how many thank-yous are ready. The server says it, and Home says it again from the rows left in its list.
+export function readyWords(n) {
+  if (!(n > 0)) return null;
+  const w = countWords(n, "thank-you");
+  return `${w[0].toUpperCase()}${w.slice(1)} ready.`;
+}
+
 // ── WALKB-1 · AN IMPACT METRIC'S SENTENCE ─────────────────────────────────
 // An org writes its own outcome template ("Your {amount} has funded {n}
 // after-school arts workshops"), so the noun after {n} is theirs, written in
