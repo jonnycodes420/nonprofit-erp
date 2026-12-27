@@ -1,4 +1,4 @@
-// tests/suggest-rules.test.js · FIX-85. EVERY SUGGESTION IN A FILE KEEPS THE SEVEN RULES.
+// tests/suggest-rules.test.js · FIX-85. EVERY SUGGESTION IN A FILE KEEPS THE EIGHT RULES.
 //
 // server/insights/suggestRules.js is the list; suggestCheck.js reads it over everyone in an org. Made-up people, one or more
 // who tempt each rule, all in one file. (The seeded demo is read by the same check in tests/script-guards.test.js, which
@@ -53,6 +53,7 @@ const { driftFn } = require("../scripts/ops/fix85-suggestions-readonly");
   await person("late", quiet(2000), { ...phone, deceased: true });
   await person("monthly", quiet(25), phone);                             // 5
   await person("before", [[300, 300, false]], phone);                    // 6: before the org started, so nothing waits and nothing is on record
+  await person("soon", [...quiet(500), [-5, 600, false]], phone);        // FIX-92: a gift of theirs is on its way
   await person("guest", [], phone);                                      // 7
   const ask = (id, days) => q(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,created_at) VALUES ($1,$2,$3,'ask','Asked for a gift',$4,'system:test',$5)`, [`i_${run}_${id}`, ORG, P[id], dayOffset(-days), at(-days)]);
   await ask("asked", 30); await ask("askedlong", 100);
@@ -75,6 +76,7 @@ const { driftFn } = require("../scripts/ops/fix85-suggestions-readonly");
   ok("§2 a first-time giver gets a note on what the gift did, with no ask", kind("first") === "impact_note" && !(byPerson.get(P.first) || []).some(s => s.asks), seen("first"));
   ok("§2 an ask on record: no move asks, and the line says to follow up on it", !of("asked", "home").length && /follow up on the ask/.test(of("asked", "line")[0].text) && !of("asked", "ask").length, seen("asked"));
   ok("§2 …so does a proposal at Asked", !of("proposed", "home").length && /follow up on the ask/.test(of("proposed", "line")[0].text), seen("proposed"));
+  ok("§2 a gift on its way: nothing asks, and the line says to wait for it", !(byPerson.get(P.soon) || []).some(s => s.asks || s.askCents != null) && /wait for the gift on its way/.test(of("soon", "line")[0].text), seen("soon"));
   ok("§2 …and an ask 100 days old holds nothing", kind("askedlong") === "lapsing" && of("askedlong", "home")[0].askCents === 50000, seen("askedlong"));
   ok("§2 a $2,000 lapsing giver with a number is called; with none, or with no calls, written to; with neither, find a way first",
     of("callable", "home")[0]?.channel === "Call" && of("nophone", "home")[0]?.channel === "Note" && of("nocall", "home")[0]?.channel === "Note" && of("noway", "home")[0]?.channel === "Find contact details", [seen("callable"), seen("nophone"), seen("noway")].join("\n"));
@@ -87,6 +89,7 @@ const { driftFn } = require("../scripts/ops/fix85-suggestions-readonly");
   const base = (key, over) => ({ surface: "home", kind: "lapsing", lead: P[key], ids: [P[key]], asks: false, askCents: null, channel: null, contacts: true, text: "", ...over });
   const plants = {
     thank_first: ["owed", base("owed", { kind: "thank", asks: true })],
+    on_its_way: ["soon", base("soon", { surface: "line", kind: null, asks: true })],
     ninety_days: ["asked", base("asked", { surface: "line", kind: null, asks: true })],
     amount: ["askedlong", base("askedlong", { surface: "ask", asks: true, askCents: 51000 })],
     reach: ["nophone", base("nophone", { channel: "Call" })],

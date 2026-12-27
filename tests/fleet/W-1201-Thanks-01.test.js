@@ -32,6 +32,26 @@ run(async () => {
     /each is in one of the 2 drafts listed, since a draft thanks a person for every gift they gave that day/.test(ty.backlog && ty.backlog.sentence || "") && !/each has a draft ready/.test(ty.backlog.sentence),
     ty.backlog && ty.backlog.sentence);
 
+  // FIX-92 item 4: two gifts of one person on two days, both from before Steward (Caspian's file). Each letter names its own
+  // row's gift, and marking one sent thanks that gift and leaves the other waiting.
+  const c = await person(tok, "Caspian Thornbury");
+  await q(`UPDATE donors SET created_at = NOW() - interval '60 days' WHERE id=$1`, [c]);
+  await give(tok, c, { amount: 150, date: dayOffset(-200) });
+  await give(tok, c, { amount: 175, date: dayOffset(-230) });
+  await wait(1500);
+  const list = async () => { const r = (await api("GET", "/thank-yous", tok)).body || {}; return [...(r.drafts || []), ...((r.before || {}).drafts || [])]; };
+  const cas = (await list()).filter(d => d.donorId === c), names = d => (String(d.body).match(/\$[\d,]+(?:\.\d\d)?/g) || []).map(x => Number(x.replace(/[$,]/g, "")));
+  const sums = d => [d.amount, ...(d.alsoGifts || []).map(a => a.amount)].map(Number);
+  ok("two gifts from before Steward: every letter names the gifts its own row names, and no other", cas.length > 0 && cas.every(d => names(d).length > 0 && names(d).every(n => sums(d).includes(n))), cas.map(d => [sums(d), names(d)]));
+  if (cas[0]) {
+    const ids0 = [cas[0].giftId, ...(cas[0].alsoGifts || []).map(a => a.id)];
+    await api("POST", `/thank-yous/${cas[0].id}/sent`, tok, {});
+    const done = (await q(`SELECT id FROM gifts WHERE donor_id=$1 AND thanked_at IS NOT NULL`, [c])).map(r => r.id);
+    ok("marking it sent thanks the gifts the letter names, and only those", JSON.stringify([...done].sort()) === JSON.stringify([...ids0].sort()), { done, ids0 });
+    await api("POST", `/thank-yous/${cas[0].id}/unsent`, tok, {});
+  }
+  await q(`UPDATE thank_you_drafts SET skipped_at=NOW() WHERE donor_id=$1`, [c]);
+
   const PW = path.join(process.env.PLAYWRIGHT_DIR || path.join(process.env.HOME || "", "steward-qa"), "node_modules", "playwright");
   const why = !fs.existsSync(path.join(DIST, "index.html")) ? "(no client dist)" : !fs.existsSync(PW) ? "(playwright is not installed)" : null;
   if (browserLegOrSkip(why, "(browser leg)")) return;
@@ -56,10 +76,51 @@ run(async () => {
     await page.locator("button", { hasText: /^Undo/ }).first().click({ timeout: 10000 });
     await page.waitForFunction(() => /3 of the 3 gifts waiting/.test(document.body.innerText), null, { timeout: 8000 }).catch(() => {});
     ok("Undo: the sentence reads 3 of the 3 again, with no reload", /^3 of the 3 gifts waiting/.test(await older()), await older());
+
+    // FIX-92 item 4 (fleet: Mark sent then Undo, the list back to 13 and its header still 12). A read of the list that left
+    // after I sent it lands after Undo's own read: the header and the list are one answer, so neither goes back to it.
+    // Red on main: the list kept 2 drafts and the header said "1 gift waiting" (or 2) from the older read.
+    const heading = () => page.locator('[data-testid="ack-ty-drafts"] [data-testid="ty-drafts-count"]').innerText({ timeout: 10000 }).catch(() => "");
+    const shown = () => page.locator('[data-testid="ack-ty-drafts"] [data-testid="ty-draft-row"]').count();
+    const settle = async re => { for (let i = 0; i < 40 && !re.test(await heading()); i++) await page.waitForTimeout(200); return heading(); };
+    await settle(/2 drafts · 3 gifts waiting/);
+    let late = null, holding = true; const held = new Promise(r => { late = r; });
+    await page.route(u => u.pathname === "/thank-yous", async route => {
+      if (!holding) return route.continue();
+      holding = false; const r = await route.fetch(); await held; await route.fulfill({ response: r }).catch(() => {});
+    });
+    await page.locator('[data-testid="ack-ty-drafts"] button', { hasText: "Read the draft" }).first().click({ timeout: 10000 });
+    await page.locator('[data-testid="ack-ty-drafts"] button', { hasText: "I sent it" }).first().click({ timeout: 10000 });
+    await page.waitForTimeout(400);
+    ok("I sent it: the header counts the rows left, before any server answers", /1 draft · [12] gifts? waiting/.test(await heading()) && await shown() === 1, [await heading(), await shown()]);
+    for (let i = 0; i < 40 && holding; i++) await page.waitForTimeout(100);
+    await page.waitForTimeout(500);
+    await page.locator("button", { hasText: /^Undo/ }).first().click({ timeout: 10000 });
+    await settle(/2 drafts · 3 gifts waiting/); await page.waitForTimeout(800);
+    late(); await page.waitForTimeout(1500);
+    ok("Undo: the header and the list are both back, whichever read lands last", /2 drafts · 3 gifts waiting/.test(await heading()) && await shown() === 2 && !holding, [await heading(), await shown(), holding]);
+    await page.unroute(u => u.pathname === "/thank-yous").catch(() => {});
+
     await page.goto(`${APP}/dashboard`, { waitUntil: "networkidle", timeout: 60000 });
     const tab = await page.locator('[data-testid="panel-tab-thanks"]').innerText({ timeout: 15000 }).catch(() => "");
     const rail = await page.locator('[data-testid="home-rail-thanks"]').innerText({ timeout: 15000 }).catch(() => "");
     ok("Home's Thank-yous tab names what it counts: 2 drafts ready", /Thank-yous · 2 drafts ready/.test(tab), tab);
     ok("Home's rail names what it counts: 3 gifts waiting for a thank-you", /3\s+gifts waiting for a thank-you/.test(rail), rail);
+    // FIX-92 item 4 (fleet: "Caspian's draft thanked for both gifts and Mark sent named his $150"): the row and the toast
+    // name every gift the letter names. Red on main: "$50" and "Marked Ottilie Marchbank's $50 gift thanked".
+    await page.locator('[data-testid="panel-tab-thanks"]').click();
+    const two = page.locator('[data-thank-you]', { hasText: "Ottilie Marchbank" }).first();
+    const rowSays = await two.innerText({ timeout: 10000 }).catch(() => "");
+    ok("Home's row names both gifts its letter thanks for", /\$50 and \$25|\$25 and \$50/.test(rowSays), rowSays);
+    await two.locator('[data-testid="ty-open"]').click();
+    const letter = await two.locator("textarea").inputValue({ timeout: 8000 }).catch(() => "");
+    ok("the letter names the two gifts its row names", /\$50 and \$25|\$25 and \$50/.test(letter), letter);
+    await two.locator('[data-testid="ty-sent"]').click();
+    const toast = async re => { for (let i = 0; i < 30; i++) { const t = await page.locator("body").innerText(); const m = re.exec(t); if (m) return m[0]; await page.waitForTimeout(150); } return ""; };
+    ok("Mark sent names them both too", !!(await toast(/Marked Ottilie Marchbank's \$(50 and \$25|25 and \$50) gifts thanked/)), (await page.locator("body").innerText()).match(/Marked [^\n]+/));
+    await page.locator("button", { hasText: /^Undo/ }).first().click({ timeout: 10000 });
+    let last = [];
+    for (let i = 0; i < 40; i++) { last = [await page.locator('[data-testid="panel-tab-thanks"]').innerText(), await page.locator('[data-testid="home-rail-thanks"]').innerText(), await page.locator("[data-thank-you]").count()]; if (/2 drafts/.test(last[0]) && /3\s+gifts/.test(last[1]) && last[2] === 2) break; await page.waitForTimeout(200); }
+    ok("Undo on Home: the tab, the rail and the rows agree again", /2 drafts ready/.test(last[0]) && /3\s+gifts waiting/.test(last[1]) && last[2] === 2, last);
   } finally { await browser.close(); }
 });

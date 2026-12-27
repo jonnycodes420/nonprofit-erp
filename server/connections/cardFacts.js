@@ -13,7 +13,7 @@ const n = x => Number(x || 0).toLocaleString("en-US");
 
 // A reason that says the card needs a look, but doesn't stop anything from moving.
 function stops(card, reasons, waiting) {
-  return reasons.filter(r => !(r === "giving pages off" && card.readsHistory) && !(r === "auto-sync off" && !waiting)
+  return reasons.filter(r => !(r === "giving pages off" && (card.readsHistory || card.money)) && !(r === "auto-sync off" && !waiting)
     && r !== "nothing sent yet" && r !== "example data"
     && r !== "connecting turned off");   // nobody new can sign in today; the sign-in that is held still reads
 }
@@ -55,7 +55,7 @@ function cardShape(card, { act = null, stamp, waiting = 0 }) {
   const why = stops(card, card.reasons || [], waiting);
   const flow = card.flow || {};
   const held = card.firstRead === "waiting" || card.firstRead === "importing" || card.needsLocations || (card.kind === "bookkeeping" && waiting > 0 && flow.state !== "working");
-  const last = lastOf(card, act, stamp);
+  const last = lastOf(card, act, stamp) || (card.money ? { at: card.money.at, count: null, words: card.money.words } : null);   // FIX-92 item 2: Stripe's own
   const stopped = !!held || why.length > 0;
   const found = STEP.find(([re]) => why.some(r => re.test(r)));
   const step = flow.step && flow.step.to ? flow.step : found ? { label: found[1], to: { section: "connections", focus: card.kind === "own_stripe" ? "stripe" : card.provider } } : null;

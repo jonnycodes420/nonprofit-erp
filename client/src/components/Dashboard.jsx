@@ -167,7 +167,10 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   const [tyShowAll,setTyShowAll]=useState(false);
   const [tyCopied,setTyCopied]=useState(null);
   const [tyErr,setTyErr]=useState("");
-  const loadThankYous=()=>apiFetch("/thank-yous").then(setThankYous).catch(()=>{});
+  // FIX-92 item 4: only the newest read is kept. Mark sent and its Undo each re-read, and the older answer landing last put the
+  // row away again under a header that had it.
+  const tySeq=useRef(0);
+  const loadThankYous=()=>{const n=++tySeq.current;return apiFetch("/thank-yous").then(r=>{if(n===tySeq.current)setThankYous(r);}).catch(()=>{});};
   // Opening a draft is RECORDED, because "Mark all as sent" depends on it.
   const tyOpenDraft=(d)=>{
     setTyOpen(d.id); setTyErr("");
@@ -188,11 +191,11 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
     const all=listOf(thankYous)||[], at=all.findIndex(x=>x.id===id), d=all[at];
     const without=()=>setThankYous(t=>listOf(t)?put(t,listOf(t).filter(x=>x.id!==id)):t);
     const back=()=>setThankYous(t=>{const l=listOf(t);return l&&d&&!l.some(x=>x.id===id)?put(t,[...l.slice(0,at),d,...l.slice(at)]):t;});
-    setTyOpen(null); without();
+    setTyOpen(null); tySeq.current++; without();   // a read already on its way is older than this click
     // FIX-82b: Undo is offered at the click too, not after the server answers (staging walk, 23 Dec: the row left and
     // no Undo showed). An Undo pressed early waits for the first write, then reverses it.
     const done=apiFetch(`/thank-yous/${id}/${what}`,{method:"POST"});
-    offerUndo(tyUndoOffer(d||{id},what,async()=>{ back(); try{ await done; return await apiFetch(`/thank-yous/${id}/${what==="sent"?"unsent":"unskip"}`,{method:"POST"}); } finally { loadThankYous(); if(loadThreads)loadThreads(); } }),"thank-you");
+    offerUndo(tyUndoOffer(d||{id},what,async()=>{ tySeq.current++; back(); try{ await done; return await apiFetch(`/thank-yous/${id}/${what==="sent"?"unsent":"unskip"}`,{method:"POST"}); } finally { loadThankYous(); if(loadThreads)loadThreads(); } }),"thank-you");
     try{ await done; loadThankYous(); if(loadThreads)loadThreads(); }
     catch(e){ back(); loadThankYous(); setTyErr(errorMessage(e,"That could not be saved.")); }
   };

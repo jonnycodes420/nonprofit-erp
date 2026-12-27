@@ -15,7 +15,7 @@
 //      each opening the person; nothing written. It is the first suggested question.
 //   §5 a follow-up keeps its context (item 5): "And how many in October?" is the November question for October;
 //      with nothing before it, one short question back.
-//   §6 no invented rate (item 6): under 10 people in either year, retention is "too small to call a trend", with
+//   §6 no invented rate (item 6): under Home's floor of 20 people in either year, retention is "too small to call a trend", with
 //      the counts and no percentage.
 //   §7 AI on and AI off say the same figures.
 //
@@ -199,12 +199,35 @@ async function seed() {
   // ── §6 NO INVENTED RATE ──────────────────────────────────────────────────
   console.log("\n§6 too small to call a trend");
   const L6 = line0(await ask(admin, "Why did retention change this year?"));
-  ok("§6 under 10 people: too small to call a trend, the counts and no percentage", /too small to call a trend/.test(L6.line) && !/\d+(?:\.\d+)?%/.test(L6.line) && /of the \d+ (?:person|people) who gave/.test(L6.line), L6.line);
+  ok("§6 under 20 people: too small to call a trend, the counts and no percentage", /too small to call a trend/.test(L6.line) && !/\d+(?:\.\d+)?%/.test(L6.line) && /of the \d+ (?:person|people) who gave/.test(L6.line), L6.line);
 
   // The fleet's repro came from Home's follow-up chip, "Why did retention change this year?" (POST /why/ask, retention).
   const W6 = (await api("POST", "/why/ask", admin, { key: "retention" })).body || {};
   ok("§6 Home's Why answer says the same: too small to call a trend, no percentage anywhere", /too small to call a trend/.test(W6.sentence || "")
     && !/\d+(?:\.\d+)?%/.test(JSON.stringify({ s: W6.sentence, r: W6.reasons, c: W6.cantSee })), { sentence: W6.sentence, reasons: W6.reasons });
+
+  // FIX-92 item 5 (fleet, 25 Dec): Home said "1 of 9" while Atlas couldn't work retention out and put it at 0%. Red on main:
+  // the agent's figure read value "not enough on file to say" with 0% behind it, its reasons gave a rate of the Why
+  // engine's own, and code's answer had other words than Home's.
+  const fyStart = (() => { const t = civilPlusDays(0), y = Number(t.slice(0, 4)); return Number(t.slice(5, 7)) >= 7 ? y : y - 1; })();
+  for (let i = 0; i < 9; i++) {
+    await q(`INSERT INTO donors (id,org_id,name,created_by) VALUES ($1,$2,$3,'system:test')`, [`d_atl15_ly${i}`, ORG, `Lastyear Giver ${i}`]);
+    for (const d of [`${fyStart}-02-10`, ...(i ? [] : [civilPlusDays(0)])]) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by) VALUES ($1,$2,$3,40,$4,'cash','system:test')`, [`g_atl15_${i}_${d}`, ORG, `d_atl15_ly${i}`, d]);
+  }
+  const card = ((await api("GET", "/home/cards", admin)).body || {}).retention || {};
+  const PCT = /\d+(?:\.\d+)?\s?(?:%|percent\b)/;
+  const Lr = line0(await ask(admin, "What's our retention rate?"));
+  ok("§6 Home gives the counts and no percent", card.thin === true && card.rate === null && card.prior === 9 && card.retained === 1 && card.sentence && !PCT.test(card.sentence + card.floorWhy), card);
+  ok("§6 Atlas says Home's sentence and Home's reason, word for word, and no percent", String(Lr.line).includes(card.sentence) && Lr.line.includes(card.floorWhy) && !PCT.test(Lr.line), { line: Lr.line, card });
+  const user = JSON.parse(Buffer.from(admin.split(".")[1], "base64url").toString());
+  const cx = () => ({ req: { user, headers: { authorization: `Bearer ${admin}` } }, query: require("../db").query, orgId: ORG, today: civilPlusDays(0), me: { id: "u_atl15_wren", name: "Wren Ashdown", role: "admin" },
+    get: async p => { const r = await api("GET", p, admin); return { status: r.status, body: r.body }; }, figureDeps: {}, privacy: { on: false, clientIds: new Set() }, screen: {}, figures: { n: 0, by: new Map() }, people: new Map(), lists: [], lastList: null });
+  const { runTool } = require("../server/atlas/agent/tools");
+  for (const [tool, input] of [["figure", { name: "retention_rate", period: "this_year" }], ["reasons", { topic: "retention" }]]) {
+    const c = cx(), r = (await runTool(tool, input, c)).result, kept = [...c.figures.by.values()];
+    ok(`§6 the agent's ${tool} hands over Home's two counts and words, and no percent`, String(r.retention).startsWith(card.sentence) && r.retention.includes(card.floorWhy)
+      && kept.some(f => f.count === card.retained) && kept.some(f => f.count === card.prior) && !kept.some(f => f.kind === "percent") && !PCT.test(JSON.stringify(r)), { r, kept });
+  }
 
   // ── §7 AI ON SAYS THE SAME ───────────────────────────────────────────────
   console.log("\n§7 AI on, the same figures");

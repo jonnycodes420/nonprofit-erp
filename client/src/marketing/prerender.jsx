@@ -10,7 +10,9 @@ import { ROUTES } from "./routes";
 import { ARTICLE } from "./articles/index.js";
 import { TERM } from "./data/glossary";
 
-export { ROUTES, ARTICLE, TERM };
+import { thermometerMath } from "./pages/tools";
+
+export { ROUTES, ARTICLE, TERM, thermometerMath };
 
 export function render(path) {
   const route = ROUTES.find(r => r.path === path);

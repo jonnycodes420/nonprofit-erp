@@ -96,7 +96,7 @@ function templateScript(f, caller = { name: "", title: "" }) {
     opening: `Hi ${first}, this is ${caller.name ? `${caller.name}${caller.title ? `, ${caller.title},` : ""}` : "(your name)"} from ${d.org_name}. Do you have a few minutes? I'm calling to say thank you and to catch up.`,
     thank_for: n ? `Thank you for your ${n === 1 ? "gift" : "support"}: ${usd(d.last_gift_amount)} on ${day(d.last_gift_date)}${n > 1 ? `, and ${usd(d.total_giving)} across ${n} gifts in all` : ""}. It made a real difference.`
       : "Thank you for being part of what we do.",
-    ask: hold ? `No ask on this call. ${hold === "check" ? "One of their gifts is waiting for someone to confirm its amount, so check it first" : hold === "thank" ? "They have a gift that isn't thanked yet, so thank them first" : "Their first gift is under 90 days old, so tell them one thing it did"}, and ask how they are.`
+    ask: hold ? `No ask on this call. ${hold === "check" ? "One of their gifts is waiting for someone to confirm its amount, so check it first" : hold === "thank" ? "They have a gift that isn't thanked yet, so thank them first" : hold === "coming" ? "A gift of theirs is on its way, so thank them for that" : "Their first gift is under 90 days old, so tell them one thing it did"}, and ask how they are.`
       : ask ? `There is an open ask on record: ${ask.name}${Number(ask.target_amount) > 0 ? ` (${usd(ask.target_amount)})` : ""}. Ask whether they'd like to talk it through.`
       : task ? `Check in on the next step you planned: ${task.title}.` : "Check in: ask how they are, and whether they'd like to hear what their support made possible this year.",
     questions: [
@@ -118,7 +118,7 @@ function factLines(f) {
     String(d.about_them || "").trim() ? `What the team wrote about them: ${String(d.about_them).trim().slice(0, 400)}` : null,
     conv ? `Last conversation (${conv.type}, ${day(conv.date)}): ${String(conv.note).slice(0, 400)}` : "No conversation logged yet.",
     task ? `The next step planned: ${task.title}${task.due ? `, due ${day(task.due)}` : ""}.` : null,
-    hold ? "Do not ask for money on this call: " + (hold === "thank" ? "a gift of theirs isn't thanked yet." : "their first gift is under 90 days old.") : null,
+    hold ? "Do not ask for money on this call: " + (hold === "thank" ? "a gift of theirs isn't thanked yet." : hold === "coming" ? "a gift of theirs is on its way." : "their first gift is under 90 days old.") : null,
     ask ? `An open ask: ${ask.name}${Number(ask.target_amount) > 0 ? `, ${usd(ask.target_amount)}` : ""}.` : null,
   ].filter(Boolean);
 }

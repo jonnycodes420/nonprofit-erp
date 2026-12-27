@@ -1,6 +1,6 @@
 // server/insights/suggestRules.js · FIX-85 item 1. WHAT A GOOD DEVELOPMENT DIRECTOR WOULD CALL WRONG, AS ONE LIST.
 //
-// Seven rules a suggestion must pass before anybody sees it. Each says itself in one plain sentence, and `wrong` answers
+// Eight rules a suggestion must pass before anybody sees it. Each says itself in one plain sentence, and `wrong` answers
 // why a suggestion breaks it (or null). The rules decide nothing: who may be asked is shared/numbers/mayAsk.js, the ask
 // is shared/numbers/ask.js with nextMove.js's floor, what the move is is insights.js. This is the check on all of them,
 // read over every person in a file by suggestCheck.js (a script) and by tests/suggest-rules.test.js.
@@ -27,6 +27,9 @@ const SAYS_TALKED = /\b(?:you|we) (?:called|met with|spoke with|talked with|met)
 const RULES = [
   { key: "thank_first", sentence: "Nobody is asked while a gift of theirs still waits for a thank-you.",
     wrong: (s, facts) => (s.asks && !s.typed && some(s, facts, p => p.waiting > 0) ? "asks while a gift waits for its thank-you" : null) },
+  // FIX-92 item 3: a gift of theirs is on its way (saved with a day that hasn't come)
+  { key: "on_its_way", sentence: "Nobody is asked for more while a gift of theirs is on its way.",
+    wrong: (s, facts) => (s.asks && !s.typed && some(s, facts, p => p.coming) ? "asks while a gift is on its way" : null) },
   { key: "ninety_days", sentence: `A first-time giver isn't asked again for ${ASK_DAYS} days, and nobody is suggested another ask within ${ASK_DAYS} days of one on record, unless it is a pledge or a step a person wrote.`,
     wrong: (s, facts) => {
       if (!s.asks || s.typed || COLLECTS.has(s.kind)) return null;
@@ -62,12 +65,12 @@ const RULES = [
       return SAYS_TALKED.test(s.text || "") && !some(s, facts, p => p.talked) ? "says you talked, and no conversation is on record" : null;
     } },
 ];
-// The seventh is about two suggestions, not one: suggestCheck.js reads it over all of a person's surfaces at once.
+// The last is about two suggestions, not one: suggestCheck.js reads it over all of a person's surfaces at once.
 const ONE_STEP = { key: "one_step", sentence: "One person has one next step, and Home, their profile, Tasks, Atlas and the morning email all say the same one." };
 
 const check = (s, facts) => RULES.map(r => ({ rule: r.key, why: r.wrong(s, facts) })).filter(x => x.why);
 
-// The step a suggestion names, for rule 7: the same person's surfaces must answer the same one, and where two of them
+// The step a suggestion names, for the last rule: the same person's surfaces must answer the same one, and where two of them
 // name an amount, the same amount.
 const stepOf = s => (s.typed ? "typed" : s.kind || "none");
 // surfaces: that person's suggestions. Returns why they disagree, or null. A step a person wrote leads (EDIT-2, FIX-81)

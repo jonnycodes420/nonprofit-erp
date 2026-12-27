@@ -123,6 +123,10 @@ function ImportVerify() {
       <p style={{ fontSize: 12.5, color: C.muted, margin: "6px 0 0" }}>{d.sentences.money}</p>
       {d.rowChecks && <div style={{ marginTop: 8 }}><RowChecksCounted rc={d.rowChecks} testid="verify-row-checks" /></div>}
       {d.table ? <MoneyTable t={d.table} importId={imp.id} /> : m.gaps.length ? <ul style={{ margin: "12px 0 0", paddingLeft: 18 }} data-testid="verify-gaps">{m.gaps.map((g, i) => <li key={i} style={{ marginBottom: 4 }}>{g.sentence}</li>)}</ul> : null}
+      {(d.alsoInFile || []).length ? <div data-testid="verify-also" style={{ marginTop: 12, fontSize: 14 }}>
+        Rows that are not gifts, so not in either total:
+        <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{d.alsoInFile.map((g, i) => <li key={i} data-kind={g.kind} style={{ marginBottom: 4 }}>{g.sentence}</li>)}</ul>
+      </div> : null}
       {(m.notMoney || []).length ? <div data-testid="verify-not-money" style={{ marginTop: 12, fontSize: 14 }}>
         Also in your file, and not money received, so in neither total:
         <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>{m.notMoney.map((g, i) => <li key={i} style={{ marginBottom: 4 }}>{g.sentence}</li>)}</ul>

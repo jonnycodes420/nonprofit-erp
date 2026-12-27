@@ -21,6 +21,7 @@
 // Pure: no DB, no network, no clock, no JSX.
 
 import { greetingName } from "./greeting.js";
+import { tributeKind } from "./tributeWords.js";
 
 const toCents = v => Math.round(Number(v) * 100);
 
@@ -139,7 +140,7 @@ export function letterFields({ donor, gifts, org, today = "" }) {
   const funds = [...new Set(list.map(g => g.fund).filter(Boolean))];
   const tributes = list.filter(g => g.tributeType && g.tributeName);
   const tribute = tributes.length === 1
-    ? `, ${tributes[0].tributeType === "memory" ? "in memory of" : "in honor of"} ${tributes[0].tributeName}` : "";
+    ? `, ${tributeKind(tributes[0].tributeType) === "memory" ? "in memory of" : "in honor of"} ${tributes[0].tributeName}` : "";
   const isOrg = donor.kind === "organisation";
   return {
     // FIX-45: one greeting rule for every letter (shared/greeting.js): the

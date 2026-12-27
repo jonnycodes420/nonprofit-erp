@@ -17,6 +17,8 @@ let site = null, pending = null;
 function siteStyles() {
   const off = document.querySelector("link[data-site-css][disabled]");
   if (!off) return null;
+  // FIX-92: a front page is drawn by its own stylesheet, in its head; this one is only for the older pages a click away
+  if (off.dataset.siteCss === "later") { off.removeAttribute("media"); off.removeAttribute("disabled"); return null; }
   return new Promise(done => { off.onload = off.onerror = done; off.removeAttribute("media"); off.removeAttribute("disabled"); });
 }
 export function loadMarketing() {

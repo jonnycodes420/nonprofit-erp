@@ -34,10 +34,14 @@ const VALID = (s, next, t) => `(${s}.as_of <= ${t} AND (${s}.${next} IS NULL OR 
 // lifetime.js LIFETIME_SET from the summary. Two placeholders: the org (its today), then the org. A person with no
 // gift row has no summary row, exactly as they had no row in the GROUP BY. OFFSET 0 keeps it a set the planner joins
 // whole (hashed): pulled up, it was probed once per person, 29,000 times (110 ms against 50).
+// FIX-92: the last line adds no row. It is a floor under Postgres's guess of how many there are. Just after a large import
+// the table's statistics are old, the guess is 1, and reading all 10,000 rows again for each of 10,000 people (4.7 s) was
+// priced within 0.1% of the hashed join (20 ms), so either could be picked. From 1,000 rows up the hashed join always wins.
 const LIFETIME_SET = `(SELECT s.donor_id,
       CASE WHEN ${VALID("s", "money_next", "td.t")} THEN s.money
            ELSE (SELECT SUM(lg.amount) FROM gifts lg WHERE lg.org_id = s.org_id AND lg.donor_id = s.donor_id AND ${MONEY("lg")}) END AS since
-    FROM donor_gift_summary s CROSS JOIN (SELECT ${ORG_TODAY_OF} COLLATE "C" AS t) td WHERE s.org_id = ? OFFSET 0)`;
+    FROM donor_gift_summary s CROSS JOIN (SELECT ${ORG_TODAY_OF} COLLATE "C" AS t) td WHERE s.org_id = ?
+    UNION ALL SELECT NULL, NULL FROM generate_series(1, 3000) i WHERE i < 0 OFFSET 0)`;
 
 // peopleCounts.js's per-person last kept gift (KEPT, not credit, its day on or before `today`). Placeholders: today,
 // today, today, the org. Only people with such a gift, as the GROUP BY gave.

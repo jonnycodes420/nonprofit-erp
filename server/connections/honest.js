@@ -37,7 +37,8 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   const ready = await oauthReadiness(), setUp = await oauthReadiness({ setUpOnly: true });
   // FIX-76 item 2: every QuickBooks and Xero card, set up or not (a QuickBooks held for the org has its own words).
   const needsQbo = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "quickbooks" && !c.heldForOrg && c.sends !== false);
-  const [org] = await deps.query("SELECT org_kind, qbo_auto_sync, qbo_sync_enabled, xero_auto_sync, timezone FROM orgs WHERE id=?", [orgId]);
+  const SM = require("./stripeMoney"), UNREC = require("../core/unrecordedCharges");   // FIX-92 item 2
+  const [org] = await deps.query("SELECT org_kind, qbo_auto_sync, qbo_sync_enabled, xero_auto_sync, timezone, stripe_money, " + UNREC.OPEN_FACTS("orgs") + " AS stripe_open FROM orgs WHERE id=?", [orgId]);
   // What waits for the books and why: server/finance/booksFacts.js, for QuickBooks and Xero alike (CONNECT-5).
   const BF = require("../finance/booksFacts");
   const qbo = needsQbo ? await BF.qboFacts(deps.query, orgId, org) : null;
@@ -74,6 +75,16 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
     if (card.movedBefore) for (const [at, k] of [[card, "sentence"], [card, "rhythmSentence"], [card.rhythm, "sentence"]])
       if (at && at[k]) at[k] = String(at[k]).replace("Nothing has come through it yet.", "No gift on file came through it.");
     card.removedWords = PF.removedWords(act[card.id] || null);   // FIX-86 item 3
+    // FIX-92 item 2: what Stripe itself says is moving, and the charges nobody has recorded or dismissed (Finance's list).
+    if (card.kind === "own_stripe" && card.connected && !demo) {
+      const left = (org && org.stripe_open) || {}, m = SM.movingOf(org && org.stripe_money, { today, openDay: left.last, tz });
+      card.openCharges = left.n ? { n: Number(left.n), cents: left.cents, first: left.first } : null;
+      if (m.moving) {
+        card.money = { ...m, removed: !!((act[card.id] || {}).removed || ever.has(EM.REMOVED)) };
+        // Quiet is about gifts. With money moving the card says when the last gift came, and never that nothing moves.
+        if (card.status === "quiet") { card.status = "healthy"; card.sentence = PF.arrivedOn("The last gift through it arrived today.", card.cameDay || card.lastGiftDate, today); }
+      }
+    }
     card.flow = flowOf(card, { today, books, demo, oauthReady, tz });
     card.reasons = CK.reasonsOf(card, { tz, demo, oauthReady, now, books, autoSync: isQbo ? org && org.qbo_auto_sync === true : books ? books.autoSync : null });
     if (isQbo && skipChecks) Object.defineProperty(card, "_qbo", { value: qbo, enumerable: false });

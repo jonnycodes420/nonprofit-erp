@@ -53,17 +53,19 @@ const YES = /^(y|yes|true|t|1|x|anonymous|anonymous to public|fully anonymous)$/
 const NO = /^(n|no|false|f|0|not anonymous|none)$/i;
 const yes = v => YES.test(s(v));
 
-// "In Memory Of", "Memorial", "M", "IMO" → memorial; "In Honor Of", "Honor", "H", "IHO" → honor.
-export function tributeTypeOf(raw, nameRaw = "") {
+// "In Memory Of", "Memorial", "M", "IMO" → memory (the word every reader asks for: tributeWords.js tributeKind); "In Honor Of", "Honor", "H", "IHO" → honor.
+// `head`: with no type on the row, a column called "In Memory Of" says it (FIX-92: it was read as an honor).
+export function tributeTypeOf(raw, nameRaw = "", head = "") {
   const t = s(raw).toLowerCase(), n = s(nameRaw);
-  if (/^(m|imo|memorial|in memory( of)?|memory)$/.test(t) || /^(imo|in memory of)\b/i.test(n)) return "memorial";
+  if (/^(m|imo|memorial|in memory( of)?|memory)$/.test(t) || /^(imo|in memory of)\b/i.test(n)) return "memory";
   if (/^(h|iho|honor|honour|in honor( of)?|in honour( of)?|honorary)$/.test(t) || /^(iho|in hono(u)?r of)\b/i.test(n)) return "honor";
+  if (!t && n && /memor/i.test(head) && !/hono/i.test(head)) return "memory";
   return t ? "honor" : (n ? "honor" : null);
 }
 const tributeNameOf = raw => s(raw).replace(/^(imo|iho|in memory of|in hono(u)?r of)\s+/i, "") || null;
 
 // One gift row's extras, from its cells by role. get(role) → the raw cell.
-export function extrasOf(get, has) {
+export function extrasOf(get, has, headOf = () => "") {
   const out = {};
   if (has("softCredit")) { const v = s(get("softCredit")); if (v) out.softCredit = v.split(/\s*;\s*/).filter(Boolean); }
   // FIX-66 item 3: one email per credited name, in the same order ("a@x.org; b@y.org")
@@ -74,7 +76,7 @@ export function extrasOf(get, has) {
   // DonorPerfect writes the honoree in two cells (GFNAME first, GLNAME last); the reader joins them as one
   if (tn || (tt && !NO.test(tt))) {
     const name = tributeNameOf(tn);
-    if (name) out.tribute = { type: tributeTypeOf(tt, tn), name };
+    if (name) out.tribute = { type: tributeTypeOf(tt, tn, s(headOf("tributeName"))), name };
   }
   if (has("anonymous") && yes(get("anonymous"))) out.anonymous = true;
   if (has("pledgeLink")) { const v = s(get("pledgeLink")); if (v) out.pledgeLink = v.toLowerCase(); }
@@ -109,8 +111,8 @@ export function creditsOnlyItself({ get, has, who, ids = [] }) {
     return (!!name && plainName(r) === name) || own.has(r.toLowerCase());
   });
 }
-export function takeGiftExtras({ base, isRefund, get, has, refundCands, columnCredits, normalizeDate }) {
-  const gx = extrasOf(get, has);
+export function takeGiftExtras({ base, isRefund, get, has, refundCands, columnCredits, normalizeDate, headOf }) {
+  const gx = extrasOf(get, has, headOf);
   const at = { sheet: base.sheet, line: base.line, personKey: base.personKey, who: base.who };
   if (isRefund) { refundCands.push({ rowId: "rf:" + base.rowId, ...at, cents: base.cents, date: base.date, ref: s(get("note")) || gx.giftLink || "" }); return true; }
   base.extras = gx;

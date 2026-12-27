@@ -1363,6 +1363,38 @@ function sign(payload, opts) { return jwt.sign(payload, process.env.JWT_SECRET, 
   // AGENT-6: every read-only tool Atlas's agent has, signed in to A and asked for B's rows.
   await require("./lib/agentToolsCross").runAgentToolsCross({ ok, A, B, tok: aAdmin, get, mark: "ZZMARKB", today: TODAY });
 
+  // FIX-92 item 1: the fleet's one sign-in reaches a second org and can change nothing in it. The staging seed's own
+  // function makes the seat, here on A's admin into B; every write B's own staff could make is refused, and §5 below
+  // then finds B's rows byte for byte as they were. RED ON MAIN: there is no such seat (the switch answers 404).
+  console.log("\n§13 · the walker's look-only seat in the other org");
+  {
+    let seatWalker = async () => ({ ok: false, sentence: "scripts/ops/stagingWalkerSeat.js is missing" });
+    try { ({ seatWalker } = require("../scripts/ops/stagingWalkerSeat")); } catch { /* main */ }
+    const none = await seatWalker(q, { demo: "org_mx_nowhere", walk: A, walker: `u_${A}_admin`, seat: "om_mx_none" });
+    ok("§13 no seat is made where the staging orgs aren't (prod's database)", none.ok === false && !(await q("SELECT 1 FROM org_memberships WHERE id='om_mx_none'")).length, none);
+    const opts = { demo: B, walk: A, walker: `u_${A}_admin`, seat: "om_mx_seat" };
+    const one = await seatWalker(q, opts);
+    await q("UPDATE org_memberships SET role='admin', revoked_at=NOW() WHERE id='om_mx_seat'");   // a re-seed puts it back as it was
+    const two = await seatWalker(q, opts);
+    const seats = await q("SELECT role, revoked_at, created_by FROM org_memberships WHERE org_id=$1 AND user_id=$2", [B, `u_${A}_admin`]);
+    ok("§13 the seed makes one seat, a viewer's, and a second run keeps it", one.ok && two.ok && seats.length === 1 && seats[0].role === "viewer" && !seats[0].revoked_at && seats[0].created_by === "system:staging-seed", [one, seats]);
+    // its own session, so switching away doesn't end the one the rest of the battery holds
+    const at = (await mfetch("POST", "/auth/login", null, { email: "admin-a@mx.local", password: "loadtest1234" }));
+    const mine = (() => { try { return JSON.parse(at.text).token; } catch { return null; } })() || aAdmin;
+    const sw = await mfetch("POST", "/auth/switch-org", mine, { orgId: B });
+    const body = (() => { try { return JSON.parse(sw.text); } catch { return {}; } })();
+    ok("§13 one sign-in switches into the other org, with no second password", sw.status === 200 && body.org && body.org.id === B && body.user.role === "viewer", [sw.status, sw.text.slice(0, 160)]);
+    const tok = body.token || "none";
+    const see = [await mfetch("GET", `/donors/d_${B}`, tok), await mfetch("GET", "/dashboard", tok), await mfetch("GET", "/finance/overview", tok)].map(r => r.status);
+    ok("§13 …and looks: a person, Home and Finance open", see[0] === 200 && see[1] !== 403 && see[2] !== 403, see);
+    const tries = [["POST", `/donors/d_${B}/interactions`, { type: "note", note: "from the fleet" }], ["POST", `/donors/d_${B}/gifts`, { amount: 5, date: TODAY, type: "cash" }],
+      ["PUT", `/donors/d_${B}`, { notes: "from the fleet" }], ["DELETE", `/donors/d_${B}`], ["POST", "/donors", { name: "Fleet Person" }], ["POST", "/tasks", { title: "Fleet task" }], ["PATCH", `/orgs/${B}`, { name: "Fleet" }], ["PUT", "/org/vocabulary", { donor: "Fleet" }]];
+    const said = [];
+    for (const [m, p, b] of tries) { const r = await mfetch(m, p, tok, b); if (r.status !== 403 || !/view_only/.test(r.text)) said.push([m, p, r.status, r.text.slice(0, 80)]); }
+    ok(`§13 …and a note, a gift, an edit, a delete, a person, a task and a setting are each refused by the server`, said.length === 0, said);
+    await q("DELETE FROM org_memberships WHERE id='om_mx_seat'");
+  }
+
   await require("./lib/changedHeaderGuard").check({ ok, q });   // LIVE-2 item 4: every 2xx write says what it changed
   console.log("\n— §5 · B-integrity: the battery wrote nothing across the wall —");
   const bAfter = await hashOrgB();

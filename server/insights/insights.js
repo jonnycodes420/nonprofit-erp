@@ -450,7 +450,7 @@ function computeInsights(input) {
     // HONEST-15 items 1 and 2: the living members' gifts that wait for a thank-you, newest first, and whether anyone
     // may ask this person (or household) today. Every asking move below reads `hold`.
     x.waiting = gs.filter(g => g.waiting === true && !(u.people.find(p => p.id === g.donor_id) || {}).deceased).sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.id).localeCompare(String(a.id)));
-    x.hold = MAY_ASK.askHold({ unconfirmed: all.length - gs.length, waiting: x.waiting.length, gifts: x.count, firstGift: x.first && x.first.date, stated: x.statedCents > 0,
+    x.hold = MAY_ASK.askHold({ unconfirmed: all.length - gs.length, waiting: x.waiting.length, coming: u.people.map(p => input.coming && input.coming.get(p.id)).filter(Boolean).sort()[0] || null, gifts: x.count, firstGift: x.first && x.first.date, stated: x.statedCents > 0,
       lastAsk: u.people.map(p => input.lastAsks && input.lastAsks.get(p.id)).filter(Boolean).sort().pop() || null }, asOf);   // FIX-85: a couple is asked together
     x.ways = CHANNEL.waysOf(u.people);
     x.monthly = u.people.some(p => input.monthly && input.monthly.has(p.id));
@@ -502,7 +502,7 @@ function computeInsights(input) {
     // HONEST-15 item 3: and a signal alone is too soon (legacy.js): a year of giving, a conversation, every gift thanked.
     x.legacyReady = x.isPerson && plannedWhy.length > 0 && x.count + x.openPledges.length > 0
       && LEGACY.known({ firstGift: [x.first && x.first.date, x.stated && x.stated.firstDate].filter(Boolean).sort()[0] || null, years: years.length, talked: x.talked }, asOf);
-    x.planned = x.legacyReady && x.hold !== "thank";
+    x.planned = x.legacyReady && x.hold !== "thank" && x.hold !== "coming";
     x.plannedWhy = plannedWhy;
 
     // status. Undated gifts and open pledges keep a giver off "slipping" on time.
@@ -1164,7 +1164,9 @@ const LIBRARY = [
 // ── HONEST-15 · THE TWO MOVES THAT ASK FOR NOTHING ─────────────────────────
 // A first-time donor, thanked, inside the ninety days: one short note on what the gift did.
 function impactNote(U, ctx) {
-  const items = U.filter(x => reachable(x) && x.hold === "wait" && x.firstDay).map(x => {
+  const items = U.filter(x => reachable(x) && x.firstDay && (x.hold === "wait"
+      // FIX-92: a first gift that is itself the one on its way is thanked ahead. The note asks for nothing.
+      || (x.hold === "coming" && x.count === 1 && !(x.statedCents > 0) && scheduledOn(x.firstDay.date, ctx.asOf)))).map(x => {
     const g = x.firstDay, until = addDays(g.date, MAY_ASK.SECOND_ASK_DAYS - 1);
     // HONEST-11 item 6: a first gift dated after today (a scheduled gift) has not come in, so nothing says it is at work.
     const ahead = !!scheduledOn(g.date, ctx.asOf);

@@ -236,6 +236,14 @@ async function makeOrg(id, slug, name, users) {
   console.log(`  10,000 donors, 100 rows with ${cols.split(",").length} columns: ${times.map(Math.round).join("ms, ")}ms (median warm ${warm}ms)`);
   ok("§6 a 100-row page on 10,000 donors is 100 rows with a total of 10,000", page.status === 200 && page.body.donors.length === 100 && page.body.total === 10000, `${page.status} ${page.body && page.body.total}`);
   ok("§6 and it loads in under a second", warm < 1000, `${times.join(",")}ms`);
+  // FIX-92 (from CI: 4.7 s, four times running): Postgres guessed 1 row for the page's Lifetime set while its statistics were
+  // behind, and read all 10,000 again per person. An org it has no statistics on is that guess, every time.
+  const set = require("../server/money/giftSummary").LIFETIME_SET;
+  let nth = 0;
+  const [{ "QUERY PLAN": [{ Plan: guess }] }] = await q(`EXPLAIN (FORMAT JSON) SELECT * FROM ${set.replace(/\?/g, () => "$" + (++nth))} lt`, ["org_list1nostats", "org_list1nostats"]);
+  ok("§6 and Postgres never plans the Lifetime set as a handful of rows, statistics or none", guess["Plan Rows"] >= 1000, guess["Plan Rows"]);
+  const none = await q(`SELECT * FROM ${set.replace(/\?/g, "$1")} lt WHERE lt.donor_id IS NULL`, [BIG]);
+  ok("§6 and the set still holds only people", none.length === 0, none.length);
   const tf = performance.now();
   const filtered = await api("GET", `/donors?role=donor&limit=100&offset=0&cols=${cols}&where=${W([{ field: "city", op: "is", value: "Lexington" }, { field: "lifetime", op: "gte", value: "1000" }, { field: "zip", op: "starts", value: "400" }])}`, tbig);
   const fms = performance.now() - tf;

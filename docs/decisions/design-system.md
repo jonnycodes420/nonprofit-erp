@@ -252,7 +252,8 @@ Read this when you touch `client/src/marketing/` or `/login`.
   `client/src/marketing/fonts/` with their faces in `front/front.css`, never the main chunk. The app,
   `/login` and staff emails are the same two (TYPE-1, above). No Google Fonts, on any page.
 - **Home's hero is one still photo** picked at random per page load (never in the prerender), opening
-  like a sunrise once per load; reduced motion shows the finished screen.
+  like a sunrise once per load; reduced motion shows the finished screen. The headline, the buttons and the nav are there
+  from the first frame, in the page's own colors (FIX-92): `scripts/prerender.mjs` puts the front stylesheet in the head.
 - **The wordmark is the word "Steward"**, still and cream, over a photo and everywhere else on the site (FIX-88). It used
   to cycle white → gold → deep green, and half way between white and deep green is mint.
 - **One shell:** `marketing/front/Shell.jsx` draws the nav (Who we are, How we help, The Steward way;

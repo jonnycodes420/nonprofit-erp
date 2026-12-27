@@ -50,6 +50,7 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
     : !move ? await require("./afterMove").afterMove(query, orgId, unit ? unit.ids : [d.id], d.id) : null;
   // FIX-85: an ask on record is why nothing new is suggested, and the day it was made
   if (after && !after.thank && hold === "asked") { after.asked = true; after.why = await require("../../shared/numbers/mayAsk").askedWhy(query, orgId, unit ? unit.ids : [d.id], asOf); }
+  if (after && !after.thank && hold === "coming") after.why = require("../../shared/numbers/mayAsk").HOLD_WORDS.coming;   // FIX-92 item 3
   // ONE-MOVE-1 item 2: another household member's gift is named as theirs, never thanked in this person's name
   if (after && after.giverId && after.giverId !== d.id) after.household = { line: `Household: thank ${after.giver || "them"} for the ${after.amount} gift on ${after.day}.`,
     note: `The gift is ${after.giver || "another household member"}'s. It shows here because you are in one household.` };

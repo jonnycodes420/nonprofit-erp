@@ -850,6 +850,7 @@ async function reconcileStripeVsGifts() {
   const sinceDate = new Date(sinceSec * 1000).toISOString().slice(0, 10);
   const divergences = [];
   let unrecorded = 0, orphans = 0, oldestAgeMin = null, accountsChecked = 0, accountsErrored = 0, removedByHand = 0;
+  const MONEY = require("../connections/stripeMoney");   // FIX-92 item 2
   // Only orgs with a connected account can have taken a donation.
   const orgs = await query(
     "SELECT id, stripe_account_id FROM orgs WHERE stripe_account_id IS NOT NULL LIMIT 500");
@@ -870,6 +871,7 @@ async function reconcileStripeVsGifts() {
       console.error(`[reconcile] charges.list failed for ${acct} — guard BLIND for this account: ${e.message}`);
       continue;
     }
+    await MONEY.keep({ query, run, stripe }, org.id, acct, charges?.data || []);   // FIX-92 item 2: what is on its way, for the card
     const seenPIs = new Set();
     for (const ch of (charges?.data || [])) {
       if (ch.status !== "succeeded") continue;
@@ -964,7 +966,10 @@ async function reconcileStripeVsGifts() {
         account: acct, orgId: org.id, status });
     }
   }
+  // FIX-92 item 2: this check looks back RECONCILE_WINDOW_HOURS; Finance keeps a charge until somebody answers it.
+  const stillOpen = await UNREC.openEverywhere(query).catch(() => null);
   reconciliation = {
+    windowHours: RECONCILE_WINDOW_HOURS, stillOpen,
     unrecordedCharges: unrecorded, orphanGifts: orphans, checkedAt: new Date().toISOString(),
     oldestUnrecordedAgeMin: oldestAgeMin, accountsChecked, accountsErrored, removedByHand, divergences: divergences.slice(0, 50),
   }; __share({ reconciliation });

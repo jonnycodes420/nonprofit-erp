@@ -15,3 +15,18 @@ export function retentionPercent(kept, prior) {
   const k = Number(kept) || 0, p = Number(prior) || 0;
   return p > 0 ? Math.round(k / p * 100) : null;
 }
+
+// FIX-92 item 5: HOME, ATLAS AND ASK SAY RETENTION IN THESE WORDS. The fleet (25 Dec) read "1 of 9" on Home while Atlas
+// said it couldn't work retention out and put it at 0%. The counts, and why there is no rate, are written here once.
+// The floor under which there is no rate: fewer givers last year than this, or less history (steps-4.js reads its env).
+export const RETENTION_FLOOR = {
+  MIN_PRIOR_YEAR_DONORS: 20,   // below about 20, each donor moves the rate 5 points or more: noise, not a rate
+  MIN_HISTORY_DAYS: 548,       // about 18 months: a full prior year plus enough of this one to compare
+};
+const n = x => (Number(x) || 0).toLocaleString("en-US");
+// "1 of 9 people who gave in FY 2025 have given in FY 2026." Null when nobody gave last year.
+export const retentionCounts = ({ kept, prior, label, prevLabel }) =>
+  (Number(prior) > 0 ? `${n(kept)} of ${n(prior)} people who gave in ${prevLabel} have given in ${label}.` : null);
+export const retentionFloorWhy = (prior, least = RETENTION_FLOOR.MIN_PRIOR_YEAR_DONORS) => (Number(prior) < least
+  ? `With fewer than ${least} givers last year, one person moves the rate by 5 points or more, so Steward shows the count.`
+  : "Steward has less than 18 months of your giving, so it shows the count, not a rate.");

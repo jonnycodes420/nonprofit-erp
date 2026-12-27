@@ -76,17 +76,17 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
   const refs = useRef({});
   // NUMBERS-9 item 6: the gifts waiting to be thanked behind these drafts (shared/numbers/thankBacklog.js),
   // said only org-wide and only when the two counts differ.
-  const [queue, setQueue] = useState(null);   // FIX-70 item 2: the queue's gifts, dollars and sentence, from the one backlog (shared/numbers/thankBacklog.js)
-  const [old, setOld] = useState(null);
-  const [onWay, setOnWay] = useState([]);   // FIX-80 item 5: gifts whose draft is still on the queue past two minutes
-
+  // FIX-92 item 4: the counts are part of the read's own answer. They were set beside it, so an older read that landed after
+  // Undo was dropped for the list and still kept for the header: 13 rows under "12 gifts waiting".
   const read = useLiveRead("comms.thank-yous", ["draft"],
-    () => apiFetch("/thank-yous").then(r => { if (!donorId) setQueue((r && r.backlog) || null); const mine = d => !donorId || d.donorId === donorId;
-      setOld(r && r.before ? { ...r.before, drafts: r.before.drafts.filter(mine) } : null);
-      setOnWay(((r && r.onTheWay) || []).filter(mine));
-      return ((r && r.drafts) || []).filter(mine); }).catch(() => []),
+    () => apiFetch("/thank-yous").then(r => { const mine = d => !donorId || d.donorId === donorId;
+      return { drafts: ((r && r.drafts) || []).filter(mine), onWay: ((r && r.onTheWay) || []).filter(mine), queue: (!donorId && r && r.backlog) || null,
+        old: r && r.before ? { ...r.before, drafts: r.before.drafts.filter(mine) } : null }; }).catch(() => ({ drafts: [], onWay: [], queue: null, old: null })),
     [donorId]);
   const { reload } = read;
+  const { onWay = [], old = null } = read.data || {};   // onWay, FIX-80 item 5: gifts whose draft is still on the queue past two minutes
+  // FIX-70 item 2: the queue's gifts, dollars and sentence, from the one backlog (shared/numbers/thankBacklog.js), less the rows just taken away
+  const queue = read.data ? SUMS.backlogShown(read.data.queue, read.data.drafts.filter(d => gone.has(d.id))) : null;
   useWhileWriting(onWay.length > 0, reload);   // FIX-85 item 3
   const oldRows = ((old && old.drafts) || []).filter(d => !gone.has(d.id));
   useEffect(() => {
@@ -95,7 +95,7 @@ export function ThankYouDrafts({ donorId = null, highlightId = null, title = "Th
     window.addEventListener(CAPTURE_CHANGED, on);
     return () => { window.removeEventListener(THANK_YOUS_CHANGED, on); window.removeEventListener(CAPTURE_CHANGED, on); };
   }, [reload]);
-  const rows = read.data === undefined ? null : read.data.filter(d => !gone.has(d.id));
+  const rows = read.data === undefined ? null : read.data.drafts.filter(d => !gone.has(d.id));
   useEffect(() => { if (onCount && rows) onCount(rows.length); }, [rows && rows.length]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const markOpened = d => { if (!d.opened) apiFetch(`/thank-yous/${encodeURIComponent(d.id)}/opened`, { method: "POST" }).catch(() => {}); };

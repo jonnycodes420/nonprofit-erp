@@ -179,5 +179,46 @@ async function thankFirst({ ok, api, q, freshOrg }) {
   const { fitCapacity } = require("../../server/wealth/prospect"), cap = (lo, hi) => { const f8 = fitCapacity({ capacityLowCents: lo, capacityHighCents: hi }, 700000); return [f8.capacityLowCents, f8.capacityHighCents]; };
   ok("§TF8 a capacity below their largest gift ($7,000) is not shown: $5 goes, $5,000 to $10,000 is up to $10,000, $25,000 stands",
     JSON.stringify([cap(500, null), cap(500000, 1000000), cap(2500000, null)]) === JSON.stringify([[null, null], [null, 1000000], [2500000, null]]), [cap(500, null), cap(500000, 1000000), cap(2500000, null)]);
+
+  // ── §TF9 ── FIX-92 item 3 (fleet: a $750,000 gift saved for 31 Dec, and the person's Giving tab said "Consider them for
+  // ... campaign appeals" beside "No ask yet"). The gift goes in by the gift route, as a person saves it.
+  await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('f_h15youth',$1,'Youth Fund',true) ON CONFLICT DO NOTHING`, [ORG]);
+  await person("coming", "Sabine Ellery", [[875, 500, true], [725, 500, true], [575, 500, true], [425, 500, true]]);
+  await person("notcoming", "Tobias Ellwood", [[875, 500, true], [725, 500, true], [575, 500, true], [425, 500, true]]);
+  await q(`UPDATE gifts SET fund_id='f_h15youth' WHERE org_id=$1 AND donor_id=ANY($2)`, [ORG, [P.coming, P.notcoming]]);
+  const asks9 = async id => {
+    const out = [], prof = await settled(`/insights/donor/${id}`), dk = await settled("/insights?view=deck&moves=all");
+    const get = async (m, p, b) => (await api(m, p, tok, b)).body || {};
+    const [st, sc, fa, js, mv, cs9, w9] = [await get("GET", `/donors/${id}/status`), await get("GET", `/donors/${id}/scores`), await get("GET", `/donors/${id}/fund-affinity`), await get("GET", `/donors/${id}/journey-suggestion`),
+      await get("GET", `/donors/${id}/move-suggestions`), await get("POST", `/donors/${id}/call-script`, {}), JSON.stringify(await get("POST", "/ask", { text: `What should I ask ${(await q("SELECT name FROM donors WHERE id=$1", [id]))[0].name} for?`, person: { donor: id, intent: "ask" } }))];
+    if (prof.move && ASKS({ ...prof.move, ask: prof.move.item.how.ask, say: prof.move.item.how.say })) out.push("profile");
+    if (((dk.deck && dk.deck.tabs) || []).flatMap(t => t.moves).some(m => (m.ids || []).includes(id) && ASKS(m))) out.push("home");
+    if (st.next && ((st.next.ask && st.next.ask.cents != null) || /ask (them back|for|about)/i.test(st.next.step))) out.push("next line");
+    if (sc.suggestedAsk && sc.suggestedAsk.askCents != null) out.push("suggested ask");
+    // main sends no `ask`, and its card shows whenever they gave to a fund
+    if ((fa.affinity || []).some(f9 => f9.fundId && f9.total > 0) && !(fa.ask && fa.ask.may === false)) out.push("giving tab card");
+    if (js.suggestion && /Welcome back|Major donor/.test(js.suggestion.name)) out.push("journey");
+    if ((mv.suggestions || []).some(s => s.signal === "going_quiet")) out.push("going quiet");
+    if (cs9.script && !/No ask on this call/.test(cs9.script.ask)) out.push("call script");
+    if (/Ask for \$|Set the ask|an ask of \$|Start Welcome back|Major donor journey/.test(w9)) out.push("ask why");
+    return { out, says: [st.next && st.next.text, sc.suggestedAsk && sc.suggestedAsk.sentence, fa.ask && fa.ask.sentence, prof.after && prof.after.why] };
+  };
+  const b9 = await asks9(P.coming), g9 = await api("POST", `/donors/${P.coming}/gifts`, tok, { amount: 600, date: dayOffset(5), type: "one-time", paymentMethod: "check", confirmFarOutside: true, confirmOnFile: true });
+  const a9 = await asks9(P.coming);
+  // the fleet's own gift: $750,000, which waits for somebody to confirm it as well
+  await person("comingbig", "Leonie Ashgrove", [[875, 500, true], [725, 500, true], [575, 500, true], [425, 500, true]]);
+  await q(`UPDATE gifts SET fund_id='f_h15youth' WHERE org_id=$1 AND donor_id=$2`, [ORG, P.comingbig]);
+  const gb = await api("POST", `/donors/${P.comingbig}/gifts`, tok, { amount: 750000, date: dayOffset(5), type: "one-time", paymentMethod: "check", confirmFarOutside: true, confirmOnFile: true }), big9 = await asks9(P.comingbig);
+  ok("§TF9 a $750,000 gift saved for next week: nothing on their page asks for more, the Giving tab's card included", gb.status < 300 && big9.out.length === 0, [gb.status, big9]);
+  const o9 = await asks9(P.notcoming);
+  ok("§TF9 the fixture may be asked before the gift is saved, on the profile, the Giving tab and Ask why", ["suggested ask", "giving tab card", "ask why"].every(k => b9.out.includes(k)) && b9.out.length >= 5, b9);
+  ok("§TF9 a gift saved for next week: nothing on their page, Home, Ask why or the call script asks for more", g9.status < 300 && a9.out.length === 0, [g9.status, g9.body && g9.body.error, a9]);
+  ok("§TF9 …and it says why: a gift of theirs is on its way", a9.says.slice(1).every(s => /gift of theirs is on its way/.test(s || "")), a9.says);
+  ok("§TF9 …and it asks for no thank-you before its day", !/^Next: thank/i.test(a9.says[0] || "") && !(await unthanked()).has(P.coming), a9.says);
+  ok("§TF9 …somebody with no gift on its way is still asked, so the hold isn't everybody's", o9.out.includes("suggested ask") && o9.out.includes("giving tab card"), o9);
+  await q(`UPDATE donors SET do_not_solicit=TRUE WHERE id=$1`, [P.notcoming]);
+  ok("§TF9 marked do not solicit: the Giving tab suggests no appeal either", !(await asks9(P.notcoming)).out.includes("giving tab card"), "");
+  const nm9 = NM.nextMove({ hold: "coming", askCents: 50000, proposalCents: 60000 });
+  ok("§TF9 a card's own ask waits too, and says so", nm9.move === "coming" && nm9.askHeld && nm9.askCents === null && /on its way/.test(nm9.proposalLine || ""), nm9);
 }
 module.exports = { thankFirst };

@@ -5,10 +5,15 @@
 import { displayName } from "../../../shared/displayName.js";
 import { fmtFull } from "../components/shared";
 
+// FIX-92 item 4 (fleet: the letter thanked Caspian for two gifts, the row and "Marked ... thanked" named the $150 one alone):
+// one draft can thank for several gifts, and the row and the toast name each one the letter names.
+export const tyAmounts = d => {
+  const w = d && d.amount != null ? [d.amount, ...(d.alsoGifts || []).map(a => a.amount)].map(a => fmtFull(a)) : [];
+  return w.length <= 1 ? w[0] || "" : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`;
+};
 export function tyGiftWords(d) {
-  const who = d && d.donorName ? displayName(d.donorName) : "";
-  const amt = d && d.amount != null ? `${fmtFull(d.amount)} ` : "";
-  return who ? `${who}'s ${amt}gift` : `the ${amt}gift`;
+  const who = d && d.donorName ? displayName(d.donorName) : "", amt = tyAmounts(d), gift = d && (d.alsoGifts || []).length ? "gifts" : "gift";
+  return `${who ? `${who}'s` : "the"} ${amt ? `${amt} ` : ""}${gift}`;
 }
 
 export function tyUndoOffer(d, what, undoAction) {

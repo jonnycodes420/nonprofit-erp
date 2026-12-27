@@ -372,7 +372,10 @@ app.get("/donors/:id/move-suggestions", requireAuth, wrap(async (req, res) => {
                                FROM donors d WHERE d.id=? AND d.org_id=? AND d.deleted_at IS NULL`, [req.params.id, req.user.orgId]);   // MONEY-2 item 6
   if (!rows.length) return res.status(404).json({ error: "Donor not found" });
   const _msToday = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
-  res.json({ suggestions: rows[0].deceased === true ? [] : computeMoveSuggestions(rows[0], { today: _msToday, pledges: await require("../../shared/numbers/lapse").pledgesFor(query, req.user.orgId, rows[0].id, _msToday) }) });
+  // FIX-92 item 3: nobody whose gift is on its way "goes quiet"
+  const coming = (await require("../../shared/numbers/mayAsk").holdsFor(query, req.user.orgId, [rows[0].id], _msToday)).get(rows[0].id) === "coming";
+  const keep = l => (coming ? l.filter(s => s.signal !== "going_quiet") : l);
+  res.json({ suggestions: rows[0].deceased === true ? [] : keep(computeMoveSuggestions(rows[0], { today: _msToday, pledges: await require("../../shared/numbers/lapse").pledgesFor(query, req.user.orgId, rows[0].id, _msToday) })) });
 }));
 
 // POST /pipeline/run-auto-lapse — run the auto-lapse sweep for the caller's org

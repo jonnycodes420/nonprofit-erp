@@ -101,9 +101,8 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   res.json({
     count: ready, gifts: bl.n, cents: bl.cents,
     backlog,
-    // The sentence Home shows. Numbers under ten spelled, BUILD-86 C.2's rule.
-    headline: ready === 0 ? null
-      : `${["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"][ready] || ready.toLocaleString("en-US")} thank-you${ready === 1 ? "" : "s"} ready.`,
+    // The sentence Home shows (FIX-92: the one Home writes from its own rows after a click).
+    headline: require("../../shared/countWords.js").readyWords(ready),
     // "Mark all as sent" is offered only when every draft has been opened.
     allOpened: rows.length > 0 && rows.every(r => !!r.opened_at),
     voice: { ready: voice.ready, samples: voice.count, needs: Math.max(0, draftMod.VOICE_SAMPLE_MIN - voice.count) },

@@ -53,7 +53,7 @@ async function asksFor(query, orgId, donorIds, asOf, { result = null, ...opts } 
   for (const id of donorIds) {
     const hold = held.get(id);
     if (hold) { 
-      const hm = moved.has(id) ? null : got.result.moveOf(id), stands = hm && (hold === "wait" || hold === "asked") && TF.allowed(hm.kind, hold) ? hm : hold === "check" || hold === "thank" ? null : today(id, hold);   // a pledge still collects, the impact note still stands
+      const hm = moved.has(id) ? null : got.result.moveOf(id), stands = hm && (hold === "wait" || hold === "asked" || hold === "coming") && TF.allowed(hm.kind, hold) ? hm : hold === "check" || hold === "thank" ? null : today(id, hold);   // a pledge still collects, the impact note still stands
       out.set(id, { move: stands, ask: askOfMove(stands) || noAskYet(hold), hold });
       continue;
     }

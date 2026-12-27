@@ -157,9 +157,11 @@ const SUGGEST_WHY = {
 };
 app.get("/donors/:id/journey-suggestion", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [d] = await query(`SELECT id, stage FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [req.params.id, orgId]);
+  const [d] = await query(`SELECT id, stage, deceased, do_not_contact, do_not_solicit FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   const today = orgToday(await orgTz(orgId));
+  // FIX-92 item 3: Welcome back and Major donor end in an ask, so somebody who may not be asked today isn't offered them (Ask why's rule)
+  const noAsk = d.deceased === true || d.do_not_contact === true || d.do_not_solicit === true || (await require("../shared/numbers/mayAsk").holdsFor(query, orgId, [d.id], today)).has(d.id);
   const [[sub], [first], [score], [met]] = await Promise.all([
     query(`SELECT 1 AS y FROM recurring_subscriptions WHERE org_id = ? AND donor_id = ? AND status IN ('active','past_due','recovering','recovered') LIMIT 1`, [orgId, d.id]),
     query(`SELECT MIN(LEFT(date,10)) AS first FROM gifts WHERE org_id = ? AND donor_id = ? AND ${require("../shared/numbers/money").GIFT("gifts")}`, [orgId, d.id]),
@@ -179,7 +181,7 @@ app.get("/donors/:id/journey-suggestion", requireAuth, wrap(async (req, res) => 
      WHERE org_id = ? AND archived_at IS NULL AND preset_key IS NOT NULL ORDER BY created_at`, [orgId]);
   const J = await import("../shared/journeyShape.js");
   for (const [fact, key] of SUGGEST_ORDER) {
-    if (!facts[fact]) continue;
+    if (!facts[fact] || (noAsk && ["welcome_back", "major_donor"].includes(key))) continue;
     const j = journeys.find(x => x.preset_key === key && x.id !== String(req.query.exclude || ""));
     if (!j) continue;
     const steps = (typeof j.steps === "string" ? JSON.parse(j.steps) : j.steps) || [];

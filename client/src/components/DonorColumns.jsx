@@ -77,6 +77,18 @@ export function columnWidth(key, widths, field) {
   const w = widths && Number(widths[key]);
   return Math.max(spec.min, w && w >= MIN_WIDTH ? Math.round(w) : spec.width);
 }
+// FIX-92: the Donor column takes the table's spare room, up to the longest email on the page, so an email that can be shown
+// whole is. A row stays two lines, the other columns keep their widths, nothing starts to scroll sideways, and a width she set
+// herself stands. An email longer than the room is whole on hover. `spare` is px; `beside`: what the cell holds besides words.
+const EMAIL_BESIDE = 2 * CELL_PAD + 32 + 8 + 4;
+let pen = null;
+export function widthsForEmails(widths, emails, spare) {
+  if (!(spare > 0) || (widths && Number(widths[NAME_KEY]))) return widths;
+  pen = pen || document.createElement("canvas").getContext("2d");
+  pen.font = `11px ${getComputedStyle(document.body).fontFamily}`;
+  const longest = emails.reduce((w, e) => Math.max(w, e ? pen.measureText(e).width : 0), 0), base = COLUMN_SPEC.name.width;
+  return { ...widths, [NAME_KEY]: Math.min(base + Math.floor(spare), Math.max(base, Math.ceil(longest) + EMAIL_BESIDE)) };
+}
 export function columnTrack(key, widths, field) {
   return `${columnWidth(key, widths, field)}px`;
 }
