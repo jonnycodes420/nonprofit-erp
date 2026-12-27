@@ -32,6 +32,11 @@
 // Their gifts stay findable by amount or reference, as anonymous gifts, because
 // the money stays (TRUTH-2); a gift's line names "Erased person".
 //
+// FIX-101: ?close=1 asks for a second, looser reading of a name, made only when no
+// person was found: "Margret Chen" offers Margaret Chen (closeSpelling.js). Only the
+// top bar asks. Everybody else who calls this route puts a person on something, and
+// is never handed a guess.
+//
 // A GET, and it writes nothing.
 //
 // A volunteer coordinator never reaches this route: auth.js refuses it (it is
@@ -44,6 +49,7 @@ const { storedCentsOr0 } = require("../server/money/cents");
 const { readSearch, partOfReceipt, partOfReference } = require("../server/donors/searchTerms");
 const { meetingsSql } = require("../server/donors/meetings");
 const PM = require("../server/donors/personMatch");   // LIST-2: who a search for a person finds
+const { closePeople } = require("../server/donors/closeSpelling");   // FIX-101: a name typed a letter wrong
 const { IN_TRASH } = require("../shared/numbers/trash");
 const { NOT_ERASED } = require("../shared/numbers/pickable");   // SAFE-7 item 4: an erased person's gift is found by no search
 
@@ -110,7 +116,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   const dayArgs = day ? [day.iso || day.monthDay] : [];
   const amtArgs = amt ? [amt.from, amt.to] : [];
   const amtIs = col => amt ? `${col} BETWEEN ? AND ?` : null;   // FIX-71: the amount typed, or every amount shown as that many dollars (searchTerms.js)
-  const amtFirst = col => amt ? `(${col} = ?) DESC, ` : "", amtExact = amt ? [amt.dollars] : [];
+  const amtFirst = col => amt && !amt.range ? `(${col} = ?) DESC, ` : "", amtExact = amt && !amt.range ? [amt.dollars] : [];
   const orOf = texts => { const t = texts.filter(Boolean); return t.length ? "(" + t.join(" OR ") + ")" : "FALSE"; };
 
   // REDTEAM-2: each read is its SQL text (T, made only from the code's own strings)
@@ -367,12 +373,21 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
     r[k] = rows.slice(0, keep);
   }
 
+  // FIX-101: nobody by the name as typed, so it is read again more loosely. The same limits: this org, nobody in the
+  // Trash or erased, and a portfolio user's own people. "Margret gift" reads the name the same way.
+  const closeKind = read.personGifts ? "personGifts" : "people";
+  if (req.query.close === "1" && words && !read.ref && (!want || want.has(closeKind)) && !r.people.length && !r.personGifts.length) {
+    const near = await closePeople(query, { orgId, typed: read.personGifts || q, vis, limit: L - 1 });
+    r[closeKind] = near.rows;
+    if (near.more) more[closeKind] = true;
+  }
+
   const isOrg = k => k === "organisation" || k === "organization";
   const day10 = v => v ? String(v).slice(0, 10) : null;
   const results = [];
   for (const d of r.personGifts) {
     results.push({ kind: "personGifts", id: d.id, title: d.name, organization: isOrg(d.kind), personKind: d.kind || null,
-      totalGiving: Number(d.total_giving) || 0 });
+      totalGiving: Number(d.total_giving) || 0, ...(d.match_reason === "close" ? { why: PM.matchReasonWords("close"), close: true } : {}) });
   }
   for (const d of r.people) {
     results.push({ kind: "person", id: d.id, title: d.name, email: d.email || "", phone: d.phone || "",
@@ -383,7 +398,7 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
       // WALKB-1: why this person matched, in words ("household: The Marlowe Hart household").
       why: PM.matchReasonWords(d.match_reason),
       // POLISH-15 item 1: a whole-word name match (the top bar shows all of them).
-      wholeName: d.name_rank <= PM.WHOLE_WORD_TIER });
+      wholeName: d.name_rank <= PM.WHOLE_WORD_TIER, ...(d.match_reason === "close" ? { close: true } : {}) });
   }
   for (const h of r.households) {
     results.push({ kind: "household", id: h.id, title: h.name, members: h.members || 0,

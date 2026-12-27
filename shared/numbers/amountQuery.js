@@ -29,4 +29,4 @@ const inRange = (c, q) => !!q && c >= q.min && c <= q.max;
 
 const PLACEHOLDER = "Search words, an amount ($250) or a range (250-300)";
 
-module.exports = { parseAmountQuery, inRange, PLACEHOLDER };
+module.exports = { TWO, parseAmountQuery, inRange, PLACEHOLDER };

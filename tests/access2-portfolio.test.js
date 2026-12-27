@@ -291,6 +291,10 @@ const SKIP = new Set([
   ok("§5 search (⌘K) finds her people and nobody else", JSON.stringify(found) === JSON.stringify(mineSet) && !leaked(s1.text).length, { found, leak: leaked(s1.text) });
   const s2 = await api("GET", "/search?q=Quillon", tok.port);
   ok("§5 search for someone outside finds nothing", ((s2.body && s2.body.results) || []).length === 0, s2.body);
+  // FIX-101: a close spelling is offered from her own people only.
+  const s3 = await api("GET", "/search?q=Quilon&close=1", tok.port), s4 = await api("GET", "/search?q=Marisl&close=1", tok.port), s5 = await api("GET", "/search?q=Quilon&close=1", tok.admin);
+  ok("§5 a misspelled name never offers someone outside her people", ((s3.body && s3.body.results) || []).length === 0 && !leaked(s3.text).length && ((s5.body && s5.body.results) || []).some(x => x.id === HID), s3.body);
+  ok("§5 and still offers one of hers", ((s4.body && s4.body.results) || []).some(x => x.id === MINE.a && x.close), s4.body);
   const ex = await api("GET", "/donors/export/csv", tok.port);
   const rows = String(ex.text || "").trim().split("\n").slice(1);
   ok("§5 her export is her portfolio exactly", ex.status === 200 && rows.length === 4 && !leaked(ex.text).length, { status: ex.status, rows: rows.length });

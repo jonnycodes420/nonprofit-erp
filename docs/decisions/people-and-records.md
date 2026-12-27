@@ -260,6 +260,9 @@ Read this when you touch the person record: donors, organisations, non-donors, h
 - **A record and the timeline line that tells of it are deleted together (FIX-87).** `server/donors/ownLine.js`; a line about
   something kept elsewhere offers "Remove this line" (`shared/timelineEcho.js`), never Delete.
 - **A person search ignores apostrophes, hyphens, periods and accents on both sides (FIX-87).** `personMatch.js` `NAME_HOLDS`.
+- **A loose reading of a name is offered in the top bar only, and never decides who a list, a gift or an import means
+  (FIX-101).** `closeSpelling.js`, read only for `GET /search?close=1` and only when the exact rule found nobody. Enter never
+  opens one. `personMatch.js` stays exact: lists, select-all, pickers, groups, the Trash and imports act on whom it names.
 - **A merge asks about a gift both records hold (FIX-63).** `shared/numbers/sameGifts.js` is the one rule: the same
   payment id, or the same day, amount, fund and source unless each carries its own payment id. Compare lists each pair as
   "Same gift?", starting on Same gift; one copy goes, kept whole in `donor_merges.gift_undo` for Undo. A copy with a

@@ -180,7 +180,7 @@ function rankArgs(q) {
 }
 
 // The words a person reads for a reason: "email: marlowe@harbor.org".
-const REASON_LABEL = { email: "email", contact: "contact person", employer: "employer", phone: "phone", household: "household", organization: "organization" };
+const REASON_LABEL = { close: "a close spelling", email: "email", contact: "contact person", employer: "employer", phone: "phone", household: "household", organization: "organization" };
 function matchReasonWords(reason) {
   const [field, ...rest] = String(reason || "").split("\t");
   if (!field || field === "name") return field === "name" ? "name" : "";
@@ -199,4 +199,4 @@ function withoutNameTag(q) {
   return m ? m[1].trim() : s;
 }
 
-module.exports = { NAME_HOLDS, nameHoldsArgs, withoutNameTag, FOLD, fold, foldedPattern, nameWordsOf, NAME_RANK_SQL, WHOLE_WORD_TIER, personMatchSql, personMatchReasonSql, PERSON_MATCH_SQL, PERSON_MATCH_REASON_SQL, matchReasonWords, RANK_ORDER_SQL, rankArgs };
+module.exports = { MARKS, NAME_HOLDS, nameHoldsArgs, withoutNameTag, FOLD, fold, foldedPattern, nameWordsOf, NAME_RANK_SQL, WHOLE_WORD_TIER, personMatchSql, personMatchReasonSql, PERSON_MATCH_SQL, PERSON_MATCH_REASON_SQL, matchReasonWords, RANK_ORDER_SQL, rankArgs };

@@ -2,12 +2,14 @@
 // where the desktop bar is hidden and the header shows only a search icon, does not download it. TopBar draws the same
 // box (SearchBox) and loads this file when it is first used: a click, the focus, a key or ⌘K; what was typed carries over.
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from "react";
+import { useLocation, useNavigationType } from "react-router-dom";
 import { apiFetch } from "../api";
 import { T, DriftBadge, PersonMark } from "./shared";
 import { PERSON_TYPES, typeLabels } from "../../../shared/personType.js";
 import { RecordLink } from "./RecordLink";
 import { tabHref, isPlainLeftClick } from "../lib/appUrls";
 import { isApplePlatform, searchShortcutLabel, OPEN_EVENT } from "./TopBar";
+import { quietly } from "../lib/chunkReload.js";
 
 // WIRE-1 search scope: every kind of record, by GET /search?q= (routes/
 // search.js), plus static quick-nav actions. All matching happens
@@ -15,34 +17,42 @@ import { isApplePlatform, searchShortcutLabel, OPEN_EVENT } from "./TopBar";
 // RULES-1: a search row's roles are the ones the server SHOWS (isDonor.js typesOnRead: Donor only for someone
 // who has given). An empty list means a contact; typeLabels would read it back as ["donor"], so it is read as sent.
 const shownLabels = r => Array.isArray(r.person_types) ? PERSON_TYPES.filter(x => r.person_types.includes(x.key)).map(x => x.label) : typeLabels(r);
+// FIX-101: these seven show in an empty box. Once something is typed, every page and setting she has joins them
+// (lib/searchPlaces.js). `page` is the page a row needs, `place` where it lands, so one place shows once.
 const QUICK_NAV = [
-  { id:"nav_reports", label:"Reports", hint:"Open the Reports tab",
+  { id:"nav_reports", page:"reports", place:"page:reports", label:"Reports", hint:"Open the Reports tab",
     keywords:"reports report giving summary lybunt sybunt retention top donors",
     go:nav=>nav("reports") },
   // FLOWS-4 (W-1107-Finance-35): the Trash, by any word a person uses for it.
-  { id:"nav_settings_trash", label:"Settings → Trash", hint:"People you deleted: restore them, or empty the trash",
+  { id:"nav_settings_trash", page:"settings", place:"set:trash:", name:"Trash", adminOnly:true, label:"Settings → Trash", hint:"People you deleted: restore them, or empty the trash",
     keywords:"trash bin deleted delete removed restore recover undelete bring back empty trash",
     go:nav=>nav("settings",{section:"trash"}) },
-  { id:"nav_settings_receipts", label:"Settings → Tax Receipts", hint:"Receipt settings & year-end statements",
+  { id:"nav_settings_receipts", page:"settings", place:"set:receipts:", name:"Tax receipts", label:"Settings → Tax Receipts", hint:"Receipt settings & year-end statements",
     keywords:"settings tax receipts receipt year end statement ein legal",
     go:nav=>nav("settings",{section:"receipts"}) },
   // FIX-25: a careful tester searched for these three and decided Steward did
   // not have them. Each is a part of Fundraising with a rail entry of its own.
-  { id:"nav_auctions", label:"Auctions", hint:"Items, bids, winners and pay links",
+  { id:"nav_auctions", page:"auctions", place:"page:auctions", label:"Auctions", hint:"Items, bids, winners and pay links",
     keywords:"auctions auction silent auction live auction bids bidding bidder paddle gala items lots winners",
     go:nav=>nav("auctions") },
-  { id:"nav_p2p", label:"Peer-to-peer", hint:"Teams, fundraisers and their pages",
+  { id:"nav_p2p", page:"p2p", place:"page:p2p", label:"Peer-to-peer", hint:"Teams, fundraisers and their pages",
     keywords:"peer-to-peer peer to peer p2p teams team captain fundraisers personal fundraising page walk run ride a-thon",
     go:nav=>nav("p2p") },
-  { id:"nav_memberships", label:"Memberships", hint:"Members, levels, renewals and the membership page",
+  { id:"nav_memberships", page:"memberships", place:"page:memberships", label:"Memberships", hint:"Members, levels, renewals and the membership page",
     keywords:"memberships membership members member levels tiers renewals renew lapsed dues join card",
     go:nav=>nav("memberships") },
   // GIFTS-2: "recurring" and "monthly" found people's plans and never the page
   // that lists them all (Muse, 6 Nov). It opens Fundraising → Money in.
-  { id:"nav_recurring", label:"Recurring giving", hint:"Every monthly and yearly plan, failed cards and recoveries",
+  { id:"nav_recurring", page:"fundraising", place:"fr:recurring", label:"Recurring giving", hint:"Every monthly and yearly plan, failed cards and recoveries",
     keywords:"recurring giving monthly donors monthly giving monthly gifts sustainers sustaining subscriptions plans yearly annual plan failed card dunning",
     go:nav=>nav("fundraising",{frSection:"recurring"}) },
 ];
+
+// FIX-101: what a volunteer coordinator may open (shared/roleCan.js: volunteers and hours only), and the one setting
+// that is theirs. The server refuses the rest (server/auth/auth.js); this only decides what is offered.
+const COORDINATOR = "volunteer_coordinator", COORDINATOR_PAGES = ["dashboard", "volunteers", "settings"];
+let placesFile = null;
+const loadPlaces = () => (placesFile = placesFile || quietly(() => import("../lib/searchPlaces")).catch(e => { placesFile = null; throw e; }));
 
 const fmtMoney = n => "$" + Math.round(Number(n)||0).toLocaleString();
 
@@ -55,7 +65,7 @@ const shortDay = iso => { if(!iso) return null; const d=new Date(iso+"T12:00:00"
 const SEARCH_KINDS = [
   // SEARCH-2: "Rafael gift" is the person, opened on their gifts.
   { kind:"personGifts", key:"personGifts", group:"Their gifts", row:d=>({ title:d.title+"’s gifts",
-      sub:d.totalGiving?fmtMoney(d.totalGiving)+" lifetime":"Gifts and pledges",
+      sub:[d.close?"Matched "+d.why:null, d.totalGiving?fmtMoney(d.totalGiving)+" lifetime":"Gifts and pledges"].filter(Boolean).join(" · "),
       personId:d.id, personName:d.title, personKind:d.personKind||null,
       tab:"donors", opts:{selectDonorId:d.id, anchor:"gifts"} }) },
   { kind:"person", group:"People", row:d=>({
@@ -132,7 +142,7 @@ const typeChip = r => { if (r.organization) return "Organization"; const t = sho
 // was written inside TopBar, which a phone never shows, so on a phone nothing
 // could be searched for and Auctions, Peer-to-peer and Memberships could not
 // be found. Same server search, same quick-nav list, same rows.
-export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked, placeholder = `Search people, gifts, notes, meetings… ${searchShortcutLabel()}`, initialQ = "" }) {
+export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = false, onPicked, placeholder = `Search people, gifts, notes, meetings… ${searchShortcutLabel()}`, initialQ = "", pages = "", role = null, portalTier = false }) {
   // PHOTO-1: TopBar's SearchBox held the box until this file was in; what was typed there, and its focus, carry over.
   const [q,setQ] = useState(initialQ);
   const [results,setResults] = useState(null);   // [{kind,id,title,…}] | null
@@ -154,6 +164,8 @@ export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = 
   // before they arrived (it opens the top match when they do).
   const [resultsFor,setResultsFor] = useState(null);
   const enterRef = useRef(null);
+  // FIX-101: the list of pages and settings: null until asked for, then its search, or false when it did not load.
+  const [places,setPlaces] = useState(null);
 
   // PHOTO-1: the caret goes after what was typed in the stand-in box, so the next key adds to it.
   // FIX-88: in the same step that draws the box. A moment later, a letter typed in between was left behind the caret.
@@ -192,30 +204,45 @@ export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = 
         if (seq !== seqRef.current && !qRef.current.trim().toLowerCase().startsWith(term.toLowerCase())) return;
         shownSeqRef.current = seq;
         setResults(list); setMore(moreOf); setInTrash(trash); setHint(say); setExpanded(null);
-        if (!movedRef.current) setSel(0);
+        // FIX-101: Enter never opens a close spelling, so the first one is not marked as the row Enter opens.
+        if (!movedRef.current) setSel(list.some(r=>r.close) ? -1 : 0);
         setResultsFor(term);
         if (seq === seqRef.current) setPending(false);
       };
       try {
-        const r = await apiFetch(`/search?q=${encodeURIComponent(term)}`);
+        const r = await apiFetch(`/search?q=${encodeURIComponent(term)}&close=1`);
         land(Array.isArray(r?.results) ? r.results : [], r?.more || {}, r?.inTrash || 0, r?.hint);
       } catch {
         // FIX-71 item 1: a search that ran out of time said "No matches" for a donor who was there. It is not an answer.
         if (seq !== seqRef.current) return;
-        enterRef.current = null; shownSeqRef.current = seq;
+        shownSeqRef.current = seq;
         setResults(null); setMore({}); setInTrash(0); setExpanded(null); setResultsFor(null); setPending(false); setFailed(term);
       }
     }, enterRef.current === term ? 0 : 220);
     return ()=>clearTimeout(t);
   },[q,open,again]);
 
+  // FIX-101: asked for when she first types, never with the page. If it does not load, people still show, and so do the seven.
+  const typing = q.trim().length > 0;
+  useEffect(()=>{
+    if (!typing || places) return undefined;
+    let live = true;
+    loadPlaces().then(m=>{ if (live) setPlaces(()=>m.searchPlaces); }).catch(()=>{ if (live) setPlaces(false); });
+    return ()=>{ live = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[typing]);
+
   const navMatches = useMemo(()=>{
     const term = q.trim().toLowerCase();
+    const isAdmin = role==="admin", coordinator = role===COORDINATOR;
+    const has = pages.split(" ").filter(id=>!coordinator||COORDINATOR_PAGES.includes(id));
+    const quick = QUICK_NAV.filter(a=>has.includes(a.page)&&(!a.adminOnly||isAdmin)&&!(coordinator&&a.page==="settings"));
     // POLISH-1: an empty box that has been opened (a click, ⌘K or Ctrl K)
     // shows where it can take her, instead of nothing at all.
-    if (!term) return QUICK_NAV;
-    return QUICK_NAV.filter(a=>a.keywords.includes(term)||a.label.toLowerCase().includes(term));
-  },[q]);
+    if (!term) return quick;
+    if (places) return places(q, { quick, pages: has, who: { isAdmin, viewer: role==="viewer", portalTier, only: coordinator?"preferences":null } });
+    return quick.filter(a=>a.keywords.includes(term)||a.label.toLowerCase().includes(term));
+  },[q,places,pages,role,portalTier]);
 
   // SEARCH-2: "See all" on a group: the same search, only that group's kinds,
   // up to fifty of each. The group grows in place; the rest stay as they were.
@@ -223,7 +250,7 @@ export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = 
     const keys = SEARCH_KINDS.filter(k=>k.group===group).map(serverKey);
     const term = q.trim(); const seq = seqRef.current;
     try {
-      const r = await apiFetch(`/search?q=${encodeURIComponent(term)}&kinds=${keys.join(",")}`);
+      const r = await apiFetch(`/search?q=${encodeURIComponent(term)}&kinds=${keys.join(",")}&close=1`);
       if (seq !== seqRef.current) return;
       setExpanded({ group, results: Array.isArray(r?.results) ? r.results : [] });
     } catch { /* the top three stay */ }
@@ -258,34 +285,46 @@ export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = 
       const rows = [];
       kinds.forEach(k=>(((all?exp:byKind)[k.kind])||[]).forEach(r=>{
         const row = k.row(r);
-        rows.push({ group:g, key:k.kind+"_"+r.id, title:r.title, wholeName:!!r.wholeName, ...row, chip:k.kind==="person"&&twins.has(nameKey(r.title))?typeChip(r):null,
+        rows.push({ group:g, key:k.kind+"_"+r.id, title:r.title, wholeName:!!r.wholeName, close:!!r.close, ...row, chip:k.kind==="person"&&twins.has(nameKey(r.title))?typeChip(r):null,
           onSelect:row.url?()=>window.location.assign(row.url):()=>onNavigate(row.tab,row.opts),
           href:row.url||(row.link===false?undefined:tabHref(row.tab,row.opts)) });
       }));
       // POLISH-15 item 1: every whole-word name match shows ("Ravensmere" lists every Ravensmere), then the usual three.
-      const top = Math.max(GROUP_TOP, rows.filter(r=>r.wholeName).length);
+      // FIX-101: and every close spelling the server offers, which is five at most.
+      const top = Math.max(GROUP_TOP, rows.filter(r=>r.wholeName||r.close).length);
       const shown = all ? rows : rows.slice(0, top);
       out.push(...shown);
       const hasMore = !all && (rows.length > top || kinds.some(k=>more[serverKey(k)]));
       if (hasMore) out.push({ group:g, key:"seeall_"+g, title:"See all "+g.toLowerCase(), seeAll:g, isSeeAll:true });
     });
-    navMatches.forEach(a=>out.push({
-      group:"Go to", key:a.id, title:a.label, sub:a.hint,
+    const goTo = navMatches.map(a=>({
+      group:"Go to", key:a.id, title:a.label, sub:a.hint, exact:!!a.exact,
       onSelect:()=>a.go(onNavigate),
     }));
-    return out;
+    // FIX-101: a page's or a setting's exact name comes first, unless a person was found, a close spelling included.
+    const person = (results||[]).some(r=>r.kind==="person"||r.kind==="personGifts");
+    return goTo[0]?.exact && !person ? [...goTo, ...out] : [...out, ...goTo];
   },[results,more,expanded,navMatches,onNavigate]);
+
+  // FIX-101: what Enter opens before she has arrowed anywhere. The page named exactly, when it leads; else the first record
+  // that is not a close spelling; else the first "Go to". A close spelling is only offered, so with nothing else found
+  // Enter opens nothing and the list stays. Nor does it leave a search that did not finish for a page that is only like it.
+  const enterOpens = () => {
+    if (flat[0]?.exact) return flat[0];
+    if (failed) return null;
+    return flat.find(x=>x.group!=="Go to"&&!x.seeAll&&!x.close) || (flat.some(x=>x.close) ? null : flat[0]);
+  };
 
   // LIST-2: Enter pressed while the answer was on its way opens the top match
   // (a record, never the first "Go to" link) the moment it lands.
   useEffect(()=>{
     const term = enterRef.current;
-    if (!term || resultsFor !== term) return;
+    if (!term || places===null || (resultsFor !== term && failed !== term)) return;
     enterRef.current = null;
-    const top = flat.find(x=>x.group!=="Go to"&&!x.seeAll) || flat[0];
+    const top = enterOpens();
     if (top) pick(top);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[resultsFor,flat]);
+  },[resultsFor,failed,flat,places]);
 
   const empty = q.trim().length===0;
   const searching = pending && q.trim().length>=2 && results===null;
@@ -301,18 +340,41 @@ export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = 
     return ()=>el.removeEventListener(OPEN_EVENT, on);
   },[inputRef]);
 
+  // FIX-101: while the list is open, Escape closes it wherever the focus is. It was heard by the box alone, so after a Tab
+  // it did nothing. A window open over the page keeps its own Escape.
+  useEffect(()=>{
+    if (!open) return undefined;
+    const onEscape = e => {
+      if (e.key!=="Escape") return;
+      const at = document.activeElement, mine = !!rootRef.current?.contains(at);
+      if (!mine && at?.closest?.('[role="dialog"],[aria-modal="true"]')) return;
+      setOpen(false);
+      if (mine) at.blur();
+    };
+    document.addEventListener("keydown",onEscape);
+    return ()=>document.removeEventListener("keydown",onEscape);
+  },[open]);
+  // And going to another page closes it. A page that only tidies its own address (a replace) has not gone anywhere.
+  const { pathname, search } = useLocation(), how = useNavigationType();
+  const wasAt = useRef(pathname+search);
+  useEffect(()=>{
+    const from = wasAt.current.split("?")[0];
+    if (wasAt.current===pathname+search) return;
+    wasAt.current = pathname+search;
+    if (from!==pathname || how!=="REPLACE") setOpen(false);
+  },[pathname,search,how]);
+
   const onKeyDown = e => {
-    if (e.key==="Escape") { setOpen(false); inputRef.current?.blur(); return; }
     const typed = q.trim();
-    if (e.key==="Enter" && typed.length>=2 && !movedRef.current && resultsFor!==typed) {
+    if (e.key==="Enter" && typed.length>=2 && !movedRef.current && failed!==typed && (resultsFor!==typed || places===null)) {
       e.preventDefault(); enterRef.current = typed; setOpen(true);
       return;
     }
     if (!flat.length) return;
     if (e.key==="ArrowDown") { e.preventDefault(); movedRef.current = true; setSel(s=>(s+1)%flat.length); setOpen(true); }
-    else if (e.key==="ArrowUp") { movedRef.current = true; e.preventDefault(); setSel(s=>(s-1+flat.length)%flat.length); }
+    else if (e.key==="ArrowUp") { movedRef.current = true; e.preventDefault(); setSel(s=>(s<1?flat.length:s)-1); }
     // An empty box only goes somewhere once she has arrowed to a row.
-    else if (e.key==="Enter") { e.preventDefault(); if (movedRef.current) pick(flat[sel]||flat[0]); else if (q.trim()) pick(flat.find(x=>x.group!=="Go to"&&!x.seeAll)||flat[0]); }
+    else if (e.key==="Enter") { e.preventDefault(); const top = movedRef.current ? flat[sel] || enterOpens() : q.trim() ? enterOpens() : null; if (top) pick(top); }
   };
 
   // Grouped render preserving flat indices
@@ -325,7 +387,7 @@ export default function GlobalSearch({ onNavigate, inputRef, style, autoFocus = 
   });
 
   return (
-    <div ref={rootRef} style={style}>
+    <div ref={rootRef} style={style} onBlur={e=>{ if (e.relatedTarget && !rootRef.current?.contains(e.relatedTarget)) setOpen(false); }}>
       <span style={{position:"absolute",left:11,top:"50%",transform:"translateY(-50%)",color:"rgba(240,237,230,0.62)",fontSize:13,pointerEvents:"none"}}>⌕</span>
       <input
         ref={inputRef}
