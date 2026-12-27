@@ -24,6 +24,8 @@ exports.run = async db => {
 It runs once, in one transaction with its line, so there is never one without the other. If it fails, the server stops and
 says which file and why, the old build keeps serving, and the next start tries again.
 
+Touch one busy table (`gifts`, `donors`) per file. A change holds the first while it waits for the second, and so does everyone.
+
 ## An index on a table with rows in it
 
 `CREATE INDEX CONCURRENTLY` can't run in a transaction. Say so, use `concurrentIndex.js`, and make it safe to run twice.
@@ -49,8 +51,13 @@ the file says why the build before it still works:
 
 - editing, renaming or deleting a file here that is already on main. Write another change.
 - a new file, or an edit, in `server/db/ddl/`.
-- DROP TABLE, DROP COLUMN, RENAME, a column's type change, SET NOT NULL, or a new NOT NULL column with no default, without
-  a `Safe because:` line.
+- a write to saved rows (INSERT, UPDATE, DELETE, TRUNCATE, MERGE, COPY) and DROP SCHEMA, whatever the file says. A function's
+  body and a trigger's own events are fine.
+- DROP of anything, RENAME, DISABLE TRIGGER, a column's type change, SET NOT NULL, or a new NOT NULL column with no default,
+  without a `Safe because:` line. A trigger dropped and made again in the same file is fine.
+- dropping or renaming what the old script or a start makes, even with that line: it would come back while the record said it
+  was gone. Take it out of there in the same PR, with the new fingerprint and the reason.
+- dropping something named with a variable. Write the name out.
 - BEGIN, COMMIT or ROLLBACK as a statement: the start opens and closes the transaction.
 - requiring app code. A line says what ran, so the whole change is in the file. (`concurrentIndex.js` is the exception.)
 - making again a function, trigger or constraint the baseline makes. The baseline runs whole when it is repaired, and would put

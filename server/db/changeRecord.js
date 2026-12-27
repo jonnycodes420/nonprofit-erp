@@ -144,12 +144,14 @@ async function bringUpToDate(ddl, { baseline, everyStart }) {
     const old = !newest || newest.fingerprint !== mine || process.env.SCHEMA_INIT_FORCE === "1";
     setState(lines, list, old);
     if (old) {
+      console.log("[schema] the baseline (server/db/ddl/) is running");
       const t0 = performance.now();
       await baseline(ddl);
       await writeLine(client, BASELINE, mine, t0);
     }
     const waiting = list.filter(c => !lines.some(l => l.name === c.name));
     for (const c of waiting) {
+      console.log(`[schema] ${c.name} is running`);   // before, so a lost connection still leaves its name in the log
       try { await runChange(client, c); }
       catch (e) { throw new Error(`the database change server/db/changes/${c.name}.js failed and will be tried again at the next start: ${e.message}`, { cause: e }); }
       console.log(`[schema] ${c.name} ran`);

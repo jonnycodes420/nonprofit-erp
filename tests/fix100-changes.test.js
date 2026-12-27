@@ -175,6 +175,34 @@ function refusals() {
   }
   ok("§5 the same with its reason passes", judge({ [X]: "// Safe because: nothing has read this table since the build before last\n" + run("DROP TABLE IF EXISTS chg_old") }) === "");
   ok("§5 a reason with nothing in it does not", judge({ [X]: "// Safe because: \n" + run("DROP TABLE IF EXISTS chg_old") }).includes("drops a table"));
+  const SAFE = "// Safe because: nothing has read this since the build before last\n";
+  // Saved rows and whole schemas: refused, reason or not.
+  for (const sql of ["DELETE FROM gifts", "TRUNCATE gifts", "TRUNCATE TABLE gifts CASCADE", "UPDATE gifts SET amount = 0", "UPDATE ONLY gifts g SET amount = 0", "INSERT INTO chg_x VALUES (1)",
+    "MERGE INTO gifts USING x ON true WHEN MATCHED THEN DELETE", "COPY gifts FROM '/tmp/x'", "WITH d AS (DELETE FROM gifts RETURNING id) SELECT 1 FROM d", "DO $$ BEGIN UPDATE gifts SET amount = 0; END $$",
+    "DO $$ BEGIN EXECUTE format('UPDATE %I SET amount = 0', 'gifts'); END $$", "CREATE FUNCTION chg_f() RETURNS void AS $f$ DELETE FROM gifts $f$ LANGUAGE sql; SELECT chg_f()", "CREATE FUNCTION chg_f() RETURNS void AS 'SELECT 1' LANGUAGE sql; DO $$ BEGIN DELETE FROM gifts; END $$"]) {
+    const said = judge({ [X]: SAFE + run(sql) });
+    ok(`§5 refused even with a reason: ${sql.slice(0, 70)}`, said.includes(`${X} writes to saved rows`), said);
+  }
+  ok("§5 refused even with a reason: DROP SCHEMA", judge({ [X]: SAFE + run("DROP SCHEMA public CASCADE") }).includes("drops a whole schema"));
+  // Taking away what a change made: a reason is needed, and is enough.
+  for (const [what, sql] of [["drops an index", "DROP INDEX CONCURRENTLY IF EXISTS chg_i"], ["drops a constraint", "ALTER TABLE donors DROP CONSTRAINT IF EXISTS chg_c"], ["drops a trigger", "DROP TRIGGER chg_t ON donors"],
+    ["drops a trigger", "CREATE TRIGGER chg_t BEFORE UPDATE ON donors EXECUTE FUNCTION chg_f(); DROP TRIGGER chg_t ON donors"], ["drops a function", "DROP FUNCTION chg_f(TEXT, INTEGER)"], ["drops a view", "DROP VIEW chg_v"],
+    ["drops a materialized view", "DROP MATERIALIZED VIEW chg_v"], ["drops a column's default", "ALTER TABLE donors ALTER COLUMN phone DROP DEFAULT"], ["turns off a trigger", "ALTER TABLE gifts DISABLE TRIGGER ALL"]]) {
+    const end = "\nexports.outsideTransaction = true;";
+    ok(`§5 refused: ${sql}`, judge({ [X]: run(sql) + end }).includes(`${X} ${what}`), judge({ [X]: run(sql) + end }));
+    ok("§5   …and passes with a reason", judge({ [X]: SAFE + run(sql) + end }) === "", judge({ [X]: SAFE + run(sql) + end }));
+  }
+  // What the old script or a start makes would come back.
+  for (const sql of ["DROP INDEX uq_gifts_idem", "DROP INDEX IF EXISTS chg_i, idx_gifts_pledge", "DROP TABLE gifts", "ALTER TABLE donors DROP COLUMN phone", "ALTER TABLE donors RENAME COLUMN phone TO tel", "ALTER TABLE gifts RENAME TO presents",
+    "ALTER TABLE gifts DROP CONSTRAINT gifts_pkey", "DROP TRIGGER trg_org_demo_sync ON orgs", "DROP FUNCTION steward_audit_append_only()"]) {
+    const said = judge({ [X]: SAFE + run(sql) });
+    ok(`§5 refused even with a reason, it would come back: ${sql}`, /would come back while the record said it was gone/.test(said), said);
+  }
+  ok("§5 a name in a variable is refused", /names with a variable/.test(judge({ [X]: SAFE + run("DROP INDEX ${name}") })));
+  const layout = "DROP TRIGGER IF EXISTS chg_t ON donors; CREATE TRIGGER chg_t BEFORE INSERT OR UPDATE OF phone OR DELETE ON donors FOR EACH ROW EXECUTE FUNCTION chg_f()";
+  for (const sql of [layout, "CREATE TRIGGER chg_t AFTER TRUNCATE ON donors EXECUTE FUNCTION chg_f()", "CREATE TABLE chg_x (id TEXT PRIMARY KEY, d TEXT REFERENCES donors(id) ON UPDATE CASCADE ON DELETE SET NULL)", "ALTER TABLE donors ALTER COLUMN phone DROP NOT NULL",
+    "CREATE OR REPLACE FUNCTION chg_f() RETURNS TRIGGER AS $f$ BEGIN UPDATE donors SET phone = NULL; INSERT INTO chg_x VALUES (NEW.id); RETURN NEW; END $f$ LANGUAGE plpgsql; " + layout])
+    ok(`§5 layout passes: ${sql.slice(0, 70)}`, judge({ [X]: run(sql) }) === "", judge({ [X]: run(sql) }));
   ok("§5 its own COMMIT is refused", /opens or closes a transaction/.test(judge({ [X]: run("COMMIT") })));
   ok("§5 app code is refused", /requires "\.\.\/\.\.\/shared\/numbers\/money"/.test(judge({ [X]: `const M = require("../../shared/numbers/money");\n` + run("SELECT 1") })));
   ok("§5 making a baseline function again is refused", /makes function steward_audit_append_only again/.test(judge({ [X]: run("CREATE OR REPLACE FUNCTION steward_audit_append_only() RETURNS TRIGGER AS $f$ BEGIN RETURN NEW; END $f$ LANGUAGE plpgsql") })));
