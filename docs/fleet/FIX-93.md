@@ -3,7 +3,7 @@
 **The rule, said once:** money that arrives online lands on a person she can see, even when someone with that email is in
 Trash.
 
-Use org_stagewalk, never Harborlight. Each of these writes.
+Use org_stagewalk. Each of these writes.
 
 - **FIX-93-F1** · Put a donor in Trash. Give $20 on a giving page with their email. The gift shows in Donors, Finance and Reports within a minute, on a live person. The person in Trash is still in Trash.
 - **FIX-93-F2** · Same with a monthly gift. Recurring shows 1 running and you can cancel it.
