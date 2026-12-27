@@ -13,7 +13,7 @@ connection never says nothing is moving while money moves.
 - **Thank-yous:** the header is counted from the list; a letter for two gifts names both on Home and in its toast.
 - **Atlas:** retention is Home's figure, or Home's sentence when there is too little to say one.
 - **Words:** Data Health, the import's check page, a tribute on a gift's row, Resources, the lapsed donor tool, the goal bar.
-- **Landing and About:** headline and colors from the first frame. **Donors:** a long email wraps. **Reports:** CSV is a button.
+- **Landing and About:** headline and colors from the first frame. **Donors:** the Donor column takes the list's spare room, so an email up to about 36 characters shows whole at 1440; a longer one is whole on hover. **Reports:** CSV is a button.
 
 **Clicks to try for the next three nights:**
 1. **F1.** Sign in once as the walker, switch to Harborlight, look at Home and Finance, switch back. Right: no second password.

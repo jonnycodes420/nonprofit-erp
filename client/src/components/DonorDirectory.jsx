@@ -4,7 +4,7 @@
 // Tests read it through readSource("client/src/components/Donors.jsx").
 import { roleWord } from "../../../shared/viewOnly.js";   // HONEST-16 item 5: one name for a role
 import { RANK_RULES, rankBy, rankWords } from "../lib/reengageRank";   // TRUTH-3
-import { useState, useEffect, useMemo, Fragment } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, Fragment } from "react";
 import ErasedGiving from "./ErasedGiving";   // FIX-63 item 6
 import { Figure } from "./Figure";
 import { EXPLANATION as ENGAGEMENT_EXPLANATION, CLOSENESS, closenessLabel } from "../../../shared/engagementWeights.js";
@@ -18,7 +18,7 @@ import { askProse } from "../lib/askProse";
 import { PlanFollowUpModal } from "./PlanFollowUp";
 import { EveryoneBreakdown } from "./EveryoneBreakdown";   // INTEGRITY-2
 import AtlasListChip from "./donors/AtlasListChip";   // SENDS-3 item 4
-import { ColumnEditor, FALLBACK_SETUP, NAME_KEY, PAGE_SIZES, CELL_PAD, CHECK_W, alignFor, cleanColumns, columnSpec, columnTrack, formatCell, gridMinWidth, moveKey } from "./DonorColumns";
+import { ColumnEditor, FALLBACK_SETUP, NAME_KEY, PAGE_SIZES, CELL_PAD, CHECK_W, alignFor, cleanColumns, columnSpec, columnTrack, formatCell, gridMinWidth, moveKey, widthsForEmails } from "./DonorColumns";
 import { FilterBuilder, ViewsMenu } from "./DonorFilters";
 import { AddToGroup, SaveAsGroup } from "./groups/GroupPickers";
 import { BulkAddToJourney } from "./BulkJourney";
@@ -441,6 +441,11 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
   const sortShown=(roomSort||sortBy==="generosity")?canMajorGifts:["engagement","last_gift_date"].includes(sortBy);
   const visCols=sortShown&&!chosen.some(k=>k===sortBy||(roomSort&&isRoomKey(k)))?[NAME_KEY,sortBy,...chosen.filter(k=>k!==NAME_KEY)]:chosen;
   const colWidths=lay.widths||{};
+  // FIX-92: the table's own width, read before the first paint and again when it changes.
+  const [tableW,setTableW]=useState(0);
+  const tableWatch=useRef(null);
+  const tableRef=useCallback(el=>{ if(tableWatch.current){tableWatch.current.disconnect();tableWatch.current=null;} if(!el)return; setTableW(el.clientWidth);
+    if(typeof ResizeObserver!=="undefined"){tableWatch.current=new ResizeObserver(()=>setTableW(el.clientWidth));tableWatch.current.observe(el);} },[]);
   const [editingCols,setEditingCols]=useState(false);
   const [dragCol,setDragCol]=useState(null);
   const [matchingIds,setMatchingIds]=useState(null);   // every id matching the filter, once she asks for them
@@ -618,8 +623,9 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
   // TABLE-1: every track is a fixed width from the column's spec, and the
   // last track takes what is left, so Donor is never "whatever is left" and
   // a column too many scrolls sideways instead of squeezing its neighbours.
-  const colGrid=`${CHECK_W}px `+visCols.map(k=>columnTrack(k,colWidths,fieldByKey[k])).join(" ")+" minmax(18px,1fr)";
-  const gridMin=CHECK_W+18+gridMinWidth(visCols,colWidths,fieldByKey);
+  const trackWidths=compact?colWidths:widthsForEmails(colWidths,shownRows.map(d=>d.email),tableW-CHECK_W-18-gridMinWidth(visCols,colWidths,fieldByKey));   // FIX-92
+  const colGrid=`${CHECK_W}px `+visCols.map(k=>columnTrack(k,trackWidths,fieldByKey[k])).join(" ")+" minmax(18px,1fr)";
+  const gridMin=CHECK_W+18+gridMinWidth(visCols,trackWidths,fieldByKey);
   // The checkbox and Donor stay on the left while the rest scrolls under them.
   const pinned=left=>({position:"sticky",left,zIndex:1,background:"inherit"});
   const cellBox=k=>{const sp=columnSpec(k,fieldByKey[k]);return{padding:`0 ${CELL_PAD}px`,boxSizing:"border-box",minWidth:0,overflow:"hidden",textAlign:sp.align,
@@ -974,7 +980,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
         </div>
         :filtered.length===0
         ?emptyList
-        :<div data-testid="dir-table" aria-busy={updating||undefined} style={{background:T.white,borderRadius:14,overflowX:"auto",overflowY:"hidden",border:"1px solid "+T.bg3,opacity:updating?0.5:1,transition:"opacity 0.12s"}}>
+        :<div ref={tableRef} data-testid="dir-table" aria-busy={updating||undefined} style={{background:T.white,borderRadius:14,overflowX:"auto",overflowY:"hidden",border:"1px solid "+T.bg3,opacity:updating?0.5:1,transition:"opacity 0.12s"}}>
           {/* Header — light treatment (not a solid green fill) so Directory
               reads as its own surface instead of blurring into the Kanban
               stage headers and Home hero banner, which are both solid dark
@@ -1055,11 +1061,11 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                       <DonorLink id={d.id} onOpen={()=>onSelectDonor(d)} title={displayName(d.name,{isOrg:d.kind==="org"||d.kind==="organization"})} style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",minWidth:0}}>{displayName(d.name,{isOrg:d.kind==="org"||d.kind==="organization"})}</DonorLink>
                       <DriftBadge drift={d.drift}/>
                     </div>
-                    {/* The email, or a quiet dash when there is none. FIX-92: a long one takes a second line, never "…". */}
+                    {/* Two lines on every row: the email, or a quiet dash when there is none. */}
                     {/* WALKB-1: a search that matched something other than the name says what it matched. */}
                     {!compact&&(searchWhy(d)
                       ?<div data-testid="match-why" title={searchWhy(d)} style={{...oneLine,fontSize:11,color:T.ink2,marginTop:1}}>{searchWhy(d)}</div>
-                      :<div data-testid="dir-email" style={{fontSize:11,color:T.ink3,marginTop:1,overflowWrap:"anywhere"}}>{d.email||"—"}</div>)}
+                      :<div data-testid="dir-email" title={d.email||""} style={{...oneLine,fontSize:11,color:T.ink3,marginTop:1}}>{d.email||"—"}</div>)}
                     <span className="dir-stage-mobile" style={{...stageChip(stage),borderRadius:99,padding:"2px 7px",fontSize:10,fontWeight:800,marginTop:3}}>{stage.label}</span>
                   </div>
                 </div>),

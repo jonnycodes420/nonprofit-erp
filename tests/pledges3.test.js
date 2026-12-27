@@ -236,7 +236,10 @@ const gift = async (tok, donor, body) => { const r = await api("POST", `/donors/
     ok("§5 the edited gift's receipt says Gift changed after this receipt", flagged && /Gift changed after this receipt.*Void and reissue\?/.test(await txt('[data-testid="dp-receipt-drift"]')), await txt('[data-testid="dp-receipt-made"]'));
     if (flagged) await page.locator('[data-testid="dp-receipt-drift-go"]').click();
     const gone = await page.waitForFunction(() => !document.querySelector('[data-testid="dp-receipt-drift-go"]'), null, { timeout: 12000 }).then(() => true).catch(() => false);
-    const live = await q(`SELECT amount FROM receipts WHERE gift_id=$1 AND voided_at IS NULL`, [gR.id]);
+    // FIX-92 (from CI): the old receipt is voided first and the new one made after it, and a live re-read between the two takes
+    // the button away. So the new one is waited for, as the button was; none in 12 s still fails.
+    let live = [];
+    for (let i = 0; i < 48 && !live.length; i++) { live = await q(`SELECT amount FROM receipts WHERE gift_id=$1 AND voided_at IS NULL`, [gR.id]); if (!live.length) await page.waitForTimeout(250); }
     ok("§5 one click voids and reissues it at $150", gone && live.length === 1 && Number(live[0].amount) === 150, live);
   } finally { await browser.close(); }
   await closeDb();

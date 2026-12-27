@@ -26,10 +26,12 @@ import { LEGAL_ENTITY_NAME } from "../../../../shared/legalEntity.js";
 // FIX-92: counted from the pages themselves, never typed ("Five plans" over six guides).
 const COUNT = n => ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"][n] || String(n);
 const TOOL_COUNT = ROUTES.filter(r => r.path.startsWith("/tools/")).length;
+const GUIDES_SAY = `${COUNT(GUIDE_SLUGS.length)} plans you can run this month.`;   // guides and tools on this site, never people
+const TOOLS_SAY = `Lost & Found and ${COUNT(TOOL_COUNT - 1).toLowerCase()} more.`;
 export function Resources() {
   return <>
     <Hero eyebrow="Resources" crumbs={[["Resources"]]} h="Learn from people <b>who've done the work.</b>" lede="Guides, templates, free tools and the research behind them, for development teams of one to five." noCta />
-    <Cards list={[["/guides", "Guides", `${COUNT(GUIDE_SLUGS.length)} plans you can run this month.`, "forms"], ["/templates", "Templates", "Thank-you letters, win-back emails and more.", "receipts"], ["/articles", "Articles", "Short reads on retention and stewardship.", "grants"], ["/glossary", "Glossary", "Fundraising terms in plain words.", "forms"], ["/tools", "Free tools", `Lost & Found and ${COUNT(TOOL_COUNT - 1).toLowerCase()} more.`, "reports"], ["/faq", "FAQ", "Answers to what most teams ask first.", "check"], ["/research", "Research", "Every number on this site, with its source.", "audit"]]} />
+    <Cards list={[["/guides", "Guides", GUIDES_SAY, "forms"], ["/templates", "Templates", "Thank-you letters, win-back emails and more.", "receipts"], ["/articles", "Articles", "Short reads on retention and stewardship.", "grants"], ["/glossary", "Glossary", "Fundraising terms in plain words.", "forms"], ["/tools", "Free tools", TOOLS_SAY, "reports"], ["/faq", "FAQ", "Answers to what most teams ask first.", "check"], ["/research", "Research", "Every number on this site, with its source.", "audit"]]} />
     <StatBand n={4} dark />
     <FinalCta />
   </>;
