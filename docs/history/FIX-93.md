@@ -23,4 +23,9 @@ which protects a donor better, so the refusal stays. The confirm now says it bef
 Archive instead. An import's undo and the other bulk ways into the Trash don't check for plans; the next charge brings the
 plan to a live person.
 
+**The independent review** (27 Dec) found seven more, all fixed here: a new person lost the do-not marks of the one in the
+Trash; a late failed charge brought a canceled plan back; a renewing member joined again from today and the merge was refused;
+Undo was still wrong for an erased person; the Stripe line and its list counted different connections; and in the Trash boxes,
+Stop the plan and Archive instead could each fail without a word.
+
 A plan that had ended, told again by Stripe after its person was deleted, makes nobody new.

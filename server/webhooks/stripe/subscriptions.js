@@ -127,7 +127,9 @@ async function subscriptionEvents(event, res) {
       const inv = event.data.object;
       const invSubId = invoiceSubscriptionId(inv);
       if (invSubId && !(await recoveryEventAlreadyProcessed(event.id))) {
-        const existingRows = await query("SELECT * FROM recurring_subscriptions WHERE stripe_subscription_id=?", [invSubId]);
+        const planRows = await query("SELECT * FROM recurring_subscriptions WHERE stripe_subscription_id=?", [invSubId]);
+        // FIX-93 review: a canceled plan of somebody she can't see stays as it ended. The payment itself is payment_intent.succeeded's.
+        const existingRows = planRows.length && await OP.over(planRows[0].org_id, planRows[0]) ? [] : planRows;
         // BUILD-57 §2a (real-Stripe finding): customer.subscription.updated
         // does NOT fire at creation, so the roster's "next charge" stayed
         // NULL until some later mutation. Every real subscription invoice
@@ -372,13 +374,15 @@ async function resolveOrgAndDonorForSubscription(accountId, stripeSubscriptionId
   const md = subscriptionMetadata || {}, asked = { email: md.donor_email, name: md.donor_name, who: SYS_STRIPE };
   const person = async id => (await query("SELECT id, name, email FROM donors WHERE id=? AND org_id=?", [id, org.id]))[0] || null;
   const plan = await OP.planOf(org.id, stripeSubscriptionId);
+  if (plan && await OP.over(org.id, plan)) return { org, donor: null };   // canceled, and nobody she can see: nothing comes back to life
   if (plan) return { org, donor: await person((await OP.planPerson(org.id, plan, asked)).id) };
-  const [linked] = await query("SELECT id FROM donors WHERE org_id=? AND stripe_subscription_id=? ORDER BY (deleted_at IS NULL AND erased_at IS NULL) DESC, created_at LIMIT 1", [org.id, stripeSubscriptionId]);
+  const [linked] = await query("SELECT id, stripe_subscription_status FROM donors WHERE org_id=? AND stripe_subscription_id=? ORDER BY (deleted_at IS NULL AND erased_at IS NULL) DESC, created_at LIMIT 1", [org.id, stripeSubscriptionId]);
   const own = linked ? await OP.planOwner(org.id, linked.id) : null;
   if (own && own.live) return { org, donor: await person(own.live.id) };
+  if (own && linked.stripe_subscription_status === "canceled") return { org, donor: null };
   const email = (own && own.email) || md.donor_email;
   if (!email) return { org, donor: null };
-  return { org, donor: await person((await OP.personFor(org.id, { email, name: (own && own.name) || md.donor_name, who: SYS_STRIPE })).id) };
+  return { org, donor: await person((await OP.personFor(org.id, { email, name: (own && own.name) || md.donor_name, ownId: own && own.trashed ? linked.id : null, who: SYS_STRIPE })).id) };
 }
 
 // Short "you're all set" note — a warm confirmation, not another ask.

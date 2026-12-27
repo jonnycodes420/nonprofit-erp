@@ -14,9 +14,16 @@ export function TrashPlans({ check, onStopped, onArchive }) {
   const stop = async () => {
     if (!(await askConfirm({ title: plans.length === 1 ? `Stop ${plans[0].name}'s plan?` : `Stop these ${plans.length} plans?`, body: "The card won't be charged again, and Steward emails them to say so.", yes: plans.length === 1 ? "Stop the plan" : "Stop the plans", no: "Keep it running", danger: true }))) return;
     setBusy(true); setErr("");
+    let failed = false;
     try { for (const p of plans) await apiFetch(`/recurring/subs/${encodeURIComponent(p.id)}/cancel`, { method: "POST", body: "{}" }); }
-    catch (e) { setErr(errorMessage(e, "The plan did not stop. The card will keep being charged.")); }
-    setBusy(false); onStopped();
+    catch (e) { failed = true; setErr(`${plans.length === 1 ? "The plan" : "At least one plan"} did not stop, so the card will keep being charged. ${errorMessage(e, "Try again.")}`); }
+    setBusy(false); onStopped({ failed });   // failed: the caller counts again without clearing this, so the error stays
+  };
+  // `onArchive` answers the error's sentence, or nothing when it is done; the box stays open until it is.
+  const archive = async () => {
+    setBusy(true); setErr("");
+    const said = await onArchive();
+    setBusy(false); if (said) setErr(`They were not archived. ${said}`);
   };
   const btn = { background: T.white, color: T.ink, border: "1px solid " + T.ink, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
   return (
@@ -26,8 +33,8 @@ export function TrashPlans({ check, onStopped, onArchive }) {
         <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>Stop the plan to move them to the Trash. Or archive them: they leave your lists and the gifts keep arriving.</div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
           <button type="button" data-testid="trash-plan-stop" disabled={busy} onClick={stop} style={btn}>{busy ? "Stopping…" : plans.length === 1 ? "Stop the plan" : "Stop the plans"}</button>
-          {onArchive && <button type="button" data-testid="trash-plan-archive" disabled={busy} onClick={onArchive} style={btn}>Archive instead</button>}
+          {onArchive && <button type="button" data-testid="trash-plan-archive" disabled={busy} onClick={archive} style={btn}>Archive instead</button>}
         </div></>}
-      {err && <div role="alert" style={{ marginTop: 6 }}>{err}</div>}
+      {err && <div role="alert" data-testid="trash-plans-error" style={{ marginTop: 6 }}>{err}</div>}
     </div>);
 }

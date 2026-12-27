@@ -5,19 +5,22 @@
 // the events Stripe sends (an invoice's payment carries no email, only a customer), and asks the screens.
 //
 // What would make it fail: a lookup by email that doesn't ask for a live person; ILIKE, where "_" matches any letter;
-// a plan that keeps charging for somebody in the Trash; two events of one new plan each making a person.
+// a plan that keeps charging for somebody in the Trash; two events of one new plan each making a person. From the review:
+// a new person made without the do-not marks of the one in the Trash; a canceled plan brought back by a late Stripe event;
+// a renewing member joined again from today, and a merge refused because of it.
 const bcrypt = require("bcryptjs");
 const http = require("http");
 const Stripe = require("stripe");
 const { BASE, ok, summary, q, api, login, closeDb, SINK_PORT, STRIPE_MOCK_PORT } = require("./helpers");
-const { testNow } = require("./clock");
+const { dayOffset } = require("./clock");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
 const SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
 const lib = new Stripe("sk_test_dummy");
 const ORG = "org_fix93", ACCT = "acct_fix93", ADMIN = "fix93admin@example.org";
 
-const CUSTOMERS = { cus_new: "gone@fix93.test", cus_both: "both@fix93.test", cus_plan: "plan@fix93.test", cus_er: "erased@fix93.test" };
+const CUSTOMERS = { cus_new: "gone@fix93.test", cus_both: "both@fix93.test", cus_plan: "plan@fix93.test", cus_er: "erased@fix93.test",
+  cus_optp: "optplan@fix93.test", cus_opte: "opterased@fix93.test", cus_stop: "stopped@fix93.test", cus_mem: "member@fix93.test" };
 const json = (port, answer) => new Promise(done => {
   const srv = http.createServer((req, res) => {
     let b = ""; req.on("data", c => b += c);
@@ -28,6 +31,8 @@ const json = (port, answer) => new Promise(done => {
 const stripeSays = req => {
   const cu = req.url.match(/^\/v1\/customers\/([^/?]+)/);
   if (cu) return { id: cu[1], object: "customer", email: CUSTOMERS[cu[1]] || null, name: "Card Holder" };
+  const inv = req.url.match(/^\/v1\/invoices\/in_([^/?]+)/);
+  if (inv) return { id: "in_" + inv[1], object: "invoice", subscription: inv[1] };
   const su = req.url.match(/^\/v1\/subscriptions\/([^/?]+)/);
   if (su) return { id: su[1], object: "subscription", status: "active", metadata: {}, items: { data: [] } };
   return { id: "obj_mock", object: "thing" };
@@ -42,6 +47,8 @@ const once = (id, email, cents, name) => paid(id, { amount_received: cents, rece
 const charge = (id, customer, cents) => paid(id, { amount_received: cents, customer });   // a plan's charge: no email on it
 const started = (id, email, customer, sub, cents, name) => ({ id: "evt_" + id, type: "checkout.session.completed", data: { object: {
   id: "cs_" + id, object: "checkout.session", mode: "subscription", customer_email: email, customer, subscription: sub, amount_total: cents, metadata: { donor_name: name, frequency: "monthly" } } } });
+const invoice = (id, type, sub, customer, cents) => ({ id: "evt_" + id, type: "invoice." + type, data: { object: {
+  id: "in_" + id, object: "invoice", subscription: sub, customer, amount_due: cents, amount_paid: cents, customer_email: CUSTOMERS[customer], customer_name: "Card Holder", lines: { data: [] } } } });
 const settle = (ms = 150) => new Promise(r => setTimeout(r, ms));
 
 const giftsOf = pi => q("SELECT g.id, g.donor_id, g.amount::text AS amount, d.deleted_at, d.erased_at, d.name, d.email FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE g.org_id = $1 AND g.stripe_payment_id = $2", [ORG, "pi_" + pi]);
@@ -154,6 +161,89 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
   const back = await api("POST", "/trash/people/restore", tok, { ids: ["d93_gone"] });
   const pair = await api("GET", `/data-health/pair?a=${g.donor_id}&b=d93_gone`, tok);
   ok("brought back, the merge tool opens on the two of them, and the notice is gone", back.body.restored === 1 && pair.status === 200 && (await page(g.donor_id)) === null, { back: back.body, pair: pair.status });
+
+  // ══ THE REVIEW, 27 Dec ══════════════════════════════════════════════════════
+  const row = async (t, id) => JSON.stringify((await q(`SELECT to_jsonb(x.*) AS j FROM ${t} x WHERE id = $1`, [id]))[0] || null);
+  const plan = (id, donor, sub, cus, status = "active", level = null) => q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,stripe_customer_id,amount,interval,status,canceled_at,membership_level_id)
+    VALUES ($1,$2,$3,$4,$5,15,'month',$6,CASE WHEN $6='canceled' THEN NOW() - INTERVAL '9 days' END,$7)`, [id, ORG, donor, sub, cus, status, level]);
+
+  // ── review 1: what she marked on the person in the Trash holds on the new one
+  const MARKS = ["do_not_contact", "do_not_solicit", "do_not_mail", "do_not_email", "do_not_call", "email_unreachable", "auto_email_never", "is_client"];
+  const marked = id => q(`UPDATE donors SET ${MARKS.map(m => m + "=true").join(", ")}, deceased=true, deceased_date='2026-11-02', email_unreachable_reason='bounced' WHERE id=$1`, [id]);
+  const marksOf = async id => (await q(`SELECT ${MARKS.join(", ")}, deceased, deceased_date, email_unreachable_reason FROM donors WHERE id=$1`, [id]))[0] || {};
+  await person("d93_opt", "Opted Out", "opt@fix93.test"); await person("d93_ok", "Still Mailed", "mailed@fix93.test");
+  await person("d93_optp", "Opted Plan", "optplan@fix93.test"); await person("d93_opte", "Opted Erased", "opterased@fix93.test");
+  for (const id of ["d93_opt", "d93_optp", "d93_opte"]) { await marked(id); await toTrash(id); }
+  await q("UPDATE donors SET email=NULL WHERE id='d93_optp'");   // only the plan says who this is
+  await q("UPDATE donors SET erased_at=NOW() WHERE id='d93_opte'");
+  await plan("rs93o", "d93_optp", "sub_optp", "cus_optp"); await plan("rs93oe", "d93_opte", "sub_opte", "cus_opte");
+  const optBefore = await asTheyLie("d93_opt");
+  await fire(once("opt", "Opt@fix93.test", 1500, "Opted Out")); await fire(charge("optp", "cus_optp", 1500)); await fire(charge("opte", "cus_opte", 1500)); await settle();
+  const [o1] = await giftsOf("opt"), [o2] = await giftsOf("optp"), [o3] = await giftsOf("opte");
+  const m1 = await marksOf(o1.donor_id), m2 = await marksOf(o2.donor_id), m3 = await marksOf(o3.donor_id);
+  ok("every do-not mark on the person in the Trash is on the new person", o1.donor_id !== "d93_opt" && MARKS.every(m => m1[m] === true) && m1.deceased === true && m1.deceased_date === "2026-11-02" && m1.email_unreachable_reason === "bounced", m1);
+  ok("and on the person a plan moves to, when only the plan says who it was", o2.donor_id !== "d93_optp" && MARKS.filter(m => m !== "email_unreachable").every(m => m2[m] === true) && m2.deceased === true, m2);
+  const linesOf = async id => (await q("SELECT note FROM interactions WHERE donor_id=$1", [id])).map(r => r.note).join(" | ");
+  ok("the new person's timeline says which, and where from", /do not email/.test(await linesOf(o1.donor_id)) && /record in the Trash/.test(await linesOf(o1.donor_id)), await linesOf(o1.donor_id));
+  ok("an erased person's marks aren't copied, and nothing is said of them", o3.donor_id !== "d93_opte" && [...MARKS, "deceased"].every(m => !m3[m]) && !/Trash|do not/i.test(await linesOf(o3.donor_id)), { m3, l: await linesOf(o3.donor_id) });
+  // Campaign emails are off for this org, so whoever would get one once they are on is the group that waits for the switch.
+  const aud = (await api("POST", "/campaigns/segment-preview", tok, { segment: { mode: "everyone" } })).body, would = ((aud.leftOut || []).find(x => x.reason === "type_off") || {}).people || [];
+  ok("an email to everyone would reach the others and never them", would.some(p => p.id === "d93_ok") && !would.some(p => [o1.donor_id, o2.donor_id].includes(p.id)), aud.leftOut);
+  await person("d93_wid", "Late Husband", "house@fix93.test"); await marked("d93_wid"); await toTrash("d93_wid");
+  await fire(once("wid", "house@fix93.test", 1500, "Living Wife")); await settle();
+  const m4 = await marksOf((await giftsOf("wid"))[0].donor_id);
+  ok("a different name on a shared email keeps the do-nots and is never marked deceased", m4.do_not_email === true && m4.do_not_mail === true && !m4.deceased, m4);
+  ok("the person in the Trash with the marks didn't change", (await asTheyLie("d93_opt")) === optBefore);
+
+  // ── review 2: a canceled plan stays canceled
+  await person("d93_stop", "Stopped Giver", "stopped@fix93.test"); await toTrash("d93_stop"); await plan("rs93s", "d93_stop", "sub_stop", "cus_stop", "canceled");
+  await person("d93_old2", "Older Stop", "oldstop@fix93.test"); await q("UPDATE donors SET stripe_subscription_id='sub_oldstop', stripe_subscription_status='canceled' WHERE id='d93_old2'"); await toTrash("d93_old2");
+  const stopRow = await row("recurring_subscriptions", "rs93s"), stopLies = await asTheyLie("d93_stop"), tasks0 = (await q("SELECT COUNT(*)::int AS n FROM tasks WHERE org_id=$1", [ORG]))[0].n;
+  await fire(invoice("sf", "payment_failed", "sub_stop", "cus_stop", 1500)); await fire(invoice("sp", "payment_succeeded", "sub_stop", "cus_stop", 1500));
+  await fire(invoice("so", "payment_failed", "sub_oldstop", "cus_none", 1500)); await settle();
+  ok("a late event for a canceled plan of somebody in the Trash makes nobody, opens no task and leaves the plan canceled",
+    (await live("stopped@fix93.test")).length === 0 && (await live("oldstop@fix93.test")).length === 0 && (await row("recurring_subscriptions", "rs93s")) === stopRow
+    && !(await q("SELECT 1 FROM recurring_subscriptions WHERE stripe_subscription_id='sub_oldstop'")).length && (await q("SELECT COUNT(*)::int AS n FROM tasks WHERE org_id=$1", [ORG]))[0].n === tasks0, [stopRow, await row("recurring_subscriptions", "rs93s")]);
+  await fire(paid("stopaid", { amount_received: 1500, customer: "cus_stop", invoice: "in_sub_stop" })); await settle();
+  const [s1] = await giftsOf("stopaid");
+  await fire(invoice("sf2", "payment_failed", "sub_stop", "cus_stop", 1500)); await settle();
+  ok("a payment that really went through on it is a gift on a live person, and the plan still doesn't move", s1 && !s1.deleted_at && s1.donor_id !== "d93_stop" && s1.email === "stopped@fix93.test"
+    && (await row("recurring_subscriptions", "rs93s")) === stopRow && (await asTheyLie("d93_stop")) === stopLies, { s1, now: await row("recurring_subscriptions", "rs93s") });
+
+  // ── review 3: a renewing member goes on being one, and the merge she is offered works
+  await q(`INSERT INTO membership_levels (id,org_id,name,price,fmv,term) VALUES ('ml93',$1,'Friend',15,0,'12_months') ON CONFLICT (id) DO NOTHING`, [ORG]);
+  const member = (id, donor, exp) => q(`INSERT INTO memberships (id,org_id,donor_id,level_id,joined_on,starts_on,expires_on,status,source) VALUES ($1,$2,$3,'ml93','2024-03-01',$4,$5,'active','online')`, [id, ORG, donor, dayOffset(-345), exp]);
+  const termsOf = d => q("SELECT id, status, joined_on, starts_on, expires_on, renewed_from FROM memberships WHERE org_id=$1 AND donor_id=$2 ORDER BY starts_on", [ORG, d]);
+  const ends = dayOffset(20), next = dayOffset(21);
+  await person("d93_mem", "Renewing Member", "member@fix93.test"); await member("mb93", "d93_mem", ends); await toTrash("d93_mem"); await plan("rs93m", "d93_mem", "sub_mem", "cus_mem", "active", "ml93");
+  const oldTerm = await row("memberships", "mb93"), memLies = await asTheyLie("d93_mem");
+  await fire(charge("mem", "cus_mem", 1500)); await settle();
+  const [mg] = await giftsOf("mem"), [t1, ...more1] = await termsOf(mg.donor_id);
+  ok("the renewal goes on from the old term's last day, as the same membership", t1 && !more1.length && t1.starts_on === next && t1.joined_on === "2024-03-01" && t1.renewed_from === "mb93" && t1.status === "active", t1);
+  ok("and nothing in the Trash changed, the old term too", (await row("memberships", "mb93")) === oldTerm && (await asTheyLie("d93_mem")) === memLies);
+  await fire(charge("mem2", "cus_mem", 1500)); await settle();
+  ok("the renewal after that follows the new term", (await termsOf(mg.donor_id)).filter(t => t.status === "active").length === 1 && (await termsOf(mg.donor_id)).length === 2 && (await giftsOf("mem2"))[0].donor_id === mg.donor_id, await termsOf(mg.donor_id));
+  const up = await api("POST", "/trash/people/restore", tok, { ids: ["d93_mem"] });
+  const both = async () => JSON.stringify([await termsOf("d93_mem"), await termsOf(mg.donor_id)]), apart = await both();
+  for (const [kept, gone] of [[mg.donor_id, "d93_mem"], ["d93_mem", mg.donor_id]]) {
+    const mr = await api("POST", "/data-health/merge", tok, { keptId: kept, mergedId: gone }), after = await termsOf(kept);
+    ok(`brought back, the merge goes through with one current membership (${kept === "d93_mem" ? "keeping the old record" : "keeping the new one"})`, up.body.restored === 1 && mr.status === 201 && after.length === 3 && after.filter(t => ["active", "grace"].includes(t.status)).length === 1 && after.find(t => t.id === "mb93").status === "renewed", [mr.body, after]);
+    const un = await api("POST", `/data-health/merges/${mr.body.mergeId}/undo`, tok, {});
+    ok("and its Undo puts both memberships back as they were", un.status === 200 && (await both()) === apart, [un.body, await both()]);
+  }
+  await person("d93_ma", "Two Members", "ma@fix93.test"); await person("d93_mc", "Two Members", "mc@fix93.test"); await member("mb93a", "d93_ma", ends); await member("mb93c", "d93_mc", ends);
+  const refused = await api("POST", "/data-health/merge", tok, { keptId: "d93_ma", mergedId: "d93_mc" });
+  ok("two memberships that aren't one renewed are still hers to settle", refused.status === 409 && /Both people have a current membership/.test(refused.body.sentence || ""), refused.body);
+
+  // ── review 5: a Stripe history she disconnected. The line said 1 and its list held 5; both are one set now.
+  await q("INSERT INTO giving_sources (id,org_id,provider,display_name,status) VALUES ('gs93',$1,'stripe','Stripe','disconnected')", [ORG]);
+  await person("d93_hist", "History Giver", "hist@fix93.test"); await toTrash("d93_hist");
+  await q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,giving_source_id) SELECT 'g93h' || n, $1, 'd93_hist', 10, $2, 'cash', 'gs93' FROM generate_series(1,4) n", [ORG, dayOffset(-2)]);
+  await q("UPDATE orgs SET stripe_connected = true WHERE id = $1", [ORG]);   // the pages half is on, so the card has its lines
+  const line = (((await api("GET", "/connections", tok)).body.cards || []).find(c => c.id === "own_stripe") || {}).proof || {}, list = (await api("GET", "/connections/own_stripe/removed-gifts", tok)).body;
+  ok("the Stripe line and the list it opens are the same gifts, a disconnected history's too", list.count >= 5 && list.rows.filter(r => r.donorId === "d93_hist").length === 4 && Number((/^\d+/.exec(line.removedWords || "") || [])[0]) === list.count, { line: line.removedWords, count: list.count });
+
+  await assertSurfacesAgree(ORG, { token: tok, label: "after the review's cases", skip: ["atlas"] }).then(() => ok("and every gift is still counted once", true), e => ok("and every gift is still counted once", false, e.message));
 
   if (stripe) stripe.close(); if (sink) sink.close();
   await closeDb(); summary();

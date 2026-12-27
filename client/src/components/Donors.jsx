@@ -744,13 +744,14 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   const archiveDonor=async(id)=>{
     try{
       const r=await apiFetch(`/donors/${id}/archive`,{method:"POST",body:"{}"});
-      setPlanBlock(null);
+      setPlanBlock(null);setDeleteAsk(null);
       patchPeople(list=>list.filter(d=>d.id!==id));loadPeopleCount();
       setDirRows(prev=>prev?prev.filter(d=>d.id!==id):prev);
       setDirTotal(t=>Math.max(0,t-1));
       setSelected(null);
       offerUndo({message:r.sentence,undoAction:async()=>{const x=await apiFetch(`/donors/${id}/unarchive`,{method:"POST",body:"{}"});setDirReloadKey(k=>k+1);return x;}},"person");
-    }catch(e){setPlanBlock(b=>b&&{...b,err:errorMessage(e,"That did not save.")});}
+      return "";
+    }catch(e){const err=errorMessage(e,"That did not save.");setPlanBlock(b=>b&&{...b,err});return err;}   // FIX-93: the box that asked shows it
   };
 
   const[newDonorAssignee,setNewDonorAssignee]=useState("");
@@ -872,7 +873,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
           profile opens with. It opens again when the full record lands, and Save
           waits for it, so an early Edit can't save blanks over what is on file. */}
       {editTarget&&(d=>d&&<EditDonorModal key={d.id+(d.fullRecord?":full":":part")} donor={d} onSave={handleEditSaved} onClose={()=>setEditTarget(null)}/>)(selected?.id===editTarget.id?selected:editTarget)}
-      {deleteAsk&&<DeletePersonConfirm person={deleteAsk} onArchive={()=>{const id=deleteAsk.id;setDeleteAsk(null);archiveDonor(id);}} onClose={()=>setDeleteAsk(null)} onConfirm={opts=>deleteDonorNow(deleteAsk.id,opts)}/>}
+      {deleteAsk&&<DeletePersonConfirm person={deleteAsk} onArchive={()=>archiveDonor(deleteAsk.id)} onClose={()=>setDeleteAsk(null)} onConfirm={opts=>deleteDonorNow(deleteAsk.id,opts)}/>}
       {planBlock&&<Modal onClose={()=>setPlanBlock(null)} width={420} ariaLabel="This person has a monthly plan">
         <div data-testid="delete-plan-block" style={{display:"flex",flexDirection:"column",gap:12}}>
           <div style={{fontSize:16,fontWeight:800,color:T.ink}}>Not deleted</div>

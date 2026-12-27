@@ -210,8 +210,17 @@ Tone/scope guardrails (deliberate): auto-send is correct here (unlike milestone/
   and counts at once. Nothing is said of an erased person.
 - **A running plan is always on a live person.** Its next charge, paid or failed, moves it in one transaction with its
   change history. The gifts already recorded stay where they were.
+- **What she marked in the Trash still holds.** A new person starts with every do-not mark of a record in the Trash with that
+  address, or of the plan's own person (`onlinePerson.js marksFor`), and the timeline says so. Deceased is taken only from the
+  same name or the plan's own person. An erased person's marks are never read.
+- **A canceled plan stays canceled.** A late event about one whose person isn't on file makes nobody and changes nothing
+  (`onlinePerson.js over`). A payment that really went through is still a gift on a live person; the plan doesn't move.
+- **A member in the Trash who renews is still one member** (`server/memberships/trashTerm.js`). The new term follows the old one
+  and points at it (`renewed_from`). Merging the two marks the earlier term renewed; the merge's Undo puts it back. Two
+  memberships that aren't one renewed are still refused.
 - **The Stripe card's "came through for people deleted since" opens its list** (`GET /connections/:id/removed-gifts`,
-  `connectionGifts.js removedGiftRows`), by the SQL that counts the line. Only a gift that arrived after its person was in
+  `connectionGifts.js removedGiftRows`), by the SQL that counts the line, over the same connections
+  (`cardSources`: a disconnected Stripe history too). Only a gift that arrived after its person was in
   the Trash is called out.
 - **"Needs signing in again" is one answer** (`server/qbo/morningCheck.js needsSignIn`), read live by Finance, Connections
   and Home, and it wins over "nothing has moved yet".

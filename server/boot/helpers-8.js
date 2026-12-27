@@ -494,14 +494,16 @@ async function enrollMembership({ orgId, donorId, level, startsOn = null, paid =
     if (prior) return { membership: prior, duplicate: true };
   }
   const today = orgToday(await orgTz(orgId)); // ORG_TZ_SEAM_OK
-  const start = startsOn || today;
+  // FIX-93: paid online by a member whose own record is in the Trash. It is their renewal, so it follows the term they paid for.
+  const from = source === "online" && existingGiftId ? await require("../memberships/trashTerm").toContinue(query, { orgId, donorId, giftId: existingGiftId }) : null;
+  const start = from ? MB.renewalStart({ oldExpires: from.expires_on, today }) : startsOn || today;
   const expires = MB.expiryFor({ term: level.term, startsOn: start });
   const id = newId("mb");
   try {
-    await run(`INSERT INTO memberships (id,org_id,donor_id,household_id,level_id,joined_on,starts_on,expires_on,status,payment_method,source,created_by,created_by_name)
-               VALUES (?,?,?,?,?,?,?,?,'active',?,?,?,?)`,
-      [id, orgId, donorId, level.scope === "household" ? donor.household_id || null : null, level.id, start, start, expires,
-       paid ? paymentMethod : "complimentary", source, who.id, who.name]);
+    await run(`INSERT INTO memberships (id,org_id,donor_id,household_id,level_id,joined_on,starts_on,expires_on,status,payment_method,source,renewed_from,created_by,created_by_name)
+               VALUES (?,?,?,?,?,?,?,?,'active',?,?,?,?,?)`,
+      [id, orgId, donorId, from ? from.household_id : level.scope === "household" ? donor.household_id || null : null, level.id, from ? from.joined_on : start, start, expires,
+       paid ? paymentMethod : "complimentary", source, from ? from.id : null, who.id, who.name]);
   } catch (e) {
     if (e.code !== "23505") throw e;
     const [cur] = await query(`SELECT m.expires_on, l.name FROM memberships m JOIN membership_levels l ON l.id=m.level_id
@@ -542,6 +544,7 @@ async function enrollMembership({ orgId, donorId, level, startsOn = null, paid =
   // ten-year member with a welcome sequence is worse than saying nothing.
   // The unique index above has already refused a second current membership,
   // so this cannot fire twice for the same person.
+  if (from) return { membership: m, giftId };   // a renewal starts neither
   await maybeStartJourneyFromServer(orgId, donorId, "became_member", { membershipId: id });
   // PARITY-1 Part D — and the payment for it is a membership payment.
   if (giftId) await maybeStartJourneyFromServer(orgId, donorId, "membership_payment", { giftId, membershipId: id });

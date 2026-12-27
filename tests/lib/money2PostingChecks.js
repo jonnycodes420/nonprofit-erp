@@ -80,6 +80,15 @@ async function money2Postings({ ok, api, q, freshOrg, surfaces }) {
   ok("§M2 brought back, the gift waits to post again", w5.waiting.n === 1 && w5.waiting.cents === 4000, w5.waiting);
   await surfaces(ORG, { step: "§M2 after the restore", token: tok });
 
+  // FIX-93 review: erased, not in the Trash. Undo said "back under Waiting to post" and Waiting held nothing.
+  const post4 = await api("POST", "/finance/ledger-post", tok, { all: { rows: w5.waiting.n, cents: w5.waiting.cents } });
+  const er4 = await api("POST", `/donors/${cor}/erase`, tok, { confirm: "ERASE" });
+  const u4 = await api("POST", `/finance/ledger-post/${post4.body.batchId}/undo`, tok, {});
+  const w6 = (await api("GET", "/finance/ledger-post", tok)).body || {};
+  ok("§M2 its person erased: Undo says the gift isn't waiting, names nobody and offers nobody back", post4.status === 201 && er4.status === 200 && u4.status === 200 && w6.waiting.n === 0
+    && /It isn't under Waiting to post, because their person was deleted\.$/.test(u4.body.sentence) && !/Cordelia|Bring/.test(JSON.stringify(u4.body)) && u4.body.inTrash.length === 0 && !u4.body.canBringBack, [er4.status, u4.body, w6.waiting]);
+  await surfaces(ORG, { step: "§M2 after the erased person's undo", token: tok });
+
   // PLANTED: the reader main had (undone_at alone) calls the emptied posting live: the fleet's double Undo.
   const mainRead = b => ({ undone: !!b.undone_at });
   ok("§M2 proven able to fail: read as main read it, an emptied posting offers Undo again", mainRead({ undone_at: null, rows_left: 0 }).undone === false && !!PS && PS.postingState({ undone_at: null, rows_left: 0 }).undone === true);

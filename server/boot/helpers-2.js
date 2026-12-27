@@ -535,10 +535,8 @@ async function resolveSourceDonor(orgId, source, row, { actorId, actorName, summ
       if (clash) summary.nameCollisions.push({ name, existingDonorId: clash.id, existingEmail: clash.email || null });
     }
     const id = newId("d");
-    await run(
-      `INSERT INTO donors (id, org_id, name, email, status, stage, total_giving, gift_count, created_by, created_by_name)
-       VALUES (?,?,?,?,'active','steward',0,0,?,?)`,
-      [id, orgId, name || email, email || null, actorId, actorName]);
+    // FIX-93: with the do-not marks of a record in the Trash with this address, as every online door makes one
+    await require("../core/onlinePerson").insertPerson(orgId, { id, name: name || email, email: email || null, who: { id: actorId, name: actorName } });
     summary.donorsCreated++;
     return { id, name: name || email };
   });

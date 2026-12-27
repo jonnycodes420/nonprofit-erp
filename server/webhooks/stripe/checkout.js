@@ -67,7 +67,7 @@ async function checkoutEvents(event, res) {
             // person, so this event told again after somebody went to the Trash makes nobody new; and one that has ended and
             // whose person isn't on file any more has nothing left to do.
             const held = await OP.planOf(orgId, session.subscription);
-            if (held && held.status === "canceled" && !(await OP.planOwner(orgId, held.donor_id)).live) return res.json({ received: true });
+            if (held && await OP.over(orgId, held)) return res.json({ received: true });
             const donorId = await (async () => {
               // BUILD-77 Part 6 — a reconnect stitches to the EXISTING donor
               // by the signed id, then by email, then by name. It must NEVER

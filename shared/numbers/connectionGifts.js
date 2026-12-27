@@ -51,7 +51,12 @@ async function connectionGiftRows(query, orgId, connectionId, since) {
 const PERSON_DELETED = (g = "g") => `(${g}.refund_of IS NULL AND EXISTS (SELECT 1 FROM donors dz WHERE dz.id = ${g}.donor_id AND dz.org_id = ${g}.org_id AND dz.deleted_at IS NOT NULL))`;
 const REMOVED_DEFINITION = "Gifts that came through this connection for people deleted since. They aren't in any total on this card. A gift that arrived after its person was already in the Trash needs you; one that was deleted with its person doesn't.";
 
-// `ids`: the connection, and for Stripe its history half too. `late`: it arrived when its person was already in the Trash.
+// WHICH CONNECTIONS ONE CARD'S LINE IS FOR, asked by the line and by its list, so they can't differ: the connection itself and,
+// for Stripe's one card, every Stripe history it ever read, disconnected since or not. Those gifts still came through Stripe,
+// and leaving out a disconnected half would hide them again. `sources`: the org's giving sources, whatever their status.
+const cardSources = (sources, id) => id === OWN ? [OWN, ...sources.filter(s => s.provider === "stripe").map(s => s.id)] : sources.filter(s => s.id === id).map(s => s.id);
+
+// `ids`: cardSources' answer. `late`: it arrived when its person was already in the Trash.
 async function removedGiftRows(query, orgId, ids) {
   const P = require("./giftPerson"), { IN_TRASH } = require("./trash");
   const rows = await query(
@@ -68,4 +73,4 @@ async function removedGiftRows(query, orgId, ids) {
       : `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} arrived after ${n === 1 ? "its person was" : one ? "their person was" : "their people were"} already in the Trash. Bring ${one ? "that person" : "each person"} back to count ${n === 1 ? "it" : "them"}.` };
 }
 
-module.exports = { PERSON_DELETED, removedGiftRows, OWN, DEFINITION, KEPT, CONNECTION_OF, cardGiftRows, connectionGiftRows };
+module.exports = { cardSources, PERSON_DELETED, removedGiftRows, OWN, DEFINITION, KEPT, CONNECTION_OF, cardGiftRows, connectionGiftRows };

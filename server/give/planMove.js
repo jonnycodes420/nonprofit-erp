@@ -9,6 +9,7 @@ const { storedCentsOr0 } = require("../money/cents");
 
 const of = async (orgId, subscriptionId) => (await query("SELECT id, donor_id, status FROM recurring_subscriptions WHERE stripe_subscription_id = ? AND org_id = ?", [subscriptionId, orgId]))[0] || null;
 const holder = async (orgId, planId) => ((await query("SELECT donor_id FROM recurring_subscriptions WHERE id = ? AND org_id = ?", [planId, orgId]))[0] || {}).donor_id || null;
+const statusOf = async (orgId, planId) => ((await query("SELECT status FROM recurring_subscriptions WHERE id = ? AND org_id = ?", [planId, orgId]))[0] || {}).status || null;
 const move = (orgId, planId, fromId, toId, withPerson) => withTransaction(async c => {
   const [p] = await queryTx(c, `UPDATE recurring_subscriptions SET donor_id = ?, updated_at = NOW() WHERE id = ? AND org_id = ? AND donor_id = ?
                                  RETURNING id, amount, interval, status, stripe_subscription_id, stripe_customer_id`, [toId, planId, orgId, fromId]);
@@ -19,5 +20,5 @@ const move = (orgId, planId, fromId, toId, withPerson) => withTransaction(async 
   return { ...p, dollars: storedCentsOr0(p.amount) / 100 };
 });
 
-require("../core/onlinePerson").onPlan({ of, holder, move });
-module.exports = { of, holder, move };
+require("../core/onlinePerson").onPlan({ of, holder, statusOf, move });
+module.exports = { of, holder, statusOf, move };

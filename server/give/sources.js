@@ -275,10 +275,9 @@ app.get("/connections/:id/gifts", requireAuth, wrap(async (req, res) => {
 
 // FIX-93 item 4: and the ones the card leaves out, for people deleted since. Stripe's card is two halves, so its line is both.
 app.get("/connections/:id/removed-gifts", requireAuth, wrap(async (req, res) => {
-  const orgId = req.user.orgId, CG = require("../../shared/numbers/connectionGifts"), own = req.params.id === CG.OWN;
-  const held = await query(`SELECT id FROM giving_sources WHERE org_id=? AND ${own ? "provider='stripe'" : "id=?"}`, own ? [orgId] : [orgId, req.params.id]);
-  if (!own && !held.length) return res.status(404).json({ error: "Not found" });
-  res.json(await CG.removedGiftRows(query, orgId, [...(own ? [CG.OWN] : []), ...held.map(s => s.id)]));
+  const orgId = req.user.orgId, CG = require("../../shared/numbers/connectionGifts"), ids = CG.cardSources(await query("SELECT id, provider FROM giving_sources WHERE org_id=?", [orgId]), req.params.id);
+  if (!ids.length) return res.status(404).json({ error: "Not found" });
+  res.json(await CG.removedGiftRows(query, orgId, ids));
 }));
 
 // FIX-9 Part A.5 — the SALES behind a register's figure. Every number opens,
