@@ -64,6 +64,7 @@ async function nextAction(query, orgId, d, today, status, glanceLast, { viewerMa
   else if (thread) { /* the open step stands */ }
   else if (hold === "check") { step = "confirm the amount of their largest gift"; why = require("../../shared/numbers/mayAsk").HOLD_WORDS.check; }
   else if (unthanked) { step = `thank them for their ${glanceLast ? fmt(glanceLast) + " " : ""}gift`; why = "Their latest gift has a thank-you waiting to be sent."; }
+  else if (hold === "coming") { step = "wait for the gift on its way"; why = "It is saved with a day that hasn't come. Thank them when it arrives, before asking for more."; }   // FIX-92
   else if (hold === "wait") { step = "send a short note on what their first gift did"; why = require("../../shared/numbers/mayAsk").NOTE_WHY; }
   else if (hold === "asked") { step = "follow up on the ask you made"; why = await require("../../shared/numbers/mayAsk").askedWhy(query, orgId, [d.id], today); }
   // FIX-85: from here down nothing is due (Next move, Home and Atlas say so), so this is an idea for the next time they

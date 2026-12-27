@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// FIX-85 item 2 · EVERY SUGGESTION IN A FILE, HELD TO THE SEVEN RULES. READ ONLY.
+// FIX-85 item 2 · EVERY SUGGESTION IN A FILE, HELD TO THE EIGHT RULES. READ ONLY.
 //
 // server/insights/suggestRules.js is the list of rules, each one plain sentence. This runs all of them over every person
 // in an org (server/insights/suggestCheck.js) and prints, per rule, how many people break it and their record ids. Never a

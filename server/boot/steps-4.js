@@ -689,10 +689,7 @@ __share({ solicitableSql });
 // presenting a thin-data artifact as an achievement). Same one-place,
 // env-overridable pattern as drift.js's DRIFT constants; thresholds
 // reasoning in audit/BUILD-76-FINDINGS.md.
-const RETENTION_FLOOR = {
-  MIN_PRIOR_YEAR_DONORS: 20,   // below ~20, each donor moves the rate ≥5pt — noise, not a rate
-  MIN_HISTORY_DAYS: 548,       // ~18 months: a full prior year plus enough current year to compare
-};
+const { RETENTION_FLOOR } = require("../../shared/retentionWords.js");   // FIX-92: 20 givers last year, 548 days of giving; one home, so every surface shows the count at the same point
 // SPLIT-2 end
 __share({ RETENTION_FLOOR });
 // SPLIT-2 server.js piece 746

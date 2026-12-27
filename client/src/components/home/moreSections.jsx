@@ -5,6 +5,8 @@ import { displayName } from "../../../../shared/displayName.js";
 import { displayDateShort } from "../../../../shared/displayDate";
 import { openTellSteward } from "../TellStewardOpen";
 import { atlasName } from "../../lib/atlas";
+import { tyAmounts } from "../../lib/thankYouUndo";
+import SUMS from "../../../../shared/numbers/chosenSums.js";   // FIX-92: the headline counts the rows under it
 import { retryImport } from "../../lib/lazyRetry";   // FIX-83: a dropped file is asked for again, never a crashed page
 
 // FIX-63 item 5: only when there are old drafts, so Home's first look doesn't carry it.
@@ -41,7 +43,8 @@ export function monthlySection({ cPad, cardWrap, onNavigate, recurringHealth, sH
 
 export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyOpen, tyOpenDraft, tyReload, tyShowAll, beside = false }) {
   // FIX-84: on Home's Thank-yous tab (beside), the gifts with no draft are already a line above, so the sentence leaves them out
-  const backlogLine = thankYous && thankYous.backlog && (beside && thankYous.backlog.besideUndrafted !== undefined ? thankYous.backlog.besideUndrafted : thankYous.backlog.sentence);
+  // FIX-92 item 4: said only while it is about the rows shown; between a click and the re-read it would count the row that left
+  const backlogLine = thankYous && thankYous.backlog && (thankYous.backlog.inside === undefined || thankYous.backlog.inside === (thankYous.drafts || []).length) && (beside && thankYous.backlog.besideUndrafted !== undefined ? thankYous.backlog.besideUndrafted : thankYous.backlog.sentence);
   // FIX-86 item 1: one row for every draft, the ready ones and the ones from before Steward alike, with the same controls
   const row = (d, _i, _all, pad) => (
     <div key={d.id} data-thank-you={d.id} style={{padding:pad||(onPanel?"12px 0":"12px 24px"),borderTop:"1px solid "+T.hair}}>
@@ -50,8 +53,8 @@ export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel,
         <div style={{flex:"1 1 180px",minWidth:0,display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap"}}>
           <DonorLink id={d.donorId} onOpen={()=>onNavigate("donors",{selectDonorId:d.donorId})}
             style={{background:"none",border:"none",padding:0,font:"inherit",fontSize:14,fontWeight:700,color:T.ink,cursor:"pointer",textAlign:"left"}}>{displayName(d.donorName)}</DonorLink>
-          <span style={{fontSize:13,color:T.ink2,fontVariantNumeric:"tabular-nums"}}>{fmtFull(d.amount)}{d.fundName?` · ${d.fundName}`:""}</span>
-          {d.giftDate&&<span style={{fontSize:12.5,color:T.ink3}}>{displayDateShort(d.giftDate,new Date())}</span>}
+          <span style={{fontSize:13,color:T.ink2,fontVariantNumeric:"tabular-nums"}}>{tyAmounts(d)}{d.fundName&&!(d.alsoGifts||[]).length?` · ${d.fundName}`:""}</span>
+          {d.giftDate&&!(d.alsoGifts||[]).some(a=>a.date&&a.date!==String(d.giftDate).slice(0,10))&&<span style={{fontSize:12.5,color:T.ink3}}>{displayDateShort(d.giftDate,new Date())}</span>}
           {/* ONE-MOVE-1: "opened" is a sent email's word; an unsent draft she has looked at is "read" */}{d.opened&&<span style={{fontSize:11.5,color:T.ink3}}>read</span>}
         </div>
         <button onClick={()=>tyOpen===d.id?setTyOpen(null):tyOpenDraft(d)} data-testid="ty-open" aria-expanded={tyOpen===d.id}
@@ -82,7 +85,7 @@ export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel,
     <div style={{...cardWrap}} data-testid="thank-you-queue">
       <div className="dash-cpad" style={{...cPad,...sHdrPad,...sHdr}}>
         <div style={{minWidth:0,display:"flex",flexDirection:"column",alignItems:"flex-start",gap:8}}>
-          <span style={sSerif}>{thankYous.headline||(thankYous.before&&thankYous.before.sentence)||"No thank-you is waiting to be sent."}</span>
+          <span style={sSerif}>{SUMS.readyWords(thankYous.drafts.length)||(thankYous.before&&thankYous.before.sentence)||"No thank-you is waiting to be sent."}</span>
           {/* NUMBERS-9 item 6: the gifts waiting to be thanked behind the drafts, when the counts differ */}
           {backlogLine&&<div data-testid="ty-backlog-line" style={{fontSize:12,lineHeight:1.5,color:T.ink3}}>{backlogLine}</div>}
           {thankYous.voice&&!thankYous.voice.ready&&(

@@ -38,6 +38,9 @@ function mount(ctx) {
   }));
 
   // DATA-1: the check page's answer as a function, so the receipt's PDF reads the same figures
+  const ALSO = require("./alsoInFile");
+  const alsoFor = async (r, summary) => ALSO.alsoInFile(summary, await ALSO.softCreditsOf(query, r.org_id, r.id, summary));
+
   async function verifyDetail(req) {
     const r = await importRow(req);
     if (!r) return null;
@@ -85,7 +88,9 @@ function mount(ctx) {
         state: stateOf(r), stagedAt: r.staged_at, acceptedAt: r.accepted_at, acceptedByName: r.accepted_by_name,
         acceptReason: r.accept_reason, acceptedOnBehalf: !!r.accepted_on_behalf,
         flaggedAt: r.flagged_at, flaggedByName: r.flagged_by_name, flagNote: r.flag_note },
-      money, table, lines: side.lines, byYear: side.byYear,
+      money, table,
+      alsoInFile: await alsoFor(r, summary),   // FIX-92: the total row, the email-only row and each soft credit, by name
+      lines: side.lines, byYear: side.byYear,
       rowChecks: summary.rowChecks || null,   // IMPORT-11: copies, over the cap, far outside, future-dated, counted either way
       funds: vf.byFund ? side.funds : null,
       fundsUnavailable: vf.byFund ? null : "This file was imported before Steward kept its funds, so there is no file side to compare.",

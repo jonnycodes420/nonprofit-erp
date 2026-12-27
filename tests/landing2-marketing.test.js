@@ -561,7 +561,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const CLIENT = path.join(ROOT, "client");
     execFileSync(process.execPath, [path.join(CLIENT, "node_modules", "vite", "bin", "vite.js"), "build", "-c", "vite.prerender.config.js", "--logLevel", "error"], { cwd: CLIENT, stdio: "inherit" });
     process.env.NODE_ENV = "production";
-    const { render, ARTICLE, TERM } = await import(path.join(CLIENT, "dist-prerender", "prerender.mjs"));
+    const { render, ARTICLE, TERM, thermometerMath } = await import(path.join(CLIENT, "dist-prerender", "prerender.mjs"));
     const seo = await import(path.join(MK, "seo.js"));
     const { GLOSSARY } = await import(path.join(MK, "data", "glossary.js"));
     const { ARTICLES, articleLinks } = await import(path.join(MK, "articles", "index.js"));
@@ -591,6 +591,15 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       if (descs.has(r.description)) bad.desc.push(r.path + " = " + descs.get(r.description));
       titles.set(r.title, r.path); descs.set(r.description, r.path);
     }
+    // FIX-92 item 6 (fleet, 26 Dec). RED ON MAIN: "Five plans" over six guides, "Lost & Found and four more" over six tools,
+    // "What did lapsed donors cost?" over what they gave, and a goal bar at -10% for a number under zero.
+    const NUM = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"], under = p => ROUTES.filter(r => r.path.startsWith(p)).length;
+    const resT = text(render("/resources")), nG = under("/guides/"), nT = under("/tools/");
+    ok("Resources counts the guides and tools there are", nG > 1 && nT > 1 && new RegExp(`${NUM[nG]} plans you can run`, "i").test(resT) && resT.includes(`Lost & Found and ${NUM[nT - 1]} more`), { nG, nT, said: resT.match(/\w+ plans you can run|Lost & Found and \w+ more/gi) });
+    const lapT = ROUTES.filter(r => r.path.startsWith("/tools/")).map(r => text(render(r.path)));
+    ok("the lapsed donor tool asks what last year's lapsed donors give", lapT.some(t => /What did last year's lapsed donors give\?/.test(t)));
+    const th = thermometerMath || (() => ({}));
+    ok("the goal bar refuses a number under zero, and still reads a real one", !!th(50000, -50).problem && !!th(-1, 5).problem && th(50000, 25000).pct === 50 && !th(50000, 25000).problem, [th(50000, -50), th(-1, 5)]);
     ok("every marketing route prerenders exactly one h1", bad.h1.length === 0, bad.h1);
     ok("every page's head has one title, a description of 40 characters or more and its own canonical", bad.head.length === 0, bad.head);
     ok("every prerendered page carries its h1 text in the HTML, no JavaScript needed", bad.body.length === 0, bad.body);

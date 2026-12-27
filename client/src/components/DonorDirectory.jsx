@@ -245,7 +245,7 @@ function ReEngageView({donors,org,onLogTouchpoint,onSelectDonor,initialWin=null,
             <div key={d.id} className="reEngage-row" style={{display:"grid",gridTemplateColumns:colWidths,gap:0,padding:"13px 18px",background:rowBg,borderBottom:idx<lapsed.length-1?`1px solid ${rowBorderColor}`:"none",alignItems:"center"}}>
               <div className="re-col-name">
                 <div style={{fontSize:13,fontWeight:700,color:T.ink,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}><DonorLink id={d.id} onOpen={()=>onSelectDonor(d)}>{d.name}</DonorLink></div>
-                {d.email&&<div style={{fontSize:11,color:T.ink3,marginTop:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{d.email}</div>}
+                {d.email&&<div style={{fontSize:11,color:T.ink3,marginTop:1,overflowWrap:"anywhere"}}>{d.email}</div>}
                 <div data-testid="reengage-rank-words" style={{fontSize:10.5,color:T.ink3,marginTop:1}}>{rankWords(idx,rankRule)}</div>
               </div>
               <div className="re-col-lifetime" style={{textAlign:"right",fontSize:13,fontWeight:700,color:T.ink}}>{fmtFull(d.total)}</div>
@@ -1055,11 +1055,11 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
                       <DonorLink id={d.id} onOpen={()=>onSelectDonor(d)} title={displayName(d.name,{isOrg:d.kind==="org"||d.kind==="organization"})} style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",minWidth:0}}>{displayName(d.name,{isOrg:d.kind==="org"||d.kind==="organization"})}</DonorLink>
                       <DriftBadge drift={d.drift}/>
                     </div>
-                    {/* Two lines on every row: the email, or a quiet dash when there is none. */}
+                    {/* The email, or a quiet dash when there is none. FIX-92: a long one takes a second line, never "…". */}
                     {/* WALKB-1: a search that matched something other than the name says what it matched. */}
                     {!compact&&(searchWhy(d)
                       ?<div data-testid="match-why" title={searchWhy(d)} style={{...oneLine,fontSize:11,color:T.ink2,marginTop:1}}>{searchWhy(d)}</div>
-                      :<div title={d.email||""} style={{...oneLine,fontSize:11,color:T.ink3,marginTop:1}}>{d.email||"—"}</div>)}
+                      :<div data-testid="dir-email" style={{fontSize:11,color:T.ink3,marginTop:1,overflowWrap:"anywhere"}}>{d.email||"—"}</div>)}
                     <span className="dir-stage-mobile" style={{...stageChip(stage),borderRadius:99,padding:"2px 7px",fontSize:10,fontWeight:800,marginTop:3}}>{stage.label}</span>
                   </div>
                 </div>),

@@ -34,6 +34,10 @@ export function FlowSentence({ flow, style, onFix = null }) {
     : x.words}</span>);
   // "273 gifts ($261,998.91) waiting." — the amount is the figure, and it opens the 273 rows.
   const m = f && f.source ? /^(.*?)\((\$[\d,]+\.\d\d)\)(.*)$/.exec(text) : null;
+  // FIX-92 item 2: "13 gifts haven't been sent.": the count is the figure, and it opens the 13 rows.
+  const c = f && f.source && f.kind === "count" ? /^([\d,]+)( .*)$/.exec(text) : null;
+  if (c) return <span style={style}><Figure variant="inline" kind="count" value={f.value} figureKey="connection-unsent" label={f.label} source={f.source}
+    definition="Every gift on file that was never sent to the books or skipped, whatever its date. Real money only." />{c[2]}{tail}</span>;
   if (!m) return <span style={style}>{text}{tail}</span>;
   return <span style={style}>{m[1]}(<Figure variant="inline" kind="money" value={f.value} figureKey="connection-waiting"
     label={f.label || "Waiting to go to QuickBooks"} source={f.source}

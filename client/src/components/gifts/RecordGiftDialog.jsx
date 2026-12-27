@@ -66,7 +66,8 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
   const [who, setWho] = useState(person ? person.name : "");
   const [picked, setPicked] = useState(person);   // FLOWS-7: the person chosen from the matches
   const [{ f, same }, setForm] = useState(() => startForm(eventId, carry));
-  const setF = patch => setForm(s => ({ f: { ...s.f, ...patch }, same: Object.fromEntries(Object.entries(s.same).filter(([k]) => !(k in patch))) }));
+  // FIX-92: what the last Save said goes as soon as the form is changed (the amount fixed, the person picked).
+  const setF = patch => { setErr(""); setForm(s => ({ f: { ...s.f, ...patch }, same: Object.fromEntries(Object.entries(s.same).filter(([k]) => !(k in patch))) })); };
   const [np, setNp] = useState(null);          // the new person's fields, or null
   const [dup, setDup] = useState(null);        // { sentence, matches } from a 409
   const [saved, setSaved] = useState("");      // "Saved $60 from Kit Ravensworth." after Save and add another
@@ -77,7 +78,7 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
   const newPersonOk = !fixedPerson;
   const [tribOpen, setTribOpen] = useState(false);
   const typedAs = k => t => setForm(s => ({ ...s, f: { ...s.f, typed: { ...(s.f.typed || {}), [k]: t } } }));
-  const pickAs = k => v => setForm(s => ({ ...s, f: { ...s.f, [k]: v, typed: { ...(s.f.typed || {}), [k]: "" } } }));
+  const pickAs = k => v => { setErr(""); setForm(s => ({ ...s, f: { ...s.f, [k]: v, typed: { ...(s.f.typed || {}), [k]: "" } } })); };
 
   const giftBody = () => ({
     amount: f.amount, date: f.date, type: "cash", payment_method: methodValue(f.method), ...fundBody(f.fund), anonymous: !!f.anonymous,
@@ -147,10 +148,10 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
       <div data-testid={testid} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ fontSize: 15, fontWeight: 800, color: T.ink }}>{title}</div>
         {saved && <div role="status" data-testid={testid + "-saved"} style={{ fontSize: 12.5, color: T.greenText, fontWeight: 700 }}>{saved}</div>}
-        {np ? <NewPersonFields value={np} onChange={v => { setNp(v); setDup(null); }} testid={testid + "-np"} onCancel={() => { setNp(null); setDup(null); }} />
+        {np ? <NewPersonFields value={np} onChange={v => { setNp(v); setDup(null); setErr(""); }} testid={testid + "-np"} onCancel={() => { setNp(null); setDup(null); }} />
           : <div><span style={lbl}>From</span>
             {fixedPerson ? <div data-testid={testid + "-who"} style={{ fontSize: 14, color: T.ink, fontWeight: 700 }}>{who}</div>
-              : <FromPerson value={who} chosen={picked} onType={setWho} onChoose={x => { setPicked(x); setWho(x.name); setErr(""); }}
+              : <FromPerson value={who} chosen={picked} onType={t => { setWho(t); setErr(""); }} onChoose={x => { setPicked(x); setWho(x.name); setErr(""); }}
                   onNew={t => { setNp(splitName(t)); setErr(""); }} newPersonOk={newPersonOk} inputStyle={inp} testid={testid} />}
           </div>}
         {dup && (

@@ -198,6 +198,10 @@ function reconciliationHealth({ withDivergences = false } = {}) {
     // HONEST-10 item 1: the status check reads the divergences to name the charges; /health never carries them.
     ...(withDivergences ? { divergences: reconciliation.divergences || [] } : {}),
     unrecordedCharges: reconciliation.unrecordedCharges,
+    // FIX-92 item 2 (fleet: health read 0 beside Finance's 1 for a charge from Dec 20): unrecordedCharges counts only the
+    // charges of the last windowHours. stillOpen counts every one, however old, that nobody has recorded or dismissed.
+    windowHours: reconciliation.windowHours ?? null,
+    stillOpen: reconciliation.stillOpen ?? null,
     orphanGifts: reconciliation.orphanGifts,
     checkedAt: reconciliation.checkedAt,
     oldestUnrecordedAgeMin: reconciliation.oldestUnrecordedAgeMin,

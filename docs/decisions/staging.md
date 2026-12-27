@@ -115,6 +115,17 @@ you trigger never leaves staging; it lands in `staging_mail_capture`. Card payme
 Stripe test cards (4242 4242 4242 4242). Name a staging walk report with `staging` in its file
 name so `/ops` shows it as Muse's latest staging walk.
 
+## The fleet: one sign-in, both orgs (FIX-92)
+
+- **The fleet signs in once, as the walker, and switches.** The walker's account has a second seat, in Harborlight, as a
+  viewer. To look at Harborlight: open the menu under the organization's name, press **Harborlight Youth Collective**, and
+  switch back the same way. There is no second password, and nobody signs in to Harborlight to walk it.
+- **From that seat nothing can be changed.** The server refuses every write by its method (`shared/viewOnly.js`), so a page
+  that shows a button by mistake still changes nothing. Team, billing and connections are hidden from a viewer. The switch
+  itself leaves one line in Harborlight's Recent changes, as any switch does.
+- **Only the staging seed makes the seat** (`scripts/ops/stagingWalkerSeat.js`), on every run, so a re-seed keeps it. The
+  seed refuses prod. `--walker-seat-only` adds the seat and touches nothing else.
+
 ## How to rebuild staging
 
 `BASE=<staging API> railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging`

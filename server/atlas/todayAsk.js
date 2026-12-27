@@ -52,7 +52,7 @@ async function run(st, { get, query = null, orgId = null }) {
     for (const i of items) {
       const h = held.get(i.donorId) || null;
       if (h && !NM.stepLeads(h, i.step)) i.step = clip(h === "check" ? NM.CHECK_LINE : NM.THANK_LINE);
-      else if (h === "wait" && /\bask\b/i.test(i.step)) i.step = clip(NM.WAIT_LINE);
+      else if ((h === "wait" || h === "coming") && /\bask\b/i.test(i.step)) i.step = clip(h === "wait" ? NM.WAIT_LINE : NM.COMING_LINE);
     }
   }
   // FIX-91 item 1: asked who to CALL, nobody marked do not call is named, and the one named first has a number to call.

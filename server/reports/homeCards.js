@@ -115,18 +115,13 @@ async function major(req, query, orgId, today) {
 
 async function retention(deps, orgId) {
   if (!deps.computeRetentionRate) return null;
-  const now = await deps.computeRetentionRate(orgId);
-  const last = await deps.computeRetentionRate(orgId, { year: now.year - 1 }).catch(() => null);
-  return {
-    rate: now.thinData ? null : now.retentionRate, retained: now.retained, prior: now.prevYearCount, label: now.period.label, prevLabel: now.period.prevLabel,
-    lastRate: last && !last.thinData ? last.retentionRate : null, thin: !!now.thinData,
-    source: { key: "retention", params: {} },
-    // HOME-8: thin data still has a true sentence (the counts); only the rate is held back, and it says why.
-    floorWhy: !now.thinData ? null : now.prevYearCount < ((now.floor && now.floor.minPriorYearDonors) || 20)
-      ? `With fewer than ${(now.floor && now.floor.minPriorYearDonors) || 20} givers last year, one person moves the rate by 5 points or more, so Steward shows the count.`
-      : "Steward has less than 18 months of your giving, so it shows the count, not a rate.",
-    sentence: now.prevYearCount > 0 ? `${now.retained.toLocaleString("en-US")} of ${now.prevYearCount.toLocaleString("en-US")} people who gave in ${now.period.prevLabel} have given in ${now.period.label}.${last && !last.thinData && last.retentionRate != null ? ` Last year: ${last.retentionRate}%.` : ""}` : null,
-  };
+  const now = await deps.computeRetentionRate(orgId), said = require("../../shared/numbers/retention").said(now);   // FIX-92: the words Atlas says too
+  // HOME-8: thin data still has a true sentence (the counts); only the rate is held back, and it says why. FIX-92: and
+  // no percent beside it, last year's included.
+  const last = said.thin ? null : await deps.computeRetentionRate(orgId, { year: now.year - 1 }).catch(() => null);
+  const lastRate = last && !last.thinData ? last.retentionRate : null;
+  return { ...said, lastRate, source: { key: "retention", params: {} },
+    sentence: said.sentence && lastRate != null ? `${said.sentence} Last year: ${lastRate}%.` : said.sentence };
 }
 
 async function yearEnd(req, query, orgId, today) {

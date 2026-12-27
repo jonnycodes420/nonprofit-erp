@@ -52,7 +52,7 @@ function EditBox({ row, onSave, onCancel, busy }) {
   </form>;
 }
 
-export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, onCompare, onDone, isReadOnly = false, tick = 0 }) {
+export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, onCompare, onDone, isReadOnly = false, tick = 0, onCounts = null }) {
   const [data, setData] = useState(null);
   const [kind, setKind] = useState("");
   const [shown, setShown] = useState(PAGE);
@@ -66,7 +66,7 @@ export function SuggestionQueue({ importId = null, onClearImport, onOpenDonor, o
     if (importId) p.set("importId", importId);
     return p.toString();
   };
-  const load = (n = shown) => apiFetch(`/data-health/suggestions?${qs(n)}`).then(r => { setData(r); setErr(null); }).catch(e => setErr(e.sentence || e.message || "The suggestions didn't load."));
+  const load = (n = shown) => apiFetch(`/data-health/suggestions?${qs(n)}`).then(r => { setData(r); setErr(null); if (onCounts && !importId) onCounts(r.byKind || {}); }).catch(e => setErr(e.sentence || e.message || "The suggestions didn't load."));
   useEffect(() => { setShown(PAGE); load(PAGE); }, [kind, importId, tick]);
   useLive("data-health.suggestions", ["person", "gift", "health"], () => load());   // a record changed anywhere: the queue re-reads
 

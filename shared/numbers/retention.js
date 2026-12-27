@@ -15,7 +15,7 @@
 // pack and the Fundraising dashboard's fiscal choice read these. A surface
 // that shows retention this fiscal year shows the `retention` figure.
 "use strict";
-const { RETENTION_WORDS, retentionPercent } = require("../retentionWords.js");
+const { RETENTION_WORDS, retentionPercent, RETENTION_FLOOR, retentionCounts, retentionFloorWhy } = require("../retentionWords.js");
 const FY = require("./fiscalYear");
 
 // The window: { from1, to1 } last fiscal year, { from0, to0 } this one to today, with their names.
@@ -37,4 +37,10 @@ async function count(query, orgId, w) {
   return { kept: r.kept, prior: r.prior, rate: retentionPercent(r.kept, r.prior) };
 }
 
-module.exports = { RETENTION_WORDS, retentionPercent, fiscalSoFar, count };
+// FIX-92 item 5: RETENTION AS HOME SAYS IT, from a computeRetentionRate result: the rate, or the counts and why there is
+// none. Home's card is this (server/reports/homeCards.js), and Atlas reads the card.
+const said = r => ({ rate: r.thinData ? null : r.retentionRate, retained: r.retained, prior: r.prevYearCount, label: r.period.label, prevLabel: r.period.prevLabel, thin: !!r.thinData,
+  sentence: retentionCounts({ kept: r.retained, prior: r.prevYearCount, label: r.period.label, prevLabel: r.period.prevLabel }),
+  floorWhy: r.thinData ? retentionFloorWhy(r.prevYearCount, (r.floor && r.floor.minPriorYearDonors) || undefined) : null });
+
+module.exports = { RETENTION_WORDS, retentionPercent, RETENTION_FLOOR, retentionCounts, retentionFloorWhy, fiscalSoFar, count, said };

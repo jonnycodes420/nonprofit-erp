@@ -21,6 +21,7 @@ const { NOTE_WHY } = MA;
 const NO_ASK_KINDS = new Set(["thank", "impact_note", "came_no_gift", "review", "family"]);
 // A pledge already made is collected as promised: it waits for a thank-you, not for the second-gift ninety days.
 // FIX-85: nor for the ninety days after an ask. A legacy conversation asks for no money, so it stands after an ask too.
+// FIX-92: while a gift is on its way ("coming") nothing collects or asks: the gift coming may be the pledge's own payment.
 const allowed = (kind, hold) => !hold || NO_ASK_KINDS.has(kind) || (hold === "wait" && kind === "pledges") || (hold === "asked" && (kind === "pledges" || kind === "planned"));
 
 // The words of the thank-you move. gifts: the waiting gifts, newest first, [{ id, donorId, cents, date }]; `greet` is
@@ -43,7 +44,7 @@ function thankWords({ gifts, greet, whose = null, since = null }) {
 
 // ── A DECK STORED BEFORE TODAY'S THANK-YOUS ────────────────────────────────
 // owed: donorId -> { hold, gifts } (askHolds.owedFor). Every move that asks a held person becomes their one thank-you,
-// or leaves the deck (held by the ninety days: the next build makes the note). A thank-you move for someone thanked
+// or leaves the deck (held by the ninety days, or by a gift on its way: the next build makes the note). A thank-you move for someone thanked
 // since leaves too. Each tab's count and dollars follow the moves that left or came.
 // `gone(giftId)`: a thank-you move for that gift was marked done or set aside, so it is not made again.
 function applyHolds(deck, owed, { asOf, gone = () => false } = {}) {

@@ -122,7 +122,8 @@ export function templateSentence(key, f) {
       const rate = f.rate == null ? null : `${f.rate}%`;
       const prev = f.prevRate == null ? null : `${f.prevRate}%`;
       const head = rate && prev ? `Retention is ${rate} this year against ${prev} last year`
-        : rate ? `Retention is ${rate} this year` : "Retention this year";
+        : rate ? `Retention is ${rate} this year`
+        : `${Math.max(0, f.lastYearDonors - (f.lostDonors || 0)).toLocaleString("en-US")} of last year's ${f.lastYearDonors.toLocaleString("en-US")} donors have given again this year`;   // FIX-92: too few for a rate, so the counts
       const top = f.topReason;
       if (!top || !top.count) return `${head}, and no group of donors stands out.`;
       return `${head}; the most donors were lost among ${top.phrase}.`;

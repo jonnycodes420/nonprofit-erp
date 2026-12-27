@@ -45,6 +45,8 @@
 //   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --demo-only
 // Put back what the staging walk needs in org_stagewalk (stagingWalkNeeds.js), without rebuilding anything:
 //   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --walk-needs-only
+// FIX-92: the walker's look-only seat in Harborlight (stagingWalkerSeat.js) is made by every run. To add it and nothing else:
+//   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --walker-seat-only
 // Locally, against a scratch server booted with STEWARD_ENV=staging:
 //   BASE=http://localhost:5601 DATABASE_URL=… STAGING_WALK_PASSWORD=… node scripts/ops/staging-seed.js --staging
 "use strict";
@@ -153,6 +155,12 @@ async function main() {
   const q = (sql, p = []) => client.query(sql, p).then(r => r.rows);
   const [{ current_database: dbName }] = await q("SELECT current_database()");
   if (dbName !== health.database) { console.error(`REFUSED: ${BASE} serves database "${health.database}" but this connection is to "${dbName}".`); process.exit(1); }
+  const seat = async () => { const r = await require("./stagingWalkerSeat").seatWalker(q); console[r.ok ? "log" : "error"](`[staging] ${DEMO}: ${r.sentence}`); return r.ok; };
+  if (argv.includes("--walker-seat-only")) {   // FIX-92 item 1
+    const ok = await seat();
+    await client.end();
+    process.exit(ok ? 0 : 1);
+  }
   if (argv.includes("--dress-walk-only")) {
     if (!(await q(`SELECT 1 FROM orgs WHERE id=$1`, [WALK])).length) { console.error(`REFUSED: ${WALK} does not exist; run the whole seed first.`); process.exit(1); }
     await q("BEGIN");
@@ -195,6 +203,7 @@ async function main() {
   if (r.status !== 0) { console.error("[staging] the demo seed failed; stopping."); process.exit(1); }
 
   if (demoOnly) {
+    await seat();   // the demo was torn down, and the seat with it
     await client.end();
     console.log(`[staging] the demo is re-seeded. ${WALK} and ${FIX} were not touched.`);
     return;
@@ -285,6 +294,8 @@ async function main() {
     if (!end || end.status !== "done") throw new Error(`${file} did not finish (${JSON.stringify(end).slice(0, 200)})`);
     console.log(`[staging] ${FIX}: ${file} imported`);
   }
+
+  await seat();   // FIX-92: both orgs are new, so the seat is too
 
   // 3b. ORDER-5 item 6: the founder's super-admin in Steward's internal org (a missing FOUNDER_EMAIL is said, not fatal)
   await founder(q);

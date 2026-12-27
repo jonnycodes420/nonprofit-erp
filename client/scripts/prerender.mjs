@@ -201,6 +201,14 @@ function appPreload() {
 }
 
 const base = seo.pageShell(shell);
+// FIX-92 item 6 (fleet: Landing and About opened dark for a moment, 3 loads of 3). A front page's HTML was on screen before
+// its stylesheet, which came with the site's code: a second of black words on the ink ground. The page now names that
+// stylesheet in its head (Vite's loader sees the link and doesn't ask twice). The older pages' styles, every rule under .mk,
+// draw nothing on a front page, so that link waits until the site's code is in (marketing/lazySite.jsx): no more to download
+// before the first frame than there was.
+const FRONT_CSS = fs.readdirSync(path.join(DIST, "assets")).filter(f => f.endsWith(".css") && fs.readFileSync(path.join(DIST, "assets", f), "utf8").includes(".fd-root{"));
+if (FRONT_CSS.length !== 1) { console.error(`prerender: ${FRONT_CSS.length} stylesheets hold the front pages' styles (.fd-root), and a front page's head needs the one that does.`); process.exit(1); }
+const frontBase = base.replace(SITE_CSS, m => `<link rel="stylesheet" crossorigin href="/assets/${FRONT_CSS[0]}">` + m.replace('<link rel="stylesheet" ', '<link rel="stylesheet" data-site-css="later" disabled media="not all" '));
 
 const problems = [];
 const seenTitle = new Map(), seenDesc = new Map();
@@ -212,7 +220,7 @@ for (const r of ROUTES) {
   if (seenDesc.has(r.description)) problems.push(`${r.path}: description also on ${seenDesc.get(r.description)}`);
   seenTitle.set(r.title, r.path); seenDesc.set(r.description, r.path);
   const extra = r.page === "article" ? { article: ARTICLE[r.slug] } : r.page === "glossaryTerm" ? { term: TERM[r.slug] } : r.page === "glossary" ? { terms: GLOSSARY } : {};
-  const page = seo.assemblePage(base, r, html, extra);
+  const page = seo.assemblePage(/<main id="top"><div class="fd">/.test(html) ? frontBase : base, r, html, extra);
   const out = r.path === "/" ? path.join(DIST, "index.html") : path.join(DIST, r.path, "index.html");
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, page);

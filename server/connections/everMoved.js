@@ -12,6 +12,7 @@
 "use strict";
 
 const STRIPE = "own_stripe";
+const REMOVED = STRIPE + ":removed";   // FIX-92 item 2: a gift that came through it was taken away since, so its money has no gift
 async function everMoved(query, orgId) {
   const rows = await query(
     `SELECT DISTINCT COALESCE(g.giving_source_id, '${STRIPE}') AS k FROM gifts g
@@ -20,8 +21,11 @@ async function everMoved(query, orgId) {
       WHERE w.org_id = ? AND w.parent_kind = 'gift_delete' AND w.kind = 'write'
         AND (w.after->'gift'->>'giving_source_id' IS NOT NULL OR w.after->'gift'->>'stripe_payment_id' IS NOT NULL)
         AND COALESCE(w.after->'gift'->>'is_sample', 'false') <> 'true'
+     UNION SELECT '${REMOVED}' FROM write_effects w
+      WHERE w.org_id = ? AND w.parent_kind = 'gift_delete' AND w.kind = 'write' AND w.undone_at IS NULL AND w.after->'gift'->>'giving_source_id' IS NULL
+        AND w.after->'gift'->>'stripe_payment_id' IS NOT NULL AND COALESCE(w.after->'gift'->>'is_sample', 'false') <> 'true'
      UNION SELECT '${STRIPE}' FROM stripe_unrecorded u WHERE u.org_id = ?
-     UNION SELECT UNNEST(o.connections_moved) FROM orgs o WHERE o.id = ?`, [orgId, orgId, orgId, orgId]);
+     UNION SELECT UNNEST(o.connections_moved) FROM orgs o WHERE o.id = ?`, [orgId, orgId, orgId, orgId, orgId]);
   return new Set(rows.map(r => r.k));
 }
 
@@ -36,7 +40,9 @@ const movedBefore = (card, ever, books) => ever.has(card.id) || (!!card.historyS
 async function markBeforePurge(runTx, client, orgId, ids) {
   await runTx(client, `UPDATE orgs o SET connections_moved = ARRAY(SELECT UNNEST(o.connections_moved) UNION
       SELECT COALESCE(g.giving_source_id, '${STRIPE}') FROM gifts g WHERE g.org_id = o.id AND g.donor_id = ANY(?)
-        AND (g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL) AND COALESCE(g.is_sample, false) = false) WHERE o.id = ?`, [ids, orgId]);
+        AND (g.giving_source_id IS NOT NULL OR g.stripe_payment_id IS NOT NULL) AND COALESCE(g.is_sample, false) = false
+      UNION SELECT '${REMOVED}' FROM gifts g WHERE g.org_id = o.id AND g.donor_id = ANY(?) AND g.giving_source_id IS NULL
+        AND g.stripe_payment_id IS NOT NULL AND COALESCE(g.is_sample, false) = false) WHERE o.id = ?`, [ids, ids, orgId]);
 }
 
-module.exports = { everMoved, movedBefore, markMoved, markBeforePurge, STRIPE };
+module.exports = { everMoved, movedBefore, markMoved, markBeforePurge, STRIPE, REMOVED };

@@ -46,12 +46,15 @@ export function useRailReads() {
   const [mail, setMail] = useState(first.mail);
   const [owners, setOwners] = useState(first.owners === undefined ? undefined : first.owners || null);   // SWEEP-1
   const [cards, setCards] = useState(first.cards === undefined ? undefined : first.cards || null);   // HOME-7: the panel, the cards and the rail
+  // FIX-92 item 4: only the newest read of the cards is kept, so Mark sent then Undo never ends on the count between them.
+  const cardsSeq = useRef(0);
+  const loadCards = () => { const n = ++cardsSeq.current; return apiFetch("/home/cards").then(r => { if (n === cardsSeq.current) setCards(r || null); }); };
   useEffect(() => {
     let alive = true;
     const loadClock = () => apiFetch("/thank-yous/clock").then(r => { if (alive) setClock(r || null); }).catch(() => { if (alive) setClock(null); });
     if (first.calls === undefined) apiFetch("/home/calls").then(r => { if (alive) setCalls(r || null); }).catch(() => { if (alive) setCalls(null); });
     if (first.goal === undefined) apiFetch("/home/annual-goal").then(r => { if (alive) setGoal(r && r.goal ? r.goal : null); }).catch(() => { if (alive) setGoal(null); });
-    if (first.cards === undefined) apiFetch("/home/cards").then(r => { if (alive) setCards(r || null); }).catch(() => { if (alive) setCards(null); });
+    if (first.cards === undefined) loadCards().catch(() => { if (alive) setCards(c => (c === undefined ? null : c)); });
     if (first.owners === undefined) apiFetch("/home/owners").then(r => { if (alive) setOwners(r || null); }).catch(() => { if (alive) setOwners(null); });
     if (first.clock === undefined) loadClock();
     if (!first.mail) Promise.resolve(reloadMailTypes()).finally(() => { if (alive) setMail(true); });
@@ -60,7 +63,7 @@ export function useRailReads() {
     return () => { alive = false; window.removeEventListener("steward:capture-changed", loadClock); };
   }, []);
   // HOME-7: a write anywhere re-reads the cards (FRESH-4's rule: a read after a write is never older than it).
-  useEffect(() => { const on = () => apiFetch("/home/cards").then(r => setCards(r || null)).catch(() => {}); window.addEventListener("steward:home-cards", on); return () => window.removeEventListener("steward:home-cards", on); }, []);
+  useEffect(() => { const on = () => loadCards().catch(() => {}); window.addEventListener("steward:home-cards", on); return () => window.removeEventListener("steward:home-cards", on); }, []);
   // NUMBERS-11 item 1: nothing ever fired "steward:home-cards", so Mark sent on Home left the Thank-yous count and the
   // rail's "gift waiting" as they were. A gift, draft or task change now re-reads the cards and the thank-you clock.
   // The worker's echo of a write this rail just re-read for is skipped: a read after a write is already fresh
@@ -70,10 +73,10 @@ export function useRailReads() {
     const now = Date.now();
     if (m && m.source === "worker" && now - railReadAt.current < 10000) return;
     railReadAt.current = now;
-    apiFetch("/home/cards").then(r => setCards(r || null)).catch(() => {});
+    loadCards().catch(() => {});
     apiFetch("/thank-yous/clock").then(r => setClock(r || null)).catch(() => {});
   });
-  useWhileWriting(!!(cards && cards.thankYous && cards.thankYous.onTheWay > 0), () => apiFetch("/home/cards").then(r => setCards(r || null)).catch(() => {}));   // FIX-85 item 3
+  useWhileWriting(!!(cards && cards.thankYous && cards.thankYous.onTheWay > 0), () => loadCards().catch(() => {}));   // FIX-85 item 3
   return { calls, goal, clock, owners, cards, ready: calls !== undefined && goal !== undefined && clock !== undefined && owners !== undefined && cards !== undefined && mail };
 }
 

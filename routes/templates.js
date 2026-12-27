@@ -141,7 +141,7 @@ async function factsFor(org, donorId, signer = null, kind = null) {
       first_gift_amount: gf("first"), first_gift_date: gf("first", "date"),
       last_gift_amount: gf("last"), last_gift_date: gf("last", "date"),
       largest_gift_amount: gf("largest"), largest_gift_date: gf("largest", "date"),
-      tribute: last && last.tribute_name ? `${last.tribute_type === "memory" ? "in memory of" : "in honor of"} ${last.tribute_name}` : "",
+      tribute: last && last.tribute_name ? `${/memor/i.test(last.tribute_type || "") ? "in memory of" : "in honor of"} ${last.tribute_name}` : "",
       year, year_total: c(tot.yr) > 0 ? fmt$(c(tot.yr)) : "", lifetime_total: c(tot.life) > 0 ? fmt$(c(tot.life)) : "",
       monthly_amount: sub ? fmt$(c(sub.amount)) : "", event_name: ev ? ev.name : "",
       volunteer_hours: vh && vh.hh ? String(vh.hh / 100) : "",
