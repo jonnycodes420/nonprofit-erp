@@ -188,7 +188,22 @@ function statusChecksReport(summary, now = Date.now()) {
   return { ok: true, detail: `last check stored ${mins} min ago` };
 }
 
-module.exports = { mailboxReport, smokeVerdict, queueReport, workerReport, poolReport, loadReport, stagingReport, dbTlsReport, statusChecksReport };
+// FIX-100 · THE DATABASE'S LAYOUT, production's beside staging's (/health.schema). Two copies on one build should have one
+// layout; when they don't, a change is missing from one of them. It warns and blocks nothing.
+function schemaReport(prod, staging) {
+  const of = c => (!c || !c.schema || c.schema.ran == null ? null : c.schema);
+  const say = (name, c) => { const s = of(c); return `${name} ${s ? `${s.last}, ${s.ran} ran, ${s.waiting} waiting, layout ${s.layout}` : "unread (older deploy, or still starting)"}`; };
+  const p = of(prod), s = of(staging);
+  const detail = [say("prod", prod), ...(staging ? [say("staging", staging)] : [])].join(" · ");
+  if (!p || !s) return { level: null, detail };
+  const read = x => /^[0-9a-f]{16}$/.test(x.layout);
+  if (p.waiting || s.waiting) return { level: "yellow", detail };
+  if (!read(p) || !read(s) || !prod.buildSha || prod.buildSha !== staging.buildSha) return { level: null, detail };
+  return p.layout === s.layout ? { level: "ok", detail }
+    : { level: "yellow", detail: `Staging and production have the same build but different database layouts. ${detail} · scripts/ops/schema-layout-readonly.js prints each by name` };
+}
+
+module.exports = { schemaReport, mailboxReport, smokeVerdict, queueReport, workerReport, poolReport, loadReport, stagingReport, dbTlsReport, statusChecksReport };
 
 if (require.main === module) (async () => {
   // ── local + origin ─────────────────────────────────────────────────────────
@@ -209,8 +224,8 @@ if (require.main === module) (async () => {
 
   // ── prod surfaces ────────────────────────────────────────────────────────────
   const beRes = await fetchText(`${BACKEND}/health`);
-  let backendSha = null, backendErr = null, mailboxSync = null, guards = null, queue = null, worker = null, webPool = null, dbTls = null;
-  if (beRes.ok) { try { const h = JSON.parse(beRes.text); backendSha = h.buildSha; mailboxSync = h.mailboxSync || null; guards = { ok: h.guardsOk, failed: h.guardsFailed }; queue = h.queue || null; worker = h.worker || null; webPool = h.pool || null; dbTls = h.dbTls || null; } catch { backendErr = "unparseable /health"; } }
+  let backendSha = null, backendErr = null, mailboxSync = null, guards = null, queue = null, worker = null, webPool = null, dbTls = null, schema = null;
+  if (beRes.ok) { try { const h = JSON.parse(beRes.text); backendSha = h.buildSha; mailboxSync = h.mailboxSync || null; guards = { ok: h.guardsOk, failed: h.guardsFailed }; queue = h.queue || null; worker = h.worker || null; webPool = h.pool || null; dbTls = h.dbTls || null; schema = h.schema || null; } catch { backendErr = "unparseable /health"; } }
   else backendErr = beRes.error || `HTTP ${beRes.status}`;
 
   const feRes = await fetchText(FRONTEND);
@@ -323,13 +338,16 @@ if (require.main === module) (async () => {
   let st = { configured: !!STAGING_API(), enabled: stagingEnabled, originMain, prodSha: backendSha };
   if (st.configured) {
     const sh = await fetchText(`${STAGING_API()}/health`);
-    try { const h = JSON.parse(sh.text); Object.assign(st, { web: h.buildSha, worker: h.worker && h.worker.buildSha, env: h.env || "production" }); } catch { st.web = null; }
+    try { const h = JSON.parse(sh.text); Object.assign(st, { web: h.buildSha, worker: h.worker && h.worker.buildSha, env: h.env || "production", schema: h.schema || null }); } catch { st.web = null; }
     const sf = await fetchText(STAGING_FRONTEND());
     st.frontend = ((sf.text || "").match(/<meta\s+name=["']build-sha["']\s+content=["']([^"']*)["']/i) || [])[1] || null;
     if (st.web) st.walk = (ghCli(["api", `repos/{owner}/{repo}/commits/${st.web}/status`, "--jq", '.statuses[] | select(.context=="staging/walk") | .state']) || "").split("\n")[0] || null;
   }
   const sr = stagingReport(st);
   row("staging", sr.ok === true ? `${GREEN}ok${RESET}` : sr.ok === false ? `${RED}CHECK${RESET}` : `${YELLOW}not set up${RESET}`, sr.detail);
+  // FIX-100: a warning, never a flag: production is older and may hold leftovers.
+  const dr = schemaReport(backendSha ? { buildSha: backendSha, schema } : null, st.configured ? { buildSha: st.web, schema: st.schema } : null);
+  row("db layout", dr.level === "ok" ? `${GREEN}same${RESET}` : dr.level === "yellow" ? `${YELLOW}LOOK${RESET}` : `${YELLOW}not compared${RESET}`, dr.detail);
   row("ships", stagingEnabled ? "from /ops (Ship to customers)" : "on merge (STAGING_ENABLED unset)");
 
   // ── divergence flags (loud) ───────────────────────────────────────────────────

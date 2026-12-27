@@ -271,6 +271,11 @@ function censusGaps(files) {
   const listed = new Set(at < 0 ? [] : [...src.slice(at).matchAll(/^\s*"([^"]+\.js)":\s*"[^"]{8,}"/gm)].map(m => m[1]));
   return Object.fromEntries([...modules.filter(f => !listed.has(f)).map(f => [f, 1]), ...[...listed].filter(f => !modules.includes(f)).map(f => [f, 2])]);
 }
+// FIX-100 · THE RECORD OF DATABASE CHANGES (server/db/changes/, scripts/ci/schema-changes.js), and the layout made anywhere
+// else: a file outside server/db/ that makes a table or a column while the app runs is in no record. Only goes down.
+const SCHEMA_CHANGES = require("./schema-changes");
+const isStrayLayout = f => isServerCode(f) && !f.startsWith("server/db/");
+const MAKES_LAYOUT = /\bCREATE\s+TABLE\b|\bADD\s+COLUMN\b/i;
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|avif)$/i;
 const IMAGE_OK = f => f.startsWith("client/src/assets/") || f.startsWith("assets/");
 
@@ -465,6 +470,17 @@ const CHECKS = {
     what: "a module importing another product's module, or SQL in one product naming another product's table (node scripts/ci/products.js)",
     measure: files => PRODUCT_MAP ? PRODUCTS.counts(files, read, PRODUCT_MAP) : {},
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} crossing(s) (baseline ${base || 0}); read it through a Core function, or have its product write a signal. node scripts/ci/products.js --list ${key.split(" > ")[0]} lists them` : null,
+  },
+  "schema-record": {
+    what: "a database change that ran and was edited, one that takes something away, or an edit to the closed server/db/ddl/ (a hard rule: server/db/changes/README.md)",
+    hard: true,
+    measure: () => Object.fromEntries(SCHEMA_CHANGES.check(ROOT).map(p => [p, 1])),
+    worse: key => key,
+  },
+  "stray-layout": {
+    what: "lines outside server/db/ that make a table or a column while the app runs, so no record has them",
+    measure: files => Object.fromEntries(files.filter(isStrayLayout).map(f => [f, read(f).split("\n").filter(l => !isCommentLine(l) && MAKES_LAYOUT.test(l)).length]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} line(s) that make a table or column (baseline ${base || 0}); put the change in server/db/changes/ (its README has the form)` : null,
   },
   "big-images": {
     what: `committed images over ${IMAGE_MAX / 1024} KB outside client/src/assets/ and assets/ (a hard rule)`,

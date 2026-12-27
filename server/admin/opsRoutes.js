@@ -37,6 +37,7 @@ function mount(ctx) {
   const { query, run, wrap, healthBody, buildSha } = ctx;
   const { requireAuth404 } = require("../auth/auth");
   const app = routers.r0;
+  require("../jobs/bootGate").afterMigrations(() => require("../db/changeRecord").tellOps(ctx.opsAlert));   // FIX-100: a change edited after it ran
 
   // The door: a signed-in session (requireAuth404 answers 404 for none, a bad
   // or an expired token), not a support session, and is_super_admin read live

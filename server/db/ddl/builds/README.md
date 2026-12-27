@@ -1,13 +1,10 @@
-# One schema file per build (RULES-1)
+# Closed (FIX-100)
 
-A build's DDL goes here, in its own file named for the day and the brief:
-`2026-11-24-rules1.js`. Boot runs every `.js` file in this folder in name order,
-after `part7.js` (`server/db/ddl/builds.js`), so two builds never edit the same
-schema file. A file named any other way refuses boot.
+These are the schema files each build wrote from RULES-1 to FIX-100. They run in name order at the end of `part7.js`, as
+part of the baseline, and the build refuses a new file or an edit anywhere in `server/db/ddl/`.
 
-Each file exports `run(pool)` with additive DDL only (`CREATE TABLE IF NOT EXISTS`,
-`ADD COLUMN IF NOT EXISTS`), on part7's DDL session (short `lock_timeout`, retry).
-No rows are written. Move nothing that already exists into this folder.
+**A new database change is its own file in `server/db/changes/`.** Its README has the form.
 
-`tests/clean1-merge.test.js` reads these files for columns that point at a
-person, so a new `person_id` here must join `MERGE_REFS` (or `NOT_MOVED`, with a reason).
+A repair of the old script is still possible: change it, and put the new fingerprint (`node server/db/baselineFiles.js`)
+and the reason in `docs/architecture/schema-baseline.json` in the same PR. Every database then runs the whole script once
+more, so each statement here must stay safe to run again.
