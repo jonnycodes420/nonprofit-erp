@@ -25,6 +25,7 @@ const { newId } = require("../shared/newId");
 const SYS = { id: "system:stripe-webhook", name: "Stripe (online)" };
 const norm = e => String(e || "").trim().toLowerCase();
 const { LIVE } = require("../../shared/numbers/money");
+const { IN_TRASH } = require("../../shared/numbers/trash");
 let PLAN = null;
 const onPlan = p => { PLAN = p; };
 const plans = () => { if (!PLAN) require("../boot/signalReaders"); return PLAN; };
@@ -157,4 +158,24 @@ async function movePlan(orgId, planId, fromId, toId, { trashed, who }) {
     recordCount: 1, method: null, path: null, status: null, ip: null }).catch(e => console.error("[plan] audit:", e.message));
 }
 
-module.exports = { onPlan, liveByEmail, insertPerson, personFor, planOf, planOwner, planPerson, over, SYS };
+// THE MEMBERSHIP A GIFT RENEWS when its giver's old record is in the Trash. Those records: the ones with a gift on the same
+// plan, then the ones with this address and this name. Memberships' own rows are its own (server/memberships/trashTerm.js),
+// which registers what reads them here (onTerm). Answers that term, or null.
+let TERM = null;
+const onTerm = f => { TERM = f; };
+async function termToContinue(orgId, { donorId, giftId }) {
+  const rows = await query(
+    `SELECT x.id FROM (
+       SELECT t.id, t.deleted_at,
+              EXISTS (SELECT 1 FROM gifts g JOIN gifts n ON n.id = ? AND n.org_id = g.org_id AND n.recurring_subscription_id = g.recurring_subscription_id
+                       WHERE g.org_id = t.org_id AND g.donor_id = t.id) AS same_plan,
+              (TRIM(COALESCE(d.email, '')) <> '' AND LOWER(TRIM(d.email)) = LOWER(TRIM(t.email)) AND LOWER(TRIM(d.name)) = LOWER(TRIM(t.name))) AS same_person
+         FROM donors t JOIN donors d ON d.id = ? AND d.org_id = t.org_id AND d.erased_at IS NULL
+        WHERE t.org_id = ? AND t.erased_at IS NULL AND ${IN_TRASH("t")}) x
+      WHERE x.same_plan OR x.same_person ORDER BY x.same_plan DESC, x.deleted_at DESC, x.id`, [giftId, donorId, orgId]);
+  if (!rows.length) return null;
+  if (!TERM) require("../boot/signalReaders");
+  return TERM ? TERM(query, { orgId, people: rows.map(r => r.id) }) : null;
+}
+
+module.exports = { onPlan, onTerm, termToContinue, liveByEmail, insertPerson, personFor, planOf, planOwner, planPerson, over, SYS };

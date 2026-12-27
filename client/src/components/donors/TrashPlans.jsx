@@ -16,14 +16,14 @@ export function TrashPlans({ check, onStopped, onArchive }) {
     setBusy(true); setErr("");
     let failed = false;
     try { for (const p of plans) await apiFetch(`/recurring/subs/${encodeURIComponent(p.id)}/cancel`, { method: "POST", body: "{}" }); }
-    catch (e) { failed = true; setErr(`${plans.length === 1 ? "The plan" : "At least one plan"} did not stop, so the card will keep being charged. ${errorMessage(e, "Try again.")}`); }
+    catch (e) { failed = true; setErr(`${plans.length === 1 ? "The plan" : "At least one plan"} may still be charging the card. ${errorMessage(e, "It did not stop. Try again.")}`); }
     setBusy(false); onStopped({ failed });   // failed: the caller counts again without clearing this, so the error stays
   };
   // `onArchive` answers the error's sentence, or nothing when it is done; the box stays open until it is.
   const archive = async () => {
     setBusy(true); setErr("");
     const said = await onArchive();
-    setBusy(false); if (said) setErr(`They were not archived. ${said}`);
+    setBusy(false); if (said) setErr(said);
   };
   const btn = { background: T.white, color: T.ink, border: "1px solid " + T.ink, borderRadius: 8, padding: "7px 12px", fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
   return (

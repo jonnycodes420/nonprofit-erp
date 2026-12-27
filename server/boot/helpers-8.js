@@ -495,7 +495,7 @@ async function enrollMembership({ orgId, donorId, level, startsOn = null, paid =
   }
   const today = orgToday(await orgTz(orgId)); // ORG_TZ_SEAM_OK
   // FIX-93: paid online by a member whose own record is in the Trash. It is their renewal, so it follows the term they paid for.
-  const from = source === "online" && existingGiftId ? await require("../memberships/trashTerm").toContinue(query, { orgId, donorId, giftId: existingGiftId }) : null;
+  const from = source === "online" && existingGiftId ? await require("../core/onlinePerson").termToContinue(orgId, { donorId, giftId: existingGiftId }) : null;
   const start = from ? MB.renewalStart({ oldExpires: from.expires_on, today }) : startsOn || today;
   const expires = MB.expiryFor({ term: level.term, startsOn: start });
   const id = newId("mb");

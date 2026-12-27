@@ -10,21 +10,14 @@
 //   unmerged    the merge's Undo puts that term back as it was
 "use strict";
 const { queryTx, runTx } = require("../../db");
-const { IN_TRASH } = require("../../shared/numbers/trash");
 
-// The person in the Trash is the one the plan was on (their gifts are on the same plan), or has this email and this name.
-async function toContinue(query, { orgId, donorId, giftId }) {
+// `people`: the records in the Trash this gift's giver also is, the likeliest first (Core answers that: onlinePerson.js).
+async function toContinue(query, { orgId, people }) {
   const [m] = await query(
-    `SELECT x.* FROM (
-       SELECT m.id, m.expires_on, m.joined_on, m.household_id,
-              EXISTS (SELECT 1 FROM gifts g JOIN gifts n ON n.id = ? AND n.org_id = g.org_id AND n.recurring_subscription_id = g.recurring_subscription_id
-                       WHERE g.org_id = m.org_id AND g.donor_id = t.id) AS same_plan,
-              EXISTS (SELECT 1 FROM donors d WHERE d.id = ? AND d.org_id = t.org_id AND TRIM(COALESCE(d.email, '')) <> ''
-                       AND LOWER(TRIM(d.email)) = LOWER(TRIM(t.email)) AND LOWER(TRIM(d.name)) = LOWER(TRIM(t.name))) AS same_person
-         FROM memberships m JOIN donors t ON t.id = m.donor_id AND t.org_id = m.org_id
-        WHERE m.org_id = ? AND m.status IN ('active','grace') AND m.expires_on IS NOT NULL AND ${IN_TRASH("t")}
-          AND NOT EXISTS (SELECT 1 FROM memberships c WHERE c.org_id = m.org_id AND c.renewed_from = m.id)) x
-      WHERE x.same_plan OR x.same_person ORDER BY x.same_plan DESC, x.expires_on DESC, x.id LIMIT 1`, [giftId, donorId, orgId]);
+    `SELECT m.id, m.expires_on, m.joined_on, m.household_id FROM memberships m
+      WHERE m.org_id = ? AND m.donor_id = ANY(?::text[]) AND m.status IN ('active','grace') AND m.expires_on IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM memberships c WHERE c.org_id = m.org_id AND c.renewed_from = m.id)
+      ORDER BY ARRAY_POSITION(?::text[], m.donor_id), m.expires_on DESC, m.id LIMIT 1`, [orgId, people, people]);
   return m || null;
 }
 
@@ -45,4 +38,4 @@ async function unmerged(client, { orgId, undo }) {
 }
 
 require("../donors/mergeParts").on("memberships", { merging, unmerged });
-module.exports = { toContinue };
+require("../core/onlinePerson").onTerm(toContinue);
