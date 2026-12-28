@@ -285,10 +285,11 @@ async function sendHeld(req, heldId, donorId) {
   // FIX-125: a campaign, journey or sequence email that waited is decided again now, by the send's own decision. What the
   // person pressing Send overrides is the switch it waited on, never the donor's own marks: they
   // unsubscribed since, or they are marked do not ask for money and the email asks.
-  if (b.kind === "campaign" || b.kind === "sequence") {   // sequence: a journey step too. Receipts, reminders and card notes are never decided by a mark
+  const ALWAYS = require("../server/shared/askRule").ALWAYS_ASKS.has(b.kind);   // FIX-159: a reconnect note or a proposed gift asks, whatever its words
+  if (b.kind === "campaign" || b.kind === "sequence" || ALWAYS) {   // sequence: a journey step too. Receipts, reminders and card notes are never decided by a mark
     let again, names;
     try {
-      const HELD = require("../server/outreach/heldAsks"), asks = await HELD.heldAsks(query, orgId, payload);
+      const HELD = require("../server/outreach/heldAsks"), asks = ALWAYS || await HELD.heldAsks(query, orgId, payload);
       names = await HELD.heldNamesTheDead(query, orgId, payload);   // FIX-132: it was written to a couple, and one has died since
       again = await require("../server/boot/share").ctx.donorMailDecision(b.kind, to, orgId, { donorId: b.donor_id, asks });
     } catch (e) { await giveBack(); throw e; }   // it could not be decided, so it waits

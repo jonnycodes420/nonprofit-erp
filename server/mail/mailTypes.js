@@ -62,7 +62,7 @@ const TYPES = [
     turnOn: "Monthly donors whose card is about to expire will get a note asking them to update it.",
     offLine: "Card-expiring notes are off, so donors won't hear before their card runs out.",
     place: "Monthly giving" },
-  { key: "recurring_change", group: "monthly", name: "Monthly gift changed", short: "monthly-gift changes", kinds: ["recurring_change", "portal_change"],
+  { key: "recurring_change", group: "monthly", name: "Monthly gift changed", short: "monthly-gift changes", kinds: ["recurring_change", "recurring_proposal", "portal_change"],
     sentence: "When a monthly gift is changed, paused or ended, the donor gets a short note saying what changed.",
     turnOn: "Donors will get a short note whenever their monthly gift is changed, paused or ended.",
     offLine: "Change notes are off, so donors won't get an email when their monthly gift changes.",

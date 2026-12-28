@@ -13,6 +13,7 @@
 //   §6 two people at one address, one marked: no ask goes there, whichever was added first
 //   §7 an old plain campaign with a giving link; a held copy is decided again when it is let go
 //   §8 a journey step and a sequence email skip an ask, and the sequence carries on
+//   §9 a reconnect note and a proposed monthly gift stop at every mark; a pause still arrives (FIX-159)
 //
 // HOW IT GOES RED: on main nothing reads do_not_solicit for a campaign, so §2 sends three (§1 has no
 // reader to read). Planted: the send loop ignoring the email's asks while the count keeps them (§2, §5).
@@ -40,7 +41,8 @@ process.env.STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_
 process.env.STEWARD_CREDENTIAL_KEY = process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789";
 
 const bcrypt = require("bcryptjs");
-const { ok, summary, login, api, q, closeDb, mailTypesOn } = require("./helpers");
+process.env.STRIPE_API_BASE = `http://localhost:${process.env.STRIPE_MOCK_PORT || 5603}`;   // §9 pauses a plan
+const { ok, summary, login, api, q, closeDb, mailTypesOn, STRIPE_MOCK_PORT } = require("./helpers");
 const ROOT = path.join(__dirname, "..");
 const run = require("crypto").randomBytes(4).toString("hex");
 const sys = "'system:test','test'";
@@ -330,6 +332,92 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     ok(`§8 ${name} skips the ask, not the person: still active, on the next email`, sent1 === 0 && e1.status === "active" && Number(e1.current_step) === 1, { sent1, e1 });
     ok(`§8 and the next one, which doesn't ask, goes`, sentTo(mail("mara"), f) === 1 && e2.status === "completed", e2);
   }
+
+  // ── §9 reconnecting a monthly gift, and proposing one ───────────────────────
+  // FIX-159 item 4. Both are asks a person presses Send on, so every mark stops them. What changes about a gift
+  // somebody already has (a pause, a lower amount, a new card) is about their own money and still arrives.
+  console.log("\n§9 reconnect notes and proposed monthly gifts");
+  const FOUR = { nora: ["Nora Vale", "do_not_solicit", "do not ask for money"], otis: ["Otis Penn", null, ""], cleo: ["Cleo Marsh", "do_not_contact", "do not contact"], dru: ["Dru Hale", "do_not_email", "unsubscribed"] };
+  const stripeFake = http.createServer((req, res) => { req.resume(); req.on("end", () => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ id: "sub_f125", object: "subscription", items: { data: [] } })); }); });
+  await new Promise(r => stripeFake.listen(STRIPE_MOCK_PORT, r));
+  await q(`UPDATE orgs SET stripe_account_id=$2 WHERE id=$1`, [ORG, `acct_f125_${run}`]);
+  for (const [k, [name, mark]] of Object.entries(FOUR)) {
+    await person(k, name);
+    await q(`UPDATE donors SET imported_sustainer=true, imported_sustainer_amount=25, imported_sustainer_last_gift='2026-01-05'${mark ? `, ${mark}=true` : ""} WHERE id=$1`, [D(k)]);
+    await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status) VALUES ($1,$2,$3,$4,25,'month','active')`, [`rs_${k}_${run}`, ORG, D(k), `sub_${k}_${run}`]);
+  }
+  const keys = Object.keys(FOUR), got = (k, f) => sentTo(mail(k), f), settleMail = () => wait(150);
+  const reconnect = k => api("POST", "/recurring/unlinked/send-reconnect", tok, { donorIds: [D(k)] });
+  const propose = (k, body) => api("POST", "/recurring/proposals", tok, { donorId: D(k), subId: `rs_${k}_${run}`, ...body });
+  const START = { kind: "create", amountCents: 2500, interval: "month" };
+  const pending = async k => (await q(`SELECT id FROM recurring_proposals WHERE org_id=$1 AND donor_id=$2 AND status='pending'`, [ORG, D(k)])).length;
+  const says409 = (r, k) => r.status === 409 && String((r.body || {}).message || "").startsWith(FOUR[k][0]) && String(r.body.message).includes(FOUR[k][2]);
+
+  for (const on of [true, false]) {
+    await q(`UPDATE org_mail_types SET is_on=$2 WHERE org_id=$1`, [ORG, on]);
+    const w = `with the Automatic email switches ${on ? "on" : "off"}`;
+    let f = MAIL.length; const rec = {}; for (const k of keys) rec[k] = await reconnect(k); await settleMail();
+    ok(`§9 a reconnect note goes to one of the four, ${w}`, got("otis", f) === 1 && MAIL.length - f === 1 && rec.otis.body.sent === 1, { emails: MAIL.length - f, rec });
+    ok("§9 and each no says who and why", ["nora", "cleo", "dru"].every(k => says409(rec[k], k)), rec);
+    f = MAIL.length; const pr = {}; for (const k of keys) pr[k] = await propose(k, START); await settleMail();
+    // A proposal follows the "Monthly gift changed" switch, as it did before: off, Otis's waits. A reconnect note never did.
+    ok(`§9 a proposed monthly gift goes to ${on ? "one" : "none"} of the four, ${w}`, got("otis", f) === (on ? 1 : 0) && MAIL.length - f === (on ? 1 : 0) && pr.otis.status === 201 && pr.otis.body.delivered === on, { emails: MAIL.length - f, pr });
+    ok("§9 and a refused one says why and leaves nothing pending", ["nora", "cleo", "dru"].every(k => says409(pr[k], k)) && !(await pending("nora") + await pending("cleo") + await pending("dru")), pr);
+  }
+  await q(`UPDATE org_mail_types SET is_on=true WHERE org_id=$1`, [ORG]);
+
+  // the list of several
+  const planOf = async () => (await api("POST", "/send-plans", tok, { kind: "reconnect", ids: keys.map(D) })).body;
+  let plan = await planOf(), whyOf = n => ((plan.refused || []).find(r => r.name === n) || {}).why;
+  ok("§9 a list of four: one goes, three won't, each with its reason", plan.count === 1 && plan.recipients[0].name === "Otis Penn" && whyOf("Nora Vale") === "Marked do not ask for money." && whyOf("Cleo Marsh") === "Marked do not contact." && whyOf("Dru Hale") === "Unsubscribed from email.", plan);
+  await q(`UPDATE donors SET do_not_solicit=true WHERE id=$1`, [D("otis")]);
+  let f9 = MAIL.length; const late = await api("POST", `/send-plans/${plan.planId}/commit`, tok, {}); await settleMail();
+  ok("§9 marked after she looked at the list: skipped, and named", late.body.sent === 0 && (late.body.skipped || []).length === 1 && /Otis Penn: .*do not ask for money/.test(late.body.message || "") && MAIL.length === f9, late.body);
+
+  // the reminder of a proposal sent before the mark
+  const [inv] = await q(`SELECT id, token_hash FROM recurring_proposals WHERE org_id=$1 AND donor_id=$2 AND status='pending'`, [ORG, D("otis")]);
+  f9 = MAIL.length; const again = await api("POST", `/recurring/proposals/${inv.id}/resend`, tok, {}); await settleMail();
+  const [kept] = await q(`SELECT token_hash, resend_count FROM recurring_proposals WHERE id=$1`, [inv.id]);
+  ok("§9 a reminder about a proposal isn't sent to somebody marked since, and the first link still works", again.status === 409 && /^Otis Penn is marked do not ask for money/.test((again.body || {}).message || "") && MAIL.length === f9 && kept.token_hash === inv.token_hash && Number(kept.resend_count) === 0, { again: again.body, kept });
+  await q(`UPDATE donors SET do_not_solicit=false WHERE id=$1`, [D("otis")]);
+  await q(`UPDATE donors SET deleted_at=NOW() WHERE id=$1`, [D("otis")]);
+  f9 = MAIL.length; const trashed = await api("POST", `/recurring/proposals/${inv.id}/resend`, tok, {}); await settleMail();
+  ok("§9 nor to somebody in the Trash, whose marks nothing reads", trashed.status === 409 && MAIL.length === f9, trashed.body);
+  await q(`UPDATE donors SET deleted_at=NULL WHERE id=$1`, [D("otis")]);
+
+  // more in a year is an ask; the same, less, or a new card isn't
+  const rows9 = [["amount to $30 a month", { kind: "amount", amountCents: 3000 }, 0], ["amount to $20 a month", { kind: "amount", amountCents: 2000 }, 1], ["the same amount", { kind: "amount", amountCents: 2500 }, 1],
+    ["$25 a month to $25 a year", { kind: "frequency", interval: "year" }, 1], ["a new card", { kind: "card_update" }, 1]];
+  for (const [what, body, want] of rows9) {
+    f9 = MAIL.length; const r = await propose("nora", body); await settleMail();
+    ok(`§9 ${what}: ${want ? "about their own gift, so it goes" : "takes more in a year, so it doesn't"}`, got("nora", f9) === want && r.status === (want ? 201 : 409), { status: r.status, body: r.body });
+  }
+  await q(`UPDATE recurring_subscriptions SET interval='year' WHERE id=$1`, [`rs_nora_${run}`]);
+  f9 = MAIL.length; const yearly = await propose("nora", { kind: "frequency", interval: "month" }); await settleMail();
+  ok("§9 $25 a year to $25 a month takes more, so it doesn't go", yearly.status === 409 && MAIL.length === f9, yearly.body);
+  await q(`UPDATE recurring_subscriptions SET interval='month' WHERE id=$1`, [`rs_nora_${run}`]);
+
+  // one address, two people; and a note that waited
+  const pair = mail("pair9"); await person("pa9", "Pia Lund", { email: pair }); await person("pb9", "Bo Lund", { email: pair, marked: true });
+  await q(`UPDATE donors SET imported_sustainer=true WHERE id=$1`, [D("pa9")]);
+  f9 = MAIL.length; const shared = await reconnect("pa9"); await settleMail();
+  ok("§9 the mark covers the address, and the words don't pin it on the partner", shared.status === 409 && MAIL.length === f9 && /^Someone at Pia Lund's email address is marked/.test((shared.body || {}).message || ""), shared.body);
+  const waits = await q(   // Otis's proposal, from when the switches were off
+    `SELECT id, kind FROM mail_blocked WHERE org_id=$1 AND donor_id=$2 AND sent_at IS NULL AND kind='recurring_proposal'`, [ORG, D("otis")]);
+  await q(`UPDATE donors SET do_not_solicit=true WHERE id=$1`, [D("otis")]);
+  waits.push({ id: await heldRow("rec9", "Reconnect your monthly gift", "reconnect"), kind: "reconnect" });   // a note the provider refused, kept for a person to let go
+  await q(`UPDATE donors SET do_not_solicit=true WHERE id=$1`, [D("ben")]);
+  f9 = MAIL.length; const freed = []; for (const h of waits) freed.push([h.kind, (await api("POST", `/going-out/held/${h.id}/send`, tok, { confirm: true })).body.error]);
+  await settleMail();
+  await q(`UPDATE donors SET do_not_solicit=false WHERE id=$1`, [D("ben")]);
+  ok("§9 one that waited is decided again when somebody lets it go", MAIL.length === f9 && freed.length >= 2 && freed.every(x => x[1] === "do_not_ask"), freed);
+  await q(`UPDATE donors SET do_not_solicit=false WHERE id=$1`, [D("otis")]);
+
+  // what is about their own gift still reaches everybody
+  f9 = MAIL.length; const paused = {}; for (const k of keys) paused[k] = (await api("POST", `/recurring/subs/rs_${k}_${run}/pause`, tok, {})).status;
+  await settleMail();
+  ok("§9 a pause still reaches all four", keys.every(k => got(k, f9) === 1) && keys.every(k => paused[k] === 200), { paused, emails: MAIL.length - f9 });
+  stripeFake.close();
 
   await q(`DELETE FROM org_mail_types WHERE org_id=$1`, [ORG]);
   sink.close();
