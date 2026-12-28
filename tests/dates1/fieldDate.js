@@ -188,6 +188,14 @@ module.exports = async function fieldDate({ ok, q, api, sleep, makeOrg, section,
     for (let i = 0; i < 40 && (n = (await live(j)).length); i++) await sleep(250);
     const kept = await q(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND created_import_id=$2 AND deleted_at IS NULL`, [ORG, id]);
     ok("§6 (9) undone, those 5 stop, and a reminder doesn't keep a person the file made", un.status === 200 && n === 0 && kept[0].n === 0 && await threads("fd_here") === 0, JSON.stringify({ n, kept, un: un.body }).slice(0, 400));
+
+    // The spreadsheet door took "Site tour" for the gifts' date, and on a list of people the dates went nowhere.
+    const grid = [["Name", "Email", "Site tour"], ["Sue Sheet", "sue@fdfile.test", add(today, 3)], ["Stan Sheet", "stan@fdfile.test", add(today, 60)], ["Stella Sheet", "stella@fdfile.test", "after lunch"]];
+    const sh = await api("POST", "/sheet-import/commit", tok, { importId: "imp_sheet_fd116", fileName: "tours.csv", sheets: [{ name: "Sheet1", grid }] });
+    const got = await q(`SELECT name, custom_fields->>$2 AS v FROM donors WHERE org_id=$1 AND email LIKE 's%@fdfile.test' ORDER BY name`, [ORG, K]);
+    for (let i = 0; i < 40 && (n = (await live(j)).length) < 1; i++) await sleep(250);
+    ok("§6 (9) the spreadsheet door puts them in the same field, and says who starts today", sh.status === 201 && (sh.body.remindersToday || []).map(r => r.n).join() === "1"
+      && got.map(r => r.v || "").join() === `${add(today, 60)},,${add(today, 3)}` && n === 1, JSON.stringify({ s: sh.status, r: sh.body.remindersToday || sh.body.message, got, n }).slice(0, 400));
   });
 
   await section("§6 midnight", async () => {

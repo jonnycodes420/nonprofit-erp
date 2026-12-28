@@ -14,6 +14,8 @@
 // this file, so no two of them can name different people or a different day.
 // Pure: no database, no browser. All days are the organization's own civil days.
 import { nextYearlyOn } from "./taskShape.js";
+import { inWords, oneOf, people, days } from "./ownFieldWords.js";
+export { inWords, oneOf };
 
 export const FIELD_DATE = "field_date";
 export const FIELD_DATE_LEAD_MAX = 60;   // the birthday trigger's own limit
@@ -85,25 +87,12 @@ export function stepDay(start, offsetDays, from) {
 }
 
 // ── THE WORDS ─────────────────────────────────────────────────────────────
-// A field's name in the middle of a sentence: "Pledge visit" is "pledge
-// visit", "Wedding Anniversary" is "wedding anniversary", "NTEE review" and
-// "Met in Paris" keep their capitals.
-export function inWords(label) {
-  const words = String(label || "").trim().split(/\s+/).filter(Boolean);
-  const titled = w => /^[A-Z][a-z'’-]*$/.test(w);
-  const all = words.length > 1 && words.every(titled);
-  return words.map((w, i) => (titled(w) && (i === 0 || all) ? w.toLowerCase() : w)).join(" ") || "date";
-}
-const aOrAn = w => (/^[aeiou]/i.test(w) ? "an " : "a ") + w;
-export const oneOf = label => aOrAn(inWords(label));
 const NOUNS = ["visit", "anniversary", "meeting", "call", "tour", "lunch", "dinner", "birthday", "renewal", "appointment", "interview", "review", "deadline", "date", "event", "ceremony"];
 export function shortNoun(label) {
   const last = inWords(label).split(" ").pop().toLowerCase();
   return NOUNS.includes(last) ? last : "date";
 }
 const n0 = n => Number(n || 0).toLocaleString("en-US");
-const people = n => `${n0(n)} ${n === 1 ? "person" : "people"}`;
-const days = n => `${n} ${n === 1 ? "day" : "days"}`;
 const possessive = name => `${name}'s`;
 // "Jan 5", and the year too once it is far enough off to be unclear.
 export function shortDay(iso, today) {
@@ -221,11 +210,6 @@ export function archiveQuestion(label, journeys, dates) {
 }
 // ── NOTHING SENDS ─────────────────────────────────────────────────────────
 export const NO_AUTO = "A reminder that starts from your own date can't send by itself. Steward writes it, and you send it.";
-// The import's own summary: how many of the people it wrote start today.
-export function importLine({ label, daysBefore, n }) {
-  const one = n === 1;
-  return `${people(n)} ${one ? "has" : "have"} ${oneOf(label)} ${daysBefore ? `in the next ${days(daysBefore)}` : "today"}, so their ${one ? "reminder starts" : "reminders start"} today.`;
-}
 // A by-hand start that can't happen (shared/journeyStartRule.js, journeyShape.js).
 export const byHandReason = w => (!w ? "no_field_date" : w.state === "passed" ? "field_date_passed" : null);
 

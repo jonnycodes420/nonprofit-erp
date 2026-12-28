@@ -238,6 +238,18 @@
     ]
    },
    {
+    "h": "Start from a date you keep",
+    "p": [
+     "If you keep a date about your people, such as a pledge visit or a wedding anniversary, a journey can remind you before it."
+    ],
+    "steps": [
+     "Under \"When it starts\", choose \"A date you keep about them\". If you keep no dates yet, click \"Add a date\", which opens Settings and brings you back.",
+     "Choose \"Which date\", how many days before to start, and \"How often\": once for that date, or every year.",
+     "Click \"Save the journey\". The card under the live preview lists who starts today and who comes next. Dates that have passed start nothing.",
+     "Click \"Turn it on\". If somebody's date changes later, their reminder moves with it, and their timeline says why. If the date is cleared, the reminder stops."
+    ]
+   },
+   {
     "h": "Edit the steps",
     "steps": [
      "Open the journey and click a step.",
@@ -936,6 +948,7 @@
     "h": "Retire a field",
     "p": [
      "Click \"Archive\". Fields are never deleted, so the values already stored are kept. Open \"Archived\" and click \"Restore\" to bring one back.",
+     "If a journey starts from a date you archive, Steward names the journey and asks first. Say yes and the journey is turned off. Restoring the date does not turn it back on.",
      "If some stored values do not fit their field's type, a card lists them with a \"Fix\" button for each."
     ]
    },

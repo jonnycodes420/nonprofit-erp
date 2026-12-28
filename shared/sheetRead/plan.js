@@ -85,7 +85,7 @@ export function pairExportFiles(files = []) {
 // answers: { date: "YYYY-MM-DD" (every undated gift), eventName, eventDate,
 //            linkEvent: bool, useEventDate: bool,
 //            rows: { "<sheet>:<line>": "gift" | "pledge" | "skip" } }
-export function understand({ sheets = [], fileName = "", today, overrides = {}, answers = {}, ownPhones = [] } = {}) {
+export function understand({ sheets = [], fileName = "", today, overrides = {}, answers = {}, ownPhones = [], ownDates = [] } = {}) {
   const T = today || new Date().toISOString().slice(0, 10);
   const all = [], notes = [], localeAsks = [];
   for (const sh of sheets) {
@@ -96,7 +96,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     notes.push(...f.notes);
   }
   const tables = all.map(t => {
-    const auto = mapColumns(t, { today: T });
+    const auto = mapColumns(t, { today: T, ownDates });
     // IMPORT-5: another system's known export places its own columns; her answers still win
     const shape = shapeOfTable(t.header, dataRows(t).map(b => b.raw || b.cells));
     if (shape) applyShape(t, auto, shape);

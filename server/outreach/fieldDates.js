@@ -14,10 +14,12 @@
 //
 // The rule itself is shared/fieldDate.js. Values are text and old files left
 // words in them, so SQL only ever compares them as text and never casts one.
+// The people come from Core (server/core/ownDates.js) and the journeys' own rows
+// from Programs through it.
 "use strict";
 const crypto = require("crypto");
 const TL = require("../donors/timelineLine");
-const FDS = require("../shared/fieldDateStart");
+const OD = require("../core/ownDates");
 const { withPersonLock } = require("../shared/personLock");
 
 const SKIP_KEEP = new Set(["already_in_a_journey", "already_in_this_journey", "do_not_contact", "deceased", "do_not_solicit"]);
@@ -25,24 +27,20 @@ const SKIP_KEEP = new Set(["already_in_a_journey", "already_in_this_journey", "d
 function make(ctx) {
   const { GR, JOURNEY_ACTOR, advanceCultivationPlan, audienceClauses, journeyMod, maybeStartJourney, query, run } = ctx;
   const mod = () => import("../../shared/fieldDate.js");
+  const JR = OD.journeys();
 
   // t: a journey row, saved or as it stands in the builder. `only`: some people.
   async function people(orgId, t, today, { only = null } = {}) {
     const FD = await mod();
     const J = await journeyMod();
     const s = FD.fieldDateSettings(t.trigger_filters);
-    const field = await FDS.fieldOf(query, orgId, s.fieldId);
+    const field = await OD.fieldOf(query, orgId, s.fieldId);
     const out = { field, settings: s, coming: [], leftOut: Object.fromEntries(FD.LEFT_OUT.map(k => [k, []])) };
     if (!field || field.archived_at || (only && !only.length)) return out;
 
     const audience = t.audience || {};
     const a = audienceClauses(audience, "d");
-    let rows = await query(
-      `SELECT d.id, d.name, d.deceased, d.do_not_contact, d.do_not_solicit, d.custom_fields->>(?::text) AS value
-         FROM donors d
-        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.is_sample IS NOT TRUE
-          AND btrim(COALESCE(d.custom_fields->>(?::text), '')) <> ''${only ? " AND d.id = ANY(?::text[])" : ""}${a.sql}
-        ORDER BY d.name, d.id`, [field.key, orgId, field.key, ...(only ? [only] : []), ...a.params]);
+    let rows = await OD.peopleWith(query, orgId, field.key, { only, where: a });
     if (audience.groupId && rows.length) {
       const g = await GR.groupById(orgId, audience.groupId);
       const inIt = new Set(g ? await GR.memberIds(orgId, g) : []);
@@ -50,11 +48,7 @@ function make(ctx) {
     }
     if (!rows.length) return out;
 
-    const plans = await query(
-      `SELECT p.donor_id, p.template_id, p.template_name, p.priority, p.status, p.trigger_event, p.field_date, COALESCE(x.exclusive, false) AS exclusive
-         FROM cultivation_plans p LEFT JOIN cultivation_templates x ON x.id=p.template_id AND x.org_id=p.org_id
-        WHERE p.org_id=? AND (p.template_id=? OR p.status='active')${only ? " AND p.donor_id = ANY(?::text[])" : ""}`,
-      [orgId, t.id || "", ...(only ? [only] : [])]);
+    const plans = await JR.plansBeside(query, orgId, t.id, only);
     const byDonor = new Map();
     for (const p of plans) (byDonor.get(p.donor_id) || byDonor.set(p.donor_id, []).get(p.donor_id)).push(p);
     const asks = J.journeyAsks(t.steps || []);
@@ -83,9 +77,7 @@ function make(ctx) {
     return out;
   }
 
-  const templateRow = async (orgId, id) => (await query(`SELECT * FROM cultivation_templates WHERE id=? AND org_id=? AND archived_at IS NULL`, [id, orgId]))[0] || null;
-  const running = orgId => query(`SELECT * FROM cultivation_templates WHERE org_id=? AND trigger_key='field_date'
-                                     AND journey_enabled=true AND archived_at IS NULL ORDER BY priority DESC, id`, [orgId]);
+  const templateRow = (orgId, id) => JR.templateRow(query, orgId, id);
 
   // Will a new one really start for them? Asked of the same people() the card
   // reads, so the timeline never promises somebody a start they won't get.
@@ -101,37 +93,28 @@ function make(ctx) {
   // One running reminder whose date is no longer the one it was for.
   async function letGo(orgId, p, today) {
     const FD = await mod();
-    const [now] = await query("SELECT status, trigger_event FROM cultivation_plans WHERE id=? AND org_id=?", [p.id, orgId]);
+    const now = await JR.asItIs(query, orgId, p.id);
     if (!now || now.trigger_event !== p.trigger_event || now.status !== p.status) return false;   // somebody else got here first
-    const steps = await query("SELECT id, seq, step_type, label, due_date, status, thread_id FROM cultivation_plan_steps WHERE org_id=? AND plan_id=? ORDER BY seq", [orgId, p.id]);
+    const steps = await JR.stepsOf(query, orgId, p.id);
     const left = steps.filter(s => s.status === "open" || s.status === "pending");
     const done = steps.filter(s => s.status === "done").pop() || null;
-    // The date it held is free again: a visit moved to the 26th and back to the
-    // 12th still reminds somebody. The plan keeps what it was for in field_date.
-    const { changes } = await run(
-      `UPDATE cultivation_plans SET trigger_event = COALESCE(trigger_event, 'field_date:by-hand') || ':moved:' || id
-              ${p.status === "active" ? ", status='abandoned', closed_at=NOW(), end_reason='date_changed'" : ""}
-        WHERE id=? AND org_id=? AND status=? AND trigger_event IS NOT DISTINCT FROM ?::text`, [p.id, orgId, p.status, p.trigger_event]);
-    if (!changes) return false;
+    if (!(await JR.letGo(run, orgId, p))) return false;
     // Finished some time ago, for a date already gone by: nothing to say.
     if (p.status !== "active" && !(p.status === "done" && done && String(p.field_date.date) >= today)) return false;
 
     if (left.length) {
       const threads = left.map(s => s.thread_id).filter(Boolean), ids = left.map(s => s.id);
       if (threads.length) await run("DELETE FROM threads WHERE org_id=? AND id = ANY(?::text[]) AND closed_at IS NULL", [orgId, threads]);
-      await run(`UPDATE milestone_drafts SET status='archived', archived_at=NOW(), archived_by=?, archived_by_name=?
-                  WHERE org_id=? AND milestone_key = ANY(?::text[]) AND status='pending_review'`,
-        [JOURNEY_ACTOR.id, JOURNEY_ACTOR.name, orgId, ids.map(id => `journey-step:${id}`)]);
+      await JR.putDraftsAway(run, orgId, ids, JOURNEY_ACTOR);
     }
     const n = await next(orgId, p, p.now_value, today);
     const line = FD.changedLine({ name: p.donor_name, label: p.label, next: n.window, restart: n.restart, journeyOn: n.on, today,
       done: done ? { word: FD.stepWord(done), dueDate: done.due_date } : null, open: left.length ? left[0].due_date : null });
     if (left.length) {
       const why = line.split(". ")[0].replace(/\.?$/, ".");
-      await run(`UPDATE cultivation_plan_steps SET status='skipped', closed_at=NOW(), closed_by=?, closed_by_name=?, skip_reason=?, thread_id=NULL
-                  WHERE org_id=? AND id = ANY(?::text[])`, [JOURNEY_ACTOR.id, JOURNEY_ACTOR.name, why, orgId, left.map(s => s.id)]);
+      await JR.skipSteps(run, orgId, left.map(s => s.id), JOURNEY_ACTOR, why);
     }
-    if (p.status === "active") await run("UPDATE cultivation_plans SET replaced_reason=? WHERE id=? AND org_id=?", [line, p.id, orgId]);
+    if (p.status === "active") await JR.sayWhy(run, orgId, p.id, line);
     await TL.timelineLine({ orgId, donorId: p.donor_id, note: line, date: today, actorId: JOURNEY_ACTOR.id, actorName: JOURNEY_ACTOR.name,
       key: `field-date:${p.id}`, metadata: { via: "field_date_changed", plan_id: p.id } });
     await advanceCultivationPlan(orgId, p.donor_id, { actorId: JOURNEY_ACTOR.id, actorName: JOURNEY_ACTOR.name, today });
@@ -140,17 +123,14 @@ function make(ctx) {
 
   async function follow(orgId, today, { donorId = null } = {}) {
     // An archived field is skipped: its dates are kept, and people keep the steps they have.
-    const same = col => `CASE WHEN p.field_date->>'every' = 'year' THEN RIGHT(btrim(COALESCE(${col}, '')), 5) ELSE btrim(COALESCE(${col}, '')) END`;
-    const moved = await query(
-      `SELECT p.id, p.donor_id, p.template_id, p.status, p.trigger_event, p.field_date, f.label,
-              d.name AS donor_name, d.custom_fields->>f.key AS now_value
-         FROM cultivation_plans p
-         JOIN custom_field_defs f ON f.id = p.field_date->>'fieldId' AND f.org_id = p.org_id AND f.archived_at IS NULL
-         JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
-        WHERE p.org_id=? AND p.field_date IS NOT NULL
-          AND (p.status = 'active' OR p.trigger_event NOT LIKE '%:moved:%')
-          AND ${same("d.custom_fields->>f.key")} IS DISTINCT FROM ${same("p.field_date->>'value'")}${donorId ? " AND p.donor_id=?" : ""}
-        ORDER BY p.applied_on, p.id`, [orgId, ...(donorId ? [donorId] : [])]);
+    const fields = new Map((await OD.liveFields(query, orgId)).map(x => [x.id, x]));
+    const held = (await JR.holding(query, orgId, donorId)).filter(p => fields.has(p.field_date.fieldId));
+    const who = await OD.valuesOf(query, orgId, [...new Set(held.map(p => p.donor_id))]);
+    const same = (v, every) => { const s = String(v == null ? "" : v).trim(); return every === "year" ? s.slice(-5) : s; };
+    const moved = held.filter(p => who.has(p.donor_id)).map(p => {
+      const d = who.get(p.donor_id), x = fields.get(p.field_date.fieldId);
+      return { ...p, label: x.label, donor_name: d.name, now_value: (d.custom_fields || {})[x.key] };
+    }).filter(p => same(p.now_value, p.field_date.every) !== same(p.field_date.value, p.field_date.every));
     let n = 0;
     for (const p of moved) {
       try { if (await withPersonLock("journey", orgId, p.donor_id, () => letGo(orgId, p, today))) n++; }
@@ -188,14 +168,14 @@ function make(ctx) {
   async function runFieldDates(orgId, today, opts = {}) {
     await follow(orgId, today, opts);
     let fired = 0;
-    for (const t of await running(orgId)) fired += await start(orgId, t, today, opts);
+    for (const t of await JR.running(query, orgId)) fired += await start(orgId, t, today, opts);
     return fired;
   }
 
   // An import wrote these people's dates: how many of them start today, for its own summary.
   async function importNotice(orgId, donorIds, today) {
     const out = new Map();
-    for (const t of await running(orgId)) {
+    for (const t of await JR.running(query, orgId)) {
       const p = await people(orgId, t, today, { only: donorIds });
       const n = p.coming.filter(r => r.state === "due").length;
       if (!n) continue;
@@ -205,12 +185,10 @@ function make(ctx) {
     return [...out.values()];
   }
 
-  // The journeys that start from a field, for the question Settings asks first.
-  const journeysUsing = (db, orgId, fieldId) => db(
-    `SELECT id, name, journey_enabled AS on FROM cultivation_templates
-      WHERE org_id=? AND archived_at IS NULL AND trigger_key='field_date' AND trigger_filters->>'fieldId'=? ORDER BY name, id`, [orgId, String(fieldId)]);
+  const journeysUsing = (db, orgId, fieldId) => JR.using(db, orgId, fieldId);
+  const turnOff = (dbRun, orgId, ids) => JR.turnOff(dbRun, orgId, ids);
 
-  return { follow, importNotice, journeysUsing, people, runFieldDates, templateRow };
+  return { follow, importNotice, journeysUsing, people, runFieldDates, templateRow, turnOff };
 }
 
 module.exports = { make };

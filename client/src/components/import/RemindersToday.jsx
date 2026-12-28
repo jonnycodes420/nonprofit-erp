@@ -2,7 +2,7 @@
 // a pledge visit in the next 7 days, so their reminders start today." One line for
 // each reminder the file's people start today; nothing when it started none.
 import { T } from "../shared";
-import { importLine } from "../../../../shared/fieldDate.js";
+import { importLine } from "../../../../shared/ownFieldWords.js";
 
 // A big file goes up in parts, so the same reminder comes back once per part.
 export function addReminders(list, more) {

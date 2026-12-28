@@ -38,12 +38,12 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
     `SELECT DISTINCT org_id FROM cultivation_templates
       WHERE journey_enabled=true AND archived_at IS NULL
         AND trigger_key = ANY(?::text[])
-        ${onlyOrgId ? "AND org_id = ?" : "AND org_id = ANY(?::text[])"}
-     UNION SELECT org_id FROM cultivation_plans WHERE status='active' AND field_date IS NOT NULL   -- FIX-116: a paused one's date can still move
         ${onlyOrgId ? "AND org_id = ?" : "AND org_id = ANY(?::text[])"}`,   // SCALE-5: the hourly pass, live orgs only
-    [["joined_group", "giving_anniversary", "birthday", "yearly_date", "field_date", ...(await journeyMod()).SWEEP_TRIGGER_KEYS], which, which]);
+    [["joined_group", "giving_anniversary", "birthday", "yearly_date", "field_date", ...(await journeyMod()).SWEEP_TRIGGER_KEYS], which]);
+  // FIX-116: and those with a reminder still running from a paused journey, whose date can still move.
+  const due = new Set([...orgs.map(o => o.org_id), ...(await require("../core/ownDates").journeys().orgsRunning(query, [].concat(which)))]);
   let fired = 0;
-  for (const { org_id: orgId } of orgs) {
+  for (const orgId of due) {
     try {
       // FLAKE-2: one sweep of an org at a time. The hourly job and a person's
       // run of the sweep at the same moment both found a person due and both

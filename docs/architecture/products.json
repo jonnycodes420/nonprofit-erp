@@ -451,6 +451,7 @@
       "shared/nearNames.js",
       "shared/noteLimit.js",
       "shared/numberCensus.js",
+      "shared/ownFieldWords.js",
       "shared/oauth.js",
       "shared/package.json",
       "shared/pageLayers.js",

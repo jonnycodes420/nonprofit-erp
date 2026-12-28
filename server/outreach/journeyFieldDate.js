@@ -5,7 +5,7 @@
 // behind their counts are one answer (`card`), made from fieldDates.people(),
 // the same read the sweep starts people from. The words are shared/fieldDate.js.
 "use strict";
-const FDS = require("../shared/fieldDateStart");
+const OD = require("../core/ownDates");
 const SHOW = 6;          // names on the card; "See all 41" opens the rest
 const SWEEP_WAIT_MS = 6000;
 
@@ -20,7 +20,7 @@ function make({ query, fieldDates, runJourneySweep }) {
     if (!isIt(v)) return null;
     const FD = await mod();
     const id = (v.triggerFilters || {}).fieldId;
-    const f = await FDS.fieldOf(query, orgId, id);
+    const f = await OD.fieldOf(query, orgId, id);
     if (!f) return { error: "field_not_found", message: "That is not a date you keep about your people." };
     const same = isIt(cur) && (cur.trigger_filters || {}).fieldId === id;
     return f.archived_at && !same ? { error: "field_archived", message: FD.archivedRefusal(f.label) } : null;
@@ -28,7 +28,7 @@ function make({ query, fieldDates, runJourneySweep }) {
   async function cannotRun(orgId, v) {
     if (!isIt(v)) return null;
     const FD = await mod();
-    const f = await FDS.fieldOf(query, orgId, (v.triggerFilters || {}).fieldId);
+    const f = await OD.fieldOf(query, orgId, (v.triggerFilters || {}).fieldId);
     return f && !f.archived_at ? null : { error: "field_archived", message: f ? FD.archivedRefusal(f.label) : "Pick the date it starts from." };
   }
   // A journey whose step sends itself can't be moved onto this trigger.
@@ -41,7 +41,7 @@ function make({ query, fieldDates, runJourneySweep }) {
   // For the builder: the dates she keeps, and each journey's own date in words.
   async function forList(orgId, templates) {
     const FD = await mod();
-    const defs = await query(`SELECT id, label, archived_at FROM custom_field_defs WHERE org_id=? AND entity='donor' AND type='date' ORDER BY position, label`, [orgId]);
+    const defs = await OD.allFields(query, orgId);
     const byId = new Map(defs.map(d => [d.id, d]));
     const of = t => {
       if (!isIt(t)) return null;

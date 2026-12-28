@@ -307,6 +307,16 @@
    "id": "help:journeys:3",
    "source": "help",
    "title": "Journeys",
+   "heading": "Start from a date you keep",
+   "link": "/help/journeys",
+   "route": "/app/journeys",
+   "screen": "journeys",
+   "text": "If you keep a date about your people, such as a pledge visit or a wedding anniversary, a journey can remind you before it.\n1. Under \"When it starts\", choose \"A date you keep about them\". If you keep no dates yet, click \"Add a date\", which opens Settings and brings you back.\n2. Choose \"Which date\", how many days before to start, and \"How often\": once for that date, or every year.\n3. Click \"Save the journey\". The card under the live preview lists who starts today and who comes next. Dates that have passed start nothing.\n4. Click \"Turn it on\". If somebody's date changes later, their reminder moves with it, and their timeline says why. If the date is cleared, the reminder stops."
+  },
+  {
+   "id": "help:journeys:4",
+   "source": "help",
+   "title": "Journeys",
    "heading": "Edit the steps",
    "link": "/help/journeys",
    "route": "/app/journeys",
@@ -314,7 +324,7 @@
    "text": "1. Open the journey and click a step.\n2. Set \"What happens\", \"What kind of step\", \"When\" and \"Whose step it is\".\n3. Choose \"Draft in your voice\" if you want Steward to prepare words for you, and add \"A note for whoever does it\".\n4. Use \"Add one after\" or \"Add a step before\" to build it out.\n5. Click \"Save the journey\", then choose who the change applies to."
   },
   {
-   "id": "help:journeys:4",
+   "id": "help:journeys:5",
    "source": "help",
    "title": "Journeys",
    "heading": "Turn it on",
@@ -1151,7 +1161,7 @@
    "link": "/help/settings-customization-words",
    "route": "/app/settings?section=customization",
    "screen": "settings:customization",
-   "text": "Click \"Archive\". Fields are never deleted, so the values already stored are kept. Open \"Archived\" and click \"Restore\" to bring one back.\nIf some stored values do not fit their field's type, a card lists them with a \"Fix\" button for each."
+   "text": "Click \"Archive\". Fields are never deleted, so the values already stored are kept. Open \"Archived\" and click \"Restore\" to bring one back.\nIf a journey starts from a date you archive, Steward names the journey and asks first. Say yes and the journey is turned off. Restoring the date does not turn it back on.\nIf some stored values do not fit their field's type, a card lists them with a \"Fix\" button for each."
   },
   {
    "id": "help:settings-customization-words:3",
