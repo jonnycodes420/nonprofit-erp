@@ -190,7 +190,7 @@ const clean = d => d.id !== "none" && ![...Object.keys(MARKS), "is_client", "ema
   const MOVED = [["Moved Same", "m1@fix104.test"], ["Moved New Row", "m2@fix104.test"], ["Moved Never Asked", "m3@fix104.test"], ["Moved By Merge", "m4@fix104.test"]], to = e => e.replace("@", "new@");
   const m1 = await sheet("moved.csv", [...HEAD, OUT], MOVED.map(x => [...x, "Yes"])), mv = await Promise.all(MOVED.map(([, e]) => one(e)));
   const press = async email => { const t = Buffer.from(JSON.stringify({ email, orgId: ORG, source: "campaign" })).toString("base64url");
-    return (await fetch(`${BASE}/unsubscribe?token=${t}.${require("crypto").createHmac("sha256", process.env.JWT_SECRET).update(t).digest("base64url")}`, { method: "POST" })).status; };
+    return (await fetch(`${BASE}/unsubscribe?token=${t}.${require("crypto").createHmac("sha256", process.env.JWT_SECRET || "local-test-secret").update(t).digest("base64url")}`, { method: "POST" })).status; };
   const pressed = [await press(MOVED[0][1]), await press(MOVED[1][1])];
   await person("d104_mm", "Moved By Merge", "m4old@fix104.test"); pressed.push(await press("m4old@fix104.test"));
   const mm = await api("POST", "/data-health/merge", tok, { keptId: mv[3].id, mergedId: "d104_mm" });
