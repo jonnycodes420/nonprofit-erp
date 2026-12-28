@@ -14,35 +14,49 @@
 // wasn't there when she said No (a Give button added later) asks the question again. A Yes stands.
 // Pure: no clock, no database, no AI. The editor, the count and every send read this one list.
 
-import { isLockedBlock } from "./emailLayers.js";
+import { isLockedBlock } from "./lockedBlock.js";
 
 // ── A WAY TO GIVE ───────────────────────────────────────────────────────────
 // Steward's own pages (/give/<org>, a page, a fundraiser's page, a form on her site), a give page on
 // any site, and the giving sites a small nonprofit uses.
-const GIVE_PATH = /\/(?:give|donate|giving|donations?|ways-to-give|embed)(?=[/?#]|$)/i;
-const GIVE_HOST = /^(?:give|giving|donate|donations?)\.|(?:^|\.)(?:paypal\.me|donorbox\.org|givebutter\.com|gofundme\.com|every\.org|zeffy\.com|classy\.org|actblue\.com|justgiving\.com|givelively\.org|networkforgood\.(?:com|org)|mightycause\.com|venmo\.com|cash\.app|donate\.stripe\.com|buy\.stripe\.com)$/i;
+const GIVE_WORD = "(?:give|giving|donat(?:e|ing|ions?)|contribut(?:e|ions?)|pledge)";
+const PAGE_NAME = [`${GIVE_WORD}(?:[-_]?(?:now|today|online|here|page|form|monthly|us|once))?`, `(?:online|monthly|recurring|planned|legacy|annual|year-end|ways?[-_]to|how[-_]to|click[-_]to)[-_]?${GIVE_WORD}`,
+  "make[-_](?:a|your)[-_](?:[a-z]+[-_])?(?:gift|donation|contribution|pledge)", "(?:make-a|your|send-a)-(?:gift|donation)", "support[-_]?us", "support[-_]our[-_]work", "donor[-_]form"].join("|");
+// The page's own name says it: a part of the path, an anchor, or ?donate=1.
+const GIVE_PATH = new RegExp(`[/#](?:${PAGE_NAME})(?:[.](?:html?|php|aspx?))?(?=[/?#]|$)|[?&](?:donate|donation|give)=(?!0|false|no)`, "i");
+const GIVE_HOST = new RegExp("^(?:give|giving|donate|donations?)[.]|(?:^|[.])(?:" + ["paypal.me", "donorbox.org", "givebutter.com", "gofundme.com", "gofund.me", "every.org", "zeffy.com", "classy.org", "actblue.com",
+  "justgiving.com", "givelively.org", "networkforgood.com", "networkforgood.org", "mightycause.com", "venmo.com", "cash.app", "donate.stripe.com", "buy.stripe.com", "pledge.to", "donorperfect.net", "bloomerang.co",
+  "qgiv.com", "kindful.com", "lglforms.com", "etapestry.com", "givesmart.com", "betterworld.org", "givecloud.co", "funraise.org", "fundraiseup.com", "donately.com", "harnessgiving.org", "pushpay.com", "tithe.ly",
+  "salsalabs.org"].map(h => h.replace(/[.]/g, "[.]")).join("|") + ")$", "i");
+const PAYPAL_GIVE = /^[/](?:ncp[/]payment|fundraiser|paypalme|donate)(?=[/?#]|$)|[?&]hosted_button_id=/i;
+const OWN_HOST = /(?:^|[.])stewardapp[.]dev$|[.]up[.]railway[.]app$|^localhost$/i;   // a giving form framed on her own site: /embed
 const GIVE_FIELD = /\{\{\s*give_link\s*\}\}/i;
 export function isGivingLink(url) {
   const u = String(url || "").trim();
   if (GIVE_FIELD.test(u)) return true;
-  const m = /^(?:https?:)?(?:\/\/)?([^/?#\s]+)([^\s]*)$/i.exec(u);
+  const m = /^(?:https?:)?(?:[/][/])?([^/?#\s]+)([^\s]*)$/i.exec(u);
   if (!m) return false;
-  return GIVE_HOST.test(m[1].replace(/^www\./i, "").replace(/:\d+$/, "")) || GIVE_PATH.test(m[2]) || /[?&]hosted_button_id=/.test(m[2]);
+  const host = m[1].replace(/^www[.]/i, "").replace(/:\d+$/, ""), rest = m[2];
+  return GIVE_HOST.test(host) || GIVE_PATH.test(rest) || PAYPAL_GIVE.test(rest) && /(?:^|[.])paypal[.]com$/i.test(host) || (OWN_HOST.test(host) && /^[/]embed(?=[/?#]|$)/i.test(rest));
 }
-const LINK_IN_WORDS = /(?:https?:\/\/|www\.)[^\s"'<>)\]]+|\b[a-z0-9-]+(?:\.[a-z0-9-]+)+\/[^\s"'<>)\]]*|\b(?:paypal\.me|cash\.app)\b[^\s"'<>)\]]*/gi;
+const LINK_IN_WORDS = /(?:https?:\/\/|www\.)[^\s"'<>)\]]+|\b[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,6}\/[^\s"'<>)\]]*|\b(?:paypal\.me|cash\.app)\b[^\s"'<>)\]]*/gi;
 
 // ── A SENTENCE ASKING FOR A GIFT ────────────────────────────────────────────
 const GIVE = "(?:give|(?<!your )giving|donate|donating|contribute|contributing|chip(?:ping)? in|pitch(?:ing)? in|pledge)";
 const GIFT = "(?:gift|gifts|donation|donations|contribution|contributions|pledge)";
 const YOU = "(?:would|will|can|could|won't|may|might|do|if) (?:you|we|i)";
 const START = "(?:^|[:;] )(?:(?:so|and|or|please|just|simply|today|now|then|you can(?: also)?|you may|you could|click(?: here)? to|tap(?: here)? to|don't forget to|remember to) )*";
+const TUESDAY = "giving tuesday";
 const HANDS = "(?:set up|clean up|paint|spread the word)";   // help with something that isn't money
 const ASKING = [
   new RegExp(`\\b${YOU}\\b.*\\b${GIVE}\\b`),                                   // would you chip in, if you are able to give
-  new RegExp(`${START}(?:give|donate|contribute|chip in|pitch in)\\b`),
+  new RegExp(`${START}(?:give|donate|contribute|chip in|pitch in|pledge (?:your|a|an|now|today|to|\\$\\d))(?!\\w)`),
+  new RegExp(`${START}(?:adopt|feed|sponsor|send|outfit|house|clothe|buy) (?!.*\\btickets?\\b)(?:.{1,40} )?for (?:just |only )?\\$\\d`),
+  new RegExp(`${START}buy (?:a|an|your) (?:[\\w-]+ )?(?:brick|paver|tile|leaf)\\b`),
+  new RegExp(`${START}(?:invest in|stand with|partner with) (?!yourself|yourselves)(?:us|our|the|a|x|these|every|local|kids|children|students|families)\\b`),
   new RegExp(`${START}(?:support|fund|sponsor) (?:us|our|the|a|an|this|these|x|every|local)\\b`),
   new RegExp(`${START}make a difference\\b`),
-  new RegExp(`${START}help (?!yourself|wanted|desk|is |with |(?:.* )?${HANDS}\\b)(?:us |me |them )?\\w`),
+  new RegExp(`${START}help (?!yourself|wanted|desk|cent(?:er|re)|line|page|topics|is |with |(?:.* )?${HANDS}\\b)(?:us |me |them )?\\w`),
   /\bplease (?:\w+ ){0,2}(?:support|supporting|help)\b/,
   new RegExp(`\\bplease (?:\\w+ ){0,3}${GIVE}\\b`),
   new RegExp(`\\b${GIVE} (?:online|now|today|here|by (?:mail|phone|check|text)|what you can|once more|again|monthly|before|securely)\\b`),
@@ -53,7 +67,7 @@ const ASKING = [
   new RegExp(`(?:\\bwould|'d) (?:[\\w-]+ ){0,4}(?:grateful for|thankful for|love|appreciate|welcome) (?:your|a|any) (?:[\\w-]+ ){0,3}(?:${GIFT}|support)\\b`),
   /\bjoin (?:us|me) in (?:reaching|raising|supporting|giving|funding|meeting)\b|\bjoin (?:our|the) (?:[\w-]+ ){0,2}giving\b/,
   /\b(?:donations|contributions) (?:are|can|may|of|will|help|support|make)\b|\bgifts (?:are|can be|may be|of) (?:[\w-]+ )?(?:welcome|needed|appreciated|tax|sent|made|matched|any|all|every)\b/,
-  /\b(?:every|each) (?:dollar|cent|penny|bit helps)\b|\b(?:spare|send|mail|bring|give) \$\d|\$\d[\d,.]* (?:short|away|to go|left)\b/,
+  /\b(?:every|each) (?:bit helps|(?:dollar|cent|penny)(?! (?:(?:that )?(?:you|we|they|donors) (?:gave|give last|donated|raised|sent|spent)|you've given|was|were|went|has|raised (?:was|went)|spent)\b))\b|\b(?:spare|send|mail|bring|give) \$\d|\$\d[\d,.]* (?:short|away|to go|left)\b/,
   /\byour (?:generosity|support|help) (?:(?:today|now) \w+|(?:will|can|could|would) )/,
   new RegExp(`\\bwith your (?:[\\w-]+ )?(?:help|support|${GIFT}),? (?:we|x) (?:can|could|will|would|'ll)\\b`),
   /\bgiving (?:tuesday|day) (?:is|starts|begins|ends|has begun)\b/,
@@ -62,18 +76,34 @@ const ASKING = [
   /\b(?:would|will|can|could|won't) you (?:please )?(?:support|stand with|sponsor|fund|join us in (?:supporting|funding))\b/,
   new RegExp(`\\b(?:would|will|can|could|won't) you (?:please |consider )?help\\b(?!.*\\b${HANDS}\\b)`),
   /\byou (?:to |can |could |will )?help (?:us|me|them|x) (?:to )?(?:reach|meet|hit|raise|match|close the gap|fund|finish|cover|beat)\b/,
-  /\bcloser to (?:my|our|the) goal\b/,
-  /\bcount on (?:you|your (?:support|help|gift))\b/,
+  /\bcloser to (?:my|our|the) goal\b|\b(?:let's|can|will|please) (?:\w+ ){0,2}reach (?:our|the|this|my) goal\b/,
+  /\b(?:halfway|half way|\d+ ?%|percent|almost|nearly|close) (?:of the way )?(?:to|toward|towards|at) (?:our|the|my|a) (?:[\w$,.-]+ ){0,3}goal\b/,
+  /\bcount on (?:you|your (?:support|help|gift))\b|(?:'re|'m|\bare|\bam|\bis) counting on (?:you|your)\b/,
+  /\b(?:can't|cannot|can not) (?:\w+ ){0,3}without (?:you|your)\b|\bwe need you\b(?! to know)/,
+  /\byour support (?:makes(?! possible)|keeps|helps|funds|provides|feeds)\b|\bbe part of the (?:match|campaign)\b/,
+  /\btext \w+ to \d{5,6}\b|\bvenmo\b/,
+  /\bfor (?:just |only |as little as |less than )?\$\d[\d,.]*(?: (?:a|per|each) (?:day|week|month|year))?,? (?:you|your)\b|\$\d[\d,.]* ?= ?\w/,
+  new RegExp(`\\b${YOU}\\b.*\\bhelp(?: us| out| me)?(?: [\\w-]+){0,2} with \\$\\d`),
+  /\bno (?:gift|donation|amount|contribution) (?:is |was )?(?:ever )?too (?:small|big|large)\b|\bleave (?:a|your) (?:[\w-]+ )?(?:gift|bequest|legacy)\b/,
+  new RegExp(`\\b(?:choose|pick|support|join|remember|think of|consider|help) .*\\b${TUESDAY}\\b|\\b${TUESDAY}\\b.*\\b(?:choose|pick|support|remember|think of|consider|help)\\b`),
+  /\bremember (?:us|me|x|(?:our|the) \w+) (?:in your (?:[\w-]+ )?giving|at year[- ]end)\b/,
+  new RegExp(`\\b${YOU} (?:please |kindly |consider |also ){0,3}renew(?:ing)?\\b|^renew (?:now|today|here|online)\\b`),
+  /\b(?:honou?red|grateful|glad|thrilled|proud|love) to have your (?:[\w-]+ )?(?:support|gift|help|donation)\b/,
+  /\bjoin (?:our|the|my) (?:[\w'-]+ ){0,2}?(?:sustain(?:er|ing)|giver|donor|giving|legacy|founder|patron|benefactor|match)(?:s|'s|s')?\b/,
+  /\b(?:consider|by) becoming (?:a|an|our) (?:[\w-]+ ){0,2}(?:donor|giver|supporter|sustainer|sponsor|member)\b/,
+  /\bneed (?:\d[\d,]*|a few|just \w+|\w+) (?:more )?(?:donors|people to give|gifts|donations)\b/,
+  /\bclick (?:\w+ ){0,4}to help\b|\bset up a (?:gift|donation)\b/,
+  /^yes,? (?:please,? )?(?:i|we)(?:'ll| will| want to|'d like to) (?:give|help|donate|support|pledge|chip in|match|renew)\b/,
   /\bwe (?:still |really |also )?need your (?:(?:continued|financial) )?(?:support|gift|help|donation)\b|\bwe need (?:to raise|donations|donors|funds)\b/,
   /\b(?:mail|send|write|drop off|bring) (?:us |in )?(?:a|your) (?:check|cheque|gift|donation)\b|\b(?:checks?|cheques?) (?:can be|may be|payable|made (?:out|payable))\b/,
-  /\b(?:are|am|is|to|still|be|been) (?:raise|raising|fundraising)\b|\braising (?:money|funds)\b|\bfundraising for\b/,
-  new RegExp(`\\b(?:a|an|any|each|every|one|your) (?:[\\w'-]+ ){0,3}?${GIFT}(?:,? of any size,?|,[^,]{1,30},| of \\$[\\d,.]+| (?:before|by) [\\w ]{0,20}?)?,? (?:today|now|will|would|could|can|helps|goes|counts|makes|doubles|lets|gets|feeds|provides|keeps|supports|funds|changes|saves|builds|matters|is (?:tax|matched|welcome|put to work))\\b`),
+  /\b(?:are|am|is|still|be|been) fundraising\b|\bfundraising for\b|\b(?:to raise|raising) (?:[\w-]+ ){0,3}(?:\$\d|money|funds|dollars|enough)/,
+  new RegExp(`\\b(?:a|an|any|each|every|one|your) (?:[\\w'-]+ ){0,3}?${GIFT}(?:,? of any size,?|,[^,]{1,30},| of \\$[\\d,.]+| (?:before|by) [\\w ]{0,20}?)?,? (?:today|now|will|would|could|can|helps|goes|counts|matters|makes(?! possible)|doubles|lets|gets|feeds|provides|keeps|supports|funds|changes|saves|builds|matters|is (?:tax|matched|welcome|put to work))\\b`),
   /\bany amount\b|\bwhatever you can (?:give|do|spare|afford)\b/,
-  /\b(?:doubl|tripl|match)(?:e|ing|ed) (?:your|every|each|all|the) (?:gift|gifts|donation|donations|dollar|impact|contribution)\b|\bmatching (?:gift|grant|fund)s?\b.*\b(?:until|by|before|today|your)\b|\bwill (?:be )?(?:match|doubl|tripl)ed?\b/,
+  /\b(?:(?:doubl|tripl)(?:e|ing|ed)|match(?:ing|ed)?) (?:your|every|each|all|the) (?:gift|gifts|donation|donations|dollar|impact|contribution)\b|\bmatching (?:gift|grant|fund)s?\b.*\b(?:until|by|before|today|your)\b|\bwill be (?:matched|doubled|tripled)\b|\bwill (?:match|double|triple) (?:[\w-]+ ){0,3}(?:gifts?|donations?|contributions?|dollars?|pledges?|\$)/,
   /\$\d[\d,.]*(?: (?:a|per|each) (?:month|week|day|year))? (?:will |can |could |would )?(?:feed|provide|buy|cover|pay|help|fund|give|keep|send|put)s?\b/,
   /\b(?:become|be|join (?:us )?as|sign up as) (?:a|an|our newest) (?:[\w-]+ ){0,2}(?:donor|giver|supporter|sustainer|sponsor)\b|\bsponsor (?:a|an|one) \w+/,
   new RegExp(`\\b(?:renew|increase|upgrade|start|set up|double) (?:a|your) (?:[\\w-]+ ){0,2}(?:${GIFT}|giving|support|pledge|membership)\\b`),
-  /\b(?:remember|include|name) (?:us|x) in your (?:will|estate|trust)\b|\bgift in your will\b|\bdonor[- ]advised fund\b.*\b(?:can|to|recommend)\b/,
+  /\b(?:put|remember|include|name|consider) (?:[\w-]+ ){1,4}in your (?:will|estate|trust)\b|\bgift in your will\b|\bdonor[- ]advised fund\b.*\b(?:can|to|recommend)\b/,
   /\b(?:one|an|my|our|short|small|quick|simple|big|special|last) ask\b/,
   new RegExp(`\\bwhen you (?:give|donate|make a ${GIFT})\\b`),
 ];
@@ -81,31 +111,63 @@ const ASKING = [
 const THANKS = /\bthank(?:s|ing)?(?: you)?(?: so much| very much| again| all| both)? for (?!consider|think)[^,;:]*?(?=[,;:]| and (?:would|will|can|could|please)\b|$)/g;
 const NO_ASK = /\b(?:no|not an|isn't an|without an|never an|not one) ask\b|\b(?:not|never|aren't|isn't|don't|won't|nobody is|no one is) (?:\w+ )?(?:ask|asking|need|expect|have)(?: you)?(?: (?:to (?:give|donate|contribute)|for (?:money|a gift|gifts|donations?|anything|support)))\b/g;
 // Time, a hand and a call are given too, and a toy drive takes gifts. Money said in the same sentence still counts.
-const NOT_MONEY = new RegExp(`\\b(?:give|giving|donate|donating|spare|lend|pledge|contribute)(?: up)?(?: (?:us|me|them|him|her|it|x|of))?(?: of)? (?:(?:your|some|a little|a few|more|a bit)(?: of your| more)? (?:\\w+ )?(?:time|thoughts?|feedback|advice|blood|hours?|evenings?|skills?|ideas?)|(?:an?|one|two|three|a few|a couple of|\\d+) (?:\\w+ )?(?:hours?|call|ring|hand|shout|talk|speech|tour|minutes?|afternoon|morning|evening|day|weekend|try|wave)|thanks|blood|feedback|time|way|up|(?:(?:us|me) )?your (?!(?:[\\w-]+ ){0,3}(?:gift|donation|contribution|support|pledge|share|money))\\w+)\\b`, "g");
+const NOT_MONEY = new RegExp(`\\b(?:give|giving|donate|donating|spare|lend|pledge|contribute)(?: up)?(?: (?:us|me|them|him|her|it|x|of))?(?: of)? (?:(?:your|some|a little|a few|more|a bit)(?: of your| more)? (?:\\w+ )?(?:time|thoughts?|feedback|advice|blood|hours?|evenings?|skills?|ideas?)|(?:an?|one|two|three|a few|a couple of|\\d+) (?:\\w+ )?(?:hours?|call|ring|hand|shout|talk|speech|tour|minutes?|afternoon|morning|evening|day|weekend|try|wave)|thanks|blood|feedback|time|way|up|yourself|yourselves|(?:(?:us|me) )?your (?!(?:[\\w-]+ ){0,3}(?:gift|donation|contribution|support|pledge|share|money|car|vehicle|change|stock|shares))\\w+)\\b`, "g");
+// News that is worded like an ask: help with something that isn't money, and the receipt's own tax line.
+const NEWS_HELP = /\b(?:please )?help (?:yourself|yourselves|(?:us |me |them )?(?:to )?(?:welcome|celebrate|thank|congratulate|honou?r|plan|decide|choose|name|say|cheer|improve|understand))\b/g;
+const TAX_LINE = /\byour (?:gift|donation|contribution) is (?:fully )?tax[- ]deductible\b(?: to the (?:full(?:est)? )?extent (?:allowed|permitted) by law)?/g;
+const PAID_FOR = /\b(?:is|are|was|were) (?:already |fully |now )?(?:covered|paid(?: for)?|funded)\b/;
+const A_GIFT = /\b(?:gifts?|giv(?:e|ing)|donat\w+|contribut\w+|pledge\w*|support\w*|chip|match\w*)\b|\$/;
 const GOODS = /\b(?:toy|coat|food|clothing|book|blood|supply|diaper|sock|school supplies) drive\b|\b(?:canned goods|toys|coats|clothes|clothing|blankets|groceries|blood)\b|\bgift (?:shop|basket|baskets|bag|bags|wrap|card|cards|guide|table)\b/;
 const VOLUNTEER = /\bvolunteer(?:s|ing)?\b/;
 const MONEY = /\$|\b(?:money|dollars?|funds?|cash|checks?|cheques?|financial|online|donors?)\b/;
 
 const plain = s => String(s == null ? "" : s).replace(/[\u2018\u2019\u02bc]/g, "'").replace(/[\u201c\u201d]/g, "\"").replace(/[\u00a0\u200b\u200c\ufeff]/g, " ");
-const sentencesOf = t => plain(t).split(/(?<=[.!?…])["')]*\s+|[\n\r]+/).map(s => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+// No sentence a person writes is longer than this. Text with no end to it is read in pieces that overlap, so a
+// huge body can't hold the server and an ask across a cut is still seen.
+const pieces = s => { if (s.length <= 1000) return [s]; const out = []; for (let i = 0; i < s.length; i += 850) out.push(s.slice(i, i + 1000)); return out; };
+const sentencesOf = t => plain(t).split(/(?<=[.!?…])["')]*\s+|[\n\r]+/).map(s => s.replace(/\s+/g, " ").trim()).flatMap(pieces).filter(Boolean);
 // One sentence as the list reads it: small letters, a merge field as "x", no leading marks.
 const readable = s => s.toLowerCase().replace(/\{\{[^}]*\}\}/g, "x").replace(/^[^a-z$\d]+/, "").replace(/^(?:x|dear x|friends?), /, "");
 
 export function sentenceAsks(sentence) {
-  let s = readable(plain(sentence).replace(/\s+/g, " ")).replace(THANKS, " ").replace(NO_ASK, " ").replace(NOT_MONEY, " ").replace(/\s+/g, " ").trim();
+  let s = readable(plain(sentence).replace(/\s+/g, " ")).replace(THANKS, " ").replace(NO_ASK, " ").replace(NOT_MONEY, " ").replace(TAX_LINE, " ").replace(/\s+/g, " ").trim();
+  if (!A_GIFT.test(s)) s = s.replace(NEWS_HELP, " ").replace(/\s+/g, " ").trim();
+  if (PAID_FOR.test(s) && !A_GIFT.test(s.replace(/\$/g, ""))) return false;
   if (!s || ((GOODS.test(s) || VOLUNTEER.test(s)) && !MONEY.test(s))) return false;
   s = s.replace(/^[^a-z$\d]+/, "");
   return ASKING.some(re => re.test(s));
 }
 
+// A button's few words, when it links to a page whose name says nothing. "Support" is an ask; "Support services" isn't.
+const ASK_LABEL = [
+  /^(?:support|sponsor|pledge|renew|give|donate|contribute|help|chip in)(?: (?:now|today|us|here|online|monthly|again|our work|this work|the work))?$/,
+  /^(?:i'll|i will|i want to|i'd like to|count me in to) (?:give|help|donate|support|sponsor|pledge|match|renew|chip in)\b/,
+  /^\$\d[\d,.]*\+?(?: (?:a|per) (?:month|week|day|year)| monthly)?$/,
+  /^(?:make|complete|finish|double|triple|match|send|renew|increase|start|set up) (?:my|your|a|our) (?:[\w-]+ ){0,3}(?:gift|donation|contribution|pledge|membership|giving|support)\b/,
+  /^my (?:gift|donation)$|\bdonat(?:e|ions?)\b/,
+];
+const labelAsks = label => { const l = readable(plain(label)).replace(/[^a-z\d$'+]+$/, ""); return ASK_LABEL.some(re => re.test(l)) || sentenceAsks(label); };
+
 // ── READING THE EMAIL ───────────────────────────────────────────────────────
 const ENT = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: "\"", apos: "'", "#39": "'", rsquo: "'", lsquo: "'", ldquo: "\"", rdquo: "\"", hellip: "…" };
 const decode = s => String(s).replace(/&#x([0-9a-f]+);/gi, (m, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch { return m; } })
   .replace(/&#(\d+);/g, (m, n) => { try { return String.fromCodePoint(Number(n)); } catch { return m; } }).replace(/&(\w+);/g, (m, k) => ENT[k.toLowerCase()] || m);
+// Everything between `open` and `close` taken out, walking once. One nobody closed is left in, so it is read.
+function without(h, low, open, close) {
+  let out = "", at = 0, end;
+  for (let a = low.indexOf(open); a >= 0; a = low.indexOf(open, end + close.length)) {
+    end = low.indexOf(close, a + open.length);
+    if (end < 0) break;
+    out += h.slice(at, a) + " "; at = end + close.length;
+  }
+  return out + h.slice(at);
+}
 function readHtml(html, out) {
-  const h = String(html || "").replace(/<!--[\s\S]*?-->/g, " ").replace(/<(style|script|title)\b[\s\S]*?<\/\1\s*>/gi, " ");
+  let h = String(html || "");
+  for (const [open, close] of [["<!--", "-->"], ["<style", "</style"], ["<script", "</script"], ["<title", "</title"]]) h = without(h, h.replace(/[A-Z]+/g, c => c.toLowerCase()), open, close);
   for (const m of h.matchAll(/\b(?:href|action)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) out.link(decode(m[1] ?? m[2] ?? m[3] ?? ""));
-  out.words(decode(h.replace(/<(?:br|\/p|\/div|\/tr|\/td|\/th|\/li|\/h[1-6]|\/a|p|div|li|h[1-6]|td|a)\b[^>]*>/gi, "\n").replace(/<[^>]*>/g, "")));
+  // A tag ends at the next ">" and never runs past another "<", so a broken page is one pass too.
+  out.words(decode(h.replace(new RegExp("<(?:br|[/](?:p|div|tr|td|th|li|h[1-6]|a)|p|div|li|h[1-6]|td|a)\\b[^<>]*>", "gi"), "\n").replace(/<[^<>]*>/g, "")));
 }
 
 // What the settings and the machine keep on a block, never words a person reads.
@@ -119,7 +181,7 @@ function readBlock(b, out, lockedIn = false) {
   if (b.type === "button") {
     const url = String(b.url || "").trim(), label = String(b.label || "").trim();
     const action = b.action || "readmore";
-    if (action === "give" || b.pageId || isGivingLink(url) || (action === "readmore" && (sentenceAsks(label) || /\b(?:donate|donation)\b/i.test(label))))
+    if (action === "give" || b.pageId || isGivingLink(url) || (action === "readmore" && labelAsks(label)))
       out.way("button", action === "give" && !url && !b.pageId ? "give" : b.pageId || url || label, label || "Give");
     else if (label) out.words(label);
     return;

@@ -77,11 +77,24 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     "A gift before the 31st counts for this tax year.", "If you are able to give once more before December 31, it would help.", "Double your impact today.",
     "We are trying to raise $10,000 by June.", "Become a monthly donor.", "$50 feeds a family for a week.", "Thank you for your gift, and would you consider giving again?",
     "Thank you for considering a gift this year.", "Make your check payable to Saltmarsh Arts.", "We need your support to finish the roof.", "I am writing with one ask.",
-    "Would you make a donation?", "You can give online or by mail.", "Will you help us keep the lights on?", "Remember us in your will.", "Renew your membership today."];
+    "Would you make a donation?", "You can give online or by mail.", "Will you help us keep the lights on?", "Remember us in your will.", "Renew your membership today.",
+    // the review's: common asks an earlier list missed
+    "We're counting on you.", "We are counting on your support.", "We can't do this without you.", "Pledge your support today.", "Consider becoming a monthly donor.", "Text GIVE to 41444.",
+    "For $25 you can feed a family.", "For just $1 a day, you can change a life.", "Might you be able to help with $50?", "A generous donor will match every gift up to $5,000.", "No gift is too small.",
+    "Leave a legacy gift.", "Put the garden in your will.", "Adopt a family for $75.", "We're halfway to our $10,000 goal.", "Please remember us in your year-end giving.", "This Giving Tuesday, choose us.",
+    "Remember the garden this Giving Tuesday.", "Invest in our kids.", "Would you kindly renew?", "We would be honored to have your support.", "Join the Sustainers Circle.", "Ask your employer to match your gift.",
+    "Your support makes this possible.", "Be part of the match.", "Stand with us this season.", "Partner with us financially.", "We need 40 more people to give.", "We still need 40 donors by midnight.",
+    "Buy a brick for the new garden.", "Donate your car.", "Consider us in your estate plans.", "Let's reach our goal together.", "Venmo us @saltmarsh.", "$100 = one week of camp.", "Click the button to help.",
+    "Every dollar you give now is doubled.", "Help us honor her with a gift.", "We are raising $10,000 for the roof.", "All gifts are tax-deductible."];
   const NOT = ["You give every month", "We are asking for volunteers", "Any gift you bring to the toy drive", "Thank you for your gift", "There is no ask on the night", "No ask in this one",
     "Thank you for giving.", "Your gift of $50 arrived on Tuesday.", "Can you give an hour on Saturday?", "Give us a call if you need a ride.", "The people who count on us came back.",
     "We raised $4,000 at the spring fair.", "Thank you for every month you gave.", "You chose to give your time here.", "We are not asking for money.", "Give thanks with us on Thursday.",
-    "Would you like to volunteer in May?", "Please bring a coat to the coat drive.", "The gift shop opens at noon.", "Nothing is needed from you."];
+    "Would you like to volunteer in May?", "Please bring a coat to the coat drive.", "The gift shop opens at noon.", "Nothing is needed from you.",
+    // the review's: news that read as an ask
+    "Help us welcome our new director.", "Please help us welcome our new director.", "Every dollar you gave last year went to students.", "Every dollar was spent on the students.",
+    "Your donation is tax-deductible to the extent allowed by law.", "$4,000 pays for the summer program, and it is covered.", "Help us plan: take the survey.", "Please help yourself to a program.",
+    "Give yourself a break this summer.", "We are raising the curtain on a new season.", "We are raising chickens this year.", "Because of your support, 40 kids went to camp.", "Your support made this possible.",
+    "We couldn't have done it without you.", "Thank you for becoming a monthly donor.", "Join the reading circle on Tuesday.", "Invest in yourself this winter.", "Your support means the world to us.", "Watch what your gift makes possible."];
   const missed = ASKS.filter(s => says(s) !== true), wrong = NOT.filter(s => says(s) !== false);
   ok(`§1 all ${ASKS.length} asking sentences read as an ask`, !missed.length, missed);
   ok(`§1 none of the ${NOT.length} others does`, !wrong.length, wrong);
@@ -96,6 +109,25 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     "link typed in the text": words("More at " + page), "the giving link field": words("More at {{give_link}}") };
   const unseen = Object.keys(ways).filter(k => asks({ blocks: frame(ways[k]) }) !== true);
   ok("§1 every way to give is seen, wherever it sits", !unseen.length, unseen);
+  // the review's: links on any site that say what they are, and giving systems' own forms
+  const under = (host, list) => list.map(x => host + x), other = "https://saltmarsh.example/";
+  const GIVES = [...under(other, ["donate-now", "donate.html", "donate.php", "donate-today", "donatenow", "give-today", "give.html", "make-a-gift", "make-a-donation", "donation-form", "online-giving", "support-us", "ways-to-give/stock", "#donate", "?donate=1"]),
+    ...under("https://", ["gofund.me/abc", "pledge.to/x", "www.paypal.com/ncp/payment/X", "www.paypal.com/fundraiser/charity/1", "interland3.donorperfect.net/weblink/x", "crm.bloomerang.co/HostedDonation?ApiKey=x", "secure.qgiv.com/for/x",
+      "x.kindful.com/", "secure.lglforms.com/form_engine/s/x", "app.etapestry.com/onlineforms/x", "host.nxt.blackbaud.com/donor-form/x", "fundraise.givesmart.com/f/1", "x.betterworld.org/x", "x.givecloud.co/x", "x.funraise.org/",
+      "x.harnessgiving.org/", "pushpay.com/g/x", "x.salsalabs.org/x", "www.stewardapp.dev/embed/saltmarsh/spring"])];
+  const PLAIN_LINKS = [...under(other, ["", "news/giving-back-recap", "volunteer", "events/spring?ref=mail", "support-group", "about/donors"]), "https://www.youtube.com/embed/abc", "https://www.paypal.com/us/home"];
+  const giving = u => { try { return A.isGivingLink(u); } catch { return "no reader"; } };
+  const linkMissed = GIVES.filter(u => giving(u) !== true), linkWrong = PLAIN_LINKS.filter(u => giving(u) !== false);
+  ok(`§1 all ${GIVES.length} links to a place to give are ways to give, and none of the ${PLAIN_LINKS.length} others is`, !linkMissed.length && !linkWrong.length, { linkMissed, linkWrong });
+  const button = label => asks({ blocks: frame({ type: "button", action: "readmore", label, url: "https://saltmarsh.example/x" }) });
+  const ASK_LABELS = ["Support", "Sponsor", "Pledge now", "Renew now", "Make my gift", "Complete my gift", "Double my gift", "Match my gift", "Join the match", "Yes, I'll give", "Yes, I'll help", "$50", "Buy a brick"];
+  const OTHER_LABELS = ["Help center", "Read more", "Support group times", "Get help", "Give us feedback", "Watch the video", "Support services", "Our donors", "See your impact"];
+  const labelMissed = ASK_LABELS.filter(l => button(l) !== true), labelWrong = OTHER_LABELS.filter(l => button(l) !== false);
+  ok(`§1 all ${ASK_LABELS.length} asking buttons read as an ask, whatever they link to, and none of the ${OTHER_LABELS.length} others does`, !labelMissed.length && !labelWrong.length, { labelMissed, labelWrong });
+  const t0 = performance.now();
+  for (const body of ["<".repeat(200000), "<!--".repeat(50000), "<script".repeat(30000), "href=\"".repeat(30000), "a.".repeat(100000), "would you ".repeat(20000)]) asks({ body });
+  ok("§1 a huge or broken body is read in a moment, not on the server's time", performance.now() - t0 < 3000, `${Math.round(performance.now() - t0)} ms`);
+  ok("§1 and what is after a comment nobody closed is still read", asks({ body: "<p>News</p><!-- <p><a href='https://saltmarsh.example/donate'>x</a></p>" }) === true && asks({ body: "<p>News</p><!-- <a href='https://saltmarsh.example/donate'>x</a> -->" }) === false);
   ok("§1 a hidden block and a hidden paragraph don't count", asks({ blocks: frame({ ...GIVE, hidden: true }, { type: "box", hidden: true, children: [GIVE] },
     { type: "richtext", blocks: [{ type: "p", text: "Would you chip in $25?", hidden: true }] }) }) === false);
   ok("§1 an RSVP, a volunteer button and the org's website are not ways to give", asks({ blocks: frame({ type: "button", action: "rsvp", label: "Save my place", url: "https://www.stewardapp.dev/e/spring" },
@@ -230,6 +262,23 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   const old = await make("Old plain one", undefined, three, { body: `<p>Hello {{first_name}},</p><p>The garden opens in April.</p><p><a href="${page}">Spring at the garden</a></p>` });
   const o = await send(old.id);
   ok("§7 a giving link in an old plain campaign is a way to give: two emails", o.emails === 2 && (o.rows.get(D("mara")) || {}).failure_reason === WHY, o.emails);
+
+  // ── §7c a held journey or sequence email, let go after the person was marked ──
+  await typeOn(false);
+  const heldRow = async (k, subject, kind = "sequence") => { const id = `mb_f125_${run}_${k}`; const [src] = await q(`SELECT payload FROM mail_blocked WHERE id=$1`, [benHeld.id]);
+    const p = typeof src.payload === "string" ? JSON.parse(src.payload) : src.payload;
+    await q(`INSERT INTO mail_blocked (id,org_id,donor_id,kind,what,subject,payload,dedupe_key) VALUES ($1,$2,$3,$4,$5,$6,$7,$1)`,
+      [id, ORG, D("ben"), kind, "Sequence email", subject, JSON.stringify({ ...p, to: mail("ben"), subject, html: `<p>Hello Ben,</p><p>${subject}</p>`, text: undefined })]); return id; };
+  for (const [mark, subject, word] of [["do_not_solicit", "Would you chip in $25 this spring?", /do not ask for money/], ["do_not_email", "The garden opens in April.", /unsubscribed/], ["do_not_contact", "The garden opens in April.", /do not contact/]]) {
+    const id = await heldRow(mark, subject);
+    await q(`UPDATE donors SET ${mark}=true WHERE id=$1`, [D("ben")]);
+    const f = MAIL.length, r = await api("POST", `/going-out/held/${id}/send`, tok, { confirm: true });
+    ok(`§7 a held sequence email to someone marked ${mark} since isn't sent, and says why`, r.status === 409 && word.test((r.body || {}).sentence || "") && MAIL.length === f, { status: r.status, body: r.body });
+    await q(`UPDATE donors SET ${mark}=false WHERE id=$1`, [D("ben")]);
+    const r2 = await api("POST", `/going-out/held/${id}/send`, tok, { confirm: true });
+    ok(`§7 and with the mark gone it goes, by hand`, r2.status === 200 && sentTo(mail("ben"), f) === 1, r2.body);
+  }
+  await typeOn(true);
 
   // ── §8 journeys and sequences ──────────────────────────────────────────────
   console.log("\n§8 a journey step and a sequence");

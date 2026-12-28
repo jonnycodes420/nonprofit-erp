@@ -281,14 +281,14 @@ async function sendHeld(req, heldId, donorId) {
   const payload = typeof b.payload === "string" ? JSON.parse(b.payload) : b.payload;
   const to = SEND_GATE.recipientsOf(payload)[0];
   const giveBack = () => run(`UPDATE mail_blocked SET sent_at = NULL, sent_by = NULL, sent_by_name = NULL WHERE id = ?`, [b.id]);
-  // FIX-125: a campaign email that waited is decided again now, by the send's own decision. What the
+  // FIX-125: a campaign, journey or sequence email that waited is decided again now, by the send's own decision. What the
   // person pressing Send overrides is the switch it waited on, never the donor's own marks: they
   // unsubscribed since, or they are marked do not ask for money and the email asks.
-  if (b.kind === "campaign") {
+  if (b.kind === "campaign" || b.kind === "sequence") {   // sequence: a journey step too. Receipts, reminders and card notes are never decided by a mark
     let again;
     try {
       const asks = await require("../server/outreach/heldAsks").heldAsks(query, orgId, payload);
-      again = await require("../server/boot/share").ctx.donorMailDecision("campaign", to, orgId, { donorId: b.donor_id, asks });
+      again = await require("../server/boot/share").ctx.donorMailDecision(b.kind, to, orgId, { donorId: b.donor_id, asks });
     } catch (e) { await giveBack(); throw e; }   // it could not be decided, so it waits
     if (HELD_AGAIN[again.reason]) {
       await giveBack();

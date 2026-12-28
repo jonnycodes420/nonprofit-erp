@@ -557,6 +557,8 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   question again. The server reads the saved email and the saved answer, never what a browser said about them.
 - **One refusal, `do_not_ask`, in `donorMailDecision`** (pass `asks`). By address, and before the email type's switch, so
   nobody marked is held and mailed later. The count, the list, the send, a scheduled send, held campaign mail, a journey step
-  and a sequence all ask it. A new way to send in bulk passes `asks` too.
+  and a sequence all ask it, and so does a held campaign, journey or sequence email when somebody lets it go. A new way to
+  send in bulk passes `asks` too.
 - A sequence or journey skips that one email, writes a timeline line, and carries on. Receipts, pledge reminders, failed card
-  notes and one-to-one emails never ask this question. `campaigns.type` is not evidence of an ask: nobody fills it in.
+  notes and one-to-one emails never ask this question. The reader knows English only: an ask in Spanish needs a give button,
+  a giving link, or her Yes. A new wording it gets wrong goes in the table in `tests/fix125-no-ask.test.js` first. `campaigns.type` is not evidence of an ask: nobody fills it in.
