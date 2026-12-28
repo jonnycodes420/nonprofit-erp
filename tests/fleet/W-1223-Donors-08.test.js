@@ -11,6 +11,7 @@ const { ok, api, browserLegOrSkip } = require("../helpers");
 const { freshOrg, person, give, run, PASSWORD } = require("./lib/org");
 const { dayOffset } = require("../clock");
 const { DIST } = require("../lib/dist");
+const M = require("../lib/donorsMenus");   // FIX-102: the menus above the Donors list
 const APP = process.env.APP_URL || "http://localhost:4173";
 const ORG = "org_fleet_w1223do8";
 
@@ -32,11 +33,11 @@ run(async () => {
       Object.defineProperty(document, "visibilityState", { get: () => "hidden" }); Object.defineProperty(document, "hidden", { get: () => true });
     }, [lg.token, JSON.stringify(lg.user), JSON.stringify(lg.org)]);
     await page.goto(`${APP}/donors`, { waitUntil: "networkidle", timeout: 60000 });
-    const count = async () => (await page.locator("[data-testid=dir-people-everyone-count]").innerText()).trim();
+    const count = async () => { const lists = await M.openMenu(page, "lists", "[data-testid=dir-people-everyone-count]"); const n = (await lists.locator("[data-testid=dir-people-everyone-count]").innerText()).trim(); await M.closeMenu(page); return n; };
     const text = () => page.evaluate(() => document.body.innerText);
     // Within three seconds, with no reload.
     const comes = async (read, want) => { let v = ""; for (let i = 0; i < 30; i++) { v = await read().catch(() => ""); if (want.test(v)) return [true, v]; await page.waitForTimeout(100); } return [false, String(v).slice(0, 200)]; };
-    ok("the header counts four people", /\b4\b/.test(await count()), await count());
+    ok("More lists counts four people", /\b4\b/.test(await count()), await count());
 
     await page.getByText("Marlow Tetherby").first().click();
     await page.getByRole("button", { name: /^More/ }).first().click();

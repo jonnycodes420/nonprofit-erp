@@ -401,7 +401,7 @@ async function recordGift(o) {
   }
   if (!fundId && !fundRefused && o.defaultFund !== false) fundId = await orgUnrestrictedFundId(orgId);
   const paymentMethod = String(o.paymentMethod || "").trim() || GIFT_METHOD_UNKNOWN;
-  const giftType = require("../money/giftTypeStored").storedGiftType(o.type, paymentMethod);   // MONEY-3 item 3: a card gift is not typed cash
+  const giftType = require("../money/giftTypeStored").storedGiftType(o.type, paymentMethod);   // FIX-130: a check is not typed cash
 
   const cols = ["id", "org_id", "donor_id", "amount", "date", "type", "campaign", "campaign_id",
                 "notes", "fund_id", "payment_method", "pledge_id", "external_id", "idempotency_key",

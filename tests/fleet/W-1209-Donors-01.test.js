@@ -47,9 +47,9 @@ run(async () => {
     const all = await api("GET", "/donors?limit=1&roleCounts=1", tok);
     ok(`${who}: the All tab's count is the people the list holds`, pins.status === 200 && Number(pins.body.counts.all) === Number(all.body.total), { pins: pins.body.counts, total: all.body.total });
   }
-  const tabsSrc = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "client/src/components/donors/PinnedTabs.jsx"), "utf8");
-  ok("the pinned tabs draw the served people count, never a units count of their own", !/unitCounts/.test(tabsSrc) && /const shownCounts = served;/.test(tabsSrc));
-  ok("the pinned tabs read their counts again when the page comes back into view", /visibilitychange/.test(tabsSrc) && /\[liveRev, reloadKey, seen\]/.test(tabsSrc));
+  const tabsSrc = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "client/src/components/donors/listTabs.js"), "utf8");
+  ok("the pinned tabs draw the served people count, never a units count of their own", !/unitCounts/.test(tabsSrc) && /count: served\[t\.key\] == null \? null : Number\(served\[t\.key\]\)/.test(tabsSrc));
+  ok("the pinned tabs read their counts again when the page comes back into view", /visibilitychange/.test(tabsSrc) && /\[liveRev, reloadKey, seen, on\]/.test(tabsSrc));
   for (const [who, tok] of [["the admin", admin], ["a staff member", staff]]) {
     const n = await ids(tok, "no_email_address");
     ok(`${who}: No email address lists exactly the person with no address`, n.status === 200 && n.ids.length === 1 && n.ids[0] === none, n);

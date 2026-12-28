@@ -6,7 +6,7 @@ route: /donors?view=health
 summary: Data health finds the tidying your records need, such as duplicates, messy addresses, people who moved and emails that bounce, and lets you fix each with one approval.
 ---
 ## What this screen is for
-Data health is a view of Donors, beside Directory, Re-engage and Map. It shows one line for each kind of mess: a count that opens its rows, a sentence that says what the count is, and the one action that fixes it. Steward suggests, and a person approves. Nothing changes until you press the button, and a merge can be undone for 30 days.
+Data health is a view of Donors: open "More lists", then "Data health". It shows one line for each kind of mess: a count that opens its rows, a sentence that says what the count is, and the one action that fixes it. Steward suggests, and a person approves. Nothing changes until you press the button, and a merge can be undone for 30 days.
 
 ## Merge duplicates
 1. On "Possible duplicates", click "Review duplicates". Records with one name are one group, however many there are. Each group carries a High, Medium or Low confidence.

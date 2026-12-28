@@ -283,8 +283,8 @@ const GUARDED_WRITERS = [
   // steps due before their gift; lists system-door gifts with no audit row and imported pledges due Dec 31. Dry run by
   // default; --apply writes parts 1 to 3 through writerDbUrl. org_creo and the demo left out.
   "money2-repair",
-  // MONEY-3: types gifts stored "cash" with a card method as "card" (server/money/giftTypeStored.js). Dry run by default;
-  // --apply writes through writerDbUrl. org_creo and the demo left out (the demo's seed writes "card" now).
+  // MONEY-3, FIX-130: types gifts stored "cash" by the way they were paid (server/money/giftTypeStored.js). Dry run by default;
+  // --apply writes through writerDbUrl. org_creo and the demo left out (the demo's seed writes the right types).
   "money3-card-type-repair",
   // MONEY-3: writes the audit rows MONEY-3 writes for a door's gift (findable by the donor's name and the gift's
   // reference) and the person a door created, and one-gift postings for online gifts on the books in no posting, for
@@ -666,6 +666,8 @@ const EXEMPT = {
   "shard-plan": "CHORE-2 — pure scheduling: reads .generated/suite-timings.json and a list of suite NAMES, writes a plan JSON. No BASE, no DB, no network",
   "shard-report": "CHORE-2 — reads the shard result files a local run wrote and prints one summary; its only write is .generated/suite-timings.json. No BASE, no DB, no network",
   "flaky-list": "FLAKE-4 — CI-side: reads the shard result files and writes flaky.json and the PR comment body to the paths it is given (plus the step summary). No BASE, no DB, no network, no app calls",
+  "late-check": "FIX-129 — the last steps of CI's `test` job on a pull request: asks GitHub (git, read-only) whether main moved, merges it into the runner's own checkout and runs the guards, page-budget and a few suites there on the runner's scratch Postgres through tests/run-all.sh. It pushes nothing and writes a report to a temp folder",
+  "battery-nightly": "FIX-129 — the nightly: starts ci.yml on main twice (workflow_dispatch, which deploys nothing) and writes what they said to the --out file it is given. No BASE, no DB, no app call, no deploy secret",
   "flaky-week": "FLAKE-4 — the nightly: reads downloaded flaky.json files and prints the suites flaky 3+ times in 7 days; its only write is the --out markdown file it is given. No BASE, no DB, no network",
   "gate-verdict": "SIGNAL-1 — a pure function: given the shard results and their jobs, says whether the merge report is green. No BASE, no DB, no network, no writes",
   "merge-report": "SIGNAL-1 — CI-side: with --collect reads this run's attempts' jobs and shard artifacts through `gh` (read-only GitHub API) into the --history folder it is given; reads tests/quarantine.json; writes the report to the --md/--json paths and the step summary. No BASE, no DB, no app calls",

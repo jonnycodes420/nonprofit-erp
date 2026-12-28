@@ -1301,6 +1301,9 @@ async function runJob(req, body, importId, who) {
       if (r.status !== 201) { const e = new Error("refused"); e.refused = r; throw e; }
       return r;
     }));
+    // LIST-2: the tables the next screen reads, before she sees "done" (guarded, never blocks). FIX-126: and before the
+    // import's own duplicate check just below, which read its new gifts as if the org had none.
+    await require("../middleware/analyzeAfterImport").analyzeAfterImportGuarded("sheet-import");
     // FIX-59 · DATA HEALTH IS CURRENT. The import's own check runs inside the
     // job, before it says done, so its "Review N possible duplicates" task is
     // part of the run the moment she sees the receipt (and Undo takes it). A
@@ -1310,8 +1313,6 @@ async function runJob(req, body, importId, who) {
     // ONBOARD-3: a new org's first donor file makes "Does this match your old system?" due, before Home.
     await require("../server/onboard/totals").markDue(query, orgId, importId)
       .catch(e => console.error("[sheet-import] totals due:", e.message));
-    // LIST-2: the tables the next screen reads, before she sees "done" (guarded, never blocks)
-    await require("../middleware/analyzeAfterImport").analyzeAfterImportGuarded("sheet-import");
     // FIX-62: her column answers are saved before it says done, or the next file could ask them again.
     await saveMappingAfter(orgId, body, who).catch(e => console.error("[sheet-import] saved mapping:", e.message));
     // after the commit, outside it: the one after-change step for everyone touched. FIX-62: written before it says done,

@@ -298,20 +298,23 @@ ok("Grants keeps Board/List toggle + drag-and-drop", grantBoard.includes('[["boa
 
 // Donors (Part 3): consolidated action row — one menu, every path reachable.
 const donors = read("src/components/Donors.jsx");
-const menuBlock = donors.slice(donors.indexOf("Import &amp; tools"), donors.indexOf("Import &amp; tools") + 2600);
-ok("Donors has ONE 'Import & tools' menu", donors.includes("Import &amp; tools"));
+// FIX-102: the menu is beside the title (donors/TitleRow.jsx), holds donors/ImportMenu.jsx, and `pickImport` opens each choice.
+const titleRow = read("src/components/donors/TitleRow.jsx"), importMenu = read("src/components/donors/ImportMenu.jsx"), moreLists = read("src/components/donors/MoreListsPanel.jsx");
+const picks = donors.slice(donors.indexOf("const pickImport="), donors.indexOf("const pickImport=") + 420);
+ok("Donors has ONE Import menu", (titleRow.match(/donors-tools-toggle/g) || []).length === 1 && (donors.match(/<ImportMenu/g) || []).length === 1);
 // HARDEN-1: the old mapper's three doors (Import + History, donors only, giving
-// history) became the one reader, "Import a spreadsheet", the recommended default.
-ok("menu reaches Import a spreadsheet (recommended default)", menuBlock.includes("setShowSheetImport(true)") && menuBlock.includes('badge:"Recommended"'));
-ok("menu no longer opens the old mapper", !menuBlock.includes("setShowCombinedImport(true)") && !menuBlock.includes("setShowImport(true)") && !menuBlock.includes("setShowGiftImport(true)"));
-// CLEAN-1: merging lives in Data health now (pairs, side by side, undo); the menu opens it.
-ok("menu reaches merge duplicates", menuBlock.includes("setShowMerge(true)") || menuBlock.includes('setView("health")'));
+// history) became the one reader, "Import a spreadsheet", the first choice.
+ok("menu reaches Import a spreadsheet (first)", picks.includes("sheet:()=>setShowSheetImport(true)") && importMenu.indexOf('it("sheet", "Import a spreadsheet"') > 0 && importMenu.indexOf('it("sheet"') < importMenu.indexOf('it("history"'));
+ok("every choice in the menu opens something", ["sheet", "history", "hours", "grants", "reports", "screen", "screened"].every(k => importMenu.includes(`it("${k}"`) && picks.includes(`${k}:()=>set`)));
+ok("menu no longer opens the old mapper", !picks.includes("setShowCombinedImport(true)") && !picks.includes("setShowImport(true)") && !picks.includes("setShowGiftImport(true)"));
+// CLEAN-1: merging lives in Data health now (pairs, side by side, undo); More lists opens it.
+ok("More lists reaches merge duplicates", moreLists.includes('go("health", "Data health", "Duplicates and addresses to tidy"'));
 ok("the four sibling toolbar buttons are gone", !donors.includes("↑ Giving History</button>") && !donors.includes("⇆ Merge duplicates</button>"));
 // BUILD-81 — "Log a conversation" is the directory's gold primary action
-// (logging a conversation IS creating the follow-up); + Add steps down to a
-// quiet outline beside it.
-ok("Log a conversation is the gold primary action", /setConvoPickerOpen\(true\)[^\n]*background:T\.gold500/.test(donors));
-ok("+ Add stepped down to a quiet outline", /setShowAdd\(!showAdd\)[^\n]*background:T\.bg,/.test(donors));
+// (logging a conversation IS creating the follow-up); Add a person is a quiet
+// outline beside it.
+ok("Log a conversation is the gold primary action", /onClick=\{onLogTouch\}[^\n]*background: T\.gold500/.test(titleRow) && donors.includes("onLogTouch={()=>setConvoPickerOpen(true)}") && (titleRow.match(/background: T\.gold500/g) || []).length === 1);
+ok("Add a person is a quiet outline", /onClick=\{onAddPerson\}[^\n]*\.\.\.BTN/.test(titleRow) && !/onClick=\{onAddPerson\}[^\n]*background:/.test(titleRow) && /export const BTN = \{ background: T\.bg,/.test(read("src/components/donors/MenuPanel.jsx")));
 
 // Communications (Part 4 known offenders): conventions applied.
 const comms = read("src/components/Communications.jsx");

@@ -430,7 +430,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
               property_description=?, stock_shares=?, stock_ticker=?,   -- RECEIPTS-1
               appeal_id=?, giving_page_id=?, peer_fundraiser_id=?, anonymous=?   -- GIFTS-3
         WHERE id=? AND org_id=? RETURNING *`,
-      [newAmt, newDate, type||g.type, newCampaign, newCampaignId, newEventId,
+      [newAmt, newDate, require("../money/giftTypeStored").storedGiftType(type||g.type, payment_method!==undefined?payment_method:g.payment_method), newCampaign, newCampaignId, newEventId,
        notes!==undefined?notes:g.notes, fund_id!==undefined?fund_id:g.fund_id,
        payment_method!==undefined?payment_method:g.payment_method,
        ...require("./giftThankedBox").thankedBoxArgs(thanked, actor(req)),

@@ -203,7 +203,7 @@ async function browserLeg() {
       page.on("pageerror", e => errors.push(String(e.message || e)));
       try {
         await page.goto(`${APP}/donors`, { waitUntil: "domcontentloaded", timeout: 60000 });
-        await page.getByRole("button", { name: /Import & tools/ }).first().click({ timeout: 30000 });
+        await page.getByRole("button", { name: "Import", exact: true }).first().click({ timeout: 30000 });
         await page.getByRole("menuitem", { name: /Import a spreadsheet|Any spreadsheet/ }).first().click({ timeout: 10000 });
         await page.waitForSelector('[data-testid="sheet-import"]', { timeout: 15000 });
         const t0 = performance.now();
