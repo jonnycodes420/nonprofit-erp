@@ -19,8 +19,9 @@ const LABEL = "From before you used Steward";
 async function clear({ query, newId }, orgId, since, who) {
   const batchId = newId(PREFIX);
   const rows = await query(
-    `UPDATE thank_you_drafts t SET skipped_at = NOW(), skipped_by = ?, skipped_by_name = ?, archived_at = NOW(), archived_by = ?, archived_by_name = ?, sent_batch_id = ?
-      WHERE t.org_id = ? AND t.skipped_at IS NULL AND t.id IN (SELECT o.id FROM thank_you_drafts o ${TB.OF_DRAFT("o", "g", "d")} WHERE o.org_id = t.org_id AND ${TB.BEFORE("o", "g", "d")}) RETURNING t.id`, [who.id, who.name, who.id, who.name, batchId, orgId, since]);
+    `WITH ${TB.HELD_DRAFTS}
+     UPDATE thank_you_drafts t SET skipped_at = NOW(), skipped_by = ?, skipped_by_name = ?, archived_at = NOW(), archived_by = ?, archived_by_name = ?, sent_batch_id = ?
+      WHERE t.org_id = ? AND t.skipped_at IS NULL AND t.id IN (SELECT o.id FROM thank_you_drafts o ${TB.OF_DRAFT("o", "g", "d")} WHERE o.org_id = ? AND ${TB.BEFORE("o", "g", "d", TB.IS_HELD("o", "g"))}) RETURNING t.id`, [orgId, who.id, who.name, who.id, who.name, batchId, orgId, orgId, since]);
   if (!rows.length) return { cleared: 0, sentence: "No draft from before you used Steward was waiting." };
   return { cleared: rows.length, batchId, sentence: `Cleared ${many(rows.length)} from before you used Steward. Steward sent nothing.`,
     undo: { method: "POST", path: `/thank-yous/before/${encodeURIComponent(batchId)}/restore` } };

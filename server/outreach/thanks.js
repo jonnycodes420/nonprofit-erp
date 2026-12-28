@@ -41,7 +41,8 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const NET = require("../../shared/numbers/refunds").NET_AMOUNT;
   const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);
   const open = await query(
-    `SELECT t.id, t.donor_id, g.id AS gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind, t.also_gift_ids,
+    `WITH ${TB_LIST.HELD_DRAFTS}   -- FIX-126: a whole organization's copies, found in one pass
+     SELECT t.id, t.donor_id, g.id AS gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind, t.also_gift_ids,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
             ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds
             f.name AS fund_name, f.public_name AS fund_public, g.fund_id,   -- FIX-70: these three sat inside the comment above, so no row named its fund
@@ -51,8 +52,8 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
                FROM ${TB_LIST.GIFTS_OF("t", "ag")} WHERE ag.id <> g.id AND ${TB_LIST.WAITING("ag", "d", `'${TB_LIST.EVER}'`)}) AS also_gifts
        FROM thank_you_drafts t ${TB_LIST.OF_DRAFT("t", "g", "d")}
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = t.org_id
-      WHERE t.org_id = ? AND ${TB_LIST.OPEN_DRAFT("t", "g", "d")}   -- IMPORT-14: the backlog's own rule (PEOPLE-1's deleted and deceased stay out)
-      ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC, t.id`, [orgId]);
+      WHERE t.org_id = ? AND ${TB_LIST.OPEN_DRAFT("t", "g", "d", TB_LIST.IS_HELD("t", "g"))}   -- IMPORT-14: the backlog's own rule (PEOPLE-1's deleted and deceased stay out)
+      ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC, t.id`, [orgId, orgId]);
   // FIX-63 item 5: newest gift first; a gift from before the org's first day with Steward is never ready (READY and BEFORE, split here).
   const isBefore = r => String(r.gift_date || "").slice(0, 10) < String(since).slice(0, 10);
   const rows = open.filter(r => !isBefore(r)), old = open.filter(isBefore);
@@ -252,10 +253,12 @@ app.post("/gifts/:id/not-thanked", requireAuth, checkWriteAccess, wrap(async (re
 
 app.post("/thank-yous/mark-all-sent", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
+  const TB = require("../../shared/numbers/thankBacklog");
   const open = await query(
     // FIX-63 item 5: Mark all is for the drafts the list shows as ready, never one waiting in the section from before Steward.
-    `SELECT t.id, t.opened_at FROM thank_you_drafts t ${require("../../shared/numbers/thankBacklog").OF_DRAFT("t", "g", "d")}
-      WHERE t.org_id=? AND ${require("../../shared/numbers/thankBacklog").READY("t", "g", "d")}`, [orgId, await require("../../routes/crm").reportHooks.thanksSince(orgId)]);
+    `WITH ${TB.HELD_DRAFTS}
+     SELECT t.id, t.opened_at FROM thank_you_drafts t ${TB.OF_DRAFT("t", "g", "d")}
+      WHERE t.org_id=? AND ${TB.READY("t", "g", "d", TB.IS_HELD("t", "g"))}`, [orgId, orgId, await require("../../routes/crm").reportHooks.thanksSince(orgId)]);
   if (!open.length) return res.json({ marked: 0 });
   const unopened = open.filter(d => !d.opened_at).length;
   if (unopened) {
