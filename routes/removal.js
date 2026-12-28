@@ -21,6 +21,7 @@ const R = require("../server/removal/removal");
 const { sql } = require("../server/db/sql");
 const KIND_TABLES = new Set(Object.values(R.KINDS).map(k => k.table));
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { nameForKind } = require("../server/shared/auditNames");   // FIX-121
 const { GRANT_CHILDREN } = require("../server/removal/moneyKinds");
 // TRASH-1 item 3: the old DELETE routes (grants, ledger rows, asks, programs,
 // journeys, groups, auction items, volunteer hours) answer through the one
@@ -367,9 +368,10 @@ function mount(ctx) {
       }
       if (!undoId) return res.status(404).json({ error: "not_found" });
       if (req.audit) {
-        req.audit.entity(K.table, p.id, `${K.noun[0].toUpperCase() + K.noun.slice(1)}: ${p.name}`);
+        req.audit.entity(nameForKind(kind), p.id,   // FIX-121: the name every other route logs, never the table's
+          `${K.noun[0].toUpperCase() + K.noun.slice(1)}: ${p.name}`);
         req.audit.action(p.mode === "delete" ? "deleted" : p.mode === "unassign" ? "updated" : p.mode + "d");
-        req.audit.summary(doneSentence(p, K), { count: 1, entityType: K.table });
+        req.audit.summary(doneSentence(p, K), { count: 1, entityType: nameForKind(kind) });
       }
       res.json({ ...legacy, ok: true, mode: p.mode, undoIds: [undoId], undoSeconds: UNDO_SECONDS, sentence: doneSentence(p, K) });
   }
@@ -426,7 +428,7 @@ function mount(ctx) {
         throw e;
       }
       if (req.audit) req.audit.summary(back.length === 1 ? `Put back a removed ${R.kindOf(back[0].kind).noun}` : `Put back ${back.length} removed records`,
-        { count: back.length, entityType: back[0] && back[0].kind });
+        { count: back.length, entityType: back[0] && nameForKind(back[0].kind) });
       res.json({ restored: back.length, records: back, sentence: back.length === 1 ? "It is back." : `All ${back.length} are back.` });
     }));
 
@@ -482,7 +484,7 @@ function mount(ctx) {
       });
       const sentence = K.people ? `Removed ${undoIds.length} ${undoIds.length === 1 ? K.noun : K.noun + "s"}.`
         : `Removed ${undoIds.length} ${undoIds.length === 1 ? K.noun : K.noun + "s"}.`;
-      if (req.audit) req.audit.summary(sentence, { count: undoIds.length, entityType: K.table, ids: plans.map(p => p.id) });
+      if (req.audit) req.audit.summary(sentence, { count: undoIds.length, entityType: nameForKind(kind), ids: plans.map(p => p.id) });
       res.json({ ok: true, removed: undoIds.length, undoIds, undoSeconds: UNDO_SECONDS, sentence });
     }));
   }

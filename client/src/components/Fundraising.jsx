@@ -34,7 +34,8 @@ import { useLocation } from "react-router-dom";
 import { CampaignsView, CategoryBadge, CATEGORY_META, PACE_META, paceBadgeLabel, paceBadgeIcon, daysLeftText, campaignHref } from "./CampaignsList";
 import { tabHref, urlParam, editPageHref } from "../lib/appUrls";
 import RemoveMenu from "./RemoveMenu";
-import { publishItems, isDraftPage, listedPages, pageCardCount } from "../lib/pagePublish";
+import { ArchivedPages } from "./fundraising/ArchivedPages";   // FIX-121
+import { publishItems, isDraftPage, listedPages, archivedPages, bringBackAsDraft, pageCardCount } from "../lib/pagePublish";
 import { AcknowledgmentsView } from "./fundraising/AcknowledgmentsView";   // FIX-71: moved out
 import { OverviewPeriodBar, overviewUrl } from "./fundraising/OverviewPeriodBar";
 import { newPeriodReads } from "../lib/periodRead";   // FLOWS-13 item 3: one click applies the period   // TRUTH-5: This FY / Last FY / custom
@@ -346,7 +347,7 @@ export function Fundraising({ data, isReadOnly, isAdmin = false, onNavigate, ini
       )}
 
       {!loading && subtab === "pages" && (
-        <PagesView pages={pages} orgSlug={orgSlug} onNavigate={onNavigate} isReadOnly={isReadOnly} takesGifts={overview?.givingPages?.takesGifts !== false}
+        <PagesView pages={pages} orgSlug={orgSlug} onNavigate={onNavigate} isReadOnly={isReadOnly} isAdmin={isAdmin} takesGifts={overview?.givingPages?.takesGifts !== false}
           onChanged={() => apiFetch("/giving-pages").then(p => setPages(p || [])).catch(() => {})} />
       )}
 
@@ -403,7 +404,7 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
   const topGoals = goals.filter(g => g.isTopLevel);
   const running = topGoals.filter(g => g.lifecycle === "active");
   const upcoming = topGoals.filter(g => g.lifecycle === "upcoming");
-  const past = topGoals.filter(g => g.lifecycle === "ended");
+  const past = topGoals.filter(g => g.lifecycle === "ended" || g.lifecycle === "retired");   // FIX-121: a retired one is past, whatever its dates
   const periodWords = overview.periodWords || "this period";
   // FIX-10 Part B — both figures open their OWN rows, in Reports, filtered to
   // exactly the window each was summed over. A figure that lands on a page
@@ -475,7 +476,7 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
           <RollupThermometer rollup={rollup} />
           {rollup.activeGoalCount > 1 && (
             <div style={{ marginTop: 14, fontSize: 13, color: T.ink3 }}>
-              Raised across the {rollup.activeGoalCount} goals running today, against their goals combined. Goals not started yet and goals that have ended are not in it.
+              Raised across the {rollup.activeGoalCount} goals running today, against their goals combined. Goals not started yet, ended or retired are not in it.
             </div>
           )}
         </div>
@@ -592,7 +593,7 @@ function OverviewView({ overview, campaigns, onNavigate, primaryBtn, onNewCampai
               return (
                 <div key={g.id} {...interactive(() => onOpenCampaign && onOpenCampaign(g.id), { label: `View ${g.name}` })}
                   style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "9px 0", borderTop: i ? "1px solid " + T.hair : "none", fontSize: 13, color: T.ink }}>
-                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name}{g.endDate ? <span style={{ color: T.ink3 }}> · ended {displayDate(String(g.endDate).slice(0, 10))}</span> : null}</span>
+                  <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{g.name}{g.lifecycle === "retired" ? <span style={{ color: T.ink3 }}> · retired{g.retiredOn ? ` ${displayDate(g.retiredOn)}` : ""}</span> : g.endDate ? <span style={{ color: T.ink3 }}> · ended {displayDate(String(g.endDate).slice(0, 10))}</span> : null}</span>
                   <span style={{ flexShrink: 0, color: T.ink2 }}>{fmtTotal(raised)} of {fmtTotal(g.goalAmount)} · {pct ?? 0}%</span>
                 </div>
               );
@@ -1249,10 +1250,11 @@ function NewGivingPage({ onClose }) {
 const draftBadge = <span data-testid="page-edits-waiting" title="Your saved edits reach donors when you publish them. Until then donors see the live page." style={{ fontSize: 10, fontWeight: 700, padding: "2px 8px", borderRadius: 99, background: T.gold500, color: T.onBrass, border: "1px solid " + T.gold500 }}>Edits not published yet</span>;
 
 // ── Giving Pages ────────────────────────────────────────────────────────────
-function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, takesGifts = true }) {
+function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, isAdmin = false, onChanged, takesGifts = true }) {
   const [shareId, setShareId] = useState(null);
   const [newOpen, setNewOpen] = useState(false);
   const active = listedPages(pages);   // POLISH-8: an unpublished (Draft) page stays on the list
+  const archived = <ArchivedPages rows={archivedPages(pages)} isAdmin={isAdmin} isReadOnly={isReadOnly} onBringBack={p => bringBackAsDraft(p, onChanged)} />;
   const toggleShare = id => setShareId(s => s === id ? null : id);
   const drawn = usePageCards("giving", ["org", "gift"], active.length), volDrawn = usePageCards("volunteers", ["org", "volunteer"], active.length), memDrawn = usePageCards("membership", ["org", "totals"], active.length);   // FIX-68: each card starts with the page itself
   const cardOf = id => [...drawn.cards, ...volDrawn.cards, ...memDrawn.cards].find(c => c.id === id) || null;
@@ -1271,6 +1273,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
         <div style={{ marginTop: 20 }}>
           <EmptyState title="No live giving pages" message="Start one with New giving page and it will appear here with its own numbers and share tools." />
         </div>
+        {archived}
         {newOpen && <NewGivingPage onClose={() => setNewOpen(false)} />}
       </>
     );
@@ -1368,6 +1371,7 @@ function PagesView({ pages, orgSlug, onNavigate, isReadOnly = false, onChanged, 
           );
         })}
       </div>
+      {archived}
     </div>
   );
 }

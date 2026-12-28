@@ -85,7 +85,7 @@ async function run(st, { get, query, orgId }) {
     all: n ? `You have ${many(n, "campaign", "campaigns")} with a goal, ${active.toLocaleString("en-US")} of them active today: ${named}` : "You have no campaign with a goal yet" }[st.which];
   const page = { active: `Fundraising's Active goals, ${n}`, upcoming: "the cards marked Upcoming in Fundraising → Campaigns", ended: "the cards marked Ended in Fundraising → Campaigns", all: `All campaigns with a goal, ${n}, in Fundraising → Campaigns` }[st.which];
   const label = { active: "Active campaigns", upcoming: "Upcoming campaigns", ended: "Ended campaigns", all: "Campaigns with a goal" }[st.which];
-  return { line: `${said}. Same as ${page}. Counted: a campaign with a goal, by its start and end dates (active means today is between them), not by a draft or sent status; a goal inside a bigger one counts once, in that one.${noGoal}`, link: LINK,
+  return { line: `${said}. Same as ${page}. Counted: a campaign with a goal, by its start and end dates (active means today is between them and it isn't retired), not by a draft or sent status; a goal inside a bigger one counts once, in that one.${noGoal}`, link: LINK,
     answer: { type: "figure", topic: "campaign_count", parts: [{ label, count: n }] } };
 }
 

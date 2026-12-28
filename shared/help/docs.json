@@ -1007,6 +1007,78 @@
   ]
  },
  {
+  "slug": "trash",
+  "title": "Trash and restoring someone",
+  "summary": "People you deleted wait in Trash for 30 days. How to restore one of them or several, what comes back with them, and what Empty trash does.",
+  "screens": [
+   "settings:trash"
+  ],
+  "route": "/app/settings?section=trash",
+  "sections": [
+   {
+    "h": "What this screen is for",
+    "p": [
+     "Trash holds the people you deleted, so a delete by mistake can be put right. Open Settings, then Trash. Only an admin sees it.",
+     "It holds people only. Campaigns, giving pages, tasks and everything else you remove are not listed there. For those, click \"Undo\" on the message at the time, or open \"Recent changes\" in the menu under your name while the change is still listed."
+    ]
+   },
+   {
+    "h": "How long someone stays",
+    "p": [
+     "A person stays in Trash for 30 days, then Steward deletes them for good. Each row shows the day that happens."
+    ]
+   },
+   {
+    "h": "Restore someone",
+    "steps": [
+     "Open Settings, then Trash.",
+     "Find the person, or search by name or email.",
+     "Read the line under their name. It says what Restore brings back.",
+     "Click \"Restore\". Steward says once more what comes back.",
+     "Click \"Restore\" again to bring them back, or \"Cancel\"."
+    ]
+   },
+   {
+    "h": "Restore several people at once",
+    "steps": [
+     "Tick each person.",
+     "Click \"Restore selected\". Steward counts the people, gifts and recurring plans that come back.",
+     "Click \"Restore\" to bring them all back."
+    ]
+   },
+   {
+    "h": "What comes back",
+    "p": [
+     "Their gifts, notes, household and relationship links, and recurring plans come back with them.",
+     "Gifts from an import you undid do not come back, because undoing an import removes the gifts it added. Import the file again to get them.",
+     "A receipt you voided when you deleted the person stays void. You can issue a new one from their record."
+    ]
+   },
+   {
+    "h": "If they give while they are in Trash",
+    "p": [
+     "A gift that person makes on one of your giving pages is never lost, and it never brings them back by itself. It goes on a new record with the same email. That record and Home then ask, \"Someone with this email is in Trash. Bring them back and merge?\"",
+     "Steward won't move someone to Trash while their monthly plan is charging their card. Stop the plan first, or archive them instead. If undoing an import sends someone with a running plan to Trash, the next charge moves the plan to a new record with the same email, and you get the same question."
+    ]
+   },
+   {
+    "h": "Empty trash",
+    "p": [
+     "\"Empty trash\" deletes people for good, along with their gifts. Choose how long ago they were deleted, click \"Empty trash\", then confirm the number. This can't be undone, and nobody can restore them afterwards."
+    ]
+   },
+   {
+    "h": "Trash, archive, retire and erase",
+    "p": [
+     "Trash: for someone you deleted. They leave your lists, and you have 30 days to restore them.",
+     "Archive: for someone you want to keep but not see. They leave your lists, and their gifts keep arriving on the same record.",
+     "Retire: for a campaign, fund, tag or other choice you no longer use. It isn't offered any more, and everything already recorded with it stays.",
+     "Erase: for a person who asks you to remove what you hold about them. It can't be undone. See \"Export or erase a donor\" in Help."
+    ]
+   }
+  ]
+ },
+ {
   "slug": "welcome",
   "title": "Welcome, step by step",
   "summary": "The Welcome screen sets Steward up one step at a time: your organization, your donors, where gifts come in, how you look after a new donor, a first goal and a first impact metric.",

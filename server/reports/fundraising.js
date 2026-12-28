@@ -513,7 +513,7 @@ app.get("/metrics/stewardship-summary", requireAuth, OS.cached("stewardship-summ
 // keyed by build).
 // LOAD-2: one stored answer for the org (nothing here reads who asks), and a logged call, a rescored person and
 // the columns only scoring writes leave it current: donors.people still counts (storedReports.js).
-app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-7", { perUser: false, ignores: ["interactions", "donor_scores", "donors"] }), wrap(async (req, res) => {
+app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-8", { perUser: false, ignores: ["interactions", "donor_scores", "donors"] }), wrap(async (req, res) => {
   await PACE_READY;
   await FISCAL_READY;   // FIX-10 Part B — the period label is the shared one, not a race
   const { orgId } = req.user;
@@ -670,9 +670,9 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-7"
   const pledges = { ...(await N.pledgeSummary(orgId, { yearEnd: orgTime.orgPeriodBounds(_fyOrg, "fiscal_year", 0).end, today })),
     yearLabel: await require("../shared/periodLabel").orgFyLabel(_fyOrg) };   // POLISH-6: "due in FY 2026–27"
   // The leading campaign is the running one that has raised most; one that
-  // has ended leads only when nothing is running.
+  // has ended leads only when nothing is running. A retired one never leads (FIX-121).
   const running = campaigns.filter(c => c.lifecycle === "active");
-  const top = (running.length ? running : campaigns).slice().sort((a, b) => b.raised - a.raised)[0] || null;
+  const top = (running.length ? running : campaigns.filter(c => c.lifecycle !== "retired")).slice().sort((a, b) => b.raised - a.raised)[0] || null;
   let lead = null;
   if (top && top.lifecycle === "active") {
     const monthStart = String(today).slice(0, 8) + "01";
@@ -708,7 +708,7 @@ app.get("/fundraising/overview", requireAuth, OS.cached("fundraising-overview-7"
     periodNotes: await require("./periodNotes").periodNotes({ key: OP.key, label: cur.chartLabel, goal, orgId, today, pledges }),
     // FLOWS-9 (W-1112-Fundraising-05): one line under the cards when a campaign card counts other days than Raised.
     periodsDiffer: require("./periodsDiffer").periodsDiffer({ period: { key: OP.key, start: cur.start, end: cur.end, label: cur.chartLabel }, yearMode,
-      fyStartMonth: orgTime.orgFiscalStartMonth(_fpTz), cards: (portfolio.goals || []).filter(g => g.isTopLevel && g.lifecycle !== "ended") }),
+      fyStartMonth: orgTime.orgFiscalStartMonth(_fpTz), cards: (portfolio.goals || []).filter(g => g.isTopLevel && g.lifecycle !== "ended" && g.lifecycle !== "retired") }),
     pledges,
     leadEvent,
     goal,

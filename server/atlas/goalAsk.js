@@ -19,6 +19,9 @@
 "use strict";
 
 const usd = c => require("../money/cents").formatCentsPlain(Math.round(Number(c) || 0));
+// shared/displayDate.js is ESM: loaded once at require, read synchronously after.
+let DAY = { displayDate: v => String(v) };
+import("../../shared/displayDate.js").then(m => { DAY = m; }).catch(e => console.error("[goalAsk] displayDate did not load:", e.message));
 const GOAL = "(?:the |our |this year's )?(?:annual )?(?:goal|target)";
 const SHAPES = [
   new RegExp(`^how much (?:is |'s )?(?:still )?(?:left|to go|remaining)(?: (?:on|to|for|until|till|toward|towards) ${GOAL})?$`),
@@ -47,7 +50,7 @@ function cardLine(name, card) {
   const goal = Math.round(Number(goalP && goalP.value) * 100) || 0;
   const left = Math.max(0, goal - raised);
   const pct = pctP && pctP.value != null ? ` (${pctP.value}%)` : "";
-  const when = card.lifecycle === "upcoming" ? "It hasn't started yet." : card.endsWords === "Ended" ? "It has ended." : card.endsWords ? `${card.endsWords}.` : "It has no end date, so there's no pace.";
+  const when = card.lifecycle === "retired" ? `It was retired${card.retiredOn ? ` ${DAY.displayDate(card.retiredOn)}` : ""}.` : card.lifecycle === "upcoming" ? "It hasn't started yet." : card.endsWords === "Ended" ? "It has ended." : card.endsWords ? `${card.endsWords}.` : "It has no end date, so there's no pace.";
   const pace = card.paceSentence ? ` ${card.paceLabel ? card.paceLabel + ": " : ""}${card.paceSentence}.` : "";
   const head = goal > 0 && left === 0 ? `${name} has met its goal: ${usd(raised)} raised of ${usd(goal)}${pct}.` : `${name}: ${usd(raised)} raised of the ${usd(goal)} goal${pct}, ${usd(left)} left.`;
   return { line: `${head}${pace} ${when}`.replace(/\.\./g, ".").replace(/\s+/g, " ").trim(), raised, goal, left,

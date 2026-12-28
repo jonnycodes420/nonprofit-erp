@@ -830,6 +830,14 @@ function paceWithCommitment(raised, commitment, goal, startDate, endDate, today 
   return base;
 }
 
+// FIX-121: A RETIRED CAMPAIGN IS RETIRED, AND NOTHING ELSE. The dates alone called one "Active · 35 days left"
+// beside the word Retired. Its status is `retired`, with the day it was retired in the organization's own time
+// zone; it has no days left, no pace and no closing date to count to. What was raised, the goal and the share
+// stay: retiring one never takes a gift out of a total.
+const RETIRED = { lifecycle: "retired", daysLeft: null, endsWords: null, paceState: null, paceLabel: null, expected: null, paceDay: null, paceDays: null,
+  paceSentence: null, paceMath: null, paceRaisedPct: null, paceElapsedPct: null, paceGap: 0, paceProjected: null, startsOn: null };
+const paceUnlessRetired = (pace, retired) => retired ? { ...pace, ...RETIRED } : pace;
+
 // Live totals for a set of campaigns, matched the same way
 // /campaigns/:id/progress matches: campaign_id OR the legacy campaign-name text
 // column. One query per component, grouped, so the list view never N+1s.
@@ -850,7 +858,8 @@ function paceWithCommitment(raised, commitment, goal, startDate, endDate, today 
 //     one number would double-count and a treasurer would catch it.
 async function fundraisingCampaignRows(orgId) {
   await PACE_READY;
-  const orgDay = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK: days left is the org's own day
+  const tz = await orgTz(orgId);
+  const orgDay = orgToday(tz);   // ORG_TZ_SEAM_OK: days left is the org's own day
   const campaigns = await query(
     `SELECT id, name, goal_amount, start_date, end_date, status, type, goal_category, parent_goal_id, created_at, count_pledges,
             donor_facing_name, donor_description, donor_story, hero_image_url, hero_crop, hero_focal_x, hero_focal_y, goal_progress_public, grants_off_public_bar, retired_at
@@ -906,7 +915,7 @@ async function fundraisingCampaignRows(orgId) {
     // pace then reads committed (raised + still owed), never a dollar twice.
     const GP = require("../../shared/numbers/goalPledges");
     const commitment = { ...GP.committedOf({ raised, pledged, countPledges: GP.countsPledges("campaign", c.count_pledges) }), goalId: c.id, kind: "campaign", canCount: true };
-    const pace = paceWithCommitment(raised, commitment, c.goal_amount, c.start_date, c.end_date, orgDay);
+    const pace = paceUnlessRetired(paceWithCommitment(raised, commitment, c.goal_amount, c.start_date, c.end_date, orgDay), !!c.retired_at);
     return {
       id: c.id,
       name: c.name,
@@ -937,6 +946,7 @@ async function fundraisingCampaignRows(orgId) {
       goalProgressPublic: c.goal_progress_public === true,
       grantsOffPublicBar: c.grants_off_public_bar === true,   // FIX-49
       retired: !!c.retired_at,   // FIX-41: kept on every report; the Campaigns list marks it
+      retiredOn: c.retired_at ? orgToday(tz, new Date(c.retired_at)) : null,   // FIX-121: the day, in the org's own time zone
       asOf: orgDay,   // FLOWS-18: the org's day the days-left were counted on (the roll-up reuses it)
       ...pace,
     };
@@ -956,7 +966,7 @@ require("../numbers/screenTotals").screens.fundraisingPortfolio = orgId => fundr
 // pace and days left). /home/annual-goal and Atlas's "how is the Annual Fund doing?" both read this.
 async function goalCard(orgId, g) {
   const card = await goalFigureRow(g, async source => ({ ...(await figureSources.figureValue(orgId, source, {})), source }));
-  return { ...card, daysLeft: g.daysLeft, endsWords: g.endsWords || null, lifecycle: g.lifecycle || null };
+  return { ...card, daysLeft: g.daysLeft, endsWords: g.endsWords || null, lifecycle: g.lifecycle || null, retiredOn: g.retiredOn || null };
 }
 require("../numbers/screenTotals").screens.goalCard = goalCard;
 function fundraisingGoalsPortfolio(rows) {
@@ -977,7 +987,7 @@ function fundraisingGoalsPortfolio(rows) {
     const rolledRaised = isOverarching
       ? Math.round(((r.rollupGiftRaised ?? (r.giftRaised + kids.reduce((s, k) => s + (k.giftRaised || 0), 0))) + (r.grantAwarded || 0) + kids.reduce((s, k) => s + (k.grantAwarded || 0), 0)) * 100) / 100
       : r.raised;
-    const rolled = isOverarching ? computeFundraisingPace(rolledRaised, r.goalAmount, r.startDate, r.endDate, "raised", r.asOf) : null;
+    const rolled = isOverarching ? paceUnlessRetired(computeFundraisingPace(rolledRaised, r.goalAmount, r.startDate, r.endDate, "raised", r.asOf), r.retired) : null;
     return {
       ...r,
       isOverarching,
@@ -1012,6 +1022,7 @@ function fundraisingGoalsPortfolio(rows) {
   // ended. Computed over the ENRICHED goals (so rolledRaised is present).
   // FUNDRAISING-2: active means running today. A goal that has not started
   // and a goal that has ended are not in the roll-up, and not in its count.
+  // FIX-121: nor is a retired one (its lifecycle is `retired`).
   const topActive = goals.filter(g => !g.parentGoalId && g.lifecycle === "active");
   const totalGoal = topActive.reduce((s, g) => s + g.goalAmount, 0);
   // FRESH-1 item 6: added in cents, so the float sum is never a cent off; and the headline in whole

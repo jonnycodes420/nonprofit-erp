@@ -254,6 +254,9 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   remaining is received minus spent; overspent is shown, never clamped to zero. (BUILD-100)
 - **Campaign `raised` = gift payments net of donor-covered fees + awarded grants.** Pledged is a
   separate figure, never summed in; a pledge payment inherits the pledge's campaign. (FIX attribution)
+- **Retired is a campaign's status (FIX-121).** `fundraisingCampaignRows` sends lifecycle `retired` and `retiredOn`, with no
+  days left and no pace. Ask for `active`, never "not ended": a retired campaign is in no active total, count, lead or goal.
+  Its gifts stay where they are and stay in the year's raised.
 - **A gift counts toward a campaign only inside the campaign's start and end.** Every campaign, goal, page
   and portal total sums through `campaignMatch.CAMPAIGN_GIFT_MATCH` (by id, or the legacy name only when the
   gift has no id; a deleted person's gifts count nowhere). Choosing an out-of-window campaign is refused with
