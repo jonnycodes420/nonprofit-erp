@@ -82,8 +82,10 @@ async function copiesToRestore(queryTx, client, orgId, m) {
   const at = d => String((d && d.email) || "").trim().toLowerCase(), home = at(m.kept_before);
   const shared = !!death && !!home && ((at(m.merged_before) === home && m.merged_before.deceased !== true)
     || (await queryTx(client, "SELECT 1 AS n FROM donors WHERE org_id=? AND id<>? AND deleted_at IS NULL AND COALESCE(deceased, false)=false AND LOWER(TRIM(email))=? LIMIT 1", [orgId, m.kept_id, home])).length > 0);
-  const unsub = await require("../core/unsubscribed").since(client, orgId,
-    [...new Set([now, m.kept_before, m.merged_before].flatMap(d => [d.email, d.email2]).filter(Boolean).map(e => e.toLowerCase()))], m.created_at);
+  const q = (s, a) => queryTx(client, s, a), both = [m.kept_id, m.merged_id];
+  const unsub = now.do_not_email === true && await require("../core/unsubscribed").pressedSince(q, orgId, both, m.created_at);
+  // Theirs on both from here, so undoing a file that had marked either one leaves it.
+  if (unsub) await require("../core/importPeople").saidThemselves(q, orgId, both, "do_not_email", "system:unsubscribe");
   const since = setSince(now, m.kept_before, m.merged_before, !!(death && death.b && death.b.auto_email_never === false), shared, unsub);
   return { kept: { ...m.kept_before, ...since.kept }, merged: { ...m.merged_before, ...since.other }, said: since.said };
 }

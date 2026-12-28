@@ -48,7 +48,7 @@ async function recordUnsubscribe(address, orgId, source) {
   if (!orgId) return unsubscribed.saveEverywhere(email, from, (await query("SELECT id FROM donors WHERE email IS NOT NULL AND LOWER(email) = ?", [email])).map(d => d.id));
   const save = () => withTransaction(async client => {
     const out = await markUnsubscribed(client, orgId, email);
-    await unsubscribed.save(client, orgId, email, from, out.ids);
+    await unsubscribed.save(client, orgId, email, from, out.ids, out.changed);
     return out;
   });
   let out;

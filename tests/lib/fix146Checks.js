@@ -75,6 +75,18 @@ async function run({ ORG, OTHER, tok, person, row, merge, undo, toTrash, twins, 
   ok("an old link, once that address is only their second: left out", await mails(old.id) === "no");
   const hers = await who("hers"), his = await who("his", { email2: hers.email }); await press(hers.email);
   ok("but somebody who only lists another person's address as a second isn't stopped by them", await mails(hers.id, his.id) === "no yes");
+  // An older email's link, pressed once nobody has that address: it is still the person it was sent to.
+  for (const what of ["type a new email on Contact", "type a new email in Edit"]) {
+    const p = await who("before"); mustOk(await doors[what](p), what); await press(p.email);
+    ok(`${what}, then press the link in an older email: left out`, await mails(p.id) === "no");
+  }
+  const pk = await who("put", { email2: at("spare") }), po = await who("put"), pm = mustOk(await merge(pk.id, po.id, { choices: { email: "other" } }), "merge"); await press(pk.email);
+  const inOne = await mails(pk.id), away2 = (await row(pk.id)).email2 !== pk.email; mustOk(await undo(pm), "undo");
+  ok("the kept record's own address, put away by a merge that took the other's: left out then, and both after Undo", away2 && inOne === "no" && await marks(pk.id, po.id) === "true true", { away2, inOne });
+  const ann = await who("ann"), bob = await who("bob", {}, { email: ann.email }); mustOk(await api("PATCH", `/donors/${bob.id}/contact`, tok, { email: at("bobs") }), "contact"); await press(ann.email);
+  ok("her address typed on him by mistake and corrected: only she is marked", await marks(ann.id, bob.id) === "true false");
+  const lent = await who("lent"), lender = await who("lender"); mustOk(await undo(mustOk(await merge(lent.id, lender.id, { choices: { email: "other" } }), "merge")), "undo"); mustOk(await api("PATCH", `/donors/${lender.id}/contact`, tok, { email: at("lender") }), "contact"); await press(lender.email);
+  ok("an address a merge lent somebody, and Undo took back, is only its owner's", await marks(lender.id, lent.id) === "true false");
   const s1 = await who("shared"), s2 = await who("shared", {}, { email: s1.email, name: "Another Pell" }); await press(s1.email); await moved(s2);
   ok("two people at one address are both marked, and it follows each", await marks(s1.id, s2.id) === "true true" && await mails(s1.id, s2.id) === "no no");
 
@@ -108,6 +120,26 @@ async function run({ ORG, OTHER, tok, person, row, merge, undo, toTrash, twins, 
   const f1 = await who("file"), i1 = await file("marks146.csv", f1), marked = await marks(f1.id); await press(f1.email); await api("PATCH", `/donors/${f1.id}/contact`, tok, { email: at("afterfile") }); await reverse(i1);
   ok("a file had marked them, they unsubscribed themselves, and their email changed: undoing the file leaves the mark", marked === "true" && await mails(f1.id) === "no");
 
+  // Both marked, one by a file, and they press it while they are one record: undoing the merge, then the file, leaves it.
+  for (const [what, onKept] of [["the kept one", true], ["the other one", false]]) {
+    const f = await who("filemerge"), o = await who("filemerge", { do_not_email: true }), i = await file(`merge146${onKept}.csv`, f), k = onKept ? f : o, g = onKept ? o : f;
+    const m = mustOk(await merge(k.id, g.id, KEEP), "merge"); await press(k.email); mustOk(await undo(m), "undo"); await api("PATCH", `/donors/${f.id}/contact`, tok, { email: at("fm") }); await api("PATCH", `/donors/${f.id}/contact`, tok, { email: at("fm") }); await reverse(i);
+    ok(`a file marked ${what}, they unsubscribed while merged, and both were undone: left out`, await mails(f.id) === "no");
+  }
+  // They had unsubscribed long before, so the address is already saved: pressing it again while merged still counts.
+  const twice = await who("twice"), marked2 = await who("twice", { do_not_email: true }); await press(twice.email); await q("UPDATE donors SET do_not_email=false WHERE id=$1", [twice.id]);
+  const tm = mustOk(await merge(twice.id, marked2.id, KEEP), "merge"); await press(twice.email); const [{ n: lines }] = await q("SELECT COUNT(*)::int AS n FROM email_suppressions WHERE email=$1", [twice.email]); await press(twice.email);
+  mustOk(await undo(tm), "undo"); await moved(twice);
+  ok("pressed again while merged: it still stays after Undo, and a third press saves nothing more", await mails(twice.id) === "no" && (await q("SELECT COUNT(*)::int AS n FROM email_suppressions WHERE email=$1", [twice.email]))[0].n === lines);
+
+  // ── Tell Steward's own Undo
+  const memo = async p => { const id = `vm146_${++n}`; await q("UPDATE donors SET do_not_email=true WHERE id=$1", [p.id]);
+    await q("INSERT INTO voice_memos (id,org_id,text,status,cards,created_by,created_by_name) VALUES ($1,$2,'A made-up memo','done',$3,'u_fix137','Test Admin')", [id, ORG, JSON.stringify([{ id: "c1", kind: "flag", state: "saved", donorId: p.id, value: true, before: { do_not_email: false } }])]); return id; };
+  const v1 = await who("memo"), v2 = await who("memo"), n1 = await memo(v1), n2 = await memo(v2); await press(v1.email); await api("PATCH", `/donors/${v1.id}/contact`, tok, { email: at("memo") });
+  const u1 = mustOk(await api("POST", `/voice/memos/${n1}/undo`, tok, {}), "undo the memo"), u2 = mustOk(await api("POST", `/voice/memos/${n2}/undo`, tok, {}), "undo the memo");
+  ok("a memo marked them, they unsubscribed themselves, and the memo is undone: left out, and it doesn't say it took that back", await mails(v1.id) === "no" && u1.body.undone === 0 && (await q("SELECT cards FROM voice_memos WHERE id=$1", [n1])).every(m => (typeof m.cards === "string" ? JSON.parse(m.cards) : m.cards)[0].state === "saved"), u1.body);
+  ok("a memo nobody pressed the link after is undone as before", await marks(v2.id) === "false" && u2.body.undone === 1, u2.body.sentence);
+
   // ── §8 the script
   console.log("\n§8 the people who unsubscribed before this");
   const script = (...args) => { const r = spawnSync(process.execPath, [path.join(__dirname, "../../scripts/ops/fix146-unsubscribed-then-moved.js"), `--org=${ORG}`, ...args], { encoding: "utf8", env: process.env }); return { code: r.status, out: r.stdout + r.stderr }; };
@@ -128,20 +160,29 @@ async function run({ ORG, OTHER, tok, person, row, merge, undo, toTrash, twins, 
   const typed = await who("typed"); await stop(typed.email); await api("PATCH", `/donors/${typed.id}/contact`, tok, { email: at("typednew") });
   const chosen = await who("chosen"); await stop(chosen.email); await q("UPDATE donors SET do_not_email=true WHERE id=$1", [chosen.id]); await api("PATCH", `/donors/${chosen.id}/contact`, tok, { email: at("chosennew") });
   await q("/*steward who=u_fix137 row= */ UPDATE donors SET do_not_email=false WHERE id=$1", [chosen.id]);
+  // The mark went because something was undone: nobody decided that, so they are counted.
+  const bm = await who("bymerge"), bo = await who("bymerge", { do_not_email: true }); await stop(bm.email); mustOk(await undo(mustOk(await merge(bm.id, bo.id, KEEP), "merge")), "undo");
+  const bf = await who("byfile"); await stop(bf.email); await reverse(await file("undone146.csv", bf));
+  const bv = await who("bymemo"); await stop(bv.email); await q("UPDATE email_suppressions SET created_at=NOW() - INTERVAL '1 day' WHERE email=$1", [bv.email]); mustOk(await api("POST", `/voice/memos/${await memo(bv)}/undo`, tok, {}), "undo the memo");
+  const undoneAll = await marks(bm.id, bf.id, bv.id);
+  // Unmarked by a person, and unsubscribed again after that.
+  const afresh = await who("afresh", { do_not_email: true }); await stop(afresh.email); await q("/*steward who=u_fix137 row= */ UPDATE donors SET do_not_email=false WHERE id=$1", [afresh.id]); await stop(afresh.email);
+  // Her address typed on him by mistake and corrected. She unsubscribed; he never did.
+  const amy = await who("amy", { do_not_email: true }), ben = await who("ben", {}, { email: amy.email }); await stop(amy.email); mustOk(await api("PATCH", `/donors/${ben.id}/contact`, tok, { email: at("bens") }), "contact");
   const all = () => q("SELECT id, do_not_email, updated_at FROM donors WHERE org_id IN ($1,$2) ORDER BY id", [ORG, OTHER]).then(JSON.stringify);
   const was0 = await all(), dry = script(), still = "still at that address", away = "at another address";
   ok("read only: it counts who is still at the address and who has moved, and changes nothing", dry.code === 0 && /READ ONLY/.test(dry.out) && (await all()) === was0
-    && num(dry.out, still) - num(base.out, still) === 4 && num(dry.out, away) - num(base.out, away) === 3, { base: base.out, dry: dry.out });
+    && num(dry.out, still) - num(base.out, still) === 8 && undoneAll === "false false false" && num(dry.out, away) - num(base.out, away) === 3, { base: base.out, dry: dry.out });
   ok("it says what it can't see, how many a person unmarked, and names nobody", /19 December 2026/.test(dry.out) && /1 left out/.test(dry.out) && !/@|Wilder/.test(dry.out), dry.out);
   const one = script("--apply");
-  ok("--apply marks those still at the address, in the Trash too, and nobody new is stopped", one.code === 0 && await marks(here.id, older.id, inTrash.id, ug.id) === "true true true true" && await marks(second.id, mk.id, typed.id, chosen.id, uk.id) === "false false false false false", one.out);
+  ok("--apply marks those still at the address, in the Trash too, and nobody new is stopped", one.code === 0 && await marks(here.id, older.id, inTrash.id, ug.id) === "true true true true" && await marks(bm.id, bf.id, bv.id, afresh.id) === "true true true true" && await marks(second.id, mk.id, typed.id, chosen.id, uk.id) === "false false false false false", one.out);
   ok("a bounce, a file's row and another organization's are left alone", await marks(bounced.id, f3.id, elsewhere.id) === "false false false");
   await reverse(i2);
   ok("undoing the import still takes its own mark off", await marks(f2.id) === "false");
   const [by] = await q("SELECT created_by FROM person_changes WHERE donor_id=$1 AND after->>'do_not_email'='true'", [here.id]);
   ok("stamped, with a line in the audit log", !!by && by.created_by === "system:fix146" && (await q("SELECT 1 FROM fin_audit_log WHERE org_id=$1 AND entity_id=$2 AND user_id='system:fix146'", [ORG, here.id])).length === 1, by);
   const two = script("--apply", "--moved");
-  ok("--moved marks the ones at another address too, but not somebody a person unmarked", two.code === 0 && await marks(second.id, mk.id, typed.id) === "true true true" && await marks(chosen.id, uk.id) === "false false", two.out);
+  ok("--moved marks the ones at another address too, but not somebody a person unmarked, or whose address was a mistake", two.code === 0 && await marks(ben.id) === "false" && await marks(second.id, mk.id, typed.id) === "true true true" && await marks(chosen.id, uk.id) === "false false", two.out);
   const done = await all(), last = script("--apply", "--moved");
   ok("and a second run changes nothing", last.code === 0 && (await all()) === done, last.out);
 }

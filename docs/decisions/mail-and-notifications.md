@@ -313,7 +313,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **The unsubscribe link marks the person as well as the address** (FIX-146, `server/webhooks/markUnsubscribed.js`), in one
   transaction, stamped `system:unsubscribe`, so a merge or a change of email never makes them mailable. That organization only,
   the Trash too, the record they were merged into; never an erased person, and nobody when the link names no organization.
-  Receipts, year-end statements and failed-card notices still go. An import's Undo doesn't take the mark off afterwards.
+  Who an address is, is asked of `server/core/whoseAddress.js` only: whoever has it, or whoever had it when nobody does now. Receipts,
+  year-end statements and failed-card notices still go. No Undo (a merge, an import, a memo) takes the mark off afterwards
+  (`pressedSince`, `server/core/unsubscribed.js`).
 - **The email tool connection reads by default and adds people only when `mapping.push` is true.** One address
   the tool refuses is listed on the card with its reason and skipped; BROKEN is for a dead connection only. Demo,
   sample and not-real addresses are never pushed. Read-back lands only on people already in Steward. (MAILCHIMP-1)
