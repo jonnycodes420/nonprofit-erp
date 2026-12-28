@@ -550,6 +550,8 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
 - **"How many thank-you drafts are waiting" is the drafts count, read in code before the agent (FIX-76).**
   `server/atlas/firstReaders.js` sends it to `screenCount` (which "drafts"), AI on or off, and the line says drafts
   ("N thank-you drafts are ready to review in Acknowledgments"). On staging the agent had answered with the gifts in the queue.
+- **How many campaigns are active, and which raised the most, is code's** (FIX-121-F2): `firstReaders` sends both to
+  `campaignCount.js`, the Campaigns page's own count, before the agent, which has no tool for them and denied Steward knew.
 - **Atlas never does a sum in its head** (ATLAS-27). Arithmetic is `shared/numbers/compute.js`, in whole cents, with its
   working ("$20,000 − $250"). Amounts she typed are answered by code before the agent (`server/atlas/typedSums.js`); the
   agent's `compute` tool takes only a figure ref from this turn or an amount written in her question, so its result is
