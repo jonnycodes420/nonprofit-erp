@@ -40,3 +40,9 @@ assigned to them, though a household changing hands changes it and the read didn
 
 The first run on GitHub was fast enough and still red: the forty's ten sign-ins used up the limiter's twenty, so the 100,000-row
 import after it was refused. The forty now uses the twenty's sign-ins. No limit moved.
+
+**Found by a red CI run, and on main too.** A pledge recorded from an Atlas card could lose its Undo. The step that runs after a
+save marks a waiting line whose pledge is on file, and when it got there before the tap marked its own card it read the tap's
+pledge as somebody else's: "Already recorded", nothing to undo. A gift was told apart by its key and a pledge had none. The tap's
+pledge now carries its card's key, as a gift's does. The key counts only when
+her yes to that card is on file. `atlas-negative-never-writes` §5 makes that order happen every time.
