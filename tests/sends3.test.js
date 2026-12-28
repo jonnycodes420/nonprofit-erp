@@ -16,7 +16,7 @@
 //    send), every image URL is one the server answers as image/jpeg.
 //
 // PROVEN ABLE TO FAIL (each planted, each red, then put back):
-//   · helpers-7.js step 2 sending every picked row again (no overdueOf) → §1 "no reminder" red.
+//   · reminderJob.js step 2 sending every picked row again (no overdueOf) → §1 "no reminder" red.
 //   · mailPolicy STAFF_ON_REQUEST check removed from the donor-switch line → §2 "goes" red (409).
 //   · groups.js `fromAtlas` removed → §3 "exactly the answer's people" red.
 //   · records.js `!voidReceipts` back to `!voidReceipts && !req.body.importId` → §4 "asks" red.

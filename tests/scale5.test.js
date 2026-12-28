@@ -172,7 +172,7 @@ async function shape(org) {
     ["routes/jobs.js", "snapshotAllOrgMetrics"], ["routes/jobs.js", "fanOutMailboxes"],
     ["server/boot/helpers-1.js", "refreshStoredDrift"], ["server/boot/helpers-1.js", "recomputeAllScores"],
     ["server/boot/helpers-2.js", "processPledgeInstallmentReminders"], ["server/boot/helpers-3.js", "processGrantMilestones"],
-    ["server/boot/helpers-6.js", "processWorkflowSweeps"], ["server/boot/helpers-7.js", "processPledgeReminders"],
+    ["server/boot/helpers-6.js", "processWorkflowSweeps"], ["server/pledges/reminderJob.js", "processPledgeReminders"],
     ["server/boot/helpers-8.js", "processMembershipRenewals"], ["server/outreach/helpers.js", "runJourneySweep"],
     ["server/reports/storedReports.js", "nightly"], ["routes/dataHealth.js", "runDataHealthNightly"],
     ["server/numbers/numberCheck.js", "nightlyTick"], ["server/smartMoves/index.js", "liveOnboarded"],

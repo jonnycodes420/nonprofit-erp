@@ -364,7 +364,7 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   grep there first. (MIGC)
 
 ## Where the code is
-- `server.js` — the entry (SPLIT-2): it requires `server/boot/helpers-1…8.js` (server.js's functions: `orgOwns`,
+- `server.js` — the entry (SPLIT-2): it requires `server/boot/helpers-1…6.js` and `helpers-8.js` (server.js's functions: `orgOwns`,
   `checkWriteAccess`, `requireApiKey`, `recordGift` …), `server/boot/families.js` (the functions that have a file named
   for what they do now, FIX-173) and then `server/boot/steps-1…4.js` (every other statement,
   middleware and route mounts, in the order server.js ran them). A module reads another's names through its own
