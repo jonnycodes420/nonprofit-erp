@@ -90,7 +90,8 @@ async function clockAt(hour, org = ORG) {
   let off = hour - h; if (off > 12) off -= 24; if (off < -12) off += 24;
   await q(`UPDATE orgs SET timezone=$1 WHERE id=$2`, [off === 0 ? "Etc/GMT" : `Etc/GMT${off > 0 ? "-" : "+"}${Math.abs(off)}`, org]);
 }
-const clearGifts = () => q(`DELETE FROM gifts WHERE org_id=$1`, [ORG]).then(() => q(`DELETE FROM notification_sends WHERE org_id=$1`, [ORG]));
+// (the one gift the app saved, §6, has a line in the books: it goes with its gift)
+const clearGifts = () => q(`DELETE FROM fin_transactions WHERE org_id=$1 AND gift_id IS NOT NULL`, [ORG]).then(() => q(`DELETE FROM gifts WHERE org_id=$1`, [ORG])).then(() => q(`DELETE FROM notification_sends WHERE org_id=$1`, [ORG]));
 // As if she turned alerts on yesterday, so a gift typed a moment "ago" is one she would hear about.
 const sinceYesterday = () => q(`UPDATE push_devices SET added_at=NOW() - interval '2 days' WHERE org_id=$1`, [ORG]);
 
@@ -272,6 +273,6 @@ const sinceYesterday = () => q(`UPDATE push_devices SET added_at=NOW() - interva
   for (let i = 0; i < 6; i++) await gift("d_f119_bram", 700); await gift("d_f119_ada", 700); await run(); const theirs = got("her");
   ok("§7 a folded alert about her own people opens only theirs", theirs.length === 1 && theirs[0].title === "6 gifts came in this hour" && /[?&]size=25000(&|$)/.test(theirs[0].url) && /[?&]mine=1(&|$)/.test(theirs[0].url), theirs);
 
-  await require("../shared/numbers/donorTotals").recomputeStoredTotals(q, ORG, ["d_f119_ada", "d_f119_bram", "d_f119_cleo"]); await require("../shared/numbers/donorTotals").recomputeStoredTotals(q, NEXT, ["d_f119_next"]);
+  await require("../shared/numbers/donorTotals").recomputeStoredTotals(q, ORG, ["d_f119_ada", "d_f119_bram", "d_f119_cleo", "d_f119_anon"]); await require("../shared/numbers/donorTotals").recomputeStoredTotals(q, NEXT, ["d_f119_next"]); await require("../shared/numbers/donorTotals").recomputeStoredTotals(q, FIRST, ["d_f119_first"]);
   clearTimeout(deadline); service.close(); await closeDb(); summary();
 })().catch(e => { console.error(e); process.exit(1); });
