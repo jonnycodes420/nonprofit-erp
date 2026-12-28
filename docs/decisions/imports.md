@@ -602,6 +602,10 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   what was written. The readout is written by whichever of the job's end and `POST /imports` comes second
   (`readout_claimed`). This is the one place import work runs in the background; SCALE-1 moves it to a
   queue.
+- A recent gift is keyed by its work row (`import-work:<work id>`), and the row goes last, after everything it said is written:
+  its credit, tribute, match and custom fields. A batch of 50 is written that way as one, so a restart finds the gifts by
+  their keys and finishes them. The key says which row, never "same person, amount and day": two real gifts are two rows.
+  "Two gifts" on a row from a file is keyed by its question (`same-gift:<question id>`). (FIX-163)
 - Undo now also removes the timeline lines an import's journeys wrote ("Journey started", each step), so a
   person the file created is removed rather than kept alive by them.
 

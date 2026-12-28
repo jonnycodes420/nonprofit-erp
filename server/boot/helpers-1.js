@@ -931,6 +931,9 @@ async function writeGiftExtras(orgId, gift, extras, { actorId = null, actorName 
     } else {
       const [existing] = await query("SELECT id FROM pledges WHERE matches_gift_id=? AND org_id=?", [gift.id, orgId]);
       result.matchPledgeId = existing?.id || null;
+      // FIX-163: the pledge was made and Steward stopped before it was put on the gift: finish it.
+      if (existing && (await query("UPDATE gifts SET match_employer_id=?, match_pledge_id=? WHERE id=? AND org_id=? AND match_pledge_id IS NULL RETURNING id", [m.employerId, existing.id, gift.id, orgId])).length)
+        await recalcPledgePayment(existing.id, orgId).catch(e => console.error("[match] recalc:", e.message));
     }
   }
   return result;
