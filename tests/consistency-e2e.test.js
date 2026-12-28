@@ -27,6 +27,7 @@
 const bcrypt = require("bcryptjs");
 const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY || "sk_test_dummy");
 const { BASE, ok, summary, login, api, q, closeDb, waitFor } = require("./helpers");
+const { settled } = require("./lib/settledAnswer");
 
 const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
 const A = "org_ce2e_a", B = "org_ce2e_b", C = "org_ce2e_c";
@@ -37,17 +38,21 @@ const daysAgo = n => dayOffset(-n);
 const num = v => (v == null || v === "" || isNaN(Number(v)) ? 0 : Number(v));
 const close = (a, b) => Math.abs(num(a) - num(b)) < 1;
 
-// Every table an org row is referenced from, FK-safe order (children first).
-const CHILD_TABLES = [
-  "workflow_runs", "workflows", "digest_sends", "moves", "opportunities", "tasks",
-  "fin_audit_log", "fin_transactions", "gifts", "interactions", "donors",
-  "accounts", "fin_funds", "campaigns", "receipts",
-];
-
+// The org goes, with every row that carries its id, so a second try starts clean however the first one ended. The tables
+// are read from the database, not listed here: a hand-kept list missed the newer ones, the org stayed, and the second try
+// always ended on "org_ce2e_a already exists". A row waits for the rows that point at it, hence the passes. An org that
+// still won't go is an error naming what holds it, never a quiet carry-on.
 async function wipe(org) {
-  for (const t of CHILD_TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [org]).catch(() => {});
-  await q(`DELETE FROM users WHERE org_id=$1`, [org]).catch(() => {});
-  await q(`DELETE FROM orgs WHERE id=$1`, [org]).catch(() => {});
+  const tables = (await q(`SELECT c.table_name AS t FROM information_schema.columns c JOIN information_schema.tables b USING (table_schema, table_name)
+    WHERE c.table_schema='public' AND c.column_name='org_id' AND b.table_type='BASE TABLE'`)).map(r => r.t);
+  let held, why;
+  for (let pass = 0; pass < 6; pass++) {
+    why = [];
+    for (const t of tables) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [org]).catch(e => why.push(`${t}: ${e.message}`));
+    held = await q(`DELETE FROM orgs WHERE id=$1`, [org]).then(() => null, e => e);
+    if (!held) return;
+  }
+  throw new Error(`could not clear ${org} before the run: ${[held.message, ...why].join("; ")}`);
 }
 async function seedOrg(org, slug, acct) {
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,stripe_account_id,receipts_enabled,emails_enabled,staff_mail_enabled)
@@ -109,7 +114,7 @@ const giftIntsFor = donor => q(`SELECT id FROM interactions WHERE donor_id=$1 AN
   async function assertSurfacesAgree(label, expected, liveExpected = null) {
     const [sum, gs, fr, home] = await Promise.all([
       api("GET", "/finance/summary?yearMode=fiscal", tA),
-      api("GET", "/reports/giving-summary?yearMode=fiscal", tA),
+      settled(() => api("GET", "/reports/giving-summary?yearMode=fiscal", tA)),
       api("GET", "/fundraising/overview", tA),
       api("GET", "/dashboard/home?scope=all", tA),
     ]);
