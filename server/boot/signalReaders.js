@@ -34,4 +34,5 @@ require("../outreach/askedToStop");
 require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and the sequences (server/core/unsubscribed.js)
 require("../volunteers/stillOne");
 require("../majorGifts/dateReminders");   // FIX-116: the rows of a journey that starts from an own date (server/core/ownDates.js)
+require("../majorGifts/draftedSteps");   // FIX-167: the sequence steps that became a draft (server/core/enrolledPerson.js)
 require("../volunteers/since");   // FIX-128: when somebody first signed up to volunteer (server/core/volunteerSince.js)

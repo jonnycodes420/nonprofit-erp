@@ -29,7 +29,7 @@ const routers = {
 function mount(ctx) {
 const {
   AGENT_MODEL, ALL_PIPELINE_STAGES, SEQ_READY, WORKFLOW_RECIPE_MAP, actor, agentGate, agentTrialAllowance,
-  aiGate, asJson, autoEnroll, checkWriteAccess, donorOnly, enrollInSequences, ensureWorkflows,
+  aiGate, asJson, autoEnroll, checkWriteAccess, donorOnly, ensureWorkflows,
   fireWorkflows, markVolunteer, orgOwns, orgTime, orgToday, orgTz, processSequences, processTrackedSequences,
   processWorkflowSweeps, query, recordGift, requireAdmin, requireAuth, requireCrm, run, runTx,
   sequenceMergeValues, sequenceTimezoneGate, thresholdsMod, uuid, withTransaction, wrap,
@@ -454,8 +454,8 @@ const AGENT_EXECUTORS = {
   async draft_note(ctx, step) {
     const donor = ctx.donorById(step.donorId);
     if (!donor) return { skipped: "unknown_donor" };
-    const id = newId("adr");
-    const thanks = step.purpose === "thank_you";
+    if (await require("../server/shared/draftAsks").draftRefusal(query, ctx.orgId, donor, step)) return { skipped: "do_not_ask" };   // FIX-159: marked since the plan
+    const id = newId("adr"), thanks = step.purpose === "thank_you";
     // AGENT-3: what the draft is for, said on the Thread and the timeline.
     const A3 = await agentShapeMod();
     const purpose = A3.DRAFT_PURPOSES.includes(step.purpose) ? step.purpose : null;
@@ -1599,12 +1599,12 @@ async function agentBuildPlan(orgId, instructionText, { authorization, scope = n
     }
     steps.push(s);
   }
-  const _tEnd = Date.now();
-  const drafted = steps.filter(x => x && typeof x.body === "string" && x.body.trim().length > 0).length;
+  const _tEnd = Date.now(), kept = await require("../server/shared/draftAsks").planWithout(query, orgId, steps, reachable);   // FIX-159
+  const drafted = kept.steps.filter(x => x && typeof x.body === "string" && x.body.trim().length > 0).length;
   console.log(`[agent-timing] org=${orgId} people=${reachable.length} steps=${steps.length} drafted=${drafted}`
     + ` | rows ${_tRows - _t0}ms · model ${_tModel - _tRows}ms · filter ${_tEnd - _tModel}ms · total ${_tEnd - _t0}ms`
     + (_truncated ? " | TRUNCATED at max_tokens" : ""));
-  return { steps, sends: Number(raw.sends) || 0, withheld, outOfScope, persona: who.id, people: reachable, found,
+  return { steps: kept.steps, leftOut: kept.leftOut, sends: Number(raw.sends) || 0, withheld, outOfScope, persona: who.id, people: reachable, found,
            headline: raw.headline || null, cannot: raw.cannot || null,
            timing: { rowsMs: _tRows - _t0, modelMs: _tModel - _tRows, filterMs: _tEnd - _tModel,
                      totalMs: _tEnd - _t0, people: reachable.length, steps: steps.length, drafted,
@@ -1736,7 +1736,7 @@ async function agentRunPlan(orgId, instruction, { userId, confirmed = {}, auth =
     already_volunteer: "they were already a volunteer", not_a_volunteer: "they are not marked as a volunteer",
     no_note: "there was nothing to note", not_in_group: "they were not in that group",
     not_in_journey: "they were not in that journey", already_thanked: "that gift was already marked thanked",
-    already_proposed: "that pair was already in the duplicate queue", already_attended: "they were already marked as came" };
+    already_proposed: "that pair was already in the duplicate queue", already_attended: "they were already marked as came", do_not_ask: "they are marked do not ask for money, and this email asks" };
 
   let drafted = 0, done = 0, withheld = 0, declined = 0;
   const withheldReasons = [];
@@ -2194,7 +2194,7 @@ app.post("/agent/instructions", requireAuth, checkWriteAccess, wrap(async (req, 
     plan = A.compilePlan(runnable, { people: built.people, reads: readNames, withheld: built.withheld,
       headline: built.headline, cannot: built.cannot || (readOnly && !runnable.length
         ? "That's a question for Reports: try \"open the retention report\"." : null) });
-    if (!plan.steps.length) return res.json({ cannot: { sentence: plan.cannot || "Steward found nothing it can do for that, so nothing was planned." } });
+    if (built.leftOut) plan.cannot = [built.leftOut, plan.cannot].filter(Boolean).join(" "); if (!plan.steps.length) return res.json({ cannot: { sentence: plan.cannot || "Steward found nothing it can do for that, so nothing was planned." } });
     if (built.timing) plan.timing = built.timing;   // FIX-8 Part D.1
     plan.sends = Math.max(plan.sends, built.sends);
     plan.readIds = named.scope || null;
@@ -3045,42 +3045,37 @@ app.post("/sequences/tracked/:id/enroll/:donorId", requireAuth, checkWriteAccess
   if (!seq) return res.status(404).json({ error: "Sequence not found" });
   if (seq.status !== "active") return res.status(400).json({ error: "not_on", message: "Turn the sequence on first." });
   const [d] = await query(
-    `SELECT id, last_gift_amount, stripe_subscription_status FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
+    `SELECT id, last_gift_amount, stripe_subscription_status, deceased FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
     [req.params.donorId, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
-  const r = await enrollInSequences(orgId, d.id, seq.trigger, {
-    amount: Number(d.last_gift_amount) || null,
-    recurring: !!d.stripe_subscription_status,
-  }, actor(req));
-  // A manual enrollment on a sequence whose trigger is not "manual" still
-  // works — that IS the manual trigger, and refusing it would make the button
-  // on the profile a lie.
-  if (!r.enrolled && seq.trigger !== "manual") {
-    await enrollOneManually(orgId, seq, d, actor(req));
-  }
+  // FIX-167: this sequence and no other. Asking by trigger put them on every sequence started by hand.
+  await enrollOneManually(orgId, seq, d, actor(req));
   res.json({ ok: true });
 }));
 
+// → whether they were added.
 async function enrollOneManually(orgId, seq, donor, a) {
   await SEQ_READY;
+  if (donor.deceased === true) return false;   // PEOPLE-1: none start for the deceased
   const tracks = Array.isArray(seq.tracks) ? seq.tracks : JSON.parse(seq.tracks || "[]");
   const track = SEQ.chooseTrack(tracks, {
     amount: Number(donor.last_gift_amount) || null,
     recurring: !!donor.stripe_subscription_status,
   });
-  if (!track) return;
+  if (!track) return false;
   const steps = await query(
     `SELECT delay_days FROM sequence_steps WHERE sequence_id=? AND track_key=? ORDER BY step_order ASC LIMIT 1`,
     [seq.id, track.key]);
-  if (!steps.length) return;
+  if (!steps.length) return false;
   const [dc] = await query(`SELECT gift_count FROM donors WHERE id=?`, [donor.id]);
-  await run(
+  const r = await run(
     `INSERT INTO sequence_enrollments (id, sequence_id, org_id, donor_id, current_step, status, next_send_at,
        track_key, enrolled_by, enrolled_by_name, gift_count_at_enroll)
      VALUES (?,?,?,?,0,'active', NOW() + INTERVAL '${parseInt(steps[0].delay_days, 10) || 0} days', ?,?,?,?)
      ON CONFLICT (sequence_id, donor_id) DO NOTHING`,
     [newId("se"), seq.id, orgId, donor.id, track.key, a?.id || "system:sequence", a?.name || null,
      dc ? Number(dc.gift_count || 0) : null]);
+  return r.changes > 0;
 }
 
 // Remove someone from a sequence — the fourth STOP, and the one a human fires.
@@ -3218,15 +3213,21 @@ app.get("/sequences/:id/enrollments", requireAuth, wrap(async (req, res) => {
 app.post("/sequences/:id/enroll", requireAuth, requireCrm, wrap(async (req, res) => {
   const { donorId } = req.body;
   if (!donorId) return res.status(400).json({ error: "A donor is needed." });
-  const seq = await query("SELECT id FROM sequences WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
+  const seq = await query("SELECT * FROM sequences WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
   if (!seq.length) return res.status(404).json({ error: "Sequence not found" });
-  const donorCheck = await query("SELECT id FROM donors WHERE id = ? AND org_id = ?", [donorId, req.user.orgId]);
+  const donorCheck = await query("SELECT id, last_gift_amount, stripe_subscription_status, deceased FROM donors WHERE id = ? AND org_id = ?", [donorId, req.user.orgId]);
   if (!donorCheck.length) return res.status(404).json({ error: "Donor not found" });
   const existing = await query(
     "SELECT id, status FROM sequence_enrollments WHERE sequence_id = ? AND donor_id = ?",
     [req.params.id, donorId]
   );
   if (existing.length && existing[0].status === "active") return res.status(409).json({ error: "Already enrolled" });
+  // FIX-167: Enroll on the profile lists the builder's sequences too. They join on the track that fits them, as they do everywhere else.
+  if (seq[0].tracks) {
+    if (existing.length) return res.status(409).json({ error: "They have already been through this sequence." });
+    if (!await enrollOneManually(req.user.orgId, seq[0], donorCheck[0], actor(req))) return res.status(409).json({ error: "This sequence has no email for them, so they weren't added." });
+    return res.json({ success: true });
+  }
   const steps = await query(
     "SELECT delay_days FROM sequence_steps WHERE sequence_id = ? ORDER BY step_order ASC LIMIT 1",
     [req.params.id]
@@ -3260,8 +3261,10 @@ app.post("/sequences/:id/unenroll", requireAuth, wrap(async (req, res) => {
 
 app.put("/sequences/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   const { name, trigger, triggerStage, status, steps } = req.body;
-  const existing = await query("SELECT id FROM sequences WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
+  const existing = await query("SELECT id, tracks FROM sequences WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
   if (!existing.length) return res.status(404).json({ error: "Not found" });
+  // FIX-167: the older editor doesn't know tracks. Its save took every email off its track.
+  if (existing[0].tracks) return res.status(409).json({ error: "This sequence was made in the builder, so change it in the list above Earlier sequences. Nothing was saved.", code: "made_in_builder" });
   if ((status || "active") === "active") {
     const why = SENDS_OFF.sequenceActivationProblem({ trigger: trigger || "manual" },
       Array.isArray(steps) ? steps : await query("SELECT body FROM sequence_steps WHERE sequence_id=? ORDER BY step_order", [req.params.id]));

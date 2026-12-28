@@ -185,7 +185,9 @@ async function resolveSegmentSpec(segment, orgId) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 431
 async function resolveSegmentSpecInner(segment, orgId) {
-  if (segment && segment.mode === "audience") {
+  // FIX-154: a report's mailing draft was saved with the kind "group". With a group's id it is that group;
+  // with none it is nobody (filterBySegment).
+  if (segment && (segment.mode === "audience" || (segment.mode === "group" && segment.audienceId))) {
     const [row] = await query("SELECT segment, kind FROM audiences WHERE id=? AND org_id=?",
       [segment.audienceId, orgId]).catch(() => [null]);
     if (!row) return { mode: "manual", donorIds: [] };   // a deleted audience is NOBODY, never everybody
@@ -209,7 +211,7 @@ async function resolveSegmentSpecInner(segment, orgId) {
 // filtering rules are unchanged and there is still only one copy of them.
 function filterBySegment(allDonors, segment) {
   let donors = allDonors;
-  const mode = segment.mode || "legacy";
+  const mode = segment.mode || "all";   // no kind at all is a segment from before the kinds had names
   if (mode === "major") {
     // FIX-49: the Major giving level, resolved by resolveSegmentSpec. A segment
     // that skipped it names nobody, never everybody.
@@ -249,6 +251,9 @@ function filterBySegment(allDonors, segment) {
     donors = donors.filter(d => PT.hasType(d, "staff_board"));
   } else if (mode === "donors") {
     donors = donors.filter(d => require("../../shared/numbers/isDonor").isDonorRow(d));   // FLOWS-18: a giver is a donor
+  } else if (mode !== "all") {
+    // FIX-154: a kind nobody knows is NOBODY, never all donors; the list says "Nobody yet" (segLabel).
+    donors = [];
   } else {
     // "all" or legacy format.
     // BUILD-94 Part 2 — and "all" MEANS ALL DONORS, which is what the picker

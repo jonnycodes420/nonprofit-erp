@@ -19,12 +19,13 @@
 const JQ = require("../../jobs/jobQueue");
 const OUTBOX = require("../../shared/outbox");
 const { query } = require("../../../db");
-const { withPinnedClient } = require("../../db/query");
+const { withPinnedLock } = require("../../db/query");
+const CARRY = require("../../jobs/carryOver");
 
 const DEBOUNCE_MS = () => Number(process.env.SCORE_DEBOUNCE_MS || 3000);
 const FULL_DEBOUNCE_MS = () => Number(process.env.SCORE_IMPORT_DEBOUNCE_MS || 20000);
 const FULL_MAX_WAIT_MS = () => Number(process.env.SCORE_FULL_MAX_WAIT_MS || 10 * 60 * 1000);
-const MAX_PEOPLE = 2000;   // more people than this in one wait is a full pass
+const MAX_PEOPLE = CARRY.MAX_PEOPLE;   // more people than this in one wait is a full pass (FIX-149: one number, one rule)
 
 // A change rescores the people it touched, against the stored population.
 // FIX-145 · THE TWO KINDS TAKE TURNS. The full pass reads the whole org, works
@@ -42,13 +43,8 @@ async function recomputePeople(orgId, donorIds) {
   const [o] = await query("SELECT id, timezone FROM orgs WHERE id=?", [orgId]);
   if (!o) return null;
   const today = require("../../../shared/numbers/orgTime").orgToday(o);
-  const key = `donor_scores:${orgId}`;
-  const r = await withPinnedClient(async () => {
-    const [turn] = await query("SELECT pg_try_advisory_lock(hashtext(?)) AS ok", [key]);
-    if (!turn.ok) return { skipped: true };
-    try { return await require("../../insights/engagement").recomputePeopleScores(query, orgId, today, donorIds); }
-    finally { await query("SELECT pg_advisory_unlock(hashtext(?))", [key]).catch(() => {}); }
-  });
+  const r = await withPinnedLock(`donor_scores:${orgId}`,   // FIX-149: the one helper for it
+    () => require("../../insights/engagement").recomputePeopleScores(query, orgId, today, donorIds), { wait: false });
   if (r && r.skipped && !(await schedule(orgId, donorIds))) throw new Error("the org is being rescored, and these people could not be queued again");
   return r;
 }
@@ -75,17 +71,15 @@ function idsOfRequest(req) {
 
 // Fold into the waiting job, if there is one. Returns its id, or null.
 async function fold(orgId, ids, full, laterMs) {
-  const all = `(SELECT COALESCE(jsonb_agg(DISTINCT x), '[]'::jsonb) FROM jsonb_array_elements_text(COALESCE(payload->'donorIds', '[]'::jsonb) || ?::jsonb) x)`;
   const rows = await query(
-    `UPDATE job_queue SET
-        payload = jsonb_build_object('orgId', ?::text,
-          'full', COALESCE((payload->>'full')::boolean, false) OR ?::boolean OR jsonb_array_length(${all}) > ?,
-          'donorIds', ${all}),
+    `UPDATE job_queue w SET
+        payload = ${CARRY.RULES["handler:scores"].merge("w.payload", "a.ask")},   -- FIX-149: as a job that goes back does
         run_after = CASE WHEN ?::boolean
-          THEN GREATEST(run_after, LEAST(NOW() + (?::int * INTERVAL '1 millisecond'), created_at + (?::int * INTERVAL '1 millisecond')))
-          ELSE run_after END
-      WHERE key = ? AND status = 'waiting' RETURNING id`,
-    [orgId, full, JSON.stringify(ids), MAX_PEOPLE, JSON.stringify(ids), full, laterMs, FULL_MAX_WAIT_MS(), `scores:${orgId}`]);
+          THEN GREATEST(w.run_after, LEAST(NOW() + (?::int * INTERVAL '1 millisecond'), w.created_at + (?::int * INTERVAL '1 millisecond')))
+          ELSE w.run_after END
+       FROM (SELECT ?::jsonb AS ask) a
+      WHERE w.key = ? AND w.status = 'waiting' RETURNING w.id`,
+    [full, laterMs, FULL_MAX_WAIT_MS(), JSON.stringify({ orgId, full, donorIds: ids }), `scores:${orgId}`]);
   return rows.length ? rows[0].id : null;
 }
 
