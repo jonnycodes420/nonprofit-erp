@@ -214,6 +214,9 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   only when Steward cannot guess one. Attendance is one `event_attendees` row per person (a couple's row is two people, one household); the event counts the household once (EVENTS-3).
 - **The button says what will exist afterwards** (`importButtonSentence`); over 5% of people or dollars set aside,
   it says "Review N set aside first" until the list is opened.
+- **An import refreshes the database's statistics before it reads its own rows back (FIX-126).** In `routes/sheetImport.js` that is
+  `analyzeAfterImportGuarded`, right after the commit and before Data health's duplicate check. One that can't run is skipped and
+  never fails the import. A check that compares gifts with gifts goes through `querySetwise`, so it is quick either way.
 - **Undo puts a person who was already here back as they were, and keeps what somebody changed since (FIX-95).** A value goes
   back only if it is still what the import wrote. `server/core/importPeople.js` holds the rule and every door uses it:
   - A door that changes someone already here calls `PEOPLE.mark(run, importId)` once in its transaction. A trigger then keeps what

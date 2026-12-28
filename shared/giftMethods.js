@@ -45,3 +45,24 @@ export function methodChoices(current) {
   const v = methodValue(current);
   return v && !GIFT_METHODS.includes(v) ? [v, ...GIFT_METHODS] : GIFT_METHODS;
 }
+
+// FIX-130 · A CHECK IS NEVER CALLED CASH: THE METHOD DECIDES THE TYPE. A gift's Type column holds either what was given
+// (stock, in-kind, a matching gift) or, for money, the way it was paid. Every door's default type is "cash", so a check
+// read Type "Cash" beside Method "Check". One rule, read by every door that saves or edits a gift
+// (server/money/giftTypeStored.js), by the gift form, and by the repair of older gifts:
+//   a type that is itself a way of paying gives way to the method, when the method names one;
+//   any other type (stock, in-kind, matching, pledge payment, refund, auction, one-time, a word Steward doesn't know) is kept.
+// Stock and Other name no way of paying money, so they leave the type alone.
+const TYPE_OF_METHOD = { Check: "check", Cash: "cash", Card: "card", [ACH]: "ach", Wire: "wire", DAF: "daf", Online: "online" };
+
+// "Credit card" → "card"; null when the word is not a way of paying.
+export function typeOfMethod(v) {
+  const m = methodValue(v);
+  return (m && Object.hasOwn(TYPE_OF_METHOD, m) && TYPE_OF_METHOD[m]) || null;
+}
+
+// The type of a gift given as `type` and paid by `method`; a gift with no type is "cash".
+export function giftTypeFor(type, method) {
+  const t = type == null || String(type).trim() === "" ? "cash" : type;
+  return (typeOfMethod(t) && typeOfMethod(method)) || t;
+}

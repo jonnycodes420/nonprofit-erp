@@ -7,6 +7,9 @@
 //   §2 DO NOT CONTACT. No draft is written for someone marked do not contact, one written before the mark is in no list
 //      and no count, the next move is null and says why, and Start a mailing leaves them off and says how many.
 //   §3 EVERY COUNT IS THE LIST. What the queue counts is what it lists (assertSurfacesAgree).
+//   §4 RIGHT AFTER A BIG IMPORT (FIX-126, tests/lib/fix126Checks.js). The count and the list answer on old statistics, and
+//      Data health opens on 10,000 gifts the database has not looked at yet.
+//   §5 THE SAME ANSWER, DRAFT BY DRAFT (FIX-126). One person's read, a whole organization's, and the rule by hand.
 //
 // HOW IT GOES RED (the planted defect: the queue builder ignoring both): take HELD and do_not_contact out of OPEN_DRAFT
 // (shared/numbers/thankBacklog.js), and draft_covers out of queueThankYouDraft (server/boot/helpers-2.js).
@@ -89,5 +92,10 @@ async function freshOrg() {
   const on = (await q(`SELECT donor_id FROM group_members WHERE group_id=$1`, [mailing.body.groupId])).map(r => r.donor_id);
   ok("§2 Start a mailing leaves them off and says how many", mailing.status === 201 && mailing.body.skipped === 1 && on.includes(old) && !on.includes(n) && / Skipped 1 marked do not contact\./.test(mailing.body.message), [mailing.status, mailing.body, on]);
   await agree("with someone marked do not contact");
+
+  // ── §4 and §5 RIGHT AFTER A BIG IMPORT (FIX-126) ─────────────────────────
+  const F126 = require("./lib/fix126Checks");
+  await F126.checks(ok);
+  await F126.dataHealthOpens(ok, { org: ORG, get: () => api("GET", "/data-health", tok) });
   clearTimeout(deadline);
 })().then(async () => { await closeDb(); summary("fix73-one-thank-you"); }).catch(e => { console.error(e); process.exit(1); });

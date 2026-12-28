@@ -84,13 +84,14 @@ async function recordGifts(list, deps) {
     if (!fundId && !fundRefused && o.pledgeId) fundId = awardFund.get(o.pledgeId) || null;
     if (!fundId && !fundRefused && o.defaultFund !== false) fundId = await unrestricted();
     const amount = round2(o.amount);
-    rows.push({ o, id: o.giftId || newId("g"), amount, date, undated, fundId,
-      paymentMethod: String(o.paymentMethod || "").trim() || GIFT_METHOD_UNKNOWN,
+    const paymentMethod = String(o.paymentMethod || "").trim() || GIFT_METHOD_UNKNOWN;
+    rows.push({ o, id: o.giftId || newId("g"), amount, date, undated, fundId, paymentMethod,
+      type: require("./giftTypeStored").storedGiftType(o.type, paymentMethod),   // FIX-130: recordGift's own rule
       oldHistory: undated || (o.history === true && HISTORY.isOldHistory(date, o.today || today)) });
   }
 
   // the gifts, one statement; a key already here is a duplicate, written once only
-  const vals = rows.flatMap(r => [r.id, orgId, r.o.donorId, r.amount, r.date, r.o.type || "cash", r.o.campaign || "", r.o.notes || "", r.fundId,
+  const vals = rows.flatMap(r => [r.id, orgId, r.o.donorId, r.amount, r.date, r.type, r.o.campaign || "", r.o.notes || "", r.fundId,
     r.paymentMethod, r.o.pledgeId || null, r.o.idempotencyKey, r.o.actorId || null, r.o.actorName || null, r.o.importId, r.o.eventId || null,
     r.o.giftType || null,
     // recordGift's own rule: deductible is what was paid over the value received, never below zero
@@ -157,7 +158,7 @@ async function recordGifts(list, deps) {
       const f = facts.get(r.o.donorId) || {};
       return OUTBOX.rowFor(orgId, "gift.recorded", {
         giftId: r.id, donorId: r.o.donorId, amount: r.amount, cents: Math.round(r.amount * 100), fundId: r.fundId, campaignId: null,
-        importId: r.o.importId, type: r.o.type || "cash", recurring: false, recurringSubscriptionId: null, fundName: r.o.fundName || null,
+        importId: r.o.importId, type: r.type, recurring: false, recurringSubscriptionId: null, fundName: r.o.fundName || null,
         source: r.o.source || null, door: r.o.door || "gift_form", history: r.o.history === true, oldHistory: r.oldHistory,
         thankedElsewhere: r.o.alreadyThanked === true, fromImport: true, thankYou: r.o.thankYou !== false, afterChange: r.o.afterChange !== false,
         thread: null, tribute: null, armedSequences: null, armedJourneys: null,

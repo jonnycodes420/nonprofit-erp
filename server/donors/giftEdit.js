@@ -12,6 +12,8 @@
 "use strict";
 const { query, run } = require("../../db");
 const { timelineLine, lineMoney } = require("./timelineLine");
+const { storedGiftType } = require("../money/giftTypeStored");
+const { methodValue } = require("../../shared/giftMethods.js");
 
 // Columns that are the gift's own facts. An edit that moves none of these, its
 // fund lines, its tribute or who to tell, changed nothing.
@@ -38,11 +40,16 @@ async function snapshot(orgId, giftId) {
   return { g, lines: JSON.stringify(lines), tribute: { type: g.tribute_type || "", name: g.tribute_name || "", tell: (n && (n.notify_name || n.notify_email)) || "" } };
 }
 
+// FIX-130: a check saved as "cash" before every door asked for its type by its method is put right by the next save of it. She
+// didn't change the type, so the line doesn't say she did.
+const onlyPutRight = (b, a) => methodValue(b.payment_method) === methodValue(a.payment_method) && a.type === storedGiftType(b.type, b.payment_method);
+
 // The gift's own fields that moved, as words ("amount", "fund"), in a stable order.
 function changedWords(before, after) {
   if (!before || !after) return [];
   const out = new Set();
   for (const k of Object.keys(WORDS)) if (norm(k, before.g[k]) !== norm(k, after.g[k])) out.add(WORDS[k]);
+  if (out.has("type") && onlyPutRight(before.g, after.g)) out.delete("type");
   if (before.lines !== after.lines) out.add("fund");
   return [...out];
 }
