@@ -821,6 +821,7 @@
       "client/src/components/settings/WealthScoresTeamCard.jsx",
       "client/src/lib/checkInDay.js",
       "client/src/lib/eventCapacity.js",
+      "client/src/lib/eventChanges.js",
       "client/src/lib/eventEditForm.js",
       "client/src/lib/eventRows.js",
       "client/src/lib/hoursEntry.js",

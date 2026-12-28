@@ -16,7 +16,9 @@
 //   5. Let any edit write to orgs (fees, Stripe account, receipts) → §9 red.
 //   6. Put /volunteer/join sign-ups back on the roster → §10 goes red.
 //   7. Lower-case the first word of "Meridian Foundation" → §11 goes red.
-// 1, 2, 4 and 6 were planted and watched go red before this suite was trusted.
+//   8. FIX-168, §19: send the whole event from Notes, or from the page editor
+//      → a note is lost, a canceled event is on again and sells a place.
+// 1, 2, 4, 6 and 8 were planted and watched go red before this suite was trusted.
 // On main the whole suite is red: the routes and the fields do not exist.
 //
 // Runs against the scratch server + scratch Postgres, never production.
@@ -25,6 +27,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, api, q, closeDb, browserLegOrSkip, STRIPE_MOCK_PORT } = require("./helpers");
 const http = require("http");
+const { civilDay } = require("./clock");
 
 const ORG = "org_ge1pages", SLUG = "ge1-harbor-test";
 const ROOT = path.join(__dirname, "..");
@@ -34,7 +37,7 @@ const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward
 
 async function reset() {
   const CHILD = ["giving_page_versions", "volunteer_applications", "volunteer_page_signups", "gift_soft_credits", "p2p_teams",
-    "peer_fundraisers", "form_events", "event_levels", "events", "giving_pages", "portal_settings", "fin_audit_log", "fin_transactions", "gifts", "asset_pointer_history"];
+    "peer_fundraisers", "form_events", "event_attendees", "event_levels", "events", "giving_pages", "portal_settings", "fin_audit_log", "fin_transactions", "thank_you_drafts", "interactions", "tasks", "gifts", "asset_pointer_history"];
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
@@ -503,6 +506,107 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     const [back] = await q(`SELECT status FROM giving_pages WHERE id='gp_ge1built'`);
     const shown = await page.$$eval('[data-testid="page-card"]', els => els.some(e => e.innerText.includes("Year-end")));
     ok("§14 Undo brings the page back, on the list too", !!back && back.status === "active" && shown, { back, shown });
+
+    // §19 FIX-168 — saving one thing about an event never puts back another. Each screen is opened BEFORE somebody else's
+    // save. On main: the note is never kept, a fixed word turns a canceled event back on, and a page taken down comes back.
+    {
+      const mk = async (n, o = {}) => {
+        const e = (await api("POST", "/events", tok, { name: `Lantern Night ${n}`, eventType: "gala", date: "2027-04-10", endDate: "2027-04-11", location: "Town Hall", description: "Supper and lanterns.", capacity: 80, cost: 500, ...o })).body;
+        const lv = (await api("POST", `/events/${e.id}/levels`, tok, { kind: "ticket", name: "Free place", price: 0 })).body;
+        await api("PUT", `/events/${e.id}`, tok, { publicSlug: `ge1-lantern-${n}` });
+        return { id: e.id, slug: `ge1-lantern-${n}`, level: lv.id || (lv.level && lv.level.id) };
+      };
+      const row = async id => (await q(`SELECT name, date::text AS date, end_date::text AS "end", start_time AS start, location, capacity, status, description, notes, cost::float AS cost, public_slug AS slug, hero_video_url AS film FROM events WHERE id=$1`, [id]))[0];
+      // Somebody else's Edit event: the whole form, as every version of Steward has accepted it.
+      const { eventEditForm } = await import("../client/src/lib/eventEditForm.js");
+      const theirs = async (id, o) => { const r = await api("PUT", `/events/${id}`, tok, { ...eventEditForm((await api("GET", `/events/${id}`, tok)).body), ...o }); ok("§19 setup: somebody else's save lands", r.status === 200, r.body); };
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const live = async slug => { const r = await fetch(`${BASE}/e/${slug}`, { redirect: "manual" }); return { status: r.status, text: (await r.text()).replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, " ") }; };
+      const studio = async id => {
+        await page.goto(`${APP}/app/events?event=${id}&edit=page`, { waitUntil: "domcontentloaded" });
+        await page.frameLocator('[data-testid="event-page-preview"]').locator("[data-st-edit=description]").first().waitFor({ timeout: 20000 });
+      };
+      const word = async (k, v) => { const el = page.frameLocator('[data-testid="event-page-preview"]').locator(`[data-st-edit=${k}]`).first(); await el.click(); await el.fill(v); await el.blur(); };
+      const saved = async () => {
+        await page.getByTestId("event-page-save").click();
+        await page.getByTestId("event-page-msg").waitFor({ timeout: 10000 }).catch(() => {});
+        return page.getByTestId("event-page-msg").innerText().catch(() => "");
+      };
+      const open = async id => { await page.goto(`${APP}/app/events?event=${id}`, { waitUntil: "domcontentloaded" }); await page.getByTestId("ev-edit").waitFor({ timeout: 20000 }); };
+      const box = page.getByPlaceholder("Event notes, debrief");
+      const putDone = () => page.waitForResponse(r => r.request().method() === "PUT" && /\/events\/[^/]+$/.test(r.url()), { timeout: 5000 }).catch(() => null);
+
+      // The notes, on an event with a gift on it (the money sentence is on the event the screen read).
+      const n = await mk("notes");
+      await q(`INSERT INTO donors (id,org_id,name,created_by,created_by_name) VALUES ('d_ge1lantern',$1,'Ottoline Marsh','system:test','Test')`, [ORG]);
+      await api("POST", "/donors/d_ge1lantern/gifts", tok, { amount: "50.00", date: civilDay(), type: "cash", payment_method: "check", eventId: n.id });
+      await open(n.id);
+      let was = await row(n.id), wait = putDone();
+      await box.fill("The caterer was late.\nBook the hall for May."); await box.blur(); await wait;
+      ok("§19 a note is saved when she leaves the box, and nothing else moves", same(await row(n.id), { ...was, notes: "The caterer was late.\nBook the hall for May." }), await row(n.id));
+      await open(n.id);
+      ok("§19 …and is there after a reload", (await box.inputValue()) === "The caterer was late.\nBook the hall for May.", await box.inputValue());
+      let sent = 0; const count = r => { if (r.method() === "PUT" && /\/events\//.test(r.url())) sent++; };
+      page.on("request", count); await box.click(); await box.blur(); await page.waitForTimeout(500); page.off("request", count);
+      ok("§19 clicking into Notes and out again saves nothing", sent === 0, sent);
+      await page.route(/\/events\/evt_[^/]+$/, r => (r.request().method() === "PUT" ? r.fulfill({ status: 500, headers: { "access-control-allow-origin": APP, "access-control-allow-credentials": "true" }, contentType: "application/json", body: "{}" }) : r.continue()));
+      await box.fill("Words she must not lose."); await box.blur();
+      const said = await page.getByTestId("ev-action-error").innerText({ timeout: 5000 }).catch(() => "");
+      ok("§19 a note that did not save says so and stays in the box", said === "That did not save." && (await box.inputValue()) === "Words she must not lose.", { said, box: await box.inputValue() });
+      await page.unroute(/\/events\/evt_[^/]+$/);
+      wait = putDone(); await box.click(); await box.blur(); await wait;
+      ok("§19 …and leaving the box again saves it", (await row(n.id)).notes === "Words she must not lose.", await row(n.id));
+
+      // Somebody else writes a note while hers sits untouched; Edit event then shows her the newer event.
+      await theirs(n.id, { notes: "The newer note.", status: "cancelled", date: "2027-05-08", endDate: "2027-05-08" });
+      was = await row(n.id);
+      await page.getByTestId("ev-edit").click();
+      wait = putDone(); await page.getByTestId("ev-edit-cost").fill("650"); await page.getByRole("button", { name: "Save Changes" }).click(); await wait;
+      ok("§19 Edit event, open on the older event, changes only the cost", same(await row(n.id), { ...was, cost: 650 }), await row(n.id));
+      await page.waitForFunction(() => [...document.querySelectorAll("textarea")].some(t => t.value === "The newer note."), null, { timeout: 5000 }).catch(() => {});
+      await box.click(); await box.blur(); await page.waitForTimeout(500);
+      ok("§19 …and the Notes box shows the newer note, so clicking through it puts nothing back", (await box.inputValue()) === "The newer note." && (await row(n.id)).notes === "The newer note.", { box: await box.inputValue(), row: (await row(n.id)).notes });
+
+      // The page editor, open since before each of these.
+      const m = await mk("moved"); await studio(m.id);
+      await theirs(m.id, { date: "2027-05-08", endDate: "2027-05-08", location: "Garden Hall", capacity: 40 });
+      was = await row(m.id); await word("description", "Supper, lanterns and song.");
+      let msg = await saved(), pg = await live(m.slug);
+      ok("§19 the event was moved: a fixed word keeps the new date, place and places", same(await row(m.id), { ...was, description: "Supper, lanterns and song." }), await row(m.id));
+      ok("§19 …and the public page says so", pg.status === 200 && /May 8/.test(pg.text) && !/April 1[01]/.test(pg.text) && /Supper, lanterns and song/.test(pg.text) && msg === "Saved. The page shows it now.", { msg, status: pg.status });
+
+      const c = await mk("canceled"); await studio(c.id);
+      await theirs(c.id, { status: "cancelled" });
+      was = await row(c.id); await word("description", "Supper, lanterns and song.");
+      msg = await saved(); pg = await live(c.slug);
+      ok("§19 the event was canceled: a fixed word leaves it canceled, and its page down", same(await row(c.id), { ...was, description: "Supper, lanterns and song." }) && pg.status === 404, { row: await row(c.id), page: pg.status });
+      ok("§19 …and it never says the page shows it", msg === "Saved.", msg);
+      const reg = await fetch(`${BASE}/e/${c.slug}/checkout`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ levelId: c.level, quantity: 1, name: "Test Guest", email: "guest.ge1@example.org", items: [{ levelId: c.level, quantity: 1 }] }) });
+      const [g] = await q(`SELECT COUNT(*)::int AS n FROM event_attendees WHERE event_id=$1`, [c.id]);
+      ok("§19 …and nobody can register for it", !!c.level && reg.status === 404 && g.n === 0, { status: reg.status, guests: g.n });
+
+      const d = await mk("down"); await studio(d.id);
+      await theirs(d.id, { publicSlug: "" });
+      was = await row(d.id); await page.getByTestId("event-start-time").fill("18:30"); msg = await saved();
+      ok("§19 the page was taken down: a new start time leaves it down", same(await row(d.id), { ...was, start: "18:30" }) && (await live(d.slug)).status === 404 && msg === "Saved.", { msg, row: await row(d.id) });
+
+      const s = await mk("dragged", { endDate: null }); await studio(s.id);
+      await api("PATCH", `/events/${s.id}/schedule`, tok, { date: "2027-05-08", startTime: "17:00", endTime: "20:00" });
+      was = await row(s.id); await page.getByTestId("rail-film").or(page.getByText("Film", { exact: true })).first().click(); await page.getByTestId("event-video").fill("https://vimeo.com/76979871"); await saved();
+      ok("§19 the event was dragged on the calendar: a new film keeps its day and time", same(await row(s.id), { ...was, film: (await row(s.id)).film }) && /76979871/.test((await row(s.id)).film || ""), await row(s.id));
+
+      // Alone, in one tab: the page editor, then Edit event, which opens on what she just saved.
+      const o = await mk("alone"); await studio(o.id);
+      await word("name", "Lantern Supper"); await saved(); await word("description", "Two saves in a row."); await saved();
+      await page.getByRole("button", { name: /Event$/ }).first().click();
+      await page.getByTestId("event-page-studio").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      await page.waitForFunction(() => /Lantern Supper/.test((document.querySelector('[data-testid="event-detail"]') || {}).innerText || ""), null, { timeout: 5000 }).catch(() => {});
+      await page.getByTestId("ev-edit").click();
+      const shows = await page.getByTestId("ev-edit-name").inputValue();
+      wait = putDone(); await page.getByTestId("ev-edit-location").fill("The boathouse"); await page.getByRole("button", { name: "Save Changes" }).click(); await wait;
+      const end = await row(o.id);
+      ok("§19 alone: the page editor, then Edit event, and every change is kept", shows === "Lantern Supper" && end.name === "Lantern Supper" && end.description === "Two saves in a row." && end.location === "The boathouse" && end.slug === o.slug, { shows, end });
+    }
     await browser.close();
   }
 
