@@ -142,6 +142,7 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
     && !theirs2.items.some(i => /import/.test(i.kind)), [none.news, none.items.map(i => i.line), theirs2.news, theirs2.items.map(i => i.kind)]);
   // A drive: 45 gifts after the refund. Each kind keeps its own 40, and the last line opens the rest.
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,type,date,created_at,created_by,created_by_name) SELECT 'g_f118_d'||i,$1,$2,1000,'cash',$3,NOW(),$4,'Rhea Tester' FROM generate_series(1,45) i`, [BELL, ada, today, A1]);
+  await require("../shared/numbers/donorTotals").recomputeStoredTotals(q, BELL, [ada]);   // the stored totals, as every door a gift comes in by keeps them
   const n5 = await act(bt2), g5 = n5.items.filter(i => i.kind === "gift"), more = n5.items.find(i => i.kind === "more") || {};
   const rest = await api("GET", "/figures/bell-gifts/rows?kind=gift&page=1&pageSize=50", bt2), past = (rest.body.rows || []).map(x => x.id);
   ok("§4 FIX-118: a busy kind hides no other, says how many more there are, and opens exactly those", g5.length === 40 && n5.items.some(i => i.kind === "refund") && past.length >= 5 && more.line === `${past.length} more gifts of $1,000 or more in the last 14 days`
