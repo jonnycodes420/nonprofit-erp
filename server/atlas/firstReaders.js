@@ -18,6 +18,8 @@
 //                 part no reader knows goes to the model when it is on, and says so when it is off.
 //   drafts        FIX-76 item 6: "how many thank-you drafts are waiting" is the drafts count Acknowledgments shows, said as
 //                 drafts (screenCount.js, which "drafts"). Staging's agent answered it with the 269 gifts in the queue.
+//   campaigns     FIX-121-F2: how many are active, and which raised the most (campaignCount.js), as the Campaigns page counts them.
+//                 Staging's agent has no tool for either and said "Steward has no setting for whether a campaign is active".
 // Each answers one step, run by rowsSteps.js (the brief by its own "about" step).
 "use strict";
 const BRIEF_WORDS = /^\s*(?:(?:hey|ok|okay|so)\s+)?(?:atlas[,]?\s+)?(?:(?:please|can you|could you|would you)\s+)?(?:brief me (?:on|about)|give me (?:a )?brief(?:ing)? (?:on|about)|(?:a )?brief(?:ing)? (?:on|about)|prep me (?:for|on))\b/i;
@@ -33,6 +35,8 @@ function read(text, { prior = null, all = [], orgName = null } = {}) {
   if (lf) return lf;
   const one = require("./otherOne").read(t, prior) || require("./groundTruth").read(t, { orgName }) || require("./budgetAsk").read(t);
   if (one) return one;
+  const camp = require("./campaignCount").read(t);
+  if (camp) return camp;
   const sc = require("./screenCount").read(t);
   if (sc && sc.family === "unthanked" && sc.which === "drafts") return sc;
   if (BRIEF_WORDS.test(t)) {
