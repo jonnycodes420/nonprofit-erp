@@ -252,14 +252,13 @@ const { testNow } = require("./clock");
        && subAsk.exclusionSummary.rowsFound < sub.exclusionSummary.rowsFound,
        { ask: subAsk.exclusionSummary, mentions: subAsk.noteMentions.length, applied: sub.exclusionSummary });
   }
-  // BUILD-83 Part 2.1 — the summary promises what the DATABASE will hold: 800
-  // ROWS carry an exclusion, 8 of them fold into a surviving duplicate, so 792
-  // PEOPLE end up excluded. Both numbers are said, and the read-back compares
-  // against the one that lands.
+  // BUILD-83 Part 2.1 — the summary promises what the DATABASE will hold, and the read-back compares against that. 800 ROWS carry an
+  // exclusion. Eight of them fold into another row for the same person, and that row says nothing: until FIX-138 the mark was
+  // dropped with the row, and this suite pinned the 792 people left. The person kept has it now, so all 800 are excluded.
   ok("ALL 800 exclusion ROWS found (flags + status + notes + hidden + yellow + comments)",
      sub.exclusionSummary.rowsFound === 800, sub.exclusionSummary);
-  ok("…and the figure the screen promises is the 792 PEOPLE who will carry one",
-     sub.exclusionSummary.total === 792 && sub.exclusionSummary.foldedIntoSurvivors === 8, sub.exclusionSummary);
+  ok("…and the figure the screen promises is the 800 PEOPLE who will carry one, the eight folded rows' people too",
+     sub.exclusionSummary.total === 800 && sub.exclusionSummary.foldedIntoSurvivors === 0 && sub.exclusionSummary.toCheck.length === 0, sub.exclusionSummary);
   ok("the 40 hidden, 100 yellow and 40 comment rows are among them",
      sub.exclusionSummary.fromHidden === 40 && sub.exclusionSummary.fromFill === 100 && sub.exclusionSummary.fromComments === 40, sub.exclusionSummary);
   ok("'Do not include in vendor mailing' (331 rows) excluded NOTHING",
@@ -268,9 +267,9 @@ const { testNow } = require("./clock");
   ok("'remove from appeals' IS a no-ask", IS.detectNoteMarkers("remove from appeals").doNotSolicit === true, null);
   ok("a DATE in the Deceased column means deceased (with the date), never FALSE",
      sub.donors.filter(d => d.deceased && d.deceasedDate).length >= 45, sub.donors.filter(d => d.deceased && d.deceasedDate).length);
-  ok("792 surviving records carry an exclusion flag (800 rows − 8 folded duplicates)",
-     sub.donors.filter(d => d.deceased || d.doNotContact || d.doNotSolicit || d.doNotMail || d.doNotEmail).length === 792
-     && sub.exclusionSummary.total === 792, null);
+  ok("800 surviving records carry an exclusion flag: no mark is lost when two rows are one person",
+     sub.donors.filter(d => d.deceased || d.doNotContact || d.doNotSolicit || d.doNotMail || d.doNotEmail).length === 800
+     && sub.exclusionSummary.total === 800, null);
   // ── BUILD-83 Parts 2.3 + 2.4 — the two refusals that were losing real money ─
   ok("duplicate-gift refusals are ZERO: a duplicate needs gift id AND donor AND amount",
      sub.refusals.filter(x => /gift_id_repeated_in_file|same_gift_listed_twice/.test(x.reason)).length === 0, null);
