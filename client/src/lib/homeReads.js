@@ -15,7 +15,7 @@ export const HOME_FIRST_READS=["/data-health/notice","/journey-sends/notice","/r
 // moment as the deck's (/insights) so the rail never waits behind the rest of
 // Home, and never starts a read of its own after Home has painted.
 export const RAIL_READS=["/org/setup-status","/tasks/counts?scope=mine","/threads?scope=mine","/recurring/health",
-  "/home/calls","/home/annual-goal","/thank-yous/clock","/mail-types","/mail-types/status","/donors/birthdays-near",
+  "/home/calls","/home/annual-goal","/thank-yous/clock?only=waiting","/mail-types","/mail-types/status","/donors/birthdays-near",
   "/mailbox","/calendar/today","/calendar/to-log","/home/owners",   // SWEEP-1: the owners card
   "/home/cards"];   // HOME-7: the panel, the two cards and the rail (server/reports/homeCards.js)
 // (HOME-4: the board's two breakdowns are not among them; Home reads them when a panel opens.)
@@ -35,7 +35,7 @@ export const HOME_SCOPED_FIRST=homeScopeReads("{scope}");
 // lists (scripts/prerender.mjs). Every path is in routes/homeBundle.js HOME_READS.
 export const BOOT_READS=["/org","/grants","/volunteers","/tasks","/board","/financials","/billing/status"];
 export const SHELL_READS=["/billing/donor-band","/atlas/status","/me/nav-layout","/people/photos","/capture/count",
-  "/status/summary","/org/sample-data-status","/org/welcome","/atlas/activity","/changelog/hidden","/thank-yous/clock",
+  "/status/summary","/org/sample-data-status","/org/welcome","/atlas/activity","/changelog/hidden","/thank-yous/clock?only=waiting",
   "/volunteer-hub/crossover",
   "/me/mfa",   // PERF-2: the idle guard's read, which left on its own after Home drew
   "/tasks/counts?scope=mine"];   // COUNTS-1: the rail's Tasks badge, on every page

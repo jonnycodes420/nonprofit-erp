@@ -311,17 +311,21 @@ async function reset() {
 
   // ── §7 received_at and thanked_at make the clock line ───────────────────
   console.log("\n§7 the clock");
-  // ARCH-1: hours, not days. The scratch database runs in New York, where
-  // NOW() - INTERVAL '3 days' across a clock change (1 Nov 2026) is 73 hours,
-  // and the line read 1.52 days, not 1.5. The clock line counts elapsed time.
-  await q(`UPDATE gifts SET received_at = NOW() - INTERVAL '72 hours', thanked_at = NOW() - INTERVAL '24 hours' WHERE org_id=$1 AND id=$2`, [ORG, gifts[0].id]);
+  // FIX-94: the line is over the gifts DATED in the last 30 days, since the org started with Steward, and its days are
+  // whole days on the org's calendar. So these gifts are dated inside the window, and the org started 40 days ago.
+  // (ARCH-1 counted hours here, because three days across a clock change are 73 hours; whole days have no such trap.)
+  const nyDay = (offset = 0) => dayOffset(offset);
+  const at = (d, t = "12:00") => `(('${nyDay(d)}'::date + TIME '${t}') AT TIME ZONE 'America/New_York')`;
+  await q(`UPDATE donors SET created_at = ${at(-40)} WHERE org_id=$1 AND id='d_cap1_marg'`, [ORG]);
+  await q(`UPDATE gifts SET date = '${nyDay(-4)}', received_at = ${at(-3)}, thanked_at = ${at(-1)} WHERE org_id=$1 AND id=$2`, [ORG, gifts[0].id]);
   const sent = await api("POST", `/thank-yous/${drafts[0].id}/sent`, tok, {});
-  const [gt] = await q(`SELECT thanked_at FROM gifts WHERE id=$1`, [gifts[0].id]);
-  ok("§7 sending the thank-you keeps the first thanked time", sent.status === 200 && !!gt.thanked_at, { s: sent.status, gt });
-  await q(`UPDATE gifts SET received_at = NOW() - INTERVAL '120 hours', thanked_at = NOW() - INTERVAL '96 hours' WHERE org_id=$1 AND id=$2`, [ORG, dg.id]);
+  const [gt] = await q(`SELECT thanked_at, thanked_at = ${at(-1)} AS same FROM gifts WHERE id=$1`, [gifts[0].id]);
+  ok("§7 sending the thank-you keeps the first thanked time", sent.status === 200 && gt.same === true, { s: sent.status, gt });
+  await q(`UPDATE gifts SET date = '${nyDay(-5)}', received_at = ${at(-5)}, thanked_at = ${at(-4)} WHERE org_id=$1 AND id=$2`, [ORG, dg.id]);
   const clock = await api("GET", "/thank-yous/clock", tok);
-  ok("§7 two thanked gifts, 2 days and 1 day: the line says 1.5 days", clock.status === 200 && clock.body.count === 2 && clock.body.days === 1.5
-    && clock.body.sentence === "Average time from gift to thank-you, last 30 days: 1.5 days", clock.body);
+  ok("§7 two thanked gifts, 2 days and 1 day: the line says 1.5 days, and that both are thanked", clock.status === 200 && clock.body.count === 2 && clock.body.days === 1.5
+    && clock.body.total === 2 && clock.body.waitingGifts === 0
+    && clock.body.sentence === "All 2 gifts from the last 30 days are thanked, in 1.5 days on average.", clock.body);
   const fig = await api("GET", "/figures/gift-to-thanked/rows", tok);
   ok("§7 the drawer is told its rows are days, not dollars", fig.body.amountKind === "days", fig.body.amountKind);
   ok("§7 the number opens its gifts, slowest first, and is their mean", fig.status === 200 && fig.body.value === 1.5 && fig.body.rows.length === 2
@@ -329,7 +333,6 @@ async function reset() {
 
   // The ORG's day, not the database's: thanked at 11:30pm in New York is that
   // New York day, even on a UTC database (CI's), where it is already tomorrow.
-  const nyDay = (offset = 0) => dayOffset(offset);
   await q(`UPDATE gifts SET thanked_at = (((NOW() AT TIME ZONE 'America/New_York')::date - 1) + TIME '23:30') AT TIME ZONE 'America/New_York',
                             received_at = (((NOW() AT TIME ZONE 'America/New_York')::date - 3) + TIME '23:30') AT TIME ZONE 'America/New_York'
             WHERE org_id=$1 AND id=$2`, [ORG, dg.id]);
@@ -340,6 +343,8 @@ async function reset() {
   const tr = clock2.body.trend || [];
   ok("§7 Home's trend is 30 org days ending today, and the late thank-you sits on its own day",
     tr.length === 30 && tr[29].date === nyDay(0) && (tr.find(d => d.date === nyDay(-1)) || {}).count >= 1, { last: tr[29], want: nyDay(0), day: tr.find(d => d.date === nyDay(-1)) });
+
+  await require("./lib/fix94Checks").check({ ok, q, api, login });
 
   // ── §8 AI off: the card still appears, the image beside an empty form ───
   console.log("\n§8 AI off");

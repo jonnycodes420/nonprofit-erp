@@ -403,6 +403,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/sameThanks.js": "which people look like the same person, and which second thank-you draft is held back for it",
   "shared/numbers/thankBacklog.js": "the gifts waiting to be thanked, as a list",
   "shared/numbers/thankDue.js": "when a thank-you is due",
+  "shared/numbers/thankLine.js": "the last 30 days' gifts, thanked or waiting, and how long a thank-you took",
   "shared/numbers/thankWindow.js": "the words for which gifts a count of waiting thank-yous covers",
   "shared/numbers/thanks.js": "which gifts are thanked, and which wait",
   "shared/numbers/topDonors.js": "top donors by lifetime giving",
