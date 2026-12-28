@@ -16,7 +16,8 @@
 const reads = new Map([
   ["deleted", `SELECT w.after->'gift' AS g, w.donor_id FROM write_effects w
      WHERE w.org_id = ? AND w.parent_kind = 'gift_delete' AND w.kind = 'write' AND w.undone_at IS NULL`],
-  ["merged", `SELECT s.v->'gift' AS g, m.kept_id AS donor_id FROM donor_merges m,
+  // Under both records: an erasure of either one clears what the merge kept.
+  ["merged", `SELECT s.v->'gift' AS g, who.id AS donor_id FROM donor_merges m, unnest(ARRAY[m.kept_id, m.merged_id]) AS who(id),
        jsonb_array_elements(CASE WHEN jsonb_typeof(m.gift_undo->'removed') = 'array' THEN m.gift_undo->'removed' ELSE '[]'::jsonb END) AS s(v)
      WHERE m.org_id = ? AND m.undone_at IS NULL`],
 ]);

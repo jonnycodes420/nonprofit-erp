@@ -306,16 +306,18 @@ async function apart() {
     ok(`nor does the card wait for it`, !/can't be read/.test(words(await l.card())), words(await l.card()));
   }
 
-  // A merge's copy, after an erasure cleared what the merge kept.
-  {
-    const o = await fresh("zeffy", "outerase", { from: 22 });
+  // A merge's copy, after an erasure of either record cleared what the merge kept.
+  for (const side of ["kept", "merged"]) {
+    const o = await fresh("zeffy", `outerase${side}`, { from: 22 });
     o.S.list.push(o.pay("g", "Bo Harlan", 50000, back(20)), o.pay("p", "Cy Marlowe", 1000, back(21), "pending"));
     await o.check(20); await o.check(16);
-    const [g] = await o.gifts("g"); await ways.merge.out(o, g);
-    const er = await api("POST", `/donors/dk_${o.org}/erase`, o.tok, { confirm: "ERASE" });
-    const done = (await q("SELECT erased_at FROM donors WHERE id=$1", [`dk_${o.org}`]))[0].erased_at;
+    const [g] = await o.gifts("g"), [d] = await q("SELECT donor_id FROM gifts WHERE id=$1", [g.id]);
+    await ways.merge.out(o, g);
+    const id = side === "kept" ? `dk_${o.org}` : d.donor_id, er = await api("POST", `/donors/${id}/erase`, o.tok, { confirm: "ERASE" });
+    const cleared = (await q("SELECT gift_undo FROM donor_merges WHERE id=$1", [o.mergeId]))[0].gift_undo === null;
     await o.check(0);
-    ok("a copy taken off in a merge stays out after the person is erased", !!done && (await o.gifts("g")).length === 0, { done, status: er.status, body: er.body, gifts: await o.gifts("g") });
+    const asked = await q("SELECT id FROM gift_duplicate_questions WHERE org_id=$1", [o.org]);
+    ok(`a copy taken off in a merge stays out, and isn't asked about, after the ${side} record is erased`, er.status === 200 && cleared && !(await o.gifts("g")).length && !asked.length, { status: er.status, cleared, asked: asked.length, gifts: await o.gifts("g") });
   }
 
   // An old failed payment of somebody who has paid since.
