@@ -1111,6 +1111,7 @@ DB_READY.then(() => {
   setInterval(refresh, 15000).unref();
   // SCALE-3: this process's capacity sample every five minutes (server/perf/capacity.js, read on /ops).
   require("../perf/capacity").start({ run, role: JQ.role, poolStats: require("../../db").poolStats, queueHealth: JQ.healthNow });
+  if (!backgroundTicksDisabled()) require("../admin/unnamedList").start({ run, build: BUILD_SHA });   // FIX-99: this process's share of the list on /ops
 });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 805

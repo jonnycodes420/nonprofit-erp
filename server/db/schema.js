@@ -143,6 +143,7 @@ async function initSchema() {
   // FIX-80: the queue's waiting rows by org, and an import's events; boot never waits for them.
   background.push(require("./fix80Indexes").ensureFix80Indexes(pool)
     .catch(err => console.error("[fix80-indexes] not built (server continues):", err.message)));
+  require("./orgScope").learn(pool).catch(err => console.error("[walls] tables not read (server continues, watching nothing):", err.message));   // FIX-99
   // FIX-100: then the layout's fingerprint, for /health. Boot never waits for it.
   Promise.all(background).then(() => require("./layout").start(pool)).catch(err => console.error("[schema] layout:", err.message));
   return ran;

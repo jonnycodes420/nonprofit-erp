@@ -21,7 +21,7 @@ const ROOT = path.join(__dirname, "..", "..");
 // Steward's own words that start with org_: columns, tables, merge fields, error codes and reasons. Never an id.
 const ORG_WORDS = new Set([
   // columns, tables and merge fields
-  "org_id", "org_key", "org_name", "org_address", "org_slug", "org_kind", "org_tags", "org_changes", "org_summary", "org_mail_types",
+  "org_id", "org_key", "org_name", "org_address", "org_slug", "org_kind", "org_memberships", "org_tags", "org_changes", "org_summary", "org_mail_types",
   // error codes and reasons
   "org_not_found", "org_required", "org_id_required", "org_name_required", "org_changed", "org_added", "org_off",
   "org_wait", "org_emails_disabled", "org_mail_off", "org_gate_unreadable",
