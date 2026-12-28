@@ -695,7 +695,8 @@ app.post("/import-merges/:id/undo", requireAuth, checkWriteAccess, wrap(async (r
   res.json({ ok: true, created: createdDonors });
 }));
 
-app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(async (req, res) => {
+// FIX-139: under the organization's import lock, as the other two file doors are, so a giving source waits for its gifts.
+app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport((req, res) => require("../connections/giftGate").fileTurn(req.user.orgId, async () => {
   markImportInFlight(req.user.orgId, res);   // FIX-37: the background job waits for this request
   const { gifts } = req.body;
   if (!Array.isArray(gifts) || !gifts.length)
@@ -797,7 +798,10 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
   // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
   const runId = IMPORT_RUN_ID_RE.test(String(req.body.importId || "")) ? String(req.body.importId) : null;
   const SGF = require("../connections/sameGiftFile");
+  // FIX-139: before the look, not after it: a gift that lands in between is asked about when the recent ones are written.
+  const [{ at: askedAt }] = await query("SELECT clock_timestamp()::text AS at");
   const asked = await SGF.takeOut(query, { orgId, importId: runId, gifts: toInsert, day: importToday, ledger });
+  await require("../shared/raceHold").at(`gift-gap:history:${orgId}`);
   const askedKeys = new Set(asked.map(x => x.row.rowKey));
   const duplicateCandidates = {
     withinFile: [...fileFpCounts.values()].filter(n => n > 1).reduce((s, n) => s + (n - 1), 0),
@@ -937,7 +941,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
     recentToRecord.map(g => ({ donorId: g.donorId, amount: g.amount, date: g.date, type: g.type, campaign: g.campaign,
       campaignId: campaignIdOf(g.campaign), eventId: eventIdOf(g.campaign), notes: g.notes, fundId: g.fund_id, paymentMethod: g.paymentMethod,
       externalId: g.externalId || null })),
-    { actorId: importerId, actorName: importerName, thanks: thanksAnswer, touched: [...affectedDonorIds] });
+    { actorId: importerId, actorName: importerName, thanks: thanksAnswer, touched: [...affectedDonorIds], askedAt });
   recentQueued = recentToRecord.length;
 
   // THE ASSERTION — before commit. A throw rolls the whole import back.
@@ -989,7 +993,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
              matchesExistingCount: matchesExisting.length,
              reconciliation: ledger.report(),
              roundingAdjustment: round2(roundingAdjustment) });
-}));
+})));
 
 app.get("/import-field-mappings", requireAuth, wrap(async (req, res) => {
   const entity = String(req.query.entity || "").toLowerCase();
