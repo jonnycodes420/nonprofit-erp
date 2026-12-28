@@ -302,6 +302,7 @@
       "client/src/lib/rowOpen.js",
       "client/src/lib/safeNext.js",
       "client/src/lib/saveFile.js",
+      "client/src/lib/searchPlaces.js",
       "client/src/lib/sentHome.js",
       "client/src/lib/shipWatch.js",
       "client/src/lib/signOutClear.js",
