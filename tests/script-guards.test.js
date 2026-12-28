@@ -490,6 +490,8 @@ const PROD_READONLY = [
   // FIX-135: which campaigns are set to go that no admin may have said yes to. SELECT only, on a read-only session.
   "fix135-scheduled-without-admin-readonly",
   "fix85-suggestions-readonly",
+  // FIX-180: counts, by org, IRA, fund and workplace gifts and the papers standing for people who have one; one READ ONLY transaction, no --apply.
+  "fix180-count-readonly",
   // FIX-167: counts, by org, people sent a sequence email twice or from another track; READ ONLY session, no --apply.
   "fix167-sequence-doubles-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
