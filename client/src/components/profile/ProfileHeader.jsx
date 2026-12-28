@@ -96,7 +96,7 @@ function MoreMenu({groups,onPick,onClose}){
   );
 }
 
-function ProfileHeader({onOpenPerson,onRecordChanged,setMergeOpen,setRelatedOpen,setRelPickerOpen,aiErr,aiMap,briefOpen,canMajorGifts,convoOpen,copyDraftEmail,donor,downloadImpactSummary,dpMoreOpen,dpThread,draftCopied,editingInt,exportPersonData,filingLookupOpen,getAI,headName,headTags,impactPdfLoading,isAdmin,isReadOnly,isTeam,isVolunteer,loadDpThread,loadGiftsFull,loadRel,loadingKey,lockMajor,makeVolOpen,noteOpen,onAddTask,onClose,onDelete,onEdit,onIntEdited,onInteractionAdded,onNavigate,openForNextMove,org,photoUrl,planOpen,prospectBriefOpen,sendYourPageLink,setBriefOpen,setConvoOpen,setDpMoreOpen,setDpTab,setEditingInt,setEraseMsg,setEraseOpen,setEraseWord,setFilingLookupOpen,setLocalInts,setMadeVol,setMakeVolOpen,setNoteOpen,setPhotoUrl,setPlanOpen,setProspectBriefOpen,setPublicFiling,setShowGiftModal,setSuggestOpen,setVideoThanksOpen,setVolOpen,setWhyStopOpen,suggestOpen,videoThanksOpen,volOpen,whyStopOpen,yourPageMsg,setAddPledgeOpen,noGifts}){
+function ProfileHeader({setTwinMerging,onOpenPerson,onRecordChanged,setMergeOpen,setRelatedOpen,setRelPickerOpen,aiErr,aiMap,briefOpen,canMajorGifts,convoOpen,copyDraftEmail,donor,downloadImpactSummary,dpMoreOpen,dpThread,draftCopied,editingInt,exportPersonData,filingLookupOpen,getAI,headName,headTags,impactPdfLoading,isAdmin,isReadOnly,isTeam,isVolunteer,loadDpThread,loadGiftsFull,loadRel,loadingKey,lockMajor,makeVolOpen,noteOpen,onAddTask,onClose,onDelete,onEdit,onIntEdited,onInteractionAdded,onNavigate,openForNextMove,org,photoUrl,planOpen,prospectBriefOpen,sendYourPageLink,setBriefOpen,setConvoOpen,setDpMoreOpen,setDpTab,setEditingInt,setEraseMsg,setEraseOpen,setEraseWord,setFilingLookupOpen,setLocalInts,setMadeVol,setMakeVolOpen,setNoteOpen,setPhotoUrl,setPlanOpen,setProspectBriefOpen,setPublicFiling,setShowGiftModal,setSuggestOpen,setVideoThanksOpen,setVolOpen,setWhyStopOpen,suggestOpen,videoThanksOpen,volOpen,whyStopOpen,yourPageMsg,setAddPledgeOpen,noGifts}){
   useAtlasScreen({donorId:donor&&donor.id},[donor&&donor.id]);
   // FRESH-6 item 2: a note or conversation just saved is on the record at once, from the save's answer, before
   // the profile's re-read lands; that re-read then replaces it with the same row. (It was skipped while the
@@ -114,7 +114,7 @@ function ProfileHeader({onOpenPerson,onRecordChanged,setMergeOpen,setRelatedOpen
   return <>
         <ErasedBanner donor={donor}/>{/* HONEST-11 item 5 */}
         <MergedFromBanner donor={donor} isReadOnly={isReadOnly} onDone={onRecordChanged}/>{/* HOUSEHOLD-1 item 5 */}
-        <ProfileTrashTwin donor={donor} isAdmin={isAdmin} isReadOnly={isReadOnly} onChanged={id=>{if(id&&onOpenPerson)onOpenPerson(id);else onRecordChanged&&onRecordChanged();}}/>{/* FIX-93 */}
+        <ProfileTrashTwin donor={donor} onMerging={setTwinMerging} isAdmin={isAdmin} isReadOnly={isReadOnly} onChanged={id=>{if(id&&onOpenPerson)onOpenPerson(id);else onRecordChanged&&onRecordChanged();}}/>{/* FIX-93 */}
         {/* PROFILE-4 · A SHORT HEADER. Back on its own small line; then one row:
             the face (44px), the name in the display face at 26px with its tags
             beside it, and the actions on the right, all top-aligned (a photo or

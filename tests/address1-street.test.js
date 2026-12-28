@@ -16,6 +16,8 @@
 //   §6 (browser) the Edit form labels every field, saves a street typed into
 //      it, and the profile's Contact shows it at once; the merge button names the record the merge
 //      will make ("Merge into <resulting name>"), following the Name pick.
+//   §7 (browser, FIX-146) keeping the other record leaves the Merge window and its Undo up until she closes it. On main
+//      (63faf0a) the page moves to the kept record by itself and takes the window with it.
 //
 // HOW IT GOES RED ON MAIN (f18b00e): §1 PUT ignores address/address2, so the
 // street stays empty. §3 POST drops them. §5 the defaults are "the newer
@@ -195,6 +197,51 @@ const row = async id => (await q(`SELECT name, address, address2, city, state, z
     const merged = await row(P("wk"));
     ok("§6 the merge makes the record the button named", merged.name === "Eleanor Vance" && /^Merged into Eleanor Vance\./.test(done), { name: merged.name, done });
     ok("§6 no console error or API 4xx/5xx on the walk", errors.length === 0, errors.slice(0, 4));
+    await page.close();
+
+    // §7 FIX-146: she keeps the OTHER record, so the page behind the Merge window is the one merged away. The window stays,
+    // with its Undo, until she closes it. A page of its own: reads of a record that was merged away answer 404 by design.
+    await person("sa", "Ada Quill", { gifts: 1, age: 4 });
+    await person("sb", "Bea Quill", { gifts: 0, age: 2 });
+    const p2 = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const broken = [];
+    p2.on("pageerror", e => broken.push(String(e)));
+    p2.on("response", r => { if (r.status() >= 500 && !NOISE.test(r.url())) broken.push(r.status() + " " + r.url()); });
+    await p2.addInitScript(([tk, u, o]) => {
+      localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o);
+    }, [lg.body.token, JSON.stringify(lg.body.user), JSON.stringify(lg.body.org)]);
+    const undoBtn = p2.locator('[data-testid="mw-undo"]');
+    const mergeAwayThisPage = async () => {
+      await p2.locator('[data-testid="dp-more"]').first().click();
+      await p2.getByRole("menuitem", { name: /^Merge with/ }).click();
+      await p2.getByRole("dialog").locator("input").first().fill("Bea");
+      await p2.getByRole("dialog").getByRole("button", { name: /Bea Quill/ }).first().click();
+      const c = p2.getByRole("dialog", { name: /Compare and merge/ });
+      await c.locator('[data-testid="dh-merge-confirm"]').waitFor({ timeout: 20000 });
+      await c.getByRole("button", { name: "Keep the other record instead" }).click();
+      await c.locator('[data-testid="dh-merge-confirm"]').click();
+      await undoBtn.waitFor({ timeout: 15000 });
+    };
+    const heading = () => p2.locator("h1, h2").allTextContents().then(t => t.join(" | "));
+    const at = id => new URL(p2.url()).pathname === `/donors/${P(id)}`;
+    await p2.goto(`${APP}/donors/${P("sa")}`, { waitUntil: "networkidle", timeout: 60000 });
+    await mergeAwayThisPage();
+    await p2.waitForTimeout(3000);
+    ok("§7 keeping the other record: three seconds later the Merge window and its Undo are still there", await undoBtn.count() === 1, { url: p2.url() });
+    if (await undoBtn.count()) {
+      await undoBtn.click();
+      await undoBtn.waitFor({ state: "detached", timeout: 15000 });
+      await p2.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+      await p2.waitForTimeout(3000);
+      ok("§7 after Undo, Done leaves her on the person she was on, and the page works",
+        at("sa") && await p2.locator('[data-testid="dp-more"]').count() > 0 && /Ada Quill/.test(await heading()), { url: p2.url(), h: await heading() });
+      await mergeAwayThisPage();
+      await p2.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+      await p2.waitForURL(u => u.pathname === `/donors/${P("sb")}`, { timeout: 15000 }).catch(() => {});
+      ok("§7 without Undo, Done opens the record that was kept", at("sb"), p2.url());
+    }
+    // A merge made somewhere else still moves her: tests/flows1.test.js §6.
+    ok("§7 no page error and no 5xx", broken.length === 0, broken.slice(0, 4));
     await browser.close();
   }
 

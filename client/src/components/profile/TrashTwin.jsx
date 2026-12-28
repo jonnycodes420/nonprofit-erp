@@ -14,11 +14,11 @@ import { MergeWithModal } from "./MergeWith";
 const quiet = { background: "none", border: "none", padding: "8px 4px", font: "inherit", fontSize: 12.5, fontWeight: 700, color: T.ink, textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" };
 
 // On the person's own page. The answer rides on GET /people/:id, the read the profile already makes.
-export function ProfileTrashTwin({ donor, isAdmin, isReadOnly, onChanged }) {
+export function ProfileTrashTwin({ donor, isAdmin, isReadOnly, onChanged, onMerging }) {
   const { data } = useLiveRead("profile.trash-twin", ["person"], () => apiFetch(`/people/${encodeURIComponent(donor.id)}`), [donor.id]);
   const [held, setHeld] = useState(null);   // see onHold below
   const at = held && held.for === donor.id ? held.twin : data && data.id === donor.id ? data.inTrash : null;
-  return at ? <TrashTwin key={donor.id} twin={at} person={donor} isAdmin={isAdmin} isReadOnly={isReadOnly} onHold={on => setHeld(on ? { for: donor.id, twin: at } : null)} onChanged={onChanged} /> : null;
+  return at ? <TrashTwin key={donor.id} twin={at} person={donor} isAdmin={isAdmin} isReadOnly={isReadOnly} onHold={on => { setHeld(on ? { for: donor.id, twin: at } : null); onMerging && onMerging(on); }} onChanged={onChanged} /> : null;
 }
 
 // `onHold`: the merge settles the question on the server while the Merge screen, with its Undo, is still up, so whoever draws
