@@ -3,7 +3,7 @@
 // A Steward price is set by records. Billing, the band check, /ops and the
 // census read this one count, and every screen that shows it shows SENTENCE
 // beside it. Before PRICING-2 the count was hand-written SQL in
-// server/boot/helpers-7.js that counted any gift row ever, so a person whose
+// server/billing/recordBands.js that counted any gift row ever, so a person whose
 // only row was a $0 pledge payment, a soft credit or a refund, or who last
 // gave ten years ago, counted as a record.
 //

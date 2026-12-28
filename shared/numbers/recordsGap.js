@@ -2,7 +2,7 @@
 // BILLING'S RECORDS AND THE DONORS TAB ARE TWO NUMBERS, AS A SUM THAT FOOTS.
 //
 // Billing counts records: a person or organization with at least one gift row, not deleted
-// (PRICING-1, server/boot/helpers-7.js countRecords; erased and archived givers count, and so does
+// (PRICING-1, server/billing/recordBands.js countRecords; erased and archived givers count, and so does
 // someone whose only gift was refunded: the row is there). The Donors tab counts Everyone's people
 // marked Donor (shared/numbers/everyoneBreakdown.js: not in the trash, archived or erased, with
 // shared/personType.js's donor rule). They differ by the people named here, every part of it:
