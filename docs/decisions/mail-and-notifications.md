@@ -367,6 +367,12 @@ the morning email unless the person turned on its own reminder, so no step goes 
   "sent automatically". `tests/auto1-send.test.js`.
 - **Sequence enrolment comes only from its closed trigger set and is never retroactive; first-gift fires
   inside `recordGift` after the rollup.** A logged conversation is not a stop. (BUILD-94)
+- **One job sends each kind of sequence (FIX-167).** `processTrackedSequences` sends those made in the builder (`sequences.tracks`
+  is set), `processSequences` the Earlier ones. Ask the sequence, never the person's `track_key`.
+- **Every sequence send is taken before it goes, and a person's place moves only from the step that was read (FIX-167).** Two
+  workers send one email and move them once. Refused: tried again a day later. No answer: it may have gone, so the builder's job
+  never sends it again. Nobody whose `place_known` is false is sent anything (`server/outreach/sequencePlaces.js`).
+  An email never goes sooner after the one before it than the days set between them (`dueAfter`).
 - **Sequences send only in the weekday-morning window of a human-confirmed org timezone.** `validateSequence`
   refuses unknown merge tokens at save and a last track that is not "Everyone else". (BUILD-94)
 - **Reserve the idempotency row BEFORE the provider call.** `workflow_runs`, `digest_sends`,
@@ -601,6 +607,12 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   One still saved as `group` when its scheduled time comes goes back to a draft: the screens said nobody gets it when it was
   approved, so that yes covers nobody. Approve and the editor's save make it an `audience`.
 - **The editor registers with `useDirtyGuard`.** An action that saves on the way answers `true`, so it doesn't ask about what is saved.
+- **The box before a send names them:** who gets it and how many, for the email as saved (`GET /campaigns/:id/who`,
+  `server/outreach/whoGetsIt.js`). The number is the send's own, `campaignAudience` and `toSend`; never a second count. The words are
+  in `client/src/components/communications/whoGetsIt.js`. If the number can't be read, nothing goes and she is told.
+- **Send carries what the box said** (`expect: { who, count }`). The route compares it with the list it is about to mail, and answers
+  409 `audience_changed` with the new one, before anything is claimed. A call without `expect` works as before.
+- **Schedule asks before it saves,** so Cancel changes nothing. Approve has no such box yet (FIX-134).
 
 ## An ask a person presses Send on (FIX-159)
 - **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.
