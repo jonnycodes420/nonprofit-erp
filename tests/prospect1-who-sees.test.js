@@ -17,8 +17,10 @@
 //   §3  the donor's own portal page never carries it
 //   §4  the default CSV export never carries it; an admin's export with the
 //       checkbox does and says so in its headers; a non-admin cannot ask
-//   §5  the person export carries it (a donor's request covers it) and
+//   §5  the person export carries it (a donor's request covers it), with who
+//       they are linked to by record id and note, never by name (FIX-128), and
 //       erasing the person removes every screening row and the brief
+//   §6  the log line for a refused statement (FIX-128) carries no value
 //
 // HOW IT WOULD GO RED. Drop `mg` from any route in routes/prospect.js (§1),
 // read the permission from the JWT instead of the live row (§2), or let
@@ -54,6 +56,10 @@ async function reset() {
       [`g_pr1t2_${i}`, ORG, D, amt, i * 100, `u_${ORG}_admin`]);
   await q(`INSERT INTO donors (id,org_id,name,kind,funder_ein,created_by,created_by_name) VALUES ($1,$2,'Halvorsen Family Foundation','organisation','271000101',$3,'Ada Admin')`,
     [`${D}_fdn`, ORG, `u_${ORG}_admin`]);
+  await q(`INSERT INTO donors (id,org_id,name,email,phone,created_by,created_by_name) VALUES ($1,$2,'Wilhelmina Ostrander','wilhelmina@pr1t2.test','207-555-0142',$3,'Ada Admin')`,
+    [`${D}_friend`, ORG, `u_${ORG}_admin`]);
+  await q(`INSERT INTO donor_relationships (id,org_id,donor_id_a,donor_id_b,relationship_type,notes,created_by,created_by_name) VALUES ('rel_pr1t2',$1,$2,$3,'friend','Met at the spring supper',$4,'Ada Admin')`,
+    [ORG, D, `${D}_friend`, `u_${ORG}_admin`]);
 }
 async function token(who) {
   const r = await fetch(BASE + "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: `${who}@${ORG}.test`, password: "loadtest1234" }) });
@@ -175,12 +181,22 @@ const carries = t => MARK.some(m => String(t).includes(m));
   const ex = await call(admin, "GET", `/donors/${D}/export-data`);
   ok("§5 the person export carries their screening result, with provider and date",
     ex.status === 200 && Array.isArray(ex.body.screeningResults) && ex.body.screeningResults[0].provider === PROVIDER && ex.body.screeningResults[0].screened_on === "2026-09-30");
+  // FIX-128 item 2: the copy asked for a column that doesn't exist and left every link out. Red on 9af61e1: relationships [].
+  const links = (ex.body && ex.body.relationships) || [];
+  ok("§5 the copy lists each link with its kind, its note and the other record's id",
+    links.length === 1 && links[0].relationship === "friend" && links[0].notes === "Met at the spring supper" && [links[0].donor_id_a, links[0].donor_id_b].includes(`${D}_friend`), links);
+  ok("§5 and nothing else about the other person", !/Wilhelmina|Ostrander|wilhelmina@/i.test(ex.text));
   const er = await call(admin, "POST", `/donors/${D}/erase`, { confirm: "ERASE" });
   ok("§5 the person is erased", er.status === 200, er.body);
   const [{ s, m }] = await q(`SELECT (SELECT COUNT(*) FROM screening_results WHERE org_id=$1 AND donor_id=$2)::int AS s,
                                     (SELECT COUNT(*) FROM donor_materials WHERE org_id=$1 AND donor_id=$2)::int AS m`, [ORG, D]);
   ok("§5 erasing removes every screening row and the brief", s === 0 && m === 0, { s, m });
   ok("§5 the erased record carries nothing for an admin either", !carries((await call(admin, "GET", `/donors/${D}`)).text));
+
+  // §6 FIX-128: a statement refused for a missing column is logged, and a value written into it is not.
+  const { textOf } = require("../server/db/missingColumn");
+  const logged = textOf("SELECT nope -- Rosa's own\n FROM donors WHERE name = 'Rosa O''Delgado -- x' AND email = E'rosa\\'@pr1t2.test' AND id = $1 AND note = $t$hospice bequest$t$");
+  ok("§6 the log line holds the question and no name, email or note", logged === "SELECT nope FROM donors WHERE name = '…' AND email = '…' AND id = $1 AND note = '…'", logged);
 
   await reset();
   await q(`DELETE FROM donors WHERE org_id=$1`, [ORG]).catch(() => {});

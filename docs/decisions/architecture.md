@@ -731,3 +731,13 @@ Diagnostic tooling added after manually deleting test-user rows in Supabase's Ta
 
 `scripts/ci/live-reads.js` fails a component that reads them and is not on `useLive`, `useLiveRev` or `useLiveRead`. An exception
 goes in `live-reads-allowed.json` with its reason.
+
+## A refused question is never an empty answer (FIX-128)
+
+- **A read may forgive a missing table, never a missing column.** A table can be missing because a database is older, or because
+  the worker builds it the first time it is needed (`42P01`). A column is missing because the question is wrong (`42703`), and
+  answering "nothing found" to that hides a bug from everyone. A catch that forgives names `42P01` and throws the rest.
+- **A file handed to a person is whole or it fails.** Their data copy, an export and an erasure never leave a part out quietly.
+- **A missing column is logged and fails the smoke walk.** `server/db/missingColumn.js` writes `[db] missing column` once per
+  statement per process, with every quoted value masked and the text cut at 200 characters, and the error is thrown on as before.
+  It covers the pool's `query` and the setwise pool. A statement inside a transaction is not covered.

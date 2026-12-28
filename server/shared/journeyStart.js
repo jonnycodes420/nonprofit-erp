@@ -632,7 +632,7 @@ registerJourneyEngine(maybeStartJourney);
 function audienceClauses(audience = {}, alias = "d") {
   const sql = [], params = [];
   if (audience.volunteers) {
-    sql.push(`EXISTS (SELECT 1 FROM volunteers v WHERE v.person_id=${alias}.id AND v.org_id=${alias}.org_id)`);
+    sql.push(GR.volunteerSql(alias));   // FIX-128: the Volunteers screen's roster (groups.js)
   }
   if (audience.attendedEvent) {
     sql.push(`EXISTS (SELECT 1 FROM event_attendees ea WHERE ea.donor_id=${alias}.id AND ea.org_id=${alias}.org_id
