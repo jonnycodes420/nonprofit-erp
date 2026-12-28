@@ -38,7 +38,7 @@
 //
 // `NEEDS-JONATHAN.md` §6 names the live walk that closes it.
 
-const { firstOf, toCents, toCivilDate, dropNotice, listSkip } = require("./field.js");
+const { firstOf, toCents, toCivilDate, dropNotice, readPageOf, instantOf, listOf } = require("./field.js");
 const { attachPeople } = require("./people.js");
 
 const PERMISSION = { step: "permission", label: "Give the key payment access in Zeffy",
@@ -100,8 +100,12 @@ const FIELD_MAP = {
 // The unit Zeffy speaks in. One constant, so the live walk can close it.
 const AMOUNT_UNIT = "cents";
 
+// FIX-113: THE STATUSES THAT MEAN PAID, BY NAME. Anything else used to be read as paid. Zeffy's help page (read 28 Dec
+// 2026) lists Succeeded, Processing (a bank payment on its way, 5 to 10 business days), Failed, Disputed (held by the
+// donor's bank, not given back yet), Refunded, Partial refund, Stopped (a monthly gift that won't renew; this one was paid) and Abandoned (never paid).
+const PAID_STATUSES = ["succeeded", "paid", "completed", "partially_refunded", "partial_refund", "disputed", "stopped"];
 const REFUNDED_STATUSES = ["refunded", "reversed", "chargeback", "charged_back"];
-const FAILED_STATUSES = ["failed", "declined", "error", "canceled", "cancelled"];
+const FAILED_STATUSES = ["failed", "declined", "error", "canceled", "cancelled", "abandoned"];
 const PENDING_STATUSES = ["pending", "processing", "requires_action"];
 
 // mapPayment(p) -> { row } | { drop: reason }
@@ -120,6 +124,7 @@ function mapPayment(p) {
   if (REFUNDED_STATUSES.includes(raw) || refund === "full") status = "refunded";
   else if (FAILED_STATUSES.includes(raw)) status = "failed";
   else if (PENDING_STATUSES.includes(raw)) return { drop: "pending", id };
+  else if (!PAID_STATUSES.includes(raw)) return { drop: "unknown_status", id };
 
   const when = toCivilDate(firstOf(p, FIELD_MAP.occurredAt));
   if (!when) return { drop: "bad_date", id };
@@ -161,6 +166,15 @@ function mapPayment(p) {
   };
 }
 
+// FIX-113: what can still be said about a payment that isn't a gift yet.
+function factsOf(p) {
+  const raw = String(firstOf(p, FIELD_MAP.status) ?? "").toLowerCase(), when = firstOf(p, FIELD_MAP.occurredAt);
+  const cents = toCents(firstOf(p, FIELD_MAP.amount), { unit: AMOUNT_UNIT });
+  return { on: toCivilDate(when), at: instantOf(when), cents: cents > 0 ? cents : null, method: PENDING_STATUSES.includes(raw) ? "bank" : null,
+    name: String([firstOf(p, FIELD_MAP.donorFirst), firstOf(p, FIELD_MAP.donorLast)].filter(Boolean).join(" ") || firstOf(p, FIELD_MAP.donorName) || "").trim(),
+    over: FAILED_STATUSES.includes(raw) || REFUNDED_STATUSES.includes(raw) || String(firstOf(p, FIELD_MAP.refundStatus) ?? "").toLowerCase() === "full" };
+}
+
 const unixOf = (civil, endOfDay) =>
   Math.floor(Date.parse(`${String(civil).slice(0, 10)}T${endOfDay ? "23:59:59" : "00:00:00"}Z`) / 1000);
 
@@ -200,12 +214,7 @@ function readCursor(body) {
   const next = body?.next_cursor ?? body?.nextCursor ?? body?.cursor ?? null;
   return { more: !!more && !!next, next };
 }
-function readItems(body) {
-  for (const k of ["payments", "data", "items", "results"]) {
-    if (Array.isArray(body?.[k])) return body[k];
-  }
-  return Array.isArray(body) ? body : [];
-}
+const readItems = body => listOf(body, ["payments", "data", "items", "results"], "Zeffy");
 
 // ── THE CONTRACT ───────────────────────────────────────────────────────────
 // One page per call, cursor handed back to the runner. Polling only; Zeffy's
@@ -227,18 +236,13 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
   assertOk(res);
 
   const items = readItems(res.body);
-  const rows = [], drops = {}, skipped = [], refunds = [];
-  for (const p of await nameBuyers(items, { base, key, http, sleep })) {
-    const out = mapPayment(p);
-    if (out.drop) { drops[out.drop] = (drops[out.drop] || 0) + 1; listSkip(skipped, out); continue; }
-    if (out.refund) refunds.push(out.refund);
-    rows.push(out.row);
-  }
+  const page = readPageOf();
+  for (const p of await nameBuyers(items, { base, key, http, sleep })) page.add(mapPayment(p), () => factsOf(p));
   const { more, next } = readCursor(res.body);
   const notices = [];
-  const n = dropNotice("Zeffy", drops); if (n) notices.push(n);
+  const n = dropNotice("Zeffy", page.drops); if (n) notices.push(n);
 
-  return { rows, refunds, cursor: more ? String(next) : null, done: !more, notices, skipped };
+  return { ...page, cursor: more ? String(next) : null, done: !more, notices };
 }
 
 // CONNECT-5 · WHO PAID, when the payment names only a contact.

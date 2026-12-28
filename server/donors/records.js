@@ -438,12 +438,13 @@ const trashSentence = (n, days) => n
   : PLANT === "nobodymatches" ? "Nobody in the trash matches that." : days != null && days !== "" ? `Nobody in the trash was deleted more than ${days} ${Number(days) === 1 ? "day" : "days"} ago, so there is nothing to empty for that.` : "The trash is empty.";
 // INTEGRITY-2: the purge is one function, so Empty trash and the 30-day
 // clear-out (server/donors/trashList.js) delete exactly the same way.
-async function purgePeople(orgId, ids) {
+async function purgePeople(orgId, ids, who = { id: "system:trash/auto-empty", name: "Steward (trash)" }) {
   const { MERGE_REFS, REF_SHAPE } = require("../../routes/dataHealth");
   const whereAny = (t, c) => { const w = (REF_SHAPE[`${t}.${c}`] || {}).where; return `${c} = ANY(?)${w ? ` AND ${w}` : ""}`; };
   return withTransaction(async (client) => {
     const children = {}, unlinked = {};
     await require("../connections/everMoved").markBeforePurge(runTx, client, orgId, ids);   // FIX-89 item 2
+    await require("../connections/takenOut").keepKeys((sql, args) => runTx(client, sql, args), orgId, ids, { gifts: true, who });   // FIX-113: or a connection that reads back brings them in again
     // 1. Rows that stay, unlinked.
     for (const [t, c] of MERGE_REFS) {
       if (!PURGE_KEEP_ROW.has(`${t}.${c}`)) continue;
@@ -499,7 +500,7 @@ app.post("/donors/purge-trash", requireAuth, requireAdmin, wrap(async (req, res)
   if (!ids) return res.status(400).json({ error: "bad_days", sentence: "Choose a number of days, or all." });
   if (req.audit) req.audit.summary(`Emptied the trash: ${ids.length} ${ids.length === 1 ? "person" : "people"} deleted for good`, { count: ids.length, entityType: "donors" });
   if (!ids.length) return res.json({ purged: 0, children: {}, unlinked: {}, sentence: "The trash had nobody to delete." });
-  const { purged, children, unlinked } = await purgePeople(orgId, ids);
+  const { purged, children, unlinked } = await purgePeople(orgId, ids, actor(req));
   // INTEGRITY-3: one audit row per person deleted for good, by id
   if (req.audit) req.audit.perRecord(require("./trashList").purgeRows(ids, `Emptied the trash: ${ids.length} ${ids.length === 1 ? "person" : "people"} deleted for good`));
   res.json({ purged, children, unlinked, sentence: `${purged.toLocaleString("en-US")} ${purged === 1 ? "person was" : "people were"} deleted for good.` });
