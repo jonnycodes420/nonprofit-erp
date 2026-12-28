@@ -727,6 +727,7 @@ function AppShell() {
     // Both have to say yes, and the plan has the last word.
     .map(g=>({...g,items:g.items.filter(i=>tabAllowed(i.id))}));
   const navVisible=navGroups.map(g=>({...g,items:g.items.filter(i=>i.visible)}));
+  const places={pages:navGroups.flatMap(g=>g.items.map(i=>i.id)).join(" "),role:navRole,portalTier:isPortalTier};   // FIX-101: what search may open, hidden from her menu or not
   const navLabelOf=id=>(TABS.find(t=>t.id===id)||{}).label||id;
   const saveNav=next=>{
     // the person's own choice for what the org hid, never the org's hide
@@ -885,7 +886,7 @@ function AppShell() {
         + sign-out. Desktop only (GlobalStyles hides it ≤768px; mobile keeps
         the .app-header inside app-main below). zIndex sits above the z-200
         full-screen takeovers so the bar stays visible over them. */}
-    <TopBar auth={auth} logout={logout} onNavigate={navigateTo} screen={tab==="settings"&&settingsIntent?.section?`settings:${settingsIntent.section}`:tab}/>
+    <TopBar places={places} auth={auth} logout={logout} onNavigate={navigateTo} screen={tab==="settings"&&settingsIntent?.section?`settings:${settingsIntent.section}`:tab}/>
 
     {/* Sidebar — desktop only (hidden ≤768px; mobile keeps bottom bar + More
         drawer). Starts BENEATH the 52px bar (top:52); pure nav now — wordmark
@@ -965,7 +966,7 @@ function AppShell() {
       </div>
       <div style={{display:"flex",gap:8,alignItems:"center"}}>
         {/* FIX-26: the same search as the desktop bar, behind an icon. */}
-        <MobileSearch onNavigate={navigateTo}/>
+        <MobileSearch places={places} onNavigate={navigateTo}/>
         <span style={{color:T.inkInverse,display:"inline-flex"}}><AtlasBell onNavigate={navigateTo}/></span>
         {/* SHELVED — voice capture works but unproven adoption assumption, revisit later.
             Code intact, re-enable by uncommenting.

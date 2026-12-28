@@ -64,6 +64,23 @@ async function transactionsFootOnScreen(browser, { api, ok, APP }) {
   ok("Transactions search: \"$250.00\" and \"250\" find the $250.00 line and nothing else", cents(exact) === "25000" && cents(plain) === "25000", { exact, plain });
   ok("Transactions search: \"250-300\" finds $250, $275 and $300, not $300.01 or $2,500", cents(range) === "25000,27500,30000" && /The 3 lines above/.test(range.sentence), range);
   ok("Transactions search: words still find words, and the placeholder says an amount works", cents(words) === "-1250" && /\$250/.test(exact.hint) && /250-300/.test(exact.hint), { words, hint: exact.hint });
+  // FIX-101 item 5: and a date, by the date the row shows. Red before: "Mar 15", "Mar <year>" and "<year>-03-15" found
+  // nothing, and "<year>-03" was read as $3 to $2,0xx and listed other months. Last year's lines, so the year box moves.
+  const Y = Number(day.slice(0, 4)), L = Y - 1;
+  for (const [date, amount] of [[`${L}-03-15`, 61], [`${L}-03-31`, 62], [`${L}-04-01`, 63], [`${L - 1}-12-31`, 64], [`${L}-11-15`, 11]])
+    await api("POST", "/finance/transactions", tok, { date, description: "Dated line", amount, type: "income" });
+  const dated = async (text, year) => {
+    await page.fill(BOX, text);
+    await page.waitForFunction(y => { const s = document.querySelector('[data-testid="txn-year"]'); return s && s.value === y; }, String(year), { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(700);
+    const r = await searched(text), foot = await page.evaluate(() => (document.querySelector('[data-testid="txn-totals"]') || { dataset: {} }).dataset.in);
+    return { lines: cents(r), foot, year: await page.locator('[data-testid="txn-year"]').inputValue() };
+  };
+  for (const [text, lines, foot, year] of [[`Mar ${L}`, "6100,6200", "12300", L], [`${L}-03`, "6100,6200", "12300", L], ["Mar 15", "6100", "6100", L], ["3/15", "6100", "6100", L], [`${L}-03-15`, "6100", "6100", L],
+    [`Mar 20 to Apr 2`, "6200,6300", "12500", L], [`Dec 31 ${L - 1} to Mar 15 ${L}`, "6100,6400", "12500", "all"]]) {
+    const got = await dated(text, year);
+    ok(`Transactions search: "${text}" lists those days only, the year box shows ${year}, and Totals adds them`, got.lines === lines && got.foot === foot && got.year === String(year), got);
+  }
   await ctx.close();
 }
 
