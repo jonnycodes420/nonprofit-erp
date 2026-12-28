@@ -1032,7 +1032,7 @@ async function runDigestsForOrg(org, { wk, mo, types = ["weekly", "monthly"], se
       return out;
     }
   }
-  const users = await query("SELECT id, name, email, role FROM users WHERE org_id=? AND email IS NOT NULL", [org.id]);
+  const users = await query("SELECT id, name, email, role FROM users WHERE org_id=? AND email IS NOT NULL AND role IS DISTINCT FROM 'volunteer_coordinator'", [org.id]);
 
   // ── Weekly Week-in-Review — every user. On Team, an admin/ED sees org-wide;
   //    an officer sees their own portfolio + a team roll-up. On Core (incl.
