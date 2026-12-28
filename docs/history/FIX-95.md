@@ -14,6 +14,9 @@ moved, and what a workbook filled in on people already here never came off. Each
 3. **The stage.** Saved when a door is about to put gifts on someone. It goes back only when every change since was Steward's own
    and the gifts left don't call for the move by the one lapse rule.
 4. **Older imports.** They saved only what was there before. `person_changes` says what the import wrote and what came after.
+5. **Found on the way.** Settings read the receipt again a moment after an Undo and dropped the sentence that said what was kept
+   (`ImportsHistory.jsx`), so nobody saw it there. That sentence can name a person, so an erasure now rewrites it too
+   (`eraseWords.js`). Fixing a set-aside row after an import records a gift for it, so it is a door as well.
 
 **Chosen.** A mark set again since, the same mark from a second file, or an unsubscribe since keeps the opt-out on, though the
 value reads the same. A second import over the same person counts as somebody: undoing the first keeps what the second wrote,

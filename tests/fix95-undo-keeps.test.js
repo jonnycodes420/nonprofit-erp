@@ -18,12 +18,12 @@
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, civilToday, BASE } = require("./helpers");
-const { testNow } = require("./clock");
+const { testNow, dayOffset } = require("./clock");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
 const ORG = "org_fix95", PASSWORD = "fixninetyfive123";
 const today = civilToday();
-const ago = days => new Date(testNow() - days * 864e5).toISOString().slice(0, 10);
+const ago = days => dayOffset(-days);
 // what Steward works out for itself, and the stamps of when: never something a file or a person wrote
 const STAMP = new Set(["updated_at", "score_last_updated", "wealth_score", "score_confidence", "score_rationale", "capacity_tier", "suggested_stage",
   "geocoded_at", "geocode_status", "geocode_provider", "geocode_key", "latitude", "longitude"]);
@@ -216,6 +216,13 @@ const workbook = async (tok, id, donors, gifts = [], shape = "workbook") => {
   const vi = await api("POST", "/volunteer-hub/import", tok, { filename: "volunteers.csv", headers: ["Name", "Email", "Phone"], rows: [{ Name: "Vera Volunteer", Email: V + "@already.test", Phone: "218-555-0501" }] });
   const midV = await read(V), uv = vi.body.importId ? await api("POST", `/volunteer-hub/import/${vi.body.importId}/undo`, tok, {}) : { status: 0 };
   ok("§6 the volunteer file's phone and role come off someone who was already here", vi.status === 201 && !!midV.phone && midV.person_types.includes("volunteer") && uv.status === 200 && !differs(wasV, await read(V)).length, [vi.status, vi.body.message, midV.phone, uv.status, differs(wasV, await read(V))]);
+
+  const SA = await person("d95_s", "Sela Setaside", { person_types: '["volunteer"]' }), wasSA = await read(SA);
+  const fS = await sheet(tok, "one bad date.csv", [["Name", "Email", "Gift Amount", "Gift Date"], ["Sela Setaside", SA + "@already.test", "35.00", "3/14/2O25"], ["Otto Other", "otto@new.test", "20.00", "2025-04-02"]], { unreadableDates: "skip" });
+  const list = (JSON.parse(JSON.stringify((await q(`SELECT summary_json FROM imports WHERE id=$1`, [fS]))[0] || {})).summary_json || {}), aside = (typeof list === "string" ? JSON.parse(list) : list).aside || [];
+  const fix = await api("POST", `/imports/${fS}/set-aside/fix`, tok, { rows: aside.map(x => ({ sheet: x.sheet, line: x.line })) }), midSA = await read(SA);
+  await undo(tok, fS);
+  ok("§6 a set-aside row fixed after the import made her a donor; undone, she is the volunteer she was", fix.status === 201 && midSA.person_types.includes("donor") && !differs(wasSA, await read(SA)).length, [aside, fix.status, fix.body, midSA.person_types, differs(wasSA, await read(SA))]);
 
   // ── §7 PICKED UP HALF WAY, AND MANY ─────────────────────────────────────
   const M = []; for (let i = 0; i < 17; i++) M.push(await person("d95_m_" + String(i).padStart(2, "0"), `Many ${String.fromCharCode(65 + i)} Person`));

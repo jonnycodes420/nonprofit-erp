@@ -120,11 +120,12 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
       rows: cant.map(r => ({ sheet: r.sheet, line: r.line, why: r.why })) });
     const batchId = newId("saf"), today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
     const out = await require("../../db").withAmbientTransaction(async () => {
-      const [imp] = await query("SELECT summary_json, reversed_at FROM imports WHERE id=? AND org_id=? FOR UPDATE", [plan.importId, orgId]);
+      const [imp] = await query("SELECT summary_json, reversed_at, keeps_people FROM imports WHERE id=? AND org_id=? FOR UPDATE", [plan.importId, orgId]);
       const s = parse(imp.summary_json);
       const still = new Set((s.aside || []).map(keyOf));
       if (imp.reversed_at || rows.some(r => !still.has(keyOf(r)))) return null;   // a second press, or the import undone meanwhile
-      const made = [];
+      const made = [], PEOPLE = require("../core/importPeople"), keeps = imp.keeps_people != null;   // FIX-95: an import from before it keeps its older way whole
+      if (keeps) await PEOPLE.snapshot(query, orgId, plan.importId, rows.map(r => r.fix.donorId));   // the stage and roles these gifts may change
       for (const r of rows) {
         const g = await recordGift({ orgId, donorId: r.fix.donorId, amount: r.cents / 100, date: r.fix.date, type: "cash", importId: plan.importId,
           history: true, today, actorId: who.id, actorName: who.name, door: "import_fix",
@@ -132,6 +133,7 @@ function mount({ app, query, run, wrap, requireAuth, checkWriteAccess, actor, re
         if (!g || !g.gift) throw new Error("set-aside fix: the gift was not written");
         made.push({ sheet: r.sheet, line: r.line, who: r.who, cents: r.cents, reason: r.reason, from: r.fix.from, date: r.fix.date, donorId: r.fix.donorId, giftId: g.gift.id, batchId, by: who.name });
       }
+      if (keeps) await PEOPLE.gaveDonorRole(run, orgId, plan.importId);
       const fixedKeys = new Set(made.map(keyOf));
       s.fixedAside = [...(s.fixedAside || []), ...made.map(m => ({ ...m, aside: (s.aside || []).find(a => keyOf(a) === keyOf(m)) }))];
       s.aside = (s.aside || []).filter(a => !fixedKeys.has(keyOf(a)));
