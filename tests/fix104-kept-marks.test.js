@@ -162,6 +162,23 @@ const clean = d => d.id !== "none" && ![...Object.keys(MARKS), "is_client", "ema
   ok("deleted by hand before the undo: the undone file's mark isn't carried", u2.status === 200 && clean(g1), [u2.status, g1.id, g1.do_not_email]);
   ok("but one somebody set on them is", g2.do_not_mail === true && g2.do_not_email !== true, [g2.id, g2.do_not_mail, g2.do_not_email]);
   ok("somebody the undo left on file keeps every mark they had when she deletes them later", held.id === gone.people.g3.id && g3.id !== held.id && g3.do_not_email === true, [held.id, g3.id, g3.do_not_email]);
+  // The same people again, after the Undo: the import screen brings their own records back from the Trash, by the email.
+  const sheet = async (name, head, rows) => {
+    const file = { fileName: name, sheets: [{ name: "Sheet1", grid: [head, ...rows] }] };
+    const r = await api("POST", "/sheet-import/commit", tok, { ...file, answers: {}, useModel: false });
+    return { status: r.status, body: r.body, undo: () => api("POST", `/imports/${r.body.importId}/reverse`, tok, {}) };
+  };
+  const PPL = [["Back Wrong", "b1@fix104.test"], ["Back Hers", "b2@fix104.test"], ["Back Unsubscribed", "b3@fix104.test"], ["Back Again", "b4@fix104.test"]];
+  const HEAD = ["Name", "Email"], OUT = "Do Not Email", at = () => Promise.all(PPL.map(([, e]) => one(e)));
+  const s1 = await sheet("marked.csv", [...HEAD, OUT], PPL.map(x => [...x, "Yes"])), first2 = await at();
+  await q("UPDATE donors SET do_not_contact=true WHERE id=$1", [first2[1].id]);
+  await q("INSERT INTO email_suppressions (id,org_id,email,reason,source) VALUES ('sup104',$1,'b3@fix104.test','unsubscribed','link')", [ORG]);
+  const s1u = await s1.undo();
+  const s2 = await sheet("again.csv", [...HEAD, OUT], PPL.map((x, i) => [...x, i === 3 ? "Yes" : ""])), back2 = await at();
+  ok("imported again after an undo, the same records come back", s1.status === 201 && s1u.status === 200 && s2.status === 201 && first2.every(d => d.do_not_email === true) && back2.every((d, i) => d.id === first2[i].id), [s1.status, s1u.status, s2.status, s2.body.error, first2.map(d => [d.id, d.do_not_email]), back2.map(d => d.id)]);
+  ok("without the undone file's mark", back2[0].id !== "none" && back2[0].do_not_email === false, back2[0].do_not_email);
+  ok("with one somebody set on them", back2[1].do_not_contact === true && back2[1].do_not_email === false, [back2[1].do_not_contact, back2[1].do_not_email]);
+  ok("still marked when they unsubscribed themselves, and when the new file says so", back2[2].do_not_email === true && back2[3].do_not_email === true, [back2[2].do_not_email, back2[3].do_not_email]);
   await person("d104_live", "Still Here", "live@fix104.test", { do_not_email: true }); await person("d104_live2", "Still Here Too", "live@fix104.test");
   ok("a live person at the address isn't one she deleted, and carries nothing", clean((await q("SELECT * FROM donors WHERE id='d104_live2'"))[0]));
 

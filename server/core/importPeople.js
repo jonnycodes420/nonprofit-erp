@@ -366,4 +366,4 @@ function sentences({ kept, first, marks = 0, unsure = false }) {
   return { confirm: [`${people}. Undo leaves those as they are.`, marked].filter(Boolean).join(" "), result: [`${people}, and those stay: ${said}.`, marked].filter(Boolean).join(" ") };
 }
 
-module.exports = { wire, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, source, look, putBack, marksOff, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };
+module.exports = { wire, asks, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, source, look, putBack, marksOff, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };

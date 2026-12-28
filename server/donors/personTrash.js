@@ -89,6 +89,21 @@ async function bringPeopleBack(orgId, ids, { client = null, exceptMerged = false
   return client ? go(client) : db.withTransaction(go);
 }
 
+// FIX-104: people an undone import made, about to come back because a file names them again. What the undone file marked on
+// them goes; what anybody else marked stays (steward_marks_that_count), and so does do not email for somebody who
+// unsubscribed. The new file's own marks are added after this. While their Trash rows are still open: they say whose file it was.
+async function dropUndoneMarks(orgId, ids, client) {
+  const M = ["do_not_contact", "do_not_solicit", "do_not_mail", "do_not_email", "do_not_call", "deceased"];
+  const stop = require("../core/importPeople").asks("unsubscribed")({ org: "x.org_id", emails: ["TRIM(x.email)"], since: "'-infinity'::timestamptz" });
+  await require("../../db").runTx(client,
+    `UPDATE donors d SET ${M.map(c => `${c} = m.${c}`).join(", ")}, deceased_date = CASE WHEN m.deceased THEN d.deceased_date END
+       FROM (SELECT x.id, ${M.map(c => c !== "do_not_email" ? `k.${c}` : `(k.${c} OR x.${c} AND ${stop}) AS ${c}`).join(", ")}
+               FROM donors x CROSS JOIN LATERAL steward_marks_that_count(x) k
+              WHERE x.org_id = ? AND x.id = ANY(?) AND x.deleted_at IS NOT NULL AND (${M.map(c => `x.${c}`).join(" OR ")})) m
+      WHERE d.org_id = ? AND d.id = m.id AND (${M.map(c => `d.${c}`).join(", ")}) IS DISTINCT FROM (${M.map(c => `m.${c}`).join(", ")})`,
+    [orgId, ids, orgId]);
+}
+
 // INTEGRITY-2 · THE ONE DOOR OUT. Every way a person goes to the trash (the
 // profile's Delete, the Donors list's Move to trash, an import undo, Undo's
 // "Move them too") goes through here: deleted_at, one trash row each with
@@ -153,4 +168,4 @@ async function afterTrashMove(orgId, ids, { door }) {   // `{ door: "person_tras
     .catch(e => { console.error(`[${door}] after-change:`, e.message); return null; });
 }
 
-module.exports = { bringPeopleBack, trashPeople, afterTrashMove, STALE_DELETIONS_SQL, STALE_RECORDS_SQL };
+module.exports = { dropUndoneMarks, bringPeopleBack, trashPeople, afterTrashMove, STALE_DELETIONS_SQL, STALE_RECORDS_SQL };

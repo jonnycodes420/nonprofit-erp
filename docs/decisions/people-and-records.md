@@ -698,6 +698,8 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   - From somebody an undone import added, only what somebody else marked on them counts, never what the file said
     (`steward_marks_that_count`: `person_changes` has a row for every mark set after the person was added). So a door that
     adds a person writes the file's marks in the INSERT, never in an UPDATE after it.
+  - An import that brings back the same records an undone one made asks that function too, before they are live again
+    (`personTrash.dropUndoneMarks`). Do not email also stays for anyone who unsubscribed.
   - It runs when a row is added and never again: a mark she takes off stays off.
   - `donors.marks_kept_at` and `marks_kept` say when and which; one timeline line (`system:kept-marks`) says why. The client
     mark is carried and never said.
