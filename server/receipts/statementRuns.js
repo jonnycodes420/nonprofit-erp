@@ -205,7 +205,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const lane = async () => {
       for (let e = queue.shift(); e; e = queue.shift()) {
         try {
-          const opts = { by, includeHours: R.include_hours, keepSame: true, swap: true, shared };
+          const opts = { by, includeHours: R.include_hours, keepSame: true, swap: true, shared, inRun: true };
           const out = e.household ? await issuer.issueHousehold(org, e.household.id, year, opts) : await issuer.issuePerson(org, e.people[0].id, year, opts);
           if (out.receipt) await run("INSERT INTO statement_run_items (run_id, org_id, entry_key, receipt_id, change) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING", [runId, orgId, e.key, out.receipt.id, out.change]);
           else failed.push({ key: e.key, donorId: e.people[0].id, why: out.sentence || "Their gifts changed while the run was going." });

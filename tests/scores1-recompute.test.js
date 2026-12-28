@@ -13,7 +13,9 @@
 //   §4 ten quick gifts queue at most two recomputes;
 //   §5 between passes, the people a change touched are in the band the full
 //      pass gives them (or the test names the cut-point case); after one full
-//      pass every row equals a from-scratch compute of the org.
+//      pass every row equals a from-scratch compute of the org;
+//   §6 FIX-145: a change made while everybody is being rescored is not undone
+//      by that rescoring (tests/lib/fix145Checks.js, on a small org of its own).
 //
 // "Rows written" is counted per org from the rows' own xmin (a row inserted or
 // updated since the mark), so other suites on the same database cannot move
@@ -294,6 +296,8 @@ const fullPass = tok => api("POST", "/scores/recompute", tok);
 
   console.log("\n  SCORES-1 measurements\n" + TABLE.map(r => "  " + JSON.stringify(r)).join("\n"));
   await reset();
+  // §6 THE TWO KINDS TAKE TURNS ─────────────────────────────────────────────
+  await require("./lib/fix145Checks").takeTurns(ok);
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); ok("suite ran", false, e.message); await closeDb().catch(() => {}); summary(); });

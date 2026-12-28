@@ -196,7 +196,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **A do-not mark survives the Trash (FIX-104).** The mail decision reads live people only. A person who comes back after they
   were deleted starts with their old marks because a trigger on `donors` puts them there (`trg_new_person_keeps_marks`, see
   `people-and-records.md`), not because a send looks in the Trash. An unsubscribe click is kept by address
-  (`email_suppressions`) and never depended on the record.
+  (`email_suppressions`) and on the person (FIX-146, below).
 - **A request sweeps its own org only (TRUST-1).** A route that triggers a sweep passes `req.user.orgId`; the
   all-org pass is the hourly job's. A sequence Steward makes on its own is made off (`paused`).
 - **No gift, no gift sentence (TRUST-1).** `shared/giftSentence.js`: every renderer turns a sentence naming a gift
@@ -317,6 +317,12 @@ the morning email unless the person turned on its own reminder, so no step goes 
   prefetch; `/unsubscribe` names the org on GET, and the RFC 8058 one-click POST gets a bare 200. (BUILD-94, BUILD-90)
 - **Write an unsubscribe to `email_suppressions` as well as `do_not_email`, imports included.** The decision
   reads suppressions; a Mailchimp unsubscribed contact imports as unsubscribed, never reachable. (BUILD-94)
+- **The unsubscribe link marks the person as well as the address** (FIX-146, `server/webhooks/markUnsubscribed.js`), in one
+  transaction, stamped `system:unsubscribe`, so a merge or a change of email never makes them mailable. That organization only,
+  the Trash too, the record they were merged into; never an erased person, and nobody when the link names no organization.
+  Who an address is, is asked of `server/core/whoseAddress.js` only: whoever has it, or whoever had it when nobody does now. Receipts,
+  year-end statements and failed-card notices still go. No Undo (a merge, an import, a memo) takes the mark off afterwards
+  (`pressedSince`, `server/core/unsubscribed.js`).
 - **The email tool connection reads by default and adds people only when `mapping.push` is true.** One address
   the tool refuses is listed on the card with its reason and skipped; BROKEN is for a dead connection only. Demo,
   sample and not-real addresses are never pushed. Read-back lands only on people already in Steward. (MAILCHIMP-1)
@@ -580,6 +586,23 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - A sequence or journey skips that one email, writes a timeline line, and carries on. Receipts, pledge reminders, failed card
   notes and one-to-one emails never ask this question. The reader knows English only: an ask in Spanish needs a give button,
   a giving link, or her Yes. A new wording it gets wrong goes in the table in `tests/fix125-no-ask.test.js` first. `campaigns.type` is not evidence of an ask: nobody fills it in.
+
+## An ask a person presses Send on (FIX-159)
+- **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.
+
+| Message | An ask? |
+|---|---|
+| Receipt, year-end statement, failed or expiring card, pledge reminder | No |
+| Thank-you | No, unless its words ask |
+| Pause, cancel, change of fund, the same or a lower amount, a new card | No |
+| Event, auction and shift emails, news, invitations | No |
+| Reconnect your monthly gift | Yes |
+| A new recurring gift proposed, or one that takes more in a year | Yes |
+
+- **Some kinds always ask** (`ALWAYS_ASKS` in `server/shared/askRule.js`), whatever their words. Do not ask, do not contact and
+  an unsubscribe each stop them, before anything is saved, with a sentence that names the person (`askRefusal`), and again
+  when one that was held is let go. When the mark is a housemate's at the same address, the sentence says "someone at".
+- An email a person writes themselves to one person is never stopped by the do not ask mark.
 
 ## Two people at one address, and Send pressed again (FIX-132)
 - **One campaign, one email per address.** An address is compared with `emailKey` (`shared/numbers/onePerson.js`), never with a
