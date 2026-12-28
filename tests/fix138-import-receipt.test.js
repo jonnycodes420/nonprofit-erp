@@ -209,6 +209,63 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
   await undo(o, r); const off = await person(mon);
   ok("§3 ...and Undo takes both off", off.imported_sustainer !== true && off.imported_sustainer_amount == null, [off.imported_sustainer, off.imported_sustainer_amount]);
 
+  console.log("\n§4 a mark goes on the right person, and on nobody else");
+  o = await org();
+  const here = ["Mrs. John Shore", "John B. Reed", "Mrs. Lark", "Robert A. Poe", "Mrs. Hal Moss", "Ms. Ivy Dale", "John C. Vale", "Dr. Kit Lowe", "Lee Hart Sr.", "Mr. Max Orr"], theirs = {};
+  for (const [i, name] of here.entries()) theirs[name] = await add(o, name, name.startsWith("Robert") ? "" : `p${i}@example.com`);
+  const inFile = ["Mr. John Shore", "John A. Reed", "Mr. Lark", "Robert C. Poe", "Hal Moss", "Ivy Dale", "John Vale", "Kit Lowe", "Lee Hart Jr.", "Max Orr"];
+  r = await imp(o, { People: [["Name", "Email", "Status"], ...inFile.map((name, i) => [name, name.startsWith("Robert") ? "rcp@example.com" : `p${i}@example.com`, "Deceased"])], Gifts: G(["Mr. John Shore", "p0@example.com", 10, "2024-03-01"]) });
+  const died = []; for (const name of here) if ((await person(theirs[name])).deceased) died.push(name);
+  ok("§4 another title, another middle initial or another suffix is another person: only the four that fit are marked deceased", died.join() === "Ms. Ivy Dale,John C. Vale,Dr. Kit Lowe,Mr. Max Orr", died);
+  ok("§4 ...and the others are named to check", (r.c.written.notMarked || []).map(x => x.here).filter(x => theirs[x]).sort().join() === here.filter(x => !died.includes(x) && (x !== "Robert A. Poe" || r.c.written.donorsHere === 10)).sort().join() && r.at("excluded").ok === false, r.c.written.notMarked);
+  o = await org(); const [mia, joe] = [await add(o, "Sam Reed", "sam@example.com", { middle_name: "Beth" }), await add(o, "Pat Shore", "pat@example.com", { salutation: "Mrs." })];
+  r = await imp(o, { People: [["First Name", "Last Name", "Middle Name", "Title", "Email", "Status"], ["Sam", "Reed", "Adam", "", "sam@example.com", "Deceased"], ["Pat", "Shore", "", "Mr.", "pat@example.com", "Deceased"]], Gifts: G(OLD) });
+  ok("§4 ...also when the title and the middle name have columns of their own", marksOf(await person(mia)) === "" && marksOf(await person(joe)) === "" && r.at("excluded").toCheck === 2, [await person(mia), await person(joe)].map(marksOf));
+
+  const NOTES = [["Husband passed away in 2021", ""], ["Has included us in a bequest", ""], ["Her mother died last spring, sent a card", ""], ["Gives in memory of his deceased wife", ""], ["Not deceased, moved to Ohio", ""], ["Passed away 2022", "deceased"], ["Deceased. Bequest received in 2023", "deceased,do_not_solicit"], ["Husband died, do not contact", "do_not_contact"],
+    ["Passed away, husband Tom", ""], ["Deceased wife was on the board", ""], ["Passed away, send condolences to spouse", "deceased"], ["DECEASED | Spouse handles giving", "deceased"]];
+  const noted = [["Name", "Email", "Birthday", "Notes"], ...NOTES.map(([t], i) => [`Note Person${"abcdefghijkl"[i]}`, `n${i}@example.com`, "1950-01-02", t])], said4 = {};
+  o = await org(); const np = []; for (const [i] of NOTES.entries()) np.push(await add(o, `Note Person${"abcdefghijkl"[i]}`, `n${i}@example.com`));
+  r = await imp(o, { People: noted, Gifts: G(["Note Persona", "n0@example.com", 10, "2024-03-01"]) }, { opts: { noteFlags: "apply" } });
+  for (const [i, [t]] of NOTES.entries()) said4[t] = marksOf(await person(np[i]));
+  ok("§4 a note about a husband, a mother or a bequest marks nobody deceased, and one about the donor does", NOTES.every(([t, want]) => said4[t] === want), said4);
+  ok("§4 ...and every one of those notes is still in the list to read", r.sub.noteMentions.length === NOTES.length && r.wrong.length === 0, [r.sub.noteMentions.length, r.wrong]);
+
+  o = await org(); const [a4, b4, c4] = [await add(o, "Ada Seven", "ada7@example.com"), await add(o, "Ben Eight", "ben8@example.com"), await add(o, "Mrs. Cy Nine", "cy9@example.com")];
+  r = await imp(o, { People: [["Constituent ID", "Name", "Email", "Status", "No Solicit"], ["W1", "Ada Seven", "ada7@example.com", "Active", ""], ["W2", "Ada Seven", "ada7@example.com", "Active", "Yes"], ["W3", "Ben Eight", "ben8@example.com", "Active", ""], ["W4", "Ben Eight", "ben8@example.com", "Deceased", ""],
+    ["W5", "Mrs. Cy Nine", "cy9@example.com", "Active", ""], ["W6", "Mr. Cy Nine", "cy9@example.com", "Deceased", "Yes"]], Gifts: G(OLD) });
+  const folded = [a4, b4, c4]; for (const i in folded) folded[i] = marksOf(await person(folded[i]));
+  ok("§4 two rows for one person: the second row's mark is kept, and a husband's death isn't put on his wife", folded.join("|") === "do_not_solicit|deceased|do_not_solicit", folded);
+  ok("§4 ...the line counts them, and the one it couldn't place is to check", r.at("excluded").shown === 3 && r.at("excluded").written === 3 && r.at("excluded").toCheck === 1 && r.at("excluded").ok === false, r.at("excluded"));
+
+  const { detectExclusionColumn } = await import("../shared/customFieldShape.js"), KEYS = ["deceased", "doNotContact", "doNotSolicit", "doNotMail", "doNotEmail"], unread = [];
+  for (const [h, v] of [["Do Not Contact", "Yes"], ["DNC", "x"], ["No Contact", "Y"], ["Opted Out", "Yes"], ["Don\u2019t Mail", "Yes"], ["No Mailings", "Yes"], ["No E-mail", "Yes"], ["Do Not Solicit", "Yes"], ["Is Deceased", "Yes"], ["Date of Death", "2020-02-03"], ["Date of Death", 2019], ["Deceased Date", "May 2019"], ["Flag", "Do not contact"], ["Flag", "Do not e-mail"]]) {
+    const b = build({ People: [["Name", "Email", "Birthday", h], ...["Ann Lee", "Bo Fox", "Di Ray"].map((name, i) => [name, `c${i}@example.com`, "1950-01-02", v])], Gifts: G(["Ann Lee", "c0@example.com", 10, "2024-03-01"]) });
+    const flag = detectExclusionColumn(h, [v, v, v]).flag.replace("deceasedDate", "deceased"), got = b.donors.map(d => KEYS.filter(x => d[x]).join()).join("|");
+    if (got !== [flag, flag, flag].join("|")) unread.push(`${h} = ${v}: the screen says ${flag}, the file gave ${got || "nothing"}`);
+  }
+  ok("§4 every column the screen says is a mark is read as that mark", unread.length === 0, unread);
+  const two = build({ People: [["Name", "Email", "Deceased", "Date of Death", "DNC", "Do Not Contact"], ["Ann Lee", "a@example.com", "", "2020-02-03", "", "Yes"], ["Bo Fox", "b@example.com", "Yes", "", "No", ""], ["Di Ray", "d@example.com", "", "unknown", "", ""]], Gifts: G(["Ann Lee", "a@example.com", 10, "2024-03-01"]) }).donors;
+  ok("§4 ...both of them, when two columns say the same thing, and a blank or a No is still nothing", two.map(d => KEYS.filter(x => d[x]).join()).join("|") === "deceased,doNotContact|deceased|" && two[0].deceasedDate === "2020-02-03", two);
+
+  console.log("\n§5 a gift waiting in an older import, and a card that is still charged");
+  for (const [status, want] of [["running", { written: 0, here: 1 }], ["cancelled", { written: 1, here: 0 }]]) {
+    o = await org(); const d = await add(o, "Ada Seven", "ada7@example.com"), old = newRun();
+    await q("INSERT INTO import_recent_jobs (import_id,org_id,status,total,created_by,created_by_name) VALUES ($1,$2,$3,1,'u_test','Test Admin')", [old, o.id, status]);
+    await q("INSERT INTO import_recent_work (id,org_id,import_id,seq,gift) VALUES ($1,$2,$3,1,$4)", ["irw_" + old, o.id, old, JSON.stringify({ donorId: d, amount: 10, date: RECENT, type: "cash", externalId: "G1" })]);
+    r = await imp(o, { People: IDS(["W1", "Ada Seven", "ada7@example.com"]), Gifts: GI(["G1", "W1", "Ada Seven", RECENT, 10]) });
+    const got = await q("SELECT import_id FROM gifts WHERE org_id=$1", [o.id]);
+    ok(`§5 a gift left in the queue of an import that is ${status === "running" ? "stuck: that import is started again" : "being undone: this file saves it"}, and it is saved once`, got.length === 1 && got[0].import_id === (status === "running" ? old : r.runId) && r.headline === null && r.at("gifts").written === want.written && r.at("gifts").here === want.here, [got, r.headline, r.at("gifts")]);
+    await q("DELETE FROM import_recent_work WHERE org_id=$1", [o.id]); await q("DELETE FROM import_recent_jobs WHERE org_id=$1", [o.id]);
+  }
+  o = await org();
+  const live = await add(o, "Ada Seven", "ada7@example.com"), byId = await add(o, "Ben Eight", "ben8@example.com", { stripe_subscription_id: "sub_138b", stripe_subscription_status: "past_due" }), ended = await add(o, "Cy Nine", "cy9@example.com", { stripe_subscription_id: "sub_138c", stripe_subscription_status: "canceled" });
+  await q("INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,status,amount,interval) VALUES ('rs138a',$1,$2,'sub_138a','active',25,'month')", [o.id, live]);
+  r = await imp(o, { People: IDS(["W1", "Ada Seven", "ada7@example.com"], ["W2", "Ben Eight", "ben8@example.com"], ["W3", "Cy Nine", "cy9@example.com"]), Gifts: gifts,
+    Recurring: [["Constituent ID", "Frequency", "Amount", "Last Charge", "Card On File", "Status"], ...["W1", "W2", "W3"].map(w => [w, "Monthly", 25, civilPlusDays(-90), "Visa", "Failed"])] });
+  ok("§5 somebody whose card Steward already charges isn't put on the list to reconnect; somebody whose plan ended is", (await person(live)).imported_sustainer !== true && (await person(byId)).imported_sustainer !== true && (await person(ended)).imported_sustainer === true, "");
+  finished("§5 ...and the end of the import counts them as already here", r, { sustainers: { shown: 3, written: 1, here: 2 } });
+
   await wipe();
   await closeDb();
   summary();

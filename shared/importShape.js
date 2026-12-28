@@ -19,7 +19,7 @@ export {
 } from "./textMatch.js";
 export {
   normalizeDate, inferDateConvention, normalizeMoney, inferAmountConvention, moneyOptsFor, normalizeEmail,
-  emailIdentity, matchNameKey, matchNamesCompatible,
+  emailIdentity, matchNameKey, matchNamesCompatible, surelySamePerson,
 } from "./importShape/cells.js";
 export {
   BIRTHDAY_HDR, WEALTH_HDR, WEALTH_SCORE_HDR, wealthScoreOf, wealthScreenOf, detectFlagColumns, parseBoolFlag,

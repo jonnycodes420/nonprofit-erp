@@ -108,15 +108,15 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
 
   // duplicate fold (identity pass — the server is told identityResolved)
   const dedup = resolveDonorSheetDuplicates(donors);
-  // BUILD-83 Part 2.1/2.2 — SHOWN IS APPLIED, so the exclusion figure the screen
-  // shows must be the figure the database will hold. 800 ROWS carry an
-  // exclusion on the v3 sheet, but 8 of those rows fold into a surviving
-  // duplicate, so 792 RECORDS carry one after the write. Both are true and the
-  // summary says both: the rows we found, and the people who end up excluded.
+  // BUILD-83 Part 2.1/2.2 — SHOWN IS APPLIED, so the exclusion figure the screen shows must be the figure the database will hold:
+  // the ROWS that carry one, and the PEOPLE who end up with one after rows for the same person are joined.
   if (exclusionSummary) {
     const excluded = d => !!(d.deceased || d.doNotContact || d.doNotSolicit || d.doNotMail || d.doNotEmail);
     exclusionSummary.rowsFound = exclusionSummary.total;
     exclusionSummary.total = dedup.donors.filter(excluded).length;
+    // FIX-138: a mark on a folded row is on the person kept, so each kind is counted by person too
+    for (const k of ["deceased", "doNotContact", "doNotSolicit", "doNotMail", "doNotEmail"]) exclusionSummary[k] = dedup.donors.filter(d => d[k]).length;
+    exclusionSummary.toCheck = dedup.notMarked;
     exclusionSummary.foldedIntoSurvivors = Math.max(0, exclusionSummary.rowsFound - exclusionSummary.total);
   }
 

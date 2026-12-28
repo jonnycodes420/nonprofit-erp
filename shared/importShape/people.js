@@ -58,6 +58,22 @@ export function detectNoteMarkers(text) {
   return out;
 }
 
+// FIX-138. IS THE DEATH IN THIS NOTE SOMEBODY ELSE'S? "Husband passed away in 2021" and "her mother died last spring" are about a
+// relative, "in memory of" is a gift's reason, and a bequest is often a promise by somebody living. Read before a note's
+// "deceased" is put on the donor. It leans to yes: the note stays in the list for a person to read.
+const SOMEBODY_ELSE_RE = /\b(husbands?|wife|wives|spouses?|partners?|hubby|widow(?:ed|er)?|fianc[eé]e?|mothers?|fathers?|moms?|mums?|dads?|parents?|step\w+|sons?|daughters?|child(?:ren)?|baby|brothers?|sisters?|siblings?|twins?|grand\w+|great-?\w+|aunts?|uncles?|nieces?|nephews?|cousins?|in-laws?|relatives?|family member|loved one|friends?|neighbou?rs?|colleagues?|co-?workers?|boss|pastor|dogs?|cats?|pets?)(?!\p{L})|\bmemor(?:y|ial)\b|\bin honou?r of\b|\bnot (?:yet )?(?:deceased|dead)\b|\bnever died\b/iu;
+const OWN_DEATH_RE = /\bdeceased\b|passed away|\bdied\b|^d\.\s|\bd\.\s*\d{4}|estate of decedent/i;
+// ...but a note that OPENS by saying the donor died is about the donor, whoever it goes on to name: "Passed away, send condolences to
+// spouse". Not when a relative is what died: "Deceased husband was a teacher", "Passed away, husband Tom".
+const OPENS_WITH_DEATH_RE = /^[^\p{L}\d]*(?:(?:the )?(?:donor|constituent|member)\s+|s?he\s+|they\s+)?(?:has\s+|have\s+|is\s+|was\s+)?(?:deceased|passed away|died)(?!\p{L})/iu;
+export function deathIsSomebodyElses(text) {
+  const t = String(text || "").trim().replace(/^d\.\s+/i, "died ");
+  if (!OWN_DEATH_RE.test(t)) return true;
+  if (!SOMEBODY_ELSE_RE.test(t)) return false;
+  const first = t.split(/[,;|\n]|\.\s/)[0], next = t.slice(first.length).match(/^,\s*(?:(?:her|his|their|the|late)\s+)*(\p{L}+)/iu);
+  return !OPENS_WITH_DEATH_RE.test(first) || SOMEBODY_ELSE_RE.test(first) || !!(next && SOMEBODY_ELSE_RE.test(next[1]));
+}
+
 // ── BUILD-80 Part 7 — organisations, DAFs, anonymous, estates ──────────────
 // A grant cycle is not a giving cadence: an organisation must never see a
 // person surface (drift, re-engage, needs-attention-as-a-person). Detection:

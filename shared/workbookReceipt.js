@@ -8,7 +8,8 @@
 // Anything else is a real difference, and the screen says "Not finished". The screen and its test both ask this function.
 //   · `here` and `waiting` for gifts and dollars come from the import's own ledger (reconciliation.skippedReasons).
 //   · For donors, `written` is everyone in the file who is in Steward now, and `here` is how many of those already were.
-//   · `toCheck` is a row whose mark was not put on, because the person it matched has another name. Nothing on this screen names
+//   · Monthly donors: `here` is somebody whose card Steward already charges, who isn't put on the list to reconnect.
+//   · `toCheck` is a row whose "deceased" was not put on, because the person it matched, or the row it was joined to, has another name. Nothing on this screen names
 //     that person yet, so the line stays a difference.
 //   · A count that could not be read back is `readBack: false`. It is never `ok`.
 import { IMPORT_PROMISE_FIELDS, buildImportPromise, importReceiptValue } from "./importShape/workbookSubmission.js";
@@ -32,7 +33,8 @@ export function workbookChecks(sub, res, sem) {
   const parts = {
     gifts: { here: here.rows, waiting: waiting.rows }, cash: { here: here.dollars, waiting: waiting.dollars },
     pledgePayments: { here: w.pledgePaymentsHere, waiting: w.pledgePaymentsWaiting },
-    excluded: { toCheck: (w.notMarked || []).length }, merges: { here: w.mergesHere }, pledges: { here: w.pledgesHere },
+    excluded: { toCheck: (w.notMarked || []).length + (((sub.exclusionSummary || {}).toCheck) || []).length }, sustainers: { here: w.sustainersHere },
+    merges: { here: w.mergesHere }, pledges: { here: w.pledgesHere },
   };
   return IMPORT_PROMISE_FIELDS.filter(f => shown[f.key] !== undefined).map(f => {
     const p = parts[f.key] || {}, side = k => Number(p[k]) || 0;

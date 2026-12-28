@@ -6,10 +6,20 @@
 //     ids this request wrote. It used to count the people the import created, so a gift for somebody already here, or one from
 //     this month that is still in the queue, read as a loss.
 "use strict";
+const { PLANS } = require("../../shared/numbers/recurringPlans");
 const { inputCentsOr0, toDollars } = require("../money/cents");
 
 const MARKS = [["deceased", "deceased"], ["doNotContact", "do_not_contact"], ["doNotSolicit", "do_not_solicit"], ["doNotMail", "do_not_mail"], ["doNotEmail", "do_not_email"]];
 const yes = v => v === true || v === "true";
+
+// The monthly mark means "gave monthly in the old system, no card here yet", and puts a person on the list to ask to reconnect. Somebody
+// whose card Steward already charges would be charged twice, so the mark never goes on them. A paused plan can start again: it counts.
+async function chargedNow(x, orgId, ids) {
+  if (!ids.length) return new Set();
+  return new Set((await x(`SELECT id FROM donors d WHERE org_id=? AND id = ANY(?)
+      AND ((stripe_subscription_id IS NOT NULL AND COALESCE(stripe_subscription_status, 'active') NOT IN ('canceled','cancelled'))
+        OR EXISTS (SELECT 1 FROM ${PLANS()} p WHERE p.org_id = d.org_id AND p.donor_id = d.id AND p.source = 'card' AND p.standing <> 'ended'))`, [orgId, ids])).map(r => r.id));
+}
 
 // `rows`: the file's people. `idOf(i)`: the person row i is. `matched`: the ones who were already here.
 // -> { ids: everyone whose record may have changed, notMarked: [{ row, donorId, inFile, here }] }
@@ -18,19 +28,18 @@ const yes = v => v === true || v === "true";
 async function keepMarks(x, orgId, { rows, idOf, matched, names }) {
   const carry = rows.map((d, i) => ({ d, i, id: idOf(i) })).filter(r => r.d && matched.has(r.id) && (MARKS.some(([k]) => yes(r.d[k])) || yes(r.d.importedSustainer)));
   if (!carry.length) return { ids: [], notMarked: [] };
-  const { matchNameKey, matchNamesCompatible } = names;
-  const nameOf = new Map((await x("SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, [...new Set(carry.map(r => r.id))]])).map(r => [r.id, r.name]));
-  // Two people can share one address or one old ID, so "deceased" goes on only when the names fit, and a household's record
-  // never takes it from one person's row. The four "do not" marks go on either way: keeping a no is the safe mistake.
-  const fits = (a, b) => { const [m, n] = [matchNameKey(a), matchNameKey(b)]; return !!m.household === !!n.household && matchNamesCompatible(m, n); };
+  const here = new Map((await x("SELECT id, name, salutation, middle_name, suffix FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, [...new Set(carry.map(r => r.id))]])).map(r => [r.id, { ...r, middleName: r.middle_name }]));
+  const live = await chargedNow(x, orgId, carry.filter(r => yes(r.d.importedSustainer)).map(r => r.id));
+  // Two people can share one address or one old ID, so "deceased" goes on only when they are surely one person (title, middle
+  // initial and Jr. included), and a household's record never takes it from one person's row. The four "do not" marks go on either way: keeping a no is the safe mistake.
   const add = new Map(), notMarked = [];
   for (const { d, i, id } of carry) {
     const m = add.get(id) || {};
     for (const [k, col] of MARKS) if (yes(d[k])) {
-      if (k !== "deceased" || fits(nameOf.get(id), d.name)) m[col] = true;
-      else notMarked.push({ row: i, donorId: id, inFile: String(d.name || ""), here: nameOf.get(id) || "" });
+      if (k !== "deceased" || names.surelySamePerson(here.get(id), d)) m[col] = true;
+      else notMarked.push({ row: i, donorId: id, inFile: String(d.name || ""), here: (here.get(id) || {}).name || "" });
     }
-    if (yes(d.importedSustainer)) { m.sustainer = true; const cents = inputCentsOr0(d.importedSustainerAmount, "importedSustainerAmount"); if (m.amount == null && cents > 0) m.amount = toDollars(cents); }
+    if (yes(d.importedSustainer) && !live.has(id)) { m.sustainer = true; const cents = inputCentsOr0(d.importedSustainerAmount, "importedSustainerAmount"); if (m.amount == null && cents > 0) m.amount = toDollars(cents); }
     if (Object.keys(m).length) add.set(id, m);
   }
   // One statement for the whole file. Only a person it changes is written.
@@ -50,7 +59,8 @@ async function readBack(query, orgId, { rows, idOf, matched, notMarked }) {
   const ids = rows.map((d, i) => idOf(i) || null);
   const now = new Map((await query(`SELECT id, imported_sustainer, ${MARKS.map(([, c]) => c).join(", ")} FROM donors
       WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL`, [orgId, [...new Set(ids.filter(Boolean))]])).map(r => [r.id, r]));
-  const out = { donors: 0, donorsHere: 0, excluded: 0, sustainers: 0 }, not = new Set(notMarked.map(n => n.row));
+  const live = await chargedNow(query, orgId, rows.map((d, i) => (yes(d.importedSustainer) ? ids[i] : null)).filter(Boolean));
+  const out = { donors: 0, donorsHere: 0, excluded: 0, sustainers: 0, sustainersHere: 0 }, not = new Set(notMarked.map(n => n.row));
   // a mark counts when the FILE carries it and the person has it
   rows.forEach((d, i) => {
     const p = now.get(ids[i]); if (!p) return;
@@ -58,7 +68,7 @@ async function readBack(query, orgId, { rows, idOf, matched, notMarked }) {
     if (matched.has(p.id)) out.donorsHere++;
     const said = MARKS.filter(([k]) => yes(d[k]));
     if (said.length && said.every(([, c]) => p[c] === true) && !not.has(i)) out.excluded++;
-    if (yes(d.importedSustainer) && p.imported_sustainer === true) out.sustainers++;
+    if (yes(d.importedSustainer)) { if (p.imported_sustainer === true) out.sustainers++; else if (live.has(p.id)) out.sustainersHere++; }
   });
   return { ...out, notMarked: notMarked.map(({ row, ...n }) => n) };
 }

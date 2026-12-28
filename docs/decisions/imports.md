@@ -424,8 +424,10 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     back by the ids the request wrote, the queue of this month's gifts included (`server/core/importSaved.js`), never by
     who was new or by an organization's totals. A gift whose ID is on file is "here" only when it is the same person's.
   · **A mark in the file is kept on somebody already here (FIX-138).** Deceased, the four "do not" marks and the monthly
-    giver mark are added on every import screen and never taken off by a No or a blank. "Deceased" goes on only when the names
-    fit, because two people can share an email; the receipt lists the rest (`written.notMarked`). Undo takes off what was added.
+    giver mark are added on every import screen and never taken off by a No or a blank. "Deceased" goes on only when it is
+    surely one person (`surelySamePerson`: title, middle initial and Jr. included), because two people can share an email; the
+    receipt lists the rest (`written.notMarked`). A note about a relative or a bequest puts "deceased" on nobody. Two rows joined into
+    one keep both rows' marks. The monthly mark never goes on somebody whose card Steward already charges. Undo takes off what was added.
   · **The receipt says one thing.** Its footing counts "already here" as its own part, the same list the headline
     counts; a refund is said as a refund ("37 gifts $5,620 · 1 refund -$45"); the set-aside dollars by reason add to the
     whole. **One undo window**: 30 days for every file (a bank deposit 24 hours), `shared/importUndo.js`, its date from

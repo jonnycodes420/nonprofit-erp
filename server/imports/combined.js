@@ -377,6 +377,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   const SAVED = require("../core/importSaved"), names = await import("../../shared/importShape.js");
   const wroteGifts = { ids: [], pledgePayments: [] }, queued = { ids: [], pledgePayments: [] }, ppOther = { here: 0, waiting: 0 };
   let marks = { ids: [], notMarked: [] };
+  const waitingRuns = new Set();   // older imports whose queue still holds a gift of this file
   // FIX-37: the run the background work belongs to (an API caller that sent
   // no run id gets one), and the answer to "already thanked?". An import that
   // arrives without an answer gets the same default the preview offers.
@@ -686,10 +687,12 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   const existingByExternalId = new Map();
   if (externalIdsInRequest.length) {
     const rows = await queryTx(txc,
-      `SELECT external_id, date, amount, donor_id FROM gifts WHERE org_id=? AND external_id = ANY(?)
-       UNION ALL SELECT gift->>'externalId', gift->>'date', (gift->>'amount')::numeric, gift->>'donorId' FROM import_recent_work WHERE org_id=? AND gift->>'externalId' = ANY(?)`,   // FIX-138: one still in the queue is here too
+      `SELECT external_id, date, amount, donor_id, NULL AS run FROM gifts WHERE org_id=? AND external_id = ANY(?)
+       UNION ALL SELECT w.gift->>'externalId', w.gift->>'date', (w.gift->>'amount')::numeric, w.gift->>'donorId', w.import_id
+         FROM import_recent_work w JOIN import_recent_jobs j ON j.import_id = w.import_id AND j.org_id = w.org_id AND j.status <> 'cancelled'
+        WHERE w.org_id=? AND w.gift->>'externalId' = ANY(?)`,   // FIX-138: one still in the queue is here too, unless Undo is stopping its import
       [orgId, externalIdsInRequest, orgId, externalIdsInRequest]);
-    for (const r of rows) if (!existingByExternalId.has(r.external_id)) existingByExternalId.set(r.external_id, { ident: giftIdent(r.date, parseFloat(r.amount)), donorId: r.donor_id });
+    for (const r of rows) if (!existingByExternalId.has(r.external_id)) existingByExternalId.set(r.external_id, { ident: giftIdent(r.date, parseFloat(r.amount)), donorId: r.donor_id, run: r.run });
   }
   const seenExternalIds = new Map(); // within-file external id → the gift it identifies
   const fpCounts = new Map();        // informational twin report, NOT a filter
@@ -913,6 +916,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
     const onFile = existingByExternalId.get(g.externalId), theirs = !onFile || onFile.donorId === g.donorId;
     ledger.skipped(theirs ? "external_id_already_imported" : "external_id_on_someone_else", g.amount);
     if (theirs && g.pledgePayment) ppOther.here++;
+    if (theirs && onFile && onFile.run) waitingRuns.add(onFile.run);
   };
   for (let i = giftsToInsert.length - 1; i >= 0; i--) {
     const g = giftsToInsert[i];
@@ -1100,8 +1104,9 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   let writtenReadback = null;
   try {
     // FIX-138: by the file's own rows and the ids this request wrote, never by who was new. A gift from this month may still be
-    // in the queue: both are read in one statement, so a job that runs in between is never counted twice or missed. The folds and
-    // the pledges are written by /donors/import-semantics, which reads its own back.
+    // in the queue: both are read in one statement, by the ids this request gave them. A gift gets a new id when the job writes it, so
+    // this is right only because the job hasn't begun: it is started below, and one already running waits while this import is in
+    // flight (import_in_flight). The folds and the pledges are written by /donors/import-semantics, which reads its own back.
     const [gb] = await query(
       `SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE w.waits)::int AS waits, COUNT(*) FILTER (WHERE w.id = ANY(?))::int AS payments, COALESCE(SUM(w.amount), 0)::numeric AS cash
          FROM (SELECT id, amount::numeric AS amount, false AS waits FROM gifts WHERE org_id=? AND id = ANY(?)
@@ -1118,6 +1123,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // FIX-37: it runs at the end of the background job, for everyone the run
   // touched (runRecentWork), so the request does not wait on it.
   kickRecentWork(orgId, jobRunId);
+  // FIX-138: a gift called "already here" that is still waiting in an older import's queue: that import is started again, in case it stopped.
+  for (const run of waitingRuns) if (run !== jobRunId) kickRecentWork(orgId, run);
 
   // Gap 2: Promote donor status — same thresholds as single-gift route
   // (total_giving > 20000 → 'major', > 5000 → 'mid', ELSE keep existing)
