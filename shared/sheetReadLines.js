@@ -271,13 +271,15 @@ export function importButtonSentence(u, extra = {}) {
 // IMPORT-8: a note that reads like a preference ("Asked for no more mail,
 // email only") is listed on the person for review; it sets nothing.
 const NOTE_ROLES = new Set(["keep", "note", "giftNote", "aboutThem", null, undefined]);
-export function notePreferences(person, cells, sheet, line) {
+// FIX-144: `died` is told of every note with a death in its words, whole, with its row (./sheetRead/deaths.js decides whose it is).
+export function notePreferences(person, cells, sheet, line, died = () => {}) {
   for (const c of cells) {
     if (!NOTE_ROLES.has(c.role)) continue;
     const v = c.value;
     // TYPES-1: "Deceased 2024" and "Passed away March 2025" read like no preference wording, so they were never offered;
     // a note whose words are one of the flags (deceased, do not contact, mail, email) is listed too, and sets nothing until she says
     if (!(v && v.length > 3 && ((PREF_SAYS_RE.test(v) && PREF_ABOUT_RE.test(v)) || noteFlagsOf(v).length))) continue;
+    if (noteFlagsOf(v).includes("deceased")) died({ header: c.header, value: v, sheet, line });
     person.prefNotes = person.prefNotes || [];
     if (!person.prefNotes.some(x => x.value === v)) person.prefNotes.push({ header: c.header, value: v.slice(0, 200), sheet, line });
   }
