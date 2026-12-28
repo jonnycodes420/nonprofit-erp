@@ -5,7 +5,7 @@
 // wrote. If it is anything else, somebody changed it (a second file counts as somebody), it stays, and Undo says so.
 //
 //   · A door says once which import its transaction is (mark). The database then keeps what was there and what was written
-//     on everyone the import did not create (import_person_changes: server/db/ddl/builds/2026-12-27-fix95.js).
+//     on everyone the import did not create (import_person_changes: server/db/changes/2026-12-27-fix95.js).
 //   · A phone and its "doesn't work" mark go together, and so does the whole address: if any part changed, all of it stays.
 //   · Roles and tags are lists: only what the file added comes off, and nobody is left with no role.
 //   · A value somebody has said themselves since stays, even though it reads the same: she set it again, another file said it
@@ -15,7 +15,7 @@
 // The confirm, the write and the result all read one statement (decideSql), so they can't disagree. The write compares
 // and writes in that one statement, on rows it holds, so an edit made while an undo runs is never lost.
 "use strict";
-const { BLOCKS, COLS, LISTS, FOLLOWS } = require("../db/ddl/builds/2026-12-27-fix95");
+const { BLOCKS, COLS, LISTS, FOLLOWS } = require("../db/changes/2026-12-27-fix95");
 const { GIFT } = require("../../shared/numbers/money");
 const { wordOf } = require("../donors/personChanges");
 
