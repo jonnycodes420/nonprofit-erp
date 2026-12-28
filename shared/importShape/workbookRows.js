@@ -7,7 +7,7 @@ import { normalizeName } from "./headers.js";
 import { isDueHeader, isPledgedOnHeader, pledgedOnLine } from "../pledgeDates.js";
 import { normalizeEmail, emailIdentity, matchNameKey, matchNamesCompatible, surelySamePerson } from "./cells.js";
 import { wealthScoreOf, wealthScreenOf, parseBoolFlag } from "./flags.js";
-import { detectNoteMarkers, deathIsSomebodyElses, resolveDonorIdentity } from "./people.js";
+import { detectNoteMarkers, noteSaysDonorDied, resolveDonorIdentity } from "./people.js";
 import { fundNameFromCell, classifyGiftType } from "./giftWords.js";
 import { donorIdKey, normalizeIdCell, normalizeMoneyCell, normalizeDateCell, inferDateConventionCells } from "./workbookCells.js";
 import { buildStandardMapping } from "./workbookFields.js";
@@ -527,7 +527,7 @@ export function buildWorkbookDonors(sheet, mapping, opts = {}) {
       const says = ["deceased", "doNotSolicit", "doNotContact", "doNotMail", "doNotEmail"].filter(k => nm[k]);
       if (says.length) noteMentions.push({ line, name: d.name, note: String(d.notes).slice(0, 200), flags: says, from: "notes" });
       if (applyNoteFlags) {
-        const own = nm.deceased && !deathIsSomebodyElses(d.notes);   // FIX-138: "Husband passed away" is not about the donor
+        const own = nm.deceased && noteSaysDonorDied(d.notes, d.name);   // FIX-138: "Husband passed away" is not about the donor
         if (own) { mark("deceased", "fromNotes"); if (nm.deceasedDate && !d.deceasedDate) d.deceasedDateText = nm.deceasedDate; }
         // a bequest alone sets "do not solicit" only because it was read as an estate
         if (nm.doNotSolicit && (own || !nm.deceased || detectNoteMarkers(d.notes.replace(/bequest/gi, " ")).doNotSolicit)) mark("doNotSolicit", "fromNotes");
@@ -547,7 +547,7 @@ export function buildWorkbookDonors(sheet, mapping, opts = {}) {
     }
     if (commentsRouted && commentByRow.has(line)) {
       const txt = commentByRow.get(line);
-      const dec = /deceas|passed away|\bd\.\s*\d{4}/i.test(txt), own = dec && !deathIsSomebodyElses(txt), dnc = !own && /do not (call|contact|mail|solicit)/i.test(txt);
+      const dec = /deceas|passed away|\bd\.\s*\d{4}/i.test(txt), own = dec && noteSaysDonorDied(txt, d.name), dnc = !own && /do not (call|contact|mail|solicit)/i.test(txt);
       if (dec || dnc) noteMentions.push({ line, name: d.name, note: String(txt).slice(0, 200), flags: [dec && "deceased", dnc && "doNotContact"].filter(Boolean), from: "comment" });
       if (applyNoteFlags && own) { mark("deceased", "fromComments"); }
       else if (applyNoteFlags && dnc) { mark("doNotContact", "fromComments"); }

@@ -354,8 +354,6 @@ async function olderNote(query, orgId, imp) {
 }
 // An older import's marks (legacyRows) are said apart: nobody changed them, Steward just can't tell who asked.
 const MARKED = n => `This import is from before Steward kept track of who asked to stop, so the do-not and deceased marks it set on ${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"} stay on.`;
-// FIX-138: what Undo says of those marks. It used to say nothing else was touched.
-const markedOff = n => (n ? ` The marks it put on ${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"} who ${n === 1 ? "was" : "were"} already here are off.` : "");
 const field = k => (k && k.label) || WORDS[k] || wordOf(k);
 // { confirm, result }: "" when nothing somebody changed is left.
 function sentences({ kept, first, marks = 0, unsure = false }) {
@@ -368,4 +366,4 @@ function sentences({ kept, first, marks = 0, unsure = false }) {
   return { confirm: [`${people}. Undo leaves those as they are.`, marked].filter(Boolean).join(" "), result: [`${people}, and those stay: ${said}.`, marked].filter(Boolean).join(" ") };
 }
 
-module.exports = { wire, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, source, look, putBack, marksOff, forget, stagesBack, undoPeople, sentences, markedOff, olderNote, OLDER };
+module.exports = { wire, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, source, look, putBack, marksOff, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };

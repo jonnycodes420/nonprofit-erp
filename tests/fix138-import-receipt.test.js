@@ -187,7 +187,7 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
   const said = await undo(o, r);
   const m2 = await now();
   ok("§3 Undo takes off what this file added, and a mark that was on before stays", JSON.stringify(m2) === JSON.stringify({ ada: "", ben: "do_not_email", cal: "deceased,do_not_solicit", dot: "", eve: "", fay: "" }), m2);
-  ok("§3 ...and Undo says so", said === "Undone. 1 gift removed. The marks it put on 5 people who were already here are off. Nothing was sent. Nothing else was touched.", said);
+  ok("§3 ...and Undo doesn't say nothing else was touched, because the marks were", said === "Undone. 1 gift removed. Nothing was sent.", said);
   await assertSurfacesAgree(o.id, { token: o.tok, label: "after the undo" });
 
   o = await org(); const alice = await add(o, "Alice Shore", "shared@example.com"), fam = await add(o, "The Reed Family", "reed@example.com");
@@ -222,13 +222,16 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
   r = await imp(o, { People: [["First Name", "Last Name", "Middle Name", "Title", "Email", "Status"], ["Sam", "Reed", "Adam", "", "sam@example.com", "Deceased"], ["Pat", "Shore", "", "Mr.", "pat@example.com", "Deceased"]], Gifts: G(OLD) });
   ok("§4 ...also when the title and the middle name have columns of their own", marksOf(await person(mia)) === "" && marksOf(await person(joe)) === "" && r.at("excluded").toCheck === 2, [await person(mia), await person(joe)].map(marksOf));
 
+  const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGH".split("").map(c => (c < "a" ? "z" + c.toLowerCase() : c));
   const NOTES = [["Husband passed away in 2021", ""], ["Has included us in a bequest", ""], ["Her mother died last spring, sent a card", ""], ["Gives in memory of his deceased wife", ""], ["Not deceased, moved to Ohio", ""], ["Passed away 2022", "deceased"], ["Deceased. Bequest received in 2023", "deceased,do_not_solicit"], ["Husband died, do not contact", "do_not_contact"],
+    ["Tom passed away in 2021", ""], ["Former board chair Bill died 2020", ""], ["Mr passed away, Mrs still gives", ""], ["Significant other passed away 2021", ""], ["Deceased? please check", ""], ["Deceased, not confirmed", ""],
+    ["Deceased board chair Bill was a mentor", ""], ["Passed away 2021: Tom", ""], ["He passed away in 2021", ""], ["d. Nov 2023", "deceased"], ["d. Smith sent her", ""], ["Note Persont died in March 2024", "deceased"], ["Donor has passed away", "deceased"], ["passed away last spring, widow is Helen", "deceased"], ["Deceased per obituary. Tom called", "deceased"], ["passed away last spring - Cheryl", "deceased"], ["Passed away - Husband", ""],
     ["Passed away, husband Tom", ""], ["Deceased wife was on the board", ""], ["Passed away, send condolences to spouse", "deceased"], ["DECEASED | Spouse handles giving", "deceased"]];
-  const noted = [["Name", "Email", "Birthday", "Notes"], ...NOTES.map(([t], i) => [`Note Person${"abcdefghijkl"[i]}`, `n${i}@example.com`, "1950-01-02", t])], said4 = {};
-  o = await org(); const np = []; for (const [i] of NOTES.entries()) np.push(await add(o, `Note Person${"abcdefghijkl"[i]}`, `n${i}@example.com`));
+  const noted = [["Name", "Email", "Birthday", "Notes"], ...NOTES.map(([t], i) => [`Note Person${LETTERS[i]}`, `n${i}@example.com`, "1950-01-02", t])], said4 = {};
+  o = await org(); const np = []; for (const [i] of NOTES.entries()) np.push(await add(o, `Note Person${LETTERS[i]}`, `n${i}@example.com`));
   r = await imp(o, { People: noted, Gifts: G(["Note Persona", "n0@example.com", 10, "2024-03-01"]) }, { opts: { noteFlags: "apply" } });
   for (const [i, [t]] of NOTES.entries()) said4[t] = marksOf(await person(np[i]));
-  ok("§4 a note about a husband, a mother or a bequest marks nobody deceased, and one about the donor does", NOTES.every(([t, want]) => said4[t] === want), said4);
+  ok("§4 a note about a husband, a mother, somebody it names or a bequest marks nobody deceased, and one about the donor does", NOTES.every(([t, want]) => said4[t] === want), said4);
   ok("§4 ...and every one of those notes is still in the list to read", r.sub.noteMentions.length === NOTES.length && r.wrong.length === 0, [r.sub.noteMentions.length, r.wrong]);
 
   o = await org(); const [a4, b4, c4] = [await add(o, "Ada Seven", "ada7@example.com"), await add(o, "Ben Eight", "ben8@example.com"), await add(o, "Mrs. Cy Nine", "cy9@example.com")];

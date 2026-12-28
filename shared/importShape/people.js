@@ -2,7 +2,7 @@
 //
 // SPLIT-5: moved VERBATIM from shared/importShape.js, which stays as the index. Nothing in it changed.
 import { normalizeName } from "./headers.js";
-import { emailIdentity, matchNameKey, matchNamesCompatible } from "./cells.js";
+import { emailIdentity, matchNameKey, matchNamesCompatible, surelySamePerson } from "./cells.js";
 import { findDonorIdHdr } from "./detect.js";
 
 // ── BUILD-77 Part 1 — free-text safety markers ─────────────────────────────
@@ -58,20 +58,38 @@ export function detectNoteMarkers(text) {
   return out;
 }
 
-// FIX-138. IS THE DEATH IN THIS NOTE SOMEBODY ELSE'S? "Husband passed away in 2021" and "her mother died last spring" are about a
-// relative, "in memory of" is a gift's reason, and a bequest is often a promise by somebody living. Read before a note's
-// "deceased" is put on the donor. It leans to yes: the note stays in the list for a person to read.
-const SOMEBODY_ELSE_RE = /\b(husbands?|wife|wives|spouses?|partners?|hubby|widow(?:ed|er)?|fianc[eé]e?|mothers?|fathers?|moms?|mums?|dads?|parents?|step\w+|sons?|daughters?|child(?:ren)?|baby|brothers?|sisters?|siblings?|twins?|grand\w+|great-?\w+|aunts?|uncles?|nieces?|nephews?|cousins?|in-laws?|relatives?|family member|loved one|friends?|neighbou?rs?|colleagues?|co-?workers?|boss|pastor|dogs?|cats?|pets?)(?!\p{L})|\bmemor(?:y|ial)\b|\bin honou?r of\b|\bnot (?:yet )?(?:deceased|dead)\b|\bnever died\b/iu;
-const OWN_DEATH_RE = /\bdeceased\b|passed away|\bdied\b|^d\.\s|\bd\.\s*\d{4}|estate of decedent/i;
-// ...but a note that OPENS by saying the donor died is about the donor, whoever it goes on to name: "Passed away, send condolences to
-// spouse". Not when a relative is what died: "Deceased husband was a teacher", "Passed away, husband Tom".
-const OPENS_WITH_DEATH_RE = /^[^\p{L}\d]*(?:(?:the )?(?:donor|constituent|member)\s+|s?he\s+|they\s+)?(?:has\s+|have\s+|is\s+|was\s+)?(?:deceased|passed away|died)(?!\p{L})/iu;
-export function deathIsSomebodyElses(text) {
-  const t = String(text || "").trim().replace(/^d\.\s+/i, "died ");
-  if (!OWN_DEATH_RE.test(t)) return true;
-  if (!SOMEBODY_ELSE_RE.test(t)) return false;
-  const first = t.split(/[,;|\n]|\.\s/)[0], next = t.slice(first.length).match(/^,\s*(?:(?:her|his|their|the|late)\s+)*(\p{L}+)/iu);
-  return !OPENS_WITH_DEATH_RE.test(first) || SOMEBODY_ELSE_RE.test(first) || !!(next && SOMEBODY_ELSE_RE.test(next[1]));
+// FIX-138. DOES THIS NOTE SAY THE DONOR DIED? "Husband passed away in 2021", "Tom died last spring" and "in memory of his deceased wife"
+// are about somebody else, and a bequest is often a promise by somebody living. Who else a note can name has no end, so the rule asks
+// for the donor's own death: the note opens with it ("Passed away 2022", "DECEASED | Spouse handles giving"), or names this donor
+// ("Ada Seven died in March"), or is "d. Nov 2023" or "estate of decedent". Never when it asks or doubts, or when a relative or
+// another name comes with the death. Anything else stays in the list, for a person to read.
+const DIED = "(?:deceased|passed away|died)(?!\\p{L})";
+const OPENS_WITH_DEATH_RE = new RegExp(`^[^\\p{L}\\d]*(?:(?:the )?(?:donor|constituent|member)\\s+)?(?:has\\s+|is\\s+|was\\s+|now\\s+)*${DIED}`, "iu");
+const NAMED_DEATH_RE = new RegExp(`^[^\\p{L}\\d]*(.+?)[\\s:,-]+(?:has\\s+|is\\s+|was\\s+|now\\s+)*${DIED}`, "iu");
+const D_DATE_RE = /^d\.\s+(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\.?\s+)?\d/iu;
+const DOUBT_RE = /\?|\bnot (?:yet )?(?:sure|certain|confirmed|verified|deceased|dead)\b|\bun(?:confirmed|verified)\b|\b(?:maybe|possibly|might|in error|by mistake|mistakenly|rumou?r\w*)\b/i;
+const RELATIVE_RE = /\b(husbands?|wife|wives|spouses?|partners?|significant other|widow(?:ed|er)?|fianc[eé]e?|mothers?|fathers?|moms?|mums?|dads?|parents?|step\w+|sons?|daughters?|child(?:ren)?|baby|brothers?|sisters?|siblings?|twins?|grand\w+|aunts?|uncles?|nieces?|nephews?|cousins?|in-laws?|relatives?|friends?|neighbou?rs?|colleagues?|co-?workers?|dogs?|cats?|pets?)(?!\p{L})/iu;
+const WHEN = /^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|mon|tue|wed|thu|fri|sat|sun|spring|summer|fall|autumn|winter|in|on|at|of|as|per|last|this|early|late|approx|around|about|since|before|after|from)\p{L}*$/iu;
+// After "deceased" comes when, or how she knows: "Deceased board chair Bill" is Bill's death, and so is "Passed away 2021: Tom".
+const namesAnother = rest => {
+  const words = rest.match(/\p{L}+/gu) || [], shouted = rest === rest.toUpperCase();
+  return words.some((w, i) => !WHEN.test(w) && ((/^\p{Lu}/u.test(w) && !shouted) || (i === 0 && /^\s+\p{L}/u.test(rest))));
+};
+export function noteSaysDonorDied(text, donorName) {
+  // "DO NOT CALL - deceased" opens with the death once the no is read, and "passed away last spring - Cheryl" is signed by who wrote it
+  const said = String(text || "").trim().replace(/^(?:do not (?:call|contact|mail|e-?mail|solicit)[\s:;,.\u2013\u2014-]+)+/i, "");
+  const signed = said.match(/\s+[-\u2013\u2014]\s*(\p{Lu}\p{L}*)$/u), t = signed && !RELATIVE_RE.test(signed[1]) ? said.slice(0, signed.index) : said;
+  if (DOUBT_RE.test(t)) return false;
+  if (D_DATE_RE.test(t) || /estate of decedent/i.test(t)) return !RELATIVE_RE.test(t.split(/[;|\n]/)[0]);
+  const first = t.split(/[,;|\n]|\.\s|\.$/)[0], after = t.slice(first.length);
+  const named = first.match(NAMED_DEATH_RE), opens = first.match(OPENS_WITH_DEATH_RE);
+  const own = opens || (named && named[1].trim().includes(" ") && surelySamePerson({ name: named[1] }, { name: donorName }) ? named : null);
+  if (!own) return false;
+  const rest = first.slice(own[0].length);
+  if (RELATIVE_RE.test(rest) || namesAnother(rest)) return false;
+  // "Passed away, husband Tom" and "Passed away, Tom" say who right after the comma. A widow is the donor's own.
+  const next = (after.match(/^,\s*(?:(?:her|his|their|the|late)\s+)*(\p{L}+)/iu) || [])[1];
+  return !(next && !/^widow/i.test(next) && (RELATIVE_RE.test(next) || (/^\p{Lu}\p{Ll}/u.test(next) && !WHEN.test(next))));
 }
 
 // ── BUILD-80 Part 7 — organisations, DAFs, anonymous, estates ──────────────
