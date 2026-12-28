@@ -192,6 +192,7 @@ async function processScheduledCampaigns() {
     }
   } catch (e) { console.error("[campaign-scheduler]", e.message); }
 }
+module.exports.processScheduledCampaigns = processScheduledCampaigns;   // FIX-125: the scheduled path, run by its suite with the ticks off
 if (!backgroundTicksDisabled()) {
   every("processScheduledCampaigns", 5 * 60 * 1000, () => recordTick("processScheduledCampaigns", processScheduledCampaigns), 20000);
 }

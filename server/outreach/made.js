@@ -125,7 +125,7 @@ async function decorate(orgId, emails) {
         e.people = await figure(orgId, { key: "emails-sent", params: { campaign: e.campaignId } });
         e.openRate = e.people && e.people.value ? Math.round(((opens.get(e.campaignId) || 0) / e.people.value) * 100) : null;
       }
-      if (e.source === "campaign" && e.status === "scheduled") e.people = await figure(orgId, { key: "campaign-audience", params: { segment: JSON.stringify(e.segment), part: "reach" } });
+      if (e.source === "campaign" && e.status === "scheduled") e.people = await figure(orgId, { key: "campaign-audience", params: { campaign: e.campaignId, part: "reach" } });
     }));
   }
 }
@@ -141,7 +141,7 @@ function mount(ctx) {
     const next = (await query(`SELECT id, name, scheduled_at, email_blocks, body, segment FROM campaigns
         WHERE org_id = ? AND status = 'scheduled' AND scheduled_at > NOW() ORDER BY scheduled_at, id LIMIT 1`, [orgId]))[0] || null;
     await decorate(orgId, emails);
-    const people = next ? await figure(orgId, { key: "campaign-audience", params: { segment: JSON.stringify(segOf(next)), part: "reach" } }) : null;
+    const people = next ? await figure(orgId, { key: "campaign-audience", params: { campaign: next.id, part: "reach" } }) : null;
     const letters = await query(`SELECT id, name, source_name FROM ack_letter_templates WHERE org_id = ? AND layout IS NOT NULL ORDER BY created_at DESC, id LIMIT 100`, [orgId]).catch(() => []);
     res.json({ emails, letters: letters.map(l => ({ id: `letter:${l.id}`, medium: "letter", source: "letter", title: l.name || l.source_name || "Letter", kinds: ["letters"], status: "draft", line: "Your own letter from Word. Print it for everyone who gave." })),
       next: next ? { id: next.id, name: next.name, when: next.scheduled_at, people, givePath: givePath(next.email_blocks, next.body) } : null });
@@ -178,7 +178,7 @@ function mount(ctx) {
     for (let i = 0; i < list.length; i += 6) {
       await Promise.all(list.slice(i, i + 6).map(async c => {
         const p = { campaign: c.id };
-        if (!gone(c)) { out[c.id] = { people: await figure(orgId, { key: "campaign-audience", params: { segment: JSON.stringify(segOf(c)), part: "reach" } }) }; return; }
+        if (!gone(c)) { out[c.id] = { people: await figure(orgId, { key: "campaign-audience", params: { campaign: c.id, part: "reach" } }) }; return; }
         const [people, gave, raised] = await Promise.all([figure(orgId, { key: "emails-sent", params: p }),
           figure(orgId, { key: "appeal-why", params: { ...p, part: "donorsThis" } }), figure(orgId, { key: "appeal-why", params: { ...p, part: "this" } })]);
         out[c.id] = { people, gave, raised };

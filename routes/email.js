@@ -347,6 +347,12 @@ async function demoMailNote(orgId, { what, to }) {
 // whoever else shares the address. With no person on record (a sign-in link, an
 // unfinished gift), the address is refused only when everyone at it is deceased.
 // The other flags stay the address's (do not contact, unsubscribed, bounced).
+//
+// FIX-125 · `pre.asks` is true when this email asks for a gift (server/shared/askRule.js reads
+// it). A person marked do not ask for money is then refused, `do_not_ask`, by address like the
+// other marks. It comes before the campaign switch, so nobody marked is ever held and mailed
+// later. `noAsk` rides on the answer either way: they are marked, and this email would be
+// refused if it asked, so the editor can count them before she says whether it does.
 async function donorMailDecision(kind, email, orgId, pre = null) {
   // MAIL-1: the onboarding sequence is off for good, for every org.
   if (mailPolicy.categoryOf(kind) === mailPolicy.CATEGORY.ONBOARDING) {
@@ -376,7 +382,7 @@ async function donorMailDecision(kind, email, orgId, pre = null) {
   const donorId = pre && pre.donorId ? String(pre.donorId) : null;
   const [flags] = pre && "flags" in pre ? [pre.flags] : await query(
     `SELECT ${donorId ? "bool_or(deceased) FILTER (WHERE id = ?)" : "bool_and(deceased)"} AS deceased, bool_or(do_not_contact) AS dnc,
-            bool_or(do_not_email) AS dne, bool_or(email_unreachable) AS unreachable,
+            bool_or(do_not_email) AS dne, bool_or(do_not_solicit) AS dns, bool_or(email_unreachable) AS unreachable,
             bool_or(is_sample) AS sample, bool_or(auto_email) AS auto, bool_or(auto_email_never) AS never_
        FROM donors WHERE org_id = ? AND LOWER(email) = LOWER(?) AND deleted_at IS NULL`,
     donorId ? [donorId, orgId, email] : [orgId, email]
@@ -411,10 +417,12 @@ async function donorMailDecision(kind, email, orgId, pre = null) {
   // included — a receipt to a dead mailbox is not a receipt, it is a bounce.
   if (flags?.unreachable) return { send: false, reason: "bounced" };
   const suppressReason = pre && "suppressReason" in pre ? pre.suppressReason : await getSuppressionReason(email, orgId);
+  const noAsk = cls === "marketing" && flags?.dns === true ? { noAsk: true } : {};
   if (cls === "marketing") {
     if (flags?.dnc) return { send: false, reason: "do_not_contact" };
     if (flags?.dne) return { send: false, reason: "unsubscribed" };
     if (suppressReason) return { send: false, reason: suppressReason };
+    if (noAsk.noAsk && pre && pre.asks === true) return { send: false, reason: "do_not_ask", ...noAsk };
     // TRUST-1 (Jonathan, 27 Oct): a campaign is a send someone clicks, not
     // automatic mail, so the "automatic email" switch (auto_email) does not
     // govern it. It follows SEND-GATE-2's rule for its type, the same
@@ -427,7 +435,7 @@ async function donorMailDecision(kind, email, orgId, pre = null) {
       const mode = MAIL_TYPES.modeOf({ auto_email: flags?.auto === true, auto_email_never: flags?.never_ === true });
       const skipped = pre && "skipped" in pre ? pre.skipped : await campaignSkipped(orgId, email);
       const held = MAIL_TYPES.holdReason({ mailOn: true, type, mode, skipped });
-      if (held) return { send: false, reason: held };
+      if (held) return { send: false, reason: held, ...noAsk };
     }
   } else {
     // Transactional ignores the donor's marketing OPT-OUT ("unsubscribed") —
@@ -436,7 +444,7 @@ async function donorMailDecision(kind, email, orgId, pre = null) {
     // complainer damages the shared sending domain for every org.
     if (suppressReason === "bounced" || suppressReason === "complained") return { send: false, reason: suppressReason };
   }
-  return { send: true, reason: null };
+  return { send: true, reason: null, ...noAsk };
 }
 
 // TRUST-1: the org's Campaign emails switch (org_mail_types), as sendGate reads it.
@@ -457,11 +465,11 @@ async function campaignSkipped(orgId, email) {
 // must be one answer, so this does not restate a single rule: it reads the
 // flags and the suppression list for every address in two queries and hands
 // each person to donorMailDecision above. Returns Map(person id -> decision).
-async function donorMailDecisions(kind, people, orgId, { personOnly = false } = {}) {
+async function donorMailDecisions(kind, people, orgId, { personOnly = false, asks = false } = {}) {
   const emails = [...new Set(people.map(p => p.email).filter(Boolean).map(e => String(e).toLowerCase()))];
   const flagRows = emails.length ? await query(
     `SELECT LOWER(email) AS e, array_agg(id) FILTER (WHERE deceased) AS dead_ids, bool_or(do_not_contact) AS dnc,
-            bool_or(do_not_email) AS dne, bool_or(email_unreachable) AS unreachable,
+            bool_or(do_not_email) AS dne, bool_or(do_not_solicit) AS dns, bool_or(email_unreachable) AS unreachable,
             bool_or(is_sample) AS sample, bool_or(auto_email) AS auto, bool_or(auto_email_never) AS never_,
             array_agg(id) AS ids
        FROM donors WHERE org_id = ? AND LOWER(email) = ANY(?::text[]) AND deleted_at IS NULL
@@ -488,7 +496,7 @@ async function donorMailDecisions(kind, people, orgId, { personOnly = false } = 
     // PEOPLE-1: deceased is this person's own flag, never a housemate's.
     const pf = f ? { ...f, deceased: (f.dead_ids || []).includes(p.id) } : null;
     out.set(p.id, await donorMailDecision(kind, p.email, orgId,
-      { flags: pf, suppressReason: supBy.get(e) || null, personOnly, donorId: p.id, ...extra }));
+      { flags: pf, suppressReason: supBy.get(e) || null, personOnly, asks, donorId: p.id, ...extra }));
   }
   return out;
 }
