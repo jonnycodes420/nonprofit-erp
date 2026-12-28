@@ -85,6 +85,7 @@ export const SURFACES = [
   { name: "donors.directory-ids", file: "components/donors/ReEngageFilter.jsx", read: "Re-engage: who the Directory's filters hold", shows: ["donors", "gifts"] },
   { name: "donors.reengage-change", file: "components/donors/ReengageChange.jsx", read: "Re-engage: who moved since yesterday", shows: ["gifts", "donors"] },
   { name: "events.volunteer-team", file: "components/events/EventVolunteerTeam.jsx", read: "An event's volunteer team", shows: ["volunteer_signups", "volunteer_slots"] },
+  { name: "profile.trash-twin", file: "components/profile/TrashTwin.jsx", read: "The profile's line about somebody in the Trash with the same email", shows: ["donors"] },
   { name: "profile.merged-from", file: "components/profile/MergedFromBanner.jsx", read: "The profile's \"merged from\" line", shows: ["donor_merges"] },
   { name: "reports.your-dashboard", file: "components/reports/YourDashboard.jsx", read: "Your dashboard: every tile's figure", shows: ["gifts", "donors", "pledges"] },
   { name: "settings.erasures", file: "components/settings/ErasedRecords.jsx", read: "Settings, Privacy and Trash: the people erased, the money they gave, and one record per erasure", shows: ["donors", "gifts"] },   // ERASE-3
@@ -101,6 +102,7 @@ export const SURFACES = [
   { name: "capture.waiting", file: "components/CaptureInbox.jsx", read: "To confirm: the gifts read from mail and photos", shows: ["gifts", "donors"] },
   { name: "campaigns.tidy", file: "components/campaigns/CampaignTidy.jsx", read: "Tidy campaigns: drafts, look-alikes and their gifts", shows: ["campaigns", "gifts"] },
   { name: "connections.cards", file: "components/Connections.jsx", read: "Connections: every card's state, last count and what waits", shows: ["gifts"] },
+  { name: "connections.removed-gifts", file: "components/connections/RemovedGifts.jsx", read: "Stripe: the gifts of people deleted since", shows: ["gifts", "donors"] },
   { name: "connections.quickbooks", file: "components/QboSync.jsx", read: "QuickBooks: the gifts waiting to be sent", shows: ["gifts"] },
   { name: "connections.xero", file: "components/XeroSync.jsx", read: "Xero: the gifts waiting to be sent", shows: ["gifts"] },
   { name: "finance.stripe-summary", file: "components/Finance.jsx", read: "Finance: Stripe's totals", shows: ["gifts", "deposits"] },

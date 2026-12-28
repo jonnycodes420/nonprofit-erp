@@ -157,15 +157,26 @@ async function buildDonorListFilter(req) {
 const LIVE_PLAN_STATUSES = GR.ACTIVE_RECURRING_STATUSES.concat(["paused"]);
 async function livePlansFor(orgId, ids) {
   return query(
-    `SELECT rs.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "rs.donor_id")} AS donor_id, rs.amount, rs.interval, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name FROM recurring_subscriptions rs
+    `SELECT rs.id, ${require("../../shared/numbers/giftPerson").PERSON_ID("d", "rs.donor_id")} AS donor_id, rs.amount, rs.interval, rs.status, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name FROM recurring_subscriptions rs
        JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id
       WHERE rs.org_id = ? AND rs.donor_id = ANY(?::text[]) AND rs.status = ANY(?::text[])
       ORDER BY d.name, rs.id`, [orgId, ids, LIVE_PLAN_STATUSES]);
 }
+const planMoney = p => {
+  const c = require("../money/cents").storedCentsOr0(p.amount);
+  return "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+};
 function livePlanSentence(p) {
-  const amt = "$" + Number(p.amount || 0).toLocaleString("en-US", { minimumFractionDigits: Number(p.amount) % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const amt = planMoney(p);
   const per = p.interval === "year" ? "yearly" : p.interval === "week" ? "weekly" : "monthly";
   return `${p.name} has a ${amt} ${per} plan. Cancel it first, or archive them instead.`;
+}
+// FIX-93 item 3: the same fact before she presses it, in the Trash confirm. Neutral words: Steward doesn't know her pronouns.
+function trashPlanSentence(p) {
+  const amt = planMoney(p);
+  const per = p.interval === "year" ? "year" : p.interval === "week" ? "week" : "month";
+  return p.status === "paused" ? `${p.name} has a plan of ${amt} a ${per}, paused for now. When it starts again their card will keep being charged unless you stop the plan.`
+    : `${p.name} gives ${amt} a ${per}. Their card will keep being charged unless you stop the plan.`;
 }
 // The audit row's picture of a record: a relationship carries its first
 // person as donor_id (so that person's History finds it) and a household
@@ -238,7 +249,7 @@ async function donorLock(orgId, row) {
   };
 }
 giftHooks.calcWealthScore = calcWealthScore;
-return { UNKNOWN_ROLE, UNKNOWN_STATUS, auditShape, buildDonorListFilter, calcWealthScore, donorLock, donorPhotoUrl, lastName, livePlanSentence, livePlansFor };
+return { UNKNOWN_ROLE, UNKNOWN_STATUS, auditShape, buildDonorListFilter, calcWealthScore, donorLock, donorPhotoUrl, lastName, livePlanSentence, livePlansFor, trashPlanSentence };
 }
 
 module.exports = { mount };

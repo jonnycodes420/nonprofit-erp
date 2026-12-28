@@ -53,7 +53,14 @@ async function postGiftRows(q, list) {
 }
 async function postGiftRow(q, r) { return (await postGiftRows(q, [r])).size > 0; }
 
-const { GROUP_KEY, groupLabel, fyFromOf, waitingGifts, groupsFor } = require("../../shared/numbers/waitingToPost");
+const { GROUP_KEY, groupLabel, fyFromOf, waitingGifts, groupsFor, goneToTrash } = require("../../shared/numbers/waitingToPost");
+
+// FIX-93 item 5: what the undo says of gifts whose person is deleted (waitingToPost.js goneToTrash).
+function notWaiting(all, lost) {
+  const back = all - lost.gifts, who = lost.people.length === 1 ? lost.people[0].name : lost.people.length ? `${lost.people.length.toLocaleString("en-US")} people` : "";
+  const isnt = `${all === 1 ? "It isn't" : back ? `${lost.gifts.toLocaleString("en-US")} ${lost.gifts === 1 ? "isn't" : "aren't"}` : "They aren't"} under Waiting to post, because ${who ? `${who} ${lost.people.length === 1 ? "is" : "are"} in the Trash` : "their person was deleted"}.`;
+  return `${back ? `${back.toLocaleString("en-US")} ${back === 1 ? "is" : "are"} back under Waiting to post. ` : ""}${isnt}${who ? ` Bring ${lost.people.length === 1 ? "them" : "each one"} back to post ${lost.gifts === 1 ? "it" : "them"} again.` : ""}`;
+}
 
 function mount(ctx) {
   const { query, requireAuth, checkWriteAccess, wrap, actor } = ctx;
@@ -159,12 +166,14 @@ function mount(ctx) {
       const st = PS.postingState(b);
       if (st.undone) return { status: 409, body: { error: "already_undone", undoneWords: st.words, sentence: st.sentence } };
       const gone = await query(
-        `DELETE FROM fin_transactions WHERE org_id = ? AND post_batch_id = ? RETURNING ROUND(amount * 100)::bigint AS c`, [orgId, id]);
+        `DELETE FROM fin_transactions WHERE org_id = ? AND post_batch_id = ? RETURNING ROUND(amount * 100)::bigint AS c, gift_id`, [orgId, id]);
+      const lost = await goneToTrash(query, orgId, gone.map(r => r.gift_id).filter(Boolean));   // FIX-93 item 5
       await query("UPDATE ledger_post_batches SET undone_at = NOW(), undone_by = ?, undone_by_name = ? WHERE id = ? AND org_id = ? RETURNING id", [who.id, who.name, id, orgId]);
       const cents = gone.reduce((s, r) => s + Number(r.c), 0);
-      return { status: 200, body: { undone: gone.length, cents, amount: cents / 100,
-        sentence: `Undone. ${gone.length.toLocaleString("en-US")} ${gone.length === 1 ? "gift is" : "gifts are"} off the books again (${usd(cents)}) and back under Waiting to post.` } };
+      return { status: 200, body: { undone: gone.length, cents, amount: cents / 100, inTrash: lost.people,
+        sentence: `Undone. ${gone.length.toLocaleString("en-US")} ${gone.length === 1 ? "gift is" : "gifts are"} off the books again (${usd(cents)})${lost.gifts ? `. ${notWaiting(gone.length, lost)}` : " and back under Waiting to post."}` } };
     }));
+    if (out.status === 200 && out.body.inTrash.length) out.body.canBringBack = !!req.user.support || (await require("../auth/access").liveRoleIn(req.user.userId, orgId)) === "admin";   // Restore is an admin's
     if (out.status === 200) req.audit && req.audit.action && req.audit.action(`undid posting ${id}: ${out.body.undone} gifts off the books`);
     res.status(out.status).json(out.body);
   }));

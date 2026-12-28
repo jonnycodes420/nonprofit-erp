@@ -45,6 +45,7 @@ const stripe = require("stripe")("sk_test_dummy");
 const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, login, q, closeDb, civilPlusDays, waitFor, drainQueue } = require("./helpers");
 const { testNow } = require("./clock");
+const { settled: settledAnswer } = require("./lib/settledAnswer");
 
 const ORG = "org_s2same";
 const ADMIN = "s2same-admin@example.org";
@@ -120,6 +121,11 @@ async function readAll(tok, paths = ALL) {
   for (const p of paths) out[p] = await raw(p, tok);
   return out;
 }
+// The same reads, each again while the answer itself says it is being brought up to date (tests/lib/settledAnswer.js). An old
+// number that doesn't say so comes straight back, and fails.
+const json = b => { try { return JSON.parse(b); } catch { return null; } };
+const nowSettled = async (path, tok) => { let got; await settledAnswer(async () => { got = await raw(path, tok); return { body: json(got.body) }; }); return got; };
+async function readAllSettled(tok, paths) { const out = {}; for (const p of paths) out[p] = await nowSettled(p, tok); return out; }
 const fySummaryTotal = b => { try { return JSON.parse(b).figures.total.value; } catch { return null; } };
 const withoutNote = b => b.replace(/^\{"storedAnswer":\{[^{}]*\},?/, "{");
 const driftIds = b => { try { const j = JSON.parse(b); return (j.donors || j.list || j.rows || []).map(r => r.donorId || r.id); } catch { return []; } };
@@ -227,7 +233,7 @@ async function fireStripe(evtId, piId, cents, email, name) {
   ];
   for (const [door, who, amount, act, runsStep] of doors) {
     await readAll(tok, OTHERS);   // make sure the answers are stored before the gift
-    const before = await raw("/reports/giving-summary?yearMode=fiscal", tok);
+    const before = await nowSettled("/reports/giving-summary?yearMode=fiscal", tok);
     const st = await act();
     ok(`§3 ${door}: the gift is recorded`, st === 200 || st === 201, st);
     if (runsStep) {
@@ -237,7 +243,7 @@ async function fireStripe(evtId, piId, cents, email, name) {
       ok(`§3 ${door}: the after-change step already recomputed this person's Drift answer for today`,
         !!row && row.computed_for === TODAY && a.lastGiftDate === TODAY, row);
     }
-    const after = await readAll(tok, OTHERS);
+    const after = await readAllSettled(tok, OTHERS);   // FIX-93: on a slow runner the first read is the stored answer, marked stale
     const moved = Math.round((fySummaryTotal(after["/reports/giving-summary?yearMode=fiscal"].body) - fySummaryTotal(before.body)) * 100) / 100;
     ok(`§3 ${door}: the giving summary moved by exactly the gift`, moved === amount, { moved, amount });
     ok(`§3 ${door}: Drift no longer lists the person who just gave`,

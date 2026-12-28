@@ -73,7 +73,8 @@ module.exports = async function live2WriteLeg(browser, { ok, q, api, APP, BASE }
     if (await inc.count()) { const box = inc.locator('input[type="checkbox"]'); if (await box.count()) await box.first().check(); else await inc.click(); }
     await page.locator('[data-testid="bulk-trash-go"]').first().click();
     const counted = await page.waitForFunction(() => /Trash \(1\)/.test((document.querySelector('[data-testid="trash-link"]') || {}).innerText || ""), null, { timeout: 8000 }).then(() => true, () => false);
-    const gone = (await page.locator(".dir-donor-row", { hasText: "Saoirse Mallowby" }).count()) === 0;
+    // The list and the count are two reads, and either can land first: each is waited for the same way (FIX-93).
+    const gone = await page.locator(".dir-donor-row", { hasText: "Saoirse Mallowby" }).first().waitFor({ state: "detached", timeout: 8000 }).then(() => true, () => false);
     ok("§live2 Donors → Move to trash: the row leaves and the foot says Trash (1), with no reload", t0 === "Trash (0)" && counted && gone, { before: t0, after: await tl.innerText().catch(() => "(gone)"), gone });
   } finally { await ctx.close(); }
 };
