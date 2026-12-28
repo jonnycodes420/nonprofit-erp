@@ -321,6 +321,7 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
   }
   const counts = { pledges: 0, inKind: 0, links: 0, personsCreated: 0, twinsFlagged: 0, merges: 0, unresolved: [] };
   const mergeRows = [];
+  const wrotePledges = [], pledgesNotNew = [], wroteMerges = [], mergesHere = new Set();   // FIX-138: what this request wrote, and what it found already here
 
   // BUILD-82 — a pledge/in-kind row from a workbook names its person by the
   // SOURCE system's id; that outranks email and name (same order as the join).
@@ -449,7 +450,9 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
       importId: semRunId || "semantics:" + idem.slice(0, 120),   // SEND-GATE-1: an imported pledge is never reminded
       plan: p.shell ? { firstDue: null, undatedOk: true } : { firstDue: due, undatedOk: !due }, link },
       { door: "history_import", history: true });
+    if (!wrote.created) pledgesNotNew.push({ idem, donorId: donor.id, cents: amountCents, named: !!p.externalId });
     if (wrote.created) {
+      wrotePledges.push(wrote.id);
       counts.pledges++;
       // NUMBERS-2: the linked payments decide the pledge's status (fulfilled,
       // surplus), the same as a payment recorded by hand.
@@ -545,9 +548,13 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
   }
   if (usableMerges.length) {
     // one read for what is already stored…
-    const already = new Set((await query(
-      "SELECT surviving, folded::text AS folded FROM import_merges WHERE org_id=?", [orgId]))
-      .map(r => r.surviving + "\u0000" + r.folded));
+    // FIX-138: compared as data, not as text (the database writes JSON with its own spaces and order, so the two spellings never
+    // matched and every re-import logged the fold again). One that was undone, or is on a person who has gone, is not here.
+    function sorted(v) { return Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.keys(v).sort().map(key => [key, sorted(v[key])]) : v; }
+    const foldKey = (donorId, surviving, folded) => JSON.stringify([donorId, surviving, sorted(folded)]);
+    const already = new Map((await query(
+      "SELECT id, donor_id, surviving, folded FROM import_merges WHERE org_id=? AND undone_at IS NULL", [orgId]))
+      .map(r => [foldKey(r.donor_id, r.surviving, typeof r.folded === "string" ? JSON.parse(r.folded) : r.folded), r.id]));
     // …one read to resolve every surviving donor by name or email at once…
     const wantEmails = [...new Set(usableMerges.map(m => String(m.survivingEmail || "").trim().toLowerCase()).filter(e => e.includes("@")))];
     const wantNames = [...new Set(usableMerges.map(m => String(m.surviving || "").trim().toLowerCase()).filter(Boolean))];
@@ -564,9 +571,10 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
     const rows = [], params = [], tuples = [];
     for (const m of usableMerges) {
       const foldedJson = JSON.stringify(m.folded);
-      if (already.has(m.surviving + "\u0000" + foldedJson)) { mergeRows.push({ surviving: m.surviving, folded: m.folded, existing: true }); continue; }
       const donorId = byEmail.get(String(m.survivingEmail || "").trim().toLowerCase())
         || byName.get(String(m.surviving || "").trim().toLowerCase()) || null;
+      const prior = already.get(foldKey(donorId, m.surviving, JSON.parse(foldedJson)));
+      if (prior && !mergesHere.has(prior)) { mergesHere.add(prior); mergeRows.push({ surviving: m.surviving, folded: m.folded, existing: true }); continue; }
       const id = importId("mrg_");
       params.push(id, orgId, donorId, m.surviving, foldedJson, actor(req).id, actor(req).name);
       tuples.push("(?,?,?,?,?,?,?)");
@@ -577,6 +585,7 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
       await run(`INSERT INTO import_merges (id,org_id,donor_id,surviving,folded,created_by,created_by_name) VALUES ${slice.join(",")}`,
                 params.slice(i * 7, (i + slice.length) * 7));
     }
+    wroteMerges.push(...rows.map(r => r.id));
     counts.merges = rows.length;
     mergeRows.push(...rows);
   }
@@ -586,9 +595,15 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
   // rather than against what the request believed it did.
   let written = null;
   try {
-    const [mg] = await query("SELECT COUNT(*)::int AS c FROM import_merges WHERE org_id=? AND undone_at IS NULL", [orgId]);
-    const [pg2] = await query("SELECT COUNT(*)::int AS c FROM pledges WHERE org_id=?", [orgId]);
-    written = { merges: Number(mg?.c) || 0, pledges: Number(pg2?.c) || 0 };
+    // FIX-138: by the ids it wrote. These two counted the whole organization's.
+    const [mg] = await query("SELECT COUNT(*)::int AS c FROM import_merges WHERE org_id=? AND id = ANY(?)", [orgId, wroteMerges]);
+    // A pledge that wasn't written is "already here" only when the one with its key was here before this file, and is this
+    // person's. The same pledge on two rows of one file is a difference, and so is a pledge ID that is somebody else's.
+    const onFile = wrotePledges.length || pledgesNotNew.length ? await query("SELECT id, idempotency_key, donor_id, amount FROM pledges WHERE org_id=? AND (id = ANY(?) OR idempotency_key = ANY(?))",
+      [orgId, wrotePledges, pledgesNotNew.map(p => p.idem)]) : [];
+    const mine = new Set(wrotePledges), keys = new Map(onFile.filter(r => !mine.has(r.id)).map(r => [r.idempotency_key, r]));
+    const pledgesHere = new Set(pledgesNotNew.filter(p => { const h = keys.get(p.idem); return h && h.donor_id === p.donorId && (!p.named || require("../money/cents").storedCents(h.amount) === p.cents); }).map(p => p.idem)).size;
+    written = { merges: mg.c, mergesHere: mergesHere.size, pledges: onFile.filter(r => mine.has(r.id)).length, pledgesHere };
   } catch (e) { console.error("[import-semantics] read-back failed:", e.message); written = { error: e.message }; }
   res.json({ ok: true, counts, written, merges: mergeRows });
   // GTM-1b 1 — AFTER AN IMPORT, COUNT. The file is the thing that changes an

@@ -16,11 +16,11 @@ import { T, Spin } from "./shared";
 import {
   buildWorkbookSubmission, buildStandardMapping, buildWorkbookSignals, extractWorkbookLegend,
   STANDARD_DONOR_FIELDS, STANDARD_GIFT_FIELDS, inferDateConventionCells,
-  IMPORT_PROMISE_FIELDS, buildImportPromise, importReceiptValue,
 } from "../../../shared/importShape";
 import { detectExclusionColumn, proposeCustomField, proposalEvidenceText } from "../../../shared/customFieldShape";
 import { importLeadSentence, decisionsFromSubmission } from "../../../shared/importSentence";
 import { workbookUnbalanced, receiptDiffHeadline } from "../../../shared/importGiftRules";   // IMPORT-13: the receipt's own check stops the import
+import { workbookChecks } from "../../../shared/workbookReceipt";   // FIX-138: shown = written + already here + waiting
 import { makeT, capitalize } from "../../../shared/vocabulary";
 import { ColumnTargetSelect } from "./ColumnTargetSelect";
 import { displayDate } from "../../../shared/displayDate";
@@ -796,21 +796,9 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
     // list read back from the database after commit. Deriving both from one
     // list is what stops them drifting — a figure added to the summary with no
     // way to read it back shows up here as "not read back", not as silence.
-    const written = { ...(result.written || {}), ...((result.semantics && result.semantics.written) || {}) };
-    const promise = submission ? buildImportPromise(submission) : null;
-    const checks = promise ? IMPORT_PROMISE_FIELDS
-      .filter(f => promise.fields[f.key] !== undefined)
-      .map(f => {
-        const got = importReceiptValue(f, submission, written);
-        return { key: f.key, label: f.label, money: !!f.money,
-                 shown: promise.fields[f.key], written: got,
-                 readBack: got !== undefined && got !== null };
-      })
-      : [];
-    const comparable = checks.filter(c2 => c2.readBack);
-    const mismatches = comparable.filter(c2 => (c2.money
-      ? Math.abs(Number(c2.shown) - Number(c2.written)) > 0.005
-      : Number(c2.shown) !== Number(c2.written)));
+    // FIX-138: what is already here, or waiting for her answer, is accounted for (shared/workbookReceipt.js), never a loss.
+    const checks = submission ? workbookChecks(submission, result, result.semantics) : [];
+    const mismatches = checks.filter(c2 => c2.readBack && !c2.ok);
     const notReadBack = checks.filter(c2 => !c2.readBack);
     const fmtVal = (c2, v) => c2.money ? fmt$(v) : fmtN(v);
     // BUILD-87 Part 2 — the sentence, the three numbers and the balance line,
@@ -880,12 +868,13 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
                 : "Checked against the database after writing"}
             </div>
             {checks.map(c2 => {
-              const bad = c2.readBack && (c2.money ? Math.abs(Number(c2.shown) - Number(c2.written)) > 0.005 : Number(c2.shown) !== Number(c2.written));
+              // Red only for a real difference. A line that adds up another way shows both numbers, and no check mark.
+              const bad = c2.readBack && !c2.ok, same = Math.abs(Number(c2.shown) - Number(c2.written)) < 0.005;
               return (
                 <div key={c2.key} style={{ fontSize: 12.5, color: bad || !c2.readBack ? T.terraText : T.ink, display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}>
                   <span>{c2.label}</span>
                   <span>{!c2.readBack ? `shown ${fmtVal(c2, c2.shown)} · not read back`
-                    : bad ? `shown ${fmtVal(c2, c2.shown)} · written ${fmtVal(c2, c2.written)}`
+                    : bad || !same ? `shown ${fmtVal(c2, c2.shown)} · written ${fmtVal(c2, c2.written)}`
                     : `${fmtVal(c2, c2.written)} ✓`}</span>
                 </div>
               );

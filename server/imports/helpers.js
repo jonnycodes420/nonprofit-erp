@@ -114,12 +114,13 @@ async function queueRecentWork(txq, orgId, runId, gifts, { actorId, actorName, t
      actorId || RECENT_WORK_ACTOR.id, actorName || RECENT_WORK_ACTOR.name]);
   if (!up.length) throw new Error("This import was undone; start it again to bring the file in.");
   const [{ s }] = await txq(`SELECT COALESCE(MAX(seq),0)::int AS s FROM import_recent_work WHERE import_id=?`, [runId]);
-  const ROWS = 1000;
+  const ROWS = 1000, ids = gifts.map(() => importId("irw_"));   // FIX-138: handed back in the gifts' order, so the receipt can count them
   for (let i = 0; i < gifts.length; i += ROWS) {
     const part = gifts.slice(i, i + ROWS), params = [];
-    const tuples = part.map((g, k) => { params.push(importId("irw_"), orgId, runId, s + i + k + 1, JSON.stringify(g)); return "(?,?,?,?,?::jsonb)"; });
+    const tuples = part.map((g, k) => { params.push(ids[i + k], orgId, runId, s + i + k + 1, JSON.stringify(g)); return "(?,?,?,?,?::jsonb)"; });
     await txq(`INSERT INTO import_recent_work (id, org_id, import_id, seq, gift) VALUES ${tuples.join(",")}`, params);
   }
+  return ids;
 }
 
 // A chunk that arrives while the run's job is working leaves one waiting row
