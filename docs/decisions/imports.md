@@ -718,7 +718,17 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   and marked nobody is a line on the timeline: "Check this record. From your import of …, row 4: …". So is every note with a death
   in it that the rule turned down; only a plain no ("Deceased: 0") is left out. First and Last name a row when both are there, never a
   Preferred Name, a Household Name or a spouse's columns. Title "Mr. & Mrs." is a row for two people; a Salutation isn't. Never write
-  a second rule for who died. The other marks (do not contact, mail, email, call) are read as before: keeping a no is the safe mistake.
+  a second rule for who died.
+- **A cell that names a "do not" counts, whatever words it uses (FIX-153).** `shared/doNotWords.js` is the one list: the headers of
+  each mark, read by the everyday screen and the workbook screen both, and the words a cell uses ("DNC", "No mail please"). In a
+  do-not column a yes, an x or a date sets the column's mark, and a cell that names a "do not" sets the column's mark and the one it
+  names. A plain no, "N/A", "Active" or "OK to solicit" sets nothing. The header decides what the column is: it is refused only when
+  it's mostly money. Two columns that mean the same are both read (`SAID_TWICE_ROLES`). A cell nobody could read is never dropped in
+  silence: `u.unreadMarks` lists it with its row above the Import button, and it never holds up the import.
+- **"Do not solicit" is do not ask for money (`do_not_solicit`), never do not contact (FIX-153).** They still get the news, receipts and
+  thank-yous. An import never takes a mark off, so somebody already Do not contact gets both. When she picks "Do not contact" for that
+  column herself, on this file or a saved one, that is her answer. Marks made before are added to by
+  `scripts/ops/fix153-do-not-repair.js`, which a person runs and which never clears one.
 - **A soft-credit row finds its gift in Steward.** By the gift ID it names (a Gift ID or Parent Gift ID column), else the one
   gift of that amount on that day from someone else; it lands as a soft credit, never money. One that finds no gift is set
   aside as "No gift in Steward matches this soft credit: $500 on Mar 3, 2026, credited to …", and a person the file names

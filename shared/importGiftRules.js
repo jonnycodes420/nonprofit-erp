@@ -127,7 +127,8 @@ export function receiptDiffHeadline(mismatches = [], fmtVal = (c, v) => String(v
 const NOTE_FLAG_RES = [
   ["deceased", /\b(deceased|passed away|died)\b/i],
   ["doNotContact", /\b(do not|don'?t|no)\s+contact\b|\bnot to be contacted\b/i],
+  ["doNotSolicit", /\b(do not|don'?t)\s+solicit\b|\bno (more )?(solicitations?|appeals|asks)\b/i],
   ["doNotMail", /\b(no (more )?mail|stop (the )?mail|do not mail|don'?t mail)\b/i],
   ["doNotEmail", /\b(no (more )?e-?mails?|do not e-?mail|don'?t e-?mail|unsubscrib\w*)\b/i],
 ];
-export function noteFlagsOf(text) { return NOTE_FLAG_RES.filter(([, re]) => re.test(String(text || ""))).map(([k]) => k); }
+export function noteFlagsOf(text) { const t = String(text || "").replace(/[\u2018\u2019]/g, "'"); return NOTE_FLAG_RES.filter(([, re]) => re.test(t)).map(([k]) => k); }

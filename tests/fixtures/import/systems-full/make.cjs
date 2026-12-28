@@ -318,7 +318,8 @@ function bloomerang(org) {
       "False", "", "", "", "", "False", "", "", `${pl.years}-year pledge`]);
   }
   return { files: { "bloomerang-constituents.csv": csv(C, cons), "bloomerang-transactions.csv": csv(T, rows) }, joinedOn: "Account Number", system: "Bloomerang",
-    file: { anonymous: 0 } };
+    // Its "Communication Restrictions" cell says "Do Not Solicit": do not ask for money, never do not contact (FIX-153)
+    file: { anonymous: 0, doNotContact: 0, doNotSolicit: org.people.filter(p => !p.dupOf && p.dnc).length } };
 }
 
 // ── 3. DONORPERFECT: Donors + Gifts, linked by Donor ID, with its codes ────
