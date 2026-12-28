@@ -22,6 +22,7 @@
 "use strict";
 const NO_FUND = require("../giftWords.js").NO_FUND_LABEL;   // FIX-90 item 4: a gift with no fund, in one word everywhere
 const { AWAITING } = require("./thanks");
+const { KEPT } = require("./giftCount");
 // IMPORT-11: a gift dated after today (TRUTH-6, scheduled.js) waits for no thanks until its day:
 // the rail read "No draft yet" for a gift that had not come in.
 // NUMBERS-10: a gift dated after today with no scheduled_on (an older row, or one written straight to the
@@ -29,10 +30,16 @@ const { AWAITING } = require("./thanks");
 const { DUE, ORG_TODAY } = require("./scheduled");
 const { HELD } = require("./sameThanks");   // FIX-73: a copy of a gift on a second record of the same person gets no second thank-you
 
+// SQL: gift `g` of person `d` is one the backlog looks at: real, its person on file, dated from `since` (a bound
+// placeholder) to the org's today. FIX-94: the one copy of these tests, read by WAITING and by OWED below.
+const IN_VIEW = (g, d, since) =>
+  `${g}.is_sample IS NOT TRUE AND ${d}.is_sample IS NOT TRUE AND ${d}.deleted_at IS NULL AND ${d}.erased_at IS NULL
+    AND ${g}.date IS NOT NULL AND ${g}.date >= ${since} AND ${g}.date <= ${ORG_TODAY(g)} AND ${DUE(g)}`;
 // SQL: gift `g` of person `d` waits to be thanked; `since` is a bound placeholder for the start day.
-const WAITING = (g = "g", d = "d", since = "?") =>
-  `(${AWAITING(g)} AND ${g}.is_sample IS NOT TRUE AND ${d}.is_sample IS NOT TRUE AND ${d}.deleted_at IS NULL AND ${d}.erased_at IS NULL
-    AND ${g}.date IS NOT NULL AND ${g}.date >= ${since} AND ${g}.date <= ${ORG_TODAY(g)} AND ${DUE(g)})`;
+const WAITING = (g = "g", d = "d", since = "?") => `(${AWAITING(g)} AND ${IN_VIEW(g, d, since)})`;
+// SQL: gift `g` is owed a thank-you, given or not (FIX-94: shared/numbers/thankLine.js). Each one is THANKED or it is
+// WAITING, never both and never neither, because AWAITING is KEPT and not THANKED.
+const OWED = (g = "g", d = "d", since = "?") => `(${KEPT(g)} AND ${IN_VIEW(g, d, since)})`;
 
 // MONEY-3 item 3 · WHAT A WAITING GIFT IS WORTH: the gift as it is now, after its refunds (refunds.js NET_AMOUNT).
 // Fleet (8 to 9 Dec): "Acknowledgments header total is gross ($27,105.70) while every draft row nets." A draft
@@ -249,4 +256,4 @@ async function draftStates(query, orgId, giftIds) {
   return out;
 }
 
-module.exports = { draftStates, DRAFT_WORDS, waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, DRAFTED, DRAFTED_IDS, backlog, backlogWords, beforeWords, beforeFor, SENTENCE };
+module.exports = { draftStates, DRAFT_WORDS, waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, OWED, DRAFTED, DRAFTED_IDS, backlog, backlogWords, beforeWords, beforeFor, SENTENCE };

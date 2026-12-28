@@ -74,6 +74,7 @@ async function captureAddress(orgId) {
 }
 
 app.get("/thank-yous/clock", requireAuth, wrap(async (req, res) => {
+  if (req.query.only === "waiting") return res.json({ waiting: await K.waitingCards(req.user.orgId) });   // FIX-94: Home's To confirm line, on every open
   res.json(await K.clock(req.user.orgId));
 }));
 

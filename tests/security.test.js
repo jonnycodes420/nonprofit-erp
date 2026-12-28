@@ -59,7 +59,7 @@ const { spawnSync, spawn } = require("child_process");
 const http = require("http");
 const net = require("net");
 const bcrypt = require("bcryptjs");
-const { ok, summary, login, api, q, BASE, BILLING_MOCK_PORT } = require("./helpers");
+const { ok, summary, login, api, q, BASE, BILLING_MOCK_PORT, browserLegOrSkip } = require("./helpers");
 const fs = require("fs");
 
 const ORG = "org_secure1";
@@ -98,6 +98,37 @@ async function fixtures() {
            ON CONFLICT (id) DO NOTHING`, [HOME]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES ($1,$2,$3,$4,'Jonas Pell','admin',true)`, [SUPER, HOME, SUPER_EMAIL, hash]);
   await q(`INSERT INTO donors (id,org_id,name,stage,total_giving,created_by,created_by_name) VALUES ('d_secure1_home',$1,'Homer Quill','active',0,'system:test','test')`, [HOME]);
+}
+
+// §17's browser leg: signed out, as somebody reading that email on another device is, the link asks for a sign-in and then
+// opens Settings, Your preferences, Sign-in, where the password and the other browsers are.
+async function secureLinkLeg(known, emailed) {
+  const APP = process.env.APP_URL || "http://localhost:4173";
+  const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright");
+  let why = null;
+  try { require(PW); } catch { why = "Playwright not found (set PLAYWRIGHT_DIR)"; }
+  if (!why && !(await fetch(APP).then(r => r.ok, () => false))) why = `no client preview at ${APP}`;
+  if (browserLegOrSkip(why, "(§17 the emailed link)")) return;
+  const browser = await require(PW).chromium.launch();
+  try {
+    for (const at of new Set([emailed, ...known])) {
+      const page = await browser.newPage();
+      await page.goto(APP + at, { waitUntil: "domcontentloaded", timeout: 60000 });
+      const first = await page.waitForSelector('input[type="password"], [data-testid="not-found"]', { timeout: 20000 }).catch(() => null);
+      const asked = !!first && (await first.evaluate(n => n.tagName)) === "INPUT";
+      let landed = "", shown = false;
+      if (asked) {
+        await page.fill('input[type="email"]', STAFF_EMAIL);
+        await page.fill('input[type="password"]', "loadtest1234");
+        await page.press('input[type="password"]', "Enter");
+        shown = await page.getByText("Where you're signed in").first().waitFor({ timeout: 20000 }).then(() => true, () => false);
+        landed = await page.evaluate(() => location.pathname + location.search);
+      }
+      ok(`${at.split("?")[0]} asks for a sign-in, then opens the Sign-in settings`,
+        asked && shown && landed.startsWith("/app/settings?") && /subtab=signin/.test(landed), { asked, shown, landed });
+      await page.close();
+    }
+  } finally { await browser.close(); }
 }
 
 (async () => {
@@ -517,10 +548,16 @@ async function fixtures() {
     await signIn(B); await settle();
     ok("a sign-in from a browser never seen sends exactly one email to the person", toStaff().length === 1, toStaff().map(m => m.subject));
     ok("…saying which browser, with a way to secure the account", /Not you\?/.test((toStaff()[0] || {}).html || "") && /subtab=signin/.test((toStaff()[0] || {}).html || ""), (toStaff()[0] || {}).subject);
+    // FIX-118 item 6: the address was /settings, which is no page, so the one link a worried person presses opened "We couldn't
+    // find that page." The link itself is the app's own address, and the old one (in every email already sent) goes on to it.
+    const emailed = (((toStaff()[0] || {}).html || "").match(/<a href="([^"]+)"[^>]*>Secure your account</) || [])[1] || "";
+    const link = emailed ? new URL(emailed.replace(/&amp;/g, "&")) : { pathname: "", search: "" };
+    ok("…and its link is the app's own Sign-in settings", link.pathname + link.search === "/app/settings?section=preferences&subtab=signin", emailed);
     await signIn(B); await signIn(A); await settle();
     ok("the same browsers again send nothing more", toStaff().length === 1, toStaff().length);
     const [row] = await q(`SELECT device_hash FROM user_devices WHERE user_id=$1 LIMIT 1`, [STAFF]);
     ok("only a fingerprint of the browser id is kept", row && !row.device_hash.includes(A) && !row.device_hash.includes(B) && /^[0-9a-f]{64}$/.test(row.device_hash), row);
+    await secureLinkLeg(["/app/settings", "/settings"].map(p => p + "?section=preferences&subtab=signin"), link.pathname + link.search);
     await new Promise(r => sinkSrv.close(r));
   }
 

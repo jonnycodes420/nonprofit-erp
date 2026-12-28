@@ -8,6 +8,10 @@ one deletes its line.
 
 - **P1 · A campaign from the Thank-you or Year-end starter can't be sent from the editor.** The six campaign starters (`shared/emailTemplates.js`) write `{{gift_amount}}` and `{{total_giving}}`; opened in the block editor (`campaignBlocksFromHtml`), neither is a block field (`EMAIL_MERGE_FIELDS` has `{{last_gift_amount}}` and no lifetime total), so "Checked against" says "{{gift_amount}} is not a field Steward can fill" and Send stays shut. Same on main. The legacy send fills both. Suggested: the next editor build maps `gift_amount` to `last_gift_amount` in `campaignBlocksFromHtml` and adds a lifetime-total block field, with a test that every starter passes preflight.
 
+## The thank-you time (FIX-94, 27 Dec 2026)
+
+- **P3 · `shared/homeLead.js` says "A thank-you sent today keeps the gift-to-thank-you time under a day."** It isn't true for a gift that came in yesterday. No screen draws it today. Suggested: the next build that draws the lead's reason rewords it.
+
 ## The P3 sweep's walk (POLISH-4, 2 Nov 2026)
 
 - **P3 · A person whose earlier gift has no date reads "Donor since 2026 · New" after one dated gift.** Noren Pemland (Insights fixture): a $5,000 gift with no date, then $250 today, and About says "New: gave once this fiscal year". The undated gift counts in Lifetime but not as giving before (the undated rule), so the lifecycle reads New. Suggested: NUMBERS-5 decides whether an undated gift is "giving before" for New and Donor since.
