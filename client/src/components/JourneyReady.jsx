@@ -11,6 +11,8 @@ import { T, Modal } from "./shared";
 import { apiFetch } from "../api";
 import { DonorLink } from "./RecordLink";
 import { useLiveRead } from "../lib/liveRead";
+import { TurnOnPeople } from "./JourneyFieldDate";   // FIX-116
+import { archivedRefusal } from "../../../shared/fieldDate";
 import { emptyStepWhy } from "../../../shared/journeyShape";
 
 const BTN = { font: "inherit", fontSize: 13, fontWeight: 600, borderRadius: 9, padding: "9px 15px", cursor: "pointer", border: "1px solid " + T.bg3, background: "transparent", color: T.ink };
@@ -58,7 +60,7 @@ export function TurnOnDialog({ id, busy, onConfirm, onClose }) {
   const people = plan.inIt?.people || [];
   return (
     <Modal onClose={onClose} title={`Turn on "${plan.journey?.name || "this journey"}"`}>
-      <div data-testid="jb-turn-on" style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.6 }}>
+      {plan.fieldDate ? <div data-testid="jb-turn-on" style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.6 }}><TurnOnPeople journeyId={id} card={plan.fieldDate} /></div> : <div data-testid="jb-turn-on" style={{ fontSize: 13.5, color: T.ink, lineHeight: 1.6 }}>
         <p style={{ marginTop: 0 }} data-testid="jb-turn-on-starts">{plan.starts}</p>
         <p data-testid="jb-turn-on-in-it" style={{ fontWeight: 600 }}>{plan.inIt?.sentence}</p>
         {people.length > 0 && (
@@ -81,7 +83,7 @@ export function TurnOnDialog({ id, busy, onConfirm, onClose }) {
           ))}
         </ol>
         {plan.nothingSends && <p data-testid="jb-turn-on-nothing-sends" style={{ fontSize: 12.5, color: T.ink3 }}>{plan.nothingSends}</p>}
-      </div>
+      </div>}
       <div style={{ display: "flex", gap: 10, marginTop: 14, flexWrap: "wrap" }}>
         <button type="button" data-testid="jb-turn-on-confirm" style={BTN_GO} disabled={busy} onClick={onConfirm}>
           {busy ? "Turning it on…" : "Turn it on"}
@@ -114,6 +116,7 @@ export function TurnOnControl({ journey, steps, onChanged }) {
     if (journey.enabled) { set(false); return; }
     const empty = emptyStepWhy(steps);
     if (empty) { refuse(empty); return; }
+    if (journey.fieldDate && journey.fieldDate.offWhy) { refuse(archivedRefusal(journey.fieldDate.label)); return; }   // FIX-116
     setAsking(true);   // JOURNEYS-5: says who is in it and what lands where, on which day, first
   };
   const shown = why && whyFor === journey.id && (!emptyStepWhy(steps) ? !/ is empty\. /.test(why) : true);

@@ -13,7 +13,7 @@
 
 const OWNER_WORDS = "the person's relationship owner (someone with no owner is listed under Unassigned on the Thread)";
 
-function register(app, { query, requireAuth, wrap, journeyMod, planMod, orgTime, orgToday, orgTz }) {
+function register(app, { query, requireAuth, wrap, journeyMod, planMod, orgTime, orgToday, orgTz, JFD }) {
   app.get("/journeys/:id/turn-on", requireAuth, wrap(async (req, res) => {
     const orgId = req.user.orgId;
     const [t] = await query(`SELECT * FROM cultivation_templates WHERE id=? AND org_id=? AND archived_at IS NULL`, [req.params.id, orgId]);
@@ -51,10 +51,13 @@ function register(app, { query, requireAuth, wrap, journeyMod, planMod, orgTime,
       return { seq: i + 1, label: s.label, dueDate: dates[i].dueDate, kind: sendsItself ? "auto" : draft ? "draft" : "task", band,
                sentence: `${DD.displayDate(dates[i].dueDate)}: ${s.label}${band ? ` (${band})` : ""}. This lands as ${what}.` };
     });
+    const own = t.trigger_key === "field_date" ? await JFD.card(orgId, t, today) : null;
     const banded = v.steps.some(s => s.giftBand);
     res.json({
       journey: { id: t.id, name: t.name, enabled: !!t.journey_enabled },
-      starts: `From the moment you turn it on, it starts for each person when this happens: ${trig ? trig.label.charAt(0).toLowerCase() + trig.label.slice(1) : t.trigger_key}. Turning it on puts nobody in it by itself; "Apply to people who already qualify" is how people from before join.`,
+      // FIX-116: from a date she keeps, turning it on does start people: who, and when, from the card's own answer.
+      fieldDate: own,
+      starts: own ? own.dialog && own.dialog.sentence : `From the moment you turn it on, it starts for each person when this happens: ${trig ? trig.label.charAt(0).toLowerCase() + trig.label.slice(1) : t.trigger_key}. Turning it on puts nobody in it by itself; "Apply to people who already qualify" is how people from before join.`,
       inIt: {
         count: inIt.length,
         sentence: inIt.length ? `${inIt.length === 1 ? "One person is" : `${inIt.length} people are`} in it now, and keep their steps as they are.` : "Nobody is in it yet.",

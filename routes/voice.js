@@ -787,6 +787,7 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   // The receipt this memo issued is voided first: a gift with an active
   // receipt cannot be deleted, and the receipt was for this memo's gift.
   const savedCards = (j(m.cards) || []).filter(x => x.state === "saved").sort((a, b) => (a.kind === "thanks" ? 0 : 1) - (b.kind === "thanks" ? 0 : 1));
+  const stays = new Set();
   for (const c of savedCards) {
     let ok = true;
     if (c.kind === "thanks" && c.receiptId) {
@@ -799,7 +800,7 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
       if (!ok) console.error("[voice] undo: the gift was not removed:", d.status, JSON.stringify(d.body).slice(0, 200));
     }
     else if (c.kind === "money" && c.pledgeId) ok = (await asHer(req, "DELETE", `/pledges/${c.pledgeId}`)).status < 300;
-    else if (c.kind === "flag" && c.before) await run("UPDATE donors SET do_not_email=?, updated_at=NOW() WHERE id=? AND org_id=?", [c.before.do_not_email === true, c.donorId, orgId]);
+    else if (c.kind === "flag" && c.before) { if (!await require("../server/core/unsubscribed").giveBack(orgId, c.donorId, c.before.do_not_email === true, m.created_at)) { stays.add(c.id); continue; } }   // FIX-146: they have unsubscribed since, so it stays on
     else if (c.kind === "ask" && c.before && c.entityId) ok = (await asHer(req, "PUT", `/opportunities/${c.entityId}`, { targetAmount: c.before.target_amount })).status < 300;
     else if (c.kind === "thanks") sentStays = true;
     if (ok && c.kind !== "thanks") undone++; else if (!ok) failed.push(c.kind);
@@ -809,7 +810,7 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   const read = j(m.read) || {};
   if (read.meeting) { await reopenMeeting(orgId, read.meeting); undone++; }
   const cards = (j(m.cards) || []).map(c => (c.state === "waiting" ? { ...c, state: "discarded", quote: c.kind === "sensitive" ? null : c.quote }
-    : c.state === "saved" && c.kind !== "thanks" ? { ...c, state: "undone" } : c));
+    : c.state === "saved" && c.kind !== "thanks" && !stays.has(c.id) ? { ...c, state: "undone" } : c));
   await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify(cards), m.id, orgId]);
   res.json({ ok: true, undone, failed, memo: await memoOut(orgId, await memoRow(orgId, m.id)),
     sentence: `Undone: ${undone} ${undone === 1 ? "change" : "changes"} taken back.`

@@ -9,6 +9,7 @@ import { Modal, T, fmtFull } from "../shared";
 import { apiFetch } from "../../api";
 import { usePeoplePicker } from "../../lib/people";
 import { CompareModal } from "../DataHealth";
+import { donorBack } from "../ProfileStatus";
 
 export function MergeWithModal({ donor, other = null, onClose, onMerged }) {
   const [q, setQ] = useState("");
@@ -24,6 +25,7 @@ export function MergeWithModal({ donor, other = null, onClose, onMerged }) {
       await apiFetch(`/data-health/merges/${done.mergeId}/undo`, { method: "POST" });
       setMsg("Undone. Both records are back as they were.");
       setDone(null);
+      donorBack(donor.id); donorBack(picked.id);   // FIX-146: the page behind this window can read them again
       onMerged && onMerged(null);
     } catch (e) { setMsg(e.sentence || e.message); }
     setUndoing(false);

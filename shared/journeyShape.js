@@ -31,6 +31,7 @@ import {
 } from "./planShape.js";
 import { TASK_OUTCOMES, TASK_OUTCOME_KEYS, taskOutcomeLabel, yearlyOn, nextYearlyOn } from "./taskShape.js";
 import { countLabel } from "./countWords.js";
+import { FIELD_DATE, cleanFieldDate } from "./fieldDate.js";   // FIX-116
 
 // ── THE TRIGGERS ──────────────────────────────────────────────────────────
 // Eight, and each one is an event Steward already observes. `needsAmount` marks
@@ -77,6 +78,9 @@ export const TRIGGERS = [
   // PARITY-3 6a — the one PARITY-1 had to skip: there was no birth date.
   { key: "birthday",       label: "Their birthday",
     sentence: "Starts each year on somebody's birthday, by your organization's date, checked every morning. Only people with a birthday on file." },
+  // FIX-116 — a date the organization keeps on its own people ("Pledge visit").
+  { key: FIELD_DATE,       label: "A date you keep about them",
+    sentence: "Starts from a date you keep about each person, checked every hour. If the date changes, the reminder moves with it." },
   // JOURNEYS-3 — the moments a small team misses. Each is checked every hour
   // by the journey sweep (like anniversaries), in the org's own calendar, and
   // each enrols a person once per event: this membership's end, this plan's
@@ -204,9 +208,10 @@ export function journeyState({ enabled, everEnabled, archived, everIn } = {}) {
 }
 export const TRIGGER_KEYS = TRIGGERS.map(t => t.key);
 // ── DATES-1 · THE TRIGGERS AS PEOPLE THINK OF THEM ───────────────────────
-// A date on the calendar first (the three that come round every year), then
+// A date on the calendar first (three that come round every year, and FIX-116 a
+// date she keeps about each person), then
 // everything that happens. The builder lists them in this order.
-export const CALENDAR_TRIGGER_KEYS = ["yearly_date", "birthday", "giving_anniversary"];
+export const CALENDAR_TRIGGER_KEYS = ["yearly_date", "birthday", "giving_anniversary", FIELD_DATE];
 for (const t of TRIGGERS) if (CALENDAR_TRIGGER_KEYS.includes(t.key)) t.calendar = true;
 export const TRIGGER_GROUPS = [
   { key: "calendar", label: "A date on the calendar", keys: CALENDAR_TRIGGER_KEYS },
@@ -255,6 +260,8 @@ export const SKIP_REASONS = {
   do_not_solicit:          { one: "is marked do not solicit, and this journey asks for money", many: "are marked do not solicit, and this journey asks for money" },
   donor_not_found:         { one: "is no longer in Steward", many: "are no longer in Steward" },
   already_enrolled_for_event: { one: "already started it for this date", many: "already started it for this date" },
+  no_field_date:           { one: "has no date for this journey to start from", many: "have no date for this journey to start from" },
+  field_date_passed:       { one: "has a date that has already passed", many: "have a date that has already passed" },
 };
 export function skipLine(reason, n) {
   const r = SKIP_REASONS[reason] || { one: "could not start", many: "could not start" };
@@ -869,6 +876,7 @@ export function validateJourney(input = {}) {
     if (Number.isInteger(n) && n >= 0 && n <= BIRTHDAY_LEAD_MAX) { if (n) triggerFilters.daysBefore = n; }
     else errors.push({ field: "triggerFilters.daysBefore", message: `Start it from 0 to ${BIRTHDAY_LEAD_MAX} days before their birthday.` });
   }
+  if (t && t.key === FIELD_DATE) Object.assign(triggerFilters, cleanFieldDate(rawF, errors));   // FIX-116: which date, how long before, how often
 
   let priority = input.priority === undefined || input.priority === null
     ? PRIORITY_DEFAULT : Number(input.priority);
@@ -924,7 +932,12 @@ export function validateJourney(input = {}) {
 // earlier than it. So the higher-ranked journey goes first and the other
 // step waits for the next open week, and each move carries the reason.
 //
-// `plans`: [{ id, name, priority, appliedOn, steps: [{ id, seq, dueDate, status }] }]
+// FIX-116 · A step may carry `latest`, the last day it is any use: a call to
+// remind her of a visit can't wait until the visit. When making room would
+// push it past that day it keeps the day it has, and the other journey's steps
+// (placed after it) are the ones that make room.
+//
+// `plans`: [{ id, name, priority, appliedOn, steps: [{ id, seq, dueDate, status, latest? }] }]
 // Returns [{ stepId, planId, from, to, becausePlanId, becauseName }].
 export const TOUCH_GAP_DEFAULT = 7, TOUCH_GAP_MIN = 1, TOUCH_GAP_MAX = 60;
 const dayNum = d => { const [y, m, dd] = String(d).slice(0, 10).split("-").map(Number); return Math.round(Date.UTC(y, m - 1, dd) / 86400000); };
@@ -955,6 +968,7 @@ export function spaceTouches(plans = [], gapDays = TOUCH_GAP_DEFAULT) {
         because = because || clash;
         day = Math.max(day, clash.day + gap);
       }
+      if (s.latest && day > dayNum(s.latest)) { day = dayNum(s.dueDate); because = null; }
       if (day !== dayNum(s.dueDate)) {
         moves.push({ stepId: s.id, planId: p.id, from: String(s.dueDate).slice(0, 10), to: dayStr(day),
                      becausePlanId: because ? because.planId : null, becauseName: because ? because.name : null });

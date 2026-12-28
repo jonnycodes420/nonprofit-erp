@@ -43,6 +43,7 @@ import { droppedSpreadsheet, filesAsOne, isFileDrag, SheetDropTarget } from "./S
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import { usePreviewChoice, PreviewToggle, StagedNotice } from "./import/ImportPreview";   // ONBOARD-1: "Preview first"
 import { previewHeadline } from "../../../shared/importHeadline.js";   // NUMBERS-10: the headline foots the file
+import { RemindersToday } from "./import/RemindersToday";   // FIX-116
 import { ImportReceiptExtras } from "./settings/ImportReceiptExtras";   // DATA-1 items 2 and 3
 import { quietly } from "../lib/chunkReload.js";   // FIX-68: a background chunk never reopens the page
 
@@ -910,6 +911,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             {/* IMPORT-8: once undone, Undo's own sentence (who stayed, and Remove them too) is the receipt */}
             {!undone && result.headline && <div data-testid="sheet-result-headline" style={{ fontSize: 15, fontWeight: 700 }}>{result.headline.sentence}</div>}
             {!undone && <div style={result.headline ? { ...small, color: T.ink } : { fontSize: 15, fontWeight: 700 }}>{result.sentence}</div>}
+            {!undone && <RemindersToday list={result.remindersToday} style={{ margin: "4px 0 0" }} />}
             {!undone && result.lostLines && <div data-testid="sheet-result-lost-lines" style={{ ...small, color: T.terraText }}>{`Not imported: ${result.lostLines.sentence}`}</div>}
             {!undone && result.staged && <StagedNotice staged={{ ...result.staged, verifyUrl: `/imports/${encodeURIComponent(result.importId)}/verify` }} />}
             {!undone && result.giftLine && <ImportGiftLine line={result.giftLine} importId={result.importId} style={{ marginTop: 4 }} />}

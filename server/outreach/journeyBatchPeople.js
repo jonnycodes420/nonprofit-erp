@@ -15,7 +15,8 @@ async function batchPeople(query, orgId, t, ids, split, today, steps = null) {
   const why = new Map();
   for (const [k, list] of Object.entries(split.skips || {})) for (const id of list) why.set(id, k);
   const shown = ids.slice(0, SHOW_MAX);
-  const rows = shown.length ? await query(`SELECT id, name, birth_month, birth_day FROM donors WHERE org_id=? AND id = ANY(?::text[])`, [orgId, shown]) : [];
+  const rows = shown.length ? await query(`SELECT id, name, birth_month, birth_day${t.trigger_key === "field_date" ? ", custom_fields" : ""} FROM donors WHERE org_id=? AND id = ANY(?::text[])`, [orgId, shown]) : [];
+  await require("../shared/fieldDateStart").putValues(query, orgId, [t], rows, today);   // FIX-116
   const byId = new Map(rows.map(r => [r.id, r]));
   const SCH = require("../shared/journeySchedule");
   const people = [];
@@ -38,7 +39,7 @@ async function batchPeople(query, orgId, t, ids, split, today, steps = null) {
     breakdown: JR.breakdownSentence(ids.length, split.willStart.length, split.skips || {}),
     anchor,
     anchorNote: dues.size > 1 ? "The steps count from each person's own date, so each person's first step is listed with them."
-      : anchor !== today ? `The steps count from ${DD.displayDate(anchor)}, the journey's own date, not from today.` : null,
+      : anchor > today ? `The steps count from ${DD.displayDate(anchor)}, the journey's own date, not from today.` : null,
   };
 }
 
