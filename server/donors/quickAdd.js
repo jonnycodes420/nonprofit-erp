@@ -102,7 +102,8 @@ function mount(ctx) {
 
     // The person was added a moment ago in this request and holds nothing yet.
     async function takeBack(id) {
-      await run("DELETE FROM donors WHERE id=? AND org_id=? AND COALESCE(gift_count,0)=0", [id, orgId])
+      // FIX-104: with the line that said their marks were kept, or it would hold them here
+      await run("WITH line AS (DELETE FROM interactions WHERE donor_id=? AND org_id=? AND created_by='system:kept-marks' AND EXISTS (SELECT 1 FROM donors d WHERE d.id=donor_id AND COALESCE(d.gift_count,0)=0)) DELETE FROM donors WHERE id=? AND org_id=? AND COALESCE(gift_count,0)=0", [id, orgId, id, orgId])
         .catch(err => console.error("[quick-add] take back:", err.message));
     }
   }));

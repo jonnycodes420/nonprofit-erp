@@ -105,7 +105,8 @@ app.post("/campaigns/segment-preview", requireAuth, wrap(async (req, res) => {
   // number on the button is the number of messages the send creates.
   // FLOWS-15 item 1: the editor says whether its live blocks carry donor-only copy, so the count here
   // is the send's (never-givers left out until she writes a first-gift version or ticks them in).
-  const aud = await campaignAudience({ segment: JSON.stringify(seg) }, orgId, { donorOnlyCopy: req.body?.donorOnlyCopy === true })
+  // FIX-125: and whether they ask for a gift; the send reads the saved email for itself.
+  const aud = await campaignAudience({ segment: JSON.stringify(seg) }, orgId, { donorOnlyCopy: req.body?.donorOnlyCopy === true, asksForGift: req.body?.asksForGift === true })
     .catch(() => ({ recipients: [], leftOut: [], leftOutCount: 0, orgGate: { send: false, reason: "unreadable" } }));
   const donors = aud.recipients;
   const [org] = await query("SELECT vocabulary_json FROM orgs WHERE id=?", [orgId]);
@@ -160,7 +161,9 @@ app.post("/campaigns/segment-preview", requireAuth, wrap(async (req, res) => {
     // and is never live while `sendable` is 0, with `blocked` as its reason.
     audience: await audienceLine(orgId, aud, noun, req),
     // DONOR-3 item 2: what "Who it goes to" opens: the campaign-audience source, asked the same question.
-    whoSource: { key: "campaign-audience", segment: seg, donorOnlyCopy: req.body?.donorOnlyCopy === true },
+    whoSource: { key: "campaign-audience", segment: (await import("../../shared/asksForGift.js")).withoutAnswer(seg), donorOnlyCopy: req.body?.donorOnlyCopy === true, asksForGift: aud.asks === true },
+    // FIX-125: how many here are marked do not ask for money, whatever she says about this email. 0 and the box isn't shown.
+    markedNoAsk: aud.markedNoAsk || 0,
     // CAMPAIGN-2 item 2: what a giving level means, with this org's cut points.
     ...(seg.mode === "byTier" ? { tierSentence: await require("./campaignTiers").tierSentence(orgId) } : {}),
   });
@@ -175,6 +178,7 @@ const AUDIENCE_WORDS = {
   deceased: () => "deceased", do_not_contact: () => "marked do not contact",
   unsubscribed: n => `${n === 1 ? "has" : "have"} unsubscribed`, unsubscribe: n => `${n === 1 ? "has" : "have"} unsubscribed`,
   bounced: n => `${n === 1 ? "has an address that bounced" : "have addresses that bounced"}`,
+  do_not_ask: () => "marked do not ask for money",   // FIX-125
   complained: n => `marked a past email as spam`, blocked_address: () => "on the list Steward never mails",
   sample_donor: () => "sample records, not real people",
   no_first_gift_version: n => `${n === 1 ? "has" : "have"} never given and wait for a first-gift version`,   // FLOWS-15 item 1
@@ -245,7 +249,7 @@ app.post("/campaigns/:id/preview", requireAuth, wrap(async (req, res) => {
   if (wanted) [donor] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [wanted, orgId]);
   if (!donor) {
     const seg = req.body && req.body.segment && typeof req.body.segment === "object" ? JSON.stringify(req.body.segment) : campaign.segment;
-    const aud = await campaignAudience({ segment: seg }, orgId).catch(() => ({ recipients: [] }));
+    const aud = await campaignAudience({ ...campaign, segment: seg }, orgId).catch(() => ({ recipients: [] }));
     donor = aud.recipients[0] || null;
   }
   // FLOWS-15 item 1: a never-giver this letter leaves out is shown as that, never as the letter.
@@ -645,6 +649,9 @@ app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   res.status(201).json(rows[0]);
 }));
 
+// FIX-125: her answer to "Does this email ask for money?", as saved on the campaign's segment.
+const askAnswer = seg => { try { return JSON.stringify((typeof seg === "string" ? JSON.parse(seg || "{}") : seg || {}).asks || null); } catch { return "null"; } };
+
 app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { name, type, subject, body, segment, status, scheduledAt } = req.body;
   if (!name) return res.status(400).json({ error: "Name required" });
@@ -675,7 +682,7 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
   const [meRole] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
   const isAdminEditor = !!(meRole && meRole.role === "admin");
   const wordsChanged = (subject || "") !== (ex.subject || "") || (body || "") !== (ex.body || "")
-    || req.body.emailBlocks !== undefined;
+    || req.body.emailBlocks !== undefined || askAnswer(segment) !== askAnswer(ex.segment);   // FIX-125: "it isn't an ask" is hers to approve too
   let nextStatus = status || "draft";
   let clearApproval = false;
   if (ex.status === "awaiting_approval" && !(isAdminEditor && nextStatus === "draft")) nextStatus = "awaiting_approval";
