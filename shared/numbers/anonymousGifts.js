@@ -12,4 +12,12 @@ const ANON_GIFT_SQL = (g = "g", d = "d") =>
   `(${g}.anonymous IS TRUE OR COALESCE(${d}.kind, '') = 'anonymous' OR EXISTS (SELECT 1 FROM gifts ag WHERE ag.id = ${g}.refund_of AND ag.org_id = ${g}.org_id AND ag.anonymous IS TRUE))`;
 const ANON_SENTENCE = "marked anonymous, or given with no name";
 
-module.exports = { ANON_GIFT_SQL, ANON_SENTENCE };
+// FIX-184: for a list that prints names. `known`: which of these gifts are still on file. `marked`: these gifts, and every
+// gift of these people, that are marked anonymous: [{ id, donor_id, event_id, pledge_id }].
+// Not caught here or by a caller that prints a name: a read that fails must never read as "not anonymous".
+async function markedAnonymous(query, orgId, { giftIds, donorIds }) {
+  const rows = await query("SELECT id, donor_id, event_id, pledge_id, anonymous FROM gifts WHERE org_id = ? AND (id = ANY(?::text[]) OR (anonymous IS TRUE AND donor_id = ANY(?::text[])))", [orgId, giftIds, donorIds]);
+  return { known: new Set(rows.map(r => r.id)), marked: rows.filter(r => r.anonymous === true) };
+}
+
+module.exports = { ANON_GIFT_SQL, ANON_SENTENCE, markedAnonymous };
