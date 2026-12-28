@@ -270,6 +270,7 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
             ?::text,?::int,?::text,?::text,?::text,?::text,?::text,?::jsonb
       WHERE NOT EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id=?::text AND x.donor_id=?::text
                           AND x.template_id=?::text AND x.status='active')
+        AND ${require("../core/ownDates").STILL_HERE}
      ON CONFLICT DO NOTHING
      RETURNING id`,
     [planId, orgId, donor.id, winner.id, v.name, today,
@@ -283,7 +284,7 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
      // LIVE-1 — the import whose gift started this, so the import's undo stops it.
      opts.importId || null,
      // FLOWS-11: the gift that started it, so deleting that gift stops it (server/donors/giftThanks.js).
-     opts.forceJourneyId ? null : (opts.giftId || null), opts.fieldDate ? JSON.stringify(opts.fieldDate) : null, orgId, donor.id, winner.id]);
+     opts.forceJourneyId ? null : (opts.giftId || null), opts.fieldDate ? JSON.stringify(opts.fieldDate) : null, orgId, donor.id, winner.id, donor.id, orgId]);
   } catch (e) {
     // A unique index: a concurrent fire of the same event, or the same journey, won.
     if (e.code === "23505") return { started: false, reason: "already_enrolled_for_event", eventKey };

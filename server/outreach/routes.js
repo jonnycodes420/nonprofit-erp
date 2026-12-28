@@ -437,8 +437,11 @@ app.post("/campaigns/:id/approve", requireAuth, requireAdmin, checkWriteAccess, 
   const nextStatus = YES.statusFor({ act: "approve", admin: await YES.isAdminHere(req), was: c, at: c.scheduled_at }).status;
   const who = actor(req);
   const [me] = await query("SELECT name FROM users WHERE id=? AND org_id=?", [req.user.userId, req.user.orgId]);
+  // FIX-154: a report's old mailing draft (`group`) is saved as the group it is, so the scheduler knows this yes saw who gets it.
   await run(
-    `UPDATE campaigns SET status=?, approved_at=NOW(), approved_by=?, approved_by_name=?, updated_at=NOW()
+    `UPDATE campaigns SET status=?, approved_at=NOW(), approved_by=?, approved_by_name=?, updated_at=NOW(),
+            segment = CASE WHEN segment LIKE '%"group"%' THEN CASE WHEN segment::jsonb->>'mode'='group' AND segment::jsonb->>'audienceId' <> ''
+              THEN jsonb_set(segment::jsonb, '{mode}', '"audience"')::text ELSE segment END ELSE segment END
       WHERE id=? AND org_id=? AND status='awaiting_approval'`,
     [nextStatus, who.id, (me && me.name) || who.name, c.id, req.user.orgId]);
   req.audit.entity("campaign", c.id, c.name);

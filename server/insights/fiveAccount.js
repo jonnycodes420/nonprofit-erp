@@ -14,7 +14,7 @@ const plural = (n, one, many) => `${n0(n)} ${n === 1 ? one : many}`;
 const NAMED = 3;
 const REASON = {
   deceased: "has died", dnc: "is marked do not contact", none: "has no gift on file", check: "has a gift whose amount nobody has confirmed",
-  thank: "is waiting for a thank-you", wait: "gave for the first time under 90 days ago", asked: "was asked in the last 90 days", due: "has nothing due",
+  thank: "is waiting for a thank-you", marked: "is marked do not ask for money", marked_home: "has someone in the household marked do not ask for money", wait: "gave for the first time under 90 days ago", asked: "was asked in the last 90 days", due: "has nothing due",
 };
 const reasonOf = (p, hold) => (p.deceased ? "deceased" : p.do_not_contact ? "dnc" : !Number(p.gift_count) ? "none" : REASON[hold] ? hold : "due");
 
