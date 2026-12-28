@@ -53,7 +53,8 @@ function ensure() {
         body TEXT NOT NULL,
         built_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         ms INTEGER,
-        PRIMARY KEY (org_id, as_of))`);
+        deck_moves INTEGER,
+        PRIMARY KEY (org_id, as_of))`);   // FIX-128: with deck_moves from the start, or a read between the two statements asks for a column that isn't there yet
     // SECURE-3: locked like every public table (dbLock re-checks on each boot).
     await query(`ALTER TABLE stored_insights ENABLE ROW LEVEL SECURITY`);
     await PP.ensure();

@@ -23,6 +23,7 @@ import { rememberOffer, markUndone, announceUndone } from "../lib/recentUndo";
 import { openRecentChanges } from "../lib/openRecentChanges";
 
 const linkBtn = { background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer" };
+export const UNDO_SHOWN = "steward:undo-shown";   // FIX-103: a saved gift's message (gifts/SavedGift.jsx) steps aside for a newer Undo
 const UNDO_TOAST_SECONDS = 60;   // FIX-45: a minute, or until dismissed
 
 // Delete, then Undo. Returns [toast, offer]. `offer` takes the server's
@@ -52,6 +53,7 @@ export function useUndo() {
     // A trash row (undoId) or an offer the server already lists (`listed`) is
     // in Recent changes from the server; anything else is kept for this tab.
     const entry = resp.undoId || resp.listed ? null : rememberOffer({ message: resp.message, action: resp.undoAction, label });
+    window.dispatchEvent(new Event(UNDO_SHOWN));
     setState({ undoId: resp.undoId || null, action: resp.undoAction || null, message: resp.message || null, label, onRestored, entry,
       left: Math.max(Number(resp.undoSeconds) || 0, UNDO_TOAST_SECONDS), err: "", busy: false });
   };

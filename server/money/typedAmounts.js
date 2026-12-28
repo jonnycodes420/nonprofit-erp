@@ -5,7 +5,8 @@
 // here after the JSON parser. Each money field, by name, is read by the one reader (shared/numbers/amount.js): one it
 // can't read is refused with a plain sentence before the route runs, so nothing is half-written, and "$1,250.00"
 // arrives at the route as "1250". A blank is left for the route to judge. The file doors (imports, sheets, deposits
-// pasted from a bank) read their own cells and set aside what they can't, and Atlas reads its own words.
+// pasted from a bank) read their own cells and set aside what they can't, and Atlas reads its own words. A gift from another
+// tool (/api/v1/gifts, server/org/apiInput.js) is read by the same reader there, refusing more than two decimals (FIX-110).
 "use strict";
 
 const AMOUNT = require("../../shared/numbers/amount");
@@ -18,7 +19,7 @@ const DOLLARS = new Set(["amount", "amountAwarded", "amountRequested", "askAmoun
 // Short names that mean money only on their own route.
 const ON_ROUTE = [[/^\/settings\/giving-levels/, ["mid", "major"]], [/^\/(receipts\/year-end|settings\/gift-check)/, ["over"]]];
 const CENTS = /(?:^c|C|_c)ents$/;
-const OWN_READER = /^\/(donors\/import|gifts\/import|grants\/import|screening\/import|history-import|old-reports|import|sheet|deposits\/(preview|read|parse)|reconcile|atlas|agent|ask|voice|talk|webhooks?|stripe\/webhook|billing\/webhook|push|ops\/(imports|sales\/import)|setup\/runs|admin\/orgs\/[^/]+\/setup|journeys\/preview|email|templates|portal-page|reports)(\/|-|$)/;
+const OWN_READER = /^\/(api\/v1\/gifts|donors\/import|gifts\/import|grants\/import|screening\/import|history-import|old-reports|import|sheet|deposits\/(preview|read|parse)|reconcile|atlas|agent|ask|voice|talk|webhooks?|stripe\/webhook|billing\/webhook|push|ops\/(imports|sales\/import)|setup\/runs|admin\/orgs\/[^/]+\/setup|journeys\/preview|email|templates|portal-page|reports)(\/|-|$)/;
 
 // A saved mapping says which column is the amount ({ amount: "Amount" }); words and designs aren't amounts either.
 const NOT_AMOUNTS = new Set(["mapping", "mappings", "columns", "headers", "fields", "labels", "where", "blocks", "design", "draft"]);

@@ -31,6 +31,11 @@
 //   §5  (NIGHTLY-OFF) Home's answer is stored before it is sent; an answer
 //       stored late with a mark from before a write is not served once
 //       housekeeping has deleted the change rows below the org's floor
+//   §6  (FIX-140) a gift changed while Drift is being worked out: the late,
+//       older answer is saved and never used. Seven changes, each stopped
+//       between the gifts being read and the answer being saved, and each
+//       ending with the answer a fresh computation gives; and the nightly
+//       gift-summary check has the org's answers worked out again itself
 //
 // HOW IT WOULD GO RED: drop the gifts trigger and §3's direct write leaves
 // Drift listing someone who just gave; drop a table from the change triggers
@@ -38,6 +43,10 @@
 // (JSONB instead of TEXT reorders keys) breaks §1's byte equality. Against
 // main: §1's "stored" headers, the donor_drift rows, §2's bundle, §3's
 // recomputed rows and §4's check route are all absent, so all are red.
+// §6: read a kept answer without asking whether it saw the person's last gift
+// change and all seven go red; take pledge_id or notes out of DRIFT_ONLY
+// (server/db/ddl/builds/2026-12-20-speed6.js) and the column list goes red.
+// Let the refresh look only for another day's answers and the last two go red.
 //
 // Standard scratch stack (tests/README.md), booted with TEST_MODE=1.
 
@@ -46,6 +55,7 @@ const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, login, q, closeDb, civilPlusDays, waitFor, drainQueue } = require("./helpers");
 const { testNow } = require("./clock");
 const { settled: settledAnswer } = require("./lib/settledAnswer");
+const { keptDriftFollowsGifts } = require("./lib/fix140Checks");
 
 const ORG = "org_s2same";
 const ADMIN = "s2same-admin@example.org";
@@ -231,13 +241,24 @@ async function fireStripe(evtId, piId, cents, email, name) {
       await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method) VALUES ('g_s2_direct',$1,'d_s2_q2',33.25,$2,'cash','Check')`, [ORG, TODAY]);
       return 201; }, false],
   ];
+  // A gift's scores are recomputed 3 s after it, and the donors list shows them. On a slow runner the score of the gift BEFORE
+  // landed between a door's read and its fresh computation: both right, not the same bytes (PR 949's CI). So the score job is
+  // held while a door is compared, and let go after the last one. The first read stays as early as it was: no wait is added to it.
+  const scoresDue = when => q(`UPDATE job_queue SET run_after = ${when} WHERE org_id=$1 AND name='handler:scores' AND status='waiting'`, [ORG]);
+  const holdScores = async () => {
+    await scoresDue("NOW() + INTERVAL '10 minutes'");
+    await waitFor(async () => (await q(`SELECT COUNT(*)::int n FROM job_queue WHERE org_id=$1 AND name='handler:scores' AND status='running'`, [ORG]))[0].n === 0, { timeout: 15000, interval: 25 });
+  };
   for (const [door, who, amount, act, runsStep] of doors) {
+    await drainQueue();
+    await holdScores();   // what the door before left
     await readAll(tok, OTHERS);   // make sure the answers are stored before the gift
     const before = await nowSettled("/reports/giving-summary?yearMode=fiscal", tok);
     const st = await act();
     ok(`§3 ${door}: the gift is recorded`, st === 200 || st === 201, st);
     if (runsStep) {
       await drainQueue();   // JOBS-1: the after-change step is the gift's handler now
+      await holdScores();   // and its own
       const [row] = await q(`SELECT computed_for, assessment FROM donor_drift WHERE org_id=$1 AND donor_id=$2`, [ORG, `d_s2_${who}`]).catch(() => []);
       const a = row ? JSON.parse(row.assessment) : null;
       ok(`§3 ${door}: the after-change step already recomputed this person's Drift answer for today`,
@@ -268,6 +289,8 @@ async function fireStripe(evtId, piId, cents, email, name) {
       ok(`§3 ${door}: the queue re-stored the giving summary after the step, before anyone asked`, current);
     }
   }
+
+  await scoresDue("NOW()");
 
   // ── §4 · the nightly comparison ─────────────────────────────────────────
   console.log("\n§4 · the nightly comparison");
@@ -344,6 +367,8 @@ async function fireStripe(evtId, piId, cents, email, name) {
   ok("§5 an answer stored late, marked before a write, is not served once housekeeping has run",
     !!lateRun && !lateRun.seen.stored && peopleOf(lateRun.seen.body) === lateRun.before + 1,
     lateRun ? { before: lateRun.before, seen: peopleOf(lateRun.seen.body), stored: lateRun.seen.stored } : "housekeeping never ran clear in 4 tries");
+
+  await keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw });
 
   await forgetStore();
   await q(`DELETE FROM org_changes_floor WHERE org_key=$1`, [ORG]).catch(() => {});

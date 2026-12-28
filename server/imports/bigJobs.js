@@ -102,9 +102,12 @@ async function runningNow(query, orgId) {
   return (r && r.job) || null;
 }
 
-// The bell's lines: one for each big job that ended in the last week. They wait on nobody.
-const bellLines = async (query, orgId) => (await bigJobs(query, orgId, { hours: 24 * 7 })).filter(j => j.status !== "running")
-  .map(j => ({ id: "job:" + j.id, kind: "job", by: "Steward", state: "done", waits: false, undoable: false, line: `${j.title}. ${j.sentence}`, at: j.endedAt || j.startedAt, link: { tab: "imports", importId: j.importId } }));
+// The bell's lines: one for each big job that ended lately. They wait on nobody. FIX-118: `of` is the kind of notice it is; one
+// that finished is drawn in its notice's words (server/core/bell.js), and one that stopped has only these.
+const bellLines = async (query, orgId, { days = 7 } = {}) => (await bigJobs(query, orgId, { hours: 24 * days })).filter(j => j.status !== "running")
+  .map(j => ({ id: "job:" + j.id, kind: "job", by: "Steward", state: "done", waits: false, undoable: false, line: `${j.title}. ${j.sentence}`, at: j.endedAt || j.startedAt, link: { tab: "imports", importId: j.importId },
+    of: j.kind === "undo" ? "import_undone" : "import",
+    ...(j.status === "failed" ? { stopped: true, title: `${j.kind === "undo" ? "Undoing" : "Importing"} ${j.file ? `“${j.file}”` : "a file"} stopped`, detail: j.sentence.replace(/^The file was “[^”]*”\. /, "").replace(/\.$/, "") } : {}) }));
 
 // One email to the person who started it, when it ends. Staff mail: their own org's switches decide, and it goes once per job.
 async function tellStarter({ query, notifyUserOnce, appUrl }, orgId, jobId, userId) {
@@ -113,7 +116,7 @@ async function tellStarter({ query, notifyUserOnce, appUrl }, orgId, jobId, user
   const { org, user: u } = await CORE.starter(query, orgId, userId);
   if (!org || !u) return { sent: false, reason: "no_recipient" };
   return notifyUserOnce({ org, userId: u.id, email: u.email, eventKey: `bigjob:${j.id}:${j.status}`, channel: "import", prefKind: null, subject: j.title,
-    bodyHtml: `<p><strong>${esc(j.title)}.</strong></p><p>${esc(j.sentence)}</p><p><a href="${appUrl}/settings?section=imports&import=${encodeURIComponent(j.importId)}">Open the import</a></p>` });
+    bodyHtml: `<p><strong>${esc(j.title)}.</strong></p><p>${esc(j.sentence)}</p><p><a href="${appUrl}${(await import("../../shared/itemLinks.js")).refPath({ kind: "import", id: j.importId })}">Open the import</a></p>` });
 }
 
 // An undo's whole progress, from its steps: each step counts on from the ones before it.
@@ -139,22 +142,24 @@ function mount(app, { query, requireAuth, wrap }) {
 
 // FIX-77 item 4: every import that ended, and every undo, in the last `days`, of any size: one notice each for the bell.
 // Read off the imports table as it stands, so each kind of file (a sheet, a gift history, a volunteer list, a books read)
-// is told by the one row every import writes. A big one also has its job line above; the bell keeps one of the two.
+// is told by the one row every import writes. FIX-118: the facts; the words are the bell's (server/core/bell.js), which
+// lists the newest 40 of each and says how many more there are, so every row of the days asked for is read here. A
+// connection's own check that brought nothing in is no news. `said` is what an undo says it did: all of it, or (when some
+// of it stayed) the undo's own sentence, or null when it left none.
 async function noticeLines(query, orgId, { days = 14 } = {}) {
-  const rows = await query(`SELECT id, COALESCE(source_filename, name) AS file, committed_at, reversed_at, reversed_by, actor_user_name,
-                                   COALESCE(donors_created, 0) AS people, COALESCE(gifts_created, 0) AS gifts, ROUND(COALESCE(dollars_created, 0) * 100)::bigint AS cents
+  const rows = await query(`SELECT id, COALESCE(source_filename, name) AS file, committed_at, reversed_at, reversed_by, actor_user_id, actor_user_name, undo_state #>> '{result,sentence}' AS undo_said,
+                                   COALESCE(donors_created, 0) AS people, COALESCE(gifts_created, 0) AS gifts, ROUND(COALESCE(dollars_created, 0) * 100)::bigint::float8 AS cents
                               FROM imports WHERE org_id = ? AND committed_at IS NOT NULL
                                AND (committed_at > NOW() - (? || ' days')::interval OR reversed_at > NOW() - (? || ' days')::interval)
-                             ORDER BY committed_at DESC LIMIT 20`, [orgId, String(days), String(days)]);
-  const usd = c => require("../money/cents").formatCentsPlain(Number(c) || 0);
-  const out = [];
+                               AND NOT (shape = 'source' AND actor_user_id LIKE 'system:%' AND COALESCE(donors_created, 0) = 0 AND COALESCE(gifts_created, 0) = 0)`, [orgId, String(days), String(days)]);
+  const from = Date.now() - days * 864e5, out = [];
   for (const i of rows) {
-    const name = i.file ? `“${i.file}”` : "a file";
-    const what = [`${N(i.people)} ${Number(i.people) === 1 ? "person" : "people"} added`, `${N(i.gifts)} ${Number(i.gifts) === 1 ? "gift" : "gifts"}${Number(i.gifts) ? ` (${usd(i.cents)})` : ""}`].join(", ");
-    if (new Date(i.committed_at) > new Date(Date.now() - days * 864e5)) out.push({ kind: "import", importId: i.id, at: i.committed_at, by: i.actor_user_name || null, line: `The import of ${name} finished: ${what}.` });
-    if (i.reversed_at) out.push({ kind: "import_undone", importId: i.id, at: i.reversed_at, by: i.reversed_by || null, line: `The import of ${name} was undone: what it added is taken back.` });
+    const it = { importId: i.id, file: i.file || null, people: Number(i.people), gifts: Number(i.gifts), cents: i.cents }, system = /^system:/.test(i.actor_user_id || "");
+    if (new Date(i.committed_at) > from) out.push({ ...it, kind: "import", at: i.committed_at, byId: i.actor_user_id || null, by: system ? null : i.actor_user_name || null });
+    if (i.reversed_at && new Date(i.reversed_at) > from) out.push({ ...it, kind: "import_undone", at: i.reversed_at, byId: null, by: i.reversed_by || null,
+      said: !i.undo_said ? null : /Nothing else was touched\.$/.test(i.undo_said) ? "What it added is taken back" : i.undo_said.replace(/^Undone\. /, "").replace(/( Nothing was sent)?\.$/, "") });
   }
-  return out;
+  return out.sort((a, b) => new Date(b.at) - new Date(a.at));
 }
 
 // An import's file, by its id.

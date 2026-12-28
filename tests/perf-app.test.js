@@ -625,6 +625,9 @@ const room = homeP => {
        worst.cls < CLS_DESKTOP_MAX, { cls: worst.cls, moved: worst.shifts });
   }
   {
+    // FIX-128: the table is made with the count's column. Added a statement later, an app open in between asked for a column that wasn't there.
+    const made = /CREATE TABLE IF NOT EXISTS stored_insights \(([\s\S]*?)`\)/.exec(require("fs").readFileSync(require("path").join(__dirname, "../server/insights/store.js"), "utf8"));
+    ok("the stored deck's table is made with deck_moves in it", !!made && /\bdeck_moves INTEGER\b/.test(made[1]));
     // MOPUP-3: what GET /org says is the stored deck's own count.
     const o = await api("GET", "/org", auth.token);
     const [s] = await q(`SELECT deck_moves FROM stored_insights WHERE org_id=$1 ORDER BY as_of DESC LIMIT 1`, [ORG.id]).catch(() => [null]);

@@ -40,8 +40,10 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const TB_LIST = require("../../shared/numbers/thankBacklog");
   const NET = require("../../shared/numbers/refunds").NET_AMOUNT;
   const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);
+  // FIX-103: ?draft=<id>, one letter in its window (ThankYouWindow.jsx): the list's own row by the list's own rule, without the counts.
+  const only = req.query.draft ? String(req.query.draft).slice(0, 64) : null;
   const open = await query(
-    `WITH ${TB_LIST.HELD_DRAFTS}   -- FIX-126: a whole organization's copies, found in one pass
+    `${only ? "" : `WITH ${TB_LIST.HELD_DRAFTS}   -- FIX-126: a whole organization's copies, found in one pass`}
      SELECT t.id, t.donor_id, g.id AS gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind, t.also_gift_ids,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
             ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds
@@ -52,8 +54,8 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
                FROM ${TB_LIST.GIFTS_OF("t", "ag")} WHERE ag.id <> g.id AND ${TB_LIST.WAITING("ag", "d", `'${TB_LIST.EVER}'`)}) AS also_gifts
        FROM thank_you_drafts t ${TB_LIST.OF_DRAFT("t", "g", "d")}
        LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = t.org_id
-      WHERE t.org_id = ? AND ${TB_LIST.OPEN_DRAFT("t", "g", "d", TB_LIST.IS_HELD("t", "g"))}   -- IMPORT-14: the backlog's own rule (PEOPLE-1's deleted and deceased stay out)
-      ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC, t.id`, [orgId, orgId]);
+      WHERE t.org_id = ? AND ${only ? `t.id = ? AND ${TB_LIST.OPEN_DRAFT("t", "g", "d")}` : TB_LIST.OPEN_DRAFT("t", "g", "d", TB_LIST.IS_HELD("t", "g"))}   -- IMPORT-14: the backlog's own rule (PEOPLE-1's deleted and deceased stay out)
+      ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC, t.id`, [orgId, only || orgId]);
   // FIX-63 item 5: newest gift first; a gift from before the org's first day with Steward is never ready (READY and BEFORE, split here).
   const isBefore = r => String(r.gift_date || "").slice(0, 10) < String(since).slice(0, 10);
   const rows = open.filter(r => !isBefore(r)), old = open.filter(isBefore);
@@ -67,7 +69,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const draftMod = await import("../../shared/draftNote.js");
   // LEDGER-1 item 4: the gift clause the draft was written with is restated from the gift rows now.
   const GT = require("../../shared/numbers/giftText");
-  const genFund = rows.length ? await require("../../shared/numbers/defaultFund").defaultFundId(query, orgId).catch(() => null) : null;
+  const genFund = rows.length || (only && open.length) ? await require("../../shared/numbers/defaultFund").defaultFundId(query, orgId).catch(() => null) : null;
   const giftNow = r => {
     const also = Array.isArray(r.also_gifts) ? r.also_gifts : [];
     const oneFund = also.every(a => a.fund_id === r.fund_id);
@@ -79,6 +81,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   // FIX-73 item 1: a person on file twice is said on their draft, with the way to merge; "your first gift" is said once
   const twins = await require("../../shared/numbers/sameThanks").lookalikes(query, orgId, open.map(r => r.donor_id));
   const earlier = await require("../../shared/numbers/giftCount").giftsBefore(query, orgId, open.filter(x => require("../../shared/numbers/giftText").saysFirst(x.body)).map(x => x.gift_id));
+  if (only) return res.json({ drafts: open.map(shape) });   // FIX-103
   // NUMBERS-9 item 6 (W-1125-Finance-T7): the card counted drafts and said nothing of the gifts
   // waiting behind them ("4 thank-yous ready" beside 7 gifts not yet thanked). The backlog is the
   // one definition (shared/numbers/thankBacklog.js); the card says it whenever it differs.
@@ -116,7 +119,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   function shape(r) {
     return { id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,
       donorEmail: r.donor_email || null, amount: r.amount, giftDate: r.gift_date, alsoGifts: r.also_gifts || [],
-      fundName: r.fund_name || null, voiceUsed: r.voice, opened: !!r.opened_at,
+      fundName: r.fund_name || null, fundId: r.fund_id || null, voiceUsed: r.voice, opened: !!r.opened_at,
       amountNote: r.amount_note || (refundLines.get(r.id) || {}).note || null, amountNoteKind: r.amount_note_kind || (refundLines.get(r.id) || {}).kind || null,   // MONEY-2 item 3 / MONEY-3 item 2: what a refund changed
       subject: "Thank you for your gift",   // COMMS-3: Open in my email's subject line
       // FIX-75 item 3: signed by the Brand kit's signer (never the reader's account), for the org's name today.

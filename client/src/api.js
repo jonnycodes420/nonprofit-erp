@@ -408,6 +408,8 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
   if (meta) meta.changed = res.headers.get("X-Steward-Changed");   // LIVE-2: what the write changed, by topic
   if (!res.ok) {
     const err = await res.json().catch(() => ({ error: res.statusText }));
+    // A switch in another tab signs the old session out before that tab has its answer: the new token can be a moment away.
+    if (res.status === 401 && token && !tokenRetried && err.error === "session_revoked") for (let i = 0; i < 20 && getToken() === token; i++) await new Promise(r => setTimeout(r, 100));
     // WE SENT A TOKEN AND GOT A 401. Whatever the server called it, this token
     // cannot be used, and no amount of retrying will change that.
     if (res.status === 401 && token) {

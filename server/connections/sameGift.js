@@ -30,6 +30,8 @@ const newPlanMemo = () => ({ keys: new Set(), asked: new Set(), settled: new Set
 // rows: [{ donorId?, donorEmail, donorName, amountCents, occurredAt }] -> Map of row index -> the gift it looks like.
 //   source     the giving source asking ({ id, provider, sits_on_top_of }): its own gifts are never looked at
 //   keyPrefix  a gift already carrying an id under this prefix IS another payment from this door, so it is no match
+//   ours       (hit) => true when that gift is another payment from this door too, known by something else (an API key's own
+//              gifts carry the caller's reference in idempotency_key)
 //   arrived    "any" (default); "form" (the gift form, giftOnFile.js) gifts that came in by a source, Stripe or a file,
 //              else one of this person's own however it was entered (`onFile`), the email and name read from the record
 //              it names, all in this one statement; "notFile" leaves out gifts a file brought in (a file
@@ -37,7 +39,7 @@ const newPlanMemo = () => ({ keys: new Set(), asked: new Set(), settled: new Set
 //              through Steward's own pages (the donation webhook: two of those are two payments)
 //   memo       what this run has already matched, so two equal payments are asked about two equal gifts
 // Of several, one no open question is about goes first, then the nearest date.
-async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = null, arrived = "any", memo = newPlanMemo(), days = CROSS_SOURCE_DAY_WINDOW } = {}) {
+async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = null, ours: oursToo = null, arrived = "any", memo = newPlanMemo(), days = CROSS_SOURCE_DAY_WINDOW } = {}) {
   const found = new Map();
   const at = rows.map((r, n) => ({ r, n })).filter(x => ISO.test(String(x.r.occurredAt || "")) && x.r.amountCents > 0);
   if (!at.length) return found;
@@ -53,7 +55,7 @@ async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = nu
           who AS (SELECT r.n, d.id FROM r JOIN donors d ON d.org_id = ? AND r.did <> '' AND d.id = r.did WHERE d.deleted_at IS NULL AND d.erased_at IS NULL
                   UNION SELECT r.n, d.id FROM r JOIN donors d ON d.org_id = ? AND r.email <> '' AND LOWER(d.email) = r.email WHERE d.deleted_at IS NULL AND d.erased_at IS NULL
                   UNION SELECT r.n, d.id FROM r JOIN donors d ON d.org_id = ? AND r.name <> '' AND LOWER(TRIM(d.name)) = r.name WHERE d.deleted_at IS NULL AND d.erased_at IS NULL)
-     SELECT r.n, g.id, LEFT(g.date, 10) AS date, g.donor_id, g.external_id, g.also_external_ids, g.stripe_payment_id, g.import_id, g.created_by, g.created_by_name,
+     SELECT r.n, g.id, LEFT(g.date, 10) AS date, g.donor_id, g.external_id, g.also_external_ids, g.idempotency_key, g.stripe_payment_id, g.import_id, g.created_by, g.created_by_name,
             ${form ? `NOT (${NOT_CREDIT("g")} AND ${through})` : "FALSE"} AS on_file, (SELECT gd.name FROM donors gd WHERE gd.id = g.donor_id AND gd.org_id = g.org_id) AS donor_name,
             s.id AS src_id, s.display_name AS src_name, s.provider AS src_provider, s.sits_on_top_of AS src_sits_on_top_of,
             EXISTS (SELECT 1 FROM gift_duplicate_questions q WHERE q.org_id = g.org_id AND q.existing_gift_id = g.id
@@ -71,7 +73,7 @@ async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = nu
   const byRow = new Map();
   for (const h of hits) byRow.set(h.n, [...(byRow.get(h.n) || []), h]);
   for (const { r: row, n } of at) {
-    const mine = (byRow.get(n) || []).filter(h => !ours(h.external_id) && !(h.also_external_ids || []).some(ours) && !memo.settled.has(h.id));
+    const mine = (byRow.get(n) || []).filter(h => !ours(h.external_id) && !(h.also_external_ids || []).some(ours) && !(oursToo && oursToo(h)) && !memo.settled.has(h.id));
     mine.sort((a, b) => (Number(a.on_file) - Number(b.on_file)) || (Number(a.asked || memo.asked.has(a.id)) - Number(b.asked || memo.asked.has(b.id)))
       || apart(a, row) - apart(b, row) || (a.id < b.id ? -1 : 1));
     if (!mine.length) continue;

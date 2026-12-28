@@ -243,6 +243,7 @@ function actionOut(r) {
   return { id: r.id, requestId: r.request_id, kind: r.kind, state: r.state, line: r.line, donorId: r.donor_id, place: r.place, placeId: r.place_id,
     link: j(r.link), waits: r.waits === true && r.state === "waiting", undoable: r.undoable === true && r.state === "done", by: r.actor_name,
     forName: r.created_by_name, at: r.created_at, seenAt: r.seen_at,
+    ...(r.kind === "proposal" && r.waits === true && r.state === "waiting" && r.request_id ? { opens: r.request_id } : {}),   // FIX-118: a suggestion opens itself, whatever link its row holds
     ...(r.waits === true && r.state === "waiting" && r.card_id ? { token: CT.tokenFor(r.org_id, r.request_id, r.card_id) } : {}) };   // ATLAS-21: the card's own token
 }
 async function requestOut(orgId, id) {
@@ -1444,7 +1445,7 @@ app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res)
 }));
 
 // ── THE BELL AND THE NOTES ──────────────────────────────────────────────────
-// The bell: everything, newest first; its count is only what waits on a person.
+// The bell: everything, newest first. Its number is what waits on a person plus what is new to her (FIX-118).
 app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const recent = await query(`SELECT * FROM atlas_actions WHERE org_id=? ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId]);
@@ -1459,15 +1460,14 @@ app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const lines0 = await require("../server/atlas/bellUndo").withUndo(query, orgId, rows.map(r => actionOut(asSettled(r, settled.get(r.id)))), (await AS()).UNDO_DAYS);
   // ATLAS-15 item 2: two suggestions of one gift show as one, and are counted once.
   const { lines, folded } = await GC.foldLines({ query, parse: j }, orgId, waitingRows.filter(r => !settled.has(r.id)), lines0);
-  // FIX-71: a big import or undo that ended says so here (server/core/bigJobs.js), in its place by time (not to someone who sees only their own people: imports are closed to them)
-  const jobs = require("../server/auth/portfolio").isScoped(req.user) ? [] : await require("../server/core/bigJobs").bellLines(query, orgId).catch(e => { console.error("[atlas/activity] jobs:", e.message); return []; });
-  const told = [...jobs, ...await require("../server/core/bell").bellNotices(query, req.user, { jobs }).catch(e => { console.error("[atlas/activity] bell:", e.message); return []; })];   // FIX-77 item 4: money notices, each switched by this person
-  const items = [...mentioned, ...asking.map(x => ({ ...x, by: atlasName() })), ...(told.length ? [...told, ...lines].sort((a, b) => new Date(b.at) - new Date(a.at)) : lines)];
-  res.json({ name: atlasName(), waiting: waitingRows.length - settled.size - folded + asking.length + mentioned.length, items,
+  // FIX-77, FIX-118: the money notices, each kind read on its own (server/core/bell.js), in their place by time.
+  const bell = await require("../server/core/bell").bellNotices(query, req.user);
+  const items = [...mentioned, ...asking.map(x => ({ ...x, by: atlasName() })), ...(bell.items.length ? [...bell.items, ...lines].sort((a, b) => new Date(b.at) - new Date(a.at)) : lines)];
+  res.json({ name: atlasName(), waiting: waitingRows.length - settled.size - folded + asking.length + mentioned.length,
+    ...require("../server/atlas/bellPanel").panel(items, bell),   // the lines as the panel draws them, and how many are new
     changes: await require("../server/shared/changeMarks").changeMarks(query, orgId) });
 }));
-// The notes on one page: what Atlas did there that nobody has seen yet, and
-// anything still waiting there. Reading never marks them seen (a GET changes
+// The notes on one page: what Atlas did there that nobody has seen yet, and anything still waiting there. Reading never marks them seen (a GET changes
 // nothing); the page posts /atlas/notes/seen once it has shown them.
 const PLACES = new Set(["event", "journey", "group", "communications", "gifts", "person", "tasks", "data_health", "home"]);
 app.get("/atlas/notes", requireAuth, wrap(async (req, res) => {

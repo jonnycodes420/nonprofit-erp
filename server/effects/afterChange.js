@@ -34,6 +34,7 @@ const DOORS = [
   "gift_form", "stripe_webhook", "giving_page", "csv_import", "history_import", "old_reports_import",
   "giving_source_read", "qbo_read", "event_checkin", "volunteer_hours", "logged_touch", "mail_calendar_sync",
   "capture", "pledge", "relationship", "person_flag",   // PEOPLE-1: marked deceased, or not
+  "api_person",   // FIX-110: another tool filled a blank on somebody already here
   // FIX-66 item 6: a person moved to the trash or brought back. Their groups, the org's stored Home figures and
   // Insights (the five, the portfolios' moves) counted them; without this step they kept counting them until the next
   // unrelated change.

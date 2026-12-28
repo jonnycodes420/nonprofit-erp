@@ -17,6 +17,7 @@
 // No route here refunds, emails, charges or touches a payment.
 const express = require("express");
 const R = require("../server/removal/removal");
+const ownRules = require("../server/core/ownRules"), { isAdminHere } = require("../server/auth/access");   // FIX-135
 // REDTEAM-2: the tables a removal may touch are its kinds' own (server/db/sql.js).
 const { sql } = require("../server/db/sql");
 const KIND_TABLES = new Set(Object.values(R.KINDS).map(k => k.table));
@@ -219,6 +220,8 @@ function mount(ctx) {
       const [u] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
       if (!u || u.role !== "admin") return { status: 403, body: { error: "not_yours", message: `Only whoever entered this ${K.noun}, or an admin, can remove it.` } };
     }
+    const no = await ownRules.ask(K.table, "mayMove", p.row, await isAdminHere(req));   // FIX-135: a campaign past its draft is an admin's
+    if (no) return { status: 403, body: { error: "admin_only", message: no } };
     if (kind === "auction_winner" && !extra.hasWinner && p.mode !== "refuse")
       return { status: 409, body: { error: "no_winner", message: "This item has no winner to remove." } };
     return { status: 200, plan: p, K };
@@ -386,7 +389,9 @@ function mount(ctx) {
       const ids = (Array.isArray(req.body?.undoIds) ? req.body.undoIds : [req.body?.undoId]).filter(Boolean).map(String).slice(0, BULK_MAX);
       if (!ids.length) return res.status(400).json({ error: "nothing_to_undo" });
       const orgId = req.user.orgId;
-      const back = [];
+      const back = [], late = {};
+      const adminHere = await isAdminHere(req);
+      const mayMove = async (table, row) => { const no = await ownRules.ask(table, "mayMove", row, adminHere); if (no) { const e = new Error(no); e.status = 403; e.own = no; throw e; } };
       try {
         await withTransaction(async tx => {
           for (const id of ids) {
@@ -401,6 +406,8 @@ function mount(ctx) {
             if (String(t.table_name).startsWith("removal:")) {
               const K = R.kindOf(data.kind);
               if (!K || K.table !== data.table) { const e = new Error("bad"); e.status = 400; throw e; }
+              const [now] = await queryTx(tx, sql`SELECT * FROM ${sql.id(K.table, KIND_TABLES)} WHERE id=${t.record_id} AND org_id=${orgId}`);
+              await mayMove(K.table, now);
               const cols = Object.keys(data.prev || {}).filter(c => /^[a-z_]+$/.test(c));
               // REDTEAM-2: the table from the kinds, each column a quoted name, each value bound.
               await runTx(tx, sql`UPDATE ${sql.id(K.table, KIND_TABLES)} SET ${sql.join(cols.map(c => sql`${sql.ident(c)} = ${data.prev[c]}`))}
@@ -410,9 +417,12 @@ function mount(ctx) {
             } else {
               const K = R.kindOf(data && data.__removal);
               if (!K || K.table !== t.table_name) { const e = new Error("bad"); e.status = 400; throw e; }
+              await mayMove(K.table, data);
               const tbl = sql.id(K.table, KIND_TABLES);   // REDTEAM-2: one of the kinds' tables, or it throws
               await runTx(tx, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(data)}::jsonb)`);
               if (WITH[K.table]) await WITH[K.table].give(tx, ctx, data.__with, data, orgId);
+              const said = await ownRules.ask(K.table, "back", runTx, tx, t.record_id, orgId);
+              if (said) (late[K.table] = late[K.table] || []).push(said);
               back.push({ kind: data.__removal, id: t.record_id });
             }
             await bringBackAssets(tx, runTx, orgId, data);
@@ -422,14 +432,15 @@ function mount(ctx) {
       } catch (e) {
         if (e.status === 404) return res.status(404).json({ error: "not_found" });
         if (e.status === 409) return res.status(409).json({ error: "already_restored", sentence: "That is already back." });
-        if (e.status === 403) return res.status(403).json({ error: "not_yours", sentence: "Only whoever removed it, or an admin, can put it back." });
+        if (e.status === 403) return res.status(403).json({ error: "not_yours", sentence: e.own || "Only whoever removed it, or an admin, can put it back." });
         if (e.status === 400) return res.status(400).json({ error: "cannot_restore" });
         if (e.code === "23505") return res.status(409).json({ error: "conflict", sentence: "It could not come back, because something now stands in its place." });
         throw e;
       }
       if (req.audit) req.audit.summary(back.length === 1 ? `Put back a removed ${R.kindOf(back[0].kind).noun}` : `Put back ${back.length} removed records`,
         { count: back.length, entityType: back[0] && nameForKind(back[0].kind) });
-      res.json({ restored: back.length, records: back, sentence: back.length === 1 ? "It is back." : `All ${back.length} are back.` });
+      const differently = back.length === 1 ? Object.values(late).flat() : await Promise.all(Object.entries(late).map(([t, l]) => ownRules.ask(t, "backMany", l.length)));
+      res.json({ restored: back.length, records: back, sentence: back.length === 1 ? differently[0] || "It is back." : [`All ${back.length} are back.`, ...differently].join(" ") });
     }));
 
     // The plan for several, so a bulk confirm reads from the same sentences.

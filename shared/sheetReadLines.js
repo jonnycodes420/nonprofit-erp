@@ -300,7 +300,7 @@ export function peopleSheetGiftsOf(tables, giftTables) {
   const one = giftTables.length === 1 && giftTables[0];
   if (!one) return null;
   const amt = one.cols.find(c => c.role === "amount");
-  if (!amt || !PEOPLE_MONEY_HDR_RE.test(hnorm(amt.header))) return null;
+  if (!amt || (one.shape && one.shape.adaptive) || !PEOPLE_MONEY_HDR_RE.test(hnorm(amt.header))) return null;
   return { sheet: one.sheet, header: amt.header, sentence: `There is no gift sheet in this file, so the ${amt.header} column is read as one gift for each person.` };
 }
 

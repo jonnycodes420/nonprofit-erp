@@ -246,7 +246,9 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       await x("DELETE FROM fin_transactions WHERE org_id=$1 AND gift_id = ANY($2::text[])", [orgId, chunk]);
       await x("DELETE FROM interactions WHERE org_id=$1 AND gift_id = ANY($2::text[])", [orgId, chunk]);
       await x("UPDATE receipts SET gift_id=NULL WHERE org_id=$1 AND gift_id = ANY($2::text[]) AND voided_at IS NOT NULL", [orgId, chunk]);
-      await x("DELETE FROM gifts WHERE org_id=$1 AND id = ANY($2::text[])", [orgId, chunk]);
+      // FIX-112: a refund this file put on a gift that was already here goes, and that gift is refunded in full only if the rest of its refunds say so
+      const back = await x("DELETE FROM gifts WHERE org_id=$1 AND id = ANY($2::text[]) RETURNING refund_of", [orgId, chunk]);
+      await require("../../shared/numbers/refunds").unmarkInFull(x, orgId, [...new Set(back.map(r => r.refund_of).filter(Boolean))]);
       return refunds.count;
     });
     removed.gifts += chunk.length;
@@ -433,6 +435,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const restaged = await PEOPLE.stagesBack(DB, orgId, id, today);
   await require("../core/suggestStage").suggestStages(run, orgId, recompute, today, { again: true }).catch(e => console.error("[imports] undo, suggested stage:", e.message));
   const kept = await PEOPLE.look(query, orgId, changed), older = await PEOPLE.olderNote(query, orgId, imp);
+  const marksOff = await PEOPLE.marksOff(query, orgId, changed);   // FIX-138: people already here whose marks it took off. No words of its own yet; it only never says nothing was touched
   const keptSaid = [PEOPLE.sentences(kept).result, older].filter(Boolean).map(s => " " + s).join("");
   await step("finishing");
   // FLAKE-2 (import7 §4): the import is marked undone in the SAME statement
@@ -469,6 +472,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const what = (money ? ` ${money} removed${ppl ? `; ${ppl}${pplTo}` : ""}` : ppl ? ` ${ppl}${pplTo}` : backSaid ? "" : " Nothing it wrote was left to remove")
     + (backSaid ? `${money || ppl ? ";" : ""} ${backSaid}` : "");   // IMPORT-9
   const offSaid = removed.offDeposit ? `${n(removed.offDeposit, "gift", "gifts")} already on file ${removed.offDeposit === 1 ? "is" : "are"} back under Not yet on a deposit` : "";   // FIX-86
+  const onlyMarks = !!marksOff && !money && !ppl && !backSaid && !offSaid && !removed.journeys && !movedSaid;   // FIX-138: a file whose marks were all it wrote
   const list = (xs, k) => xs.slice(0, k).map(x => `${x.name} (${x.why})`).join("; ") + (xs.length > k ? `; and ${(xs.length - k).toLocaleString("en-US")} more` : "");
   // IMPORT-13: a partial undo says so first, naming who she kept and why ("Undone, except 1 person you kept: Leah (a note was added Nov 27).")
   // FIX-71: more than the lead has named are counted here, not listed again (the card and the bell read this sentence)
@@ -479,13 +483,13 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     stayed: stayed.slice(0, 500), stayedCount: stayed.length,
     offDeposit: removed.offDeposit || 0, detailsKept: kept.kept,
     sentence: lead
-      + (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
-      + (removed.journeys ? `, ${n(removed.journeys, "journey", "journeys")} it started stopped` : "") + movedSaid + "."
+      + (onlyMarks ? "" : (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
+      + (removed.journeys ? `, ${n(removed.journeys, "journey", "journeys")} it started stopped` : "") + movedSaid + ".")
       // INTEGRITY-2: a record that was here before the import is named apart; it never moves
       + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import${named(a)}.` : "")(stayed.filter(p => p.movable !== false)))
       + ((h => h.length ? ` ${n(h.length, "record", "records")} stayed because ${h.length === 1 ? "it was" : "they were"} here before the import${named(h)}.` : "")(stayed.filter(p => p.movable === false)))
       + keptSaid   // FIX-95: what somebody changed since, and stays
-      + ` Nothing was sent.${stayed.length || keptSaid ? "" : " Nothing else was touched."}` });
+      + ` Nothing was sent.${stayed.length || keptSaid || marksOff ? "" : " Nothing else was touched."}` });
 }
 }
 

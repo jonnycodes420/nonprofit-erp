@@ -16,6 +16,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // SCALE-2: org-wide figures are stored per org and served until something changes.
 const OS = require("../orgs/orgSummary");
 const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
+const { isAdminHere } = require("../auth/access");   // FIX-135
 const { sql } = require("../db/sql");   // REDTEAM-2: SQL text only from the code
 const GOAL_TABLES = { goal: "fundraising_goals", campaign: "campaigns" };   // REDTEAM-2: the tables a goal's setting lives in
 
@@ -29,7 +30,7 @@ const {
   computeFirstTouchDelay, computeFundraisingPace, paceWithCommitment, computeRetentionRate, computeStewardshipDebt, driftEngine,
   figureSources, fundraisingCampaignRows, fundraisingGoalsPortfolio, importHealth, normalizeUploadImage,
   openThreadTx, orgForYears, orgTakesGifts, orgTime, orgToday, orgTz, parseCrop, pruneCampaignAssets,
-  putThemeAsset, query, recordAssetPointerHistory, requireAdmin, requireAuth, run, snapshotMetricsForOrg,
+  putThemeAsset, query, queryTx, recordAssetPointerHistory, requireAdmin, requireAuth, run, runTx, snapshotMetricsForOrg,
   threadShapeMod, toCents, toDollars, uploadImageError, uuid, validateStoryBlocks, weekBounds,
   withAdvisoryLock, withTransaction, wrap,
 } = ctx;
@@ -936,7 +937,11 @@ app.put("/fundraising/campaigns/:id", requireAuth, checkWriteAccess, wrap(async 
   }
   const df = await parseDonorFacingCampaignFields(req.body, req.user.orgId);
   if (df.status) return res.status(df.status).json(df.body);
-  await run(
+  const admin = name ? await isAdminHere(req) : false;
+  await withTransaction(async client => {
+  // FIX-135: where the campaign's email says its name, a new one is new words, and an admin's yes covers the words.
+  if (name) await require("../core/ownRules").ask("campaigns", "renaming", queryTx, runTx, client, req.params.id, req.user.orgId, name, admin);
+  await runTx(client,
     `UPDATE campaigns SET name=COALESCE(?,name), goal_amount=COALESCE(?,goal_amount),
        start_date=?, end_date=?, goal_category=COALESCE(?,goal_category),
        parent_goal_id=CASE WHEN ? THEN ? ELSE parent_goal_id END, updated_at=NOW() WHERE id=? AND org_id=?`,
@@ -944,6 +949,7 @@ app.put("/fundraising/campaigns/:id", requireAuth, checkWriteAccess, wrap(async 
      startDate || null, endDate || null, goalCategory || null,
      parentProvided, parentUpdate, req.params.id, req.user.orgId]
   );
+  });
   if (df.sets.length) {
     await run(sql`UPDATE campaigns SET ${sql.join(df.sets)} WHERE id = ${req.params.id} AND org_id = ${req.user.orgId}`);
     // A replaced/cleared hero leaves no orphaned asset (content addressing —

@@ -39,6 +39,7 @@ require("../core/giftsGone").register({
   letGo: (x, orgId, ids) => x("UPDATE pledges SET fulfilled_gift_id=NULL, updated_at=NOW() WHERE org_id=$1 AND fulfilled_gift_id = ANY($2::text[])", [orgId, ids]),
   afterGone: (x, orgId, ids) => require("./afterUndo").recalcPledges(x, orgId, ids),   // FIX-71
 });
+require("../core/matchesPaid").register(require("./matchPaid").payExpected);   // FIX-112
 
 // FIX-96: what a donor's page asks first: has this person any row here at all (server/core/personHas.js). The organization and
 // the person, nothing narrower, so a row is never missed.

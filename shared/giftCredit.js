@@ -32,7 +32,7 @@
 // is ever sent to a company about its matching programme. When the employer's
 // cheque arrives through any door, the existing instalment rule applies it and
 // the pledge closes in cents. The match is the employer's hard credit; the
-// employee gets nothing extra — their gift is already theirs.
+// employee gets a soft credit for it, never money: docs/decisions/house.md. A workplace report's match has one (FIX-112).
 //
 // Pure: no DB, no network, no clock, no JSX.
 
@@ -135,3 +135,7 @@ export function expectedMatchCents(giftCents, { amount = null, ratio = null } = 
 export function creditTotals(hardCents, softCents) {
   return { hardCents, softCents, hardPlusSoftCents: hardCents + softCents };
 }
+
+// ── A GIFT GIVEN AT WORK ───────────────────────────────────────────────────
+// FIX-112 (shared/importShape/systems/benevity.js): what Steward itself writes on these gifts names a company or a colleague: said, so no one reads it as a family tie
+export const WORK_NOTE_RE = /(Given at work, through|Company match of|The company's gift for|A gift from (?=.*, sent by its workplace giving company)) ?[\s\S]*?(?=\. [A-Z][A-Za-z /]*: |$)/g;

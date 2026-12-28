@@ -85,7 +85,7 @@ function importFooting(row, summary) {
   parts.sort((a, b) => order(a[0]) - order(b[0]));
   // TRUTH-6: of what was imported, the part stored as scheduled (dated after the
   // day it ran), said on its own: "imported $250,700 + scheduled $17,725".
-  const schedC = Math.min(n(s.scheduledCents), importedC);
+  const schedC = Math.max(0, Math.min(n(s.scheduledCents), importedC));   // FIX-112: a file that only adds a refund imports less than nothing, and schedules nothing
   const dollars = { fileCents: inC, importedCents: importedC, giftCents: madeC, pledgeCents: pledgeC, asideCents: asideC, erroredCents: errC,
     scheduledCents: schedC, importedNowCents: importedC - schedC,
     asideBy: parts.map(([k, v]) => ({ key: k, label: LABEL[k] || k, cents: v })), balanced: inC === importedC + asideC + errC };

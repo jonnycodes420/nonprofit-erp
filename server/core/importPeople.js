@@ -199,6 +199,14 @@ async function putBack({ withTransaction, queryTx }, orgId, s, onStep = async ()
   return moved;
 }
 
+// FIX-138: how many people who were here have a mark this import put on (do not, deceased, monthly giver) and are without it now.
+async function marksOff(query, orgId, s) {
+  if (s.legacy || !s.ids.length) return 0;
+  const off = [...MARKS, "imported_sustainer"].map(k => `(i.after ->> '${k}' = 'true' AND i.before ->> '${k}' IS DISTINCT FROM 'true' AND d.${k} IS NOT TRUE)`).join(" OR ");
+  return (await query(`SELECT COUNT(*)::int AS n FROM import_person_changes i JOIN donors d ON d.org_id = i.org_id AND d.id = i.donor_id
+    WHERE i.org_id = ? AND i.import_id = ? AND (${off})`, [orgId, s.imp]))[0].n;
+}
+
 // The import is undone: its copy of everyone's details goes. A later import over the same people had saved what this one wrote
 // as "what was there"; that is now what was there before this one, so undoing both leaves neither. Never where somebody said it
 // themselves in between: then it was theirs when the later file came, and it stays.
@@ -358,4 +366,4 @@ function sentences({ kept, first, marks = 0, unsure = false }) {
   return { confirm: [`${people}. Undo leaves those as they are.`, marked].filter(Boolean).join(" "), result: [`${people}, and those stay: ${said}.`, marked].filter(Boolean).join(" ") };
 }
 
-module.exports = { wire, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, source, look, putBack, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };
+module.exports = { wire, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, source, look, putBack, marksOff, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };

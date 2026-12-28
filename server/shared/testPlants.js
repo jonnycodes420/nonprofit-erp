@@ -20,6 +20,9 @@ function plant(app, { testMode, requireAuth, wrap, query, run, newId }) {
     });
   }
 
+  // FIX-128 · every statement this process was refused for a missing column, so the smoke walk can say one came up while it walked.
+  if (testMode()) app.get("/test/missing-columns", requireAuth, wrap(async (req, res) => res.json({ statements: require("../db/missingColumn").asked() })));
+
   // LOAD-1 · the planted slow route tests/load1-no-jam.test.js abandons: one
   // statement that sleeps `s` seconds (STEWARD_TEST_SLOW_SQL=1).
   if (testMode() && process.env.STEWARD_TEST_SLOW_SQL === "1") {
