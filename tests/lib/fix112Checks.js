@@ -115,7 +115,7 @@ async function fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, sna
       put: async (text, answers = {}) => { const j = await importJob(tok, bodyOf(`r${++k}.csv`, text, answers));
         const im = ((await api("GET", `/imports/${j.importId}`, tok)).body.import) || {}, s = ((await q("SELECT summary_json AS s FROM imports WHERE id=$1", [j.importId]))[0] || {}).s || {};
         await surfaces(id, { step: `FIX-112 review ${tag}` });
-        return { id: j.importId, end: j.end, foot: im.footing || {}, receipt: s.receipt || {}, total: (s.fileTotal || {}).sentence || "" }; },
+        return { id: j.importId, end: j.end, foot: im.footing || {}, receipt: s.receipt || {}, aside: s.aside || [], total: (s.fileTotal || {}).sentence || "" }; },
       see: text => understand(tok, bodyOf("see.csv", text)), gifts: async () => list(await giftsOf(id)) }; };
     const say = (s, ...a) => ok(`§F112 review: ${s}`, ...a);
 
@@ -165,6 +165,15 @@ async function fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, sna
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,created_by,created_by_name) SELECT 'g_f112_hand',org_id,donor_id,-40,'2026-08-11','refund',id,'system:test','test' FROM gifts WHERE id=$1`, [hg.id]);
     await hand.put(H + back(3, 60, 20) + back(2, 40, 10));
     say("a refund typed by hand is not added again from the file, and the new one is", (await money(hand)) === "10000,-4000,-6000 full", await money(hand));
+
+    // A file of what is new since last time: its refund isn't the whole history, so it comes in whole or not at all.
+    const since = async (tag, second, answers) => { const o = await org(tag); await o.put(H + back(2, 40, 10)); const r = await o.put(H + second, answers); return { had: await money(o), foot: r.foot.dollarsSentence, aside: r.aside }; };
+    const d60 = await since("since60", back(3, 60, 20)), d30 = await since("since30", back(3, 30, 20)), over = await since("over", back(3, 100, 20));
+    say("a new refund beside an earlier one the file doesn't repeat comes in whole", d60.had === "10000,-4000,-6000 full" && d30.had === "10000,-3000,-4000", [d60, d30]);
+    say("...and one that is more than is left is set aside with its money and the reason, never written in part", over.had === "10000,-4000" && /money paid out -\$100\) ✓/.test(over.foot) && over.aside.some(a => a.cents === -10000 && /only \$60\.00 of the \$100\.00 gift is left/.test(a.reason)), over);
+    const conn = await org("conn"); await conn.put(H); await q(`UPDATE gifts SET source_refunds='{"recorded":4000}'::jsonb WHERE org_id=$1`, [conn.id]);
+    const c1 = await conn.put(H + back(3, 30, 20)), had1 = await money(conn); await conn.put(H + back(2, 40, 20));
+    say("money a connection took back with no refund row: another amount waits, the same amount is already here", had1 === "10000" && c1.aside.some(a => a.cents === -3000 && /already taken back/.test(a.reason)) && (await money(conn)) === "10000", [had1, c1.aside, await money(conn)]);
 
     const spon = await org("sponsor"), sf = "Grant ID,Grant Date,Grant Amount,Fund Name,Recommended By\nGR-1,2026-08-04,1500,Lark,Ann Lee\n";
     await spon.put(sf, { grantSponsor: "Exp Gift Fund" }); await spon.put(sf + "GR-3,2026-10-04,20,Lark,Ann Lee\n", { grantSponsor: "Exp Gift Fund, Inc." });

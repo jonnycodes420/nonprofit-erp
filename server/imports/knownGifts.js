@@ -178,40 +178,63 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
   return out;
 }
 
-// FIX-112: refunds on a gift the org already holds. What is already recorded back on the gift (by its live connection, by
-// hand or by an earlier file) is used ONCE across all the file's refunds of it: first on the row that says the same amount
-// (the same day first), then on whatever is left. Only what the file says beyond it is written. So a refund on its own row
-// comes in whole beside an earlier one, and a running "Amount refunded" adds only what went back since. The gift is
-// refunded in full when all of it has gone back after the whole file.
+// FIX-112: refunds on a gift the org already holds, against what is already recorded back on it (by its live connection, by
+// hand or by an earlier file). Each recorded refund is used once.
+//   · A refund on a ROW OF ITS OWN is that amount and nothing else. A recorded refund of the same amount (the same day first)
+//     is this one; otherwise it is new and comes in whole. The file may hold only what is new, so it says nothing of the
+//     refunds it leaves out. One that doesn't fit what is left of the gift, or that can't be compared because money went back
+//     with no refund row to show for it, is set aside with its money. It is never written in part.
+//   · What the GIFT'S OWN ROW says went back ("Amount refunded", or marked refunded) is a running total: only what went back
+//     since is written.
+// The gift is refunded in full when all of it has gone back after the whole file.
 async function refundsOfHeld(query, orgId, u, heldBy) {
-  const byGift = new Map();
+  const byGift = new Map(), gifts = new Map(u.gifts.map(g => [g.rowId, g]));
   for (const r of u.refunds || []) {
     const h = heldBy.get(r.refundOf);
     if (!h) continue;
     if (h.stripe_payment_id) { r.alreadyHere = true; continue; }
-    if (!byGift.has(h.id)) byGift.set(h.id, { h, rows: [] });
-    byGift.get(h.id).rows.push(r);
+    if (!byGift.has(h.id)) byGift.set(h.id, { h, g: gifts.get(r.refundOf), refunds: [] });
+    byGift.get(h.id).refunds.push(r);
   }
   if (!byGift.size) return;
   const ids = [...byGift.keys()], RF = require("../../shared/numbers/refunds"), back = await RF.heldBack(query, orgId, ids), rows = await RF.rowsBack(query, orgId, ids);
-  for (const { h, rows: mine } of byGift.values()) {
-    const before = back.get(h.id) || 0, here = rows.filter(x => x.refund_of === h.id);
-    let left = before;
-    const add = new Map(mine.map(r => [r, -r.cents]));
-    for (const sameDay of [true, false]) for (const r of mine) {
-      const i = add.get(r) ? here.findIndex(x => x.cents === -r.cents && x.cents <= left && (!sameDay || x.date === day(r.date))) : -1;
-      if (i >= 0) { left -= here[i].cents; here.splice(i, 1); add.set(r, 0); }
+  const aside = [];
+  for (const { h, g, refunds } of byGift.values()) {
+    const before = back.get(h.id) || 0, whole = g ? g.cents : toCents(h.amount), here = rows.filter(x => x.refund_of === h.id);
+    const loose = Math.max(0, before - require("../../shared/numbers/money").sumCents(here));   // went back, with no refund row
+    if (loose) here.push({ cents: loose, loose: true });
+    const running = refunds.filter(r => r.rowId === "rf:" + r.refundOf), own = refunds.filter(r => !running.includes(r)), known = new Set();
+    let total = before, unused = before, last = null;
+    const write = (r, cents) => { r.rowId += `:${-r.cents}:${before}`; r.cents = -cents; r.refundOfGiftId = h.id; total += cents; last = r; };   // its own key: an earlier file may have written another refund under the same line
+    for (const sameDay of [true, false]) for (const r of own) {
+      const i = known.has(r) ? -1 : here.findIndex(x => x.cents === -r.cents && (!sameDay || x.date === day(r.date)));
+      if (i >= 0) { unused -= here[i].cents; here.splice(i, 1); known.add(r); r.alreadyHere = true; }
     }
-    let last = null, total = before;
-    for (const r of mine) {
-      const used = Math.min(left, add.get(r)), more = add.get(r) - used;
-      left -= used; r.full = false;
-      if (!more) { r.alreadyHere = true; continue; }
-      r.rowId += `:${-r.cents}:${before}`;   // its own row: an earlier file may have written another refund under the same line
-      r.cents = -more; r.refundOfGiftId = h.id; total += more; last = r;
+    for (const r of refunds) r.full = false;
+    for (const r of running) {
+      const used = Math.min(unused, -r.cents), more = -r.cents - used;
+      unused -= used;
+      if (more) write(r, more); else r.alreadyHere = true;
     }
-    if (last) last.full = total === toCents(h.amount);
+    for (const r of own) {
+      if (known.has(r)) continue;
+      const left = whole - total;
+      if (loose && here.some(x => x.loose)) aside.push([r, `a refund Steward can't tell from the ${fmt$(loose)} already taken back on this gift`]);
+      else if (-r.cents > left) aside.push([r, `a refund of ${fmt$(-r.cents)}, and only ${fmt$(Math.max(0, left))} of the ${fmt$(whole)} gift is left`]);
+      else write(r, -r.cents);
+    }
+    if (last) last.full = total === whole;
   }
+  if (!aside.length) return;
+  const out = new Set(aside.map(x => x[0]));
+  u.refunds = u.refunds.filter(r => !out.has(r));
+  for (const [r, reason] of aside) refundAside(u, r, reason);
+}
+
+function refundAside(u, r, reason) {
+  const a = { sheet: r.sheet, line: r.line, ...(r.part ? { part: r.part } : {}), who: r.who, cents: r.cents, reason };
+  u.aside.push(a); if (u.rowLedger && u.rowLedger.setAside) u.rowLedger.setAside.push(a);
+  if (u.counts) u.counts.aside = (u.counts.aside || 0) + 1;
 }
 
 // FIX-112: the sponsor in the file is the one Steward has, typed another way: matched, never a second organization.
@@ -232,9 +255,7 @@ function refundsWithTheirGift(u, waits) {
   u.refunds = u.refunds.filter(r => !out.has(r));
   for (const r of lost) {
     if (r.amountBack || rows.has(lineKey(r))) continue;
-    const a = { sheet: r.sheet, line: r.line, ...(r.part ? { part: r.part } : {}), who: r.who, cents: r.cents, reason: "a refund of a gift that is set aside" };
-    u.aside.push(a); if (u.rowLedger && u.rowLedger.setAside) u.rowLedger.setAside.push(a);
-    if (u.counts) u.counts.aside = (u.counts.aside || 0) + 1;
+    refundAside(u, r, "a refund of a gift that is set aside");
   }
 }
 
