@@ -10,7 +10,9 @@ name: Battery nightly
 
 on:
   schedule:
-    - cron: '20 8 * * *'   # 03:20 New York (EST), after the staging walk's window closes at 03:15
+    # GitHub started every scheduled job here 5 to 11 hours late from 16 to 28 Dec 2026, so 08:20 UTC meant the middle of
+    # the working day. 00:20 lands between about 12:30 and 6:30 AM in New York. On time, it is 7:20 PM and waits its turn.
+    - cron: '20 0 * * *'
   workflow_dispatch:
     inputs:
       orders:
