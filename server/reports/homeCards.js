@@ -5,6 +5,8 @@
 //
 //   thankYous    the gifts waiting to be thanked (shared/numbers/thankBacklog.js, the one rule the
 //                rail card, the Thank-yous tab and Reports read), oldest first, and the oldest's age
+//   finished     FIX-108: how many of the last 30 days' gifts are thanked, receipted and on the books, and the
+//                first five that aren't, each with its reason and its one step (shared/numbers/finishedGifts.js)
 //   recentGifts  every gift dated in the last 7 days (figureSources `gifts`, the Giving report's
 //                source), newest first, each Thanked, Receipted or To thank by the same rule
 //   major        only when the org has Major Gifts turned on (NAV-2, orgs.nav_layout), and only for an
@@ -191,8 +193,9 @@ function mount(app, deps) {
     const today = deps.orgToday(tz);
     const safe = (p, label) => p.catch(e => { console.error(`[home/cards] ${label}:`, e.message); return null; });
     const since = require("../../routes/crm").reportHooks.thanksSince(orgId);   // the day thank-yous are counted from: one read for the tab and the rows beside it
-    const [ty, rg, mj, ye, rt, cn, td, jobs, facts] = await Promise.all([
+    const [ty, fin, rg, mj, ye, rt, cn, td, jobs, facts] = await Promise.all([
       safe(since.then(d => thankYous(query, orgId, today, d)), "thank-yous"),
+      safe(since.then(d => require("../../shared/numbers/finishedGifts").card(query, orgId, d, req.user.userId)), "finished gifts"),
       safe(since.then(d => recentGifts(query, orgId, today, d)), "recent gifts"),
       majorOn(org && org.nav_layout) && require("../auth/roleRules").hasMajorGifts(req.user) ? safe(major(req, query, orgId, today), "major") : Promise.resolve(null),
       safe(yearEnd(req, query, orgId, today), "year-end"),
@@ -202,7 +205,7 @@ function mount(app, deps) {
       safe(require("../core/bigJobs").bigJobs(query, orgId, { home: req.user.userId }), "jobs"),   // FIX-71: a big import or undo, running or just ended (FIX-84: as she left it)
       require("../core/homeFacts").homeFacts(query, orgId, req.user.userId),   // FIX-71: `pins`, how many answers she pinned
     ]);
-    res.json({ today, thankYous: ty, recentGifts: rg, major: mj, yearEnd: ye, retention: rt, connections: cn, meetings: td, jobs: jobs || [], ...facts });
+    res.json({ today, thankYous: ty, finished: fin, recentGifts: rg, major: mj, yearEnd: ye, retention: rt, connections: cn, meetings: td, jobs: jobs || [], ...facts });
   }));
 }
 

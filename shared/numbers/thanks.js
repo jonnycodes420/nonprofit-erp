@@ -22,13 +22,22 @@
 "use strict";
 const { KEPT } = require("./giftCount");
 
+// SQL: `what` of the receipts `r` that `where` names: the one reading of the table for this file and finishedGifts.js.
+const RECEIPTS = (what, r, where) => `SELECT ${what} FROM receipts ${r} WHERE ${where}`;
+const OF_GIFT = (r, g) => `${r}.org_id = ${g}.org_id AND ${r}.gift_id = ${g}.id AND ${r}.type = 'gift'`;
 // SQL: a receipt (live or voided) was made for gift row `g`.
-const HAS_RECEIPT = (g = "g") =>
-  `EXISTS (SELECT 1 FROM receipts rcpt WHERE rcpt.org_id = ${g}.org_id AND rcpt.gift_id = ${g}.id AND rcpt.type = 'gift')`;
+const HAS_RECEIPT = (g = "g") => `EXISTS (${RECEIPTS("1", "rcpt", OF_GIFT("rcpt", g))})`;
 
+// FIX-108: a gift thanked in an old system, on a day nobody knows, that then got a receipt. The receipt writer leaves this
+// word in `acknowledged_via`, so making the receipt never turns "Thanked" back into "Not thanked yet".
+const OLD_SYSTEM = "old system";
 // SQL: marked acknowledged with no thank-you clock and no receipt behind the mark.
 const LEGACY = (g = "g") =>
-  `(${g}.thanked_at IS NULL AND COALESCE(${g}.acknowledgement_sent, false) AND NOT ${HAS_RECEIPT(g)})`;
+  `(${g}.thanked_at IS NULL AND COALESCE(${g}.acknowledgement_sent, false) AND (NOT ${HAS_RECEIPT(g)} OR ${g}.acknowledged_via = '${OLD_SYSTEM}'))`;
+// SQL SET fragment: a receipt is about to be made for gift row `g`. A gift that is thanked only by its old mark keeps that:
+// the day it was marked, where there is one, else the word above. Run before the receipt's row is written.
+const KEEP_OLD_THANKS_SET = `thanked_at = acknowledgement_sent_at,
+   acknowledged_via = CASE WHEN acknowledgement_sent_at IS NULL THEN '${OLD_SYSTEM}' ELSE acknowledged_via END`;
 
 // SQL: gift row `g` has been thanked.
 const THANKED = (g = "g") => `(${g}.thanked_at IS NOT NULL OR ${LEGACY(g)})`;
@@ -49,8 +58,7 @@ const UNTHANK_SET =
 
 // SQL: the gift's live receipt as { number, sent } (null when none).
 const RECEIPT_JSON = (g = "g") =>
-  `(SELECT json_build_object('number', rl.receipt_number, 'sent', rl.sent_at IS NOT NULL)
-      FROM receipts rl WHERE rl.org_id = ${g}.org_id AND rl.gift_id = ${g}.id AND rl.type = 'gift' AND rl.voided_at IS NULL
+  `(${RECEIPTS("json_build_object('number', rl.receipt_number, 'sent', rl.sent_at IS NOT NULL)", "rl", `${OF_GIFT("rl", g)} AND rl.voided_at IS NULL`)}
      ORDER BY rl.created_at DESC LIMIT 1)`;
 
 // ATLAS-9: one person's gifts waiting for a thank-you, newest first, as the profile's
@@ -82,4 +90,4 @@ async function namedOf(query, orgId, draft) {
   return left.length ? all.filter(id => left.includes(id)) : all;
 }
 
-module.exports = { ANY_AWAITING, THANKED_SINCE, thankedOf, namedOf, THANKED_OR_AWAITING, awaitingFor, AWAITING, THANKED, THANKED_AT, LEGACY, HAS_RECEIPT, UNTHANK_SET, RECEIPT_JSON };
+module.exports = { RECEIPTS, OF_GIFT, KEEP_OLD_THANKS_SET, ANY_AWAITING, THANKED_SINCE, thankedOf, namedOf, THANKED_OR_AWAITING, awaitingFor, AWAITING, THANKED, THANKED_AT, LEGACY, HAS_RECEIPT, UNTHANK_SET, RECEIPT_JSON };

@@ -41,6 +41,7 @@ const QUERY_KEYS = [
   ["templateId", "template"], "back",
   // COMMS-4: a starter to open in the email editor, the giving page a look is for, and the chip on Everything.
   ["startKey", "start"], "page", "kind",
+  "deposit",   // FIX-108: Finance's Post to the books, open at one deposit
 ].map(k => (Array.isArray(k) ? k : [k, k]));
 
 export function donorHref(id) {

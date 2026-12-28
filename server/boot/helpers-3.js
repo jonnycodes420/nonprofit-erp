@@ -189,6 +189,9 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
 
   const pdfBuffer = await renderReceiptPdf(snapshot);
   const id = newId("rcpt");
+  // FIX-108: a gift thanked only by an old system's mark stays thanked once it has a receipt (shared/numbers/thanks.js).
+  const TH = require("../../shared/numbers/thanks");
+  await run(`UPDATE gifts g SET ${TH.KEEP_OLD_THANKS_SET} WHERE g.id=? AND g.org_id=? AND ${TH.LEGACY("g")}`, [gift.id, org.id]);
   await run(
     `INSERT INTO receipts (id, org_id, donor_id, gift_id, type, receipt_number, amount, deductible_amount, snapshot, pdf_data, created_by, created_by_name)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,

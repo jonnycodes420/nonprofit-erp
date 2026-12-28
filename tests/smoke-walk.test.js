@@ -1229,6 +1229,7 @@ async function homeSaysNothingWrong(browser) {
       page.on("dialog", d => { trouble.push("a browser dialog: " + d.message().slice(0, 80)); d.dismiss().catch(() => {}); });
       await page.goto(APP + "/app/dashboard", { waitUntil: "networkidle", timeout: 45000 }).catch(e => trouble.push("goto: " + e.message.slice(0, 80)));
       await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 15000 }).catch(() => trouble.push("the rail never drew"));
+      await page.waitForSelector('[data-testid="finished-head"]', { timeout: 15000 }).catch(() => trouble.push("the finished gifts card never drew"));   // FIX-108
       await page.waitForTimeout(400);
       const r = await page.evaluate(() => {
         const roots = [...document.querySelectorAll(".no-caps")].filter(n => !n.parentElement || !n.parentElement.closest(".no-caps"));

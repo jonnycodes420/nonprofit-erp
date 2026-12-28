@@ -15,7 +15,7 @@ module.exports = function sourceModules({ FigureParamError, query }) {
     require("../volunteers/volunteerSources")(), require("../donors/givesThroughSources")(),   // VOL-3: the Volunteers header cards open their rows; NUMBERS-8: Gives through
     require("../outreach/audienceSources")({ FigureParamError, query }),   // COMMS-3: Audience's reach bar and cards
     require("../outreach/campaignAudienceSource")({ FigureParamError }),   // DONOR-3: the email editor's Who it goes to
-    require("../outreach/thanksSources")(),   // NUMBERS-10 item 2: the gifts older than the thank-you window
+    require("../outreach/thanksSources")({ query }),   // NUMBERS-10 item 2: the gifts older than the thank-you window
     require("../majorGifts/plannedSources")(),   // HOME-7: Home's Planned giving card, the people who hold a bequest
     require("../finance/xeroSources")(),   // CONNECT-5: the gifts waiting to go to Xero
     require("../imports/migrations/sources")({ query }),   // MIGRATE-1: the verification sheet
