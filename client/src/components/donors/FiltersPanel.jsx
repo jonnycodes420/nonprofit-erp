@@ -79,7 +79,7 @@ export default function FiltersPanel({ LF, setLF, where, setup, team, userId, to
         {orJoin && <span data-testid="filter-any-note" style={{ fontSize: 13, color: T.ink2, flex: "1 1 200px" }}>{ANY_WORDS}</span>}
       </div>}
       <div style={{ borderTop: "1px solid " + T.hair, paddingTop: 15, display: "flex", justifyContent: "flex-end", gap: 10 }}>
-        <button type="button" data-testid="filters-clear" disabled={!anyFilter} onClick={() => { reset(); if (onClearAll) onClearAll(); }}   /* TRUST-3 item 6: the panel closes with the filters */
+        <button type="button" data-testid="filters-clear" disabled={!anyFilter} title={anyFilter ? undefined : "No filter is on"} onClick={() => { reset(); if (onClearAll) onClearAll(); }}   /* TRUST-3 item 6: the panel closes with the filters */
           style={{ ...BTN, opacity: anyFilter ? 1 : 0.5 }}>Clear</button>
         <button type="button" data-testid="filters-show" aria-live="polite" onClick={onClose} style={{ ...BTN, background: T.greenDk, border: "none", color: T.onFill }}>{showWords}</button>
       </div>

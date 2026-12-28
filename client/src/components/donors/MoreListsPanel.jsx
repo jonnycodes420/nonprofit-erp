@@ -22,13 +22,13 @@ function Arrange({ tabs, pins, save, views, err }) {
       {tabs.map((t, i) => (
         <div key={t.key} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 600, color: T.ink }}>
           <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{t.label}</span>
-          <button type="button" aria-label={`Move ${t.label} left`} disabled={i === 0} onClick={() => move(i, -1)} style={{ ...small, opacity: i === 0 ? 0.4 : 1 }}>◀</button>
-          <button type="button" aria-label={`Move ${t.label} right`} disabled={i === tabs.length - 1} onClick={() => move(i, 1)} style={{ ...small, opacity: i === tabs.length - 1 ? 0.4 : 1 }}>▶</button>
-          <button type="button" data-testid="donor-tab-unpin" aria-label={`Take ${t.label} off the tabs`} disabled={tabs.length < 2} onClick={() => save(tabs.map(x => x.key).filter(k => k !== t.key))} style={{ ...small, opacity: tabs.length < 2 ? 0.4 : 1 }}>×</button>
+          <button type="button" aria-label={`Move ${t.label} left`} disabled={i === 0} title={i === 0 ? "This tab is already first" : undefined} onClick={() => move(i, -1)} style={{ ...small, opacity: i === 0 ? 0.4 : 1 }}>◀</button>
+          <button type="button" aria-label={`Move ${t.label} right`} disabled={i === tabs.length - 1} title={i === tabs.length - 1 ? "This tab is already last" : undefined} onClick={() => move(i, 1)} style={{ ...small, opacity: i === tabs.length - 1 ? 0.4 : 1 }}>▶</button>
+          <button type="button" data-testid="donor-tab-unpin" aria-label={`Take ${t.label} off the tabs`} disabled={tabs.length < 2} title={tabs.length < 2 ? "Keep at least one tab" : undefined} onClick={() => save(tabs.map(x => x.key).filter(k => k !== t.key))} style={{ ...small, opacity: tabs.length < 2 ? 0.4 : 1 }}>×</button>
         </div>
       ))}
       {add.length > 0 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
-        {add.map(x => <button key={x.k} type="button" data-testid={x.view ? "donor-tab-pin" : "donor-tab-add"} data-tab-key={x.k} disabled={full} aria-label={`Show ${x.label} as a tab`} onClick={() => save([...pins, x.k])} style={{ ...small, opacity: full ? 0.5 : 1, maxWidth: "100%", height: "auto", minHeight: 32, overflowWrap: "anywhere" }}>+ {x.label}</button>)}
+        {add.map(x => <button key={x.k} type="button" data-testid={x.view ? "donor-tab-pin" : "donor-tab-add"} data-tab-key={x.k} disabled={full} title={full ? "Twelve tabs is the most" : undefined} aria-label={`Show ${x.label} as a tab`} onClick={() => save([...pins, x.k])} style={{ ...small, opacity: full ? 0.5 : 1, maxWidth: "100%", height: "auto", minHeight: 32, overflowWrap: "anywhere" }}>+ {x.label}</button>)}
       </div>}
       {full && add.length > 0 && <div style={{ fontSize: 13, color: T.ink3 }}>Twelve tabs is the most. Take one off to add another.</div>}
       {err && <div role="alert" style={{ fontSize: 13, color: T.ink }}>{err}</div>}

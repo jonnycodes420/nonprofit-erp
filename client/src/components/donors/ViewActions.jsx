@@ -37,7 +37,7 @@ export function ViewActions({ views, activeId, edited, onSave, onUpdate, onDelet
     <span style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", ...(menu ? { padding: "9px 0", borderBottom: "1px solid " + T.hair } : {}) }}>
       <input autoFocus data-testid={id("name")} value={name} maxLength={80} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === "Enter") save(); if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setNaming(false); } }}
         placeholder="Major donors, Lexington" aria-label="Name this view" style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, height: 36, padding: "0 12px", color: T.ink, fontSize: 14, fontFamily: "inherit", boxSizing: "border-box", flex: "1 1 160px", minWidth: 0 }} />
-      <button type="button" data-testid={id("save")} onClick={save} disabled={!name.trim() || busy} style={{ ...BTN, height: 36, background: T.greenDk, border: "none", color: T.onFill, opacity: name.trim() ? 1 : 0.55 }}>Save view</button>
+      <button type="button" data-testid={id("save")} onClick={save} disabled={!name.trim() || busy} title={name.trim() ? undefined : "Give the view a name first"} style={{ ...BTN, height: 36, background: T.greenDk, border: "none", color: T.onFill, opacity: name.trim() ? 1 : 0.55 }}>Save view</button>
       <button type="button" onClick={() => { setNaming(false); setName(""); setMsg(""); }} style={{ ...LINK, color: T.ink2 }}>Cancel</button>
       {msg && <span role="alert" style={{ fontSize: 13, color: T.ink, flexBasis: "100%" }}>{msg}</span>}
     </span>
