@@ -14,14 +14,18 @@
 //
 // HOW IT GOES RED (each planted and seen red, 19 Dec): §1 drop trg_person_changed; §2 put a statement per person back in
 // server/core/importPeople.js; §3 is its own plant. On main all three fail: there is no line, no card and no check.
+// §4 pressed (28 Dec): on main the bell stays open over a pressed line, on the gift's own page and while a page loads (red, 2).
 // §4 (FIX-77, 21 Dec): on main the bell has no gift, refund, card or import line and /me/bell-prefs is a 404 (red, 9 of 9);
 // planted, each red: bell.js reading prefs as all on (the switch), and bellMoney.js without its floor (the $50 gift).
 "use strict";
 const bcrypt = require("bcryptjs");
 const { testNow } = require("./clock");
-const { ok, summary, login, api, q, closeDb, civilToday } = require("./helpers");
+const { ok, summary, login, api, q, closeDb, civilToday, browserLegOrSkip } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const ORG = "org_fix71", NEXT = "org_fix71_next", PASSWORD = "fixseventyone123";
+const path = require("path"), fs = require("fs");
+const APP = process.env.APP_URL || "http://localhost:4173";
+const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, ms = 60000) => { for (const end = testNow() + ms; testNow() < end; await sleep(250)) { const r = await f(); if (r) return r; } return null; };
 
@@ -159,6 +163,42 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   ok("§4 FIX-118: a waiting suggestion opens itself, not Tasks", sug.waits === true && sug.opens === "vm_f118", sug);
   const [mailed] = await q(`SELECT (SELECT COUNT(*) FROM notification_sends WHERE org_id=$1)::int + (SELECT COUNT(*) FROM notification_failures WHERE org_id=$1)::int AS n`, [BELL]);
   ok("§4 nothing is emailed for any of it", mailed.n === 0, mailed);
+
+  // PRESSED: a gift's line opens the gift by loading its address. Pressed while she was already on that gift, it did nothing
+  // at all (smoke-walk's "every control answers a click", PRs 987 and 988); on a slow connection the bell stayed open,
+  // unchanged, until the page came. The page is held back here for the second.
+  const noWeb = !fs.existsSync(path.join(__dirname, "..", "client", "dist", "index.html")) ? "no client dist" : (() => { try { require(PW); return null; } catch { return "playwright not installed"; } })();
+  if (!browserLegOrSkip(noWeb, "(browser leg)")) {
+    const browser = await require(PW).chromium.launch();
+    try {
+      const me = (await api("POST", "/auth/login", null, { email: `${BELL}.two@test.local`, password: PASSWORD })).body;
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+      await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); }, [me.token, JSON.stringify(me.user), JSON.stringify(me.org)]);
+      const page = await ctx.newPage();
+      await page.goto(`${APP}/app/calendar`, { waitUntil: "networkidle", timeout: 60000 });
+      let letGo; const held = new Promise(r => { letGo = r; }); let asked = 0;
+      await page.route(u => u.pathname.startsWith("/donors/"), async r => { if (r.request().resourceType() === "document") { asked++; await held; } await r.continue().catch(() => {}); });
+      await page.locator('[data-testid="atlas-bell"]:visible').first().click();
+      const list = page.locator('[data-testid="atlas-bell-list"]'); await list.waitFor({ timeout: 20000 });
+      // The page says when the bell has gone: Playwright's own reads wait for the page that is on its way.
+      let shut = false; page.on("console", m => { if (m.text() === "bell shut") shut = true; });
+      const watch = () => page.evaluate(() => { new MutationObserver((_, o) => { if (!document.querySelector('[data-testid="atlas-bell-list"]')) { o.disconnect(); console.log("bell shut"); } }).observe(document.body, { childList: true, subtree: true }); });
+      const line = list.locator('[data-testid="atlas-bell-item"][data-kind="gift"] [data-testid="atlas-bell-open"]').first();
+      await watch();
+      await line.click({ timeout: 20000, noWaitAfter: true });
+      for (let i = 0; i < 20 && !(shut && asked); i++) await sleep(100);
+      const still = new URL(page.url()).pathname;
+      ok("§4 a pressed line closes the bell at once, while the gift's page is still on its way", shut && asked === 1 && still === "/app/calendar", { shut, asked, still });
+      letGo();
+      const there = await page.waitForURL(u => /^\/donors\//.test(u.pathname) && /^#gift-/.test(u.hash), { timeout: 30000 }).then(() => true).catch(() => false);
+      ok("§4 … and the gift opens", there, page.url());
+      const at = page.url(); await page.waitForLoadState("networkidle").catch(() => {});
+      await page.locator('[data-testid="atlas-bell"]:visible').first().click(); await list.waitFor({ timeout: 20000 });
+      shut = false; await watch(); await line.click({ timeout: 20000 });
+      for (let i = 0; i < 20 && !shut; i++) await sleep(100);
+      ok("§4 pressed again while she is on that gift, the line still answers: the bell closes over it", there && shut && page.url() === at, { shut, at, url: page.url() });
+    } finally { await browser.close(); }
+  }
 
   // ── §2 A BIG JOB ────────────────────────────────────────────────────────
   const N = 10400, P = 400, HERE = 300;
