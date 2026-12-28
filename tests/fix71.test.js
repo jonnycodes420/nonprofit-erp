@@ -24,6 +24,7 @@ const { ok, summary, login, api, q, closeDb, civilToday, browserLegOrSkip } = re
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const ORG = "org_fix71", NEXT = "org_fix71_next", PASSWORD = "fixseventyone123";
 const path = require("path"), fs = require("fs");
+const { DIST } = require("./lib/dist");
 const APP = process.env.APP_URL || "http://localhost:4173";
 const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright");
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -167,7 +168,7 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   // PRESSED: a gift's line opens the gift by loading its address. Pressed while she was already on that gift, it did nothing
   // at all (smoke-walk's "every control answers a click", PRs 987 and 988); on a slow connection the bell stayed open,
   // unchanged, until the page came. The page is held back here for the second.
-  const noWeb = !fs.existsSync(path.join(__dirname, "..", "client", "dist", "index.html")) ? "no client dist" : (() => { try { require(PW); return null; } catch { return "playwright not installed"; } })();
+  const noWeb = !fs.existsSync(path.join(DIST, "index.html")) ? "no client dist" : (() => { try { require(PW); return null; } catch { return "playwright not installed"; } })();
   if (!browserLegOrSkip(noWeb, "(browser leg)")) {
     const browser = await require(PW).chromium.launch();
     try {
