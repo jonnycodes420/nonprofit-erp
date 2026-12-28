@@ -12,6 +12,7 @@ const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch"); 
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
+const YES = require("./campaignYes");   // FIX-135: whose yes sends a campaign
 
 const routers = {
   r0: express.Router(),
@@ -25,7 +26,7 @@ const {
   orgSendingIdentity, orgTime, orgToday, orgTz, orgTzName, pruneCampaignAssets, query,
   recordAssetPointerHistory, requireAdmin, requireAuth, resend,
   resolveOrgBrandTheme, resolveSegmentSpec, run, runCampaignSend, trashRow, unsubscribeEmailFooterHtml, uuid,
-  wrap,
+  wrap, queryTx, runTx, withTransaction,
 } = ctx;
 let PT = null;
 PT_READY.then(m => { PT = m; });
@@ -279,30 +280,37 @@ app.post("/campaigns/:id/preview", requireAuth, wrap(async (req, res) => {
   });
 }));
 
+const { EDITABLE, YES_GONE } = YES;
+
 // POLISH-3 · BACK TO CAMPAIGN. A campaign keeps its own copy of the template's
 // blocks (so a scheduled send sends what it holds). When she opened the
 // template from this campaign to change its words, coming back takes the
 // template's words into the campaign. Only a campaign that has not gone; an
-// approval covers the words approved, exactly as an edit through PUT does.
+// yes covers the words it was given for, exactly as an edit through PUT does (FIX-135).
 app.post("/campaigns/:id/take-template", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [c] = await query("SELECT * FROM campaigns WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!c) return res.status(404).json({ error: "Campaign not found" });
   if (!c.template_id || !emailCompose.hasBlocks(c)) return res.status(400).json({ error: "not_from_template" });
-  if (!["draft", "scheduled", "awaiting_approval"].includes(c.status)) return res.status(409).json({ error: "already_sent", sentence: "This campaign has gone, so its words stay as they were sent." });
+  if (!EDITABLE.includes(c.status)) return res.status(409).json({ error: "already_sent", sentence: "This campaign has gone, so its words stay as they were sent." });
   const t = await emailCompose.templateFor(orgId, c.template_id);
   if (!t) return res.status(404).json({ error: "template_not_found" });
   const blocks = emailCompose.toArray(t.blocks);
-  const same = JSON.stringify(blocks) === JSON.stringify(emailCompose.toArray(c.email_blocks))
-    && (t.subject || "") === (c.subject || "") && (t.preheader || "") === (c.preheader || "");
-  if (!same) {
-    const [meRole] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
-    const reapprove = !!c.approved_at && !(meRole && meRole.role === "admin");
-    await run(`UPDATE campaigns SET email_blocks=?::jsonb, subject=?, preheader=?, updated_at=NOW()${reapprove ? ", status='awaiting_approval', approved_at=NULL, approved_by=NULL, approved_by_name=NULL" : ""} WHERE id=? AND org_id=?`,
-      [JSON.stringify(blocks), t.subject || "", t.preheader || "", c.id, orgId]);
-  }
+  const admin = await YES.isAdminHere(req);
+  // FIX-135: read and written under one lock, so the yes is asked about the campaign as it stands.
+  const took = await withTransaction(async client => {
+    const [now] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [c.id, orgId]);
+    if (!now || !EDITABLE.includes(now.status)) return "gone";
+    const after = { ...now, email_blocks: blocks, subject: t.subject || "", preheader: t.preheader || "" };
+    if (!YES.changed(now, after)) return "same";
+    const next = YES.statusFor({ act: "save", admin, was: now, wants: now.status, at: now.scheduled_at, changed: true });
+    await runTx(client, `UPDATE campaigns SET email_blocks=?::jsonb, subject=?, preheader=?, status=?, updated_at=NOW()${next.yesGone ? YES_GONE : ""} WHERE id=? AND org_id=?`,
+      [JSON.stringify(blocks), after.subject, after.preheader, next.status, c.id, orgId]);
+    return "changed";
+  });
+  if (took === "gone") return res.status(409).json({ error: "already_sent", sentence: "This campaign has gone, so its words stay as they were sent." });
   const [row] = await query("SELECT * FROM campaigns WHERE id=?", [c.id]);
-  res.json({ campaign: row, changed: !same });
+  res.json({ campaign: row, changed: took === "changed" });
 }));
 
 // SEND ME A TEST — one copy, to the person pressing the button, under whatever
@@ -383,7 +391,7 @@ app.post("/campaigns/:id/test", requireAuth, checkWriteAccess, wrap(async (req, 
 // ── EMAIL-1 · WAITING FOR APPROVAL ────────────────────────────────────────
 // Somebody writes a campaign and asks an admin to approve it. While it waits
 // its status is `awaiting_approval`, which the scheduler never picks up (it
-// reads status='scheduled' only). Approving stamps who and when and makes it
+// reads status='scheduled' only). FIX-135: whose yes schedules is campaignYes.js. Approving stamps who and when and makes it
 // `scheduled`; with no send time it waits as an approved draft. Undo is
 // /unapprove, back to waiting.
 async function campaignForApproval(req, res) {
@@ -394,14 +402,16 @@ async function campaignForApproval(req, res) {
 
 app.post("/campaigns/:id/request-approval", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const c = await campaignForApproval(req, res); if (!c) return;
-  if (!["draft", "scheduled"].includes(c.status)) {
+  // FIX-135: the editor saves first, and saving a change to a scheduled one already sends it back
+  // to waiting. Asking then is the same ask, never a refusal.
+  if (!EDITABLE.includes(c.status)) {
     return res.status(400).json({ error: "not_a_draft", message: "Only a draft or a scheduled campaign can be sent for approval." });
   }
   const pre = await emailCompose.campaignPreflight(c, req.user.orgId);
   if (!pre.ok) return res.status(400).json({ error: "email_not_ready", message: pre.message, problems: pre.problems });
   await run(
     `UPDATE campaigns SET status='awaiting_approval', approved_at=NULL, approved_by=NULL, approved_by_name=NULL, updated_at=NOW()
-      WHERE id=? AND org_id=? AND status IN ('draft','scheduled')`, [c.id, req.user.orgId]);
+      WHERE id=? AND org_id=? AND status IN ('draft','scheduled','awaiting_approval')`, [c.id, req.user.orgId]);
   req.audit.entity("campaign", c.id, c.name);
   req.audit.action("asked for approval");
   res.json({ ok: true, status: "awaiting_approval", previousStatus: c.status,
@@ -413,8 +423,7 @@ app.post("/campaigns/:id/request-approval", requireAuth, checkWriteAccess, wrap(
 app.post("/campaigns/:id/withdraw-approval", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const c = await campaignForApproval(req, res); if (!c) return;
   if (c.status !== "awaiting_approval") return res.status(400).json({ error: "not_waiting", message: "That campaign is not waiting for approval." });
-  const [me] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
-  const back = req.body && req.body.status === "scheduled" && me && me.role === "admin" && c.scheduled_at ? "scheduled" : "draft";
+  const back = YES.statusFor({ act: "withdraw", admin: await YES.isAdminHere(req), was: c, wants: req.body && req.body.status, at: c.scheduled_at }).status;
   await run("UPDATE campaigns SET status=?, updated_at=NOW() WHERE id=? AND org_id=? AND status='awaiting_approval'",
     [back, c.id, req.user.orgId]);
   res.json({ ok: true, status: back, sentence: back === "draft" ? "Back to a draft." : "Back to scheduled." });
@@ -425,7 +434,7 @@ app.post("/campaigns/:id/approve", requireAuth, requireAdmin, checkWriteAccess, 
   if (c.status !== "awaiting_approval") return res.status(400).json({ error: "not_waiting", message: "That campaign is not waiting for approval." });
   const pre = await emailCompose.campaignPreflight(c, req.user.orgId);
   if (!pre.ok) return res.status(400).json({ error: "email_not_ready", message: pre.message, problems: pre.problems });
-  const nextStatus = c.scheduled_at ? "scheduled" : "draft";
+  const nextStatus = YES.statusFor({ act: "approve", admin: await YES.isAdminHere(req), was: c, at: c.scheduled_at }).status;
   const who = actor(req);
   const [me] = await query("SELECT name FROM users WHERE id=? AND org_id=?", [req.user.userId, req.user.orgId]);
   await run(
@@ -637,13 +646,15 @@ app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     blocks = v.blocks;
   }
 
+  // FIX-135: only an admin's save schedules. Anyone else's new campaign is a draft that keeps its time.
+  const at = await scheduledInstant(req.user.orgId, scheduledAt);
+  const { status } = YES.statusFor({ act: "create", admin: await YES.isAdminHere(req), wants: req.body.status, at });
   const id = newId("cmp");
   await run(
     `INSERT INTO campaigns (id,org_id,name,type,subject,body,status,segment,scheduled_at,recipient_count,open_count,created_by,created_by_name)
      VALUES (?,?,?,?,?,?,?,?,?,0,0,?,?)`,
     [id, req.user.orgId, name, type || "appeal", subject || "", body || "",
-     scheduledAt ? "scheduled" : "draft", JSON.stringify(segment || {}),
-     await scheduledInstant(req.user.orgId, scheduledAt), actor(req).id, actor(req).name]
+     status, JSON.stringify(segment || {}), at, actor(req).id, actor(req).name]
   );
   if (blocks) await run("UPDATE campaigns SET email_blocks=?::jsonb, preheader=? WHERE id=? AND org_id=?",
     [JSON.stringify(blocks), String(req.body.preheader || "").slice(0, 300), id, req.user.orgId]);
@@ -651,9 +662,6 @@ app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const rows = await query("SELECT * FROM campaigns WHERE id = ?", [id]);
   res.status(201).json(rows[0]);
 }));
-
-// FIX-125: her answer to "Does this email ask for money?", as saved on the campaign's segment.
-const askAnswer = seg => { try { return JSON.stringify((typeof seg === "string" ? JSON.parse(seg || "{}") : seg || {}).asks || null); } catch { return "null"; } };
 
 app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { name, type, subject, body, segment, status, scheduledAt } = req.body;
@@ -664,7 +672,7 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
     [req.params.id, req.user.orgId]
   );
   if (!existing.length) return res.status(404).json({ error: "Campaign not found" });
-  if (!["draft", "scheduled", "awaiting_approval"].includes(existing[0].status))
+  if (!EDITABLE.includes(existing[0].status))
     return res.status(400).json({ error: "Only draft, scheduled or waiting campaigns can be edited" });
   if (scheduledAt && status === "scheduled" && await pastSchedule(req.user.orgId, scheduledAt))
     return res.status(400).json({ error: "schedule_in_past", sentence: "That time has already gone. Pick a time from now on, or leave it empty and send it yourself." });
@@ -677,45 +685,33 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
     newBlocks = v.blocks;
   }
 
-  // EMAIL-1 — AN APPROVAL COVERS THE WORDS THAT WERE APPROVED. A campaign that
-  // is waiting stays waiting whatever status the composer sends, and one that
-  // was approved goes back to waiting when somebody who is not an admin
-  // changes it. An admin's own edit needs nobody's approval.
-  const ex = existing[0];
-  const [meRole] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
-  const isAdminEditor = !!(meRole && meRole.role === "admin");
-  const wordsChanged = (subject || "") !== (ex.subject || "") || (body || "") !== (ex.body || "")
-    || req.body.emailBlocks !== undefined || askAnswer(segment) !== askAnswer(ex.segment);   // FIX-125: "it isn't an ask" is hers to approve too
-  let nextStatus = status || "draft";
-  let clearApproval = false;
-  if (ex.status === "awaiting_approval" && !(isAdminEditor && nextStatus === "draft")) nextStatus = "awaiting_approval";
-  if (ex.approved_at && !isAdminEditor && wordsChanged) { nextStatus = "awaiting_approval"; clearApproval = true; }
-  if (nextStatus !== "awaiting_approval" && !["draft", "scheduled"].includes(nextStatus)) nextStatus = "draft";
-
-  await run(
-    `UPDATE campaigns SET name=?,type=?,subject=?,body=?,segment=?,status=?,scheduled_at=?,updated_at=NOW()
-     WHERE id=? AND org_id=?`,
-    [name, type || "appeal", subject || "", body || "",
-     JSON.stringify(segment || {}), nextStatus,
-     await scheduledInstant(req.user.orgId, scheduledAt),
-     req.params.id, req.user.orgId]
-  );
-  if (clearApproval) {
-    await run("UPDATE campaigns SET approved_at=NULL, approved_by=NULL, approved_by_name=NULL WHERE id=? AND org_id=?",
-      [req.params.id, req.user.orgId]);
-  }
-  // A template campaign's words are its blocks. `emailBlocks: null` lets it go
-  // and the campaign becomes an ordinary one whose words are `body`; a preheader
-  // edit rides along.
-  if (req.body.emailBlocks === null) {
-    await run("UPDATE campaigns SET email_blocks=NULL, template_id=NULL WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
-  }
-  // EDITOR-1: the editor's blocks are the campaign's own words (it keeps its
-  // own copy, as a template campaign always has).
-  if (newBlocks) await run("UPDATE campaigns SET email_blocks=?::jsonb WHERE id=? AND org_id=?", [JSON.stringify(newBlocks), req.params.id, req.user.orgId]);
-  if (typeof req.body.preheader === "string") {
-    await run("UPDATE campaigns SET preheader=? WHERE id=? AND org_id=?", [req.body.preheader.slice(0, 300), req.params.id, req.user.orgId]);
-  }
+  // FIX-135 — A YES COVERS THE WORDS, WHO IT GOES TO, AND WHEN. A campaign that is waiting stays
+  // waiting whatever status the composer sends; one that was approved or scheduled waits again when
+  // somebody who is not an admin changes any of the three (campaignYes.js). An admin's own edit
+  // needs nobody's yes. One lock and one UPDATE: the scheduler never meets half a save, and two
+  // saves at once are each compared with what is really there.
+  const admin = await YES.isAdminHere(req);
+  const at = await scheduledInstant(req.user.orgId, scheduledAt);
+  const saved = await withTransaction(async client => {
+    const [was] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [req.params.id, req.user.orgId]);
+    if (!was || !EDITABLE.includes(was.status)) return false;
+    // A template campaign's words are its blocks. `emailBlocks: null` lets it go
+    // and the campaign becomes an ordinary one whose words are `body`; a preheader
+    // edit rides along. EDITOR-1: the editor's blocks are the campaign's own copy.
+    const letGo = req.body.emailBlocks === null;
+    const after = { ...was, name, type: type || "appeal", subject: subject || "", body: body || "", segment: JSON.stringify(segment || {}), scheduled_at: at,
+      email_blocks: letGo ? null : newBlocks || was.email_blocks, template_id: letGo ? null : was.template_id,
+      preheader: typeof req.body.preheader === "string" ? req.body.preheader.slice(0, 300) : was.preheader };
+    const resaved = newBlocks && was.email_blocks ? (await campaignBlocksFrom(was.email_blocks)).blocks : null;
+    const next = YES.statusFor({ act: "save", admin, was, wants: status, at, changed: YES.changed(was, after, { bodyIsCopy: !!newBlocks, resaved }) });
+    await runTx(client,
+      `UPDATE campaigns SET name=?,type=?,subject=?,body=?,segment=?,status=?,scheduled_at=?,email_blocks=?::jsonb,template_id=?,preheader=?,updated_at=NOW()${next.yesGone ? YES_GONE : ""}
+       WHERE id=? AND org_id=?`,
+      [after.name, after.type, after.subject, after.body, after.segment, next.status, at,
+       after.email_blocks == null ? null : JSON.stringify(after.email_blocks), after.template_id, after.preheader, req.params.id, req.user.orgId]);
+    return true;
+  });
+  if (!saved) return res.status(400).json({ error: "Only draft, scheduled or waiting campaigns can be edited" });
   await markStarterReviewed(req, req.body.starterKey, body, req.params.id).catch(e => console.error("[campaigns] starter review:", e.message));
   const rows = await query("SELECT * FROM campaigns WHERE id = ?", [req.params.id]);
   res.json(rows[0]);

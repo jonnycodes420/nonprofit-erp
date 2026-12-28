@@ -28,6 +28,11 @@ const CONTEXT = "invariants/approved";
 const decisionToken = () => process.env.OPS_INVARIANTS_TOKEN || process.env.OPS_SHIP_TOKEN || "";
 const approverEmail = (env = process.env) => [env.OPS_APPROVER_EMAIL, env.FOUNDER_EMAIL].map(v => String(v || "").trim().toLowerCase()).find(Boolean) || "";
 
+// FIX-128 item 4: which setting to change, by name. Never its value, whole or in part.
+const notApprover = (env = process.env) => String(env.OPS_APPROVER_EMAIL || "").trim()
+  ? "Your sign-in email doesn't match OPS_APPROVER_EMAIL, the Railway setting that says who approves. Sign in with that account, or change the setting to the email you use here."
+  : "OPS_APPROVER_EMAIL isn't set, so FOUNDER_EMAIL decides who approves, and your sign-in email doesn't match it. Set OPS_APPROVER_EMAIL in Railway to the email you use here.";
+
 let _table = null;
 function ensureTable(run) {
   if (!_table) _table = run(`CREATE TABLE IF NOT EXISTS invariant_decisions (id TEXT PRIMARY KEY, pr INTEGER NOT NULL, sha TEXT NOT NULL,
@@ -60,7 +65,7 @@ async function mayDecide(query, req) {
   const approver = approverEmail();
   if (!approver) return { ok: false, why: "OPS_APPROVER_EMAIL is not set on this service (nor FOUNDER_EMAIL), so nobody can approve a sentence (docs/needs-jonathan/GATE-1.md)." };
   const [u] = await query("SELECT email FROM users WHERE id = ?", [req.user.userId]);
-  if (!u || String(u.email || "").trim().toLowerCase() !== approver) return { ok: false, why: "Only Jonathan's own account approves or declines a sentence." };
+  if (!u || String(u.email || "").trim().toLowerCase() !== approver) return { ok: false, why: notApprover() };
   if (!decisionToken()) return { ok: false, why: "OPS_SHIP_TOKEN (or OPS_INVARIANTS_TOKEN) is not set, so the decision can't reach GitHub (docs/needs-jonathan/GATE-1.md)." };
   return { ok: true, why: null };
 }

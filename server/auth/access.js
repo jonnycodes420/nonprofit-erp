@@ -68,4 +68,11 @@ async function viewerRefusalFor(req) {
   return V.viewerRefusal(req.method, path, { exportsOff });
 }
 
-module.exports = { viewOnly, membershipFor, liveRoleIn, orgsFor, isCustomerOrg, viewerRefusalFor, NO_REASON_KINDS };
+// FIX-135: is this person an admin of the organization they are working in? The question requireAdmin asks: the role in
+// this org, never the home org's, and a support session acts as one.
+async function isAdminHere(req) {
+  if (req.user && req.user.support) return true;
+  return await liveRoleIn(req.user.userId, req.user.orgId) === "admin";
+}
+
+module.exports = { viewOnly, membershipFor, liveRoleIn, isAdminHere, orgsFor, isCustomerOrg, viewerRefusalFor, NO_REASON_KINDS };

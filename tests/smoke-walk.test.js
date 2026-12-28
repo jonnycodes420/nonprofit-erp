@@ -13,6 +13,11 @@
 //   3. a 5xx from anything the page fetched;
 //   4. a console error, including an uncaught exception or a failed request.
 //
+// FIX-128: and one the screen can't show. The server was refused a statement for
+// a column that doesn't exist while the walk was on, even if the code that asked
+// caught it and drew "nothing found". Planted: Setup's old count of Stripe's gifts
+// (gifts.source) put back; red on step 2 with the statement named.
+//
 // SECURE-2 item 5: and a fifth, on EVERY page any leg opens (giving pages,
 // the donor portal and the marketing site included): a Content-Security-
 // Policy violation. The preview serves vercel.json's policy, so a script the
@@ -1451,6 +1456,14 @@ async function donorScreensSayNothingWrong(browser) {
   once("logged in to the demo", true);
   const auth = login.body;
 
+  // FIX-128: what this server had already been refused before the walk; anything refused again or for the first time is the walk's.
+  const refused = async () => { const r = await api("GET", "/test/missing-columns", auth.token); return r.status === 200 ? new Map(r.body.statements.map(s => [s.line, s.times])) : null; };
+  const refusedBefore = await refused();
+  const noMissingColumn = async () => {
+    const now = await refused(), mine = now && refusedBefore ? [...now].filter(([line, times]) => times > (refusedBefore.get(line) || 0)).map(([line]) => line) : ["GET /test/missing-columns did not answer"];
+    once("§fix128 the database was asked for no column that doesn't exist while the walk was on", mine.length === 0, mine.slice(0, 5));
+  };
+
   if (!process.env.SMOKE_PRODUCT && runs("tabs")) await groupsAreQuick();
 
   const donors = await api("GET", "/donors?limit=3", auth.token);
@@ -1587,7 +1600,7 @@ async function donorScreensSayNothingWrong(browser) {
 
   // Two ids can share one nav entry (workflows deep-links into Agent), so the
   // walk visits each LABEL once (`want`, above).
-  const seen = []; if (process.env.SMOKE_PRODUCT) { await require("./lib/smokeProduct").walkProduct(process.env.SMOKE_PRODUCT, { browser, page, auth, api, ok, look, legs: { ...LEGS, emailEditorEverywhere }, want, csp, APP, password: DEMO.password }); await browser.close(); await closeDb(); return summary("smoke-walk"); }   // LANES-1: a product lane walks its own screens
+  const seen = []; if (process.env.SMOKE_PRODUCT) { await require("./lib/smokeProduct").walkProduct(process.env.SMOKE_PRODUCT, { browser, page, auth, api, ok, look, legs: { ...LEGS, emailEditorEverywhere }, want, csp, APP, password: DEMO.password }); await noMissingColumn(); await browser.close(); await closeDb(); return summary("smoke-walk"); }   // LANES-1: a product lane walks its own screens
   for (const id of want) {
     trouble = [];
     // NAV-1 — the rail is groups now and nothing is behind a fold, so every
@@ -1866,6 +1879,20 @@ async function donorScreensSayNothingWrong(browser) {
     }
   }
 
+  // FIX-128: Setup's Bring your donors, on Start from Stripe, and one person's copy of their data (its own reads, no screen of its own).
+  {
+    trouble = [];
+    await page.goto(`${APP}/onboard/setup?step=people`, { waitUntil: "domcontentloaded", timeout: 45000 }).catch(e => trouble.push("navigation: " + e.message.slice(0, 120)));
+    const way = page.locator('[data-testid="setup-way-stripe"]');
+    await way.waitFor({ timeout: 15000 }).catch(() => {});
+    if (await way.count()) await way.click();
+    const said = await page.locator('[data-testid="setup-way-body-stripe"]').innerText({ timeout: 5000 }).catch(() => "");
+    ok("§fix128 Setup's Start from Stripe opens and says where Stripe stands", /Stripe/.test(said.replace(/^From Stripe/, "")), said.slice(0, 200));
+    ok("§fix128 Setup · Bring your donors: no console errors, no failed requests", trouble.length === 0, trouble);
+    const copy = await api("GET", `/donors/${three[0] && three[0].id}/export-data`, auth.token);
+    ok("§fix128 a copy of one person's data is made", copy.status === 200 && Array.isArray(copy.body.relationships), copy.status);
+  }
+
   }   // end of the tabs part
 
   if (runs("layout")) {
@@ -1897,6 +1924,7 @@ async function donorScreensSayNothingWrong(browser) {
   once("§csp …which runs no inline script and no eval", !/'unsafe-inline'|'unsafe-eval'/.test(scriptSrc), scriptSrc);
   once(`§csp no Content-Security-Policy violation on any page the walk opened`, csp.length === 0, csp.slice(0, 5));
 
+  await noMissingColumn();
   await browser.close();
   await closeDb();
   summary("smoke-walk");

@@ -37,6 +37,8 @@
 // such triggers or presets), §2, §3 and §4. On this branch, planting
 // `return []` at the top of spaceTouches turns §2 "never two touches inside a
 // week" red; planting `joinOthers` ignored in applySplit turns §3 red.
+//   §6 VOLUNTEERS ONLY (FIX-128). A journey for volunteers reads the Volunteers screen's own roster. Red on 787ece7: the
+//      question named a column that doesn't exist, so the count failed and "signed up to volunteer" found nobody.
 //
 // Its own fixture org (org_j3trig), never the demo org.
 
@@ -299,6 +301,24 @@ const day = s => Math.round(Date.parse(String(s).slice(0, 10) + "T00:00:00Z") / 
   const why = J5.emptyStepWhy || (() => "no rule");
   ok("§5 a name she cleared, or spaces, is empty; a filled one is not", /^Step 1 is empty/.test(why([{ ...real, label: "" }]) || "") && /^Step 2 is empty/.test(why([real, { ...real, label: "  " }]) || "") && why([real]) === null && why([{ ...blank, note: "Ask about the garden" }]) === null);
   ok("§5 the button asks it of the steps on screen", /<TurnOnControl journey=\{current\} steps=\{draft\}/.test(jb));
+
+  // ── §6 VOLUNTEERS ONLY (FIX-128) ─────────────────────────────────────────────
+  // Both asked the old volunteers table for a person it never kept, so a journey for volunteers started for nobody.
+  await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role,via,created_by,created_by_name) VALUES ('vs_j3_g1',$1,$2,$3,2,'Mentor','test','system:test','test')`, [ORG, P("g1"), civilPlusDays(-200)]);
+  await q(`INSERT INTO volunteer_applications (id,org_id,name,email,status,person_id,decided_at,created_by,created_by_name) VALUES
+             ('va_j3_g2',$1,'J3 G2','g2@j3trig.local','approved',$2,NOW(),'system:test','test'), ('va_j3_g3',$1,'J3 G3','g3@j3trig.local','declined',$3,NOW(),'system:test','test')`, [ORG, P("g2"), P("g3")]);
+  await q(`INSERT INTO volunteer_records (id,org_id,person_id,status,created_by,created_by_name) VALUES ('vr_j3_g1',$1,$2,'active','system:test','test'), ('vr_j3_ev',$1,$3,'active','system:test','test')`, [ORG, P("g1"), P("event")]);
+  await q(`INSERT INTO volunteer_opportunities (id,org_id,name,slug,created_by,created_by_name) VALUES ('vop_j3',$1,'Sorting','j3-sorting','system:test','test')`, [ORG]);
+  await q(`INSERT INTO volunteer_slots (id,org_id,opportunity_id,date,start_time,end_time,capacity,published,created_by,created_by_name) VALUES ('vsl_j3',$1,'vop_j3',$2,'09:00','12:00',9,true,'system:test','test')`, [ORG, civilPlusDays(9)]);
+  await q(`INSERT INTO volunteer_signups (id,org_id,slot_id,person_id,status,created_by,created_by_name) VALUES ('vsu_j3_g4',$1,'vsl_j3',$2,'confirmed','system:test','test'), ('vsu_j3_g3',$1,'vsl_j3',$3,'cancelled','system:test','test')`, [ORG, P("g4"), P("g3")]);
+  const V6 = await api("POST", "/journeys", tok, { name: "J3 Volunteers who gave", trigger: "gift_over", amountCents: 100000, audience: { volunteers: true }, steps: [real] });
+  const who6 = async (id, audience = {}) => { const r = await api("GET", `/journeys/${id}/qualifying?days=30&audience=${encodeURIComponent(JSON.stringify(audience))}`, tok); return { status: r.status, count: r.body.count, sentence: r.body.sentence }; };
+  const v6 = await who6(V6.body.id, { volunteers: true }), roster = await api("GET", "/donors?volunteer=1&limit=50", tok);
+  const onRoster = (roster.body.donors || roster.body.rows || roster.body || []).map(d => d.id).sort();
+  ok("§6 the volunteer roster is the four people with a shift, a yes or a record", onRoster.join() === ["event", "g1", "g2", "hours"].map(P).sort().join(), onRoster);
+  ok("§6 a journey for volunteers only counts the two givers on that roster, not the one declined", V6.status === 201 && v6.status === 200 && v6.count === 2, [V6.status, v6]);
+  const N6 = await api("POST", "/journeys", tok, { name: "J3 New volunteers", trigger: "new_volunteer", steps: [real] }), n6 = await who6(N6.body.id);
+  ok("§6 who signed up to volunteer in the last 30 days: the new sign-up, yes and record, not someone who has served since before or cancelled", N6.status === 201 && n6.count === 3, [N6.status, n6]);
 
   await closeDb();
   summary("journeys3-triggers");

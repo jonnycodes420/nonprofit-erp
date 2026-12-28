@@ -231,8 +231,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
               (i.summary_json->'giftLine'->>'rows')::int AS line_rows
          FROM imports i WHERE i.org_id = $1 AND i.reversed_at IS NULL ORDER BY i.committed_at ASC, i.id ASC`, [orgId]),
     q(`SELECT gr.id, gr.name, (SELECT COUNT(*)::int FROM group_members m JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
-                                 WHERE m.group_id = gr.id AND m.org_id = gr.org_id AND d.deleted_at IS NULL) AS live
-         FROM groups gr WHERE gr.org_id = $1 AND COALESCE(gr.kind,'static') = 'static'`, [orgId]).catch(() => []),
+                                 WHERE m.group_id = gr.id AND m.org_id = gr.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL AND d.archived_at IS NULL) AS live
+         FROM audiences gr WHERE gr.org_id = $1 AND gr.kind = 'static'`, [orgId]),   // FIX-128: read "groups", which doesn't exist, so no group's count was ever compared
     // EVENTS-3, written out here, never read from shared/numbers/events.js: an
     // event counts PARTIES, a household once (a couple's row on her list is one
     // entry), a person on their own, or a walk-in's own row. Invited is every
