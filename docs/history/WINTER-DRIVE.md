@@ -10,3 +10,7 @@ answered, and said to be archived. A page that isn't archived always comes first
 
 **Test.** `tests/atlas28-ground-truth.test.js` §2b archives the page and runs the staging check itself: red before, green after.
 The check was not changed.
+
+**Found by CI.** `real-shaped` §F70 failed once and passed on its retry. It read every download's compressed bytes as text, and
+bytes that happen to spell "$3M" looked like an unconfirmed gift leaking. It also meant a real leak inside the zip was invisible. It
+now opens a zip or PDF and reads what is inside; `gifts.csv` may list the gift only on a row marked "Gift waiting to confirm".

@@ -76,4 +76,4 @@ function readXlsx(buf) {
 // The values of a sheet, row by row (empty rows kept as []).
 const values = sheet => Array.from(sheet.rows, r => Array.from(r || [], c => (c ? c.v : null)));
 
-module.exports = { readXlsx, values };
+module.exports = { readXlsx, values, unzip };

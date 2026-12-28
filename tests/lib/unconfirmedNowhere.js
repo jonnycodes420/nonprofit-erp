@@ -44,6 +44,10 @@ async function unconfirmedNowhere({ ok, api, q, freshOrg, surfaces }) {
   await settled("SELECT handler FROM gift_day_holds WHERE org_id=$1", r => r.length >= 2);
   const before = await ask({ api, ORG, s });
   ok("§F70 the sweep really asked (hundreds of reads, figure sources among them)", before.filter(x => x.status === 200).length > 400 && before.some(x => /^\/figures\//.test(x.path) && x.status === 200), before.length);
+  const zipOf = files => { const z = new (require("jszip"))(); for (const [n, t] of Object.entries(files)) z.file(n, t); return z.generateAsync({ type: "nodebuffer", compression: "DEFLATE" }); };
+  const mark = require("../../shared/numbers/exportFooting").GIFT_KIND_LABEL.unconfirmed, found = async files => bigNumbers(insideOf(await zipOf(files))).map(h => h[0]).join();
+  ok("§F70 a download is read by what is inside it: the gift is found in a zip, and only a row marked unconfirmed may list it",
+    await found({ "donors.csv": "Name,Lifetime\nRex,9999999.00" }) === "donors.csv[1]" && await found({ "gifts.csv": "Rex,9999999.00,Posted" }) === "gifts.csv[0]" && await found({ "gifts.csv": `Rex,9999999.00,${mark}` }) === "" && isFile("PK\u0003\u0004\u0000$3M\u0000"));
   const said = before.filter(x => leaks(x).length).map(x => [x.path.replace(/\?.*/, ""), leaks(x).slice(0, 2)]);
   ok("§F70 nothing counts, ranks or suggests from a $9,999,999 gift nobody has confirmed", said.length === 0, said);
   const st = JSON.stringify((await api("GET", `/donors/${s.rex}/status`, s.tok)).body || {}), w = (await api("GET", `/donors/${s.rex}/wealth-score`, s.tok)).body || {};
@@ -93,6 +97,21 @@ function bigNumbers(body) {
   return found;
 }
 
+// A download is read by what is inside it: a zip's files line by line, a PDF's words. Its compressed bytes say nothing, and
+// now and then spell "$3M" by chance, which failed a CI run (28 Dec) while a gift inside the zip would never have been seen.
+const isFile = body => typeof body === "string" && /^(?:PK\u0003\u0004|%PDF-)/.test(body);
+function insideOf(buf) {
+  if (buf.slice(0, 5).toString("latin1") === "%PDF-") return { pdf: [].concat(require("./reports6Checks").pdfText(buf)).join("\n").split("\n") };
+  // As a row in an answer: the org's own list of gifts may hold the gift only on a row that calls it unconfirmed.
+  const mark = require("../../shared/numbers/exportFooting").GIFT_KIND_LABEL.unconfirmed;
+  return Object.fromEntries(Object.entries(require("./readXlsx").unzip(buf)).map(([name, text]) =>
+    [name, text.split("\n").filter(l => !(name === "gifts.csv" && l.includes(mark)))]));
+}
+async function inside(path, tok) {
+  const r = await fetch(require("../helpers").BASE + path, { headers: { Authorization: "Bearer " + tok } });
+  return insideOf(Buffer.from(await r.arrayBuffer()));
+}
+
 async function seed({ api, q, freshOrg, ORG }) {
   const tok = await freshOrg(ORG, "Larkspur Pantry (test)");
   await q(`UPDATE orgs SET stripe_connected=true, stripe_account_id=$2, stripe_charges_enabled=true WHERE id=$1`, [ORG, "acct_" + ORG]);
@@ -129,7 +148,7 @@ async function ask({ api, ORG, s }) {
   for (const key of Object.keys(FS.SOURCES || {}))
     paths.push(`/figures/${key}/rows?donor=${s.rex}&campaign=${ORG}_c&page=${ORG}_p&gpage=${ORG}_p&event=${ORG}_e&fundraiser=${ORG}_f&from=${s.year - 3}-01-01&to=${s.today}`);
   const out = [];
-  const lane = async () => { for (let p = paths.shift(); p; p = paths.shift()) { const r = await api("GET", p, s.tok).catch(() => null); if (r) out.push({ path: p, status: r.status, hits: typeof r.body === "object" ? bigNumbers(r.body) : bigNumbers(String(r.body || "").slice(0, 2e6)) }); } };
+  const lane = async () => { for (let p = paths.shift(); p; p = paths.shift()) { const r = await api("GET", p, s.tok).catch(() => null); if (r) out.push({ path: p, status: r.status, hits: isFile(r.body) ? bigNumbers(await inside(p, s.tok)) : typeof r.body === "object" ? bigNumbers(r.body) : bigNumbers(String(r.body || "").slice(0, 2e6)) }); } };
   await Promise.all(Array.from({ length: 6 }, lane));
   return out;
 }
