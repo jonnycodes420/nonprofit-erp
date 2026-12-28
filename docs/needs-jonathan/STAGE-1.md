@@ -84,7 +84,7 @@ GitHub variable **`STAGING_ENABLED` = `true`**. From the next merge: CI deploys 
 ### What it costs
 
 - **Railway:** usage-based on the plan you already have. A mostly idle web and worker and a small Postgres with a 5 GB volume: roughly $10 to $20 a month together. The token is free.
-- **Vercel:** a second project on the existing Pro team: no seat or project fee; its builds and traffic count against the same included usage.
+- **Vercel:** a second project on the same team, which is on the free Hobby plan (read from Vercel, 28 Dec 2026), not Pro: no project fee, but every deployment, staging's and prod's, counts against one limit of 100 a day.
 - **GitHub Actions:** each merge adds a staging deploy and walk, about 10 to 15 runner minutes. Ship runs add about 8 minutes each.
 - **Stripe test mode:** free. **Anthropic (optional):** capped by the spend limit you set, about $10.
 
