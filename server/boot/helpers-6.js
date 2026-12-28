@@ -1145,10 +1145,12 @@ async function runWorkflowAction(action, { org, donor, ctx, config, recipeKey })
       // with gift-notify (one email per person per gift). notify_owner is the
       // "major-gift owner alert" A4 names explicitly.
       if (owner?.id) {
-        await notifyTaskAssignment(
+        // FIX-157: `mailIn` is a line to send in, not waited for (a failed card, told by Stripe: server/shared/places.js).
+        const tell = () => notifyTaskAssignment(
           { id: taskId, org_id: org.id, title, due, donor_id: donor?.id || null, assigned_to: owner.id, assigned_to_name: owner.name, source_gift_id: ctx.giftId || null },
           { org, actorUserId: null, eventKey: ctx.giftId ? `gift:${ctx.giftId}` : `taskwf:${taskId}` }
         ).catch(e => console.error("[workflow] task-assign email:", e.message));
+        if (ctx.mailIn) ctx.mailIn(tell); else await tell();
       }
       return { type: action.type, taskId, title, ...(isOwner ? { assignedTo: owner?.id || null, assignedFallback } : {}) };
     }
