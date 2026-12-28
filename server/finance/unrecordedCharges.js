@@ -78,7 +78,7 @@ function mount(ctx) {
     if (!d) d = await require("../give/declinedGift").personFor(orgId, row.payer_email, row.payer_name, who).then(p => byId(p.id));
     const w = await recordGift({ orgId, donorId: d.id, amount: cents / 100, date: row.charged_on, type: "cash", paymentMethod: "Card", notes: "Recorded from a Stripe charge that had no gift",
       stripePaymentId: row.payment_intent, conflict: "stripe", defaultFund: false, actorId: who.id, actorName: who.name, door: "unrecorded_charge", source: "stripe",
-      ledgerDescription: "Online gift via Stripe", ledgerSource: "online" });
+      ledgerDescription: "Online gift via Stripe", ledgerSource: "online", onSaved: atGate.leave });
     atGate.leave();
     const giftId = w && !w.duplicate && w.gift && w.gift.id;
     if (!giftId) return res.status(409).json({ error: "already_a_gift", sentence: "This charge became a gift a moment ago. Reload to see whose." });

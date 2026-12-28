@@ -261,7 +261,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     appealId: attr.appealId, givingPageId: attr.givingPageId, peerFundraiserId: attr.peerFundraiserId,
     actorId: actor(req).id, actorName: actor(req).name, source: "gift_form", ...propIn,
     anonymous: G.anonymous === true,   // GIFTS-3 item 6
-    amountAsked,
+    amountAsked, onSaved: atGate.leave,
     extras: giftExtras, thread: { id: req.user.userId, name: actor(req).name },
   });
   atGate.leave();

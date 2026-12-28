@@ -362,7 +362,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(a
           actorId: who.id, actorName: who.name, source: "capture", door: "capture", extras,
           // FIX-45: she is waiting on this button. The journeys, groups and
           // after-change step run straight after the answer (see below).
-          deferTriggers: true,
+          deferTriggers: true, onSaved: atGate.leave,
         });
         atGate.leave();
         later = w.later || null; startLater = w.start || null; eventId = w.eventId || null;

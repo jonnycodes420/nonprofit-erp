@@ -436,7 +436,7 @@ async function giftEvents(event, res, atGate) {
               // would be noise, not remembering.
               thread: recurringSubDbId ? null : SYS_STRIPE,
               ledgerDescription: "Online gift via Stripe", ledgerSource: "online",
-              timelineNote: "Online donation via the giving page",
+              timelineNote: "Online donation via the giving page", onSaved: atGate.leave,
               source: "stripe",
             });
             atGate.leave();

@@ -8,8 +8,10 @@
 // name), but the rule never matches two different amounts, so the amount is the one thing both always share. Different
 // amounts, and different organizations, never wait for each other.
 //
-// HELD FOR THE CHECK AND THE SAVE ONLY. Never while Steward reads from Stripe or another company, sends an email or makes a
-// receipt. A door reads what it needs first, then enters.
+// HELD UNTIL THE GIFT'S ROW IS IN, AND NO LONGER. Never while Steward reads from Stripe or another company, sends an email or
+// makes a receipt. A door reads what it needs first, then enters. The other doors only look for the row, so recordGift is
+// handed `onSaved: leave` and the gate opens at its INSERT, before the totals, the books and the timeline: held for all of
+// that, nine gifts of one amount at once used up the 5 seconds at production's distance from its database.
 //
 // ORDER: IMPORT, THEN GATE, THEN PERSON. An import holds `import:<org>` until its gifts are saved, and nobody can see them
 // before that, so a giving source takes that lock first (fileTurn), one gift at a time. It never waits for an import while
@@ -43,9 +45,10 @@ async function enter(orgId, cents, { waitMs = WAIT_MS, must = false } = {}) {
   return () => {};
 }
 
+// fn(leave): hand `leave` to recordGift as onSaved. Called again at the end, it does nothing.
 async function gate(orgId, cents, fn, opts) {
   const leave = await enter(orgId, cents, opts);
-  try { return await fn(); } finally { leave(); }
+  try { return await fn(leave); } finally { leave(); }
 }
 
 // For a long handler: it enters at the question and leaves once the gift is saved, with everything it has to do before and

@@ -116,7 +116,7 @@ async function runRecentWork(orgId, runId, job) {
       try {
         const isNew = IT.treatAsNew(thanks, g.amount);
         // FIX-139: asked again and written in one turn at the gate. The import's lock is held already: import, then gate.
-        const w = await gate(orgId, g.amount * 100, async () => {
+        const w = await gate(orgId, g.amount * 100, async leave => {
         const asked = await askAgain({ query, run }, { orgId, importId: runId, gift: g, since: g._since, day: today, who: { id: jr.created_by, name: jr.created_by_name } });
         if (asked) return { asked };
         await require("../shared/raceHold").at(`gift-gap:recent:${orgId}`);
@@ -125,6 +125,7 @@ async function runRecentWork(orgId, runId, job) {
           campaignId: g.campaignId, eventId: g.eventId || null, notes: g.notes, fundId: g.fundId, paymentMethod: g.paymentMethod,
           externalId: g.externalId || null, conflict: g.externalId ? "external" : undefined,
           importId: runId, history: true, today, alreadyThanked: !isNew,
+          onSaved: leave,
           post: false,             // BUILD-83 Part 6: an import never posts to the ledger
           actorId: jr.created_by, actorName: jr.created_by_name, source: "csv-import",
           door: "csv_import", afterChange: false,   // the step runs once for the whole run below

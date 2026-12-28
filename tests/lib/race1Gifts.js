@@ -11,6 +11,7 @@
 // the holds put in, all of them were (docs/history/FIX-139.md).
 "use strict";
 const http = require("http");
+const { Client } = require("pg");
 const bcrypt = require("bcryptjs");
 const { hold, waiters, until } = require("./raceHold");
 const { drainQueue } = require("./drainQueue");
@@ -137,7 +138,7 @@ module.exports = async function gifts({ ok, q, api, login, BASE, civilToday, civ
 
     // ── a file ─────────────────────────────────────────────────────────────
     // Part way through its save: the file also has a gift for a person whose record another session holds, so it stops there.
-    const past = civilPlusDays(-45), { Client } = require("pg");
+    const past = civilPlusDays(-45);
     const stop = await person("d_race1g_stop", "Ivo Stop");
     const other = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
     await other.connect();
@@ -173,12 +174,47 @@ module.exports = async function gifts({ ok, q, api, login, BASE, civilToday, civ
     await drainQueue(q, { orgId: ORG });
     const gl = await giftsOf(21100), ql = await asked(21100);
     const said = (await api("GET", "/imports/imp_race1grecent/progress", T)).body;
-    ok("§4 a source brought in a file's recent gift before the file's own turn: one gift, one question, and the import says so",
+    ok("§4 a source brought in a file's recent gift before the file's own turn: one gift, one question",
        late.status < 300 && gl.length === 1 && gl[0].total === 211 && ql.length === 1 && ql[0].door === "file" && /Steward asks before adding it/.test(JSON.stringify(said.errors)), { late: late.status, gl, ql, said });
     const bothToo = ql[0] && await answer(ql[0].id, "two");
     ok("§4 and \"Two gifts\" brings the file's in too", bothToo && bothToo.status === 200 && (await giftsOf(21100)).length === 2, bothToo);
 
+    // Stopped after the question and before its work row goes, the job meets the same work again: it has been asked.
+    {
+      const pg = sql => { let i = 0; return sql.replace(/\?/g, () => `$${++i}`); };
+      const db = { query: (sql, p = []) => q(pg(sql), p), run: (sql, p = []) => q(pg(sql), p) };
+      const p = await person("d_race1g_again", "Pia Again"); await form(p, 24400).go();
+      const work = { orgId: ORG, importId: "imp_race1gagain1", gift: { _workId: "irw_race1g", donorId: p, amount: 244, date: day }, since: "2000-01-01", day, who: { id: "system:import", name: "Import" } };
+      const { askAgain } = require("../../server/connections/sameGiftFile");
+      const said1 = await askAgain(db, work), said2 = await askAgain(db, work);
+      ok("§4 the same work met twice asks once", !!said1 && said1 === said2 && (await asked(24400)).length === 1, { said1, said2 });
+    }
+    // The gift-only file door looks before it saves: a gift that lands in between is still asked about.
+    {
+      const p = await person("d_race1g_hist", "Quin History"), h = await hold(`gift-gap:history:${ORG}`);
+      const file = api("POST", "/gifts/import-history", T, { importId: "imp_race1ghist01", gifts: [{ donorId: p, amount: 255, date: day, type: "cash" }] });
+      const looked = await until(async () => (await waiters(q, h.key)) >= 1);
+      await donation("Quin History", 25500).go();
+      await h.release(); const r = await file; await drainQueue(q, { orgId: ORG });
+      const g = await giftsOf(25500), qs = await asked(25500);
+      ok("§4 a donation between the gift file's look and its save: one gift, one question", looked && r.status === 200 && g.length === 1 && qs.length === 1, { looked, r: r.status, g, qs });
+    }
+
     // ── nobody waits who needn't ───────────────────────────────────────────
+    // The gate opens when the gift's row is in. The first Save is stopped after that, at the person's totals.
+    {
+      const a = await person("d_race1g_slow", "Rae Slow"), b = await person("d_race1g_next", "Sol Next"), c = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
+      await c.connect();
+      try {
+        await c.query("BEGIN"); await c.query("SELECT 1 FROM donors WHERE id=$1 FOR NO KEY UPDATE", [a]);
+        const first = form(a, 26600).go();
+        const isIn = await until(async () => (await giftsOf(26600)).length === 1);
+        const t = performance.now(), next = await form(b, 26600).go(), took = performance.now() - t;
+        const twin = await form(a, 26600).go();
+        await c.query("COMMIT"); const r = await first;
+        ok("§4 the next gift of that amount waits for the row, not for the totals and the books", isIn && next.status === 201 && took < 2500 && twin.status === 409 && r.status === 201, { isIn, took, next: next.status, twin: twin.status });
+      } finally { await c.query("ROLLBACK").catch(() => {}); await c.end(); }
+    }
     const crowd = await Promise.all(Array.from({ length: 20 }, (_, i) => donation(`Crowd ${"ABCDEFGHIJKLMNOPQRST"[i]}`, 2500).go()));
     ok("§4 twenty donors giving the same $25 at once: twenty gifts, no question", crowd.every(r => r.status === 200) && (await giftsOf(2500)).length === 20 && !(await asked(2500)).length, (await giftsOf(2500)).length);
     {

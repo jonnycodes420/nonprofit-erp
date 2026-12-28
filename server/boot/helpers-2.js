@@ -207,7 +207,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
           // is skipped and LISTED with the reason, and the run carries on.
           try {
             // FIX-139: the plan is as old as the page. A new gift is asked about once more, and written in the same turn.
-            await AGAIN.inTurn({ query, orgId, source, plan, memo, day, settled: W.settled }, () => writeSourceRow(orgId, source, plan, { day, actorId, actorName, isBackfill: asHistory, startsNothing: found, newsFrom: usual, summary, touchedDonors, refundOf: r => refundsHeard.get(r.externalId) }));
+            await AGAIN.inTurn({ query, orgId, source, plan, memo, day, settled: W.settled }, onSaved => writeSourceRow(orgId, source, plan, { onSaved, day, actorId, actorName, isBackfill: asHistory, startsNothing: found, newsFrom: usual, summary, touchedDonors, refundOf: r => refundsHeard.get(r.externalId) }));
             if (plan.action === "unreadable") W.hold(plan.row, "not_saved");
           } catch (rowErr) {
             console.error(`[giving-source] ${source.provider} org=${orgId} skipped one row: ${rowErr.code || rowErr.message}`);
@@ -497,7 +497,7 @@ async function writeSourceRow(orgId, source, plan, ctx) {
     history: isBackfill, today: day,
     startsNothing: ctx.startsNothing === true,   // FIX-113: one a look back found is history whatever its day
     // LIVE-1 — the read calls the after-change step once, for everyone.
-    door: "giving_source_read", afterChange: false,
+    door: "giving_source_read", afterChange: false, onSaved: ctx.onSaved,
   });
   if (written.duplicate) { summary.duplicates++; return; }
   (summary.newGiftIds = summary.newGiftIds || []).push(written.gift.id);

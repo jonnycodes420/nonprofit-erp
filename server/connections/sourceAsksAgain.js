@@ -32,7 +32,7 @@ async function fromItsFile(query, orgId, rows) {
 async function inTurn({ query, orgId, source, plan, memo, day, settled }, write) {
   if (plan.action !== "fresh") return write();
   const { row } = plan;
-  return fileTurn(orgId, () => gate(orgId, row.amountCents, async () => {
+  return fileTurn(orgId, () => gate(orgId, row.amountCents, async leave => {
     // `answered`: she has said this payment is a second gift.
     const [others, files] = await Promise.all([
       plan.answered ? new Map() : findSameGifts(query, orgId, [row], { source, keyPrefix: `${source.provider}:`, memo }),
@@ -43,7 +43,7 @@ async function inTurn({ query, orgId, source, plan, memo, day, settled }, write)
     else if (others.has(0)) alreadyHere(plan, others.get(0), { source, day });
     if (plan.action !== "fresh") settled(plan);
     else await require("../shared/raceHold").at(`gift-gap:source:${source.id}`);
-    return write();
+    return write(leave);
   }, { must: true, waitMs: SOURCE_WAIT_MS }), { must: true });
 }
 

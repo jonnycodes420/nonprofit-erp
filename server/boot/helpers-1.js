@@ -520,6 +520,7 @@ async function recordGift(o) {
      SELECT $${n + 1}, $${n + 2}, $${n + 3}, $${n + 4}::jsonb, $${n + 5}::text[], FALSE, $${n + 6}, $${n + 7} FROM g RETURNING id`,
     [...vals, ev.id, ev.orgId, ev.type, ev.payload, ev.donorIds, ev.by, ev.byName, ...sig.params]);
   if (!inserted.length) return { gift: null, duplicate: true };
+  if (o.onSaved) o.onSaved();   // FIX-139: the row is in, so the next door sees it: its gate opens here (giftGate.js)
   // A test proves the event survives the process dying right here (JOBS-1).
   if (testMode() && process.env.JOBS_TEST_CRASH_AFTER_OUTBOX === "1") process.exit(86);
 

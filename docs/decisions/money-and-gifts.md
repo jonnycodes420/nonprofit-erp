@@ -291,7 +291,7 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   puts the payment's id on the gift that is here, and the gift counts as that source's; "Two gifts" adds it. "Match them
   all" gives the same answer to each one listed, through the same function. (BUILD-92, SQUARE-1, CONNECT-5)
 - **A door asks and writes inside one gate (FIX-139, `server/connections/giftGate.js`).** The gate is the organization and the
-  amount, held for the question and the save only: never while Steward reads from Stripe or another company, sends an email or
+  amount, held until the gift's row is in (`recordGift`'s `onSaved`), not for the totals and books after it: never while Steward reads from Stripe or another company, sends an email or
   makes a receipt. Lock order: **import, then gate, then person.** A giving source takes the import lock first, one gift at a time,
   and asks again just before it writes (`sourceAsksAgain.js`); a gift it couldn't save goes on the waiting list. A donation, or a
   gift a person is saving, never waits for an import, and after 5 seconds is checked and saved without the gate. Waiting never

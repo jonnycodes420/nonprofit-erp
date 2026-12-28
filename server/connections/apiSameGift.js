@@ -140,13 +140,13 @@ async function takeOne({ orgId, key, person, g }) {
     return refused;
   }
   await require("../shared/raceHold").at(`gift-gap:api:${orgId}`);
-  const w = await write(orgId, key, g, person.id);
+  const w = await write(orgId, key, g, person.id, { onSaved: leave });
   return w.gift ? { status: 201, body: { data: out(w.gift) } } : (await before(orgId, key.id, g)) || used;
   } finally { if (leave) leave(); }
 }
 
 // The one write, for a gift that is new and for "Two gifts": by the key, never by the person who answered.
-async function write(orgId, key, g, donorId, externalId = g.paymentId ? prefixOf(key.id) + g.paymentId : null) {
+async function write(orgId, key, g, donorId, { externalId = g.paymentId ? prefixOf(key.id) + g.paymentId : null, onSaved } = {}) {
   const who = actorOf(key);
   let w;
   try {
@@ -155,7 +155,7 @@ async function write(orgId, key, g, donorId, externalId = g.paymentId ? prefixOf
       idempotencyKey: g.idempotencyKey ? `${prefixOf(key.id)}#${g.idempotencyKey}` : null, externalId, conflict: externalId ? "external" : g.idempotencyKey ? "idempotency" : undefined,
       // GIVE-2: no fee sent is "nobody said", never a fee of nothing
       ...(g.feeCents == null ? {} : { processorFeeAmount: g.feeCents / 100, processorFeeSource: "provider" }),
-      actorId: who.id, actorName: who.name, source: "public_api",
+      actorId: who.id, actorName: who.name, source: "public_api", onSaved,
     });
   } catch (e) {
     if (e.code !== "23505") throw e;   // the other of its two references is on file: nothing was written
@@ -187,7 +187,7 @@ async function two(_, { orgId, q, row }) {
   const { live, trashed } = await require("../core/onlinePerson").planOwner(orgId, q.donor_id || row.personId);
   if (!live) return { status: 409, body: { error: "person_gone", message: trashed ? "This person is in Trash. Restore them first, then answer." : "The person this gift is for isn't in Steward any more, so it can't be added." } };
   const [fund] = row.fundId ? await ctx.query("SELECT id FROM fin_funds WHERE id = ? AND org_id = ?", [row.fundId, orgId]) : [];
-  const w = await gate(orgId, row.cents, () => write(orgId, row.key, { ...row, fundId: fund ? fund.id : null }, live.id, row.paymentId || !row.idempotencyKey ? q.external_key : null));
+  const w = await gate(orgId, row.cents, leave => write(orgId, row.key, { ...row, fundId: fund ? fund.id : null }, live.id, { externalId: row.paymentId || !row.idempotencyKey ? q.external_key : null, onSaved: leave }));
   if (w.gift) return { giftId: w.gift.id };
   // Not written: this payment is a gift already (an answer that stopped half way), or something is wrong. Another gift is never
   // the answer: she would think the money was in.

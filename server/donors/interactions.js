@@ -756,7 +756,7 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
     // Nothing is written, the conversation included, until she answers; her answer comes back on the body or the gift.
     const convKey = `conversation:${req.params.id}:${date}:${giftAmt}:${line}`.slice(0, 128);
     // FIX-139: asked and written in one turn at the gate.
-    const asked = await gate(orgId, Math.round(giftAmt * 100), async () => {
+    const asked = await gate(orgId, Math.round(giftAmt * 100), async leave => {
     const ask = await GA.askBeforeGift(query, { orgId, donorId: req.params.id, cents: Math.round(giftAmt * 100), date,
       answers: GA.answersOf(req.body, giftIn), replayKey: convKey });
     if (ask) return ask;
@@ -767,7 +767,7 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
       notes: line, timeline: false,          // the conversation IS the timeline entry
       idempotencyKey: convKey,
       conflict: "idempotency",
-      actorId: userId, actorName: userName, source: "conversation",
+      actorId: userId, actorName: userName, source: "conversation", onSaved: leave,
       amountAsked: await GA.savedAnyway(query, { orgId, donorId: req.params.id, cents: Math.round(giftAmt * 100), answers: GA.answersOf(req.body, giftIn) }),   // HONEST-16
     });
     });
