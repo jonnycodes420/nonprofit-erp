@@ -217,8 +217,8 @@ export function detectExclusionColumn(header, values = []) {
   if (nonblank.length >= 3 && nonblank.every(v => EXCLUSION_VALUE_RE.test(String(v).trim()))) {
     const first = String(nonblank[0]).trim().toLowerCase();
     const contentFlag = /deceased|passed/.test(first) ? "deceased"
+      : /e-?mail/.test(first) ? "doNotEmail"   // before "mail": an e-mail column was called do not mail (FIX-138)
       : /mail\b|mailing/.test(first) ? "doNotMail"
-      : /e-?mail/.test(first) ? "doNotEmail"
       : /contact|dnc/.test(first) ? "doNotContact" : "doNotSolicit";
     return { flag: contentFlag, via: "content", matchedCount: nonblank.length, nonblank: nonblank.length,
              matchedValues: [...new Set(nonblank.map(v => String(v).trim()))].slice(0, 8) };

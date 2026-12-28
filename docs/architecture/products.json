@@ -952,7 +952,8 @@
       "shared/sheetReadRoute.js",
       "shared/sheetWorkbook.js",
       "shared/totalRows.js",
-      "shared/volunteerImport.js"
+      "shared/volunteerImport.js",
+      "shared/workbookReceipt.js"
     ],
     "atlas": [
       "client/src/components/AgentDraftReview.jsx",

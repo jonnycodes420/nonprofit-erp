@@ -300,3 +300,34 @@ export function matchNamesCompatible(a, b) {
 
 // read by the other parts; not one of importShape.js's exports
 export { numlike };
+
+// FIX-138. ARE THESE TWO SURELY ONE PERSON? Asked only before "deceased" goes on somebody. matchNamesCompatible above drops titles
+// and middle initials, so a file matches generously; that reads "Mr. John Shore" as "Mrs. John Shore". Here a title, a middle initial
+// or a Jr. that contradicts means no, and so does a "Mrs." on one side only (she may be written by her husband's name). No means a
+// person checks it. Each side is { name, salutation, middleName, suffix }: a title may sit in the name or in a column of its own.
+const HE = new Set(["mr"]), SHE = new Set(["mrs", "ms", "miss"]), COUPLE_RE = /\b(?:mr|dr)\.?\s*(?:and|&|\/)\s*(?:mrs|ms|dr)\b/i;
+const GENERATION_RE = /[\s,]+(jr|sr|ii|iii|iv|2nd|3rd|4th)\.?$/i, GENERATION = { "2nd": "ii", "3rd": "iii", "4th": "iv" };
+function whoIsNamed({ name, salutation, middleName, suffix } = {}) {
+  let s = String(normalizeName(name) || "").trim();
+  const titles = new Set(), title = t => { if (t) titles.add(t.toLowerCase().replace(/^revd$/, "rev")); };
+  const gen = s.match(GENERATION_RE), genCol = String(suffix || "").trim().match(/^(jr|sr|ii|iii|iv|2nd|3rd|4th)\.?$/i);
+  if (gen) s = s.slice(0, gen.index);
+  const raw = ((gen || genCol || [])[1] || "").toLowerCase(), key = matchNameKey(s);
+  if (!key.household) {
+    if (!COUPLE_RE.test(String(salutation || ""))) title((`${String(salutation || "").trim()} `.match(HONORIFICS_RE) || [])[1]);
+    for (let m; (m = s.match(HONORIFICS_RE)); s = s.slice(m[0].length)) title(m[1]);
+  }
+  const words = s.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").split(/\s+/).filter(Boolean);
+  const middles = words.slice(1, -1).filter(w => w.length === 1);
+  const col = String(middleName || "").trim().toLowerCase().replace(/[^\p{L}]/gu, "")[0];
+  return { key, titles, middle: middles[0] || col || "", generation: GENERATION[raw] || raw };
+}
+export function surelySamePerson(a, b) {
+  const x = whoIsNamed(a), y = whoIsNamed(b), any = (p, set) => [...p.titles].some(t => set.has(t));
+  if (!!x.key.household !== !!y.key.household || !matchNamesCompatible(x.key, y.key)) return false;
+  if ((any(x, HE) && any(y, SHE)) || (any(x, SHE) && any(y, HE))) return false;
+  if ((x.titles.has("mrs") && !any(y, SHE)) || (y.titles.has("mrs") && !any(x, SHE))) return false;
+  // a surname alone names nobody: "Dr. Lark" is "Lark" only when both are written the same way
+  if (!x.key.key.includes(" ") && [...x.titles].sort().join() !== [...y.titles].sort().join()) return false;
+  return x.generation === y.generation && !(x.middle && y.middle && x.middle !== y.middle);
+}

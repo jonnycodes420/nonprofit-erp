@@ -19,6 +19,9 @@ const READ = sel => {
     const t = n.textContent.replace(/\s+/g, " ").trim();
     if (t) out.push(t);
   }
+  // A spinner has no words, so it is read as the line "…" (shared.jsx's Spin, and any other turning on the same keyframes): waited
+  // for like the rest, and a mismatch if it never stops. CI, 28 Dec: the Giving tab was read while "What they support" still spun.
+  for (const el of root.querySelectorAll('[style*="animation"]')) if (el.style.animationName === "sp" && el.getClientRects().length) out.push("…");
   return out;
 };
 const QUIET = /^(just now|\d+ (second|minute)s? ago|Saved\.?)$/i;
@@ -31,7 +34,7 @@ const diff = (live, fresh) => {
 };
 
 // A page still drawing says so with one of these, a line of its own. It is waited for, never excused.
-const DRAWING = lines => lines.some(t => t === "Updating…" || t === "…");
+const DRAWING = lines => lines.some(t => t === "Updating…" || t === "…" || /^Loading\b.*…$/.test(t));
 
 // A signed-in window, in front or behind another one.
 async function open(browser, session, hidden) {
