@@ -1,0 +1,96 @@
+// communications/whoGetsIt.js · FIX-154 item 4. THE BOX BEFORE AN EMAIL GOES, in words that name who gets it and how many.
+// The number is the send's own (GET /campaigns/:id/who, or segment-preview while she writes), never counted here. When it
+// can't be read she is told, and nothing goes.
+import { apiFetch } from "../../api";
+import { stageName } from "../shared";
+import { askConfirm } from "../ConfirmDialog";
+import { asGroup, segLabel, tierName } from "./SegmentPicker";
+
+export const CANT_READ = "Steward couldn't read who gets this, so nothing was sent. Try again in a moment.";
+export const CANT_READ_SCHEDULE = "Steward couldn't read who gets this, so it isn't scheduled. Try again in a moment.";
+
+const people = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
+const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
+const list = (xs, name) => xs.map(name).join(", ");
+// A segment from before the kinds had names narrows by stage or status, so it isn't "all donors" (filterBySegment).
+const oldNarrow = s => !s.mode && ((s.stages || []).length > 0 || (s.statuses || []).length > 0);
+
+// "all donors", "everyone with an email address", or null when it is some of the people.
+function wide(seg) {
+  if (oldNarrow(seg)) return null;
+  const mode = seg.mode || "all";
+  return mode === "all" || mode === "donors" ? "all donors" : mode === "everyone" ? "everyone with an email address" : null;
+}
+
+// The people of a narrower email: "It goes to ...".
+function some(seg, count) {
+  const picked = new Set(seg.donorIds || []).size;
+  if (seg.mode === "manual") return count == null || count >= picked ? (picked === 1 ? "the person you picked" : `the ${picked.toLocaleString("en-US")} people you picked`)
+    : `${count.toLocaleString("en-US")} of the ${picked.toLocaleString("en-US")} people you picked`;
+  if (seg.mode === "audience") return seg.audienceName ? `the group ${seg.audienceName}` : "a group";
+  if (seg.mode === "byStage") return `donors at these stages: ${list(seg.stages || [], stageName) || "none"}`;
+  if (seg.mode === "byTier") return `donors at these giving levels: ${list(seg.tiers || [], tierName) || "none"}`;
+  if (oldNarrow(seg)) return "donors at these " + [(seg.stages || []).length && `stages: ${list(seg.stages, stageName)}`, (seg.statuses || []).length && `statuses: ${list(seg.statuses, String)}`].filter(Boolean).join(", and these ");
+  return lower(segLabel(seg));   // volunteers with an email, staff and board with an email, major donors, lapsing or lapsed donors
+}
+
+// "January 5, 2027 at 9:00 AM", as the time box shows it.
+export const whenWords = at => { const d = new Date(at);
+  return `${d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })} at ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`; };
+
+// The box, for askConfirm. `at` is the time box when she is scheduling.
+export function question({ segment, count, at = null }) {
+  const seg = asGroup(segment);
+  if (!(count > 0)) return { title: "Nobody can get this yet", body: "Open it to choose who it goes to.", yes: false, no: "Close" };
+  const all = wide(seg), n = people(count), when = at ? `, on ${whenWords(at)}` : "", last = at ? "You can change it until then." : "Once it goes, it can't be taken back.";
+  return {
+    title: all ? (at ? `Schedule this for ${all}?` : `Send this to ${all}?`) : at ? `Schedule this for ${n}?` : `Send this to ${n}?`,
+    body: all ? `${n} ${count === 1 ? "gets" : "get"} it${when}. It isn't limited to a group. ${last}` : `It goes to ${some(seg, count)}${when}. ${last}`,
+    yes: at ? `Schedule for ${n}` : `Send to ${n}`,
+  };
+}
+
+// The number the send would answer with for the email as it stands on her screen, asked now: the one on the button can be
+// a moment behind what she just chose. Throws when it can't be read.
+async function countNow(body) {
+  const r = await apiFetch("/campaigns/segment-preview", { method: "POST", body: JSON.stringify(body) });
+  if (!r || !r.audience || ["unreadable", "org_gate_unreadable"].includes(r.orgReason)) throw new Error("who_unreadable");
+  return r.audience.sendable;
+}
+
+// Before anything is saved: does she want it to go to these people at this time?
+export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at }) {
+  let count;
+  try { count = await countNow({ segment, donorOnlyCopy, asksForGift }); } catch { window.alert(CANT_READ_SCHEDULE); return false; }
+  return (await askConfirm(question({ segment, count, at }))) === true;
+}
+
+// Ask, then send what the box said. `readWho` is the screen's own read of GET /campaigns/:id/who, made at the press. Resolves the send's answer, or null when she said no or nobody can be read.
+export async function askAndSend(id, readWho, onSending) {
+  let now;
+  try { now = await readWho(); if (!Number.isInteger(now.count) || !now.who) throw new Error("who_unreadable"); } catch { window.alert(CANT_READ); return null; }
+  return sendIfYes(id, now, onSending);
+}
+
+// One question, one press, one send. When who gets it changed while the box was open, nothing has gone, and she is asked
+// again with the new answer: every send has its own yes.
+async function sendIfYes(id, now, onSending) {
+  if ((await askConfirm(question(now))) !== true) return null;
+  onSending(true);
+  let changed;
+  try { return await apiFetch(`/campaigns/${id}/send`, { method: "POST", body: JSON.stringify({ expect: { who: now.who, count: now.count } }) }); }
+  catch (e) { if (e.error !== "audience_changed") throw e; changed = { who: e.who, count: e.count, segment: e.segment }; }
+  finally { onSending(false); }
+  return sendIfYes(id, changed, onSending);
+}
+
+// Who a segment chooses, leaving out what isn't about people (a group's name, her answer about asking).
+const chosen = raw => { const s = asGroup(raw), mode = s.mode || (oldNarrow(s) ? "" : "all"), set = k => [...new Set(s[k] || [])].sort();
+  return JSON.stringify([mode, mode === "audience" ? s.audienceId || "" : "", mode === "byStage" || !mode ? set("stages") : [], mode === "byTier" ? set("tiers") : [], mode === "manual" ? set("donorIds") : [], !mode ? set("statuses") : []]); };
+
+// What Back says. When she changed who a saved email goes to, it names who the saved one still goes to.
+export function leaveWords({ saved, segment, isSaved, draft }) {
+  if (!isSaved || chosen(saved) === chosen(segment)) return "Your changes are not saved as a draft yet.";
+  const seg = asGroup(saved);
+  return `Your changes aren't saved. The saved ${draft ? "draft" : "campaign"} still goes to ${wide(seg) ? lower(segLabel(seg)) : some(seg)}.`;
+}

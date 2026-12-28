@@ -11,6 +11,8 @@
 //      the person's one open Thread.
 //   §2 WRITE-ONCE PATHS. The same write fired 10 times at once gives exactly
 //      one result (see the sections below).
+//   §4 ONE GIFT, TWO DOORS (FIX-139). Two places bring in one gift at the same moment: one gift and one question
+//      (tests/lib/race1Gifts.js).
 //
 // HOW IT WOULD GO RED: take the per-person lock off the journey start
 // (server/shared/journeyStart.js, maybeStartJourney → maybeStartJourneyNow
@@ -20,7 +22,7 @@
 "use strict";
 
 const bcrypt = require("bcryptjs");
-const { ok, summary, q, closeDb, login, api, civilToday } = require("./helpers");
+const { ok, summary, q, closeDb, login, api, civilToday, civilPlusDays, BASE, STRIPE_MOCK_PORT } = require("./helpers");
 const { drainQueue } = require("./lib/drainQueue");
 const { hold, waiters, until } = require("./lib/raceHold");
 
@@ -259,6 +261,8 @@ async function laterWorkWaits() {
 }
 
 (async () => {
+  const twoDoors = () => require("./lib/race1Gifts")({ ok, q, api, login, BASE, civilToday, civilPlusDays, STRIPE_MOCK_PORT });
+  if (process.env.RACE1_PART === "gifts") { await twoDoors(); await closeDb(); return summary(); }   // a local run of §4; CI runs every part
   await freshOrg();
   const tok = await login(ADMIN);
   await journeyRace(tok);
@@ -268,6 +272,7 @@ async function laterWorkWaits() {
   await yearly(tok);
   await receipts(tok);
   await gifts(tok);
+  await twoDoors();
   await locksLetGo(tok);
   console.log(`race1: ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   await closeDb();

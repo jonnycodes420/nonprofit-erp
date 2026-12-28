@@ -16,6 +16,7 @@ import { rowChecks, rowCheckLists } from "../importRowChecks.js";
 import * as GR from "../importGiftRules.js";
 import { typeSaysPledge, typeSaysPayment, linkTypePayments, softCreditPeople } from "../importTypeWords.js";
 import { saysSoftCredit } from "../importRowKind.js";
+import { namedOnRow, keepDeath } from "./deaths.js";   // FIX-144
 import { hasReadableColumn, NOT_PEOPLE_OR_GIFTS, EMAIL_CELL_RE, personFlagQuestions } from "../importUnreadable.js";
 import { SOFT_CREDIT_STATUS, softCreditRow, creditsOnlyItself, moneyBack, takeGiftExtras, settleGiftExtras } from "../giftExtras.js";
 // FIX-76 item 4: the file says a row is a soft credit in its headers: a "Credit Type" of Soft, or the amount column is the
@@ -466,6 +467,11 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         if (!byEmail.has(email)) emailOnlyUsed.push(row);
         who.kind = "person"; who.name = email; who.people = [{ name: "" }]; emailNoGift = amtV == null;   // HONOR-1: no amount is a person with no gift, never "is not a number"
       }
+      const rowCells = t.cols.map(c => ({ header: c.header, value: s(cellOf(t, b, c)) }));
+      // FIX-144: whom this row names, before it is joined to anybody. First and Last made the name when both are there, whatever a
+      // Preferred Name, a Household Name or a spouse's First and Last beside them says
+      const madeOf = s(nameIn.first) && s(nameIn.last) ? `${s(nameIn.first)} ${s(nameIn.last)}` : rowName || who.name;
+      const named = namedOnRow({ who, rowName: madeOf, byId: !!extId, cells: rowCells });
       const nameKey = who.kind + ":" + who.name.toLowerCase().replace(/[^a-z0-9& ]/g, "").replace(/\s+/g, " ");
       let pkey = null, linkedBy = null;
       if (extId && byId.has(extId.toLowerCase())) { pkey = byId.get(extId.toLowerCase()); linkedBy = "id"; }
@@ -511,7 +517,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
                       address2: s(get(b, "address2")) || null, city: s(get(b, "city")) || null, state: stateV || null,
                       zip: fixZip(s(get(b, "zip")), stateV) || null, country: s(get(b, "country")) || null, externalId: extId || null, lines: [],
                       roles: new Set(), attendance: null, comms: {}, kept: {}, flags: [],
-                      personNotes: [], rawName: rowName, firstTable: t.key, firstSheet: t.sheet, firstLine: b.line };
+                      personNotes: [], rawName: rowName, named, firstTable: t.key, firstSheet: t.sheet, firstLine: b.line };
       if (oneColumnAddress && fresh.address) {
         const sp = splitAddress(fresh.address);
         if (sp.split) {
@@ -572,10 +578,12 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
             continue;
           }
           if (r === "optOut") { if (truthy(raw) === true || OPT_OUT_WORDS.test(raw)) person.comms.optOut = person.comms.optOut || src(c, raw); continue; }
-          if (truthy(raw) === true) person.comms[r] = person.comms[r] || src(c, raw);
+          if (truthy(raw) !== true) continue;
+          if (r === "deceased") keepDeath(person, named, { ...src(c, raw), line: bb.line });   // FIX-144: every row's own yes, with whom it names
+          else person.comms[r] = person.comms[r] || src(c, raw);
         }
         // IMPORT-8: a note that reads like a preference is listed, nothing set
-        notePreferences(person, tt.cols.filter(c => !COMMS_ROLES.has(c.role)).map(c => ({ header: c.header, role: c.role, value: s(cellOf(tt, bb, c)) })), tt.sheet, bb.line);
+        notePreferences(person, tt.cols.filter(c => !COMMS_ROLES.has(c.role)).map(c => ({ header: c.header, role: c.role, value: s(cellOf(tt, bb, c)) })), tt.sheet, bb.line, note => keepDeath(person, named, { ...note, file: sourceFile, fromNote: true }));
         for (const c of tt.cols.filter(c => c.role === "keep")) {
           const v = s(cellOf(tt, bb, c)); if (!v) continue;
           const k = c.header || `Column ${c.index + 1}`;

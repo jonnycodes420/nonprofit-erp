@@ -381,8 +381,9 @@ const SEQ_RATE_PER_SECOND = 8;     // Resend's documented floor, with headroom
 __share({ SEQ_RATE_PER_SECOND });
 // SPLIT-2 server.js piece 542
 const SEQ_TICK_BUDGET = 200;
+const SEQ_PLACES = require("../outreach/sequencePlaces");   // FIX-167: whose place is known, and the claim before each send
 // SPLIT-2 end
-__share({ SEQ_TICK_BUDGET });
+__share({ SEQ_TICK_BUDGET, SEQ_PLACES });
 // SPLIT-2 server.js piece 549
 
 // ── THE CARD THAT IS GOING TO DIE, BEFORE IT DIES (2026-09-11) ─────────────

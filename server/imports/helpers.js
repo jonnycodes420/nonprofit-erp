@@ -101,7 +101,7 @@ function markImportInFlight(orgId, res) {
   res.on("finish", end); res.on("close", end);
 }
 
-async function queueRecentWork(txq, orgId, runId, gifts, { actorId, actorName, thanks, touched = [] }) {
+async function queueRecentWork(txq, orgId, runId, gifts, { actorId, actorName, thanks, touched = [], askedAt = null }) {
   const up = await txq(
     `INSERT INTO import_recent_jobs (import_id, org_id, status, total, thanks, touched, created_by, created_by_name)
      VALUES (?,?,'running',?,?::jsonb,?::jsonb,?,?)
@@ -117,8 +117,8 @@ async function queueRecentWork(txq, orgId, runId, gifts, { actorId, actorName, t
   const ROWS = 1000, ids = gifts.map(() => importId("irw_"));   // FIX-138: handed back in the gifts' order, so the receipt can count them
   for (let i = 0; i < gifts.length; i += ROWS) {
     const part = gifts.slice(i, i + ROWS), params = [];
-    const tuples = part.map((g, k) => { params.push(ids[i + k], orgId, runId, s + i + k + 1, JSON.stringify(g)); return "(?,?,?,?,?::jsonb)"; });
-    await txq(`INSERT INTO import_recent_work (id, org_id, import_id, seq, gift) VALUES ${tuples.join(",")}`, params);
+    const tuples = part.map((g, k) => { params.push(ids[i + k], orgId, runId, s + i + k + 1, JSON.stringify(g), askedAt); return "(?,?,?,?,?::jsonb,COALESCE(?::timestamptz,NOW()))"; });
+    await txq(`INSERT INTO import_recent_work (id, org_id, import_id, seq, gift, created_at) VALUES ${tuples.join(",")}`, params);
   }
   return ids;
 }
