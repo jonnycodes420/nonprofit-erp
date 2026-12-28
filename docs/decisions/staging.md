@@ -133,7 +133,8 @@ name so `/ops` shows it as Muse's latest staging walk.
 
 - **To re-seed only the demo, add `--demo-only`.** The walk org is not touched. A full rebuild tears the walk org down and puts
   back what the walk needs (`scripts/ops/stagingWalkNeeds.js`): its Stripe test account, a gift dated last month and the page
-  "Winter Drive". `--walk-needs-only` puts those back without rebuilding anything. The rebuild of 23 Dec lost all three, and
+  "Winter Drive". `--walk-needs-only` puts those back without rebuilding anything. It also leaves two open "Same gift?"
+  questions on the API keys card for the fleet to answer; `--open-questions-only` adds just those. The rebuild of 23 Dec lost all three, and
   the walk went red on two good merges.
 
 ## The officer and the messy files (GATE-1)

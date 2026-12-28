@@ -1000,9 +1000,9 @@ async function qualifyingDonorsByTrigger(orgId, t, days, audience = {}) {
   }
   if (trigger === "new_volunteer") {
     return await query(
-      `SELECT DISTINCT d.id FROM donors d JOIN volunteers v ON v.person_id=d.id AND v.org_id=d.org_id
-        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND v.created_at >= NOW() - (? || ' days')::interval${a.sql}`,
-      [orgId, String(days), ...a.params]).catch(() => []);
+      `SELECT d.id FROM donors d
+        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${require("../core/volunteerSince").volunteerSinceSql("d")} >= NOW() - (? || ' days')::interval${a.sql}`,
+      [orgId, String(days), ...a.params]);
   }
   // FIX-4 1c — the two new triggers. Both are states with a DATE on them, so
   // unlike stage_change and lapsed_return they can honestly be looked back at.

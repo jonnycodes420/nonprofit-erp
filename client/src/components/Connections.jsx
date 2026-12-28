@@ -35,7 +35,7 @@ import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL } 
 import { WaitingPayments } from "./connections/WaitingPayments";   // FIX-113
 import { RemovedGifts } from "./connections/RemovedGifts";   // FIX-93 item 4
 import { useSquareFirst } from "./connections/SquareFirst";   // FIX-64 item 3
-import { CardFacts, LastChecks, mailboxShape, bccShape, keysShape, hooksShape } from "./connections/cardParts";   // CONNECT-5 item 6
+import { CardFacts, LastChecks, apiDoorBadge, mailboxShape, bccShape, keysShape, hooksShape } from "./connections/cardParts";   // CONNECT-5 item 6
 import { SameGiftList } from "./settings/SourceFirstRead";
 import { useStatementUpload, lastFileLine } from "./connections/statementUpload";   // POLISH-15 item 5
 
@@ -1274,13 +1274,18 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   // Build your own.
   if (isAdmin) {
     const live = (keys || []).filter(k => !k.revokedAt);
+    // FIX-110: a gift Zapier or an API key sent that looks like one already here is answered on the card it came by, and
+    // on that one only (server/connections/apiSameGift.js says which).
+    const waits = key => d.apiDoor && d.apiDoor.card === key && d.apiDoor.questions > 0 ? {
+      status: "attention", badge: apiDoorBadge(d.apiDoor.questions), bucket: "needs_you", reason: "",
+      note: <SameGiftList door="api" onCard disabled={isReadOnly || !isAdmin} version={rev} onAnswered={reloadCards} /> } : null;
     const used = live.map(k => k.lastUsedAt).filter(Boolean).sort().pop();
     cards.push({ key: "api", section: "api", icon: "apiKeys", name: "API keys",
       line: "For Zapier or your own tools. A key reads your people and gifts and is shown once.", ...keysShape(live),
       status: live.length ? "connected" : "not_connected",
       reason: live.length ? `${live.length} ${live.length === 1 ? "key" : "keys"} in use.` : "",
       synced: used ? sinceWord(used).replace(/^synced/, "last used") : "",
-      button: { kind: live.length ? "manage" : "connect", label: live.length ? "Manage" : "Connect", opens: true, onClick: () => toggle("api"), detail: () => apiKeysPanel } });
+      button: { kind: live.length ? "manage" : "connect", label: live.length ? "Manage" : "Connect", opens: true, onClick: () => toggle("api"), detail: () => apiKeysPanel }, ...waits("api") });
     const eps = (hooks && hooks.endpoints) || [];
     const paused = eps.find(e => e.paused);
     const lastHook = eps.map(e => e.lastDeliveredAt).filter(Boolean).sort().pop();
@@ -1317,7 +1322,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
               {ZAPIER.steps.map(x => <li key={x}>{x}</li>)}
             </ol>
             <div style={{ marginTop: 8 }}><a href="/developers" style={{ color: T.ink, fontWeight: 700 }}>About API keys</a></div>
-          </div>) } });
+          </div>) }, ...waits("zapier") });
   }
 
   // ── The summary line ───────────────────────────────────────────────────

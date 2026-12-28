@@ -290,6 +290,13 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   (record, email or exact name), same cents, within two days, against any gift this door did not bring in. "Same gift"
   puts the payment's id on the gift that is here, and the gift counts as that source's; "Two gifts" adds it. "Match them
   all" gives the same answer to each one listed, through the same function. (BUILD-92, SQUARE-1, CONNECT-5)
+- **A gift another tool sends asks first too (FIX-110, `server/connections/apiSameGift.js`).** `POST /api/v1/gifts` calls the same
+  match before `recordGift`. A match answers 202, saves a question (door `api`) and no gift; a check that fails answers 503 and
+  saves nothing. A reference (`paymentId`, `idempotencyKey`) belongs to one key and one payment: sent again it is the first
+  gift, and on a different gift it is a 409. Compare it with what was sent (`gifts.api_sent`), never with the gift as corrected.
+  Gifts wait their turn in the process (`server/shared/inLine.js`), never on a pool connection. Two references from one key are two gifts and never ask. The questions show on one
+  card, Zapier's when a key was ever used by Zapier, else API keys', and Home counts them. `POST /api/v1/people` fills blanks
+  and never replaces what is there; `kept` names what it left (`server/org/apiInput.js`).
 - **A source's first read waits for Import.** `server/connections/firstRead.js` says what has never been read (all of
   it, or the Square locations added since). Until a person presses Import, a check writes nothing, whoever runs it;
   a source that isn't set up has not been read. The preview and the read share `planSourceRows`. (SQUARE-1)

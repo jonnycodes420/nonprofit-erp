@@ -81,6 +81,7 @@ const DECLARATIONS = [
   // ── CLOSED inside the person's routes: someone else's mail, merges, ─────
   // imports, wealth and the owner (an admin's job).
   D(ANY, /^\/donors\/:id\/(blocked-mail|emails-received|auto-email|wealth-score|room-to-give|screening|public-filing|prospect-brief|export-data|erase|refused-rows|assign|archive|unarchive)/, "closed"),
+  D("GET", "/test/missing-columns", "closed"),   // FIX-128: a test server's own log; no person is in it
   D(ANY, /^\/donors\/(merge|import|import-semantics|import-combined|bulk-assign|bulk-delete|bulk-wealth-score|duplicates|trash-check|purge-trash|auto-email|custom-field-values)/, "closed"),
 
   // ── PARAM: one person, and what hangs off them ──────────────────────────

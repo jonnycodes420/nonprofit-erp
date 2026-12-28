@@ -63,6 +63,7 @@ pool.query = (q, ...rest) => poolQuery(CHANGE_ACTOR.query(q), ...rest);   // FIX
 // statements stop at its limit and an abandoned read is cancelled (server/shared/requestLimits.js).
 const LIMITS = require("../shared/requestLimits");
 const LANE = require("../shared/reportLane");   // REPORTS-SPEED-2
+const MISSING_COLUMN = require("./missingColumn");   // FIX-128
 // SPLIT-2 end
 // SPLIT-2 db.js piece 11
 const requestLimits = () => LIMITS.middleware(LIMITS.cancelWith(Pool, { ...require("../shared/dbTls").poolTls(), options: `-c steward.app_connection=on -c application_name=${APP_NAME}` }));
@@ -78,7 +79,7 @@ async function once(p, text, params) {
 }
 async function onceNow(p, text, params) {
   const client = await LIMITS.checkout(p);
-  try { return await client.query(text, params); } catch (e) { throw LIMITS.translate(e); } finally { LIMITS.release(client); }
+  try { return await client.query(text, params); } catch (e) { MISSING_COLUMN.note(e, text); throw LIMITS.translate(e); } finally { LIMITS.release(client); }
 }
 // REPORTS-SPEED-2: one big read with JIT off for it alone. A statement with
 // many aggregates and a high cost estimate (year-over-year's one pass) costs
