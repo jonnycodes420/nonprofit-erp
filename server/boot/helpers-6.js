@@ -211,7 +211,8 @@ async function sequenceStopFor(enr, donor, step) {
   if (!donor) return "removed";
   if (donor.deceased === true) return "deceased";
   if (donor.do_not_email === true) return "do_not_email";
-  const decision = await donorMailDecision("sequence", donor.email, enr.org_id, { donorId: donor.id || enr.donor_id });
+  const decision = await donorMailDecision("sequence", donor.email, enr.org_id, { donorId: donor.id || enr.donor_id, asks: await require("../shared/askRule").emailAsks(step) });
+  if (decision.reason === "do_not_ask") return "do_not_ask";   // FIX-125: this email only, not the person's place in it
   if (!decision.send) return decision.reason === "bounced" ? "bounced" : "unsubscribed";
   // A SECOND GIFT DURING A FIRST-GIFT SEQUENCE skips what is left — a welcome
   // series must not ask for a gift the week after one arrived. A step marked
@@ -386,6 +387,10 @@ async function processTrackedSequences({ orgId = null, limit = SEQ_TICK_BUDGET, 
           // asked for a welcome series, and it ends when the welcome is over.
           await closeEnrollment(enr.id, "completed", "another_gift");
           out.stopped++; continue;
+        }
+        if (stop === "do_not_ask") {   // FIX-125: skip this one email and carry on
+          await require("../shared/askRule").noteSequenceSkip({ orgId: oid, donorId: enr.donor_id, enrollmentId: enr.id, stepOrder: step.step_order, name: enr.seq_name, subject: step.subject });
+          await advanceEnrollment(enr, steps); out.skipped++; continue;
         }
         if (stop) { await closeEnrollment(enr.id, "stopped", stop); out.stopped++; continue; }
 

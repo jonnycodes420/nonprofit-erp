@@ -144,12 +144,12 @@ export function ThisEmail({ look, lookFrom, onLook, pages, button, onButtonPage,
         {who && who.count != null ? (
           <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.55 }}>
             <b><Figure variant="inline" kind="count" value={who.count} label="Who it goes to" definition="The people this email goes to when it is sent, each decided the way the send decides."
-              source={who.source ? { key: who.source.key, params: { segment: JSON.stringify(who.source.segment || {}), part: "reach", ...(who.source.donorOnlyCopy ? { donorOnlyCopy: true } : {}) } } : null}
+              source={who.source ? { key: who.source.key, params: { segment: JSON.stringify(who.source.segment || {}), part: "reach", ...(who.source.donorOnlyCopy ? { donorOnlyCopy: true } : {}), ...(who.source.asksForGift ? { asksForGift: true } : {}) } } : null}
               figureKey="email-who-reach" why={false} /></b> {who.noun || "people"}{who.sentence ? ` ${who.sentence}` : ""}.
             {who.cannotCount > 0 && (
               <div data-testid="email-who-cannot" style={{ ...paneNote, marginTop: 6 }}>
                 <Figure variant="inline" kind="count" value={who.cannotCount} label="Can't receive it" definition="The people this email is for who can't receive it, each with the reason."
-                  source={who.source ? { key: who.source.key, params: { segment: JSON.stringify(who.source.segment || {}), part: "cannot", ...(who.source.donorOnlyCopy ? { donorOnlyCopy: true } : {}) } } : null}
+                  source={who.source ? { key: who.source.key, params: { segment: JSON.stringify(who.source.segment || {}), part: "cannot", ...(who.source.donorOnlyCopy ? { donorOnlyCopy: true } : {}), ...(who.source.asksForGift ? { asksForGift: true } : {}) } } : null}
                   figureKey="email-who-cannot" why={false} /> more can&rsquo;t receive it: {who.reasons}.
               </div>
             )}

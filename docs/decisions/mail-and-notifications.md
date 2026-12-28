@@ -548,3 +548,17 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   words, which a person with no gift reads instead, in the send, a test and the preview (`shared/emailBlocks.js`).
   With a claim and no version, the preview flags it: "This letter thanks them for giving. 212 people in this
   audience never have." Steward never writes the version and never blocks the send on it.
+
+## An email that asks for a gift (FIX-125)
+- **It leaves out people marked do not ask for money, unless a person says it isn't an ask.** `shared/asksForGift.js` reads the
+  email: a Give button, a giving page block, a link to a giving or peer-to-peer page, or a sentence that asks. One list, read
+  by the editor and by the server (`server/shared/askRule.js`). When the words are unclear, they are left out.
+- **Her answer lives with the audience** (`segment.asks`). A No names the asks it covered, so an ask added later opens the
+  question again. The server reads the saved email and the saved answer, never what a browser said about them.
+- **One refusal, `do_not_ask`, in `donorMailDecision`** (pass `asks`). By address, and before the email type's switch, so
+  nobody marked is held and mailed later. The count, the list, the send, a scheduled send, held campaign mail, a journey step
+  and a sequence all ask it, and so does a held campaign, journey or sequence email when somebody lets it go. A new way to
+  send in bulk passes `asks` too.
+- A sequence or journey skips that one email, writes a timeline line, and carries on. Receipts, pledge reminders, failed card
+  notes and one-to-one emails never ask this question. The reader knows English only: an ask in Spanish needs a give button,
+  a giving link, or her Yes. A new wording it gets wrong goes in the table in `tests/fix125-no-ask.test.js` first. `campaigns.type` is not evidence of an ask: nobody fills it in.
