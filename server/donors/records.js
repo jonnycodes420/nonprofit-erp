@@ -637,12 +637,14 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
     return res.json({ restored: true, table: "donors", record: d || null });
   }
   if (!RESTORABLE.has(t.table_name)) return res.status(400).json({ error: "Cannot restore this" });
+  let said = null;   // what came back differently, in words (FIX-135)
   try {
     await withTransaction(async client => {
       const tbl = sql.id(t.table_name, RESTORABLE);   // REDTEAM-2: a name from the RESTORABLE list, or it throws
       await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(t.row_data)}::jsonb)`);
       const data = typeof t.row_data === "string" ? JSON.parse(t.row_data) : t.row_data;
       if (RESTORE_WITH[t.table_name]) await RESTORE_WITH[t.table_name](client, data && data.__with, t.record_id, req.user.orgId);
+      said = await require("../core/putBack").finish(t.table_name, runTx, client, t.record_id, req.user.orgId);
       // FIX-45: any picture the row names comes back out of the retention window with it.
       const assetIds = [...new Set(JSON.stringify(data || {}).match(/pa_[a-f0-9]{24}/g) || [])];
       if (assetIds.length) await runTx(client, "UPDATE portal_assets SET deleted_at = NULL WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NOT NULL", [req.user.orgId, assetIds]);
@@ -668,7 +670,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
     req.audit.entity(TRASH_ENTITY[t.table_name], t.record_id);
     req.audit.after(row ? await auditShape(t.table_name, row, req.user.orgId) : null);
   }
-  res.json({ restored: true, table: t.table_name, record: row || null });
+  res.json({ restored: true, table: t.table_name, record: row || null, ...(said ? { sentence: said } : {}) });
 }));
 
 // THE PREVIOUS VERSIONS of one logged entry: its audit rows, newest first.

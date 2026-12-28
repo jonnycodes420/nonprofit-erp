@@ -234,8 +234,13 @@ the morning email unless the person turned on its own reminder, so no step goes 
   address out rather than print "[org address]", and reports it missing.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.
-- **A campaign can wait for approval.** `awaiting_approval` is never picked up by the scheduler; an admin's
-  Approve stamps `approved_*` and schedules it; a non-admin edit to an approved campaign sends it back.
+- **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. `statusFor` in
+  `server/outreach/campaignYes.js` is the one place that answers `scheduled`; no route sets it on its own.
+  A yes covers the words, who it goes to and when: anyone else's change to one of them sends it back to
+  `awaiting_approval`, which the scheduler never picks up, with everything kept. A save that changes nothing, or
+  only the name, keeps the yes (unless the email says the campaign's name). An admin's own edit needs nobody's yes.
+  Admin means admin of the organization being worked in (`isAdminHere`), never of the home one. A campaign put back
+  from the trash after its send time is a draft.
 - **A journey step can start from a template (`draft: "template:<id>"`)**: it writes a review draft, never
   a send. Review and Agent drafts can start from a template the same way.
 - **A video thank-you is a draft, never a send.** Saving one writes a `milestone_drafts` row with a link
