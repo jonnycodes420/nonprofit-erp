@@ -1,11 +1,7 @@
-// SPLIT-2: moved VERBATIM from server.js (its functions from lines 9322-10776). server.js requires the boot modules in
-// order: every helpers-N first (a function existed from the start, as hoisting made it), then
-// steps-1, steps-2 … in the order the statements ran. Each "SPLIT-2 server.js piece N" block is
-// server.js's own text; tests read server.js through readSource("server.js"), which puts the
-// pieces back in order. The lines outside the blocks are the wiring: this module's copy of each
-// server.js name it reads (bind), and __boot.share() after a declaration or a write, which
-// refreshes every module's copy.
-const __boot = require("./share");
+// server/pledges/reminderJob.js · THE DAILY JOB THAT REMINDS A DONOR OF A LATE PLEDGE, when the organization turned it on.
+// SPLIT-2: moved VERBATIM from server.js, by way of server/boot/helpers-7.js (FIX-173). Each "SPLIT-2 server.js piece N"
+// block is server.js's own text; tests read the whole through readSource("server.js"). New code goes INSIDE a block.
+const __boot = require("../boot/share");
 const __share = __boot.share;
 let PLEDGE_REMINDER_SCHEDULE_DAYS, _logOutboundEmail, mailPolicy, mailRefusal, newId, orgTime, orgToday, orgTz, query, run, sendPledgeReminderEmail;
 __boot.register(c => {
@@ -39,7 +35,7 @@ async function processPledgeReminders({ orgId = null } = {}) {   // TRUST-1: a r
     // SCALE-5: the hourly pass (no orgId) is for live orgs only.
     // SENDS-3 item 1: "overdue" is pledgeSchedule.overdueOf (server/pledges/overdueNow.js),
     // the profile's own rule, never the pledge's single due_date.
-    const ON = require("../pledges/overdueNow");
+    const ON = require("./overdueNow");
     const _overdueOrgs = await query(`SELECT id, timezone FROM orgs WHERE ${orgId ? "id = ?" : "id = ANY(?::text[])"}`, [orgId || await require("../orgs/liveOrgs").liveOrgIds(query)]);
     const _todayOf = new Map();
     for (const _o of _overdueOrgs) {

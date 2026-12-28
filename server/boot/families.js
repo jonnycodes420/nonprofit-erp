@@ -8,3 +8,4 @@ require("../mail/mailboxSync");
 require("../mail/calendarSync");
 require("../billing/orgAccess");
 require("../billing/recordBands");
+require("../pledges/reminderJob");

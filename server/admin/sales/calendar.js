@@ -1,6 +1,6 @@
 // server/admin/sales/calendar.js · SALES-4 item 2. MEETINGS LOG THEMSELVES.
 //
-// The sales mailbox's calendar is read with the customers' own engine (helpers-7
+// The sales mailbox's calendar is read with the customers' own engine (server/mail/calendarSync.js
 // fetchCalendarEvents, on the same consent: Outlook's Calendars.ReadWrite, Gmail's
 // calendar.events), under the customers' rule (shared/calendarLog.js), tightened for sales:
 //

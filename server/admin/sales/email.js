@@ -2,7 +2,7 @@
 //
 // Jonathan connects his own mailbox (Microsoft 365, or Gmail) under Sales
 // settings. The read is the same engine the customer mailboxes use
-// (server/boot/helpers-7.js fetchMailboxMessages: the provider is asked ONLY
+// (server/mail/mailboxSync.js fetchMailboxMessages: the provider is asked ONLY
 // for mail to or from the addresses it is given), owned by the sales scope:
 // the permission is sealed with aad "sales", in sales_mailboxes, never in any
 // org's mailbox_connections.

@@ -1,6 +1,6 @@
 // server/mail/staleMailboxes.js · BGWORK-1. WHICH MAILBOX CONNECTIONS ARE STALE.
 //
-// The [mailbox-stale] alarm (refreshMailboxSyncHealth, server/boot/helpers-7.js)
+// The [mailbox-stale] alarm (refreshMailboxSyncHealth, server/mail/mailboxSync.js)
 // logs one ERROR line per connection this returns, every check. SCALE-5 stopped
 // reading the mail of orgs nobody uses (routes/jobs.js reads live orgs only), so
 // a test org's connection went stale on purpose and the alarm fired for it every

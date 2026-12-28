@@ -9,7 +9,6 @@ require("./server/boot/helpers-3.js");
 require("./server/boot/helpers-4.js");
 require("./server/boot/helpers-5.js");
 require("./server/boot/helpers-6.js");
-require("./server/boot/helpers-7.js");
 require("./server/boot/helpers-8.js");
 require("./server/boot/families.js");   // FIX-173: the helpers that have a file of their own now
 require("./server/boot/steps-1.js");

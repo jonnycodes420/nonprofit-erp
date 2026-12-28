@@ -1,7 +1,7 @@
 // server/pledges/reminderWords.js · HONEST-11 item 6. A PLEDGE SAYS WHICH REMINDERS REALLY WENT.
 //
 // Fleet: a pledge showed "reminder 1/4 sent" while pledge reminders were off. The profile drew min(step + 1, 4) from
-// pledges.reminder_step, but the reminder job (server/boot/helpers-7.js processPledgeReminders) moves the step on only
+// pledges.reminder_step, but the reminder job (server/pledges/reminderJob.js processPledgeReminders) moves the step on only
 // AFTER a reminder is really sent: the step IS the count sent. With reminders off nothing is sent, so the step stays 0
 // and "1/4" was invented. This is the one sentence, from what is on the pledge and the org's switch.
 //
