@@ -135,6 +135,18 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
   await cutOff(lost.id);
   const s1c = await send(lost.id);
   ok("§1 an email the provider never answered for may have gone, so it isn't sent again", s1c.emails === 0 && (await result(lost.id)).reasons.some(r => /^May have gone/.test(r.reason)), { emails: s1c.emails, rows: [...s1c.rows.values()].flat().map(r => r.failure_reason) });
+  // An error with a name and no status isn't a refusal; one with a status in the 400s is, and may go later.
+  for (const [what, status, body, again] of [["a named error with no status", 503, { name: "service_unavailable", message: "Service unavailable" }, 0], ["a refusal", 422, { name: "validation_error", statusCode: 422, message: "Not now" }, 1]]) {
+    const e = await make("Garden news, " + what, NEWS, people("gia")); onMail = async () => ({ status, body }); await send(e.id); onMail = null; await cutOff(e.id);
+    const r = await send(e.id); ok(`§1 ${what}: pressed again, ${again} go`, r.emails === again, r.emails);
+  }
+  // Cut off before this build, pressed after it: the count and the list under it give one reason.
+  await person("ola", "Ola Dean", { email: mail("dean") }); await person("oz", "Oz Dean", { email: mail("dean") });
+  const older = await make("Garden news, from before", NEWS, people("ola", "oz", "gia"));
+  await q(`INSERT INTO campaign_recipients (id,org_id,campaign_id,donor_id,email,sent_at) VALUES ($1,$2,$3,$4,$5,NOW())`, [`cr_${run}_ola`, ORG, older.id, D("ola"), mail("dean").toUpperCase()]);
+  await cutOff(older.id); await send(older.id);
+  const said1 = (await api("GET", `/campaigns/${older.id}`, tok)).body, listed1 = said1.recipients.filter(r => r.why).map(r => r.why);
+  ok("§1 a row from before this build counts as somebody who got it", JSON.stringify(said1.delivery.reasons) === JSON.stringify([{ reason: "Shares an address with someone who got it", n: 1 }]) && listed1.length === 1 && listed1[0] === said1.delivery.reasons[0].reason, [said1.delivery.reasons, listed1]);
   // Two sends of one campaign at the same moment, whatever let the second one in.
   const two = await make("Garden news, twice at once", NEWS, people(...CREW));
   const [row2] = await q(`SELECT * FROM campaigns WHERE id=$1`, [two.id]), [org2] = await q(`SELECT * FROM orgs WHERE id=$1`, [ORG]);
@@ -221,6 +233,17 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
     await q(`UPDATE donors SET ${set}=false WHERE id=$1`, [D("ivy")]);
   }
 
+  // A record removed for good while the send runs: its own row can't be written, and everybody else still gets theirs.
+  await person("w1", "Fay Reed", { email: mail("reed"), house: "Reed" }); await person("w2", "Gil Reed", { email: mail("reed"), house: "Reed" }); await person("w3", "Hal Voss"); await person("w4", "Ida Voss");
+  for (const [who, gone] of [["the one who shares the address", "w2"], ["the one it was going to", "w1"], ["somebody on their own", "w3"]]) {
+    const e = await make("Removed: " + who, NEWS, people("ada", "w1", "w2", "w3", "w4")), kept = await q(`SELECT * FROM donors WHERE id=$1`, [D(gone)]);
+    onMail = async m => { if (m.to === mail("ada")) { for (const t of ["gifts", "interactions", "campaign_recipients"]) await q(`DELETE FROM ${t} WHERE donor_id=$1`, [D(gone)]); await q(`DELETE FROM donors WHERE id=$1`, [D(gone)]); } return null; };
+    const r = await send(e.id); onMail = null;
+    const want = ["ada", "reed", "w3", "w4"].filter(w => w !== gone);
+    ok(`§3 ${who} is removed for good mid-send: everybody else still gets theirs, once`, want.every(w => sentTo(mail(w), r.from).length === 1) && r.emails === want.length, { got: MAIL.slice(r.from).map(m => m.to), rows: [...r.rows.values()].flat().map(x => x.failure_reason) });
+    const k = kept[0]; await person(gone, k.name, { email: k.email, house: k.household_id ? "Reed" : null });
+  }
+
   // ── §4 who it greets ───────────────────────────────────────────────────────
   console.log("\n§4 who the email greets");
   await person("kit", "Kit Moss", { email: mail("moss"), house: "Moss" }); await person("lee", "Lee Moss", { email: mail("moss"), house: "Moss" });
@@ -231,10 +254,13 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
   await person("sp1", "Jo Webb", { email: mail("webb"), house: "Webb", set: { spouse_name: "Cal Webb" } }); await person("sp2", "Cal Webb", { email: null, house: "Webb", set: { deceased: true } });
   await person("sp3", "Kay Nash", { set: { spouse_name: "Lou" } });
   await person("ng1", "Bea Ford", { email: mail("ford"), house: "Ford" }); await person("ng2", "Ned Ford", { email: mail("ford"), house: "Ford", gave: false });
+  await person("ty1", "Jo Tarn", { email: mail("tarn"), house: "Tarn", set: { spouse_name: "Cal Tarn" } }); await person("ty2", "Cal Tarn", { email: mail("tarn"), house: "Tarn", gave: false });
+  await person("tz1", "Mo Birk", { house: "Birk", set: { spouse_name: "Ray" } }); await person("tz2", "Ray Birk", { email: null, house: "Birk", gave: false });
   const DEAR = frame(words("Hello {{full_name}},", "The garden opens in April."));
   const GREETS = [["a couple in one household", ["kit", "lee"], "Kit and Lee"], ["two strangers", ["str1", "str2"], "Rae"], ["three people", ["t0", "t1", "t2"], "Una"], ["an organization and a person", ["og1", "og2"], null],
     ["one of the couple isn't in it", ["kit"], "Kit"], ["a typed salutation", ["sal1", "sal2"], "Dr. Pike", DEAR], ["a typed spouse whose own record is marked deceased", ["sp1"], "Jo"], ["a typed spouse with no record", ["sp3"], "Kay and Lou"],
-    ["the other has never given, and the letter thanks them", ["ng1", "ng2"], "Bea", THANKS]];
+    ["the other has never given, and the letter thanks them", ["ng1", "ng2"], "Bea", THANKS],
+    ["and is typed as the spouse too", ["ty1", "ty2"], "Jo", THANKS], ["the same two, in a letter that thanks nobody", ["ty1", "ty2"], "Jo and Cal"], ["a typed spouse with no address, who never gave", ["tz1"], "Mo", THANKS]];
   for (const [what, ids, want, blocks = NEWS] of GREETS) {
     const seg = people(...ids), e = await make("Greets " + what, blocks, seg), before = (await api("POST", `/campaigns/${e.id}/preview`, tok, {})).body, live = await preview(ids[0], seg, blocks);
     const r = await send(e.id), m = MAIL[r.from], after = (await api("GET", `/campaigns/${e.id}/as-sent`, tok)).body.example || {};
@@ -253,6 +279,12 @@ const hello = m => ((/Hello ([^,<]+),/.exec(((m || {}).html || (m || {}).body ||
   ok("§4 and the copy that is held greets both", heldRows.length === 1 && hello(typeof heldRows[0].payload === "string" ? JSON.parse(heldRows[0].payload) : heldRows[0].payload) === "Kit and Lee", heldRows.length);
   const plainHeld = await result(heldBoth.id);
   await typeOn(true);
+  // One of them has died since it was written: it isn't let go, and says why.
+  const letGo = async () => { const from = MAIL.length, r = await api("POST", `/going-out/held/${heldRows[0].id}/send`, tok, { confirm: true }); return { status: r.status, sentence: (r.body || {}).sentence, emails: MAIL.length - from }; };
+  await q(`UPDATE donors SET deceased=true WHERE id=$1`, [D("lee")]);
+  const refused = await letGo(); await q(`UPDATE donors SET deceased=false WHERE id=$1`, [D("lee")]);
+  ok("§4 a held copy that greets somebody who has died since isn't let go", refused.status === 409 && refused.emails === 0 && refused.sentence === "This email also greets Lee Moss, who is marked deceased. Nothing was sent. Write a new one to Kit Moss alone.", refused);
+  const freed = await letGo(); ok("§4 and it still waits, so it can go when that was a mistake", freed.status === 200 && freed.emails === 1, freed);
   const oldOne = await make("Plain words", undefined, people("kit", "lee"), { body: "<p>Hello {{first_name}},</p><p>The garden opens in April.</p>" }), rOld = await send(oldOne.id);
   ok("§4 a plain campaign greets both too", rOld.emails === 1 && hello(MAIL[rOld.from]) === "Kit and Lee", hello(MAIL[rOld.from]));
 

@@ -579,11 +579,14 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **It greets both only when they are one household and both could have had it.** One name for strangers, for three at an
   address, when either is an organization, and when the other isn't in the audience or is left out. The rule is `otherOfCouple` in
   `server/outreach/whoIsGreeted.js`, one small function, easy to change. The other's row says `suppressed: same_address`, and
-  the last gift is always the recipient's own.
+  the last gift is always the recipient's own. A spouse typed on the
+  record isn't named when their own record says they have died, were left out of this email, or never gave and it thanks people for
+  giving. A held copy that greets somebody who has died since isn't let go, and says so.
 - **Pressing Send again never mails anyone twice.** `server/outreach/onePerAddress.js` says what a row means. Went, may have
   gone (no sent time and no reason, or `unsure: …`) and held are done for good. Left out or refused may be sent. The row is
   written before the provider is asked, and a unique index lets one row a campaign have an address. A running send touches
-  `updated_at` every 30 seconds.
+  `updated_at` every 30 seconds. A refusal is a status from 400 to 499 or one of Steward's own names;
+  anything else may have gone. A row that can't be written is logged and passed over: it never stops the rest of the mailing.
 - **Every reason has its own true words** in `reasonWord` (`server/mail/campaignDelivery.js`). The list of who
   did not get it reads the same words from the server (`withWhy`), never the code on the row. A new one without words says "Left
   out" and turns `tests/fix132-one-per-address.test.js` red.

@@ -14,9 +14,9 @@ async function peopleAt(orgId, email) {
   return key ? query(`SELECT * FROM donors WHERE org_id = ? AND ${EMAIL_KEY_SQL("email")} = ? AND ${ON_FILE}`, [orgId, key]) : [];
 }
 
-// The others in this person's household or at their address: { name, deceased }.
+// The others in this person's household or at their address: { id, name, deceased, total_giving }.
 async function closeTo(orgId, person) {
-  const near = (where, value) => query(`SELECT name, deceased FROM donors WHERE org_id = ? AND ${where} AND id <> ? AND ${ON_FILE}`, [orgId, value, person.id]);
+  const near = (where, value) => query(`SELECT id, name, deceased, total_giving FROM donors WHERE org_id = ? AND ${where} AND id <> ? AND ${ON_FILE}`, [orgId, value, person.id]);
   return [...(person.household_id ? await near("household_id = ?", person.household_id) : []), ...(emailKey(person.email) ? await near("LOWER(email) = ?", emailKey(person.email)) : [])];
 }
 
@@ -26,9 +26,9 @@ async function whoHas(orgId, email, ids) {
   return key && ids.length ? (await query(`SELECT id FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND ${EMAIL_KEY_SQL("email")} = ?`, [orgId, ids, key])).map(r => r.id) : [];
 }
 
-// One person's name, for an email that named them. Nothing once they are erased.
+// One person, for an email that named them. Nothing once they are erased.
 async function namedOn(orgId, id) {
-  const [p] = await query("SELECT id, name, kind FROM donors WHERE id = ? AND org_id = ? AND erased_at IS NULL", [id, orgId]);
+  const [p] = await query("SELECT id, name, kind, deceased, email, household_id, spouse_name FROM donors WHERE id = ? AND org_id = ? AND erased_at IS NULL", [id, orgId]);
   return p || null;
 }
 

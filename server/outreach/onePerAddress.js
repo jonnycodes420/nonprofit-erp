@@ -29,8 +29,10 @@ const isHeld = why => (/^auto_email_off:/.test(why) && !STUCK.some(s => why.incl
 const mayHaveGone = why => !why || why.startsWith(UNSURE) || /^(Unable to fetch data|Internal server error)/.test(why);
 const carries = row => !!row.sent_at || mayHaveGone(String(row.failure_reason || "").trim()) || isHeld(row.failure_reason);
 
-// The provider was asked and didn't say no: it may have the email. A refusal has a status under 500 and a name of its own.
-const noAnswer = error => !error || !error.name || Number(error.statusCode) >= 500 || ["application_error", "internal_server_error"].includes(error.name);
+// The provider was asked and didn't say no: it may have the email. A refusal has a status from 400 to 499, or is one of
+// Steward's own, made before the provider is asked (server/boot/steps-1.js, server/mail/sendGate.js).
+const OURS = ["blocked_address", "org_mail_off", "auto_email_off", "send_gate_unreadable"];
+const noAnswer = error => !error || !(OURS.includes(error.name) || (Number(error.statusCode) >= 400 && Number(error.statusCode) < 500));
 
 // What this campaign's rows already say.
 async function already(campaignId) {
@@ -54,21 +56,30 @@ async function toSend(campaignId, aud) {
 }
 
 // Of the people who could each get it, the one it goes to, as the email greets them (whoIsGreeted.js).
-const whoGetsIt = async (orgId, able, at) => WHO.greetedAs(orgId, able[0], await WHO.otherOf(able[0], at, able));
+const whoGetsIt = async (orgId, able, at, aud) => WHO.greetedAs(orgId, able[0], await WHO.otherOf(able[0], at, able), { at, able, thanks: WHO.thanksGivers(aud) });
 
 // The rows of one send. `done` is already()'s answer, kept true as the rows are written.
 function rowsOf(campaign, orgId, done) {
-  // people: [{ donor, reason }]. Somebody the campaign already went to keeps the row that says so.
+  // people: [{ donor, reason }]. Somebody the campaign already went to keeps the row that says so. These rows only say
+  // why, so one that can't be written (a record removed for good since) is logged, and never stops an email.
   async function leaveOut(people) {
+    try { await write(people); }
+    catch (e) {
+      if (people.length > 1) { for (const p of people) await leaveOut([p]); return; }
+      console.error(`[campaign:${campaign.id}] no row for ${people[0] && people[0].donor.id}:`, e.message);
+    }
+  }
+  async function write(people) {
     const list = people.filter(p => !done.people.has(p.donor.id) && p.donor.email), fresh = [];
     for (const { donor, reason } of list) {
       const why = "suppressed: " + reason, id = done.rows.get(donor.id);
       if (id) await run("UPDATE campaign_recipients SET email = ?, failure_reason = ? WHERE id = ? AND sent_at IS NULL AND address_key IS NULL", [donor.email, why, id]);
-      else { const made = newId("cr"); done.rows.set(donor.id, made); fresh.push([made, donor.id, donor.email, why]); }
+      else fresh.push([newId("cr"), donor.id, donor.email, why]);
     }
     if (fresh.length) await run(`INSERT INTO campaign_recipients (id, org_id, campaign_id, donor_id, email, failure_reason)
        SELECT x.id, ?, ?, x.donor_id, x.email, x.why FROM UNNEST(?::text[], ?::text[], ?::text[], ?::text[]) AS x(id, donor_id, email, why)`,
       [orgId, campaign.id, ...[0, 1, 2, 3].map(i => fresh.map(f => f[i]))]);
+    for (const [made, donorId] of fresh) done.rows.set(donorId, made);
   }
   // Before the provider is asked: the row that carries the email to this address. Null when another send has it.
   async function claim(donor, greeted) {
@@ -78,7 +89,10 @@ function rowsOf(campaign, orgId, done) {
                       WHERE id = ? AND sent_at IS NULL AND address_key IS NULL RETURNING id`, [donor.email, key, ...who, id]).catch(e => { if (e.code === "23505") return []; throw e; })
       : await query(`INSERT INTO campaign_recipients (id, org_id, campaign_id, donor_id, email, address_key, greeted_donor_id, greeted_spouse)
                      VALUES (?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id`, [id, orgId, campaign.id, donor.id, donor.email, key, ...who]);
-    if (!got.length) return null;
+    if (!got.length) {
+      if (done.rows.has(donor.id) && !(await query("SELECT id FROM campaign_recipients WHERE id = ?", [id])).length) throw new Error("the row is gone, and the record with it");
+      return null;
+    }
     done.addresses.add(key); done.people.add(donor.id); done.rows.delete(donor.id);
     return id;
   }

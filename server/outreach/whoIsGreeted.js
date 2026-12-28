@@ -5,6 +5,7 @@
 // The send, the held copy, every preview and the page that shows an email as it was sent all come here.
 "use strict";
 const { emailKey } = require("../../shared/numbers/onePerson");
+const { neverGave } = require("../../shared/numbers/neverGave");
 const PEOPLE = require("../core/atAddress");
 const S = () => require("../boot/share").ctx;
 
@@ -19,29 +20,34 @@ function otherOfCouple(G, person, at, able) {
 
 const firstOf = s => String(s || "").trim().split(/\s+/)[0].toLowerCase();
 
-// The spouse typed on the record has a record of their own, in the household or at the address, marked deceased.
-async function typedSpouseDied(orgId, person) {
+// The spouse typed on the record has a record of their own, in the household or at the address, and it says not to name
+// them here: they have died, they were left out of this email themselves, or it thanks people for giving (`thanks`) and
+// they never have. With no record of their own, nothing says so and they are named, as always.
+async function typedSpouseIsOut(orgId, person, { at = [], able = [], thanks = false } = {}) {
   const spouse = firstOf(person.spouse_name);
   if (!spouse) return false;
+  const leftOut = new Set(at.filter(p => !able.some(a => a.id === p.id)).map(p => p.id));
   const them = (await PEOPLE.closeTo(orgId, person)).filter(p => String(p.name || "").toLowerCase().split(/\s+/).slice(0, 2).includes(spouse));   // "Cal Webb", "Dr. Cal Webb"
-  return them.some(p => p.deceased === true) && !them.some(p => p.deceased !== true);
+  return them.length > 0 && them.every(p => p.deceased === true || leftOut.has(p.id) || (thanks && neverGave(p)));
 }
 
 // The person as the email greets them, and what the recipient's row keeps of it: { person, greeted: { donorId, spouse } }.
-async function greetedAs(orgId, person, other = null) {
+// `here`: { at, able, thanks }, who is at the address, who could each get this email, and whether it thanks givers.
+async function greetedAs(orgId, person, other = null, here = {}) {
   const G = await import("../../shared/greeting.js");
   const first = other ? G.firstNames({ name: S().displayNameCase(other.name || ""), kind: other.kind }) : "";
   // "Dr. Lane" or "Ann and Bo" is not one first name to put after another.
   if (first && !/[\s.]/.test(first)) return { person: { ...person, spouse_name: first }, greeted: { donorId: other.id, spouse: null } };
-  if (await typedSpouseDied(orgId, person)) return { person: { ...person, spouse_name: null }, greeted: { donorId: null, spouse: false } };
+  if (await typedSpouseIsOut(orgId, person, here)) return { person: { ...person, spouse_name: null }, greeted: { donorId: null, spouse: false } };
   return { person, greeted: { donorId: null, spouse: !!firstOf(person.spouse_name) } };
 }
 
 const otherOf = async (person, at, able) => otherOfCouple(await import("../../shared/greeting.js"), person, at, able);
-// For one of the people an audience reaches: who their email greets with them.
-async function otherIn(aud, person) {
-  const key = emailKey(person.email);
-  return otherOf(person, (aud.at && aud.at.get(key)) || [], (aud.sharing && aud.sharing.get(key)) || []);
+const thanksGivers = aud => aud.neverGiverOutcome === "left_out";
+// One of the people an audience reaches, as their email greets them.
+async function greetedIn(orgId, aud, person) {
+  const key = emailKey(person.email), here = { at: aud.at.get(key) || [], able: aud.sharing.get(key) || [], thanks: thanksGivers(aud) };
+  return greetedAs(orgId, person, await otherOf(person, here.at, here.able), here);
 }
 
 // A preview: the email this person would read. For either one of a couple that is the one email their address gets.
@@ -52,10 +58,11 @@ async function previewedAs(orgId, person, campaign, opts = {}) {
   const near = key && campaign && campaign.segment ? await PEOPLE.peopleAt(orgId, key) : [];
   if (near.length > 1) {
     const aud = await S().campaignAudience(campaign, orgId, { ...opts, among: near });
-    const goesTo = (aud.sharing.get(key) || [])[0], other = goesTo && await otherIn(aud, goesTo);
-    if (other && [goesTo.id, other.id].includes(person.id)) return (await greetedAs(orgId, goesTo, other)).person;
+    const goesTo = (aud.sharing.get(key) || [])[0], as = goesTo && await greetedIn(orgId, aud, goesTo);
+    if (as && [goesTo.id, as.greeted.donorId].includes(person.id)) return as.person;
   }
-  return (await greetedAs(orgId, person)).person;
+  const thanks = !!campaign && await require("./firstGiftRule").outcomeFor(campaign, opts) === "left_out";
+  return (await greetedAs(orgId, person, null, { thanks })).person;
 }
 
 // The person as an email that has gone greeted them, from what its row kept. A row from before FIX-132 kept nothing.
@@ -67,4 +74,16 @@ async function greetedThen(orgId, person, row) {
   return row && row.greeted_spouse === false ? { ...person, spouse_name: null } : person;
 }
 
-module.exports = { otherOf, otherIn, greetedAs, previewedAs, greetedThen };
+// A copy that was held, let go now: the sentence when it names somebody who has died since, or was erased. Else null.
+async function heldNamesTheDead(orgId, row) {
+  if (!row || !(row.greeted_donor_id || row.greeted_spouse)) return null;
+  const to = await PEOPLE.namedOn(orgId, row.donor_id), again = `Nothing was sent. Write a new one to ${to ? S().displayNameCase(to.name) : "the other person"} alone.`;
+  if (row.greeted_donor_id) {
+    const other = await PEOPLE.namedOn(orgId, row.greeted_donor_id);
+    if (!other) return `This email also greets somebody whose record was erased. ${again}`;
+    return other.deceased === true ? `This email also greets ${S().displayNameCase(other.name)}, who is marked deceased. ${again}` : null;
+  }
+  return to && await typedSpouseIsOut(orgId, to) ? `This email also greets ${S().displayNameCase(to.spouse_name)}, who is marked deceased. ${again}` : null;
+}
+
+module.exports = { otherOf, greetedAs, greetedIn, thanksGivers, previewedAs, greetedThen, heldNamesTheDead };

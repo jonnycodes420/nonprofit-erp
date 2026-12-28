@@ -126,7 +126,7 @@ app.post("/campaigns/segment-preview", requireAuth, wrap(async (req, res) => {
   // FLOWS-14 (W-1116-Fundraising-15X): the preview's gift is the last GIFT (shared/numbers/lastGift.js), never a refund row.
   // FLOWS-19 item 1: filled by previewPerson.js, as the starter cards are.
   // FIX-132: and greeted as the send greets them, both of a couple who share the address.
-  const WHO = require("./whoIsGreeted"), shown = donors[0] ? (await WHO.greetedAs(orgId, donors[0], await WHO.otherIn(aud, donors[0]))).person : null;
+  const WHO = require("./whoIsGreeted"), shown = donors[0] ? (await WHO.greetedIn(orgId, aud, donors[0])).person : null;
   const first = shown ? await require("./previewPerson").previewPerson(query, orgId, { ...shown, name: displayNameCase(shown.name || "") }) : null;
   res.json({
     count: donors.length,

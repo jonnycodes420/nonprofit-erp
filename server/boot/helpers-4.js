@@ -358,7 +358,7 @@ async function runCampaignSend(campaign, org, aud = null) {
       const asks = await require("../shared/askRule").campaignAsks(campaign);   // FIX-125: the count's own reading, of the email being sent
       // Everybody the count left out for a reason of their own keeps a row that says it (never-givers too, FLOWS-15 item 1).
       await rows.leaveOut(aud.leftOut.filter(g => !["no_email", "same_address", "type_off"].includes(g.reason)).flatMap(g => g.people.map(donor => ({ donor, reason: g.reason }))));
-      for (const address of addresses) {
+      for (const address of addresses) try {
         await beat();
         const people = OPA.left(done, address);
         if (!people.length) { await rows.leaveOut(address.people.map(donor => ({ donor, reason: "same_address" }))); continue; }
@@ -371,8 +371,15 @@ async function runCampaignSend(campaign, org, aud = null) {
         }
         if (out.length) console.log(`[campaign:${campaign.id}] leaving out ${out.map(o => `${o.donor.id} (${o.reason})`).join(", ")}`);
         if (!able.length) { await rows.leaveOut(out); continue; }
-        const { person: donor, greeted } = await OPA.whoGetsIt(org.id, able, address.at);
-        const recipientId = await rows.claim(donor, greeted);
+        // Somebody whose row can't be written (their record was removed for good since) is passed over for the next one here.
+        let donor = null, recipientId = null;
+        for (const rest = [...able]; rest.length && !recipientId; rest.shift()) {
+          const who = await OPA.whoGetsIt(org.id, rest, address.at, aud);
+          donor = who.person;
+          try { recipientId = await rows.claim(donor, who.greeted); break; }
+          catch (e) { console.error(`[campaign:${campaign.id}] ${donor.id} can't be written to:`, e.message); recipientId = null; donor = null; }
+        }
+        if (!donor) { await rows.leaveOut(able.map(d => ({ donor: d, reason: "not_reached" }))); continue; }
         if (!recipientId) { console.warn(`[campaign:${campaign.id}] another send of this campaign has ${donor.id}'s address`); continue; }
         await rows.leaveOut([...out, ...address.people.filter(p => p.id !== donor.id && !out.some(o => o.donor.id === p.id)).map(p => ({ donor: p, reason: "same_address" }))]);
 
@@ -455,6 +462,9 @@ async function runCampaignSend(campaign, org, aud = null) {
           console.error(`[campaign:${campaign.id}] SEND FAILED ${donor.id}: ${reason}`);
           await rows.didNotGo(recipientId, reason, { unsure: unsure || accepted }).catch(() => {});
         }
+      } catch (err) {   // before anybody at this address was asked for: said on their rows, and the next address goes on
+        console.error(`[campaign:${campaign.id}] an address was passed over:`, err.message);
+        await rows.leaveOut(address.people.map(donor => ({ donor, reason: "not_reached" })));
       }
     } catch (err) {
       console.error(`[campaign:${campaign.id}] FATAL send error: msg="${err.message}" code=${err.code||"?"} smtp=${err.responseCode||"?"} response="${err.response||""}" stack=${err.stack?.split("\n").slice(0,2).join(" | ")}`);
