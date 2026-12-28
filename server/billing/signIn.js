@@ -143,7 +143,7 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
         .catch(e => console.error("[new-device] mail failed:", e.message));
     }
   } catch (e) { console.error("[new-device] could not record the browser:", e.message); }
-  res.json({ token, trustToken, user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin, mfaEnabled: !!user.mfa_enabled_at, appearance: (await import("../../shared/appearance.js")).lookOf(user.appearance), portfolio: await require("../auth/portfolio").flagFor(user.id, user.org_id) }, org: { ...org, onboarding_complete: org.onboarding_complete ?? 1 } });
+  res.json({ token, trustToken, user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin, mfaEnabled: !!user.mfa_enabled_at, appearance: (await import("../../shared/appearance.js")).lookOf(user.appearance), portfolio: await require("../auth/portfolio").flagFor(user.id, user.org_id) }, org: { ...require("../org/orgForBrowser").orgForBrowser(org, user.role), onboarding_complete: org.onboarding_complete ?? 1 } });
 }));
 
 // SEC-1 — signing out ends THIS session on the server, not only in the browser.
@@ -616,7 +616,7 @@ app.post("/auth/invite/accept", wrap(async (req, res) => {
   res.status(201).json({
     token: jwtToken,
     user: { id: userId, email: invite.email, name, role: invite.role, portfolio: await require("../auth/portfolio").flagFor(userId, invite.org_id) },
-    org: { ...org, onboarding_complete: org.onboarding_complete ?? 1 },
+    org: { ...require("../org/orgForBrowser").orgForBrowser(org, invite.role), onboarding_complete: org.onboarding_complete ?? 1 },
   });
 }));
 }

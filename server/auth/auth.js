@@ -298,9 +298,9 @@ async function requireAuth(req, res, next) {
 // shell's own chrome. Nothing that carries a gift, a pledge, a grant, a
 // balance or a donor's giving history.
 //
-// Matched on the path only. `/people/:id` is here because the roster opens a
-// person's record; the ROUTE strips the money half of that record for this
-// role (routes/volunteer*.js), so the allowlist and the payload agree.
+// Matched on the path only. A volunteer's own record is read through
+// /volunteer-hub, whose routes leave giving out for this role
+// (routes/volunteer*.js). Photos are the one read of /people here, by exact path.
 const VOLUNTEER_COORDINATOR = "volunteer_coordinator";
 const COORDINATOR_EXACT = new Set([
   "/health", "/me", "/org", "/org/welcome", "/org/welcome/seen", "/org/sample-data-status",
@@ -318,7 +318,6 @@ const COORDINATOR_SEGMENTS = new Set([
   "volunteer-shifts",   // one logged shift
   "volunteer-hours",    // the hours import
   "me",                 // their own account, password and two-step
-  "people",             // one person's record; the money half is stripped
   "support",            // SUPPORT-1: the help assistant; it reads no giving for this role
 ]);
 function coordinatorMayReach(path) {
