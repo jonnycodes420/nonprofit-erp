@@ -15,13 +15,18 @@ const PREFIX = "tybs";   // a batch of cleared old drafts; a Mark sent batch is 
 const many = n => `${Number(n).toLocaleString("en-US")} ${Number(n) === 1 ? "thank-you" : "thank-yous"}`;
 const LABEL = "From before you used Steward";
 
+// SQL: the old drafts are listed once, then set aside. Written as `t.id IN (SELECT …)`, a database with old statistics on the
+// drafts worked the list out again for every draft: 5,000 drafts passed the 10 s limit (FIX-126 review).
+// Values: the org (HELD_DRAFTS), the org, since, who (id, name, twice over), the batch, the org.
+const CLEAR = `WITH ${TB.HELD_DRAFTS},
+     old_drafts AS MATERIALIZED (SELECT o.id FROM thank_you_drafts o ${TB.OF_DRAFT("o", "g", "d")} WHERE o.org_id = ? AND ${TB.BEFORE("o", "g", "d", TB.IS_HELD("o", "g"))})
+     UPDATE thank_you_drafts t SET skipped_at = NOW(), skipped_by = ?, skipped_by_name = ?, archived_at = NOW(), archived_by = ?, archived_by_name = ?, sent_batch_id = ?
+      WHERE t.org_id = ? AND t.skipped_at IS NULL AND t.id = ANY(ARRAY(SELECT od.id FROM old_drafts od)) RETURNING t.id`;
+
 // Set aside every open draft for a gift dated before `since`: { cleared, batchId, sentence, undo }.
 async function clear({ query, newId }, orgId, since, who) {
   const batchId = newId(PREFIX);
-  const rows = await query(
-    `WITH ${TB.HELD_DRAFTS}
-     UPDATE thank_you_drafts t SET skipped_at = NOW(), skipped_by = ?, skipped_by_name = ?, archived_at = NOW(), archived_by = ?, archived_by_name = ?, sent_batch_id = ?
-      WHERE t.org_id = ? AND t.skipped_at IS NULL AND t.id IN (SELECT o.id FROM thank_you_drafts o ${TB.OF_DRAFT("o", "g", "d")} WHERE o.org_id = ? AND ${TB.BEFORE("o", "g", "d", TB.IS_HELD("o", "g"))}) RETURNING t.id`, [orgId, who.id, who.name, who.id, who.name, batchId, orgId, orgId, since]);
+  const rows = await query(CLEAR, [orgId, orgId, since, who.id, who.name, who.id, who.name, batchId, orgId]);
   if (!rows.length) return { cleared: 0, sentence: "No draft from before you used Steward was waiting." };
   return { cleared: rows.length, batchId, sentence: `Cleared ${many(rows.length)} from before you used Steward. Steward sent nothing.`,
     undo: { method: "POST", path: `/thank-yous/before/${encodeURIComponent(batchId)}/restore` } };

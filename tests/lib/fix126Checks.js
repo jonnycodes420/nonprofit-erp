@@ -40,7 +40,14 @@ async function oldStatistics(c, ok) {
     ok(`§4 right after an import the count of 5,000 drafts answers inside the ${LIMIT_S} s limit`, count.r === 5000, count);
     const list = await timed(async () => (await query(`WITH ${TB.HELD_DRAFTS} SELECT t.id FROM thank_you_drafts t ${TB.OF_DRAFT("t", "g", "d")} WHERE t.org_id = ? AND ${TB.OPEN_DRAFT("t", "g", "d", TB.IS_HELD("t", "g"))}`, ["org_fix126a", "org_fix126a"])).length);
     ok(`§4 … and so does the list's own rule`, list.r === 5000, list);
-    console.log(`  §4 5,000 drafts on old statistics: the count ${count.ms} ms, the list ${list.ms} ms`);
+    // Clear, for drafts from before Steward: with today as the day the org started, all 5,000 are old
+    const who = { id: "u_fix126", name: "Wren Tester" };
+    const clear = await timed(async () => (await require("../../server/outreach/beforeSteward").clear({ query, newId: p => p + "_fix126" }, "org_fix126a", dayOffset(0), who)).cleared);
+    ok(`§4 … and Clear sets the 5,000 aside`, clear.r === 5000, clear);
+    const [put] = await query(`SELECT COUNT(*)::int AS n FROM thank_you_drafts WHERE org_id = ? AND skipped_by = ? AND skipped_by_name = ? AND archived_by = ? AND archived_by_name = ? AND sent_batch_id = ? AND skipped_at IS NOT NULL AND archived_at IS NOT NULL`,
+      ["org_fix126a", who.id, who.name, who.id, who.name, "tybs_fix126"]);
+    ok(`§4 … each with who did it and the batch its Undo reads`, put.n === 5000, put);
+    console.log(`  §4 5,000 drafts on old statistics: the count ${count.ms} ms, the list ${list.ms} ms, Clear ${clear.ms} ms`);
   } finally { await c.query("ROLLBACK"); }
 }
 
