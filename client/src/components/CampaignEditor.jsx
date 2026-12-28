@@ -196,7 +196,7 @@ export default function CampaignEditor({
         <div style={{ ...paneNote, marginTop: 6 }} data-testid="campaign-schedule-note">
           {!form.scheduledAt ? "Not scheduled. Leave it empty and send it yourself."
             : pastTime ? "That time has already gone. Pick a time from now on."
-            : <>Goes out at that time in {orgTimezone || "your organization's timezone"}.</>}
+            : <>Goes out at that time in {orgTimezone || "your organization's timezone"}{isAdmin ? "." : ", once an admin approves it."}</>}
         </div>
         {form.scheduledAt && <button type="button" style={{ ...paneBtn, marginTop: 6 }} onClick={() => setForm(f => ({ ...f, scheduledAt: "" }))}>Clear the time</button>}
       </Sec>
@@ -233,20 +233,24 @@ export default function CampaignEditor({
       <StarterNote id={campaignId} sentence={ws.starterBanner} layers={ws.starterLeft} style={NOTE_BOX} />
     </div>
   );
+  // The line under the toolbar. FIX-135: staff who open a scheduled campaign are told what a save does.
+  const bar = (testid, words) => <div data-testid={testid} style={{ background: T.gold50, color: T.ink, fontSize: 13, padding: "8px 16px", borderBottom: "1px solid " + T.gold300 }}>{words}</div>;
+  const notice = readOnlySent ? bar("campaign-read-only", <>This campaign has gone out, so it can&rsquo;t change. Duplicate it to send something like it.</>)
+    : !isAdmin && !isReadOnly && form.status === "scheduled" ? bar("campaign-scheduled-note", "This campaign is scheduled. If you save a change, it waits until an admin approves it.") : null;
   return (
     <div data-testid="campaign-builder" className="fullscreen-takeover no-caps" style={shellStyle(shellTop)}>
       <StewardEditor kind="campaign" testid="steward-editor" layout="builder" back={{ onClick: goBack, label: "Back" }}
         name={title} badge={statusBadge || "Campaign"} device={device} onDevice={setDevice}
         dark={{ on: dark, onToggle: () => setDark(v => !v) }} undo={ws.undo}
         tools={<PreviewAs bar as={preview.as && preview.as.id ? preview.as : as} onPick={p => setAs(p)} />}
-        status={readOnlySent ? "Sent, so it can't change" : form.status === "awaiting_approval" ? "Waiting for approval" : "Draft"}
+        status={readOnlySent ? "Sent, so it can't change" : form.status === "awaiting_approval" ? "Waiting for approval" : form.status === "scheduled" ? "Scheduled" : "Draft"}
         actions={[
           !readOnlySent && { id: "test", label: testState && testState.state === "sending" ? "Sending…" : "Send me a test", onClick: () => onTest(email(), previewAsParam(as, firstId)), testid: "send-me-a-test", disabled: isReadOnly },
           campaignId && { id: "history", label: "History", active: historyOpen, onClick: () => setHistoryOpen(o => !o), testid: "campaign-history" },
           !readOnlySent && { id: "save", label: "Save draft", onClick: () => { onSaveDraft(email()); b.markSaved(); }, testid: "campaign-save-draft", disabled: isReadOnly },
         ]}
         primary={primary} crumb={ws.crumb} left={ws.left} leftTitle="Layers" right={right} rightTitle="Settings" sheet={ws.sheet} onCanvasClick={ws.clear}
-        notice={readOnlySent ? <div data-testid="campaign-read-only" style={{ background: T.gold50, color: T.ink, fontSize: 13, padding: "8px 16px", borderBottom: "1px solid " + T.gold300 }}>This campaign has gone out, so it can&rsquo;t change. Duplicate it to send something like it.</div> : null}>
+        notice={notice}>
         {ws.canvas(device, above, preview.notSent
           ? <div data-testid="preview-not-sent" style={{ ...NOTE_BOX, margin: "24px auto", maxWidth: 460, alignSelf: "flex-start" }}>{preview.notSent} Write a first-gift version in the block's settings, or tick them in under Who it goes to.</div>
           : null)}
