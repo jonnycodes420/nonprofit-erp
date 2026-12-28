@@ -584,6 +584,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   gone (no sent time and no reason, or `unsure: …`) and held are done for good. Left out or refused may be sent. The row is
   written before the provider is asked, and a unique index lets one row a campaign have an address. A running send touches
   `updated_at` every 30 seconds.
-- **Every reason has its own true words** in `reasonWord` (`server/mail/campaignDelivery.js`). A new one without words says "Left
+- **Every reason has its own true words** in `reasonWord` (`server/mail/campaignDelivery.js`). The list of who
+  did not get it reads the same words from the server (`withWhy`), never the code on the row. A new one without words says "Left
   out" and turns `tests/fix132-one-per-address.test.js` red.
 - **A journey writes to an inbox once a week.** The second person's step is skipped and stays on the Thread, and Going out lists one.
