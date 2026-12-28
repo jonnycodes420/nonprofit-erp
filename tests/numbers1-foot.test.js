@@ -150,6 +150,19 @@ async function windowOk(o, cid, date) {
   return !NUM.campaignWindowRefusal(c, date);
 }
 
+// A gift that matches one the person already has, same amount and day, is asked about, never refused
+// (giftAsks.js), and a random split into two even halves makes one: $200.50 into $100.25 twice (seed
+// 445873520, sequence 60). The question has to be true, and "Save as a second gift" has to save it.
+async function typeGift(o, donor, body) {
+  const path = `/donors/${donor}/gifts`, res = await api("POST", path, o.tok, body);
+  if (res.status !== 409 || !res.body || res.body.same !== "exact") return res;
+  const [on] = await q(`SELECT g.id FROM gifts g JOIN donors d ON d.id=g.donor_id JOIN donors p ON p.id=$3 AND p.org_id=g.org_id
+    WHERE g.id=$1 AND g.org_id=$2 AND (d.id=p.id OR LOWER(TRIM(d.name))=LOWER(TRIM(p.name))) AND g.refund_of IS NULL AND ROUND(g.amount*100)=$4 AND LEFT(g.date,10)=$5`,
+    [res.body.giftId, o.org, donor, Math.round(body.amount * 100), body.date]);
+  if (!on) throw new Error(`asked about a copy that isn't there: ${JSON.stringify(res.body).slice(0, 200)}`);
+  return api("POST", path, o.tok, { ...body, secondGift: true });
+}
+
 async function step(o, s) {
   const r = rng(s.seed);
   const { donors, gifts } = await live(o);
@@ -160,7 +173,7 @@ async function step(o, s) {
       const donor = pick(r, donors), date = dateIn(r, o), campaignId = campaignOf(r, o), amount = money(r);
       // #661: adding a gift asks the same far-outside question the edit does (409 far_outside).
       // This suite checks the sums, not the ask: answer it, as editAmount does.
-      const res = await api("POST", `/donors/${donor}/gifts`, o.tok, { amount, date, campaignId: campaignId || undefined, fund_id: pick(r, [`f_${o.org}_a`, `f_${o.org}_b`, ""]), confirmFarOutside: true });
+      const res = await typeGift(o, donor, { amount, date, campaignId: campaignId || undefined, fund_id: pick(r, [`f_${o.org}_a`, `f_${o.org}_b`, ""]), confirmFarOutside: true });
       // A campaign the gift's date is outside is refused it, with the sentence.
       const want = (await windowOk(o, campaignId, date)) ? 201 : 400;
       if (res.status !== want) throw new Error(`add ${amount} on ${date} to ${campaignId} answered ${res.status}, expected ${want}`);
@@ -194,7 +207,7 @@ async function step(o, s) {
     }
     case "creditRow": {
       const donor = pick(r, donors), date = dateIn(r, o), campaignId = campaignOf(r, o), amount = money(r);
-      const res = await api("POST", `/donors/${donor}/gifts`, o.tok, { amount, date, type: "matching gift credit", campaignId: campaignId || undefined, confirmFarOutside: true });
+      const res = await typeGift(o, donor, { amount, date, type: "matching gift credit", campaignId: campaignId || undefined, confirmFarOutside: true });
       expect(res, [201, 400], "credit row");
       return `matching gift credit $${amount} to ${donor.slice(-1)} dated ${date}${res.status === 400 ? " (refused)" : ""}`;
     }
@@ -255,7 +268,7 @@ async function step(o, s) {
       if (!g || Number(g.amount) < 0.02) return "split: no gift";
       const cents = Math.round(Number(g.amount) * 100), part = int(r, 1, cents - 1);
       expect(await api("PUT", `/gifts/${g.id}`, o.tok, { amount: part / 100 }), [200], "split (edit)");
-      const res = await api("POST", `/donors/${g.donor_id}/gifts`, o.tok, { amount: (cents - part) / 100, date: g.date, campaignId: g.campaign_id || undefined, fund_id: pick(r, [`f_${o.org}_c`, g.fund_id || ""]), confirmFarOutside: true });
+      const res = await typeGift(o, g.donor_id, { amount: (cents - part) / 100, date: g.date, campaignId: g.campaign_id || undefined, fund_id: pick(r, [`f_${o.org}_c`, g.fund_id || ""]), confirmFarOutside: true });
       expect(res, [201, 400], "split (add)");
       return `split ${g.id} into $${part / 100} and $${(cents - part) / 100}`;
     }
@@ -411,7 +424,8 @@ async function shrink(seq, today) {
   for (const [seed, n, what] of [[695574508, 146, "a matching gift credit dated before an imported first gift"],
     [407634524, 66, "an undated gift, then a person gone quiet, read after midnight UTC"],
     [803447600, 18, "two gifts of one day, one refunded in full, then the other deleted (FIX-61)"],
-    [559900493, 305, "a gift split in two, then one part raised far above the other, so it waits to be confirmed (FIX-66)"]]) {
+    [559900493, 305, "a gift split in two, then one part raised far above the other, so it waits to be confirmed (FIX-66)"],
+    [445873520, 60, "a gift split into two even halves, so the second is asked about and saved as a second gift"]]) {
     const log = [];
     const why = await runSequence(sequenceOf(seed, n), today, log);
     ok(`§3a seed ${seed} sequence ${n} (${what}) keeps every rule`, !why, { steps: log, why });

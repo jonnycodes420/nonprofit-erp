@@ -11,14 +11,16 @@ const TL = require("../../donors/timelineLine");   // WIRE-1 rule 2: every act l
 const FAILED = require("../../core/cardFailed");   // FIX-86 item 6: a failed card is a task
 const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { afterGifts } = require("../../shared/places");   // FIX-157: no email is waited for in the line of online gifts
 
 function mount(ctx) {
 const {
   donorFacingOrgName, donorFromAddress, donorMailDecision, donorSendOpts, DUNNING_SCHEDULE_DAYS,
   fireWorkflows, invoiceLineInterval, invoiceSubMetadata, invoiceSubscriptionId, logRecoveryEvent,
   logRecurringChange, openSustainerLapseThread, orgToday, orgTz, portalTimeline, query,
-  recoveryEventAlreadyProcessed, resend, run, stripe, SYS_STRIPE, unsubscribeEmailFooterHtml,
+  recoveryEventAlreadyProcessed, resend, run, SYS_STRIPE, unsubscribeEmailFooterHtml,
 } = ctx;
+const stripe = require("./reads").quickReads(ctx.stripe);   // FIX-157: ten seconds for an answer
 // invoice.payment_failed, invoice.payment_succeeded, customer.subscription.updated,
 // payment_method.automatically_updated, customer.subscription.deleted.
 async function subscriptionEvents(event, res) {
@@ -110,7 +112,7 @@ async function subscriptionEvents(event, res) {
               const result = await fireWorkflows(org.id, "recurring_failed", {
                 dedupKey: `failed:${invSubId}:${subRow?.first_failed_at || event.id}`,
                 donorId: donor.id, amount, subscriptionRow: subRow,
-                entityType: "subscription", entityId: invSubId,
+                entityType: "subscription", entityId: invSubId, mailIn: afterGifts,
               });
               const sentRecovery = result.ran.some(r => r.actions.some(a => a.type === "send_email" && a.template === "recovery"));
               if (sentRecovery && subRow) {
@@ -186,7 +188,7 @@ async function subscriptionEvents(event, res) {
             // existing payment_intent.succeeded handler above (fired separately
             // by Stripe for the invoice's underlying charge), not duplicated here.
             if (org && donor?.email && org.recurring_dunning_enabled !== false) {
-              await sendRecoveredThankYouEmail(org, donor, rs);
+              afterGifts(() => sendRecoveredThankYouEmail(org, donor, rs)).catch(e => console.error("[recovery] thank-you failed:", e.message));
             }
           }
         }
@@ -237,7 +239,7 @@ async function subscriptionEvents(event, res) {
                 const [orgT] = await query("SELECT id, name, org_slug, recurring_dunning_enabled, recurring_dunning_subject, recurring_dunning_body FROM orgs WHERE id=?", [rs.org_id]);
                 const [donorT] = await query("SELECT id, name, email FROM donors WHERE id=? AND org_id=?", [rs.donor_id, rs.org_id]);
                 if (orgT && donorT?.email && orgT.recurring_dunning_enabled !== false) {
-                  await sendRecoveredThankYouEmail(orgT, donorT, rs);
+                  afterGifts(() => sendRecoveredThankYouEmail(orgT, donorT, rs)).catch(e => console.error("[recovery] safety-net thank-you failed:", e.message));
                 }
               } catch (e) { console.error("[recovery] safety-net thank-you failed:", e.message); }
             }

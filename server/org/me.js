@@ -99,7 +99,7 @@ app.post("/me/mfa/enable", requireAuth, wrap(async (req, res) => {
   res.json({ enabled: true, token, recoveryCodes,
     recoverySentence: "Keep these somewhere safe. Each works once, instead of a code, if you lose your phone. They will not be shown again.",
     user: { id: u.id, email: u.email, name: u.name, role: u.role, isSuperAdmin, mfaEnabled: true, portfolio: await require("../auth/portfolio").flagFor(u.id, u.org_id) },
-    org: org ? { ...org, onboarding_complete: org.onboarding_complete ?? 1 } : null });
+    org: org ? { ...require("./orgForBrowser").orgForBrowser(org, u.role), onboarding_complete: org.onboarding_complete ?? 1 } : null });
 }));
 
 // A code by email, for someone whose method is email and who needs one now
@@ -202,7 +202,7 @@ app.get("/me", requireAuth, wrap(async (req, res) => {
       // ACCESS-2: who they see here, and the cabinet's two switches (the app hides what's closed to them).
       portfolio: require("../auth/portfolio").isScoped(req.user), canExport: !(req.user.portfolio && req.user.portfolio.canExport === false),
       canWealthScores: await require("../wealth/access").maySee(u.id, req.user.orgId) },   // WEALTH-1
-    org: orgs[0],
+    org: require("./orgForBrowser").orgForBrowser(orgs[0], req.user.role),
     // FIX-57: a support session says so, so the banner reads the server.
     ...(req.user.support ? { support: { ...req.user.support, orgName: orgs[0].name } } : {}),
     notifications: mapNotifyPrefs(u),

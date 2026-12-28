@@ -386,7 +386,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
       const nCampaigns = dates.length;
       const daysSince = last ? orgTime.daysBetween(last, today) : null;
       const ownSentence = emailSentence({ mapped, noun: p.audienceNoun, pushOn: mapping?.push === true, moved: movedBy[key] || null, campaigns: nCampaigns,
-        days: daysSince, quiet: state.status === "quiet" });
+        days: daysSince, quiet: state.status === "quiet", note: row?.last_note || null });
       cards.push({
         id: "email:" + key, kind: "email_marketing", provider: key, label: p.label,
         money: false,

@@ -11,6 +11,8 @@
 const express = require("express");
 const SIG = require("../core/signals");   // SIGNALS-1
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const TAGS = require("./emailTags");   // FIX-160: put on, and take off, the tags a group carries
+const AT_ADDRESS = require("../core/atAddress");
 
 const routers = {
   r0: express.Router(),
@@ -48,11 +50,19 @@ const emailProviderRow = async (orgId, provider) => {
 // the campaign sender uses. `memberOf` is the set of audience ids a person is
 // in, which is what turns the org's mapping into that person's tags.
 async function audienceMembership(orgId, audienceIds) {
+  return (await everybodyIn(orgId, audienceIds)).people;
+}
+// FIX-160: `people` are those in the groups. `everyone` is every record, the Trash included when `trash` is set, because
+// whose tag comes off is asked of everybody and not only of who is still in a group. `missing`: groups that aren't there now
+// (in the Trash), whose tags are left as they are.
+const lc = e => String(e || "").trim().toLowerCase();
+async function everybodyIn(orgId, audienceIds, { trash = false } = {}) {
   const A = await import("../../shared/audiences.js");
   const donors = await query(
     `SELECT id, name, email, deceased, do_not_contact, do_not_email, email_unreachable, is_sample,
-            stage, capacity_tier, total_giving, person_types, tags, auto_email
-       FROM donors WHERE org_id=? AND deleted_at IS NULL`, [orgId]);
+            stage, capacity_tier, total_giving, person_types, tags, auto_email, deleted_at
+       FROM donors WHERE org_id=? AND (?::boolean OR deleted_at IS NULL)`, [orgId, trash]);
+  const live = donors.filter(d => !d.deleted_at), missing = [];
   // MAILCHIMP-1: DEMO PEOPLE NEVER LEAVE STEWARD. The sample rows carry
   // `is_sample`; the 1,000-donor demonstration file carries the tag
   // `demo-file` instead (scripts/once/build89-demo-seed.js), and a demonstration
@@ -77,19 +87,18 @@ async function audienceMembership(orgId, audienceIds) {
       segment = A.segmentFor(A.builtInById(audienceId));
     } else {
       const [saved] = await query(`SELECT segment FROM audiences WHERE id=? AND org_id=?`, [audienceId, orgId]);
-      if (!saved) continue;
+      if (!saved) { missing.push(audienceId); continue; }
       // PARITY-1 Part D — through the audience door, so a Group (static or by
       // rule) resolves to its members exactly as a campaign's would.
       segment = { mode: "audience", audienceId };
     }
     const resolved = await resolveSegmentSpec(segment, orgId);
-    for (const d of filterBySegment(donors, resolved)) {
+    for (const d of filterBySegment(live, resolved)) {
       if (!memberOf.has(d.id)) memberOf.set(d.id, []);
       memberOf.get(d.id).push(audienceId);
     }
   }
-  return donors
-    .filter(d => memberOf.has(d.id))
+  const everyone = donors
     .map(d => ({
       id: d.id, name: d.name, email: d.email,
       deceased: d.deceased === true,
@@ -97,8 +106,13 @@ async function audienceMembership(orgId, audienceIds) {
       optedOut: d.do_not_email === true || suppressed.has(String(d.email || "").toLowerCase()),
       emailUnreachable: d.email_unreachable === true,
       isSample: d.is_sample === true || demoOrg || isDemoTagged(d.tags),
-      memberOf: memberOf.get(d.id),
+      memberOf: memberOf.get(d.id) || [],
+      inTrash: !!d.deleted_at,
     }));
+  // FIX-160, FIX-132's rule: a no from either person covers the address they share. Deceased is about the person only.
+  const saidNo = new Set(everyone.filter(p => !p.inTrash && (p.doNotContact || p.optedOut || p.emailUnreachable)).map(p => lc(p.email)).filter(Boolean));
+  for (const p of everyone) p.sharedNo = !p.inTrash && saidNo.has(lc(p.email)) && !(p.doNotContact || p.optedOut || p.emailUnreachable);
+  return { people: everyone.filter(p => memberOf.has(p.id)), everyone, missing, suppressed };
 }
 
 // ── THE TWO FETCHERS ───────────────────────────────────────────────────────
@@ -126,21 +140,55 @@ function ccNextPath(body) {
   return m ? m[1] : null;
 }
 // How many pages of one Constant Contact listing a run reads. 20 pages of 500
-// unsubscribes is ten thousand people; past that the next run carries on.
+// unsubscribes is ten thousand people. Every run starts at the first page, so past
+// that Steward can't tell who asked to stop there, and adds nobody (FIX-160).
 const CC_MAX_PAGES = 20;
 
-async function emailToolFetch(orgId, provider, row, path, { method = "GET", body = null } = {}) {
+// FIX-160 item 5: THE TOOL SAYS "SLOW DOWN" (429). Constant Contact takes four requests a second, so its requests leave a
+// quarter of a second apart, and a 429 from either tool waits and asks the same thing again, five times. A tool that wants
+// longer than half a minute is asked on the next read instead.
+const CC_GAP_MS = 250, SLOW_TRIES = 5, SLOW_MAX_MS = 30000;
+const pause = ms => new Promise(done => setTimeout(done, ms));
+let ccNextAt = 0;
+async function ccTurn() {
+  const now = Date.now(), at = Math.max(now, ccNextAt);
+  ccNextAt = at + CC_GAP_MS;
+  if (at > now) await pause(at - now);
+}
+function slowWaitMs(r, attempt) {
+  const h = r.headers.get("retry-after");
+  if (!h) return 500 * 2 ** attempt;
+  const ms = /^\d+(\.\d+)?$/.test(h.trim()) ? Number(h) * 1000 : Date.parse(h) - Date.now();
+  return Number.isFinite(ms) ? Math.max(0, ms) : 500 * 2 ** attempt;
+}
+
+async function emailToolFetch(orgId, provider, row, path, { method = "GET", body = null, still = null } = {}) {
   const first = await accessTokenFor(orgId, row, provider);
   // `accessTokenFor` answers with a refusal shape rather than throwing, and
   // that refusal is already the sentence a person should read.
   if (!first.ok) { const e = new Error(first.body.sentence); e.status = first.status; throw e; }
   const base = provider === "mailchimp" ? mailchimpBase(row) : ccBase();
-  const call = t => fetch(base + path, {
-    method,
-    headers: { Authorization: "Bearer " + t, Accept: "application/json",
-               ...(body ? { "Content-Type": "application/json" } : {}) },
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
+  const once = async t => {
+    if (provider === "constantcontact") await ccTurn();
+    // Asked last of all: the turns and the waits below can add up to minutes, and somebody may have asked to stop meanwhile.
+    if (still && !(await still())) { const e = new Error("No longer to be sent."); e.held = true; throw e; }
+    return fetch(base + path, {
+      method,
+      headers: { Authorization: "Bearer " + t, Accept: "application/json",
+                 ...(body ? { "Content-Type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }).catch(e => { e.fromTool = true; throw e; });   // FIX-160: no answer at all, which is the tool's and not Steward's own fault
+  };
+  const call = async t => {
+    let r = await once(t);
+    for (let i = 0; r.status === 429 && i < SLOW_TRIES; i++) {
+      const wait = slowWaitMs(r, i);
+      if (wait > SLOW_MAX_MS) break;
+      await pause(wait);
+      r = await once(t);
+    }
+    return r;
+  };
   let r = await call(first.accessToken);
   // A 401 gets ONE forced renewal and one retry. More than one is how a
   // revoked connection turns into a loop against somebody else's rate limit.
@@ -306,7 +354,8 @@ app.post("/email-marketing/:provider/mapping", requireAuth, requireAdmin, checkW
   if (!v.ok) return res.status(400).json({ error: v.errors[0], errors: v.errors });
   await run(
     `UPDATE email_marketing_connections
-        SET mapping=?::jsonb, audience_id=?, audience_name=?, updated_at=NOW()
+        SET mapping=?::jsonb, audience_id=?, audience_name=?, updated_at=NOW(),
+            push_round=NULL, last_note=NULL
       WHERE id=? AND org_id=?`,
     [JSON.stringify(v.value), v.value.audienceId, v.value.audienceName, row.id, req.user.orgId]);
   await writeAuditLog(req.user.orgId, actor(req).id, actor(req).name,
@@ -367,7 +416,8 @@ app.post("/email-marketing/:provider/sync", requireAuth, requireAdmin, checkWrit
     sentence: `Choose which ${EM.audienceNoun(provider)} to keep in step first. Steward has sent nothing.` });
 
   // SEND-GATE-1: a person pressed Sync, so this run may push everybody eligible.
-  const out = await runEmailSync(orgId, provider, row, mapping, { staffClick: true });
+  const out = await runEmailSync(orgId, provider, row, mapping, { staffClick: true, who: actor(req) });
+  if (out.busy) return res.status(409).json({ error: "already_reading", sentence: out.sentence });
   if (!out.ok) return res.status(502).json({ error: "sync_failed", sentence: out.sentence });
   res.json({ ok: true, pushed: out.pushed, campaigns: out.campaigns, optOuts: out.optOuts,
              updated: out.updated, refused: out.refused, skipped: out.skipped || 0, sentence: out.sentence });
@@ -383,9 +433,24 @@ app.post("/email-marketing/:provider/sync", requireAuth, requireAdmin, checkWrit
  * then read as unsubscribed. The window would be small and the mistake would be
  * the exact one this build exists to prevent.
  */
-async function runEmailSync(orgId, provider, row, mapping, { staffClick = false } = {}) {
+async function runEmailSync(orgId, provider, row, mapping, { staffClick = false, who = null } = {}) {
   const EM = await emailMarketingMod();
-  await run(`UPDATE email_marketing_connections SET last_tried_at=NOW() WHERE id=?`, [row.id]).catch(() => {});
+  // FIX-160: ONE READ OF A CONNECTION AT A TIME. A read can now take minutes, and two at once would each ask for the same
+  // tags. The claim is renewed every minute while the read goes on, so one that died is taken over after five.
+  const claimed = await query(
+    `UPDATE email_marketing_connections SET last_tried_at=NOW(), reading_since=NOW()
+      WHERE id=? AND (reading_since IS NULL OR reading_since < NOW() - INTERVAL '5 minutes') RETURNING tag_jobs, push_round`, [row.id]);
+  if (!claimed.length) return { ok: false, busy: true, sentence: `Steward is already reading ${EM.providerLabel(provider)}. Look again in a few minutes.` };
+  Object.assign(row, claimed[0]);
+  const beat = setInterval(() => { run(`UPDATE email_marketing_connections SET reading_since=NOW() WHERE id=?`, [row.id]).catch(() => {}); }, 60000);
+  try { return await readAndPush(orgId, provider, row, mapping, { staffClick, who }); }
+  finally {
+    clearInterval(beat);
+    await run(`UPDATE email_marketing_connections SET reading_since=NULL WHERE id=?`, [row.id]).catch(() => {});
+  }
+}
+async function readAndPush(orgId, provider, row, mapping, { staffClick, who }) {
+  const EM = await emailMarketingMod();
   // MAILCHIMP-1: THE RECORDS THIS RUN CHANGED, counted once each however
   // many things it learned about them.
   const touched = new Set();
@@ -394,11 +459,12 @@ async function runEmailSync(orgId, provider, row, mapping, { staffClick = false 
   // to the push, because Constant Contact's upsert re-subscribes an
   // unsubscribed contact (see pushAudience) and the only safe answer is never
   // to offer it one.
-  const runCtx = { skipped: 0, toolUnsubscribed: new Set(), staffClick };
+  const runCtx = { skipped: 0, toolUnsubscribed: new Set(), staffClick,
+    who: who || { id: `system:email-marketing/${provider}`, name: "Email" } };
   try {
     const optOuts = await pullOptOuts(orgId, provider, row, mapping.audienceId, touched, runCtx);
     const campaigns = await pullCampaigns(orgId, provider, row, touched, runCtx);
-    const { pushed, refused } = await pushAudience(orgId, provider, row, mapping, runCtx);
+    const { pushed, refused, note, tagsLater } = await pushAudience(orgId, provider, row, mapping, runCtx);
     // ONE REFUSED ADDRESS IS A ROW, NOT AN OUTAGE. Before MAILCHIMP-1 the first
     // address Mailchimp refused threw out of the push, this whole run was
     // recorded as an error, and the card read BROKEN with "Please provide a
@@ -408,12 +474,15 @@ async function runEmailSync(orgId, provider, row, mapping, { staffClick = false 
     await run(
       `UPDATE email_marketing_connections
           SET status='active', last_synced_at=NOW(), last_pushed_count=?, last_updated_count=?,
-              last_refused=?::jsonb, last_error=NULL, last_error_at=NULL, updated_at=NOW()
-        WHERE id=?`, [pushed, touched.size, JSON.stringify(refused.slice(0, REFUSED_KEPT)), row.id]);
+              last_refused=?::jsonb, last_note=?, last_error=NULL, last_error_at=NULL, updated_at=NOW()
+        WHERE id=? AND status <> 'disconnected'`, [pushed, touched.size, JSON.stringify(refused.slice(0, REFUSED_KEPT)), note, row.id]);
     return { ok: true, pushed, campaigns, optOuts, updated: touched.size, refused, skipped: runCtx.skipped,
              sentence: EM.syncSentence({ provider, pushed, campaigns, optOuts,
-                                         updated: touched.size, refused: refused.length, skipped: runCtx.skipped }) };
+                                         updated: touched.size, refused: refused.length, skipped: runCtx.skipped,
+                                         tagsLater: staffClick && tagsLater, note }) };
   } catch (e) {
+    // FIX-160: still "slow down" after five waits. Nothing is broken, so the card stays as it was and says so.
+    if (e.status === 429) await run(`UPDATE email_marketing_connections SET last_note=?, updated_at=NOW() WHERE id=?`, [e.message, row.id]).catch(() => {});
     await noteEmailToolError(orgId, row.id, e.message, e.status);
     return { ok: false, sentence: e.message };
   }
@@ -425,19 +494,25 @@ async function runEmailSync(orgId, provider, row, mapping, { staffClick = false 
  * because it has never been told what to send, and a failure on one org is
  * recorded on that org's card and never stops the rest.
  */
-sharedProcessEmailMarketing = async function processEmailMarketing() {
+sharedProcessEmailMarketing = async function processEmailMarketing(orgId = null) {
   const rows = await query(
     `SELECT * FROM email_marketing_connections
-      WHERE status <> 'disconnected' AND mapping IS NOT NULL`, []);
-  let ran = 0, failed = 0;
+      WHERE status <> 'disconnected' AND mapping IS NOT NULL AND (?::text IS NULL OR org_id=?)`, [orgId, orgId]);
+  let ran = 0, failed = 0, busy = 0;
   for (const row of rows) {
     const mapping = typeof row.mapping === "string" ? JSON.parse(row.mapping || "null") : row.mapping;
     if (!mapping || !mapping.audienceId) continue;
     const out = await runEmailSync(row.org_id, row.provider, row, mapping).catch(e => ({ ok: false, sentence: e.message }));
-    if (out.ok) ran++; else failed++;
+    if (out.ok) ran++; else if (out.busy) busy++; else failed++;   // busy: somebody pressed Read now and it is still going
   }
-  return { ran, failed };
+  return { ran, failed, ...(busy ? { busy } : {}) };
 };
+
+// FIX-160: the ops/test door onto the nightly read, this org only (the /qbo/auto-sync/run shape). The same rules as the
+// night: nobody whose automatic email is off is added, and nothing is added or tagged before the first press.
+app.post("/email-marketing/nightly/run", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
+  res.json(await sharedProcessEmailMarketing(req.user.orgId));
+}));
 
 // A failure is recorded where INT-1's watching layer reads it, so the card goes
 // broken and the incident email is the one that already exists.
@@ -452,12 +527,32 @@ sharedProcessEmailMarketing = async function processEmailMarketing() {
 const NOT_AN_INCIDENT = [409, 503];
 // How many refused addresses a connection keeps for the card to list.
 const REFUSED_KEPT = 500;
+// FIX-160: how many people one press sends, while somebody waits on the button, and how many one night does.
+const PRESS_PEOPLE = 500, NIGHT_PEOPLE = 2000;
 async function noteEmailToolError(orgId, id, sentence, status) {
-  if (status && NOT_AN_INCIDENT.includes(status)) return;
+  if (status && (NOT_AN_INCIDENT.includes(status) || status === 429)) return;   // FIX-160: "slow down" is not a breakage
   await run(
     `UPDATE email_marketing_connections SET status='error', last_error=?, last_error_at=NOW(), updated_at=NOW()
-      WHERE id=? AND org_id=?`, [String(sentence || "").slice(0, 400), id, orgId]).catch(() => {});
+      WHERE id=? AND org_id=? AND status <> 'disconnected'`, [String(sentence || "").slice(0, 400), id, orgId]).catch(() => {});
 }
+
+const stillOn = async id => !!(await query(
+  `SELECT 1 FROM email_marketing_connections WHERE id=? AND status <> 'disconnected' AND mapping->>'push' = 'true'`, [id])).length;
+
+// FIX-160: WHAT THE MARKS SAY THIS MINUTE, for the addresses about to be asked about. `person`: may still be signed up.
+// `add` and `off`: the address may still have a tag put on, or taken off. A no from anybody at the address covers it.
+const marksNow = (orgId, everyone) => {
+  const ids = new Map();
+  for (const p of everyone) { const e = lc(p.email); if (e) ids.set(e, [...(ids.get(e) || []), p.id]); }
+  return async emails => {
+    const rows = await AT_ADDRESS.marksAt(orgId, emails, emails.flatMap(e => ids.get(e) || []));
+    const sup = await query(`SELECT LOWER(email) AS email FROM email_suppressions WHERE (org_id IS NULL OR org_id=?) AND LOWER(email) = ANY(?::text[])`, [orgId, emails]);
+    const no = new Set(sup.map(r => r.email)), alive = new Set(), dead = new Set(), byId = new Map(rows.map(r => [r.id, r]));
+    for (const r of rows) { if (r.saysNo) no.add(r.email); (r.deceased ? dead : alive).add(r.email); }
+    return { person: p => { const r = byId.get(p.id); return !!r && !r.deceased && r.email === p.email && !no.has(p.email); },
+             add: e => !no.has(e) && alive.has(e), off: e => !no.has(e) && (alive.has(e) || !dead.has(e)) };
+  };
+};
 
 /**
  * OUT. Name, email and tags, and nothing else: `FIELDS_PUSHED` is the pinned
@@ -473,23 +568,38 @@ async function pushAudience(orgId, provider, row, mapping, runCtx = { toolUnsubs
   // MAILCHIMP-1: NOTHING IS ADDED UNLESS SHE TURNED ADDING ON. A mapping saved
   // before this build has no `push` and so pushes nothing: choosing an
   // audience to read from was never the same decision as filling it.
-  if (mapping.push !== true) return { pushed: 0, refused: [] };
-  const people = await audienceMembership(orgId, Object.keys(mapping.groups || {}));
-  const counts = EM.previewCounts(people, { mapping: mapping.groups });
+  const nothing = { pushed: 0, refused: [], note: null, tagsLater: false };
+  if (mapping.push !== true) return nothing;
+  // FIX-160: THE NIGHT STARTS NOTHING. In both tools joining a list, and in Constant Contact a tag too, can start an automatic
+  // email, so nobody is added and no tag goes on that a person pressing Read now didn't ask for. The night sends the rest of a
+  // press that stopped, asks again for tags a press asked for, and takes tags off people who left.
+  const press = runCtx.staffClick, readAll = () => everybodyIn(orgId, Object.keys(mapping.groups || {}), { trash: true });
+  let all = await readAll();
+  const people = all.people, counts = EM.previewCounts(people, { mapping: mapping.groups });
   const byId = new Map(people.map(p => [p.id, p]));
-  let pushed = 0;
-  const refused = [];
-  for (const p of counts.people) {
+  // CONNECT-2: NEVER OFFER THE TOOL SOMEBODY IT SAYS ASKED TO STOP. The
+  // opt-out read just before this normally makes them ineligible already;
+  // this catches an address the tool holds as unsubscribed that Steward could
+  // not match (a second record, a changed address) and would otherwise push.
+  const may = counts.people.filter(p => !runCtx.toolUnsubscribed.has(p.email)).sort((x, y) => (x.id < y.id ? -1 : 1));
+  // FIX-160 item 5: A READ THAT HAD TO STOP IS FINISHED BY THE NEXT ONE. `round` holds who has gone and who hasn't, those with
+  // the address and tags they were pressed for. The next read, the night's included, takes them first, and the night only them.
+  const saved = typeof row.push_round === "string" ? JSON.parse(row.push_round || "null") : row.push_round;
+  const round = saved && saved.audienceId === mapping.audienceId ? saved : { audienceId: mapping.audienceId, gone: [], left: [], refused: 0 };
+  const goneSet = new Set(round.gone), left = new Map(round.left.map(p => [p.id, p]));
+  const due = runCtx.optOutsCut ? [] : may.filter(p => !goneSet.has(p.id) && (press || (left.get(p.id) || {}).email === p.email))
+    .sort((x, y) => left.has(y.id) - left.has(x.id));
+  const cap = press ? PRESS_PEOPLE : NIGHT_PEOPLE;
+  const marks = marksNow(orgId, all.everyone);
+  let pushed = 0, slow = false, held = 0;
+  const refused = [], done = new Set(), went = new Map();
+  for (const p of due) {
+    if (done.size >= cap) break;
+    // A read can take minutes. Disconnected, or adding turned off, while it goes: it stops there, and so do the tags.
+    if (done.size && done.size % 25 === 0 && !(await stillOn(row.id))) return { ...nothing, pushed, refused };
+    // Read again right before they are sent (emailToolFetch): the read may have been going for minutes.
+    const still = async () => (await marks([p.email])).person(p);
     const person = byId.get(p.id);
-    // CONNECT-2: NEVER OFFER THE TOOL SOMEBODY IT SAYS ASKED TO STOP. The
-    // opt-out read just before this normally makes them ineligible already;
-    // this catches an address the tool holds as unsubscribed that Steward could
-    // not match (a second record, a changed address) and would otherwise push.
-    if (runCtx.toolUnsubscribed.has(String(p.email || "").toLowerCase())) continue;
-    // SEND-GATE-1: the nightly run adds only people whose automatic emails are
-    // on. Anyone else is added only when a person presses Sync. Nothing inside
-    // the tool (its settings, its audience's other members) is changed.
-    if (!runCtx.staffClick && !(person && person.auto_email === true)) continue;
     const [firstName, ...rest] = String(person.name || "").trim().split(/\s+/);
     try {
     if (provider === "mailchimp") {
@@ -500,13 +610,15 @@ async function pushAudience(orgId, provider, row, mapping, runCtx = { toolUnsubs
       // instead would re-subscribe them, which is the one thing this build
       // must never do.
       const hash = crypto.createHash("md5").update(p.email).digest("hex");
-      await emailToolFetch(orgId, provider, row,
+      // FIX-160: the tags go on their own call below. Mailchimp's release note of 24 Jan 2022 says this one hadn't given them
+      // to somebody already there.
+      const answer = await emailToolFetch(orgId, provider, row,
         `/lists/${encodeURIComponent(mapping.audienceId)}/members/${hash}`,
-        { method: "PUT", body: {
+        { method: "PUT", still, body: {
           email_address: p.email, status_if_new: "subscribed",
           merge_fields: { FNAME: firstName || "", LNAME: rest.join(" ") },
-          tags: p.tags,
         } });
+      went.set(p.email, { ref: null, answer });
     } else {
       // Constant Contact's upsert takes the list membership by id. It does NOT
       // leave an unsubscribed contact alone: its own guide says sign_up_form
@@ -516,24 +628,69 @@ async function pushAudience(orgId, provider, row, mapping, runCtx = { toolUnsubs
       // read 11 Oct 2026). That is why the loop above skips every address the
       // tool reported unsubscribed in this same run, and why the push is off
       // unless she turned it on.
-      await emailToolFetch(orgId, provider, row, "/contacts/sign_up_form",
-        { method: "POST", body: {
+      const made = await emailToolFetch(orgId, provider, row, "/contacts/sign_up_form",
+        { method: "POST", still, body: {
           email_address: p.email, first_name: firstName || "", last_name: rest.join(" "),
           list_memberships: [mapping.audienceId],
         } });
+      went.set(p.email, { ref: made.contact_id || null });
     }
     } catch (e) {
       // A 400 or 422 is the tool refusing THIS address. Anything else (a
       // revoked token, a deleted list, the tool down or rate-limiting) is
-      // about the connection, and stops the run as it always did.
+      // about the connection, and stops the run as it always did. FIX-160: except
+      // "slow down", which keeps what was done and leaves the rest for next time.
+      if (e.held) { done.add(p.id); held++; continue; }
+      if (e.status === 429) { slow = true; break; }
       if (e.status !== 400 && e.status !== 422) throw e;
       refused.push({ donorId: p.id, name: person.name || null, email: p.email,
                      reason: EM.refusalReason(e.providerBody) });
+      done.add(p.id);
       continue;
     }
+    done.add(p.id);
     pushed++;
   }
-  return { pushed, refused };
+  const rest = due.filter(p => !done.has(p.id)), wentSoFar = goneSet.size - round.refused + pushed;
+  const next = rest.length ? { audienceId: mapping.audienceId, gone: [...goneSet, ...done], left: rest.map(p => (press ? { id: p.id, email: p.email, tags: p.tags } : left.get(p.id))), refused: round.refused + refused.length + held } : null;
+  if (!runCtx.optOutsCut) await run(`UPDATE email_marketing_connections SET push_round=?::jsonb WHERE id=?`, [next ? JSON.stringify(next) : null, row.id]);
+  const notes = rest.length ? [EM.partWaySentence({ provider, slow, went: wentSoFar, of: wentSoFar + rest.length, atATime: cap })] : [];
+  if (runCtx.optOutsCut) notes.push(EM.cutShortSentence(provider));
+
+  // ── WHO SHOULD HAVE WHICH TAG (FIX-160) ──────────────────────────────────
+  // Worked out from EVERYBODY in the groups, never from who this run may add: the night skips most people, and from its own
+  // short list it would strip the tags from all of them. Two people at one address: the address has both people's tags.
+  // Read again if people went: that took time, and somebody may have left a group or asked to stop.
+  if (done.size) all = await readAll();
+  const { everyone, missing, suppressed } = all;
+  const want = new Map(), theirs = new Map(), at = new Map();
+  for (const p of EM.previewCounts(all.people, { mapping: mapping.groups }).people) want.set(p.email, EM.oneSpelling([...(want.get(p.email) || []), ...p.tags]));
+  for (const p of everyone) {
+    const e = lc(p.email);
+    if (!e) continue;
+    const ok = !p.inTrash && EM.pushDecision(p).push, h = at.get(e) || { ok: false, no: false };
+    if (ok) h.ok = true;
+    // Unsubscribed, do not contact, deceased or bounced: nothing of theirs is touched. From the Trash the same marks count.
+    else if (!p.inTrash || p.deceased || p.doNotContact || p.optedOut) {
+      h.no = true;
+      theirs.set(e, new Set([...(theirs.get(e) || []), ...EM.tagsFor(p.memberOf, mapping.groups).map(TAGS.keyOf)]));
+    }
+    at.set(e, h);
+  }
+  const asLeft = new Set(missing.map(id => TAGS.keyOf((mapping.groups || {})[id])));   // a group in the Trash keeps its tag on
+  const mayTouch = e => { const h = at.get(e); return !runCtx.toolUnsubscribed.has(e) && !suppressed.has(e) && (!h || h.ok || !h.no); };
+  // At night a tag no group has any more stays: the groups were saved again, and that waits for a press like the rest.
+  const inUse = new Set(Object.values(mapping.groups || {}).map(TAGS.keyOf));
+  const keep = (e, k) => asLeft.has(k) || !!(theirs.get(e) && theirs.get(e).has(k)) || (!press && !inUse.has(k));
+  const pressedFor = new Map();
+  for (const p of round.left) pressedFor.set(p.email, new Set([...(pressedFor.get(p.email) || []), ...p.tags.map(TAGS.keyOf)]));
+  const mayStart = (e, k) => press || !!(pressedFor.get(e) && pressedFor.get(e).has(k));
+  const c = { query, run, call: (path, opts) => emailToolFetch(orgId, provider, row, path, opts), orgId, provider,
+              connectionId: row.id, audienceId: mapping.audienceId, who: runCtx.who, marks: marksNow(orgId, everyone) };
+  const jobs = provider === "constantcontact" ? await TAGS.settleJobs(c, row.tag_jobs) : null;
+  const tags = await TAGS.applyTags(c, { want, went, mayTouch, mayStart, keep, budget: cap, jobs });
+  notes.push(...EM.tagSentences({ provider, ...tags }));
+  return { pushed, refused, note: notes.join(" ") || null, tagsLater: tags.later };
 }
 
 /**
@@ -564,6 +721,7 @@ async function pullOptOuts(orgId, provider, row, audienceId, touched = new Set()
         email: c.email_address?.address, status: "unsubscribed", at: c.email_address?.opt_out_date || null })));
       path = ccNextPath(body);
     }
+    runCtx.optOutsCut = !!path;
   }
   let written = 0;
   for (const s of statuses) {

@@ -262,7 +262,7 @@ async function runThreadNudgesForOrg(org, opts) { return runMorningBriefForOrg(o
 async function runMeetingBriefForOrg(org, { today, send = true, skipUsers = null, nowHour = null }) {
   const out = { sent: [], skipped: [] };
   const users = await query(
-    "SELECT id, name, email, brief_hour FROM users WHERE org_id=? AND email IS NOT NULL AND deactivated_at IS NULL AND notify_meeting_brief = true", [org.id]);
+    "SELECT id, name, email, brief_hour FROM users WHERE org_id=? AND email IS NOT NULL AND deactivated_at IS NULL AND notify_meeting_brief = true AND role IS DISTINCT FROM 'volunteer_coordinator'", [org.id]);
   const fin = require("../../routes/finance");
   for (const u of users) {
     // STAFF-MAIL-1 · it comes at the hour she picked for her morning email.
@@ -470,7 +470,7 @@ async function runWeeklyEmailForOrg(org, { today, send = true, nowHour = null, f
     if (!gate.send) { out.gated = gate.reason; return out; }
   }
   const users = await query(
-    "SELECT id, name, email, role, notify_weekly FROM users WHERE org_id=? AND email IS NOT NULL AND deactivated_at IS NULL", [org.id]);
+    "SELECT id, name, email, role, notify_weekly FROM users WHERE org_id=? AND email IS NOT NULL AND deactivated_at IS NULL AND role IS DISTINCT FROM 'volunteer_coordinator'", [org.id]);
   // The week this email is about starts on the Monday of `today`'s week.
   const monday = orgTime.addDays(today, -(orgTime.dayOfWeek(today) || 0));
   let orgPart = null;

@@ -15,6 +15,7 @@ import { apiFetch } from "../api";
 import { T } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
 import { errorMessage } from "../lib/domainError";
+import { changes } from "../lib/eventChanges.js";   // FIX-168
 import { resolveAssetUrl } from "../lib/assetUrl";
 import StockPhotoPicker from "./StockPhotoPicker";
 import PageCard from "./publicPages/PageCard";
@@ -38,7 +39,7 @@ a,button,summary,input,select,textarea{pointer-events:none}
 const readFile = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
 
 // The card on the event screens.
-export function EventPageEditor({ eventId, isReadOnly, event = null }) {
+export function EventPageEditor({ eventId, isReadOnly, event = null, onClosed }) {
   const [ev, setEv] = useState(event);   // FIX-68: a screen that has just read the event hands it over
   const [open, setOpen] = useState(() => takeEventPage(eventId));
   const [msg, setMsg] = useState("");
@@ -67,7 +68,7 @@ export function EventPageEditor({ eventId, isReadOnly, event = null }) {
           : "Not published yet. Give it an address and people can buy tickets, sponsor and give from it."}
       </div>
       <div style={{ marginTop: -6, marginBottom: 10 }}><MailTypeSwitches keys={["event_ticket", "waitlist_offer"]} from="event_editor" /></div>
-      {open && <EventPageStudio eventId={eventId} isReadOnly={isReadOnly} onClose={() => { setOpen(false); load(); setDrawn(n => n + 1); }} />}
+      {open && <EventPageStudio eventId={eventId} isReadOnly={isReadOnly} onClose={() => { setOpen(false); load(); if (onClosed) onClosed(); setDrawn(n => n + 1); }} />}
     </div>
   );
 }
@@ -104,7 +105,7 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
   useEffect(() => { loadLook(); }, [loadLook]);
 
   const cover = ev && ev.hero_image_url ? { url: ev.hero_image_url, ...(ev.hero_meta || {}) } : null;
-  live.current = { form, cover };
+  live.current = { form, cover, ev };
   const setCover = async p => {
     setBusy(true); setMsg("");
     try {
@@ -123,10 +124,13 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
       const key = el.getAttribute("data-st-edit"), multi = el.hasAttribute("data-st-multi");
       el.setAttribute("contenteditable", "plaintext-only"); el.setAttribute("role", "textbox");
       el.setAttribute("data-ph", key === "name" ? "The event's name" : "A few words about the event");
-      const commit = () => setForm(f => ({ ...f, [key]: el.innerText.replace(/ /g, " ").replace(multi ? /\n{3,}/g : /\s*\n+\s*/g, multi ? "\n\n" : " ").trim() }));
-      el.addEventListener("input", commit);
+      const read = () => el.innerText.replace(/ /g, " ").replace(multi ? /\n{3,}/g : /\s*\n+\s*/g, multi ? "\n\n" : " ").trim();
+      // FIX-168: only typing is a change. Reading the text off the page tidies its line ends, so a click alone looked like one
+      // and put an older description back; and words typed back to what was drawn are what was saved, line ends and all.
+      const drawn = read();
+      el.addEventListener("input", () => { const now = read(); setForm(f => ({ ...f, [key]: now === drawn ? live.current.ev[key] || "" : now })); });
       el.addEventListener("focus", () => { typing.current = true; });
-      el.addEventListener("blur", () => { commit(); typing.current = false; });
+      el.addEventListener("blur", () => { typing.current = false; });
       el.addEventListener("keydown", e => { if (!multi && e.key === "Enter") { e.preventDefault(); el.blur(); } });
     });
     doc.addEventListener("click", e => {
@@ -152,19 +156,16 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
     || form.publicSlug !== (ev.public_slug || "") || form.name !== (ev.name || "") || form.description !== (ev.description || "");
   const save = async (body, ok) => {
     setBusy(true); setMsg("");
-    try { await apiFetch(`/events/${eventId}`, { method: "PUT", body: JSON.stringify(body) }); await load(); redraw(); setMsg(ok); }
+    try { if (body) await apiFetch(`/events/${eventId}`, { method: "PUT", body: JSON.stringify(body) }); const e = await load(); redraw(); setMsg(ok(e)); }
     catch (e) { setMsg(errorMessage(e, "That did not save.")); }
     setBusy(false);
   };
-  // The name and the description are the event's own fields, so a change to
-  // them is saved with the rest of the event exactly as it stands.
-  const saveAll = () => {
-    const words = form.name !== (ev.name || "") || form.description !== (ev.description || "");
-    const whole = words ? { name: form.name || ev.name, eventType: ev.event_type, date: civil(ev.date), endDate: ev.end_date ? civil(ev.end_date) : null, location: ev.location,
-      description: form.description, capacity: ev.capacity, status: ev.status, revenue: ev.revenue, cost: ev.cost, notes: ev.notes } : {};
-    return save({ ...whole, startTime: form.startTime, endTime: form.endTime, heroVideoUrl: form.heroVideoUrl, publicSlug: form.publicSlug },
-      published || form.publicSlug ? "Saved. The page shows it now." : "Saved.");
-  };
+  // FIX-168: only what she changed is sent, so a word fixed here never puts back a date, reopens a canceled event or
+  // brings back a page somebody took down. "The page shows it" only when it does: a canceled event's page is a 404, and
+  // one waiting for payments reads "Not open yet".
+  const saveAll = () => save(
+    changes({ ...form, name: form.name || ev.name }, { startTime: ev.start_time, endTime: ev.end_time, heroVideoUrl: ev.hero_video_url, publicSlug: ev.public_slug, name: ev.name, description: ev.description }),
+    e => (e.public_slug && e.status !== "cancelled" && e.public_page_open ? "Saved. The page shows it now." : "Saved."));
   const upload = async (files, ok) => {
     setBusy(true); setMsg("");
     try {
@@ -253,7 +254,7 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
         actions={[
           published && { id: "open", label: "Open the live page", onClick: () => window.open(ev.public_page_url, "_blank", "noopener") },
           published && !isReadOnly && { id: "unpublish", label: "Take the page down", testid: "event-page-unpublish", onClick: async () => {
-            if (await askConfirm({ title: "Take the page down?", body: "Its address stops working, including any link already shared.", yes: "Take it down", danger: true })) save({ publicSlug: "" }, "The page is down. Nothing about the event changed.");
+            if (await askConfirm({ title: "Take the page down?", body: "Its address stops working, including any link already shared.", yes: "Take it down", danger: true })) save({ publicSlug: "" }, () => "The page is down. Nothing about the event changed.");
           } },
         ]}
         primary={isReadOnly ? null : { label: busy ? "Saving…" : published ? "Save the page" : "Publish the page", onClick: saveAll, disabled: busy || (published && !dirty), testid: "event-page-save" }}

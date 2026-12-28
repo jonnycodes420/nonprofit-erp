@@ -10,6 +10,7 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const express = require("express");
+const { onlineGifts } = require("../../shared/places");   // FIX-157
 
 const routers = {
   r0: express.Router(),
@@ -50,6 +51,15 @@ app.post("/stripe/webhook", (req, res, next) => stripeWebhookRaw(req, res, err =
     return res.status(400).json({ error: `Webhook signature failed: ${err.message}` });
   }
 
+  // FIX-157: a few at a time, across every organization. One that waits here has asked for no database connection, and it is
+  // still saved when Stripe has hung up on it. Only a message Stripe signed gets this far.
+  // A declined card takes two places: it keeps its own lock and the person's while it asks for more (declinedGift.js).
+  // A card somebody changed takes none: it holds no connection while Stripe makes the change and tries the payment, which
+  // may take minutes, and no gift is saved here (the payment is told in a message of its own).
+  if (event.type === "checkout.session.completed" && event.data.object.mode === "setup") return handle(event, res);
+  await onlineGifts(() => handle(event, res), event.type === "payment_intent.payment_failed" ? 2 : 1);
+});
+async function handle(event, res) {
   try {
     if (await sameGift.hold(event)) return res.json({ received: true, question: true });   // CONNECT-5: on a payment still being asked about
     if (await giftEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/gifts.js
@@ -59,10 +69,13 @@ app.post("/stripe/webhook", (req, res, next) => stripeWebhookRaw(req, res, err =
     if (await subscriptionEvents(event, res)) return;   // SPLIT-7: read in place from server/webhooks/stripe/subscriptions.js
   } catch (err) {
     console.error("Webhook processing error:", err);
+    // FIX-157: a payment that could not be saved is asked for again: Stripe tells it for up to three days. One that was saved
+    // before the error answers "duplicate" next time. The other kinds have not been checked for running twice, so they answer 200.
+    if (event.type === "payment_intent.succeeded") return res.headersSent ? undefined : res.status(500).end();
   }
 
   res.json({ received: true });
-});
+}
 }
 
 module.exports = {

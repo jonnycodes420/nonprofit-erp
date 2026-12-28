@@ -27,6 +27,8 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   (`invoice.parent.subscription_details`, `current_period_end` on items). (BUILD-57 §2a)
 - **Reprice with `price_data.product` from `ensureRecurringGiftProduct()`.** `product_data` is
   Checkout-only, and Checkout's auto-created product is inactive and immutable. (BUILD-57 §2a)
+- **A plan's organization outlives it (FIX-162).** The plan charges from the org's own Stripe account until somebody
+  cancels it, so an org that ever connected Stripe is archived, never deleted. Steward never cancels a plan to make room for one.
 - **Pass `{stripeAccount}` as the third argument on every connected-account retrieve.** stripe-node 22 does
   not detect it in the params position. (BUILD-57 §2a)
 - **Change Stripe first on every recurring mutation, holding an advisory lock per subscription.** If Stripe
@@ -87,6 +89,24 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   involuntary `subscription.deleted`. A voluntary cancel gets nothing. (card recovery, 2026-09-11)
 - **Show expiring cards separately from at-risk money.** Never fold `expiringCount`/`mrrExpiring` into
   at-risk. (card recovery, 2026-09-11)
+- **Stripe's messages take turns (FIX-157).** `POST /stripe/webhook` checks the signature, then handles each message in the
+  `onlineGifts` line (`server/shared/places.js`), across all organizations; one that waits holds no database connection. A gift's
+  receipt and its gift alert go through a second line, `afterGifts`, so a slow email service never holds up the saving of gifts.
+  Work in either line keeps one connection while it asks for another. A message that keeps two (a declined card) takes two places.
+  Before a handler takes a lock inside a lock, make it one lock (`withPersonLock` is re-entrant; an online renewal does this) or give
+  it two places. New work that follows a gift and takes a lock goes in `afterGifts`.
+  `tests/fix157-giving-rush.test.js` counts what each message keeps and goes red on the next one that keeps too many.
+- **No email, and no change sent to Stripe, is waited for inside `onlineGifts` (FIX-157).** Either can take minutes, and everybody's
+  gifts wait behind it. Emails go in `afterGifts` (the receipt, the ticket, the "your card worked" note, a failed card's task). A
+  changed card (`checkout.session.completed` in `setup` mode) takes no place at all.
+- **A payment that couldn't be saved answers 500, so Stripe tells it again (FIX-157).** Only `payment_intent.succeeded`. A gift already
+  saved answers "duplicate" the next time. A lookup that failed is not "nobody": when Stripe can't be asked whose charge it is, the
+  payment answers 500; when Stripe says there is no such customer, it answers 200. The other kinds still answer 200 to an error:
+  check that one is safe to run twice before you change that.
+- **A read of Stripe in the webhook has ten seconds (FIX-157)**, through `quickReads` (`server/webhooks/stripe/reads.js`). Changes sent
+  to Stripe have no such limit, and are never given up on half way.
+- **An online gift is dated the day it was paid (FIX-157):** `sameGift.paidOn`, Stripe's `event.created` in the organization's time zone,
+  never the day the message is handled. "Same gift?" asks about that day too.
 - **Declare every handled event type in `stripeEvents.js`.** `tests/webhook-manifest.test.js` fails in both
   directions, and `/health.webhookSubscriptions` reports the live endpoint's gaps. (BUILD-63)
 - **Ask Stripe for `charges_enabled` live (`stripeChargesEnabled()`) for network approval and delisting.**
