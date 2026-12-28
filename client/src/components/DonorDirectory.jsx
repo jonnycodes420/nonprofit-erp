@@ -4,7 +4,7 @@
 // Tests read it through readSource("client/src/components/Donors.jsx").
 import { roleWord } from "../../../shared/viewOnly.js";   // HONEST-16 item 5: one name for a role
 import { RANK_RULES, rankBy, rankWords } from "../lib/reengageRank";   // TRUTH-3
-import { useState, useEffect, useMemo, useRef, useCallback, Fragment } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, Fragment, lazy, Suspense } from "react";
 import ErasedGiving from "./ErasedGiving";   // FIX-63 item 6
 import { Figure } from "./Figure";
 import { EXPLANATION as ENGAGEMENT_EXPLANATION, CLOSENESS, closenessLabel } from "../../../shared/engagementWeights.js";
@@ -34,7 +34,7 @@ import { usePrivacy } from "./PrivacyPanel";
 import { displayDate, displayMonth } from "../../../shared/displayDate.js";
 import { displayName } from "../../../shared/displayName.js";
 import { countLabel, plural } from "../../../shared/countWords.js";
-import { MergeWithModal } from "./profile/MergeWith";
+import { retryImport } from "../lib/lazyRetry";
 import { TrashLink } from "./settings/TrashLink";   // FLOWS-4
 import { BulkTrash } from "./donors/BulkTrash";   // MOPUP-2: More → Move to trash
 import { BulkLogTouchButton } from "./donors/BulkLogTouch";   // EDIT-2: one touch to everyone picked
@@ -46,6 +46,7 @@ import { filteredEmptySentence } from "../../../shared/filteredEmpty.js";   // F
 import { useCanExport } from "../lib/exportAccess";   // ACCESS-3: no Export CSV for the Campaign cabinet
 import { HouseholdListRow, unitCountWords } from "./donors/HouseholdListRow";   // HOUSEHOLD-1 item 2
 import { useAtlasScreen } from "../lib/atlasScreen";   // ATLAS-14: "these 12" are the rows on screen or the ones picked
+const MergeWithModal = lazy(() => retryImport(() => import("./profile/MergeWith")).then(m => ({ default: m.MergeWithModal })));   // main-fix: loaded when she picks two to merge
 
 // NUMBERS-9 item 3 (W-1126-Finance-01): a last gift is shown as it is now, the gift less its refund,
 // and the refund is named ("$35 · $50 less a $15 refund"), the words of shared/numbers/lastGift.js.
@@ -836,7 +837,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
         </div>
       )}
 
-      {mergePair&&<MergeWithModal donor={mergePair[0]} other={mergePair[1]} onMerged={()=>{setSelIds(new Set());if(onBulkDone)onBulkDone();}} onClose={()=>setMergePair(null)}/>}
+      {mergePair&&<Suspense fallback={null}><MergeWithModal donor={mergePair[0]} other={mergePair[1]} onMerged={()=>{setSelIds(new Set());if(onBulkDone)onBulkDone();}} onClose={()=>setMergePair(null)}/></Suspense>}
       {/* Bulk action bar — shown when ≥1 rows selected */}
       {(selIds.size>0||matchingIds)&&(
         <div data-testid="dir-bulk-bar" style={{background:T.inkFill,borderRadius:12,padding:"10px 14px",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
