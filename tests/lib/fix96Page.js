@@ -48,7 +48,6 @@ const ROWS = {
     await put("interactions", { id: i, org_id: o, donor_id: p, type: "note", note: "A note with a file", date: day(-40), created_by: WHO });
     await put("interaction_attachments", { id: id("att"), org_id: o, interaction_id: i, donor_id: p, asset_id: "asset_x", filename: "scan.png", mime: "image/png", bytes: 12, ...stamp });
   },
-  "core.signals": (o, p) => put("person_signals", { id: id("sig"), org_id: o, person_id: p, kind: "volunteer.applied", idem_key: id("idem"), facts: {}, occurred_at: at(-9), ...stamp }),
   "money.pledges": (o, p) => put("pledges", { id: id("pl"), org_id: o, donor_id: p, amount: 600, due_date: day(40), status: "open", ...stamp }),
   "money.plans": (o, p) => put("recurring_subscriptions", { id: id("sub"), org_id: o, donor_id: p, stripe_subscription_id: id("stripe"), amount: 20, interval: "month", status: "active", current_period_end: at(12) }),
   "money.sourcePlans": (o, p) => put("giving_recurring", { id: id("gr"), org_id: o, donor_id: p, source_id: `${o}_source`, provider: "givebutter", amount_cents: 1500, confidence: "provider", interval: "month", status: "active", expected_next: day(9) }),
@@ -90,7 +89,7 @@ const ROWS = {
 };
 const person = (o, k) => `${o}_p_${k.replace(/\W/g, "_")}`;
 
-const TABLES = ["auction_bids", "auction_bidders", "auction_items", "auctions", "atlas_actions", "calendar_events", "campaign_recipients", "campaigns", "cultivation_plan_steps", "cultivation_plans", "cultivation_templates",
+const TABLES = ["households", "auction_bids", "auction_bidders", "auction_items", "auctions", "atlas_actions", "calendar_events", "campaign_recipients", "campaigns", "cultivation_plan_steps", "cultivation_plans", "cultivation_templates",
   "custom_field_defs", "org_mail_types", "donor_designations", "donor_materials", "donor_relationships", "email_marketing_activity", "email_marketing_campaigns", "event_attendees", "events", "gift_soft_credits", "gift_starts", "giving_recurring", "giving_sources",
   "grants", "insight_reviews", "interaction_attachments", "mail_blocked", "meeting_effects", "memberships", "membership_levels", "moves", "opportunities", "payment_recovery_events", "person_signals", "pledges",
   "recurring_subscriptions", "screening_results", "survey_responses", "surveys", "thank_you_drafts", "threads", "volunteer_shifts", "volunteer_signups", "volunteer_slots", "volunteer_opportunities",
@@ -227,6 +226,32 @@ async function fix96() {
   ok("FIX-96: and none of them reaches another organization's page", crossed.length === 0, crossed);
   const away = await open(tokOther, FULL);
   ok("FIX-96: another organization asking for this person's page is told there is nobody, twice", away.status.join() === "404,404", away.status);
+
+  // ── SOMEBODY WHO SEES ONLY THE PEOPLE ASSIGNED TO THEM (ACCESS-2) opens the same person: every part answers, it is the
+  // page with every check and kept fact off, and a household handed to somebody else is out of their sight on the next open.
+  const FEW = `u_${ORG}_few`, HEAD = `${ORG}_head`, HOME = `${ORG}_home`;
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,sees,can_wealth) VALUES ($1,$2,$3,$4,'Tamsin Holloway','staff','assigned',true)
+           ON CONFLICT (id) DO UPDATE SET role='staff', sees='assigned', deactivated_at=NULL`, [FEW, ORG, `few@${ORG}.test`, bcrypt.hashSync("loadtest1234", 4)]);
+  await donor(ORG, HEAD, "Rosalind Ashby");
+  await put("households", { id: HOME, org_id: ORG, name: "The Ashbys", primary_donor_id: HEAD });
+  await q("UPDATE donors SET assigned_to=$1 WHERE org_id=$2 AND id = ANY($3)", [FEW, ORG, [NONE, ALL, HEAD]]);
+  await q("UPDATE donors SET household_id=$1 WHERE org_id=$2 AND id = ANY($3)", [HOME, ORG, [HEAD, FULL]]);
+  await ROWS["outreach.threads"](ORG, FULL);
+  const tokFew = (await api("POST", "/auth/login", null, { email: `few@${ORG}.test`, password: "loadtest1234" })).body.token;
+  await settled(tok, [NONE, ALL, FULL]);
+  const few = [];
+  for (const p of [NONE, ALL, FULL, FULL]) {   // FULL twice: the second open has what the first one kept
+    const mine = await open(tokFew, p), plain = await open(tokFew, p, { plain: true });
+    const bad = Object.entries(mine.parts).filter(([k, v]) => v.status !== 200 && !((plain.parts[k] || {}).status === v.status && v.status < 500)).map(([k, v]) => `${k} ${v.status}`);
+    const d = mine.status.join() !== "200,200" ? mine.status.join() : bad.join() || differ(steady(mine.parts), steady(plain.parts));
+    if (d) few.push(`${p}: ${d}`);
+  }
+  ok("FIX-96: somebody who sees only the people assigned to them opens the same page, every part answered", few.length === 0, few);
+  const everAny = o => part(o, `/threads?donorId=${FULL}`) || {};
+  await q("UPDATE households SET primary_donor_id=NULL WHERE id=$1", [HOME]);
+  await q("UPDATE donors SET assigned_to=$1 WHERE id=$2", [FEW, FULL]);
+  const moved = await open(tokFew, FULL), movedPlain = await open(tokFew, FULL, { plain: true });
+  ok("FIX-96: and what they may see is worked out again when a household changes hands", moved.status.join() === "200,200" && JSON.stringify(everAny(moved)) === JSON.stringify(everAny(movedPlain)) && !differ(steady(moved.parts), steady(movedPlain.parts)), differ(steady(moved.parts), steady(movedPlain.parts)));
 
   // ── PERMISSIONS ARE ASKED EVERY TIME.
   const rail = o => part(o, `/donors/${FULL}/rail`) || {};

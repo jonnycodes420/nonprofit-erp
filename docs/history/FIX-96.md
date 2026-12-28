@@ -7,7 +7,7 @@ number of connections. The nightly load run was red from 22 to 26 December and g
 counts and Gifts by fund sat on their 500 ms limit at 30,000 people, and GitHub lends a different machine each night.
 
 **Built.**
-1. `server/core/personHas.js`. One statement per open asks which of 34 kinds of row this person has. A read whose kind they
+1. `server/core/personHas.js`. One statement per open asks which of 33 kinds of row this person has. A read whose kind they
    have none of is not sent. Each product registers its own check beside its reader; Core names no product's table. The check
    names the organization and the person and nothing else, lives for one request, and if it fails every read runs.
 2. `server/orgs/orgFacts.js`. Facts about the whole organization (the start day, the giving levels, the settings row, custom
@@ -32,3 +32,8 @@ in a household. `requestMoves.js` skips the guest read only when they have no gu
 **Seen red.** Against main, the statement budget (265). Planted: a check that can never say yes for one kind (the gift in
 their honor vanishes); the change log not looked at (the setting, field and mail type are stale); a users row kept between
 requests (a removed permission still answers); a check kept from one open to the next (the first pledge is missing).
+
+**Found by the separate review.** The count behind "has there ever been a thread" was kept for staff who see only the people
+assigned to them, though a household changing hands changes it and the read didn't name households. It is read live for them now,
+`orgFacts.js` refuses to keep any read narrowed to who is assigned, and the test opens a donor's page as somebody like that
+(red before: `/threads` answered 500 on every page).

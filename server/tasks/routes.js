@@ -1085,7 +1085,9 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
   const figures = threadFigures(shownList);
   const oldestDays = figures.oldest ? figures.oldest.days : 0;
   const oldest = figures.oldest && figures.oldest.days > 0 ? figures.oldest : null;
-  const [{ n: everCount } = { n: 0 }] = await require("../orgs/orgFacts").rows(orgId, ["threads", "donors"], `SELECT COUNT(*)::int AS n FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id WHERE t.org_id = ?${vis.sql}`, [orgId, ...vis.args]);
+  // FIX-96: kept until a thread or a person changes; read live for staff who see only the people assigned to them (a permission is never kept).
+  const everSql = `SELECT COUNT(*)::int AS n FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id WHERE t.org_id = ?${vis.sql}`, everArgs = [orgId, ...vis.args];
+  const [{ n: everCount } = { n: 0 }] = vis.sql ? await query(everSql, everArgs) : await require("../orgs/orgFacts").rows(orgId, ["threads", "donors"], everSql, everArgs);
   return {
     list: ranked, bands: q.bands, more: q.more,
     stat: { open: shownList.length, steps: list.length, overdue, oldestDays, oldest, snoozed, unowned, shown: ranked.length },

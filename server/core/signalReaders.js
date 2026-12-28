@@ -50,4 +50,3 @@ HAS.register("core.matches", "gifts", ["match_employer_id"]);   // a gift they m
 HAS.register("core.designations", "donor_designations", ["donor_id"]);
 HAS.register("core.materials", "donor_materials", ["donor_id"]);
 HAS.register("core.attachments", "interaction_attachments", ["donor_id"]);
-HAS.register("core.signals", "person_signals", ["person_id"]);

@@ -81,6 +81,11 @@ function keep(orgId, key, fact) {
 
 // `q`: the read to use anywhere but a page (a caller handed one, inside its own transaction perhaps).
 async function rows(orgId, reads, sql, args = [], q = query) {
+  // Who may see whom (server/auth/portfolio.js visibleSql) is a permission too: a read narrowed by it is never kept.
+  if (/\bassigned_to\b/.test(sql)) {
+    if (process.env.TEST_MODE === "1") throw new Error(`orgFacts: a read narrowed to who is assigned is never kept: ${sql.replace(/\s+/g, " ").slice(0, 160)}`);
+    return q(sql, args);
+  }
   for (const t of reads) if (NEVER.has(t)) throw new Error(`orgFacts: ${t} is never kept`);
   const f = pageOf(orgId);
   if (!f) return q(sql, args);
