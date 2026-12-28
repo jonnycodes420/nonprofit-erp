@@ -21,6 +21,12 @@
 //       header's Lifetime (the record's figures.lifetime and the status
 //       glance) is the sum of that person's gifts worked out by hand, not the
 //       stored number.
+//   §1b ASKS ONLY ABOUT WHAT THEY HAVE (FIX-96, tests/lib/fix96Page.js, which
+//       says how it goes red). One made-up person for each kind of row a page
+//       may skip asking for: the page is the page that asks for everything; both
+//       requests stay within 120 statements for a full history; a change made
+//       a moment ago is on the next open; nothing reaches another
+//       organization; permissions are asked every time.
 //   §2  KEEP IT FAST. A 10,000-person org (the nightly's generator). Ten people
 //       open profiles the way the browser does (the first screen, then the
 //       below-the-fold bundle), two read the Donors list beside them, for
@@ -186,7 +192,7 @@ const FIRST_MANY = id => [`/donors/${id}`, `/donors/${id}/status`, `/donors/${id
 const BELOW = id => [`/donors/${id}/journey-suggestion`, `/donors/${id}/groups`, `/donors/${id}/proposals`, `/donors/${id}/events`,
   `/donors/${id}/tasks`, `/donors/${id}/volunteer-hours`, `/donors/${id}/recurring-subscription`, `/donors/${id}/soft-credit`,
   `/donors/${id}/moves`, `/donors/${id}/move-suggestions`, `/donors/${id}/designations`,
-  "/mailbox", "/sequences", "/org", "/journeys", "/fundraising/campaigns", "/custom-fields?entity=gift"];
+  "/mailbox", "/journeys/pick", "/custom-fields?entity=gift"];
 const RUN_MS = 20000, OPENERS = 10, LISTERS = 2, THINK_MS = 1000;
 // How long a profile open holds the pool's connections, held against main's
 // way of opening a profile (the 13 separate calls) run the same way, on the
@@ -304,6 +310,7 @@ if (require.main === module) {
   (async () => {
     if (process.env.PS1_ONLY !== "3") {   // PS1_ONLY=3: §3 alone, on an org §2 has already seeded
       const tok = await sameAnswers();
+      await require("./lib/fix96Page").fix96();   // §1b
       await keepItFast(tok);
     }
     await oneHome();

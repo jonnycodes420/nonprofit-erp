@@ -31,14 +31,14 @@ export function defaultStatementYear(gifts, thisYear) {
 
 export function useReceipts(donor, gifts, open = true) {
   const [donorReceipts, setDonorReceipts] = useState([]);
-  const [receiptsEnabled, setReceiptsEnabled] = useState(false);
+  const [receiptsEnabled, setReceiptsEnabled] = useState(null);   // FIX-96: null until read, "failed" if it could not be; only false is off
   const [receiptBusyId, setReceiptBusyId] = useState(null);
   const [receiptNote, setReceiptNote] = useState({});   // receipt id -> what Email did
   const loadDonorReceipts = () => apiFetch(`/donors/${donor.id}/receipts`).then(r => setDonorReceipts(r || [])).catch(() => setDonorReceipts([]));
   useEffect(() => {
     if (!open) return;   // PROFILE-SPEED-1: the receipts show on the Giving tab, and are read when it opens
     loadDonorReceipts();
-    apiFetch("/org").then(o => setReceiptsEnabled(!!o.receipts_enabled)).catch(() => {});
+    apiFetch("/org").then(o => setReceiptsEnabled(!!o.receipts_enabled)).catch(() => setReceiptsEnabled(e => (e === null ? "failed" : e)));
   }, [donor.id, open]);   // eslint-disable-line react-hooks/exhaustive-deps
   useChanged(["gift"], loadDonorReceipts);   // PLEDGES-3: an edited gift re-reads its receipt's drift
   const receiptForGift = giftId => donorReceipts.find(r => r.gift_id === giftId && !r.voided_at);
@@ -126,6 +126,7 @@ export function ReceiptCell({ g, rc, isReadOnly }) {
       </span>}
       {note && <span role="status" style={{ color: T.ink3, whiteSpace: "normal", maxWidth: 220 }}>{note}</span>}
     </span>);
+  if (rc.receiptsEnabled === null || rc.receiptsEnabled === "failed") return <span style={{ color: T.ink3, fontSize: 12 }}>{rc.receiptsEnabled ? "Didn't load" : "Loading…"}</span>;
   if (!rc.receiptsEnabled) return <span style={{ color: T.ink3, fontSize: 12 }}>Off</span>;
   // FEEL-1: a $0 gift has nothing to receipt, so nothing is offered.
   // MONEY-4: a refund row is money going back out, and a gift refunded in full carries no receipt.

@@ -23,8 +23,7 @@ const shape = (d, suggestion) => ({
   label: WS.LABEL, definition: WS.SENTENCE,
 });
 async function rowFor(orgId, donorId) {
-  const [d] = await query(`SELECT id, wealth_rating, wealth_rating_set_at, wealth_rating_set_by_name FROM donors
-                            WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [donorId, orgId]);
+  const d = await require("../core/personHas").live(orgId, donorId);
   if (!d) return null;
   return shape(d, d.wealth_rating == null ? await suggestionFor(orgId, d.id) : null);
 }

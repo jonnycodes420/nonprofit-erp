@@ -33,13 +33,13 @@ const SET = `donors.org_id = ? AND ${require("../../shared/numbers/everyone").EV
 
 function countsSql(orgId, today, visible, summary = false) {
   const v = visible && visible.sql ? visible : { sql: "", args: [] };   // ACCESS-2: a portfolio's people
-  // statusSql's LAST, for its rows only: people with a positive gift on file.
-  const LAST = "GREATEST(a.last_date, a.imp_last)";
+  // statusSql's LAST, for its rows only: people with a positive gift on file (a.last_date), or their imported last gift if later.
+  const LAST = "GREATEST(a.last_date, LEFT(NULLIF(donors.imported_last_gift_date, ''), 10))";
   // The giving unit (linked people, pledges) read once for the org, set-wise.
   const U = L.unitSetsSql(orgId, today);
-  const lapsed = L.lapsedSql(LAST, today, "a.donor_id", { linkedLast: "ua.linked_last", held: "ua.held" });
+  const lapsed = L.lapsedSql(LAST, today, "a.donor_id", { linkedLast: "ud.linked_last", held: "ud.held" });
   // SCALE-6: and the stored on-time date joined beside each giver (lapse.js ON_TIME_JOINED), not read per giver.
-  const lapsing = L.lapsingSql(LAST, today, "a.donor_id", { linkedLast: "ua.linked_last", held: "ua.held", through: L.ON_TIME_JOINED("crr", "cds") });
+  const lapsing = L.lapsingSql(LAST, today, "a.donor_id", { linkedLast: "ud.linked_last", held: "ud.held", through: L.ON_TIME_JOINED("crr", "cds") });
   const re = L.reengageSql("donors", today, { linkedLast: "ud.linked_last", held: "ud.held" });
   // Only a person whose OWN last gift is on or before the bound can be lapsed
   // or lapsing: the unit's last gift is never earlier than their own (lapse.js
@@ -48,31 +48,28 @@ function countsSql(orgId, today, visible, summary = false) {
   // recent giver is answered from the date alone. The rule is lapse.js's.
   const b = require("../../shared/numbers/lapseRule").bounds(today);
   const own = (expr) => `CASE WHEN (${expr})::date <= ?::date THEN`;
+  // FIX-96: ONE PASS OVER THE PEOPLE. It read them twice, once beside their gifts and once to count them, and matched the
+  // two; and it joined the rhythm and the scores through the gift rows' own organization column, so the planner read every
+  // organization's to match one's. Now each person is read once, with their last gift, rhythm and scores beside them, and
+  // each join names the organization itself. "Has given" is a.donor_id: nobody without a gift on file is lapsed or lapsing.
   const sql = `
-    WITH ${U.with},
-    a AS MATERIALIZED (
-      -- LOAD-2: each person's last gift first, off the index in person order, then the person; the days in byte order.
-      -- The person is joined by id inside the org, so the planner knows how many there are and reads the rhythm and the
-      -- scores as sets; joined on both columns it expected 232 people, and looked 24,374 up one at a time.
-      SELECT x.donor_id, x.org_id, x.last_date, LEFT(NULLIF(d.imported_last_gift_date, ''), 10) AS imp_last
-        FROM ${summary ? `(SELECT * FROM ${GS.KEPT_LAST_SET} y WHERE y.last_date IS NOT NULL)` : `(SELECT g.donor_id, g.org_id, MAX(LEFT(g.date, 10) COLLATE "C") AS last_date
-                FROM gifts g WHERE g.org_id = ? AND ${require("../../shared/numbers/money").KEPT("g")} AND LEFT(g.date, 10) COLLATE "C" <= ? AND ${NOT_CREDIT("g")}
-               GROUP BY g.org_id, g.donor_id)`} x
-        JOIN donors d ON d.id = x.donor_id AND d.org_id = ? AND d.deleted_at IS NULL),
-    s AS MATERIALIZED (
-      SELECT a.donor_id,
-             ${own(LAST)} COALESCE(${lapsed.sql}, false) ELSE false END AS lapsed,
-             ${own(LAST)} COALESCE(${lapsing.sql}, false) ELSE false END AS lapsing
-        FROM a LEFT JOIN unit ua ON ua.donor_id = a.donor_id
-        LEFT JOIN donor_rhythm crr ON crr.org_id = a.org_id AND crr.donor_id = a.donor_id
-        LEFT JOIN donor_scores cds ON cds.org_id = a.org_id AND cds.donor_id = a.donor_id)
+    WITH ${U.with}
     SELECT COUNT(*)::int AS total,
-      COUNT(*) FILTER (WHERE s.lapsed)::int AS lapsed,
-      COUNT(*) FILTER (WHERE s.lapsing)::int AS lapsing,
+      COUNT(*) FILTER (WHERE a.donor_id IS NOT NULL AND ${own(LAST)} COALESCE(${lapsed.sql}, false) ELSE false END)::int AS lapsed,
+      COUNT(*) FILTER (WHERE a.donor_id IS NOT NULL AND ${own(LAST)} COALESCE(${lapsing.sql}, false) ELSE false END)::int AS lapsing,
       COUNT(*) FILTER (WHERE ${own(L.LAST_ON_RECORD("donors"))} ${re.sql} ELSE false END)::int AS reengage
-    FROM donors LEFT JOIN s ON s.donor_id = donors.id LEFT JOIN unit ud ON ud.donor_id = donors.id WHERE ${SET}${v.sql}`;
+    FROM donors
+      -- LOAD-2: each person's last gift off the index in person order; the days in byte order.
+      LEFT JOIN ${summary ? `(SELECT * FROM ${GS.KEPT_LAST_SET} y WHERE y.last_date IS NOT NULL)` : `(SELECT g.donor_id, g.org_id, MAX(LEFT(g.date, 10) COLLATE "C") AS last_date
+                FROM gifts g WHERE g.org_id = ? AND ${require("../../shared/numbers/money").KEPT("g")} AND LEFT(g.date, 10) COLLATE "C" <= ? AND ${NOT_CREDIT("g")}
+               GROUP BY g.org_id, g.donor_id)`} a ON a.donor_id = donors.id
+      LEFT JOIN unit ud ON ud.donor_id = donors.id
+      LEFT JOIN donor_rhythm crr ON crr.org_id = ? AND crr.donor_id = donors.id
+      LEFT JOIN donor_scores cds ON cds.org_id = ? AND cds.donor_id = donors.id
+    WHERE ${SET}${v.sql}`;
   // SPEED-6: from the summary, each person's last kept gift is the same day (giftSummary.js KEPT_LAST_SET: today x3, the org).
-  return { sql, args: [...U.args, ...(summary ? [today, today, today, orgId] : [orgId, today]), orgId, b.lapsedOnOrBefore, ...lapsed.args, b.lapsingOnOrBefore, ...lapsing.args, b.lapsedOnOrBefore, ...re.args, orgId, ...v.args] };
+  return { sql, args: [...U.args, b.lapsedOnOrBefore, ...lapsed.args, b.lapsingOnOrBefore, ...lapsing.args, b.lapsedOnOrBefore, ...re.args,
+    ...(summary ? [today, today, today, orgId] : [orgId, today]), orgId, orgId, orgId, ...v.args] };
 }
 
 // FLOWS-19 item 5: WHO Re-engage holds, by the very condition its count reads above (lapse.js

@@ -17,12 +17,12 @@ async function links() { return LINKS || LINKS_READY; }
 const MIN_NAME = 4;
 
 async function orgCatalog(query, orgId) {
-  const safe = p => p.catch(() => []);
+  const facts = (reads, sql) => require("../orgs/orgFacts").rows(orgId, reads, sql, [orgId], query).catch(() => []);
   const [events, campaigns, journeys, groups] = await Promise.all([
-    safe(query(`SELECT id, name, date FROM events WHERE org_id = ?`, [orgId])),
-    safe(query(`SELECT id, name, goal_amount FROM campaigns WHERE org_id = ?`, [orgId])),
-    safe(query(`SELECT id, name FROM cultivation_templates WHERE org_id = ? AND archived_at IS NULL`, [orgId])),
-    safe(query(`SELECT id, name FROM audiences WHERE org_id = ? AND kind IS NOT NULL`, [orgId])),
+    facts(["events"], `SELECT id, name, date FROM events WHERE org_id = ?`),
+    facts(["campaigns"], `SELECT id, name, goal_amount FROM campaigns WHERE org_id = ?`),
+    facts(["cultivation_templates"], `SELECT id, name FROM cultivation_templates WHERE org_id = ? AND archived_at IS NULL`),
+    facts(["audiences"], `SELECT id, name FROM audiences WHERE org_id = ? AND kind IS NOT NULL`),
   ]);
   const out = [];
   for (const e of events) out.push({ kind: "event", id: e.id, name: e.name, date: require("../../shared/numbers/orgTime").civilOf(e.date) });   // HARDEN-1: a DATE column is a Date; String() of it is not a day

@@ -1399,13 +1399,13 @@ app.get("/donors/:id/events", requireAuth, async (req, res) => {
   try {
     const orgId = req.user.orgId;
     if (!(await orgOwns("donors", req.params.id, orgId))) return res.status(404).json({ error: "Donor not found" }); // BUILD-75 B
-    const rows = await query(`
+    const rows = await require("../core/personHas").read("programs.guests", orgId, req.params.id, () => query(`
       SELECT e.id, e.name, e.event_type, e.date, e.status, ea.status AS attendee_status
       FROM event_attendees ea
       JOIN events e ON e.id = ea.event_id
       WHERE ea.donor_id = $1 AND ea.org_id = $2
       ORDER BY e.date DESC NULLS LAST
-    `, [req.params.id, orgId]);
+    `, [req.params.id, orgId]));
     res.json(rows);
   } catch(e) { res.status(500).json({ error: e.message }); }
 });
