@@ -563,7 +563,7 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
             style={{...greenBtn,fontSize:13,padding:"8px 16px",opacity:otherName.trim()?1:0.5}}>
             {busy==="other"?"Saving…":"Save and upload a statement"}</button>}>
           <div style={{fontSize:13,color:T.ink3,lineHeight:1.6,marginBottom:12}}>
-            Type the name of the place gifts come in. Steward records it, and the gifts come in the same way a bank statement does.
+            Type the name of the place gifts come in. Steward records it, and the gifts come in from the report it gives you.
           </div>
           <label style={{display:"block",fontSize:12,color:T.ink3,marginBottom:3}} htmlFor="gs-other-name">Name</label>
           <input id="gs-other-name" data-testid="gs-other-name" value={otherName} autoComplete="off"

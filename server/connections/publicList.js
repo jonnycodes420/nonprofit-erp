@@ -31,7 +31,7 @@ const LINES = {
   // HONEST-5 item 4: Zapier's one true line (shared/connectionWords.js ZAPIER), the help article's and the card's.
   zapier: require("../../shared/connectionWords.js").ZAPIER.line,
   bookkeeperFile: "A monthly gift file that foots to the cent. Nothing to connect.",
-  statements: "A bank statement, a spreadsheet or any export, mapped once and remembered.",
+  statements: "A spreadsheet, or a report from a company Steward doesn't connect to, mapped once and remembered.",
   donorbox: "Its gift export comes in as a file.",
   file: "Its export comes in as a file. Steward reads the file; it never reaches the provider.",
 };

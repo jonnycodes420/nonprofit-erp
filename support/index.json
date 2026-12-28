@@ -4286,7 +4286,7 @@
    "route": "/app/settings?section=connections",
    "screen": null,
    "status": "works",
-   "text": "Spreadsheets and statements works today. A bank statement, a spreadsheet or any export, mapped once and remembered. There is no live connection to read: you drop in its export or statement in Settings, Connections."
+   "text": "Spreadsheets and statements works today. A spreadsheet, or a report from a company Steward doesn't connect to, mapped once and remembered. There is no live connection to read: you drop in its export or statement in Settings, Connections."
   },
   {
    "id": "connection:donorbox",

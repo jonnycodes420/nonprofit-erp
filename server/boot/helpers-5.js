@@ -941,12 +941,8 @@ function driftJsonExact(v) {
 // the store where it is current and from the gifts where it is not.
 const DRIFT_YIELD_EVERY = Number(process.env.DRIFT_YIELD_EVERY) || 500;   // a large number turns it off (the before, measured)
 async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true } = {}) {
-  const idFilter = ids ? " AND d.id = ANY(?)" : "";
-  const stored = DRIFT_STORE_OFF() ? [] : await query(
-    `SELECT s.donor_id, s.assessment, s.yesterday_high, s.pledge_recent, s.refused_rows
-       FROM donor_drift s JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id
-      WHERE s.org_id = ? AND s.computed_for = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL${idFilter}`,
-    [orgId, today, ...(ids ? [ids] : [])]);
+  const KEPT = require("../../shared/numbers/driftKeptSql");   // FIX-140: a kept answer is used only if it saw the person's last gift change
+  const stored = DRIFT_STORE_OFF() ? [] : await query(KEPT.KEPT_READ(!!ids), [orgId, today, ...(ids ? [ids] : [])]);
   const out = new Map();
   for (const r of stored) {
     const a = JSON.parse(r.assessment);   // STATUS-1: an answer from before the one rhythm (no v) is recomputed, not read
@@ -954,22 +950,11 @@ async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true }
   }
   const need = [...refusedById.keys()].filter(id => !out.has(id));
   if (!need.length) return out;
+  const seen = await require("../erasure/storedAnswers").mark(query);   // FIX-140: before any gift is read
   // The old computation, unchanged, for the people with no current answer.
-  // SCALE-1: json_agg, not array_agg (the driver's native JSON.parse); and
-  // "d.org_id = g.org_id" is the tenant rule that lets the planner probe this
-  // org's donors.
-  const giftAgg = await query(`SELECT g.donor_id,
-                  json_agg(g.date::text ORDER BY g.date) AS dates,
-                  json_agg(g.amount ORDER BY g.date) AS amounts,
-                  json_agg(${require("../../shared/numbers/giftCheck").UNCONFIRMED("g")} ORDER BY g.date) AS unconfirmed,
-                  bool_or((g.notes ~* 'pledge (payment|installment)' OR g.pledge_id IS NOT NULL)
-                          AND g.date::date >= ?::date - INTERVAL '730 days') AS pledge_recent
-             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-            WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.id = ANY(?)
-              AND g.date ~ '^\\d{4}-\\d{2}-\\d{2}'   -- LIST-1: a gift with no date has no place in a rhythm (and ''::date 500'd the list)
-            GROUP BY g.donor_id`, [today, orgId, need]);
+  const giftAgg = await query(KEPT.GIFTS_READ, [today, orgId, need]);
   const giftsByDonor = new Map(giftAgg.map(r => [r.donor_id, r]));
-  const vals = [], tuples = [];
+  const keep = [];
   let since = 0;
   for (const id of need) {
     // SPEED-7: a whole org's first look of the day (29,236 people, 1.9 s at 30,000) held the server's one thread in one
@@ -985,19 +970,13 @@ async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true }
     const y = driftEngine.assessDrift(gifts, orgTime.addDays(today, -1), { refusedRows });
     const ans = { a, wasDriftingHigh: y.state === "drifting" && y.confidence === "high", pledgeRecent: !!(agg && agg.pledge_recent) };
     out.set(id, ans);
-    if (driftJsonExact(a)) {
-      vals.push(orgId, id, JSON.stringify(a), ans.wasDriftingHigh, ans.pledgeRecent, refusedRows, today);
-      tuples.push("(?,?,?,?,?,?,?)");
-    }
+    if (driftJsonExact(a)) keep.push([id, JSON.stringify(a), ans.wasDriftingHigh, ans.pledgeRecent, refusedRows, !!agg]);
   }
-  if (!DRIFT_STORE_OFF() && store) {
-    for (let i = 0; i < tuples.length; i += 2000) {
-      const t = tuples.slice(i, i + 2000);
-      await run(`INSERT INTO donor_drift (org_id, donor_id, assessment, yesterday_high, pledge_recent, refused_rows, computed_for)
-                 VALUES ${t.join(",")}
-                 ON CONFLICT (org_id, donor_id) DO UPDATE SET assessment = EXCLUDED.assessment, yesterday_high = EXCLUDED.yesterday_high,
-                   pledge_recent = EXCLUDED.pledge_recent, refused_rows = EXCLUDED.refused_rows, computed_for = EXCLUDED.computed_for,
-                   computed_at = NOW()`, vals.slice(i * 7, (i + t.length) * 7))
+  if (!DRIFT_STORE_OFF() && store && keep.length) {
+    await require("../shared/raceHold").at(`drift-save:${orgId}:${ids ? "some" : "all"}`);   // a suite can stop here
+    for (let i = 0; i < keep.length; i += 2000) {
+      const t = keep.slice(i, i + 2000);
+      await run(KEPT.KEEP, [orgId, today, seen, ...[0, 1, 2, 3, 4, 5].map(c => t.map(r => r[c]))])
         .catch(e => console.error("[drift-store]", orgId, e.message));
     }
   }

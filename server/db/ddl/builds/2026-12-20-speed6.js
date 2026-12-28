@@ -24,6 +24,10 @@ const WATCHED = ["org_id", "donor_id", "amount", "type", "date", "scheduled_on",
 // The further columns Room to give reads from a gift (server/wealth/prospect.js loadFacts): a change to one of them stamps the
 // person's row `touched` without recounting their money, so the kept room ranks (server/wealth/roomCache.js) recompute them.
 const ROOM_ONLY = ["fund_id", "campaign_id", "campaign", "payment_method", "match_employer_id", "recurring_subscription_id"];
+// FIX-140: the further columns Drift reads from a gift, to know a pledge payment (shared/numbers/driftKeptSql.js GIFTS_READ).
+// They stamp `touched` the same way, so a kept Drift answer from before the change is not used. Room to give looks at those
+// few people again too, which changes nothing.
+const DRIFT_ONLY = ["notes", "pledge_id"];
 
 // The recompute and its keys live with the counting rules they are built from (shared/numbers/giftSummarySql.js).
 const { AGGREGATE, KEYS } = require("../../../../shared/numbers/giftSummarySql");
@@ -41,7 +45,7 @@ async function run(pool) {
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (org_id, donor_id))`);
   await pool.query(`ALTER TABLE donor_gift_summary ADD COLUMN IF NOT EXISTS gift_count INT NOT NULL DEFAULT 0`);   // SPEED-6's own second day
-  // the transaction that last changed any of this person's gifts in a column Room to give reads (roomCache.js)
+  // the transaction that last changed any of this person's gifts in a column Room to give (roomCache.js) or Drift (driftKeptSql.js) reads
   await pool.query(`ALTER TABLE donor_gift_summary ADD COLUMN IF NOT EXISTS touched XID8`);
   // An org whose people were on file before the triggers existed, until the backfill has added them up. While its row is
   // here, every read of that org asks the gifts (giftSummary.js ready).
@@ -77,7 +81,7 @@ async function run(pool) {
     END $fn$ LANGUAGE plpgsql`);
 
   const changed = WATCHED.map(c => `o.${c} IS DISTINCT FROM n.${c}`).join(" OR ");
-  const roomChanged = ROOM_ONLY.map(c => `o.${c} IS DISTINCT FROM n.${c}`).join(" OR ");
+  const stampOnly = [...ROOM_ONLY, ...DRIFT_ONLY].map(c => `o.${c} IS DISTINCT FROM n.${c}`).join(" OR ");
   await pool.query(`
     CREATE OR REPLACE FUNCTION steward_gift_summary_trigger() RETURNS TRIGGER AS $fn$
     DECLARE ko TEXT[]; kd TEXT[];
@@ -97,7 +101,7 @@ async function run(pool) {
       END IF;
       IF TG_OP = 'UPDATE' THEN
         UPDATE donor_gift_summary s SET touched = pg_current_xact_id()
-          FROM (SELECT DISTINCT n.org_id, n.donor_id FROM gs_old o JOIN gs_new n ON n.id = o.id WHERE NOT (${changed}) AND (${roomChanged})) x
+          FROM (SELECT DISTINCT n.org_id, n.donor_id FROM gs_old o JOIN gs_new n ON n.id = o.id WHERE NOT (${changed}) AND (${stampOnly})) x
          WHERE s.org_id = x.org_id AND s.donor_id = x.donor_id;
       END IF;
       RETURN NULL;
@@ -114,4 +118,4 @@ async function run(pool) {
   }
 }
 
-module.exports = { run, AGGREGATE, KEYS, WATCHED, ROOM_ONLY };
+module.exports = { run, AGGREGATE, KEYS, WATCHED, ROOM_ONLY, DRIFT_ONLY };

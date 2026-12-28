@@ -109,7 +109,8 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   (`1.234`, `6,345` in a European column) is set aside, never guessed. arch-check `money-parse` ratchets
   `parseFloat`/`Number(`/`parseInt` on a money field outside `shared/numbers/`.
 - **Read payment statuses as stage words.** Paid or succeeded means received. Refunded, failed, pending,
-  voided or chargeback is set aside by name. "Partially refunded" is deliberately unknown, so a person decides. (BUILD-98)
+  voided or chargeback is set aside by name. "Partially refunded" with the amount given back is the gift with a refund of
+  that much on it, as a live connection records it; with no amount it is set aside and says so. (BUILD-98, FIX-112)
 - **Build the pre-write summary and the write from one source** (`buildWorkbookSubmission`). The receipt
   reads back every `IMPORT_PROMISE_FIELDS` key from the database, and an unread one shows in red. (BUILD-82, BUILD-83)
 - **Store the import's summary on its `imports` row and never recompute it.** A mismatch in cents is a
@@ -740,3 +741,30 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - `shared/totalRows.js` decides what a Total row is, for every reader. It is set aside and named, never a person.
 - The verification sheet's Not explained comes from `foot()` (`shared/numbers/migrationSheet.js`) and is never more than the
   difference. A line whose parts contradict each other is named, and the sheet can't be signed.
+
+## FIX-112 · reports from the companies that send money (28 Dec 2026)
+
+- **A report's own lines are not its rows.** `shared/sheetRead/reports.js` finds the line of column names under a report's
+  label-and-value lines. In a report Steward knows, never in an ordinary list, it marks the ones under the last row. When most of a list's names are column words the file isn't
+  ready: it asks `Which line has the column names?`. Never let a reader guess past that.
+- **A known report says its own rows.** A shape in `shared/importShape/systems/` with `adaptive: true` is read by the one
+  reader, never the column mapper; `rows()` lets it give a line two gifts (`part`) or name the giver from an answer. A line
+  is still one row in every count.
+- **Workplace giving (Benevity).** The person's gift and the company's match are two gifts. The match is on the company, an
+  organization, and the employee has a soft credit for it (`house.md`), unless their name is hidden. Its ID is the
+  transaction's with `:match` after it. It pays an expected match (`pledges.is_match`) on that company for the same cents.
+  "Not shared by donor" is `Anonymous at <company>`. Only a known label with nobody named is the report's own line: a line
+  with a giver or money but no transaction ID and no date is set aside with its money, and so is a match with no company.
+- **A fund's grant list.** The gift is the sponsor's; whoever recommended it has the soft credit (`recommender`). No sponsor
+  column: it asks once, and nothing comes in until it is answered. A sponsor that recommended its own grant has the gift and
+  no credit. The same grant number, amount and day under another sponsor's name is not added: already here when the names
+  differ only by "Inc." and the like, set aside when they are two names.
+- **A gift that isn't coming in takes its refund with it** (`refundsWithTheirGift` in `knownGifts.js`), wherever it is held back.
+- **A gift ID from a known report carries whose it is** (`stripe:ch_…`, `benevity:…`, `grant:<sponsor>:…`), written the way
+  the live connection writes it, so a file and a connection are one gift whichever is first. `knownGifts.js` also knows a
+  payment by its second key (Same gift) and by the PaymentIntent of Steward's own pages. On a
+  gift already here, a refund on a row of its own is a recorded one of the same amount, or new and written whole; it is set
+  aside when it doesn't fit what is left, never written in part. "Amount refunded" on the gift's row is a running total: only
+  the difference is written. The gift is refunded in full on the total, and a refund waits when its gift waits.
+- **Fees are said, never kept.** Imports have no place for them, and the gift is the whole amount.
+- **A bank statement is refused in one sentence** (`BANK_STATEMENT`), whatever its columns are called by the person.

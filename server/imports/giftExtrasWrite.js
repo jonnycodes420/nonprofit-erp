@@ -47,15 +47,15 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
   for (const c of u.softCredits || []) {
     // HONOR-1: a soft-credit row whose gift was already in Steward credits that gift (server/imports/softCreditsHeld.js)
     const giftId = c.existingGiftId || giftIdByRow.get(c.giftRowId), donorId = personId.get(c.personKey);
-    if (giftId && donorId && c.cents > 0) { const id = newId("gsc"); sc.push([id, giftId, donorId, c.cents / 100]); if (c.existingGiftId) held.add(id); }
+    if (giftId && donorId && c.cents > 0) { const id = newId("gsc"); sc.push([id, giftId, donorId, c.cents / 100, c.role || "other"]); if (c.existingGiftId) held.add(id); }
   }
   out.heldSoftCreditIds = [];   // Undo takes these away: the gifts they stand on were not this file's
   for (let k = 0; k < sc.length; k += 1000) {
     const b = sc.slice(k, k + 1000);
     const wrote = await query(`INSERT INTO gift_soft_credits (id, org_id, gift_id, donor_id, amount, role, created_by, created_by_name)
-        SELECT v.id, ?, v.gift, v.donor, v.amount, 'other', ?, ? FROM unnest(?::text[], ?::text[], ?::text[], ?::numeric[]) AS v(id, gift, donor, amount)
+        SELECT v.id, ?, v.gift, v.donor, v.amount, v.role, ?, ? FROM unnest(?::text[], ?::text[], ?::text[], ?::numeric[], ?::text[]) AS v(id, gift, donor, amount, role)
         ON CONFLICT (gift_id, donor_id) DO NOTHING RETURNING id`,
-      [orgId, who.id, who.name, b.map(x => x[0]), b.map(x => x[1]), b.map(x => x[2]), b.map(x => x[3])]);
+      [orgId, who.id, who.name, b.map(x => x[0]), b.map(x => x[1]), b.map(x => x[2]), b.map(x => x[3]), b.map(x => x[4])]);
     out.softCredits += wrote.length;
     for (const w of wrote) if (held.has(w.id)) out.heldSoftCreditIds.push(w.id);
   }
@@ -82,6 +82,9 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
     for (const pid of new Set(pp.map(x => x[1]))) await recalcPledgePayment(pid, orgId);
     out.pledgePayments = pp.length;
   }
+  // FIX-112: the company's match arrived, and pays the match Steward was expecting from it (server/core/matchesPaid.js)
+  out.matchesPaid = await require("../core/matchesPaid").matchesPaid({ query, run, recalcPledgePayment }, orgId,
+    u.gifts.filter(g => g.match && giftIdByRow.has(g.rowId)).map(g => ({ giftId: giftIdByRow.get(g.rowId), companyId: personId.get(g.personKey), cents: g.cents })));
   return out;
 }
 

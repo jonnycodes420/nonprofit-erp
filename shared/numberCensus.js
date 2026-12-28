@@ -354,6 +354,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/amountQuery.js": "a search typed as an amount or a range, in cents (Transactions)",
   "shared/numbers/dateQuery.js": "a search typed as a day, a month or a range of days (the top bar, Transactions)",
   "shared/numbers/giftSummarySql.js": "each person's gift summary (money, gift count, last kept gift) added up from their gifts, and read back while its day holds",
+  "shared/numbers/driftKeptSql.js": "whether a kept Drift answer saw the person's last gift change, and the gifts that answer reads (it counts nothing)",
   "shared/numbers/lifetime.js": "a person's lifetime giving",
   "shared/numbers/money.js": "which rows count as money: MONEY, GIFT, LIVE and their parts, defined nowhere else",
   "shared/numbers/neverGave.js": "who in an audience has never given",

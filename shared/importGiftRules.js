@@ -39,10 +39,10 @@ export const REFUND_UNMATCHED = cents => `a refund with no gift to match (${fmt$
 export function giftIdOnce() {
   const seen = new Map();
   return {
-    check({ giftId, sheet, line, cents, date, who, fund = "" }) {
+    check({ giftId, key = giftId, sheet, line, cents, date, who, fund = "" }) {
       const id = s(giftId);
       if (!id) return null;
-      const k = id.toLowerCase();
+      const k = s(key).toLowerCase();   // FIX-112: two sponsors can number a grant alike, so the key says whose it is
       const first = seen.get(k);
       if (!first) { seen.set(k, { sheet, line, cents, date, who, fund: s(fund).toLowerCase() }); return null; }
       // a $100 split $50 / $50 across two funds is two lines of one ID with the same amount: the fund tells them apart

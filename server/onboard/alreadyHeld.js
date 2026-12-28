@@ -11,7 +11,7 @@ const { MONEY, centsOf } = require("../../shared/numbers/money");
 // { cents, gifts, people, byYear, byFund, from } or null when every gift in the file is new. `from`: the one earlier import whose
 // gifts these exactly are (the same files again), so the page reads them as they stand and opens them; else null.
 async function alreadyHeld(query, { orgId, importId, u, personId, dupLines }) {
-  const mine = u.gifts.filter(g => dupLines.has(`${g.sheet}:${g.line}`));
+  const mine = u.gifts.filter(g => dupLines.has(require("../../shared/lineKey.js").lineKey(g)));
   if (!mine.length) return null;
   const rows = await query(`SELECT g.idempotency_key AS key, g.import_id, g.date AS day, g.amount, (${MONEY("g")}) AS money, COALESCE(f.name, '(no fund named)') AS fund
       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id

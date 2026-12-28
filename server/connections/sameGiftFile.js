@@ -83,6 +83,7 @@ async function askInPlan({ query, moveAside }, { orgId, u, idOf, day }) {
   for (const r of going) {
     const q = u.sameGift.find(x => x.row.rowId === r.refundOf);
     if (q) (q.refunds || (q.refunds = [])).push(r);
+    if (r.amountBack) continue;   // FIX-112: said on the gift's own row, which is set aside already
     const a = { sheet: r.sheet, line: r.line, who: r.who, cents: r.cents, reason: "a refund of a gift that looks like the same gift already here" };
     u.aside.push(a); if (u.rowLedger && u.rowLedger.setAside) u.rowLedger.setAside.push(a);
     if (u.counts) u.counts.aside = (u.counts.aside || 0) + 1;

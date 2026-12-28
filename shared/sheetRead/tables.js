@@ -4,6 +4,7 @@
 import { looksMoney } from "../sheetCells.js";
 import { HEADER_INDEX, IGNORED_HEADERS } from "./words.js";
 import { s, hnorm, isBlank, looksDate, EMAIL_RE } from "./cells.js";
+import { betterHeader } from "./reports.js";
 
 function figureKind(label) {
   const l = hnorm(label).replace(/[()]/g, " ");
@@ -37,7 +38,7 @@ function headerScore(row, { oneColumn = false } = {}) {
   return known * 3 + filled.length;
 }
 
-export function findTables(sheetName, grid) {
+export function findTables(sheetName, grid, { headerLine = null } = {}) {
   const G = (grid || []).map(r => (Array.isArray(r) ? r : []));
   const width = G.reduce((m, r) => Math.max(m, r.length), 0);
   const notes = [];
@@ -59,12 +60,12 @@ export function findTables(sheetName, grid) {
       continue;
     }
     const sub = G.map(r => r.slice(c0, c1 + 1));
-    tables.push(...tablesInBlock(sheetName, sub, c0, notes));
+    tables.push(...tablesInBlock(sheetName, sub, c0, notes, headerLine));
   }
   return { tables, notes };
 }
 
-function tablesInBlock(sheetName, rows, c0, notes) {
+function tablesInBlock(sheetName, rows, c0, notes, headerLine = null) {
   const out = [];
   let i = 0;
   const titles = [];
@@ -84,9 +85,10 @@ function tablesInBlock(sheetName, rows, c0, notes) {
       const nameHeader = oneColumn || rows[j].some(c => ONE_COLUMN_HEADER_ROLES.has(HEADER_INDEX.get(hnorm(c))));
       const next = rows.slice(j + 1, j + 6).find(r => r.filter(c => !isBlank(c)).length >= (nameHeader ? 1 : 2));
       if (!next) continue;
-      if (sc > bestScore) { bestScore = sc; hi = j; }
+      if (sc > bestScore) { bestScore = sc; hi = betterHeader(rows, j, headerScore); }   // FIX-112: never a report's own label and value
       break;
     }
+    if (headerLine && headerLine > i && headerLine < rows.length) hi = headerLine - 1;   // FIX-112: the line she chose
     if (hi < 0) {
       for (let j = i; j < rows.length; j++) if (!rows[j].every(isBlank)) notes.push({ sheet: sheetName, line: j + 1, col: c0, text: rows[j].map(s).filter(Boolean).join(" ") });
       break;
@@ -122,7 +124,7 @@ function tablesInBlock(sheetName, rows, c0, notes) {
 // header nobody recognises gets a role from its contents alone when the
 // contents are unmistakable (emails, money with a $, dates). Otherwise the
 // column is a question.
-function dataRows(table) { return table.body.filter(b => b.cells && !b.blank && !b.repeatHeader); }
+function dataRows(table) { return table.body.filter(b => b.cells && !b.blank && !b.repeatHeader && !b.report); }
 
 // read by the other parts; not one of sheetRead.js's exports
 export { figureKind, dataRows };
