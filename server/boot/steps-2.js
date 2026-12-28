@@ -921,7 +921,7 @@ __share({ LAPSE_DAYS });
 // System-authored moves (auto-lapse / auto-unlapse) carry a null officer_id and
 // this name, so they're visibly automatic in the timeline and distinguishable
 // from human moves (the override-wins guard keys off officer_id IS NOT NULL).
-const AUTO_MOVE_OFFICER = "Steward (automatic)";
+const { AUTO_MOVE_OFFICER } = require("../majorGifts/autoMoves");
 // SPLIT-2 end
 __share({ AUTO_MOVE_OFFICER });
 // SPLIT-2 server.js piece 300
