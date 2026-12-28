@@ -121,6 +121,9 @@ FILES["db.js"] = ["db.js", ...DB_PARTS, "scripts/seed/boot-fixture.js"];   // OR
 // "// SPLIT-2 server.js piece N". The wiring added inside a moved function (a
 // write followed by " __share({ x });") is dropped, so the text is server.js's.
 const SERVER_BOOT = (() => { try { return fs.readdirSync(path.join(ROOT, "server", "boot")).filter(f => f.endsWith(".js")).sort().map(f => "server/boot/" + f); } catch { return []; } })();
+// FIX-173: a block that has moved on to a file with a name is still server.js text, found by the same marker.
+const SERVER_MOVED = [...new Set(markedParts(/^\/\/ SPLIT-2: moved VERBATIM from server\.js/m))].filter(f => !SERVER_BOOT.includes(f));
+SERVER_BOOT.push(...SERVER_MOVED);
 FILES["server.js"].push(...SERVER_BOOT);
 const pieceRe = target => new RegExp("^\\/\\/ SPLIT-2 " + target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + " piece (\\d+)\\n([\\s\\S]*?)^\\/\\/ SPLIT-2 end\\n", "gm");
 function dbSource() { return splitSource("db.js", FILES["db.js"]); }
@@ -477,6 +480,6 @@ function splitText(rel) {
 }
 // SPLIT-2: the files that hold another file's pieces; a suite that walks the
 // tree reads the whole file through splitText and skips these.
-const isSplitPiece = f => /^server\/boot\//.test(f) || /^server\/db\//.test(f) || /^server\/figures\//.test(f);
+const isSplitPiece = f => /^server\/boot\//.test(f) || /^server\/db\//.test(f) || /^server\/figures\//.test(f) || SERVER_MOVED.includes(f);
 
 module.exports = { readSource, FILES, orderOf, moduleOrderOf, groupOrderOf, splitParts, splitText, isSplitPiece, MOVED, readInPlace };

@@ -382,7 +382,9 @@
       "server/billing/adminOrgs.js",
       "server/billing/lostAndFound.js",
       "server/billing/orders.js",
+      "server/billing/orgAccess.js",
       "server/billing/plans.js",
+      "server/billing/recordBands.js",
       "server/billing/signIn.js",
       "server/billing/stripeDates.js",
       "server/events/ticketPick.js",
@@ -1510,6 +1512,7 @@
     "client/src/lib/tabRegistry.js": "the list of tabs",
     "client/src/lib/pageEditorParts.js": "hands each product's page-editor parts to the one page editor",
     "client/src/lib/commsParts.js": "hands Money's templates and Atlas's drafts to Communications, the one library of pages and emails",
+    "server/boot/families.js": "loads the jobs moved out of the boot files (FIX-173)",
     "server/boot/signalReaders.js": "loads each product's signal readers",
     "client/src/lib/publicPageParts.js": "hands Money's drawing of a public page to every card that shows one"
   },
