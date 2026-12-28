@@ -364,11 +364,14 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   grep there first. (MIGC)
 
 ## Where the code is
-- `server.js` — the entry (SPLIT-2): it requires `server/boot/helpers-1…9.js` (server.js's functions: `orgOwns`,
-  `checkWriteAccess`, `requireApiKey`, `recordGift` …) and then `server/boot/steps-1…4.js` (every other statement,
+- `server.js` — the entry (SPLIT-2): it requires `server/boot/helpers-1…8.js` (server.js's functions: `orgOwns`,
+  `checkWriteAccess`, `requireApiKey`, `recordGift` …), `server/boot/families.js` (the functions that have a file named
+  for what they do now, FIX-173) and then `server/boot/steps-1…4.js` (every other statement,
   middleware and route mounts, in the order server.js ran them). A module reads another's names through its own
   copy, which `server/boot/share.js` refreshes after each declaration and each later write: a new top-level `let`
   that a function reassigns needs ` __share({ name });` after the write, or other modules keep the old value.
+  A moved file reads its names the same way; `arch-check`'s `boot-names` fails when one is missing. Don't swap them for
+  ordinary `require`s: the helpers load before dotenv, log redaction and Sentry.
   New code goes in the module it belongs to, not in server.js (capped by `split-shells`). Tests read the whole as
   `readSource("server.js")`, or the file's own text as `splitText("server.js")`.
 - `db.js` — the one export list and `getDb`; the rest is under `server/db/` (SPLIT-2): `pool.js` (pg pool, SSL

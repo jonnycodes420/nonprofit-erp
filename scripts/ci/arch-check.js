@@ -162,7 +162,7 @@ const SHELLS = { has: f => SHELLS0.has(f) || f === "routes/webhooks.js" || f ===
 // refreshed by __boot.share(). A write to a module-scope name that is not
 // followed at once by `__share({ name })` leaves every other module reading
 // the old value: no error, just a stale status or an import that never landed.
-const isBootModule = f => /^server\/boot\/(helpers|steps)-\d+\.js$/.test(f);
+const isBootModule = f => /^server\/boot\/(helpers|steps)-\d+\.js$/.test(f) || (/^server\/.*\.js$/.test(f) && /^\/\/ SPLIT-2: moved VERBATIM from server\.js/m.test(read(f).slice(0, 2000)));
 function unsharedWrites(f) {
   const ROOTDIR = ROOT;
   const espree = require(path.join(ROOTDIR, "client", "node_modules", "espree"));
@@ -185,6 +185,40 @@ function unsharedWrites(f) {
     if (!shares(body && body[body.indexOf(n) + 1], v.name)) bad++;
   }
   return bad;
+}
+
+// FIX-173 · A NAME THAT ISN'T THERE. A file that holds server.js's blocks reads every other file's names through its own bind
+// list. A name missing from it doesn't stop the server: it throws, or reads undefined, when that job next runs, often
+// inside a .catch that swallows it. Read without a server, for every file under server/ that holds a block.
+const HOLDS_PIECE = /^\/\/ SPLIT-2 server\.js piece \d+$/m;
+function bootNames(files) {
+  const NODE = new Set([...Object.getOwnPropertyNames(globalThis), "require", "module", "exports", "__dirname", "__filename"]);
+  const holders = files.filter(f => /^server\/.*\.js$/.test(f) && HOLDS_PIECE.test(read(f)));
+  if (!holders.length) return [];   // a planted tree with no pieces has no parser either
+  const espree = require(path.join(ROOT, "client", "node_modules", "espree"));
+  const es = require(path.join(ROOT, "client", "node_modules", "eslint-scope"));
+  const shared = new Set(holders.flatMap(f => [...read(f).matchAll(/__share\(\{([^}]*)\}\)/g)].flatMap(m => m[1].split(",").map(s => s.trim()).filter(Boolean))));
+  // server.js loads the helpers and steps, and families.js the files that moved on
+  const loaded = new Set(["server.js", "server/boot/families.js"].filter(f => files.includes(f))
+    .flatMap(f => [...read(f).matchAll(/^require\("(\.\.?\/[^"]+)"\)/gm)].map(m => path.posix.join(path.posix.dirname(f), m[1]).replace(/(\.js)?$/, ".js"))));
+  const out = [];
+  for (const f of holders) {
+    const s = read(f), ast = espree.parse(s, { ecmaVersion: "latest", sourceType: "commonjs", range: true });
+    const bound = new Set([...s.matchAll(/^  if \("([\w$]+)" in c\) (?:\{ )?\1 = c\.\1;/gm)].map(m => m[1]));
+    const free = new Set(es.analyze(ast, { ecmaVersion: 2022, sourceType: "commonjs" }).globalScope.through.map(r => r.identifier.name));
+    // a name Node also has (crypto) is still server.js's own when somebody shares it
+    for (const n of free) if (shared.has(n) || !NODE.has(n)) out.push(`${f} reads ${n} and never binds it`);
+    for (const n of bound) if (!shared.has(n)) out.push(`${f} binds ${n} and nobody shares it`);
+    const blocks = [...s.matchAll(/^\/\/ SPLIT-2 server\.js piece \d+\n[\s\S]*?^\/\/ SPLIT-2 end$/gm)].map(m => [m.index, m.index + m[0].length]);
+    for (const n of ast.body) {
+      if (blocks.some(([a, b]) => n.range[0] >= a && n.range[1] <= b)) continue;
+      if (n.type === "FunctionDeclaration") out.push(`${f} has ${n.id.name} outside a marked block`);
+      if (n.type === "VariableDeclaration" && n.kind === "let") for (const d of n.declarations) if (!d.init && !bound.has(d.id.name)) out.push(`${f} declares ${d.id.name} and never fills it from the shared names`);
+    }
+    if (!isBootModule(f)) out.push(`${f} holds a block of server.js without the header readSource finds it by`);
+    if (!loaded.has(f)) out.push(`${f} is loaded by neither server.js nor server/boot/families.js`);
+  }
+  return out;
 }
 
 // PRICING-2 · ONE PRICE FILE. A plan's dollar amount lives in shared/pricing.js and nowhere else in
@@ -371,8 +405,15 @@ const CHECKS = {
     measure: files => Object.fromEntries(files.filter(isAppCode).map(f => [f, countLines(f, SCORE_DELETE)]).filter(([, n]) => n > 0)),
     worse: (key, now) => `${key}: ${now} org-wide delete(s) of donor_scores; upsert the changed rows (engagement.js writeScores) and delete only a person's own row by donor_id`,
   },
+  // FIX-173: zero in the build that made it, so a hard rule.
+  "boot-names": {
+    what: "a name a moved piece of server.js reads that isn't there, or a piece nothing loads or no suite can find (a hard rule)",
+    hard: true,
+    measure: files => Object.fromEntries(bootNames(files).map(p => [p, 1])),
+    worse: key => `${key} (server/boot/share.js; a missing name fails only when that job next runs)`,
+  },
   "boot-shares": {
-    what: "a write in server/boot/ to a name other modules read, with no __share({ name }) after it (a hard rule)",
+    what: "a write in server/boot/, or in a block that moved on from it, to a name other modules read, with no __share({ name }) after it (a hard rule)",
     hard: true,
     measure: files => Object.fromEntries(files.filter(isBootModule).map(f => [f, unsharedWrites(f)]).filter(([, n]) => n > 0)),
     worse: (key, now) => `${key}: ${now} write(s) not followed by __share({ name }); every other module keeps the old value (see server/boot/share.js)`,
@@ -515,6 +556,16 @@ for (const [name, c] of Object.entries(CHECKS)) {
     const gone = base;
     let wrong = false;
     base = { ...base };
+    // FIX-173: out of Core into the product that owns it, a crossing changes its name (Core reading Outreach's table is now
+    // Outreach reading Core's). The new files take what they hold only if that is no more than what left.
+    if (name === "cross-product") {
+      const fresh = Object.keys(now).filter(k => !(k in gone)), left = movedKeys.reduce((n, k) => n + gone[k] - (now[k] || 0), 0), got = fresh.reduce((n, k) => n + now[k], 0);
+      if (got > left) { out.push(`  \u2717 ${name}: ${left} crossing(s) left ${MOVED} but the new files hold ${got}; not moved`); failed++; continue; }
+      for (const k of movedKeys) { if (now[k]) base[k] = now[k]; else delete base[k]; }
+      for (const k of fresh) base[k] = now[k];
+      out.push(`  \u2192 ${name}: ${left} crossing(s) left ${MOVED}, the new files hold ${got}`);
+      movedKeys.length = 0;
+    }
     for (const key of movedKeys) {
       const what = key.slice(MOVED.length), left = gone[key] - (now[key] || 0);
       const fresh = Object.keys(now).filter(k => !(k in gone) && (what ? k.endsWith(what) : true));
