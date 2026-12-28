@@ -741,9 +741,9 @@ app.delete("/admin/orgs/:id", requireAuth, requireSuperAdmin, wrap(async (req, r
       return reasons;
     });
   } catch (e) {
-    console.error(`[admin] delete of ${orgId} rolled back, nothing was deleted: ${e.message}`);
+    console.error("[admin] org delete rolled back, nothing was deleted:", orgId, e.message);
     return res.status(409).json({ error: "delete_failed",
-      message: `Steward couldn't delete ${orgs[0].name}, so nothing was deleted. Archive it instead; that hides it and can be undone.` });
+      message: ["Steward couldn't delete", String(orgs[0].name) + ",", "so nothing was deleted. Archive it instead; that hides it and can be undone."].join(" ") });
   }
   if (!stopped) return res.status(404).json({ error: "Org not found" });
   if (stopped.length) return refuse(stopped);
