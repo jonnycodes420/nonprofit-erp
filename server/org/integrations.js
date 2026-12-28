@@ -10,6 +10,8 @@
 const express = require("express");
 const auditMw = require("../../middleware/auditTrail");
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only here
+const { withTransaction, runTx } = require("../../db");
+const FIELD_USE = require("../donors/customFieldUse");   // FIX-116: what starts from a field she added
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const API_IN = require("./apiInput"), API_GIFT = require("../connections/apiSameGift");   // FIX-110
 const API_LIMITS = require("../../shared/apiLimits.json");   // FIX-122: the developer page prints these
@@ -552,6 +554,7 @@ app.put("/custom-fields/kept-raw/:donorId", requireAuth, requireAdmin, checkWrit
   cf = { ...(cf || {}), ...v.values };
   if (value === "" || value === null) delete cf[key];
   await run("UPDATE donors SET custom_fields=?, updated_at=NOW() WHERE id=?", [JSON.stringify(cf), donor.id]);
+  await FIELD_USE.valuesSaved(orgId, donor.id);   // FIX-116
   res.json({ ok: true, stored: v.values[key] ?? null });
 }));
 
@@ -652,7 +655,16 @@ app.post("/custom-fields/:id/archive", requireAuth, requireAdmin, checkWriteAcce
   const [field] = await query(`SELECT * FROM custom_field_defs WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!field) return res.status(404).json({ error: "Not found" });
   if (!field.archived_at) {
-    await run(`UPDATE custom_field_defs SET archived_at=NOW() WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
+    // FIX-116: a journey that starts from this date would go quiet with no
+    // word. It is named first, and the yes archives the date and turns the
+    // journey off together, or neither.
+    const ask = await FIELD_USE.question(req.user.orgId, field);
+    if (ask && !(req.body && req.body.confirm === true)) return res.status(409).json({ error: "confirm_first", message: ask.sentence, ...ask });
+    const off = await withTransaction(async client => {
+      await runTx(client, `UPDATE custom_field_defs SET archived_at=NOW() WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
+      return FIELD_USE.putAway(client, req.user.orgId, field);
+    });
+    if (off.length && req.audit) req.audit.summary(`Archived "${field.label}" and turned off ${off.map(n => `"${n}"`).join(", ")}, which started from it`);
     await cfEvent(req, req.user.orgId, field.entity, "definition_archived", { fieldId: field.id, detail: { key: field.key, label: field.label } });
   }
   const [updated] = await query(`SELECT * FROM custom_field_defs WHERE id=?`, [req.params.id]);
@@ -689,6 +701,7 @@ app.put("/donors/:id/custom-fields", requireAuth, checkWriteAccess, wrap(async (
   const merged = mergeCustomValues(donor.custom_fields, v.values);
   await run(`UPDATE donors SET custom_fields=?::jsonb WHERE id=? AND org_id=?`, [JSON.stringify(merged), req.params.id, req.user.orgId]);
   await cfEvent(req, req.user.orgId, "donor", "values_written", { entityId: req.params.id, detail: { keys: Object.keys(v.values) } });
+  await FIELD_USE.valuesSaved(req.user.orgId, req.params.id);   // FIX-116: a reminder that starts from it follows, before she looks
   res.json({ ok: true, customFields: merged });
 }));
 

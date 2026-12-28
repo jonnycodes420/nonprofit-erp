@@ -113,6 +113,11 @@ Read this when you touch anything a model or an automation does: drafts, the Ant
   review drafts from the org's own EMAIL-1 templates. A live trigger respects the journey's audience and `trigger_filters` (amount, fund,
   campaign). `cultivation_plans.trigger_event` with a unique index enrols a donor once per event.
   `tests/parity1-groups-journeys.test.js`. (PARITY-1)
+- **A journey on the organization's own date starts inside a window, never after the date, and follows the date (FIX-116).**
+  Trigger `field_date`: the rule and its words are `shared/fieldDate.js`, read by every door. The plan keeps the date it began
+  from (`field_date`); the sweep, not the routes that write custom fields, notices a moved or cleared one and closes what waits.
+  The event key holds the date's year, never today's. No step of it can send by itself. Archiving its field asks first
+  (`server/donors/customFieldUse.js`). `tests/dates1.test.js`.
 - **Every model call goes through `aiClient.js`, and it asks the org's AI switch first.** `anthropicFor(orgId)`
   for Anthropic, `transcribeAudio(orgId, …)` for OpenAI. No `new Anthropic()`, `@anthropic-ai/sdk` or provider
   URL anywhere else in the server; `tests/fix12-ai-switch.test.js` fails on one and proves zero calls with the

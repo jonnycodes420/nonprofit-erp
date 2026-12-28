@@ -50,7 +50,7 @@ const PW = require("../server/pledges/pledgeWrite");   // FIX-60: the one writer
 // when it says "none".
 const DM = require("../server/donors/donorMatch");
 const PM = require("../server/shared/personMatch");
-const ME = require("../server/imports/matchEvidence"), PEOPLE = require("../server/core/importPeople");   // FIX-95: what a file changes on people already here
+const OWN = require("../server/imports/ownFields"), FIELD_USE = require("../server/donors/customFieldUse"), ME = require("../server/imports/matchEvidence"), PEOPLE = require("../server/core/importPeople");   // FIX-95: what a file changes on people already here
 
 // FIX-55 · THE FILE IS SENT ONCE. The first preview keeps the cells it read
 // under their fingerprint (`fileKey`), for this org, for half an hour; a re-read
@@ -387,7 +387,7 @@ async function writeEngagement({ orgId, u, importId, eventId, personIds, who, su
   // kept columns: one custom field per header (an existing field of that
   // name is reused), filled where the person has nothing yet. Past the
   // org's field limit a value is kept as a note on the person instead.
-  const kept = u.keptHeaders || [];
+  const kept = u.keptHeaders || [], filled = [];   // filled: whose fields this file wrote
   if (kept.length) {
     const { CF_LIMITS, generateFieldKey } = await import("../shared/customFieldShape.js");
     const CF = require("../server/donors/customFields");
@@ -395,7 +395,7 @@ async function writeEngagement({ orgId, u, importId, eventId, personIds, who, su
     for (const kh of kept) {
       const label = String(kh.header).trim().slice(0, CF_LIMITS.LABEL_MAX);
       const [def] = await query("SELECT id, key, type FROM custom_field_defs WHERE org_id=? AND entity='donor' AND archived_at IS NULL AND LOWER(label)=LOWER(?) LIMIT 1", [orgId, label]);
-      if (def) { if (def.type === "text") keyFor.set(kh.header, def.key); continue; }
+      if (def) { if (OWN.canFill(def)) keyFor.set(kh.header, def.key); continue; }
       const [{ n }] = await query("SELECT COUNT(*)::int AS n FROM custom_field_defs WHERE org_id=? AND entity='donor' AND archived_at IS NULL", [orgId]);
       if (n >= CF_LIMITS.FIELDS_PER_ENTITY) continue;
       const keys = (await query("SELECT key FROM custom_field_defs WHERE org_id=? AND entity='donor'", [orgId])).map(r => r.key);
@@ -427,9 +427,7 @@ async function writeEngagement({ orgId, u, importId, eventId, personIds, who, su
           const cur = held.get(id);
           const have = (cur && cur.custom_fields) || {};
           const fresh = Object.fromEntries(Object.entries(ok).filter(([k]) => have[k] == null || have[k] === ""));
-          if (Object.keys(fresh).length) {
-            cfWrites.push([id, JSON.stringify(fresh)]);
-          }
+          if (Object.keys(fresh).length) { cfWrites.push([id, JSON.stringify(fresh)]); filled.push(id); }
         }
       }
       if (notes.length) {
@@ -449,6 +447,7 @@ async function writeEngagement({ orgId, u, importId, eventId, personIds, who, su
     await run(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,import_id,metadata)
                VALUES ${batch.map(() => "(?,?,?,?,?,?,?,?,?,?::jsonb)").join(",")}`, batch.flat());
   }
+  return filled;
 }
 
 // IMPORT-5 · SAVED MAPPINGS. The org's saved answers for this header set
@@ -497,12 +496,12 @@ async function buildUnderstanding(req, body, opts = {}) {
   const saved = await savedMappingFor(orgId, body, Rm);
   const savedOv = saved ? saved.overrides : {};
   // IMPORT-8: the organization's own phone (its people's signature phones) is never copied onto a person
-  const ownPhones = (await query("SELECT sign_phone FROM users WHERE org_id=? AND sign_phone IS NOT NULL AND sign_phone <> ''", [orgId]).catch(() => [])).map(r => r.sign_phone);
-  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, ownPhones });
+  const own = await OWN.forReading(query, orgId);   // FIX-116: and the dates it keeps itself are places a column can go
+  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, ...own });
   let model = { used: false };
   if (body.useModel) {
     model = await modelOverrides(orgId, body.sheets, u, Rm);
-    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, ownPhones });
+    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, ...own });
   }
   u.savedMapping = saved ? { id: saved.id, savedAt: saved.savedAt, columns: Object.keys(savedOv).length } : null;
   const privacy = await require("../server/shared/clientSafe").privacyFor(orgId).catch(() => ({ on: false, clientIds: new Set(), clientEmails: new Set() }));
@@ -978,7 +977,7 @@ async function writePlan({ req, body, importId, who, report }) {
   summary.restoredFromTrash = await require("../server/imports/restoredPeople").claimForImport(DB, orgId, [...matchedIds], importId, fileFingerprint(body), who.id);
   done = memberCount;
   await report("Writing attendance and notes", done, total, true);
-  await writeEngagement({ orgId, u, importId, eventId, personIds, who, summary, fileName: body.fileName || "your file", eventName: evName, flagsHeld });
+  const filled = await writeEngagement({ orgId, u, importId, eventId, personIds, who, summary, fileName: body.fileName || "your file", eventName: evName, flagsHeld });
   // CONNECT-1: Introduced by and Guest of, matched to people already here, never a new person.
   summary.connections = await require("../server/imports/connectionsImport").linkFromFile({ query, orgId, people: u.people, personIds, importId, who, eventId });
 
@@ -1196,7 +1195,7 @@ async function writePlan({ req, body, importId, who, report }) {
     : `Nothing new: every row in this file was already here.`;
   // IMPORT-13: the undo date, once, from the run's own commit time in the org's zone (the Imports list's one function)
   const undo = await undoOf(orgId, importId);
-  return { status: 201, touched: [...touched], body: { importId, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
+  return { status: 201, touched: [...touched], filled, body: { importId, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
     aside: u.aside.length, receipt: summary.receipt, fileTotal: summary.fileTotal, sentence, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
     undatedGifts: summary.undatedGiftIds.length, attendees: summary.attendees, eventName: evName || null,
     eventDateKnown: !!evDate, optOuts: u.counts.optOuts, doNotContact: u.counts.doNotContact,
@@ -1319,6 +1318,7 @@ async function runJob(req, body, importId, who) {
     // or a restart between the two lost the step, and the lists read Lapsing and On track from before the file (ledger2).
     await require("../server/effects/afterChange").afterChange(orgId, out.touched, { door: "sheet_import", history: true })
       .catch(e => console.error("[sheet-import] after change:", e.message));
+    out.body.remindersToday = await FIELD_USE.imported(orgId, out.filled);   // FIX-116: whose own date starts a reminder today
     await require("../server/shared/raceHold").at(`import-done:${orgId}`);
     await finishJob(importId, "done", { status: out.status, body: out.body }); await require("../server/imports/importAudit").importCommitted(req, orgId, importId);   // FIX-77 item 6: the import's one plain audit entry
   } catch (e) {

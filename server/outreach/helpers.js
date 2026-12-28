@@ -18,6 +18,7 @@ function mount(ctx) {
 const {
   GR, birthdayMod, journeyMod, maybeStartJourney, orgToday, orgTz, query,
 } = ctx;
+const fieldDates = require("./fieldDates").make(ctx);   // FIX-116
 
 // ── PARITY-1 Part D · THE MORNING LOOK ─────────────────────────────────────
 // Two triggers have no moment of their own to fire from: somebody drifting
@@ -32,14 +33,17 @@ const {
 // `at` is an instant, passed only by a TEST_MODE run of /journeys/run-sweep;
 // production's sweep passes none and reads the clock.
 async function runJourneySweep(onlyOrgId = null, { at } = {}) {
+  const which = onlyOrgId || await require("../orgs/liveOrgs").liveOrgIds(query);
   const orgs = await query(
     `SELECT DISTINCT org_id FROM cultivation_templates
       WHERE journey_enabled=true AND archived_at IS NULL
         AND trigger_key = ANY(?::text[])
         ${onlyOrgId ? "AND org_id = ?" : "AND org_id = ANY(?::text[])"}`,   // SCALE-5: the hourly pass, live orgs only
-    [["joined_group", "giving_anniversary", "birthday", "yearly_date", ...(await journeyMod()).SWEEP_TRIGGER_KEYS], onlyOrgId || await require("../orgs/liveOrgs").liveOrgIds(query)]);
+    [["joined_group", "giving_anniversary", "birthday", "yearly_date", "field_date", ...(await journeyMod()).SWEEP_TRIGGER_KEYS], which]);
+  // FIX-116: and those with a reminder still running from a paused journey, whose date can still move.
+  const due = new Set([...orgs.map(o => o.org_id), ...(await require("../core/ownDates").journeys().orgsRunning(query, [].concat(which)))]);
   let fired = 0;
-  for (const { org_id: orgId } of orgs) {
+  for (const orgId of due) {
     try {
       // FLAKE-2: one sweep of an org at a time. The hourly job and a person's
       // run of the sweep at the same moment both found a person due and both
@@ -100,6 +104,9 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
       // so a second run that day, or any later day, starts nobody twice. Who
       // did not start, and why, is written down for the journey's stats.
       fired += await runYearlyDates(orgId, today);
+      // FIX-116 — a date she keeps about each person: first the running ones
+      // whose date moved, then everybody whose window is open today.
+      fired += await fieldDates.runFieldDates(orgId, today);
       // JOURNEYS-3 — memberships, monthly gifts, cards, hours, grants, pages.
       fired += await runLifecycleTriggers(orgId, today);
       });
@@ -403,7 +410,8 @@ async function runLifecycleTriggers(orgId, today) {
   }
   return fired;
 }
-return { lifecycleRows, runJourneySweep, runLifecycleTriggers };
+require("./handlers/customFieldUse").mount({ fieldDates, orgToday, orgTz });   // FIX-116: Settings asks before a date a journey uses is archived
+return { fieldDates, lifecycleRows, runJourneySweep, runLifecycleTriggers };
 }
 
 module.exports = { mount };
