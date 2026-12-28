@@ -3,6 +3,7 @@
 "use strict";
 const express = require("express");
 const GA = require("../server/donors/giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
+const { atTheGate } = require("../server/connections/giftGate");   // FIX-139
 const K = require("../server/money/capture");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -240,7 +241,7 @@ async function newPerson(orgId, p, who) {
   return id;
 }
 
-app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(atTheGate(async (req, res, atGate) => {
   const orgId = req.user.orgId;
   const who = await whoOf(req);
   const b = req.body || {};
@@ -341,6 +342,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(async (req,
           if (ck.errors) { await release(); return res.status(400).json({ error: "extras", sentence: ck.errors.join("; ") }); }
           extras = ck.extras;
         }
+        await atGate.enter(orgId, cents);   // FIX-139: from this question to the save is one turn
         { const ask = await GA.askBeforeGift(query, { orgId, donorId, cents, date, answers, replayKey: "capture:" + c.id, ask: { far: false } });
           if (ask) { await release(); return res.status(409).json(ask); } }   // SAFE-6: already on file
         // "pledge pmt 2 of 4": applied to the payment it named, unless she said no.
@@ -360,8 +362,9 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(async (req,
           actorId: who.id, actorName: who.name, source: "capture", door: "capture", extras,
           // FIX-45: she is waiting on this button. The journeys, groups and
           // after-change step run straight after the answer (see below).
-          deferTriggers: true,
+          deferTriggers: true, onSaved: atGate.leave,
         });
+        atGate.leave();
         later = w.later || null; startLater = w.start || null; eventId = w.eventId || null;
         // JOBS-1: she is waiting on the draft (the card shows it), so it is written now.
         if (!w.duplicate) await require("../server/shared/outbox").runNow(eventId, "thankYouDraft");
@@ -434,7 +437,7 @@ app.post("/capture/:id/confirm", requireAuth, checkWriteAccess, wrap(async (req,
     await release();
     throw e;
   }
-}));
+})));
 }
 
 module.exports = { routers, mount };
