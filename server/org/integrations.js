@@ -464,7 +464,7 @@ app.post("/api/v1/gifts", apiLimiter, requireApiKey, requireScope("write:gifts")
   const fundId = API_IN.text(req.body?.fundId, 100) || null;
   if (fundId && !(await orgOwns("fin_funds", fundId, orgId))) {
     // The names only for a key that may read them.
-    const may = (await apiScopesMod()).allows(req.apiKey.stored, "read:funds");
+    const { stored } = req.apiKey, may = (await apiScopesMod()).allows(stored, "read:funds");
     return no("Steward has no such fund for this organization.",
       may ? { funds: await query(`SELECT id, name FROM fin_funds WHERE org_id=? ORDER BY name, id LIMIT ?`, [orgId, API_LIMITS.pageMax]) } : {});
   }
