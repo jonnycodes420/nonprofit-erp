@@ -148,13 +148,16 @@ async function connections(deps, orgId) {
   // FIX-84 item 9: the files somebody brought in are one row among the connections, named for what they are and listed
   // last. First, as "Statement imports", the row read as a heading over QuickBooks Online and Mailchimp.
   const files = c => c.kind === "statements";
-  return (body.cards || []).filter(c => c.connected).sort((a, b) => files(a) - files(b)).map(c => {
+  const rows = (body.cards || []).filter(c => c.connected).sort((a, b) => files(a) - files(b)).map(c => {
     const at = c.lastSyncedAt || (c.checks && c.checks[0] && c.checks[0].at) || null;
     // HONEST-5 item 2: the rail's last-read line is the card's own proof line ("Last gift read Nov 26,
     // 2:14 PM", or "Example data: …"), the words the Connections page shows, never a sync stamp of its own.
     return { id: c.id, label: files(c) ? "Files you brought in" : c.label, state: c.badge ? c.badge.state : null, words: c.badge ? c.badge.words : null, reason: c.badge ? c.badge.reason : null, at,
       last: c.word ? c.word.last : null, bucket: c.word ? c.word.bucket : null };
   });
+  // FIX-110: gifts Zapier or an API key sent that wait for "Same gift?", on a line only while they do.
+  const api = body.apiDoor;
+  return api && api.questions ? [{ id: "api", label: api.label, state: "attention", words: api.words, reason: null, at: null, last: null, bucket: "needs_you" }, ...rows] : rows;
 }
 
 async function todayMeetings(query, orgId, userId, org, today) {

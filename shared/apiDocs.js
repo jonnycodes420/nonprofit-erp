@@ -44,7 +44,7 @@ export function curl({ path, body }) {
 const permission = (key, says) => ({ key, label: SCOPES[key].label, says });
 export const PERMISSIONS = [
   permission("read:people", "Names, contact details and giving totals."),
-  permission("write:people", "Add a person, or update the one who has that email."),
+  permission("write:people", "Add a person, or fill in what's missing on the one who has that email."),
   permission("read:gifts", "Amounts, dates and funds."),
   permission("write:gifts", "Record a gift that has already been made. It never charges anyone."),
   permission("read:funds", "The names of your funds."),
@@ -78,7 +78,7 @@ const PEOPLE_GET = {
 
 const PEOPLE_POST = {
   method: "POST", paths: ["/people"], scope: "write:people",
-  text: "If someone already has that email, Steward updates them and answers 200 with `\"created\": false`. You won't get a second copy.",
+  text: "If someone already has that email, Steward answers 200 with `\"created\": false` and you won't get a second copy. With no email, the one person with exactly that name and phone counts too. Steward fills in what's blank on their record and never replaces what's there. `kept` lists anything you sent that was different and was left alone.",
   fieldsTitle: "You send",
   fields: [
     field("name", "Their full name.", true),
@@ -110,12 +110,15 @@ const GIFTS_POST = {
     field("personId", "The id Steward gave you for the person.", true),
     field("amount", "In dollars, like 50 or 50.25. No dollar sign or commas.", true),
     field("date", "The day it was given, as YYYY-MM-DD.", true),
-    field("idempotencyKey", "Your own reference, like an order number. Always send one."),
+    field("idempotencyKey", "Your own reference, like an order number, up to 120 characters. Always send one."),
+    field("paymentId", "The payment company's id for the payment. Send it when you have it."),
+    field("paymentSource", "Who took the payment, like Stripe or PayPal. It's kept as the payment method if you don't send one."),
+    field("fee", "What the payment company kept, in dollars. Leave it out if you don't know."),
     field("type", "How it came, like check or cash. It's cash if you leave it out."),
     field("fundId", "An id from Funds."),
     field("campaign, notes, paymentMethod", "Your own words."),
   ],
-  note: "Send the same `idempotencyKey` again and Steward records nothing new. It answers 200 with the first gift and `\"duplicate\": true`. So if a request times out, it's safe to send it again.",
+  note: "Send the same `idempotencyKey` again and Steward records nothing new. It answers 200 with the first gift and `\"duplicate\": true`. So if a request times out, it's safe to send it again. If a gift looks like one Steward already has, it answers 202 with `\"question\": true` and adds nothing. Someone at the organization then answers \"Same gift?\" in Connections. That isn't an error, so don't send it again with a new reference.",
   example: example("Record a gift", 201, { path: "/gifts", body: { personId: EXAMPLE_PERSON_ID, amount: 50, date: "2026-12-01", type: "check", idempotencyKey: "order-1042" } }),
   answer: { status: 201, body: { data: { id: EXAMPLE_GIFT_ID, personId: EXAMPLE_PERSON_ID, amount: 50, date: "2026-12-01" } } },
 };
@@ -146,9 +149,11 @@ export const REFUSALS = [
   { code: 401, says: "The key is wrong, or it was revoked." },
   { code: 403, says: "The key is good, but it doesn't have that permission. The answer names the one it needs." },
   { code: 404, says: "Nothing here has that id." },
+  { code: 409, says: "That reference was already used for a different gift. Send a new one." },
   { code: 422, says: "Something is missing or isn't readable. The sentence says what." },
   { code: 429, says: "Too many requests. Wait the number of seconds in retryAfter." },
   { code: 500, says: "Something broke on our side. Wait a minute and try again." },
+  { code: 503, says: "Steward couldn't check the gift against the ones it has, so it added nothing. Send it again in a minute." },
 ];
 // `asks` is a request that earns it: a gift with its date written another way.
 export const REFUSAL = {

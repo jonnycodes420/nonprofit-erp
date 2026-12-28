@@ -114,8 +114,10 @@ export function SourcePreview({ source, onClose, onImported }) {
     </Modal>);
 }
 
-// `sourceId` is a giving source's list; `door` ("file", "stripe") the payments a file or the giving pages asked about.
-export function SameGiftList({ sourceId = null, door = null, disabled, version, onAnswered }) {
+// `sourceId` is a giving source's list; `door` ("file", "stripe", "api") the payments a file, the giving pages or another tool asked about.
+// `onCard`: drawn on the connection's own card (FIX-110), the line and its two buttons with no heading: the card says how many.
+const ON_CARD = 5;
+export function SameGiftList({ sourceId = null, door = null, onCard = false, disabled, version, onAnswered }) {
   const [list, setList] = useState([]);
   const [said, setSaid] = useState("");
   const [busy, setBusy] = useState("");
@@ -144,6 +146,22 @@ export function SameGiftList({ sourceId = null, door = null, disabled, version, 
     setBusy("");
   };
   if (!list.length && !error && !said) return null;
+  const buttons = x => (
+    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+      <button type="button" data-testid="gs-same" title={disabled ? "An administrator answers these." : undefined} disabled={disabled || busy === x.id} onClick={() => answer(x, "same")} style={{ ...solid, fontSize: 12.5, padding: "6px 12px", opacity: disabled ? 0.5 : 1 }}>Same gift</button>
+      <button type="button" data-testid="gs-two" title={disabled ? "An administrator answers these." : undefined} disabled={disabled || busy === x.id} onClick={() => answer(x, "two")} style={{ ...quiet, ...(onCard ? { borderColor: T.ink } : {}), fontSize: 12.5, padding: "6px 12px", opacity: disabled ? 0.5 : 1 }}>Two gifts</button>
+    </div>);
+  if (onCard) return (
+    <div data-testid="gs-same-gift" data-count={list.length} style={{ marginTop: 6 }}>
+      {error && <div role="alert" style={{ fontSize: 12.5, color: T.terraText, lineHeight: 1.5 }}>{error}</div>}
+      {list.slice(0, ON_CARD).map((x, i) => (
+        <div key={x.id} data-testid="gs-same-gift-row" style={i ? { borderTop: "1px solid " + T.bg3, marginTop: 12, paddingTop: 10 } : undefined}>
+          <div style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, overflowWrap: "anywhere" }}>{x.sentence}</div>
+          <div data-testid="gs-same-gift-who" style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, overflowWrap: "anywhere" }}>Sent for {x.donorName || x.payer || "somebody with no name"}, dated {displayDate(x.occurredAt)}.</div>
+          {buttons(x)}
+        </div>))}
+      {list.length > ON_CARD && <div data-testid="gs-same-gift-more" style={{ fontSize: 12, color: T.ink3, marginTop: 10 }}>{(list.length - ON_CARD).toLocaleString("en-US")} more after these.</div>}
+    </div>);
   return (
     <div data-testid="gs-same-gift" data-count={list.length} style={{ marginTop: 12, borderTop: "1px solid " + T.bg3, paddingTop: 10 }}>
       {list.length > 0 && <>
@@ -158,10 +176,7 @@ export function SameGiftList({ sourceId = null, door = null, disabled, version, 
         <div key={x.id} data-testid="gs-same-gift-row" style={{ padding: "10px 0", borderTop: "1px solid " + T.bg3, marginTop: 8 }}>
           <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, overflowWrap: "anywhere" }}><strong>{x.donorName || x.payer || "No name"}</strong>, {money(x.amountCents)} {`${x.door === "stripe" ? "through" : "in"} ${x.sourceName}${x.door === "file" ? ", dated" : " on"} ${displayDate(x.occurredAt)}.`}</div>
           <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, overflowWrap: "anywhere" }}>{x.sentence}</div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-            <button type="button" data-testid="gs-same" title={disabled ? "An administrator answers these." : undefined} disabled={disabled || busy === x.id} onClick={() => answer(x, "same")} style={{ ...solid, fontSize: 12.5, padding: "6px 12px", opacity: disabled ? 0.5 : 1 }}>Same gift</button>
-            <button type="button" data-testid="gs-two" title={disabled ? "An administrator answers these." : undefined} disabled={disabled || busy === x.id} onClick={() => answer(x, "two")} style={{ ...quiet, fontSize: 12.5, padding: "6px 12px", opacity: disabled ? 0.5 : 1 }}>Two gifts</button>
-          </div>
+          {buttons(x)}
         </div>))}
       {disabled && list.length > 0 && <div style={{ fontSize: 12, color: T.ink3 }}>An administrator answers these.</div>}
     </div>);

@@ -5,13 +5,15 @@
 //   Same gift   the payment's id goes onto the gift that is here, so the question never returns, and anything the
 //               provider has given back on it is recorded on that one gift.
 //   Two gifts   the payment is written through recordGift, exactly as its own door would have, then the same for a refund.
-// `door` is null for a giving source, 'file' for an import, 'stripe' for the giving pages (stripeSameGift.js).
+// `door` is null for a giving source, 'file' for an import, 'stripe' for the giving pages (stripeSameGift.js), 'api' for a
+// gift another tool sent with an API key (apiSameGift.js).
 "use strict";
 const { refundGift } = require("./sourceRefunds");
 const { centsOf } = require("../../shared/numbers/money");
 
 const parse = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
-const DOOR = { file: { name: "a file you imported", label: "the file you imported" }, stripe: { name: "your giving pages", label: "Stripe" } };
+const DOOR = { file: { name: "a file you imported", label: "the file you imported" }, stripe: { name: "your giving pages", label: "Stripe" },
+  api: { name: "Zapier or an API key", label: "the tool that sent it" } };
 // What the product that owns a door does itself: 'stripe' -> { same, two }; 'file' -> { stands }, is that import still in place.
 const DOORS = new Map();
 const registerDoor = (door, answers) => DOORS.set(door, answers);
@@ -30,7 +32,7 @@ async function listQuestions(query, orgId, sources) {
     donorId: r.donor_id, donorName: r.donor_name || null,
     amountCents: centsOf({ cents: r.amount_cents }), occurredAt: r.occurred_at,
     sourceId: r.source_id, door: r.door || null, importId: r.import_id || null,
-    sourceName: r.door ? DOOR[r.door].name : named.get(r.source_id) || null,
+    sourceName: r.door ? (DOOR[r.door] || {}).name || r.door : named.get(r.source_id) || null,
     existingGiftId: r.existing_gift_id, existingSourceId: r.existing_source_id,
     existingSourceName: named.get(r.existing_source_id) || null,
     // SQUARE-1: who the provider says paid, so the answer can be given from the screen.
