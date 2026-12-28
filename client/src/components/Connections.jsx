@@ -1283,7 +1283,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     const hookDetail = () => (
       <div data-testid="webhooks-detail" style={{ background: T.white, border: "1px solid " + T.hair, borderRadius: 12, padding: "16px 18px" }}>
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55, marginBottom: 10 }}>{hooks?.definition}</div>
-        {!eps.length && <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.55 }}>Nothing is set up yet. An endpoint is added through the Steward API with an API key, or by Zapier when a Zap starts. <a href="/connections#api" style={{ color: T.ink, fontWeight: 700 }}>How the API works</a></div>}
+        {!eps.length && <div style={{ fontSize: 13, color: T.ink, lineHeight: 1.55 }}>Nothing is set up yet. An endpoint is added through the Steward API with an API key, or by Zapier when a Zap starts. <a href="/developers" style={{ color: T.ink, fontWeight: 700 }}>How the API works</a></div>}
         {eps.map(e => (
           <div key={e.id} data-testid="webhook-row" style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", padding: "8px 0", borderTop: "1px solid " + T.hair }}>
             <code style={{ fontSize: 12.5, color: T.ink, overflowWrap: "anywhere", flex: "1 1 240px", minWidth: 0 }}>{e.url}</code>
@@ -1312,7 +1312,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
             <ol style={{ margin: 0, paddingLeft: 20 }}>
               {ZAPIER.steps.map(x => <li key={x}>{x}</li>)}
             </ol>
-            <div style={{ marginTop: 8 }}><a href="/connections#api" style={{ color: T.ink, fontWeight: 700 }}>About API keys and webhooks</a></div>
+            <div style={{ marginTop: 8 }}><a href="/developers" style={{ color: T.ink, fontWeight: 700 }}>About API keys</a></div>
           </div>) } });
   }
 

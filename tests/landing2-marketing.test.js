@@ -183,7 +183,17 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const isPrefix = v => v.endsWith("/") && [...known].some(k => k.startsWith(v) && k !== v);
     const dead = linkish.filter(([, v]) => !isPrefix(v) && !known.has(v.split(/[#?]/)[0]));
     ok("every internal path in the marketing source is a marketing route or an app page (" + linkish.length + " checked)", linkish.length > 100 && dead.length === 0, dead);
-    ok("no link to /developers (it does not exist; the Open API row on /connections stands in)", !linkish.some(([, v]) => v.startsWith("/developers")));
+    // FIX-122: the developer page exists. Every link that means the API goes there, in the site and in the app; the words an old link used stay the same.
+    const feats = await import(path.join(MK, "data", "features.js"));
+    const conn = fs.readFileSync(path.join(ROOT, "client", "src", "components", "Connections.jsx"), "utf8");
+    ok("/developers is a page, and every link that means the API opens it (FIX-122)", ROUTES.some(r => r.path === "/developers" && r.page === "developers") && feats.OPEN_API_HREF === "/developers"
+      && /See <A href="\/developers">the developer page<\/A>\./.test(SRC_TEXT["client/src/marketing/pages/product.jsx"])
+      && /href="\/developers"[^>]*>How the API works</.test(conn) && /href="\/developers"[^>]*>About API keys</.test(conn) && !/href="\/connections#api"/.test(conn));
+    ok("…and a saved /connections#api still lands on the Open API row", /id=\{c\.key === "api" \? "api" : undefined\}/.test(SRC_TEXT["client/src/marketing/pages/product.jsx"]));
+    // The page's words live in shared/apiDocs.js, outside the marketing folder, so the copy rules read it here: no photo, no closing banner, no price, no Zapier.
+    const dev = SRC_TEXT["client/src/marketing/pages/developers.jsx"] || "FinalCta", docs = await import(path.join(ROOT, "shared", "apiDocs.js"));
+    const devWords = JSON.stringify([docs.HERO, docs.SECTIONS]);
+    ok("the developer page has no photo, no closing banner, no price and no promise it can't keep yet", !/FinalCta|<Photo|photo=/.test(dev) && !/\$\d|zapier|webhook|\u2014/i.test(devWords), devWords.match(/\$\d|zapier|webhook|\u2014/i));
     ok("no hash route survives from the reference", !/["'`]#\//.test(ALL));
     const pageKeys = SRC_TEXT["client/src/marketing/pages/index.js"];
     ok("every route's page has a component", ROUTES.every(r => new RegExp("\\b" + r.page + ":").test(pageKeys)), ROUTES.filter(r => !new RegExp("\\b" + r.page + ":").test(pageKeys)).map(r => r.page));
