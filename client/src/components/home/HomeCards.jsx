@@ -4,7 +4,7 @@
 // figures are the Major Gifts page's (GET /major-gifts/dashboard, read by
 // server/reports/homeCards.js). Planned giving shows for every org with at least
 // one sign: the deck's Planned tab, its count and its top three. The rail, top
-// to bottom: Today, Year-end so far, Year-end statements (December and January), Thank-yous, Retention, Your givers and
+// to bottom: Today, Year-end so far, Year-end statements (December and January), Retention, Your givers and
 // Connections. Each figure opens its rows and says its sentence.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { retryImport } from "../../lib/lazyRetry";
@@ -127,7 +127,7 @@ const timeOf = at => new Date(at).toLocaleTimeString("en-US", { hour: "numeric",
 
 export function RailCards({ cards, taskCounts, tasksIn = true, owners, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {   // FIX-78: tasksIn, the tasks read has finished
   if (!cards) return null;
-  const { meetings = [], yearEnd: ye, thankYous: ty, retention: rt, connections: cn = [] } = cards;
+  const { meetings = [], yearEnd: ye, retention: rt, connections: cn = [] } = cards;
   // NUMBERS-13 item 3: the card's tasks are the Tasks page's Today and Overdue, the same read the sidebar's badge makes
   // (GET /tasks/counts?scope=mine, shared/numbers/taskDue.js). It said "Nothing due today" over Tasks' Today 6, Overdue 67.
   const tc = taskCounts && !taskCounts.failed ? taskCounts : null;
@@ -167,16 +167,6 @@ export function RailCards({ cards, taskCounts, tasksIn = true, owners, OwnersCar
       </div>}
     </div>}
     {isAdmin && statementSeason() && <YearEndStatements onNavigate={onNavigate} style={RAIL} eyebrow={EYEBROW} />}
-    {ty && <div data-testid="home-rail-thanks" style={RAIL}>
-      <div style={EYEBROW}>Thank-yous</div>
-      <div><span style={BIG}><Figure variant="inline" value={ty.n} label="Gifts waiting to be thanked" definition={ty.definition} source={ty.source} figureKey="home-thanks-rail" why={false} /></span> <span style={{ fontSize: 13.5, color: T.ink2 }}>{ty.n === 1 ? "gift waiting for a thank-you" : "gifts waiting for a thank-you"}</span></div>
-      {/* FIX-70 item 2: their dollars, the same backlog as the count; the figure opens the same gifts. */}
-      {ty.n > 0 && <div data-testid="home-rail-thanks-cents" style={{ fontSize: 13.5, color: T.ink2, marginTop: 2 }}><span style={{ fontWeight: 700, color: T.ink }}><Figure variant="inline" kind="money" value={ty.cents / 100} label="Dollars waiting to be thanked" definition={ty.definition} source={{ ...ty.source, params: { ...ty.source.params, measure: "sum" } }} figureKey="home-thanks-rail-cents" why={false} /></span> not thanked yet</div>}
-      <p style={DEF}>{ty.sentence}</p>
-      {/* FIX-86 item 1: the older gifts still to thank are said here too, and the button opens their list */}
-      {ty.n > 0 && ty.before && ty.before.sentence && <p style={DEF} data-testid="home-rail-thanks-before">{ty.before.sentence}</p>}
-      {(ty.n > 0 || (ty.before && ty.before.n > 0)) && <button type="button" style={{ ...LNK, marginTop: 6 }} onClick={() => onNavigate && onNavigate("fundraising", { frSection: "acknowledgments" })}>Open the thank-yous</button>}
-    </div>}
     {/* HOME-8: Retention hides only when nobody gave last year; on thin data it shows the counts and says why there is no rate */}
     {rt && rt.prior > 0 && <div data-testid="home-retention" data-thin={rt.rate == null ? "1" : undefined} style={RAIL}>
       <div style={EYEBROW}>Retention</div>

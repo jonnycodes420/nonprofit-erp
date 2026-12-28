@@ -99,6 +99,11 @@ if (!backgroundTicksDisabled()) {
   every("deliverWebhooks", 60 * 1000, () => recordTick("deliverWebhooks", deliverWebhooks));
 }
 
+// FIX-119: ALERTS ON THE PHONE, every minute, to the staff who turned them on. One small question when nobody has.
+if (!backgroundTicksDisabled()) {
+  every("sendPhoneAlerts", 60 * 1000, () => recordTick("sendPhoneAlerts", require("../server/core/phone/alerts").run), 30000);
+}
+
 // ── INT-3 · THE DAILY PULL FROM THE EMAIL TOOL ─────────────────────────────
 // Campaign activity and unsubscribes, once a day. A newsletter's opens do not
 // change by the hour, and Mailchimp's rate limit is a shared resource that a

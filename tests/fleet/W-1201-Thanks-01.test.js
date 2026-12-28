@@ -103,9 +103,13 @@ run(async () => {
 
     await page.goto(`${APP}/dashboard`, { waitUntil: "networkidle", timeout: 60000 });
     const tab = await page.locator('[data-testid="panel-tab-thanks"]').innerText({ timeout: 15000 }).catch(() => "");
-    const rail = await page.locator('[data-testid="home-rail-thanks"]').innerText({ timeout: 15000 }).catch(() => "");
+    // FIX-108: the finished-gifts card took the rail card's place. This org uses no receipts and no books, so a gift to finish is a gift to thank:
+    // the last 30 days' count and the older count are the same 3 gifts, and they add up to them.
+    const card = async () => { const t = await page.locator('[data-testid="home-finished"]').innerText({ timeout: 15000 }).catch(() => ""); const n = re => Number((re.exec(t) || [])[1] || 0);
+      const done = /(\d+) of (\d+) gifts? (?:is|are) finished/.exec(t); return { waiting: (done ? done[2] - done[1] : n(/(\d+) gifts? to finish/)) + n(/(\d+) older gifts? still needs? a thank-you/), t }; };
+    const c0 = await card();
     ok("Home's Thank-yous tab names what it counts: 2 drafts ready", /Thank-yous · 2 drafts ready/.test(tab), tab);
-    ok("Home's rail names what it counts: 3 gifts waiting for a thank-you", /3\s+gifts waiting for a thank-you/.test(rail), rail);
+    ok("Home's finished-gifts card counts the same 3 gifts waiting for a thank-you", c0.waiting === 3, c0);
     // FIX-92 item 4 (fleet: "Caspian's draft thanked for both gifts and Mark sent named his $150"): the row and the toast
     // name every gift the letter names. Red on main: "$50" and "Marked Ottilie Marchbank's $50 gift thanked".
     await page.locator('[data-testid="panel-tab-thanks"]').click();
@@ -118,9 +122,11 @@ run(async () => {
     await two.locator('[data-testid="ty-sent"]').click();
     const toast = async re => { for (let i = 0; i < 30; i++) { const t = await page.locator("body").innerText(); const m = re.exec(t); if (m) return m[0]; await page.waitForTimeout(150); } return ""; };
     ok("Mark sent names them both too", !!(await toast(/Marked Ottilie Marchbank's \$(50 and \$25|25 and \$50) gifts thanked/)), (await page.locator("body").innerText()).match(/Marked [^\n]+/));
+    let after = {}; for (let i = 0; i < 40; i++) { after = await card(); if (after.waiting === 1) break; await page.waitForTimeout(200); }
+    ok("Mark sent: the card counts the two gifts the letter named as thanked, with no reload", after.waiting === 1, after);
     await page.locator("button", { hasText: /^Undo/ }).first().click({ timeout: 10000 });
     let last = [];
-    for (let i = 0; i < 40; i++) { last = [await page.locator('[data-testid="panel-tab-thanks"]').innerText(), await page.locator('[data-testid="home-rail-thanks"]').innerText(), await page.locator("[data-thank-you]").count()]; if (/2 drafts/.test(last[0]) && /3\s+gifts/.test(last[1]) && last[2] === 2) break; await page.waitForTimeout(200); }
-    ok("Undo on Home: the tab, the rail and the rows agree again", /2 drafts ready/.test(last[0]) && /3\s+gifts waiting/.test(last[1]) && last[2] === 2, last);
+    for (let i = 0; i < 40; i++) { last = [await page.locator('[data-testid="panel-tab-thanks"]').innerText(), (await card()).waiting, await page.locator("[data-thank-you]").count()]; if (/2 drafts/.test(last[0]) && last[1] === 3 && last[2] === 2) break; await page.waitForTimeout(200); }
+    ok("Undo on Home: the tab, the card and the rows agree again", /2 drafts ready/.test(last[0]) && last[1] === 3 && last[2] === 2, last);
   } finally { await browser.close(); }
 });

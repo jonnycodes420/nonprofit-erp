@@ -17,12 +17,14 @@ const waiting = rows => {
 };
 
 // FIX-92 item 2: the gifts nobody ever sent because they are from before the day sending starts, by the Pending list's own
-// rule with that day moved to the beginning. Counted only when it is all there is to say: nothing waiting, auto-sync off,
-// and a start day nobody chose or nothing ever sent (a day a person chose, with sends since it, is their decision).
+// rule with that day moved to the beginning. Counted while auto-sync is off and the start day is one nobody chose, or
+// nothing was ever sent (a day a person chose, with sends since it, is their decision).
+// FIX-151: only the gifts dated before that day, and counted whether or not a newer one waits. It read 0 as soon as one
+// did, so one line swapped between "16 gifts haven't been sent" and "2 gifts ($30.00) waiting", each hiding the other.
 const ALL = "1900-01-01";
-async function unsentOf(query, S, orgId, { connected, map, rows, autoSync, sentEver }) {
-  if (!connected || rows.length || autoSync || (sentEver && map.startDate)) return 0;
-  const p = S.pendingRowsSql(orgId, ALL);
+async function unsentOf(query, S, orgId, { connected, map, since, autoSync, sentEver }) {
+  if (!connected || autoSync || (sentEver && map.startDate)) return 0;
+  const p = S.pendingRowsSql(orgId, ALL, { before: since });
   return Number(((await query(`SELECT COUNT(*)::int AS n FROM (${p.sql}) x`, p.args))[0] || {}).n) || 0;
 }
 
@@ -36,7 +38,7 @@ async function qboFacts(query, orgId, org) {
   const QS = require("../qbo/qboSync");
   const map = QS.readMapping(c), since = QS.startDateOf(c, map), q = QS.pendingRowsSql(orgId, since);
   const rows = await query(q.sql, q.args), gaps = await QS.mappingGaps(orgId, map), ever = await QS.sentSummary(orgId, ALL);
-  const unsent = await unsentOf(query, QS, orgId, { connected: !!c, map, rows, autoSync: org.qbo_auto_sync === true, sentEver: ever.gifts > 0 });
+  const unsent = await unsentOf(query, QS, orgId, { connected: !!c, map, since, autoSync: org.qbo_auto_sync === true, sentEver: ever.gifts > 0 });
   return {
     paused: require("./qboPause").pausedOf(c, org.timezone || undefined),   // HONEST-4 item 2
     autoSync: org.qbo_auto_sync === true, ...waiting(rows), unsent, unsentSince: ALL, since,
@@ -52,7 +54,7 @@ async function xeroFacts(query, orgId, org) {
   const XS = require("./xeroSync");
   const map = XS.readMapping(c), since = XS.startDateOf(c, map), q = XS.pendingRowsSql(orgId, since);
   const rows = await query(q.sql, q.args), gaps = await XS.mappingGaps(orgId, map), ever = c ? await XS.sentSummary(orgId, c.realm_id) : { gifts: 0, lastAt: null };
-  const autoSync = !!(org && org.xero_auto_sync === true), unsent = await unsentOf(query, XS, orgId, { connected: !!c, map, rows, autoSync, sentEver: ever.gifts > 0 });
+  const autoSync = !!(org && org.xero_auto_sync === true), unsent = await unsentOf(query, XS, orgId, { connected: !!c, map, since, autoSync, sentEver: ever.gifts > 0 });
   return {
     autoSync, ...waiting(rows), unsent, unsentSince: ALL, since,
     gapFunds: gaps.funds || [], noDeposit: gaps.bankAccount === false, noMatch: !!map.otherTenant,

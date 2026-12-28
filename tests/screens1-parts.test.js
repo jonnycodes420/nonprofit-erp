@@ -42,6 +42,8 @@ const stubMain = {
 
 const PAGE = "http://screens1-parts.test", FAKE_API = "http://127.0.0.1:9";
 const FAKE = {
+  "/me/phone-alerts": { available: true, publicKey: "k", on: { gift: true, giftCents: 100000, assigned: false, card_failed: true, meeting: true, refund: false, import: false, names: false }, sizes: [25000, 100000], imports: true, calendar: false,
+    last30: { count: 2, days: 30, source: null }, devices: [{ id: "pd_1", name: "iPhone", kind: "phone", since: "2026-12-27", here: false }] },   // FIX-119
   "/legal/dpa": { published: true },
   // YEAREND-1: one thing missing, so Home's card draws its sentence and its link
   "/receipts/year-end/runs/yer_1/statements": { total: 41, rows: [{ receiptId: "r1", name: "Fiona Faketon", cents: 25000, deductibleCents: 25000 }] },

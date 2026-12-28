@@ -252,16 +252,16 @@ async function draftStates(query, orgId, giftIds) {
   if (!ids.length) return out;
   const names = "(td.gift_id = g.id OR g.id = ANY(td.also_gift_ids))";
   const [rows, jobs] = await Promise.all([
-    query(`SELECT g.id, t.id AS draft_id, t.held, t.skipped, d.do_not_contact IS TRUE AS dnc
+    query(`SELECT g.id, t.id AS draft_id, t.held, t.skipped, t.skipped_by, d.do_not_contact IS TRUE AS dnc
              FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-             LEFT JOIN LATERAL (SELECT td.id, ${HELD("td", "g", "d")} AS held, td.skipped_at IS NOT NULL AS skipped ${drafts(`td.org_id = g.org_id AND ${names}`)} AND td.sent_at IS NULL
+             LEFT JOIN LATERAL (SELECT td.id, ${HELD("td", "g", "d")} AS held, td.skipped_at IS NOT NULL AS skipped, td.skipped_by ${drafts(`td.org_id = g.org_id AND ${names}`)} AND td.sent_at IS NULL
                                  ORDER BY (td.skipped_at IS NOT NULL), td.created_at DESC LIMIT 1) t ON true
             WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, ids]),
     require("../../server/shared/outbox").waitingFor(orgId, "thankYouDraft", 0, ids)]);
   const writing = new Set(jobs.map(j => j.gift_id));
   for (const r of rows) {
     const state = r.dnc || (r.held && r.draft_id && !r.skipped) ? "aside" : r.draft_id && !r.skipped ? "ready" : writing.has(r.id) ? "writing" : r.skipped ? "skipped" : "none";
-    out.set(r.id, { state, draftId: state === "ready" ? r.draft_id : null, words: DRAFT_WORDS[state] });
+    out.set(r.id, { state, draftId: state === "ready" ? r.draft_id : null, words: DRAFT_WORDS[state], ...(state === "skipped" ? { skippedBy: r.skipped_by || null } : {}) });
   }
   return out;
 }

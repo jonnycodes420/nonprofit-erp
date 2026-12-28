@@ -15,7 +15,9 @@
 "use strict";
 const { MONEY, LIVE, GIFT } = require("./money");
 
-const POSTED = (g = "g") => `EXISTS (SELECT 1 FROM fin_transactions ftp WHERE ftp.org_id = ${g}.org_id AND ftp.gift_id = ${g}.id)`;
+// SQL: `what` of the ledger row (`ftp`) carrying gift row `g`.
+const LEDGER_ROW = (g = "g", what = "1") => `SELECT ${what} FROM fin_transactions ftp WHERE ftp.org_id = ${g}.org_id AND ftp.gift_id = ${g}.id`;
+const POSTED = (g = "g") => `EXISTS (${LEDGER_ROW(g)})`;
 // `fyFrom` is a bound parameter placeholder ("?") for the fiscal year's first day.
 const HISTORY = (g = "g", fyFrom = "?") => `(NOT ${POSTED(g)} AND ${g}.import_id IS NOT NULL AND COALESCE(LEFT(${g}.date, 10), '') <> '' AND LEFT(${g}.date, 10) < ${fyFrom})`;
 const STATUS = (g = "g", fyFrom = "?") => `CASE WHEN ${POSTED(g)} THEN 'posted' WHEN ${HISTORY(g, fyFrom)} THEN 'history' ELSE 'waiting' END`;
@@ -149,4 +151,4 @@ async function waitingVsUnmatched(query, orgId, { fyFrom, bankedSql, unmatchedCe
       + `The other ${usd(waiting - both)} of Waiting to post is older than 90 days, or came in some other way (online, an import, a pledge payment).` };
 }
 
-module.exports = { waitingVsUnmatched, FILE_KIND, POSTED, HISTORY, STATUS, SENTENCES, ON_FILE, OUTSIDE, OUTSIDE_KINDS, OUTSIDE_SENTENCES, footOf, ledgerSplit, waitingAge, AGE_SENTENCE };
+module.exports = { LEDGER_ROW, waitingVsUnmatched, FILE_KIND, POSTED, HISTORY, STATUS, SENTENCES, ON_FILE, OUTSIDE, OUTSIDE_KINDS, OUTSIDE_SENTENCES, footOf, ledgerSplit, waitingAge, AGE_SENTENCE };

@@ -61,8 +61,18 @@ const plansWord = n => `${n} ${n === 1 ? "plan" : "plans"}`;
 // FIX-89 item 6. WHICH PLANS ARE LISTED, wherever plans are listed (the Recurring page, Atlas's stopped count, recurring.csv):
 // every plan of a person not in the Trash, and every canceled plan whoever it belongs to. A canceled plan is history, and
 // history stays when its person goes to the Trash; the surfaces say how many of them that is.
+// FIX-151: and every card plan of somebody in the Trash that is running or paused, because the card can still be charged and
+// no screen said so. Listed, and in no total. `cardTable`: `p` is recurring_subscriptions itself (the page's own query),
+// where every row is a card plan, and not PLANS.
 const CANCELED = (p = "p") => `${p}.status IN ('canceled','cancelled')`;
-const LISTED = (p = "p", d = "d") => `(${d}.deleted_at IS NULL OR ${CANCELED(p)})`;
+const CAN_CHARGE = (p = "p", { cardTable = false } = {}) => `(${cardTable ? "" : `${p}.source = 'card' AND `}${p}.status IN (${q([...CHARGING, ...PAST_DUE, "paused"])}))`;
+const LISTED = (p = "p", d = "d", opts = {}) => `(${d}.deleted_at IS NULL OR ${CANCELED(p)} OR (${CAN_CHARGE(p, opts)} AND ${d}.is_sample IS NOT TRUE))`;
+// SQL: the plan's person is one the totals count (the same rule as recurringHeadline).
+const FOR_SOMEBODY_ON_FILE = (p = "p") => `EXISTS (SELECT 1 FROM donors pd WHERE pd.id = ${p}.donor_id AND pd.org_id = ${p}.org_id AND ${PERSON("pd")})`;
+const inTrashWords = n => `for ${n === 1 ? "somebody" : "people"} in the Trash`;
+const erasedWords = n => `for ${n === 1 ? "somebody who was" : "people who were"} erased`;   // erasing doesn't put anybody in the Trash
+// "1 running for somebody in the Trash and 1 for somebody who was erased"
+const offFileWords = (t, e, running) => [t && `${t}${running} ${inTrashWords(t)}`, e && `${e}${t ? "" : running} ${erasedWords(e)}`].filter(Boolean).join(" and ");
 const trashWords = (n, t) => !t ? "" : n === 1 ? ", and it belongs to somebody in the Trash" : t === n ? ", all of them for people in the Trash" : `, ${t} of them for people in the Trash`;
 
 // The headline for one org on its day (YYYY-MM-DD). Amounts in cents.
@@ -98,12 +108,17 @@ async function recurringHeadline(query, orgId, today) {
   // FIX-87 item 5: the plans that ended by being canceled, as the page's own list counts them (listParts.canceled): history
   // stays, so one whose person is in the Trash is still listed. In no count above; what an answer about monthly giving adds.
   // FIX-89 item 6: one rule for the page, Atlas and recurring.csv (LISTED), and each says how many are of people in the Trash.
-  const [c] = await query(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE d.deleted_at IS NOT NULL)::int AS trash
+  const [c] = await query(`SELECT COUNT(*) FILTER (WHERE ${CANCELED("p")})::int AS n, COUNT(*) FILTER (WHERE ${CANCELED("p")} AND d.deleted_at IS NOT NULL)::int AS trash,
+              COUNT(*) FILTER (WHERE d.erased_at IS NULL AND d.deleted_at IS NOT NULL AND d.is_sample IS NOT TRUE AND p.source = 'card' AND p.running)::int AS running_trash,
+              COUNT(*) FILTER (WHERE d.erased_at IS NOT NULL AND d.is_sample IS NOT TRUE AND p.source = 'card' AND p.running)::int AS running_erased
        FROM ${PLANS("?")} p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
-      WHERE p.org_id = ? AND ${CANCELED("p")}`, [today, today, orgId]);
+      WHERE p.org_id = ? AND (d.deleted_at IS NOT NULL OR d.erased_at IS NOT NULL OR ${CANCELED("p")})`, [today, today, orgId]);
   h.stopped = Number((c || {}).n || 0);
   h.stoppedInTrash = Number((c || {}).trash || 0);
   h.stoppedSentence = h.stopped ? `${plansWord(h.stopped)} ${h.stopped === 1 ? "has" : "have"} been canceled${trashWords(h.stopped, h.stoppedInTrash)}.` : "No plan has been canceled.";
+  // FIX-151: a card plan still running for somebody in the Trash, or erased, is in no count or total here, and the headline says it is there.
+  const t = h.runningInTrash = Number((c || {}).running_trash || 0), e = h.runningErased = Number((c || {}).running_erased || 0);
+  if (t + e) h.sentence = `${h.plans ? h.sentence : "No recurring plan is running for anybody on file."} ${offFileWords(t, e, `${h.plans ? " more" : ""} ${(t || e) === 1 ? "is" : "are"} running`)}, not counted.`;
   if (h.paused) h.sentence += ` ${plansWord(h.paused)} paused, not counted.`;
   return h;
 }
@@ -141,13 +156,16 @@ async function runningPeopleIds(query, orgId, today) {
 
 // rows: the roster's, each with `counted` (its id is in runningPlanIds) and `displayStatus`.
 function listParts(rows) {
-  const parts = { all: 0, counted: 0, paused: 0, canceled: 0, declined: 0, other: 0, canceledInTrash: 0 };
+  const parts = { all: 0, counted: 0, paused: 0, canceled: 0, declined: 0, other: 0, runningInTrash: 0, runningErased: 0, pausedInTrash: 0, canceledInTrash: 0 };
   for (const r of rows || []) {
     parts.all++;
     if (r.counted) parts.counted++;
     else if (["paused", "canceled", "declined"].includes(r.displayStatus)) parts[r.displayStatus]++;
+    else if (r.erased) parts.runningErased++;
+    else if (r.inTrash) parts.runningInTrash++;
     else parts.other++;
-    if (!r.counted && r.displayStatus === "canceled" && r.inTrash) parts.canceledInTrash++;
+    if (!r.counted && r.inTrash && r.displayStatus === "canceled") parts.canceledInTrash++;
+    if (!r.counted && r.inTrash && r.displayStatus === "paused") parts.pausedInTrash++;
   }
   return parts;
 }
@@ -155,14 +173,17 @@ function listSentence(rows) {
   const p = listParts(rows);
   if (!p.all) return "";
   const listed = `${plansWord(p.all)} ${p.all === 1 ? "is" : "are"} listed below`;
-  const out = [p.paused && `${p.paused} paused`, p.canceled && `${p.canceled} canceled${p.canceledInTrash ? ` (${p.canceledInTrash} for ${p.canceledInTrash === 1 ? "somebody" : "people"} in the Trash)` : ""}`, p.declined && `${p.declined} declined before starting`,
+  const of = (n, word, t) => n && `${n} ${word}${t ? ` (${t} ${inTrashWords(t)})` : ""}`;
+  const offFile = p.runningInTrash + p.runningErased;
+  const out = [offFileWords(p.runningInTrash, p.runningErased, " running"), of(p.paused, "paused", p.pausedInTrash), of(p.canceled, "canceled", p.canceledInTrash), p.declined && `${p.declined} declined before starting`,
     p.other && `${p.other} on sample records`].filter(Boolean);
   if (!out.length) return p.all === 1 ? `${listed}, and it is running and counted here.` : `${listed}, and all of them are running and counted here.`;
   const words = out.length < 2 ? out[0] : `${out.slice(0, -1).join(", ")} and ${out[out.length - 1]}`;
+  if (offFile && !p.counted) return `${listed}: ${words}, not counted.`;
   return `${listed}: ${p.counted} running, counted here, and ${words}, not counted.`;
 }
 
 // FIX-86 item 6 · SQL: what plan `rs`'s current failure is called, and the id of its one task (server/tasks/cardFailedTask.js).
 const FAILURE_KEY = (rs = "rs") => `('t_cardfail_' || ${rs}.id || '_' || FLOOR(EXTRACT(EPOCH FROM ${rs}.first_failed_at))::bigint)`;
 
-module.exports = { CANCELED, LISTED, FAILURE_KEY, PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL, runningPlanIds, runningPeopleIds, listParts, listSentence };
+module.exports = { FOR_SOMEBODY_ON_FILE, CANCELED, CAN_CHARGE, LISTED, FAILURE_KEY, PLANS, CHARGING, PAST_DUE, recurringHeadline, leftOut, ORG_DAY_SQL, runningPlanIds, runningPeopleIds, listParts, listSentence };
