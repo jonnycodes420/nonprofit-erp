@@ -234,8 +234,15 @@ the morning email unless the person turned on its own reminder, so no step goes 
   address out rather than print "[org address]", and reports it missing.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.
-- **A campaign can wait for approval.** `awaiting_approval` is never picked up by the scheduler; an admin's
-  Approve stamps `approved_*` and schedules it; a non-admin edit to an approved campaign sends it back.
+- **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. `statusFor` in
+  `server/outreach/campaignYes.js` is the one place that answers `scheduled`; no route sets it on its own.
+  A yes covers the words, who it goes to and when: anyone else's change to one of them sends it back to
+  `awaiting_approval`, which the scheduler never picks up, with everything kept. A save that changes nothing, or
+  only the name, keeps the yes (unless the email says the campaign's name). An admin's own edit needs nobody's yes.
+  Admin means admin of the organization being worked in (`isAdminHere`), never of the home one. A campaign put back
+  from the trash after its send time is a draft. The scheduled send claims each campaign at its own turn, only while
+  still scheduled and due, and sends the row the claim gives back. While one is scheduled,
+  waiting or going, taking it out and putting it back are an admin's. Core asks through `server/core/ownRules.js`.
 - **A journey step can start from a template (`draft: "template:<id>"`)**: it writes a review draft, never
   a send. Review and Agent drafts can start from a template the same way.
 - **A video thank-you is a draft, never a send.** Saving one writes a `milestone_drafts` row with a link
@@ -367,10 +374,17 @@ the morning email unless the person turned on its own reminder, so no step goes 
   an opted-out pref reserves nothing.** (BUILD-36)
 - **The bell rings for money, and sends nothing (FIX-77).** A gift of the org's Calls to make size or more (not from a
   file, not an old history read), a refund, a declined monthly card, an import finished and an import undone are each a
-  line in the bell that opens its record (`server/core/bell.js`, gifts read in `shared/numbers/bellMoney.js`). The lines
+  line in the bell that opens its record (`server/core/bell.js`, gifts read in `shared/numbers/bellMoney.js`). "Old history" is a
+  row a system path or a connection wrote, dated more than 30 days before; a gift a person types in late always shows
+  (FIX-118). The lines
   are read off their own rows each time, never stored, so an undone or erased row leaves the bell with it. Each person turns
   each kind off in Settings > Notifications (`users.bell_prefs`, a kind not named is on). A big import keeps its FIX-71
   job line and gets no second one. Someone who sees only their own people sees only their people's money and no imports.
+- **The bell's number is what waits plus what is new since she last opened it (FIX-118).** It is counted on the server from the
+  very lines the panel draws, so it never counts one she can't see. Her own doing is listed and not counted, except a large
+  import or undo. Opening the panel posts the newest line's time (`POST /me/bell-seen`, `bell_seen_at`, one per organization, never
+  back); the read stays a GET that changes nothing. Each kind has its own 40 and its own failure: one busy or broken kind
+  never hides another.
 - **Pass every org or person name entering mail through `displayNameCase`; donor mail names the org via
   `donorFacingOrgName`.** (BUILD-35, BUILD-58)
 - **Build every emailed link from `publicAppUrl()`; server.js never reads `FRONTEND_URL` or a request host.**

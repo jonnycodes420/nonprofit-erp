@@ -484,6 +484,8 @@ const PROD_READONLY = [
   "audit3-voided-by-jobs-readonly",
   // FIX-82: lists, by org, live pages that offer or name a fund with no public name (the dry run before donors stop seeing them); READ ONLY, no --apply.
   "fix82-fund-names-readonly",
+  // FIX-135: which campaigns are set to go that no admin may have said yes to. SELECT only, on a read-only session.
+  "fix135-scheduled-without-admin-readonly",
   "fix85-suggestions-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
   "fix93-gifts-in-trash-readonly",

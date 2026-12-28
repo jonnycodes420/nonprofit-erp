@@ -81,7 +81,7 @@ async function querySetwise(statement, params = []) {
   if (pinned) return onPinned(pinned, dollarParams(text), values);
   const client = await checkoutSet();
   try { return (await client.query(dollarParams(text), values)).rows; }
-  catch (e) { throw LIMITS.translate(e); }
+  catch (e) { require("../db/missingColumn").note(e, text); throw LIMITS.translate(e); }   // FIX-128
   finally { LIMITS.release(client); }
 }
 

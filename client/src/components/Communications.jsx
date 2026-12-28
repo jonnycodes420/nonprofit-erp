@@ -1405,7 +1405,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
 
   const saveDraft = async (email) => {
     if (!form.name.trim()) return alert("Campaign name is required.");
-    const payload = payloadOf(email, "draft");
+    const payload = payloadOf(email, "draft", { scheduledAt: form.scheduledAt || undefined });   // FIX-135: a draft keeps its time
     try {
       if (editingId) await apiFetch(`/campaigns/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
       else await apiFetch("/campaigns", { method: "POST", body: JSON.stringify(payload) });
@@ -1448,9 +1448,12 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   // One save path for the two things that need a campaign id — the test and the
   // send — so a test never creates a second draft beside the one on screen.
   const saveForSend = async (email) => {
-    const payload = payloadOf(email, "draft");
-    if (editingId) { await apiFetch(`/campaigns/${editingId}`, { method: "PUT", body: JSON.stringify(payload) }); return editingId; }
-    const saved = await apiFetch("/campaigns", { method: "POST", body: JSON.stringify(payload) });
+    // FIX-135: the time is kept (a test is not a new time), and the word at the top is what the save made it.
+    const gone = !editingId && form.scheduledAt && new Date(form.scheduledAt) <= new Date();   // a new campaign's past time is refused; a test isn't the place
+    const payload = payloadOf(email, "draft", { scheduledAt: (!gone && form.scheduledAt) || undefined });
+    const saved = await apiFetch(editingId ? `/campaigns/${editingId}` : "/campaigns", { method: editingId ? "PUT" : "POST", body: JSON.stringify(payload) });
+    setForm(f => ({ ...f, status: (saved && saved.status) || f.status }));
+    if (editingId) return editingId;
     setEditingId(saved.id);
     return saved.id;
   };

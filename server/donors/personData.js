@@ -61,7 +61,9 @@ const DELETE_BY_DONOR = ["interactions", "tasks", "threads", "thank_you_drafts",
   "video_thanks", "recurring_proposals", "home_week_five", "journey_start_skips"];
 
 async function exportPerson(orgId, donorId) {
-  const one = async (sql, args) => { try { return await query(sql, args); } catch (e) { if (/does not exist/.test(e.message)) return []; throw e; } };
+  // FIX-128: a table this database doesn't have is an empty part. A column it doesn't have is a wrong question, and the copy
+  // fails rather than leave a part out: this file says it is everything.
+  const one = async (sql, args) => { try { return await query(sql, args); } catch (e) { if (e.code === "42P01") return []; throw e; } };
   const [donor] = await one(`SELECT * FROM donors WHERE id=? AND org_id=?`, [donorId, orgId]);
   if (!donor) return null;
   const strip = r => { const o = { ...r }; delete o.org_id; return o; };
@@ -86,7 +88,7 @@ async function exportPerson(orgId, donorId) {
     // provider and the date, so a request for their data covers it.
     screeningResults: await one(`SELECT provider, screened_on, capacity_low_cents, capacity_high_cents, real_estate_low_cents, real_estate_high_cents,
                                    other_gifts, foundation_ties, business_affiliations, created_at FROM screening_results WHERE org_id=? AND donor_id=? ORDER BY screened_on`, [orgId, donorId]),
-    relationships: await one(`SELECT id, donor_id_a, donor_id_b, relationship, notes FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?)`, [orgId, donorId, donorId]),
+    relationships: await one(`SELECT id, donor_id_a, donor_id_b, relationship_type AS relationship, notes FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?)`, [orgId, donorId, donorId]),
     optOuts: {
       flags: { do_not_contact: donor.do_not_contact, do_not_solicit: donor.do_not_solicit, do_not_mail: donor.do_not_mail, do_not_email: donor.do_not_email },
       emailSuppressions: donor.email ? await one(`SELECT email, reason, created_at FROM email_suppressions WHERE org_id=? AND lower(email)=lower(?)`, [orgId, donor.email]) : [],
@@ -110,7 +112,7 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
       try { const r = await client.query(sql, args); await client.query("RELEASE SAVEPOINT s"); n += r.rowCount || 0; return r; }
       catch (e) {
         await client.query("ROLLBACK TO SAVEPOINT s");
-        if (e.code === "42P01" || e.code === "42703") return { rows: [], rowCount: 0 };   // table or column not on this database
+        if (e.code === "42P01") return { rows: [], rowCount: 0 };   // a table not on this database; a missing column undoes it all (FIX-128)
         throw e;
       }
     };
