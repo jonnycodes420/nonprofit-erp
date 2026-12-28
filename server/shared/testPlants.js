@@ -2,6 +2,38 @@
 // each behind its own switch. Moved out of server.js (LOAD-1) unchanged.
 "use strict";
 
+// FIX-149 · work a job starts and doesn't wait for, for tests/fix149-background-work.test.js.
+const nap = ms => new Promise(r => setTimeout(r, ms));
+// It asks for a lock its own job holds: it has to wait for the job to be done, as anybody else does. Every way to take it.
+async function leftAsksForTheLock(key) {
+  const Q = require("../db/query");
+  for (const [how, lock] of Object.entries({ wait: Q.withAdvisoryLock, try: Q.withTryAdvisoryLock, pinned: Q.withPinnedLock })) {
+    let mine = false, beside = false, left;
+    await lock(`${key}:${how}`, async () => {
+      mine = true;
+      left = lock(`${key}:${how}`, async () => { beside = beside || mine; });
+      await nap(300);
+      mine = false;
+    });
+    await left;
+    if (beside) throw new Error(`${how}: left work ran beside the owner of its own lock`);
+  }
+}
+// Its writes are still queued on the job's connection when the job lets that go, and the next owner's transaction is rolled back.
+// Under a timed job's name, so its writes to tasks open and commit a transaction of their own on that connection.
+async function leftWrites(D, tag) {
+  const note = (name, slow = "") => [`INSERT INTO tick_log (id, name, started_at, ok) SELECT ?, ?, NOW(), true ${slow}`, [`${tag}_${Math.random().toString(36).slice(2)}`, name]];
+  for (let i = 0; i < 10; i++) {
+    let left;
+    await require("../jobs/jobTick").tick("runJourneySweep", () => require("../db/query").withPinnedClient(async () => {
+      left = [D.run("UPDATE tasks SET title = title WHERE id = (SELECT 'none' FROM pg_sleep(0.01))"), D.run(...note(`${tag}:kept`, "FROM pg_sleep(0.01)")),
+        D.run("UPDATE tasks SET title = title WHERE id = (SELECT 'none' FROM pg_sleep(0.01))")];
+    }));
+    await D.withTransaction(async c => { await D.runTx(c, ...note(`${tag}:undone`)); await nap(60); throw new Error("undo"); }).catch(e => { if (e.message !== "undo") throw e; });
+    await Promise.all(left);
+  }
+}
+
 function plant(app, { testMode, requireAuth, wrap, query, run, newId }) {
   // The probe job scale1-queue drives: it records which process ran it and when,
   // and can be told to take a while or to fail. TEST_MODE only, and only in a
@@ -19,6 +51,8 @@ function plant(app, { testMode, requireAuth, wrap, query, run, newId }) {
       const keeping = (n, fn) => n ? D.withClient(() => keeping(n - 1, fn)) : fn();
       if (p.locks) await inside(p.locks, () => query("SELECT 1"));
       if (p.keep) await keeping(p.keep, () => query("SELECT 1"));
+      if (p.leftLock) await leftAsksForTheLock(p.leftLock);
+      if (p.leftWrites) await leftWrites(D, p.leftWrites);
       await run(`INSERT INTO tick_log (id, name, started_at, finished_at, ok, detail) VALUES (?,?,?,NOW(),?,?)`,
         [newId("tick"), "testProbe", t0.toISOString(), !p.fail,
          JSON.stringify({ key: job.key, org: job.org_id, pid: process.pid, attempt: job.attempts })]);

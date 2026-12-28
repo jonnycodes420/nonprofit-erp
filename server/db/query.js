@@ -281,10 +281,12 @@ async function withAdvisoryLock(key, fn, { giveUpMs = 0 } = {}) {
 }
 // Run fn while `client` keeps `key`; other locks a job takes inside fn go on the same connection (FIX-149, below).
 async function keepLock(client, key, fn) {
-  const s = sessionOn(serialized(client));
+  const s = sessionOn(serialized(client)), k = String(key);
+  s.keys.add(k);   // the owner's own key: left work asking for it waits, as anybody else does
   try { return await lockSessions.run(s, () => LIMITS.holding(fn, client)); }   // PROFILE-SPEED-1
   finally {
-    await s.client.query("SELECT pg_advisory_unlock(hashtext($1))", [String(key)]).catch(() => { s.broken = true; });
+    await s.client.query("SELECT pg_advisory_unlock(hashtext($1))", [k]).catch(() => { s.broken = true; });
+    s.keys.delete(k);
     endSession(s, client);
   }
 }
@@ -381,7 +383,9 @@ const TAKEN = Symbol("lock taken");
 const sessionOn = client => ({ client, open: true, keys: new Set(), broken: false, free: null });
 function endSession(s, client) {
   s.open = false;
-  s.free = () => LIMITS.release(client, s.broken || undefined);   // one that could not let a lock go is closed, never reused
+  // After what was already asked on it, or that would run inside the next owner's transaction. One that could not let a
+  // lock go is closed, never reused.
+  s.free = () => s.client.turn(() => LIMITS.release(client, s.broken || undefined));
   if (!s.keys.size) s.free();
 }
 function ownSession() {

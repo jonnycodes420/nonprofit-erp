@@ -9,6 +9,8 @@
 //   §4 four organizations undo a history import at once: the imported gifts go, the others stay
 //   §5 the connection rule (server/jobs/connectionRule.js): no job above, nor the journey sweep, nor a lock inside a
 //      lock inside a lock, keeps two connections while it asks for a third; a job that does is named in the log
+//   §6 work a job started and didn't wait for: it never runs beside the job under the job's own lock, and what it had
+//      asked on the job's connection is done before anybody else gets that connection
 //
 // NOTHING HERE IS TIMED. A freeze is no row changing for STUCK_MS while jobs wait; a slow machine only takes longer.
 //
@@ -16,6 +18,7 @@
 // CONCURRENCY(), §1; withPinnedLock in statementIssue.js, §2, §3 and §5; asJob in runOne or lockOn's sharing, §5. The full
 // rescoring's withPinnedLock isn't red alone, because the limit covers it: with that out too §1 freezes, with lockOn's
 // sharing out, §4.
+// §6: s.keys.add(k) out of keepLock, its first line; endSession releasing without waiting its turn, its last (10 of 10 stay).
 const { spawn } = require("child_process");
 const path = require("path");
 const net = require("net");
@@ -174,6 +177,15 @@ async function oneEach(label, o, people) {
     await job("testProbe", o5, "f149:keep", { keep: 2 });
     finished("§5 a job that does", await drained(["testProbe"]));
     ok("§5 is named in the log", ruleLines(worker).some(l => /job testProbe kept 2 connections/.test(l)), ruleLines(worker));
+
+    // ── §6 · work a job started and didn't wait for ────────────────────────
+    await job("testProbe", o5, "f149:leftlock", { leftLock: "f149:own" });
+    finished("§6 it never runs beside the job under the job's own lock, however the lock is taken", await drained(["testProbe"]));
+    await q(`DELETE FROM job_queue WHERE name = 'testProbe'`);
+    await job("testProbe", o5, "f149:leftwrites", { leftWrites: "f149w" });
+    finished("§6 a job that leaves writes behind on its connection finishes", await drained(["testProbe"]));
+    const wrote = await one(`SELECT COUNT(*) FILTER (WHERE name='f149w:kept')::int kept, COUNT(*) FILTER (WHERE name='f149w:undone')::int undone FROM tick_log`);
+    ok("§6 those writes all stay, and what the connection's next owner rolls back is gone", wrote.kept === 10 && wrote.undone === 0, wrote);
   } catch (e) { ok("the suite ran to its end", false, e.stack); }
   for (const p of kids) await kill(p);
   await db.end().catch(() => {});
