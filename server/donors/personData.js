@@ -180,6 +180,7 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
     // recomputes on its next read.
     // FIX-71 item 6: what History kept of their old details. After the last write to the record, so nothing follows it in.
     await step(`DELETE FROM person_changes WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
+    await step(`DELETE FROM import_person_changes WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);   // FIX-95: and what an import saved of them
     await step(`DELETE FROM donor_drift WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
     // SIGNALS-1: their signals go, and the one that says a person was erased names nobody.
     await require("../core/signals").erasePerson(client, orgId, donorId, who);

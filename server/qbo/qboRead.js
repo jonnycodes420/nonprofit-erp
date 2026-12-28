@@ -43,6 +43,7 @@
 "use strict";
 
 const { query, run, uuid, withTransaction, withAdvisoryLock, runTx } = require("../../db");
+const PEOPLE = require("../core/importPeople");   // FIX-95
 const QS = require("./qboSync");
 const { matchPerson } = require("../shared/personMatch");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -595,6 +596,7 @@ async function saveRun({ orgId, runId, picks = {}, who, today, deps }) {
     if (!claimed.length) { res.already++; continue; }
     let w;
     try {
+      await PEOPLE.snapshot(query, orgId, importId, [donorId]);   // FIX-95: the stage and roles this gift may change
       w = await recordGift({
         orgId, donorId, amount: Number(l.cents) / 100, date: l.txn_date, type: "cash",
         notes: l.memo || "", fundId: l.fund_id || null,
@@ -623,6 +625,7 @@ async function saveRun({ orgId, runId, picks = {}, who, today, deps }) {
     newGiftIds.push(w.gift.id);
     res.recorded++; res.cents += Number(l.cents);
   }
+  await PEOPLE.gaveDonorRole(run, orgId, importId);
   await run(`UPDATE imports SET gifts_created=?, donors_created=?, dollars_created=?, rows_in=?, summary_json=?::jsonb WHERE id=? AND org_id=?`,
     [res.recorded, res.created, res.cents / 100, lines.length, JSON.stringify({ qboReadRun: runId, ...res }), importId, orgId]);
   await run(`UPDATE qbo_read_runs SET status='saved', saved_at=NOW(), import_id=? WHERE id=? AND org_id=?`, [importId, runId, orgId]);
@@ -709,7 +712,7 @@ async function reverseGift(orgId, giftId, { cents = null, note, today, recalcDon
 // lines and thank-you drafts), the people it created who have nothing else,
 // and its once-only keys, so a later read can bring the same lines in again.
 // A refund or removal it applied is not reversed: that was QuickBooks' fact.
-async function undoRun({ orgId, runId, who, deps }) {
+async function undoRun({ orgId, runId, who, today, deps }) {
   const { recalcDonorSummary } = deps;
   const [r] = await query(`SELECT * FROM qbo_read_runs WHERE id=? AND org_id=?`, [runId, orgId]);
   if (!r) return { ok: false, status: 404, error: "not_found", sentence: "That read is not on this organisation." };
@@ -742,6 +745,7 @@ async function undoRun({ orgId, runId, who, deps }) {
   const trashedPeople = !orphans.length ? [] : await require("../donors/personTrash").trashPeople(orgId, orphans.map(o => o.id), who && who.id ? who : { id: "system:qbo-read-undo", name: "Steward (undo)" },
     { why: { kind: "import_undo", importId: r.import_id }, extra: { __importUndo: r.import_id, __created: true } });
   for (const d of donorIds) await recalcDonorSummary(d, orgId).catch(() => {});
+  if (r.import_id) await PEOPLE.undoPeople(require("../../db"), orgId, { id: r.import_id }, today);   // FIX-95
   await run(`UPDATE imports SET reversed_at=NOW(), reversed_by=? WHERE id=? AND org_id=?`, [who.name || who.id, r.import_id, orgId]);
   await run(`UPDATE qbo_read_runs SET status='undone' WHERE id=? AND org_id=?`, [runId, orgId]);
   return { ok: true, gifts: ids.length, donorsRemoved: orphans.length, importId: r.import_id,
