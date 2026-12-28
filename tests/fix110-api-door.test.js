@@ -167,6 +167,13 @@ const json = v => JSON.stringify(v);
   ok("§3 thirty million dollars can be asked about, to the cent", bigAsk.status === 202 && qBig.amountCents === 3000000000, { bigAsk, qBig });
   await answer(qBig.id, "same-gift");
 
+  const kMid = await key(), mid = (await send(kMid, "/people", { name: "Mia Middle", email: "middle@fix110.test" })).body.data.id, halfway = { personId: mid, amount: 34, date: "2026-12-10", paymentId: "mid" };
+  await typed(mid, 34, "2026-12-10"); await gift(halfway, kMid);
+  const qMid = (await open()).find(x => x.donorId === mid), refMid = (await q(`SELECT external_key FROM gift_duplicate_questions WHERE id=$1`, [qMid.id]))[0].external_key;
+  await q(`UPDATE gifts SET external_id=$1 WHERE id=$2`, [refMid, qMid.existingGiftId]);   // Same gift is half way: the reference is on her gift, the question still open
+  const inBetween = await gift(halfway, kMid);
+  ok("§3 sent again while Same gift is being saved, it is that gift, and no tool is told to send a new reference", inBetween.status === 200 && inBetween.body.duplicate === true && inBetween.body.data.id === qMid.existingGiftId, inBetween);
+  await q(`UPDATE gifts SET external_id=NULL WHERE id=$1`, [qMid.existingGiftId]); await answer(qMid.id, "same-gift");
   const rae = await person({ name: "Rae Race", email: "race@fix110.test" }), race = { personId: rae, amount: 33, date: "2026-12-10", paymentId: "rc" };
   await typed(rae, 33, "2026-12-10"); await gift(race);
   const qRace = (await open()).find(x => x.donorId === rae), all = await Promise.all([answer(qRace.id, "keep-both"), answer(qRace.id, "same-gift"), ...Array.from({ length: 6 }, () => gift(race))]);

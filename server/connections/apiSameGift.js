@@ -73,11 +73,12 @@ const fromAnotherKey = async (orgId, g) => (!g.idempotencyKey || g.paymentId ? n
 // What was done with this reference before, as an answer, or null when it is new.
 async function before(orgId, keyId, g) {
   const ids = idsOf(keyId, g), { query, run } = ctx, prefix = prefixOf(keyId);
-  const gifts = await giftsWith(orgId, keyId, g, ids);
+  // The questions first: an answer writes the gift and then closes its question, so a closed one's gift is always seen.
   const questions = await query(
     `SELECT id, external_key, donor_id, status, existing_gift_id, candidate FROM gift_duplicate_questions
       WHERE org_id = ? AND door = 'api' AND (external_key = ANY(?::text[]) OR (candidate->'key'->>'id' = ? AND (candidate->>'paymentId' = ? OR candidate->>'idempotencyKey' = ?)))`,
     [orgId, ids, keyId, g.paymentId || null, g.idempotencyKey || null]);
+  const gifts = await giftsWith(orgId, keyId, g, ids);
   if (!questions.length && !gifts.length) { const first = await fromAnotherKey(orgId, g); return first ? again(first) : null; }
   if (questions.length > 1 || gifts.length > 1) return used;
   const [q] = questions, sent = q ? parse(q.candidate) : null;
@@ -86,7 +87,8 @@ async function before(orgId, keyId, g) {
     // the same order number on another payment of theirs is another gift
     if (![q.donor_id, sent.personId].includes(g.personId) || sent.cents !== g.cents || sent.date !== g.date || (g.paymentId && sent.paymentId && g.paymentId !== sent.paymentId)) return used;
     if (q.status === "open") {
-      if (gift) return gift.created_by === actorOf({ id: keyId }).id ? again(gift) : used;   // she pressed Two gifts a moment ago
+      // She answered a moment ago and the question isn't closed yet: Same gift put the reference on hers, Two gifts wrote the key's.
+      if (gift) return gift.id === q.existing_gift_id || gift.created_by === actorOf({ id: keyId }).id ? again(gift) : used;
       if ((g.paymentId && !sent.paymentId) || (g.idempotencyKey && !sent.idempotencyKey))
         await run("UPDATE gift_duplicate_questions SET candidate = candidate || ?::jsonb WHERE id = ? AND org_id = ? AND status = 'open'",
           [JSON.stringify({ paymentId: sent.paymentId || g.paymentId || null, idempotencyKey: sent.idempotencyKey || g.idempotencyKey || null }), q.id, orgId]);
