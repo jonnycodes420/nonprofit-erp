@@ -148,7 +148,7 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
 
 // SEC-1 — signing out ends THIS session on the server, not only in the browser.
 app.post("/auth/logout", requireAuth, wrap(async (req, res) => {
-  if (req.user.sid) await require("../auth/twoFactor").revokeSessions("id=? AND user_id=?", [req.user.sid, req.user.userId], req.user.userId);
+  if (req.user.sid) await require("../auth/twoFactor").revokeSessions("id=? AND user_id=?", [req.user.sid, req.user.userId], req.body && req.body.idle === true ? "system:idle" : req.user.userId);   // FIX-119: signed out for sitting idle, by the browser's own clock, is the same as by the server's
   req.audit.action("signed out");
   // SECURE-3: and the browser's session cookie goes with it.
   require("../auth/sessionCookie").clearSessionCookies(res, { supportOnly: req.sessionViaCookie === "support" });

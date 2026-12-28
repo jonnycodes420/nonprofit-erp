@@ -32,3 +32,4 @@ require("../majorGifts/autoMoves");   // FIX-95: what an import's undo asks of t
 require("../outreach/askedToStop");
 require("../volunteers/stillOne");
 require("../volunteers/since");   // FIX-128: when somebody first signed up to volunteer (server/core/volunteerSince.js)
+require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)

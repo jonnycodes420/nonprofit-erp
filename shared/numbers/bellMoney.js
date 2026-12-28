@@ -11,6 +11,7 @@
 // person types in late is news, whatever date is on it.
 // Each is read as it stands now, so a gift deleted or a refund undone is not on the bell, and nobody erased or in the
 // Trash is named. `people` is a portfolio's { sql(alias), args } (server/auth/portfolio.js visiblePeople), or null.
+// `notBy` leaves out what that person did herself (the phone's count, server/core/phone/prefs.js).
 // bellGiftsSql is the same rows for a list (server/core/bellSources.js "bell-gifts"): the ones past the bell's limit.
 "use strict";
 const { COUNTS } = require("./countsInTotals");
@@ -29,7 +30,7 @@ const KIND_SQL = {
 };
 
 // One row a gift, with `at` and what the second line needs. Newest first is the reader's (ORDER BY at DESC, id DESC).
-function bellGiftsSql(orgId, { kind = "gift", floorCents, tz, days = 14, people = null } = {}) {
+function bellGiftsSql(orgId, { kind = "gift", floorCents, tz, days = 14, people = null, notBy = null } = {}) {
   const zone = orgTime.normalizeTimezone(tz), floor = Math.max(1, Math.round(Number(floorCents) || 0)), span = String(days);
   const sql = `SELECT * FROM (
       SELECT c.*, GREATEST(c.created_at, c.confirmed_at, c.day_at) AS at FROM (
@@ -43,8 +44,8 @@ function bellGiftsSql(orgId, { kind = "gift", floorCents, tz, days = 14, people 
            AND (g.created_at >= NOW() - (? || ' days')::interval OR g.amount_confirmed_at >= NOW() - (? || ' days')::interval
              OR ${RECEIVED_ON("g")} >= to_char(NOW() - ((? || ' days')::interval + interval '1 day'), 'YYYY-MM-DD'))
            AND d.erased_at IS NULL AND ${COUNTS("g", "d")} ${people ? `AND ${people.sql("d")}` : ""}) c) t
-     WHERE t.at >= NOW() - (? || ' days')::interval`;
-  return { sql, args: [zone, zone, orgId, ...(kind === "gift" ? [floor, String(HISTORY_DAYS)] : []), span, span, span, ...(people ? people.args : []), span] };
+     WHERE t.at >= NOW() - (? || ' days')::interval ${notBy ? `AND (CASE WHEN t.at = t.confirmed_at AND t.at IS DISTINCT FROM t.day_at THEN t.amount_confirmed_by ELSE t.created_by END) IS DISTINCT FROM ?` : ""}`;
+  return { sql, args: [zone, zone, orgId, ...(kind === "gift" ? [floor, String(HISTORY_DAYS)] : []), span, span, span, ...(people ? people.args : []), span, ...(notBy ? [notBy] : [])] };
 }
 
 async function bellGifts(q, orgId, { limit = BELL_LIMIT, ...opts } = {}) {
@@ -59,7 +60,7 @@ async function bellGifts(q, orgId, { limit = BELL_LIMIT, ...opts } = {}) {
     // which of the three made it news: the day it is dated came, somebody confirmed its amount, or it was typed
     how: r.day_at && ms(r.day_at) === ms(r.at) ? "day" : r.confirmed_at && ms(r.confirmed_at) === ms(r.at) ? "confirmed" : "typed",
     byId: r.created_by || null, byName: r.created_by_name || null, confirmedById: r.amount_confirmed_by || null, confirmedByName: r.amount_confirmed_by_name || null,
-    page: door.pages.get(r.giving_page_id) || door.peers.get(r.peer_fundraiser_id) || null, online: !!(r.giving_page_id || r.peer_fundraiser_id) || r.created_by === "system:stripe-webhook",
+    page: door.pages.get(r.giving_page_id) || door.peers.get(r.peer_fundraiser_id) || null, peer: !!r.peer_fundraiser_id, online: !!(r.giving_page_id || r.peer_fundraiser_id) || r.created_by === "system:stripe-webhook",
     source: door.sources.get(r.giving_source_id) || (r.read_from_vendor === "quickbooks" ? "QuickBooks" : null) })) };
 }
 
@@ -71,4 +72,7 @@ function giftFloorCents(org) {
   return v > 0 ? v : DEFAULT_FLOOR_CENTS;
 }
 
-module.exports = { BELL_LIMIT, bellGifts, bellGiftsSql, giftFloorCents };
+// FIX-119: what several of these rows come to, for one alert about them all.
+const bellTotalCents = rows => rows.reduce((sum, r) => sum + Number((r && r.cents) || 0), 0);
+
+module.exports = { BELL_LIMIT, bellTotalCents, bellGifts, bellGiftsSql, giftFloorCents };

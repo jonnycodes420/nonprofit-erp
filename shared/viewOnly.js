@@ -52,6 +52,7 @@ const MAY_POST_EXACT = new Set([
 ]);
 const MAY_POST_PATTERNS = [
   /^\/me\/(password|profile|notification-prefs|home-layout|nav-layout|appearance|mfa(\/[a-z-]+)?|sessions\/[^/]+\/sign-out|sessions\/sign-out-others)$/,
+  /^\/me\/phone-alerts(\/(devices(\/[^/]+)?|here|test))?$/,   // FIX-119: her own phone's alerts
   /^\/atlas\/[^/]+\/answer$/,   // her answer to Atlas's question; the steps it runs are read-only for a viewer
 ];
 

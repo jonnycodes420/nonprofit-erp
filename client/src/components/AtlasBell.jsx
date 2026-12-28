@@ -39,12 +39,24 @@ export function AtlasBell({ onNavigate }) {
   };
   const load = () => readBell().then(show).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, []);
+  // FIX-119: "8 gifts came in this hour" on her phone opens the bell. Two are mounted; the one on screen answers, once.
+  // `size` is her phone's gift size when it is under the bell's, so the gifts the bell doesn't list open instead.
+  const [asked, setAsked] = useState(null);
+  useEffect(() => {
+    const here = new URL(window.location.href);
+    if (here.searchParams.get("bell") !== "1" || !bellRef.current || !bellRef.current.offsetParent) return;
+    const cents = Number(here.searchParams.get("size")) || 0;
+    here.searchParams.delete("bell"); here.searchParams.delete("size");
+    window.history.replaceState(window.history.state, "", here.pathname + here.search + here.hash);
+    if (cents > 0) setAsked(cents);
+    showing.current = true; setOpen(true); load();
+  }, []);
   useStewardTold(() => load());
   useChanged(["draft"], c => { if (c.source !== "worker") load(); });   // COMMS-1: the count drops at once
   useChanged(["gift", "import"], () => load());   // FIX-77 item 4: a gift, a refund or an import rings it without waiting a minute
   // ATLAS-5 (W-1108-Atlas-08): the panel closes with Escape, its ×, and a click
   // anywhere outside it (the header included), and focus goes back to the bell.
-  const shut = () => { showing.current = false; fresh.current = new Set(); setOpen(false); };
+  const shut = () => { showing.current = false; setAsked(null); fresh.current = new Set(); setOpen(false); };
   const close = () => { shut(); setTimeout(() => { if (bellRef.current) bellRef.current.focus(); }, 0); };
   useEffect(() => {
     if (!open) return undefined;
@@ -65,7 +77,7 @@ export function AtlasBell({ onNavigate }) {
         </svg>
         {n > 0 && <span data-testid="atlas-bell-count" style={{ position: "absolute", top: -6, left: 11, minWidth: 16, height: 16, borderRadius: 8, background: T.gold, color: T.onBrass, fontSize: 10.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{n > 99 ? "99+" : n}</span>}</span>
       </button>
-      {open && <Suspense fallback={null}><BellPanel data={data} fresh={fresh.current} busy={busy} act={act} onNavigate={onNavigate} shut={shut} onGift={setGift} close={close} closeRef={closeRef} retry={load} /></Suspense>}
+      {open && <Suspense fallback={null}><BellPanel phoneSize={asked} data={data} fresh={fresh.current} busy={busy} act={act} onNavigate={onNavigate} shut={shut} onGift={setGift} close={close} closeRef={closeRef} retry={load} /></Suspense>}
       {gift && <Suspense fallback={null}><GiftConfirm actionId={gift.id} onClose={() => setGift(null)} onDone={() => { told(); load(); }} /></Suspense>}
     </div>
   );

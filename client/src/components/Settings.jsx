@@ -20,6 +20,7 @@ import { PrivacyPanel } from "./PrivacyPanel";
 import { MenuSection } from "./settings/OrgMenuEditor";   // NAV-1 (menu)
 import { MyEmailPanel, useMorningEmailValue } from "./MyEmail";   // STAFF-MAIL-1
 import { BellNotices } from "./settings/BellNotices";   // FIX-77 item 4
+import { PhoneAlerts } from "./settings/PhoneAlerts";   // FIX-119
 import { MailTypesSettings, GoingOut } from "./MailTypes";   // SEND-GATE-2
 import JourneyBuilder from "./JourneyBuilder";
 import { displayDate } from "../../../shared/displayDate";
@@ -861,7 +862,7 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
       </div>
       </>}
       {section==="preferences"&&tab==="myemail"&&<MyEmailPanel isAdmin={isAdmin}/>}
-      {section==="preferences"&&tab==="notifications"&&<BellNotices/>}
+      {section==="preferences"&&tab==="notifications"&&<><PhoneAlerts onNavigate={onNavigate} isReadOnly={isReadOnly}/><BellNotices/></>}
       {section==="preferences"&&tab==="appearance"&&<AppearancePage/>}
       {section==="preferences"&&tab==="yourmenu"&&menu&&<div style={card}><CustomizeNavBody {...menu}/></div>}
       {section==="preferences"&&tab==="signin"&&<SecurityPanel isAdmin={isAdmin} part="mine"/>}

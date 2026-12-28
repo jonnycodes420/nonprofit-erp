@@ -80,6 +80,8 @@ const SILENT = [
   /^import_gift_ids$/,
   // DONOR-1: Templates' saved folders move no figure; only the Templates list shows them, and it updates itself.
   /^template_folders$/,
+  // FIX-119: the phones a staff member's alerts go to: only her own Settings card shows them, and it updates itself.
+  /^push_devices$/,
 ];
 
 // The topics a write to `table` reaches: [] for a silent table, ["other"] for

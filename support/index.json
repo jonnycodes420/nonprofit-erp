@@ -1424,6 +1424,16 @@
    "text": "See Set up two-factor for the step-by-step. Security also has a \"Download everything\" card for admins, which downloads all your data as JSON."
   },
   {
+   "id": "help:settings-security:6",
+   "source": "help",
+   "title": "Security",
+   "heading": "Get alerts on your phone",
+   "link": "/help/settings-security",
+   "route": "/app/settings?section=security",
+   "screen": "settings:security",
+   "text": "Steward can tell your phone when a big gift comes in, a monthly gift's card is declined or a meeting is an hour away. You choose the size and the kinds, and only you get yours. Between 9 PM and 7 AM only a meeting comes; the rest is one alert at 7. Donors never get these. Donors' names stay off the lock screen unless you turn them on.\n1. On your phone, open Settings, then Your preferences, then Notifications. On an iPhone, first tap Share in Safari, choose Add to Home Screen, and open Steward from its new icon.\n2. Under \"On your phone\", choose what is worth an alert.\n3. Press \"Turn on alerts\" and allow it when the phone asks.\n4. Press \"Send me a test alert\" to check. To stop, press \"Remove\" beside the phone, or sign out."
+  },
+  {
    "id": "help:how-steward-suggests:0",
    "source": "help",
    "title": "How Steward suggests",

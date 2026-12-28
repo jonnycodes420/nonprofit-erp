@@ -798,6 +798,7 @@ app.delete("/admin/orgs/:id", requireAuth, requireSuperAdmin, wrap(async (req, r
   await run("DELETE FROM ai_log WHERE org_id=?", [orgId]).catch(() => {});
   await run("DELETE FROM gmail_connections WHERE org_id=?", [orgId]).catch(() => {});
   await run("DELETE FROM password_reset_tokens WHERE user_id IN (SELECT id FROM users WHERE org_id=?)", [orgId]).catch(() => {});
+  await run("DELETE FROM push_devices WHERE org_id=?", [orgId]).catch(() => {});   // FIX-119
   await run("DELETE FROM users WHERE org_id=?", [orgId]).catch(() => {});
   // PARITY-2 Part 5: the accounting connection and what it sent go with the
   // org (the connection row was missing from this list since INT-2).

@@ -1,0 +1,156 @@
+// server/core/phone/alerts.js · FIX-119. ALERTS ON THE PHONE: THE BELL'S NOTICES, SENT TO THE STAFF WHO ASKED FOR THEM.
+//
+// run() is the job, every minute (routes/jobs.js). For each person with a live device it reads the notices the bell draws
+// (server/core/bell.js), at her own size and kinds, and sends what is new to her. It never runs inside saving a gift.
+//   · NOT TWICE. The notice is taken in notification_sends before it is sent, under "push:" and its id (a meeting's holds its
+//     time). Two runs at once cannot both take it. A service that is busy or down lets it go, to be tried by the next run.
+//   · NOT OLD. A notice is sent within two hours of coming in, or not at all, and never one from before she turned it on.
+//   · NOT HER OWN DOING, but a large import she started is news to her: the bell's own rule.
+//   · QUIET. From 9 PM to 7 AM on the organization's clock only a meeting is sent. At 7 the night is one alert a kind.
+//   · NOT ALL AFTERNOON. More than five of a kind in an hour are one, and the next of that kind waits an hour.
+//   · ONLY WHAT SHE MAY SEE, asked again as it is sent: her devices, her place in the organization, and the person named.
+"use strict";
+const { query } = require("../../../db");
+const orgTime = require("../../../shared/numbers/orgTime");
+const { bellTotalCents } = require("../../../shared/numbers/bellMoney");
+const { bellNotices } = require("../bell");
+const P = require("../../auth/portfolio");
+const D = require("./devices"), DOOR = require("./door"), W = require("./words"), PREFS = require("./prefs");
+const { sendTo } = require("./send");
+
+const MIN = 60 * 1000, HOUR = 60 * MIN;
+const KEEP_TRYING = 2 * HOUR, MANY = 5, QUIET_FROM = 21, QUIET_TO = 7, EVENING = 19, AT_ONCE = 4, MOST = 5000, TESTS_AN_HOUR = 5;
+const KINDS = ["gift", "refund", "card_failed", "import"];
+const NO_GIVING = "volunteer_coordinator";   // sees no giving and no donors' pages (server/auth/auth.js), so hears nothing
+
+// One alert to every live device she has: "sent" when any took it. A device that is gone is deleted. A service that failed
+// twice in this run is left alone until the next.
+async function toDevices(l, key, alert, ttl, down) {
+  const told = { sent: [], busy: 0, gone: 0 };
+  for (const row of await D.live(query, l.org_id, l.user_id, key)) {
+    let device; try { device = await D.open(row); } catch { await D.remove(query, l.org_id, l.user_id, row.id); told.gone++; continue; }
+    const host = (() => { try { return new URL(device.endpoint).host; } catch { return "?"; } })();
+    const got = (down.get(host) || 0) >= 2 ? "busy" : await sendTo(device, alert, { ttl });
+    if (got === "sent") { told.sent.push(row); await D.used(query, row.id); }
+    else if (got === "gone") { told.gone++; await D.remove(query, l.org_id, l.user_id, row.id); }
+    else { told.busy++; down.set(host, (down.get(host) || 0) + 1); }
+  }
+  return told;
+}
+
+// The person an alert is about, as they stand now, or null: gone, in the Trash, erased, or not hers to see.
+async function whoNow(l, id) {
+  if (!id) return null;
+  const v = P.visiblePeople(l.user, l.org_id);
+  const [d] = await query(`SELECT d.id, d.name FROM donors d WHERE d.org_id = ? AND d.id = ? AND d.erased_at IS NULL AND d.deleted_at IS NULL${v ? ` AND ${v.sql("d")}` : ""}`, [l.org_id, id, ...(v ? v.args : [])]);
+  return d || null;
+}
+
+// Take `keys`, make the alert, send it. Let them go if nothing took it, so the next run tries again.
+async function deliver(l, key, down, keys, make, ttl) {
+  const held = await DOOR.reserve(query, l.org_id, l.user_id, keys);
+  const letGo = async () => { if (held.length) await DOOR.release(query, l.org_id, l.user_id, held); return 0; };
+  if (held.length !== keys.length) return letGo();   // another run has it
+  try {
+    const alert = await make();
+    if (!alert) return letGo();
+    if (l.others > 0) alert.body = `${l.org_name} · ${alert.body}`;
+    return (await toDevices(l, key, alert, ttl, down)).sent.length ? 1 : letGo();
+  } catch (e) { await letGo(); throw e; }
+}
+
+const keyOf = i => `push:${i.id.replace(/^bell:/, "")}`;
+const centsOf = list => bellTotalCents(list.map(i => i.facts));
+
+// One notice as its own alert, its name read off the person as it is sent.
+const own = (l, i) => async () => {
+  if (i.kind === "import") return W.imported(i.facts, i.own);
+  const who = await whoNow(l, i.facts.donorId);
+  if (!who) return null;
+  const f = { ...i.facts, name: who.name }, names = l.prefs.names;
+  return i.kind === "gift" ? W.gift(query, l.org_id, f, names) : i.kind === "refund" ? W.refund(f, names) : W.card(f, i.link, names);
+};
+
+async function meetings(l, key, down) {
+  let n = 0;
+  const rows = await DOOR.meetings(query, l.org_id, l.user_id);
+  if (!rows.length) return 0;
+  const at = m => new Date(m.starts_at), keys = m => `push:meeting:${m.id}:${at(m).toISOString()}`, sent = await DOOR.sent(query, l.org_id, l.user_id, rows.map(keys));
+  for (const m of rows.filter(x => !sent.has(keys(x)))) {
+    n += await deliver(l, key, down, [keys(m)], async () => {
+      let who = null;
+      for (const id of m.person_ids || []) if ((who = await whoNow(l, id))) break;
+      const c = orgTime.orgClock(l, at(m)), clock = `${c.hour % 12 || 12}:${String(c.minute).padStart(2, "0")} ${c.hour < 12 ? "AM" : "PM"}`;
+      return W.meeting(m, who, clock, c.date, l.prefs.names);
+    }, (at(m) - new Date(l.now)) / 1000);
+  }
+  return n;
+}
+
+async function notices(l, key, down) {
+  const now = new Date(l.now).getTime(), clock = orgTime.orgClock(l, new Date(l.now)), day = (d, h) => orgTime.localToInstant(`${d}T${String(h).padStart(2, "0")}:00`, orgTime.normalizeTimezone(l.timezone)).getTime();
+  if (clock.hour >= QUIET_FROM || clock.hour < QUIET_TO) return 0;
+  const on = { gift: l.prefs.gift, refund: l.prefs.refund, card_failed: l.prefs.card_failed, import: l.prefs.import, import_undone: false };
+  if (!KINDS.some(k => on[k])) return 0;
+  const read = await bellNotices(query, l.user, { on, floorCents: l.prefs.giftCents, giftPeople: PREFS.giftPeople(l.user, l.prefs), days: 1, limit: MOST });
+  const from = k => Math.max(new Date(l.from_at).getTime(), l.prefs.from[k] ? new Date(l.prefs.from[k]).getTime() : 0);
+  const mine = read.items.filter(i => KINDS.includes(i.kind) && i.facts && on[i.kind] && (i.kind === "import" ? i.large && !i.stopped : !i.own) && new Date(i.at).getTime() >= from(i.kind));
+  if (!mine.length) return 0;
+  const morning = day(clock.date, QUIET_TO), evening = day(orgTime.addDays(clock.date, -1), EVENING), at = i => new Date(i.at).getTime();
+  const night = clock.hour < QUIET_TO + KEEP_TRYING / HOUR ? mine.filter(i => at(i) >= evening && at(i) < morning) : [];
+  const today = mine.filter(i => at(i) >= morning && at(i) >= now - KEEP_TRYING);
+  const sent = await DOOR.sent(query, l.org_id, l.user_id, [...night, ...today].map(keyOf)), fresh = list => list.filter(i => !sent.has(keyOf(i)));
+  // Her phone's gift size is under the bell's: tapping opens the gifts themselves (a portfolio's rows are closed, so the bell).
+  const size = kind => (kind === "gift" && l.prefs.giftCents < l.prefs.bellCents && !P.isScoped(l.user) ? l.prefs.giftCents : null);
+  let n = 0;
+  const each = async list => { for (const i of [...list].sort((a, b) => at(a) - at(b))) n += await deliver(l, key, down, [keyOf(i)], own(l, i), KEEP_TRYING / 1000); };
+  for (const kind of KINDS) {
+    const of = list => list.filter(i => i.kind === kind), left = of(fresh(night)), waiting = of(fresh(today));
+    if (kind === "import" || left.length === 1) await each(left);
+    else if (left.length) n += await deliver(l, key, down, left.map(keyOf), async () => W.many(kind, left.length, centsOf(left), "overnight", size(kind)), KEEP_TRYING / 1000);
+    if (!waiting.length) continue;
+    const hour = of(today).filter(i => at(i) >= now - HOUR);
+    if (kind === "import" || hour.length <= MANY) { await each(waiting); continue; }
+    if (await DOOR.sentSince(query, l.org_id, l.user_id, `push:many:${kind}:`, 60)) continue;
+    const all = [...new Set([...hour, ...waiting])];
+    n += await deliver(l, key, down, [...waiting.map(keyOf), `push:many:${kind}:${waiting[0].id}`], async () => W.many(kind, all.length, centsOf(all), "this hour", size(kind)), KEEP_TRYING / 1000);
+  }
+  return n;
+}
+
+async function run() {
+  const key = D.vapid();
+  if (!key) return { detail: "no key pair", orgs: [] };
+  await D.purge(query, key);
+  const list = (await D.listeners(query, key)).filter(l => l.role && l.role !== NO_GIVING);
+  const down = new Map(), orgs = new Set();
+  let sent = 0, failed = 0;
+  const lane = async () => {
+    for (let l = list.shift(); l; l = list.shift()) {
+      try {
+        l.user = { userId: l.user_id, orgId: l.org_id, role: l.role, portfolio: await P.accessFor(l.user_id, l.org_id) };
+        l.prefs = await PREFS.prefsFor(query, l.org_id, l.user_id);
+        const n = (l.prefs.meeting ? await meetings(l, key, down) : 0) + await notices(l, key, down);
+        if (n) { sent += n; orgs.add(l.org_id); }
+      } catch (e) { failed++; console.error("[phone alerts] one person's alerts failed:", e.message); }   // hers alone; the next run tries again
+    }
+  };
+  await Promise.all(Array.from({ length: AT_ONCE }, lane));
+  return { detail: `${sent} sent${failed ? `, ${failed} failed` : ""}`, orgs: [...orgs], summary: "Sent staff the phone alerts they turned on" };
+}
+
+// "Send me a test alert": { status, sentence }. The five slots of the hour are taken like any alert, so no two presses share one.
+async function sendTest(user) {
+  const key = D.vapid(), l = { org_id: user.orgId, user_id: user.userId, others: 0 };
+  if (!(await D.live(query, user.orgId, user.userId, key)).length) return { status: 409, sentence: "Alerts aren't on for any phone yet. Turn them on first." };
+  const [{ now }] = await query("SELECT NOW() AS now"), hour = new Date(now).toISOString().slice(0, 13);
+  let slot = null;
+  for (let i = 1; i <= TESTS_AN_HOUR && !slot; i++) [slot] = await DOOR.reserve(query, user.orgId, user.userId, [`push:test:${hour}:${i}`]);
+  if (!slot) return { status: 429, sentence: `That's ${TESTS_AN_HOUR} test alerts this hour. Try again in an hour.` };
+  const told = await toDevices(l, key, W.test(), 600, new Map());
+  if (!told.sent.length) return told.busy ? { status: 502, sentence: "The phone's alert service didn't answer. Try again in a minute." }
+    : { status: 410, sentence: "That phone no longer takes alerts from Steward, so it was removed. Turn alerts on again on it." };
+  const n = k => told.sent.filter(d => d.kind === k).length, say = (c, w) => (c ? `${c} ${w}${c === 1 ? "" : "s"}` : "");
+  return { status: 200, sentence: `Sent to ${[say(n("phone"), "phone"), say(n("computer"), "computer")].filter(Boolean).join(" and ")}.` };
+}
+module.exports = { run, sendTest };
