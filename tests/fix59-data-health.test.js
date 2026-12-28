@@ -208,6 +208,7 @@ async function main() {
     const k179 = F179.kit({ ORG: ORG_2, tok: await freshOrg(ORG_2, "FIX-179 splitting a couple (test)") });
     await F179.marks(k179);
     await F179.already(k179);
+    await F179.undos(k179);
   }
 
   // ── §4 names with markup or a note ──────────────────────────────────────

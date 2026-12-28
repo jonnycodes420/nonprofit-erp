@@ -136,4 +136,130 @@ async function already(k) {
   ok("§3 each has a line in the audit log, the client mark's doesn't name it, and a second run finds nothing", log.length === lost.length && !/client/i.test(j(log)) && again.code === 0 && /Applied: 0 put back/.test(again.out) && (await state()) === after, [log.length, again.out]);
 }
 
-module.exports = { kit, marks, already };
+// ── UNDO ────────────────────────────────────────────────────────────────────
+// It leaves alone what has changed since: one couple at a time, each whole one way or the other.
+//
+// What would make it fail: main (a gift on one second person fails the whole batch; hours, a mark or a task on them are lost; an
+// erased person gets their name back); the check taken out of Undo (planted); a table Steward writes by itself counted as
+// something added (planted: donor_scores).
+const LEFT = " because something was added or changed since: ";
+const settled = async (ORG, ids) => {   // the background work after a Fix has run for all of them
+  for (let i = 0; i < 200; i++) {
+    const [r] = await q(`SELECT (SELECT COUNT(DISTINCT donor_id) FROM donor_rhythm WHERE org_id=$1 AND donor_id = ANY($2))::int AS r, (SELECT COUNT(DISTINCT donor_id) FROM donor_scores WHERE org_id=$1 AND donor_id = ANY($2))::int AS s`, [ORG, ids]);
+    if (r.r === ids.length && r.s === ids.length) return true;
+    await new Promise(x => setTimeout(x, 100));
+  }
+  return false;
+};
+
+async function undos(k) {
+  const { row, couple, fix, undo, secondOf, press, tok, ORG } = k, by = "u_" + ORG;
+  console.log("\n§3 FIX-179: Undo leaves alone what has changed since");
+  const must = (r, what) => { if (r.status >= 300) throw new Error(`${what}: ${r.status} ${j(r.body)}`); return r.body; };
+  const typed = (sql, args) => q(`/*steward who=${by} row= */ ${sql}`, args);
+  const day = "2026-12-01";
+  // what happens after the split -> to the second person `s` or the first `f`; `kept` reads what must still be there
+  const cases = {
+    "a gift": [(s) => api("POST", `/donors/${s}/gifts`, tok, { amount: 50, date: day, type: "cash" }), s => q("SELECT 1 FROM gifts WHERE donor_id=$1", [s])],
+    "a note": [(s) => api("POST", `/donors/${s}/interactions`, tok, { type: "note", note: "Prefers mornings", date: day }), s => q("SELECT 1 FROM interactions WHERE donor_id=$1 AND note LIKE 'Prefers%'", [s])],
+    "a do not contact": [(s) => typed("UPDATE donors SET do_not_contact=true WHERE id=$1", [s]), s => q("SELECT 1 FROM donors WHERE id=$1 AND do_not_contact", [s])],
+    "Never on automatic emails": [(s) => api("POST", `/donors/${s}/auto-email`, tok, { mode: "never" }), s => q("SELECT 1 FROM donors WHERE id=$1 AND auto_email_never", [s])],
+    "the client mark": [(s) => api("POST", `/donors/${s}/client`, tok, { on: true }), s => q("SELECT 1 FROM donors WHERE id=$1 AND is_client", [s])],
+    "an unsubscribe by the link": [async (s) => { must(await api("PATCH", `/donors/${s}/contact`, tok, { email: "mary.undo@fix179.test" }), "email"); await press("mary.undo@fix179.test"); }, s => q("SELECT 1 FROM donors WHERE id=$1 AND do_not_email", [s])],
+    "volunteer hours": [(s) => api("POST", `/donors/${s}/volunteer-hours`, tok, { hours: 3, date: day }), s => q("SELECT 1 FROM volunteer_shifts WHERE person_id=$1", [s])],
+    "a task": [(s) => q("INSERT INTO tasks (id,org_id,title,priority,done,donor_id,created_by) VALUES ($1,$2,'Call Mary','medium',0,$3,$4)", ["t_" + s, ORG, s, by]), s => q("SELECT 1 FROM tasks t JOIN donors d ON d.id = t.donor_id WHERE d.id=$1", [s])],
+    "a monthly card plan": [(s) => q("INSERT INTO recurring_subscriptions (id,org_id,donor_id,amount,interval,status,stripe_subscription_id) VALUES ($1,$2,$3,25,'month','active',$1)", ["sub_" + s, ORG, s]), s => q("SELECT 1 FROM recurring_subscriptions r JOIN donors d ON d.id = r.donor_id WHERE d.id=$1 AND r.status='active'", [s])],
+    "a group she was put in by hand": [async (s) => { await q("INSERT INTO audiences (id,org_id,name,kind,segment,created_by) VALUES ($1,$2,'Choir','static','{}',$3)", ["aud_" + s, ORG, by]); must(await api("POST", `/groups/aud_${s}/members`, tok, { donorIds: [s] }), "group"); }, s => q("SELECT 1 FROM group_members WHERE donor_id=$1", [s])],
+    "somebody merged into her": [async (s) => { const o = await couple("Folded", { name: "Marie Folded" }); must(await api("POST", "/data-health/merge", tok, { keptId: s, mergedId: o, a: s, b: o }), "merge"); }, s => q("SELECT 1 FROM donor_merges m JOIN donors d ON d.id = m.kept_id WHERE d.id=$1", [s])],
+    "her move to another household": [async (s) => { await q("INSERT INTO households (id,org_id,name,created_by) VALUES ($1,$2,'Elsewhere',$3)", ["hh_" + s, ORG, by]); await typed("UPDATE donors SET household_id=$2 WHERE id=$1", [s, "hh_" + s]); }, s => q("SELECT 1 FROM donors WHERE id=$1 AND household_id=$2", [s, "hh_" + s])],
+    "a child in their household": [async (s, f) => { const c = await couple("Kidd", { name: "Teddy Kidd" }); await typed("UPDATE donors SET household_id=(SELECT household_id FROM donors WHERE id=$2) WHERE id=$1", [c, f]); }, (s, f) => q("SELECT 1 FROM donors a JOIN donors c ON c.household_id = a.household_id WHERE a.id=$1 AND c.name='Teddy Kidd'", [f])],
+    "a new name for the first": [(s, f) => typed("UPDATE donors SET name='Peter J Undoing' WHERE id=$1", [f]), (s, f) => q("SELECT 1 FROM donors WHERE id=$1 AND name='Peter J Undoing'", [f])],
+    "the first in the Trash": [(s, f) => api("POST", "/donors/bulk-delete", tok, { ids: [f] }), (s, f) => q("SELECT 1 FROM donors WHERE id=$1 AND deleted_at IS NOT NULL AND name NOT LIKE '% and %'", [f])],
+    "the second in the Trash": [(s) => api("POST", "/donors/bulk-delete", tok, { ids: [s] }), s => q("SELECT 1 FROM donors WHERE id=$1 AND deleted_at IS NOT NULL", [s])],
+  };
+  const plan = [];
+  for (const what of Object.keys(cases)) plan.push({ what, f: await couple("Undoing") });
+  for (const p of plan) { p.batch = (await fix(p.f)).batchId; p.s = await secondOf(p.f); }
+  const wrong = [], words = [];
+  for (const p of plan) {
+    const [act, kept] = cases[p.what], r = await act(p.s, p.f); if (r && r.status) must(r, p.what);
+    const [{ before_name: was }] = await q("SELECT before_name FROM name_fixes WHERE batch_id=$1", [p.batch]);
+    const u = await undo(p.batch), a = await row(p.f), b = await row(p.s);
+    if (u.status !== 200 || u.body.undone !== 0 || !b || !a || a.name === was || !(await kept(p.s, p.f)).length) wrong.push([p.what, u.status, u.body.undone, a && a.name, !!b]);
+    if (u.body.sentence !== `Nothing was undone,${LEFT}${was}.`) words.push([p.what, u.body.sentence]);
+  }
+  ok(`§3 each of ${plan.length} things that can happen since leaves the couple as two people, and is still there`, !wrong.length, wrong);
+  ok("§3 and the line says so, naming the couple", !words.length, words);
+
+  // one of three in one press
+  const three = [await couple("Batchley", {}, "Nancy"), await couple("Batchley", {}, "Helen"), await couple("Batchley", {}, "Laura")], b3 = await fix(...three), mid = await secondOf(three[1]);
+  must(await api("POST", `/donors/${mid}/gifts`, tok, { amount: 73, date: "2026-11-11", type: "cash" }), "gift");
+  const u3 = await undo(b3.batchId), names = (await q("SELECT name FROM donors WHERE id = ANY($1) ORDER BY id", [three])).map(r => r.name).sort();
+  ok("§3 three couples in one press, a gift on one: two are back, the third is two people with the gift", u3.status === 200 && u3.body.undone === 2 && j(names) === j(["Helen Batchley", "Laura and Mary Batchley", "Nancy and Mary Batchley"])
+    && (await q("SELECT 1 FROM gifts WHERE donor_id=$1", [mid])).length === 1 && (await q("SELECT 1 FROM donors WHERE org_id=$1 AND name='Mary Batchley'", [ORG])).length === 1, [u3.status, u3.body, names]);
+  ok("§3 \"Undone. 2 names are back as they were. Left as it is now, because …\"", u3.body.sentence === `Undone. 2 names are back as they were. Left as it is now,${LEFT}Helen and Mary Batchley.`, u3.body.sentence);
+  const five = []; for (let i = 0; i < 5; i++) five.push(await couple("Manyfold", {}, FIRST[i]));
+  const b5 = await fix(...five); await typed("UPDATE donors SET name='Someone Else' WHERE id = ANY($1)", [five]);
+  const u5 = await undo(b5.batchId), said5 = u5.body.sentence || "";
+  ok("§3 more than three are three names and a count", said5.startsWith(`Nothing was undone,${LEFT}`) && (said5.match(/ and Mary Manyfold/g) || []).length === 3 && said5.endsWith("; and 2 more."), said5);
+  const two = [await couple("Pairley", {}, "Alec"), await couple("Pairley", {}, "Brad"), await couple("Pairley", {}, "Josh")], b2 = await fix(...two); await typed("UPDATE donors SET name='Someone Else' WHERE id = ANY($1)", [two.slice(0, 2)]);
+  const u2 = await undo(b2.batchId);
+  ok("§3 \"Left as they are now\" for more than one", /^Undone\. 1 name is back as they were\. Left as they are now, because .*: (Alec and Mary Pairley; Brad|Brad and Mary Pairley; Alec) and Mary Pairley\.$/.test(u2.body.sentence), u2.body.sentence);
+
+  // a no taken off the first since is still the second's own
+  const off = [await couple("Offley", { do_not_mail: true }, "Alec"), await couple("Offley", { auto_email_never: true, auto_email_by: by, auto_email_at: "2026-03-04T15:00:00Z" }, "Brad")], bO = await fix(...off);
+  await typed("UPDATE donors SET do_not_mail=false WHERE id=$1", [off[0]]); must(await api("POST", `/donors/${off[1]}/auto-email`, tok, { mode: "follows" }), "follows");
+  const uO = await undo(bO.batchId), sO = []; for (const id of off) sO.push(await row(await secondOf(id)));
+  ok("§3 a no taken off the first person since isn't lost for the second: they stay two people", uO.body.undone === 0 && !!sO[0] && sO[0].do_not_mail === true && !!sO[1] && sO[1].auto_email_never === true, uO.body);
+
+  // a mark on the first since stays on them, and an Undo at once is exact, with the background work done
+  const f1 = await couple("Firstly"), bf = await fix(f1); await typed("UPDATE donors SET do_not_contact=true WHERE id=$1", [f1]);
+  const uf = await undo(bf.batchId), af = await row(f1);
+  ok("§3 a mark set on the first since stays on them after Undo", uf.body.undone === 1 && / and Mary Firstly$/.test(af.name) && af.do_not_contact === true, [uf.body, af.name]);
+  const full = Object.fromEntries(Object.keys(NOS).map(c => [c, true]));
+  await q("INSERT INTO households (id,org_id,name,created_by) VALUES ($1,$2,'Exact',$3)", [ORG + "_hh", ORG, by]);
+  await q("INSERT INTO audiences (id,org_id,name,kind,segment,rules,created_by) VALUES ($1,$2,'Everyone in Maine','dynamic','{}',$3,$4)", [ORG + "_dyn", ORG, j({ state: "ME" }), by]);
+  await q("INSERT INTO group_sweep_seen (org_id,group_id,donor_id,seen_on) VALUES ($1,$2,'__baseline__','')", [ORG, ORG + "_dyn"]);
+  const exact = [await couple("Exactly", { ...full, auto_email_by: by, auto_email_at: "2026-03-04T15:00:00Z", email: "exact@fix179.test", address_unmailable: true, address_unmailable_reason: "returned" }), await couple("Exactly", { household_id: ORG + "_hh", notes: "Likes jazz.", spouse_name: "Old Spouse" }), await couple("Exactly")];
+  const snap = async () => j(await q("SELECT to_jsonb(d.*) - 'updated_at' AS d FROM donors d WHERE id = ANY($1) ORDER BY id", [exact])), count = async () => j(await q("SELECT (SELECT COUNT(*) FROM donors WHERE org_id=$1) AS d, (SELECT COUNT(*) FROM households WHERE org_id=$1) AS h", [ORG]));
+  const s0 = await snap(), c0 = await count(), be = await fix(...exact), made = []; for (const id of exact) made.push(await secondOf(id));
+  const ran = await settled(ORG, made), wrote = await q("SELECT 1 FROM group_sweep_seen WHERE org_id=$1 AND donor_id = ANY($2)", [ORG, made]), ue = await undo(be.batchId);
+  ok("§3 an Undo with nothing added since is exact, once the background work has written its scores, rhythm and smart groups", ran && wrote.length === made.length && ue.body.undone === 3 && ue.body.sentence === "Undone. 3 names are back as they were." && (await snap()) === s0 && (await count()) === c0, [ran, wrote.length, ue.body, (await snap()) === s0, c0, await count()]);
+  const refs = (await q(`SELECT table_name AS t, column_name AS c FROM information_schema.columns WHERE table_schema='public' AND column_name IN ('donor_id','person_id')`)), orphans = [];
+  for (const { t, c } of refs) if (!["name_fixes", "fin_audit_log"].includes(t) && (await q(`SELECT 1 FROM "${t}" WHERE "${c}" = ANY($1) LIMIT 1`, [made])).length) orphans.push(t);
+  ok("§3 and nothing is left pointing at the people it took away", !orphans.length, orphans);
+
+  // two presses of Undo at once
+  const o1 = await couple("Oncely"), bo = await fix(o1), both = await Promise.all([undo(bo.batchId), undo(bo.batchId)]);
+  ok("§3 two Undos at the same moment: one does it, the other finds nothing to undo", j(both.map(r => r.status).sort()) === "[200,404]", both.map(r => [r.status, r.body]));
+
+  // erased since: their name is never written back, nor said, whichever of the two it was
+  const erase = async (id, name) => must(await api("POST", `/donors/${id}/erase`, tok, { confirm: "ERASE", reason: "asked", name, typed: name, confirmName: name }), "erase");
+  const e1 = await couple("Erstwhile", {}, "Leslie"), e2 = await couple("Erstwhile", {}, "Kelly"), b1 = await fix(e1), b2e = await fix(e2);
+  await erase(e1, "Leslie Erstwhile"); await erase(await secondOf(e2), "Mary Erstwhile");
+  const x1 = await undo(b1.batchId), x2 = await undo(b2e.batchId);
+  ok("§3 an erased first person stays erased, and the line says \"an erased record\"", (await row(e1)).name === "Erased person" && x1.body.sentence === `Nothing was undone,${LEFT}an erased record.`, [(await row(e1)).name, x1.body]);
+  ok("§3 nor does it say the name of an erased second person", (await row(e2)).name === "Kelly Erstwhile" && x2.body.sentence === `Nothing was undone,${LEFT}an erased record.`, x2.body);
+
+  // the same Undo on cleaned names
+  const clean = async (name, extra = {}) => couple("", { name, notes: "Likes jazz.", ...extra });
+  const ns = { gone: await clean("Sadie (send with Tess's) Norwood"), line: await clean("Bryn (moved to Bath) Maylor"), same: await clean("Odile (his aunt) Tarrant"), plain: await clean("Cora (board alum) Lindell"), blank: await clean("Imogen (choir) Pell", { notes: null }), moved: await clean("Linus (retired) Strake"), cut: await clean("Hugo (treasurer) Vane"), mark: await clean("**Teodor Brannigan") };
+  const nf = must(await api("POST", "/data-health/names/apply", tok, { donorIds: Object.values(ns) }), "names");
+  await erase(ns.gone, "Sadie Norwood");
+  await typed("UPDATE donors SET notes = notes || E'\\nCalled 12 Dec, wants a visit.' WHERE id = ANY($1)", [[ns.line, ns.mark]]);
+  await typed("UPDATE donors SET notes = notes || ' Told us in May.' WHERE id=$1", [ns.same]);
+  await typed("UPDATE donors SET name = 'Linus B Strake' WHERE id=$1", [ns.moved]);
+  await typed("UPDATE donors SET notes = 'Likes opera now.' WHERE id=$1", [ns.cut]);
+  const nu = await api("POST", "/data-health/names/undo", tok, { batchId: nf.batchId }), now = {}; for (const [w, id] of Object.entries(ns)) { const r = await row(id); now[w] = [r.name, r.notes]; }
+  ok("§4 FIX-179: cleaned names: an erased person stays erased, name and notes, and one renamed since keeps the new name", j(now.gone) === j(["Erased person", null]) && now.moved[0] === "Linus B Strake", [now.gone, now.moved]);
+  ok("§4 what was typed in Notes since stays, and only the line the fix added goes", j(now.line) === j(["Bryn (moved to Bath) Maylor", "Likes jazz.\nCalled 12 Dec, wants a visit."]) && j(now.same) === j(["Odile (his aunt) Tarrant", "Likes jazz.\nTold us in May."])
+    && j(now.cut) === j(["Hugo (treasurer) Vane", "Likes opera now."]) && j(now.mark) === j(["**Teodor Brannigan", "Likes jazz.\nCalled 12 Dec, wants a visit."]), now);
+  ok("§4 with nothing typed, name and Notes are as they were", j(now.plain) === j(["Cora (board alum) Lindell", "Likes jazz."]) && j(now.blank) === j(["Imogen (choir) Pell", null]), [now.plain, now.blank]);
+  ok("§4 and the line counts both", nu.body.undone === 6 && nu.body.sentence.startsWith(`Undone. 6 names are back as they were. Left as they are now,${LEFT}`) && nu.body.sentence.includes("an erased record") && !/Sadie|Norwood/.test(nu.body.sentence), nu.body);
+  const cs = await couple("", { name: "ODALYS UPPERTON" }), sug = ((await api("GET", "/data-health/suggestions?kind=name_case", tok)).body.rows || []).find(r => r.donorId === cs);
+  const acc = must(await api("POST", "/data-health/suggestions/accept", tok, { items: [{ kind: "name_case", key: sug.key }] }), "accept"); await typed("UPDATE donors SET name='Odalys Upperton-Vane' WHERE id=$1", [cs]);
+  const su = await api("POST", "/data-health/suggestions/undo", tok, { batchId: acc.nameBatchId }), hist = (await api("GET", `/donors/${cs}/field-history?field=name`, tok)).body.rows || [];
+  ok("§4 a name put in ordinary letters and changed since is left too, and its History has no line for an Undo that didn't happen", su.body.undone === 0 && (await row(cs)).name === "Odalys Upperton-Vane" && !hist.some(h => /undone/i.test(j(h))), [su.body, hist.length]);
+}
+
+module.exports = { kit, marks, already, undos };

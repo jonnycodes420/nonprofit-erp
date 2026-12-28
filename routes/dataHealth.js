@@ -52,7 +52,7 @@ const MOVES = require("../server/donors/mergeMoves");   // SPEED-2: the merge's 
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const MG = require("../server/dataHealth/mergeGifts"), SAME = require("../shared/numbers/sameGifts");   // FIX-63 item 4: the gifts both records hold
 const MARKS = require("../server/dataHealth/mergeMarks"), TRASH = require("../server/dataHealth/mergeFromTrash");   // FIX-137: every true-or-false mark, and somebody merged straight from the Trash
-const SPLIT = require("../server/dataHealth/coupleSplit");   // FIX-179: a couple's record becomes two people
+const SPLIT = require("../server/dataHealth/coupleSplit"), NAME_UNDO = require("../server/dataHealth/nameFixUndo");   // FIX-179: a couple's record becomes two people, and its Undo
 const { sql } = require("../server/db/sql");   // REDTEAM-2: SQL text only from the code
 
 const routers = { r0: express.Router() };
@@ -1073,34 +1073,11 @@ app.post("/data-health/couples/apply", requireAuth, checkWriteAccess, wrap(async
   if (touched.length) await require("../server/effects/afterChange").afterChange(orgId, touched, { door: "data_health_couples" }).catch(e => console.error("[data-health] couples after change:", e.message));
   res.status(201).json({ applied: n, batchId, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} now two people in one household.` });
 }));
-// One Undo for a batch of name fixes, whichever kind: a couple's second person
-// and household go, a name with a note gets its name and Notes back.
+// One Undo for a batch of name fixes, whichever kind. FIX-179: it leaves alone what has changed since (nameFixUndo.js).
 async function undoNameFixes(orgId, batchId, kinds, door) {
-  const rows = await query("SELECT * FROM name_fixes WHERE org_id=? AND batch_id=? AND kind = ANY(?) AND undone_at IS NULL", [orgId, batchId, kinds]);
-  if (!rows.length) return null;
-  const touched = [];
-  await withTransaction(async (client) => {
-    for (const r of rows) {
-      if (r.kind === "name_notes") {
-        await runTx(client, "UPDATE donors SET name=?, notes=?, updated_at=NOW() WHERE id=? AND org_id=?", [r.before_name, r.before_notes, r.donor_id, orgId]);
-      } else if (r.kind === "name_case") {   // DATA-1: only the name was written
-        await runTx(client, "UPDATE donors SET name=?, updated_at=NOW() WHERE id=? AND org_id=?", [r.before_name, r.donor_id, orgId]);
-      } else {
-        await runTx(client, "UPDATE donors SET name=?, spouse_name=?, household_id=?, updated_at=NOW() WHERE id=? AND org_id=?",
-          [r.before_name, r.before_spouse_name, r.before_household_id, r.donor_id, orgId]);
-        // the person the fix made goes, with what the after-change step wrote about them
-        if (r.created_donor_id) {
-          for (const t of ["donor_scores", "donor_drift", "donor_rhythm"]) await runTx(client, `DELETE FROM ${t} WHERE org_id=? AND donor_id=?`, [orgId, r.created_donor_id]).catch(() => {});
-          await runTx(client, "DELETE FROM donors WHERE id=? AND org_id=?", [r.created_donor_id, orgId]);
-        }
-        if (r.created_household_id) await runTx(client, "DELETE FROM households WHERE id=? AND org_id=?", [r.created_household_id, orgId]);
-      }
-      await runTx(client, "UPDATE name_fixes SET undone_at=NOW() WHERE id=? AND org_id=?", [r.id, orgId]);
-      touched.push(r.donor_id);
-    }
-  });
-  await require("../server/effects/afterChange").afterChange(orgId, touched, { door }).catch(() => {});
-  return { undone: rows.length, sentence: `Undone. ${rows.length.toLocaleString("en-US")} ${rows.length === 1 ? "name is" : "names are"} back as they were.` };
+  const out = await withTransaction(client => NAME_UNDO.undo(client, orgId, batchId, kinds, { refs: MERGE_REFS, refMatch }));
+  if (out && out.undone) await require("../server/effects/afterChange").afterChange(orgId, out.donorIds, { door }).catch(() => {});
+  return out;
 }
 app.post("/data-health/couples/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const out = await undoNameFixes(req.user.orgId, String(req.body?.batchId || ""), ["comma_couple"], "data_health_couples_undo");
