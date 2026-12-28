@@ -1,5 +1,5 @@
 {
   "what": "server/db/ddl/ is closed (FIX-100). This is its fingerprint; a repair of the old script changes it here in the same PR, with the reason",
-  "fingerprint": "3b985750dd0ae3a1d039811bf1977ff6e4cc02c83e10f3a998d821def0658387",
-  "reason": "FIX-140: a change to only a gift's notes or pledge_id also moves the person's mark (steward_gift_summary_trigger, DRIFT_ONLY), because Drift reads both to know a pledge payment. FIX-100: the folder as it stood when the record began"
+  "fingerprint": "267dac12d0e8bc9cc02b7c18d2511ae117afcecd82918cce28d5285865f0aea3",
+  "reason": "FIX-147: steward_gift_summary_refresh makes or locks a person's summary row in one step, so a row another save deletes in between is made again. FIX-140: a change to only a gift's notes or pledge_id also moves the person's mark (steward_gift_summary_trigger, DRIFT_ONLY), because Drift reads both to know a pledge payment. FIX-100: the folder as it stood when the record began"
 }
