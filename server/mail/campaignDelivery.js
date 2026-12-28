@@ -22,6 +22,7 @@ function reasonWord(r) {
   if (/^suppressed:\s*unsub/i.test(s)) return "Unsubscribed";
   if (/^suppressed:\s*bounce/i.test(s)) return "Bounced before";
   if (/^suppressed:\s*complain/i.test(s)) return "Marked as spam before";
+  if (/^suppressed:\s*do_not_ask/i.test(s)) return "Marked do not ask for money";   // FIX-125
   if (/^suppressed:/i.test(s)) return "On your do-not-email list";
   if (/bounce/i.test(s)) return "Bounced";
   if (/invalid|not a valid|malformed/i.test(s)) return "Address not valid";
