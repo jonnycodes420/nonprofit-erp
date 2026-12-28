@@ -236,7 +236,7 @@ async function keepItFast(sameTok) {
 const HOME_BUNDLES = [
   ["/org", "/grants", "/volunteers", "/tasks", "/board", "/financials", "/billing/status"],
   ["/billing/donor-band", "/atlas/status", "/me/nav-layout", "/people/photos", "/capture/count", "/status/summary",
-    "/org/sample-data-status", "/org/welcome", "/atlas/activity", "/changelog/hidden", "/thank-yous/clock", "/me/mfa"],
+    "/org/sample-data-status", "/org/welcome", "/atlas/activity", "/changelog/hidden", "/thank-yous/clock?only=waiting", "/me/mfa"],
   ["/home/five", "/home/lead", "/home/cards"],
   ["/mail-types", "/mail-types/status", "/home/owners", "/calendar/today", "/home/calls"],
   ["/impact", "/fundraising/overview", "/drift", "/dashboard/today", "/donors/counts", "/tasks/counts", "/insights",

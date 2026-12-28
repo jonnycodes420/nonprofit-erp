@@ -98,4 +98,4 @@ async function scheduledOfImport(query, orgId, importId) {
   return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0 };
 }
 
-module.exports = { RECEIVED_ON, ISO_DAY, scheduledOfImport, spanWords, scheduledByImport, ORG_TODAY, DUE, SCHEDULED, scheduledOn, isScheduled, scheduledLabel, scheduledLine, SENTENCE };
+module.exports = { RECEIVED_ON, ISO_DAY, dayWords, scheduledOfImport, spanWords, scheduledByImport, ORG_TODAY, DUE, SCHEDULED, scheduledOn, isScheduled, scheduledLabel, scheduledLine, SENTENCE };

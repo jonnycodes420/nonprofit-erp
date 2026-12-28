@@ -30,6 +30,14 @@ module.exports = () => ({
     sentence: () => "Each gift behind a thank-you draft dated before your first day with Steward, after refunds. These drafts are kept apart from the ones ready to send.",
     sql: async (orgId, p) => DRAFT_ROWS("before", orgId, await require("../../routes/crm").reportHooks.thanksSince(orgId), p.donor || null),
   },
+  // FIX-94: the total and the thanked count in Acknowledgments' line (shared/numbers/thankLine.js); the waiting ones open `unthanked`.
+  "gifts-to-thank": {
+    label: "Gifts, thanked or waiting",
+    measure: () => "count",
+    params: { from: "date:required", to: "date:required", thanked: "bool" },
+    sentence: (p, dd) => `Every gift dated ${dd(p.from)} to ${dd(p.to)}${p.thanked ? " that has been thanked, by a thank-you sent, a call or a note" : ", each one thanked or waiting"}, at what is left of it after refunds. A receipt is not a thank-you. A gift refunded in full, sample data and a deleted person's gifts are left out.`,
+    sql: (orgId, p) => require("../../shared/numbers/thankLine").GIFT_ROWS(orgId, p),
+  },
   "unthanked-before": {
     label: "Older than the window, not yet thanked",
     measure: p => (p.measure === "sum" ? "sum" : "count"),
