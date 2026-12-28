@@ -3,7 +3,6 @@
 // readSource("db.js"), which puts the pieces back in order.
 const { orgTime } = require("../pool");
 const { query, run } = require("../query");
-const { SCHEMA_HASH } = require("../schemaHash");
 const { backfillLinkedTasks, householdsFromLinks } = require("../seed");
 
 // `pool` here is the init session, as it was in runSchemaInit.
@@ -1179,12 +1178,13 @@ async function run7(pool) {
   // (orgSummary.js says which few are not, and why).
   await require("../../orgs/orgSummary").installTriggers(pool);
 
-  // Record this file's hash LAST — only a fully-completed init marks the
-  // schema current, so a crash mid-init re-runs the whole thing next boot.
-  await pool.query(
-    `INSERT INTO schema_meta (id, schema_hash, updated_at) VALUES (1, $1, NOW())
-     ON CONFLICT (id) DO UPDATE SET schema_hash = EXCLUDED.schema_hash, updated_at = NOW()`,
-    [SCHEMA_HASH]);
+  // FIX-100: "this database is up to date" is said by changeRecord.js after the last step of the whole script, not here: 26
+  // files run after this one. schema_meta held it before; the build before FIX-100 still reads it, so a Roll back needs it.
+  await pool.query(`CREATE TABLE IF NOT EXISTS schema_meta (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    schema_hash TEXT NOT NULL,
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+  )`);
 // SPLIT-2 end
 }
 
