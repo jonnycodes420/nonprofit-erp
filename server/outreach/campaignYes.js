@@ -11,16 +11,13 @@
 //   5. Nothing is thrown away: the words, the people and the time are kept while it waits.
 //
 // statusFor() is the ONE place that answers "scheduled". Every route that can write it asks here
-// (create, save, take-template, approve, withdraw); tests/fix135-admin-yes.test.js reads the code
-// for any other. Pure, except isAdminHere.
+// (create, save, take-template, approve, withdraw), and a rename from Fundraising; tests/fix135-admin-yes.test.js reads the code
+// for any other. Pure.
 "use strict";
 
-// Is this person an admin of the organization they are working in? The question Send asks
-// (requireAdmin): the role in this org, never the home org's, and a support session acts as one.
-async function isAdminHere(req) {
-  if (req.user && req.user.support) return true;
-  return await require("../auth/access").liveRoleIn(req.user.userId, req.user.orgId) === "admin";
-}
+const { isAdminHere } = require("../auth/access");
+const EDITABLE = ["draft", "scheduled", "awaiting_approval"];
+const YES_GONE = ", approved_at=NULL, approved_by=NULL, approved_by_name=NULL";
 
 const parsed = v => { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch { return v; } };
 // The same thing said in another key order is the same thing (jsonb keeps its own order).
@@ -43,7 +40,8 @@ function audienceOf(segment) {
   if (s.asks == null) delete s.asks;
   // A stage, level or person left over from another choice is not read by the send (filterBySegment).
   for (const [k, mode] of [["stages", "byStage"], ["tiers", "byTier"], ["donorIds", "manual"]]) if (s.mode && s.mode !== mode) delete s[k];
-  for (const k of ["donorIds", "stages", "tiers"]) if (Array.isArray(s[k])) s[k] = [...new Set(s[k].map(String))].sort();
+  // Only a plain list of words is a set. A list inside the list is not the same people: the send finds nobody by it.
+  for (const k of ["donorIds", "stages", "tiers"]) if (Array.isArray(s[k]) && s[k].every(x => typeof x === "string")) s[k] = [...new Set(s[k])].sort();
   if (!Object.keys(s).filter(k => k !== "asks" && k !== "includeNeverGiven").length) s.mode = "all";
   return s;
 }
@@ -96,6 +94,22 @@ async function restoredLate(runTx, client, id, orgId) {
   return r && r.changes ? PASSED : null;
 }
 
-require("../core/putBack").register("campaigns", restoredLate);
+const lateMany = n => (n === 1 ? "One of them came back as a draft, because its send time has passed."
+  : `${n} of them came back as drafts, because their send times have passed.`);
 
-module.exports = { isAdminHere, audienceOf, changed, statusFor, restoredLate, PASSED };
+// Taking out a campaign an admin said yes to stops it, and putting it back sets it going again. Past its draft, both are an
+// admin's, as DELETE /campaigns has always said.
+const mayMove = (row, admin) => (admin || !row || row.status === "draft" ? null
+  : "Only an admin can delete a campaign that is past its draft, or put one back. A draft can be deleted by anyone who can write.");
+
+// Fundraising's own edit can rename a campaign too. Where its email says the campaign's name, that is new words.
+async function renaming(queryTx, runTx, client, id, orgId, name, admin) {
+  const [was] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [id, orgId]);
+  if (!was || !EDITABLE.includes(was.status) || !changed(was, { ...was, name })) return;
+  const next = statusFor({ act: "save", admin, was, wants: was.status, at: was.scheduled_at, changed: true });
+  await runTx(client, `UPDATE campaigns SET status=?${next.yesGone ? YES_GONE : ""} WHERE id=? AND org_id=?`, [next.status, id, orgId]);
+}
+
+require("../core/ownRules").register("campaigns", { back: restoredLate, backMany: lateMany, mayMove, renaming });
+
+module.exports = { isAdminHere, audienceOf, changed, statusFor, restoredLate, PASSED, EDITABLE, YES_GONE };

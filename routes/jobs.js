@@ -151,43 +151,52 @@ async function processScheduledCampaigns() {
   try {
     const due = await query(
       // FIX-45: a demo org's scheduled campaign is never picked (mailPolicy.orgSendsSql).
-      `SELECT c.* FROM campaigns c JOIN orgs o ON o.id = c.org_id
+      // FIX-135: only which ones. Each is read again at its own turn: a long send ahead of it is time for somebody to change it.
+      `SELECT c.id, c.org_id FROM campaigns c JOIN orgs o ON o.id = c.org_id
         WHERE c.status='scheduled' AND c.scheduled_at IS NOT NULL AND c.scheduled_at <= NOW()
           AND ${require("../server/mail/mailPolicy").orgSendsSql("o")}`, []
     );
-    for (const campaign of due) {
+    const DUE = "status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= NOW()";
+    for (const { id, org_id } of due) {
       try {
-        const orgs = await query("SELECT * FROM orgs WHERE id = ?", [campaign.org_id]);
+        // Moved, changed back to waiting, or gone since the list was read: not this run's any more.
+        const toDraft = () => run(`UPDATE campaigns SET status='draft', updated_at=NOW() WHERE id=? AND ${DUE}`, [id]);
+        const orgs = await query("SELECT * FROM orgs WHERE id = ?", [org_id]);
         if (!orgs.length) continue;
         const org = orgs[0];
         if (getOrgAccessState(org) === "read_only") {
-          await run("UPDATE campaigns SET status='draft', updated_at=NOW() WHERE id=? AND status='scheduled'", [campaign.id]);
-          console.log(`[campaign-scheduler] org ${org.id} is read_only — campaign ${campaign.id} moved back to draft`);
+          await toDraft();
+          console.log(`[campaign-scheduler] org ${org.id} is read_only — campaign ${id} moved back to draft`);
           continue;
         }
         // BUILD-94 Part 4 — NO ADDRESS, NO SEND, on the scheduled path too.
         // Back to DRAFT rather than failed: the campaign is fine, the settings
         // are not, and she should find it where she left it.
-        const schedAddr = await bulkSendAddressGate(campaign.org_id);
+        const schedAddr = await bulkSendAddressGate(org_id);
         if (!schedAddr.ok) {
-          await run("UPDATE campaigns SET status='draft', updated_at=NOW() WHERE id=? AND status='scheduled'", [campaign.id]);
-          console.error(`[campaign-scheduler] org ${org.id} has no mailing address — campaign ${campaign.id} back to draft`);
+          await toDraft();
+          console.error(`[campaign-scheduler] org ${org.id} has no mailing address — campaign ${id} back to draft`);
           continue;
         }
+        // FIX-135: the claim takes it only while it is still scheduled and still due, and what is checked and sent is the
+        // row the claim gives back: the words, the people and the time an admin's yes covers. Nobody can save over it now.
+        const [campaign] = await query(`UPDATE campaigns SET status='sending', updated_at=NOW() WHERE id=? AND ${DUE} RETURNING *`, [id]);
+        if (!campaign) continue; // changed, or another tick got it
         // EMAIL-1 — a template campaign the renderer would refuse goes back to
         // draft whole, never half-sent. (A campaign waiting for approval is
         // never here: this reads status='scheduled' only.)
-        const pre = await require("../server/mail/emailCompose").campaignPreflight(campaign, campaign.org_id);
+        const letGo = status => run("UPDATE campaigns SET status=?, updated_at=NOW() WHERE id=? AND status='sending'", [status, id]);
+        let pre;
+        try { pre = await require("../server/mail/emailCompose").campaignPreflight(campaign, org_id); }
+        catch (e) { await letGo("scheduled"); throw e; }   // it could not be checked: the next run tries again
         if (!pre.ok) {
-          await run("UPDATE campaigns SET status='draft', updated_at=NOW() WHERE id=? AND status='scheduled'", [campaign.id]);
-          console.error(`[campaign-scheduler] campaign ${campaign.id} back to draft: ${pre.message}`);
+          await letGo("draft");
+          console.error(`[campaign-scheduler] campaign ${id} back to draft: ${pre.message}`);
           continue;
         }
-        const claimed = await run("UPDATE campaigns SET status='sending', updated_at=NOW() WHERE id=? AND status='scheduled'", [campaign.id]);
-        if (!claimed.changes) continue; // another tick got it
-        console.log(`[campaign-scheduler] sending scheduled campaign ${campaign.id} (was due ${campaign.scheduled_at})`);
+        console.log(`[campaign-scheduler] sending scheduled campaign ${id} (was due ${campaign.scheduled_at})`);
         await runCampaignSend(campaign, org);   // FIX-132: the count's own list, asked for there
-      } catch (e) { console.error("[campaign-scheduler]", campaign.id, e.message); }
+      } catch (e) { console.error("[campaign-scheduler]", id, e.message); }
     }
   } catch (e) { console.error("[campaign-scheduler]", e.message); }
 }

@@ -644,7 +644,7 @@ app.post("/deleted-records/:id/restore", requireAuth, wrap(async (req, res) => {
       await runTx(client, sql`INSERT INTO ${tbl} SELECT * FROM jsonb_populate_record(NULL::${tbl}, ${JSON.stringify(t.row_data)}::jsonb)`);
       const data = typeof t.row_data === "string" ? JSON.parse(t.row_data) : t.row_data;
       if (RESTORE_WITH[t.table_name]) await RESTORE_WITH[t.table_name](client, data && data.__with, t.record_id, req.user.orgId);
-      said = await require("../core/putBack").finish(t.table_name, runTx, client, t.record_id, req.user.orgId);
+      said = await require("../core/ownRules").ask(t.table_name, "back", runTx, client, t.record_id, req.user.orgId);
       // FIX-45: any picture the row names comes back out of the retention window with it.
       const assetIds = [...new Set(JSON.stringify(data || {}).match(/pa_[a-f0-9]{24}/g) || [])];
       if (assetIds.length) await runTx(client, "UPDATE portal_assets SET deleted_at = NULL WHERE org_id = ? AND id = ANY(?) AND deleted_at IS NOT NULL", [req.user.orgId, assetIds]);

@@ -280,8 +280,7 @@ app.post("/campaigns/:id/preview", requireAuth, wrap(async (req, res) => {
   });
 }));
 
-const EDITABLE = ["draft", "scheduled", "awaiting_approval"];
-const YES_GONE = ", approved_at=NULL, approved_by=NULL, approved_by_name=NULL";
+const { EDITABLE, YES_GONE } = YES;
 
 // POLISH-3 · BACK TO CAMPAIGN. A campaign keeps its own copy of the template's
 // blocks (so a scheduled send sends what it holds). When she opened the

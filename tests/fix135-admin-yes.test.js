@@ -13,6 +13,9 @@
 //   §7 Ask an admin to approve never leaves one scheduled, and works after a save that already sent it back
 //   §8 two saves at once can't put back a yes
 //   §9 back from the trash before and after its time
+//   §11 the scheduled send takes each campaign as it is at its own turn
+//   §12 /removals: a campaign past its draft goes out and comes back only for an admin here
+//   §13 a rename from Fundraising   §14 an odd list of people is a change
 //   §10 one place says "scheduled", and the read-only list finds the ones from before
 //
 // HOW IT GOES RED: on main §1, §2, §6 and §9 mail people nobody said yes to. Planted: statusFor's "create"
@@ -50,10 +53,11 @@ const run = require("crypto").randomBytes(4).toString("hex");
 const sys = "'system:test','test'";
 const PW = "loadtest1234";
 
-const MAIL = [];
+const MAIL = []; let onMail = null;   // onMail runs before the sink answers, so while a send is in the middle
 const sink = http.createServer((req, res) => {
   let b = ""; req.on("data", d => { b += d; });
-  req.on("end", () => { let j = {}; try { j = JSON.parse(b); } catch { /* not json */ } MAIL.push({ to: [].concat(j.to || []).join(",").toLowerCase(), subject: j.subject || "" });
+  req.on("end", async () => { let j = {}; try { j = JSON.parse(b); } catch { /* not json */ } MAIL.push({ to: [].concat(j.to || []).join(",").toLowerCase(), subject: j.subject || "" });
+    if (onMail) await onMail(j.subject);
     res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ id: "re_sink_" + MAIL.length })); });
 });
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -274,6 +278,71 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   ok("§9 before its time it says nothing", early.r.status === 200 && early.r.body.sentence === undefined && early.r.body.record.status === "scheduled", early.r.body);
   await goes("§9 before its time, as it was", early.id, "ada", "early");
 
+  // ── §11 ────────────────────────────────────────────────────────────────────
+  console.log("\n§11 the scheduled send takes each one as it is at its own turn");
+  const five = [];
+  for (const n of ["q0", "q1", "q2", "q3", "q4"]) { const c = await post(admin, mk(`${n} OLD`, { scheduledAt: T })); five.push(c); await q(`UPDATE campaigns SET scheduled_at=NOW() - INTERVAL '1 minute' WHERE id=$1`, [c.id]); }
+  const was0 = MAIL.length; let first = null; const hold = {};
+  onMail = async subject => {   // while the first is going: moved by an admin, new words by an admin, changed by staff, new words with a hole
+    if (first) return; first = subject;
+    const [mv, wd, st, hl] = five.filter(c => c.subject !== subject); Object.assign(hold, { mv, wd, st, hl });
+    await put(admin, mv.id, mk("moved NEW", { scheduledAt: T, status: "scheduled" }));
+    await put(admin, wd.id, mk("words NEW", { scheduledAt: T, status: "scheduled" })); await q(`UPDATE campaigns SET scheduled_at=NOW() - INTERVAL '1 minute' WHERE id=$1`, [wd.id]);
+    await put(staff, st.id, mk("staff NEW", { scheduledAt: T, status: "scheduled" })); await q(`UPDATE campaigns SET scheduled_at=NOW() - INTERVAL '1 minute' WHERE id=$1`, [st.id]);
+    await q(`UPDATE campaigns SET email_blocks=$2::jsonb WHERE id=$1`, [hl.id, JSON.stringify(HOLE)]);
+  };
+  await jobs.processScheduledCampaigns(); await wait(150); onMail = null;
+  const went = MAIL.slice(was0).map(m => m.subject).sort();
+  ok("§11 only the first, and the one still due, with its new words", went.join("|") === [first, "words NEW"].sort().join("|"), went);
+  const now11 = {}; for (const k of Object.keys(hold)) now11[k] = (await row(hold[k].id)).status;
+  ok("§11 the moved one is still scheduled, staff's waits, and the unfinished one is a draft", now11.mv === "scheduled" && now11.wd === "sent" && now11.st === "awaiting_approval" && now11.hl === "draft", now11);
+  await goes("§11 the moved one, when its new time comes", hold.mv.id, "ada", "moved NEW");
+
+  // ── §12 ────────────────────────────────────────────────────────────────────
+  console.log("\n§12 the other way into the trash, and out");
+  const take = (tok, id) => api("POST", `/removals/campaign/${id}`, tok, {}), undo = (tok, ...ids) => api("POST", "/removals/undo", tok, { undoIds: ids });
+  const passed = id => q(`UPDATE deleted_records SET row_data = jsonb_set(row_data, '{scheduled_at}', to_jsonb(NOW() - INTERVAL '3 days')) WHERE id=$1`, [id]);
+  const sched = name => post(admin, mk(name, { scheduledAt: T }));
+  for (const [who, tok] of [["staff", staff], ["an admin elsewhere, staff here", staffHere]]) {
+    const c = await sched(`out by ${who}`), one12 = await take(tok, c.id), many = await api("POST", "/removals/campaign", tok, { ids: [c.id] });
+    ok(`§12 ${who} can't take out a scheduled one, alone or in a list`, one12.status === 403 && many.status === 403 && (await row(c.id)).status === "scheduled", [one12.status, many.status]);
+    const gone = await take(admin, c.id), u12 = await undo(tok, (gone.body.undoIds || [])[0]);
+    ok(`§12 nor put back one an admin took out`, gone.status === 200 && u12.status === 403 && !(await row(c.id)), [gone.status, u12.status, u12.body]);
+  }
+  const dr = await post(staff, mk("a draft of theirs")), drOut = await take(staff, dr.id), drBack = await undo(staff, (drOut.body.undoIds || [])[0]);
+  ok("§12 staff take out a draft and put it back, as before", drOut.status === 200 && drBack.status === 200 && drBack.body.sentence === "It is back." && (await row(dr.id)).status === "draft", [drOut.body, drBack.body]);
+  const l12 = await sched("late removal"), lOut = await take(admin, l12.id); await passed((lOut.body.undoIds || [])[0]);
+  const lBack = await undo(admin, (lOut.body.undoIds || [])[0]), l12d = await due(l12.id);
+  ok("§12 after its time it is a draft, it says so, and nobody is mailed", lBack.body.sentence === "Its send time has passed, so it came back as a draft." && l12d.status === "draft" && l12d.n === 0, { said: lBack.body, l12d });
+  const m1 = await sched("m1"), m2 = await sched("m2"), mOut = await api("POST", "/removals/campaign", admin, { ids: [m1.id, m2.id] }); await passed((mOut.body.undoIds || [])[0]);
+  const mBack = await undo(admin, ...(mOut.body.undoIds || [])), left = [(await row(m1.id)).status, (await row(m2.id)).status].sort().join();
+  ok("§12 two together, one late: it says which way they came back", mBack.body.sentence === "All 2 are back. One of them came back as a draft, because its send time has passed." && left === "draft,scheduled", [mBack.body.sentence, left]);
+  const e12 = await sched("early removal"), eOut = await take(adminHere, e12.id), eBack = await undo(adminHere, (eOut.body.undoIds || [])[0]);
+  ok("§12 an admin here, before its time: it is back", eBack.body.sentence === "It is back.", eBack.body);
+  await goes("§12 and as it was", e12.id, "ada", "early removal");
+
+  // ── §13 ────────────────────────────────────────────────────────────────────
+  console.log("\n§13 a new name from Fundraising");
+  const SAYS = frame(words("Hello {{first_name}},", "News of {{campaign}}.")), rename = (tok, id, name) => api("PUT", `/fundraising/campaigns/${id}`, tok, { name });
+  for (const how of ["scheduled", "approved"]) {
+    const make = (n, x) => (how === "approved" ? approved(n, { scheduledAt: T, ...x }) : post(admin, mk(n, { scheduledAt: T, ...x })));
+    const c = await make(`says ${how}`, { emailBlocks: SAYS }), r = await rename(staff, c.id, "Staff's name for it");
+    ok(`§13 ${how}: the name is saved`, r.status === 200 && (await row(c.id)).name === "Staff's name for it", r.status);
+    await waits(`§13 ${how}, where the email says its name, staff's new one`, c.id);
+    const d13 = await make(`silent ${how}`); await rename(staff, d13.id, "Another name");
+    await goes(`§13 ${how}, where it doesn't`, d13.id, "ada", `silent ${how}`);
+  }
+  const a13 = await post(admin, mk("says, by an admin", { scheduledAt: T, emailBlocks: SAYS })); await rename(admin, a13.id, "The admin's name");
+  await goes("§13 an admin's new name needs nobody's yes", a13.id, "ada", "says, by an admin");
+
+  // ── §14 ────────────────────────────────────────────────────────────────────
+  console.log("\n§14 the same people means the same list");
+  for (const [what, seg] of [["a list inside the list", { mode: "manual", donorIds: [[D("ada")]] }], ["the list as one piece of text", { mode: "manual", donorIds: D("ada") }], ["an object in it", { mode: "manual", donorIds: [{ id: D("ada") }] }]]) {
+    const c = await sched(`odd ${what}`); await put(staff, c.id, mk(`odd ${what}`, { scheduledAt: T, status: "scheduled", segment: seg }));
+    ok(`§14 ${what} is a change`, (await row(c.id)).status === "awaiting_approval", (await row(c.id)).status);
+  }
+  await q(`UPDATE campaigns SET status='draft' WHERE org_id=$1 AND status='scheduled'`, [ORG]);
+
   // ── §10 ────────────────────────────────────────────────────────────────────
   console.log("\n§10 one place says scheduled");
   const files = require("child_process").execFileSync("git", ["ls-files", "server", "routes", "shared", "server.js", "worker.js"], { cwd: ROOT, encoding: "utf8" }).split("\n").filter(f => f.endsWith(".js"));
@@ -289,6 +358,8 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   }
   ok("§10 no statement writes 'scheduled' itself", !says.length, says);
   const KNOWN = { "server/outreach/routes.js": 5,   // create, take-template, withdraw, approve, save: each one's status is statusFor's
+    "server/outreach/campaignYes.js": 1,            // a rename from Fundraising, statusFor's too
+    "routes/jobs.js": 1,                            // a scheduled one that failed its check: a draft, or back where it was
     "server/boot/helpers-4.js": 1,                  // the end of a send: sent or failed
     "server/mail/emailCompose.js": 1, "server/reports/reportPeople.js": 1, "server/reports/fundraising.js": 1, "server/donors/giftAttribution.js": 1, "server/give/p2pCampaign.js": 1, "server/give/pages.js": 1, "server/org/data.js": 1 };   // new drafts and fundraising goals
   const seen = asks.reduce((o, f) => ({ ...o, [f]: (o[f] || 0) + 1 }), {});

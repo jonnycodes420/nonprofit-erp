@@ -240,7 +240,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
   `awaiting_approval`, which the scheduler never picks up, with everything kept. A save that changes nothing, or
   only the name, keeps the yes (unless the email says the campaign's name). An admin's own edit needs nobody's yes.
   Admin means admin of the organization being worked in (`isAdminHere`), never of the home one. A campaign put back
-  from the trash after its send time is a draft.
+  from the trash after its send time is a draft. The scheduled send claims each campaign at its own turn, only while
+  still scheduled and due, and sends the row the claim gives back. Taking out or putting back one past its draft is an
+  admin's. Core asks through `server/core/ownRules.js`.
 - **A journey step can start from a template (`draft: "template:<id>"`)**: it writes a review draft, never
   a send. Review and Agent drafts can start from a template the same way.
 - **A video thank-you is a draft, never a send.** Saving one writes a `milestone_drafts` row with a link
