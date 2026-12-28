@@ -65,5 +65,5 @@ export { extractWorkbookFromSheetJS } from "./importShape/workbookSheets.js";
 export { buildWorkbookDonors } from "./importShape/workbookRows.js";
 export {
   IMPORT_PROMISE_FIELDS, importPromisedRefusalsByReason, buildImportPromise, importReceiptValue,
-  buildWorkbookSubmission,
+  buildWorkbookSubmission, isPledgePaymentType,
 } from "./importShape/workbookSubmission.js";

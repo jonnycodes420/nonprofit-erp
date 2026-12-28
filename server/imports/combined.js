@@ -373,6 +373,10 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   const pendingGiftCredit = [];   // BUILD-98 Part 1 — soft credits/tributes/matches, applied after commit
   const recentGiftsToRecord = [];   // LIVE-1 — gifts from the last 30 days, written by recordGift after commit
   let recentQueued = 0;
+  // FIX-138: what this request wrote, by id, for the receipt it reads back after the commit
+  const SAVED = require("../core/importSaved"), names = await import("../../shared/importShape.js");
+  const wroteGifts = { ids: [], pledgePayments: [] }, queued = { ids: [], pledgePayments: [] }, ppOther = { here: 0, waiting: 0 };
+  let marks = { ids: [], notMarked: [] };
   // FIX-37: the run the background work belongs to (an API caller that sent
   // no run id gets one), and the answer to "already thanked?". An import that
   // arrives without an answer gets the same default the preview offers.
@@ -600,7 +604,10 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   }
 
   await PEOPLE.snapshot(onTx, orgId, jobRunId, [...matchedIds]);
-  await PEOPLE.said(onTx, orgId, jobRunId, (req.body.donors || []).map((d, i) => ({ id: indexToId[i], flags: d ? PEOPLE.flagsHeld(d) : [] })).filter(x => matchedIds.has(x.id)));   // a mark the file repeats
+  // FIX-138: a mark the file carries goes on somebody already here too, as routes/sheetImport.js does. Added, never taken off.
+  marks = await SAVED.keepMarks(onTx, orgId, { rows: donors, idOf: i => indexToId[i], matched: matchedIds, names });
+  const notDeceased = new Set(marks.notMarked.map(n => n.row));
+  await PEOPLE.said(onTx, orgId, jobRunId, donors.map((d, i) => ({ id: indexToId[i], flags: d ? PEOPLE.flagsHeld(d).filter(f => f !== "deceased" || !notDeceased.has(i)) : [] })).filter(x => matchedIds.has(x.id)));   // a mark the file repeats
   // BUILD-78 — matched donors: fill-missing merge of the file's custom
   // values (existing keys win; a re-run never claws a record backwards).
   for (const m of matchedCfMerges) {
@@ -679,9 +686,10 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   const existingByExternalId = new Map();
   if (externalIdsInRequest.length) {
     const rows = await queryTx(txc,
-      "SELECT external_id, date, amount FROM gifts WHERE org_id=? AND external_id = ANY(?)",
-      [orgId, externalIdsInRequest]);
-    for (const r of rows) if (!existingByExternalId.has(r.external_id)) existingByExternalId.set(r.external_id, giftIdent(r.date, parseFloat(r.amount)));
+      `SELECT external_id, date, amount, donor_id FROM gifts WHERE org_id=? AND external_id = ANY(?)
+       UNION ALL SELECT gift->>'externalId', gift->>'date', (gift->>'amount')::numeric, gift->>'donorId' FROM import_recent_work WHERE org_id=? AND gift->>'externalId' = ANY(?)`,   // FIX-138: one still in the queue is here too
+      [orgId, externalIdsInRequest, orgId, externalIdsInRequest]);
+    for (const r of rows) if (!existingByExternalId.has(r.external_id)) existingByExternalId.set(r.external_id, { ident: giftIdent(r.date, parseFloat(r.amount)), donorId: r.donor_id });
   }
   const seenExternalIds = new Map(); // within-file external id → the gift it identifies
   const fpCounts = new Map();        // informational twin report, NOT a filter
@@ -733,7 +741,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
       if (seen !== undefined && seen === ident) {
         externalIdDupes++; ledger.skipped("external_id_repeated_in_file", amt); continue;
       }
-      if (seen !== undefined || (onFile !== undefined && onFile !== ident)) {
+      if (seen !== undefined || (onFile !== undefined && onFile.ident !== ident)) {
         // A collision, not a duplicate: keep the money, surrender the id.
         externalIdCollisionCount++;
         externalId = null;
@@ -748,7 +756,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
     // (import-semantics); stored as cash until then, never a payment pointing at nothing (server/db/ddl/types1.js)
     const storedType = PLEDGE_PAYMENT_WORDS.test(String(g.type || "").replace(/[_-]+/g, " ")) ? "cash" : g.type;
     const paymentMethod = valueAs("paymentMethod", String(g.paymentMethod || "").trim().slice(0, 60)) || null;   // the method as it is stored: her saved answer for the file's own spelling, which the type follows too (FIX-130)
-    giftsToInsert.push({ donorId, amount:amt, date, type: storedGiftType(storedType, paymentMethod), campaign:g.campaign||"", notes:g.notes||"", externalId, rowKey,
+    giftsToInsert.push({ pledgePayment: names.isPledgePaymentType(g.type), donorId, amount:amt, date, type: storedGiftType(storedType, paymentMethod), campaign:g.campaign||"", notes:g.notes||"", externalId, rowKey,
       // BUILD-88a A.7 — the fund the gift is restricted to and the method the
       // money arrived by. Both columns were detected by the mapper and then
       // hardcoded to NULL here, which is why every imported gift in every org
@@ -789,7 +797,9 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
 
   // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
   const SGF = require("../connections/sameGiftFile"), txq = (sql, p) => queryTx(txc, sql, p);
+  const before = giftsToInsert.filter(g => g.pledgePayment);
   const asked = await SGF.takeOut(txq, { orgId, importId: runId, gifts: giftsToInsert, day: importToday, ledger });
+  { const kept = new Set(giftsToInsert); ppOther.waiting = before.filter(g => !kept.has(g)).length; }
   const resolvedDonorIds = [...new Set(giftsToInsert.map(g => g.donorId))];
   const existingGiftFps = new Set();
   if (resolvedDonorIds.length) {
@@ -896,9 +906,18 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // ledger as created now; a recent gift recordGift then refuses is moved
   // to "skipped" or "errored" on the receipt, never lost from the count.
   const HG = require("../money/historyGifts");
+  // Already imported on an earlier run: not a loss, still a skip, and still counted, or the equation could never balance on a
+  // deliberate re-import. FIX-138: the same ID, day and amount on SOMEBODY ELSE is not this gift, and the receipt must not say it is.
+  const alreadyHere = g => {
+    externalIdDupes++;
+    const onFile = existingByExternalId.get(g.externalId), theirs = !onFile || onFile.donorId === g.donorId;
+    ledger.skipped(theirs ? "external_id_already_imported" : "external_id_on_someone_else", g.amount);
+    if (theirs && g.pledgePayment) ppOther.here++;
+  };
   for (let i = giftsToInsert.length - 1; i >= 0; i--) {
     const g = giftsToInsert[i];
     if (!HG.isOldHistory(g.date, importToday)) {
+      if (g.externalId && existingByExternalId.has(g.externalId)) { giftsToInsert.splice(i, 1); alreadyHere(g); continue; }   // FIX-138: the job would have dropped it after it was counted as saved
       recentGiftsToRecord.unshift({ ...g, fundId: (g.fund && fundIdByKey.get(fundKey(g.fund))) || null,
                                     campaignId: campaignIdOf(g.campaign), eventId: eventIdOf(g.campaign) });
       giftsToInsert.splice(i, 1);
@@ -1002,13 +1021,10 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
       giftsInserted += keptCount;
       financeSynced += ftCount;
       const keptSet = new Set(keptRows);
+      for (const [gid, g] of rowByGid) if (keptSet.has(g)) { wroteGifts.ids.push(gid); if (g.pledgePayment) wroteGifts.pledgePayments.push(gid); }
       for (const g of batch) {
         if (keptSet.has(g)) { ledger.created(g.amount); continue; }
-        // Refused by the external-ID unique: NOT a loss — this gift was already
-        // imported on an earlier run. Still a skip, and still counted, or the
-        // equation could never balance on a deliberate re-import.
-        externalIdDupes++;
-        ledger.skipped("external_id_already_imported", g.amount);
+        alreadyHere(g);   // refused by the external-ID unique
       }
     } else {
       console.error(`[combined-import] gift batch ${bi}–${bi+batch.length} failed:`, bres.error.message);
@@ -1022,12 +1038,13 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // FIX-37: the recent gifts are written as WORK for the background job, in
   // this same transaction, so a gift the file brought is saved with the file.
   await PEOPLE.snapshot(onTx, orgId, jobRunId, [...affectedDonorIds, ...recentGiftsToRecord.map(g => g.donorId)]);   // FIX-95: a gift can move their stage
-  if (recentGiftsToRecord.length || created || affectedDonorIds.size) {
-    await queueRecentWork((sql, params) => queryTx(txc, sql, params), orgId, jobRunId,
-      recentGiftsToRecord.map(({ credit, ...g }) => ({ ...g, credit: credit || null })),
+  if (recentGiftsToRecord.length || created || affectedDonorIds.size || marks.ids.length) {
+    queued.ids = await queueRecentWork((sql, params) => queryTx(txc, sql, params), orgId, jobRunId,
+      recentGiftsToRecord.map(({ credit, pledgePayment, ...g }) => ({ ...g, credit: credit || null })),
       { actorId: importerId, actorName: importerName, thanks: thanksAnswer,
-        touched: [...new Set([...affectedDonorIds, ...donorsToInsert.map(d => d._id).filter(id => !failedIds.has(id))])] });
+        touched: [...new Set([...affectedDonorIds, ...marks.ids, ...donorsToInsert.map(d => d._id).filter(id => !failedIds.has(id))])] });
     recentQueued = recentGiftsToRecord.length;
+    queued.pledgePayments = queued.ids.filter((_, i) => recentGiftsToRecord[i].pledgePayment);
   }
 
   // NUMBERS-2: before the recompute below, a stated total the file's gifts do
@@ -1075,44 +1092,24 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
 
   // ── BUILD-83 Part 2.1 — THE RECEIPT. The pre-write summary is a promise;
   // this is what the database actually holds, read back over the ids THIS
-  // request inserted (never org-wide totals — an existing org would drown the
+  // request wrote (never org-wide totals — an existing org would drown the
   // comparison). The completion screen puts promise and receipt side by side
   // and goes red on any mismatch: a choice the screen quoted the legend for
   // and then did not apply is data loss of the same class as a 200 on a
   // destroyed gift, and this is what catches it.
   let writtenReadback = null;
   try {
-    const insertedIds = donorsToInsert.map(d => d._id).filter(id => !failedIds.has(id));
-    if (insertedIds.length) {
-      const rb = await query(
-        `SELECT COUNT(*)::int AS donors,
-                COUNT(*) FILTER (WHERE deceased)::int AS deceased,
-                COUNT(*) FILTER (WHERE do_not_contact)::int AS do_not_contact,
-                COUNT(*) FILTER (WHERE do_not_solicit)::int AS do_not_solicit,
-                COUNT(*) FILTER (WHERE do_not_mail)::int AS do_not_mail,
-                COUNT(*) FILTER (WHERE do_not_email)::int AS do_not_email,
-                COUNT(*) FILTER (WHERE deceased OR do_not_contact OR do_not_solicit OR do_not_mail OR do_not_email)::int AS excluded,
-                COUNT(*) FILTER (WHERE imported_sustainer)::int AS sustainers
-           FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL`,
-        [orgId, insertedIds]);
-      const gb = await query(
-        `SELECT COUNT(*)::int AS gifts, COALESCE(SUM(amount),0)::numeric AS cash
-           FROM gifts WHERE org_id=? AND donor_id = ANY(?)`, [orgId, insertedIds]);
-      // BUILD-83 FIX (item 2) — the receipt answers EVERY field the promise
-      // declares (shared/importShape.js IMPORT_PROMISE_FIELDS), and each one is
-      // an aggregate over the ids this request inserted — never a query per row.
-      const pl = await query(
-        `SELECT COUNT(*)::int AS pledges FROM pledges WHERE org_id=? AND donor_id = ANY(?)`, [orgId, insertedIds]);
-      const pp = await query(
-        `SELECT COUNT(*)::int AS c FROM gifts WHERE org_id=? AND donor_id = ANY(?) AND LOWER(COALESCE(type,'')) LIKE '%pledge payment%'`,
-        [orgId, insertedIds]);
-      // Merges and pledge COMMITMENTS are written by /donors/import-semantics,
-      // which reads its own writes back — this route reports only what it wrote.
-      writtenReadback = { ...(rb[0] || {}), gifts: gb[0] ? Number(gb[0].gifts) : 0,
-                          cash: gb[0] ? Math.round(Number(gb[0].cash) * 100) / 100 : 0,
-                          pledgePayments: pp[0] ? Number(pp[0].c) : 0 };
-      void pl;
-    } else writtenReadback = { donors: 0, excluded: 0, gifts: 0, cash: 0, pledgePayments: 0 };
+    // FIX-138: by the file's own rows and the ids this request wrote, never by who was new. A gift from this month may still be
+    // in the queue: both are read in one statement, so a job that runs in between is never counted twice or missed. The folds and
+    // the pledges are written by /donors/import-semantics, which reads its own back.
+    const [gb] = await query(
+      `SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE w.waits)::int AS waits, COUNT(*) FILTER (WHERE w.id = ANY(?))::int AS payments, COALESCE(SUM(w.amount), 0)::numeric AS cash
+         FROM (SELECT id, amount::numeric AS amount, false AS waits FROM gifts WHERE org_id=? AND id = ANY(?)
+               UNION ALL SELECT id, (gift->>'amount')::numeric, true FROM import_recent_work WHERE org_id=? AND id = ANY(?)) w`,
+      [[...wroteGifts.pledgePayments, ...queued.pledgePayments], orgId, wroteGifts.ids, orgId, queued.ids]);
+    writtenReadback = { ...await SAVED.readBack(query, orgId, { rows: donors, idOf: i => (failedIds.has(indexToId[i]) ? null : indexToId[i]), matched: matchedIds, notMarked: marks.notMarked }),
+                        gifts: gb.n, giftsQueued: gb.waits, cash: Math.round(Number(gb.cash) * 100) / 100,
+                        pledgePayments: gb.payments, pledgePaymentsHere: ppOther.here, pledgePaymentsWaiting: ppOther.waiting };
   } catch (e) { console.error("[import] read-back failed:", e.message); writtenReadback = { error: e.message }; }
 
   // LIVE-1 · THE ONE AFTER-CHANGE STEP, once for every person the file

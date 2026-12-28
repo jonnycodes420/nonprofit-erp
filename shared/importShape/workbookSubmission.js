@@ -10,6 +10,10 @@ import {
   extractWorkbookRecurring, reconcileWorkbook, buildWorkbookDonors,
 } from "./workbookRows.js";
 
+// FIX-138: what counts as a pledge payment, by what the file called it. The server counts the saved ones with this too: the gift
+// itself is stored as money that arrived (TYPES-1), so its own type can't say.
+export const isPledgePaymentType = type => /pledge payment/i.test(String(type || ""));
+
 // ── BUILD-83 FIX (item 2) — THE PROMISE, AS A FIELD LIST. ─────────────────
 // Every count and every dollar figure the pre-write screen shows is declared
 // HERE, once, with the query that reads it back after commit. The screen
@@ -37,9 +41,8 @@ export const IMPORT_PROMISE_FIELDS = [
   // reach from what was actually written plus what the screen set aside.
   { key: "giftRowsAccounted", label: "every gift row in the file accounted for",
     from: s => s.reconciliation.workbook.rowsInFile,
-    expect: (s, written) => Number(written.gifts || 0)
-      + s.refusals.filter(r => r.sheet && /gift/i.test(r.sheet)).length
-      + Object.values(s.routed).reduce((n, arr) => n + arr.length, 0) },
+    // FIX-138: the workbook's own refused and routed counts, whatever the gift sheet is called
+    expect: (s, written) => Number(written.gifts || 0) + s.reconciliation.workbook.refused + s.reconciliation.workbook.routed },
 ];
 // Refusals are compared BY REASON, not just in total: a receipt that agrees on
 // the sum while disagreeing on why is not agreement.
@@ -257,7 +260,7 @@ export function buildWorkbookSubmission(roled = [], opts = {}) {
   // …counted AFTER the link, because an orphaned pledge payment never lands and
   // a promise must state what the database will hold (the receipt caught this:
   // "shown 216 · written 210" — six were orphans refused at the join).
-  const pledgePaymentCount = linked.gifts.filter(g => /pledge payment/i.test(String(g.type || ""))).length;
+  const pledgePaymentCount = linked.gifts.filter(g => isPledgePaymentType(g.type)).length;
   const orphanSet = new Set(linked.refusedOrphans.map(o => `${o.sheet}|${o.line}`));
   const reconciliation = reconcileWorkbook(builds.map(b => {
     // orphaned rows are refusals of THIS sheet for the per-sheet equation
