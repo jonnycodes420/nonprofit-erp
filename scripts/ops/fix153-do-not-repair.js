@@ -20,13 +20,13 @@
 "use strict";
 const { Pool } = require("pg");
 const { dbHost } = require("../lib/dbHost");
+const { LIVE } = require("../../shared/numbers/money");
 const { FLAG_COLUMNS, COMM_WORDS } = require("../../server/imports/personMarks");
 
 const WHO = "system:fix153-repair", WHO_NAME = "Steward (FIX-153 repair)";
 const COLUMN = Object.fromEntries(FLAG_COLUMNS.filter(([k]) => /^doNot/.test(k)));   // doNotSolicit -> do_not_solicit, and the other four
 const C_LINE = 'People whose cell said "DNC" or "Do not contact" can\'t be listed. Import that file again, and read the preview first. It adds the marks to the people it finds in Steward.';
 const ORGS = `o.id NOT IN ('org_creo', 'org_b72demo') AND COALESCE(o.org_kind, '') <> 'demo' AND ($1::text IS NULL OR o.id = $1)`;
-const LIVE = "d.deleted_at IS NULL AND d.erased_at IS NULL";
 
 // Everybody Do not contact with at least one import line that says why. `set_later`: the mark was put on again after the last line.
 const A_SQL = `
@@ -38,7 +38,7 @@ const A_SQL = `
          EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id = d.org_id AND m.kept_id = d.id AND m.undone_at IS NULL
                    AND (m.kept_before ->> 'do_not_contact' = 'true' OR m.merged_before ->> 'do_not_contact' = 'true')) AS merged
     FROM donors d JOIN orgs o ON o.id = d.org_id JOIN lines l ON l.org_id = d.org_id AND l.donor_id = d.id
-   WHERE ${ORGS} AND ${LIVE} AND d.do_not_contact AND NOT COALESCE(d.do_not_solicit, false) ORDER BY d.org_id, d.id`;
+   WHERE ${ORGS} AND ${LIVE("d")} AND d.do_not_contact AND NOT COALESCE(d.do_not_solicit, false) ORDER BY d.org_id, d.id`;
 
 const B_FIELDS = `SELECT f.org_id, f.key, f.label FROM custom_field_defs f JOIN orgs o ON o.id = f.org_id
    WHERE ${ORGS} AND f.entity = 'donor' AND f.created_source LIKE 'import:%' ORDER BY f.org_id, f.key`;
@@ -47,7 +47,7 @@ const B_SQL = `
   SELECT d.id, d.custom_fields ->> $2 AS cell, ${Object.values(COLUMN).map(c => `COALESCE(d.${c}, false) AS ${c}`).join(", ")},
          ARRAY(SELECT DISTINCT k FROM person_changes p, UNNEST($3::text[]) k
                 WHERE p.org_id = d.org_id AND p.donor_id = d.id AND p.before ->> k = 'true' AND p.after ? k AND COALESCE(p.after ->> k, 'false') <> 'true') AS taken_off
-    FROM donors d WHERE d.org_id = $1 AND ${LIVE} AND COALESCE(d.custom_fields ->> $2, '') <> '' ORDER BY d.id`;
+    FROM donors d WHERE d.org_id = $1 AND ${LIVE("d")} AND COALESCE(d.custom_fields ->> $2, '') <> '' ORDER BY d.id`;
 
 async function plan(c, org) {
   const { doNotHeader, marksNamed, readDoNot } = await import("../../shared/doNotWords.js");
