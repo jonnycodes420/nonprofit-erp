@@ -363,10 +363,17 @@ the morning email unless the person turned on its own reminder, so no step goes 
   an opted-out pref reserves nothing.** (BUILD-36)
 - **The bell rings for money, and sends nothing (FIX-77).** A gift of the org's Calls to make size or more (not from a
   file, not an old history read), a refund, a declined monthly card, an import finished and an import undone are each a
-  line in the bell that opens its record (`server/core/bell.js`, gifts read in `shared/numbers/bellMoney.js`). The lines
+  line in the bell that opens its record (`server/core/bell.js`, gifts read in `shared/numbers/bellMoney.js`). "Old history" is a
+  row a system path or a connection wrote, dated more than 30 days before; a gift a person types in late always shows
+  (FIX-118). The lines
   are read off their own rows each time, never stored, so an undone or erased row leaves the bell with it. Each person turns
   each kind off in Settings > Notifications (`users.bell_prefs`, a kind not named is on). A big import keeps its FIX-71
   job line and gets no second one. Someone who sees only their own people sees only their people's money and no imports.
+- **The bell's number is what waits plus what is new since she last opened it (FIX-118).** It is counted on the server from the
+  very lines the panel draws, so it never counts one she can't see. Her own doing is listed and not counted, except a large
+  import or undo. Opening the panel posts the newest line's time (`POST /me/bell-seen`, `bell_seen_at`, one per organization, never
+  back); the read stays a GET that changes nothing. Each kind has its own 40 and its own failure: one busy or broken kind
+  never hides another.
 - **Pass every org or person name entering mail through `displayNameCase`; donor mail names the org via
   `donorFacingOrgName`.** (BUILD-35, BUILD-58)
 - **Build every emailed link from `publicAppUrl()`; server.js never reads `FRONTEND_URL` or a request host.**
