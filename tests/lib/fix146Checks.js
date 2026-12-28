@@ -95,9 +95,9 @@ async function run({ ORG, OTHER, tok, person, row, merge, undo, toTrash, twins, 
   let refused; try { refused = await press(half.email); } finally { await q("DROP TRIGGER fix146_refuse ON donors"); await q("DROP FUNCTION fix146_refuse()"); }
   ok("if the mark can't be saved, nothing is, and the page doesn't say they are unsubscribed", refused.status >= 500 && !/You're unsubscribed/.test(refused.page) && !(await q("SELECT 1 FROM email_suppressions WHERE email=$1", [half.email])).length, { status: refused.status });
 
+  const gift = mustOk(await api("POST", `/donors/${a.id}/gifts`, tok, { amount: 40, date: "2026-12-20", type: "one-time", payment_method: "check" }), "gift").body;
   await q("UPDATE orgs SET receipts_enabled=true WHERE id=$1", [ORG]);
-  await q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_146',$1,$2,40,'2026-12-20','check','u_fix137','Test Admin')", [ORG, a.id]);
-  const from = MAIL.length, rec = await api("POST", "/gifts/g_146/receipt", tok, {});
+  const from = MAIL.length, rec = await api("POST", `/gifts/${(gift.gift || gift).id}/receipt`, tok, {});
   for (let i = 0; i < 40 && MAIL.length === from; i++) await new Promise(z => setTimeout(z, 50));
   ok("a receipt still goes to them", rec.status === 201 && MAIL.slice(from).some(m => m.includes(a.email)), { status: rec.status, body: rec.body && rec.body.error });
 
