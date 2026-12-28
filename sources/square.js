@@ -40,7 +40,7 @@
 // because it is the cheapest way to take a gift. That is worth remembering
 // when deciding what to recommend to them.
 
-const { firstOf, toCents, toCivilDate, dropNotice, listSkip } = require("./field.js");
+const { firstOf, toCents, toCivilDate, dropNotice, readPageOf, instantOf, listOf } = require("./field.js");
 const { attachPeople } = require("./people.js");   // CONNECT-5: the customer read below, shared by every adapter
 
 const LOCATIONS_STEP = { step: "locations", label: "Choose which locations take donations",
@@ -123,7 +123,7 @@ function mapPayment(p, { config } = {}) {
   let status = "completed";
   if (FAILED.includes(raw)) status = "failed";
   else if (PENDING.includes(raw)) return { drop: "pending", id };
-  else if (!COMPLETED.includes(raw) && raw) return { drop: "pending", id };
+  else if (!COMPLETED.includes(raw) && raw) return { drop: "unknown_status", id };   // FIX-113: it said "pending" of a status nobody knew
 
   const refundedCents = toCents(firstOf(p, FIELD_MAP.refunded), { unit: "cents" });
   if (refundedCents != null && refundedCents >= cents) status = "refunded";
@@ -154,9 +154,18 @@ function mapPayment(p, { config } = {}) {
       // read from the gifts, never claimed as a subscription record.
       recurringRef: null,
       status,
+      locationId: String(firstOf(p, FIELD_MAP.locationId) ?? "") || null,   // FIX-113: where one a look back found was taken
       memo: String(firstOf(p, FIELD_MAP.memo) ?? "").trim(),
     },
   };
+}
+
+// FIX-113: what can still be said about a payment that isn't a gift yet, and where it was taken.
+function factsOf(p) {
+  const raw = String(firstOf(p, FIELD_MAP.status) ?? "").toUpperCase(), when = firstOf(p, FIELD_MAP.occurredAt), cents = toCents(firstOf(p, FIELD_MAP.amount), { unit: "cents" });
+  return { on: toCivilDate(when), at: instantOf(when), cents: cents > 0 ? cents : null, over: FAILED.includes(raw), locationId: String(firstOf(p, FIELD_MAP.locationId) ?? "") || null,
+    name: String([firstOf(p, FIELD_MAP.donorFirst), firstOf(p, FIELD_MAP.donorLast)].filter(Boolean).join(" ") || firstOf(p, FIELD_MAP.donorName) || "").trim(),
+    method: String(firstOf(p, FIELD_MAP.sourceType) ?? "").toUpperCase() === "BANK_ACCOUNT" ? "bank" : null };
 }
 
 async function get(http, url, token) {
@@ -180,7 +189,9 @@ async function get(http, url, token) {
   return res.body || {};
 }
 
-const items = (body) => Array.isArray(body?.payments) ? body.payments : [];
+// Square leaves a list with nothing in it out of its answer, so an answer with nothing else in it is an empty one.
+const noneIn = body => Object.keys(body).every(k => k === "cursor" || k === "errors");
+const items = body => listOf(body, ["payments"], "Square", { blank: noneIn });
 const nextCursor = (body) => {
   const c = body?.cursor;
   return c && String(c).trim() ? String(c) : null;
@@ -236,12 +247,8 @@ async function fetchRows({ credentials, since, cursor, http, today, backfill, co
   const named = await attachCustomers(passing.filter(x => !x.refused).map(x => x.p), { base, token, http });
   const list = [...named, ...passing.filter(x => x.refused).map(x => x.p)];
 
-  const rows = [], drops = {}, skipped = [];
-  for (const p of list) {
-    const out = mapPayment(p, { config });
-    if (out.drop) { drops[out.drop] = (drops[out.drop] || 0) + 1; listSkip(skipped, out); continue; }
-    rows.push(out.row);
-  }
+  const page = readPageOf(), { drops } = page;
+  for (const p of list) page.add(mapPayment(p, { config }), () => factsOf(p));
 
   const notices = [];
   // THE LOUD ONE. A Square account with no gate set imports nothing, and the
@@ -262,7 +269,7 @@ async function fetchRows({ credentials, since, cursor, http, today, backfill, co
 
   const more = nextCursor(body);
   const next = more ? `${locations[at]}~${more}` : at + 1 < locations.length ? `${locations[at + 1]}~` : null;
-  return { rows, cursor: next, done: !next, notices, skipped };
+  return { ...page, cursor: next, done: !next, notices };
 }
 
 // CONNECT-5 · WHAT WAS GIVEN BACK SINCE, whatever day the payment was. /payments is read by the day of the payment, so
@@ -276,7 +283,7 @@ async function fetchRefunds({ credentials, since, cursor, http, backfill = false
   if (locations[at]) params.set("location_id", locations[at]);
   if (cut >= 0 && String(cursor).slice(cut + 1)) params.set("cursor", String(cursor).slice(cut + 1));
   const body = await get(http, `${base}/refunds?${params}`, token);
-  const refunds = (Array.isArray(body?.refunds) ? body.refunds : []).filter(r => r && r.id && r.payment_id && String(r.status || "COMPLETED").toUpperCase() === "COMPLETED")
+  const refunds = listOf(body, ["refunds"], "Square", { blank: noneIn }).filter(r => r && r.id && r.payment_id && String(r.status || "COMPLETED").toUpperCase() === "COMPLETED")
     .map(r => ({ paymentId: String(r.payment_id), refundId: String(r.id), amountCents: toCents(r.amount_money, { unit: "cents" }), occurredOn: toCivilDate(r.created_at) }));
   const more = nextCursor(body);
   const next = more ? `${locations[at]}~${more}` : at + 1 < locations.length ? `${locations[at + 1]}~` : null;

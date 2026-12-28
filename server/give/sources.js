@@ -280,6 +280,15 @@ app.get("/connections/:id/removed-gifts", requireAuth, wrap(async (req, res) => 
   res.json(await CG.removedGiftRows(query, orgId, ids));
 }));
 
+// FIX-113: and the payments a card says it is waiting for, with the ones that never came in.
+app.get("/connections/:id/waiting", requireAuth, wrap(async (req, res) => {
+  const orgId = req.user.orgId, W = require("../connections/waiting");
+  const all = await query("SELECT id, provider, status, config FROM giving_sources WHERE org_id=?", [orgId]);
+  const mine = req.params.id === "own_stripe" ? all.filter(s => s.provider === "stripe" && s.status !== "disconnected") : all.filter(s => s.id === req.params.id);
+  if (!mine.length) return res.status(404).json({ error: "Not found" });
+  res.json(await W.listOf(query, orgId, mine));
+}));
+
 // FIX-9 Part A.5 — the SALES behind a register's figure. Every number opens,
 // and a POS card's number is its takings, so this is what opens.
 app.get("/connections/:id/sales", requireAuth, wrap(async (req, res) => {
@@ -403,6 +412,8 @@ app.get("/giving-sources", requireAuth, wrap(async (req, res) => {
        FROM giving_sources s
        LEFT JOIN fin_funds f ON f.id = s.default_fund_id AND f.org_id = s.org_id
       WHERE s.org_id = ? ORDER BY s.created_at ASC`, [req.user.orgId]);
+  const WAITING = require("../connections/waiting"), waiting = await WAITING.rowsOf(query, req.user.orgId, rows);
+  const waits = r => (w => (w.found ? { count: w.found, cents: w.foundCents, sentence: w.foundWords } : null))(WAITING.waitWords(waiting.filter(x => x.sourceId === r.id), r.display_name));
   const weekWhy = await require("../connections/weekWhy").weekWhys(query, req.user.orgId, rows);   // HONEST-3 item 3
   res.json({
     sources: rows.map(r => ({
@@ -429,6 +440,7 @@ app.get("/giving-sources", requireAuth, wrap(async (req, res) => {
       lastRun: lastRunOf(r.last_run_id),
       // SQUARE-1: some of its history has not been read, and whether somebody already pressed Import.
       firstRead: (f => ({ needed: f.needed, importing: f.approved }))(FIRST_READ.firstReadOf(r)),
+      found: waits(r),   // FIX-113: payments a look back found, waiting for Import
       needsFund: r.default_fund_id ? [] : (askBySource.get(r.id) || []),
     })),
     // BUILD-92 B2 — what this organisation told us it also uses. No adapter,
@@ -835,10 +847,12 @@ app.post("/giving-sources/:id/import", requireAuth, requireAdmin, checkWriteAcce
   if (state.needed) await run(`UPDATE giving_sources SET config = COALESCE(config, '{}'::jsonb) || ?::jsonb, updated_at=NOW() WHERE id=? AND org_id=?`,
     [JSON.stringify({ importApproved: { locations: state.pending, by: who.id, byName: who.name, at: new Date().toISOString(), ...(match ? { match } : {}) } }), s.id, orgId]);
   const opts = { reason: "manual", actor: who, today: testMode() ? req.body?.today || null : null };
+  // FIX-113: nothing left of the first read, but a look back found payments that never came in: those, and only those.
+  if (!state.needed && (await require("../connections/waiting").rowsOf(query, orgId, [s])).some(r => r.state === "found")) Object.assign(opts, { found: true, match });
   const work = (async () => {
     const first = await syncSource(orgId, s.id, opts);
     // A location read on its own: now the ordinary check, for the ones that were already being read.
-    if (first.ok && state.read && state.read.length) await syncSource(orgId, s.id, opts);
+    if (first.ok && !opts.found && state.read && state.read.length) await syncSource(orgId, s.id, opts);
     // CONNECT-5: a source somebody just watched come in is checked now, not tonight. Until then its card said Moving
     // while the header counted it as needing someone ("not checked yet").
     if (first.ok) await require("../connections/checks").checkOrg({ query, run, orgTz, orgToday, orgTime }, orgId).catch(e => console.error("[connection-checks]", orgId, e.message));
