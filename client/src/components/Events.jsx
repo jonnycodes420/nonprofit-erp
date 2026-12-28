@@ -25,6 +25,8 @@ import { useLive } from "../lib/liveRead";   // STALE-1, FRESH-2   // COUNTS-1: 
 import RecordGiftDialog from "./gifts/RecordGiftDialog";   // GIFTS-1: a gift for this event, from its page
 import { eventStatus, eventTab } from "../../../shared/eventStatus.js";
 import { eventEditForm } from "../lib/eventEditForm.js";
+import { changes } from "../lib/eventChanges.js";   // FIX-168
+import EventNotes from "./events/EventNotes";
 import { EventCardFigure, EventGoalInput } from "./events/EventCardFigure";   // HONEST-11: no rows, no button; New event's goal   // WALKB-2: the dialog opens with the date
 import EventRemoveButton, { AttendeeLabel } from "./events/EventRemoveButton.jsx";   // WALKB-2
 import { orgTodayCivil } from "../lib/orgToday";   // MOPUP-1: the org's day
@@ -1382,9 +1384,6 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
   const [loading, setLoading] = useState(true);
   const [editingStatus, setEditingStatus] = useState(null);
   const [savingAtt, setSavingAtt] = useState(null);
-  const [notes, setNotes] = useState("");
-  const [notesSaving, setNotesSaving] = useState(false);
-  const [notesSaved, setNotesSaved] = useState(false);
   const [donorSearch, setDonorSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [addingDonors, setAddingDonors] = useState(false);
@@ -1394,6 +1393,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
   const [showFollowUp, setShowFollowUp] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState({});
+  const [editOpened, setEditOpened] = useState({});   // FIX-168: the form as it opened
   const [editSaving, setEditSaving] = useState(false);
   // EVENTS-1 — the rows behind a report figure, opened over the detail.
   const [detailRows, setDetailRows] = useState(null);
@@ -1401,7 +1401,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
 
   // FLOWS-8/FLOWS-10 (W-1112-Volunteers-01X): the newest read wins and an older one landing last never puts the
   // old guest list back (lib/eventRows.js useLatestLoad); while it is on its way the header says "Updating…".
-  const [reload, reading, setReading] = useLatestLoad(() => apiFetch(`/events/${eventId}`), d => { if (d) { setEvent(d); setNotes(d.notes || ""); } setLoading(false); });
+  const [reload, reading, setReading] = useLatestLoad(() => apiFetch(`/events/${eventId}`), d => { if (d) setEvent(d); setLoading(false); });
 
   const rowsRev = useEventRowsRev(eventId);
   useEffect(() => { reload(); }, [eventId, rowsRev]);
@@ -1424,19 +1424,6 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
     setSavingAtt(null);
   };
 
-
-  const saveNotes = async () => {
-    setNotesSaving(true);
-    try {
-      await apiFetch(`/events/${eventId}`, {
-        method: "PUT",
-        body: JSON.stringify({ ...event, notes, eventType: event.event_type }),
-      });
-      setNotesSaved(true);
-      setTimeout(() => setNotesSaved(false), 2000);
-    } catch { }
-    setNotesSaving(false);
-  };
 
   const addFromDirectory = async () => {
     if (!selectedIds.size) return;
@@ -1465,10 +1452,13 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
   };
 
   const saveEdit = async () => {
-    if (!amountsOk(editForm.cost, editForm.revenue, editForm.goalAmount)) return; setEditSaving(true);
+    if (!amountsOk(editForm.cost, editForm.revenue, editForm.goalAmount)) return;
+    const send = changes(editForm, editOpened);   // FIX-168: only what she changed since she opened it
+    if (!send) { setEditing(false); return; }
+    setEditSaving(true);
     try {
       const updated = await apiFetch(`/events/${eventId}`, {
-        method: "PUT", body: JSON.stringify(editForm),
+        method: "PUT", body: JSON.stringify(send),
       });
       setEvent(ev => ({ ...ev, ...updated }));
       setEditing(false);
@@ -1538,7 +1528,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
           <button data-testid="ev-record-gift" onClick={() => setGiftFor({ person: null })}
             style={{ background: T.bgElevated, border: "1px solid "+T.green650, borderRadius: 8, padding: "7px 14px", color: T.inkInverse, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Record a gift</button>
           <LettersButton eventId={event.id} testid="ev-letters" style={{ background: T.bgElevated, border: "1px solid "+T.green650, borderRadius: 8, padding: "7px 14px", color: T.inkInverse, fontSize: 12, fontWeight: 600, cursor: "pointer" }} />
-          <button data-testid="ev-edit" onClick={() => { setEditing(true); setEditForm(eventEditForm(event)); }}
+          <button data-testid="ev-edit" onClick={() => { const f = eventEditForm(event); setEditing(true); setEditForm(f); setEditOpened(f); }}
             style={{ background: T.bgElevated, border: "1px solid "+T.green650, borderRadius: 8, padding: "7px 14px", color: T.inkInverse, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
             Edit event
           </button>
@@ -1566,7 +1556,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
             <EventSeating eventId={eventId} />
             <EventVolunteerTeam eventId={eventId} initial={event.volunteerTeam || null} />
             <EventKiosk eventId={eventId} />
-            <EventPageEditor eventId={eventId} event={event} />
+            <EventPageEditor eventId={eventId} event={event} onClosed={reload} />
             <div style={{ marginTop: 14 }}><EventTicketTypes eventId={eventId} initial={event.levels} paymentsConnected={event.payments_connected} onChanged={() => eventRowsChanged(eventId)} /></div>
             <EventAuction eventId={eventId} />
           </div>
@@ -1606,20 +1596,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
             );
           })()}
 
-          {/* Notes */}
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "rgba(240,237,230,0.7)", marginBottom: 8 }}>
-              Notes {notesSaved && <span style={{ color: T.greenText, fontSize: 10, fontWeight: 600, marginLeft: 6 }}>Saved ✓</span>}
-            </div>
-            <textarea
-              value={notes}
-              onChange={e => setNotes(e.target.value)}
-              onBlur={saveNotes}
-              rows={4}
-              placeholder="Event notes, debrief, next steps…"
-              style={{ ...INP_DARK, resize: "vertical", lineHeight: 1.6 }}
-            />
-          </div>
+          <EventNotes key={event.id} eventId={event.id} notes={event.notes} onSaved={e => setEvent(ev => ({ ...ev, ...e }))} style={INP_DARK} />
 
           {/* Attendee table */}
           <div>
