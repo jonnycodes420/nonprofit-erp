@@ -210,6 +210,8 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   changed statement each go red. `readSource` reads the pieces of `routes/crm.js` in crm.js's own order
   (`splitOrder.json` "routes/crm.js"), wherever they now live, so a suite that reads server.js's source sees
   the text it always did.
+  In CI the ref is the main the run was built on (the merge commit's first parent), never the newest main:
+  a later merge would otherwise turn runs already waiting red (#977, 28 Dec).
 
 - **A race is replayed, not waited for.** `raceHold.at(name)` (`server/shared/raceHold.js`, TEST_MODE
   only) stops a write at a named point; the suite holds `test-hold:<name>` from its own session

@@ -659,15 +659,16 @@ jobs:
       # middleware chain, line for line, and two routes that can answer the
       # same request still in the same order. It prints the diff on every PR;
       # on a move-only build (a branch named split-*) the diff must be empty.
+      # Main here is the main this run was built on: GITHUB_SHA is the PR merged into it, so its first parent. Against
+      # the newest main, one merge (#977, 28 Dec) turned every run already waiting red for a change that was not its own.
       - name: Route diff against main
         if: matrix.shard == 1 && github.event_name == 'pull_request'
         # REDTEAM-1: expressions reach the shell through env, never pasted in.
         env:
-          BASE_REF: ${{ github.base_ref }}
           STRICT_FLAG: ${{ startsWith(github.head_ref, 'split-') && '--strict' || '' }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_REF"
-          node scripts/ci/route-diff.js --against FETCH_HEAD $STRICT_FLAG
+          git fetch --no-tags --depth=2 origin "$GITHUB_SHA"
+          node scripts/ci/route-diff.js --against "$GITHUB_SHA^1" $STRICT_FLAG
 
       # ── Playwright + Chromium + WebKit, and their system packages, cached ──
       # Pinned to the same version Jonathan's ~/steward-qa runs, so a suite
