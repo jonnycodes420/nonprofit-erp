@@ -24,10 +24,11 @@ const PAGE_NAME = [`${GIVE_WORD}(?:[-_]?(?:now|today|online|here|page|form|month
   "make[-_](?:a|your)[-_](?:[a-z]+[-_])?(?:gift|donation|contribution|pledge)", "(?:make-a|your|send-a)-(?:gift|donation)", "support[-_]?us", "support[-_]our[-_]work", "donor[-_]form"].join("|");
 // The page's own name says it: a part of the path, an anchor, or ?donate=1.
 const GIVE_PATH = new RegExp(`[/#](?:${PAGE_NAME})(?:[.](?:html?|php|aspx?))?(?=[/?#]|$)|[?&](?:donate|donation|give)=(?!0|false|no)`, "i");
-const GIVE_HOST = new RegExp("^(?:give|giving|donate|donations?)[.]|(?:^|[.])(?:" + ["paypal.me", "donorbox.org", "givebutter.com", "gofundme.com", "gofund.me", "every.org", "zeffy.com", "classy.org", "actblue.com",
+const GIVE_SITES = new Set(["paypal.me", "donorbox.org", "givebutter.com", "gofundme.com", "gofund.me", "every.org", "zeffy.com", "classy.org", "actblue.com",
   "justgiving.com", "givelively.org", "networkforgood.com", "networkforgood.org", "mightycause.com", "venmo.com", "cash.app", "donate.stripe.com", "buy.stripe.com", "pledge.to", "donorperfect.net", "bloomerang.co",
   "qgiv.com", "kindful.com", "lglforms.com", "etapestry.com", "givesmart.com", "betterworld.org", "givecloud.co", "funraise.org", "fundraiseup.com", "donately.com", "harnessgiving.org", "pushpay.com", "tithe.ly",
-  "salsalabs.org"].map(h => h.replace(/[.]/g, "[.]")).join("|") + ")$", "i");
+  "salsalabs.org"]);
+const onGiveSite = host => /^(?:give|giving|donate|donations?)[.]/i.test(host) || host.toLowerCase().split(".").some((x, i, all) => GIVE_SITES.has(all.slice(i).join(".")));
 const PAYPAL_GIVE = /^[/](?:ncp[/]payment|fundraiser|paypalme|donate)(?=[/?#]|$)|[?&]hosted_button_id=/i;
 const OWN_HOST = /(?:^|[.])stewardapp[.]dev$|[.]up[.]railway[.]app$|^localhost$/i;   // a giving form framed on her own site: /embed
 const GIVE_FIELD = /\{\{\s*give_link\s*\}\}/i;
@@ -37,7 +38,7 @@ export function isGivingLink(url) {
   const m = /^(?:https?:)?(?:[/][/])?([^/?#\s]+)([^\s]*)$/i.exec(u);
   if (!m) return false;
   const host = m[1].replace(/^www[.]/i, "").replace(/:\d+$/, ""), rest = m[2];
-  return GIVE_HOST.test(host) || GIVE_PATH.test(rest) || PAYPAL_GIVE.test(rest) && /(?:^|[.])paypal[.]com$/i.test(host) || (OWN_HOST.test(host) && /^[/]embed(?=[/?#]|$)/i.test(rest));
+  return onGiveSite(host) || GIVE_PATH.test(rest) || PAYPAL_GIVE.test(rest) && /(?:^|[.])paypal[.]com$/i.test(host) || (OWN_HOST.test(host) && /^[/]embed(?=[/?#]|$)/i.test(rest));
 }
 const LINK_IN_WORDS = /(?:https?:\/\/|www\.)[^\s"'<>)\]]+|\b[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,6}\/[^\s"'<>)\]]*|\b(?:paypal\.me|cash\.app)\b[^\s"'<>)\]]*/gi;
 
