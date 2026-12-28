@@ -18,7 +18,7 @@ server that stopped in between left a gift Finance never heard of, and a ledger 
    between lost the line for good, because Stripe's second message finds the gift and stops. It now also keeps to the
    organization's posting setting: one that turned posting off gets no line. It used to get one.
 
-**Proven able to fail** (`tests/fix97-gift-finishes.test.js`, 33 checks). On main's code 22 were red: nine lines missing
+**Proven able to fail** (`tests/fix97-gift-finishes.test.js`, 34 checks). On main's code 22 were red: nine lines missing
 after a stop (section 1), the line refused once, the owed note and the open transaction (2), the owed notes (3), the lines
 after a lost connection (4), and both checks of a dispute won back (5). With parts of the new code taken out: never saving again
 without the line, 9 red. Saving again after any error, 1 red (4). No savepoint, 1 red (2). The owed line not written, 5 red.

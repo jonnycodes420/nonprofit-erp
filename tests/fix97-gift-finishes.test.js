@@ -218,6 +218,13 @@ async function refuse(donorId, times, table = "fin_transactions") {
   const ten = await donor("Ten Tess");
   const all = await Promise.all(Array.from({ length: 10 }, () => post(BASE, `/donors/${ten}/gifts`, tok, { amount: 41, date: TODAY, idempotencyKey: `f97-${RUN}-ten` })));
   ok("§6 the same Save ten times at once: one gift and one line of each", all.filter(x => x.status === 201).length === 1 && is(await kept(ten), 1, 1, 1), { st: all.map(x => x.status), k: await kept(ten) });
+
+  // The queue takes an interrupted gift's event a minute after the save, and brings the person's totals up to date. That
+  // minute is made to have passed, so the suite leaves nobody whose stored total disagrees with their gifts.
+  await q("UPDATE events_outbox SET created_at = created_at - INTERVAL '5 minutes' WHERE org_id=$1 AND relayed_at IS NULL", [ORG]);
+  const behind = () => q(`SELECT d.name FROM donors d LEFT JOIN gifts g ON g.donor_id = d.id WHERE d.org_id=$1 GROUP BY d.id HAVING d.total_giving <> COALESCE(SUM(g.amount), 0) OR d.gift_count <> COUNT(g.id)`, [ORG]);
+  await waitFor(async () => (await behind()).length === 0, { timeout: 60000, interval: 100 });
+  ok("the queue brings every interrupted person's totals up to date", (await behind()).length === 0, await behind());
 })().catch(e => ok("the suite ran to its end", false, e.stack)).finally(async () => {
   for (const c of children) if (c.exitCode === null) c.kill("SIGKILL");
   await closeDb();
