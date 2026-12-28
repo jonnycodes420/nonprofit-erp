@@ -458,7 +458,7 @@ if (!backgroundTicksDisabled()) {
 const MAILBOX_SYNC_INTERVAL_MS = Number(process.env.MAILBOX_TICK_MS) > 0 && process.env.TEST_MODE === "1" ? Number(process.env.MAILBOX_TICK_MS) : 5 * 60 * 1000;
 const MAILBOX_SYNC_PARALLEL = 4;
 const MP = require("../server/mail/mailboxPush");
-const MA = require("../server/mail/mailboxAccess");   // FIX-186: nothing is read for somebody who has left the team
+const MA = require("../server/core/mailboxDoors");   // FIX-186: nothing is read for somebody who has left the team
 // A TEST_MODE tick can be held to one org, so push1-instant never reads
 // another suite's leftover connections in a shared shard database.
 const tickOrg = () => (process.env.TEST_MODE === "1" && process.env.MAILBOX_TICK_ORG) || null;

@@ -77,7 +77,7 @@ async function removeMembership({ query, run, orgId, userId, by }) {
     `UPDATE org_memberships SET revoked_at = NOW() WHERE org_id = ? AND user_id = ? AND revoked_at IS NULL RETURNING role`, [orgId, userId]);
   if (!done.length) return null;
   await require("../auth/twoFactor").revokeSessions("user_id=? AND org_id=?", [userId, orgId], by).catch(() => {});
-  const mailboxLine = await require("../mail/mailboxAccess").closeRemoved({ query }, { userId, orgId });   // FIX-186
+  const mailboxLine = await require("../core/mailboxDoors").closeRemoved({ query }, { userId, orgId });   // FIX-186
   await run("UPDATE donors SET assigned_to=NULL, assigned_to_name=NULL WHERE org_id=? AND assigned_to=?", [orgId, userId]);
   return { ...done[0], mailboxLine };
 }

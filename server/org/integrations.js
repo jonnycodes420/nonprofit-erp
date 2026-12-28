@@ -784,7 +784,7 @@ app.post("/gmail/sync", requireAuth, wrap(async (req, res) => {
 }));
 
 app.delete("/gmail/disconnect", requireAuth, wrap(async (req, res) => {
-  const closed = await require("../mail/mailboxAccess").closeOwn({ query }, { orgId: req.user.orgId, userId: req.user.userId, provider: "google" });
+  const closed = await require("../core/mailboxDoors").closeOwn({ query }, { orgId: req.user.orgId, userId: req.user.userId, provider: "google" });
   if (!closed.length) return res.status(404).json({ error: "No Gmail connection found" });
   res.json({ ok: true,
     sentence: "Disconnected. Steward will not read anything else from that mailbox, and the conversations already logged are still on the records." });

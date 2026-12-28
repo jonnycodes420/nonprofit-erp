@@ -984,7 +984,7 @@ app.delete("/users/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   // TTL, same as a password reset).
   await run("UPDATE users SET deactivated_at=NOW(), sessions_valid_after=NOW() WHERE id=? AND org_id=?", [target.id, orgId]);
   await require("../auth/twoFactor").revokeSessions("user_id=?", [target.id], req.user.userId).catch(() => {});   // SEC-1
-  const mailboxLine = await require("../mail/mailboxAccess").closeRemoved({ query }, { userId: target.id, orgId });   // FIX-186
+  const mailboxLine = await require("../core/mailboxDoors").closeRemoved({ query }, { userId: target.id, orgId });   // FIX-186
   req.audit.action("removed from the team"); req.audit.after({ removed: true });
   if (mailboxLine) req.audit.summary(mailboxLine);
   // Release operational attachments — assignment is portfolio/board membership

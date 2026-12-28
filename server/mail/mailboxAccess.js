@@ -2,18 +2,16 @@
 //
 // The consent behind a connected mailbox is one person's, and only they can pause or disconnect it. So
 // the connection lasts as long as they can sign in to the organization it is in, and not a read longer.
-// ON_TEAM is the one test of that. Everything that closes a connection does it here: Disconnect, removing
-// somebody from the team, and every background read, which asks before it reads and closes the connection
-// instead when its owner has gone. No admin sees, pauses or reads a colleague's mailbox through any of it.
+// ON_TEAM (server/core/mailboxDoors.js) is the one test of that. Everything that closes a connection does it
+// here: Disconnect, removing somebody from the team, and every background read, which asks before it reads and
+// closes the connection instead when its owner has gone. No admin sees, pauses or reads a colleague's mailbox
+// through any of it.
 //
 // Closing drops the token and keeps the conversations already filed, as Disconnect always has.
 "use strict";
 
-// The owner of connection `m` can sign in to its organization: an account that hasn't been removed, at home
-// there or holding a membership that hasn't been ended. (A removed account signs in nowhere, memberships included.)
-const ON_TEAM = `EXISTS (SELECT 1 FROM users u WHERE u.id = m.user_id AND u.deactivated_at IS NULL
-    AND (u.org_id = m.org_id OR EXISTS (SELECT 1 FROM org_memberships o
-          WHERE o.user_id = u.id AND o.org_id = m.org_id AND o.revoked_at IS NULL)))`;
+const DOORS = require("../core/mailboxDoors");
+const { ON_TEAM, nameOf } = DOORS;
 
 const APP = { google: "Gmail", microsoft: "Outlook" };
 
@@ -52,8 +50,8 @@ async function closeRemoved(deps, { userId, orgId }) {
     .catch(e => { console.error("[mailbox] closing after a removal:", e.message); return []; });
   const apps = rows.filter(r => r.org_id === orgId).map(r => APP[r.provider] || "mailbox");
   if (!apps.length) return null;
-  const [u] = await deps.query("SELECT name FROM users WHERE id=?", [userId]).catch(() => []);
-  return `Removed ${(u && u.name) || "somebody"} from the team and disconnected their ${apps.join(" and ")}.`;
+  const name = await nameOf(deps.query, userId).catch(() => null);
+  return `Removed ${name || "somebody"} from the team and disconnected their ${apps.join(" and ")}.`;
 }
 
 // Asked in the middle of a read, before anything is filed: a long read can outlast its owner's place on the team.
@@ -68,4 +66,6 @@ const keepToken = async ({ query }, id, sealed, expiresAt) =>
 const markRefused = ({ query }, id, sentence) =>
   query(`UPDATE mailbox_connections SET status='error', last_error=?, last_error_at=NOW() WHERE id=? AND status <> 'disconnected' RETURNING id`, [sentence, id]);
 
-module.exports = { closeOwn, closeLeft, closeRemoved, stillOpen, keepToken, markRefused };
+const access = { closeOwn, closeLeft, closeRemoved, stillOpen, keepToken, markRefused };
+DOORS.register(access);
+module.exports = access;

@@ -39,7 +39,7 @@
 // the subject before checking the match; consult the never-log list only for
 // the sender; store the token unsealed. Proven able to fail: removing the
 // never-log check turns §2 red, and logging before the match turns §1 red.
-// §9 (each planted, see the PR): make ON_TEAM in server/mail/mailboxAccess.js
+// §9 (each planted, see the PR): make ON_TEAM in server/core/mailboxDoors.js
 // always true; take the check out of routes/jobs.js or routes/push.js; take
 // stillOpen out of the read.
 //

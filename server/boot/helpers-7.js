@@ -779,7 +779,7 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
     const seen = await query(
       `SELECT id FROM interactions WHERE org_id=? AND metadata->>'message_id'=? LIMIT 1`, [orgId, String(m.id)]);
     if (seen.length) continue;
-    if (!(await require("../mail/mailboxAccess").stillOpen({ query }, conn.id))) return { logged, reason: "not_connected" };   // FIX-186
+    if (!(await require("../core/mailboxDoors").stillOpen({ query }, conn.id))) return { logged, reason: "not_connected" };   // FIX-186
 
     // CLIENT-SAFE-1: health sentences are replaced before anything is
     // written; with AI off only the date, direction, people and subject stay.
@@ -934,7 +934,7 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
   const to = new Date(Date.now() + CL.WINDOW_AHEAD_DAYS * 864e5).toISOString();
   // The provider refused: fetchCalendarEvents throws, what is stored is left alone, and the run says why.
   const events = await fetchCalendarEvents(providerKey, token, from, to);
-  if (!(await require("../mail/mailboxAccess").stillOpen({ query }, conn.id))) return { kept: 0, reason: "not_connected" };   // FIX-186
+  if (!(await require("../core/mailboxDoors").stillOpen({ query }, conn.id))) return { kept: 0, reason: "not_connected" };   // FIX-186
 
   const actorId = `system:calendar/${providerKey}/${userId}`;
   const ctx = { paused: false, neverLog, excludedIds, mailboxAddress: conn.address, staffEmails, donorsByEmail, ownerUserId: userId,
@@ -1246,12 +1246,12 @@ async function mailboxAccessToken(conn, orgId, providerKey) {
     const { sealBag } = await import("../../shared/secretBox.js");
     const sealed = sealBag({ accessToken: fresh.accessToken,
       refreshToken: fresh.refreshToken || bag.refreshToken, scope: fresh.scope || null }, { aad: orgId });
-    const kept = await require("../mail/mailboxAccess").keepToken({ query }, conn.id, sealed,
+    const kept = await require("../core/mailboxDoors").keepToken({ query }, conn.id, sealed,
       fresh.expiresInSeconds ? new Date(Date.now() + fresh.expiresInSeconds * 1000).toISOString() : null);
     return kept ? fresh.accessToken : null;   // FIX-186: it was disconnected meanwhile
   } catch (e) {
     console.error(`[mailbox] ${providerKey} token for ${conn.id}:`, e.message);
-    await require("../mail/mailboxAccess").markRefused({ query }, conn.id,
+    await require("../core/mailboxDoors").markRefused({ query }, conn.id,
       "That mailbox needs connecting again. Steward's permission was withdrawn or expired.").catch(() => {});
     return null;
   }
