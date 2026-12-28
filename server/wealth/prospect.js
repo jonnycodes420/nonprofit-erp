@@ -22,7 +22,7 @@ const toC = v => Math.round(Number(v || 0) * 100);
 // ── WHO MAY SEE IT ──────────────────────────────────────────────────────────
 async function canSee(userId, orgId) {
   if (!userId) return false;
-  const [u] = await query(`SELECT org_id, role, can_major_gifts, deactivated_at FROM users WHERE id = ?`, [userId]);
+  const u = await require("../auth/whoAsks").whoAsks(userId);
   if (!u || u.deactivated_at) return false;
   // ACCESS-1: in an org that isn't her home, the membership's role decides
   // (the major-gifts tick is per home org, so only an admin sees it there).
@@ -41,7 +41,7 @@ function requireMajorGifts(wrap) {
 }
 
 async function today(orgId, q = query) {
-  const [o] = await q(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
+  const [o] = await require("../orgs/orgFacts").rows(orgId, ["orgs"], "SELECT timezone FROM orgs WHERE id=?", [orgId], q);
   return orgTime.orgToday({ timezone: o && o.timezone });
 }
 
@@ -56,9 +56,9 @@ function shapeScreening(r) {
     createdAt: r.created_at };
 }
 async function latestScreening(orgId, donorIds, q = query) {
-  const rows = await q(`SELECT DISTINCT ON (donor_id) * FROM screening_results WHERE org_id = ?
+  const rows = await require("../core/personHas").read("programs.screenings", orgId, donorIds, () => q(`SELECT DISTINCT ON (donor_id) * FROM screening_results WHERE org_id = ?
       ${donorIds ? "AND donor_id = ANY(?)" : ""} ORDER BY donor_id, screened_on DESC, created_at DESC`,
-    donorIds ? [orgId, donorIds] : [orgId]);
+    donorIds ? [orgId, donorIds] : [orgId]));
   const largest = await require("../donors/peopleByIds").largestGifts(q, orgId, rows.filter(r => r.capacity_low_cents != null || r.capacity_high_cents != null).map(r => r.donor_id));
   return new Map(rows.map(r => [r.donor_id, fitCapacity(shapeScreening(r), largest.get(r.donor_id) || 0)]));
 }
@@ -74,6 +74,7 @@ function fitCapacity(s, largestCents) {
 // Each query reads every person asked about in one pass, so the Donors column
 // and the Ask why list cost the same handful of queries as one profile.
 async function loadFacts(orgId, donorIds = null, q = query) {
+  const HAS = require("../core/personHas");
   const only = donorIds ? " AND donor_id = ANY(?)" : "";
   const a = donorIds ? [orgId, donorIds] : [orgId];
   const t = await today(orgId, q);
@@ -84,11 +85,11 @@ async function loadFacts(orgId, donorIds = null, q = query) {
     // IMPORT-4: gifts with no date are not read here (room to give is by year),
     // but they are gifts, so "No gifts on file" must not be said about them.
     q(`SELECT donor_id, COUNT(*)::int AS n FROM gifts WHERE org_id = ? AND date IS NULL AND ${require("../../shared/numbers/money").GIFT("gifts")}${only} GROUP BY donor_id`, a),
-    q(`SELECT donor_id, engagement, generosity FROM donor_scores WHERE org_id = ?${only}`, a),
-    q(`SELECT donor_id, amount::text AS amount, interval FROM recurring_subscriptions
-             WHERE org_id = ? AND status IN ('active','past_due','recovering','recovered')${only}`, a),
-    q(`SELECT donor_id, COUNT(DISTINCT event_id)::int AS n FROM event_attendees WHERE org_id = ? AND donor_id IS NOT NULL${only} GROUP BY donor_id`, a),
-    q(`SELECT person_id AS donor_id, COALESCE(SUM(hours), 0)::text AS h FROM volunteer_shifts WHERE org_id = ?${donorIds ? " AND person_id = ANY(?)" : ""} AND ${require("../../shared/numbers/served").SERVED(null, t)} GROUP BY person_id`, a),
+    HAS.isPage(orgId, donorIds) ? HAS.scores(orgId, donorIds[0]).then(s => s ? [s] : []) : q(`SELECT donor_id, engagement, generosity FROM donor_scores WHERE org_id = ?${only}`, a),
+    require("../core/personHas").read("money.plans", orgId, donorIds, () => q(`SELECT donor_id, amount::text AS amount, interval FROM recurring_subscriptions
+             WHERE org_id = ? AND status IN ('active','past_due','recovering','recovered')${only}`, a)),
+    require("../core/personHas").read("programs.guests", orgId, donorIds, () => q(`SELECT donor_id, COUNT(DISTINCT event_id)::int AS n FROM event_attendees WHERE org_id = ? AND donor_id IS NOT NULL${only} GROUP BY donor_id`, a)),
+    require("../core/personHas").read("programs.shifts", orgId, donorIds, () => q(`SELECT person_id AS donor_id, COALESCE(SUM(hours), 0)::text AS h FROM volunteer_shifts WHERE org_id = ?${donorIds ? " AND person_id = ANY(?)" : ""} AND ${require("../../shared/numbers/served").SERVED(null, t)} GROUP BY person_id`, a)),
     latestScreening(orgId, donorIds, q),
   ]);
   const facts = new Map();

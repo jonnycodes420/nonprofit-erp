@@ -173,7 +173,7 @@ export function useProfileActions({ donor, orgTeam, onReassign, setShowReassign,
   const [stwSaving,setStwSaving]=useState(false);
 
   // Campaigns for gift attribution
-  const [campaigns,setCampaigns]=useState([]);
+  const [campaigns,setCampaigns]=useState(null);   // FIX-96: null until the Giving tab has read them
 
   // BUILD-94 Part 1 — the signed URL for this record's photograph. The profile
   // signs its own rather than reading the org-wide map, so a record is never

@@ -27,14 +27,15 @@ export const PROFILE_TOP = id => [
   `/donors/${id}/attachments`, `/donors/${id}/materials`,
 ];
 // Then, once that has answered, the rest of what the profile's panels read on
-// open, in one request. Receipts, open asks (opportunities) and planned gifts
-// are not here: they show only on the Giving tab, and are read when it opens.
+// open, in one request. Receipts, open asks (opportunities), planned gifts,
+// and FIX-96's sequences, fundraising campaigns and the organization's receipt
+// setting are not here: they show only on the Giving tab, read when it opens.
 export const PROFILE_BELOW = id => [
   `/donors/${id}/journey-suggestion`, `/donors/${id}/groups`, `/donors/${id}/proposals`,
   `/donors/${id}/events`, `/donors/${id}/tasks`,
   `/donors/${id}/volunteer-hours`, `/donors/${id}/recurring-subscription`, `/donors/${id}/soft-credit`, `/donors/${id}/moves`,
   `/donors/${id}/move-suggestions`, `/donors/${id}/designations`,
-  "/mailbox", "/sequences", "/org", "/journeys", "/fundraising/campaigns", "/custom-fields?entity=gift",
+  "/mailbox", "/journeys/pick", "/custom-fields?entity=gift",
 ];
 const firstFor = id => paths => `/donors/${enc(id)}/profile?` + paths.map(p => "p=" + enc(p)).join("&");
 const bundleFor = id => paths => `/donors/${enc(id)}/bundle?` + paths.map(p => "p=" + enc(p)).join("&");

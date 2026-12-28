@@ -22,7 +22,7 @@ const routers = {
 function mount(ctx) {
 const {
   NOT_YOURS, OU, PERSON_ONLY_SENTENCE, UNDO_SECONDS, actor, advanceCultivationPlan, checkWriteAccess,
-  editStamp, mayEditLogged, money, openProposalConflict, orgFundNames, orgOwns, orgTime, orgToday, orgTz,
+  editStamp, journeyMod, mayEditLogged, money, openProposalConflict, orgFundNames, orgOwns, orgTime, orgToday, orgTz,
   parseMoneyOrThrow, planMod, proposalMod, query, requireAuth, requireCrm, run, toCents, toDollars, trashRow,
   uuid, wrap,
 } = ctx;
@@ -154,10 +154,10 @@ app.get("/donors/:id/proposals", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" });
   const P = await proposalMod();
   const funds = await orgFundNames(req.user.orgId);
-  const rows = await query(
+  const rows = await require("../core/personHas").read("programs.proposals", req.user.orgId, req.params.id, () => query(
     `SELECT *, to_char(expected_close,'YYYY-MM-DD') AS expected_close_civil FROM opportunities WHERE org_id=? AND donor_id=?
       ORDER BY (proposal_stage = ANY(?::text[])) DESC, expected_close NULLS LAST, created_at DESC`,
-    [req.user.orgId, req.params.id, P.OPEN_STAGE_KEYS]);
+    [req.user.orgId, req.params.id, P.OPEN_STAGE_KEYS]));
   const proposals = await require("./proposalMoves").withMoves(query, req.user.orgId, rows.map(r => proposalRow(r, funds)), P.OPEN_STAGE_KEYS);   // FIX-66 item 4
   const w = P.weightedTotal(proposals);
   res.json({
@@ -487,6 +487,19 @@ app.get("/cultivation-templates", requireAuth, wrap(async (req, res) => {
   });
 }));
 
+// FIX-96: the journeys somebody can be started on, for a donor's page: the id, the name, the steps and the state, which is
+// all lib/journeyPick.js reads. The catalogue (server/outreach/journeys.js) counts every journey's people, stages and tags
+// for the Journeys page, and every donor opened used to ask for it.
+app.get("/journeys/pick", requireAuth, wrap(async (req, res) => {
+  const J = await journeyMod(), orgId = req.user.orgId;
+  const rows = await require("../orgs/orgFacts").rows(orgId, ["cultivation_templates", "cultivation_plans"],
+    `SELECT t.id, t.name, t.steps, t.journey_enabled, t.ever_enabled,
+            EXISTS (SELECT 1 FROM cultivation_plans p WHERE p.org_id = t.org_id AND p.template_id = t.id) AS ever_in
+       FROM cultivation_templates t WHERE t.org_id=? AND t.archived_at IS NULL ORDER BY t.priority DESC, t.name`, [orgId]);
+  res.json({ journeys: rows.map(t => ({ id: t.id, name: t.name, steps: t.steps,
+    state: J.journeyState({ enabled: !!t.journey_enabled, everEnabled: !!t.ever_enabled, archived: false, everIn: t.ever_in ? 1 : 0 }) })) });
+}));
+
 app.post("/cultivation-templates", requireAuth, requireCrm, checkWriteAccess, wrap(async (req, res) => {
   const PL = await planMod();
   const v = PL.validateTemplate({ name: req.body.name, steps: req.body.steps });
@@ -602,7 +615,7 @@ async function readPlan(orgId, planId) {
 // GET /donors/:id/plan — the plan on this person, active or the last one.
 app.get("/donors/:id/plan", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" });
-  const [p] = await query(
+  const [p] = await require("../core/personHas").read("programs.journeys", req.user.orgId, req.params.id, () => query(
     `SELECT p.id FROM cultivation_plans p WHERE p.org_id=? AND p.donor_id=?
       ORDER BY (p.status='active') DESC,
                -- JOURNEYS-3: of several, the one whose step holds their thread
@@ -612,7 +625,7 @@ app.get("/donors/:id/plan", requireAuth, wrap(async (req, res) => {
                -- a full order, so two journeys started in one moment never swap on
                -- a reload (Walk A: Nov 7 on the Calendar, Nov 9 here, then flipped)
                (SELECT MIN(s.due_date) FROM cultivation_plan_steps s WHERE s.plan_id=p.id AND s.status IN ('open','pending')) ASC NULLS LAST,
-               p.priority DESC, p.created_at DESC, p.id ASC LIMIT 1`, [req.user.orgId, req.params.id]);
+               p.priority DESC, p.created_at DESC, p.id ASC LIMIT 1`, [req.user.orgId, req.params.id]));
   if (!p) return res.json({ plan: null });
   res.json({ plan: await readPlan(req.user.orgId, p.id) });
 }));
