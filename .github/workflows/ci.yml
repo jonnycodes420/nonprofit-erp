@@ -655,6 +655,18 @@ jobs:
             client/node_modules
           key: ${{ steps.nm-keys.outputs.key }}
 
+      # FIX-173 · THE MAIN THIS PR WAS MERGED ONTO. The checkout is GitHub's merge of the PR into main, made when the
+      # run was asked for, and a shard can wait an hour for a machine. Fetching main here gave a newer one, so a
+      # move was compared with builds it had never seen and went red for their changes. The merge commit names its own
+      # main as its first parent: the route diff and house1-equivalence.test.js (EQUIV_BASE) both compare with that.
+      - name: The main this PR was merged onto
+        if: github.event_name == 'pull_request'
+        run: |
+          base=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1)
+          [ "$(git cat-file -p HEAD | grep -c '^parent ')" = 2 ] || { echo "HEAD is not GitHub's merge of this PR"; exit 1; }
+          git fetch --no-tags --depth=1 origin "$base"
+          echo "EQUIV_BASE=$base" >> "$GITHUB_ENV"
+
       # SPLIT-1 — this PR's routes against main's: the same method, path and
       # middleware chain, line for line, and two routes that can answer the
       # same request still in the same order. It prints the diff on every PR;
@@ -663,11 +675,8 @@ jobs:
         if: matrix.shard == 1 && github.event_name == 'pull_request'
         # REDTEAM-1: expressions reach the shell through env, never pasted in.
         env:
-          BASE_REF: ${{ github.base_ref }}
           STRICT_FLAG: ${{ startsWith(github.head_ref, 'split-') && '--strict' || '' }}
-        run: |
-          git fetch --no-tags --depth=1 origin "$BASE_REF"
-          node scripts/ci/route-diff.js --against FETCH_HEAD $STRICT_FLAG
+        run: node scripts/ci/route-diff.js --against "$EQUIV_BASE" $STRICT_FLAG
 
       # ── Playwright + Chromium + WebKit, and their system packages, cached ──
       # Pinned to the same version Jonathan's ~/steward-qa runs, so a suite
