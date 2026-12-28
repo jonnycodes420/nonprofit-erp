@@ -288,21 +288,22 @@ async function sendHeld(req, heldId, donorId) {
   const HELD = require("../server/outreach/heldAsks"), GIFT = require("../server/shared/heldGiftAsk");
   let forId = b.donor_id;
   try {
-    // FIX-159: a reconnect note or a proposed gift asks, whatever its words, so the person's marks today decide it.
-    if (await GIFT.heldGiftAsk(query, orgId, b.kind, payload)) {
-      const said = await GIFT.heldGiftRefusal(query, orgId, { donorId: b.donor_id, kind: b.kind, to });
-      if (said.reason) { await giveBack(); return { status: 409, body: { error: said.reason, sentence: said.sentence } }; }
-      forId = said.person.id;   // merged since: the email and its timeline line are the living record's
-    } else if (b.kind === "campaign" || b.kind === "sequence") {   // sequence: a journey step too. Receipts, reminders and card notes are never decided by a mark
-      const asks = await HELD.heldAsks(query, orgId, payload);
-      const names = await HELD.heldNamesTheDead(query, orgId, payload);   // FIX-132: it was written to a couple, and one has died since
-      const again = await require("../server/boot/share").ctx.donorMailDecision(b.kind, to, orgId, { donorId: b.donor_id, asks });
-      if (HELD_AGAIN[again.reason]) {
-        await giveBack();
-        return { status: 409, body: { error: again.reason, sentence: `${HELD_AGAIN[again.reason]} Nothing was sent.` } };
-      }
-      if (names) { await giveBack(); return { status: 409, body: { error: "greets_deceased", sentence: names } }; }
+    // FIX-159: decided by the person, not only the address on the email (server/shared/heldGiftAsk.js). A reconnect note or a
+    // proposed gift asks, whatever its words. A campaign, journey or sequence email asks when it says so.
+    const gift = await GIFT.heldGift(query, orgId, b.kind, payload);
+    let said = null;
+    if (gift.asks) said = await GIFT.heldGiftRefusal(query, orgId, { donorId: b.donor_id, kind: b.kind, to });
+    else if (b.kind === "campaign" || b.kind === "sequence") {   // sequence: a journey step too. Receipts, reminders and card notes are never decided by a mark
+      const asks = await HELD.heldAsks(query, orgId, payload), { donorMailDecision } = require("../server/boot/share").ctx;
+      said = await GIFT.heldMailRefusal(query, orgId, { donorId: b.donor_id, to, asks, decide: async (email, donorId) => {
+        const again = await donorMailDecision(b.kind, email, orgId, { donorId, asks });
+        return HELD_AGAIN[again.reason] ? { reason: again.reason } : null; } });
+      const names = said.reason ? null : await HELD.heldNamesTheDead(query, orgId, payload);   // FIX-132: it was written to a couple, and one has died since
+      if (names) said = { reason: "greets_deceased", sentence: names };
     }
+    if (gift.ended && !(said && said.reason)) said = { reason: "link_ended", sentence: GIFT.ENDED };
+    if (said && said.reason) { await giveBack(); return { status: 409, body: { error: said.reason, sentence: said.sentence || `${HELD_AGAIN[said.reason]} Nothing was sent.` } }; }
+    if (said) forId = said.person.id;   // merged since: the email and its timeline line are the living record's
   } catch (e) { await giveBack(); throw e; }   // it could not be decided, so it waits
   let out;
   try {

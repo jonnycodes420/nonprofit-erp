@@ -52,6 +52,7 @@ async function run(st, { get, query = null, orgId = null }) {
     for (const i of items) {
       const h = held.get(i.donorId) || null;
       if (h && !NM.stepLeads(h, i.step)) i.step = clip(h === "check" ? NM.CHECK_LINE : NM.THANK_LINE);
+      else if (NM.isMarked(h) && /\bask\b/i.test(i.step)) i.step = clip(NM.markedLine(h));   // FIX-159
       else if ((h === "wait" || h === "coming") && /\bask\b/i.test(i.step)) i.step = clip(h === "wait" ? NM.WAIT_LINE : NM.COMING_LINE);
     }
   }

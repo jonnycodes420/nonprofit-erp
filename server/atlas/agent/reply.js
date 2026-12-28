@@ -11,7 +11,8 @@ const { peopleBasis, recordBasis } = require("./basis");
 const { wordValue } = require("./ground");
 
 const MAX_DRAFTS = 5;
-const WHY = { "do not call": "marked do not call", "do not email": "marked do not email", "do not contact": "marked do not contact" };
+const WHY = { "do not call": "marked do not call", "do not email": "marked do not email", "do not contact": "marked do not contact",
+  own: "marked do not ask for money", home: "someone at their email address is marked do not ask for money" };   // FIX-159: no draft that asks
 const people = n => `${Number(n).toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
 const has = v => v && v !== "none";
 // FIX-77 item 3 (Waves 27, 44; staging 20 to 21 Dec): "the top 5 donors this month" sat over "41 people, 36 more in the
@@ -102,8 +103,13 @@ async function proposalOf(reply, ctx, { today, newId, draft }) {
   const marks = await marksByIds(ctx.query, ctx.orgId, named.flatMap(recordsOf), ctx.req);
   const whyNot = p => (marks.has(p.donorId) ? barred.find(b => recordsOf(p).some(id => (marks.get(id) || []).includes(b))) : "no longer on file");
   const who = named.filter(p => !whyNot(p)), not = named.filter(whyNot);
-  const left = not.length ? `Left off the ${step.kind === "call_list" ? "call list" : step.kind === "draft" ? "drafts" : "tasks"}: ${not.map(p => `${p.name} (${WHY[whyNot(p)] || whyNot(p)})`).join(", ")}.` : null;
-  if (step.kind === "draft") return { items: (await Promise.all(who.slice(0, MAX_DRAFTS).map(p => draft(p, String(step.about || ""))))).filter(Boolean), left };
+  const sayLeft = out => (out.length ? `Left off the ${step.kind === "call_list" ? "call list" : step.kind === "draft" ? "drafts" : "tasks"}: ${out.map(([p, why]) => `${p.name} (${WHY[why] || why})`).join(", ")}.` : null);
+  const barredOnes = not.map(p => [p, whyNot(p)]);
+  if (step.kind === "draft") {
+    const to = who.slice(0, MAX_DRAFTS), wrote = await Promise.all(to.map(p => draft(p, String(step.about || ""))));
+    return { items: wrote.filter(x => x && !x.noAsk), left: sayLeft([...barredOnes, ...to.flatMap((p, i) => (wrote[i] && wrote[i].noAsk ? [[p, wrote[i].noAsk]] : []))]) };
+  }
+  const left = sayLeft(barredOnes);
   const days = spreadDays(who.length, today);
   return { left, items: who.map((p, i) => ({ pid: newId("pi"), kind: "follow_up", donorId: p.donorId, name: p.name, title: step.kind === "call_list" ? `Call ${p.name}` : `Follow up with ${p.name}`, due: days[i] })) };
 }
