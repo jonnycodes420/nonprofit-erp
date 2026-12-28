@@ -620,6 +620,9 @@ const PROD_READONLY = [
   // none of shared/numbers/countsInTotals.js. No server, no database, no network, no writes.
   "countsRule",
   "rawAmountInput",
+  // FIX-139 — arch-check's gift-gate module: a pure SOURCE scan of server/ and routes/ for a door that asks "is this gift
+  // already here?" outside the gate. No server, no database, no network, no writes.
+  "giftGateRule",
   // GATE-1 — every sentence in docs/INVARIANTS.md has a guard, and every fixed fleet ID has its test.
   // Reads docs/ and tests/ only. No server, no database, no network, no writes. Exit 1 on a finding.
   "invariants-check",
