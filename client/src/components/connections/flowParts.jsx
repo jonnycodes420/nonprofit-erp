@@ -39,7 +39,7 @@ export function FlowSentence({ flow, style, onFix = null }) {
   // part with a figure is the number that opens its own rows. Nothing here reads a number back off the words.
   if (flow.parts) return <span style={style}>{flow.parts.map((p, i) => p.figure && p.figure.source
     ? <Figure key={i} variant="inline" kind={p.figure.kind} value={p.figure.value} figureKey={p.figure.kind === "money" ? "connection-waiting" : "connection-unsent"}
-      label={p.figure.label} source={p.figure.source} definition={p.figure.definition} />
+      unit={p.figure.unit} label={p.figure.label} source={p.figure.source} definition={p.figure.definition} />
     : <span key={i}>{p.text}</span>)}{fixes.length ? tail : flow.sentence.slice(flow.head.length)}</span>;
   return <span style={style}>{text}{tail}</span>;
 }

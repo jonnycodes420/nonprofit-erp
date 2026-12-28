@@ -181,7 +181,7 @@ async function run({ ok, login, api, q }) {
     await q(`UPDATE bookkeeping_connections SET mapping=$2::jsonb WHERE org_id=$1 AND vendor='xero'`, [ORG, JSON.stringify({ xero: { startDate: d, tenantId: "ten_hon", bankAccount: { id: "b1", code: "090", name: "Checking" }, funds: { ff_hon_gen: xa, ff_hon_bld: xa } } })]);
   };
   const lineOf = async p => (((await api("GET", "/connections", tok)).body || {}).cards || []).find(c => c.provider === p).flow;
-  const opens = async f => { const x = await api("GET", `/figures/${f.source.key}/rows?${new URLSearchParams(f.source.params)}`, tok); return x.status === 200 ? { ids: x.body.rows.map(y => y.id), said: x.body.definition || x.body.sentence || "" } : { ids: [], said: x.status }; };
+  const opens = async f => { const x = await api("GET", `/figures/${f.source.key}/rows?${new URLSearchParams(f.source.params)}`, tok); return x.status === 200 ? { ids: x.body.rows.map(y => y.id), value: x.body.value, measure: x.body.measure, amountKind: x.body.amountKind, said: x.body.definition || x.body.sentence || "" } : { ids: [], said: x.status }; };
   const figs = fl => (fl.parts || []).filter(x => x.figure).map(x => x.figure);
   const joined = fl => (fl.parts || []).map(x => x.text).join("");
   const add = (id, amount) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,created_by,created_by_name) VALUES ($1,$2,'d_hon_1',$3,$4,'check','ff_hon_gen','system:test','honest suite')`, [id, ORG, amount, civil(now)]);
@@ -204,6 +204,14 @@ async function run({ ok, login, api, q }) {
       w && w.value === 30 && rw.ids.length === 2 && rw.ids.every(i => /^g_hon_n1[28]$/.test(i))
         && o && o.value === old && JSON.stringify([...ro.ids].sort()) === JSON.stringify([...ids7[p]].sort()) && !ro.ids.some(i => rw.ids.includes(i))
         && ro.said.startsWith(`Every gift dated before ${day(from)} that has not been sent to ${label}`), { figs: [w, o], rw, ro });
+  }
+  // A count opens as a count and says what it counts before its "?" (the walk's two rules). RED before: the count opened a sum of
+  // money, and "14 ? older gifts" split it from its noun. The walk's organization has both counts; on main it never had one alone.
+  for (const p of ["quickbooks", "xero"]) {
+    const [w, o] = figs(await lineOf(p)), said = await Promise.all([w, o].map(opens));
+    const wrong = [w, o].flatMap((f, i) => require("../lib/units").figureProblems({ label: f.label, kind: f.kind, shown: f.kind === "money" ? "$" + f.value : String(f.value), measure: said[i].measure, amountKind: said[i].amountKind }));
+    ok(`§7 ${p}: the money opens as money and the count as a count, each the number on the line, and the count carries its noun`,
+      !wrong.length && said[0].value === w.value && said[1].value === o.value && o.unit === "older gifts" && /unit=\{p\.figure\.unit\}/.test(parts), { wrong, said, unit: o.unit });
   }
   // A refused sign-in is said first, and still carries both counts, and a skipped gift is in neither.
   await q(`INSERT INTO gift_bookkeeping_syncs (id,org_id,gift_id,vendor,realm_id,status,created_by,created_by_name) VALUES ('gbs_hon_sk',$1,'g_hon_bld','quickbooks','realm_hon','skipped','system:test','honest suite')`, [ORG]);

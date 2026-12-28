@@ -101,11 +101,11 @@ function booksLines(card, q) {
   if (n) fix(`Sending starts with gifts from ${day}. Change the day to send ${both ? "the older ones" : "these"}.`, at.map);
   const waiting = q.pendingCount ? { value: q.pendingCents / 100, kind: "money", source: q.figureSource, count: q.pendingCount, label: `Waiting to go to ${card.label}`,
     definition: "Every gift dated on or after the start date that has not been sent to the books or skipped. Real money only." } : null;
-  const older = n ? { value: n, kind: "count", source: { ...q.figureSource, params: { since: q.unsentSince, before: q.since } }, count: n, label: `${both ? "Older gifts not" : "Not"} sent to ${card.label}`,
+  const older = n ? { value: n, kind: "count", source: { ...q.figureSource, params: { since: q.unsentSince, before: q.since, measure: "count" } }, count: n, unit: `${both ? "older " : ""}${n === 1 ? "gift" : "gifts"}`, label: `${both ? "Older gifts not" : "Not"} sent to ${card.label}`,
     definition: `Every gift dated before ${day}, the day sending starts, that has not been sent to the books or skipped. Real money only.` } : null;
   const parts = !waiting && !older ? [{ text: "Nothing is waiting." }] : [
     ...(waiting ? [{ text: `${plural(q.pendingCount, "gift")} (` }, { text: money(q.pendingCents), figure: waiting }, { text: `) waiting.${older ? " " : ""}` }] : []),
-    ...(older ? [{ text: n.toLocaleString("en-US"), figure: older }, { text: `${both ? " older" : ""} ${n === 1 ? "gift hasn't" : "gifts haven't"} been sent.` }] : [])];
+    ...(older ? [{ text: `${n.toLocaleString("en-US")} ${older.unit}`, figure: older }, { text: ` ${n === 1 ? "hasn't" : "haven't"} been sent.` }] : [])];
   const head = parts.map(p => p.text).join("");
   return { head, parts, fixes, figure: waiting || older, sentence: [head, ...fixes.map(f => f.words)].join(" ") };
 }

@@ -323,8 +323,8 @@ module.exports = [
   // FIX-151: `before` is the older gifts of the connection's line, the ones from before the day sending starts.
   "qbo-pending": {
     label: "Waiting to go to QuickBooks",
-    measure: () => "sum",
-    params: { since: "date:required", before: "date" },
+    measure: p => (p.measure === "count" ? "count" : "sum"),   // FIX-151: the older gifts are a count on the line
+    params: { since: "date:required", before: "date", measure: "measure" },
     sentence: (p, dd) => `Every gift ${p.before ? `dated ${p.since === "1900-01-01" ? "" : `from ${dd(p.since)} and `}before ${dd(p.before)}` : p.since === "1900-01-01" ? "on file, whatever its date," : `dated on or after ${dd(p.since)}`} that has not been sent to QuickBooks or skipped, less anything refunded on it. Real money only: never a sample, stock or in-kind, which never reach a bank.`,
     sql: (orgId, p) => {
       const w = require("../qbo/qboSync").pendingWhere(orgId, p.since, { before: p.before });
