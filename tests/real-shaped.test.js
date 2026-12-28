@@ -308,6 +308,9 @@ async function main() {
   // TYPES-1: REAL_SHAPED_ONLY=T1 runs §T1 alone (tests/lib/types1Checks.js, the fleet's typed file); CI runs everything.
   const t1 = () => require("./lib/types1Checks").types1({ ok, api, q, freshOrg, importJob, surfaces });
   if (process.env.REAL_SHAPED_ONLY === "T1") { await t1(); await closeDb(); summary(); return; }
+  // FIX-112: REAL_SHAPED_ONLY=F112 runs §F112 alone (tests/lib/fix112Checks.js, reports from a giving company, a fund, Stripe and a bank); CI runs everything.
+  const f112 = () => require("./lib/fix112Checks").fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, snapDiff });
+  if (process.env.REAL_SHAPED_ONLY === "F112") { await f112(); await closeDb(); summary(); return; }
   // SAFE-2 item 6: REAL_SHAPED_ONLY=S6 runs §S6 alone (tests/lib/safe2ReceiptChecks.js); CI runs everything.
   const s6 = () => require("./lib/safe2ReceiptChecks").safe2Receipt({ ok, api, q, freshOrg, importJob, surfaces, BASE });
   if (process.env.REAL_SHAPED_ONLY === "S6") { await s6(); await closeDb(); summary(); return; }
@@ -790,6 +793,7 @@ async function main() {
   await s6();   // SAFE-2 item 6: the receipt foots on the trash-restore path
   await s4();   // SAFE-4 item 4: the deposit sheet catches a gift already on file
   await s5();   // SAFE-5 items 1 and 2: every gift path asks before an outlier or a gift already on file
+  await f112();   // FIX-112: reports from a giving company, a fund, Stripe and a bank
   await s6g();   // SAFE-6: the two questions on every door a person types a gift into, shown above every sheet
   await s3();   // SAFE-3 item 2: an unclosed quote never loses a row silently
   await ledgerOne();   // LEDGER-1: one pipeline, Drift's heading, draft text, paged lists

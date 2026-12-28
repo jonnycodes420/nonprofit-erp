@@ -31,6 +31,9 @@ import * as givebutter from "./importShape/systems/givebutter.js";
 import * as donorbox from "./importShape/systems/donorbox.js";
 import * as paypal from "./importShape/systems/paypal.js";
 import * as quickbooks from "./importShape/systems/quickbooks.js";
+import * as benevity from "./importShape/systems/benevity.js";
+import * as fundgrants from "./importShape/systems/fundgrants.js";
+import * as stripe from "./importShape/systems/stripe.js";
 
 const s = v => (v == null ? "" : String(v)).replace(/\s+/g, " ").trim();
 const hnorm = h => s(h).toLowerCase().replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
@@ -46,6 +49,7 @@ export const EXPORT_SHAPES = [
   ...salesforce.SHAPES, ...bloomerang.SHAPES, ...donorperfect.SHAPES, ...littlegreenlight.SHAPES,
   ...neon.SHAPES, ...etapestry.SHAPES, ...raisersedge.SHAPES, ...givebutter.SHAPES,
   ...donorbox.SHAPES, ...paypal.SHAPES, ...quickbooks.SHAPES,
+  ...benevity.SHAPES, ...fundgrants.SHAPES, ...stripe.SHAPES,   // FIX-112
 ];
 
 // Which shape is this table? header: its header row; rows: its data rows'
@@ -63,6 +67,8 @@ export function shapeOfTable(header = [], rows = []) {
   const hs = new Set(header.map(hnorm).filter(Boolean));
   const scored = [];
   for (const sh of EXPORT_SHAPES) {
+    // FIX-112: a report known by its set of columns, not by one only its system writes
+    if (sh.test) { if (sh.test(hs)) return sh; continue; }
     if (sh.signature && !sh.signature.some(x => hs.has(x))) continue;
     if (!sh.signals.some(x => hs.has(x) && !GENERIC_HEADERS.has(x))) continue;
     let score = sh.signals.filter(x => hs.has(x)).length;

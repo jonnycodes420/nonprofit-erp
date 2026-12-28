@@ -10,14 +10,14 @@ import { auctionFactsOf, auctionValueQuestion } from "../auctionSheet.js";
 import { moneyOf } from "../sheetCells.js";
 import { localiseGrid, currencyWord, CURRENCY_HEADER_RE } from "../localeCells.js";
 import { SECTION_LABEL_RE, noteLine as NOTE_LINE, fixZip, rowLedger as ledgerOf } from "../importRows.js";
-import { readTotalRow, checkHeadline } from "../totalRows.js";
+import { readTotalRow, checkHeadline, isTotalLabel } from "../totalRows.js";
 import { applySheetKinds, linkGiftSheetsById, joinSentence, sheetsSetAside, markPledgeSheets } from "../sheetWorkbook.js";
 import { rowChecks, rowCheckLists } from "../importRowChecks.js";
 import * as GR from "../importGiftRules.js";
 import { typeSaysPledge, typeSaysPayment, linkTypePayments, softCreditPeople } from "../importTypeWords.js";
 import { saysSoftCredit } from "../importRowKind.js";
 import { hasReadableColumn, NOT_PEOPLE_OR_GIFTS, EMAIL_CELL_RE, personFlagQuestions } from "../importUnreadable.js";
-import { SOFT_CREDIT_STATUS, softCreditRow, creditsOnlyItself, takeGiftExtras, settleGiftExtras } from "../giftExtras.js";
+import { SOFT_CREDIT_STATUS, softCreditRow, creditsOnlyItself, moneyBack, takeGiftExtras, settleGiftExtras } from "../giftExtras.js";
 // FIX-76 item 4: the file says a row is a soft credit in its headers: a "Credit Type" of Soft, or the amount column is the
 // soft credit's own ("Soft Credit Amount"). Read before any money is counted, so such a row is never a gift.
 const SOFT_TYPE_HDR_RE = /^(credit type|credit|credit kind|hard\/soft|hard or soft|soft\/hard)$/i;
@@ -41,6 +41,7 @@ import { isOrgName, readName } from "./names.js";
 import { figureKind, findTables, dataRows } from "./tables.js";
 import { profileColumn, mapColumns, applyShape, applyOverrides } from "./columns.js";
 import { methodOf, frequencyOf } from "./giftWords.js";
+import { isColumnWord, markFootLines, BANK_STATEMENT, isBankStatement, headerQuestion, headerLineFor, reportSentences } from "./reports.js";
 import { eventNameFromFile, eventNameFromTitles } from "./events.js";
 
 // IMPORT-5: two files from one system that go together (a Salesforce Contacts
@@ -87,19 +88,26 @@ export function pairExportFiles(files = []) {
 //            rows: { "<sheet>:<line>": "gift" | "pledge" | "skip" } }
 export function understand({ sheets = [], fileName = "", today, overrides = {}, answers = {}, ownPhones = [] } = {}) {
   const T = today || new Date().toISOString().slice(0, 10);
-  const all = [], notes = [], localeAsks = [];
+  const all = [], notes = [], localeAsks = [], grids = new Map();
   for (const sh of sheets) {
     const lg = localiseGrid(sh.grid || [], answers, sh.name); localeAsks.push(...lg.questions);   // IMPORT-14: 1.234,56, asked once when a column reads both ways
     // IMPORT-5: a report that writes its customer above their lines (QuickBooks) gives each line its customer
-    const f = findTables(sh.name, reshapeKnownGrid(lg.grid));
+    const f = findTables(sh.name, reshapeKnownGrid(lg.grid), { headerLine: headerLineFor(answers, sh.name) });
+    grids.set(sh.name, lg.grid);
     f.tables.forEach((t, i) => { t.key = `${sh.name}#${i + 1}`; all.push(t); });
     notes.push(...f.notes);
   }
-  const tables = all.map(t => {
-    const auto = mapColumns(t, { today: T });
+  const tables = all.map(t0 => {
     // IMPORT-5: another system's known export places its own columns; her answers still win
-    const shape = shapeOfTable(t.header, dataRows(t).map(b => b.raw || b.cells));
+    const shape = shapeOfTable(t0.header, dataRows(t0).map(b => b.raw || b.cells));
+    // FIX-112: a report whose line is more than one gift, or names its giver outside its columns, says its rows itself
+    if (shape && shape.adaptive) markFootLines(t0.header, t0.body);   // only a report has lines of its own under its rows
+    const t = shape && shape.rows ? shape.rows(t0, { answers, readName, moneyOf, cents, isLabel: v => isTotalLabel(v) || isColumnWord(v) }) : t0;
+    t.lines = new Set(t.body.map(b => b.line));
+    t.payCol = shape && shape.paymentId ? t.header.findIndex(h => hnorm(h) === shape.paymentId) : -1;
+    const auto = mapColumns(t, { today: T });
     if (shape) applyShape(t, auto, shape);
+    for (const c of auto) if (t.unused && t.unused[c.index]) Object.assign(c, { role: "ignore", reason: t.unused[c.index] });
     const ov = {};
     for (const [k, v] of Object.entries(overrides || {})) { const [tk, idx] = String(k).split("|"); if (tk === t.key) ov[idx] = v; }
     const { cols, refused } = applyOverrides(auto, ov);
@@ -119,6 +127,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   const cellOf = (t, b, c) => (b.raw ? b.raw[c.index] : b.cells[c.index]);
   const sheetKindRefused = applySheetKinds(tables, answers, (t, r) => !!roleOf(t, r));   // IMPORT-11: her answer per sheet
   const isNamed = t => ["name", "first", "last", "lastFirst", "org", "email"].some(r => roleOf(t, r));
+  for (const t of tables) if (!t.shape && isBankStatement(t.header)) t.kind = "bank";   // FIX-112: whatever its columns were called
   const join = linkGiftSheetsById(tables, { roleOf, dataRows, cellOf, isNamed }); markPledgeSheets(tables, answers);   // SAFE-2 item 5: a Pledges sheet's rows are promises
   // IMPORT-8 · A GIFT IS COUNTED ONCE (shared/sheetReadLines.js)
   demotePeopleSheetAmounts(tables, { cellOf, dataRows });
@@ -231,7 +240,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     if (!usableT) {
       c.disposition = "skipped";
       c.skipReason = t.kind === "summary" ? "a summary of amounts with no names, so it is not people or gifts"
-        : t.kind === "notes" ? "notes about people already on the list, not imported" : "a table with no names and no amounts";
+        : t.kind === "bank" ? "a bank statement: money arriving, not who gave it" : t.kind === "notes" ? "notes about people already on the list, not imported" : "a table with no names and no amounts";
       continue;
     }
     if (c.role === "ignore") { c.disposition = "skipped"; c.skipReason = c.reason || "you left it out"; continue; }
@@ -377,11 +386,16 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     const nameRoleCols = ["name", "lastFirst", "first", "last"].map(role).filter(Boolean);
     const tableSums = Object.fromEntries(moneyCols.map(c => [c.index, 0]));
     const sinceSubtotal = Object.fromEntries(moneyCols.map(c => [c.index, 0]));
+    let part = null, from = aside.length;   // FIX-112: what a line's second gift sets aside says so
+    const tag = next => { if (part) for (const a of aside.slice(from)) a.part = part; part = next || null; from = aside.length; };
     for (const b of t.body) {
       if (b.blank || b.repeatHeader) continue;
+      tag(b.part);
       const cells = b.cells;
       const filled = cells.filter(c => !isBlank(c));
+      if (b.report) { notes.push({ sheet: t.sheet, line: b.line, text: filled.join(" "), label: true, report: true }); continue; }
       const nameText = nameCols.map(c => s(cells[c.index])).filter(Boolean).join(" "), ac = t.kind === "gifts" && moneyCols.find(m => m.role === "amount"), acV = ac ? moneyOf(cellOf(t, b, ac)) : null; if (acV != null) amountColumnCents += cents(acV);
+      if (b.hold) { t.readCount++; aside.push({ sheet: t.sheet, line: b.line, who: b.who || null, reason: b.hold, cells: filled.slice(0, 6), cents: acV != null ? cents(acV) : null }); continue; }   // FIX-112
       // FIX-59: a note typed as a row under its person ("2 Vegan") is that person's note, never a person
       {
         const noteText = nameRoleCols.map(c => s(cells[c.index])).filter(Boolean).join(" ");
@@ -415,14 +429,16 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       // FIX-71: nothing on the row but a name and money, when every row above it (two with dates, or three) says more
       const plain = new Set([...nameCols.filter(c => c.role !== "email"), ...moneyCols].map(c => c.index)), more = cells.some((c, i) => !plain.has(i) && !isBlank(c));
       const loneAfterFull = !more && t.readCount >= (dateCol ? 2 : 3) && t.saysMore === t.readCount;
-      if (readTotalRow({ t, b, cells, moneyHere, amtCol, nameText: nameText || idNames, loneAfterFull, sums: { table: tableSums, since: sinceSubtotal }, totals, checks: totalChecks, answers, cellOf, moneyOf, cents, fmt$ })) continue;
-      t.readCount++; if (more) t.saysMore++;
+      // FIX-112: a line a report's own reader made, or one with the report's ID, day and giver, is a gift whatever its company is called ("Total Wares")
+      const ownLine = b.part || b.match || (t.shape && t.shape.rows && nameText && s(get(b, "giftId")) && !isTotalLabel(s(get(b, "giftId"))) && !isBlank(get(b, "date")));
+      if (!ownLine && readTotalRow({ t, b, cells, moneyHere, amtCol, nameText: nameText || idNames, loneAfterFull, sums: { table: tableSums, since: sinceSubtotal }, totals, checks: totalChecks, answers, cellOf, moneyOf, cents, fmt$ })) continue;
+      if (!b.part) { t.readCount++; if (more) t.saysMore++; }
       if (!moneyHere.length && GR.isTotalPersonRow({ nameText, contact: ["email", "phone", "address"].map(r => get(b, r)) })) {   // IMPORT-13
         aside.push({ sheet: t.sheet, line: b.line, reason: `a total line ("${nameText.slice(0, 40)}"), not a person`, totalLine: true, cells: filled.slice(0, 6), cents: null }); continue; }
       if (!nameText && !(t.linkedById && byId.has(s(get(b, "externalId")).toLowerCase()))) {   // IMPORT-11: the ID names the person
         for (const m of moneyHere) { const v = cents(moneyOf(cellOf(t, b, m))); tableSums[m.index] += v; sinceSubtotal[m.index] += v; }
         const v = amtCol ? moneyOf(cellOf(t, b, amtCol)) : null;
-        aside.push({ sheet: t.sheet, line: b.line, reason: "no name, email or organization on this row", cells: filled.slice(0, 6), cents: v != null ? cents(v) : null });
+        aside.push({ sheet: t.sheet, line: b.line, reason: t.noName || "no name, email or organization on this row", cells: filled.slice(0, 6), cents: v != null ? cents(v) : null });
         continue;
       }
       // ── layer 1: who
@@ -638,18 +654,22 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const statusCol = role("status");
       const statusWord = s(get(b, "status")).toLowerCase();
       // a known export's own codes (DonorPerfect's G and P) read as the words they stand for
-      const status = statusCol && statusCol.values && statusCol.values[statusWord] ? statusCol.values[statusWord] : statusWord;
+      let status = statusCol && statusCol.values && statusCol.values[statusWord] ? statusCol.values[statusWord] : statusWord;
       const type = s(get(b, "type"));
       if (!isRefund && type && TYPE_ASIDE.test(type) && !TYPE_GIFT.test(type)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `a ${type.toLowerCase()}, not a gift`, cents: cents(amt) }); continue; }
       // IMPORT-12, TYPES-1: a soft-credit row (Status, Type or Method, however spelled) is recognition, never money
       // FIX-76 item 4: and a row the file itself calls a credit: "Credit Type: Soft", or an amount headed "Soft Credit Amount"
       if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method")) || softByHeader(role, type)
-        || (!isRefund && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate })); continue; }
+        || (!isRefund && !(t.shape && t.shape.creditRole) && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate })); continue; }
+      // FIX-112: part of it given back is the gift with a refund on it, when the file says how much
+      const mb = isRefund ? {} : moneyBack({ get: r => get(b, r), has: r => !!role(r), status, cents: cents(amt), centsOf: v => { const m = moneyOf(v); return m == null ? null : cents(m); } });
+      if (mb.partly) status = "paid";
+      if (mb.aside && !(STATUS_ASIDE.has(status) && !/^partial/.test(status))) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: mb.aside, cents: cents(amt) }); continue; }
       if (!isRefund && status && STATUS_ASIDE.has(status)) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: `marked "${s(get(b, "status"))}" in your file`, cents: cents(amt), ...(status === "split main" ? { splitTotal: true } : {}) }); continue; }
       const rk = isRefund ? { mark: {} } : rowCk.check({ t, b, cents: cents(amt), rowKey: `${t.sheet}:${b.line}`, hasId: !!(s(get(b, "giftId")) || s(get(b, "externalId"))) });   // IMPORT-11, IMPORT-13
       if (rk.aside) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), ...rk.aside }); continue; }
       const ownId = role("giftId") && GR.isGiftIdHeader(role("giftId").header) ? get(b, "giftId") : null;   // a check number is not the gift
-      const rep = !isRefund && idOnce.check({ giftId: ownId, sheet: t.sheet, line: b.line, cents: cents(amt), date: s(dateCell(b)), who: pkey, fund: s(get(b, "fund")) });   // IMPORT-13: a gift ID is one gift
+      const rep = !isRefund && idOnce.check({ giftId: ownId, key: giftIdOf(t.shape, s(ownId), who.name).externalId, sheet: t.sheet, line: b.line, cents: cents(amt), date: s(dateCell(b)), who: pkey, fund: s(get(b, "fund")) });   // IMPORT-13: a gift ID is one gift
       if (rep && !rep.split) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), ...rep }); continue; }
       let unreadable = null;
       // when: a gift with a person and an amount always lands. No date, or a
@@ -758,12 +778,12 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       if (methodCol && (!m.known || !m.original) && !inKind && !/^pledge$/i.test(m.original)) giftFlags.push("method_unknown");
       const base = { rowId, sheet: t.sheet, line: b.line, personKey: pkey, who: who.name, cents: cents(amt), date, datedBy, undated: !date,
                      method: m.method || (methodCol ? "Other" : null), methodOriginal: m.original || null,
-                     fund: s(get(b, "fund")) || null, campaign: s(get(b, "campaign")) || catCampaign, externalId: (rep && rep.split ? null : s(ownId)) || null,
+                     fund: s(get(b, "fund")) || null, campaign: s(get(b, "campaign")) || catCampaign, ...giftIdOf(t.shape, rep && rep.split ? "" : s(ownId), who.name), ...(t.payCol >= 0 && s(b.cells[t.payCol]) ? { paymentId: s(b.cells[t.payCol]) } : {}), ...(b.part ? { part: b.part } : {}), ...(b.match ? { match: true } : {}),
                      note: noteParts.join(". ") || null, frequency: freq.kind, frequencyOriginal: freq.original || null, flags: giftFlags, ...rk.mark, ...(unreadable ? { unreadableDate: unreadable } : {}),
                      // ASKS-1: an auction purchase: the item and what it was worth
                      auction: role("item") ? auctionFactsOf({ itemRaw: get(b, "item"), fmvRaw: get(b, "fmv"), hasFmvColumn: !!role("fmv"), answers, moneyOf }) : null };
       // IMPORT-12: what the old system knew about this gift; a refund row waits for its gift
-      if (takeGiftExtras({ base, isRefund, get: r => get(b, r), has: r => !!role(r), refundCands, columnCredits, normalizeDate, headOf: r => (role(r) || {}).header })) continue;
+      if (takeGiftExtras({ base, isRefund, back: mb.back || 0, creditRole: t.shape && t.shape.creditRole, credit: b.credit, get: r => get(b, r), has: r => !!role(r), refundCands, columnCredits, normalizeDate, headOf: r => (role(r) || {}).header })) continue;
       const person = ensure();
       if (freq.kind === "monthly") flags.push({ personKey: pkey, who: who.name, flag: "monthly", cents: cents(amt), line: b.line, sheet: t.sheet });
       // IMPORT-5: a pledge's due dates come from the file, or from her answer
@@ -812,10 +832,13 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       person.roles.add("donor");
       personGiftCents.set(pkey, (personGiftCents.get(pkey) || 0) + cents(amt));
     }
+    tag(null);
   }
   // IMPORT-12: a refund nets against its gift; soft credits find their gift and person; payments their pledge
   // IMPORT-14: a soft-credit name nobody in the file carries is a person of their own (matched or created), never text
-  softCreditPeople(columnCredits, people, (name, c, email) => ({ key: email || `soft:${name.toLowerCase()}`, name, kind: isOrgName(name) ? "organization" : "person", household: null, people: [],
+  // FIX-112: a grant recommended by a couple is on both, as one household (the import's couple rule)
+  const joint = (name, c) => { const w = c.role === "recommender" ? readName({ full: name }) : null; return w && w.household ? { name: w.name, kind: w.kind, household: w.household, people: w.people } : { name, kind: isOrgName(name) ? "organization" : "person", household: null, people: [] }; };
+  softCreditPeople(columnCredits, people, (name, c, email) => ({ key: email || `soft:${name.toLowerCase()}`, ...joint(name, c),
     email, phone: null, address: null, address2: null, city: null, state: null, zip: null, country: null, externalId: null, lines: [`${c.sheet}:${c.line}`],
     roles: new Set(), attendance: null, comms: {}, kept: {}, flags: [], personNotes: [], rawName: name, firstTable: null, firstSheet: c.sheet, firstLine: c.line, softCredited: true }));
   const { refunds, soft } = settleGiftExtras({ refundCands, columnCredits, rowCredits, gifts, pledges, people: [...people.values()], aside, fmt$ });
@@ -919,10 +942,12 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
                         suggestedEventName, suggestedDate: answers.suggestedDate || null, canUseEventDate: !!eventWanted });
   }
   // nothing readable at all is a question too, never "0 donors + 0 gift rows"
-  const refused = !usable.length && !hasReadableColumn(tables, profileColumn, { today }) ? { sentence: NOT_PEOPLE_OR_GIFTS } : null;   // HONOR-1: nothing readable as people or gifts is one sentence, no mapping screen
+  const refused = !usable.length && tables.some(t => t.kind === "bank") ? { sentence: BANK_STATEMENT, bank: true } : !usable.length && !hasReadableColumn(tables, profileColumn, { today }) ? { sentence: NOT_PEOPLE_OR_GIFTS } : null;   // HONOR-1: nothing readable as people or gifts is one sentence, no mapping screen
   if (!usable.length && !refused) {
     questions.push({ id: "nothing", kind: "nothing", text: "Steward could not find names or amounts in this file. Which sheet holds your people or gifts, and which columns are the names and amounts?" });
   }
+  // FIX-112: which line has the column names, and who sent a list of grants, each asked once
+  { const hq = headerQuestion(tables, people, sh => grids.get(sh), answers.headerLine), gq = tables.map(t => t.question).find(Boolean); for (const x of [hq, gq]) if (x) questions.push(x); }
   // help on columns blocks the import; informational help does not
   for (const h of help) if (!h.informational) questions.push({ id: `col:${h.key}`, kind: "column", ...h });
 
@@ -956,7 +981,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     if (unpaidRowCents) parts.push(`${fmt$(unpaidRowCents)} promised and not yet received (${plural(pledges.filter(p => !p.firstPaid).length, "row")})`);
     if (asideCents) parts.push(`${fmt$(asideCents)} set aside`);
     return `Your total row says ${fmt$(t.statedCents)}, and the ${plural(t.rowsAbove, "row")} above it add up to ${fmt$(t.sumCents)}: ${parts.join(", ")}.`;
-  });
+  }).concat(reportSentences({ tables, gifts, refunds, aside, moneyOf, cents, fmt$ }));   // FIX-112
   // the column account: every column is mapped, kept, or skipped with a reason
   const columnList = [];
   for (const t of tables) for (const c of t.cols) columnList.push({ table: t.key, sheet: t.sheet, index: c.index, header: c.header || `(column ${c.index + 1})`,
@@ -1027,7 +1052,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   }
   const result = {
     fileKind, ready, knownShape: knownShapeSentence(tables.filter(t => t.kind === "gifts" || t.kind === "people").map(t => t.shape)),
-    tables: tables.map(t => ({ key: t.key, sheet: t.sheet, headerLine: t.headerLine, kind: t.kind, titles: t.titles, isVolunteer: !!t.isVolunteer, linkedById: !!t.linkedById, pledgeSheet: !!t.pledgeSheet,
+    tables: tables.map(t => ({ key: t.key, sheet: t.sheet, headerLine: t.headerLine, kind: t.kind, titles: t.titles, isVolunteer: !!t.isVolunteer, linkedById: !!t.linkedById, pledgeSheet: !!t.pledgeSheet, ...(t.shape && t.shape.adaptive ? { report: t.shape.key } : {}),
       rows: t.readCount != null ? t.readCount : dataRows(t).length,
       columns: t.cols.map(c => ({ index: c.index, header: c.header, role: c.role, roleLabel: c.role ? ROLE_LABELS[c.role] : null, by: c.by,
         reason: c.disposition === "skipped" ? c.skipReason : c.reason, disposition: c.disposition, links: !!c.links, sample: c.profile.sample })),
@@ -1076,6 +1101,12 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   result.rowChecks.unreadable = GR.unreadableList({ aside, gifts });   // IMPORT-13: their own line on the receipt and the check page
   result.counts.unreadableDates = result.rowChecks.unreadable ? result.rowChecks.unreadable.count : 0;
   return result;
+}
+
+// FIX-112: a known report's gift ID carries whose it is ("stripe:ch_…"); the ID as the file wrote it stays beside it
+function giftIdOf(shape, id, giver) {
+  if (!id || !shape || !shape.giftKey) return { externalId: id || null };
+  return { externalId: shape.giftKey(id, giver), fileGiftId: id };
 }
 
 // person_types (BUILD-94) from the roles: a pledger is a donor too; a person

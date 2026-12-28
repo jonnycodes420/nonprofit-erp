@@ -63,12 +63,12 @@ export function typedRows(u) {
   const at = new Map();   // "sheet:line" → record
   const conflicts = [];
   const put = (sheet, line, kind, extra = {}) => {
-    const k = `${sheet}:${line}`;
+    const k = lineKey({ sheet, line, part: extra.part });
     const prev = at.get(k);
     if (prev && prev.kind !== kind && !(prev.kind === "pledge" && kind === "pledge_payment" && extra.ofPledgeRow)) conflicts.push({ sheet, line, kinds: [prev.kind, kind] });
     if (!prev || prev.kind === "person") at.set(k, { sheet, line, kind, ...extra });
   };
-  for (const g of u.gifts || []) if (g.kind !== "refund") put(g.sheet, g.line, g.kind === "installment" || g.pledgeOf || g.typePayment ? "pledge_payment" : "gift", { cents: g.cents, ofPledgeRow: g.kind === "installment" });
+  for (const g of u.gifts || []) if (g.kind !== "refund") put(g.sheet, g.line, g.kind === "installment" || g.pledgeOf || g.typePayment ? "pledge_payment" : "gift", { cents: g.cents, ofPledgeRow: g.kind === "installment", ...(g.part ? { part: g.part } : {}) });
   for (const p of u.pledges || []) {
     const k = `${p.sheet}:${p.line}`;
     // a multi-year pledge whose first year was paid on the same row: one pledge row, its payment rides on it
@@ -76,16 +76,16 @@ export function typedRows(u) {
     put(p.sheet, p.line, "pledge", { cents: p.pledgeCents });
   }
   for (const r of u.refunds || []) {
-    const prev = at.get(`${r.sheet}:${r.line}`);
+    const prev = at.get(lineKey(r));
     // a gift marked refunded on its own row ("Is Refunded: yes") is one row: the gift, with its refund netted against it
     if (prev && (prev.kind === "gift" || prev.kind === "pledge_payment")) { prev.refundedCents = (prev.refundedCents || 0) + (Number(r.cents) || 0); prev.cents += Number(r.cents) || 0; continue; }
-    put(r.sheet, r.line, "refund", { cents: r.cents });
+    put(r.sheet, r.line, "refund", { cents: r.cents, ...(r.part ? { part: r.part } : {}) });
   }
   for (const c of u.softCredits || []) if (c.line != null && c.fromRow) put(c.sheet, c.line, "soft_credit", { cents: c.cents });
   const ledger = u.rowLedger || {};
   // a row the server set aside after the reader (a client's row, a match to someone deleted) is set aside, whatever it was read as
-  for (const a of u.aside || []) if (a.line != null) at.set(`${a.sheet}:${a.line}`, { sheet: a.sheet, line: a.line, kind: "aside", cents: a.totalLine ? 0 : (a.cents ?? null), reason: a.reason });
-  for (const a of ledger.setAside || []) if (!at.has(`${a.sheet}:${a.line}`)) at.set(`${a.sheet}:${a.line}`, { sheet: a.sheet, line: a.line, kind: "aside", cents: a.total || a.totalLine ? 0 : (a.cents ?? null), reason: a.reason });   // a total line is a row, never money
+  for (const a of u.aside || []) if (a.line != null) at.set(lineKey(a), { sheet: a.sheet, line: a.line, ...(a.part ? { part: a.part } : {}), kind: "aside", cents: a.totalLine ? 0 : (a.cents ?? null), reason: a.reason });
+  for (const a of ledger.setAside || []) if (!at.has(lineKey(a))) at.set(lineKey(a), { sheet: a.sheet, line: a.line, ...(a.part ? { part: a.part } : {}), kind: "aside", cents: a.total || a.totalLine ? 0 : (a.cents ?? null), reason: a.reason });   // a total line is a row, never money
   // every other row the ledger counted as written is a person (a person row, a soft-credit row's person, a row merged into one)
   for (const l of ledger.writtenLines || []) { const [sheet, line] = splitKey(l); if (!at.has(l)) at.set(l, { sheet, line, kind: "person" }); }
   // in the browser the plan arrives as JSON without writtenLines: the rest of the ledger's written rows are people only
@@ -95,8 +95,11 @@ export function typedRows(u) {
   }
   const rows = [...at.values()];
   const missing = (ledger.missing || []).map(m => ({ sheet: m.sheet, line: m.line }));
-  return { rows, conflicts, missing, byKind: tally(rows) };
+  return { rows, conflicts, missing, byKind: tally(rows), second: rows.filter(r => r.part).length };
 }
+// FIX-112: a line of a report can hold two gifts (a person's, and their company's match: `part`), each typed on its own
+import { lineKey } from "./lineKey.js";
+export { lineKey };
 const splitKey = k => { const i = k.lastIndexOf(":"); return [k.slice(0, i), Number(k.slice(i + 1))]; };
 function tally(rows) {
   const by = Object.fromEntries(ROW_TYPES.map(k => [k, { rows: 0, cents: 0 }]));
