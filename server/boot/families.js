@@ -6,3 +6,5 @@ require("../reports/metricSnapshots");
 require("../shared/auctionPhoto");
 require("../mail/mailboxSync");
 require("../mail/calendarSync");
+require("../billing/orgAccess");
+require("../billing/recordBands");
