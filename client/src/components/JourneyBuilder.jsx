@@ -13,6 +13,7 @@ import { JourneyDateFields } from "./JourneyDateFields";   // DATES-1
 import { JourneyBatches } from "./BulkJourney";   // DATES-1: undo a batch from the Donors list
 import { OlderTemplateNote } from "./OlderTemplateNote";   // POLISH-9
 import { JourneyPriorityField } from "./JourneyPriorityField";   // POLISH-15
+import { FieldDateCard } from "./JourneyFieldDate"; import { leaveToAddDate, takeWaiting } from "../lib/addADate";   // FIX-116
 import { ReadyJourneys, TurnOnControl } from "./JourneyReady";   // JOURNEYS-5
 import { CentsInput } from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 
@@ -275,7 +276,7 @@ function ApplyGroup({ rows, title, testid }) {
   );
 }
 
-function TriggerFields({ data, value, onChange, onAskAmount, amountSuggestion, tid = "jb" }) {
+function TriggerFields({ data, value, onChange, onAskAmount, amountSuggestion, onAddDate, tid = "jb" }) {
   const trigger = (data.triggers || []).find(t => t.key === value.trigger) || null;
   const aud = value.audience || {};
   const setAud = (key, v) => {
@@ -412,8 +413,8 @@ function TriggerFields({ data, value, onChange, onAskAmount, amountSuggestion, t
       )}
 
       {/* DATES-1 · a date every year (its day, who, when it first runs), and a birthday's lead days. */}
-      <JourneyDateFields trigger={trigger} tf={tf} setTf={setTf} data={data} tid={tid} LBL={LBL} INP={INP} />
-      {trigger && (
+      <JourneyDateFields trigger={trigger} tf={tf} setTf={setTf} data={data} tid={tid} LBL={LBL} INP={INP} onAddDate={onAddDate} />
+      {trigger && trigger.key !== "field_date" && (
         <div style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.55, marginTop: 10 }}>{trigger.sentence}</div>
       )}
       {/* JOURNEYS-4 — a trigger with nothing to read says so, and stays off. */}
@@ -720,6 +721,11 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                                  timing: { from: "trigger", value: 2, unit: "days" } }] });
     }
     const list = data.journeys || [];
+    // FIX-116: back from "Add a date" in Settings, with what she had typed and the new date picked.
+    const waiting = takeWaiting();
+    const left = waiting && list.find(x => x.id === waiting.openId);
+    if (waiting && waiting.createDraft) setCreateDraft(waiting.createDraft);
+    if (left && waiting.meta) { openJourney(left); setMeta(waiting.meta); setDraft(waiting.draft); return; }
     if (!list.length) return;
     if (initialJourneyId) {
       const named = list.find(x => x.id === initialJourneyId);
@@ -1003,6 +1009,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                 {j.description
                   ? <span style={{ fontSize: 12.5, color: T.ink3, display: "block", marginTop: 2 }}>{j.description}</span>
                   : null}
+                {j.fieldDate && j.fieldDate.offWhy && <span data-testid="jb-date-line" style={{ fontSize: 12.5, display: "block", marginTop: 2, color: T.brassText, fontWeight: 600 }}>{j.fieldDate.offWhy}</span>}
               </span>
               <span style={{ fontSize: 12, color: T.ink3 }}>{j.touches}</span>
               <span style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
@@ -1047,7 +1054,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                         </label>
                       </div>
                       <div style={{ borderTop: "1px solid " + T.bg3, marginTop: 14, paddingTop: 12 }}>
-                        <TriggerFields data={data} value={meta}
+                        <TriggerFields data={data} value={meta} onAddDate={editable ? () => leaveToAddDate({ openId: current.id, meta, draft }) : null}
                           onChange={patch => setMeta(m => ({ ...m, ...patch }))}
                           amountSuggestion={needsAmount ? suggestion : null}
                           onAskAmount={() => setRowsPanel({
@@ -1068,12 +1075,13 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                   </div>
 
                   {/* ── THE LIVE PREVIEW, on the profile's ink rail ───── */}
+                  <div style={{ display: "grid", gap: 14, minWidth: 0 }}>
                   <div style={{ background: RAIL.bg, borderRadius: 14, padding: "16px 16px 18px", color: RAIL.text, minWidth: 0 }}>
                     <div style={{ ...CAP, color: RAIL.dim, letterSpacing: "0.1em", marginBottom: 10 }}>Live preview, a real donor</div>
                     {!preview ? <div style={{ fontSize: 12.5, color: RAIL.dim }}>Loading…</div>
                       : preview.unavailable || !preview.donor ? (
                         <div style={{ fontSize: 12.5, color: RAIL.dim, lineHeight: 1.55 }}>
-                          There is nobody on file yet to preview this on. Import your donors and the real dates appear here.
+                          {preview.why || "There is nobody on file yet to preview this on. Import your donors and the real dates appear here."}
                         </div>
                       ) : (
                         <>
@@ -1100,6 +1108,8 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                           </div>
                         </>
                       )}
+                  </div>
+                  {meta.trigger === "field_date" && (meta.triggerFilters || {}).fieldId && <FieldDateCard journeyId={current.id} tf={meta.triggerFilters} audience={meta.audience} />}
                   </div>
                 </div>
 
@@ -1236,7 +1246,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
             </label>
           </div>
           <div style={{ borderTop: "1px solid " + T.bg3, marginTop: 14, paddingTop: 12 }}>
-            <TriggerFields data={data} value={createDraft} tid="jb-new"
+            <TriggerFields data={data} value={createDraft} tid="jb-new" onAddDate={() => leaveToAddDate({ createDraft }, () => setCreateDraft(null))}
               onChange={async patch => {
                 setCreateDraft(c => ({ ...c, ...patch }));
                 // Choosing a trigger that carries a number asks for the number

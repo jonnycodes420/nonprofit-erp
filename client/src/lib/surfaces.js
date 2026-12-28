@@ -162,6 +162,9 @@ export const SURFACES = [
   { name: "comms.sent", file: "components/Communications.jsx", read: "Sent list and its counts", shows: ["campaigns"] },
   // JOURNEYS-5: the confirm before a journey is turned on (who is in it, each step's day), and a campaign's people.
   { name: "journey.turn-on", file: "components/JourneyReady.jsx", read: "Turn on a journey: who is in it now, and each step's day and queue", shows: ["cultivation_plans", "cultivation_plan_steps", "cultivation_templates"] },
+  // FIX-116: who a journey on her own date starts for, and the list behind each count.
+  { name: "journey.date-people", file: "components/JourneyFieldDate.jsx", read: "A journey that starts from her own date: who has it coming up, and who is left out", shows: ["donors", "cultivation_plans", "cultivation_templates"] },
+  { name: "journey.date-list", file: "components/JourneyFieldDate.jsx", read: "The people behind one of that card's counts", shows: ["donors", "cultivation_plans", "cultivation_templates"] },
   { name: "campaign.people", file: "components/CampaignPeople.jsx", read: "A campaign's page: Top donors and New donors, each with its figure", shows: ["gifts", "donors", "campaigns"] },
   // COMMS-3: the thank-you queue (Drafts to review, the profile's Emails tab, Money in).
   // COMMS-3: Audience: who you can reach, the six cards, the list.

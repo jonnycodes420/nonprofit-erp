@@ -16,6 +16,8 @@ const { withPersonLock } = require("./personLock");
 const raceHold = require("./raceHold");
 // FLOWS-19 item 3 — a paused journey never acts.
 const JP = require("./journeyPaused");
+// FIX-116 — a journey that starts from a date the organization keeps itself.
+const FDS = require("./fieldDateStart");
 
 function mount(ctx) {
 const {
@@ -79,7 +81,7 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
   if (!J.TRIGGER_KEYS.includes(triggerKey)) return { started: false, reason: "unknown_trigger" };
 
   const [donor] = await query(
-    `SELECT id, name, assigned_to, assigned_to_name, deceased, do_not_contact, do_not_solicit, birth_month, birth_day FROM donors
+    `SELECT id, name, assigned_to, assigned_to_name, deceased, do_not_contact, do_not_solicit, birth_month, birth_day, custom_fields, created_import_id FROM donors
       WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [donorId, orgId]);
   if (!donor) return { started: false, reason: "donor_not_found" };
   // JOURNEYS-4 · NEVER ENTERED, BY ANY DOOR. Somebody who has died, or who
@@ -131,7 +133,8 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
     if (triggerKey === "task_outcome" && String(tf.outcome || "") !== String(opts.outcome || "")) return false;
     // DATES-1 — a yearly-date journey is started for its own date by the
     // sweep, which names it; a birthday journey fires for its own lead days.
-    if (triggerKey === "yearly_date" && String(t.id) !== String(opts.journeyId || "")) return false;
+    // FIX-116: so is one that starts from a date the organization keeps.
+    if ((triggerKey === "yearly_date" || triggerKey === "field_date") && String(t.id) !== String(opts.journeyId || "")) return false;
     if (triggerKey === "birthday" && (Number(tf.daysBefore) || 0) !== (Number(opts.leadDays) || 0)) return false;
     return true;
   });
@@ -156,7 +159,14 @@ async function maybeStartJourneyNow(orgId, donorId, triggerKey, opts = {}) {
   // and a unique index holds it: replaying the same event, a retried webhook,
   // or a first gift deleted and entered again cannot enrol them a second time.
   const org0 = await orgTz(orgId);
-  const eventKey = opts.forceJourneyId ? null
+  // FIX-116: the window is read again here, on the person's value as it is this
+  // moment, so no door starts somebody whose date has gone, moved or passed.
+  if (audienceOk[0].trigger_key === "field_date") {
+    const own = await FDS.forStart(query, orgId, audienceOk[0], donor, opts.today || orgToday(org0), !!opts.forceJourneyId);   // ORG_TZ_SEAM_OK
+    if (own.reason) return { started: false, reason: own.reason };
+    opts = { ...opts, eventKey: own.eventKey, fieldDate: own.fieldDate, importId: opts.importId || own.importId };
+  }
+  const eventKey = opts.forceJourneyId ? (opts.fieldDate ? opts.eventKey : null)
     : (opts.eventKey || journeyEventKey(triggerKey, opts, opts.today || orgToday(org0)));   // ORG_TZ_SEAM_OK
   let eligible = audienceOk;
   if (eventKey) {
@@ -255,9 +265,9 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
     ins = await query(
     `INSERT INTO cultivation_plans (id,org_id,donor_id,template_id,template_name,applied_on,status,
                                     owner_id,owner_name,created_by,created_by_name,
-                                    trigger_key,priority,replaced_plan_id,replaced_reason,trigger_event,started_import_id,source_gift_id)
+                                    trigger_key,priority,replaced_plan_id,replaced_reason,trigger_event,started_import_id,source_gift_id,field_date)
      SELECT ?::text,?::text,?::text,?::text,?::text,?::text,'active',?::text,?::text,?::text,?::text,
-            ?::text,?::int,?::text,?::text,?::text,?::text,?::text
+            ?::text,?::int,?::text,?::text,?::text,?::text,?::text,?::jsonb
       WHERE NOT EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id=?::text AND x.donor_id=?::text
                           AND x.template_id=?::text AND x.status='active')
      ON CONFLICT DO NOTHING
@@ -273,7 +283,7 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
      // LIVE-1 — the import whose gift started this, so the import's undo stops it.
      opts.importId || null,
      // FLOWS-11: the gift that started it, so deleting that gift stops it (server/donors/giftThanks.js).
-     opts.forceJourneyId ? null : (opts.giftId || null), orgId, donor.id, winner.id]);
+     opts.forceJourneyId ? null : (opts.giftId || null), opts.fieldDate ? JSON.stringify(opts.fieldDate) : null, orgId, donor.id, winner.id]);
   } catch (e) {
     // A unique index: a concurrent fire of the same event, or the same journey, won.
     if (e.code === "23505") return { started: false, reason: "already_enrolled_for_event", eventKey };
@@ -346,15 +356,15 @@ async function journeyTouchGap(orgId) {
 async function spaceDonorTouches(orgId, donorId) {
   const J = await journeyMod();
   const plans = await query(
-    `SELECT p.id, p.template_name AS name, p.priority, p.applied_on FROM cultivation_plans p
+    `SELECT p.id, p.template_name AS name, p.priority, p.applied_on, p.field_date FROM cultivation_plans p
       LEFT JOIN cultivation_templates t ON t.id = p.template_id AND t.org_id = p.org_id
       WHERE p.org_id=? AND p.donor_id=? AND p.status='active' AND NOT COALESCE(${JP.PAUSED("t")}, false)`, [orgId, donorId]);   // FLOWS-19: a paused journey's steps don't move
   if (plans.length < 2) return [];
   const steps = await query(
-    `SELECT id, plan_id, seq, due_date, status FROM cultivation_plan_steps
+    `SELECT id, plan_id, seq, due_date, status, moved_from FROM cultivation_plan_steps
       WHERE org_id=? AND plan_id = ANY(?::text[]) AND status IN ('pending','open')`, [orgId, plans.map(p => p.id)]);
   const moves = J.spaceTouches(plans.map(p => ({ id: p.id, name: p.name, priority: p.priority, appliedOn: p.applied_on,
-    steps: steps.filter(s => s.plan_id === p.id).map(s => ({ id: s.id, seq: s.seq, dueDate: s.due_date, status: s.status })) })),
+    steps: steps.filter(s => s.plan_id === p.id).map(s => ({ id: s.id, seq: s.seq, dueDate: s.due_date, status: s.status, latest: FDS.latestDay(p.field_date, s) })) })),
     await journeyTouchGap(orgId));
   for (const m of moves) {
     const name = (plans.find(p => p.id === m.planId) || {}).name || "A journey";
@@ -592,7 +602,7 @@ async function autoStepOn(orgId, templateId, seq) {
 // the switch was turned on for. Returns true when it took the step (so no
 // review draft is written; the step is hers to Skip until it goes).
 async function scheduleAutoSend(orgId, donorId, plan, step) {
-  if (!plan.template_id) return false;
+  if (!plan.template_id || plan.field_date) return false;   // FIX-116: a file can bring 300 dates at once, so this trigger never sends
   const tid = String(step.draft_kind || "").startsWith("template:") ? String(step.draft_kind).slice(9) : null;
   if (!tid) return false;
   // A plan step's seq counts from 1; the journey's steps (and the switch) from 0.
