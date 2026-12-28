@@ -351,4 +351,4 @@ async function withPinnedClient(fn) {
 function pinnedClient() { const st = ambientTx.getStore(); return st && st.open && st.pinned ? st.client : null; }
 // IMPORT-14: the ambient transaction's client, for a helper that takes one (personTrash.bringPeopleBack)
 const ambientClient = ambient;
-module.exports = { ambientClient, withPinnedClient, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };
+module.exports = { copyRows, ambientClient, withPinnedClient, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };

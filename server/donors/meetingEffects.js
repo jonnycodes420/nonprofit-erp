@@ -288,11 +288,11 @@ async function meetingLogged(eventId, interactionId) {
 // ("Meeting set for 16 Oct", so nobody calls her twice).
 async function meetingSetFor(orgId, donorIds) {
   if (!donorIds || !donorIds.length) return new Map();
-  const rows = await query(
+  const rows = await require("../core/personHas").read("outreach.meetingEffects", orgId, donorIds, () => query(
     `SELECT DISTINCT ON (me.donor_id) me.donor_id, me.day FROM meeting_effects me
        JOIN calendar_events c ON c.id = me.calendar_event_id
       WHERE me.org_id=? AND me.donor_id = ANY(?) AND c.starts_at > NOW()
-      ORDER BY me.donor_id, c.starts_at`, [orgId, donorIds]);
+      ORDER BY me.donor_id, c.starts_at`, [orgId, donorIds]));
   return new Map(rows.map(r => [r.donor_id, { day: r.day, sentence: `Meeting set for ${shortDay(r.day)}` }]));
 }
 

@@ -389,9 +389,9 @@ app.post("/pipeline/run-auto-lapse", requireAuth, requireAdmin, wrap(async (req,
 // GET /donors/:id/moves — full move history for a constituent.
 app.get("/donors/:id/moves", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" });
-  const rows = await query(
+  const rows = await require("../core/personHas").read("programs.moves", req.user.orgId, req.params.id, () => query(
     "SELECT id, officer_id, officer_name, from_stage, to_stage, description, created_at FROM moves WHERE org_id=? AND donor_id=? ORDER BY created_at DESC",
-    [req.user.orgId, req.params.id]);
+    [req.user.orgId, req.params.id]));
   res.json(rows);
 }));
 

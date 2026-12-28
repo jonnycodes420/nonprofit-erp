@@ -376,6 +376,15 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   window, with the routes in flight (`/health.loop`, `server/perf/loopStalls.js`): a budget missed beside a stall is a
   blocked thread, not a slow query. `node scripts/load/ten-orgs.js staging`, inside
   `railway run --environment staging --service web`, measures the same five on staging's walk org.
+- **Opening a donor has a statement budget (FIX-96).** Both of the page's requests together send at most 120 statements for a
+  person with a full history, and 230 for somebody with one of every kind of row a check covers. `tests/lib/fix96Page.js`, run
+  by `tests/profile-speed1.test.js`, reads the count from the server (`trips` in `Server-Timing`, TEST_MODE). Main sent 265.
+  Over it, find the read that should have been skipped or kept; the number doesn't move.
+- **The nightly also tries forty people (FIX-96).** After the twenty-user run, never instead of it: `ten-orgs.js forty`, three
+  minutes, the same limits, on the budgets' rule (over on one night is a warning, on two running is red). Its summary is
+  `load-summary-40.json` in the same artifact. Every miss carries its limit and the same number the night before, and the
+  issue a red night opens carries those lines (`load/issue.md`). Before each run a fixed piece of work is timed and printed as
+  "this machine tonight" beside the usual figure. It explains a night. No limit reads it.
 - **Every public page is usable in 2.5 s on a phone, and CI fails when one is not (FIX-74).** `tests/perf-giving.test.js`
   opens each public page type (the simple page, the Story, a campaign, a peer page, the membership levels, an event,
   the membership page and the volunteer page) on the perf-giving phone (Moto G Power, slow 4G, calibrated CPU) and

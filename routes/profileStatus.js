@@ -43,7 +43,7 @@ const weights = async () => (W = W || await import("../shared/engagementWeights.
 // The closeness word and the facts that put them there. The word comes from
 // the stored ENGAGE-1 band (closenessFor), the facts each from a source.
 async function closeness(orgId, d, today, w) {
-  const [score] = await query(`SELECT engagement, band FROM donor_scores WHERE org_id = ? AND donor_id = ?`, [orgId, d.id]);
+  const score = await require("../server/core/personHas").scores(orgId, d.id);
   // FIX-34: their pattern is read from the gifts now (engagement.closenessNow,
   // drift.js's rule), never the stored nightly column, so this word and the
   // drift badge computed on read cannot disagree.
@@ -180,7 +180,7 @@ async function highlights(orgId, d, today, w) {
 
 app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [d] = await query(`SELECT id, name, created_at, deceased, do_not_contact FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [req.params.id, orgId]);
+  const d = await require("../server/core/personHas").live(orgId, req.params.id);
   if (!d) {
     // FLOWS-1 item 6: say where the person went, so the open profile stops
     // reading this id and shows the kept record (a merge) instead.
@@ -199,10 +199,10 @@ app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
   // the one builder GET /donors/:id also uses, so the header and this read
   // can never hold two different averages.
   const pGlance = require("../server/numbers/screenTotals").donorGlance(query, orgId, d.id);
-  const pVh = query(`SELECT COALESCE(SUM(ROUND(hours*100)),0)::bigint AS h, MIN(date) AS first, MAX(date) AS last
-                       FROM volunteer_shifts WHERE org_id=? AND person_id=? AND ${require("../shared/numbers/served").SERVED(null, today)}`, [orgId, d.id]);
-  const pMe = query(`SELECT role FROM users WHERE id = ? AND org_id = ?`, [req.user.userId, orgId]);
-  const pTags = query(`SELECT tags FROM donors WHERE id = ? AND org_id = ?`, [d.id, orgId]);
+  const pVh = require("../server/core/personHas").read("programs.shifts", orgId, d.id, () => query(`SELECT COALESCE(SUM(ROUND(hours*100)),0)::bigint AS h, MIN(date) AS first, MAX(date) AS last
+                       FROM volunteer_shifts WHERE org_id=? AND person_id=? AND ${require("../shared/numbers/served").SERVED(null, today)}`, [orgId, d.id]));
+  const pMe = require("../server/auth/whoAsks").whoAsks(req.user.userId).then(u => (u && u.org_id === orgId ? u : null));
+  const pTags = [{ tags: d.tags }];
   const pMeeting = require("../server/donors/meetingEffects").meetingSetFor(orgId, [d.id]);
   const pCanSee = require("../server/wealth/prospect").canSee(req.user.userId, req.user.orgId);
   const src = k => ({ key: k, params: { donor: d.id } });
@@ -211,7 +211,7 @@ app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
     return { source: src(key), label: f.label, sentence: f.sentence, value: f.totalRows ? f.value : null,
       cents: f.totalRows ? f.cents : null, date: f.rows[0] ? f.rows[0].date : null, count: f.totalRows };
   }));
-  const [status, g3, [lifetime, latest], vhRows, meRows, tagRows, meetingMap, canSee] = await Promise.all([
+  const [status, g3, [lifetime, latest], vhRows, me, tagRows, meetingMap, canSee] = await Promise.all([
     DS.statusFor(orgId, d.id, { today }), pGlance, pPair, pVh, pMe, pTags, pMeeting, pCanSee]);
   const glance = { lifetime, first: g3.first, latest, largest: g3.largest, average: g3.average };
   const [hl, close, next, updating] = await Promise.all([
@@ -237,7 +237,6 @@ app.get("/donors/:id/status", requireAuth, wrap(async (req, res) => {
   // FIX-33 · rows of theirs an import could not read: a plain line for an
   // admin, never a tag ("HAS-REFUSED-ROWS:2" under the name), opening the rows.
   let importRefusals = null;
-  const [me] = meRows;
   if (me && me.role === "admin") {
     const [t] = tagRows;
     const n = DT.refusedRowsOf(t && t.tags);

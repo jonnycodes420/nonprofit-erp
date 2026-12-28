@@ -131,9 +131,7 @@ module.exports = [
     params: { donor: "id:required" },
     sentence: () => "Every gift this person has ever given, added up to the cent. A refund is a gift with a negative amount and comes off the total, exactly as it does everywhere else in Steward. A fee the donor chose to cover is part of the gift. Soft and matching credits are not gifts and are shown as Soft credit instead. A total brought in from an old system is one row of its own, with its source and the last day it covers; gifts in Steward dated on or before that day are already inside it, so they are not added again.",
     js: async (orgId, p) => {
-      const [d] = await query(
-        `SELECT imported_total, imported_through, imported_source, imported_on, imported_gift_count
-           FROM donors WHERE org_id = ? AND id = ? AND deleted_at IS NULL`, [orgId, p.donor]);
+      const d = await require("../core/personHas").live(orgId, p.donor);
       if (!d) return [];
       const through = d.imported_total != null && d.imported_through ? String(d.imported_through).slice(0, 10) : null;
       const rows = await query(`${DONOR_GIFT_SELECT} AND ${COUNTS_ROW("g")}${through ? " AND (g.date IS NULL OR g.date > ?)" : ""} ORDER BY g.date DESC NULLS LAST, g.id DESC`,
@@ -189,9 +187,8 @@ module.exports = [
     params: { donor: "id:required", part: "word:required" },
     sentence: p => `Every touch counted under this part in the last 24 months, with the points it earned. A touch in the last 90 days counts in full; older ones fade to nothing at 24 months.`,
     js: async (orgId, p) => {
-      const [o] = await query(`SELECT timezone FROM orgs WHERE id = ?`, [orgId]);
       const E = require("../insights/engagement");
-      return E.partRows(query, orgId, p.donor, require("../../shared/numbers/orgTime").orgToday(o || {}), "engagement", p.part);
+      return E.partRows(query, orgId, p.donor, await require("../donors/donorStatus").todayFor(orgId), "engagement", p.part);
     },
   },
   "donor-generosity-part": {
@@ -230,6 +227,7 @@ module.exports = [
     label: "Open ask",
     measure: () => "sum",
     params: { donor: "id:required" },
+    has: p => ["programs.proposals", p.donor],
     sentence: () => "What this person is being asked for right now: every proposal still in flight, identified, cultivating or asked, at the amount it asks for. A proposal they have said yes or no to is no longer open and is not counted.",
     // Async: what counts as open is OPEN_STAGE_KEYS in shared/proposalShape.js,
     // and the stage's words are that file's labels, so neither is retyped here.
@@ -705,6 +703,7 @@ module.exports = [
     label: "Membership",
     measure: () => "count",
     params: { donor: "id:required" },
+    has: p => ["programs.memberships", p.donor],
     sentence: () => "This person's current membership: the level, the day they joined and when it runs to. A member in their grace period still counts.",
     sql: (orgId, p) => ({
       sql: `SELECT m.id, 'membership' AS type, m.donor_id, l.name, m.joined_on AS date, l.price AS amount,
@@ -718,6 +717,7 @@ module.exports = [
     label: "Raised as a fundraiser",
     measure: () => "sum",
     params: { donor: "id:required" },
+    has: p => ["money.fundraisers", p.donor],
     sentence: () => "Every gift given through a peer-to-peer page this person runs, added up to the cent.",
     sql: (orgId, p) => ({
       sql: `SELECT g.id, 'gift' AS type, g.donor_id, COALESCE(gd.name, 'A supporter') AS name, g.date,

@@ -88,9 +88,19 @@ function localToInstant(localStr, tz) {
   return new Date(t);
 }
 
+// FIX-96: building a formatter to check a name costs about 70 microseconds, and one donor's page asked dozens of
+// times about the same name. Each name is checked once and its answer kept, for CHECKED_MAX names at most.
+const CHECKED_MAX = 1000;
+const _checked = new Map();
 function isValidTimezone(tz) {
   if (!tz || typeof tz !== "string") return false;
-  try { new Intl.DateTimeFormat("en-CA", { timeZone: tz }); return true; } catch { return false; }
+  const known = _checked.get(tz);
+  if (known !== undefined) return known;
+  let ok = true;
+  try { new Intl.DateTimeFormat("en-CA", { timeZone: tz }); } catch { ok = false; }
+  if (_checked.size >= CHECKED_MAX) _checked.clear();
+  if (tz.length <= 64) _checked.set(tz, ok);   // a zone's name is short; anything longer is checked and forgotten
+  return ok;
 }
 function normalizeTimezone(tz) { return isValidTimezone(tz) ? tz : DEFAULT_TZ; }
 
