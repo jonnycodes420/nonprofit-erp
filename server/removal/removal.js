@@ -284,7 +284,7 @@ function pageKind(noun, kind) {
       ? [a.gifts ? `${n(a.gifts, "gift has", "gifts have")} come through it.` : "",
          a.fundraisers ? `${n(a.fundraisers, "fundraiser has", "fundraisers have")} a page under it.` : "",
          a.signups ? `${n(a.signups, "person has", "people have")} signed up through it.` : "",
-         "It is archived, not deleted: the page comes down, and every gift, sign-up and receipt stays as it is. You can unarchive it."].filter(Boolean).join(" ")
+         "It is archived, not deleted: the page comes down, and every gift, sign-up and receipt stays as it is. You can bring it back from Giving pages & forms, under Show archived."].filter(Boolean).join(" ")
       : `Nothing has come through it, so it is deleted${a.live ? " and its link stops working" : ""}.`,
   };
 }

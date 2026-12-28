@@ -14,6 +14,9 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   preview that mirrors it. The cover photo is a rail section (`RailPhoto`), never a full-width panel. Editing
   affordances inside a giving page's preview are marked `data-editor-only` / `data-editor-wrap` /
   `data-inline`, so give3-pages can strip them and still require the preview to be the live page byte for byte.
+- **Only Publish puts a page back online (FIX-121).** An archived page of any kind comes back as a Draft (`PUT` status
+  `draft`), and `POST /giving-pages/:id/page/publish` refuses it while it is archived. Never set `active` to bring one back.
+  Fundraising lists archived pages under Show archived; the tab's count is still the cards above it.
 - **Every email editor is the builder layout** (BUILDER-1, Jonathan 24 Nov, mockup D). This changes EDITOR-1's
   "left rail of folding sections, right rail only when needed" for email: templates, one-person emails, starters,
   journey templates and campaigns open in `StewardEditor` with `layout="builder"` (one shell, a second layout; never
