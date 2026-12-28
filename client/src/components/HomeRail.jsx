@@ -12,7 +12,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useStickyTop } from "../lib/stickyRail";
 import { apiFetch, takeParked } from "../api";
-import { useLive, useWhileWriting } from "../lib/liveRead";   // NUMBERS-11 item 1
+import { useChanged } from "../lib/changes";
+import { useWhileWriting } from "../lib/liveRead";   // NUMBERS-11 item 1
 import { T } from "./shared";
 import { SkeletonBar } from "./Skeleton";
 import { openCheckSnap } from "./CheckSnap";
@@ -68,7 +69,7 @@ export function useRailReads() {
   // The worker's echo of a write this rail just re-read for is skipped: a read after a write is already fresh
   // (FRESH-4's scoresPending), and reading twice took one gift on Home past stale1's request budget.
   const railReadAt = useRef(0);
-  useLive("home.finished", ["gift", "draft", "task", "person", "totals", "report"], m => {   // FIX-108: the finished gifts card is one of the cards
+  useChanged(["gift", "draft", "task", "person", "totals", "report"], m => {
     const now = Date.now();
     if (m && m.source === "worker" && now - railReadAt.current < 10000) return;
     railReadAt.current = now;

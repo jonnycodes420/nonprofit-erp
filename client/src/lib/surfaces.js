@@ -142,7 +142,6 @@ export const SURFACES = [
   { name: "settings.year-end-list", file: "components/settings/StatementList.jsx", read: "Settings, Tax receipts: one page of a run's statements, found by name", shows: ["gifts", "donors", "orgs", "receipts"] },
   { name: "settings.year-end-preview", file: "components/settings/YearEndStatements.jsx", read: "Settings, Tax receipts: one donor's statement as it would be made now", shows: ["gifts", "donors", "orgs"] },
   { name: "home.five", file: "components/home/WeekFive.jsx", read: "This week's five: the open five in order of what is at stake, and the done strip", shows: ["home_week_five", "insight_outcomes", "gifts", "interactions"] },
-  { name: "home.finished", file: "components/HomeRail.jsx", read: "Finished gifts: how many of the last 30 days' gifts are thanked, receipted and on the books, and the first five that aren't", shows: ["gifts", "thank_you_drafts", "receipts", "fin_transactions"] },
   { name: "home.handled", file: "components/home/HandledMoves.jsx", read: "Moves browser: the moves marked done or set aside this week, each with Reopen", shows: ["insight_outcomes", "home_week_five"] },
   // DATA-1: the suggestion queue, the donors list's tab counts, a field's history, an import's suggestion count
   { name: "data-health.suggestions", file: "components/dataHealth/SuggestionQueue.jsx", read: "Data health: the suggestions, their count and each kind's", shows: ["donors", "gifts"] },
