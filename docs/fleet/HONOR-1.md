@@ -17,6 +17,8 @@
   total row $245 not counted · 1 email-only row with no amount".
 - **Undo** of an import: it now also takes away soft credits the file put on gifts that were already here.
 
+**Changed by FIX-144:** only a note that says the donor died, or a row that names the person it marks, is on the deceased question (`docs/fleet/FIX-144.md`).
+
 **Clicks to try for the next three nights** (all **need a write: org_stagewalk only**):
 1. Import a CSV `Name,Email,Amount,Date,Notes` with one row noting "passed away in 2024" and one "do not contact". The
    preview shows two questions, each with "Mark them …" filled as Steward's suggestion. Click Import without touching
