@@ -1446,7 +1446,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     }
     setSendResult(null);
     try {
-      const r = await askAndSend(id, setSending);   // FIX-154: the box says who and how many, and the send holds to it
+      const r = await askAndSend(id, () => apiFetch(`/campaigns/${id}/who`), setSending);   // FIX-154: the box says who and how many, and the send holds to it
       if (!r) return true;
       track("campaign_sent", { via: "communications", recipients: Number(r.sent ?? r.queued ?? r.recipients) || 0 });
       setSendResult(r); setView("list");

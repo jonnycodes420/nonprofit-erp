@@ -65,10 +65,10 @@ export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at }) {
   return (await askConfirm(question({ segment, count, at }))) === true;
 }
 
-// Ask, then send what the box said. Resolves the send's answer, or null when she said no or nobody can be read.
-export async function askAndSend(id, onSending) {
+// Ask, then send what the box said. `readWho` is the screen's own read of GET /campaigns/:id/who, made at the press. Resolves the send's answer, or null when she said no or nobody can be read.
+export async function askAndSend(id, readWho, onSending) {
   let now;
-  try { now = await apiFetch(`/campaigns/${id}/who`); if (!Number.isInteger(now.count) || !now.who) throw new Error("who_unreadable"); } catch { window.alert(CANT_READ); return null; }
+  try { now = await readWho(); if (!Number.isInteger(now.count) || !now.who) throw new Error("who_unreadable"); } catch { window.alert(CANT_READ); return null; }
   return sendIfYes(id, now, onSending);
 }
 
