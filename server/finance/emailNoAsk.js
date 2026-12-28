@@ -3,25 +3,32 @@
 // Neither tool has a "do not ask" status, and an unsubscribe would stop the news too, so it is a tag, and leaving it out of an
 // appeal there is hers to do. emailTags.js puts it on and takes it off like any other; this says who for.
 //   · By address: one marked person covers everybody at it.
+//   · The tool may hold somebody under an address that isn't their main one now: an old one, a second one, a merged record's, or
+//     that of somebody in the Trash. core/atAddress.js says who an address is about, and the mark on them decides.
 //   · It reaches people already in the tool, in one of the chosen groups or not, at night too. It never adds anybody.
+//   · Also do not contact, or unsubscribed only in Steward: the tool still has them subscribed, so an appeal from there still
+//     reaches them, and they get the tag. Nothing else of theirs is touched.
 //   · It comes off only when somebody on file is at the address and nobody at it is marked. Moved to the Trash, or given a new
 //     address, is not the mark being taken off: taking the tag off then would get a marked person asked.
+//   · Only one Steward put on for the mark comes off that way (`for_mark`). Her own group may carry a tag with the same words, and
+//     that one follows the group's rules.
 "use strict";
 const { keyOf, pages } = require("./emailTags");
+const AT = require("../core/atAddress");
 
 const lc = e => String(e || "").trim().toLowerCase();
 
-// `everyone` is every record, the Trash included. marked: addresses of people on file who are marked. stays: where a tag Steward
-// put on is left alone.
-function marksIn(everyone) {
-  const marked = new Set(), onFile = new Set(), inTrash = new Set();
-  for (const p of everyone) {
-    const e = lc(p.email);
-    if (!e) continue;
-    if (!p.inTrash) onFile.add(e);
-    if (p.noAsk) (p.inTrash ? inTrash : marked).add(e);
-  }
-  return { marked, stays: e => marked.has(e) || inTrash.has(e) || !onFile.has(e) };
+// What the marks say about these addresses. marked: the tag goes on. stays: one Steward put on is left alone.
+async function read(orgId, emails, known) {
+  const about = await AT.aboutPeople(orgId, emails, known), at = e => about.get(e) || { main: false, people: [] };
+  return {
+    marked: new Set(emails.filter(e => { const { main, people } = at(e); return people.some(p => p.noAsk && !(main && p.inTrash)); })),
+    stays: e => { const { people } = at(e); return !people.some(p => !p.inTrash) || people.some(p => p.noAsk || p.saysNo); },
+  };
+}
+// The same for everybody marked, and for every address that has the tag from Steward. `samples`: ids of people who never leave Steward.
+async function marksIn(orgId, known, tagged, samples) {
+  return read(orgId, [...new Set([...await AT.addressesOfMarked(orgId, samples), ...tagged])], known);
 }
 
 // Of `emails`, those the tool already holds and that still need the tag: Map address -> { ref, answer, already }. The tool's own
@@ -47,4 +54,4 @@ async function alreadyThere(c, emails, tag) {
   }
 }
 
-module.exports = { marksIn, alreadyThere };
+module.exports = { read, marksIn, alreadyThere };

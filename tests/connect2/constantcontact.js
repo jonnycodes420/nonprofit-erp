@@ -493,6 +493,19 @@ async function tagsPart({ ok, login, api, q, shapeNow }) {
   ok("CC §11 moved to the Trash: the tag stays", has("ora"), tagsOf("ora"));
   await mark("pip"); acct.failJobs = true; await night(); finishJobs(); acct.failJobs = false; await night(); const said = (await card()).sentence; finishJobs();
   ok("CC §11 a job that failed is named and asked for again", /didn't finish the tag "Do not ask for money" for 1 person last time/.test(said || "") && has("pip"), said);
+  // The review: an address that isn't their main one now; no said twice; her own group with the same tag.
+  for (const [n, name] of [["hal", "Hal Orr"], ["ida", "Ida Voss"], ["jon", "Jon Pike"], ["ned", "Ned Frost"], ["sam", "Sam Holt"]]) await add(n, name);
+  for (const n of ["hal", "ida", "jon", "ned"]) await mark(n);
+  await q(`UPDATE donors SET email=$2 WHERE id=$1`, [id("hal"), E("hal-new")]); await api("DELETE", `/donors/${id("ida")}`, tok); await q(`UPDATE donors SET email2=$2 WHERE id=$1`, [id("jon"), E("jon-two")]);
+  await q(`UPDATE donors SET do_not_contact=true WHERE id=$1`, [id("ned")]);
+  for (const n of ["hal", "ida", "jon-two", "ned"]) acct.contacts.set(E(n), { id: "c-" + n, tags: new Set() });
+  await night(); finishJobs(); await night();
+  ok("CC §11 tagged at an old address, a second one, from the Trash, and when also do not contact; nobody added", ["hal", "ida", "jon-two", "ned"].every(has) && !["hal-new", "jon"].some(n => acct.contacts.has(E(n))), ["hal", "ida", "jon-two", "ned"].map(n => `${n}:${tagsOf(n)}`).join(" "));
+  await mark("hal", false); await night(); finishJobs(); await night();
+  ok("CC §11 …and off again there when the mark is", !has("hal") && has("jon-two"), tagsOf("hal"));
+  const own = await group("Hers", ["sam"]); await map({ [news]: "News", [own]: DNA }); await read(); finishJobs(); await night(); const on11 = has("sam");
+  await map({ [news]: "News" }); await night(); finishJobs();
+  ok("CC §11 her own group has the same tag, unticked: the night leaves it on", on11 && has("sam"), `${on11} ${tagsOf("sam")}`);
 }
 
 module.exports = { run };

@@ -358,6 +358,36 @@ const card = async tok => {
     await night(); ok("§9 …and the next night it goes on, and the card stops saying it", has("wes") && !/didn't reach/.test((await card(tok3)).sentence || ""), (await card(tok3)).sentence);
     seen.refuseList = true; await night(); seen.refuseList = false;
     ok("§9 the audience can't be read: it says so, and the card stays healthy", /couldn't check who in Mailchimp needs the tag "Do not ask for money"/.test((await card(tok3)).sentence || "") && (await card(tok3)).status === "healthy", (await card(tok3)).sentence);
+    // The review: the audience holds somebody under an address that isn't their main one now, or isn't anybody's on file.
+    const move = (n, to) => q(`UPDATE donors SET email=$2 WHERE id=$1`, [id(n), E(to)]), dbl = (n, to) => q(`UPDATE donors SET email2=$2 WHERE id=$1`, [id(n), E(to)]);
+    for (const [n, name] of [["hugo", "Hugo Orr"], ["ida", "Ida Voss"], ["jon", "Jon Pike"], ["kay", "Kay Lunt"], ["kay2", "Kay Lunt"], ["liv", "Liv Shaw"], ["ned", "Ned Frost"], ["oda", "Oda Quill"]]) await add(n, name);
+    for (const n of ["hugo", "ida", "jon", "kay2", "liv"]) await mark(n);
+    await move("hugo", "hugo-new"); await api("DELETE", `/donors/${id("ida")}`, tok3); await dbl("jon", "jon-two");
+    const mg2 = await api("POST", "/donors/merge", tok3, { primaryId: id("kay"), secondaryId: id("kay2") });
+    await move("liv", "liv-new"); await q(`UPDATE donors SET email=$2 WHERE id=$1`, [id("ned"), E("liv")]);   // Liv's old address is Ned's now, and Ned isn't marked
+    for (const n of ["hugo", "ida", "jon-two", "kay2", "liv"]) there(n, []);
+    seen.puts.length = 0; await night();
+    ok("§9 the tag goes on at an old address, a second one, a merged record's, and for somebody moved to the Trash before the night", has("hugo") && has("ida") && has("jon-two") && has("kay2") && mg2.status === 200,
+      ["hugo", "ida", "jon-two", "kay2"].map(n => `${n}:${tagsOf(n)}`).join(" "));
+    ok("§9 …not at an address that is somebody else's now, and nobody is added", !has("liv") && !seen.puts.length && !["hugo-new", "jon", "kay", "liv-new"].some(n => members.has(md5(E(n)))), tagsOf("liv"));
+    await mark("hugo", false); await mark("jon", false); await night();
+    ok("§9 …and it comes off there when the mark does", !has("hugo") && !has("jon-two") && has("kay2"), `${tagsOf("hugo")} | ${tagsOf("jon-two")}`);
+    // They said no twice: the tool still has them subscribed, so an appeal from there still reaches them.
+    await mark("ned"); await q(`UPDATE donors SET do_not_contact=true WHERE id=$1`, [id("ned")]); await mark("oda"); there("oda", ["Board"]);
+    await q(`INSERT INTO email_suppressions (id,org_id,email,reason,source) VALUES ('sup_mc_oda',$1,$2,'unsubscribed','test')`, [ORG, E("oda")]);
+    await add("quin", "Quin Moss"); await mark("quin"); there("quin", []); members.get(md5(E("quin"))).status = "unsubscribed"; await night();
+    ok("§9 marked, and do not contact or unsubscribed in Steward only: tagged, and nothing else of theirs is touched", has("liv") && tagsOf("oda") === "Board,Do not ask for money", `${tagsOf("liv")} | ${tagsOf("oda")}`);
+    ok("§9 …unsubscribed in Mailchimp: left alone", tagsOf("quin") === "", tagsOf("quin"));
+    await mark("oda", false); await night(); ok("§9 …and it stays on while they are still unsubscribed", has("oda"), tagsOf("oda"));
+    // Her own group carries a tag with the same words.
+    await add("sid", "Sid Holt"); await add("tess", "Tess Ives"); await add("uri", "Uri Lane"); await mark("uri");
+    const own = await group("Hers", ["sid", "tess", "uri"]); await map({ [news]: "News", [own]: DNA }); await read();
+    const onAll = has("sid") && has("tess") && has("uri"); await map({ [news]: "News" }); await night();
+    ok("§9 her own group has the same tag, unticked: the night leaves it on people nobody unmarked", onAll && has("sid") && has("tess"), `${onAll} ${tagsOf("sid")} | ${tagsOf("tess")}`);
+    await map({ [news]: "News", [own]: DNA }); await read(); await q(`DELETE FROM audiences WHERE id=$1`, [own]); await night();
+    ok("§9 …and so it does when the group is deleted", has("sid") && has("tess"), `${tagsOf("sid")} | ${tagsOf("tess")}`);
+    await map({ [news]: "News" }); await read();
+    ok("§9 …a press takes it off them, and never off somebody marked", !has("sid") && !has("tess") && has("uri"), ["sid", "tess", "uri"].map(tagsOf).join(" | "));
   } catch (e) {
     ok("suite ran without throwing", false, e.stack);
   } finally {

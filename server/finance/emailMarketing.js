@@ -64,7 +64,6 @@ async function everybodyIn(orgId, audienceIds, { trash = false } = {}) {
             stage, capacity_tier, total_giving, person_types, tags, auto_email, deleted_at
        FROM donors WHERE org_id=? AND (?::boolean OR deleted_at IS NULL)`, [orgId, trash]);
   const live = donors.filter(d => !d.deleted_at), missing = [];
-  const merged = trash ? await AT_ADDRESS.mergedAway(orgId) : new Set();
   // MAILCHIMP-1: DEMO PEOPLE NEVER LEAVE STEWARD. The sample rows carry
   // `is_sample`; the 1,000-donor demonstration file carries the tag
   // `demo-file` instead (scripts/once/build89-demo-seed.js), and a demonstration
@@ -110,7 +109,7 @@ async function everybodyIn(orgId, audienceIds, { trash = false } = {}) {
       isSample: d.is_sample === true || demoOrg || isDemoTagged(d.tags),
       memberOf: memberOf.get(d.id) || [],
       inTrash: !!d.deleted_at,
-      noAsk: d.do_not_solicit === true && !(d.deleted_at && merged.has(d.id)),   // merged: the kept record says it now
+      noAsk: d.do_not_solicit === true,
     }));
   // FIX-160, FIX-132's rule: a no from either person covers the address they share. Deceased is about the person only.
   const saidNo = new Set(everyone.filter(p => !p.inTrash && (p.doNotContact || p.optedOut || p.emailUnreachable)).map(p => lc(p.email)).filter(Boolean));
@@ -556,15 +555,13 @@ const marksNow = (orgId, everyone) => {
   const ids = new Map();
   for (const p of everyone) { const e = lc(p.email); if (e) ids.set(e, [...(ids.get(e) || []), p.id]); }
   return async emails => {
-    const EM = await emailMarketingMod();
     const rows = await AT_ADDRESS.marksAt(orgId, emails, emails.flatMap(e => ids.get(e) || []));
     const sup = await query(`SELECT LOWER(email) AS email FROM email_suppressions WHERE (org_id IS NULL OR org_id=?) AND LOWER(email) = ANY(?::text[])`, [orgId, emails]);
     const no = new Set(sup.map(r => r.email)), alive = new Set(), dead = new Set(), byId = new Map(rows.map(r => [r.id, r]));
-    const noAsk = new Set(rows.filter(r => r.noAsk).map(r => r.email));
     for (const r of rows) { if (r.saysNo) no.add(r.email); (r.deceased ? dead : alive).add(r.email); }
     return { person: p => { const r = byId.get(p.id); return !!r && !r.deceased && r.email === p.email && !no.has(p.email); },
              add: e => !no.has(e) && alive.has(e),
-             off: (e, k) => !no.has(e) && (alive.has(e) || !dead.has(e)) && !(k === TAGS.keyOf(EM.NO_ASK_TAG) && noAsk.has(e)) };
+             off: e => !no.has(e) && (alive.has(e) || !dead.has(e)) };
   };
 };
 
@@ -697,25 +694,39 @@ async function pushAudience(orgId, provider, row, mapping, runCtx = { toolUnsubs
   const inUse = new Set(Object.values(mapping.groups || {}).map(TAGS.keyOf));
   // FIX-159: the tag for somebody marked do not ask for money. The night starts this one: a mark set today has to reach the
   // tool before her next appeal there.
-  const dna = TAGS.keyOf(EM.NO_ASK_TAG), noAsk = NO_ASK.marksIn(everyone), taggable = new Set();
-  for (const e of noAsk.marked) if (at.get(e).ok && mayTouch(e)) {
+  const dna = TAGS.keyOf(EM.NO_ASK_TAG), taggable = new Set(), known = new Map(), samples = new Set(everyone.filter(p => p.isSample).map(p => p.id));
+  for (const p of everyone) { const e = lc(p.email); if (e) known.set(e, [...(known.get(e) || []), p.id]); }
+  // An address a group of hers gives the same words: that tag is the group's, and follows its rules.
+  const grouped = new Set([...want].filter(([, tags]) => tags.some(t => TAGS.keyOf(t) === dna)).map(([e]) => e));
+  if (grouped.size) await run(`UPDATE email_tool_tags SET for_mark=false WHERE org_id=? AND provider=? AND tag_key=? AND for_mark AND email = ANY(?::text[])`, [orgId, provider, dna, [...grouped]]);
+  const tagged = (await query(`SELECT DISTINCT email FROM email_tool_tags WHERE org_id=? AND provider=? AND tag_key=?`, [orgId, provider, dna])).map(r => r.email);
+  const noAsk = await NO_ASK.marksIn(orgId, known, tagged, samples), hasDna = new Set([...tagged, ...noAsk.marked]);
+  for (const e of noAsk.marked) if (!runCtx.toolUnsubscribed.has(e)) {
     want.set(e, EM.oneSpelling([...(want.get(e) || []), EM.NO_ASK_TAG]));
     if (!went.has(e)) taggable.add(e);
   }
-  const keep = (e, k) => k === dna ? noAsk.stays(e) : asLeft.has(k) || !!(theirs.get(e) && theirs.get(e).has(k)) || (!press && !inUse.has(k));
+  // The mark is about being asked, so it reaches somebody Steward may not email otherwise: the tool may still email them.
+  const mayTouchTag = (e, k) => (k === dna && noAsk.marked.has(e) ? !runCtx.toolUnsubscribed.has(e) : mayTouch(e));
+  const keep = (e, k, r) => k === dna && noAsk.stays(e) ? true : k === dna && r.for_mark ? false : asLeft.has(k) || !!(theirs.get(e) && theirs.get(e).has(k)) || (!press && !inUse.has(k));
   const pressedFor = new Map();
   for (const p of round.left) pressedFor.set(p.email, new Set([...(pressedFor.get(p.email) || []), ...p.tags.map(TAGS.keyOf)]));
   const here = new Map(went);   // and those already there who may need that one tag
   const mayStart = (e, k) => (k === dna && noAsk.marked.has(e)) || (press && !(here.get(e) || {}).already) || !!(pressedFor.get(e) && pressedFor.get(e).has(k));
+  // Asked again right before a call. For this tag the person the address is about says it, wherever their record is now.
+  const others = marksNow(orgId, everyone);
+  const tagMarks = async emails => {
+    const m = await others(emails), mine = emails.filter(e => hasDna.has(e)), now = mine.length ? await NO_ASK.read(orgId, mine, known) : null;
+    return { add: (e, k) => (k === dna && noAsk.marked.has(e)) || m.add(e), off: (e, k) => m.off(e) && !(k === dna && now && now.stays(e)) };
+  };
   const c = { query, run, call: (path, opts) => emailToolFetch(orgId, provider, row, path, opts), orgId, provider,
-              connectionId: row.id, audienceId: mapping.audienceId, who: runCtx.who, marks: marksNow(orgId, everyone) };
+              connectionId: row.id, audienceId: mapping.audienceId, who: runCtx.who, marks: tagMarks, forMark: (e, k) => k === dna && !grouped.has(e) };
   const jobs = provider === "constantcontact" ? await TAGS.settleJobs(c, row.tag_jobs) : null;
   try { for (const [e, there] of await NO_ASK.alreadyThere(c, taggable, EM.NO_ASK_TAG)) here.set(e, there); }
   catch (e) {
     if (e.status === undefined && !e.fromTool) throw e;   // Steward's own fault, not the tool's
     notes.push(EM.noAskUnreadSentence(provider));
   }
-  const tags = await TAGS.applyTags(c, { want, went: here, mayTouch, mayStart, keep, budget: cap, jobs });
+  const tags = await TAGS.applyTags(c, { want, went: here, mayTouch: mayTouchTag, mayStart, keep, budget: cap, jobs });
   notes.push(...EM.tagSentences({ provider, ...tags }));
   return { pushed, refused, note: notes.join(" ") || null, tagsLater: tags.later };
 }
