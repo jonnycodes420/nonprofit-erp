@@ -7,9 +7,9 @@
 // NOTHING HERE IS TIMED. The pass is held by a lock on the row it writes first, and the check waits until the write is seen
 // waiting. The changes are let run, or found to have been put back, before the pass is let go.
 //
-// HOW IT GOES RED: take withTryAdvisoryLock out of recomputePeople (server/donors/handlers/scores.js), which is main before
+// HOW IT GOES RED: take the lock out of recomputePeople (server/donors/handlers/scores.js), which is main before
 // FIX-145: all five end on the old score, no score, or a score back from the Trash. Drop the schedule() there: the people are
-// lost. Drop the throw: the last check.
+// lost. Put withTryAdvisoryLock back round it, which holds a second connection: the one-connection check. Drop the throw: the last.
 "use strict";
 const bcrypt = require("bcryptjs");
 const { Client } = require("pg");
@@ -119,8 +119,25 @@ async function takeTurns(ok) {
   ok("§6 a gift deleted then: Giving strength stays without it", right[loses].generosity < before[loses].generosity && same(loses, "generosity"), seen(loses));
   ok("§6 a person moved to Trash then: their score doesn't come back", !!before[trashed] && ends[trashed] === null && right[trashed] === null, seen(trashed));
 
+  // One connection is enough: with all the others taken it still finishes. A second one asked for while the first holds the lock
+  // is how a worker's jobs all waited for each other. The limit is only for the red run, which would wait for ever.
+  const { pool, POOL_MAX } = require("../../server/db/pool"), { recomputePeople } = require("../../server/donors/handlers/scores");
+  await q(`DELETE FROM donor_scores WHERE org_id=$1 AND donor_id=$2`, [ORG, gives]);
+  const role = process.env.STEWARD_PROCESS, taken = [];
+  process.env.STEWARD_PROCESS = "worker";   // as where these jobs run: the web keeps two connections back for its readers
+  for (let i = 0; i < POOL_MAX - 1; i++) taken.push(await pool.connect());
+  const alone = recomputePeople(ORG, [gives]).then(() => "finished", e => e.message);
+  const got = await Promise.race([alone, sleep(8000).then(() => "still waiting for a second connection")]);
+  for (const c of taken) c.release();
+  await alone;
+  if (role === undefined) delete process.env.STEWARD_PROCESS; else process.env.STEWARD_PROCESS = role;
+  const back = await scoreOf(gives), look = await connect();
+  const [lock] = (await look.query("SELECT pg_try_advisory_lock(hashtext($1)) AS free", [`donor_scores:${ORG}`])).rows;
+  await look.end();
+  ok("§6 one person's rescoring needs one connection, and gives the lock back", got === "finished" && !!back && lock.free === true, { got, back, lock, POOL_MAX });
+
   // When the people can't be put back on the queue, the run fails, and a job that fails is tried again (jobs1-outbox §1).
-  const JQ = require("../../server/jobs/jobQueue"), { recomputePeople } = require("../../server/donors/handlers/scores");
+  const JQ = require("../../server/jobs/jobQueue");
   const enqueue = JQ.enqueue, holder = await connect();
   try {
     await holder.query("SELECT pg_advisory_lock(hashtext($1))", [`donor_scores:${ORG}`]);

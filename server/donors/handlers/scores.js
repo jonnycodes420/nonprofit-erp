@@ -18,7 +18,8 @@
 "use strict";
 const JQ = require("../../jobs/jobQueue");
 const OUTBOX = require("../../shared/outbox");
-const { query, withTryAdvisoryLock } = require("../../../db");
+const { query } = require("../../../db");
+const { withPinnedClient } = require("../../db/query");
 
 const DEBOUNCE_MS = () => Number(process.env.SCORE_DEBOUNCE_MS || 3000);
 const FULL_DEBOUNCE_MS = () => Number(process.env.SCORE_IMPORT_DEBOUNCE_MS || 20000);
@@ -33,12 +34,21 @@ const MAX_PEOPLE = 2000;   // more people than this in one wait is a full pass
 // from their first read to their last write. Taken: this never waits for it (a
 // lane would sit idle); its people go back on the queue and are read fresh next
 // time. If they could not be queued, throw, so this job itself is tried again.
+// ONE CONNECTION: the lock and the work share it, and the queue is asked after it
+// is given back. Holding one for the lock while asking for another, as many of
+// these as the pool has connections waited for each other for good, and every
+// other background job with them (24 orgs, 6 lanes, 5 connections).
 async function recomputePeople(orgId, donorIds) {
   const [o] = await query("SELECT id, timezone FROM orgs WHERE id=?", [orgId]);
   if (!o) return null;
   const today = require("../../../shared/numbers/orgTime").orgToday(o);
-  const r = await withTryAdvisoryLock(`donor_scores:${orgId}`, () =>
-    require("../../insights/engagement").recomputePeopleScores(query, orgId, today, donorIds));
+  const key = `donor_scores:${orgId}`;
+  const r = await withPinnedClient(async () => {
+    const [turn] = await query("SELECT pg_try_advisory_lock(hashtext(?)) AS ok", [key]);
+    if (!turn.ok) return { skipped: true };
+    try { return await require("../../insights/engagement").recomputePeopleScores(query, orgId, today, donorIds); }
+    finally { await query("SELECT pg_advisory_unlock(hashtext(?))", [key]).catch(() => {}); }
+  });
   if (r && r.skipped && !(await schedule(orgId, donorIds))) throw new Error("the org is being rescored, and these people could not be queued again");
   return r;
 }

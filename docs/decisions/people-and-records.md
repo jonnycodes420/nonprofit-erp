@@ -171,7 +171,8 @@ Read this when you touch the person record: donors, organisations, non-donors, h
 - **The two kinds of rescoring take turns, on one lock.** The full pass (everybody: every six hours, after an import, after an
   Undo) and one person's (after a gift, a call, an edit) each hold `donor_scores:<org>` from their first read to their last
   write, so neither writes what it read before the other wrote. One person's never waits for it: it puts its people back on the
-  queue (`schedule`, about 3 s later) and fails if it can't, so they are never dropped. A full pass that finds the lock taken
+  queue (`schedule`, about 3 s later) and fails if it can't, so they are never dropped. Its lock and its work share one
+  connection: a job that holds one while it waits for another can freeze the worker. A full pass that finds the lock taken
   asks again in 30 s. Anything new that writes `donor_scores` takes the same lock. (SCORES-1, FIX-145)
 - **A role can be removed, never the last one (ATLAS-10).** Each role in the profile's role menu has Remove,
   with Undo. Removing Volunteer takes the role off; their shifts, hours and history stay on file. "Mark as former"
