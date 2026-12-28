@@ -37,8 +37,8 @@ const CAL_DATE = `TO_CHAR(c.starts_at AT TIME ZONE ${TZ_OF("c")}, 'YYYY-MM-DD')`
 // The org's civil today, at the instant the query runs.
 // The events somebody came to, up to the org's today, newest first: Programs' signals, read through Core (SIGNALS-1).
 async function cameTo(orgId, people, limit = null) {
-  const [o] = await query(`SELECT ${ORG_TODAY("x")} AS today FROM (SELECT ?::text AS org_id) x`, [orgId]);
-  return require("../core/signals").recentSignals(orgId, { people, kinds: ["event.attended"], until: o.today, limit, live: true, rowsOnly: true });
+  const today = await require("./donorStatus").todayFor(orgId);
+  return require("../core/signals").recentSignals(orgId, { people, kinds: ["event.attended"], until: today, limit, live: true, rowsOnly: true });
 }
 const ORG_TODAY = alias => `TO_CHAR(NOW() AT TIME ZONE ${TZ_OF(alias)}, 'YYYY-MM-DD')`;
 
@@ -130,11 +130,7 @@ const TOUCH_LOGGED = "(i.metadata->>'touch_kind') IS NOT NULL";
 // ERASE-2 / SIGNALS-1: an erased person has no contact on any surface, whatever rows from before the
 // erasure still sit in the tables (a calendar meeting, an attendance, a touch). Asked of the person once,
 // here, for every source, so a source added later cannot bring one back.
-async function erasedOf(orgId, ids) {
-  if (!ids.length) return new Set();
-  const rows = await query(`SELECT id FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND erased_at IS NOT NULL`, [orgId, ids]);
-  return new Set(rows.map(r => r.id));
-}
+const erasedOf = (orgId, ids) => require("../core/personHas").erased(orgId, ids);
 async function conversationsWith(orgId, donorId, { limit = 500 } = {}) {
   const lim = Math.max(1, Math.min(1000, Number(limit) || 500));
   if ((await erasedOf(orgId, [String(donorId)])).size) return [];
@@ -200,7 +196,7 @@ async function talkedWith(query, orgId) {
 
 // A mark that moves when a call, a note or a meeting is logged or removed, for a stored answer's fingerprint.
 async function talksMark(query, orgId) {
-  const [r] = await query(`SELECT COUNT(*)::text || ':' || COALESCE(MAX(created_at)::text,'') AS t FROM interactions WHERE org_id=? AND type IN ('call','meeting','note','ask','solicitation','proposal')`, [orgId]);   // FIX-85: an ask logged holds the next one
+  const [r] = await require("../orgs/orgFacts").rows(orgId, ["interactions"], `SELECT COUNT(*)::text || ':' || COALESCE(MAX(created_at)::text,'') AS t FROM interactions WHERE org_id=? AND type IN ('call','meeting','note','ask','solicitation','proposal')`, [orgId], query);   // FIX-85: an ask logged holds the next one
   return r ? r.t : "";
 }
 module.exports = {

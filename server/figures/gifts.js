@@ -39,6 +39,7 @@ module.exports = [
   // ── GIFTS ────────────────────────────────────────────────────────────────
   gifts: {
     label: "Gifts",
+    countInTotal: true,   // FIX-96: a count's rows are the total's rows that are counted (engine.js plainFigure)
     // NUMBERS-2: "mean" is the one average gift (per_gift: refunds come off
     // the total and are not counted as gifts), the profile's and Ask's too.
     measure: p => (p.measure === "mean" ? "per_gift" : p.measure || "sum"),

@@ -10,4 +10,10 @@ register("shift.worked", async ({ q, orgId, ...w }) => {
      WHERE s.org_id = ? AND s.date IS NOT NULL AND s.date <> '' AND ${SERVED_LIVE("s", "s.org_id")} ${end.sql}`, [orgId, ...end.args]);
   return rows.map(s => ({ personId: s.person_id, sourceId: s.id, date: s.date, facts: { hundredths: Math.round(Number(s.hours || 0) * 100), date: s.date, opportunityId: s.opportunity_id || null, slotId: s.slot_id || null },
     label: s.opportunity || s.role || null, words: { role: s.role || null, note: s.note || null }, by: String(s.created_by || "").startsWith("system:") ? null : s.created_by_name, byId: s.created_by || null, importId: s.import_id, ref: { kind: "shift", id: s.id, donorId: s.person_id } }));
-});
+}, { has: ["programs.shifts"] });
+
+// FIX-96: what a donor's page asks first: has this person any row here at all (server/core/personHas.js). The organization and
+// the person, nothing narrower, so a row is never missed.
+const HAS = require("../core/personHas");
+HAS.register("programs.shifts", "volunteer_shifts", ["person_id"]);
+HAS.register("programs.signups", "volunteer_signups", ["person_id"]);

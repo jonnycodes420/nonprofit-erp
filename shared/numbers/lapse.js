@@ -247,10 +247,10 @@ function unitSetsSql(orgId, today) {
 // people's, holdSql's rule); a linked person's overdue pledge is not theirs.
 async function pledgesFor(query, orgId, donorId, today) {
   const t = day(today);
-  const ids = donorId ? [donorId, ...(await query(`SELECT x.id FROM (SELECT ?::text AS me) m, LATERAL ${LINKED("m.me")} AS x(id)`, [donorId])).map(r => r.id)] : null;
-  const rows = await query(`SELECT pp.donor_id, pp.status, ${PLEDGE_MADE} AS "madeOn", ${PLEDGE_OVERDUE} AS overdue
+  const ids = donorId ? [donorId, ...(await require("../../server/core/personHas").read("core.links", orgId, donorId, () => query(`SELECT x.id FROM (SELECT ?::text AS me) m, LATERAL ${LINKED("m.me")} AS x(id)`, [donorId]))).map(r => r.id)] : null;
+  const rows = await require("../../server/core/personHas").read("money.pledges", orgId, ids, () => query(`SELECT pp.donor_id, pp.status, ${PLEDGE_MADE} AS "madeOn", ${PLEDGE_OVERDUE} AS overdue
                   FROM pledges pp WHERE pp.org_id = ?${donorId ? " AND pp.donor_id = ANY(?::text[])" : ""} AND pp.status IN ('open','fulfilled')`,
-    [t, t, orgId, ...(donorId ? [ids] : [])]);
+    [t, t, orgId, ...(donorId ? [ids] : [])]));
   if (donorId) for (const r of rows) if (r.donor_id !== donorId) r.overdue = false;
   if (donorId) return rows;
   const own = new Map();

@@ -69,6 +69,7 @@ async function describe(query, orgId, rows, meId) {
 // The connector's line, from the two figure sources (one computation each,
 // the same the drawer opens). Null when they brought nobody in.
 async function broughtInFor(orgId, donorId) {
+  if (await require("../core/personHas").none("core.links", orgId, donorId)) return null;   // FIX-96
   const FS = require("../figures");
   const peopleSource = { key: "brought-in-people", params: { donor: donorId } };
   const giftsSource = { key: "brought-in-gifts", params: { donor: donorId } };

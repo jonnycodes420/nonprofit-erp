@@ -659,7 +659,13 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
   const DD = await displayDateMod();
   const dd = d => DD.displayDate(d);
   let agg, pageRows, countsGifts = false;   // FLOWS-9: a source whose rows carry `counted`
-  if (def.js) {
+  // FIX-96: `has` names the kind of row a person's figure is made of. On their own page, somebody with none of them has a
+  // figure of no rows, and nothing is asked (server/core/personHas.js).
+  const own = def.has && def.has(p);
+  if (own && await require("../core/personHas").none(own[0], orgId, own[1])) {
+    agg = { n: 0, g: 0, cn: 0, s: "0", a: null, m: null };
+    pageRows = [];
+  } else if (def.js) {
     const all = await withoutErased(orgId, measure, await def.js(orgId, p, deps));
     // FIX-65: a row's amount is a value Steward worked out, read exactly (storedCents): toCents refuses a $1,000,000,000 row
     // a file said, and the import check's "Set aside" figure opened rows that read $0.
@@ -673,7 +679,10 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
     // `sql` may be an async builder: a source whose SQL needs something only
     // an ESM module knows (the open proposal stages) awaits it here. Awaiting
     // a plain object is a no-op, so every existing source is untouched.
-    const built = await def.sql(orgId, p);
+    // FIX-96: a total and its count, asked together (deps.totals), were two passes over the same gifts. The rows a count
+    // counts are the total's rows that are `counted`, and the total's pass says how many (cn), so the count reads that one.
+    const inTotal = !!(def.countInTotal && valueOnly && deps.totals && measure === "count");
+    const built = await def.sql(orgId, inTotal ? { ...p, measure: "sum" } : p);
     const { sql, args, order, zeroOnFile } = peopleOnly(orgId, measure, built);
     countsGifts = !!built.countsGifts;
     // SCALE-1: the total and the page are independent reads; one parallel batch.
@@ -687,7 +696,7 @@ async function plainFigure(orgId, def, key, p, deps, { page, pageSize, rows: wan
         ? query(`SELECT * FROM (${sql}) x ORDER BY ${orderClause(order)} LIMIT ? OFFSET ?`, [...args, pageSize, (page - 1) * pageSize])
         : Promise.resolve([]),
     ]);
-    const a = agg = { ...a0 };
+    const a = agg = { ...a0, ...(inTotal ? { n: a0.cn } : {}) };
     pageRows = rowsRead;
     // FLOWS-11 (W-1113-Fundraising-01): a count of gifts pages its gifts; refunds ride under them.
     // LOAD-2: the value alone (figureValue) needs only how many gifts page, which the total's own pass counted;
@@ -733,7 +742,7 @@ async function hideErased(orgId, rows, extras) {
   const lists = [rows, extras && extras.notCounted && extras.notCounted.rows].filter(Array.isArray);
   const ids = new Set(); for (const l of lists) GP.personIdsOf(l, ids);
   if (!ids.size) return;
-  const erased = new Set((await query(`SELECT id FROM donors WHERE org_id = ? AND id = ANY(?) AND erased_at IS NOT NULL`, [orgId, [...ids]])).map(r => r.id));
+  const erased = await require("../core/personHas").erased(orgId, [...ids]);
   for (const l of lists) GP.hideErasedRows(l, erased);
 }
 

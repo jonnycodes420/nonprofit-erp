@@ -645,8 +645,10 @@ async function cardYes(req, res, m, card) {
     } else if (card.moneyKind === "pledge") {
       const read = j(m.read) || {};
       const due = (read.followUps && read.followUps[0] && read.followUps[0].due) || today;
-      r = await asHer(req, "POST", `/donors/${card.donorId}/pledges`, { amount, dueDate: confirm ? confirm.date : due, notes: `From Tell Steward: "${String(card.quote).slice(0, 200)}"` });
+      r = await asHer(req, "POST", `/donors/${card.donorId}/pledges`, { amount, dueDate: confirm ? confirm.date : due, notes: `From Tell Steward: "${String(card.quote).slice(0, 200)}"`,
+        idempotencyKey: `voice:${m.id}:${card.id}` });   // FIX-96: named as a gift's is, so its own line knows it
       if (r.status >= 300) return res.status(r.status).json(r.body || { error: "pledge_failed" });
+      if (r.body && r.body.duplicate) return res.status(409).json({ error: "not_recorded", sentence: "That pledge was already recorded." });
       made = { pledgeId: r.body && (r.body.id || (r.body.pledge && r.body.pledge.id)) };
     } else {
       r = await asHer(req, "POST", `/donors/${card.donorId}/proposals`, { purpose: card.fundName || "A gift", askAmount: amount, stage: "identified" });

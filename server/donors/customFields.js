@@ -33,7 +33,7 @@ function shape() {
 // Live (non-archived) definitions for one entity. `opts.includeArchived` for
 // the settings list; everything else sees live fields only.
 async function loadDefs(entity, orgId, opts = {}) {
-  const rows = await query(
+  const rows = await require("../orgs/orgFacts").rows(orgId, ["custom_field_defs"],
     `SELECT * FROM custom_field_defs WHERE org_id=? AND entity=?${opts.includeArchived ? "" : " AND archived_at IS NULL"}
      ORDER BY position ASC, created_at ASC`,
     [orgId, entity]

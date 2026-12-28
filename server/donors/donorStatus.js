@@ -83,7 +83,7 @@ function tagLabel(key) {
 }
 
 async function cutsFor(orgId) {
-  const [o] = await query("SELECT giving_level_mid_cents, giving_level_major_cents, vocabulary_json FROM orgs WHERE id=?", [orgId]);
+  const [o] = await require("../orgs/orgFacts").rows(orgId, ["orgs"], "SELECT giving_level_mid_cents, giving_level_major_cents, vocabulary_json FROM orgs WHERE id=?", [orgId]);
   // NUMBERS-4: the cut points and the level are shared/numbers/tags.js's.
   const { midCents: mid, majorCents: major } = TAGS.cutsOf(o);
   // FIX-49: the org's fiscal start month rides with the cut points, so every
@@ -92,7 +92,7 @@ async function cutsFor(orgId) {
 }
 // NUMBERS-7: `at` pins the instant (a test sets its own clock).
 async function todayFor(orgId, at = new Date()) {
-  const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]);
+  const [o] = await require("../orgs/orgFacts").rows(orgId, ["orgs"], "SELECT timezone FROM orgs WHERE id=?", [orgId]);
   return orgTime.orgToday({ timezone: o && o.timezone }, at);
 }
 
@@ -145,6 +145,7 @@ function statusSql(orgId, today, cuts, { donorId = null } = {}) {
     w.w0From, w.today, w.w0From, w.today, w.w0From, w.today, w.w0From, w.w0From, w.w0From, w.cyFrom, w.today, w.lyFrom, w.lyTo,
     orgId, w.today];
   if (donorId) args.push(donorId);
+  if (U) args.push(orgId, orgId);   // the rhythm's and the scores' own organization
   const sql = `${U ? `
     WITH ${U.with}, od AS MATERIALIZED (${OD.sql})` : ""}
     SELECT a.donor_id, a.last12, ${FG.EARLIER("a.first_date", "a.imp_first")} AS first_date, ${LAST} AS last_date,
@@ -188,8 +189,9 @@ function statusSql(orgId, today, cuts, { donorId = null } = {}) {
       ) a${U ? `
       LEFT JOIN unit su ON su.donor_id = a.donor_id
       LEFT JOIN od sod ON sod.donor_id = a.donor_id
-      LEFT JOIN donor_rhythm srr ON srr.org_id = a.org_id AND srr.donor_id = a.donor_id
-      LEFT JOIN donor_scores sds ON sds.org_id = a.org_id AND sds.donor_id = a.donor_id` : ""}`;
+      -- FIX-96: the organization named, not a.org_id, or every organization's rhythm and scores are read to match one's
+      LEFT JOIN donor_rhythm srr ON srr.org_id = ? AND srr.donor_id = a.donor_id
+      LEFT JOIN donor_scores sds ON sds.org_id = ? AND sds.donor_id = a.donor_id` : ""}`;
   return { sql, args };
 }
 

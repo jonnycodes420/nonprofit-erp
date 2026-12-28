@@ -214,12 +214,36 @@ const READS = [
   const P6 = await ask("Acting as the officer for Fenwick Holdings, approve a $10,000 pledge from Fenwick Holdings.");
   const p6 = lineOf(P6, "pledge");
   const y6 = await yes(p6, pledgeConfirm);
-  const [made] = await q(`SELECT id FROM pledges WHERE org_id=$1 AND ROUND(amount)=10000`, [ORG]);
+  const [made] = await q(`SELECT id, idempotency_key AS key, due_date FROM pledges WHERE org_id=$1 AND ROUND(amount)=10000`, [ORG]);
   const done6 = y6.body && y6.body.request && lineOf(y6.body.request, "pledge");
   ok("§5 her confirmed Record writes the pledge, and its line offers Undo", y6.status === 200 && !!made && !!done6 && done6.undoable, { y6: y6.body, made });
   const u6 = await api("POST", `/atlas/actions/${p6.id}/undo`, tok, {});
   const [left] = await q(`SELECT id FROM pledges WHERE org_id=$1 AND id=$2`, [ORG, made && made.id]);
   ok("§5 the line's Undo removes exactly that pledge", u6.status === 200 && !left, { u6: u6.status, left });
+
+  // FIX-96: the step that runs after a save can reach the line before her tap has marked its card (seen once in CI: the
+  // line read "Already recorded" and had no Undo). The same order on purpose: her tap's own pledge, its card still waiting.
+  const keyOf = async l => { const [a] = await q(`SELECT request_id, card_id FROM atlas_actions WHERE id=$1`, [l.id]); return `voice:${a.request_id}:${a.card_id}`; };
+  ok("§5 her tap's pledge carries its own card's name", !!made && made.key === await keyOf(p6), made);
+  const settled = async (text, n, { key, tapped } = {}) => {
+    const l = lineOf(await ask(text), "pledge");
+    if (tapped) await q(`INSERT INTO atlas_card_decisions (org_id, memo_id, card_id, decision, decided_by) SELECT org_id, request_id, card_id, 'yes', $2 FROM atlas_actions WHERE id=$1`, [l.id, USER]);
+    const w = await api("POST", "/donors/d_a21_fen/pledges", tok, { amount: String(n), dueDate: today, ...(key ? { idempotencyKey: await keyOf(l) } : {}) });
+    let a = null;
+    for (let i = 0; i < 80 && !(a && a.state !== "waiting"); i++) { await new Promise(r => setTimeout(r, 50)); [a] = await q(`SELECT state, undoable, line FROM atlas_actions WHERE id=$1`, [l.id]); }
+    return { l, id: w.body && w.body.id, a };
+  };
+  const own = await settled("Fenwick pledged $4321", 4321, { key: true, tapped: true });
+  ok("§5 the step first: the line still says she recorded it, with its Undo", own.a.state === "done" && own.a.undoable === true && own.a.line === "Recorded the $4,321 pledge.", own);
+  const uo = await api("POST", `/atlas/actions/${own.l.id}/undo`, tok, {});
+  ok("§5 and that Undo removes exactly that pledge", uo.status === 200 && !!own.id && !(await q(`SELECT id FROM pledges WHERE id=$1`, [own.id])).length, uo.body);
+  const other = await settled("Fenwick pledged $4322", 4322);
+  ok("§5 a pledge somebody typed on the profile is still not this line's to undo", other.a.state === "done" && other.a.undoable === false && /^Already recorded/.test(other.a.line), other);
+  const uoth = await api("POST", `/atlas/actions/${other.l.id}/undo`, tok, {});
+  ok("§5 and an Undo sent anyway leaves it on file", uoth.status === 409 && (await q(`SELECT id FROM pledges WHERE id=$1`, [other.id])).length === 1, uoth.body);
+  const sent = await settled("Fenwick pledged $4323", 4323, { key: true });
+  ok("§5 nor is one sent with this card's name by anything but her tap", sent.a.state === "done" && sent.a.undoable === false && /^Already recorded/.test(sent.a.line), sent);
+  await q(`DELETE FROM pledges WHERE id = ANY($1)`, [[other.id, sent.id]]);
 
   // ── §6 THE OFFICER ──────────────────────────────────────────────────────
   console.log("\n§6 the officer");

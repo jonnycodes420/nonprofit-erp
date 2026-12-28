@@ -59,6 +59,27 @@ const line = (c, key) => c.lines.find(l => l.key === key);
   ok("§1 each one over its budget fails the run, and the miss names it, its size and by how much",
     each.every(([name, r]) => r.pass === false && r.misses.length === 1 && r.misses[0].startsWith(`${name} at 30,000 donors`) && r.misses[0].includes("212 ms over")), each.map(([, r]) => r.misses));
 
+  // FIX-96: a red night's issue can be read on its own, and forty people follow the budgets' rule (a warning the first night,
+  // red the second). Planted: miss() handed twoNights=false in the forty-person run → the first night is red.
+  const fs = require("fs"), path = require("path"), dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "load-"));
+  const night = (forty, p95, prev, opens = 400) => {
+    const file = n => path.join(dir, n);
+    for (const k of ["PREVIOUS", "PREVIOUS_FORTY"]) delete process.env[k];
+    for (const [k, v] of Object.entries(prev || {})) { fs.writeFileSync(file(k), JSON.stringify(v)); process.env[k] = file(k); }
+    const r = TEN.report({ stats: new Map([route("GET /donors/:id/profile", p95)]), fivexx: new Map(), slowest: { ms: p95 }, profileOpens: Array(30).fill(opens), checkoutTimeouts: 0, USERS: forty ? 40 : 20, DURATION: 180000,
+      budgets: forty ? [] : [{ donors: 30000, route: "GET /donors/counts", count: 30, p50: 1, p95: 480, max: 1, budget: 500, bad: 0 }], forty, machine: { ms: 300, node: 200, postgres: 100, usual: 200, nights: [200, 300] } });
+    for (const k of ["PREVIOUS", "PREVIOUS_FORTY"]) delete process.env[k];
+    return r;
+  };
+  const twenty = night(false, 300), one = night(true, 1240, { PREVIOUS: twenty }), two40 = night(true, 1300, { PREVIOUS: twenty, PREVIOUS_FORTY: one }), after = night(true, 1240, { PREVIOUS: twenty, PREVIOUS_FORTY: night(true, 300, { PREVIOUS: twenty }) });
+  ok("§1 FIX-96: forty people over a limit is a warning the first night, and red the second", one.pass && one.firstNight.length === 1 && !two40.pass && two40.misses.length === 1, [one.firstNight, one.misses, two40.misses]);
+  ok("§1 FIX-96: over tonight and under it last night is a warning again; with no night before to read it is red", after.pass && after.firstNight.length === 1 && !night(true, 1240).pass, [after.firstNight, after.misses]);
+  ok("§1 FIX-96: a whole profile open of 1,500 ms is over for forty people as it is for twenty", night(true, 300, { PREVIOUS: twenty, PREVIOUS_FORTY: night(true, 300, null, 1500) }, 1500).misses.length === 1 && !night(false, 300, null, 1500).pass);
+  const said = TEN.issueLines(two40).join("\n");
+  ok("§1 FIX-96: the issue says which answer, how slow, its limit and the night before", /GET \/donors\/:id\/profile p95 1300 ms \(limit 1000 ms\), n=40, the night before 1240 ms/.test(said), said);
+  ok("§1 FIX-96: a machine half as fast again as usual is said, and excuses nothing", /took 300 ms .*Usual: 200 ms, so it is 50% slower than usual\. No limit moves with it\./.test(said) && !two40.pass, said);
+  fs.rmSync(dir, { recursive: true });
+
   // §2 the gauge
   const now = testNow();
   const pass = { ok: true, level: "ok", detail: "last run 3h ago · slowest GET /donors p95 640 ms" };

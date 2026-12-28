@@ -10,4 +10,13 @@ register("grant.awarded", async ({ q, orgId, ...w }) => {
       FROM grants g WHERE g.org_id = ? AND g.funder_donor_id IS NOT NULL AND g.awarded_at IS NOT NULL ${end.sql}`, [orgId, ...end.args]);
   return rows.map(g => ({ personId: g.funder_donor_id, sourceId: g.id, date: g.date, at: g.awarded_at,
     facts: { cents: storedCents(g.amount_awarded), date: g.date, pledgeId: g.award_pledge_id || null }, label: g.name, ref: { kind: "grant", id: g.id } }));
-});
+}, { has: ["programs.grants"] });
+
+// FIX-96: what a donor's page asks first: has this person any row here at all (server/core/personHas.js). The organization and
+// the person, nothing narrower, so a row is never missed.
+const HAS = require("../core/personHas");
+HAS.register("programs.grants", "grants", ["funder_donor_id"]);
+HAS.register("programs.journeys", "cultivation_plans", ["donor_id"]);
+HAS.register("programs.proposals", "opportunities", ["donor_id"]);
+HAS.register("programs.moves", "moves", ["donor_id"]);
+HAS.register("programs.screenings", "screening_results", ["donor_id"]);
