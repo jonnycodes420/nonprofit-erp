@@ -25,5 +25,6 @@ module.exports = function sourceModules({ FigureParamError, query }) {
     require("../org/brandUses").usesSource({ pages: id => require("../give/publicPages").listPagesFlat(id),   // COMMS-4: where the brand shows, from each product's own list
       emails: id => require("../outreach/made").emailsMade(id, { typesFor: require("../../routes/mailTypes").typesFor }) }),
     require("../atlas/weekSources")(),   // ATLAS-17 item 6: what changed this week, people added and imports
+    require("../core/bellSources")({ query }),   // FIX-118: the gifts and refunds past the 40 the bell lists
   );
 };

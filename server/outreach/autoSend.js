@@ -23,7 +23,7 @@ function mount(ctx) {
 const {
   AUTO_ACTOR, AUTO_WINDOW, actor, advanceCultivationPlan, autoStepOn, bulkSendAddressGate, checkWriteAccess,
   donorMailDecision, journeyTemplateDraft, nextAutoSendDay, openAdminTask, orgSendClock, orgTime, orgToday,
-  orgTz, query, registerJourneyNudge, requireAdmin, requireAuth, run, runJourneySweep, runLifecycleTriggers,
+  orgTz, query, registerJourneyNudge, requireAdmin, requireAuth, run, runJourneySweep, runLifecycleTriggers, fieldDates,
   sendStaffWrittenEmail, testMode, uuid, wrap,
 } = ctx;
 const AUTO_DAILY_CAP = () => Math.max(1, Number(process.env.AUTO_SEND_DAILY_CAP) || 200);
@@ -231,6 +231,7 @@ async function autoStepState(orgId, t, seq) {
   const tid = String(st.draft || "").startsWith("template:") ? String(st.draft).slice(9) : null;
   const on = await autoStepOn(orgId, t.id, seq);
   const out = { seq, label: st.label, email: !!tid, on: !!on, turnedOnByName: on ? on.turned_on_by_name : null, turnedOnAt: on ? on.turned_on_at : null };
+  if (t.trigger_key === "field_date") return { ...out, canTurnOn: false, reason: (await import("../../shared/fieldDate.js")).NO_AUTO };   // FIX-116
   if (!tid) return { ...out, canTurnOn: false, reason: "Only a step that sends one of your email templates can send itself." };
   const tpl = await emailCompose.templateFor(orgId, tid);
   if (!tpl) return { ...out, canTurnOn: false, reason: "This step's email template is not there any more." };
@@ -386,7 +387,11 @@ function nudgeJourneys(orgId) {
     // sweep of the same org (it was the second writer in FLAKE-2's lost step).
     try {
       await require("../../db").withAdvisoryLock(`journey-sweep:${orgId}`,
-        async () => runLifecycleTriggers(orgId, orgToday(await orgTz(orgId))));   // ORG_TZ_SEAM_OK
+        async () => {
+          const today = orgToday(await orgTz(orgId));             // ORG_TZ_SEAM_OK
+          await fieldDates.runFieldDates(orgId, today);           // FIX-116: a date saved, imported or put back by an undo
+          await runLifecycleTriggers(orgId, today);
+        });
     }
     catch (e) { console.error(`[journey] nudge ${orgId}:`, e.message); }
   }, 1200);

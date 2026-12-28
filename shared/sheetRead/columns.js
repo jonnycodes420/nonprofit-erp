@@ -86,6 +86,8 @@ export function mapColumns(table, opts = {}) {
     if (CURRENCY_HEADER_RE.test(h) && p.sample.some(v => currencyWord(v) && !/^usd$/i.test(v))) { col.role = "giftNote"; col.reason = "the currency, kept on each gift's note"; col.by = "rule"; cols.push(col); continue; }   // IMPORT-14
     if (IGNORED_HEADERS.has(h)) { col.role = "ignore"; col.reason = IGNORED_HEADERS.get(h); col.by = "rule"; cols.push(col); continue; }
     if (!h && labelsOnly(table, c)) { col.role = "ignore"; col.reason = "section labels and totals, not a column"; col.by = "rule"; cols.push(col); continue; }
+    // FIX-116: a date the organization keeps itself ("Pledge visit") goes to that field, never to the gifts' date.
+    if (!HEADER_INDEX.has(h) && (opts.ownDates || []).some(l => hnorm(l) === h) && contentFits("date", p)) { col.role = "keep"; col.by = "header"; col.reason = `your own date, "${header[c]}"`; cols.push(col); continue; }
     let role = HEADER_INDEX.get(h) || null;
     // "Donor #", "Member ID": a person's number. "Locker #" is not (IMPORT-4).
     if (!role && /^((donor|constituent|member|account|contact|supporter|person|record|customer|household|guest|attendee|gift|transaction|receipt)\s*)?(id|number|no|#)$/.test(h) && p.money < 1.01)

@@ -1,4 +1,5 @@
 import { Modal, T } from "../shared";
+import { RemindersToday } from "./RemindersToday";   // FIX-116
 import { ImportProgress, ImportReadout } from "./ImportProgress";
 import { plural, countLabel } from "../../../../shared/countWords.js";
 import { IMPORT_REASON_LABELS } from "./reader";
@@ -43,6 +44,7 @@ export function ImportDone({ flaggedPage, hasBatchErrors, onClose, onImported, r
             {result.warned > 0    && <> · <strong>{result.warned}</strong> imported with warnings</>}
             {result.skipped > 0   && <> · <strong>{result.skipped.toLocaleString()}</strong> {result.refusedRows?.length ? "refused with line-numbered reasons" : "skipped (no name, email, or organization)"}</>}
           </div>
+          <RemindersToday list={result.remindersToday}/>
           {/* BUILD-101 Part 6 — the memberships, and every row held, by line. */}
           {result.memberships?.rows > 0 && (
             <div data-testid="import-memberships" style={{textAlign:"left",fontSize:13,color:T.ink,lineHeight:1.7,marginBottom:16}}>

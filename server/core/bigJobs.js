@@ -4,7 +4,7 @@
 // (server/imports/bigJobs.js registers itself), so none of them names its code or its tables.
 //
 //   bigJobs(query, orgId, { hours })   every big job running, or ended lately
-//   bellLines(query, orgId)            one line for each that ended this week
+//   bellLines(query, orgId, { days })  one line for each that ended lately
 //   runningNow(query, orgId)           "import", "undo" or null, of any size
 //   fileNames(query, orgId, ids)       Map: an import's id -> its file's name
 //   noticeLines(query, orgId, opts)    FIX-77: every import that ended, and every undo, lately (server/core/bell.js)
