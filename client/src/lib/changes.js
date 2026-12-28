@@ -47,6 +47,8 @@ const RULES = [
   [/^\/onboarding\/setup\/owners$/, ["person", "totals"]],
   // FIX-77 item 4: which money notices ring her own bell. No list or figure moves; the page tells the bell itself (told()).
   [/^\/me\/bell-(prefs|seen)$/, []],
+  // FIX-119: her own phone's alerts, the same.
+  [/^\/me\/phone-alerts\b/, []],
   // COMMS-3: opening a thank-you draft is not a change: nothing re-reads for it (the server says "none").
   [/^\/thank-yous\/[^/]+\/opened$/, []],
   // COMMS-1: a draft dismissed, restored, sent, approved or skipped moves every count of drafts waiting.

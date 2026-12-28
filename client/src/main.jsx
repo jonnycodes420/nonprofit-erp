@@ -180,6 +180,8 @@ function AuthProvider({ children }) {
     // SEC-1 — end this session on the server too, so the token is dead and the
     // session leaves the list. Best effort: signing out never waits on it.
     const ended = localStorage.getItem("npe_token") ? apiFetch("/auth/logout", { method: "POST", body: "{}" }).catch(() => {}) : Promise.resolve();
+    // FIX-119: this browser stops taking alerts. The server has stopped them already, whether or not this works.
+    if ("serviceWorker" in navigator) navigator.serviceWorker.getRegistration().then(r => r && r.pushManager && r.pushManager.getSubscription()).then(s => s && s.unsubscribe()).catch(() => {});
     clearSignedIn({ forgetReads });   // SAFE-8 item 5: the token, the Ask rail's conversation, the mic's asks, every kept read
     setPageOrg(null, { user: null });
     forgetAnalytics();
@@ -206,7 +208,7 @@ function AuthProvider({ children }) {
 // FIX-13 Part 6 — a signed-out visit to a deep link goes to sign-in and
 // carries the page with it, so it lands back there afterwards.
 function loginWithNext() {
-  const here = window.location.pathname + window.location.search;
+  const here = window.location.pathname + window.location.search + window.location.hash;   // FIX-119: a gift's place on the page too
   return here && here !== "/" && here !== "/dashboard" ? "/login?next=" + encodeURIComponent(here) : "/login";
 }
 
