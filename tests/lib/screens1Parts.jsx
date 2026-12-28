@@ -95,6 +95,7 @@ import * as SheetKinds from "../../client/src/components/import/SheetKinds.jsx";
 import * as EventPick from "../../client/src/components/import/EventPick.jsx";   // IMPORT-10
 import * as ImportedBefore from "../../client/src/components/import/ImportedBefore.jsx";   // IMPORT-10
 import * as FileChoices from "../../client/src/components/import/FileChoices.jsx";   // IMPORT-13
+import * as RemindersToday from "../../client/src/components/import/RemindersToday.jsx";   // FIX-116
 import * as NewFunds from "../../client/src/components/import/NewFunds.jsx";   // IMPORT-14
 import * as VerificationSheets from "../../client/src/components/import/VerificationSheets.jsx";   // MIGRATE-1
 import * as PeopleQuestions from "../../client/src/components/import/PeopleQuestions.jsx";   // IMPORT-14
@@ -267,6 +268,7 @@ export const CASES = [
       future: { count: 1, from: "2031-01-01", to: "2031-01-01", rows: [{ sheet: "Sheet1", line: 33, who: "Fran Laterday", date: "2031-01-01", cents: 123456 }] } } }}/>
     <RowChecks.RowChecksCounted rc={{ copies: { count: 1, imported: false } }}/></>,
     /over \$100,000,000, the most one gift can be in Steward[\s\S]*Skip the copies[\s\S]*dated Jan 1, 2031[\s\S]*exact copy of another row: skipped/],
+  ["import/RemindersToday", () => <RemindersToday.RemindersToday list={RemindersToday.addReminders([{ key: "f:7", label: "Pledge visit", daysBefore: 7, n: 9 }], [{ key: "f:7", label: "Pledge visit", daysBefore: 7, n: 3 }])}/>, /12 people have a pledge visit in the next 7 days, so their reminders start today\./],
   ["import/ThanksQuestion", () => <ThanksQuestion.ThanksQuestion preview={{ ask: true, thankYous: 4, defaultAnswer: "yes", defaultSentence: "We will draft 4 thank-yous." }} answer={null} onChange={noop}/>, /already been thanked\?[\s\S]*We will draft 4 thank-yous/],
 
   // ── Home's parts ───────────────────────────────────────────────────────

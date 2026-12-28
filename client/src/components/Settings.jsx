@@ -24,7 +24,7 @@ import { PhoneAlerts } from "./settings/PhoneAlerts";   // FIX-119
 import { MailTypesSettings, GoingOut } from "./MailTypes";   // SEND-GATE-2
 import JourneyBuilder from "./JourneyBuilder";
 import { displayDate } from "../../../shared/displayDate";
-import { askConfirm } from "./ConfirmDialog";
+import { askConfirm } from "./ConfirmDialog"; import { ADD_DATE, backFromAddDate } from "../lib/addADate";   // FIX-116
 import { offerUndo } from "./EditHistory";
 import { planDisplayName, planDisplayBand } from "../lib/planNames";
 import { BillingBand } from "./BillingBand";
@@ -363,7 +363,11 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
     setShowAddField(true);
   }
 
+  // FIX-116: "Add a date" on a journey opens this form set to a date, and saving or closing it goes back there.
+  const cfBack=section==="customization"&&wantFocus===ADD_DATE&&isAdmin&&new URLSearchParams(window.location.search).get("back")==="journeys";
+  useEffect(()=>{ if(cfBack){setCfEntity("donor");openAddField();setCfForm({label:"",type:"date",options:[]});} },[]);  // eslint-disable-line react-hooks/exhaustive-deps
   function closeCfModal(){
+    if(cfBack){backFromAddDate(null,()=>setShowAddField(false));return;}
     setShowAddField(false);setEditingField(null);
     setCfForm({label:"",type:"text",options:[]});
     setCfOptInput("");
@@ -387,7 +391,8 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
       if(editingField){
         await apiFetch(`/custom-fields/${editingField.id}`,{method:"PUT",body:JSON.stringify({label:cfForm.label,options:cfForm.options})});
       }else{
-        await apiFetch("/custom-fields",{method:"POST",body:JSON.stringify({entity:cfEntity,label:cfForm.label,type:cfForm.type,options:cfForm.options})});
+        const made=await apiFetch("/custom-fields",{method:"POST",body:JSON.stringify({entity:cfEntity,label:cfForm.label,type:cfForm.type,options:cfForm.options})});
+        if(cfBack){backFromAddDate(made,()=>setShowAddField(false));return;}
       }
       await reloadCf(cfEntity);
       closeCfModal();
@@ -398,7 +403,13 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
   // Archive hides a field from the record, the mapper and the export, and
   // destroys nothing; restore brings every value back. There is no delete.
   async function archiveCfField(f){
-    try{await apiFetch(`/custom-fields/${f.id}/archive`,{method:"POST"});await reloadCf(f.entity);}
+    const put=confirm=>apiFetch(`/custom-fields/${f.id}/archive`,{method:"POST",...(confirm?{body:JSON.stringify({confirm:true})}:{})});
+    try{
+      // FIX-116: a reminder that starts from this date is named first, and turned off with it.
+      const q=await put(false).then(()=>null,e=>{if(e?.error==="confirm_first")return e;throw e;});
+      if(q){ if(!(await askConfirm({title:q.title,body:q.sentence,yes:q.confirm,no:q.keep})))return; await put(true); }
+      await reloadCf(f.entity);
+    }
     catch(e){alert(errorMessage(e, "Failed to archive field"));}
   }
   async function restoreCfField(f){

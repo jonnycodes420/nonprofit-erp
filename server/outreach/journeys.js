@@ -26,15 +26,17 @@ function mount(ctx) {
 const {
   GR, JOURNEY_ACTOR, OU, actor, advanceCultivationPlan, audienceClauses, checkWriteAccess, journeyMod,
   journeyTouchGap, lifecycleRows, maybeStartJourney, orgOwns, orgTime, orgToday, orgTz, planMod, query,
-  requireAdmin, requireAuth, run, runJourneySweep, sentenceMoney, uuid, wrap,
+  requireAdmin, requireAuth, run, runJourneySweep, sentenceMoney, uuid, wrap, fieldDates,
 } = ctx;
+const JFD = require("./journeyFieldDate").make({ query, fieldDates, runJourneySweep });   // FIX-116: a date she keeps about them
 
 // JOURNEYS-4 · A TRIGGER WITH NOTHING TO READ STAYS OFF. Only the email
 // trigger can be in this state: no opens or clicks on file, from Steward or
 // Mailchimp. Switching it on is refused with the sentence that says why.
-async function journeyCannotRun(orgId, trigger, steps) {
+async function journeyCannotRun(orgId, trigger, steps, v = null) {
   const empty = (await journeyMod()).emptyStepWhy(steps);   // HONEST-13 item 4: a step nobody filled in keeps it off
   if (empty) return { error: "empty_step", message: empty };
+  if (v && trigger === "field_date") return JFD.cannotRun(orgId, v);
   if (trigger !== "email_engaged_no_gift") return null;
   const a = await emailOpenAvailability(orgId);
   return a.ok ? null : { error: "no_open_data", message: a.sentence };
@@ -43,8 +45,10 @@ async function journeyCannotRun(orgId, trigger, steps) {
 // A journey may name a group, a fund or a campaign. Each must be this org's,
 // or the save is refused as not found (the tenant rule: never confirm another
 // org's id exists).
-async function journeyRefsRefused(orgId, v) {
+async function journeyRefsRefused(orgId, v, cur = null) {
   const tf = v.triggerFilters || {};
+  const noField = await JFD.refused(orgId, v, cur);
+  if (noField) return noField;
   for (const gid of [tf.groupId, (v.audience || {}).groupId].filter(Boolean)) {
     if (!(await GR.groupById(orgId, gid))) return { error: "group_not_found", message: "That group is not one of yours." };
   }
@@ -150,8 +154,9 @@ app.get("/journeys", requireAuth, wrap(async (req, res) => {
   const groupOpts = (await GR.listGroups(req.user.orgId).catch(() => [])).map(g => ({ id: g.id, name: g.name, kind: g.kind }));
   const fundOpts = await query(`SELECT id, name FROM fin_funds WHERE org_id=? ORDER BY name`, [req.user.orgId]).catch(() => []);
   const campaignOpts = await query(`SELECT id, name FROM campaigns WHERE org_id=? ORDER BY created_at DESC LIMIT 200`, [req.user.orgId]).catch(() => []);
+  const own = await JFD.forList(req.user.orgId, rows);   // FIX-116: the dates she keeps, and each journey's own
   res.json({
-    triggers: J.TRIGGERS,
+    triggers: J.TRIGGERS, dateFields: own.dateFields,
     // DATES-1 — the triggers grouped as people think of them, the yearly-date
     // audiences, and the org's today for "First runs Dec 1, 2026".
     triggerGroups: J.TRIGGER_GROUPS,
@@ -209,7 +214,7 @@ app.get("/journeys", requireAuth, wrap(async (req, res) => {
       sentAutomatically: Number((autoCounts.get(t.id) || {}).sent) || 0,
       autoWaiting: Number((autoCounts.get(t.id) || {}).waiting) || 0,
       autoSkipped: Number((autoCounts.get(t.id) || {}).skipped) || 0,
-      triggerFilters: t.trigger_filters || {},
+      triggerFilters: t.trigger_filters || {}, fieldDate: own.of.get(t.id),
       exclusive: !!t.exclusive,
       state: J.journeyState({ enabled: !!t.journey_enabled, everEnabled: !!t.ever_enabled,
         archived: !!t.archived_at, everIn: Number((byTpl.get(t.id) || {}).ever) || 0 }),
@@ -270,7 +275,8 @@ app.get("/journeys/suggest-big-gift", requireAuth, wrap(async (req, res) => {
 }));
 
 // JOURNEYS-5: what turning a journey on sets going, before the click (a GET).
-require("./journeyTurnOn").register(app, { query, requireAuth, wrap, journeyMod, planMod, orgTime, orgToday, orgTz });
+require("./journeyTurnOn").register(app, { query, requireAuth, wrap, journeyMod, planMod, orgTime, orgToday, orgTz, JFD });
+JFD.register(app, { requireAuth, wrap, journeyMod, orgToday, orgTz });
 
 // Create one, from a preset or from scratch. `presetKey` fills the steps; the
 // body may then override any of them, which is what "pick a preset, adjust"
@@ -344,7 +350,7 @@ app.post("/journeys", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
 
   const refused = await journeyRefsRefused(req.user.orgId, v);
   if (refused) return res.status(404).json(refused);
-  const offRefusal = b.enabled === true ? await journeyCannotRun(req.user.orgId, v.trigger, v.steps) : null;
+  const offRefusal = b.enabled === true ? await journeyCannotRun(req.user.orgId, v.trigger, v.steps, v) : null;
   if (offRefusal) return res.status(409).json(offRefusal);
 
   const id = newId("ct");
@@ -358,6 +364,7 @@ app.post("/journeys", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
      // people in the same breath is not a thing anybody wants by surprise.
      b.enabled === true, actor(req).id, actor(req).name, JSON.stringify(v.triggerFilters || {}), b.enabled === true, v.exclusive]);
   if (b.enabled === true) await baselineJourneyGroup(req.user.orgId, v);
+  await JFD.startNow(req.user.orgId, v, b.enabled === true);
   const [row] = await query("SELECT * FROM cultivation_templates WHERE id=? AND org_id=?", [id, req.user.orgId]);
   res.status(201).json({ id, name: v.name, description: v.description, trigger: v.trigger, priority: v.priority,
     steps: v.steps, audience: v.audience, enabled: !!row.journey_enabled, exclusive: !!row.exclusive, touches: J.touchesSentence(v.steps) });
@@ -474,11 +481,13 @@ app.patch("/journeys/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(asy
   // FIX-19: a step owned by a named person names an active user of this org.
   const stepOwners = await OU.orgUsers(req.user.orgId, v.steps.map(st => st.ownerId));
   if (!stepOwners.ok) return OU.refuse(res, "steps.ownerId");
-  const refused = await journeyRefsRefused(req.user.orgId, v);
+  const refused = await journeyRefsRefused(req.user.orgId, v, cur);
   if (refused) return res.status(404).json(refused);
+  const sendsItself = await JFD.sendsItself(req.user.orgId, v, cur.id);
+  if (sendsItself) return res.status(409).json(sendsItself);
   const enabledNow = b.enabled !== undefined ? b.enabled === true : !!cur.journey_enabled;
   const exclusiveNow = b.exclusive !== undefined ? b.exclusive === true : !!cur.exclusive;
-  const offRefusal = enabledNow ? await journeyCannotRun(req.user.orgId, v.trigger, v.steps) : null;
+  const offRefusal = enabledNow ? await journeyCannotRun(req.user.orgId, v.trigger, v.steps, v) : null;
   if (offRefusal) return res.status(409).json(offRefusal);
   await run(
     `UPDATE cultivation_templates SET name=?, description=?, steps=?::jsonb, trigger_key=?, trigger_amount_cents=?,
@@ -504,13 +513,16 @@ app.patch("/journeys/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(asy
   // weeks rather than being dragged onto a shared date.
   let moved = 0, movedPeople = 0;
   if (b.retimeExisting === true) {
+    const FD = await import("../../shared/fieldDate.js");
     const plans = await query(
-      `SELECT id, applied_on FROM cultivation_plans
+      `SELECT id, applied_on, field_date FROM cultivation_plans
         WHERE org_id=? AND template_id=? AND status='active'`, [req.user.orgId, req.params.id]);
     for (const p of plans) {
       let any = false;
       for (let i = 0; i < v.steps.length; i++) {
-        const due = orgTime.addDays(String(p.applied_on).slice(0, 10), Number(v.steps[i].offsetDays) || 0);
+        // FIX-116: from a date she keeps, the steps count from that date's window, never before the day they started.
+        const due = p.field_date ? FD.stepDay(FD.addDays(p.field_date.date, -FD.fieldDateSettings(v.triggerFilters).daysBefore), v.steps[i].offsetDays, String(p.applied_on).slice(0, 10))
+          : orgTime.addDays(String(p.applied_on).slice(0, 10), Number(v.steps[i].offsetDays) || 0);
         const { changes } = await run(
           `UPDATE cultivation_plan_steps SET due_date=?, label=?, step_type=?
             WHERE plan_id=? AND org_id=? AND seq=? AND status='pending'`,
@@ -521,6 +533,7 @@ app.patch("/journeys/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(asy
     }
   }
 
+  await JFD.startNow(req.user.orgId, v, enabledNow);
   res.json({ id: req.params.id, name: v.name, description: v.description, trigger: v.trigger, priority: v.priority,
     steps: v.steps, audience: v.audience, exclusive: exclusiveNow, touches: J.touchesSentence(v.steps),
     movedPeople, movedSteps: moved, resumedPeople: resumed,
@@ -606,7 +619,7 @@ app.get("/journeys/:id/qualifying", requireAuth, wrap(async (req, res) => {
     audienceSentence: J.audienceSentence(audience),
     filters: J.AUDIENCE_FILTERS,
     sentence: applySentence(split, joinOthers),
-    window: `Their trigger happened in the last ${days} days.` });
+    window: t.trigger_key === "field_date" ? "Their date is inside its window today." : `Their trigger happened in the last ${days} days.` });
 }));
 
 // ── THREAD-2b 1 · THE LIVE PREVIEW, ON A REAL DONOR ─────────────────────
@@ -693,7 +706,13 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
     } else { donor = null; from = null; }
     if (!donor) return res.json({ donor: null, steps: [], why: "Nobody on file has a birthday yet, so there is no one to preview this on." });
   }
-  if (!donor) return res.json({ donor: null, steps: [], why: "Nobody on file yet to preview this on." });
+  // FIX-116: a date she keeps, on the first person whose start is still ahead.
+  let own = null;
+  if (t.trigger_key === "field_date") {
+    own = await JFD.preview(orgId, t, orgToday(await orgTz(orgId)), t.steps || []);                 // ORG_TZ_SEAM_OK
+    donor = own.donor || null; from = own.from; basis = own.basis;
+  }
+  if (!donor && !(own && own.why)) return res.json({ donor: null, steps: [], why: "Nobody on file yet to preview this on." });
 
   // ── FIX-5 · THE CHAIN'S STATES COME FROM A REAL PLAN WHEN THERE IS ONE ──
   // The chain shows done, today and still-to-come at a glance, and those words
@@ -732,9 +751,10 @@ app.get("/journeys/:id/preview", requireAuth, wrap(async (req, res) => {
     }
   }
 
+  if (!donor) return res.json({ donor: null, steps: [], why: own.why });
   const v = J.validateJourney({ name: t.name, trigger: t.trigger_key, priority: t.priority,
                                 amountCents: t.trigger_amount_cents, steps: t.steps, triggerFilters: t.trigger_filters || {} });
-  const steps = PL.planFromTemplate({ steps: v.steps, today: from }, orgTime.addDays);
+  const steps = own ? own.steps : PL.planFromTemplate({ steps: v.steps, today: from }, orgTime.addDays);
   // JOURNEYS-5: a step for another size of gift is marked, not dated, for this person.
   const giftCents = donor.amount != null ? Math.round(Number(donor.amount) * 100) : null;
   res.json({
@@ -787,9 +807,9 @@ app.get("/donors/:id/journey-preview", requireAuth, wrap(async (req, res) => {
   const today = orgToday(await orgTz(orgId));                 // ORG_TZ_SEAM_OK
   // FLOWS-3: the same day the start counts from (a dated journey's own date).
   const JR = await import("../../shared/journeyStartRule.js");
-  const [born] = await query("SELECT birth_month, birth_day FROM donors WHERE id=? AND org_id=?", [donor.id, orgId]);
-  const anchor = JR.journeyAnchor(t, born || {}, today);
-  const steps = PL.planFromTemplate({ steps: v.steps, today: anchor }, orgTime.addDays);
+  const [born] = await query("SELECT id, birth_month, birth_day, custom_fields FROM donors WHERE id=? AND org_id=?", [donor.id, orgId]);
+  const noDate = await require("../shared/fieldDateStart").putValues(query, orgId, [t], born ? [born] : [], today);   // FIX-116
+  const { anchor, steps } = await require("../shared/journeySchedule").scheduleFor({ template: t, steps: v.steps, person: born || {}, today });
   const first = steps[0] || null;
   const state = await JA.journeyStateOf(query, J, orgId, t);
 
@@ -806,9 +826,9 @@ app.get("/donors/:id/journey-preview", requireAuth, wrap(async (req, res) => {
     firstStep: first ? { label: first.label, dueDate: first.dueDate, type: first.type } : null,
     steps: steps.map(s => ({ seq: s.seq, label: s.label, dueDate: s.dueDate })),
     alreadyIn: open ? open.template_name : null,
-    state, canStart: JR.canStartState(state), notActive: JR.canStartState(state) ? null : JR.notActiveWhy(state),
+    state, canStart: JR.canStartState(state) && !noDate(t, born), notActive: !JR.canStartState(state) ? JR.notActiveWhy(state) : noDate(t, born) ? `${donor.name} ${J.SKIP_REASONS[noDate(t, born)].one}` : null,
     firstStepLine: first ? `First step ${DDj.displayDate(first.dueDate).replace(/, \d{4}$/, "")}` : null,
-    anchorNote: anchor !== today && first ? `It counts from ${DDj.displayDate(anchor)}, the journey's own date, not from today.` : null,
+    anchorNote: anchor > today && first ? `It counts from ${DDj.displayDate(anchor)}, the journey's own date, not from today.` : null,
     // JOURNEYS-3 — the other journeys they are in; they can be in this one too.
     alsoIn: inNow.filter(p => p.template_id !== t.id).map(p => p.template_name),
     sentence: first
@@ -925,7 +945,7 @@ async function journeyStats(orgId, t) {
       { key: "entered", label: "Entered", value: entered, rows: "entered",
         sentence: "Everyone who has ever gone into this journey, however it ended." },
       { key: "exited", label: "Exited", value: exited, rows: "exited",
-        sentence: "People who left before the end: stopped by a person, or moved to a journey that outranks it." },
+        sentence: `People who left before the end: stopped by a person, ${t.trigger_key === "field_date" ? "stopped because their date changed, " : ""}or moved to a journey that outranks it.` },
       { key: "completed", label: "Completed", value: completed, rows: "completed",
         sentence: "People who reached the end, every step done or skipped." },
       { key: "inIt", label: "In it now", value: inIt, rows: "inIt",
@@ -938,7 +958,7 @@ async function journeyStats(orgId, t) {
         sentence: "Steps that were not done because somebody, or Steward, decided to skip them. Each row says why, when, and which entry it was." },
       { key: "secondGift", label: "Gave again within a year", value: secondGift, rows: "secondGift",
         sentence: "People who gave another gift within twelve months of entering this journey." },
-    ].concat(t.trigger_key === "yearly_date" ? [(await yearlySkipFigure(orgId, t)).skippedOnDate] : []),
+    ].concat(["yearly_date", "field_date"].includes(t.trigger_key) ? [(await yearlySkipFigure(orgId, t)).skippedOnDate] : []),
     everIn: Number(everRow && everRow.c) || 0,
     countsDefinition: JC.DEFINITION,
     // SAID BY THE ROUTE, not by a caption a redesign could drop.
@@ -951,7 +971,7 @@ async function journeyStats(orgId, t) {
 // DATES-1 · how many in a yearly-date journey's audience it skipped, and why,
 // counted from the same rows the figure opens.
 async function yearlySkipFigure(orgId, t) {
-  if (t.trigger_key !== "yearly_date") return {};
+  if (!["yearly_date", "field_date"].includes(t.trigger_key)) return {};
   const J = await journeyMod();
   const rows = await query(`SELECT s.reason FROM journey_start_skips s JOIN donors d ON d.id=s.donor_id AND d.org_id=s.org_id
                              WHERE s.org_id=? AND s.template_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [orgId, t.id]);
@@ -978,6 +998,7 @@ async function qualifyingDonors(orgId, t, days, audience = {}) {
 async function qualifyingDonorsByTrigger(orgId, t, days, audience = {}) {
   const trigger = t.trigger_key;
   if (trigger === "by_hand") return [];
+  if (trigger === "field_date") return (await fieldDates.people(orgId, { ...t, audience }, orgToday(await orgTz(orgId)))).coming.filter(r => r.state === "due");   // FIX-116   // ORG_TZ_SEAM_OK
   const cut = `(${orgTodaySql(orgTzSql("d.org_id"))} - ${Number(days)})`;
   const a = audienceClauses(audience, "d");
   if (trigger === "first_gift") {
@@ -1156,7 +1177,7 @@ const JQ = require("../jobs/jobQueue");
 // per-journey rows and this preview and start use one set of rules.
 async function batchSplit(orgId, t, ids, joinOthers = true) {
   const J = await journeyMod();
-  return JBO.splitFor(J, t, ids, await JBO.loadFacts(query, orgId, ids), joinOthers);
+  return JBO.splitFor(J, t, ids, await JBO.loadFacts(query, orgId, ids, [t], orgToday(await orgTz(orgId))), joinOthers);   // ORG_TZ_SEAM_OK
 }
 // The lines under the count, largest first, in the shared words.
 async function batchLines(skipCounts) {
@@ -1172,7 +1193,7 @@ const batchIdsFrom = body => {
   const raw = Array.isArray(body && body.donorIds) ? body.donorIds : [];
   return [...new Set(raw.map(x => String(x || "").trim()).filter(x => /^[A-Za-z0-9_-]{1,64}$/.test(x)))];
 };
-JBO.register(app, { query, journeyMod, requireAuth, wrap, batchIdsFrom, BATCH_MAX });   // FLOWS-1 item 1
+JBO.register(app, { query, journeyMod, requireAuth, wrap, batchIdsFrom, BATCH_MAX, orgToday, orgTz });   // FLOWS-1 item 1
 async function batchJourney(orgId, id) {
   const [t] = await query("SELECT * FROM cultivation_templates WHERE id=? AND org_id=? AND archived_at IS NULL", [id, orgId]);
   return t || null;

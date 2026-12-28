@@ -1217,7 +1217,11 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
     catch (e) { console.error("[combined-import] memberships failed:", e.message); membershipsImported = { error: e.message }; }
   }
 
-  res.json({ created, giftsInserted, importNotesCreated, duplicates, donorsUpdated: affectedDonorIds.size, financeSynced, batchErrors, geocodeQueued,
+  // FIX-116: the people whose own dates start a reminder today, for this import's own summary.
+  const cfPeople = [...new Set([...[...donorCfById.keys()].map(i => indexToId[i]), ...matchedCfMerges.map(m => m.donorId)].filter(Boolean))];
+  const remindersToday = await require("../donors/customFieldUse").imported(orgId, cfPeople);
+
+  res.json({ created, giftsInserted, importNotesCreated, remindersToday, duplicates, donorsUpdated: affectedDonorIds.size, financeSynced, batchErrors, geocodeQueued,
              // LIVE-1 — the recent gifts recordGift wrote, the thank-yous it
              // drafted, and how long the after-change step took.
              // FIX-37: the recent gifts are queued, not yet written: the

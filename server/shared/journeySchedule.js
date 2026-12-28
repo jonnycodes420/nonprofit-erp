@@ -18,8 +18,14 @@ const orgTime = require("../../shared/numbers/orgTime");
 async function scheduleFor({ template, steps, person, today, byHand = true }) {
   const JR = await import("../../shared/journeyStartRule.js");
   const PL = await import("../../shared/planShape.js");
-  const anchor = byHand ? JR.journeyAnchor(template, person, today) : today;
-  return { anchor, steps: PL.planFromTemplate({ steps, today: anchor }, orgTime.addDays) };
+  // FIX-116: a journey that starts from a date she keeps counts from the first
+  // day of that person's window by every door, so a start two days late still
+  // puts each step where it belongs, and never before the day it starts.
+  const FD = await import("../../shared/fieldDate.js");
+  const own = template && template.trigger_key === FD.FIELD_DATE;
+  const anchor = byHand || own ? JR.journeyAnchor(template, person, today) : today;
+  const dated = PL.planFromTemplate({ steps, today: anchor }, orgTime.addDays);
+  return { anchor, steps: own ? dated.map(s => ({ ...s, dueDate: s.dueDate < today ? today : s.dueDate })) : dated };
 }
 
 // The first step only, for a preview: { label, dueDate } or null.
