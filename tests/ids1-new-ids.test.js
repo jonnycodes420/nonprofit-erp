@@ -176,6 +176,19 @@ async function reset() {
       { ...HOURS, "server/receipts/planted.js": "const p = require(\"../donors/person\");\nconst q = `SELECT SUM(x)\n  FROM volunteer_shifts s`;\n" });
     red5("…and so does importing another product's module", "cross-product", ["server/receipts/planted.js > programs modules"],
       { ...HOURS, "server/receipts/planted.js": "const p = require(\"../donors/person\");\nconst h = require(\"../volunteers/hours\");\n" });
+    // FIX-98: a place that adds a person outside server/core/newPerson.js. In small pieces, so no scan reads this file as one.
+    const ADDS = "INSERT INTO " + "donors (id,org_id) VALUES (?,?)", ONE = `await run(\`${ADDS}\`, []);\n`;
+    const adds = (what, file, body) => red5(`${what} turns person-inserts red and names the one writer`, "person-inserts", [file, "server/core/newPerson.js"], { [file]: body });
+    adds("a new place that adds a person", "routes/adds.js", ONE);
+    adds("…one split over lines", "routes/adds.js", "await run(`INSERT\n     INTO\n  donors\n (id) VALUES (?)`, []);\n");
+    adds("…one in small letters, quoted, with its schema", "server/donors/adds.js", "run('insert into public.\"donors\"(id) values (1)');\n");
+    adds("…one built from two strings, after a web address and a comment", "shared/numbers/adds.js", `/* here */ const u = "https://example.org"; run("INSERT INTO " + "${ADDS.slice(12)}");\n`);
+    adds("…a second one in a file that has one already", "routes/auctions.js", ONE + ONE);
+    const fine = { "server/core/newPerson.js": ONE + ONE, "routes/auctions.js": ONE, "scripts/seed/adds.js": ONE, "tests/adds.test.js": ONE,
+      "routes/said.js": `// ${ADDS}\n/* ${ADDS} */\nconst n = 1;   // ${ADDS}\nrun("${ADDS.replace("donors", "donors_archive")}");\nrun("${ADDS.slice(0, 18)} SELECT * FROM jsonb_populate_record(NULL::donors, ?::jsonb)");\n` };
+    for (const [f, body] of Object.entries(fine)) { fs.mkdirSync(path.dirname(path.join(tmp, f)), { recursive: true }); fs.writeFileSync(path.join(tmp, f), body); }
+    const okay = plant(CLEAN);
+    ok("§5 the writer, the places left, a script, a test, a comment, another table and a stored row put back are all fine", /✓ person-inserts: 1 file/.test(okay.out), okay.out);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 
   await reset();

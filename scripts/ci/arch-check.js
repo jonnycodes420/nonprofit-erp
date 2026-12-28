@@ -281,6 +281,21 @@ const IMAGE = /\.(png|jpe?g|gif|webp|bmp|tiff?|heic|avif)$/i;
 const IMAGE_OK = f => f.startsWith("client/src/assets/") || f.startsWith("assets/");
 
 // ── the checks: each returns { counts: {key: n} } and how to judge it ───────
+// FIX-98 · A NEW PLACE THAT ADDS PEOPLE. server/core/newPerson.js is the one writer; the places not moved yet are in the
+// baseline. The whole file is read, so a statement split over lines, quoted, or built from two strings still counts. Out of
+// it: a comment, and a stored row put back whole (jsonb_populate_record), which is an undo and adds nobody new.
+const NEW_PERSON = "server/core/newPerson.js";
+const isPersonDoor = f => isAppCode(f) && !f.startsWith("client/") && f !== NEW_PERSON;
+const SQL_GAP = String.raw`(?:\s|/\*[\s\S]*?\*/|--[^\n]*\n|["'\x60]\s*\+\s*["'\x60])+`;
+const PERSON_INSERT = new RegExp(String.raw`\bINSERT${SQL_GAP}INTO${SQL_GAP}(?:"?public"?\s*\.\s*)?"?donors"?(?![\w.])`, "gi");
+function personInserts(src) {   // the line of each
+  return [...src.matchAll(PERSON_INSERT)].filter(m => {
+    if (/^\s*(\([^)]*\)\s*)?SELECT\b[^;\x60]{0,200}jsonb_populate_record/i.test(src.slice(m.index + m[0].length))) return false;
+    const before = src.slice(src.lastIndexOf("\n", m.index) + 1, m.index).replace(/(["'\x60]).*?\1/g, "").replace(/\/\*.*?\*\//g, "");
+    return !/^\s*\*|\/\*|(^|[^:])\/\//.test(before);
+  }).map(m => src.slice(0, m.index).split("\n").length);
+}
+
 const CHECKS = {
   "big-files": {
     what: `files over ${BIG} lines (a listed file may grow by at most ${GROWTH})`,
@@ -489,6 +504,12 @@ const CHECKS = {
     what: "lines outside server/db/ that make a table or a column while the app runs, so no record has them",
     measure: files => Object.fromEntries(files.filter(isStrayLayout).map(f => [f, read(f).split("\n").filter(l => !isCommentLine(l) && MAKES_LAYOUT.test(l)).length]).filter(([, n]) => n > 0)),
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} line(s) that make a table or column (baseline ${base || 0}); put the change in server/db/changes/ (its README has the form)` : null,
+  },
+  // FIX-98: one writer for new people. FIX-98's next parts, FIX-105 and FIX-106 take this to none.
+  "person-inserts": {
+    what: "an INSERT INTO donors outside server/core/newPerson.js, the one place that adds a person",
+    measure: files => Object.fromEntries(files.filter(isPersonDoor).map(f => [f, personInserts(read(f)).length]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} place(s) that add a person (baseline ${base || 0}), at line ${personInserts(read(key)).join(", ")}; call newPeople in server/core/newPerson.js instead` : null,
   },
   "big-images": {
     what: `committed images over ${IMAGE_MAX / 1024} KB outside client/src/assets/ and assets/ (a hard rule)`,

@@ -16,6 +16,7 @@
 "use strict";
 const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { newPeople } = require("../server/core/newPerson");   // FIX-98: the one place that adds a person
 
 const routers = { r0: express.Router() };
 const ROW_CAP = 50000;
@@ -191,9 +192,8 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
   await withTransaction(async txc => {
     await require("../server/core/importPeople").mark((s, p) => runTx(txc, s, p), runId);   // FIX-95: what it changes on people already here is kept for its Undo
     for (const c of created.values()) {
-      await runTx(txc, `INSERT INTO donors (id,org_id,name,email,status,tags,notes,external_donor_id,created_import_id,created_by,created_by_name)
-                        VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-        [c.id, orgId, c.name, c.email, "new", "[]", "", c.externalId, runId, actorId, actorName]);
+      await newPeople((s, p) => runTx(txc, s, p), { orgId, who: { id: actorId, name: actorName }, door: "history_import", people: [{
+        id: c.id, name: c.name, email: c.email, status: "new", tags: "[]", notes: "", external_donor_id: c.externalId, created_import_id: runId }] });
     }
     const ixRows = [], taskRows = [];
     for (const it of write) {
