@@ -253,6 +253,12 @@ function OldIntegrations() {
   return <Navigate to={"/connections" + hash} replace />;
 }
 
+// FIX-118 item 6: staff emails linked to /settings, which was no page. The ones already sent open what they meant.
+function OldSettings() {
+  const { search, hash } = window.location;
+  return <Navigate to={"/app/settings" + search + hash} replace />;
+}
+
 function RequireSuperAdmin({ children }) {
   const raw = localStorage.getItem("npe_user");
   try {
@@ -358,6 +364,7 @@ function Root() {
           <Route path="/integrations" element={<OldIntegrations />} />
           <Route path="/integrations/*" element={<OldIntegrations />} />
           <Route path="/app/integrations" element={<OldIntegrations />} />
+          <Route path="/settings" element={<OldSettings />} />
           <Route path="/app/:tab" element={<RequireOnboarded><App /></RequireOnboarded>} />
           {/* EVENTS-4 item 5: /app/events/<id> is the event (App's URL reader canonicalises it to ?event=). */}
           <Route path="/app/events/:eventId" element={<RequireOnboarded><App /></RequireOnboarded>} />
