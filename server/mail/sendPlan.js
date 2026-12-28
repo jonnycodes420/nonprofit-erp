@@ -155,4 +155,7 @@ function mount(ctx) {
 const PLAN_REQUIRED = { error: "send_list_required",
   sentence: "To send to more than one person, look at the list first: it opens with every name before anything goes. Nothing was sent." };
 
-module.exports = { routers, mount, register, fingerprint, sentenceOf, PLAN_MINUTES, PLAN_REQUIRED, KINDS };
+// FIX-151: would this email go if it were sent now? The send gate's own decision, for a sentence said before a press.
+const wouldGo = async ({ orgId, kind, to }) => (await require("./sendGate").decide({ _stewardOrgId: orgId, _stewardKind: kind, to })).send === true;
+
+module.exports = { wouldGo, routers, mount, register, fingerprint, sentenceOf, PLAN_MINUTES, PLAN_REQUIRED, KINDS };

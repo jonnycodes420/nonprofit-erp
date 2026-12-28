@@ -44,6 +44,11 @@ const SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "O
 const dayWords = d => { const [y, m, dd] = String(d).slice(0, 10).split("-").map(Number); return `${SHORT[m - 1]} ${dd}, ${y}`; };
 const addDays = (day, n) => { const d = new Date(day + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
+// FIX-172: a volunteer coordinator's morning says nothing about giving. Home's own reads already refuse them; the two
+// facts read here directly (what we noticed, last week's gifts) are left out the same way.
+const volunteersOnly = u => u.role === "volunteer_coordinator";
+const weekLine = p => `Last week: ${plural(p.week.calls, "call", "calls")}${p.week.gifts == null ? "" : `, ${plural(p.week.gifts, "gift", "gifts")}, ${money(p.week.cents)}`}.`;
+
 // The orgs Steward never sends the morning email for: any org whose Kind somebody SET to Demo or Fixture (orgKind.js):
 // the demo and the boot-seed fixture are Kind Demo, and staging's walk org is Kind Fixture (scripts/ops/staging-seed.js).
 // ORG-1: a difference between orgs is a setting, never an id in the code. An INFERRED kind does not stop it, so a real
@@ -206,9 +211,9 @@ async function lastWeek(query, org, u, today) {
   const from = addDays(W.weekStartOf(today), -7), to = addDays(from, 6);
   const [c, g] = await Promise.all([
     require("../../shared/numbers/contacted").callsBy(query, org.id, u.id, { from, to }),
-    require("../../shared/numbers/givingBetween").givingBetween(query, org.id, { from, to, today }),
+    volunteersOnly(u) ? null : require("../../shared/numbers/givingBetween").givingBetween(query, org.id, { from, to, today }),
   ]);
-  return { from, to, calls: c.calls, gifts: g.gifts || 0, cents: g.cents || 0 };
+  return { from, to, calls: c.calls, gifts: g ? g.gifts || 0 : null, cents: g ? g.cents || 0 : null };
 }
 
 // What is still open for her beyond today's email: her tasks due or overdue, the number Tasks shows, read from Tasks' own
@@ -233,7 +238,7 @@ async function composeToday(org, u, today) {
   const [photo, day, notice, wins, week, older] = await Promise.all([
     photoFor(org),
     b.sections.meetings ? yourDay(query, org, (cards && cards.meetings) || []) : [],
-    noticed(query, org, u, today, cards),
+    volunteersOnly(u) ? null : noticed(query, org, u, today, cards),
     quickWins(query, org, u, open, cards),
     lastWeek(query, org, u, today),
     tasksWaiting(u),
@@ -319,7 +324,7 @@ function renderHtml(org, u, p, { emailOn = true } = {}) {
   const button = pad(`<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;"><tr><td bgcolor="${EMERALD}" style="background:${EMERALD};border-radius:999px;padding:15px 36px;">
       <a href="${base}/dashboard" data-email-button style="font-family:${SANS};font-size:16px;color:${WHITE};text-decoration:none;">Open today in Steward</a></td></tr></table>`, "padding-top:32px;padding-bottom:36px;text-align:center;");
 
-  const quiet = `Last week: ${plural(p.week.calls, "call", "calls")}, ${plural(p.week.gifts, "gift", "gifts")}, ${money(p.week.cents)}.${waitingLine(p.older)}`;
+  const quiet = `${weekLine(p)}${waitingLine(p.older)}`;
   const settings = `${base}/app/settings?section=myemail`;
   const foot = emailOn
     ? `You get this because the morning email is on. <a href="${settings}" style="color:${SOFT};text-decoration:underline;">Morning email settings</a> · <a href="${esc(S().staffUnsubscribeUrl(u, org.id))}" style="color:${SOFT};text-decoration:underline;">Unsubscribe</a>`
@@ -351,7 +356,7 @@ function renderText(org, u, p, { emailOn = true } = {}) {
   }
   if (p.wins.length) { L.push("", "WORTH DOING TODAY"); for (const w of p.wins) L.push(`- ${w.lead} ${w.rest}`, `  ${w.url}`); }
   L.push("", `Open today in Steward: ${base}/dashboard`, "",
-    `Last week: ${plural(p.week.calls, "call", "calls")}, ${plural(p.week.gifts, "gift", "gifts")}, ${money(p.week.cents)}.${waitingLine(p.older)}`,
+    `${weekLine(p)}${waitingLine(p.older)}`,
     emailOn ? `You get this because the morning email is on.\nMorning email settings: ${base}/app/settings?section=myemail\nUnsubscribe: ${S().staffUnsubscribeUrl(u, org.id)}` : "This is a preview. Your morning email is off in Settings, so nothing goes out.");
   return L.join("\n");
 }
