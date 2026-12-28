@@ -23,7 +23,7 @@ const {
   DS, GR, PT_READY, UNDO_SECONDS, actor, brandEmailHeaderHtml, bulkSendAddressGate, campaignAudience,
   checkWriteAccess, displayNameCase, donorFacingOrgName, escapeHtml, filterBySegment, mailPolicy,
   orgSendingIdentity, orgTime, orgToday, orgTz, orgTzName, pruneCampaignAssets, query,
-  recordAssetPointerHistory, requireAdmin, requireAuth, resend, resolveCampaignRecipients,
+  recordAssetPointerHistory, requireAdmin, requireAuth, resend,
   resolveOrgBrandTheme, resolveSegmentSpec, run, runCampaignSend, trashRow, unsubscribeEmailFooterHtml, uuid,
   wrap,
 } = ctx;
@@ -125,7 +125,9 @@ app.post("/campaigns/segment-preview", requireAuth, wrap(async (req, res) => {
   const names = donors.slice(0, 2).map(d => displayNameCase(d.name || ""));
   // FLOWS-14 (W-1116-Fundraising-15X): the preview's gift is the last GIFT (shared/numbers/lastGift.js), never a refund row.
   // FLOWS-19 item 1: filled by previewPerson.js, as the starter cards are.
-  const first = donors[0] ? await require("./previewPerson").previewPerson(query, orgId, { ...donors[0], name: displayNameCase(donors[0].name || "") }) : null;
+  // FIX-132: and greeted as the send greets them, both of a couple who share the address.
+  const WHO = require("./whoIsGreeted"), shown = donors[0] ? (await WHO.greetedAs(orgId, donors[0], await WHO.otherIn(aud, donors[0]))).person : null;
+  const first = shown ? await require("./previewPerson").previewPerson(query, orgId, { ...shown, name: displayNameCase(shown.name || "") }) : null;
   res.json({
     count: donors.length,
     names: donors.slice(0, 8).map(d => ({ id: d.id, name: displayNameCase(d.name || ""), email: d.email })),
@@ -245,10 +247,10 @@ app.post("/campaigns/:id/preview", requireAuth, wrap(async (req, res) => {
   if (!campaign) return res.status(404).json({ error: "Campaign not found" });
   if (!emailCompose.hasBlocks(campaign)) return res.status(400).json({ error: "not_from_template", sentence: "This campaign is written in the editor, not built from a template." });
   let donor = null;
+  const seg = req.body && req.body.segment && typeof req.body.segment === "object" ? JSON.stringify(req.body.segment) : campaign.segment;
   const wanted = req.body && req.body.donorId ? String(req.body.donorId) : null;
   if (wanted) [donor] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [wanted, orgId]);
   if (!donor) {
-    const seg = req.body && req.body.segment && typeof req.body.segment === "object" ? JSON.stringify(req.body.segment) : campaign.segment;
     const aud = await campaignAudience({ ...campaign, segment: seg }, orgId).catch(() => ({ recipients: [] }));
     donor = aud.recipients[0] || null;
   }
@@ -260,7 +262,7 @@ app.post("/campaigns/:id/preview", requireAuth, wrap(async (req, res) => {
   }
   const ctx = await emailCompose.orgRenderContext(orgId);
   const fields = donor
-    ? await emailCompose.personFields(ctx, donor, { campaignName: campaign.name || "" })
+    ? await emailCompose.personFields(ctx, await require("./whoIsGreeted").previewedAs(orgId, donor, { ...campaign, segment: seg }), { campaignName: campaign.name || "" })
     : emailCompose.sampleFields(ctx, { name: "", email: "", campaignName: campaign.name || "" });
   const r = await emailCompose.render(ctx, { blocks: campaign.email_blocks, subject: campaign.subject, preheader: campaign.preheader, fields, mode: "send" });
   const footer = await unsubscribeEmailFooterHtml((donor && donor.email) || "you@example.org", orgId, "campaign");
@@ -331,7 +333,7 @@ app.post("/campaigns/:id/test", requireAuth, checkWriteAccess, wrap(async (req, 
   let blocksHtml = null;
   let testSubject = campaign.subject || campaign.name || "";
   // FLOWS-3: read as the person the preview shows (req.body.as), never a sample gift.
-  const asPerson = await require("./testAsPerson").personFields(query, orgId, req.body && req.body.as);
+  const asPerson = await require("./testAsPerson").personFields(query, orgId, req.body && req.body.as, campaign);
   if (emailCompose.hasBlocks(campaign)) {
     const ctx = await emailCompose.orgRenderContext(orgId);
     const testFields = { ...emailCompose.sampleFields(ctx, { name: me?.name || "", email: to, campaignName: campaign.name || "" }), ...(asPerson ? asPerson.fields : {}) };
@@ -546,6 +548,7 @@ app.get("/campaigns", requireAuth, wrap(async (req, res) => {
     "SELECT * FROM campaigns WHERE org_id = ? ORDER BY created_at DESC",
     [req.user.orgId]
   );
+  const CD = require("../mail/campaignDelivery");
   const result = await Promise.all(campaigns.map(async c => {
     const recipients = await query(
       `SELECT cr.id, cr.email, cr.sent_at, cr.opened_at, cr.failure_reason, d.name as donor_name, d.id AS donor_id
@@ -554,10 +557,10 @@ app.get("/campaigns", requireAuth, wrap(async (req, res) => {
        WHERE cr.campaign_id = ? ORDER BY cr.created_at DESC`,
       [c.id]
     );
-    return { ...c, recipients };
+    return { ...c, recipients: CD.withWhy(c, recipients) };
   }));
   // SECURE-2: each one says what it actually did (campaignDelivery.js).
-  res.json(await require("../mail/campaignDelivery").withDelivery(req.user.orgId, result));
+  res.json(await CD.withDelivery(req.user.orgId, result));
 }));
 
 // ── BUILD-94 Part 4 — THE SENT-CAMPAIGNS LIST ──────────────────────────────
@@ -614,8 +617,8 @@ app.get("/campaigns/:id", requireAuth, wrap(async (req, res) => {
      WHERE cr.campaign_id = ? ORDER BY cr.created_at DESC`,
     [rows[0].id]
   );
-  const [delivered] = await require("../mail/campaignDelivery").withDelivery(req.user.orgId, [rows[0]]);
-  res.json({ ...delivered, recipients });
+  const CD = require("../mail/campaignDelivery"), [delivered] = await CD.withDelivery(req.user.orgId, [rows[0]]);
+  res.json({ ...delivered, recipients: CD.withWhy(rows[0], recipients) });
 }));
 
 app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -1044,11 +1047,11 @@ app.post("/campaigns/:id/send", requireAuth, requireAdmin, checkWriteAccess, wra
   const orgs = await query("SELECT * FROM orgs WHERE id = ?", [req.user.orgId]);
   const org = orgs[0];
   // The send's list is the server's, always: the segment resolved here, never
-  // a list from the browser. Each person is then decided by donorMailDecision
-  // in the loop (suppressed ones keep a row with their reason), and the count
-  // returned is that same decision taken for the whole list (FIX-26).
-  const donors = await resolveCampaignRecipients(campaign, req.user.orgId);
+  // a list from the browser. FIX-132: it is the count's own answer, and the
+  // number sent back is the emails this press will send: one for each address
+  // the campaign hasn't used yet (server/outreach/onePerAddress.js).
   const aud = await campaignAudience(campaign, req.user.orgId);
+  const recipientCount = await require("./onePerAddress").toSend(campaign.id, aud);
 
   // Mark as sending and respond immediately (non-blocking).
   // HARDEN-1: the mark is a CLAIM. Two presses of Send (a double-click, a
@@ -1066,9 +1069,9 @@ app.post("/campaigns/:id/send", requireAuth, requireAdmin, checkWriteAccess, wra
     req.audit && req.audit.skip && req.audit.skip("a second press of Send changes nothing");
     return res.status(409).json({ error: "already_sending", message: "This campaign is already going out. Nothing was sent twice." });
   }
-  res.json({ queued: true, recipientCount: aud.orgGate.send ? aud.recipients.length : 0 });
+  res.json({ queued: true, recipientCount });
 
-  setImmediate(() => runCampaignSend(campaign, org, donors));
+  setImmediate(() => runCampaignSend(campaign, org, aud).catch(e => console.error(`[campaign:${campaign.id}] the send could not start:`, e.message)));
 }));
 }
 

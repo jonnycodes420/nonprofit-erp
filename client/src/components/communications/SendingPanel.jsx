@@ -363,7 +363,7 @@ export default function SendingPanel({ x, results }) {
                           {/* Stats */}
                           {c.status === "sent" && sentCt > 0 && (
                             <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
-                              {[["Sent", sentCt, T.ink], ["Opened", openCt, T.greenText], ["Open rate", openRate + "%", openRate >= 25 ? T.greenText : T.brassText], ["Unsubscribed", sr ? sr.unsubscribed : 0, T.ink], ["Failed", sr ? sr.failed : recs.filter(r => r.failure_reason).length, T.ink]].map(([lbl, val, col]) => (
+                              {[["Sent", sentCt, T.ink], ["Opened", openCt, T.greenText], ["Open rate", openRate + "%", openRate >= 25 ? T.greenText : T.brassText], ["Unsubscribed", sr ? sr.unsubscribed : 0, T.ink], ["Failed", sr ? sr.failed : recs.filter(r => r.why).length, T.ink]].map(([lbl, val, col]) => (
                                 <div key={lbl} style={{ background: T.bg2, borderRadius: 8, padding: "10px 14px", flex: 1 }}>
                                   <div style={{ fontSize: 10, color: T.ink3 }}>{lbl}</div>
                                   <div style={{ fontSize: 20, fontWeight: 800, color: col, marginTop: 2 }}>{val}</div>
@@ -389,11 +389,11 @@ export default function SendingPanel({ x, results }) {
                             <CampaignLinkBtn campaignId={c.id} campaignName={c.name} />
                           </div>
                           {/* Recipient list */}
-                          {recs.some(r => r.failure_reason) && (
+                          {recs.some(r => r.why) && (
                             <div style={{ fontSize: 12, marginBottom: 8 }}>
                               <button type="button" data-testid="camp-failed-toggle" onClick={() => setFailedOnly(failedOnly === c.id ? null : c.id)}
                                 style={{ background: "none", border: "none", padding: 0, color: T.greenText, fontWeight: 700, cursor: "pointer", textDecoration: "underline", fontFamily: "inherit", fontSize: 12 }}>
-                                {failedOnly === c.id ? "Show everyone" : `Show the ${recs.filter(r => r.failure_reason).length} that did not go`}
+                                {failedOnly === c.id ? "Show everyone" : `Show the ${recs.filter(r => r.why).length} that did not go`}
                               </button>
                             </div>
                           )}
@@ -402,16 +402,16 @@ export default function SendingPanel({ x, results }) {
                               <div style={{ display: "grid", gridTemplateColumns: "1fr 80px 80px", padding: "7px 12px", background: T.bg2, fontSize: 10, color: T.ink3, gap: 8 }}>
                                 <span>Recipient</span><span>Status</span><span>Time</span>
                               </div>
-                              {(failedOnly === c.id ? recs.filter(r => r.failure_reason) : recs.slice(0, 30)).map(r => (
+                              {(failedOnly === c.id ? recs.filter(r => r.why) : recs.slice(0, 30)).map(r => (
                                 <div key={r.id} style={{ display: "grid", gridTemplateColumns: "1fr 80px 80px", padding: "8px 12px", borderTop: "1px solid " + T.hair, fontSize: 12, gap: 8, alignItems: "center" }}>
                                   {r.donor_id
                                     ? <DonorLink id={r.donor_id} style={{ color: T.ink, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.donor_name || r.email}</DonorLink>
                                     : <span style={{ color: T.ink, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.donor_name || r.email}</span>}
-                                  <span style={{ color: r.opened_at ? T.greenText : r.failure_reason ? T.brassText : r.sent_at ? T.ink3 : T.brassText }}
-                                    title={r.failure_reason || undefined}>
-                                    {r.opened_at ? "Opened" : r.failure_reason ? "Failed" : r.sent_at ? "Delivered" : "Pending"}
+                                  <span style={{ color: r.opened_at ? T.greenText : r.why ? T.brassText : r.sent_at ? T.ink3 : T.brassText }}
+                                    title={r.why || undefined}>
+                                    {r.opened_at ? "Opened" : r.why ? "Failed" : r.sent_at ? "Delivered" : "Pending"}
                                   </span>
-                                  {failedOnly === c.id && r.failure_reason && <span data-testid="camp-failed-reason" style={{ gridColumn: "1 / -1", color: T.ink3, fontSize: 11.5 }}>{r.failure_reason}</span>}
+                                  {failedOnly === c.id && r.why && <span data-testid="camp-failed-reason" style={{ gridColumn: "1 / -1", color: T.ink3, fontSize: 11.5 }}>{r.why}</span>}
                                   <span style={{ color: T.ink3, fontSize: 11 }}>
                                     {(r.opened_at || r.sent_at) ? new Date(r.opened_at || r.sent_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "No date yet"}
                                   </span>

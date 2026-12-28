@@ -203,7 +203,7 @@ async function resolveSegmentSpecInner(segment, orgId) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 432
 
-// PURE. Extracted from resolveCampaignRecipients so the hub can count every
+// PURE. Extracted from the send's own list so the hub can count every
 // audience from ONE donor query instead of one query per audience — on a
 // 25,000-donor org that was the difference between a screen and a stall. The
 // filtering rules are unchanged and there is still only one copy of them.
@@ -264,46 +264,33 @@ function filterBySegment(allDonors, segment) {
   return donors;
 }
 // SPLIT-2 end
-// SPLIT-2 server.js piece 433
-
-async function resolveCampaignRecipients(campaign, orgId) {
-  const raw = typeof campaign.segment === "string"
-    ? JSON.parse(campaign.segment || "{}")
-    : (campaign.segment || {});
-  const segment = await resolveSegmentSpec(raw, orgId);
-  const donors = await query(
-    "SELECT * FROM donors WHERE org_id = ? AND email IS NOT NULL AND email != '' AND deleted_at IS NULL AND erased_at IS NULL",
-    [orgId]
-  );
-  // FLOWS-7: the send reaches only the audience the builder counted, Everyone's
-  // people (shared/numbers/audienceReasons.js): an archived or erased record is
-  // never mailed by a campaign, and never counted as one it would reach.
-  return filterBySegment(donors, segment).filter(require("../../shared/numbers/everyone").isEveryone);
-}
-// SPLIT-2 end
 // SPLIT-2 server.js piece 435
 async function campaignAudience(campaign, orgId, opts = {}) {
   const raw = typeof campaign.segment === "string"
     ? JSON.parse(campaign.segment || "{}")
     : (campaign.segment || {});
   const segment = await resolveSegmentSpec(raw, orgId);
-  const everyone = await query("SELECT * FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL", [orgId]);
+  // `among`: the few people a preview asks about, by the same rules (server/outreach/whoIsGreeted.js).
+  const everyone = opts.among || await query("SELECT * FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL", [orgId]);
   const inSegment = filterBySegment(everyone, segment);
   const asks = await require("../shared/askRule").campaignAsks(campaign, opts);   // FIX-125: the saved email, read here
   const decisions = await donorMailDecisions("campaign", inSegment.filter(d => d.email && String(d.email).trim()), orgId, { personOnly: true, asks });
+  // FLOWS-15 item 1: a letter with donor-only copy leaves out the never-givers (server/outreach/firstGiftRule.js).
+  const FG = require("../outreach/firstGiftRule"), neverGiverOutcome = await FG.outcomeFor(campaign, opts);
   // FLOWS-7: who it reaches and who it leaves out, by the one rule the
   // Overview reads (shared/numbers/audienceReasons.js): Everyone's people only
   // (never an archived or erased record), each in exactly one place.
-  const a = require("../../shared/numbers/audienceReasons").audienceReasons(inSegment, id => decisions.get(id));
-  // FLOWS-15 item 1: a letter with donor-only copy leaves out the never-givers (server/outreach/firstGiftRule.js).
-  return require("../outreach/firstGiftRule").applyFirstGiftRule({
+  const a = require("../../shared/numbers/audienceReasons").audienceReasons(inSegment, FG.withFirstGiftRule(id => decisions.get(id), neverGiverOutcome));
+  return {
     recipients: a.reach,
     leftOut: a.groups,
     leftOutCount: a.leftOutCount,
+    at: a.at, sharing: a.sharing,   // FIX-132: who is at each address, read by the send and by who it greets
+    neverGiverOutcome,
     // FIX-125: does it ask, and how many here it leaves out when it does (counted either way, Campaign emails on or off).
     asks, markedNoAsk: a.audience.filter(d => (decisions.get(d.id) || {}).noAsk).length,
     orgGate: await orgMaySendEmail(orgId),
-  }, campaign, opts);
+  };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 438
@@ -334,14 +321,22 @@ async function legacyCampaignBody(body, donor, orgName, year, { text = false } =
 // SPLIT-2 end
 // SPLIT-2 server.js piece 439
 
-async function runCampaignSend(campaign, org, donors) {
+// FIX-132: `aud` is the count's own answer (campaignAudience), and the send is one email for each address in it that this
+// campaign hasn't used yet (server/outreach/onePerAddress.js), so what goes is what was counted and pressing Send again
+// mails nobody twice.
+async function runCampaignSend(campaign, org, aud = null) {
   const BACKEND_URL = process.env.BACKEND_URL || "https://nonprofit-erp-production.up.railway.app";
   {
-    console.log(`[campaign:${campaign.id}] background send starting — ${donors.length} recipients`);
     let sentCount = 0;
     let failCount = 0;
+    // Outside the try: a list that can't be read is a send that never started, not one that reached nobody.
+    const OPA = require("../outreach/onePerAddress");
+    if (!aud) aud = await campaignAudience(campaign, org.id);
+    const done = await OPA.already(campaign.id), rows = OPA.rowsOf(campaign, org.id, done), beat = OPA.heartbeat(campaign.id);
+    const addresses = OPA.addressesOf(aud);
 
     try {
+      console.log(`[campaign:${campaign.id}] background send starting — ${addresses.length} addresses, ${done.addresses.size} already used`);
       const resendApiKey = process.env.RESEND_API_KEY;
       const smtpFrom     = process.env.DEMO_SMTP_FROM;
 
@@ -359,77 +354,77 @@ async function runCampaignSend(campaign, org, donors) {
       const renderCtx = fromBlocks ? await emailCompose.orgRenderContext(org.id) : null;
       const campaignFrom = smtpFrom ? fromWithDisplayName((await resolveOrgBrandTheme(org.id).catch(() => null))?.displayName, smtpFrom) : smtpFrom; // BUILD-64: org name in the inbox, resolved once
 
-      const audienceNoGift = donors.some(d => !(Number(d.total_giving) > 0));   // POLISH-9: anyone here never gave
-      // FLOWS-15 item 1: never-givers are left out of a letter with donor-only copy (server/outreach/firstGiftRule.js).
-      const firstGiftOutcome = fromBlocks ? await require("../outreach/firstGiftRule").outcomeFor(campaign) : "no_claim";
+      const audienceNoGift = [...aud.at.values()].flat().some(d => !(Number(d.total_giving) > 0));   // POLISH-9: anyone here never gave
       const asks = await require("../shared/askRule").campaignAsks(campaign);   // FIX-125: the count's own reading, of the email being sent
-      for (const donor of donors) {
-        const decision = await donorMailDecision("campaign", donor.email, org.id, { donorId: donor.id, asks });
-        if ((decision.send || decision.reason === "type_off") && firstGiftOutcome === "left_out" && require("../../shared/numbers/neverGave").neverGave(donor)) {
-          await run("INSERT INTO campaign_recipients (id,org_id,campaign_id,donor_id,email,failure_reason) VALUES (?,?,?,?,?,?)",
-            [newId("cr"), org.id, campaign.id, donor.id, donor.email, "suppressed: no_first_gift_version"]);
-          continue;
+      // Everybody the count left out for a reason of their own keeps a row that says it (never-givers too, FLOWS-15 item 1).
+      await rows.leaveOut(aud.leftOut.filter(g => !["no_email", "same_address", "type_off"].includes(g.reason)).flatMap(g => g.people.map(donor => ({ donor, reason: g.reason }))));
+      for (const address of addresses) {
+        await beat();
+        const people = OPA.left(done, address);
+        if (!people.length) { await rows.leaveOut(address.people.map(donor => ({ donor, reason: "same_address" }))); continue; }
+        // Asked again for each of them now: somebody may have unsubscribed since the send began.
+        const able = [], out = [];
+        for (const d of people) {
+          const decision = await donorMailDecision("campaign", d.email, org.id, { donorId: d.id, asks });
+          if (decision.send || decision.reason === "type_off") able.push(d);   // TRUST-1: Campaign emails off, so it waits: the send gate holds it (Going out's Held)
+          else out.push({ donor: d, reason: decision.reason });
         }
-        if (!decision.send && decision.reason !== "type_off") {   // TRUST-1: Campaign emails off, so it waits: the send gate holds it (Going out's Held)
-          console.log(`[campaign:${campaign.id}] skipping ${donor.id} (${decision.reason})`);
-          await run(
-            "INSERT INTO campaign_recipients (id,org_id,campaign_id,donor_id,email,failure_reason) VALUES (?,?,?,?,?,?)",
-            [newId("cr"), org.id, campaign.id, donor.id, donor.email, `suppressed: ${decision.reason}`]
-          ).catch(() => {});
-          continue;
-        }
+        if (out.length) console.log(`[campaign:${campaign.id}] leaving out ${out.map(o => `${o.donor.id} (${o.reason})`).join(", ")}`);
+        if (!able.length) { await rows.leaveOut(out); continue; }
+        const { person: donor, greeted } = await OPA.whoGetsIt(org.id, able, address.at);
+        const recipientId = await rows.claim(donor, greeted);
+        if (!recipientId) { console.warn(`[campaign:${campaign.id}] another send of this campaign has ${donor.id}'s address`); continue; }
+        await rows.leaveOut([...out, ...address.people.filter(p => p.id !== donor.id && !out.some(o => o.donor.id === p.id)).map(p => ({ donor: p, reason: "same_address" }))]);
 
-        const recipientId = newId("cr");
-        await run(
-          "INSERT INTO campaign_recipients (id,org_id,campaign_id,donor_id,email) VALUES (?,?,?,?,?)",
-          [recipientId, org.id, campaign.id, donor.id, donor.email]
-        );
-
-        const pixel    = `<img src="${BACKEND_URL}/track/${recipientId}/open.gif" width="1" height="1" alt="" style="display:none">`;
-        const footer   = await unsubscribeEmailFooterHtml(donor.email, org.id, "campaign");
-        let htmlFull;
-        let personSubject = campaign.subject || "";
-        if (fromBlocks) {
-          // The header block IS the header: no brand band on top. The footer
-          // goes where the renderer left its slot, once, and a copy with a
-          // problem in it is never sent (the send route refused the whole
-          // campaign before this if the problem was in the blocks).
-          const fields = { ...(await emailCompose.personFields(renderCtx, donor, { campaignName: campaign.name || "" })), audience_no_gift: audienceNoGift };
-          const r = await emailCompose.render(renderCtx, {
-            blocks: campaign.email_blocks, subject: campaign.subject, preheader: campaign.preheader, fields, mode: "send" });
-          htmlFull = r.problems.length ? null : emailCompose.withFooter(r, footer, pixel);
-          personSubject = await emailCompose.subjectFor(campaign.subject, fields);
-          if (!htmlFull) {
-            failCount++;
-            await run("UPDATE campaign_recipients SET failure_reason=? WHERE id=?",
-              [("not rendered: " + (r.problems[0] || "no footer slot")).slice(0, 500), recipientId]).catch(() => {});
-            continue;
+        let unsure = false, accepted = false;   // the provider was asked and hasn't said no; it has said yes
+        try {   // one person's trouble is that person's row, and never stops the rest
+          const pixel    = `<img src="${BACKEND_URL}/track/${recipientId}/open.gif" width="1" height="1" alt="" style="display:none">`;
+          const footer   = await unsubscribeEmailFooterHtml(donor.email, org.id, "campaign");
+          let htmlFull;
+          let personSubject = campaign.subject || "";
+          if (fromBlocks) {
+            // The header block IS the header: no brand band on top. The footer
+            // goes where the renderer left its slot, once, and a copy with a
+            // problem in it is never sent (the send route refused the whole
+            // campaign before this if the problem was in the blocks).
+            const fields = { ...(await emailCompose.personFields(renderCtx, donor, { campaignName: campaign.name || "" })), audience_no_gift: audienceNoGift };
+            const r = await emailCompose.render(renderCtx, {
+              blocks: campaign.email_blocks, subject: campaign.subject, preheader: campaign.preheader, fields, mode: "send" });
+            htmlFull = r.problems.length ? null : emailCompose.withFooter(r, footer, pixel);
+            personSubject = await emailCompose.subjectFor(campaign.subject, fields);
+            if (!htmlFull) {
+              failCount++;
+              await rows.didNotGo(recipientId, "not rendered: " + (r.problems[0] || "no footer slot")).catch(() => {});
+              continue;
+            }
+          } else {
+            const bodyHtml = await legacyCampaignBody(campaign.body, donor, org.name, year);
+            htmlFull = brandHeader + bodyHtml + footer + pixel;
+            // FIX-40 · the subject gets the same tags as the body. It went out raw,
+            // so a donor read "Thank you, {{first_name}}" in her inbox.
+            personSubject = await legacyCampaignBody(campaign.subject || "", donor, org.name, year, { text: true });
           }
-        } else {
-          const bodyHtml = await legacyCampaignBody(campaign.body, donor, org.name, year);
-          htmlFull = brandHeader + bodyHtml + footer + pixel;
-          // FIX-40 · the subject gets the same tags as the body. It went out raw,
-          // so a donor read "Thank you, {{first_name}}" in her inbox.
-          personSubject = await legacyCampaignBody(campaign.subject || "", donor, org.name, year, { text: true });
-        }
 
-        try {
           // No provider means nothing left: that is a failure with its
           // reason, not a delivery (WHY-1 Part 8).
           if (!(resendApiKey && smtpFrom)) throw new Error("No mail provider is configured, so this was not sent.");
           {
+            const identity = await donorSendOpts(org.id, donor.email, "campaign");
+            unsure = true;
             const { error: sendError } = await resend.emails.send({
               // BUILD-88c C.1 — the org's own identity, resolved per recipient
               // so the From, the Reply-To and the List-Unsubscribe mailto
               // cannot disagree about which domain is in force.
-              ...(await donorSendOpts(org.id, donor.email, "campaign")),
+              ...identity,
+              _stewardDonorId: donor.id,   // whose record a held copy and Going out's Sent are on
               to: donor.email,
               subject: personSubject,
               html: htmlFull,
             });
-            if (sendError) throw new Error(sendError.message);
+            if (sendError) { unsure = OPA.noAnswer(sendError); throw new Error(sendError.message); }
+            accepted = true;
           }
-          await run("UPDATE campaign_recipients SET sent_at=NOW() WHERE id=?", [recipientId]);
+          await rows.went(recipientId);
           // ── BUILD-88c C.2 — AN APPEAL IS A CONVERSATION ──────────────────
           // A campaign left no trace on anybody's record, so the timeline never
           // showed it and DRIFT — which measures silence — counted a donor as
@@ -458,10 +453,7 @@ async function runCampaignSend(campaign, org, donors) {
             err.command     ? `cmd=${err.command}`             : "",
           ].filter(Boolean).join(" | ").slice(0, 500);
           console.error(`[campaign:${campaign.id}] SEND FAILED ${donor.id}: ${reason}`);
-          await run(
-            "UPDATE campaign_recipients SET failure_reason=? WHERE id=?",
-            [reason, recipientId]
-          ).catch(() => {});
+          await rows.didNotGo(recipientId, reason, { unsure: unsure || accepted }).catch(() => {});
         }
       }
     } catch (err) {
@@ -478,7 +470,7 @@ async function runCampaignSend(campaign, org, donors) {
     const finalStatus = tally && tally.m > 0 && tally.n === 0 ? "failed" : "sent";
     await run(
       "UPDATE campaigns SET status=?, sent_at=NOW(), recipient_count=?, updated_at=NOW() WHERE id=?",
-      [finalStatus, sentCount, campaign.id]
+      [finalStatus, tally ? tally.n : sentCount, campaign.id]   // FIX-132: everybody it went to, an earlier press's too
     ).catch(e => console.error(`[campaign:${campaign.id}] final status update failed:`, e.message));
 
     console.log(`[campaign:${campaign.id}] done — sent:${sentCount} failed:${failCount}`);
@@ -1426,4 +1418,4 @@ function morningBriefSubject(threads, taskCount, org, meetingCount = 0, readoutC
 }
 // SPLIT-2 end
 
-__share({ opsAlert, noteServerError, thresholdsMod, agentGate, resolveSegmentSpec, resolveSegmentSpecInner, filterBySegment, resolveCampaignRecipients, campaignAudience, legacyCampaignBody, runCampaignSend, slugifyGivingPage, bumpFormEvent, formConfigMod, ratesMod, footingMod, smartAmountsMod, employerMatchMod, campaignPageMod, coverFeePayload, escapeHtml, reportYearBounds, reportCurrentYear, rbCustomDefs, rbTokens, rbCompiler, runBuilderDef, rbFormatCell, runSavedReportScheduleForOrg, weekBounds, monthBounds, composeActivityReport, composeWeekInReview, composeOfficerMonthly, digestSectionHtml, renderWeekInReviewBody, renderOfficerMonthlyBody, countDonorsDueForTouch, reserveDigest, runDigestsForOrg, composeDailyTaskReminder, renderDailyTaskReminderBody, runDailyTaskRemindersForOrg, processGeocodeQueue, fetchRemoteImage, processPhotoQueue, threadNudgeDayOk, composeThreadNudge, composeThreadNudgeQueue, morningBriefSubject });
+__share({ opsAlert, noteServerError, thresholdsMod, agentGate, resolveSegmentSpec, resolveSegmentSpecInner, filterBySegment, campaignAudience, legacyCampaignBody, runCampaignSend, slugifyGivingPage, bumpFormEvent, formConfigMod, ratesMod, footingMod, smartAmountsMod, employerMatchMod, campaignPageMod, coverFeePayload, escapeHtml, reportYearBounds, reportCurrentYear, rbCustomDefs, rbTokens, rbCompiler, runBuilderDef, rbFormatCell, runSavedReportScheduleForOrg, weekBounds, monthBounds, composeActivityReport, composeWeekInReview, composeOfficerMonthly, digestSectionHtml, renderWeekInReviewBody, renderOfficerMonthlyBody, countDonorsDueForTouch, reserveDigest, runDigestsForOrg, composeDailyTaskReminder, renderDailyTaskReminderBody, runDailyTaskRemindersForOrg, processGeocodeQueue, fetchRemoteImage, processPhotoQueue, threadNudgeDayOk, composeThreadNudge, composeThreadNudgeQueue, morningBriefSubject });

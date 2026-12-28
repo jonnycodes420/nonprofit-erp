@@ -12,18 +12,38 @@
 // person who asked not to hear from you, which is a reason, not a fault).
 "use strict";
 const { query } = require("../../db");
+const { emailKey, EMAIL_KEY_SQL } = require("../../shared/numbers/onePerson");
 
 const n = v => Number(v || 0).toLocaleString("en-US");
 
+// FIX-132: every reason the send can write (`suppressed: <reason>`) has its own true words. It used to say "On your
+// do-not-email list" for all of these, about somebody who had died and somebody who had never given.
+const LEFT_OUT = {
+  same_address: "Shares an address with someone who got it", deceased: "Marked deceased", do_not_contact: "Marked do not contact", donor_never: "Set to Never",
+  no_first_gift_version: "Has never given, and this letter thanks them for giving", blocked_address: "On the list Steward never mails", sample_donor: "A sample record, not a real person",
+  skipped: "Skipped for campaign emails", not_chosen: "Not chosen for campaign emails", type_off: "Held: Campaign emails were off", no_email: "No email address",
+  org_emails_disabled: "Donor mail was off", org_mail_off: "Donor mail was off", not_onboarded: "Email wasn't turned on yet", demo_org: "Nothing is sent from the demonstration organization",
+  org_not_found: "Steward couldn't check that email was on, so nothing was sent", org_gate_unreadable: "Steward couldn't check that email was on, so nothing was sent", no_org: "Steward couldn't check that email was on, so nothing was sent",
+};
+const MAY_HAVE_GONE = "May have gone: the send was cut off before the answer came, so it isn't sent again";
+// Nobody at the address got it: the copy is held, or it was refused.
+const NOBODY_THERE_GOT_IT = "Shares an address with someone else in it";
 // The reason a row did not go, in her words.
 function reasonWord(r) {
   const s = String(r || "").trim();
-  if (!s) return "Not attempted";
+  if (require("../outreach/onePerAddress").mayHaveGone(s)) return MAY_HAVE_GONE;
+  const own = /^suppressed:\s*(\w+)/i.exec(s);
+  if (own && LEFT_OUT[own[1].toLowerCase()]) return LEFT_OUT[own[1].toLowerCase()];
+  if (/^auto_email_off:.* are off for your organization/.test(s)) return LEFT_OUT.type_off;
+  if (/^auto_email_off:.*\bset to Never/.test(s)) return LEFT_OUT.donor_never;
+  if (/^auto_email_off:/.test(s)) return "Held: see Going out";
+  if (/^org_mail_off:/.test(s)) return LEFT_OUT[s.replace(/^org_mail_off:\s*/, "").trim()] || LEFT_OUT.org_emails_disabled;
+  if (/^blocked_address/.test(s)) return LEFT_OUT.blocked_address;
   if (/^suppressed:\s*unsub/i.test(s)) return "Unsubscribed";
   if (/^suppressed:\s*bounce/i.test(s)) return "Bounced before";
   if (/^suppressed:\s*complain/i.test(s)) return "Marked as spam before";
   if (/^suppressed:\s*do_not_ask/i.test(s)) return "Marked do not ask for money";   // FIX-125
-  if (/^suppressed:/i.test(s)) return "On your do-not-email list";
+  if (/^suppressed:/i.test(s)) return "Left out";
   if (/bounce/i.test(s)) return "Bounced";
   if (/invalid|not a valid|malformed/i.test(s)) return "Address not valid";
   if (/limit|rate|429/i.test(s)) return "Provider limit reached";
@@ -55,14 +75,16 @@ async function deliveryFor(orgId, campaigns) {
     `SELECT campaign_id, COUNT(*)::int AS total, COUNT(sent_at)::int AS sent
        FROM campaign_recipients WHERE org_id=? AND campaign_id IN (${ph}) GROUP BY campaign_id`, [orgId, ...ids]);
   const why = await query(
-    `SELECT campaign_id, failure_reason, COUNT(*)::int AS n
-       FROM campaign_recipients WHERE org_id=? AND campaign_id IN (${ph}) AND sent_at IS NULL
-      GROUP BY campaign_id, failure_reason`, [orgId, ...ids]);
+    `SELECT r.campaign_id, r.failure_reason, COUNT(*)::int AS n,
+            (r.failure_reason = 'suppressed: same_address' AND NOT EXISTS (SELECT 1 FROM campaign_recipients o
+               WHERE o.campaign_id = r.campaign_id AND o.address_key = ${EMAIL_KEY_SQL("r.email")} AND o.sent_at IS NOT NULL)) AS nobody_there
+       FROM campaign_recipients r WHERE r.org_id=? AND r.campaign_id IN (${ph}) AND r.sent_at IS NULL
+      GROUP BY 1, 2, 4`, [orgId, ...ids]);
   const byId = new Map(counts.map(r => [r.campaign_id, r]));
   const reasons = new Map();
   for (const r of why) {
     const m = reasons.get(r.campaign_id) || new Map();
-    const w = reasonWord(r.failure_reason);
+    const w = r.nobody_there ? NOBODY_THERE_GOT_IT : reasonWord(r.failure_reason);
     m.set(w, (m.get(w) || 0) + r.n);
     reasons.set(r.campaign_id, m);
   }
@@ -86,4 +108,11 @@ async function withDelivery(orgId, campaigns) {
   return (campaigns || []).map(c => ({ ...c, delivery: d.get(c.id) || null }));
 }
 
-module.exports = { deliveryFor, withDelivery, sentenceFor, reasonWord, NOBODY, NOBODY_REASON };
+// One campaign's rows, each that did not go with its own reason in the same words (`why`). A campaign still sending has none yet.
+function withWhy(campaign, rows) {
+  const over = ["sent", "failed"].includes(campaign.status), got = new Set(rows.filter(r => r.sent_at).map(r => emailKey(r.email)));
+  return rows.map(r => ({ ...r, why: !r.failure_reason && (r.sent_at || !over) ? null
+    : r.failure_reason === "suppressed: same_address" && !got.has(emailKey(r.email)) ? NOBODY_THERE_GOT_IT : reasonWord(r.failure_reason) }));
+}
+
+module.exports = { withWhy, deliveryFor, withDelivery, sentenceFor, reasonWord, NOBODY, NOBODY_REASON };

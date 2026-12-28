@@ -109,7 +109,7 @@ export default function CampaignEditor({
     previewDeps: [device, dark, as, firstId, segPreview && segPreview.audienceNoGift, includeNeverGiven],
     fetchPreview: blocks => apiFetch("/email-preview", { method: "POST", body: JSON.stringify({ blocks, subject: formNow.current.subject, preheader: formNow.current.preheader || "", dark,
       editable: !locked, as: previewAsParam(as, firstId), campaignName: formNow.current.name, starterKey: formNow.current.starterKey || undefined,   // DONOR-3: the starter-words banner
-      audienceNoGift: !!(segPreview && segPreview.audienceNoGift), campaign: true, includeNeverGiven }) }),   // POLISH-9; FLOWS-15 item 1
+      audienceNoGift: !!(segPreview && segPreview.audienceNoGift), campaign: true, segment: form.seg || undefined, includeNeverGiven }) }),   // POLISH-9; FLOWS-15 item 1
     stylesTab: <StylesTab onChanged={() => wsRef.current && wsRef.current.force()} say={m => wsRef.current && wsRef.current.say(m)} />,   // FIX-69: the same four tabs as every editor
   });
   wsRef.current = ws;
