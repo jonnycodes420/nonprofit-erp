@@ -196,122 +196,10 @@ async function closeThreadStepForContact(orgId, donorId, date, interactionId) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 665
 
-// ── INT-5 · EMITTING A WEBHOOK, AND DELIVERING IT ──────────────────────────
-//
-// `emitWebhook` QUEUES. It never posts inline, and it never throws into the
-// caller: a donation must not fail because somebody's Zapier endpoint is down,
-// and a gift write must not wait on a third party's server to answer.
-async function emitWebhook(orgId, event, data) {
-  const W = await import("../../shared/webhookOut.js");
-  if (!W.isEvent(event)) return 0;
-  const endpoints = await query(
-    `SELECT id, events FROM webhook_endpoints WHERE org_id=? AND paused_at IS NULL`, [orgId]);
-  let queued = 0;
-  for (const e of endpoints) {
-    const subscribed = Array.isArray(e.events) ? e.events : [];
-    if (!subscribed.includes(event)) continue;
-    const id = newId("whd");
-    const payload = W.eventPayload({ event, orgId, data, id, sentAt: new Date().toISOString() });
-    await run(
-      `INSERT INTO webhook_deliveries (id,org_id,endpoint_id,event,payload,attempt,next_attempt_at)
-       VALUES (?,?,?,?,?::jsonb,0,NOW())`,
-      [id, orgId, e.id, event, JSON.stringify(payload)]).catch(() => {});
-    queued++;
-  }
-  return queued;
-}
-// SPLIT-2 end
-// SPLIT-2 server.js piece 666
-
-/**
- * THE DELIVERY PASS. Everything due, signed and posted, with the outcome and
- * the next attempt written back.
- *
- * The signature covers the timestamp AND the body, and the receiver is told to
- * reject anything older than five minutes. A bare HMAC of the body proves where
- * it came from and nothing about when, so anyone who captures one delivery can
- * replay it for ever.
- */
-async function deliverWebhooks() {
-  const W = await import("../../shared/webhookOut.js");
-  const due = await query(
-    `SELECT d.*, e.url, e.secret, e.consecutive_failures
-       FROM webhook_deliveries d JOIN webhook_endpoints e ON e.id = d.endpoint_id
-      WHERE d.delivered_at IS NULL AND d.gave_up_at IS NULL
-        AND d.next_attempt_at IS NOT NULL AND d.next_attempt_at <= NOW()
-        AND e.paused_at IS NULL
-      ORDER BY d.next_attempt_at ASC LIMIT 50`);
-  let sent = 0, failed = 0;
-  for (const d of due) {
-    const attempt = (Number(d.attempt) || 0) + 1;
-    const body = JSON.stringify(d.payload);
-    const t = Math.floor(Date.now() / 1000);
-    const sig = crypto.createHmac("sha256", d.secret).update(W.signatureBase(t, body)).digest("hex");
-    let status = 0, errText = null;
-    // The endpoint is an address an admin typed, so it goes through the one
-    // safe fetch (FIX-43): never a private or metadata address, never a
-    // redirect (a signed body is posted where it was pointed, nowhere else).
-    const r = await safeFetch(d.url, {
-      method: "POST", schemes: ["https:"], maxRedirects: 0, maxBytes: 64 * 1024, overflow: "truncate", timeoutMs: 10000,
-      headers: { "Content-Type": "application/json",
-                 [W.SIGNATURE_HEADER]: W.signatureHeader(t, sig),
-                 "user-agent": "Steward-Webhooks/1" },
-      body,
-    });
-    status = r.status || 0;
-    if (!r.status && r.reason) errText = String(r.reason).slice(0, 200);
-
-    const outcome = W.deliveryOutcome(status);
-    if (outcome.ok) {
-      await run(`UPDATE webhook_deliveries SET attempt=?, status=?, outcome=?, delivered_at=NOW(), next_attempt_at=NULL WHERE id=?`,
-        [attempt, status, outcome.reason, d.id]);
-      await run(`UPDATE webhook_endpoints SET consecutive_failures=0, last_delivered_at=NOW(), last_status=?, updated_at=NOW() WHERE id=?`,
-        [status, d.endpoint_id]);
-      sent++;
-      continue;
-    }
-    failed++;
-    const delay = outcome.retry ? W.nextAttemptDelay(attempt) : null;
-    await run(
-      `UPDATE webhook_deliveries SET attempt=?, status=?, outcome=?, error=?,
-              next_attempt_at=${delay ? "NOW() + (? || ' seconds')::interval" : "NULL"},
-              gave_up_at=${delay ? "NULL" : "NOW()"}
-        WHERE id=?`,
-      delay ? [attempt, status, outcome.reason, errText, String(delay), d.id]
-            : [attempt, status, outcome.reason, errText, d.id]);
-    const fails = (Number(d.consecutive_failures) || 0) + 1;
-    await run(`UPDATE webhook_endpoints SET consecutive_failures=?, last_status=?, updated_at=NOW() WHERE id=?`,
-      [fails, status, d.endpoint_id]);
-    // AN ENDPOINT THAT KEEPS FAILING IS PAUSED AND SOMEBODY IS TOLD. A webhook
-    // that died quietly is how an organisation finds out in March that its
-    // automation stopped in January.
-    if (W.shouldPause(fails)) {
-      await run(`UPDATE webhook_endpoints SET paused_at=NOW() WHERE id=? AND paused_at IS NULL`, [d.endpoint_id]);
-      await openWebhookThread(d.org_id, d.url, fails).catch(() => {});
-    }
-  }
-  return { sent, failed };
-}
-// SPLIT-2 end
-// SPLIT-2 server.js piece 667
-
-// The admin's Thread step when an endpoint is paused. It uses the Thread that
-// already exists rather than a second notification system.
-async function openWebhookThread(orgId, url, failures) {
-  const W = await import("../../shared/webhookOut.js");
-  const [admin] = await query(`SELECT id, name FROM users WHERE org_id=? AND role='admin' ORDER BY created_at LIMIT 1`, [orgId]);
-  if (!admin) return;
-  const today = orgToday(await orgTz(orgId));                          // ORG_TZ_SEAM_OK
-  const [d] = await query(`SELECT id FROM donors WHERE org_id=? AND deleted_at IS NULL ORDER BY created_at LIMIT 1`, [orgId]);
-  if (!d) return;   // a Thread hangs off a person; with nobody on file there is nowhere to put it
-  await run(
-    `INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,
-                          owner_id,owner_name,created_by,created_by_name)
-     VALUES (?,?,?,'follow_up',?,?,?,?,?,'system:webhooks','Webhook delivery')
-     ON CONFLICT DO NOTHING`,
-    [newId("th_wh"), orgId, d.id,
-     W.pauseSentence(url, failures).slice(0, 200), today, today, admin.id, admin.name]).catch(() => {});
-}
+// INT-5 · WEBHOOKS OUT. FIX-109: the queue, the delivery pass and the pause are server/connections/webhooksOut.js.
+const WEBHOOKS_OUT = require("../connections/webhooksOut");
+WEBHOOKS_OUT.configure({ openAdminTask: (...a) => openAdminTask(...a) });   // read when it is called: it is shared by a later module
+const { emitWebhook, deliverWebhooks } = WEBHOOKS_OUT;
 // SPLIT-2 end
 // SPLIT-2 server.js piece 668
 
@@ -1423,4 +1311,4 @@ async function computeFirstTouchDelay(orgId) {
 }
 // SPLIT-2 end
 
-__share({ mailKindHeaders, gmailToMessage, fetchMailboxAttachments, graphToMessage, closeThreadStepForContact, emitWebhook, deliverWebhooks, openWebhookThread, syncGmail, levelTaken, registerForEvent, sendEventTicketEmail, enrollMembership, membershipSettings, renewMembership, applyGiftAsMembershipRenewal, processAuctionUnpaid, processUnansweredMail, processMembershipRenewals, portalCardTheme, parseAmountLadder, parseCrop, giveThemePayload, portalTimeline, imageBytesMatchMime, checkThemeImageDimensions, validPortalImage, uploadImageError, normalizeUploadImage, recordAssetPointerHistory, validateStoryBlocks, resolveWidgetsPublic, donorAudit, einLookup, stripeChargesEnabled, processNetworkGate, inboundMod, computeStewardshipDebtBreakdown, computeStewardshipDebt, computeFirstTouchDelay });
+__share({ mailKindHeaders, gmailToMessage, fetchMailboxAttachments, graphToMessage, closeThreadStepForContact, emitWebhook, deliverWebhooks, syncGmail, levelTaken, registerForEvent, sendEventTicketEmail, enrollMembership, membershipSettings, renewMembership, applyGiftAsMembershipRenewal, processAuctionUnpaid, processUnansweredMail, processMembershipRenewals, portalCardTheme, parseAmountLadder, parseCrop, giveThemePayload, portalTimeline, imageBytesMatchMime, checkThemeImageDimensions, validPortalImage, uploadImageError, normalizeUploadImage, recordAssetPointerHistory, validateStoryBlocks, resolveWidgetsPublic, donorAudit, einLookup, stripeChargesEnabled, processNetworkGate, inboundMod, computeStewardshipDebtBreakdown, computeStewardshipDebt, computeFirstTouchDelay });

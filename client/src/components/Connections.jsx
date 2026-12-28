@@ -1321,7 +1321,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
             <ol style={{ margin: 0, paddingLeft: 20 }}>
               {ZAPIER.steps.map(x => <li key={x}>{x}</li>)}
             </ol>
-            <div style={{ marginTop: 8 }}><a href="/developers" style={{ color: T.ink, fontWeight: 700 }}>About API keys</a></div>
+            <div style={{ marginTop: 8 }}><a href="/developers" style={{ color: T.ink, fontWeight: 700 }}>About API keys and webhooks</a></div>
           </div>) }, ...waits("zapier") });
   }
 

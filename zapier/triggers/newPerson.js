@@ -1,18 +1,15 @@
 // triggers/newPerson.js - "New Person": a person record was added in Steward.
 //
-// Polls GET /api/v1/people, newest-first with an id. Needs the key to carry
-// the read:people scope (a legacy read key works too).
+// Polls GET /api/v1/people, newest first, reading on until people it has already
+// seen (lib/api.js). People an imported file added, and sample people, are left
+// out: a file of two thousand would run the Zap two thousand times. Needs the
+// read:people permission (a legacy read key works too).
 
-const { baseUrl, headers } = require('../lib/api');
+const { readNewest } = require('../lib/api');
 
 const perform = async (z, bundle) => {
-  const response = await z.request({
-    url: `${baseUrl(bundle)}/api/v1/people`,
-    headers: headers(bundle),
-    params: { limit: 100 },
-  });
-  response.throwForStatus();
-  return (response.json.data || []).map(p => ({
+  const people = await readNewest(z, bundle, '/people', { params: { imported: 'false' }, when: p => p.createdAt });
+  return people.map(p => ({
     id: p.id,
     name: p.name,
     email: p.email,
@@ -34,7 +31,7 @@ module.exports = {
   noun: 'Person',
   display: {
     label: 'New Person',
-    description: 'Triggers when a new person record is created in Steward, from an import, a giving page, or the API.',
+    description: 'Triggers when a new person record is created in Steward, by hand, by a giving page, or by the API. People from an imported file are left out.',
   },
   operation: {
     perform,

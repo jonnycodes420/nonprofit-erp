@@ -23,38 +23,32 @@
 // Each event says what it MEANS, because the name alone is ambiguous in the
 // ways that matter: "gift.created" is a gift recorded in Steward by any path,
 // not a card being charged.
+//
+// FIX-109: only what Steward sends is offered. Three more were listed for a year and
+// nothing sent them; an address that still names one keeps working. `scope` is what an
+// API key has to hold to be told (server/connections/webhooksOut.js).
 export const EVENTS = {
   "gift.created": {
-    key: "gift.created", label: "Gift recorded",
-    description: "A gift was recorded in Steward, however it arrived: online, a check, an import or this API.",
+    key: "gift.created", label: "Gift recorded", scope: "read:gifts",
+    description: "A new gift was recorded in Steward, however it arrived: online, a check, by hand or this API. Gifts from an imported file aren't sent.",
   },
   "gift.refunded": {
-    key: "gift.refunded", label: "Gift refunded",
-    description: "A gift already recorded was refunded.",
+    key: "gift.refunded", label: "Gift refunded", scope: "read:gifts",
+    description: "Some or all of a gift already recorded was refunded.",
   },
   "person.created": {
-    key: "person.created", label: "Person added",
-    description: "A new person record was created.",
+    key: "person.created", label: "Person added by the API", scope: "read:people",
+    description: "This API added a new person. People added inside Steward, by a giving page or by a file aren't sent.",
   },
   "person.updated": {
-    key: "person.updated", label: "Person changed",
-    description: "Something on a person's record changed. The payload names what.",
-  },
-  "recurring_plan.failed": {
-    key: "recurring_plan.failed", label: "Recurring gift failed",
-    description: "A recurring gift's payment failed. This is the one worth acting on the same day.",
-  },
-  "volunteer.signed_up": {
-    key: "volunteer.signed_up", label: "Volunteer signed up",
-    description: "Somebody signed up for a volunteer slot.",
-  },
-  "event.registration": {
-    key: "event.registration", label: "Event registration",
-    description: "Somebody registered for an event.",
+    key: "person.updated", label: "Person changed by the API", scope: "read:people",
+    description: "This API filled in a blank on somebody already here. Changes made inside Steward aren't sent.",
   },
 };
 export const EVENT_KEYS = Object.keys(EVENTS);
 export const isEvent = k => EVENT_KEYS.includes(String(k || ""));
+/** The permission a key needs to be told. An event nobody knows needs one nobody has. */
+export const scopeOf = k => (isEvent(k) ? EVENTS[k].scope : "unknown");
 
 export function validateEndpoint(input) {
   const i = input || {};
@@ -144,16 +138,18 @@ export function deliveryOutcome(status) {
   return { ok: false, retry: true, reason: "unknown" };
 }
 
-// ── AN ENDPOINT THAT KEEPS FAILING IS PAUSED, AND SOMEBODY IS TOLD ─────────
+// ── AN ENDPOINT NOTHING REACHES FOR A DAY IS PAUSED, AND SOMEBODY IS TOLD ──
 // Not silently disabled: a webhook that stopped working without anybody
 // noticing is how an organisation discovers, a month later, that its
 // thank-you automation has been dead since March.
-export const PAUSE_AFTER_CONSECUTIVE_FAILURES = 5;
-export function shouldPause(consecutiveFailures) {
-  return (Number(consecutiveFailures) || 0) >= PAUSE_AFTER_CONSECUTIVE_FAILURES;
+// FIX-109: it was five failures in a row, which one gift and seven minutes offline made.
+export const PAUSE_AFTER_SECONDS = 24 * 60 * 60;
+/** `seconds`: how long since the first failure with nothing getting through after it. */
+export function shouldPause(seconds) {
+  return (Number(seconds) || 0) >= PAUSE_AFTER_SECONDS;
 }
-export function pauseSentence(url, failures) {
-  return `Steward has stopped sending to ${url}: the last ${failures} deliveries all failed. Nothing has been lost, and turning it back on resends what is still waiting.`;
+export function pauseSentence(url, { gone = false } = {}) {
+  return `Steward has stopped sending to ${url}: ${gone ? "it answered that it is closed for good" : "nothing has got through for a day"}. Nothing has been lost, and turning it back on sends what is waiting.`;
 }
 
 /** The body Steward posts. Small on purpose: an id and what happened. */
@@ -168,9 +164,9 @@ export function eventPayload({ event, orgId, data, id, sentAt }) {
 }
 
 export default {
-  EVENTS, EVENT_KEYS, isEvent, validateEndpoint,
+  EVENTS, EVENT_KEYS, isEvent, scopeOf, validateEndpoint,
   SIGNATURE_HEADER, TIMESTAMP_TOLERANCE_SECONDS, signatureBase, signatureHeader,
   parseSignature, timestampFresh, VERIFY_SNIPPET,
   RETRY_DELAYS_SECONDS, MAX_ATTEMPTS, nextAttemptDelay, deliveryOutcome,
-  PAUSE_AFTER_CONSECUTIVE_FAILURES, shouldPause, pauseSentence, eventPayload,
+  PAUSE_AFTER_SECONDS, shouldPause, pauseSentence, eventPayload,
 };
