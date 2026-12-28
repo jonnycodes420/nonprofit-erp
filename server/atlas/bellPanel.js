@@ -30,8 +30,7 @@ function drawn(i, org, today) {
   return { ...i, title: plain(title), detail, day, ...(opens ? { opens } : {}) };
 }
 
-async function panel(query, orgId, items, failed) {
-  const [org] = await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]);
+function panel(items, { failed, org }) {
   const today = orgTime.orgToday(org), out = items.map(i => drawn(i, org, today));
   const days = {};
   for (const i of out) if (!days[i.day]) days[i.day] = orgTime.civilLocale(i.day, { month: "long", day: "numeric", ...(i.day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }) });

@@ -113,9 +113,9 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   const n1 = await act(bt2), n0 = await act(bt);
   ok("§4 FIX-118: the number counts what her colleague did, and none of her own doing", n1.news === n1.items.filter(i => i.fresh).length && n1.items.some(i => i.fresh && i.kind === "gift" && /^Recorded by Rhea Tester · /.test(i.detail)) && n1.news === 6
     && n0.news === 1 && n0.items.filter(i => i.fresh).map(i => i.kind).join() === "card_failed", [n1.news, n0.news, n1.items.filter(i => i.fresh).map(i => [i.kind, i.line, i.detail])]);
-  const before = await seenOf(A2); await act(bt2); await act(bt2);
+  const seenBefore = await seenOf(A2); await act(bt2); await act(bt2);
   const kept2 = await seenOf(A2), op = await open(bt2), n2 = await act(bt2), at2 = await seenOf(A2);
-  ok("§4 FIX-118: reading the bell changes nothing; opening it clears the number, and it stays clear", before === kept2 && op.status === 200 && n2.news === 0 && n2.items.length === n1.items.length && at2 === n1.newest, [before, kept2, op.status, n2.news, at2, n1.newest]);
+  ok("§4 FIX-118: reading the bell changes nothing; opening it clears the number, and it stays clear", seenBefore === kept2 && op.status === 200 && n2.news === 0 && n2.items.length === n1.items.length && at2 === n1.newest, [seenBefore, kept2, op.status, n2.news, at2, n1.newest]);
   await api("POST", "/me/bell-seen", bt2, { at: "2026-02-02T00:00:00Z" }); const back = await seenOf(A2);
   const bad = await api("POST", "/me/bell-seen", bt2, { at: "soon" });
   const [others] = await q(`SELECT (SELECT COUNT(*) FROM users WHERE org_id=$1 AND bell_seen_at <> '2026-01-01')::int AS u, (SELECT COUNT(*) FROM org_memberships WHERE id='om_f118' AND bell_seen_at <> '2026-01-01')::int AS m`, [NEXT]);

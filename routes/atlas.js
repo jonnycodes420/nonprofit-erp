@@ -1464,11 +1464,10 @@ app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const bell = await require("../server/core/bell").bellNotices(query, req.user);
   const items = [...mentioned, ...asking.map(x => ({ ...x, by: atlasName() })), ...(bell.items.length ? [...bell.items, ...lines].sort((a, b) => new Date(b.at) - new Date(a.at)) : lines)];
   res.json({ name: atlasName(), waiting: waitingRows.length - settled.size - folded + asking.length + mentioned.length,
-    ...await require("../server/atlas/bellPanel").panel(query, orgId, items, bell.failed),   // the lines as the panel draws them, and how many are new
+    ...require("../server/atlas/bellPanel").panel(items, bell),   // the lines as the panel draws them, and how many are new
     changes: await require("../server/shared/changeMarks").changeMarks(query, orgId) });
 }));
-// The notes on one page: what Atlas did there that nobody has seen yet, and
-// anything still waiting there. Reading never marks them seen (a GET changes
+// The notes on one page: what Atlas did there that nobody has seen yet, and anything still waiting there. Reading never marks them seen (a GET changes
 // nothing); the page posts /atlas/notes/seen once it has shown them.
 const PLACES = new Set(["event", "journey", "group", "communications", "gifts", "person", "tasks", "data_health", "home"]);
 app.get("/atlas/notes", requireAuth, wrap(async (req, res) => {

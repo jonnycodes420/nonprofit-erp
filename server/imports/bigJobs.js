@@ -148,13 +148,13 @@ function mount(app, { query, requireAuth, wrap }) {
 // of it stayed) the undo's own sentence, or null when it left none.
 async function noticeLines(query, orgId, { days = 14 } = {}) {
   const rows = await query(`SELECT id, COALESCE(source_filename, name) AS file, committed_at, reversed_at, reversed_by, actor_user_id, actor_user_name, undo_state #>> '{result,sentence}' AS undo_said,
-                                   COALESCE(donors_created, 0) AS people, COALESCE(gifts_created, 0) AS gifts, ROUND(COALESCE(dollars_created, 0) * 100)::bigint AS cents
+                                   COALESCE(donors_created, 0) AS people, COALESCE(gifts_created, 0) AS gifts, ROUND(COALESCE(dollars_created, 0) * 100)::bigint::float8 AS cents
                               FROM imports WHERE org_id = ? AND committed_at IS NOT NULL
                                AND (committed_at > NOW() - (? || ' days')::interval OR reversed_at > NOW() - (? || ' days')::interval)
                                AND NOT (shape = 'source' AND actor_user_id LIKE 'system:%' AND COALESCE(donors_created, 0) = 0 AND COALESCE(gifts_created, 0) = 0)`, [orgId, String(days), String(days)]);
   const from = Date.now() - days * 864e5, out = [];
   for (const i of rows) {
-    const it = { importId: i.id, file: i.file || null, people: Number(i.people), gifts: Number(i.gifts), cents: Number(i.cents) || 0 }, system = /^system:/.test(i.actor_user_id || "");
+    const it = { importId: i.id, file: i.file || null, people: Number(i.people), gifts: Number(i.gifts), cents: i.cents }, system = /^system:/.test(i.actor_user_id || "");
     if (new Date(i.committed_at) > from) out.push({ ...it, kind: "import", at: i.committed_at, byId: i.actor_user_id || null, by: system ? null : i.actor_user_name || null });
     if (i.reversed_at && new Date(i.reversed_at) > from) out.push({ ...it, kind: "import_undone", at: i.reversed_at, byId: null, by: i.reversed_by || null,
       said: !i.undo_said ? null : /Nothing else was touched\.$/.test(i.undo_said) ? "What it added is taken back" : i.undo_said.replace(/^Undone\. /, "").replace(/( Nothing was sent)?\.$/, "") });

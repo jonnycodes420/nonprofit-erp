@@ -12,12 +12,12 @@ import { TAP, letGoPath, DISMISS_SAYS } from "../AtlasNote";
 import { openTellSteward } from "../TellStewardOpen";
 import { followLink, linkTarget } from "../../lib/atlas";
 import { retryImport } from "../../lib/lazyRetry";
-import { isPhone } from "../../lib/movesGate";
 
 const RowsPanel = lazy(() => retryImport(() => import("../MetricBreakdownPanel")));   // the gifts past the 40 it lists
 const ICON = { gift: Gift, refund: Undo2, card_failed: CreditCard, import: FileDown, import_undone: Undo2 };
 const glyphOf = it => ICON[it.kind === "more" || it.kind === "job" ? it.of : /^bell:/.test(it.id) ? it.kind : ""] || Mic;
 const PAD = 18;
+const isPhone = () => window.innerWidth < 1100;   // the width where the bottom tab bar takes over the rail
 
 function Glyph({ of: G, lit }) {
   return <span aria-hidden="true" style={{ flex: "0 0 32px", width: 32, height: 32, borderRadius: 16, background: lit ? T.white : T.wash, display: "flex", alignItems: "center", justifyContent: "center", color: T.ink }}><G size={16} strokeWidth={1.75} /></span>;

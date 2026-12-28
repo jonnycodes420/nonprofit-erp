@@ -42,20 +42,16 @@ function bellGiftsSql(orgId, { kind = "gift", floorCents, tz, days = 14, people 
          WHERE g.org_id = ? AND g.import_id IS NULL AND (${KIND_SQL[kind]})
            AND (g.created_at >= NOW() - (? || ' days')::interval OR g.amount_confirmed_at >= NOW() - (? || ' days')::interval
              OR ${RECEIVED_ON("g")} >= to_char(NOW() - ((? || ' days')::interval + interval '1 day'), 'YYYY-MM-DD'))
-           AND ${COUNTS("g", "d")} ${people ? `AND ${people.sql("d")}` : ""}) c) t
+           AND d.erased_at IS NULL AND ${COUNTS("g", "d")} ${people ? `AND ${people.sql("d")}` : ""}) c) t
      WHERE t.at >= NOW() - (? || ' days')::interval`;
   return { sql, args: [zone, zone, orgId, ...(kind === "gift" ? [floor, String(HISTORY_DAYS)] : []), span, span, span, ...(people ? people.args : []), span] };
 }
 
 async function bellGifts(q, orgId, { limit = BELL_LIMIT, ...opts } = {}) {
   const { sql, args } = bellGiftsSql(orgId, opts);
-  const rows = await q(
-    `SELECT b.*, gp.title AS page_title, pf.name AS peer_title, gs.display_name AS source_name
-       FROM (SELECT x.*, COUNT(*) OVER ()::int AS total FROM (${sql}) x ORDER BY x.at DESC, x.id DESC LIMIT ?) b
-       LEFT JOIN giving_pages gp ON gp.id = b.giving_page_id AND gp.org_id = ?
-       LEFT JOIN peer_fundraisers pf ON pf.id = b.peer_fundraiser_id AND pf.org_id = ?
-       LEFT JOIN giving_sources gs ON gs.id = b.giving_source_id AND gs.org_id = ?
-      ORDER BY b.at DESC, b.id DESC`, [...args, limit, orgId, orgId, orgId]);
+  const rows = await q(`SELECT x.*, COUNT(*) OVER ()::int AS total FROM (${sql}) x ORDER BY x.at DESC, x.id DESC LIMIT ?`, [...args, limit]);
+  const ids = k => [...new Set(rows.map(r => r[k]).filter(Boolean))];
+  const door = await require("../../server/core/giftDoors").doorNames(q, orgId, { pages: ids("giving_page_id"), peers: ids("peer_fundraiser_id"), sources: ids("giving_source_id") });
   const ms = v => (v ? new Date(v).getTime() : 0);
   return { total: rows.length ? rows[0].total : 0, rows: rows.map(r => ({
     kind: r.refund_of ? "refund" : "gift", giftId: r.refund_of || r.id, rowId: r.id, donorId: r.donor_id, name: r.donor_name,
@@ -63,8 +59,8 @@ async function bellGifts(q, orgId, { limit = BELL_LIMIT, ...opts } = {}) {
     // which of the three made it news: the day it is dated came, somebody confirmed its amount, or it was typed
     how: r.day_at && ms(r.day_at) === ms(r.at) ? "day" : r.confirmed_at && ms(r.confirmed_at) === ms(r.at) ? "confirmed" : "typed",
     byId: r.created_by || null, byName: r.created_by_name || null, confirmedById: r.amount_confirmed_by || null, confirmedByName: r.amount_confirmed_by_name || null,
-    page: r.page_title || r.peer_title || null, online: !!(r.giving_page_id || r.peer_fundraiser_id) || r.created_by === "system:stripe-webhook",
-    source: r.source_name || (r.read_from_vendor === "quickbooks" ? "QuickBooks" : null) })) };
+    page: door.pages.get(r.giving_page_id) || door.peers.get(r.peer_fundraiser_id) || null, online: !!(r.giving_page_id || r.peer_fundraiser_id) || r.created_by === "system:stripe-webhook",
+    source: door.sources.get(r.giving_source_id) || (r.read_from_vendor === "quickbooks" ? "QuickBooks" : null) })) };
 }
 
 // The size of gift that rings the bell: the org's Calls to make size (orgs.call_gift_floor_cents), $250 until set.

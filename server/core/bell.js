@@ -123,7 +123,7 @@ async function importLines(c) {
 
 const READERS = { gift: giftLines, refund: refundLines, card_failed: cardLines, import: importLines };
 
-// Every notice this person's bell shows, newest first: { items, failed }. `user` is req.user (its portfolio decides whose
+// Every notice this person's bell shows, newest first: { items, failed, org } (org: its time zone). `user` is req.user (its portfolio decides whose
 // gifts she sees). `failed` names the kinds that could not be read just now.
 async function bellNotices(query, user) {
   const orgId = user.orgId, P = require("../auth/portfolio");
@@ -135,13 +135,13 @@ async function bellNotices(query, user) {
                     NOT EXISTS (SELECT 1 FROM users o WHERE o.org_id = ? AND o.id <> u.id AND o.name = u.name) AS name_is_mine
                FROM users u WHERE u.id = ?`, [orgId, orgId, orgId, user.userId]),
       query("SELECT call_gift_floor_cents, timezone FROM orgs WHERE id = ?", [orgId])]);
-  } catch (e) { for (const k of Object.keys(READERS)) fell(k)(e); return { items: [], failed: Object.values(NAMES) }; }
+  } catch (e) { for (const k of Object.keys(READERS)) fell(k)(e); return { items: [], failed: Object.values(NAMES), org: org || {} }; }
   const c = { query, user, orgId, org: org || {}, on: prefsOf(me), floor: floorOf(org), people: P.visiblePeople(user, orgId), scoped: P.isScoped(user), me: user.userId, myName: me && me.name, nameIsMine: !!(me && me.name_is_mine) };
   const want = Object.keys(READERS).filter(k => k === "import" || c.on[k]);
   const read = await Promise.all(want.map(k => READERS[k](c).catch(fell(k))));   // each on its own: one that fails takes nothing else with it
   const seen = me && me.seen_at ? new Date(me.seen_at).getTime() : Date.now();
   const items = read.flatMap(r => r || []).map(({ own, large, ...i }) => ({ ...i, fresh: i.kind !== "more" && new Date(i.at).getTime() > seen && (!own || !!large) }));
-  return { items: items.sort((a, b) => new Date(b.at) - new Date(a.at)), failed: want.filter((k, n) => !read[n]).map(k => NAMES[k]) };
+  return { items: items.sort((a, b) => new Date(b.at) - new Date(a.at)), failed: want.filter((k, n) => !read[n]).map(k => NAMES[k]), org: c.org };
 }
 
 // She opened the bell: everything up to `at`, the newest line she was shown, is seen. Never back (two tabs may post out of
