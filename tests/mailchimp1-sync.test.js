@@ -23,6 +23,11 @@
 //   §6  Without the push switch on, nothing is added to the audience.
 //   §7  A revoked token reads BROKEN, in plain words.
 //
+//   §8  FIX-160: the stand-in keeps state. Somebody new and somebody already
+//       there both HAVE the group's tag afterwards; it comes off when they
+//       leave; a tag that was theirs stays; every tag call carries is_syncing;
+//       501 people take a press and a night, each once.
+//
 // HOW IT WOULD GO RED: let a 400 on one member escape `pushAudience` (§1 and
 // §3 go red: the run 502s and the card is broken); drop the `demo-file` or
 // address check (§2); write a suppression for an unknown address (§4).
@@ -48,11 +53,14 @@ const E = n => `${n}@${DOMAIN}`;
 const REFUSED = E("gina");                     // Mailchimp refuses this one
 const STRANGER = E("stranger");                // on the list, nobody in Steward
 
-const TABLES = ["email_marketing_activity", "email_marketing_campaigns", "email_marketing_connections",
+const TABLES = ["email_tool_tags", "group_members", "audiences", "email_marketing_activity", "email_marketing_campaigns", "email_marketing_connections",
                 "email_suppressions", "interactions", "gifts", "donors", "users"];
 
 // ── THE STAND-IN ───────────────────────────────────────────────────────────
-const seen = { puts: [], auth: [] };
+const seen = { puts: [], auth: [], tagCalls: [] };
+const members = new Map();   // md5 -> { email, tags:Set }. Tags on the add-or-update call reach somebody NEW only (their note of 24 Jan 2022).
+const md5 = e => crypto.createHash("md5").update(e).digest("hex");
+const tagsOf = n => [...((members.get(md5(E(n))) || {}).tags || [])].sort().join(",");
 const today = new Date(testNow()).toISOString();
 function mock(req, res) {
   const url = new URL(req.url, "http://x");
@@ -86,7 +94,18 @@ function mock(req, res) {
       if (body.email_address === REFUSED)
         return send(400, { type: "https://mailchimp.com/developer/marketing/docs/errors/",
           title: "Invalid Resource", status: 400, detail: "Please provide a valid email address." });
-      return send(200, { id: crypto.createHash("md5").update(body.email_address).digest("hex"), status: "subscribed" });
+      const id = md5(body.email_address);
+      if (!members.has(id)) members.set(id, { email: body.email_address, tags: new Set(body.tags || []) });
+      const t = [...members.get(id).tags];
+      return send(200, { id, status: "subscribed", tags_count: t.length, tags: t.slice(0, 50).map((name, i) => ({ id: i, name })) });
+    }
+    const tm = /^\/lists\/[^/]+\/members\/(\w+)\/tags$/.exec(path);
+    if (tm && members.has(tm[1])) {
+      const has = members.get(tm[1]).tags;
+      if (req.method === "GET") return send(200, { tags: [...has].map((name, i) => ({ id: i, name })) });
+      const body = JSON.parse(raw || "{}"); seen.tagCalls.push(body);
+      for (const t of body.tags) t.status === "active" ? has.add(t.name) : has.delete(t.name);
+      res.writeHead(204); return res.end();
     }
     send(404, { title: "Resource Not Found", status: 404, detail: path });
   });
@@ -212,6 +231,50 @@ const card = async tok => {
     const c4 = await card(tok2);
     ok("§7 and the card reads broken", c4?.status === "broken", c4?.status);
     ok("§7 in plain words", /no longer accepts Steward's permission/.test(c4?.sentence || ""), c4?.sentence);
+
+    // ── §8 · FIX-160, THE TAGS SHE CHOSE ─────────────────────────────────
+    await setup(true);
+    const tok3 = await login(ADMIN), id = n => `d_mc1_${n}`;
+    const add = (n, name) => q(`INSERT INTO donors (id,org_id,name,email,stage,total_giving,auto_email,created_by,created_by_name)
+                                VALUES ($1,$2,$3,$4,'active',100,false,'system:test','test')`, [id(n), ORG, name, E(n)]);
+    for (const [n, name] of [["ada", "Ada Marsh"], ["ben", "Ben Okoro"], ["cal", "Cal Winter"], ["dot", "Dot Vane"]]) await add(n, name);
+    const group = async (name, who) => { const g = await api("POST", "/groups", tok3, { name, kind: "static" }), gid = (g.body.group && g.body.group.id) || g.body.id;
+      await api("POST", `/groups/${gid}/members`, tok3, { donorIds: who.map(id) }); return gid; };
+    const leave = (g, who) => api("POST", `/groups/${g}/members/remove`, tok3, { donorIds: who.map(id) });
+    const map = groups => q(`UPDATE email_marketing_connections SET mapping=$2::jsonb WHERE org_id=$1`, [ORG, JSON.stringify({ audienceId: AUD, push: true, groups })]);
+    const read = async () => (await api("POST", "/email-marketing/mailchimp/sync", tok3)).body;
+    const night = async () => (await api("POST", "/email-marketing/nightly/run", tok3)).body;
+    const friends = await group("Friends", ["ada", "ben", "cal", "dot"]), choir = await group("Choir", ["ada"]);
+    members.clear(); seen.tagCalls.length = 0;
+    members.set(md5(E("ben")), { email: E("ben"), tags: new Set(["Board"]) });
+    members.set(md5(E("dot")), { email: E("dot"), tags: new Set(["Friends", ...Array.from({ length: 60 }, (_, i) => `Old ${i}`)]) });   // more than the answer lists
+    await map({ [friends]: "Friends", [choir]: "Choir" });
+    const t1 = await read();
+    ok("§8 new there: Ada has both tags", tagsOf("ada") === "Choir,Friends", tagsOf("ada"));
+    ok("§8 already there: Ben has the tag, and keeps their own", tagsOf("ben") === "Board,Friends", tagsOf("ben"));
+    ok("§8 Mailchimp tags are there at once, so nothing is said about waiting", !/few minutes/.test(t1.sentence || ""), t1.sentence);
+    const calls = seen.tagCalls.length; await read();
+    ok("§8 nothing changed: no second call for anybody's tags", seen.tagCalls.length === calls, `${calls} then ${seen.tagCalls.length}`);
+    await night();
+    ok("§8 the night, everybody's automatic email off: nothing comes off", tagsOf("ada") === "Choir,Friends" && tagsOf("cal") === "Friends" && seen.tagCalls.length === calls, tagsOf("ada"));
+    await leave(choir, ["ada"]); await leave(friends, ["cal", "dot"]); await read();
+    ok("§8 Ada left Choir: that tag goes and the other stays", tagsOf("ada") === "Friends", tagsOf("ada"));
+    ok("§8 Cal left their only group: the tag goes", tagsOf("cal") === "", tagsOf("cal"));
+    ok("§8 Dot had the tag before Steward, past the fifty the answer lists: it stays", members.get(md5(E("dot"))).tags.has("Friends"));
+    await map({ [friends]: "Our friends" }); await read();
+    ok("§8 a renamed tag: the new one is on and the old one is off", tagsOf("ada") === "Our friends" && tagsOf("ben") === "Board,Our friends", `${tagsOf("ada")} | ${tagsOf("ben")}`);
+    ok("§8 every tag call says is_syncing, so none starts an automation", seen.tagCalls.length > 0 && seen.tagCalls.every(c => c.is_syncing === true), JSON.stringify(seen.tagCalls[0]));
+
+    // More people than one press takes: 501, then the one who is left, and nobody twice.
+    await q(`INSERT INTO donors (id,org_id,name,email,stage,total_giving,auto_email,created_by,created_by_name)
+             SELECT 'd_mc1_many'||n, $1, 'Many Number'||n, 'many'||n||$2, 'active', 100, false, 'system:test', 'test' FROM generate_series(1,501) n`, [ORG, `@${DOMAIN}`]);
+    const many = await group("Many", Array.from({ length: 501 }, (_, i) => `many${i + 1}`));
+    await map({ [many]: "Many" }); seen.puts.length = 0;
+    const m1 = await read();
+    ok("§8 501 people: 500 in one press, and it says so", seen.puts.length === 500 && /500 of 501 people went\. The rest go on the next read\./.test(m1.sentence || ""), `${seen.puts.length} ${m1.sentence}`);
+    await night();
+    ok("§8 …the next read takes the one who is left, and nobody twice", seen.puts.length === 501 && new Set(seen.puts).size === 501, seen.puts.length);
+    ok("§8 …and all 501 are tagged", Array.from({ length: 501 }, (_, i) => tagsOf(`many${i + 1}`)).every(t => t === "Many"));
   } catch (e) {
     ok("suite ran without throwing", false, e.stack);
   } finally {

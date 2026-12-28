@@ -29,6 +29,12 @@
 //   §9 CONNECT-5: the card says Moving only for something that moved; a read that
 //      brought nothing back is "Set up, nothing has moved yet".
 //
+//   §10 FIX-160: the made-up tool keeps state, and the question is what tags a
+//      person HAS there afterwards. New and already there both get the group's
+//      tag; it comes off when they leave; a tag that was theirs never does; the
+//      night starts nothing and strips nobody; a job that failed is named and
+//      asked for again; a tool that allows four requests a second gets everybody.
+//
 // HOW IT GOES RED: read only the first page of unsubscribes (§1); leave
 // pullActivity's early return for Constant Contact in place (§4); create a
 // donor for an unknown address (§2). Proven: with the paging loop cut to one
@@ -49,10 +55,45 @@ const STRANGER = E("stranger");
 const CAMP = "11111111-aaaa-4bbb-8ccc-000000000001";
 const DRAFT = "11111111-aaaa-4bbb-8ccc-000000000002";
 const ACT = "22222222-aaaa-4bbb-8ccc-000000000001";
-const TABLES = ["email_marketing_activity", "email_marketing_campaigns", "email_marketing_connections",
+const TABLES = ["email_tool_tags", "group_members", "audiences", "email_marketing_activity", "email_marketing_campaigns", "email_marketing_connections",
                 "email_suppressions", "interactions", "gifts", "donors", "users"];
 
 const seen = { requests: [], signups: [] };
+// FIX-160: what the made-up account holds. contacts: address -> { id, tags:Set(tag id) }; two tags to a page.
+const acct = { contacts: new Map(), tags: new Map(), jobs: new Map(), limit: 0, always429: false, hits: [], failJobs: false, refuseTag: null };
+const tagName = id => acct.tags.get(id);
+const finishJobs = () => { for (const j of acct.jobs.values()) if (j.state === "processing") {
+  j.state = j.bad ? "failed" : "completed";
+  if (!j.bad) for (const c of acct.contacts.values()) if (j.body.source.contact_ids.includes(c.id)) for (const t of j.body.tag_ids) j.kind === "add" ? c.tags.add(t) : c.tags.delete(t); } };
+const tagsOf = n => [...((acct.contacts.get(E(n)) || {}).tags || [])].map(tagName).sort().join(",");
+function toolPart(req, res, send, method, path, url, body) {
+  if (method === "GET" && path === "/contact_tags") {
+    const all = [...acct.tags], from = Number(url.searchParams.get("cursor") || 0);
+    // The next link in the shape their own guide shows, which is not a path under /v3.
+    return send(200, { tags: all.slice(from, from + 2).map(([tag_id, name]) => ({ tag_id, name })),
+      _links: all.length > from + 2 ? { next: { href: `/contacts-service/v3/accounts/9/contact_tags?cursor=${from + 2}` } } : {} });
+  }
+  if (method === "POST" && path === "/contact_tags") {
+    if (/[<>]/.test(body.name) || body.name === acct.refuseTag) return send(400, { error_key: "contacts.api.validation.error" });
+    if ([...acct.tags.values()].some(n => n.toLowerCase() === body.name.toLowerCase())) return send(409, { error_key: "conflict" });
+    const id = `tag${acct.tags.size + 1}`; acct.tags.set(id, body.name); return send(201, { tag_id: id, name: body.name });
+  }
+  if (method === "GET" && path === "/contacts" && url.searchParams.get("tag_id")) {
+    const t = url.searchParams.get("tag_id"), inc = /taggings/.test(url.searchParams.get("include") || "");
+    return send(200, { contacts: [...acct.contacts].filter(([, c]) => c.tags.has(t))
+      .map(([a, c]) => ({ contact_id: c.id, email_address: { address: a }, ...(inc ? { taggings: [...c.tags] } : {}) })), _links: {} });
+  }
+  let m;
+  if (method === "POST" && (m = /^\/activities\/contacts_taggings_(add|remove)$/.exec(path))) {
+    if (body.source.contact_ids.length > 500) return send(400, {});
+    const id = `job${acct.jobs.size + 1}`; acct.jobs.set(id, { kind: m[1], body, state: "processing", bad: acct.failJobs });
+    return send(201, { activity_id: id, state: "initialized" });
+  }
+  if (method === "GET" && (m = /^\/activities\/(\w+)$/.exec(path)) && acct.jobs.has(m[1])) {
+    const j = acct.jobs.get(m[1]); return send(200, { activity_id: m[1], state: j.state, activity_errors: j.state === "failed" ? ["It did not finish."] : [] });
+  }
+  return false;
+}
 const today = new Date(testNow()).toISOString();
 
 function mock(req, res) {
@@ -64,6 +105,13 @@ function mock(req, res) {
   req.on("data", c => { raw += c; });
   req.on("end", () => {
     seen.requests.push({ method: req.method, path, search: url.search });
+    if (acct.limit) {
+      const now = performance.now(); acct.hits = acct.hits.filter(t => now - t < 1000);
+      if (acct.hits.length >= acct.limit) { res.setHeader("Retry-After", "1"); return send(429, { error_key: "too_many_requests" }); }
+      acct.hits.push(now);
+    }
+    let body = {}; try { body = JSON.parse(raw || "{}"); } catch { /* a GET */ }
+    if (toolPart(req, res, send, req.method, path, url, body) !== false) return;
     if (req.method === "GET" && path === "/contacts" && url.searchParams.get("status") === "unsubscribed") {
       // Page one: a stranger and a contact with no address. Page two: Marion.
       if (!url.searchParams.get("cursor"))
@@ -98,9 +146,11 @@ function mock(req, res) {
       return send(200, { tracking_activities: [
         { contact_id: "k2", email_address: E("david"), tracking_activity_type: "em_optouts", created_time: today }] });
     if (req.method === "POST" && path === "/contacts/sign_up_form") {
-      const body = JSON.parse(raw || "{}");
-      seen.signups.push(String(body.email_address || "").toLowerCase());
-      return send(201, { contact_id: "new", action: "created" });
+      if (acct.always429 && acct.contacts.size >= acct.always429) { res.setHeader("Retry-After", "0"); return send(429, { error_key: "too_many_requests" }); }
+      const a = String(body.email_address || "").toLowerCase();
+      seen.signups.push(a);
+      if (!acct.contacts.has(a)) acct.contacts.set(a, { id: `c-${a}`, tags: new Set() });
+      return send(201, { contact_id: acct.contacts.get(a).id, action: "created" });
     }
     send(404, { error_key: "not_found", error_message: path });
   });
@@ -235,10 +285,141 @@ async function run({ ok, login, api, q, ccPort }) {
     const ccCard = ((await api("GET", "/connections", tok2)).body.cards || []).find(c => c.provider === "constantcontact");
     const [saved] = await q("SELECT mapping->>'audienceId' AS id FROM email_marketing_connections WHERE org_id=$1", [ORG]);
     ok("CC §9 the card carries the saved list, for the settings box to open on", !!saved.id && ccCard && ccCard.audienceId === saved.id, { saved, card: ccCard && ccCard.audienceId });
+    await tagsPart({ ok, login, api, q, shapeNow });
   } finally {
     await reset(q);
     await new Promise(r => srv.close(r));
   }
+}
+
+// §10 · FIX-160. Friends holds Ada, Ben and Cal; Choir holds Ada. Ben was already in the tool, with their own tag.
+async function tagsPart({ ok, login, api, q, shapeNow }) {
+  await setup(q, false);
+  const add = async (n, name, more = {}) => {
+    await q(`INSERT INTO donors (id,org_id,name,email,stage,total_giving,auto_email,created_by,created_by_name)
+             VALUES ($1,$2,$3,$4,'active',100,$5,'system:test','test')`, [`d_c2cc_${n}`, ORG, name, more.email || E(n), more.auto === true]);
+  };
+  await add("ada", "Ada Marsh"); await add("ben", "Ben Okoro"); await add("cal", "Cal Winter");
+  const tok = await login(ADMIN), id = n => `d_c2cc_${n}`;
+  const group = async (name, who) => { const r = await api("POST", "/groups", tok, { name, kind: "static" }), g = (r.body.group && r.body.group.id) || r.body.id;
+    await api("POST", `/groups/${g}/members`, tok, { donorIds: who.map(id) }); return g; };
+  const leave = (g, who) => api("POST", `/groups/${g}/members/remove`, tok, { donorIds: who.map(id) });
+  const join = (g, who) => api("POST", `/groups/${g}/members`, tok, { donorIds: who.map(id) });
+  const friends = await group("Friends", ["ada", "ben", "cal"]), choir = await group("Choir", ["ada"]);
+  const map = groups => q(`UPDATE email_marketing_connections SET mapping=$2::jsonb WHERE org_id=$1`, [ORG, JSON.stringify({ audienceId: LIST, push: true, groups })]);
+  const read = async () => (await api("POST", "/email-marketing/constantcontact/sync", tok)).body;
+  const night = async () => { const n = seen.requests.length; const r = await api("POST", "/email-marketing/nightly/run", tok); return { ...r.body, writes: seen.requests.slice(n).filter(x => x.method !== "GET").map(x => x.path) }; };
+  const card = async () => ((await api("GET", "/connections", tok)).body.cards || []).find(c => c.id === "email:constantcontact") || {};
+  const EM = await import("../../shared/emailMarketing.js");
+  acct.contacts.clear(); acct.tags.clear(); acct.jobs.clear();
+  ["Board", "Press", "Summer", "friends"].forEach((n, i) => acct.tags.set(`tag${i + 1}`, n));   // "friends" is on the second page, in small letters
+  acct.contacts.set(E("ben"), { id: `c-${E("ben")}`, tags: new Set(["tag1"]) });
+  await map({ [friends]: "Friends", [choir]: "Choir" });
+
+  // An organization that saved its groups before this build: the night starts nothing.
+  await q(`UPDATE donors SET auto_email=true WHERE id=$1`, [id("ada")]);
+  const n0 = await night();
+  ok("CC §10 before the first press the night adds nobody and tags nobody", n0.ran === 1 && n0.writes.length === 0, JSON.stringify(n0));
+  await q(`UPDATE donors SET auto_email=false WHERE id=$1`, [id("ada")]);
+
+  const r1 = await read();
+  ok("CC §10 after a press the sentence says tags take a few minutes", /^3 people sent to Constant Contact, 1 campaign read back\. New tags can take a few minutes to show there\./.test(r1.sentence || "")
+    && EM.syncSentence({ provider: "constantcontact", pushed: 3, tagsLater: true }) === "3 people sent to Constant Contact. Their tags can take a few minutes to show there.", r1.sentence);
+  const before = await q(`SELECT state FROM email_tool_tags WHERE org_id=$1`, [ORG]);
+  ok("CC §10 the table says a tag is on only once the job is done", before.length === 4 && before.every(r => r.state === "asked"), JSON.stringify(before));
+  finishJobs();
+  ok("CC §10 new there: Ada has both tags", tagsOf("ada") === "Choir,friends", tagsOf("ada"));
+  ok("CC §10 already there: Ben has the tag, and keeps their own", tagsOf("ben") === "Board,friends", tagsOf("ben"));
+  ok("CC §10 a tag there in other capitals is the same tag, found on page two", [...acct.tags.values()].filter(n => n.toLowerCase() === "friends").length === 1, JSON.stringify([...acct.tags]));
+
+  // The night, with everybody's automatic email off.
+  const n1 = await night();
+  ok("CC §10 the night adds nobody and takes nothing off", n1.writes.length === 0 && tagsOf("ada") === "Choir,friends" && tagsOf("cal") === "friends", JSON.stringify(n1));
+  const states = await q(`SELECT DISTINCT state FROM email_tool_tags WHERE org_id=$1`, [ORG]);
+  ok("CC §10 …and learns the jobs are done", states.length === 1 && states[0].state === "on", JSON.stringify(states));
+  const stamps = await q(`SELECT DISTINCT created_by FROM email_tool_tags WHERE org_id=$1`, [ORG]);
+  ok("CC §10 every row names who pressed", stamps.length === 1 && stamps[0].created_by === "u_c2cc", JSON.stringify(stamps));
+
+  // Leaves one group, then the only one.
+  await leave(choir, ["ada"]); await leave(friends, ["cal"]);
+  await read(); finishJobs();
+  ok("CC §10 Ada left Choir: that tag goes and the other stays", tagsOf("ada") === "friends", tagsOf("ada"));
+  ok("CC §10 Cal left their only group: the tag goes", tagsOf("cal") === "", tagsOf("cal"));
+
+  // A tag they had before Steward: put on by hand, then in the group, then out of it.
+  acct.contacts.get(E("cal")).tags.add([...acct.tags].find(([, n]) => n === "Choir")[0]);
+  await join(choir, ["cal"]); await read(); finishJobs();
+  await leave(choir, ["cal"]); await join(friends, ["cal"]); await read(); finishJobs(); await read(); finishJobs();
+  ok("CC §10 a tag that was theirs before Steward stays when they leave the group", tagsOf("cal") === "Choir,friends", tagsOf("cal"));
+
+  // Renamed in Steward: the old comes off, the new goes on.
+  await map({ [friends]: "Our friends", [choir]: "Choir" }); await read(); finishJobs();
+  ok("CC §10 a renamed tag: the new one is on and the old one is off", tagsOf("ada") === "Our friends" && tagsOf("ben") === "Board,Our friends", `${tagsOf("ada")} | ${tagsOf("ben")}`);
+
+  // The group in the Trash, and somebody marked do not contact: left as they are.
+  await q(`UPDATE donors SET do_not_contact=true WHERE id=$1`, [id("ben")]); await leave(friends, ["ben"]);
+  await api("DELETE", `/audiences/${friends}`, tok); await read(); finishJobs();
+  ok("CC §10 the group in the Trash: its tag stays", tagsOf("ada") === "Our friends", tagsOf("ada"));
+  ok("CC §10 marked do not contact: nothing of theirs is touched", tagsOf("ben") === "Board,Our friends", tagsOf("ben"));
+
+  // A job that fails is named, asked for again, and never breaks the card.
+  const singers = await group("Singers", ["ada", "cal"]);
+  await map({ [singers]: "Singers" }); acct.failJobs = true; await read(); finishJobs(); acct.failJobs = false;
+  const again = await read();
+  ok("CC §10 a failed job is named and asked for again", /Constant Contact didn't finish the tag "Singers" for 2 people last time\. Steward has asked again\./.test(again.sentence || ""), again.sentence);
+  const c1 = await card();
+  ok("CC §10 …the card says so too, and stays healthy", c1.status === "healthy" && /didn't finish the tag "Singers" for 2 people/.test(c1.sentence || ""), JSON.stringify([c1.status, c1.sentence]));
+  finishJobs(); await read(); finishJobs();
+  ok("CC §10 …and the second time it arrives", /Singers/.test(tagsOf("ada")) && /Singers/.test(tagsOf("cal")), tagsOf("ada"));
+  ok("CC §10 …and the card stops saying it", !/didn't finish/.test((await card()).sentence || ""), (await card()).sentence);
+  acct.failJobs = true; await leave(singers, ["cal"]); await read(); finishJobs(); acct.failJobs = false;
+  const off2 = await read(); finishJobs();
+  ok("CC §10 a removal that failed is remembered, said and done", /didn't finish taking the tag "Singers" off 1 person last time/.test(off2.sentence || "") && !/Singers/.test(tagsOf("cal")), `${off2.sentence} | ${tagsOf("cal")}`);
+
+  // The tool refuses a tag: the people went, the run is a success, and it says which.
+  acct.refuseTag = "Tenors"; await map({ [singers]: "Tenors" }); const no = await read();
+  ok("CC §10 a refused tag is a sentence, not a broken card", no.ok === true && /The tag "Tenors" didn't reach 1 person in Constant Contact/.test(no.sentence || "") && (await card()).status === "healthy", no.sentence);
+  acct.refuseTag = null;
+
+  const bad = await api("POST", "/email-marketing/constantcontact/mapping", tok, { audienceId: LIST, audienceName: "Newsletter", push: true, groups: { [singers]: "Gifts < $100" } });
+  ok("CC §10 a tag with < in it is refused when it is saved", bad.status === 400 && bad.body.error === `A Constant Contact tag can't contain < or >. Change "Gifts < $100" and save again.`, JSON.stringify(bad.body));
+
+  // Two people at one address have both people's tags; one leaving takes off only what the other doesn't have.
+  await add("eve", "Eve Lowe", { email: E("home") }); await add("guy", "Guy Lowe", { email: E("home") });
+  const both = await group("Both", ["eve", "guy"]), one = await group("One", ["eve"]);
+  await map({ [both]: "Both", [one]: "One" }); await read(); finishJobs();
+  const had = tagsOf("home"); await leave(one, ["eve"]); await leave(both, ["eve"]); await read(); finishJobs();
+  ok("CC §10 one address, two people: both people's tags, then only what the other still has", had === "Both,One" && tagsOf("home") === "Both", `${had} | ${tagsOf("home")}`);
+
+  // Four requests a second, fifteen people: everybody arrives, once.
+  const pats = []; for (let i = 0; i < 15; i++) { await add(`pat${i}`, `Pat Number${i}`); pats.push(`pat${i}`); }
+  const big = await group("Pats", pats); await map({ [big]: "Pats" });
+  acct.limit = 4; seen.signups.length = 0; const slow = await read(); acct.limit = 0; finishJobs();
+  ok("CC §10 four requests a second: everybody arrives, once", seen.signups.length === 15 && new Set(seen.signups).size === 15, `${seen.signups.length} ${slow.sentence}`);
+  ok("CC §10 …and everybody is tagged", pats.every(p => tagsOf(p) === "Pats"), pats.map(tagsOf).join("|"));
+
+  // It keeps saying no part of the way: what went is kept and tagged, and the next read takes the rest first.
+  const more = []; for (let i = 0; i < 6; i++) { await add(`quin${i}`, `Quin Number${i}`); more.push(`quin${i}`); }
+  const late = await group("Quins", more); await map({ [late]: "Quins" });
+  acct.always429 = acct.contacts.size + 4; seen.signups.length = 0; const part = await read(); acct.always429 = false; finishJobs();
+  ok("CC §10 stopped part of the way: it says how many went", /Constant Contact asked Steward to slow down\. 4 of 6 people went\. The rest go on the next read\./.test(part.sentence || ""), part.sentence);
+  ok("CC §10 …those who went are tagged, and the card stays healthy", more.filter(p => tagsOf(p) === "Quins").length === 4 && (await card()).status === "healthy", more.map(tagsOf).join("|"));
+  const first = new Set(seen.signups); seen.signups.length = 0; const n2 = await night(); finishJobs();
+  ok("CC §10 …and the next read, the night's too, sends exactly those who hadn't gone", seen.signups.length === 2 && seen.signups.every(a => !first.has(a)) && more.every(p => tagsOf(p) === "Quins"), JSON.stringify([seen.signups, n2]));
+  ok("CC §10 …and the card stops saying it", !/slow down/.test((await card()).sentence || ""));
+
+  // Somebody whose automatic email is on, once a person has pressed.
+  await add("wyn", "Wyn Hart", { auto: true }); await add("yan", "Yan Poe"); await join(late, ["wyn", "yan"]);
+  await night(); finishJobs();
+  ok("CC §10 after the first press the night adds and tags those switched on, and nobody else", tagsOf("wyn") === "Quins" && !acct.contacts.has(E("yan")), tagsOf("wyn"));
+
+  // Erased: their address goes from Steward's own list too.
+  const er = await api("POST", `/donors/${id("wyn")}/erase`, tok, { confirm: "ERASE" }), leftOver = await q(`SELECT 1 FROM email_tool_tags WHERE org_id=$1 AND email=$2`, [ORG, E("wyn")]);
+  ok("CC §10 an erased person's address isn't kept in the list of tags", er.status === 200 && leftOver.length === 0, `${er.status} ${leftOver.length}`);
+
+  // Unticked.
+  await map({ [big]: "Pats" }); await read(); finishJobs();
+  ok("CC §10 a group unticked: its tag comes off", more.every(p => tagsOf(p) === ""), more.map(tagsOf).join("|"));
 }
 
 module.exports = { run };

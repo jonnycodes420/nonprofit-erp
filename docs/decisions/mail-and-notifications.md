@@ -326,6 +326,10 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **The email tool connection reads by default and adds people only when `mapping.push` is true.** One address
   the tool refuses is listed on the card with its reason and skipped; BROKEN is for a dead connection only. Demo,
   sample and not-real addresses are never pushed. Read-back lands only on people already in Steward. (MAILCHIMP-1)
+- **A group's tag goes on in the email tool and comes off when they leave, and only tags Steward put on come off**
+  (`server/finance/emailTags.js`, `email_tool_tags`). Whose comes off is worked out from everybody in the groups, never from who
+  a run may add. Mailchimp tag calls always carry `is_syncing`, so none starts an automation. Nothing is added or tagged at night
+  before somebody has pressed Read now. A tag that fails, or a tool that says "slow down", is a sentence and never BROKEN. (FIX-160)
 - **A hard bounce sets `email_unreachable` with date and reason; a complaint unsubscribes; both write a
   timeline line.** (BUILD-94)
 - **Map a Resend webhook event to an org only by the From address matching exactly one verified sending

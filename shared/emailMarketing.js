@@ -395,8 +395,37 @@ export function syncSentence(run) {
   const skipped = Number(r.skipped) || 0;
   const tail = (refused ? ` ${refusedSentence(refused, r.provider)}` : "") +
     (skipped ? ` ${skipped.toLocaleString()} ${skipped === 1 ? "row" : "rows"} from ${label} had no usable address and ${skipped === 1 ? "was" : "were"} skipped.` : "");
-  if (!bits.length) return `Checked ${label}. Nothing had changed.${tail}`;
-  return bits.join(", ") + "." + tail;
+  // FIX-160: Constant Contact puts tags on in its own time, and a read says so only when it asked for some. `note` is what it
+  // didn't finish; "Nothing had changed" is never said beside either.
+  const soon = r.tagsLater ? (r.pushed && bits.length === 1 ? "Their tags can take a few minutes to show there." : "New tags can take a few minutes to show there.") : "";
+  const after = (soon ? ` ${soon}` : "") + tail + (r.note ? ` ${r.note}` : "");
+  if (!bits.length) return `Checked ${label}.${soon || r.note ? "" : " Nothing had changed."}${after}`;
+  return bits.join(", ") + "." + after;
+}
+
+// ── FIX-160 · WHAT THE LAST READ DIDN'T FINISH, after a press and on the card ─────────────────────────────────────────
+const people = n => `${Number(n).toLocaleString()} ${Number(n) === 1 ? "person" : "people"}`;
+
+/** A read that stopped part of the way: the tool asked for a pause (`slow`), or it was as many as one read takes. */
+export function partWaySentence({ provider, slow, went, of, atATime }) {
+  const label = providerLabel(provider);
+  return (slow ? `${label} asked Steward to slow down. ` : `Steward sends ${label} ${Number(atATime).toLocaleString()} people at a time. `)
+    + `${went ? Number(went).toLocaleString() : "None"} of ${people(of)} went. The rest go on the next read.`;
+}
+
+export const badTagSentence = tag => `A Constant Contact tag can't contain < or >. Change "${tag}" and save again.`;
+
+/** One sentence for each tag that isn't as it should be. `again`: asked for before, not finished, asked again now. */
+export function tagSentences({ provider, again = [], missing = [], still = [] }) {
+  const label = providerLabel(provider);
+  return [
+    ...again.map(a => a.kind === "remove"
+      ? `${label} didn't finish taking the tag "${a.tag}" off ${people(a.people)} last time. Steward has asked again.`
+      : `${label} didn't finish the tag "${a.tag}" for ${people(a.people)} last time. Steward has asked again.`),
+    ...missing.map(m => provider === "constantcontact" && /[<>]/.test(m.tag) ? badTagSentence(m.tag)
+      : `The tag "${m.tag}" didn't reach ${people(m.people)} in ${label}. Steward asks again on the next read.`),
+    ...still.map(m => `The tag "${m.tag}" is still on ${people(m.people)} in ${label}. Steward takes it off on the next read.`),
+  ];
 }
 
 /** "3 addresses Mailchimp refused": the count the healthy card carries. */
@@ -419,6 +448,7 @@ export function validateMapping(input) {
     if (v === null || v === undefined || String(v).trim() === "") continue;
     const t = validTagName(v);
     if (!t.ok) { errors.push(t.error); continue; }
+    if (m.provider === "constantcontact" && /[<>]/.test(t.value)) { errors.push(badTagSentence(t.value)); continue; }   // FIX-160
     groups[String(k)] = t.value;
   }
   // MAILCHIMP-1. READING IS THE DEFAULT; ADDING PEOPLE IS A SECOND, DELIBERATE
@@ -439,5 +469,5 @@ export default {
   pushDecision, tagsFor, validTagName, previewCounts, previewSentence, PREVIEW_DEFINITION,
   moreRestrictive, RESTRICTIVE_SENTENCE, optOutFromStatus, STATUSES,
   activitySentence, giftsNearSend, campaignRow, GIFT_WINDOW_DAYS, GIFT_WINDOW_SENTENCE,
-  syncSentence, validateMapping, addressProblem, refusalReason, refusedSentence,
+  syncSentence, validateMapping, addressProblem, refusalReason, refusedSentence, partWaySentence, tagSentences, badTagSentence,
 };
