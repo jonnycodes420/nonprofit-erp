@@ -2,7 +2,7 @@
 // != CACHE_NAME, so bumping forces a one-time purge of any stale precache on
 // each client's next load — belt-and-suspenders against a poisoned bundle
 // (the SW is already network-first, and Vite content-hashes JS/CSS).
-const CACHE_NAME = 'steward-v4';
+const CACHE_NAME = 'steward-v5';
 const STATIC_ASSETS = ['/', '/index.html', '/offline.html'];
 
 self.addEventListener('install', event => {
@@ -59,4 +59,24 @@ self.addEventListener('fetch', event => {
         });
       })
   );
+});
+
+// FIX-119: an alert to a staff member's phone (server/core/phone/). Every one is shown: a phone stops taking alerts from an
+// app that receives one and shows nothing. No permission is asked for here or on a giving page.
+self.addEventListener('push', event => {
+  let alert = {};
+  try { alert = event.data.json(); } catch { /* unreadable: still shown */ }
+  event.waitUntil(self.registration.showNotification(alert.title || 'Steward', {
+    body: alert.body || 'Tap to open Steward.',
+    icon: '/android-chrome-192x192.png',
+    data: { url: alert.url || '/dashboard' },
+  }));
+});
+
+// Opens its record in a window of its own, so nothing half typed in another is lost. Only ever a page of this site.
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  let to = new URL('/dashboard', self.location.origin);
+  try { const asked = new URL((event.notification.data || {}).url, self.location.origin); if (asked.origin === self.location.origin) to = asked; } catch { /* Home */ }
+  event.waitUntil(self.clients.openWindow(to.href));
 });

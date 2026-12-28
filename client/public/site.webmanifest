@@ -1,7 +1,7 @@
 {
   "name": "Steward",
   "short_name": "Steward",
-  "description": "The nonprofit CRM built for development teams.",
+  "description": "Donors, gifts and thank-yous in one place.",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#0f1a12",
