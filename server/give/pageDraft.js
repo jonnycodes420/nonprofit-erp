@@ -6,6 +6,10 @@
 // page outside the editor is written into the waiting draft in the same transaction: what that save changed, and nothing
 // else, so anything else she has waiting stays as she left it.
 //
+// A page's fund is kept in two places: fund_id, which the page shows, and the form's designation, which checkout follows
+// first when it is "fixed" (the page editor's Fund box writes both). A fund changed in Settings moves a fixed designation
+// with it, live and waiting, or the page would name one fund and its gifts go to another. "choice" is the donor's to make.
+//
 // The row is locked first (lockedPage). The editor's autosave, a starter and Publish each read the whole draft and write
 // it back, so they take the same lock, or one that read before a Settings save and wrote after it would undo it.
 // Ask Stripe, and store a photo, before taking the lock.
@@ -31,14 +35,21 @@ function changedSettings(was, now) {
   return out;
 }
 
+// The form's designation once the page's fund is `fundId`, or null when it doesn't name one fund itself.
+const fixedFollows = (form, fundId) => (form && form.designation && form.designation.mode === "fixed"
+  ? (fundId ? { mode: "fixed", fundId: String(fundId), fundIds: [] } : { mode: "none", fundId: null, fundIds: [] }) : null);
+
 // Call inside the save's transaction, with the row as it was under the lock. `steward`: fields this save changed that
 // nobody chose (the campaign a peer-to-peer page is given); one she has already chosen in the draft is kept.
 async function carryLiveChange({ query, run }, was, { steward = [] } = {}) {
-  const draft = waiting(was);
-  if (!draft) return;
   const [now] = await query("SELECT * FROM giving_pages WHERE id = ? AND org_id = ?", [was.id, was.org_id]);
-  const moved = changedSettings(was, now);
+  const moved = changedSettings(was, now), draft = waiting(was);
+  const liveDes = "fundId" in moved ? fixedFollows(now.form_config, moved.fundId) : null;
+  if (liveDes) await run("UPDATE giving_pages SET form_config = form_config || jsonb_build_object('designation', ?::jsonb) WHERE id = ? AND org_id = ?", [JSON.stringify(liveDes), was.id, was.org_id]);
+  if (!draft) return;
   for (const k of steward) if (draft[k]) delete moved[k];
+  const draftDes = "fundId" in moved ? fixedFollows(draft.form, moved.fundId) : null;
+  if (draftDes) moved.form = { ...draft.form, designation: draftDes };
   if (Object.keys(moved).length) await run("UPDATE giving_pages SET draft_settings = draft_settings || ?::jsonb WHERE id = ? AND org_id = ?", [JSON.stringify(moved), was.id, was.org_id]);
 }
 

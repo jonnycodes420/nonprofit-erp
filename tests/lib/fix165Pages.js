@@ -1,16 +1,19 @@
 // tests/lib/fix165Pages.js · FIX-165 item 5, run by tests/giveedit1-pages.test.js §19 and §20.
 //
 // CHANGING A GIVING PAGE IN SETTINGS NEVER UNDOES, OR GETS UNDONE BY, A CHANGE MADE IN THE PAGE EDITOR. It decides which
-// fund a gift goes to, so every check reads the page a donor opens after Publish.
+// fund a gift goes to, so the checks read the page a donor opens, and follow a gift to the fund handed to Stripe.
 //
-// Red on main: a headline waiting in the editor carried the old fund and goal, and publishing it put them back.
+// Red on main: a fund chosen in the editor, then another in Settings: the page named the second and gifts went to the first. A headline waiting in the editor carried the old fund and goal, and publishing it put them back.
 // Planted, each watched go red: return at the top of carryLiveChange (server/give/pageDraft.js) → §19 fund, photo, campaign;
-// return at the top of carryFormChange → §19 form; take FOR UPDATE off lockedPage → §19 same moment; send `body` whole in
+// return at the top of carryFormChange → §19 form; return null from fixedFollows → §19 the gift follows;
+// take FOR UPDATE off lockedPage → §19 same moment; send `body` whole in
 // GivingPagesManager.jsx save → §20 the older list; send every setting in useSettingsSave.js → §20 the open editor.
 "use strict";
+const http = require("http"), qs = require("querystring");
+const { STRIPE_MOCK_PORT } = require("../helpers");
 
 module.exports = ({ ok, api, q, pub, tok, ORG }) => {
-  const FUND = "ff_ge1sch";
+  const FUND = "ff_ge1sch", OTHER = "ff_f165_other", SLUG = "ge1-harbor-test";
   let n = 0;
   const page = async title => {
     const made = await api("POST", "/giving-pages", tok, { title, story: "Help us", goalAmount: 5000 });
@@ -27,7 +30,64 @@ module.exports = ({ ok, api, q, pub, tok, ORG }) => {
     return { shown: g.title, title: r.title, fund: r.fund_id, goal: Number(r.goal_amount), campaign: r.campaign_id, story: r.story, image: r.image_url, alt: (r.image_meta || {}).alt, form: r.form_config || {}, waiting: r.draft_settings };
   };
 
+  // Where a gift goes: the fund checkout hands to Stripe (a stand-in here), which is not always the one the page names.
+  const asked = [];
+  const stripe = () => new Promise((yes, no) => {
+    const srv = http.createServer((req, res) => {
+      let b = ""; req.on("data", c => b += c);
+      req.on("end", () => {
+        res.setHeader("Content-Type", "application/json");
+        if (/\/v1\/checkout\/sessions/.test(req.url) && req.method === "POST") asked.push(qs.parse(b)["metadata[fund_id]"] || null);
+        res.end(JSON.stringify({ id: "cs_test_f165_" + asked.length, object: "checkout.session", url: "https://checkout.stripe.test/f165", charges_enabled: true }));
+      });
+    });
+    srv.on("error", no); srv.listen(STRIPE_MOCK_PORT, () => yes(srv));
+  });
+  const gift = async p => {
+    const at = asked.length;
+    const r = await api("POST", `/donate/${SLUG}`, null, { amount: 25, firstName: "Ada", lastName: "Fernwood", email: "ada.f165@example.org", frequency: "once", givingPageId: p.id });
+    return asked.length > at ? asked[at] : `refused ${r.status} ${JSON.stringify(r.body)}`;
+  };
+  // What the page editor's Fund box saves.
+  const box = fund => ({ fundId: fund, form: { designation: fund ? { mode: "fixed", fundId: fund, fundIds: [] } : { mode: "none", fundId: null, fundIds: [] } }, formSet: true });
+
+  // The page names a fund and its form can name one too. Whatever Settings last said is where the gift goes.
+  const byGift = async () => {
+    await q(`INSERT INTO fin_funds (id, org_id, name) VALUES ($1,$2,'FIX-165 choir') ON CONFLICT (id) DO NOTHING`, [OTHER, ORG]);
+    const srv = await stripe();
+    try {
+      const says = async (name, p, want) => { const l = await live(p), to = await gift(p); ok(`§19 the gift follows: ${name}`, l.fund === want && to === want, { names: l.fund, to, form: l.form.designation }); };
+      const a = await page("FIX-165 gift one");
+      await wait(a.id, box(OTHER)); await publish(a.id);
+      await says("a fund chosen in the editor and published", a, OTHER);
+      await set(a.id, { fundId: FUND });
+      await says("another chosen in Settings, nothing waiting", a, FUND);
+      await set(a.id, { fundId: "" });
+      await says("the fund cleared in Settings", a, null);
+      const h = await page("FIX-165 gift headline");
+      await wait(h.id, box(OTHER)); await publish(h.id);
+      await wait(h.id, { title: "FIX-165 gift headline two", form: { showTribute: true } });
+      await set(h.id, { fundId: FUND });
+      await publish(h.id);
+      await says("another chosen in Settings while a headline waited, published", h, FUND);
+      const b = await page("FIX-165 gift two");
+      await wait(b.id, box(OTHER));
+      await set(b.id, { fundId: FUND });
+      await says("a fund still waiting in the editor changes nothing yet", b, FUND);
+      await publish(b.id);
+      await says("a fund waiting in the editor, then another in Settings, published", b, FUND);
+      const c = await page("FIX-165 gift three");
+      await wait(c.id, { form: { designation: { mode: "choice", fundId: null, fundIds: [FUND, OTHER] } }, formSet: true }); await publish(c.id);
+      await wait(c.id, { title: "FIX-165 gift choice" });
+      await set(c.id, { fundId: FUND });
+      const before = (await live(c)).form.designation; await publish(c.id);
+      const after = (await live(c)).form.designation;
+      ok("§19 a form that lets the donor choose still does", before.mode === "choice" && after.mode === "choice" && after.fundIds.length === 2, { before, after });
+    } finally { await new Promise(r => srv.close(r)); }
+  };
+
   const byServer = async () => {
+    await byGift();
     // One person: a headline waits, then the fund, goal, campaign and story are set in Settings, then the headline is published.
     const a = await page("FIX-165 waiting headline");
     await wait(a.id, { title: "Waiting headline" });
@@ -153,8 +213,23 @@ module.exports = ({ ok, api, q, pub, tok, ORG }) => {
     await put3;
     const lf = (await live(z)).form;
     ok("§20 one form choice keeps the others saved since", lf.exitNudge === true && lf.showTribute === true, lf);
-    await ed.context().close(); await st.context().close();
+    // A headline that ends in a space is the same headline once saved: it isn't sent again over a title set in Settings.
+    const w = await page("FIX-165 space"), sp = await editor(w.id);
+    await headline(sp, w.id, "Every ");
+    await sp.waitForTimeout(400);
+    const kept = await sp.locator('[data-testid="layer-headline"]').inputValue();
+    await set(w.id, { title: "FIX-165 from Settings" });
+    await layer(sp, "Goal bar");
+    const bar = saved(sp, `/giving-pages/${w.id}/page/settings`);
+    await sp.locator('[data-testid="details-show-goal"]').filter({ visible: true }).first().click();
+    const sentW = (await bar).request().postDataJSON().settings, lw = (await live(w)).waiting || {};
+    ok("§20 a headline ending in a space keeps it in the box, and isn't sent again with the next change", kept === "Every " && !("title" in sentW) && lw.title === "FIX-165 from Settings", { kept, sentW, title: lw.title });
+    await sp.context().close(); await ed.context().close(); await st.context().close();
   };
-  const cleanUp = () => q(`DELETE FROM giving_pages WHERE org_id=$1 AND (title LIKE 'FIX-165%' OR title IN ('Waiting headline','Hers again','Waiting with a form','Our walk','Typed after Settings') OR title LIKE 'Round %')`, [ORG]).catch(() => {});
+  const cleanUp = async () => {
+    await q(`DELETE FROM fin_funds WHERE id=$1 AND org_id=$2`, [OTHER, ORG]).catch(() => {});
+    await q(`DELETE FROM gift_starts WHERE org_id=$1 AND email='ada.f165@example.org'`, [ORG]).catch(() => {});
+    await q(`DELETE FROM giving_pages WHERE org_id=$1 AND (title LIKE 'FIX-165%' OR title IN ('Waiting headline','Hers again','Waiting with a form','Our walk','Typed after Settings') OR title LIKE 'Round %')`, [ORG]).catch(() => {});
+  };
   return { byServer, byScreen, cleanUp };
 };

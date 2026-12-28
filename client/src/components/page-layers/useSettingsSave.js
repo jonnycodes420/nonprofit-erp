@@ -12,9 +12,10 @@
 import { useCallback, useRef } from "react";
 import { apiFetch } from "../../api";
 import { settingsToSend, catchUp, notSent } from "../../lib/onlyChanged";
+import { keepTyped } from "../../lib/keepTyped";
 
 export function useSettingsSave({ url, ds, show, undo }) {
-  const known = useRef(null);                     // the server's last word on the settings
+  const known = useRef(null);                     // the server's last answer, its words as she typed them
   const line = useRef(Promise.resolve());
   const waiting = useRef(0);
   const send = useCallback(() => {
@@ -25,9 +26,11 @@ export function useSettingsSave({ url, ds, show, undo }) {
       const answer = r && r.draftSettings;
       if (answer) {
         const elsewhere = notSent(answer, sent);
-        if (undo.current) undo.current.rebase(step => (step.ds ? { ...step, ds: catchUp(step.ds, was, elsewhere) } : step));
-        known.current = answer;
-        const next = catchUp(ds.current, was, answer);
+        if (undo.current) undo.current.rebase(step => (step.ds ? { ...step, ds: keepTyped(step.ds, catchUp(step.ds, was, elsewhere)) } : step));
+        // The server trims "Every " to "Every" and her box keeps the space, so the words are remembered as sent, or they
+        // would look changed at every later save and go back over a headline set in Settings since.
+        known.current = keepTyped(rest, answer);
+        const next = keepTyped(ds.current, catchUp(ds.current, was, answer));
         if (imageData && next.imageData === imageData) { delete next.imageData; next.imageUrl = answer.imageUrl; }   // stored: it has an address now
         show(next);
       }

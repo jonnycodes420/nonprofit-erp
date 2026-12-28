@@ -5,6 +5,10 @@
 // live until the headline was published, and then the old fund (often none) was back and gifts went there. And a Settings
 // list opened before a fund was published in the editor put the old fund back with its next save.
 //
+// And a page's fund is kept twice: fund_id, which the page shows, and the form's fixed designation, which its gifts follow.
+// The editor set both and Settings only the first, so a page could name one fund while its gifts went to another. List 3 is
+// the pages that are like that now. The fix keeps new changes together; it doesn't change these pages.
+//
 // READ ONLY. The session is set read-only before the SELECTs; it never writes and has no --apply. It prints org ids, page
 // ids, counts and dollars: no names, no titles and no emails. Which fund a gift belongs to is for that organization to say.
 //
@@ -44,6 +48,19 @@ const BY_SETTINGS = `WITH ${SAVES}, undone AS (
     JOIN LATERAL (SELECT v.* FROM versions v WHERE v.org_id = s.org_id AND v.page_id = s.page_id AND v.at < s.at ORDER BY v.number DESC LIMIT 1) l ON l.fund IS NOT DISTINCT FROM s.was
     JOIN versions p ON p.org_id = l.org_id AND p.page_id = l.page_id AND p.number = l.number - 1 AND p.fund IS NOT DISTINCT FROM s.fund
    WHERE s.others > 0) ${OUT}`;
+// 3. The page names one fund (or none) and its form sends gifts to another, today. Counted since its fund was last changed
+//    in Settings, or since the page was made where there is no such save on file.
+const SPLIT = `WITH ${SAVES}, split AS (
+  SELECT p.org_id, p.id AS page_id, p.fund_id, p.form_config->'designation'->>'fundId' AS goes_to,
+         COALESCE((SELECT MAX(s.at) FROM saves s WHERE s.org_id = p.org_id AND s.page_id = p.id), p.created_at) AS since
+    FROM giving_pages p
+   WHERE p.form_config->'designation'->>'mode' = 'fixed' AND p.form_config->'designation'->>'fundId' IS DISTINCT FROM p.fund_id
+     AND EXISTS (SELECT 1 FROM fin_funds f WHERE f.org_id = p.org_id AND f.id = p.form_config->'designation'->>'fundId'))
+ SELECT u.org_id, u.page_id, u.since, u.fund_id IS NULL AS names_none, x.gifts, x.dollars FROM split u
+   LEFT JOIN LATERAL (SELECT COUNT(*)::int AS gifts, COALESCE(SUM(g.amount), 0)::numeric(14,2) AS dollars FROM gifts g
+     WHERE g.org_id = u.org_id AND g.giving_page_id = u.page_id AND g.created_at >= u.since AND g.fund_id = u.goes_to
+       AND g.refund_of IS NULL AND COALESCE(g.is_sample, false) = false) x ON true
+  ORDER BY u.org_id, u.since`;
 
 async function main() {
   const local = /localhost|127\.0\.0\.1/.test(DB_URL);
@@ -61,6 +78,10 @@ async function main() {
     say((await c.query(BY_PUBLISH)).rows);
     console.log("2. A fund published in the editor, taken off by a later save in Settings that changed something else (some may be on purpose):");
     say((await c.query(BY_SETTINGS)).rows);
+    console.log("3. The page names one fund and its gifts go to another, right now:");
+    const split = (await c.query(SPLIT)).rows;
+    for (const r of split) console.log(`  ${r.org_id}  page ${r.page_id}  names ${r.names_none ? "no fund" : "a different fund"}  ${r.gifts} gifts, $${r.dollars} since ${new Date(r.since).toISOString().slice(0, 10)}`);
+    if (!split.length) console.log("  none");
     console.log("\nNothing was changed. Each line is a question for that organization: which fund was meant, and do these gifts belong in it.");
   } finally { c.release(); await pool.end(); }
 }
