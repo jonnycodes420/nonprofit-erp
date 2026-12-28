@@ -381,6 +381,9 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   household's members, a calendar meeting's `interaction_id`) ride in `row_data.__with` and Undo puts
   them back (`TRASH_WITH` / `RESTORE_WITH`). A pledge with any payment applied is never deleted: 409
   with a sentence; write it off instead. (FIX-14 Part 2b)
+- **The audit log has one name for each kind of thing (FIX-121, `server/shared/auditNames.js`).** A new removable kind gets a
+  `KIND_NAME`, the same name its edit route logs. An old row is read by `AUDIT_TYPE_SQL` and `AUDIT_ACTION_SQL`, in the
+  column, the filter, its choices and the CSV alike. Two different things never share a name.
 - **An audit row's Description is built on read** (`auditTrail.describeAuditRow`, names resolved by
   id in `auditPeople`), and an edit carries `changes.record.donor_id` so it stays findable by person.
   The log's home is Settings, Audit log; Finance, Exports links there. (FIX-14)
@@ -672,6 +675,18 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
 - **A new online person whose email is on somebody in the Trash** (FIX-93): their page and Home ask "Someone with this email
   is in Trash. Bring them back and merge?" (`server/donors/trashTwin.js`). An admin restores, then the Merge screen opens.
   "Leave them in Trash" is Data health's own "not the same person". An erased person is never offered.
+- **A new person keeps the do-not marks of a deleted record with the same email** (FIX-104). It is a rule on the table, so no
+  route shows it: `trg_new_person_keeps_marks` and `trg_kept_marks_line` on `donors` (`server/db/changes/2026-12-28-fix104.js`).
+  Every way of adding a person has it. It reads the same organization's Trash and merged records, never an erased person or a
+  staged import's hidden people. Deceased needs the same name too.
+  - From somebody an undone import added, only what somebody else marked on them counts, never what the file said
+    (`steward_marks_that_count`: `person_changes` has a row for every mark set after the person was added). So a door that
+    adds a person writes the file's marks in the INSERT, never in an UPDATE after it.
+  - It runs when a row is added and never again: a mark she takes off stays off.
+  - `donors.marks_kept_at` and `marks_kept` say when and which; one timeline line (`system:kept-marks`) says why. The client
+    mark is carried and never said.
+  - That line is Steward's own, so code that asks "has anything happened to this person since?" leaves it out.
+  - Once somebody leaves the Trash for good, their marks are gone with them.
 
 ## Last contact (COUNTS-1)
 

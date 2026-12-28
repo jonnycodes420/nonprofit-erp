@@ -35,7 +35,7 @@ const DONOR_PII_NULL = ["email", "email2", "phone", "mobile", "address", "addres
   "geocode_key", "geocoded_at", "geocode_status", "geocode_provider", "photo_asset_id", "photo_source_url",
   "photo_fetch_status", "photo_fetch_error", "score_rationale", "wealth_screen_source", "wealth_screen_rating",
   "wealth_screen_capacity", "wealth_screen_date", "deceased_date", "funder_ein", "external_donor_id",
-  "external_household_id", "email_unreachable_reason",
+  "external_household_id", "email_unreachable_reason", "marks_kept", "marks_kept_at",   // FIX-104
   // GIVE-2 §4 — THE SAVED CARD GOES WHEN THEY ASK TO BE FORGOTTEN. These are
   // not a card number, but they are a pointer at one: with them, anybody who
   // knows the address could ask for a one-tap link and charge it. A person who
