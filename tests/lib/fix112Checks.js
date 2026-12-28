@@ -128,6 +128,11 @@ async function fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, sna
     const [im] = await q("SELECT id FROM donors WHERE org_id='org_f112_ask2' AND name='Imogen Tarrant'");
     const st = await api("GET", `/receipts/year-end/preview?year=2026&donorId=${im && im.id}`, tok);
     n("the person who recommended it gets no tax statement for the grant", !!im && st.status === 409 && ["no_gifts", "credits_only"].includes(st.body.reason), { s: st.status, b: st.body });
+    // A short number is anybody's: a gift 1001 from another list is not the sponsor's grant 1001.
+    const num = "org_f112_num", nt = await freshOrg(num, "Reports numbers (test)");
+    await importJob(nt, bodyOf("old.csv", "Gift ID,Name,Email,Amount,Date\n1001,Hollis Crane,hollis.crane@example.test,40,2026-01-05\n"));
+    await importJob(nt, bodyOf("grants.csv", "Grant ID,Grant Date,Grant Amount,Sponsor,Recommended By\n1001,08/14/2026,900.00,Exp Gift Fund,Imogen Tarrant\n1002,08/15/2026,100.00,Exp Gift Fund,Imogen Tarrant\n"));
+    n("a grant number another list also used is still its own gift", list(await giftsOf(num)) === "Hollis Crane 4000 | Exp Gift Fund 90000 | Exp Gift Fund 10000", list(await giftsOf(num)));
     n("the fund's name is on the note", gifts.every(g => /Fund Name: /.test(g.notes)) && /The Quiet Fund/.test((gifts[2] || {}).notes), gifts.map(g => g.notes));
     const s = await round("sponsor", "fund-grants-sponsor.csv", {}, { rows: 2, fileCents: 225000 });
     s.n("a sponsor column says who gave", list(s.gifts) === "Exp Gift Fund 150000 | Exp Community Trust 75000", list(s.gifts));

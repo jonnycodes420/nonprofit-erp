@@ -51,9 +51,11 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZo
     [orgId, ids, ids.map(x => JSON.stringify([x])), pays]) : [];
   const byExt = new Map(), byPay = new Map(held.filter(h => h.stripe_payment_id).map(h => [String(h.stripe_payment_id), h]));
   for (const h of held) for (const k of [...(h.also_external_ids || []), h.external_id]) if (k) byExt.set(String(k), h);
+  // the ID as the file wrote it is this gift only when it is long enough to be nobody else's, or everything about the gift agrees
+  const rawHeld = g => { const h = g.fileGiftId && byExt.get(String(g.fileGiftId)); return h && (String(g.fileGiftId).length >= 12 || (idOf(g.personKey) === h.donor_id && toCents(h.amount) === g.cents && day(h.date) === day(g.date))) ? h : null; };
   const changed = [], heldBy = new Map();
   for (const g of gifts) {
-    const h = g.externalId && (byExt.get(String(g.externalId)) || byExt.get(String(g.fileGiftId)) || byPay.get(String(g.paymentId)));
+    const h = g.externalId && (byExt.get(String(g.externalId)) || rawHeld(g) || byPay.get(String(g.paymentId)));
     if (!h) continue;
     heldBy.set(g.rowId, h);
     // a payment Steward took itself is kept up to date by Stripe: a refund there lowers the gift, so its amount isn't compared
