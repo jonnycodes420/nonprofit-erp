@@ -133,7 +133,11 @@ async function main() {
 
   try {
     // 2. Home
-    if (page) { const t = await screen(page, trouble, "/dashboard"); step("2 Home", t.length === 0, t.slice(0, 3).join("; ")); }
+    if (page) { const t = await screen(page, trouble, "/dashboard");
+      // FIX-108: Home always says how many of the last 30 days' gifts are finished, an organization with no gifts included.
+      const card = await page.locator('[data-testid="finished-head"]').innerText({ timeout: 10000 }).catch(() => "");
+      if (!/gifts? (is|are) finished$|gifts? to finish$|^No gifts /.test(card.trim())) t.push(`the finished gifts card says "${card.slice(0, 60)}"`);
+      step("2 Home", t.length === 0, t.slice(0, 3).join("; ")); }
     else { const h = await call("GET", "/dashboard/home", token); step("2 Home", false, `no browser; the API answered ${h.status}`); }
 
     // 3. a profile

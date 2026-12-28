@@ -66,6 +66,8 @@ const UNWATCHED = new Set([
   "reengage_snapshots",
   // SENDS-2: the lists people were shown before a bulk send; no figure reads them.
   "send_plans",
+  // FIX-119: the phones a staff member's alerts go to; no figure reads them.
+  "push_devices",
 ]);
 
 function schemaSql() {

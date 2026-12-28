@@ -134,7 +134,7 @@ async function mappingGaps(orgId, map) {
 // Real money only (not a sample, a refund, stock or in-kind), dated on or
 // after the start date, with no sync row for this Xero organisation, a
 // failed one, or one stuck mid-send.
-function pendingRowsSql(orgId, since, { giftIds = null } = {}) {
+function pendingRowsSql(orgId, since, { giftIds = null, before = null } = {}) {
   const args = [orgId, since];
   let where = `g.org_id = ? AND ${LIVE("d")} AND g.amount > 0
      AND COALESCE(g.is_sample, false) = false AND g.date >= ?
@@ -143,6 +143,7 @@ function pendingRowsSql(orgId, since, { giftIds = null } = {}) {
      AND (s.id IS NULL OR s.status = 'failed'
           OR (s.status = 'sending' AND s.updated_at < NOW() - INTERVAL '${STALE_SENDING_MINUTES} minutes'))`;
   if (giftIds) { where += ` AND g.id = ANY(?)`; args.push(giftIds); }
+  if (before) { where += ` AND ${require("../../shared/numbers/money").DATED_BEFORE("g")}`; args.push(before); }   // FIX-151, as QuickBooks (qboSync.js)
   return {
     sql: `SELECT g.id, g.donor_id, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.name")} AS donor_name, g.date,
                  ROUND(g.amount::numeric, 2) AS amount, ROUND(g.amount::numeric * 100)::bigint AS cents,

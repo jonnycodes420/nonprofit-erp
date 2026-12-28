@@ -73,14 +73,15 @@ function mount(ctx) {
     req.audit.entity("organization", org.id, org.name);
 
     if (role) {
-      const { token } = await TF.issueSession({ id: me.id, org_id: org.id, email: me.email, role, is_super_admin: superAdmin }, req, signToken);
+      const { token, sid } = await TF.issueSession({ id: me.id, org_id: org.id, email: me.email, role, is_super_admin: superAdmin }, req, signToken);
+      if (req.user.sid && sid) await require("../core/phone/devices").move(query, req.user.sid, sid).catch(() => {});   // FIX-119: her alerts, in either organization, stay on
       if (req.user.sid) await TF.revokeSessions("id=?", [req.user.sid], "system:switch-org").catch(() => {});
       req.audit.action("switched into this organization");
       req.audit.summary(needsReason
         ? `${who} (Steward staff) opened this organization. Reason: ${reason}`
         : `${who} switched into this organization`, needsReason ? { reason } : {});
       const [full] = await query("SELECT * FROM orgs WHERE id = ?", [org.id]);
-      return res.json({ token, user: { id: me.id, email: me.email, name: me.name, role, isSuperAdmin: superAdmin, portfolio: await require("../auth/portfolio").flagFor(me.id, org.id) }, org: full });
+      return res.json({ token, user: { id: me.id, email: me.email, name: me.name, role, isSuperAdmin: superAdmin, portfolio: await require("../auth/portfolio").flagFor(me.id, org.id) }, org: require("./orgForBrowser").orgForBrowser(full, role) });
     }
 
     // A super-admin who isn't a member: a read-only support session (FIX-57).
@@ -104,7 +105,7 @@ function mount(ctx) {
     const token = require("../auth/auth").signSupportToken({ userId: me.id, orgId: org.id, email: me.email, role: "admin", isSuperAdmin: true, supportSid: sid });
     const [full] = await query("SELECT * FROM orgs WHERE id = ?", [org.id]);
     res.json({ token, user: { id: me.id, email: me.email, name: me.name || name, role: "admin", isSuperAdmin: false,
-      support: { id: sid, name, writable: false, orgName: org.name, expiresAt: expires } }, org: full, sentence });
+      support: { id: sid, name, writable: false, orgName: org.name, expiresAt: expires } }, org: require("./orgForBrowser").orgForBrowser(full, "admin"), sentence });
   }));
   // Exports for view-only accounts: an admin's switch. POLISH-14: a new org starts with it off.
   const exportsPayload = async (orgId) => {

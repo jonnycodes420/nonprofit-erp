@@ -50,6 +50,16 @@ export const HOME_GRID_CSS = `
   .five-what { white-space: normal; }
   .five-btn { justify-self: start; margin-top: 6px; }
 }
+/* FIX-108: a gift to finish. Wide: the name over the reason, the amount, one button, all the same width. On a phone the
+   amount sits beside the name, then the reason, then the button. .fin-hold keeps the card's room while it loads. */
+.fin-row { grid-template-columns: minmax(0, 1fr) auto 180px; grid-template-areas: "name fig btn" "why fig btn"; column-gap: 16px; row-gap: 2px; align-items: center; }
+.fin-name { grid-area: name; } .fin-why { grid-area: why; } .fin-fig { grid-area: fig; } .fin-btn { grid-area: btn; }
+.fin-hold { min-height: 540px; }
+@media (max-width: 600px) {
+  .fin-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name fig" "why why" "btn btn"; row-gap: 4px; }
+  .fin-btn { justify-self: start; margin-top: 8px; }
+  .fin-hold { min-height: 820px; }
+}
 @media (min-width: 1100px) {
   .home-shell-top { display: grid; grid-template-columns: minmax(0, 7fr) minmax(300px, 3fr); align-items: stretch; }
   .home-rail { width: auto; }
