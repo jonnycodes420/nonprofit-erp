@@ -161,6 +161,9 @@ async function check({ log = console, orgId = null } = {}) {
     const out = { checkId: Number(id), orgs: 0, people: 0, fixed: 0, rolled: 0, fixes: [] };
     for (const o of orgs) {
       const r = await checkOrg(c, o, id, log);
+      // FIX-140: a row written again is one no kept Drift answer has seen. Work the org's answers out now, not when she opens Drift.
+      if (r.fixed || r.rolled) await require("../jobs/jobQueue").enqueue({ name: "refreshOrgDrift", orgId: o, payload: { orgId: o }, priority: 7 })
+        .catch(e => log.error("[gift-summary] drift refresh", o, e.message));   // the 15-minute refresh finds it
       out.orgs++; out.people += r.people; out.fixed += r.fixed; out.rolled += r.rolled;
       out.fixes.push(...r.fixes.map(([donorId, diffs]) => ({ orgId: o, donorId, diffs })));
     }
