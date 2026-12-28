@@ -747,13 +747,14 @@ async function signInternalToken(userId) {
 // from an earlier day gets them recomputed for its new day, so the first visit
 // of the morning reads stored rows too. Checked every six hours because each
 // org's day turns over in its own timezone.
-async function refreshStoredDrift() {
+// FIX-140: or whose gift rows were written again since (the nightly gift-summary check, which asks for its one org).
+async function refreshStoredDrift({ orgId = null } = {}) {
   // SCALE-5: live orgs only (server/orgs/liveOrgs.js).
-  const orgs = await query(`SELECT o.id FROM orgs o WHERE o.id = ANY(?::text[]) AND EXISTS (SELECT 1 FROM donors d WHERE d.org_id = o.id)`, [await require("../orgs/liveOrgs").liveOrgIds(query)]);
+  const orgs = await query(`SELECT o.id FROM orgs o WHERE o.id = ANY(?::text[]) AND EXISTS (SELECT 1 FROM donors d WHERE d.org_id = o.id)${orgId ? " AND o.id = ?" : ""}`, [await require("../orgs/liveOrgs").liveOrgIds(query, { fresh: !!orgId }), ...(orgId ? [orgId] : [])]);
   let n = 0;
   for (const o of orgs) {
     const today = orgToday(await orgTz(o.id));   // ORG_TZ_SEAM_OK
-    const [stale] = await query(`SELECT 1 FROM donor_drift WHERE org_id = ? AND computed_for <> ? LIMIT 1`, [o.id, today]);
+    const [stale] = await query(require("../../shared/numbers/driftKeptSql").ANY_UNUSABLE, [o.id, today]);
     const [none] = await query(`SELECT 1 FROM donor_drift WHERE org_id = ? LIMIT 1`, [o.id]);
     if (!stale && none) continue;
     try { await computeDriftForDonors(o.id); n++; } catch (e) { console.error("[drift-store] nightly", o.id, e.message); }

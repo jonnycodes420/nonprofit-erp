@@ -31,6 +31,11 @@
 //   §5  (NIGHTLY-OFF) Home's answer is stored before it is sent; an answer
 //       stored late with a mark from before a write is not served once
 //       housekeeping has deleted the change rows below the org's floor
+//   §6  (FIX-140) a gift changed while Drift is being worked out: the late,
+//       older answer is saved and never used. Seven changes, each stopped
+//       between the gifts being read and the answer being saved, and each
+//       ending with the answer a fresh computation gives; and the nightly
+//       gift-summary check has the org's answers worked out again itself
 //
 // HOW IT WOULD GO RED: drop the gifts trigger and §3's direct write leaves
 // Drift listing someone who just gave; drop a table from the change triggers
@@ -38,6 +43,10 @@
 // (JSONB instead of TEXT reorders keys) breaks §1's byte equality. Against
 // main: §1's "stored" headers, the donor_drift rows, §2's bundle, §3's
 // recomputed rows and §4's check route are all absent, so all are red.
+// §6: read a kept answer without asking whether it saw the person's last gift
+// change and all seven go red; take pledge_id or notes out of DRIFT_ONLY
+// (server/db/ddl/builds/2026-12-20-speed6.js) and the column list goes red.
+// Let the refresh look only for another day's answers and the last two go red.
 //
 // Standard scratch stack (tests/README.md), booted with TEST_MODE=1.
 
@@ -46,6 +55,7 @@ const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, login, q, closeDb, civilPlusDays, waitFor, drainQueue } = require("./helpers");
 const { testNow } = require("./clock");
 const { settled: settledAnswer } = require("./lib/settledAnswer");
+const { keptDriftFollowsGifts } = require("./lib/fix140Checks");
 
 const ORG = "org_s2same";
 const ADMIN = "s2same-admin@example.org";
@@ -344,6 +354,8 @@ async function fireStripe(evtId, piId, cents, email, name) {
   ok("§5 an answer stored late, marked before a write, is not served once housekeeping has run",
     !!lateRun && !lateRun.seen.stored && peopleOf(lateRun.seen.body) === lateRun.before + 1,
     lateRun ? { before: lateRun.before, seen: peopleOf(lateRun.seen.body), stored: lateRun.seen.stored } : "housekeeping never ran clear in 4 tries");
+
+  await keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw });
 
   await forgetStore();
   await q(`DELETE FROM org_changes_floor WHERE org_key=$1`, [ORG]).catch(() => {});
