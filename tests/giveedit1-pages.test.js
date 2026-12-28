@@ -582,6 +582,24 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       await page.goto(`${APP}/app/events`, { waitUntil: "domcontentloaded" }); await theirs(w.id, { notes: "Theirs." }); await page.unroute(EV);
       await open(w.id);
       ok("§19 …beside a note somebody else saved since, never over it", (await noteIs(w.id, "Theirs.\n\nHers.")) === "Theirs.\n\nHers." && (await box.inputValue()) === "Theirs.\n\nHers.", { row: (await row(w.id)).notes, box: await box.inputValue() });
+      // The save lands but its answer never comes: what she typed after it goes on from that note, not under it. The page
+      // goes as a closed tab does, with nothing run on the way out.
+      const lost = async r => { if (r.request().method() !== "PUT") return r.continue(); await r.fetch(); return r.abort(); };
+      const gone = async () => { await page.goto("about:blank"); await page.unroute(EV); };
+      const l = await mk("lost"); await open(l.id); await page.route(EV, lost);
+      await box.fill("One."); await box.blur(); await page.getByTestId("ev-action-error").waitFor({ timeout: 5000 }).catch(() => {});
+      await box.click(); await page.keyboard.press("Control+End"); await page.keyboard.type(" Two."); await gone(); await open(l.id);
+      ok("§19 a save that landed with no answer, then more typed: the note is there once", (await noteIs(l.id, "One. Two.")) === "One. Two." && (await box.inputValue()) === "One. Two.", { row: (await row(l.id)).notes, box: await box.inputValue() });
+      // …and a colleague who cuts the note short isn't undone: with nothing known to have landed, both are kept.
+      await page.route(EV, refuse); await box.fill("One. Two. Three."); await box.blur(); await page.waitForTimeout(400); await gone();
+      await theirs(l.id, { notes: "One." }); await open(l.id);
+      ok("§19 …but a note somebody else cut short stays as they left it, with hers under it", (await noteIs(l.id, "One.\n\nOne. Two. Three.")) === "One.\n\nOne. Two. Three.", (await row(l.id)).notes);
+      // Words found saved when the event opens are not kept any longer, so they can't come back over a later rewrite.
+      const f = await mk("found"); await open(f.id); await page.route(EV, lost);
+      await box.fill("Mine."); await box.blur(); await noteIs(f.id, "Mine."); await page.waitForTimeout(400); await gone();
+      await open(f.id); await page.waitForTimeout(400); await gone();
+      await theirs(f.id, { notes: "Rewritten." }); await open(f.id); await page.waitForTimeout(800);
+      ok("§19 words already saved don't come back after somebody else rewrites the note", (await row(f.id)).notes === "Rewritten." && (await box.inputValue()) === "Rewritten.", { row: (await row(f.id)).notes, box: await box.inputValue() });
       // She takes her unsaved words out again: the box shows the note that is saved.
       const b = await mk("blank"); await open(b.id); await page.route(EV, refuse);
       await box.fill("Mine."); await box.blur(); await page.getByTestId("ev-action-error").waitFor({ timeout: 5000 }).catch(() => {});

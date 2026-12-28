@@ -12,19 +12,20 @@ const keyOf = id => `steward:draft:event-notes:${read("npe_org").id || ""}:${rea
 const forget = id => { try { localStorage.removeItem(keyOf(id)); } catch { /* storage off */ } };
 function keep(b) {
   if (b.now === b.known) return forget(b.id);
-  try { localStorage.setItem(keyOf(b.id), JSON.stringify({ at: Date.now(), was: b.known, mine: b.now })); } catch { /* storage off or full: the box still has them */ }
+  try { localStorage.setItem(keyOf(b.id), JSON.stringify({ at: Date.now(), was: b.known, mine: b.now, sent: b.sent })); } catch { /* storage off or full: the box still has them */ }
 }
 
 // What the box opens with. Somebody else's newer note is never written over by words she typed before it: both are kept.
-export function putBack({ at, was, mine }, saved) {
+// `sent` is every text whose save may have landed without an answer; if that is what is saved, hers simply goes on from it.
+export function putBack({ at, was, mine, sent = [] }, saved) {
   if (typeof mine !== "string" || Date.now() - at > DAYS * 864e5 || saved.includes(mine) && saved !== was) return saved;
-  return saved === was || !saved ? mine : `${saved}\n\n${mine}`;
+  return saved === was || !saved || sent.includes(saved) ? mine : `${saved}\n\n${mine}`;
 }
 
 // send(text) → the saved event; say(id, e) says a save failed, say(id, null) that nothing is left unsaved.
 export function notesBox(id, saved, { send, say }) {
   if (boxes.has(id)) return boxes.get(id);
-  const b = { id, known: saved, now: putBack(read(keyOf(id)), saved), newer: null, busy: false, again: false, screen: null };
+  const b = { id, known: saved, now: putBack(read(keyOf(id)), saved), newer: null, sent: [], busy: false, again: false, screen: null };
   const show = v => { b.now = v; if (b.screen) b.screen.show(v); };
 
   b.type = v => { show(v); keep(b); };
@@ -38,8 +39,9 @@ export function notesBox(id, saved, { send, say }) {
         b.again = false;
         const mine = b.now;
         if (mine === b.known) break;
+        b.sent.push(mine); keep(b);
         const event = await send(mine);
-        b.known = mine; b.newer = null;
+        b.known = mine; b.newer = null; b.sent = []; keep(b);
         if (b.screen) b.screen.saved(event);
       } while (b.again);
       if (b.now === b.known) say(id, null);
@@ -51,7 +53,7 @@ export function notesBox(id, saved, { send, say }) {
     if (b.now === b.known) { if (b.newer !== null) b.heard(b.newer); b.newer = null; forget(id); }
     if (!b.screen) boxes.delete(id);
   };
-  b.open = screen => { b.screen = screen; boxes.set(id, b); if (b.now !== b.known) b.save(); };
+  b.open = screen => { b.screen = screen; boxes.set(id, b); if (b.now === b.known) forget(id); else b.save(); };
   b.close = () => { b.screen = null; b.save(); };
   return b;
 }
