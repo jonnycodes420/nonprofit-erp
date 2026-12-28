@@ -41,6 +41,13 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   nobody in the household is asked for anything (`mayAsk.js`, the hold `check`), it is in no suggested ask, no at-stake
   figure and no usual gift, and it is not a gift the next question compares with. An edit to the amount asks and marks by
   the same rule. Gifts saved before this: `scripts/ops/honest16-mark-big-gifts.js` (dry run by default).
+- **One gift, one thank-you is one rule, found two ways (FIX-73, FIX-126, `shared/numbers/sameThanks.js`).** `HOLDS` is the one
+  text that judges whether a draft is a second copy. A read about one person or a few gifts finds the copies from the row in hand
+  (`HELD`). A read about a whole organization finds them in one pass: its statement opens with `WITH ${HELD_DRAFTS}`, the org's id
+  is its first value, and it asks `IS_HELD(t, g)`. Never use `HELD` for a whole organization: on old statistics it compares every
+  draft with every other. Never change who is held anywhere but in `HOLDS` or `LOOKALIKE`.
+- **A read over drafts gets each gift and person by id first and checks the org after (FIX-126, `thankBacklog.js` `GIFTS_OF`,
+  `OF_DRAFT`).** With both in one join, a database with no statistics yet reads the whole organization for every draft.
 - **The two questions, asked by one step on every door a person types a gift into (SAFE-6, `server/donors/giftAsks.js`).**
   Far larger than usual (above), then already on file (`giftOnFile.js`: a gift of theirs of the same amount within
   7 days, however it came in, and the question names where it came from: "A $20 gift from Stripe on Dec 18 already exists.

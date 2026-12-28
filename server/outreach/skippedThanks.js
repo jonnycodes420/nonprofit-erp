@@ -21,18 +21,19 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 const dayWords = d => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || "")); return m ? `${MON[+m[2] - 1]} ${+m[3]}, ${m[1]}` : ""; };
 
 // Skipped, not sent, and its gift still waiting: what Restore would put back in the list.
-// An open draft (of any date) with skipped_at reversed, so the two can never disagree about a draft.
-const SKIPPED = (t = "td", g = "g", d = "d") =>
-  `(${t}.skipped_at IS NOT NULL AND ${TB.OPEN_DRAFT(t, g, d).replace(`${t}.skipped_at IS NULL`, "TRUE")})`;
+// An open draft (of any date) with skipped_at reversed (TB.UNSENT is the rest of that rule), so the two can never disagree about a draft.
+// FIX-126: read for a whole organization, so the statement opens with `WITH ${TB.HELD_DRAFTS}`, its org id first.
+const SKIPPED = (t = "td", g = "g", d = "d") => `(${t}.skipped_at IS NOT NULL AND ${TB.UNSENT(t, g, d, TB.IS_HELD(t, g))})`;
 
 async function skippedList(query, orgId) {
   const rows = await query(
-    `SELECT td.id, td.donor_id, td.gift_id, td.skipped_at, td.skipped_by_name, d.name AS donor_name,
+    `WITH ${TB.HELD_DRAFTS}
+     SELECT td.id, td.donor_id, td.gift_id, td.skipped_at, td.skipped_by_name, d.name AS donor_name,
             g.amount::text AS amount, g.date::text AS gift_date
        FROM thank_you_drafts td
        ${TB.OF_DRAFT("td", "g", "d")}
       WHERE td.org_id = ? AND ${SKIPPED("td", "g", "d")}
-      ORDER BY td.skipped_at DESC LIMIT 200`, [orgId]);
+      ORDER BY td.skipped_at DESC LIMIT 200`, [orgId, orgId]);
   return rows.map(r => ({ id: r.id, donorId: r.donor_id, giftId: r.gift_id, donorName: r.donor_name,
     cents: storedCentsOr0(r.amount), giftDate: r.gift_date, skippedAt: r.skipped_at, by: r.skipped_by_name || null,
     sentence: `The ${usd(storedCentsOr0(r.amount))} thank-you to ${r.donor_name || "a donor"} for ${dayWords(r.gift_date)}.` }));
@@ -41,12 +42,13 @@ async function skippedList(query, orgId) {
 // Recent changes: the skips this person made, still skipped, with Undo.
 async function recentRows(query, orgId, userId) {
   const rows = await query(
-    `SELECT td.id, td.skipped_at, d.name AS donor_name, g.amount::text AS amount, g.date::text AS gift_date
+    `WITH ${TB.HELD_DRAFTS}
+     SELECT td.id, td.skipped_at, d.name AS donor_name, g.amount::text AS amount, g.date::text AS gift_date
        FROM thank_you_drafts td
        ${TB.OF_DRAFT("td", "g", "d")}
       WHERE td.org_id = ? AND td.skipped_by = ? AND td.skipped_at > NOW() - INTERVAL '${LIST_DAYS} days'
         AND ${SKIPPED("td", "g", "d")} AND COALESCE(td.sent_batch_id, '') NOT LIKE '${require("./beforeSteward").PREFIX}\\_%'   -- FIX-63: a Clear is one row of its own (beforeSteward.js); a Mark sent since undone keeps its own tag
-      ORDER BY td.skipped_at DESC LIMIT 20`, [orgId, userId]);
+      ORDER BY td.skipped_at DESC LIMIT 20`, [orgId, orgId, userId]);
   const cleared = await require("./beforeSteward").recentRows(query, orgId, userId);   // FIX-63 item 5: old thank-yous cleared, one row a Clear
   return cleared.concat(rows.map(r => ({
     id: "tys:" + r.id, kind: "thank_you_skipped", at: r.skipped_at,

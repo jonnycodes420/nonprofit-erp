@@ -30,6 +30,15 @@ on:
   # tree-check trusts this run and main deploys without running the battery again.
   merge_group:
     types: [checks_requested]
+  # FIX-129 · THE WHOLE BATTERY BY HAND, OR BY NIGHT. battery-nightly.yml starts it twice a night on main, each in its own
+  # shuffled order; the same number gives the same order again. It tests and nothing else: every deploy job asks for a push.
+  workflow_dispatch:
+    inputs:
+      shuffle:
+        description: 'A number: the suites are shared out and ordered by it (blank: the usual plan)'
+        default: ''
+
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Battery on its own, order {0}', inputs.shuffle || 'usual') || '' }}
 
 # CI-SPEED-1 · A NEW PUSH TO A PR CANCELS THAT PR'S STALE RUN. On 10 Nov asks-1
 # had four runs going at once, each spending six shards on a commit already
@@ -419,6 +428,7 @@ jobs:
       SHARD_LANES: "2"                                        # CI-SPEED-2: two suites at once on each shard's machine (the shard job's too)
       SUITE_LANE: ${{ needs.tree-check.outputs.lane }}        # LANES-1: full, or product:<name>
       LANE_BASE: ${{ needs.tree-check.outputs.lane_base }}
+      SHARD_SHUFFLE: ${{ github.event_name == 'workflow_dispatch' && inputs.shuffle || '' }}   # FIX-129: the nightly's order
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: "${{ needs.tree-check.outputs.product != '' && '0' || '1' }}" }   # a lane's plan reads the diff
@@ -440,7 +450,7 @@ jobs:
           # THEM with this run's seconds (a suite this run did not time keeps
           # its old number).
           if [ -f .generated/suite-timings.json ]; then cp .generated/suite-timings.json /tmp/plan/; fi
-          echo "Plan (lane \`$SUITE_LANE\`): $(node -e 'const p=require("/tmp/plan/plan.json");console.log(p.totals.map((t,i)=>`shard ${i+1} ${t}s/${p.shards[i].length}`).join(" · "), "· untimed:", p.untimed.length)')" >> "$GITHUB_STEP_SUMMARY"
+          echo "Plan (lane \`$SUITE_LANE\`${SHARD_SHUFFLE:+, order $SHARD_SHUFFLE}): $(node -e 'const p=require("/tmp/plan/plan.json");console.log(p.totals.map((t,i)=>`shard ${i+1} ${t}s/${p.shards[i].length}`).join(" · "), "· untimed:", p.untimed.length)')" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: shard-plan
@@ -488,6 +498,21 @@ jobs:
           POSTGRES_DB: steward_loadtest
         ports:
           - 5544:5432
+        options: >-
+          --health-cmd "pg_isready -U steward"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      # FIX-129 · the second lane's own Postgres. On one server a long write in one lane made the other lane's stored
+      # answers read as out of date (pg_snapshot_xmin counts every database on it), and suites went red for nothing.
+      postgres-lane2:
+        image: postgres:16
+        env:
+          POSTGRES_USER: steward
+          POSTGRES_PASSWORD: steward
+          POSTGRES_DB: steward_loadtest
+        ports:
+          - 5545:5432
         options: >-
           --health-cmd "pg_isready -U steward"
           --health-interval 5s
@@ -567,6 +592,7 @@ jobs:
       # LANES-1: on a product lane smoke-walk walks that product's screens (tests/lib/smokeProduct.js).
       SMOKE_PRODUCT: ${{ needs.tree-check.outputs.product }}
       SHARD_PGUSER: steward
+      SHARD_LANE_PGPORTS: "5544 5545"   # FIX-129: one Postgres a lane
       PGPASSWORD: steward
       # ── GTM-1a A · THE BROWSER LEGS RUN HERE NOW ─────────────────────────
       # They used to skip. `smoke-walk` opens every tab and every donor-profile
@@ -757,7 +783,8 @@ jobs:
   combine:
     name: test
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    # FIX-129: 10 for what this job always did, and 20 more for the late check (its last steps), which runs only when main moved.
+    timeout-minutes: 30
     needs: [tree-check, guards, semgrep, plan, shard, marketing]
     if: always() && needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true'
     # FLAKE-4: pull-requests: write is for the flaky list's PR comment, and nothing else.
@@ -928,6 +955,91 @@ jobs:
           name: suite-timings
           path: .generated/suite-timings.json
           retention-days: 30
+
+      # ── FIX-129 · DID MAIN MOVE WHILE THIS RAN? THEN THE LIMITS ARE CHECKED AGAIN BEFORE THE MERGE ──────────────
+      # This run tested the PR on main as it was when it began. On 27 Dec #940 landed while #934 ran: Donors was under its
+      # 520 KB in each and 520.4 in both, and main went red. scripts/ci/late-check.js says what runs again and why. It is
+      # in this job, not one of its own, because a new job waits in line for a machine. When main has not moved, the first
+      # step says so and the rest are skipped. LAST in the job: it puts today's main under the PR in this folder.
+      - name: Has main moved since this run began?
+        id: late
+        if: github.event_name == 'pull_request' && needs.tree-check.outputs.lane != 'marketing'
+        run: node scripts/ci/late-check.js start
+        env:
+          LATE_DIR: /tmp/late-check
+      - uses: actions/setup-node@v4
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        with:
+          node-version: "22"
+      - name: "Late check: node_modules cache key"
+        id: late-nm
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        run: echo "key=node-modules-${ImageOS:-ubuntu}-node$(node -p 'process.versions.node.split(".")[0]')-${{ hashFiles('package-lock.json', 'client/package-lock.json') }}" >> "$GITHUB_OUTPUT"
+      - name: "Late check: node_modules"
+        id: late-nm-cache
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            node_modules
+            client/node_modules
+          key: ${{ steps.late-nm.outputs.key }}
+      - name: "Late check: install deps (locked)"
+        if: steps.late.outputs.moved == 'true' && steps.late-nm-cache.outputs.cache-hit != 'true' && needs.tree-check.outputs.lane != 'marketing'
+        run: npm ci && npm ci --prefix client
+      - name: "Late check: Playwright cache keys"
+        id: late-pw
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        run: |
+          echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit-v2" >> "$GITHUB_OUTPUT"
+          echo "browsers=playwright-${ImageOS:-ubuntu}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
+      - name: "Late check: Playwright"
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .playwright
+            .playwright-browsers
+          key: ${{ steps.late-pw.outputs.browsers }}
+      - name: "Late check: Playwright's system packages"
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        uses: actions/cache/restore@v4
+        with:
+          path: .playwright-debs
+          key: ${{ steps.late-pw.outputs.debs }}
+          restore-keys: |
+            ${{ steps.late-pw.outputs.debs }}-
+            pw-debs-
+      - name: "Late check: Playwright, and a Postgres"
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        env:
+          PLAYWRIGHT_DIR: ${{ github.workspace }}/.playwright
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
+          PW_DEB_CACHE: ${{ github.workspace }}/.playwright-debs
+        # A container started here, not a service: a service would start on every run, moved or not.
+        run: |
+          docker run -d --name late-postgres -e POSTGRES_USER=steward -e POSTGRES_PASSWORD=steward -e POSTGRES_DB=steward_loadtest -p 5544:5432 postgres:16 >/dev/null
+          bash scripts/ci/install-playwright.sh 1.61.1
+          for i in $(seq 1 60); do docker exec late-postgres pg_isready -h localhost -U steward >/dev/null && break; [ "$i" = 60 ] && { echo "::error::the late check's Postgres did not start"; exit 1; }; sleep 1; done
+      - name: The whole product's limits again, on today's main
+        id: latecheck
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        env:
+          LATE_DIR: /tmp/late-check
+          PGPASSWORD: steward
+          SHARD_PGUSER: steward
+          PLAYWRIGHT_DIR: ${{ github.workspace }}/.playwright
+          PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
+          REQUIRE_BROWSER: "1"
+        run: node scripts/ci/late-check.js check
+      - name: A red late check is said on the PR
+        if: failure() && steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          [ -f /tmp/late-check/report.md ] || { echo "the late check left no report: the step above says why"; exit 0; }
+          gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file /tmp/late-check/report.md || echo "::warning::could not comment the late check on the PR"
 
   # ── CI-2 · MAIN'S TIMINGS ─────────────────────────────────────────────────
   # A PR's cache is visible only to that PR, and a squash of a green PR skips

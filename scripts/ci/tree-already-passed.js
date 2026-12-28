@@ -27,7 +27,8 @@
 //     PUSH_CLASS (change-lane.js's `class` for this push) says what changed; it
 //     is `full` when unset. The lane marker is read from the run's own jobs.
 //     A narrower lane is trusted only when main's run for the push's BEFORE commit
-//     passed (beforeGreen): it tested the change, not the commit under it.
+//     passed its tests (beforeGreen): it tested the change, not the commit under it.
+//     FIX-129: its tests, not its staging deploy and walk, which can still be going.
 //
 // It writes `tree`, `skip` and `trusted` to $GITHUB_OUTPUT, and one line to
 // $GITHUB_STEP_SUMMARY saying which run it trusted or why it did not.
@@ -39,11 +40,18 @@ const { covers, productLane } = require("./change-lane");
 // PR changed, on top of the commit it sat on. That commit must itself have passed on
 // main, or its untested code would ride to staging inside the marketing merge (two
 // merges close together: the first still running its battery, the second trusted).
-// `runs`: main's push runs of this workflow for the push's BEFORE commit. Green means
-// the newest of them completed with success.
-function beforeGreen(runs) {
-  const newest = (runs || []).slice().sort((a, b) => (b.run_number || 0) - (a.run_number || 0) || (b.run_attempt || 0) - (a.run_attempt || 0))[0];
-  return !!(newest && newest.status === "completed" && newest.conclusion === "success");
+// `runs`: main's push runs of this workflow for the push's BEFORE commit; `jobs`: the newest one's jobs. Green means the
+// newest run completed with success, or (FIX-129) is still going and its tests are already answered: its `test` job
+// passed, or the tree check skipped `test` because that tree had passed before. What is left of such a run is the staging
+// deploy and walk, which say nothing about the tests: a docs-only merge ran all eight shards at 8:09 PM on 27 Dec because
+// the commit under it, green since 8:06, was being walked until 8:20. A run that ended any other way is not trusted.
+const newestRun = runs => (runs || []).slice().sort((a, b) => (b.run_number || 0) - (a.run_number || 0) || (b.run_attempt || 0) - (a.run_attempt || 0))[0];
+function beforeGreen(runs, jobs) {
+  const newest = newestRun(runs);
+  if (!newest) return false;
+  if (newest.status === "completed") return newest.conclusion === "success";
+  const ended = (name, conclusion) => (jobs || []).some(j => j.name === name && j.status === "completed" && j.conclusion === conclusion);
+  return ended("test", "success") || (ended("tree-check", "success") && ended("test", "skipped"));
 }
 
 // The lane a successful run took, from its jobs: the battery's shards passed → full,
@@ -130,10 +138,14 @@ if (!repo || !token) runFull("no API credentials to check previous runs with");
       const before = process.env.BEFORE;
       let green = false;
       if (isSha(before) && !/^0+$/.test(before)) {
-        try { green = beforeGreen((await api(`/actions/workflows/${wf}/runs?head_sha=${before}&event=push&branch=main&per_page=20`)).workflow_runs); }
+        try {
+          const under = (await api(`/actions/workflows/${wf}/runs?head_sha=${before}&event=push&branch=main&per_page=20`)).workflow_runs;
+          const n = newestRun(under);
+          green = beforeGreen(under, n && n.status !== "completed" ? (await api(`/actions/runs/${n.id}/jobs?filter=latest&per_page=100`)).jobs : null);
+        }
         catch { green = false; }
       }
-      if (!green) { lanesSeen.push(`${run.id} (${lane} lane, but main's run for the commit before this push, ${String(before || "none").slice(0, 7)}, has not passed)`); continue; }
+      if (!green) { lanesSeen.push(`${run.id} (${lane} lane, but main's run for the commit before this push, ${String(before || "none").slice(0, 7)}, has not passed its tests)`); continue; }
     }
     out("skip", "true"); out("trusted", String(run.id));
     console.log(`Tree ${tree} already passed in run ${run.id} (${sha.slice(0, 12)}, ${run.head_branch}, ${lane} lane; this push is ${PUSH_CLASS}).`);

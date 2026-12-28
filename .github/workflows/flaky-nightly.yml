@@ -11,12 +11,18 @@
 # artifact, and one open issue, "Flaky suites (nightly)", which is edited each
 # night rather than added to. It deploys nothing and gates nothing.
 #
+# FIX-129: it also says what the two shuffled overnight batteries found (battery-nightly.yml), and runs again when they
+# end. Their retries are in the seven-day count too: they are ordinary ci.yml runs.
+#
 #   gh workflow run flaky-nightly.yml            (any time, once this is on main)
 name: Flaky nightly
 
 on:
   schedule:
     - cron: '30 9 * * *'   # 04:30 New York (EST), after the evening's builds
+  workflow_run:
+    workflows: [Battery nightly]
+    types: [completed]
   workflow_dispatch:
     inputs:
       min:
@@ -49,12 +55,16 @@ jobs:
             gh run download "$id" --repo "$GITHUB_REPOSITORY" -n flaky -D "/tmp/flaky-week/$id" >/dev/null 2>&1 || true
           done < /tmp/runs.txt
           echo "flaky.json files: $(find /tmp/flaky-week -name flaky.json | wc -l)"
+      - name: What the overnight batteries said (FIX-129)
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=nights&per_page=1" --jq '.artifacts[0].workflow_run.id // empty')
+          if [ -n "$id" ]; then gh run download "$id" --repo "$GITHUB_REPOSITORY" -n nights -D /tmp/nights || true; fi
       - name: Suites flaky ${{ env.MIN }}+ times in 7 days
         id: list
         run: |
-          node scripts/ci/flaky-week.js --in /tmp/flaky-week --min "$MIN" --days 7 --out /tmp/flaky-week.md
+          node scripts/ci/flaky-week.js --in /tmp/flaky-week --nights /tmp/nights/nights.json --min "$MIN" --days 7 --out /tmp/flaky-week.md
           cat /tmp/flaky-week.md >> "$GITHUB_STEP_SUMMARY"
-          if grep -q '^- `' /tmp/flaky-week.md; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+          if [ -f /tmp/nights/nights.json ] || grep -q '^- `' /tmp/flaky-week.md; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/upload-artifact@v4
         with:
           name: flaky-week
