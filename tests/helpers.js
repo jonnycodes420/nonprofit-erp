@@ -278,13 +278,15 @@ async function mailTypesOnForDonor(donorId) {
 // its own timer before the first request (tests/lib/inProcessServer.js says why).
 async function untilReady({ base = process.env.BASE || BASE, tries = 1200 } = {}) {
   const { noServerSideIdleClose } = require("./lib/inProcessServer");
+  let last = "it never answered";
   for (let i = 0; i < tries; i++) {   // 100 ms apart: two minutes, counted, not read off the clock
     noServerSideIdleClose(base);
     const r = await fetch(base + "/ready").then(x => x.json()).catch(() => null);
+    if (r) last = JSON.stringify(r);
     if (r && r.ready) return true;
     await new Promise(res => setTimeout(res, 100));
   }
-  throw new Error("the server never became ready at " + base);
+  throw new Error(`the server never became ready at ${base}: ${last}`);   // /ready names what it waits for
 }
 
 const drainQueue = (opts) => drainQueueWith(q, opts);

@@ -231,9 +231,23 @@ const fullPass = tok => api("POST", "/scores/recompute", tok);
   // §4 TEN QUICK GIFTS ──────────────────────────────────────────────────────
   const tenBefore = await scoresOf(ids.slice(200, 210));
   m = await mark();
-  for (let i = 0; i < 10; i++) await api("POST", `/donors/${ids[200 + i]}/gifts`, T, { amount: 40 + i, date: today, type: "one-time" });
+  const [{ t: tenFrom }] = await q(`SELECT NOW() AS t`);
+  // "Quick" is the queue's 3 s wait, and on a busy runner ten gifts took longer than that and were rightly four jobs. So the
+  // wait itself is read from the first job's own row, and then the job is held (as the 20 opens' above) until all ten are in.
+  let first = null;
+  for (let i = 0; i < 10; i++) {
+    await api("POST", `/donors/${ids[200 + i]}/gifts`, T, { amount: 40 + i, date: today, type: "one-time" });
+    for (let n = 0; !first && n < 100; n++) {
+      [first] = await q(`SELECT ROUND(EXTRACT(EPOCH FROM run_after - created_at) * 1000)::int AS ms FROM job_queue
+                          WHERE org_id=$1 AND name='handler:scores' AND created_at >= $2 ORDER BY created_at LIMIT 1`, [ORG, tenFrom]);
+      if (!first) await new Promise(r => setTimeout(r, 20));
+    }
+    await due("NOW() + INTERVAL '10 minutes'");
+  }
+  await due("NOW()");
   await settle();
   const ten = await since(m);
+  ok("a gift's recompute waits 3 s for the next gift", first && first.ms >= 3000, first);
   row("ten quick gifts (ten people)", ten);
   ok("ten quick gifts queue at most two recomputes", ten.jobs <= 2, ten);
   ok("ten quick gifts write at most 5 rows each", ten.written <= 50, ten);
