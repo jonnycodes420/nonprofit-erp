@@ -148,7 +148,7 @@ function sentenceMoney(v) {
 // The org as the year arithmetic needs it: its timezone and the fiscal start
 // month it chose (vocabulary_json), which orgTz alone does not carry.
 async function orgForYears(orgId) {
-  const [row] = await query("SELECT vocabulary_json FROM orgs WHERE id=?", [orgId]);
+  const [row] = await require("../orgs/orgFacts").rows(orgId, ["orgs"], "SELECT vocabulary_json FROM orgs WHERE id=?", [orgId]);
   return { ...(await orgTz(orgId)), vocabulary_json: row ? row.vocabulary_json : null };
 }
 

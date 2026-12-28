@@ -1261,15 +1261,15 @@ async function settledElsewhere(orgId, rows) {
     if (now) { out.set(a.id, { card: c, patch: { state: "discarded", by: "Misread amount" }, state: "discarded", line: MR.SET_ASIDE(AT_.usd, c.cents, now) }); continue; }
     if (c.kind === "money" && c.moneyKind === "gift") {
       const g = await giftFor(a, c);
-      // The tap's own gift passes through the after-change step before its
-      // card is marked: that one is this line's own yes, with its Undo.
+      // The tap's own gift can pass through the after-change step before its card is marked: that is this line's own yes, with its Undo.
       const own = g && g.idempotency_key === `voice:${a.request_id}:${c.id}`;
       if (g) out.set(a.id, { card: c, patch: { state: "saved", giftId: g.id, ...(own ? {} : { by: "Recorded elsewhere" }) }, undoable: own,
         line: own ? `Recorded the ${AT_.usd(c.cents)} gift.` : `Already recorded: the ${AT_.usd(c.cents)} gift on ${day(g.date)}.` });
     } else if (c.kind === "money" && c.moneyKind === "pledge") {
-      const [p] = await query(`SELECT id FROM pledges WHERE org_id=? AND donor_id=? AND ROUND(amount*100)=? AND created_at >= ?::timestamptz - interval '2 days' ORDER BY created_at LIMIT 1`,
-        [orgId, c.donorId, c.cents, a.created_at]);
-      if (p) out.set(a.id, { card: c, patch: { state: "saved", pledgeId: p.id, by: "Recorded elsewhere" }, line: `Already recorded: the ${AT_.usd(c.cents)} pledge.` });
+      const [p] = await query(`SELECT id, idempotency_key, EXISTS (SELECT 1 FROM atlas_card_decisions k WHERE k.org_id=pledges.org_id AND k.memo_id=? AND k.card_id=? AND k.decision='yes') AS tapped
+                                 FROM pledges WHERE org_id=? AND donor_id=? AND ROUND(amount*100)=? AND created_at >= ?::timestamptz - interval '2 days' ORDER BY created_at LIMIT 1`, [a.request_id, c.id, orgId, c.donorId, c.cents, a.created_at]);
+      const own = !!p && p.tapped && p.idempotency_key === `voice:${a.request_id}:${c.id}`;   // FIX-96: her tap's own pledge (her yes is on file, so a key somebody sent is not enough)
+      if (p) out.set(a.id, { card: c, patch: { state: "saved", pledgeId: p.id, ...(own ? {} : { by: "Recorded elsewhere" }) }, undoable: own, line: `${own ? "Recorded" : "Already recorded:"} the ${AT_.usd(c.cents)} pledge.` });
     } else if (c.kind === "thanks") {
       const giftCard = cards.find(x => x.id === c.afterCard);
       const g = giftCard ? await giftFor(a, giftCard) : null;
@@ -1482,7 +1482,7 @@ app.get("/atlas/notes", requireAuth, wrap(async (req, res) => {
   else if (place === "communications") { where += " AND place='communications'"; }
   else if (place === "home") { where += " AND waits=true AND state='waiting'"; }
   else { where += " AND place=?"; params.push(place); if (pid) { where += " AND place_id=?"; params.push(pid); } }
-  const rows = await query(`SELECT * FROM atlas_actions WHERE ${where} AND (seen_at IS NULL OR (waits=true AND state='waiting')) ORDER BY created_at DESC LIMIT 20`, params);
+  const rows = await require("../server/core/personHas").read("atlas.actions", orgId, place === "person" ? pid : null, () => query(`SELECT * FROM atlas_actions WHERE ${where} AND (seen_at IS NULL OR (waits=true AND state='waiting')) ORDER BY created_at DESC LIMIT 20`, params));
   const settled = await settledElsewhere(orgId, rows);
   const shown = rows.map(r => asSettled(r, settled.get(r.id)))
     // Home lists only what waits; a page keeps a settled line it has not shown yet.

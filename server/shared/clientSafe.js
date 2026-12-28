@@ -18,7 +18,7 @@ const CS = () => import("../../shared/clientSafe.js");
 
 /** { on, clientIds: Set, clientEmails: Set } for one org. One query when off. */
 async function privacyFor(orgId) {
-  const [org] = await D.query("SELECT client_privacy FROM orgs WHERE id=?", [orgId]);
+  const [org] = await require("../orgs/orgFacts").rows(orgId, ["orgs"], "SELECT client_privacy FROM orgs WHERE id=?", [orgId], D.query);
   if (!org || org.client_privacy !== true) return { on: false, clientIds: new Set(), clientEmails: new Set() };
   const rows = await D.query("SELECT id, email FROM donors WHERE org_id=? AND is_client IS TRUE", [orgId]);
   return {

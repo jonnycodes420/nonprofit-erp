@@ -287,7 +287,7 @@ async function reportByGroup(orgId, p) {
   const pRows = query(
     `SELECT ${cfg.name} AS name, MIN(x.id) AS key_id, COUNT(DISTINCT x.id)::int AS key_ids, COALESCE(SUM(${cfg.amount || "g.amount"}),0) AS total,
             COUNT(*) FILTER (WHERE ${NUMBERS.giftCount.COUNTED("g")})::int AS gift_count, ${NUMBERS.money.GIVERS("g", "d")}::int AS unique_donors
-     FROM gifts g JOIN donors d ON d.id = g.donor_id ${cfg.join}
+     FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id ${cfg.join}   -- FIX-96: this organization's people, not everybody's
      WHERE ${where} GROUP BY 1 ORDER BY total DESC`, params);
   // REPORTS-4: a row opens its gifts when one id names it: a fund or a page
   // (or none of them), or a campaign by its id. A campaign known only by an

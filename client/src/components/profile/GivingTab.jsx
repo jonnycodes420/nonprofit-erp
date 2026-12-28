@@ -166,12 +166,12 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                   </div>
                   <div data-testid="dp-sequences" style={{...cell,borderTop:"1px solid "+T.bg3,borderLeft:"1px solid "+T.bg3}}>
                     <span style={head}>Sequence</span>
-                    {seqToast?<span style={{fontSize:13,color:T.ink}}>{seqToast}</span>:<span style={{fontSize:13,color:T.ink3}}>{sequences.length?"Not enrolled from here yet":"No sequences running"}</span>}
-                    {isTeam&&!isReadOnly&&sequences.length>0&&!seqOpen&&<button type="button" data-testid="dp-sequence-enroll" style={link} onClick={()=>{setSeqOpen(true);setSeqId("");}}>Enroll</button>}
+                    {seqToast?<span style={{fontSize:13,color:T.ink}}>{seqToast}</span>:<span style={{fontSize:13,color:T.ink3}}>{sequences===false?"The sequences didn't load. Reload the page to see them.":!sequences?"Loading sequences…":sequences.length?"Not enrolled from here yet":"No sequences running"}</span>}
+                    {isTeam&&!isReadOnly&&sequences?.length>0&&!seqOpen&&<button type="button" data-testid="dp-sequence-enroll" style={link} onClick={()=>{setSeqOpen(true);setSeqId("");}}>Enroll</button>}
                     {seqOpen&&<div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
                       <select aria-label="Sequence" value={seqId} onChange={e=>setSeqId(e.target.value)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 10px",color:T.ink,fontSize:12,outline:"none",cursor:"pointer",flex:1,minWidth:0}}>
                         <option value="">Select sequence…</option>
-                        {sequences.map(sq=><option key={sq.id} value={sq.id}>{sq.name}</option>)}
+                        {(sequences||[]).map(sq=><option key={sq.id} value={sq.id}>{sq.name}</option>)}
                       </select>
                       <button disabled={!seqId||seqLoading} onClick={async()=>{
                         if(!seqId)return;setSeqLoading(true);
@@ -304,7 +304,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               </div>
               <div style={{display:"flex",gap:8,alignItems:"center"}}>
                 <button onClick={exportGiftsCSV} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 12px",color:T.ink3,fontSize:12,cursor:"pointer"}}>↓ CSV</button>
-                {receiptsEnabled&&(
+                {receiptsEnabled===true&&(
                   <button onClick={()=>setShowYearEnd(v=>!v)} disabled={isReadOnly} aria-pressed={showYearEnd} title={isReadOnly?"Reactivate your subscription to make changes.":undefined}
                     style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 12px",color:T.ink3,fontSize:12,fontWeight:600,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1,...activeMark(showYearEnd,"bottom")}}>
                     Year-end statement
@@ -315,13 +315,13 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               </div>
             </div>
 
-            {!receiptsEnabled&&isAdmin&&(
+            {receiptsEnabled===false&&isAdmin&&(
               <div style={{background:T.gold100,border:"1px solid "+T.gold300,borderRadius:10,padding:"10px 14px",fontSize:12,color:T.brassText}}>
                 Tax receipts aren't set up yet. Add your organization's legal info in Settings to send IRS-compliant receipts for gifts of $250+.
               </div>
             )}
 
-            {showYearEnd&&receiptsEnabled&&<YearEndPanel rc={rc} donor={donor} household={household} isReadOnly={isReadOnly}/>}
+            {showYearEnd&&receiptsEnabled===true&&<YearEndPanel rc={rc} donor={donor} household={household} isReadOnly={isReadOnly}/>}
 
             {/* PLEDGES-2: a recurring plan staff record for an offline commitment, labelled apart from a card plan */}
             <OfflinePlans donorId={donor.id} isReadOnly={isReadOnly} giftsFull={giftsFull}/>
@@ -475,7 +475,8 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                 {/* Attribution FIX — a pledge attributes at pledge time (capital
                     campaigns are mostly pledges). Payments against it inherit the
                     campaign; the campaign shows this as "pledged" until paid. */}
-                {campaigns.length>0&&(
+                {!campaigns&&<div style={{fontSize:12,color:T.ink3,marginBottom:8}}>{campaigns===false?"The campaigns didn't load. Reload the page to see them.":"Loading campaigns…"}</div>}
+                {campaigns?.length>0&&(
                   <select value={pledgeForm.campaignId} onChange={e=>setPledgeForm(p=>({...p,campaignId:e.target.value}))}
                     style={{width:"100%",boxSizing:"border-box",background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none",marginBottom:8,cursor:"pointer"}}>
                     <option value="">No campaign (general pledge)</option>

@@ -804,7 +804,7 @@ async function groupById(orgId, id) {
   return shapeGroup(r);
 }
 async function listGroups(orgId) {
-  const rows = await query("SELECT * FROM audiences WHERE org_id=? AND kind IS NOT NULL ORDER BY LOWER(name)", [orgId]);
+  const rows = await require("../orgs/orgFacts").rows(orgId, ["audiences"], "SELECT * FROM audiences WHERE org_id=? AND kind IS NOT NULL ORDER BY LOWER(name)", [orgId]);
   return rows.map(shapeGroup);
 }
 

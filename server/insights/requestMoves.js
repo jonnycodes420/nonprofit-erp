@@ -19,7 +19,7 @@ async function withAsks(query, orgId, rows, today) {
   return rows.map(r => ({ ...r, ask: I.oneAsk(from.get(r.donorId)) }));
 }
 
-const goneFor = (query, orgId, kind, asOf) => query(`SELECT DISTINCT ON (item_key) item_key, state, until::text AS until FROM insight_outcomes WHERE org_id=? AND kind=? ORDER BY item_key, created_at DESC`, [orgId, kind])
+const goneFor = (query, orgId, kind, asOf) => require("../orgs/orgFacts").rows(orgId, ["insight_outcomes"], `SELECT DISTINCT ON (item_key) item_key, state, until::text AS until FROM insight_outcomes WHERE org_id=? AND kind=? ORDER BY item_key, created_at DESC`, [orgId, kind], query)
   .then(rows => new Set(rows.filter(o => o.state !== "snoozed" || (o.until && o.until > asOf)).map(o => o.item_key)));
 
 // donorId -> { kind, title, item, why } as nextMoveFor gives one, for the ids with a move of either kind today.
@@ -28,7 +28,10 @@ async function requestMoves(query, orgId, ids, asOf, { drift = null, events = nu
   const want = [...new Set((ids || []).filter(Boolean))], out = new Map();
   if (!want.length) return out;
   const I = require("./insights"), driftFor = drift ? null : require("../boot/share").ctx.computeDriftForDonors;
-  const guests = () => events || require("../../shared/numbers/events").eventFigures(query, orgId, { guests: want, from: addDays(asOf, -I.CAME_DAYS), to: asOf, asOf });
+  // FIX-96: the list is found by the person or by their household, so somebody in a household is always asked about
+  const HAS = require("../core/personHas");
+  const noEvents = !events && await HAS.none("programs.guests", orgId, want) && !((await HAS.row(orgId, want[0])) || {}).household_id;
+  const guests = () => noEvents ? [] : events || require("../../shared/numbers/events").eventFigures(query, orgId, { guests: want, from: addDays(asOf, -I.CAME_DAYS), to: asOf, asOf });
   const [map, evs, goneDrift, goneCame] = await Promise.all([drift || (driftFor ? driftFor(orgId, { donorIds: want, store: false }).then(r => r.map) : new Map()), guests(), goneFor(query, orgId, "drift", asOf), goneFor(query, orgId, "came_no_gift", asOf)]);
   const rows = await withAsks(query, orgId, want.map(id => map.get(id)).filter(a => a && a.state === "drifting" && !a.handled), asOf);
   let deck = { tabs: ["keep", "grow"].map(key => ({ key, moves: [], count: 0, cents: 0 })), open: "keep" };
