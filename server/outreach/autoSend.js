@@ -386,7 +386,7 @@ function nudgeJourneys(orgId) {
     // RACE-1: the nudge takes the sweep's own lock, so it never runs beside a
     // sweep of the same org (it was the second writer in FLAKE-2's lost step).
     try {
-      await require("../../db").withAdvisoryLock(`journey-sweep:${orgId}`,
+      await require("../db/query").withPinnedLock(`journey-sweep:${orgId}`,   // FIX-149
         async () => {
           const today = orgToday(await orgTz(orgId));             // ORG_TZ_SEAM_OK
           await fieldDates.runFieldDates(orgId, today);           // FIX-116: a date saved, imported or put back by an undo

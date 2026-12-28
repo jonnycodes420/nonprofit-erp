@@ -11,8 +11,8 @@ To undo: Replicas 1 and `WEB_REPLICAS=1` (or remove it).
 
 **When it says "Give the worker more room"** (the oldest job waited over 10 minutes three nights in a row):
 1. Railway, service `steward-worker`, Settings, Resources: raise the vCPU and memory one step (from the current size to the next one up).
-2. Variables: `WORKER_CONCURRENCY=6` (default 4). Leave `JOB_ORG_CAP` at 2.
+2. Leave `WORKER_CONCURRENCY` at 4, or remove it. The worker has 5 connections and always keeps one free, so a higher number does nothing. Don't raise `DB_POOL_MAX`: see the connection budget in ARCHITECTURE.md. Leave `JOB_ORG_CAP` at 2.
 3. Check after the next night: "Oldest waiting job" on the card is under 10 minutes (600 s).
-To undo: the previous size and remove `WORKER_CONCURRENCY`.
+To undo: the previous size.
 
 Both cost money on Railway's bill; that is why they wait for the card.

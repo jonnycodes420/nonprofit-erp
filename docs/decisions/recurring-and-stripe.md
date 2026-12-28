@@ -38,8 +38,13 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   frequency, card. Pause, resume, cancel and fund are staff-direct. Staff never touch card data. (BUILD-57)
 - **Keep staff cancel free of the `checkWriteAccess` gate.** A donor asking to stop is never blocked, and a
   cancel cannot take money. (BUILD-57)
-- **Send every staff-side recurring change through `sendRecurringDonorEmail`, which checks no suppression
-  flag.** Test that it cannot be suppressed, not only that it fires. (BUILD-57)
+- **Send every staff-side change to a gift somebody already has through `sendRecurringDonorEmail`, which checks no
+  suppression flag.** A pause, a cancel, a fund, a lower amount and a new card reach everybody. Test that it cannot be
+  suppressed, not only that it fires (`tests/fix125-no-ask.test.js` §9). (BUILD-57)
+- **A proposal for more money is an ask, and every mark stops it.** New, or takes more in a year than today
+  (`proposalAsks`, `server/shared/askRule.js`): it goes as `recurring_proposal`, is refused before it is saved, and the
+  reminder asks again. The reconnect note (`reconnect`) is an ask too: its list, its send and `sendOne` all ask
+  `askRefusals`. A proposal still follows the "Monthly gift changed" switch; a reconnect note goes on her press. (FIX-159)
 - **Write `recurring_change_log` at every mutation site and decide the churn split at write time.** A delete
   while past_due/recovering is involuntary. A delete from active/paused is voluntary. The deleted-webhook
   skips rows already canceled. (BUILD-57)

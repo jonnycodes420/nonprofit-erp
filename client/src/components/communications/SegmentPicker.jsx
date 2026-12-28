@@ -33,8 +33,13 @@ const SEG_MODES  = [
 ];
 
 
-export function segLabel(raw) {
-  const mode = raw?.mode || "all";
+// FIX-154: a report's mailing draft was saved as { mode: "group", audienceId }. It is that group, as the send reads it
+// (server/boot/helpers-4.js resolveSegmentSpecInner).
+export const asGroup = raw => (raw && raw.mode === "group" && raw.audienceId ? { ...raw, mode: "audience" } : { ...(raw || {}) });
+
+export function segLabel(raw0) {
+  const raw = asGroup(raw0);
+  const mode = raw.mode || "all";
   return {
     all:         "All donors with email",
     everyone:    "Everyone with an email address",
@@ -49,7 +54,7 @@ export function segLabel(raw) {
     byTier:  `Giving levels: ${(raw?.tiers || []).map(tierName).join(", ") || "none"}`,
     manual:  `${(raw?.donorIds || []).length} manually selected`,
     audience: raw?.audienceName ? `The group ${raw.audienceName}` : "One group",
-  }[mode] || "All donors with email";
+  }[mode] || "Nobody yet";   // FIX-154: a kind this doesn't know is nobody, as the send reads it (filterBySegment)
 }
 
 // FIX-26 / EDITOR-1: who the segment holds and this send will not reach is
