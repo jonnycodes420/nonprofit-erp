@@ -132,6 +132,8 @@ jobs:
           else echo "::warning::No night before to read; a budget over tonight fails."; fi
 
       - name: Twenty users, seven minutes
+        env:
+          SIGN_INS: ${{ runner.temp }}/load-sign-ins.json   # this run's throwaway sign-ins, for the forty below; never uploaded
         run: node scripts/load/ten-orgs.js run
 
       # FIX-96: after the twenty, never instead of them, and still run when they went over.
@@ -139,6 +141,7 @@ jobs:
         if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
         env:
           OUT: load/load-summary-40.json
+          SIGN_INS: ${{ runner.temp }}/load-sign-ins.json
         run: node scripts/load/ten-orgs.js forty
 
       # IMPORT-14: round 2's 100,000-row file imports into an org holding the 25,000-row file's people, to the cent,

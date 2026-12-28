@@ -214,6 +214,10 @@ async function signIn(o) {
   return j.token;
 }
 
+function keptSignIns() {
+  try { return JSON.parse(fs.readFileSync(process.env.SIGN_INS, "utf8")); } catch { return []; }
+}
+
 async function run({ forty = false } = {}) {
   // FIX-96: forty people at once, for three minutes, after the twenty-user run and never instead of it. Its own env names,
   // so a USERS or DURATION set for the twenty-user run never changes it.
@@ -250,7 +254,9 @@ async function run({ forty = false } = {}) {
   const health0 = await (await fetch(`${BASE}/health`)).json();
   // One sign-in per org, shared by its users: the real sign-in limiter allows
   // 20 an IP in 15 minutes, and every simulated user signs in from loopback.
-  const signedIn = new Map();
+  // FIX-96: the forty-person run comes minutes after the twenty's and uses its sign-ins (SIGN_INS, a file outside the uploaded
+  // folder): ten more would use up the limiter's twenty and refuse the import check that follows.
+  const signedIn = new Map(forty ? keptSignIns() : []);
   const tokens = [];
   // SCALE-3: ONLY_ORG=org_ten10 puts every user on one org (the brief's "the
   // largest org with 20 users"); unset, users spread two to an org as before.
@@ -261,6 +267,7 @@ async function run({ forty = false } = {}) {
     if (!signedIn.has(o.id)) signedIn.set(o.id, await signIn(o));
     tokens.push({ tok: signedIn.get(o.id), o });
   }
+  if (!forty && process.env.SIGN_INS) fs.writeFileSync(process.env.SIGN_INS, JSON.stringify([...signedIn]), { mode: 0o600 });
   const today = new Date().toISOString().slice(0, 10);
   // SPEED-4: the morning's first visit, before the clock starts. On prod the
   // nightly pass (storedReports.nightly) leaves each stored report ready for

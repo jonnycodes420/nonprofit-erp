@@ -37,3 +37,6 @@ requests (a removed permission still answers); a check kept from one open to the
 assigned to them, though a household changing hands changes it and the read didn't name households. It is read live for them now,
 `orgFacts.js` refuses to keep any read narrowed to who is assigned, and the test opens a donor's page as somebody like that
 (red before: `/threads` answered 500 on every page).
+
+The first run on GitHub was fast enough and still red: the forty's ten sign-ins used up the limiter's twenty, so the 100,000-row
+import after it was refused. The forty now uses the twenty's sign-ins. No limit moved.
