@@ -5,7 +5,13 @@
 // gifts went to no fund. Now each sends the difference from what it last read, and the server keeps the rest as it is.
 
 // The same value whatever order its keys are in (the database keeps its own order).
-const plain = v => Array.isArray(v) ? v.map(plain) : v && typeof v === "object" ? Object.keys(v).sort().reduce((o, k) => (v[k] === undefined ? o : { ...o, [k]: plain(v[k]) }), {}) : v === undefined ? null : v;
+function plain(v) {
+  if (Array.isArray(v)) return v.map(plain);
+  if (v && typeof v === "object") {
+    return Object.keys(v).sort().reduce((o, k) => (v[k] === undefined ? o : { ...o, [k]: plain(v[k]) }), {});
+  }
+  return v === undefined ? null : v;
+}
 export const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
 
 export const onlyChanged = (was, now, eq = same) => Object.fromEntries(Object.entries(now || {}).filter(([k, v]) => !eq((was || {})[k], v)));
