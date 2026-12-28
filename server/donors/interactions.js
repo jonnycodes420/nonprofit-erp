@@ -603,12 +603,12 @@ app.post("/interactions/:id/attachments", requireAuth, checkWriteAccess, wrap(as
 app.get("/donors/:id/attachments", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   if (!(await orgOwns("donors", req.params.id, orgId))) return res.status(404).json({ error: "Donor not found" });
-  const rows = await query(
+  const rows = await require("../core/personHas").read("core.attachments", orgId, req.params.id, () => query(
     `SELECT a.*, i.type AS interaction_type, i.date AS interaction_date
        FROM interaction_attachments a
        JOIN interactions i ON i.id = a.interaction_id AND i.org_id = a.org_id
       WHERE a.org_id=? AND a.donor_id=? AND a.deleted_at IS NULL
-      ORDER BY a.created_at DESC`, [orgId, req.params.id]);
+      ORDER BY a.created_at DESC`, [orgId, req.params.id]));
   const attachments = rows.map(r => ixAttachmentRow(r, orgId));
   const n = attachments.length;
   res.json({ attachments,

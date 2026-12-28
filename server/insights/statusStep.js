@@ -12,15 +12,15 @@ const fmt = d => DS.dollars(Math.round(Number(d || 0) * 100));
 async function nextAction(query, orgId, d, today, status, glanceLast, { viewerMaySee = false, result = null, ...late } = {}) {
   // FIX-85: nobody is told to write to, thank or ask someone deceased or do not contact; the card beside this line says why.
   if (d.deceased === true || d.do_not_contact === true) return null;
-  const [steps, [sub], [score], [unthanked]] = await Promise.all([
+  const [steps, [sub], score, [unthanked]] = await Promise.all([
     // EDIT-2: the next step is the one rule (server/tasks/nextStep.js), the
     // soonest open step due today or later, else the most overdue, the same
     // step Major gifts, the Top 100 and Home show.
     require("../tasks/nextStep").nextStepsFor(query, orgId, [d.id], today),
     // FIX-85: a plan recorded by staff is a monthly gift running too (recurringPlans.js); its giver was told to be asked back
     query(`SELECT 1 AS y FROM ${require("../../shared/numbers/recurringPlans").PLANS("?")} p WHERE p.org_id = ? AND p.donor_id = ? AND p.running LIMIT 1`, [today, today, orgId, d.id]),
-    query(`SELECT generosity FROM donor_scores WHERE org_id = ? AND donor_id = ?`, [orgId, d.id]),
-    require("../../shared/numbers/stewardStart").stewardStartFor(query, orgId).then(since => query(`SELECT 1 AS y FROM thank_you_drafts t ${require("../../shared/numbers/thankBacklog").OF_DRAFT("t", "g", "td")} WHERE t.org_id = ? AND t.donor_id = ? AND ${require("../../shared/numbers/thankBacklog").READY("t", "g", "td")} LIMIT 1`, [orgId, d.id, since])).catch(() => []),   // FIX-63: a ready draft, the one rule
+    require("../core/personHas").scores(orgId, d.id),
+    require("../../shared/numbers/stewardStart").stewardStartFor(query, orgId).then(since => require("../core/personHas").read("outreach.drafts", orgId, d.id, () => query(`SELECT 1 AS y FROM thank_you_drafts t ${require("../../shared/numbers/thankBacklog").OF_DRAFT("t", "g", "td")} WHERE t.org_id = ? AND t.donor_id = ? AND ${require("../../shared/numbers/thankBacklog").READY("t", "g", "td")} LIMIT 1`, [orgId, d.id, since]))).catch(() => []),   // FIX-63: a ready draft, the one rule
   ]);
   const lc = status.row ? status.row.lifecycle : null;
   const [{ n: giftCount }] = await query(`SELECT COUNT(*)::int AS n FROM gifts g WHERE g.org_id = ? AND g.donor_id = ? AND ${require("../../shared/numbers/giftCount").KEPT("g")}`, [orgId, d.id]);
@@ -39,8 +39,8 @@ async function nextAction(query, orgId, d, today, status, glanceLast, { viewerMa
     dueWords = open.due ? ((await import("../../shared/displayDate.js")).displayDate(open.due) || open.due) : null;
     const NA = await import("../../shared/nextStepAgree.js");
     const PS = await import("../../shared/proposalShape.js");
-    const [{ n: openProps }] = await query(`SELECT COUNT(*)::int AS n FROM opportunities WHERE org_id = ? AND donor_id = ? AND proposal_stage = ANY(?::text[])`,
-      [orgId, d.id, PS.OPEN_STAGE_KEYS]);
+    const [{ n: openProps }] = await require("../core/personHas").read("programs.proposals", orgId, d.id, () => query(`SELECT COUNT(*)::int AS n FROM opportunities WHERE org_id = ? AND donor_id = ? AND proposal_stage = ANY(?::text[])`,
+      [orgId, d.id, PS.OPEN_STAGE_KEYS]), () => [{ n: 0 }]);
     agreed = NA.stepAgainstProposals(open.label, openProps);
   }
   if (thread) {

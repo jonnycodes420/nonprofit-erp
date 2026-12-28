@@ -30,7 +30,7 @@ async function maySee(userId, orgId) {
   if (!(await teamMaySee(orgId))) return false;
   // The team switch opens it to staff who can open the CRM at all; a live,
   // active member of this org (canSee above already read the row for admins).
-  const [u] = await query(`SELECT org_id, role, deactivated_at FROM users WHERE id = ?`, [userId]);
+  const u = await require("../auth/whoAsks").whoAsks(userId);
   if (!u || u.deactivated_at) return false;
   if (String(u.org_id) !== String(orgId)) return !!(await require("../auth/access").liveRoleIn(userId, orgId));
   return u.role !== "volunteer_coordinator";

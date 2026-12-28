@@ -440,9 +440,9 @@ module.exports = [
     params: { from: "date:required", to: "date:required", donor: "id", opportunity: "id" },
     // VOL-3 item 4: hours count once their day has come; a range past today stops at today.
     sentence: (p, dd) => `Every volunteer shift dated ${dd(p.from)} to ${dd(p.to)}${p.donor ? " by this person" : ""}${p.opportunity ? " for this opportunity" : ""}, with the hours recorded on it. ${require("../../shared/numbers/served").SERVED_SENTENCE}`,
+    has: p => p.donor && ["programs.shifts", p.donor],
     sql: async (orgId, p) => {
-      const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]);
-      const today = orgTime.orgToday({ timezone: o && o.timezone });
+      const today = await require("../donors/donorStatus").todayFor(orgId);
       return {
         sql: `SELECT v.id, 'shift' AS type, v.person_id AS donor_id, d.name, v.date,
                      ROUND(v.hours::numeric, 2) AS amount, COALESCE(o.name, NULLIF(v.role, '')) AS detail

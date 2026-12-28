@@ -51,9 +51,8 @@ async function donorGlance(query, orgId, donorId) {
     FS.figureValue(orgId, src("donor-lifetime"), {}),
   ]);
   // NUMBERS-2: the imported total, its source and the last day it covers.
-  const [imp] = await query(
-    `SELECT imported_total::text AS t, imported_through, imported_source, imported_on FROM donors
-      WHERE org_id = ? AND id = ? AND imported_total IS NOT NULL`, [orgId, donorId]);
+  const own = await require("../core/personHas").row(orgId, donorId);
+  const imp = own && own.imported_total != null ? { ...own, t: String(own.imported_total) } : null;
   const out = Object.fromEntries(figs);
   const lifetimeCents = lifetime.totalRows ? lifetime.cents : null;
   Object.assign(out.average, {

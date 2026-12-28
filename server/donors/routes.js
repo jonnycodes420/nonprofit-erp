@@ -467,12 +467,12 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
   // "Gives $50 monthly through PayPal" when the provider named it; "Looks like
   // $50 monthly through PayPal" while it is still Steward's own reading.
   try {
-    const rec = await query(
+    const rec = await require("../core/personHas").read("money.sourcePlans", req.user.orgId, d.id, () => query(
       `SELECT r.amount_cents, r.interval, r.confidence, r.provider, r.expected_next, r.confirmed_at, s.display_name
          FROM giving_recurring r
          JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
         WHERE r.org_id=? AND r.donor_id=? AND r.status <> 'ended' AND s.status <> 'disconnected'
-        ORDER BY r.amount_cents DESC LIMIT 1`, [req.user.orgId, d.id]);
+        ORDER BY r.amount_cents DESC LIMIT 1`, [req.user.orgId, d.id]));
     if (rec.length) {
       const { recurringPhrase } = await givingSourcesMod();
       const r = rec[0];
@@ -543,34 +543,34 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
   const RAIL_FACTS = ["rhythm", "recurring", "recurring", "thank-yous", "events", "meetings", "journey steps", "volunteering", "connected", "contact"];
   const [rhy, subs, srcRec, unthanked, events, meetingsAhead, steps, vh, origins, suppressed] = await Promise.all([
     query(`SELECT rhythm, expected_next FROM donor_rhythm WHERE org_id = ? AND donor_id = ?`, [orgId, id]),
-    query(`SELECT id, amount, interval, status, ${require("../../shared/numbers/orgTime").orgDayTextSql("current_period_end", "recurring_subscriptions.org_id")} AS next_charge
+    require("../core/personHas").read("money.plans", orgId, id, () => query(`SELECT id, amount, interval, status, ${require("../../shared/numbers/orgTime").orgDayTextSql("current_period_end", "recurring_subscriptions.org_id")} AS next_charge
              FROM recurring_subscriptions
             WHERE org_id = ? AND donor_id = ? AND status IN ('active','past_due','recovering','recovered','paused')
-            ORDER BY (status IN ('past_due','recovering')) DESC, amount DESC LIMIT 1`, [orgId, id]),
-    query(`SELECT r.id, r.amount_cents, r.interval, r.expected_next, r.status, s.provider, s.display_name
+            ORDER BY (status IN ('past_due','recovering')) DESC, amount DESC LIMIT 1`, [orgId, id])),
+    require("../core/personHas").read("money.sourcePlans", orgId, id, () => query(`SELECT r.id, r.amount_cents, r.interval, r.expected_next, r.status, s.provider, s.display_name
              FROM giving_recurring r JOIN giving_sources s ON s.id = r.source_id AND s.org_id = r.org_id
             WHERE r.org_id = ? AND r.donor_id = ? AND r.status <> 'ended' AND s.status <> 'disconnected'
-            ORDER BY r.amount_cents DESC LIMIT 1`, [orgId, id]),
+            ORDER BY r.amount_cents DESC LIMIT 1`, [orgId, id])),
     since ? query(`SELECT g.id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS amount, g.date   -- MONEY-2 item 3: thanked for what is left after refunds
                      FROM gifts g
                     WHERE g.org_id = ? AND g.donor_id = ? AND COALESCE(g.is_sample,false) = false
                       AND g.date >= ? AND ${require("../../shared/numbers/thanks").AWAITING("g")}   -- FLOWS-11/14: the one rule (a gift refunded in full waits for no thanks)
                       AND ${require("../../shared/numbers/scheduled").DUE("g")}   -- IMPORT-11: a gift dated after today waits for no thanks until its day
                     ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [orgId, id, since]) : [],
-    query(`SELECT e.id, e.name, LEFT(e.date::text, 10) AS date FROM event_attendees ea JOIN events e ON e.id = ea.event_id AND e.org_id = ea.org_id
+    require("../core/personHas").read("programs.guests", orgId, id, () => query(`SELECT e.id, e.name, LEFT(e.date::text, 10) AS date FROM event_attendees ea JOIN events e ON e.id = ea.event_id AND e.org_id = ea.org_id
             WHERE ea.donor_id = ? AND ea.org_id = ? AND LEFT(e.date::text, 10) >= ?
               AND COALESCE(ea.status, '') NOT IN ('cancelled','canceled','declined')
               AND e.date_unknown IS NOT TRUE   -- IMPORT-4: an imported event whose day the file never gave is past, not coming up
               AND e.archived_at IS NULL        -- FLOWS-4 (W-1109-Volunteers-06X): an archived event is not coming up
-            ORDER BY e.date ASC LIMIT 6`, [id, orgId, today]),
+            ORDER BY e.date ASC LIMIT 6`, [id, orgId, today])),
     railMeetings.meetingsWith(orgId, id, { held: false, limit: 50 }),
-    query(`SELECT st.id, st.label, st.due_date, p.template_name
+    require("../core/personHas").read("programs.journeys", orgId, id, () => query(`SELECT st.id, st.label, st.due_date, p.template_name
              FROM cultivation_plan_steps st JOIN cultivation_plans p ON p.id = st.plan_id AND p.org_id = st.org_id
             WHERE st.org_id = ? AND p.donor_id = ? AND p.status = 'active' AND st.status IN ('open','pending')
               AND st.due_date >= ? AND st.due_date <= ?
-            ORDER BY st.due_date ASC LIMIT 6`, [orgId, id, today, horizon]),
-    query(`SELECT COALESCE(SUM(hours), 0)::float AS h, TO_CHAR(MAX(date::date), 'YYYY-MM-DD') AS last
-             FROM volunteer_shifts WHERE org_id = ? AND person_id = ? AND ${require("../../shared/numbers/served").SERVED(null, today)}`, [orgId, id]),
+            ORDER BY st.due_date ASC LIMIT 6`, [orgId, id, today, horizon])),
+    require("../core/personHas").read("programs.shifts", orgId, id, () => query(`SELECT COALESCE(SUM(hours), 0)::float AS h, TO_CHAR(MAX(date::date), 'YYYY-MM-DD') AS last
+             FROM volunteer_shifts WHERE org_id = ? AND person_id = ? AND ${require("../../shared/numbers/served").SERVED(null, today)}`, [orgId, id]), () => [{ h: 0, last: null }]),
     query(`SELECT CASE WHEN g.giving_page_id IS NOT NULL THEN 'page'
                        WHEN g.giving_source_id IS NOT NULL THEN 'source'
                        WHEN g.stripe_payment_id IS NOT NULL THEN 'stripe'

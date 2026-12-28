@@ -12,7 +12,7 @@ register("pledge.made", async ({ q, orgId, ...w }) => {
       FROM pledges p WHERE p.org_id = ? AND p.is_shell IS NOT TRUE ${end.sql}`, [orgId, ...end.args]);
   return rows.map(p => ({ personId: p.donor_id, sourceId: p.id, date: p.date, at: p.created_at, facts: { what: "made", cents: toCents(p.amount), date: p.date, dueDate: civil(p.due_date) },
     by: String(p.created_by || "").startsWith("system:") ? null : p.created_by_name, importId: p.import_id, ref: { kind: "pledge", id: p.id, donorId: p.donor_id } }));
-});
+}, { has: ["money.pledges"] });
 
 // A card declined: each failed charge of a monthly plan Stripe told us of, and an online gift that was not taken.
 register("recurring.failed", async ({ q, orgId, ...w }) => {
@@ -30,7 +30,7 @@ register("recurring.failed", async ({ q, orgId, ...w }) => {
     ...plans.map(v => ({ personId: v.donor_id, sourceId: v.id, date: v.date, at: v.created_at, facts: { cents: toCents(v.amount), date: v.date, monthly: true, planId: v.subscription_id || null }, ref: open(v.plan, v.donor_id) })),
     ...tries.map(s => ({ personId: s.donor_id, sourceId: s.id, date: s.date, at: s.declined_at, facts: { cents: toCents(s.amount), date: s.date, monthly: !!s.declined_plan_id, planId: s.declined_plan_id || null }, ref: open(s.declined_plan_id, s.donor_id, s.listed ? s.id : null) })),
   ];
-});
+}, { has: ["money.failedCharges", "money.unfinished"] });
 
 // FIX-64 item 5: a pledge an imported gift kept points at that gift (fulfilled_gift_id). It lets go when the gift goes.
 require("../core/giftsGone").register({
@@ -39,3 +39,13 @@ require("../core/giftsGone").register({
   letGo: (x, orgId, ids) => x("UPDATE pledges SET fulfilled_gift_id=NULL, updated_at=NOW() WHERE org_id=$1 AND fulfilled_gift_id = ANY($2::text[])", [orgId, ids]),
   afterGone: (x, orgId, ids) => require("./afterUndo").recalcPledges(x, orgId, ids),   // FIX-71
 });
+
+// FIX-96: what a donor's page asks first: has this person any row here at all (server/core/personHas.js). The organization and
+// the person, nothing narrower, so a row is never missed.
+const HAS = require("../core/personHas");
+HAS.register("money.pledges", "pledges", ["donor_id"]);
+HAS.register("money.plans", "recurring_subscriptions", ["donor_id"]);
+HAS.register("money.sourcePlans", "giving_recurring", ["donor_id"]);
+HAS.register("money.fundraisers", "peer_fundraisers", ["person_id"]);
+HAS.register("money.failedCharges", "payment_recovery_events", ["donor_id"]);
+HAS.register("money.unfinished", "gift_starts", ["donor_id"]);
