@@ -28,7 +28,12 @@ const GIVE_SITES = new Set(["paypal.me", "donorbox.org", "givebutter.com", "gofu
   "justgiving.com", "givelively.org", "networkforgood.com", "networkforgood.org", "mightycause.com", "venmo.com", "cash.app", "donate.stripe.com", "buy.stripe.com", "pledge.to", "donorperfect.net", "bloomerang.co",
   "qgiv.com", "kindful.com", "lglforms.com", "etapestry.com", "givesmart.com", "betterworld.org", "givecloud.co", "funraise.org", "fundraiseup.com", "donately.com", "harnessgiving.org", "pushpay.com", "tithe.ly",
   "salsalabs.org"]);
-const onGiveSite = host => /^(?:give|giving|donate|donations?)[.]/i.test(host) || host.toLowerCase().split(".").some((x, i, all) => GIVE_SITES.has(all.slice(i).join(".")));
+// A listed site has three parts at most, so only the end of the name is read, however long a made-up one is.
+const onGiveSite = host => {
+  if (host.length > 253) return false;   // no real address is longer
+  const parts = host.toLowerCase().split(".").slice(-3);
+  return /^(?:give|giving|donate|donations?)[.]/i.test(host) || parts.some((x, i) => GIVE_SITES.has(parts.slice(i).join(".")));
+};
 const PAYPAL_GIVE = /^[/](?:ncp[/]payment|fundraiser|paypalme|donate)(?=[/?#]|$)|[?&]hosted_button_id=/i;
 const OWN_HOST = /(?:^|[.])stewardapp[.]dev$|[.]up[.]railway[.]app$|^localhost$/i;   // a giving form framed on her own site: /embed
 const GIVE_FIELD = /\{\{\s*give_link\s*\}\}/i;
@@ -76,6 +81,7 @@ const ASKING = [
   /\basking the people who have given\b/,
   /\b(?:would|will|can|could|won't) you (?:please )?(?:support|stand with|sponsor|fund|join us in (?:supporting|funding))\b/,
   new RegExp(`\\b(?:would|will|can|could|won't) you (?:please |consider )?help\\b(?!.*\\b${HANDS}\\b)`),
+  /\b(?:will|would|can|could) (?:you|we) (?:please )?cover (?:the (?:rest|remaining|other half|difference|gap|costs?)|what is left|what's left)\b/,
   /\byou (?:to |can |could |will )?help (?:us|me|them|x) (?:to )?(?:reach|meet|hit|raise|match|close the gap|fund|finish|cover|beat)\b/,
   /\bcloser to (?:my|our|the) goal\b|\b(?:let's|can|will|please) (?:\w+ ){0,2}reach (?:our|the|this|my) goal\b/,
   /\b(?:halfway|half way|\d+ ?%|percent|almost|nearly|close) (?:of the way )?(?:to|toward|towards|at) (?:our|the|my|a) (?:[\w$,.-]+ ){0,3}goal\b(?! of (?!\$|raising|x))/,

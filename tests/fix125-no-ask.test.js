@@ -90,14 +90,14 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     "Half the cost is already covered, will you help with the rest?", "Half the cost is covered and we need to raise the rest by June.", "The first $2,000 is covered, but we are still $3,000 short.",
     "The materials are paid for, but we need funds for the crew.", "Two of the three buses are funded, so please help us fund the last one.", "The roof is paid for, will you help us with the boiler?",
     "Our summer is funded, and every dollar now goes to the fall.", "Lunch is covered, so please help us buy the books.", "$50 pays for a week of lunches, and only half are covered, so we need you.",
-    "The van is already covered. Can you help with fuel?", "Give yourself the joy of giving $50.", "Help us plan for next year with a gift.", "The first half is covered, but we need $5,000 more.", "The match is funded, so your gift is doubled."];
+    "The van is already covered. Can you help with fuel?", "Give yourself the joy of giving $50.", "Help us plan for next year with a gift.", "The first half is covered, but we need $5,000 more.", "The match is funded, so your gift is doubled.", "Half is covered. Will you cover the rest?"];
   const NOT = ["You give every month", "We are asking for volunteers", "Any gift you bring to the toy drive", "Thank you for your gift", "There is no ask on the night", "No ask in this one",
     "Thank you for giving.", "Your gift of $50 arrived on Tuesday.", "Can you give an hour on Saturday?", "Give us a call if you need a ride.", "The people who count on us came back.",
     "We raised $4,000 at the spring fair.", "Thank you for every month you gave.", "You chose to give your time here.", "We are not asking for money.", "Give thanks with us on Thursday.",
     "Would you like to volunteer in May?", "Please bring a coat to the coat drive.", "The gift shop opens at noon.", "Nothing is needed from you.",
     // the review's: news that read as an ask
     "Help us welcome our new director.", "Please help us welcome our new director.", "Every dollar you gave last year went to students.", "Every dollar was spent on the students.",
-    "Your donation is tax-deductible to the extent allowed by law.", "$4,000 pays for the summer program, and it is covered.", "Help us plan: take the survey.", "Please help yourself to a program.",
+    "Your donation is tax-deductible to the extent allowed by law.", "Can you cover the front desk on Friday?", "$4,000 pays for the summer program, and it is covered.", "Help us plan: take the survey.", "Please help yourself to a program.",
     "Give yourself a break this summer.", "We are raising the curtain on a new season.", "We are raising chickens this year.", "Because of your support, 40 kids went to camp.", "Your support made this possible.",
     "We couldn't have done it without you.", "Thank you for becoming a monthly donor.", "Join the reading circle on Tuesday.", "Invest in yourself this winter.", "Your support means the world to us.", "Watch what your gift makes possible.",
     // a thank-you has nowhere to answer No in a journey
@@ -133,7 +133,7 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   const labelMissed = ASK_LABELS.filter(l => button(l) !== true), labelWrong = OTHER_LABELS.filter(l => button(l) !== false);
   ok(`§1 all ${ASK_LABELS.length} asking buttons read as an ask, whatever they link to, and none of the ${OTHER_LABELS.length} others does`, !labelMissed.length && !labelWrong.length, { labelMissed, labelWrong });
   const t0 = performance.now();
-  for (const body of ["<".repeat(200000), "<!--".repeat(50000), "<script".repeat(30000), "href=\"".repeat(30000), "a.".repeat(100000), "would you ".repeat(20000)]) asks({ body });
+  for (const body of ["<".repeat(200000), "<!--".repeat(50000), "<script".repeat(30000), "href=\"".repeat(30000), "a.".repeat(100000), "would you ".repeat(20000), `<a href="https://${"a.".repeat(50000)}x">hi</a>`]) asks({ body });
   ok("§1 a huge or broken body is read in a moment, not on the server's time", performance.now() - t0 < 3000, `${Math.round(performance.now() - t0)} ms`);
   ok("§1 and what is after a comment nobody closed is still read", asks({ body: "<p>News</p><!-- <p><a href='https://saltmarsh.example/donate'>x</a></p>" }) === true && asks({ body: "<p>News</p><!-- <a href='https://saltmarsh.example/donate'>x</a> -->" }) === false);
   ok("§1 a hidden block and a hidden paragraph don't count", asks({ blocks: frame({ ...GIVE, hidden: true }, { type: "box", hidden: true, children: [GIVE] },
