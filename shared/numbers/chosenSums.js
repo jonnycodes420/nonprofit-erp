@@ -18,7 +18,7 @@ const backlogShown = (backlog, gone) => (!backlog || !(gone || []).length ? back
 const lifetimeAfterCents = (sumCents, goes) => (goes || []).reduce((n, g) => n - g.removeCents, sumCents);
 // FIX-88: what recurring plans past due are behind, on Recurring giving's own roster rows: the one payment each is late with.
 // FIX-151: a plan of somebody in the Trash is listed there and is in no total.
-const pastDuePlans = subs => (subs || []).filter(s => s.displayStatus === "past_due" && !s.inTrash);
+const pastDuePlans = subs => (subs || []).filter(s => s.displayStatus === "past_due" && !s.inTrash && !s.trashLive);
 const pastDueCents = subs => pastDuePlans(subs).reduce((n, s) => n + Math.round(Number(s.amount || 0) * 100), 0);
 
 module.exports = { draftCentsList, savedCents, sittingCents, draftsCents, backlogShown, lifetimeAfterCents, pastDuePlans, pastDueCents };

@@ -249,14 +249,18 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
   // the donor once, says where they were, and brings nobody back. RED ON MAIN: the note says "at their request", and a
   // person set to Never is written to, because the send gate reads only people on file.
   await q("UPDATE orgs SET emails_enabled = true WHERE id = $1", [ORG]); await require("./helpers").mailTypesOn(ORG, "everyone");
-  for (const [k, never] of [["tell", false], ["never", true]]) {
+  await settle(5200);   // the server remembers an organization's mail switch for 5 seconds (routes/email.js ORG_MAIL_GATE_TTL_MS)
+  // What the confirm says before the press (canTell), what the answer says after it and what went are one rule, for every reason
+  // not to write: set to Never, deceased, a dead address, or somebody on file at the same address set to Never.
+  await person("d151_partner", "Partner on file", "shared151@fix93.test"); await q("UPDATE donors SET auto_email_never = true WHERE id = 'd151_partner'");
+  for (const [k, never, set] of [["tell", false, ""], ["never", true, ", auto_email_never = true"], ["dead", true, ", deceased = true"], ["bounced", true, ", email_unreachable = true"], ["shared", true, ""]]) {
     await person(`d151_${k}`, `Trash ${k}`, `${k}151@fix93.test`); await plan(`rs151_${k}`, `d151_${k}`, `sub_151${k}`, `cus_151${k}`);
-    await q("UPDATE donors SET deleted_at = NOW(), auto_email_never = $2 WHERE id = $1", [`d151_${k}`, never]);
+    await q("UPDATE donors SET deleted_at = NOW()" + set + " WHERE id = $1", [`d151_${k}`]);
     const row = ((await api("GET", "/recurring/roster", tok)).body.subs || []).find(s => s.id === `rs151_${k}`) || {};   // what the confirm says before the press
     const c = await api("POST", `/recurring/subs/rs151_${k}/cancel`, tok, {}); await settle(400);
     const [p] = await q("SELECT s.status, d.deleted_at FROM recurring_subscriptions s JOIN donors d ON d.id = s.donor_id WHERE s.id = $1", [`rs151_${k}`]);
     const sent = mail.filter(b => b.includes(`${k}151@fix93.test`)), note = await linesOf(`d151_${k}`);
-    ok(`FIX-151 a plan canceled for somebody in the Trash ${never ? "set to Never writes to nobody" : "tells them once"}, and leaves them there`,
+    ok(`FIX-151 a plan canceled for somebody in the Trash (${k}) ${never ? "writes to nobody" : "tells them once"}, says so before and after, and leaves them there`,
       c.status === 200 && row.trashLive === true && row.canTell === !never && p.status === "canceled" && !!p.deleted_at && c.body.donorNotified === !never && sent.length === (never ? 0 : 1) && (never || /is canceled/.test(sent[0]))
         && note === "Canceled their $15/month recurring gift while they were in the Trash", { c: c.body, canTell: row.canTell, p, sent: sent.length, note });
   }

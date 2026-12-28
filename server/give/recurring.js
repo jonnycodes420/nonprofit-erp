@@ -187,7 +187,7 @@ const monthlyEq = (amount, interval) => {
 async function staffOwnedSub(req, res) {
   const rows = await query(
     `SELECT rs.*, d.name AS donor_name, d.email AS donor_email,
-            (d.deleted_at IS NOT NULL) AS in_trash, d.auto_email_never
+            (d.deleted_at IS NOT NULL) AS in_trash, (d.erased_at IS NOT NULL) AS erased, d.auto_email_never, d.deceased, d.email_unreachable, d.is_sample
        FROM recurring_subscriptions rs
        JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id
       WHERE rs.id = ? AND rs.org_id = ?`,
@@ -225,7 +225,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
               rs.failure_count, rs.first_failed_at, rs.last_failed_at, rs.dunning_step,
               rs.paused_at, rs.resume_at, rs.canceled_at, rs.recovered_at,
               rs.created_at, rs.current_period_end, rs.stripe_subscription_id, rs.card_brand, rs.card_last4,
-              ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.email")} AS donor_email, (d.deleted_at IS NOT NULL) AS in_trash, (d.erased_at IS NOT NULL) AS erased, d.auto_email_never, d.deceased,
+              ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.email")} AS donor_email, (d.deleted_at IS NOT NULL) AS in_trash, (d.erased_at IS NOT NULL) AS erased, d.auto_email_never, d.deceased, d.email_unreachable, d.is_sample,
               f.name AS fund_name,
               COALESCE(g.total, 0) AS total_given, COALESCE(g.cnt, 0)::int AS linked_gift_count
          FROM recurring_subscriptions rs
@@ -253,7 +253,11 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
   for (const p of proposals) if (p.subscription_id) pendingBySub[p.subscription_id] = p;
   const CL = require("./cardLine");   // HONEST-4 item 4: the card, and who last updated it
   const cardUpd = await CL.latestUpdates(query, orgId, orgTime.orgTzSql("payment_recovery_events.org_id"));
-  const reaches = subs.some(s => s.in_trash) && await SEND_PLAN.goesToEveryone(query, orgId, "recurring_change");   // FIX-151: what Cancel says for somebody in the Trash
+  // FIX-151: what Cancel says beforehand for somebody in the Trash or erased: their own marks, then the two gates the send itself asks.
+  const OR = require("../donors/offlineRoster"), told = new Set();
+  await Promise.all(subs.filter(s => s.status !== "canceled" && OR.offFile(s) && OR.mayTell(s)).map(async s => {
+    if ((await donorMailDecision("recurring_change", s.donor_email, orgId, { donorId: s.donor_id })).send && await SEND_PLAN.wouldGo({ orgId, kind: "recurring_change", to: s.donor_email })) told.add(s.id);
+  }));
   const rows = subs.map(s => {
     const pending = pendingBySub[s.id] || null;
     // Display precedence: canceled > past due > paused > pending donor
@@ -275,8 +279,8 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
       failureCount: s.failure_count, lastFailedAt: s.last_failed_at, dunningStep: s.dunning_step,
       pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at,
       pendingProposal: pending ? { id: pending.id, kind: pending.kind, expiresAt: pending.expires_at, resendCount: pending.resend_count } : null,
-      cardLine: CL.cardLineOf(s, s.stripe_subscription_id ? cardUpd[s.stripe_subscription_id] : null), ...require("../donors/offlineRoster").trashNote(s.in_trash, s.donor_name, { canCharge: !["canceled", "cancelled"].includes(s.status), paused: s.status === "paused", erased: s.erased }),
-      ...(s.in_trash ? { canTell: reaches && !!s.donor_email && s.auto_email_never !== true && s.deceased !== true } : {}),
+      cardLine: CL.cardLineOf(s, s.stripe_subscription_id ? cardUpd[s.stripe_subscription_id] : null), ...OR.trashNote(s.in_trash, s.donor_name, { canCharge: !["canceled", "cancelled"].includes(s.status), paused: s.status === "paused", erased: s.erased }),
+      ...(OR.offFile(s) ? { canTell: told.has(s.id), deceased: s.deceased === true } : {}),
     };
   });
   const invitations = proposals.filter(p => !p.subscription_id).map(p => ({
@@ -701,9 +705,9 @@ app.post("/recurring/subs/:subId/cancel", requireAuth, wrap(async (req, res) => 
     await logRecurringChange(org.id, sub.id, sub.donor_id, "canceled_voluntary",
       { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "staff", actorName });
     await noteRecurringAction(org.id, sub.donor_id,
-      `Canceled their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift ${sub.in_trash ? "while they were in the Trash" : "at their request"}`, actorName);
-    // FIX-151: the send gate reads only people on file, so a person in the Trash who was set to Never is held here.
-    const donorNotified = !(sub.in_trash && sub.auto_email_never) && await sendRecurringDonorEmail(org, { email: sub.donor_email, name: sub.donor_name },
+      `Canceled their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift ${sub.erased ? "after they were erased" : sub.in_trash ? "while they were in the Trash" : "at their request"}`, actorName);
+    const OR = require("../donors/offlineRoster"), donorNotified = !(OR.offFile(sub) && !OR.mayTell(sub)) &&   // FIX-151: as the confirm said
+      await sendRecurringDonorEmail(org, { email: sub.donor_email, name: sub.donor_name },
       "Your recurring gift is canceled",
       `${displayNameCase(org.name)} has canceled your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift. You won't be charged again. Thank you for everything you've given.`);
     res.json({ ok: true, status: "canceled", donorNotified });

@@ -170,6 +170,17 @@ const addDays = require("../shared/numbers/orgTime").addDays;
   await q(`UPDATE donors SET erased_at=NOW(), name='Erased person', email=NULL WHERE id=$1`, [row151]);
   const er = await seen();
   ok("§2 FIX-151 an erased person's plan can still be stopped, and names nobody", er.row && er.row.donorName === "Anonymous gift" && !er.row.donorId && er.row.canRestore === false && !/Ottoline/.test(JSON.stringify(er.row)) && er.row.trashNote === "This person was erased, but the plan is still running and the card can be charged. Cancel the plan.", er.row);
+  // Erasing doesn't put anybody in the Trash, so the plan is told by "erased" and never by where the person is.
+  await q(`UPDATE donors SET deleted_at=NULL WHERE id=$1`, [row151]);
+  const ef = await seen(), saidErased = await AT.run(null, { get: async p => { const r = await api("GET", p, tok); return { status: r.status, body: r.body }; } });
+  ok("§2 FIX-151 erased while on file reads the same: the note, cancel only, nobody emailed", ef.row && ef.row.trashNote === er.row.trashNote && ef.row.trashLive === true && ef.row.canRestore === false && ef.row.canTell === false && !ef.row.inTrash, ef.row);
+  ok("§2 FIX-151 ...and the headline, the list and Atlas say it, in no total and never as a sample record",
+    [er, ef].every(x => x.h.sentence === "1 plan running, $20 a month by card. 1 more is running for somebody who was erased, not counted." && /1 running for somebody who was erased/.test(x.ros.listSentence) && !/sample|Trash,/.test(x.ros.listSentence) && x.mov.mrr === 20 && x.watching === 1)
+      && /1 recurring plan is still running for somebody who was erased/.test(saidErased.line) && !/past due, as each/.test(saidErased.line), [er.h.sentence, ef.h.sentence, ef.ros.listSentence, saidErased.line]);
+  await q(`UPDATE donors SET erased_at=NULL, deleted_at=NOW(), is_sample=true WHERE id=$1`, [row151]);
+  const sm = await seen();
+  ok("§2 FIX-151 a sample record in the Trash is nobody whose card can be charged", !sm.row && !/Trash,/.test(sm.h.sentence), [sm.row, sm.h.sentence]);
+  await q(`UPDATE donors SET is_sample=false WHERE id=$1`, [row151]);
   await q(`UPDATE donors SET erased_at=NULL, deleted_at=NULL, name='Ottoline Farquharson' WHERE id=$1`, [row151]);
   const b151 = await seen();
   ok("§2 FIX-151 restored, it is counted again with no note", b151.row && !b151.row.trashNote && b151.row.counted && b151.watching === 2 && b151.h.plans === 2, b151.h.sentence);

@@ -31,9 +31,11 @@ async function run(st, { get }) {
   if (!all) return { line: "I couldn't read Recurring giving just now, so I won't guess. Its Past due filter lists any plan that needs attention." };
   const { storedCentsOr0 } = require("../money/cents");
   const cents = s => storedCentsOr0(s.amount);
-  // FIX-151: a card plan still running for somebody in the Trash is in no count here, and is something wrong: it is said first.
-  const subs = all.filter(s => !s.inTrash), left = all.filter(s => s.trashLive && s.displayStatus !== "paused").length;
-  const trash = left ? `${left} recurring ${left === 1 ? "plan is" : "plans are"} still running for ${left === 1 ? "somebody" : "people"} in the Trash, and the card can be charged. Recurring giving lists ${left === 1 ? "it" : "them"}, to restore the person or cancel the plan. ` : "";
+  // FIX-151: a card plan still running for somebody in the Trash, or erased, is in no count here, and is something wrong: it is said first.
+  const subs = all.filter(s => !s.inTrash && !s.trashLive), off = all.filter(s => s.trashLive && s.displayStatus !== "paused");
+  const gone = off.filter(s => s.erased).length, left = off.length - gone;
+  const still = (n, one, many, step) => n ? `${n} recurring ${n === 1 ? "plan is" : "plans are"} still running for ${n === 1 ? one : many}, and the card can be charged. Recurring giving lists ${n === 1 ? "it" : "them"}, to ${step}. ` : "";
+  const trash = still(left, "somebody in the Trash", "people in the Trash", "restore the person or cancel the plan") + still(gone, "somebody who was erased", "people who were erased", "cancel the plan");
   const due = subs.filter(s => s.displayStatus === "past_due").sort((a, b) => cents(b) - cents(a));
   const waiting = subs.filter(s => s.displayStatus === "waiting");
   const running = subs.filter(s => !["canceled", "cancelled"].includes(s.displayStatus)).length;

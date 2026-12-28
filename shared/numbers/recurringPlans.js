@@ -66,10 +66,13 @@ const plansWord = n => `${n} ${n === 1 ? "plan" : "plans"}`;
 // where every row is a card plan, and not PLANS.
 const CANCELED = (p = "p") => `${p}.status IN ('canceled','cancelled')`;
 const CAN_CHARGE = (p = "p", { cardTable = false } = {}) => `(${cardTable ? "" : `${p}.source = 'card' AND `}${p}.status IN (${q([...CHARGING, ...PAST_DUE, "paused"])}))`;
-const LISTED = (p = "p", d = "d", opts = {}) => `(${d}.deleted_at IS NULL OR ${CANCELED(p)} OR ${CAN_CHARGE(p, opts)})`;
+const LISTED = (p = "p", d = "d", opts = {}) => `(${d}.deleted_at IS NULL OR ${CANCELED(p)} OR (${CAN_CHARGE(p, opts)} AND ${d}.is_sample IS NOT TRUE))`;
 // SQL: the plan's person is one the totals count (the same rule as recurringHeadline).
 const FOR_SOMEBODY_ON_FILE = (p = "p") => `EXISTS (SELECT 1 FROM donors pd WHERE pd.id = ${p}.donor_id AND pd.org_id = ${p}.org_id AND ${PERSON("pd")})`;
 const inTrashWords = n => `for ${n === 1 ? "somebody" : "people"} in the Trash`;
+const erasedWords = n => `for ${n === 1 ? "somebody who was" : "people who were"} erased`;   // erasing doesn't put anybody in the Trash
+// "1 running for somebody in the Trash and 1 for somebody who was erased"
+const offFileWords = (t, e, running) => [t && `${t}${running} ${inTrashWords(t)}`, e && `${e}${t ? "" : running} ${erasedWords(e)}`].filter(Boolean).join(" and ");
 const trashWords = (n, t) => !t ? "" : n === 1 ? ", and it belongs to somebody in the Trash" : t === n ? ", all of them for people in the Trash" : `, ${t} of them for people in the Trash`;
 
 // The headline for one org on its day (YYYY-MM-DD). Amounts in cents.
@@ -106,15 +109,16 @@ async function recurringHeadline(query, orgId, today) {
   // stays, so one whose person is in the Trash is still listed. In no count above; what an answer about monthly giving adds.
   // FIX-89 item 6: one rule for the page, Atlas and recurring.csv (LISTED), and each says how many are of people in the Trash.
   const [c] = await query(`SELECT COUNT(*) FILTER (WHERE ${CANCELED("p")})::int AS n, COUNT(*) FILTER (WHERE ${CANCELED("p")} AND d.deleted_at IS NOT NULL)::int AS trash,
-              COUNT(*) FILTER (WHERE d.deleted_at IS NOT NULL AND p.source = 'card' AND p.running)::int AS running_trash
+              COUNT(*) FILTER (WHERE d.erased_at IS NULL AND d.deleted_at IS NOT NULL AND d.is_sample IS NOT TRUE AND p.source = 'card' AND p.running)::int AS running_trash,
+              COUNT(*) FILTER (WHERE d.erased_at IS NOT NULL AND d.is_sample IS NOT TRUE AND p.source = 'card' AND p.running)::int AS running_erased
        FROM ${PLANS("?")} p JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
-      WHERE p.org_id = ? AND (d.deleted_at IS NOT NULL OR ${CANCELED("p")})`, [today, today, orgId]);
+      WHERE p.org_id = ? AND (d.deleted_at IS NOT NULL OR d.erased_at IS NOT NULL OR ${CANCELED("p")})`, [today, today, orgId]);
   h.stopped = Number((c || {}).n || 0);
   h.stoppedInTrash = Number((c || {}).trash || 0);
   h.stoppedSentence = h.stopped ? `${plansWord(h.stopped)} ${h.stopped === 1 ? "has" : "have"} been canceled${trashWords(h.stopped, h.stoppedInTrash)}.` : "No plan has been canceled.";
-  // FIX-151: a card plan still running for somebody in the Trash is in no count or total here, and the headline says it is there.
-  const t = h.runningInTrash = Number((c || {}).running_trash || 0);
-  if (t) h.sentence = `${h.plans ? h.sentence : "No recurring plan is running for anybody on file."} ${t}${h.plans ? " more" : ""} ${t === 1 ? "is" : "are"} running ${inTrashWords(t)}, not counted.`;
+  // FIX-151: a card plan still running for somebody in the Trash, or erased, is in no count or total here, and the headline says it is there.
+  const t = h.runningInTrash = Number((c || {}).running_trash || 0), e = h.runningErased = Number((c || {}).running_erased || 0);
+  if (t + e) h.sentence = `${h.plans ? h.sentence : "No recurring plan is running for anybody on file."} ${offFileWords(t, e, `${h.plans ? " more" : ""} ${(t || e) === 1 ? "is" : "are"} running`)}, not counted.`;
   if (h.paused) h.sentence += ` ${plansWord(h.paused)} paused, not counted.`;
   return h;
 }
@@ -152,11 +156,12 @@ async function runningPeopleIds(query, orgId, today) {
 
 // rows: the roster's, each with `counted` (its id is in runningPlanIds) and `displayStatus`.
 function listParts(rows) {
-  const parts = { all: 0, counted: 0, paused: 0, canceled: 0, declined: 0, other: 0, runningInTrash: 0, pausedInTrash: 0, canceledInTrash: 0 };
+  const parts = { all: 0, counted: 0, paused: 0, canceled: 0, declined: 0, other: 0, runningInTrash: 0, runningErased: 0, pausedInTrash: 0, canceledInTrash: 0 };
   for (const r of rows || []) {
     parts.all++;
     if (r.counted) parts.counted++;
     else if (["paused", "canceled", "declined"].includes(r.displayStatus)) parts[r.displayStatus]++;
+    else if (r.erased) parts.runningErased++;
     else if (r.inTrash) parts.runningInTrash++;
     else parts.other++;
     if (!r.counted && r.inTrash && r.displayStatus === "canceled") parts.canceledInTrash++;
@@ -169,11 +174,12 @@ function listSentence(rows) {
   if (!p.all) return "";
   const listed = `${plansWord(p.all)} ${p.all === 1 ? "is" : "are"} listed below`;
   const of = (n, word, t) => n && `${n} ${word}${t ? ` (${t} ${inTrashWords(t)})` : ""}`;
-  const out = [p.runningInTrash && `${p.runningInTrash} running ${inTrashWords(p.runningInTrash)}`, of(p.paused, "paused", p.pausedInTrash), of(p.canceled, "canceled", p.canceledInTrash), p.declined && `${p.declined} declined before starting`,
+  const offFile = p.runningInTrash + p.runningErased;
+  const out = [offFileWords(p.runningInTrash, p.runningErased, " running"), of(p.paused, "paused", p.pausedInTrash), of(p.canceled, "canceled", p.canceledInTrash), p.declined && `${p.declined} declined before starting`,
     p.other && `${p.other} on sample records`].filter(Boolean);
   if (!out.length) return p.all === 1 ? `${listed}, and it is running and counted here.` : `${listed}, and all of them are running and counted here.`;
   const words = out.length < 2 ? out[0] : `${out.slice(0, -1).join(", ")} and ${out[out.length - 1]}`;
-  if (p.runningInTrash && !p.counted) return `${listed}: ${words}, not counted.`;
+  if (offFile && !p.counted) return `${listed}: ${words}, not counted.`;
   return `${listed}: ${p.counted} running, counted here, and ${words}, not counted.`;
 }
 
