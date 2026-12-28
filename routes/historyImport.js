@@ -153,7 +153,8 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
 
   // Confirmed preferences: only ones this plan actually proposed, on a record
   // that does not already carry them.
-  const proposed = new Set(proposals(items, byId, Hm).filter(p => !p.already).map(p => `${p.donorId}|${p.flag}`));
+  const says = proposals(items, byId, Hm), alreadySaid = says.filter(p => p.already).map(p => ({ id: p.donorId, flags: [p.flag] }));
+  const proposed = new Set(says.filter(p => !p.already).map(p => `${p.donorId}|${p.flag}`));
   const flagsSet = [];
   for (const c of confirm) {
     const k = `${c?.donorId}|${c?.flag}`;
@@ -253,6 +254,7 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
     }
     for (const f of flagsSet)
       await runTx(txc, `UPDATE donors SET ${f.flag}=true WHERE org_id=? AND id=?`, [orgId, f.donorId]);
+    await require("../server/core/importPeople").said((s, p) => runTx(txc, s, p), orgId, runId, alreadySaid);   // FIX-95: one more reason those marks stay
   });
 
   // LIVE-1 — the one after-change step for everybody the file touched. The

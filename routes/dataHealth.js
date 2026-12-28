@@ -746,6 +746,8 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     if (kx || ox) vals.external_donor_ids = JSON.stringify(Array.isArray(kx) || Array.isArray(ox) ? [...new Set([...(kx || []), ...(ox || [])])] : { ...(ox || {}), ...(kx || {}) });
     const kcf = obj(kept.custom_fields) || {}, ocf = obj(other.custom_fields) || {};
     vals.custom_fields = JSON.stringify({ ...ocf, ...kcf });
+    const mergeId = newId("dm");
+    await require("../server/core/importPeople").merged((q, a) => queryTx(client, q, a), orgId, mergeId, keptId, other);   // FIX-95: what the other record held outlives an import's undo
     // The merged record lets go of anything unique first (an EIN), then is
     // soft-deleted; the kept record takes the values.
     await runTx(client, "UPDATE donors SET funder_ein=NULL, deleted_at=NOW() WHERE id=? AND org_id=?", [mergedId, orgId]);
@@ -798,7 +800,6 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
       [noteId, orgId, keptId, "note",
        `Merged "${other.name}"${other.email ? ` <${other.email}>` : ""} into this record: ${movedCount} linked row${movedCount === 1 ? "" : "s"} moved${setAside.length ? `, ${setAside.length} set aside because this record already had them` : ""}. Lifetime giving ${dollars(keptLifetimeAfter)}.${leftWords} The merge can be undone for ${UNDO_DAYS} days from Data health.`,
        today, me.id, me.name]);
-    const mergeId = newId("dm");
     await runTx(client,
       `INSERT INTO donor_merges (id, org_id, kept_id, merged_id, kept_name, merged_name, kept_before, merged_before, moved, set_aside,
                                  choices, note_id, confidence, reasons, bulk, created_by, created_by_name, gift_undo)
@@ -928,6 +929,7 @@ async function undoMergeIn(client, orgId, mergeId, me) {
       const restore = (snap, id) => runTx(client,
         `UPDATE donors SET (${cols.join(", ")}) = (SELECT ${cols.map(c => "r." + c).join(", ")} FROM jsonb_populate_record(NULL::donors, ?::jsonb) r) WHERE id=? AND org_id=?`,
         [JSON.stringify(snap), id, orgId]);
+      await require("../server/core/importPeople").unmerged((q, a) => queryTx(client, q, a), orgId, m.id, m.kept_id);   // FIX-95
       // The kept record first: it may be holding a unique value (an EIN) the
       // merged record has to take back.
       await restore(m.kept_before, m.kept_id);

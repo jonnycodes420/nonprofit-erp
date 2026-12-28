@@ -960,7 +960,7 @@ async function writePlan({ req, body, importId, who, report }) {
       if (p.addressBad && after.address && String(after.address).trim().toLowerCase() === String(p.address || "").trim().toLowerCase() && !after.address_unmailable) {
         after.address_unmailable = true; after.address_unmailable_reason = badWhy(p.addressBad, body.fileName); after.address_unmailable_at = new Date().toISOString();
       }
-      saidAgain.push({ id, flags: PEOPLE.flagsHeld(c, before) });
+      saidAgain.push({ id, flags: PEOPLE.flagsHeld(c) });
       const changed = Object.keys(after).filter(k => JSON.stringify(after[k] ?? null) !== JSON.stringify(before[k] ?? null));
       if (!changed.length) continue;
       await run(`UPDATE donors SET email=?, phone=?, address=?, address2=?, city=?, state=?, zip=?, external_donor_id=?, about_them=?, person_types=?::jsonb,

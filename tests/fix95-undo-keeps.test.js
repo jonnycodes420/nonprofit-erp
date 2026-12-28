@@ -11,6 +11,8 @@
 //   §4 a second file over the first: undoing the first leaves the second's, undoing both leaves what was there before both.
 //   §5 an import from before this build: what History kept decides; the workbook door's says plainly it can't be put back.
 //   §6 an erased person's rows are gone and an undo writes nothing on them; the notes file, the deposit and the volunteer file.
+//   §8 a value that reads the same can still be somebody's: set again between two files, held by a record merged in, said by
+//      another door's file, written after an undo stopped, or unknown on an older import. All of those stay.
 //   §7 an undo that stops half way and is picked up says the same thing, and the two sentences are built from one function.
 //
 // HOW IT GOES RED: on main (795ec290) see the count in docs/history/FIX-95.md. Standard scratch stack (tests/README.md). Sends nothing.
@@ -180,9 +182,11 @@ const workbook = async (tok, id, donors, gifts = [], shape = "workbook") => {
   await field(tok, O.chg, shirt, "XL");
   await q(`UPDATE donors SET do_not_call=false WHERE id=$1`, [O.chg]); await q(`UPDATE donors SET do_not_call=true WHERE id=$1`, [O.chg]);
   const sayO = await preview(tok, fO), endO = await undo(tok, fO), nO = await read(O.chg);
-  ok("§5 an older import still goes back where nobody changed anything", !differs(wasO, await read(O.still)).length, differs(wasO, await read(O.still)));
+  const stillO = await read(O.still), diffO = differs(wasO, stillO).filter(d => d[0] !== "do_not_call");
+  ok("§5 an older import still goes back where nobody changed anything, all but the no-calls mark", !diffO.length && stillO.do_not_call === true, [diffO, stillO.do_not_call]);
+  ok("§5 … a mark an older import set stays on, and the confirm and the result say so", /marks it set on 2 people stay on\./.test(sayO) && /marks it set on 2 people stay on\./.test(endO), [sayO, endO]);
   ok("§5 … and keeps what History shows was changed since", /0777/.test(nO.phone || "") && (nO.custom_fields || {})[shirt] === "XL" && nO.do_not_call === true, [nO.phone, nO.custom_fields, nO.do_not_call]);
-  ok("§5 … and says so", /1 person has details changed since the import\. Undo leaves/.test(sayO) && /Omar Oldchanged \(phone, do not call, Shirt size\)/.test(endO), [sayO, endO]);
+  ok("§5 … and says so", /1 person has details changed since the import\. Undo leaves/.test(sayO) && /Omar Oldchanged \(phone, Shirt size\)/.test(endO), [sayO, endO]);
   const OW = await person("d95_o_wb", "Orla Oldbook");
   const fW = await workbook(tok, "imp_f95f" + testNow().toString(36), [{ name: "Orla Oldbook", email: OW + "@already.test", aboutThem: "Old words." }]);
   if (hasTable) { await q(`DELETE FROM import_person_changes WHERE org_id=$1 AND import_id=$2`, [ORG, fW]); await q(`UPDATE imports SET keeps_people=NULL WHERE id=$1`, [fW]); }
@@ -223,6 +227,90 @@ const workbook = async (tok, id, donors, gifts = [], shape = "workbook") => {
   const fix = await api("POST", `/imports/${fS}/set-aside/fix`, tok, { rows: aside.map(x => ({ sheet: x.sheet, line: x.line })) }), midSA = await read(SA);
   await undo(tok, fS);
   ok("§6 a set-aside row fixed after the import made her a donor; undone, she is the volunteer she was", fix.status === 201 && midSA.person_types.includes("donor") && !differs(wasSA, await read(SA)).length, [aside, fix.status, fix.body, midSA.person_types, differs(wasSA, await read(SA))]);
+
+  // ── §8 WHAT THE REVIEW FOUND: A YES THAT READS THE SAME IS STILL SOMEBODY'S ──
+  const at = id => id + "@already.test", again = async (id, f) => { await q(`UPDATE donors SET ${f}=false WHERE id=$1`, [id]); await q(`UPDATE donors SET ${f}=true WHERE id=$1`, [id]); };
+  const one = (id, n, col, v = "Yes", city = "") => sheet(tok, id + col + city + ".csv", [["Name", "Email", col, "City"], [n, at(id), v, city]]);
+  const merge = async (kept, gone) => (await api("POST", "/data-health/merge", tok, { keptId: kept, mergedId: gone, choices: {} }));
+  { // two files, both undone
+    const a = await person("d95_r1", "Abe Chain"), b = await person("d95_r2", "Ann Chain");
+    const x1 = await one(a, "Abe Chain", "Do Not Call"); await again(a, "do_not_call"); const x2 = await one(a, "Abe Chain", "Do Not Call", "Yes", "Ely");
+    const y1 = await one(b, "Ann Chain", "Do Not Email"), st = await unsubscribe(at(b)), y2 = await one(b, "Ann Chain", "Do Not Email", "Yes", "Ely");
+    for (const f of [x1, x2, y1, y2]) await undo(tok, f);
+    ok("§8 two files say no calls, she set it herself between them: undoing both keeps it", (await read(a)).do_not_call === true);
+    ok("§8 … and the same where they unsubscribed themselves between the two", st === 200 && (await read(b)).do_not_email === true, st);
+    const c = await person("d95_r3", "Cat Columns"), wasC = await read(c);
+    const z1 = await one(c, "Cat Columns", "Shoe size", "7"), z2 = await one(c, "Cat Columns", "Glove size", "9");
+    await undo(tok, z1); await undo(tok, z2);
+    ok("§8 two files each filled a custom field: undoing both leaves neither", !Object.keys((await read(c)).custom_fields || {}).length, [differs(wasC, await read(c))]);
+  }
+  { // a merge
+    for (const [i, f, col] of [[1, "do_not_mail", "Do Not Mail"], [2, "do_not_email", "Do Not Email"], [3, "deceased", "Deceased"]]) {
+      const kept = await person("d95_b" + i, "Bea Merge"), gone = await person("d95_b" + i + "x", "Bea Merge", { [f]: true, created_by_name: "Wren" });
+      const file = await one(kept, "Bea Merge", col), had = (await read(kept))[f], m = await merge(kept, gone), end = await undo(tok, file);
+      ok(`§8 a record merged in already said ${f}: undoing the import keeps it, and names them`, had === true && m.status === 201 && (await read(kept))[f] === true && /Bea Merge \(/.test(end), [had, m.status, end]);
+    }
+    const kept = await person("d95_b4", "Bo Phone"), gone = await person("d95_b4x", "Bo Phone", { phone: "218-555-0444", tags: '["Choir"]', person_types: '["donor","volunteer"]', custom_fields: JSON.stringify({ [shirt]: "M" }) });
+    const file = await sheet(tok, "bo.csv", [["Name", "Email", "Phone", "Tags", "Volunteer", "Shirt size"], ["Bo Phone", at(kept), "218-555-0444", "Choir", "Yes", "M"]]);
+    const mid = await read(kept), m = await merge(kept, gone); await undo(tok, file); const n = await read(kept);
+    ok("§8 … and the phone, tag, role and custom field both records held", !!mid.phone && m.status === 201 && !!n.phone && /Choir/.test(n.tags) && n.person_types.includes("volunteer") && (n.custom_fields || {})[shirt] === "M", [mid.phone, m.status, n.phone, n.tags, n.person_types, n.custom_fields]);
+    const k2 = await person("d95_b5", "Bix Split"), g2 = await person("d95_b5x", "Bix Split", { phone: "218-555-0445" });
+    const f2 = await one(k2, "Bix Split", "Phone", "218-555-0445"), m2 = await merge(k2, g2), um = await api("POST", `/data-health/merges/${m2.body.mergeId}/undo`, tok, {});
+    await undo(tok, f2);
+    ok("§8 … but a merge that was undone leaves nothing behind: the file's phone comes off", um.status === 200 && !(await read(k2)).phone && !!(await read(g2)).phone, [um.status, um.body, (await read(k2)).phone]);
+  }
+  { // older imports
+    const older = async (id, before) => { if (hasTable) { await q(`DELETE FROM import_person_changes WHERE import_id=$1`, [id]);
+      await q(`UPDATE imports SET keeps_people=NULL, summary_json=summary_json || $2::jsonb WHERE id=$1`, [id, JSON.stringify({ householdAssigned: [], sustainerFlagged: [], personChanges: before, customValuesSet: [] })]); } };
+    const c = await person("d95_c1", "Cam Legacy"), f = await sheet(tok, "c1.csv", [["Name", "Email", "Phone", "Do Not Call"], ["Cam Legacy", at(c), "218-555-0201", "Yes"]]);
+    await older(f, [{ id: c, before: { phone: null, do_not_call: false } }]);
+    await api("PATCH", `/donors/${c}/contact`, tok, { phone: "218-555-0888" }); await q(`DELETE FROM person_changes WHERE donor_id=$1`, [c]);
+    const say = await preview(tok, f), end = await undo(tok, f), n = await read(c);
+    ok("§8 an older import History says nothing about: her corrected phone stays, and Undo says so", /0888/.test(n.phone || "") && n.do_not_call === true && /1 person has details/.test(say) && /Cam Legacy \(phone\)/.test(end), [n.phone, n.do_not_call, say, end]);
+    const d = await person("d95_c2", "Cy Legacy"), col = ["Do Not Email", "Do Not Contact", "Do Not Mail", "Do Not Call", "Deceased"], key = ["do_not_email", "do_not_contact", "do_not_mail", "do_not_call", "deceased"];
+    const g = await sheet(tok, "c2.csv", [["Name", "Email", ...col, "Unsubscribed"], ["Cy Legacy", at(d), "Yes", "Yes", "Yes", "Yes", "Yes", "Yes"]]);
+    const mid = await read(d), listed = async () => (await q(`SELECT 1 FROM email_suppressions WHERE org_id=$1 AND LOWER(email)=$2`, [ORG, at(d)])).length;
+    const was = await listed(); await older(g, [{ id: d, before: Object.fromEntries(key.map(k => [k, false])) }]);
+    const endG = await undo(tok, g), nD = await read(d);
+    ok("§8 an older import's do-not marks and deceased all stay on, and so does its line on the do-not-email list", key.every(k => mid[k] === true && nD[k] === true) && was === 1 && (await listed()) === 1 && /stay on/.test(endG), [key.map(k => [k, mid[k], nD[k]]), was, await listed(), endG]);
+  }
+  { // another file says it too, at every door
+    const a = await person("d95_n1", "Dee Notes"), f = await one(a, "Dee Notes", "Do Not Call");
+    const nb = { importId: "imp_f95n" + testNow().toString(36), fileName: "n.csv", headers: ["Name", "Email", "Date", "Type", "Note"], rows: [{ Name: "Dee Notes", Email: at(a), Date: "2024-02-02", Type: "Note", Note: "Please do not call. Email only, no calls." }] };
+    const np = await api("POST", "/history-import/preview", tok, nb), nc = await api("POST", "/history-import/commit", tok, { ...nb, mapping: np.body.mapping, confirmFlags: [] });
+    await undo(tok, f);
+    ok("§8 a notes file that says no calls as well keeps the mark when the first file is undone", nc.status === 200 && (np.body.prefs || []).some(p => p.already) && (await read(a)).do_not_call === true, [nc.status, np.body.prefs]);
+    const c = await person("d95_n3", "Wes Workbook"), h = await one(c, "Wes Workbook", "Do Not Mail");
+    await workbook(tok, "imp_f95o" + testNow().toString(36), [{ name: "Wes Workbook", email: at(c), doNotMail: true }]); await undo(tok, h);
+    ok("§8 … and so does a workbook that says it", (await read(c)).do_not_mail === true);
+    const b = await person("d95_n2", "Dot Deceased"), wasB = await read(b), x = await one(b, "Dot Deceased", "Deceased"), y = await one(b, "Dot Deceased", "Deceased", "Yes", "Ely");
+    await undo(tok, x); const mid = (await read(b)).deceased; await undo(tok, y);
+    ok("§8 deceased said by a second file stays when the first is undone, and undoing both leaves neither", mid === true && !differs(wasB, await read(b)).length, [mid, differs(wasB, await read(b))]);
+  }
+  if (hasTable) { // an undo that stopped after it had put people back
+    const a = await person("d95_g1", "Gil Halfway"), b = await person("d95_g2", "Gia Halfway");
+    const file = rows => sheet(tok, "g" + rows.length + ".csv", [["Name", "Email", "Phone"], ...rows]), ga = ["Gil Halfway", at(a), "218-555-0700"], gb = ["Gia Halfway", at(b), "218-555-0701"];
+    const f = await file([ga, gb]), PEOPLE = require("../server/core/importPeople"), DB = require("../db");
+    await PEOPLE.putBack(DB, ORG, await PEOPLE.source(DB.query, ORG, (await DB.query("SELECT * FROM imports WHERE id=?", [f]))[0]));
+    await q(`UPDATE imports SET undo_state='{"status":"failed","removed":{}}'::jsonb WHERE id=$1`, [f]);
+    const mid = [(await read(a)).phone, (await read(b)).phone];
+    await api("PATCH", `/donors/${a}/contact`, tok, { phone: "218-555-0700" }); await file([gb]);
+    const end = await undo(tok, f);
+    ok("§8 an undo stopped, she typed the same phone back or imported it again, and it finished: both stay", !mid[0] && !mid[1] && !!(await read(a)).phone && !!(await read(b)).phone, [mid, (await read(a)).phone, (await read(b)).phone, end]);
+  } else ok("§8 an undo stopped, she typed the same phone back or imported it again, and it finished: both stay", false, "main keeps nothing");
+  { // the roles
+    const e = await person("d95_e1", "Eve Hours"), vf = await api("POST", "/volunteer-hub/import", tok, { filename: "v.csv", headers: ["Name", "Email"], rows: [{ Name: "Eve Hours", Email: at(e) }] });
+    const hrs = await api("POST", `/donors/${e}/volunteer-hours`, tok, { hours: 3, date: today, activity: "Pantry", task: "Pantry" });
+    await api("POST", `/volunteer-hub/import/${vf.body.importId}/undo`, tok, {});
+    ok("§8 hours logged by hand since keep them a volunteer", hrs.status < 300 && (await read(e)).person_types.includes("volunteer"), [vf.status, hrs.status, (await read(e)).person_types]);
+    const s2 = await person("d95_f1", "Fay Setaside", { person_types: '["volunteer"]' });
+    const f = await sheet(tok, "f.csv", [["Name", "Email", "Gift Amount", "Gift Date"], ["Fay Setaside", at(s2), "35.00", "3/14/2O25"], ["Otto Two", "otto2@new.test", "20.00", "2025-04-02"]], { unreadableDates: "skip" });
+    if (hasTable) await require("../server/core/importPeople").snapshot(require("../db").query, ORG, f, [s2]);   // what the file's own background job does first
+    await q(`UPDATE donors SET person_types='["volunteer","staff"]' WHERE id=$1`, [s2]);
+    const js = (await q(`SELECT summary_json AS s FROM imports WHERE id=$1`, [f]))[0].s, rows = ((typeof js === "string" ? JSON.parse(js) : js).aside || []).map(x => ({ sheet: x.sheet, line: x.line }));
+    const fx = await api("POST", `/imports/${f}/set-aside/fix`, tok, { rows }), mid = (await read(s2)).person_types; await undo(tok, f);
+    ok("§8 a role she added before the file's gift made them a donor stays, and donor comes off", fx.status === 201 && mid.includes("donor") && JSON.stringify((await read(s2)).person_types) === '["volunteer","staff"]', [fx.status, mid, (await read(s2)).person_types]);
+  }
 
   // ── §7 PICKED UP HALF WAY, AND MANY ─────────────────────────────────────
   const M = []; for (let i = 0; i < 17; i++) M.push(await person("d95_m_" + String(i).padStart(2, "0"), `Many ${String.fromCharCode(65 + i)} Person`));

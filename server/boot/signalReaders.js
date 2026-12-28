@@ -25,3 +25,4 @@ require("../give/planStart");   // FIX-87: a canceled plan closes its welcome (s
 require("../thanks/welcomeClose");
 require("../majorGifts/autoMoves");   // FIX-95: what an import's undo asks of the moves and the unsubscribes (server/core/importPeople.js)
 require("../outreach/askedToStop");
+require("../volunteers/stillOne");

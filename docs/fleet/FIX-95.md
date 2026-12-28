@@ -11,6 +11,7 @@ somebody changed since.
   A stage Steward moved because of the file goes back, and its line goes with it.
 - **A workbook of people and gifts:** a birthday, wealth rating, About them, IDs and custom fields it filled in on someone
   already here now come off with the import. An older workbook import says those details stay.
+- **An import from before this build:** any do-not mark or "deceased" it set stays on, and the confirm and the result say on how many people.
 - **The volunteer file, the notes file, a deposit and a read from QuickBooks** follow the same rule.
 
 **Checks.** All in the staging walk organization, with made-up people and one small file each.

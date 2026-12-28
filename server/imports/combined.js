@@ -599,6 +599,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   }
 
   await PEOPLE.snapshot(onTx, orgId, jobRunId, [...matchedIds]);
+  await PEOPLE.said(onTx, orgId, jobRunId, (req.body.donors || []).map((d, i) => ({ id: indexToId[i], flags: d ? PEOPLE.flagsHeld(d) : [] })).filter(x => matchedIds.has(x.id)));   // a mark the file repeats
   // BUILD-78 — matched donors: fill-missing merge of the file's custom
   // values (existing keys win; a re-run never claws a record backwards).
   for (const m of matchedCfMerges) {

@@ -220,7 +220,11 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     that puts gifts on people calls `snapshot` first, so the stage can go back.
   - A new column an import may write on a person goes in `BLOCKS` (`server/db/ddl/builds/2026-12-27-fix95.js`) or Undo can't see it.
   - An address is one block, and a phone goes with its "doesn't work" mark. Roles and tags are lists: only what the file added comes off.
-  - An opt-out made since always wins, even though the value reads the same.
+  - A value somebody has said since stays, even though it reads the same. `import_person_changes.theirs` names them: a trigger
+    writes it for every change that isn't an import's or an undo's, and a merge adds what the other record held.
+  - A door that can read a do-not mark or "deceased" calls `PEOPLE.said` with what its file says, so a mark the file only repeats
+    is one more reason it stays.
+  - An import from before FIX-95: with no History row of its own, a value stays; every do-not mark and "deceased" always stays.
   - The confirm, the write and the result read one statement (`decideSql`). "Nothing else was touched." is said only when true.
   - Attendance, suppressions, timeline lines, kept values and the fields and funds the run made go with it.
 

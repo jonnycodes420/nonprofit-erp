@@ -325,7 +325,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     // FIX-59: the tables the seating chart made, once nobody sits at them
     if ((sj.tablesCreated || []).length) await run(`DELETE FROM event_tables t WHERE t.org_id=? AND t.id = ANY(?)
                                                       AND NOT EXISTS (SELECT 1 FROM event_attendees a WHERE a.table_id = t.id)`, [orgId, sj.tablesCreated]);
-    if ((sj.suppressions || []).length) await run("DELETE FROM email_suppressions WHERE org_id=? AND id = ANY(?)", [orgId, sj.suppressions]);
+    // FIX-95: an import from before it leaves its lines: before then a real unsubscribe from an address a file had listed was written nowhere else
+    if (imp.keeps_people != null && (sj.suppressions || []).length) await run("DELETE FROM email_suppressions WHERE org_id=? AND id = ANY(?)", [orgId, sj.suppressions]);
   }
   // INTEGRITY-2: a line Steward wrote by itself (created_by system:…) is not
   // activity; it goes with the person (undoPeople.js).
