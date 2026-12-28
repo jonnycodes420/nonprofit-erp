@@ -106,13 +106,21 @@ const out = (state, sentence, extra = {}) => ({ state, label: STATES[state].labe
  * @param facts { today, oauthReady?: boolean|null, books?: { pendingCount, pendingCents, gapFunds, noDeposit, sentEver, lastSentAt, figureSource } }
  */
 function flowOf(card, facts = {}) {
-  const f = card.kind === "own_stripe" ? withMoney(card, flowOfReal(card, facts)) : flowOfReal(card, facts);
+  const f = withWaiting(card, card.kind === "own_stripe" ? withMoney(card, flowOfReal(card, facts)) : flowOfReal(card, facts));
   // FIX-89 item 2: whatever it waits for, a card that something once came through never says nothing has.
   if (f.state === "waiting" && card.movedBefore) Object.assign(f, { label: SW.stopped.label, definition: BEFORE });
   if (!facts.demo || !card.connected || card.kind === "statements") return f;
   // HONEST-5 item 1: the example's story, after "Example data:", with no "Connected" left in it.
   return { ...f, example: true, label: W.EXAMPLE_LABEL, definition: EXAMPLE.definition,
     sentence: W.exampleWords(f.sentence, { demo: true }), head: f.head ? W.exampleWords(f.head, { demo: true }) : f.head };
+}
+// FIX-113: what waits is said after whatever the card says already, and changes nothing else about it: a bank payment on
+// its way is a card that works.
+function withWaiting(card, f) {
+  const w = card.waiting;
+  if (!w || f.state === "not_connected" || f.state === "unavailable") return f;
+  const words = [w.needsYou || card.status === "broken" ? "" : w.unreadWords, w.pendingWords].filter(Boolean).join(" ");
+  return words ? { ...f, waits: words, sentence: `${f.sentence} ${words}`, ...(f.head ? { head: `${f.head} ${words}` } : {}) } : f;
 }
 // FIX-92 item 2: Stripe's own answer about money (server/connections/stripeMoney.js) beside what the gifts say. While a
 // payout or a charge is moving, no line says nothing is; and a charge that is no gift here stays on the card, as on
@@ -155,9 +163,14 @@ function flowOfReal(card, facts = {}) {
   // SQUARE-1: a source's history comes in when somebody has seen it and pressed Import, and a payment that
   // looks like a gift already here waits for an answer. Each is one step only a person can take.
   const named = card.firstReadLabel || card.label;
+  // FIX-113: a provider that changed what it sends is said before anything else a person could do here.
+  if (card.waiting && card.waiting.needsYou)
+    return out("needs_you", card.waiting.unreadWords, { waits: card.waiting.unreadWords, step: check("See the payments"), unreadable: true, lastFlow: lastGift(card, today) });
   if (card.firstRead === "waiting")
     return out("needs_you", `See what ${named} will bring in before it does. Nothing in it is added until you press Import.`,
       { step: check("See what will come in"), lastFlow: lastGift(card, today) });
+  if (card.waiting && card.waiting.found && card.firstRead !== "importing")
+    return out("needs_you", card.waiting.foundWords, { step: check("See what will come in"), lastFlow: lastGift(card, today) });
   if (card.questions)
     return out("needs_you", `${plural(card.questions, "payment")} from ${named} ${card.questions === 1 ? "looks like a gift" : "look like gifts"} you already have. ${card.questions === 1 ? "It isn't" : "They aren't"} added until you say.`,
       { step: check("Same gift?"), lastFlow: lastGift(card, today) });

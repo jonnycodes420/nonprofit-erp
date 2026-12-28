@@ -1419,7 +1419,7 @@ async function donorScreensSayNothingWrong(browser) {
       // the reader, on a fake system export and on the Finding Joy workbook
       const readerSays = async file => {
         await page.goto(APP + "/donors", { waitUntil: "networkidle" });
-        await page.getByRole("button", { name: /Import & tools/ }).click();
+        await page.getByRole("button", { name: "Import", exact: true }).click();
         await page.getByText("Import a spreadsheet").click();
         await page.locator('[role=dialog] input[type=file]').first().setInputFiles(path.join(FX, file));
         await page.locator('[data-testid="sheet-review"]').waitFor({ timeout: 30000 }).catch(() => {});

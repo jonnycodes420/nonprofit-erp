@@ -34,6 +34,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, browserLegOrSkip, civilToday } = require("./helpers");
 const { DIST } = require("./lib/dist");
+const M = require("./lib/donorsMenus");   // FIX-102: the menus above the Donors list
 const { withinBudget } = require("./lib/budget");   // milliseconds: strict locally, a warning on a CI runner
 const timed = withinBudget(ok);
 
@@ -189,19 +190,23 @@ async function reset(org) {
   // FIX-67 (CI shard 3, 18 Dec: "§3 Name sorts A to Z" read [] on a slow runner): networkidle can settle between a
   // header click and its re-fetch, so the read waits (bounded) for the re-sorted rows to be on screen.
   const rowNames = async () => (await page.locator(".dir-donor-row:visible").first().waitFor({ timeout: 15000 }).catch(() => {}), await shownNames()).map(lines => lines.find(l => byName.has(l)) || lines.find(l => byName.has(l.replace(/\s+·.*$/, ""))) || lines[0]);
+  // FIX-102: the count at the foot of the list, and while a filter is on, the count on the line of filters: the same number.
   const countLine = async () => {
-    const t = await page.locator("body").innerText();
-    const m = t.match(/([\d,]+) (?:people match|person matches)/) || t.match(/\n([\d,]+) (?:donors|donor|people|person)\n/);
-    return m ? Number(m[1].replace(/,/g, "")) : null;
+    const read = async id => { const m = (await page.locator(`[data-testid="${id}"]`).first().innerText({ timeout: 3000 }).catch(() => "")).match(/^([\d,]+) (?:donors|donor|people|person|contacts|contact)$/); return m ? Number(m[1].replace(/,/g, "")) : null; };
+    const foot = await read("dir-count");
+    if (!(await page.locator('[data-testid="filter-line"]').count())) return foot;
+    const line = await read("filter-count");
+    return line === foot ? foot : `the filters say ${line}, the foot ${foot}`;
   };
   const addChip = async (search, key, value, op) => {
-    await page.locator('[data-testid="dir-add-filter"]').click();
+    await (await M.openMenu(page, "filters", '[data-testid="dir-add-filter"]')).locator('[data-testid="dir-add-filter"]').click();
     await page.locator('[data-testid="filter-field-search"]').fill(search);
     await page.locator(`[data-testid="filter-field-${key}"]`).click();
     if (op) await page.locator('[data-testid="filter-op"]').selectOption(op);
     const v = page.locator('[data-testid="filter-value"]');
     if ((await v.evaluate(el => el.tagName)) === "SELECT") await v.selectOption(value); else await v.fill(value);
     await page.locator('[data-testid="filter-apply"]').click();
+    await M.closeMenu(page);
     await settle();
   };
 
@@ -211,9 +216,9 @@ async function reset(org) {
   // DEFINE-1: the list opens on Donors, who have given; the people with no gift row are Contacts.
   ok("§1 the list opens on everyone who has given", (await countLine()) === people.filter(p => p.lifetime || p.gifts).length, await countLine());
   await addChip("Tags", "tags", "Board prospect");
-  await page.locator("select", { has: page.locator("option", { hasText: "All stages" }) }).first().selectOption("cultivate");
+  await M.setFilter(page, "dir-stage-filter", "cultivate");
   await settle();
-  await page.locator("select", { has: page.locator("option", { hasText: "All owners" }) }).first().selectOption(B.id);
+  await M.setFilter(page, "chip-owner", B.id);
   await settle();
   const want1 = people.filter(p => p.tag && p.stage === "cultivate" && p.owner === B.id).map(p => p.name).sort();
   const got1 = (await rowNames()).sort();
@@ -223,9 +228,9 @@ async function reset(org) {
   await page.locator(".dir-donor-row").first().waitFor({ timeout: 30000 }).catch(() => {});
   await settle();
   const got1r = (await rowNames()).sort();
-  ok("§1 a reload keeps every filter (the URL holds them)", JSON.stringify(got1r) === JSON.stringify(want1) && (await page.locator('[data-testid="filter-chip"]').count()) === 1,
+  ok("§1 a reload keeps every filter (the URL holds them)", JSON.stringify(got1r) === JSON.stringify(want1) && (await page.locator('[data-testid="filter-chip"]').count()) === 3,   // tag, stage and owner, each a chip (FIX-102)
     `${got1r.length} rows after reload, ${page.url()}`);
-  await page.locator("select", { has: page.locator("option", { hasText: "All owners" }) }).first().selectOption("");
+  await M.setFilter(page, "chip-owner", "");
   await settle();
   const want1b = people.filter(p => p.tag && p.stage === "cultivate").length;
   ok("§1 clearing the owner widens the list", (await countLine()) === want1b && want1b > want1.length, `${await countLine()} vs ${want1b}`);
@@ -233,7 +238,7 @@ async function reset(org) {
   // ── §2 Lifetime at least $20,000 ──
   await page.goto(`${APP}/donors`, { waitUntil: "networkidle" });
   await page.locator(".dir-donor-row").first().waitFor({ timeout: 30000 });
-  if (await page.locator('text=Clear filters').count()) await page.locator('text=Clear filters').first().click();   // the rows are in, so it is there or it is not
+  if (await page.locator('[data-testid="dir-clear-filters"]').count()) await page.locator('[data-testid="dir-clear-filters"]').first().click();   // the rows are in, so it is there or it is not
   await settle();
   await addChip("Lifetime", "lifetime", "20000", "gte");
   const got2 = await rowNames();
@@ -245,7 +250,7 @@ async function reset(org) {
   // ── §3 sorts ──
   await page.goto(`${APP}/donors`, { waitUntil: "networkidle" });
   await page.locator(".dir-donor-row").first().waitFor({ timeout: 30000 });
-  if (await page.locator('text=Clear filters').count()) await page.locator('text=Clear filters').first().click();   // the rows are in, so it is there or it is not
+  if (await page.locator('[data-testid="dir-clear-filters"]').count()) await page.locator('[data-testid="dir-clear-filters"]').first().click();   // the rows are in, so it is there or it is not
   await settle();
   const header = k => page.locator(`[data-testid="dir-col-head-${k}"]`).first();
   const pageDates = async () => (await rowNames()).map(nm => lastGift.get((byName.get(nm) || {}).id) || "");
@@ -346,7 +351,7 @@ async function reset(org) {
   await sp.route(/localhost:\d+\/(?!assets)/, async r => { await new Promise(res => setTimeout(res, 20)); await r.continue(); });
   await sp.goto(`${APP}/donors`, { waitUntil: "networkidle" });
   await sp.locator(".dir-donor-row").first().waitFor({ timeout: 30000 });
-  const sel = sp.locator("select", { has: sp.locator("option", { hasText: "All stages" }) }).first();
+  const sel = (await M.openMenu(sp, "filters", '[data-testid="dir-stage-filter"]')).locator('[data-testid="dir-stage-filter"]');
   const t6 = performance.now();
   const resp = sp.waitForResponse(r => /\/donors\?.*stage=solicit/.test(r.url()), { timeout: 10000 });
   await sel.selectOption("solicit");
@@ -418,7 +423,7 @@ async function reset(org) {
   const csvPath = path.join(require("os").tmpdir(), `list2-done-${process.pid}.csv`);
   fs.writeFileSync(csvPath, "First Name,Last Name,Email\nMirabel,Ostrander,mirabel.ostrander@example.org\nCosimo,Ferrante,cosimo.ferrante@example.org\n");
   await page.goto(`${APP}/donors`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: /Import & tools/ }).click();
+  await page.getByRole("button", { name: "Import", exact: true }).click();
   await page.getByRole("menuitem", { name: /Import a spreadsheet/ }).first().click();
   await page.locator('[data-testid="sheet-file"]').setInputFiles(csvPath);
   await page.locator('[data-testid="sheet-import-go"]').click({ timeout: 30000 });
@@ -447,7 +452,7 @@ async function reset(org) {
   await page.locator(".dir-donor-row").first().waitFor({ timeout: 30000 });
   await settle();
   const full9 = await countLine();
-  await page.locator("select", { has: page.locator("option", { hasText: "All owners" }) }).first().selectOption(B.id);
+  await M.setFilter(page, "chip-owner", B.id);
   await settle();
   await addChip("Tags", "tags", "Board prospect");
   const narrowed9 = await countLine();
@@ -478,7 +483,7 @@ async function reset(org) {
   ok("§9d Update changes the view: still one view, now with the stage", up9.status === 200 && views9 === 1 && !!(up9.body.view && up9.body.view.chips && up9.body.view.chips.stage === "cultivate"), `${up9.status} ${views9}`);
   await page.goto(`${APP}/donors?sv=${id9}`, { waitUntil: "networkidle" });
   await settle();
-  const owner9 = await page.locator("select", { has: page.locator("option", { hasText: "All owners" }) }).first().inputValue();
+  const owner9 = await M.filterValue(page, "chip-owner");
   ok("§9d coming back with the view in the address applies it", owner9 === B.id && new URL(page.url()).searchParams.get("stage") === "cultivate", `${owner9} ${page.url()}`);
   // (e) a never-giver marked Donor: not a Donor on their own record
   const nev9 = people.find(p => !p.gifts && !p.lifetime && !p.org);

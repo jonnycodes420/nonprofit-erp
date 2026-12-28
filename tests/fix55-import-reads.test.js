@@ -287,7 +287,7 @@ async function browserLegs() {
   page.on("pageerror", e => errors.push(String(e.message || e)));
   const open = async () => {
     if (!/\/donors(\?|$)/.test(page.url())) await page.goto(`${APP}/donors`, { waitUntil: "domcontentloaded", timeout: 60000 });
-    await page.getByRole("button", { name: /Import & tools/ }).first().click({ timeout: 30000 });
+    await page.getByRole("button", { name: "Import", exact: true }).first().click({ timeout: 30000 });
     await page.getByRole("menuitem", { name: /Import a spreadsheet|Any spreadsheet/ }).first().click({ timeout: 10000 });
     await page.waitForSelector('[data-testid="sheet-import"]', { timeout: 15000 });
   };

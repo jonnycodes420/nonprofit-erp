@@ -293,9 +293,11 @@ const probeRuns = async (key) => (await q(`SELECT detail FROM tick_log WHERE nam
   await q(`DELETE FROM process_heartbeats WHERE id = $1`, [`deploy1q-fixture-${RUN}`]);
 
   // ── §9 · a boot that meets a full pooler waits it out ───────────────────
-  // A stand-in for the pooler in front of the suite's database: for its first
-  // 3 s every new connection gets Supavisor's "max clients reached" and is
-  // closed; after that it passes connections through.
+  // A stand-in for the pooler in front of the suite's database: for 3 s from
+  // the first connection every one gets Supavisor's "max clients reached" and
+  // is closed; after that it passes connections through. Counted from the
+  // spawn, a busy machine that took 3 s to load the server met no refusal at
+  // all, and the suite failed with the server right.
   const real = new URL(process.env.DATABASE_URL);
   const fullFrame = (() => {
     const field = (t, v) => Buffer.concat([Buffer.from(t), Buffer.from(v + "\0")]);
@@ -304,29 +306,29 @@ const probeRuns = async (key) => (await q(`SELECT detail FROM tick_log WHERE nam
     const head = Buffer.alloc(5); head.write("E", 0); head.writeInt32BE(body.length + 4, 1);
     return Buffer.concat([head, body]);
   })();
-  let refuseUntil = 0, refused = 0;
+  let freesAt = null, refused = 0;
   const pooler = net.createServer(sock => {
     sock.on("error", () => {});
-    if (performance.now() < refuseUntil) { refused++; sock.end(fullFrame); return; }
+    if (freesAt == null) freesAt = performance.now() + 3000;
+    if (performance.now() < freesAt) { refused++; sock.end(fullFrame); return; }
     const up = net.connect(Number(real.port || 5432), real.hostname);
     up.on("error", () => sock.destroy()); sock.on("close", () => up.destroy());
     sock.pipe(up); up.pipe(sock);
   });
   await new Promise(r => pooler.listen(0, r));
   const viaPooler = new URL(process.env.DATABASE_URL); viaPooler.hostname = "127.0.0.1"; viaPooler.port = String(pooler.address().port);
-  refuseUntil = performance.now() + 3000;
-  const freesAt = refuseUntil;
+  const spawnedAt = performance.now(), sinceFree = () => performance.now() - (freesAt == null ? Infinity : freesAt);
   const full = await boot({ DATABASE_URL: viaPooler.toString() }, { wait: false });
   const seen9 = [];
   let ready9 = null, connectedAt = null;
-  while (performance.now() - freesAt < 60000) {
-    if (connectedAt == null && /\[boot\] pool: connected on try/.test(full.log())) connectedAt = performance.now() - freesAt;
+  while (performance.now() - (freesAt == null ? spawnedAt : freesAt) < 60000) {
+    if (connectedAt == null && /\[boot\] pool: connected on try/.test(full.log())) connectedAt = sinceFree();
     const [r, h, a] = await Promise.all([
       fetch(`${full.base}/ready`).then(async x => ({ status: x.status, body: await x.json().catch(() => ({})) }), () => ({ status: 0 })),
       fetch(`${full.base}/health`).then(x => x.status, () => 0),
       ask(full.base, tok)]);
-    seen9.push({ at: performance.now() - freesAt, ready: r.status, waiting: (r.body && r.body.waitingFor) || null, health: h, ask: a.status });
-    if (r.status === 200) { ready9 = performance.now() - freesAt; break; }
+    seen9.push({ at: sinceFree(), ready: r.status, waiting: (r.body && r.body.waitingFor) || null, health: h, ask: a.status });
+    if (r.status === 200) { ready9 = sinceFree(); break; }
     if (full.child.exitCode != null) break;
     await sleep(100);
   }

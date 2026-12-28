@@ -30,6 +30,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, civilToday, civilPlusDays, browserLegOrSkip, drainQueue } = require("./helpers");
 const { DIST } = require("./lib/dist");
+const M = require("./lib/donorsMenus");   // FIX-102: the menus above the Donors list
 const { testNow } = require("./clock");
 const fs = require("fs");
 
@@ -284,7 +285,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   // ── §7 · AN IMPORT UNDONE ──────────────────────────────────────────────────
   await open(`/donors?view=directory`);
   await noReload("§7", async () => {
-    await page.locator('[data-testid="dir-people-everyone-count"]').waitFor({ timeout: 20000 }).catch(() => {});
+    await M.openMenu(page, "lists", '[data-testid="dir-people-everyone-count"]').catch(() => {});
     const n0 = money(await text('[data-testid="dir-people-everyone-count"]'));
     await go(`/app/settings?section=imports&import=${IMP}`);
     await page.locator('[data-testid="import-undo-open"]').first().click({ timeout: 20000 });
@@ -292,6 +293,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
     await page.locator('[data-testid="import-undo-done"], [data-testid="import-undone"], [data-testid="import-receipt-undone"], [data-testid="import-undo-confirm"]:has-text("already undone")').first().waitFor({ timeout: 30000 }).catch(() => {});
     await drainQueue(q).catch(() => {});
     await go(`/donors?view=directory`);
+    await M.openMenu(page, "lists", '[data-testid="dir-people-everyone-count"]').catch(() => {});
     const cm = await until(([n]) => Number(((document.querySelector('[data-testid="dir-people-everyone-count"]') || {}).textContent || "").replace(/[^0-9]/g, "")) === n - 3, [n0]);
     await check("§7 the Everyone count drops by the three people the import added", cm, { before: n0, after: await text('[data-testid="dir-people-everyone-count"]') });
   });
@@ -383,7 +385,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
 
   await open(`/donors?view=directory`);
   await noReload("§7a", async () => {
-    await page.locator('[data-testid="dir-people-everyone-count"]').waitFor({ timeout: 20000 }).catch(() => {});
+    await M.openMenu(page, "lists", '[data-testid="dir-people-everyone-count"]').catch(() => {});
     await page.waitForTimeout(800);
     const n0 = money(await text('[data-testid="dir-people-everyone-count"]'));
     await atlasDid(() => api("POST", `/imports/${IMP2}/reverse`, tok, {}));

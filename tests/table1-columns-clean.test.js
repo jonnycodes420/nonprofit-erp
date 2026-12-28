@@ -32,6 +32,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, browserLegOrSkip } = require("./helpers");
 const { DIST } = require("./lib/dist");
+const M = require("./lib/donorsMenus");   // FIX-102: the menus above the Donors list
 
 const APP = process.env.APP_URL || "http://localhost:4173";
 const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright");
@@ -316,6 +317,7 @@ function checkLayout(m, label) {
   const labels = W.CLOSENESS.map(c => c.label);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await open();
+  await M.openMenu(page, "filters", '[data-testid="dir-status-filter"]');
   const opts = await page.locator('[data-testid="dir-status-filter"] optgroup[label="Engagement"] option').allInnerTexts();
   ok("§6 the filter names the scale Engagement and offers the profile's words", opts.map(t => t.trim()).join() === labels.join(), opts);
   const wordOf = async () => page.locator(".dir-donor-row").evaluateAll(rs => rs.filter(r => r.offsetParent !== null).map(r => (r.querySelector('[data-testid="dir-closeness"]') || {}).innerText || ""));
@@ -326,7 +328,7 @@ function checkLayout(m, label) {
   for (const c of W.CLOSENESS) {
     const want = ((await api("GET", `/donors?role=donor&limit=200&closeness=${c.key}`, tok)).body.donors || []);
     if (!want.length) continue;
-    await page.getByTestId("dir-status-filter").selectOption(`closeness:${c.key}`);
+    await M.setFilter(page, "dir-status-filter", `closeness:${c.key}`);
     await page.waitForFunction(n => [...document.querySelectorAll(".dir-donor-row")].filter(r => r.offsetParent !== null).length === n, want.length, { timeout: 15000 }).catch(() => {});
     const rows = await wordOf(); seen += rows.length;
     if (rows.length !== want.length || rows.some(t => t.trim() !== c.label)) wrong.push(`filter ${c.label}: rows say ${[...new Set(rows)].join()}`);
@@ -341,7 +343,8 @@ function checkLayout(m, label) {
     ok(`§6 ${id}'s profile says the list's word`, !!row.closeness && said.replace(/^Engagement: /, "").startsWith(W.closenessLabel(row.closeness)), { list: row.closeness, said });
   }
   await open();
-  await page.getByTestId("dir-sort").selectOption("room_to_give");
+  await (await M.openMenu(page, "options", '[data-testid="dir-sort"]')).getByTestId("dir-sort").selectOption("room_to_give");
+  await M.closeMenu(page);
   await page.locator('[data-testid="dir-col-head-room_to_give"]').waitFor({ timeout: 15000 }).catch(() => {});
   const rooms = await page.locator('.dir-donor-row [data-testid="dir-room"]').allInnerTexts();
   ok("§6 sorted by Room to give, the list shows it beside the name on every row", (await order())[1] === "room_to_give" && rooms.length === N && rooms.every(t => ["Strong", "Some", "Not yet known"].includes(t.trim())), { order: await order(), rooms: rooms.slice(0, 3) });

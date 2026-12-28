@@ -26,6 +26,7 @@ const { execFileSync } = require("child_process");
 const fs = require("fs");
 const { ok, summary, login, api, q, closeDb, civilPlusDays, browserLegOrSkip } = require("./helpers");
 const { DIST } = require("./lib/dist");
+const M = require("./lib/donorsMenus");   // FIX-102: the menus above the Donors list
 const { undoAndWait } = require("./lib/undoWait");
 
 const BASE = process.env.BASE || "http://localhost:5601";
@@ -387,7 +388,7 @@ const ODESSA_ROW = ["Odessa Marchbanks", "odessa.marchbanks@example.test", "2025
         const sent = [];
         page.on("request", r => { if (/\/donors\?/.test(r.url())) sent.push(r.url()); });
         await page.goto(`${APP}/donors?people=everyone`, { waitUntil: "networkidle", timeout: 60000 });
-        await page.locator('[data-testid="dir-add-filter"]').click();
+        await (await M.openMenu(page, "filters", '[data-testid="dir-add-filter"]')).locator('[data-testid="dir-add-filter"]').click();
         await page.locator('[data-testid="filter-field-search"]').fill("monthly");
         await page.locator('[data-testid="filter-field-monthly"]').click();
         const opNow = await page.locator('[data-testid="filter-op"]').inputValue().catch(() => null);
@@ -395,10 +396,10 @@ const ODESSA_ROW = ["Odessa Marchbanks", "odessa.marchbanks@example.test", "2025
         await page.waitForLoadState("networkidle").catch(() => {});
         await page.waitForTimeout(500);
         const body = await page.locator("body").innerText();
-        const m = body.match(/([\d,]+) (?:people match|person matches)/);
+        const m = (await page.locator('[data-testid="filter-count"]').innerText().catch(() => "")).match(/^([\d,]+) (?:people|person)$/);
         const shown = names.filter(n => body.includes(n));
         const asked = sent.filter(u => /where=/.test(u)).pop() || "";
-        ok("§4 in the browser, + Add filter, Gives monthly, Yes: the count says 2 people match and only the two monthly givers are listed",
+        ok("§4 in the browser, Filters, Any other detail, Gives monthly, Yes: the count says 2 people and only the two monthly givers are listed",
           opNow === "yes" && !!m && Number(m[1]) === 2 && shown.length === 2 && shown.every(n => names.indexOf(n) < 2) && /monthly/.test(decodeURIComponent(asked)),
           { op: opNow, count: m && m[1], shown, asked: decodeURIComponent(asked).slice(-160) });
       } finally { await browser.close(); }
