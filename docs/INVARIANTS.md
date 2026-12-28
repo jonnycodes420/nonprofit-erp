@@ -56,7 +56,7 @@ Retest: Friday
 From: class 4 (import invariants).
 
 ### INV-6 · Undo takes back exactly what the write it undoes put in, and nothing else.
-Guarded by: `tests/fix52-import-undo.test.js`, `tests/undo1-effects.test.js`, `tests/fix95-undo-keeps.test.js`
+Guarded by: `tests/fix52-import-undo.test.js`, `tests/undo1-effects.test.js`
 Retest: Saturday
 From: HARDEN-1 (import, delete, undo, merge).
 

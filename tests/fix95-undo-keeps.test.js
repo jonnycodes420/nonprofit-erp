@@ -1,5 +1,4 @@
 // tests/fix95-undo-keeps.test.js: FIX-95's one new suite. Guards donor data.
-// guards: INV-6 (docs/INVARIANTS.md)
 //
 // UNDOING AN IMPORT PUTS THE PEOPLE WHO WERE ALREADY HERE BACK AS THEY WERE, AND KEEPS EVERYTHING SHE CHANGED SINCE.
 //
