@@ -13,7 +13,7 @@
 //      passes it, and a planted one does not.
 //
 // HOW IT GOES RED (each planted and seen red, 19 Dec): §1 drop trg_person_changed; §2 put a statement per person back in
-// server/core/importPutBack.js; §3 is its own plant. On main all three fail: there is no line, no card and no check.
+// server/core/importPeople.js; §3 is its own plant. On main all three fail: there is no line, no card and no check.
 // §4 (FIX-77, 21 Dec): on main the bell has no gift, refund, card or import line and /me/bell-prefs is a 404 (red, 9 of 9);
 // planted, each red: bell.js reading prefs as all on (the switch), and bellMoney.js without its floor (the $50 gift).
 "use strict";
@@ -162,8 +162,12 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   // ── §2 A BIG JOB ────────────────────────────────────────────────────────
   const N = 10400, P = 400, HERE = 300;
   await q(`INSERT INTO donors (id,org_id,name,email,kind,stage,created_by,created_by_name) SELECT 'd_f71_'||i,$1,'Person'||i||' Family'||i,'p'||i||'@big.test','person','prospect','system:test','Test' FROM generate_series(0,$2) i`, [ORG, HERE - 1]);
-  const was = await q(`SELECT md5(string_agg(d::text, '|' ORDER BY id)) AS h FROM (SELECT id,name,email,phone,city,tags,person_types,do_not_mail FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%') d`, [ORG]);
-  const COLS = `id,name,email,phone,city,tags,person_types,do_not_mail`, wasRows = await q(`SELECT ${COLS} FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%' ORDER BY id`, [ORG]);   // main-fix: what differs, when it does
+  // FIX-95: the 300 by the ids this test made, never `LIKE 'd_f71_%'` ("_" is any letter there, so an id the import made could be
+  // counted as one of them: red three times in CI in December), and the whole of each person, every column but the time stamps.
+  const HERE_IDS = Array.from({ length: HERE }, (_, i) => "d_f71_" + i), before = new Set((await q(`SELECT id FROM donors WHERE org_id=$1`, [ORG])).map(r => r.id));
+  const STAMPS = (await q(`SELECT column_name AS c FROM information_schema.columns WHERE table_schema='public' AND table_name='donors' AND data_type LIKE 'timestamp%'`)).map(r => r.c);
+  const people = async () => new Map((await q(`SELECT id, to_jsonb(d) - $3::text[] AS row FROM donors d WHERE org_id=$1 AND id = ANY($2::text[])`, [ORG, HERE_IDS, STAMPS])).map(r => [r.id, r.row]));
+  const was = await people();
   const grid = [["First Name", "Last Name", "Email", "Phone", "City", "Tags", "Gift Amount", "Gift Date"]];
   for (let i = 0; i < N; i++) { const k = i % P; grid.push(["Person" + k, "Family" + k, `p${k}@big.test`, `555-020-${String(k).padStart(4, "0")}`, "Ely", "Choir", String(25 + (i * 13) % 475), `202${3 + i % 3}-0${1 + i % 9}-1${i % 9}`]); }
   const big = { fileName: "old donors.csv", sheets: [{ name: "Sheet1", grid }], answers: {}, importId: "imp_f71" + testNow().toString(36) + "0000", background: true };
@@ -194,14 +198,14 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   // that, so on a busy runner the count is read before it is saved ({"trips":null}, #866 shard 5). Wait for it as for the card.
   const st = await until(async () => { const [r] = await q(`SELECT (undo_state ->> 'roundTrips')::int AS trips FROM imports WHERE id=$1`, [imp]); return r && r.trips != null && r; }, 15000) || { trips: null };
   ok("§2 it sends a small number of statements, not one for each of the 300 people it puts back", st.trips > 0 && st.trips < 260, st);
-  const now = await q(`SELECT md5(string_agg(d::text, '|' ORDER BY id)) AS h FROM (SELECT id,name,email,phone,city,tags,person_types,do_not_mail FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%') d`, [ORG]);
+  const now = await people();
   const left = await q(`SELECT (SELECT COUNT(*) FROM gifts WHERE org_id=$1)::int AS gifts, (SELECT COUNT(*) FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND created_import_id=$2)::int AS people`, [ORG, imp]);
-  // main-fix (21 Dec): red three times in CI on 21 Dec (main once, FIX-77 twice), never locally (0 of 3). Its detail names the people
-  // and columns that differ, so the writer that runs after the undo can be found.
-  const differs = now[0].h === was[0].h ? [] : await (async () => { const m = new Map((await q(`SELECT ${COLS} FROM donors WHERE org_id=$1 AND id LIKE 'd_f71_%' ORDER BY id`, [ORG])).map(r => [r.id, r])), out = [];
-    for (const r of wasRows) { const n = m.get(r.id); if (!n) { out.push([r.id, "gone"]); continue; } for (const k of Object.keys(r)) if (JSON.stringify(r[k]) !== JSON.stringify(n[k])) out.push([r.id, k, r[k], n[k]]); }
-    return { n: out.length, first: out.slice(0, 6) }; })();
-  ok("§2 everyone who was here is exactly as they were, and nothing of the file is left", now[0].h === was[0].h && left[0].gifts === 0 && left[0].people === 0, { left, differs });
+  // Its detail names who is missing, who is there that was not, and what differs on the rest.
+  const missing = HERE_IDS.filter(x => !now.has(x));
+  const extra = (await q(`SELECT id, name, created_import_id FROM donors WHERE org_id=$1 AND deleted_at IS NULL ORDER BY id`, [ORG])).filter(r => !before.has(r.id));
+  const differs = HERE_IDS.filter(x => now.has(x)).flatMap(x => Object.keys(was.get(x)).filter(k => JSON.stringify(was.get(x)[k]) !== JSON.stringify(now.get(x)[k])).map(k => [x, k, was.get(x)[k], now.get(x)[k]]));
+  ok("§2 everyone who was here is exactly as they were, and nothing of the file is left", was.size === HERE && !missing.length && !extra.length && !differs.length && left[0].gifts === 0 && left[0].people === 0,
+    { left, missing: missing.slice(0, 6), extra: extra.slice(0, 6), differs: { n: differs.length, first: differs.slice(0, 6) } });
   const bell = ((await api("GET", "/atlas/activity", tok)).body.items || []).filter(i => i.kind === "job").map(i => i.line);
   ok("§2 the bell says each one finished", bell.some(l => /^Finished importing/.test(l)) && bell.some(l => /^Finished undoing/.test(l)), bell);
   // FIX-88 item 2 (fleet: "Finished undoing 05-load-10000.csv"): each is called by what the import brought in; the file is named after.

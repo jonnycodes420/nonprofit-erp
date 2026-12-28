@@ -16,7 +16,7 @@ const routers = {
 
 function mount(ctx) {
 const {
-  DEPOSIT_REVERSE_HOURS, UNDO_NOT_YOURS, actor, checkWriteAccess, mayUndoImport, query,
+  DEPOSIT_REVERSE_HOURS, UNDO_NOT_YOURS, actor, checkWriteAccess, markDonorsForGeocoding, mayUndoImport, orgToday, orgTz, query,
   recalcPledgePayment, recomputeScoresForOrg, requireAuth, run, withAdvisoryLock, wrap,
 } = ctx;
 const tell = { query, notifyUserOnce: ctx.notifyUserOnce, appUrl: require("../shared/publicUrl").publicAppUrl() };
@@ -226,9 +226,10 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const donorIds = [...new Set([...(st.donorIds || []), ...gifts.map(g => g.donor_id)])];
   const known = new Set(donorIds), alsoRecompute = ids => { for (const d of ids) if (d && !known.has(d)) { known.add(d); donorIds.push(d); } };   // FIX-71: a Set, never includes() over 100,000 ids
   await saveCarry(orgId, id, { donorIds, pledgeIds });
+  const PEOPLE = require("../core/importPeople"), changed = await PEOPLE.source(query, orgId, imp);   // FIX-95: everyone already here this import changed
   if (onSizes) {   // FIX-71: the size of each step, so the whole has one progress
     const [made] = await query("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND created_import_id=?", [orgId, id]);
-    onSizes({ gifts: giftIds.length, put: require("../core/importPutBack").sizeOf(typeof imp.summary_json === "string" ? JSON.parse(imp.summary_json || "{}") : imp.summary_json || {}), people: Number(made.n) || 0, totals: donorIds.length });
+    onSizes({ gifts: giftIds.length, put: changed.ids.length, people: Number(made.n) || 0, totals: donorIds.length });
   }
   for (let k = 0; k < giftIds.length; k += UNDO_CHUNK) {
     await step("removing gifts", k, giftIds.length);
@@ -280,8 +281,6 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     [orgId, id, `system:data-health/import/${id}`])).length;
   await run("DELETE FROM donor_relationships WHERE org_id=? AND import_id=?", [orgId, id]).catch(() => {});
   await run("DELETE FROM import_file_rows WHERE org_id=? AND import_id=?", [orgId, id]);   // MIGRATE-1: the file's rows go with it; a signed PDF stays
-  // Flags and tags are reverted only where this run turned them on and they
-  // are still on: a flag somebody set by hand afterwards is not this run's.
   const sj = imp.summary_json ? (typeof imp.summary_json === "string" ? JSON.parse(imp.summary_json) : imp.summary_json) : {};
   // HONOR-1: the soft credits this file put on gifts that were already here go; the gifts stay
   const heldSc = (sj.giftExtras && sj.giftExtras.heldSoftCreditIds) || [];
@@ -291,13 +290,13 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     removed.giftsRestored = await require("./knownGifts").undoGiftUpdates({ query }, orgId, sj.giftUpdates);
     await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [...new Set(sj.giftUpdates.map(x => x.donorId))]);
   }
-  const HISTORY_FLAGS = new Set(["do_not_solicit", "do_not_contact", "do_not_mail", "do_not_email", "do_not_call"]);
-  // FIX-71 item 3: what the file changed on people who were already here is put back a batch of people to a statement
-  // (server/core/importPutBack.js). It was one or two statements a person: free on a laptop, 72 minutes for 100,000 rows on the hosted database.
-  const PUT = require("../core/importPutBack"), putting = n => step("putting back what the file changed", n, PUT.sizeOf(sj));
+  // FIX-95: what the file changed on people who were already here goes back, whatever kind of file it was, unless somebody
+  // changed it since (server/core/importPeople.js). FIX-71 item 3: a batch of people to a statement; one or two statements
+  // a person was free on a laptop and 72 minutes for 100,000 rows on the hosted database.
+  const DB = require("../../db"), putting = n => step("putting back what the file changed", n, changed.ids.length);
   await putting(0);
-  await PUT.flagsOff({ run }, orgId, (sj.flagsSet || []).filter(f => HISTORY_FLAGS.has(f.flag)));
-  await PUT.tagsOff({ query, run }, orgId, sj.tagsAdded || [], putting);
+  const readdressed = await PEOPLE.putBack(DB, orgId, changed, putting);
+  if (readdressed.length) await markDonorsForGeocoding(orgId, { donorIds: readdressed }).catch(e => console.error("[imports] undo, the map:", e.message));   // the map point follows the address
   // IMPORT-3: a spreadsheet import also made pledges, households and perhaps
   // the event its gifts were given at. Each goes, and what it changed on a
   // person who was already here (a household, the monthly-giver flag) is put back.
@@ -318,20 +317,16 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     }
   }
   if (imp.shape === "sheet") {
-    await PUT.householdsOff({ run }, orgId, sj.householdAssigned || []);
-    await PUT.sustainersOff({ run }, orgId, sj.sustainerFlagged || []);
     // IMPORT-4: attendance, communication choices, kept columns and the
-    // timeline lines that said where they came from go too, and a person who
-    // was already here is put back exactly as they were.
+    // timeline lines that said where they came from go too.
     await run("DELETE FROM event_attendees WHERE org_id=? AND import_id=?", [orgId, id]);
     await run("DELETE FROM interactions WHERE org_id=? AND import_id=?", [orgId, id]);
     await require("../events/auctionImport").undoAuctionItems({ run }, orgId, id);   // ASKS-1: the auction items it placed
     // FIX-59: the tables the seating chart made, once nobody sits at them
     if ((sj.tablesCreated || []).length) await run(`DELETE FROM event_tables t WHERE t.org_id=? AND t.id = ANY(?)
                                                       AND NOT EXISTS (SELECT 1 FROM event_attendees a WHERE a.table_id = t.id)`, [orgId, sj.tablesCreated]);
-    if ((sj.suppressions || []).length) await run("DELETE FROM email_suppressions WHERE org_id=? AND id = ANY(?)", [orgId, sj.suppressions]);
-    await PUT.peopleBack({ run }, orgId, sj.personChanges || [], putting);
-    await PUT.customValuesBack({ run }, orgId, sj.customValuesSet || []);
+    // FIX-95: an import from before it leaves its lines: before then a real unsubscribe from an address a file had listed was written nowhere else
+    if (imp.keeps_people != null && (sj.suppressions || []).length) await run("DELETE FROM email_suppressions WHERE org_id=? AND id = ANY(?)", [orgId, sj.suppressions]);
   }
   // INTEGRITY-2: a line Steward wrote by itself (created_by system:…) is not
   // activity; it goes with the person (undoPeople.js).
@@ -404,10 +399,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
                  AND NOT EXISTS (SELECT 1 FROM event_attendees a WHERE a.event_id=e.id)`, [orgId, id]);
     // a custom field this import made, once no one holds a value in it
     for (const fid of (sj.customFieldsCreated || [])) {
-      const [def] = await query("SELECT key FROM custom_field_defs WHERE org_id=? AND id=?", [orgId, fid]);
-      if (!def) continue;
-      const [held] = await query("SELECT 1 FROM donors WHERE org_id=? AND (custom_fields ->> ?) IS NOT NULL LIMIT 1", [orgId, def.key]);
-      if (!held) await run("DELETE FROM custom_field_defs WHERE org_id=? AND id=?", [orgId, fid]);
+      await require("../core/importPutBack").fieldGone({ query, run }, orgId, id, fid);
     }
     for (const fid of (sj.fundsCreated || [])) {
       await run(`DELETE FROM fin_funds f WHERE f.org_id=? AND f.id=? AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.fund_id=f.id)
@@ -434,6 +426,14 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     await TOTALS.recomputeStoredTotals(run, orgId, recompute.slice(k, k + RECOMPUTE_PART)).catch(() => {});
   }
   await require("../core/giftsGone").afterGone({ query, run, recalcPledgePayment }, orgId, { pledges: pledgeIds });
+  // FIX-95: the totals are what is left now, so a stage Steward moved because of this file goes back when they don't call for
+  // it, and the suggested stage is worked out again from them.
+  await step("putting stages back");
+  const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
+  const restaged = await PEOPLE.stagesBack(DB, orgId, id, today);
+  await require("../core/suggestStage").suggestStages(run, orgId, recompute, today, { again: true }).catch(e => console.error("[imports] undo, suggested stage:", e.message));
+  const kept = await PEOPLE.look(query, orgId, changed), older = await PEOPLE.olderNote(query, orgId, imp);
+  const keptSaid = [PEOPLE.sentences(kept).result, older].filter(Boolean).map(s => " " + s).join("");
   await step("finishing");
   // FLAKE-2 (import7 §4): the import is marked undone in the SAME statement
   // that writes its sentence. reversed_at used to be written here, before the
@@ -441,6 +441,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // "done" with the stand-in sentence and no count.
   const n = (k, one, many) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
   const done = async body => {
+    await PEOPLE.forget(run, orgId, id);   // FIX-95: the copy of everyone's details goes with the import
     await run(`UPDATE imports SET reversed_at=COALESCE(reversed_at, NOW()), reversed_by=COALESCE(reversed_by, ?),
                  undo_carry = NULL, undo_state = (COALESCE(undo_state, '{}'::jsonb) - 'giftsByPerson' - 'donorIds' - 'pledgeIds') || ?::jsonb WHERE id=? AND org_id=?`,
       [who.name || who.id, JSON.stringify({ status: "done", phase: null, error: null, result: body }), id, orgId]);
@@ -452,10 +453,10 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       sentence: `Undone. ${removed.interactions.toLocaleString()} history ${removed.interactions === 1 ? "line" : "lines"}, ${removed.tasks} ${removed.tasks === 1 ? "task" : "tasks"}`
         + " removed"
         + (removed.people ? `; ${removed.people} ${removed.people === 1 ? "person" : "people"} this file created ${removed.people === 1 ? "is" : "are"} in the trash, restorable for 30 days` : "")   // INTEGRITY-3
-        + "; and the preferences it set turned back off. Nothing else was touched." });
+        + "." + (keptSaid || " Nothing else was touched.") });
   }
   // LIVE-1 — the people it touched are recomputed by the one after-change step.
-  await require("../effects/afterChange").afterChange(orgId, recompute, { door: "csv_import", history: true });
+  await require("../effects/afterChange").afterChange(orgId, [...new Set([...recompute, ...restaged])], { door: "csv_import", history: true });
   // what was there leads (a file of people only says its people, never "0 gifts removed")
   const money = [removed.gifts && n(removed.gifts, "gift", "gifts"), removed.pledges && n(removed.pledges, "pledge", "pledges")].filter(Boolean).join(" and ");
   // INTEGRITY-3: the people it created go to the trash, and the sentence says so
@@ -476,14 +477,15 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   return done({ reversed: true, gifts: removed.gifts, donorsRemoved: removed.people, journeysStopped: removed.journeys,
     pledgesRemoved: removed.pledges, alreadyDeleted: removed.alreadyDeleted, backToTrash: removed.backToTrash, movedToo: removed.movedToo,
     stayed: stayed.slice(0, 500), stayedCount: stayed.length,
-    offDeposit: removed.offDeposit || 0,
+    offDeposit: removed.offDeposit || 0, detailsKept: kept.kept,
     sentence: lead
       + (!offSaid ? what : money || ppl ? `${what}; ${offSaid}` : ` ${offSaid}`)
       + (removed.journeys ? `, ${n(removed.journeys, "journey", "journeys")} it started stopped` : "") + movedSaid + "."
       // INTEGRITY-2: a record that was here before the import is named apart; it never moves
       + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import${named(a)}.` : "")(stayed.filter(p => p.movable !== false)))
       + ((h => h.length ? ` ${n(h.length, "record", "records")} stayed because ${h.length === 1 ? "it was" : "they were"} here before the import${named(h)}.` : "")(stayed.filter(p => p.movable === false)))
-      + ` Nothing was sent.${stayed.length ? "" : " Nothing else was touched."}` });
+      + keptSaid   // FIX-95: what somebody changed since, and stays
+      + ` Nothing was sent.${stayed.length || keptSaid ? "" : " Nothing else was touched."}` });
 }
 }
 

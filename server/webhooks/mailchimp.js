@@ -88,7 +88,7 @@ app.post("/mailchimp/webhook/:secret", mailchimpWebhookLimiter,
         ["Mailchimp reported this address as cleaned", conn.org_id, email]).catch(() => {});
     } else {
       const already = await query(
-        `SELECT 1 FROM email_suppressions WHERE LOWER(email)=? AND (org_id=? OR org_id IS NULL) LIMIT 1`,
+        `SELECT 1 FROM email_suppressions WHERE LOWER(email)=? AND (org_id=? OR org_id IS NULL) AND source NOT LIKE 'import:%' LIMIT 1`,
         [email, conn.org_id]);
       if (!already.length) await recordUnsubscribe(email, conn.org_id, "campaign");
     }

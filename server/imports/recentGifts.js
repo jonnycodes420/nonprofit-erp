@@ -144,6 +144,7 @@ async function runRecentWork(orgId, runId, job) {
   await save();
   if (credits.length) await importGiftExtras(orgId, credits, RECENT_WORK_ACTOR).catch(e => console.error("[import-recent] credit:", e.message));
   if (errors.length) await run(`UPDATE import_recent_jobs SET errors = errors || ?::jsonb WHERE import_id=?`, [JSON.stringify(errors.slice(0, 200)), runId]);
+  await require("../core/importPeople").gaveDonorRole(run, orgId, runId);   // FIX-95
   if (job.cancelled) return;
   // The one after-change step, once for everybody the run touched so far:
   // its gifts' people and the people it created.
