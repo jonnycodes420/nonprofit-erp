@@ -2478,11 +2478,13 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
       who: `${d.name} · ${V.giverWordFor(d, words)}`, body: `“${G.plainText(i.text)}”`,
       confirmLabel: A.confirmLabel(x.plan) });
   }
+  const TB = require("../shared/numbers/thankBacklog");
   const ty = await query(
-    `SELECT t.id, t.donor_id, t.gift_id, t.body, t.created_at, d.name, d.kind, d.funder_type
-       FROM thank_you_drafts t ${require("../shared/numbers/thankBacklog").OF_DRAFT("t", "g", "d")}
-      WHERE t.org_id=? AND d.erased_at IS NULL AND ${require("../shared/numbers/thankBacklog").READY("t", "g", "d")}   -- FIX-63: the one rule for a ready draft
-      ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC LIMIT 200`, [orgId, await require("./crm").reportHooks.thanksSince(orgId)]);
+    `WITH ${TB.HELD_DRAFTS}
+     SELECT t.id, t.donor_id, t.gift_id, t.body, t.created_at, d.name, d.kind, d.funder_type
+       FROM thank_you_drafts t ${TB.OF_DRAFT("t", "g", "d")}
+      WHERE t.org_id=? AND d.erased_at IS NULL AND ${TB.READY("t", "g", "d", TB.IS_HELD("t", "g"))}   -- FIX-63: the one rule for a ready draft
+      ORDER BY LEFT(g.date, 10) DESC, t.created_at DESC LIMIT 200`, [orgId, orgId, await require("./crm").reportHooks.thanksSince(orgId)]);
   // FIX-73: the draft says when the person is on file twice, and "your first gift" is said once (server/outreach/thanks.js)
   const twins = await require("../shared/numbers/sameThanks").lookalikes(query, orgId, ty.map(t => t.donor_id));
   const GT = require("../shared/numbers/giftText");
