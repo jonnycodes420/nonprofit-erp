@@ -32,7 +32,7 @@ export const SCOPES = {
   },
   "write:people": {
     key: "write:people", verb: "write", thing: "people", label: "Add and update people",
-    description: "Create a person, or change one that exists. It goes through the same rules the app uses, including how duplicates are merged.",
+    description: "Create a person, or fill in what is blank on one who is already here. It never replaces what somebody typed.",
   },
   "read:gifts": {
     key: "read:gifts", verb: "read", thing: "gifts", label: "Read gifts",
@@ -119,6 +119,9 @@ export function statusSentence(status, scope) {
   if (n === 401) return "The key was missing or not valid.";
   if (n === 403) return scope ? `The key does not have the "${SCOPES[scope]?.label || scope}" permission.` : "The key is not allowed to do that.";
   if (n === 404) return "Steward has no such record for this organization.";
+  if (n === 202) return "It looked like a gift already here, so Steward asked you and added nothing.";
+  if (n === 409) return "The reference it sent was already used for a different gift.";
+  if (n === 503) return "Steward couldn't check the gift just then, so nothing was added.";
   if (n === 422) return "The request was understood but something in it was not usable.";
   if (n === 429) return "Too many calls too quickly. This key was asked to slow down.";
   if (n >= 500) return "Something went wrong at Steward's end.";

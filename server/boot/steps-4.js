@@ -1013,6 +1013,7 @@ require("../../routes/atlas").mount({ query, run, wrap, requireAuth, checkWriteA
 require("../connections/sourceRefunds").registerBooks({ giftPosted: require("../finance/booksFacts").giftPosted });
 require("../connections/sameGiftAnswers").registerDoor("file", { stands: require("../imports/runStands").runStands });
 require("../connections/sameGiftAnswers").registerDoor("stripe", require("../connections/stripeSameGift"));   // its answers: { same, two }
+require("../connections/sameGiftAnswers").registerDoor("api", require("../connections/apiSameGift"));   // FIX-110
 require("../../routes/give").mount({
   ASSET_ID_RE, CARD_CHECK_BUDGET, DONOR_ACCOUNTS_ENABLED, DONOR_MAIL_ADDR, GIVE_MONTHLY_DEFAULT,
   GIVE_ONETIME_DEFAULT, GIVE_THEME_COLS, NETWORK_SIGNUP_ENABLED, PORTAL_CARD_STYLES,
