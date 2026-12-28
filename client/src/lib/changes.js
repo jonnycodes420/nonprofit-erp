@@ -326,6 +326,10 @@ let seen = null;
 let follows = 0, followedAt = 0;
 export const beginFollow = () => { follows++; followedAt = Date.now(); };
 export const endFollow = () => { follows = Math.max(0, follows - 1); };
+// The whole follow, first read to last (lib/catchUp.js). What the bell hears meanwhile is this tab's own change too: held as
+// somebody else's, a window behind another kept the old figure, and the follow found the table already marked as heard.
+let following = false;
+export const setFollowing = v => { following = v; };
 export const rereadLeavesAt = () => lastWrite.at + REREAD_MS;
 export function noteServerChanges(changes, covered = null, own = false) {
   if (!own && Date.now() - lastWrite.at < RECENT_WRITE_MS) {
@@ -344,7 +348,7 @@ export function noteServerChanges(changes, covered = null, own = false) {
     seen[t] = id;
     for (const k of kindsOfTable(t)) if (k !== "other" && !(covered && covered.has(k))) kinds.add(k);
   }
-  if (kinds.size) announce({ kinds, ids: {}, source: "worker", ...(own ? { own } : {}) });
+  if (kinds.size) announce({ kinds, ids: {}, source: "worker", ...(own || following ? { own: true } : {}) });
 }
 export function forgetServerMark() { seen = null; }
 

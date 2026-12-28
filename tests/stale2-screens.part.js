@@ -70,4 +70,31 @@ module.exports = async function screens({ ok, api, q, browser, app, org, tok, se
       ok(`§P a row the server writes ${wait} ms after her press still reaches the profile (window ${hidden ? "behind another" : "in front"})`, seen, { who, line });
     } finally { await ctx.close(); }
   })));
+
+  // THE BELL HEARS IT FIRST. The bell reads the same marks, and what it hears in a window behind another waits until she is
+  // back. So a late row the bell met before the follow did was marked as heard, and the page stood still (CI, 28 Dec, once on
+  // a slow machine). Here the order is forced: the row lands, the bell answers, and the follow then finds nothing new.
+  {
+    const who = P("bell"), line = `Late row ${T}bell`;
+    await q(`INSERT INTO donors (id,org_id,name,stage,status,person_types,created_by,created_by_name) VALUES ($1,$2,'Dev Halloran bell','cultivate','active','["donor"]'::jsonb,'system:test','stale2 §P') ON CONFLICT DO NOTHING`, [who, org]);
+    const { ctx, page } = await require("./lib/screenAsReloaded").open(browser, session, true);
+    const gate = () => { let open; const p = new Promise(r => { open = r; }); return { p, open }; };
+    const within = p => Promise.race([p.then(() => true), new Promise(r => setTimeout(() => r(false), 20000))]);
+    try {
+      await page.goto(`${app}/donors/${who}`, { waitUntil: "networkidle", timeout: 60000 });
+      await page.locator('[data-testid="donor-profile"]').first().waitFor({ timeout: 20000 });
+      const following = gate(), landed = gate(), rang = gate();
+      let reads = 0, heard = null;
+      await page.route("**/atlas/activity", async r => { await landed.p; const a = await r.fetch(); if (!heard) heard = (await a.json()).changes; await r.fulfill({ response: a }); rang.open(); });
+      await page.route("**/changes/marks", async r => { if (++reads === 1) return r.continue(); following.open(); await rang.p; await new Promise(z => setTimeout(z, 200)); return r.fulfill({ json: { tables: (heard || {}).tables || {}, pending: 0 } }); });
+      await page.evaluate(([w, d]) => window.__stewardFetch("/tasks", { method: "POST", body: JSON.stringify({ title: "Own task", donorId: w, dueDate: d }) }), [who, today]);
+      const followed = await within(following.p);
+      await q(`INSERT INTO tasks (id,org_id,title,donor_id,due,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'system:test','stale2 §P')`, [`t_${line.replace(/\W/g, "")}`, org, line, who, today]);
+      landed.open();
+      const bell = await within(rang.p);
+      const seen = await page.getByText(line).first().waitFor({ timeout: 9000 }).then(() => true, () => false);
+      ok("§P a late row the bell hears first still reaches the profile (window behind another)", followed && bell && !!(heard && heard.tables) && seen, { followed, bell, tables: !!(heard && heard.tables), seen });
+      await page.unrouteAll({ behavior: "ignoreErrors" });
+    } finally { await ctx.close(); }
+  }
 };
