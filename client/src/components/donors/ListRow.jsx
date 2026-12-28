@@ -18,7 +18,7 @@ const TAB = { background: "none", borderWidth: "0 0 2px", borderStyle: "solid", 
   whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0, boxSizing: "border-box", maxWidth: 230 };
 const tabStyle = on => (on ? { ...TAB, borderColor: T.mark, fontWeight: 700 } : TAB);
 const name = { overflow: "hidden", textOverflow: "ellipsis" };
-const TabWords = ({ label, count, testid }) => <><span style={name}>{label}</span>{count != null && count !== "" && <span data-testid={testid} style={{ color: T.ink3, fontWeight: 600 }}>{typeof count === "number" ? num(count) : count}</span>}</>;
+const TabWords = ({ label, count, testid, population, title }) => <><span style={name}>{label}</span>{count != null && count !== "" && <span data-testid={testid} data-population={population} title={title} style={{ color: T.ink3, fontWeight: 600 }}>{typeof count === "number" ? num(count) : count}</span>}</>;
 const COUNT_TITLE = "People in this tab, the same count as the list it opens.";
 
 export function DonorSearch({ value, onChange, style }) {
@@ -71,7 +71,7 @@ export function ListRow({ phone, menu, setMenu, search, setSearch, tabs, at, her
         <DonorSearch value={search} onChange={setSearch} style={{ height: 44 }} />
         <div style={{ display: "flex", gap: 9 }}>
           <Menu id="lists" menu={menu} setMenu={setMenu} title="Lists" sheet wrapStyle={{ flex: "1 1 0" }} buttonProps={{ "data-testid": "more-lists-toggle" }} buttonStyle={{ height: 44, width: "100%", justifyContent: "space-between", flexShrink: 1, minWidth: 0 }}
-            label={<><span style={{ display: "inline-flex", gap: 8, minWidth: 0 }}><TabWords label={now.label} count={now.count} testid={now.testid || "donor-tab-count"} /></span><Chevron up={menu === "lists"} /></>}>{renderLists({ rest: tabs, phone: true })}</Menu>
+            label={<><span style={{ display: "inline-flex", gap: 8, minWidth: 0 }}><TabWords label={now.label} count={now.count} testid={now.testid || "donor-tab-count"} population={now.population} title={now.title} /></span><Chevron up={menu === "lists"} /></>}>{renderLists({ rest: tabs, phone: true })}</Menu>
           {filters}{options}
         </div>
       </div>
@@ -87,7 +87,7 @@ export function ListRow({ phone, menu, setMenu, search, setSearch, tabs, at, her
         </div>
         <Menu id="lists" menu={menu} setMenu={setMenu} title="More lists" align="left" shift={-12} width={598} buttonProps={{ "data-testid": "more-lists-toggle", ...(more ? { "data-open-list": more.label } : {}) }}
           wrapStyle={{ position: "static" }} buttonStyle={{ ...tabStyle(!!more), background: "none", border: undefined }}
-          label={<><TabWords label={more ? more.label : "More lists"} count={more ? more.count : null} testid={(more && more.testid) || "more-lists-count"} /><Chevron up={menu === "lists"} /></>}>{renderLists({ rest, phone: false })}</Menu>
+          label={<><TabWords label={more ? more.label : "More lists"} count={more ? more.count : null} testid={(more && more.testid) || "more-lists-count"} population={more && more.population} title={more && more.title} /><Chevron up={menu === "lists"} /></>}>{renderLists({ rest, phone: false })}</Menu>
         <div ref={ruler} aria-hidden="true" style={{ position: "absolute", left: 0, top: 0, width: "max-content", height: 0, overflow: "hidden", visibility: "hidden", display: "flex", pointerEvents: "none" }}>
           {tabs.map(t => <span key={t.key} style={tabStyle(true)}><TabWords label={t.label} count={t.count} /></span>)}
           <span style={tabStyle(true)}><TabWords label={here ? here.label : "More lists"} count={here ? here.count : null} /><Chevron /></span>

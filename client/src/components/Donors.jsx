@@ -1,5 +1,6 @@
 import { NoRecentMeetingPanel, WarmNotAskedPanel } from "./MovesPanels";
 import PopulationCount from "./PopulationCount";   // DEFINE-1: the Re-engage count says which population it is
+import { population } from "../../../shared/populationWords.js";   // FIX-83
 import { viewMatches } from "../lib/viewEdited";   // FLOWS-20
 import { onceById } from "../lib/pages";   // FIX-66 item 6: a list shows each person once
 import { useListFilters, anyFilterOn, listQuery } from "../lib/listFilters";
@@ -508,7 +509,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   const pickTab=t=>{goList();if(t.view)pickView(t.view);else setLF(t.f);};
   const onList=view==="directory"&&!peoplePanel;
   const here=peoplePanel?{label:{calls:"Call List",nomeeting:"No meeting in 90 days",warm:"Warm but not asked this year"}[peoplePanel]}
-    :view==="reengage"?{label:"Re-engage",count:reCountWords}
+    :view==="reengage"?{label:"Re-engage",count:reCountWords,testid:"reengage-count",population:"reengage",title:(listFilterOn?"In the list below, of everyone: ":"")+population("reengage").sentence}
     :view!=="directory"?{label:{team:"Team",map:"Map",health:"Data health",drift:"Drift"}[view]||"More lists"}
     :activeView&&(viewEdited||!(tabsApi.pins||[]).includes(activeView.id))?{label:activeView.name+(viewEdited?" (edited)":""),count:counting?null:matching}
     :dirPeople&&dirPeople!=="donors"?{label:dirPeople==="contacts"?"Contacts":"Everyone",count:rowCounts?rowCounts[dirPeople]:null}:null;
