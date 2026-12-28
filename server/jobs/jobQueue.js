@@ -288,10 +288,11 @@ const backoffMs = (attempts, base) => Math.min(30 * 60 * 1000, (Number(base) || 
 // FIX-149 · AND IT HANDS OVER ITS WORK, in the same statement, so the people it carried are always in one of the two
 // (server/jobs/carryOver.js: how two become one, and which kinds take the failed tries and the wait along). The waiting
 // one keeps the more urgent priority. One with other work and no rule for it is never closed quietly: this one is
-// stopped, and listed with the other stopped jobs, and the waiting one is left alone. `from` 'dead' is Retry's.
+// stopped, and listed with the other stopped jobs, and the waiting one is left alone. `from` 'dead' is Retry's: whichever
+// of the two runs next starts its tries again. Null: it was not `from` any more, and nothing is written.
 const STOPPED_FOR = " · stopped: the run waiting behind it has other work";
 async function giveBack(id, lockedBy, { error, runAfterMs = 0, failed = true, tryBack = false, from = "running" }) {
-  const msg = String(error || "").slice(0, 500), after = Math.max(0, runAfterMs | 0);
+  const msg = String(error || "").slice(0, 500), after = Math.max(0, runAfterMs | 0), fresh = from === "dead";
   const same = `(t.payload IS NOT DISTINCT FROM j.payload OR ${CARRY.hasRule("t.name")})`;
   for (let i = 0; i < 2; i++) {
     try {
@@ -306,21 +307,21 @@ async function giveBack(id, lockedBy, { error, runAfterMs = 0, failed = true, tr
          handed AS (
            UPDATE job_queue w
               SET payload = ${CARRY.merged("t.name", "t.payload", "j.payload")}, priority = LEAST(t.priority, j.priority),
-                  attempts = CASE WHEN ${CARRY.keepsTries("t.name")} AND j.status = 'running'
+                  attempts = CASE WHEN ?::boolean THEN 0 WHEN ${CARRY.keepsTries("t.name")} AND j.status = 'running'
                                   THEN GREATEST(t.attempts, j.attempts - ?::int) ELSE t.attempts END,
                   run_after = CASE WHEN ${CARRY.keepsTries("t.name")} AND ?::boolean
                                    THEN GREATEST(t.run_after, NOW() + (?::int * INTERVAL '1 millisecond')) ELSE t.run_after END
              FROM o, j, t WHERE o.status = 'done' AND w.id = o.into_id)
          UPDATE job_queue u
             SET status = o.status, locked_by = NULL,
-                last_error = ?::text || CASE o.status WHEN 'done' THEN ' · closed into the run already waiting for it'
+                last_error = CASE WHEN o.status = 'waiting' AND ?::boolean THEN NULL ELSE ?::text END || CASE o.status WHEN 'done' THEN ' · closed into the run already waiting for it'
                                                 WHEN 'dead' THEN '${STOPPED_FOR}' ELSE '' END,
                 run_after = NOW() + (?::int * INTERVAL '1 millisecond'),
-                attempts = GREATEST(u.attempts - ?::int, 0),
+                attempts = CASE WHEN o.status = 'waiting' AND ?::boolean THEN 0 ELSE GREATEST(u.attempts - ?::int, 0) END,
                 finished_at = CASE WHEN o.status = 'waiting' THEN NULL ELSE NOW() END,
-                failed_at = CASE WHEN ?::boolean OR o.status = 'dead' THEN NOW() ELSE u.failed_at END
+                failed_at = CASE WHEN ?::boolean OR o.status = 'dead' THEN NOW() WHEN o.status = 'waiting' AND ?::boolean THEN NULL ELSE u.failed_at END
            FROM o WHERE u.id = o.id RETURNING u.status`,
-        [id, from, lockedBy, lockedBy, tryBack ? 1 : 0, !!failed && !tryBack, after, msg, after, tryBack ? 1 : 0, !!failed]);
+        [id, from, lockedBy, lockedBy, fresh, tryBack ? 1 : 0, !!failed && !tryBack, after, fresh, msg, after, fresh, tryBack ? 1 : 0, !!failed, fresh]);
       return r[0] ? r[0].status : null;
     } catch (e) {
       // A waiting twin was inserted between the check and the write: once more
@@ -678,19 +679,15 @@ async function deadJobs(limit = 100) {
 // Retry from the Admin console: back to waiting, its tries reset. A key that
 // already has a waiting row is already going to run, so the dead row is
 // closed instead of doubled.
+// FIX-149: by the same one statement as a run that goes back (giveBack). A second press finds it no longer stopped and
+// changes nothing. One whose work the waiting job can't take stays listed, to be retried once that one has run.
 async function retry(id) {
-  const [j] = await query(`SELECT * FROM job_queue WHERE id = ? AND status = 'dead'`, [id]);
+  const [j] = await query(`SELECT key, last_error FROM job_queue WHERE id = ? AND status = 'dead'`, [id]);
   if (!j) return null;
-  const [w] = await query(`SELECT id FROM job_queue WHERE key = ? AND status = 'waiting'`, [j.key]);
-  // FIX-149: into the one waiting, with its work, by the same path as a run that goes back. One whose work the waiting job
-  // can't take stays stopped and listed, to be retried once that one has run.
-  if (w) {
-    const st = await giveBack(id, null, { error: String(j.last_error || "").replace(STOPPED_FOR, ""), failed: false, from: "dead" });
-    if (st === "done" || st === "dead") return { id: st === "done" ? w.id : id, merged: st === "done" };
-  }
-  await run(`UPDATE job_queue SET status = 'waiting', attempts = 0, run_after = NOW(), last_error = NULL, failed_at = NULL WHERE id = ?`, [id]);
-  if (runsJobs()) poke();
-  return { id, merged: false };
+  const st = await giveBack(id, null, { error: String(j.last_error || "").replace(STOPPED_FOR, ""), failed: false, from: "dead" });
+  if (st === "waiting" && runsJobs()) poke();
+  const [w] = st === "done" ? await query(`SELECT id FROM job_queue WHERE key = ? AND status IN ('waiting','running') ORDER BY status DESC LIMIT 1`, [j.key]) : [];
+  return { id: w ? w.id : id, merged: st === "done" };
 }
 
 // Whether a key has a row waiting or running (Undo waits on this).

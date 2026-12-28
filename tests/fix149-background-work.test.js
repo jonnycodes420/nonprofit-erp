@@ -16,6 +16,7 @@
 //   §8 one that always fails, a new ask arriving behind it each time, stops at five tries and is listed
 //   §9 two jobs of one key: other work and no rule, the first is stopped and listed and the other runs; the same work, it
 //      is closed and the one waiting keeps the more urgent place; past 2,000 people between them, everybody
+//   §10 Retry while the job changes under it: already running again, it is left alone; a new ask in the middle takes its work
 //
 // NOTHING HERE IS TIMED. A freeze is no row changing for STUCK_MS while jobs wait; a slow machine only takes longer. §7 and
 // §8 hold a rescoring at its write with a table lock this suite owns.
@@ -290,6 +291,42 @@ async function oneEach(label, o, people) {
       ok("§9 other work and no rule: the first is stopped and says why, the one waiting runs", o1.status === "dead" && /stopped: the run waiting behind it has other work/.test(o1.last_error) && o2.status === "done", [o1, o2]);
       ok("§9 the same work: the first is closed into the one waiting, which keeps the more urgent place", s1.status === "done" && s2.status === "done" && s2.priority === 0, [s1, s2]);
       ok("§9 2,400 people between two rescorings become one of everybody", b1.status === "done" && b2.status === "done" && b2.full === "true" && b2.n === 2400, [b1, b2]);
+      await kill(worker);
+    }
+
+    // ── §10 · Retry, while something else changes the job ──────────────────
+    {
+      const o = await org(3), key = `scores:${o}`, person = i => ({ orgId: o, full: false, donorIds: [`${o}_${i}`] });
+      const put = async (payload, status, attempts) => {
+        const id = `job_f149_${++n}`;
+        await q(`INSERT INTO job_queue (id,name,org_id,key,payload,status,attempts,run_after,failed_at,last_error,created_by,created_by_name)
+                 VALUES ($1,'handler:scores',$2,$3,$4,$5,$6,NOW(),NOW(),'planted','system:test','fix149')`, [id, o, key, JSON.stringify(payload), status, attempts]);
+        return id;
+      };
+      const row = id => one(`SELECT status, attempts, last_error, jsonb_array_length(payload->'donorIds') n FROM job_queue WHERE id=$1`, [id]);
+      // Retry reads the job as stopped, then has to wait for `change`, which another session has made and not yet committed.
+      const retryDuring = async (id, change) => {
+        const c = await db.connect();
+        try {
+          await c.query("BEGIN"); await change(c);
+          const kid = spawn(process.execPath, ["-e", `require("./server/jobs/jobQueue").retry(${JSON.stringify(id)}).then(() => process.exit(0), e => { console.error(e); process.exit(1); })`],
+            { cwd: ROOT, stdio: ["ignore", "ignore", "inherit"], env: { ...process.env, DATABASE_URL: URL_, STEWARD_PROCESS: "web", TEST_MODE: "1" } });
+          const code = new Promise(r => kid.once("exit", r));
+          const held = await until(async () => one(`SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%UPDATE job_queue%'`));
+          await c.query("COMMIT");
+          return { held: !!held, code: await code };
+        } finally { c.release(); }
+      };
+      const a = await put(person(1), "dead", 5);
+      const r1 = await retryDuring(a, c => c.query(`UPDATE job_queue SET status='running', attempts=1, locked_by='other#1', heartbeat_at=NOW() WHERE id=$1`, [a]));
+      ok("§10 pressed again when the first press already has it running: it is left running, not put back to run twice", r1.held && r1.code === 0 && (await row(a)).status === "running", [r1, await row(a)]);
+      await q(`UPDATE job_queue SET status='done', finished_at=NOW() WHERE id=$1`, [a]);
+
+      const b = await put(person(1), "dead", 5); let w;
+      const r2 = await retryDuring(b, c => { w = `job_f149_${++n}`; return c.query(`INSERT INTO job_queue (id,name,org_id,key,payload,status,attempts,run_after,created_by,created_by_name) VALUES ($1,'handler:scores',$2,$3,$4,'waiting',4,NOW(),'system:test','fix149')`, [w, o, key, JSON.stringify(person(2))]); });
+      const [b2, w2] = [await row(b), await row(w)];
+      ok("§10 a new ask that lands in the middle takes the work, and starts its tries again", r2.held && r2.code === 0 && b2.status === "done" && w2.status === "waiting" && w2.n === 2 && w2.attempts === 0, [r2, b2, w2]);
+      await q(`DELETE FROM job_queue WHERE key=$1`, [key]);
     }
   } catch (e) { ok("the suite ran to its end", false, e.stack); }
   for (const p of kids) await kill(p);
