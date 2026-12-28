@@ -608,11 +608,17 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 | Event, auction and shift emails, news, invitations | No |
 | Reconnect your monthly gift | Yes |
 | A new recurring gift proposed, or one that takes more in a year | Yes |
+| The note about a gift somebody started and didn't finish | Yes |
+| A draft Steward wrote (Atlas, the review queue) | When its words ask |
 
 - **Some kinds always ask** (`ALWAYS_ASKS` in `server/shared/askRule.js`), whatever their words. Do not ask, do not contact and
   an unsubscribe each stop them, before anything is saved, with a sentence that names the person (`askRefusal`), and again
   when one that was held is let go. When the mark is a housemate's at the same address, the sentence says "someone at".
 - An email a person writes themselves to one person is never stopped by the do not ask mark.
+- **Steward's own drafts** ask `server/shared/draftAsks.js`: before Atlas writes one, for each name in a plan, and at Send.
+- **Held email is decided by the person, not the address** (`server/shared/heldGiftAsk.js`): campaigns, journeys, sequences and
+  the two kinds above. A merge is followed, marks are read at their address today and at the one on the email, and nothing goes
+  to somebody in the Trash. News still goes to somebody marked only do not ask.
 
 ## Two people at one address, and Send pressed again (FIX-132)
 - **One campaign, one email per address.** An address is compared with `emailKey` (`shared/numbers/onePerson.js`), never with a
