@@ -2,7 +2,7 @@
 //
 // One line of the report is one person's gift and what their company added. They are two gifts on two givers: the
 // person's own, and the company's match on the company as an organization, as shared/giftCredit.js says ("the match is
-// the employer's hard credit; the employee gets nothing extra"). So a line with a match is read as two rows that share
+// the employer's hard credit", and the employee has a soft credit for it: docs/decisions/house.md). So a line with a match is read as two rows that share
 // the line, and the match takes the transaction ID with ":match" after it, so the same report again adds nothing.
 // The column names are the two layouts Benevity documents (its older report and its newer glossary), not a customer's file.
 import { FEES } from "./words.js";
@@ -12,7 +12,7 @@ const norm = h => s(h).toLowerCase().replace(/[_]+/g, " ").replace(/\s+/g, " ");
 const COLS = {
   company: ["company", "company name"], date: ["donation date", "date of donation"], first: ["donor first name"], last: ["donor last name"], id: ["transaction id"],
   amount: ["total donation to be acknowledged", "total amount to be acknowledged", "donation amount", "original amount"], match: ["match amount", "matched amount"],
-  source: ["source", "donation method"], reason: ["reason", "donation type"],
+  email: ["donor email", "email"], source: ["source", "donation method"], reason: ["reason", "donation type"],
 };
 // what only the giver's row carries
 const GIVERS = new Set(["donor first name", "donor last name", "email", "donor email", "address", "donor address", "city", "donor city", "state/province", "donor state / province", "original donor state / province",
@@ -44,9 +44,13 @@ export const SHAPES = [
   },
 ];
 
-function rows(t, { moneyOf, cents }) {
+// a line of the report's own is a label it is known to write, with nobody named and no transaction on it
+const clear = x => (HIDDEN.test(x) ? "" : x);
+function rows(t, { moneyOf, cents, isLabel }) {
   const hs = t.header.map(norm), at = k => { for (const h of COLS[k]) { const i = hs.indexOf(h); if (i >= 0) return i; } return -1; };
   const ix = Object.fromEntries(Object.keys(COLS).map(k => [k, at(k)])), w = t.header.length;
+  // two columns can say one thing (an original amount and the donation's): the one read here is the only one read at all
+  const unused = Object.fromEntries(Object.entries(COLS).flatMap(([k, l]) => hs.map((h, i) => [i, l.includes(h) && i !== ix[k] ? `the report also has "${t.header[ix[k]]}", which is the one read` : null])).filter(([, why]) => why));
   const header = [...t.header, NOTE, WHO, ANON], used = [...t.used, true, true, true];
   const givers = hs.map((h, i) => (GIVERS.has(h) ? i : -1)).filter(i => i >= 0);
   const money = v => cents(moneyOf(v) || 0);
@@ -55,9 +59,11 @@ function rows(t, { moneyOf, cents }) {
   for (const b of t.body) {
     if (b.blank || b.repeatHeader) { body.push(b); continue; }
     const v = k => (ix[k] < 0 ? "" : s(b.cells[ix[k]])), raw = i => (b.raw ? b.raw[i] : b.cells[i]);
-    // the report's totals: no transaction and no day
-    if (!v("id") && !v("date")) {
-      const label = s(b.cells[0]), says = money(b.cells.slice(1).find(x => s(x)));
+    const company = v("company"), hidden = [v("first"), v("last")].some(x => HIDDEN.test(x)), first = clear(v("first")), last = clear(v("last")), who = [first, last].filter(Boolean).join(" ");
+    const gave = money(raw(ix.amount)), matched = money(raw(ix.match)), label = s(b.cells[0]), few = b.cells.filter(x => s(x)).length <= 3;
+    // the report's own lines: its totals and fees, and a note with no money on it
+    if (!v("id") && !v("first") && !v("last") && (isLabel(label) && (few || !v("date")) || !v("date") && !gave && !matched)) {
+      const says = money(b.cells.slice(1).find(x => s(x)));
       if (/^total donations?\b/i.test(label)) stated = says;
       else if (/^totals?$/i.test(label) && stated == null) stated = money(raw(ix.amount)) + money(raw(ix.match));
       else if (/^check fee$/i.test(label)) otherFees += Math.abs(says);
@@ -70,9 +76,6 @@ function rows(t, { moneyOf, cents }) {
       for (const [i, x] of [...set, ...extra.map((x, n) => [w + n, x])]) if (Number(i) >= 0) { cells[i] = s(x); r[i] = x; }
       return { line: b.line, cells, raw: r };
     };
-    const clear = v0 => (HIDDEN.test(v0) ? "" : v0);
-    const company = v("company"), first = clear(v("first")), last = clear(v("last")), who = [first, last].filter(Boolean).join(" ");
-    const gave = money(raw(ix.amount)), matched = money(raw(ix.match));
     const own = !who && /corporate|company/i.test(v("reason"));   // the company's own gift, with nobody behind it
     const pieces = [];
     if (gave || !matched) {
@@ -85,9 +88,14 @@ function rows(t, { moneyOf, cents }) {
         : `Company match of ${who ? `${who}'s` : "an employee's"} gift${v("id") ? ` (${v("id")})` : ""}`;
       pieces.push(piece([...givers.map(i => [i, ""]), [ix.amount, raw(ix.match)], [ix.id, v("id") ? `${v("id")}:match` : ""]], [why, "", ""]));
     }
+    // a line the report gives no transaction and no day waits for her, with its money
+    const hold = !v("id") && !v("date") ? "no transaction ID and no date on this line of the report" : null;
+    if (hold) for (const p of pieces) Object.assign(p, { hold, who: gave ? who || company : company });
+    if (matched && !company) pieces[pieces.length - 1].hold = "a company match with no company named, so there is nobody to put it on";
+    if (matched && who && !hidden) pieces[pieces.length - 1].credit = { name: who, email: clear(v("email")) };   // the employee's soft credit
     if (matched) pieces[pieces.length - 1].match = true;   // the money an expected match on the company was waiting for (server/imports/giftExtrasWrite.js)
     if (pieces[1]) pieces[1].part = "match";
     body.push(...pieces);
   }
-  return { ...t, header, used, body, stated, otherFees };
+  return { ...t, header, used, body, stated, otherFees, unused };
 }

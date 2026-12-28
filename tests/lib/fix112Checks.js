@@ -62,10 +62,12 @@ async function fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, sna
   // ── a workplace giving report
   {
     const { u, gifts, soft, people, n } = await round("work", "workplace-giving.csv", {}, { rows: 9, fileCents: 38525 });
-    n("no person is made from its top or bottom lines", people.join() === "Anonymous at Quarrel Tooling,Lowell Danforth,Ottilie Brandreth,Penwick Freight,Quarrel Tooling", people);
+    n("no person is made from its top or bottom lines", people.join() === "Anonymous at Quarrel Tooling,Lowell Danforth,Maribel Osgood,Ottilie Brandreth,Penwick Freight,Quarrel Tooling", people);
     n("the person's gift and the company's match are two gifts, each on its own giver",
       list(gifts) === "Ottilie Brandreth 5000 | Quarrel Tooling 5000 | Ottilie Brandreth 5000 | Quarrel Tooling 5000 | Anonymous at Quarrel Tooling 2000 | Quarrel Tooling 1000 | Lowell Danforth 12525 | Penwick Freight 3000", list(gifts));
-    n("the match is on the company as an organization, and nobody's soft credit", gifts.filter(g => /Quarrel Tooling$|Penwick/.test(g.name) && !/^Anon/.test(g.name)).every(g => g.kind === "organisation") && soft.length === 0, { gifts, soft });
+    n("the match is on the company as an organization", gifts.filter(g => /Quarrel Tooling$|Penwick/.test(g.name) && !/^Anon/.test(g.name)).every(g => g.kind === "organisation"), gifts);
+    n("the employee has a soft credit for each match, never on a hidden name or the company's own gift",
+      soft.map(x => `${x.name} ${x.cents} ${x.external_id}`).join(" | ") === "Ottilie Brandreth 5000 benevity:EXPTX0000001:match | Ottilie Brandreth 5000 benevity:EXPTX0000002:match | Maribel Osgood 3000 benevity:EXPTX0000005:match", soft);
     n("a hidden name is an anonymous gift", gifts.filter(g => g.anonymous).map(g => g.name).join() === "Anonymous at Quarrel Tooling" && (gifts.find(g => g.anonymous) || {}).kind === "anonymous", gifts);
     n("each keeps its transaction ID, and the match has its own", new Set(gifts.map(g => g.external_id)).size === 8
       && gifts.some(g => g.external_id === "benevity:EXPTX0000001" && g.name === "Ottilie Brandreth") && gifts.some(g => g.external_id === "benevity:EXPTX0000001:match" && g.name === "Quarrel Tooling"), gifts.map(g => g.external_id));
@@ -99,6 +101,64 @@ async function fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, sna
       "Quarrel Tooling,2026-09-02,Ottilie,Brandreth,ottilie.brandreth@example.test,25.00,25.00,USD,0.70,0.00,EXPTX0000009"].join("\n");
     const w = await understand(short, bodyOf("newer.csv", newer));
     n("the newer column names read the same way", (w.gifts || []).map(g => `${g.who} ${g.cents}`).join(" | ") === "Ottilie Brandreth 2500 | Quarrel Tooling 2500", (w.gifts || []).map(g => g.who));
+  }
+
+  // ── the money review of this build: what each of these files did before
+  {
+    const top = "Company,Donation Date,Donor First Name,Donor Last Name,Email,Transaction ID,Currency,Source,Total Donation to be Acknowledged,Match Amount,Cause Support Fee\n";
+    const row = (id, date, first, last, gave, match, o = {}) => `${o.company ?? "Quarrel Tooling"},${date},${first},${last},${o.email ?? `${first}@example.test`.toLowerCase()},${id},USD,${o.source ?? "Payroll"},${gave},${match},0\n`;
+    const grants = "Grant ID,Grant Date,Grant Amount,Sponsor,Fund Name,Recommended By\n";
+    const pay = "id,Seller Message,Created (UTC),Amount,Amount Refunded,Currency,Fee,Status,Customer Email,Card Name,PaymentIntent ID\n";
+    const paid = (amt, back, status) => `ch_exp0000000077,ok,2026-08-05 13:20,${amt},${back},usd,2,${status},sable@example.test,Sable Winterbourne,pi_exp77\n`;
+    let k = 0;
+    const org = async tag => { const id = `org_f112_r_${tag}`, tok = await freshOrg(id, `Review ${tag} (test)`); return { id, tok,
+      put: async (text, answers = {}) => { const j = await importJob(tok, bodyOf(`r${++k}.csv`, text, answers));
+        const im = ((await api("GET", `/imports/${j.importId}`, tok)).body.import) || {}, s = ((await q("SELECT summary_json AS s FROM imports WHERE id=$1", [j.importId]))[0] || {}).s || {};
+        await surfaces(id, { step: `FIX-112 review ${tag}` });
+        return { id: j.importId, end: j.end, foot: im.footing || {}, receipt: s.receipt || {}, total: (s.fileTotal || {}).sentence || "" }; },
+      see: text => understand(tok, bodyOf("see.csv", text)), gifts: async () => list(await giftsOf(id)) }; };
+    const say = (s, ...a) => ok(`§F112 review: ${s}`, ...a);
+
+    const vol = await org("vol"), volFile = top + row("EXPTX01", "2026-08-03", "Ann", "Lee", 0, 50, { source: "Volunteer" });
+    await vol.put(volFile); await vol.put(volFile + row("EXPTX02", "2026-08-04", "Bo", "Reed", 5, 0));
+    say("the company's gift for volunteer time credits the employee, once", (await softOf(vol.id)).map(x => `${x.name} ${x.cents}`).join() === "Ann Lee 5000", await softOf(vol.id));
+
+    const two = await org("two");
+    await two.put("Company Name,Donation Date,Donor First Name,Donor Last Name,Donor Email,Original Amount,Donation Amount,Match Amount,Transaction ID\nQuarrel Tooling,2026-08-03,Ann,Lee,ann@example.test,55.00,60.00,30.00,EXPTX11\n");
+    say("with two amount columns the match keeps its own amount", (await two.gifts()) === "Ann Lee 6000 | Quarrel Tooling 3000", await two.gifts());
+
+    const bare = await org("bare"), b1 = await bare.put(top + row("EXPTX21", "2026-08-03", "Ann", "Lee", 60, 50) + row("", "", "Bo", "Reed", 40, 0) + row("EXPTX22", "2026-08-03", "Cy", "Poe", 0, 60, { company: "" }) + "Totals,,,,,,,,100,110,0\n");
+    say("a named gift with no ID and no date is set aside with its money, and so is a match with no company", (await bare.gifts()) === "Ann Lee 6000 | Quarrel Tooling 5000" && /File \$210 = imported \$110 \+ set aside \$100/.test(b1.foot.dollarsSentence) && b1.foot.balanced, [await bare.gifts(), b1.foot.dollarsSentence]);
+    const bu = await bare.see(top + row("EXPTX22", "2026-08-03", "Cy", "Poe", 0, 60, { company: "" }));
+    say("...and says the company is missing", bu.aside.length === 1 && bu.aside[0].cents === 6000 && /company/.test(bu.aside[0].reason) && !/total/.test(bu.aside[0].reason), bu.aside);
+
+    const foot = await (await org("foot")).see("Name,Email,Date,Amount\nAnn Lee,ann@example.test,2026-08-01,50\nBo Reed,bo@example.test,2026-08-02,60\nGrant,,,250\n");
+    say("the last line of an ordinary list is still a gift", (foot.gifts || []).map(g => `${g.who} ${g.cents}`).join() === "Ann Lee 5000,Bo Reed 6000,Grant 25000", { g: foot.gifts, a: foot.aside });
+
+    const self = await org("self"); await self.put(grants + "1,2026-08-01,500,Alpha Gift Fund,F1,Alpha Gift Fund\n2,2026-08-02,50,Alpha Gift Fund,F1,\"Ann Lee, Bo Reed\"\n3,2026-08-03,40,Alpha Gift Fund,F1,\"Poe, Cy\"\n");
+    say("a grant the sponsor recommended itself is still its gift", (await self.gifts()) === "Alpha Gift Fund 50000 | Alpha Gift Fund 5000 | Alpha Gift Fund 4000", await self.gifts());
+    say("two full names with a comma are two people, and a last name first is one", (await softOf(self.id)).map(x => `${x.name} ${x.cents}`).join() === "Ann Lee 5000,Bo Reed 5000,Cy Poe 4000", await softOf(self.id));
+
+    const spon = await org("sponsor"), sf = "Grant ID,Grant Date,Grant Amount,Fund Name,Recommended By\nGR-1,2026-08-04,1500,Lark,Ann Lee\n";
+    await spon.put(sf, { grantSponsor: "Exp Gift Fund" }); await spon.put(sf + "GR-3,2026-10-04,20,Lark,Ann Lee\n", { grantSponsor: "Exp Gift Fund, Inc." });
+    say("the same grant under the sponsor's name typed another way is already here", /^Exp Gift Fund 150000 \| Exp Gift Fund(, Inc\.)? 2000$/.test(await spon.gifts()), [await spon.gifts(), await peopleOf(spon.id)]);
+    const s3 = await spon.put(sf + "GR-2,2026-09-04,100,Lark,Ann Lee\n", { grantSponsor: "Northmoor Trust" });
+    say("...and under another name altogether it is set aside, with its money", (await spon.gifts()) === `Exp Gift Fund 150000 | Northmoor Trust 10000 | ${(await giftsOf(spon.id)).at(-1).name} 2000` && /imported \$100 \+ set aside \$1,500/.test(s3.foot.dollarsSentence), [await spon.gifts(), s3.foot.dollarsSentence]);
+
+    const gone = await org("gone"); await gone.put("Organization,Email,Amount,Date\nQuarrel Tooling,q@example.test,5,2026-01-01\n");
+    const [co] = await q("SELECT id FROM donors WHERE org_id=$1", [gone.id]); await api("DELETE", `/donors/${co.id}`, gone.tok);
+    const g1 = await gone.put(top + row("EXPTX31", "2026-08-03", "Ann", "Lee", 60, 40));
+    say("a match held back for a company in the Trash leaves the person's gift on the receipt", g1.receipt.parts && g1.receipt.parts.gift === 1 && g1.receipt.balanced && /imported \$60 \+ set aside \$40/.test(g1.foot.dollarsSentence) && g1.foot.balanced, [g1.receipt, g1.foot.dollarsSentence]);
+
+    const newer = await org("newer"), i1 = await newer.put(pay + paid(80, 20, "Partially Refunded")), i2 = await newer.put(pay + paid(80, 50, "Partially Refunded"));
+    say("a file that only adds a refund schedules nothing", /imported -\$30/.test(i2.foot.dollarsSentence) && !/scheduled/.test(i2.foot.dollarsSentence), i2.foot.dollarsSentence);
+    await api("POST", `/imports/${i2.id}/reverse`, newer.tok, {}); await api("POST", `/imports/${i1.id}/reverse`, newer.tok, {});
+    const i3 = await newer.put(pay + paid(85, 20, "Partially Refunded"));
+    say("a gift held back takes its refund with it, in the file's total too", !/given back|not counted/.test(i3.total), i3.total);
+
+    const pair = await org("pair"), a1 = "1001,2026-08-01,500,Alpha Gift Fund,F1,Ann Lee\n", b2 = "1001,2026-08-01,700,Beta Trust,F2,Bo Reed\n";
+    await pair.put(grants + a1 + b2);
+    say("two sponsors with one grant number each keep their ID", (await giftsOf(pair.id)).map(g => g.external_id).sort().join() === "grant:alpha-gift-fund:1001,grant:beta-trust:1001", (await giftsOf(pair.id)).map(g => g.external_id));
   }
 
   // ── a file whose column line isn't sure

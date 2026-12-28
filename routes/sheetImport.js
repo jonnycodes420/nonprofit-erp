@@ -568,7 +568,7 @@ async function buildUnderstanding(req, body, opts = {}) {
     c.aside = (c.aside || 0) + heldGifts.length + heldPledges.length;
     // a paid first year rides on its pledge's row, so it is set aside once, as the pledge
     for (const g of [...u.gifts.filter(x => x.kind !== "installment"), ...u.pledges]) if (deletedKeys.has(g.personKey))
-      u.aside.push({ sheet: g.sheet, line: g.line, who: g.who, reason: "matches someone you deleted, so it was not imported", cents: g.pledgeCents != null ? g.pledgeCents : (g.cents || 0) });
+      u.aside.push({ sheet: g.sheet, line: g.line, ...(g.part ? { part: g.part } : {}), who: g.who, reason: "matches someone you deleted, so it was not imported", cents: g.pledgeCents != null ? g.pledgeCents : (g.cents || 0) });
     u.gifts = u.gifts.filter(g => !deletedKeys.has(g.personKey));
     u.pledges = u.pledges.filter(g => !deletedKeys.has(g.personKey));
     u.people = u.people.filter(p => !deletedKeys.has(p.key));
@@ -577,8 +577,8 @@ async function buildUnderstanding(req, body, opts = {}) {
   // will be written, so the counts on one screen agree (or say why)
   if (deletedKeys.size) {
     const L = u.rowLedger || (u.rowLedger = { setAside: [] });
-    const listed = new Set((L.setAside || []).map(x => `${x.sheet}:${x.line}`));
-    for (const a of u.aside) if (/matches someone you deleted/.test(a.reason) && !listed.has(`${a.sheet}:${a.line}`)) { L.setAside.push(a); listed.add(`${a.sheet}:${a.line}`); }
+    const { lineKey } = require("../shared/importRowKind.js"), listed = new Set((L.setAside || []).map(lineKey));
+    for (const a of u.aside) if (/matches someone you deleted/.test(a.reason) && !listed.has(lineKey(a))) { L.setAside.push(a); listed.add(lineKey(a)); }
   }
   // IMPORT-13: what the org already holds (a gift ID resent, twins, a refund's gift) decides what this file adds
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };

@@ -76,10 +76,10 @@ export function typedRows(u) {
     put(p.sheet, p.line, "pledge", { cents: p.pledgeCents });
   }
   for (const r of u.refunds || []) {
-    const prev = at.get(`${r.sheet}:${r.line}`);
+    const prev = at.get(lineKey(r));
     // a gift marked refunded on its own row ("Is Refunded: yes") is one row: the gift, with its refund netted against it
     if (prev && (prev.kind === "gift" || prev.kind === "pledge_payment")) { prev.refundedCents = (prev.refundedCents || 0) + (Number(r.cents) || 0); prev.cents += Number(r.cents) || 0; continue; }
-    put(r.sheet, r.line, "refund", { cents: r.cents });
+    put(r.sheet, r.line, "refund", { cents: r.cents, ...(r.part ? { part: r.part } : {}) });
   }
   for (const c of u.softCredits || []) if (c.line != null && c.fromRow) put(c.sheet, c.line, "soft_credit", { cents: c.cents });
   const ledger = u.rowLedger || {};

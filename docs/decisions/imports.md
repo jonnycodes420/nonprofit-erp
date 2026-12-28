@@ -733,16 +733,21 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 ## FIX-112 · reports from the companies that send money (28 Dec 2026)
 
 - **A report's own lines are not its rows.** `shared/sheetRead/reports.js` finds the line of column names under a report's
-  label-and-value lines, and marks the ones under the last row. When most of a list's names are column words the file isn't
+  label-and-value lines. In a report Steward knows, never in an ordinary list, it marks the ones under the last row. When most of a list's names are column words the file isn't
   ready: it asks `Which line has the column names?`. Never let a reader guess past that.
 - **A known report says its own rows.** A shape in `shared/importShape/systems/` with `adaptive: true` is read by the one
   reader, never the column mapper; `rows()` lets it give a line two gifts (`part`) or name the giver from an answer. A line
   is still one row in every count.
 - **Workplace giving (Benevity).** The person's gift and the company's match are two gifts. The match is on the company, an
-  organization, with no soft credit to the employee, and its ID is the transaction's with `:match` after it. It pays an
-  expected match (`pledges.is_match`) on that company for the same cents. "Not shared by donor" is `Anonymous at <company>`.
+  organization, and the employee has a soft credit for it (`house.md`), unless their name is hidden. Its ID is the
+  transaction's with `:match` after it. It pays an expected match (`pledges.is_match`) on that company for the same cents.
+  "Not shared by donor" is `Anonymous at <company>`. Only a known label with nobody named is the report's own line: a line
+  with a giver or money but no transaction ID and no date is set aside with its money, and so is a match with no company.
 - **A fund's grant list.** The gift is the sponsor's; whoever recommended it has the soft credit (`recommender`). No sponsor
-  column: it asks once, and nothing comes in until it is answered.
+  column: it asks once, and nothing comes in until it is answered. A sponsor that recommended its own grant has the gift and
+  no credit. The same grant number, amount and day under another sponsor's name is not added: already here when the names
+  differ only by "Inc." and the like, set aside when they are two names.
+- **A gift that isn't coming in takes its refund with it** (`refundsWithTheirGift` in `knownGifts.js`), wherever it is held back.
 - **A gift ID from a known report carries whose it is** (`stripe:ch_…`, `benevity:…`, `grant:<sponsor>:…`), written the way
   the live connection writes it, so a file and a connection are one gift whichever is first. `knownGifts.js` also knows a
   payment by its second key (Same gift) and by the PaymentIntent of Steward's own pages. A refund is held against what is

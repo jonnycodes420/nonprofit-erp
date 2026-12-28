@@ -13,7 +13,7 @@ const ID = ["grant id", "grant number", "grant #", "grant no"];
 // a column that already says who gave: then it is somebody's own list, read as it always was
 const NAMED = ["name", "donor", "donor name", "full name", "first name", "last name", "donor first name", "donor last name", "organization", "company", "funder", "funder name", "foundation", "customer", "email", "donor email"];
 // how it was asked for, or nobody: not a person's name
-const NOBODY = /^(anonymous( donor)?|not (shared|provided|disclosed)|undisclosed|withheld|n\/?a|none|unknown|online( at .+)?|phone|mail|automatic|recurring|standing (grant|order)|scheduled)$/i;
+const NOBODY = /^(anonymous( donor)?|not (shared|provided|disclosed)|undisclosed|withheld|n\/?a|none|unknown|online( at .+)?|phone|mail|automatic|recurring|standing (grant|order)|scheduled|yes|no)$/i;
 const ASKED = "Sent by";
 export const SPONSOR_QUESTION = "Which organization sent these grants?";
 
@@ -35,22 +35,32 @@ export const SHAPES = [
 
 function rows(t, { answers = {}, readName }) {
   const hs = t.header.map(norm), at = l => hs.findIndex(h => l.includes(h));
+  const at1 = l => l.map(h => hs.indexOf(h)).find(i => i >= 0) ?? -1, amt = at1(AMOUNT);
   const by = at(BY), sp = at(SPONSOR), real = t.body.filter(b => b.cells && !b.blank && !b.repeatHeader);
   const ask = sp < 0 || real.every(b => !s(b.cells[sp])), said = s(answers.grantSponsor).slice(0, 200), w = t.header.length;
   const body = t.body.map(b => {
     if (b.blank || b.repeatHeader) return b;
     const cells = [...b.cells], raw = b.raw ? [...b.raw] : [...b.cells];
-    if (by >= 0) cells[by] = raw[by] = recommenders(cells[by], readName);
+    if (by >= 0) cells[by] = raw[by] = recommenders(cells[by], readName, ask ? said : s(cells[sp]));
     if (ask) { for (let i = cells.length; i < w; i++) cells[i] = raw[i] = ""; cells[w] = raw[w] = said; }
     return { ...b, cells, raw };
   });
   // unanswered, the rows wait: nobody is guessed
   const question = ask ? { id: "grantSponsor", kind: "text", optional: !!said, ...(said ? { answer: said } : {}), text: SPONSOR_QUESTION, label: "Organization",
     hint: "The file says who recommended each grant, not who sent the money. The gift is that organization's, and the person who recommended it has a soft credit." } : null;
-  return { ...t, body, ...(ask ? { header: [...t.header, ASKED], used: [...t.used, true] } : {}), question, noName: ask && !said ? "waiting for your answer: which organization sent these grants" : null };
+  const unused = Object.fromEntries(hs.map((h, i) => [i, AMOUNT.includes(h) && i !== amt ? `the list also has "${t.header[amt]}", which is the one read` : null]).filter(([, why]) => why));
+  return { ...t, body, unused, ...(ask ? { header: [...t.header, ASKED], used: [...t.used, true] } : {}), question, noName: ask && !said ? "waiting for your answer: which organization sent these grants" : null };
 }
 
+// "Ann Lee, Bo Reed" is two people; "Lee, Ann" and "Van Dyke, Ann Marie" are one, last name first.
+const LAST_FIRST = /^(van|von|de|del|della|di|da|la|le|st\.?|mc|mac|el|al|ten|ter)\s/i;
+function apart(x) {
+  const l = x.split(/\s*,\s*/).filter(Boolean);
+  return l.length > 1 && !LAST_FIRST.test(l[0]) && l.every(p => /\S\s+\S/.test(p) && !/&|\band\b/i.test(p)) ? l : [x];
+}
+const bare = v => s(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+// The sponsor recommending its own grant has no credit beside the gift.
 // "Ann Lee; Bo Lee" is two people, "Ann and Bo Lee" a couple (the import's own couple rule), and "Anonymous" nobody.
-function recommenders(cell, readName) {
-  return s(cell).split(/\s*;\s*/).filter(x => x && !NOBODY.test(x)).map(x => readName({ full: x }).name).filter(Boolean).join("; ");
+function recommenders(cell, readName, sponsor) {
+  return s(cell).split(/\s*;\s*/).flatMap(apart).filter(x => x && !NOBODY.test(x) && bare(x) !== bare(sponsor)).map(x => readName({ full: x }).name).filter(Boolean).join("; ");
 }

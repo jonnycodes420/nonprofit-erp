@@ -4,7 +4,7 @@
 import { looksMoney } from "../sheetCells.js";
 import { HEADER_INDEX, IGNORED_HEADERS } from "./words.js";
 import { s, hnorm, isBlank, looksDate, EMAIL_RE } from "./cells.js";
-import { betterHeader, markFootLines } from "./reports.js";
+import { betterHeader } from "./reports.js";
 
 function figureKind(label) {
   const l = hnorm(label).replace(/[()]/g, " ");
@@ -111,7 +111,6 @@ function tablesInBlock(sheetName, rows, c0, notes, headerLine = null) {
       const own = r.length - [...r].reverse().findIndex(x => !isBlank(x));   // TYPES-1: a row wider or narrower than its header reads shifted
       body.push({ line: j + 1, cells, raw: r.slice(0, width), ...(own !== width && (own > width || r.length < width) ? { width: Math.min(own, r.length) } : {}) });
     }
-    markFootLines(header, body);
     // columns with no header and no data are not columns
     const used = header.map((h, c) => !!h || body.some(b => b.cells && !isBlank(b.cells[c])));
     out.push({ sheet: sheetName, colOffset: c0, headerLine: hi + 1, header, used, body, titles: titles.splice(0) });

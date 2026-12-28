@@ -53,13 +53,18 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZo
   for (const h of held) for (const k of [...(h.also_external_ids || []), h.external_id]) if (k) byExt.set(String(k), h);
   // the ID as the file wrote it is this gift only when it is long enough to be nobody else's, or everything about the gift agrees
   const rawHeld = g => { const h = g.fileGiftId && byExt.get(String(g.fileGiftId)); return h && (String(g.fileGiftId).length >= 12 || (idOf(g.personKey) === h.donor_id && toCents(h.amount) === g.cents && day(h.date) === day(g.date))) ? h : null; };
+  const { otherSponsor, sameSponsor } = require("../core/grantsHeld"), grantHeld = await otherSponsor(query, orgId, gifts);
   const changed = [], heldBy = new Map();
   for (const g of gifts) {
-    const h = g.externalId && (byExt.get(String(g.externalId)) || rawHeld(g) || byPay.get(String(g.paymentId)));
+    const h = g.externalId && (byExt.get(String(g.externalId)) || rawHeld(g) || byPay.get(String(g.paymentId)) || grantHeld.get(g));
     if (!h) continue;
     heldBy.set(g.rowId, h);
     // a payment Steward took itself is kept up to date by Stripe: a refund there lowers the gift, so its amount isn't compared
     if (h.stripe_payment_id) { g.alreadyHere = true; out.alreadyHere++; continue; }
+    if (h.sponsor) {   // FIX-112: this very grant, from the sponsor's name as it was typed before
+      if (sameSponsor(h.sponsor, g.who)) { g.alreadyHere = true; out.alreadyHere++; } else changed.push({ g, h, was: g.cents, samePerson: false, sentence: `${g.fileGiftId} is already here from ${h.sponsor}, and the file now says ${g.who}` });
+      continue;
+    }
     const live = h.giving_source_id || String(h.external_id || "") !== String(g.externalId) && String(h.external_id || "") !== String(g.fileGiftId);   // one payment ID: the day can differ by the time zone
     const pid = idOf(g.personKey);
     const was = toCents(h.amount), samePerson = !pid || pid === h.donor_id;
@@ -87,7 +92,6 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZo
   // HONOR-1: "Update to the file's amount" on a gift whose import was undone brings it in at the file's amount (there is no gift to edit)
   const asideNow = changed.filter(x => !updated.has(x.g) && !(update && x.undone));
   const waits = new Set(asideNow.map(x => x.g.rowId));   // FIX-112: what went back on a gift that waits for her waits with it
-  if (u.refunds) u.refunds = u.refunds.filter(r => !(r.refundOfGiftId && waits.has(r.refundOf)));
   moveAside(u, asideNow.map(x => x.g), g => {
     const x = changed.find(y => y.g === g);
     return { reason: `changed since your last import: ${x.sentence}`, changed: { giftId: x.h ? x.h.id : null, undone: !!x.undone, externalId: g.externalId, wasCents: x.was, fileCents: g.cents, wasDate: x.h ? day(x.h.date) : null, fileDate: day(g.date), samePerson: x.samePerson } };
@@ -108,6 +112,7 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZo
   // others aside, each naming the row it repeats). The suggestion is "each" (IMPORT-13: twins are each a gift), shown
   // on the preview and standing unless she chooses, the way every file question here works.
   identicalRowsAsk(u, answers);
+  refundsWithTheirGift(u, waits);
   // ── 2. twins with no ID, counted against what the org holds from earlier imports
   const noId = u.gifts.filter(g => g.kind === "gift" && !g.externalId && g.date && idOf(g.personKey));
   if (noId.length) {
@@ -154,7 +159,7 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZo
     if (matched.length) {
       const m = new Set(matched);
       u.aside = u.aside.filter(a => !m.has(a));
-      if (u.rowLedger && u.rowLedger.setAside) u.rowLedger.setAside = u.rowLedger.setAside.filter(a => !m.has(a) && !matched.some(x => x.sheet === a.sheet && x.line === a.line));
+      if (u.rowLedger && u.rowLedger.setAside) u.rowLedger.setAside = u.rowLedger.setAside.filter(a => !m.has(a) && !matched.some(x => x.sheet === a.sheet && x.line === a.line && (x.part || "") === (a.part || "")));
       if (u.counts) u.counts.aside = Math.max(0, (u.counts.aside || 0) - matched.length);
     }
   }
@@ -186,6 +191,22 @@ async function refundsOfHeld(query, orgId, u, heldBy) {
     if (more <= 0) { r.alreadyHere = true; continue; }
     r.rowId += `:${-r.cents}`;   // its own row: an earlier file may have written the first part under the same line
     r.cents = -more; r.refundOfGiftId = h.id; r.full = (back.get(h.id) || 0) + more === toCents(h.amount);
+  }
+}
+
+// FIX-112: a gift that isn't coming in (set aside, or its person is in the Trash) takes its refund with it. One said on the
+// gift's own row goes quietly, as the gift's row is what is set aside; one on a row of its own is set aside with its money.
+function refundsWithTheirGift(u, waits) {
+  const here = new Set(u.gifts.map(g => g.rowId)), { lineKey } = require("../../shared/importRowKind.js");
+  const lost = (u.refunds || []).filter(r => r.refundOf && !here.has(r.refundOf) && (waits.has(r.refundOf) || !(r.refundOfGiftId || r.alreadyHere)));
+  if (!lost.length) return;
+  const out = new Set(lost), rows = new Set(u.aside.map(lineKey));
+  u.refunds = u.refunds.filter(r => !out.has(r));
+  for (const r of lost) {
+    if (r.amountBack || rows.has(lineKey(r))) continue;
+    const a = { sheet: r.sheet, line: r.line, ...(r.part ? { part: r.part } : {}), who: r.who, cents: r.cents, reason: "a refund of a gift that is set aside" };
+    u.aside.push(a); if (u.rowLedger && u.rowLedger.setAside) u.rowLedger.setAside.push(a);
+    if (u.counts) u.counts.aside = (u.counts.aside || 0) + 1;
   }
 }
 

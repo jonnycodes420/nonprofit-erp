@@ -32,7 +32,7 @@
 // is ever sent to a company about its matching programme. When the employer's
 // cheque arrives through any door, the existing instalment rule applies it and
 // the pledge closes in cents. The match is the employer's hard credit; the
-// employee gets nothing extra — their gift is already theirs.
+// employee gets a soft credit for it, never money: docs/decisions/house.md. A workplace report's match has one (FIX-112).
 //
 // Pure: no DB, no network, no clock, no JSX.
 

@@ -10,7 +10,7 @@ import { auctionFactsOf, auctionValueQuestion } from "../auctionSheet.js";
 import { moneyOf } from "../sheetCells.js";
 import { localiseGrid, currencyWord, CURRENCY_HEADER_RE } from "../localeCells.js";
 import { SECTION_LABEL_RE, noteLine as NOTE_LINE, fixZip, rowLedger as ledgerOf } from "../importRows.js";
-import { readTotalRow, checkHeadline } from "../totalRows.js";
+import { readTotalRow, checkHeadline, isTotalLabel } from "../totalRows.js";
 import { applySheetKinds, linkGiftSheetsById, joinSentence, sheetsSetAside, markPledgeSheets } from "../sheetWorkbook.js";
 import { rowChecks, rowCheckLists } from "../importRowChecks.js";
 import * as GR from "../importGiftRules.js";
@@ -41,7 +41,7 @@ import { isOrgName, readName } from "./names.js";
 import { figureKind, findTables, dataRows } from "./tables.js";
 import { profileColumn, mapColumns, applyShape, applyOverrides } from "./columns.js";
 import { methodOf, frequencyOf } from "./giftWords.js";
-import { BANK_STATEMENT, isBankStatement, headerQuestion, headerLineFor, reportSentences } from "./reports.js";
+import { isColumnWord, markFootLines, BANK_STATEMENT, isBankStatement, headerQuestion, headerLineFor, reportSentences } from "./reports.js";
 import { eventNameFromFile, eventNameFromTitles } from "./events.js";
 
 // IMPORT-5: two files from one system that go together (a Salesforce Contacts
@@ -101,11 +101,13 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     // IMPORT-5: another system's known export places its own columns; her answers still win
     const shape = shapeOfTable(t0.header, dataRows(t0).map(b => b.raw || b.cells));
     // FIX-112: a report whose line is more than one gift, or names its giver outside its columns, says its rows itself
-    const t = shape && shape.rows ? shape.rows(t0, { answers, readName, moneyOf, cents }) : t0;
+    if (shape && shape.adaptive) markFootLines(t0.header, t0.body);   // only a report has lines of its own under its rows
+    const t = shape && shape.rows ? shape.rows(t0, { answers, readName, moneyOf, cents, isLabel: v => isTotalLabel(v) || isColumnWord(v) }) : t0;
     t.lines = new Set(t.body.map(b => b.line));
     t.payCol = shape && shape.paymentId ? t.header.findIndex(h => hnorm(h) === shape.paymentId) : -1;
     const auto = mapColumns(t, { today: T });
     if (shape) applyShape(t, auto, shape);
+    for (const c of auto) if (t.unused && t.unused[c.index]) Object.assign(c, { role: "ignore", reason: t.unused[c.index] });
     const ov = {};
     for (const [k, v] of Object.entries(overrides || {})) { const [tk, idx] = String(k).split("|"); if (tk === t.key) ov[idx] = v; }
     const { cols, refused } = applyOverrides(auto, ov);
@@ -393,6 +395,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const filled = cells.filter(c => !isBlank(c));
       if (b.report) { notes.push({ sheet: t.sheet, line: b.line, text: filled.join(" "), label: true, report: true }); continue; }
       const nameText = nameCols.map(c => s(cells[c.index])).filter(Boolean).join(" "), ac = t.kind === "gifts" && moneyCols.find(m => m.role === "amount"), acV = ac ? moneyOf(cellOf(t, b, ac)) : null; if (acV != null) amountColumnCents += cents(acV);
+      if (b.hold) { t.readCount++; aside.push({ sheet: t.sheet, line: b.line, who: b.who || null, reason: b.hold, cells: filled.slice(0, 6), cents: acV != null ? cents(acV) : null }); continue; }   // FIX-112
       // FIX-59: a note typed as a row under its person ("2 Vegan") is that person's note, never a person
       {
         const noteText = nameRoleCols.map(c => s(cells[c.index])).filter(Boolean).join(" ");
@@ -655,7 +658,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       // IMPORT-12, TYPES-1: a soft-credit row (Status, Type or Method, however spelled) is recognition, never money
       // FIX-76 item 4: and a row the file itself calls a credit: "Credit Type: Soft", or an amount headed "Soft Credit Amount"
       if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method")) || softByHeader(role, type)
-        || (!isRefund && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate })); continue; }
+        || (!isRefund && !(t.shape && t.shape.creditRole) && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate })); continue; }
       // FIX-112: part of it given back is the gift with a refund on it, when the file says how much
       const mb = isRefund ? {} : moneyBack({ get: r => get(b, r), has: r => !!role(r), status, cents: cents(amt), centsOf: v => { const m = moneyOf(v); return m == null ? null : cents(m); } });
       if (mb.partly) status = "paid";
@@ -664,7 +667,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const rk = isRefund ? { mark: {} } : rowCk.check({ t, b, cents: cents(amt), rowKey: `${t.sheet}:${b.line}`, hasId: !!(s(get(b, "giftId")) || s(get(b, "externalId"))) });   // IMPORT-11, IMPORT-13
       if (rk.aside) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), ...rk.aside }); continue; }
       const ownId = role("giftId") && GR.isGiftIdHeader(role("giftId").header) ? get(b, "giftId") : null;   // a check number is not the gift
-      const rep = !isRefund && idOnce.check({ giftId: ownId, sheet: t.sheet, line: b.line, cents: cents(amt), date: s(dateCell(b)), who: pkey, fund: s(get(b, "fund")) });   // IMPORT-13: a gift ID is one gift
+      const rep = !isRefund && idOnce.check({ giftId: ownId, key: giftIdOf(t.shape, s(ownId), who.name).externalId, sheet: t.sheet, line: b.line, cents: cents(amt), date: s(dateCell(b)), who: pkey, fund: s(get(b, "fund")) });   // IMPORT-13: a gift ID is one gift
       if (rep && !rep.split) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), ...rep }); continue; }
       let unreadable = null;
       // when: a gift with a person and an amount always lands. No date, or a
@@ -778,7 +781,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
                      // ASKS-1: an auction purchase: the item and what it was worth
                      auction: role("item") ? auctionFactsOf({ itemRaw: get(b, "item"), fmvRaw: get(b, "fmv"), hasFmvColumn: !!role("fmv"), answers, moneyOf }) : null };
       // IMPORT-12: what the old system knew about this gift; a refund row waits for its gift
-      if (takeGiftExtras({ base, isRefund, back: mb.back || 0, creditRole: t.shape && t.shape.creditRole, get: r => get(b, r), has: r => !!role(r), refundCands, columnCredits, normalizeDate, headOf: r => (role(r) || {}).header })) continue;
+      if (takeGiftExtras({ base, isRefund, back: mb.back || 0, creditRole: t.shape && t.shape.creditRole, credit: b.credit, get: r => get(b, r), has: r => !!role(r), refundCands, columnCredits, normalizeDate, headOf: r => (role(r) || {}).header })) continue;
       const person = ensure();
       if (freq.kind === "monthly") flags.push({ personKey: pkey, who: who.name, flag: "monthly", cents: cents(amt), line: b.line, sheet: t.sheet });
       // IMPORT-5: a pledge's due dates come from the file, or from her answer
