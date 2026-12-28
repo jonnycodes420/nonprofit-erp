@@ -214,6 +214,7 @@ async function sequenceStopFor(enr, donor, step) {
   if (donor.do_not_email === true) return "do_not_email";
   const decision = await donorMailDecision("sequence", donor.email, enr.org_id, { donorId: donor.id || enr.donor_id, asks: await require("../shared/askRule").emailAsks(step) });
   if (decision.reason === "do_not_ask") return "do_not_ask";   // FIX-125: this email only, not the person's place in it
+  if (decision.reason === "in_trash" || decision.reason === "nobody_found") return "removed";   // FIX-169: moved there since they were read
   if (!decision.send) return decision.reason === "bounced" ? "bounced" : "unsubscribed";
   // A SECOND GIFT DURING A FIRST-GIFT SEQUENCE skips what is left — a welcome
   // series must not ask for a gift the week after one arrived. A step marked
@@ -516,7 +517,9 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
        JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id
        JOIN orgs o ON o.id = rs.org_id
        WHERE rs.status IN ('past_due','recovering') AND rs.next_dunning_at <= NOW()
-         AND d.is_sample IS NOT TRUE AND ${mailPolicy.orgSendsSql("o")}${orgId ? " AND rs.org_id = ?" : ""}`,
+         AND d.is_sample IS NOT TRUE AND ${mailPolicy.orgSendsSql("o")}${orgId ? " AND rs.org_id = ?" : ""}
+         AND d.deleted_at IS NULL   -- FIX-169: passed over in the Trash, so the count waits where it is
+      `,
       orgId ? [orgId] : []
     );
     picked.push(...rows.map(r => ({ orgId: r.org_id, subscriptionId: r.id })));
@@ -538,6 +541,7 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
         // logs nothing and leaves next_dunning_at alone so the next tick
         // retries — the absence of a row is the truth.
         const dunningResult = await sendDunningEmail(org, { name: rs.donor_name, email: rs.donor_email }, rs);
+        if (dunningResult.refused === "in_trash") continue;   // FIX-169: moved there since the list was read
         if (dunningResult.sent) {
           await logRecoveryEvent(rs.org_id, rs.donor_id, rs.stripe_subscription_id, "dunning_sent", null, { step: rs.dunning_step });
         } else if (dunningResult.refused) {

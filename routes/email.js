@@ -356,6 +356,12 @@ async function demoMailNote(orgId, { what, to }) {
 // other marks. It comes before the campaign switch, so nobody marked is ever held and mailed
 // later. `noAsk` rides on the answer either way: they are marked, and this email would be
 // refused if it asked, so the editor can count them before she says whether it does.
+//
+// FIX-169 · DECIDED BY THE PERSON, NOT ONLY THE ADDRESS. The marks are read by address among people on file, so somebody in the
+// Trash has none there, and every mark of theirs read as empty. With a `pre.donorId` the person is looked up first: in the Trash
+// or nobody found, nothing goes; merged since, the kept person decides. These four still go to somebody in the Trash: they are
+// about a payment just taken or a change to their own monthly gift, or a sign-in link they asked for seconds ago.
+const GOES_FROM_TRASH = new Set(["receipt", "recurring_change", "express_link", "auction_signin"]);
 async function donorMailDecision(kind, email, orgId, pre = null) {
   // MAIL-1: the onboarding sequence is off for good, for every org.
   if (mailPolicy.categoryOf(kind) === mailPolicy.CATEGORY.ONBOARDING) {
@@ -383,6 +389,17 @@ async function donorMailDecision(kind, email, orgId, pre = null) {
   // which is worse than not having it. `email_unreachable` is the other half
   // — a hard bounce is a fact about the address, not a preference.
   const donorId = pre && pre.donorId ? String(pre.donorId) : null;
+  // FIX-169. A whole list (`pre.flags`) was read among people on file by its caller. Never caught: if it can't be read, nothing goes.
+  if (donorId && !(pre && "flags" in pre) && !GOES_FROM_TRASH.has(kind)) {
+    const HELD = require("../server/shared/heldGiftAsk");
+    if (!(await HELD.onFile(query, orgId, donorId))) {
+      const as = (to, id) => donorMailDecision(kind, to, orgId, { ...pre, donorId: id });
+      // Marketing is refused by the kept person's own marks too, and by those at the address they have now.
+      const now = cls === "marketing" ? await HELD.heldMailRefusal(query, orgId, { donorId, to: email, asks: pre.asks === true, decide: async (to, id) => { const r = await as(to, id); return r.send ? null : r; } })
+        : await HELD.heldWho(query, orgId, donorId);
+      return now.person ? as(email, now.person.id) : { send: false, reason: now.reason };
+    }
+  }
   const [flags] = pre && "flags" in pre ? [pre.flags] : await query(
     `SELECT ${donorId ? "bool_or(deceased) FILTER (WHERE id = ?)" : "bool_and(deceased)"} AS deceased, bool_or(do_not_contact) AS dnc,
             bool_or(do_not_email) AS dne, bool_or(do_not_solicit) AS dns, bool_or(email_unreachable) AS unreachable,

@@ -1920,7 +1920,7 @@ app.get("/volunteer-hub/drafts", requireAuth, wrap(async (req, res) => {
     `SELECT md.id, md.donor_id, md.subject, md.body, md.source, md.slot_id, md.created_at, d.name, d.email,
             (md.created_at < NOW() - make_interval(days => ?)) AS older
        FROM milestone_drafts md JOIN donors d ON d.id=md.donor_id AND d.org_id=md.org_id
-      WHERE md.org_id=? AND md.status='pending_review' AND md.source = ANY(?)
+      WHERE md.org_id=? AND d.deleted_at IS NULL AND md.status='pending_review' AND md.source = ANY(?)
         AND (md.source <> 'volunteer_reminder' OR ${TO_SEND.SHIFT_DATE_SQL} = ?) AND ${ONE.LISTED("md", "milestone_drafts")}
         ${kind ? "AND md.source = ?" : ""} ${req.query.slotId ? "AND md.slot_id = ?" : ""}
       ORDER BY md.source, md.created_at, md.id LIMIT 500`,
@@ -1937,7 +1937,7 @@ app.get("/volunteer-hub/drafts", requireAuth, wrap(async (req, res) => {
 // below and a committed send plan (kind "volunteer") both send through it.
 async function sendVolunteerDraft(req, d) {
   const r = await sendDraft(req, d);
-  if (r.status !== 200) {
+  if (r.status !== 200 && r.code !== "in_trash") {   // FIX-169: that one waits for Restore
     // NOT SENT IS NOT SENT (WHY-1 Part 8): the draft keeps its reason, and a
     // second press does not retry it on its own; somebody opens it.
     await run("UPDATE milestone_drafts SET status='failed', send_error=? WHERE id=? AND status='pending_review'",
@@ -1966,7 +1966,7 @@ app.post("/volunteer-hub/drafts/send", requireAuth, checkWriteAccess, wrap(async
   const r = await sendVolunteerDraft(req, d);
   const sent = r.status === 200 ? 1 : 0, failed = sent ? [] : [{ id: d.id, error: r.error }];
   if (req.audit) req.audit.action(`sent ${sent} volunteer draft${sent === 1 ? "" : "s"}`);
-  res.json({ sent, failed, message: `${sent} sent.${failed.length ? ` 1 not sent: ${failed[0].error || "refused"}.` : ""}` });
+  res.json({ sent, failed, message: `${sent} sent.${failed.length ? ` 1 not sent: ${String(failed[0].error || "refused").replace(/\.$/, "")}.` : ""}` });
 }));
 
 app.post("/volunteer-hub/drafts/:id/discard", requireAuth, checkWriteAccess, wrap(async (req, res) => {

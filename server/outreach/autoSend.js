@@ -284,7 +284,7 @@ app.post("/journeys/:id/steps/:seq/auto", requireAuth, requireAdmin, checkWriteA
   } else {
     await run(`UPDATE journey_auto_steps SET turned_off_at=NOW(), turned_off_by_name=? WHERE org_id=? AND template_id=? AND seq=? AND turned_off_at IS NULL`, [who.name, orgId, t.id, seq]);
     // What was waiting goes back to a draft she sends herself.
-    const waiting = await query(`SELECT * FROM journey_sends WHERE org_id=? AND template_id=? AND seq=? AND status IN ('scheduled','failed')`, [orgId, t.id, seq]);
+    const rows = await query(`SELECT * FROM journey_sends WHERE org_id=? AND template_id=? AND seq=? AND status IN ('scheduled','failed')`, [orgId, t.id, seq]);
     for (const s of waiting) {
       if (await skipAutoSend(orgId, s, "switched_off", who.name)) {
         const [step] = await query(`SELECT * FROM cultivation_plan_steps WHERE id=? AND org_id=?`, [s.step_id, orgId]);
@@ -302,15 +302,13 @@ async function sendingNext(orgId, templateId = null) {
   // The next morning anything goes: tomorrow, or the first later weekday a
   // waiting send is due on (a step due Friday shows as "on Friday").
   const soonest = nextAutoSendDay(today, null);
-  const [m] = await query(`SELECT MIN(send_on) AS d FROM journey_sends WHERE org_id=? AND status='scheduled' ${templateId ? "AND template_id = ?" : ""}`,
-    templateId ? [orgId, templateId] : [orgId]);
-  const day = m && m.d && String(m.d) > soonest ? String(m.d) : soonest;
-  const rows = await query(
-    `SELECT js.id, js.donor_id, js.seq, js.send_on, js.template_id, d.name, t.name AS journey_name, et.subject AS subject
+  const rows = await query(   // FIX-169: nobody in the Trash, in the list or in the day it is read for
+    `SELECT * FROM (SELECT js.id, js.donor_id, js.seq, js.send_on, js.template_id, d.name, t.name AS journey_name, et.subject AS subject, MIN(js.send_on) OVER () AS first_on
        FROM journey_sends js JOIN donors d ON d.id = js.donor_id JOIN cultivation_templates t ON t.id = js.template_id
        LEFT JOIN email_templates et ON et.id = js.email_template_id
-      WHERE js.org_id=? AND js.status='scheduled' AND js.send_on <= ? ${templateId ? "AND js.template_id = ?" : ""}
-      ORDER BY d.name`, templateId ? [orgId, day, templateId] : [orgId, day]);
+      WHERE js.org_id=? AND d.deleted_at IS NULL AND js.status='scheduled' ${templateId ? "AND js.template_id = ?" : ""}) w
+      WHERE w.send_on <= GREATEST(w.first_on, ?::text) ORDER BY w.name`, templateId ? [orgId, templateId, soonest] : [orgId, soonest]);
+  const day = rows.length && String(rows[0].first_on) > soonest ? String(rows[0].first_on) : soonest;
   const [org] = await query(`SELECT auto_send_paused_at, auto_send_paused_by_name, org_kind FROM orgs WHERE id=?`, [orgId]);
   return { day, when: dayWordsAuto(day, today), time: "9 AM", paused: !!(org && org.auto_send_paused_at), pausedByName: org && org.auto_send_paused_by_name,
     demo: require("../mail/mailPolicy").isDemoOrg(org || {}),

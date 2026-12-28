@@ -1463,7 +1463,7 @@ app.post("/recurring/:donorId/resend", requireAuth, wrap(async (req, res) => {
   // SEND-GATE-1: she pressed Resend; that press is the confirm for this one notice.
   const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: donor.email, what: "Failed-payment notice", by: actor(req) });
   const result = await sendDunningEmail(orgRows[0], donor, rs, { _stewardConfirm: confirm });
-  if (result.refused) return res.status(400).json({ error: `Cannot send, ${result.refused === "deceased" ? "this donor is marked deceased" : result.refused}.` });
+  if (result.refused) return res.status(400).json({ error: require("../core/whyNotSent").notSentSentence("The notice", { reason: result.refused }) });
   if (!result.sent) return res.status(502).json({ sent: false, error: "The email provider rejected the send, nothing was recorded as sent. Try again shortly." });
   await logRecoveryEvent(orgId, donor.id, rs.stripe_subscription_id, "dunning_sent", null, { manual: true });
   res.json({ sent: true });

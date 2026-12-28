@@ -271,6 +271,16 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **Decide every donor-facing send through `donorMailDecision(kind, email, orgId)`, and add a new kind to
   `DONOR_MAIL_POLICY` before it can send.** An unclassified kind fails closed; `getSuppressionReason` may be
   called only from there (source-scan pinned in `tests/mail-suppression.test.js`). (BUILD-58)
+- **Mail is decided by the person, not only the address (FIX-169).** Always pass `donorId`. The marks are read by address among people
+  on file, so somebody in the Trash has none there. In the Trash is `in_trash`, nobody found is `nobody_found`, and merged since is the
+  kept person's answer (`heldWho`). The lookup is never caught: if it can't be read, nothing goes. `donorMailDecisions` (a whole list)
+  doesn't look, so give it only people read with `deleted_at IS NULL`.
+- **What still reaches somebody in the Trash, by itself:** a receipt for a payment just taken, the notice that their own monthly gift
+  changed, and a sign-in link they asked for (`GOES_FROM_TRASH`). A person pressing Send on a receipt is refused. (FIX-169)
+- **A refusal for the Trash changes nothing that is waiting (FIX-169).** The draft, the held email, the pledge's next reminder and the failed-card
+  count stay as they are, and are there again after Restore. A job passes over them in its query, because a refusal moves a count on.
+  Lists of waiting email leave them out; a send list names them under who won't get it. The one thing that ends is a sequence: the
+  place is closed as `removed` in both jobs, and Restore doesn't start it again.
 - **Transactional mail ignores the marketing opt-out but never deliverability.** Receipts, year-end,
   dunning, recovered thank-you, recurring changes and card-expiring skip `email_suppressions` opt-outs and
   still honour bounced/complained, `email_unreachable` and `deceased`. (BUILD-58, BUILD-94)
