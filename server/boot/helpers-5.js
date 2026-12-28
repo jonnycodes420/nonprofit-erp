@@ -11,7 +11,7 @@ const __boot = require("./share");
 const __share = __boot.share;
 const SENDS_OFF = require("../outreach/sendsOff");   // SENDS-1: Off means nothing goes out
 const DRAFT_KEYS = require("../../shared/numbers/draftRender");   // TRUTH-3: a draft stores figure keys, never numbers
-let BRIEF_CATCH_UP_HOURS, DRAFT_CHECK, DRIFT_STORE_OFF, GREET, GREET_READY, ItemRefs, MEANINGFUL_CONTACT_TYPES, MILESTONE_THRESHOLDS, NOTE_MILESTONE_KEYS, SYS_AUTO, WEEKLY_CATCH_UP_HOURS, WEEKLY_HOUR, WEEKLY_LIST_CAP, WEEKLY_TASK_KINDS, anthropicFor, briefSettings, composeDailyTaskReminder, composeThreadNudgeQueue, digestEsc, digestMoney, displayNameCase, donorFromAddress, donorMailDecision, donorOnly, donorSendOpts, driftEngine, escHtmlWf, escapeHtml, figureSources, greetFor, lapseRule, mailPolicy, morningBriefSubject, newId, openingLine, orgMaySendEmail, orgTime, orgToday, orgTz, publicAppUrl, query, recordAiFallback, resend, reserveDigest, run, sendDigestEmail, solicitableSql, staffLinks, staffUnsubscribeUrl, threadShapeMod, unsubscribeEmailFooterHtml, userWantsEmail, weeklyIsEmpty;
+let BRIEF_CATCH_UP_HOURS, DRAFT_CHECK, DRIFT_STORE_OFF, GREET, GREET_READY, ItemRefs, MEANINGFUL_CONTACT_TYPES, MILESTONE_THRESHOLDS, NOTE_MILESTONE_KEYS, SEQ_PLACES, SYS_AUTO, WEEKLY_CATCH_UP_HOURS, WEEKLY_HOUR, WEEKLY_LIST_CAP, WEEKLY_TASK_KINDS, anthropicFor, briefSettings, composeDailyTaskReminder, composeThreadNudgeQueue, digestEsc, digestMoney, displayNameCase, donorFromAddress, donorMailDecision, donorOnly, donorSendOpts, driftEngine, escHtmlWf, escapeHtml, figureSources, greetFor, lapseRule, mailPolicy, morningBriefSubject, newId, openingLine, orgMaySendEmail, orgTime, orgToday, orgTz, publicAppUrl, query, recordAiFallback, resend, reserveDigest, run, sendDigestEmail, solicitableSql, staffLinks, staffUnsubscribeUrl, threadShapeMod, unsubscribeEmailFooterHtml, userWantsEmail, weeklyIsEmpty;
 __boot.register(c => {
   if ("BRIEF_CATCH_UP_HOURS" in c) BRIEF_CATCH_UP_HOURS = c.BRIEF_CATCH_UP_HOURS;
   if ("DRAFT_CHECK" in c) DRAFT_CHECK = c.DRAFT_CHECK;
@@ -22,6 +22,7 @@ __boot.register(c => {
   if ("MEANINGFUL_CONTACT_TYPES" in c) MEANINGFUL_CONTACT_TYPES = c.MEANINGFUL_CONTACT_TYPES;
   if ("MILESTONE_THRESHOLDS" in c) MILESTONE_THRESHOLDS = c.MILESTONE_THRESHOLDS;
   if ("NOTE_MILESTONE_KEYS" in c) NOTE_MILESTONE_KEYS = c.NOTE_MILESTONE_KEYS;
+  if ("SEQ_PLACES" in c) SEQ_PLACES = c.SEQ_PLACES;
   if ("SYS_AUTO" in c) SYS_AUTO = c.SYS_AUTO;
   if ("WEEKLY_CATCH_UP_HOURS" in c) WEEKLY_CATCH_UP_HOURS = c.WEEKLY_CATCH_UP_HOURS;
   if ("WEEKLY_HOUR" in c) WEEKLY_HOUR = c.WEEKLY_HOUR;
@@ -621,12 +622,14 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
        JOIN sequences s ON se.sequence_id = s.id
        JOIN orgs o ON o.id = s.org_id
        WHERE se.status = 'active' AND se.next_send_at <= NOW()
+         AND s.tracks IS NULL      -- FIX-167: the builder's sequences are processTrackedSequences' alone, however a person got on one
          AND s.status = 'active'   -- SENDS-1: a paused sequence sends nothing
          AND ${mailPolicy.orgSendsSql("o")}${orgId ? " AND s.org_id = ?" : ""}`,
       orgId ? [orgId] : []
     );
     for (const enr of enrollments) {
       try {
+        if (!await SEQ_PLACES.takePlace(enr)) continue;   // FIX-167: before anything is sent, so a second worker leaves it
         const steps = await query(
           "SELECT * FROM sequence_steps WHERE sequence_id = ? ORDER BY step_order ASC",
           [enr.sequence_id]
@@ -798,6 +801,7 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
           else await run("UPDATE sequence_enrollments SET status='completed', completed_at=NOW() WHERE id=?", [enr.id]);
           continue;
         }
+        if (await SEQ_PLACES.letGoByHand(enr, enr.org_id, subject)) { await SEQ_PLACES.noError(enr); await moveOn(); continue; }   // FIX-167
         let seqDelivered = false, seqErr = "No mail provider is configured";
         if (process.env.RESEND_API_KEY && smtpFrom) {
           seqErr = null;

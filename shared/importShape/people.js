@@ -65,23 +65,42 @@ export function detectNoteMarkers(text) {
 // relative, another name, or a word or two ("Deceased: no", "Passed away - Tom") is not. Never when it asks or doubts. Anything else
 // stays in the list, for a person to read: that is the safe mistake.
 const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
-const DIED = "(?:has\\s+|is\\s+|was\\s+|now\\s+)*(?:deceased|passed away|died)(?!\\p{L})";
-const OWN_DEATH_RES = [new RegExp(`^[^\\p{L}\\d]*(?:(?:the )?(?:donor|constituent|member)\\s+)?${DIED}`, "iu"), new RegExp(`^d\\.\\s*(?:${MONTH}\\.?\\s+)?\\d[\\d/]*`, "iu")];
+const HOW_SAID = "(?:recently|sadly|unfortunately),?\\s+";   // FIX-144: "Recently deceased", "Sadly, passed away"
+const DIED = `(?:has\\s+|is\\s+|was\\s+|now\\s+|${HOW_SAID})*(?:deceased|passed away|died)(?!\\p{L})`;
+const OWN_DEATH_RES = [new RegExp(`^[^\\p{L}\\d]*(?:${HOW_SAID})*(?:(?:the )?(?:donor|constituent|member)\\s+)?${DIED}`, "iu"), new RegExp(`^d\\.\\s*(?:${MONTH}\\.?\\s+)?\\d[\\d/]*`, "iu")];
 const NAMED_DEATH_RE = new RegExp(`^[^\\p{L}\\d]*([^,;|\\n]+?)[\\s:-]+${DIED}`, "iu"), ESTATE_RE = /^([^]*?)\bestate of decedent\b/i;
-const DOUBT_RE = /\?|\bnot (?:yet )?(?:sure|certain|confirmed|verified|deceased|dead)\b|\bun(?:confirmed|verified)\b|\b(?:maybe|possibly|might|in error|by mistake|mistakenly|rumou?r\w*)\b/i;
+const DOUBT_RE = /\?|\bnot (?:yet )?(?:sure|certain|confirmed|verified|deceased|dead)\b|\bun(?:confirmed|verified)\b|\b(?:maybe|possibly|might|in error|mistake|mistakenly|alive|still living|incorrect(?:ly)?|wrong(?:ly)?|rumou?r\w*)\b/i;
 const RELATIVE_RE = /\b(husbands?|hubby|wife|wives|spouses?|partners?|significant other|widow(?:ed|er)?|fianc[eé]e?|mothers?|fathers?|moms?|mums?|dads?|parents?|step\w+|sons?|daughters?|child(?:ren)?|baby|brothers?|sisters?|siblings?|twins?|grand\w+|aunts?|uncles?|nieces?|nephews?|cousins?|in-laws?|relatives?|friends?|neighbou?rs?|colleagues?|co-?workers?|dogs?|cats?|pets?)(?!\p{L})/iu;
 const WHEN_RE = new RegExp(`^(?:${MONTH}|(?:mon|tues|wednes|thurs|fri|satur|sun)day|spring|summer|fall|autumn|winter|year|month|week|in|on|at|of|as|per|last|this|early|late|approx|around|about|since|before|after|from|st|nd|rd|th)$`, "iu");
 const ALSO_A_NAME_RE = /^\s*(?:april|may|june|august)\W*$/i;      // "Deceased - June" may be June
-const NOT_A_NAME_RE = /^\s*(?:prefers|likes|volunteers|notify|stop|remove|mail|do not|yes|confirmed)\b/i;   // two words that are about the donor's mail, not who died
+const NOT_A_NAME_RE = /^\s*(?:prefers|likes|volunteers|notify|stop|remove|mail|do not)\b/i;   // two words that are about the donor's mail, not who died
+// FIX-144. What may stand before a last piece that is only the death: "Returned mail - deceased", "Status: deceased", "Major donor.
+// Passed away 2023." Every word has to be one of these, or it may be somebody else's name, and the note goes to a person instead.
+const PLAIN_BEFORE = new Set("status note update updated returned return undeliverable mail mailing mailings remove removed from the our all list lists major monthly annual regular lapsed former active inactive longtime long time donor volunteer board member obituary ncoa usps".split(" "));
+const LAST_PIECE_RE = new RegExp(`^([^]*?(?:[.:;,|(\\u2013\\u2014-]\\s*|\\blist\\s+))${DIED}([^]*)$`, "iu");
+const HOW_RE = /^\s*(?:(?:peacefully|quietly|suddenly|unexpectedly)\b|at home\b|in (?:his|her|their) sleep\b)/i;   // "Died peacefully at home"
+const PER_RECORDS_RE = /\bper (?:the )?(?:NCOA|USPS)\b/i, THE_DONOR_RE = /^\s*(?:donor|constituent|member|individual)(?=\s*(?:$|[^\p{L}\s'\u2019]))/iu;
+// "Deceased: no", "Deceased: 0": the field's own no. Nobody died, so there is nothing for a person to check.
+const PLAIN_NO_RE = /^\W*(?:deceased|passed away|died)[\s:=(\u2013\u2014-]*(?:no|n|false|0+|none|n\/a)[\s).]*$/i;
+export const noteSaysNobodyDied = text => PLAIN_NO_RE.test(String(text || "").trim());
+const YES_RE = /^\s*(?:yes|y|true|confirmed)\b/i, NO_RE = /^\s*0+\s*\)?\s*$/;   // "Deceased: yes, husband" is not done at the yes, and "Deceased: 0" is a no
 const wordsIn = s => s.match(/\p{L}+/gu) || [], shouts = s => s === s.toUpperCase();
 const isWhen = s => wordsIn(s).every(w => WHEN_RE.test(w)) && !ALSO_A_NAME_RE.test(s);
 const namesSomebody = s => !shouts(s) && wordsIn(s).some(w => /^\p{Lu}/u.test(w) && !WHEN_RE.test(w));
 // What comes after the death: "Deceased board chair Bill" is Bill's, and so is "Passed away 2021: Tom".
-function restIsAboutDonor(rest) {
+function afterDeath(rest) {
+  let s = rest.replace(PER_RECORDS_RE, " ").replace(YES_RE, "").replace(THE_DONOR_RE, "");
+  while (HOW_RE.test(s)) s = s.replace(HOW_RE, "");
+  return s;
+}
+function restIsAboutDonor(said) {
+  const rest = afterDeath(said);
   const parts = rest.split(/([,;:|.(\n]|(?:^|\s)[-\u2013\u2014]+|[-\u2013\u2014]+\s)/), attached = parts[0];
-  if (RELATIVE_RE.test(attached) || namesSomebody(attached) || (/^\s+\p{L}/u.test(attached) && !WHEN_RE.test(wordsIn(attached)[0]))) return false;
+  if (NO_RE.test(attached) || RELATIVE_RE.test(attached) || namesSomebody(attached) || (/^\s+\p{L}/u.test(attached) && !WHEN_RE.test(wordsIn(attached)[0]))) return false;
   for (let i = 1; i < parts.length; i += 2) {
-    const sep = parts[i].trim(), piece = parts[i + 1], words = wordsIn(piece);
+    const sep = parts[i].trim(), said = YES_RE.test(parts[i + 1]), piece = parts[i + 1].replace(YES_RE, ""), words = wordsIn(piece);
+    if (i === 1 && !attached.trim() && NO_RE.test(piece)) return false;   // not the minutes of "2021-03-04 00:00"
+    if (said && /^\s*by\b/i.test(piece)) return true;    // "confirmed by her daughter"
     if (isWhen(piece)) continue;                     // a date, or nothing
     if (NOT_A_NAME_RE.test(piece)) return true;
     if (words.length <= 2) return false;             // "no", "unknown", "Tom", "husband Tom"
@@ -103,7 +122,10 @@ export function noteSaysDonorDied(text, donorName, { signed = false } = {}) {
   const named = !own && t.match(NAMED_DEATH_RE), estate = !own && t.match(ESTATE_RE);
   if (named && named[1].trim().includes(" ") && surelySamePerson({ name: named[1] }, { name: donorName })) own = named;
   if (!own && estate) { const before = estate[1].replace(/^(?:bequest|gift|from|the|\P{L})+/iu, ""); if (!RELATIVE_RE.test(before) && !namesSomebody(before)) own = estate; }
-  return !!own && restIsAboutDonor(t.slice(own[0].length));
+  if (own) return restIsAboutDonor(t.slice(own[0].length));
+  const last = t.match(LAST_PIECE_RE), before = last ? wordsIn(last[1]) : [];
+  return !!last && (before.length > 0 || /\d{4}|\d\/\d/.test(last[1])) && before.every(w => PLAIN_BEFORE.has(w.toLowerCase()))
+    && isWhen(afterDeath(last[2])) && restIsAboutDonor(last[2]);
 }
 
 // ── BUILD-80 Part 7 — organisations, DAFs, anonymous, estates ──────────────

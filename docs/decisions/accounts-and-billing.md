@@ -262,7 +262,14 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 - **The console counts customers and prospect trials only, never archived ones.** MRR is `orgs.billing_mrr_cents`
   (the live Stripe subscription's monthly amount, written by the billing webhook), never a plan's list price.
 - **Delete is only for an org with nothing real in it**: no Stripe subscription, no `platform_payments` row, no
-  non-sample donor. Anything else is archived (`archived_at`), which is reversible. Delete asks twice.
+  non-sample donor, no signed order or agreement (`order_signatures`, `start_signatures`), no Kind of Demo, and no Stripe
+  account it ever connected (`stripe_account_id`, which Disconnect keeps; never `stripe_connected`). Anything else is archived (`archived_at`), which is reversible. Delete asks twice.
+- **The rule and the delete are one file, `server/core/removeOrg.js` (FIX-162)**, read by the console and by
+  `admin-clean.js`. The reasons are read again inside the delete's transaction with the org's row locked.
+- **A delete is whole or nothing (FIX-162).** One transaction. The tables come from the database, never from a list. What
+  outlives an org is named there: `fin_audit_log`, its redacted copies, `erasure_records`, `sample_data_audit`. A new
+  append-only table with an `org_id` joins that list, or no org that has a row in it can be deleted. A refused or
+  unfinished delete never archives the org by itself.
 - **No billing mail to a demo, internal test or fixture org** (`mailPolicy.NOT_BILLED_KINDS`).
 - **An org is a demo only if its Kind is Demo (FIX-50).** Ask `orgKind.isDemoOrg(org)` (select `org_kind`) or
   `orgKind.demoOrgSql(alias)`; never read `is_demo_org`, an id list or the name. The flag is a copy of Kind kept by

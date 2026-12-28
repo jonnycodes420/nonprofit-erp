@@ -290,9 +290,7 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
 const ATT_CHUNK = 500;
 // IMPORT-5 (7d): why a phone or address is marked bad, in the note's own words
 const badWhy = (src, fileName) => `From your import of ${fileName || "a spreadsheet"}: "${String(src.value || "").slice(0, 120)}" (${src.header || "Notes"}, row ${src.line})`;
-const FLAG_COLUMNS = [["deceased", "deceased"], ["doNotContact", "do_not_contact"], ["doNotMail", "do_not_mail"], ["doNotCall", "do_not_call"], ["doNotEmail", "do_not_email"], ["optOut", "do_not_email"]];   // HONOR-1
-const COMM_WORDS = { optOut: "Opted out of email", doNotContact: "Do not contact", doNotMail: "Do not mail", doNotCall: "Do not call",
-                     doNotEmail: "Do not email", deceased: "Marked deceased" };
+const { FLAG_COLUMNS, COMM_WORDS, ...MARKS } = require("../server/imports/personMarks");   // HONOR-1, FIX-144: what a file says about a person
 async function writeEngagement({ orgId, u, importId, eventId, personIds, who, summary, fileName, eventName, flagsHeld = new Set() }) {
   const today = ctx.orgToday(await ctx.orgTz(orgId).catch(() => null));
   // attendance, one row per person on the event
@@ -371,6 +369,7 @@ async function writeEngagement({ orgId, u, importId, eventId, personIds, who, su
       for (const id of ids.filter(d => !flagsHeld.has(`${d}|${k}`))) ix.push([newId("int"), orgId, id, "note", `${words}. From your import: ${where}.`, today, who.id, who.name, importId,
         JSON.stringify({ source: "sheet-import", kind: "preference", preference: k, header: src.header, value: src.value, file: src.file })]);
     }
+    for (const l of MARKS.heldLines(p, { ids, fileName, already: flagsHeld })) ix.push([newId("int"), orgId, l.id, "note", l.note, today, who.id, who.name, importId, l.metadata]);   // FIX-144: a row that died, but not surely this person
     // IMPORT-5 (7a): an address Steward could not split for sure is kept whole, and the timeline says to check it
     if (p.addressCheck && ids[0]) ix.push([newId("int"), orgId, ids[0], "note", `Check this address. From your import of ${fileName}: "${String(p.addressCheck).slice(0, 200)}" could not be split into street, city, state and ZIP for sure, so it is kept whole.`, today, who.id, who.name, importId,
       JSON.stringify({ source: "sheet-import", kind: "check-address", value: p.addressCheck })]);
@@ -580,6 +579,7 @@ async function buildUnderstanding(req, body, opts = {}) {
     for (const a of u.aside) if (/matches someone you deleted/.test(a.reason) && !listed.has(lineKey(a))) { L.setAside.push(a); listed.add(lineKey(a)); }
   }
   // IMPORT-13: what the org already holds (a gift ID resent, twins, a refund's gift) decides what this file adds
+  await MARKS.placeDeaths({ query }, { orgId, u, matches, answers: body.answers || {}, fileName: body.fileName });   // FIX-144: once it is known who is already here
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
   await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, matches, answers: body.answers || {}, timeZone: (tz || {}).timezone });
   await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about

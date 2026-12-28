@@ -14,6 +14,9 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // live subscription is actually on rather than trusting a stale column.
 const { planFromSubscription } = require("./billingPlans");
 const ORG_KIND = require("../orgs/orgKind");
+// FIX-162: what stops a permanent delete, and the delete. scripts/ci/admin-clean.js reads the same file.
+const { deleteBlockers, lockAndReadBlockers, removeOrg } = require("../core/removeOrg");
+const { withTransaction, queryTx } = require("../db/query");
 
 const routers = {
   r1: express.Router(),
@@ -22,7 +25,7 @@ const routers = {
 function mount(ctx) {
 const {
   billingCustomerColumn, billingStripe, displayNameCase, handleBillingConfigError, orgMailGateCache,
-  orgSendingIdentity, PRICING, query, requireAuth, requireSuperAdmin, resend, run, sampleDataMod, wrap,
+  orgSendingIdentity, PRICING, query, requireAuth, requireSuperAdmin, resend, run, sampleDataMod, signedByOrg, wrap,
 } = ctx;
 let app = routers.r1;
 function clearOrgMailGate(orgId) {
@@ -194,11 +197,13 @@ app.post("/admin/orgs/:id/internal-test-price", requireAuth, requireSuperAdmin, 
 // (ORG_KIND is required at the top of the file.)
 
 // Facts orgKind.inferKind reads, for every org at once: one grouped query each.
-async function orgKindFacts() {
-  const [users, payments, realDonors] = await Promise.all([
-    query("SELECT org_id, email FROM users WHERE deactivated_at IS NULL", []),
-    query("SELECT org_id, COUNT(*) AS c, COALESCE(SUM(amount_paid_cents),0) AS cents FROM platform_payments GROUP BY org_id", []),
-    query("SELECT org_id, COUNT(*) AS c FROM donors WHERE deleted_at IS NULL AND COALESCE(is_sample,false) = false GROUP BY org_id", []),
+// `read` is the pool, or the delete's own transaction (FIX-162).
+async function orgKindFacts(read = query) {
+  const [users, payments, realDonors, signed] = await Promise.all([
+    read("SELECT org_id, email FROM users WHERE deactivated_at IS NULL", []),
+    read("SELECT org_id, COUNT(*) AS c, COALESCE(SUM(amount_paid_cents),0) AS cents FROM platform_payments GROUP BY org_id", []),
+    read("SELECT org_id, COUNT(*) AS c FROM donors WHERE deleted_at IS NULL AND COALESCE(is_sample,false) = false GROUP BY org_id", []),
+    signedByOrg(read),
   ]);
   const u = new Map();
   for (const r of users) { if (!u.has(r.org_id)) u.set(r.org_id, []); u.get(r.org_id).push({ email: r.email }); }
@@ -209,6 +214,7 @@ async function orgKindFacts() {
     payments: pay.get(orgId)?.count || 0,
     paidCents: pay.get(orgId)?.cents || 0,
     realDonors: real.get(orgId) || 0,
+    signed: signed.get(orgId) || 0,
   });
 }
 
@@ -227,17 +233,6 @@ function withKind(org, facts) {
     monthly_revenue_cents: mrrCents,
     monthly_revenue: mrrCents / 100,
   };
-}
-
-// What stops a permanent delete. An org with a subscription, a payment or a
-// real donor is only ever archived (ADMIN-CLEAN rule; the script reads the same).
-function deleteBlockers(org, facts) {
-  const out = [];
-  if (org.stripe_subscription_id) out.push("it has a Stripe subscription");
-  if (facts.payments > 0) out.push(`it has ${facts.payments} paid Steward invoice${facts.payments === 1 ? "" : "s"}`);
-  if (facts.realDonors > 0) out.push(`it has ${facts.realDonors} real (non-sample) donor${facts.realDonors === 1 ? "" : "s"}`);
-  if (ORG_KIND.isDemoOrg(org)) out.push("its Kind is Demo");
-  return out;
 }
 
 async function orgWithMetrics(org) {
@@ -726,95 +721,32 @@ app.delete("/admin/orgs/:id", requireAuth, requireSuperAdmin, wrap(async (req, r
   if (!orgs.length) return res.status(404).json({ error: "Org not found" });
   const orgId = req.params.id;
   // ADMIN-CLEAN: PERMANENT DELETE IS ONLY FOR AN ORG WITH NOTHING REAL IN IT.
-  // A Stripe subscription, a paid invoice or one real donor means archive,
-  // never delete. And it asks twice: the second time is the org's own name.
+  // A Stripe subscription, a paid invoice, one real donor or a Stripe account it ever
+  // connected means archive, never delete. And it asks twice: the second time is the org's own name.
+  const refuse = blockers => res.status(409).json({ error: "delete_refused", blockers,
+    message: ["Steward will not delete", String(orgs[0].name), "because", blockers.join(" and ") + ".", "Archive it instead; that hides it and can be undone."].join(" ") });
   const blockers = deleteBlockers(orgs[0], (await orgKindFacts())(orgId));
-  if (blockers.length) {
-    return res.status(409).json({ error: "delete_refused", blockers,
-      message: ["Steward will not delete", String(orgs[0].name), "because", blockers.join(" and ") + ".", "Archive it instead; that hides it and can be undone."].join(" ") });
-  }
+  if (blockers.length) return refuse(blockers);
   if (String(confirmName || "").trim() !== String(orgs[0].name || "").trim()) {
     return res.status(400).json({ error: "confirm_name_required",
       message: `Type the org's name, ${orgs[0].name}, to delete it permanently.` });
   }
-  // Cascade delete — order matters for FK constraints; .catch(() => {}) on each so a missing table never aborts.
-  // donor_materials/planned_gifts/milestone_drafts/note_reminders reference
-  // donor_id and MUST go before the `donors` delete below — found missing
-  // from this cascade entirely (added in later sessions after this route
-  // was written) while investigating a manually-deleted test org.
-  await run("DELETE FROM sequence_enrollments WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM sequence_steps WHERE sequence_id IN (SELECT id FROM sequences WHERE org_id=?)", [orgId]).catch(() => {});
-  await run("DELETE FROM sequences WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM custom_field_values WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM custom_fields WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM custom_field_events WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM custom_field_defs WHERE org_id=?", [orgId]).catch(() => {});
-  // FIX-12 Part 5 — the audit rows are NOT deleted with the org. The log
-  // promises seven years, and the org's history is exactly what somebody may
-  // need after the org is gone. fin_audit_log has no foreign key to orgs any
-  // more, so the org row below can go while its history stays.
-  await run("DELETE FROM budgets WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM fin_transactions WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM fin_funds WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM fund_merges WHERE org_id=?", [orgId]).catch(() => {});   // TRUTH-3
-  await run("DELETE FROM accounts WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM campaign_recipients WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM campaigns WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM event_attendees WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM events WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM grant_interactions WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM milestone_drafts WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM note_reminders WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM donor_materials WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM planned_gifts WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM portfolio_members WHERE org_id=?", [orgId]).catch(() => {});   // TOP100-1
-  await run("DELETE FROM portfolio_lists WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM care_plans WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM care_templates WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM receipts WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM payment_recovery_events WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM recurring_subscriptions WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM person_signals WHERE org_id=?", [orgId]).catch(() => {});   // SIGNALS-1
-  await run("DELETE FROM interactions WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM gifts WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM donors WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM program_grants WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM programs WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM grants WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM volunteers WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM tasks WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM board_members WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM board_reports WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM invites WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM annual_fund_goals WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM fundraising_goals WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM impact_metrics WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM metric_snapshots WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM email_suppressions WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM financials WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM funds WHERE org_id=?", [orgId]).catch(() => {});
-  // PARITY-2 Part 4: an auction's items, bidders and bids cascade from it.
-  await run("DELETE FROM auctions WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM ai_log WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM gmail_connections WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM password_reset_tokens WHERE user_id IN (SELECT id FROM users WHERE org_id=?)", [orgId]).catch(() => {});
-  await run("DELETE FROM push_devices WHERE org_id=?", [orgId]).catch(() => {});   // FIX-119
-  await run("DELETE FROM users WHERE org_id=?", [orgId]).catch(() => {});
-  // PARITY-2 Part 5: the accounting connection and what it sent go with the
-  // org (the connection row was missing from this list since INT-2).
-  for (const t of ["gift_bookkeeping_syncs", "bookkeeping_entries", "gift_refund_facts", "processor_payouts", "bookkeeping_customers", "bookkeeping_deposits", "bookkeeping_connections",
-    "books_check_rows", "books_checks", "qbo_read_lines", "qbo_read_gifts", "qbo_read_runs"])
-    await run(`DELETE FROM ${t} WHERE org_id=?`, [orgId]).catch(() => {});
-  // SCALE-2: the stored answers (Home's figures, each person's Drift answer)
-  // and the change rows that kept them honest go with the org.
-  // SEND-GATE-1/2: held and sent automatic mail, staff confirms, skips and the
-  // org's email switches all reference the org and go with it.
-  for (const t of ["mail_blocked", "auto_mail_sent", "mail_skips", "org_mail_types", "send_confirms", "send_plans", "stored_insights", "stored_insights_parts"])
-    await run(`DELETE FROM ${t} WHERE org_id=?`, [orgId]).catch(() => {});
-  await run("DELETE FROM donor_drift WHERE org_id=?", [orgId]).catch(() => {});
-  await run("DELETE FROM org_summary WHERE org_key=?", [orgId]).catch(() => {});
-  await run("DELETE FROM org_changes WHERE org_key=?", [orgId]).catch(() => {});
-  await run("DELETE FROM orgs WHERE id=?", [orgId]);
+  // FIX-162: EVERYTHING OR NOTHING. One transaction, with what stops it read again inside, the org's row held.
+  let stopped;
+  try {
+    stopped = await withTransaction(async client => {
+      const reasons = await lockAndReadBlockers(client, orgId,
+        async c => (await orgKindFacts((text, params) => queryTx(c, text, params)))(orgId));
+      if (reasons && !reasons.length) await removeOrg(client, orgId);
+      return reasons;
+    });
+  } catch (e) {
+    console.error("[admin] org delete rolled back, nothing was deleted:", orgId, e.message);
+    return res.status(409).json({ error: "delete_failed",
+      message: ["Steward couldn't delete", String(orgs[0].name) + ",", "so nothing was deleted. Archive it instead; that hides it and can be undone."].join(" ") });
+  }
+  if (!stopped) return res.status(404).json({ error: "Org not found" });
+  if (stopped.length) return refuse(stopped);
   res.json({ deleted: true });
 }));
 return { orgKindFacts, withKind };

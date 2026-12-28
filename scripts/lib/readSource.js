@@ -210,7 +210,7 @@ function isServerWiring(n) {
 const IN_PLACE = /^[ \t]*if \(await (\w+)\(event, res\)\) return;   \/\/ SPLIT-7: read in place from (\S+)\n/gm;
 function readInPlace(text, root = ROOT) {
   return text.replace(IN_PLACE, (m, fn, rel) => {
-    const src = fs.readFileSync(path.join(root, rel), "utf8"), open = `\nasync function ${fn}(event, res) {\n`;
+    const src = fs.readFileSync(path.join(root, rel), "utf8"), open = [`\nasync function ${fn}(event, res) {\n`, `\nasync function ${fn}(event, res, atGate) {\n`].find(o => src.includes(o)) || "\0";   // FIX-139: one is handed its gate
     const a = src.indexOf(open), b = src.indexOf("\n}\n", a);
     if (a < 0 || b < 0) throw new Error(`readSource: ${rel} does not hold ${fn}(event, res)`);
     return src.slice(a + open.length, b + 1);
