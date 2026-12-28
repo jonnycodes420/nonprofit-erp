@@ -105,7 +105,7 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
   useEffect(() => { loadLook(); }, [loadLook]);
 
   const cover = ev && ev.hero_image_url ? { url: ev.hero_image_url, ...(ev.hero_meta || {}) } : null;
-  live.current = { form, cover };
+  live.current = { form, cover, ev };
   const setCover = async p => {
     setBusy(true); setMsg("");
     try {
@@ -124,10 +124,13 @@ export function EventPageStudio({ eventId, isReadOnly, onClose }) {
       const key = el.getAttribute("data-st-edit"), multi = el.hasAttribute("data-st-multi");
       el.setAttribute("contenteditable", "plaintext-only"); el.setAttribute("role", "textbox");
       el.setAttribute("data-ph", key === "name" ? "The event's name" : "A few words about the event");
-      const commit = () => setForm(f => ({ ...f, [key]: el.innerText.replace(/ /g, " ").replace(multi ? /\n{3,}/g : /\s*\n+\s*/g, multi ? "\n\n" : " ").trim() }));
-      el.addEventListener("input", commit);
+      const read = () => el.innerText.replace(/ /g, " ").replace(multi ? /\n{3,}/g : /\s*\n+\s*/g, multi ? "\n\n" : " ").trim();
+      // FIX-168: only typing is a change. Reading the text off the page tidies its line ends, so a click alone looked like one
+      // and put an older description back; and words typed back to what was drawn are what was saved, line ends and all.
+      const drawn = read();
+      el.addEventListener("input", () => { const now = read(); setForm(f => ({ ...f, [key]: now === drawn ? live.current.ev[key] || "" : now })); });
       el.addEventListener("focus", () => { typing.current = true; });
-      el.addEventListener("blur", () => { commit(); typing.current = false; });
+      el.addEventListener("blur", () => { typing.current = false; });
       el.addEventListener("keydown", e => { if (!multi && e.key === "Enter") { e.preventDefault(); el.blur(); } });
     });
     doc.addEventListener("click", e => {

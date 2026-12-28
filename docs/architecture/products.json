@@ -823,6 +823,7 @@
       "client/src/lib/eventCapacity.js",
       "client/src/lib/eventChanges.js",
       "client/src/lib/eventEditForm.js",
+      "client/src/lib/eventNotesKeep.js",
       "client/src/lib/eventRows.js",
       "client/src/lib/hoursEntry.js",
       "client/src/lib/majorGifts.js",

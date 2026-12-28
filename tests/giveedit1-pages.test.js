@@ -557,7 +557,42 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       wait = putDone(); await box.click(); await box.blur(); await wait;
       ok("§19 …and leaving the box again saves it", (await row(n.id)).notes === "Words she must not lose.", await row(n.id));
 
+      ok("§19 …and the message goes once it is saved", (await page.getByTestId("ev-action-error").count()) === 0, await page.getByTestId("ev-action-error").count());
+
+      // Leaving the page from the box, still typing in it. On the first build: the browser's Back sent nothing, and a save
+      // that failed on the way out took its message and her words with it.
+      const EV = /\/events\/evt_[^/]+$/, refuse = r => (r.request().method() === "PUT" ? r.fulfill({ status: 500, headers: { "access-control-allow-origin": APP, "access-control-allow-credentials": "true" }, contentType: "application/json", body: "{}" }) : r.continue());
+      const fromList = async name => { await page.goto(`${APP}/app/events`, { waitUntil: "domcontentloaded" }); await page.getByText(name, { exact: true }).first().click(); await box.waitFor({ timeout: 20000 }); };
+      const noteIs = async (id, want) => { for (let i = 0; i < 25 && (await row(id)).notes !== want; i++) await page.waitForTimeout(200); return (await row(id)).notes; };
+      const w = await mk("walkaway");
+      await fromList("Lantern Night walkaway");
+      await box.click(); await page.keyboard.type("Typed, then Back."); await page.goBack();
+      ok("§19 typed, then the browser's Back: the note is saved", (await noteIs(w.id, "Typed, then Back.")) === "Typed, then Back." && (await box.count()) === 0, { row: (await row(w.id)).notes, box: await box.count() });
+      await page.route(EV, refuse); await fromList("Lantern Night walkaway");
+      await box.click(); await page.keyboard.press("Control+End"); await page.keyboard.type(" More."); await page.getByRole("button", { name: "← Back" }).click();
+      const after = await page.getByTestId("ev-action-error").innerText({ timeout: 5000 }).catch(() => "");
+      await page.waitForTimeout(600);
+      ok("§19 the save fails as she leaves: the list still says so", after === "That did not save." && (await box.count()) === 0 && (await page.getByTestId("ev-action-error").count()) === 1, after);
+      await open(w.id);
+      ok("§19 …and her words are in the box when she opens it again, a reload later", (await box.inputValue()) === "Typed, then Back. More.", await box.inputValue());
+      await page.unroute(EV); await open(w.id);
+      ok("§19 …and they are saved once saving works", (await noteIs(w.id, "Typed, then Back. More.")) === "Typed, then Back. More.", (await row(w.id)).notes);
+      // Kept words meet a note somebody wrote since: both are kept.
+      await page.route(EV, refuse); await box.fill("Hers."); await box.blur(); await page.getByTestId("ev-action-error").waitFor({ timeout: 5000 }).catch(() => {});
+      await page.goto(`${APP}/app/events`, { waitUntil: "domcontentloaded" }); await theirs(w.id, { notes: "Theirs." }); await page.unroute(EV);
+      await open(w.id);
+      ok("§19 …beside a note somebody else saved since, never over it", (await noteIs(w.id, "Theirs.\n\nHers.")) === "Theirs.\n\nHers." && (await box.inputValue()) === "Theirs.\n\nHers.", { row: (await row(w.id)).notes, box: await box.inputValue() });
+      // She takes her unsaved words out again: the box shows the note that is saved.
+      const b = await mk("blank"); await open(b.id); await page.route(EV, refuse);
+      await box.fill("Mine."); await box.blur(); await page.getByTestId("ev-action-error").waitFor({ timeout: 5000 }).catch(() => {});
+      await theirs(b.id, { notes: "Their note." }); await page.unroute(EV);
+      await page.getByText("Edit page").first().click(); await page.getByTestId("event-page-studio").waitFor(); await page.waitForTimeout(500);
+      await page.getByRole("button", { name: /Event$/ }).first().click(); await page.getByTestId("event-page-studio").waitFor({ state: "detached" }); await page.waitForTimeout(800);
+      const kept = await box.inputValue(); await box.fill(""); await box.blur(); await page.waitForTimeout(500);
+      ok("§19 her unsaved words taken out again: the box shows the saved note, and it stays saved", kept === "Mine." && (await box.inputValue()) === "Their note." && (await row(b.id)).notes === "Their note.", { kept, box: await box.inputValue(), row: (await row(b.id)).notes });
+
       // Somebody else writes a note while hers sits untouched; Edit event then shows her the newer event.
+      await open(n.id);
       await theirs(n.id, { notes: "The newer note.", status: "cancelled", date: "2027-05-08", endDate: "2027-05-08" });
       was = await row(n.id);
       await page.getByTestId("ev-edit").click();
@@ -590,6 +625,15 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       was = await row(d.id); await page.getByTestId("event-start-time").fill("18:30"); msg = await saved();
       ok("§19 the page was taken down: a new start time leaves it down", same(await row(d.id), { ...was, start: "18:30" }) && (await live(d.slug)).status === 404 && msg === "Saved.", { msg, row: await row(d.id) });
 
+      // A click is not a change. The editor tidies stray line ends as it reads the page, so a click alone used to count.
+      const k = await mk("clicked", { name: "Lantern  Night clicked", description: " Supper.\n\n\n\nMusic.\n" }); await studio(k.id);
+      await theirs(k.id, { name: "Their gala", description: "Their words." });
+      was = await row(k.id);
+      for (const f of ["name", "description"]) { const el = page.frameLocator('[data-testid="event-page-preview"]').locator(`[data-st-edit=${f}]`).first(); await el.click(); await el.blur(); }
+      const calm = !/Unsaved changes/.test(await page.getByTestId("event-page-studio").innerText());
+      await page.getByTestId("event-start-time").fill("18:30"); await saved();
+      ok("§19 a click in the name and the description, nothing typed, changes neither", calm && same(await row(k.id), { ...was, start: "18:30" }), { calm, row: await row(k.id) });
+
       const s = await mk("dragged", { endDate: null }); await studio(s.id);
       await api("PATCH", `/events/${s.id}/schedule`, tok, { date: "2027-05-08", startTime: "17:00", endTime: "20:00" });
       was = await row(s.id); await page.getByTestId("rail-film").or(page.getByText("Film", { exact: true })).first().click(); await page.getByTestId("event-video").fill("https://vimeo.com/76979871"); await saved();
@@ -606,6 +650,14 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       wait = putDone(); await page.getByTestId("ev-edit-location").fill("The boathouse"); await page.getByRole("button", { name: "Save Changes" }).click(); await wait;
       const end = await row(o.id);
       ok("§19 alone: the page editor, then Edit event, and every change is kept", shows === "Lantern Supper" && end.name === "Lantern Supper" && end.description === "Two saves in a row." && end.location === "The boathouse" && end.slug === o.slug, { shows, end });
+
+      // The event screen in Fundraising is read again when its page editor closes.
+      await page.goto(`${APP}/app/fundraising?fr=events&event=${o.id}`, { waitUntil: "domcontentloaded" });
+      await page.getByText("Edit page").first().click();
+      await page.frameLocator('[data-testid="event-page-preview"]').locator("[data-st-edit=name]").first().waitFor({ timeout: 20000 });
+      await word("name", "Lantern Dinner"); await saved(); await page.getByRole("button", { name: /Event$/ }).first().click();
+      const headed = await page.waitForFunction(() => /Lantern Dinner/.test((document.querySelector('[data-testid="event-detail-head"]') || {}).innerText || ""), null, { timeout: 5000 }).then(() => true, () => false);
+      ok("§19 the event screen in Fundraising shows the new name when the editor closes", headed, await page.getByTestId("event-detail-head").innerText().catch(() => ""));
     }
     await browser.close();
   }

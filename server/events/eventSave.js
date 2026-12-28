@@ -13,7 +13,7 @@ const text = v => v || null, dollars = v => parseFloat(v) || 0;
 const FIELDS = {
   name: ["name", v => v], eventType: ["event_type", v => v], date: ["date", v => v], endDate: ["end_date", text],
   location: ["location", text], description: ["description", text], capacity: ["capacity", text],
-  status: ["status", v => v || "upcoming"], revenue: ["revenue", dollars], cost: ["cost", dollars], notes: ["notes", text],
+  status: ["status", v => v], revenue: ["revenue", dollars], cost: ["cost", dollars], notes: ["notes", text],
 };
 
 // → null when it saved, else { status, body }, with nothing written. savePageFields writes the public page's own fields.
@@ -32,7 +32,8 @@ async function saveEvent({ query, run, savePageFields }, orgId, id, body) {
     // PARITY-2 Part 3: the page's fields are checked and written FIRST, so a refused time or address leaves the whole event as it was.
     const page = await savePageFields(orgId, id, body);
     if (page) return no(page.status || 400, page.error, page.code);
-    const named = Object.keys(FIELDS).filter(k => body[k] !== undefined);
+    // A blank status says nothing about the event, so it is left as it is: it used to put a canceled event back on.
+    const named = Object.keys(FIELDS).filter(k => body[k] !== undefined && (k !== "status" || body[k]));
     if (named.length) await run(`UPDATE events SET ${named.map(k => `${FIELDS[k][0]}=?`).join(", ")} WHERE id=? AND org_id=?`,
       [...named.map(k => FIELDS[k][1](body[k])), id, orgId]);
     return null;

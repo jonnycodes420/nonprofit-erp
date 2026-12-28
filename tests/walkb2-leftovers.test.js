@@ -215,6 +215,7 @@ async function eventSaves(tok) {
   const opened = eventEditForm((await api("GET", `/events/${id}`, tok)).body);
   await only("somebody else cancels it and moves it, in a whole form", { ...opened, status: "cancelled", date: `${Y}-05-08`, endDate: `${Y}-05-08` }, { status: "cancelled", date: `${Y}-05-08`, end_date: `${Y}-05-08` });
   await only("Edit event, open since before that, changes the cost: still canceled, still on the new date", changes({ ...opened, cost: "650" }, opened), { cost: 650 });
+  for (const status of ["", null]) await only(`a status sent as ${JSON.stringify(status)} leaves a canceled event canceled`, { status }, {});
   ok("§6 Edit event with nothing changed sends nothing", changes({ ...opened, capacity: "" }, opened) === null, changes({ ...opened }, opened));
 
   // Three people, three different things, at one moment: all three are kept.

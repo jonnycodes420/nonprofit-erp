@@ -1596,7 +1596,7 @@ function EventDetail({ eventId, onClose, onEventUpdated }) {
             );
           })()}
 
-          <EventNotes key={event.id} eventId={event.id} notes={event.notes} onSaved={e => setEvent(ev => ({ ...ev, ...e }))} onError={setActErr} style={INP_DARK} />
+          <EventNotes key={event.id} eventId={event.id} notes={event.notes} onSaved={e => setEvent(ev => ({ ...ev, ...e }))} style={INP_DARK} />
 
           {/* Attendee table */}
           <div>
