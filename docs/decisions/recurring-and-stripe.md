@@ -211,7 +211,8 @@ Tone/scope guardrails (deliberate): auto-send is correct here (unlike milestone/
 - **A running plan is always on a live person.** Its next charge, paid or failed, moves it in one transaction with its
   change history. The gifts already recorded stay where they were.
 - **What she marked in the Trash still holds.** A new person starts with every do-not mark of a record in the Trash with that
-  address, or of the plan's own person (`onlinePerson.js marksFor`), and the timeline says so. Deceased is taken only from the
+  address (the database's rule for every door since FIX-104, `people-and-records.md`), or of the plan's own person
+  (`onlinePerson.js marksFor`), and one timeline line says so. Deceased is taken only from the
   same name or the plan's own person. An erased person's marks are never read.
 - **A canceled plan stays canceled.** A late event about one whose person isn't on file makes nobody and changes nothing
   (`onlinePerson.js over`). A payment that really went through is still a gift on a live person; the plan doesn't move.

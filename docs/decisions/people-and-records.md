@@ -672,6 +672,15 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
 - **A new online person whose email is on somebody in the Trash** (FIX-93): their page and Home ask "Someone with this email
   is in Trash. Bring them back and merge?" (`server/donors/trashTwin.js`). An admin restores, then the Merge screen opens.
   "Leave them in Trash" is Data health's own "not the same person". An erased person is never offered.
+- **A new person keeps the do-not marks of a deleted record with the same email** (FIX-104). It is a rule on the table, so no
+  route shows it: `trg_new_person_keeps_marks` and `trg_kept_marks_line` on `donors` (`server/db/changes/2026-12-28-fix104.js`).
+  Every way of adding a person has it. It reads the same organization's Trash and merged records, never an erased person, a
+  staged import's hidden people, or somebody an import made and its Undo took away. Deceased needs the same name too.
+  - It runs when a row is added and never again: a mark she takes off stays off.
+  - `donors.marks_kept_at` and `marks_kept` say when and which; one timeline line (`system:kept-marks`) says why. The client
+    mark is carried and never said.
+  - That line is Steward's own, so code that asks "has anything happened to this person since?" leaves it out.
+  - Once somebody leaves the Trash for good, their marks are gone with them.
 
 ## Last contact (COUNTS-1)
 

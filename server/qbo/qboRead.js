@@ -738,7 +738,7 @@ async function undoRun({ orgId, runId, who, deps }) {
   const orphans = await query(
     `SELECT d.id FROM donors d WHERE d.org_id=? AND d.created_import_id=? AND d.deleted_at IS NULL
        AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.donor_id=d.id)
-       AND NOT EXISTS (SELECT 1 FROM interactions i WHERE i.donor_id=d.id)`, [orgId, r.import_id]);
+       AND NOT EXISTS (SELECT 1 FROM interactions i WHERE i.donor_id=d.id AND i.created_by IS DISTINCT FROM 'system:kept-marks')`, [orgId, r.import_id]);   // FIX-104: Steward's own line isn't activity
   const trashedPeople = !orphans.length ? [] : await require("../donors/personTrash").trashPeople(orgId, orphans.map(o => o.id), who && who.id ? who : { id: "system:qbo-read-undo", name: "Steward (undo)" },
     { why: { kind: "import_undo", importId: r.import_id }, extra: { __importUndo: r.import_id, __created: true } });
   for (const d of donorIds) await recalcDonorSummary(d, orgId).catch(() => {});
