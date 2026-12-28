@@ -86,7 +86,7 @@ export function pairExportFiles(files = []) {
 // answers: { date: "YYYY-MM-DD" (every undated gift), eventName, eventDate,
 //            linkEvent: bool, useEventDate: bool,
 //            rows: { "<sheet>:<line>": "gift" | "pledge" | "skip" } }
-export function understand({ sheets = [], fileName = "", today, overrides = {}, answers = {}, ownPhones = [] } = {}) {
+export function understand({ sheets = [], fileName = "", today, overrides = {}, answers = {}, ownPhones = [], ownDates = [] } = {}) {
   const T = today || new Date().toISOString().slice(0, 10);
   const all = [], notes = [], localeAsks = [], grids = new Map();
   for (const sh of sheets) {
@@ -105,7 +105,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     const t = shape && shape.rows ? shape.rows(t0, { answers, readName, moneyOf, cents, isLabel: v => isTotalLabel(v) || isColumnWord(v) }) : t0;
     t.lines = new Set(t.body.map(b => b.line));
     t.payCol = shape && shape.paymentId ? t.header.findIndex(h => hnorm(h) === shape.paymentId) : -1;
-    const auto = mapColumns(t, { today: T });
+    const auto = mapColumns(t, { today: T, ownDates });
     if (shape) applyShape(t, auto, shape);
     for (const c of auto) if (t.unused && t.unused[c.index]) Object.assign(c, { role: "ignore", reason: t.unused[c.index] });
     const ov = {};

@@ -85,4 +85,7 @@ async function signatureText(query, orgId) {
   return s ? (s.lines.length ? s.lines.join("\n") : s.orgName) : "";
 }
 
-module.exports = { signerFor, restate, signBlocks, signatureText, NO_SIGNER, SIGNOFF };
+// The phones the staff sign with. A spreadsheet's reader never copies one onto a person (IMPORT-8).
+const signPhones = async (query, orgId) => (await query("SELECT sign_phone FROM users WHERE org_id=? AND sign_phone IS NOT NULL AND sign_phone <> ''", [orgId])).map(r => r.sign_phone);
+
+module.exports = { signPhones, signerFor, restate, signBlocks, signatureText, NO_SIGNER, SIGNOFF };

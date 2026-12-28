@@ -23,6 +23,8 @@
 //   §4 ABOUT THEM. Saved, read back on the record, in the person's export and
 //      in what Brief me hands the model; refused at 501 characters with a
 //      sentence; refused for a read-only org.
+//   §6 A DATE THE ORGANIZATION KEEPS ITSELF (FIX-116). The window, the date
+//      moving, every year, a file and its undo: tests/dates1/fieldDate.js.
 //   §5 NOTHING SENDS. A mail sink is bound for the whole suite and sees no
 //      request.
 //
@@ -193,7 +195,7 @@ const plansOf = (org, tpl) => q(`SELECT id, donor_id, status, trigger_key, batch
   const cat = await api("GET", "/journeys", tok);
   ok("§2 the builder lists the calendar triggers first, with A date every year",
      (cat.body.triggerGroups || [])[0] && cat.body.triggerGroups[0].label === "A date on the calendar"
-     && cat.body.triggerGroups[0].keys.join(",") === "yearly_date,birthday,giving_anniversary"
+     && cat.body.triggerGroups[0].keys.join(",") === "yearly_date,birthday,giving_anniversary,field_date"
      && (cat.body.triggers || []).some(t => t.key === "yearly_date" && t.label === "A date every year"), JSON.stringify(cat.body.triggerGroups));
   ok("§2 the two starter journeys are offered", ["year_end_impact", "birthday_card"].every(k => (cat.body.presets || []).some(p => p.key === k)));
   const yid = {};
@@ -282,6 +284,10 @@ const plansOf = (org, tpl) => q(`SELECT id, donor_id, status, trigger_key, batch
   ok("§4 a read-only org cannot edit it", ro.status === 402 && (await api("GET", "/donors/d1_ben", tok)).body.about_them === note, ro.status);
   });
 
+  // ── §6 A DATE THE ORGANIZATION KEEPS ITSELF (FIX-116) ────────────────────
+  let more = [];
+  await section("§6", async () => { more = await require("./dates1/fieldDate")({ ok, q, api, sleep, makeOrg, section, captured }); });
+
   // ── §5 NOTHING SENDS ────────────────────────────────────────────────────
   if (sink) {
     ok("§5 nothing in this build sent an email, a letter or a text: the mail sink saw no request",
@@ -289,7 +295,7 @@ const plansOf = (org, tpl) => q(`SELECT id, donor_id, status, trigger_key, batch
     sink.close();
   } else ok("§5 the mail sink is bound", false, "SINK_PORT was taken");
 
-  await wipe(NY); await wipe(LA);
+  await wipe(NY); await wipe(LA); for (const o of more) await wipe(o);
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });
