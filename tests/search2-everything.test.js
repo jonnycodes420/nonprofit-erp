@@ -204,6 +204,66 @@ async function clear(org) {
   for (const part of ["2025-0900", "2025-09", "09004"]) { const g = (await api("GET", `/search?q=${part}`, tok)).body; ok(`part of a number ("${part}") finds nothing and is told to type the whole one`, g.results.length === 0 && g.partOfReceipt === true && /Type the whole number/.test(g.hint), g); }
   ok("words that find nothing are not called a receipt number", !(await api("GET", "/search?q=zzqqzz", tok)).body.partOfReceipt);
 
+  // ── FIX-101 item 1: a name typed a letter wrong still finds the person ──
+  // RED ON MAIN (795ec290): each slip below found nobody. PLANTED and watched go red: the organization taken out of
+  // closeSpelling.js's read; the Trash taken out of it; the loose rule put into personMatchSql (the Donors list).
+  const NAMES = { chen: "Margaret Chen", obrien: "Katherine O'Brien", kow: "Stephen Kowalski", rook: "Philippa Rookwood", schaefer: "Greg Schaefer", joan: "Joan Lee",
+    accent: "Zoë Ångström", twin: "Mary-Ann Delacroix", org: "Tidewater Foundation" };
+  for (const [k, name] of Object.entries(NAMES)) await person("d_s2_" + k, ORG, name, k + "@slip.test");
+  await person("d_s2b_chen", OTHER, "Margaret Chen", "chen@where.test");
+  await person("d_s2_chen_trash", ORG, "Margaret Chen", "chen2@slip.test"); await q(`UPDATE donors SET deleted_at=NOW() WHERE id='d_s2_chen_trash'`);
+  await person("d_s2_chen_erased", ORG, "Margaret Chen", "chen3@slip.test"); await q(`UPDATE donors SET erased_at=NOW() WHERE id='d_s2_chen_erased'`);
+  await gift("g_s2_chen", ORG, "d_s2_chen", 25, "2025-07-01");
+  const close = async (term, kinds, t = tok) => (await api("GET", `/search?q=${encodeURIComponent(term)}&close=1${kinds ? "&kinds=" + kinds : ""}`, t)).body;
+  const near = b => (b.results || []).filter(x => x.kind === "person" || x.kind === "personGifts");
+  for (const [typed, who] of [["Margret Chen", "chen"], ["Margaret Chn", "chen"], ["Chen Margret", "chen"], ["margarte chen", "chen"], ["Kathrine Obrien", "obrien"], ["Katherine O'Brein", "obrien"],
+    ["Steven Kowalski", "kow"], ["Kowalsky", "kow"], ["Rockwood", "rook"], ["Schafer", "schaefer"], ["Zoe Angstorm", "accent"], ["maryann delacriox", "twin"], ["Tidwater Foundation", "org"]]) {
+    const b = await close(typed), got = near(b);
+    ok(`"${typed}" offers ${NAMES[who]}, and says it is a close spelling`, got.length === 1 && got[0].id === "d_s2_" + who && got[0].close === true && got[0].why === "a close spelling", got);
+    ok(`… and nobody unless the top bar asked (no close=1)`, near((await api("GET", `/search?q=${encodeURIComponent(typed)}`, tok)).body).length === 0);
+  }
+  ok("another org's, the Trash's and an erased Margaret Chen are never offered", near(await close("Margret Chen")).every(x => x.id === "d_s2_chen") && near(await close("Margret Chen", "people")).length === 1);
+  const theirs = near(await close("Margret Chen", null, await login(OTHER_ADMIN)));
+  ok("… and the other org is offered its own", theirs.length === 1 && theirs[0].id === "d_s2b_chen", theirs);
+  const slip = near(await close("Margret gift"));
+  ok("\"Margret gift\" reads the name the same way", slip.length === 1 && slip[0].kind === "personGifts" && slip[0].id === "d_s2_chen" && slip[0].close === true, slip);
+  await person("d_s2_chan", ORG, "Margaret Chan", "chan@slip.test");
+  const exactly = near(await close("Margaret Chen"));
+  ok("an exact match never brings close ones with it", exactly.length === 1 && exactly[0].id === "d_s2_chen" && !exactly[0].close, exactly);
+  await q(`DELETE FROM donors WHERE id='d_s2_chan'`);
+  for (const typed of ["Jon Lee", "Chn", "Wargaret Chen", "Margret Margret", "Margret Chen 5", "margret@slip.test", "Bartholomew Finch"]) ok(`"${typed}" offers nobody`, near(await close(typed)).length === 0, near(await close(typed)));
+  // Six a letter off: five and "See all", which shows them. The latest gift first, then the id.
+  for (let i = 0; i < 6; i++) { await person("d_s2_six" + i, ORG, `Ottoline Farquh${"abcdef"[i]}r`, `six${i}@slip.test`); await q(`UPDATE donors SET last_gift_date=$2 WHERE id=$1`, ["d_s2_six" + i, i === 4 ? "2025-09-01" : null]); }
+  const six = await close("Ottoline Farquhzr"), all6 = await close("Ottoline Farquhzr", "people");
+  ok("more than five say so, the latest gift first", near(six).length === 5 && six.more.people === true && near(six)[0].id === "d_s2_six4" && near(six)[1].id === "d_s2_six0", near(six).map(x => x.id));
+  ok("… and See all shows every one", near(all6).length === 6 && !all6.more.people, near(all6).length);
+  // item 2: only an offer. What acts on people never reads a close spelling.
+  const list = await api("GET", "/donors?limit=50&offset=0&role=auto&search=Margret%20Chen", tok), ids = await api("GET", "/donors/ids?search=Margret%20Chen", tok);
+  ok("the Donors list and its select-all still find nobody by a misspelled name", list.status === 200 && (list.body.donors || []).length === 0 && ids.status === 200 && (ids.body.ids || ids.body || []).length === 0, { list: (list.body.donors || []).length, ids: ids.body });
+  const pick = await api("GET", "/donors/pick?match=person&q=Margret%20Chen", tok);
+  ok("… nor do the pickers", pick.status === 200 && !JSON.stringify(pick.body).includes("d_s2_chen"), pick.body);
+  const slow = [];
+  for (let i = 0; i < 20; i++) { const t0 = process.hrtime.bigint(); await close(i % 2 ? "Thesaly Wrenfield" : "Wrenfeild"); slow.push(Number(process.hrtime.bigint() - t0) / 1e6); }
+  slow.sort((a, b) => a - b);
+  console.log(`  misspelled search p95 at 1,240 people: ${slow[18].toFixed(0)} ms`);
+  ok("a misspelled search stays under 1.5 s at p95 with 1,200 people", slow[18] < 1500, slow[18]);
+
+  // ── FIX-101 item 4: an amount however she writes it ──────────────────────
+  // RED ON MAIN: the first six found nothing ("$4,321.17 gift" was read as a person's name).
+  for (const typed of ["$4,321.17 gift", "$4,321 gifts", "4321 dollars", "$4,000-$4,500", "$4,321.17 to $5,000", "$5,000 – 4,000", "$4,321.17", "4321", "$4,321"]) ok(`a gift by "${typed}"`, has(await find(typed), "gift", "g_s2_main"), (await find(typed)).results);
+  ok("… a range leaves out what is past its ends", !has(await find("$4,322-$4,500"), "gift", "g_s2_main") && !has(await find("$4,000-$4,321"), "gift", "g_s2_main"));
+  ok("… and without a $ it is not a range (a phone number, a receipt's number)", !has(await find("4000-4500"), "gift", "g_s2_main") && !require("../server/donors/searchTerms").readAmount("2026-00123"));
+  ok("… a deleted person's gift stays out of a range too", !has(await find("$777-$778"), "gift", "g_s2_gone"));
+
+  // ── FIX-101 item 5: the one reader of a typed date (Transactions reads it; tests/lib/numbers13Walk.js holds the screen) ──
+  const { parseDateQuery } = require("../shared/numbers/dateQuery");
+  for (const [typed, from, to] of [["Mar 15", "03-15", "03-15"], ["3/15", "03-15", "03-15"], ["Mar 15 2026", "2026-03-15", "2026-03-15"], ["3/15/2026", "2026-03-15", "2026-03-15"], ["2026-03-15", "2026-03-15", "2026-03-15"],
+    ["Mar 2026", "2026-03-01", "2026-03-31"], ["February 2024", "2024-02-01", "2024-02-29"], ["2026-03", "2026-03-01", "2026-03-31"], ["Jan 1 to Mar 31", "01-01", "03-31"], ["Jan 2026 to Mar 2026", "2026-01-01", "2026-03-31"], ["Dec 2025 to Jan 2026", "2025-12-01", "2026-01-31"]]) {
+    const d = parseDateQuery(typed);
+    ok(`"${typed}" is ${from} to ${to}`, d && d.from === from && d.to === to, d);
+  }
+  for (const typed of ["250-300", "3-15", "250", "Feb 30", "Feb 1 to Feb 30", "Mar", "May", "Jan", "2026-13", "2026"]) ok(`"${typed}" is not a date`, parseDateQuery(typed) === null, parseDateQuery(typed));
+
   // ── a coordinator cannot find a gift ────────────────────────────────────
   const ctok = await login(COORD);
   const c1 = await api("GET", `/search?q=${encodeURIComponent("$4,321.17")}`, ctok);

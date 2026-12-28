@@ -57,7 +57,8 @@ const ME = "u_c1m";
 function personColumnsInDbJs() {
   // RULES-1: and every build's own DDL file (server/db/ddl/builds/), the folder boot runs after part7.
   const src = require("../scripts/lib/readSource").readSource("db.js")   // SPLIT-2: db.js is split under server/db/
-    + "\n" + require("../server/db/ddl/builds").files().map(f => fs.readFileSync(f, "utf8")).join("\n");
+    + "\n" + require("../server/db/ddl/builds").files().map(f => fs.readFileSync(f, "utf8")).join("\n")
+    + "\n" + require("../server/db/changeRecord").files().map(c => fs.readFileSync(c.file, "utf8")).join("\n");   // FIX-100: and every change since.
   const out = new Set();
   let cur = null;
   // WIRE-1: an array of people (person_ids TEXT[]) and a generic entity_id

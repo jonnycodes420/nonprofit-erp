@@ -463,6 +463,8 @@ const PROD_READONLY = [
   "bill1-next-charges",
   // HOTFIX-FEE: counts gifts that carried a covered fee since the Ship; counts and totals only, in a read-only session.
   "hotfix-fee-count-readonly",
+  // FIX-100: prints a database's layout from its catalog, in a READ ONLY transaction; no row of anyone's, no --apply.
+  "schema-layout-readonly",
   // ASKS-1: lists sheet imports that kept an auction sheet's columns as custom fields; SELECTs only, no --apply.
   "asks1-auction-sheets-readonly",
   // PRICING-2: every org's plan today and its band under the new prices, by id; one READ ONLY session, SELECT only, no --apply.
@@ -641,6 +643,7 @@ const EXEMPT = {
   "stagingWalkNeeds": "a module, not a command: exports walkNeeds, called only by staging-seed.js, which resolves its target with writerBase --staging. Opens no connection and has no main; it links only a Stripe TEST account",
   "staging-qbo": "QBO-2 — staging-seed.js's module for the walk org's QuickBooks. Opens no connection and has no main: it writes only through the query and the API the guarded seed hands it, and refuses any QuickBooks but Intuit's sandbox",
   "products-page": "PRODUCTS-1 — products.js's module for the text of .generated/products.md. Pure; reads the source, writes nothing. No BASE, no DB, no network",
+  "schema-changes": "FIX-100 — refuses an edited, renamed or deleted database change. Reads the tree and git's copy of main (CI fetches that one commit), writes nothing; its text names SQL only as the pattern it looks for. No BASE, no DB",
   "arch-check": "ARCH-1 — the architecture ratchet. Reads the tracked tree (git ls-files) and its own baselines in docs/architecture/baseline/; --update rewrites only those baselines. No BASE, no DB, no network",
   "prod-ai-smoke": "HARDEN-1 — signs in to the prod demo and POSTs ONLY to /ask/preview and /agent/preview, both declared read-only in auditTrail.READ_ONLY_POSTS (nothing saved); checked below",
   "error-digest": "HARDEN-1 — reads Railway log lines (stdin or a file) and writes one markdown file under docs/errors/; no BASE, no DB, no app write",

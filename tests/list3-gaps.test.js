@@ -171,6 +171,72 @@ async function reset(org) {
   ok("§1 the arrow keys move through the results and Enter opens the highlighted one", /\/donors\/d_l3_(17|93|181)$/.test(new URL(page.url()).pathname), page.url());
   await page.unroute(u => /\/search\?q=/.test(String(u))).catch(() => {});
 
+  // ── FIX-101 · Enter, pages and settings by name, Escape ──
+  // Red on main: "Philipa Marlowe" found nobody; "connections", "audit log" and "groups" said "No matches"; after a Tab, Escape
+  // did nothing; the list stayed up on the next page; and a viewer was offered Settings → Trash.
+  {
+    const K = process.platform === "darwin" ? "Meta+k" : "Control+k";
+    const drop = pg => pg.locator('[data-testid="search-dropdown"]');
+    const type = async (pg, text) => {
+      await pg.keyboard.press(K); await pg.keyboard.type(text);
+      await pg.waitForResponse(r => new URL(r.url()).pathname.endsWith("/search") && new URL(r.url()).searchParams.get("q") === text, { timeout: 8000 }).catch(() => {});
+      await pg.waitForTimeout(350);
+    };
+    const words = async pg => (await drop(pg).innerText().catch(() => "")).replace(/\s+/g, " ");
+    await page.goto(`${APP}/dashboard`, { waitUntil: "networkidle" });
+    await type(page, "Philipa Marlowe");
+    const offered = await words(page);
+    ok("FIX-101 a misspelled name shows the person, and says it is a close spelling", /Philippa Marlowe-Hart Matched a close spelling/.test(offered), offered);
+    await page.keyboard.press("Enter"); await page.waitForTimeout(500);
+    ok("FIX-101 Enter never opens a close spelling: the list stays open", new URL(page.url()).pathname === "/dashboard" && await drop(page).isVisible(), page.url());
+    await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter");
+    await page.waitForURL(/\/donors\/d_l3_181/, { timeout: 8000 }).catch(() => {});
+    ok("FIX-101 one arrow down and Enter opens it", /\/donors\/d_l3_181$/.test(new URL(page.url()).pathname), page.url());
+    // Enter while the answer is still on its way: the same.
+    await page.goto(`${APP}/dashboard`, { waitUntil: "networkidle" });
+    await page.keyboard.press(K); await page.keyboard.type("Philipa Marlowe"); await page.keyboard.press("Enter");
+    await page.waitForTimeout(1500);
+    ok("FIX-101 nor does an Enter pressed before the answer lands", new URL(page.url()).pathname === "/dashboard" && await drop(page).isVisible(), page.url());
+    for (const [typed, want] of [["connections", /section=connections/], ["audit log", /section=audit/], ["dark mode", /section=preferences.*subtab=appearance/], ["groups", /\/groups/]]) {
+      await page.goto(`${APP}/dashboard`, { waitUntil: "networkidle" });
+      await page.keyboard.press(K); await page.keyboard.type(typed); await page.keyboard.press("Enter");
+      await page.waitForURL(want, { timeout: 8000 }).catch(() => {});
+      ok(`FIX-101 "${typed}" and Enter opens it`, want.test(page.url()), page.url());
+    }
+    await page.goto(`${APP}/dashboard`, { waitUntil: "networkidle" });
+    await type(page, "Marlowe"); await page.keyboard.press("Tab");
+    const onRow = await page.evaluate(() => !!document.activeElement.closest('[data-testid="search-dropdown"]'));
+    const upAfterTab = await drop(page).isVisible();
+    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+    ok("FIX-101 Tab moves into the results, and Escape closes the list from there", onRow && upAfterTab && !(await drop(page).isVisible()), { onRow, upAfterTab });
+    await type(page, "");
+    ok("FIX-101 the list opens again", await drop(page).isVisible());
+    await page.evaluate(() => { document.querySelector('.app-sidebar [data-nav-id="tasks"]').click(); });   // a move with no press on the page, as Back is
+    await page.waitForURL(/tasks/, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(200);
+    ok("FIX-101 and going to another page closes it", /tasks/.test(page.url()) && !(await drop(page).isVisible()), page.url());
+
+    // A page or a setting she doesn't have is never offered: what each role's own menu and Settings list, and no more.
+    for (const [role, never, has] of [["staff", { billing: /Billing/, "audit log": /Audit log/, trash: /Trash/, "major gifts": /Major/ }, { connections: /Connections/, reports: /Reports/ }],
+      ["viewer", { billing: /Billing/, team: /^Team\n/, connections: /Connections/, trash: /Trash/ }, { reports: /Reports/, "tax receipts": /Tax Receipts/i }],
+      ["volunteer_coordinator", { reports: /Reports/, finance: /Finance/, "tax receipts": /Receipts/, memberships: /Memberships/, connections: /Connections/ }, { volunteers: /Volunteers/, appearance: /Appearance/ }]]) {
+      const email = `list3-${role}@example.org`;
+      await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Role Gapwell',$5)`, ["u_l3_" + role, ORG, email, pw, role]);
+      const me = (await api("POST", "/auth/login", null, { email, password: "loadtest1234" })).body;
+      const rctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+      await rctx.addInitScript(seedAuth, [me.token, JSON.stringify(me.user), JSON.stringify(me.org)]);
+      const rp = await rctx.newPage();
+      await rp.goto(`${APP}/dashboard`, { waitUntil: "domcontentloaded" });
+      await rp.locator('[data-testid="global-search"]').waitFor({ timeout: 30000 }); await rp.waitForTimeout(1500);
+      const goTo = async text => { await rp.locator('[data-testid="global-search"]').fill(""); await type(rp, text); return rp.locator('[data-testid="search-result"]').allInnerTexts(); };
+      const wrong = [], missing = [];
+      for (const [t, re] of Object.entries(never)) { const rows = await goTo(t); if (rows.some(x => re.test(x))) wrong.push([t, rows]); }
+      for (const [t, re] of Object.entries(has)) { const rows = await goTo(t); if (!rows.some(x => re.test(x))) missing.push([t, rows]); }
+      ok(`FIX-101 a ${role.replace("_", " ")} is never offered a page or setting they don't have`, wrong.length === 0, wrong);
+      ok(`FIX-101 and finds the ones they do`, missing.length === 0, missing);
+      await rctx.close();
+    }
+  }
+
   // ── FIX-88 · what she types while the page opens stays in order ──
   // The bar's box is a stand-in until the search's code is in (TopBar.jsx SearchBox). The real box put the caret after what
   // was typed a moment after it was drawn, so a letter typed in that moment ended up behind the caret: "Marlowe" read

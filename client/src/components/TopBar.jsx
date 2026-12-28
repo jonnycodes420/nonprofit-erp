@@ -69,7 +69,7 @@ function SearchBox(props) {
 
 // FIX-26: on a phone, an icon in the header opens the same search across the
 // top of the screen; picking a row, Cancel or Escape closes it.
-export function MobileSearch({ onNavigate }) {
+export function MobileSearch({ onNavigate, places }) {
   const [on,setOn] = useState(false);
   const inputRef = useRef(null);
   return <>
@@ -78,7 +78,7 @@ export function MobileSearch({ onNavigate }) {
     {on && <div data-testid="mobile-search" role="search"
       onKeyDown={e=>{ if (e.key==="Escape") setOn(false); }}
       style={{position:"fixed",top:"var(--steward-strip-h, 0px)",left:0,right:0,zIndex:300,background:T.shell,borderBottom:"1px solid "+T.bgElevated,padding:"calc(8px + env(safe-area-inset-top,0px)) 12px 8px",display:"flex",gap:8,alignItems:"flex-start",boxSizing:"border-box"}}>
-      <SearchBox onNavigate={onNavigate} inputRef={inputRef} autoFocus onPicked={()=>setOn(false)}
+      <SearchBox {...places} onNavigate={onNavigate} inputRef={inputRef} autoFocus onPicked={()=>setOn(false)}
         placeholder="Search people, gifts, notes"
         style={{position:"relative",flex:1,minWidth:0}}/>
       <button type="button" onClick={()=>setOn(false)}
@@ -87,7 +87,7 @@ export function MobileSearch({ onNavigate }) {
   </>;
 }
 
-export function TopBar({ auth, logout, onNavigate, screen }) {
+export function TopBar({ auth, logout, onNavigate, screen, places }) {
   const [helpOpen,setHelpOpen] = useState(false);
   const [meOpen,setMeOpen] = useState(false);
   // TRUST-2 — What's new. A dot on the chip until the newest entry is opened.
@@ -171,7 +171,7 @@ export function TopBar({ auth, logout, onNavigate, screen }) {
     </button>
 
     {/* Global search */}
-    <SearchBox onNavigate={onNavigate} inputRef={inputRef}
+    <SearchBox {...places} onNavigate={onNavigate} inputRef={inputRef}
       style={{position:"relative",flex:"0 1 560px",minWidth:0}}/>
 
     <div style={{flex:1}}/>

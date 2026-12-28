@@ -46,6 +46,7 @@ import WaitingAge, { TxnCompare } from "./finance/WaitingAge";   // SCOPE-1 item
 import { displayName as fundDisplayName, isImportedCode } from "../../../shared/numbers/fundScope";   // SCOPE-1 item 3: one name per fund
 import { TYPE_OPTIONS as TXN_TYPES, typeMatches, scopeSentence as txnScopeSentence, compare as txnCompare } from "../../../shared/numbers/txnScope";   // SCOPE-1 item 1   // NUMBERS-13 item 1: one rule for a line and the totals row
 import { parseAmountQuery, inRange, PLACEHOLDER as TXN_SEARCH_HINT } from "../../../shared/numbers/amountQuery";   // FIX-65 item 4: "250", "$250.00", "250-300"
+import { parseDateQuery, onDates } from "../../../shared/numbers/dateQuery";   // FIX-101: "Mar 15", "Mar 2026", "Jan 1 to Mar 31"
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk, amountReads } from "../lib/amountInput";
 
@@ -68,6 +69,7 @@ const TYPE_COLOR = { asset:T.ink, liability:T.brassText, net_asset:T.ink, revenu
 
 // Money in = income (ink); money out = expense (brass,
 // needs-attention). One convention used everywhere in this tab.
+const TXN_YEARS = () => [0,1,2,3,4].map(k => new Date().getFullYear() - k);   // the years the Transactions box offers
 const IN = T.ink;   // FIX-2 C — money in reads ink; emerald is the one action
 const OUT = T.brassText;   // FIX-85: money going out is not an error, so it is never red
 
@@ -905,7 +907,7 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
       apiFetch(budgetsUrl(byr, ym)),
       apiFetch(`/finance/summary?yearMode=${ym}`),
     ]).then(([a, f, t, b, s]) => {
-      setAccounts(a); setFunds(f); setTransactions(t); takeBudgets(b); setSummary(s);
+      setAccounts(a); setFunds(f); setTransactions(t); setTxnRead(yr); takeBudgets(b); setSummary(s);
       setLoading(false);
     }).catch(e => { console.error(e); setLoading(false); });
   };
@@ -915,7 +917,10 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
   // the worker) moves these totals; they are read again, never left stale.
   useLive("finance.ledger", ["gift", "pledge", "fund", "totals"], () => loadAll());
 
-  const reloadTxns = (yr) => apiFetch(`/finance/transactions?year=${yr}`).then(setTransactions);
+  // FIX-101: a year she has since moved on from is never drawn (typing a date can move the year twice).
+  const [txnRead, setTxnRead] = useState(txnYear);   // the year the lines in hand are
+  const txnYearNow = useRef(txnYear); txnYearNow.current = txnYear;
+  const reloadTxns = (yr) => { txnYearNow.current = yr; return apiFetch(`/finance/transactions?year=${yr}`).then(t => { if (txnYearNow.current === yr) { setTransactions(t); setTxnRead(yr); } }); };
   const reloadBudgets = (yr, ym = yearMode) => apiFetch(budgetsUrl(yr, ym)).then(takeBudgets);
   // FIX-72 item 5: an answer for a basis she has since clicked away from is never drawn.
   const basisNow = useRef(yearMode); basisNow.current = yearMode;
@@ -974,12 +979,23 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
   // still resolves (PART_SECTION below maps an old id to its section).
 
   // ── Transactions filtering + sort ──
-  const txnAmount = parseAmountQuery(txnFilter);   // FIX-65 item 4: an amount finds that amount, to the cent; anything else, the words
+  const txnDates = parseDateQuery(txnFilter);   // FIX-101: a date first ("2026-03" is March, not $3 to $2,026), then an amount, then the words
+  // A date in a year the list isn't showing moves the year box to it, or to All years when a span crosses two (or the box
+  // doesn't offer the year). A moment after she stops, so the year isn't moved by half of what she is typing.
+  const dateYears = txnDates && txnDates.years;
+  const yearAsked = !dateYears ? null : dateYears[0] === dateYears[1] && TXN_YEARS().includes(dateYears[0]) ? dateYears[0] : "all";
+  useEffect(() => {
+    if (!yearAsked || txnYear === "all" || txnYear === yearAsked) return undefined;
+    const t = setTimeout(() => { setTxnYear(yearAsked); reloadTxns(yearAsked); }, 350);
+    return () => clearTimeout(t);
+  }, [txnFilter, yearAsked, txnYear]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const txnWaiting = txnRead !== txnYear || (!!yearAsked && txnYear !== "all" && txnYear !== yearAsked);   // nothing is said to be missing until the year is read
+  const txnAmount = txnDates ? null : parseAmountQuery(txnFilter);   // FIX-65 item 4: an amount finds that amount, to the cent; anything else, the words
   const sortedTxns = [...transactions]
     .filter(t => typeMatches(t, txnType))   // SCOPE-1 item 1: Gifts and Other income apart (shared/numbers/txnScope.js)
     .filter(t => !txnSource || (t.source || "manual") === txnSource)
     .filter(t => !txnFund || t.fund_id === txnFund)
-    .filter(t => !txnFilter || (txnAmount ? inRange(lineView(t).cents, txnAmount) : (t.description + t.vendor_donor + t.account_name + t.fund_name).toLowerCase().includes(txnFilter.toLowerCase())))
+    .filter(t => !txnFilter || (txnDates ? onDates(t.date, txnDates) : txnAmount ? inRange(lineView(t).cents, txnAmount) : (t.description + t.vendor_donor + t.account_name + t.fund_name).toLowerCase().includes(txnFilter.toLowerCase())))
     .sort((a, b) => {
       let va = a[sortCol === "date" ? "date" : sortCol === "amount" ? "amount" : "account_name"];
       let vb = b[sortCol === "date" ? "date" : sortCol === "amount" ? "amount" : "account_name"];
@@ -1378,14 +1394,16 @@ export function Finance({ data, setData, isReadOnly, onNavigate }) {
           <select data-testid="txn-year" value={txnYear} onChange={e => { const yr = e.target.value === "all" ? "all" : parseInt(e.target.value); setTxnYear(yr); reloadTxns(yr); }} style={{ ...inp, width:110, cursor:"pointer" }}>
             {/* FLOWS-11: every year, so a fund's lines can foot to its balance (a balance is all-time) */}
             <option value="all">All years</option>
-            {[0,1,2,3,4].map(k => new Date().getFullYear() - k).map(y => <option key={y} value={y}>{y}</option>)}
+            {TXN_YEARS().map(y => <option key={y} value={y}>{y}</option>)}
           </select>
           <button style={writeBtn(isReadOnly, btn(T.inkFill))} onClick={addBtnHandler(() => setShowTxnModal(true))} title={isReadOnly ? RO_TIP : ""}>+ Add transaction</button>
         </div>
         {/* SCOPE-1 item 1: what the list counts, and the step from its total to Posted and to lifetime, every cent named */}
         <TxnCompare scope={txnScopeSentence(txnYear)} cmp={txnCompare(transactions, summary && summary.ledgerStatus, txnYear)}/>
         <Card style={{ padding:0, overflow:"hidden" }}>
-          {sortedTxns.length === 0
+          {sortedTxns.length === 0 && txnWaiting && txnDates
+            ? <div role="status" style={{ padding:"22px 20px", fontSize:13, color:T.ink3 }}>Updating…</div>
+            : sortedTxns.length === 0
             ? (transactions.length > 0 && (txnType || txnSource || txnFund || txnFilter)
               // FLOWS-13 item 4: emptied by its filters, it says so (shared/filteredEmpty.js), never "to begin".
               ? <EmptyState title="No transactions match" message={filteredEmptySentence(transactions.length, "transaction")}
