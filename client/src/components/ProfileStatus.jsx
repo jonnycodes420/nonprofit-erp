@@ -31,15 +31,24 @@ const GONE = new Map();   // donorId -> { gone, keptId, keptName }
 // It says so with a window event, and useDonorGone below is how a screen hears it.
 const GONE_EVENT = "steward:donor-gone";
 const sayGone = (donorId, g) => { try { window.dispatchEvent(new CustomEvent(GONE_EVENT, { detail: { donorId, ...g } })); } catch { /* no window */ } };
-export function useDonorGone(donorId, onGone) {
+// FIX-146: `hold`: this page's own Merge window is open, with its result and its Undo, so she isn't moved until she closes it.
+// If they are still gone then, she is.
+export function useDonorGone(donorId, onGone, hold = false) {
   const cb = useRef(onGone); cb.current = onGone;
   useEffect(() => {
-    if (!donorId) return undefined;
+    if (!donorId || hold) return undefined;
     const on = e => { if (e.detail && e.detail.donorId === donorId && cb.current) cb.current(e.detail); };
     window.addEventListener(GONE_EVENT, on);
     if (GONE.has(donorId) && cb.current) cb.current({ donorId, ...GONE.get(donorId) });
     return () => window.removeEventListener(GONE_EVENT, on);
-  }, [donorId]);
+  }, [donorId, hold]);
+}
+// FIX-146: her Undo put a merge back, so whoever it had merged away may be read again. A read that left before the Undo and
+// comes back "gone" after it is old news (BACK counts them).
+const BACK = new Map(), BACK_EVENT = "steward:donor-back";
+export function donorBack(donorId) {
+  GONE.delete(donorId); BACK.set(donorId, (BACK.get(donorId) || 0) + 1);
+  try { window.dispatchEvent(new CustomEvent(BACK_EVENT, { detail: { donorId } })); } catch { /* no window */ }
 }
 // FIX-90: one read of a person's status is out at a time. What asks while it is out shares ONE read that leaves when it is
 // back, so the answer is after every change that asked for it, and a record merged away is found gone once, not by two
@@ -47,9 +56,10 @@ export function useDonorGone(donorId, onGone) {
 const asks = new Map();   // donorId -> { now, next }
 function startStatus(id) {
   if (GONE.has(id)) { asks.delete(id); return Promise.resolve(null); }
-  const a = { now: null, next: null };
+  const a = { now: null, next: null }, backs = BACK.get(id);
   a.now = apiFetch(`/donors/${id}/status`).catch(e => {
     if (!e || e.status !== 404) throw e;
+    if (BACK.get(id) !== backs) return null;
     const b = e.body || e;
     const g = { gone: b.gone || "deleted", keptId: b.keptId || null, keptName: b.keptName || null };
     GONE.set(id, g);
@@ -67,6 +77,12 @@ function askStatus(id) {
 }
 export function useDonorStatus(donorId, refreshKey, stepKey) {
   const [status, setStatus] = useState(null);
+  const [back, setBack] = useState(0);   // FIX-146: read again once an Undo brings them back
+  useEffect(() => {
+    const on = e => { if (e.detail && e.detail.donorId === donorId) setBack(n => n + 1); };
+    window.addEventListener(BACK_EVENT, on);
+    return () => window.removeEventListener(BACK_EVENT, on);
+  }, [donorId]);
   // FIX-66 item 6 (Jarvis, 17-18 Dec: after a gift was deleted the profile still said "thank them for the $18.18 gift"
   // and "New, gave once"): the status re-reads on any change to this person or a gift, whoever's write it was, not only
   // when the profile's own refresh moved. The worker's later step (the thank-you closed) arrives the same way.
@@ -82,7 +98,7 @@ export function useDonorStatus(donorId, refreshKey, stepKey) {
     }).catch(() => { if (live) setStatus(null); });
     read();
     return () => { live = false; clearTimeout(timer); };
-  }, [donorId, refreshKey, stepKey]);
+  }, [donorId, refreshKey, stepKey, back]);
   // The live re-read is its own: it never cancels the profile's read above (both are after the write, so either answer
   // is fresh). Cancelling it made a gift's edit wait for two round trips before the status moved.
   const seenRev = useRef(rev), shownId = useRef(donorId);
