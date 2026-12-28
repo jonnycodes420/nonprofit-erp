@@ -320,13 +320,14 @@ module.exports = [
   // PARITY-2 Part 5 · QUICKBOOKS PENDING. The rule is qboSync.js
   // pendingWhere, the one the Pending list itself is drawn from, so the total
   // above the list and the rows behind it are one filter.
+  // FIX-151: `before` is the older gifts of the connection's line, the ones from before the day sending starts.
   "qbo-pending": {
     label: "Waiting to go to QuickBooks",
     measure: () => "sum",
-    params: { since: "date:required" },
-    sentence: (p, dd) => `Every gift ${p.since === "1900-01-01" ? "on file, whatever its date," : `dated on or after ${dd(p.since)}`} that has not been sent to QuickBooks or skipped, less anything refunded on it. Real money only: never a sample, stock or in-kind, which never reach a bank.`,
+    params: { since: "date:required", before: "date" },
+    sentence: (p, dd) => `Every gift ${p.before ? `dated ${p.since === "1900-01-01" ? "" : `from ${dd(p.since)} and `}before ${dd(p.before)}` : p.since === "1900-01-01" ? "on file, whatever its date," : `dated on or after ${dd(p.since)}`} that has not been sent to QuickBooks or skipped, less anything refunded on it. Real money only: never a sample, stock or in-kind, which never reach a bank.`,
     sql: (orgId, p) => {
-      const w = require("../qbo/qboSync").pendingWhere(orgId, p.since);
+      const w = require("../qbo/qboSync").pendingWhere(orgId, p.since, { before: p.before });
       return {
         sql: `SELECT g.id, 'gift' AS type, g.donor_id, d.name, g.date, ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")}::numeric, 2) AS amount,
                      COALESCE(f.name, '${NO_FUND}') AS detail

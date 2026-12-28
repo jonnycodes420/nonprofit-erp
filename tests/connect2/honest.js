@@ -113,6 +113,12 @@ async function run({ ok, login, api, q }) {
     /thread:<><div data-testid="home-connections"><Suspense fallback=\{null\}><ConnectionLines onNavigate=\{onNavigate\}\/>/.test(src("client/src/components/home/sectionStack.jsx")) && /import\("\.\.\/connections\/flowParts"\)/.test(src("client/src/components/home/sectionStack.jsx"))
       && /<ConnectionLines[^>]*providers=\{\["quickbooks"\]\}/.test(src("client/src/components/Finance.jsx"))
       && /apiFetch\("\/connections"\)[\s\S]{0,300}c\.flow && states\.includes\(c\.flow\.state\)/.test(parts));
+  // FIX-151: Finance and Home read the line once, when they opened, so an open page kept the old count beside Connections' new one.
+  const liveIn = (name, what) => new RegExp(`const (\\w+) = useLiveRev\\("${name}", \\["gift", "fund", "person"\\]\\);[\\s\\S]{0,200}apiFetch\\("/connections"\\)[^\\n]*\\[[^\\]]*\\1[^\\]]*\\]\\);`).test(parts.slice(parts.indexOf(`export function ${what}(`)));
+  ok("§2 FIX-151 the lines and the state word are read again when a gift, a fund or a person changes, and so is the Connections card",
+    liveIn("connections.lines", "ConnectionLines") && liveIn("connections.word", "FlowWord") && /useLive\("connections\.cards", \["gift", "fund", "person"\]/.test(conn));
+  ok("§2 FIX-151 the sentence's figures are parts from the server, never a pattern read off the words",
+    /flow\.parts/.test(parts) && !/\.exec\(text\)/.test(parts));
 
   // ── §3 · one task, scheduled, no email ────────────────────────────────────
   const s1 = await api("POST", "/connections/sweep", tok, { notify: false });
@@ -161,6 +167,67 @@ async function run({ ok, login, api, q }) {
     all6 > 1 && u6.flow.head === `${all6} gifts haven't been sent.` && / Auto-sync is off\./.test(u6.flow.sentence) && !/Nothing is waiting/.test(u6.flow.sentence) && u6.flow.step && u6.flow.step.label === "Choose the day", u6.flow);
   const rows6 = u6.flow.figure ? await api("GET", `/figures/${u6.flow.figure.source.key}/rows?${new URLSearchParams(u6.flow.figure.source.params)}`, tok) : null;
   ok("§6 the count opens its rows", rows6 && rows6.status === 200 && Number(rows6.body.count ?? rows6.body.total ?? (rows6.body.rows || []).length) === all6, rows6 && rows6.body);
+
+  // ── §7 · FIX-151 item 1: what waits AND what is older, never one instead of the other ──
+  // Fleet: Finance "16 gifts haven't been sent", Connections "2 gifts ($30) waiting". One line swapped between the two.
+  // RED ON MAIN: with two new gifts on file the older ones are gone from the line.
+  const day = d => new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const from = civil(now - DAY);   // every fixture gift is older than this day
+  await q(`INSERT INTO bookkeeping_connections (id,org_id,vendor,status,realm_id,mapping,created_by,created_by_name) VALUES ('bk_hon_xero',$1,'xero','active','ten_hon','{}'::jsonb,'system:test','honest suite')`, [ORG]);
+  const acc = { accountId: "79", accountName: "Contributions" }, xa = { id: "a200", code: "200", name: "Donations" };
+  const startFrom = async d => {
+    await q(`UPDATE bookkeeping_connections SET mapping=$2::jsonb WHERE org_id=$1 AND vendor='quickbooks'`, [ORG, JSON.stringify({ qbo: { mode: "salesreceipt", startDate: d, realmId: "realm_hon",
+      depositAccount: { id: "4", name: "Undeposited Funds" }, funds: { ff_hon_gen: acc, ff_hon_bld: acc } } })]);
+    await q(`UPDATE bookkeeping_connections SET mapping=$2::jsonb WHERE org_id=$1 AND vendor='xero'`, [ORG, JSON.stringify({ xero: { startDate: d, tenantId: "ten_hon", bankAccount: { id: "b1", code: "090", name: "Checking" }, funds: { ff_hon_gen: xa, ff_hon_bld: xa } } })]);
+  };
+  const lineOf = async p => (((await api("GET", "/connections", tok)).body || {}).cards || []).find(c => c.provider === p).flow;
+  const opens = async f => { const x = await api("GET", `/figures/${f.source.key}/rows?${new URLSearchParams(f.source.params)}`, tok); return x.status === 200 ? { ids: x.body.rows.map(y => y.id), said: x.body.definition || x.body.sentence || "" } : { ids: [], said: x.status }; };
+  const figs = fl => (fl.parts || []).filter(x => x.figure).map(x => x.figure);
+  const joined = fl => (fl.parts || []).map(x => x.text).join("");
+  const add = (id, amount) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,created_by,created_by_name) VALUES ($1,$2,'d_hon_1',$3,$4,'check','ff_hon_gen','system:test','honest suite')`, [id, ORG, amount, civil(now)]);
+  const old = all6, ids7 = {};
+  await startFrom(from);
+  for (const [p, label] of [["quickbooks", "QuickBooks"], ["xero", "Xero"]]) {
+    const f = await lineOf(p), [one, more] = figs(f), o = one ? await opens(one) : { ids: [] };
+    ids7[p] = o.ids;
+    ok(`§7 ${label}, only older gifts: the count alone, and it opens them`,
+      f.head === `${old} gifts haven't been sent.` && f.sentence.includes(`Sending starts with gifts from ${day(from)}. Change the day to send these.`) && joined(f) === f.head
+        && one && !more && one.value === old && o.ids.length === old, { f, n: o.ids.length });
+  }
+  await add("g_hon_n18", 18); await add("g_hon_n12", 12);
+  for (const [p, label] of [["quickbooks", "QuickBooks"], ["xero", "Xero"]]) {
+    const f = await lineOf(p), [w, o] = figs(f), rw = w ? await opens(w) : { ids: [] }, ro = o ? await opens(o) : { ids: [], said: "" };
+    ok(`§7 ${label}, two new gifts beside them: both counts, in one exact sentence, with the reason`,
+      f.head === `2 gifts ($30.00) waiting. ${old} older gifts haven't been sent.`
+        && f.sentence.includes(`Sending starts with gifts from ${day(from)}. Change the day to send the older ones.`) && joined(f) === f.head, f);
+    ok(`§7 ${label}: each count opens exactly its own rows, and no gift is in both`,
+      w && w.value === 30 && rw.ids.length === 2 && rw.ids.every(i => /^g_hon_n1[28]$/.test(i))
+        && o && o.value === old && JSON.stringify([...ro.ids].sort()) === JSON.stringify([...ids7[p]].sort()) && !ro.ids.some(i => rw.ids.includes(i))
+        && ro.said.startsWith(`Every gift dated before ${day(from)} that has not been sent to ${label}`), { figs: [w, o], rw, ro });
+  }
+  // A refused sign-in is said first, and still carries both counts, and a skipped gift is in neither.
+  await q(`INSERT INTO gift_bookkeeping_syncs (id,org_id,gift_id,vendor,realm_id,status,created_by,created_by_name) VALUES ('gbs_hon_sk',$1,'g_hon_bld','quickbooks','realm_hon','skipped','system:test','honest suite')`, [ORG]);
+  const sk = await lineOf("quickbooks");
+  ok("§7 a skipped gift is not an older gift", sk.head === `2 gifts ($30.00) waiting. ${old - 1} older gifts haven't been sent.`, sk);
+  await q(`DELETE FROM gift_bookkeeping_syncs WHERE id='gbs_hon_sk'`);
+  const F = require("../../server/connections/status").flowOf;
+  const base7 = { autoSync: false, pendingCount: 2, pendingCents: 3000, unsent: 14, unsentSince: "1900-01-01", since: "2026-12-21", gapFunds: [], sentEver: true, lastSentAt: null, figureSource: { key: "qbo-pending", params: { since: "2026-12-21" } } };
+  const card7 = { kind: "bookkeeping", provider: "quickbooks", label: "QuickBooks", connected: true };
+  const sign = F(card7, { today: civil(now), books: { ...base7, signIn: true } });
+  ok("§7 a sign-in QuickBooks refused is said first, then both counts", /^Steward couldn't read QuickBooks: it needs signing in again\. 2 gifts \(\$30\.00\) waiting\. 14 older gifts haven't been sent\.$/.test(sign.head) && joined(sign) === sign.head && figs(sign).length === 2, sign);
+  const one7 = F(card7, { today: civil(now), books: { ...base7, unsent: 1 } });
+  ok("§7 one older gift is said in the singular", /1 older gift hasn't been sent\.$/.test(one7.head), one7.head);
+  const demo7 = F(card7, { today: civil(now), demo: true, books: base7 });
+  ok("§7 the demo's example line keeps its figures", joined(demo7) === demo7.head && figs(demo7).length === 2, demo7);
+  // Only the two new ones: today's words.
+  await q(`DELETE FROM gifts WHERE org_id=$1 AND id NOT LIKE 'g_hon_n1%'`, [ORG]);
+  for (const p of ["quickbooks", "xero"]) {
+    const f = await lineOf(p);
+    ok(`§7 ${p}, only new gifts: today's words, with nothing older`, f.head === "2 gifts ($30.00) waiting." && figs(f).length === 1 && !/older|Sending starts/.test(f.sentence), f);
+  }
+  await q(`DELETE FROM gifts WHERE id='g_hon_n18'`);
+  await q(`UPDATE gifts SET date=$1 WHERE id='g_hon_n12'`, [civil(now - 9 * DAY)]);
+  await startFrom(civil(now + DAY));
   await q(`UPDATE orgs SET qbo_auto_sync=true WHERE id=$1`, [ORG]);
   const on6 = await q6();
   ok("§6 with auto-sync on, a start day still ahead is not nagged about", /^Nothing is waiting\./.test(on6.flow.sentence), on6.flow);

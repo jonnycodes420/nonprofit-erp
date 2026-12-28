@@ -22,7 +22,12 @@ const OFFLINE_STATUS = st => st.status === "cancelled" ? "canceled" : st.status 
 // HONEST-8 item 5 (fleet: "Deleting a donor erases its recurring plan from Recurring history: the Wave 15 canceled $17 plan
 // row is gone ... while gift history survives in Trash counts"): a cancelled plan whose person is in the Trash stays in
 // Recurring history, said so; Restore brings the person back and the note goes. Plan rows are never touched by a delete.
-const trashNote = (inTrash, name) => inTrash
+// FIX-151: a card plan that still runs, or is paused, for somebody in the Trash says what the card can still do. An erased
+// person is named nowhere and can't be restored, so their plan can only be canceled.
+const trashNote = (inTrash, name, plan = null) => inTrash && plan && plan.canCharge
+  ? { inTrash: true, trashLive: true, canRestore: !plan.erased,
+      trashNote: `${plan.erased ? "This person was erased" : "In the Trash"}, ${plan.paused ? "and this plan is paused. It can start charging again." : "but the plan is still running and the card can be charged."} ${plan.erased ? "Cancel the plan." : "Restore them, or cancel the plan."}` }
+  : inTrash
   ? { inTrash: true, trashNote: `${name || "This person"} is in the Trash, and this plan is with them. Restore them to bring it back to their record.` }
   : { inTrash: false };
 

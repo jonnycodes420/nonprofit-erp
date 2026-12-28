@@ -24,7 +24,7 @@ const CUSTOMERS = { cus_new: "gone@fix93.test", cus_both: "both@fix93.test", cus
 const json = (port, answer) => new Promise(done => {
   const srv = http.createServer((req, res) => {
     let b = ""; req.on("data", c => b += c);
-    req.on("end", () => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(answer(req))); });
+    req.on("end", () => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(answer(req, b))); });
   });
   srv.on("error", () => done(null)); srv.listen(port, () => done(srv));
 });
@@ -62,7 +62,7 @@ const asTheyLie = async id => JSON.stringify([
 const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,name,email,status,stage,total_giving,gift_count,person_types${more && ",created_at"}) VALUES ($1,$2,$3,$4,'active','steward',0,0,'["donor"]'::jsonb${more && "," + more})`, [id, ORG, name, email]);
 
 (async () => {
-  const stripe = await json(STRIPE_MOCK_PORT, stripeSays), sink = await json(SINK_PORT, () => ({ id: "sunk" }));
+  const stripe = await json(STRIPE_MOCK_PORT, stripeSays), mail = [], sink = await json(SINK_PORT, (req, b) => { mail.push(b); return { id: "sunk" }; });
   // Every row of the org, whatever holds what, so a second run starts as the first did.
   const cols = await q("SELECT DISTINCT table_name AS t FROM information_schema.columns WHERE column_name='org_id' AND table_schema='public' AND table_name <> 'audit_log'");
   for (let pass = 0; pass < 5; pass++) {
@@ -244,6 +244,22 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
   ok("the Stripe line and the list it opens are the same gifts, a disconnected history's too", list.count >= 5 && list.rows.filter(r => r.donorId === "d93_hist").length === 4 && Number((/^\d+/.exec(line.removedWords || "") || [])[0]) === list.count, { line: line.removedWords, count: list.count });
 
   await assertSurfacesAgree(ORG, { token: tok, label: "after the review's cases", skip: ["atlas"] }).then(() => ok("and every gift is still counted once", true), e => ok("and every gift is still counted once", false, e.message));
+
+  // ── FIX-151 item 2: a plan that was there before the Trash refused one. Canceling it from Recurring stops the card, tells
+  // the donor once, says where they were, and brings nobody back. RED ON MAIN: the note says "at their request", and a
+  // person set to Never is written to, because the send gate reads only people on file.
+  await q("UPDATE orgs SET emails_enabled = true WHERE id = $1", [ORG]); await require("./helpers").mailTypesOn(ORG, "everyone");
+  for (const [k, never] of [["tell", false], ["never", true]]) {
+    await person(`d151_${k}`, `Trash ${k}`, `${k}151@fix93.test`); await plan(`rs151_${k}`, `d151_${k}`, `sub_151${k}`, `cus_151${k}`);
+    await q("UPDATE donors SET deleted_at = NOW(), auto_email_never = $2 WHERE id = $1", [`d151_${k}`, never]);
+    const row = ((await api("GET", "/recurring/roster", tok)).body.subs || []).find(s => s.id === `rs151_${k}`) || {};   // what the confirm says before the press
+    const c = await api("POST", `/recurring/subs/rs151_${k}/cancel`, tok, {}); await settle(400);
+    const [p] = await q("SELECT s.status, d.deleted_at FROM recurring_subscriptions s JOIN donors d ON d.id = s.donor_id WHERE s.id = $1", [`rs151_${k}`]);
+    const sent = mail.filter(b => b.includes(`${k}151@fix93.test`)), note = await linesOf(`d151_${k}`);
+    ok(`FIX-151 a plan canceled for somebody in the Trash ${never ? "set to Never writes to nobody" : "tells them once"}, and leaves them there`,
+      c.status === 200 && row.trashLive === true && row.canTell === !never && p.status === "canceled" && !!p.deleted_at && c.body.donorNotified === !never && sent.length === (never ? 0 : 1) && (never || /is canceled/.test(sent[0]))
+        && note === "Canceled their $15/month recurring gift while they were in the Trash", { c: c.body, canTell: row.canTell, p, sent: sent.length, note });
+  }
 
   if (stripe) stripe.close(); if (sink) sink.close();
   await closeDb(); summary();

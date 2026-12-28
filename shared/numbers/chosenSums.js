@@ -17,7 +17,8 @@ const backlogShown = (backlog, gone) => (!backlog || !(gone || []).length ? back
 // Lifetime after a merge: both records' together, less each copy she said is one gift (`removeCents`, sameGifts.js).
 const lifetimeAfterCents = (sumCents, goes) => (goes || []).reduce((n, g) => n - g.removeCents, sumCents);
 // FIX-88: what recurring plans past due are behind, on Recurring giving's own roster rows: the one payment each is late with.
-const pastDuePlans = subs => (subs || []).filter(s => s.displayStatus === "past_due");
+// FIX-151: a plan of somebody in the Trash is listed there and is in no total.
+const pastDuePlans = subs => (subs || []).filter(s => s.displayStatus === "past_due" && !s.inTrash);
 const pastDueCents = subs => pastDuePlans(subs).reduce((n, s) => n + Math.round(Number(s.amount || 0) * 100), 0);
 
 module.exports = { draftCentsList, savedCents, sittingCents, draftsCents, backlogShown, lifetimeAfterCents, pastDuePlans, pastDueCents };

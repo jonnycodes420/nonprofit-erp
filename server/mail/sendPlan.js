@@ -155,4 +155,11 @@ function mount(ctx) {
 const PLAN_REQUIRED = { error: "send_list_required",
   sentence: "To send to more than one person, look at the list first: it opens with every name before anything goes. Nothing was sent." };
 
-module.exports = { routers, mount, register, fingerprint, sentenceOf, PLAN_MINUTES, PLAN_REQUIRED, KINDS };
+// FIX-151: does Steward send this kind of email to everybody by itself: the organization's email is on, and this kind is on
+// for everyone. For a sentence said before a press; the send gate still decides each send.
+async function goesToEveryone(query, orgId, typeKey) {
+  const st = await require("./goingOut").orgState(query, orgId), type = st.types.get(typeKey);
+  return st.mailOn && !!type && type.on && type.audience !== "chosen";
+}
+
+module.exports = { goesToEveryone, routers, mount, register, fingerprint, sentenceOf, PLAN_MINUTES, PLAN_REQUIRED, KINDS };

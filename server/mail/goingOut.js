@@ -194,4 +194,4 @@ function sampleFor(key, firstName = "") {
   return { subject, html: `<div style="padding:22px;font-family:Helvetica,Arial,sans-serif;color:#0f1a12"><p>Hi ${hi},</p><p>${body}</p><p>With gratitude,<br/>{org}</p></div>` };
 }
 
-module.exports = { AUTO_TOUCH_DAYS, setJourneySkip, nextDays, sentRows, heldRows, goingOut, sampleFor, plannedEmails, NOT_AHEAD };
+module.exports = { orgState, AUTO_TOUCH_DAYS, setJourneySkip, nextDays, sentRows, heldRows, goingOut, sampleFor, plannedEmails, NOT_AHEAD };

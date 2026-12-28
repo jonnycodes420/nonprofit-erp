@@ -339,6 +339,9 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   30 days, is moving (`server/connections/stripeMoney.js`): the hourly Stripe check keeps those facts in `orgs.stripe_money`,
   and a card reads them there, never Stripe. A charge nobody has recorded or dismissed stays on Stripe's card, as in Finance.
   Gifts from before the day sending starts are counted as never sent (`booksFacts.js` `unsentOf`), never "Nothing is waiting".
+- **What waits and what is older are both said (FIX-151).** The books line gives the gifts waiting and the older gifts never
+  sent, never one instead of the other. A gift is in one count only, split at the day sending starts, and each count opens its
+  rows. The server writes the sentence in pieces (`booksLines` `parts`), and Finance and Connections draw those.
 - **A card says one last activity, and the books cards say what waits, set up or not (FIX-76).** Stripe's "last gift"
   sentence reads the day the newest gift came in (`cameDay`, the same stamp as its "taken" line), not the gift's own date;
   "Usually about…" only when the silence is longer than the usual gap (`status.js` `gapIsReal`). QuickBooks and Xero

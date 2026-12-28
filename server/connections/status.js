@@ -74,6 +74,13 @@ function quietSentence({ label, silentDays, rhythm, noun = "gift", lastDate = nu
 const step = (label, to) => ({ label, to });
 const SIGN_IN_AGAIN = W.SIGN_IN_AGAIN;
 
+// FIX-151: a flow's `parts` are its headline in pieces, `{ text }`, where a piece that is a number carries its `figure`. The
+// pieces joined are always `head`; the screen draws them and never reads a number back off the words.
+const lead = (parts, words) => parts && [{ text: `${words} ` }, ...parts];
+const exampleOf = (f, words) => {
+  const at = f.parts ? words.length - f.parts.map(p => p.text).join("").length : -1;
+  return at >= 0 && words.slice(at) === f.parts.map(p => p.text).join("") ? [{ text: words.slice(0, at) }, ...f.parts] : null;
+};
 // The lines of an accounting card, connected or not (FIX-76 item 2): the waiting count and dollars, then each reason
 // as its own sentence and a link to the control that fixes it. A card not yet connected has no auto-sync to be off.
 function booksLines(card, q) {
@@ -89,13 +96,18 @@ function booksLines(card, q) {
   if (q.noDeposit) fix(xero ? "The bank account the money lands in isn't chosen." : "The account the money lands in isn't chosen.", at.map);
   // FIX-92 item 2 (fleet: "Nothing is waiting" over 13 gifts never sent, auto-sync off): gifts from before the day sending
   // starts wait for nobody, so they are counted by name, with the control that moves that day.
-  const unsent = !q.pendingCount && q.unsent;
-  if (unsent) fix(`Sending starts with gifts from ${W.sinceWords(q.since)}. Change the day to send these.`, at.map);
-  const head = q.pendingCount ? `${plural(q.pendingCount, "gift")} (${money(q.pendingCents)}) waiting.`
-    : unsent ? `${plural(q.unsent, "gift")} ${q.unsent === 1 ? "hasn't" : "haven't"} been sent.` : "Nothing is waiting.";
-  const figure = q.pendingCount ? { value: q.pendingCents / 100, kind: "money", source: q.figureSource, count: q.pendingCount, label: `Waiting to go to ${card.label}` }
-    : unsent ? { value: q.unsent, kind: "count", source: { ...q.figureSource, params: { since: q.unsentSince } }, count: q.unsent, label: `Not sent to ${card.label}` } : null;
-  return { head, fixes, figure, sentence: [head, ...fixes.map(f => f.words)].join(" ") };
+  // FIX-151: said beside what waits, never instead of it, and each count opens its own gifts: no gift is in both.
+  const n = q.unsent || 0, both = q.pendingCount && n, day = W.sinceWords(q.since);
+  if (n) fix(`Sending starts with gifts from ${day}. Change the day to send ${both ? "the older ones" : "these"}.`, at.map);
+  const waiting = q.pendingCount ? { value: q.pendingCents / 100, kind: "money", source: q.figureSource, count: q.pendingCount, label: `Waiting to go to ${card.label}`,
+    definition: "Every gift dated on or after the start date that has not been sent to the books or skipped. Real money only." } : null;
+  const older = n ? { value: n, kind: "count", source: { ...q.figureSource, params: { since: q.unsentSince, before: q.since } }, count: n, label: `${both ? "Older gifts not" : "Not"} sent to ${card.label}`,
+    definition: `Every gift dated before ${day}, the day sending starts, that has not been sent to the books or skipped. Real money only.` } : null;
+  const parts = !waiting && !older ? [{ text: "Nothing is waiting." }] : [
+    ...(waiting ? [{ text: `${plural(q.pendingCount, "gift")} (` }, { text: money(q.pendingCents), figure: waiting }, { text: `) waiting.${older ? " " : ""}` }] : []),
+    ...(older ? [{ text: n.toLocaleString("en-US"), figure: older }, { text: `${both ? " older" : ""} ${n === 1 ? "gift hasn't" : "gifts haven't"} been sent.` }] : [])];
+  const head = parts.map(p => p.text).join("");
+  return { head, parts, fixes, figure: waiting || older, sentence: [head, ...fixes.map(f => f.words)].join(" ") };
 }
 const BEFORE = "It is connected, and something came through it before. The line says what is missing now.";
 const out = (state, sentence, extra = {}) => ({ state, label: STATES[state].label, definition: STATES[state].definition, sentence, ...extra });
@@ -111,8 +123,9 @@ function flowOf(card, facts = {}) {
   if (f.state === "waiting" && card.movedBefore) Object.assign(f, { label: SW.stopped.label, definition: BEFORE });
   if (!facts.demo || !card.connected || card.kind === "statements") return f;
   // HONEST-5 item 1: the example's story, after "Example data:", with no "Connected" left in it.
+  const head = f.head ? W.exampleWords(f.head, { demo: true }) : f.head;
   return { ...f, example: true, label: W.EXAMPLE_LABEL, definition: EXAMPLE.definition,
-    sentence: W.exampleWords(f.sentence, { demo: true }), head: f.head ? W.exampleWords(f.head, { demo: true }) : f.head };
+    sentence: W.exampleWords(f.sentence, { demo: true }), head, ...(f.parts ? { parts: exampleOf(f, head) } : {}) };
 }
 // FIX-113: what waits is said after whatever the card says already, and changes nothing else about it: a bank payment on
 // its way is a card that works.
@@ -120,7 +133,7 @@ function withWaiting(card, f) {
   const w = card.waiting;
   if (!w || f.state === "not_connected" || f.state === "unavailable") return f;
   const words = [w.needsYou || card.status === "broken" ? "" : w.unreadWords, w.pendingWords].filter(Boolean).join(" ");
-  return words ? { ...f, waits: words, sentence: `${f.sentence} ${words}`, ...(f.head ? { head: `${f.head} ${words}` } : {}) } : f;
+  return words ? { ...f, waits: words, sentence: `${f.sentence} ${words}`, ...(f.head ? { head: `${f.head} ${words}` } : {}), ...(f.parts ? { parts: [...f.parts, { text: ` ${words}` }] } : {}) } : f;
 }
 // FIX-92 item 2: Stripe's own answer about money (server/connections/stripeMoney.js) beside what the gifts say. While a
 // payout or a charge is moving, no line says nothing is; and a charge that is no gift here stays on the card, as on
@@ -153,7 +166,7 @@ function flowOfReal(card, facts = {}) {
     // does (booksLines), and its step is Connect.
     if (card.kind === "bookkeeping" && facts.books && card.sends !== false) {
       const L = booksLines(card, facts.books);
-      return out("not_connected", L.sentence, { figure: L.figure, head: L.head, fixes: L.fixes, step: step(`Connect ${card.label}`, { section: "connections", focus: card.provider }) });
+      return out("not_connected", L.sentence, { figure: L.figure, head: L.head, parts: L.parts, fixes: L.fixes, step: step(`Connect ${card.label}`, { section: "connections", focus: card.provider }) });
     }
     return out("not_connected", card.sentence || STATES.not_connected.definition);
   }
@@ -190,10 +203,10 @@ function flowOfReal(card, facts = {}) {
   // CONNECT-5: and for Xero, whose card knew nothing of its mapping or its queue.
   if (card.kind === "bookkeeping" && facts.books && card.sends !== false) {
     const q = facts.books, xero = card.provider === "xero", focus = card.provider;
-    const { figure, head, fixes, sentence } = booksLines(card, q);
-    const extra = { figure, head, fixes };
+    const { figure, head, parts, fixes, sentence } = booksLines(card, q);
+    const extra = { figure, head, parts, fixes };
     // FIX-93 item 6: a sign-in QuickBooks refused stops everything after it, so it is said first, with the one step that fixes it.
-    if (q.signIn) return out("needs_you", `${SIGN_IN_AGAIN} ${head}`, { figure, head: `${SIGN_IN_AGAIN} ${head}`, step: { ...step("Reconnect", { section: "connections", focus }), reconnect: true } });
+    if (q.signIn) return out("needs_you", `${SIGN_IN_AGAIN} ${head}`, { figure, head: `${SIGN_IN_AGAIN} ${head}`, parts: lead(parts, SIGN_IN_AGAIN), step: { ...step("Reconnect", { section: "connections", focus }), reconnect: true } });
     if (q.paused) return out("needs_you", sentence, { ...extra, step: step("Try again", { section: "connections", focus }) });
     const blocked = (q.gapFunds && q.gapFunds.length) || q.noDeposit || q.noMatch;
     if (blocked) return out(q.sentEver ? "needs_you" : "waiting", sentence, { ...extra, step: step(xero ? "Choose the accounts" : "Map them", { section: "connections", focus }) });
@@ -206,7 +219,7 @@ function flowOfReal(card, facts = {}) {
     if (q.pendingCount && q.autoSync === false)
       return out("needs_you", sentence, { ...extra, step: step(xero ? "Send to Xero" : "Send to QuickBooks", { section: "connections", focus }) });
     const when = `Last sent to ${xero ? "Xero" : "QuickBooks"} ${agoWords(daysSince(q.lastSentAt, today, tz))}.`;
-    return out("working", `${when} ${sentence}`, { ...extra, head: `${when} ${head}`, lastFlow: { what: `sent to ${xero ? "Xero" : "QuickBooks"}`, at: q.lastSentAt } });
+    return out("working", `${when} ${sentence}`, { ...extra, head: `${when} ${head}`, parts: lead(parts, when), lastFlow: { what: `sent to ${xero ? "Xero" : "QuickBooks"}`, at: q.lastSentAt } });
   }
   if (card.kind === "bookkeeping") {
     if (card.sends === false) return out("waiting", card.sentence || "Connected. Sending is not available yet.");
@@ -268,4 +281,4 @@ function summarize(cards) {
     sentence: needs.length ? `${needs.length} ${needs.length === 1 ? "connection needs" : "connections need"} you: ${needs.map(c => c.label).join(", ")}.` : null };
 }
 
-module.exports = { STATES, EXAMPLE, flowOf, summarize, quietSentence, usualWords };
+module.exports = { STATES, EXAMPLE, exampleOf, flowOf, summarize, quietSentence, usualWords };
