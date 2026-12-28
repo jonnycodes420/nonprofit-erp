@@ -2952,7 +2952,7 @@
    "link": "/help/recurring-gifts",
    "route": "/app/fundraising?fr=recurring",
    "screen": "fundraising:recurring",
-   "text": "1. Click \"Propose a recurring gift\".\n2. Search for the donor by name or email.\n3. Choose the amount and the frequency, \"Monthly\" or \"Yearly\", and a fund if you want one.\n4. Click \"Send to donor\". The proposal shows as pending until the donor completes it. Nothing is charged until they accept."
+   "text": "1. Click \"Propose a recurring gift\".\n2. Search for the donor by name or email.\n3. Choose the amount and the frequency, \"Monthly\" or \"Yearly\", and a fund if you want one.\n4. Click \"Send to donor\". The proposal shows as pending until the donor completes it. Nothing is charged until they accept.\n5. If the donor is marked do not ask for money or do not contact, or has unsubscribed, Steward doesn't send it and says why. The same goes for asking for a larger amount, and for reconnect links."
   },
   {
    "id": "helpdoc:recurring-gifts:3",

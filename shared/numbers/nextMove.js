@@ -20,28 +20,32 @@ const THANK_LINE = "Thank them first: a gift of theirs isn't thanked yet. No ask
 const CHECK_LINE = "Confirm the amount first: a gift of theirs is far larger than usual and nobody has confirmed it. No ask until then.";
 const ASKED_LINE = "An ask is already on record in the last ninety days. Follow up on that one before suggesting another.";
 const COMING_LINE = "A gift of theirs is on its way. Let it arrive, and thank them for it, before asking for more.";
+const MARKED_LINE = "No ask: they are marked do not ask for money.";
+const MARKED_HOME_LINE = "No ask: someone in their household is marked do not ask for money.";
 const WAIT_LINE = "Show them what their first gift did: no ask until it is ninety days old.";
 
-// person: { hold: "check" | "thank" | "coming" | "wait" | "asked" | null, owedCents (the gifts owed thanks, in all; optional),
+const isMarked = hold => hold === "marked" || hold === "marked_home", markedLine = hold => (hold === "marked_home" ? MARKED_HOME_LINE : MARKED_LINE);   // FIX-159
+
+// person: { hold: a mayAsk.js reason ("check" | "thank" | "coming" | "marked" | "marked_home" | "wait" | "asked") or null, owedCents (the gifts owed thanks, in all; optional),
 //   askCents (a suggested ask, or null), proposalCents (an ask a person entered, or null), last12Cents }
 // opts: { thankOverCents = 0 }
-// -> { move: "check" | "thank" | "coming" | "wait" | "asked" | "ask" | null, askHeld, askCents, raised, line, proposalLine }
+// -> { move: "check" | "thank" | "coming" | "marked" | "marked_home" | "wait" | "asked" | "ask" | null, askHeld, askCents, raised, line, proposalLine }
 function nextMove(person, { thankOverCents = 0 } = {}) {
   const p = person || {};
   const last12 = Math.max(0, Math.round(Number(p.last12Cents) || 0));
   const owedOver = p.hold === "thank" && (p.owedCents == null || Number(p.owedCents) > thankOverCents);
-  const move = p.hold === "check" ? "check" : owedOver ? "thank" : p.hold === "coming" ? "coming" : p.hold === "wait" ? "wait" : p.hold === "asked" ? "asked" : p.askCents != null ? "ask" : null;
-  const askHeld = move === "check" || move === "thank" || move === "coming" || move === "wait";   // FIX-92: a gift on its way holds the card's ask as a new giver's ninety days do
+  const move = p.hold === "check" ? "check" : owedOver ? "thank" : p.hold === "coming" ? "coming" : isMarked(p.hold) ? p.hold : p.hold === "wait" ? "wait" : p.hold === "asked" ? "asked" : p.askCents != null ? "ask" : null;
+  const askHeld = move === "check" || move === "thank" || move === "coming" || isMarked(move) || move === "wait";   // FIX-92: a gift on its way holds the card's ask as a new giver's ninety days do
   const suggested = p.askCents == null ? null : Math.round(Number(p.askCents) || 0);
   // FIX-85: an ask on record holds a new suggested amount, never the proposal a person entered (it may be that very ask)
   const askCents = askHeld || move === "asked" || suggested == null ? null : Math.max(suggested, last12);
   const raised = askCents != null && askCents > suggested;
   const proposal = p.proposalCents == null ? null : Math.round(Number(p.proposalCents) || 0);
   const below = proposal != null && last12 > 0 && proposal < last12;
-  const line = move === "check" ? CHECK_LINE : move === "thank" ? THANK_LINE : move === "wait" ? WAIT_LINE : move === "asked" ? ASKED_LINE : move === "coming" ? COMING_LINE
+  const line = move === "check" ? CHECK_LINE : move === "thank" ? THANK_LINE : move === "wait" ? WAIT_LINE : move === "asked" ? ASKED_LINE : move === "coming" ? COMING_LINE : isMarked(move) ? markedLine(move)
     : askCents != null ? `Ask ${usd(askCents)}${raised ? `: never below their last twelve months, ${usd(last12)}` : ""}.` : null;
   const proposalLine = proposal == null ? null
-    : [askHeld ? (move === "check" ? CHECK_LINE : move === "thank" ? THANK_LINE : move === "coming" ? COMING_LINE : WAIT_LINE) : null,
+    : [askHeld ? (move === "check" ? CHECK_LINE : move === "thank" ? THANK_LINE : move === "coming" ? COMING_LINE : isMarked(move) ? markedLine(move) : WAIT_LINE) : null,
        below ? `This ask of ${usd(proposal)} is below their last twelve months of giving, ${usd(last12)}.` : null].filter(Boolean).join(" ") || null;
   return { move, askHeld, askCents, raised, last12Cents: last12, line, proposalLine };
 }
@@ -80,4 +84,4 @@ async function readsFor(query, orgId, donorIds, today = null) {
   return out;
 }
 
-module.exports = { nextMove, stepLeads, isThankStep, floorAsk, readsFor, last12For, THANK_LINE, CHECK_LINE, WAIT_LINE, ASKED_LINE, COMING_LINE };
+module.exports = { nextMove, stepLeads, isThankStep, floorAsk, readsFor, last12For, THANK_LINE, CHECK_LINE, WAIT_LINE, ASKED_LINE, COMING_LINE, isMarked, markedLine };

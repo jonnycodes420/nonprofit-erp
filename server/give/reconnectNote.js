@@ -6,7 +6,10 @@
 // (POST /recurring/unlinked/send-reconnect, routes/give.js), and more than one
 // is a send plan (kind "reconnect", server/mail/sendPlan.js): every name first.
 // Moved out of routes/give.js (over 1,500 lines) with the words unchanged.
-const SEND_PLAN = require("../mail/sendPlan");
+//
+// FIX-159 item 4: the note asks for a new commitment, so every mark stops it (do not ask, do not contact,
+// unsubscribed): when the list is made, when it is sent, and inside sendOne, which every send passes.
+const SEND_PLAN = require("../mail/sendPlan"); const ASK = require("../shared/askRule");
 
 function mount(deps) {
   const { query, run, actor, newId, escapeHtml, publicAppUrl, signReconnectToken,
@@ -18,8 +21,11 @@ function mount(deps) {
     const [org] = await query("SELECT id, name, org_slug FROM orgs WHERE id=?", [orgId]);
     return { org, dfName: await donorFacingOrgName(orgId, org.name).catch(() => org.name) };
   }
+  // { ok } or { ok: false, refused }: refused is askRule's answer, { reason, sentence, why }.
   async function sendOne(req, org, dfName, d) {
     const orgId = org.id;
+    const refused = await ASK.askRefusal(query, orgId, "reconnect", d);
+    if (refused) return { ok: false, refused };
     const freq = "monthly";
     const token = signReconnectToken(d.id, orgId);
     const params = new URLSearchParams({ reconnect: token, frequency: freq });
@@ -44,7 +50,7 @@ function mount(deps) {
         [newId("rcs"), orgId, d.id, d.amount, "month", actor(req).id]
       );
     }
-    return !!ok;
+    return { ok: !!ok };
   }
   SEND_PLAN.register("reconnect", {
     admin: true,
@@ -52,11 +58,13 @@ function mount(deps) {
     async build(req, ids) {
       const own = await dunningOwner(req.user.orgId);
       const rows = await query(WHO, [req.user.orgId, ids]);
+      const marked = await ASK.askRefusals(query, req.user.orgId, "reconnect", rows);
       const items = [], refused = [];
       for (const d of rows) {
         const who = { ref: d.id, name: d.name, email: d.email || null };
         if (own.engine === "provider") refused.push({ ...who, why: own.sentence });
         else if (!d.email) refused.push({ ...who, why: "There is no email address on this record." });
+        else if (marked.has(d.id)) refused.push({ ...who, why: marked.get(d.id).why });
         else items.push({ ...who, donorId: d.id, subject: "Reconnect your monthly gift", fp: SEND_PLAN.fingerprint(d.email, d.amount) });
       }
       return { items, refused };
@@ -64,12 +72,14 @@ function mount(deps) {
     async changed(req, items) {
       const own = await dunningOwner(req.user.orgId);
       const by = new Map((await query(WHO, [req.user.orgId, items.map(i => i.ref)])).map(d => [d.id, d]));
+      const marked = await ASK.askRefusals(query, req.user.orgId, "reconnect", [...by.values()]);
       const out = new Map();
       for (const i of items) {
         const d = by.get(i.ref);
         if (own.engine === "provider") out.set(i.ref, own.sentence);
         else if (!d || !d.email) out.set(i.ref, "they are no longer an imported sustainer with an address.");
         else if (SEND_PLAN.fingerprint(d.email, d.amount) !== i.fp) out.set(i.ref, "their address or amount changed after you looked.");
+        else if (marked.has(i.ref)) out.set(i.ref, marked.get(i.ref).why.replace(/\.$/, ""));
       }
       return out;
     },
@@ -77,7 +87,8 @@ function mount(deps) {
       const [d] = await query(WHO, [req.user.orgId, [item.ref]]);
       if (!d || !d.email) return { ok: false, error: "No address on file." };
       const { org, dfName } = await orgOf(req.user.orgId);
-      return (await sendOne(req, org, dfName, d)) ? { ok: true } : { ok: false, error: "The email provider did not accept it." };
+      const r = await sendOne(req, org, dfName, d);
+      return r.ok ? { ok: true } : { ok: false, error: r.refused ? r.refused.why.replace(/\.$/, "") : "The email provider did not accept it." };
     },
   });
   return { WHO, orgOf, sendOne };
