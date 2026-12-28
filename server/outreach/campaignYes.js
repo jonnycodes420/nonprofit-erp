@@ -113,4 +113,4 @@ async function renaming(queryTx, runTx, client, id, orgId, name, admin) {
 
 require("../core/ownRules").register("campaigns", { back: restoredLate, backMany: lateMany, mayMove, renaming });
 
-module.exports = { isAdminHere, audienceOf, changed, statusFor, restoredLate, PASSED, EDITABLE, YES_GONE };
+module.exports = { isAdminHere, audienceOf, plain, changed, statusFor, restoredLate, PASSED, EDITABLE, YES_GONE };
