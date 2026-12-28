@@ -609,6 +609,18 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   409 `audience_changed` with the new one, before anything is claimed. A call without `expect` works as before.
 - **Schedule asks before it saves,** so Cancel changes nothing. Approve has no such box yet (FIX-134).
 
+## Which version of an email a save started from (FIX-164)
+- **A save names the version it started from, and a newer one is never written over.** `PUT /campaigns/:id` and the editor's Send carry
+  `version`; it is compared under the row's own lock, and a different one writes nothing and answers 409 `changed_elsewhere`.
+  Saving what is saved already is a success. No button saves over the newer one, on purpose.
+- **A version is `versionOf` in `server/outreach/campaignVersion.js` and nothing else.** Never `updated_at`: a goal or a date moves it.
+  Approve (FIX-134) and anything else that must know an email changed uses this one.
+- **A new way to save or open a campaign carries the version.** Every answer that can open the editor has it (read one, create, save,
+  from-template, take-template). One without it leaves the first save unprotected. A list never makes one for each row.
+- **In the editor every save goes through `useCampaignSave`.** Null means she was told, so nothing after it happens: no test, no
+  schedule, no approval, no send. An email opens by reading it again, never from the row a list is holding.
+- **Who saved it comes from the audit trail,** the name from `users`. When the trail can't account for the last change, it is Somebody.
+
 ## An ask a person presses Send on (FIX-159)
 - **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.
 

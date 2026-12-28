@@ -47,6 +47,8 @@ import { SkeletonPage } from "./Skeleton";   // FIX-74 item 1
 import { takeCampaign } from "../lib/openCampaign";
 import { SegmentPicker, segLabel, asGroup } from "./communications/SegmentPicker";   // CAMPAIGN-2: moved out whole
 import { askSchedule, askAndSend } from "./communications/whoGetsIt";   // FIX-154: the box before it goes
+import { useCampaignSave, readToOpen } from "./communications/useCampaignSave";   // FIX-164: one save, and it names its version
+import { isElsewhere } from "./communications/changedElsewhere";
 import { displayOrgDate } from "../lib/orgDay";
 import { triggerLabel } from "../../../shared/giftWords.js";   // FEEL-1
 import { sequencesEmptyLine, sequenceStatusWord, sequencesMailOff } from "../lib/sequencesEmpty";   // ATLAS-4, SENDS-1
@@ -1178,7 +1180,8 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   useEffect(() => { if (presetSeg && !isReadOnly) { setNav("campaigns"); setView("gallery"); } }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (onFull) onFull(view !== "list" || !!tplOpen); }, [view, tplOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [form, setForm]               = useState(BLANK);
-  const [editingId, setEditingId]     = useState(null);
+  // FIX-164: the id and the version of the email that is open, and the one save every button uses.
+  const { editingId, opens, save: saveCampaign, elsewhere, version: openVersion } = useCampaignSave({ onNewer: c => openBuilder(c), onCopied: () => setView("list"), say: m => alert(m) });
   const [sending, setSending]         = useState(false);
   // EDITOR-1: the blocks a builder session opens on, and its key, so each
   // campaign opened is a fresh editor.
@@ -1295,8 +1298,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   // ── Builder actions ─────────────────────────────────────────────────────────
   // FIX-154: `to` is who a way in chose (a group's page, Email these, Write to them again), for this
   // one email. With nobody named, a new campaign starts with all donors, whatever was opened before.
+  const opening = useRef(0);
   const openBuilder = (campaign = null, said = null, to = null) => {
-    setTestState(null); setSegPreview(null); setOpenedSay(said);
+    setTestState(null); setSegPreview(null); setOpenedSay(said); opening.current++;
     // NEVER A BLANK BOX. A new campaign starts at the six, not at a cursor —
     // writing an appeal from nothing is the hardest thing on the screen and it
     // is not what Steward should ask for first.
@@ -1321,8 +1325,15 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     const own = Array.isArray(campaign.email_blocks) && campaign.email_blocks.length ? campaign.email_blocks : null;
     setCInit(own || htmlToBlocks(body));
     setApprovalNote("");
-    setEditingId(campaign.id);
+    opens(campaign);
     setEditorKey(k => k + 1); setView("builder");
+  };
+
+  // FIX-164: from a list, it opens as it is saved now. A press on another one while this is read wins.
+  const openSaved = async c => {
+    if (!c || !c.id) return openBuilder(c);
+    const mine = ++opening.current, now = await readToOpen(signal => apiFetch(`/campaigns/${c.id}`, { signal }), m => alert(m));
+    if (now && opening.current === mine) openBuilder(now);
   };
 
   // COMMS-4: "Edit" on a campaign's card on Everything opens it here, once the list is in.
@@ -1331,7 +1342,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     if (!asked || !campaignsRead.data) return;
     const c = campaigns.find(x => x.id === asked);
     setAsked(null);
-    if (c) openBuilder(c);
+    if (c) openSaved(c);
   }, [asked, campaignsRead.data]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // One of the six, opened as a campaign. The words arrive already written and
@@ -1346,7 +1357,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       starterKey: tpl.key || "", starterReviewed: !!tpl.reviewed, starterBody: body });
     // The same blocks the starter opens as in Templates (shared/emailTemplateLibrary.js).
     setCInit(campaignBlocksFromHtml(tpl.key || "", body));
-    setEditingId(null); setTestState(null);
+    opening.current++; opens(null); setTestState(null);
     setEditorKey(k => k + 1); setView("builder");
   };
 
@@ -1393,9 +1404,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     let saved = false;   // FIX-154: this, Send and a test answer true once the campaign is saved, for the editor's "unsaved changes"
     try {
       const payload = payloadOf(email, "draft", { scheduledAt: form.scheduledAt || undefined });
-      let id = editingId;
-      if (id) await apiFetch(`/campaigns/${id}`, { method: "PUT", body: JSON.stringify(payload) });
-      else { const sv = await apiFetch("/campaigns", { method: "POST", body: JSON.stringify(payload) }); id = sv.id; setEditingId(id); }
+      const sv = await saveCampaign(payload, form.scheduledAt);
+      if (!sv) return false;
+      const id = sv.id;
       saved = true;
       const r = await apiFetch(`/campaigns/${id}/request-approval`, { method: "POST", body: "{}" });
       offerUndo({ message: r.sentence, undoAction: async () => { const x = await apiFetch(`/campaigns/${id}/withdraw-approval`, { method: "POST", body: "{}" }); return x; } }, "approval request");
@@ -1414,9 +1425,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     if (!form.name.trim()) return alert("Campaign name is required.");
     const payload = payloadOf(email, "draft", { scheduledAt: form.scheduledAt || undefined });   // FIX-135: a draft keeps its time
     try {
-      if (editingId) await apiFetch(`/campaigns/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
-      else await apiFetch("/campaigns", { method: "POST", body: JSON.stringify(payload) });
-      setView("list");
+      if (await saveCampaign(payload, form.scheduledAt)) setView("list");
     } catch (e) { alert(errorMessage(e)); }
   };
 
@@ -1428,9 +1437,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     if (!(await askSchedule({ segment: form.seg, donorOnlyCopy, asksForGift, at: form.scheduledAt }))) return;
     const payload = payloadOf(email, "scheduled", { scheduledAt: form.scheduledAt });
     try {
-      if (editingId) await apiFetch(`/campaigns/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
-      else await apiFetch("/campaigns", { method: "POST", body: JSON.stringify(payload) });
-      setView("list");
+      if (await saveCampaign(payload, form.scheduledAt)) setView("list");
     } catch (e) { alert(errorMessage(e)); }
   };
 
@@ -1440,17 +1447,18 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       if (!form.name.trim()) return alert("Campaign name is required.");
       const payload = payloadOf(email, "draft");
       try {
-        if (editingId) { await apiFetch(`/campaigns/${editingId}`, { method: "PUT", body: JSON.stringify(payload) }); id = editingId; }
-        else { const sv = await apiFetch("/campaigns", { method: "POST", body: JSON.stringify(payload) }); id = sv.id; setEditingId(id); }
+        const sv = await saveCampaign(payload, form.scheduledAt);
+        if (!sv) return;
+        id = sv.id;
       } catch (e) { alert(errorMessage(e)); return; }
     }
     setSendResult(null);
     try {
-      const r = await askAndSend(id, () => apiFetch(`/campaigns/${id}/who`), setSending);   // FIX-154: the box says who and how many, and the send holds to it
+      const r = await askAndSend(id, () => apiFetch(`/campaigns/${id}/who`), setSending, directId ? undefined : openVersion());   // FIX-154: the box says who and how many, and the send holds to it
       if (!r) return true;
       track("campaign_sent", { via: "communications", recipients: Number(r.sent ?? r.queued ?? r.recipients) || 0 });
       setSendResult(r); setView("list");
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { if (email && isElsewhere(e)) await elsewhere(e, payloadOf(email, "draft"), form.scheduledAt); else alert(errorMessage(e)); }
     return true;
   };
 
@@ -1460,10 +1468,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     // FIX-135: the time is kept (a test is not a new time), and the word at the top is what the save made it.
     const gone = !editingId && form.scheduledAt && new Date(form.scheduledAt) <= new Date();   // a new campaign's past time is refused; a test isn't the place
     const payload = payloadOf(email, "draft", { scheduledAt: (!gone && form.scheduledAt) || undefined });
-    const saved = await apiFetch(editingId ? `/campaigns/${editingId}` : "/campaigns", { method: editingId ? "PUT" : "POST", body: JSON.stringify(payload) });
-    setForm(f => ({ ...f, status: (saved && saved.status) || f.status }));
-    if (editingId) return editingId;
-    setEditingId(saved.id);
+    const saved = await saveCampaign(payload, form.scheduledAt);
+    if (!saved) return null;
+    setForm(f => ({ ...f, status: saved.status || f.status }));
     return saved.id;
   };
 
@@ -1476,6 +1483,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     let saved = false;
     try {
       const id = await saveForSend(email);
+      if (!id) { setTestState(null); return false; }   // she was told a newer one is there: no test goes
       saved = !timeGone;
       // FLOWS-3: the test reads as the person the preview shows.
       const r = await apiFetch(`/campaigns/${id}/test`, { method: "POST", body: JSON.stringify(as ? { as } : {}) });
@@ -1884,7 +1892,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
             {sendBanner}
             <SendingPanel results={(sendingRead.data && sendingRead.data.results) || {}} x={{ S, isReadOnly, isAdmin, loading, cstats, statRows, setStatRows, sendResult, setSendResult, emailCampaigns, shownCampaigns,
               campFilter, setCampFilter, sentById, expandedId, setExpandedId, failedOnly, setFailedOnly, moreFor, setMoreFor, loadCampaigns, renderPreview, setAsSent, duplicateCampaign, deleteCampaign,
-              approveCampaign, sendNow, sending, openBuilder, setNav, writeThankYou: () => { const tpl = templates.find(x => x.key === "thank_you"); if (tpl) openTemplate(tpl, null); else openBuilder(); } }} />
+              approveCampaign, sendNow, sending, openBuilder: openSaved, setNav, writeThankYou: () => { const tpl = templates.find(x => x.key === "thank_you"); if (tpl) openTemplate(tpl, null); else openBuilder(); } }} />
             <div style={{ marginTop: 12 }}><MailTypeSwitches keys={["campaign"]} from="campaigns" /></div>
             <SentForYou auto={sendingRead.data && sendingRead.data.auto} onNavigate={onNavigate} />
             <MoreOfSending onNavigate={onNavigate} />

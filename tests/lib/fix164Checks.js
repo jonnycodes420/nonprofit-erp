@@ -1,0 +1,198 @@
+// tests/lib/fix164Checks.js · FIX-164. SAVING AN EMAIL NEVER REPLACES A NEWER VERSION OF IT WITHOUT ASKING.
+// Section 7 of tests/fix154-stays-with-group.test.js (its organization, group of two, mail sink and browser).
+//
+// "Older" is a tab opened before the other save. Each row reads the saved email from the database.
+// HOW IT GOES RED: on main every browser row puts the older tab's email back and nobody is told. Planted: the version
+// compared before the lock instead of under it ("three at once"), and left out of the from-template answer ("its first save").
+"use strict";
+const bcrypt = require("bcryptjs");
+
+module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, otherTok, admin, D }) {
+  const { ok, api, q, waitFor, login } = h;
+  const run = ORG.split("_").pop(), PW = "loadtest1234", mail = who => `${who}-${run}@fix154.invalid`;
+  for (const [k, name, role] of [["sam", "Sam Ortiz", "admin"], ["kit", "Kit Rowan", "staff"]])
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$5,$6)`, [`u_${k}_${run}`, ORG, mail(k), bcrypt.hashSync(PW, 4), name, role]);
+  const sam = await login(mail("sam"), PW), kit = await login(mail("kit"), PW);
+  const GROUP = { mode: "audience", audienceId: gid, audienceName: "Board circle" }, AT = "2031-01-05T09:00";
+  const may = JSON.parse(JSON.stringify(NEWS).replace("in April", "in May"));
+  const email = (name, x = {}) => ({ name, subject: "First subject", body: "", segment: { mode: "all" }, status: "draft", emailBlocks: NEWS, ...x });
+  const make = async (name, x) => (await api("POST", "/campaigns", tok, email(name, x))).body;
+  const put = (c, x = {}, t = sam) => api("PUT", `/campaigns/${c.id}`, t, email(c.name, x));
+  const read = async (c, t = tok) => (await api("GET", `/campaigns/${c.id}`, t)).body;
+  const row = async c => { const [r] = await q(`SELECT * FROM campaigns WHERE id=$1`, [c.id]); const s = JSON.parse(r.segment || "{}");
+    return { name: r.name, subject: r.subject, to: s.audienceId === gid ? "group" : s.mode, status: r.status, time: !!r.scheduled_at, may: JSON.stringify(r.email_blocks).includes("in May") }; };
+  const same = (a, x) => Object.keys(x).every(k => a[k] === x[k]);
+
+  // ── the server ─────────────────────────────────────────────────────────────
+  console.log("\n§7 an older version never replaces a newer one");
+  { const c = await make("Answers"), v = (await read(c)).version, saved = (await put(c, { subject: "Two" }, tok)).body;
+    ok("§7 create, read and save each carry the version", !!v && c.version === v && !!saved.version && saved.version !== v && saved.version === (await read(c)).version, { v, c: c.version, s: saved.version });
+    const from = x => api("POST", "/campaigns/from-template", tok, { templateId: tpl.id, name: "From mine", ...x });
+    const first = (await from({ reuse: true })).body, again = (await from({ reuse: true })).body;
+    ok("§7 so does a draft from a template, and the same one opened again", !!first.version && again.reused === true && again.version === first.version, { first: first.version, again: again.version });
+    const took = (await api("POST", `/campaigns/${first.id}/take-template`, tok, {})).body;
+    ok("§7 and taking the template's words again", !!took.campaign && took.campaign.version === first.version, took);
+    const tidy = await api("PUT", `/campaigns/${first.id}`, tok, { name: first.name, subject: first.subject, body: "", preheader: first.preheader || "", segment: { mode: "all" }, status: "draft", emailBlocks: first.email_blocks });
+    ok("§7 a first save that changed nothing is the same version", tidy.status === 200 && tidy.body.version === first.version, tidy.body);
+    ok("§7 the list doesn't make one", (await api("GET", "/campaigns", tok)).body.every(x => x.version === undefined)); }
+
+  { const c = await make("At once"), tries = await Promise.all(["x", "y", "z"].map(subject => put(c, { subject, version: c.version }, tok)));
+    ok("§7 three at once from one version: one is saved, two are refused", tries.map(r => r.status).sort().join() === "200,409,409", tries.map(r => r.status));
+    const won = tries.find(r => r.status === 200), lines = async () => (await api("GET", `/campaigns/${c.id}/history`, tok)).body.versions.length;
+    ok("§7 …and the one that answered is the one that is saved", !!won && (await row(c)).subject === won.body.subject);
+    ok("§7 the same save sent again is a success", (await put(c, { subject: won.body.subject, version: c.version }, tok)).status === 200);
+    await new Promise(r => setTimeout(r, 400)); const before = await lines();
+    const no = await put(c, { subject: "late", version: c.version }, kit); await new Promise(r => setTimeout(r, 400));
+    ok("§7 a refused save leaves no line in History", no.status === 409 && no.body.error === "changed_elsewhere" && await lines() === before, { no: no.status, before, after: await lines() });
+    ok("§7 a page opened before this shipped names no version, and saves as before", (await put(c, { subject: "old page" }, tok)).status === 200);
+    const away = await put(c, { version: c.version }, otherTok);
+    ok("§7 another organization's email: 404, and nothing about it", away.status === 404 && !/Wren|Sam|At once|old page/.test(JSON.stringify(away.body)) && !away.body.by, away.body); }
+
+  { const c = await make("Whose"), tell = async () => (await put(c, { subject: "mine", version: c.version }, tok)).body;
+    await put(c, { subject: "Sam's" }); await api("PUT", `/campaigns/${c.id}/briefing`, kit, { briefing: "b", goal_amount: 500 });
+    await waitFor(async () => (await q(`SELECT 1 FROM fin_audit_log WHERE entity_id=$1 AND request_path LIKE '%/briefing'`, [c.id])).length, { timeout: 15000 });
+    let e = await tell();
+    ok("§7 a goal set after it isn't who changed the email", e.by && e.by.name === "Sam Ortiz" && !e.by.me && e.changed.join() === "subject", e);
+    await q(`UPDATE campaigns SET subject='support', updated_at=NOW() WHERE id=$1`, [c.id]); e = await tell();
+    ok("§7 a change the trail can't account for is Somebody, never the last person in it", e.error === "changed_elsewhere" && e.by.name === null && !e.by.me && !e.by.at, e.by);
+    await q(`INSERT INTO fin_audit_log (id,org_id,user_id,user_name,actor_kind,action,entity_type,entity_id,changes,after_fields,request_method,request_path,status_code)
+             VALUES ($1,$2,'support:u_x','Pat at Steward','support','updated','campaign',$3,'{}','{"subject":"support"}','PUT','/campaigns/x',200)`, [`al_f164_${run}`, ORG, c.id]); e = await tell();
+    ok("§7 a support session is Somebody too, with the time", e.by && e.by.name === null && !!e.by.at, e.by); }
+
+  { const c = await make("Goal"), v = c.version;
+    await api("PUT", `/campaigns/${c.id}/briefing`, sam, { briefing: "b", goal_amount: 500, start_date: "2031-01-01" });
+    ok("§7 a goal or a date in Fundraising isn't a new version", (await put(c, { subject: "after the goal", version: v }, tok)).status === 200);
+    const v2 = (await read(c)).version; await api("POST", `/campaigns/${c.id}/rename`, sam, { name: "Renamed" });
+    ok("§7 a rename from the list is", (await put(c, { version: v2 }, tok)).status === 409);
+    const w = await make("Approve", { scheduledAt: AT }); await api("POST", `/campaigns/${w.id}/request-approval`, kit, {});
+    const asked = (await read(w)).version, yes = await api("POST", `/campaigns/${w.id}/approve`, sam, {}), given = (await read(w)).version, late = await put(w, { scheduledAt: AT, subject: "late", version: asked }, kit);
+    ok("§7 so is an approval given", yes.status === 200 && late.status === 409 && (await row(w)).status === "scheduled", { yes: yes.status, late: late.status });
+    await api("POST", `/campaigns/${w.id}/unapprove`, sam, {});
+    ok("§7 …and one taken back", (await put(w, { scheduledAt: AT, subject: "late", version: given }, kit)).status === 409 && (await row(w)).status === "awaiting_approval"); }
+
+  // ── the browser ────────────────────────────────────────────────────────────
+  if (!b) return;
+  const wren = (await b.signedIn(admin)).ctx, sams = (await b.signedIn(mail("sam"))).ctx, kits = (await b.signedIn(mail("kit"))).ctx;
+  const list = async (ctx, c) => { const p = await ctx.newPage(); p.alerts = []; p.on("dialog", d => { p.alerts.push(d.message()); d.accept(); });
+    await p.goto(b.APP + "/app/communications?subtab=sending", { waitUntil: "domcontentloaded", timeout: 45000 }); await p.locator(".fx39-row", { hasText: c.name }).first().waitFor({ timeout: 30000 }); return p; };
+  const T = (p, id) => p.locator(`[data-testid="${id}"]`);
+  // Pressed in the page, not at a point on the screen: the list moves down as the other rows here start emails.
+  const rowOf = (p, c) => p.locator(".fx39-row", { has: p.getByText(c.name, { exact: true }) });
+  const pressEdit = (p, c) => rowOf(p, c).locator('[data-testid="edit-in-editor"]').first().evaluate(e => e.click());
+  const edit = async (p, c) => { await pressEdit(p, c); await T(p, "audience-count").waitFor({ timeout: 30000 });
+    const opened = await p.getByLabel("Campaign name").inputValue(); if (opened !== c.name) throw new Error(`pressed ${c.name}, and ${opened} opened`); return p; };
+  const open = async (ctx, c) => edit(await list(ctx, c), c);
+  const subject = (p, v) => T(p, "email-subject").fill(v), press = (p, id) => T(p, id).click({ timeout: 20000 });
+  const NEWER = /isn't saved|already gone out/;
+  // The box, or "" when the press went through without one.
+  const box = async p => { const m = p.locator(".modal-sheet-inner", { hasText: NEWER }).last(); return m.waitFor({ timeout: 30000 }).then(async () => (await m.innerText()).replace(/\s+/g, " "), () => ""); };
+  const closed = p => T(p, "campaign-builder").waitFor({ state: "detached", timeout: 15000 }).then(() => true, () => false);
+  const pickGroup = async p => { await press(p, "segment-mode-audience"); await T(p, "segment-group").locator(`option[value="${gid}"]`).waitFor({ state: "attached" }); await T(p, "segment-group").selectOption(gid); await p.locator('[data-testid="audience-line"][data-total="2"]').waitFor({ timeout: 15000 }); };
+  const donors = from => MAIL.slice(from).map(t => t.split("-")[0]).filter(t => /^(ada|bo|cy|di|eli|fay)$/.test(t)).sort().join(",");
+  const settled = c => waitFor(async () => (await q(`SELECT 1 FROM fin_audit_log WHERE entity_id=$1 AND created_at >= (SELECT updated_at FROM campaigns WHERE id=$1)`, [c.id])).length, { timeout: 15000 });
+  // Rows that don't touch each other's email run four at a time. A row that throws is a failure with its name. Their tabs
+  // are closed after them: a tab left open reads its lists again at every save here, and one browser has six connections.
+  const rows = async all => { for (let i = 0; i < all.length; i += 4) {
+    await Promise.all(all.slice(i, i + 4).map(([label, go]) => go(label).catch(e => ok(`§7 ${label}`, false, e.message.slice(0, 300)))));
+    for (const c of [wren, sams, kits]) for (const p of c.pages()) await p.close();
+  } };
+
+  let mailed = null;
+  const sentFrom = MAIL.length;
+  await rows([
+    ["one person, two tabs", async L => {
+      const c = await make("Tabs"), [o, n] = await Promise.all([open(wren, c), open(wren, c)]);
+      await pickGroup(n); await press(n, "campaign-save-draft"); await closed(n); await settled(c);
+      await subject(o, "Second subject"); await press(o, "campaign-save-draft"); const said = await box(o);
+      ok(`§7 ${L}: she is told she saved a newer one, when, and what changed`, /^You saved a newer version of this email .*You saved it at \d+:\d\d [AP]M\. It now goes to the group Board circle\. Your version isn't saved\. Keep it as a separate draft, or open the newer one without your changes\. Keep editing Open the newer one Save a copy$/.test(said.replace("✕ ", "")), said);
+      ok(`§7 ${L}: it is still for the group`, same(await row(c), { to: "group", subject: "First subject" }), await row(c));
+      if (said) await press(o, "confirm-no");
+      ok(`§7 ${L}: Keep editing leaves her words, and leaving still asks`, await T(o, "email-subject").inputValue().catch(() => "gone") === "Second subject"
+        && await T(o, "campaign-builder").getByRole("button", { name: "Back", exact: true }).first().click().then(() => o.locator(".modal-sheet-inner", { hasText: "Leave this campaign?" }).waitFor({ timeout: 8000 })).then(() => true, () => false));
+      mailed = c; }],
+    ["only who changed in the older tab", async L => {
+      const c = await make("Who only"), o = await open(wren, c); await put(c, { subject: "Newer subject", preheader: "Newer line" }); await settled(c);
+      await pickGroup(o); await press(o, "campaign-save-draft"); const said = await box(o);
+      ok(`§7 ${L}: the newer subject stays, and she is told whose it is`, same(await row(c), { subject: "Newer subject", to: "all" }) && /^Sam Ortiz changed this email while you had it open .*Sam saved it at .* The subject and preview line changed\. Your/.test(said), said); }],
+    ["the words changed, the older tab renames", async L => {
+      const c = await make("Words"), o = await open(wren, c); await put(c, { emailBlocks: may });
+      await o.getByLabel("Campaign name").fill("Words again"); await press(o, "campaign-save-draft"); const said = await box(o);
+      ok(`§7 ${L}: the newer words stay`, same(await row(c), { may: true, name: "Words" }) && /M\. The words changed\. Your|open ✕ The words changed\. Your/.test(said), said); }],
+    ["scheduled, and the older tab presses Save draft", async L => {
+      const c = await make("Later"), o = await open(wren, c); await put(c, { status: "scheduled", scheduledAt: AT });
+      await subject(o, "Second subject"); await press(o, "campaign-save-draft"); const said = await box(o);
+      ok(`§7 ${L}: still scheduled`, same(await row(c), { status: "scheduled", time: true }) && /It is scheduled for January 5, 2031 at \d+:\d\d [AP]M\. Your/.test(said), { said, row: await row(c) }); }],
+    ["two people, both press Schedule", async L => {
+      const c = await make("Both"), o = await open(wren, c); await put(c, { segment: GROUP, status: "scheduled", scheduledAt: AT });
+      await T(o, "campaign-schedule-at").fill(AT); await press(o, "campaign-schedule"); await press(o, "confirm-yes"); const said = await box(o);
+      ok(`§7 ${L}: still for the group`, same(await row(c), { to: "group", status: "scheduled" }) && /It now goes to the group Board circle\. It is scheduled for/.test(said), said); }],
+    ["staff ask for approval over an admin's schedule", async L => {
+      const c = await make("Staff"), o = await open(kits, c); await put(c, { segment: GROUP, status: "scheduled", scheduledAt: AT });
+      await subject(o, "Staff subject"); await press(o, "campaign-request-approval"); const said = await box(o);
+      ok(`§7 ${L}: still scheduled, for the group, and nothing is asked`, same(await row(c), { to: "group", status: "scheduled", time: true, subject: "First subject" }) && !!said, { said, row: await row(c) }); }],
+    ["Send me a test", async L => {
+      const c = await make("Test"), o = await open(sams, c), from = MAIL.length; await put(c, { segment: GROUP }, tok);
+      await press(o, "send-me-a-test"); const said = await box(o); await o.waitForTimeout(800);
+      ok(`§7 ${L}: no test goes, and it is still for the group`, (await row(c)).to === "group" && !!said && !MAIL.slice(from).some(t => t.startsWith("sam-")) && !(await T(o, "test-result").isVisible()), said); }],
+    ["Send", async L => {
+      const c = await make("Press"), o = await open(wren, c); await put(c, { segment: GROUP });
+      await press(o, "campaign-send"); const said = await box(o);
+      ok(`§7 ${L}: it asks about the newer one, never "Send this to"`, same(await row(c), { to: "group", status: "draft" }) && !!said && !/Send this to/.test(said), { said, row: await row(c) }); }],
+    ["only the list was open", async L => {
+      const c = await make("List"), o = await list(wren, c); await put(c, { subject: "Sam's subject", segment: GROUP }); await edit(o, c);
+      const shows = await T(o, "email-subject").inputValue(); await o.getByLabel("Campaign name").fill("List again"); await press(o, "campaign-save-draft"); await closed(o);
+      ok(`§7 ${L}: it opens as it is saved now, and her save keeps it`, shows === "Sam's subject" && same(await row(c), { subject: "Sam's subject", to: "group", name: "List again" }), { shows, row: await row(c) }); }],
+    ["it can't be read", async L => {
+      const c = await make("Unread"), o = await list(wren, c); await o.route(`**/campaigns/${c.id}`, r => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"no"}' }));
+      await pressEdit(o, c); await waitFor(async () => o.alerts.length, { timeout: 8000 }).catch(() => {});
+      ok(`§7 ${L}: she is told, and the old one doesn't open`, /couldn't read this email/.test(o.alerts.join()) && !(await T(o, "campaign-builder").isVisible()), o.alerts); }],
+    ["deleted", async L => {
+      const c = await make("Deleted"), o = await open(wren, c); await api("DELETE", `/campaigns/${c.id}`, sam); await subject(o, "Kept"); await press(o, "campaign-save-draft"); const said = await box(o);
+      ok(`§7 ${L}: she is told`, /^This email was deleted while you had it open .*Your version isn't saved\. You can keep it as a new draft\. Keep editing Save as a draft$/.test(said), said);
+      if (said) await press(o, "confirm-yes"); await closed(o); const [k] = await q(`SELECT id FROM campaigns WHERE org_id=$1 AND name='Copy of Deleted'`, [ORG]);
+      ok(`§7 ${L}: her words are kept as a draft`, !!k && same(await row(k), { subject: "Kept", status: "draft" })); }],
+    ["gone out", async L => {
+      // It was scheduled, and its time came: the time on her screen has gone too.
+      const c = await make("Gone", { status: "scheduled", scheduledAt: AT }), o = await open(wren, c); await q(`UPDATE campaigns SET status='sent', sent_at=NOW() WHERE id=$1`, [c.id]);
+      await T(o, "campaign-schedule-at").evaluate(e => { e.removeAttribute("min"); }); await T(o, "campaign-schedule-at").fill("2020-01-05T09:00"); await subject(o, "Kept"); await press(o, "campaign-save-draft"); const said = await box(o);
+      ok(`§7 ${L}: she is told`, /^This email has already gone out .*People were sent the saved version, not the one on your screen\. You can keep yours as a new draft\. Keep editing Save as a draft$/.test(said), said);
+      if (said) await press(o, "confirm-yes"); await closed(o); const [k] = await q(`SELECT id FROM campaigns WHERE org_id=$1 AND name='Copy of Gone'`, [ORG]);
+      ok(`§7 ${L}: kept as a draft, without the time that has gone`, !!k && same(await row(k), { subject: "Kept", status: "draft", time: false }), o.alerts); }],
+    ["Save a copy, after pressing Schedule", async L => {
+      const c = await make("Copy"), o = await open(wren, c); await put(c, { segment: GROUP });
+      await subject(o, "Mine"); await T(o, "campaign-schedule-at").fill(AT); await press(o, "campaign-schedule"); await press(o, "confirm-yes"); const said = await box(o);
+      await o.route("**/campaigns", r => (r.request().method() === "POST" ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"no","message":"It could not be saved just now."}' }) : r.continue()));
+      if (said) await press(o, "confirm-yes"); await waitFor(async () => o.alerts.length, { timeout: 8000 }).catch(() => {});
+      ok(`§7 ${L}: if the copy can't be saved she is told why, and the editor is as it was`, o.alerts.length === 1 && await T(o, "email-subject").inputValue().catch(() => "") === "Mine", o.alerts);
+      await o.unroute("**/campaigns"); await press(o, "campaign-save-draft"); if (await box(o)) await press(o, "confirm-yes");
+      const toast = await o.getByText("Saved yours as Copy of Copy. It is a draft.").waitFor({ timeout: 10000 }).then(() => true, () => false); await closed(o);
+      const [k] = await q(`SELECT id FROM campaigns WHERE org_id=$1 AND name='Copy of Copy'`, [ORG]);
+      ok(`§7 ${L}: the copy is hers, whole, and a draft`, toast && !!k && same(await row(k), { subject: "Mine", to: "all", status: "draft", time: true }), k && await row(k));
+      ok(`§7 ${L}: the newer one is as it was`, same(await row(c), { subject: "First subject", to: "group" }));
+      await o.getByRole("button", { name: "Undo" }).first().click(); await waitFor(async () => !(await q(`SELECT 1 FROM campaigns WHERE org_id=$1 AND name='Copy of Copy'`, [ORG])).length, { timeout: 8000 }).catch(() => {});
+      ok(`§7 ${L}: Undo takes the copy away`, !(await q(`SELECT 1 FROM campaigns WHERE org_id=$1 AND name='Copy of Copy'`, [ORG])).length); }],
+    ["Open the newer one", async L => {
+      const c = await make("Open"), o = await open(wren, c); await put(c, { segment: GROUP, subject: "Newer" });
+      await subject(o, "Mine"); await press(o, "campaign-save-draft"); if (await box(o)) await press(o, "confirm-alt");
+      await o.locator('[data-testid="audience-line"][data-total="2"]').waitFor({ timeout: 15000 }).catch(() => {}); const shows = await T(o, "email-subject").inputValue().catch(() => "");
+      await subject(o, "Agreed"); await press(o, "campaign-save-draft"); const went = await closed(o);
+      ok(`§7 ${L}: it shows the newer one, and her next save works`, shows === "Newer" && went && same(await row(c), { subject: "Agreed", to: "group" }), { shows, went }); }],
+    ["a draft from her template", async L => {
+      const p = await wren.newPage(); await p.goto(`${b.APP}/app/communications?audience=${gid}`, { waitUntil: "domcontentloaded" });
+      const made = p.waitForResponse(r => /from-template/.test(r.url())); await press(p, "my-template-" + tpl.id); const c = await (await made).json(); await T(p, "audience-count").waitFor({ timeout: 30000 });
+      await api("PUT", `/campaigns/${c.id}`, sam, email(c.name, { subject: "Sam's", segment: GROUP })); await subject(p, "Mine"); await press(p, "campaign-save-draft"); const said = await box(p);
+      ok(`§7 ${L}: its first save is asked about too`, !!said && (await row(c)).subject === "Sam's", said); }],
+    ["the words changed while the Send box is open", async L => {
+      const c = await make("Under", { segment: { mode: "manual", donorIds: [D("eli")] } }), o = await open(wren, c); await press(o, "campaign-send"); await o.locator(".modal-sheet-inner", { hasText: "Send this to" }).waitFor({ timeout: 20000 });
+      await put(c, { subject: "Changed", segment: { mode: "manual", donorIds: [D("eli")] } }); await press(o, "confirm-yes"); const said = await box(o); await o.waitForTimeout(800);
+      ok(`§7 ${L}: nothing goes, and she is told`, /The subject changed\./.test(said) && (await row(c)).status === "draft" && !MAIL.slice(sentFrom).some(t => t.startsWith("eli-")), said); }],
+    ["her own test, then her own saves", async L => {
+      const c = await make("Own"), o = await open(wren, c); await subject(o, "One"); await press(o, "send-me-a-test"); await subject(o, "Two"); await press(o, "campaign-save-draft"); const went = await closed(o);
+      await edit(o, c); await subject(o, "Three"); await press(o, "campaign-save-draft");
+      ok(`§7 ${L}: nothing asks, even with the test still going`, went && await closed(o) && (await row(c)).subject === "Three", await row(c)); }],
+  ]);
+  { const from = MAIL.length; await api("POST", `/campaigns/${mailed.id}/send`, tok, {});
+    await waitFor(async () => (await row(mailed)).status === "sent", { timeout: 20000 }).catch(() => {});
+    ok("§7 one person, two tabs: sent, 2 people are emailed and not 5", donors(from) === "ada,bo", donors(from)); }
+  for (const c of [wren, sams, kits]) await c.close();
+};

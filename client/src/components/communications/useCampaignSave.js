@@ -1,0 +1,67 @@
+// communications/useCampaignSave.js · FIX-164. THE ONE SAVE OF A CAMPAIGN'S EMAIL.
+//
+// Save draft, Schedule, Send, Ask an admin to approve and Send me a test all save here. Each names the version it started
+// from. When a newer one is saved, nothing is written, she is told (changedElsewhere.js), and the save answers null, so
+// none of the five carries on.
+import { useRef, useState } from "react";
+import { apiFetch } from "../../api";
+import { errorMessage } from "../../lib/domainError";
+import { offerUndo } from "../EditHistory";
+import { isElsewhere, askElsewhere } from "./changedElsewhere";
+
+export function useCampaignSave({ onNewer, onCopied, say }) {
+  // `open` is one opening of the editor and the campaign as it was last read or saved there. A late answer belongs to the
+  // opening that asked, never to the email she has gone on to.
+  const open = useRef({ row: null, last: Promise.resolve() });
+  const [editingId, setEditingId] = useState(null);
+
+  // The campaign the editor is opening on. One without an id is a new email.
+  const opens = campaign => {
+    const row = campaign && campaign.id ? campaign : null;
+    open.current = { row, last: Promise.resolve() };
+    setEditingId(row ? row.id : null);
+  };
+
+  // Saves wait for each other: a second press starts from what the first one saved. Resolves the campaign as saved, or
+  // null when she was told a newer one is there. Any other refusal is thrown, as before.
+  const save = async (payload, copyTime) => {
+    const mine = open.current;
+    const write = async () => {
+      const row = mine.row;
+      const r = await apiFetch(row ? `/campaigns/${row.id}` : "/campaigns", { method: row ? "PUT" : "POST", body: JSON.stringify({ ...payload, version: row ? row.version : undefined }) });
+      mine.row = r;
+      if (open.current === mine) setEditingId(r.id);
+      return r;
+    };
+    const going = mine.last.then(write);
+    mine.last = going.catch(() => {});
+    try { return await going; }
+    catch (e) { if (!isElsewhere(e)) throw e; await elsewhere(e, payload, copyTime); return null; }
+  };
+
+  const elsewhere = async (e, payload, copyTime) => {
+    const go = await askElsewhere(e);
+    if (go === "newer") onNewer(e.campaign);
+    if (go !== "copy") return;
+    // Hers, whole and always a draft, whichever button she pressed. A time that has gone since is left out: the email
+    // that went may be the very one she had scheduled.
+    const copy = { ...payload, status: "draft", name: "Copy of " + payload.name };
+    const make = scheduledAt => apiFetch("/campaigns", { method: "POST", body: JSON.stringify({ ...copy, scheduledAt }) });
+    try {
+      const c = await make(copyTime || undefined).catch(x => { if (x.error === "schedule_in_past") return make(undefined); throw x; });
+      offerUndo({ message: `Saved yours as ${c.name}. It is a draft.`, undoAction: () => apiFetch(`/campaigns/${c.id}`, { method: "DELETE" }) }, "campaign");
+      onCopied();
+    } catch (x) { say(errorMessage(x)); }
+  };
+
+  const version = () => (open.current.row ? open.current.row.version : undefined);
+  return { editingId, opens, save, elsewhere, version };
+}
+
+// An email opens as it is saved now: a list can be a minute behind what somebody else saved. `read(signal)` is the screen's
+// own read, and with a signal api.js asks the server and never hands over an answer it already had. Resolves the campaign,
+// or null when it couldn't be read, and then nothing opens.
+export async function readToOpen(read, say) {
+  try { return await read(AbortSignal.timeout(30000)); }
+  catch (e) { say(e && e.status === 404 ? "This email was deleted, so there is nothing to open." : "Steward couldn't read this email, so it didn't open it. Try again in a moment."); return null; }
+}
