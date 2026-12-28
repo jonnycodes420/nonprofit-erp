@@ -290,6 +290,10 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   worked out again. An older answer never replaces a newer one for the same day. A gift column Drift starts to read goes in
   one of the three lists in `2026-12-20-speed6.js`, or a change to it alone is missed. `shared/numbers/driftKeptSql.js`. Whatever writes `donor_gift_summary` for a whole org
   makes its kept answers unusable, so it asks for `refreshOrgDrift` as the nightly check does.
+  FIX-147: the save skips a row somebody else holds and never waits for an import, which Postgres used to end over it
+  ("deadlock detected"). Safe because an answer is judged when it is read: a skipped row is gone when the import ends or still
+  can't be used, so the next look works that person out again. Writing over rows and making new ones stay two statements, never
+  one and never in a transaction, and nothing is saved from inside a longer transaction.
 - **`shared/driftWords.js` is the one place drift is COUNTED and NAMED.** Home, the donor directory and the
   see-all list read it, which is what keeps their counts and their words together. Two rules ride on it: the
   headline dollars sum HIGH confidence only, because a number that includes guesses is not a number a director

@@ -1,8 +1,6 @@
 {
   "git": {
-    "deploymentEnabled": {
-      "main": false
-    }
+    "deploymentEnabled": false
   },
   "framework": "vite",
   "buildCommand": "npm --prefix client install && npm --prefix client run build",

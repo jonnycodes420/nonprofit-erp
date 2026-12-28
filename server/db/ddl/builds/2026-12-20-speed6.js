@@ -13,7 +13,7 @@
 // ONE WRITER. steward_gift_summary_refresh() recomputes a set of people from their gifts. It is called by three
 // statement triggers on gifts (insert, update, delete), so every door that writes a gift (recordGift, the two old-gift
 // import routes, sample data, the webhook branch, edit, refund, void, delete, undo, merge, erasure, and any fixture)
-// changes the summary inside its own transaction, and none can skip it. The rows are locked in one order and then
+// changes the summary inside its own transaction, and none can skip it. The rows are made or locked, in one order, and then
 // recomputed in a statement of their own, so a writer waiting on another sees that one's committed gifts.
 //
 // The SQL is built from the rules' own text (shared/numbers/money.js, countsInTotals.js, giftCheck.js, creditTypes.js),
@@ -64,10 +64,9 @@ async function run(pool) {
     BEGIN
       INSERT INTO donor_gift_summary (org_id, donor_id)
         SELECT k.o, k.d FROM (${KEYS("p_org", "p_donor")}) k ORDER BY k.o, k.d
-        ON CONFLICT (org_id, donor_id) DO NOTHING;
-      PERFORM 1 FROM donor_gift_summary s
-        WHERE (s.org_id, s.donor_id) IN (SELECT u.o, u.d FROM unnest(p_org, p_donor) AS u(o, d))
-        ORDER BY s.org_id, s.donor_id FOR UPDATE;
+        -- FIX-147: makes the row, or locks the one already there without writing it. Made and then locked in two steps, a row
+        -- another save deleted in between (the person's only gift removed as this one is added) was gone, and nobody made it again.
+        ON CONFLICT (org_id, donor_id) DO UPDATE SET touched = donor_gift_summary.touched WHERE false;
       WITH k AS (${KEYS("p_org", "p_donor")}), a AS (${AGGREGATE})
       UPDATE donor_gift_summary s
          SET touched = pg_current_xact_id(), as_of = a.as_of, money = a.money, gift_count = a.gift_count, money_next = a.money_next, kept_last = a.kept_last, kept_next = a.kept_next, updated_at = NOW()
