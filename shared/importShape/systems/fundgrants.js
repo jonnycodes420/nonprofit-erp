@@ -52,11 +52,18 @@ function rows(t, { answers = {}, readName }) {
   return { ...t, body, unused, ...(ask ? { header: [...t.header, ASKED], used: [...t.used, true] } : {}), question, noName: ask && !said ? "waiting for your answer: which organization sent these grants" : null };
 }
 
-// "Ann Lee, Bo Reed" is two people; "Lee, Ann" and "Van Dyke, Ann Marie" are one, last name first.
+// "Ann Lee, Bo Reed" is two people and "Ann Lee, Bo Reed and Cy Poe" three; "Lee, Ann" and "Van Dyke, Ann Marie" are one, last name first.
 const LAST_FIRST = /^(van|von|de|del|della|di|da|la|le|st\.?|mc|mac|el|al|ten|ter)\s/i;
 function apart(x) {
-  const l = x.split(/\s*,\s*/).filter(Boolean);
-  return l.length > 1 && !LAST_FIRST.test(l[0]) && l.every(p => /\S\s+\S/.test(p) && !/&|\band\b/i.test(p)) ? l : [x];
+  const l = x.split(/\s*,\s*/).map(p => p.replace(/^(and|&)\s+/i, "")).filter(Boolean), full = p => /\S\s+\S/.test(p);
+  if (l.length < 2 || LAST_FIRST.test(l[0])) return [x];
+  const out = [];
+  for (const p of l) {
+    const two = p.split(/\s*&\s*|\s+and\s+/i);
+    if (!two.every((n, i) => full(n) || (i === 0 && two.length === 2 && full(two[1])))) return [x];   // "Lee, Ann" and "Lee, Ann and Bo" are last name first
+    if (two.every(full)) out.push(...two); else out.push(p);   // "Bo and Cy Poe" stay a couple
+  }
+  return out;
 }
 const bare = v => s(v).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 // The sponsor recommending its own grant has no credit beside the gift.

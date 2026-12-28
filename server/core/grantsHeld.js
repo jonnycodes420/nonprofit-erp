@@ -12,7 +12,7 @@ const PREFIX = /^grant:[^:]*:/;
 async function otherSponsor(query, orgId, gifts) {
   const out = new Map(), mine = gifts.filter(g => g.fileGiftId && g.date && PREFIX.test(String(g.externalId)));
   if (!mine.length) return out;
-  const held = await query(`SELECT g.id, g.donor_id, g.external_id, g.amount::text AS amount, g.date::text AS date, d.name AS sponsor
+  const held = await query(`SELECT g.id, g.donor_id, g.external_id, g.amount::text AS amount, g.date::text AS date, d.name AS sponsor, d.deleted_at IS NOT NULL AS sponsor_gone
                               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.erased_at IS NULL
                              WHERE g.org_id=? AND g.refund_of IS NULL AND g.external_id LIKE 'grant:%' AND regexp_replace(g.external_id, '^grant:[^:]*:', '') = ANY(?::text[])`,
     [orgId, [...new Set(mine.map(g => String(g.fileGiftId)))]]);

@@ -139,9 +139,17 @@ async function fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, sna
     say("a grant the sponsor recommended itself is still its gift", (await self.gifts()) === "Alpha Gift Fund 50000 | Alpha Gift Fund 5000 | Alpha Gift Fund 4000", await self.gifts());
     say("two full names with a comma are two people, and a last name first is one", (await softOf(self.id)).map(x => `${x.name} ${x.cents}`).join() === "Ann Lee 5000,Bo Reed 5000,Cy Poe 4000", await softOf(self.id));
 
+    const named = await (await org("three")).see(grants + "1,2026-08-01,500,Alpha Gift Fund,F1,\"Ann Lee, Bo Reed and Cy Poe\"\n2,2026-08-02,50,Alpha Gift Fund,F1,\"Dee Fox, Eli Gray, and Flo Hart\"\n");
+    say("three recommenders in one cell are three people", (named.people || []).map(p => p.name).sort().join() === "Alpha Gift Fund,Ann Lee,Bo Reed,Cy Poe,Dee Fox,Eli Gray,Flo Hart", (named.people || []).map(p => p.name));
+    const tot = await org("total"), t1 = { company: "Total Wares" };
+    const tf = await tot.put(top + row("EXPTX41", "2026-08-03", "Ann", "Lee", 60, 60, t1) + row("EXPTX42", "2026-08-04", "Bo", "Reed", 25, 10, t1) + row("EXPTX43", "2026-08-05", "Cy", "Poe", 0, 95, t1) + "Totals,,,,,,,,85,165,0\nTotal Donations (Gross),250.00\n");
+    say("a company whose name starts with Total keeps its matches, and the report's own total line is still not a gift", (await tot.gifts()) === "Ann Lee 6000 | Total Wares 6000 | Bo Reed 2500 | Total Wares 1000 | Total Wares 9500" && /File \$250 = imported \$250 \+ set aside \$0/.test(tf.foot.dollarsSentence), [await tot.gifts(), tf.foot.dollarsSentence]);
+    const tg = await (await org("totalfund")).see(grants + "1,2026-08-01,50,Total Giving Fund,F1,Ann Lee\n2,2026-08-02,50,Total Giving Fund,F1,Bo Reed\nTotal,,100,,,\n");
+    say("...and so does a sponsor", (tg.gifts || []).map(g => `${g.who} ${g.cents}`).join() === "Total Giving Fund 5000,Total Giving Fund 5000" && tg.counts.giftCents === 10000, { g: tg.gifts, a: tg.aside });
+
     const spon = await org("sponsor"), sf = "Grant ID,Grant Date,Grant Amount,Fund Name,Recommended By\nGR-1,2026-08-04,1500,Lark,Ann Lee\n";
     await spon.put(sf, { grantSponsor: "Exp Gift Fund" }); await spon.put(sf + "GR-3,2026-10-04,20,Lark,Ann Lee\n", { grantSponsor: "Exp Gift Fund, Inc." });
-    say("the same grant under the sponsor's name typed another way is already here", /^Exp Gift Fund 150000 \| Exp Gift Fund(, Inc\.)? 2000$/.test(await spon.gifts()), [await spon.gifts(), await peopleOf(spon.id)]);
+    say("the same grant under the sponsor's name typed another way is already here", (await spon.gifts()) === "Exp Gift Fund 150000 | Exp Gift Fund 2000" && (await peopleOf(spon.id)).join() === "Ann Lee,Exp Gift Fund", [await spon.gifts(), await peopleOf(spon.id)]);
     const s3 = await spon.put(sf + "GR-2,2026-09-04,100,Lark,Ann Lee\n", { grantSponsor: "Northmoor Trust" });
     say("...and under another name altogether it is set aside, with its money", (await spon.gifts()) === `Exp Gift Fund 150000 | Northmoor Trust 10000 | ${(await giftsOf(spon.id)).at(-1).name} 2000` && /imported \$100 \+ set aside \$1,500/.test(s3.foot.dollarsSentence), [await spon.gifts(), s3.foot.dollarsSentence]);
 

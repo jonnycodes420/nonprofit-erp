@@ -38,7 +38,7 @@ function moveAside(u, rows, why) {
   for (const g of rows) { const a = { sheet: g.sheet, line: g.line, ...(g.part ? { part: g.part } : {}), who: g.who, cents: g.cents, ...why(g) }; u.aside.push(a); (L.setAside || (L.setAside = [])).push(a); }
 }
 
-async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZone = null }) {
+async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answers = {}, timeZone = null }) {
   const out = { changed: [], alreadyHere: 0, twinsHeld: 0, refundsMatched: 0 };
   const gifts = u.gifts.filter(g => g.kind === "gift");
   // ── 1. gift IDs the org already holds
@@ -62,7 +62,7 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZo
     // a payment Steward took itself is kept up to date by Stripe: a refund there lowers the gift, so its amount isn't compared
     if (h.stripe_payment_id) { g.alreadyHere = true; out.alreadyHere++; continue; }
     if (h.sponsor) {   // FIX-112: this very grant, from the sponsor's name as it was typed before
-      if (sameSponsor(h.sponsor, g.who)) { g.alreadyHere = true; out.alreadyHere++; } else changed.push({ g, h, was: g.cents, samePerson: false, sentence: `${g.fileGiftId} is already here from ${h.sponsor}, and the file now says ${g.who}` });
+      if (sameSponsor(h.sponsor, g.who)) { g.alreadyHere = true; out.alreadyHere++; sameRecord(matches, g.personKey, h); } else changed.push({ g, h, was: g.cents, samePerson: false, sentence: `${g.fileGiftId} is already here from ${h.sponsor}, and the file now says ${g.who}` });
       continue;
     }
     const live = h.giving_source_id || String(h.external_id || "") !== String(g.externalId) && String(h.external_id || "") !== String(g.fileGiftId);   // one payment ID: the day can differ by the time zone
@@ -192,6 +192,14 @@ async function refundsOfHeld(query, orgId, u, heldBy) {
     r.rowId += `:${-r.cents}`;   // its own row: an earlier file may have written the first part under the same line
     r.cents = -more; r.refundOfGiftId = h.id; r.full = (back.get(h.id) || 0) + more === toCents(h.amount);
   }
+}
+
+// FIX-112: the sponsor in the file is the one Steward has, typed another way: matched, never a second organization.
+// What she chose herself stands, and a record in the Trash is not matched.
+function sameRecord(matches, key, h) {
+  const m = matches && matches.get(key);
+  if (!m || m.members.length !== 1 || m.members[0].status !== "new" || m.members[0].by === "you" || h.sponsor_gone) return;
+  m.members[0] = { ...m.members[0], status: "matched", id: h.donor_id, by: "the same grant" };
 }
 
 // FIX-112: a gift that isn't coming in (set aside, or its person is in the Trash) takes its refund with it. One said on the

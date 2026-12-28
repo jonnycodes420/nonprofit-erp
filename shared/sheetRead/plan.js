@@ -429,7 +429,9 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       // FIX-71: nothing on the row but a name and money, when every row above it (two with dates, or three) says more
       const plain = new Set([...nameCols.filter(c => c.role !== "email"), ...moneyCols].map(c => c.index)), more = cells.some((c, i) => !plain.has(i) && !isBlank(c));
       const loneAfterFull = !more && t.readCount >= (dateCol ? 2 : 3) && t.saysMore === t.readCount;
-      if (readTotalRow({ t, b, cells, moneyHere, amtCol, nameText: nameText || idNames, loneAfterFull, sums: { table: tableSums, since: sinceSubtotal }, totals, checks: totalChecks, answers, cellOf, moneyOf, cents, fmt$ })) continue;
+      // FIX-112: a line a report's own reader made, or one with the report's ID, day and giver, is a gift whatever its company is called ("Total Wares")
+      const ownLine = b.part || b.match || (t.shape && t.shape.rows && nameText && s(get(b, "giftId")) && !isTotalLabel(s(get(b, "giftId"))) && !isBlank(get(b, "date")));
+      if (!ownLine && readTotalRow({ t, b, cells, moneyHere, amtCol, nameText: nameText || idNames, loneAfterFull, sums: { table: tableSums, since: sinceSubtotal }, totals, checks: totalChecks, answers, cellOf, moneyOf, cents, fmt$ })) continue;
       if (!b.part) { t.readCount++; if (more) t.saysMore++; }
       if (!moneyHere.length && GR.isTotalPersonRow({ nameText, contact: ["email", "phone", "address"].map(r => get(b, r)) })) {   // IMPORT-13
         aside.push({ sheet: t.sheet, line: b.line, reason: `a total line ("${nameText.slice(0, 40)}"), not a person`, totalLine: true, cells: filled.slice(0, 6), cents: null }); continue; }
