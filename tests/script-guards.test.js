@@ -490,6 +490,8 @@ const PROD_READONLY = [
   // FIX-135: which campaigns are set to go that no admin may have said yes to. SELECT only, on a read-only session.
   "fix135-scheduled-without-admin-readonly",
   "fix85-suggestions-readonly",
+  // FIX-167: counts, by org, people sent a sequence email twice or from another track; READ ONLY session, no --apply.
+  "fix167-sequence-doubles-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
   "fix93-gifts-in-trash-readonly",
   // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
@@ -618,6 +620,9 @@ const PROD_READONLY = [
   // none of shared/numbers/countsInTotals.js. No server, no database, no network, no writes.
   "countsRule",
   "rawAmountInput",
+  // FIX-139 — arch-check's gift-gate module: a pure SOURCE scan of server/ and routes/ for a door that asks "is this gift
+  // already here?" outside the gate. No server, no database, no network, no writes.
+  "giftGateRule",
   // GATE-1 — every sentence in docs/INVARIANTS.md has a guard, and every fixed fleet ID has its test.
   // Reads docs/ and tests/ only. No server, no database, no network, no writes. Exit 1 on a finding.
   "invariants-check",
