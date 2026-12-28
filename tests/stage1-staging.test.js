@@ -22,6 +22,10 @@
 //   §13 FIX-84 item 12: the walk's clean-up removing an org off staging, or any
 //       org but its own run's archived made org (the env guard dropped, or the
 //       made org read from the caller)                           → the org is gone
+//   §14 FIX-158: a ship, a staging deploy, a hotfix or a roll back that leaves the
+//       website newer than the server, moves the server before Vercel has taken the
+//       website, or lets the AI smoke hold the website back (tests/lib/fix158Checks.js
+//       says each)                                               → where the three end up
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -52,12 +56,13 @@ function jobIf(yml, job) {
   return m ? { cond: m[1].replace(/\s*\n\s*/g, " ").trim(), block } : { cond: null, block };
 }
 // Evaluate a job condition for one push to main with a green battery.
-function runs(cond, { staging, lane, vercel = "true" }) {
+function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
   if (cond == null) return true;
   const js = cond
     .replace(/always\(\)/g, "true")
     .replace(/github\.event_name == 'push'/g, "true").replace(/github\.ref == 'refs\/heads\/main'/g, "true")
     .replace(/needs\.combine\.result == 'success'/g, "true").replace(/needs\.tree-check\.outputs\.skip == 'true'/g, "false")
+    .replace(/needs\.deploy-railway\.outputs\.live/g, JSON.stringify(live))   // FIX-158: the server is live on this commit
     .replace(/needs\.deploy-staging\.result == 'success'/g, "true").replace(/needs\.deploy-staging\.outputs\.deployed == 'true'/g, "true")
     .replace(/vars\.STAGING_ENABLED/g, JSON.stringify(staging)).replace(/needs\.lane\.outputs\.lane/g, JSON.stringify(lane))
     .replace(/vars\.VERCEL_DEPLOY_ENABLED/g, JSON.stringify(vercel))
@@ -127,6 +132,39 @@ function runs(cond, { staging, lane, vercel = "true" }) {
   }
   ok("Roll back is on with a known previous commit, off while a ship runs", decide(base).canRollback === true && decide({ ...base, ship: { status: "queued" } }).canRollback === false);
 
+  console.log("\n§3a · FIX-158: prod's parts don't match, and Ship can finish the job");
+  {
+    const on = { ...base, prodSha: SHA_B, pending: { ahead: 0 }, previous: SHA_A, ship: { status: "completed", conclusion: "failure", title: "Ship bbbbbbb (pressed by J)" } };
+    const back = { ...on.ship, title: "Roll back to aaaaaaa (pressed by J)" };
+    const note = (name, change, may, title, words) => { const d = decide({ ...on, ...change });
+      ok(`${name}: Ship is ${may ? "on" : "off"}, and it says so`, d.canShip === may && (title ? d.split && d.split.title === title && d.split.says === words : d.split === null), d); return d; };
+    const APART = "The server and the website don't match", moved = { staging: { ...green, web: SHA_C, worker: SHA_C, frontend: SHA_C }, pending: { ahead: 1 } };
+    const f = note("the website behind", { prod: { worker: SHA_B, site: SHA_A } }, true, APART, "The server is on bbbbbbb, and the website is still on aaaaaaa. Press Ship to customers to finish, or Roll back.");
+    ok("…and the press is a finish, not a new ship", f.finish === true && decide(base).finish === false);
+    note("the worker and the website behind", { prod: { worker: SHA_A, site: SHA_A } }, true, "The last ship stopped partway", "The server is on bbbbbbb. The background worker and the website are still on aaaaaaa. Press Ship to customers to finish, or Roll back.");
+    note("the worker alone behind: only it is named", { prod: { worker: SHA_A, site: SHA_B } }, true, "The last ship stopped partway", "The server is on bbbbbbb. The background worker is still on aaaaaaa. Press Ship to customers to finish, or Roll back.");
+    note("staging has moved on and is being walked", { ...moved, walk: { state: "pending" }, prod: { worker: SHA_B, site: SHA_A } }, false, APART, "The server is on bbbbbbb, and the website is still on aaaaaaa. The next ship puts both on the same version. Roll back works now.");
+    note("a roll back that stopped partway", { ship: back, prod: { worker: SHA_B, site: SHA_A } }, true, "The last roll back stopped partway", "The website is back on aaaaaaa, and the server is still on bbbbbbb. Press Roll back to finish, or Ship to customers to put bbbbbbb back.");
+    note("a roll back whose worker stayed: it doesn't offer Roll back, which would undo it", { ship: { ...back, title: "Roll back to bbbbbbb" }, ...moved, prod: { worker: SHA_A, site: SHA_B } }, true, "The last roll back stopped partway", "The server is on bbbbbbb. The background worker is still on aaaaaaa. The next ship puts them all on the same version.");
+    // The run's title says where the roll back was going. Here the server is there and the website never moved.
+    const escaped = { ship: { ...back, conclusion: "success", title: "Roll back to bbbbbbb, server only (pressed by J)" }, staging: { ...green, web: SHA_A, worker: SHA_A, frontend: SHA_A }, pending: { ahead: 1 }, prod: { worker: SHA_B, site: SHA_A } };
+    const LEFT = "The server was rolled back to bbbbbbb, and the website is still on aaaaaaa. When Vercel is back, run the same roll back on GitHub with server_only off.";
+    note("after a server_only roll back: never Roll back, which is the server he just left", escaped, true, APART, LEFT);
+    note("…with the worker left too", { ...escaped, prod: { worker: SHA_A, site: SHA_A } }, true, "The last roll back stopped partway", "The server was rolled back to bbbbbbb. The background worker and the website are still on aaaaaaa. When Vercel is back, run the same roll back on GitHub with server_only off.");
+    note("…the same with staging moved on", { ...escaped, ...moved }, true, APART, LEFT);
+    note("…and after a later ship that Vercel refused", { ...escaped, ...moved, ship: { ...on.ship, title: "Ship ccccccc (pressed by J)" } }, true, APART, "The server is on bbbbbbb, and the website is still on aaaaaaa. The next ship puts both on the same version.");
+    note("undoing a roll back that stopped at the website: Ship finishes it, and Roll back isn't offered", { ship: { ...back, title: "Roll back to bbbbbbb (pressed by J)" }, prod: { worker: SHA_B, site: SHA_A } }, true, APART, "The server is on bbbbbbb, and the website is still on aaaaaaa. Press Ship to customers to finish.");
+    note("everything matches: the card of today", { prod: { worker: SHA_B, site: SHA_B } }, false, null);
+    note("neither can be read: not known, never different", { prod: { worker: null, site: null } }, false, null);
+    note("the website can't be read and the worker matches", { prod: { worker: SHA_B, site: "dev" } }, false, null);
+    note("a ship is running: they differ on purpose", { ship: { status: "in_progress", title: "Ship bbbbbbb" }, prod: { worker: SHA_A, site: SHA_A } }, false, null);
+    note("a hotfix is running: the same", { hotfix: true, prod: { worker: SHA_A, site: SHA_A } }, false, null);
+    ok("a red walk still holds the finish, and comes first", /walk on bbbbbbb failed/.test(decide({ ...on, walk: { state: "failure" }, prod: { worker: SHA_B, site: SHA_A } }).shipReason || ""));
+    ok("a running roll back is called a roll back", /A roll back is running/.test(decide({ ...on, ship: { status: "queued", title: "Roll back to aaaaaaa" } }).shipReason || ""));
+    const src = fs.readFileSync(path.join(ROOT, "server/admin/shipRoutes.js"), "utf8");
+    ok("the press reads the same card, so the server applies the same rule", /const card = await SHIP\.readCard\([^\n]*\n[\s\S]{0,400}mode === "ship" \? card\.canShip/.test(src));
+  }
+
   console.log("\n§3b · SHIP-2: shipping a commit the fleet hasn't walked, or failed, takes a typed reason");
   const FV = require("../server/admin/fleetVerdicts");
   const v = verdict => ({ verdict, counts: { pass: 3, partly: verdict === "PARTLY" ? 1 : 0, fail: verdict === "FAIL" ? 2 : 0 }, topFails: verdict === "FAIL" ? [{ id: "PLANT-1-F2", verdict: "FAIL", words: "the gift saved twice" }] : [] });
@@ -167,14 +205,20 @@ function runs(cond, { staging, lane, vercel = "true" }) {
   ok("STAGING_ENABLED true, hotfix lane: prod deploys too", hot.railway && hot.vercel && hot.staging, hot);
   const lost = at({ staging: "true", lane: "" });
   ok("STAGING_ENABLED true and the lane job died: prod does NOT deploy", !lost.railway && !lost.vercel, lost);
+  const down = { railway: runs(jr.cond, { staging: "true", lane: "hotfix", live: "" }), vercel: runs(jv.cond, { staging: "true", lane: "hotfix", live: "" }) };
+  ok("FIX-158: a hotfix's website never goes out unless its server is live", down.railway && !down.vercel && !runs(jv.cond, { staging: "", lane: "", live: "" }), down);
   for (const line of ["railway up --service nonprofit-erp --ci", "node scripts/ci/deploy-turnstile.js --job deploy-railway --live-health https://nonprofit-erp-production.up.railway.app/health",
     "Verify prod is healthy at this commit", "node scripts/ci/prod-ai-smoke.js"])
     ok(`deploy-railway still runs "${line.slice(0, 60)}"`, jr.block.includes(line));
-  ok("deploy-vercel still deploys prod with the same command", jv.block.includes(`npx vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN" --build-env BUILD_SHA="$GITHUB_SHA"`));
+  ok("deploy-railway builds the website before the server moves, and deploy-vercel shows that build and no other",
+    jr.block.indexOf(`site-release.js build --for hotfix --sha "$GITHUB_SHA"`) > 0 && jr.block.indexOf("site-release.js build") < jr.block.indexOf("railway up --service nonprofit-erp --ci")
+    && jv.block.includes(`site-release.js promote --for hotfix --site "$SITE" --sha "$GITHUB_SHA"`) && !/site-release\.js build/.test(jv.block));
   ok("the walk writes the staging/walk status Ship reads", jw.block.includes("context=staging/walk") && js.block.includes("context=staging/walk"));
   const ship = fs.readFileSync(path.join(ROOT, ".github", "workflows", "ship.yml"), "utf8");
   ok("ship.yml checks staging serves the commit and its walk passed before it deploys",
-    /\[ "\$web" = "\$SHIP_SHA" \]/.test(ship) && /select\(\.context=="staging\/walk"\)/.test(ship) && ship.indexOf("Check the commit may go out") < ship.indexOf("Deploy prod's web"));
+    /\[ "\$web" = "\$SHIP_SHA" \]/.test(ship) && /select\(\.context=="staging\/walk"\)/.test(ship) && ship.indexOf("Check the commit may go out") > 0
+      && ship.indexOf("Check the commit may go out") < ship.indexOf("site-release.js build") && ship.indexOf("site-release.js build") < ship.indexOf("railway up")
+      && ship.indexOf("Check the commit may go out") < ship.indexOf("site-release.js back") && ship.indexOf("site-release.js back") < ship.indexOf("railway up"));
 
   console.log("\n§6 · on staging every email lands in the capture sink, from any Resend client");
   const S = require("../server/shared/stagingEnv");
@@ -421,6 +465,16 @@ function runs(cond, { staging, lane, vercel = "true" }) {
     ok("§13 on staging the run's own archived made org goes, every row of it; the walk org and the other test org stay",
       lied.removed === true && await left(M) === 0 && await left(W) === 1 && await left(X) === 4, [lied, await left(M), await left(W), await left(X)]);
     await drop();
+  }
+
+  console.log("\n§14 · FIX-158: the server and the website move together, or not at all");
+  {
+    const files = [...fs.readdirSync(path.join(ROOT, ".github/workflows")).map(f => `.github/workflows/${f}`), ...["ci", "ops", "lib"].flatMap(d => fs.readdirSync(path.join(ROOT, "scripts", d)).map(f => `scripts/${d}/${f}`))].filter(f => /\.(yml|js|sh)$/.test(f));
+    const asks = files.filter(f => /npx[^\n]*vercel|\bvercel@|\bvercel (deploy|promote|rollback)\b/.test(fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").filter(l => !/^\s*(#|\/\/)/.test(l)).join("\n")));
+    ok("only site-release.js asks Vercel for anything", asks.length === 1 && asks[0] === "scripts/ci/site-release.js", asks);
+    const src = fs.readFileSync(path.join(ROOT, "scripts/ci/site-release.js"), "utf8"), deploys = src.match(/\["deploy",[^\n]*/g) || [];
+    ok("…with one pinned version, and no production build that would show itself", /const CLI = "vercel@\d+\.\d+\.\d+";/.test(src) && deploys.length === 1 && /"--prod", "--skip-domain"/.test(deploys[0]) && !/"--token"/.test(src), deploys);
+    await require("./lib/fix158Checks")(ok);
   }
 
   await reset();

@@ -12,8 +12,11 @@
 // they are. A note is never applied silently: it is always on the question, with its row.
 // The answer rides the commit as answers["personFlag:<flag>"] = "yes" | "no". IMPORT-13's answers.noteFlags
 // still reads: "list" leaves the notes alone, "apply" marks them.
-// Pure: the reader (sheetRead.js) calls personFlagQuestions once, before it counts.
+// FIX-144: deceased is asked of the rows that name this person and say they died (./sheetRead/deaths.js), and nothing else.
+// Pure: the reader (sheetRead.js) calls personFlagQuestions once, before it counts, and the server (server/imports/personMarks.js)
+// asks the deceased one again once it knows who is already in Steward: `only` that flag, `here(p)` the record they matched.
 import { noteFlagsOf } from "./importGiftRules.js";
+import { settleDeath } from "./sheetRead/deaths.js";
 
 export const PERSON_FLAGS = ["deceased", "doNotContact", "doNotMail", "doNotEmail"];
 const WORDS = { deceased: "deceased", doNotContact: "do not contact", doNotMail: "do not mail", doNotEmail: "do not email" };
@@ -22,15 +25,24 @@ const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one :
 export const flagQuestionId = f => `personFlag:${f}`;
 
 // Each person's flags by where they came from, then the questions; the answers are applied to p.comms.
-export function personFlagQuestions(peopleList, answers = {}, file = "your file") {
+export function personFlagQuestions(peopleList, answers = {}, file = "your file", { only = null, here = () => null } = {}) {
   const out = [];
-  for (const f of PERSON_FLAGS) {
+  for (const f of only ? [only] : PERSON_FLAGS) {
     const rows = [];
     for (const p of peopleList) {
-      const col = p.comms[f] && !p.comms[f].fromNote ? p.comms[f] : null;
-      const note = (p.prefNotes || []).find(n => noteFlagsOf(n.value).includes(f));
+      let col, note, name = p.name;
+      if (f === "deceased") {
+        const rec = p.deaths ? here(p) : null, d = p.deaths ? settleDeath(p, rec) : {};
+        if (rec) name = rec.name;   // two rows can share one record's email: the one who died is named, not the file's first row
+        note = d.note;
+        if ((col = d.column)) p.comms.deceased = { header: col.header, value: col.value, sheet: col.sheet, file: col.file };
+        else delete p.comms.deceased;
+      } else {
+        col = p.comms[f] && !p.comms[f].fromNote ? p.comms[f] : null;
+        note = (p.prefNotes || []).find(n => noteFlagsOf(n.value).includes(f));
+      }
       if (!col && !note) continue;
-      rows.push({ p, name: p.name, sheet: (note && note.sheet) || (col && col.sheet) || p.firstSheet || null, line: note ? note.line : (String(p.lines && p.lines[0] || "").split(":")[1] || null),
+      rows.push({ p, name, sheet: (note && note.sheet) || (col && col.sheet) || p.firstSheet || null, line: note ? note.line : (col.line || String(p.lines && p.lines[0] || "").split(":")[1] || null),
         header: col ? col.header : note.header, note: note ? note.value.slice(0, 200) : `${col.header}: ${col.value != null ? col.value : "yes"}`, fromNote: !col, flags: [f] });
     }
     if (!rows.length) continue;

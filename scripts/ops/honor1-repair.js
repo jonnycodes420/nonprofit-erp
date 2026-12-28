@@ -5,6 +5,8 @@
 // someone ticked "Mark them as the notes say". Those people are still mailable. This marks them as their imported
 // note says: deceased, or Do not contact (the same flags the import's question now sets, only ever added, never
 // cleared), so the one send gate (donorMailDecision) refuses them.
+// FIX-144: a note counts for deceased only when it says the donor died, by the import's own rule: "Husband passed away" marks nobody.
+// Those are printed by id for a person to check. Two people one import put in one household are left for a person to check, because their row may have been one row for both.
 // It changes NOTHING without --apply: the dry run prints, per org, how many and their ids (no names). --apply writes
 // through scripts/lib/prodGuard's writerDbUrl (a remote database needs --i-know-this-is-prod), one audit row per org
 // listing each id it changed so it can be put back by hand. org_creo and the demo are never touched.
@@ -14,7 +16,7 @@
 "use strict";
 const { Pool } = require("pg");
 const { dbHost } = require("../lib/dbHost");
-const { DECEASED_RE, DNC_RE, PEOPLE_SQL } = require("../lib/honor1FlagsSql");
+const { DNC_RE, PEOPLE_SQL, peopleTheNotesSayDied } = require("../lib/honor1FlagsSql");
 const ACTOR = { id: "system:scripts/honor1-repair", name: "HONOR-1 repair (Jonathan ran it)" };
 
 async function main() {
@@ -26,12 +28,18 @@ async function main() {
   console.log(`Target DB: ${dbHost(url)}\nMODE: ${apply ? "APPLY" : "DRY RUN (no writes)"}\n`);
   try {
     const plan = new Map();   // org -> { deceased: [ids], do_not_contact: [ids] }
-    for (const [flag, re] of [["deceased", DECEASED_RE], ["do_not_contact", DNC_RE]]) {
-      for (const r of (await pool.query(PEOPLE_SQL(flag), [re])).rows) {
+    const died = await peopleTheNotesSayDied((sql, args) => pool.query(sql, args));
+    const lists = [["deceased", died.mark], ["do_not_contact", (await pool.query(PEOPLE_SQL("do_not_contact"), [DNC_RE])).rows]];
+    for (const [flag, people] of lists) {
+      for (const r of people) {
         if (only && r.org_id !== only) continue;
         const p = plan.get(r.org_id) || { deceased: [], do_not_contact: [] };
         p[flag].push(r.id); plan.set(r.org_id, p);
       }
+    }
+    for (const [people, why] of [[died.shared, "a note says somebody died, and the row may have been a couple's"], [died.unsure, "a note mentions a death that may be somebody else's"]]) {
+      const left = people.filter(r => !only || r.org_id === only);
+      if (left.length) console.log(`Left for a person to check, never marked here (${why}): ${left.map(r => `${r.org_id} ${r.id}`).join(", ")}\n`);
     }
     if (!plan.size) console.log("Nothing to repair.");
     for (const [org, p] of plan) {

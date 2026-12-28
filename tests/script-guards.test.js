@@ -494,10 +494,15 @@ const PROD_READONLY = [
   "fix167-sequence-doubles-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
   "fix93-gifts-in-trash-readonly",
+  // FIX-162: lists Stripe accounts no org has, and orgs nobody can sign in to, with plans that can still charge; ids, dollars and dates,
+  // READ ONLY session, Stripe only listed, no --apply.
+  "fix162-orphan-accounts-readonly",
   // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix113-missed-payments-readonly",
   // FIX-104: counts, by org and mark, live people added again after they were deleted without the do-not marks their old record has; READ ONLY session, no --apply.
   "fix104-lost-marks-readonly",
+  // FIX-144: lists, by org, the record ids of people an import marked deceased from a note about somebody else or one row for two people; no names, READ ONLY session, no --apply.
+  "fix144-marked-by-mistake-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
@@ -702,6 +707,7 @@ const EXEMPT = {
   "deploy-lane": "STAGE-1 — reads the merged PR's labels and description from the GitHub API and writes a job output (staging or hotfix). No BASE, no DB, no app call",
   "vercel-staging-config": "STAGE-1 — writes vercel.staging.json in the checkout from vercel.json with prod's API host replaced. No BASE, no DB, no network",
   "wait-live": "STAGE-1 — polls a copy's public /health and build-sha meta until it serves a commit. Read-only, no secret",
+  "site-release": "FIX-158 — CI-side: the one script that asks Vercel to build, show or roll back the website, for the commit and project the workflow names, with the job's own VERCEL_TOKEN from the environment (never an argument, never printed). Reads the live site's build-sha and /health; writes only $GITHUB_OUTPUT and the step summary. No BASE, no DB, no app call",
   "railway-drift": "STAGE-2 — reads prod's and staging's Railway service settings and variable NAMES (each with its own environment's token, through Railway's GraphQL API) and prints what differs. Never prints or compares a value, except STEWARD_ENV, read only to check it is \"staging\". No BASE, no DB, no writes",
   "affected": "CI-SPEED-1 — `npm run affected`: reads the git diff, the suite files and .generated/suite-timings.json (fetched with `gh run download` when missing), then runs the chosen suites through tests/run-all.sh with SHARD_SELF=1 (its own loopback scratch database and server, tests/shard.sh). No app call and no DB of its own; a BASE it is given is passed to run-all.sh unchanged",
   "affected-slots": "CI-SPEED-1 — the two machine slots `npm run affected` runs in: mkdir locks under /tmp holding a pid. No BASE, no DB, no network",

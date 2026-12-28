@@ -251,6 +251,7 @@ process.stdout.write(JSON.stringify(hit ? hit[1] : {}));   // no process.exit: i
   ok("by day the card shows last night; from 11:30 PM, tonight", L.lastNight(at("2026-12-15T22:00:00Z")) === "2026-12-15" && L.lastNight(at("2026-12-16T04:31:00Z")) === "2026-12-16");
   const st = (created_at, description, state = "pending", context = "staging/walk") => ({ created_at, description, state, context });
   ok("a deploy lands when staging serves it, not when it starts", JSON.stringify(L.landingsIn([st("2026-12-15T05:45:00Z", "All 45 checks passed", "success"), st("2026-12-15T05:40:00Z", "Live on staging; the walk is next"), st("2026-12-15T05:36:00Z", "Deploying to staging")]).map(l => l.at.toISOString())) === '["2026-12-15T05:40:00.000Z"]');
+  ok("FIX-158: a commit whose website Vercel refused never landed", !L.landingsIn([st("2026-12-15T05:36:00Z", "Deploying to staging"), st("2026-12-15T05:41:00Z", "Vercel refused the website, so staging didn't change", "failure")]).length);
   ok("a failed deploy never landed, nor has one still deploying", !L.landingsIn([st("2026-12-15T05:36:00Z", "Deploying to staging"), st("2026-12-15T05:41:00Z", "The staging deploy failed, so nothing was walked", "failure"), st("2026-12-15T05:50:00Z", "Deploying to staging")]).length);
   const G = { late: SHA("1"), mid: SHA("2"), quiet: SHA("3"), eve: SHA("4") };
   const ghFx = {
