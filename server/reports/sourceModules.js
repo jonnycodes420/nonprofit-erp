@@ -15,7 +15,7 @@ module.exports = function sourceModules({ FigureParamError, query }) {
     require("../volunteers/volunteerSources")(), require("../donors/givesThroughSources")(),   // VOL-3: the Volunteers header cards open their rows; NUMBERS-8: Gives through
     require("../outreach/audienceSources")({ FigureParamError, query }),   // COMMS-3: Audience's reach bar and cards
     require("../outreach/campaignAudienceSource")({ FigureParamError }),   // DONOR-3: the email editor's Who it goes to
-    require("../outreach/thanksSources")(),   // NUMBERS-10 item 2: the gifts older than the thank-you window
+    require("../outreach/thanksSources")({ query }),   // NUMBERS-10 item 2: the gifts older than the thank-you window
     require("../majorGifts/plannedSources")(),   // HOME-7: Home's Planned giving card, the people who hold a bequest
     require("../finance/xeroSources")(),   // CONNECT-5: the gifts waiting to go to Xero
     require("../imports/migrations/sources")({ query }),   // MIGRATE-1: the verification sheet
@@ -26,5 +26,6 @@ module.exports = function sourceModules({ FigureParamError, query }) {
       emails: id => require("../outreach/made").emailsMade(id, { typesFor: require("../../routes/mailTypes").typesFor }) }),
     require("../atlas/weekSources")(),   // ATLAS-17 item 6: what changed this week, people added and imports
     require("../core/bellSources")({ query }),   // FIX-118: the gifts and refunds past the 40 the bell lists
+    require("../core/phone/sources")({ query }),   // FIX-119: the gifts that would have rung her phone
   );
 };

@@ -60,28 +60,28 @@ const moreLine = (kind, n, words, link, at) => line("more", at, `${N(n)} more ${
 const giftRows = (kind, scoped) => (scoped ? null : { tab: "figure", source: { key: "bell-gifts", params: { kind } } });
 
 async function giftLines(c) {
-  const { rows, total } = await bellGifts(c.query, c.orgId, { kind: "gift", floorCents: c.floor, tz: c.org.timezone, days: DAYS, people: c.people });
+  const { rows, total } = await bellGifts(c.query, c.orgId, { kind: "gift", floorCents: c.floor, tz: c.org.timezone, days: c.days, limit: c.limit, people: c.giftPeople });
   const out = rows.map(g => line("gift", g.at, `${g.name || "Somebody"} gave ${usd(g.cents)}`, { tab: "donor", donorId: g.donorId, anchor: `gift-${g.giftId}` }, g.rowId,
-    { detail: giftDetail(g, c.me, c.org), own: (g.how === "confirmed" ? g.confirmedById : g.byId) === c.me, ...(g.how === "day" ? { allDay: true } : {}) }));
+    { detail: giftDetail(g, c.me, c.org), own: (g.how === "confirmed" ? g.confirmedById : g.byId) === c.me, facts: g, ...(g.how === "day" ? { allDay: true } : {}) }));
   if (total > rows.length) out.push(moreLine("gift", total - rows.length, `${total - rows.length === 1 ? "gift" : "gifts"} of ${usd(c.floor)} or more`, giftRows("gift", c.scoped), rows[rows.length - 1].at));
   return out;
 }
 async function refundLines(c) {
-  const { rows, total } = await bellGifts(c.query, c.orgId, { kind: "refund", tz: c.org.timezone, days: DAYS, people: c.people });
+  const { rows, total } = await bellGifts(c.query, c.orgId, { kind: "refund", tz: c.org.timezone, days: c.days, limit: c.limit, people: c.people });
   const out = rows.map(g => line("refund", g.at, `${usd(g.cents)} was refunded to ${g.name || "somebody"}`, { tab: "donor", donorId: g.donorId, anchor: `gift-${g.giftId}` }, g.rowId,
-    { detail: parts([g.source ? `from ${g.source}` : g.byId === c.me ? "by you" : g.byId && !isSystem(g.byId) && g.byName ? `by ${g.byName}` : null]), own: g.byId === c.me }));
+    { detail: parts([g.source ? `from ${g.source}` : g.byId === c.me ? "by you" : g.byId && !isSystem(g.byId) && g.byName ? `by ${g.byName}` : null]), own: g.byId === c.me, facts: g }));
   if (total > rows.length) out.push(moreLine("refund", total - rows.length, total - rows.length === 1 ? "refund" : "refunds", giftRows("refund", c.scoped), rows[rows.length - 1].at));
   return out;
 }
 async function cardLines(c) {
-  const from = Date.now() - DAYS * 864e5, since = orgTime.addDays(orgTime.orgToday(c.org), -DAYS);
+  const from = Date.now() - c.days * 864e5, since = orgTime.addDays(orgTime.orgToday(c.org), -c.days);
   const failed = (await require("./signals").recentSignals(c.orgId, { kinds: ["recurring.failed"], since, live: true, rowsOnly: true, q: c.query })).filter(s => s.facts.monthly && new Date(s.at).getTime() >= from);
   if (!failed.length) return [];
   const hidden = c.people ? new Set(await require("../auth/portfolio").hiddenOf(c.user, c.orgId, failed.map(s => s.personId))) : new Set();
   const names = new Map((await c.query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?::text[])", [c.orgId, [...new Set(failed.map(s => s.personId))]])).map(d => [d.id, d.name]));
   const all = failed.filter(s => !hidden.has(s.personId) && names.has(s.personId)).sort((a, b) => new Date(b.at) - new Date(a.at));
-  const out = all.slice(0, BELL_LIMIT).map(s => line("card_failed", s.at, `${names.get(s.personId)}’s ${s.facts.cents > 0 ? `${usd(s.facts.cents)} ` : ""}monthly gift was declined`,
-    s.ref && s.ref.kind === "plan" ? { tab: "donor", donorId: s.personId, anchor: `plan-${s.ref.id}` } : { tab: "donor", donorId: s.personId }, s.sourceId, { detail: "The card was refused" }));
+  const out = all.slice(0, c.limit).map(s => line("card_failed", s.at, `${names.get(s.personId)}’s ${s.facts.cents > 0 ? `${usd(s.facts.cents)} ` : ""}monthly gift was declined`,
+    s.ref && s.ref.kind === "plan" ? { tab: "donor", donorId: s.personId, anchor: `plan-${s.ref.id}` } : { tab: "donor", donorId: s.personId }, s.sourceId, { detail: "The card was refused", facts: { donorId: s.personId, name: names.get(s.personId), cents: s.facts.cents } }));
   const n = all.length - out.length;
   if (n > 0) out.push(moreLine("card_failed", n, n === 1 ? "declined monthly card" : "declined monthly cards", c.scoped ? null : { tab: "fundraising", section: "recurring" }, out[out.length - 1].at));
   return out;
@@ -91,7 +91,7 @@ async function cardLines(c) {
 async function importLines(c) {
   if (c.scoped || !(c.on.import || c.on.import_undone)) return [];   // imports are closed to someone who sees only their own people
   const BJ = require("./bigJobs");
-  const [jobs, notices] = await Promise.all([BJ.bellLines(c.query, c.orgId, { days: DAYS }), BJ.noticeLines(c.query, c.orgId, { days: DAYS })]);
+  const [jobs, notices] = await Promise.all([BJ.bellLines(c.query, c.orgId, { days: c.days }), BJ.noticeLines(c.query, c.orgId, { days: c.days })]);
   const big = new Map(jobs.map(j => [`${j.link.importId}|${j.of}`, j])), out = [];
   // An undo's row keeps only the name of who pressed it. It is hers when it is her name and nobody else here has it.
   const mine = i => (i.byId ? i.byId === c.me : !!i.by && i.by === c.myName && c.nameIsMine);
@@ -109,13 +109,13 @@ async function importLines(c) {
   for (const i of notices) {
     if (!c.on[i.kind]) continue;
     total[i.kind] = (total[i.kind] || 0) + 1;
-    if (total[i.kind] > BELL_LIMIT) continue;
+    if (total[i.kind] > c.limit) continue;
     const f = facts(i), link = { tab: "imports", importId: i.importId };
-    out.push(f.j ? { ...f.j, title: f.title, detail: f.detail, own: mine(i), large: true } : line(i.kind, i.at, f.title, link, i.importId, { detail: f.detail, own: mine(i) }));
+    out.push(f.j ? { ...f.j, title: f.title, detail: f.detail, own: mine(i), large: true, facts: i } : line(i.kind, i.at, f.title, link, i.importId, { detail: f.detail, own: mine(i) }));
   }
   for (const j of jobs) if (j.stopped && c.on[j.of]) out.push({ ...j, large: true });   // one that stopped left no notice of its own
   for (const [kind, n] of Object.entries(total)) {
-    const past = n - BELL_LIMIT;
+    const past = n - c.limit;
     if (past > 0) out.push(moreLine(kind, past, `${past === 1 ? "import" : "imports"} ${kind === "import" ? "finished" : "undone"}`, { tab: "imports" }, out.filter(x => x.kind === kind || x.of === kind).pop().at));
   }
   return out;
@@ -125,7 +125,9 @@ const READERS = { gift: giftLines, refund: refundLines, card_failed: cardLines, 
 
 // Every notice this person's bell shows, newest first: { items, failed, org } (org: its time zone). `user` is req.user (its portfolio decides whose
 // gifts she sees). `failed` names the kinds that could not be read just now.
-async function bellNotices(query, user) {
+// FIX-119: her phone (server/core/phone/alerts.js) reads the same notices with `phone`: { on, floorCents, giftPeople, days, limit },
+// its own kinds, gift size and, when she asks for it, only her own people's gifts. It gets every line whole (own, large, facts).
+async function bellNotices(query, user, phone = null) {
   const orgId = user.orgId, P = require("../auth/portfolio");
   const fell = kind => e => { console.error(`[atlas/activity] bell ${NAMES[kind]}:`, e.message); return null; };
   let me, org;
@@ -136,11 +138,14 @@ async function bellNotices(query, user) {
                FROM users u WHERE u.id = ?`, [orgId, orgId, orgId, user.userId]),
       query("SELECT call_gift_floor_cents, timezone FROM orgs WHERE id = ?", [orgId])]);
   } catch (e) { for (const k of Object.keys(READERS)) fell(k)(e); return { items: [], failed: Object.values(NAMES), org: org || {} }; }
-  const c = { query, user, orgId, org: org || {}, on: prefsOf(me), floor: floorOf(org), people: P.visiblePeople(user, orgId), scoped: P.isScoped(user), me: user.userId, myName: me && me.name, nameIsMine: !!(me && me.name_is_mine) };
+  const c = { query, user, orgId, org: org || {}, on: prefsOf(me), floor: floorOf(org), people: P.visiblePeople(user, orgId), scoped: P.isScoped(user), me: user.userId, myName: me && me.name, nameIsMine: !!(me && me.name_is_mine), days: DAYS, limit: BELL_LIMIT };
+  c.giftPeople = c.people;
+  if (phone) Object.assign(c, { on: phone.on, floor: phone.floorCents || c.floor, giftPeople: phone.giftPeople || c.people, days: phone.days, limit: phone.limit });
   const want = Object.keys(READERS).filter(k => k === "import" || c.on[k]);
   const read = await Promise.all(want.map(k => READERS[k](c).catch(fell(k))));   // each on its own: one that fails takes nothing else with it
   const seen = me && me.seen_at ? new Date(me.seen_at).getTime() : Date.now();
-  const items = read.flatMap(r => r || []).map(({ own, large, ...i }) => ({ ...i, fresh: i.kind !== "more" && new Date(i.at).getTime() > seen && (!own || !!large) }));
+  if (phone) return { items: read.flatMap(r => r || []), failed: want.filter((k, n) => !read[n]).map(k => NAMES[k]), org: c.org };
+  const items = read.flatMap(r => r || []).map(({ own, large, facts, ...i }) => ({ ...i, fresh: i.kind !== "more" && new Date(i.at).getTime() > seen && (!own || !!large) }));
   return { items: items.sort((a, b) => new Date(b.at) - new Date(a.at)), failed: want.filter((k, n) => !read[n]).map(k => NAMES[k]), org: c.org };
 }
 

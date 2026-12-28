@@ -192,14 +192,15 @@ export function giverCountWord(rows, vocabulary, { pair = "giver" } = {}) {
 // then the imported donor type, then whole words of its own name. Nothing
 // matched: "organisation". A legacy row with no kind is a person.
 export function isOrganisationRow(r) { return /^organi[sz]ation$/.test(String(r?.kind || "")); }
-const ORG_WORD_BY_FUNDER_TYPE = {
+// FIX-108: the two lists are exported so shared/numbers/finishedGifts.js asks the same question in SQL.
+export const ORG_WORD_BY_FUNDER_TYPE = {
   private_foundation: "foundation", community_foundation: "foundation", family_foundation: "foundation",
   foundation: "foundation", church: "church", corporate: "business", corporation: "business",
   business: "business", government: "government agency", daf_sponsor: "donor-advised fund",
 };
 // Whole words only, never substrings: "Churchill Ltd" is a business, not a
 // church, and it would be one if this read letters instead of words.
-const ORG_WORD_BY_TOKEN = [
+export const ORG_WORD_BY_TOKEN = [
   [["foundation", "trust", "endowment"], "foundation"],
   [["church", "parish", "ministries", "ministry", "chapel", "congregation", "umc", "diocese", "synagogue", "temple", "mosque"], "church"],
   // FIX-1 — the donor-advised fund sponsors carry "Charitable" in their names

@@ -418,6 +418,9 @@ async function seedOrg(o, tag) {
   // else's, not because the row was never there.
   await q(`INSERT INTO user_sessions (id,user_id,org_id,user_agent,ip_prefix) VALUES ($1,$2,$3,'probe','10.0.0.x')
            ON CONFLICT DO NOTHING`, [`ses_${o}`, `u_${o}_staff`, o]).catch(e => console.error("session seed:", e.message));
+  // FIX-119 — a phone of this org's own staff member. (Its own suite removes another person's with a real sign-in and a key pair.)
+  await q(`INSERT INTO push_devices (id,org_id,user_id,endpoint_hash,device_sealed,vapid_id,name,session_id,created_by) VALUES ($1,$2,$3,$1,'sealed','k','iPhone',$4,$3)
+           ON CONFLICT DO NOTHING`, [`pd_${o}`, o, `u_${o}_staff`, `ses_${o}`]).catch(e => console.error("phone seed:", e.message));
   // INT-4 — a never-log entry belonging to THIS org's own user, so org A
   // aimed at org B's entry is refused because it is somebody else's, not
   // because the row was never there.
@@ -488,6 +491,7 @@ function bResolver(routePath, param) {
   if (seg1 === "insights" && routePath.startsWith("/insights/outcome/") && param === "id") return `io_${B}`;   // NUMBERS-13 item 4: a move's outcome, reopened
   if (seg1 === "donors" && routePath.includes("/list-views/") && param === "id") return `lv_${B}`;   // LIST-1
   if (seg1 === "me" && routePath.includes("/sessions/") && param === "id") return `ses_${B}`;
+  if (seg1 === "me" && routePath.includes("/phone-alerts/devices/") && param === "id") return `pd_${B}`;   // FIX-119
   // ONBOARD-1 — two kinds of row under /setup: a run and a prepared invitation.
   if (seg1 === "setup" && param === "id") return routePath.includes("/invites/") ? `si_${B}` : `sr_${B}`;
   // GIFTS-2 — "Count pledges toward this goal" on org B's own campaign: org A

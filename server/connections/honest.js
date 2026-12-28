@@ -128,8 +128,9 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
 function wordOf(card) {
   if (card.example) {
     card.sentence = W.exampleWords(card.flow ? card.flow.sentence : card.sentence);
-    if (card.flow) card.flow = { ...card.flow, label: W.EXAMPLE_LABEL, sentence: card.sentence,
-      head: card.flow.head ? W.exampleWords(card.flow.head) : card.flow.head, step: null };
+    const head = card.flow && card.flow.head ? W.exampleWords(card.flow.head) : null;
+    if (card.flow) card.flow = { ...card.flow, label: W.EXAMPLE_LABEL, sentence: card.sentence, head: head || card.flow.head, step: null,
+      ...(card.flow.parts ? { parts: head === card.flow.head ? card.flow.parts : require("./status").exampleOf(card.flow, head) } : {}) };
   }
   const file = require("./checks").isFileCard(card) && !!card.connected;
   const bucket = W.bucketOf({ badgeState: card.badge ? card.badge.state : null, flowState: card.flow ? card.flow.state : null,

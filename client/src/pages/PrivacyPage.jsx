@@ -15,7 +15,7 @@ const PAL = {
 // Moved from "June 2, 2025" on 2026-09-12: the party/controller definition
 // above is a change to the document, and a stale last-updated date beside a
 // changed document is itself a false statement.
-const LAST_UPDATED = "November 26, 2026";   // ANALYTICS-1: PostHog added to Third-Party Services
+const LAST_UPDATED = "December 28, 2026";   // FIX-119: phone alerts
 
 function Nav() {
   return (
@@ -65,6 +65,7 @@ export default function PrivacyPage() {
         <p style={S.p}><strong>Usage Data.</strong> We collect information about how you use the Service, including pages visited, features used, and actions taken. This helps us improve the platform.</p>
         <p style={S.p}><strong>Payment Information.</strong> Subscription billing is handled by Stripe. We do not store your full payment card details, Stripe processes and stores payment information under their own privacy policy.</p>
         <p style={S.p}><strong>Communications.</strong> If you contact us by email or through the support widget, we retain those communications to help resolve your issue and improve our service.</p>
+        <p style={S.p}><strong>Phone Alerts.</strong> If you turn on alerts, we store, encrypted, the address your browser gives us for that device, along with its type and the date you turned it on. We delete it when you remove the device or sign out.</p>
         <p style={S.p}><strong>Cookies and Local Storage.</strong> We use browser localStorage to store your authentication token and session preferences. We do not use third-party advertising cookies.</p>
 
         <h2 style={S.h2}>2. How We Use Your Information</h2>
@@ -97,6 +98,7 @@ export default function PrivacyPage() {
           <li style={S.li}><strong>Stripe</strong> payment processing; governed by <a href="https://stripe.com/privacy" style={S.a} target="_blank" rel="noopener noreferrer">Stripe's Privacy Policy</a></li>
           <li style={S.li}><strong>Resend</strong> transactional email delivery</li>
           <li style={S.li}><strong>Anthropic</strong> AI API for in-app AI features</li>
+          <li style={S.li}><strong>Apple, Google, Mozilla and Microsoft</strong> deliver the phone and computer alerts you turn on. Each alert is encrypted, so they can't read it.</li>
           <li style={S.li}><strong>Google Gmail API</strong> if you connect your Gmail account, we access your Gmail to sync donor email history and send emails on your behalf. We request only the minimum necessary scopes and do not read emails unrelated to donors in your Steward account.</li>
           <li style={S.li}><strong>Intercom</strong> customer support chat widget</li>
           <li style={S.li}><strong>Sentry</strong> error monitoring (may capture anonymized error traces)</li>

@@ -1104,7 +1104,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   const [historyForm, setHistoryForm] = useState(0);
   // POLISH-15 item 5: Statement imports' Upload opens the file import itself, and the card reads again after.
   const stmt = useStatementUpload(() => apiFetch("/connections").then(setD).catch(() => {}));
-  useLive("connections.cards", ["gift", "fund"], () => apiFetch("/connections").then(r => { setD(r); setRev(n => n + 1); }).catch(() => {}));   // FIX-89 item 2
+  useLive("connections.cards", ["gift", "fund", "person"], () => apiFetch("/connections").then(r => { setD(r); setRev(n => n + 1); }).catch(() => {}));   // FIX-89 item 2
 
   // FIX-74 item 5: a tool connected with no screen open (Zapier, through an API key) gets its moment the next time
   // somebody opens Connections. The server hands each moment out once (connection_firsts.shown_at).
