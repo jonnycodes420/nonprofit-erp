@@ -36,7 +36,8 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   nothing asks them either: it arrives, it is thanked, then the next ask. A first-time donor, thanked, gets one note on
   what the gift did until day 90. A legacy conversation also needs 12 months (or 3 years) of giving and a logged
   conversation (`server/insights/legacy.js`). A new move, card, script or draft that asks reads this first; a stored
-  answer is checked as it is read (`askHolds.js heldDeck`).
+  answer is checked as it is read (`askHolds.js heldDeck`). FIX-159: marked do not ask for money, theirs or a household
+  member's, is a hold too (`marked`, `marked_home`): no ask and no amount, and the step is news or a thank-you. A pledge is still collected.
 - **A person's next move is one rule (FIX-66 item 4): `shared/numbers/nextMove.js`.** It reads `mayAsk.js`: a gift waiting
   to confirm, then a gift owed thanks, is the move, and every ask is held until it is done (a proposal keeps its amount and
   says "Thank them first"). A suggested ask is never below the person's last twelve months of giving; a typed one below it
