@@ -24,6 +24,8 @@ async function keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw })
   const forgetHome = () => q(`DELETE FROM org_summary WHERE org_key=$1`, [ORG]);
   const list = async () => { await forgetHome(); const r = await raw(LIST, tok); if (r.status !== 200) throw new Error("drift answered " + r.status); return r.body; };
   const listed = (body, id) => (JSON.parse(body).list || []).some(r => r.donorId === id);
+  // The badge on the Donors page reads the same kept answers, and never saves one.
+  const badges = async () => { const r = await raw("/donors?limit=100&offset=0&role=donor", tok); const j = JSON.parse(r.body); return new Map((j.donors || j).map(d => [d.id, JSON.stringify(d.drift)])); };
   const kept = async id => (await q(`SELECT assessment, computed_at::text AS at, xmin::text AS x, to_jsonb(s) AS row FROM donor_drift s WHERE org_id=$1 AND donor_id=$2`, [ORG, id]))[0];
   const client = async () => { const c = new Client({ connectionString: DB_URL, ssl: false }); await c.connect(); return c; };
   // Drift for the whole org, stopped after it has read the gifts and before it saves. `act` runs there.
@@ -39,12 +41,13 @@ async function keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw })
   };
   // What Drift says now, against the same question worked out from nothing.
   const verdict = async (n, what, id, should, stopped = true) => {
-    const now = await list();
+    const now = await list(), badge = await badges();
     await forgetStore();
-    const fresh = await list();
-    ok(`§6 ${n} ${what}: ${should ? "listed" : "not listed"}, as worked out from nothing`,
-      stopped && listed(now, id) === should && listed(fresh, id) === should && now === fresh,
-      { stopped, now: listed(now, id), fresh: listed(fresh, id), same: now === fresh });
+    const badgeFresh = await badges(), fresh = await list();
+    const badgeOff = [...badgeFresh].filter(([k, v]) => badge.get(k) !== v).map(r => r[0]);
+    ok(`§6 ${n} ${what}: ${should ? "listed" : "not listed"}, as worked out from nothing, on Drift and on the Donors page`,
+      stopped && badgeFresh.has(id) && badgeOff.length === 0 && listed(now, id) === should && listed(fresh, id) === should && now === fresh,
+      { stopped, now: listed(now, id), fresh: listed(fresh, id), same: now === fresh, badgeOff });
   };
 
   await quiet("k1");
