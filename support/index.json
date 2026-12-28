@@ -2334,7 +2334,7 @@
    "link": "/help/data-health",
    "route": "/donors?view=health",
    "screen": "donors:health",
-   "text": "Data health is a view of Donors, beside Directory, Re-engage and Map. It shows one line for each kind of mess: a count that opens its rows, a sentence that says what the count is, and the one action that fixes it. Steward suggests, and a person approves. Nothing changes until you press the button, and a merge can be undone for 30 days."
+   "text": "Data health is a view of Donors: open \"More lists\", then \"Data health\". It shows one line for each kind of mess: a count that opens its rows, a sentence that says what the count is, and the one action that fixes it. Steward suggests, and a person approves. Nothing changes until you press the button, and a merge can be undone for 30 days."
   },
   {
    "id": "helpdoc:data-health:2",

@@ -14,7 +14,7 @@ export const BTN = { background: T.bg, border: "1px solid " + T.bg3, borderRadiu
 export const LINK = { background: "none", border: "none", padding: 0, color: T.greenText, fontSize: 14, fontWeight: 600, cursor: "pointer", textDecoration: "underline", textUnderlineOffset: 3, fontFamily: "inherit" };
 export const HEAD = { fontSize: 13, fontWeight: 600, color: T.ink3 };
 const SEP = "1px solid " + T.hair;
-const SHEET_Z = 300, BACKDROP_Z = 180, PANEL_Z = 183, BUTTON_Z = 182;
+const SHEET_Z = 300, BACKDROP_Z = 250, PANEL_Z = 253, BUTTON_Z = 252;
 
 export const Chevron = ({ up = false }) => (
   <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true" style={{ flexShrink: 0, transform: up ? "rotate(180deg)" : "none" }}><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
