@@ -4,3 +4,5 @@
 // blocks: see server/boot/share.js.
 require("../reports/metricSnapshots");
 require("../shared/auctionPhoto");
+require("../mail/mailboxSync");
+require("../mail/calendarSync");
