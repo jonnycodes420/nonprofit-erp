@@ -1210,8 +1210,9 @@ const hashApiKey = k => crypto.createHash("sha256").update(String(k)).digest("he
 // SPLIT-2 end
 __share({ hashApiKey });
 // SPLIT-2 server.js piece 387
+const API_LIMITS = require("../../shared/apiLimits.json");   // FIX-122: the developer page prints these
 const apiLimiter = rateLimit("apiLimiter", {
-  windowMs: 15 * 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false,
+  windowMs: API_LIMITS.windowMinutes * 60 * 1000, limit: API_LIMITS.perWindow, standardHeaders: true, legacyHeaders: false,
   handler: rateLimitHandler, skip: rateLimitDisabled,
   keyGenerator: req => {
     const k = String(req.headers["x-api-key"] || (req.headers.authorization || "").replace(/^Bearer\s+/i, ""));
