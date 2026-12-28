@@ -193,6 +193,10 @@ the morning email unless the person turned on its own reminder, so no step goes 
   someone clicks. `donorMailDecision("campaign")` asks `mailTypes.holdReason` like `sendGate.decide`: Campaign emails
   on; Everyone and not Never, or Only donors I choose and Always include; plus the marketing refusals. `auto_email`
   governs automatic kinds only. With Campaign emails off the people "wait" and a pressed campaign is held at the gate.
+- **A do-not mark survives the Trash (FIX-104).** The mail decision reads live people only. A person who comes back after they
+  were deleted starts with their old marks because a trigger on `donors` puts them there (`trg_new_person_keeps_marks`, see
+  `people-and-records.md`), not because a send looks in the Trash. An unsubscribe click is kept by address
+  (`email_suppressions`) and never depended on the record.
 - **A request sweeps its own org only (TRUST-1).** A route that triggers a sweep passes `req.user.orgId`; the
   all-org pass is the hourly job's. A sequence Steward makes on its own is made off (`paused`).
 - **No gift, no gift sentence (TRUST-1).** `shared/giftSentence.js`: every renderer turns a sentence naming a gift
