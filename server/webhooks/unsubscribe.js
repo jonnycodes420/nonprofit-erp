@@ -1,6 +1,6 @@
 // server/webhooks/unsubscribe.js · the unsubscribe link's page and its one write.
 //
-// SPLIT-7: moved VERBATIM from routes/webhooks.js. Nothing in it changed.
+// SPLIT-7: moved from routes/webhooks.js. FIX-146: the write marks the person too.
 //
 // routes/webhooks.js mounts it: its router sits inside routes/webhooks.js's r1, at the place
 // its routes held in the one file, under the same middleware.
@@ -8,7 +8,9 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const express = require("express");
-const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { withTransaction } = require("../../db");
+const unsubscribed = require("../core/unsubscribed");   // FIX-146
+const { markUnsubscribed } = require("./markUnsubscribed");   // FIX-146
 
 const routers = {
   r1: express.Router(),
@@ -39,30 +41,22 @@ function verifyUnsubscribeToken(token) {
   } catch { return null; }
 }
 
-async function recordUnsubscribe(email, orgId, source) {
-  await run(
-    "INSERT INTO email_suppressions (id, org_id, email, reason, source) VALUES (?,?,?,?,?)",
-    [newId("sup"), orgId || null, email.toLowerCase(), "unsubscribed", source === "sequence" ? "sequence" : "campaign"]
-  );
-  // Org-scoped unsubscribe only stops that org's sends; a global (webhook-sourced)
-  // suppression stops sends from every org — mirror that scope in enrollment status.
-  if (orgId) {
-    await run(
-      `UPDATE sequence_enrollments SET status='unsubscribed', completed_at=NOW()
-       WHERE org_id = ? AND status='active' AND donor_id IN (
-         SELECT id FROM donors WHERE org_id = ? AND email IS NOT NULL AND LOWER(email) = ?
-       )`,
-      [orgId, orgId, email.toLowerCase()]
-    );
-  } else {
-    await run(
-      `UPDATE sequence_enrollments SET status='unsubscribed', completed_at=NOW()
-       WHERE status='active' AND donor_id IN (
-         SELECT id FROM donors WHERE email IS NOT NULL AND LOWER(email) = ?
-       )`,
-      [email.toLowerCase()]
-    );
+// The address and the person, both or neither (FIX-146, markUnsubscribed.js). If it fails the page never says it is done.
+async function recordUnsubscribe(address, orgId, source) {
+  const email = address.toLowerCase(), from = source === "sequence" ? "sequence" : "campaign";
+  // No organization on it: the address is stopped everywhere and nobody is marked.
+  if (!orgId) return unsubscribed.saveEverywhere(email, from, (await query("SELECT id FROM donors WHERE email IS NOT NULL AND LOWER(email) = ?", [email])).map(d => d.id));
+  const save = () => withTransaction(async client => {
+    const out = await markUnsubscribed(client, orgId, email);
+    await unsubscribed.save(client, orgId, email, from, out.ids);
+    return out;
+  });
+  let out;
+  for (let go = 1; !out; go++) {
+    try { out = await save(); }
+    catch (e) { if (e.code !== "40P01" || go >= 3) throw e; }   // a merge held the same two people the other way round
   }
+  await require("../effects/afterChange").afterChange(orgId, out.marked, { door: "person_flag", recalc: false }).catch(e => console.error("[unsubscribe] after change:", e.message));
 }
 // Published to the other route files, after the declaration it points at.
 sharedRecordUnsubscribe = recordUnsubscribe;

@@ -196,7 +196,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **A do-not mark survives the Trash (FIX-104).** The mail decision reads live people only. A person who comes back after they
   were deleted starts with their old marks because a trigger on `donors` puts them there (`trg_new_person_keeps_marks`, see
   `people-and-records.md`), not because a send looks in the Trash. An unsubscribe click is kept by address
-  (`email_suppressions`) and never depended on the record.
+  (`email_suppressions`) and on the person (FIX-146, below).
 - **A request sweeps its own org only (TRUST-1).** A route that triggers a sweep passes `req.user.orgId`; the
   all-org pass is the hourly job's. A sequence Steward makes on its own is made off (`paused`).
 - **No gift, no gift sentence (TRUST-1).** `shared/giftSentence.js`: every renderer turns a sentence naming a gift
@@ -310,6 +310,10 @@ the morning email unless the person turned on its own reminder, so no step goes 
   prefetch; `/unsubscribe` names the org on GET, and the RFC 8058 one-click POST gets a bare 200. (BUILD-94, BUILD-90)
 - **Write an unsubscribe to `email_suppressions` as well as `do_not_email`, imports included.** The decision
   reads suppressions; a Mailchimp unsubscribed contact imports as unsubscribed, never reachable. (BUILD-94)
+- **The unsubscribe link marks the person as well as the address** (FIX-146, `server/webhooks/markUnsubscribed.js`), in one
+  transaction, stamped `system:unsubscribe`, so a merge or a change of email never makes them mailable. That organization only,
+  the Trash too, the record they were merged into; never an erased person, and nobody when the link names no organization.
+  Receipts, year-end statements and failed-card notices still go. An import's Undo doesn't take the mark off afterwards.
 - **The email tool connection reads by default and adds people only when `mapping.push` is true.** One address
   the tool refuses is listed on the card with its reason and skipped; BROKEN is for a dead connection only. Demo,
   sample and not-real addresses are never pushed. Read-back lands only on people already in Steward. (MAILCHIMP-1)
