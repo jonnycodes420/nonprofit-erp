@@ -7,9 +7,12 @@
 // and --apply does exactly what the dry run printed, in one transaction, with
 // one fin_audit_log row per org (actor system:scripts/ci/admin-clean).
 //
-// THE GUARD: an org with a Stripe subscription, a paid Steward invoice or a
-// real (non-sample) donor is NEVER deleted. At most it is archived, which only
-// hides it and is undone by --unarchive=org_x or Restore in /admin.
+// THE GUARD: an org with a Stripe subscription, a paid Steward invoice, a
+// real (non-sample) donor or a Stripe account it ever connected is NEVER
+// deleted (server/core/removeOrg.js, the rule the console reads too). At most
+// it is archived, which only hides it and is undone by --unarchive=org_x or
+// Restore in /admin. A delete refused or unfinished at --apply leaves the org
+// exactly as it was: it is not archived either (FIX-162).
 //
 // Duplicates are never merged. Two orgs with the same name are listed with
 // their logins, last sign-in and Stripe state; when only one has real donors
@@ -27,6 +30,7 @@
 
 const crypto = require("crypto");
 const ORG_KIND = require("../../server/orgs/orgKind");
+const { deleteBlockers, lockAndReadBlockers, removeOrg } = require("../../server/core/removeOrg");
 const { DEMO_ORG_IDS } = require("../lib/fixtureOrgs");   // ORG-1: the ids live with the scripts, never in app code
 
 const ACTOR = { id: "system:scripts/ci/admin-clean", name: "Admin clean-up", kind: "system" };
@@ -42,10 +46,7 @@ const normName = n => String(n || "").toLowerCase().replace(/\(.*?\)/g, "").repl
 // dupes: Map(normName -> orgs) }.
 function decide(org, facts, opts = {}) {
   const k = ORG_KIND.inferKind({ ...org, org_kind: org.org_kind }, facts);
-  const blockers = [];
-  if (org.stripe_subscription_id) blockers.push("Stripe subscription");
-  if (facts.payments > 0) blockers.push(`${facts.payments} paid invoice${facts.payments === 1 ? "" : "s"}`);
-  if (facts.realDonors > 0) blockers.push(`${facts.realDonors} real donor${facts.realDonors === 1 ? "" : "s"}`);
+  const blockers = deleteBlockers(org, facts);
   const base = { id: org.id, name: org.name, kind: k.kind, kindReason: k.reason, blockers };
   const out = (action, why) => ({ ...base, action, why });
 
@@ -59,7 +60,7 @@ function decide(org, facts, opts = {}) {
   const twins = (opts.dupes?.get(normName(org.name)) || []).filter(o => o.id !== org.id && !o.archived_at && !opts.archive?.has(o.id));
   if (twins.length && ORG_KIND.countsAsCustomer(k.kind)) {
     const mine = facts.realDonors, best = Math.max(...twins.map(t => t.realDonors || 0));
-    if (best > mine && !blockers.includes("Stripe subscription") && facts.payments === 0)
+    if (best > mine && !org.stripe_subscription_id && facts.payments === 0)
       return out("archive", `duplicate of ${twins.map(t => t.id).join(", ")}, which has ${best} real donors to this one's ${mine}`);
     if (best === mine)
       return out("decide", `same name as ${twins.map(t => t.id).join(", ")}, level on real donors (${mine}). Jonathan names the one to archive with --archive=`);
@@ -68,8 +69,8 @@ function decide(org, facts, opts = {}) {
 
   if (k.kind === "fixture" || (k.kind === "internal_test" && ORG_KIND.JUNK_NAME_RE.test(org.name || ""))
       || (k.kind === "demo")) {
-    if (blockers.length) return out("archive", `${ORG_KIND.KIND_LABEL[k.kind]}, but it has ${blockers.join(", ")}, so archive, never delete`);
-    return out("delete", `${ORG_KIND.KIND_LABEL[k.kind]} with no subscription, no payment and no real donor`);
+    if (blockers.length) return out("archive", `${ORG_KIND.KIND_LABEL[k.kind]}, but ${blockers.join(" and ")}, so archive, never delete`);
+    return out("delete", `${ORG_KIND.KIND_LABEL[k.kind]} with no subscription, no payment, no real donor and no Stripe account`);
   }
   if (k.kind === "internal_test") return out("keep", "Jonathan's own; kept, never counted");
   return out("keep", ORG_KIND.KIND_LABEL[k.kind]);
@@ -79,7 +80,7 @@ async function gather(query) {
   const cols = await query(`SELECT column_name FROM information_schema.columns WHERE table_name='orgs' AND column_name IN ('org_kind','archived_at')`);
   if (cols.length < 2) throw new Error("orgs.org_kind / orgs.archived_at are missing: deploy ADMIN-CLEAN first (the server's boot adds them).");
   const orgs = await query(`SELECT id, name, org_kind, archived_at, is_demo_org, plan, subscription_status,
-                                   stripe_customer_id, stripe_subscription_id, created_at
+                                   stripe_customer_id, stripe_subscription_id, stripe_account_id, created_at
                               FROM orgs ORDER BY created_at`);
   const users = await query(`SELECT u.org_id, u.email, u.role, u.deactivated_at,
                                     (SELECT MAX(s.last_active_at) FROM user_sessions s WHERE s.user_id = u.id) AS last_seen
@@ -115,7 +116,7 @@ function printPlan(rows, orgs, allUsers) {
   console.log(pad("ACTION", 10) + pad("KIND", 16) + pad("ORG ID", 22) + "NAME  (why)");
   for (const r of rows) {
     console.log(pad(r.action.toUpperCase(), 10) + pad(ORG_KIND.KIND_LABEL[r.kind], 16) + pad(r.id, 22)
-      + `${r.name}  (${r.why}; kind: ${r.kindReason}${r.blockers.length ? `; has ${r.blockers.join(", ")}` : ""})`);
+      + `${r.name}  (${r.why}; kind: ${r.kindReason}${r.blockers.length ? `; ${r.blockers.join(" and ")}` : ""})`);
   }
   const totals = rows.reduce((t, r) => (t[r.action] = (t[r.action] || 0) + 1, t), {});
   console.log("\nTotals: " + Object.entries(totals).map(([a, n]) => `${n} ${a}`).join(", "));
@@ -143,38 +144,10 @@ async function audit(runTx, client, orgId, action, summary, before, after) {
      JSON.stringify(after), JSON.stringify(before), JSON.stringify(after), summary]);
 }
 
-// Every table that holds an org's rows, emptied in passes inside ONE
-// transaction per org: a pass deletes what nothing else still points at, and
-// passes repeat until nothing moves. The audit tables stay (the log promises
-// seven years, FIX-12). If the org row still cannot go, the whole delete rolls
-// back and the org is archived instead: nothing is ever half-deleted.
-const KEEP_TABLES = new Set(["fin_audit_log", "sample_data_audit", "orgs"]);
-async function deleteOrgEverywhere(client, orgId) {
-  const tables = (await client.query(
-    `SELECT c.table_name FROM information_schema.columns c
-       JOIN information_schema.tables t ON t.table_name = c.table_name AND t.table_schema = c.table_schema
-      WHERE c.column_name = 'org_id' AND c.table_schema = 'public' AND t.table_type = 'BASE TABLE'`)).rows
-    .map(r => r.table_name).filter(t => !KEEP_TABLES.has(t));
-  // Rows that hang off a login rather than the org.
-  await client.query("SAVEPOINT ac");
-  try { await client.query("DELETE FROM password_reset_tokens WHERE user_id IN (SELECT id FROM users WHERE org_id = $1)", [orgId]); await client.query("RELEASE SAVEPOINT ac"); }
-  catch { await client.query("ROLLBACK TO SAVEPOINT ac"); }
-  let left = tables.slice();
-  for (let pass = 0; pass < 8 && left.length; pass++) {
-    const next = [];
-    for (const t of left) {
-      await client.query("SAVEPOINT ac");
-      try { await client.query(`DELETE FROM "${t}" WHERE org_id = $1`, [orgId]); await client.query("RELEASE SAVEPOINT ac"); }
-      catch { await client.query("ROLLBACK TO SAVEPOINT ac"); next.push(t); }
-    }
-    if (next.length === left.length) break;
-    left = next;
-  }
-  await client.query("DELETE FROM orgs WHERE id = $1", [orgId]);
-}
-
 async function apply(rows, orgs, db) {
-  const { withTransaction, runTx } = db;
+  const { withTransaction, runTx, queryTx } = db;
+  const factsNow = async (client, orgId) => (await queryTx(client, `SELECT (SELECT COUNT(*)::int FROM platform_payments WHERE org_id=?) AS payments,
+      (SELECT COUNT(*)::int FROM donors WHERE org_id=? AND deleted_at IS NULL AND COALESCE(is_sample,false)=false) AS "realDonors"`, [orgId, orgId]))[0];
   // 1. Kinds, archives and restores: one transaction.
   await withTransaction(async client => {
     for (const r of rows) {
@@ -202,21 +175,16 @@ async function apply(rows, orgs, db) {
   for (const r of rows.filter(x => x.action === "delete")) {
     try {
       await withTransaction(async client => {
-        const [o] = (await client.query("SELECT stripe_subscription_id FROM orgs WHERE id=$1 FOR UPDATE", [r.id])).rows;
-        if (!o) return;
-        const pay = (await client.query("SELECT COUNT(*) AS c FROM platform_payments WHERE org_id=$1", [r.id])).rows[0].c;
-        const real = (await client.query("SELECT COUNT(*) AS c FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND COALESCE(is_sample,false)=false", [r.id])).rows[0].c;
-        if (o.stripe_subscription_id || Number(pay) > 0 || Number(real) > 0) throw new Error("it has a subscription, a payment or a real donor");
+        const stopped = await lockAndReadBlockers(client, r.id, factsNow);
+        if (!stopped) throw new Error("it is already gone");
+        if (stopped.length) throw new Error(stopped.join(" and "));
         await audit(runTx, client, r.id, "delete org", `Deleted ${r.name}: ${r.why}`, { name: r.name, kind: r.kind }, { deleted: true });
-        await deleteOrgEverywhere(client, r.id);
+        await removeOrg(client, r.id);
       });
       console.log(`  deleted ${r.id} ${r.name}`);
     } catch (e) {
-      console.log(`  NOT deleted ${r.id} ${r.name}: ${e.message}. Archiving it instead.`);
-      await withTransaction(async client => {
-        await runTx(client, "UPDATE orgs SET org_kind=COALESCE(org_kind, ?), archived_at=COALESCE(archived_at, NOW()), archived_by=? WHERE id=?", [r.kind, ACTOR.id, r.id]);
-        await audit(runTx, client, r.id, "archive org", `Archived (delete refused: ${e.message})`, { archived_at: null }, { archived: true });
-      });
+      // Never archived in its place: the plan said delete, and hiding an org is its own decision (--archive=).
+      console.log(`  NOT deleted ${r.id} ${r.name}: ${e.message}. Nothing in it was changed. To hide it: --archive=${r.id}`);
     }
   }
 }

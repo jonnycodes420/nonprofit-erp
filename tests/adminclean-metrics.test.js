@@ -9,6 +9,9 @@
 //   · a demo org with a plan counted in MRR                       → §1 fails
 //   · the webhook not recording the subscription's real amount    → §2 fails
 //   · dropping the delete guard                                   → §3 fails
+//   · FIX-162, the guard reading stripe_connected, not the account id        → §3a fails (disconnected)
+//   · FIX-162, the guard not read again inside the delete's transaction      → §3b fails
+//   · FIX-162, one delete of the org's rows outside that transaction         → §3d fails
 //   · the cleanup script writing on a dry run                     → §4 fails
 //   · archive not hiding the org, or restore not bringing it back → §5 fails
 //   · billing mail allowed for an internal test org               → §6 fails
@@ -21,7 +24,9 @@
 const bcrypt = require("bcryptjs");
 const path = require("path");
 const { execFileSync } = require("child_process");
-const { ok, summary, login, api, q, closeDb, BASE, waitFor } = require("./helpers");
+const http = require("http");
+const { Client } = require("pg");
+const { ok, summary, login, api, q, closeDb, BASE, waitFor, SINK_PORT, STRIPE_MOCK_PORT } = require("./helpers");
 const ORG_KIND = require("../server/orgs/orgKind");
 const mailPolicy = require("../server/mail/mailPolicy");
 const stripe = require("stripe")(process.env.STRIPE_SECRET_KEY || "sk_test_dummy");
@@ -30,10 +35,18 @@ const SECRET = process.env.STRIPE_BILLING_WEBHOOK_SECRET || process.env.STRIPE_W
 
 const HQ = "org_acm_hq", PAY = "org_acm_paying", DEMO = "org_acm_demo", EMPTY = "org_acm_empty", JUNK = "org_acm_junk";
 const FLAG = "org_acm_flag";
-const ORGS = [HQ, PAY, DEMO, EMPTY, JUNK, FLAG];
+// FIX-162: S1 to S4 each connected Stripe; RACE connects it mid-delete; WHOLE and STUCK never did.
+const [S1, S2, S3, S4, RACE, WHOLE, STUCK] = ["s1", "s2", "s3", "s4", "race", "whole", "stuck"].map(k => `org_acm_${k}`);
+const F162 = [S1, S2, S3, S4, RACE, WHOLE, STUCK];
+const ORGS = [HQ, PAY, DEMO, EMPTY, JUNK, FLAG, ...F162];
 const SUPER = "acm-super@t.local", PW = "loadtest1234";
 
 async function reset() {
+  await q(`DELETE FROM sequence_steps WHERE id = ANY($1)`, [F162.map(id => "ss_" + id)]).catch(() => {});
+  await q(`DELETE FROM user_devices WHERE id = ANY($1)`, [F162.map(id => "ud_" + id)]).catch(() => {});
+  await q(`DELETE FROM org_memberships WHERE id = 'om_acm_stuck'`).catch(() => {});
+  for (const t of ["sequences", "recurring_subscriptions", "gifts", "giving_pages", "portal_settings"])
+    await q(`DELETE FROM ${t} WHERE org_id = ANY($1)`, [F162]).catch(() => {});
   await q(`DELETE FROM platform_payments WHERE org_id = ANY($1)`, [ORGS]).catch(() => {});
   await q(`DELETE FROM users WHERE org_id = ANY($1)`, [ORGS]).catch(() => {});
   await q(`DELETE FROM donors WHERE org_id = ANY($1)`, [ORGS]).catch(() => {});
@@ -82,6 +95,129 @@ async function fireBilling(id, type, object) {
 
 const snapshot = async () => JSON.stringify(await q(
   `SELECT id, name, org_kind, archived_at, subscription_status FROM orgs ORDER BY id`));
+
+// ── FIX-162 · an org that can still take a donor's money, and a delete that is whole or nothing ──
+const F162_NAME = id => `ACM Walk ${id.slice(8)} (fixture)`;
+async function makeOrg(id, { account = null, connected = !!account, people = true, trashed = true, plan = true } = {}) {
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,stripe_account_id,stripe_connected)
+           VALUES ($1,$2,$3,1,'trialing','trial',$4,$5)`, [id, F162_NAME(id), id.replace(/_/g, "-"), account, connected]);
+  if (!people) return;
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,'x','Fixture Admin','admin')`, ["u_" + id, id, `${id}@acm.test`]);
+  await q(`INSERT INTO donors (id,org_id,name,email,deleted_at) VALUES ($1,$2,'Fixture Giver',$3,${trashed ? "NOW() - INTERVAL '3 days'" : "NULL"})`, ["d_" + id, id, `giver-${id}@acm.test`]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,created_by,created_by_name) VALUES ($1,$2,$3,25,'2026-12-01','system:test','Test')`, ["g_" + id, id, "d_" + id]);
+  if (plan) await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,stripe_customer_id,amount,interval,status)
+           VALUES ($1,$2,$3,$4,$5,25,'month','active')`, ["rs_" + id, id, "d_" + id, "sub_" + id, "cus_" + id]);
+}
+// Rows the org has in every table that names one, read from the database, so a table added later is counted too.
+const AUDIT_KEPT = ["fin_audit_log", "fin_audit_redactions", "erasure_records", "sample_data_audit"];
+async function rowsOf(id) {
+  const tables = await q(`SELECT c.table_name AS t, c.column_name AS c FROM information_schema.columns c
+      JOIN information_schema.tables x ON x.table_name = c.table_name AND x.table_schema = c.table_schema
+     WHERE c.column_name IN ('org_id','org_key') AND c.table_schema = 'public' AND x.table_type = 'BASE TABLE'`);
+  // one statement, or a hundred round trips
+  const each = await q(tables.filter(t => !AUDIT_KEPT.includes(t.t))
+    .map(t => `SELECT '${t.t}' AS t, COUNT(*)::int AS n FROM "${t.t}" WHERE "${t.c}" = $1`).join(" UNION ALL ")
+    + " UNION ALL SELECT 'orgs', COUNT(*)::int FROM orgs WHERE id = $1", [id]);
+  // org_changes is the triggers' own running note and background work may trim it; whether any is LEFT still counts.
+  return Object.fromEntries(each.filter(r => r.n > 0).map(r => [r.t, r.n]).sort());
+}
+const steady = o => { const { org_changes, org_summary, ...rest } = o; return JSON.stringify(rest); };
+const listen = (port, log) => new Promise((yes, no) => {
+  const s = http.createServer((rq, rs) => { log.push(`${rq.method} ${rq.url}`); rq.resume(); rs.setHeader("Content-Type", "application/json"); rs.end('{"id":"x","object":"list","data":[]}'); });
+  s.on("error", no); s.listen(port, () => yes(s));
+});
+
+async function fix162(supr) {
+  const stripeCalls = [], mail = [];
+  const servers = [await listen(STRIPE_MOCK_PORT, stripeCalls), await listen(SINK_PORT, mail)];
+  const del = id => api("DELETE", "/admin/orgs/" + id, supr, { confirm: true, confirmName: F162_NAME(id) });
+  const REASON = "it has connected Stripe, and a donor's card could still be charged through it";
+  const { decide } = require("../scripts/ci/admin-clean");
+  try {
+    console.log("\n§3a · FIX-162 · an org that ever connected Stripe is archived, never deleted");
+    await makeOrg(S1, { account: "acct_acm_s1" });
+    await makeOrg(S2, { account: "acct_acm_s2", plan: false });
+    await makeOrg(S3, { account: "acct_acm_s3", connected: false });
+    await makeOrg(S4, { account: "acct_acm_s4", people: false });
+    const STATES = [[S1, "the giver is in the Trash with a running plan"], [S2, "the plan's row is gone"], [S3, "Stripe was disconnected in Settings"], [S4, "nobody is in it"]];
+    const listed = (await api("GET", "/admin/orgs", supr)).body;
+    for (const [id, state] of STATES) {
+      const had = steady(await rowsOf(id));
+      const r = await del(id);
+      ok(`refused when ${state}, with the sentence`, r.status === 409 && r.body.error === "delete_refused"
+        && r.body.message === `Steward will not delete ${F162_NAME(id)} because ${REASON}. Archive it instead; that hides it and can be undone.`, `${r.status} ${JSON.stringify(r.body)}`);
+      const now = steady(await rowsOf(id));
+      const [o] = await q(`SELECT archived_at, stripe_account_id FROM orgs WHERE id=$1`, [id]);
+      ok("…everything in it is still there, and it was not archived by itself", now === had && o && o.archived_at === null && !!o.stripe_account_id, `${had} → ${now}`);
+      ok("…the console's line has the same reason", (listed.find(x => x.id === id) || {}).delete_blockers?.join() === REASON, (listed.find(x => x.id === id) || {}).delete_blockers);
+    }
+    const dry = execFileSync("node", [path.join(__dirname, "..", "scripts", "ci", "admin-clean.js")], { env: { ...process.env }, encoding: "utf8", timeout: 60000 });
+    for (const [id, state] of STATES)
+      ok(`admin-clean says archive when ${state}`, new RegExp(`ARCHIVE\\s+Fixture\\s+${id}\\s`).test(dry) && !new RegExp(`DELETE\\s+Fixture\\s+${id}\\s`).test(dry), dry.split("\n").filter(l => l.includes(id)));
+    ok("…and its decide gives the same reason", decide({ id: "x", name: "ACM-9 Walk", stripe_account_id: "acct_x" }, { users: [], payments: 0, realDonors: 0 }).blockers.join() === REASON);
+
+    console.log("\n§3b · FIX-162 · Connect Stripe pressed while the delete runs");
+    await makeOrg(RACE);
+    const other = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
+    await other.connect();
+    try {
+      await other.query("BEGIN");
+      await other.query(`UPDATE orgs SET stripe_account_id='acct_acm_race', stripe_connected=true WHERE id=$1`, [RACE]);
+      const going = del(RACE);   // its first look sees no account yet, then it waits for the row
+      const waits = await waitFor(async () => (await q(`SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND $1::int = ANY(pg_blocking_pids(pid))`, [other.processID])).length > 0, { timeout: 15000 });
+      await other.query("COMMIT");
+      const r = await going;
+      ok("the delete waited for it, read the reasons again and refused", !!waits && r.status === 409 && (r.body.blockers || []).join() === REASON, `${!!waits} ${r.status} ${JSON.stringify(r.body)}`);
+      ok("…and nothing in the org is gone", (await rowsOf(RACE)).users === 1 && (await rowsOf(RACE)).recurring_subscriptions === 1, JSON.stringify(await rowsOf(RACE)));
+    } finally { await other.query("ROLLBACK").catch(() => {}); await other.end(); }
+
+    console.log("\n§3c · FIX-162 · an org that never connected Stripe is deleted whole");
+    for (const id of [WHOLE, STUCK]) {
+      await makeOrg(id);
+      await q(`INSERT INTO giving_pages (id,org_id,title,slug,status) VALUES ($1,$2,'Give','give','active')`, ["gp_" + id, id]);
+      await q(`INSERT INTO portal_settings (org_id, enabled) VALUES ($1,true)`, [id]);
+      await q(`INSERT INTO sequences (id,org_id,name,trigger) VALUES ($1,$2,'A journey','manual')`, ["sq_" + id, id]);
+      await q(`INSERT INTO sequence_steps (id,sequence_id,step_order,delay_days,subject,body) VALUES ($1,$2,1,0,'Hello','Hello')`, ["ss_" + id, "sq_" + id]);
+      await q(`INSERT INTO user_devices (id,user_id,device_hash) VALUES ($1,$2,'h')`, ["ud_" + id, "u_" + id]);
+      await q(`INSERT INTO fin_audit_log (id,org_id,user_id,user_name,actor_kind,action,entity_type,entity_id,summary) VALUES ($1,$2,'system:test','Test','system','created','donor',$3,'Added a person') ON CONFLICT (id) DO NOTHING`, ["al_" + id, id, "d_" + id]);
+    }
+    // Rows a login leaves in tables that name no org: every table with a user_id and no org's id (sales_* is Steward's own).
+    const loginTables = (await q(`SELECT c.table_name AS t FROM information_schema.columns c JOIN information_schema.tables x ON x.table_name=c.table_name AND x.table_schema=c.table_schema
+      WHERE c.table_schema='public' AND x.table_type='BASE TABLE' AND c.column_name='user_id' AND c.table_name NOT LIKE 'sales\\_%'
+        AND NOT EXISTS (SELECT 1 FROM information_schema.columns y WHERE y.table_schema='public' AND y.table_name=c.table_name AND y.column_name IN ('org_id','org_key'))`)).map(r => r.t).sort();
+    const { LOGIN_TABLES } = require("../server/core/removeOrg");
+    ok("every table that hangs off a login is one the delete empties", JSON.stringify(loginTables) === JSON.stringify([...LOGIN_TABLES].sort()), loginTables);
+    const whole = await del(WHOLE), after = await rowsOf(WHOLE);
+    ok("the delete answers, and no table has a row of it left", whole.status === 200 && whole.body.deleted === true && Object.keys(after).length === 0, `${whole.status} ${JSON.stringify(whole.body)} ${JSON.stringify(after)}`);
+    const hang = (await q(`SELECT (SELECT COUNT(*) FROM sequence_steps WHERE id=$1)::int + (SELECT COUNT(*) FROM user_devices WHERE id=$2)::int AS n`, ["ss_" + WHOLE, "ud_" + WHOLE]))[0].n;
+    ok("…nor the rows that hang off a journey or a login", hang === 0, hang);
+    ok("…its audit log stays", (await q(`SELECT 1 FROM fin_audit_log WHERE id=$1`, ["al_" + WHOLE])).length === 1);
+    ok("…and the org beside it lost nothing", (await rowsOf(STUCK)).giving_pages === 1 && (await rowsOf(STUCK)).users === 1);
+
+    console.log("\n§3d · FIX-162 · a delete that can't finish deletes nothing");
+    // A real way it can't: the org's login also works in another org, whose membership points at it.
+    await q(`INSERT INTO org_memberships (id,user_id,org_id,role,created_by,created_by_name) VALUES ('om_acm_stuck',$1,$2,'staff','system:test','Test')`, ["u_" + STUCK, HQ]);
+    const had = steady(await rowsOf(STUCK));
+    const stuck = await del(STUCK);
+    ok("it says so, and that nothing was deleted", stuck.status === 409 && stuck.body.message === `Steward couldn't delete ${F162_NAME(STUCK)}, so nothing was deleted. Archive it instead; that hides it and can be undone.`, `${stuck.status} ${JSON.stringify(stuck.body)}`);
+    const now = steady(await rowsOf(STUCK));
+    ok("…every count is what it was", now === had, `${had} → ${now}`);
+    ok("…and so are the rows that hang off a journey and a login", (await q(`SELECT (SELECT COUNT(*) FROM sequence_steps WHERE id=$1)::int + (SELECT COUNT(*) FROM user_devices WHERE id=$2)::int AS n`, ["ss_" + STUCK, "ud_" + STUCK]))[0].n === 2);
+
+    // The script's own delete, on these two fixtures only.
+    const db = require("../db"), CLEAN = require("../scripts/ci/admin-clean");
+    await makeOrg(WHOLE);
+    const { orgs, facts } = await CLEAN.gather(db.query);
+    const rows = CLEAN.plan(orgs.filter(o => [WHOLE, STUCK].includes(o.id)), facts, {});
+    ok("admin-clean would delete both", rows.length === 2 && rows.every(r => r.action === "delete"), JSON.stringify(rows));
+    await CLEAN.apply(rows, orgs, db);
+    ok("…it deletes the one that can go, whole", Object.keys(await rowsOf(WHOLE)).length === 0, JSON.stringify(await rowsOf(WHOLE)));
+    const [kept] = await q(`SELECT archived_at FROM orgs WHERE id=$1`, [STUCK]);
+    ok("…and leaves the other exactly as it was, not archived either", steady(await rowsOf(STUCK)) === had && kept.archived_at === null, JSON.stringify(await rowsOf(STUCK)));
+
+    ok("nothing but reads reached Stripe, and nobody was emailed", stripeCalls.every(c => c.startsWith("GET ")) && mail.length === 0, JSON.stringify({ stripeCalls, mail }));
+  } finally { servers.forEach(s => s.close()); }
+}
 
 (async () => {
   await seed();
@@ -164,6 +300,7 @@ const snapshot = async () => JSON.stringify(await q(
   const realDel = await api("DELETE", "/admin/orgs/" + EMPTY, supr, { confirm: true, confirmName: "Hillcrest Youth Choir" });
   ok("an org with one real donor can't be deleted either", realDel.status === 409 && /real/.test(realDel.body.message || ""), realDel.status);
   await q(`DELETE FROM donors WHERE id='d_acm_real'`);
+  await fix162(supr);
 
   console.log("\n§4 · the cleanup dry run changes nothing");
   const before = await snapshot();
