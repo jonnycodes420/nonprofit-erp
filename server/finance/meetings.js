@@ -677,8 +677,8 @@ app.post("/calendar/push-dates/run", requireAuth, wrap(async (req, res) => {
 }));
 
 // An event's day and times, on their own: what a drag on the calendar
-// changes. The full edit (PUT /events/:id) replaces every column, which a
-// drag must never do; this one changes these three and nothing else.
+// changes. These three and nothing else, checked together. (PUT /events/:id
+// writes only the fields it names too, since FIX-168.)
 app.patch("/events/:id/schedule", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [e] = await query(`SELECT id, date::text AS date, start_time, end_time FROM events WHERE id = ? AND org_id = ?`, [req.params.id, orgId]);

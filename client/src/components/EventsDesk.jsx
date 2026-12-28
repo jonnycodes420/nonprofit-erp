@@ -31,7 +31,7 @@ const btn = primary => ({ background: primary ? T.greenDk : T.white, border: pri
   padding: "8px 14px", fontSize: 13, fontWeight: 700, color: primary ? T.onFill : T.ink, cursor: "pointer" });
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 
-function EventDetail({ event, orgSlug, donors, isReadOnly, onBack }) {
+function EventDetail({ event, orgSlug, donors, isReadOnly, onBack, onChanged }) {
   const [levels, setLevels] = useState([]);
   const [guests, setGuests] = useState(null);
   const [msg, setMsg] = useState("");
@@ -94,7 +94,7 @@ function EventDetail({ event, orgSlug, donors, isReadOnly, onBack }) {
       </div>
       {msg && <div role="status" style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
 
-      <EventPageEditor eventId={event.id} isReadOnly={isReadOnly} />
+      <EventPageEditor eventId={event.id} isReadOnly={isReadOnly} onClosed={onChanged} />
 
       {/* EVENTS-4: the one ticket-types card, also on the Events page. */}
       <EventTicketTypes eventId={event.id} isReadOnly={isReadOnly} levels={levels} onChanged={load} />
@@ -186,7 +186,7 @@ export function EventsDesk({ orgSlug, donors = [], isReadOnly }) {
   const load = () => apiFetch("/events").then(r => {
     const list = (Array.isArray(r) ? r : r.events || []).filter(e => !e.is_sample);
     setEvents(list);
-    if (wantId) setOpenRaw(o => o || list.find(e => e.id === wantId) || null);
+    setOpenRaw(o => list.find(e => e.id === (o ? o.id : wantId)) || o);   // FIX-168: the event on screen is the one just read
   }).catch(e => setMsg(errorMessage(e, "Could not load your events.")));
   useEffect(() => { load(); }, []);
   useLive("events.desk-cards", ["event", "gift"], load);   // STALE-2: each card's counts move with any event's guests
@@ -203,7 +203,7 @@ export function EventsDesk({ orgSlug, donors = [], isReadOnly }) {
             <div style={{ fontSize: 12, color: T.ink3 }}>{displayDate(e.date)}{e.location ? ` · ${e.location}` : ""}</div>
             <div style={{ fontSize: 12.5, fontWeight: 700, color: T.greenText, marginTop: 4 }}>Tickets, guests and sponsors</div>
           </RecordLink>);
-  if (open) return <EventDetail event={open} orgSlug={orgSlug} donors={donors} isReadOnly={isReadOnly} onBack={() => { setOpen(null); load(); }} />;
+  if (open) return <EventDetail event={open} orgSlug={orgSlug} donors={donors} isReadOnly={isReadOnly} onBack={() => { setOpen(null); load(); }} onChanged={load} />;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }} data-testid="events-desk">
       <div style={{ fontSize: 13, color: T.ink3, maxWidth: 620, lineHeight: 1.6 }}>

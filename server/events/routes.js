@@ -951,29 +951,9 @@ app.post("/events", requireAuth, checkWriteAccess, async (req, res) => {
 app.put("/events/:id", requireAuth, checkWriteAccess, async (req, res) => {
   try {
     const orgId = req.user.orgId;
-    const { name, eventType, date, endDate, location, description, capacity, status, revenue, cost, notes } = req.body;
-    const [exists] = await query("SELECT id, date::text AS date, end_date::text AS end_date FROM events WHERE id=$1 AND org_id=$2", [req.params.id, orgId]);
-    if (!exists) return res.status(404).json({ error: "Event not found" });
-    // SAFE-5 item 6: the dates as they will stand after this save, end on or after start
-    { const FR = require("../forms/refuse"); if (name !== undefined && FR.refuse(res, (await FR.checks()).eventDatesProblem(date || exists.date, endDate))) return; }
-    // PARITY-2 Part 3: the public page's fields, each written only when the
-    // request names it, so a screen that saves the notes does not clear the
-    // page somebody published from another. Checked and written FIRST: a
-    // refused time or address leaves the whole event as it was.
-    const pageErr = await saveEventPageFields(orgId, req.params.id, req.body || {});
-    if (pageErr) return res.status(pageErr.status || 400).json({ error: pageErr.error, code: pageErr.code });
-    // The event's own fields are a whole-form save, as they always were. A
-    // request that carries no name is a page-only save and leaves them alone.
-    if (name !== undefined) {
-      await run(
-        `UPDATE events SET name=$1, event_type=$2, date=$3, end_date=$4, location=$5,
-         description=$6, capacity=$7, status=$8, revenue=$9, cost=$10, notes=$11
-         WHERE id=$12 AND org_id=$13`,
-        [name, eventType, date, endDate || null, location || null, description || null,
-         capacity || null, status || 'upcoming', parseFloat(revenue) || 0, parseFloat(cost) || 0,
-         notes || null, req.params.id, orgId]
-      );
-    }
+    // FIX-168: only the fields this save names are written, the public page's among them (eventSave.js).
+    const no = await require("./eventSave").saveEvent({ query, run, savePageFields: saveEventPageFields }, orgId, req.params.id, req.body || {});
+    if (no) return res.status(no.status).json(no.body);
     const rows = await query(`SELECT e.* FROM events e WHERE e.id=$1 AND e.org_id=$2`, [req.params.id, orgId]);
     res.json(rows[0] ? { ...rows[0], ...(await eventCounts(orgId, rows[0].id)) } : {});
   } catch(e) { res.status(500).json({ error: e.message }); }
