@@ -193,7 +193,11 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     // The page's words live in shared/apiDocs.js, outside the marketing folder, so the copy rules read it here: no photo, no closing banner, no price, no Zapier.
     const dev = SRC_TEXT["client/src/marketing/pages/developers.jsx"] || "FinalCta", docs = await import(path.join(ROOT, "shared", "apiDocs.js"));
     const devWords = JSON.stringify([docs.HERO, docs.SECTIONS]);
-    ok("the developer page has no photo, no closing banner, no price and no promise it can't keep yet", !/FinalCta|<Photo|photo=/.test(dev) && !/\$\d|zapier|webhook|\u2014/i.test(devWords), devWords.match(/\$\d|zapier|webhook|\u2014/i));
+    // FIX-109: webhooks are said once a key can really add and remove one. Without both routes the word is still refused.
+    const api = fs.readFileSync(path.join(ROOT, "server", "org", "integrations.js"), "utf8");
+    const hooks = api.includes('app.post("/api/v1/webhooks"') && api.includes('app.delete("/api/v1/webhooks/:id"');
+    const promise = hooks ? /\$\d|zapier|\u2014/i : /\$\d|zapier|webhook|\u2014/i;
+    ok("the developer page has no photo, no closing banner, no price and no promise it can't keep yet", !/FinalCta|<Photo|photo=/.test(dev) && !promise.test(devWords), devWords.match(promise));
     ok("no hash route survives from the reference", !/["'`]#\//.test(ALL));
     const pageKeys = SRC_TEXT["client/src/marketing/pages/index.js"];
     ok("every route's page has a component", ROUTES.every(r => new RegExp("\\b" + r.page + ":").test(pageKeys)), ROUTES.filter(r => !new RegExp("\\b" + r.page + ":").test(pageKeys)).map(r => r.page));
