@@ -547,7 +547,7 @@ export function buildWorkbookDonors(sheet, mapping, opts = {}) {
     }
     if (commentsRouted && commentByRow.has(line)) {
       const txt = commentByRow.get(line);
-      const dec = /deceas|passed away|\bd\.\s*\d{4}/i.test(txt), own = dec && noteSaysDonorDied(txt, d.name), dnc = !own && /do not (call|contact|mail|solicit)/i.test(txt);
+      const dec = /deceas|passed away|\bd\.\s*\d{4}/i.test(txt), own = dec && noteSaysDonorDied(txt, d.name, { signed: true }), dnc = !own && /do not (call|contact|mail|solicit)/i.test(txt);
       if (dec || dnc) noteMentions.push({ line, name: d.name, note: String(txt).slice(0, 200), flags: [dec && "deceased", dnc && "doNotContact"].filter(Boolean), from: "comment" });
       if (applyNoteFlags && own) { mark("deceased", "fromComments"); }
       else if (applyNoteFlags && dnc) { mark("doNotContact", "fromComments"); }
