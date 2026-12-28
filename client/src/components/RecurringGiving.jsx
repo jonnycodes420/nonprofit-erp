@@ -173,12 +173,14 @@ function ActionsMenu({ sub, isReadOnly, onAction }) {
   useEffect(() => {
     if (!open) return;
     const away = e => { if (![ref, menu].some(x => x.current && x.current.contains(e.target))) setOpen(null); };
-    const shut = () => setOpen(null), key = e => { if (e.key === "Escape") setOpen(null); };
+    // It follows its button while the page or the table moves, and goes when the button is out of sight.
+    const move = () => { const r = ref.current && ref.current.getBoundingClientRect(); if (!r || r.bottom < 0 || r.top > window.innerHeight) setOpen(null); else show(); };
+    const key = e => { if (e.key === "Escape") setOpen(null); };
     document.addEventListener("mousedown", away); document.addEventListener("keydown", key);
-    window.addEventListener("scroll", shut, true); window.addEventListener("resize", shut);
+    window.addEventListener("scroll", move, true); window.addEventListener("resize", move);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", key);
-      window.removeEventListener("scroll", shut, true); window.removeEventListener("resize", shut); };
-  }, [open]);
+      window.removeEventListener("scroll", move, true); window.removeEventListener("resize", move); };
+  }, [!!open]);
   const items = [];
   const push = (key, label, opts = {}) => items.push({ key, label, ...opts });
   if (sub.trashLive) {
