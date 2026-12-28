@@ -117,6 +117,31 @@ run(async () => {
   const sl = await typesOf(s.body && s.body.importId);
   ok("§2 the one reader's file: the same", s.status < 300 && right(sl), { status: s.status, rows: sl, said: sl.length ? undefined : s.body });
 
+  // her file's own spelling, taught once: the type follows the method as it is stored, not as the file spells it
+  const taught = await api("POST", "/import/value-mappings", t2, { mappings: [{ field: "paymentMethod", raw: "CK", value: "Check" }] });
+  if (taught.status >= 300) await q("INSERT INTO import_value_mappings (id,org_id,field,raw_norm,raw,value,created_by) VALUES ('ivm_fix130',$1,'paymentMethod','ck','CK','Check','system:test')", [ORG2]);
+  const ck = f => [f(old, 811), f(recent, 812)];
+  await api("POST", "/gifts/import-history", t2, { importId: "imp_fix130hist02", gifts: ck((date, amount) => ({ donorId: d, amount, date, type: "cash", paymentMethod: "CK" })) });
+  await api("POST", "/donors/import-combined", t2, { importId: "imp_fix130comb02", donors: [{ name: "Lionel Shaw", email: "lionel@fix130.invalid" }], gifts: ck((date, amount) => ({ donorIndex: 0, amount: amount + 10, date, type: "cash", paymentMethod: "CK" })) });
+  for (const imp of ["imp_fix130hist02", "imp_fix130comb02"]) {
+    const l = await typesOf(imp);
+    ok(`§2 a spelling she taught Steward (CK) is a check, old and recent: ${imp.slice(10, 14)}`, l.length === 2 && l.every(r => r.m === "Check" && r.type === "check"), l);
+  }
+
+  // an older check, thanked or saved untouched: its type is put right, and the timeline never says she changed it
+  const lines = async id => (await q("SELECT metadata->'changed' AS c FROM interactions WHERE org_id=$1 AND metadata->>'via'='gift_edit' AND metadata->>'gift_id'=$2 ORDER BY created_at, id", [ORG2, id])).map(r => r.c);
+  const was = await save(t2, d, { amount: 52, date: dayOffset(-6), paymentMethod: "Check" });
+  await q("UPDATE gifts SET type='cash' WHERE id=$1", [was]);
+  await edit(was, { type: "check", payment_method: "Check" });
+  ok("§2 a Save that only put an old type right writes no edit line", (await typeOf(was)) === "check" && (await lines(was)).length === 0, await lines(was));
+  await q("UPDATE gifts SET type='cash' WHERE id=$1", [was]);
+  await edit(was, { thanked: true });
+  ok("§2 thanking an older check says thanked changed, not its type", JSON.stringify(await lines(was)) === '[["thanked"]]', await lines(was));
+  await edit(was, { type: "in_kind", property_description: "Six folding tables" });
+  await edit(was, { type: "cash", payment_method: "Card" });
+  const said2 = await lines(was);
+  ok("§2 and an edit she made to the type is still said", said2.length === 3 && said2[1].includes("type") && said2[2].includes("type") && said2[2].includes("method"), said2);
+
   // §3 ─ the money: with the rule's types, and with every one of them "cash" as before
   const two = [made.Cash, await save(t2, d, { amount: 45, date: dayOffset(-1), paymentMethod: "Check" })], sum = (await q("SELECT SUM(ROUND(amount*100))::int AS c FROM gifts WHERE id = ANY($1)", [two]))[0].c;
   const dep = await api("POST", "/finance/deposits/record", t2, { giftIds: two, cents: sum, depositedOn: dayOffset(0) });
