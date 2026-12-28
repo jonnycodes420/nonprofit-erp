@@ -267,6 +267,11 @@ function runs(cond, { staging, lane, vercel = "true" }) {
   ok("no prod API host is left in the staging config", !/nonprofit-erp-production|api\.stewardapp\.dev/.test(cfg));
   const parsed = JSON.parse(cfg);
   ok("the portal and unsubscribe rewrites go to staging", parsed.rewrites.filter(r => /^https:/.test(r.destination)).every(r => r.destination.startsWith("https://web-staging.up.railway.app/")), parsed.rewrites.length);
+  // FIX-122: the API at Steward's own address. Staging's copy asks staging's API; prod's asks prod's; the site's own page rules leave it alone.
+  const v1 = c => (c.rewrites || []).find(r => r.source === "/api/v1/:path*"), prodCfg = JSON.parse(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"));
+  ok("/api/v1 on the staging website asks staging's API, and on prod's asks prod's", v1(parsed)?.destination === "https://web-staging.up.railway.app/api/v1/:path*" && v1(prodCfg)?.destination === "https://nonprofit-erp-production.up.railway.app/api/v1/:path*", [v1(parsed), v1(prodCfg)]);
+  const own = prodCfg.headers.filter(h => h.source.includes("portal-api/")), onPath = p => own.filter(h => new RegExp("^" + h.source + "$").test(p)).length;
+  ok("…before the app's fallback, and the pages' own headers leave its answers alone", prodCfg.rewrites.indexOf(v1(prodCfg)) >= 0 && prodCfg.rewrites.indexOf(v1(prodCfg)) < prodCfg.rewrites.findIndex(r => r.destination === "/app.html") && own.length === 2 && onPath("/api/v1/me") === 0 && onPath("/developers") === 2, own.map(h => h.source));
   // FIX-68: unnamed, Vercel takes our root server.js for an Express app and answers every missing file with the home page.
   ok("the framework is named and the app fallback leaves /assets/ alone, so a script that is gone is a 404", parsed.framework === "vite" && !parsed.rewrites.some(r => r.source === "/(.*)"), parsed.framework);
   let threw = false; try { stagingConfig("{}", "https://nonprofit-erp-production.up.railway.app"); } catch { threw = true; }

@@ -98,7 +98,8 @@ export function typedRows(u) {
   return { rows, conflicts, missing, byKind: tally(rows), second: rows.filter(r => r.part).length };
 }
 // FIX-112: a line of a report can hold two gifts (a person's, and their company's match: `part`), each typed on its own
-export const lineKey = r => `${r.sheet}:${r.line}${r.part ? `#${r.part}` : ""}`;
+import { lineKey } from "./lineKey.js";
+export { lineKey };
 const splitKey = k => { const i = k.lastIndexOf(":"); return [k.slice(0, i), Number(k.slice(i + 1))]; };
 function tally(rows) {
   const by = Object.fromEntries(ROW_TYPES.map(k => [k, { rows: 0, cents: 0 }]));

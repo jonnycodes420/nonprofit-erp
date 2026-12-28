@@ -39,6 +39,7 @@ const AUTO_SKIP_WORDS = {
   email_off: "email is off for your organization, so it waits as a draft for you to send",
 };
 const AUTO_ORG_REASONS = new Set(["not_onboarded", "org_emails_disabled", "demo_org", "org_not_found", "org_gate_unreadable", "no_org"]);
+Object.assign(AUTO_SKIP_WORDS, { do_not_ask: "they are marked do not ask for money, and this email asks" });   // FIX-125
 Object.assign(AUTO_SKIP_WORDS, { blocked_address: "the address is on Steward's never-mail list", sample_donor: "they are sample data" });
 const crypto_ = require("crypto");
 const wordsHash = t => crypto_.createHash("sha256").update(String(t.subject || "") + "\u0000" + JSON.stringify(t.blocks || [])).digest("hex").slice(0, 32);
@@ -48,15 +49,16 @@ async function autoTimeline(orgId, donorId, send, note) {
     key: `journey-auto:${send.id}:${send.status}`, metadata: { via: "journey_auto", send_id: send.id, step_id: send.step_id } }).catch(e => console.error("[auto-send] timeline:", e.message));
 }
 
-// The person's own reasons not to send, in the order the brief names them.
-async function autoSkipReason(orgId, donor, priv, today) {
+// The person's own reasons not to send, in the order the brief names them. `t` is the email itself:
+// one that asks for a gift is not sent to someone marked do not ask for money (FIX-125).
+async function autoSkipReason(orgId, donor, priv, today, t) {
   if (!donor) return "step_closed";
   if (priv.on && (priv.clientIds.has(donor.id) || (donor.email && priv.clientEmails && priv.clientEmails.has(String(donor.email).toLowerCase())))) return "client";
   if (donor.deceased === true) return "deceased";
   if (donor.do_not_contact === true) return "do_not_contact";
   if (donor.do_not_email === true) return "do_not_email";
   if (!donor.email) return "no_email";
-  const d = await donorMailDecision("sequence", donor.email, orgId, { donorId: donor.id });
+  const d = await donorMailDecision("sequence", donor.email, orgId, { donorId: donor.id, asks: !!t && await require("../shared/askRule").emailAsks(t) });
   if (!d.send) {
     // The org's own mail being off is not this person's answer: it waits.
     if (AUTO_ORG_REASONS.has(d.reason)) return "org_wait";
@@ -71,8 +73,8 @@ async function autoSkipReason(orgId, donor, priv, today) {
 
 // SEND-GATE-2: Going out asks the same question about a step that is due
 // in the next 7 days, so what it lists is what this runner would send.
-require("../mail/goingOut").setJourneySkip(async (orgId, donor, day) =>
-  autoSkipReason(orgId, donor, await require("../shared/clientSafe").privacyFor(orgId), day));
+require("../mail/goingOut").setJourneySkip(async (orgId, donor, day, templateId) =>
+  autoSkipReason(orgId, donor, await require("../shared/clientSafe").privacyFor(orgId), day, templateId ? await emailCompose.templateFor(orgId, templateId) : null));
 
 async function skipAutoSend(orgId, send, reason, byName = null) {
   const took = await run(`UPDATE journey_sends SET status='skipped', reason=?, decided_by_name=?, updated_at=NOW() WHERE id=? AND org_id=? AND status IN ('scheduled','failed')`,
@@ -133,7 +135,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
           continue;
         }
         const [donor] = await query(`SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [send.donor_id, oid]);
-        const why = await autoSkipReason(oid, donor, priv, clock.date);
+        const why = await autoSkipReason(oid, donor, priv, clock.date, t);
         if (why === "org_wait") { out.waited++; continue; }
         if (why) { await skipAutoSend(oid, send, why); out.skipped++; continue; }
         // AN EMPTY OR BROKEN MERGE FIELD: held for this person, and a task.

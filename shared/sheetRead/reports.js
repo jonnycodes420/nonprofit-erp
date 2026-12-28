@@ -98,6 +98,7 @@ export function isBankStatement(header) {
   return any(DATE_H) && any(WORDS_H) && ((any(OUT_H) && any(IN_H)) || any(BAL_H));
 }
 
+const addUp = list => { let n = 0; for (const x of list) n += x.cents || 0; return n; };   // the file's own cents, before anything is a gift
 // What the file says about itself, against what was read: its fees, and its own total.
 export function reportSentences({ tables, gifts, refunds, aside, moneyOf, cents, fmt$ }) {
   const out = [];
@@ -105,7 +106,7 @@ export function reportSentences({ tables, gifts, refunds, aside, moneyOf, cents,
     if (!t.shape) continue;
     const mine = x => x.sheet === t.sheet && t.lines.has(x.line), lines = new Set(gifts.filter(mine).map(g => g.line));
     if (t.stated != null) {
-      const inC = [...gifts, ...refunds].filter(mine).reduce((n, g) => n + g.cents, 0), outC = aside.filter(mine).reduce((n, a) => n + (a.cents || 0), 0), read = inC + outC;
+      const inC = addUp([...gifts, ...refunds].filter(mine)), outC = addUp(aside.filter(mine)), read = inC + outC;
       const left = outC ? ` ${fmt$(outC)} of it is set aside below.` : "";
       out.push(read === t.stated ? `The report says ${fmt$(t.stated)}, and Steward read ${fmt$(read)}.${left}`
         : `The report says ${fmt$(t.stated)}, but Steward read ${fmt$(read)} from its rows.${left} Check the file before you import.`);
@@ -119,7 +120,7 @@ export function reportSentences({ tables, gifts, refunds, aside, moneyOf, cents,
   // a payment partly given back is one row and two figures: the gift, and what went back
   const part = refunds.filter(r => r.amountBack), whole = new Map(gifts.map(g => [g.rowId, g.cents]));
   if (part.length) {
-    const was = part.reduce((n, r) => n + (whole.get(r.refundOf) || 0), 0), back = part.reduce((n, r) => n - r.cents, 0);
+    const was = addUp(part.map(r => ({ cents: whole.get(r.refundOf) }))), back = -addUp(part);
     out.push(`${part.length === 1 ? "1 gift" : `${part.length.toLocaleString("en-US")} gifts`} had part of the money given back: ${fmt$(was)} given, less ${fmt$(back)} back, leaves ${fmt$(was - back)}. ${part.length === 1 ? "It" : "Each"} comes in whole, with its refund on it.`);
   }
   return out;

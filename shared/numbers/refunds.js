@@ -100,5 +100,13 @@ async function refundsByGift(query, orgId, giftIds) {
        FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, giftIds]);
 }
 
-module.exports = { refundsByGift, refundsIn, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
+// FIX-112 · WHAT HAS ALREADY GONE BACK ON EACH GIFT, HOWEVER STEWARD LEARNED IT: a live connection keeps what it recorded
+// in source_refunds, and a refund typed or read from a file is a row on its gift. The larger is what is already held, so a
+// file adds only what went back since. → Map(gift id → cents)
+async function heldBack(query, orgId, giftIds) {
+  const live = new Map((giftIds.length ? await query("SELECT id, source_refunds->>'recorded' AS cents FROM gifts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, giftIds]) : []).map(r => [r.id, parseInt(r.cents || "0", 10) || 0]));
+  return new Map((await refundsByGift(query, orgId, giftIds)).map(r => [r.id, Math.max(live.get(r.id) || 0, Number(r.refunded_c) || 0)]));
+}
+
+module.exports = { heldBack, refundsByGift, refundsIn, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };

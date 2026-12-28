@@ -17,9 +17,10 @@
 
 const GREETING = /^\s*(dear|hi|hello|hey|greetings|good (?:morning|afternoon|evening))\b/i;
 const short = (s, n = 28) => { const t = String(s || "").replace(/\{\{\s*([a-z_]+)\s*\}\}/gi, (w, k) => `{${k.replace(/_/g, " ")}}`).replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t; };
-export const isLockedBlock = b => !!b && (b.type === "header" || b.type === "footer" || b.locked === true);
+export { isLockedBlock };
 const firstText = b => (Array.isArray(b && b.blocks) ? b.blocks : []).find(p => p && !p.hidden);
 
+import { isLockedBlock } from "./lockedBlock.js";
 import { countLabel } from "./countWords.js";   // the one plural (palette guard)
 
 // The icon each layer row carries (the Layers tab draws these names as SVG).

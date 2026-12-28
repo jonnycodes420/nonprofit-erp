@@ -11,6 +11,7 @@ const express = require("express");
 const auditMw = require("../../middleware/auditTrail");
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only here
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const API_LIMITS = require("../../shared/apiLimits.json");   // FIX-122: the developer page prints these
 
 const routers = {
   r1: express.Router(),
@@ -249,7 +250,7 @@ app.get("/audit/log.csv", requireAuth, requireAdmin, wrap(async (req, res) => {
 }));
 
 // ── Key side: /api/v1, read only ───────────────────────────────────────────
-const apiPage = q => ({ limit: Math.max(1, Math.min(100, parseInt(q.limit, 10) || 50)), offset: Math.max(0, parseInt(q.offset, 10) || 0) });
+const apiPage = q => ({ limit: Math.max(1, Math.min(API_LIMITS.pageMax, parseInt(q.limit, 10) || API_LIMITS.pageDefault)), offset: Math.max(0, parseInt(q.offset, 10) || 0) });
 const apiPerson = d => ({
   id: d.id, name: d.name, email: d.email || null, phone: d.phone || null,
   city: d.city || null, state: d.state || null, zip: d.zip || null,

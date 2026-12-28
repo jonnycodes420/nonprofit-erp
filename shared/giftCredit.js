@@ -135,3 +135,7 @@ export function expectedMatchCents(giftCents, { amount = null, ratio = null } = 
 export function creditTotals(hardCents, softCents) {
   return { hardCents, softCents, hardPlusSoftCents: hardCents + softCents };
 }
+
+// ── A GIFT GIVEN AT WORK ───────────────────────────────────────────────────
+// FIX-112 (shared/importShape/systems/benevity.js): what Steward itself writes on these gifts names a company or a colleague: said, so no one reads it as a family tie
+export const WORK_NOTE_RE = /(Given at work, through|Company match of|The company's gift for|A gift from (?=.*, sent by its workplace giving company)) ?[\s\S]*?(?=\. [A-Z][A-Za-z /]*: |$)/g;

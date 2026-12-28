@@ -44,7 +44,7 @@ function fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, install
   const gaps = [...reasons.values()].map(r => ({ bucket: "set aside", reason: r.reason, words: r.notMoney ? `${r.reason}, the total of a split gift whose parts are counted on their own rows` : r.reason, rows: r.rows, cents: r.cents, lines: r.lines, ...(r.notMoney ? { notMoney: true } : {}) }));
   // FIX-61: a pledge already in Steward is still a promise, not money; a gift already there is in Steward, so only what its
   // amount has changed by since stands between the two sides (alreadyHeld.js). An older run stored them as one gap.
-  const isDup = x => dupLines && dupLines.has(require("../../shared/importRowKind.js").lineKey(x));
+  const isDup = x => dupLines && dupLines.has(require("../../shared/lineKey.js").lineKey(x));
   const dupPledges = u.pledges.filter(isDup), dupPaid = centsOf(allGifts.filter(g => isDup(g) && g.kind === "installment"));
   const dupPledgeCents = centsOf(dupPledges, "pledgeCents") - dupPaid;
   if (dupPledges.length && dupPledgeCents) gaps.push({ bucket: "pledged", reason: "pledged_already", words: "pledged and not yet given, and already in Steward", notMoney: true,

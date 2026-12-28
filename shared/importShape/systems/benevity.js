@@ -20,9 +20,6 @@ const GIVERS = new Set(["donor first name", "donor last name", "email", "donor e
 const HIDDEN = /^(not shared( by (the )?donor)?|undisclosed|withheld|anonymous)$/i;
 const NOTE = "Workplace giving", WHO = "Giver", ANON = "Anonymous gift";
 
-// what Steward itself writes on these gifts names a company or a colleague: said, so no one reads it as a family tie
-export const WORK_NOTE_RE = /(Given at work, through|Company match of|The company's gift for|A gift from (?=.*, sent by its workplace giving company)) ?[\s\S]*?(?=\. [A-Z][A-Za-z /]*: |$)/g;
-
 export const SHAPES = [
   {
     key: "benevity", system: "Benevity", part: "workplace giving", adaptive: true,

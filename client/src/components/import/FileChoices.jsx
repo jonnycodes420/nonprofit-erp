@@ -31,7 +31,7 @@ function TypedAnswer({ q, value, setAnswer, disabled }) {
     <input data-testid={`sheet-choice-${q.id}-input`} aria-label={q.label || q.text} value={text} disabled={disabled} autoComplete="off" onChange={e => setText(e.target.value)}
       onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); send(); } }}
       style={{ flex: "1 1 220px", minWidth: 0, font: "inherit", fontSize: 13, padding: "7px 10px", border: "1px solid " + T.bg3, borderRadius: 8, background: T.bgCard, color: T.ink }} />
-    <button type="button" data-testid={`sheet-choice-${q.id}-save`} disabled={disabled || !text.trim()} onClick={send} style={btn(!!text.trim(), false)}>Use this name</button>
+    <button type="button" data-testid={`sheet-choice-${q.id}-save`} disabled={disabled || !text.trim()} title={text.trim() ? undefined : "Type the organization's name first"} onClick={send} style={btn(!!text.trim(), false)}>Use this name</button>
   </>);
 }
 

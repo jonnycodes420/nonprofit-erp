@@ -176,9 +176,7 @@ async function refundsOfHeld(query, orgId, u, heldBy) {
   const mine = (u.refunds || []).filter(r => heldBy.has(r.refundOf));
   if (!mine.length) return;
   const ids = [...new Set(mine.map(r => heldBy.get(r.refundOf).id))];
-  const back = new Map((await query(`SELECT g.id, GREATEST(COALESCE((g.source_refunds->>'recorded')::bigint, 0),
-      -COALESCE((SELECT SUM(ROUND(r.amount * 100)) FROM gifts r WHERE r.org_id = g.org_id AND r.refund_of = g.id), 0))::bigint AS cents
-     FROM gifts g WHERE g.org_id=? AND g.id = ANY(?::text[])`, [orgId, ids])).map(x => [x.id, Number(x.cents)]));
+  const back = await require("../../shared/numbers/refunds").heldBack(query, orgId, ids);
   for (const r of mine) {
     const h = heldBy.get(r.refundOf);
     if (h.stripe_payment_id) { r.alreadyHere = true; continue; }

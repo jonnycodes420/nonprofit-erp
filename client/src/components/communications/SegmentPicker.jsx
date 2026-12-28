@@ -61,7 +61,8 @@ export function SegmentPicker({ seg, onChange, tierSentence }) {
   const upd  = p => onChange({ ...seg, ...p });
   // CAMPAIGN-2 item 1: a new kind of audience starts clean. "All donors" after "By stage >
   // Lapsed" kept the stage and the count stayed at 281; only her never-given tick carries over.
-  const pickMode = m => onChange({ mode: m, ...(seg.includeNeverGiven ? { includeNeverGiven: true } : {}) });
+  // FIX-125: and her answer to "Does this email ask for money?", which is about the email, not the people.
+  const pickMode = m => onChange({ mode: m, ...(seg.includeNeverGiven ? { includeNeverGiven: true } : {}), ...(seg.asks ? { asks: seg.asks } : {}) });
   // WIRE-1: the org's Groups, read once the group mode is chosen.
   const [groups, setGroups] = useState(null);
   useEffect(() => {
@@ -128,7 +129,7 @@ export function SegmentPicker({ seg, onChange, tierSentence }) {
         <select aria-label="Which group" data-testid="segment-group" value={seg.audienceId || ""}
           onChange={e => {
             const v = e.target.value;
-            if (v.startsWith("mode:")) { onChange({ mode: v.slice(5) }); return; }
+            if (v.startsWith("mode:")) { pickMode(v.slice(5)); return; }
             const g = (groups || []).find(x => x.id === v); upd({ audienceId: v || undefined, audienceName: g ? g.name : undefined }); }}
           style={{ border: "1px solid " + T.bg3, borderRadius: 7, padding: "6px 10px", fontSize: 12.5, color: T.ink, background: T.white, maxWidth: 320 }}>
           <option value="">{groups === null ? "Loading your groups…" : groups.length ? "Choose a group" : "No groups yet"}</option>
