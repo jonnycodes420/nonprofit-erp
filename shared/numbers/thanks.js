@@ -33,7 +33,7 @@ const HAS_RECEIPT = (g = "g") => `EXISTS (${RECEIPTS("1", "rcpt", OF_GIFT("rcpt"
 const OLD_SYSTEM = "old system";
 // SQL: marked acknowledged with no thank-you clock and no receipt behind the mark.
 const LEGACY = (g = "g") =>
-  `(${g}.thanked_at IS NULL AND COALESCE(${g}.acknowledgement_sent, false) AND (NOT ${HAS_RECEIPT(g)} OR ${g}.acknowledged_via = '${OLD_SYSTEM}'))`;
+  `(${g}.thanked_at IS NULL AND COALESCE(${g}.acknowledgement_sent, false) AND (NOT ${HAS_RECEIPT(g)} OR COALESCE(${g}.acknowledged_via, '') = '${OLD_SYSTEM}'))`;
 // SQL SET fragment: a receipt is about to be made for gift row `g`. A gift that is thanked only by its old mark keeps that:
 // the day it was marked, where there is one, else the word above. Run before the receipt's row is written.
 const KEEP_OLD_THANKS_SET = `thanked_at = acknowledgement_sent_at,

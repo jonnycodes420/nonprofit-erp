@@ -141,6 +141,10 @@ const finished = async id => (await rowsOf({ key: "finished-gifts", params: { pa
   const voided = await give({ amount: 300, receipt: 0 }); const had = await finished(voided);
   await q(`UPDATE receipts SET voided_at=NOW() WHERE gift_id=$1`, [voided]);
   ok("§2 a receipt counts unsent, and not once it is voided", had && !(await finished(voided)));
+  // A receipt is never a thank-you: the mark a receipt leaves, with no word of how, still waits on every list.
+  const onlyReceipt = await give({ amount: 320, thanked: null, receipt: 0, legacy: true });
+  const waits = ((await rowsOf({ key: "unthanked", params: { since: dayOffset(-29), to: dayOffset(0) } })).rows || []).some(r => r.id === onlyReceipt);
+  ok("§2 a gift with a receipt and no thank-you waits for one, here and on Acknowledgments", waits && !(await finished(onlyReceipt)) && (await q("SELECT acknowledged_via v FROM gifts WHERE id=$1", [onlyReceipt]))[0].v === null, { waits });
   const day = dayOffset(-3), long = new Date(day + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "long", day: "numeric", year: "numeric" });
   await q(`INSERT INTO receipts (id,org_id,donor_id,type,tax_year,receipt_number,amount,deductible_amount,snapshot,created_at) VALUES ('r_fix108_ye',$1,$2,'year_end',$3,'YE-108',300,300,$4,NOW())`,
     [ORG, "d_" + ORG, Number(day.slice(0, 4)), JSON.stringify({ lineItems: [{ date: long, kind: "gift", amount: 300 }] })]);
