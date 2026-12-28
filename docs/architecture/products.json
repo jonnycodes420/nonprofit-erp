@@ -516,6 +516,7 @@
       "client/src/components/PlanPicker.jsx",
       "client/src/components/Pledges.jsx",
       "client/src/components/PortalBanner.jsx",
+      "client/src/components/PortalBannerCrop.jsx",
       "client/src/components/PortalWidgets.jsx",
       "client/src/components/QboRead.jsx",
       "client/src/components/QboSync.jsx",
