@@ -46,6 +46,9 @@ function childEnv(tag) {
     SHARD_TIMINGS: timings,
     // FIX-129: the nested runs' databases go on the server this suite watches, whichever port that is.
     SHARD_PGPORT: new URL(process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest").port || "5432",
+    // FIX-129: the battery lock makes the second run wait for the first, so with nobody above holding it (the Repeat
+    // workflow, or this file run alone) the two never overlapped: 30 of 30 red. tests/battery-lock.test.js holds the lock.
+    BATTERY_LOCK: "0",
   });
   if (PLANT_SAME_PREFIX) env.SHARD_DB_PREFIX = "steward_fx15same_shard_";
   return env;
