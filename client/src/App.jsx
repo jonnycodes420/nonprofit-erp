@@ -79,6 +79,7 @@ const Donors = named(() => import("./components/Donors"), "Donors");
 // SWEEP-6 (PERF-1): windows the shell opens on a click, not on Home's first look.
 const SupportBanner = lazy(() => retryImport(() => import("./components/SupportBanner")));   // FIX-57; PHOTO-1: only in a support session, not in every first look
 const TellSteward = lazy(() => retryImport(() => import("./components/TellSteward")));
+const ThankYouWindow = lazy(() => retryImport(() => import("./components/communications/ThankYouWindow")));   // FIX-103: only when a saved gift's thank-you is opened
 const PlanPicker = lazy(() => retryImport(() => import("./components/PlanPicker")));
 const SettingsMenu = lazy(() => retryImport(() => Promise.all([import("./components/SettingsMenu"), import("./lib/morningEmail")])).then(([m, e]) => ({ default: p => <m.default {...p} useMailValue={e.useMorningEmailValue}/> })));   // SETTINGS-1: only when opened; the shell hands Outreach's value to Core's menu
 const CustomizeNav = named(() => import("./components/CustomizeNav"), "CustomizeNav");
@@ -212,6 +213,7 @@ function AppShell() {
   const [moreOpen,setMoreOpen]=useState(false);
   // VOICE-1 — Tell Steward: one sheet, opened from Home, a profile or the menu.
   const [tell,setTell]=useState(null);
+  const [letter,setLetter]=useState(null);   // FIX-103: the thank-you open over the page, by draft id (gifts/SavedGift.jsx asks)
   const navigateRef=useRef(null);
   const shownHref=useRef(typeof window!=="undefined"?window.location.pathname+window.location.search:"");   // SAFE-EDIT-1: the address of what is on screen
   const atlas=useAtlasName();
@@ -222,7 +224,9 @@ function AppShell() {
     // AGENT-5: a panel outside the page tree (Recent changes) opens a page.
     const go=e=>e.detail&&e.detail.tab&&navigateRef.current&&navigateRef.current(e.detail.tab,e.detail.opts||{});
     window.addEventListener("steward:go",go);
-    return()=>{window.removeEventListener("steward:tell",on);window.removeEventListener("steward:go",go);};
+    const read=e=>setLetter((e.detail&&e.detail.draftId)||null);
+    window.addEventListener("steward:read-thank-you",read);
+    return()=>{window.removeEventListener("steward:read-thank-you",read);window.removeEventListener("steward:tell",on);window.removeEventListener("steward:go",go);};
   },[]);
   // NAV-1 §4 — the person's own rail. `navSaved` is what the server holds
   // ([{id,visible}] or null for "never customized"); `navGroups` is that
@@ -1295,6 +1299,7 @@ function AppShell() {
     <CheckSnapHost isReadOnly={isReadOnly||isPortalTier} onNavigate={navigateTo}/>
     <IdleGuard/>
     {tell&&<Suspense fallback={null}><TellSteward donor={tell.donor} initialText={tell.text} autoSend={tell.send} requestId={tell.requestId} onClose={()=>{setTell(null);loadData();window.dispatchEvent(new CustomEvent("steward:told"));}} onNavigate={navigateTo}/></Suspense>}
+    {letter&&<Suspense fallback={null}><ThankYouWindow draftId={letter} onClose={()=>setLetter(null)}/></Suspense>}
     {/* Install prompt — mobile browsers only */}
     {showInstallPrompt&&deferredPrompt&&<div style={{position:"fixed",bottom:"calc(60px + env(safe-area-inset-bottom,0px))",left:0,right:0,zIndex:145,background:T.inkFill,borderTop:"1px solid "+T.bgElevated,padding:"10px 16px",display:"flex",alignItems:"center",gap:12,boxShadow:"0 -4px 20px rgba(0,0,0,0.3)"}}>
       <span style={{flex:1,fontSize:13,color:T.inkInverse,fontWeight:500}}>Add Steward to your home screen</span>
