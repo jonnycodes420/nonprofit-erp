@@ -153,7 +153,8 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
 
   // Confirmed preferences: only ones this plan actually proposed, on a record
   // that does not already carry them.
-  const proposed = new Set(proposals(items, byId, Hm).filter(p => !p.already).map(p => `${p.donorId}|${p.flag}`));
+  const says = proposals(items, byId, Hm), alreadySaid = says.filter(p => p.already).map(p => ({ id: p.donorId, flags: [p.flag] }));
+  const proposed = new Set(says.filter(p => !p.already).map(p => `${p.donorId}|${p.flag}`));
   const flagsSet = [];
   for (const c of confirm) {
     const k = `${c?.donorId}|${c?.flag}`;
@@ -187,8 +188,8 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
 
   const ixWritten = [], attachments = [];
   let tasksCreated = 0, completedAsHistory = 0, relationships = 0;
-  const tagsAdded = [];
   await withTransaction(async txc => {
+    await require("../server/core/importPeople").mark((s, p) => runTx(txc, s, p), runId);   // FIX-95: what it changes on people already here is kept for its Undo
     for (const c of created.values()) {
       await runTx(txc, `INSERT INTO donors (id,org_id,name,email,status,tags,notes,external_donor_id,created_import_id,created_by,created_by_name)
                         VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
@@ -237,7 +238,7 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
         [newId("rel"), orgId, it.match.donorId, m.donorId, t, "From your old system", actorId, actorName, runId]);
       relationships++;
     }
-    // Tags, appended and remembered so the undo takes back only these.
+    // Tags, appended; the undo takes back only these (importPeople.js).
     const tagMap = new Map();
     for (const it of write) for (const t of it.tags) {
       if (!tagMap.has(it.match.donorId)) tagMap.set(it.match.donorId, new Set());
@@ -250,10 +251,10 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
       const add = [...set].filter(t => !have.has(t.toLowerCase()));
       if (!add.length) continue;
       await runTx(txc, "UPDATE donors SET tags=? WHERE org_id=? AND id=?", [JSON.stringify([...tags, ...add]), orgId, donorId]);
-      tagsAdded.push({ donorId, tags: add });
     }
     for (const f of flagsSet)
       await runTx(txc, `UPDATE donors SET ${f.flag}=true WHERE org_id=? AND id=?`, [orgId, f.donorId]);
+    await require("../server/core/importPeople").said((s, p) => runTx(txc, s, p), orgId, runId, alreadySaid);   // FIX-95: one more reason those marks stay
   });
 
   // LIVE-1 — the one after-change step for everybody the file touched. The
@@ -267,7 +268,7 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
   counts.openTasksOverdue = items.filter(it => !it.refused && it.kind === "task" && it.taskOpen && it.due && it.due < today).length;
   const summary = { preset: Hm.detectPreset(headers).key, counts, written: { interactions: ixWritten.length, tasks: tasksCreated,
     completedAsHistory, relationships, peopleCreated: created.size, flagsSet: flagsSet.length },
-    flagsSet, tagsAdded, engagement: { before, after } };
+    flagsSet, engagement: { before, after } };
   await run(
     `INSERT INTO imports (id,org_id,name,source_filename,shape,started_at,committed_at,rows_in,donors_created,rows_set_aside,
                           actor_user_id,actor_user_name,summary_json)

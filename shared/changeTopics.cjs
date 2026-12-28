@@ -50,6 +50,8 @@ const SILENT = [
   /^org_yearly_events$/,
   // FIX-71: what changed on a person, written beside the write to donors, which is what announces it.
   /^person_changes$/,
+  // FIX-95: what an import changed on a person, written by the database beside that same write.
+  /^import_person_changes$/,
   // ERASE-3: an erasure's record, written in the erasure's own transaction beside the write to donors, which announces it.
   /^erasure_records$/,
   // SPEED-7: Room to give's ranks as the worker last worked them out (server/wealth/roomCache.js), a cache the Donors sort

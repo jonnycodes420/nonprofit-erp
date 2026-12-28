@@ -241,6 +241,16 @@ async function build() {
     await q("UPDATE giving_pages SET goal_amount=5000 WHERE org_id=$1", [MID]);
     for (const s of await both("How much is left on Winter Drive?")) ok(/\$5,000(?:\.00)? left/.test(s), "a page with a goal says what is left", s);
     await q("UPDATE giving_pages SET goal_amount=NULL WHERE org_id=$1", [MID]);
+    // An archived page is still on Fundraising with its gifts, so it is never "I can't find": staging's nightly walk archived this one.
+    await q("UPDATE giving_pages SET status='archived' WHERE org_id=$1", [MID]);
+    const shut = await HC.run({ base: process.env.BASE, token: tok[MID], runs: 1, askRuns: 0, now: new Date(testNow()) });
+    ok(shut.ok && shut.runs.no_goal.length === 3, "the check agrees on a page that has been archived", shut.line);
+    for (const s of await both("How much is left on Winter Drive?")) ok(/^Winter Drive is an archived giving page with no goal set/.test(s) && /It has raised \$0/.test(s) && !/You can set a goal/.test(s), "an archived page is said to be archived, with what it raised", s);
+    for (const s of await both("How much is left on the winter goal?")) ok(!/Winter Drive is/.test(s), "only its whole name brings an archived page back", s);
+    await q(`INSERT INTO giving_pages (id,org_id,slug,title,goal_amount,status,created_by,created_by_name) VALUES ('gp29_live',$1,'winter-drive-2','Winter Drive',700,'active',${STAMP})`, [MID]);
+    for (const s of await both("How much is left on Winter Drive?")) ok(/\$700(?:\.00)? left/.test(s) && !/archived/.test(s), "a live page of the same name is the one answered", s);
+    await q("DELETE FROM giving_pages WHERE id='gp29_live'");
+    await q("UPDATE giving_pages SET status='active' WHERE org_id=$1", [MID]);
   }
 
   console.log("§3 the erased line is the app's, word for word");

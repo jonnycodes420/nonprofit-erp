@@ -98,7 +98,7 @@ const TABLES = ["event_attendees", "email_suppressions", "pledge_installments", 
 // an import or an undo is allowed to leave (its own run, its job, the audit,
 // the work queue), scores recomputed from the rows, and the chart of accounts
 // every org gets with its first gift (setup, like the unrestricted fund).
-const NOT_STATE = new Set(["person_changes", "accounts", "imports", "sheet_import_jobs", "fin_audit_log", "ai_log", "ai_usage", "ai_fallbacks", "api_call_log", "job_queue", "events_outbox", "user_sessions",
+const NOT_STATE = new Set(["person_changes", "import_person_changes", "accounts", "imports", "sheet_import_jobs", "fin_audit_log", "ai_log", "ai_usage", "ai_fallbacks", "api_call_log", "job_queue", "events_outbox", "user_sessions",
   "users", "question_log", "import_recent_jobs", "import_recent_work", "donor_scores", "donor_drift", "donor_rhythm", "metric_snapshots", "readouts",
   "readout_events", "deleted_records", "org_record_months", "agent_runs", "data_health_runs", "notification_sends", "notification_failures",
   // INSIGHTS-2: the org's stored Insights, rebuilt from the rows on the worker

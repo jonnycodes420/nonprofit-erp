@@ -1,0 +1,7 @@
+{
+  "about": "FIX-122. How much and how often the public API answers. The server applies these (server/org/integrations.js, server/boot/steps-2.js) and the developer page prints them (shared/apiDocs.js). The per-minute limit is RATE_LIMIT_PER_MINUTE in shared/apiScopes.js.",
+  "pageDefault": 50,
+  "pageMax": 100,
+  "windowMinutes": 15,
+  "perWindow": 600
+}

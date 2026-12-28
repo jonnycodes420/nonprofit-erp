@@ -213,9 +213,21 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   only when Steward cannot guess one. Attendance is one `event_attendees` row per person (a couple's row is two people, one household); the event counts the household once (EVENTS-3).
 - **The button says what will exist afterwards** (`importButtonSentence`); over 5% of people or dollars set aside,
   it says "Review N set aside first" until the list is opened.
-- **Undo restores a person who was already here exactly**: the fields the import changed are kept in
-  `summary_json.personChanges` and put back; attendance, suppressions, timeline lines, kept values and the fields
-  and funds the run made go with it.
+- **Undo puts a person who was already here back as they were, and keeps what somebody changed since (FIX-95).** A value goes
+  back only if it is still what the import wrote. `server/core/importPeople.js` holds the rule and every door uses it:
+  - A door that changes someone already here calls `PEOPLE.mark(run, importId)` once in its transaction. A trigger then keeps what
+    was there and what was written in `import_person_changes`; never save it in a summary, never ask the browser for it. A door
+    that puts gifts on people calls `snapshot` first, so the stage can go back.
+  - A new column an import may write on a person goes in `BLOCKS`, or Undo can't see it. `server/db/changes/2026-12-27-fix95.js` ran
+    and is never edited, so write a new change that makes the two triggers again, and point `importPeople.js` at its `BLOCKS`.
+  - An address is one block, and a phone goes with its "doesn't work" mark. Roles and tags are lists: only what the file added comes off.
+  - A value somebody has said since stays, even though it reads the same. `import_person_changes.theirs` names them: a trigger
+    writes it for every change that isn't an import's or an undo's, and a merge adds what the other record held.
+  - A door that can read a do-not mark or "deceased" calls `PEOPLE.said` with what its file says, so a mark the file only repeats
+    is one more reason it stays.
+  - An import from before FIX-95: with no History row of its own, a value stays; every do-not mark and "deceased" always stays.
+  - The confirm, the write and the result read one statement (`decideSql`). "Nothing else was touched." is said only when true.
+  - Attendance, suppressions, timeline lines, kept values and the fields and funds the run made go with it.
 
 - **The preview matches set-wise and is budgeted (FIX-55).** The matcher's reads come from the org read once
   (`donorMatch.orgSnapshot` + `snapshotQuery`, for matchDonor, jointFor and findPersonId): the same matcher, never a
@@ -609,7 +621,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 
 - **An import's Undo reverses every person it touched.** Created people are removed; people it brought back from the
   trash ("Bring them back") go back to the trash with a trash row of their own; people it changed get their pre-import
-  fields back (`personChanges`). Someone with a gift, note, call or task added since stays and is named. The trail is in
+  fields back, unless somebody changed them since (FIX-95, above). Someone with a gift, note, call or task added since stays and is named. The trail is in
   the trash rows (`deleted_records.row_data.__bringBack`, claimed by the import as `summary_json.restoredFromTrash`),
   never a new table (`server/imports/restoredPeople.js`).
 - **A date column that could be month first or day first is a question, once per column, that blocks Import**
