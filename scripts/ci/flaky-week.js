@@ -9,6 +9,8 @@
 //
 //   node scripts/ci/flaky-week.js --in <dir> [--min 3] [--days 7] [--now <ISO>] [--out <file.md>]
 //
+//   --nights <nights.json>   FIX-129: the last night's two shuffled batteries (scripts/ci/battery-nightly.js), said above the list
+//
 // Prints the list (markdown). Never a gate: it always exits 0.
 const fs = require("fs");
 const path = require("path");
@@ -61,6 +63,19 @@ function markdown(list, { min, days }) {
   ].join("\n") + "\n";
 }
 
+// FIX-129 · what the two overnight batteries said: that they ran, in which order, and what failed in each.
+function nightMarkdown(night) {
+  if (!night) return "**Overnight battery:** no record of one yet.\n";
+  const day = String(night.at || "").slice(0, 10), rows = [];
+  for (const r of night.runs || []) {
+    const url = process.env.GITHUB_REPOSITORY ? ` ([run](https://github.com/${process.env.GITHUB_REPOSITORY}/actions/runs/${r.run}))` : "";
+    rows.push(`- Order ${r.order} on ${String(r.sha || "").slice(0, 7)}: ${r.conclusion === "success" && !r.reds.length ? "every suite passed on its first run" : r.conclusion}${url}`);
+    for (const x of r.reds) rows.push(`  - ${x.suite ? `\`${x.suite}\` ` : ""}${String(x.kind || "").toLowerCase()}: ${String(x.line).replace(/\s+/g, " ")}`);
+  }
+  return [`**Overnight battery, ${day} (UTC)** (FIX-129): main, whole, once in each order below.`, ...(rows.length ? rows : ["- It did not run."]), ...(night.note ? [night.note] : []),
+    "To run an order again: `gh workflow run battery-nightly.yml -f orders=<order>`."].join("\n") + "\n";
+}
+
 if (require.main === module) {
   const IN = flag("in", "/tmp/flaky-week");
   const min = Number(flag("min", "3"));
@@ -70,10 +85,13 @@ if (require.main === module) {
   for (const f of filesUnder(IN)) {
     try { reports.push({ ...JSON.parse(fs.readFileSync(f, "utf8")), __file: f }); } catch { /* a torn download is skipped */ }
   }
-  const md = markdown(tally(reports, { min, days, now }), { min, days });
+  const nights = flag("nights", "");
+  let night = null;
+  if (nights) { try { night = JSON.parse(fs.readFileSync(nights, "utf8")); } catch { /* no night on record */ } }
+  const md = (nights ? nightMarkdown(night) + "\n" : "") + markdown(tally(reports, { min, days, now }), { min, days });
   process.stdout.write(md);
   const OUT = flag("out", "");
   if (OUT) fs.writeFileSync(OUT, md);
 }
 
-module.exports = { tally, markdown, filesUnder };
+module.exports = { tally, markdown, filesUnder, nightMarkdown };
