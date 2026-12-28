@@ -10,6 +10,7 @@
 const express = require("express");
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only here
 const ERASED = require("../../shared/numbers/pickable");   // SAFE-8: an erased person is in no export
+const { storedGiftType } = require("../money/giftTypeStored");   // FIX-130
 const GIFT_PERSON = require("../../shared/numbers/giftPerson");   // SAFE-8: their gifts are anonymous gifts
 
 const routers = {
@@ -141,7 +142,7 @@ app.post("/org/load-sample-data", requireAuth, wrap(async (req, res) => {
     const method = (d.stage==="steward"||d.stage==="solicit") ? "check" : "credit_card";
     await run(
       `INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,payment_method,is_sample,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,?,true,?,?) ON CONFLICT (id) DO NOTHING`,
-      [sid("smpl_g"+n), orgId, sid(d.id), d.last, d.lastGift, "cash", fundId, method, userId, userName]
+      [sid("smpl_g"+n), orgId, sid(d.id), d.last, d.lastGift, storedGiftType("cash", method), fundId, method, userId, userName]
     );
     await run(
       `INSERT INTO fin_transactions (id,org_id,date,description,vendor_donor,amount,type,account_id,fund_id,is_sample,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,?,?,true,?,?) ON CONFLICT (id) DO NOTHING`,
@@ -159,7 +160,7 @@ app.post("/org/load-sample-data", requireAuth, wrap(async (req, res) => {
   for (const g of oldGifts) {
     await run(
       `INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,payment_method,is_sample,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,?,true,?,?) ON CONFLICT (id) DO NOTHING`,
-      [sid(g.id),orgId,sid(g.donor),g.amount,g.date,"cash",g.fund,g.method,userId,userName]
+      [sid(g.id),orgId,sid(g.donor),g.amount,g.date,storedGiftType("cash", g.method),g.fund,g.method,userId,userName]
     );
     await run(
       `INSERT INTO fin_transactions (id,org_id,date,description,vendor_donor,amount,type,account_id,fund_id,is_sample,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,?,?,true,?,?) ON CONFLICT (id) DO NOTHING`,

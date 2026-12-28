@@ -4,7 +4,8 @@
 // own tables: paidFor("ticket", g => `EXISTS (...)`), where `g` is the gift row's alias. server/boot/signalReaders.js loads
 // them, on the first read, so a script or the seed has them too. server/qbo/kinds.js has the kinds' names.
 "use strict";
-const ORDER = ["ticket", "membership", "sale", "matching"], PAID = {};
+// "installment" is no kind of income: it is asked by the thank-you and the gift triggers (PAID_AN_INSTALLMENT below).
+const ORDER = ["ticket", "membership", "sale", "matching", "installment"], PAID = {};
 let loaded = false;
 function load() { if (!loaded) { loaded = true; require("../boot/signalReaders"); } }
 function paidFor(kind, sql) { if (!ORDER.includes(kind) || PAID[kind]) throw new Error(`incomeKinds: "${kind}" is not a kind, or was already answered`); PAID[kind] = sql; }
@@ -22,4 +23,8 @@ const KIND_SQL = (g = "g") => `CASE
 // The cents given back in return, never more than the gift.
 const GIVEN_BACK_SQL = (g = "g") => `LEAST(GREATEST(ROUND(COALESCE(${g}.quid_pro_quo_value, 0) * 100), 0), ROUND(${g}.amount::numeric * 100))::bigint`;
 
-module.exports = { paidFor, KIND_SQL, GIVEN_BACK_SQL };
+// SQL: gift row `g` paid an installment of a pledge. FIX-130: the pledge's schedule says so, never the gift's type: a check or
+// a card paying one keeps its own type, and asking for the type "pledge payment" missed both.
+const PAID_AN_INSTALLMENT = (g = "g") => bought("installment", g);
+
+module.exports = { paidFor, PAID_AN_INSTALLMENT, KIND_SQL, GIVEN_BACK_SQL };
