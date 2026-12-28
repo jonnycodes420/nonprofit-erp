@@ -268,6 +268,9 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   with its reason after a 15-minute deploy grace. `/health.queue.level` is yellow past an hour of
   waiting, red past a day. `scripts/sql/queue-status.sql` and `scripts/ops/queue-requeue.js` are
   Jonathan's.
+- **A job closed into another hands over its work, or it is stopped and listed (FIX-149).** `giveBack` does it in the statement
+  that closes the job, by the rules in `server/jobs/carryOver.js`; Retry goes the same way. A kind whose jobs share a key and
+  carry different work needs a rule there. Better: one key per gift or event, and no rule.
 - **A job that takes a lock works on the lock's own connection (FIX-149).** `withPinnedLock(key, fn, { wait, giveUpMs })` in
   `server/db/query.js`. In a job, a lock taken inside another shares its connection. Work done several at once inside one
   job counts together. In test mode a job past the rule says `[conn-rule]` in its log (`server/jobs/connectionRule.js`).

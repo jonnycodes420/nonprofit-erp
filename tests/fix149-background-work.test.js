@@ -1,4 +1,4 @@
-// FIX-149 · WHEN BACKGROUND WORK PILES UP IT NEVER FREEZES.
+// FIX-149 · WHEN BACKGROUND WORK FAILS, STOPS OR PILES UP, NOBODY IS FORGOTTEN AND IT NEVER FREEZES.
 //
 // The worker has 5 connections. On main two organizations making year-end statements at once kept all five, each waiting
 // for one more, and nothing in the background moved again until a restart. A real worker on 5 connections, on this
@@ -11,15 +11,21 @@
 //      lock inside a lock, keeps two connections while it asks for a third; a job that does is named in the log
 //   §6 work a job started and didn't wait for: it never runs beside the job under the job's own lock, and what it had
 //      asked on the job's connection is done before anybody else gets that connection
+//   §7 a rescoring of 20 people fails, is cut off by a deploy, loses its worker or is retried while one person's waits
+//      behind it: all 20 are scored (main: 1 of 20), a failure counts as a try and a deploy doesn't
+//   §8 one that always fails, a new ask arriving behind it each time, stops at five tries and is listed
+//   §9 two jobs of one key: other work and no rule, the first is stopped and listed and the other runs; the same work, it
+//      is closed and the one waiting keeps the more urgent place; past 2,000 people between them, everybody
 //
-// NOTHING HERE IS TIMED. A freeze is no row changing for STUCK_MS while jobs wait; a slow machine only takes longer.
+// NOTHING HERE IS TIMED. A freeze is no row changing for STUCK_MS while jobs wait; a slow machine only takes longer. §7 and
+// §8 hold a rescoring at its write with a table lock this suite owns.
 //
-// Proven able to fail (docs/history/FIX-149.md). On main every freeze is red. Taken out one at a time: the limit in
-// CONCURRENCY(), §1; withPinnedLock in statementIssue.js, §2, §3 and §5; asJob in runOne or lockOn's sharing, §5. The full
-// rescoring's withPinnedLock isn't red alone, because the limit covers it: with that out too §1 freezes, with lockOn's
-// sharing out, §4.
+// Proven able to fail (docs/history/FIX-149.md). On main every freeze and every way of stopping is red. Taken out one at a
+// time: the limit in CONCURRENCY(), §1; withPinnedLock in statementIssue.js, §2, §3 and §5; asJob in runOne or lockOn's
+// sharing, §5; in giveBack, `handed`'s payload, §7 and §9, its attempts, §7 and §8, 'dead', §9. The full rescoring's
+// withPinnedLock isn't red alone, because the limit covers it: with that out too §1 freezes, with lockOn's sharing out, §4.
 // §6: s.keys.add(k) out of keepLock, its first line; endSession releasing without waiting its turn, its last (10 of 10 stay).
-const { spawn } = require("child_process");
+const { spawn, execFileSync } = require("child_process");
 const path = require("path");
 const net = require("net");
 const { Pool } = require("pg");
@@ -91,6 +97,25 @@ async function drained(names) {
     if (performance.now() - since > STUCK_MS) return { ok: false, stuck: left };
     await sleep(200);
   }
+}
+async function until(f, ms = 120000) {
+  for (const t = performance.now(); performance.now() - t < ms; await sleep(50)) { const v = await f(); if (v) return v; }
+  throw new Error(`waited ${ms / 1000} s for ${f}`);
+}
+// A rescoring reads, works everybody out, then writes: held at the write until the function that comes back is called.
+async function holdWrites() {
+  const c = await db.connect();
+  await c.query("BEGIN"); await c.query("LOCK TABLE donor_scores IN SHARE MODE");
+  return async () => { await c.query("ROLLBACK"); c.release(); };
+}
+const writing = async () => (await q(`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'INSERT INTO donor_scores%'`)).map(r => r.pid);
+const running = key => one(`SELECT id FROM job_queue WHERE key = $1 AND status = 'running'`, [key]);
+const atWrite = key => until(async () => (await running(key)) && (await writing()).length);
+// The held write is refused, and the queue has dealt with that run.
+async function failNow(key) {
+  const { id } = await running(key);
+  for (const pid of await writing()) await q("SELECT pg_cancel_backend($1)", [pid]);
+  await until(async () => (await one(`SELECT status FROM job_queue WHERE id=$1`, [id])).status !== "running");
 }
 const finished = (what, r) => ok(what, r.ok && !r.dead.length, r);
 async function oneEach(label, o, people) {
@@ -187,6 +212,85 @@ async function oneEach(label, o, people) {
     finished("§6 a job that leaves writes behind on its connection finishes", await drained(["testProbe"]));
     const wrote = await one(`SELECT COUNT(*) FILTER (WHERE name='f149w:kept')::int kept, COUNT(*) FILTER (WHERE name='f149w:undone')::int undone FROM tick_log`);
     ok("§6 those writes all stay, and what the connection's next owner rolls back is gone", wrote.kept === 10 && wrote.undone === 0, wrote);
+    await kill(worker);
+
+    // ── §7 · a rescoring of 20 people stops while one person's waits ───────
+    const TRIES = { fail: 2, deploy: 1, crash: 2, retry: 1 };   // the waiting job's own run, and the failed try it took over
+    for (const how of ["fail", "deploy", "crash", "retry"]) {
+      const o = await org(20), key = `scores:${o}`;
+      const onePerson = () => job("handler:scores", o, key, { orgId: o, full: false, donorIds: [`${o}_1`] });
+      if (how === "retry") {
+        await rescore(o);
+        const { id } = await one(`UPDATE job_queue SET status='dead', attempts=5, finished_at=NOW(), failed_at=NOW(), last_error='planted' WHERE key=$1 RETURNING id`, [key]);
+        await onePerson();
+        execFileSync(process.execPath, ["-e", `require("./server/jobs/jobQueue").retry(${JSON.stringify(id)}).then(() => process.exit(0), e => { console.error(e); process.exit(1); })`],
+          { cwd: ROOT, env: { ...process.env, DATABASE_URL: URL_, STEWARD_PROCESS: "web", TEST_MODE: "1" } });
+        worker = await boot("worker");
+      } else {
+        const letGo = await holdWrites();
+        worker = await boot("worker", { JOB_STALE_MS: "3000", JOB_REAP_MS: "500" });
+        await rescore(o);
+        await atWrite(key);
+        await onePerson();
+        if (how === "fail") await failNow(key);
+        else {
+          await kill(worker, how === "crash" ? "SIGKILL" : "SIGTERM");
+          for (const pid of await writing()) await q("SELECT pg_terminate_backend($1)", [pid]);   // what it had sent goes with it
+        }
+        await letGo();
+        if (how !== "fail") worker = await boot("worker", { JOB_STALE_MS: "3000", JOB_REAP_MS: "500" });
+      }
+      finished(`§7 ${how}: nothing is left running or stopped`, await drained(["handler:scores"]));
+      const s6 = await one(`SELECT COUNT(*)::int n FROM donor_scores WHERE org_id=$1 AND engagement IS NOT NULL`, [o]);
+      ok(`§7 ${how}: all 20 people have a score`, s6.n === 20, s6.n);
+      const last = await one(`SELECT attempts, payload FROM job_queue WHERE key=$1 ORDER BY finished_at DESC, created_at DESC LIMIT 1`, [key]);
+      const ran = await one(`SELECT MAX(attempts)::int n FROM job_queue WHERE key=$1 AND last_error IS NULL`, [key]);
+      ok(`§7 ${how}: ${how === "deploy" || how === "retry" ? "not counted as a failed try" : "the failed try is counted"}`, ran.n === TRIES[how], { ran, last });
+      await kill(worker);
+    }
+
+    // ── §8 · always fails, always with a new ask behind it ─────────────────
+    {
+      const o = await org(5), key = `scores:${o}`, letGo = await holdWrites();
+      worker = await boot("worker");
+      await rescore(o);
+      for (let i = 0; i < 5; i++) {
+        await atWrite(key);
+        await job("handler:scores", o, key, { orgId: o, full: false, donorIds: [`${o}_1`] });
+        await failNow(key);
+      }
+      const dead = await q(`SELECT attempts, payload->>'full' AS full FROM job_queue WHERE key=$1 AND status='dead'`, [key]);
+      ok("§8 the rescoring that always fails stops at five tries and is listed, still for everybody", dead.length === 1 && dead[0].attempts === 5 && dead[0].full === "true", dead);
+      await letGo();
+      await until(async () => !(await one(`SELECT 1 FROM job_queue WHERE key=$1 AND status IN ('waiting','running')`, [key])));
+      await kill(worker);
+    }
+
+    // ── §9 · two jobs of one key ───────────────────────────────────────────
+    {
+      const o = await org(3);
+      const pair = async (name, key, a, b, prio = [5, 5]) => {
+        const ids = [];
+        for (const [payload, p] of [[a, prio[0]], [b, prio[1]]]) {
+          await job(name, o, key, payload, { priority: p });
+          ids.push((await one(`UPDATE job_queue SET status = $2, attempts = $3, started_at = NOW() - $4::interval, heartbeat_at = NOW() - $4::interval, locked_by = $5 WHERE key = $1 AND status = 'waiting' RETURNING id`,
+            [key, ids.length ? "waiting" : "running", ids.length ? 0 : 1, ids.length ? null : "20 minutes", ids.length ? null : "gone#1"])).id);
+        }
+        return ids;
+      };
+      const undo = voidReceipts => ({ orgId: o, importId: "imp_gone", voidReceipts });
+      const other = await pair("importUndo", "importUndo:f149a", undo(true), undo(false));
+      const same = await pair("importUndo", "importUndo:f149b", undo(true), undo(true), [0, 7]);
+      const ids = from => Array.from({ length: 1200 }, (_, i) => `nobody_${from + i}`);
+      const big = await pair("handler:scores", `scores:${o}`, { orgId: o, full: false, donorIds: ids(0) }, { orgId: o, full: false, donorIds: ids(1200) });
+      worker = await boot("worker", { JOB_REAP_MS: "500" });
+      const row = id => one(`SELECT status, priority, last_error, payload->>'full' AS full, jsonb_array_length(payload->'donorIds') n FROM job_queue WHERE id=$1`, [id]);
+      await until(async () => !(await one(`SELECT 1 FROM job_queue WHERE id = ANY($1) AND status IN ('waiting','running')`, [[...other, ...same, ...big]])));
+      const [o1, o2, s1, s2, b1, b2] = await Promise.all([...other, ...same, ...big].map(row));
+      ok("§9 other work and no rule: the first is stopped and says why, the one waiting runs", o1.status === "dead" && /stopped: the run waiting behind it has other work/.test(o1.last_error) && o2.status === "done", [o1, o2]);
+      ok("§9 the same work: the first is closed into the one waiting, which keeps the more urgent place", s1.status === "done" && s2.status === "done" && s2.priority === 0, [s1, s2]);
+      ok("§9 2,400 people between two rescorings become one of everybody", b1.status === "done" && b2.status === "done" && b2.full === "true" && b2.n === 2400, [b1, b2]);
+    }
   } catch (e) { ok("the suite ran to its end", false, e.stack); }
   for (const p of kids) await kill(p);
   await db.end().catch(() => {});

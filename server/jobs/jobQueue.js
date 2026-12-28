@@ -45,6 +45,7 @@
 const os = require("os");
 const { query, run, uuid, isPoolFull, POOL_MAX } = require("../../db");
 const HOLD = require("../perf/holders");   // SCALE-4: each job's connections are put down to it (the Capacity card)
+const CARRY = require("./carryOver");
 const RULE = require("./connectionRule");   // FIX-149: one connection kept, one more asked for, never a third
 
 const MAX_ATTEMPTS = 5;
@@ -284,21 +285,42 @@ const backoffMs = (attempts, base) => Math.min(30 * 60 * 1000, (Number(base) || 
 // one is closed into it instead of breaking job_queue_one_waiting (23505), the
 // write that used to fail and leave the row running for good. `lockedBy` null
 // = whoever holds it (the reaper); `tryBack` = the run does not count as a try.
-async function giveBack(id, lockedBy, { error, runAfterMs = 0, failed = true, tryBack = false }) {
-  const msg = String(error || "").slice(0, 500);
+// FIX-149 · AND IT HANDS OVER ITS WORK, in the same statement, so the people it carried are always in one of the two
+// (server/jobs/carryOver.js: how two become one, and which kinds take the failed tries and the wait along). The waiting
+// one keeps the more urgent priority. One with other work and no rule for it is never closed quietly: this one is
+// stopped, and listed with the other stopped jobs, and the waiting one is left alone. `from` 'dead' is Retry's.
+const STOPPED_FOR = " · stopped: the run waiting behind it has other work";
+async function giveBack(id, lockedBy, { error, runAfterMs = 0, failed = true, tryBack = false, from = "running" }) {
+  const msg = String(error || "").slice(0, 500), after = Math.max(0, runAfterMs | 0);
+  const same = `(t.payload IS NOT DISTINCT FROM j.payload OR ${CARRY.hasRule("t.name")})`;
   for (let i = 0; i < 2; i++) {
     try {
+      // t is read under its lock, as it is now: people added a moment ago are in it, and one just claimed is not there.
       const r = await query(
-        `UPDATE job_queue j
-            SET status = CASE WHEN EXISTS (SELECT 1 FROM job_queue w WHERE w.key = j.key AND w.status = 'waiting') THEN 'done' ELSE 'waiting' END,
-                last_error = CASE WHEN EXISTS (SELECT 1 FROM job_queue w WHERE w.key = j.key AND w.status = 'waiting')
-                                  THEN ? || ' · closed into the run already waiting for it' ELSE ? END,
-                run_after = NOW() + (?::int * INTERVAL '1 millisecond'), locked_by = NULL,
-                attempts = CASE WHEN ? THEN GREATEST(attempts - 1, 0) ELSE attempts END,
-                finished_at = CASE WHEN EXISTS (SELECT 1 FROM job_queue w WHERE w.key = j.key AND w.status = 'waiting') THEN NOW() ELSE NULL END,
-                failed_at = CASE WHEN ? THEN NOW() ELSE failed_at END
-          WHERE j.id = ? AND j.status = 'running' AND (?::text IS NULL OR j.locked_by = ?)
-          RETURNING j.status`, [msg, msg, Math.max(0, runAfterMs | 0), !!tryBack, !!failed, id, lockedBy, lockedBy]);
+        `WITH j AS MATERIALIZED (
+           SELECT * FROM job_queue WHERE id = ? AND status = ? AND (?::text IS NULL OR locked_by = ?) FOR UPDATE),
+         t AS MATERIALIZED (
+           SELECT t.* FROM job_queue t JOIN j ON t.key = j.key WHERE t.status = 'waiting' FOR UPDATE OF t),
+         o AS MATERIALIZED (SELECT j.id, t.id AS into_id, CASE WHEN t.id IS NULL THEN 'waiting' WHEN ${same} THEN 'done' ELSE 'dead' END AS status
+                              FROM j LEFT JOIN t ON true),
+         handed AS (
+           UPDATE job_queue w
+              SET payload = ${CARRY.merged("t.name", "t.payload", "j.payload")}, priority = LEAST(t.priority, j.priority),
+                  attempts = CASE WHEN ${CARRY.keepsTries("t.name")} AND j.status = 'running'
+                                  THEN GREATEST(t.attempts, j.attempts - ?::int) ELSE t.attempts END,
+                  run_after = CASE WHEN ${CARRY.keepsTries("t.name")} AND ?::boolean
+                                   THEN GREATEST(t.run_after, NOW() + (?::int * INTERVAL '1 millisecond')) ELSE t.run_after END
+             FROM o, j, t WHERE o.status = 'done' AND w.id = o.into_id)
+         UPDATE job_queue u
+            SET status = o.status, locked_by = NULL,
+                last_error = ?::text || CASE o.status WHEN 'done' THEN ' · closed into the run already waiting for it'
+                                                WHEN 'dead' THEN '${STOPPED_FOR}' ELSE '' END,
+                run_after = NOW() + (?::int * INTERVAL '1 millisecond'),
+                attempts = GREATEST(u.attempts - ?::int, 0),
+                finished_at = CASE WHEN o.status = 'waiting' THEN NULL ELSE NOW() END,
+                failed_at = CASE WHEN ?::boolean OR o.status = 'dead' THEN NOW() ELSE u.failed_at END
+           FROM o WHERE u.id = o.id RETURNING u.status`,
+        [id, from, lockedBy, lockedBy, tryBack ? 1 : 0, !!failed && !tryBack, after, msg, after, tryBack ? 1 : 0, !!failed]);
       return r[0] ? r[0].status : null;
     } catch (e) {
       // A waiting twin was inserted between the check and the write: once more
@@ -660,7 +682,12 @@ async function retry(id) {
   const [j] = await query(`SELECT * FROM job_queue WHERE id = ? AND status = 'dead'`, [id]);
   if (!j) return null;
   const [w] = await query(`SELECT id FROM job_queue WHERE key = ? AND status = 'waiting'`, [j.key]);
-  if (w) { await run(`UPDATE job_queue SET status = 'done', finished_at = NOW() WHERE id = ?`, [id]); return { id: w.id, merged: true }; }
+  // FIX-149: into the one waiting, with its work, by the same path as a run that goes back. One whose work the waiting job
+  // can't take stays stopped and listed, to be retried once that one has run.
+  if (w) {
+    const st = await giveBack(id, null, { error: String(j.last_error || "").replace(STOPPED_FOR, ""), failed: false, from: "dead" });
+    if (st === "done" || st === "dead") return { id: st === "done" ? w.id : id, merged: st === "done" };
+  }
   await run(`UPDATE job_queue SET status = 'waiting', attempts = 0, run_after = NOW(), last_error = NULL, failed_at = NULL WHERE id = ?`, [id]);
   if (runsJobs()) poke();
   return { id, merged: false };
