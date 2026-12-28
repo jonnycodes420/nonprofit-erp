@@ -18,6 +18,9 @@
 #   running (the night before's load-summary is read as PREVIOUS); over on one night only, it is a warning ·
 #   p95 under 1 s for every API route · a whole profile open under 1.5 s ·
 #   nothing over 10 s · no wait for a connection that gave up · no 5xx
+# FIX-96: then 40 simulated staff for 3 minutes, held to the same limits (a warning the first night, red the second); a
+# fixed piece of work is timed first and printed as "this machine tonight" (no limit moves with it); and the issue a red
+# night opens carries the misses themselves: which answer, how slow, its limit, and the same number the night before.
 # Never prod: every address here is localhost, and ten-orgs.js refuses
 # anything else. Nothing sends (the mail address is a port nothing listens on).
 name: Nightly load
@@ -78,6 +81,7 @@ jobs:
       DISABLE_BACKGROUND_TICKS: "1"
       BASE: http://localhost:5601
       OUT: load/load-summary.json
+      ISSUE: load/issue.md   # FIX-96: what a red night's issue says
 
     steps:
       - uses: actions/checkout@v4
@@ -111,6 +115,7 @@ jobs:
           echo "web and worker up"
 
       - name: Seed ten orgs of made-up people
+        id: seed
         run: node scripts/load/ten-orgs.js seed
 
       # SPEED-7: a budget fails when it is over tonight AND was over the night before. The night before is the newest
@@ -123,10 +128,21 @@ jobs:
                    --json databaseId --jq "[.[] | select(.databaseId != $GITHUB_RUN_ID)][0].databaseId // empty" || true)
           if [ -n "$prev" ]; then gh run download "$prev" --repo "$GITHUB_REPOSITORY" -n load-summary -D prev || true; fi
           if [ -f prev/load-summary.json ]; then echo "PREVIOUS=$PWD/prev/load-summary.json" >> "$GITHUB_ENV"; echo "The night before: run $prev."
+            if [ -f prev/load-summary-40.json ]; then echo "PREVIOUS_FORTY=$PWD/prev/load-summary-40.json" >> "$GITHUB_ENV"; fi
           else echo "::warning::No night before to read; a budget over tonight fails."; fi
 
       - name: Twenty users, seven minutes
+        env:
+          SIGN_INS: ${{ runner.temp }}/load-sign-ins.json   # this run's throwaway sign-ins, for the forty below; never uploaded
         run: node scripts/load/ten-orgs.js run
+
+      # FIX-96: after the twenty, never instead of them, and still run when they went over.
+      - name: Forty users, three minutes
+        if: ${{ !cancelled() && steps.seed.outcome == 'success' }}
+        env:
+          OUT: load/load-summary-40.json
+          SIGN_INS: ${{ runner.temp }}/load-sign-ins.json
+        run: node scripts/load/ten-orgs.js forty
 
       # IMPORT-14: round 2's 100,000-row file imports into an org holding the 25,000-row file's people, to the cent,
       # and undoes (tests/lib/import14Round2.js, I14_SCALE=1). Too long for CI's shards, so it runs here, nightly.
@@ -158,7 +174,8 @@ jobs:
           gh label create load --repo "$GITHUB_REPOSITORY" --color C9A84C --description "A red nightly load run, until its cause is written down" 2>/dev/null || true
           failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" --jq '.jobs[].steps[] | select(.conclusion == "failure") | "- " + .name' || true)
           title="Load night red: $(date -u +%Y-%m-%d) on ${GITHUB_SHA:0:7}"
-          body=$(printf 'The nightly load run went red.\n\nRun: %s\n\nSteps that failed:\n%s\n\nThe per-route table is in the run summary and the `load-summary` artifact. Write the cause here (real slowness, a deadlock, or only the test) and close this when it is fixed or explained. Causes found so far: docs/history/SIGNAL-1.md.\n' "$RUN_URL" "${failed:-(none read)}")
+          said=$(cat load/issue.md 2>/dev/null || true); said="${said:-No load figures were written: the run stopped before the load test finished.}"
+          body=$(printf 'The nightly load run went red.\n\nRun: %s\n\n%s\n\nSteps that failed:\n%s\n\nThe per-route table is in the run summary and the `load-summary` artifact. Write the cause here (real slowness, a deadlock, or only the test) and close this when it is fixed or explained. Causes found so far: docs/history/SIGNAL-1.md.\n' "$RUN_URL" "$said" "${failed:-(none read)}")
           existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --label load --state all --search "$GITHUB_RUN_ID in:body" --json number --jq '.[0].number' || true)
-          if [ -n "$existing" ]; then gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "Attempt $GITHUB_RUN_ATTEMPT of $RUN_URL is red again."
+          if [ -n "$existing" ]; then gh issue comment "$existing" --repo "$GITHUB_REPOSITORY" --body "Attempt $GITHUB_RUN_ATTEMPT of $RUN_URL is red again."$'\n\n'"$said"
           else gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label load --body "$body"; fi

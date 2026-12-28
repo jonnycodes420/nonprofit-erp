@@ -108,7 +108,7 @@ async function touchRows(q, orgId, today, donorId = null) {
   // on both sides of every join, so a row can only be this org's.
   // A peer-to-peer page they run: one row per page that is live or has raised
   // money, dated by its latest gift (the page's creation when it has none yet).
-  const pages = await q(
+  const pages = await require("../core/personHas").read("money.fundraisers", orgId, ids, () => q(
     `SELECT pf.id, pf.person_id AS donor_id, pf.name,
             COALESCE((SELECT MAX(LEFT(g.date, 10)) FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}),
                      (pf.created_at AT TIME ZONE 'UTC')::date::text) AS date,
@@ -116,7 +116,7 @@ async function touchRows(q, orgId, today, donorId = null) {
        FROM peer_fundraisers pf JOIN donors d ON d.id = pf.person_id AND d.org_id = pf.org_id
       WHERE pf.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL${dF}
         AND (pf.status = 'active' OR EXISTS (SELECT 1 FROM gifts g WHERE g.org_id = pf.org_id AND g.peer_fundraiser_id = pf.id AND ${require("../../shared/numbers/countsInTotals").COUNTS_ALONE("g")}))`,
-    [orgId, ...dA]);
+    [orgId, ...dA]));
   for (const r of pages) {
     if (!(r.date >= from)) continue;   // a page made "tomorrow" in UTC is today's: a negative age counts in full
     const raised = cents(r.raised);
@@ -132,23 +132,23 @@ async function touchRows(q, orgId, today, donorId = null) {
   }
 
   // An auction they bid in: one row per auction, dated by their latest bid.
-  const bids = await q(
+  const bids = await require("../core/personHas").read("programs.bidders", orgId, ids, () => q(
     `SELECT b.id, b.donor_id, LEAST(MAX((x.created_at AT TIME ZONE 'UTC')::date), ?::date)::text AS date, COUNT(x.id)::int AS n, a.title
        FROM auction_bidders b JOIN auction_bids x ON x.bidder_id = b.id AND x.org_id = b.org_id
        JOIN auctions a ON a.id = b.auction_id AND a.org_id = b.org_id
        JOIN donors d ON d.id = b.donor_id AND d.org_id = b.org_id
       WHERE b.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL${dF}
       GROUP BY b.id, b.donor_id, a.title
-     HAVING MAX((x.created_at AT TIME ZONE 'UTC')::date) >= ?::date`, [today, orgId, ...dA, from]);
+     HAVING MAX((x.created_at AT TIME ZONE 'UTC')::date) >= ?::date`, [today, orgId, ...dA, from]));
   for (const r of bids) push("auctions", r, w.TOUCH_POINTS.auctions.points, `${r.n} ${r.n === 1 ? "bid" : "bids"} in ${r.title || "an auction"}`);
 
   // A membership year: each joining or renewal is its own row.
-  const members = await q(
+  const members = await require("../core/personHas").read("programs.memberships", orgId, ids, () => q(
     `SELECT m.id, m.donor_id, LEFT(COALESCE(m.starts_on, m.joined_on), 10) AS date, l.name FROM memberships m
        JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
        LEFT JOIN membership_levels l ON l.id = m.level_id AND l.org_id = m.org_id
       WHERE m.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND m.status <> 'cancelled'
-        AND LEFT(COALESCE(m.starts_on, m.joined_on), 10) BETWEEN ? AND ?${dF}`, [orgId, from, today, ...dA]);
+        AND LEFT(COALESCE(m.starts_on, m.joined_on), 10) BETWEEN ? AND ?${dF}`, [orgId, from, today, ...dA]));
   for (const r of members) push("memberships", r, w.TOUCH_POINTS.memberships.points, `Membership${r.name ? `, ${r.name}` : ""}`);
 
   return out.sort((a, b) => (b.date || "").localeCompare(a.date || "") || a.id.localeCompare(b.id));
@@ -168,10 +168,10 @@ async function givingRows(q, orgId, donorId = null) {
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.date IS NOT NULL AND g.date <> '' AND ${require("../../shared/numbers/money").MONEY("g")}${dF}`, [orgId, ...dA]))
     .map(r => ({ id: String(r.id), donor_id: r.donor_id, date: civil(r.date), cents: cents(r.amount) }));
-  const subs = (await q(
+  const subs = (await require("../core/personHas").read("money.plans", orgId, ids, () => q(
     `SELECT s.id, s.donor_id, s.amount::text AS amount, s.interval, s.created_at FROM recurring_subscriptions s
        JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id
-      WHERE s.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND s.status = 'active'${dF}`, [orgId, ...dA]))
+      WHERE s.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND s.status = 'active'${dF}`, [orgId, ...dA])))
     .map(r => ({ id: String(r.id), donor_id: r.donor_id, date: civil(r.created_at), cents: cents(r.amount), interval: r.interval }));
   return { gifts, subs };
 }

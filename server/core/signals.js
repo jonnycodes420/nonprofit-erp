@@ -189,6 +189,11 @@ async function read(orgId, { people = null, kinds = null, since = null, until = 
 async function only(q, orgId, rows, forAsk) {
   const ids = [...new Set(rows.map(r => r.personId).filter(Boolean))];
   if (!ids.length) return [];
+  const HAS = require("./personHas");
+  if (HAS.isPage(orgId, ids)) {   // FIX-96: every row is the page's own person, and their row says all of this
+    const d = await HAS.live(orgId, ids[0]);
+    return d && d.erased_at == null && !(forAsk && (d.deceased === true || d.do_not_contact === true || d.do_not_solicit === true)) ? rows.filter(r => r.personId === d.id) : [];
+  }
   const ok = new Set((await q(
     `SELECT d.id FROM donors d WHERE d.org_id = ? AND d.id = ANY(?::text[]) AND d.deleted_at IS NULL AND d.erased_at IS NULL
         ${forAsk ? "AND d.deceased IS NOT TRUE AND d.do_not_contact IS NOT TRUE AND d.do_not_solicit IS NOT TRUE" : ""}`, [orgId, ids])).map(d => d.id));

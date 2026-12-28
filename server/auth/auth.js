@@ -43,6 +43,9 @@ function resetTokenArgs(token) { return [resetTokenHash(token), String(token)]; 
 
 const SECRET = process.env.JWT_SECRET;
 const SIGNING_SECRET = SECRET || "nonprofit_erp_secret_dev";
+// FIX-96: the same secret, prepared once at boot. Handed over as text, jwt.verify prepared it again on every check
+// (34 microseconds against 9), and one donor's page checks her session 35 times. Every check still runs.
+const VERIFY_KEY = require("crypto").createSecretKey(Buffer.from(SIGNING_SECRET, "utf8"));
 
 function signToken(payload) {
   return jwt.sign(payload, SIGNING_SECRET, { expiresIn: "7d" });
@@ -67,7 +70,7 @@ function tokenUserId(req) {
   const auth = req.headers && req.headers.authorization;
   if (!auth || !auth.startsWith("Bearer ")) return null;
   try {
-    const p = jwt.verify(auth.slice(7), SIGNING_SECRET);
+    const p = jwt.verify(auth.slice(7), VERIFY_KEY);
     return p && p.userId ? String(p.userId) : null;
   } catch { return null; }
 }
@@ -80,7 +83,7 @@ async function sessionOrgOf(req) {
   const auth = req.headers && req.headers.authorization;
   if (!auth || !auth.startsWith("Bearer ")) return null;
   let p;
-  try { p = jwt.verify(auth.slice(7), SIGNING_SECRET); } catch { return null; }
+  try { p = jwt.verify(auth.slice(7), VERIFY_KEY); } catch { return null; }
   if (!p || !p.userId) return null;
   // FIX-57: a support session is in the org it was opened for.
   if (p.supportSid) {
@@ -132,7 +135,7 @@ async function requireAuth(req, res, next) {
   }
   let payload;
   try {
-    payload = jwt.verify(auth.slice(7), SIGNING_SECRET);
+    payload = jwt.verify(auth.slice(7), VERIFY_KEY);
   } catch (err) {
     // Distinguish verify failure modes so the client can react appropriately.
     if (err.name === "TokenExpiredError") {
@@ -359,7 +362,7 @@ function tokenHolderLoose(req) {
   const auth = req.headers && req.headers.authorization;
   if (!auth || !auth.startsWith("Bearer ")) return null;
   try {
-    const p = jwt.verify(auth.slice(7), SIGNING_SECRET, { ignoreExpiration: true });
+    const p = jwt.verify(auth.slice(7), VERIFY_KEY, { ignoreExpiration: true });
     return p && p.userId && !p.supportSid ? String(p.userId) : null;
   } catch { return null; }
 }

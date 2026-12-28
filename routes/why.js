@@ -157,15 +157,15 @@ const SUGGEST_WHY = {
 };
 app.get("/donors/:id/journey-suggestion", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [d] = await query(`SELECT id, stage, deceased, do_not_contact, do_not_solicit FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [req.params.id, orgId]);
+  const d = await require("../server/core/personHas").live(orgId, req.params.id);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   const today = orgToday(await orgTz(orgId));
   // FIX-92 item 3: Welcome back and Major donor end in an ask, so somebody who may not be asked today isn't offered them (Ask why's rule)
   const noAsk = d.deceased === true || d.do_not_contact === true || d.do_not_solicit === true || (await require("../shared/numbers/mayAsk").holdsFor(query, orgId, [d.id], today)).has(d.id);
-  const [[sub], [first], [score], [met]] = await Promise.all([
-    query(`SELECT 1 AS y FROM recurring_subscriptions WHERE org_id = ? AND donor_id = ? AND status IN ('active','past_due','recovering','recovered') LIMIT 1`, [orgId, d.id]),
+  const [[sub], [first], score, [met]] = await Promise.all([
+    require("../server/core/personHas").read("money.plans", orgId, d.id, () => query(`SELECT 1 AS y FROM recurring_subscriptions WHERE org_id = ? AND donor_id = ? AND status IN ('active','past_due','recovering','recovered') LIMIT 1`, [orgId, d.id])),
     query(`SELECT MIN(LEFT(date,10)) AS first FROM gifts WHERE org_id = ? AND donor_id = ? AND ${require("../shared/numbers/money").GIFT("gifts")}`, [orgId, d.id]),
-    query(`SELECT generosity FROM donor_scores WHERE org_id = ? AND donor_id = ?`, [orgId, d.id]),
+    require("../server/core/personHas").scores(orgId, d.id),
     query(`SELECT 1 AS y FROM interactions WHERE org_id = ? AND donor_id = ? AND type = 'meeting' AND LEFT(date,10) >= ? LIMIT 1`, [orgId, d.id, orgTime.addDays(today, -30)]),
   ]);
   let drift = null;
@@ -177,7 +177,7 @@ app.get("/donors/:id/journey-suggestion", requireAuth, wrap(async (req, res) => 
     major: !!(score && Number(score.generosity) >= 80),
     met: !!met,
   };
-  const journeys = await query(`SELECT id, name, preset_key, steps FROM cultivation_templates
+  const journeys = await require("../server/orgs/orgFacts").rows(orgId, ["cultivation_templates"], `SELECT id, name, preset_key, steps FROM cultivation_templates
      WHERE org_id = ? AND archived_at IS NULL AND preset_key IS NOT NULL ORDER BY created_at`, [orgId]);
   const J = await import("../shared/journeyShape.js");
   for (const [fact, key] of SUGGEST_ORDER) {

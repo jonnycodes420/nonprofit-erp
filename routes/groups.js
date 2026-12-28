@@ -341,7 +341,7 @@ app.post("/groups/:id/refresh-from-report", requireAuth, checkWriteAccess, wrap(
 // GET /donors/:id/groups — for the small Groups control on the profile.
 app.get("/donors/:id/groups", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [d] = await query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, orgId]);
+  const d = await require("../server/core/personHas").live(orgId, req.params.id);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   const all = await GR.listGroups(orgId);
   const inIds = new Set((await GR.groupsFor(orgId, d.id, all)).map(g => g.id));

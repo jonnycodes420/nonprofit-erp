@@ -176,7 +176,7 @@ app.get("/insights", requireAuth, wrap(async (req, res) => {
 }));
 
 app.get("/insights/donor/:id", requireAuth, wrap(async (req, res) => {
-  const [d] = await query("SELECT id, deceased FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, req.user.orgId]);
+  const d = await require("../server/core/personHas").live(req.user.orgId, req.params.id);
   if (!d) return res.status(404).json({ error: "Not found" });
   const asOf = await asOfFor(req);   // PEOPLE-1: no next move is suggested for someone marked deceased (below)
   // ATLAS-10 item 2: the one next move (server/insights/nextMoveOf.js), the one Atlas's brief says.
@@ -189,8 +189,8 @@ app.get("/insights/donor/:id", requireAuth, wrap(async (req, res) => {
   const unit = r.unitOf(d.id);
   const move = nm.move;
   // linked records (a family or network she linked) show what they give together
-  const rel = await query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?) AND relationship_type IN ('family','network')`,
-    [req.user.orgId, d.id, d.id]);
+  const rel = await require("../server/core/personHas").read("core.links", req.user.orgId, d.id, () => query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?) AND relationship_type IN ('family','network')`,
+    [req.user.orgId, d.id, d.id]));
   const linkedIds = [...new Set(rel.map(x => (x.donor_id_a === d.id ? x.donor_id_b : x.donor_id_a)))];
   const linked = linkedIds.length ? (await D.insightsForPeople(req.user.orgId, asOf, linkedIds, { explicitDay: explicitDay(req) })).result : null;
   const linkedUnits = linked ? linked.units.filter(u => !unit || u.key !== unit.key) : [];
@@ -202,9 +202,9 @@ app.get("/insights/donor/:id", requireAuth, wrap(async (req, res) => {
   // what this giver paid that was not a gift (Review), in Finance as revenue
   const ids = unit ? unit.ids : [d.id];
   // (HOME-3: a row marked Partly a gift lists the value received, its part that was not a gift)
-  const notGifts = (await query(`SELECT gift_id, decision, as_type, CASE WHEN decision='partly' THEN received::text ELSE row_data->>'amount' END AS amount,
+  const notGifts = (await require("../server/core/personHas").read("outreach.notGifts", req.user.orgId, ids, () => query(`SELECT gift_id, decision, as_type, CASE WHEN decision='partly' THEN received::text ELSE row_data->>'amount' END AS amount,
                                         row_data->>'date' AS date FROM insight_reviews
-                                  WHERE org_id=? AND decision IN ('not_gift','partly') AND donor_id = ANY(?) ORDER BY row_data->>'date' DESC NULLS LAST`, [req.user.orgId, ids]))
+                                  WHERE org_id=? AND decision IN ('not_gift','partly') AND donor_id = ANY(?) ORDER BY row_data->>'date' DESC NULLS LAST`, [req.user.orgId, ids])))
     .map(x => ({ giftId: x.gift_id, as: x.as_type, label: TYPE_LABEL[x.as_type] || x.as_type, partly: x.decision === "partly", cents: Math.round(Number(x.amount) * 100), date: x.date }));
   // THANKS-1 item 4: no card has a move, so say the step the rules still give, or why there is none.
   const after = nm.after;   // ATLAS-10: nextMoveOf's, the step Atlas's brief says too

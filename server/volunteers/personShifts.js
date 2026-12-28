@@ -23,7 +23,7 @@ const STATUS_NOTE = { waitlisted: " (waiting list)", no_show: " (did not come)" 
 
 async function personShifts(query, orgId, personId, today, { upcomingLimit = 20, pastLimit = 20 } = {}) {
   // cmp and order are the two constants below, never a request's text.
-  const read = (cmp, order, limit) => query(
+  const read = (cmp, order, limit) => require("../core/personHas").read("programs.signups", orgId, personId, () => query(
     `SELECT su.id AS "signupId", su.slot_id AS "slotId", su.status, su.position, s.date, s.start_time AS "startTime", s.end_time AS "endTime",
             COALESCE(s.name, o.name) AS name, o.name AS opportunity, COALESCE(s.venue, o.location) AS location
        FROM volunteer_signups su
@@ -32,7 +32,7 @@ async function personShifts(query, orgId, personId, today, { upcomingLimit = 20,
        JOIN donors d ON d.id = su.person_id AND d.org_id = su.org_id AND d.deleted_at IS NULL
       WHERE su.org_id = ? AND su.person_id = ? AND su.status IN (${SCHEDULE_STATUS_SQL})
         AND s.cancelled_at IS NULL AND s.date ${cmp} ?
-      ORDER BY ${order} LIMIT ?`, [orgId, personId, today, Math.max(1, Math.min(100, Number(limit) | 0))]);
+      ORDER BY ${order} LIMIT ?`, [orgId, personId, today, Math.max(1, Math.min(100, Number(limit) | 0))]));
   const [upcoming, past] = await Promise.all([
     read(">=", "s.date, s.start_time", upcomingLimit),
     read("<", "s.date DESC, s.start_time DESC", pastLimit),
