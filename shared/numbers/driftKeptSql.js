@@ -59,15 +59,31 @@ const GIFTS_READ = `SELECT g.donor_id,
               AND g.date ~ '^\\d{4}-\\d{2}-\\d{2}'   -- LIST-1: a gift with no date has no place in a rhythm (and ''::date 500'd the list)
             GROUP BY g.donor_id`;
 
-// The save. Placeholders: the org, the day, the snapshot, then one array for each column. An older answer never replaces a
-// newer one for the same day; for another day the row is always replaced.
-const KEEP = `INSERT INTO donor_drift (org_id, donor_id, assessment, yesterday_high, pledge_recent, refused_rows, had_gifts, computed_for, gifts_seen, computed_at, seen_at)
-      SELECT ?::text, u.*, ?::text, ?::pg_snapshot, NOW(), NOW()
-        FROM unnest(?::text[], ?::text[], ?::boolean[], ?::boolean[], ?::int[], ?::boolean[]) AS u
-      ON CONFLICT (org_id, donor_id) DO UPDATE SET assessment = EXCLUDED.assessment, yesterday_high = EXCLUDED.yesterday_high,
-        pledge_recent = EXCLUDED.pledge_recent, refused_rows = EXCLUDED.refused_rows, had_gifts = EXCLUDED.had_gifts,
-        computed_for = EXCLUDED.computed_for, gifts_seen = EXCLUDED.gifts_seen, computed_at = EXCLUDED.computed_at, seen_at = EXCLUDED.seen_at
-      WHERE donor_drift.gifts_seen IS NULL OR donor_drift.seen_at IS DISTINCT FROM donor_drift.computed_at
-         OR donor_drift.computed_for <> EXCLUDED.computed_for OR ${NOT_OLDER("EXCLUDED.gifts_seen", "donor_drift.gifts_seen")}`;
+// The save, in three statements that are never in one transaction (FIX-147). An import is one long transaction, and it deletes
+// the kept answer of everyone it writes a gift for. One statement that wrote everybody locked some people and then waited for
+// one the import held; when the import came to one of those, Postgres ended the import. So the save asks who has a row, then:
+//   KEEP_OVER  those who do. A row somebody else holds is SKIPPED. That is safe because an answer is judged when it is read: the
+//              skipped row is gone when the import ends or still can't be used, so the next look works that person out again.
+//              An older answer never replaces a newer one for the same day; for another day the row is always replaced.
+//   KEEP_NEW   those who don't. A row made since is left alone. It can wait for one another save is making, but it holds only rows
+//              it has just made, which no import can see. Together in one statement it would wait holding the ones above.
+// Placeholders of HAVE: the org, the people. Of both saves: the org, the day, the snapshot, then one array for each column.
+const HAVE = `SELECT donor_id FROM donor_drift WHERE org_id = ? AND donor_id = ANY(?)`;
+const ROWS = `SELECT ?::text AS org_id, u.*, ?::text AS computed_for, ?::pg_snapshot AS gifts_seen
+        FROM unnest(?::text[], ?::text[], ?::boolean[], ?::boolean[], ?::int[], ?::boolean[])
+          AS u(donor_id, assessment, yesterday_high, pledge_recent, refused_rows, had_gifts)`;
+const KEEP_OVER = `WITH v AS (${ROWS}), free AS (
+        SELECT s.org_id, s.donor_id FROM donor_drift s JOIN v ON v.org_id = s.org_id AND v.donor_id = s.donor_id
+         ORDER BY s.donor_id FOR UPDATE OF s SKIP LOCKED)
+      UPDATE donor_drift s SET assessment = v.assessment, yesterday_high = v.yesterday_high, pledge_recent = v.pledge_recent,
+             refused_rows = v.refused_rows, had_gifts = v.had_gifts, computed_for = v.computed_for, gifts_seen = v.gifts_seen,
+             computed_at = NOW(), seen_at = NOW()
+        FROM v JOIN free ON free.org_id = v.org_id AND free.donor_id = v.donor_id
+       WHERE s.org_id = v.org_id AND s.donor_id = v.donor_id
+         AND (s.gifts_seen IS NULL OR s.seen_at IS DISTINCT FROM s.computed_at
+           OR s.computed_for <> v.computed_for OR ${NOT_OLDER("v.gifts_seen", "s.gifts_seen")})`;
+const KEEP_NEW = `INSERT INTO donor_drift (org_id, donor_id, assessment, yesterday_high, pledge_recent, refused_rows, had_gifts, computed_for, gifts_seen, computed_at, seen_at)
+      SELECT v.*, NOW(), NOW() FROM (${ROWS}) v ORDER BY v.donor_id
+      ON CONFLICT (org_id, donor_id) DO NOTHING`;
 
-module.exports = { SAW_LAST_CHANGE, NOT_OLDER, KEPT_READ, ANY_UNUSABLE, GIFTS_READ, KEEP };
+module.exports = { SAW_LAST_CHANGE, NOT_OLDER, KEPT_READ, ANY_UNUSABLE, GIFTS_READ, HAVE, KEEP_OVER, KEEP_NEW };
