@@ -208,7 +208,7 @@ function mount(ctx) {
                SELECT ?, ?, x, ?, ? FROM unnest(?::text[]) AS x ON CONFLICT (group_id, donor_id) DO NOTHING`, [orgId, groupId, a.id, a.name, p.ids]);
     await run(`INSERT INTO campaigns (id, org_id, name, type, subject, body, status, segment, recipient_count, open_count, created_by, created_by_name)
                VALUES (?,?,?,'email','','', 'draft', ?::jsonb, 0, 0, ?, ?)`,
-      [campaignId, orgId, `${spec.label}: mailing draft`.slice(0, 120), JSON.stringify({ mode: "group", audienceId: groupId }), a.id, a.name]);
+      [campaignId, orgId, `${spec.label}: mailing draft`.slice(0, 120), JSON.stringify({ mode: "audience", audienceId: groupId, audienceName: gname }), a.id, a.name]);
     const batchId = await batch(req, "mailing", spec, p.ids.length, { groupId, campaignId });
     res.status(201).json({ campaignId, groupId, count: p.ids.length, skipped: off.length,
       message: `Started a mailing draft to ${p.ids.length} ${p.ids.length === 1 ? "person" : "people"}.${skipped ? ` Skipped ${skipped}.` : ""} Nothing is sent: write it and send it from Email when you are ready.`,

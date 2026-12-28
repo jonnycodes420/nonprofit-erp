@@ -111,6 +111,14 @@ export function urlParam(tab, key) {
   return new URLSearchParams(window.location.search).get(key);
 }
 
+// …and out of the address once it has been used, so a reload doesn't bring it back (FIX-154: a campaign's group).
+export function dropUrlParam(tab, key) {
+  if (urlParam(tab, key) == null) return;
+  const u = new URL(window.location.href);
+  u.searchParams.delete(key);
+  window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+}
+
 export function tabHref(tab, opts) {
   const o = opts || {};
   if (tab === "dashboard") return "/dashboard";

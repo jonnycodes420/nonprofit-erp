@@ -247,7 +247,7 @@ const DONOR_MAIL_POLICY = {
   recovered_thankyou: "transactional",  // "your card worked" confirmation
   receipt:            "transactional",  // legal acknowledgment of a gift
   year_end:           "transactional",  // year-end giving statement
-  recurring_change:   "transactional",  // staff/donor changes to a recurring gift + proposals
+  recurring_change:   "transactional",  // changes to a recurring gift somebody already has
   card_expiring:      "transactional",  // "your card expires soon" — the pre-failure half of dunning
   // FIX-14 Part 4 — VOLUNTEER MAIL. A volunteer is a row in donors (one
   // person record), so the per-person facts apply to them exactly as to a
@@ -266,6 +266,9 @@ const DONOR_MAIL_POLICY = {
   // PARITY-4 Part 2, the note that a gift did not go through, with its link.
   // A person edits and sends it; it asks for a gift, so the opt-out stops it.
   gift_unfinished:    "marketing",
+  // FIX-159 item 4: a person presses Send on both, and both ask for money not yet given, so every mark stops them.
+  reconnect:          "marketing",      // "Reconnect your monthly gift", to somebody whose card did not move with them
+  recurring_proposal: "marketing",      // a new recurring gift, or one that takes more in a year
 };
 // ── INCIDENT 2026-09-22 — ONE ORG-LEVEL GATE, READ BY EVERY SEAM ──────────
 // Three different kinds of mail escaped that night — a donor reminder, a

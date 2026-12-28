@@ -344,8 +344,8 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   rest. Before it is stopped, `<suite>.stall.txt` beside its log says what the machine, the server's open
   requests (by route) and the database's statements and locks were doing, with no values, rows or secrets
   (CI-SPEED-2, `tests/lib/stallReport.js`). The shard job's own 70 minutes is the backstop: a job that reaches it names nothing.
-- **The whole battery runs on main twice a night, in two shuffled orders (FIX-129).** `battery-nightly.yml` starts at 08:20
-  UTC, lets any other CI run finish first (an hour at most, then it skips and says so), and starts `ci.yml` by hand twice, one
+- **The whole battery runs on main twice a night, in two shuffled orders (FIX-129).** `battery-nightly.yml` is set for
+  00:20 UTC, because GitHub starts scheduled jobs here 5 to 11 hours late (every day, 16 to 28 Dec 2026). It lets any other CI run finish first (an hour at most, then it skips and says so), and starts `ci.yml` by hand twice, one
   after the other. It gates nothing, deploys nothing and comments on no PR. What failed or passed only on its retry goes in the
   "Flaky suites (nightly)" issue, with the order's number: `gh workflow run battery-nightly.yml -f orders=<number>` runs that
   order again.
