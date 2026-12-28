@@ -182,7 +182,8 @@ async function oneEach(label, o, people) {
     await job("testProbe", o5, "f149:leftlock", { leftLock: "f149:own" });
     finished("§6 it never runs beside the job under the job's own lock, however the lock is taken", await drained(["testProbe"]));
     await q(`DELETE FROM job_queue WHERE name = 'testProbe'`);
-    await job("testProbe", o5, "f149:leftwrites", { leftWrites: "f149w" });
+    await job("testProbe", o5, "f149:leftwrites", { leftWrites: { tag: "f149w",
+      stamped: "UPDATE tasks SET title = title WHERE id = (SELECT 'none' FROM pg_sleep(0.01))" } });
     finished("§6 a job that leaves writes behind on its connection finishes", await drained(["testProbe"]));
     const wrote = await one(`SELECT COUNT(*) FILTER (WHERE name='f149w:kept')::int kept, COUNT(*) FILTER (WHERE name='f149w:undone')::int undone FROM tick_log`);
     ok("§6 those writes all stay, and what the connection's next owner rolls back is gone", wrote.kept === 10 && wrote.undone === 0, wrote);

@@ -20,14 +20,14 @@ async function leftAsksForTheLock(key) {
   }
 }
 // Its writes are still queued on the job's connection when the job lets that go, and the next owner's transaction is rolled back.
-// Under a timed job's name, so its writes to tasks open and commit a transaction of their own on that connection.
-async function leftWrites(D, tag) {
+// `stamped`: a write that carries a job's name (db/jobActor.js), so under one it opens and commits a transaction of its own there.
+async function leftWrites(D, { tag, stamped }) {
   const note = (name, slow = "") => [`INSERT INTO tick_log (id, name, started_at, ok) SELECT ?, ?, NOW(), true ${slow}`, [`${tag}_${Math.random().toString(36).slice(2)}`, name]];
   for (let i = 0; i < 10; i++) {
     let left;
     await require("../jobs/jobTick").tick("runJourneySweep", () => require("../db/query").withPinnedClient(async () => {
-      left = [D.run("UPDATE tasks SET title = title WHERE id = (SELECT 'none' FROM pg_sleep(0.01))"), D.run(...note(`${tag}:kept`, "FROM pg_sleep(0.01)")),
-        D.run("UPDATE tasks SET title = title WHERE id = (SELECT 'none' FROM pg_sleep(0.01))")];
+      left = [D.run(stamped), D.run(...note(`${tag}:kept`, "FROM pg_sleep(0.01)")),
+        D.run(stamped)];
     }));
     await D.withTransaction(async c => { await D.runTx(c, ...note(`${tag}:undone`)); await nap(60); throw new Error("undo"); }).catch(e => { if (e.message !== "undo") throw e; });
     await Promise.all(left);
