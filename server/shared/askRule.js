@@ -71,19 +71,48 @@ async function askRefusals(query, orgId, kind, people) {
 }
 const askRefusal = async (query, orgId, kind, person) => (await askRefusals(query, orgId, kind, [person])).get(person.id) || null;
 
-// The note about a gift somebody started. Their email may match nobody on file, so it is asked by address. Null, or
-// { reason, sentence }: said when the note is opened, before anybody types, and again at Send.
-async function unfinishedRefusal(query, orgId, email) {
-  const said = await require("../boot/share").ctx.donorMailDecision("gift_unfinished", email, orgId, { personOnly: true, asks: true });
-  if (said.send) return null;
-  if (said.reason !== "do_not_ask") return { reason: said.reason, sentence: `${require("../core/whyNotSent").whyNotSent({ reason: said.reason === "unsubscribe" ? "unsubscribed" : said.reason }).why} Steward will not email this address.` };
-  const [c] = await query(`SELECT bool_or(do_not_call) AS no FROM donors WHERE org_id = ? AND LOWER(email) = LOWER(?) AND deleted_at IS NULL`, [orgId, email]);
-  return { reason: said.reason, sentence: `They are marked do not ask for money, and this note asks them to finish a gift, so Steward won't send it. You can still ${c && c.no ? "" : "call or "}write to them yourself.` };
+// The note about a gift somebody started, decided by WHO started it, not only by the address they typed: the person a declined card
+// named (`donorId`), and whoever the address is or was (../core/whoseAddress.js follows a merge, the Trash and a new address).
+// Somebody in the Trash counts when they are the one named, or when nobody on file is at the address.
+// `marked`: do not ask or do not contact is on one of them, or on somebody at an address they have now.
+async function startedBy(query, orgId, email, donorId = null) {
+  const W = require("../core/whoseAddress"), key = String(email || "").trim().toLowerCase();
+  const at = (await W.whose(query, orgId, [key])).get(key) || [], named = donorId ? [...(await W.follow(query, orgId, [donorId])).get(donorId)].pop() : null;
+  const ids = [...new Set([...at, ...(named ? [named] : [])])];
+  const rows = ids.length ? await query(`SELECT d.id, d.email, d.deceased, d.do_not_contact, d.do_not_email, d.do_not_solicit, d.do_not_call, d.deleted_at FROM donors d
+    WHERE d.org_id = ? AND d.id = ANY(?::text[]) AND d.erased_at IS NULL AND NOT EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id = d.org_id AND m.merged_id = d.id AND m.undone_at IS NULL)`, [orgId, ids]) : [];
+  const onFile = rows.filter(p => !p.deleted_at), who = rows.filter(p => !p.deleted_at || p.id === named || !onFile.length);
+  const now = [...new Set(who.map(p => String(p.email || "").trim().toLowerCase()).filter(e => e && e !== key))];
+  const marked = who.some(p => p.do_not_solicit || p.do_not_contact) || (now.length > 0 && (await query(
+    `SELECT 1 FROM donors WHERE org_id = ? AND LOWER(email) = ANY(?::text[]) AND deleted_at IS NULL AND (do_not_solicit OR do_not_contact) LIMIT 1`, [orgId, now])).length > 0);
+  return { who, named, now, marked, inTrash: who.some(p => p.deleted_at) };
+}
+// Null, or { reason, sentence }: said when the note is opened, before anybody types, and again at Send.
+async function unfinishedRefusal(query, orgId, email, donorId = null) {
+  const { who, named, now, inTrash } = await startedBy(query, orgId, email, donorId), noCall = who.some(p => p.do_not_call);
+  const no = (reason, sentence) => ({ reason, sentence: sentence
+    || (reason === "do_not_ask" ? `They are marked do not ask for money, and this note asks them to finish a gift, so Steward won't send it. You can still ${noCall ? "" : "call or "}write to them yourself.`
+      : `${require("../core/whyNotSent").whyNotSent({ reason: reason === "unsubscribe" ? "unsubscribed" : reason }).why} Steward will not email this address.`) });
+  const decide = to => require("../boot/share").ctx.donorMailDecision("gift_unfinished", to, orgId, { personOnly: true, asks: true });
+  const said = await decide(email);
+  if (!said.send) return no(said.reason);
+  // Their own marks, wherever their record is now. One of two at an address being deceased doesn't stop the other's note.
+  const own = ownMark({ deceased: who.length > 0 && who.every(p => p.deceased) || who.some(p => p.id === named && p.deceased), do_not_contact: who.some(p => p.do_not_contact),
+    do_not_email: who.some(p => p.do_not_email), do_not_solicit: who.some(p => p.do_not_solicit) });
+  if (own) return no(own);
+  // Then a mark on somebody at the address they have now.
+  for (const to of now) {
+    const there = await decide(to);
+    if (!there.send && MARKS.has(there.reason)) return no(there.reason);
+  }
+  return inTrash ? no("in_trash", "They are in the Trash, so Steward won't send this. Bring them back first if you want to write to them.") : null;
 }
 
+const MARKS = new Set(["do_not_ask", "do_not_contact", "unsubscribed", "unsubscribe"]);
+const ownMark = p => (p.deceased ? "deceased" : p.do_not_contact ? "do_not_contact" : p.do_not_email ? "unsubscribed" : p.do_not_solicit ? "do_not_ask" : null);
 // The person's own marks, read off their record: for an email that waited, when the address it went to may no longer be theirs.
 const ownRefusal = p => {
-  const reason = p.deceased ? "deceased" : p.do_not_contact ? "do_not_contact" : p.do_not_email ? "unsubscribed" : p.do_not_solicit ? "do_not_ask" : null;
+  const reason = ownMark(p);
   return reason && { reason, sentence: REFUSED[reason][0](p.name || "This person") + callOf(reason, p), why: REFUSED[reason][1] };
 };
 
@@ -97,4 +126,4 @@ function proposalAsks({ kind, cents = null, interval = null, plan = null }) {
   return inAYear(kind === "amount" ? cents : plan.cents, kind === "frequency" ? interval : plan.interval) > inAYear(plan.cents, plan.interval);
 }
 
-module.exports = { campaignAsks, emailAsks, skipsFor, noteSequenceSkip, ALWAYS_ASKS, askRefusals, askRefusal, ownRefusal, unfinishedRefusal, proposalAsks };
+module.exports = { campaignAsks, emailAsks, skipsFor, noteSequenceSkip, ALWAYS_ASKS, askRefusals, askRefusal, ownRefusal, startedBy, unfinishedRefusal, proposalAsks };

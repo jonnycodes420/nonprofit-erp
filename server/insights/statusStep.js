@@ -91,8 +91,8 @@ async function nextAction(query, orgId, d, today, status, glanceLast, { viewerMa
     { monthly, ...(viewerMaySee ? { screening: (await P.latestScreening(orgId, [d.id])).get(d.id) || null } : {}) }) : null;
   if (open && !thread) why = `${why} After that: ${String(agreed.changed ? agreed.label : open.label).trim().replace(/[.!?]+$/, "")}${dueWords ? `, ${open.overdue ? "was due" : "due"} ${dueWords}` : ""}.`;
   const said = String(step).trim().replace(/[.!?]+$/, "");
-  const text = (idea ? `Nothing is due now. When you are next in touch, ${said}.` : `Next: ${said}.`) + (ask && ask.noAsk ? ` ${ask.sentence}` : ask ? ` Suggested ${ask.monthly ? "ask" : "one-time ask"}: ${DS.dollars(ask.askCents)}${ask.monthly ? " a month" : ""}.` : "");
-  return { step, text, why, kind, idea, typed: !!thread, ask: ask ? { cents: ask.askCents, monthly: !!ask.monthly, sentence: ask.sentence, screening: !!ask.screening, noAsk: !!ask.noAsk, fromMove: ask.from === "move", kind: ask.kind || null, gift: ask.gift || null } : null };
+  const text = (idea ? `Nothing is due now. When you are next in touch, ${said}.` : `Next: ${said}.`) + (ask && ask.noAsk ? ` ${ask.sentence}` : ask && ask.collect ? ` ${String(ask.sentence).replace(/[.!?]+$/, "")}.` : ask ? ` Suggested ${ask.monthly ? "ask" : "one-time ask"}: ${DS.dollars(ask.askCents)}${ask.monthly ? " a month" : ""}.` : "");
+  return { step, text, why, kind, idea, typed: !!thread, ask: ask ? { cents: ask.askCents, monthly: !!ask.monthly, sentence: ask.sentence, screening: !!ask.screening, noAsk: !!ask.noAsk, collect: !!ask.collect, fromMove: ask.from === "move", kind: ask.kind || null, gift: ask.gift || null } : null };
 }
 
 module.exports = { nextAction };

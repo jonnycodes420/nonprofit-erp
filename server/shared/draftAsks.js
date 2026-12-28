@@ -36,10 +36,16 @@ async function queueRefusals(query, orgId, drafts, render = null) {
 }
 
 // ── What Steward has just written ──
+// "own" | "home" when what was written asks and can't go to them, else null. `ids`: every record filed for this one person.
+async function asksMarked(query, orgId, ids, { subject, body }) {
+  const marked = [...(await markedAmong(query, orgId, ids)).values()];
+  if (!marked.length || !await emailAsks({ subject, body })) return null;
+  return marked.includes("own") ? "own" : "home";
+}
 // One person: the sentence that goes where the draft would have been, or null.
-async function draftRefusal(query, orgId, { id, name }, { subject, body }) {
-  const whose = (await markedAmong(query, orgId, [id])).get(String(id));
-  if (!whose || !await emailAsks({ subject, body })) return null;
+async function draftRefusal(query, orgId, { id, name }, words) {
+  const whose = await asksMarked(query, orgId, [id], words);
+  if (!whose) return null;
   return `${whoIs(name, whose)} is marked do not ask for money, so Steward didn't draft an email that asks for a gift. It can draft a thank-you or some news instead.`;
 }
 
@@ -68,4 +74,4 @@ async function planWithout(query, orgId, steps, people) {
   return { steps: steps.filter(s => !out.has(s)), leftOut: said.join(" ") || null };
 }
 
-module.exports = { markedAmong, queueRefusals, draftRefusal, planWithout };
+module.exports = { markedAmong, queueRefusals, asksMarked, draftRefusal, planWithout };

@@ -521,16 +521,19 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   ok("§10 Send all reviewed names the one that won't go, and sends the rest", all10.count === 2 && (all10.refused || []).length === 1 && all10.refused[0].name === "Vera Stone" && all10.refused[0].why === "Marked do not ask for money, and this email asks." && sent10.body.sent === 2 && MAIL.length - f10 === 2, { all10, sent: sent10.body });
 
   console.log("\n§11 what Steward writes");
-  let words11 = ASK_BODY; const PROMPTS = [];
+  let words11 = ASK_BODY, lookFor = []; const PROMPTS = [];
   const model = http.createServer((req, res) => { let b = ""; req.on("data", d => { b += d; }); req.on("end", () => {
     const j = JSON.parse(b || "{}"), name = j.tools && j.tools[0] && j.tools[0].name;
     const user = (j.messages || []).map(m => typeof m.content === "string" ? m.content : (m.content || []).map(c => c.text || "").join("\n")).join("\n"); PROMPTS.push(user);
     const ppl = [...user.matchAll(/^ {2}(d_f125_\w+) \| ([^|]+) \|/gm)].filter(m => ["Vera Stone", "Hana Birch", "Omar Finch", "Cass Webb", "Dell Hart"].includes(m[2].trim())).map(m => ({ donorId: m[1], subject: "A note from the garden", body: words11.replace("friend", m[2].split(" ")[0]) }));
     const said = user.match(/Draft (?:an email|a thank-you) to ([A-Z]\w+ [A-Z]\w+)[^\n"]*/) || ["", ""];
     const input = name === "drafts" ? { drafts: ppl } : name === "plan" ? { steps: ppl.map(p => ({ ...p, tool: "draft_note", citesRows: [p.donorId], purpose: "" })), sends: 0, headline: "Draft an email", cannot: "" }
+      : j.tools && j.tools.some(t => t.name === "reply") ? (!lookFor.length ? { reason: "x" } : /tool_result/.test(JSON.stringify(j.messages))
+        ? { sentence: "Here are the people you asked about.", person_ids: lookFor, figure_refs: [], next_step: { kind: "draft", person_ids: lookFor, about: "a year-end gift" }, question: { ask: "", choices: [] } }
+        : { filters: [{ field: "added", op: "after", value: "2000-01-01" }], purpose: "look", only_last_list: false, sort: "lifetime", direction: "desc", limit: 50 })
       : name === "atlas_read" ? { steps: [{ kind: "draft_email", who: said[1], target: "", amount_words: "", when_words: "", how: "", words: said[0] }] }
-      : name === "atlas_draft" ? { subject: "A note from the garden", body: `Dear ${said[1].split(" ")[0] || "friend"},\n\n${words11.replace(/^Dear friend, /, "")}\n\nWith gratitude,` } : {};
-    const use = { type: "tool_use", id: "t", name: name || "x", input };
+      : name === "atlas_draft" ? { subject: "A note from the garden", body: `Dear ${said[1].split(" ")[0] || (user.match(/\b(Vera|Jude|Omar)\b/) || [])[0] || "friend"},\n\n${words11.replace(/^Dear friend, /, "")}\n\nWith gratitude,` } : {};
+    const use = { type: "tool_use", id: "t", name: j.tools && j.tools.some(t => t.name === "reply") ? (!lookFor.length ? "hand_back" : input.sentence ? "reply" : "find_people") : name || "x", input };
     if (!j.stream) { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: j.model, stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 }, content: [use] })); }
     res.writeHead(200, { "Content-Type": "text/event-stream" }); const ev = (type, d) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);
     ev("message_start", { message: { id: "m", type: "message", role: "assistant", model: j.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
@@ -561,6 +564,15 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   const ran = await api("POST", `/agent/instructions/${group.id}/confirm`, tok, {});
   ok("§11 marked between the plan and Do it: nothing is saved, and the run says why", (await onFile("omar")) === 0 && /marked do not ask for money/.test(JSON.stringify(ran.body)), ran.body);
   await q(`UPDATE donors SET do_not_solicit=false WHERE id=$1`, [D("omar")]);
+  // Her question answered by looking through the records, with "write to each" as the next step (orgs.atlas_agent).
+  await q(`UPDATE orgs SET atlas_agent=true WHERE id=$1`, [ORG]); lookFor = [D("vera"), D("jude"), D("omar")];
+  await q(`UPDATE donors SET email=$2 WHERE id=$1`, [D("jude"), mail("hana")]);
+  const look = await api("POST", "/atlas", tok, { text: "Who has given the most, and should I write them for a year-end gift?" }), rq = (look.body || {}).request || {};
+  const lookSaid = JSON.stringify([rq.lines, rq.answer, rq.answers]), lookTo = ((rq.proposal || {}).items || []).map(i => i.donorId);
+  ok("§11 a look-up that offers to write to them drafts only the ones who can be asked, and names the others", lookTo.length === 1 && lookTo[0] === D("omar")
+    && lookSaid.includes("Left off the drafts: Vera Stone (marked do not ask for money), Jude Birch (someone at their email address is marked do not ask for money)."), { lookTo, bodies: ((rq.proposal || {}).items || []).map(i => i.body), said: (lookSaid.match(/Left o[^"\\]*/g) || lookSaid.slice(-600)) });
+  await q(`UPDATE orgs SET atlas_agent=NULL WHERE id=$1`, [ORG]); lookFor = [];
+  await q(`UPDATE donors SET email=$2 WHERE id=$1`, [D("jude"), mail("jude")]);
   model.close();
 
   console.log("\n§12 the note about a gift they didn't finish");
@@ -578,6 +590,28 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     ok(`§12 ${NEW[k][0]}: ${why ? "the draft says why before anybody types, and Send refuses whatever the words" : "one email"}`, why ? says(d.refused) && s.status === 409 && says(s.body.sentence) && MAIL.length === f : d.refused === null && s.status === 201 && sentTo(mail(k), f) === 1, { refused: d.refused, status: s.status, body: s.body });
   }
 
+  // The person who started it, wherever their record is now. NOTE: [the start's email, who a declined card named, what happened, why]
+  const MOVED12 = { merged: { marked: true, merge: true }, declmerged: { named: true, marked: true, merge: true }, newaddr: { named: true, newEmail: true }, newaddr2: { newEmail: true }, trashmarked: { trash: true, mark: true }, trash: { trash: true }, mergedok: { merge: true }, matednc: { mate: true } };
+  const who12 = (k, x = {}) => q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,do_not_solicit,do_not_contact,created_by,created_by_name) VALUES ($1,$2,$3,$4,'active','["donor"]',$5,$6,${sys})`, [`d12_${k}_${run}`, ORG, `Twelve ${k}`, x.email || `t12.${k}.${run}@f125-fixture.org`, !!x.dns, !!x.dnc]);
+  for (const [k, c] of Object.entries(MOVED12)) {
+    const id = `d12_${k}_${run}`, em = `t12.${k}.${run}@f125-fixture.org`;
+    await who12(k);
+    await q(`INSERT INTO gift_starts (id,org_id,form_name,form_path,amount,frequency,email,first_name,started_at,donor_id,created_by,created_by_name) VALUES ($1,$2,'Year-End','/give/x/year-end',100,'once',$3,'Pat',NOW()-INTERVAL '2 days',$4,${sys})`, [`gs12_${k}_${run}`, ORG, em, c.named ? id : null]);
+    if (c.merge) { await who12(`${k}kept`, { dns: c.marked }); const m = await api("POST", "/data-health/merge", tok, { keptId: `d12_${k}kept_${run}`, mergedId: id }); if (m.status !== 201) ok(`§12 ${k} merged`, false, m.body); }
+    if (c.newEmail) { const u = await api("PUT", `/donors/${id}`, tok, { name: `Twelve ${k}`, email: `moved.${em}` }); await q(`UPDATE donors SET do_not_solicit=true WHERE id=$1`, [id]); if (u.status !== 200) ok(`§12 ${k} moved`, false, u.body); }
+    if (c.mark) await q(`UPDATE donors SET do_not_solicit=true WHERE id=$1`, [id]);
+    if (c.trash) await q(`UPDATE donors SET deleted_at=NOW() WHERE id=$1`, [id]);
+    if (c.mate) await who12(`${k}mate`, { email: em, dns: true, dnc: true });
+  }
+  await require("../server/give/giftStartSteps").sweep(ORG);
+  const moved12 = {};
+  for (const k of Object.keys(MOVED12)) {
+    const d = (await api("GET", `/gift-starts/gs12_${k}_${run}/draft`, tok)).body, f = MAIL.length, s = await api("POST", `/gift-starts/gs12_${k}_${run}/send`, tok, { subject: "The garden", body: NEWS_BODY });
+    moved12[k] = [(d.refused || "goes").slice(0, 60), d.refused ? (s.body.sentence === d.refused && s.status === 409) : s.status === 201, MAIL.length - f, (await q(`SELECT 1 FROM tasks WHERE gift_start_id=$1`, [`gs12_${k}_${run}`])).length];
+  }
+  const ASKS12 = ["They are marked do not ask for money, and this note asks them to finish a gift".slice(0, 60), true, 0, 0], want12 = { merged: ASKS12, declmerged: ASKS12, newaddr: ASKS12, newaddr2: ASKS12, trashmarked: ASKS12, trash: ["They are in the Trash, so Steward won't send this. Bring them back".slice(0, 60), true, 0, 0], mergedok: ["goes", true, 1, 0], matednc: ["They are marked do not contact. Steward will not email this address.".slice(0, 60), true, 0, 0] };
+  ok("§12 decided by who started it: merged into somebody marked, given a new address, in the Trash, or beside somebody marked; and no step is opened", JSON.stringify(moved12) === JSON.stringify(want12), moved12);
+
   console.log("\n§13 what the profile suggests");
   const profile = async k => { const [n, a, w] = await Promise.all([api("GET", `/donors/${D(k)}/status`, tok), api("GET", `/donors/${D(k)}/scores`, tok), api("GET", `/donors/${D(k)}/fund-affinity`, tok)]); return { next: JSON.stringify(n.body), text: ((n.body || {}).next || n.body || {}).text || "", scores: JSON.stringify(a.body), may: w.body.ask.may }; };
   const seen13 = p => ({ may: p.may, says: (p.next + p.scores).match(/(?:Nothing is due|Next:|No ask)[^"]*|"(?:cents|askCents)":[1-9]\d*/g) });
@@ -586,6 +620,13 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   ok("§13 somebody marked gets no amount, and the line says why", !amount(pv) && !pv.may && pv.next.includes("Nothing is due now. When you are next in touch, share some news or thank them. No ask: they are marked do not ask for money."), seen13(pv));
   ok("§13 nor does anybody in their household, and the words don't pin it on the partner", !amount(pj) && !pj.may && pj.next.includes("No ask: someone in their household is marked do not ask for money.") && !/they are marked/i.test(pj.next), seen13(pj));
   ok("§13 somebody unmarked is still suggested one", amount(po) && po.may, seen13(po));
+  await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_by,created_by_name) VALUES ($1,$2,$3,500,$4,'open',${sys})`, [`pl13_${run}`, ORG, D("vera"), ago(10)]);
+  await api("GET", "/insights", tok); let col = {};
+  for (let i = 0; i < 40 && !/500/.test(JSON.stringify(col)); i++) { await wait(250); col = ((await api("GET", `/donors/${D("vera")}/status`, tok)).body || {}).next || {}; }
+  const tab13 = ((await api("GET", `/donors/${D("vera")}/scores`, tok)).body || {}).suggestedAsk || {};
+  ok("§13 a pledge already made is collected from somebody marked, and isn't called an ask", / Collect \$500: the pledge as promised\.$/.test(col.text || "") && !/ask:/i.test(col.text) && tab13.collect === true, { text: col.text, tab13 });
+  const brief13 = (await require("../server/atlas/briefOpen").openItems(require("../db").query, ORG, D("vera"), { first: "Vera" })).find(l => l.kind === "thank_first");
+  ok("§13 her brief says why there is no ask", !!brief13 && brief13.line === "Don't ask for money. Vera is marked do not ask for money.", brief13);
   const askOf = async k => (await require("../server/insights/engagement").suggestedAsk(require("../db").query, ORG, D(k))) || {};
   const [av, ao] = [await askOf("vera"), await askOf("omar")];
   ok("§13 the one that sizes an ask gives them none", av.noAsk === true && av.askCents === null && ao.askCents > 0, { av, ao });
