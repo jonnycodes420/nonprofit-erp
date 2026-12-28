@@ -81,21 +81,21 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   const b1 = await bellOf(bt);
   const gifts1 = b1.filter(i => i.kind === "gift");
   ok("§4 a gift of the org's size or more is a line in the bell that opens the gift; one under it is not", big1.status < 300 && small.status < 300 && gifts1.length === 1
-    && /^Ada Quillfeather gave \$1,500/.test(gifts1[0].line) && gifts1[0].link.tab === "donor" && gifts1[0].link.donorId === ada && gifts1[0].link.anchor === `gift-${g1}`, [big1.status, small.status, b1]);
+    && gifts1[0].line === "Ada Quillfeather gave $1,500" && /^Recorded by you · \d{1,2}:\d\d [AP]M$/.test(gifts1[0].detail) && gifts1[0].link.tab === "donor" && gifts1[0].link.donorId === ada && gifts1[0].link.anchor === `gift-${g1}`, [big1.status, small.status, b1]);
   const rf = await api("POST", `/gifts/${g1}/refund`, bt, { amount: 200, date: today, reason: "Part was a mistake" });
   const refunds = (await bellOf(bt)).filter(i => i.kind === "refund");
-  ok("§4 a refund is a line that opens the gift it refunds", rf.status < 300 && refunds.length === 1 && /^\$200 was refunded to Ada Quillfeather/.test(refunds[0].line) && refunds[0].link.anchor === `gift-${g1}`, [rf.status, rf.body, refunds]);
+  ok("§4 a refund is a line that opens the gift it refunds", rf.status < 300 && refunds.length === 1 && refunds[0].line === "$200 was refunded to Ada Quillfeather" && /^By you · /.test(refunds[0].detail) && refunds[0].link.anchor === `gift-${g1}`, [rf.status, rf.body, refunds]);
   await q(`INSERT INTO payment_recovery_events (id,org_id,donor_id,subscription_id,type,stripe_event_id,detail) VALUES ('pre_f77bell',$1,$2,'sub_f77bell','payment_failed','evt_f77bell','{"amount":25}')`, [BELL, ada]);
   const cards = (await bellOf(bt)).filter(i => i.kind === "card_failed");
-  ok("§4 a declined monthly card is a line that opens the person", cards.length === 1 && /^Ada Quillfeather's monthly gift for \$25 was declined/.test(cards[0].line) && cards[0].link.donorId === ada, cards);
+  ok("§4 a declined monthly card is a line that opens the person", cards.length === 1 && cards[0].line === "Ada Quillfeather’s $25 monthly gift was declined" && /^The card was refused · /.test(cards[0].detail) && cards[0].link.donorId === ada, cards);
   const fileB = await commit(bt, "bell test.csv", [["Name", "Email", "Gift Amount", "Gift Date"], ["Bram Oakhollow", "bram@oak.test", "40", today], ["Cleo Fernsby", "cleo@fern.test", "60", today]]);
   const cb = await api("POST", "/sheet-import/commit", bt, fileB.b), bimp = cb.body.importId;
   const imports = (await bellOf(bt)).filter(i => i.kind === "import");
-  ok("§4 an import that finished is a line naming its file that opens the import", cb.status === 201 && imports.length === 1 && /^The import of .bell test\.csv. finished: 2 people added, 2 gifts \(\$100\)\. By Rhea Tester\.$/.test(imports[0].line)
+  ok("§4 an import that finished is a line naming its file that opens the import", cb.status === 201 && imports.length === 1 && imports[0].line === "Your import finished" && /^“bell test\.csv”: 2 people and 2 gifts \(\$100\) added · \d/.test(imports[0].detail)
     && imports[0].link.tab === "imports" && imports[0].link.importId === bimp, [cb.status, imports]);
   const rv = await api("POST", `/imports/${bimp}/reverse`, bt, {});
   const undone = await until(async () => { const l = (await bellOf(bt)).filter(i => i.kind === "import_undone"); return l.length && l; }, 20000) || [];
-  ok("§4 an import undone is a line that opens the import", rv.status < 300 && undone.length === 1 && /^The import of .bell test\.csv. was undone/.test(undone[0].line) && undone[0].link.importId === bimp, [rv.status, undone]);
+  ok("§4 an import undone is a line that opens the import", rv.status < 300 && undone.length === 1 && undone[0].line === "“bell test.csv” was undone" && /^By you\. What it added is taken back · \d/.test(undone[0].detail) && undone[0].link.importId === bimp, [rv.status, undone]);
   const off = await api("PUT", "/me/bell-prefs", bt, { gift: false });
   const big2 = await api("POST", `/donors/${ada}/gifts`, bt, { amount: 2000, date: today });
   const mine = (await bellOf(bt)).filter(i => i.kind === "gift"), theirs = (await bellOf(bt2)).filter(i => i.kind === "gift");
@@ -103,6 +103,60 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
     && mine.length === 0 && theirs.length === 2 && /\$2,000/.test(theirs[0].line), [off.status, off.body, mine, theirs]);
   ok("§4 … and her other kinds still ring", (await bellOf(bt)).some(i => i.kind === "refund"));
   ok("§4 the org next door hears none of it", !(await bellOf(next)).length);
+  // FIX-118 · THE NUMBER, THE SEEN TIME, A LIMIT A KIND, AND ONE FAILURE ALONE. (Red on main, 28 Dec: the number, the late gift,
+  // the refund under 45 gifts and the kinds that still answer. Planted: one .catch around every kind in bell.js, red.)
+  const act = async t => (await api("GET", "/atlas/activity", t)).body, seenOf = async u => (await q(`SELECT bell_seen_at AS at FROM users WHERE id=$1`, [u]))[0].at.toISOString();
+  const [A1, A2] = ["u_" + BELL, "u2_" + BELL], open = async t => api("POST", "/me/bell-seen", t, { at: (await act(t)).newest });
+  await q(`INSERT INTO org_memberships (id,user_id,org_id,role,created_by) VALUES ('om_f118',$1,$2,'staff','system:test')`, [A2, NEXT]);
+  await q(`UPDATE org_memberships SET bell_seen_at='2026-01-01' WHERE id='om_f118'`); await q(`UPDATE users SET bell_seen_at='2026-01-01' WHERE org_id=$1`, [NEXT]);
+  await q(`UPDATE users SET bell_seen_at=NOW() - interval '3 days' WHERE org_id=$1`, [BELL]);
+  const n1 = await act(bt2), n0 = await act(bt);
+  ok("§4 FIX-118: the number counts what her colleague did, and none of her own doing", n1.news === n1.items.filter(i => i.fresh).length && n1.items.some(i => i.fresh && i.kind === "gift" && /^Recorded by Rhea Tester · /.test(i.detail)) && n1.news === 6
+    && n0.news === 1 && n0.items.filter(i => i.fresh).map(i => i.kind).join() === "card_failed", [n1.news, n0.news, n1.items.filter(i => i.fresh).map(i => [i.kind, i.line, i.detail])]);
+  const seenBefore = await seenOf(A2); await act(bt2); await act(bt2);
+  const kept2 = await seenOf(A2), op = await open(bt2), n2 = await act(bt2), at2 = await seenOf(A2);
+  ok("§4 FIX-118: reading the bell changes nothing; opening it clears the number, and it stays clear", seenBefore === kept2 && op.status === 200 && n2.news === 0 && n2.items.length === n1.items.length && at2 === n1.newest, [seenBefore, kept2, op.status, n2.news, at2, n1.newest]);
+  await api("POST", "/me/bell-seen", bt2, { at: "2026-02-02T00:00:00Z" }); const back = await seenOf(A2);
+  const bad = await api("POST", "/me/bell-seen", bt2, { at: "soon" });
+  const [others] = await q(`SELECT (SELECT COUNT(*) FROM users WHERE org_id=$1 AND bell_seen_at <> '2026-01-01')::int AS u, (SELECT COUNT(*) FROM org_memberships WHERE id='om_f118' AND bell_seen_at <> '2026-01-01')::int AS m`, [NEXT]);
+  ok("§4 FIX-118: seen never moves back, and never touches another org's, her own membership there included", back === at2 && bad.status === 400 && others.u === 0 && others.m === 0, [back, at2, bad.status, others]);
+  const late = await api("POST", `/donors/${ada}/gifts`, bt, { amount: 1250, date: `${Number(today.slice(0, 4)) - 1}-03-14` }), n3 = await act(bt2), lateLine = n3.items.find(i => i.line === "Ada Quillfeather gave $1,250");
+  ok("§4 FIX-118: a gift typed today shows today whatever date is on it, says the date, and is new to her colleague", late.status < 300 && n3.news === 1 && !!lateLine && lateLine.fresh && lateLine.day === n3.today
+    && lateLine.detail.startsWith(`Dated March 14, ${Number(today.slice(0, 4)) - 1} · recorded by Rhea Tester · `), [late.status, late.body, n3.news, lateLine]);
+  // An old gift a connection read in is history; one dated ahead, or held for a yes, comes in when it starts to count.
+  const put = (id, cols) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,type,date,created_at,created_by,created_by_name,scheduled_on,amount_asked_at) VALUES ($1,$2,$3,$4,'cash',$5,$6,$7,$8,$9,$10)`,
+    [id, BELL, ada, cols.amount, cols.date, cols.at, cols.by || A1, cols.name || "Rhea Tester", cols.on || null, cols.asked || null]);
+  const ago = n => new Date(testNow() - n * 864e5).toISOString();
+  await put("g_f118_old", { amount: 3100, date: ago(90).slice(0, 10), at: ago(0), by: "system:giving-source", name: "Steward" });
+  await put("g_f118_ahead", { amount: 3200, date: today, at: ago(20), on: today });
+  await put("g_f118_held", { amount: 3300, date: ago(40).slice(0, 10), at: ago(20), asked: ago(20) });   // dated well before it was typed, so its line says the date at any hour
+  await q(`UPDATE users SET bell_seen_at=NOW() - interval '3 days' WHERE id=$1`, [A2]);
+  const held0 = (await act(bt2)).items.some(i => /3,300/.test(i.line)), yes = await api("POST", "/gifts/g_f118_held/confirm-amount", bt, {}), n4 = await act(bt2), at4 = $ => n4.items.find(i => i.line === `Ada Quillfeather gave ${$}`) || {};
+  ok("§4 FIX-118: a gift dated ahead comes in on its day, a held one when its amount is confirmed, and old history not at all", yes.status === 200 && !held0 && !at4("$3,100").id
+    && at4("$3,200").fresh && /^Dated .*, counted from today · recorded by Rhea Tester$/.test(at4("$3,200").detail) && at4("$3,300").fresh && /^Dated .* · Rhea Tester confirmed the amount · \d/.test(at4("$3,300").detail), [yes.status, held0, at4("$3,100"), at4("$3,200"), at4("$3,300")]);
+  // Somebody who sees only their own people: their gifts and no imports, and the number the same.
+  await q(`UPDATE users SET role='staff', sees='assigned', bell_seen_at=NOW() - interval '3 days' WHERE id=$1`, [A2]);
+  const none = await act(bt2); await q(`UPDATE donors SET assigned_to=$1 WHERE id=$2`, [A2, ada]); const theirs2 = await act(bt2);
+  await q(`UPDATE users SET role='admin', sees='everyone' WHERE id=$1`, [A2]); await q(`UPDATE donors SET assigned_to=NULL WHERE id=$1`, [ada]);
+  ok("§4 FIX-118: somebody who sees only their own people is told of nobody else's gifts, and of no import", none.news === 0 && !none.items.some(i => /^bell:/.test(i.id)) && theirs2.news > 0 && theirs2.items.some(i => i.kind === "gift")
+    && !theirs2.items.some(i => /import/.test(i.kind)), [none.news, none.items.map(i => i.line), theirs2.news, theirs2.items.map(i => i.kind)]);
+  // A drive: 45 gifts after the refund. Each kind keeps its own 40, and the last line opens the rest.
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,type,date,created_at,created_by,created_by_name) SELECT 'g_f118_d'||i,$1,$2,1000,'cash',$3,NOW(),$4,'Rhea Tester' FROM generate_series(1,45) i`, [BELL, ada, today, A1]);
+  await require("../shared/numbers/donorTotals").recomputeStoredTotals(q, BELL, [ada]);   // the stored totals, as every door a gift comes in by keeps them
+  const n5 = await act(bt2), g5 = n5.items.filter(i => i.kind === "gift"), more = n5.items.find(i => i.kind === "more") || {};
+  const rest = await api("GET", "/figures/bell-gifts/rows?kind=gift&page=1&pageSize=50", bt2), past = (rest.body.rows || []).map(x => x.id);
+  ok("§4 FIX-118: a busy kind hides no other, says how many more there are, and opens exactly those", g5.length === 40 && n5.items.some(i => i.kind === "refund") && past.length >= 5 && more.line === `${past.length} more gifts of $1,000 or more in the last 14 days`
+    && more.link.source.key === "bell-gifts" && !past.some(id => g5.some(i => i.id === `bell:gift:${id}`)) && n5.news === n5.items.filter(i => i.fresh).length, [g5.length, more, rest.status, past.length, n5.news]);
+  // One kind that can't be read (an amount no number can hold) is named, and the rest still show.
+  await q(`UPDATE imports SET dollars_created='NaN' WHERE id=$1`, [bimp]);
+  const n6 = await act(bt2); await q(`UPDATE imports SET dollars_created=100 WHERE id=$1`, [bimp]);
+  ok("§4 FIX-118: one kind failing says so and takes no other with it", JSON.stringify(n6.failed) === '["Imports"]' && n6.items.filter(i => i.kind === "gift").length === 40 && n6.items.some(i => i.kind === "refund") && n6.items.some(i => i.kind === "card_failed")
+    && !n6.items.some(i => /import/.test(i.kind)) && !n5.failed.length, [n6.failed, n6.items.length]);
+  // A suggestion about nobody opens itself, though its row says Tasks.
+  await q(`INSERT INTO atlas_actions (id,org_id,request_id,kind,state,line,link,waits,undoable,actor_id,actor_name,created_by,created_by_name) VALUES ('aa_f118',$1,'vm_f118','proposal','waiting','Here''s what I''d save: one thing.','{"tab":"tasks"}',true,false,'system:atlas','Atlas',$2,'Rhea Tester')`, [BELL, A1]);
+  const sug = (await act(bt)).items.find(i => i.id === "aa_f118") || {};
+  await q(`DELETE FROM atlas_actions WHERE id='aa_f118'`);
+  ok("§4 FIX-118: a waiting suggestion opens itself, not Tasks", sug.waits === true && sug.opens === "vm_f118", sug);
   const [mailed] = await q(`SELECT (SELECT COUNT(*) FROM notification_sends WHERE org_id=$1)::int + (SELECT COUNT(*) FROM notification_failures WHERE org_id=$1)::int AS n`, [BELL]);
   ok("§4 nothing is emailed for any of it", mailed.n === 0, mailed);
 

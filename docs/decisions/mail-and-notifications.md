@@ -196,7 +196,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **A do-not mark survives the Trash (FIX-104).** The mail decision reads live people only. A person who comes back after they
   were deleted starts with their old marks because a trigger on `donors` puts them there (`trg_new_person_keeps_marks`, see
   `people-and-records.md`), not because a send looks in the Trash. An unsubscribe click is kept by address
-  (`email_suppressions`) and never depended on the record.
+  (`email_suppressions`) and on the person (FIX-146, below).
 - **A request sweeps its own org only (TRUST-1).** A route that triggers a sweep passes `req.user.orgId`; the
   all-org pass is the hourly job's. A sequence Steward makes on its own is made off (`paused`).
 - **No gift, no gift sentence (TRUST-1).** `shared/giftSentence.js`: every renderer turns a sentence naming a gift
@@ -317,6 +317,12 @@ the morning email unless the person turned on its own reminder, so no step goes 
   prefetch; `/unsubscribe` names the org on GET, and the RFC 8058 one-click POST gets a bare 200. (BUILD-94, BUILD-90)
 - **Write an unsubscribe to `email_suppressions` as well as `do_not_email`, imports included.** The decision
   reads suppressions; a Mailchimp unsubscribed contact imports as unsubscribed, never reachable. (BUILD-94)
+- **The unsubscribe link marks the person as well as the address** (FIX-146, `server/webhooks/markUnsubscribed.js`), in one
+  transaction, stamped `system:unsubscribe`, so a merge or a change of email never makes them mailable. That organization only,
+  the Trash too, the record they were merged into; never an erased person, and nobody when the link names no organization.
+  Who an address is, is asked of `server/core/whoseAddress.js` only: whoever has it, or whoever had it when nobody does now. Receipts,
+  year-end statements and failed-card notices still go. No Undo (a merge, an import, a memo) takes the mark off afterwards
+  (`pressedSince`, `server/core/unsubscribed.js`).
 - **The email tool connection reads by default and adds people only when `mapping.push` is true.** One address
   the tool refuses is listed on the card with its reason and skipped; BROKEN is for a dead connection only. Demo,
   sample and not-real addresses are never pushed. Read-back lands only on people already in Steward. (MAILCHIMP-1)
@@ -374,10 +380,17 @@ the morning email unless the person turned on its own reminder, so no step goes 
   an opted-out pref reserves nothing.** (BUILD-36)
 - **The bell rings for money, and sends nothing (FIX-77).** A gift of the org's Calls to make size or more (not from a
   file, not an old history read), a refund, a declined monthly card, an import finished and an import undone are each a
-  line in the bell that opens its record (`server/core/bell.js`, gifts read in `shared/numbers/bellMoney.js`). The lines
+  line in the bell that opens its record (`server/core/bell.js`, gifts read in `shared/numbers/bellMoney.js`). "Old history" is a
+  row a system path or a connection wrote, dated more than 30 days before; a gift a person types in late always shows
+  (FIX-118). The lines
   are read off their own rows each time, never stored, so an undone or erased row leaves the bell with it. Each person turns
   each kind off in Settings > Notifications (`users.bell_prefs`, a kind not named is on). A big import keeps its FIX-71
   job line and gets no second one. Someone who sees only their own people sees only their people's money and no imports.
+- **The bell's number is what waits plus what is new since she last opened it (FIX-118).** It is counted on the server from the
+  very lines the panel draws, so it never counts one she can't see. Her own doing is listed and not counted, except a large
+  import or undo. Opening the panel posts the newest line's time (`POST /me/bell-seen`, `bell_seen_at`, one per organization, never
+  back); the read stays a GET that changes nothing. Each kind has its own 40 and its own failure: one busy or broken kind
+  never hides another.
 - **Pass every org or person name entering mail through `displayNameCase`; donor mail names the org via
   `donorFacingOrgName`.** (BUILD-35, BUILD-58)
 - **Build every emailed link from `publicAppUrl()`; server.js never reads `FRONTEND_URL` or a request host.**

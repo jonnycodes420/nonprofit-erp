@@ -8,6 +8,7 @@
 //   §1 every mark, both ways round, through Compare and through the bulk merge     §2 the campaign: 0 before, 0 after
 //   §3 a wrong-number mark stays with its number        §4 Undo: nothing changed, then each mark set since
 //   §5 the Trash: Cancel, Merge, Undo, both ways round; who may not; a merge refused halfway        §6 the count script
+//   §7 §8 FIX-146: an unsubscribe stays with the person, and the people who unsubscribed before (tests/lib/fix146Checks.js)
 //
 // What would make it fail: taking do_not_call out of OR_FLAGS (planted: §1 red), an Undo that writes the copies back without
 // asking what is new (planted: §4 red), a second list of marks, today's date on the way back to the Trash.
@@ -270,6 +271,9 @@ const trashRows = id => q("SELECT id, row_data->'__why' AS why, created_by, crea
   ok("--apply sets only those marks, stamped", done.code === 0 && S1.do_not_call && S1.auto_email_never && !S1.auto_email && S1.auto_email_by === "system:fix137" && H3.do_not_call && !H3.auto_email_never && !W1.auto_email_never && !Z1.do_not_call, done.out);
   const once = await people(), again = script("--apply");
   ok("and a second run changes nothing", again.code === 0 && (await people()) === once, again.out);
+
+  // ── §7 §8 FIX-146: an unsubscribe stays with the person
+  await require("./lib/fix146Checks").run({ ORG, OTHER, tok, person, row, merge, undo, toTrash, twins, MAIL });
 
   sink.close(); await closeDb(); summary();
 })().catch(e => { console.error(e); process.exit(1); });

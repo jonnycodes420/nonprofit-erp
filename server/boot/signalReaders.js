@@ -25,9 +25,12 @@ require("../tasks/cardFailedTask");
 require("../qbo/companyName");   // FIX-86: which QuickBooks company it is (server/core/accountNames.js)
 require("../majorGifts/plannedLine");   // FIX-87: a planned gift and its timeline line (server/donors/ownLine.js)
 require("../give/tributeTold");   // FIX-92: who a gift's tribute tells (server/core/giftTold.js)
+require("../give/giftDoors");   // FIX-118: the page, fundraiser or connection a gift came through (server/core/giftDoors.js)
 require("../give/planStart");   // FIX-87: a canceled plan closes its welcome (server/donors/planHistory.js)
 require("../thanks/welcomeClose");
 require("../majorGifts/autoMoves");   // FIX-95: what an import's undo asks of the moves and the unsubscribes (server/core/importPeople.js)
 require("../outreach/askedToStop");
+require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and the sequences (server/core/unsubscribed.js)
 require("../volunteers/stillOne");
+require("../majorGifts/dateReminders");   // FIX-116: the rows of a journey that starts from an own date (server/core/ownDates.js)
 require("../volunteers/since");   // FIX-128: when somebody first signed up to volunteer (server/core/volunteerSince.js)

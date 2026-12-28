@@ -39,7 +39,7 @@ export function BellNotices() {
   };
   return (
     <div style={card} data-testid="bell-notices">
-      <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 20, color: T.ink }}>In the bell</div>
+      <div style={{ fontFamily: "var(--font-serif)", fontSize: 20, color: T.ink }}>In the bell</div>
       <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, marginBottom: 14, lineHeight: 1.55, maxWidth: 620 }}>
         What shows in the bell at the top of every page, for you alone. Each notice stays {s ? s.days : 14} days and opens its record. Nothing here sends an email.
       </div>

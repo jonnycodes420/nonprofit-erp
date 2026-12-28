@@ -96,6 +96,9 @@ const merged = (x, orgId, mergeId, keptId, other) => x(`WITH h AS (UPDATE import
 // The merge is undone: its word goes with it, and putting the two records back isn't anybody changing them.
 const unmerged = (x, orgId, mergeId, keptId) => x(`WITH h AS (UPDATE import_person_changes SET theirs = COALESCE((SELECT jsonb_object_agg(e.k, e.v) FROM jsonb_each(theirs) AS e(k, v) WHERE e.v <> to_jsonb(?::text)), '{}'::jsonb)
       WHERE org_id = ? AND donor_id = ? RETURNING 1) SELECT set_config('steward.changed_by', 'undo', true), (SELECT COUNT(*) FROM h) AS n`, [mergeId, orgId, keptId]);
+// Somebody said this about themselves (FIX-146: the unsubscribe page), so no import they are in can take it off again. Their own
+// word takes the place of whatever is there: a merge's goes when it is undone.
+const saidThemselves = (x, orgId, ids, key, who) => x("UPDATE import_person_changes SET theirs = theirs || jsonb_build_object(?::text, ?::text) WHERE org_id = ? AND donor_id = ANY(?::text[]) AND theirs ->> ? IS DISTINCT FROM ?", [key, who, orgId, ids, key, who]);
 
 // ── What goes back, and what stays ────────────────────────────────────────
 // One value, with nothing, "" and false all the same nothing.
@@ -376,4 +379,4 @@ function sentences({ kept, first, marks = 0, unsure = false }) {
   return { confirm: [`${people}. Undo leaves those as they are.`, marked].filter(Boolean).join(" "), result: [`${people}, and those stay: ${said}.`, marked].filter(Boolean).join(" ") };
 }
 
-module.exports = { wire, asks, notTheFiles, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, source, look, putBack, marksOff, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };
+module.exports = { wire, asks, notTheFiles, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, saidThemselves, source, look, putBack, marksOff, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };
