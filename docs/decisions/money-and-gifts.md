@@ -620,5 +620,8 @@ Optional "Add $X to help cover card-processing costs" checkbox on the public don
   any word Steward doesn't know are kept. A new door that writes `gifts.type` asks it.
 - **Whether a gift paid an installment is the pledge's to say** (`PAID_AN_INSTALLMENT`, `server/core/incomeKinds.js`), never
   `type = 'pledge payment'`: a check or a card paying one keeps its own type.
+- **A gift saved by hand says so, and says what became of its thank-you (FIX-103).** Every door that saves one calls `saySaved`
+  (`SavedGift.jsx`); the words are `shared/savedGiftWords.js` and the state is `lettersFor` (`thankBacklog.js`), never a second
+  rule. An open thank-you is drawn by one component, `ThankYouOpen.jsx`, in the tab and in the window.
 - **A screen says "To thank" only when the one rule says so (`thankBacklog.js WAITING`), never because a read failed.** A read
   that fails says nothing and is logged.

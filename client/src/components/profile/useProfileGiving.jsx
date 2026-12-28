@@ -16,6 +16,7 @@ import { orgTodayCivil } from "../../lib/orgToday";
 import { fundLinesProblem } from "../gifts/FundField";   // GIFTS-2: a gift split across funds
 import { rememberGift } from "../../lib/stickyGift";   // QUICKADD-1: "Same as last" for the next gift
 import { offerUndo } from "../EditHistory";
+import { saySaved, savedFrom } from "../gifts/SavedGift";   // FIX-103
 import { savePledgeSchedule } from "../gifts/PledgeSchedule";
 import { giftDeleteDialog } from "../../lib/giftDeleteWords";
 import { giftAmountProblem } from "../../lib/amountCheck";   // INPUT-1
@@ -210,6 +211,7 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
         await apiFetch(`/gifts/${gid}/custom-fields`,{method:"PUT",body:JSON.stringify({values:f.customFields})}).catch(()=>{});
       rememberGift({date:f.date,method:f.payment_method,fund:f.fund,campaign:f.campaign,appeal:f.appeal,page:f.page});
       setAddGiftOpen(false);
+      saySaved([savedFrom(r,donor)]);   // FIX-103: said, with its thank-you
       // VOICE-4: every tile re-reads, not only the ones the gift read carries
       // (Average and Largest come from the status read, which waited on figs).
       told({donorId:donor.id,gift:true});

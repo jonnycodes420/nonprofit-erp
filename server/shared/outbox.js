@@ -266,5 +266,19 @@ async function waitingFor(orgId, name, olderThanMs, giftIds = null) {
       ORDER BY g.id, j.created_at`, [orgId, jobName(name), olderThanMs, ...(giftIds ? [giftIds] : [])]);
 }
 
-module.exports = { waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, relay, relaySoon, startSweep, prune, pending,
+// FIX-103: which of these gifts still have `name`'s step ahead of them that waitingFor can't see yet: their event is saved and
+// not relayed (the moment between a gift's save and its jobs), or the step is held for the gift's day (outreach/giftDay.js).
+// The step's own rule (`applies`) is asked, never copied. A Set of gift ids.
+async function stepAhead(orgId, type, name, giftIds) {
+  const h = (handlers.get(type) || []).find(x => x.name === name);
+  if (!h || !giftIds.length) return new Set();
+  const [evs, held] = await Promise.all([
+    query(`SELECT payload FROM events_outbox WHERE relayed_at IS NULL AND org_id = ? AND type = ? AND payload->>'giftId' = ANY(?::text[])`, [orgId, type, giftIds]),
+    query(`SELECT gift_id FROM gift_day_holds WHERE released_at IS NULL AND org_id = ? AND handler = ? AND gift_id = ANY(?::text[])`, [orgId, name, giftIds]),
+  ]);
+  const facts = evs.map(e => (typeof e.payload === "string" ? JSON.parse(e.payload) : e.payload || {}));
+  return new Set([...facts.filter(p => (!p.only || p.only.includes(name)) && h.applies(p)).map(p => p.giftId), ...held.map(x => x.gift_id)]);
+}
+
+module.exports = { stepAhead, waitingFor, closeImport, NOT_NEEDED, bulkOf, BULK_DOORS, handled, runNow, configure, dep, on, onRelayed, handlers, rowFor, write, markReady, relay, relaySoon, startSweep, prune, pending,
   ACTOR, STALE_MS, jobName };

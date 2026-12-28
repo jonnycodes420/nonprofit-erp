@@ -108,6 +108,7 @@ const MODULES = [
   "../server/outreach/made",   // COMMS-4: Everything you've made and Sending
   "../server/org/brandUses",   // COMMS-4: the hero photo
   "../server/outreach/thanks",
+  "../server/outreach/giftThankYou",   // FIX-103: is a saved gift's thank-you ready
   "../server/mail/sendPlan",   // SENDS-2: a send to more than one person has a plan
   "../server/outreach/draftPlans",   // SENDS-2: milestone drafts' plan kinds
   "../server/reports/boardPack",
@@ -141,6 +142,7 @@ routers.r1.use(require("../server/org/appearance").routers.r1);   // APPEAR-1
 routers.r1.use(require("../server/org/morningEmail").routers.r1);   // TIDY-1: preview and test the morning email
 routers.r1.use(require("../server/org/routes").routers.r1);
 routers.r1.use(require("../server/org/invites").routers.r1);   // WALKB-2: pending invites
+routers.r1.use(require("../server/outreach/giftThankYou").routers.r1);   // FIX-103: GET /thank-yous/for-gifts
 routers.r1.use(require("../server/drafts/dismiss").routers.r1);   // COMMS-1: every draft can be dismissed
 routers.r1.use(require("../server/mail/sendPlan").routers.r1);   // SENDS-2: POST /send-plans and its commit
 routers.r1.use(require("../server/finance/fundMerge").routers.r1);   // TRUTH-3: merge near-duplicate funds, with Undo
