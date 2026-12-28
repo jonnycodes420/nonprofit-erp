@@ -21,6 +21,12 @@ async function chargedNow(x, orgId, ids) {
         OR EXISTS (SELECT 1 FROM ${PLANS()} p WHERE p.org_id = d.org_id AND p.donor_id = d.id AND p.source = 'card' AND p.standing <> 'ended'))`, [orgId, ids])).map(r => r.id));
 }
 
+// Every part of a person's name that can say a row is somebody else's: id -> { name, salutation, middleName, suffix }. FIX-144 asks too.
+async function namesOf(x, orgId, ids) {
+  if (!ids.length) return new Map();
+  return new Map((await x("SELECT id, name, salutation, middle_name, suffix FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, [...new Set(ids)]])).map(r => [r.id, { ...r, middleName: r.middle_name }]));
+}
+
 // `rows`: the file's people. `idOf(i)`: the person row i is. `matched`: the ones who were already here.
 // -> { ids: everyone whose record may have changed, notMarked: [{ row, donorId, inFile, here }] }
 // `names`: shared/importShape.js's name rules. `x(sql, params)` runs on the import's own transaction, after PEOPLE.snapshot, so its Undo
@@ -28,7 +34,7 @@ async function chargedNow(x, orgId, ids) {
 async function keepMarks(x, orgId, { rows, idOf, matched, names }) {
   const carry = rows.map((d, i) => ({ d, i, id: idOf(i) })).filter(r => r.d && matched.has(r.id) && (MARKS.some(([k]) => yes(r.d[k])) || yes(r.d.importedSustainer)));
   if (!carry.length) return { ids: [], notMarked: [] };
-  const here = new Map((await x("SELECT id, name, salutation, middle_name, suffix FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, [...new Set(carry.map(r => r.id))]])).map(r => [r.id, { ...r, middleName: r.middle_name }]));
+  const here = await namesOf(x, orgId, carry.map(r => r.id));
   const live = await chargedNow(x, orgId, carry.filter(r => yes(r.d.importedSustainer)).map(r => r.id));
   // Two people can share one address or one old ID, so "deceased" goes on only when they are surely one person (title, middle
   // initial and Jr. included), and a household's record never takes it from one person's row. The four "do not" marks go on either way: keeping a no is the safe mistake.
@@ -73,4 +79,4 @@ async function readBack(query, orgId, { rows, idOf, matched, notMarked }) {
   return { ...out, notMarked: notMarked.map(({ row, ...n }) => n) };
 }
 
-module.exports = { keepMarks, readBack };
+module.exports = { keepMarks, readBack, namesOf };

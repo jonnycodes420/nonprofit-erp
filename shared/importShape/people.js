@@ -72,16 +72,19 @@ const DOUBT_RE = /\?|\bnot (?:yet )?(?:sure|certain|confirmed|verified|deceased|
 const RELATIVE_RE = /\b(husbands?|hubby|wife|wives|spouses?|partners?|significant other|widow(?:ed|er)?|fianc[eé]e?|mothers?|fathers?|moms?|mums?|dads?|parents?|step\w+|sons?|daughters?|child(?:ren)?|baby|brothers?|sisters?|siblings?|twins?|grand\w+|aunts?|uncles?|nieces?|nephews?|cousins?|in-laws?|relatives?|friends?|neighbou?rs?|colleagues?|co-?workers?|dogs?|cats?|pets?)(?!\p{L})/iu;
 const WHEN_RE = new RegExp(`^(?:${MONTH}|(?:mon|tues|wednes|thurs|fri|satur|sun)day|spring|summer|fall|autumn|winter|year|month|week|in|on|at|of|as|per|last|this|early|late|approx|around|about|since|before|after|from|st|nd|rd|th)$`, "iu");
 const ALSO_A_NAME_RE = /^\s*(?:april|may|june|august)\W*$/i;      // "Deceased - June" may be June
-const NOT_A_NAME_RE = /^\s*(?:prefers|likes|volunteers|notify|stop|remove|mail|do not|yes|confirmed)\b/i;   // two words that are about the donor's mail, not who died
+const NOT_A_NAME_RE = /^\s*(?:prefers|likes|volunteers|notify|stop|remove|mail|do not)\b/i;   // two words that are about the donor's mail, not who died
+const YES_RE = /^\s*(?:yes|y|confirmed)\b/i, NO_RE = /^\s*0+\s*\)?\s*$/;   // "Deceased: yes, husband" is not done at the yes, and "Deceased: 0" is a no
 const wordsIn = s => s.match(/\p{L}+/gu) || [], shouts = s => s === s.toUpperCase();
 const isWhen = s => wordsIn(s).every(w => WHEN_RE.test(w)) && !ALSO_A_NAME_RE.test(s);
 const namesSomebody = s => !shouts(s) && wordsIn(s).some(w => /^\p{Lu}/u.test(w) && !WHEN_RE.test(w));
 // What comes after the death: "Deceased board chair Bill" is Bill's, and so is "Passed away 2021: Tom".
 function restIsAboutDonor(rest) {
   const parts = rest.split(/([,;:|.(\n]|(?:^|\s)[-\u2013\u2014]+|[-\u2013\u2014]+\s)/), attached = parts[0];
-  if (RELATIVE_RE.test(attached) || namesSomebody(attached) || (/^\s+\p{L}/u.test(attached) && !WHEN_RE.test(wordsIn(attached)[0]))) return false;
+  if (NO_RE.test(attached) || RELATIVE_RE.test(attached) || namesSomebody(attached) || (/^\s+\p{L}/u.test(attached) && !WHEN_RE.test(wordsIn(attached)[0]))) return false;
   for (let i = 1; i < parts.length; i += 2) {
-    const sep = parts[i].trim(), piece = parts[i + 1], words = wordsIn(piece);
+    const sep = parts[i].trim(), said = YES_RE.test(parts[i + 1]), piece = parts[i + 1].replace(YES_RE, ""), words = wordsIn(piece);
+    if (i === 1 && !attached.trim() && NO_RE.test(piece)) return false;   // not the minutes of "2021-03-04 00:00"
+    if (said && /^\s*by\b/i.test(piece)) return true;    // "confirmed by her daughter"
     if (isWhen(piece)) continue;                     // a date, or nothing
     if (NOT_A_NAME_RE.test(piece)) return true;
     if (words.length <= 2) return false;             // "no", "unknown", "Tom", "husband Tom"

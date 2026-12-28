@@ -708,6 +708,15 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   listed (`shared/importPersonFlags.js`, `answers["personFlag:<flag>"] = "yes" | "no"`). Yes sets the flag, which the one
   send gate (`donorMailDecision`) honors; on a person already here the import only adds it, never clears it. Her answers
   are kept on the run (`summary_json.personFlags`). This replaces IMPORT-13's "never ticked for her".
+- **Deceased goes on the person who died, or on nobody (FIX-144).** A note marks the donor only when it says the donor died
+  (`noteSaysDonorDied`, `shared/importShape/people.js`); "Husband passed away" and "Not deceased, returned mail was a mistake"
+  don't, and neither does anything under a heading about somebody else (Spouse Notes, Family, In memory of). A row marks only
+  the person it names (`surelySamePerson`, `cells.js`): the name on that row is compared with the record in Steward it
+  matched, however it matched, and a nickname isn't sure. A row for two people marks neither. `shared/sheetRead/deaths.js`
+  keeps what each row says, never used up, so the answer is worked out again once people are matched
+  (`server/imports/personMarks.js`): the question, the button and the write are one answer. A row that says somebody died
+  and marked nobody for its name is a line on the timeline: "Check this record. From your import of …, row 4: …". Never write
+  a second rule for who died. The other marks (do not contact, mail, email, call) are read as before: keeping a no is the safe mistake.
 - **A soft-credit row finds its gift in Steward.** By the gift ID it names (a Gift ID or Parent Gift ID column), else the one
   gift of that amount on that day from someone else; it lands as a soft credit, never money. One that finds no gift is set
   aside as "No gift in Steward matches this soft credit: $500 on Mar 3, 2026, credited to …", and a person the file names

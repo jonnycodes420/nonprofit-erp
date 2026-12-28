@@ -1,0 +1,55 @@
+// server/imports/personMarks.js · HONOR-1, FIX-144. WHAT A FILE SAYS ABOUT A PERSON, ONCE STEWARD KNOWS WHO THEY ARE.
+//
+// routes/sheetImport.js calls both. The preview and the import build one plan, so what she reads is what is written.
+//   · placeDeaths: the reader asked "N people are marked deceased" before anybody was matched. A husband's row can match his wife by
+//     their shared email, so here each row's own name is compared with the record it matched, and the question, the button's number
+//     and the "marked Deceased" line are worked out again (shared/sheetRead/deaths.js decides; nothing here does).
+//   · heldLines: a row that says somebody died but names two people, or somebody other than the person it matched, marks nobody. It is
+//     never dropped in silence: the person's timeline says to check it. The line carries the import, so Undo takes it back.
+"use strict";
+
+const { namesOf } = require("../core/importSaved");
+const FLAG_COLUMNS = [["deceased", "deceased"], ["doNotContact", "do_not_contact"], ["doNotMail", "do_not_mail"], ["doNotCall", "do_not_call"], ["doNotEmail", "do_not_email"], ["optOut", "do_not_email"]];
+const COMM_WORDS = { optOut: "Opted out of email", doNotContact: "Do not contact", doNotMail: "Do not mail", doNotCall: "Do not call",
+                     doNotEmail: "Do not email", deceased: "Marked deceased" };
+const QUESTION = "personFlag:deceased";
+
+// put `item` where the old one was, or before the first one `before` matches, or last; no item takes the old one out
+function swap(list, isOld, item, before) {
+  const at = list.findIndex(isOld);
+  if (at >= 0) { list.splice(at, 1, ...(item ? [item] : [])); return; }
+  if (!item) return;
+  const next = list.findIndex(before);
+  list.splice(next < 0 ? list.length : next, 0, item);
+}
+
+async function placeDeaths({ query }, { orgId, u, matches, answers, fileName }) {
+  const said = u.people.filter(p => (p.deaths || []).length);
+  const idOf = p => { const m = matches.get(p.key); return m && m.members.length === 1 ? m.members[0].id || null : null; };
+  const here = await namesOf(query, orgId, said.map(idOf).filter(Boolean));
+  const { personFlagQuestions } = await import("../../shared/importPersonFlags.js");
+  const { choiceLines } = await import("../../shared/sheetReadLines.js");
+  const [question] = personFlagQuestions(u.people, answers, String(fileName || "").trim() || "your file", { only: "deceased", here: p => here.get(idOf(p)) || null });
+  swap(u.questions, q => q.id === QUESTION, question, q => q.kind === "personFlag");
+  if (u.counts) u.counts.deceased = u.people.filter(p => p.comms.deceased).length;
+  if (u.commsLines) swap(u.commsLines, l => l.kind === "deceased", choiceLines(u.people).commsLines.find(l => l.kind === "deceased"), l => l.kind === "optIn");
+}
+
+// -> [{ id, note, metadata }] for the people this row was read into. `already`: "id|flag" on before this file.
+function heldLines(p, { ids, fileName, already }) {
+  const out = [], seen = new Set(), isDead = id => !!p.comms.deceased || already.has(`${id}|deceased`);
+  for (const h of p.deathHeld || []) {
+    if (h.why !== "other" && ids.some(isDead)) continue;   // one of the two is already marked: the file repeats what is known
+    const words = `${h.header}: ${h.value}`, key = `${h.name.toLowerCase()}|${words}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (const id of new Set(ids)) {   // both names on a row can match one record
+      const reason = h.why === "couple" ? "Two people share that row" : h.why === "family" ? "That row names a family" : `That row matched ${h.here}`;
+      out.push({ id, note: `Check this record. From your import of ${fileName}, row ${h.line}: ${h.name || "no name"}, "${words}". ${reason}, so ${isDead(id) ? "that row marked nobody deceased" : "nobody was marked deceased"}.`,
+        metadata: JSON.stringify({ source: "sheet-import", kind: "check-deceased", why: h.why, name: h.name, header: h.header, value: h.value, sheet: h.sheet, line: h.line }) });
+    }
+  }
+  return out;
+}
+
+module.exports = { FLAG_COLUMNS, COMM_WORDS, placeDeaths, heldLines };
