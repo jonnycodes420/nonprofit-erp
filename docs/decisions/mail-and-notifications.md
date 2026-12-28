@@ -632,6 +632,9 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   an unsubscribe each stop them, before anything is saved, with a sentence that names the person (`askRefusal`), and again
   when one that was held is let go. When the mark is a housemate's at the same address, the sentence says "someone at".
 - An email a person writes themselves to one person is never stopped by the do not ask mark.
+- **Mailchimp and Constant Contact carry the mark as a tag**, "Do not ask for money" (`server/finance/emailNoAsk.js`). The night puts it
+  on, only for people already there. It comes off only when somebody on file is at the address and nobody there is marked, and only where
+  Steward put it.
 - **Steward's own drafts** ask `server/shared/draftAsks.js`: before Atlas writes one, for each name in a plan, and at Send.
 - **Held email is decided by the person, not the address** (`server/shared/heldGiftAsk.js`): campaigns, journeys, sequences and
   the two kinds above. A merge is followed, marks are read at their address today and at the one on the email, and nothing goes

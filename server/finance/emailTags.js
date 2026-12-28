@@ -8,7 +8,7 @@
 //     automation there. Constant Contact takes up to 500 people at a time as a job that finishes later, so what became of
 //     it is read at the start of the next read (settleJobs), and the table changes then and not when it was asked.
 //   · A tag that fails is a sentence, never a broken connection.
-// FIX-159 item 6 adds its own tag by adding it to `want` and `keep` in emailMarketing.js; nothing here knows what a tag means.
+// FIX-159 item 6 adds its own tag through `want`, `keep` and `went` (emailNoAsk.js); nothing here knows what a tag means.
 "use strict";
 const crypto = require("crypto");
 const { newId } = require("../shared/newId");
@@ -49,6 +49,7 @@ const kept = c => c.query(`SELECT id, email, contact_ref, tag, tag_key, state, j
  * Make the tool agree.
  * @param want     Map address -> the tags it should have: everybody in the chosen groups who may be emailed, whoever this run adds
  * @param went     Map address -> { ref, answer } for the people the tool accepted in this run (ref: Constant Contact's id; answer: Mailchimp's)
+ *                 `already`: they didn't go in this run, they are there and may need a tag `mayStart` allows
  * @param mayTouch address -> false for somebody who unsubscribed, or is marked do not contact, or is recorded as deceased
  * @param mayStart (address, tagKey) -> true when a press asked for this tag on this address. The night starts none itself; a tag
  *                 already asked for or refused (its row says so) is asked for again whatever this says
@@ -97,7 +98,7 @@ async function mailchimp(c, { want, went, mayTouch, mayStart, keep, budget }) {
     const again = wanted.filter(t => askedBefore(mine.get(keyOf(t))));
     if (!here && !offs.length && !again.length) continue;
     const lost = tags => { for (const t of tags) missing.add(t); };
-    if (stopped || (!here && ++alone > budget)) {
+    if (stopped || ((!here || here.already) && ++alone > budget)) {
       const known = new Set(((here && here.answer && here.answer.tags) || []).map(t => keyOf(t.name)));
       const not = here ? wanted.filter(t => !known.has(keyOf(t))) : again;
       await note(c, not.filter(t => !mine.has(keyOf(t))).map(tag => ({ email, tag })), "refused");   // so the next read asks
@@ -117,7 +118,7 @@ async function mailchimp(c, { want, went, mayTouch, mayStart, keep, budget }) {
       if (!adds.length && !offs.length) continue;
       const now = await c.marks([email]);
       if (!now.add(email)) adds = [];
-      if (!now.off(email)) offs = [];
+      offs = offs.filter(r => now.off(email, r.tag_key));
       if (!adds.length && !offs.length) continue;
       await note(c, adds.map(tag => ({ email, tag })), "asked"); noted = true;
       await c.call(`${memberPath(c.audienceId, email)}/tags`, { method: "POST", body: {
@@ -129,7 +130,7 @@ async function mailchimp(c, { want, went, mayTouch, mayStart, keep, budget }) {
       asked += adds.length; bad = 0;
     } catch (e) {
       if (e.status === undefined && !e.fromTool) throw e;   // Steward's own database, not the tool
-      if (e.status === 404 && !here) { await forget(c, [...mine.values()].map(r => r.id)); continue; }   // no such contact there any more
+      if (e.status === 404 && (!here || here.already)) { await forget(c, [...mine.values()].map(r => r.id)); continue; }   // no such contact there any more
       if (isNo(e) || !noted) await note(c, adds.filter(t => noted || !mine.has(keyOf(t))).map(tag => ({ email, tag })), "refused");
       lost(adds); await willLeave(c, offs); for (const r of offs) still.add(r.tag);
       if (e.status === 429 || ++bad >= 3) stopped = true;
@@ -276,7 +277,7 @@ async function constantContact(c, { want, went, mayTouch, mayStart, keep, jobs: 
       not.forEach(p => { p.done = true; });
       if (stopped) throw Object.assign(new Error("stopped"), { status: 429 });
       const now = await c.marks([...new Set(people.map(p => p.email))]);
-      people.filter(p => !now.off(p.email)).forEach(p => { p.done = true; });
+      people.filter(p => !now.off(p.email, keyOf(tag))).forEach(p => { p.done = true; });
       await ask("remove", tagId, tag, people.filter(p => !p.done));
     } catch (e) {
       fromTool(e);
@@ -294,4 +295,4 @@ require("../erasure/alsoErase").on("email-tool-tags", async ({ step, orgId, emai
   if ((emails || []).length) await step(`DELETE FROM email_tool_tags WHERE org_id=$1 AND email = ANY($2::text[])`, [orgId, emails]);
 });
 
-module.exports = { applyTags, settleJobs, keyOf };
+module.exports = { applyTags, settleJobs, keyOf, pages };

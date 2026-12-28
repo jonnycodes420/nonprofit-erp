@@ -19,7 +19,7 @@
 import { useState, useEffect } from "react";
 import { apiFetch } from "../api";
 import { useLive } from "../lib/liveRead";
-import { T, Card } from "./shared";
+import { T, Card } from "./shared"; import { Figure } from "./Figure";
 import { displayDate } from "../../../shared/displayDate.js";
 import { errorMessage } from "../lib/domainError";
 import { civilDayOf, daysAgo } from "../lib/orgToday"; import { agoWords } from "../lib/ago";
@@ -474,6 +474,11 @@ function EmailToolMapping({ card, onSaved, onError }) {
              borderTop: "1px solid " + T.bg3 }}>
           <div style={{ fontSize: 14, fontWeight: 700, color: T.ink }}>{preview.sentence}</div>
           <div style={{ fontSize: 11.5, color: T.ink3, lineHeight: 1.5, marginTop: 3 }}>{preview.definition}</div>
+          {preview.noAsk && (
+            <div data-testid="email-preview-no-ask" style={{ marginTop: 8, borderLeft: "3px solid " + T.gold, paddingLeft: 10, fontSize: 12.5, color: T.ink, lineHeight: 1.6 }}>
+              <strong><Figure variant="inline" kind="count" value={preview.noAsk.count} label="Marked do not ask for money" source={preview.noAsk.source} why={false} /> {preview.noAsk.says}</strong> {preview.noAsk.sentence}
+            </div>
+          )}
           {!!(preview.excluded || []).length && (
             <div style={{ marginTop: 8 }}>
               <div style={{ fontSize: 12, fontWeight: 700, color: T.ink }}>

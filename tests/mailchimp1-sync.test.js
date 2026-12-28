@@ -27,6 +27,9 @@
 //       there both HAVE the group's tag afterwards; it comes off when they
 //       leave; a tag that was theirs stays; every tag call carries is_syncing;
 //       501 people take a press and a night, each once.
+//   §9  FIX-159: somebody marked do not ask for money carries that tag there, put
+//       on at night too; it comes off only when the mark does, and only where
+//       Steward put it.
 //
 // HOW IT WOULD GO RED: let a 400 on one member escape `pushAudience` (§1 and
 // §3 go red: the run 502s and the card is broken); drop the `demo-file` or
@@ -78,7 +81,10 @@ function mock(req, res) {
         return send(200, { members: [
           { email_address: E("marion"), status: "unsubscribed", last_changed: today },
           { email_address: STRANGER, status: "unsubscribed", last_changed: today }] });
-      return send(200, { members: [], total_items: 0 });
+      if (seen.refuseList && !status) return send(500, {});
+      if (seen.onList && !status) await seen.onList();
+      const all = status ? [] : [...members.values()], from = Number(url.searchParams.get("offset") || 0);
+      return send(200, { members: all.slice(from, from + 1000).map(m => ({ email_address: m.email, status: m.status || "subscribed", tags_count: m.tags.size, tags: [...m.tags].slice(0, 50).map((name, i) => ({ id: i, name })) })), total_items: all.length });
     }
     if (req.method === "GET" && path === "/campaigns")
       return send(200, { campaigns: [{ id: "camp1", settings: { title: "October letter", subject_line: "October" },
@@ -305,6 +311,53 @@ const card = async tok => {
     seen.onPut = () => q(`UPDATE donors SET do_not_contact=true WHERE id=$1`, [id("gus")]);
     await read();
     ok("§8 marked do not contact while the read is going, or by the other person at the address: not added", seen.puts.join() === E("fay") && tagsOf("fay") === "Mid", seen.puts.join());
+
+    // ── §9 · FIX-159 item 6, THE TAG FOR SOMEBODY MARKED DO NOT ASK FOR MONEY ──
+    const DNA = "Do not ask for money", has = n => tagsOf(n).split(",").includes(DNA), mark = (n, on = true) => q(`UPDATE donors SET do_not_solicit=$2 WHERE id=$1`, [id(n), on]);
+    for (const [n, name] of [["ora", "Ora Finch"], ["pip", "Pip Dale"], ["rue", "Rue Ash"], ["sol", "Sol Birch"], ["tam", "Tam Reed"], ["uma", "Uma Clay"], ["vin", "Vin Hale"], ["zoe", "Zoe Lark"]]) await add(n, name);
+    await mark("ora"); await mark("vin");
+    await q(`UPDATE donors SET email=$2, do_not_solicit=true WHERE id=$1`, [id("sol"), E("rue")]);   // Rue isn't marked; Sol, at the same address, is
+    const news = await group("News", ["ora", "pip", "rue"]); await map({ [news]: "News" });
+    const there = (n, tags) => members.set(md5(E(n)), { email: E(n), tags: new Set(tags) });
+    there("tam", ["Board"]); there("uma", [DNA]);
+    const pre = (await api("POST", "/email-marketing/mailchimp/preview", tok3, { groups: { [news]: "News" } })).body;
+    ok("§9 the preview says how many are marked, and what Steward can't do", pre.noAsk && pre.noAsk.count === 1 && pre.noAsk.says === "is marked do not ask for money."
+      && pre.noAsk.sentence === 'They still get your news. Steward adds the tag "Do not ask for money" to them in Mailchimp. Steward can\'t stop an appeal you send from Mailchimp, so leave that tag out when you send one.', JSON.stringify(pre.noAsk));
+    const src = (pre.noAsk || {}).source || {}, names = (await api("GET", `/figures/${src.key}/rows?${new URLSearchParams(src.params || {})}`, tok3)).body;
+    ok("§9 …and the number opens the names", (names.rows || []).map(r => r.name).join() === "Ora Finch" && names.value === 1, JSON.stringify(names).slice(0, 300));
+    ok("§9 the line above the groups names the tag", /the tags you chose, and the tag "Do not ask for money" for people marked that way\. It never sends gift amounts/.test((await api("GET", "/email-marketing", tok3)).body.fieldsSentence));
+    await read();
+    ok("§9 marked: they get the news and the tag. Unmarked: no tag", tagsOf("ora") === "Do not ask for money,News" && tagsOf("pip") === "News", `${tagsOf("ora")} | ${tagsOf("pip")}`);
+    ok("§9 two people at one address and one is marked: the tag goes on", has("rue"), tagsOf("rue"));
+    ok("§9 marked and not in that audience: nobody is added to be tagged", !members.has(md5(E("vin"))));
+    // Marked since: the night puts it on, for somebody in no group too, and starts nothing else.
+    await mark("pip"); await mark("tam"); seen.puts.length = 0; const at9 = seen.tagCalls.length; await night();
+    ok("§9 newly marked: the night puts the tag on, and adds nobody", has("pip") && tagsOf("tam") === "Board,Do not ask for money" && !seen.puts.length && !members.has(md5(E("vin"))), `${tagsOf("pip")} | ${tagsOf("tam")} | ${seen.puts.join()}`);
+    ok("§9 …only that tag, and never starting an automation", seen.tagCalls.length === at9 + 2 && seen.tagCalls.slice(at9).every(c => c.is_syncing === true && c.tags.map(t => t.name).join() === DNA), JSON.stringify(seen.tagCalls.slice(at9)));
+    const quiet9 = seen.tagCalls.length; await night();
+    ok("§9 nothing changed: the next night makes no tag call", seen.tagCalls.length === quiet9);
+    // Taken off only when the mark is gone, and only where Steward put it.
+    await mark("uma"); await night(); await mark("uma", false); await mark("pip", false); await night();
+    ok("§9 the mark removed: the night takes the tag off", !has("pip") && tagsOf("pip") === "News", tagsOf("pip"));
+    ok("§9 …and one staff put on by hand stays", has("uma"), tagsOf("uma"));
+    // Not having the person on file any more isn't the mark being removed.
+    await api("DELETE", `/donors/${id("ora")}`, tok3); await q(`UPDATE donors SET email=$2 WHERE id=$1`, [id("tam"), E("tam2")]); await night();
+    ok("§9 moved to the Trash, or given a new address: the tag stays where it is", has("ora") && has("tam"), `${tagsOf("ora")} | ${tagsOf("tam")}`);
+    // Merged: the kept record says it. The copy in the Trash was marked, and that doesn't hold the tag on for good.
+    await add("max", "Max Dunn"); await add("max2", "Max Dunn"); await q(`UPDATE donors SET email=$2, do_not_solicit=true WHERE id=$1`, [id("max2"), E("max")]); there("max", []); await night();
+    const put9 = has("max"), mg = await api("POST", "/donors/merge", tok3, { primaryId: id("max"), secondaryId: id("max2") });
+    const [kept9] = await q(`SELECT do_not_solicit AS m FROM donors WHERE id=$1`, [id("max")]); await night(); const still9 = has("max"); await mark("max", false); await night();
+    ok("§9 merged: the kept record has the mark and the tag, and taking the mark off takes the tag off", put9 && mg.status === 200 && kept9.m === true && still9 && !has("max"), `${put9} ${mg.status} ${JSON.stringify(mg.body).slice(0, 160)} ${still9} ${tagsOf("max")}`);
+    // The mark comes back while the read is going.
+    await mark("zoe"); there("zoe", []); await night(); const had9 = has("zoe"); await mark("zoe", false);
+    seen.onList = async () => { await mark("zoe"); }; await night(); seen.onList = null;
+    ok("§9 marked again while the read is going: it isn't taken off", had9 && has("zoe"), tagsOf("zoe"));
+    // It fails: it is named, asked again, and never a clean read.
+    await add("wes", "Wes Moor"); await mark("wes"); there("wes", []); seen.refuseTags = true; await night(); seen.refuseTags = false;
+    ok("§9 the tag refused: the card says which tag and how many", /The tag "Do not ask for money" didn't reach 1 person in Mailchimp\./.test((await card(tok3)).sentence || ""), (await card(tok3)).sentence);
+    await night(); ok("§9 …and the next night it goes on, and the card stops saying it", has("wes") && !/didn't reach/.test((await card(tok3)).sentence || ""), (await card(tok3)).sentence);
+    seen.refuseList = true; await night(); seen.refuseList = false;
+    ok("§9 the audience can't be read: it says so, and the card stays healthy", /couldn't check who in Mailchimp needs the tag "Do not ask for money"/.test((await card(tok3)).sentence || "") && (await card(tok3)).status === "healthy", (await card(tok3)).sentence);
   } catch (e) {
     ok("suite ran without throwing", false, e.stack);
   } finally {

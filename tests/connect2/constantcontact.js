@@ -125,6 +125,12 @@ function mock(req, res) {
         { contact_id: "c3", email_address: { address: E("marion").toUpperCase(), permission_to_send: "unsubscribed", opt_out_date: today } }],
         _links: {} });
     }
+    // Everybody in the account, two to a page.
+    if (req.method === "GET" && path === "/contacts" && !url.searchParams.get("status")) {
+      const all = [...acct.contacts], from = Number(url.searchParams.get("cursor") || 0);
+      return send(200, { contacts: all.slice(from, from + 2).map(([a, c]) => ({ contact_id: c.id, email_address: { address: a, permission_to_send: c.stopped ? "unsubscribed" : "implicit" } })),
+        _links: all.length > from + 2 ? { next: { href: `/v3/contacts?limit=500&cursor=${from + 2}` } } : {} });
+    }
     if (req.method === "GET" && path === "/emails")
       return send(200, { campaigns: [
         { campaign_id: CAMP, name: "October letter", current_status: "Done", updated_at: today },
@@ -470,6 +476,23 @@ async function tagsPart({ ok, login, api, q, shapeNow }) {
   // Unticked.
   await map({ [big]: "Pats" }); await read(); finishJobs();
   ok("CC §10 a group unticked: its tag comes off", more.every(p => tagsOf(p) === ""), more.map(tagsOf).join("|"));
+
+  // §11 · FIX-159 item 6. Marked do not ask for money.
+  const DNA = "Do not ask for money", has = n => tagsOf(n).split(",").includes(DNA), mark = (n, on = true) => q(`UPDATE donors SET do_not_solicit=$2 WHERE id=$1`, [id(n), on]);
+  acct.contacts.clear(); acct.tags.clear(); acct.jobs.clear(); await q(`DELETE FROM email_tool_tags WHERE org_id=$1`, [ORG]);
+  for (const [n, name] of [["ora", "Ora Finch"], ["pip", "Pip Dale"], ["tam", "Tam Reed"], ["uma", "Uma Clay"], ["vin", "Vin Hale"]]) await add(n, name);
+  await mark("ora"); await mark("vin");
+  const news = await group("News", ["ora", "pip"]); await map({ [news]: "News" }); await read(); finishJobs();
+  ok("CC §11 marked: the news and the tag. Unmarked: no tag", tagsOf("ora") === "Do not ask for money,News" && tagsOf("pip") === "News", `${tagsOf("ora")} | ${tagsOf("pip")}`);
+  acct.contacts.set(E("tam"), { id: "c-tam", tags: new Set() }); acct.contacts.set(E("uma"), { id: "c-uma", tags: new Set([[...acct.tags].find(([, n]) => n === DNA)[0]]) });
+  await mark("pip"); await mark("tam"); await mark("uma"); const n11 = await night(); finishJobs();
+  ok("CC §11 newly marked: the night tags those already there, in no group too, and adds nobody", has("pip") && tagsOf("tam") === DNA && !acct.contacts.has(E("vin")) && n11.writes.join() === "/activities/contacts_taggings_add", `${tagsOf("pip")} | ${tagsOf("tam")} | ${n11.writes}`);
+  await night(); await mark("pip", false); await mark("uma", false); await night(); finishJobs(); await night();
+  ok("CC §11 the mark removed: the night takes it off, and one staff put on by hand stays", !has("pip") && has("uma"), `${tagsOf("pip")} | ${tagsOf("uma")}`);
+  await api("DELETE", `/donors/${id("ora")}`, tok); await night(); finishJobs(); await night();
+  ok("CC §11 moved to the Trash: the tag stays", has("ora"), tagsOf("ora"));
+  await mark("pip"); acct.failJobs = true; await night(); finishJobs(); acct.failJobs = false; await night(); const said = (await card()).sentence; finishJobs();
+  ok("CC §11 a job that failed is named and asked for again", /didn't finish the tag "Do not ask for money" for 1 person last time/.test(said || "") && has("pip"), said);
 }
 
 module.exports = { run };
