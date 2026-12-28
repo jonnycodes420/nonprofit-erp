@@ -19,3 +19,8 @@ now opens a zip or PDF and reads what is inside; `gifts.csv` may list the gift o
 closed"). It presses Give and closed the tab while it was still on its way to checkout. With CI's exact Chromium
 (149.0.7827.55) that hangs the close in 10 of 296 tries, and in none of 498 when the tab arrives first, so it now waits to arrive. A
 newer Chromium never showed it. Keeping a second tab open was tried first and changed nothing.
+
+`gift-summary` (§room, §store) went red on main and on this PR that night. The kept ranks treat a write as new until every
+transaction open beside it has ended, so a suite sharing the Postgres made a look re-read people nothing had changed. The answer was
+right; the count of work was not. With a transaction held open on purpose it failed the same 5 checks as main; the test now waits for
+what was open to end before those looks, and passes with the transactions still coming. Only the test changed.
