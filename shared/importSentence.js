@@ -197,7 +197,9 @@ export function decisionsFromSubmission(submission, result) {
   const ex = s.exclusionSummary;
   if (ex && typeof ex === "object") {
     for (const [key, label] of Object.entries(EXCLUSION_LABEL)) {
-      const n = Number(ex[key]) || 0;
+      // FIX-138: a row whose person has another name was not marked deceased, so the sentence doesn't say it was
+      const not = key === "deceased" && r.written && Array.isArray(r.written.notMarked) ? r.written.notMarked.length : 0;
+      const n = (Number(ex[key]) || 0) - not;
       if (n > 0) out.push({ kind: "exclusion", label, rows: n });
     }
   }

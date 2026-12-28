@@ -19,7 +19,7 @@ export {
 } from "./textMatch.js";
 export {
   normalizeDate, inferDateConvention, normalizeMoney, inferAmountConvention, moneyOptsFor, normalizeEmail,
-  emailIdentity, matchNameKey, matchNamesCompatible,
+  emailIdentity, matchNameKey, matchNamesCompatible, surelySamePerson,
 } from "./importShape/cells.js";
 export {
   BIRTHDAY_HDR, WEALTH_HDR, WEALTH_SCORE_HDR, wealthScoreOf, wealthScreenOf, detectFlagColumns, parseBoolFlag,
@@ -65,5 +65,5 @@ export { extractWorkbookFromSheetJS } from "./importShape/workbookSheets.js";
 export { buildWorkbookDonors } from "./importShape/workbookRows.js";
 export {
   IMPORT_PROMISE_FIELDS, importPromisedRefusalsByReason, buildImportPromise, importReceiptValue,
-  buildWorkbookSubmission,
+  buildWorkbookSubmission, isPledgePaymentType,
 } from "./importShape/workbookSubmission.js";

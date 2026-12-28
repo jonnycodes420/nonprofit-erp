@@ -3,6 +3,7 @@
 // SPLIT-5: moved VERBATIM from shared/importShape.js, which stays as the index. Nothing in it changed.
 import { normalizeHeader } from "./headers.js";
 import { validateMappingChoice } from "./columns.js";
+import { detectExclusionColumn } from "../customFieldShape.js";
 
 // ── Part 4.2 — THE STANDARD LIST IS COMPLETE. One entry per standard field,
 // with the header vocabulary that auto-maps to it. Aliases match the WHOLE
@@ -50,7 +51,9 @@ export const STANDARD_DONOR_FIELDS = [
   { key: "doNotMail",    label: "Do not mail",    aliases: ["do not mail", "dnm", "no mail"], flag: true },
   { key: "doNotSolicit", label: "Do not solicit", aliases: ["do not solicit", "dns", "no solicit", "no appeals"], flag: true },
   { key: "doNotEmail",   label: "Do not email",   aliases: ["do not email", "no email"], flag: true },
-  { key: "deceased",     label: "Deceased",       aliases: ["deceased", "is deceased", "deceased?", "deceased date"], flag: true },
+  { key: "doNotContact", label: "Do not contact", aliases: ["do not contact", "dnc", "no contact"], flag: true },
+  { key: "deceased",     label: "Deceased",       aliases: ["deceased", "is deceased", "deceased?"], flag: true },
+  { key: "deceasedDate", label: "Date of death",  aliases: ["date of death", "deceased date"], flag: true },
   { key: "status",     label: "Status",       aliases: ["status", "donor status"] },
   { key: "notes",      label: "Notes",        aliases: ["notes", "note", "comments", "memo", "remarks", "background"] },
   { key: "owner",      label: "Owner",        aliases: ["owner", "assigned to", "assigned officer", "solicitor", "gift officer", "relationship manager", "account manager", "managed by", "assigned fundraiser"] },
@@ -114,11 +117,20 @@ export function guessStandardField(header, entity = "donor") {
 //     other half of the catastrophe).
 //  3. Every guess still passes validateMappingChoice over the full values.
 const SECONDARY_SLOT = { email: "email2", phone: "mobile", address1: "address2" };
+const FLAG_KEYS = new Set(STANDARD_DONOR_FIELDS.filter(f => f.flag).map(f => f.key));
 export function buildStandardMapping(headers = [], rows = [], entity = "donor") {
   const mapping = {};   // header → field key
   const evidence = {};  // header → sentence
   const taken = new Set();
   for (const header of headers) {
+    // FIX-138: a column the screen calls a mark is a mark, by the screen's own test (detectExclusionColumn), and two columns may say
+    // the same one. Solicit Code ("exclusion", several marks in one column) has no field here.
+    const mark = entity === "donor" ? detectExclusionColumn(header, rows.map(r => r[header])) : null;
+    if (mark && FLAG_KEYS.has(mark.flag)) {
+      mapping[header] = mark.flag; taken.add(mark.flag);
+      evidence[header] = mark.via === "header" ? `“${header}” is a mark that keeps people off asks` : `the values in “${header}” are marks that keep people off asks`;
+      continue;
+    }
     const g = guessStandardField(header, entity);
     if (!g) continue;
     let key = g.key;

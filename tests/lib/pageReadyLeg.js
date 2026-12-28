@@ -93,13 +93,18 @@ async function onePage(browser, { app, base, api, email, password, url, log: opt
     await page.waitForFunction(() => !!window.__stewardReady, null, { timeout: 30000 }).catch(() => {});
     return page.evaluate(() => window.__stewardReady || null);
   };
+  // A page that never starts says which one and what was still open (CI, 28 Dec: "Timeout 60000ms", and nothing to go on).
+  const open = new Set();
+  page.on("request", r => open.add(r)); page.on("requestfinished", r => open.delete(r)); page.on("requestfailed", r => open.delete(r));
+  const go = visit => page.goto(app + url, { waitUntil: "commit", timeout: 60000 }).catch(e => {
+    throw new Error(`${url}, ${visit} visit: ${String(e.message).split("\n")[0]} Still open: ${[...open].map(r => `${r.method()} ${r.url().split("?")[0]}`).slice(0, 12).join(", ") || "nothing"}`); });
   await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
-  await page.goto(app + url, { waitUntil: "commit", timeout: 60000 });
+  await go("cold");
   const cold = await read();
   if (opts_log) { console.log(`  ${url} cold ready ${cold && cold.ms} ms`); for (const x of sent) console.log(`    ${String(x[0]).padStart(5)}–${String(x[3] ?? "…").padStart(5)} ${x[1]} ${x[2]}`); sent.length = 0; }
   await page.waitForLoadState("networkidle", { timeout: 20000 }).catch(() => {});
   await cdp.send("Network.setCacheDisabled", { cacheDisabled: false });
-  await page.goto(app + url, { waitUntil: "commit", timeout: 60000 });
+  await go("warm");
   const warm = await read();
   await ctx.close();
   return { cold: cold ? cold.ms : null, warm: warm ? warm.ms : null, page: cold && cold.page, errors, fail5xx };
