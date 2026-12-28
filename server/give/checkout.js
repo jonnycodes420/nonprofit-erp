@@ -11,6 +11,7 @@ const express = require("express");
 const AC = require("../events/auctionCore");   // PARITY-2 Part 4: the one definition of a winner
 const VP = require("../volunteers/volunteerPage");   // VOL-PAGE-1: a volunteer page is a giving_pages row of kind volunteer
 const SR = require("./stripeRefusal");   // SAFE-3 item 1: Stripe refusing is a sentence, never a 500
+const { unfinishedRefusal } = require("../shared/askRule");   // FIX-159
 const { orgTakesGifts } = require("./takesGifts");   // SAFE-3: the one rule, Stripe's answers included
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -773,7 +774,8 @@ app.get("/gift-starts/:id/draft", requireAuth, wrap(async (req, res) => {
   const draft = await giftStartDraft(req, r);
   const why = r.finished_gift_id ? "They have given since, so there is nothing to send."
     : await alreadyNoted(req.user.orgId, r) ? "A note about this form already went to this person, and Steward sends one at most."
-    : !r.is_open ? "This one is not waiting on anybody." : null;
+    : !r.is_open ? "This one is not waiting on anybody."
+    : (await unfinishedRefusal(query, req.user.orgId, r.email, r.donor_id) || {}).sentence || null;   // FIX-159: every mark, before anybody types
   res.json({ ...draft, refused: why });
 }));
 
@@ -787,7 +789,9 @@ app.post("/gift-starts/:id/send", requireAuth, requireAdmin, checkWriteAccess, w
   const subject = String(req.body?.subject || "").trim().slice(0, 200);
   const body = String(req.body?.body || "").trim().slice(0, 5000);
   if (!subject || !body) return res.status(400).json({ error: "Write a subject and a message first." });
-  const decision = await donorMailDecision("gift_unfinished", r.email, orgId);
+  const no = await unfinishedRefusal(query, orgId, r.email, r.donor_id);   // FIX-159: the draft route's own answer, whatever was typed
+  if (no) return res.status(409).json({ error: "mail_refused", reason: no.reason, sentence: no.sentence });
+  const decision = await donorMailDecision("gift_unfinished", r.email, orgId, { asks: true });
   if (!decision.send) return res.status(409).json({ error: "mail_refused", reason: decision.reason,
     sentence: decision.reason === "demo_org" || (decision.reason === "org_emails_disabled" && require("../orgs/orgKind").isDemoOrg((await query("SELECT org_kind FROM orgs WHERE id=?", [orgId]))[0]))
       ? "This is a demonstration organization, so Steward emails nobody. On a real account this note would go to them now."

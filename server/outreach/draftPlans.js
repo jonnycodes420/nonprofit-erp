@@ -33,6 +33,9 @@ function mount(ctx) {
       .map(c => [c.id, "Check this draft before sending: a link in it does not open, or it speaks of a video that is not there."]));
   }
 
+  // FIX-159: Steward's own draft that asks, for somebody marked do not ask for money. Map(id → { why }).
+  const noAsk = (orgId, drafts) => require("../shared/draftAsks").queueRefusals(query, orgId, drafts, ds => require("../drafts/render").renderDrafts(orgId, ds));
+
   function kind(reviewedOnly) {
     return {
       admin: true,
@@ -46,7 +49,7 @@ function mount(ctx) {
           drafts = await read(orgId, pick.map(r => r.id));
         } else drafts = await read(orgId, ids);
         const held = reviewedOnly ? await linkHeld(orgId, drafts) : new Map();
-        const items = [], refused = [];
+        const items = [], refused = [], asks = await noAsk(orgId, drafts);
         for (const d of drafts) {
           const who = { ref: d.id, name: d.donor_name, email: d.donor_email || null };
           if (d.status !== "pending_review") refused.push({ ...who, why: "Already sent or dismissed." });
@@ -54,6 +57,7 @@ function mount(ctx) {
           else if (!d.donor_email) refused.push({ ...who, why: "There is no email address on this record." });
           else if (ONE.refusalOf(d, d.listed)) refused.push({ ...who, why: ONE.refusalOf(d, d.listed) });   // FIX-70: for $0 or 0 hours, or replaced by a newer letter
           else if (held.get(d.id)) refused.push({ ...who, why: held.get(d.id) });
+          else if (asks.get(d.id)) refused.push({ ...who, why: asks.get(d.id).why });
           else items.push({ ...who, donorId: d.donor_id, subject: d.subject, fp: fp(d) });
         }
         return { items, refused };
@@ -63,11 +67,12 @@ function mount(ctx) {
         const now = await read(orgId, items.map(i => i.ref));
         const by = new Map(now.map(d => [d.id, d]));
         const held = reviewedOnly ? await linkHeld(orgId, now.filter(d => d.status === "pending_review")) : new Map();
-        const out = new Map();
+        const out = new Map(), asks = await noAsk(orgId, now);
         for (const i of items) {
           const d = by.get(i.ref);
           if (!d || d.status !== "pending_review") out.set(i.ref, "it was sent or dismissed since.");
           else if (held.get(d.id)) out.set(i.ref, held.get(d.id));
+          else if (asks.get(d.id)) out.set(i.ref, asks.get(d.id).why);
           else if (fp(d) !== i.fp) out.set(i.ref, "its words or address changed after you looked.");
         }
         return out;
