@@ -18,6 +18,7 @@
 //   §5 the seeded demo org (scripts/ci/seed-demo.js, read only) has two or
 //      more active monthly donors with 6+ monthly gifts and a next date, and
 //      a canceled one
+//   FIX-155 every word on the dark bar over the Donors list, and Audience's, reads at 4.5:1 or more in light and dark
 //   §6 /app on a phone lands on Home with layout shift (CLS) under 0.05
 //
 // Against a booted server at $BASE and the client dist at $APP_URL. Made-up
@@ -325,6 +326,41 @@ async function reset(org) {
   await settle();
   const [saved] = await q(`SELECT sort_by, sort_dir FROM donor_list_views WHERE org_id=$1 AND name='Newest last gift first'`, [ORG]).catch(() => [null]);
   ok("§2 a view saved from the screen stores the sort on screen", saved && saved.sort_by === "last_gift_date" && saved.sort_dir === "desc", saved);
+
+  // ── FIX-155 · every word on the dark bar over the list can be read ──
+  // Two people ticked and a group chosen: "Add 2" was ink on ink (1.0:1), and the sentence after it and Clear were a grey
+  // made for a white page (2.4:1). The same control is on Audience in Communications. Each state is read in light and dark.
+  {
+    const { readBothWays } = require("./lib/looks");
+    const made = await api("POST", "/groups", tok, { name: "Garden volunteers", kind: "static" });
+    ok("FIX-155 the group is made", made.status < 300 && !!made.body.id, made.status);
+    const isAdd = u => new URL(String(u)).pathname.endsWith(`/groups/${made.body.id}/members`);
+    for (const [where, url, row, bar] of [["Donors", "/donors", ".dir-donor-row", "dir-bulk-bar"], ["Audience", "/app/communications?subtab=audience", '[data-testid="audience-row"]', "audience-selected"]]) {
+      await page.goto(APP + url, { waitUntil: "domcontentloaded" });
+      await page.locator(row).first().waitFor({ timeout: 30000 });
+      await settle();
+      for (const i of [0, 1]) await page.locator(row).nth(i).locator('input[type="checkbox"]').first().check();
+      const at = page.locator(`[data-testid="${bar}"]`), ctl = at.locator('[data-testid="bulk-add-to-group"]');
+      await ctl.locator("select").selectOption(made.body.id);
+      await ctl.getByRole("button", { name: "Add 2", exact: true }).waitFor({ timeout: 10000 });
+      ok(`FIX-155 ${where}: the bar has Clear and Add 2 on it`, await at.getByRole("button", { name: "Clear", exact: true }).isVisible());
+      await readBothWays(page, ok, `FIX-155 ${where}, a group chosen`);
+      // Refused first, then added: both sentences are read.
+      await page.route(isAdd, r => r.fulfill({ status: 500, contentType: "application/json", headers: { "access-control-allow-origin": APP, "access-control-allow-credentials": "true" }, body: "{}" }));
+      await ctl.getByRole("button", { name: "Add 2", exact: true }).click();
+      const said = ctl.getByRole("status");
+      await said.filter({ hasText: /\w/ }).waitFor({ timeout: 10000 }).catch(() => {});
+      const refused = await said.innerText({ timeout: 1000 }).catch(() => "");
+      ok(`FIX-155 ${where}: a refusal is said, and to a screen reader`, /\w/.test(refused) && !/added to/.test(refused), refused);
+      await readBothWays(page, ok, `FIX-155 ${where}, refused`);
+      await page.unroute(isAdd);
+      await ctl.getByRole("button", { name: "Add 2", exact: true }).click();
+      await ctl.getByText(/added to Garden volunteers|already in/).waitFor({ timeout: 10000 }).catch(() => {});
+      const added = await said.innerText({ timeout: 1000 }).catch(() => "");
+      ok(`FIX-155 ${where}: the sentence after Add is said too`, /Garden volunteers/.test(added), added);
+      await readBothWays(page, ok, `FIX-155 ${where}, after Add`);
+    }
+  }
   await ctx.close();
 
   // ── §4 (screen half) the giving page draws the logo, not the initial badge ──

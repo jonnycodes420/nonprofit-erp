@@ -34,7 +34,9 @@ async function emailMoved(query, orgId, rows, campaigns) {
 // "Connected. Nothing has been sent from it yet": two answers to one question. The line never says Connected; it says what
 // has come through, or that nothing is moving and why. cards.js puts it on the card and status.js repeats it.
 // `moved`: what emailMoved found, or null. `days`: since the last campaign; `quiet`: longer than its usual gap.
-function emailSentence({ mapped, noun = "audience", pushOn, moved, campaigns = 0, days = null, quiet = false }) {
+// FIX-160 `note`: what the last read didn't finish (a tag, or people still to go), because nobody is watching at night.
+function emailSentence({ note = null, ...of }) { return ownLine(of) + (note && of.mapped ? ` ${note}` : ""); }
+function ownLine({ mapped, noun = "audience", pushOn, moved, campaigns = 0, days = null, quiet = false }) {
   if (!mapped) return `Set up, and reading nothing yet. Choose which ${noun} to read from.`;
   const off = pushOn ? "" : " Adding people is off.";
   if (quiet) return `Nothing has gone out through it for ${days} days. That is either a quiet spell or a newsletter that has stopped.${off}`;

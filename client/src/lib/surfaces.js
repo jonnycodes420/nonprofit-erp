@@ -90,6 +90,7 @@ export const SURFACES = [
   { name: "reports.your-dashboard", file: "components/reports/YourDashboard.jsx", read: "Your dashboard: every tile's figure", shows: ["gifts", "donors", "pledges"] },
   { name: "settings.erasures", file: "components/settings/ErasedRecords.jsx", read: "Settings, Privacy and Trash: the people erased, the money they gave, and one record per erasure", shows: ["donors", "gifts"] },   // ERASE-3
   { name: "settings.bell-prefs", file: "components/settings/BellNotices.jsx", read: "Settings, Notifications: which money notices ring her bell, and the big-gift size (the org's); her own switches show as she sets them", shows: ["orgs"] },   // FIX-77
+  { name: "settings.phone-alerts", file: "components/settings/PhoneAlerts.jsx", read: "Settings, Notifications: her phone alerts, the devices they go to, and how many gifts would have rung in 30 days", shows: ["orgs", "gifts"] },   // FIX-119
   { name: "settings.issued-receipts", file: "components/settings/IssuedReceipts.jsx", read: "Settings: the receipts issued and voided", shows: ["receipts", "gifts"] },
   { name: "settings.staff-board", file: "components/settings/StaffBoardList.jsx", read: "Settings: the people marked staff or board", shows: ["donors"] },
   { name: "ask.pins", file: "components/AskPanel.jsx", read: "Pinned answers: which are pinned, and each one's number", shows: ["gifts", "donors", "ask_pins"] },
@@ -101,7 +102,9 @@ export const SURFACES = [
   { name: "comms.going-out", file: "components/MailTypes.jsx", read: "Going out: who gets what in the next 7 days", shows: ["donors", "gifts", "org_mail_types"] },
   { name: "capture.waiting", file: "components/CaptureInbox.jsx", read: "To confirm: the gifts read from mail and photos", shows: ["gifts", "donors"] },
   { name: "campaigns.tidy", file: "components/campaigns/CampaignTidy.jsx", read: "Tidy campaigns: drafts, look-alikes and their gifts", shows: ["campaigns", "gifts"] },
-  { name: "connections.cards", file: "components/Connections.jsx", read: "Connections: every card's state, last count and what waits", shows: ["gifts"] },
+  { name: "connections.cards", file: "components/Connections.jsx", read: "Connections: every card's state, last count and what waits", shows: ["gifts", "donors", "funds"] },
+  { name: "connections.lines", file: "components/connections/flowParts.jsx", read: "Home and Finance: the connections that need a person, and what waits for QuickBooks", shows: ["gifts", "donors", "funds"] },
+  { name: "connections.word", file: "components/connections/flowParts.jsx", read: "Finance, Settings and setup: a connection's one state word", shows: ["gifts", "donors", "funds"] },
   { name: "connections.removed-gifts", file: "components/connections/RemovedGifts.jsx", read: "Stripe: the gifts of people deleted since", shows: ["gifts", "donors"] },
   { name: "connections.waiting", file: "components/connections/WaitingPayments.jsx", read: "A connection: the payments that haven't cleared or can't be read", shows: ["gifts", "donors"] },
   { name: "connections.quickbooks", file: "components/QboSync.jsx", read: "QuickBooks: the gifts waiting to be sent", shows: ["gifts"] },

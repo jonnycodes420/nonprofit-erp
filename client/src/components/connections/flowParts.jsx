@@ -3,6 +3,7 @@
 // QuickBooks line all draw from here, so the words cannot drift apart. Nothing here decides a state.
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
+import { useLiveRev } from "../../lib/liveRead";
 import { T } from "../shared";
 import { Figure } from "../Figure";
 import { errorMessage } from "../../lib/domainError";
@@ -24,7 +25,6 @@ export const isBrass = s => bucketOf(s) === "needs_you";
 // control that fixes it. `onFix(anchor)` opens it; without one (a line elsewhere) the reasons are words.
 export function FlowSentence({ flow, style, onFix = null }) {
   if (!flow) return null;
-  const f = flow.figure;
   const text = flow.fixes && flow.fixes.length && flow.head ? flow.head : flow.sentence;
   const fixes = flow.fixes && flow.fixes.length && flow.head ? flow.fixes : [];
   const tail = fixes.map(x => <span key={x.anchor + x.words}>{" "}{onFix
@@ -35,16 +35,13 @@ export function FlowSentence({ flow, style, onFix = null }) {
   // FIX-113: the payments that wait, said last, open their rows.
   if (flow.waits && onFix && text.endsWith(flow.waits)) return <span style={style}>{text.slice(0, -flow.waits.length)}<button type="button" data-testid="flow-waits" className="figure-inline"
     onClick={() => onFix("waiting-payments")} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", textAlign: "left", cursor: "pointer" }}>{flow.waits}</button>{tail}</span>;
-  // "273 gifts ($261,998.91) waiting." — the amount is the figure, and it opens the 273 rows.
-  const m = f && f.source ? /^(.*?)\((\$[\d,]+\.\d\d)\)(.*)$/.exec(text) : null;
-  // FIX-92 item 2: "13 gifts haven't been sent.": the count is the figure, and it opens the 13 rows.
-  const c = f && f.source && f.kind === "count" ? /^([\d,]+)( .*)$/.exec(text) : null;
-  if (c) return <span style={style}><Figure variant="inline" kind="count" value={f.value} figureKey="connection-unsent" label={f.label} source={f.source}
-    definition="Every gift on file that was never sent to the books or skipped, whatever its date. Real money only." />{c[2]}{tail}</span>;
-  if (!m) return <span style={style}>{text}{tail}</span>;
-  return <span style={style}>{m[1]}(<Figure variant="inline" kind="money" value={f.value} figureKey="connection-waiting"
-    label={f.label || "Waiting to go to QuickBooks"} source={f.source}
-    definition="Every gift dated on or after the start date that has not been sent to the books or skipped. Real money only." />){m[3]}{tail}</span>;
+  // FIX-151: "2 gifts ($30.00) waiting. 14 older gifts haven't been sent.": the server sends the headline in parts, and a
+  // part with a figure is the number that opens its own rows. Nothing here reads a number back off the words.
+  if (flow.parts) return <span style={style}>{flow.parts.map((p, i) => p.figure && p.figure.source
+    ? <Figure key={i} variant="inline" kind={p.figure.kind} value={p.figure.value} figureKey={p.figure.kind === "money" ? "connection-waiting" : "connection-unsent"}
+      unit={p.figure.unit} label={p.figure.label} source={p.figure.source} definition={p.figure.definition} />
+    : <span key={i}>{p.text}</span>)}{fixes.length ? tail : flow.sentence.slice(flow.head.length)}</span>;
+  return <span style={style}>{text}{tail}</span>;
 }
 
 // "Bring in a file": a tool with no account to connect. One row, one Upload button (ONBOARD-5's words).
@@ -89,7 +86,8 @@ export function UnavailableLine({ card, canPress }) {
 // the Stripe payments panel) shows the card's own flow word, never a "Connected" of its own.
 export function FlowWord({ kind = null, provider = null, fallback = "", style, testid = "flow-word", version = 0 }) {
   const [card, setCard] = useState(undefined);
-  useEffect(() => { apiFetch("/connections").then(r => setCard((r.cards || []).find(c => (kind ? c.kind === kind : c.provider === provider)) || null)).catch(() => setCard(null)); }, [kind, provider, version]);   // CONNECT-5: `version` moves when what is around it was read again
+  const rev = useLiveRev("connections.word", ["gift", "fund", "person"]);   // FIX-151
+  useEffect(() => { apiFetch("/connections").then(r => setCard((r.cards || []).find(c => (kind ? c.kind === kind : c.provider === provider)) || null)).catch(() => setCard(null)); }, [kind, provider, version, rev]);   // CONNECT-5: `version` moves when what is around it was read again
   // HONEST-3 item 1: the card's one badge (server/connections/checks.js), the same words as Settings.
   const word = card && card.badge ? card.badge.words : card && card.flow ? card.flow.label : fallback;
   if (!word) return null;
@@ -101,7 +99,10 @@ export function FlowWord({ kind = null, provider = null, fallback = "", style, t
 export function ConnectionLines({ onNavigate, providers = null, states = ["needs_you"], testid = "home-connection-line" }) {
   const [cards, setCards] = useState(null);
   const [reach, setReach] = useState(null);   // HONEST-3 item 2: "Steward isn't emailing anyone about this …"
-  useEffect(() => { apiFetch("/connections").then(r => { setCards(r.cards || []); setReach(r.alertReach || null); }).catch(() => setCards([])); }, []);
+  // FIX-151: read once when the page opened, an open Finance kept the old count beside Connections' new one. A read that fails
+  // after the first keeps what is on screen.
+  const rev = useLiveRev("connections.lines", ["gift", "fund", "person"]);
+  useEffect(() => { apiFetch("/connections").then(r => { setCards(r.cards || []); setReach(r.alertReach || null); }).catch(() => setCards(c => c || [])); }, [rev]);
   if (!cards) return null;
   const list = cards.filter(c => c.flow && states.includes(c.flow.state) && (!providers || providers.includes(c.provider)));
   if (!list.length) return null;

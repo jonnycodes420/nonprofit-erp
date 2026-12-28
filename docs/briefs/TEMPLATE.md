@@ -45,6 +45,12 @@ A brief that fixes something no class covers says so ("Class: none; a candidate 
 - **Fleet checks have IDs.** Each check in `docs/fleet/<BRIEF>.md` opens its line with its ID
   (`- **<BRIEF>-F1** · …`). The build is done when the fleet verifies every one on staging (/ops,
   Fleet verdicts), not when it merges.
+- **Every other way in, listed.** List every other way to do this (bulk press, Undo, scheduled job,
+  Atlas, connected app, second screen), found by searching for the table it writes or the email it
+  sends; test each, or say why not.
+- **The sentence when it doesn't work.** For each step that can fail, be skipped or be held back,
+  write the sentence she sees; the test makes it happen and checks that sentence against what was
+  saved or sent.
 - **Every control answers.** A new control has its behaviour (arch-check `unwired-controls`), a
   disabled one says why (`disabled-no-reason`), and smoke-walk's every-control leg clicks it.
 - **The findings table** has these columns: ID · class · how it was reproduced · cause · fix ·

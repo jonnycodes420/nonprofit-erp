@@ -99,7 +99,7 @@ app.post("/me/mfa/enable", requireAuth, wrap(async (req, res) => {
   res.json({ enabled: true, token, recoveryCodes,
     recoverySentence: "Keep these somewhere safe. Each works once, instead of a code, if you lose your phone. They will not be shown again.",
     user: { id: u.id, email: u.email, name: u.name, role: u.role, isSuperAdmin, mfaEnabled: true, portfolio: await require("../auth/portfolio").flagFor(u.id, u.org_id) },
-    org: org ? { ...org, onboarding_complete: org.onboarding_complete ?? 1 } : null });
+    org: org ? { ...require("./orgForBrowser").orgForBrowser(org, u.role), onboarding_complete: org.onboarding_complete ?? 1 } : null });
 }));
 
 // A code by email, for someone whose method is email and who needs one now
@@ -167,6 +167,7 @@ app.post("/me/sessions/sign-out-others", requireAuth, wrap(async (req, res) => {
   const u = await meRow(req.user.userId);
   const n = await TF.revokeSessions("user_id=? AND id <> ?", [u.id, req.user.sid || ""], u.id);
   await run(`UPDATE users SET sessions_valid_after=NOW() - INTERVAL '2 seconds' WHERE id=?`, [u.id]);
+  await require("../core/phone/devices").keepOnly(query, u.id, req.user.sid);   // FIX-119: this browser's alerts stay, every other's end
   require("../auth/sessionCache").sessionCache.evict(u.id);
   let token = null;
   if (req.user.sid) { token = signToken({ userId: u.id, orgId: req.user.orgId || u.org_id, email: u.email, role: req.user.role || u.role, isSuperAdmin: !!u.is_super_admin, sid: req.user.sid }); }
@@ -185,6 +186,7 @@ app.post("/me/password", requireAuth, wrap(async (req, res) => {
   await run(`UPDATE users SET password_hash=?, first_password_due=false WHERE id=?`, [bcrypt.hashSync(next, 12), u.id]);   // ORDER-5
   const n = await TF.revokeSessions("user_id=? AND id <> ?", [u.id, req.user.sid || ""], u.id);
   await run(`UPDATE users SET sessions_valid_after=NOW() - INTERVAL '2 seconds' WHERE id=?`, [u.id]);
+  await require("../core/phone/devices").keepOnly(query, u.id, req.user.sid);   // FIX-119: this browser's alerts stay, every other's end
   require("../auth/sessionCache").sessionCache.evict(u.id);
   const token = req.user.sid ? signToken({ userId: u.id, orgId: req.user.orgId || u.org_id, email: u.email, role: req.user.role || u.role, isSuperAdmin: !!u.is_super_admin, sid: req.user.sid })
     : (await TF.issueSession(u, req, signToken)).token;
@@ -202,7 +204,7 @@ app.get("/me", requireAuth, wrap(async (req, res) => {
       // ACCESS-2: who they see here, and the cabinet's two switches (the app hides what's closed to them).
       portfolio: require("../auth/portfolio").isScoped(req.user), canExport: !(req.user.portfolio && req.user.portfolio.canExport === false),
       canWealthScores: await require("../wealth/access").maySee(u.id, req.user.orgId) },   // WEALTH-1
-    org: orgs[0],
+    org: require("./orgForBrowser").orgForBrowser(orgs[0], req.user.role),
     // FIX-57: a support session says so, so the banner reads the server.
     ...(req.user.support ? { support: { ...req.user.support, orgName: orgs[0].name } } : {}),
     notifications: mapNotifyPrefs(u),
