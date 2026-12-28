@@ -32,6 +32,23 @@ export function savedFrom(r, person) {
   return gifts.length ? { giftIds: gifts.map(g => g.id), donorId: person.id, name: displayName(person.name), cents: SUMS.savedCents(gifts) } : null;
 }
 
+// The message itself: its words, one button when there is something to open, and Dismiss.
+function Bar({ left, setHeld, text, label, press, onClose }) {
+  return (
+    <div role="status" data-testid="gift-saved" data-left={left}
+      onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}
+      style={{ position: "fixed", left: "50%", bottom: 24, transform: "translateX(-50%)", zIndex: 390, background: T.inkFill, color: T.onFill, borderRadius: 12, padding: "10px 18px", display: "flex", gap: 16, alignItems: "center", fontSize: 14, lineHeight: 1.45, boxShadow: "0 8px 24px rgba(var(--t-shade,15,26,18),0.25)", width: "max-content", maxWidth: "calc(100vw - 32px)", boxSizing: "border-box" }}>
+      <style>{`@media (max-width: 768px) { [data-testid="gift-saved"] { width: calc(100vw - 32px) !important; bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; flex-wrap: wrap; row-gap: 12px !important; padding: 14px 18px !important; }
+        [data-testid="gift-saved-words"] { flex: 1 1 0 !important; }
+        [data-testid="gift-saved-go"] { order: 3; width: 100%; min-height: 44px; } }`}</style>
+      <span data-testid="gift-saved-words" style={{ flex: "0 1 auto", minWidth: 0 }}>{text}</span>
+      {label && <button type="button" data-testid="gift-saved-go" onClick={press} style={{ background: T.gold, color: T.onBrass, border: "none", borderRadius: 8, padding: "9px 16px", font: "inherit", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
+        {label}</button>}
+      <button type="button" data-testid="gift-saved-dismiss" aria-label="Dismiss" onClick={onClose} style={{ background: "none", border: "none", color: T.onFill, font: "inherit", fontSize: 18, lineHeight: 1, padding: "6px 4px", cursor: "pointer" }}>×</button>
+    </div>
+  );
+}
+
 function Message({ saved, onClose }) {
   const [asked, setAsked] = useState(0);
   const [held, setHeld] = useState(false);
@@ -64,28 +81,28 @@ function Message({ saved, onClose }) {
     else tell("steward:go", { tab: "donors", opts: { selectDonorId: saved[0].donorId, anchor: "gift-" + first } });
   };
   if (gone) return null;
-  return (
-    <div role="status" data-testid="gift-saved" data-left={left}
-      onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}
-      style={{ position: "fixed", left: "50%", bottom: 24, transform: "translateX(-50%)", zIndex: 390, background: T.inkFill, color: T.onFill, borderRadius: 12, padding: "10px 18px", display: "flex", gap: 16, alignItems: "center", fontSize: 14, lineHeight: 1.45, boxShadow: "0 8px 24px rgba(var(--t-shade,15,26,18),0.25)", width: "max-content", maxWidth: "calc(100vw - 32px)", boxSizing: "border-box" }}>
-      <style>{`@media (max-width: 768px) { [data-testid="gift-saved"] { width: calc(100vw - 32px) !important; bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; flex-wrap: wrap; row-gap: 12px !important; padding: 14px 18px !important; }
-        [data-testid="gift-saved-words"] { flex: 1 1 0 !important; }
-        [data-testid="gift-saved-go"] { order: 3; width: 100%; min-height: 44px; } }`}</style>
-      <span data-testid="gift-saved-words" style={{ flex: "0 1 auto", minWidth: 0 }}>{text}</span>
-      {button && <button type="button" data-testid="gift-saved-go" onClick={press} style={{ background: T.gold, color: T.onBrass, border: "none", borderRadius: 8, padding: "9px 16px", font: "inherit", fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
-        {{ letter: "Read the thank-you", letters: "Read the thank-yous", gift: "Open the gift" }[button]}</button>}
-      <button type="button" data-testid="gift-saved-dismiss" aria-label="Dismiss" onClick={onClose} style={{ background: "none", border: "none", color: T.onFill, font: "inherit", fontSize: 18, lineHeight: 1, padding: "6px 4px", cursor: "pointer" }}>×</button>
-    </div>
-  );
+  return <Bar left={left} setHeld={setHeld} text={text} press={press} onClose={onClose}
+    label={{ letter: "Read the thank-you", letters: "Read the thank-yous", gift: "Open the gift" }[button]} />;
+}
+
+// FIX-108: a receipt made from Home. The same message in the same place: it was made, it was not sent, and where it is.
+function ReceiptMade({ of, onClose }) {
+  const [held, setHeld] = useState(false);
+  const [left, setLeft] = useState(STAYS_SECONDS);
+  useEffect(() => {
+    if (left <= 0) { onClose(); return undefined; }
+    const t = setInterval(() => { if (!held && !document.hidden && !document.querySelector('[aria-modal="true"]')) setLeft(n => n - 1); }, 1000);
+    return () => clearInterval(t);
+  }, [held, left <= 0]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const press = () => { onClose(); tell("steward:go", { tab: "donors", opts: { selectDonorId: of.donorId, anchor: "gift-" + of.giftId } }); };
+  return <Bar left={left} setHeld={setHeld} text={`Made ${displayName(of.name)}'s receipt. It has not been sent.`} label="Open the receipt" press={press} onClose={onClose} />;
 }
 
 let host = null, showing = 0;
 const draw = el => { if (host) host.render(el); };
 const clear = () => draw(null);
-// saved: one entry a save, from savedFrom(). Nothing saved, nothing said.
-export function saySaved(saved) {
-  const list = (saved || []).filter(Boolean);
-  if (!list.length || typeof document === "undefined") return;
+function say(message) {
+  if (typeof document === "undefined") return;
   if (!host) {
     const el = document.createElement("div");
     el.setAttribute("data-saved-gift-host", "");
@@ -94,5 +111,12 @@ export function saySaved(saved) {
     window.addEventListener(UNDO_SHOWN, clear);   // only one of the two at a time: the newer
   }
   dismissUndo();
-  draw(<Message key={++showing} saved={list} onClose={clear} />);
+  draw(message(++showing));
 }
+// saved: one entry a save, from savedFrom(). Nothing saved, nothing said.
+export function saySaved(saved) {
+  const list = (saved || []).filter(Boolean);
+  if (list.length) say(key => <Message key={key} saved={list} onClose={clear} />);
+}
+// of: { name, donorId, giftId }
+export const sayReceiptMade = of => say(key => <ReceiptMade key={key} of={of} onClose={clear} />);

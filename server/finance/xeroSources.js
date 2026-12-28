@@ -4,11 +4,11 @@ const NO_FUND = require("../../shared/giftWords.js").NO_FUND_LABEL;   // FIX-90 
 module.exports = () => ({
   "xero-pending": {
     label: "Waiting to go to Xero",
-    measure: () => "sum",
-    params: { since: "date:required" },
-    sentence: (p, dd) => `Every gift ${p.since === "1900-01-01" ? "on file, whatever its date," : `dated on or after ${dd(p.since)}`} that has not been sent to Xero. Real money only: never a sample, a refund, stock or in-kind.`,
+    measure: p => (p.measure === "count" ? "count" : "sum"),   // FIX-151: the older gifts are a count on the line
+    params: { since: "date:required", before: "date", measure: "measure" },
+    sentence: (p, dd) => `Every gift ${p.before ? `dated ${p.since === "1900-01-01" ? "" : `from ${dd(p.since)} and `}before ${dd(p.before)}` : p.since === "1900-01-01" ? "on file, whatever its date," : `dated on or after ${dd(p.since)}`} that has not been sent to Xero. Real money only: never a sample, a refund, stock or in-kind.`,
     sql: (orgId, p) => {
-      const q = require("./xeroSync").pendingRowsSql(orgId, p.since);
+      const q = require("./xeroSync").pendingRowsSql(orgId, p.since, { before: p.before });
       return { sql: `SELECT x.id, 'gift' AS type, x.donor_id, x.donor_name AS name, x.date, x.amount, COALESCE(x.fund_name, '${NO_FUND}') AS detail FROM (${q.sql}) x`, args: q.args };
     },
   },

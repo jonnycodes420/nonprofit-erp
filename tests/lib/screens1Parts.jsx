@@ -19,6 +19,7 @@ import { pageTruth } from "../../shared/lookTruth.js";   // DONOR-1
 import * as AuditLog from "../../client/src/components/settings/AuditLog.jsx";
 import * as BccAddressCard from "../../client/src/components/settings/BccAddressCard.jsx";
 import * as BellNotices from "../../client/src/components/settings/BellNotices.jsx";   // FIX-77
+import * as PhoneAlerts from "../../client/src/components/settings/PhoneAlerts.jsx";   // FIX-119
 import * as BoardPackRecipientsCard from "../../client/src/components/settings/BoardPackRecipientsCard.jsx";
 import * as BrandingManager from "../../client/src/components/settings/BrandingManager.jsx";
 import * as CfTypeHelp from "../../client/src/components/settings/CfTypeHelp.jsx";   // LIST-4
@@ -129,6 +130,7 @@ import HandledMoves from "../../client/src/components/home/HandledMoves.jsx";   
 import YourPages from "../../client/src/components/publicPages/YourPages.jsx";   // DONOR-1
 import BrandPhotos from "../../client/src/components/publicPages/BrandPhotos.jsx";   // DONOR-1
 import * as ReadoutPanel from "../../client/src/components/home/ReadoutPanel.jsx";
+import FinishedGifts from "../../client/src/components/home/FinishedGifts.jsx";   // FIX-108
 import * as homeGrid from "../../client/src/components/home/homeGrid.js";
 import * as PortfolioCard from "../../client/src/components/home/PortfolioCard.jsx";   // ACCESS-3
 import * as Insights from "../../client/src/components/Insights.jsx";
@@ -152,6 +154,7 @@ export const CASES = [
   ["settings/AuditLog", () => <AuditLog.AuditRowDetail row={{ id: "a1", action: "update", entity: "donor", changes: { name: { from: "Marisol Q", to: "Marisol Quentin" } }, created_at: "2026-10-30T15:00:00Z", actor_name: "Allie Test" }}/>, /name:[\s\S]*Marisol Quentin/],
   ["settings/BccAddressCard", () => <BccAddressCard.BccAddressCard/>, /Logging email by BCC/],
   ["settings/BellNotices", () => <BellNotices.BellNotices/>, /In the bell[\s\S]*Nothing here sends an email/],
+  ["settings/PhoneAlerts", () => <PhoneAlerts.PhoneAlerts onNavigate={noop} isReadOnly={false}/>, /On your phone[\s\S]*Alerts come to 1 phone[\s\S]*2 alerts in the last 30 days[\s\S]*Connect a calendar[\s\S]*iPhone, since Dec 27/],
   ["settings/BoardPackRecipientsCard", () => <BoardPackRecipientsCard.BoardPackRecipientsCard orgId="org_fake" isAdmin isReadOnly={false} onNavigate={noop}/>, /Who gets the board pack/],
   ["settings/OrgNameCard", () => <OrgNameCard.OrgNameCard org={{ id: "org_fake", name: "Larkspur Tide Alliance" }} isAdmin isReadOnly={false} onSaved={noop}/>, /Larkspur Tide Alliance[\s\S]*Edit name/],
   ["settings/CfTypeHelp", () => <CfTypeHelp.CfTypeHelp type="number" editing={false}/>, /Good for scores/],
@@ -309,6 +312,11 @@ export const CASES = [
   // DONOR-1: Public pages: a giving row with its figure, its decision and its thank-you link; the brand screen with a colour some looks adjust.
   ["publicPages/YourPages", () => <YourPages data={{ tabs: [{ key: "giving", label: "Giving", count: 1, rows: [{ id: "gp1", kind: "giving", title: "Spring supper", status: "live", statusWords: "Live", look: "evening", lookLabel: "Evening", thumb: null, edit: "/portal-editor?page=gp1", preview: "/give/zz/spring", link: "https://example.test/give/zz/spring", figure: { label: "raised", value: 1200, measure: "money", source: { key: "page-raised", params: { gpage: "gp1" } } }, note: "", thankYou: { on: true, templateId: "et1", starterKey: "thank_you", label: "Thank-you email: on" } }], sentence: { text: "Spring supper is doing the most: $1,200 raised so far.", parts: [{ text: "Spring supper is doing the most: " }, { figure: { label: "raised", value: 1200, measure: "money", source: { key: "page-raised", params: { gpage: "gp1" } } } }, { text: " raised so far." }] } }] }} brand={{ colours: {} }} orgName="Zzwren Valley Arts Trust" isReadOnly={false} onNavigate={noop} onStartNew={noop}/>, /Spring supper is doing the most[\s\S]*LIVE[\s\S]*Evening look[\s\S]*Copy link[\s\S]*Thank-you email: on/],
   ["publicPages/BrandPhotos", () => <BrandPhotos data={{ logo: null, logoLight: null, colours: { ground: "", accent: "#FFFF00", button: "", paper: "" }, signer: { name: "", title: "" }, replyTo: "", tax: { ready: false, line: null, missingSentence: "Your pages print no tax line or EIN until Settings, Tax receipts has an EIN." }, fullGiftLine: "", photos: [], photoCount: 0 }} setData={noop} reload={noop} orgName="Zzwren Valley Arts Trust" isAdmin isReadOnly={false} onNavigate={noop}/>, /Zzwren Valley Arts Trust[\s\S]*Accent #FFFF00 is hard to read[\s\S]*Photos · 0[\s\S]*Until you add your own, Steward uses real photos[\s\S]*print no tax line/i],
+  // FIX-108: the headline, its line, the "?", one row with its reason and its step, and the foot's three parts.
+  ["home/FinishedGifts", () => <FinishedGifts role="staff" isReadOnly={false} toConfirm={5} onNavigate={noop} openProfile={noop} finished={{ total: 8, finished: 2, toFinish: 6, older: 3, definition: "Every gift dated in the last 30 days.",
+    headline: [{ name: "finished", value: 2, label: "Gifts finished", source: { key: "finished-gifts", params: { part: "finished" } } }, { text: " of " }, { name: "total", value: 8, label: "Gifts, finished or not", source: { key: "finished-gifts", params: { part: "all" } } }, { text: " gifts are finished" }],
+    line: [{ text: "From the last 30 days." }], toFinishSource: { key: "finished-gifts", params: { part: "to-finish" } }, olderSource: { key: "unthanked", params: {} },
+    rows: [{ id: "g1", donorId: "d1", name: "Odessa Penwright", amount: 500, reason: "Thanked today. No receipt yet, and it is $250 or more.", step: { kind: "receipt", label: "Make the receipt" } }] }}/>, /2 of 8 gifts are finished[\s\S]*From the last 30 days\.[\s\S]*Odessa Penwright[\s\S]*No receipt yet[\s\S]*\$500[\s\S]*Make the receipt[\s\S]*See all 6[\s\S]*3 older gifts still need a thank-you[\s\S]*5 more to confirm/],
   ["home/homeWeek", () => homeWeek.homeWork(ctx({ auth: { user: { id: "u1" } }, today: "2026-11-27", threadList: [], threadStat: { open: 0 }, threadsData: {}, finishRow: noop, setRailView: noop, railReads: { cards: null }, weekData: null, thankYouSection: null, onNavigate: noop, openProfile: noop, isReadOnly: false })), /The Thread · 0[\s\S]*Nothing is waiting on you/],
   // DONOR-1: each of the four looks draws the org's wordmark, its headline, the true lines only, and the give button's total to the cent.
   // HOTFIX-FEE: the fee box starts unchecked (the plain $50) unless the org set it to start checked ($51.44).

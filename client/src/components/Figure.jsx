@@ -74,7 +74,7 @@ export function FigureWhy({ definition, label, source, tile = false }) {
 }
 
 export function Figure({ value, kind = "count", label, definition, source, blank, blankShort, variant = "tile",
-                         figureKey, abs = false, suffix = "", ago = false, unit, sub, cx, cy, r = 5, color, why = true, whole = false, cents = false }) {
+                         figureKey, abs = false, suffix = "", ago = false, unit, sub, cx, cy, r = 5, color, why = true, whole = false, cents = false, words }) {
   const [open, setOpen] = useState(false);
   const { openPerson, panelZ } = useContext(FigureContext);
   const isBlank = value === null || value === undefined;
@@ -136,8 +136,8 @@ export function Figure({ value, kind = "count", label, definition, source, blank
           className={openable ? "figure-inline" : undefined}
           style={{ background: "none", border: "none", padding: 0, margin: 0, font: "inherit", color: "inherit",
                    cursor: openable ? "pointer" : "default",
-                   fontWeight: variant === "cell" ? 700 : "inherit", whiteSpace: "nowrap" }}>
-          {text}
+                   fontWeight: variant === "cell" ? 700 : "inherit", whiteSpace: "nowrap", ...(words ? { textDecoration: "underline", textUnderlineOffset: 3 } : {}) }}>
+          {words || text}{/* FIX-108: `words`, a link that opens the figure's rows ("See all 101") */}
         </button>
         {/* FIX-60: the noun a count counts ("3 grants") is `unit`, drawn between
             the number and its "?", so the "?" sits after what it explains and

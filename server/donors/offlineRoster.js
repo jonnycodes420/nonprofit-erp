@@ -22,9 +22,20 @@ const OFFLINE_STATUS = st => st.status === "cancelled" ? "canceled" : st.status 
 // HONEST-8 item 5 (fleet: "Deleting a donor erases its recurring plan from Recurring history: the Wave 15 canceled $17 plan
 // row is gone ... while gift history survives in Trash counts"): a cancelled plan whose person is in the Trash stays in
 // Recurring history, said so; Restore brings the person back and the note goes. Plan rows are never touched by a delete.
-const trashNote = (inTrash, name) => inTrash
+// FIX-151: a card plan that still runs, or is paused, for somebody in the Trash says what the card can still do. An erased
+// person is named nowhere and can't be restored, so their plan can only be canceled.
+// Told by `erased`, not by the Trash: erasing somebody on file leaves them out of the Trash and their plan running.
+const trashNote = (inTrash, name, plan = null) => (inTrash || (plan && plan.erased)) && plan && plan.canCharge
+  ? { inTrash: !!inTrash, erased: !!plan.erased, trashLive: true, canRestore: !plan.erased,
+      trashNote: `${plan.erased ? "This person was erased" : "In the Trash"}, ${plan.paused ? "and this plan is paused. It can start charging again." : "but the plan is still running and the card can be charged."} ${plan.erased ? "Cancel the plan." : "Restore them, or cancel the plan."}` }
+  : inTrash
   ? { inTrash: true, trashNote: `${name || "This person"} is in the Trash, and this plan is with them. Restore them to bring it back to their record.` }
   : { inTrash: false };
+
+// FIX-151: may Steward write to somebody in the Trash, or erased, that their plan is canceled? The mail gates read only people
+// on file, so the person's own marks are read here, by the Cancel confirm and by the cancel itself. The gates still decide after.
+const offFile = r => !!(r.in_trash || r.erased);
+const mayTell = r => !!r.donor_email && !r.erased && !r.is_sample && !r.deceased && !r.email_unreachable && !r.auto_email_never;
 
 async function offlineRosterRows(query, orgId, today) {
   const plans = await query(
@@ -87,4 +98,4 @@ async function offlinePastDue(query, orgId, today) {
     .map(r => ({ id: r.id, donorId: r.donorId, donorName: r.donorName, amount: r.amount, interval: r.interval, detail: r.stateSentence || null }));
 }
 
-module.exports = { offlinePastDue, offlineRosterRows, withOffline, trashNote, OFFLINE_MRR_SQL, OFFLINE_ACTIVE, MONTHLY_OF };
+module.exports = { offFile, mayTell, offlinePastDue, offlineRosterRows, withOffline, trashNote, OFFLINE_MRR_SQL, OFFLINE_ACTIVE, MONTHLY_OF };

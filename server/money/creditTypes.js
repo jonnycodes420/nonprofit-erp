@@ -15,4 +15,10 @@ const NOT_CREDIT = (g = "g") => `LOWER(TRIM(COALESCE(${g}.type, ''))) NOT IN (${
 const IS_CREDIT = (g = "g") => `LOWER(TRIM(COALESCE(${g}.type, ''))) IN (${LIST})`;
 const isCredit = type => CREDIT_TYPES.includes(String(type || "").trim().toLowerCase());
 
-module.exports = { CREDIT_TYPES, NOT_CREDIT, IS_CREDIT, isCredit };
+// The gifts of property, by `gifts.type`: a receipt describes them and states no value (receipts/receiptParts.js draws it,
+// shared/numbers/finishedGifts.js matches a statement's property line to one).
+const PROPERTY_TYPES = Object.freeze(["in_kind", "in-kind", "in kind", "inkind", "gik", "stock", "securities", "shares"]);
+// SQL: gift row `g` is a gift of property.
+const IS_PROPERTY = (g = "g") => `(LOWER(TRIM(COALESCE(${g}.type, ''))) IN (${PROPERTY_TYPES.map(t => `'${t}'`).join(", ")}))`;
+
+module.exports = { PROPERTY_TYPES, IS_PROPERTY, CREDIT_TYPES, NOT_CREDIT, IS_CREDIT, isCredit };
