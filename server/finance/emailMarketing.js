@@ -598,7 +598,7 @@ async function pullOptOuts(orgId, provider, row, audienceId, touched = new Set()
         [`${EM.providerLabel(provider)} reported this address as ${s.status}`, orgId, email]).catch(() => {});
     } else {
       const already = await query(
-        `SELECT 1 FROM email_suppressions WHERE LOWER(email)=? AND (org_id=? OR org_id IS NULL) LIMIT 1`,
+        `SELECT 1 FROM email_suppressions WHERE LOWER(email)=? AND (org_id=? OR org_id IS NULL) AND source NOT LIKE 'import:%' LIMIT 1`,
         [email, orgId]);
       if (already.length) continue;
       // The ONE unsubscribe write, BUILD-94's, and the record's own flag beside
@@ -813,7 +813,7 @@ async function pullActivity(orgId, provider, row, campaignRowId, campaign, touch
     // catches up.
     if (unsubscribed) {
       const already = await query(
-        `SELECT 1 FROM email_suppressions WHERE LOWER(email)=? AND (org_id=? OR org_id IS NULL) LIMIT 1`,
+        `SELECT 1 FROM email_suppressions WHERE LOWER(email)=? AND (org_id=? OR org_id IS NULL) AND source NOT LIKE 'import:%' LIMIT 1`,
         [email, orgId]);
       if (!already.length) {
         await recordUnsubscribe(email, orgId, "campaign");

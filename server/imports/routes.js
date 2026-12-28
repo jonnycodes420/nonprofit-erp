@@ -10,6 +10,7 @@
 const express = require("express");
 const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
+const PEOPLE = require("../core/importPeople"), { withAmbientTransaction } = require("../../db");   // FIX-95: what a file changes on people already here
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -384,11 +385,15 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
     }
     return null;
   };
+  // FIX-60: the run this history file is (the client mints it before the
+  // gifts are written), so Undo import takes these pledges with its gifts.
+  // FIX-95: and the people, links and in-kind lines this step writes, which carried no run at all.
+  const semRunId = IMPORT_RUN_ID_RE.test(String(req.body.importId || "")) ? String(req.body.importId) : null;
   const createPerson = async (name, email) => {
     const id = importId("d_");
     await run(
-      `INSERT INTO donors (id,org_id,name,email,stage,status,tags,notes,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      [id, orgId, name, (email || null), "prospect", "active", JSON.stringify([]), null, actor(req).id, actor(req).name]);
+      `INSERT INTO donors (id,org_id,name,email,stage,status,tags,notes,created_by,created_by_name,created_import_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, orgId, name, (email || null), "prospect", "active", JSON.stringify([]), null, actor(req).id, actor(req).name, semRunId]);
     counts.personsCreated++;
     return { id, name };
   };
@@ -399,12 +404,10 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
     return r.length > 0;
   };
 
-  // FIX-60: the run this history file is (the client mints it before the
-  // gifts are written), so Undo import takes these pledges with its gifts.
-  const semRunId = IMPORT_RUN_ID_RE.test(String(req.body.importId || "")) ? String(req.body.importId) : null;
   for (const p of pledges) {
     const donor = await findDonor(p.donorEmail, p.donorName, p.donorExternalId);
     if (!donor) { counts.unresolved.push({ kind: "pledge", name: p.donorName }); continue; }
+    if (semRunId) await PEOPLE.snapshot(query, orgId, semRunId, [donor.id]);   // FIX-95: a pledge can move their stage
     const idem = `import:pledge:${p.externalId || `${p.donorName}:${p.amount}:${p.date || ""}`}`.slice(0, 200);
     // FIX-91: the due date the file gave. A sheet that gives only the day it was promised (dueStated, no dueDate) gave none,
     // and neither did one with no date at all: the pledge has no due date, never the day of the import.
@@ -464,8 +467,8 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
       [orgId, donor.id, note, k.date || null]);
     if (dupe.length) continue;
     await run(
-      `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by) VALUES (?,?,?,?,?,?,?)`,
-      [importId("int_"), orgId, donor.id, "in_kind", note, k.date || null, req.user.userId]);
+      `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,import_id) VALUES (?,?,?,?,?,?,?,?)`,
+      [importId("int_"), orgId, donor.id, "in_kind", note, k.date || null, req.user.userId, semRunId]);
     counts.inKind++;
   }
 
@@ -496,8 +499,8 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
         ? `Corporate match by ${l.corpName} ($${Number(l.dollars || 0).toLocaleString()}${l.date ? `, ${l.date}` : ""})`
         : `$${Number(l.dollars || 0).toLocaleString()} via ${l.corpName}${when ? `, ${when}` : ""}`;
     await run(
-      `INSERT INTO donor_relationships (id,org_id,donor_id_a,donor_id_b,relationship_type,notes) VALUES (?,?,?,?,?,?)`,
-      [importId("rel_"), orgId, person.id, baseDonor.id, l.type, note]);
+      `INSERT INTO donor_relationships (id,org_id,donor_id_a,donor_id_b,relationship_type,notes,import_id) VALUES (?,?,?,?,?,?,?)`,
+      [importId("rel_"), orgId, person.id, baseDonor.id, l.type, note, semRunId]);
     counts.links++;
   }
 
@@ -509,7 +512,10 @@ app.post("/donors/import-semantics", requireAuth, checkWriteAccess, wrapImport(a
     try { tags = Array.isArray(r[0]?.tags) ? r[0].tags : JSON.parse(r[0]?.tags || "[]"); } catch { tags = []; }
     if (!tags.includes("possible-duplicate")) {
       tags.push("possible-duplicate");
-      await run("UPDATE donors SET tags=? WHERE id=?", [JSON.stringify(tags), donor.id]);
+      await withAmbientTransaction(async () => {
+        if (semRunId) await PEOPLE.mark(run, semRunId);   // FIX-95: kept, so Undo takes the tag off
+        await run("UPDATE donors SET tags=? WHERE id=?", [JSON.stringify(tags), donor.id]);
+      });
       counts.twinsFlagged++;
     }
   }
@@ -1317,6 +1323,9 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
   const win = importUndoWindow(imp, (await orgTz(orgId)).timezone);
   const sj = imp.summary_json ? (typeof imp.summary_json === "string" ? JSON.parse(imp.summary_json) : imp.summary_json) : {};
   const n = async (sql, args) => Number(((await query(sql, args))[0] || {}).n) || 0;
+  // FIX-95: who was already here and changed by this file, and who somebody changed since: the statement the undo itself runs
+  const here = imp.reversed_at ? { changed: 0, whole: 0, kept: 0, first: [] } : await PEOPLE.look(query, orgId, await PEOPLE.source(query, orgId, imp));
+  const keeps = [PEOPLE.sentences(here).confirm, imp.reversed_at ? "" : await PEOPLE.olderNote(query, orgId, imp)].filter(Boolean).map(s => " " + s).join("");
   const counts = {
     gifts: await n("SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=? AND import_id=?", [orgId, id]),
     pledges: await n("SELECT COUNT(*)::int AS n FROM pledges WHERE org_id=? AND import_id=?", [orgId, id]),
@@ -1327,7 +1336,7 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
     households: await n("SELECT COUNT(*)::int AS n FROM households WHERE org_id=? AND import_id=?", [orgId, id]),
     notes: await n("SELECT COUNT(*)::int AS n FROM interactions WHERE org_id=? AND import_id=?", [orgId, id]),
     customFields: (sj.customFieldsCreated || []).length,
-    peopleRestored: (sj.personChanges || []).length,
+    peopleRestored: here.whole,
     peopleMatched: Number(sj.peopleMatched) || 0,
     // FIX-66 item 3: the soft credits Undo takes with it, as the commit wrote them (summary_json.giftExtras); none once undone
     softCredits: imp.reversed_at ? 0 : Number((sj.giftExtras || {}).softCredits) || 0,
@@ -1343,10 +1352,11 @@ app.get("/imports/:id/undo-preview", requireAuth, wrap(async (req, res) => {
     // puts back only those the import changed, and says which of them it is
     + (counts.peopleRestored ? (() => {
         const r = counts.peopleRestored, m = Number(sj.peopleMatched) || 0, rs = r.toLocaleString("en-US");
+        if (here.changed > r) return `, and puts back as they were ${rs} of the ${here.changed.toLocaleString("en-US")} people already here that this import changed`;   // FIX-95: the rest are named next
         if (m > r) return `, and puts back as they were the ${rs} of the ${m.toLocaleString("en-US")} people already here that this import changed (it changed nothing on the other ${(m - r).toLocaleString("en-US")})`;
         return `, and puts ${rs} ${r === 1 ? "person who was already here" : "people who were already here"} back as they were`;
       })() : "")
-    + ". It sends nothing and starts nothing." + await require("./bigJobs").undoTakes(query, orgId, imp);   // FIX-71: and about how long it takes
+    + "." + keeps + " It sends nothing and starts nothing." + await require("./bigJobs").undoTakes(query, orgId, imp);   // FIX-71: and about how long it takes
   // INTEGRITY-2: who has activity since, named in the confirm with the choice up front (undoPeople.js)
   const activitySince = imp.reversed_at ? [] : await require("./undoPeople").peopleWithActivity(query, orgId, imp, sj.restoredFromTrash || []);
   // SENDS-3 item 5: the receipts the movable people hold, asked about in the same confirm
