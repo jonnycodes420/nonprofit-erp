@@ -7,14 +7,20 @@
 // `ref` what opens the row (shared/itemLinks.js). The function takes { q, orgId, people, ids, since, until, limit }
 // and must keep to all of them: `q` may be a transaction's client, `people` null means everyone in the org, and `ids`
 // is the product's own row ids (signals.tell, right after a door wrote them).
+// `has`: the kinds of row (server/core/personHas.js) the function reads. On one person's page, somebody with none of them
+// has no such signal, and it is not asked (FIX-96).
 // server/boot/signalReaders.js loads them, and is loaded on the first read, so a script or the seed has them too.
 "use strict";
 const sources = new Map();
-const register = (kind, fn) => (sources.get(kind) || sources.set(kind, []).get(kind)).push(fn);
+const PERSON_HAS = require("./personHas");
+const register = (kind, fn, { has = null } = {}) => (sources.get(kind) || sources.set(kind, []).get(kind)).push({ fn, has });
 let loaded = false;
 function load() { if (!loaded) { loaded = true; require("../boot/signalReaders"); } }
 const has = kind => { load(); return sources.has(kind); };
-const read = async (kind, opts) => { load(); const out = []; for (const fn of sources.get(kind)) out.push(...await fn(opts)); return out; };
+const read = async (kind, opts) => { load(); const out = []; for (const { fn, has } of sources.get(kind)) {
+  if (has && opts.people && !opts.ids && await PERSON_HAS.none(has, opts.orgId, opts.people)) continue;
+  out.push(...await fn(opts));
+} return out; };
 
 // The end of a source's WHERE: the people, the days and the limit, with their values in order.
 function window({ people, ids, since, until, limit }, { person, row, day, order = "" }) {

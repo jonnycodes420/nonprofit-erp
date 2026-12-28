@@ -35,7 +35,7 @@ const SAFE_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 // its membership. { sees, canExport, canWealth }.
 async function accessFor(userId, orgId) {
   if (!userId) return { sees: "everyone", canExport: true, canWealth: true, canMajorGifts: false };
-  const [u] = await query(`SELECT org_id, sees, can_export, can_wealth, can_major_gifts FROM users WHERE id = ?`, [String(userId)]).catch(() => []);
+  const u = await require("./whoAsks").whoAsks(userId).catch(() => null);
   let row = u;
   if (u && orgId && String(u.org_id) !== String(orgId)) {
     [row] = await query(`SELECT sees, can_export, can_wealth FROM org_memberships

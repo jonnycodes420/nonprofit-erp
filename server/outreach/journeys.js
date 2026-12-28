@@ -95,6 +95,19 @@ app.post("/journeys/run-sweep", requireAuth, requireAdmin, wrap(async (req, res)
 // Journeys live at Settings → Journeys and are reachable from Fundraising.
 // They read and write `cultivation_templates`, because a journey IS one.
 
+// FIX-96: the journeys somebody can be started on, for a donor's page: the id, the name, the steps and the state, which is
+// all lib/journeyPick.js reads. The catalogue below counts every journey's people, stages and tags for the Journeys page,
+// and every donor opened used to ask for it.
+app.get("/journeys/pick", requireAuth, wrap(async (req, res) => {
+  const J = await journeyMod(), orgId = req.user.orgId;
+  const rows = await require("../orgs/orgFacts").rows(orgId, ["cultivation_templates", "cultivation_plans"],
+    `SELECT t.id, t.name, t.steps, t.journey_enabled, t.ever_enabled,
+            EXISTS (SELECT 1 FROM cultivation_plans p WHERE p.org_id = t.org_id AND p.template_id = t.id) AS ever_in
+       FROM cultivation_templates t WHERE t.org_id=? AND t.archived_at IS NULL ORDER BY t.priority DESC, t.name`, [orgId]);
+  res.json({ journeys: rows.map(t => ({ id: t.id, name: t.name, steps: t.steps,
+    state: J.journeyState({ enabled: !!t.journey_enabled, everEnabled: !!t.ever_enabled, archived: false, everIn: t.ever_in ? 1 : 0 }) })) });
+}));
+
 // The catalogue: the five presets, the triggers, and what this org has armed.
 app.get("/journeys", requireAuth, wrap(async (req, res) => {
   const J = await journeyMod();
@@ -1409,10 +1422,10 @@ app.put("/journeys/settings", requireAuth, requireAdmin, checkWriteAccess, wrap(
 app.get("/donors/:id/journeys", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   if (!(await orgOwns("donors", req.params.id, orgId))) return res.status(404).json({ error: "Donor not found" });
-  const plans = await query(
+  const plans = await require("../core/personHas").read("programs.journeys", orgId, req.params.id, () => query(
     `SELECT p.id, p.template_id, p.template_name, p.priority, p.applied_on, COALESCE(ct.exclusive, false) AS exclusive
        FROM cultivation_plans p LEFT JOIN cultivation_templates ct ON ct.id = p.template_id AND ct.org_id = p.org_id
-      WHERE p.org_id=? AND p.donor_id=? AND p.status='active' ORDER BY p.priority DESC, p.applied_on`, [orgId, req.params.id]);
+      WHERE p.org_id=? AND p.donor_id=? AND p.status='active' ORDER BY p.priority DESC, p.applied_on`, [orgId, req.params.id]));
   const steps = plans.length ? await query(
     `SELECT id, plan_id, seq, label, due_date, status, moved_reason FROM cultivation_plan_steps
       WHERE org_id=? AND plan_id = ANY(?::text[]) ORDER BY seq`, [orgId, plans.map(p => p.id)]) : [];

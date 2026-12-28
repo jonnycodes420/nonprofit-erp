@@ -632,6 +632,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
 // recurring-gift dunning engine's architecture.
 app.get("/donors/:id/pledges", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" }); // BUILD-75 B: the parent must be YOURS before children are answered — even an empty list confirms nothing about another tenant
+  if (await require("../core/personHas").none("money.pledges", req.user.orgId, req.params.id)) return res.json([]);   // FIX-96: they never made one
   // F-5: every pledge read carries the honest paid/balance figures, derived
   // live from linked payment gifts — never a stored counter.
   // BUILD-72 Part 3 adds the SURPLUS on an overpaid pledge and the DERIVED
@@ -670,7 +671,7 @@ app.get("/donors/:id/pledges", requireAuth, wrap(async (req, res) => {
   const pledgeToday = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK · DEFINE-1: overdue against the org's own day
   const PD = require("./pledgeDelete"), paysBy = await PD.paymentsByPledge(query, req.user.orgId, rows.map(r => r.id));   // NUMBERS-10
   // HONEST-11 item 6: which reminders really went, read from the pledge and the org's switch (server/pledges/reminderWords.js).
-  const [remOrg] = await query(`SELECT * FROM orgs WHERE id = ?`, [req.user.orgId]);
+  const [remOrg] = await require("../orgs/orgFacts").rows(req.user.orgId, ["orgs"], `SELECT * FROM orgs WHERE id = ?`, [req.user.orgId]);
   const { reminderWords } = require("../pledges/reminderWords");
   const MP = require("../mail/mailPolicy");
   const remMail = MP.orgMailDecision(remOrg, MP.categoryOf("pledge_reminder"), "pledge_reminder");
@@ -1154,7 +1155,7 @@ app.post("/donors/:id/year-end-statement", requireAuth, checkWriteAccess, wrap(a
 // Per-donor soft-credit breakdown: hard = own gifts, soft = other household
 // members' gifts, combined = the household total. Derived, no stored counter.
 app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
-  const d = await query("SELECT id, household_id, total_giving FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, req.user.orgId]);
+  const d = [await require("../core/personHas").live(req.user.orgId, req.params.id)].filter(Boolean);
   if (!d.length) return res.status(404).json({ error: "Donor not found" });
   const hardCredit = parseFloat(d[0].total_giving) || 0;
   const householdId = d[0].household_id || null;
@@ -1181,7 +1182,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
   // fundraiser would use. A soft credit is never this person's giving: it
   // does not move their lifetime total, their last gift, their drift, their
   // LYBUNT or their retention, and every one of those reads `gifts` alone.
-  const scRows = await query(
+  const scRows = await require("../core/personHas").read("core.credits", req.user.orgId, req.params.id, () => query(
     `SELECT sc.id, sc.amount, sc.pct, sc.role, g.id AS gift_id, g.date, g.amount AS gift_amount,
             ${require("../../shared/numbers/giftPerson").PERSON_ID("dg", "dg.id")} AS giver_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("dg")} AS giver_name,
             gp.id AS page_id, gp.title AS page_title
@@ -1189,17 +1190,17 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors dg ON dg.id = g.donor_id AND dg.org_id = g.org_id
        LEFT JOIN giving_pages gp ON gp.id = g.giving_page_id AND gp.org_id = g.org_id
-      WHERE sc.org_id=? AND sc.donor_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [req.user.orgId, req.params.id]);
+      WHERE sc.org_id=? AND sc.donor_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [req.user.orgId, req.params.id]));
   // NUMBERS-2: the totals are added up over EVERY soft credit, not the 200
   // newest the list shows (a busy peer-to-peer fundraiser has more).
-  const scAgg = await query(
+  const scAgg = await require("../core/personHas").read("core.credits", req.user.orgId, req.params.id, () => query(
     `SELECT sc.role, gp.id AS page_id, gp.title AS page_title, MAX(g.date) AS newest,
             COALESCE(SUM(ROUND(sc.amount * 100)), 0)::bigint AS cents, COUNT(*)::int AS n
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors dg ON dg.id = g.donor_id AND dg.org_id = g.org_id
        LEFT JOIN giving_pages gp ON gp.id = g.giving_page_id AND gp.org_id = g.org_id
-      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} GROUP BY sc.role, gp.id, gp.title`, [req.user.orgId, req.params.id]);
+      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} GROUP BY sc.role, gp.id, gp.title`, [req.user.orgId, req.params.id]));
   // FIX-51: the census lines read donorCreditTotals, the header's own two
   // figures: their own giving is Lifetime (no credit rows), and soft credit
   // is the one Soft credit figure (others' gifts and their own credit rows).
@@ -1276,9 +1277,8 @@ const DESIGNATION_KINDS = {
 };
 
 app.get("/donors/:id/designations", requireAuth, wrap(async (req, res) => {
-  const d = await query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [req.params.id, req.user.orgId]);
-  if (!d.length) return res.status(404).json({ error: "Donor not found" });
-  const rows = await query("SELECT kind, created_at FROM donor_designations WHERE donor_id=? AND org_id=? ORDER BY created_at", [req.params.id, req.user.orgId]);
+  if (!(await require("../core/personHas").live(req.user.orgId, req.params.id))) return res.status(404).json({ error: "Donor not found" });
+  const rows = await require("../core/personHas").read("core.designations", req.user.orgId, req.params.id, () => query("SELECT kind, created_at FROM donor_designations WHERE donor_id=? AND org_id=? ORDER BY created_at", [req.params.id, req.user.orgId]));
   res.json(rows.map(r => ({ kind: r.kind, label: DESIGNATION_KINDS[r.kind] || r.kind, created_at: r.created_at })));
 }));
 
@@ -1304,11 +1304,11 @@ app.delete("/donors/:id/designations/:kind", requireAuth, wrap(async (req, res) 
 // alone can't distinguish "recovering" from "past_due").
 app.get("/donors/:id/recurring-subscription", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" }); // BUILD-75 B: the parent must be YOURS before children are answered — even an empty list confirms nothing about another tenant
-  const rows = await query(
+  const rows = await require("../core/personHas").read("money.plans", req.user.orgId, req.params.id, () => query(
     `SELECT id, stripe_subscription_id, amount, interval, status, failure_count, first_failed_at, last_failed_at, recovered_at, canceled_at
      FROM recurring_subscriptions WHERE donor_id=? AND org_id=? ORDER BY created_at DESC LIMIT 1`,
     [req.params.id, req.user.orgId]
-  );
+  ));
   const PH = require("./planHistory");   // FIX-87 item 5: what it charged, when the gift was removed since
   if (rows[0]) rows[0].removedLine = PH.removedLine((await PH.removedByPlan(req.user.orgId, [rows[0].id])).get(rows[0].id));
   res.json(rows[0] || null);

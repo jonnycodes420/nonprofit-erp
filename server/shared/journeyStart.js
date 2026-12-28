@@ -340,7 +340,7 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
 // moved step keeps the date it had and the journey that moved it, and the
 // reason lands on the step and on the timeline.
 async function journeyTouchGap(orgId) {
-  const [o] = await query(`SELECT journey_touch_gap_days FROM orgs WHERE id=?`, [orgId]);
+  const [o] = await require("../orgs/orgFacts").rows(orgId, ["orgs"], `SELECT journey_touch_gap_days FROM orgs WHERE id=?`, [orgId]);
   return Number(o && o.journey_touch_gap_days) || 7;
 }
 async function spaceDonorTouches(orgId, donorId) {

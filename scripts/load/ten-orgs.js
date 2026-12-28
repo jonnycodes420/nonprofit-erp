@@ -3,6 +3,7 @@
 //
 //   node scripts/load/ten-orgs.js seed [--fresh]   # 10 orgs of made-up people
 //   node scripts/load/ten-orgs.js run              # 20 users, 7 minutes, the table
+//   node scripts/load/ten-orgs.js forty            # FIX-96: 40 users, 3 minutes, the same limits, two nights running
 //   node scripts/load/ten-orgs.js budgets          # SPEED-5: the five budgets alone, under a minute
 //   node scripts/load/ten-orgs.js warm             # SPEED-7: ask the worker to keep Room to give for the big orgs
 //   node scripts/load/ten-orgs.js staging          # SPEED-7: the five budgets on staging (inside railway run, below)
@@ -172,7 +173,7 @@ const PROFILE_MANY = (id) => [
   `/donors/${id}/attachments`, `/donors/${id}/tasks`, `/donors/${id}/volunteer-hours`, `/donors/${id}/recurring-subscription`,
   `/donors/${id}/soft-credit`, `/donors/${id}/moves`, `/donors/${id}/opportunities`, `/donors/${id}/move-suggestions`,
   `/donors/${id}/designations`, `/donors/${id}/receipts`, "/org", `/donors/${id}/plan`, `/donors/${id}/journeys`, "/journeys",
-  `/donors/${id}/journey-suggestion`, `/donors/${id}/planned-gifts`, `/donors/${id}/pledges`, "/fundraising/campaigns",
+  `/donors/${id}/journey-suggestion`, "/journeys/pick", `/donors/${id}/planned-gifts`, `/donors/${id}/pledges`, "/fundraising/campaigns",
 ];
 // PROFILE-SPEED-1: the first screen in one request (GET /donors/:id/profile,
 // the record included), then the below-the-fold bundle once that has answered
@@ -183,7 +184,9 @@ const PROFILE_BUNDLE = (id) => {
   return [[`/donors/${id}/profile`], [bundleOf(id, below)]];
 };
 // The two lists, as the client spells them (PROFILE_MANY, split at the fold).
-const GIVING_TAB = (id) => [`/donors/${id}/receipts`, `/donors/${id}/opportunities`, `/donors/${id}/planned-gifts`];
+// FIX-96: the sequences, the campaigns and the organization's own page wait for the tab too, and the
+// journeys to pick from are the short list (/journeys is the Journeys screen's).
+const GIVING_TAB = (id) => ["/sequences", "/org", "/fundraising/campaigns", "/journeys", `/donors/${id}/receipts`, `/donors/${id}/opportunities`, `/donors/${id}/planned-gifts`];
 const profileLists = (id) => {
   const top = [`/donors/${id}`, `/donors/${id}/status`, `/donors/${id}/scores`, `/donors/${id}/rail`, `/donors/${id}/relationship`,
     `/threads?donorId=${id}`, `/insights/donor/${id}`, `/donors/${id}/before-meeting`, `/donors/${id}/blocked-mail`,
@@ -211,9 +214,11 @@ async function signIn(o) {
   return j.token;
 }
 
-async function run() {
-  const USERS = Number(process.env.USERS || 20);
-  const DURATION = Number(process.env.DURATION || 420) * 1000;
+async function run({ forty = false } = {}) {
+  // FIX-96: forty people at once, for three minutes, after the twenty-user run and never instead of it. Its own env names,
+  // so a USERS or DURATION set for the twenty-user run never changes it.
+  const USERS = forty ? 40 : Number(process.env.USERS || 20);
+  const DURATION = (forty ? Number(process.env.FORTY_SECONDS || 180) : Number(process.env.DURATION || 420)) * 1000;
   // A person reads a screen before the next click: THINK_MS on average (half
   // to one and a half of it). 0 is SCALE-2's zero-think run, which measures
   // how much one process can take rather than what twenty people see.
@@ -268,9 +273,10 @@ async function run() {
     }));
     console.log(`warmed ${STORED_REPORTS.length} stored reports in ${signedIn.size} orgs in ${((Date.now() - t0) / 1000).toFixed(1)}s (untimed)`);
   }
+  const machine = await machineTonight();   // FIX-96: before anybody clicks
   const loopFrom = new Date().toISOString();   // SPEED-7: the event-loop stalls inside this run's window
   const sampler = require("./poolSampler").startPoolSampler(BASE);   // PROFILE-SPEED-1: how full the pool got
-  const budgets = await budgetLeg(async o => signedIn.get(o.id) || signIn(o));   // SPEED-5: before the twenty users, on its own
+  const budgets = forty ? [] : await budgetLeg(async o => signedIn.get(o.id) || signIn(o));   // SPEED-5: before the twenty users, on its own
   const until = Date.now() + DURATION;
   // SPEED-4: the reports turn weighs 9, not 1, and the run is 420 s, not 300, so
 // each of the 21 reports gets 30 or more calls while every other turn keeps the
@@ -305,10 +311,10 @@ const MIX = [["home", 3], ["donors", 3], ["filter", 2], ["search", 2], ["profile
   const lim = (h) => (h.pool && h.pool.limits) || {};
   const checkoutTimeouts = (lim(health1).checkoutTimeouts || 0) - (lim(health0).checkoutTimeouts || 0);
   const poolSeen = await sampler.stop();
-  return report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS, pool: poolSeen, storedHits, liveOfStored, budgets, loop: loopOf(health1, loopFrom) });
+  return report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS, pool: poolSeen, storedHits, liveOfStored, budgets, machine, forty, loop: loopOf(health1, loopFrom) });
 }
 
-const RETENTION_BAR_MS = 800;
+const RETENTION_BAR_MS = 800, PROFILE_BAR_MS = 1500;
 // SPEED-5 · FOUR BUDGETS (FIVE since SPEED-6), each p95, held in the twenty-user run AND at the two sizes named in BUDGET_SIZES: what a director
 // waits for while saving checks one by one (a save, the list, its counts, gifts by fund). docs/decisions/tests-and-ci.md.
 const BUDGETS = { "POST /donors/:id/gifts": 800, "GET /donors": 800, "GET /donors/counts": 500, "GET /reports/by-group": 500 };
@@ -352,34 +358,41 @@ async function budgetLeg(tokOf, rounds = Number(process.env.BUDGET_ROUNDS || 30)
 // percentile, so the route is "too few to judge" rather than a pass or a miss.
 const JUDGE_MIN = 20;
 const pct = (arr, p) => { if (!arr.length) return 0; const s = arr.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.ceil(p / 100 * s.length) - 1)]; };
-function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS = 0, pool = null, storedHits = null, liveOfStored = null, budgets = [], loop = null }) {
+function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS, DURATION, THINK_MS = 0, pool = null, storedHits = null, liveOfStored = null, budgets = [], loop = null, machine = null, forty = false }) {
   const rows = [...stats].map(([route, ms]) => ({ route, count: ms.length, p50: Math.round(pct(ms, 50)), p95: Math.round(pct(ms, 95)), max: Math.round(Math.max(...ms)), fivexx: fivexx.get(route) || 0,
     stored: storedHits ? storedHits.get(route) || 0 : null, judged: ms.length >= JUDGE_MIN }))
     .sort((a, b) => b.p95 - a.p95);
   const profile = { count: profileOpens.length, p50: Math.round(pct(profileOpens, 50)), p95: Math.round(pct(profileOpens, 95)), max: Math.round(Math.max(0, ...profileOpens)) };
-  const misses = [];
+  const prev = previousNight(forty), misses = [], firstNight = [], missed = [];
+  // FIX-96: every miss says the same number the night before, so the issue a red night opens can be read on its own.
+  // `twoNights` is SPEED-7's rule for the budgets, and FIX-96's for everything in the forty-person run: over tonight is a
+  // miss when it was over the night before too, or when there is no night before to read; otherwise it is a warning.
+  const miss = (key, text, was, twoNights = forty) => {
+    missed.push(key);
+    const said = text + (was == null ? (prev && !prev.first ? ", the night before not measured" : "") : `, the night before ${was}`);
+    if (twoNights && prev && !prev.over.has(key)) firstNight.push(said);
+    else misses.push(said + (twoNights && prev ? " (over the night before too)" : ""));
+  };
+  const ms = v => (v == null ? null : `${v} ms`), wasRow = r => (prev && prev.rows.get(r.route)) || {};
   const tooFew = rows.filter(r => !r.judged).map(r => `${r.route} (n=${r.count})`);
   for (const r of rows) {
-    if (r.judged && r.p95 >= 1000) misses.push(`${r.route} p95 ${r.p95} ms, n=${r.count}`);
-    if (r.max > 10000) misses.push(`${r.route} max ${r.max} ms`);
-    if (r.fivexx) misses.push(`${r.route} ${r.fivexx} 5xx or no answer`);
+    const was = wasRow(r);
+    if (r.judged && r.p95 >= 1000) miss(`p95 ${r.route}`, `${r.route} p95 ${r.p95} ms (limit 1000 ms), n=${r.count}`, ms(was.p95));
+    if (r.max > 10000) miss(`max ${r.route}`, `${r.route} max ${r.max} ms (limit 10000 ms)`, ms(was.max));
+    if (r.fivexx) miss(`5xx ${r.route}`, `${r.route} ${r.fivexx} 5xx or no answer (limit 0)`, was.fivexx);
   }
   // SCALE-3: retention's own bar is tighter, 800 ms, so it has room under the 1 s.
-  for (const r of rows) if (r.judged && r.route === "GET /reports/retention" && r.p95 >= RETENTION_BAR_MS && r.p95 < 1000) misses.push(`${r.route} p95 ${r.p95} ms (its bar is ${RETENTION_BAR_MS} ms), n=${r.count}`);
+  for (const r of rows) if (r.judged && r.route === "GET /reports/retention" && r.p95 >= RETENTION_BAR_MS && r.p95 < 1000) miss(`p95 ${r.route}`, `${r.route} p95 ${r.p95} ms (its bar is ${RETENTION_BAR_MS} ms), n=${r.count}`, ms(wasRow(r).p95));
   // SPEED-5: the four budgets, in the run above and at each size on its own.
-  for (const r of rows) if (r.judged && BUDGETS[r.route] && r.p95 >= BUDGETS[r.route] && r.p95 < 1000) misses.push(over(r.route, r.p95, BUDGETS[r.route], r.count, ""));
+  for (const r of rows) if (r.judged && BUDGETS[r.route] && r.p95 >= BUDGETS[r.route] && r.p95 < 1000) miss(`p95 ${r.route}`, over(r.route, r.p95, BUDGETS[r.route], r.count, ""), ms(wasRow(r).p95));
   // SPEED-7: a budget over tonight fails when it was over the night before too, or when there is no night before to read.
-  const prev = previousNight(), firstNight = [];
   for (const b of budgets) {
-    const said = [];
-    if (b.p95 >= b.budget) said.push(over(b.route, b.p95, b.budget, b.count, ` at ${b.donors.toLocaleString("en-US")} donors`));
-    if (b.bad) said.push(`${b.route} at ${b.donors.toLocaleString("en-US")} donors was refused or failed ${b.bad} times`);
-    if (!said.length) continue;
-    if (prev && !prev.over.has(budgetKey(b))) firstNight.push(...said);
-    else misses.push(...said.map(s => s + (prev ? " (over the night before too)" : "")));
+    const was = (prev && prev.budgets.get(budgetKey(b))) || {}, at = `at ${b.donors.toLocaleString("en-US")} donors`;
+    if (b.p95 >= b.budget) miss(budgetKey(b), over(b.route, b.p95, b.budget, b.count, ` ${at}`), ms(was.p95), true);
+    if (b.bad) miss(budgetKey(b), `${b.route} ${at} was refused or failed ${b.bad} times`, was.bad, true);
   }
-  if (profile.p95 >= 1500) misses.push(`profile open p95 ${profile.p95} ms, n=${profile.count}`);
-  if (checkoutTimeouts) misses.push(`${checkoutTimeouts} waits for a connection gave up`);
+  if (profile.p95 >= PROFILE_BAR_MS) miss("profile", `profile open p95 ${profile.p95} ms (limit ${PROFILE_BAR_MS} ms), n=${profile.count}`, ms(prev && prev.profile && prev.profile.p95));
+  if (checkoutTimeouts) miss("waits", `${checkoutTimeouts} waits for a connection gave up (limit 0)`, prev && prev.checkoutTimeouts);
   const pass = misses.length === 0;
   const storedCell = r => (r.stored ? `${r.stored} (${Math.round(r.stored / r.count * 100)}%)` : "");
   const lines = [
@@ -395,17 +408,21 @@ function report({ stats, fivexx, slowest, profileOpens, checkoutTimeouts, USERS,
     ...(liveOfStored && liveOfStored.size ? [`Stored reports computed on the request (not from the store): ${[...liveOfStored].map(([k, ms]) => `${k} ${ms.length}, slowest ${Math.round(Math.max(...ms))} ms`).join("; ")}.`] : []),
     ...(loop ? [`Event loop (SPEED-7): delay since boot p50 ${loop.delayMs ? loop.delayMs.p50 : "?"} ms, p95 ${loop.delayMs ? loop.delayMs.p95 : "?"} ms, p99 ${loop.delayMs ? loop.delayMs.p99 : "?"} ms; ` +
       `${loop.stalls} stalls of ${loop.stallMs} ms or more in this run${loop.stalls ? `, the longest ${loop.worstMs} ms; in flight most often: ${loop.inflight.map(r => `${r.route} (${r.n})`).join(", ")}` : ""}.`] : []),
-    ...(firstNight.length ? [`Over budget tonight, under it the night before (${prev.at || "?"}): a warning, and a fail if it is over again tomorrow: ${firstNight.join("; ")}.`] : []),
+    ...(firstNight.length ? [`Over ${forty ? "a limit with forty people" : "budget"} tonight, ${prev.first ? "the first night this run has been read" : `under it the night before (${prev.at || "?"})`}: a warning, and a fail if it is over again tomorrow: ${firstNight.join("; ")}.`] : []),
     ...(budgets.length && !prev ? ["No night before to read (PREVIOUS unset or unreadable), so a budget over tonight fails."] : []),
+    ...(forty && !prev ? ["No night before to read (PREVIOUS unset or unreadable), so a limit passed tonight fails."] : []),
     ...(tooFew.length ? [`Too few to judge (under ${JUDGE_MIN} calls, neither a pass nor a miss): ${tooFew.join("; ")}.`] : []),
+    ...(machine ? [machineLine(machine)] : []),
     pass ? "Every route judged is inside the bar." : `Misses: ${misses.join("; ")}.`,
   ];
   const md = lines.join("\n");
   console.log(md);
   const out = { at: new Date().toISOString(), pass, users: USERS, seconds: Math.round(DURATION / 1000), thinkMs: THINK_MS, rows, profile, checkoutTimeouts, tooFew, judgeMin: JUDGE_MIN,
-    slowest: { route: slowest.route, ms: Math.round(slowest.ms) }, pool, budgets, misses, firstNight, loop };
+    slowest: { route: slowest.route, ms: Math.round(slowest.ms) }, pool, budgets, misses, firstNight, missed, machine, loop };
   if (firstNight.length && process.env.GITHUB_ACTIONS) for (const w of firstNight) console.log(`::warning::${w} (first night over; it fails if over again on the next night)`);
   if (process.env.OUT) fs.writeFileSync(process.env.OUT, JSON.stringify(out, null, 2));
+  // FIX-96: what a red night's issue says, one block per run (the workflow puts the file in the issue as it stands).
+  if (process.env.ISSUE) fs.appendFileSync(process.env.ISSUE, issueLines(out).join("\n") + "\n\n");
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + "\n");
   return out;
 }
@@ -461,17 +478,58 @@ function loopOf(health, from) {
 // (the workflow downloads it); a budget over tonight that was under then is a warning, written in the table and the
 // summary, and the run stays green for it. With no night before to read, a miss fails: a first night cannot be proven.
 const budgetKey = b => `${b.route} @ ${b.donors}`;
-function previousNight() {
-  const f = process.env.PREVIOUS;
-  if (!f) return null;
+function previousNight(forty = false) {
+  const read = f => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+  const night = process.env.PREVIOUS ? read(process.env.PREVIOUS) : null;
+  if (!night || !Array.isArray(night.budgets)) return null;
+  const j = forty ? process.env.PREVIOUS_FORTY && read(process.env.PREVIOUS_FORTY) : night;
+  const map = (rows, key) => new Map((rows || []).map(r => [key(r), r]));
+  // FIX-96: a night before that ran, and had no forty-person run in it, is this check's first night: a warning.
+  if (!j || !Array.isArray(j.rows)) return forty ? { at: night.at, first: true, over: new Set(), rows: new Map(), budgets: new Map() } : { at: night.at, over: overOf(night), rows: new Map(), budgets: map(night.budgets, budgetKey) };
+  return { at: j.at, over: overOf(j), rows: map(j.rows, r => r.route), budgets: map(j.budgets, budgetKey), profile: j.profile, checkoutTimeouts: j.checkoutTimeouts };
+}
+const overOf = j => new Set([...(j.budgets || []).filter(b => b.p95 >= b.budget || b.bad).map(budgetKey), ...(j.missed || [])]);
+
+// FIX-96 · THIS MACHINE TONIGHT. GitHub lends the nightly a different machine each night, and some are slower. One fixed
+// piece of work (a sort in Node, a sum in Postgres; no Steward code and no Steward table in either) is timed before the run
+// and printed beside the usual figure, the middle one of the nights before (up to 14, carried from summary to summary).
+// It explains a night and never excuses one: nothing here is read by a limit.
+async function machineTonight() {
+  const { Client } = require("pg");
+  const db = new Client({ connectionString: DB });
+  await db.connect();
+  const js = [], sql = [];
   try {
-    const j = JSON.parse(fs.readFileSync(f, "utf8"));
-    return Array.isArray(j.budgets) ? { at: j.at, over: new Set(j.budgets.filter(b => b.p95 >= b.budget || b.bad).map(budgetKey)) } : null;
-  } catch { return null; }
+    for (let i = 0; i < 5; i++) {
+      let t0 = performance.now(), n = 1;
+      const a = Array.from({ length: 400000 }, () => (n = (n * 48271) % 2147483647));
+      a.sort((x, y) => x - y);
+      js.push(performance.now() - t0);
+      t0 = performance.now();
+      await db.query("SELECT SUM(hashint8(i)::bigint) FROM generate_series(1, 1000000) i");
+      sql.push(performance.now() - t0);
+    }
+  } finally { await db.end(); }
+  const node = Math.round(pct(js, 50)), postgres = Math.round(pct(sql, 50));
+  let before = [];
+  try { before = JSON.parse(fs.readFileSync(process.env.PREVIOUS, "utf8")).machine.nights || []; } catch { /* no night before */ }
+  return { ms: node + postgres, node, postgres, usual: before.length ? Math.round(pct(before, 50)) : null, nights: [...before, node + postgres].slice(-14) };
+}
+function machineLine(m) {
+  const than = m.usual ? Math.round((m.ms / m.usual - 1) * 100) : null;
+  return `This machine tonight: the fixed piece of work took ${m.ms} ms (Node ${m.node}, Postgres ${m.postgres}). ` +
+    (m.usual ? `Usual: ${m.usual} ms, so it is ${than === 0 ? "as quick as usual" : `${Math.abs(than)}% ${than > 0 ? "slower" : "quicker"} than usual`}.` : "No usual figure yet.") +
+    " No limit moves with it.";
+}
+// The misses as a list a person can read without opening the run.
+function issueLines(out) {
+  const list = (head, rows) => (rows.length ? ["", head, ...rows.map(x => `- ${x}`)] : []);
+  return [`**${out.users} people for ${out.seconds} seconds: ${out.pass ? "inside every limit" : "over"}**`,
+    ...list("Over tonight:", out.misses), ...list("Over for the first night, a warning:", out.firstNight), ...(out.machine ? ["", machineLine(out.machine)] : [])];
 }
 
-module.exports = { BUDGETS, ROOM_SIZES, ORGS, OTHER_REPORTS, JUDGE_MIN, routeOf, report, extras };
+module.exports = { BUDGETS, ROOM_SIZES, ORGS, OTHER_REPORTS, JUDGE_MIN, routeOf, report, issueLines, extras };
 if (require.main === module) {
-  (MODE === "staging" ? stagingBudgets().then(() => process.exit(0)) : MODE === "seed" ? seed() : MODE === "warm" ? (async () => { const { pool } = require("./seed-many"); await warmRooms(pool); await pool.end(); })() : MODE === "run" || MODE === "budgets" ? (MODE === "run" ? run() : budgetsOnly()).then(o => process.exit(o.pass ? 0 : 1)) : Promise.reject(new Error("usage: ten-orgs.js seed|warm|run|budgets|staging")))
+  (MODE === "staging" ? stagingBudgets().then(() => process.exit(0)) : MODE === "seed" ? seed() : MODE === "warm" ? (async () => { const { pool } = require("./seed-many"); await warmRooms(pool); await pool.end(); })() : MODE === "run" || MODE === "forty" || MODE === "budgets" ? (MODE === "budgets" ? budgetsOnly() : run({ forty: MODE === "forty" })).then(o => process.exit(o.pass ? 0 : 1)) : Promise.reject(new Error("usage: ten-orgs.js seed|warm|run|forty|budgets|staging")))
     .catch(e => { console.error(e.stack || e.message); process.exit(1); });
 }

@@ -154,10 +154,10 @@ app.get("/donors/:id/proposals", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" });
   const P = await proposalMod();
   const funds = await orgFundNames(req.user.orgId);
-  const rows = await query(
+  const rows = await require("../core/personHas").read("programs.proposals", req.user.orgId, req.params.id, () => query(
     `SELECT *, to_char(expected_close,'YYYY-MM-DD') AS expected_close_civil FROM opportunities WHERE org_id=? AND donor_id=?
       ORDER BY (proposal_stage = ANY(?::text[])) DESC, expected_close NULLS LAST, created_at DESC`,
-    [req.user.orgId, req.params.id, P.OPEN_STAGE_KEYS]);
+    [req.user.orgId, req.params.id, P.OPEN_STAGE_KEYS]));
   const proposals = await require("./proposalMoves").withMoves(query, req.user.orgId, rows.map(r => proposalRow(r, funds)), P.OPEN_STAGE_KEYS);   // FIX-66 item 4
   const w = P.weightedTotal(proposals);
   res.json({
@@ -602,7 +602,7 @@ async function readPlan(orgId, planId) {
 // GET /donors/:id/plan — the plan on this person, active or the last one.
 app.get("/donors/:id/plan", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" });
-  const [p] = await query(
+  const [p] = await require("../core/personHas").read("programs.journeys", req.user.orgId, req.params.id, () => query(
     `SELECT p.id FROM cultivation_plans p WHERE p.org_id=? AND p.donor_id=?
       ORDER BY (p.status='active') DESC,
                -- JOURNEYS-3: of several, the one whose step holds their thread
@@ -612,7 +612,7 @@ app.get("/donors/:id/plan", requireAuth, wrap(async (req, res) => {
                -- a full order, so two journeys started in one moment never swap on
                -- a reload (Walk A: Nov 7 on the Calendar, Nov 9 here, then flipped)
                (SELECT MIN(s.due_date) FROM cultivation_plan_steps s WHERE s.plan_id=p.id AND s.status IN ('open','pending')) ASC NULLS LAST,
-               p.priority DESC, p.created_at DESC, p.id ASC LIMIT 1`, [req.user.orgId, req.params.id]);
+               p.priority DESC, p.created_at DESC, p.id ASC LIMIT 1`, [req.user.orgId, req.params.id]));
   if (!p) return res.json({ plan: null });
   res.json({ plan: await readPlan(req.user.orgId, p.id) });
 }));

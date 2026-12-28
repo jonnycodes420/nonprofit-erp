@@ -144,7 +144,7 @@ async function untilUp(base, what, log) {
       `/threads?donorId=${id}`, `/insights/donor/${enc(id)}`, `/donors/${enc(id)}/before-meeting`, `/donors/${id}/blocked-mail`,
       `/people/${id}`, `/atlas/notes?place=person&id=${enc(id)}`, `/donors/${id}/plan`, `/donors/${id}/journeys`];
     const BELOW = id => [`/donors/${id}/journey-suggestion`, `/donors/${id}/groups`, `/donors/${id}/proposals`, `/donors/${id}/relationships`,
-      `/donors/${id}/custom-fields`, `/donors/${id}/events`, `/donors/${id}/tasks`, `/donors/${id}/pledges`, "/org", "/fundraising/campaigns"];
+      `/donors/${id}/custom-fields`, `/donors/${id}/events`, `/donors/${id}/tasks`, `/donors/${id}/pledges`, "/journeys/pick"];
     const bundle = (id, paths) => call(big, "GET", `/donors/${enc(id)}/bundle?` + paths.map(x => "p=" + enc(x)).join("&"));
     const t1 = performance.now();
     const top = await bundle(person, TOP(person));

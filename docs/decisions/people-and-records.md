@@ -864,3 +864,17 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
 - Going to the Trash or being merged away is not an edit: the trigger skips that update.
 - `personMatch.js` is the one rule for finding a person by typed words, the Trash included. It needs the org id. A search that
   fails says it failed, never "No matches".
+
+## FIX-96 · A donor's page asks only about what they have (28 Dec 2026)
+
+- **A read on the page may be skipped only on a check that is wider than the read.** The check (`server/core/personHas.js`)
+  names the organization and the person and nothing else: no date, no status, no type. Too wide costs one empty read. Too
+  narrow makes a gift, a pledge or a "do not contact" disappear. A read that finds rows by anything but this person's id
+  (a household, a guest with no donor id) is not skipped unless the check counts those rows too.
+- Each product registers its own check beside its reader (`HAS.register`), so Core never names a product's table. A new kind needs
+  a person with one row of it in `tests/lib/fix96Page.js`, or the suite is red.
+- All the checks are one statement, asked once per request and never kept. If it fails, every read runs.
+- **A fact about the whole organization is kept until something it reads changes, never on a timer** (`server/orgs/orgFacts.js`):
+  the caller names the tables it reads, the change log says whether one has changed, and the log is asked once per open. In
+  TEST_MODE the plan is read, and a table left unnamed is an error. A table outside the change log can't be kept.
+- **Never keep a permission.** Who is asking is read live, once per request (`server/auth/whoAsks.js`).

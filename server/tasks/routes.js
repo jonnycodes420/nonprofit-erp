@@ -837,7 +837,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
     : (isAdmin ? "AND (t.owner_id = ? OR t.owner_id IS NULL)" : "AND t.owner_id = ?");
   const ownerParams = ownerClause ? [userId] : [];
 
-  const rows = await query(
+  const rows = await require("../core/personHas").read("outreach.threads", orgId, donorId, () => query(
     `SELECT t.*, d.name AS donor_name, d.email AS donor_email, d.total_giving, d.gift_count,
             i.type AS touch_type, i.note AS touch_note, i.date AS touch_date, i.logged_by_name AS touch_actor,
             g.amount AS gift_amount, g.date AS gift_date
@@ -848,7 +848,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
       WHERE t.org_id = ? AND t.closed_at IS NULL AND d.deleted_at IS NULL AND d.erased_at IS NULL
         ${donorId ? "AND t.donor_id = ?" : ""} ${ownerClause}${vis.sql}
       ORDER BY t.due_date ASC, t.opened_on ASC`,
-    [...(donorId ? [orgId, donorId, ...ownerParams] : [orgId, ...ownerParams]), ...vis.args]);
+    [...(donorId ? [orgId, donorId, ...ownerParams] : [orgId, ...ownerParams]), ...vis.args]));
 
   // ── BUILD-88a A.2 — ONE COMPOSER, EVERY OPEN ITEM ────────────────────────
   // A follow-up created by the conversation flow is a THREAD; one created by
@@ -893,21 +893,21 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
   let asks = {}, atRisk = new Set(), majorThreshold = 0;
   if (donorIds.length) {
     const ph = donorIds.map(() => "?").join(",");
-    for (const a of await query(
+    for (const a of await require("../core/personHas").read("programs.proposals", orgId, donorIds, () => query(
       `SELECT donor_id, COALESCE(SUM(target_amount),0) AS amt FROM opportunities
         WHERE org_id = ? AND status = 'open' AND donor_id IN (${ph}) GROUP BY donor_id`,
-      [orgId, ...donorIds])) asks[a.donor_id] = parseFloat(a.amt) || 0;
-    for (const r of await query(
+      [orgId, ...donorIds]))) asks[a.donor_id] = parseFloat(a.amt) || 0;
+    for (const r of await require("../core/personHas").read("money.plans", orgId, donorIds, () => query(
       `SELECT DISTINCT donor_id FROM recurring_subscriptions
         WHERE org_id = ? AND donor_id IN (${ph}) AND status IN ('past_due','recovering')`,
-      [orgId, ...donorIds])) atRisk.add(r.donor_id);
+      [orgId, ...donorIds]))) atRisk.add(r.donor_id);
   }
   // THE ORG'S OWN SCALE, never an absolute dollar figure: p90 of lifetime
   // giving among donors who have given at all. A $5,000 ask is the year for
   // one organization and noise for another; ranking on absolute money is how
   // a CRM starts telling a food pantry its work is small.
   // NUMBERS-4: the top tenth by lifetime, one line (shared/numbers/tags.js).
-  const [{ p90 } = {}] = await query(require("../../shared/numbers/tags").TOP_TENTH_SQL, [orgId]);
+  const [{ p90 } = {}] = await require("../orgs/orgFacts").rows(orgId, ["donors"], require("../../shared/numbers/tags").TOP_TENTH_SQL, [orgId]);   // FIX-96: kept until a person changes
   majorThreshold = parseFloat(p90) || 0;
 
   // THREAD-2 · the org's named things (events, campaigns, journeys, groups)
@@ -1085,7 +1085,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
   const figures = threadFigures(shownList);
   const oldestDays = figures.oldest ? figures.oldest.days : 0;
   const oldest = figures.oldest && figures.oldest.days > 0 ? figures.oldest : null;
-  const [{ n: everCount } = { n: 0 }] = await query(`SELECT COUNT(*)::int AS n FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id WHERE t.org_id = ?${vis.sql}`, [orgId, ...vis.args]);
+  const [{ n: everCount } = { n: 0 }] = await require("../orgs/orgFacts").rows(orgId, ["threads", "donors"], `SELECT COUNT(*)::int AS n FROM threads t JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org_id WHERE t.org_id = ?${vis.sql}`, [orgId, ...vis.args]);
   return {
     list: ranked, bands: q.bands, more: q.more,
     stat: { open: shownList.length, steps: list.length, overdue, oldestDays, oldest, snoozed, unowned, shown: ranked.length },

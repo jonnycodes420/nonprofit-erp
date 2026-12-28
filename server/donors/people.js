@@ -53,9 +53,9 @@ let app = routers.r1;
 // writes a score row.
 app.get("/donors/:id/scores", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [d] = await query("SELECT id, name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [req.params.id, orgId]);
-  if (!d) return res.status(404).json({ error: "Not found" });
-  let [row] = await query("SELECT * FROM donor_scores WHERE org_id=? AND donor_id=?", [orgId, d.id]);
+  const d = await require("../core/personHas").live(orgId, req.params.id);
+  if (!d || d.erased_at != null) return res.status(404).json({ error: "Not found" });
+  let row = await require("../core/personHas").scores(orgId, d.id);
   // FRESH-4 item 3: a row the queue is about to rewrite for this person is scored on the fly too
   const pending = row ? await require("./scoresPending").rescorePending(orgId, d.id).catch(() => false) : false;
   if (pending) {

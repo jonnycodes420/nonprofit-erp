@@ -39,3 +39,15 @@ register("touch.logged", async o => (await lines(o,
   `(i.type = ANY(?) OR i.type = 'meeting' OR (i.type = 'note' AND COALESCE(i.metadata->>'conversation', '') = 'true') OR ${TOUCH_LOGGED}) AND NOT ${SYNCED}
    AND COALESCE(i.created_by, '') NOT LIKE 'system:%' AND COALESCE(i.metadata->>'calendar_event_id', '') = ''`, [CONVERSATION_TYPES])).map(i => lineRow(i, { type: i.type })));
 register("mail.synced", async o => (await lines(o, `i.type = 'email' AND ${SYNCED}`, [])).map(i => lineRow(i, { type: "email", inbound: i.direction === "inbound" })));
+
+// FIX-96: what a donor's page asks first: has this person any row here at all (server/core/personHas.js). The organization and
+// the person, nothing narrower, so a row is never missed.
+const HAS = require("./personHas");
+HAS.register("core.links", "donor_relationships", ["donor_id_a", "donor_id_b"]);   // a link counts from either end
+HAS.register("core.credits", "gift_soft_credits", ["donor_id"]);
+HAS.register("core.honored", "gifts", ["tribute_donor_id"]);   // a gift somebody else gave in their honor or memory
+HAS.register("core.matches", "gifts", ["match_employer_id"]);   // a gift they matched
+HAS.register("core.designations", "donor_designations", ["donor_id"]);
+HAS.register("core.materials", "donor_materials", ["donor_id"]);
+HAS.register("core.attachments", "interaction_attachments", ["donor_id"]);
+HAS.register("core.signals", "person_signals", ["person_id"]);

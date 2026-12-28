@@ -125,7 +125,7 @@ async function beforeMeeting(orgId, donorId) {
   };
 }
 app.get("/donors/:id/before-meeting", requireAuth, wrap(async (req, res) => {
-  const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [req.params.id, req.user.orgId]);
+  const d = await require("../core/personHas").live(req.user.orgId, req.params.id);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   const b = await beforeMeeting(req.user.orgId, d.id);
   res.json(b || { meeting: null, brief: null });
@@ -134,12 +134,12 @@ app.get("/donors/:id/before-meeting", requireAuth, wrap(async (req, res) => {
 // EVERYTHING THE PROFILE NEEDS FROM THE CALENDAR AND THE INBOX, in one read.
 app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId, donorId = req.params.id;
-  const [d] = await query(`SELECT id, name FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [donorId, orgId]);
+  const d = await require("../core/personHas").live(orgId, donorId);
   if (!d) return res.status(404).json({ error: "Donor not found" });
   const { today, org: tzOrg } = await meetingTz(orgId);
-  const events = await query(
+  const events = await require("../core/personHas").read("outreach.calendar", orgId, donorId, () => query(
     `SELECT c.*, u.name AS owner_name FROM calendar_events c LEFT JOIN users u ON u.id = c.owner_user_id
-      WHERE c.org_id=? AND ? = ANY(c.person_ids) ORDER BY c.starts_at DESC LIMIT 200`, [orgId, donorId]);
+      WHERE c.org_id=? AND ? = ANY(c.person_ids) ORDER BY c.starts_at DESC LIMIT 200`, [orgId, donorId]));
   const peopleIds = [...new Set(events.flatMap(e => e.person_ids || []))];
   const names = peopleIds.length ? Object.fromEntries((await query(`SELECT id, name FROM donors WHERE org_id=? AND id = ANY(?)`, [orgId, peopleIds])).map(r => [r.id, r.name])) : {};
   const now = Date.now();
@@ -227,7 +227,7 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
   const boxOf = new Map(boxRows.map(b => [b.user_id + "|" + b.provider, b]));
   // FIX-25: a demo org's emails were seeded, never sent, so there is no
   // message in any mailbox to open. It says so instead of linking to an inbox.
-  const [orgRow] = await query(`SELECT org_kind FROM orgs WHERE id=?`, [orgId]);
+  const [orgRow] = await require("../orgs/orgFacts").rows(orgId, ["orgs"], `SELECT org_kind FROM orgs WHERE id=?`, [orgId]);
   const demoOrg = require("../orgs/orgKind").isDemoOrg(orgRow);
   const mailFileOf = (m, meta) => {
     const n = Number(meta.attachments) || 0;
@@ -253,15 +253,15 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
     threads.set(k, t);
   }
 
-  const [thread] = await query(
-    `SELECT id, next_step_label, due_date FROM threads WHERE org_id=? AND donor_id=? AND closed_at IS NULL LIMIT 1`, [orgId, donorId]);
+  const [thread] = await require("../core/personHas").read("outreach.threads", orgId, donorId, () => query(
+    `SELECT id, next_step_label, due_date FROM threads WHERE org_id=? AND donor_id=? AND closed_at IS NULL LIMIT 1`, [orgId, donorId]));
   // WIRE-1: AN EMPLOYER SEES THE GIFTS IT MATCHED. The employee's gift names
   // the employer (gifts.match_employer_id); on the employer's record each one
   // is a timeline line labelled as matched, opening the employee.
-  const matchedGifts = await query(
+  const matchedGifts = await require("../core/personHas").read("core.matches", orgId, donorId, () => query(
     `SELECT g.id, g.amount::float AS amount, LEFT(g.date::text,10) AS date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, g.match_pledge_id
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
-      WHERE g.org_id=? AND g.match_employer_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [orgId, donorId]).catch(() => []);
+      WHERE g.org_id=? AND g.match_employer_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [orgId, donorId])).catch(() => []);
   res.json({
     today, upcoming, past, meetings, nextMeeting, brief, rhythm, thisYear, matchedGifts, signals,
     emailThreads: [...threads.values()],

@@ -25,6 +25,7 @@ const SEND_GATE = require("../server/mail/sendGate");
 const SENDS_OFF = require("../server/outreach/sendsOff");   // SENDS-1: one master switch
 const GOING = require("../server/mail/goingOut");
 const ORG_TIME = require("../shared/numbers/orgTime");
+const FACTS = require("../server/orgs/orgFacts");   // FIX-96: read when the setting changes, not on every donor opened
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = { r0: express.Router() };
@@ -52,11 +53,11 @@ async function isAdmin(req) {
 // now: it is said only while email is actually going out (the org's switch on
 // AND at least one type on), and it names who turned it on and when.
 async function orgMail(orgId, onCount = null) {
-  const [o] = await query(`SELECT emails_enabled, donor_mail_set_at, donor_mail_set_by_name, onboarded_at, org_kind, is_demo_org FROM orgs WHERE id = ?`, [orgId]);
+  const [o] = await FACTS.rows(orgId, ["orgs"], `SELECT emails_enabled, donor_mail_set_at, donor_mail_set_by_name, onboarded_at, org_kind, is_demo_org FROM orgs WHERE id = ?`, [orgId]);
   // SENDS-1: the master is the org's Donor mail as the sweeps read it (onboarding and demo included).
   const on = !!o && o.emails_enabled === true && (await SENDS_OFF.master(orgId, o)).on;
-  const n = onCount == null ? (await query(`SELECT COUNT(*)::int AS n FROM org_mail_types WHERE org_id = ? AND is_on = TRUE`, [orgId]))[0].n : onCount;
-  return { on, setAt: o ? o.donor_mail_set_at : null, sentence: mailOnSentence(o, on, n, await lastEmailChange(orgId)) };
+  const n = onCount == null ? (await FACTS.rows(orgId, ["org_mail_types"], `SELECT COUNT(*)::int AS n FROM org_mail_types WHERE org_id = ? AND is_on = TRUE`, [orgId]))[0].n : onCount;
+  return { on, setAt: o ? o.donor_mail_set_at : null, sentence: mailOnSentence(o, on, n, on && n > 0 ? await lastEmailChange(orgId) : null) };
 }
 // POLISH-9 (W-1107-Fundraising-20): the banner said "Jonathan turned email on
 // Nov 3" (a stored string) while the switch said "Mike Henderson, Nov 6". It
@@ -84,12 +85,12 @@ function mailOnSentence(o, on, onCount, last) {
 // Every type as the page shows it. One read of each table for the org.
 typesForImpl = typesFor;   // COMMS-4: the same read for Communications (server/outreach/made.js)
 async function typesFor(orgId) {
-  const rows = await query(`SELECT type_key, is_on, audience, set_at, set_by_name FROM org_mail_types WHERE org_id = ?`, [orgId]);
+  const rows = await FACTS.rows(orgId, ["org_mail_types"], `SELECT type_key, is_on, audience, set_at, set_by_name FROM org_mail_types WHERE org_id = ?`, [orgId]);
   const by = new Map(rows.map(r => [r.type_key, r]));
   // ARCH-1: "this month" is the org's month, from its first midnight.
   const tz = await orgTz(orgId);   // ORG_TZ_SEAM_OK
   const mo = ORG_TIME.orgPeriodBounds(tz, "month", 0);
-  const last = new Map((await query(
+  const last = new Map((await FACTS.rows(orgId, ["auto_mail_sent"],
     `SELECT type_key, MAX(sent_at) AS last_at,
             COUNT(*) FILTER (WHERE ${ORG_TIME.orgDayWindowSql("sent_at", "?", "?", null)})::int AS month_n
        FROM auto_mail_sent WHERE org_id = ? GROUP BY type_key`, [mo.start, tz.timezone, orgId])).map(r => [r.type_key, r]));
@@ -376,7 +377,7 @@ app.post("/donors/:id/auto-email", requireAuth, checkWriteAccess, wrap(async (re
 // The profile's line and held mail.
 app.get("/donors/:id/blocked-mail", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [d] = await query(`SELECT auto_email, auto_email_never, auto_email_by_name, auto_email_at FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [req.params.id, orgId]);
+  const d = await require("../server/core/personHas").live(orgId, req.params.id);
   if (!d) return res.status(404).json({ error: "not_found" });
   const mode = TYPES.modeOf(d);
   const mail = await orgMail(orgId);
@@ -387,10 +388,10 @@ app.get("/donors/:id/blocked-mail", requireAuth, wrap(async (req, res) => {
   const line = `Automatic emails: ${MODE_WORDS[mode].toLowerCase()}`
     + (mode === "never" ? " · this person gets none" : list.length ? ` · ${joined} ${list.length === 1 ? "is" : "are"} on` : " · none are on")
     + (list.length && !mail.on ? ` (${TYPES.WAITING.toLowerCase()})` : "");
-  const rows = await query(
+  const rows = await require("../server/core/personHas").read("outreach.heldMail", orgId, req.params.id, () => query(
     `SELECT id, kind, what, subject, created_at, sent_at, sent_by_name, held_reason, type_key FROM mail_blocked
       WHERE org_id = ? AND donor_id = ? AND (sent_at IS NULL OR sent_at > NOW() - INTERVAL '30 days')
-      ORDER BY created_at DESC LIMIT 50`, [orgId, req.params.id]);
+      ORDER BY created_at DESC LIMIT 50`, [orgId, req.params.id]));
   res.json({ mode, modeWords: MODE_WORDS[mode], line, autoEmail: mode === "always", by: d.auto_email_by_name || null, at: d.auto_email_at || null,
     blocked: rows.map(r => ({ id: r.id, kind: r.kind, what: r.what, subject: r.subject,
       at: r.created_at, sentAt: r.sent_at, sentBy: r.sent_by_name,

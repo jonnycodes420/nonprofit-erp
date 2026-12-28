@@ -1482,7 +1482,7 @@ app.get("/atlas/notes", requireAuth, wrap(async (req, res) => {
   else if (place === "communications") { where += " AND place='communications'"; }
   else if (place === "home") { where += " AND waits=true AND state='waiting'"; }
   else { where += " AND place=?"; params.push(place); if (pid) { where += " AND place_id=?"; params.push(pid); } }
-  const rows = await query(`SELECT * FROM atlas_actions WHERE ${where} AND (seen_at IS NULL OR (waits=true AND state='waiting')) ORDER BY created_at DESC LIMIT 20`, params);
+  const rows = await require("../server/core/personHas").read("atlas.actions", orgId, place === "person" ? pid : null, () => query(`SELECT * FROM atlas_actions WHERE ${where} AND (seen_at IS NULL OR (waits=true AND state='waiting')) ORDER BY created_at DESC LIMIT 20`, params));
   const settled = await settledElsewhere(orgId, rows);
   const shown = rows.map(r => asSettled(r, settled.get(r.id)))
     // Home lists only what waits; a page keeps a settled line it has not shown yet.

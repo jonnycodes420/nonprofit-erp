@@ -10,8 +10,8 @@ const D = require("./insightsData");
 
 // { preparing, result, move, after, unit } for `donorId` as of `asOf` (YYYY-MM-DD). `opts` go to insightsFor.
 async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
-  const [d] = await query("SELECT id, deceased, do_not_contact FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL", [donorId, orgId]);   // SAFE-7: an erased person has no next move
-  if (!d) return { missing: true };
+  const d = await require("../core/personHas").live(orgId, donorId);   // SAFE-7: an erased person has no next move
+  if (!d || d.erased_at != null) return { missing: true };
   const got = opts.result ? { result: require("./peopleParts").fromWhole(opts.result, [d.id]) } : await D.insightsForPeople(orgId, asOf, [d.id], opts);   // LOAD-2: this person's part, not the org's answer
   // ATLAS-13 item 3: the rail's Next step doesn't wait on Insights, so the brief doesn't either.
   if (got.preparing) return { preparing: true, got, deceased: d.deceased === true, ...(opts.withStep ? { step: await railStep(orgId, d.id) } : {}) };

@@ -84,13 +84,25 @@ const PROFILE_READS = [
   "/donors/:id/soft-credit", "/donors/:id/moves", "/donors/:id/opportunities", "/donors/:id/move-suggestions",
   "/donors/:id/designations", "/donors/:id/receipts", "/donors/:id/planned-gifts", "/donors/:id/pledges",
   "/donors/:id/materials",   // STALE-2: the Files tab counts uploads from the start, inside the bundle
-  "/mailbox", "/sequences", "/org", "/journeys", "/fundraising/campaigns", "/custom-fields?entity=gift",
+  "/mailbox", "/journeys/pick", "/custom-fields?entity=gift",
+  "/sequences", "/org", "/journeys", "/fundraising/campaigns",   // FIX-96: a page opened before this build still asks for these
 ];
 
 function mount(ctx) {
 const { requireAuth, testMode, wrap } = ctx;
-const { query } = require("../db");   // REDTEAM-1: the profile bundle checks the person is this org's
 const app = routers.r0;
+
+// FIX-96: from here on this request is one donor's page. It asks only about what they have (personHas.js), and reads what is
+// true of the whole organization when that changes (orgFacts.js). Answers their row, or null for somebody who is not this
+// organization's (REDTEAM-1: that is a 404 for the whole page). A suite turns both off to compare with the plain reads.
+function donorPage(req, id) {
+  const HAS = require("../server/core/personHas");
+  if (!(testMode() && req.get("x-steward-plain-reads") === "1")) {
+    HAS.open(req.user.orgId, id);
+    require("../server/orgs/orgFacts").open(req.user.orgId);
+  }
+  return HAS.row(req.user.orgId, id);
+}
 
 // Each named read, answered by its own route inside this process as the person
 // asking, at most LANES at once. The answer is one JSON object keyed by path:
@@ -170,13 +182,12 @@ app.get("/donors/:id/bundle", requireAuth, wrap(async (req, res) => {
   const refused = paths.filter(p => !allowed.has(p));
   if (refused.length) return res.status(400).json({ error: "not_a_profile_read", message: "That read is not part of this profile.", paths: refused });
   // REDTEAM-1: another org's person is a 404 for the whole bundle, not a 200 of refusals.
-  const [mine] = await query(`SELECT 1 FROM donors WHERE id=? AND org_id=?`, [id, req.user.orgId]);
-  if (!mine) return res.status(404).json({ error: "Not found" });
+  if (!(await donorPage(req, id))) return res.status(404).json({ error: "Not found" });
   await answer(req, res, paths);
 }));
 
 // PROFILE-SPEED-1: the profile's first screen in one request (server/donors/profileBundle.js).
-require("../server/donors/profileBundle").mount({ app, requireAuth, wrap, answer, query });
+require("../server/donors/profileBundle").mount({ app, requireAuth, wrap, answer, donorPage });
 // PROFILE-SPEED-1, TEST_MODE only: the most connections any one request held,
 // and the most of the main pool in use, since the last reset (requestLimits
 // counters), so a suite can hold a window of its own to the cap. A 404 elsewhere.

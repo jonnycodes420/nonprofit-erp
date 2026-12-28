@@ -1039,6 +1039,7 @@ function displayNameCase(raw) {
 // columns are nullable) and passes.
 async function orgOwns(table, id, orgId) {
   if (id === undefined || id === null || id === "") return true;
+  if (table === "donors" && require("../core/personHas").isPage(orgId, id)) return !!(await require("../core/personHas").row(orgId, id));   // FIX-96: their own page has the row
   const rows = await query(`SELECT 1 FROM ${table} WHERE id = ? AND org_id = ?`, [id, orgId]);
   return rows.length > 0;
 }

@@ -82,26 +82,26 @@ async function settleTribute(orgId, giftId, body, written) {
 
 // The honoree's own profile: gifts given in their honor or memory, by someone else.
 async function honoredBy(orgId, donorId) {
-  return query(
+  return require("../core/personHas").read("core.honored", orgId, donorId, () => query(
     `SELECT g.id, ROUND(g.amount * 100)::int AS amount_cents, LEFT(g.date, 10) AS date, g.tribute_type, d.id AS giver_id, d.name AS giver_name, g.anonymous
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
       WHERE g.org_id = ? AND g.tribute_donor_id = ? AND g.donor_id <> ? AND g.tribute_type IS NOT NULL
         AND ${require("../../shared/numbers/giftCount").KEPT("g")}
-      ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 50`, [orgId, donorId, donorId]);
+      ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 50`, [orgId, donorId, donorId]));
 }
 
 // FIX-87 item 6: gifts other people gave that are soft-credited to this person, each its own line on their timeline.
 // Recognition, never their giving: the line carries the credited amount and nothing adds it to a total.
 async function creditedTo(orgId, donorId) {
   const GP = require("../../shared/numbers/giftPerson");
-  return query(
+  return require("../core/personHas").read("core.credits", orgId, donorId, () => query(
     `SELECT sc.id, g.id AS gift_id, ROUND(sc.amount * 100)::int AS amount_cents, ROUND(g.amount * 100)::int AS gift_cents, LEFT(g.date, 10) AS date,
             ${GP.PERSON_ID("d")} AS giver_id, ${GP.PERSON_NAME("d")} AS giver_name, g.anonymous, true AS credit
        FROM gift_soft_credits sc JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE sc.org_id = ? AND sc.donor_id = ? AND g.donor_id <> ? AND (d.deleted_at IS NULL OR d.erased_at IS NOT NULL)
         AND ${require("../../shared/numbers/giftCount").KEPT("g")}
-      ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 50`, [orgId, donorId, donorId]);
+      ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 50`, [orgId, donorId, donorId]));
 }
 
 module.exports = { snapshot, changedWords, recordEdit, settleTribute, honoredBy, creditedTo };
