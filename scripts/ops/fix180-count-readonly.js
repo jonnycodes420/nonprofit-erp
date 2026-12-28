@@ -12,9 +12,11 @@ if (!url) { console.error("DATABASE_URL is required."); process.exit(2); }
 const pool = new Pool({ connectionString: url, max: 1, ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false } });
 
 const plain = x => `regexp_replace(replace(lower(coalesce(${x}, '')), '.', ''), '[_\\s-]+', ' ', 'g')`;
-const IRA = "(\\m(qcd|ira|rmd)\\M|\\mqualified charitable dist|\\mretirement dist)", DAF = "(\\mdafs?\\M|\\mdonor advis(ed|or)\\M)";
-const METHOD = plain("g.payment_method"), FILED = plain("substring(g.notes from 'Method in your file: ([^.\\n]+)')");
-const KIND = `CASE WHEN g.external_id LIKE 'benevity:%' THEN 'work' WHEN g.external_id LIKE 'grant:%' THEN 'daf'
+const IRA = "(\\m(qcd|ira|rmd)s?\\M|\\mqualified charitable dist|\\mretirement dist|\\mindividual retirement\\M)", DAF = "(\\m(dafs?|dafpay)\\M|\\mdonor advis(ed|or)\\M)";
+const METHOD = plain("g.payment_method"), FILED = plain("substring(g.notes from '(?:^|\\. |\\n)Method in your file: (.+?)(?:\\. |\\n|$)')");
+// its own id, and any more it is known by since somebody answered "Same gift"
+const KEYS = `(to_json(coalesce(g.external_id, ''))::text || coalesce(g.also_external_ids::text, ''))`;
+const KIND = `CASE WHEN ${KEYS} ~ '"(file:)?benevity:' THEN 'work' WHEN ${KEYS} ~ '"(file:)?grant:' THEN 'daf'
   WHEN lower(trim(g.type)) = 'daf' THEN 'daf' WHEN lower(trim(g.type)) IN ('ira', 'qcd') THEN 'ira'
   WHEN ${METHOD} ~ '${IRA}' THEN 'ira' WHEN ${METHOD} ~ '${DAF}' THEN 'daf' WHEN ${FILED} ~ '${IRA}' THEN 'ira' WHEN ${FILED} ~ '${DAF}' THEN 'daf'
   WHEN ${plain("g.notes")} ~ '(${IRA}|${DAF})' OR lower(trim(g.type)) = 'payroll' OR ${METHOD} ~ '(fidelity|schwab|vanguard) charitable|payroll|benevity' THEN 'unclear' END`;

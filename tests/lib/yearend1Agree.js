@@ -36,9 +36,9 @@ async function yearend1Agree({ orgId, get, q, agree, diffs, skip }) {
     if (!twins) agree(`statements: ${w.name}, given in ${r.year}`, [["the gift rows", Number(w.c)], ["their statement's lines", mine.reduce((n, l) => n + cents(l.amount), 0)]], money);
     agree(`statements: ${p.name}, the statement's own total`, [["its lines", p.lines.reduce((n, l) => n + cents(l.amount), 0)], ["its total", p.givenCents]], money);
     agree(`statements: ${p.name}, the deductible total`, [["its lines", p.lines.reduce((n, l) => n + cents(l.deductibleAmount), 0)], ["its total", p.deductibleCents]], money);
-    // FIX-180: the refund of an earlier year's IRA, fund or workplace gift lowers what was given and nothing deductible, because that gift
-    // never was. So the most that can be deductible is what was given before those refunds.
-    const cap = p.givenCents - Math.min(0, p.lines.reduce((n, l) => n + (l.elsewhere ? cents(l.amount) : 0), 0));
+    // FIX-180: an IRA's, a fund's or a workplace program's gift is never deductible here, so the most that can be is what was given less all
+    // of those, after their refunds. (Net below zero, an earlier year's gift sent back this year, it lowers what was given and nothing deductible.)
+    const cap = p.givenCents - p.lines.reduce((n, l) => n + (l.elsewhere ? cents(l.amount) : 0), 0);
     if (p.deductibleCents > cap || p.deductibleCents < 0) diffs.push(`statements: ${p.name}: deductible ${money(p.deductibleCents)} of ${money(p.givenCents)} given`);
   }
   await taxReceiptsAgree({ orgId, get, q, agree, diffs, money, year: r.year });

@@ -3,7 +3,7 @@
 Read this when you touch file import (CSV, xlsx, workbooks), shape detection, the column mapper, money or date parsing, dedupe on import, exclusions, or export files.
 
 ## Rules
-- **The importer's own words decide what a donor is told about tax (FIX-180).** The keys `benevity:` and `grant:`, the type `daf` or
+- **The importer's own words decide what a donor is told about tax (FIX-180).** The keys `benevity:` and `grant:` (also as `file:benevity:`, on a typed gift answered "Same gift"), the type `daf` or
   `ira`, and the note "Method in your file: ..." are read by `shared/numbers/deductibleElsewhere.js`. Change one there too.
 - **A date Steward can't read is set aside by name (FIX-89),** even when it is the file's only date; a blank stays undated. A
   second date column that isn't used is said on the check page.

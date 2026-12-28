@@ -56,8 +56,10 @@ async function clear() {
   let RULE = {};
   try { RULE = require("../shared/numbers/deductibleElsewhere"); } catch { /* red on main */ }
   const D = require("../shared/numbers/deductible");
-  const way = g => { try { return RULE.deductibleElsewhere({ type: "cash", payment_method: null, notes: null, external_id: null, ...g }); } catch (e) { return e.message; } };
-  const WAYS = [["a method QCD", { payment_method: "QCD" }, "ira"], ["IRA QCD", { payment_method: "IRA QCD" }, "ira"], ["an RMD", { payment_method: "RMD" }, "ira"],
+  const way = g => { try { return RULE.deductibleElsewhere({ type: "cash", payment_method: null, notes: null, external_id: null, also_external_ids: null, ...g }); } catch (e) { return e.message; } };
+  const WAYS = [["a method QCD", { payment_method: "QCD" }, "ira"], ["QCDs", { payment_method: "QCDs" }, "ira"], ["an account named in full", { payment_method: "Individual Retirement Account" }, "ira"], ["DAFpay", { payment_method: "DAFpay" }, "daf"],
+    ["the file's own Q.C.D.", { payment_method: "Other", notes: "Method in your file: Q.C.D." }, "ira"], ["typed, then matched to a workplace report", { payment_method: "Check", also_external_ids: ["file:benevity:TX1"] }, "work"], ["typed, then matched to a fund's list", { payment_method: "Check", external_id: "ch_1", also_external_ids: ["ch_2", "file:grant:made-up-fund:77"] }, "daf"], ["matched to a card payment", { payment_method: "Check", also_external_ids: ["file:ch_9"] }, null],
+    ["IRA QCD", { payment_method: "IRA QCD" }, "ira"], ["an RMD", { payment_method: "RMD" }, "ira"],
     ["Steward's own word", { payment_method: "Qualified charitable distribution" }, "ira"], ["a retirement distribution", { payment_method: "Retirement Dist" }, "ira"],
     ["DAF", { payment_method: "DAF" }, "daf"], ["donor advised, no hyphen", { payment_method: "Donor Advised Fund" }, "daf"], ["the type daf", { type: "DAF" }, "daf"], ["the type qcd", { type: "qcd" }, "ira"],
     ["the file's own method", { payment_method: "Other", notes: "Spring. Method in your file: QCD - Fidelity. Thanked" }, "ira"],
@@ -65,8 +67,8 @@ async function clear() {
     ["a check in memory of Ira Stone", { payment_method: "Check", notes: "In memory of Ira Stone Sr", gift_type: "ira" }, null], ["a word that only holds the letters", { payment_method: "Miranda Transfer" }, null],
     ["payroll, which nobody can tell", { payment_method: "Payroll" }, null], ["an ordinary card", { payment_method: "Card" }, null]];
   for (const [what, g, want] of WAYS) ok(`§1 ${what}: ${want || "ours to state"}`, way(g) === want, way(g));
-  for (const col of ["type", "payment_method", "notes", "external_id"]) {
-    const g = { amount: 10, type: "cash", payment_method: "Check", notes: null, external_id: null }; delete g[col];
+  for (const col of ["type", "payment_method", "notes", "external_id", "also_external_ids"]) {
+    const g = { amount: 10, type: "cash", payment_method: "Check", notes: null, external_id: null, also_external_ids: null }; delete g[col];
     let threw = null; try { D.giftDeductibleCents(g); } catch (e) { threw = e.message; }
     ok(`§1 a row read without ${col} is refused, not called deductible`, !!threw && threw.includes(col), threw);
   }
@@ -88,7 +90,14 @@ async function clear() {
   await bringIn("gifts.csv", ["Name,Email,Address,City,State,Zip,Amount,Date,Payment Method,Notes",
     row("Ada", "5,000.00", `${Y}-05-01`, "QCD"), row("Bo", "5,000.00", `${Y}-05-01`, "QCD"), row("Bo", "100.00", `${Y}-06-01`, "Check"), row("Cy", "2,000.00", `${Y}-05-01`, "DAF"),
     row("Di", "3,000.00", `${Y}-05-01`, "IRA QCD"), row("Stone", "250.00", `${Y}-05-01`, "Check", "In memory of Ira Stone Sr"), row("Pat", "80.00", `${Y}-05-01`, "Check")].join("\n") + "\n");
+  // Typed by hand first: the report brings the same gift, Steward asks, and Dana answers "Same gift".
+  await q(`INSERT INTO donors (id,org_id,name,email,stage,created_by,created_by_name) VALUES ('d_f180_ott',$1,'Ottilie Brandreth','ottilie.brandreth@example.test','active','system:test','test')`, [ORG]);
+  const byHand = await api("POST", "/donors/d_f180_ott/gifts", tok, { amount: "50", date: "2026-08-03", paymentMethod: "Check", type: "cash" });
   await bringIn("workplace.csv", require("fs").readFileSync(require("path").join(__dirname, "fixtures/import/reports/workplace-giving.csv"), "utf8"));
+  const asked = (((await api("GET", "/giving-sources/duplicates", tok)).body || {}).questions || []).filter(x => x.donorId === "d_f180_ott");
+  const answered = asked[0] ? await api("POST", `/giving-sources/duplicates/${asked[0].id}/same-gift`, tok, {}) : {};
+  const [kept] = await q(`SELECT external_id, also_external_ids FROM gifts WHERE org_id=$1 AND donor_id='d_f180_ott' AND also_external_ids IS NOT NULL`, [ORG]);
+  ok("§2 fixture: the typed $50 is the report's gift now, and keeps the report's key beside its own", asked.length === 1 && answered.status === 200 && kept && !kept.external_id && /^file:benevity:/.test(kept.also_external_ids[0]), { typed: byHand.status, asked: asked.length, answered: answered.body, kept });
   const hand = async (id, name, x = {}) => q(`INSERT INTO donors (id,org_id,name,email,stage,address,city,state,zip,household_id,created_by,created_by_name) VALUES ($1,$2,$3,$4,'active','9 Oar St','Rockport','MA','01966',$5,'system:test','test')`,
     [id, ORG, name, `${id}@f180.test`, x.hh || null]);
   const gift = (id, donor, amount, date, method, x = {}) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,quid_pro_quo_value,quid_pro_quo_desc,deductible_amount,refund_of,created_by,created_by_name)
@@ -108,7 +117,7 @@ async function clear() {
 
   const people = Object.fromEntries((await q(`SELECT id, name FROM donors WHERE org_id=$1`, [ORG])).map(d => [d.name, d.id]));
   const work = await q(`SELECT g.id, g.donor_id, d.name, g.amount::text AS amount, g.external_id, left(g.date::text,4) AS y FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND g.external_id LIKE 'benevity:%' AND g.amount > 0`, [ORG]);
-  const giver = work.find(g => !/:match$/.test(g.external_id) && !/anonymous/i.test(g.name)), match = work.find(g => /:match$/.test(g.external_id));
+  const giver = work.find(g => !/:match$/.test(g.external_id) && g.donor_id !== "d_f180_ott" && !/anonymous/i.test(g.name)), match = work.find(g => /:match$/.test(g.external_id));
   ok("§2 fixture: the workplace report is on file, a person's gift and the company's match", !!giver && !!match, work.length);
 
   // ── §2 and §3 every paper, to the cent ───────────────────────────────────
@@ -140,6 +149,7 @@ async function clear() {
   const seen = {};
   for (const [name, want] of Object.entries(WANT)) seen[name] = await check(name, name === "The Vane Household" ? "d_f180_vi" : people[name], want);
   if (giver) { const own = work.filter(g => g.donor_id === giver.donor_id && g.y === giver.y).reduce((s, g) => s + c(g.amount), 0); await check("a workplace gift", giver.donor_id, [own, 0, "work", own], Number(giver.y)); }
+  await check("typed by hand, then matched to the report", "d_f180_ott", [10000, 0, "work", 10000], 2026);
   if (match) { const own = work.filter(g => g.donor_id === match.donor_id && g.y === match.y).reduce((s, g) => s + c(g.amount), 0); await check("the company's match", match.donor_id, [own, 0, "work", own], Number(match.y)); }
 
   for (const [name, given] of [["Stone Fixture", 25000], ["Pat Fixture", 8000]]) {
@@ -153,7 +163,7 @@ async function clear() {
   ok("§3 a seat with nothing else: the words are the ones it always had", seat.html.includes("$100.00 of it is tax-deductible: the rest is the value of goods or services you received, shown beside each gift.")
     && seat.pdf.includes("The difference is the value of goods or services you received, shown beside each gift."), seat.html.slice(0, 400));
   const lou = seen["Lou Mixed"], GOODS = "The value of goods or services you received is not deductible and is shown beside each gift.";
-  ok("§3 a gala seat beside an IRA gift: $190.00 of dinner once, and the goods sentence in the email and on the paper", lou.html.includes(GOODS) && lou.pdf.includes(GOODS) && lou.pdf.split("$190.00").length === 2 && !/worth \$700\.00/.test(lou.pdf), lou.pdf.slice(300, 1500));
+  ok("§3 a gala seat beside an IRA gift: $190.00 of dinner once, and the goods sentence in the email and on the paper, each in its own words", lou.html.includes(GOODS) && lou.pdf.includes(`${ASK} The value of goods or services you received is not counted either, and is shown beside each gift.`) && lou.pdf.split("$190.00").length === 2 && !/worth \$700\.00/.test(lou.pdf), lou.pdf.slice(300, 1500));
   ok("§3 the IRA gift that bought a dinner says what was received", seen["Jo Dinner"].pdf.includes("a dinner worth $190.00") && !seen["Jo Dinner"].html.includes(GOODS), seen["Jo Dinner"].pdf.slice(300, 1300));
   ok("§3 the refund under an IRA gift is $0 of deductible, never below", (seen["Kay Refund"].p.lines || []).map(l => c(l.deductibleAmount)).join() === "0,0", seen["Kay Refund"].p.lines);
   ok("§3 a gift marked $0 deductible by hand is not goods received", !/goods or services worth/.test(seen["Moe Zeroed"].pdf) && seen["Moe Zeroed"].pdf.includes("No goods or services were provided in exchange for these contributions."), seen["Moe Zeroed"].pdf.slice(300, 1300));

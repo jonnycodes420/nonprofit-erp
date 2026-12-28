@@ -6,8 +6,9 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
 - **Steward claims a deduction only when the tax receipt is this organization's to give (FIX-180).** A gift straight from an IRA,
   from a donor-advised fund or through a workplace giving program stays on every paper at the amount given and counts $0
   deductible, even with an amount stored on it. `shared/numbers/deductibleElsewhere.js` is the one place that says which gifts
-  those are, and the words. It reads `type`, `payment_method`, `notes` and `external_id`, and **throws when a row was read
-  without one of them**, so a new query that feeds `deductible.js` selects all four. It never reads `gift_type` (that holds a
+  those are, and the words. It reads `type`, `payment_method`, `notes`, `external_id` and
+  `also_external_ids` (a typed gift somebody answered "Same gift" for keeps the report's key there), and **throws when a row was read
+  without one of them**, so a new query that feeds `deductible.js` selects all five. It never reads `gift_type` (that holds a
   person named Ira), nor what somebody wrote in the notes. Two traps: never return or store $0 as the way to say "not ours",
   because what is left over then prints as "goods or services worth $5,000"; and `shared/ackLetter.js` has no sum of its own, it
   throws when a gift arrives without `deductibleCents`. A stored line says `elsewhere`; a paper without it draws the words it

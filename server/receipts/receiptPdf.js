@@ -204,7 +204,7 @@ function statementBody(doc, snapshot, y, { PW, room, para }) {
   if (money) total("Total tax-deductible contributions", snapshot.totalDeductible, 13);
   y += 2;
   const other = ELSEWHERE.onPaper(snapshot);
-  if (other) { const words = [other.why, other.goods].filter(Boolean).join(" "); if (words) y = para(words, y, { color: INK3, after: 8 }); }
+  if (other) { const words = [other.why, other.goodsPaper].filter(Boolean).join(" "); if (words) y = para(words, y, { color: INK3, after: 8 }); }
   else if (differ) y = para("The difference is the value of goods or services you received, shown beside each gift.", y, { color: INK3, after: 8 });
   if (property) y = para(`${money ? "The totals are your gifts of money. " : ""}${snapshot.noValueSentence}`, y, { after: 8 });
   y = para(goodsSentence(items), y, { after: 16 });

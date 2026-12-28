@@ -53,7 +53,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
     const org = await ackOrg(orgId);
     const rows = await query(
       `SELECT g.id, g.donor_id, g.amount, g.date, g.tribute_type, g.tribute_name, f.name AS fund, g.quid_pro_quo_value, g.deductible_amount,
-              g.type, g.payment_method, g.notes, g.external_id,
+              g.type, g.payment_method, g.notes, g.external_id, g.also_external_ids,
               ev.name AS event_name, cp.name AS campaign_name,
               d.name, d.kind, d.salutation, d.address, d.address2, d.city, d.state, d.zip, d.country, d.deceased, d.do_not_contact
          FROM gifts g JOIN donors d ON d.erased_at IS NULL AND d.id = g.donor_id AND d.org_id = g.org_id
