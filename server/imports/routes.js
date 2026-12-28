@@ -1308,8 +1308,19 @@ function importUndoWindow(r, tz) {
 // LIVE-1 — every journey an import's gift started: its open step's thread is
 // closed as handled outside, then the plan and its steps are deleted, so a
 // re-import of the same file starts them afresh.
-async function stopImportJourneys(orgId, importId, who) {
-  const plans = await query(`SELECT id FROM cultivation_plans WHERE org_id=? AND started_import_id=?`, [orgId, importId]);
+// `gone`: people the undo has just moved to the trash. A reminder on a date the
+// file brought can start again between the first stop and that move (FIX-116),
+// so theirs are stopped once more, each in that person's turn: a start already
+// under way finishes first, and nobody in the trash can be started after it.
+async function stopImportJourneys(orgId, importId, who, { gone = null } = {}) {
+  if (gone && !gone.length) return 0;
+  const plans = await query(`SELECT id, donor_id FROM cultivation_plans WHERE org_id=? AND started_import_id=?${gone ? " AND donor_id = ANY(?)" : ""}`, [orgId, importId, ...(gone ? [gone] : [])]);
+  if (!gone) return stopPlans(orgId, plans);
+  const { withPersonLock } = require("../shared/personLock");
+  for (const d of new Set(plans.map(p => p.donor_id))) await withPersonLock("journey", orgId, d, () => stopPlans(orgId, plans.filter(p => p.donor_id === d)));
+  return plans.length;
+}
+async function stopPlans(orgId, plans) {
   if (!plans.length) return 0;
   const ids = plans.map(p => p.id);
   const steps = await query(`SELECT thread_id FROM cultivation_plan_steps WHERE org_id=? AND plan_id = ANY(?) AND thread_id IS NOT NULL`, [orgId, ids]);
@@ -1324,7 +1335,6 @@ async function stopImportJourneys(orgId, importId, who) {
                                                        OR metadata->>'plan_id' = ANY(?))`, [orgId, orgId, ids, ids]);
   await run(`DELETE FROM cultivation_plan_steps WHERE org_id=? AND plan_id = ANY(?)`, [orgId, ids]);
   await run(`DELETE FROM cultivation_plans WHERE org_id=? AND id = ANY(?)`, [orgId, ids]);
-  void who;
   return ids.length;
 }
 

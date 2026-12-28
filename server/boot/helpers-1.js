@@ -726,8 +726,8 @@ async function recomputeScoresForOrg(orgId, { wait = true } = {}) {
     const [o] = await query("SELECT id, timezone FROM orgs WHERE id=?", [orgId]);
     if (!o) return 0;
     const runIt = () => engagementMod.recomputeOrgScores(query, orgId, orgTime.orgToday(o));
-    if (wait) return withAdvisoryLock(`donor_scores:${orgId}`, runIt);
-    const r = await withTryAdvisoryLock(`donor_scores:${orgId}`, runIt);
+    // FIX-149: the lock and the work on one connection. The later run is asked for once it is back.
+    const r = await require("../db/query").withPinnedLock(`donor_scores:${orgId}`, runIt, { wait });
     return r && r.skipped ? (await scheduleScores(orgId, null, { laterMs: 30000 }), null) : r;
   });
   _scoreRuns.set(orgId, mine);

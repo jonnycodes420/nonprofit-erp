@@ -64,7 +64,7 @@ export function BellPanel({ data, fresh, busy, act, onNavigate, shut, onGift, cl
   const to = (tab, opts) => { if (onNavigate) { shut(); onNavigate(tab, opts); } };
   const open = it => (it.opens ? () => { shut(); openTellSteward(null, { requestId: it.opens }); }
     : it.link && it.link.tab === "figure" ? () => setMore(it)
-      : linkTarget(it.link) ? () => { const t = followLink(it.link); if (t) to(t[0], t[1]); } : null);
+      : linkTarget(it.link) ? () => { shut(); const t = followLink(it.link); if (t && onNavigate) onNavigate(t[0], t[1]); } : null);   // shut first: a gift opens by loading a page, and until it comes the press must show
   if (more) return <Suspense fallback={null}><RowsPanel open onClose={close} title={more.title} source={more.link.source} zIndex={400} onSelectDonor={row => to("donors", { selectDonorId: row.donorId })} /></Suspense>;
   const waits = data.items.filter(i => i.waits), told = data.items.filter(i => !i.waits && (!data.from || i.day >= data.from));
   const days = [...new Set(told.map(i => i.day))].sort().reverse();
