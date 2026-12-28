@@ -14,7 +14,7 @@
 // The plan's own rows are giving's (server/give/planMove.js), which registers them here (onPlan).
 //
 // What she marked on the person in the Trash still holds: a new person made in their place starts with their do-not marks
-// (marksFor). And a plan that has ended stays ended: it never moves, and `over` tells a door that nothing is left to do.
+// (the database's own rule since FIX-104; marksFor). And a plan that has ended stays ended: it never moves, and `over` tells a door that nothing is left to do.
 //
 // It NEVER brings anybody back from the Trash and never changes their record: that is hers to do (server/donors/trashTwin.js
 // asks her). Of an erased person it says nothing: no name, no address and no line about where the plan was.
@@ -62,37 +62,32 @@ async function endOf(orgId, id) {
   return (await query("SELECT * FROM donors WHERE id = ? AND org_id = ?", [at, orgId]))[0] || null;
 }
 
-// THE MARKS A NEW PERSON STARTS WITH: every "do not" on a record in the Trash with this address, and on `ownId`, the person a
-// plan was on. A person who asked for no email and was then deleted must not be emailed because their card was charged.
-// The do-nots are taken from anybody at the address, the careful way round. Deceased is a fact about one person, so it is
-// taken only from the same name or the plan's own person: a widow giving with a shared address is not marked deceased.
-// An erased person's marks are never read. Answers { cols, vals, words } for the INSERT and its timeline line.
+// THE MARKS A NEW PERSON STARTS WITH. Every "do not" on a deleted record with this address is put on them by the database, as
+// for every other door (FIX-104: server/db/changes/2026-12-28-fix104.js, trg_new_person_keeps_marks). What it can't know is
+// `ownId`, the person a monthly plan was on, when their email is another one or none: those marks are read here. Deceased too:
+// they are that person. A bounce is about an address, so only when it is this one. An erased person's marks are never read.
+// The words go in marks_kept with the database's own, so one line on their timeline says them all (trg_kept_marks_line).
 const DO_NOTS = { do_not_contact: "do not contact", do_not_solicit: "do not solicit", do_not_mail: "do not mail", do_not_email: "do not email", do_not_call: "do not call",
   auto_email_never: "never send automatic email", is_client: null };   // a client is kept private, so the line doesn't say it
-async function marksFor(orgId, { email, name, ownId = null, who = SYS }) {
-  const e = norm(email), gone = [];
-  const rows = !e && !ownId ? [] : await query(`SELECT * FROM donors WHERE org_id = ? AND deleted_at IS NOT NULL AND erased_at IS NULL AND staged_import_id IS NULL
-                                                  AND (id = ? OR (? <> '' AND LOWER(TRIM(email)) = ?))`, [orgId, ownId || "", e, e]);
-  for (const r of rows) {
-    const end = await endOf(orgId, r.id);   // merged into somebody since: that record's marks count too, unless it was erased
-    if (end && end.erased_at) continue;
-    gone.push(r); if (end && end.id !== r.id) gone.push(end);
-  }
-  const set = {}, words = [], same = String(name || "").trim().toLowerCase();
-  for (const [col, w] of Object.entries(DO_NOTS)) if (gone.some(r => r[col] === true)) { set[col] = true; if (w) words.push(w); }
-  if (set.auto_email_never) Object.assign(set, { auto_email_by: who.id, auto_email_by_name: who.name, auto_email_at: new Date().toISOString() });
-  const bounced = gone.find(r => r.email_unreachable === true && e && norm(r.email) === e);
+async function marksFor(orgId, { email, ownId = null }) {
+  if (!ownId) return {};
+  const e = norm(email);
+  const [own] = await query("SELECT * FROM donors WHERE org_id = ? AND id = ? AND deleted_at IS NOT NULL AND erased_at IS NULL AND staged_import_id IS NULL", [orgId, ownId]);
+  const end = own ? await endOf(orgId, own.id) : null;   // merged into somebody since: that record's marks count too, unless it was erased
+  if (!own || (end && end.erased_at)) return {};
+  const of = end && end.id !== own.id ? [own, end] : [own];
+  const set = {}, words = [];
+  for (const [col, w] of Object.entries(DO_NOTS)) if (of.some(r => r[col] === true)) { set[col] = true; if (w) words.push(w); }
+  if (set.auto_email_never) Object.assign(set, { auto_email_by: "system:kept-marks", auto_email_by_name: "Steward", auto_email_at: new Date().toISOString() });
+  const bounced = of.find(r => r.email_unreachable === true && e && norm(r.email) === e);
   if (bounced) { Object.assign(set, { email_unreachable: true, email_unreachable_at: bounced.email_unreachable_at, email_unreachable_reason: bounced.email_unreachable_reason }); words.push("email not reaching them"); }
-  const dead = gone.find(r => r.deceased === true && (r.id === ownId || (same && String(r.name || "").trim().toLowerCase() === same)));
-  if (dead) { Object.assign(set, { deceased: true, deceased_date: dead.deceased_date }); words.push("deceased"); }
-  return { cols: Object.keys(set), vals: Object.values(set), words };
+  if (own.deceased === true) { Object.assign(set, { deceased: true, deceased_date: own.deceased_date }); words.push("deceased"); }
+  return words.length ? { ...set, marks_kept: words.join(", ") } : set;
 }
 async function insertPerson(orgId, { id, name, email, ownId = null, who }) {
-  const m = await marksFor(orgId, { email, name, ownId, who });
-  await run(`INSERT INTO donors (id, org_id, name, email, status, stage, total_giving, gift_count, created_by, created_by_name${m.cols.map(c => ", " + c).join("")})
-             VALUES (?,?,?,?,'active','steward',0,0,?,?${m.cols.map(() => ",?").join("")})`, [id, orgId, name, email, who.id, who.name, ...m.vals]);
-  if (m.words.length) await require("../donors/timelineLine").timelineLine({ orgId, donorId: id, actorId: who.id, actorName: who.name, key: `marks_kept:${id}`,
-    note: `Marked ${m.words.join(", ")}. That was on a record in the Trash, so it was kept here.` });
+  const m = await marksFor(orgId, { email, ownId }), cols = Object.keys(m);
+  await run(`INSERT INTO donors (id, org_id, name, email, status, stage, total_giving, gift_count, created_by, created_by_name${cols.map(c => ", " + c).join("")}${m.marks_kept ? ", marks_kept_at" : ""})
+             VALUES (?,?,?,?,'active','steward',0,0,?,?${cols.map(() => ",?").join("")}${m.marks_kept ? ",NOW()" : ""})`, [id, orgId, name, email, who.id, who.name, ...Object.values(m)]);
 }
 
 // Caller holds the lock. `ownId`: the person in the Trash a plan was on.
