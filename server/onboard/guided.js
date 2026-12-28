@@ -23,6 +23,8 @@
 "use strict";
 const BOARD = require("./board");
 const CONCIERGE = require("./concierge");
+const { historyReach } = require("../../shared/numbers/connectionGifts");
+const { firstReadOf } = require("../connections/firstRead");
 
 const ORDER = ["yours", "people", "letters", "funds", "voice", "gifts", "quickbooks", "email", "team", "call"];
 const TITLE = { yours: "Make it yours", people: "Bring your donors", letters: "Receipts and letters", funds: "Funds, campaigns and events",
@@ -37,34 +39,36 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 const day = v => { if (!v) return null; const d = new Date(v); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; };
 const n = v => Number(v || 0).toLocaleString("en-US");
 const list = raw => { if (Array.isArray(raw)) return raw; try { const p = JSON.parse(raw || "[]"); return Array.isArray(p) ? p : []; } catch { return []; } };
-const MISSING = new Set(["42P01", "42703"]);
-const safe = p => p.catch(e => { if (e && MISSING.has(e.code)) return []; throw e; });
+// A table an older database doesn't have yet reads as empty. A missing column never does (FIX-128): it is a wrong question.
+const safe = p => p.catch(e => { if (e && e.code === "42P01") return []; throw e; });
 
-// How far back the giving Steward can already read reaches: per source, its gifts and the oldest.
-async function reach(query, orgId) {
-  const rows = await safe(query(`SELECT CASE WHEN source = 'stripe' OR source = 'giving-source:stripe' THEN 'stripe' ELSE substr(source, 15) END AS p,
-                                        COUNT(*)::int AS c, MIN(date) AS first
-                                   FROM gifts WHERE org_id = ? AND (source = 'stripe' OR source LIKE 'giving-source:%') AND COALESCE(is_sample, false) = false
-                                  GROUP BY 1`, [orgId]));
-  return new Map(rows.map(r => [r.p, r]));
+// What Start from Stripe says (FIX-128): the gifts it read, or why there are none. `src` is the source's row, `own` the org's own
+// Stripe for its giving pages. The history half's words are the Connections card's (server/connections/cards.js).
+function historyWords(label, r, src, own) {
+  if (r && r.count) return `${n(r.count)} ${r.count === 1 ? "gift" : "gifts"} read from ${label}${r.first ? `, reaching back to ${day(r.first)}` : ""}.`;
+  if (!src) return own ? `${label} is connected for your giving pages. To bring in your past gifts, open Settings, Connections, ${label}, and connect Read your ${label} history.`
+    : `Connect ${label} and Steward builds your list from its gift history, as far back as ${label} keeps it.`;
+  if (src.backfilled_at) return `${label} is connected. Steward read its history${r && r.read ? ", and none of the gifts in it count in your totals." : " and found no gifts."}`;
+  if (!firstReadOf(src).approved) return `${label} is connected. Its history comes in once you press Import in Settings, Connections, ${label}.`;
+  return `${label} is connected. Its history is being read; Steward reads as far back as ${label} keeps it.`;
 }
 
 async function read(query, orgId) {
   // An org off the onboarding board (an older customer opening setup from Settings) reads the same page.
   const row = (await BOARD.one(query, orgId).catch(() => null)) || { stage: null, gates: { connections: { parts: [] }, kickoff: { parts: [] } } };
-  const [[o], [g], team, sources, jobs, waiting, reached, [mb], [qb]] = await Promise.all([
+  const [[o], [g], team, sources, jobs, waiting, [mb], [qb]] = await Promise.all([
     query(`SELECT name, logo_data IS NOT NULL AND logo_data <> '' AS has_logo, brand_primary, brand_accent, vocabulary_json, vocabulary_set_at, data_in_at,
                   legal_name, ein, receipt_address, receipt_signature_name, stripe_connected FROM orgs WHERE id = ?`, [orgId]),
     safe(query(`SELECT skipped, confirmed, current_step, finished_at FROM onboard_guided WHERE org_id = ?`, [orgId])),
     query(`SELECT (SELECT COUNT(*)::int FROM users WHERE org_id = ? AND deactivated_at IS NULL AND COALESCE(is_super_admin, false) = false) AS people,
                   (SELECT COUNT(*)::int FROM invites WHERE org_id = ? AND accepted_at IS NULL AND expires_at > NOW()) AS invited`, [orgId, orgId]),
-    safe(query(`SELECT provider FROM giving_sources WHERE org_id = ? AND status = 'active'`, [orgId])),
+    safe(query(`SELECT id, provider, status, config, backfilled_at FROM giving_sources WHERE org_id = ?`, [orgId])),
     CONCIERGE.list(query, { orgId }),
     CONCIERGE.waitingBookingFiles(query, orgId),
-    reach(query, orgId),
     safe(query(`SELECT 1 AS y FROM mailbox_connections WHERE org_id = ? AND status <> 'disconnected' LIMIT 1`, [orgId])),
     safe(require("./booksLink").quickbooksLink(query, orgId).then(r => [r])),   // HONEST-11: a QuickBooks link, never any books link
   ]);
+  const reached = await historyReach(query, orgId, sources);
   const skipped = new Set(list(g && g.skipped).filter(s => ORDER.includes(s)));
   const confirmed = new Set(list(g && g.confirmed).filter(s => CONFIRMED_BY_CONTINUE.has(s)));
   const finishedAt = (g && g.finished_at) || null;
@@ -76,17 +80,12 @@ async function read(query, orgId) {
   const fiscal = !!fiscalMonth;
   const gates = row.gates;
   const stripePart = ((gates.connections || {}).parts || []).find(p => p.key === "stripe") || {};
-  const live = new Set(sources.map(s => s.provider));
+  const live = new Set(sources.filter(s => s.status === "active").map(s => s.provider));
+  const held = new Map(sources.filter(s => s.status !== "disconnected").map(s => [s.provider, s]));
   const people = await query(`SELECT COUNT(*)::int AS c FROM donors WHERE org_id = ? AND deleted_at IS NULL AND COALESCE(is_sample, false) = false`, [orgId]);
   const peopleIn = Number(people[0].c);
 
-  const from = (key, label, connected) => {
-    const r = reached.get(key);
-    return { key, label, connected,
-      words: r && r.c ? `${n(r.c)} gifts read from ${label}, reaching back to ${day(r.first)}.`
-        : connected ? `${label} is connected. Its history is being read; Steward reads as far back as ${label} keeps it.`
-          : `Connect ${label} and Steward builds your list from its gift history, as far back as ${label} keeps it.` };
-  };
+  const from = (key, label, own = false) => ({ key, label, connected: own || held.has(key), words: historyWords(label, reached.get(key), held.get(key), own) });
   const has = v => v != null && String(v).trim() !== "";
   const colors = !!(o.brand_primary || o.brand_accent);
   const giving = live.size > 0 || !!stripePart.ok || o.stripe_connected === true || o.stripe_connected === 1;
@@ -99,7 +98,7 @@ async function read(query, orgId) {
     people: { done: !!o.data_in_at, peopleIn, dataInAt: o.data_in_at,
       ways: {
         file: { words: peopleIn && !o.data_in_at ? `${n(peopleIn)} people are in. Check that the totals match your old system.` : "Import your donor file. Steward shows you what it understood before anything is written, and the import has an Undo." },
-        giving: [from("stripe", "Stripe", !!stripePart.ok || live.has("stripe")), from("paypal", "PayPal", live.has("paypal"))],
+        giving: [from("stripe", "Stripe", !!stripePart.ok), from("paypal", "PayPal")],
         send: { jobs: jobs.map(j => ({ id: j.id, fileName: j.fileName, source: j.source, key: j.key, words: j.words, steps: j.steps, undone: j.undone })),
           waiting: waiting.map(b => ({ bookingId: b.id, fileName: b.file_name, at: b.created_at })) },
       } },
