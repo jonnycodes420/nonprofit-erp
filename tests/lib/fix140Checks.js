@@ -40,15 +40,19 @@ async function keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw })
     } finally { await h.release(); await reading; }
   };
   // What Drift says now, against the same question worked out from nothing.
-  const verdict = async (n, what, id, should, stopped = true) => {
+  const verdict = async (n, what, who, should, stopped = true) => {
+    const ids = [].concat(who);   // FIX-147: or several people, all wanted the same way
     const now = await list(), badge = await badges();
     await forgetStore();
     const badgeFresh = await badges(), fresh = await list();
     const badgeOff = [...badgeFresh].filter(([k, v]) => badge.get(k) !== v).map(r => r[0]);
     ok(`§6 ${n} ${what}: ${should ? "listed" : "not listed"}, as worked out from nothing, on Drift and on the Donors page`,
-      stopped && badgeFresh.has(id) && badgeOff.length === 0 && listed(now, id) === should && listed(fresh, id) === should && now === fresh,
-      { stopped, now: listed(now, id), fresh: listed(fresh, id), same: now === fresh, badgeOff });
+      stopped && ids.length > 0 && badgeOff.length === 0 && ids.every(id => badgeFresh.has(id) && listed(now, id) === should && listed(fresh, id) === should) && now === fresh,
+      { stopped, now: ids.map(id => listed(now, id)), fresh: ids.map(id => listed(fresh, id)), same: now === fresh, badgeOff });
   };
+
+  // Did Drift answer? Asked while a transaction holds somebody's gift open, so a Drift that waits for it never does.
+  const answers = (reading, ms = 10000) => Promise.race([reading.then(() => true, () => false), new Promise(r => setTimeout(r, ms, false))]);
 
   await quiet("k1");
   ok("§6 the person is on Drift to begin with (else the rows below prove nothing)", listed(await list(), "k1"));
@@ -65,14 +69,37 @@ async function keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw })
       await c.query("BEGIN");
       await gives(id, c.query.bind(c));
       const reading = list();
-      // With yesterday's answers on file the save waits for the rows the open transaction deleted, so it is seen waiting there.
-      if (yesterday) stopped = await until(async () => (await q(`SELECT COUNT(*)::int AS n FROM pg_stat_activity
-        WHERE datname = current_database() AND wait_event_type='Lock' AND query LIKE 'INSERT INTO donor_drift%'`))[0].n > 0, 10000);
-      else await reading;
+      stopped = await answers(reading);   // FIX-147: it steps around the rows the open transaction holds, and never waits for it
       await c.query("COMMIT");
       await reading;
     } finally { await c.end(); }
     await verdict(n, `an open import holds their gift${yesterday ? ", with yesterday's answer kept" : ""}`, id, false, stopped);
+  }
+
+  // FIX-147: the import writes one person's gift, Drift is opened, the import writes the next person's. The save used to lock
+  // some people and wait for one the import held; when the import then came to one the save held, Postgres ended the import.
+  await quiet("k3a"); await quiet("k3b");
+  for (const [n, first, second] of [["3a", "k3a", "k3b"], ["3b", "k3b", "k3a"]]) {
+    await q(`DELETE FROM gifts WHERE id = ANY($1)`, [["g_k3a_new", "g_k3b_new"]]);
+    await forgetStore(); await list();
+    await q(`UPDATE donor_drift SET computed_for='2000-01-01' WHERE org_id=$1`, [ORG]); await forgetHome();   // yesterday's answers
+    const onFile = !!(await kept(first)) && !!(await kept(second));
+    const c = await client(), h = await hold(`drift-save:${ORG}:all`);
+    let held = false, whileOpen = false, failed = null, reading = null;
+    try {
+      await c.query("BEGIN");
+      await gives(first, c.query.bind(c));
+      reading = list();
+      held = await until(async () => (await waiters(q, h.key)) > 0, 10000);
+      await h.release();
+      whileOpen = await answers(reading, 5000);
+      await gives(second, c.query.bind(c));
+      await c.query("COMMIT");
+    } catch (e) { failed = e.message; await c.query("ROLLBACK").catch(() => {}); }
+    finally { await h.release(); await c.end(); if (reading) await reading.catch(() => {}); }
+    ok(`§6 ${n} Drift opened while an import runs (${first} first): the import finishes, and Drift answered before it did`,
+      onFile && held && whileOpen && failed === null, { onFile, held, whileOpen, failed });
+    await verdict(n, "both people the import gave gifts to", [first, second], false, failed === null);
   }
 
   await quiet("k4"); await gives("k4");
