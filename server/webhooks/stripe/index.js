@@ -54,6 +54,9 @@ app.post("/stripe/webhook", (req, res, next) => stripeWebhookRaw(req, res, err =
   // FIX-157: a few at a time, across every organization. One that waits here has asked for no database connection, and it is
   // still saved when Stripe has hung up on it. Only a message Stripe signed gets this far.
   // A declined card takes two places: it keeps its own lock and the person's while it asks for more (declinedGift.js).
+  // A card somebody changed takes none: it holds no connection while Stripe makes the change and tries the payment, which
+  // may take minutes, and no gift is saved here (the payment is told in a message of its own).
+  if (event.type === "checkout.session.completed" && event.data.object.mode === "setup") return handle(event, res);
   await onlineGifts(() => handle(event, res), event.type === "payment_intent.payment_failed" ? 2 : 1);
 });
 async function handle(event, res) {

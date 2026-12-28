@@ -7,6 +7,7 @@
 //      another organization's page opens meanwhile, a forged message is refused at once, no lock is left, the next gift is saved
 //   §2 twenty people give the same $25 to one organization: 20 gifts, 20 people
 //   §3 twelve members renew online at once: every membership is renewed (it takes a lock inside a lock)
+//      Eight new members join at once, with a welcome journey on, and Stripe hangs up: every one joins and is welcomed
 //   §4 Stripe hangs up on messages that are waiting: they are saved, and told again they are duplicates. The same with
 //      declined cards among them, which keep two connections each
 //   §5 a payment that couldn't be saved answers 500 and, told three times at once, is one gift; one that failed after
@@ -14,6 +15,9 @@
 //   §6 Stripe can't say whose monthly charge it is: 500, then saved. Stripe says there is nobody: 200, as before
 //   §7 a gift paid on 31 December and told on 1 January keeps its day, in the organization's own time zone
 //   §8 Stripe never answers for some gifts: everybody else's are saved, and so are theirs
+//   §8 the email service never answers, with tickets, monthly gifts won back and failed cards first, and Stripe never
+//      answers for a card that was changed: other people's gifts are saved, and every email goes once it is back
+//   §10 no message kept more connections than the places it took, on any path above (tests/lib/keptConnections.js)
 //   §9 the two lines' sizes come from the pool, and a handler that throws gives its place back
 //
 // Proven able to fail: docs/history/FIX-157.md says which check goes red for each part taken out.
@@ -51,7 +55,8 @@ const q = async (sql, params) => (await db.query(sql, params)).rows;
 const one = async (sql, params) => (await q(sql, params))[0];
 
 // ── the stand-ins ──
-const stripeSays = { down: false, hang: new Set(), asked: new Set() }, mail = [], open = new Set();
+const stripeSays = { down: false, hang: new Set(), asked: new Set() }, mail = [], open = new Set(), unanswered = [];
+let mailDown = false;
 let mailMs = 1500;
 const answer = (res, code, body) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
 const stripeStub = http.createServer(async (req, res) => {
@@ -61,12 +66,13 @@ const stripeStub = http.createServer(async (req, res) => {
   await sleep(300);
   if (stripeSays.down) return answer(res, 500, { error: { type: "api_error", message: "down" } });
   if (kind === "charges") return answer(res, 200, { id, object: "charge", payment_method_details: { type: "card" }, balance_transaction: { id: "txn", object: "balance_transaction", fee: 103 } });
+  if (kind === "setup_intents") return answer(res, 200, { id, object: "setup_intent", payment_method: "pm_new", metadata: { subscription_id: `sub_${id}`, org_id: id.split("-")[1] } });
   if (kind === "customers" && !id.startsWith("cus_gone")) return answer(res, 200, { id, object: "customer", email: `${id}@rush.test`, name: `Monthly ${id}` });
   answer(res, 404, { error: { type: "invalid_request_error", code: "resource_missing", message: "No such object" } });
 });
 const mailSink = http.createServer((req, res) => {
   let b = ""; req.on("data", c => { b += c; });
-  req.on("end", async () => { await sleep(mailMs); try { mail.push(JSON.parse(b)); } catch { /* not a send */ } answer(res, 200, { id: `em_${mail.length}` }); });
+  req.on("end", async () => { await (mailDown ? new Promise(back => unanswered.push(back)) : sleep(mailMs)); try { mail.push(JSON.parse(b)); } catch { /* not a send */ } answer(res, 200, { id: `em_${mail.length}` }); });
 });
 for (const s of [stripeStub, mailSink]) s.on("connection", c => { open.add(c); c.on("close", () => open.delete(c)); });
 
@@ -77,7 +83,7 @@ async function boot() {
     DISABLE_RATE_LIMIT: "1", TEST_DB_LATENCY_MS: "17", JWT_SECRET: process.env.JWT_SECRET || "local-test-secret",
     RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${mailPort}`, DEMO_SMTP_FROM: "noreply@stewardapp.dev",
     STRIPE_SECRET_KEY: "sk_test_dummy", STRIPE_WEBHOOK_SECRET: SECRET, STRIPE_API_BASE: `http://localhost:${stripePort}`, SENTRY_DSN: "",
-    STEWARD_TEST_OFFSET_MS: String(OFFSET), NODE_OPTIONS: `-r ${path.join(__dirname, "clock.js")}` };
+    STEWARD_TEST_OFFSET_MS: String(OFFSET), NODE_OPTIONS: `-r ${path.join(__dirname, "clock.js")} -r ${path.join(__dirname, "lib/keptConnections.js")}` };
   for (const k of ["DB_POOL_MAX", "WEB_RESERVED_CONNECTIONS", "CONNECTION_WAIT_MS", "REQUEST_STATEMENT_TIMEOUT_MS", "STEWARD_TEST_NOW"]) delete env[k];   // the defaults
   child = spawn(process.execPath, ["server.js"], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env });
   child.stdout.on("data", d => { log += d; }); child.stderr.on("data", d => { log += d; });
@@ -198,6 +204,22 @@ async function members() {
   ok("§3 twelve members renewing at once: 12 gifts, and every membership renewed", same(got, whole(12)) && m.old === 12 && m.renewed === 12, { got, m, answers: statuses(rs) });
   ok("§3 no lock is left held", (await locksLeft()) === 0);
 }
+async function joining() {
+  const o = await org(), other = await org(), stop = new AbortController();
+  await q("INSERT INTO membership_levels (id,org_id,name,price,fmv,term) VALUES ($1,$2,'Friend',50,0,'12_months')", [`ml_${o}`, o]);
+  for (const k of ["became_member", "membership_payment"]) await q(`INSERT INTO cultivation_templates (id,org_id,name,steps,trigger_key,journey_enabled,ever_enabled)
+    VALUES ($1,$2,'Welcome','[{"type":"thank","label":"Welcome them","offsetDays":0},{"type":"thank","label":"Call","offsetDays":9}]',$3,true,true)`, [`ct_${o}_${k}`, o, k]);
+  const ps = Array.from({ length: 8 }, () => payment(o, { cents: 5000, metadata: { membership_level_id: `ml_${o}` } }));
+  const rs = Promise.allSettled(ps.map(p => tell(p, { signal: stop.signal })));
+  await sleep(700); stop.abort(); await rs;
+  const got = await settled(ps, whole(8)), count = async t => (await one(`SELECT COUNT(DISTINCT donor_id)::int n FROM ${t} WHERE org_id=$1`, [o])).n;
+  for (let i = 0; i < 50 && await count("cultivation_plans") < 8; i++) await sleep(200);
+  const n = { members: await count("memberships"), welcomed: await count("cultivation_plans") };
+  ok("§3 eight people join at once with a welcome journey on, and Stripe hung up: 8 gifts, 8 members, 8 welcomed", same(got, whole(8)) && n.members === 8 && n.welcomed === 8, { got, n });
+  const next = payment(other), r = await tell(next, { signal: AbortSignal.timeout(12000) }).catch(e => ({ status: e.name }));
+  ok("§3 the next gift, for somebody else, is saved", r.status === 200 && (await look([next])).gifts === 1, r);
+  ok("§3 no lock is left held", (await locksLeft()) === 0);
+}
 async function hungUp() {
   const o = await org(), ps = Array.from({ length: 16 }, (_, i) => payment(o, { cents: 3000 + i * 100 })), stop = new AbortController();
   const rs = Promise.allSettled(ps.map((p, i) => tell(p, { signal: i % 4 ? stop.signal : undefined })));
@@ -278,6 +300,40 @@ async function neverAnswers() {
   await held;
   ok("§8 and those four are saved too, their fee not known", same(await settled(stuck, whole(4)), whole(4)) && (await one("SELECT COUNT(*)::int n FROM gifts WHERE org_id=$1 AND processor_fee_source IS NULL", [o])).n === 4);
 }
+async function mailNeverAnswers() {
+  const o = await org(), other = await org();
+  await q("INSERT INTO events (id,org_id,name,event_type,date,status,public_slug,created_by,created_by_name) VALUES ($1,$2,'Shore Run','other',$3,'upcoming',$1,'system:test','t')", [`ev_${o}`, o, `${YEAR + 1}-02-01`]);
+  await q("INSERT INTO event_levels (id,org_id,event_id,kind,name,price,fmv,position,created_by,created_by_name) VALUES ($1,$2,$3,'ticket','Adult entry',40,10,0,'system:test','t')", [`el_${o}`, o, `ev_${o}`]);
+  await q(`INSERT INTO workflows (id,org_id,recipe_key,name,trigger,conditions,actions,config,enabled) VALUES ($1,$2,'failed_recurring_recovery','Card failed','recurring_failed','[]','[{"type":"notify_owner","title":"Call {donor}"}]','{}',true)`, [`wr_${o}`, o]);
+  await q("UPDATE users SET notify_task_assignments=true WHERE org_id=$1", [o]); await q("UPDATE orgs SET staff_mail_enabled=true WHERE id=$1", [o]);
+  const plan = async (sub, status) => { const d = `d_${sub}`, email = `${sub}@rush.test`;
+    await q("INSERT INTO donors (id,org_id,name,email,created_by,created_by_name) VALUES ($1,$2,'Monthly Giver',$3,'system:test','t')", [d, o, email]);
+    await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,stripe_customer_id,amount,interval,status,failure_count) VALUES ($1,$2,$3,$4,'cus_m',25,'month',$5,1)`, [`rs_${sub}`, o, d, sub, status]);
+    return email; };
+  const said = (type, object) => ({ event: { id: `evt_${object.id}_${type}`, object: "event", type, account: `acct_${o}`, created: now(), data: { object } } });
+  const five = [1, 2, 3, 4, 5], wonBack = [];
+  for (const i of five) { wonBack.push(await plan(`sub_back${i}`, "past_due")); wonBack.push(await plan(`sub_upd${i}`, "past_due")); await plan(`sub_bad${i}`, "active"); await plan(`sub_si-${o}-${i}`, "past_due"); stripeSays.hang.add(`sub_si-${o}-${i}`); }
+  const tickets = five.map(() => payment(o, { cents: 4000, metadata: { event_level_id: `el_${o}`, event_qty: "1" } })), rest = Array.from({ length: 5 }, (_, i) => payment(other, { cents: 9300 + i * 100 }));
+  const before = [[...tickets], five.map(i => said("invoice.payment_succeeded", { id: `in_back${i}`, object: "invoice", subscription: `sub_back${i}`, amount_paid: 2500, lines: { data: [] } })),
+    five.map(i => said("customer.subscription.updated", { id: `sub_upd${i}`, object: "subscription", status: "active", items: { data: [] } })),
+    five.map(i => said("invoice.payment_failed", { id: `in_bad${i}`, object: "invoice", subscription: `sub_bad${i}`, amount_due: 2500, metadata: {}, subscription_details: { metadata: { x: "1" } }, lines: { data: [] } })),
+    five.map(i => said("checkout.session.completed", { id: `cs_${o}_${i}`, object: "checkout.session", mode: "setup", setup_intent: `si-${o}-${i}`, metadata: {} }))];
+  mailDown = true;
+  const names = ["tickets", "monthly gifts won back", "monthly gifts won back, told the other way", "failed cards", "changed cards, Stripe silent"], slow = [];
+  for (const [n, kind] of before.entries()) {
+    for (const p of kind) tell(p).catch(() => {}); await sleep(1500);
+    const r = await Promise.race([tell(rest[n]), sleep(8000).then(() => null)]);
+    if (!r || r.status !== 200) slow.push(names[n]);
+    if (!r) { while (unanswered.length) unanswered.shift()(); await sleep(500); }   // let this kind go, so the next is judged alone
+  }
+  ok("§8 the email service never answers tickets, monthly gifts won back or failed cards, nor Stripe a changed card: the next person's gift is saved at once each time", !slow.length && (await look(rest)).gifts === 5, slow);
+  mailDown = false; while (unanswered.length) unanswered.shift()();
+  await settled([...tickets, ...rest], whole(10));
+  const to = (e, what) => mail.filter(m => [].concat(m.to).includes(e) && what.test(m.subject)).length;
+  for (let i = 0; i < 100 && !(tickets.every(p => to(p.email, /ticket/i)) && wonBack.every(e => to(e, /all set/i)) && to(`${o}@staff.rush.test`, /Call Monthly|task/i) >= 5); i++) await sleep(200);
+  const n = { tickets: tickets.map(p => to(p.email, /ticket/i)), wonBack: wonBack.map(e => to(e, /all set/i)), tasks: to(`${o}@staff.rush.test`, /Call Monthly|task/i), places: (await one("SELECT COUNT(*)::int n FROM event_attendees WHERE org_id=$1 AND status='registered'", [o])).n };
+  ok("§8 once it answers, each ticket, each note that a card worked and each task's email has gone, once", n.tickets.every(x => x === 1) && n.wonBack.every(x => x === 1) && n.tasks === 5 && n.places === 5, n);
+}
 async function places() {
   let P; try { P = require("../server/shared/places"); } catch { return ok("§9 the two lines' sizes come from the pool", false, "no server/shared/places.js"); }
   const bad = [];
@@ -306,8 +362,10 @@ async function places() {
     await db.end(); db = openDb();
     await boot();
     const only = process.env.F157_ONLY;   // one part, while looking at a failure
-    for (const part of [rush, sameAmount, members, hungUp, declined, toldAgain, whoseCharge, newYear, neverAnswers, places])
+    for (const part of [rush, sameAmount, members, joining, hungUp, declined, toldAgain, whoseCharge, newYear, neverAnswers, mailNeverAnswers, places])
       if (!only || only.split(",").includes(part.name)) await part();
+    const kept = log.match(/\[kept\].*/g) || [];
+    ok("§10 no message kept more connections than the places it took", !kept.length, kept);
   } catch (e) { ok(`ran to the end: ${e.message}`, false, log.slice(-1200)); }
   finally {
     if (process.env.F157_LOG) require("fs").writeFileSync(process.env.F157_LOG, log);

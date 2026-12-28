@@ -8,6 +8,7 @@
 // mount() runs once at the end of boot with server.js's ctx and what the modules
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
+const { afterGifts } = require("../../shared/places");   // FIX-157
 
 function mount(ctx) {
 const {
@@ -64,7 +65,7 @@ async function attachOnlineMembership({ orgId, donorId, levelId, giftId }) {
   if (!level) return null;
   // FIX-157: the person's own membership lock, the one renewMembership takes: held once, it runs straight through there. A
   // lock on the gift around it was two connections kept while asking for a third, and members renewing together lost theirs.
-  return require("../../shared/personLock").withPersonLock("membership", orgId, donorId, async () => {
+  const out = await require("../../shared/personLock").withPersonLock("membership", orgId, donorId, async () => {
     const [done] = await query(`SELECT id FROM memberships WHERE org_id=? AND gift_id=?`, [orgId, giftId]);
     if (done) return { membershipId: done.id, duplicate: true };
     // The benefits split rides the gift (the webhook set it from the level it
@@ -77,9 +78,12 @@ async function attachOnlineMembership({ orgId, donorId, levelId, giftId }) {
     const r = cur
       ? await renewMembership({ orgId, membershipId: cur.id, levelId: level.id, existingGiftId: giftId, paymentMethod: "Card",
                                 source: "online", who: SYS_STRIPE })
-      : await enrollMembership({ orgId, donorId, level, existingGiftId: giftId, paymentMethod: "Card", source: "online", who: SYS_STRIPE });
-    return { membershipId: r.membership.id };
+      : await enrollMembership({ orgId, donorId, level, existingGiftId: giftId, paymentMethod: "Card", source: "online", who: SYS_STRIPE, journeysLater: true });
+    return { membershipId: r.membership.id, startJourneys: r.startJourneys };
   });
+  // Somebody new: their welcome starts once the lock is let go, in the line the receipts wait in.
+  if (out.startJourneys) afterGifts(out.startJourneys).catch(e => console.error("[membership] journeys:", e.message));
+  return { membershipId: out.membershipId, ...(out.duplicate ? { duplicate: true } : {}) };
 }
 return {
   attachOnlineMembership, invoiceLineInterval, invoiceSubMetadata, invoiceSubscriptionId,

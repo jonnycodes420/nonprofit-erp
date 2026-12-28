@@ -88,12 +88,16 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   Work in either line keeps one connection while it asks for another. A message that keeps two (a declined card) takes two places.
   Before a handler takes a lock inside a lock, make it one lock (`withPersonLock` is re-entrant; an online renewal does this) or give
   it two places. New work that follows a gift and takes a lock goes in `afterGifts`.
+  `tests/fix157-giving-rush.test.js` counts what each message keeps and goes red on the next one that keeps too many.
+- **No email, and no change sent to Stripe, is waited for inside `onlineGifts` (FIX-157).** Either can take minutes, and everybody's
+  gifts wait behind it. Emails go in `afterGifts` (the receipt, the ticket, the "your card worked" note, a failed card's task). A
+  changed card (`checkout.session.completed` in `setup` mode) takes no place at all.
 - **A payment that couldn't be saved answers 500, so Stripe tells it again (FIX-157).** Only `payment_intent.succeeded`. A gift already
   saved answers "duplicate" the next time. A lookup that failed is not "nobody": when Stripe can't be asked whose charge it is, the
   payment answers 500; when Stripe says there is no such customer, it answers 200. The other kinds still answer 200 to an error:
   check that one is safe to run twice before you change that.
 - **A read of Stripe in the webhook has ten seconds (FIX-157)**, through `quickReads` (`server/webhooks/stripe/reads.js`). Changes sent
-  to Stripe have no such limit.
+  to Stripe have no such limit, and are never given up on half way.
 - **An online gift is dated the day it was paid (FIX-157):** `sameGift.paidOn`, Stripe's `event.created` in the organization's time zone,
   never the day the message is handled. "Same gift?" asks about that day too.
 - **Declare every handled event type in `stripeEvents.js`.** `tests/webhook-manifest.test.js` fails in both
