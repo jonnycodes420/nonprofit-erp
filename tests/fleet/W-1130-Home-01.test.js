@@ -60,6 +60,6 @@ run(async () => {
 
   // The client: "N people match" reads the people the rows hold, and Home's Major gifts card says its scope.
   const fs = require("fs"), path = require("path"), src = p => fs.readFileSync(path.join(__dirname, "..", "..", p), "utf8");
-  ok("the filter's count is people, not rows, when households are shown together", /total=\{units&&units\.unitCounts\?units\.unitCounts\.people:serverTotal\}/.test(src("client/src/components/DonorDirectory.jsx")));
+  ok("the filter's count is people, not rows, when households are shown together", /const matching=unitsNow\?unitsNow\.unitCounts\.people:dirTotal;/.test(src("client/src/components/Donors.jsx")) && /count=\{counting\?"Updating…":`\$\{matching\.toLocaleString/.test(src("client/src/components/Donors.jsx")));
   ok("Home's Major gifts card says All portfolios and opens the board on them", /All portfolios/.test(src("client/src/components/home/HomeCards.jsx")) && /onNavigate\("majorgifts", \{ scope: "all" \}\)/.test(src("client/src/components/home/HomeCards.jsx")));
 });

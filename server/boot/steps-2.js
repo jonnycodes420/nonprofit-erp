@@ -496,6 +496,7 @@ const SKIP_LISTED_REASONS = {
   no_external_id: "The provider sent no id for this row, so Steward could not be sure it would not be read twice.",
   bad_date: "The date on this row could not be read, and Steward never guesses a date.",
   bad_amount: "The amount on this row could not be read as money.",
+  unknown_status: "The provider gave this row a status Steward does not recognize.",
   bad_status: "The provider gave this row a status Steward does not recognize.",
   fee_exceeds_gross: "The fee on this row is larger than the gift, which means the provider's figures are the wrong way round.",
 };

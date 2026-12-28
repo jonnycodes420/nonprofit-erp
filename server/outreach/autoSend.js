@@ -28,7 +28,7 @@ const {
 } = ctx;
 const AUTO_DAILY_CAP = () => Math.max(1, Number(process.env.AUTO_SEND_DAILY_CAP) || 200);
 const AUTO_GIFT_QUIET_DAYS = 3;
-const AUTO_TOUCH_DAYS = 7;
+const { AUTO_TOUCH_DAYS } = require("../mail/goingOut");
 const AUTO_SKIP_WORDS = {
   client: "they are marked as a client, and privacy mode never writes to clients",
   unsubscribed: "they unsubscribed", bounced: "their email bounced", no_email: "there is no email address on file",
@@ -40,6 +40,7 @@ const AUTO_SKIP_WORDS = {
 };
 const AUTO_ORG_REASONS = new Set(["not_onboarded", "org_emails_disabled", "demo_org", "org_not_found", "org_gate_unreadable", "no_org"]);
 Object.assign(AUTO_SKIP_WORDS, { do_not_ask: "they are marked do not ask for money, and this email asks" });   // FIX-125
+Object.assign(AUTO_SKIP_WORDS, { address_touched_this_week: "someone at the same address had a journey email this week" });   // FIX-132
 Object.assign(AUTO_SKIP_WORDS, { blocked_address: "the address is on Steward's never-mail list", sample_donor: "they are sample data" });
 const crypto_ = require("crypto");
 const wordsHash = t => crypto_.createHash("sha256").update(String(t.subject || "") + "\u0000" + JSON.stringify(t.blocks || [])).digest("hex").slice(0, 32);
@@ -64,8 +65,10 @@ async function autoSkipReason(orgId, donor, priv, today, t) {
     if (AUTO_ORG_REASONS.has(d.reason)) return "org_wait";
     return AUTO_SKIP_WORDS[d.reason] ? d.reason : /bounc|unreach|complain/.test(String(d.reason)) ? "bounced" : "unsubscribed";
   }
-  const [touch] = await query(`SELECT 1 FROM journey_sends WHERE org_id=? AND donor_id=? AND status='sent' AND sent_at > NOW() - INTERVAL '${AUTO_TOUCH_DAYS} days' LIMIT 1`, [orgId, donor.id]);
-  if (touch) return "touched_this_week";
+  // FIX-132: one a week to an inbox, not to each person in it.
+  const touched = (await query(`SELECT DISTINCT donor_id FROM journey_sends WHERE org_id=? AND status='sent' AND sent_at > NOW() - INTERVAL '${AUTO_TOUCH_DAYS} days'`, [orgId])).map(r => r.donor_id);
+  if (touched.includes(donor.id)) return "touched_this_week";
+  if ((await require("../core/atAddress").whoHas(orgId, donor.email, touched)).length) return "address_touched_this_week";
   const [gift] = await query(`SELECT 1 FROM gifts WHERE org_id=? AND donor_id=? AND amount > 0 AND LEFT(date,10) >= ? LIMIT 1`, [orgId, donor.id, orgTime.addDays(today, -AUTO_GIFT_QUIET_DAYS)]);
   if (gift) return "gave_recently";
   return null;
@@ -92,7 +95,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
   const due = await query(
     `SELECT js.*, o.auto_send_paused_at, o.timezone_confirmed_at FROM journey_sends js JOIN orgs o ON o.id = js.org_id
       WHERE js.status IN ('scheduled','failed') AND js.attempts < 3 ${orgId ? "AND js.org_id = ?" : ""} AND ${MP.orgSendsSql("o")}
-      ORDER BY js.send_on, js.created_at LIMIT ${Number(limit) | 0}`, orgId ? [orgId] : []);
+      ORDER BY js.send_on, js.created_at, js.id LIMIT ${Number(limit) | 0}`, orgId ? [orgId] : []);
   const byOrg = new Map();
   for (const r of due) { if (!byOrg.has(r.org_id)) byOrg.set(r.org_id, []); byOrg.get(r.org_id).push(r); }
   for (const [oid, list] of byOrg) {

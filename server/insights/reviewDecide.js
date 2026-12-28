@@ -27,6 +27,7 @@
 "use strict";
 const I = require("./insights");
 const M = require("../money/cents");
+require("./notAGift");   // FIX-113
 const { query, run, withTransaction, withAdvisoryLock, queryTx, runTx } = require("../../db");
 const { SOFT_CREDIT_RESIZE } = require("../donors/donorSummary");
 const { newId } = require("../shared/newId");

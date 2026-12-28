@@ -100,7 +100,8 @@ export function SourcePreview({ source, onClose, onImported }) {
       {!p && !error && <div style={{ fontSize: 13, color: T.ink3 }}>Reading what {name} holds. A long history can take a minute.</div>}
       {p && <div data-testid="gs-preview" data-held={p.held.count} data-held-cents={p.held.cents}>
         <p style={{ margin: "0 0 12px", fontSize: 15, color: T.ink, lineHeight: 1.6 }}>
-          {p.held.count ? <>{name} holds <strong>{countLabel(p.held.count, "payment")}</strong> since {displayDate(p.since)}, <strong>{money(p.held.cents)}</strong>.</>
+          {p.found ? <>Steward found <strong>{countLabel(p.held.count, "payment")}</strong> in {name} it hadn't brought in{p.since ? `, the oldest from ${displayDate(p.since)}` : ""}, <strong>{money(p.held.cents)}</strong> in all.</>
+            : p.held.count ? <>{name} holds <strong>{countLabel(p.held.count, "payment")}</strong> since {displayDate(p.since)}, <strong>{money(p.held.cents)}</strong>.</>
             : `${name} holds no payments yet. Press Import and Steward checks every six hours from now on.`}
         </p>
         <Part id="ask" part={p.ask}><strong>{p.ask.count}</strong> {one(p.ask.count) ? "looks like a gift" : "look like gifts"} already {byHand ? "logged by hand" : "here"}, {money(p.ask.cents)}. {one(p.ask.count) ? "It will be asked about, not added." : "They will be asked about, not added."}</Part>

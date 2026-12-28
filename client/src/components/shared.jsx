@@ -360,6 +360,7 @@ export function GlobalStyles() {
        never looks filled in. */
     input[type="search"]::-webkit-search-cancel-button{filter:grayscale(1) brightness(0.6);}
     input::placeholder,textarea::placeholder{color:${T.ink3};opacity:1;font-style:italic;}
+    .donors-search::placeholder{font-style:normal;}
     .topbar-search::placeholder{color:rgba(240,237,230,0.7);}
     .topbar-search:focus{border-color:${T.gold500}!important;box-shadow:0 0 0 3px rgba(201,168,76,0.14)!important;}
     .side-nav-btn:not([aria-current]):hover{color:${T.inkInverse}!important;}
@@ -533,9 +534,6 @@ export function GlobalStyles() {
     .tell-fab{position:fixed;right:8px;bottom:24px;z-index:240;width:48px;height:48px;border-radius:14px;border:1px solid ${T.greenLine};background:${T.greenDk};color:${T.onFill};display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(var(--t-shade,15,26,18),.25);}
     .tell-fab:focus-visible{outline:3px solid ${T.gold500||"#C9A84C"};outline-offset:2px;}
     @media(max-width:768px){.tell-fab{width:56px;height:56px;bottom:calc(76px + env(safe-area-inset-bottom,0px));right:16px;}}
-    /* POLISH-4: the Directory's selects fold behind Filters on a phone; the view tabs scroll, never break a word */
-    .dir-filters-toggle{display:none;}
-    @media(max-width:640px){.dir-filters-toggle{display:inline-block;}.dir-filters:not(.open){display:none !important;}.donors-view-toggle{overflow-x:auto;max-width:100%;}}
     /* POLISH-4: a row whose action sits at the right edge keeps clear of the floating button on a phone */
     @media(max-width:768px){.fab-clear{padding-right:48px !important;}}
     @media print{.tell-fab{display:none;}}
@@ -674,12 +672,6 @@ export function GlobalStyles() {
          a wrap point in a flex-wrap row) instead of squeezing the text. */
       .dash-queue-row{flex-wrap:wrap!important;padding:12px 14px!important;}
       .dash-queue-action{flex-basis:100%!important;margin-top:10px!important;padding:10px!important;text-align:center!important;}
-
-      /* Donors toolbar */
-      .donors-toolbar{flex-direction:column!important;align-items:stretch!important;gap:8px!important;}
-      .donors-search{flex:none!important;min-width:unset!important;width:100%!important;}
-      .donors-view-toggle{width:100%!important;}
-      .donors-view-toggle button{flex:1!important;justify-content:center!important;}
 
       /* Kanban: contained horizontal scroll only, page never scrolls horiz */
       .donor-kanban-wrap{display:flex!important;flex-direction:row!important;overflow-x:auto!important;overflow-y:visible!important;-webkit-overflow-scrolling:touch!important;scroll-snap-type:x mandatory!important;align-items:flex-start!important;min-height:auto!important;padding-bottom:12px!important;gap:10px!important;width:100%!important;}

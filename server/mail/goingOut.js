@@ -17,7 +17,10 @@
 const TYPES = require("./mailTypes");
 const orgTime = require("../../shared/numbers/orgTime");   // CLOCK-1: a sent-on window counts the org's days
 
+const { emailKey } = require("../../shared/numbers/onePerson");
+
 const DAY = 86400000;
+const AUTO_TOUCH_DAYS = 7;   // a journey writes to an inbox once in this many days (server/outreach/autoSend.js reads it here)
 const PLEDGE_SCHEDULE_DAYS = [0, 3, 7, 14];   // server.js PLEDGE_REMINDER_SCHEDULE_DAYS
 const civil = d => new Date(d).toISOString().slice(0, 10);
 const NOT_AHEAD = "Receipts, card notes, confirmations and page links go when a donor does something, so Steward can't count them ahead. They show under Sent once they go. A journey step is skipped if the person gives first.";
@@ -48,17 +51,18 @@ async function plannedEmails(ctx, orgId, days) {
   const [paused] = await query(`SELECT auto_send_paused_at FROM orgs WHERE id = ?`, [orgId]);
   if (!(paused && paused.auto_send_paused_at)) {
     for (const r of await query(
-      `SELECT j.donor_id, d.name, j.send_on, j.subject, j.email_template_id FROM journey_sends j JOIN donors d ON d.id = j.donor_id AND d.org_id = j.org_id
+      `SELECT j.donor_id, d.name, d.email, j.send_on, j.subject, j.email_template_id FROM journey_sends j JOIN donors d ON d.id = j.donor_id AND d.org_id = j.org_id
         WHERE j.org_id = ? AND j.status IN ('scheduled','failed') AND j.attempts < 3 AND j.send_on <= ?
           AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE
-          AND NOT EXISTS (SELECT 1 FROM cultivation_templates t WHERE t.id = j.template_id AND t.org_id = j.org_id AND ${require("../shared/journeyPaused").PAUSED("t")})`, [orgId, lastDay]).catch(() => [])) {
+          AND NOT EXISTS (SELECT 1 FROM cultivation_templates t WHERE t.id = j.template_id AND t.org_id = j.org_id AND ${require("../shared/journeyPaused").PAUSED("t")})
+        ORDER BY j.send_on, j.created_at, j.id`, [orgId, lastDay]).catch(() => [])) {
       const day = r.send_on < today ? today : r.send_on;
       if (journeySkip) {
         const [donor] = await query(`SELECT * FROM donors WHERE id = ? AND org_id = ?`, [r.donor_id, orgId]);
         const why = await journeySkip(orgId, donor, day, r.email_template_id).catch(() => null);
         if (why && why !== "org_wait") continue;
       }
-      out.push({ typeKey: "journey_steps", donorId: r.donor_id, name: r.name, day, what: r.subject || "Journey step" });
+      out.push({ typeKey: "journey_steps", donorId: r.donor_id, name: r.name, day, what: r.subject || "Journey step", inbox: emailKey(r.email) });
     }
   }
   // Sequence steps (processTrackedSequences).
@@ -110,12 +114,24 @@ async function modes(query, orgId, donorIds) {
     .map(r => [r.id, TYPES.modeOf(r)]));
 }
 
+// FIX-132: of the journey steps due to one inbox in a week, the first goes and the runner skips the rest, so the first is listed.
+function onceAWeek() {
+  const last = new Map();
+  return o => {
+    if (!o.inbox) return true;
+    const at = Date.parse(o.day + "T12:00:00Z"), before = last.get(o.inbox);
+    if (before != null && at - before < AUTO_TOUCH_DAYS * DAY) return false;
+    last.set(o.inbox, at);
+    return true;
+  };
+}
+
 async function nextDays(ctx, orgId, { days = 7, assumeMailOn = false } = {}) {
   const { st, out, campaigns, today, lastDay } = await plannedEmails(ctx, orgId, days);
   const m = await modes(ctx.query, orgId, [...new Set(out.map(o => o.donorId))]);
   const mailOn = assumeMailOn || st.mailOn;
   const going = out.filter(o => !TYPES.holdReason({ mailOn, type: st.types.get(o.typeKey) || null, mode: m.get(o.donorId) || "follows",
-    skipped: st.skips.has(o.typeKey + ":" + o.donorId) }));
+    skipped: st.skips.has(o.typeKey + ":" + o.donorId) })).filter(onceAWeek());
   const groups = [];
   for (const t of TYPES.TYPES) {
     const rows = going.filter(o => o.typeKey === t.key).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : String(a.name).localeCompare(String(b.name)));
@@ -178,4 +194,4 @@ function sampleFor(key, firstName = "") {
   return { subject, html: `<div style="padding:22px;font-family:Helvetica,Arial,sans-serif;color:#0f1a12"><p>Hi ${hi},</p><p>${body}</p><p>With gratitude,<br/>{org}</p></div>` };
 }
 
-module.exports = { setJourneySkip, nextDays, sentRows, heldRows, goingOut, sampleFor, plannedEmails, NOT_AHEAD };
+module.exports = { AUTO_TOUCH_DAYS, setJourneySkip, nextDays, sentRows, heldRows, goingOut, sampleFor, plannedEmails, NOT_AHEAD };

@@ -8,6 +8,11 @@ one deletes its line.
 
 - **P1 · A campaign from the Thank-you or Year-end starter can't be sent from the editor.** The six campaign starters (`shared/emailTemplates.js`) write `{{gift_amount}}` and `{{total_giving}}`; opened in the block editor (`campaignBlocksFromHtml`), neither is a block field (`EMAIL_MERGE_FIELDS` has `{{last_gift_amount}}` and no lifetime total), so "Checked against" says "{{gift_amount}} is not a field Steward can fill" and Send stays shut. Same on main. The legacy send fills both. Suggested: the next editor build maps `gift_amount` to `last_gift_amount` in `campaignBlocksFromHtml` and adds a lifetime-total block field, with a test that every starter passes preflight.
 
+## A gift's words (FIX-130, 28 Dec 2026)
+
+- **P2 · A stock gift entered through Record a gift is saved as cash,** so Finance expects it in the bank. It needs a description of property, so a form. Suggested: its own small build with a picture.
+- **P3 · The profile's thank-you step names one gift and another's method.** With two gifts on one day the rail read "For the $60 gift … · Dec 27 · Check" for a bank transfer: the method is the newest gift's (`useProfileRail.jsx`, `lastTouch.source`). Suggested: the next build that touches the rail reads it from the gift it names.
+
 ## The thank-you time (FIX-94, 27 Dec 2026)
 
 - **P3 · `shared/homeLead.js` says "A thank-you sent today keeps the gift-to-thank-you time under a day."** It isn't true for a gift that came in yesterday. No screen draws it today. Suggested: the next build that draws the lead's reason rewords it.

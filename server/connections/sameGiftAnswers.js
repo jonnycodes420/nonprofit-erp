@@ -96,7 +96,7 @@ async function twoFromSource(ctx, { orgId, q, row, source, who }) {
     orgId, donorId: person ? person.id : q.donor_id, amount: centsOf({ cents: q.amount_cents }) / 100, date: q.occurred_at, type: "cash",
     notes: row.memo || "", fundId: source.default_fund_id || null, defaultFund: false, paymentMethod: source.display_name,
     externalId: q.external_key, conflict: "external", givingSourceId: source.id, processorFeeAmount: (row.feeCents || 0) / 100,
-    providerRecurringRef: row.recurringRef || null, post: !firstRead, history: firstRead, source: `giving-source:${source.provider}`,
+    providerRecurringRef: row.recurringRef || null, post: !firstRead, history: firstRead, startsNothing: row.startsNothing === true, source: `giving-source:${source.provider}`,
     actorId: who.id, actorName: who.name, thankYou: true,
   });
   return { giftId: w?.gift?.id || null, duplicate: w?.duplicate };

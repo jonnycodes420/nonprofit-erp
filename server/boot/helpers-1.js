@@ -352,7 +352,8 @@ async function recordGift(o) {
   // recorded and counted like any other, and starts nothing: no journey, no
   // sequence, no thank-you draft. A live gift never sets `history`.
   // An undated gift is history by definition: its day is not known, so it starts nothing.
-  const oldHistory = undated || o.history === true
+  // FIX-113: `startsNothing`: one the look back found, whatever its day.
+  const oldHistory = undated || o.startsNothing === true || o.history === true
     && HISTORY.isOldHistory(date, o.today || orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
   // FIX-37: an imported gift the organisation says was ALREADY THANKED in the
   // system it came from (importThanks.js) is recorded and counted, and gets no
@@ -401,7 +402,7 @@ async function recordGift(o) {
   }
   if (!fundId && !fundRefused && o.defaultFund !== false) fundId = await orgUnrestrictedFundId(orgId);
   const paymentMethod = String(o.paymentMethod || "").trim() || GIFT_METHOD_UNKNOWN;
-  const giftType = require("../money/giftTypeStored").storedGiftType(o.type, paymentMethod);   // MONEY-3 item 3: a card gift is not typed cash
+  const giftType = require("../money/giftTypeStored").storedGiftType(o.type, paymentMethod);   // FIX-130: a check is not typed cash
 
   const cols = ["id", "org_id", "donor_id", "amount", "date", "type", "campaign", "campaign_id",
                 "notes", "fund_id", "payment_method", "pledge_id", "external_id", "idempotency_key",
@@ -1326,6 +1327,11 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
     const a = C.assessConnection({ connected: true, lastError: s.last_error, lastGiftDate: last,
                                    giftDates: dates, today: day, fallbackDays: C.QUIET_FALLBACK_DAYS });
 
+    // FIX-113: it answers, and what it sends can't be read. Its own incident, named for the day it started and told once: a
+    // second payment tomorrow is the same change, and it is over when they can be read again.
+    const WAIT = require("../connections/waiting"), unread = a.status === "broken" ? null : WAIT.waitWords(await WAIT.rowsOf(query, s.org_id, [s]), providerLabel(s.provider) || s.display_name);
+    if (unread && unread.needsYou) Object.assign(a, { status: "unreadable", sentence: unread.unreadWords });
+    if (a.status === "unreadable" && String(s.quiet_incident || "").startsWith("unreadable:")) continue;
     // MONEY CAME BACK. The incident is over; clear it so the next silence is
     // its own incident with its own email rather than a permanently-set flag.
     if (a.status === "healthy") {
@@ -1336,17 +1342,18 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
       }
       continue;
     }
-    if (a.status !== "quiet" && a.status !== "broken") continue;
+    if (!["quiet", "broken", "unreadable"].includes(a.status)) continue;
     out.quiet++;
 
     // The incident's identity: what went wrong, and the day it started. A
     // second sweep on the same day for the same reason is the same incident.
-    const incident = `${a.status}:${last || "never"}`;
+    const incident = `${a.status}:${a.status === "unreadable" ? day : last || "never"}`;
     if (s.quiet_incident === incident) continue;
 
     const label = providerLabel(s.provider) || s.display_name;
     const line = a.status === "broken"
       ? `${label} stopped working. ${a.sentence}`
+      : a.status === "unreadable" ? `Steward can't read ${label}'s gifts. ${a.sentence}`
       : quietSentence({ label, silentDays: a.silentDays, rhythm: a.rhythm, lastDate: last, stored: true });   // HONEST-4 item 6: a task keeps a date, not a count
 
     // The next step, as a task for whoever runs this office.
@@ -1366,7 +1373,7 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
         const r = await notifyUserOnce({
           org: { id: s.org_id }, userId: admin.id, email: admin.email,
           eventKey: `connection:${s.id}:${incident}`, channel: "email", prefKind: "connection_alerts",
-          subject: a.status === "broken" ? `${label} has stopped working` : `${label} has gone quiet`,
+          subject: a.status === "broken" ? `${label} has stopped working` : a.status === "unreadable" ? `Steward can't read ${label}'s gifts` : `${label} has gone quiet`,
           bodyHtml: `<p>${line}</p><p>Connections shows what Steward last read and when.</p>${(await ItemRefs.links()).buttonHtml(`Open ${label}`, `${publicAppUrl()}/app/settings?section=connections`)}`,
         }).catch(() => ({ sent: false }));
         if (r && r.sent) out.emailed++;

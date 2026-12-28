@@ -134,6 +134,7 @@ function fakeAdapter(rowsByCall = []) {
   let call = 0;
   return {
     key: "fake",
+    readsAll: true,   // FIX-113: its pages are what the suite handed it, whatever the window
     async testCredentials() {
       const rows = rowsByCall[0] || [];
       return { ok: true, count: rows.length, totalCents: rows.reduce((s, r) => s + (r.amountCents || 0), 0) };

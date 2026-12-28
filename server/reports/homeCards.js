@@ -6,7 +6,7 @@
 //   thankYous    the gifts waiting to be thanked (shared/numbers/thankBacklog.js, the one rule the
 //                rail card, the Thank-yous tab and Reports read), oldest first, and the oldest's age
 //   recentGifts  every gift dated in the last 7 days (figureSources `gifts`, the Giving report's
-//                source), newest first, each Thanked, Receipted or To thank
+//                source), newest first, each Thanked, Receipted or To thank by the same rule
 //   major        only when the org has Major Gifts turned on (NAV-2, orgs.nav_layout), and only for an
 //                admin or staff with the Major gifts tick (ACCESS-4, server/auth/roleRules.js): the Major
 //                Gifts page's own figures (GET /major-gifts/dashboard), the assigned people at each
@@ -24,7 +24,8 @@
 const TB = require("../../shared/numbers/thankBacklog");
 const GB = require("../../shared/numbers/givingBetween");
 const FY = require("../../shared/numbers/fiscalYear");
-const { AWAITING } = require("../../shared/numbers/thanks");
+const { THANKED } = require("../../shared/numbers/thanks");
+const { methodValue } = require("../../shared/giftMethods.js");
 
 const money = cents => "$" + Math.round((Number(cents) || 0) / 100).toLocaleString("en-US");
 const DAY = 86400000;
@@ -47,8 +48,7 @@ function yearEndSpan(today) {
   return { from, to, lastFrom: ly(from), lastTo: ly(to), inSeason, daysLeft: inSeason ? daysBetween(today, `${y}-12-31`) : 0 };
 }
 
-async function thankYous(query, orgId, today) {
-  const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);
+async function thankYous(query, orgId, today, since) {
   const [all, { rows }, writing] = await Promise.all([TB.backlog(query, orgId, since), TB.waitingOlderThan(query, orgId, since, today), require("../shared/outbox").waitingFor(orgId, "thankYouDraft", 0)]);
   const undrafted = Math.max(0, all.n - all.drafted - (all.aside || 0));
   const oldest = rows[0] ? civil(rows[0].date) : null;
@@ -67,24 +67,31 @@ async function thankYous(query, orgId, today) {
   };
 }
 
-async function recentGifts(query, orgId, today) {
+async function recentGifts(query, orgId, today, since) {
   const FS = require("../figures");
   const source = { key: "gifts", params: { from: addDays(today, -6), to: today } };
   const f = await FS.figure(orgId, source, {}, { page: 1, pageSize: 50 });
   const gifts = ((f && f.rows) || []).filter(r => Number(r.amount) > 0);
   const ids = gifts.map(r => r.id);
+  // FIX-130: each gift's status is the one rule's (shared/numbers/thanks.js, thankBacklog.js), read from columns that exist.
+  // This asked for two that don't, a catch hid the refusal, and every gift read "To thank". A read that fails is logged and
+  // says nothing: "To thank" is never said because Steward couldn't look.
   const st = ids.length ? await query(
-    `SELECT g.id, ${AWAITING("g")} AS waiting, g.method, g.recurring_gift_id IS NOT NULL AS monthly,
-            EXISTS (SELECT 1 FROM receipts r WHERE r.org_id = g.org_id AND r.gift_id = g.id) AS receipted
-       FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?)`, [orgId, ids]).catch(() => []) : [];
+    `SELECT g.id, ${TB.WAITING("g", "d")} AS waiting, ${THANKED("g")} AS thanked, g.refunded_in_full IS TRUE AS refunded, g.payment_method,
+            (g.recurring_subscription_id IS NOT NULL OR g.offline_plan_id IS NOT NULL) AS monthly,
+            EXISTS (SELECT 1 FROM receipts r WHERE r.org_id = g.org_id AND r.gift_id = g.id AND r.type = 'gift' AND r.voided_at IS NULL) AS receipted
+       FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id WHERE g.org_id = ? AND g.id = ANY(?)`, [since, orgId, ids])
+    .catch(e => { console.error("[home/cards] recent gifts, thanked or not:", e.message); return []; }) : [];
   const by = new Map(st.map(r => [r.id, r]));
   const rows = gifts.map(r => {
     const s = by.get(r.id) || {};
     // TRUST-3 item 6 (fleet: "Recent gifts gift links land on the unfiltered Donors list"): a figure's rows are shaped
     // (server/figures/engine.js shapeRow: donorId, not donor_id), so every link here carried no person and opened Donors.
     return { id: r.id, donorId: r.donorId || r.donor_id || null, name: r.name, date: civil(r.date), cents: Math.round(Number(r.amount) * 100), fund: r.detail || null,
-      how: s.monthly ? "Monthly" : s.method ? String(s.method).replace(/^./, c => c.toUpperCase()) : null,
-      status: r.erased ? null : s.waiting === false ? "Thanked" : s.receipted ? "Receipted" : "To thank" };   // SAFE-8: no thank-you waits for an erased person
+      how: s.monthly ? "Monthly" : methodValue(s.payment_method),   // the method's one name (shared/giftMethods.js); none given, none shown
+      // SAFE-8: no thank-you waits for an erased person, nor (thanks.js KEPT) for a gift refunded in full. "Receipted" is a
+      // gift with a receipt and no thank-you: Thank-yous still counts it, as it does every "To thank".
+      status: r.erased || s.refunded ? null : s.thanked ? "Thanked" : s.receipted ? "Receipted" : s.waiting ? "To thank" : null };
   }).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   // TRUST-3 item 2: `gifts` was rows.length, the page size (50), shown as the tab's count. It is the figure's own total now.
   return { n: f ? (f.totalRows != null ? f.totalRows : rows.length) : 0, gifts: f ? (f.totalRows != null ? f.totalRows : rows.length) : 0, cents: f ? Math.round(Number(f.value || 0) * 100) : 0, source,
@@ -186,9 +193,10 @@ function mount(app, deps) {
     const tz = await deps.orgTz(orgId);   // ORG_TZ_SEAM_OK
     const today = deps.orgToday(tz);
     const safe = (p, label) => p.catch(e => { console.error(`[home/cards] ${label}:`, e.message); return null; });
+    const since = require("../../routes/crm").reportHooks.thanksSince(orgId);   // the day thank-yous are counted from: one read for the tab and the rows beside it
     const [ty, rg, mj, ye, rt, cn, td, jobs, facts] = await Promise.all([
-      safe(thankYous(query, orgId, today), "thank-yous"),
-      safe(recentGifts(query, orgId, today), "recent gifts"),
+      safe(since.then(d => thankYous(query, orgId, today, d)), "thank-yous"),
+      safe(since.then(d => recentGifts(query, orgId, today, d)), "recent gifts"),
       majorOn(org && org.nav_layout) && require("../auth/roleRules").hasMajorGifts(req.user) ? safe(major(req, query, orgId, today), "major") : Promise.resolve(null),
       safe(yearEnd(req, query, orgId, today), "year-end"),
       safe(retention(deps, orgId), "retention"),
@@ -201,4 +209,4 @@ function mount(app, deps) {
   }));
 }
 
-module.exports = { mount, yearEndSpan, majorOn };
+module.exports = { mount, yearEndSpan, majorOn, recentGifts };

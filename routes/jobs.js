@@ -19,7 +19,7 @@ const {
   processPledgeInstallmentReminders, processPledgeReminders, processSequences,
   processTrackedSequences, processTrialReminders, processRecordBands, processWorkflowSweeps, query, rateLimitDisabled,
   reconcileStripeVsGifts, recordTick, refreshCardsOnFile, refreshReconcileDenominator,
-  resolveCampaignRecipients, retryFailedNotifications, run, runCampaignSend,
+  retryFailedNotifications, run, runCampaignSend,
   runDigestsForOrg, runSavedReportScheduleForOrg,
   runStepRemindersForOrg, runThreadNudgesForOrg, runWeeklyEmailForOrg, snapshotMetricsForOrg, syncGmail,
   weekBounds, recomputeAllScores, orgTz, orgToday,   // HONEST-3: the daily connection check
@@ -185,9 +185,8 @@ async function processScheduledCampaigns() {
         }
         const claimed = await run("UPDATE campaigns SET status='sending', updated_at=NOW() WHERE id=? AND status='scheduled'", [campaign.id]);
         if (!claimed.changes) continue; // another tick got it
-        const donors = await resolveCampaignRecipients(campaign, campaign.org_id);
-        console.log(`[campaign-scheduler] sending scheduled campaign ${campaign.id} (${donors.length} recipients, was due ${campaign.scheduled_at})`);
-        await runCampaignSend(campaign, org, donors);
+        console.log(`[campaign-scheduler] sending scheduled campaign ${campaign.id} (was due ${campaign.scheduled_at})`);
+        await runCampaignSend(campaign, org);   // FIX-132: the count's own list, asked for there
       } catch (e) { console.error("[campaign-scheduler]", campaign.id, e.message); }
     }
   } catch (e) { console.error("[campaign-scheduler]", e.message); }

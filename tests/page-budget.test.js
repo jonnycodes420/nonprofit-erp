@@ -70,6 +70,7 @@ const bcrypt = require("bcryptjs");
 const { ok, summary, api, q, closeDb, browserLegOrSkip } = require("./helpers");
 const { civilDay, dayOffset } = require("./clock");
 const { DIST } = require("./lib/dist");
+const M = require("./lib/donorsMenus");   // FIX-102: the menus above the Donors list
 const APP = process.env.APP_URL || "http://localhost:4173";
 const BASE = process.env.BASE || "http://localhost:5601";
 
@@ -256,7 +257,7 @@ async function fixture() {
     await page.goto(`${APP}/dashboard`, { waitUntil: "networkidle", timeout: 90000 });   // out of the editor
     await rail("Donors"); await settle(now());
     log = [];
-    await page.locator(".donors-view-toggle button").filter({ hasText: /^Re-engage/ }).first().click({ timeout: 15000 });
+    await M.openList(page, "reengage");
     for (let k = 0; k < 100 && !log.some(e => SUMS.test(e.path)); k++) await page.waitForTimeout(100);
     const asked = log.some(e => SUMS.test(e.path));
     await page.waitForTimeout(200);

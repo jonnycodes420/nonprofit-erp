@@ -1,8 +1,10 @@
 import { NoRecentMeetingPanel, WarmNotAskedPanel } from "./MovesPanels";
 import PopulationCount from "./PopulationCount";   // DEFINE-1: the Re-engage count says which population it is
+import { population } from "../../../shared/populationWords.js";   // FIX-83
 import { viewMatches } from "../lib/viewEdited";   // FLOWS-20
 import { onceById } from "../lib/pages";   // FIX-66 item 6: a list shows each person once
 import { useListFilters, anyFilterOn, listQuery } from "../lib/listFilters";
+import { builtInFilters } from "../../../shared/listQuery.js";
 import { useProfileReads, openProfileReads } from "../lib/profileReads";   // LOAD-1
 import { useState, useEffect, useMemo, useRef, Component, lazy, Suspense } from "react";
 import { GrantImport } from "./GrantImport";
@@ -34,16 +36,21 @@ import { makeT, capitalize } from "../../../shared/vocabulary";   // HONEST-12 i
 // profile button, and modal render below, and add `VoiceMemoModal` back to
 // the import above).
 import { DonorMap } from "./DonorMap";
-import { PinnedTabs } from "./donors/PinnedTabs";   // DATA-1 item 5: pinned views and quick chips
+import { TitleRow } from "./donors/TitleRow";   // FIX-102: one row of controls, then the list
+import { ListRow, FilterLine } from "./donors/ListRow";
+import { useListTabs } from "./donors/listTabs";
+import { useListLook, useListExport } from "./donors/listLook";
+import { EMPTY_WHERE, filterChips, whereParam } from "./donors/filterChips";
+import { useIsPhone } from "../lib/stickyRail";
+import { useCanExport } from "../lib/exportAccess";   // ACCESS-3: no Export CSV for the Campaign cabinet
 import { DriftList } from "./DriftList";   // HOME-4: Drift opens here from Home's chip
-import { AssignModal, DirectoryView, ReEngageView, TeamView } from "./DonorDirectory";
+import { AssignModal, DirectoryView, ReEngageView } from "./DonorDirectory";
 import { directoryFilterCount, useDirectoryIds, FilteredChip } from "./donors/ReEngageFilter";   // FLOWS-4
 import { ReengageChange } from "./donors/ReengageChange";   // FLOWS-19 item 5
 import { tabCountWords } from "../lib/tabCount";   // FLOWS-6
 import { ScreeningFileModal, ScreeningImportModal } from "./RoomToGive";
 import { useCanMajorGifts } from "../lib/majorGifts";
 import { FALLBACK_SETUP, PAGE_SIZES, cleanColumns } from "./DonorColumns";
-import { EMPTY_WHERE, whereParam } from "./DonorFilters";
 // PERF-4: from their own modules, not through DonorImport.jsx, whose import screens
 // (and the spreadsheet reader they open) then stay off Donors' first look.
 import { MergeDuplicatesModal } from "./import/MergeDuplicatesModal";
@@ -56,7 +63,6 @@ import { isAbort } from "../lib/leaving";   // FLAKE-3
 import { reopenAfterUpdate, REOPENING_WORDS } from "../lib/chunkReload";   // FRESH-1 item 2
 import { NAME_MAX, nameCounter, nameProblem } from "../lib/lengthWords";   // INPUT-1
 import LeaveGuarded from "./inputs/LeaveGuarded";   // FIX-66 item 5
-import { population } from "../../../shared/populationWords.js";   // FIX-83
 import { hasDraft } from "../lib/formDraft";   // FIX-66 item 5
 // TRUST-3 item 4 (fleet: "Counts flash wrong while loading (Everyone 64, Donors 64, Contacts 0, settling to 129, 71, 58)").
 // Everyone, Donors and Contacts answer the list's filters, not its page or order: they show only while they answer the
@@ -78,6 +84,11 @@ function SpreadsheetImport(props) { return <Suspense fallback={null}><Spreadshee
 const ErasedProfileCode = lazy(() => retryImport(() => import("./profile/ErasedProfile")).then(m => ({ default: m.ErasedProfile })));   // SAFE-7: its own small chunk
 const DataHealth = lazy(() => retryImport(() => import("./DataHealth")).then(m => ({ default: m.DataHealth })));   // main-fix: its own view, loaded when she opens it
 const DeletePersonConfirm = lazy(() => retryImport(() => import("./profile/DeletePersonConfirm")).then(m => ({ default: m.DeletePersonConfirm })));   // FIX-93: loaded when she presses Delete
+// FIX-102: what the menus hold, and Team: one chunk, loaded when the first of them opens.
+const panel = name => lazy(() => retryImport(() => import("./donors/panels")).then(m => ({ default: m[name] })));
+const ImportMenu = panel("ImportMenu"), MoreListsPanel = panel("MoreListsPanel"), FiltersPanel = panel("FiltersPanel"), ListOptionsPanel = panel("ListOptionsPanel"), TeamView = panel("TeamView");
+const wait = el => <Suspense fallback={<div style={{display:"flex",justifyContent:"center",padding:"18px 0"}}><Spin/></div>}>{el}</Suspense>;
+const nameOfPeople = (k, n) => k === "contacts" ? (n === 1 ? "contact" : "contacts") : k === "everyone" ? (n === 1 ? "person" : "people") : n === 1 ? "donor" : "donors";
 const CallList = lazy(() => retryImport(() => import("./CallList")));   // FIX-89 item 1
 const DonorProfileCode = lazy(() => retryImport(() => import("./DonorProfile")).then(m => ({ default: m.DonorProfile })));
 const PROFILE_CODE_LOADING = <div data-testid="person-loading" role="status" aria-live="polite" style={{padding:"40px 24px",textAlign:"center",color:T.ink3,fontSize:14}}>Loading this person…</div>;
@@ -112,7 +123,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   const isAdmin=auth?.user?.role==="admin";
   // HONEST-12 item 1 (W-1210-Settings-01): Settings → Your words said "supporters" and this page never did.
   const giverWords=useMemo(()=>{const t=makeT(data?.org?.vocabulary);return{plural:t("giver",2),title:capitalize(t("giver",2))};},[data?.org?.vocabulary]);
-  // FIX-58: the screening tools, under Import & tools. PROSPECT-1's rule holds:
+  // FIX-58: the screening tools, under Import. PROSPECT-1's rule holds:
   // admins and the major gifts permission only (the routes refuse anyone else).
   const canMajorGifts=useCanMajorGifts();
   const [screenFor,setScreenFor]=useState(null);
@@ -134,9 +145,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   const dirStage=LF.stage, dirAssignee=LF.owner, dirDesignation=LF.designation, dirHousehold=LF.household;
   const dirPeople=LF.people, dirImport=LF.fromImport, dirAtlas=LF.fromAtlas, dirStatus=LF.status, activeViewId=LF.savedView;   // SENDS-3: dirAtlas, one Atlas answer's people
   const dirWhere=useMemo(()=>{try{const w=LF.where?JSON.parse(LF.where):null;return w&&Array.isArray(w.conditions)?{join:w.join==="or"?"or":"and",conditions:w.conditions}:EMPTY_WHERE;}catch{return EMPTY_WHERE;}},[LF.where]);
-  const setDirStage=v=>setLF({stage:v}), setDirAssignee=v=>setLF({owner:v}), setDirDesignation=v=>setLF({designation:v});
-  const setDirHousehold=v=>setLF({household:v}), setDirPeople=v=>setLF({people:v}), setDirStatus=v=>setLF({status:v});
-  const setDirWhere=w=>setLF({where:whereParam(w)});
+  const setDirPeople=v=>setLF({people:v});
   const clearFilters=()=>listFilters.clear();   // the one clear: Owner, stage, tag, chips, search, everything
   // SCALE-2: THE SHELL NO LONGER HOLDS EVERY DONOR. The whole-org list is
   // loaded here only when a view that draws the whole org opens (Team,
@@ -192,9 +201,11 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // their own map, keyed the same way, and the panel offers a retry.
   const[aiErr,setAiErr]=useState({});
   const[callsOpen,setCallsOpen]=useState(false);   // FIX-89 item 1: the Call List, Steward's own (components/CallList.jsx)
-  const[showAdd,setShowAdd]=useState(()=>hasDraft("add-donor","none"));const[showImport,setShowImport]=useState(false);const[showGiftImport,setShowGiftImport]=useState(false);const[showCombinedImport,setShowCombinedImport]=useState(false);const[showMerge,setShowMerge]=useState(false);const[toolsOpen,setToolsOpen]=useState(false);const[showHours,setShowHours]=useState(false);const[showGrantImport,setShowGrantImport]=useState(false);const[showOldReports,setShowOldReports]=useState(false);const[showHistory,setShowHistory]=useState(false);const[showSheetImport,setShowSheetImport]=useState(false);const[droppedFile,setDroppedFile]=useState(null);
-  // HONEST-9 item 5: the Import & tools menu closes on Esc wherever the focus is, and its toggle stays above its backdrop.
-  useEffect(()=>{if(!toolsOpen)return undefined;const k=e=>{if(e.key==="Escape")setToolsOpen(false);};document.addEventListener("keydown",k);return()=>document.removeEventListener("keydown",k);},[toolsOpen]);
+  const[showAdd,setShowAdd]=useState(()=>hasDraft("add-donor","none"));const[showImport,setShowImport]=useState(false);const[showGiftImport,setShowGiftImport]=useState(false);const[showCombinedImport,setShowCombinedImport]=useState(false);const[showMerge,setShowMerge]=useState(false);const[showHours,setShowHours]=useState(false);const[showGrantImport,setShowGrantImport]=useState(false);const[showOldReports,setShowOldReports]=useState(false);const[showHistory,setShowHistory]=useState(false);const[showSheetImport,setShowSheetImport]=useState(false);const[droppedFile,setDroppedFile]=useState(null);
+  // FIX-102: Import, More lists, Filters and List options are one state, so two are never open at once (donors/MenuPanel.jsx).
+  const[menu,setMenu]=useState(null);
+  const phone=useIsPhone(1023), narrow=useIsPhone(768);
+  const look=useListLook();
   const[upgradeModal,setUpgradeModal]=useState(null);
   const[addMore,setAddMore]=useState(false);   // FLOWS-11: the before-Steward total sits behind More
   const[newDonor,setNewDonor]=useState({name:"",email:"",phone:"",address:"",address2:"",city:"",state:"",zip:"",lastAmount:"",stage:"prospect"});
@@ -212,7 +223,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   const[dirPeopleShown,setDirPeopleShown]=useState("");
   const[roleCounts,setRoleCounts]=useState(null);
   // the people one import brought in (dirImport, from the address above)
-  useEffect(()=>{const go=e=>{const d=(e&&e.detail)||{};setView("directory");setLF({...(d.people?{people:d.people}:{}),fromImport:d.fromImport||""});};window.addEventListener("steward:directory",go);return()=>window.removeEventListener("steward:directory",go);},[]);
+  useEffect(()=>{const go=e=>{const d=(e&&e.detail)||{};setView("directory");setNoMeetingOpen(false);setWarmOpen(false);setLF({...(d.people?{people:d.people}:{}),fromImport:d.fromImport||""});};window.addEventListener("steward:directory",go);return()=>window.removeEventListener("steward:directory",go);},[]);
   const[noMeetingOpen,setNoMeetingOpen]=useState(!!urlList.noMeeting);
   const[warmOpen,setWarmOpen]=useState(!!urlList.warmUnasked);
   const[nmFilter,setNmFilter]=useState({owner:urlList.nmOwner||"",min:urlList.nmMin||""});   // INT-BUILD-1 Part 6
@@ -284,7 +295,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // PARITY-1 — one tag or closeness filter, "level:major", "closeness:warm".
   useEffect(()=>{setDirPage(0);},[dirSearch,dirStage,dirAssignee,dirDesignation,dirSort,dirHousehold,dirStatus,dirWhereStr,dirDir,DIR_PAGE_SIZE,dirPeople,dirImport,dirAtlas,dirUnitsOn]);
   useEffect(()=>{
-    if(view!=="directory"||listSetup)return;
+    if(listSetup)return;   // FIX-102: her tabs are on every view, and they name her saved views
     let live=true;
     apiFetch("/donors/list-setup").then(s=>{
       if(!live)return;
@@ -297,7 +308,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       if(live){setListSetup(FALLBACK_SETUP);setLayout(FALLBACK_SETUP.layout);}
     });
     return()=>{live=false;};
-  },[view,listSetup]);
+  },[listSetup]);
   useEffect(()=>{
     if(view!=="directory"||!layoutReady)return;
     let cancelled=false;
@@ -417,7 +428,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   },[]);
 
 
-  const wholeOrgView=view==="team"||view==="reengage"||view==="map";
+  const wholeOrgView=(view==="team"&&isAdmin)||view==="reengage"||view==="map";
   useEffect(()=>{
     if(!wholeOrgView||orgPeople)return;
     let live=true;
@@ -459,6 +470,56 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   const dirOldRows=dirOtherQuestion&&sansWords(dirGot)!==sansWords(dirAskedNow);
   const dirPageRows=dirOldRows?[]:(dirRows||[])
     .filter(d=>!searchPending||!searchTerm||((d.name||"")+" "+(d.email||"")).toLowerCase().includes(searchTerm));
+
+  // ── FIX-102 · THE ROW ABOVE THE LIST ─────────────────────────────────────
+  const peopleShown=dirPeopleShown||dirPeople||"donors";
+  const anyFilter=!!(dirSearch.trim()||dirStage||dirAssignee||dirDesignation||dirHousehold||dirStatus||dirWhereStr||dirImport||dirAtlas);
+  // The filters on screen, for the list's own reads: the export, everyone matching, a group saved by rule.
+  const exportParams={role:peopleShown==="contacts"?"contact":peopleShown==="everyone"?"":"donor",...(dirImport?{fromImport:dirImport}:{}),...(dirAtlas?{fromAtlas:dirAtlas}:{}),search:dirSearch.trim(),stage:dirStage,assignedTo:dirAssignee,designation:dirDesignation,sort:dirSort,household:dirHousehold,...(dirWhereStr?{where:dirWhereStr}:{}),...(dirStatus?{[dirStatus.split(":")[0]]:dirStatus.split(":")[1]}:{})};
+  // WIRE-1: offered as a Group rule once a filter beyond "donors" is set. The sort is not a filter.
+  const groupRules=(()=>{const r={};Object.entries(exportParams).forEach(([k,v])=>{if(v&&k!=="sort")r[k]=String(v);});return Object.keys(r).filter(k=>k!=="role").length>0?r:null;})();
+  const canExport=useCanExport(isAdmin?"admin":"staff");   // ACCESS-3
+  const unitsNow=dirUnitsOn&&dirUnits?dirUnits:null;
+  const exporter=useListExport({params:exportParams,households:dirUnitsOn,screening:isAdmin&&includeScreening,empty:dirTotal===0});
+  const updating=(!!dirWant&&dirWant!==dirGot||dirOtherQuestion)&&dirRows!==null;
+  const counting=updating||dirRows===null||dirOldRows;
+  const matching=unitsNow?unitsNow.unitCounts.people:dirTotal;   // people, also with households together
+  const views=(listSetup&&listSetup.views)||[];
+  const tabsApi=useListTabs({userId,LF,views,activeViewId,viewEdited,reloadKey:dirReloadKey,on:!selected});
+  const rowCounts=roleCounts&&roleCounts.key===roleKeyOf(dirQuery())?roleCounts.counts:null;
+  // More lists says how many of each; on Team, Re-engage, Map or Data health the list itself isn't read, so they are asked for when it opens.
+  const countsWanted=menu==="lists"&&view!=="directory"?roleKeyOf(dirQuery()):"";
+  useEffect(()=>{
+    if(menu!=="lists"||view==="directory")return undefined;
+    let live=true;
+    const qs=new URLSearchParams(dirQuery());qs.set("limit","1");qs.set("offset","0");qs.delete("cols");
+    apiFetch(`/donors?${qs}`).then(r=>{if(live&&r.roleCounts)setRoleCounts({key:countsWanted,counts:r.roleCounts});}).catch(()=>{});
+    return()=>{live=false;};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[menu==="lists",view,countsWanted]);
+  const peoplePanel=callsOpen?"calls":noMeetingOpen?"nomeeting":warmOpen?"warm":null;   // the People to reach that open above the list
+  const quickList=noMeetingOpen||warmOpen;
+  const goList=()=>{setMenu(null);setCallsOpen(false);setNoMeetingOpen(false);setWarmOpen(false);setView("directory");};
+  const openList=k=>{
+    const on=peoplePanel===k||(!peoplePanel&&view===k);
+    goList();
+    if(on)return;   // pressing the one that is open closes it
+    if(k==="calls")setCallsOpen(true);else if(k==="nomeeting")setNoMeetingOpen(true);else if(k==="warm")setWarmOpen(true);else setView(k);
+  };
+  const pickTab=t=>{goList();if(t.view)pickView(t.view);else setLF(t.f);};
+  const onList=view==="directory"&&!peoplePanel;
+  const here=peoplePanel?{label:{calls:"Call List",nomeeting:"No meeting in 90 days",warm:"Warm but not asked this year"}[peoplePanel]}
+    :view==="reengage"?{label:"Re-engage",count:reCountWords,testid:"reengage-count",population:"reengage",title:(listFilterOn?"In the list below, of everyone: ":"")+population("reengage").sentence}
+    :view!=="directory"?{label:{team:"Team",map:"Map",health:"Data health",drift:"Drift"}[view]||"More lists"}
+    :activeView&&(viewEdited||!(tabsApi.pins||[]).includes(activeView.id))?{label:activeView.name+(viewEdited?" (edited)":""),count:counting?null:matching}
+    :dirPeople&&dirPeople!=="donors"?{label:dirPeople==="contacts"?"Contacts":"Everyone",count:rowCounts?rowCounts[dirPeople]:null}:null;
+  const atTab=onList?tabsApi.activeKey:null;
+  const chips=filterChips(LF,dirWhere,{fields:(listSetup||FALLBACK_SETUP).fields,team:orgTeam,today:tabsApi.today});
+  const viewActions={views,activeId:activeViewId,edited:viewEdited,onSave:saveView,onUpdate:updateView,onDelete:deleteView};
+  const pickImport=k=>{setMenu(null);({sheet:()=>setShowSheetImport(true),history:()=>setShowHistory(true),hours:()=>setShowHours(true),grants:()=>setShowGrantImport(true),reports:()=>setShowOldReports(true),screen:()=>setScreenFor({donorIds:[]}),screened:()=>setScreenImport(true)})[k]();};
+  // Team is an admin's, and anyone's on a team that has owner totals to show; one person alone has neither.
+  const showTeam=isAdmin||officers.length>1;
+  useEffect(()=>{if(view==="team"&&!isAdmin&&officers.length===1)setView("directory");},[view,isAdmin,officers.length]);
 
   const loadOfficers=()=>apiFetch("/portfolio/officers").then(r=>{setOfficers(r.officers||[]);setPortfolioMeta({tier:r.tier||PLAN_UNKNOWN,single_user:!!r.single_user,file:r.file||null});setPendingInvites((r.invites||[]).map(i=>({id:"invite:"+i.id,name:i.name,email:i.email,pending:true})));}).catch(()=>{});
   useEffect(()=>{
@@ -824,24 +885,13 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   };
   return(
     <SheetDropTarget disabled={isReadOnly} onFile={f=>setDroppedFile(f)} style={{display:"flex",flexDirection:"column",gap:8}}>
-      {/* PROFILE-2 Part 1: an open profile is the whole page; the list's title and chips sat above it once the profile stopped being a fixed panel. */}
-      {/* NUMBERS-5: the heading names the people the Directory shows (IMPORT-6's walk read "Your donors." over Everyone) */}
-      {!selected&&(view==="directory"&&(dirPeopleShown||dirPeople)==="everyone"?<PageTitle main="" accent="Everyone."/>
-        :view==="directory"&&(dirPeopleShown||dirPeople)==="contacts"?<PageTitle main="Your" accent="contacts."/>
-        :<PageTitle main="Your" accent={giverWords.plural+"."}/>)}
+      {/* PROFILE-2 Part 1: an open profile is the whole page; the list's title sat above it once the profile stopped being a fixed panel. */}
+      {/* NUMBERS-5: the heading names the people the list shows (IMPORT-6's walk read "Your donors." over Everyone) */}
+      {!selected&&<TitleRow phone={phone} isReadOnly={isReadOnly} menu={menu} setMenu={setMenu} onLogTouch={()=>setConvoPickerOpen(true)} onRecordGift={()=>setRecordGiftOpen(true)} onAddPerson={()=>{setMenu(null);setShowAdd(a=>!a);}}
+        title={view==="directory"&&peopleShown==="everyone"?<PageTitle main="" accent="Everyone."/>:view==="directory"&&peopleShown==="contacts"?<PageTitle main="Your" accent="contacts."/>:<PageTitle main="Your" accent={giverWords.plural+"."}/>}
+        renderImport={()=>wait(<ImportMenu onPick={pickImport} onAdd={phone?()=>{setMenu(null);setShowAdd(true);}:null} canMajorGifts={canMajorGifts} isReadOnly={isReadOnly}/>)}/>}
       {/* FIX-55: a spreadsheet dropped anywhere on Donors opens the one reader with it */}
       {droppedFile&&<SpreadsheetImport key={droppedFile.name+droppedFile.lastModified} file={droppedFile} onClose={()=>setDroppedFile(null)} onImported={()=>{reloadDonors();setDroppedFile(null);}}/>}
-      {/* INT-BUILD-1 Part 6 — moves management: who has not been met. */}
-      {!selected&&<div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-        <button type="button" data-testid="filter-no-meeting" aria-pressed={noMeetingOpen} onClick={()=>setNoMeetingOpen(o=>!o)}
-          style={{background:noMeetingOpen?T.inkFill:T.white,color:noMeetingOpen?T.inkInverse:T.ink,border:"1px solid "+(noMeetingOpen?T.ink:T.bg3),borderRadius:99,padding:"6px 14px",fontSize:13,fontWeight:600,cursor:"pointer"}}>No meeting in 90 days</button>
-        {/* ENGAGE-1 — the people closest to giving more who have not been asked. */}
-        <button type="button" data-testid="filter-warm-not-asked" aria-pressed={warmOpen} onClick={()=>setWarmOpen(o=>!o)}
-          style={{background:warmOpen?T.inkFill:T.white,color:warmOpen?T.inkInverse:T.ink,border:"1px solid "+(warmOpen?T.ink:T.bg3),borderRadius:99,padding:"6px 14px",fontSize:13,fontWeight:600,cursor:"pointer"}}>Warm but not asked this year</button>
-      </div>}
-      {!selected&&warmOpen&&<WarmNotAskedPanel officers={officers} onSelectDonor={id=>selectDonor({id})} onClose={()=>setWarmOpen(false)}/>}
-      {!selected&&noMeetingOpen&&<NoRecentMeetingPanel officers={officers} onSelectDonor={id=>selectDonor({id})} onClose={()=>setNoMeetingOpen(false)}
-        initialOwner={nmFilter.owner} initialMin={nmFilter.min} onFilterChange={setNmFilter}/>}
       {assignTarget&&<AssignModal donor={assignTarget} orgTeam={orgTeam} onSave={handleAssign} onClose={()=>setAssignTarget(null)}/>}
       {showImport&&<SpreadsheetImport onClose={()=>setShowImport(false)} onImported={()=>{reloadDonors();setShowImport(false);}}/>}
       {showGiftImport&&<SpreadsheetImport onClose={()=>setShowGiftImport(false)} onImported={()=>{reloadDonors();setShowGiftImport(false);}}/>}
@@ -923,66 +973,23 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
         isReadOnly={isReadOnly} onSelectRelatedDonor={openIfOnFile}/></ErrorBoundary>
       ) : (<>
 
-      <div className="donors-toolbar" style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center"}}>
-        <input className="donors-search" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{ if (e.key==="Escape"&&search) { e.preventDefault(); e.stopPropagation(); setSearch(""); } }} placeholder="Search name, email, phone or household" aria-label="Search people by name, email, phone, household or linked organization" title="Finds a name, email, phone, household or linked organization. For words in notes or tags, use + Add filter, then Notes or tags." style={{flex:1,minWidth:160,background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",color:T.ink,fontSize:13,outline:"none"}}/>
-        <div className="donors-view-toggle" style={{display:"flex",background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,overflow:"hidden"}}>
-          {[["directory","Directory"],...(isAdmin?[["team","Team"]]:[]),["reengage","Re-engage"],...(mapOn?[["map","Map"]]:[]),["health","Data health"]].map(([v,l])=>(
-            <button key={v} aria-pressed={view===v} onClick={()=>setView(v)} style={{background:view===v?T.bg2:"transparent",border:"none",padding:"9px 14px",color:view===v?T.ink:T.ink3,fontSize:13,fontWeight:view===v?700:400,cursor:"pointer",display:"flex",alignItems:"center",gap:5,whiteSpace:"nowrap",flexShrink:0}}>
-              {l}
-              {v==="reengage"&&reCountWords&&<span data-testid="reengage-count" data-population="reengage" title={(listFilterOn?"In the list below, of everyone: ":"")+population("reengage").sentence} style={{background:T.greenDk,color:T.onFill,borderRadius:99,padding:"1px 6px",fontSize:10,fontWeight:800,lineHeight:1.4}}>{reCountWords}</span>}
-            </button>
-          ))}
-        </div>
-        <button data-testid="call-list-open" aria-expanded={callsOpen} onClick={()=>setCallsOpen(o=>!o)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",color:T.ink2,fontSize:13,fontWeight:700,cursor:"pointer"}}>Call List</button>
-        {/* BUILD-81 Part 5 — logging a conversation is the primary act (it IS
-            creating the follow-up); above the fold at 1440 and 390. */}
-        <button onClick={()=>setConvoPickerOpen(true)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.gold500,border:"none",borderRadius:10,padding:"10px 14px",color:T.onBrass,fontSize:13,fontWeight:800,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>Log a touch</button>
-        <button onClick={()=>setShowAdd(!showAdd)} disabled={isReadOnly} title={isReadOnly?"Reactivate your subscription to make changes.":undefined} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",color:T.ink2,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>+ Add</button>
-        <button onClick={()=>setRecordGiftOpen(true)} disabled={isReadOnly} data-testid="donors-record-gift" title={isReadOnly?"Reactivate your subscription to make changes.":"Record a gift, from someone on file or a new person"} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",color:T.ink2,fontSize:13,fontWeight:700,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1}}>Record a gift</button>
-        {/* BUILD-33 Part 3 — ONE "Import & tools" menu instead of four sibling
-            buttons. "Import + History" is the recommended default (the magical
-            one-file path); the others are labeled as the specific cases they
-            serve. Every path stays reachable. */}
-        <div style={{position:"relative"}}>
-          <button data-testid="donors-tools-toggle" onClick={()=>setToolsOpen(v=>!v)} onKeyDown={e=>{if(e.key==="Escape")setToolsOpen(false);}} aria-haspopup="menu" aria-expanded={toolsOpen} style={{position:"relative",zIndex:toolsOpen?182:undefined,background:toolsOpen?T.bg2:T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:"10px 14px",color:T.ink2,fontSize:13,fontWeight:600,cursor:"pointer",display:"flex",alignItems:"center",gap:6}}>↑ Import &amp; tools <span style={{fontSize:10,color:T.ink3}}>▾</span></button>
-          {toolsOpen&&<>
-            <div onClick={()=>setToolsOpen(false)} style={{position:"fixed",inset:0,zIndex:180}}/>
-            <div role="menu" onKeyDown={e=>{if(e.key==="Escape")setToolsOpen(false);}} style={{position:"absolute",right:0,top:"calc(100% + 6px)",zIndex:181,background:T.white,border:"1px solid "+T.bg3,borderRadius:12,boxShadow:T.shadowMd,minWidth:280,padding:6,display:"flex",flexDirection:"column"}}>
-              {[
-                // HARDEN-1: one reader for every people or gifts file. The old
-                // "Import Donors" mapper called 656 contacts "656 donors", showed
-                // no matching and balanced only gift rows; its doors are gone.
-                {label:"Import a spreadsheet",hint:"Donors, gifts, contacts or an event night's sheet: Steward reads it, matches the people already here, and asks only what it can't tell",badge:"Recommended",act:()=>setShowSheetImport(true)},
-                {label:"Bring your notes and history",hint:"Notes, calls, meetings, open tasks and letters from your old system",act:()=>setShowHistory(true)},
-                {divider:true},
-                {label:"Import volunteer hours",hint:"A Wranglr or VolunteerHub hours export",act:()=>setShowHours(true)},
-                {label:"Import grants",hint:"A grants spreadsheet from another system, or your own",act:()=>setShowGrantImport(true)},
-                {label:"Import old reports",hint:"Reports from the system you used before, kept under Reports",act:()=>setShowOldReports(true)},
-                {label:"Data health",hint:"Duplicates, addresses, moves and emails to tidy",act:()=>setView("health")},
-                // FIX-58: screening lives here, not on the toolbar.
-                ...(canMajorGifts?[{divider:true},
-                  {label:"Prepare a screening file",hint:"A saved group, in the layout screening providers take",testid:"dir-screening-group",act:()=>setScreenFor({donorIds:[]})},
-                  ...(!isReadOnly?[{label:"Bring in screening results",hint:"A screening provider's file of capacity and real estate ranges",testid:"dir-screening-import",act:()=>setScreenImport(true)}]:[]),
-                  ...(isAdmin?[{check:true,label:"Include screening results in Export CSV",hint:"Adds provider, date, capacity range and real estate range",testid:"dir-export-screening"}]:[]),
-                ]:[]),
-              ].map((it,i)=>it.divider?<div key={i} style={{height:1,background:T.bg3,margin:"4px 8px"}}/>:it.check?(
-                <label key={i} data-testid={it.testid} className="click-card" style={{borderRadius:8,padding:"9px 10px",cursor:"pointer",display:"flex",gap:8,alignItems:"flex-start"}}>
-                  <input type="checkbox" checked={includeScreening} onChange={e=>setIncludeScreening(e.target.checked)} style={{accentColor:T.greenLine,marginTop:2}}/>
-                  <span><span style={{fontSize:13,fontWeight:700,color:T.ink,display:"block"}}>{it.label}</span><span style={{fontSize:11.5,color:T.ink3}}>{it.hint}</span></span>
-                </label>
-              ):(
-                <button key={i} role="menuitem" data-testid={it.testid} onClick={()=>{setToolsOpen(false);it.act();}} className="click-card" style={{background:"none",border:"none",borderRadius:8,padding:"9px 10px",textAlign:"left",cursor:"pointer",display:"block",width:"100%"}}>
-                  <div style={{display:"flex",alignItems:"center",gap:8}}>
-                    <span style={{fontSize:13,fontWeight:700,color:T.ink}}>{it.label}</span>
-                    {it.badge&&<span style={{background:T.gold500,color:T.onBrass,border:"1px solid "+T.gold500,borderRadius:99,padding:"1px 8px",fontSize:10,fontWeight:800}}>{it.badge}</span>}
-                  </div>
-                  <div style={{fontSize:11.5,color:T.ink3,marginTop:2}}>{it.hint}</div>
-                </button>
-              ))}
-            </div>
-          </>}
-        </div>
-      </div>
+      <ListRow phone={phone} menu={menu} setMenu={setMenu} search={search} setSearch={setSearch} tabs={tabsApi.tabs} at={atTab} here={here} onTab={pickTab}
+        words={{label:capitalize(giverWords.plural),count:counting?null:matching}} filterCount={chips.filter(c=>c.key!=="search").length+(dirAtlas?1:0)} showListMenus={view==="directory"&&!quickList}
+        renderLists={({rest})=>wait(<MoreListsPanel phone={phone} rest={rest} at={atTab} onTab={pickTab} tabsApi={tabsApi} views={views} activeViewId={onList?activeViewId:""} viewEdited={viewEdited} onView={v=>{goList();pickView(v);}}
+          people={peopleShown} roleCounts={rowCounts} breakdown={!anyFilter} onPeople={k=>{goList();setDirPeople(k);}} open={peoplePanel||view} onOpen={openList} reengage={reCountWords} narrowed={listFilterOn} showTeam={showTeam} showMap={mapOn}/>)}
+        renderFilters={()=>wait(<FiltersPanel LF={LF} setLF={setLF} where={dirWhere} setup={listSetup||FALLBACK_SETUP} team={orgTeam} userId={userId} today={tabsApi.today} anyFilter={anyFilter} onClearAll={clearFilters} onClose={()=>setMenu(null)}
+          showWords={counting?"Updating…":`Show ${matching.toLocaleString("en-US")} ${nameOfPeople(peopleShown,matching)}`}/>)}
+        renderOptions={()=>wait(<ListOptionsPanel setup={listSetup||FALLBACK_SETUP} sortBy={dirSort} onSort={v=>{setDirSort(v);setDirDir("");}} canMajorGifts={canMajorGifts} pageSize={DIR_PAGE_SIZE} onPageSize={n=>persistLayout({pageSize:n}).catch(e=>console.warn("[list-layout]",e&&e.message))} look={look}
+          households={dirUnitsOn} onHouseholds={on=>persistLayout({householdsTogether:on}).catch(e=>console.warn("[list-layout]",e&&e.message))} householdsWords={unitsNow?unitsNow.unitSentence:"A household becomes one row, its people's giving added; open it to see each person."}
+          view={viewActions} exporter={exporter} canExport={canExport} screening={isAdmin&&canMajorGifts?{on:includeScreening,set:setIncludeScreening}:null} showSelect={narrow} onClose={()=>setMenu(null)}/>)}/>
+      {view==="directory"&&!quickList&&anyFilter&&<FilterLine chips={chips} atlas={dirAtlas} onAtlasClear={()=>setLF({fromAtlas:""})} count={counting?"Updating…":`${matching.toLocaleString("en-US")} ${nameOfPeople(peopleShown,matching)}`}
+        onChip={c=>setLF(c.patch)} onClear={clearFilters} rules={isReadOnly?null:groupRules} view={viewActions}/>}
+      {view==="directory"&&!quickList&&filterError&&<div role="alert" data-testid="filter-error" style={{fontSize:13,color:T.ink,background:T.gold100,border:"1px solid "+T.gold500,borderRadius:8,padding:"7px 10px"}}>{filterError}</div>}
+
+      {/* INT-BUILD-1 Part 6: moves management, who has not been met. ENGAGE-1: the people closest to giving more who have not been asked. */}
+      {warmOpen&&<WarmNotAskedPanel officers={officers} onSelectDonor={id=>selectDonor({id})} onClose={()=>setWarmOpen(false)}/>}
+      {noMeetingOpen&&<NoRecentMeetingPanel officers={officers} onSelectDonor={id=>selectDonor({id})} onClose={()=>setNoMeetingOpen(false)}
+        initialOwner={nmFilter.owner} initialMin={nmFilter.min} onFilterChange={setNmFilter}/>}
 
       {/* LIST-6 item 5: the whole-org views have no filter bar of their own; they read the list's (above). */}
       {wholeOrgView&&view!=="reengage"&&<FilteredChip count={reFilterN} onClear={clearFilters}/>}
@@ -1027,16 +1034,15 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       </Card>}</LeaveGuarded>}
 
       {addWarn&&<div data-testid="add-email-warning" role="status" style={{background:T.bg2,border:"1px solid "+T.gold600,borderRadius:8,padding:"8px 12px",fontSize:12.5,color:T.ink,margin:"0 0 10px",display:"flex",gap:10,alignItems:"center"}}><span style={{flex:1}}>{addWarn}</span><button type="button" onClick={()=>setAddWarn("")} style={{background:"none",border:"none",color:T.greenText,fontWeight:700,cursor:"pointer"}}>OK</button></div>}
-      {view==="directory"&&listSetup&&<PinnedTabs userId={userId} LF={LF} setLF={setLF} views={listSetup.views||[]} activeViewId={activeViewId} viewEdited={viewEdited} onPickView={pickView} unitsOn={dirUnitsOn} setup={listSetup} reloadKey={dirReloadKey}/>}
       {/* HONEST-9 item 5 (fleet: the quick filters left "the list behind unfiltered"): while one is open, its panel IS the list. */}
-      {view==="directory"&&!selected&&(noMeetingOpen||warmOpen)&&<div data-testid="quick-filter-list-note" style={{fontSize:13,color:T.ink2,lineHeight:1.5}}>The people above are this list. Close {noMeetingOpen?"No meeting in 90 days":"Warm but not asked this year"} to see everyone again.</div>}
-      {view==="directory"&&!(!selected&&(noMeetingOpen||warmOpen))&&<DirectoryView donors={dirPageRows} loading={dirRows===null||dirOldRows||(searchPending&&dirPageRows.length===0)} serverTotal={dirUnitsOn&&dirUnits?dirUnits.unitCounts.units:dirTotal} units={dirUnitsOn&&dirUnits?dirUnits:null} giverWords={giverWords} householdsTogether={dirUnitsOn} setHouseholdsTogether={on=>persistLayout({householdsTogether:on}).catch(e=>console.warn("[list-layout]",e&&e.message))} updating={(!!dirWant&&dirWant!==dirGot||dirOtherQuestion)&&dirRows!==null} page={dirPage} pageSize={DIR_PAGE_SIZE} onPage={setDirPage} clientFilterCount={0} peopleView={dirPeopleShown||dirPeople||"donors"} setPeopleView={setDirPeople} roleCounts={roleCounts&&roleCounts.key===roleKeyOf(dirQuery())?roleCounts.counts:null} fromImport={dirImport} clearFromImport={()=>setLF({fromImport:""})} fromAtlas={dirAtlas} clearFromAtlas={()=>setLF({fromAtlas:""})}
-        anyFilter={!!(dirSearch.trim()||dirStage||dirAssignee||dirDesignation||dirHousehold||dirStatus||dirWhereStr||dirImport||dirAtlas)}
-        exportParams={{role:(dirPeopleShown||dirPeople)==="contacts"?"contact":(dirPeopleShown||dirPeople)==="everyone"?"":"donor",...(dirImport?{fromImport:dirImport}:{}),...(dirAtlas?{fromAtlas:dirAtlas}:{}),search:dirSearch.trim(),stage:dirStage,assignedTo:dirAssignee,designation:dirDesignation,sort:dirSort,household:dirHousehold,...(dirWhereStr?{where:dirWhereStr}:{}),...(dirStatus?{[dirStatus.split(":")[0]]:dirStatus.split(":")[1]}:{})}} statusFilter={dirStatus} setStatusFilter={setDirStatus} sortBy={dirSort} setSortBy={v=>{setDirSort(v);setDirDir("");}} sortDir={dirDir} setSort={(k,d)=>{setDirSort(k);setDirDir(d);}} household={dirHousehold} clearHousehold={()=>setDirHousehold("")} totalDonors={peopleCount?peopleCount.total:undefined} orgTeam={orgTeam} isAdmin={isAdmin} onSelectDonor={selectDonor} onAssign={d=>setAssignTarget(d)} stageFilter={dirStage} setStageFilter={setDirStage} assigneeFilter={dirAssignee} setAssigneeFilter={setDirAssignee} designationFilter={dirDesignation} setDesignationFilter={setDirDesignation} officers={officers} officerColorMap={officerColorMap} portfolioMeta={portfolioMeta} pendingInvites={pendingInvites} onOfficersChanged={loadOfficers} onLoadSampleData={loadSampleData} sampleLoading={sampleLoading} hasSampleData={sampleStatus?.hasSampleData} onAddDonor={()=>setShowAdd(true)} onBulkDone={reloadDonors} isReadOnly={isReadOnly} listSetup={listSetup} layout={layout} setLayoutLocal={setLayout} persistLayout={persistLayout} resetLayout={resetLayout} saveOrgLayout={saveOrgLayout} where={dirWhere} setWhere={w=>{setDirWhere(w);}} filterError={filterError} views={(listSetup&&listSetup.views)||[]} activeViewId={activeViewId} viewEdited={viewEdited} onPickView={pickView} onSaveView={saveView} onUpdateView={updateView} onClearFilters={clearFilters} onDeleteView={deleteView} onPageSize={n=>persistLayout({pageSize:n}).catch(e=>console.warn("[list-layout]",e&&e.message))} includeScreening={includeScreening}/>}
+      {view==="directory"&&quickList&&<div data-testid="quick-filter-list-note" style={{fontSize:13,color:T.ink2,lineHeight:1.5}}>The people above are this list. Close {noMeetingOpen?"No meeting in 90 days":"Warm but not asked this year"} to see everyone again.</div>}
+      {view==="directory"&&!quickList&&<DirectoryView look={look} exporter={exporter} donors={dirPageRows} loading={dirRows===null||dirOldRows||(searchPending&&dirPageRows.length===0)} serverTotal={unitsNow?unitsNow.unitCounts.units:dirTotal} units={unitsNow} giverWords={giverWords} updating={updating} page={dirPage} pageSize={DIR_PAGE_SIZE} onPage={setDirPage}
+        peopleView={peopleShown} setPeopleView={setDirPeople} roleCounts={rowCounts} anyFilter={anyFilter} exportParams={exportParams} sortBy={dirSort} setSortBy={v=>{setDirSort(v);setDirDir("");}} sortDir={dirDir} setSort={(k,d)=>{setDirSort(k);setDirDir(d);}} totalDonors={peopleCount?peopleCount.total:undefined} orgTeam={orgTeam} isAdmin={isAdmin} onSelectDonor={selectDonor} onAssign={d=>setAssignTarget(d)}
+        officerColorMap={officerColorMap} portfolioMeta={portfolioMeta} pendingInvites={pendingInvites} onLoadSampleData={loadSampleData} sampleLoading={sampleLoading} hasSampleData={sampleStatus?.hasSampleData} onAddDonor={()=>setShowAdd(true)} onBulkDone={reloadDonors} isReadOnly={isReadOnly} listSetup={listSetup} layout={layout} setLayoutLocal={setLayout} persistLayout={persistLayout} resetLayout={resetLayout} saveOrgLayout={saveOrgLayout} where={dirWhere} onClearFilters={clearFilters}/>}
 
       {wholeOrgView&&!orgPeople&&<div style={{display:"flex",justifyContent:"center",padding:"40px 0"}}><Spin/></div>}
       {wholeOrgView&&view!=="reengage"&&orgPeople&&reWaiting&&<div style={{fontSize:13,color:T.ink3,padding:"8px 0"}}>Applying the list's filters…</div>}
-      {view==="team"&&isAdmin&&orgPeople&&!reWaiting&&<TeamView donors={filtered} orgTeam={orgTeam} onSelectDonor={selectDonor} onOpenDirectory={()=>setView("directory")}/>}
+      {view==="team"&&showTeam&&(!isAdmin||(orgPeople&&!reWaiting))&&wait(<TeamView donors={isAdmin?filtered:null} filtered={isAdmin&&reFilterN>0} orgTeam={orgTeam} officers={officers} portfolio={portfolioMeta} isAdmin={isAdmin} onOfficersChanged={loadOfficers} onSelectDonor={selectDonor} onShowNoOwner={()=>pickTab({f:builtInFilters("no_owner",userId)})} onOpenList={goList}/>)}
 
       {view==="reengage"&&orgPeople&&<>{peopleCount&&<PopulationCount id="reengage" count={lapsedCount} testId="reengage-population" style={{margin:"4px 0 10px"}}/>}<FilteredChip count={reFilterN} onClear={clearDirFilters}/><ReengageChange hidden={reFilterN>0} onSelectDonor={selectDonor}/>{reWaiting?<div style={{fontSize:13,color:T.ink3,padding:"8px 0"}}>Applying the list's filters…</div>:<ReEngageView donors={filtered} unfiltered={reFilterN>0?orgPeople:null} onClearFilters={clearDirFilters} org={data.org} onLogTouchpoint={d=>setLogTarget(d)} onSelectDonor={selectDonor}/>}</>}
       {view==="map"&&mapOn&&orgPeople&&!reWaiting&&<DonorMap donors={filtered} userId={userId} onSelectDonor={selectDonor} apiFetch={apiFetch}/>}

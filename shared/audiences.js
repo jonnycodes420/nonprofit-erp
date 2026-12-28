@@ -24,7 +24,7 @@
 // members who never gave: it is Donors now (gave at least once, shared/numbers/isDonor.js).
 import { population } from "./populationWords.js";
 
-// `mode` values here MUST exist in resolveCampaignRecipients (server.js). The
+// `mode` values here MUST exist in filterBySegment (server.js). The
 // suite walks every one of these back to that function, so a built-in cannot
 // be added here and silently resolve to nobody.
 export const BUILT_IN_AUDIENCES = [

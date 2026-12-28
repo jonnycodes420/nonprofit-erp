@@ -5,7 +5,7 @@
 const { MONEY, GIFT } = require("./money");
 const { SCHEDULED } = require("./scheduled");
 
-const GIFT_COLS = `g.id, g.import_id, g.donor_id, LEFT(g.date::text, 10) AS day, ROUND(g.amount * 100)::bigint AS cents, COALESCE(g.type, '') AS type,
+const GIFT_COLS = `g.id, g.import_id, g.donor_id, LEFT(g.date::text, 10) AS day, ROUND(g.amount * 100)::bigint AS cents, COALESCE(g.type, '') AS type, g.payment_method,
   COALESCE(g.campaign, '') AS campaign, g.fund_id, f.name AS fund_name, g.refund_of, COALESCE(g.refunded_in_full, FALSE) AS full_refund,
   (${MONEY("g")}) IS TRUE AS money, (${GIFT("g")}) IS TRUE AS counted, (${SCHEDULED("g")}) IS TRUE AS scheduled,
   (d.erased_at IS NULL AND (d.deleted_at IS NULL OR d.staged_import_id = g.import_id)) IS TRUE AS live, d.erased_at IS NOT NULL AS erased,

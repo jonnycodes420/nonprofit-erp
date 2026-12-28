@@ -121,7 +121,7 @@ const PROBE = () => {
 //   · Recent gifts' links were real links (counted without a click) to /donors/undefined. A real link that names no
 //     record (…/undefined, …/null) is dead.
 //   · "Tag: any" was a <select>, never in the list of controls. A menu on screen with one choice or none is dead.
-//   · "Clear filters" changed the page (the chips went), with More filters still open. A Clear that leaves a panel
+//   · "Clear filters" changed the page (the chips went), with More filters still open (one Filters panel since FIX-102). A Clear that leaves a panel
 //     open (aria-expanded="true") is dead.
 const SHOW_N = { test: l => /\bshow (them|all|[\d,]+ more)\b/i.test(l) && !/^see\b/i.test(String(l).trim()) };   // "See all 39 · Show all 39 people" opens a list elsewhere   // "12 are coming up · Show them", "Show 7 more": rows on this screen (See all opens elsewhere)
 const NUMBER_OF = label => { const m = /(\d[\d,]*)/.exec(label); return m ? Number(m[1].replace(/,/g, "")) : 0; };

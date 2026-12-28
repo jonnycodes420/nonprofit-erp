@@ -81,6 +81,7 @@ async function run({ ok, login, api, q }) {
         const detail = page.locator('[data-testid="conn-detail"][data-key="square"]');
         const picker = detail.locator('[data-testid="gs-square-locations"]');
         await picker.waitFor({ timeout: 10000 }).catch(() => {});
+        await detail.locator('[data-testid="connection-sales-figure"]').waitFor({ timeout: 10000 }).catch(() => {});   // FIX-113: its own read, so the order is asked once both are drawn
         const has = async sel => (await detail.locator(sel).count()) > 0;
         ok(`§2 ${who}: the Manage panel has the location picker`, await has('[data-testid="gs-square-locations"]'));
         ok(`§2 ${who}: the Manage panel has Gifts go to and Check now`, await has('[data-testid="gs-fund"]') && await has('[data-testid="gs-check-now"]'));

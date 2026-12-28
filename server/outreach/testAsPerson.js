@@ -6,13 +6,13 @@
 // not. With nobody named it keeps the sample fields it always used.
 "use strict";
 
-async function personFields(query, orgId, donorId) {
+async function personFields(query, orgId, donorId, campaign = null) {
   if (!donorId || donorId === "me") return null;
   const [d] = await query(`SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [String(donorId), orgId]);
   if (!d) return null;
   // FLOWS-19 item 1: the gift, its date and the names come from emailCompose.personFields,
   // the fill the send, the editor's preview and the starter cards use (lastGift.js's rule).
-  const f = await require("../mail/emailCompose").personFields({ orgId, orgName: "", base: "", orgSlug: "" }, d);
+  const f = await require("../mail/emailCompose").personFields({ orgId, orgName: "", base: "", orgSlug: "" }, await require("./whoIsGreeted").previewedAs(orgId, d, campaign));   // FIX-132: greeted as the send greets them
   const out = { first_name: f.first_name, greeting: f.greeting, full_name: d.name || "",
     last_gift_amount: f.last_gift_amount || "", last_gift_date: f.last_gift_date || "" };
   return { person: { id: d.id, name: d.name }, fields: out };

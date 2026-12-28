@@ -19,7 +19,7 @@ const PROVIDERS = {
       if (!path.endsWith("/payments")) return null;
       const from = s.get("begin_time") || new Date(testNow() - 365 * 86400000).toISOString();
       if ((s.get("location_id") || "LOC_MAIN") !== "LOC_C5") return { payments: [] };
-      return { payments: list.filter(p => at(p.on) >= from).map(p => ({ id: p.id, location_id: "LOC_C5", status: "COMPLETED", created_at: at(p.on), source_type: "CARD",
+      return { payments: list.filter(p => at(p.on) >= from).map(p => ({ id: p.id, location_id: "LOC_C5", status: p.status || "COMPLETED", created_at: at(p.on), source_type: "CARD",
         total_money: { amount: p.cents, currency: "USD" }, amount_money: { amount: p.cents, currency: "USD" }, ...(p.back ? { refunded_money: { amount: p.back, currency: "USD" } } : {}),
         ...(p.cust ? { customer_id: "cust_" + p.id } : { buyer_email_address: p.email, billing_address: { first_name: p.first, last_name: p.last } }) })) };
     },
@@ -34,7 +34,7 @@ const PROVIDERS = {
         .map(p => ({ id: p.backId, object: "refund", charge: p.id, amount: p.back, status: "succeeded", created: unix(p.backOn) })) };
       if (!path.endsWith("/charges")) return null;
       return { object: "list", has_more: false, data: list.filter(p => unix(p.on) >= from && unix(p.on) <= to).map(p => ({ id: p.id, object: "charge", amount: p.cents, amount_refunded: p.back || 0,
-        refunded: p.back === p.cents, currency: "usd", status: "succeeded", created: unix(p.on), balance_transaction: { fee: 0 },
+        refunded: p.back === p.cents, currency: "usd", status: p.status || "succeeded", created: unix(p.on), balance_transaction: { fee: 0 },
         ...(p.cust ? { customer: "cust_" + p.id, billing_details: {} } : { billing_details: { name: `${p.first} ${p.last}`, email: p.email } }) })) };
     },
   },
@@ -45,7 +45,7 @@ const PROVIDERS = {
       if (who) { const p = list.find(x => x.id === who[1].slice(5)); return { data: { id: who[1], first_name: p.first, last_name: p.last, primary_email: p.email } }; }
       if (path.endsWith("/plans")) return { data: [], meta: { last_page: 1 } };
       if (!path.endsWith("/transactions")) return null;
-      return { data: list.map(p => ({ id: p.id, amount: dollars(p.cents), fee: 0, status: p.back === p.cents ? "refunded" : "succeeded", created_at: at(p.on),
+      return { data: list.map(p => ({ id: p.id, amount: dollars(p.cents), fee: 0, status: p.status || (p.back === p.cents ? "refunded" : "succeeded"), created_at: at(p.on),
         ...(p.back && p.back < p.cents ? { refunded_amount: dollars(p.back) } : {}), ...(p.back === p.cents ? { transactions: [{ id: p.id + "a", amount: dollars(p.cents), refunded: true, refunded_at: at(p.backOn) }] } : {}),
         ...(p.cust ? { contact_id: "cust_" + p.id } : person(p)) })), links: { next: null }, meta: { last_page: 1 } };
     },
@@ -58,7 +58,7 @@ const PROVIDERS = {
       if (!path.endsWith("/payments")) return null;
       const from = Number(s.get("created[gte]") || 0), to = Number(s.get("created[lte]") || 9e12);
       return { object: "list", has_more: false, next_cursor: null, data: list.filter(p => unix(p.on) >= from && unix(p.on) <= to).map(p => ({ id: p.id, object: "payment", created: unix(p.on), amount: p.cents,
-        currency: "usd", status: "succeeded", refund_status: !p.back ? "none" : p.back === p.cents ? "full" : "partial", ...(p.back ? { refunded_amount: p.back } : {}),
+        currency: "usd", status: p.status || "succeeded", refund_status: !p.back ? "none" : p.back === p.cents ? "full" : "partial", ...(p.back ? { refunded_amount: p.back } : {}),
         ...(p.cust ? { contact_id: "cust_" + p.id } : { buyer: person(p) }) })) };
     },
   },
@@ -72,7 +72,7 @@ const PROVIDERS = {
       if (span > 31 || age > 3 * 365 + 1) return { _status: 400, name: "INVALID_REQUEST", message: "Request is not well-formed", details: [{ field: "/start_date", issue: "INVALID" }] };
       const line = (id, on, cents, code, extra = {}) => ({ on, transaction_info: { transaction_id: id, transaction_event_code: code, transaction_status: "S", transaction_initiation_date: at(on),
         transaction_amount: { currency_code: "USD", value: dollars(cents).toFixed(2) }, ...extra } });
-      const all = list.flatMap(p => [{ ...line(p.id, p.on, p.cents, "T0013"), payer_info: { email_address: p.email, payer_name: { given_name: p.first, surname: p.last } } },
+      const all = list.flatMap(p => [{ ...line(p.id, p.on, p.cents, "T0013", p.status ? { transaction_status: p.status } : {}), payer_info: { email_address: p.email, payer_name: { given_name: p.first, surname: p.last } } },
         ...(p.back ? [line(p.backId, p.backOn, -p.back, "T1107", { paypal_reference_id: p.id, paypal_reference_id_type: "TXN" })] : [])]);
       return { total_pages: 1, transaction_details: all.filter(x => x.on >= from && x.on <= to) };
     },

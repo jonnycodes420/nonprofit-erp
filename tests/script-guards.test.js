@@ -283,8 +283,8 @@ const GUARDED_WRITERS = [
   // steps due before their gift; lists system-door gifts with no audit row and imported pledges due Dec 31. Dry run by
   // default; --apply writes parts 1 to 3 through writerDbUrl. org_creo and the demo left out.
   "money2-repair",
-  // MONEY-3: types gifts stored "cash" with a card method as "card" (server/money/giftTypeStored.js). Dry run by default;
-  // --apply writes through writerDbUrl. org_creo and the demo left out (the demo's seed writes "card" now).
+  // MONEY-3, FIX-130: types gifts stored "cash" by the way they were paid (server/money/giftTypeStored.js). Dry run by default;
+  // --apply writes through writerDbUrl. org_creo and the demo left out (the demo's seed writes the right types).
   "money3-card-type-repair",
   // MONEY-3: writes the audit rows MONEY-3 writes for a door's gift (findable by the donor's name and the gift's
   // reference) and the person a door created, and one-gift postings for online gifts on the books in no posting, for
@@ -484,6 +484,8 @@ const PROD_READONLY = [
   "fix85-suggestions-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
   "fix93-gifts-in-trash-readonly",
+  // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
+  "fix113-missed-payments-readonly",
   // FIX-104: counts, by org and mark, live people added again after they were deleted without the do-not marks their old record has; READ ONLY session, no --apply.
   "fix104-lost-marks-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.

@@ -13,7 +13,7 @@
 //   §3 Year-end statement for a donor with 2026 gifts: the year is 2026, and
 //      the statement is shown with the org's name, the dates and the amounts;
 //      nothing is emailed
-//   §4 Donors > Import & tools > Import a spreadsheet (a People + Gifts
+//   §4 Donors > Import > Import a spreadsheet (a People + Gifts
 //      workbook joined on Donor ID, read by the one reader since IMPORT-11) > Import > Done:
 //      on Donors, the wizard and the file gone
 //   §5 Sign out: a working sign-in page, and signing in from it works
@@ -213,7 +213,7 @@ async function reset(org) {
     const file = path.join(dir, "people-and-gifts.xlsx");
     XLSX.writeFile(wb, file);
     await page.goto(`${APP}/donors`, { waitUntil: "networkidle", timeout: 60000 });
-    await page.getByText("Import & tools").first().click();
+    await page.getByRole("button", { name: "Import", exact: true }).first().click();
     await page.getByText("Import a spreadsheet", { exact: true }).first().click();
     await page.locator("input[type=file]").first().setInputFiles(file);
     // IMPORT-11: a Gifts sheet keyed by the People sheet's ID, with no name column, is read by the one reader

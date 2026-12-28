@@ -67,7 +67,7 @@ const routers = { r0: express.Router() };
 // whole on the merge record and come back on undo.
 const MERGE_REFS = [
   ["person_signals", "person_id"], ["agent_drafts", "donor_id"], ["atlas_actions", "donor_id"], ["auction_bidders", "donor_id"], ["auction_items", "donor_id"],   // AGENT-5: Atlas's lines follow the person
-  ["auction_refund_flags", "donor_id"], ["bookkeeping_customers", "donor_id"], ["campaign_recipients", "donor_id"],
+  ["auction_refund_flags", "donor_id"], ["bookkeeping_customers", "donor_id"], ["campaign_recipients", "donor_id"], ["campaign_recipients", "greeted_donor_id"],
   ["cultivation_plans", "donor_id", "refuse"], ["portfolio_members", "donor_id"], ["care_plans", "donor_id"], ["custom_field_values", "donor_id"], ["donor_account_links", "donor_id"],   // TOP100-1: Top 100 and plan of care follow the person; the kept twin wins
   ["donor_address_history", "donor_id"], ["person_changes", "donor_id"], ["donor_designations", "donor_id"], ["donor_materials", "donor_id"],
   ["donor_relationships", "donor_id_a"], ["donor_relationships", "donor_id_b"], ["donor_scores", "donor_id"],
