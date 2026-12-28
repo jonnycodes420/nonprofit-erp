@@ -234,13 +234,24 @@ function stripeStandIn() {
       ok("§8 fixture: the header reads $400 before the edit", /\$400\b/.test(await life.innerText()), await life.innerText());
       await p.getByRole("button", { name: "Edit", exact: true }).first().click();
       await p.getByPlaceholder("Amount").first().fill("650");
+      // FIX-130 (staging): the form was wider than its card, which cut it off, and on a phone no finger could slide the list to Edit.
+      const box = () => p.evaluate(() => { const f = document.querySelector('[data-testid$="-method"]').closest("td"), card = f.closest("table").parentElement, c = card.getBoundingClientRect();
+        const out = [...f.querySelectorAll("input,select,button")].map(e => e.getBoundingClientRect()).filter(r => r.width && (r.right > c.right + 1 || r.left < c.left - 1)).length;
+        return { out, slides: card.scrollWidth <= card.clientWidth + 1 || ["auto", "scroll"].includes(getComputedStyle(card).overflowX) }; });
+      const fits = {};
+      for (const [w, h] of [[1280, 900], [390, 844], [1440, 1000]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400); fits[w] = await box(); }
+      ok("§8 (browser) the gift edit form fits its card at 1280, on a phone and at 1440, and a list wider than its card slides", Object.values(fits).every(f => f.out === 0 && f.slides), fits);
+      await p.locator('[data-testid$="-method"]').first().selectOption({ label: "Card" });
       const put = p.waitForResponse(r => /\/gifts\/[^/]+$/.test(r.url()) && r.request().method() === "PUT", { timeout: 15000 });
       held = new Promise(s => { release = s; });
       await p.getByRole("button", { name: "Save", exact: true }).first().click();
       await put;
       await p.waitForFunction(() => /\$650\b/.test((document.querySelector('[data-testid="dp-fig-lifetime"]') || {}).innerText || ""), null, { timeout: 8000 }).catch(() => {});
       const after = await life.innerText();
+      // FIX-130 (staging, F2): the row she edited says the new way it was paid too, not "Check" until a slow re-read lands.
+      const paid = await Promise.all(["dp-gift-kind", "dp-gift-method"].map(t => p.locator(`[data-testid="${t}"]`).first().innerText({ timeout: 8000 }).catch(e => e.message)));
       release();
+      ok("§8 (browser) the gift's own row says Card, for its Type and its Method, from the save itself", paid.every(x => /\bCard\b/.test(x)), paid);
       ok("§8 (browser) the header says $650 from the save itself, while every re-read of the profile is still held, not the old $400", /\$650\b/.test(after) && !/\$400\b/.test(after), after);
       await c.close();
     });
