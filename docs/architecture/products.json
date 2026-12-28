@@ -1176,6 +1176,7 @@
       "setup_files",
       "setup_invites",
       "setup_runs",
+      "source_waiting",
       "staging_mail_capture",
       "staging_walk_orders",
       "status_checks",

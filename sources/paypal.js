@@ -39,6 +39,8 @@
 // if PayPal adds a T-code tomorrow that nobody here has heard of, the money
 // still goes the right way.
 
+const { readPageOf, instantOf, listOf } = require("./field.js");   // FIX-113
+
 const LIVE_BASE = "https://api-m.paypal.com";
 const SANDBOX_BASE = "https://api-m.sandbox.paypal.com";
 
@@ -142,7 +144,7 @@ function mapTransaction(t) {
   if (!id) return { drop: "no_external_id" };
 
   const code = String(info.transaction_event_code || "");
-  const gross = Number(info.transaction_amount?.value);
+  const said = info.transaction_amount?.value, gross = said == null || said === "" ? NaN : Number(said);   // FIX-113: an empty amount isn't $0
   if (!Number.isFinite(gross)) return { drop: "bad_amount", id };
 
   // THE SIGN IS THE RULE. A withdrawal, an auto-sweep, a payout, a fee on its
@@ -209,6 +211,14 @@ function mapTransaction(t) {
   };
 }
 
+// FIX-113: what can still be said about a payment that isn't a gift yet. PayPal never says it was a bank payment.
+function factsOf(t) {
+  const info = t?.transaction_info || {}, name = t?.payer_info?.payer_name || {}, when = info.transaction_initiation_date || info.transaction_updated_date;
+  const on = String(when || "").slice(0, 10), gross = Number(info.transaction_amount?.value), status = String(info.transaction_status || "").toUpperCase();
+  return { on: /^\d{4}-\d{2}-\d{2}$/.test(on) ? on : null, at: instantOf(when), cents: gross > 0 ? Math.round(gross * 100) : null, over: status === "D" || status === "V",
+    name: String(name.alternate_full_name || [name.given_name, name.surname].filter(Boolean).join(" ") || t?.shipping_info?.name || "").trim() };
+}
+
 // A window's worth of rows, one page at a time. Returns the mapped rows, the
 // drop tally, and whether more pages of THIS window remain.
 async function readPage({ base, token, http, start, end, page, notices }) {
@@ -245,7 +255,7 @@ async function readPage({ base, token, http, start, end, page, notices }) {
     // gives: /start_date, /end_date.
     const rangeField = details.some(d => /start_date|end_date/i.test(String(d.field || "")));
     if (rangeField || (/INVALID_REQUEST|DATA_RETRIEVAL/i.test(name) && /date|range|period/i.test(msg))) {
-      return { rows: [], refunds: [], drops: {}, morePages: false, rangeRefused: true };
+      return { ...readPageOf(), morePages: false, rangeRefused: true };
     }
     // The token already worked to get here, so this is the REPORTING call.
     // A 403 is the Transaction Search permission, which really can take a day.
@@ -254,16 +264,11 @@ async function readPage({ base, token, http, start, end, page, notices }) {
       { status: res.status, step: res.status === 403 ? "permission" : "read",
         providerCode: name || null, providerDetails: fieldNotes, debugId });
   }
-  const details = Array.isArray(res.body?.transaction_details) ? res.body.transaction_details : [];
-  const rows = [], drops = {}, refunds = [];
-  for (const t of details) {
-    const out = mapTransaction(t);
-    if (out.refund) refunds.push(out.refund);
-    if (out.drop) { drops[out.drop] = (drops[out.drop] || 0) + 1; continue; }
-    rows.push(out.row);
-  }
+  const details = listOf(res.body, ["transaction_details"], "PayPal", { blank: b => Number(b.total_items) === 0 });
+  const read = readPageOf();
+  for (const t of details) read.add(mapTransaction(t), () => factsOf(t));
   const totalPages = Number(res.body?.total_pages) || 0;
-  return { rows, refunds, drops, morePages: page < totalPages, rangeRefused: false };
+  return { ...read, morePages: page < totalPages, rangeRefused: false };
 }
 
 function dropNotice(drops) {
@@ -300,7 +305,7 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
     const out = await readPage({ base, token, http, start, end, page, notices });
     const n = dropNotice(out.drops); if (n) notices.push(n);
     const next = out.morePages ? { start, page: page + 1 } : end < last ? { start: addDays(end, 1), page: FIRST_PAGE } : null;
-    return { rows: out.rows, refunds: out.refunds, cursor: next ? JSON.stringify(next) : null, done: !next, notices };
+    return { ...out, cursor: next ? JSON.stringify(next) : null, done: !next, notices };
   }
 
   // THE FIRST READ. Walk backwards in 31-day windows to the edge of what
@@ -315,10 +320,10 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
 
   if (out.rangeRefused) {
     notices.push(`PayPal would not return transactions before ${addDays(end, 1)}, so the history starts there.`);
-    return { rows: out.rows, refunds: out.refunds, cursor: null, done: true, notices };
+    return { ...out, cursor: null, done: true, notices };
   }
   const next = out.morePages ? { end, page: page + 1 } : start > edge ? { end: addDays(start, -1), page: FIRST_PAGE } : null;
-  return { rows: out.rows, refunds: out.refunds, cursor: next ? JSON.stringify(next) : null, done: !next, notices };
+  return { ...out, cursor: next ? JSON.stringify(next) : null, done: !next, notices };
 }
 
 // The Connect screen's "Test" button: the last seven days, a count and a

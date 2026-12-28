@@ -54,6 +54,8 @@ const SILENT = [
   /^import_person_changes$/,
   // ERASE-3: an erasure's record, written in the erasure's own transaction beside the write to donors, which announces it.
   /^erasure_records$/,
+  // FIX-113: payments a giving source hasn't cleared or that can't be read; they are in no figure, and the card re-reads them.
+  /^source_waiting$/,
   // SPEED-7: Room to give's ranks as the worker last worked them out (server/wealth/roomCache.js), a cache the Donors sort
   // reads by the xmin rule; the rows it is worked out from announce their own changes.
   /^room_rank_store$/,

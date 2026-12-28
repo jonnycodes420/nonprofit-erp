@@ -299,6 +299,17 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   `gifts.source_refunds` remembers what the provider has said, so it is never recorded twice, nor again after an Undo. (CONNECT-5)
 - **An adapter names its window and its missing step.** The first read names its start, a payment naming only a customer
   has the customer read, and `notConfigured` / `PERMISSION` say what is left to do. (CONNECT-5)
+- **A payment Steward saw is looked for until it clears or can be read (FIX-113).** A payment that hasn't cleared, or whose
+  amount, day or status can't be read, is a row in `source_waiting` (`server/connections/waiting.js`), never a gift. An
+  ordinary check starts from the oldest one's day, at most 60 days back, with the same requests as before. A row is closed
+  with what happened (`came_in`, `failed`, `refunded`, `expired`), never deleted. Its count on the card opens its rows.
+- **A status Steward doesn't know is not money (FIX-113).** Each adapter names the statuses that mean paid; anything else is
+  `unknown_status`. A payment with no status at all counts only where the provider's own documented shape has none. A page
+  without its list is a failed check with a sentence, never "nothing new"; a list that is there and empty is fine.
+- **One odd payment isn't an outage (FIX-113).** A card needs somebody when two payments can't be read, or when the newest
+  one can't. A payment that only hasn't cleared leaves it Moving, with the amount in its sentence.
+- **What the one look back finds waits for Import (FIX-113).** Each source connected before is read 180 days back once. What
+  that finds is shown on the card and added only when a person presses Import, as history: no thank-you, no journey.
 - **Every connection card has one shape** (`shared/connectionCard.js`, `server/connections/cardFacts.js`): Not set up, Set
   up and the step that is missing, or Moving and its last count and day; and Disconnect, which says what it keeps. (CONNECT-5)
 - **A card never says nothing is moving while money moves (FIX-92).** A payout on its way, or a payout or charge in the last

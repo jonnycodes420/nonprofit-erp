@@ -32,6 +32,9 @@ export function FlowSentence({ flow, style, onFix = null }) {
       style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", fontWeight: 700, textAlign: "left",
         textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" }}>{x.words}</button>
     : x.words}</span>);
+  // FIX-113: the payments that wait, said last, open their rows.
+  if (flow.waits && onFix && text.endsWith(flow.waits)) return <span style={style}>{text.slice(0, -flow.waits.length)}<button type="button" data-testid="flow-waits" className="figure-inline"
+    onClick={() => onFix("waiting-payments")} style={{ background: "none", border: "none", padding: 0, font: "inherit", color: "inherit", textAlign: "left", cursor: "pointer" }}>{flow.waits}</button>{tail}</span>;
   // "273 gifts ($261,998.91) waiting." — the amount is the figure, and it opens the 273 rows.
   const m = f && f.source ? /^(.*?)\((\$[\d,]+\.\d\d)\)(.*)$/.exec(text) : null;
   // FIX-92 item 2: "13 gifts haven't been sent.": the count is the figure, and it opens the 13 rows.

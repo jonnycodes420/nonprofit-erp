@@ -355,6 +355,11 @@ async function seedOrg(o, tag) {
            VALUES ($1,$2,$3,$4,$3,$5,$6,5000,'2026-06-10','Looks like the same $50 gift already here.','{}'::jsonb)`,
     [`gdq_${o}`, o, `gsrc_${o}`, `g_${o}`, `statement:${o}:probe`, `d_${o}`]).catch(() => {});
 
+  // FIX-113: a payment of this org's own source that hasn't cleared, so /connections/:id/waiting has a real row to leak.
+  await q(`INSERT INTO source_waiting (id,org_id,source_id,external_id,reason,made_on,look_from,amount_cents,donor_name,state,first_seen,last_seen,created_by,created_by_name)
+           VALUES ($1,$2,$3,$4,'pending','2026-07-01','2026-07-01',5000,$5,'open','2026-07-01','2026-07-01','system:test','test')`,
+    [`sw_${o}`, o, `gsrc_${o}`, `wait_${o}`, `${mark} Waiting`]);
+
   // BUILD-92 A4 — a saved statement mapping.
   await q(`INSERT INTO statement_mappings (id,org_id,name,preset_key,mapping,drop_negative)
            VALUES ($1,$2,$3,'generic_statement','{"date":"Posting Date","amount":"Amount","donorName":"Description"}'::jsonb,true)`,
@@ -647,6 +652,7 @@ function bResolver(routePath, param) {
   if (routePath.startsWith("/agent/writes/")) return `aw_${B}`;
   // FIX-1 §A — a run's state, read by id: org A's token on org B's run reaches nothing.
   if (routePath.startsWith("/agent/runs/")) return `arun_${B}`;
+  if (/^\/connections\/:id\/waiting$/.test(routePath)) return `gsrc_${B}`;   // FIX-113
   if (routePath.startsWith("/giving-sources/duplicates/")) return `gdq_${B}`;
   if (routePath.startsWith("/fundraising/campaigns")) return `c_${B}`;
   if (routePath.startsWith("/reports/board")) return `br_${B}`;

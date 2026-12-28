@@ -40,7 +40,7 @@
 // cannot import the server's normalizer (it must not depend on server.js at
 // all), so the three-line read is repeated deliberately, with the reason.
 
-const { toCivilDate, dropNotice, listSkip } = require("./field.js");
+const { toCivilDate, dropNotice, readPageOf, listOf } = require("./field.js");
 const { attachPeople } = require("./people.js");
 
 const BASE = "https://api.stripe.com";
@@ -75,7 +75,7 @@ function mapCharge(ch) {
   const id = String(ch?.id || "").trim();
   if (!id) return { drop: "no_external_id" };
 
-  const amount = Number(ch.amount);
+  const amount = ch.amount == null ? NaN : Number(ch.amount);   // FIX-113: Number(null) is 0, which read as "no money in it"
   if (!Number.isInteger(amount)) return { drop: "bad_amount", id };
   if (amount <= 0) return { drop: "not_money_in", id };
 
@@ -118,6 +118,14 @@ function mapCharge(ch) {
     },
   };
 }
+
+// FIX-113: what can still be said about a charge that isn't a gift yet. A charge without an amount in whole cents, or one
+// whose status nobody has seen, keeps its day.
+const BANK = /bank|ach|sepa|bacs|becs|acss/i;
+const factsOf = ch => ({ on: toCivilDate(ch.created), at: Number(ch.created) * 1000 || null, cents: Number.isInteger(ch.amount) && ch.amount > 0 ? ch.amount : null,
+  name: String(ch.billing_details?.name || ch.customer?.name || "").trim(), method: BANK.test(String(ch.payment_method_details?.type || "")) ? "bank" : null,
+  over: ch.status === "failed" || ch.refunded === true });
+const listed = body => listOf(body, ["data"], "Stripe");
 
 async function get(http, url, key) {
   const res = await http.json(url, {
@@ -162,17 +170,12 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
     startingAfter: cursor || null,
   }), key);
 
-  const data = Array.isArray(body?.data) ? body.data : [];
-  const rows = [], drops = {}, skipped = [];
-  for (const ch of await namePayers(data, { base, key, http })) {
-    const out = mapCharge(ch);
-    if (out.drop) { drops[out.drop] = (drops[out.drop] || 0) + 1; listSkip(skipped, out); continue; }
-    rows.push(out.row);
-  }
+  const data = listed(body), page = readPageOf();
+  for (const ch of await namePayers(data, { base, key, http })) page.add(mapCharge(ch), () => factsOf(ch));
   const notices = [];
-  const n = dropNotice("Stripe", drops); if (n) notices.push(n);
+  const n = dropNotice("Stripe", page.drops); if (n) notices.push(n);
   const more = !!body?.has_more && data.length > 0;
-  return { rows, cursor: more ? data[data.length - 1].id : null, done: !more, notices, skipped };
+  return { ...page, cursor: more ? data[data.length - 1].id : null, done: !more, notices };
 }
 
 // CONNECT-5 · WHO PAID, when the charge names only a customer (`cus_…`). The customer is read by id rather than
@@ -191,7 +194,7 @@ async function fetchRefunds({ credentials, since, cursor, http, backfill = false
   qs.set("created[gte]", String(unix));
   if (cursor) qs.set("starting_after", cursor);
   const body = await get(http, `${apiBase(env)}/v1/refunds?${qs}`, credentials?.apiKey);
-  const data = Array.isArray(body?.data) ? body.data : [];
+  const data = listed(body);
   const refunds = data.filter(r => r && r.id && r.charge && Number.isInteger(r.amount) && r.amount > 0 && !["failed", "canceled", "requires_action", "pending"].includes(String(r.status || "succeeded")))
     .map(r => ({ paymentId: typeof r.charge === "string" ? r.charge : r.charge.id, refundId: String(r.id), amountCents: r.amount, occurredOn: toCivilDate(r.created) }));
   const more = !!body?.has_more && data.length > 0;
@@ -205,7 +208,7 @@ async function testCredentials({ credentials, http, today, env = process.env }) 
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(today || ""));
   const from = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] - 7)).toISOString().slice(0, 10) : null;
   const body = await get(http, chargesUrl({ base, since: from, until: today }), key);
-  const money = (body?.data || []).map(mapCharge).filter(o => o.row?.status === "completed").map(o => o.row);
+  const money = listed(body).map(mapCharge).filter(o => o.row?.status === "completed").map(o => o.row);
   return {
     ok: true,
     count: money.length,
