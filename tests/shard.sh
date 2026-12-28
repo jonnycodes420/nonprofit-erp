@@ -31,7 +31,9 @@
 # time left most of them idle. run-all.sh (LANES=2) starts this file once per lane: SHARD_LANE of SHARD_LANES, each with
 # its own database, server, preview and port block (SHARD_SLOT), and both take the next suite from the shard's one list,
 # longest first. A `// battery: solo` suite (it measures time) waits until every other lane has stopped, its server
-# too, and runs in lane 1 alone. Each suite's row says its lane and when it started, so a run's order can be read back.
+# too, and runs in lane 1 alone. FIX-129: in CI each lane has its own Postgres too (SHARD_PGPORT; tests/lib/lane-db.sh
+# says why), and a lane whose server and suites don't name the same one refuses to start.
+# Each suite's row says its lane and when it started, so a run's order can be read back.
 #
 # Usage (run-all.sh does this for you):
 #   SHARD_N=1 SHARD_SUITES="tasks greeting" bash tests/shard.sh
@@ -220,6 +222,12 @@ else
   browser_unready="no client preview was started for it (no build at $STEWARD_DIST, or SHARD_PREVIEW=0)"
 fi
 export DATABASE_URL="$DBURL"
+. tests/lib/lane-db.sh
+if ! lane_why=$(lane_db_agrees "$DBURL" "$DATABASE_URL"); then
+  say "refusing to start: $lane_why"
+  printf '{"shard":%s,"error":"refused to start: %s","suites":[]}\n' "$N" "$lane_why" >"$RESULT"
+  exit 2
+fi
 # FIX-11 Part 5 — the inbound suite stands up its own Resend-receiving mock and
 # binds THIS port, which is the one the server above was told to call. Without
 # these three the suite skips, and a suite that skips in CI is coverage that is

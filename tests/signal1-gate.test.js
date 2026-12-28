@@ -181,6 +181,11 @@ const ok1 = n => ({ n, conclusion: "success", start: T(10, n), end: T(11, n) });
   ok(ci.jobs.combine.name === "test" && step && /--collect/.test(step.run) && /--history/.test(step.run) && /needs\.shard\.result/.test(JSON.stringify(step.env)) && /^always\(\)( && needs\.tree-check\.outputs\.lane != 'marketing')?$/.test(step.if || ""),
     // FASTLANE-1: the merge report runs on every run but the marketing lane's, which has no shards
     "the `test` job runs the merge report on every run, over every attempt, with the matrix's own result");
+  // FIX-129 · the late check is part of `test`: red there is red, whatever the battery said
+  const late = ci.jobs.combine.steps.filter(s => /late-check\.js/.test(s.run || ""));
+  ok(late.length === 2 && late.every(s => !s["continue-on-error"] && !/\|\||always\(\)/.test(s.run + s.if)), "a red late check is a red `test`: neither of its steps may fail quietly");
+  const over = spawnSync("node", ["scripts/ci/late-check.js", "check"], { cwd: ROOT, encoding: "utf8", env: { ...process.env, LATE_DIR: path.join(TMP, "no-late"), GITHUB_STEP_SUMMARY: "" } });
+  ok(over.status === 1 && /::error::the late check could not run/.test(over.stderr), `…and one that could not run is red, never a quiet pass (rc ${over.status})`);
 
   fs.rmSync(TMP, { recursive: true, force: true });
   summary();

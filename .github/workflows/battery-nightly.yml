@@ -1,0 +1,45 @@
+# CI-PIN-2404: pinned to ubuntu-24.04, not ubuntu-latest (ci.yml says why).
+# FIX-129 · THE WHOLE BATTERY, TWICE A NIGHT, IN TWO SHUFFLED ORDERS.
+#
+# scripts/ci/battery-nightly.js says what it does and why. This job only starts ci.yml and waits: the tests run in the two
+# runs it starts, on main. Nothing here gates, deploys or comments on a PR. What failed, or passed only on its retry, goes
+# in the one "Flaky suites (nightly)" issue, by flaky-nightly.yml, which runs when this ends.
+#
+#   gh workflow run battery-nightly.yml -f orders="202612281"      (that order again)
+name: Battery nightly
+
+on:
+  schedule:
+    - cron: '20 8 * * *'   # 03:20 New York (EST), after the staging walk's window closes at 03:15
+  workflow_dispatch:
+    inputs:
+      orders:
+        description: 'Orders to run (numbers, spaces between). Blank: two new ones'
+        default: ''
+
+permissions:
+  contents: read
+  actions: write   # to start ci.yml, and nothing else
+
+concurrency:
+  group: battery-nightly
+  cancel-in-progress: false
+
+jobs:
+  night:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: The battery on main, twice, one after the other
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ORDERS: ${{ inputs.orders }}
+        run: node scripts/ci/battery-nightly.js --out /tmp/nights.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nights
+          path: /tmp/nights.json
+          if-no-files-found: ignore
+          retention-days: 30

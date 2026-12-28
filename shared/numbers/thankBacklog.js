@@ -28,7 +28,7 @@ const { KEPT } = require("./giftCount");
 // NUMBERS-10: a gift dated after today with no scheduled_on (an older row, or one written straight to the
 // table) waits for no thanks either, so Home's tile and the backlog report, which ends today, give one count.
 const { DUE, ORG_TODAY } = require("./scheduled");
-const { HELD } = require("./sameThanks");   // FIX-73: a copy of a gift on a second record of the same person gets no second thank-you
+const { HELD, HELD_DRAFTS, IS_HELD } = require("./sameThanks");   // FIX-73: a copy of a gift on a second record of the same person gets no second thank-you
 
 // SQL: gift `g` of person `d` is one the backlog looks at: real, its person on file, dated from `since` (a bound
 // placeholder) to the org's today. FIX-94: the one copy of these tests, read by WAITING and by OWED below.
@@ -56,45 +56,53 @@ const DRAFTED = (g = "g") =>
 
 // SQL: the same gifts as one set, for `g.id IN (…)` over a whole org: one bound org id, read once, not once per gift (HONEST-15:
 // 60,000 imported gifts and 500 drafts took 3.9 s the other way).
-const DRAFTED_IDS = `SELECT unnest(td.gift_id || td.also_gift_ids) ${openDrafts("td.org_id = ?")}`;
+// FIX-126: each id once (DISTINCT over the rows of an inner read). The database guesses ten gifts for every draft, and past some
+// thousands of drafts it thought the set too big to keep in memory and read it again for every gift: 20,000 drafts passed the
+// 10 s limit with fresh statistics too.
+const DRAFTED_IDS = `SELECT DISTINCT dg.id FROM (SELECT unnest(td.gift_id || td.also_gift_ids) AS id ${openDrafts("td.org_id = ?")}) dg`;
 
 // IMPORT-14 item 5: a thank-you draft is READY when its gift still waits (WAITING of any date, EVER): a
 // draft for a scheduled gift whose day has not come, a refunded gift, sample data or a thanked gift is not
 // ready. Home's headline counted every open draft ("139 thank-yous ready") while its own detail line and
 // the Reports backlog said 132 gifts: the extra seven were drafts for scheduled December gifts. The card's
 // list and its headline both read this.
-const OPEN_DRAFT = (t = "td", g = "g", d = "d") =>
-  `(${t}.sent_at IS NULL AND ${t}.skipped_at IS NULL AND ${d}.deceased IS NOT TRUE AND ${d}.do_not_contact IS NOT TRUE AND ${WAITING(g, d, "'0001-01-01'")}
-    AND NOT ${HELD(t, g, d)})`;   // FIX-73: nor a draft to someone marked do not contact, nor a second one for the same gift
+// FIX-126: `held` is how a second copy is found. Left out, by the row in hand (one person's drafts). A read about a whole
+// organization opens with `WITH ${HELD_DRAFTS}` and passes IS_HELD(t, g) (sameThanks.js): the same answer, found in one pass.
+// SQL: the rest of that rule, for a draft set aside or not (server/outreach/skippedThanks.js SKIPPED).
+const UNSENT = (t = "td", g = "g", d = "d", held = HELD(t, g, d)) =>
+  `(${t}.sent_at IS NULL AND ${d}.deceased IS NOT TRUE AND ${d}.do_not_contact IS NOT TRUE AND ${WAITING(g, d, "'0001-01-01'")}
+    AND NOT ${held})`;   // FIX-73: nor a draft to someone marked do not contact, nor a second one for the same gift
+const OPEN_DRAFT = (t = "td", g = "g", d = "d", held = HELD(t, g, d)) => `(${t}.skipped_at IS NULL AND ${UNSENT(t, g, d, held)})`;
 
 // FIX-63 item 5: ready also means the gift is dated on or after the day the org started with Steward (`since`, a bound
 // placeholder after the gift's own): nobody owes a thank-you today for a gift from 2016. BEFORE is the rest of the open
 // drafts, kept in a section of their own (server/outreach/beforeSteward.js).
-const READY = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}.date >= ?)`;
-const BEFORE = (t = "td", g = "g", d = "d") => `(${OPEN_DRAFT(t, g, d)} AND ${g}.date < ?)`;
+const READY = (t = "td", g = "g", d = "d", held = HELD(t, g, d)) => `(${OPEN_DRAFT(t, g, d, held)} AND ${g}.date >= ?)`;
+const BEFORE = (t = "td", g = "g", d = "d", held = HELD(t, g, d)) => `(${OPEN_DRAFT(t, g, d, held)} AND ${g}.date < ?)`;
 
 // SQL: every draft with its gift and its person.
 const DRAFTS_OF = () => `FROM thank_you_drafts td ${OF_DRAFT("td", "g", "d")}`;
 // FIX-86 item 1: `before` is the gifts named by the drafts kept under "From before you used Steward" (BEFORE), as { n, cents }.
 // They are never part of `n` (a ten-year-old gift never leads the queue), and no screen may say everyone is thanked while
 // they wait: beforeWords is the one sentence for them.
-const beforeGifts = (and = "") => `SELECT DISTINCT n.id, ROUND(${AMOUNT("n")} * 100)::bigint AS cents
-      ${DRAFTS_OF()} ${NAMED("td", "n", "d")} WHERE td.org_id = ? AND ${BEFORE("td", "g", "d")} ${and}`;
+const beforeGifts = (and = "", held = HELD("td", "g", "d")) => `SELECT DISTINCT n.id, ROUND(${AMOUNT("n")} * 100)::bigint AS cents
+      ${DRAFTS_OF()} ${NAMED("td", "n", "d")} WHERE td.org_id = ? AND ${BEFORE("td", "g", "d", held)} ${and}`;
 // { n, cents, drafted, ready, since } for one org: THE QUEUE'S GIFTS AND DOLLARS. The thank-you list's headline and sentence,
 // Home's rail, the Dashboard tile and Atlas all read this (FIX-70 item 2); none of them adds up the drafts it shows. `ready` is the drafts READY (the headline's number).
 async function backlog(query, orgId, since) {
   const [r] = await query(
-    `SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(${AMOUNT("g")} * 100)), 0)::bigint AS cents,
+    `WITH ${HELD_DRAFTS}
+     SELECT COUNT(*)::int AS n, COALESCE(SUM(ROUND(${AMOUNT("g")} * 100)), 0)::bigint AS cents,
             COUNT(*) FILTER (WHERE g.id IN (${DRAFTED_IDS}) AND d.do_not_contact IS NOT TRUE)::int AS drafted,
             COUNT(*) FILTER (WHERE d.do_not_contact IS TRUE)::int AS dnc,
             (SELECT COUNT(*)::int ${DRAFTS_OF()}
-              WHERE td.org_id = ? AND ${READY("td", "g", "d")}) AS ready,
+              WHERE td.org_id = ? AND ${READY("td", "g", "d", IS_HELD("td", "g"))}) AS ready,
             (SELECT COUNT(DISTINCT n.id)::int ${DRAFTS_OF()} ${NAMED("td", "n", "d")}
               WHERE td.org_id = ? AND td.sent_at IS NULL AND td.skipped_at IS NULL AND ${WAITING("n", "d")}
-                AND d.do_not_contact IS NOT TRUE AND ${HELD("td", "g", "d")}) AS held,
-            (SELECT json_build_object('n', COUNT(*), 'cents', COALESCE(SUM(b.cents), 0)) FROM (${beforeGifts()}) b) AS before
+                AND d.do_not_contact IS NOT TRUE AND ${IS_HELD("td", "g")}) AS held,
+            (SELECT json_build_object('n', COUNT(*), 'cents', COALESCE(SUM(b.cents), 0)) FROM (${beforeGifts("", IS_HELD("td", "g"))}) b) AS before
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, orgId, since, orgId, since, orgId, since, orgId, since]);
+      WHERE g.org_id = ? AND ${WAITING("g", "d")}`, [orgId, orgId, orgId, since, orgId, since, orgId, since, orgId, since]);
   // FIX-73: the gifts no draft is listed for and none will be: a copy on a look-alike record, or from someone marked do not contact
   const held = Number(r && r.held) || 0, aside = held + (Number(r && r.dnc) || 0);
   return { n: Number(r && r.n) || 0, cents: Number(r && r.cents) || 0, drafted: Math.max(0, (Number(r && r.drafted) || 0) - held), ready: Number(r && r.ready) || 0, aside, since,
@@ -152,13 +160,15 @@ const OLDER_ROWS = (orgId, before) => ({
 });
 
 // SQL: the gifts draft `t` was written for, as `w`, each read by its own id. (As `id = ANY(…)` beside the org, Postgres read
-// the org's whole index for every draft: 2,000 drafts over 90,000 gifts took 10 s; by id it is under 0.2 s.)
-const GIFTS_OF = (t, w) => `unnest(${t}.gift_id || ${t}.also_gift_ids) AS one(id) JOIN gifts ${w} ON ${w}.id = one.id AND ${w}.org_id = ${t}.org_id`;
+// the org's whole index for every draft: 2,000 drafts over 90,000 gifts took 10 s; by id it is under 0.2 s. FIX-126 item 3: and the id is looked up before the org is checked: with no statistics yet, in an
+// import's first seconds, Postgres picked the org of the two and read all its gifts for every draft.)
+const GIFTS_OF = (t, w) => `unnest(${t}.gift_id || ${t}.also_gift_ids) AS one(id) JOIN LATERAL (SELECT y.* FROM gifts y WHERE y.id = one.id OFFSET 0) ${w} ON ${w}.org_id = ${t}.org_id`;
 // SQL: the person and the gift behind draft `t`, for a query over thank_you_drafts that asks READY, BEFORE or OPEN_DRAFT.
 // FIX-70 item 2: a draft can thank for a day's several gifts, and its first may be thanked another way while the others still
 // wait. The gift read is therefore the draft's newest one still WAITING (its own first on a tie), never simply its first: the
 // draft left the list with $40 still unthanked, so the list's dollars fell short of the backlog's. None waiting: no row.
-const OF_DRAFT = (t = "t", g = "g", d = "d") => `JOIN donors ${d} ON ${d}.id = ${t}.donor_id AND ${d}.org_id = ${t}.org_id
+// FIX-126 item 3: the person is read by id too, then the org checked, for the reason GIFTS_OF gives.
+const OF_DRAFT = (t = "t", g = "g", d = "d") => `JOIN LATERAL (SELECT y.* FROM donors y WHERE y.id = ${t}.donor_id OFFSET 0) ${d} ON ${d}.org_id = ${t}.org_id
   JOIN LATERAL (SELECT w.* FROM ${GIFTS_OF(t, "w")} WHERE ${WAITING("w", d, `'${EVER}'`)}
                  ORDER BY LEFT(w.date, 10) DESC, (w.id = ${t}.gift_id) DESC, w.created_at, w.id LIMIT 1) ${g} ON true`;
 
@@ -256,4 +266,4 @@ async function draftStates(query, orgId, giftIds) {
   return out;
 }
 
-module.exports = { draftStates, DRAFT_WORDS, waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, READY, BEFORE, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, OWED, DRAFTED, DRAFTED_IDS, backlog, backlogWords, beforeWords, beforeFor, SENTENCE };
+module.exports = { draftStates, DRAFT_WORDS, waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, UNSENT, READY, BEFORE, HELD_DRAFTS, IS_HELD, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, OWED, DRAFTED, DRAFTED_IDS, backlog, backlogWords, beforeWords, beforeFor, SENTENCE };

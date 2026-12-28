@@ -258,7 +258,7 @@ app.post("/auctions", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   await run(`INSERT INTO auctions (id,org_id,event_id,title,description,public_slug,opens_at,closes_at,created_by,created_by_name)
              VALUES (?,?,?,?,?,?,?,?,?,?)`,
     [id, orgId, out.eventId || null, out.title, out.description || null, slug, out.opensAt, out.closesAt, who.id, who.name]);
-  if (req.audit) req.audit.entity("auctions", id, `Auction: ${out.title}`);
+  if (req.audit) req.audit.entity("auction", id, `Auction: ${out.title}`);
   res.json({ id, publicSlug: slug });
 }));
 
@@ -386,7 +386,7 @@ app.post("/auctions/:id/items", requireAuth, checkWriteAccess, wrap(async (req, 
     [id, orgId, a.id, out.title, out.description || null, out.category || null, JSON.stringify(ph.photos || []), out.donorId || null,
      AC.dollars(out.fmv || 0), AC.dollars(out.startingBid), AC.dollars(out.bidIncrement),
      out.buyNow == null ? null : AC.dollars(out.buyNow), pos.p, who.id, who.name]);
-  if (req.audit) req.audit.entity("auction_items", id, `Auction item: ${out.title}`);
+  if (req.audit) req.audit.entity("auction item", id, `Auction item: ${out.title}`);
   res.json({ id });
 }));
 
@@ -479,7 +479,7 @@ app.post("/auction-items/:id/winner", requireAuth, checkWriteAccess, wrap(async 
       ["abid_" + uuid().replace(/-/g, "").slice(0, 14), orgId, item.auction_id, item.id, bidder.id, AC.dollars(amount), who.id, who.name]);
     await runTx(c, `UPDATE auction_items SET closed_at=COALESCE(closed_at, clock_timestamp()), updated_at=NOW() WHERE id=? AND org_id=?`, [item.id, orgId]);
   });
-  if (req.audit) req.audit.entity("auction_items", item.id, `Auction item: ${item.title}`);
+  if (req.audit) req.audit.entity("winner", item.id, `Winner: ${item.title}`);
   res.json({ ok: true, sentence: `${d.name} won ${item.title} at ${AC.fmtMoney(amount)}.` });
 }));
 
