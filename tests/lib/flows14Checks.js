@@ -76,8 +76,10 @@ async function flows14Checks({ orgId, get, q, agree, diffs, skip, today, named =
   }
 
   if (on("thanksRule")) {
-    const [org] = await q(`SELECT LEFT(COALESCE(steward_start_date::text, created_at::text), 10) AS since FROM orgs WHERE id = $1`, [orgId]).catch(() => [null]);
-    const since = (org && org.since) || "2000-01-01";
+    // FIX-128: the day the org started with Steward (its first person's, else its own, in its zone), written out here. This asked for
+    // a column that doesn't exist and a catch turned the refusal into 2000. Both are asked now: her Home's day, and everything on file.
+    const [org] = await q(`SELECT TO_CHAR(COALESCE((SELECT MIN(created_at) FROM donors WHERE org_id = $1), o.created_at) AT TIME ZONE COALESCE(o.timezone, 'America/New_York'), 'YYYY-MM-DD') AS since FROM orgs o WHERE o.id = $1`, [orgId]);
+    for (const since of new Set([org.since, "2000-01-01"])) {
     const [k] = await q(`SELECT COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                           WHERE g.org_id = $1 AND d.deleted_at IS NULL AND d.erased_at IS NULL AND COALESCE(g.is_sample, false) = false AND NOT (g.amount_asked_at IS NOT NULL AND g.amount_confirmed_at IS NULL) AND g.date >= $2   -- FIX-70: nor does an amount nobody has confirmed; SAFE-7: an erased person waits for no thanks
                             AND g.thanked_at IS NULL AND g.amount > 0 AND g.refunded_in_full IS NOT TRUE
@@ -87,7 +89,8 @@ async function flows14Checks({ orgId, get, q, agree, diffs, skip, today, named =
                             AND NOT (COALESCE(g.acknowledgement_sent, false)
                                      AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.org_id = g.org_id AND r.gift_id = g.id AND r.type = 'gift'))`, [orgId, since, today]);
     const f = await get(`/figures/unthanked/rows?since=${since}&page=1&pageSize=1`).catch(() => null);
-    if (f) agree("Home's gifts not yet thanked", [["gifts above $0, confirmed, not refunded in full, not thanked, not from an erased person", Number(k.n)], ["the figure", Number(f.value)]]);
+    if (f) agree(`Home's gifts not yet thanked, since ${since}`, [["gifts above $0, confirmed, not refunded in full, not thanked, not from an erased person", Number(k.n)], ["the figure", Number(f.value)]]);
+    }
   }
 
   if (on("portfolioFoots")) {

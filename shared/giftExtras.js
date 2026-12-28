@@ -40,12 +40,13 @@ export const GIFT_EXTRA_HEADER_ROLES = [
     "hard credit email", "original donor", "gift from", "credited gift donor"]],
   ["refunded", ["is refunded", "refunded"]],
   ["refundDate", ["refund date"]],
+  ["refundAmount", ["amount refunded", "refunded amount", "refund amount"]],   // FIX-112
   ["recurring", ["recurring donation", "recurring", "is recurring", "recurring gift", "monthly"]],
 ];
 export const GIFT_EXTRA_ROLE_LABELS = {
   softCredit: "Soft credit (who else is credited)", softCreditEmail: "Soft credit: their email", tributeName: "Tribute: in honor or memory of", tributeLast: "Tribute: the honoree's last name", tributeType: "Tribute type",
   anonymous: "Anonymous gift", pledgeLink: "Pledge this pays", giftLink: "The gift this row credits", hardDonor: "Whose gift this row credits", refunded: "Refunded (yes or no)",
-  refundDate: "Refund date", recurring: "Part of a recurring series",
+  refundDate: "Refund date", refundAmount: "Amount given back", recurring: "Part of a recurring series",
 };
 export const GIFT_EXTRA_ROLES = new Set(Object.keys(GIFT_EXTRA_ROLE_LABELS));
 
@@ -111,13 +112,28 @@ export function creditsOnlyItself({ get, has, who, ids = [] }) {
     return (!!name && plainName(r) === name) || own.has(r.toLowerCase());
   });
 }
-export function takeGiftExtras({ base, isRefund, get, has, refundCands, columnCredits, normalizeDate, headOf }) {
+// FIX-112: A PAYMENT PARTLY GIVEN BACK IS THE GIFT WITH A REFUND ON IT, as a live connection records it
+// (server/connections/sourceRefunds.js). `cents`: the payment. { back } is what went back; { aside } why it can't be read.
+const PARTLY = /^partial(ly)?[ _-]refund(ed)?$/;
+export function moneyBack({ get, has, status, cents, centsOf }) {
+  const partly = PARTLY.test(s(status).toLowerCase()), v = has("refundAmount") ? centsOf(get("refundAmount")) : null, back = v == null ? 0 : Math.abs(v);
+  const word = `marked "${s(get("status"))}" in your file`;
+  if (partly && !back) return { aside: `${word}, which doesn't say how much was given back` };
+  if (partly && back >= cents) return { aside: `${word}, but it says ${dollars(back)} of ${dollars(cents)} was given back` };
+  if (back > cents) return { aside: `the file says ${dollars(back)} was given back of ${dollars(cents)}` };
+  return { partly, back };
+}
+export function takeGiftExtras({ base, isRefund, back = 0, get, has, refundCands, columnCredits, normalizeDate, headOf, creditRole = null, credit = null }) {
   const gx = extrasOf(get, has, headOf);
-  const at = { sheet: base.sheet, line: base.line, personKey: base.personKey, who: base.who };
+  const at = { sheet: base.sheet, line: base.line, ...(base.part ? { part: base.part } : {}), personKey: base.personKey, who: base.who };
   if (isRefund) { refundCands.push({ rowId: "rf:" + base.rowId, ...at, cents: base.cents, date: base.date, ref: s(get("note")) || gx.giftLink || "" }); return true; }
   base.extras = gx;
-  if (gx.softCredit) columnCredits.push({ giftRowId: base.rowId, sheet: base.sheet, line: base.line, refs: gx.softCredit, emails: gx.softCreditEmail || [] });
-  if (gx.refunded) refundCands.push({ rowId: "rf:" + base.rowId, of: base.rowId, ...at, cents: -base.cents, date: (gx.refunded.date && normalizeDate(gx.refunded.date).value) || base.date });
+  if (gx.softCredit) columnCredits.push({ giftRowId: base.rowId, sheet: base.sheet, line: base.line, refs: gx.softCredit, emails: gx.softCreditEmail || [], ...(creditRole ? { role: creditRole } : {}) });
+  // FIX-112: the employee whose gift a company matched has a soft credit for the match (docs/decisions/house.md)
+  if (credit) columnCredits.push({ giftRowId: base.rowId, sheet: base.sheet, line: base.line, refs: [credit.name], emails: [String(credit.email || "").toLowerCase()] });
+  const backOn = back && has("refundDate") ? normalizeDate(get("refundDate")).value : null;
+  if (back) refundCands.push({ rowId: "rf:" + base.rowId, of: base.rowId, amountBack: true, ...at, cents: -back, date: backOn || base.date });
+  else if (gx.refunded) refundCands.push({ rowId: "rf:" + base.rowId, of: base.rowId, ...at, cents: -base.cents, date: (gx.refunded.date && normalizeDate(gx.refunded.date).value) || base.date });
   return false;
 }
 
@@ -154,9 +170,9 @@ export function settleRefunds(candidates, gifts) {
     }
     if (!g || (left.get(g.rowId) || 0) < want) { unmatched.push(c); continue; }
     left.set(g.rowId, left.get(g.rowId) - want);
-    refunds.push({ rowId: c.rowId, sheet: c.sheet, line: c.line, personKey: g.personKey, who: c.who, cents: c.cents, date: c.date || g.date, undated: !(c.date || g.date),
+    refunds.push({ rowId: c.rowId, sheet: c.sheet, line: c.line, ...(c.part ? { part: c.part } : {}), personKey: g.personKey, who: c.who, cents: c.cents, date: c.date || g.date, undated: !(c.date || g.date),
       method: g.method, methodOriginal: g.methodOriginal, fund: g.fund, campaign: g.campaign, externalId: null, note: `Refund of the ${dollars(g.cents)} gift of ${g.date || "no date"}`,
-      frequency: "unknown", frequencyOriginal: null, flags: [], kind: "refund", refundOf: g.rowId, full: left.get(g.rowId) === 0 });
+      frequency: "unknown", frequencyOriginal: null, flags: [], kind: "refund", refundOf: g.rowId, full: left.get(g.rowId) === 0, ...(c.amountBack ? { amountBack: true } : {}) });
   }
   return { refunds, unmatched };
 }
@@ -183,11 +199,11 @@ export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) 
   const giftExt = new Map(gifts.filter(g => g.externalId).map(g => [String(g.externalId).toLowerCase(), g]));
   const out = [], unplaced = [];
   const seen = new Set();
-  const add = (g, personKey, how, row = null) => {
+  const add = (g, personKey, how, row = null, role = null) => {
     const k = `${g.rowId}|${personKey}`;
     if (seen.has(k) || personKey === g.personKey) return;
     // TYPES-1: a soft-credit ROW keeps its own line, so it is typed once (shared/importRowKind.js typedRows)
-    seen.add(k); out.push({ giftRowId: g.rowId, personKey, cents: g.cents, how, ...(row ? { sheet: row.sheet, line: row.line, fromRow: true } : {}) });
+    seen.add(k); out.push({ giftRowId: g.rowId, personKey, cents: g.cents, how, ...(role ? { role } : {}), ...(row ? { sheet: row.sheet, line: row.line, fromRow: true } : {}) });
   };
   for (const c of columnCredits) {
     const g = gifts.find(x => x.rowId === c.giftRowId);
@@ -195,7 +211,7 @@ export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) 
       // FIX-66 item 3: the credited person's email decides first, then an ID, then the name
       const em = (c.emails || [])[i] || (/@/.test(ref) ? ref.toLowerCase() : "");
       const pk = (em && byEmail.get(em)) || byExt.get(ref.toLowerCase()) || byName.get(nk(ref)) || null;
-      if (g && pk) add(g, pk, "column"); else unplaced.push({ ...c, ref });
+      if (g && pk) add(g, pk, "column", null, c.role); else unplaced.push({ ...c, ref });
     }
   }
   for (const c of rowCredits) {
@@ -215,7 +231,7 @@ export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) 
 export function settleGiftExtras({ refundCands, columnCredits, rowCredits, gifts, pledges, people, aside, fmt$ }) {
   const settled = settleRefunds(refundCands, gifts);
   // IMPORT-13: listed by name, and the server looks for the gift among the org's own (server/imports/knownGifts.js)
-  for (const c of settled.unmatched) aside.push({ sheet: c.sheet, line: c.line, who: c.who, cents: c.cents, reason: `a refund with no gift to match (${fmt$(c.cents)})`,
+  for (const c of settled.unmatched) aside.push({ sheet: c.sheet, line: c.line, ...(c.part ? { part: c.part } : {}), who: c.who, cents: c.cents, reason: `a refund with no gift to match (${fmt$(c.cents)})`,
     refundUnmatched: true, personKey: c.personKey, date: c.date || null, rowId: c.rowId, ref: c.ref || "" });
   const soft = settleSoftCredits({ columnCredits, rowCredits }, gifts, people);
   // HONOR-1: the server looks for its gift among the org's own (server/imports/softCreditsHeld.js), by ID, else date, amount and donor

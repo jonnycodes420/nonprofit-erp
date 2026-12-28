@@ -222,7 +222,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
         WHERE org_id=? AND shape <> 'source' AND committed_at IS NOT NULL ORDER BY committed_at DESC, id DESC LIMIT 1`, [orgId]) : [];
     cards.push({
       id: "statements", kind: "statements", provider: "statements", label: "Statement imports",
-      subtitle: "Files somebody drops in: a bank statement, a spreadsheet, a report from somewhere with no API.",
+      subtitle: "Files somebody drops in: a spreadsheet, or a report from a company Steward doesn't connect to.",
       connected: !!(imp && imp.n), canDisconnect: false,
       lastSyncedAt: imp && imp.last ? imp.last : null,
       status: imp && imp.n ? "healthy" : "not_connected",

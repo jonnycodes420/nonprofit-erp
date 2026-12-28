@@ -96,6 +96,7 @@ export function readName({ first, last, full, lastFirst, org }) {
   first = s(first); last = s(last); full = s(full || lastFirst); org = s(org);
   if (org && !first && !last && !full) return { kind: "organization", name: org, people: [] };
   if (!first && !last && full) {
+    if (/^anonymous at \S/i.test(full)) return { kind: "anonymous", name: full, people: [] };   // FIX-112: a hidden name, by its company
     if (isOrgName(full) || resolveDonorIdentity({ name: full }).kind === "organisation") return { kind: "organization", name: full, people: [] };
     if (/^anonymous$/i.test(full)) return { kind: "anonymous", name: "Anonymous", people: [] };
     const comma = full.match(/^([^,]+),\s*(.+)$/);

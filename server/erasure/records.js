@@ -50,7 +50,7 @@ const number = (year, seq) => `ER-${year}-${String(seq).padStart(4, "0")}`;
 async function read(client, sql, args) {
   await client.query("SAVEPOINT er3");
   try { const r = await client.query(sql, args); await client.query("RELEASE SAVEPOINT er3"); return r.rows[0] || {}; }
-  catch (e) { await client.query("ROLLBACK TO SAVEPOINT er3"); if (e.code === "42P01" || e.code === "42703") return {}; throw e; }
+  catch (e) { await client.query("ROLLBACK TO SAVEPOINT er3"); if (e.code === "42P01") return {}; throw e; }
 }
 const num = v => Number(v) || 0;
 

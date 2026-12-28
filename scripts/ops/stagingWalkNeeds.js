@@ -6,6 +6,8 @@
 //   keepStripe / connectStripe   the org's Stripe TEST account: the id it had, or the one Stripe lists under NAME
 //   lastMonthGift                one gift dated in last month, when there is none
 //   noGoalPage                   the page "Winter Drive", with no goal
+//   openQuestions   FIX-110: two "Same gift?" questions from another tool, for the fleet to answer (its own function: CI's walk
+//                   doesn't need them). Each is a gift typed in the walk org, sent again through the API with a new reference.
 // staging-seed.js runs these on a rebuild, and `--walk-needs-only` runs them alone. Each is safe to repeat. A module, not a
 // command: it writes only through the query and the API it is handed. No key and no sign-in link is ever printed.
 "use strict";
@@ -56,4 +58,30 @@ async function walkNeeds({ q, api, token, org, kept = null, now, stripe, key }) 
   return { ok: all.every(x => x.ok), lines: all.map(x => x.sentence) };
 }
 
-module.exports = { NAME, PAGE, keepStripe, findAccount, connectStripe, lastMonth, lastMonthGift, noGoalPage, walkNeeds };
+const OPEN = 2;
+const open = (q, org) => q(`SELECT COUNT(*)::int AS n FROM gift_duplicate_questions WHERE org_id = $1 AND door = 'api' AND status = 'open'`, [org]).then(r => Number(r[0].n));
+async function openQuestions({ q, api, token, org }) {
+  let n = await open(q, org);
+  if (n >= OPEN) return { ok: true, made: 0, sentence: `${n} "Same gift?" questions from another tool are open.` };
+  // Gifts typed by a person that no question was ever about, so an answered one is not asked again.
+  const typed = await q(`SELECT g.id, g.donor_id, g.amount, LEFT(g.date, 10) AS date FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = $1 AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.type = 'one-time' AND LOWER(g.payment_method) = 'check' AND g.amount > 0 AND g.external_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM gift_duplicate_questions x WHERE x.org_id = g.org_id AND x.existing_gift_id = g.id)
+      ORDER BY g.date, g.id LIMIT 6`, [org]);
+  const key = await api("POST", "/api-keys", token, { name: "Practice form", scopes: ["write:gifts"] });
+  if (!key.body || !key.body.key) return { ok: false, sentence: `the key for its questions was not made (${key.status}).` };
+  let made = 0, last = "nothing to ask about";
+  for (const g of typed) {
+    if (n + made >= OPEN) break;
+    const r = await api("POST", "/api/v1/gifts", key.body.key, { personId: g.donor_id, amount: Number(g.amount), date: g.date, type: "check", idempotencyKey: `practice-${g.id}` });
+    last = r.status;
+    if (r.status === 202) made++;
+    if (r.status === 201) break;   // added, not asked: something is wrong with the check, so stop
+  }
+  // The key has done its one job, and its value was never printed.
+  if (key.body.id) await api("DELETE", `/api-keys/${key.body.id}`, token);
+  n = await open(q, org);
+  return n >= OPEN ? { ok: true, made, sentence: `${n} "Same gift?" questions from another tool are open.` } : { ok: false, made, sentence: `only ${n} "Same gift?" questions are open (last answer: ${last}).` };
+}
+
+module.exports = { openQuestions, NAME, PAGE, keepStripe, findAccount, connectStripe, lastMonth, lastMonthGift, noGoalPage, walkNeeds };

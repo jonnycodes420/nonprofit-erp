@@ -147,9 +147,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   const D = /^\d{4}-\d{2}-\d{2}$/;
   const dateOr = (v, dflt) => (v && D.test(String(v)) ? String(v) : dflt);
   if (q.volunteer === "1") {
-    where.push(`(EXISTS (SELECT 1 FROM volunteer_shifts vx WHERE vx.org_id = donors.org_id AND vx.person_id = donors.id)
-             OR EXISTS (SELECT 1 FROM volunteer_applications ax WHERE ax.org_id = donors.org_id AND ax.person_id = donors.id AND ax.status = 'approved')
-             OR EXISTS (SELECT 1 FROM volunteer_records rx WHERE rx.org_id = donors.org_id AND rx.person_id = donors.id))`);   // VOL-3: the record Add keeps
+    where.push(volunteerSql("donors"));
   }
   // VOL-3 item 1: Active, Paused or Former (no record is Active).
   if (q.volStatus) {
@@ -598,6 +596,12 @@ function eventGuestSql(kind, alias, eventParam = null) {
            AND NOT EXISTS (SELECT 1 FROM gifts gg WHERE gg.org_id = ${alias}.org_id AND gg.donor_id = ${alias}.id AND ${require("../../shared/numbers/money").GIFT("gg")}))`;
 }
 
+// WHO IS A VOLUNTEER: the Volunteers screen's roster, for the screen, a Group and a journey's audience (FIX-128). A shift, an
+// approved application, or the record Add keeps (VOL-3).
+const volunteerSql = alias => `(EXISTS (SELECT 1 FROM volunteer_shifts vx WHERE vx.org_id = ${alias}.org_id AND vx.person_id = ${alias}.id)
+             OR EXISTS (SELECT 1 FROM volunteer_applications ax WHERE ax.org_id = ${alias}.org_id AND ax.person_id = ${alias}.id AND ax.status = 'approved')
+             OR EXISTS (SELECT 1 FROM volunteer_records rx WHERE rx.org_id = ${alias}.org_id AND rx.person_id = ${alias}.id))`;
+
 // ── THE RULE ───────────────────────────────────────────────────────────────
 // The keys a dynamic group's rule may hold: exactly the list's own filters.
 const RULE_KEYS = ["role", "stage", "status", "assignedTo", "designation", "household", "search",
@@ -1026,7 +1030,7 @@ function totalFromRoleCounts(roleCounts, role) {
 module.exports = {
   directoryRoles, totalFromRoleCounts,
   baselineGroup, dynamicJoins, watchedDynamicGroups,
-  DONOR_SORTS, DONOR_SCORE_COLS, PEOPLE_ROLES, RULE_KEYS, KINDS, ACTIVE_RECURRING_STATUSES, eventGuestSql, EVENT_GUEST_KINDS,
+  DONOR_SORTS, DONOR_SCORE_COLS, PEOPLE_ROLES, RULE_KEYS, KINDS, ACTIVE_RECURRING_STATUSES, eventGuestSql, volunteerSql, EVENT_GUEST_KINDS,
   STARTERS, starterList, starterByKey, starterGroup,
   buildDonorFilter, normalizeRules, rulesSentence, groupById, listGroups, memberSql, memberIds, memberCounts, isMember, groupsFor, shapeGroup,
 };

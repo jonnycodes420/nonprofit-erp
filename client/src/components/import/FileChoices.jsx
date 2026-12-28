@@ -5,9 +5,10 @@
 // the last import, and notes that read like a flag. Each lists its rows; the
 // default is outlined (it stands unless she chooses), a choice is filled.
 // The questions come from shared/importGiftRules.js and server/imports/knownGifts.js.
+import { useState } from "react";
 import { T } from "../shared";
 
-export const FILE_CHOICE_IDS = ["unreadableDates", "emailOnly", "changedGifts", "noteFlags", "numberFormat", "lostLines", "identicalRows"];   // FIX-76 item 3: identical rows, two gifts or one   // IMPORT-14: 1.234,56 or 1,234.56; SAFE-3: lines an unclosed quote swallowed
+export const FILE_CHOICE_IDS = ["unreadableDates", "emailOnly", "changedGifts", "noteFlags", "numberFormat", "lostLines", "identicalRows", "headerLine", "grantSponsor"];   // FIX-76 item 3: identical rows, two gifts or one   // IMPORT-14: 1.234,56 or 1,234.56; SAFE-3: lines an unclosed quote swallowed
 const usd = c => (c == null ? "" : (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 const btn = (on, suggested) => ({ background: on ? T.greenDk : T.white, color: on ? T.onFill : T.ink, border: on ? "none" : suggested ? "1px dashed " + T.greenLine : "1px solid " + T.bg3,
   borderRadius: 9, padding: "6px 12px", fontWeight: 800, fontSize: 12.5, cursor: "pointer", fontFamily: "inherit" });
@@ -22,6 +23,18 @@ const rowWords = (q, r) => {
   return `${where}: ${r.name}, "${r.note}"`;
 };
 
+// FIX-112: an answer she types (which organization sent these grants), taken when she says so
+function TypedAnswer({ q, value, setAnswer, disabled }) {
+  const [text, setText] = useState(value);
+  const send = () => { if (text.trim()) setAnswer({ [q.id]: text.trim() }); };
+  return (<>
+    <input data-testid={`sheet-choice-${q.id}-input`} aria-label={q.label || q.text} value={text} disabled={disabled} autoComplete="off" onChange={e => setText(e.target.value)}
+      onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); send(); } }}
+      style={{ flex: "1 1 220px", minWidth: 0, font: "inherit", fontSize: 13, padding: "7px 10px", border: "1px solid " + T.bg3, borderRadius: 8, background: T.bgCard, color: T.ink }} />
+    <button type="button" data-testid={`sheet-choice-${q.id}-save`} disabled={disabled || !text.trim()} title={text.trim() ? undefined : "Type the organization's name first"} onClick={send} style={btn(!!text.trim(), false)}>Use this name</button>
+  </>);
+}
+
 export function FileChoices({ questions = [], answers = {}, setAnswer, disabled }) {
   const qs = questions.filter(q => FILE_CHOICE_IDS.includes(q.id) || q.kind === "personFlag");
   if (!qs.length) return null;
@@ -31,12 +44,13 @@ export function FileChoices({ questions = [], answers = {}, setAnswer, disabled 
       <div key={q.id} data-testid={`sheet-choice-${q.id}`} style={{ background: T.white, border: "1px solid " + T.gold500, borderRadius: 10, padding: "12px 14px" }}>
         <div style={{ fontSize: 13, fontWeight: 800, color: T.ink, margin: "0 0 6px" }}>{q.text}</div>
         {q.hint && <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>{q.hint}</div>}
-        <details style={{ marginTop: 6, fontSize: 12, color: T.ink }}>
+        {q.rows && <details style={{ marginTop: 6, fontSize: 12, color: T.ink }}>
           <summary style={{ cursor: "pointer" }}>{q.id === "numberFormat" ? "See the amounts" : `See the ${q.count === 1 ? (q.id === "lostLines" ? "line" : "row") : `${q.count.toLocaleString("en-US")} ${q.id === "lostLines" ? "lines" : "rows"}`}`}</summary>
           {(q.rows || []).map((r, i) => <div key={i} data-testid={`sheet-choice-${q.id}-row`}>{rowWords(q, r)}</div>)}
           {q.count > (q.rows || []).length && <div>{`and ${(q.count - q.rows.length).toLocaleString("en-US")} more`}</div>}
-        </details>
+        </details>}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8, alignItems: "center" }}>
+          {q.kind === "text" && <TypedAnswer q={q} value={chosen || ""} setAnswer={setAnswer} disabled={disabled} />}
           {(q.options || []).map(o => (
             <button type="button" key={o.key} data-testid={`sheet-choice-${q.id}-${o.key}`} aria-pressed={chosen === o.key} disabled={disabled}
               data-suggested={!chosen && o.key === q.default ? "1" : undefined} style={btn(chosen === o.key, !chosen && o.key === q.default)}

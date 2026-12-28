@@ -45,6 +45,8 @@
 //   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --demo-only
 // Put back what the staging walk needs in org_stagewalk (stagingWalkNeeds.js), without rebuilding anything:
 //   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --walk-needs-only
+// FIX-110: two open "Same gift?" questions from another tool, for the fleet to answer. Run it again once they are answered:
+//   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --open-questions-only
 // FIX-92: the walker's look-only seat in Harborlight (stagingWalkerSeat.js) is made by every run. To add it and nothing else:
 //   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging --walker-seat-only
 // Locally, against a scratch server booted with STEWARD_ENV=staging:
@@ -183,13 +185,16 @@ async function main() {
     process.exit(out.ok ? 0 : 1);
   }
   const NEEDS = require("./stagingWalkNeeds");
-  if (argv.includes("--walk-needs-only")) {
+  const onlyQuestions = argv.includes("--open-questions-only");
+  if (onlyQuestions || argv.includes("--walk-needs-only")) {
     const call = async (method, p, token, body) => {
       const res = await fetch(BASE + p, { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
       return { status: res.status, body: await res.json().catch(() => null) };
     };
     const login = await call("POST", "/auth/login", null, { email: CI_WALK_EMAIL, password: PASSWORD });
-    const out = login.status === 200 ? await NEEDS.walkNeeds({ q, api: call, token: login.body.token, org: WALK, kept: await NEEDS.keepStripe(q, WALK) }) : { ok: false, lines: [`could not sign in (${login.status})`] };
+    const signedIn = login.status === 200, give = { q, api: call, token: signedIn && login.body.token, org: WALK };
+    const out = !signedIn ? { ok: false, lines: [`could not sign in (${login.status})`] } : onlyQuestions ? { ok: true, lines: [] } : await NEEDS.walkNeeds({ ...give, kept: await NEEDS.keepStripe(q, WALK) });
+    if (signedIn) { const asked = await NEEDS.openQuestions(give); out.lines.push(asked.sentence); out.ok = out.ok && asked.ok; }
     await client.end();
     for (const l of out.lines) console.log(`[staging] ${WALK}: ${l}`);
     process.exit(out.ok ? 0 : 1);
@@ -250,6 +255,7 @@ async function main() {
   }
   const needs = await NEEDS.walkNeeds({ q, api, token: wt, org: WALK, kept: stripeId });
   for (const l of needs.lines) console.log(`[staging] ${WALK}: ${l}`);
+  console.log(`[staging] ${WALK}: ${(await NEEDS.openQuestions({ q, api, token: wt, org: WALK })).sentence}`);
   // NAV-2: the walk org keeps all four entries that start off a new org's rail, so the fleet walks what it walked
   await require("../../server/org/navTurnOn").turnOn(q, WALK, require("../../server/org/navTurnOn").NAV2_OFF);
   console.log(`[staging] ${WALK}: ${WALK_PEOPLE.length} people, one gift each, and the walk accounts ${WALK_EMAIL} and ${CI_WALK_EMAIL}`);

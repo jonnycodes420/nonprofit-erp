@@ -241,13 +241,24 @@ async function fireStripe(evtId, piId, cents, email, name) {
       await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method) VALUES ('g_s2_direct',$1,'d_s2_q2',33.25,$2,'cash','Check')`, [ORG, TODAY]);
       return 201; }, false],
   ];
+  // A gift's scores are recomputed 3 s after it, and the donors list shows them. On a slow runner the score of the gift BEFORE
+  // landed between a door's read and its fresh computation: both right, not the same bytes (PR 949's CI). So the score job is
+  // held while a door is compared, and let go after the last one. The first read stays as early as it was: no wait is added to it.
+  const scoresDue = when => q(`UPDATE job_queue SET run_after = ${when} WHERE org_id=$1 AND name='handler:scores' AND status='waiting'`, [ORG]);
+  const holdScores = async () => {
+    await scoresDue("NOW() + INTERVAL '10 minutes'");
+    await waitFor(async () => (await q(`SELECT COUNT(*)::int n FROM job_queue WHERE org_id=$1 AND name='handler:scores' AND status='running'`, [ORG]))[0].n === 0, { timeout: 15000, interval: 25 });
+  };
   for (const [door, who, amount, act, runsStep] of doors) {
+    await drainQueue();
+    await holdScores();   // what the door before left
     await readAll(tok, OTHERS);   // make sure the answers are stored before the gift
     const before = await nowSettled("/reports/giving-summary?yearMode=fiscal", tok);
     const st = await act();
     ok(`§3 ${door}: the gift is recorded`, st === 200 || st === 201, st);
     if (runsStep) {
       await drainQueue();   // JOBS-1: the after-change step is the gift's handler now
+      await holdScores();   // and its own
       const [row] = await q(`SELECT computed_for, assessment FROM donor_drift WHERE org_id=$1 AND donor_id=$2`, [ORG, `d_s2_${who}`]).catch(() => []);
       const a = row ? JSON.parse(row.assessment) : null;
       ok(`§3 ${door}: the after-change step already recomputed this person's Drift answer for today`,
@@ -278,6 +289,8 @@ async function fireStripe(evtId, piId, cents, email, name) {
       ok(`§3 ${door}: the queue re-stored the giving summary after the step, before anyone asked`, current);
     }
   }
+
+  await scoresDue("NOW()");
 
   // ── §4 · the nightly comparison ─────────────────────────────────────────
   console.log("\n§4 · the nightly comparison");

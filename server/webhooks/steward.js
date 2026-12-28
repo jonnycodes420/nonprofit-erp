@@ -338,7 +338,7 @@ async function sendExistingOrgCloseEmail({ email, orgName, plan, trialEndsAt, tz
   // sentence that names it. `planAmountUsd` is the one place that knows.
   const charge = firstChargeSentence({ monthlyUsd: planAmountUsd(plan), firstChargeAt: trialEndsAt, tz });
   const from = process.env.FOUNDER_EMAIL || process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
-  const settings = `${publicAppUrl()}/settings`;
+  const settings = `${publicAppUrl()}/app/settings`;
   if (!process.env.RESEND_API_KEY) {
     console.warn("[close-link] RESEND_API_KEY not set - confirmation not sent to", email);
     return { sent: false };

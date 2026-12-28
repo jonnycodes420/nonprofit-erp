@@ -1107,8 +1107,9 @@ const LIBRARY = [
     const byLast = new Map();
     for (const n of nameKeys) (byLast.get(n.last) || byLast.set(n.last, []).get(n.last)).push(n);
     const wordsOf = t => new Set(String(t).split(/[^\p{L}\p{N}'’-]+/u).filter(Boolean).flatMap(w => [w, w.replace(/['’]s$/, "")]));
+    const { WORK_NOTE_RE } = require("../../shared/giftCredit.js");   // FIX-112: a company and its employee aren't a family
     for (const x of U) {
-      const words = wordsOf(x.gifts.map(g => [g.memo, g.notes].filter(Boolean).join(" ")).join(" "));
+      const words = wordsOf(x.gifts.map(g => [g.memo, g.notes].filter(Boolean).map(t => String(t).replace(WORK_NOTE_RE, "")).join(" ")).join(" "));
       if (!words.size) continue;
       for (const w of words) {
         for (const n of byLast.get(w) || []) {
