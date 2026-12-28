@@ -612,6 +612,12 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   One still saved as `group` when its scheduled time comes goes back to a draft: the screens said nobody gets it when it was
   approved, so that yes covers nobody. Approve and the editor's save make it an `audience`.
 - **The editor registers with `useDirtyGuard`.** An action that saves on the way answers `true`, so it doesn't ask about what is saved.
+- **The box before a send names them:** who gets it and how many, for the email as saved (`GET /campaigns/:id/who`,
+  `server/outreach/whoGetsIt.js`). The number is the send's own, `campaignAudience` and `toSend`; never a second count. The words are
+  in `client/src/components/communications/whoGetsIt.js`. If the number can't be read, nothing goes and she is told.
+- **Send carries what the box said** (`expect: { who, count }`). The route compares it with the list it is about to mail, and answers
+  409 `audience_changed` with the new one, before anything is claimed. A call without `expect` works as before.
+- **Schedule asks before it saves,** so Cancel changes nothing. Approve has no such box yet (FIX-134).
 
 ## An ask a person presses Send on (FIX-159)
 - **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.

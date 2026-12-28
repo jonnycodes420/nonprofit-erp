@@ -634,6 +634,15 @@ app.get("/campaigns/:id", requireAuth, wrap(async (req, res) => {
   res.json({ ...delivered, recipients: CD.withWhy(rows[0], recipients) });
 }));
 
+// FIX-154 item 4: who the saved email goes to and how many emails that is, for the box before Send (whoGetsIt.js).
+app.get("/campaigns/:id/who", requireAuth, wrap(async (req, res) => {
+  const [campaign] = await query("SELECT * FROM campaigns WHERE id = ? AND org_id = ?", [req.params.id, req.user.orgId]);
+  if (!campaign) return res.status(404).json({ error: "Campaign not found" });
+  const aud = await campaignAudience(campaign, req.user.orgId);
+  if (aud.orgGate.reason === "org_gate_unreadable") return res.status(503).json({ error: "who_unreadable", message: "Steward couldn't read who gets this." });   // not "nobody"
+  res.json(await require("./whoGetsIt").whoGetsIt(campaign, req.user.orgId, aud));
+}));
+
 app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { name, type, subject, body, segment, scheduledAt } = req.body;
   if (!name) return res.status(400).json({ error: "Name required" });
@@ -1051,7 +1060,12 @@ app.post("/campaigns/:id/send", requireAuth, requireAdmin, checkWriteAccess, wra
   // number sent back is the emails this press will send: one for each address
   // the campaign hasn't used yet (server/outreach/onePerAddress.js).
   const aud = await campaignAudience(campaign, req.user.orgId);
-  const recipientCount = await require("./onePerAddress").toSend(campaign.id, aud);
+  const WHO = require("./whoGetsIt"), now = await WHO.whoGetsIt(campaign, req.user.orgId, aud), recipientCount = now.count;
+  // FIX-154: she said yes to these people and this many. If either has changed since, nothing goes and she is asked again.
+  if (!WHO.stillSo(req.body && req.body.expect, now)) {
+    req.audit && req.audit.skip && req.audit.skip("who gets it changed, so nothing was sent");
+    return res.status(409).json({ error: "audience_changed", message: "Who gets this changed, so nothing was sent.", ...now });
+  }
 
   // Mark as sending and respond immediately (non-blocking).
   // HARDEN-1: the mark is a CLAIM. Two presses of Send (a double-click, a

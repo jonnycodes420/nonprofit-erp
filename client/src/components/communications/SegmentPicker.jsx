@@ -11,7 +11,7 @@ import { ManualAudience } from "./ManualAudience";   // COMMS-SPEED-1: searched 
 const STAGE_OPTS = ["prospect", "qualify", "cultivate", "solicit", "steward", "lapsed"];
 // CAMPAIGN-2 item 2: the tiers are the giving levels, the one definition (server/outreach/campaignTiers.js).
 const TIER_OPTS  = [{ id: "major", label: "Major" }, { id: "mid", label: "Mid" }, { id: "general", label: "General" }];
-const tierName = k => (TIER_OPTS.find(t => t.id === k) || { label: k }).label;
+export const tierName = k => (TIER_OPTS.find(t => t.id === k) || { label: k }).label;
 // BUILD-94 Part 2 — the four that let Mailchimp go, alongside the stage, tier
 // and manual segments that were already here. "Everyone with an email" is the
 // one segment that deliberately crosses every type: it IS the Mailchimp
