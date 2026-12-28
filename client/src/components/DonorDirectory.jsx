@@ -1,37 +1,30 @@
-// DonorDirectory.jsx — the list: the directory, re-engage, the team view and the filter bar.
+// DonorDirectory.jsx — the list: the directory and re-engage. What sits above it is donors/ListRow.jsx.
 //
 // FIX-1 split: moved VERBATIM out of Donors.jsx. Nothing in it changed.
 // Tests read it through readSource("client/src/components/Donors.jsx").
 import { roleWord } from "../../../shared/viewOnly.js";   // HONEST-16 item 5: one name for a role
 import { RANK_RULES, rankBy, rankWords } from "../lib/reengageRank";   // TRUTH-3
 import { useState, useEffect, useMemo, useRef, useCallback, Fragment, lazy, Suspense } from "react";
-import ErasedGiving from "./ErasedGiving";   // FIX-63 item 6
-import { Figure } from "./Figure";
-import { EXPLANATION as ENGAGEMENT_EXPLANATION, CLOSENESS, closenessLabel } from "../../../shared/engagementWeights.js";
+import { EXPLANATION as ENGAGEMENT_EXPLANATION, closenessLabel } from "../../../shared/engagementWeights.js";
 import { givingStrengthOf, givingStrengthSentence, givingStrengthPending, givingStrengthNone } from "../../../shared/givingStrength.js";   // LIST-6: the one stored score
 import { apiFetch } from "../api";
-import { downloadFile } from "../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../lib/domainError";
 import { censusById } from "../../../shared/numberCensus.js";
-import { T, alpha, interactive, activeMark, fmtFull, daysDiff, STAGES, AIBtn, AIPanel, EmptyState, DriftBadge, Modal, PersonMark } from "./shared";
+import { T, alpha, interactive, fmtFull, daysDiff, STAGES, AIBtn, AIPanel, EmptyState, DriftBadge, Modal, PersonMark } from "./shared";
 import { askProse } from "../lib/askProse";
 import { PlanFollowUpModal } from "./PlanFollowUp";
-import { EveryoneBreakdown } from "./EveryoneBreakdown";   // INTEGRITY-2
-import AtlasListChip from "./donors/AtlasListChip";   // SENDS-3 item 4
-import { ColumnEditor, FALLBACK_SETUP, NAME_KEY, PAGE_SIZES, CELL_PAD, CHECK_W, alignFor, cleanColumns, columnSpec, columnTrack, formatCell, gridMinWidth, moveKey, widthsForEmails } from "./DonorColumns";
-import { FilterBuilder, ViewsMenu } from "./DonorFilters";
-import { AddToGroup, SaveAsGroup } from "./groups/GroupPickers";
+import { ColumnEditor, FALLBACK_SETUP, NAME_KEY, CELL_PAD, CHECK_W, alignFor, cleanColumns, columnSpec, columnTrack, formatCell, gridMinWidth, moveKey, widthsForEmails } from "./DonorColumns";
+import { AddToGroup } from "./groups/GroupPickers";
 import { BulkAddToJourney } from "./BulkJourney";
 import { DonorLink } from "./RecordLink";
 import { donorHref, rowClick } from "../lib/appUrls";
 import { PLAN_UNKNOWN } from "../lib/entitlement";
-import { DESIGNATION_OPTS, PATTERN_META, TIER_META } from "./donorShared";
 import { useCanMajorGifts, ROOM_LABEL } from "../lib/majorGifts";
 import { BulkWealthScore, useCanWealthScores } from "./BulkWealthScore";   // WEALTH-1
 import { ScreeningFileModal } from "./RoomToGive";
 import { offerUndo } from "./EditHistory";
 import { usePrivacy } from "./PrivacyPanel";
-import { displayDate, displayMonth } from "../../../shared/displayDate.js";
+import { displayMonth } from "../../../shared/displayDate.js";
 import { displayName } from "../../../shared/displayName.js";
 import { countLabel, plural } from "../../../shared/countWords.js";
 import { retryImport } from "../lib/lazyRetry";
@@ -43,7 +36,6 @@ import { LAPSE_WORDS } from "../../../shared/lapseWords.js";   // TRUTH-5: one w
 import { AddToTop100 } from "./majorGifts/AddToTop100";   // TOP100-1
 import { useTop100On } from "../lib/top100On";   // POLISH-12
 import { filteredEmptySentence } from "../../../shared/filteredEmpty.js";   // FLOWS-13 item 4: an empty filtered list names its filters
-import { useCanExport } from "../lib/exportAccess";   // ACCESS-3: no Export CSV for the Campaign cabinet
 import { HouseholdListRow, unitCountWords } from "./donors/HouseholdListRow";   // HOUSEHOLD-1 item 2
 import { useAtlasScreen } from "../lib/atlasScreen";   // ATLAS-14: "these 12" are the rows on screen or the ones picked
 const MergeWithModal = lazy(() => retryImport(() => import("./profile/MergeWith")).then(m => ({ default: m.MergeWithModal })));   // main-fix: loaded when she picks two to merge
@@ -175,7 +167,7 @@ function ReEngageView({donors,org,onLogTouchpoint,onSelectDonor,initialWin=null,
   }
   if(!everyone.length)return donors.some(d=>d.lastGift||d.total>0)
     ?<EmptyState title="No lapsed donors" message="Nobody on file has gone a year without giving. Anyone who does shows here, ready to call."/>
-    :<EmptyState title="No givers yet" message="Re-engage lists people whose last gift was over a year ago. Import your gift history from Import & tools, and anyone who has gone quiet shows here."/>;
+    :<EmptyState title="No givers yet" message="Re-engage lists people whose last gift was over a year ago. Import your gift history from Import on Donors, and anyone who has gone quiet shows here."/>;
 
   const fmtGiftDate=s=>{
     if(!s)return null;
@@ -399,21 +391,16 @@ function BulkAutoEmail({ids,disabled,onDone}){
     </select>
   );
 }
-function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,loading,serverTotal,page,pageSize,onPage,clientFilterCount,exportParams,totalDonors,orgTeam,isAdmin,onSelectDonor,onAssign,stageFilter,setStageFilter,assigneeFilter,setAssigneeFilter,designationFilter,setDesignationFilter,officers=[],officerColorMap={},portfolioMeta={tier:PLAN_UNKNOWN,single_user:true},pendingInvites=[],onOfficersChanged,onLoadSampleData,sampleLoading,hasSampleData,onAddDonor,onBulkDone,isReadOnly=false,sortBy="",setSortBy,household="",clearHousehold,sortDir="",setSort,listSetup,layout,setLayoutLocal,persistLayout,resetLayout,saveOrgLayout,where,setWhere,filterError="",views=[],activeViewId="",viewEdited=false,onPickView,onSaveView,onDeleteView,onPageSize,includeScreening=false,peopleView="donors",setPeopleView,roleCounts=null,fromImport="",clearFromImport,fromAtlas="",clearFromAtlas,anyFilter=false,onUpdateView=null,onClearFilters=null,units=null,householdsTogether=false,setHouseholdsTogether=null,giverWords=null}){
-  // WIRE-1: the server-side filters on screen, as a Group rule, offered once
-  // a filter beyond "donors" is set. The sort is not a filter.
-  const canExport=useCanExport(isAdmin?"admin":"staff");   // ACCESS-3
+function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,onPage,exportParams,totalDonors,orgTeam,isAdmin,onSelectDonor,onAssign,officerColorMap={},portfolioMeta={tier:PLAN_UNKNOWN,single_user:true},pendingInvites=[],onLoadSampleData,sampleLoading,hasSampleData,onAddDonor,onBulkDone,isReadOnly=false,sortBy="",setSortBy,sortDir="",setSort,listSetup,layout,setLayoutLocal,persistLayout,resetLayout,saveOrgLayout,where,peopleView="donors",setPeopleView,roleCounts=null,anyFilter=false,onClearFilters=null,units=null,giverWords=null,look,exporter}){
   const top100On=useTop100On();   // POLISH-12: "Add to Top 100" only when the org has the Top 100 on
-  const groupRules=(()=>{const r={};Object.entries(exportParams||{}).forEach(([k,v])=>{if(v&&k!=="sort")r[k]=String(v);});return Object.keys(r).filter(k=>k!=="role").length>0?r:null;})();
   const [selIds,setSelIds]=useState(new Set());
-  const [selectMode,setSelectMode]=useState(false); // BUILD-41: mobile rows show checkboxes only in explicit Select mode
+  const {density,selectMode,setSelectMode,editingCols,setEditingCols}=look;   // FIX-102: set in List options (donors/listLook.js)
   const [stageDrop,setStageDrop]=useState(false);
   const [privacy]=usePrivacy();   // CLIENT-SAFE-1
   const [planSel,setPlanSel]=useState(null);   // BUILD-85 — the selection being planned
   const [assignDrop,setAssignDrop]=useState(false);
   const [busy,setBusy]=useState(false);
   const [toast,setToast]=useState("");
-  const [exporting,setExporting]=useState(false);
   // PROSPECT-1 — Room to give as a column, the screening file and the
   // screening results. Admins and the major gifts permission only; the
   // routes refuse anyone else.
@@ -423,13 +410,6 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
   // the whole list, so page two continues page one.
   const roomSort=sortBy==="room_to_give";
   const [screenFor,setScreenFor]=useState(null); // {donorIds} for the file preview
-  // FIX-58: Bring in screening results, Prepare a screening file (for a
-  // group) and the Export CSV "Include screening results" box live under
-  // Import & tools (Donors.jsx); the box arrives here as a prop.
-  // Persisted across the session, not just this mount — a compact preference
-  // shouldn't reset every time you navigate away from Directory and back.
-  const [density,setDensity]=useState(()=>localStorage.getItem("steward_dir_density")||"comfortable");
-  useEffect(()=>{localStorage.setItem("steward_dir_density",density);},[density]);
   const compact=density==="compact";
   // ── LIST-1 · HER COLUMNS ─────────────────────────────────────────────────
   const setup=listSetup||FALLBACK_SETUP;
@@ -447,7 +427,6 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
   const tableWatch=useRef(null);
   const tableRef=useCallback(el=>{ if(tableWatch.current){tableWatch.current.disconnect();tableWatch.current=null;} if(!el)return; setTableW(el.clientWidth);
     if(typeof ResizeObserver!=="undefined"){tableWatch.current=new ResizeObserver(()=>setTableW(el.clientWidth));tableWatch.current.observe(el);} },[]);
-  const [editingCols,setEditingCols]=useState(false);
   const [dragCol,setDragCol]=useState(null);
   const [matchingIds,setMatchingIds]=useState(null);   // every id matching the filter, once she asks for them
   const [matchingBusy,setMatchingBusy]=useState(false);
@@ -518,34 +497,8 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
     return Array.isArray(t)&&t.includes("donor");   // RULES-1: the server sends the shown roles (typesOnRead); [] is a contact
   });
 
-  // Exports EVERY row matching the server query (search/stage/owner), not
-  // just this page — client-only advanced/custom-field filters are NOT
-  // reflected (they only narrow the loaded page; see note pill below).
-  const [exportFor,setExportFor]=useState("");   // HOUSEHOLD-1 item 4: "", email, call, mail
-  async function exportCsv(){
-    setExporting(true);
-    const qs=new URLSearchParams();
-    Object.entries(exportParams||{}).forEach(([k,v])=>{if(v)qs.set(k,v);});
-    // PROSPECT-1 — never in the default file; an admin adds it on purpose.
-    if(isAdmin&&includeScreening)qs.set("includeScreening","1");
-    // HOUSEHOLD-1 item 4: both people of a household, and what the file is for (each person's own preferences hold).
-    if(householdsTogether)qs.set("households","1");
-    if(exportFor==="mail")qs.set("collapse","household");
-    if(exportFor)qs.set("purpose",exportFor);
-    // FRESH-1 item 5: the file is named by the server (the org's today), and the page says what it did.
-    await downloadFile(`/donors/export/csv?${qs.toString()}`,`donors-${new Date().toISOString().split("T")[0]}.csv`,{named:true,
-      words:(fileName,res)=>{
-        const n=Number(res.headers.get("X-Steward-Export-Count"));
-        // HONEST-7 item 3: the server's one sentence for the file's rows (people on two records, household members brought in).
-        const said=(()=>{try{return decodeURIComponent(res.headers.get("X-Steward-Export-Sentence")||"");}catch{return "";}})();
-        return said?`Exported ${fileName}. ${said}`:Number.isFinite(n)&&res.headers.get("X-Steward-Export-Count")!=null?`Exported ${n.toLocaleString("en-US")} ${n===1?"person":"people"} in ${fileName}.`:`Exported ${fileName}.`;
-      }});
-    setExporting(false);
-  }
-
   const selFiltered=filtered.filter(d=>selIds.has(d.id));
   const[mergePair,setMergePair]=useState(null);   // POLISH-4
-  const[filtersOpen,setFiltersOpen]=useState(false);   // POLISH-4: the phone's Filters button
   // HOUSEHOLD-1 item 2: households together, a household's row first, its people under it when opened.
   const [openUnits,setOpenUnits]=useState(()=>new Set());
   const shownRows=units?(()=>{const byId=new Map(filtered.map(d=>[d.id,d]));return units.units.flatMap(u=>u.kind==="household"
@@ -612,14 +565,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
     setBusy(false);
   }
 
-  async function saveOfficerColor(userId,color){
-    try{ await apiFetch(`/portfolio/officers/${userId}/color`,{method:"PUT",body:JSON.stringify({color})}); onOfficersChanged&&onOfficersChanged(); }
-    catch(e){ flash("Could not save color: "+(errorMessage(e, "error"))); }
-  }
   const teamPortfolios=portfolioMeta.tier==="team";
-  const showPortfolios=officers.length>1; // single-user shop: no color clutter at all
-
-  const filterSel={background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 10px",color:T.ink,fontSize:12,outline:"none",cursor:"pointer"};
   // LIST-1: one track per chosen column, her widths where she has set them.
   // TABLE-1: every track is a fixed width from the column's spec, and the
   // last track takes what is left, so Donor is never "whatever is left" and
@@ -633,6 +579,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
     display:"flex",flexDirection:"column",alignItems:sp.align==="right"?"flex-end":sp.align==="center"?"center":"flex-start",justifyContent:"center",fontVariantNumeric:"tabular-nums",
     ...(k===NAME_KEY?{...pinned(CHECK_W),boxShadow:"inset -1px 0 0 "+T.bg3}:null)};};
   const oneLine={display:"block",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"};
+  const pager={background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:12,fontWeight:700};
   const dropItem={display:"block",width:"100%",textAlign:"left",background:"none",border:"none",padding:"9px 14px",fontSize:13,color:T.ink,cursor:"pointer",borderBottom:"1px solid "+T.hair,fontFamily:"var(--font-sans)"};
 
   if(totalDonors===0&&!hasSampleData){
@@ -647,7 +594,7 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
           </svg>
         </div>
         <div style={{fontFamily:"var(--font-serif)",fontSize:22,fontWeight:400,color:T.ink,letterSpacing:"-0.01em",marginBottom:10}}>No donors yet.</div>
-        <div style={{fontSize:14,color:T.ink3,maxWidth:300,lineHeight:1.65,marginBottom:24}}>Everyone who believes in your work belongs here, with one story each. Bring in a spreadsheet from Import above, or add one name to begin.</div>
+        <div style={{fontSize:14,color:T.ink3,maxWidth:300,lineHeight:1.65,marginBottom:24}}>Everyone who believes in your work belongs here, with one story each. Bring in a spreadsheet from Import, or add one name to begin.</div>
         <div style={{display:"flex",gap:10,flexWrap:"wrap",justifyContent:"center"}}>
           {onAddDonor&&<button onClick={onAddDonor} style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:12,padding:"12px 24px",fontSize:14,fontWeight:600,cursor:"pointer",fontFamily:"var(--font-sans)"}}>Add a donor →</button>}
           {onLoadSampleData&&<button onClick={onLoadSampleData} disabled={sampleLoading} style={{background:"transparent",color:T.ink,border:"1.5px solid "+T.ink,borderRadius:12,padding:"12px 24px",fontSize:14,fontWeight:600,cursor:sampleLoading?"not-allowed":"pointer",opacity:sampleLoading?0.7:1,fontFamily:"var(--font-sans)"}}>{sampleLoading?"Loading…":"Explore with sample data"}</button>}
@@ -669,173 +616,19 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
       <div style={{fontSize:14,color:T.ink,marginBottom:14}}>{`Your ${contactsN.toLocaleString("en-US")} ${contactsN===1?"contact is":"contacts are"} under Contacts.`}</div>
       {setPeopleView&&<button type="button" data-testid="dir-empty-see-contacts" onClick={()=>setPeopleView("contacts")} style={{background:T.greenDk,color:T.onFill,border:"none",borderRadius:10,padding:"9px 18px",fontSize:13,fontWeight:600,cursor:"pointer"}}>See your contacts</button>}
     </div>
-    :<EmptyState title={peopleView==="contacts"?"No contacts yet":"No one here yet"} message={peopleView==="contacts"?"A contact is anyone with no gift yet: a guest, a volunteer, a name on a mailing list.":"Bring in a spreadsheet from Import above, or add one name to begin."}/>;
+    :<EmptyState title={peopleView==="contacts"?"No contacts yet":"No one here yet"} message={peopleView==="contacts"?"A contact is anyone with no gift yet: a guest, a volunteer, a name on a mailing list.":"Bring in a spreadsheet from Import, or add one name to begin."}/>;
 
   return(
     <div style={{display:"flex",flexDirection:"column",gap:10}}>
 
-      {/* IMPORT-6 · Everyone · Donors · Contacts, each with its count */}
-      {setPeopleView&&<div role="tablist" aria-label="Who to show" data-testid="dir-people-switch" style={{display:"flex",gap:4,flexWrap:"wrap",background:T.ground||T.bg,border:"1px solid "+T.bg3,borderRadius:10,padding:3,alignSelf:"flex-start",maxWidth:"100%"}}>
-        {[["everyone","Everyone",roleCounts&&roleCounts.everyone],["donors","Donors",roleCounts&&roleCounts.donors],["contacts","Contacts",roleCounts&&roleCounts.contacts]].map(([k,l,nn])=>{const on=peopleView===k;return(
-          <button key={k} type="button" role="tab" aria-selected={on} data-testid={`dir-people-${k}`} onClick={()=>setPeopleView(k)}
-            style={{background:on?T.white:"transparent",color:T.ink,border:on?"1px solid "+T.bg3:"1px solid transparent",borderRadius:8,padding:"6px 12px",fontSize:13,fontWeight:on?700:500,cursor:"pointer",whiteSpace:"nowrap"}}>
-            {l}{nn!=null&&<span data-testid={`dir-people-${k}-count`} style={{marginLeft:6,fontWeight:700}}>{Number(nn).toLocaleString("en-US")}</span>}
-          </button>);})}
-      </div>}
-      {setPeopleView&&roleCounts&&!anyFilter&&<EveryoneBreakdown count={roleCounts.everyone}/>}
-      {fromAtlas&&<AtlasListChip actionId={fromAtlas} onClear={clearFromAtlas}/>}
-      {fromImport&&<div data-testid="dir-from-import" style={{fontSize:13,color:T.ink,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-        Showing the people one import brought in.
-        {clearFromImport&&<button type="button" onClick={clearFromImport} style={{background:"none",border:"none",padding:0,color:T.greenText,fontSize:13,fontWeight:700,cursor:"pointer",textDecoration:"underline"}}>Show everyone</button>}
-      </div>}
-
       {/* Toast */}
       {toast&&<div style={{background:T.inkFill,color:T.inkInverse,borderRadius:10,padding:"10px 16px",fontSize:13,fontWeight:600,textAlign:"center"}}>{toast}</div>}
 
-      {/* Filters */}
-      <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
-        {/* POLISH-4 — on a phone the selects fold behind one Filters button
-            (as Team and Data health do), so the first donor is on the first screen. */}
-        <button type="button" className="dir-filters-toggle" data-testid="dir-filters-toggle" aria-expanded={filtersOpen} onClick={()=>setFiltersOpen(o=>!o)}
-          style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 12px",color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer"}}>
-          {filtersOpen?"Hide filters":"Filters"}{[statusFilter,stageFilter,assigneeFilter,designationFilter,sortBy].filter(Boolean).length?` · ${[statusFilter,stageFilter,assigneeFilter,designationFilter,sortBy].filter(Boolean).length}`:""}
-        </button>
-        <div className={"dir-filters"+(filtersOpen?" open":"")} style={{display:"contents"}}>
-        {/* PARITY-1 — the tags and the closeness word, as filters. The same
-            rules a Group uses (donorStatus.js). */}
-        {setStatusFilter&&<select data-testid="dir-status-filter" aria-label="Tag or engagement" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} style={filterSel}>
-          <option value="">Any tag</option>
-          <optgroup label="Giving level">{[["general","General"],["mid","Mid"],["major","Major"]].map(([k,l])=><option key={k} value={"level:"+k}>{l}</option>)}</optgroup>
-          <optgroup label="Lifecycle">{[["new","New"],["current","Current"],["recaptured","Recaptured"],["lapsing","Lapsing"],["lapsed","Lapsed"]].map(([k,l])=><option key={k} value={"lifecycle:"+k}>{l}</option>)}<option value="retained:1">Retained</option></optgroup>
-          <optgroup label={ENGAGEMENT_LABEL}>{CLOSENESS.map(c=><option key={c.key} value={"closeness:"+c.key}>{c.label}</option>)}</optgroup>
-          <optgroup label="Giving"><option value="given:never">Has never given</option></optgroup>
-        </select>}
-        <select data-testid="dir-stage-filter" aria-label="Stage" value={stageFilter} onChange={e=>setStageFilter(e.target.value)} style={filterSel}>
-          <option value="">All stages</option>
-          {STAGES.map(s=><option key={s.id} value={s.id}>{s.label}</option>)}
-        </select>
-        <select data-testid="dir-owner-filter" aria-label="Owner" value={assigneeFilter} onChange={e=>setAssigneeFilter(e.target.value)} style={filterSel}>
-          <option value="">All owners</option>
-          {orgTeam.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}
-          <option value="none">Unassigned</option>{/* FLOWS-14: no owner, the portfolio strip's row */}
-        </select>
-        <select value={designationFilter||""} onChange={e=>setDesignationFilter&&setDesignationFilter(e.target.value)} style={filterSel} title="Filter by planned-giving / estate designation">
-          <option value="">All designations</option>
-          {DESIGNATION_OPTS.map(([v,l])=><option key={v} value={v}>{l}</option>)}
-        </select>
-        {/* FIX-14 Part 5: the order lives in the URL (?sort=), and the server
-            sorts, so page two continues page one. */}
-        {setSortBy&&<select value={sortBy||""} onChange={e=>setSortBy(e.target.value)} style={filterSel} data-testid="dir-sort" aria-label="Sort donors" title="The order of the list">
-          <option value="">Sort: total given</option>
-          <option value="last_gift_date">Sort: last gift</option>
-          <option value="name">Sort: name</option>
-          <option value="last_name">Sort: last name</option>
-          <option value="engagement">Sort: engagement</option>
-          {canMajorGifts&&<option value="generosity">Sort: giving strength</option>}
-          {canMajorGifts&&<option value="room_to_give">Sort: room to give</option>}
-          {/* LIST-4: a column header's sort (a custom field, City, Added...) names itself, never "total given". */}
-          {sortBy&&!["total_giving","last_gift_date","name","engagement","generosity","room_to_give"].includes(sortBy)&&<option value={sortBy}>Sort: {(fieldByKey[sortBy]||{}).label||sortBy}</option>}
-        </select>}
-        {/* LIST-1: her columns, her saved views, rows per page. */}
-        {listSetup&&<button type="button" data-testid="dir-edit-columns" onClick={()=>setEditingCols(true)}
-          style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 12px",color:T.ink,fontSize:12,fontWeight:600,cursor:"pointer"}}>
-          Edit columns
-        </button>}
-        {listSetup&&onPickView&&<ViewsMenu views={views} activeId={activeViewId} edited={viewEdited} onPick={onPickView} onSave={onSaveView} onDelete={onDeleteView} onUpdate={onUpdateView}/>}
-        {onPageSize&&<select data-testid="dir-page-size" aria-label="Rows per page" value={pageSize} onChange={e=>onPageSize(Number(e.target.value))} style={filterSel}>
-          {PAGE_SIZES.map(n=><option key={n} value={n}>{n} per page</option>)}
-        </select>}
-        </div>
-        {household&&<span data-testid="dir-household" style={{fontSize:12,color:T.ink,fontWeight:700,background:T.bg,border:"1px solid "+T.bg3,borderRadius:99,padding:"3px 10px",display:"inline-flex",gap:8,alignItems:"center"}}>
-          One household
-          {clearHousehold&&<button onClick={clearHousehold} style={{background:"none",border:"none",padding:0,color:T.greenText,fontWeight:700,fontSize:12,cursor:"pointer"}}>Show everyone</button>}
-        </span>}
-        {/* BUILD-94 Part 2 — this list holds volunteers, staff and board now.
-            It reads "donors" ONLY while every row on it is one: an org that
-            has never imported a non-donor sees exactly what it saw before
-            (the BUILD-86 rule — the no-op path is byte-identical), and the
-            moment there is a volunteer on the page the word is "people",
-            because a count of 40 that says "donors" is a lie about 28 of them. */}
-        <span style={{fontSize:12,color:T.ink3}} data-testid="dir-count">
-          {updating?"Updating…":units?unitCountWords(units.unitCounts):donorsOnlyPage
-            ? `${Number(serverTotal).toLocaleString("en-US")} ${plural(serverTotal, "donor")}`
-            : `${Number(serverTotal).toLocaleString("en-US")} ${serverTotal!==1?"people":"person"}`}
-        </span>
-        {setHouseholdsTogether&&<label data-testid="dir-households-together" title={units?units.unitSentence:"A household becomes one row, its people's giving added; open it to see each person."}
-          style={{display:"inline-flex",alignItems:"center",gap:6,fontSize:12,color:T.ink,cursor:"pointer"}}>
-          <input type="checkbox" checked={!!householdsTogether} onChange={e=>setHouseholdsTogether(e.target.checked)} style={{accentColor:T.greenLine}}/>
-          Show households together
-        </label>}
-        {clientFilterCount>0&&<span title="Advanced and custom-field filters apply within the loaded page only, server-side filtering for these is not available yet."
-          style={{fontSize:11,color:T.terraText,fontWeight:700,background:T.wash,border:"1px solid "+alpha(T.terracotta, "40"),borderRadius:99,padding:"3px 10px"}}>
-          filtering current page
-        </span>}
-        <div style={{flex:1}}/>
-        {/* WIRE-1: the list's own filters, saved as a group by rule. Only the
-            filters the server runs go in; a filter on this page only does not. */}
-        {!isReadOnly&&groupRules&&<SaveAsGroup name={`Donor list ${displayDate(new Date())}`} rules={groupRules}
-          label="Save these filters as a group" testid="directory-save-group"/>}
-        <button onClick={()=>{setSelectMode(m=>{if(m)setSelIds(new Set());return !m;});}} className="dir-select-toggle" aria-pressed={selectMode}
-          style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:12,fontWeight:700,cursor:"pointer",minHeight:40,alignItems:"center",...activeMark(selectMode,"bottom")}}>
-          {selectMode?"Done":"Select"}
-        </button>
-        {canExport&&<select aria-label="What the file is for" data-testid="dir-export-for" value={exportFor} onChange={e=>setExportFor(e.target.value)}
-          title="For email, calls or a mailing, anyone whose own preference says no is left out. A mailing is one row per household address."
-          style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 8px",color:T.ink,fontSize:12}}>
-          <option value="">Everyone</option><option value="email">For email</option><option value="call">For calls</option><option value="mail">For a mailing (one per household)</option>
-        </select>}
-        {canExport&&<button onClick={exportCsv} disabled={exporting||serverTotal===0} title="Download every donor matching the search/stage/owner filters as a CSV"
-          style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 12px",color:serverTotal===0?T.ink3:T.ink,fontSize:12,fontWeight:600,cursor:exporting||serverTotal===0?"not-allowed":"pointer"}}>
-          {exporting?"Exporting…":"Export CSV"}
-        </button>}
-        <div style={{display:"flex",background:T.bg,borderRadius:99,padding:2,border:"1px solid "+T.bg3}}>
-          {[["comfortable","Comfortable"],["compact","Compact"]].map(([v,l])=>(
-            <button key={v} onClick={()=>setDensity(v)} title={l+" row spacing"}
-              style={{background:density===v?T.white:"transparent",border:"none",borderRadius:99,padding:"5px 12px",fontSize:11,fontWeight:700,color:density===v?T.ink:T.ink3,cursor:"pointer",boxShadow:density===v?T.shadow:"none",transition:"background 0.12s"}}>
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* LIST-1: filter by anything, as chips; the server runs it. */}
-      {listSetup&&setWhere&&<FilterBuilder setup={setup} where={where} setWhere={setWhere} error={filterError} total={units&&units.unitCounts?units.unitCounts.people:serverTotal} onClearAll={onClearFilters} anyFilter={anyFilter}/>}
+      {/* BUILD-41: Select opens in Options on a phone; Done stays here while she is selecting. */}
+      {selectMode&&<button type="button" data-testid="dir-select-done" onClick={()=>{setSelectMode(false);setSelIds(new Set());}} className="dir-select-toggle"
+        style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:T.ink,fontSize:13,fontWeight:700,cursor:"pointer",minHeight:40,alignItems:"center",alignSelf:"flex-end"}}>Done</button>}
       {editingCols&&<ColumnEditor setup={setup} layout={lay} onClose={()=>setEditingCols(false)}
         onSave={cols=>persistLayout({columns:cols})} onReset={resetLayout} onSaveOrg={saveOrgLayout}/>}
-
-      {/* Officer portfolios (BUILD-14) — color legend + rollups. Team plan
-          gets color assignment; Core sees a lock hint; a 1-person shop sees
-          nothing (graceful, no empty "assign" clutter). */}
-      {showPortfolios&&(
-        <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"11px 14px",display:"flex",flexWrap:"wrap",alignItems:"center",gap:14}}>
-          <span style={{fontSize:10,fontWeight:800,color:T.ink3}}>Officer portfolios</span>
-          {/* Chip row shows only officers who actually hold donors — an officer
-              with 0 assigned donors is noise here. They remain in Settings → Team
-              and in every owner/assign dropdown (those read a different list). */}
-          {officers.filter(o=>Number(o.portfolio_count)>0).map(o=>{
-            const col=o.portfolio_color;
-            return(
-              <div key={o.id} style={{display:"flex",alignItems:"center",gap:7}}>
-                <label style={{position:"relative",display:"inline-flex",cursor:teamPortfolios&&isAdmin?"pointer":"default"}} title={teamPortfolios&&isAdmin?"Set portfolio color":undefined}>
-                  <span style={{width:14,height:14,borderRadius:"50%",background:col||T.bg3,border:"1px solid "+(col||T.bg3),display:"inline-block"}}/>
-                  {teamPortfolios&&isAdmin&&<input type="color" value={col||T.greenDk} onChange={e=>saveOfficerColor(o.id,e.target.value)} style={{position:"absolute",inset:0,opacity:0,width:14,height:14,cursor:"pointer"}}/>}
-                </label>
-                <span style={{fontSize:12,color:T.ink,fontWeight:600}}>{o.name}</span>
-                <span style={{fontSize:11,color:T.ink3}}>{/* FIX-40: both open the portfolio's donors */}<Figure variant="cell" value={Number(o.portfolio_count)} label={`${o.name}'s portfolio`} source={{key:"officer-portfolio",params:{officer:o.id,measure:"count"}}}/> · <Figure variant="cell" kind="money" value={Number(o.portfolio_giving)} label={`${o.name}'s portfolio, given in total`} source={{key:"officer-portfolio",params:{officer:o.id}}}/></span>
-              </div>
-            );
-          })}
-          {/* FLOWS-14 (W-1115-Donors-06X): the people in no portfolio, so the rows add up to the file. */}
-          {portfolioMeta.file&&portfolioMeta.file.unassigned&&Number(portfolioMeta.file.unassigned.portfolio_count)>0&&(
-            <div data-testid="portfolio-unassigned" style={{display:"flex",alignItems:"center",gap:7}}>
-              <span style={{width:14,height:14,borderRadius:"50%",background:"transparent",border:"1px dashed "+T.ink3,display:"inline-block"}}/>
-              <button type="button" onClick={()=>setAssigneeFilter&&setAssigneeFilter("none")} title="Show them: Owner, Unassigned" style={{background:"none",border:"none",padding:0,cursor:"pointer",fontSize:12,color:T.ink,fontWeight:600}}>Unassigned</button>
-              <span style={{fontSize:11,color:T.ink3}}><Figure variant="cell" value={Number(portfolioMeta.file.unassigned.portfolio_count)} label="Unassigned donors" source={{key:"officer-portfolio",params:{officer:"none",measure:"count"}}}/> · <Figure variant="cell" kind="money" value={Number(portfolioMeta.file.unassigned.portfolio_giving)} label="Unassigned donors, given in total" source={{key:"officer-portfolio",params:{officer:"none"}}}/></span>
-            </div>
-          )}
-          {portfolioMeta.file&&portfolioMeta.file.sentence&&<div data-testid="portfolio-foot" style={{flexBasis:"100%",fontSize:11,color:T.ink3}}>{portfolioMeta.file.sentence}<ErasedGiving line={portfolioMeta.file.erased}/></div>}
-        </div>
-      )}
 
       {mergePair&&<Suspense fallback={null}><MergeWithModal donor={mergePair[0]} other={mergePair[1]} onMerged={()=>{setSelIds(new Set());if(onBulkDone)onBulkDone();}} onClose={()=>setMergePair(null)}/></Suspense>}
       {/* Bulk action bar — shown when ≥1 rows selected */}
@@ -852,9 +645,9 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
             {!isReadOnly&&<BulkLogTouchButton ids={matchingIds} disabled={busy} onDone={()=>{if(onBulkDone)onBulkDone();}}/>}
             {!isReadOnly&&<BulkTag ids={matchingIds} disabled={busy} onDone={m=>{flash(m);if(onBulkDone)onBulkDone();}}/>}
             {!isReadOnly&&<BulkAutoEmail ids={matchingIds} disabled={busy} onDone={m=>{flash(m);if(onBulkDone)onBulkDone();}}/>}
-            <button type="button" data-testid="bulk-export" onClick={exportCsv} disabled={exporting}
+            <button type="button" data-testid="bulk-export" onClick={exporter.run} disabled={exporter.busy}
               style={{background:"transparent",border:"1px solid "+T.gold500,borderRadius:8,padding:"7px 12px",color:T.gold500,fontSize:12,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>
-              {exporting?"Exporting…":"Export"}
+              {exporter.busy?"Exporting…":"Export"}
             </button>
             {isAdmin&&<BulkTrash ids={matchingIds} disabled={busy} flash={flash} onDone={()=>{setSelIds(new Set());setMatchingIds(null);if(onBulkDone)onBulkDone();}}/>}
           </>}
@@ -1172,18 +965,15 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
         </div>
       }
 
-      {/* Pagination — 50/page server-side */}
-      {!loading&&totalPages>1&&(
-        <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:14,padding:"6px 0"}}>
-          <button onClick={()=>onPage(page-1)} disabled={page===0}
-            style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:page===0?T.ink3:T.ink,fontSize:12,fontWeight:700,cursor:page===0?"not-allowed":"pointer",opacity:page===0?0.5:1}}>
-            ← Prev
-          </button>
-          <span style={{fontSize:12,color:T.ink3,fontWeight:600}}>Page {page+1} of {totalPages}</span>
-          <button onClick={()=>onPage(page+1)} disabled={page>=totalPages-1}
-            style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",color:page>=totalPages-1?T.ink3:T.ink,fontSize:12,fontWeight:700,cursor:page>=totalPages-1?"not-allowed":"pointer",opacity:page>=totalPages-1?0.5:1}}>
-            Next →
-          </button>
+      {/* FIX-102 item 4: the count is at the foot, on one page too. BUILD-94: it says "donors" only while every row is one;
+          with a volunteer on the page the word is "people". */}
+      {!loading&&filtered.length>0&&(
+        <div data-testid="dir-foot" style={{display:"flex",flexWrap:"wrap",alignItems:"center",justifyContent:"center",gap:14,padding:"6px 0"}}>
+          {totalPages>1&&<button onClick={()=>onPage(page-1)} disabled={page===0} style={{...pager,opacity:page===0?0.5:1,cursor:page===0?"not-allowed":"pointer"}}>← Prev</button>}
+          <span style={{fontSize:13,color:T.ink2,fontWeight:600}}><span data-testid="dir-count">{updating?"Updating…":units?unitCountWords(units.unitCounts):donorsOnlyPage
+            ? `${Number(serverTotal).toLocaleString("en-US")} ${plural(serverTotal, "donor")}`
+            : `${Number(serverTotal).toLocaleString("en-US")} ${serverTotal!==1?"people":"person"}`}</span> · Page {page+1} of {totalPages.toLocaleString("en-US")}</span>
+          {totalPages>1&&<button onClick={()=>onPage(page+1)} disabled={page>=totalPages-1} style={{...pager,opacity:page>=totalPages-1?0.5:1,cursor:page>=totalPages-1?"not-allowed":"pointer"}}>Next →</button>}
         </div>
       )}
       {!loading&&<TrashLink isAdmin={isAdmin} lead="People you deleted are in the " style={{textAlign:"center",padding:"4px 0 10px"}}/>/* FLOWS-4: the way to the Trash */}
@@ -1191,49 +981,4 @@ function DirectoryView({updating=false,statusFilter="",setStatusFilter,donors,lo
   );
 }
 
-// ── Team View ──────────────────────────────────────────────────────────────
-function TeamView({donors,orgTeam,onSelectDonor,onOpenDirectory}){
-  if(!orgTeam.length)return<EmptyState icon="◆" title="No team members yet" message="Invite team members from Settings to assign and track donor ownership."/>;
-  // SWEEP-2: nobody owns anyone yet, so one sentence says how, not a "0 donors · $0" card each
-  if(!donors.some(d=>d.assignedTo&&orgTeam.some(m=>m.id===d.assignedTo)))return<EmptyState icon="◆" title="Nobody owns a donor yet"
-    message="Give a donor an owner with Assign in the Directory's Owner column, or tick several and assign them together. Each person's donors then gather here with their total."
-    action={onOpenDirectory?"Open the Directory":undefined} onAction={onOpenDirectory}/>;
-  return(
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(280px,1fr))",gap:12}}>
-      {orgTeam.map(member=>{
-        const md=donors.filter(d=>d.assignedTo===member.id).sort((a,b)=>b.total-a.total);
-        const tv=md.reduce((s,d)=>s+d.total,0);
-        return(
-          <div key={member.id} style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:14,padding:16}}>
-            <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12,paddingBottom:10,borderBottom:"1px solid "+T.bg3}}>
-              <div style={{width:36,height:36,borderRadius:"50%",background:T.bg2,display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:800,color:T.ink,flexShrink:0}}>{member.name[0]}</div>
-              <div>
-                <div style={{fontSize:14,fontWeight:700,color:T.ink}}>{member.name}</div>
-                <div style={{fontSize:11,color:T.ink3,marginTop:1}}>{countLabel(md.length, "donor")} · {fmtFull(tv)}</div>
-              </div>
-            </div>
-            {md.length===0
-              ?<div style={{fontSize:12,color:T.ink3,fontStyle:"italic",padding:"4px 0 8px"}}>No assigned donors yet</div>
-              :md.slice(0,10).map((d,i)=>{
-                const stage=STAGES.find(s=>s.id===(d.stage||"cultivate"))||STAGES[2];
-                return(
-                  <div key={d.id} {...interactive(()=>onSelectDonor(d),{row:true,href:donorHref(d.id),role:"link"})} style={{display:"flex",alignItems:"center",gap:8,padding:"9px 0",borderBottom:i<Math.min(md.length,10)-1?"1px solid "+T.bg3:"none",cursor:"pointer"}}>
-                    <PersonMark id={d.id} name={d.name} kind={d.kind} size={28}
-                      tint={T.bg2} tintFg={T.ink}/>
-                    <div style={{flex:1,minWidth:0}}>
-                      <div style={{fontSize:13,fontWeight:600,color:T.ink,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}><DonorLink id={d.id} onOpen={()=>onSelectDonor(d)}>{d.name}</DonorLink></div>
-                      <div style={{fontSize:11,color:T.ink3,marginTop:1}}>{stage.label} · {fmtFull(d.total)}</div>
-                    </div>
-                  </div>
-                );
-              })
-            }
-            {md.length>10&&<div style={{fontSize:11,color:T.ink3,textAlign:"center",paddingTop:10,fontStyle:"italic"}}>+{md.length-10} more donors</div>}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-export { AssignModal, DirectoryView, ReEngageView, TeamView };
+export { AssignModal, DirectoryView, ReEngageView };

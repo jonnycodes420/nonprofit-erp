@@ -50,6 +50,7 @@ const { ok, summary, api, q, closeDb, civilToday, civilPlusDays, login, browserL
 
 const ROOT = path.join(__dirname, "..");
 const { DIST } = require("./lib/dist");   // CI-2: this shard's dist
+const M = require("./lib/donorsMenus");   // FIX-102: the menus above the Donors list
 const APP = process.env.APP_URL || "http://localhost:4173";
 const PORT = Number(new URL(APP).port || 80);
 const ORG = "org_hf1prof";
@@ -497,7 +498,7 @@ async function seed() {
       return r ? r.innerText.replace(/\s+/g, " ") : null;
     });
     const reengage = async () => {
-      await page9.getByRole("button", { name: /Re-engage/ }).first().click();
+      await M.openList(page9, "reengage");
       await page9.waitForFunction(() => document.body.innerText.includes("Odalys Fenwright"), null, { timeout: 15000 }).catch(() => {});
     };
     await page9.goto(`${APP}/donors`, { waitUntil: "domcontentloaded", timeout: 60000 });

@@ -33,6 +33,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, q, api, closeDb, BASE, civilToday, civilPlusDays, browserLegOrSkip } = require("./helpers");
 const { pinBrowserClock } = require("./lib/browserClock");
+const M = require("./lib/donorsMenus");   // FIX-102: the menus above the Donors list
 
 const APP = process.env.APP_URL || "http://localhost:4173";
 const ORG = "org_flows2", EMAIL = "admin@flows2.example", PW = "loadtest1234";
@@ -317,24 +318,21 @@ async function seed() {
   await leg("§2 views", async () => {
     await page.goto(APP + "/donors", { waitUntil: "load" });
     await page.locator(".dir-donor-row").first().waitFor({ timeout: 30000 });
-    await page.locator('[data-testid="dir-stage-filter"]').selectOption("cultivate");
-    await page.locator('[data-testid="dir-owner-filter"]').selectOption(STAFF);
+    await M.setFilter(page, "dir-stage-filter", "cultivate");
+    await M.setFilter(page, "chip-owner", STAFF);
     const two = () => page.waitForFunction(() => document.querySelectorAll(".dir-donor-row").length === 2, null, { timeout: 30000 }).catch(() => {});   // FIX-62: the filtered rows have landed
     await two();
     const rowsOf = () => page.locator(".dir-donor-row").evaluateAll(rs => rs.map(r => r.innerText.split("\n")[0].trim()).sort());
     const want = await rowsOf();
-    await page.locator('[data-testid="dir-views"]').selectOption("__save");
-    await page.locator('[data-testid="dir-view-name"]').fill("Tobin's cultivating two");
     const saved = page.waitForResponse(x => x.request().method() === "POST" && /view/i.test(x.url()), { timeout: 30000 }).catch(() => {});
-    await page.locator('[data-testid="dir-view-save"]').click();
+    await M.saveView(page, "Tobin's cultivating two");
     await saved;
     await page.goto(APP + "/donors", { waitUntil: "load" });
     await page.locator(".dir-donor-row").first().waitFor({ timeout: 30000 });
-    const viewId = await page.locator('[data-testid="dir-views"] option', { hasText: "Tobin's cultivating two" }).getAttribute("value");
-    await page.locator('[data-testid="dir-views"]').selectOption(viewId);
+    await M.openView(page, { name: "Tobin's cultivating two" });
     await two();
-    const stage = await page.locator('[data-testid="dir-stage-filter"]').inputValue();
-    const owner = await page.locator('[data-testid="dir-owner-filter"]').inputValue();
+    const stage = await M.filterValue(page, "dir-stage-filter");
+    const owner = await M.filterValue(page, "chip-owner");
     const got = await rowsOf();
     ok("§2 picking the saved view restores Stage and Owner", stage === "cultivate" && owner === STAFF, { stage, owner });
     ok("§2 ...and shows the same rows it was saved with (Saffron Vellacott and Thaddeus Vellum)",

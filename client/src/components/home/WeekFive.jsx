@@ -14,6 +14,7 @@ import { retryImport } from "../../lib/lazyRetry";
 import { apiFetch, apiWriteQuiet, takeParked } from "../../api";
 import { orgTodayCivil } from "../../lib/orgToday";
 import { T, alpha } from "../shared";
+import { HelpLine } from "../HelpLine";
 import { DonorLink } from "../RecordLink";
 import { offerUndo, dismissUndo } from "../EditHistory";   // NUMBERS-13 item 4: Done and Not now can be taken back
 import { useLive } from "../../lib/liveRead";   // FIX-67 item 3: a Reopen or Undo anywhere puts the person back here, no reload
@@ -125,8 +126,10 @@ export function WeekFive({ Deck, onNavigate, isReadOnly, noDonors, sample, impor
           <div style={{ minWidth: 0, flex: "1 1 260px" }}>
             <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 26, fontWeight: 400, color: T.ink }}>This week's five</h2>
             {/* SCOPE-1 item 5: whose people they are, in the heading (server/insights/weekFive.js whose) */}
-            {!data.preparing && data.heading && <div data-testid="five-heading" title={data.headingSentence} style={{ fontSize: 14.5, fontWeight: 600, color: T.ink, marginTop: 4 }}>{data.heading}</div>}
-            <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, lineHeight: 1.45 }}>{data.preparing ? "Insights are being prepared. Your five show here once they are in." : `${data.headingSentence ? data.headingSentence + " " : ""}${data.sentence}`}</div>
+            {/* FIX-102 item 5: that line stays; the paragraph under it opens from the "?". */}
+            {!data.preparing && data.heading
+              ? <HelpLine testid="five-help" about="How the five are picked" style={{ fontSize: 14.5, fontWeight: 600, color: T.ink, marginTop: 4 }} line={<span data-testid="five-heading">{data.heading}</span>}>{`${data.headingSentence ? data.headingSentence + " " : ""}${data.sentence}`}</HelpLine>
+              : <div style={{ fontSize: 13, color: T.ink3, marginTop: 4, lineHeight: 1.45 }}>{data.preparing ? "Insights are being prepared. Your five show here once they are in." : data.sentence}</div>}
           </div>
           {!data.preparing && (open.length + done.length) > 0 && (
             <div data-testid="five-progress" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>

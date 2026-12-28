@@ -31,7 +31,7 @@
     "server/imports/softCreditsHeld.js": 1,
     "server/insights/reviewGroup.js": 1,
     "server/mail/draftCheck.js": 1,
-    "server/money/capture.js": 2,
+    "server/money/capture.js": 1,
     "server/money/recordGifts.js": 1,
     "server/onboard/staging.js": 1,
     "server/org/publicPages.js": 2,

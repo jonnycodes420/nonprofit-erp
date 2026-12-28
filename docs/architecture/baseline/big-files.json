@@ -5,7 +5,7 @@
     "client/src/components/Communications.jsx": 1981,
     "client/src/components/Events.jsx": 1999,
     "client/src/components/Finance.jsx": 1959,
-    "client/src/components/shared.jsx": 1858,
+    "client/src/components/shared.jsx": 1780,
     "client/src/pages/AdminDashboard.jsx": 1989,
     "client/src/pages/Donate.jsx": 1788,
     "routes/agent.js": 3401,

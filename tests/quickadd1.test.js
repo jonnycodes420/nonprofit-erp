@@ -216,7 +216,7 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
   const tid = id => pg.locator(`[data-testid="${id}"]`).first();
   const addPerson = async (name, button) => {
     await open("/donors");
-    await pg.getByRole("button", { name: "+ Add" }).first().click({ timeout: 20000 });
+    await pg.getByRole("button", { name: "Add a person" }).first().click({ timeout: 20000 });
     await tid("add-name").fill(name);
     await shot(`add-${button}`);
     await pg.locator(`[data-testid="add-${button}"]`).first().click({ timeout: 5000 })
@@ -340,13 +340,13 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
       /Same as last: Spring Lantern Night/.test(carried) && rg.length === 1 && rg[0].cname === "Spring Lantern Night", { carried, rg });
     // §B7 SAFE-EDIT-1: a real double-click on Save makes one person
     await open("/donors");
-    await pg.getByRole("button", { name: "+ Add" }).first().click({ timeout: 20000 });
+    await pg.getByRole("button", { name: "Add a person" }).first().click({ timeout: 20000 });
     await tid("add-name").fill("Ottoline Brackwater");
     await tid("add-save").dblclick();
     await pg.waitForTimeout(2500);
     ok("§B7 a double-click on Save makes one person", (await donorNamed("Ottoline Brackwater")).length === 1, await donorNamed("Ottoline Brackwater"));
     await open("/donors");
-    await pg.getByRole("button", { name: "+ Add" }).first().click({ timeout: 20000 });
+    await pg.getByRole("button", { name: "Add a person" }).first().click({ timeout: 20000 });
     await tid("add-name").fill("Otto Brackwater");
     await tid("add-email").fill("wfennick@example.org");
     await tid("add-save").click();

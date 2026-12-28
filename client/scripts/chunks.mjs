@@ -13,6 +13,7 @@ const GROUPS = {
     "client/src/lib/rowOpen.js", "client/src/lib/ago.js", "client/src/lib/pages.js", "client/src/lib/latestSearch.js", "client/src/lib/liveRead.js",
     "client/src/lib/people.js"],
   amountBox: ["client/src/components/inputs/AmountInput.jsx", "client/src/lib/amountInput.js"],
+  figure: ["client/src/components/Figure.jsx", "client/src/components/HelpLine.jsx"],   // FIX-102: Home's five and Donors' Team, which both draw figures
   pictures: ["client/src/components/Uploader.jsx", "client/src/components/PhotoField.jsx", "client/src/components/MediaPicker.jsx"],
 };
 const ROOT = new URL("../../", import.meta.url).pathname;

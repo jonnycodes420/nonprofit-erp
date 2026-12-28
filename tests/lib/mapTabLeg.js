@@ -9,6 +9,7 @@
 // GEOCODIO_API_KEY gives) brings the tab back and the map opens.
 // Red when the tab is always shown, or when the flag is always true.
 "use strict";
+const M = require("./donorsMenus");   // FIX-102: the menus above the Donors list
 
 async function mapTabWhenConnected(browser, auth, { ok, api, APP }) {
   const org = await api("GET", "/org", auth.token);
@@ -25,10 +26,11 @@ async function mapTabWhenConnected(browser, auth, { ok, api, APP }) {
   }, [auth.token, JSON.stringify(auth.user), JSON.stringify(auth.org)]);
   const p2errors = [];
   p2.on("pageerror", e => p2errors.push(e.message.slice(0, 160)));
-  const mapTabs = () => p2.locator(".donors-view-toggle button").filter({ hasText: /^Map$/ }).count();
+  // FIX-102: the Map is one of More lists' Other ways to look. Data health beside it says the panel is drawn.
+  const mapTabs = async () => { const lists = await M.openMenu(p2, "lists", '[data-testid="view-health"]'); const n = await lists.locator('[data-testid="view-map"]').count(); await M.closeMenu(p2); return n; };
   const openDonors = async () => {
     await p2.goto(`${APP}/donors`, { waitUntil: "domcontentloaded", timeout: 45000 });
-    await p2.locator(".donors-view-toggle").waitFor({ timeout: 15000 }).catch(() => {});
+    await p2.locator('[data-testid="more-lists-toggle"]').waitFor({ timeout: 15000 }).catch(() => {});
     await p2.waitForTimeout(800);
   };
   let orgSeen = 0;
@@ -37,7 +39,7 @@ async function mapTabWhenConnected(browser, auth, { ok, api, APP }) {
   const isOrg = u => { try { const x = new URL(u); return x.pathname === "/org" || (x.pathname === "/home/bundle" && x.searchParams.getAll("p").includes("/org")); } catch { return false; } };
   await p2.route(isOrg, async route => { orgSeen++; await route.continue(); });
   await openDonors();
-  ok("§connected with no address lookup provider the Donors page has no Map tab", orgSeen > 0 && (await mapTabs()) === 0,
+  ok("§connected with no address lookup provider More lists on Donors has no Map", orgSeen > 0 && (await mapTabs()) === 0,
      { orgSeen, tabs: await mapTabs() });
   await p2.unroute(isOrg);
   await p2.route(isOrg, async route => {
@@ -48,9 +50,9 @@ async function mapTabWhenConnected(browser, auth, { ok, api, APP }) {
     await route.fulfill({ response: r, json: inBundle ? { ...j, "/org": { ...j["/org"], body: geo(j["/org"].body) } } : geo(j) });
   });
   await openDonors();
-  ok("§connected with a provider set up the Map tab appears", (await mapTabs()) === 1, await mapTabs());
+  ok("§connected with a provider set up the Map appears", (await mapTabs()) === 1, await mapTabs());
   if (await mapTabs()) {
-    await p2.locator(".donors-view-toggle button").filter({ hasText: /^Map$/ }).first().click();
+    await M.openList(p2, "map");
     await p2.waitForTimeout(1500);
     const t = await p2.evaluate(() => (document.querySelector(".app-content") || document.body).innerText || "");
     ok("§connected …and the map opens, with no error boundary and nothing thrown",
