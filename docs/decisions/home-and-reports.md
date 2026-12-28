@@ -931,7 +931,7 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   remembered per person. Thank-yous is `thankBacklog.js` (Reports reads the same; the line about gifts from before Steward is here); Recent gifts is
   figureSources `gifts` over the last 7 days; Drift is the five's `driftPeople.js` list. The bottom row reads the same.
 - **Finished gifts (FIX-108)** sits under the five and above the panel. `shared/numbers/finishedGifts.js` is the only place that
-  says what finished means: thanked, receipted from $250 (tax receipts on; not a foundation or a donor-advised fund), and on
+  says what finished means: thanked, receipted from $250 (tax receipts on; not a foundation or a donor-advised fund, and "Trust" in a name proves neither), and on
   Steward's own books (posting on; history counts). Never say QuickBooks. Its total is Acknowledgments' total, always. A made
   receipt counts unsent. Nothing on the card sends: Make the receipt passes `send: false`. It comes in `GET /home/cards`, so no
   new request. It replaced the rail's Thank-yous card.

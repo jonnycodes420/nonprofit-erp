@@ -24,10 +24,9 @@ const { PERSON_ID, PERSON_NAME } = require("./giftPerson");
 const { GROUP_KEY, fyFromOf } = require("./waitingToPost");
 const { dayWords } = require("./scheduled");
 const { agoWords } = require("./ago");
-const { NOT_CREDIT } = require("../../server/money/creditTypes");
+const { NOT_CREDIT, IS_PROPERTY } = require("../../server/money/creditTypes");
 const { orgDayTextSql, orgToday } = require("./orgTime");
 const { ORG_WORD_BY_FUNDER_TYPE, ORG_WORD_BY_TOKEN } = require("../vocabulary.js");
-const { DAF_WORDS } = require("../giftMethods.js");
 
 // The IRS line: a single gift of $250 or more needs a written acknowledgment before its giver can deduct it.
 const RECEIPT_FROM_CENTS = 25000;
@@ -42,23 +41,27 @@ const wordIn = col => {
   const said = `(' ' || REGEXP_REPLACE(LOWER(COALESCE(${col}, '')), '[^a-z0-9]+', ' ', 'g') || ' ')`;
   return `CASE ${ORG_WORD_BY_TOKEN.map(([words, label]) => `WHEN ${said} ~ ${q(` (${words.join("|")}) `)} THEN ${q(label)}`).join(" ")} END`;
 };
-const ORG_WORD = (d = "d") => `COALESCE(CASE LOWER(COALESCE(${d}.funder_type, '')) ${Object.entries(ORG_WORD_BY_FUNDER_TYPE).map(([k, v]) => `WHEN ${q(k)} THEN ${q(v)}`).join(" ")} END,
-  ${wordIn(`${d}.donor_type`)}, ${wordIn(`${d}.name`)}, 'organisation')`;
-const GRANTMAKER = (d = "d") => `(COALESCE(${d}.kind, '') IN ('', 'organisation', 'organization') AND ${ORG_WORD(d)} IN (${NO_RECEIPT_WORDS.map(q).join(", ")}))`;
-// SQL: gift `g` came from a donor-advised fund whoever it is filed under (giftMethods.js's own words for one).
-const BY_DAF = (g = "g") => `(COALESCE(TRIM(${g}.payment_method), '') ~* ${q(DAF_WORDS.source)} OR COALESCE(TRIM(${g}.type), '') ~* ${q(DAF_WORDS.source)})`;
+const ORG_WORD = (d = "d", name = `${d}.name`) => `COALESCE(CASE LOWER(COALESCE(${d}.funder_type, '')) ${Object.entries(ORG_WORD_BY_FUNDER_TYPE).map(([k, v]) => `WHEN ${q(k)} THEN ${q(v)}`).join(" ")} END,
+  ${wordIn(`${d}.donor_type`)}, ${wordIn(name)}, 'organisation')`;
+// "Trust" in the name alone is no proof of a foundation: a living trust is a person's, and its giver deducts the gift. So the
+// name is read without that word, and a gift with no other sign is asked for its receipt.
+const GRANTMAKER = (d = "d") => `(COALESCE(${d}.kind, '') IN ('', 'organisation', 'organization') AND ${ORG_WORD(d, `REGEXP_REPLACE(COALESCE(${d}.name, ''), '\\mtrust\\M', ' ', 'gi')`)} IN (${NO_RECEIPT_WORDS.map(q).join(", ")}))`;
+// SQL: gift `g` came from a donor-advised fund whoever it is filed under: "DAF", "DAF check", "Donor Advised Fund".
+const DAF = "\\m(daf|donor[ -]advised)\\M";
+const BY_DAF = (g = "g") => `(COALESCE(${g}.payment_method, '') ~* '${DAF}' OR COALESCE(${g}.type, '') ~* '${DAF}')`;
 
 // ── ITS RECEIPT ────────────────────────────────────────────────────────────
 // SQL: gift `g` (a row of the read below) is a line of year-end statement `s`, its giver's own or their household's, which
 // went out. A statement keeps no gift ids, so the line is found by the giver, the day and the amount, and only on a statement
-// made after the gift was on file. Property has no amount on it.
+// made after the gift was on file. A line of property carries no
+// amount, so it answers for a gift of property and never for money given the same day.
 const ON_STATEMENT = (s, g) => `(${s}.org_id = ${g}.org_id AND ${s}.voided_at IS NULL AND (${s}.sent_at IS NOT NULL OR ${s}.mailed_at IS NOT NULL)
   AND ${s}.tax_year = LEFT(${g}.date, 4)::int AND ${s}.created_at >= ${g}.created_at
   AND ((${s}.type = 'year_end' AND ${s}.donor_id = ${g}.donor_id)
     OR (${s}.type = 'household_year_end' AND CASE WHEN jsonb_typeof(${s}.snapshot -> 'memberIds') = 'array' THEN jsonb_exists(${s}.snapshot -> 'memberIds', ${g}.donor_id) ELSE ${s}.household_id = ${g}.household_id END))
   AND EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${s}.snapshot -> 'lineItems') = 'array' THEN ${s}.snapshot -> 'lineItems' ELSE '[]'::jsonb END) l
                WHERE l ->> 'date' = TO_CHAR(LEFT(${g}.date, 10)::date, 'FMMonth FMDD, YYYY')
-                 AND (l ->> 'kind' = 'property' OR (COALESCE(l ->> 'kind', 'gift') = 'gift' AND ROUND((l ->> 'amount')::numeric * 100) = ROUND(${g}.gross * 100)))))`;
+                 AND ((${g}.property AND l ->> 'kind' = 'property') OR (NOT ${g}.property AND COALESCE(l ->> 'kind', 'gift') = 'gift' AND ROUND((l ->> 'amount')::numeric * 100) = ROUND(${g}.gross * 100)))))`;
 
 // ── THE ONE READ ───────────────────────────────────────────────────────────
 // What the org asks of a gift: { receipts, books, fyFrom }.
@@ -77,7 +80,7 @@ function giftsSql(orgId, w, asks) {
                  AND (NOT y.needs_receipt OR COALESCE(y.receipt_day <= y.came_in, FALSE)) AND (NOT y.needs_books OR COALESCE(y.books_day <= y.came_in, FALSE)) AS same_day
             FROM (SELECT x.*, r.day AS receipt_day, b.day AS books_day, COALESCE(r.has, FALSE) AS receipted, COALESCE(b.has, FALSE) AS posted,
                          x.thanked AND (NOT x.needs_receipt OR COALESCE(r.has, FALSE)) AND (NOT x.needs_books OR COALESCE(b.has, FALSE)) AS finished
-                    FROM (SELECT g.id, g.org_id, ${PERSON_ID("d")} AS donor_id, ${PERSON_NAME("d")} AS name, d.household_id, LEFT(g.date, 10) AS date, g.created_at, g.amount AS gross, ROUND((${TB.AMOUNT("g")})::numeric, 2) AS amount,
+                    FROM (SELECT g.id, g.org_id, ${PERSON_ID("d")} AS donor_id, ${PERSON_NAME("d")} AS name, d.household_id, LEFT(g.date, 10) AS date, g.created_at, g.amount AS gross, ${IS_PROPERTY("g")} AS property, ROUND((${TB.AMOUNT("g")})::numeric, 2) AS amount,
                                  ${TL.CAME_IN} AS came_in, ${THANKED("g")} AS thanked, ${TL.THANKED_DAY} AS thanked_day,
                                  ${needsReceipt} AS needs_receipt, ${needsBooks} AS needs_books, ${GROUP_KEY("g")} AS deposit,
                                  d.deceased IS TRUE AS deceased, d.do_not_contact IS TRUE AS dnc

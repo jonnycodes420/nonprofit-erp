@@ -13,8 +13,6 @@ export const ACH = "Bank transfer (ACH)";
 export const NOT_SET = "Not set";
 export const GIFT_METHODS = ["Check", "Cash", "Card", ACH, "Wire", "Stock", "DAF", "Online", "Other"];
 
-export const DAF_WORDS = /^(daf|donor-advised fund|daf grant)$/i;   // FIX-108: read in SQL by shared/numbers/finishedGifts.js
-
 const SAME_AS = [
   [/^(ach|eft|e-?check|bank( transfer| draft)?|direct (debit|deposit)|ach ?\/ ?bank transfer|bank transfer \(ach\)|wire\/ach)$/i, ACH],
   [/^(cheque|check)$/i, "Check"],
@@ -22,7 +20,7 @@ const SAME_AS = [
   [/^(card|credit card|credit_card|debit card|credit\/debit card)$/i, "Card"],
   [/^(wire|wire transfer)$/i, "Wire"],
   [/^(stock|securities)$/i, "Stock"],
-  [DAF_WORDS, "DAF"],
+  [/^(daf|donor-advised fund|daf grant)$/i, "DAF"],
   [/^(online)$/i, "Online"],
   [/^(other)$/i, "Other"],
 ];

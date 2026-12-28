@@ -134,6 +134,10 @@ const finished = async id => (await rowsOf({ key: "finished-gifts", params: { pa
   const named = await give({ amount: 5000, donor: await person("Faith Foundation", { kind: "person" }) }), daf = await give({ amount: 5000, method: "DAF" }), soft = await give({ amount: 5000, type: "soft credit", posted: null });
   ok("§2 a foundation, a donor-advised fund and a credit row need none; a business and a person named Foundation do", await finished(fdn) && await finished(daf) && await finished(soft) && !(await finished(shop)) && !(await finished(named)));
   const { orgWordFor } = await import("../shared/vocabulary.js"), FG = require("../shared/numbers/finishedGifts");
+  const asked = async o => !(await finished(await give({ amount: 5000, ...o })));
+  const none = name => person(name, { kind: null });
+  ok("§2 'Trust' in a name is no proof of a foundation: those gifts are asked for a receipt", await asked({ donor: await none("Faith Trust") }) && await asked({ donor: await none("The Alan Fenwick Living Trust") }) && await asked({ donor: await none("Community Bank and Trust") }));
+  ok("§2 a foundation or a fund that says so still isn't", !(await asked({ donor: await none("Fenwick Foundation Trust") })) && !(await asked({ donor: await person("Bay Trust", { kind: "organisation", funder_type: "foundation" }) })) && !(await asked({ method: "Donor Advised Fund" })) && !(await asked({ method: "DAF check" })));
   const names = [["Churchill Ltd"], ["Grace Church"], ["Bay Trust"], ["Schwab Charitable"], ["X Charitable Ministries"], ["Foundations-Plus Inc"], ["O'Neill \"DAF\""], ["Harbor Bank", null, "daf_sponsor"], ["Harbor Foundation", null, "corporate"], ["Harbor", "Family Foundation"], ["", ""], ["The Endowment."]];
   const said = await q(`SELECT x.i, ${FG.ORG_WORD("d")} AS w FROM unnest($1::text[],$2::text[],$3::text[]) WITH ORDINALITY AS d(name,donor_type,funder_type,i) CROSS JOIN LATERAL (SELECT d.i) x(i) ORDER BY 1`, [names.map(x => x[0]), names.map(x => x[1] || null), names.map(x => x[2] || null)]);
   ok("§2 the database calls each name what orgWordFor calls it", said.length === names.length && said.every((r, i) => r.w === orgWordFor({ name: names[i][0], donor_type: names[i][1], funder_type: names[i][2] })), said);
@@ -151,6 +155,10 @@ const finished = async id => (await rowsOf({ key: "finished-gifts", params: { pa
   const unsent = await finished(voided); await q(`UPDATE receipts SET sent_at=NOW() WHERE id='r_fix108_ye'`);
   const other = await give({ amount: 301 });
   ok("§2 a year-end statement covers its own gift once it is sent, and no other", !unsent && await finished(voided) && !(await finished(other)));
+  const piano = await give({ amount: 4000, type: "in_kind" }), check = await give({ amount: 5000 });
+  await q(`INSERT INTO receipts (id,org_id,donor_id,type,tax_year,receipt_number,amount,deductible_amount,snapshot,created_at,sent_at,voided_at) SELECT 'r_fix108_pr',org_id,donor_id,type,tax_year,'YE-109',0,0,$1,NOW(),NOW(),NULL FROM receipts WHERE id='r_fix108_ye'`, [JSON.stringify({ lineItems: [{ date: long, kind: "property", description: "A piano" }] })]).catch(async () => {
+    await q(`UPDATE receipts SET created_at=NOW(), snapshot=$1 WHERE id='r_fix108_ye'`, [JSON.stringify({ lineItems: [{ date: long, kind: "gift", amount: 300 }, { date: long, kind: "property", description: "A piano" }] })]); });
+  ok("§2 property on a statement answers for the gift of property, not for a check given the same day", await finished(piano) && !(await finished(check)));
   const spouse = await person("Tamsin Fenwick"), shared = members => q(`UPDATE receipts SET type='household_year_end', donor_id=$1, snapshot=jsonb_set(snapshot,'{memberIds}',$2::jsonb) WHERE id='r_fix108_ye'`, [spouse, JSON.stringify(members)]);
   await shared([spouse, "d_" + ORG]); const both = await finished(voided);
   await shared([spouse]);
@@ -202,6 +210,23 @@ const finished = async id => (await rowsOf({ key: "finished-gifts", params: { pa
   const sent = await api("POST", `/receipts/${made.body.id}/email`, tok, {}); for (let i = 0; i < 30 && !mails; i++) await new Promise(r => setTimeout(r, 100));
   ok("§6 the count of mail is a real one: emailed by hand, it arrives once", mails === 1, { mails, sent: sent.body });
   await card("§6 the card moves", { head: "All 2 gifts are finished" });
+  // The review of PR 972. The old thank-you's day stays unknown whatever is done to its receipt, and un-ticking the box still works.
+  const T = require("../shared/numbers/thanks"), clock = async () => (await q(`SELECT g.thanked_at, ${T.THANKED_AT("g")} AS at FROM gifts g WHERE g.id=$1`, [old]))[0];
+  const first = await clock(); await api("POST", `/receipts/${madeOld.body.id}/void`, tok, { reason: "test" });
+  const again = await api("POST", `/gifts/${old}/receipt`, tok, { send: false }), second = await clock();
+  await api("PUT", `/gifts/${old}`, tok, { thanked: true }); const third = await clock();
+  ok("§6 the old thank-you's day is never its receipt's: not on the first, not on a second, not when the box is saved ticked",
+    again.status === 201 && await finished(old) && [first, second, third].every(r => r.thanked_at === null && r.at === null), { again: again.status, first, second, third });
+  const off = await api("PUT", `/gifts/${old}`, tok, { thanked: false }), offNow = await finished(old);
+  await api("PUT", `/gifts/${old}`, tok, { thanked: true });
+  ok("§6 un-ticking Thanked on it puts it back to waiting, and ticking it again thanks it today", off.status === 200 && !offNow && await finished(old) && !!(await clock()).thanked_at, { off: off.status, offNow });
+  // A printed tax letter she said was not a thank-you (POST /letters/giving/mark leaves exactly this).
+  const letter = await give({ amount: 300, thanked: null });
+  await q(`UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=NOW(), acknowledged_via='letter' WHERE id=$1`, [letter]);
+  await api("POST", `/gifts/${letter}/receipt`, tok, { send: false });
+  const lt = (await q(`SELECT thanked_at FROM gifts WHERE id=$1`, [letter]))[0];
+  ok("§6 a tax letter that was not a thank-you doesn't become one when the receipt is made", lt.thanked_at === null && !(await finished(letter)), lt);
+  await q(`DELETE FROM receipts WHERE gift_id=$1`, [letter]); await q(`DELETE FROM fin_transactions WHERE gift_id=$1`, [letter]); await q(`DELETE FROM gifts WHERE id=$1`, [letter]);
   await api("POST", `/receipts/${made.body.id}/void`, tok, { reason: "test" });
   f = await card("§6 voided, it is back", { head: "1 of 2 gifts is finished", toFinish: 1 });
   ok("§6 with its receipt still to make", f.rows[0] && f.rows[0].id === make && f.rows[0].step.kind === "receipt", f.rows);
