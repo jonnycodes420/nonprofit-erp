@@ -64,8 +64,9 @@ function make(ctx) {
       if (asks && r.do_not_solicit === true) { leave("do_not_solicit", "do_not_solicit"); continue; }
       const mine = byDonor.get(r.id) || [];
       const ours = mine.filter(p => t.id && p.template_id === t.id);
-      if (ours.some(p => p.trigger_event && !p.trigger_event.includes(":moved:")
-          && (p.trigger_event === w.eventKey || (p.field_date && p.field_date.fieldId === s.fieldId && p.field_date.date === w.day)))) { leave("started"); continue; }
+      const held = ours.find(p => p.trigger_event && !p.trigger_event.includes(":moved:")
+          && (p.trigger_event === w.eventKey || (p.field_date && p.field_date.fieldId === s.fieldId && p.field_date.date === w.day)));
+      if (held) { row.today = String(held.applied_on || "").slice(0, 10) === today; leave("started"); continue; }
       if (w.state === "due") {
         if (ours.some(p => p.status === "active")) { leave("blocked", "already_in_this_journey"); continue; }
         const rival = t.exclusive && mine.find(p => p.status === "active" && p.exclusive && !J.shouldReplace({ priority: p.priority }, { priority: t.priority }));
@@ -177,7 +178,8 @@ function make(ctx) {
     const out = new Map();
     for (const t of await JR.running(query, orgId)) {
       const p = await people(orgId, t, today, { only: donorIds });
-      const n = p.coming.filter(r => r.state === "due").length;
+      // A sweep may have started some of them in the moment since the file was saved.
+      const n = p.coming.filter(r => r.state === "due").length + p.leftOut.started.filter(r => r.today).length;
       if (!n) continue;
       const k = `${p.settings.fieldId}:${p.settings.daysBefore}`;
       if (!out.has(k) || out.get(k).n < n) out.set(k, { key: k, label: p.field.label, daysBefore: p.settings.daysBefore, n });

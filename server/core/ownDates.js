@@ -32,8 +32,13 @@ async function valuesOf(query, orgId, donorIds) {
   return new Map((await query(`SELECT id, name, custom_fields FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND ${HERE}`, [orgId, donorIds])).map(d => [d.id, d]));
 }
 
+// SQL: this person ($id, $org) is still here, and stays so until the statement's
+// transaction ends. A start that read them a moment ago can't land on somebody
+// moved to the trash since: it waits for that move, then writes nothing.
+const STILL_HERE = `EXISTS (SELECT 1 FROM donors d WHERE d.id=?::text AND d.org_id=?::text AND d.deleted_at IS NULL AND d.erased_at IS NULL FOR SHARE)`;
+
 let rows = null;
 const wire = r => { rows = r; };
 const journeys = () => { if (!rows) require("../boot/signalReaders"); return rows; };
 
-module.exports = { allFields, countWith, fieldOf, journeys, liveFields, peopleWith, valuesOf, wire };
+module.exports = { allFields, countWith, fieldOf, journeys, liveFields, peopleWith, STILL_HERE, valuesOf, wire };
