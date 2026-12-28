@@ -22,7 +22,7 @@ const orgsRunning = async (query, orgIds) => (await query(
 
 // What each person already has from this journey, and whatever else is running for them.
 const plansBeside = (query, orgId, templateId, only) => query(
-  `SELECT p.donor_id, p.template_id, p.template_name, p.priority, p.status, p.trigger_event, p.field_date, COALESCE(x.exclusive, false) AS exclusive
+  `SELECT p.donor_id, p.template_id, p.template_name, p.priority, p.status, p.applied_on, p.trigger_event, p.field_date, COALESCE(x.exclusive, false) AS exclusive
      FROM cultivation_plans p LEFT JOIN cultivation_templates x ON x.id=p.template_id AND x.org_id=p.org_id
     WHERE p.org_id=? AND (p.template_id=? OR p.status='active')${only ? " AND p.donor_id = ANY(?::text[])" : ""}`,
   [orgId, templateId || "", ...(only ? [only] : [])]);

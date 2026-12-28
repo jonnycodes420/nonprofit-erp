@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // scripts/ci/battery-nightly.js · FIX-129. TIMING FAULTS ARE FOUND AT NIGHT, NOT ON SOMEBODY'S PULL REQUEST.
 //
-// A suite that fails one time in twenty was only ever found when it failed on a PR. Once a night, after the staging walk's
-// window, .github/workflows/battery-nightly.yml runs this: the whole battery on main twice, one after the other, each in a
+// A suite that fails one time in twenty was only ever found when it failed on a PR. Once a night,
+// .github/workflows/battery-nightly.yml runs this: the whole battery on main twice, one after the other, each in a
 // shuffled order of its own (the number is written down, and gives the same order again). Each is a `workflow_dispatch` of
 // ci.yml, so it is CI's own battery on CI's own machines and is judged by the same merge report. It gates nothing, deploys
 // nothing (every deploy job asks for a push) and comments on no PR.

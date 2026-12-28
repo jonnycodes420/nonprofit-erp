@@ -132,7 +132,7 @@ app.get("/donors/:id/fund-affinity", requireAuth, wrap(async (req, res) => {
   // the Giving tab's Suggested Asks read who may be asked (shared/numbers/mayAsk.js), like every other suggestion here.
   const MA = require("../../shared/numbers/mayAsk");
   const [who] = await query("SELECT deceased, do_not_contact, do_not_solicit FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
-  const quiet = !!who && (who.deceased === true || who.do_not_contact === true || who.do_not_solicit === true);
+  const quiet = !!who && (who.deceased === true || who.do_not_contact === true);   // FIX-159: do not ask for money is a hold now, with its own words
   const hold = (await MA.holdsFor(query, orgId, [req.params.id])).get(req.params.id) || null;
   res.json({
     ask: { may: !quiet && !hold, sentence: quiet || !hold ? null : MA.HOLD_WORDS[hold] },
