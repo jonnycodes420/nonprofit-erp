@@ -10,6 +10,7 @@
 //   §2 the group lasts for one email: New campaign and Write a thank-you start with all donors
 //   §3 a changed audience isn't lost quietly: the menu and closing the tab ask; Back, Save draft and a test don't ask twice
 //   §4 a report's mailing draft, a new one and one saved before this build, reaches the report's people
+//      (one that was already scheduled: tests/fix135-admin-yes.test.js §15)
 //   §5 a group that isn't this organization's, a group kind with no group, and a kind nobody knows: nobody
 //
 // HOW IT GOES RED: on main §1 sends a group's email to all five, §2 sends a new email to the group, §3 loses the
@@ -97,6 +98,7 @@ async function main() {
   ok("§5 a group kind with no group", await count({ mode: "group" }) === 0);
   ok("§5 another organization's group, either way it is saved", await count({ mode: "audience", audienceId: theirs }) === 0 && await count({ mode: "group", audienceId: theirs }) === 0);
   ok("§5 a kind nobody knows, as the label says", await count({ mode: "somebody_new" }) === 0);
+  ok("§5 the word legacy, which is no kind either", await count({ mode: "legacy" }) === 0);
   ok("§5 (a missing kind is still all donors)", await count({}) === 5);
   const foreign = (await api("POST", "/campaigns/from-template", tok, { templateId: tpl.id, name: "Foreign", segment: { mode: "audience", audienceId: theirs, audienceName: "Quayside circle" } })).body;
   ok("§5 another organization's group shows no name", seg(foreign).audienceName === undefined, seg(foreign));
@@ -182,6 +184,14 @@ async function main() {
     await clear(); await open(GROUP); await leaveGallery(); await newCampaign(); await own();
     ok("§2 Back without picking, then New campaign: all donors on the screen", await reach(5) === 5);
     await back(); await onList(); await holds("§2 New campaign", allDonors);
+    for (const [what, make] of [["her template and Back", async () => { await own(); await reach(2); await back(); }], ["one of Steward's emails and Save draft", async () => { await starter(); await reach(2); await T("campaign-save-draft").click(); }]]) {
+      await clear(); await open(GROUP); await make(); await onList(); await p.reload({ waitUntil: "domcontentloaded" });
+      // With the group still in the address, a reload opens a new campaign for it. Without, the page opens as it always does.
+      const mine = T("my-template-" + tpl.id), all = p.getByText("Everything you've made", { exact: true }).first();
+      await mine.or(all).first().waitFor({ timeout: 20000 }); await p.waitForTimeout(800);
+      if (!(await mine.isVisible())) { await p.getByText("Sending", { exact: true }).first().click(); await newCampaign(); }
+      await own(); const n = await reach(5); ok(`§2 ${what}, a reload, New campaign: all donors`, n === 5, n);
+    }
     await clear(); await open(GROUP); await leaveGallery(); await T("comms-write").click();
     ok("§2 Write a thank-you: all donors", await reach(5) === 5);
     await clear(); await open(GROUP); await leaveGallery(); await newCampaign(); await T("my-template-" + tpl.id).waitFor();

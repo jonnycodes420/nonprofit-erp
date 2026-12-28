@@ -593,6 +593,8 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **A way in names its people for one email** (`openBuilder(null, null, seg)`). With nobody named, a new campaign is for all donors.
 - **A group is `{ mode: "audience", audienceId, audienceName }`.** `group` with an id is an old report draft, read as that group.
   `group` with no id, a group from another organization, and a kind nobody knows are nobody, on the screen and in the send.
+  One still saved as `group` when its scheduled time comes goes back to a draft: the screens said nobody gets it when it was
+  approved, so that yes covers nobody. Approve and the editor's save make it an `audience`.
 - **The editor registers with `useDirtyGuard`.** An action that saves on the way answers `true`, so it doesn't ask about what is saved.
 
 ## Two people at one address, and Send pressed again (FIX-132)

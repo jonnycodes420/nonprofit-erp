@@ -46,6 +46,10 @@ function audienceOf(segment) {
   return s;
 }
 
+// FIX-154: a report's mailing draft as it was saved before that build. The screens said nobody gets it, so a yes from then
+// covers nobody: the scheduler puts one back to a draft (routes/jobs.js). Saving it or approving it now makes it an `audience`.
+const isOldGroup = segment => { try { return (parsed(segment) || {}).mode === "group"; } catch { return false; } };
+
 const blocksOf = c => { const b = parsed(c.email_blocks); return Array.isArray(b) && b.length ? b : null; };
 const minute = at => { if (!at) return null; const t = new Date(at).getTime(); return Number.isFinite(t) ? Math.floor(t / 60000) : "unreadable"; };
 // {{campaign}} is the campaign's name in the donor's own email, so there a new name is new words.
@@ -113,4 +117,4 @@ async function renaming(queryTx, runTx, client, id, orgId, name, admin) {
 
 require("../core/ownRules").register("campaigns", { back: restoredLate, backMany: lateMany, mayMove, renaming });
 
-module.exports = { isAdminHere, audienceOf, changed, statusFor, restoredLate, PASSED, EDITABLE, YES_GONE };
+module.exports = { isAdminHere, audienceOf, isOldGroup, changed, statusFor, restoredLate, PASSED, EDITABLE, YES_GONE };

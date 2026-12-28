@@ -1299,7 +1299,8 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     // NEVER A BLANK BOX. A new campaign starts at the six, not at a cursor —
     // writing an appeal from nothing is the hardest thing on the screen and it
     // is not what Steward should ask for first.
-    if (!campaign) { setPresetSeg(to ? asGroup(to) : null); if (!to) dropUrlParam("communications", "audience"); setView("gallery"); return; }
+    if (campaign || !to) dropUrlParam("communications", "audience");   // its email is made, or nobody was named: a reload doesn't bring the group back
+    if (!campaign) { setPresetSeg(to ? asGroup(to) : null); setView("gallery"); return; }
     const raw = asGroup(typeof campaign.segment === "string" ? JSON.parse(campaign.segment || "{}") : (campaign.segment || {}));
     const mode = raw.mode || "all";
     const body = normalizeMergeFields(campaign.body || "");
@@ -1335,7 +1336,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   // One of the six, opened as a campaign. The words arrive already written and
   // already in the org's name; what is left is the part that is hers.
   const openTemplate = (tpl, to = presetSeg) => {
-    if (!to) dropUrlParam("communications", "audience");
+    dropUrlParam("communications", "audience");
     const body = normalizeMergeFields(tpl.body || "");
     setForm({ name: tpl.label || tpl.name || "", subject: tpl.subject || "", preheader: "", bodyHtml: body,
       seg: to ? { ...to } : { mode: "all" }, scheduledAt: "",

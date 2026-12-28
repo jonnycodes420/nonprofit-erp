@@ -211,7 +211,7 @@ async function resolveSegmentSpecInner(segment, orgId) {
 // filtering rules are unchanged and there is still only one copy of them.
 function filterBySegment(allDonors, segment) {
   let donors = allDonors;
-  const mode = segment.mode || "legacy";
+  const mode = segment.mode || "all";   // no kind at all is a segment from before the kinds had names
   if (mode === "major") {
     // FIX-49: the Major giving level, resolved by resolveSegmentSpec. A segment
     // that skipped it names nobody, never everybody.
@@ -251,7 +251,7 @@ function filterBySegment(allDonors, segment) {
     donors = donors.filter(d => PT.hasType(d, "staff_board"));
   } else if (mode === "donors") {
     donors = donors.filter(d => require("../../shared/numbers/isDonor").isDonorRow(d));   // FLOWS-18: a giver is a donor
-  } else if (mode !== "all" && mode !== "legacy") {
+  } else if (mode !== "all") {
     // FIX-154: a kind nobody knows is NOBODY, never all donors; the list says "Nobody yet" (segLabel).
     donors = [];
   } else {
