@@ -40,6 +40,8 @@
 //   §6 (FIX-153, 28 Dec) run against origin/main: red. Three faults planted on the fix: (a) move the doNotSolicit headers into doNotContact in
 //      shared/doNotWords.js; (b) in readDoNot there, answer `unread` for any cell that isn't a yes; (c) empty SAID_TWICE_ROLES in
 //      shared/sheetRead/words.js: the second column marks nobody.
+//      The review of f2d48d26 (28 Dec): headers with a small ending, "DNS, not DNC", "Do not mail and email", "Yes please", and the
+//      people on the script's list A whose kept field says do not contact. Run against f2d48d26, 4 checks fail.
 //   §3 drop the ID record on undo: in server/imports/giftIdLedger.js markUndone, DELETE the import's rows instead
 //      (the $999 file asks nothing).
 "use strict";
@@ -420,6 +422,14 @@ async function doNots() {
     ["Do Not Email", "Do not email", [EML]], ["Do Not Mail", "No mail please", [MAIL]], ["Do Not Call", "Do not call", [CALL]],
     ["Do Not Solicit", "Do not contact", [ASK, CON]], ["Do Not Contact", "Do not solicit", [ASK, CON]],
     ["Communication Restrictions", "Do Not Solicit", [ASK]], ["Communication Restrictions", "Do Not Contact", [CON]], ["Communication Restrictions", "Do Not Solicit; Do Not Call", [ASK, CALL]],
+    // the review's: headers with a small ending, a mark taken back beside one that stands, lists of verbs, and other ways to say yes
+    ...["Do Not Contact:", "Do Not Contact (Y/N)", "Do Not Contact Flag", "Do_Not_Contact__c", "Is Do Not Contact", "Do Not Contact!"].map(h => [h, "Yes", [CON]]),
+    ["Communication Restrictions", "DNS not DNC", [ASK]], ["Communication Restrictions", "Do not solicit. Not DNC", [ASK]], ["Do Not Contact", "DNS, not DNC", [ASK]],
+    ["Communication Restrictions", "No longer do not mail or call", []],
+    ...["Do not mail and email", "Do not mail & email", "Do not mail, email", "Do not mail; email", "No mail, and no email"].map(v => ["Do Not Mail", v, [MAIL, EML]]), ["Do Not Mail", "Do not mail, solicit and email", [MAIL, ASK, EML]],
+    ["Do Not Mail", "Do not mail, email only", [MAIL]], ["Do Not Mail", "Do not mail but email is fine", [MAIL]], ["Do Not Mail", "Do not mail and email only", [MAIL]],
+    ...["Yes please", "Yes - per phone call 3/4", "T", "checked"].map(v => ["Do Not Contact", v, [CON]]), ["Do Not Solicit", "DNS - No", []], ["Do Not Solicit", "Do not solicit: No", []],
+    ["Notes", "Do not ask for money", [ASK]], ["Notes", "Do not ask about her brother", []],
     ["Do Not Solicit", "No", []], ["Do Not Solicit", "OK to solicit", []], ["Do Not Contact", "N/A", []], ["Do Not Contact", "None", []],
     ["Notes", "Do not solicit", [ASK]], ["Notes", "Don't solicit", [ASK]], ["Notes", "No solicitation please", [ASK]], ["Notes", "No more asks", [ASK]], ["Notes", "No more appeals", [ASK]], ["Notes", "Do not contact", [CON]],
   ];
@@ -467,6 +477,9 @@ async function doNots() {
   ok("§6 a column with six different cells is read cell by cell, and the box doesn't hold up the import", got5 === `${ASK}|${ASK}||||${ASK}`, got5);
   const many = await read(file([["Name", "Email", "Do Not Solicit", "Do Not Contact"], ...Array.from({ length: 62 }, (_, i) => [`Person ${String.fromCharCode(65 + i % 26)}${"abc"[Math.floor(i / 26)]}`, `p${i}@many.honor1.test`, i % 2 ? "ask Hollis" : "Yes", i % 2 ? "" : "see file"])]));
   ok("§6 the box counts every cell, shows 50 rows and names both columns", many.unreadMarks && many.unreadMarks.count === 62 && many.unreadMarks.rows.length === 50 && /^62 cells in "Do Not (Solicit|Contact)" and "Do Not (Solicit|Contact)" aren't a yes or a no, so nobody is marked for them\.$/.test(many.unreadMarks.text), many.unreadMarks && [many.unreadMarks.count, many.unreadMarks.rows.length, many.unreadMarks.text]);
+
+  const kept = await read(file([["Name", "Email", "Do Not Contact Reason", "Do Not Contact Date", "Do Not Contact"], [kin(0, "kept"), person("kept", "ada"), "Moved away", "2024-03-01", ""], [kin(1, "kept"), person("kept", "bo"), "", "", "Not DNC"], [kin(2, "kept"), person("kept", "cy"), "", "", "Yes to contact"]]));
+  ok("§6 a Do Not Contact Reason or Date marks nobody, and a mark taken back or a yes to contact is hers to read", !flagQ(kept, CON) && kept.unreadMarks && kept.unreadMarks.rows.map(r => r.value).join("|") === "Not DNC|Yes to contact", [flagQ(kept, CON), kept.unreadMarks]);
 
   // Her answers, what was on before, and Undo
   await here(kin(0, "keep"), person("keep", "ada"), { contact: true }); await here(kin(1, "keep"), person("keep", "bo"));
@@ -519,7 +532,10 @@ async function doNots() {
     ('cfd_h1_hand',$1,'donor','no_appeals','No Appeals','text','[]',3,'system:test','test',NULL)`, [OLD]);
   // who: [Do not contact on, the import's lines about it, what a kept field says]
   const WAS = { solicit: [true, [["Do Not Solicit", "Yes"]]], restrict: [true, [["Communication Restrictions", "Do Not Solicit"]]], real: [true, [["Do Not Solicit", "Yes"], ["DNC", "Yes"]]], cell: [true, [["Do Not Solicit", "Do not contact"]]],
-    note: [true, [["Notes (the note)", "Do not contact"]]], later: [true, [["Do Not Solicit", "Yes"]]], trash: [true, [["Do Not Solicit", "Yes"]]], dns: [false, [], { dns: "Yes" }], dnc: [false, [], { do_not_contact: "DNC" }],
+    note: [true, [["Notes (the note)", "Do not contact"]]], later: [true, [["Do Not Solicit", "Yes"]]], trash: [true, [["Do Not Solicit", "Yes"]]],
+    // main gave the mark to Do Not Solicit and kept Do Not Contact as a field: they did ask not to be contacted
+    bothyes: [true, [["Do Not Solicit", "Yes"]], { do_not_contact: "Yes" }], bothdnc: [true, [["Do Not Solicit", "Yes"]], { do_not_contact: "DNC" }], bothno: [true, [["Do Not Solicit", "Yes"]], { do_not_contact: "No" }],
+    dns: [false, [], { dns: "Yes" }], dnc: [false, [], { do_not_contact: "DNC" }],
     no: [false, [], { dns: "No" }], maybe: [false, [], { dns: "maybe next year" }], off: [false, [], { dns: "Yes" }], hand: [false, [], { no_appeals: "Yes" }] };
   for (const [w, [on, said, cf]] of Object.entries(WAS)) {
     await q(`INSERT INTO donors (id, org_id, name, do_not_contact, custom_fields, created_by, created_by_name) VALUES ($1,$2,$3,$4,$5::jsonb,'system:test','test')`, [id(w), OLD, `Quill ${w}`, on, cf ? JSON.stringify(cf) : null]);
@@ -532,14 +548,15 @@ async function doNots() {
   await q(`UPDATE donors SET deleted_at=NOW() WHERE id=$1`, [id("trash")]);
   const repair = (...a) => require("child_process").execFileSync("node", [require("path").join(__dirname, "../scripts/ops/fix153-do-not-repair.js"), `--org=${OLD}`, ...a], { env: process.env, encoding: "utf8" });
   const state = async () => (await q(`SELECT id, do_not_contact AS c, do_not_solicit AS s, (SELECT COUNT(*)::int FROM interactions i WHERE i.donor_id=d.id) AS lines FROM donors d WHERE org_id=$1 ORDER BY id`, [OLD])).map(r => `${r.id.slice(13)}:${r.c ? "contact" : ""}${r.s ? "+ask" : ""}:${r.lines}`).join(" ");
-  const who = (text, part) => (text.split(/^(?=[ABC]\. )/m).find(x => x.startsWith(part)) || "").match(/d_honor1_dno_\w+/g) || [];
+  const who = (text, part) => (text.split(/^(?=[ABC]\. |   Rightly)/m).find(x => x.startsWith(part)) || "").match(/d_honor1_dno_\w+/g) || [];
   const was = await state(), dry = repair();
-  ok("§6 the script lists who was marked too much, and who a kept field marks, by record id and with no name or cell", JSON.stringify([who(dry, "A").sort(), who(dry, "B").sort()]) === JSON.stringify([[id("restrict"), id("solicit")], [id("dnc"), id("dns")]])
+  ok("§6 the script lists who to ask about, and who a kept field marks, by record id and with no name or cell", JSON.stringify([who(dry, "A").sort(), who(dry, "B").sort()]) === JSON.stringify([[id("bothno"), id("restrict"), id("solicit")], [id("dnc"), id("dns")]])
     && !/Quill|maybe next|Yes/.test(dry) && dry.includes(`People whose cell said "DNC" or "Do not contact" can't be listed. Import that file again, and read the preview first. It adds the marks to the people it finds in Steward.`), dry);
+  ok("§6 ...somebody whose kept field says do not contact is apart, as rightly marked, and the list says it is people to ask about", JSON.stringify(who(dry, "   Rightly").sort()) === JSON.stringify([id("bothdnc"), id("bothyes")]) && /A\. People to ask about/.test(dry), dry);
   ok("§6 ...and changes nothing without --apply", (await state()) === was, await state());
   const applied = repair("--apply"), now = await state();
-  const expect = was.replace("restrict:contact:1", "restrict:contact+ask:2").replace("solicit:contact:1", "solicit:contact+ask:2").replace("dns::0", "dns:+ask:1").replace("dnc::0", "dnc:contact:1");
-  ok("§6 --apply adds those marks with one timeline line each, and takes nothing off", /4 marks added/.test(applied) && now === expect, [applied, now, expect]);
+  const expect = was.replace(/(both\w+):contact:1/g, "$1:contact+ask:2").replace("restrict:contact:1", "restrict:contact+ask:2").replace("solicit:contact:1", "solicit:contact+ask:2").replace("dns::0", "dns:+ask:1").replace("dnc::0", "dnc:contact:1");
+  ok("§6 --apply adds those marks with one timeline line each, and takes nothing off", /7 marks added/.test(applied) && now === expect, [applied, now, expect]);
   const by = await q(`SELECT DISTINCT p.created_by AS a FROM person_changes p WHERE p.org_id=$1 AND p.donor_id = ANY($2) UNION SELECT created_by FROM interactions WHERE org_id=$1 AND metadata->>'source'='fix153-repair'`, [OLD, ["dns", "dnc", "solicit"].map(id)]);
   ok("§6 each write carries system:fix153-repair", by.length === 1 && by[0].a === "system:fix153-repair", by);
   ok("§6 a second run finds nothing", /0 marks added/.test(repair("--apply")) && (await state()) === now, await state());

@@ -127,7 +127,7 @@ export function receiptDiffHeadline(mismatches = [], fmtVal = (c, v) => String(v
 const NOTE_FLAG_RES = [
   ["deceased", /\b(deceased|passed away|died)\b/i],
   ["doNotContact", /\b(do not|don'?t|no)\s+contact\b|\bnot to be contacted\b/i],
-  ["doNotSolicit", /\b(do not|don'?t)\s+solicit\b|\bno (more )?(solicitations?|appeals|asks)\b/i],
+  ["doNotSolicit", /\b(do not|don'?t)\s+solicit\b|\bno (more )?(solicitations?|appeals|asks)\b|\b(do not|don'?t)\s+ask(\s+(her|him|them|us|me))?(\s+(again|for\s+((a|any|more)\s+)*(money|gifts?|donations?|contributions?))\b|\s*($|[.;!]))/i],
   ["doNotMail", /\b(no (more )?mail|stop (the )?mail|do not mail|don'?t mail)\b/i],
   ["doNotEmail", /\b(no (more )?e-?mails?|do not e-?mail|don'?t e-?mail|unsubscrib\w*)\b/i],
 ];

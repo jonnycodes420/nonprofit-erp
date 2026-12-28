@@ -722,7 +722,8 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **A cell that names a "do not" counts, whatever words it uses (FIX-153).** `shared/doNotWords.js` is the one list: the headers of
   each mark, read by the everyday screen and the workbook screen both, and the words a cell uses ("DNC", "No mail please"). In a
   do-not column a yes, an x or a date sets the column's mark, and a cell that names a "do not" sets the column's mark and the one it
-  names. A plain no, "N/A", "Active" or "OK to solicit" sets nothing. The header decides what the column is: it is refused only when
+  names. A plain no, "N/A", "Active" or "OK to solicit" sets nothing. A mark
+  taken back ("DNS, not DNC") takes back only itself. The header decides what the column is: it is refused only when
   it's mostly money. Two columns that mean the same are both read (`SAID_TWICE_ROLES`). A cell nobody could read is never dropped in
   silence: `u.unreadMarks` lists it with its row above the Import button, and it never holds up the import.
 - **"Do not solicit" is do not ask for money (`do_not_solicit`), never do not contact (FIX-153).** They still get the news, receipts and

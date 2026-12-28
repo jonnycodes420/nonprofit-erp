@@ -505,9 +505,9 @@ export function buildWorkbookDonors(sheet, mapping, opts = {}) {
       if (!["deceased", "deceasedDate", ...NO_MARKS].includes(key)) continue;
       const text = String(row[h] ?? "").trim(), cell = typed[h] !== undefined ? typed[h] : row[h];
       if (!text && (cell == null || String(cell).trim() === "")) continue;
-      const named = Object.keys(parseExclusionValue(text).flags);
-      for (const flag of named) mark(flag);
-      if (key !== "deceased" && key !== "deceasedDate") {   // FIX-153: read by the everyday screen's own rule, so one file gives the same marks on both
+      const says = parseExclusionValue(text).flags, dead = key === "deceased" || key === "deceasedDate";
+      for (const flag of Object.keys(says)) if (dead || flag === "deceased") mark(flag);
+      if (!dead) {   // FIX-153: read by the everyday screen's own rule, so one file gives the same marks on both
         const day = !/^\d{1,3}$/.test(text) && !!normalizeDateCell(cell, opts).value;
         for (const flag of readDoNot(key, text, parseBoolFlag(text) || day).marks) if (NO_MARKS.includes(flag)) mark(flag);
         continue;
