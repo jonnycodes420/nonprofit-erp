@@ -12,6 +12,7 @@
 //      name-only near-duplicates show as low with the reason.
 //   §3 couples written as one name: comma (a first name off the list too, a
 //      record already in a household), "or" and "and"; Fix all and Undo.
+//      FIX-179: both people keep every no (tests/lib/fix179Checks.js).
 //   §4 names with markup or a note: listed, cleaned with the note moved to
 //      Notes, and Undo restores name and Notes exactly.
 //   §5 near-duplicates within an event: the question, Different (remembered,
@@ -200,6 +201,14 @@ async function main() {
   const [{ n: hhAfter }] = await q(`SELECT COUNT(*)::int AS n FROM households WHERE org_id=$1`, [ORG]);
   ok("§3 Undo restores every record exactly, removes the people and households the fix made, and keeps the household that was there",
      un.status === 200 && (await snap(coupleIds)) === beforeCouples && peopleAfter === peopleBefore && hhAfter === hhBefore, [un.status, peopleAfter - peopleBefore, hhAfter - hhBefore]);
+
+  // FIX-179: both people keep every no (an organization of its own)
+  {
+    const F179 = require("./lib/fix179Checks"), ORG_2 = "org_fix179_split";
+    const k179 = F179.kit({ ORG: ORG_2, tok: await freshOrg(ORG_2, "FIX-179 splitting a couple (test)") });
+    await F179.marks(k179);
+    await F179.already(k179);
+  }
 
   // ── §4 names with markup or a note ──────────────────────────────────────
   const nm = await api("GET", "/data-health/names", tok);

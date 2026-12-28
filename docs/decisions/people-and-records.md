@@ -310,6 +310,11 @@ Read this when you touch the person record: donors, organisations, non-donors, h
 - **A mailing address is edited where the person is edited.** The Edit form and + Add carry Street address and
   Apt, suite above City; `PUT /donors/:id` touches `address`/`address2` only when the request carries them, and
   a change is kept in `donor_address_history`. Every field in those forms has a visible label. (ADDRESS-1)
+- **Splitting a couple gives both people every "do not" the couple had** (FIX-179, `server/dataHealth/coupleSplit.js`). The marks
+  come from `NOS` in `mergeMarks.js`, the merge's own list, so a new mark is added there once; they go in with the INSERT. An
+  unsubscribe by link counts, one from before FIX-146 too. Email, phone, gifts, notes, tags, groups, owner, board and pipeline stay
+  with the first person. The records are read and held inside the save, so a second click makes nobody. Any later path that adds the
+  second person keeps this. Couples split before it: `scripts/ops/fix179-split-couples.js`.
 - **A merge keeps every "do not" either record had, and Undo and Cancel never lose one** (FIX-137, `server/dataHealth/mergeMarks.js`).
   Never wins over Always, with who set it and when. A wrong-number mark stays with its number and a returned letter with its
   address; the other record's bounce comes across only with its email, and the kept record's own bounce stays (FIX-136). A new true-or-false column on `donors` is named there or `clean1-merge` fails. Undo puts both records

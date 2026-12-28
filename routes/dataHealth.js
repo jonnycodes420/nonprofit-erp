@@ -52,6 +52,7 @@ const MOVES = require("../server/donors/mergeMoves");   // SPEED-2: the merge's 
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const MG = require("../server/dataHealth/mergeGifts"), SAME = require("../shared/numbers/sameGifts");   // FIX-63 item 4: the gifts both records hold
 const MARKS = require("../server/dataHealth/mergeMarks"), TRASH = require("../server/dataHealth/mergeFromTrash");   // FIX-137: every true-or-false mark, and somebody merged straight from the Trash
+const SPLIT = require("../server/dataHealth/coupleSplit");   // FIX-179: a couple's record becomes two people
 const { sql } = require("../server/db/sql");   // REDTEAM-2: SQL text only from the code
 
 const routers = { r0: express.Router() };
@@ -175,7 +176,7 @@ const parseJson = (v, d) => { if (v && typeof v === "object") return v; try { re
 
 function mount(ctx) {
 const { backgroundTicksDisabled, checkWriteAccess, markDonorsForGeocoding, orgToday, orgTz, query, recalcDonorSummary,
-  recordTick, requireAuth, run, runTx, queryTx, uuid, withAdvisoryLock, withTransaction, wrap, openAdminTask } = ctx;
+  recordTick, requireAuth, run, runTx, queryTx, withAdvisoryLock, withTransaction, wrap, openAdminTask } = ctx;
 const app = routers.r0;
 
 async function who(req) {
@@ -262,12 +263,13 @@ function unreachableRows(people) {
 // record already in a household is proposed too (an import puts people at one
 // address in one); its fix joins that household instead of making one.
 const SR = () => import("../shared/sheetRead.js");
-async function coupleRows(orgId, people) {
+// FIX-179: never one marked deceased. Nobody can say which of the two died.
+async function coupleRows(orgId, people, told = null) {
   const R = await SR();
-  const dismissed = await dismissedKeys(orgId, "couple");
+  const dismissed = told || await dismissedKeys(orgId, "couple");
   const out = [];
   for (const d of people) {
-    if (d.kind === "organization" || dismissed.has(`${d.id}:${d.name}`)) continue;
+    if (d.kind === "organization" || d.deceased || dismissed.has(`${d.id}:${d.name}`)) continue;
     const f = R.commaCoupleFix(d.name, { imported: !!d.created_import_id, together: !!d.household_id || !!(d.email && d.email2 && d.email.toLowerCase() !== d.email2.toLowerCase()) });
     if (f) out.push({ donorId: d.id, name: d.name, before: f.before, after: f.household, people: f.people });
   }
@@ -1066,39 +1068,8 @@ app.post("/data-health/couples/apply", requireAuth, checkWriteAccess, wrap(async
   const ids = Array.isArray(req.body?.donorIds) ? [...new Set(req.body.donorIds.map(String))].slice(0, 2000) : [];
   if (!ids.length) return res.status(400).json({ error: "Choose at least one name." });
   const orgId = req.user.orgId, me = await who(req);
-  const people = await query(`SELECT ${PERSON_COLS}, stage, status, person_types, spouse_name FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL`, [orgId, ids]);
-  const props = new Map((await coupleRows(orgId, people)).map(r => [r.donorId, r]));
-  const batchId = newId("nfb");
-  const touched = [];
-  let n = 0;
-  await withTransaction(async (client) => {
-    for (const d of people) {
-      const p = props.get(d.id);
-      if (!p) continue;
-      // FIX-59: a record already in a household keeps it, and the second
-      // person is made only when that household doesn't already hold them
-      let hh = d.household_id || null, madeHh = null, other = null;
-      const twin = hh ? (await queryTx(client, "SELECT id FROM donors WHERE org_id=? AND household_id=? AND id<>? AND deleted_at IS NULL AND lower(name)=lower(?) LIMIT 1",
-        [orgId, hh, d.id, p.people[1]]))[0] : null;
-      if (!hh) {
-        hh = madeHh = newId("hh");
-        await runTx(client, "INSERT INTO households (id, org_id, name, primary_donor_id, created_by, created_by_name) VALUES (?,?,?,?,?,?)", [hh, orgId, p.after.slice(0, 200), d.id, me.id, me.name]);
-      }
-      if (!twin) {
-        other = "d_" + uuid().replace(/-/g, "").slice(0, 16);
-        await runTx(client, `INSERT INTO donors (id, org_id, name, kind, address, address2, city, state, zip, stage, status, person_types, household_id, spouse_name, created_by, created_by_name)
-                             VALUES (?,?,?,?,?,?,?,?,?,?,?,?::jsonb,?,?,?,?)`,
-          [other, orgId, p.people[1], d.kind || null, d.address || null, d.address2 || null, d.city || null, d.state || null, d.zip || null, d.stage || null, d.status || "active",
-           JSON.stringify(typeof d.person_types === "string" ? JSON.parse(d.person_types) : (d.person_types || [])), hh, p.people[0], me.id, me.name]);
-      }
-      await runTx(client, "UPDATE donors SET name=?, spouse_name=?, household_id=?, updated_at=NOW() WHERE id=? AND org_id=?", [p.people[0], p.people[1], hh, d.id, orgId]);
-      await runTx(client, `INSERT INTO name_fixes (id, org_id, batch_id, kind, donor_id, before_name, before_spouse_name, before_household_id, after_name, created_donor_id, created_household_id, created_by, created_by_name)
-                           VALUES (?,?,?,'comma_couple',?,?,?,?,?,?,?,?,?)`,
-        [newId("nf"), orgId, batchId, d.id, d.name, d.spouse_name || null, d.household_id || null, p.people[0], other, madeHh, me.id, me.name]);
-      touched.push(d.id, ...(other ? [other] : []));
-      n++;
-    }
-  });
+  const batchId = newId("nfb"), told = await dismissedKeys(orgId, "couple");   // asked first: the save below holds one connection
+  const { applied: n, touched } = await withTransaction(client => SPLIT.split(client, { orgId, ids, me, batchId, couplesIn: people => coupleRows(orgId, people, told) }));
   if (touched.length) await require("../server/effects/afterChange").afterChange(orgId, touched, { door: "data_health_couples" }).catch(e => console.error("[data-health] couples after change:", e.message));
   res.status(201).json({ applied: n, batchId, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} now two people in one household.` });
 }));
