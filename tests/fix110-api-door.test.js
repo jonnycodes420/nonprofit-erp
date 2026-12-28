@@ -152,6 +152,8 @@ const json = v => JSON.stringify(v);
   await typed(ann, 61, "2026-12-10"); await gift({ personId: ann, amount: 61, date: "2026-12-10", idempotencyKey: "1001" });
   const theirs1001 = await gift({ personId: abe, amount: 98, date: "2026-12-10", idempotencyKey: "1001" }, k2);
   const pair = [await gift({ personId: ann, amount: 5, date: "2026-01-05", idempotencyKey: "1002" }), await gift({ personId: abe, amount: 7, date: "2026-01-05", idempotencyKey: "1002" }, k2)];
+  const k3 = await key(), newKey = [await gift({ personId: ann, amount: 5, date: "2026-01-05", idempotencyKey: "1002" }, k3), await gift({ personId: ann, amount: 5, date: "2026-01-06", idempotencyKey: "1002" }, k3)];
+  ok("§3 an order sent again with a replaced key is the same gift; on another day it is asked about", newKey[0].status === 200 && newKey[0].body.data.id === pair[0].body.data.id && newKey[1].status === 202, newKey);
   ok("§3 two tools may both have an order 1001", theirs1001.status === 201 && pair.every(r => r.status === 201), [theirs1001, pair]);
   const qa = (await open()).find(x => x.donorId === ann), twoA = await answer(qa.id, "keep-both");
   ok("§3 …and Two gifts adds the one she was asked about, never answering with the other", twoA.status === 200 && twoA.body.duplicate === false && (await giftsOf(ann)).length === 3 && (await giftsOf(ann)).some(g => g.id === twoA.body.giftId), twoA.body);
@@ -161,7 +163,7 @@ const json = v => JSON.stringify(v);
   ok("§3 a gift this key sent before this build is still known by its order number", old.status === 200 && old.body.data.id === was.body.data.id, old);
   const big = { personId: abe, amount: 30000000, date: "2026-12-10" };
   await gift({ ...big, idempotencyKey: "big" }, k2);
-  const bigAsk = await gift({ ...big, idempotencyKey: "big" }), qBig = (await open()).find(x => x.donorId === abe) || {};
+  const bigAsk = await gift({ ...big, idempotencyKey: "big-2" }), qBig = (await open()).find(x => x.donorId === abe) || {};
   ok("§3 thirty million dollars can be asked about, to the cent", bigAsk.status === 202 && qBig.amountCents === 3000000000, { bigAsk, qBig });
   await answer(qBig.id, "same-gift");
 

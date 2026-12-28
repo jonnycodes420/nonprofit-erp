@@ -59,6 +59,15 @@ const giftsWith = (orgId, keyId, g, ids) => ctx.query(
   `SELECT ${readGift} FROM gifts WHERE org_id = ? AND (idempotency_key = ANY(?::text[]) OR external_id = ANY(?::text[]) OR also_external_ids @> ANY(?::jsonb[])
       OR (idempotency_key = ? AND created_by = ?))`, [orgId, ids, ids, ids.map(i => JSON.stringify([i])), g.idempotencyKey || null, actorOf({ id: keyId }).id]);
 
+// An organization that replaced its key sends the same order again with the new one, and the page promises that is safe. So an
+// order number from another of its keys is the same gift, but only for the same person, amount and day: two tools may both have
+// an order 1001.
+const fromAnotherKey = async (orgId, g) => (!g.idempotencyKey || g.paymentId ? null : (await ctx.query(
+  `SELECT ${readGift} FROM gifts WHERE org_id = ? AND donor_id = ? AND created_by LIKE 'system:api/%'
+      AND (idempotency_key = ? OR (idempotency_key LIKE 'api:%' AND RIGHT(idempotency_key, LENGTH(?::text) + 2) = ':#' || ?::text))
+      AND COALESCE((api_sent->>'cents')::bigint, ROUND(amount * 100)) = ? AND COALESCE(api_sent->>'date', LEFT(date, 10)) = ?
+    ORDER BY created_at, id LIMIT 1`, [orgId, g.personId, g.idempotencyKey, g.idempotencyKey, g.idempotencyKey, g.cents, g.date]))[0]);
+
 // What was done with this reference before, as an answer, or null when it is new.
 async function before(orgId, keyId, g) {
   const ids = idsOf(keyId, g), { query, run } = ctx, prefix = prefixOf(keyId);
@@ -67,7 +76,7 @@ async function before(orgId, keyId, g) {
     `SELECT id, external_key, donor_id, status, existing_gift_id, candidate FROM gift_duplicate_questions
       WHERE org_id = ? AND door = 'api' AND (external_key = ANY(?::text[]) OR (candidate->'key'->>'id' = ? AND (candidate->>'paymentId' = ? OR candidate->>'idempotencyKey' = ?)))`,
     [orgId, ids, keyId, g.paymentId || null, g.idempotencyKey || null]);
-  if (!questions.length && !gifts.length) return null;
+  if (!questions.length && !gifts.length) { const first = await fromAnotherKey(orgId, g); return first ? again(first) : null; }
   if (questions.length > 1 || gifts.length > 1) return used;
   const [q] = questions, sent = q ? parse(q.candidate) : null;
   let [gift] = gifts;
