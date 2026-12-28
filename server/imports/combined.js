@@ -387,6 +387,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   }
   await withAdvisoryLock(`import:${orgId}`, async () => {
   await withTransaction(async (txc) => {
+  const PEOPLE = require("../core/importPeople"), onTx = (sql, params) => queryTx(txc, sql, params);
+  await PEOPLE.mark(onTx, jobRunId);   // FIX-95: what this file changes on people already here is kept for its Undo
   // Email dedup. BUILD-72 Part 1: the dedup now keeps the EXISTING donor's ID
   // instead of throwing it away. That one change is the whole 0.1b fix — a
   // matched donor used to get no `indexToId` entry, and the gift loop below
@@ -596,6 +598,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
     }
   }
 
+  await PEOPLE.snapshot(onTx, orgId, jobRunId, [...matchedIds]);
   // BUILD-78 — matched donors: fill-missing merge of the file's custom
   // values (existing keys win; a re-run never claws a record backwards).
   for (const m of matchedCfMerges) {
@@ -1015,6 +1018,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
 
   // FIX-37: the recent gifts are written as WORK for the background job, in
   // this same transaction, so a gift the file brought is saved with the file.
+  await PEOPLE.snapshot(onTx, orgId, jobRunId, [...affectedDonorIds, ...recentGiftsToRecord.map(g => g.donorId)]);   // FIX-95: a gift can move their stage
   if (recentGiftsToRecord.length || created || affectedDonorIds.size) {
     await queueRecentWork((sql, params) => queryTx(txc, sql, params), orgId, jobRunId,
       recentGiftsToRecord.map(({ credit, ...g }) => ({ ...g, credit: credit || null })),
@@ -1127,49 +1131,10 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // guess, so a wide file with year-column gifts but no total/last-gift column is
   // still staged correctly. An EXPLICIT stage column in the file always wins:
   // donors flagged `_stageExplicit` are excluded so their mapped stage survives.
-  // SQL mirrors client-side inferStage() exactly, including its qualify/solicit
-  // bands — see Donors.jsx's inferStage for the reasoning (a donor with no gift
-  // history but an email/phone on file gets a reachable path to 'qualify'; a
-  // substantial gift 90-180 days ago reads as 'solicit' rather than folding into
-  // the generic 'cultivate' bucket).
+  // BUILD-83 Part 3.5: a SUGGESTED stage, never a stage (suggestStage.js). A donor the file placed explicitly keeps theirs.
   if (affectedDonorIds.size > 0) {
-    try {
-      // ORG_TZ_SEAM_OK — "days since the last gift" is civil-date arithmetic in
-      // the ORG's calendar. CURRENT_DATE was the POSTGRES session zone, a THIRD
-      // timezone alongside the server's and UTC, so a donor could cross the
-      // 365-day lapsed line on a different day than their own calendar says.
-      const _stageToday = orgToday(await orgTz(orgId));
-      // FIX-60: a pledge holds a person off Lapsed (lapseRule.js pledgeHold).
-      const stageParams = [_stageToday, ...require("../../shared/numbers/lapse").holdSql("donors.id", _stageToday).args, _stageToday, _stageToday, orgId, [...affectedDonorIds]];
-      let excludeClause = "";
-      if (explicitStageIds.length) { excludeClause = " AND id <> ALL(?)"; stageParams.push(explicitStageIds); }
-      await run(
-        // BUILD-83 Part 3.5 — writes SUGGESTED_STAGE, never stage. A donor the
-        // file placed explicitly (_stageExplicit) keeps their real stage and is
-        // excluded from this update, exactly as before.
-        `UPDATE donors
-         SET suggested_stage = CASE
-           WHEN total_giving = 0 AND last_gift_date IS NULL
-                AND (COALESCE(email,'') != '' OR COALESCE(phone,'') != '') THEN 'qualify'
-           WHEN total_giving = 0 AND last_gift_date IS NULL            THEN 'prospect'
-           WHEN last_gift_date IS NOT NULL
-                AND (?::date - last_gift_date::date) >= ${lapseRule.LAPSED_DAYS}
-                AND NOT ${require("../../shared/numbers/lapse").holdSql("donors.id", _stageToday).sql} THEN 'lapsed'
-           WHEN last_gift_date IS NOT NULL
-                AND (?::date - last_gift_date::date) < 90
-                AND total_giving > 0                                   THEN 'steward'
-           WHEN last_gift_date IS NOT NULL
-                AND (?::date - last_gift_date::date) BETWEEN 90 AND 180
-                AND total_giving >= 1000                                THEN 'solicit'
-           WHEN total_giving > 0                                        THEN 'cultivate'
-           ELSE 'prospect'
-         END,
-         updated_at = NOW()
-         WHERE org_id = ? AND id = ANY(?)${excludeClause}
-           AND deleted_at IS NULL`,
-        stageParams
-      );
-    } catch (e) { console.error(`[combined-import] stage inference failed:`, e.message); }
+    try { await require("../core/suggestStage").suggestStages(run, orgId, [...affectedDonorIds], orgToday(await orgTz(orgId)), { except: explicitStageIds }); }   // ORG_TZ_SEAM_OK
+    catch (e) { console.error(`[combined-import] stage inference failed:`, e.message); }
   }
 
   // BUILD-78 4.4 — persist header→FIELD ID mappings so the next import of

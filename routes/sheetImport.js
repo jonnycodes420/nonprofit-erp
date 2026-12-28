@@ -50,7 +50,7 @@ const PW = require("../server/pledges/pledgeWrite");   // FIX-60: the one writer
 // when it says "none".
 const DM = require("../server/donors/donorMatch");
 const PM = require("../server/shared/personMatch");
-const ME = require("../server/imports/matchEvidence");
+const ME = require("../server/imports/matchEvidence"), PEOPLE = require("../server/core/importPeople");   // FIX-95: what a file changes on people already here
 
 // FIX-55 · THE FILE IS SENT ONCE. The first preview keeps the cells it read
 // under their fingerprint (`fileKey`), for this org, for half an hour; a re-read
@@ -376,7 +376,7 @@ async function writeEngagement({ orgId, u, importId, eventId, personIds, who, su
       JSON.stringify({ source: "sheet-import", kind: "check-address", value: p.addressCheck })]);
     if (p.comms && p.comms.optOut && p.email) {
       const em = p.email.toLowerCase();
-      const [x] = await query("SELECT id FROM email_suppressions WHERE org_id=? AND LOWER(email)=?", [orgId, em]);
+      const [x] = await query("SELECT id FROM email_suppressions WHERE org_id=? AND LOWER(email)=? AND source NOT LIKE 'import:%'", [orgId, em]);
       if (!x) {
         const sid = newId("sup");
         await run("INSERT INTO email_suppressions (id, org_id, email, reason, source) VALUES (?,?,?,?,?)", [sid, orgId, em, "unsubscribed", `import:${importId}`]);
@@ -429,7 +429,6 @@ async function writeEngagement({ orgId, u, importId, eventId, personIds, who, su
           const fresh = Object.fromEntries(Object.entries(ok).filter(([k]) => have[k] == null || have[k] === ""));
           if (Object.keys(fresh).length) {
             cfWrites.push([id, JSON.stringify(fresh)]);
-            summary.customValuesSet.push({ donorId: id, keys: Object.keys(fresh), wasNull: !(cur && cur.custom_fields) });
           }
         }
       }
@@ -816,8 +815,8 @@ async function writePlan({ req, body, importId, who, report }) {
   const [already] = await query("SELECT id FROM imports WHERE id=? AND org_id=?", [importId, orgId]);
   if (already) return { status: 409, body: { error: "run_exists", message: "That import has already been recorded." } };
   const a = body.answers || {};
-  const summary = { eventCreated: null, householdsCreated: [], householdAssigned: [], sustainerFlagged: [], pledges: [], fundsCreated: [],
-                    personChanges: [], suppressions: [], attendees: 0, customFieldsCreated: [], customValuesSet: [], keptAsNotes: 0, tablesCreated: [] };
+  const summary = { eventCreated: null, householdsCreated: [], pledges: [], fundsCreated: [],
+                    suppressions: [], attendees: 0, customFieldsCreated: [], keptAsNotes: 0, tablesCreated: [] };
   const memberCount = u.people.reduce((n, p) => n + Math.max(1, matches.get(p.key).members.length), 0);
   const total = memberCount + u.pledges.length + u.gifts.length;
   let done = 0;
@@ -893,7 +892,7 @@ async function writePlan({ req, body, importId, who, report }) {
       let hh = ids.map(id => cur.get(id)).find(Boolean) || (p.householdGroup && byGroup.get(p.householdGroup)) || null;
       if (!hh) { hh = newId("hh"); newHh.push([hh, orgId, p.household.slice(0, 200), ids[0], importId]); summary.householdsCreated.push(hh); }
       if (p.householdGroup && !byGroup.has(p.householdGroup)) byGroup.set(p.householdGroup, hh);
-      for (const id of ids) if (!cur.get(id)) { assign.push([id, hh]); cur.set(id, hh); if (matchedIds.has(id)) summary.householdAssigned.push(id); }
+      for (const id of ids) if (!cur.get(id)) { assign.push([id, hh]); cur.set(id, hh); }
     }
     await insertRows("INSERT INTO households (id, org_id, name, primary_donor_id, import_id)", ["id", "org_id", "name", "primary_donor_id", "import_id"], newHh);
     // PEOPLE-1: a linked pair is also a Spouse or Partner link (as the column's header says), which Undo removes with the import.
@@ -912,14 +911,15 @@ async function writePlan({ req, body, importId, who, report }) {
                   WHERE d.id = v.id AND d.org_id = ? AND d.household_id IS NULL`, [...b.flat(), orgId]);
     }
   }
-  // A person who was already here: the file fills what is missing, adds their
-  // roles and their communication choices, and what it changed is kept so
-  // Undo puts them back exactly as they were. FIX-71: everyone is read at once (a second file over 30,000
-  // people read each of them twice); only a person the file changes is written.
+  // A person who was already here: the file fills what is missing, adds their roles and their communication choices; the
+  // database keeps what it changed, for Undo (FIX-95). FIX-71: everyone is read at once (a second file over 30,000 people
+  // read each of them twice); only a person the file changes is written.
   const beforeOf = new Map(), matchedList = [...matchedIds];
   for (let k = 0; k < matchedList.length; k += JOB_BATCH) for (const r of await query(`SELECT id, tags, email, phone, address, address2, city, state, zip, external_donor_id, person_types, about_them,
         do_not_email, do_not_contact, do_not_mail, do_not_call, deceased, phone_unreachable, phone_unreachable_reason, address_unmailable, address_unmailable_reason, address_unmailable_at
         FROM donors WHERE org_id=? AND id = ANY(?)`, [orgId, matchedList.slice(k, k + JOB_BATCH)])) beforeOf.set(r.id, r);
+  await PEOPLE.snapshot(run, orgId, importId, matchedList);
+  const saidAgain = [];
   for (const p of u.people) {
     const ids = personIds.get(p.key) || [];
     const c = p.comms || {};
@@ -929,7 +929,7 @@ async function writePlan({ req, body, importId, who, report }) {
         const tg = beforeOf.get(id);
         let have = []; try { have = JSON.parse((tg && tg.tags) || "[]"); } catch { have = []; }
         const add = p.tags.filter(x => !have.some(y => String(y).toLowerCase() === x.toLowerCase()));
-        if (add.length) { await run("UPDATE donors SET tags=? WHERE id=? AND org_id=?", [JSON.stringify([...have, ...add]), id, orgId]); (summary.tagsAdded = summary.tagsAdded || []).push({ donorId: id, tags: add }); }
+        if (add.length) await run("UPDATE donors SET tags=? WHERE id=? AND org_id=?", [JSON.stringify([...have, ...add]), id, orgId]);
       }
       const before = beforeOf.get(id);
       if (!before) continue;
@@ -960,6 +960,7 @@ async function writePlan({ req, body, importId, who, report }) {
       if (p.addressBad && after.address && String(after.address).trim().toLowerCase() === String(p.address || "").trim().toLowerCase() && !after.address_unmailable) {
         after.address_unmailable = true; after.address_unmailable_reason = badWhy(p.addressBad, body.fileName); after.address_unmailable_at = new Date().toISOString();
       }
+      saidAgain.push({ id, flags: PEOPLE.flagsHeld(c, before) });
       const changed = Object.keys(after).filter(k => JSON.stringify(after[k] ?? null) !== JSON.stringify(before[k] ?? null));
       if (!changed.length) continue;
       await run(`UPDATE donors SET email=?, phone=?, address=?, address2=?, city=?, state=?, zip=?, external_donor_id=?, about_them=?, person_types=?::jsonb,
@@ -970,9 +971,9 @@ async function writePlan({ req, body, importId, who, report }) {
          after.do_not_email, after.do_not_contact, after.do_not_mail, after.do_not_call, after.deceased,
          after.phone_unreachable, after.phone_unreachable_reason, after.address_unmailable, after.address_unmailable_reason, after.address_unmailable_at, id, orgId]);
       beforeOf.set(id, { ...before, ...after });
-      summary.personChanges.push({ id, before: Object.fromEntries(changed.map(k => [k, before[k] ?? null])) });
     }
   }
+  await PEOPLE.said(run, orgId, importId, saidAgain);
   // IMPORT-9: who this run matched because she brought them back from the trash, for its Undo
   summary.restoredFromTrash = await require("../server/imports/restoredPeople").claimForImport(DB, orgId, [...matchedIds], importId, fileFingerprint(body), who.id);
   done = memberCount;
@@ -1113,9 +1114,7 @@ async function writePlan({ req, body, importId, who, report }) {
   for (const f of u.flags) {
     const id = personId.get(f.personKey);
     if (!id) continue;
-    const upd = await query(`UPDATE donors SET imported_sustainer=true, imported_sustainer_amount=? WHERE id=? AND org_id=? AND imported_sustainer IS NOT TRUE RETURNING id`,
-      [f.cents / 100, id, orgId]);
-    if (upd.length) summary.sustainerFlagged.push(id);
+    await run("UPDATE donors SET imported_sustainer=true, imported_sustainer_amount=? WHERE id=? AND org_id=? AND imported_sustainer IS NOT TRUE", [f.cents / 100, id, orgId]);
   }
   await report("Writing the receipt", total, total, true);
   // FIX-52 · THE RECEIPT COUNTS PLEDGES. Rows in the file = gifts + pledges +
@@ -1296,7 +1295,7 @@ async function runJob(req, body, importId, who) {
   try {
     const out = await withAdvisoryLock("import:" + orgId, () => DB.withAmbientTransaction(async () => {
       // TYPES-1: this door types every row before it writes, so its transaction is held to the type rules at the database
-      await run("SELECT set_config('steward.typed_import', 'on', true)");
+      await run("SELECT set_config('steward.typed_import', 'on', true)"); await PEOPLE.mark(run, importId);
       const r = await writePlan({ req, body, importId, who, report });
       // a plan refused before writing leaves nothing to commit; throwing keeps that true
       if (r.status !== 201) { const e = new Error("refused"); e.refused = r; throw e; }

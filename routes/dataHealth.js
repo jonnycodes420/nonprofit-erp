@@ -129,6 +129,7 @@ function refMatch(t, c) {
 }
 // Columns whose names look like a person pointer but are not one.
 const NOT_MOVED = {
+  "import_person_changes.donor_id": "FIX-95: what an import changed on that one record, read only by the import's undo, which puts that record back; the kept person's own row says what it changed on them",
   "donor_drift.donor_id": "SCALE-2: a stored Drift answer worked out from the person's gifts; the merge moves the gifts, which makes the gifts trigger forget both people's answers, and the next read works out the kept person's again",
   "donor_gift_summary.donor_id": "SPEED-6: a cache of the person's gifts, kept by the gifts triggers; the merge moves the gifts, and the triggers add both people up again in the same transaction",
   "gift_summary_fixes.donor_id": "SPEED-6: the nightly check's record of a summary row it fixed, at the time; history is never rewritten",

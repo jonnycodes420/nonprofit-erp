@@ -1103,6 +1103,7 @@
       "households",
       "impact_metrics",
       "impact_updates",
+      "import_person_changes",
       "interaction_attachments",
       "interactions",
       "invariant_decisions",

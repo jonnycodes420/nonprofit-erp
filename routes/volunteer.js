@@ -16,6 +16,7 @@
 // Tests read this file through readSource("server.js") (scripts/lib/readSource.js).
 const express = require("express");
 const PM = require("../server/shared/personMatch");   // WIRE-1 rule 1: one record per person
+const PEOPLE = require("../server/core/importPeople"), { withAmbientTransaction } = require("../db");   // FIX-95
 const { newId, randomHex } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 const routers = {
@@ -458,8 +459,12 @@ app.post("/volunteer-hub/import", requireAuth, checkWriteAccess, wrap(async (req
       out.peopleMatched++;
       // Fill a blank phone, never overwrite one: the record already here is
       // the one somebody maintained.
-      if (p.phone) await run("UPDATE donors SET phone=? WHERE id=? AND org_id=? AND COALESCE(phone,'')=''", [p.phone, pid, orgId]);
-      await markVolunteer(orgId, pid);
+      // FIX-95: both kept in the same transaction, so Undo takes them back.
+      await withAmbientTransaction(async () => {
+        await PEOPLE.mark(run, importId);
+        if (p.phone) await run("UPDATE donors SET phone=? WHERE id=? AND org_id=? AND COALESCE(phone,'')=''", [p.phone, pid, orgId]);
+        await markVolunteer(orgId, pid);
+      });
     } else {
       pid = newId("d");
       await run(
@@ -504,7 +509,7 @@ app.post("/volunteer-hub/import", requireAuth, checkWriteAccess, wrap(async (req
       + `${out.peopleCreated} added, ${out.peopleMatched} linked to a record already here. `
       + `${out.shifts} ${out.shifts === 1 ? "shift" : "shifts"}${out.shiftsAlreadyThere ? ` (${out.shiftsAlreadyThere} were already here)` : ""}`
       + `${out.credentials ? `, ${out.credentials} ${out.credentials === 1 ? "waiver or check" : "waivers and checks"}` : ""}.`,
-    undoSentence: "Undo removes the people this file added and the hours and checks it wrote. Anyone who was already here stays.",
+    undoSentence: "Undo removes the people this file added and the hours and checks it wrote. Anyone who was already here stays, and what this file filled in on them goes back.",
   });
 }));
 
@@ -545,6 +550,9 @@ app.post("/volunteer-hub/import/:id/undo", requireAuth, checkWriteAccess, wrap(a
     await run("UPDATE donors SET deleted_at=NOW() WHERE id=? AND org_id=?", [c.id, orgId]);
     removed++;
   }
+  // FIX-95: the phone and the role it gave people who were already here, unless somebody changed them since
+  const older = imp.keeps_people == null && Number(((imp.summary_json || {}).result || {}).peopleMatched) > 0;
+  const says = await PEOPLE.undoPeople(require("../db"), orgId, imp, orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
   await run("UPDATE imports SET summary_json = COALESCE(summary_json,'{}'::jsonb) || ?::jsonb WHERE id=?",
     [JSON.stringify({ undoneAt: new Date().toISOString(), removed, kept: kept.length }), req.params.id]);
 
@@ -553,7 +561,8 @@ app.post("/volunteer-hub/import/:id/undo", requireAuth, checkWriteAccess, wrap(a
     sentence: `Undone. ${removed} ${removed === 1 ? "person" : "people"} removed, `
       + `${shifts.changes || 0} ${(shifts.changes || 0) === 1 ? "shift" : "shifts"} and `
       + `${creds.changes || 0} ${(creds.changes || 0) === 1 ? "waiver or check" : "waivers and checks"} taken back.`
-      + (kept.length ? ` ${kept.length} ${kept.length === 1 ? "person was" : "people were"} kept because they have something on their record now.` : ""),
+      + (kept.length ? ` ${kept.length} ${kept.length === 1 ? "person was" : "people were"} kept because they have something on their record now.` : "")
+      + (says.result ? ` ${says.result}` : "") + (older ? ` ${PEOPLE.OLDER}` : ""),
   });
 }));
 

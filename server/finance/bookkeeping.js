@@ -760,7 +760,7 @@ app.post("/qbo/read/save", requireAuth, requireAdmin, checkWriteAccess, wrap(asy
 app.post("/qbo/read/undo", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const R = qboReadMod();
   const g = await qboReadGate(req, res); if (!g) return;
-  const out = await R.undoRun({ orgId: g.orgId, runId: String(req.body?.runId || ""), who: qboReadWho(req),
+  const out = await R.undoRun({ orgId: g.orgId, runId: String(req.body?.runId || ""), who: qboReadWho(req), today: g.today,
     deps: { recalcDonorSummary } });
   if (!out.ok) return res.status(out.status || 409).json({ error: out.error, sentence: out.sentence });
   // INTEGRITY-3: one audit row per person the undo moved to the trash

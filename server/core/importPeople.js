@@ -1,0 +1,302 @@
+// server/core/importPeople.js · FIX-95. WHAT AN IMPORT CHANGED ON SOMEONE ALREADY HERE, AND PUTTING IT BACK.
+//
+// Undoing an import wrote each person's old value over whatever was there, so a phone, a custom field or an opt-out she
+// had corrected since was blanked. THE ONE RULE, for every door: a value goes back only if it is still what the import
+// wrote. If it is anything else, somebody changed it (a second file counts as somebody), it stays, and Undo says so.
+//
+//   · A door says once which import its transaction is (mark). The database then keeps what was there and what was written
+//     on everyone the import did not create (import_person_changes: server/db/ddl/builds/2026-12-27-fix95.js).
+//   · A phone and its "doesn't work" mark go together, and so does the whole address: if any part changed, all of it stays.
+//   · Roles and tags are lists: only what the file added comes off, and nobody is left with no role.
+//   · An opt-out made since always wins, even though the value reads the same (EVIDENCE below).
+//   · Imports from before this build saved less. For those, History (person_changes) says what the file wrote and what
+//     changed after it (legacyRows).
+// The confirm, the write and the result all read one statement (decideSql), so they can't disagree. The write compares
+// and writes in that one statement, on rows it holds, so an edit made while an undo runs is never lost.
+"use strict";
+const { BLOCKS, COLS } = require("../db/ddl/builds/2026-12-27-fix95");
+const { GIFT } = require("../../shared/numbers/money");
+const { wordOf } = require("../donors/personChanges");
+
+const BATCH = 2000;
+const parts = (list, n = BATCH) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out; };
+const FLAGS = ["do_not_contact", "do_not_solicit", "do_not_mail", "do_not_email", "do_not_call"];
+const LISTS = new Set(["person_types", "tags", "custom_fields"]);
+// How a column is stored, where it isn't text.
+const TYPES = { ...Object.fromEntries([...FLAGS, "email_unreachable", "phone_unreachable", "address_unmailable", "deceased", "imported_sustainer", "board_member", "planned_giving"].map(c => [c, "boolean"])),
+  ...Object.fromEntries(["birth_month", "birth_day", "birth_year", "wealth_rating"].map(c => [c, "smallint"])), imported_sustainer_amount: "numeric",
+  ...Object.fromEntries(["email_unreachable_at", "address_unmailable_at", "wealth_rating_set_at"].map(c => [c, "timestamptz"])),
+  ...Object.fromEntries(["person_types", "custom_fields", "external_donor_ids"].map(c => [c, "jsonb"])) };
+// Follows its block back, but is not itself a sign that somebody changed it.
+const FOLLOWS = new Set(["email_unreachable", "email_unreachable_at", "email_unreachable_reason", "address_unmailable_at"]);
+// The profile's words where a block is not one field.
+const WORDS = { birth_month: "birthday", household_id: "household", imported_sustainer: "monthly giver", external_donor_id: "ID in your old system", external_donor_ids: "other IDs" };
+
+// What other products know and Core doesn't (PRODUCTS-1). Each hands its part over when it is first asked for (server/boot/signalReaders.js):
+//   unsubscribed({ org, emails, since, notFrom })   SQL: one of these addresses asked to stop since then (server/outreach/askedToStop.js)
+//   autoMoves.of(query, orgId, donorIds) and .take(x, orgId, moveIds)   the stage moves Steward made by itself (server/majorGifts/autoMoves.js)
+const known = {}, wire = p => { Object.assign(known, p); };
+const asks = k => { if (!known[k]) require("../boot/signalReaders"); return known[k]; };
+
+// ── What a door calls ─────────────────────────────────────────────────────
+// `x(sql, params)` runs one statement on the door's own transaction.
+const mark = (x, importId) => x("SELECT set_config('steward.import_id', ?, true)", [importId]);
+// The stage and roles of the people a door is about to put gifts on, before it does. Kept from the first call.
+async function snapshot(x, orgId, importId, ids) {
+  for (const p of parts([...new Set((ids || []).filter(Boolean))])) await x(`INSERT INTO import_person_changes (org_id, import_id, donor_id, before)
+      SELECT d.org_id, ?, d.id, jsonb_build_object('stage', d.stage, 'person_types', d.person_types) FROM donors d
+       WHERE d.org_id = ? AND d.id = ANY(?::text[]) AND d.created_import_id IS DISTINCT FROM ? AND d.erased_at IS NULL
+      ON CONFLICT (org_id, import_id, donor_id) DO NOTHING`, [importId, orgId, p, importId]);
+}
+// A file that says "do not call" about someone already marked changes nothing, but it is one more reason the mark stays.
+const flagsHeld = (comms, before) => Object.entries({ do_not_email: comms.optOut || comms.doNotEmail, do_not_contact: comms.doNotContact, do_not_mail: comms.doNotMail, do_not_call: comms.doNotCall })
+  .filter(([k, v]) => v && before[k]).map(([k]) => k);
+async function said(x, orgId, importId, list) {
+  for (const p of parts(list.filter(s => s.flags.length))) await x(`INSERT INTO import_person_changes AS c (org_id, import_id, donor_id, before, after)
+      SELECT d.org_id, ?, d.id, jsonb_build_object('stage', d.stage, 'person_types', d.person_types) || v.f, v.f
+        FROM jsonb_to_recordset(?::jsonb) AS v(id text, f jsonb) JOIN donors d ON d.id = v.id AND d.org_id = ? AND d.erased_at IS NULL
+      ON CONFLICT (org_id, import_id, donor_id) DO UPDATE SET before = EXCLUDED.before || c.before, after = EXCLUDED.after || c.after`,
+    [importId, JSON.stringify(p.map(s => ({ id: s.id, f: Object.fromEntries(s.flags.map(f => [f, true])) }))), orgId]);
+}
+// The donor role a recent gift gave them, written by recordGift after the import's transaction.
+const gaveDonorRole = (x, orgId, importId) => x(`UPDATE import_person_changes c SET after = c.after || jsonb_build_object('person_types', d.person_types)
+    FROM donors d WHERE c.org_id = ? AND c.import_id = ? AND d.id = c.donor_id AND NOT jsonb_exists(c.after, 'person_types')
+     AND jsonb_exists(d.person_types, 'donor') AND NOT jsonb_exists(COALESCE(NULLIF(c.before -> 'person_types', 'null'::jsonb), '["donor"]'::jsonb), 'donor')`, [orgId, importId]);
+
+// ── What goes back, and what stays ────────────────────────────────────────
+// One value, with nothing, "" and false all the same nothing.
+const N = (j, k) => (TYPES[k] === "timestamptz" ? `COALESCE((${j} ->> '${k}')::timestamptz, 'epoch')` : `COALESCE(NULLIF(NULLIF(NULLIF(${j} ->> '${k}', 'false'), ''), '[]'), '')`);
+const row = (j, cols) => `(${cols.filter(c => !FOLLOWS.has(c)).map(c => N(j, c)).join(", ")}, 1)`;
+const ROLES = j => `COALESCE(NULLIF(${j} -> 'person_types', 'null'::jsonb), '["donor"]'::jsonb)`;   // none stored reads as a donor, everywhere
+const same = (a, b) => `(${a} @> ${b} AND ${b} @> ${a})`;
+// Somebody asked to stop since: the mark was set again, another file said it too, or their address unsubscribed.
+const EVIDENCE = f => `(EXISTS (SELECT 1 FROM person_changes p WHERE p.org_id = s.org_id AND p.donor_id = s.id AND p.created_at > s.at AND p.after ->> '${f}' = 'true')
+    OR EXISTS (SELECT 1 FROM import_person_changes o WHERE o.donor_id = s.id AND o.org_id = s.org_id AND o.import_id <> s.imp AND o.saved_at > s.at AND o.after ->> '${f}' = 'true')
+    ${f !== "do_not_email" ? "" : `OR ${asks("unsubscribed")({ org: "s.org_id", emails: ["s.c ->> 'email'", "s.a ->> 'email'", "s.b ->> 'email'"], since: "s.at", notFrom: "s.imp" })}`})`;
+
+// Rows of (id, name, put, kept, wrote) for the people of `src`, a SELECT of (org_id, imp, id, b, a, at): `put` the columns to
+// write and their values, `kept` the fields somebody changed since, `wrote` whether the import changed them at all.
+function decideSql(src) {
+  const puts = [], kept = [], wrote = [];
+  for (const cols of BLOCKS.filter(([k]) => !LISTS.has(k))) {
+    const k = cols[0], did = `jsonb_exists(s.a, '${k}') AND ${row("s.b", cols)} IS DISTINCT FROM ${row("s.a", cols)}`;
+    const still = `${row("s.c", cols)} = ${row("s.a", cols)}${FLAGS.includes(k) ? ` AND NOT ${EVIDENCE(k)}` : ""}`;
+    wrote.push(`(${did})`);
+    puts.push(`CASE WHEN ${did} AND ${still} THEN jsonb_build_object(${cols.map(c => `'${c}', s.b -> '${c}'`).join(", ")}) ELSE '{}'::jsonb END`);
+    kept.push(`CASE WHEN ${did} AND ${row("s.c", cols)} <> ${row("s.b", cols)} AND NOT (${still}) THEN ARRAY['${k}'] ELSE '{}'::text[] END`);
+  }
+  // roles: only the ones the file added come off; "donor" stays on someone who has given besides
+  const added = `(${ROLES("s.a")} - ARRAY(SELECT jsonb_array_elements_text(${ROLES("s.b")})) - CASE WHEN s.gave THEN 'donor' ELSE '' END)`;
+  const rest = `(${ROLES("s.c")} - ARRAY(SELECT jsonb_array_elements_text(${added})))`;
+  const roles = `CASE WHEN ${rest} = '[]'::jsonb OR (${same(ROLES("s.c"), ROLES("s.a"))} AND NOT (s.gave AND jsonb_exists(${ROLES("s.c")}, 'donor')
+      AND NOT jsonb_exists(${ROLES("s.b")}, 'donor'))) THEN s.b -> 'person_types' ELSE ${rest} END`;
+  wrote.push(`(jsonb_exists(s.a, 'person_types') AND ${added} <> '[]'::jsonb)`);
+  puts.push(`CASE WHEN jsonb_exists(s.a, 'person_types') AND NOT ${same(ROLES("s.c"), `COALESCE(NULLIF(${roles}, 'null'::jsonb), '["donor"]'::jsonb)`)} THEN jsonb_build_object('person_types', ${roles}) ELSE '{}'::jsonb END`);
+  // tags: the same, whatever their case
+  const tags = j => `steward_text_list(${j} ->> 'tags')`;
+  const drop = `SELECT LOWER(q.v) FROM jsonb_array_elements_text(${tags("s.a")}) AS q(v) EXCEPT SELECT LOWER(q.v) FROM jsonb_array_elements_text(${tags("s.b")}) AS q(v)`;
+  wrote.push(`(jsonb_exists(s.a, 'tags') AND s.a ->> 'tags' IS DISTINCT FROM s.b ->> 'tags')`);
+  puts.push(`CASE WHEN jsonb_exists(s.a, 'tags') AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(${tags("s.c")}) AS e(t) WHERE LOWER(e.t) IN (${drop}))
+      THEN jsonb_build_object('tags', CASE WHEN s.c ->> 'tags' = s.a ->> 'tags' THEN s.b ->> 'tags' ELSE
+        (SELECT '[' || COALESCE(STRING_AGG(to_json(e.t)::text, ',' ORDER BY e.n), '') || ']' FROM jsonb_array_elements_text(${tags("s.c")}) WITH ORDINALITY AS e(t, n) WHERE LOWER(e.t) NOT IN (${drop})) END) ELSE '{}'::jsonb END`);
+  // custom fields: each on its own
+  wrote.push(`COALESCE(f.wrote, false)`);
+  puts.push(`CASE WHEN f.back IS NOT NULL THEN jsonb_build_object('custom_fields', CASE WHEN s.ccf - f.back || f.old = '{}'::jsonb THEN COALESCE(NULLIF(s.b -> 'custom_fields', 'null'::jsonb), 'null'::jsonb) ELSE s.ccf - f.back || f.old END) ELSE '{}'::jsonb END`);
+  kept.push(`COALESCE(f.kept, '{}'::text[])`);
+  const obj = j => `CASE WHEN jsonb_typeof(${j} -> 'custom_fields') = 'object' THEN ${j} -> 'custom_fields' ELSE '{}'::jsonb END`;
+  return `SELECT s.id, s.name, ${puts.join(" ||\n ")} AS put, ${kept.join(" || ")} AS kept, (${wrote.join(" OR ")}) AS wrote
+    FROM (SELECT r.*, d.name, to_jsonb(d) AS c, ${obj("to_jsonb(d)")} AS ccf, (COALESCE(d.imported_total, 0) > 0 OR EXISTS (SELECT 1 FROM gifts hg WHERE hg.org_id = d.org_id AND hg.donor_id = d.id AND ${GIFT("hg")}
+              AND hg.import_id IS DISTINCT FROM r.imp)) AS gave
+            FROM (${src}) r JOIN donors d ON d.org_id = r.org_id AND d.id = r.id AND d.erased_at IS NULL OFFSET 0) s
+    LEFT JOIN LATERAL (SELECT true AS wrote, ARRAY_AGG(e.k) FILTER (WHERE s.ccf ->> e.k = e.v) AS back,
+              COALESCE(jsonb_object_agg(e.k, ${obj("s.b")} -> e.k) FILTER (WHERE s.ccf ->> e.k = e.v AND jsonb_exists(${obj("s.b")}, e.k)), '{}'::jsonb) AS old,
+              ARRAY_AGG('custom:' || e.k) FILTER (WHERE s.ccf ->> e.k IS DISTINCT FROM e.v AND COALESCE(s.ccf ->> e.k, '') <> COALESCE(${obj("s.b")} ->> e.k, '')) AS kept
+            FROM jsonb_each_text(${obj("s.a")}) AS e(k, v) WHERE COALESCE(e.v, '') <> COALESCE(${obj("s.b")} ->> e.k, '') HAVING COUNT(*) > 0) f ON TRUE`;
+}
+
+// ── The people of one import ──────────────────────────────────────────────
+// { ids, legacy }: everyone the import changed and, for an import from before this build, what it saved then.
+async function source(query, orgId, imp) {
+  const saved = (await query("SELECT donor_id FROM import_person_changes WHERE org_id = ? AND import_id = ? ORDER BY donor_id", [orgId, imp.id])).map(r => r.donor_id);
+  if (saved.length || imp.keeps_people != null) return { imp: imp.id, ids: saved, legacy: null };
+  const rows = await legacyRows(query, orgId, imp);
+  return { imp: imp.id, ids: [...rows.keys()], legacy: rows };
+}
+// The SELECT decideSql reads, for some of them or all.
+const srcOf = (orgId, s, ids) => (s.legacy
+  ? { sql: "SELECT ?::text AS org_id, ?::text AS imp, v.id, v.b, v.a, v.at::timestamptz AS at FROM jsonb_to_recordset(?::jsonb) AS v(id text, b jsonb, a jsonb, at text)", args: [orgId, s.imp, JSON.stringify(ids.map(id => s.legacy.get(id)))] }
+  : { sql: "SELECT i.org_id, i.import_id AS imp, i.donor_id AS id, i.before AS b, i.after AS a, i.saved_at AS at FROM import_person_changes i WHERE i.org_id = ? AND i.import_id = ? AND i.donor_id = ANY(?::text[])", args: [orgId, s.imp, ids] });
+
+// How many it changed, how many go back whole, and who keeps something: the confirm and the result read this.
+async function look(query, orgId, s) {
+  const out = { changed: 0, whole: 0, kept: 0, first: [] };
+  for (const ids of parts(s.ids)) {
+    const src = srcOf(orgId, s, ids);
+    const [r] = await query(`WITH x AS (${decideSql(src.sql)}), k AS (SELECT id, name, kept FROM x WHERE CARDINALITY(kept) > 0)
+      SELECT (SELECT COUNT(*) FROM x WHERE wrote)::int AS changed, (SELECT COUNT(*) FROM x WHERE wrote AND CARDINALITY(kept) = 0)::int AS whole, (SELECT COUNT(*) FROM k)::int AS kept,
+             (SELECT COALESCE(jsonb_agg(jsonb_build_object('id', f.id, 'name', f.name, 'kept', f.kept)), '[]'::jsonb) FROM (SELECT * FROM k ORDER BY name, id LIMIT 5) f) AS first`, src.args);
+    out.changed += r.changed; out.whole += r.whole; out.kept += r.kept;
+    out.first = [...out.first, ...r.first].sort((a, b) => (a.name || "").localeCompare(b.name || "") || (a.id < b.id ? -1 : 1)).slice(0, 5);
+  }
+  if (out.first.some(p => p.kept.some(k => k.startsWith("custom:")))) {
+    const labels = new Map((await query("SELECT key, label FROM custom_field_defs WHERE org_id = ?", [orgId])).map(d => [d.key, d.label]));
+    for (const p of out.first) p.kept = p.kept.map(k => (k.startsWith("custom:") ? { label: labels.get(k.slice(7)) || k.slice(7).replace(/_/g, " ") } : k));
+  }
+  return out;
+}
+
+// Everything still as the import wrote it, back to what was there. Compared and written in one statement a batch, on rows held
+// from the statement before it. Returns the people whose address went back and who have a map
+// point, or were looked for on the map: it follows.
+async function putBack({ withTransaction, queryTx }, orgId, s, onStep = async () => {}) {
+  const moved = []; let done = 0;
+  const value = c => (TYPES[c] === "jsonb" ? `NULLIF(v.put -> '${c}', 'null'::jsonb)` : `(v.put ->> '${c}')::${TYPES[c] || "text"}`);
+  for (const ids of parts(s.ids)) {
+    const src = srcOf(orgId, s, ids);
+    const rows = await withTransaction(async c => {
+      await queryTx(c, "SELECT 1 FROM donors WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE", [orgId, ids]);
+      return queryTx(c, `UPDATE donors d SET ${COLS.map(k => `${k} = CASE WHEN jsonb_exists(v.put, '${k}') THEN ${value(k)} ELSE d.${k} END`).join(", ")}
+          FROM (${decideSql(src.sql)}) v WHERE d.org_id = ? AND d.id = v.id AND v.put <> '{}'::jsonb RETURNING d.id, (jsonb_exists(v.put, 'address') AND d.geocode_status IS NOT NULL) AS address`, [...src.args, orgId]);
+    });
+    for (const r of rows) if (r.address) moved.push(r.id);
+    await onStep(done += ids.length);
+  }
+  return moved;
+}
+
+// The import is undone: its copy of everyone's details goes. A later import over the same people had saved what this one wrote
+// as "what was there"; that is now what was there before this one, so undoing both leaves neither.
+async function forget(x, orgId, importId) {
+  const whole = BLOCKS.filter(b => b.length === 1 && b[0] !== "tags" && b[0] !== "custom_fields").map(b => b[0]);
+  await x(`UPDATE import_person_changes l SET created_at = LEAST(l.created_at, e.created_at), before = l.before || jsonb_build_object('stage', e.before -> 'stage') || COALESCE((SELECT jsonb_object_agg(k, e.before -> k)
+        FROM jsonb_object_keys(e.after) k WHERE k = ANY(?::text[]) AND l.before -> k = e.after -> k AND e.before -> k IS DISTINCT FROM e.after -> k), '{}'::jsonb)
+      FROM import_person_changes e WHERE e.org_id = ? AND e.import_id = ? AND l.org_id = e.org_id AND l.donor_id = e.donor_id AND l.import_id <> e.import_id AND l.saved_at > e.saved_at`, [whole, orgId, importId]);
+  await x("DELETE FROM import_person_changes WHERE org_id = ? AND import_id = ?", [orgId, importId]);
+}
+
+// ── Imports from before this build ────────────────────────────────────────
+// What each saved was only what was there. History has every change since with its time: the import's own is the one nearest
+// to when it was committed that starts from what it saved, and what that change wrote is what the import wrote. With no such
+// row, it is what the next change found there; with none at all, nothing changed it.
+async function legacyRows(query, orgId, imp) {
+  const sj = typeof imp.summary_json === "string" ? JSON.parse(imp.summary_json || "{}") : imp.summary_json || {};
+  const out = new Map(), at = p => { if (!out.has(p)) out.set(p, { id: p, b: {}, a: {}, at: null, keys: [] }); return out.get(p); };
+  for (const c of sj.personChanges || []) { const r = at(c.id); for (const [k, v] of Object.entries(c.before || {})) if (COLS.includes(k) && !(k in r.b)) r.b[k] = v; }   // named twice: what they had first
+  for (const f of sj.flagsSet || []) if (FLAGS.includes(f.flag) && !(f.flag in at(f.donorId).b)) at(f.donorId).b[f.flag] = false;
+  for (const t of sj.tagsAdded || []) { const r = at(t.donorId); r.tags = [...(r.tags || []), ...(t.tags || [])]; }
+  for (const v of sj.customValuesSet || []) { const r = at(v.donorId); r.keys.push(...(v.keys || [])); r.wasNull = !!v.wasNull; }
+  for (const id of sj.householdAssigned || []) at(id).house = true;
+  for (const id of sj.sustainerFlagged || []) Object.assign(at(id).b, { imported_sustainer: false, imported_sustainer_amount: null });
+  const blockOf = new Map(BLOCKS.flatMap(b => b.map(c => [c, b])));
+  const committed = new Date(imp.committed_at || imp.created_at).getTime();
+  const nothing = v => v == null || v === "" || v === false || JSON.stringify(v) === "[]";
+  const eq = (x, y) => (nothing(x) && nothing(y)) || JSON.stringify(x) === JSON.stringify(y);
+  for (const ids of parts([...out.keys()])) {
+    const now = new Map((await query(`SELECT d.id, to_jsonb(d) AS c, (SELECT h.import_id FROM households h WHERE h.id = d.household_id) AS house_import FROM donors d
+        WHERE d.org_id = ? AND d.id = ANY(?::text[]) AND d.created_import_id IS DISTINCT FROM ?`, [orgId, ids, imp.id])).map(r => [r.id, r]));
+    const log = new Map();
+    for (const r of await query(`SELECT donor_id, before, after, created_at::text AS at, EXTRACT(EPOCH FROM created_at) * 1000 AS ms FROM person_changes
+        WHERE org_id = ? AND donor_id = ANY(?::text[]) AND created_at > ?::timestamptz - INTERVAL '2 hours' ORDER BY created_at, id`, [orgId, ids, new Date(committed).toISOString()])) log.set(r.donor_id, [...(log.get(r.donor_id) || []), r]);
+    for (const id of ids) {
+      const r = out.get(id), cur = now.get(id);
+      if (!cur) { out.delete(id); continue; }
+      const rows = log.get(id) || [];
+      // what stood after the import, and the change that was the import's own. `from` and `to` read one value out of a change.
+      const wrote = (from, to, was, current) => {
+        const hits = rows.filter(x => !eq(from(x), to(x)));
+        const own = hits.filter(x => eq(from(x), was)).sort((x, y) => Math.abs(x.ms - committed) - Math.abs(y.ms - committed))[0];
+        if (own) { if (!r.at || own.at > r.at) r.at = own.at; return to(own); }
+        const next = hits.find(x => x.ms > committed);
+        return next ? from(next) : current;
+      };
+      const col = (k, was) => wrote(x => x.before[k], x => x.after[k], was, cur.c[k]);
+      for (const k of Object.keys(r.b)) {
+        r.a[k] = col(k, r.b[k]);
+        // the rest of the block: the import didn't touch it, so it was the same before and after
+        for (const o of blockOf.get(k)) if (!(o in r.a) && !(o in r.b)) { const next = rows.find(x => x.ms > committed && o in x.after && !(k in x.after && eq(x.after[k], r.a[k]))); r.a[o] = r.b[o] = next ? next.before[o] : cur.c[o]; }
+      }
+      if (r.tags) { r.b.tags = "[]"; r.a.tags = JSON.stringify(r.tags); }
+      if (r.keys.length || r.wasNull) {
+        r.b.custom_fields = r.wasNull ? null : {};
+        r.a.custom_fields = Object.fromEntries(r.keys.map(k => [k, wrote(x => ((x.before || {}).custom_fields || {})[k], x => ((x.after || {}).custom_fields || {})[k], null, (cur.c.custom_fields || {})[k])]));
+      }
+      // no household in History, so only one this import made
+      if (r.house && cur.house_import === imp.id) { r.b.household_id = null; r.a.household_id = cur.c.household_id; }
+      out.set(id, { id, b: r.b, a: r.a, at: r.at || new Date(committed).toISOString() });
+    }
+  }
+  return out;
+}
+
+// ── A stage Steward moved because of the file ─────────────────────────────
+// Back to where it was when the last thing that changed it was Steward itself, and the gifts and pledges still on record don't
+// call for that move by the one lapse rule. The automatic moves and their timeline lines go with it; a person's own never do.
+async function stagesBack({ query, withTransaction, queryTx }, orgId, importId, today) {
+  const L = require("../../shared/numbers/lapse"), last = L.LAST_ON_RECORD("d"), lapsed = L.lapsedSql(last, today, "d.id"), hold = L.holdSql("d.id", today);
+  const rows = await query(`SELECT d.id, d.stage, COALESCE(${lapsed.sql}, false) AS lapsed, (${last}) IS NOT NULL AS gave, ${hold.sql} AS held,
+        (SELECT jsonb_agg(jsonb_build_object('f', p.before ->> 'stage', 't', p.after ->> 'stage', 'ms', EXTRACT(EPOCH FROM p.created_at) * 1000) ORDER BY p.created_at DESC, p.id)
+           FROM person_changes p WHERE p.org_id = d.org_id AND p.donor_id = d.id AND p.created_at > c.created_at AND jsonb_exists(p.after, 'stage')) AS changes, EXTRACT(EPOCH FROM c.created_at) * 1000 AS since
+      FROM import_person_changes c JOIN donors d ON d.org_id = c.org_id AND d.id = c.donor_id
+     WHERE c.org_id = ? AND c.import_id = ? AND d.erased_at IS NULL AND d.stage IS DISTINCT FROM c.before ->> 'stage'`, [...lapsed.args, ...hold.args, orgId, importId]);
+  const moves = new Map();
+  for (const p of parts(rows.map(r => r.id))) for (const m of await asks("autoMoves").of(query, orgId, p)) moves.set(m.donor_id, [...(moves.get(m.donor_id) || []), m]);
+  const back = [];
+  for (const r of rows) {
+    const left = (moves.get(r.id) || []).filter(m => m.ms > r.since), mine = [];
+    let at = r.stage || null;
+    for (const c of r.changes || []) {   // newest first, while each is Steward's own and leads to the one after it
+      if ((c.t || null) !== at) break;
+      const m = left.filter(x => (x.t || null) === (c.t || null) && (x.f || null) === (c.f || null)).sort((x, y) => Math.abs(x.ms - c.ms) - Math.abs(y.ms - c.ms))[0];
+      if (!m || Math.abs(m.ms - c.ms) > 60000) break;
+      left.splice(left.indexOf(m), 1); mine.push(m); at = c.f || null;
+    }
+    if (!mine.length || at === (r.stage || null)) continue;
+    // to Lapsed: only when what is left still reads lapsed, or nothing is left. Out of Lapsed: only when it no longer does.
+    if (at === "lapsed" ? !(r.lapsed || (!r.gave && !r.held)) : r.stage === "lapsed" && r.lapsed) continue;
+    back.push({ id: r.id, from: r.stage, to: at, mine });
+  }
+  for (const p of parts(back)) await withTransaction(async c => {
+    const gone = new Set((await queryTx(c, `UPDATE donors d SET stage = v.t FROM jsonb_to_recordset(?::jsonb) AS v(id text, f text, t text)
+        WHERE d.org_id = ? AND d.id = v.id AND d.stage IS NOT DISTINCT FROM v.f RETURNING d.id`, [JSON.stringify(p.map(b => ({ id: b.id, f: b.from, t: b.to }))), orgId])).map(r => r.id));
+    const lines = p.filter(b => gone.has(b.id)).flatMap(b => b.mine.map(m => ({ m: m.id, id: b.id, ms: m.ms, note: `Moved ${m.f || "Not set"} → ${m.t}: ${m.d}` })));
+    await queryTx(c, `DELETE FROM interactions i USING jsonb_to_recordset(?::jsonb) AS v(id text, note text, ms float8) WHERE i.org_id = ? AND i.donor_id = v.id AND i.type = 'stage_change'
+        AND i.created_by = 'system:stage-move' AND i.note = v.note AND i.created_at BETWEEN to_timestamp(v.ms / 1000) - INTERVAL '1 minute' AND to_timestamp(v.ms / 1000) + INTERVAL '1 minute'`, [JSON.stringify(lines), orgId]);
+    await asks("autoMoves").take((sql, args) => queryTx(c, sql, args), orgId, lines.map(l => l.m));
+  });
+  return back.map(b => b.id);
+}
+
+// The whole of it, for a door whose undo is its own (the volunteer file, a read from QuickBooks), once its gifts are gone and
+// the totals worked out again. Returns the sentences.
+async function undoPeople(db, orgId, imp, today) {
+  const s = await source(db.query, orgId, imp);
+  await putBack(db, orgId, s);
+  await stagesBack(db, orgId, imp.id, today);
+  const says = sentences(await look(db.query, orgId, s));
+  await forget(db.run, orgId, imp.id);
+  return says;
+}
+
+// ── What Undo says ────────────────────────────────────────────────────────
+const OLDER = "Steward didn't keep what this older import filled in on people who were already here, so those details stay.";
+// Doors that saved nothing before this build. The note is said only when such a file met someone already here.
+const SAVED_NOTHING = new Set(["workbook", "transaction", "aggregate", "wide", "both", "gift_file_with_donors"]);
+async function olderNote(query, orgId, imp) {
+  if (imp.keeps_people != null || !SAVED_NOTHING.has(imp.shape)) return "";
+  const sj = typeof imp.summary_json === "string" ? JSON.parse(imp.summary_json || "{}") : imp.summary_json || {};
+  if (Number(sj.donorsMatched) > 0) return OLDER;
+  const [r] = await query("SELECT 1 AS y FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE g.org_id = ? AND g.import_id = ? AND d.created_import_id IS DISTINCT FROM ? LIMIT 1", [orgId, imp.id, imp.id]);
+  return r ? OLDER : "";
+}
+const people = k => `${k.toLocaleString("en-US")} ${k === 1 ? "person has" : "people have"} details changed since the import`;
+const field = k => (k && k.label) || WORDS[k] || wordOf(k);
+// { confirm, result }: "" when nothing somebody changed is left.
+function sentences({ kept, first }) {
+  if (!kept) return { confirm: "", result: "" };
+  const named = first.map(p => `${p.name || "Someone"} (${p.kept.map(field).join(", ")})`), more = kept - named.length;
+  if (more > 0) named.push(`${more.toLocaleString("en-US")} more`);
+  const said = named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}` : named[0];
+  return { confirm: `${people(kept)}. Undo leaves those as they are.`, result: `${people(kept)}, and those stay: ${said}.` };
+}
+
+module.exports = { wire, mark, snapshot, flagsHeld, said, gaveDonorRole, source, look, putBack, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };
