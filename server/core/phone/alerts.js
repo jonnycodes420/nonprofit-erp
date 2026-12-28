@@ -118,7 +118,8 @@ async function notices(l, key, down) {
   const sent = await wasSent(l, [...night, ...today].map(keyOf)), fresh = list => list.filter(i => !sent.has(keyOf(i)));
   // The bell would list other gifts than she was told of (her size is under it, or she hears only of her own people's): tapping
   // opens the gifts themselves. A portfolio's rows are closed, and so is everybody else's on its bell, so there it is the bell.
-  const only = kind => (kind === "gift" && (l.prefs.giftCents < l.prefs.bellCents || l.prefs.assigned) && !P.isScoped(l.user) ? { size: l.prefs.giftCents, mine: l.prefs.assigned } : null);
+  const { giftCents, bellCents, assigned } = l.prefs;
+  const only = kind => (kind === "gift" && (giftCents < bellCents || assigned) && !P.isScoped(l.user) ? { size: giftCents, mine: assigned } : null);
   let n = 0;
   const each = async list => { for (const i of [...list].sort((a, b) => at(a) - at(b))) n += await deliver(l, key, down, [keyOf(i)], own(l, i), KEEP_TRYING / 1000); };
   for (const kind of KINDS) {
