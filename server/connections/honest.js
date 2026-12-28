@@ -9,6 +9,7 @@
 
 const { buildConnectionCards } = require("./cards");
 const { flowOf, summarize } = require("./status");
+const { STATE_WORDS: SW } = require("../../shared/connectionCard.js");
 const W = require("../../shared/connectionWords.js");   // HONEST-5: one word per connection
 
 // Whether a provider can be connected on this deployment at all: its OAuth app is configured and
@@ -46,12 +47,16 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
   const checks = skipChecks ? {} : await CK.recentChecks(deps.query, orgId, 3, { now });
   // HONEST-4 item 1: each card's proof (its last real activity, what moved in 30 days), from its own rows.
   const PF = require("./proof"), CF = require("./cardFacts");
-  const act = await PF.realActivity(deps.query, orgId);
+  const read = await PF.realActivity(deps.query, orgId), act = { ...read };
   const EM = require("./everMoved"), ever = await EM.everMoved(deps.query, orgId);   // FIX-89 item 2
   const xero = body.cards.some(c => c.kind === "bookkeeping" && c.provider === "xero" && !c.heldForOrg && c.sends !== false) ? await BF.xeroFacts(deps.query, orgId, org) : null;
   // The one Stripe card is two halves: its last activity is the later of the two.
   const hist = body.cards.map(c => c.historySourceId).find(Boolean);
   if (hist && act[hist]) act.own_stripe = PF.laterOf(act.own_stripe, { ...act[hist], history: true });   // CONNECT-5: the card names which half
+  // FIX-93 review: the "people deleted since" line counts the same connections its list opens (connectionGifts.js cardSources).
+  const stripes = (body.cards.find(c => c.id === "own_stripe") || {}).lineSources || [];
+  const removed = stripes.reduce((t, id) => t + ((read[id] || {}).removed || 0), 0);
+  if (removed) act.own_stripe = { at: null, n: 0, realN: 0, lastN: 0, ...act.own_stripe, removed };
   const tz = (org && org.timezone) || "America/New_York";
   for (const card of body.cards) {
     const oauthReady = card.oauthProvider ? (card.connected ? setUp : ready)[card.oauthProvider] !== false : null;
@@ -97,8 +102,8 @@ async function connectionsFor(deps, orgId, { now = null, skipChecks = false } = 
     // CONNECT-5 item 6: the one card shape, and its words on the badge every screen draws.
     card.shape = CF.cardShape(card, { act: act[card.id] || null, stamp: at => PF.stampWords(at, tz), waiting: books ? books.pendingCount : 0 });
     if (!card.example && card.badge && card.badge.state !== "file" && card.badge.state !== "unavailable") {
-      const reason = card.badge.reason;
-      card.badge = { ...card.badge, label: card.shape.label, words: reason ? `${card.shape.label} · ${reason}` : card.shape.label, definition: card.shape.definition };
+      const reason = card.shape.label === SW.sign_in.label ? null : card.badge.reason;   // FIX-93: the label is the reason
+      card.badge = { ...card.badge, reason, label: card.shape.label, words: reason ? `${card.shape.label} · ${reason}` : card.shape.label, definition: card.shape.definition };
       if (card.flow) card.flow = { ...card.flow, label: card.shape.label };
     }
     wordOf(card);

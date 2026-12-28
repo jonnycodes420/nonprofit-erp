@@ -34,7 +34,6 @@ import { makeT, capitalize } from "../../../shared/vocabulary";   // HONEST-12 i
 // profile button, and modal render below, and add `VoiceMemoModal` back to
 // the import above).
 import { DonorMap } from "./DonorMap";
-import { DataHealth } from "./DataHealth";
 import { PinnedTabs } from "./donors/PinnedTabs";   // DATA-1 item 5: pinned views and quick chips
 import { DriftList } from "./DriftList";   // HOME-4: Drift opens here from Home's chip
 import { AssignModal, DirectoryView, ReEngageView, TeamView } from "./DonorDirectory";
@@ -48,7 +47,6 @@ import { EMPTY_WHERE, whereParam } from "./DonorFilters";
 // PERF-4: from their own modules, not through DonorImport.jsx, whose import screens
 // (and the spreadsheet reader they open) then stay off Donors' first look.
 import { MergeDuplicatesModal } from "./import/MergeDuplicatesModal";
-import { DeletePersonConfirm } from "./profile/DeletePersonConfirm";
 import { EditDonorModal, FollowUpTaskModal, LogTouchpointModal } from "./profile/modals";   // SPLIT-6: the list's own windows, without the profile
 import { PLAN_UNKNOWN } from "../lib/entitlement";
 import { useNavigate } from "react-router-dom";
@@ -78,6 +76,8 @@ function SpreadsheetImport(props) { return <Suspense fallback={null}><Spreadshee
 // link has it preloaded by app.html (scripts/prerender.mjs PAGE_CHUNKS). Until
 // it is in, the profile says what it says while a record loads.
 const ErasedProfileCode = lazy(() => retryImport(() => import("./profile/ErasedProfile")).then(m => ({ default: m.ErasedProfile })));   // SAFE-7: its own small chunk
+const DataHealth = lazy(() => retryImport(() => import("./DataHealth")).then(m => ({ default: m.DataHealth })));   // main-fix: its own view, loaded when she opens it
+const DeletePersonConfirm = lazy(() => retryImport(() => import("./profile/DeletePersonConfirm")).then(m => ({ default: m.DeletePersonConfirm })));   // FIX-93: loaded when she presses Delete
 const CallList = lazy(() => retryImport(() => import("./CallList")));   // FIX-89 item 1
 const DonorProfileCode = lazy(() => retryImport(() => import("./DonorProfile")).then(m => ({ default: m.DonorProfile })));
 const PROFILE_CODE_LOADING = <div data-testid="person-loading" role="status" aria-live="polite" style={{padding:"40px 24px",textAlign:"center",color:T.ink3,fontSize:14}}>Loading this person…</div>;
@@ -744,13 +744,14 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   const archiveDonor=async(id)=>{
     try{
       const r=await apiFetch(`/donors/${id}/archive`,{method:"POST",body:"{}"});
-      setPlanBlock(null);
+      setPlanBlock(null);setDeleteAsk(null);
       patchPeople(list=>list.filter(d=>d.id!==id));loadPeopleCount();
       setDirRows(prev=>prev?prev.filter(d=>d.id!==id):prev);
       setDirTotal(t=>Math.max(0,t-1));
       setSelected(null);
       offerUndo({message:r.sentence,undoAction:async()=>{const x=await apiFetch(`/donors/${id}/unarchive`,{method:"POST",body:"{}"});setDirReloadKey(k=>k+1);return x;}},"person");
-    }catch(e){setPlanBlock(b=>b&&{...b,err:errorMessage(e,"That did not save.")});}
+      return "";
+    }catch(e){const err=errorMessage(e,"That did not save.");setPlanBlock(b=>b&&{...b,err});return err;}   // FIX-93: the box that asked shows it
   };
 
   const[newDonorAssignee,setNewDonorAssignee]=useState("");
@@ -872,7 +873,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
           profile opens with. It opens again when the full record lands, and Save
           waits for it, so an early Edit can't save blanks over what is on file. */}
       {editTarget&&(d=>d&&<EditDonorModal key={d.id+(d.fullRecord?":full":":part")} donor={d} onSave={handleEditSaved} onClose={()=>setEditTarget(null)}/>)(selected?.id===editTarget.id?selected:editTarget)}
-      {deleteAsk&&<DeletePersonConfirm person={deleteAsk} onClose={()=>setDeleteAsk(null)} onConfirm={opts=>deleteDonorNow(deleteAsk.id,opts)}/>}
+      {deleteAsk&&<Suspense fallback={null}><DeletePersonConfirm person={deleteAsk} onArchive={()=>archiveDonor(deleteAsk.id)} onClose={()=>setDeleteAsk(null)} onConfirm={opts=>deleteDonorNow(deleteAsk.id,opts)}/></Suspense>}
       {planBlock&&<Modal onClose={()=>setPlanBlock(null)} width={420} ariaLabel="This person has a monthly plan">
         <div data-testid="delete-plan-block" style={{display:"flex",flexDirection:"column",gap:12}}>
           <div style={{fontSize:16,fontWeight:800,color:T.ink}}>Not deleted</div>
@@ -1040,7 +1041,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       {view==="reengage"&&orgPeople&&<>{peopleCount&&<PopulationCount id="reengage" count={lapsedCount} testId="reengage-population" style={{margin:"4px 0 10px"}}/>}<FilteredChip count={reFilterN} onClear={clearDirFilters}/><ReengageChange hidden={reFilterN>0} onSelectDonor={selectDonor}/>{reWaiting?<div style={{fontSize:13,color:T.ink3,padding:"8px 0"}}>Applying the list's filters…</div>:<ReEngageView donors={filtered} unfiltered={reFilterN>0?orgPeople:null} onClearFilters={clearDirFilters} org={data.org} onLogTouchpoint={d=>setLogTarget(d)} onSelectDonor={selectDonor}/>}</>}
       {view==="map"&&mapOn&&orgPeople&&!reWaiting&&<DonorMap donors={filtered} userId={userId} onSelectDonor={selectDonor} apiFetch={apiFetch}/>}
       {view==="drift"&&<DriftList onSelectDonor={selectDonor} onBack={()=>setView("directory")}/>}
-      {view==="health"&&<DataHealth isReadOnly={isReadOnly} onOpenDonor={id=>openIfOnFile(id,()=>reloadDonors&&reloadDonors())}/>}
+      {view==="health"&&<Suspense fallback={<Spin/>}><DataHealth isReadOnly={isReadOnly} onOpenDonor={id=>openIfOnFile(id,()=>reloadDonors&&reloadDonors())}/></Suspense>}
       </>)}
     </SheetDropTarget>
   );

@@ -91,6 +91,7 @@ async function buildConnectionCards({ query, orgTz, orgToday, orgTime }, orgId) 
       parts: [{ key: "pages", label: "Take gifts on your giving pages" }],
       canDisconnect: false,
       credentialHeld: !!(org && org.stripe_account_id),   // HONEST-3
+      lineSources: require("../../shared/numbers/connectionGifts").cardSources(sources, "own_stripe"),   // FIX-93: what its "people deleted since" line counts
       lastSyncedAt: null, liveSentence: "Stripe pays Steward the moment a gift is taken; there is nothing to check on a schedule.",
       gifts30: b.gifts30, dollars30Cents: b.cents30, lastGiftDate: b.last,
       figureSource: { key: "connection-gifts", params: { connection: "own_stripe" } },

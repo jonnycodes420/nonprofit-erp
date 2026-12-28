@@ -42,6 +42,16 @@ const LOOKBACK_DAYS = 45;   // a gift marked deposited late is still found; an o
 const KEEP_DAYS = 90;       // older checks' rows are let go; an open row is copied onto each new check, so none is lost
 const CANT_SEE = "Checks deposited gifts only; QuickBooks journal entries aren't read. In-kind gifts and stock aren't sent, so they aren't compared.";
 const NEEDS_ACCOUNTS = "Steward doesn't know which QuickBooks income accounts hold donations yet, so there is nothing to check. Map your funds in Settings, Connections, QuickBooks.";
+const { SIGN_IN_AGAIN } = require("../../shared/connectionWords.js");
+// FIX-93 item 6: ONE ANSWER to "does QuickBooks need signing in again?", for Finance, Connections and Home. The newest check
+// of the company connected now was refused at the sign-in, and nobody has signed in since.
+const refusedAtSignIn = last => !!last && last.status !== "ok" && last.error === "auth";
+const signedInSince = (last, conn) => refusedAtSignIn(last) && !!conn.signed_in_at && new Date(conn.signed_in_at) > new Date(last.started_at);
+async function needsSignIn(q, orgId, conn) {
+  if (!conn || !conn.realm_id) return false;
+  const [last] = await q("SELECT status, error, started_at FROM books_checks WHERE org_id=? AND realm_id=? ORDER BY started_at DESC LIMIT 1", [orgId, String(conn.realm_id)]);
+  return refusedAtSignIn(last) && !signedInSince(last, conn);
+}
 const ENTITIES = ["SalesReceipt", "Payment", "Deposit", "RefundReceipt"];
 const ENTITY_WORDS = { SalesReceipt: "sales receipt", Payment: "payment", Deposit: "deposit", RefundReceipt: "refund receipt" };
 const day = d => (d ? T.civilLocale(d, { month: "short", day: "numeric" }) : "an unknown day");
@@ -122,7 +132,7 @@ async function checkOrg({ orgId, conn, today, tz, who, tokenFor, automatic = fal
   const oldest = T.addDays(today, -400);
   let got = await QR.fetchCompany(ctx, T.addDays(earliest > oldest ? earliest : oldest, -QR.DAY_WINDOW), { changedSince, ids });
   const refused = () => save("failed", [], { error: got.kind === "auth" || /sign/i.test(got.sentence || "") ? "auth" : "unreachable",
-    sentence: got.kind === "auth" || /sign/i.test(got.sentence || "") ? "Steward couldn't read QuickBooks: it needs signing in again." : "Steward couldn't reach QuickBooks, so nothing was checked." });
+    sentence: got.kind === "auth" || /sign/i.test(got.sentence || "") ? SIGN_IN_AGAIN : "Steward couldn't reach QuickBooks, so nothing was checked." });
   if (!got.ok) return refused();
 
   const changed = new Set(), seen = new Set(), days = new Map();
@@ -390,4 +400,4 @@ function liveRowsSql() {
    WHERE r.org_id = ? AND r.check_id = ?`;
 }
 
-module.exports = { checkOrg, accountsOf, liveRowsSql, CANT_SEE, NEEDS_ACCOUNTS, LOOKBACK_DAYS, ENTITY_WORDS };
+module.exports = { needsSignIn, signedInSince, checkOrg, accountsOf, liveRowsSql, CANT_SEE, NEEDS_ACCOUNTS, LOOKBACK_DAYS, ENTITY_WORDS };

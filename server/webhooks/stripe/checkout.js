@@ -8,12 +8,13 @@
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const TL = require("../../donors/timelineLine");   // WIRE-1 rule 2: every act lands on the timeline
 const DG = require("../../give/declinedGift");   // MONEY-3 item 1: a declined card
+const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
 function mount(ctx) {
 const {
   attachOnlineMembership, logRecoveryEvent, logRecurringChange, query, recoveryEventAlreadyProcessed,
-  run, stripe, SYS_STRIPE, withAdvisoryLock,
+  run, stripe, SYS_STRIPE,
 } = ctx;
 // checkout.session.expired, a declined first payment (and the later success that
 // closes it), checkout.session.completed.
@@ -62,7 +63,12 @@ async function checkoutEvents(event, res) {
             // the pair, so the race minted TWO donor rows for one brand-new
             // donor (caught as a ~1-in-3 flake of webhook-ordering's "Q2
             // simultaneous" case — a flaky race test is a race, not a flake).
-            const donorId = await withAdvisoryLock(`donor:${orgId}:${(email || "").toLowerCase()}`, async () => {
+            // FIX-93: that lock, and who this is, are server/core/onlinePerson.js. A plan Steward already holds keeps its own
+            // person, so this event told again after somebody went to the Trash makes nobody new; and one that has ended and
+            // whose person isn't on file any more has nothing left to do.
+            const held = await OP.planOf(orgId, session.subscription);
+            if (held && await OP.over(orgId, held)) return res.json({ received: true });
+            const donorId = await (async () => {
               // BUILD-77 Part 6 — a reconnect stitches to the EXISTING donor
               // by the signed id, then by email, then by name. It must NEVER
               // create a second record (the 26-months-of-history-stays-attached
@@ -70,19 +76,12 @@ async function checkoutEvents(event, res) {
               // falls through to the normal resolve and creates a donor.
               const reconnectId = session.metadata?.reconnect_donor_id;
               if (reconnectId) {
-                const rr = await query("SELECT id FROM donors WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL", [reconnectId, orgId]);
+                const rr = await query("SELECT id FROM donors WHERE id=$1 AND org_id=$2 AND deleted_at IS NULL AND erased_at IS NULL", [reconnectId, orgId]);
                 if (rr.length) return rr[0].id;
               }
-              const dr = await query("SELECT id FROM donors WHERE org_id=$1 AND email ILIKE $2", [orgId, email]);
-              if (dr.length) return dr[0].id;
-              const freshId = newId("d");
-              await run(
-                `INSERT INTO donors (id, org_id, name, email, status, stage, total_giving, gift_count, created_by, created_by_name)
-                 VALUES ($1,$2,$3,$4,'active','steward',0,0,$5,$6)`,
-                [freshId, orgId, donorName, email.toLowerCase(), SYS_STRIPE.id, SYS_STRIPE.name]
-              );
-              return freshId;
-            });
+              if (held) return (await OP.planPerson(orgId, held, { email, name: donorName, who: SYS_STRIPE })).id;
+              return (await OP.personFor(orgId, { email, name: donorName, who: SYS_STRIPE })).id;
+            })();
             const frequency = session.metadata?.frequency || "monthly";
             await run(
               `UPDATE donors SET stripe_subscription_id=$1, stripe_subscription_status='active', stripe_customer_id=$2,

@@ -716,6 +716,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     //    the columns no unique key covers moved in one more
     //    (server/donors/mergeMoves.js); a keyed column whose key objects is
     //    done row by row, and the merged person's twin is set aside.
+    const first = await MG.merging(client, { orgId, keptId, mergedId });   // FIX-93: a membership the other record went on with is one membership
     const mv = await MOVES.moveRefs(client, { orgId, keptId, mergedId, refs: MERGE_REFS, refMatch, keyCols: KEY_COLS,
       refuse: t => new MergeRefused(REFUSE_WORDS[t] || `Both people have a record in ${t} that only one person may hold.`) });
     moved.push(...mv.moved); setAside.push(...mv.setAside);
@@ -789,7 +790,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 
     const [lifeAfter] = await queryTx(client, "SELECT total_giving FROM donors WHERE id=? AND org_id=?", [keptId, orgId]);
     const keptLifetimeAfter = cents(lifeAfter && lifeAfter.total_giving);
-    const parts = await MG.merged(client, { orgId, keptId, since });   // FIX-63 item 4: each product's part (one thank-you per person)
+    const after = await MG.merged(client, { orgId, keptId, since }), parts = { undo: { ...first.undo, ...after.undo }, words: [...first.words, ...after.words] };   // FIX-63 item 4: each product's part (one thank-you per person)
 
     // 5. One line on the kept person's timeline, and the record undo reads.
     const movedCount = moved.reduce((n, m) => n + (m.ids ? m.ids.length : m.keys.length), 0);

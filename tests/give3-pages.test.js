@@ -627,6 +627,9 @@ async function reset() {
           await f.getByLabel("First name").fill("Fay"); await f.getByLabel("Last name").fill("Plain"); await f.getByLabel("Email").fill("fay.plain@give3.test"); }
         await p.locator(steps ? ".give-pay" : '[data-testid="look-give"]').first().click();
         for (let i = 0; i < 50 && seen.length === n; i++) await p.waitForTimeout(100);
+        // Let her reach checkout before the tab is closed. Closed on the way there, CI's Chromium (149) hangs or drops the browser
+        // (three CI runs on 27 Dec; 10 of 296 in a loop, 0 of 498 with this wait).
+        if (seen[n]) await p.waitForURL(/checkout\.stripe\.test/, { timeout: 10000 });
         return seen[n] || {};
       };
       const PAGES10 = [...["evening", "morning", "editorial", "bold"].map(k => ({ n: k, url: `/give/${SLUG}/simple-page`, look: k, charge: true })),

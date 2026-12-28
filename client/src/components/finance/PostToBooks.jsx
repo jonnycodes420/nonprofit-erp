@@ -83,8 +83,15 @@ export default function PostToBooks({ isReadOnly, onChanged }) {
   }
   async function undo(id) {
     setErr(""); setBusy(true);
-    try { const r = await apiFetch(`/finance/ledger-post/${encodeURIComponent(id)}/undo`, { method: "POST", body: "{}" }); setDone({ undone: true, sentence: r.sentence }); await load(); onChanged && onChanged(); }
+    try { const r = await apiFetch(`/finance/ledger-post/${encodeURIComponent(id)}/undo`, { method: "POST", body: "{}" }); setDone({ undone: true, sentence: r.sentence, inTrash: r.canBringBack ? r.inTrash || [] : [] }); await load(); onChanged && onChanged(); }
     catch (e) { setErr(errorMessage(e, "The undo did not go through.")); }
+    finally { setBusy(false); }
+  }
+
+  async function bringBack(people) {
+    setErr(""); setBusy(true);
+    try { const r = await apiFetch("/trash/people/restore", { method: "POST", body: JSON.stringify({ ids: people.map(p => p.id) }) }); setDone({ undone: true, sentence: r.sentence }); await load(); onChanged && onChanged(); }
+    catch (e) { setErr(errorMessage(e, "They were not brought back. Nothing changed.")); }
     finally { setBusy(false); }
   }
 
@@ -135,7 +142,9 @@ export default function PostToBooks({ isReadOnly, onChanged }) {
             </div>
           </div>
         )}
-        {done && <div role="status" data-testid="post-result" style={{ fontSize: 13, color: T.ink, marginTop: 12 }}>{done.sentence}</div>}
+        {done && <div role="status" data-testid="post-result" style={{ fontSize: 13, color: T.ink, marginTop: 12 }}>{done.sentence}
+          {/* FIX-93 item 5: its person is in the Trash; the step brings them back and the gift waits to post again */}
+          {!isReadOnly && (done.inTrash || []).length > 0 && <button type="button" data-testid="post-bring-back" disabled={busy} onClick={() => bringBack(done.inTrash)} style={{ ...btn(false, busy), display: "block", marginTop: 8 }}>{done.inTrash.length === 1 ? `Bring ${done.inTrash[0].name} back` : `Bring all ${done.inTrash.length} back`}</button>}</div>}
         {err && <div role="alert" style={{ fontSize: 13, color: T.ink, marginTop: 10 }}>{err}</div>}
         {d.recent.length > 0 && (
           <div style={{ marginTop: 14 }}>

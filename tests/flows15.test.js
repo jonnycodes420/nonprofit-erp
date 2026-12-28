@@ -313,6 +313,14 @@ const mock = http.createServer((req, res) => {
   const actQ = (await PRF.realActivity((s, a) => { let i = 0; return q(s.replace(/\?/g, () => "$" + ++i), a); }, ORG)).own_stripe || {};
   ok("§6 a deleted person's gifts are in no line of the Stripe card, and one line says so", gone.gifts30 === 0 && actQ.n === 0 && actQ.removed > 0
     && !/gifts? taken/i.test((gone.proof || {}).lastWords || "") && /came through for people deleted since, and (isn't|aren't) counted here/.test((gone.proof || {}).removedWords || ""), { proof: gone.proof, flow: gone.flow, actQ });
+  // FIX-93 item 4: that line opens its list, the same gifts, and only one that came after its person was deleted asks for her.
+  const removedList = async () => (await api("GET", "/connections/own_stripe/removed-gifts", tok)).body || {};
+  const l1 = await removedList(), said = Number((/^([\d,]+)/.exec(gone.proof.removedWords) || [])[1]);
+  await q(`UPDATE donors SET deleted_at='2001-01-01' WHERE id=$1`, [d("elsbeth")]);
+  const l2 = await removedList();
+  ok("§6 the line opens its list: the same count, footing, who, when, and none of them called out", l1.count === said && (l1.rows || []).length === l1.count && l1.rows.reduce((t, r) => t + r.amountCents, 0) === l1.totalCents
+    && l1.rows.every(r => r.donorId === d("elsbeth") && r.donorName && r.date && typeof r.monthly === "boolean" && r.inTrash) && l1.late === 0 && /None of these needs you/.test(l1.sentence), l1);
+  ok("§6 the ones that arrived after their person was in the Trash are called out", l2.count === l1.count && l2.late === l1.count && l2.rows.every(r => r.late) && /arrived after/.test(l2.sentence), l2);
   await q(`UPDATE donors SET deleted_at=NULL WHERE id=$1`, [d("elsbeth")]);
   await q(`UPDATE giving_sources SET status='disconnected' WHERE id=$1`, [SRC]);
   const off6 = ((((await api("GET", "/connections", tok)).body || {}).cards || []).find(c => c.id === "own_stripe") || {}).parts || [];

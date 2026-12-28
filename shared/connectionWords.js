@@ -104,6 +104,9 @@ export function headerWords(counts) {
   return parts.join(", ") + ".";
 }
 
+// FIX-93 item 6: QuickBooks refused the sign-in. Finance's morning card, Connections and Home say this one sentence.
+export const SIGN_IN_AGAIN = "Steward couldn't read QuickBooks: it needs signing in again.";
+
 // ── ZAPIER ─────────────────────────────────────────────────────────────────
 // The truth (docs/needs-jonathan/ZAPIER.md): Steward's Zapier app is built and pushed, invite-only.
 // Zapier's app directory lists it only after three people outside Steward run live Zaps on it, so a
@@ -122,4 +125,4 @@ export const ZAPIER = {
 };
 
 export default { silentDaysOf, sinceWords, lastDayFrom, quietWords, quietReason, scrubConnected, exampleWords,
-  EXAMPLE_LABEL, BUCKETS, BUCKET_WORDS, bucketOf, headerWords, ZAPIER };
+  SIGN_IN_AGAIN, EXAMPLE_LABEL, BUCKETS, BUCKET_WORDS, bucketOf, headerWords, ZAPIER };

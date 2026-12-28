@@ -96,4 +96,13 @@ async function groupsFor(query, orgId) {
   return { fyFrom, groups, oldest: rows.length ? rows[0].date : null, undated: { n: Number(undated && undated.n) || 0, cents: Number(undated && undated.cents) || 0 } };
 }
 
-module.exports = { GROUP_KEY, groupLabel, fyFromOf, waitingGifts, groupsFor, depositGifts };
+// FIX-93 item 5: of these gifts, the ones whose person is deleted or erased. They don't come back under Waiting to post, which lists
+// live people's gifts only (waitingGifts), so the undo says so and names who to bring back.
+async function goneToTrash(query, orgId, giftIds) {
+  const P = require("./giftPerson"), { IN_TRASH } = require("./trash");
+  const rows = giftIds.length ? await query(`SELECT ${P.PERSON_ID("d", "d.id")} AS id, ${P.PERSON_NAME("d")} AS name, ${IN_TRASH("d")} AS back, COUNT(*)::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+      WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND NOT ${LIVE("d")} GROUP BY d.id ORDER BY d.name`, [orgId, giftIds]) : [];
+  return { gifts: rows.reduce((t, r) => t + r.n, 0), people: rows.filter(r => r.back).map(r => ({ id: r.id, name: r.name })) };
+}
+
+module.exports = { goneToTrash, GROUP_KEY, groupLabel, fyFromOf, waitingGifts, groupsFor, depositGifts };

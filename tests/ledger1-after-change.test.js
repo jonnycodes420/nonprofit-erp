@@ -42,6 +42,7 @@ const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { civilDay, dayOffset } = require("./clock");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
+const { settled } = require("./lib/settledAnswer");
 const { orgRows } = require("./keys/fromDb");
 const { fiscalYear, isCreditType } = require("./keys/truthKey");
 
@@ -170,7 +171,9 @@ async function main() {
   ok("§3 a person who gave in an earlier fiscal year", !!S, mk.status);
   await api("POST", `/donors/${S}/gifts`, tok, { amount: 18394, date: back(14), type: "cash" });
   await api("POST", `/donors/${S}/gifts`, tok, { amount: 500, date: back(19), type: "cash" });
-  const sy = await api("GET", "/reports/sybunt", tok);
+  // FIX-93: read once the stored report says it is current. On a slow runner the answer from between the two gifts came back, marked
+  // out of date ($18,394). A wrong answer that does not say so still comes straight back and fails here.
+  const sy = await settled(() => api("GET", "/reports/sybunt", tok));
   const row = ((sy.body && sy.body.rows) || []).find(r => r.id === S);
   // The key, by hand: the fiscal year of the last money gift before this one, and its sum.
   const kr = await orgRows(q, ORG);
@@ -189,7 +192,7 @@ async function main() {
      offRows.slice(0, 4).map(r => `${r.name}: ${r.priorYearTotal} vs ${lastFySum(r.id) / 100}`).join("; "));
   ok("§3 nobody on SYBUNT is listed at $0", syRows.every(r => C(r.priorYearTotal) !== 0), syRows.filter(r => C(r.priorYearTotal) === 0).map(r => r.name).slice(0, 5).join(", "));
   const lastFy = fiscalYear(TODAY, 7, -1);
-  const ly = (((await api("GET", "/reports/lybunt", tok)).body || {}).rows) || [];
+  const ly = (((await settled(() => api("GET", "/reports/lybunt", tok))).body || {}).rows) || [];
   const lyOff = ly.filter(r => C(r.priorYearTotal) !== hard.filter(g => g.person === r.id && String(g.date).slice(0, 10) >= lastFy.from && String(g.date).slice(0, 10) <= lastFy.to).reduce((a, g) => a + g.cents, 0));
   ok(`§3 LYBUNT's ${ly.length} rows are each last fiscal year's giving`, lyOff.length === 0, lyOff.slice(0, 3).map(r => r.name).join(", "));
 

@@ -105,7 +105,7 @@ async function answer({ orgId, q, row }, same) {
   if (same && before && before.id !== q.existing_gift_id) return gone;
   if (!before) {
     if (!same && allBack(later)) return { giftId: null };   // all of it went back while it waited: there is no second gift
-    const [typed] = same ? await ctx.query("SELECT donor_id FROM gifts WHERE id=? AND org_id=?", [q.existing_gift_id, orgId]) : [null];
+    const [typed] = same ? await ctx.query("SELECT g.donor_id FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL WHERE g.id=? AND g.org_id=?", [q.existing_gift_id, orgId])   /* FIX-93: a live person's gift */ : [null];
     if (same && !typed) return gone;
     await handlers.giftEvents({ ...row.event, answered: { date: q.occurred_at, receipt: !allBack(later), ...(same ? { giftId: q.existing_gift_id, donorId: typed.donor_id } : {}) } }, quiet);
   }

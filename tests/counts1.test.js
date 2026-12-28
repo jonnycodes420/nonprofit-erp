@@ -138,8 +138,14 @@ const DUE_NOW = c => (Number(c.today) || 0) + (Number(c.overdue) || 0);
   // first look after the save is the key's. Planted: "gifts" off peopleCounts.READS → the lapsed count from before → red.
   await person("lap", "Lorna Apsley");
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by) VALUES ($1,$2,$3,60,$4,'cash','system:test/counts1')`, [P("g_lap"), ORG, P("lap"), civilPlusDays(-800)]);
-  const c0 = (await api("GET", "/donors/counts", tok)).body, cs = await fetch(`${process.env.BASE || "http://localhost:5601"}/donors/counts`, { headers: { Authorization: `Bearer ${tok}` } });
-  const stored = cs.headers.get("x-org-summary") === "stored";
+  // FIX-93: an answer is stored as current only once no transaction from before the last change is still open, and another suite's
+  // on the same database can be (CI). So it is read until it comes from the store, which it must, and the "before" is that answer.
+  let c0 = {}, stored = false;
+  for (let i = 0; i < 60 && !stored; i++) {
+    if (i) await new Promise(z => setTimeout(z, 250));
+    const cs = await fetch(`${process.env.BASE || "http://localhost:5601"}/donors/counts`, { headers: { Authorization: `Bearer ${tok}` } });
+    stored = cs.headers.get("x-org-summary") === "stored"; c0 = await cs.json();
+  }
   const gave = await api("POST", `/donors/${P("lap")}/gifts`, tok, { amount: 45, date: civilPlusDays(0), type: "cash", payment_method: "check" });
   const c2 = (await api("GET", "/donors/counts", tok)).body;
   const first = await assertSurfacesAgree(ORG, { token: tok, soft: true, label: "the first look after a gift", only: ["people", "drift"] });

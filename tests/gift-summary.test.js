@@ -206,6 +206,18 @@ const save = (tok, id, amount, date, extra = {}) => api("POST", `/donors/${id}/g
     await agrees("§plant after the nightly fix", [P(1)]);
   }
 
+  // The kept ranks count a write as new until every transaction that was open beside it has ended (xmin), so with another suite
+  // running on the same Postgres a look re-reads people nothing changed (right, but not "kept"): main and PR 939 both went red on
+  // it on 28 Dec. Before a look whose work is counted, wait for whatever was open at that moment to end.
+  const settled = async () => {
+    const [{ x }] = await q(`SELECT pg_snapshot_xmax(pg_current_snapshot())::text AS x`);
+    for (let i = 0; i < 600; i++) {
+      if ((await q(`SELECT pg_snapshot_xmin(pg_current_snapshot()) >= $1::xid8 AS done`, [x]))[0].done) return;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    throw new Error("gift-summary: a transaction on this Postgres stayed open for a minute");
+  };
+
   // ── §room: the kept Room to give ranks (server/wealth/roomCache.js) are a fresh whole-org count, after each kind of change ──
   {
     const RC = require("../server/wealth/roomCache");
@@ -220,6 +232,7 @@ const save = (tok, id, amount, date, extra = {}) => api("POST", `/donors/${id}/g
     await person(P(10), "Room Person Ten"); await person(P(11), "Room Person Eleven"); await person(P(12), "Room Person Twelve");
     await ins("g_s6gs_r1", P(10), "Spring"); await ins("g_s6gs_r2", P(10), "Fall"); await ins("g_s6gs_r3", P(11), "Spring");
     const s0 = { ...RC.stats };
+    await settled();
     await same("worked out whole", k => k.get(P(10)) === 1 && !k.has(P(11)));
     ok("§room the first look works out the whole org", RC.stats.full === s0.full + 1, RC.stats);
     await same("nothing changed", k => k.get(P(10)) === 1);
@@ -239,6 +252,7 @@ const save = (tok, id, amount, date, extra = {}) => api("POST", `/donors/${id}/g
     await same("a score changed", k => k.get(P(12)) === 1);
     ok("§room a change to another table the rank reads works out only its people (the row's own xmin)", RC.stats.full === f0 && RC.stats.partial === p0 + 1, RC.stats);
     await q(`DELETE FROM donor_scores WHERE org_id=$1 AND donor_id=$2`, [ORG, P(12)]);
+    await settled();
     await same("a score row deleted", k => !k.has(P(12)));
     // PLANTED: the stamp skipped (the update trigger off) leaves a kept rank stale, and the compare says so
     await q(`ALTER TABLE gifts DISABLE TRIGGER trg_gift_summary_upd`);
@@ -259,6 +273,7 @@ const save = (tok, id, amount, date, extra = {}) => api("POST", `/donors/${id}/g
       const off = [...new Set([...got.keys(), ...fresh.keys()])].filter(id => got.get(id) !== fresh.get(id));
       ok(`§store ${label}: the ranks are a fresh count`, off.length === 0 && (!want || want(got)), { off, got: [...got], fresh: [...fresh] });
     };
+    await settled();
     ok("§store the worker keeps the org's ranks", (await RC.warm(ORG)) === true);
     const [row] = await q(`SELECT computed_for, people FROM room_rank_store WHERE org_id=$1`, [ORG]);
     ok("§store the stored row is for the org's today", row && row.computed_for === (await require("../server/wealth/prospect").today(ORG)) && row.people >= 1, row);
@@ -280,6 +295,7 @@ const save = (tok, id, amount, date, extra = {}) => api("POST", `/donors/${id}/g
     ok("§store a row for another day is not read: the whole org is worked out", RC.stats.stored === s0.stored && RC.stats.full === s0.full + 1, RC.stats);
     ok("§store check() reads no row for another day", (await RC.check(ORG)) === null);
     // PLANTED: a wrong rank in the stored row (P(11) said to rank 3, the facts say nothing)
+    await settled();
     await RC.warm(ORG);
     await q(`UPDATE room_rank_store SET ranks = jsonb_set(ranks, ARRAY[$2], '[3, 1]'::jsonb) WHERE org_id=$1`, [ORG, P(11)]);
     RC._forget(ORG);
@@ -290,6 +306,7 @@ const save = (tok, id, amount, date, extra = {}) => api("POST", `/donors/${id}/g
     ok("§store PLANTED RED as it must be: the stored wrong rank is read, check() and the truth check name the person",
       planted.get(P(11)) === 3 && ck2 && ck2.off.some(([id]) => id === P(11)) && taDiffs.includes(P(11)), { planted: planted.get(P(11)), ck2, ta });
     // the worker's next warm counts from its own memory or fresh, never from the row, so the wrong rank is written over
+    await settled();
     await RC.warm(ORG);
     RC._forget(ORG);
     await same("after the plant, warmed again", k => !k.has(P(11)));
