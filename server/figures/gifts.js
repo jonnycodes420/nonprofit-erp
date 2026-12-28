@@ -385,15 +385,18 @@ module.exports = [
       args: [orgId, p.from, p.to],
     }),
   },
-  // CAPTURE-1 · THE GIFT-TO-THANKED CLOCK. The rule is capture.js clockSql,
+  // CAPTURE-1, FIX-94 · HOW LONG A THANK-YOU TOOK. The rule is shared/numbers/thankLine.js,
   // the one the Acknowledgments line reads; each row's amount is its days.
   "gift-to-thanked": {
     label: "Gift to thank-you",
     measure: () => "mean",
     amountKind: "days",   // each row's amount is its days, never dollars
     params: {},
-    sentence: () => require("../money/capture").CLOCK_SENTENCE,
-    sql: (orgId) => require("../money/capture").clockSql(orgId),
+    sentence: () => `The days each gift waited for its thank-you, slowest first. ${require("../../shared/numbers/thankLine").SENTENCE} A gift thanked on a day nobody recorded is left out too.`,
+    sql: async orgId => {
+      const TL = require("../../shared/numbers/thankLine"), { query } = require("../../db");
+      return TL.DAY_ROWS(orgId, await TL.windowOf(query, orgId, await require("../../routes/crm").reportHooks.thanksSince(orgId)));
+    },
   },
   "one-gift": {
     label: "The gift",
