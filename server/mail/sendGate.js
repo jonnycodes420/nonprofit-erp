@@ -37,7 +37,7 @@ const REFUSAL = "auto_email_off";
 // The words for a blocked line when the caller did not say (`_stewardWhat`).
 const KIND_WORDS = {
   receipt: "Receipt", year_end: "Year-end statement", dunning: "Failed-payment notice",
-  recovered_thankyou: "Card-worked thank-you", recurring_change: "Recurring gift notice",
+  recovered_thankyou: "Card-worked thank-you", recurring_change: "Recurring gift notice", recurring_proposal: "Recurring gift proposal",
   card_expiring: "Card-expiring notice", sequence: "Sequence email", workflow: "Automatic email",
   campaign: "Campaign email", pledge_reminder: "Pledge reminder", milestone: "Email",
   volunteer_reminder: "Volunteer reminder", volunteer_link: "Volunteer page link",

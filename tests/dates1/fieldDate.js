@@ -34,6 +34,13 @@ module.exports = async function fieldDate({ ok, q, api, sleep, makeOrg, section,
   const live = async (tpl, donor) => (await plans(tpl, donor)).filter(p => p.status === "active");
   const lines = async donor => (await q(`SELECT note FROM interactions WHERE donor_id=$1 ORDER BY created_at`, [donor])).map(r => r.note).join(" | ");
   const threads = async donor => (await q(`SELECT COUNT(*)::int AS n FROM threads WHERE donor_id=$1 AND closed_at IS NULL`, [donor]))[0].n;
+  // A connection of this suite's own, holding a row until end(); waited(): something is now queued behind it.
+  const lock = async (sql, params) => {
+    const c = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
+    await c.connect(); await c.query("BEGIN"); await c.query(sql, params);
+    return { pid: c.processID, end: async () => { await c.query("COMMIT"); await c.end(); } };
+  };
+  const waited = async h => { for (let i = 0; i < 80; i++) { if ((await q(`SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid)) LIMIT 1`, [h.pid])).length) return true; await sleep(100); } return false; };
   const names = list => list.map(r => r.name).sort().join(", ");
   const mail0 = captured.length;
   const V = visit.key;
@@ -184,10 +191,28 @@ module.exports = async function fieldDate({ ok, q, api, sleep, makeOrg, section,
     let n = 0; for (let i = 0; i < 40 && (n = (await live(j)).length) < 5; i++) await sleep(250);
     ok("§6 (9) 50 past and 5 in the window starts 5", n === 5 && (await plans(j)).length === 5, n);
     ok("§6 (9) and sends nothing", captured.length === mail0, JSON.stringify(captured.slice(mail0)).slice(0, 200));
-    const un = await api("POST", `/imports/${id}/reverse`, tok, {});
+    // The undo is held half way, after it stopped the reminders and before its people reach the trash, and a sweep runs:
+    // PR 973's CI met this by chance (run 52312590602). The row of somebody it changed is locked, so putting their date back waits.
+    const hold = await lock(`SELECT 1 FROM donors WHERE org_id=$1 AND id='fd_here' FOR NO KEY UPDATE`, [ORG]);
+    const undoing = api("POST", `/imports/${id}/reverse`, tok, {});
+    const held = await waited(hold);
+    const before = (await live(j)).length;
+    const sw = (await sweep(tok)).body;
+    const again = (await live(j)).length;
+    await hold.end();
+    const un = await undoing;
+    ok("§6 (9) the undo was held half way, and a sweep started 4 of them again", held && sw.fired === 4 && again === before + 4, JSON.stringify({ held, before, again, sw }));
     for (let i = 0; i < 40 && (n = (await live(j)).length); i++) await sleep(250);
     const kept = await q(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND created_import_id=$2 AND deleted_at IS NULL`, [ORG, id]);
     ok("§6 (9) undone, those 5 stop, and a reminder doesn't keep a person the file made", un.status === 200 && n === 0 && kept[0].n === 0 && await threads("fd_here") === 0, JSON.stringify({ n, kept, un: un.body }).slice(0, 400));
+
+    // And a start that had read somebody just before they went to the trash.
+    await person(ORG, "fd_gone", "Gwen Gone", { [K]: add(today, 2) });
+    const bin = await lock(`UPDATE donors SET deleted_at=NOW() WHERE org_id=$1 AND id='fd_gone'`, [ORG]);
+    const sweeping = sweep(tok), late = await waited(bin);
+    await bin.end();
+    await sweeping;
+    ok("§6 (9) a start already under way doesn't land on somebody moved to the trash", late && (await live(j, "fd_gone")).length === 0, JSON.stringify({ late, live: await live(j, "fd_gone") }).slice(0, 300));
 
     // The spreadsheet door took "Site tour" for the gifts' date, and on a list of people the dates went nowhere.
     const grid = [["Name", "Email", "Site tour"], ["Sue Sheet", "sue@fdfile.test", add(today, 3)], ["Stan Sheet", "stan@fdfile.test", add(today, 60)], ["Stella Sheet", "stella@fdfile.test", "after lunch"]];

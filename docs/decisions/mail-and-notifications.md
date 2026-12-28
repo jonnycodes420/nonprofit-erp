@@ -597,6 +597,23 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   approved, so that yes covers nobody. Approve and the editor's save make it an `audience`.
 - **The editor registers with `useDirtyGuard`.** An action that saves on the way answers `true`, so it doesn't ask about what is saved.
 
+## An ask a person presses Send on (FIX-159)
+- **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.
+
+| Message | An ask? |
+|---|---|
+| Receipt, year-end statement, failed or expiring card, pledge reminder | No |
+| Thank-you | No, unless its words ask |
+| Pause, cancel, change of fund, the same or a lower amount, a new card | No |
+| Event, auction and shift emails, news, invitations | No |
+| Reconnect your monthly gift | Yes |
+| A new recurring gift proposed, or one that takes more in a year | Yes |
+
+- **Some kinds always ask** (`ALWAYS_ASKS` in `server/shared/askRule.js`), whatever their words. Do not ask, do not contact and
+  an unsubscribe each stop them, before anything is saved, with a sentence that names the person (`askRefusal`), and again
+  when one that was held is let go. When the mark is a housemate's at the same address, the sentence says "someone at".
+- An email a person writes themselves to one person is never stopped by the do not ask mark.
+
 ## Two people at one address, and Send pressed again (FIX-132)
 - **One campaign, one email per address.** An address is compared with `emailKey` (`shared/numbers/onePerson.js`), never with a
   trim of your own. The send takes its list from the count's answer (`campaignAudience`: `sharing` and `at`), so there is one
