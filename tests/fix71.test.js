@@ -129,11 +129,11 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   const ago = n => new Date(testNow() - n * 864e5).toISOString();
   await put("g_f118_old", { amount: 3100, date: ago(90).slice(0, 10), at: ago(0), by: "system:giving-source", name: "Steward" });
   await put("g_f118_ahead", { amount: 3200, date: today, at: ago(20), on: today });
-  await put("g_f118_held", { amount: 3300, date: ago(20).slice(0, 10), at: ago(20), asked: ago(20) });
+  await put("g_f118_held", { amount: 3300, date: ago(40).slice(0, 10), at: ago(20), asked: ago(20) });   // dated well before it was typed, so its line says the date at any hour
   await q(`UPDATE users SET bell_seen_at=NOW() - interval '3 days' WHERE id=$1`, [A2]);
   const held0 = (await act(bt2)).items.some(i => /3,300/.test(i.line)), yes = await api("POST", "/gifts/g_f118_held/confirm-amount", bt, {}), n4 = await act(bt2), at4 = $ => n4.items.find(i => i.line === `Ada Quillfeather gave ${$}`) || {};
   ok("§4 FIX-118: a gift dated ahead comes in on its day, a held one when its amount is confirmed, and old history not at all", yes.status === 200 && !held0 && !at4("$3,100").id
-    && at4("$3,200").fresh && /^Dated .*, counted from today · recorded by Rhea Tester$/.test(at4("$3,200").detail) && at4("$3,300").fresh && / · Rhea Tester confirmed the amount · \d/.test(at4("$3,300").detail), [yes.status, held0, at4("$3,100"), at4("$3,200"), at4("$3,300")]);
+    && at4("$3,200").fresh && /^Dated .*, counted from today · recorded by Rhea Tester$/.test(at4("$3,200").detail) && at4("$3,300").fresh && /^Dated .* · Rhea Tester confirmed the amount · \d/.test(at4("$3,300").detail), [yes.status, held0, at4("$3,100"), at4("$3,200"), at4("$3,300")]);
   // Somebody who sees only their own people: their gifts and no imports, and the number the same.
   await q(`UPDATE users SET role='staff', sees='assigned', bell_seen_at=NOW() - interval '3 days' WHERE id=$1`, [A2]);
   const none = await act(bt2); await q(`UPDATE donors SET assigned_to=$1 WHERE id=$2`, [A2, ada]); const theirs2 = await act(bt2);
