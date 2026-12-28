@@ -13,6 +13,7 @@ Recurring sits under Fundraising, in Campaigns & pages. When a donor starts a re
 2. Search for the donor by name or email.
 3. Choose the amount and the frequency, "Monthly" or "Yearly", and a fund if you want one.
 4. Click "Send to donor". The proposal shows as pending until the donor completes it. Nothing is charged until they accept.
+5. If the donor is marked do not ask for money or do not contact, or has unsubscribed, Steward doesn't send it and says why. The same goes for asking for a larger amount, and for reconnect links.
 
 ## Help a donor whose card failed
 1. Find them under "Needs recovery" or filter the roster by "Past due".

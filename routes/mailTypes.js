@@ -285,24 +285,31 @@ async function sendHeld(req, heldId, donorId) {
   // FIX-125: a campaign, journey or sequence email that waited is decided again now, by the send's own decision. What the
   // person pressing Send overrides is the switch it waited on, never the donor's own marks: they
   // unsubscribed since, or they are marked do not ask for money and the email asks.
-  if (b.kind === "campaign" || b.kind === "sequence") {   // sequence: a journey step too. Receipts, reminders and card notes are never decided by a mark
-    let again, names;
-    try {
-      const HELD = require("../server/outreach/heldAsks"), asks = await HELD.heldAsks(query, orgId, payload);
-      names = await HELD.heldNamesTheDead(query, orgId, payload);   // FIX-132: it was written to a couple, and one has died since
-      again = await require("../server/boot/share").ctx.donorMailDecision(b.kind, to, orgId, { donorId: b.donor_id, asks });
-    } catch (e) { await giveBack(); throw e; }   // it could not be decided, so it waits
-    if (HELD_AGAIN[again.reason]) {
-      await giveBack();
-      return { status: 409, body: { error: again.reason, sentence: `${HELD_AGAIN[again.reason]} Nothing was sent.` } };
+  const HELD = require("../server/outreach/heldAsks"), GIFT = require("../server/shared/heldGiftAsk");
+  let forId = b.donor_id;
+  try {
+    // FIX-159: decided by the person, not only the address on the email (server/shared/heldGiftAsk.js). A reconnect note or a
+    // proposed gift asks, whatever its words. A campaign, journey or sequence email asks when it says so.
+    const gift = await GIFT.heldGift(query, orgId, b.kind, payload);
+    let said = null;
+    if (gift.asks) said = await GIFT.heldGiftRefusal(query, orgId, { donorId: b.donor_id, kind: b.kind, to });
+    else if (b.kind === "campaign" || b.kind === "sequence") {   // sequence: a journey step too. Receipts, reminders and card notes are never decided by a mark
+      const asks = await HELD.heldAsks(query, orgId, payload), { donorMailDecision } = require("../server/boot/share").ctx;
+      said = await GIFT.heldMailRefusal(query, orgId, { donorId: b.donor_id, to, asks, decide: async (email, donorId) => {
+        const again = await donorMailDecision(b.kind, email, orgId, { donorId, asks });
+        return HELD_AGAIN[again.reason] ? { reason: again.reason } : null; } });
+      const names = said.reason ? null : await HELD.heldNamesTheDead(query, orgId, payload);   // FIX-132: it was written to a couple, and one has died since
+      if (names) said = { reason: "greets_deceased", sentence: names };
     }
-    if (names) { await giveBack(); return { status: 409, body: { error: "greets_deceased", sentence: names } }; }
-  }
+    if (gift.ended && !(said && said.reason)) said = { reason: "link_ended", sentence: GIFT.ENDED };
+    if (said && said.reason) { await giveBack(); return { status: 409, body: { error: said.reason, sentence: said.sentence || `${HELD_AGAIN[said.reason]} Nothing was sent.` } }; }
+    if (said) forId = said.person.id;   // merged since: the email and its timeline line are the living record's
+  } catch (e) { await giveBack(); throw e; }   // it could not be decided, so it waits
   let out;
   try {
     const confirm = await SEND_GATE.recordStaffConfirm({ orgId, to, what: b.what, by: who });
     out = await resend.emails.send({ ...payload, _stewardOrgId: orgId, _stewardKind: b.kind || "supporter",
-      _stewardDonorId: b.donor_id, _stewardConfirm: confirm });
+      _stewardDonorId: forId, _stewardConfirm: confirm });
   } catch (e) { out = { error: { message: e.message } }; }
   if (out && out.error) {
     await giveBack();
@@ -310,14 +317,14 @@ async function sendHeld(req, heldId, donorId) {
     return { status: off ? 409 : 502, body: { error: off ? "donor_mail_off" : "send_failed",
       sentence: off ? "Email is off for your organization, so nothing was sent." : require("../server/core/whyNotSent").notSentSentence("The message", { error: out.error }) } };
   }
-  if (b.donor_id) {
+  if (forId) {
     const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
     await run(`INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata) VALUES (?,?,?,?,?,?,?,?,?)`,
-      [newId("i"), orgId, b.donor_id, "email", `Email: ${b.subject || b.what} (sent by hand; it was held)`, today, who.id, who.name,
+      [newId("i"), orgId, forId, "email", `Email: ${b.subject || b.what} (sent by hand; it was held)`, today, who.id, who.name,
        JSON.stringify({ via: "held_send", heldId: b.id })]).catch(() => {});
   }
   req.audit.action("sent a held email");
-  if (b.donor_id) req.audit.entity("donor", b.donor_id);
+  if (forId) req.audit.entity("donor", forId);
   return { status: 200, body: { sent: true, sentBy: who.name } };
 }
 

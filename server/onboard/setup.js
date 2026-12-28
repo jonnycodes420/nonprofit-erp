@@ -642,11 +642,12 @@ async function execute(orgId, runId, call) {
       await saveSteps(orgId, runId, r.steps);
     }
     const readout = await finishReadout(orgId, r, ctx.call, ctx.today);
-    await run(`UPDATE setup_runs SET status='done', completed_at=NOW(), readout=?, updated_at=NOW() WHERE id=? AND org_id=?`, [JSON.stringify(readout), runId, orgId]);
     await run(`UPDATE orgs SET setup_completed_at=NOW() WHERE id=?`, [orgId]);
     await run(`UPDATE agent_runs SET status='done', finished_at=NOW(), read_summary=?, actions=? WHERE id=? AND org_id=?`,
       [readout.headline, JSON.stringify(readout.did.map(d => d.sentence)), r.agent_run_id, orgId]).catch(() => {});
     await run(`UPDATE agent_instructions SET status='done', updated_at=NOW() WHERE id=? AND org_id=?`, [r.instruction_id, orgId]).catch(() => {});
+    // Last: whoever sees "done" finds the organization's finish time stored too.
+    await run(`UPDATE setup_runs SET status='done', completed_at=NOW(), readout=?, updated_at=NOW() WHERE id=? AND org_id=?`, [JSON.stringify(readout), runId, orgId]);
   } finally { RUNNING.delete(runId); }
 }
 

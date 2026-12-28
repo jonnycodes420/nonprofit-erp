@@ -26,6 +26,12 @@ const SET = "SELECT set_config('steward.actor', $1, true), set_config('steward.a
 const lit = v => "'" + String(v).replace(/'/g, "''") + "'";
 async function onceAs(who, text, params) {
   const client = await LIMITS.checkout(pool);
+  try { return await oneAs(client, who, text, params); } finally { LIMITS.release(client); }
+}
+// FIX-149: the same on a connection the job keeps with no transaction open (withPinnedClient), where a LOCAL setting would
+// be gone before the statement ran. One turn: nothing else runs between BEGIN and COMMIT.
+const onPinnedAs = (pinned, who, text, params) => pinned.turn(client => oneAs(client, who, text, params));
+async function oneAs(client, who, text, params) {
   try {
     await client.query(`BEGIN; SELECT set_config('steward.actor', ${lit(who.id)}, true), set_config('steward.actor_name', ${lit(who.name)}, true)`);
     const r = await client.query(text, params);
@@ -34,7 +40,6 @@ async function onceAs(who, text, params) {
     if (t) require("../jobs/jobTick").noteOrgs(t.split(",").filter(Boolean));
     return r;
   } catch (e) { await client.query("ROLLBACK").catch(() => {}); throw LIMITS.translate(e); }
-  finally { LIMITS.release(client); }
 }
 // Inside a transaction the job already holds: set for the rest of it (it is the job's own).
 async function stampTx(tx, who) { await tx.query(SET, [who.id, who.name]); }
@@ -48,4 +53,4 @@ async function noteTouched(client) {
 // After a statement in a job's own transaction (stampTx paths).
 async function afterTx(tx) { await noteTouched(tx); }
 
-module.exports = { actorFor, onceAs, stampTx, afterTx, TOUCHES_TASKS };
+module.exports = { actorFor, onceAs, onPinnedAs, stampTx, afterTx, TOUCHES_TASKS };

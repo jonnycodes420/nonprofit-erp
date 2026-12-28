@@ -49,20 +49,20 @@ function verifyRecoveryToken(token) {
 // which amounts their form offers. It is handed back through ctx
 // (`signReconnectToken` / `verifyReconnectToken`) so there is still one copy.
 
-// UNSUPPRESSIBLE donor notification for STAFF-side subscription changes.
+// UNSUPPRESSIBLE (except `ask`, a new gift or a larger one: FIX-159) donor notification for STAFF-side subscription changes.
 // The standing rule (BUILD-57): every staff action on a donor's recurring
 // gift notifies the donor, and NO role, setting, or flag can turn that off —
 // not recurring_dunning_enabled, not the suppression list, not notification
 // prefs. It is a transactional service message about the donor's own money,
 // not marketing (hence no unsubscribe footer, same rule as receipts). Tested
-// by tests/recurring-surface.test.js with every suppression lever thrown.
-async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUrl = null, actionLabel = null, told = {} } = {}) {   // FIX-90 item 2: `told` carries why it did not go
+// by tests/fix125-no-ask.test.js §9.
+async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUrl = null, actionLabel = null, told = {}, ask = false } = {}) {   // FIX-90 item 2: `told` carries why it did not go. FIX-159: `ask`, a proposal for more money, which every mark stops
   if (!process.env.RESEND_API_KEY) return true;
   if (!donor?.email) return true;
   // W-4: TRANSACTIONAL via the one policy — the suppression list, prefs, and
   // do_not_contact never block it (the unsuppressible rule, unchanged); only
   // the policy's hard block (deceased) refuses.
-  const decision = await donorMailDecision("recurring_change", donor.email, org.id, { donorId: donor.id });
+  const decision = await donorMailDecision(ask ? "recurring_proposal" : "recurring_change", donor.email, org.id, { donorId: donor.id, asks: ask });
   if (!decision.send) { console.log(`[recurring] donor notification refused (${decision.reason})`); told.reason = decision.reason; return false; }
   const orgName = await donorFacingOrgName(org.id, org.name);
   const psRows = await query("SELECT enabled FROM portal_settings WHERE org_id=?", [org.id]).catch(() => []);
@@ -78,7 +78,7 @@ async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUr
     const { error: sendErr } = await resend.emails.send({
       ...(await donorSendOpts(org.id, donor.email, "campaign")), // BUILD-88c C.1
       to: donor.email, subject: `${subject} · ${orgName}`, html,
-      _stewardKind: "recurring_change", _stewardWhat: "Recurring gift notice",   // SEND-GATE-2: its own switch
+      _stewardKind: ask ? "recurring_proposal" : "recurring_change", _stewardWhat: ask ? "Recurring gift proposal" : "Recurring gift notice",   // SEND-GATE-2: its own switch
     });
     if (sendErr) { console.error("[recurring] donor notification error:", sendErr.message); told.error = sendErr; return false; }
     return true;
@@ -102,6 +102,8 @@ async function expireStaleProposals(orgId) {
       WHERE status='pending' AND expires_at < NOW()${orgId ? " AND org_id=?" : ""}`, args
   ).catch(() => {});
 }
+const { askRefusal, proposalAsks } = require("../shared/askRule");   // FIX-159: when a proposal asks, and who it can't go to
+const planOf = s => s && { cents: storedCentsOr0(s.amount), interval: s.interval, status: s.status };
 const PROPOSAL_KIND_LABELS = {
   create: "start a recurring gift",
   amount: "change your recurring gift amount",
@@ -614,8 +616,9 @@ app.post("/recurring/unlinked/send-reconnect", requireAuth, requireAdmin, checkW
   }
   const [d] = (await query(RECON.WHO, [orgId, ids])).filter(x => x.email);
   const { org, dfName } = await RECON.orgOf(orgId);
-  const sent = d && await RECON.sendOne(req, org, dfName, d) ? 1 : 0;
-  res.json({ sent, requested: d ? 1 : 0 });
+  const r = d ? await RECON.sendOne(req, org, dfName, d) : { ok: false };
+  if (r.refused) return res.status(409).json({ error: "mail_refused", reason: r.refused.reason, message: r.refused.sentence });   // FIX-159
+  res.json({ sent: r.ok ? 1 : 0, requested: d ? 1 : 0 });
 }));
 
 // ── Staff-direct actions: pause · resume · cancel · fund designation ───────
@@ -776,6 +779,11 @@ app.post("/recurring/proposals", requireAuth, checkWriteAccess, wrap(async (req,
     proposedFundId = req.body.fundId;
   }
 
+  // FIX-159: a new gift, or one that takes more in a year, is an ask. Refused before anything is saved.
+  const ask = proposalAsks({ kind, cents: proposedAmount == null ? null : toCents(proposedAmount), interval: proposedInterval, plan: planOf(sub) });
+  const refused = ask && await askRefusal(query, orgId, "recurring_proposal", donor);
+  if (refused) return res.status(409).json({ error: "mail_refused", reason: refused.reason, message: refused.sentence });
+
   // One pending proposal per (donor, kind, subscription) at a time — a second
   // identical ask supersedes the first (its token dies with it).
   await run(
@@ -804,7 +812,7 @@ app.post("/recurring/proposals", requireAuth, checkWriteAccess, wrap(async (req,
   // the org here too doubled it ("A request from X — X").
   const proposalDelivered = await sendRecurringDonorEmail(org, donor, "A request about your recurring gift",
     `${actorName} at ${orgName} has proposed ${detail}. Nothing changes unless you complete it, the link below expires in ${PROPOSAL_EXPIRY_DAYS} days.`,
-    { actionUrl: url, actionLabel: "Review and complete" });
+    { actionUrl: url, actionLabel: "Review and complete", ask });
   // W-4 log honesty: the timeline note claims a send only when one happened.
   await noteRecurringAction(orgId, donorId,
     proposalDelivered
@@ -824,13 +832,21 @@ app.post("/recurring/proposals/:id/resend", requireAuth, wrap(async (req, res) =
   const orgId = req.user.orgId;
   await expireStaleProposals(orgId);
   const rows = await query(
-    `SELECT p.*, d.name AS donor_name, d.email AS donor_email
+    `SELECT p.*, d.name AS donor_name, d.email AS donor_email, d.deleted_at AS donor_deleted_at,
+            rs.amount AS sub_amount, rs.interval AS sub_interval, rs.status AS sub_status
        FROM recurring_proposals p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id
-      WHERE p.id=? AND p.org_id=?`, [req.params.id, orgId]);
+       LEFT JOIN recurring_subscriptions rs ON rs.id=p.subscription_id AND rs.org_id=p.org_id
+      WHERE p.id=? AND p.org_id=? AND d.erased_at IS NULL`, [req.params.id, orgId]);
   if (!rows.length) return res.status(404).json({ error: "not_found" });
   const p = rows[0];
   if (p.status !== "pending") return res.status(409).json({ error: "not_pending" });
   if (p.resend_count >= 1) return res.status(409).json({ error: "already_resent", message: "A proposal can be resent once. Create a fresh proposal instead." });
+  // FIX-159: asked again now, because the mark can arrive after the first one went. Nobody's marks are read in the Trash.
+  if (p.donor_deleted_at) return res.status(409).json({ error: "in_trash", message: `${p.donor_name || "This person"} is in the Trash, so Steward didn't send this.` });
+  const ask = proposalAsks({ kind: p.kind, cents: p.proposed_amount == null ? null : toCents(p.proposed_amount), interval: p.proposed_interval,
+    plan: p.sub_status ? planOf({ amount: p.sub_amount, interval: p.sub_interval, status: p.sub_status }) : null });
+  const refused = ask && await askRefusal(query, orgId, "recurring_proposal", { id: p.donor_id, name: p.donor_name, email: p.donor_email });
+  if (refused) return res.status(409).json({ error: "mail_refused", reason: refused.reason, message: refused.sentence });
   const { token, hash } = mintProposalToken();
   const expiresAt = new Date(Date.now() + PROPOSAL_EXPIRY_DAYS * 86400000);
   await run(
@@ -839,10 +855,10 @@ app.post("/recurring/proposals/:id/resend", requireAuth, wrap(async (req, res) =
   const org = await staffRecurringOrg(orgId);
   const url = `${publicAppUrl()}/recurring/proposal?token=${token}`;
   const told = {};
-  const delivered = await sendRecurringDonorEmail(org, { email: p.donor_email, name: p.donor_name },
+  const delivered = await sendRecurringDonorEmail(org, { id: p.donor_id, email: p.donor_email, name: p.donor_name },
     `A reminder from ${displayNameCase(org.name)}`,
     `A reminder about the proposed change to your recurring giving (${PROPOSAL_KIND_LABELS[p.kind]}). Nothing changes unless you complete it, the link below expires in ${PROPOSAL_EXPIRY_DAYS} days.`,
-    { actionUrl: url, actionLabel: "Review and complete", told });
+    { actionUrl: url, actionLabel: "Review and complete", told, ask });
   // FIX-15 Part 3: a resend the provider refused does not spend the one
   // allowed resend, and the screen is told it did not go.
   if (!delivered) {

@@ -390,7 +390,7 @@ const probeRuns = async (key) => (await q(`SELECT detail FROM tick_log WHERE nam
   const r11 = await row(j11);
   ok("§11 on what would have been its last try, it is not dead and the try is not counted", r11.status === "waiting" && r11.attempts === 4, r11);
   ok("§11 with the pooler's words as its last error", /EMAXCONNSESSION/.test(r11.last_error || ""), r11.last_error);
-  ok("§11 and the worker said so", /found the database pool full \(try 5, not counted\)/.test(w11.log()), w11.log().slice(-600));
+  ok("§11 and the worker said so", !!await waitFor(async () => /found the database pool full \(try 5, not counted\)/.test(w11.log())), w11.log().slice(-600));
   const [hb11] = await q(`SELECT pool FROM process_heartbeats WHERE role = 'worker' AND stopped_at IS NULL ORDER BY started_at DESC LIMIT 1`);
   ok("§11 the worker's heartbeat carries its pool budget", hb11 && hb11.pool && hb11.pool.max >= 2 && hb11.pool.setMax >= 1, hb11);
   w11.child.kill("SIGTERM"); await exitWithin(w11, 15000);

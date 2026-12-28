@@ -253,6 +253,7 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
 - The rule: **2 × web + worker ≤ pooler size** (today 2 × 13 + 6 = 32 of 40). `npm run status`'s `db pool` line checks it.
 - With more than one web replica the rule is **replicas × web × 2 + worker ≤ the smaller of the pooler size and Postgres's `max_connections`** (SCALE-4, `server/perf/connectionBudget.js`); two replicas at today's pool are 58, so the Capacity card does not advise one until `docs/needs-jonathan/SCALE-4.md` is done.
 - Background work holds one connection where it can: a whole-org pass runs on `withPinnedClient` (`server/db/query.js`), as the nightly number check does (SCALE-4).
+- **A background job holds one connection and asks for at most one more, and the worker runs one job fewer than it has connections** (FIX-149), whatever `WORKER_CONCURRENCY` says. So one connection is always free or in use by work that needs no other, and something always finishes. Two held while a third is asked for froze all background work until a restart. How: `docs/decisions/architecture.md`; the number it really runs is `/health` → `worker.pool.jobs`.
 - LOAD-1: a process may also open one connection to cancel an abandoned read (`requestLimits.cancelPool`), only while it cancels, closed after 10 s idle. Keep one spare per process under the pooler for it.
 
 ## Request limits (LOAD-1)
