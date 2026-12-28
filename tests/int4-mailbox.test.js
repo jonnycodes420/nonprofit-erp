@@ -40,8 +40,8 @@
 // the sender; store the token unsealed. Proven able to fail: removing the
 // never-log check turns §2 red, and logging before the match turns §1 red.
 // §9 (each planted, see the PR): make ON_TEAM in server/core/mailboxDoors.js
-// always true; take the check out of routes/jobs.js or routes/push.js; take
-// stillOpen out of the read.
+// always true; take the check out of routes/jobs.js or routes/push.js; take any
+// one still() out of server/boot/helpers-7.js; make leftWhile always false.
 //
 // NO PROVIDER IS CONTACTED. §1 to §8 run against the pure decision and the
 // routes. §9 does read a mailbox: a stand-in on CALENDAR_MOCK_PORT.
@@ -264,18 +264,28 @@ const countLike = async (orgId, needle) => {
     opened && (opened.error || opened.buffer && opened.buffer.subarray(0, 12).toString()));
 
   // ── §9 · FIX-186: A MAILBOX IS READ ONLY WHILE ITS OWNER IS ON THE TEAM ──
-  const PROVIDER = { mail: [], meetings: [], inbox: [], hold: null, asked: 0 };
+  const PROVIDER = { mail: [], meetings: [], inbox: [], hold: null, asked: 0, slow: 0, pages: false, writes: [], calls: [] };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const provider = http.createServer(async (rq, rs) => {
     const p = new URL(rq.url, "http://x").pathname;
     PROVIDER.asked++;
+    // Which reader is calling is in its token, so three long reads can run side by side.
+    const who = String(rq.headers.authorization || "").replace("Bearer tok_", "");
+    PROVIDER.calls.push({ who, at: performance.now() });
     const send = (code, body) => { rs.writeHead(code, { "Content-Type": "application/json" }); rs.end(JSON.stringify(body)); };
+    if (PROVIDER.slow) await sleep(PROVIDER.slow);
+    if (rq.method === "POST" && p === "/calendar/v3/calendars/primary/events") {
+      let body = ""; for await (const c of rq) body += c;
+      PROVIDER.writes.push(JSON.parse(body).summary);
+      return send(200, { id: `made_${PROVIDER.writes.length}` });
+    }
     if (p === "/gmail/v1/users/me/messages") return send(200, { messages: PROVIDER.mail.map(m => ({ id: m.id })) });
     if (p.startsWith("/gmail/v1/users/me/messages/")) {
       if (PROVIDER.hold) await PROVIDER.hold;
       return send(200, PROVIDER.mail.find(m => m.id === p.split("/").pop()) || {});
     }
-    if (p === "/calendar/v3/calendars/primary/events") return send(200, { items: PROVIDER.meetings });
+    if (p === "/calendar/v3/calendars/primary/events") return send(200, { kind: "calendar#events", items: PROVIDER.meetings,
+      ...(PROVIDER.pages ? { nextPageToken: "more" } : {}) });
     if (p === "/v1.0/me/messages") return send(200, { value: PROVIDER.inbox });
     if (p === "/v1.0/me/mailFolders/sentitems/messages" || p === "/v1.0/me/calendarView") return send(200, { value: [] });
     send(404, {});
@@ -292,11 +302,11 @@ const countLike = async (orgId, needle) => {
     await q(`INSERT INTO org_memberships (id,user_id,org_id,role,created_by) VALUES ($1,$2,$3,'staff','system:test')`, [`mem_${id}`, id, org]);
   await q(`INSERT INTO donors (id,org_id,name,email,stage,total_giving,created_by,created_by_name)
            VALUES ('d_b_marion',$1,'Marion Reed','marion@example.com','active',500,'system:test','test')`, [B]);
-  const connect = async (id, org, user, prov) => {
+  const connect = async (id, org, user, prov, token = "int4") => {
     await q(`DELETE FROM mailbox_connections WHERE id=$1 OR (user_id=$2 AND provider=$3)`, [id, user, prov]);
     await q(`INSERT INTO mailbox_connections (id,org_id,user_id,provider,address,status,credentials_sealed,token_expires_at,calendar_granted,created_by,created_by_name)
              VALUES ($1,$2,$3,$4,$5,'active',$6,NOW() + INTERVAL '1 day',true,'system:test','test')`,
-      [id, org, user, prov, `${user}@int4.local`, sealBag({ accessToken: "tok_int4", refreshToken: "ref_int4", scope: null }, { aad: org })]);
+      [id, org, user, prov, `${user}@int4.local`, sealBag({ accessToken: `tok_${token}`, refreshToken: "ref_int4", scope: null }, { aad: org })]);
   };
   const box = async id => (await q(`SELECT status, credentials_sealed, token_expires_at FROM mailbox_connections WHERE id=$1`, [id]))[0] || {};
   const closed = c => c.status === "disconnected" && c.credentials_sealed === null && c.token_expires_at === null;
@@ -411,6 +421,76 @@ const countLike = async (orgId, needle) => {
   release(); PROVIDER.hold = null;
   await jobDone(running);
   ok("§9 a read that was running when Raj was removed files nothing", PROVIDER.asked > at && (await filed("int4_midway")) === 0, await filed("int4_midway"));
+
+  // Work already under way when its owner is removed stops there, whatever it was doing, and stopping isn't a failure.
+  const joins = (...ids) => Promise.all(ids.map(id => q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,$1,'staff')`, [id, A, `${id}@int4.local`, PW])));
+  const until = async f => { for (let i = 0; i < 1000; i++) { if (await f()) return true; await sleep(10); } return false; };
+  const quiet = async user => {
+    const [c] = await q(`SELECT status, credentials_sealed, last_error, calendar_error, retry_after FROM mailbox_connections WHERE user_id=$1`, [user]);
+    const runs = await q(`SELECT kind, ok, error, finished_at FROM mailbox_sync_runs WHERE user_id=$1`, [user]);
+    const fine = c.status === "disconnected" && !c.credentials_sealed && !c.last_error && !c.calendar_error && !c.retry_after
+      && runs.length > 0 && runs.every(x => x.finished_at && x.ok !== false && !x.error);
+    return { fine, why: JSON.stringify([c, runs]).slice(0, 300) };
+  };
+  const stopsQuietly = async (what, user) => { const s = await quiet(user); ok(`§9 …and ${what} leaves no error and no failed run`, s.fine, s.why); };
+
+  // A calendar being stored. The last meeting is already on file from an earlier read: stopping short must not look like it left her calendar.
+  await joins("u_int4_ana", "u_int4_ben", "u_int4_gil", "u_int4_oli", "u_int4_cal");
+  PROVIDER.mail = [];
+  PROVIDER.meetings = Array.from({ length: 150 }, (_, i) => ({ id: `int4_m${i}`, status: "confirmed", summary: `Visit ${i}`, start: { dateTime: start }, end: { dateTime: end }, attendees: [{ email: "marion@example.com" }] }));
+  await q(`INSERT INTO calendar_events (id,org_id,owner_user_id,provider,provider_event_id,title,starts_at,ends_at,person_ids,created_by,created_by_name)
+           VALUES ('cal_int4_last',$1,'u_int4_ana','google','int4_m149','Visit 149',$2,$3,ARRAY['d_a_marion'],'system:test','test')`, [A, start, end]);
+  await connect("mbx_ana", A, "u_int4_ana", "google");
+  const storing = await startJob("mailboxSync", A, "mbx_ana");
+  await until(async () => (await meetings("u_int4_ana")) >= 4);
+  await api("DELETE", "/users/u_int4_ana", dana);
+  const storedThen = await meetings("u_int4_ana");
+  await jobDone(storing);
+  const storedEnd = await meetings("u_int4_ana");
+  ok("§9 a calendar being stored when Ana was removed stops there", storedThen < 150 && storedEnd <= storedThen + 1, `${storedThen} then, ${storedEnd} in the end`);
+  ok("§9 …and no meeting it hadn't reached is deleted", (await q(`SELECT 1 FROM calendar_events WHERE id='cal_int4_last'`)).length === 1);
+  await stopsQuietly("the stopped calendar read", "u_int4_ana");
+
+  // Steward's own dates, being written onto somebody's calendar.
+  PROVIDER.meetings = [];
+  for (let i = 0; i < 15; i++) await q(`INSERT INTO tasks (id,org_id,title,donor_id,assigned_to,assigned_to_name,due,done,created_by,created_by_name)
+    VALUES ($1,$2,$3,'d_a_marion','u_int4_ben','u_int4_ben',$4,0,'system:test','test')`, [`t_int4_${i}`, A, `Call ${i}`, new Date(testNow() + (i + 1) * 864e5).toISOString().slice(0, 10)]);
+  await connect("mbx_ben", A, "u_int4_ben", "google");
+  await q(`UPDATE mailbox_connections SET push_dates=true WHERE id='mbx_ben'`);
+  PROVIDER.slow = 100;
+  const dating = await startJob("mailboxSync", A, "mbx_ben");
+  await until(() => PROVIDER.writes.length >= 2);
+  await api("DELETE", "/users/u_int4_ben", dana);
+  const datesThen = PROVIDER.writes.length;
+  await jobDone(dating);
+  ok("§9 Steward's dates stop going onto Ben's calendar when he is removed", datesThen >= 2 && PROVIDER.writes.length <= datesThen + 1, `${datesThen} then, ${PROVIDER.writes.length} in the end`);
+  await stopsQuietly("the stopped calendar write", "u_int4_ben");
+
+  // Three long reads at once, each with many seconds of asking still to go: Gmail's messages, Outlook's searches, a calendar's pages.
+  await q(`INSERT INTO donors (id,org_id,name,email,stage,created_by,created_by_name)
+           SELECT 'd_int4_many_'||i, $1, 'Person '||i, 'person'||i||'@example.com', 'active', 'system:test', 'test' FROM generate_series(1,600) i`, [A]);
+  PROVIDER.mail = Array.from({ length: 200 }, (_, i) => ({ id: `int4_long${i}`, threadId: `t${i}`, internalDate: String(testNow() - 6e4), labelIds: [], snippet: "x",
+    payload: { headers: [{ name: "From", value: "marion@example.com" }, { name: "To", value: "team@int4.local" }, { name: "Subject", value: "x" }], mimeType: "text/plain", body: { data: "" } } }));
+  PROVIDER.inbox = []; PROVIDER.pages = true; PROVIDER.slow = 400;
+  await connect("mbx_gil", A, "u_int4_gil", "google", "gil");
+  await connect("mbx_oli", A, "u_int4_oli", "microsoft", "oli");
+  await connect("mbx_cal", A, "u_int4_cal", "google", "cal");
+  const calls = who => PROVIDER.calls.filter(c => c.who === who);
+  const long = await Promise.all([startJob("mailboxSync", A, "mbx_gil"), startJob("mailboxSync", A, "mbx_oli")]);
+  // Straight to the calendar, as an instant notice does.
+  await notice("mbx_cal", "u_int4_cal");
+  await until(() => calls("gil").length >= 12 && calls("oli").length >= 6 && calls("cal").length >= 3);
+  const removedAt = {};
+  await Promise.all(["gil", "oli", "cal"].map(async who => { await api("DELETE", `/users/u_int4_${who}`, dana); removedAt[who] = performance.now(); }));
+  await Promise.all(long.map(jobDone));
+  await until(async () => (await quiet("u_int4_cal")).fine);
+  await sleep(1000);
+  for (const [who, what] of [["gil", "a long Gmail read"], ["oli", "a long Outlook read"], ["cal", "a long calendar read"]]) {
+    const late = calls(who).filter(c => c.at > removedAt[who] + 2500).length;
+    ok(`§9 ${what} stops asking within moments of the removal`, calls(who).length > 0 && late === 0, `${late} calls more than 2.5 s later`);
+    await stopsQuietly(what, `u_int4_${who}`);
+  }
+  PROVIDER.slow = 0; PROVIDER.pages = false;
 
   // Paused, or refused by the provider, is no way to be left behind: the sweep closes those too, and nobody else's.
   await connect("mbx_kim", A, KIM, "google");

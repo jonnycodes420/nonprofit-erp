@@ -430,8 +430,10 @@ the morning email unless the person turned on its own reminder, so no step goes 
   test (`ON_TEAM`: an account not removed, at home in that organization or a member of it) and is what every caller asks;
   `server/mail/mailboxAccess.js` does every closing and registers itself there.
   Removing somebody closes theirs at once; every background read asks first and closes instead when the owner has gone;
-  the five-minute fan-out closes paused and refused ones too. A new background read of a mailbox calls `closeLeft` before
-  it reads and `stillOpen` before it files, and a refreshed token is saved through `keepToken`. An admin still can't see,
+  the five-minute fan-out closes paused and refused ones too. New background work on a mailbox calls `closeLeft` before
+  it starts, then `watch`: `still()` before each request to the provider, `still(true)` before each thing it files or
+  writes on their calendar. It throws, so nothing after it runs, and `leftWhile` keeps that from being recorded as a
+  failed read. A refreshed token is saved through `keepToken`. An admin still can't see,
   pause or disconnect a colleague's mailbox.
 - **A Gmail read asks as many addresses per search as Gmail runs (SCALE-2).** `mailboxFetch.js`: one `{}` group
   per search up to `GMAIL_QUERY_MAX` encoded characters (6,000); a search Gmail refuses as too long (400, 413,

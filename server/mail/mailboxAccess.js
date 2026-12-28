@@ -58,6 +58,20 @@ async function closeRemoved(deps, { userId, orgId }) {
 const stillOpen = async ({ query }, id) =>
   (await query(`SELECT 1 FROM mailbox_connections m WHERE m.id=? AND m.status <> 'disconnected' AND ${ON_TEAM}`, [id])).length > 0;
 
+// The same question for work that takes a while: call it before each request to the provider, and with `true` before
+// each thing written, here or on their calendar. It asks the database at most once a second unless told `true`, and
+// once the answer has been no it is always no. A no throws, so a loop stops where it is and nothing after it runs;
+// `reason` is what the readers' own error handling lets through.
+const watch = (deps, id) => {
+  let last = -Infinity, left = false;
+  return async (now = false) => {
+    if (!left && (now || performance.now() - last >= 1000)) { last = performance.now(); left = !(await stillOpen(deps, id)); }
+    if (left) throw Object.assign(new Error("the mailbox was disconnected"), { reason: "not_connected" });
+  };
+};
+// Work that stopped because its owner left hasn't failed, however it noticed (a refresh refused at that moment included).
+const leftWhile = async (deps, id, e) => (e && e.reason === "not_connected") || !(await stillOpen(deps, id).catch(() => true));
+
 // A refreshed token is kept only on a connection that is still open, so a refresh that was in flight when it
 // closed never puts a token back. False means it closed, and the token must not be used.
 const keepToken = async ({ query }, id, sealed, expiresAt) =>
@@ -66,6 +80,6 @@ const keepToken = async ({ query }, id, sealed, expiresAt) =>
 const markRefused = ({ query }, id, sentence) =>
   query(`UPDATE mailbox_connections SET status='error', last_error=?, last_error_at=NOW() WHERE id=? AND status <> 'disconnected' RETURNING id`, [sentence, id]);
 
-const access = { closeOwn, closeLeft, closeRemoved, stillOpen, keepToken, markRefused };
+const access = { closeOwn, closeLeft, closeRemoved, stillOpen, watch, leftWhile, keepToken, markRefused };
 DOORS.register(access);
 module.exports = access;

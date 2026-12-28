@@ -8,6 +8,8 @@
 //   closeOwn({ query }, { orgId, userId, provider })       somebody disconnects their own
 //   closeLeft({ query }, { userId, connectionId, orgId })  close what belongs to anybody who has left
 //   stillOpen({ query }, id)                               asked in the middle of a read, before anything is filed
+//   watch({ query }, id)                                   the same question for work that takes a while: it throws once the answer is no
+//   leftWhile({ query }, id, e)                            did this work stop because its owner left, and not because something failed?
 //   keepToken / markRefused({ query }, id, ...)            a refresh writes only to a connection that is still open
 //
 // If the closing file can't load, these throw, so a read stops rather than going ahead unasked.
@@ -27,5 +29,5 @@ const nameOf = async (query, userId) => ((await query("SELECT name FROM users WH
 module.exports = {
   register, ON_TEAM, nameOf,
   closeRemoved: ask("closeRemoved"), closeOwn: ask("closeOwn"), closeLeft: ask("closeLeft"),
-  stillOpen: ask("stillOpen"), keepToken: ask("keepToken"), markRefused: ask("markRefused"),
+  stillOpen: ask("stillOpen"), watch: ask("watch"), leftWhile: ask("leftWhile"), keepToken: ask("keepToken"), markRefused: ask("markRefused"),
 };
