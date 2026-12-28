@@ -548,6 +548,7 @@
       "client/src/lib/budgetWords.js",
       "client/src/lib/financeMatch.js",
       "client/src/lib/feeBox.js",
+      "client/src/lib/onlyChanged.js",
       "client/src/lib/pagePublish.js",
       "client/src/lib/planNames.js",
       "client/src/lib/portalCrop.js",

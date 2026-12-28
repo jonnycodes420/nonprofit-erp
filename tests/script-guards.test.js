@@ -496,6 +496,8 @@ const PROD_READONLY = [
   "fix113-missed-payments-readonly",
   // FIX-104: counts, by org and mark, live people added again after they were deleted without the do-not marks their old record has; READ ONLY session, no --apply.
   "fix104-lost-marks-readonly",
+  // FIX-165: lists, by org and page id, giving pages whose fund Settings and the page editor undid for each other, with gift counts and dollars; READ ONLY session, no --apply.
+  "fix165-lost-page-funds-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.

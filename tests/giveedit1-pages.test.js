@@ -418,6 +418,12 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     }
   }
 
+  // §19 FIX-165 item 5 — a fund, goal, photo or form choice set in Settings is never undone by a headline that was
+  // waiting in the editor. The checks, what was red on main and what was planted: tests/lib/fix165Pages.js.
+  const F165 = require("./lib/fix165Pages")({ ok, api, q, pub, tok, ORG });
+  await q(`UPDATE orgs SET stripe_connected=true, stripe_charges_enabled=NULL, stripe_refusal=NULL, stripe_refused_at=NULL WHERE id=$1`, [ORG]);
+  try { await F165.byServer(); } finally { await F165.cleanUp(); }
+
   // §12 — every card has the same four buttons (browser leg).
   const why = (() => {
     if (!fs.existsSync(path.join(DIST, "assets"))) return "client/dist not built";
@@ -503,6 +509,19 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     const [back] = await q(`SELECT status FROM giving_pages WHERE id='gp_ge1built'`);
     const shown = await page.$$eval('[data-testid="page-card"]', els => els.some(e => e.innerText.includes("Year-end")));
     ok("§14 Undo brings the page back, on the list too", !!back && back.status === "active" && shown, { back, shown });
+
+    // §20 FIX-165 item 5 — the same on the screens, with the editor and Settings both open (tests/lib/fix165Pages.js).
+    const open = async at => {
+      const c = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+      c.setDefaultTimeout(20000);
+      await c.addInitScript(([tk, u, o]) => { localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+        [login.body.token, JSON.stringify(login.body.user), JSON.stringify(login.body.org)]);
+      const p = await c.newPage();
+      await p.goto(APP + at, { waitUntil: "domcontentloaded", timeout: 60000 });
+      return p;
+    };
+    await q(`UPDATE orgs SET legal_name='Harbor Pages Trust Inc.', ein='84-2719305', receipt_address='14 Wharf Street, Salem, MA 01970' WHERE id=$1`, [ORG]);   // the tax line is true, so Publish is offered
+    try { await F165.byScreen(open); } catch (e) { ok("§20 the walk finished", false, e.message); } finally { await F165.cleanUp(); }
     await browser.close();
   }
 

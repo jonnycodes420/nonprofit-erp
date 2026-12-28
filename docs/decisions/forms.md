@@ -56,6 +56,13 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   kept in `deleted_records` (the whole row for a delete, the old column values otherwise), so
   `POST /removals/undo` is exact. Removing never refunds, emails or touches a payment. A new add-able
   list gets a row in `docs/fix-41/inventory.md`, which `tests/fix41-remove-and-pictures.test.js` reads.
+- **Settings and the page editor never undo each other (FIX-165).** A waiting draft holds every setting, so a change to
+  the live page made anywhere else is written into the draft in the same transaction (`server/give/pageDraft.js`
+  `carryLiveChange`, `carryFormChange`): what that save changed, and nothing else. Every route that reads the draft and
+  writes it back, or publishes it, locks the page's row first (`lockedPage`), and asks Stripe or stores a photo before
+  the lock. A screen sends only what she changed (`client/src/lib/onlyChanged.js`), never its whole copy; one form
+  choice goes as `PUT /giving-pages/:id/form` `{ change: { … } }`. A new door that sets a page's fund, goal, campaign,
+  words, photo or form does all of this.
 - **A giving page's own fields are drafted and published in the one editor** (GIVE-EDIT-1). Headline,
   story, photo, goal bar, fund/campaign and the form wait in `giving_pages.draft_settings`; Publish writes
   them with the blocks, never touches the slug, and adds a `giving_page_versions` row with its actor.
