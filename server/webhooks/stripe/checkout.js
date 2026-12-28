@@ -14,8 +14,9 @@ const { newId } = require("../../shared/newId");   // IDS-1: every new row id is
 function mount(ctx) {
 const {
   attachOnlineMembership, logRecoveryEvent, logRecurringChange, query, recoveryEventAlreadyProcessed,
-  run, stripe, SYS_STRIPE,
+  run, SYS_STRIPE,
 } = ctx;
+const stripe = require("./reads").quickReads(ctx.stripe);   // FIX-157: ten seconds for an answer
 // checkout.session.expired, a declined first payment (and the later success that
 // closes it), checkout.session.completed.
 async function checkoutEvents(event, res) {

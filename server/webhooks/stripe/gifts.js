@@ -10,15 +10,18 @@
 const AC = require("../../events/auctionCore");   // PARITY-2 Part 4: who won, and the split
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
+const { afterGifts } = require("../../shared/places");   // FIX-157: the receipt and the gift alert take turns
+const { saidNobody } = require("./reads");
 const { atTheGate } = require("../../connections/giftGate");   // FIX-139
 
 function mount(ctx) {
 const {
   attachOnlineMembership, bumpFormEvent, checkGiftExtras, donorByNameOrCreate, EV_READY, fireWorkflows,
   GC_READY, invoiceSubscriptionId, issueGiftReceipt, linkEmailToAccounts, MB_READY, money, orgToday,
-  orgTz, query, recordAutoMove, recordGift, registerForEvent, run, sameGift, stripe, SYS_STRIPE,
+  orgTz, query, recordAutoMove, recordGift, registerForEvent, run, sameGift, SYS_STRIPE,
   withAdvisoryLock, writeGiftExtras,
 } = ctx;
+const stripe = require("./reads").quickReads(ctx.stripe);   // FIX-157: ten seconds for an answer
 // server.js loads this ESM module at boot; the code below reads it only after
 // awaiting the same promise, so this module keeps its own binding, set from it.
 let GC = null;
@@ -127,6 +130,7 @@ async function giftEvents(event, res, atGate) {
       // email is absent, resolve the DONOR through the invoice's
       // subscription → recurring_subscriptions row instead.
       let subResolvedDonorId = null, resolvedPlan = null;   // FIX-93: the plan it was read from
+      let unanswered = null;   // FIX-157: a lookup that failed, which is not the same as nobody
       let invoiceSub;   // the subscription behind the charge's invoice, once Stripe has said
       if (!email && accountId && (pi.invoice || pi.customer)) {
         try {
@@ -179,10 +183,12 @@ async function giftEvents(event, res, atGate) {
                   email = cust.email;
                   if (!donorName) donorName = cust.name || cust.email;
                 }
-              } catch (e) { console.error("[stripe] customer→donor fallback failed:", e.message); }
+              } catch (e) { if (!saidNobody(e)) unanswered = e; console.error("[stripe] customer→donor fallback failed:", e.message); }
             }
           }
-        } catch (e) { console.error("[stripe] invoice→donor resolution failed:", e.message); }
+        } catch (e) { if (!saidNobody(e)) unanswered = e; console.error("[stripe] invoice→donor resolution failed:", e.message); }
+        // FIX-157: nobody to put it on, only because the looking failed. Stripe is asked to tell it again (index.js).
+        if (unanswered && !email && !subResolvedDonorId) throw unanswered;
       }
 
       if ((email || subResolvedDonorId || resolvedPlan) && accountId) {
@@ -230,7 +236,7 @@ async function giftEvents(event, res, atGate) {
             // ORG_TZ_SEAM_OK (BUILD-75) — the gift DATE is the org's civil date.
             // The UTC slice dated a 9pm-ET Dec-31 gift as Jan 1: the wrong TAX
             // YEAR on the row every year-end statement and receipt reads.
-            const today = event.answered ? event.answered.date : orgToday(await orgTz(orgId));
+            const today = event.answered ? event.answered.date : sameGift.paidOn(event, await orgTz(orgId));   // FIX-157: the day it was paid, however late it is told
             // Recurring RENEWAL attribution (attribution FIX): an invoice-generated
             // PI carries none of the checkout metadata, so a renewal charge through
             // a giving page used to land unattributed after the first month. The
@@ -544,7 +550,8 @@ async function giftEvents(event, res, atGate) {
             // a retry safe regardless, so there's nothing gained by
             // blocking the response on this). No-ops cleanly if the org
             // hasn't enabled receipts yet.
-            (async () => {
+            // FIX-157: in a line of its own, with the gift alert below. Each keeps a connection while it asks for another.
+            afterGifts(async () => {
               try {
                 const [orgFull] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
                 const [donorFull] = await query("SELECT * FROM donors WHERE id=?", [donorId]);
@@ -552,15 +559,15 @@ async function giftEvents(event, res, atGate) {
                 if (matched && donorFull && !donorFull.email) donorFull.email = email;   // typed with no address: the one they gave with
                 if (orgFull && donorFull && giftFull && !(event.answered && !event.answered.receipt)) await issueGiftReceipt(giftFull, orgFull, donorFull, { send: true, by: SYS_STRIPE });
               } catch (e) { console.error("[receipts] webhook issueGiftReceipt failed:", e.message); }
-            })().catch(console.error);
+            }).catch(console.error);
 
             // BUILD-13 workflows — gift_received (covers new-donor + major-gift
             // recipes). Fire-and-forget; must never 500 the webhook (Stripe
             // retries on 500, and fireWorkflows is idempotent per giftId anyway).
-            if (!matched) fireWorkflows(orgId, "gift_received", {
+            if (!matched) afterGifts(() => fireWorkflows(orgId, "gift_received", {
               dedupKey: `gift:${giftId}`, donorId, giftId, amount, isFirstGift: wasFirstGift,
               entityType: "gift", entityId: giftId,
-            }).catch(e => console.error("[workflow] gift_received:", e.message));
+            })).catch(e => console.error("[workflow] gift_received:", e.message));
 
             // BUILD-81 — a live one-time gift opens a thread: recordGift's
             // `thread` above, opened by the gift's journeys handler (JOBS-1).
