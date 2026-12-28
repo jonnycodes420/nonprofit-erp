@@ -23,7 +23,8 @@ export function ImportsHistory(){
   const [open,setOpen]=useState(null);
   useAtlasScreen(open&&open.id?{page:"import",importId:open.id}:{},[open&&open.id]);
   // ATLAS-14: a fix Atlas made to this import (its set-aside rows) shows on the open receipt at once.
-  useChanged(["import","gift"],()=>{ if(open&&open.id&&!open.loading) apiFetch("/imports/"+open.id).then(r=>{ if(r&&r.import) setOpen(o=>o&&o.id===r.import.id?r.import:o); }).catch(()=>{}); });
+  // FIX-95: and what an undo just said stays on it. Its own change is one of these, and the receipt read again has no such sentence.
+  useChanged(["import","gift"],()=>{ if(open&&open.id&&!open.loading) apiFetch("/imports/"+open.id).then(r=>{ if(r&&r.import) setOpen(o=>o&&o.id===r.import.id?{...r.import,undoneSentence:o.undoneSentence,justUndone:o.justUndone}:o); }).catch(()=>{}); });
   const [moveReportId,setMoveReportId]=useState(null);   // TRANS-1 Part 3
   const [showArchived,setShowArchived]=useState(false);   // POLISH-9
   // POLISH-9: Archive takes an import from before the checks off the main rows; the list answers at once.

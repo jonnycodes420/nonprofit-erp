@@ -162,7 +162,10 @@ async function read(text, { query, orgId }) {
   // ATLAS-29 item 5: a giving page by that name ("Winter Drive") is on file too, whether or not it has a goal.
   if (!hits.length) {
     const pages = await (require("../numbers/screenTotals").screens.givingPageNames || (async () => []))(orgId);
-    const on = matchNamed(asked.words, pages.map(p => ({ ...p, running: p.status === "active" }))).filter(h => h.exact || left || asked.kindSaid);
+    // An archived page is still on Fundraising with its gifts, so asked for by its whole name it is answered, as archived.
+    // A page that isn't archived comes first.
+    const named = matchNamed(asked.words, pages.filter(p => p.status !== "archived").map(p => ({ ...p, running: p.status === "active" }))).filter(h => h.exact || left || asked.kindSaid);
+    const on = named.length ? named : matchNamed(asked.words, pages.filter(p => p.status === "archived")).filter(h => h.exact);
     const one = on.length > 1 && on.filter(h => h.running).length === 1 ? on.filter(h => h.running) : on;
     if (one.length === 1) return [{ kind: "campaign_ask", id: one[0].id, of: "page", name: one[0].name, words: text }];
     if (one.length) return [{ kind: "campaign_ask", choose: one.slice(0, 4).map(h => ({ id: h.id, of: "page", name: h.name })), said: asked.words, words: text }];
@@ -258,9 +261,10 @@ async function pageAnswer(st, { orgId }) {
   if (!p) return { line: `I couldn't read ${st.name}'s figures just now. Communications has the page.` };
   const raised = Math.round(p.raised * 100), goal = Math.round((p.goal || 0) * 100), of = p.basis === "campaign" ? ` It counts toward ${p.campaignName}, so these are that campaign's figures.` : "";
   const link = { tab: "givingpage", pageId: st.id }, parts = [{ label: "Raised", cents: raised, source: p.raisedSource || null }];
-  if (!goal) return { line: `${st.name} is a giving page with no goal set, so there's no amount left to count. It has raised ${dollars(raised)}.${of} You can set a goal in the page's editor.`, link, answer: { type: "figure", topic: "campaign", parts } };
+  const shut = p.status === "archived";
+  if (!goal) return { line: `${st.name} is ${shut ? "an archived" : "a"} giving page with no goal set, so there's no amount left to count. It has raised ${dollars(raised)}.${of}${shut ? "" : " You can set a goal in the page's editor."}`, link, answer: { type: "figure", topic: "campaign", parts } };
   const left = Math.max(0, goal - raised);
-  return { line: `${st.name}, a giving page: ${dollars(raised)} raised of the ${dollars(goal)} goal, ${dollars(left)} left.${of}`, link, answer: { type: "figure", topic: "campaign", parts: [...parts, { label: "Goal", cents: goal }, { label: "Left", cents: left }] } };
+  return { line: `${st.name}, ${shut ? "an archived" : "a"} giving page: ${dollars(raised)} raised of the ${dollars(goal)} goal, ${dollars(left)} left.${of}`, link, answer: { type: "figure", topic: "campaign", parts: [...parts, { label: "Goal", cents: goal }, { label: "Left", cents: left }] } };
 }
 
 async function briefDonors(orgId, st) {

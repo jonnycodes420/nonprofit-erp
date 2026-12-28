@@ -531,6 +531,8 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     created.donors++;
   }
 
+  const PEOPLE = require("../core/importPeople");
+  await PEOPLE.snapshot(query, orgId, importId2, plan.lines.filter(l => l.state === "placed").map(l => l.donorId));   // FIX-95: the stage and roles a gift below may change
   const saidYes = new Set((Array.isArray(body.confirmFarOutsideLines) ? body.confirmFarOutsideLines : []).map(Number));   // HONEST-16
   for (const l of plan.lines) {
     if (l.state === "not_a_gift") {
@@ -593,6 +595,8 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
       if (l.pledgeId) await recalcPledgePayment(l.pledgeId, orgId).catch(e => console.error("[deposit] pledge recalc:", e.message));
     }
   }
+
+  await PEOPLE.gaveDonorRole(run, orgId, importId2);
 
   // THE DEPOSIT IS AN `imports` ROW. One act, one record, one thing to undo.
   const takenNames = (await query("SELECT name FROM imports WHERE org_id=?", [orgId])).map(r => r.name);
@@ -854,6 +858,8 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
   // BUILD-72 Part 1 — ONE transaction for the request, SAVEPOINT per batch, and
   // the reconciliation invariant asserted before it commits.
   await withTransaction(async (txc) => {
+  const PEOPLE = require("../core/importPeople"), onTx = (sql, params) => queryTx(txc, sql, params);
+  await PEOPLE.mark(onTx, jobRunId);   // FIX-95
   for (const g of recentToRecord) ledger.created(g.amount);
   await SGF.writeRows((sql, p) => runTx(txc, sql, p), { orgId, importId: runId, who: actor(req), asked, fundOf: g => g.fund_id });   // CONNECT-5
   for (let bi = 0; bi < toInsert.length; bi += BATCH) {
@@ -925,7 +931,8 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
 
   // FIX-37: the recent gifts, saved as the background job's work in this
   // same transaction (see import-combined).
-  await queueRecentWork((sql, params) => queryTx(txc, sql, params), orgId, jobRunId,
+  await PEOPLE.snapshot(onTx, orgId, jobRunId, [...affectedDonorIds, ...recentToRecord.map(g => g.donorId)]);   // FIX-95: a gift can move their stage
+  await queueRecentWork(onTx, orgId, jobRunId,
     recentToRecord.map(g => ({ donorId: g.donorId, amount: g.amount, date: g.date, type: g.type, campaign: g.campaign,
       campaignId: campaignIdOf(g.campaign), eventId: eventIdOf(g.campaign), notes: g.notes, fundId: g.fund_id, paymentMethod: g.paymentMethod,
       externalId: g.externalId || null })),
@@ -966,35 +973,9 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
   // re-inferred nothing at all — a donor with a fresh $400 gift stayed a
   // prospect forever. The guard is now the honest one: revise a SUGGESTION,
   // never a stage a human placed.
-  const _giftStageToday = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
   if (affectedDonorIds.size > 0) {
-    try {
-      await run(
-        `UPDATE donors
-         SET suggested_stage = CASE
-           WHEN total_giving = 0 AND last_gift_date IS NULL
-                AND (COALESCE(email,'') != '' OR COALESCE(phone,'') != '') THEN 'qualify'
-           WHEN total_giving = 0 AND last_gift_date IS NULL            THEN 'prospect'
-           WHEN last_gift_date IS NOT NULL
-                AND (?::date - last_gift_date::date) >= ${lapseRule.LAPSED_DAYS}
-                AND NOT ${require("../../shared/numbers/lapse").holdSql("donors.id", _giftStageToday).sql} THEN 'lapsed'
-           WHEN last_gift_date IS NOT NULL
-                AND (?::date - last_gift_date::date) < 90
-                AND total_giving > 0                                   THEN 'steward'
-           WHEN last_gift_date IS NOT NULL
-                AND (?::date - last_gift_date::date) BETWEEN 90 AND 180
-                AND total_giving >= 1000                                THEN 'solicit'
-           WHEN total_giving > 0                                        THEN 'cultivate'
-           ELSE 'prospect'
-         END,
-         updated_at = NOW()
-         WHERE org_id = ? AND id = ANY(?)
-           AND stage IS NULL
-           AND deleted_at IS NULL`,
-        // ORG_TZ_SEAM_OK — same civil-date arithmetic as import-combined.
-        [_giftStageToday, ...require("../../shared/numbers/lapse").holdSql("donors.id", _giftStageToday).args, _giftStageToday, _giftStageToday, orgId, [...affectedDonorIds]]
-      );
-    } catch (e) { console.error(`[gift-import] stage inference failed:`, e.message); }
+    try { await require("../core/suggestStage").suggestStages(run, orgId, [...affectedDonorIds], orgToday(await orgTz(orgId)), { unplacedOnly: true }); }   // ORG_TZ_SEAM_OK
+    catch (e) { console.error(`[gift-import] stage inference failed:`, e.message); }
   }
 
   res.json({ inserted, duplicates: externalIdDupes, invalid, recentQueued, importId: jobRunId, thanks: thanksAnswer,

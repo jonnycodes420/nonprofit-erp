@@ -91,7 +91,5 @@ export const FEAT = {
 
 export const FEATURE_SLUGS = Object.keys(FEAT);
 
-// The reference's Open API entry pointed at /developers, which does not exist
-// in this app (INT-5 shipped keys, not a docs page). It points at the Open API
-// row on Connections until a developer page exists.
-export const OPEN_API_HREF = "/connections#api";
+// Every link that means "the API" (FIX-122).
+export const OPEN_API_HREF = "/developers";

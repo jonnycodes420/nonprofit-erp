@@ -7,8 +7,6 @@
 // pages/index.js. Titles follow the reference: "Steward · " + the page's H1.
 //
 // COLLISIONS. Existing app routes win, and these are deliberately NOT here:
-//   /developers     named in the brief but it does not exist; Open API links
-//                   point at /connections#api instead
 //   /lost-and-found the free audit itself; /tools/lost-and-found links in
 //   /login          the app's own page (/signup redirects to /book since ONBOARD-4)
 //   /privacy, /terms the live legal pages; /legal/* are the attorney drafts.
@@ -50,6 +48,8 @@ export const ROUTES = [
   { path: "/volunteer", page: "volunteer", title: P("Steward Volunteer", 3), description: "Donors, volunteers and gala guests are not separate people. Steward keeps one story per person, every gift, every hour, every conversation." },
   { path: "/agent", page: "agent", title: P("Steward Agent", 2), description: PILLAR[2].short + " The relationship stays yours." },
   { path: "/connections", page: "connections", title: P("Steward Connections", 5), description: "Steward connects to the tools you already use, your payments and your email, and quietly watches them, so nothing slips through the cracks between systems." },
+  // FIX-122: how to build on Steward. Its words and examples are shared/apiDocs.js, held to the server by tests/fix122-api-docs.test.js.
+  { path: "/developers", page: "developers", title: T("Build on Steward."), description: "How to add people, record gifts and read them back from your own form, script or tool, with examples you can copy.", lastmod: "2026-12-27" },
   { path: "/onboarding", page: "onboarding", title: T("Your move, done with you."), description: "Every new organization gets a real person for the move, the setup and the first month. You will know their name and their email address." },
 
   { path: "/features", page: "features", title: T("Everything Steward does."), description: "Each feature, what it does, and where it lives in Steward: donors, giving, events, volunteers, grants, reports and the agent." },

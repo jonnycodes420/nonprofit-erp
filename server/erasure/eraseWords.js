@@ -6,8 +6,8 @@
 // household partner. And the audit log, which is append-only (a trigger refuses UPDATE), kept every task's title as it
 // was written: "Send personal thank-you to <name>" (SIGNALS-1, OPEN).
 //
-// The rule: inside the erasure's own transaction, while the name is still known, every task title and note, Thread step
-// and activity line in the org that names them is rewritten to say "an erased person" (WORDS). The audit rows that name
+// The rule: inside the erasure's own transaction, while the name is still known, every task title and note, Thread step,
+// activity line and what an import's Undo said in the org that names them is rewritten to say "an erased person" (WORDS). The audit rows that name
 // them are not touched; each gets a redacted copy in fin_audit_redactions, and every reader of the log reads through it
 // (middleware/auditTrail.js resolveAuditNames, and the log's search). A name is matched whole and case-insensitively,
 // spaces as any run of spaces; their email addresses are matched too. A first name alone is not: "Call Wrenna" can't be
@@ -45,6 +45,7 @@ const TEXT = [
   ["tasks", ["title", "notes", "outcome", "snooze_reason", "reassign_note", "closed_reason", "voided_reason"], ["checklist"]],
   ["threads", ["next_step_label", "draft_note", "followon_label", "close_reason"], []],
   ["interactions", ["note"], []],
+  ["imports", [], ["undo_state"]],   // FIX-95: what an Undo said names who it kept, or who stayed
 ];
 const swap = (col, json) => json ? `${col} = regexp_replace(${col}::text, $2, '${WORDS}', 'gi')::jsonb`
   : `${col} = regexp_replace(${col}, $2, '${WORDS}', 'gi')`;

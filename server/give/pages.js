@@ -43,10 +43,10 @@ let app = routers.r1;
 
 // ATLAS-29: the giving pages a question can name, and one page's goal and raised as this list prints them, for Atlas.
 Object.assign(require("../numbers/screenTotals").screens, {
-  givingPageNames: orgId => query(`SELECT id, title AS name, status FROM giving_pages WHERE org_id = ? AND COALESCE(title, '') <> '' AND status <> 'archived' AND COALESCE(page_kind, 'give') = 'give'`, [orgId]),
+  givingPageNames: orgId => query(`SELECT id, title AS name, status FROM giving_pages WHERE org_id = ? AND COALESCE(title, '') <> '' AND COALESCE(page_kind, 'give') = 'give'`, [orgId]),
   givingPageProgress: async (orgId, pageId) => {
     const rows = await query("SELECT * FROM giving_pages WHERE id = ? AND org_id = ?", [pageId, orgId]);
-    return rows.length ? (await PROG.progressFor(query, orgId, rows)).get(String(pageId)) : null;
+    return rows.length ? { ...(await PROG.progressFor(query, orgId, rows)).get(String(pageId)), status: rows[0].status } : null;
   },
 });
 
