@@ -11,7 +11,7 @@
 
 function mount(ctx) {
 const {
-  enrollMembership, MB_READY, mbCents, query, renewMembership, run, withAdvisoryLock,
+  enrollMembership, MB_READY, mbCents, query, renewMembership, run,
 } = ctx;
 // server.js loads this ESM module at boot; the code below reads it only after
 // awaiting the same promise, so this module keeps its own binding, set from it.
@@ -62,7 +62,9 @@ async function attachOnlineMembership({ orgId, donorId, levelId, giftId }) {
   if (!giftId || !levelId) return null;
   const [level] = await query(`SELECT * FROM membership_levels WHERE id=? AND org_id=?`, [levelId, orgId]);
   if (!level) return null;
-  return withAdvisoryLock(`membership-gift:${orgId}:${giftId}`, async () => {
+  // FIX-157: the person's own membership lock, the one renewMembership takes: held once, it runs straight through there. A
+  // lock on the gift around it was two connections kept while asking for a third, and members renewing together lost theirs.
+  return require("../../shared/personLock").withPersonLock("membership", orgId, donorId, async () => {
     const [done] = await query(`SELECT id FROM memberships WHERE org_id=? AND gift_id=?`, [orgId, giftId]);
     if (done) return { membershipId: done.id, duplicate: true };
     // The benefits split rides the gift (the webhook set it from the level it

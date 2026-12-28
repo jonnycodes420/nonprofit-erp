@@ -17,8 +17,9 @@ const {
   donorFacingOrgName, donorFromAddress, donorMailDecision, donorSendOpts, DUNNING_SCHEDULE_DAYS,
   fireWorkflows, invoiceLineInterval, invoiceSubMetadata, invoiceSubscriptionId, logRecoveryEvent,
   logRecurringChange, openSustainerLapseThread, orgToday, orgTz, portalTimeline, query,
-  recoveryEventAlreadyProcessed, resend, run, stripe, SYS_STRIPE, unsubscribeEmailFooterHtml,
+  recoveryEventAlreadyProcessed, resend, run, SYS_STRIPE, unsubscribeEmailFooterHtml,
 } = ctx;
+const stripe = require("./reads").quickReads(ctx.stripe);   // FIX-157: ten seconds for an answer
 // invoice.payment_failed, invoice.payment_succeeded, customer.subscription.updated,
 // payment_method.automatically_updated, customer.subscription.deleted.
 async function subscriptionEvents(event, res) {

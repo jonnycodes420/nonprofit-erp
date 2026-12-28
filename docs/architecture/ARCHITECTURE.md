@@ -254,6 +254,7 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
 - With more than one web replica the rule is **replicas × web × 2 + worker ≤ the smaller of the pooler size and Postgres's `max_connections`** (SCALE-4, `server/perf/connectionBudget.js`); two replicas at today's pool are 58, so the Capacity card does not advise one until `docs/needs-jonathan/SCALE-4.md` is done.
 - Background work holds one connection where it can: a whole-org pass runs on `withPinnedClient` (`server/db/query.js`), as the nightly number check does (SCALE-4).
 - LOAD-1: a process may also open one connection to cancel an abandoned read (`requestLimits.cancelPool`), only while it cancels, closed after 10 s idle. Keep one spare per process under the pooler for it.
+- **Online gifts keep at most four of the web's ten, and what follows them three** (FIX-157, `server/shared/places.js`). Both keep one connection while they ask for another, and background work may start only while fewer than eight are in use, so together they stay under that and something can always finish. The two numbers are worked out from `DB_POOL_MAX` and `WEB_RESERVED_CONNECTIONS`. The rest wait in memory, holding nothing.
 
 ## Request limits (LOAD-1)
 

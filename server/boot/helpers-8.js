@@ -586,7 +586,7 @@ async function renewMembership({ orgId, membershipId, levelId = null, paymentMet
     const [prior] = await query(`SELECT m.* FROM memberships m JOIN gifts g ON g.id=m.gift_id WHERE m.org_id=? AND g.idempotency_key=?`, [orgId, idemKey]);
     if (prior) return { membership: prior, duplicate: true };
   }
-  return withAdvisoryLock(`membership:${orgId}:${old.donor_id}`, async () => {
+  return require("../shared/personLock").withPersonLock("membership", orgId, old.donor_id, async () => {   // FIX-157: the same lock, taken once by a renewal paid online
     const [cur] = await query(`SELECT status, expires_on FROM memberships WHERE id=? AND org_id=?`, [old.id, orgId]);
     if (cur.status === "renewed" || cur.status === "cancelled")
       throw Object.assign(new Error(`This membership was already ${cur.status}.`), { status: 409, code: "membership_" + cur.status });
