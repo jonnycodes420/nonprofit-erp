@@ -14,6 +14,8 @@
 //   §7 an old plain campaign with a giving link; a held copy is decided again when it is let go
 //   §8 a journey step and a sequence email skip an ask, and the sequence carries on
 //   §9 a reconnect note and a proposed monthly gift stop at every mark; a pause still arrives (FIX-159)
+//   §10 a draft waiting for review that asks isn't sent to them; one a person wrote is (FIX-159)
+//   §11 Steward's own drafts, for one person and for a group; §12 the unfinished-gift note; §13 suggested asks
 //
 // HOW IT GOES RED: on main nothing reads do_not_solicit for a campaign, so §2 sends three (§1 has no
 // reader to read). Planted: the send loop ignoring the email's asks while the count keeps them (§2, §5).
@@ -41,6 +43,8 @@ process.env.STRIPE_WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_
 process.env.STEWARD_CREDENTIAL_KEY = process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789";
 
 const bcrypt = require("bcryptjs");
+const MODEL = SINK + 1;   // §11: a stand-in for the AI, so nothing leaves and the words are known
+process.env.ANTHROPIC_API_KEY = "sk-ant-standin"; process.env.ANTHROPIC_BASE_URL = `http://localhost:${MODEL}`;
 process.env.STRIPE_API_BASE = `http://localhost:${process.env.STRIPE_MOCK_PORT || 5603}`;   // §9 pauses a plan
 const { ok, summary, login, api, q, closeDb, mailTypesOn, STRIPE_MOCK_PORT } = require("./helpers");
 const ROOT = path.join(__dirname, "..");
@@ -443,6 +447,21 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   const nobody = await letGo(held9.w8);
   ok("§9 nor when Steward can't find who it was for", nobody.went === 0 && nobody.status === 409, nobody);
 
+  // and a campaign, journey or sequence email that waited is decided by the person too (review of PR 981)
+  const heldFor9 = async (k, kind, html) => { const id = `mb_f125_${run}_${kind}_${k}_${/chip/.test(html) ? "ask" : "news"}`;
+    await q(`INSERT INTO mail_blocked (id,org_id,donor_id,kind,what,subject,payload,dedupe_key) VALUES ($1,$2,$3,$4,'Email','The garden',$5,$1)`, [id, ORG, D(k), kind, JSON.stringify({ to: mail(k), subject: "The garden", html })]); return id; };
+  const ASK9 = "<p>Would you chip in $25 this spring?</p>", NEWS9 = "<p>The garden opens in April.</p>";
+  for (const kind of ["campaign", "sequence"]) {
+    const no = {}; for (const [k, why] of [["w1", "in_trash"], ["w2", "do_not_ask"], ["w3", "do_not_ask"], ["w9", "unsubscribed"]]) { const r = await letGo(await heldFor9(k, kind, ASK9)); no[k] = [r.went, r.error === why || r.error]; }
+    ok(`§9 a waiting ${kind} email that asks follows the person: the Trash, a merge, a new address, its unsubscribe`, Object.values(no).every(([went, right]) => went === 0 && right === true), no);
+    const news = await letGo(await heldFor9("w3", kind, NEWS9)), ask4 = await letGo(await heldFor9("w4", kind, ASK9)), bin = await letGo(await heldFor9("w1", kind, NEWS9));
+    ok(`§9 its news still reaches somebody marked only do not ask, the ask reaches somebody unmarked, and nothing goes to the Trash`, news.went === 1 && ask4.went === 1 && bin.went === 0, { news, ask4, bin });
+  }
+  await person("wd", "Una Beck"); await propose("wd", START); await settleMail();
+  const dead9 = await heldOf("wd"); await q(`UPDATE recurring_proposals SET status='canceled' WHERE donor_id=$1`, [D("wd")]);
+  const deadLink = await letGo(dead9);
+  ok("§9 a proposal canceled while it waited isn't sent with a link that no longer works", !!dead9 && deadLink.went === 0 && deadLink.error === "link_ended", deadLink);
+
   // held before FIX-159 shipped: the same email, kept under the pause's name
   await q(`UPDATE mail_blocked SET kind='recurring_change', what='Recurring gift notice' WHERE id = ANY($1)`, [[held9.w5, held9.w6, held9.w7]]);
   await q(`UPDATE donors SET do_not_solicit=true, do_not_contact=true WHERE id = ANY($1)`, [[D("w5"), D("w6"), D("w7")]]);
@@ -464,6 +483,117 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   await settleMail();
   ok("§9 a pause still reaches all four", keys.every(k => got(k, f9) === 1) && keys.every(k => paused[k] === 200), { paused, emails: MAIL.length - f9 });
   stripeFake.close();
+
+  // ── FIX-159 items 1, 2, 3 and 5 ───────────────────────────────────────────
+  // Four people who gave in 2024 and since, all thanked: one marked, one not, one do not contact, one unsubscribed.
+  // Hana is marked and Jude, in her household, isn't.
+  await mailTypesOn(ORG, "everyone");
+  const ago = n => require("./clock").dayOffset(-n);
+  const NEW = { vera: ["Vera Stone", "do_not_solicit"], omar: ["Omar Finch", null], cass: ["Cass Webb", "do_not_contact"], dell: ["Dell Hart", "do_not_email"], hana: ["Hana Birch", "do_not_solicit"], jude: ["Jude Birch", null] };
+  const home = `hh_f125_${run}`;
+  await q(`INSERT INTO households (id,org_id,name) VALUES ($1,$2,'The Birch household')`, [home, ORG]);
+  for (const [k, [name, mark]] of Object.entries(NEW)) {
+    await person(k, name);
+    if (mark) await q(`UPDATE donors SET ${mark}=true WHERE id=$1`, [D(k)]);
+    if (["hana", "jude"].includes(k)) await q(`UPDATE donors SET household_id=$2 WHERE id=$1`, [D(k), home]);
+    for (const [i, d] of (["hana", "jude"].includes(k) ? [ago(1100), ago(720), ago(330)] : ["2024-03-01", ago(500), ago(300)]).entries())
+      await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,acknowledgement_sent,acknowledgement_sent_at,thanked_at,created_by,created_by_name) VALUES ($1,$2,$3,100,$4,'cash',true,NOW(),NOW(),${sys})`, [`g9_${k}_${i}_${run}`, ORG, D(k), d]);
+    await q(`UPDATE donors SET total_giving=300, gift_count=3, last_gift_amount=100, last_gift_date=$2 WHERE id=$1`, [D(k), ago(300)]);
+  }
+  const ASK_BODY = "Dear friend, would you consider a year-end gift this December?", NEWS_BODY = "Dear friend, the garden opens in April and the gate is painted.";
+
+  console.log("\n§10 a draft waiting for review");
+  const drafted = async (k, source, body, key = source, reviewed = false) => { const id = `md_${k}_${require("crypto").randomBytes(4).toString("hex")}`;
+    await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,reviewed_at,created_by,created_by_name) VALUES ($1,$2,$3,$4,'A note from the garden',$5,'pending_review',$6,${reviewed ? "NOW()" : "NULL"},${sys})`, [id, ORG, D(k), `${key}:${id}`, body, source]); return id; };
+  const pressSend = async id => { const f = MAIL.length, r = await api("POST", `/milestone-drafts/${id}/send`, tok, {}); const [d] = await q(`SELECT status FROM milestone_drafts WHERE id=$1`, [id]); return { status: r.status, body: r.body, emails: MAIL.length - f, kept: d.status }; };
+  const NO_SEND = "Vera Stone is marked do not ask for money, and this email asks. Take the ask out, or write to them yourself.";
+  for (const src of ["workflow:reengage", "journey", "template", "sequence", null]) {
+    const r = await pressSend(await drafted("vera", src, ASK_BODY, src || "at_risk"));
+    ok(`§10 ${src || "a check-in"} that asks isn't sent to somebody marked, says why, and is kept`, r.status === 409 && r.body.error === NO_SEND && r.emails === 0 && r.kept === "pending_review", r);
+  }
+  const fixable = await drafted("vera", "journey", ASK_BODY); await pressSend(fixable);
+  await q(`UPDATE milestone_drafts SET body=$2 WHERE id=$1`, [fixable, NEWS_BODY]);
+  const fixed = await pressSend(fixable), hers = await pressSend(await drafted("vera", "task", ASK_BODY)), plain10 = await pressSend(await drafted("omar", "journey", ASK_BODY));
+  ok("§10 with the ask taken out it goes; an email a person wrote goes; and somebody unmarked gets the ask", [fixed, hers, plain10].every(r => r.status === 200 && r.emails === 1), { fixed, hers, plain10 });
+  await drafted("vera", "journey", ASK_BODY, "journey", true); await drafted("omar", "journey", ASK_BODY, "journey", true); await drafted("vera", "journey", NEWS_BODY, "journey", true);
+  const all10 = (await api("POST", "/send-plans", tok, { kind: "milestone_reviewed", ids: [] })).body, f10 = MAIL.length;
+  const sent10 = await api("POST", `/send-plans/${all10.planId}/commit`, tok, {}); await settleMail();
+  ok("§10 Send all reviewed names the one that won't go, and sends the rest", all10.count === 2 && (all10.refused || []).length === 1 && all10.refused[0].name === "Vera Stone" && all10.refused[0].why === "Marked do not ask for money, and this email asks." && sent10.body.sent === 2 && MAIL.length - f10 === 2, { all10, sent: sent10.body });
+
+  console.log("\n§11 what Steward writes");
+  let words11 = ASK_BODY; const PROMPTS = [];
+  const model = http.createServer((req, res) => { let b = ""; req.on("data", d => { b += d; }); req.on("end", () => {
+    const j = JSON.parse(b || "{}"), name = j.tools && j.tools[0] && j.tools[0].name;
+    const user = (j.messages || []).map(m => typeof m.content === "string" ? m.content : (m.content || []).map(c => c.text || "").join("\n")).join("\n"); PROMPTS.push(user);
+    const ppl = [...user.matchAll(/^ {2}(d_f125_\w+) \| ([^|]+) \|/gm)].filter(m => ["Vera Stone", "Hana Birch", "Omar Finch", "Cass Webb", "Dell Hart"].includes(m[2].trim())).map(m => ({ donorId: m[1], subject: "A note from the garden", body: words11.replace("friend", m[2].split(" ")[0]) }));
+    const said = user.match(/Draft (?:an email|a thank-you) to ([A-Z]\w+ [A-Z]\w+)[^\n"]*/) || ["", ""];
+    const input = name === "drafts" ? { drafts: ppl } : name === "plan" ? { steps: ppl.map(p => ({ ...p, tool: "draft_note", citesRows: [p.donorId], purpose: "" })), sends: 0, headline: "Draft an email", cannot: "" }
+      : name === "atlas_read" ? { steps: [{ kind: "draft_email", who: said[1], target: "", amount_words: "", when_words: "", how: "", words: said[0] }] }
+      : name === "atlas_draft" ? { subject: "A note from the garden", body: `Dear ${said[1].split(" ")[0] || "friend"},\n\n${words11.replace(/^Dear friend, /, "")}\n\nWith gratitude,` } : {};
+    const use = { type: "tool_use", id: "t", name: name || "x", input };
+    if (!j.stream) { res.writeHead(200, { "Content-Type": "application/json" }); return res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: j.model, stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 }, content: [use] })); }
+    res.writeHead(200, { "Content-Type": "text/event-stream" }); const ev = (type, d) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`);
+    ev("message_start", { message: { id: "m", type: "message", role: "assistant", model: j.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1, output_tokens: 1 } } });
+    ev("content_block_start", { index: 0, content_block: { ...use, input: {} } }); ev("content_block_delta", { index: 0, delta: { type: "input_json_delta", partial_json: JSON.stringify(input) } }); ev("content_block_stop", { index: 0 });
+    ev("message_delta", { delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 1 } }); ev("message_stop", {}); res.end();
+  }); });
+  await new Promise(r => model.listen(MODEL, r));
+  const onFile = async k => (await q(`SELECT COUNT(*)::int AS n FROM agent_drafts WHERE org_id=$1 AND donor_id=$2`, [ORG, D(k)]))[0].n;
+  const atlas = async text => { const b = (await api("POST", "/atlas", tok, { text })).body, r = b.request || {}; return { id: r.id, line: (r.lines || []).map(l => l.line).join(" | "), pid: (r.proposal || {}).id, items: ((r.proposal || {}).items || []), raw: JSON.stringify(b).slice(0, 900) }; };
+  const NO_DRAFT = "Vera Stone is marked do not ask for money, so Steward didn't draft an email that asks for a gift. It can draft a thank-you or some news instead.";
+  const one = await atlas("Draft an email to Vera Stone asking for a year-end gift");
+  ok("§11 asked to write an ask to somebody marked, Steward says why and offers no draft", one.line === NO_DRAFT && !one.items.length, one);
+  words11 = NEWS_BODY; const soft = await atlas("Draft an email to Vera Stone about the garden");
+  ok("§11 some news for them still drafts", soft.items.length === 1 && soft.items[0].kind === "draft", soft);
+  words11 = "Dear friend, thank you for your gift. It is already at work."; const thx = await atlas("Draft a thank-you to Vera Stone");
+  ok("§11 and so does a thank-you", thx.items.length === 1 && thx.items[0].kind === "draft", thx);
+  words11 = ASK_BODY; const toOmar = await atlas("Draft an email to Omar Finch asking for a year-end gift");
+  await q(`UPDATE donors SET do_not_solicit=true WHERE id=$1`, [D("omar")]);
+  const saved = await api("POST", `/atlas/${toOmar.id}/save`, tok, { proposalId: toOmar.pid });
+  ok("§11 marked between the draft and Save: nothing is saved, and it says why", toOmar.items.length === 1 && /marked do not ask for money/.test(JSON.stringify(saved.body)) && (await onFile("omar")) === 0, { toOmar, saved: JSON.stringify(saved.body).slice(0, 500) });
+  await q(`UPDATE donors SET do_not_solicit=false WHERE id=$1`, [D("omar")]);
+
+  const plan11 = async text => { const b = (await api("POST", "/agent/instructions", tok, { text })).body || {}; const i = b.instruction || b, p = i.plan || b.plan || {}; return { id: i.id || b.id, who: (p.steps || []).map(s => s.donorId), cannot: p.cannot || (b.cannot || {}).sentence || "", raw: JSON.stringify(b).slice(0, 700) }; };
+  const group = await plan11("Draft an email asking everyone who gave in 2024 for a year-end gift");
+  ok("§11 a group: the others are drafted, and each person left out is accounted for", group.who.length === 1 && group.who[0] === D("omar") && group.cannot === "2 people are marked do not ask for money, so Steward didn't draft an email that asks them for a gift. Dell Hart is unsubscribed or marked do not email, so Steward didn't draft an email to them.", group);
+  ok("§11 the AI is never told about the mark", PROMPTS.length > 3 && !PROMPTS.some(p => /Vera Stone[^\n]*(do not (ask|solicit)|do_not_solicit)/i.test(p)));
+  await q(`UPDATE donors SET do_not_solicit=true WHERE id=$1`, [D("omar")]);
+  const ran = await api("POST", `/agent/instructions/${group.id}/confirm`, tok, {});
+  ok("§11 marked between the plan and Do it: nothing is saved, and the run says why", (await onFile("omar")) === 0 && /marked do not ask for money/.test(JSON.stringify(ran.body)), ran.body);
+  await q(`UPDATE donors SET do_not_solicit=false WHERE id=$1`, [D("omar")]);
+  model.close();
+
+  console.log("\n§12 the note about a gift they didn't finish");
+  const four = ["vera", "omar", "cass", "dell"];
+  for (const k of four) await q(`INSERT INTO gift_starts (id,org_id,form_name,form_path,amount,frequency,email,first_name,started_at,created_by,created_by_name) VALUES ($1,$2,'Year-End','/give/x/year-end',100,'once',$3,$4,NOW()-INTERVAL '2 days',${sys})`, [`gs_${k}_${run}`, ORG, mail(k), NEW[k][0].split(" ")[0]]);
+  await require("../server/give/giftStartSteps").sweep(ORG);
+  const steps12 = (await q(`SELECT donor_id FROM tasks WHERE org_id=$1 AND gift_start_id IS NOT NULL`, [ORG])).map(r => r.donor_id);
+  ok("§12 Steward opens no step to follow up with somebody marked", !steps12.includes(D("vera")) && steps12.includes(D("omar")), steps12);
+  const list12 = (await api("GET", "/gift-starts", tok)).body;
+  ok("§12 they stay on the list, so its total still adds up", four.every(k => list12.rows.some(r => r.id === `gs_${k}_${run}`)) && list12.open.listed === 4, list12.open);
+  const WHY12 = { vera: "They are marked do not ask for money, and this note asks them to finish a gift, so Steward won't send it. You can still call or write to them yourself.", cass: /marked do not contact/, dell: /unsubscribed/ };
+  for (const k of four) {
+    const d = (await api("GET", `/gift-starts/gs_${k}_${run}/draft`, tok)).body, f = MAIL.length, s = await api("POST", `/gift-starts/gs_${k}_${run}/send`, tok, { subject: "The garden", body: NEWS_BODY });
+    const why = WHY12[k], says = t => (why instanceof RegExp ? why.test(t || "") : t === why);
+    ok(`§12 ${NEW[k][0]}: ${why ? "the draft says why before anybody types, and Send refuses whatever the words" : "one email"}`, why ? says(d.refused) && s.status === 409 && says(s.body.sentence) && MAIL.length === f : d.refused === null && s.status === 201 && sentTo(mail(k), f) === 1, { refused: d.refused, status: s.status, body: s.body });
+  }
+
+  console.log("\n§13 what the profile suggests");
+  const profile = async k => { const [n, a, w] = await Promise.all([api("GET", `/donors/${D(k)}/status`, tok), api("GET", `/donors/${D(k)}/scores`, tok), api("GET", `/donors/${D(k)}/fund-affinity`, tok)]); return { next: JSON.stringify(n.body), text: ((n.body || {}).next || n.body || {}).text || "", scores: JSON.stringify(a.body), may: w.body.ask.may }; };
+  const seen13 = p => ({ may: p.may, says: (p.next + p.scores).match(/(?:Nothing is due|Next:|No ask)[^"]*|"(?:cents|askCents)":[1-9]\d*/g) });
+  const pv = await profile("vera"), pj = await profile("jude"), po = await profile("omar");
+  const amount = p => /"ask":\{[^}]*"cents":[1-9]|"askCents":[1-9]|Suggested (?:one-time )?ask: \$/.test(p.next + p.scores);
+  ok("§13 somebody marked gets no amount, and the line says why", !amount(pv) && !pv.may && pv.next.includes("Nothing is due now. When you are next in touch, share some news or thank them. No ask: they are marked do not ask for money."), seen13(pv));
+  ok("§13 nor does anybody in their household, and the words don't pin it on the partner", !amount(pj) && !pj.may && pj.next.includes("No ask: someone in their household is marked do not ask for money.") && !/they are marked/i.test(pj.next), seen13(pj));
+  ok("§13 somebody unmarked is still suggested one", amount(po) && po.may, seen13(po));
+  const askOf = async k => (await require("../server/insights/engagement").suggestedAsk(require("../db").query, ORG, D(k))) || {};
+  const [av, ao] = [await askOf("vera"), await askOf("omar")];
+  ok("§13 the one that sizes an ask gives them none", av.noAsk === true && av.askCents === null && ao.askCents > 0, { av, ao });
+  const MA = require("../shared/numbers/mayAsk"), today13 = ago(0);
+  ok("§13 checking, thanking and a gift on its way still come first; waiting and an earlier ask don't", MA.askHold({ marked: true, unconfirmed: 1 }, today13) === "check" && MA.askHold({ marked: true, waiting: 1 }, today13) === "thank" && MA.askHold({ marked: true, coming: today13 }, today13) === "coming"
+    && MA.askHold({ marked: true, gifts: 1, firstGift: ago(5), lastAsk: ago(3) }, today13) === "marked");
+  const TF13 = require("../server/insights/thankFirst");
+  ok("§13 an open pledge is still collected, and nothing else that asks stands", TF13.allowed("pledges", "marked") && ["second_gift", "drift", "major", "planned"].every(k => !TF13.allowed(k, "marked")));
 
   await q(`DELETE FROM org_mail_types WHERE org_id=$1`, [ORG]);
   sink.close();

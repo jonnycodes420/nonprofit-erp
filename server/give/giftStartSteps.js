@@ -87,7 +87,7 @@ async function sweep(orgId = null) {
     const due = await query(
       `SELECT s.id, s.amount, s.frequency, s.form_name, s.started_at, d.id AS donor_id, d.assigned_to, d.assigned_to_name
          FROM gift_starts s
-         JOIN LATERAL (SELECT x.id, x.assigned_to, x.assigned_to_name FROM donors x
+         JOIN LATERAL (SELECT x.id, x.assigned_to, x.assigned_to_name, BOOL_OR(x.do_not_solicit) OVER () AS no_ask FROM donors x
                         WHERE x.org_id = s.org_id AND LOWER(x.email) = LOWER(s.email) AND x.deleted_at IS NULL
                           AND x.deceased IS NOT TRUE AND x.do_not_contact IS NOT TRUE
                         ORDER BY x.created_at LIMIT 1) d ON true
@@ -96,6 +96,7 @@ async function sweep(orgId = null) {
           AND NOT EXISTS (SELECT 1 FROM gift_starts n WHERE n.org_id = s.org_id AND LOWER(n.email) = LOWER(s.email)
                             AND COALESCE(n.giving_page_id, n.form_path, '') = COALESCE(s.giving_page_id, s.form_path, '') AND n.note_sent_at IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM tasks k WHERE k.org_id = s.org_id AND k.gift_start_id = s.id)
+          AND d.no_ask IS NOT TRUE   -- FIX-159: no step to ask somebody marked, or at a marked person's address
         ORDER BY s.started_at`, [o.id]);
     if (due.length) {
       const [tz] = await query("SELECT timezone FROM orgs WHERE id=?", [o.id]);

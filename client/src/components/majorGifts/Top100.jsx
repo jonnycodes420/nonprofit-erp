@@ -37,7 +37,7 @@ const GRID = COLS.map(c => c.w).join(" ") + " 64px";
 const NAME_STICKY = { position: "sticky", left: 0, zIndex: 1 };
 const STAGES = ["prospect", "qualify", "cultivate", "solicit", "steward", "lapsed"];
 // FIX-66 item 4: what holds the ask, in two words (shared/numbers/nextMove.js).
-const heldWord = m => (m && m.move === "check" ? "Confirm first" : m && m.move === "wait" ? "Note first" : m && m.move === "coming" ? "Gift on its way" : "Thank first");
+const heldWord = m => (m && m.move === "check" ? "Confirm first" : m && m.move === "wait" ? "Note first" : m && m.move === "coming" ? "Gift on its way" : m && /^marked/.test(m.move) ? "Do not ask" : "Thank first");
 const sel = { padding: "7px 10px", border: "1px solid " + T.bg3, borderRadius: 9, fontSize: 12, background: T.white, color: T.ink };
 const btn = { background: T.green, border: "none", borderRadius: 9, padding: "8px 14px", fontSize: 12.5, fontWeight: 700, color: T.onFill, cursor: "pointer" };
 const quiet = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 12px", fontSize: 12, color: T.ink2, cursor: "pointer" };

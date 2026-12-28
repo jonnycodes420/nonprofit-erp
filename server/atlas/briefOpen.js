@@ -70,8 +70,8 @@ async function openItems(query, orgId, donorId, { today = null, first = "They", 
   if (old && old.before.n) out.push({ kind: "unthanked", line: TBK.beforeWords(old), link: { tab: "donor", donorId, section: "giving" } });
   else if (!unthanked.length) out.push({ kind: "unthanked", line: "Every gift is thanked.", link: { tab: "donor", donorId, section: "giving" } });
   // HOLD_WORDS opens "No ask yet:", which briefWhole reads as a fragment: the same words, as whole sentences.
-  if (hold && MA.HOLD_WORDS[hold]) out.push({ kind: "thank_first", line: `${hold === "thank" ? "Thank them first, and hold any ask." : "Hold any ask for now."} ${MA.HOLD_WORDS[hold].replace(/^No ask yet:\s*/, "").replace(/^./, c => c.toUpperCase())}`,
-    fallback: hold === "thank" ? "Thank them first, and hold any ask until the thank-you is done." : "Hold any ask for now.", link: { tab: "donor", donorId, section: "giving" } });
+  if (hold && MA.HOLD_WORDS[hold]) out.push({ kind: "thank_first", line: `${hold === "thank" ? "Thank them first, and hold any ask." : MA.isMarked(hold) ? "Don't ask for money." : "Hold any ask for now."} ${MA.HOLD_WORDS[hold].replace(/^No ask(?: yet)?:\s*/, "").replace(/^./, c => c.toUpperCase())}`,
+    fallback: hold === "thank" ? "Thank them first, and hold any ask until the thank-you is done." : MA.isMarked(hold) ? "Don't ask for money." : "Hold any ask for now.", link: { tab: "donor", donorId, section: "giving" } });
   for (const g of unthanked.slice(0, SHOW))
     out.push({ kind: "unthanked", id: g.id, line: `Not yet thanked: ${usd(cents(g.amount))} on ${dayWords(g.date)}.`, link: { tab: "donor", donorId, section: "giving" } });
   if (unthanked.length > SHOW) out.push({ kind: "unthanked", line: `And ${unthanked.length - SHOW} more. In all, ${TW.countWords(unthanked, since)} are not yet thanked.`, link: { tab: "donor", donorId, section: "giving" } });

@@ -37,7 +37,7 @@ async function noteSequenceSkip({ orgId, donorId, enrollmentId, stepOrder, name,
 
 // FIX-159 item 4 · AN ASK A PERSON PRESSES SEND ON, whatever its words: a reconnect note and a proposed gift ask for
 // money the person has not given or promised. Every mark stops them, before anything is saved, and says why.
-const ALWAYS_ASKS = new Set(["reconnect", "recurring_proposal"]);
+const ALWAYS_ASKS = new Set(["reconnect", "recurring_proposal", "gift_unfinished"]);   // the note about a gift they started asks them to finish it
 // reason -> [the sentence for one person, the line in a "won't go" list]. `who` is the name, or "Someone at <name>'s
 // email address" when the mark is a housemate's: a mark covers the address, and is never pinned on the wrong person.
 const CALL = " You can still call them.", CAN_CALL = new Set(["do_not_ask", "unsubscribed", "unsubscribe"]);   // never of somebody marked do not call
@@ -71,6 +71,16 @@ async function askRefusals(query, orgId, kind, people) {
 }
 const askRefusal = async (query, orgId, kind, person) => (await askRefusals(query, orgId, kind, [person])).get(person.id) || null;
 
+// The note about a gift somebody started. Their email may match nobody on file, so it is asked by address. Null, or
+// { reason, sentence }: said when the note is opened, before anybody types, and again at Send.
+async function unfinishedRefusal(query, orgId, email) {
+  const said = await require("../boot/share").ctx.donorMailDecision("gift_unfinished", email, orgId, { personOnly: true, asks: true });
+  if (said.send) return null;
+  if (said.reason !== "do_not_ask") return { reason: said.reason, sentence: `${require("../core/whyNotSent").whyNotSent({ reason: said.reason === "unsubscribe" ? "unsubscribed" : said.reason }).why} Steward will not email this address.` };
+  const [c] = await query(`SELECT bool_or(do_not_call) AS no FROM donors WHERE org_id = ? AND LOWER(email) = LOWER(?) AND deleted_at IS NULL`, [orgId, email]);
+  return { reason: said.reason, sentence: `They are marked do not ask for money, and this note asks them to finish a gift, so Steward won't send it. You can still ${c && c.no ? "" : "call or "}write to them yourself.` };
+}
+
 // The person's own marks, read off their record: for an email that waited, when the address it went to may no longer be theirs.
 const ownRefusal = p => {
   const reason = p.deceased ? "deceased" : p.do_not_contact ? "do_not_contact" : p.do_not_email ? "unsubscribed" : p.do_not_solicit ? "do_not_ask" : null;
@@ -87,4 +97,4 @@ function proposalAsks({ kind, cents = null, interval = null, plan = null }) {
   return inAYear(kind === "amount" ? cents : plan.cents, kind === "frequency" ? interval : plan.interval) > inAYear(plan.cents, plan.interval);
 }
 
-module.exports = { campaignAsks, emailAsks, skipsFor, noteSequenceSkip, ALWAYS_ASKS, askRefusals, askRefusal, ownRefusal, proposalAsks };
+module.exports = { campaignAsks, emailAsks, skipsFor, noteSequenceSkip, ALWAYS_ASKS, askRefusals, askRefusal, ownRefusal, unfinishedRefusal, proposalAsks };
