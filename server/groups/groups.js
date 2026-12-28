@@ -802,11 +802,14 @@ function shapeGroup(r) {
   };
 }
 
+// A group of this org, or an audience saved before groups (no kind); null when it is neither.
+const audienceRow = async (orgId, id) => (await query("SELECT * FROM audiences WHERE id=? AND org_id=?", [String(id || ""), orgId]))[0] || null;
 // One group of this org, or null. A saved audience with no kind is not a group.
 async function groupById(orgId, id) {
-  const [r] = await query("SELECT * FROM audiences WHERE id=? AND org_id=? AND kind IS NOT NULL", [String(id || ""), orgId]);
-  return shapeGroup(r);
+  const r = await audienceRow(orgId, id);
+  return r && r.kind != null ? shapeGroup(r) : null;
 }
+const nameOf = async (orgId, id) => ((await audienceRow(orgId, id)) || {}).name || null;   // FIX-154
 async function listGroups(orgId) {
   const rows = await require("../orgs/orgFacts").rows(orgId, ["audiences"], "SELECT * FROM audiences WHERE org_id=? AND kind IS NOT NULL ORDER BY LOWER(name)", [orgId]);
   return rows.map(shapeGroup);
@@ -1032,5 +1035,5 @@ module.exports = {
   baselineGroup, dynamicJoins, watchedDynamicGroups,
   DONOR_SORTS, DONOR_SCORE_COLS, PEOPLE_ROLES, RULE_KEYS, KINDS, ACTIVE_RECURRING_STATUSES, eventGuestSql, volunteerSql, EVENT_GUEST_KINDS,
   STARTERS, starterList, starterByKey, starterGroup,
-  buildDonorFilter, normalizeRules, rulesSentence, groupById, listGroups, memberSql, memberIds, memberCounts, isMember, groupsFor, shapeGroup,
+  buildDonorFilter, normalizeRules, rulesSentence, groupById, nameOf, listGroups, memberSql, memberIds, memberCounts, isMember, groupsFor, shapeGroup,
 };

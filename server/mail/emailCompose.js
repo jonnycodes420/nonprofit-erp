@@ -301,7 +301,12 @@ async function campaignFromTemplate(req, res, { run, uuid, actor }) {
     if (same) return res.status(200).json({ ...same, reused: true, sentence: `${name} is already a draft from this template, so Steward opened it. Nothing has been sent.` });
   }
   // FIX-125: a copy of a campaign goes to who the campaign went to, with her answer to "Does this email ask for money?".
-  const segment = req.body.segment && typeof req.body.segment === "object" && !Array.isArray(req.body.segment) ? req.body.segment : { mode: "all" };
+  const segment = req.body.segment && typeof req.body.segment === "object" && !Array.isArray(req.body.segment) ? { ...req.body.segment } : { mode: "all" };
+  // FIX-154: a group's name on the draft is this organization's own, never the request's.
+  if (segment.audienceId) {
+    const name = await require("../groups/groups").nameOf(orgId, segment.audienceId);
+    if (name) segment.audienceName = name; else delete segment.audienceName;
+  }
   let body = "";
   try { body = await templatePreviewHtml(orgId, t, name); }
   catch (e) { console.error("[campaigns] template preview:", e.message); }
