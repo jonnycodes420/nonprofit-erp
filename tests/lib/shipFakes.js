@@ -28,7 +28,7 @@ if (require.main !== module) {
   const now = Date.now.bind(Date), later = global.setTimeout;
   Date.now = () => now() + ahead;
   global.setTimeout = (fn, ms, ...a) => later(() => { ahead += ms || 0; fn(...a); }, 0);
-  global.fetch = async url => { const body = answer(String(url)); if (body == null) unknown(`fetch ${url}`); return new Response(body, { status: 200 }); };
+  global.fetch = async url => { const s = read(); if (s.mode.siteGoesDark && s.vercel.length && /stewardapp\.dev/.test(url)) throw new Error("fetch failed"); const body = answer(String(url)); if (body == null) unknown(`fetch ${url}`); return new Response(body, { status: 200 }); };
 } else {
   const [, , tool, ...a] = process.argv;
   const opt = k => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : null; };
@@ -42,15 +42,19 @@ if (require.main !== module) {
       const part = { "nonprofit-erp": "web", web: "web", "steward-worker": "worker", worker: "worker" }[opt("--service")];
       if (a[0] !== "up" || !part || !a.includes("--ci")) unknown(`railway ${a.join(" ")}`);
       const sha = fs.readFileSync(".build-sha", "utf8"), stray = fs.existsSync("vercel.staging.json");
-      const failed = change(s => { s.ups.push(part); if (stray) s.unknown.push("vercel.staging.json was uploaded to Railway"); if (s.mode[`${part}Fails`]) return true; s[part] = sha; });
+      const failed = change(s => { s.ups.push(part); if (stray) s.unknown.push("vercel.staging.json was uploaded to Railway"); if (s.mode[`${part}Fails`]) return true; s[part] = sha; return s.mode[`${part}SaysNo`]; });
       if (failed) { console.error("Deploy failed"); process.exit(1); }
     },
-    // What the pinned CLI (69.10.0) printed against a made-up Vercel: JSON on stdout, exit 1 when refused.
+    // What the pinned CLI (69.10.0) printed against a made-up Vercel IN GITHUB'S ENVIRONMENT (env -i CI=true
+    // GITHUB_ACTIONS=true). It prints something else when it thinks an AI agent runs it (CLAUDECODE, AI_AGENT):
+    // mode.agent. `deploy` answers with the deployment itself and its errors are words on stderr, the reason first
+    // and advice last; `promote` and `rollback` put JSON errors on stderr.
     npx() {
       while (/^(--yes|-y)$/.test(a[0])) a.shift();
       const pkg = a.shift(), cmd = a.shift();
       if (!/^vercel@/.test(pkg || "")) unknown(`npx ${pkg}`);
-      const fail = (reason, message) => { say({ status: "error", reason, message }); console.error(`✗ ${message}`); process.exit(1); };
+      const fail = (reason, message) => { console.error(JSON.stringify({ status: "error", reason, message })); process.exit(1); };
+      const noDeploy = message => { if (read().mode.agent) say({ status: "error", reason: "deploy_failed", message }); console.error(`${message}\n  Check the requirement reported above with a team owner. Retry after that requirement is resolved.`); process.exit(1); };
       const spent = 'Resource is limited - try again in 24 hours (more than 100, code: "api-deployments-free-per-day").';
       change(s => { s.vercel.push([cmd, ...a].join(" ")); });
       if (a.includes("--token")) change(s => { s.tokenShown = true; });
@@ -60,21 +64,22 @@ if (require.main !== module) {
         const env = Object.fromEntries(all("--build-env").map(x => x.split(/=(.*)/s).slice(0, 2)));
         const cfg = opt("--local-config");
         if (cfg && !fs.existsSync(cfg)) unknown(`--local-config ${cfg}, which isn't there`);
-        if (m.refuse) return fail("deploy_failed", spent);
+        if (m.refuse) return noDeploy(`✗ ${spent}`);
         const id = change(s => {
           const d = { id: `dpl_${s.deployments.length + 1}`, sha: env.BUILD_SHA, tag: (all("--meta").find(x => /^stewardSha=/.test(x)) || "").slice(11), env };
           s.deployments.push(d); s.made++;
           if (!m.buildFails && !a.includes("--skip-domain") && s.autoDomains) s.site = d.sha;
           return d.id;
         });
-        if (m.buildFails) return fail("build_failed", "Command npm run build exited with 1");
-        if (m.noAddress) return say({ status: "ok", deployment: {} });
-        return say({ status: "ok", deployment: { id, url: `https://${id}.vercel.app`, readyState: "READY", target: "production" } });
+        if (m.buildFails) return noDeploy("Error: Command npm run build exited with 1");
+        if (m.noAddress) return say({ readyState: "READY", target: "production" });
+        const made = { id, url: `https://${id}.vercel.app`, productionUrl: "https://site.vercel.app", inspectorUrl: null, readyState: "READY", target: "production" };
+        return say(m.agent ? { status: "ok", deployment: made } : made);
       }
       const target = s => s.deployments.find(d => String(a[0]).includes(d.id));
       if (cmd === "list") {
         const want = (opt("--meta") || "").replace("stewardSha=", "");
-        return say({ deployments: read().deployments.filter(d => want && d.tag === want).map(d => ({ id: d.id, url: `${d.id}.vercel.app`, state: "READY", target: "production" })), pagination: {} });
+        return say({ contextName: "made-up", deployments: read().deployments.filter(d => want && d.tag === want).map(d => ({ id: d.id, url: `${d.id}.vercel.app`, state: "READY", target: "production" })), pagination: {} });
       }
       if (cmd === "promote") {
         const r = change(s => {
@@ -84,11 +89,11 @@ if (require.main !== module) {
           if (s.promotes <= (m.promoteFails || 0)) return "no";
           s.site = d.sha; s.autoDomains = true;
         });
-        return r ? fail(r === "timeout" ? "timeout" : "api_error", r === "timeout" ? "The promotion timed out" : "Vercel is having an outage") : say({ outcome: "promoted" });
+        return r ? fail(r === "timeout" ? "timeout" : "api_error", r === "timeout" ? "The promotion timed out" : "Vercel is having an outage") : say({ deployment: { id: a[0] }, outcome: "promoted" });
       }
       if (cmd === "rollback") {
         const r = change(s => { const d = target(s); if (!d || m.rollbackRefused) return "no"; s.autoDomains = false; if (!m.rollbackLies) s.site = d.sha; });
-        return r ? fail("payment_required", "To roll back further than the previous production deployment, upgrade to pro") : say({ outcome: "rolled_back" });
+        return r ? fail("payment_required", "To roll back further than the previous production deployment, upgrade to pro") : say({ deployment: { id: a[0] }, outcome: "rolled_back" });
       }
       unknown(`vercel ${cmd}`);
     },
@@ -105,9 +110,14 @@ if (require.main !== module) {
       const url = a.find(x => /^repos\//.test(x)) || "", jq = opt("--jq");
       if (/\/statuses\/[0-9a-f]{40}$/.test(url)) { const f = Object.fromEntries(all("-f").map(x => x.split(/=(.*)/s).slice(0, 2))); return change(s => { s.statuses.push({ state: f.state, says: f.description }); }); }
       const body = /\/commits\/[0-9a-f]{40}\/status$/.test(url) ? { statuses: [{ context: "staging/walk", state: "success" }] }
-        : /\/actions\/workflows\/ci\.yml\/runs\?/.test(url) ? { workflow_runs: change(s => { s.asked++; return s.asked <= s.ciJobs.length ? [{ id: 7 }] : []; }) }
+        : /\/actions\/workflows\/ci\.yml\/runs\?/.test(url) ? { workflow_runs: change(s => {
+            // GitHub calls a run "queued" whenever one of its jobs waits for a machine, even while another deploys.
+            s.asked++; if (s.mode.githubBlips && s.asked === 1) return null;
+            const all = [...(s.asked <= s.ciJobs.length ? [{ id: 7, status: "queued" }] : []), { id: 6, status: "completed" }], want = (/[?&]status=(\w+)/.exec(url) || [])[1];
+            return all.filter(x => !want || x.status === want); }) }
         : /\/actions\/runs\/7\/jobs/.test(url) ? { jobs: read().ciJobs[read().asked - 1] } : null;
       if (!body) unknown(`gh ${a.join(" ")}`);
+      if (body.workflow_runs === null) { console.error("gh: HTTP 502"); process.exit(1); }
       const r = require("child_process").spawnSync("jq", ["-r", jq || "."], { input: JSON.stringify(body), encoding: "utf8" });
       if (r.status !== 0) unknown(`a jq filter that failed: ${r.stderr}`);
       process.stdout.write(r.stdout);

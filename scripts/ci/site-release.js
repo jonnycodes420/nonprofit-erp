@@ -43,12 +43,17 @@ function stop(words) {
   process.exit(1);
 }
 
-// Runs the CLI. Off a terminal it answers in JSON, on stdout or (some errors) on stderr.
+// The reason in a plain-words error: the line the CLI marks, not the last one, which is general advice.
+const reason = text => {
+  const lines = String(text || "").split("\n").map(l => l.trim()).filter(Boolean);
+  return (lines.find(l => /^(✗|Error:)/.test(l)) || lines.pop() || "Vercel gave no reason.").replace(/^(✗|Error:)\s*/, "");
+};
+// Runs the CLI. On GitHub it answers in JSON on stdout; an error is JSON or plain words on stderr.
 function vercel(args, minutes) {
   const r = spawnSync("npx", ["--yes", CLI, ...args], { encoding: "utf8", timeout: minutes * MIN, maxBuffer: 64 << 20, env: { ...process.env, VERCEL_TELEMETRY_DISABLED: "1" } });
   const json = [r.stdout, r.stderr].map(t => { try { return JSON.parse(String(t).slice(String(t).indexOf("{"))); } catch { return null; } }).find(Boolean) || {};
   const ok = r.status === 0;
-  const why = ok ? "" : json.message || (r.error && r.error.code === "ETIMEDOUT" ? `Vercel didn't answer within ${minutes} minutes.` : String(r.stderr || r.error || "Vercel gave no reason.").trim().split("\n").pop());
+  const why = ok ? "" : json.message || (r.error && r.error.code === "ETIMEDOUT" ? `Vercel didn't answer within ${minutes} minutes.` : reason(r.stderr || (r.error && r.error.message)));
   console.log(`vercel ${args[0]}: ${ok ? "ok" : `exit ${r.status} · ${why}`}`);
   return { ok, json, why, refused: !ok && /api-deployments-|resource is limited/i.test(`${r.stdout}${r.stderr}`) };
 }
@@ -77,7 +82,7 @@ function buildSite() {
   const cfg = arg("--local-config");
   const r = vercel(["deploy", "--prod", "--skip-domain", "--yes", "--json", "--meta", `stewardSha=${SHA}`,
     ...(cfg ? ["--local-config", cfg] : []), ...[`BUILD_SHA=${SHA}`, ...all("--build-env")].flatMap(e => ["--build-env", e])], 20);
-  const d = r.json.deployment || {};
+  const d = r.json.deployment || r.json;   // the deployment itself on GitHub, inside `deployment` when the CLI thinks an AI agent runs it
   if (r.ok && (d.url || d.id)) return { site: d.url || d.id };
   if (r.ok) return { why: "Vercel gave no address for it." };
   const before = r.refused ? tagged() : null;
@@ -103,13 +108,14 @@ async function build() {
   if (b.site) { output("url", b.site); return note(`The website for ${short(SHA)} is built and shown to nobody yet.`); }
   if (b.refused) output("refused", "true");
   const what = b.refused ? "Vercel refused the website because today's deployments are used up." : null;
-  const again = "when Vercel accepts deployments, or move Vercel to Pro.";
+  // "rollback" builds here only when it puts a newer commit back; Roll back on /ops would undo that once the server is there.
+  const undo = FOR === "rollback", again = "when Vercel accepts deployments, or move Vercel to Pro.";
   if (FOR === "staging") return stop(`${what || "The website didn't build."} Staging didn't change. ${b.refused ? `Re-run this job ${again}` : b.why}`);
   // A job run again after the server moved: "nothing changed" would not be true.
   const [srv, site] = [await server(), await liveSite()];
   if (srv === SHA && site && site !== SHA)
-    return stop(`${what || `The website didn't build. ${b.why}`} The server is on ${short(srv)} and the website is still on ${short(site)}. ${b.refused ? `Re-run this job ${again}` : "Re-run this job to finish, or press Roll back."}`);
-  if (b.refused) return stop(`${what} Nothing changed: customers still have the version they had. ${FOR === "hotfix" ? "Re-run this job" : "Press Ship again"} ${again}`);
+    return stop(`${what || `The website didn't build. ${b.why}`} The server is on ${short(srv)} and the website is still on ${short(site)}. ${b.refused ? `Re-run this job ${again}` : `Re-run this job to finish${undo ? "" : ", or press Roll back"}.`}`);
+  if (b.refused) return stop(`${what} Nothing changed: customers still have the version they had. ${FOR === "hotfix" ? "Re-run this job" : undo ? "Press Roll back again" : "Press Ship again"} ${again}`);
   return stop(`The website didn't build, so nothing changed. Customers still have the version they had. ${b.why}`);
 }
 
@@ -120,7 +126,7 @@ async function promote() {
   const p = await promoteSite(site);
   if (p.ok) return note(`The website is on ${short(SHA)}.`);
   const [srv, was] = [await server(), await liveSite()];
-  return stop(`${API ? `The server is on ${short(srv || SHA)} and the` : "The"} website is still on ${short(was)}. Re-run this job to finish${FOR === "staging" ? "" : ", or press Roll back"}. Vercel said: ${p.why}`);
+  return stop(`${API ? `The server is on ${short(srv || SHA)} and the` : "The"} website is still on ${short(was)}. Re-run this job to finish${FOR === "staging" || FOR === "rollback" ? "" : ", or press Roll back"}. Vercel said: ${p.why}`);
 }
 
 async function back() {
@@ -137,7 +143,7 @@ async function back() {
   const p = b.site ? await promoteSite(b.site) : b;
   if (p.ok && await siteServes(5 * MIN)) return done(", built again");
   const now = await liveSite();
-  return stop(`The website can't go back to ${short(SHA)}: ${p.why || "Vercel said yes, but the live site doesn't show it."} ${now && now !== was ? `It is on ${short(now)} now, and the server didn't move.` : "Nothing changed: customers still have the version they had."} If the server is the problem and Vercel is down, start Ship on GitHub's Actions page with mode rollback, server_only ticked and a reason.`);
+  return stop(`The website can't go back to ${short(SHA)}: ${p.why || "Vercel said yes, but the live site doesn't show it."} ${!now ? "The live site can't be read right now, so look at it before pressing anything. The server didn't move." : now !== was ? `It is on ${short(now)} now, and the server didn't move.` : "Nothing changed: customers still have the version they had."} If the server is the problem and Vercel is down, start Ship on GitHub's Actions page with mode rollback, server_only ticked and a reason.`);
 }
 
 (async () => {

@@ -21,10 +21,11 @@
 #   4. checks prod serves it (web, worker, frontend), then runs the prod AI smoke.
 #      A red smoke turns the run red; it can't leave the website behind.
 # docs/decisions/staging.md says what to do when each half fails.
-# The run's title names the mode, the commit and who pressed it; /ops shows its result.
+# The run's title names the mode, the commit and who pressed it. /ops shows it, and reads the commit
+# and "server only" from it to say what a run that stopped partway left behind (shipSources.js).
 name: Ship
 
-run-name: ${{ inputs.mode == 'rollback' && 'Roll back to' || 'Ship' }} ${{ inputs.sha }} (pressed by ${{ inputs.requested_by }})
+run-name: ${{ inputs.mode == 'rollback' && 'Roll back to' || 'Ship' }} ${{ inputs.sha }}${{ inputs.server_only && ', server only' || '' }} (pressed by ${{ inputs.requested_by }})
 
 on:
   workflow_dispatch:
@@ -119,21 +120,24 @@ jobs:
             echo "Roll back to ${SHIP_SHA:0:7}${REASON:+: $REASON}" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      # FIX-158: deploy-vercel follows deploy-railway, and GitHub doesn't list it until that is done.
+      # FIX-158: deploy-vercel follows deploy-railway, and GitHub doesn't list it until that is done. A run
+      # with a job waiting for a machine says "queued" even while another deploys, so only finished runs are
+      # skipped. When GitHub can't say, this waits. Once a minute: Actions allows 1,000 reads an hour.
       - name: Wait for any prod deploy still running from ci.yml (a hotfix)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for i in $(seq 1 150); do
+          for i in $(seq 1 50); do
             busy=0
-            for id in $(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&event=push&status=in_progress&per_page=10" --jq '.workflow_runs[].id'); do
-              n=$(gh api "repos/${{ github.repository }}/actions/runs/$id/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.name=="deploy-railway" or .name=="deploy-vercel")] | if any(.[]; .status!="completed") then 1 elif any(.[]; .name=="deploy-railway" and .conclusion!="skipped") and (any(.[]; .name=="deploy-vercel") | not) then 1 else 0 end')
-              [ "${n:-0}" -gt 0 ] && busy=1
+            ids=$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=50" --jq '[.workflow_runs[] | select(.status!="completed") | .id] | reverse | .[]') || busy=1
+            for id in $ids; do
+              n=$(gh api "repos/${{ github.repository }}/actions/runs/$id/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.name=="deploy-railway" or .name=="deploy-vercel")] | if any(.[]; .status!="completed") then 1 elif any(.[]; .name=="deploy-railway" and .conclusion!="skipped") and (any(.[]; .name=="deploy-vercel") | not) then 1 else 0 end') || n=1
+              if [ "${n:-1}" != "0" ]; then busy=1; break; fi
             done
             [ "$busy" = "0" ] && exit 0
-            echo "  a prod deploy from ci.yml is running; waiting ($i)"; sleep 20
+            echo "  a prod deploy from ci.yml is running, or GitHub didn't answer; waiting ($i)"; sleep 60
           done
-          echo "::error::a prod deploy from ci.yml was still running after 50 minutes."; exit 1
+          echo "::error::a prod deploy from ci.yml was still running after 50 minutes, or GitHub didn't answer. Nothing changed."; exit 1
 
       - name: Wait for the ships before this one (FLAKE-1)
         id: turn
@@ -177,7 +181,7 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: team_bmpIjp9a9Cji8y2NqHsEuewv
           VERCEL_PROJECT_ID: prj_OCO0p927wc7CszoQS9PEEnDg7mIy
-        run: node .ship-tools/scripts/ci/site-release.js build --for ship --sha "$SHIP_SHA" --live "$PROD_APP" --api "$PROD_API"
+        run: node .ship-tools/scripts/ci/site-release.js build --for "$MODE" --sha "$SHIP_SHA" --live "$PROD_APP" --api "$PROD_API"
 
       - name: Roll back prod's website first
         id: back
@@ -199,14 +203,23 @@ jobs:
           say() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; echo "::error::$1"; exit 1; }
           to="${SHIP_SHA:0:7}"
           [ -z "$WITH_SITE" ] || [ -n "$SITE" ] || say "The website isn't ready, so the server didn't move. Nothing changed."
+          # Undoing a roll back: Roll back on /ops would then undo what this run did.
+          or_back=", or press Roll back"; [ "$MODE" = "ship" ] || or_back=""
+          # railway up can exit 1 when only its log stream dropped, so the server is read, never guessed.
           railway up --service nonprofit-erp --ci || {
-            [ -z "$BACK" ] || say "The website is back on $to and the server didn't move, which is the safe way round. Press Roll back again to finish."
-            say "The server didn't deploy, so this run changed nothing: customers still have the version they had."
+            now=$(curl -sf --max-time 10 "$PROD_API/health" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{console.log(JSON.parse(d).buildSha||'')}catch{console.log('')}})") || now=""
+            if [ "$now" = "$SHIP_SHA" ]; then
+              [ -z "$BACK" ] || say "The website and the server are back on $to, and the background worker isn't: Railway reported an error before it. Re-run this job to finish."
+              say "The server is on $to, though Railway reported an error, and the background worker and the website didn't move. Re-run this job to finish$or_back."
+            fi
+            at="The server was on ${now:0:7} just now"; [ -n "$now" ] || at="The server can't be read right now"
+            [ -z "$BACK" ] || say "The website is back on $to, and Railway says the server's deploy failed. $at, and Railway can still finish late. Re-run this job to finish."
+            say "Railway says the server's deploy failed, and the website didn't move. $at, and Railway can still finish late, so look at /ops before pressing anything."
           }
           if [ -n "${{ vars.RAILWAY_WORKER_SERVICE }}" ]; then
             railway up --service "${{ vars.RAILWAY_WORKER_SERVICE }}" --ci || {
               [ -z "$BACK" ] || say "The website and the server are back on $to, and the background worker isn't. Re-run this job to finish: /ops now names the newer version as the one before."
-              say "The server is on $to, and the background worker isn't. The website didn't move. Re-run this job to finish, or press Roll back."
+              say "The server is on $to, and the background worker isn't. The website didn't move. Re-run this job to finish$or_back."
             }
           fi
 
@@ -222,7 +235,7 @@ jobs:
           VERCEL_ORG_ID: team_bmpIjp9a9Cji8y2NqHsEuewv
           VERCEL_PROJECT_ID: prj_OCO0p927wc7CszoQS9PEEnDg7mIy
           SITE: ${{ steps.site.outputs.url }}
-        run: node .ship-tools/scripts/ci/site-release.js promote --for ship --site "$SITE" --sha "$SHIP_SHA" --live "$PROD_APP" --api "$PROD_API"
+        run: node .ship-tools/scripts/ci/site-release.js promote --for "$MODE" --site "$SITE" --sha "$SHIP_SHA" --live "$PROD_APP" --api "$PROD_API"
 
       - name: The live site serves this commit
         if: steps.turn.outputs.deploy == 'true' && vars.VERCEL_DEPLOY_ENABLED == 'true' && !inputs.server_only

@@ -39,7 +39,7 @@ module.exports = async function fix158(ok) {
   for (const [who, go] of [["Ship", ship], ["Staging", staging], ["Hotfix", hotfix]]) {
     add(`${who}, all good`, () => go(), "all new", false, s => s.made === 1);
     add(`${who}, Vercel refuses the website: nothing moved, and railway up never ran`, () => go({ mode: { refuse: true } }), "all old", true, s => !s.ups.length && (who !== "Ship" || s.log.includes(REFUSED)));
-    add(`${who}, the website doesn't build: the same`, () => go({ mode: { buildFails: true } }), "all old", true, s => !s.ups.length && (who !== "Ship" || s.log.includes(UNBUILT)));
+    add(`${who}, the website doesn't build: the same`, () => go({ mode: { buildFails: true } }), "all old", true, s => !s.ups.length && /npm run build exited with 1/.test(s.log) && (who !== "Ship" || s.log.includes(UNBUILT)));
     add(`${who}, Vercel says yes with no address: red, never "carry on"`, () => go({ mode: { noAddress: true } }), "all old", true, s => !s.ups.length);
     add(`${who}, web fails`, () => go({ mode: { webFails: true } }), "all old", true, s => !s.promotes);
     add(`${who}, the worker fails: the website stays old`, () => go({ mode: { workerFails: true } }), "web new, worker old, site old", true, s => !s.promotes);
@@ -47,6 +47,7 @@ module.exports = async function fix158(ok) {
     add(`${who}, the promote never works: three tries, red, in plain words`, () => go({ mode: { promoteFails: 99 } }), "web new, worker new, site old", true,
       s => s.promotes === 3 && (who === "Staging" ? /website is still on aaaaaaa/.test(s.log) && !/press Roll back/.test(s.log) : s.log.includes(APART)));
     add(`${who}, the promote times out but worked: not tried again`, () => go({ mode: { promoteWorksButTimesOut: true } }), "all new", false, s => s.promotes === 1);
+    add(`${who}, the tool answers in its other shape, for an AI agent: the same`, () => go({ mode: { agent: true } }), "all new", false, s => s.made === 1);
     add(`${who}, right after a roll back turned off Vercel's own switching`, () => go({ autoOff: true }), "all new", false);
   }
   for (const [who, go] of [["Ship", ship], ["Hotfix", hotfix]])
@@ -70,18 +71,29 @@ module.exports = async function fix158(ok) {
   add("Roll back to a ship from before this build, which has no tag", () => ship(RB), "all old", false, s => s.made === 1);
   add("Roll back, Vercel says no to everything: nothing moved, and it names server_only", () => ship({ ...RB, tagged: [OLD], mode: { rollbackRefused: true, refuse: true, promoteFails: 99 } }), "all new", true, s => !s.ups.length && /server_only/.test(s.log) && /Nothing changed/.test(s.log));
   add("Roll back, the website is already there: only the server moves", () => ship({ ...RB, start: { web: NEW, worker: NEW, site: OLD } }), "all old", false, s => !s.vercel.length);
-  add("Roll back, the server fails after the website went back", () => ship({ ...RB, tagged: [OLD], mode: { webFails: true } }), "web new, worker new, site old", true, s => /Press Roll back again to finish/.test(s.log));
+  add("Roll back, the server fails after the website went back", () => ship({ ...RB, tagged: [OLD], mode: { webFails: true } }), "web new, worker new, site old", true, s => /The website is back on aaaaaaa/.test(s.log) && /was on bbbbbbb/.test(s.log) && /Re-run this job to finish/.test(s.log));
   add("Roll back, the worker fails: re-run the job, since /ops now names the newer commit", () => ship({ ...RB, tagged: [OLD], mode: { workerFails: true } }), "web old, worker new, site old", true, s => /Re-run this job/.test(s.log) && !/Press Roll back/.test(s.log));
   add("Roll back of a roll back, to a newer commit: the server goes first, as in a ship", () => ship({ ...RB, to: NEW, start: OLD, tagged: [OLD, NEW] }), "all new", false);
   add("Roll back, server only, with a reason: the server goes and the website is left", () => ship({ ...RB, serverOnly: true, reason: "Vercel is down and the server is wrong" }), "web old, worker old, site new", false, s => !s.vercel.length);
   add("…with no reason: refused", () => ship({ ...RB, serverOnly: true, reason: "  " }), "all new", true, s => !s.ups.length);
   add("…on a ship: refused", () => ship({ serverOnly: true, reason: "a long enough reason" }), "all old", true, s => !s.ups.length && !s.vercel.length);
 
+  add("Ship, Railway says no but the server moved: it says where things are, never that nothing changed", () => ship({ mode: { webSaysNo: true } }), "web new, worker old, site old", true, s => /The server is on bbbbbbb/.test(s.log) && !/nothing changed|didn't deploy/i.test(s.log));
+  add("Ship, web fails: it says what it read, and that Railway can finish late", () => ship({ mode: { webFails: true } }), "all old", true, s => /was on aaaaaaa/.test(s.log) && /can still finish/.test(s.log) && !/changed nothing/.test(s.log));
+  add("Roll back, Railway says no but the server moved: the same", () => ship({ ...RB, tagged: [OLD], mode: { webSaysNo: true } }), "web old, worker new, site old", true, s => /The website and the server are back on aaaaaaa/.test(s.log) && !/server didn't move/.test(s.log));
+  add("Roll back, the live site can't be read at the end: not known, never nothing changed", () => ship({ ...RB, tagged: [OLD], mode: { siteGoesDark: true, rollbackRefused: true, refuse: true, promoteFails: 99 } }), "all new", true, s => !/Nothing changed/.test(s.log) && /can't be read/.test(s.log));
+  add("Undoing a roll back, refused: it says Roll back, never Ship", () => ship({ ...RB, to: NEW, start: OLD, mode: { refuse: true } }), "all old", true, s => /Press Roll back again/.test(s.log) && !/Press Ship/.test(s.log));
+  add("Undoing a roll back, the promote never works: it doesn't offer Roll back, which would undo it", () => ship({ ...RB, to: NEW, start: OLD, mode: { promoteFails: 99 } }), "web new, worker new, site old", true, s => /Re-run this job to finish/.test(s.log) && !/press Roll back/i.test(s.log));
+  add("Undoing a roll back, the worker fails: the same", () => ship({ ...RB, to: NEW, start: OLD, mode: { workerFails: true } }), "web new, worker old, site old", true, s => /Re-run this job to finish/.test(s.log) && !/press Roll back/i.test(s.log));
+  add("After a server_only roll back, the same roll back without it brings the website too", () => ship({ ...RB, start: { web: OLD, worker: OLD, site: NEW }, tagged: [OLD] }), "all old", false, s => s.made === 0);
+
   const job = (name, status, conclusion = null) => ({ name, status, conclusion });
   add("Ship waits for a hotfix whose website job isn't listed yet", () => ship({ ciJobs: [
     [job("deploy-railway", "in_progress")], [job("deploy-railway", "completed", "success")], [job("deploy-railway", "completed", "failure")],
     [job("deploy-railway", "completed", "success"), job("deploy-vercel", "in_progress")], [job("deploy-railway", "completed", "success"), job("deploy-vercel", "completed", "success")]] }), "all new", false, s => s.asked === 5);
   add("…and never for a merge that deployed only to staging", () => ship({ ciJobs: [[job("deploy-railway", "completed", "skipped"), job("deploy-vercel", "completed", "skipped")]] }), "all new", false, s => s.asked === 1);
+
+  add("Ship waits when GitHub can't say whether a hotfix is running", () => ship({ mode: { githubBlips: true }, ciJobs: [[], [job("deploy-railway", "in_progress")], [job("deploy-railway", "completed", "success"), job("deploy-vercel", "completed", "success")]] }), "all new", false, s => s.asked === 3);
 
   const done = new Array(cases.length); let next = 0;
   await Promise.all(Array.from({ length: 4 }, async () => { while (next < cases.length) { const i = next++; done[i] = await cases[i].go(); } }));
@@ -90,7 +102,7 @@ module.exports = async function fix158(ok) {
     if (at(s) !== c.ends) wrong.push(`ended ${at(s)}, not ${c.ends}`);
     if (s.red !== c.red) wrong.push(s.red ? "went red" : "stayed green");
     // One said exception: server only, and the marketing site inside the walk window.
-    if (s.newerSite.length && !/server only|walk window/.test(c.name)) wrong.push(`the website was newer than the server ${s.newerSite.length} time(s)`);
+    if (s.newerSite.length && !/server only|server_only|walk window/.test(c.name)) wrong.push(`the website was newer than the server ${s.newerSite.length} time(s)`);
     if (s.unknown.length) wrong.push(`called something unknown: ${s.unknown[0]}`);
     if (s.tokenShown) wrong.push("the token was passed on the command line");
     if (c.more && !c.more(s)) wrong.push("a detail is wrong");

@@ -163,6 +163,8 @@ async function previousSha({ run, query, current }) {
 
 // ── FIX-158 · which of prod's parts are not on the web server's commit ───────
 // `prod` is { worker, site }. A part that could not be read is not known, never different.
+// The commit a run was going to, from its title (ship.yml's run-name; a short one in old titles).
+const goingTo = (ship, sha) => { const m = /\b[0-9a-f]{7,40}\b/.exec((ship && ship.title) || ""); return !!m && !!sha && sha.startsWith(m[0]); };
 const isRollback = ship => /^roll ?back/i.test((ship && ship.title) || "");
 function behindOf(prodSha, prod) {
   if (!SHA.test(prodSha || "") || !prod) return [];
@@ -172,13 +174,21 @@ function behindOf(prodSha, prod) {
 function splitNote({ prodSha, prod, behind, ship, previous, finish, canRollback }) {
   if (!behind.length) return null;
   const server = short(prodSha), siteOnly = behind.length === 1 && behind[0].name === "The website";
-  if (siteOnly && isRollback(ship) && prod.site === previous)
+  // Roll back is offered only after a ship that got the server there. After anything else it could go to the commit he left.
+  const offerBack = canRollback && !isRollback(ship) && goingTo(ship, prodSha);
+  if (siteOnly && isRollback(ship) && goingTo(ship, prod.site) && prod.site === previous)
     return { title: "The last roll back stopped partway", says: `The website is back on ${short(prod.site)}, and the server is still on ${server}. ${canRollback ? `Press Roll back to finish${finish ? `, or Ship to customers to put ${server} back` : ""}.` : "The next ship puts both on the same version."}` };
   const parts = behind.length === 2 && behind[0].sha === behind[1].sha ? `The background worker and the website are still on ${short(behind[0].sha)}.`
     : behind.map(b => `${b.name} is still on ${short(b.sha)}.`).join(" ");
+  // A server_only roll back: Roll back on this card, and Ship while staging is on that commit, put the bad server back.
+  if (isRollback(ship) && goingTo(ship, prodSha) && /, server only/.test(ship.title)) {
+    const later = "When Vercel is back, run the same roll back on GitHub with server_only off.";
+    return siteOnly ? { title: "The server and the website don't match", says: `The server was rolled back to ${server}, and the website is still on ${short(prod.site)}. ${later}` }
+      : { title: "The last roll back stopped partway", says: `The server was rolled back to ${server}. ${parts} ${later}` };
+  }
   // After a roll back whose worker stayed, "the one before" is the newer commit: Roll back would not finish it.
-  const step = finish ? `Press Ship to customers to finish${canRollback ? ", or Roll back" : ""}.`
-    : `The next ship puts ${siteOnly ? "both" : "them all"} on the same version.${canRollback && !isRollback(ship) ? " Roll back works now." : ""}`;
+  const step = finish ? `Press Ship to customers to finish${offerBack ? ", or Roll back" : ""}.`
+    : `The next ship puts ${siteOnly ? "both" : "them all"} on the same version.${offerBack ? " Roll back works now." : ""}`;
   return siteOnly ? { title: "The server and the website don't match", says: `The server is on ${server}, and the website is still on ${short(prod.site)}. ${step}` }
     : { title: `The last ${isRollback(ship) ? "roll back" : "ship"} stopped partway`, says: `The server is on ${server}. ${parts} ${step}` };
 }

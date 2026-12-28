@@ -56,12 +56,12 @@ run on staging.
 | What failed | Where things are | What to do |
 |---|---|---|
 | Vercel refused the website, or it didn't build | Nothing moved | Ship again when Vercel takes deployments (100 a day on the free plan, the whole team together) |
-| Web | Nothing customers see moved | Fix it and Ship again |
+| Web | The run says where the server was just after: Railway can report an error and still finish | Read `/ops`, then Ship again, or finish as below |
 | The worker | Web is new, the worker and the website are not | Press Ship again to finish, re-run the job, or Roll back |
 | The promote, three times | Web and worker are new, the website is not | Press Ship again to finish, or re-run the job (either uses the website already built if Vercel refuses a new one), or Roll back |
 | The AI smoke | Everything is new | Read the smoke; nothing is split |
 | A roll back's website | Nothing moved | Below, if the server is the problem |
-| A roll back's web | The website is back, the server isn't: the safe way round | Press Roll back again |
+| A roll back's web | The website is back, the server isn't: the safe way round | Press Roll back again, or re-run the job |
 | A roll back's worker | The website and web are back | Re-run the job: /ops now names the newer commit as "the one before" |
 
 - **A ship that stopped partway can be re-run after staging has moved on,** only when prod's server is already on that commit.
@@ -69,9 +69,12 @@ run on staging.
   frontend, and a note says what to press. If staging still serves the server's commit and its walk is green, Ship finishes it.
   A part that can't be read is never called behind. No note shows while a ship, a roll back or a hotfix is running.
 - **When the server is the problem and Vercel is down:** GitHub → Actions → Ship → Run workflow, mode `rollback`, `server_only`
-  ticked, with a reason. It leaves the newer website on the older server, which is why it isn't on `/ops`. A hotfix has no such
+  ticked, with a reason. It leaves the newer website on the older server, which is why it isn't on `/ops`. To finish it when Vercel
+  is back, run the same roll back there with `server_only` off. Don't press Roll back on `/ops`: that goes to the commit you left. A hotfix has no such
   switch: unset `VERCEL_DEPLOY_ENABLED` and the server goes alone, as it always did.
 - **Until it is promoted a build also answers on the project's own `vercel.app` address.** Check www.stewardapp.dev, never that.
+- **The Vercel tool prints two shapes.** In an AI agent's container (`CLAUDECODE` or `AI_AGENT` set) `deploy --json` wraps its
+  answer; on GitHub it doesn't, and errors are plain words. Try any change to it with `env -i CI=true GITHUB_ACTIONS=true`.
 - **The test runs the workflows' own steps** against a made-up Railway and Vercel (`tests/lib/fix158Checks.js`; one case:
   `node tests/lib/fix158Checks.js "promote never"`, with `FIX158_LOG=1` for its output).
 
