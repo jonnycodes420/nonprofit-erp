@@ -396,9 +396,12 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   cannot be told from a logo); an upload or a forward always becomes a card. (CAPTURE-1)
 - **A routing or account number is never stored.** No read schema has a field for the MICR line, and every stored
   string from a read is scrubbed; the check image itself is private to the org's staff. (CAPTURE-1)
-- **The thank-you clock is `gifts.received_at` to `gifts.thanked_at`.** Received is the later of the check date and
-  the arrival, never in the future; thanked is a sent thank-you or one marked thanked by a call or a note, never a
-  receipt (a receipt sets `acknowledgement_sent`, which is why that column cannot be the clock). (CAPTURE-1)
+- **The thank-you time starts from the gifts, not the thank-yous (FIX-94, over CAPTURE-1).** Acknowledgments' line takes every
+  gift dated in the last 30 days that counts for a thank-you and says how many are thanked and how many are waiting
+  (`shared/numbers/thankLine.js`, on `thankBacklog.js`'s own tests). An average never stands without the waiting count beside
+  it. The time runs in whole days on the org's calendar, from the gift's own date, or the day in `gifts.received_at` when that
+  is later, to the day in `gifts.thanked_at`; never from `created_at`. Thanked is a sent thank-you or one marked thanked by a
+  call or a note, never a receipt (a receipt sets `acknowledgement_sent`, which is why that column cannot be the clock).
 
 - **Pledges are said one way (FUNDRAISING-2).** Still to come, due this fiscal year and overdue are `numbers.pledgeSummary` (pledges-open, pledges-due to the org's fiscal year end, pledges-overdue before today). Fundraising's Overview and Pledges, Home's "Are we on pace?" and each profile's dueThisYear count to the same day; `assertSurfacesAgree` checks all of them.
 

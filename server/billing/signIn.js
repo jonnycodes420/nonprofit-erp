@@ -136,7 +136,7 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
     const dev = await TF.rememberDevice(user, req, req.body && req.body.deviceId);
     if (dev.isNew && !TF.isDemoOrg(org)) {
       const where = TF.deviceLabel(req);
-      const secure = `${publicAppUrl()}/settings?section=preferences&amp;subtab=signin`;
+      const secure = `${publicAppUrl()}/app/settings?section=preferences&amp;subtab=signin`;
       TF.mailUser(user, resend, `New sign-in to Steward from ${where}`,
         `New sign-in to Steward from <strong>${where}</strong> on ${new Date().toUTCString()}.`
         + `<br><br>Not you? <a href="${secure}" style="color:#0D5C3A">Secure your account</a>: change your password, then sign out every other browser in Settings, Your preferences, Sign-in.`)

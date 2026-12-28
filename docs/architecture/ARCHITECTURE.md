@@ -139,6 +139,7 @@ rather than writing a second.
 | First gift and first-time | `shared/numbers/firstGift.js`: `FIRST_DATE(d)` (the old system's first gift counts), `isFirstTimeIn`; on one day `FIRST_GIFT_ORDER` (recorded first, the larger, higher up its file) |
 | Retained | `shared/numbers/retained.js`; `computeRetentionRate` (server.js) and the retention sources read it |
 | Deposited | `shared/numbers/deposited.js`: `DEPOSITED`, `NOT_DEPOSITED`, `BANKED`, `DEPOSIT_NAME` (Finance, month close, the bookkeeper's file, the deposits file, QuickBooks) |
+| Gifts thanked and waiting, and the thank-you time (FIX-94) | `shared/numbers/thankLine.js`: the last 30 days' gifts, each thanked or waiting on `thankBacklog.js`'s tests, the days each took, and the one wording of the line; the sources `gifts-to-thank`, `gift-to-thanked` and `unthanked` |
 | A face's numbers (portal, account page, merge fields) | `shared/numbers/donorTotals.js` |
 | Lapsed, lapsing, pledge-held, pledge overdue | `shared/numbers/lapse.js` (NUMBERS-4): one SQL fragment, `stateSql` and its conditions; `lapseRule.js` keeps the pure rule (the bounds, `lapseState`) the browser bundles |
 | Major and the giving level | `shared/numbers/tags.js` (NUMBERS-4): the org's Giving levels cut on the last 12 months (`cutsOf`, `levelOf`, `LEVEL_SQL`); the tag, filters, groups and the Insights ladder read it. "Top tenth by lifetime" is `TOP_TENTH_SQL`, not major |

@@ -248,9 +248,9 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   `home_lead_dismissals`: the card stays aside that day, and three of a kind in 90 days halve that kind for that
   person only. A gift the person entered themself is not news to them and never leads their Home. `?at=` pins the
   read in TEST_MODE only (tests/home2-living).
-- **The gift-to-thank-you tile is first in the Today rail's resting view** (CAPTURE-1, approved from the mockup). It
-  reads `/thank-yous/clock`, the same number as Acknowledgments, shown exact so it foots with its rows; it draws nothing
-  for an org with no thanked gift and no card waiting.
+- **Home draws no thank-you time.** CAPTURE-1's tile is gone from the rail; the time is on Acknowledgments alone
+  (`docs/decisions/money-and-gifts.md`). Home reads `/thank-yous/clock?only=waiting`, the cards waiting in To confirm, and
+  never the gift counts, which would be read on every open. (FIX-94)
 - **The Today rail has two states and is never empty.** At rest it shows three numbers side by side, each
   definition on the label's "?" (the profile tiles' keyboard-reachable convention, BUILD-100). A number opens its
   list and a row opens the donor, so every tile goes somewhere. No tab strip. (BUILD-89, BUILD-88d)

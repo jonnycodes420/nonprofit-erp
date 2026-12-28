@@ -39,7 +39,7 @@ export function useRailReads() {
   // PERF-3: what the boot has parked is drawn from the first frame (the rail
   // used to draw a second time, a long task after Home's first paint); what
   // it has not is read below as before.
-  const [first] = useState(() => ({ cards: takeParked("/home/cards"), calls: takeParked("/home/calls"), goal: takeParked("/home/annual-goal"), owners: takeParked("/home/owners"), clock: takeParked("/thank-yous/clock"), mail: mailTypesNow() }));
+  const [first] = useState(() => ({ cards: takeParked("/home/cards"), calls: takeParked("/home/calls"), goal: takeParked("/home/annual-goal"), owners: takeParked("/home/owners"), clock: takeParked("/thank-yous/clock?only=waiting"), mail: mailTypesNow() }));
   const [calls, setCalls] = useState(first.calls === undefined ? undefined : first.calls || null);
   const [goal, setGoal] = useState(first.goal === undefined ? undefined : first.goal && first.goal.goal ? first.goal.goal : null);
   const [clock, setClock] = useState(first.clock === undefined ? undefined : first.clock || null);
@@ -51,7 +51,7 @@ export function useRailReads() {
   const loadCards = () => { const n = ++cardsSeq.current; return apiFetch("/home/cards").then(r => { if (n === cardsSeq.current) setCards(r || null); }); };
   useEffect(() => {
     let alive = true;
-    const loadClock = () => apiFetch("/thank-yous/clock").then(r => { if (alive) setClock(r || null); }).catch(() => { if (alive) setClock(null); });
+    const loadClock = () => apiFetch("/thank-yous/clock?only=waiting").then(r => { if (alive) setClock(r || null); }).catch(() => { if (alive) setClock(null); });
     if (first.calls === undefined) apiFetch("/home/calls").then(r => { if (alive) setCalls(r || null); }).catch(() => { if (alive) setCalls(null); });
     if (first.goal === undefined) apiFetch("/home/annual-goal").then(r => { if (alive) setGoal(r && r.goal ? r.goal : null); }).catch(() => { if (alive) setGoal(null); });
     if (first.cards === undefined) loadCards().catch(() => { if (alive) setCards(c => (c === undefined ? null : c)); });
@@ -74,7 +74,7 @@ export function useRailReads() {
     if (m && m.source === "worker" && now - railReadAt.current < 10000) return;
     railReadAt.current = now;
     loadCards().catch(() => {});
-    apiFetch("/thank-yous/clock").then(r => setClock(r || null)).catch(() => {});
+    apiFetch("/thank-yous/clock?only=waiting").then(r => setClock(r || null)).catch(() => {});
   });
   useWhileWriting(!!(cards && cards.thankYous && cards.thankYous.onTheWay > 0), () => loadCards().catch(() => {}));   // FIX-85 item 3
   return { calls, goal, clock, owners, cards, ready: calls !== undefined && goal !== undefined && clock !== undefined && owners !== undefined && cards !== undefined && mail };
