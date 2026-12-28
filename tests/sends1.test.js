@@ -19,6 +19,12 @@
 //   §5 never-giver: every starter rendered for someone with no gift, in every
 //      renderer (send, preview, the editor's preview, the text part, the
 //      subject), says neither "given before" nor "again".
+//   §6 sequences (FIX-167): every email in a sequence goes once, to the people on
+//      its own track, on a weekday morning. Emails are counted at the sink, with
+//      both jobs and several workers at once. Red on main: 23 of its first 26 checks. The rest are the review's, each red
+//      on the code it reviewed.
+//      Planted, each red: "s.tracks IS NULL" out of processSequences,
+//      advanceEnrollment moving from any step, and settlePlaces left out.
 //
 // HOW IT WOULD GO RED (all seen red on main, see docs/history/SENDS-1.md):
 // main sends nothing with Off but closes the enrollments as "unsubscribed" and
@@ -36,12 +42,14 @@ const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, SINK_PORT, mailTypesOn, waitFor } = require("./helpers");
 const { civilDay } = require("./clock");
 
-const ORG = "org_sends1";
+const ORG = "org_sends1", ORG6 = "org_sends1_seq";
 const PW = "loadtest1234";
 const sys = "'system:test','test'";
 const ROOT = path.join(__dirname, "..");
 
 const captured = [];
+let slowMs = 0;                 // §6: long enough for two workers to be on the same email
+const answers = new Map();      // §6: subject -> the statuses the mail company gives first (422 refuses it, 500 never says)
 function startSink() {
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {
@@ -49,9 +57,12 @@ function startSink() {
       req.on("data", c => (body += c));
       req.on("end", () => {
         let j = {}; try { j = JSON.parse(body); } catch { /* not json */ }
-        captured.push({ to: [].concat(j.to || []).join(","), subject: j.subject || "" });
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ id: "sink_" + captured.length }));
+        const status = (answers.get(j.subject) || []).shift() || 200;
+        setTimeout(() => {
+          if (status === 200) captured.push({ to: [].concat(j.to || []).join(","), subject: j.subject || "" });
+          res.writeHead(status, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(status === 200 ? { id: "sink_" + captured.length } : { name: "validation_error", message: "not this time", statusCode: status }));
+        }, slowMs);
       });
     });
     srv.once("error", () => resolve(null));
@@ -59,7 +70,8 @@ function startSink() {
   });
 }
 
-async function reset() {
+async function reset() { for (const org of [ORG, ORG6]) await resetOrg(org); }
+async function resetOrg(ORG) {
   const tables = (await q(`SELECT table_name FROM information_schema.columns
                             WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.table_name);
   for (let pass = 0; pass < 6; pass++) {
@@ -81,6 +93,190 @@ const addDays = (day, n) => { const d = new Date(day + "T12:00:00Z"); d.setUTCDa
 const weekday = day => new Date(day + "T12:00:00Z").getUTCDay();
 function nextWeekdayAfter(day) { let d = addDays(day, 1); while ([0, 6].includes(weekday(d))) d = addDays(d, 1); return d; }
 const ten = fn => Promise.all(Array.from({ length: 10 }, () => fn()));
+
+// ── §6 EVERY EMAIL IN A SEQUENCE GOES ONCE, FROM ITS OWN TRACK (FIX-167) ────
+async function sequencesGoOnce(pw) {
+  console.log("\n§6 every sequence email once, from the right track");
+  slowMs = 150;
+  const MORNING = "2027-01-05T15:00:00Z", SATURDAY_3AM = "2027-01-09T08:00:00Z";
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,onboarded_at,subscription_status,plan,timezone,timezone_confirmed_at,receipt_address,emails_enabled)
+           VALUES ($1,'Sends Two Choir','sends-two-t',1,NOW(),'active','team','America/New_York',NOW(),'12 Quay Street, Saltmarsh, ME 04101',true)`, [ORG6]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_s6',$1,'s6-admin@sends1.example',$2,'Marisol Venn','admin')`, [ORG6, pw]);
+  await mailTypesOn(ORG6, "everyone");
+  const tok = await login("s6-admin@sends1.example");
+
+  let made = 0;
+  const people = n => Promise.all(Array.from({ length: n }, async () => {
+    const i = ++made, p = { id: "d_s6_" + i, mail: `p${i}@s6.example` };
+    await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,total_giving,gift_count,last_gift_amount,created_by,created_by_name)
+             VALUES ($1,$2,$3,$4,'active','["donor"]'::jsonb,50,1,50,${sys})`, [p.id, ORG6, "Person " + i, p.mail]);
+    return p;
+  }));
+  const ONE = [{ key: "everyone", label: "Everyone else", rule: "everyone_else", value: "" }];
+  const TWO = [{ key: "major", label: "Big gifts", rule: "gift_major", value: "" }, ...ONE];
+  // "major: Subject", or just the subject for everybody else's track. "Subject @7" goes on day 7.
+  const emails = (list, evenAfterGift = true) => list.map(s => { const [, big, subject, day] = /^(major: )?(.*?)(?: @(\d+))?$/.exec(s); return { trackKey: big ? "major" : "everyone", dayOffset: Number(day || 0), subject, body: "Hi", sendEvenAfterGift: evenAfterGift }; });
+  const builder = async (name, tracks, list, evenAfterGift) => {
+    const r = await api("POST", "/sequences/tracked", tok, { name, trigger: "manual", tracks, steps: emails(list, evenAfterGift) });
+    await api("POST", `/sequences/tracked/${r.body.id}/turn-on`, tok, {});
+    return r.body.id;
+  };
+  const earlier = async (name, list) => (await api("POST", "/sequences", tok, { name, trigger: "manual", steps: list.map(subject => ({ delayDays: 0, subject, body: "Hi" })) })).body.id;
+  const join = (id, p, { at = 0, track = "everyone", known = true, daysAgo = 0 } = {}) => q(
+    `INSERT INTO sequence_enrollments (id,sequence_id,org_id,donor_id,current_step,status,next_send_at,track_key,enrolled_at${known ? "" : ",place_known"})
+     VALUES ($1,$2,$3,$4,$5,'active',NOW() - INTERVAL '1 minute',$6,NOW() - INTERVAL '1 hour' - make_interval(days => $7)${known ? "" : ",false"})`, [`se_${p.id}_${id}`, id, ORG6, p.id, at, track, daysAgo]);
+  const due = () => q(`UPDATE sequence_enrollments SET next_send_at=NOW() - INTERVAL '1 minute' WHERE org_id=$1 AND status='active'`, [ORG6]);
+  const anHourOn = () => q(`UPDATE sequence_enrollments SET place_seen_at=place_seen_at - INTERVAL '61 minutes' WHERE org_id=$1`, [ORG6]);   // since the job first saw them
+  const hourly = () => api("POST", "/sequences/process", tok, {});
+  const quarter = (now = MORNING) => api("POST", "/sequences/tracked/run", tok, { now });
+  const got = p => captured.filter(m => m.to === p.mail).map(m => m.subject).join(", ");
+  const place = async (id, p) => { const [e] = await q(`SELECT status, current_step, track_key FROM sequence_enrollments WHERE sequence_id=$1 AND donor_id=$2`, [id, p.id]); return e ? `${e.status} at ${e.current_step} on ${e.track_key}` : "not in it"; };
+  const all = async (id, ps, want) => (await Promise.all(ps.map(p => place(id, p)))).every(x => x === want);
+
+  { const id = await builder("Two tracks", TWO, ["major: Big one", "major: Big two", "Own one", "Own two"]), [p] = await people(1);
+    await join(id, p);
+    for (let i = 0; i < 4; i++) { await due(); await hourly(); await due(); await quarter(); }
+    ok("§6 only their own track's emails, once each and in order", got(p) === "Own one, Own two", got(p)); }
+
+  { const id = await builder("Night", ONE, ["Night one"]), [p] = await people(1);
+    await join(id, p); await hourly(); await quarter(SATURDAY_3AM);
+    ok("§6 nothing goes at 3 AM on a Saturday", got(p) === "", got(p));
+    await due(); await quarter();
+    ok("§6 and it goes on a weekday morning", got(p) === "Night one", got(p)); }
+
+  { const id = await builder("Same moment", ONE, ["Same one", "Same two"]), ps = await people(5);
+    for (const p of ps) await join(id, p);
+    await Promise.all([hourly(), quarter(), quarter(), quarter()]);
+    ok("§6 both jobs and three workers at once: one email each", ps.every(p => got(p) === "Same one"), ps.map(got));
+    ok("§6 and everybody moved on by one, not two", await all(id, ps, "active at 1 on everyone"), await place(id, ps[0]));
+    await due(); await Promise.all([quarter(), quarter()]);
+    ok("§6 then the second email, once each", ps.every(p => got(p) === "Same one, Same two"), ps.map(got)); }
+
+  { const id = await earlier("Earlier", ["Early one", "Early two"]), ps = await people(5);
+    for (const p of ps) await join(id, p, { track: null });
+    await Promise.all([hourly(), hourly(), hourly(), quarter()]);
+    ok("§6 an Earlier sequence still sends, one email each with three workers", ps.every(p => got(p) === "Early one"), ps.map(got));
+    await due(); await hourly();
+    ok("§6 and its second email", ps.every(p => got(p) === "Early one, Early two"), ps.map(got)); }
+
+  { const id = await builder("Refused", ONE, ["Refused once", "After it"]), [p] = await people(1);
+    answers.set("Refused once", [422]);
+    await join(id, p); await quarter(); await quarter();
+    ok("§6 an email the mail company refused: still on it, and not tried again the same day", got(p) === "" && await place(id, p) === "active at 0 on everyone", [got(p), await place(id, p)]);
+    await due(); await quarter(); await due(); await quarter();
+    ok("§6 it goes the next time, then the next one", got(p) === "Refused once, After it", got(p));
+    const id2 = await builder("No answer", ONE, ["Never answered", "The next"]), [p2] = await people(1);
+    answers.set("Never answered", [500, 500, 500, 500, 500, 500]);
+    await join(id2, p2); await quarter(); answers.delete("Never answered");
+    for (let i = 0; i < 3; i++) { await due(); await quarter(); }
+    ok("§6 an email the mail company never answered about may have gone, so it isn't sent again", got(p2) === "The next", got(p2)); }
+
+  { const id = await builder("Held", ONE, ["Held one", "Held two"]), old = await earlier("Held earlier", ["Held old", "Held old two"]), [p, r] = await people(2);
+    await q(`UPDATE org_mail_types SET is_on=false WHERE org_id=$1`, [ORG6]);
+    await join(id, p); await join(old, r, { track: null }); await quarter(); await hourly();
+    const held = await q(`SELECT id FROM mail_blocked WHERE org_id=$1 AND kind='sequence' AND sent_at IS NULL`, [ORG6]);
+    await q(`UPDATE mail_blocked SET sent_at=NOW(), sent_by='u_s6', sent_by_name='Marisol Venn' WHERE org_id=$1`, [ORG6]);   // she let both go from Going out
+    await q(`UPDATE org_mail_types SET is_on=true WHERE org_id=$1`, [ORG6]);
+    for (let i = 0; i < 3; i++) { await due(); await quarter(); await hourly(); }
+    ok("§6 a held email she let go herself isn't sent again when the switch comes on", held.length === 2 && got(p) === "Held two" && got(r) === "Held old two", [held.length, got(p), got(r)]); }
+
+  { const id = await builder("From the profile", TWO, ["major: Big hello", "Own hello"]), other = await builder("Another by hand", ONE, ["Other"]), [p, r] = await people(2);
+    const e = await api("POST", `/sequences/${id}/enroll`, tok, { donorId: p.id });
+    const again = await api("POST", `/sequences/${id}/enroll`, tok, { donorId: p.id });
+    await due(); await hourly(); await quarter(); await due(); await quarter();
+    ok("§6 Enroll on the profile: their own track's email", e.status === 200 && got(p) === "Own hello", [e.status, got(p)]);
+    const been = await api("POST", `/sequences/${id}/enroll`, tok, { donorId: p.id });
+    ok("§6 pressed again: already enrolled, and afterwards already been through it", again.status === 409 && again.body.error === "Already enrolled" && been.status === 409 && been.body.error === "They have already been through this sequence.", [again.body, been.body]);
+    await api("POST", `/sequences/tracked/${id}/enroll/${r.id}`, tok, {});
+    ok("§6 enrolled in one sequence, and in no other that is started by hand", await place(id, r) === "active at 0 on everyone" && await place(other, r) === "not in it", [await place(id, r), await place(other, r)]);
+    const put = await api("PUT", `/sequences/${id}`, tok, { name: "x", trigger: "manual", status: "active", steps: [{ delayDays: 0, subject: "Big hello", body: "Hi" }] });
+    const left = await q(`SELECT s.name, st.track_key FROM sequence_steps st JOIN sequences s ON s.id = st.sequence_id WHERE s.id=$1`, [id]);
+    ok("§6 the Earlier sequences editor can't take the tracks off: refused, and nothing written", put.status === 409 && /made in the builder/.test(put.body.error || "") && left.length === 2 && left.every(x => x.track_key && x.name === "From the profile"), [put.status, put.body, left]); }
+
+  // Halfway on the day this ships, as the older job left them.
+  const line = (p, name, n, subject, daysAgo = 0) => q(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,created_at) VALUES ($1,$2,$3,'email',$4,$5,'system:test',NOW() - make_interval(days => $6))`, [`i_${p.id}_${n}`, ORG6, p.id, `Sequence: ${name}: Step ${n}: ${subject}`, addDays(civilDay(), -daysAgo), daysAgo]);
+  { const two = await builder("Halfway", TWO, ["major: Big A", "major: Big B", "Own A", "Own B"]), solo = await builder("Solo", ONE, ["Solo A", "Solo B"]);
+    const lost = await builder("Lost one", ONE, ["Lost A", "Lost B"]), lostTwo = await builder("Lost two", TWO, ["major: Big C", "Own C"]);
+    const oldOne = await earlier("Spring notes", ["Spring A", "Spring B"]);
+    const [a, b, c, d, e, f, g, h, i, j] = await people(10);
+    const was = (at, track = "everyone") => ({ at, track, known: false });
+    await line(a, "Halfway", 1, "Big A"); await join(two, a, was(1));
+    await line(b, "Halfway", 1, "Big A"); await line(b, "Halfway", 2, "Own A"); await join(two, b, was(2));
+    await line(c, "Solo", 1, "Solo A"); await join(solo, c, was(1));
+    await line(d, "Lost one", 1, "Lost A"); await join(lost, d, was(1));
+    await join(lostTwo, e, was(0));
+    await line(f, "Halfway", 1, "Words she changed since"); await join(two, f, was(1));
+    await join(two, g, was(0, null));
+    await line(h, "Spring notes", 1, "Spring A"); await line(h, "Halfway", 2, "Own A"); await join(two, h, was(2));
+    await line(i, "Halfway as it was called", 1, "Own A"); await join(two, i, was(1));
+    await q(`INSERT INTO sequence_sends (id,org_id,sequence_id,donor_id,step_order,status,subject,attempts,sent_at) VALUES ('ss_s6_j',$1,$2,$3,0,'sent','Own A',1,NOW())`, [ORG6, two, j.id]); await join(two, j, was(3));
+    await q(`UPDATE sequence_steps SET track_key=NULL WHERE sequence_id = ANY($1)`, [[lost, lostTwo]]);
+    await quarter();
+    const soon = await q(`SELECT e.id FROM sequence_enrollments e JOIN sequences s ON s.id=e.sequence_id WHERE e.org_id=$1 AND e.status='active' AND s.tracks IS NOT NULL AND e.sequence_id = ANY($2) AND e.next_send_at < NOW() + INTERVAL '50 minutes'`, [ORG6, [two, solo, lost, lostTwo]]);
+    ok("§6 the hour after it ships nothing of theirs is due, so an older worker still running has nothing to send", soon.length === 0 && [a, b, c, d, e, f, g, h, i, j].every(p => got(p) === ""), soon);
+    await anHourOn();
+    for (let n = 0; n < 4; n++) { await due(); await hourly(); await quarter(); }
+    ok("§6 halfway, sent only another track's: gets both of their own", got(a) === "Own A, Own B", got(a));
+    ok("§6 halfway, sent their first: gets their second only", got(b) === "Own B" && got(j) === "Own B", [got(b), got(j)]);
+    ok("§6 one track, halfway: the second only", got(c) === "Solo B", got(c));
+    ok("§6 one track, and its emails had lost it: they have it back, and the second only goes", got(d) === "Lost B" && (await q(`SELECT 1 FROM sequence_steps WHERE sequence_id=$1 AND track_key='everyone'`, [lost])).length === 2, got(d));
+    ok("§6 several tracks, all lost: nothing goes and the place is kept, with the reason", got(e) === "" && await place(lostTwo, e) === "active at 0 on everyone" && /have no track/.test((await q(`SELECT last_error FROM sequence_enrollments WHERE sequence_id=$1`, [lostTwo]))[0].last_error || ""), [got(e), await place(lostTwo, e)]);
+    ok("§6 a subject changed since, so nobody can tell what went: stopped, and nothing more goes", got(f) === "" && /^stopped/.test(await place(two, f)), [got(f), await place(two, f)]);
+    ok("§6 joined with no track: their own track's two", got(g) === "Own A, Own B", got(g));
+    ok("§6 an Earlier sequence's line doesn't stop them, and one from before a rename counts", got(h) === "Own B" && got(i) === "Own B", [got(h), got(i)]);
+    // The organization turns its email off: a sequence with no tracks makes no drafts and ends nobody's place.
+    await q(`UPDATE sequence_enrollments SET place_known=true WHERE sequence_id=$1`, [lostTwo]);
+    await q(`UPDATE orgs SET emails_enabled=false WHERE id=$1`, [ORG6]);
+    await due(); await quarter();
+    ok("§6 with email off, emails with no track end nobody's place either", await place(lostTwo, e) === "active at 0 on everyone", await place(lostTwo, e));
+    void oldOne;
+    await q(`UPDATE orgs SET emails_enabled=true WHERE id=$1`, [ORG6]); }
+
+  // The review of FIX-167, round 1.
+  { const id = await builder("Spaced", TWO, ["major: Far A", "Near A", "Near B @7", "Near C @14"]), slow = await builder("Refused for days", ONE, ["Slow A", "Slow B @1", "Slow C @2"]), [p, r] = await people(2);
+    await line(p, "Spaced", 1, "Far A"); await join(id, p, { at: 1, known: false, daysAgo: 20 });
+    answers.set("Slow A", [422]); await join(slow, r, { daysAgo: 9 });
+    await quarter(); await anHourOn(); await due(); for (let i = 0; i < 4; i++) await quarter();
+    ok("§6 joined 20 days ago and set back to the first: one email that morning, not the series", got(p) === "Near A", got(p));
+    ok("§6 refused for days, then it goes: the next keeps the days she set between them", got(r) === "Slow A", got(r)); }
+
+  { const id = await builder("Deploy", TWO, ["major: Old A", "major: Old B", "New A", "New B"]), ps = await people(3);
+    for (const p of ps) await join(id, p, { known: false });
+    await quarter();
+    // The older worker finishes the list it had read: it sends, and moves them on with no condition.
+    for (const p of ps) await line(p, "Deploy", 1, "Old A");
+    await q(`UPDATE sequence_enrollments SET current_step=current_step+1, next_send_at=NOW() WHERE sequence_id=$1`, [id]);
+    await quarter();
+    ok("§6 an older worker moved them on while it shipped: still nothing until the hour is up", ps.every(p => got(p) === ""), ps.map(got));
+    await anHourOn(); for (let i = 0; i < 3; i++) { await quarter(); await due(); }
+    ok("§6 and then nobody misses their own first email", ps.every(p => got(p) === "New A, New B"), ps.map(got)); }
+
+  { const id = await builder("Older lines", TWO, ["major: Else", "Note", "News", "Note"]), [p, r, t] = await people(3);
+    await line(p, "Deleted since", 1, "Long gone", 90); await join(id, p, { at: 0, known: false });
+    await line(r, "Older lines", 1, "Note"); await join(id, r, { at: 2, known: false });
+    await line(t, "Older lines", 1, "Note", 90); await line(t, "Older lines", 2, "News", 89); await join(id, t, { at: 0, known: false });
+    await quarter(); await anHourOn(); for (let i = 0; i < 5; i++) { await quarter(); await due(); }
+    ok("§6 an email from a sequence deleted before they joined stops nobody", got(p) === "Note, News, Note", [got(p), await place(id, p)]);
+    ok("§6 two emails with one subject, one line: the other still goes", got(r) === "News, Note", got(r));
+    ok("§6 an email of this sequence from before they joined again still counts", got(t) === "Note", got(t)); }
+
+  { const id = await builder("Cut off", ONE, ["Cut A", "Cut B"]), [p] = await people(1);
+    await join(id, p);
+    await q(`INSERT INTO sequence_sends (id,org_id,sequence_id,donor_id,step_order,status,subject,attempts,claimed_at) SELECT 'ss_s6_cut',$1,$2,$3,step_order,'claimed',subject,1,NOW() - INTERVAL '61 minutes' FROM sequence_steps WHERE sequence_id=$2 AND subject='Cut A'`, [ORG6, id, p.id]);
+    for (let i = 0; i < 3; i++) { await quarter(); await due(); }
+    const [row] = await q(`SELECT status, error FROM sequence_sends WHERE id='ss_s6_cut'`), home = (await api("GET", "/sequences/home", tok)).body.sequences.find(x => x.id === id);
+    ok("§6 a send cut off in the middle isn't sent again, and Home counts it", got(p) === "Cut B" && row.status === "failed" && /^unsure: /.test(row.error || "") && home.failedCount === 1, [got(p), row, home]); }
+
+  { const id = await builder("Gave again", ONE, ["Gift A", "Gift B"], false), gone = await builder("Track gone", TWO, ["major: Gone A", "Kept A"]), [p, r, t] = await people(3);
+    for (const x of [p, r]) await join(id, x, { known: false });
+    await join(gone, t, { track: "taken-out", known: false });
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_s6_again',$1,$2,20,$3,'cash',${sys})`, [ORG6, p.id, civilDay()]);
+    await q(`UPDATE donors SET gift_count=2 WHERE id = ANY($1)`, [[p.id, r.id]]);   // r's two gifts were both there when they joined
+    await quarter(); await anHourOn(); for (let i = 0; i < 3; i++) { await quarter(); await due(); }
+    ok("§6 joined before this shipped and gave again since: stops, and somebody who didn't goes on", got(p) === "" && got(r) === "Gift A, Gift B", [got(p), got(r)]);
+    ok("§6 their track was taken out: finished, not waiting for ever", got(t) === "" && /^completed/.test(await place(gone, t)), await place(gone, t)); }
+  slowMs = 0;
+}
 
 (async () => {
   console.log("sends1 (SENDS-1)");
@@ -280,6 +476,7 @@ const ten = fn => Promise.all(Array.from({ length: 10 }, () => fn()));
   ok("§5 no template says \"given before\" or \"again\" to someone who never gave, in any renderer", bad.length === 0, bad);
 
   ok("§1 nothing was sent to anyone, start to finish", captured.length === 0, captured);
+  await sequencesGoOnce(pw);
   if (sink) sink.close();
   await reset();
   await closeDb();
