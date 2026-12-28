@@ -493,7 +493,7 @@ orgs for task changes when the job hands none.
 | processThreadNudges, processStepReminders, processDigests | digest_sends; sends to staff | none | none | staff mail only |
 | processSavedReportSchedule, processBoardPackSchedule | send rows; sends | none | none | staff mail only |
 | runVolunteerRemindersTick | milestone_drafts (drafts only) | `system:volunteer-reminders` | none | sends nothing |
-| syncMailboxes | enqueues mailboxSync | (the handler: `system:mailbox/<provider>/<user>`) | none | the handler is not under the seam |
+| syncMailboxes | enqueues mailboxSync; disconnects a mailbox whose owner left the team (its own history line) | `system:mailbox-close` (the handler: `system:mailbox/<provider>/<user>`) | none | the handler is not under the seam |
 | checkTrialExpiry | orgs.subscription_status | none | none | **gap:** no actor |
 | salesMailboxRead | sales_* | `system:sales-mail` | none | platform org; `job` payload never passed |
 

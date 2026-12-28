@@ -453,6 +453,7 @@ if (!backgroundTicksDisabled()) {
 const MAILBOX_SYNC_INTERVAL_MS = Number(process.env.MAILBOX_TICK_MS) > 0 && process.env.TEST_MODE === "1" ? Number(process.env.MAILBOX_TICK_MS) : 5 * 60 * 1000;
 const MAILBOX_SYNC_PARALLEL = 4;
 const MP = require("../server/mail/mailboxPush");
+const MA = require("../server/mail/mailboxAccess");   // FIX-186: nothing is read for somebody who has left the team
 // A TEST_MODE tick can be held to one org, so push1-instant never reads
 // another suite's leftover connections in a shared shard database.
 const tickOrg = () => (process.env.TEST_MODE === "1" && process.env.MAILBOX_TICK_ORG) || null;
@@ -473,6 +474,7 @@ async function readWithPush(conn, rows, what) {
   return out;
 }
 async function syncOneConnection(conn) {
+  if ((await MA.closeLeft({ query }, { connectionId: conn.id })).length) return;
   if (MP.config().base) {
     await MP.ensurePush(conn, { query, run, token: () => mailboxAccessToken(conn, conn.org_id, conn.provider) })
       .catch(e => console.error("[push] keeping channels:", e.message));
@@ -483,6 +485,7 @@ async function syncOneConnection(conn) {
   await pushStewardDates(conn.user_id, conn.org_id, conn.provider).catch(e => console.error("[calendar-push]", e.message));
 }
 async function syncAllGmail() {
+  await MA.closeLeft({ query }, { orgId: tickOrg() });
   // A channel whose connection was disconnected or paused is forgotten: its
   // notices already read nothing, and the provider lets it lapse.
   await run(`DELETE FROM mailbox_push p USING mailbox_connections m
@@ -502,6 +505,8 @@ async function syncAllGmail() {
 // SCALE-1: the queue's five-minute mailbox job. One round id for all of them,
 // which is what /health's tick figure is measured over.
 async function fanOutMailboxes() {
+  // FIX-186: every organization's, live or not, and paused or refused ones too, which no read below would reach.
+  await MA.closeLeft({ query }).catch(e => console.error("[mailbox] closing after a removal:", e.message));
   await run(`DELETE FROM mailbox_push p USING mailbox_connections m
               WHERE m.id = p.connection_id AND (m.status <> 'active' OR m.paused IS TRUE)`).catch(() => {});
   // SCALE-5: mailboxes of live orgs only (server/orgs/liveOrgs.js).
@@ -557,7 +562,7 @@ Q.handle("mailboxSyncHealth", () => refreshMailboxSyncHealth({ log: true }));
 // stops showing it when this job is done, however it ended.
 Q.handle("mailboxFirstRead", async ({ connectionId }) => {
   const [conn] = await query(`SELECT * FROM mailbox_connections WHERE id=? AND status='active'`, [connectionId]);
-  if (!conn) return;
+  if (!conn || (await MA.closeLeft({ query }, { connectionId })).length) return;
   try {
     await syncMailbox(conn.user_id, conn.org_id, conn.provider, { trigger: "connect" });
     await run(`UPDATE mailbox_connections SET read_progress=NULL WHERE id=?`, [conn.id]);

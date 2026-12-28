@@ -70,14 +70,16 @@ async function teamOf(query, orgId) {
 }
 
 // DELETE /users/:id for someone who is a member here, not at home here: the
-// membership ends and her sessions in this org stop; her own account stays.
+// membership ends, her sessions in this org stop and a mailbox she connected here
+// is disconnected (FIX-186); her own account stays.
 async function removeMembership({ query, run, orgId, userId, by }) {
   const done = await query(
     `UPDATE org_memberships SET revoked_at = NOW() WHERE org_id = ? AND user_id = ? AND revoked_at IS NULL RETURNING role`, [orgId, userId]);
   if (!done.length) return null;
   await require("../auth/twoFactor").revokeSessions("user_id=? AND org_id=?", [userId, orgId], by).catch(() => {});
+  const mailboxLine = await require("../mail/mailboxAccess").closeRemoved({ query }, { userId, orgId });   // FIX-186
   await run("UPDATE donors SET assigned_to=NULL, assigned_to_name=NULL WHERE org_id=? AND assigned_to=?", [orgId, userId]);
-  return done[0];
+  return { ...done[0], mailboxLine };
 }
 
 module.exports = { joinWithInvite, teamOf, removeMembership };

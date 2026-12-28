@@ -426,6 +426,12 @@ the morning email unless the person turned on its own reminder, so no step goes 
   `mailbox_sync_runs` row, ok or not, with the one plain sentence of what went wrong. The health panel, the Home
   banner, `/health.mailboxSync` and the prod smoke read only those rows. A provider that refuses every request is a
   failed read, never "nothing new". Outlook is asked twice: the inbox by sender, Sent Items by recipient.
+- **A mailbox is read only while its owner is on the team (FIX-186).** `server/mail/mailboxAccess.js` holds the one test
+  (`ON_TEAM`: an account not removed, at home in that organization or a member of it) and every way a connection closes.
+  Removing somebody closes theirs at once; every background read asks first and closes instead when the owner has gone;
+  the five-minute fan-out closes paused and refused ones too. A new background read of a mailbox calls `closeLeft` before
+  it reads and `stillOpen` before it files, and a refreshed token is saved through `keepToken`. An admin still can't see,
+  pause or disconnect a colleague's mailbox.
 - **A Gmail read asks as many addresses per search as Gmail runs (SCALE-2).** `mailboxFetch.js`: one `{}` group
   per search up to `GMAIL_QUERY_MAX` encoded characters (6,000); a search Gmail refuses as too long (400, 413,
   414) is split and every later search shrinks to three quarters of it, so no address is ever dropped. Kept in
