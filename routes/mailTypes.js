@@ -260,6 +260,11 @@ app.post("/going-out/held/:id/send", requireAuth, checkWriteAccess, wrap(async (
   const out = await sendHeld(req, req.params.id, null);
   res.status(out.status).json(out.body);
 }));
+const HELD_AGAIN = {
+  do_not_ask: "They are marked do not ask for money, and this email asks for a gift.",
+  do_not_contact: "They are marked do not contact.", unsubscribed: "They unsubscribed from your email.", unsubscribe: "They unsubscribed from your email.",
+  complained: "They marked an earlier email as spam.", bounced: "Their address bounced, so nothing sent there arrives.", deceased: "They are marked deceased.",
+};
 async function sendHeld(req, heldId, donorId) {
   const { orgId } = req.user;
   if (req.body?.confirm !== true) return { status: 400, body: { error: "confirm_required", sentence: "Confirm to send this message." } };
@@ -276,6 +281,20 @@ async function sendHeld(req, heldId, donorId) {
   const payload = typeof b.payload === "string" ? JSON.parse(b.payload) : b.payload;
   const to = SEND_GATE.recipientsOf(payload)[0];
   const giveBack = () => run(`UPDATE mail_blocked SET sent_at = NULL, sent_by = NULL, sent_by_name = NULL WHERE id = ?`, [b.id]);
+  // FIX-125: a campaign email that waited is decided again now, by the send's own decision. What the
+  // person pressing Send overrides is the switch it waited on, never the donor's own marks: they
+  // unsubscribed since, or they are marked do not ask for money and the email asks.
+  if (b.kind === "campaign") {
+    let again;
+    try {
+      const asks = await require("../server/outreach/heldAsks").heldAsks(query, orgId, payload);
+      again = await require("../server/boot/share").ctx.donorMailDecision("campaign", to, orgId, { donorId: b.donor_id, asks });
+    } catch (e) { await giveBack(); throw e; }   // it could not be decided, so it waits
+    if (HELD_AGAIN[again.reason]) {
+      await giveBack();
+      return { status: 409, body: { error: again.reason, sentence: `${HELD_AGAIN[again.reason]} Nothing was sent.` } };
+    }
+  }
   let out;
   try {
     const confirm = await SEND_GATE.recordStaffConfirm({ orgId, to, what: b.what, by: who });

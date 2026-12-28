@@ -289,7 +289,8 @@ async function campaignAudience(campaign, orgId, opts = {}) {
   const segment = await resolveSegmentSpec(raw, orgId);
   const everyone = await query("SELECT * FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL", [orgId]);
   const inSegment = filterBySegment(everyone, segment);
-  const decisions = await donorMailDecisions("campaign", inSegment.filter(d => d.email && String(d.email).trim()), orgId, { personOnly: true });
+  const asks = await require("../shared/askRule").campaignAsks(campaign, opts);   // FIX-125: the saved email, read here
+  const decisions = await donorMailDecisions("campaign", inSegment.filter(d => d.email && String(d.email).trim()), orgId, { personOnly: true, asks });
   // FLOWS-7: who it reaches and who it leaves out, by the one rule the
   // Overview reads (shared/numbers/audienceReasons.js): Everyone's people only
   // (never an archived or erased record), each in exactly one place.
@@ -299,6 +300,8 @@ async function campaignAudience(campaign, orgId, opts = {}) {
     recipients: a.reach,
     leftOut: a.groups,
     leftOutCount: a.leftOutCount,
+    // FIX-125: does it ask, and how many here it leaves out when it does (counted either way, Campaign emails on or off).
+    asks, markedNoAsk: a.audience.filter(d => (decisions.get(d.id) || {}).noAsk).length,
     orgGate: await orgMaySendEmail(orgId),
   }, campaign, opts);
 }
@@ -359,13 +362,14 @@ async function runCampaignSend(campaign, org, donors) {
       const audienceNoGift = donors.some(d => !(Number(d.total_giving) > 0));   // POLISH-9: anyone here never gave
       // FLOWS-15 item 1: never-givers are left out of a letter with donor-only copy (server/outreach/firstGiftRule.js).
       const firstGiftOutcome = fromBlocks ? await require("../outreach/firstGiftRule").outcomeFor(campaign) : "no_claim";
+      const asks = await require("../shared/askRule").campaignAsks(campaign);   // FIX-125: the count's own reading, of the email being sent
       for (const donor of donors) {
-        if (firstGiftOutcome === "left_out" && require("../../shared/numbers/neverGave").neverGave(donor)) {
+        const decision = await donorMailDecision("campaign", donor.email, org.id, { donorId: donor.id, asks });
+        if ((decision.send || decision.reason === "type_off") && firstGiftOutcome === "left_out" && require("../../shared/numbers/neverGave").neverGave(donor)) {
           await run("INSERT INTO campaign_recipients (id,org_id,campaign_id,donor_id,email,failure_reason) VALUES (?,?,?,?,?,?)",
             [newId("cr"), org.id, campaign.id, donor.id, donor.email, "suppressed: no_first_gift_version"]);
           continue;
         }
-        const decision = await donorMailDecision("campaign", donor.email, org.id, { donorId: donor.id });
         if (!decision.send && decision.reason !== "type_off") {   // TRUST-1: Campaign emails off, so it waits: the send gate holds it (Going out's Held)
           console.log(`[campaign:${campaign.id}] skipping ${donor.id} (${decision.reason})`);
           await run(

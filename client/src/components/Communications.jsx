@@ -22,6 +22,7 @@ import { errorMessage } from "../lib/domainError";
 // EDITOR-1: a campaign is edited in the one editor (CampaignEditor, on StewardEditor).
 import CampaignEditor from "./CampaignEditor";
 import { htmlToBlocks, blocksToHtml } from "./EmailEditor";
+import { withoutAnswer } from "../../../shared/asksForGift.js";   // FIX-125
 import { campaignBlocksFromHtml } from "../../../shared/emailTemplateLibrary.js";
 // BUILD-88c C.2 — the six live in shared/emailTemplates.js, so the gallery, the
 // live preview and the send all read ONE copy of the words. The server route
@@ -1270,16 +1271,17 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   // FLOWS-15 item 1: whether the editor's live blocks thank the reader for giving with no first-gift
   // version; the count then leaves the never-givers out, as the send will.
   const [donorOnlyCopy, setDonorOnlyCopy] = useState(false);
+  const [asksForGift, setAsksForGift] = useState(false);   // FIX-125: whether the live email asks for a gift, her answer included
   useEffect(() => {
     if (view !== "builder") return;
     let dead = false;
     const tid = setTimeout(() => {
-      apiFetch("/campaigns/segment-preview", { method: "POST", body: JSON.stringify({ segment: JSON.parse(segKey), donorOnlyCopy }) })
+      apiFetch("/campaigns/segment-preview", { method: "POST", body: JSON.stringify({ segment: JSON.parse(segKey), donorOnlyCopy, asksForGift }) })
         .then(r => { if (!dead) setSegPreview(r); })
         .catch(() => { if (!dead) setSegPreview(null); });
     }, 250);
     return () => { dead = true; clearTimeout(tid); };
-  }, [view, segKey, donorOnlyCopy]);
+  }, [view, segKey, donorOnlyCopy, asksForGift]);
 
   // EDITOR-1 · the block types and personal fields the campaign editor offers,
   // the same ones every email in Templates has.
@@ -1305,7 +1307,8 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       seg: { mode, ...(mode === "byStage" ? { stages: raw.stages || [] } : {}), ...(mode === "byTier" ? { tiers: raw.tiers || [] } : {}),
              ...(mode === "manual" ? { donorIds: raw.donorIds || [] } : {}),
              ...(raw.audienceId ? { audienceId: raw.audienceId, audienceName: raw.audienceName || undefined } : {}),
-             ...(raw.includeNeverGiven === true ? { includeNeverGiven: true } : {}) },   // FLOWS-15 item 1: her tick, kept
+             ...(raw.includeNeverGiven === true ? { includeNeverGiven: true } : {}),   // FLOWS-15 item 1: her tick, kept
+             ...(raw.asks ? { asks: raw.asks } : {}) },   // FIX-125: and her answer to "Does this email ask for money?"
       // EDITOR-1: an empty time stays empty; a scheduled one shows in this browser's own clock.
       scheduledAt: campaign.scheduled_at ? (() => { const d = new Date(campaign.scheduled_at); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); })() : "",
       status: campaign.status || "draft", templateId: campaign.template_id || null, source: campaign });
@@ -1350,7 +1353,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     const payload = { name: "Copy of " + c.name, subject: c.subject, body: c.body, segment: raw, status: "draft" };
     try {
       const copy = c.template_id
-        ? await apiFetch("/campaigns/from-template", { method: "POST", body: JSON.stringify({ templateId: c.template_id, name: "Copy of " + c.name }) })
+        ? await apiFetch("/campaigns/from-template", { method: "POST", body: JSON.stringify({ templateId: c.template_id, name: "Copy of " + c.name, segment: raw }) })   // FIX-125: to the same people, with her answer
         : await apiFetch("/campaigns", { method: "POST", body: JSON.stringify(payload) });
       return copy;
     } catch (e) { alert(errorMessage(e)); return null; }
@@ -1580,7 +1583,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
         title={readOnlySent ? form.name : form.name || (editingId ? "Edit campaign" : "New campaign")}
         statusBadge={readOnlySent ? statusWord(form.source || { status: form.status }) || "Sent" : "Campaign"}
         form={form} setForm={setForm} initialBlocks={cInit} blockTypes={emailMeta.blockTypes} mergeFields={emailMeta.mergeFields}
-        segPreview={segPreview} onDonorOnlyCopy={setDonorOnlyCopy} orgTimezone={orgTimezone} sending={sending} testState={testState} sendingIdentity={sendingIdentity}
+        segPreview={segPreview} onDonorOnlyCopy={setDonorOnlyCopy} onAsksForGift={setAsksForGift} orgTimezone={orgTimezone} sending={sending} testState={testState} sendingIdentity={sendingIdentity}
         approvalNote={approvalNote}
         notReviewed={!!(form.starterKey && !form.starterReviewed)}
         audiencePicker={<>
@@ -1625,7 +1628,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   const quiet = last && last.quiet && last.quiet.value > 0 ? last.quiet : null;
   const sendBanner = last && (
     <InkBanner testid="sending-banner" action={quiet && !isReadOnly ? "Write to them again" : "See the email"}
-      onAction={() => { if (!quiet || isReadOnly) return setAsSent(`/campaigns/${last.id}/as-sent`); setPresetSeg({ ...last.segment }); openBuilder(); }}>
+      onAction={() => { if (!quiet || isReadOnly) return setAsSent(`/campaigns/${last.id}/as-sent`); setPresetSeg(withoutAnswer(last.segment)); openBuilder(); }}>
       {last.gave && last.gave.value > 0 && last.raised
         ? <>{num(last.gave, `Who gave to ${last.name}`)} {last.gave.value === 1 ? "person" : "people"} gave {num(last.raised, `Given to ${last.name}`, "money")} to {last.name}, which went to {lower} on {displayOrgDate(last.when)}.</>
         : <>{last.name} went to {lower} on {displayOrgDate(last.when)}. No gift has come in through it yet.</>}

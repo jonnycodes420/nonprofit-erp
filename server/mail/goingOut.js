@@ -48,14 +48,14 @@ async function plannedEmails(ctx, orgId, days) {
   const [paused] = await query(`SELECT auto_send_paused_at FROM orgs WHERE id = ?`, [orgId]);
   if (!(paused && paused.auto_send_paused_at)) {
     for (const r of await query(
-      `SELECT j.donor_id, d.name, j.send_on, j.subject FROM journey_sends j JOIN donors d ON d.id = j.donor_id AND d.org_id = j.org_id
+      `SELECT j.donor_id, d.name, j.send_on, j.subject, j.email_template_id FROM journey_sends j JOIN donors d ON d.id = j.donor_id AND d.org_id = j.org_id
         WHERE j.org_id = ? AND j.status IN ('scheduled','failed') AND j.attempts < 3 AND j.send_on <= ?
           AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE
           AND NOT EXISTS (SELECT 1 FROM cultivation_templates t WHERE t.id = j.template_id AND t.org_id = j.org_id AND ${require("../shared/journeyPaused").PAUSED("t")})`, [orgId, lastDay]).catch(() => [])) {
       const day = r.send_on < today ? today : r.send_on;
       if (journeySkip) {
         const [donor] = await query(`SELECT * FROM donors WHERE id = ? AND org_id = ?`, [r.donor_id, orgId]);
-        const why = await journeySkip(orgId, donor, day).catch(() => null);
+        const why = await journeySkip(orgId, donor, day, r.email_template_id).catch(() => null);
         if (why && why !== "org_wait") continue;
       }
       out.push({ typeKey: "journey_steps", donorId: r.donor_id, name: r.name, day, what: r.subject || "Journey step" });
@@ -63,11 +63,15 @@ async function plannedEmails(ctx, orgId, days) {
   }
   // Sequence steps (processTrackedSequences).
   for (const r of await query(
-    `SELECT e.donor_id, d.name, e.next_send_at, s.name AS seq FROM sequence_enrollments e
+    `SELECT e.donor_id, d.name, d.email, e.next_send_at, s.name AS seq, st.subject, st.body
+       FROM sequence_enrollments e
+       LEFT JOIN LATERAL (SELECT x.subject, x.body FROM sequence_steps x WHERE x.sequence_id = e.sequence_id AND (e.track_key IS NULL OR x.track_key = e.track_key)
+                           ORDER BY x.step_order OFFSET GREATEST(COALESCE(e.current_step, 0), 0) LIMIT 1) st ON true
        JOIN sequences s ON s.id = e.sequence_id AND s.org_id = e.org_id
        JOIN donors d ON d.id = e.donor_id AND d.org_id = e.org_id
       WHERE e.org_id = ? AND e.status = 'active' AND s.status = 'active' AND e.next_send_at <= ?
         AND d.deleted_at IS NULL AND d.is_sample IS NOT TRUE`, [orgId, horizon]).catch(() => [])) {
+    if (await require("../shared/askRule").skipsFor(query, orgId, r)) continue;   // FIX-125: it asks, and they are marked do not ask for money
     out.push({ typeKey: "journey_steps", donorId: r.donor_id, name: r.name, day: civil(Math.max(Date.now(), new Date(r.next_send_at).getTime())), what: `${r.seq} step` });
   }
   // Pledge reminders: the same cadence processPledgeReminders keeps, from the
