@@ -468,7 +468,10 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         who.kind = "person"; who.name = email; who.people = [{ name: "" }]; emailNoGift = amtV == null;   // HONOR-1: no amount is a person with no gift, never "is not a number"
       }
       const rowCells = t.cols.map(c => ({ header: c.header, value: s(cellOf(t, b, c)) }));
-      const named = namedOnRow({ who, rowName: rowName || who.name, byId: !!extId, cells: rowCells });   // FIX-144: whom this row names, before it is joined to anybody
+      // FIX-144: whom this row names, before it is joined to anybody. First and Last made the name when both are there, whatever a
+      // Preferred Name, a Household Name or a spouse's First and Last beside them says
+      const madeOf = s(nameIn.first) && s(nameIn.last) ? `${s(nameIn.first)} ${s(nameIn.last)}` : rowName || who.name;
+      const named = namedOnRow({ who, rowName: madeOf, byId: !!extId, cells: rowCells });
       const nameKey = who.kind + ":" + who.name.toLowerCase().replace(/[^a-z0-9& ]/g, "").replace(/\s+/g, " ");
       let pkey = null, linkedBy = null;
       if (extId && byId.has(extId.toLowerCase())) { pkey = byId.get(extId.toLowerCase()); linkedBy = "id"; }

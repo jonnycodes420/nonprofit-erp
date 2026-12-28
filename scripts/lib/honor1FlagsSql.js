@@ -35,18 +35,21 @@ function saidInFile(note) {
   return kept[1].split(/; (?=[^;:]{1,80}: )/).map(p => { const m = p.match(/^([^:]{1,80}): ([^]*)$/); return m ? { header: m[1], value: m[2] } : { header: "", value: p }; });
 }
 async function rules() {
-  const { noteSaysDonorDied } = await import("../../shared/importShape/people.js");
+  const { noteSaysDonorDied, noteSaysNobodyDied } = await import("../../shared/importShape/people.js");
   const { headerIsAboutOthers } = await import("../../shared/sheetRead/deaths.js");
-  return { saysDied: (header, value, name) => !headerIsAboutOthers(header) && noteSaysDonorDied(value, name) };
+  return { saysNobodyDied: noteSaysNobodyDied, saysDied: (header, value, name) => !headerIsAboutOthers(header) && noteSaysDonorDied(value, name) };
 }
-// -> { mark: [{ org_id, id }], shared: [{ org_id, id }] }: whose own note says they died, and those whose row may have been a couple's
+// -> { mark, shared, unsure }, each [{ org_id, id }]: whose own note says they died; those whose row may have been a couple's; and those
+// with a note about a death that may be somebody else's
 async function peopleTheNotesSayDied(query) {
-  const { saysDied } = await rules(), mark = new Map(), shared = new Map();
+  const { saysDied, saysNobodyDied } = await rules(), mark = new Map(), shared = new Map(), unsure = new Map(), DEATH = /\b(?:deceased|passed away|died)\b/i;
   for (const r of (await query(NOTES_SQL, [DECEASED_RE])).rows) {
-    if (!saidInFile(r.note).some(s => saysDied(s.header, s.value, r.name))) continue;
-    (r.shared ? shared : mark).set(`${r.org_id}|${r.id}`, { org_id: r.org_id, id: r.id });
+    const said = saidInFile(r.note), died = said.some(s => saysDied(s.header, s.value, r.name));
+    if (!died && !said.some(s => DEATH.test(s.value) && !saysNobodyDied(s.value))) continue;
+    (!died ? unsure : r.shared ? shared : mark).set(`${r.org_id}|${r.id}`, { org_id: r.org_id, id: r.id });
   }
   for (const k of mark.keys()) shared.delete(k);
-  return { mark: [...mark.values()], shared: [...shared.values()] };
+  for (const k of [...mark.keys(), ...shared.keys()]) unsure.delete(k);
+  return { mark: [...mark.values()], shared: [...shared.values()], unsure: [...unsure.values()] };
 }
 module.exports = { DNC_RE, PEOPLE_SQL, peopleTheNotesSayDied, saidInFile, rules };

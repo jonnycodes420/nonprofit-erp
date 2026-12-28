@@ -715,7 +715,9 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   matched, however it matched, and a nickname isn't sure. A row for two people marks neither. `shared/sheetRead/deaths.js`
   keeps what each row says, never used up, so the answer is worked out again once people are matched
   (`server/imports/personMarks.js`): the question, the button and the write are one answer. A row that says somebody died
-  and marked nobody for its name is a line on the timeline: "Check this record. From your import of …, row 4: …". Never write
+  and marked nobody is a line on the timeline: "Check this record. From your import of …, row 4: …". So is every note with a death
+  in it that the rule turned down; only a plain no ("Deceased: 0") is left out. First and Last name a row when both are there, never a
+  Preferred Name, a Household Name or a spouse's columns. Title "Mr. & Mrs." is a row for two people; a Salutation isn't. Never write
   a second rule for who died. The other marks (do not contact, mail, email, call) are read as before: keeping a no is the safe mistake.
 - **A soft-credit row finds its gift in Steward.** By the gift ID it names (a Gift ID or Parent Gift ID column), else the one
   gift of that amount on that day from someone else; it lands as a soft credit, never money. One that finds no gift is set

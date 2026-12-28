@@ -4,7 +4,8 @@
 //   · placeDeaths: the reader asked "N people are marked deceased" before anybody was matched. A husband's row can match his wife by
 //     their shared email, so here each row's own name is compared with the record it matched, and the question, the button's number
 //     and the "marked Deceased" line are worked out again (shared/sheetRead/deaths.js decides; nothing here does).
-//   · heldLines: a row that says somebody died but names two people, or somebody other than the person it matched, marks nobody. It is
+//   · heldLines: a row that says somebody died but names two people, or somebody other than the person it matched, marks nobody, and
+//     neither does a note that may be about somebody else ("Husband passed away"). It is
 //     never dropped in silence: the person's timeline says to check it. The line carries the import, so Undo takes it back.
 "use strict";
 
@@ -44,7 +45,7 @@ function heldLines(p, { ids, fileName, already }) {
     if (seen.has(key)) continue;
     seen.add(key);
     for (const id of new Set(ids)) {   // both names on a row can match one record
-      const reason = h.why === "couple" ? "Two people share that row" : h.why === "family" ? "That row names a family" : `That row matched ${h.here}`;
+      const reason = h.why === "couple" ? "Two people share that row" : h.why === "family" ? "That row names a family" : h.why === "unsure" ? "Steward couldn't be sure the note is about them" : `That row matched ${h.here}`;
       out.push({ id, note: `Check this record. From your import of ${fileName}, row ${h.line}: ${h.name || "no name"}, "${words}". ${reason}, so ${isDead(id) ? "that row marked nobody deceased" : "nobody was marked deceased"}.`,
         metadata: JSON.stringify({ source: "sheet-import", kind: "check-deceased", why: h.why, name: h.name, header: h.header, value: h.value, sheet: h.sheet, line: h.line }) });
     }
