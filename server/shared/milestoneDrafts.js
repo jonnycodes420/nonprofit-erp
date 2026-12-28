@@ -80,7 +80,7 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
       const confirm = await SEND_GATE.recordStaffConfirm({ orgId: req.user.orgId, to: donor.email, what: draft.subject, by: actor(req) });
       const { error: sendErr } = await resend.emails.send({
         ...(await donorSendOpts(req.user.orgId, donor.email, "sequence")),
-        to: donor.email, subject: draft.subject, html: bodyHtml, _stewardConfirm: confirm,
+        to: donor.email, subject: draft.subject, html: bodyHtml, _stewardConfirm: confirm, _stewardDonorId: donor.id,
       });
       if (sendErr) return { status: 502, error: `Send failed: ${sendErr.message}` };
     } catch (e) {

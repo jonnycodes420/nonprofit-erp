@@ -814,7 +814,7 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
           try {
             // BUILD-88c C.1: a DONOR-facing sequence carries the org's own identity.
             const sendOpts = { ...(await donorSendOpts(enr.org_id, recipient.email, "sequence")),
-                               to: recipient.email, subject, html: bodyHtml };
+                               to: recipient.email, subject, html: bodyHtml, _stewardDonorId: recipient.id };
             const { error: sendErr } = await resend.emails.send(sendOpts);
             if (sendErr) { seqErr = sendErr.message || "refused"; console.error("[seq] send error:", sendErr.message); }
             else seqDelivered = true;

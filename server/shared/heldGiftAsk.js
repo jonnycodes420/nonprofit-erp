@@ -34,6 +34,11 @@ async function heldWho(query, orgId, donorId) {
 }
 // FIX-169 · Is this very record a person on file: not in the Trash, not erased, not merged away? A failed read throws.
 const onFile = async (query, orgId, donorId) => (await query(`SELECT 1 FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL`, [donorId, orgId])).length > 0;
+// Somebody on file at this address, for an email that never said whose it was. { person } or null.
+async function onFileAt(query, orgId, email) {
+  const [d] = await query(`SELECT id, name, email FROM donors WHERE org_id = ? AND LOWER(email) = LOWER(?) AND deleted_at IS NULL AND deceased IS NOT TRUE ORDER BY created_at, id LIMIT 1`, [orgId, email]);
+  return d ? { person: d } : null;
+}
 async function heldGiftRefusal(query, orgId, { donorId, kind, to }) {
   // A gift can be started by somebody not on file: nobody to follow, so the address alone decides.
   if (!donorId && kind === "gift_unfinished") return (await unfinishedRefusal(query, orgId, to)) || { person: { id: null } };
@@ -66,4 +71,4 @@ async function heldMailRefusal(query, orgId, { donorId, to, asks, decide }) {
   return who;
 }
 
-module.exports = { heldGift, heldWho, onFile, heldGiftRefusal, heldMailRefusal, ENDED, onProposal };
+module.exports = { heldGift, heldWho, onFile, onFileAt, heldGiftRefusal, heldMailRefusal, ENDED, onProposal };

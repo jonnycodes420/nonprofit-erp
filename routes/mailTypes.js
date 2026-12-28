@@ -266,6 +266,7 @@ const HELD_AGAIN = {
   do_not_contact: "They are marked do not contact.", unsubscribed: "They unsubscribed from your email.", unsubscribe: "They unsubscribed from your email.",
   complained: "They marked an earlier email as spam.", bounced: "Their address bounced, so nothing sent there arrives.", deceased: "They are marked deceased.",
 };
+const UNNAMED = new Set(["dunning", "card_expiring", "recurring_change", "recovered_thankyou", "portal_change"]);
 async function sendHeld(req, heldId, donorId) {
   const { orgId } = req.user;
   if (req.body?.confirm !== true) return { status: 400, body: { error: "confirm_required", sentence: "Confirm to send this message." } };
@@ -303,7 +304,12 @@ async function sendHeld(req, heldId, donorId) {
       if (names) said = { reason: "greets_deceased", sentence: names };
     }
     else if (b.donor_id) {   // FIX-169: every other kind. Receipts, statements, card and monthly gift notices are stopped only by the Trash
-      if (!["milestone", "workflow", "pledge_reminder"].includes(b.kind)) said = await GIFT.heldWho(query, orgId, b.donor_id);
+      if (!["milestone", "workflow", "pledge_reminder"].includes(b.kind)) {
+        said = await GIFT.heldWho(query, orgId, b.donor_id);
+        // Until FIX-169 these senders didn't say whose it was, so the row holds whoever was found at the address. Somebody
+        // else there is on file: it can be theirs, and it is about their own card or monthly gift, so it goes.
+        if (said.reason && !payload._stewardDonorId && UNNAMED.has(b.kind)) said = (await GIFT.onFileAt(query, orgId, to)) || said;
+      }
       else said = await GIFT.heldMailRefusal(query, orgId, { donorId: b.donor_id, to, asks: false, decide: (email, donorId) => again(email, donorId, false) });
     }
     if (gift.ended && !(said && said.reason)) said = { reason: "link_ended", sentence: GIFT.ENDED };

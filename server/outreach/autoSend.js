@@ -284,7 +284,7 @@ app.post("/journeys/:id/steps/:seq/auto", requireAuth, requireAdmin, checkWriteA
   } else {
     await run(`UPDATE journey_auto_steps SET turned_off_at=NOW(), turned_off_by_name=? WHERE org_id=? AND template_id=? AND seq=? AND turned_off_at IS NULL`, [who.name, orgId, t.id, seq]);
     // What was waiting goes back to a draft she sends herself.
-    const rows = await query(`SELECT * FROM journey_sends WHERE org_id=? AND template_id=? AND seq=? AND status IN ('scheduled','failed')`, [orgId, t.id, seq]);
+    const waiting = await query(`SELECT * FROM journey_sends WHERE org_id=? AND template_id=? AND seq=? AND status IN ('scheduled','failed')`, [orgId, t.id, seq]);
     for (const s of waiting) {
       if (await skipAutoSend(orgId, s, "switched_off", who.name)) {
         const [step] = await query(`SELECT * FROM cultivation_plan_steps WHERE id=? AND org_id=?`, [s.step_id, orgId]);
@@ -335,10 +335,11 @@ app.post("/journey-sends/:id/skip", requireAuth, checkWriteAccess, wrap(async (r
 app.post("/journeys/:id/sending-tomorrow/skip-all", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   if (!(await journeyRow(req.user.orgId, req.params.id))) return res.status(404).json({ error: "Journey not found" });
   const list = await sendingNext(req.user.orgId, req.params.id);
+  // FIX-169: somebody in the Trash isn't on the list or in the count, but theirs is skipped too, so Restore doesn't let it go.
+  const shown = new Set(list.sends.map(s => s.id)), by = await staffName(req);
   let n = 0;
-  for (const s of list.sends) {
-    const [row] = await query(`SELECT * FROM journey_sends WHERE id=? AND org_id=?`, [s.id, req.user.orgId]);
-    if (row && await skipAutoSend(req.user.orgId, row, "skipped_by_person", await staffName(req))) n++;
+  for (const row of await query(`SELECT * FROM journey_sends WHERE org_id=? AND template_id=? AND status='scheduled' AND send_on <= ?`, [req.user.orgId, req.params.id, list.day])) {
+    if (await skipAutoSend(req.user.orgId, row, "skipped_by_person", by) && shown.has(row.id)) n++;
   }
   if (req.audit) req.audit.summary(`Skipped all ${n} automatic emails waiting to send`, { count: n });
   res.json({ ok: true, skipped: n, sentence: `Skipped ${n}. None of them will send.` });

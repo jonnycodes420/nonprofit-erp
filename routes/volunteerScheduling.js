@@ -1126,7 +1126,7 @@ app.post("/volunteer-hub/magic-link", requireAuth, checkWriteAccess, wrap(async 
     const out = await resend.emails.send({
       from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev",
       to: p.email,
-      _stewardOrgId: orgId, _stewardKind: "volunteer_link",
+      _stewardOrgId: orgId, _stewardKind: "volunteer_link", _stewardDonorId: p.id,
       // SEND-GATE-1: a person on staff pressed Send for this one link.
       _stewardConfirm: await require("../server/mail/sendGate").recordStaffConfirm({ orgId, to: p.email, what: "Volunteer page link", by: actor(req) }),
       subject: `Your volunteer page · ${brand.displayName}`,

@@ -11,6 +11,7 @@
 //   §5 a campaign that loses somebody halfway sends to the others, and says why about them
 //   §6 the lists: the review queue and Home name the same people; Send all, the volunteer drafts and Sending tomorrow
 //   §7 an Earlier sequence, sent by the hourly job, stops with nothing written, and Restore doesn't start it again
+//   §8 beside the doors: a journey step turned off, Skip all, a partner at the same address, days kept between failed-card emails
 //
 // HOW IT GOES RED: on main the marks are read by address among people on file, so somebody in the Trash has none and every
 // door in §1 but the campaign sends. Planted: the lookup taken out of donorMailDecision (§3, §5); heldWho taken out of
@@ -253,6 +254,69 @@ const sentTo = (k, from = 0) => MAIL.slice(from).filter(t => t.includes(E(k)) ||
       ok(`§7 in the Trash, ${what}: nothing sent or written, and the place says removed`, sentTo(k, f) === 0 && await written(k) === 0 && await at(k) === "stopped removed 0", [sentTo(k, f), await written(k), await at(k)]);
     await back("qb"); const g = MAIL.length; await job();
     ok("§7 brought back: it doesn't start again by itself", sentTo("qb", g) === 0 && await at("qb") === "stopped removed 0", [sentTo("qb", g), await at("qb")]);
+  }
+
+  // ── §8 beside the doors (found in review) ──────────────────────────────────
+  console.log("\n§8 a journey step turned off, Skip all, two people at one address, a card that failed weeks ago");
+  {
+    const ct = `cv_${run}`, js = k => `jv_${k}_${run}`, status = async k => (await q(`SELECT status, reason FROM journey_sends WHERE id=$1`, [js(k)])).map(r => `${r.status} ${r.reason}`)[0];
+    await q(`INSERT INTO cultivation_templates (id,org_id,name,steps,trigger_key,journey_enabled,ever_enabled,created_by,created_by_name) VALUES ($1,$2,'Summer notes',$3::jsonb,'by_hand',true,true,${sys})`, [ct, ORG, JSON.stringify([{ label: "Write", draft: "template:et_" + run }])]);
+    await q(`INSERT INTO journey_auto_steps (id,org_id,template_id,seq,email_template_id,words_hash,turned_on_by,turned_on_by_name,created_by,created_by_name) VALUES ($1,$2,$3,0,'et','h','u','Dana',${sys})`, ["ja_" + run, ORG, ct]);
+    const wait1 = k => q(`INSERT INTO journey_sends (id,org_id,template_id,donor_id,seq,send_on,status,plan_id,step_id,email_template_id,auto_step_id,created_by,created_by_name) VALUES ($1,$2,$3,$4,0,$5,'scheduled',$1,$1,'none','a',${sys})`, [js(k), ORG, ct, D(k), dayOffset(1)]);
+    await person("ra"); await wait1("ra");
+    const off = await api("POST", `/journeys/${ct}/steps/0/auto`, tok, { on: false });
+    ok("§8 a journey step's automatic sending turned off: what was waiting is skipped at once", off.status === 200 && await status("ra") === "skipped switched_off", [off.status, off.body, await status("ra")]);
+    for (const k of ["rb", "rc"]) { await person(k); await wait1(k); }
+    await trash("rb"); const all = await api("POST", `/journeys/${ct}/sending-tomorrow/skip-all`, tok, {}); await back("rb");
+    ok("§8 Skip all skips somebody in the Trash too, and counts the ones on the list", all.body.skipped === 1 && await status("rb") === "skipped skipped_by_person" && await status("rc") === "skipped skipped_by_person", [all.body, await status("rb"), await status("rc")]);
+
+    // Two people at one address; the plan is the second one's, and every notice waits.
+    const rows = async (k, kind) => q(`SELECT id, donor_id FROM mail_blocked WHERE org_id=$1 AND kind=$2 AND payload->>'to' = $3`, [ORG, kind, E(k)]);
+    const couple = async (a, b) => { await person(a); await person(b); await q("UPDATE donors SET email=$1 WHERE id=$2", [E(a), D(b)]); };
+    const type = on => q("UPDATE org_mail_types SET is_on=$2 WHERE org_id=$1", [ORG, on]);
+    const go = async id => { const f = MAIL.length, r = await api("POST", `/going-out/held/${id}/send`, tok, { confirm: true }); return [r.status, MAIL.length - f, (r.body || {}).error]; };
+    await q("DELETE FROM recurring_subscriptions WHERE org_id=$1", [ORG]);
+    await couple("sa", "sb"); await couple("sc", "sd"); await type(false);
+    await plan("sb"); await plan("sc"); await api("POST", "/recurring/process-dunning", tok, {});
+    const [h1] = await rows("sa", "dunning"), [h2] = await rows("sc", "dunning");
+    ok("§8 a failed-card email that waits is put down to the person whose card it is", h1 && h1.donor_id === D("sb") && h2 && h2.donor_id === D("sc"), [h1, h2]);
+    await trash("sa"); await trash("sc");
+    ok("§8 their partner in the Trash doesn't stop it, and their own does", String(await go(h1.id)) === "200,1," && String(await go(h2.id)) === "409,0,in_trash", [h1, h2]);
+    // Written before the notice said whose it is: put down to the one in the Trash, with somebody else on file at that address.
+    const old = async (k, kind) => { const id = `mo_${k}_${kind}_${run}`; await q(`INSERT INTO mail_blocked (id,org_id,donor_id,kind,what,subject,payload,dedupe_key) VALUES ($1,$2,$3,$4,'x','A notice',$5,$1)`,
+      [id, ORG, D(k), kind, JSON.stringify({ from: "Saltmarsh Arts <noreply@stewardapp.dev>", to: E(k), subject: "A notice", html: "<p>About your monthly gift.</p>" })]); return id; };
+    await person("se"); await trash("se");
+    for (const kind of ["dunning", "card_expiring", "recurring_change", "recovered_thankyou"]) {
+      const both = await go(await old("sa", kind)), alone = await go(await old("se", kind));
+      ok(`§8 an older waiting ${kind}: goes when somebody on file is at that address, and not when nobody is`, both.join() === "200,1," && alone.join() === "409,0,in_trash", [both, alone]);
+    }
+    const receipt = await go(await old("sa", "receipt"));
+    ok("§8 a receipt always said whose it is, so theirs doesn't go", receipt.join() === "409,0,in_trash", receipt);
+    const line = await q(`SELECT DISTINCT donor_id FROM interactions WHERE org_id=$1 AND note LIKE 'Email: A notice%'`, [ORG]);
+    ok("§8 and those are on the timeline of the one on file", line.length === 1 && line[0].donor_id === D("sb"), line);
+    await type(true);
+
+    // A card that failed weeks ago: one email a run at most, with the days between them kept.
+    await q("DELETE FROM recurring_subscriptions WHERE org_id=$1", [ORG]);
+    const ago = (k, step, days) => q("UPDATE recurring_subscriptions SET dunning_step=$2, first_failed_at=NOW()-make_interval(mins => $3), next_dunning_at=NOW()-INTERVAL '1 minute' WHERE id=$1", [`rs_${k}_${run}`, step, Math.round(days * 1440)]);
+    const next = async k => { const [r] = await q("SELECT dunning_step AS s, ROUND(EXTRACT(EPOCH FROM next_dunning_at - NOW())/3600)::int AS h, ROUND(EXTRACT(EPOCH FROM next_dunning_at - first_failed_at)/3600)::int AS own FROM recurring_subscriptions WHERE id=$1", [`rs_${k}_${run}`]); return r; };
+    for (const k of ["ta", "tb", "tc"]) { await person(k); await plan(k); }
+    await ago("ta", 1, 20); await trash("ta"); await ago("tb", 0, 20); await ago("tc", 1, 3.02);
+    await api("POST", "/recurring/process-dunning", tok, {}); await back("ta");
+    const f = MAIL.length; for (let i = 0; i < 3; i++) await api("POST", "/recurring/process-dunning", tok, {});
+    const a = await next("ta"), b = await next("tb"), c = await next("tc");
+    ok("§8 brought back 20 days after the card failed: one email in three hourly runs, the next four days on", sentTo("ta", f) === 1 && a.s === 2 && a.h === 92, [sentTo("ta", f), a]);
+    ok("§8 first email 20 days late: the next is three days on", sentTo("tb") === 1 && b.s === 1 && b.h === 68, [sentTo("tb"), b]);
+    ok("§8 an on-time plan keeps its days: the third email is on day 7", sentTo("tc") === 1 && c.s === 2 && c.own === 168, [sentTo("tc"), c]);
+
+    // The four kinds that still go read their own address and whether they are made up, in the Trash as on file.
+    const { donorMailDecision: decide } = require("../server/boot/share").ctx;
+    for (const [col, want] of [["email_unreachable", "bounced"], ["is_sample", "sample_donor"], ["deceased", "deceased"]]) {
+      const k = "u" + col.slice(0, 2); await person(k, { [col]: true }); const said = [];
+      for (const gone of [false, true]) { if (gone) await q("UPDATE donors SET deleted_at=NOW() WHERE id=$1", [D(k)]); said.push((await decide("receipt", E(k), ORG, { donorId: D(k) })).reason); }
+      ok(`§8 a receipt to somebody marked ${col}: ${want}, on file and in the Trash`, said.join() === `${want},${want}`, said);
+    }
+    ok("§8 an address that bounced doesn't stop a receipt to another one", (await decide("receipt", "other." + E("uem"), ORG, { donorId: D("uem") })).send === true);
   }
 
   await closeDb(); sink.close();

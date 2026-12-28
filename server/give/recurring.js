@@ -78,7 +78,7 @@ async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUr
     const { error: sendErr } = await resend.emails.send({
       ...(await donorSendOpts(org.id, donor.email, "campaign")), // BUILD-88c C.1
       to: donor.email, subject: `${subject} · ${orgName}`, html,
-      _stewardKind: ask ? "recurring_proposal" : "recurring_change", _stewardWhat: ask ? "Recurring gift proposal" : "Recurring gift notice",   // SEND-GATE-2: its own switch
+      _stewardKind: ask ? "recurring_proposal" : "recurring_change", _stewardWhat: ask ? "Recurring gift proposal" : "Recurring gift notice", _stewardDonorId: donor.id || null,   // SEND-GATE-2: its own switch
     });
     if (sendErr) { console.error("[recurring] donor notification error:", sendErr.message); told.error = sendErr; return false; }
     return true;
@@ -655,7 +655,7 @@ app.post("/recurring/subs/:subId/pause", requireAuth, checkWriteAccess, wrap(asy
       { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "staff", actorName });
     await noteRecurringAction(org.id, sub.donor_id,
       `Paused their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? ` until ${resumeOn}` : ""}`, actorName);
-    const donorNotified = await sendRecurringDonorEmail(org, { email: sub.donor_email, name: sub.donor_name },
+    const donorNotified = await sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name },
       "Your recurring gift is paused",
       `${displayNameCase(org.name)} has paused your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? `; it will resume automatically on ${resumeOn}` : ""}. No charges will occur while it's paused.`);
     res.json({ ok: true, status: "paused", resumeAt: resumeAt ? resumeAt.toISOString() : null, donorNotified });
@@ -678,7 +678,7 @@ app.post("/recurring/subs/:subId/resume", requireAuth, checkWriteAccess, wrap(as
       { newAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "staff", actorName });
     await noteRecurringAction(org.id, sub.donor_id,
       `Resumed their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift`, actorName);
-    const donorNotified = await sendRecurringDonorEmail(org, { email: sub.donor_email, name: sub.donor_name },
+    const donorNotified = await sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name },
       "Your recurring gift has resumed",
       `${displayNameCase(org.name)} has resumed your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift. Your next charge will occur on the normal schedule.`);
     res.json({ ok: true, status: "active", donorNotified });
@@ -702,7 +702,7 @@ app.post("/recurring/subs/:subId/cancel", requireAuth, wrap(async (req, res) => 
       { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "staff", actorName });
     await noteRecurringAction(org.id, sub.donor_id,
       `Canceled their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift at their request`, actorName);
-    const donorNotified = await sendRecurringDonorEmail(org, { email: sub.donor_email, name: sub.donor_name },
+    const donorNotified = await sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name },
       "Your recurring gift is canceled",
       `${displayNameCase(org.name)} has canceled your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift. You won't be charged again. Thank you for everything you've given.`);
     res.json({ ok: true, status: "canceled", donorNotified });
@@ -730,7 +730,7 @@ app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async
     { oldAmount: parseFloat(sub.amount) || null, newAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "staff", actorName });
   await noteRecurringAction(orgId, sub.donor_id,
     fundId ? `Changed their recurring gift's designation to ${fundName}` : "Cleared their recurring gift's fund designation", actorName);
-  const donorNotified = await sendRecurringDonorEmail(org, { email: sub.donor_email, name: sub.donor_name },
+  const donorNotified = await sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name },
     "Your recurring gift's designation changed",
     fundId
       ? `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift to ${orgPublic} now supports ${fundPublic}. Future charges will be designated there.`
@@ -1052,7 +1052,7 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
         ? `Completed the proposed change: recurring gift is now $${newAmt.toLocaleString()}/${newInterval} (was $${oldAmt.toLocaleString()})`
         : `Completed the proposed change: recurring gift now repeats ${newInterval === "year" ? "yearly" : "monthly"}`,
       p.donor_name || "Donor");
-    await sendRecurringDonorEmail({ id: p.org_id, name: p.org_name, org_slug: p.org_slug }, { email: p.donor_email, name: p.donor_name },
+    await sendRecurringDonorEmail({ id: p.org_id, name: p.org_name, org_slug: p.org_slug }, { id: rs.donor_id, email: p.donor_email, name: p.donor_name },
       "Your recurring gift changed",
       p.kind === "amount"
         ? `Your recurring gift to ${orgName} is now $${newAmt.toLocaleString()}/${newInterval} (was $${oldAmt.toLocaleString()}). The new amount takes effect on your next scheduled charge.`

@@ -309,7 +309,7 @@ async function sendStaffWrittenEmail(orgId, donor, subjectTpl, bodyTpl, source) 
   if (process.env.RESEND_API_KEY) {
     delivered = false;
     try {
-      const opts = { ...(await donorSendOpts(orgId, donor.email, source)), to: donor.email, subject: subj.text, html };
+      const opts = { ...(await donorSendOpts(orgId, donor.email, source)), to: donor.email, subject: subj.text, html, _stewardDonorId: donor.id || null };
       asked = true;
       const { error: sendErr } = await resend.emails.send(opts);
       if (sendErr) { errText = sendErr.message || String(sendErr); unsure = SEQ_PLACES.noAnswer(sendErr); }
@@ -553,8 +553,10 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
 
         const nextStep = rs.dunning_step + 1;
         const nextDelayDays = DUNNING_SCHEDULE_DAYS[nextStep];
+        // FIX-169: its day counted from the failure, and never sooner after this one than the days between the two, so
+        // somebody brought back after weeks isn't sent them all in one morning (dueAfter, as the builder's sequences).
         const nextDunningAt = nextDelayDays != null
-          ? new Date(new Date(rs.first_failed_at).getTime() + nextDelayDays * 86400000).toISOString()
+          ? SEQ_PLACES.dueAfter(rs.first_failed_at, { delay_days: nextDelayDays }, { delay_days: DUNNING_SCHEDULE_DAYS[rs.dunning_step] }, new Date())
           : null; // exhausted the cadence — Stripe's own retries continue, but WE stop emailing
         await run(
           `UPDATE recurring_subscriptions SET status='recovering', dunning_step=?, next_dunning_at=?, updated_at=NOW() WHERE id=?`,

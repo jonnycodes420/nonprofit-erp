@@ -409,8 +409,10 @@ async function donorMailDecision(kind, email, orgId, pre = null) {
   ).catch(() => [null]);
   // The person by id, when the address has no row for them (an address typed on the gift, an old address).
   if (donorId && flags && flags.deceased == null) {
-    const [me] = await query(`SELECT deceased FROM donors WHERE id = ? AND org_id = ?`, [donorId, orgId]).catch(() => []);
+    const [me] = await query(`SELECT deceased, is_sample, email_unreachable AND LOWER(email) = LOWER(?) AS unreachable FROM donors WHERE id = ? AND org_id = ?`, [email, donorId, orgId]).catch(() => []);
     if (me && me.deceased === true) flags.deceased = true;
+    if (me && me.is_sample === true) flags.sample = true;           // FIX-169: in the Trash the address has no row, so these read as empty too
+    if (me && me.unreachable === true) flags.unreachable = true;    // a fact about this address, not about another one of theirs
   }
 
   // ── INCIDENT 2026-09-22 — A MADE-UP PERSON HAS NO MAILBOX ────────────────
@@ -584,7 +586,7 @@ async function sendDunningEmail(org, donor, subscriptionRow, extra = {}) {   // 
       const { error: sendErr } = await resend.emails.send({
         ...(await donorSendOpts(org.id, donor.email, "campaign")),
         to: donor.email, subject, html: bodyHtml,
-        _stewardKind: "dunning", _stewardWhat: "Failed-payment notice", ...extra,
+        _stewardKind: "dunning", _stewardWhat: "Failed-payment notice", _stewardDonorId: donor.id || subscriptionRow.donor_id || null, ...extra,   // FIX-169: whose it is, when two people share the address
       });
       if (sendErr) {
         // W-4 log honesty: a provider rejection is a FAILED send — callers
@@ -659,7 +661,7 @@ async function sendCardExpiringEmail(org, donor, rs) {
       const { error: sendErr } = await resend.emails.send({
         ...(await donorSendOpts(org.id, donor.email, "campaign")),
         to: donor.email, subject, html: bodyHtml,
-        _stewardKind: "card_expiring", _stewardWhat: "Card-expiring notice",   // SEND-GATE-2: its own switch, not Campaigns'
+        _stewardKind: "card_expiring", _stewardWhat: "Card-expiring notice", _stewardDonorId: donor.id || rs.donor_id || null,   // SEND-GATE-2: its own switch, not Campaigns'
       });
       if (sendErr) { console.error("[card-expiry] send error:", sendErr.message); return { sent: false, refused: null }; }
     } catch (e) { console.error("[card-expiry] resend error:", e.message); return { sent: false, refused: null }; }
@@ -680,7 +682,7 @@ async function sendWorkflowEmail(org, donor, subject, bodyHtml) {
   const from = await donorFromAddress(org.id); // BUILD-64: the org's name in the inbox
   if (process.env.RESEND_API_KEY) {
     try {
-      const { error } = await resend.emails.send({ ...(await donorSendOpts(org.id, donor.email, "campaign")), to: donor.email, subject, html });
+      const { error } = await resend.emails.send({ ...(await donorSendOpts(org.id, donor.email, "campaign")), to: donor.email, subject, html, _stewardDonorId: donor.id || null });
       if (error) { console.error("[workflow] email error:", error.message); return false; }
     } catch (e) { console.error("[workflow] email threw:", e.message); return false; }
   }
