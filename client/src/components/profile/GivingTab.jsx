@@ -367,7 +367,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
             {addGiftOpen&&<GiftForm mode="create" form={addGiftForm} setForm={setAddGiftForm} pledges={pledges} pledgeCoverWords={pledgeCoverWords}
               saving={giftSaving} error={giftErr} onEdit={()=>setGiftErr&&setGiftErr("")} onSave={addGift} onCancel={cancelAddGift} moreOpen={giftMoreOpen} setMoreOpen={setGiftMoreOpen}/>}
 
-            <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,overflow:"hidden"}}>
+            <div style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,overflowX:"auto",overflowY:"hidden",containerType:"inline-size"}}>
               {giftLoading?<div style={{padding:24,textAlign:"center",color:T.ink3,fontSize:12}}><Spin/></div>:giftReadErr?(
                 <div data-testid="dp-gifts-error" style={{padding:"28px 24px",textAlign:"center",fontSize:13,color:T.ink2,lineHeight:1.6}}>
                   Steward could not load the gifts on this record{". "}
@@ -398,9 +398,9 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                     {[...giftsFull].sort(compareGifts).map(g=>(   /* POLISH-6: date, then entered, newest first */
                       <tr key={g.id} id={`gift-${g.id}`} data-ph-mask="" style={{borderBottom:"1px solid "+T.bg3}}>
                         {giftEditId===g.id?(
-                          <td colSpan={9} style={{padding:"10px 12px"}}>
-                            <GiftForm mode="edit" form={giftEditForm} setForm={setGiftEditForm} giftCfDefs={giftCfDefs} saving={giftSaving} error={giftEditErr} onEdit={()=>setGiftEditErr("")}
-                              onSave={()=>saveGiftEdit(g.id,setGiftEditErr)} onCancel={()=>setGiftEditId(null)} moreOpen={giftEditMore} setMoreOpen={setGiftEditMore}/>
+                          <td colSpan={9} style={{padding:"10px 12px"}}>{/* FIX-130: as wide as the card you see, not as the table, which can be wider and slides */}
+                            <div style={{position:"sticky",left:12,width:"calc(100cqw - 24px)"}}><GiftForm mode="edit" form={giftEditForm} setForm={setGiftEditForm} giftCfDefs={giftCfDefs} saving={giftSaving} error={giftEditErr} onEdit={()=>setGiftEditErr("")}
+                              onSave={()=>saveGiftEdit(g.id,setGiftEditErr)} onCancel={()=>setGiftEditId(null)} moreOpen={giftEditMore} setMoreOpen={setGiftEditMore}/></div>
                           </td>
                         ):(
                           <>
