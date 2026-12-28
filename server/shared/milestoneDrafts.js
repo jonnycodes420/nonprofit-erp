@@ -12,6 +12,7 @@ const { newId } = require("./newId");   // IDS-1: every new row id is prefix + 2
 const FIGURE_CHECK = require("../drafts/figureCheck");   // TRUTH-2
 const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
 const DRAFT_RENDERER = require("../drafts/render");   // TRUTH-3: every send re-renders
+const DRAFT_ASKS = require("./draftAsks");   // FIX-159: Steward's own draft that asks, for somebody marked do not ask
 
 function mount(ctx) {
 const {
@@ -57,6 +58,9 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
   }
   const decision = await donorMailDecision(kind, donor.email, req.user.orgId, { donorId: donor.id });
   if (!decision.send) return { status: 400, error: `Cannot send: ${decision.reason === "deceased" ? "this donor is marked deceased" : decision.reason === "do_not_contact" ? "this donor is marked do-not-contact" : (mailPolicy.REASON_SENTENCE[decision.reason] || `this donor is suppressed (${String(decision.reason).replace(/_/g, " ")})`)}` };
+  // FIX-159: read as it would go out. An email a person wrote (a task's, a video thank-you) is theirs and isn't read.
+  const asks = (await DRAFT_ASKS.queueRefusals(query, req.user.orgId, [{ ...draft, donor_name: donor.name }])).get(draft.id);
+  if (asks) return { status: 409, error: asks.sentence, code: "do_not_ask" };
 
   if (process.env.RESEND_API_KEY) {
     // PARITY-2 Part 4: a link in a draft (a winner's pay link, an auction

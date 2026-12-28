@@ -65,7 +65,10 @@ run(async () => {
     const make = page.locator('[data-testid="year-end-make"]'), runs = () => page.locator('[data-testid="year-end-history-row"]').count();
     await page.locator('[data-testid="year-end-review"]').waitFor({ timeout: 30000 });
     ok("the page opens with the button live and the EIN filled in", (await make.isEnabled()) && (await page.locator("#receipt-ein").inputValue()) === EIN);
-    const n = await runs();
+    // The review opens first and the runs' history lands on its own (FIX-70): count it once it is there.
+    await page.locator('[data-testid="year-end-history-row"]').first().waitFor({ timeout: 30000 });
+    const stored = async () => (await q(`SELECT COUNT(*)::int AS n FROM statement_runs WHERE org_id=$1`, [ORG]))[0].n;
+    const n = await runs(), kept = await stored();
     await page.locator("#receipt-ein").fill("");
     await page.getByRole("button", { name: "Save settings" }).click();
     await page.getByText(/Still needed: EIN/).first().waitFor({ timeout: 15000 });
@@ -74,7 +77,7 @@ run(async () => {
     ok("and the page names the EIN, with a way to its box", /EIN box is empty/.test(said), said);
     ok("Email and Print wait too", (await page.locator('[data-testid="year-end-email"]').isDisabled()) && (await page.locator('[data-testid="year-end-print-all"]').isDisabled()));
     await make.click({ force: true, timeout: 3000 }).catch(() => {}); await page.waitForTimeout(1500);
-    ok("pressing it makes no run", (await runs()) === n, await runs());
+    ok("pressing it makes no run", (await runs()) === n && (await stored()) === kept, { rows: [n, await runs()], stored: [kept, await stored()] });
     await page.locator("#receipt-ein").fill(EIN);
     ok("put back, the button is live again", await make.isEnabled());
   });
