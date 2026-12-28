@@ -1,0 +1,206 @@
+// tests/lib/fix112Checks.js · FIX-112. A REPORT FROM A GIVING COMPANY, A FUND OR STRIPE COMES IN AS THE RIGHT GIFTS.
+//
+// Run from tests/real-shaped.test.js (§F112; REAL_SHAPED_ONLY=F112 runs it alone). Five made-up files with the true
+// layouts (tests/fixtures/import/reports/), each into its own fresh org through the background import the screen uses:
+//   · a workplace giving report: its top lines never become people, a person's gift and the company's match are two
+//     gifts, a hidden name is nobody's name, and what was read is held against the report's own total;
+//   · a fund's grant list: the gift is the sponsor's, the person who recommended it has the soft credit, once;
+//   · a Stripe payments file: $20 given back of $80 is an $80 gift with a $20 refund on it;
+//   · a bank statement: one sentence, and nothing is written;
+//   · a Donorbox file: the gift, with its receipt number kept.
+// For each: money in = written + set aside to the cent, every screen agrees (tests/lib/surfacesAgree.js), the same file
+// again adds nothing, Undo takes back exactly what came in, and nothing is sent or drafted to anyone.
+// HOW IT GOES RED ON MAIN: 12 people named "Charity ID", "Currency" and the like and no gifts; both grant lists and the
+// bank statement unread; the $80 charge set aside; no receipt number.
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const DIR = path.join(__dirname, "..", "fixtures", "import", "reports");
+const BANK = "This is a bank statement. It shows money arriving, not who gave it, so Steward doesn't add gifts from it. Upload the report from the company that sent the money.";
+
+async function fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, snapDiff }) {
+  console.log("\n§F112 FIX-112: reports from a giving company, a fund, Stripe and a bank");
+  const R = await import("../../shared/sheetRead.js");
+  const read = f => fs.readFileSync(path.join(DIR, f), "utf8");
+  const bodyOf = (fileName, text, answers = {}) => ({ fileName, sheets: [{ name: "Sheet1", grid: R.gridFromText(text) }], answers });
+  const understand = async (tok, body) => (await api("POST", "/sheet-import/understand", tok, body)).body || {};
+  const giftsOf = org => q(`SELECT g.id, ROUND(g.amount*100)::int AS cents, LEFT(g.date::text,10) AS date, g.external_id, g.refund_of, g.notes, g.anonymous, g.refunded_in_full AS full,
+                                   d.name, d.kind, d.email FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 ORDER BY g.date, g.amount DESC, d.name`, [org]);
+  const softOf = org => q(`SELECT d.name, ROUND(s.amount*100)::int AS cents, s.role, g.external_id FROM gift_soft_credits s JOIN donors d ON d.id=s.donor_id JOIN gifts g ON g.id=s.gift_id WHERE s.org_id=$1 ORDER BY g.date, d.name`, [org]);
+  const peopleOf = async org => (await q("SELECT name FROM donors WHERE org_id=$1 AND deleted_at IS NULL ORDER BY name", [org])).map(r => r.name);
+  const sum = l => l.reduce((n, g) => n + g.cents, 0);
+  const list = l => l.map(g => `${g.name} ${g.cents}`).join(" | ");
+
+  // One file, the whole way round.
+  async function round(tag, file, answers, { rows, fileCents }) {
+    const org = `org_f112_${tag}`, tok = await freshOrg(org, `Reports ${tag} (test)`), n = (s, ...a) => ok(`§F112 ${tag}: ${s}`, ...a);
+    const body = bodyOf(file, read(file), answers), empty = await snapshot(org);
+    const u = await understand(tok, body);
+    const j = await importJob(tok, body);
+    n("it imports", j.end && j.end.status === "done", j.end || (j.start && j.start.body));
+    const gifts = await giftsOf(org), soft = await softOf(org), people = await peopleOf(org);
+    const [imp] = await q("SELECT id, rows_in, ROUND(dollars_in*100)::int AS cents, summary_json->'receipt' AS receipt FROM imports WHERE org_id=$1", [org]);
+    const foot = imp ? ((await api("GET", `/imports/${imp.id}`, tok)).body.import || {}).footing || {} : {};
+    n(`${rows} rows and ${fileCents} cents in = written + set aside`, !!imp && imp.rows_in === rows && imp.cents === fileCents && foot.balanced === true, { imp, foot: [foot.rowsSentence, foot.dollarsSentence] });
+    await surfaces(org, { step: `FIX-112 ${tag} imported` });
+    const [sent] = await q("SELECT (SELECT COUNT(*) FROM thank_you_drafts WHERE org_id=$1)::int AS drafts, (SELECT COUNT(*) FROM receipts WHERE org_id=$1)::int AS receipts", [org]);
+    n("nothing is drafted or receipted to anyone", sent.drafts === 0 && sent.receipts === 0, sent);
+    // sent again, Steward says so first; she says import it anyway
+    const again = await importJob(tok, { ...body, answers: { ...answers, importAgain: imp && imp.id } });
+    n("the same file again adds nothing", again.end && again.end.status === "done" && (await giftsOf(org)).length === gifts.length && (await softOf(org)).length === soft.length
+      && (await peopleOf(org)).join() === people.join(), { end: again.end && again.end.status, gifts: list(await giftsOf(org)), people: await peopleOf(org) });
+    for (const r of await q("SELECT id FROM imports WHERE org_id=$1 ORDER BY committed_at DESC", [org])) {
+      const un = await api("POST", `/imports/${r.id}/reverse`, tok, {});
+      n("Undo answers", un.status < 300, un.body);
+    }
+    const left = snapDiff(empty, await snapshot(org)).filter(x => !/^import_gift_ids:/.test(x));   // HONOR-1: a gift ID is remembered past an undo
+    n("Undo takes back exactly what came in", left.length === 0, left);
+    await surfaces(org, { step: `FIX-112 ${tag} undone` });
+    return { u, gifts, soft, people, imp, foot, n };
+  }
+
+  // ── a workplace giving report
+  {
+    const { u, gifts, soft, people, n } = await round("work", "workplace-giving.csv", {}, { rows: 9, fileCents: 38525 });
+    n("no person is made from its top or bottom lines", people.join() === "Anonymous at Quarrel Tooling,Lowell Danforth,Ottilie Brandreth,Penwick Freight,Quarrel Tooling", people);
+    n("the person's gift and the company's match are two gifts, each on its own giver",
+      list(gifts) === "Ottilie Brandreth 5000 | Quarrel Tooling 5000 | Ottilie Brandreth 5000 | Quarrel Tooling 5000 | Anonymous at Quarrel Tooling 2000 | Quarrel Tooling 1000 | Lowell Danforth 12525 | Penwick Freight 3000", list(gifts));
+    n("the match is on the company as an organization, and nobody's soft credit", gifts.filter(g => /Quarrel Tooling$|Penwick/.test(g.name) && !/^Anon/.test(g.name)).every(g => g.kind === "organisation") && soft.length === 0, { gifts, soft });
+    n("a hidden name is an anonymous gift", gifts.filter(g => g.anonymous).map(g => g.name).join() === "Anonymous at Quarrel Tooling" && (gifts.find(g => g.anonymous) || {}).kind === "anonymous", gifts);
+    n("each keeps its transaction ID, and the match has its own", new Set(gifts.map(g => g.external_id)).size === 8
+      && gifts.some(g => g.external_id === "benevity:EXPTX0000001" && g.name === "Ottilie Brandreth") && gifts.some(g => g.external_id === "benevity:EXPTX0000001:match" && g.name === "Quarrel Tooling"), gifts.map(g => g.external_id));
+    n("the preview names gifts, not people", u.fileKind === "gifts" && u.counts.gifts === 8 && u.counts.giftCents === 38525 && u.ready === true, u.counts);
+    const says = (u.totalsSentence || []).join(" ");
+    n("the preview holds what it read against the report's own total", /The report says \$385\.25, and Steward read \$385\.25/.test(says), says);
+    n("the fees are said, and that they aren't kept", /\$11\.05 in fees/.test(says) && /whole amount/.test(says), says);
+    const short = await freshOrg("org_f112_short", "Reports short (test)");
+    const v = await understand(short, bodyOf("workplace-giving.csv", read("workplace-giving.csv").replace("Total Donations (Gross),385.25", "Total Donations (Gross),400.00")));
+    n("a total that differs is said before Import", (v.totalsSentence || []).some(x => /The report says \$400, but Steward read \$385\.25/.test(x)), v.totalsSentence);
+    await importJob(short, bodyOf("workplace-giving.csv", read("workplace-giving.csv")));
+    const ins = JSON.stringify((await api("GET", "/insights", short)).body || {});
+    n("a company and the people who work there are not called a family", ins.length > 500 && !/memo names/.test(ins), (ins.match(/[^"]*memo names[^"]*/g) || [ins.slice(0, 300)]).slice(0, 4));
+    n("a line with a gift and its match is one row in every sentence", !/no gift sheet/.test(JSON.stringify(u)), u.peopleSheetGifts);
+    // The match was already expected, as Steward keeps one: a promise on the company. The money pays it, and Undo opens it.
+    const exp = "org_f112_expect", et = await freshOrg(exp, "Reports expected match (test)");
+    await q(`INSERT INTO donors (id,org_id,name,kind,status,stage,created_by,created_by_name) VALUES ('d_f112_co',$1,'Quarrel Tooling','organisation','active','steward','system:test','test')`, [exp]);
+    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,status,due_date,is_match,created_by,created_by_name) VALUES ('p_f112_co',$1,'d_f112_co',50,'open','2026-09-01',true,'system:test','test')`, [exp]);
+    await q(`INSERT INTO pledge_installments (id,org_id,pledge_id,seq,amount,due_date) VALUES ('pi_f112_co',$1,'p_f112_co',1,50,'2026-09-01')`, [exp]);
+    await importJob(et, bodyOf("workplace-giving.csv", read("workplace-giving.csv")));
+    const promise = async () => (await q(`SELECT p.status, i.paid_gift_id IS NOT NULL AS paid, (SELECT COUNT(*)::int FROM gifts g WHERE g.org_id=p.org_id AND g.pledge_id=p.id) AS gifts FROM pledges p JOIN pledge_installments i ON i.pledge_id=p.id WHERE p.id='p_f112_co'`))[0];
+    const met = await promise();
+    n("an expected match on the company is paid by the match, once", met.status === "fulfilled" && met.paid && met.gifts === 1 && (await giftsOf(exp)).length === 8, met);
+    await surfaces(exp, { step: "FIX-112 expected match paid" });
+    const [ei] = await q("SELECT id FROM imports WHERE org_id=$1", [exp]);
+    await api("POST", `/imports/${ei.id}/reverse`, et, {});
+    const open = await promise();
+    n("...and Undo opens it again", open.status === "open" && !open.paid && open.gifts === 0, open);
+    // the newer names, and no top lines
+    const newer = ["Company Name,Donation Date,Donor First Name,Donor Last Name,Donor Email,Donation Amount,Match Amount,Donation Currency,Cause Support Fee,Merchant Fee,Transaction ID",
+      "Quarrel Tooling,2026-09-02,Ottilie,Brandreth,ottilie.brandreth@example.test,25.00,25.00,USD,0.70,0.00,EXPTX0000009"].join("\n");
+    const w = await understand(short, bodyOf("newer.csv", newer));
+    n("the newer column names read the same way", (w.gifts || []).map(g => `${g.who} ${g.cents}`).join(" | ") === "Ottilie Brandreth 2500 | Quarrel Tooling 2500", (w.gifts || []).map(g => g.who));
+  }
+
+  // ── a file whose column line isn't sure
+  {
+    const tok = await freshOrg("org_f112_ask", "Reports ask (test)");
+    const text = "Name,Reference\nCurrency,USD\nPeriod,August\nPayment Method,EFT\nTotal Fee,none\nRosalind Quayle,Cash,40.00,2026-08-02\n";
+    const u = await understand(tok, bodyOf("unsure.csv", text)), h = (u.questions || []).find(x => x.id === "headerLine");
+    ok("§F112 a list whose names are mostly column words is not ready, and asks which line has the column names", u.ready === false && !!h && !h.optional && h.options.length > 1 && /Which line has the column names\?/.test(h.text), { ready: u.ready, h });
+    const good = "Name,Reference\nCurrency,USD\nPeriod,August\nPayment Method,EFT\nDonor,Amount,Date\nRosalind Quayle,40.00,2026-08-02\n";
+    const b = await understand(tok, bodyOf("unsure2.csv", good, { headerLine: "Sheet1|5" }));
+    ok("§F112 her answer is the line Steward reads from", (b.gifts || []).length === 1 && b.gifts[0].cents === 4000 && b.ready === true, { gifts: b.gifts, q: b.questions });
+  }
+
+  // ── a fund's grant list
+  {
+    const tok = await freshOrg("org_f112_ask2", "Reports sponsor (test)");
+    const u0 = await understand(tok, bodyOf("fund-grants.csv", read("fund-grants.csv"))), qs = (u0.questions || []).filter(x => x.id === "grantSponsor");
+    ok("§F112 grants: with no sponsor column it asks once who sent them, and waits", qs.length === 1 && qs[0].text === "Which organization sent these grants?" && u0.ready === false, u0.questions);
+    const held = await api("POST", "/sheet-import/commit", tok, bodyOf("fund-grants.csv", read("fund-grants.csv")));
+    ok("§F112 grants: unanswered, nothing is written", held.status === 409 && (await giftsOf("org_f112_ask2")).length === 0, held.status);
+    const { gifts, soft, people, n } = await round("grants", "fund-grants.csv", { grantSponsor: "Exp Gift Fund" }, { rows: 3, fileCents: 250000 });
+    n("each gift is the sponsor's, and the total counts once", list(gifts) === "Exp Gift Fund 150000 | Exp Gift Fund 75000 | Exp Gift Fund 25000" && sum(gifts) === 250000 && gifts.every(g => g.kind === "organisation"), list(gifts));
+    n("the person who recommended it has the soft credit, a couple by the couple rule, and Anonymous has none",
+      soft.map(x => `${x.name} ${x.cents} ${x.role}`).join(" | ") === "Imogen Tarrant 150000 recommender | Dunstan Harrow 75000 recommender" && people.includes("Mabel Harrow") && !people.some(p => /anonymous/i.test(p)), { soft, people });
+    // The receipt rule: the sponsor is the giver, so a person with only the credit gets no tax statement of it.
+    await importJob(tok, bodyOf("fund-grants.csv", read("fund-grants.csv"), { grantSponsor: "Exp Gift Fund" }));
+    const [im] = await q("SELECT id FROM donors WHERE org_id='org_f112_ask2' AND name='Imogen Tarrant'");
+    const st = await api("GET", `/receipts/year-end/preview?year=2026&donorId=${im && im.id}`, tok);
+    n("the person who recommended it gets no tax statement for the grant", !!im && st.status === 409 && ["no_gifts", "credits_only"].includes(st.body.reason), { s: st.status, b: st.body });
+    n("the fund's name is on the note", gifts.every(g => /Fund Name: /.test(g.notes)) && /The Quiet Fund/.test((gifts[2] || {}).notes), gifts.map(g => g.notes));
+    const s = await round("sponsor", "fund-grants-sponsor.csv", {}, { rows: 2, fileCents: 225000 });
+    s.n("a sponsor column says who gave", list(s.gifts) === "Exp Gift Fund 150000 | Exp Community Trust 75000", list(s.gifts));
+  }
+
+  // ── Stripe's payments file
+  {
+    const { u, gifts, n } = await round("stripe", "stripe-payments.csv", {}, { rows: 4, fileCents: 19550 });
+    const sable = gifts.filter(g => g.name === "Sable Winterbourne");
+    n("$20 given back of $80 is the $80 gift with a $20 refund on it", sable.map(g => g.cents).sort((a, b) => b - a).join() === "8000,-2000" && (sable.find(g => g.cents < 0) || {}).refund_of === (sable.find(g => g.cents > 0) || {}).id && !sable.some(g => g.full), sable);
+    n("a paid one comes in whole, a refunded and a failed one stay out", list(gifts.filter(g => g !== sable[0] && g !== sable[1])) === "Corwin Ashdown 4550" && u.aside.length === 2, { gifts: list(gifts), aside: u.aside });
+    const said = (((await q("SELECT summary_json AS s FROM imports WHERE org_id=$1 ORDER BY created_at LIMIT 1", ["org_f112_stripe"]))[0] || {}).s) || {};
+    n("the receipt's file total names the part that went back", /File total \$215\.50 · \$20 of it given back/.test(JSON.stringify(said)) && !/not counted/.test(JSON.stringify(said.fileTotal || said)), said.fileTotal);
+    n("the preview says what went back, so its two totals agree", (u.totalsSentence || []).some(x => /\$80 given, less \$20 back, leaves \$60/.test(x)), u.totalsSentence);
+    n("facts about the payment are not kept on the person", (u.columns || []).length > 10 && !u.columns.some(c => c.disposition === "kept"), (u.columns || []).filter(c => c.disposition === "kept").map(c => c.header));
+    const { externalKey } = await import("../../shared/givingSources.js");
+    n("each keeps the payment's ID the way the live connection writes it", (gifts.find(g => g.cents === 8000) || {}).external_id === externalKey("stripe", "ch_exp0000000001"), gifts.map(g => g.external_id));
+    const tok = await freshOrg("org_f112_noback", "Reports no back (test)");
+    const v = await understand(tok, bodyOf("noback.csv", "Name,Email,Amount,Date,Status\nSable Winterbourne,sable@example.test,80,2026-08-05,Partially Refunded\n"));
+    n("with no amount given back it is set aside, and says why", (v.gifts || []).length === 0 && v.aside.length === 1 && /doesn't say how much was given back/.test(v.aside[0].reason), v.aside);
+    // The live connection was first: the file adds neither the gift nor a second refund.
+    const live = "org_f112_live", lt = await freshOrg(live, "Reports live first (test)");
+    await q(`INSERT INTO donors (id,org_id,name,email,status,stage,created_by,created_by_name) VALUES ('d_f112_live',$1,'Sable Winterbourne','sable.winterbourne@example.test','active','steward','system:test','test')`, [live]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,external_id,created_by,created_by_name) VALUES ('g_f112_live',$1,'d_f112_live',80,'2026-08-05','cash','stripe:ch_exp0000000001','system:test','test')`, [live]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,external_id,refund_of,created_by,created_by_name) VALUES ('g_f112_back',$1,'d_f112_live',-20,'2026-08-06','refund','stripe:refund:x','g_f112_live','system:test','test')`, [live]);
+    await importJob(lt, bodyOf("stripe-payments.csv", read("stripe-payments.csv")));
+    n("live first, then the file: no second gift and no second refund", (await giftsOf(live)).filter(g => g.name === "Sable Winterbourne").length === 2, list(await giftsOf(live)));
+    // The same payment held another way: given on Steward's own page (kept by its payment, at what was left after the
+    // refund), and joined to a gift typed by hand ("Same gift"). The day differs, as a time zone makes it.
+    for (const [how, cols, vals] of [["a gift from Steward's own page", "amount,stripe_payment_id", "60,'pi_exp0000000001'"], ["a typed gift answered Same gift", "amount,also_external_ids", `80,'["stripe:ch_exp0000000001"]'::jsonb`]]) {
+      const org = how.includes("page") ? "org_f112_page" : "org_f112_same", t = await freshOrg(org, "Reports held (test)");
+      await q(`INSERT INTO donors (id,org_id,name,email,status,stage,created_by,created_by_name) VALUES ('d_' || $1,$1,'Sable Winterbourne','sable.winterbourne@example.test','active','steward','system:test','test')`, [org]);
+      await q(`INSERT INTO gifts (id,org_id,donor_id,date,type,created_by,created_by_name,${cols}) VALUES ('g_' || $1,$1,'d_' || $1,'2026-08-04','online','system:test','test',${vals})`, [org]);
+      if (how.includes("typed")) await q(`UPDATE gifts SET source_refunds='{"recorded":2000}'::jsonb WHERE org_id=$1`, [org]);
+      await importJob(t, bodyOf("stripe-payments.csv", read("stripe-payments.csv")));
+      n(`${how} is the same payment: nothing is added to it`, (await giftsOf(org)).filter(g => g.name === "Sable Winterbourne").length === 1 && (await giftsOf(org)).length === 2, list(await giftsOf(org)));
+    }
+    // The held gift reads differently (another amount): it waits for her, and its refund waits with it.
+    const diff = "org_f112_diff", dt = await freshOrg(diff, "Reports differ (test)");
+    await q(`INSERT INTO donors (id,org_id,name,email,status,stage,created_by,created_by_name) VALUES ('d_f112_diff',$1,'Sable Winterbourne','sable.winterbourne@example.test','active','steward','system:test','test')`, [diff]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,external_id,created_by,created_by_name) VALUES ('g_f112_diff',$1,'d_f112_diff',75,'2026-08-05','cash','stripe:ch_exp0000000001','system:test','test')`, [diff]);
+    await importJob(dt, bodyOf("stripe-payments.csv", read("stripe-payments.csv")));
+    n("a gift that reads differently is set aside, and no refund is written on it", (await giftsOf(diff)).filter(g => g.name === "Sable Winterbourne").map(g => g.cents).join() === "7500", list(await giftsOf(diff)));
+  }
+
+  // ── a bank statement
+  {
+    const org = "org_f112_bank", tok = await freshOrg(org, "Reports bank (test)");
+    for (const [what, text] of [["debit, credit and balance", read("bank-statement.csv")], ["one amount and a running balance", "Account Name,Exp Charity\nPeriod,August 2026\nPosted Date,Description,Amount,Running Balance\n08/03/2026,DEPOSIT ACH,374.20,5374.20\n08/05/2026,CHECK 1042,-120.00,5254.20\n"]]) {
+      const u = await understand(tok, bodyOf("bank.csv", text));
+      ok(`§F112 bank (${what}): the one sentence`, u.refused && u.refused.sentence === BANK && u.ready === false, { refused: u.refused, ready: u.ready });
+      const c = await api("POST", "/sheet-import/commit", tok, bodyOf("bank.csv", text));
+      ok(`§F112 bank (${what}): nothing is written`, c.status >= 400 && (await giftsOf(org)).length === 0 && (await peopleOf(org)).length === 0, c.status);
+      const pick = { ...bodyOf("bank.csv", text), overrides: { "Sheet1#1|1": "name" } };
+      const p = await understand(tok, pick);
+      ok(`§F112 bank (${what}): calling the description a name doesn't make it one`, p.refused && p.refused.sentence === BANK, p.refused);
+    }
+    ok("§F112 bank: the file goes to the reader that says so", (await import("../../shared/sheetReadRoute.js")).wantsAdaptiveReading([{ name: "Sheet1", grid: R.gridFromText(read("bank-statement.csv")) }]) === true);
+    const card = ((await api("GET", "/connections", tok)).body.cards || []).map(c => `${c.subtitle} ${c.sentence}`).join("\n");
+    ok("§F112 the card no longer says it takes a bank statement", card.includes("Files somebody drops in: a spreadsheet, or a report from a company Steward doesn't connect to.") && !/bank statement/i.test(card), card.slice(0, 600));
+  }
+
+  // ── Donorbox: the receipt number
+  {
+    const { gifts, u, n } = await round("donorbox", "donorbox-export.csv", {}, { rows: 1, fileCents: 6000 });
+    n("the gift keeps its receipt number", gifts.length === 1 && /Receipt Id: EXP-R-20931/.test(gifts[0].notes), gifts);
+    n("the fee is said, and that it isn't kept", (u.totalsSentence || []).some(x => /\$3\.09 in fees/.test(x)), u.totalsSentence);
+  }
+
+  // ── which screen reads each of them
+  const { wantsAdaptiveReading } = await import("../../shared/sheetReadRoute.js");
+  for (const f of ["workplace-giving.csv", "fund-grants.csv", "fund-grants-sponsor.csv", "stripe-payments.csv", "donorbox-export.csv"])
+    ok(`§F112 ${f} goes to the reader that knows it`, wantsAdaptiveReading([{ name: "Sheet1", grid: R.gridFromText(read(f)) }]) === true);
+}
+
+module.exports = { fix112 };

@@ -19,6 +19,7 @@
 //       The donor is told it arrived, it is never "started, not finished", and the next month's payment is its own gift.
 //   §10 ONE LIST SAYS WHICH CONNECTIONS ARE OFFERED (shared/connectionsLive.js, BOOKS-1 item 4; tests/connect5/onTheList.js).
 //       Every connection that exists is on it, and no screen or sign-in route offers one it says isn't proven.
+//   §12 STRIPE'S OWN PAYMENTS FILE, then its live connection: one gift and one refund each (tests/connect5/stripeFile.js).
 //
 // HOW IT GOES RED (run against main): see docs/history/CONNECT-5.md for the count per section.
 // Standard scratch stack (tests/README.md). Sends nothing; every provider is local.
@@ -35,7 +36,7 @@ const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const back = n => dayOffset(-n, testNow(), "UTC");   // the org's own day: every org here keeps UTC
 const world = Object.fromEntries(Object.keys(PROVIDERS).map(k => [k, { list: [], deny: false }]));
 const seen = [];
-const TABLES = ["mail_blocked", "ledger_post_batches", "user_sessions", "receipts", "gift_starts", "giving_page_versions", "tribute_notices", "giving_pages", "merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
+const TABLES = ["import_gift_ids", "mail_blocked", "ledger_post_batches", "user_sessions", "receipts", "gift_starts", "giving_page_versions", "tribute_notices", "giving_pages", "merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
   "interactions", "connection_checks", "thank_you_drafts", "fin_transactions", "gifts", "giving_sources", "donors", "budgets", "accounts", "fin_funds", "users"];
 const orgs = [];
 async function wipe(org) {
@@ -322,6 +323,7 @@ async function oneLastActivity() {
     await part("Steward's own giving pages", ownPages);
     await part("one card, one last activity", oneLastActivity);
     await part("which connections are offered", async () => require("./connect5/onTheList")({ ok, api, o: await fresh("list") }));
+    await part("a Stripe file and its connection", async () => require("./connect5/stripeFile")({ ok, api, o: await fresh("sfile"), S: world.stripe, back, assertSurfacesAgree }));
     if (!only) ok("Steward only ever read from a provider", seen.length > 0 && seen.every(s => s.method === "GET" || s.token));
   } finally {
     for (const s of servers) await new Promise(r => s.close(r));

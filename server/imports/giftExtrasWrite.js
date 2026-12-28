@@ -47,15 +47,15 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
   for (const c of u.softCredits || []) {
     // HONOR-1: a soft-credit row whose gift was already in Steward credits that gift (server/imports/softCreditsHeld.js)
     const giftId = c.existingGiftId || giftIdByRow.get(c.giftRowId), donorId = personId.get(c.personKey);
-    if (giftId && donorId && c.cents > 0) { const id = newId("gsc"); sc.push([id, giftId, donorId, c.cents / 100]); if (c.existingGiftId) held.add(id); }
+    if (giftId && donorId && c.cents > 0) { const id = newId("gsc"); sc.push([id, giftId, donorId, c.cents / 100, c.role || "other"]); if (c.existingGiftId) held.add(id); }
   }
   out.heldSoftCreditIds = [];   // Undo takes these away: the gifts they stand on were not this file's
   for (let k = 0; k < sc.length; k += 1000) {
     const b = sc.slice(k, k + 1000);
     const wrote = await query(`INSERT INTO gift_soft_credits (id, org_id, gift_id, donor_id, amount, role, created_by, created_by_name)
-        SELECT v.id, ?, v.gift, v.donor, v.amount, 'other', ?, ? FROM unnest(?::text[], ?::text[], ?::text[], ?::numeric[]) AS v(id, gift, donor, amount)
+        SELECT v.id, ?, v.gift, v.donor, v.amount, v.role, ?, ? FROM unnest(?::text[], ?::text[], ?::text[], ?::numeric[], ?::text[]) AS v(id, gift, donor, amount, role)
         ON CONFLICT (gift_id, donor_id) DO NOTHING RETURNING id`,
-      [orgId, who.id, who.name, b.map(x => x[0]), b.map(x => x[1]), b.map(x => x[2]), b.map(x => x[3])]);
+      [orgId, who.id, who.name, b.map(x => x[0]), b.map(x => x[1]), b.map(x => x[2]), b.map(x => x[3]), b.map(x => x[4])]);
     out.softCredits += wrote.length;
     for (const w of wrote) if (held.has(w.id)) out.heldSoftCreditIds.push(w.id);
   }
@@ -81,6 +81,19 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
       [pp.map(x => x[0]), pp.map(x => x[1]), orgId]);
     for (const pid of new Set(pp.map(x => x[1]))) await recalcPledgePayment(pid, orgId);
     out.pledgePayments = pp.length;
+  }
+  // FIX-112: the company's match arrived. An expected match on that company for the same cents is paid by it, oldest due
+  // first, by recordGift's own instalment rule (server/boot/helpers-1.js). Nothing near is guessed; Undo opens it again.
+  for (const g of u.gifts) if (g.match && giftIdByRow.has(g.rowId)) {
+    const giftId = giftIdByRow.get(g.rowId);
+    const [i] = await query(`UPDATE pledge_installments SET paid_gift_id=?, paid_at=NOW() WHERE paid_gift_id IS NULL AND id = (
+        SELECT i.id FROM pledge_installments i JOIN pledges p ON p.id=i.pledge_id AND p.org_id=i.org_id
+         WHERE i.org_id=? AND p.donor_id=? AND p.is_match=TRUE AND p.status='open' AND i.paid_gift_id IS NULL AND ROUND(i.amount::numeric * 100)::bigint=?
+         ORDER BY i.due_date ASC, i.seq ASC LIMIT 1) RETURNING pledge_id`, [giftId, orgId, personId.get(g.personKey), g.cents]);
+    if (!i) continue;
+    await run("UPDATE gifts SET pledge_id=?, type=CASE WHEN type='cash' THEN 'pledge payment' ELSE type END WHERE id=? AND org_id=?", [i.pledge_id, giftId, orgId]);
+    await recalcPledgePayment(i.pledge_id, orgId);
+    out.matchesPaid = (out.matchesPaid || 0) + 1;
   }
   return out;
 }

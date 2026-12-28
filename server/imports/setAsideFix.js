@@ -98,7 +98,7 @@ async function moveOnReceipt(s, rowsMoved, sign) {
   if (s.receipt && s.receipt.parts) {
     const R = await import("../../shared/importReceipt.js");
     s.receipt.parts.aside -= n; s.receipt.parts.gift += n; s.receipt.cents.aside -= c; s.receipt.cents.gift += c; s.receipt.written += n;
-    s.receipt.sentence = R.receiptSentence(s.receipt.file, s.receipt.parts, s.receipt.balanced);
+    s.receipt.sentence = R.receiptSentence(s.receipt.file, s.receipt.parts, s.receipt.balanced, s.receipt.two || 0);
   }
   if (s.headline && s.headline.sentence) {
     const H = await import("../../shared/importHeadline.js");

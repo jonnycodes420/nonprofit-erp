@@ -35,29 +35,38 @@ function moveAside(u, rows, why) {
   c.aside = (c.aside || 0) + rows.length;
   u.gifts = u.gifts.filter(g => !out.has(g));
   const L = u.rowLedger || (u.rowLedger = { setAside: [] });
-  for (const g of rows) { const a = { sheet: g.sheet, line: g.line, who: g.who, cents: g.cents, ...why(g) }; u.aside.push(a); (L.setAside || (L.setAside = [])).push(a); }
+  for (const g of rows) { const a = { sheet: g.sheet, line: g.line, ...(g.part ? { part: g.part } : {}), who: g.who, cents: g.cents, ...why(g) }; u.aside.push(a); (L.setAside || (L.setAside = [])).push(a); }
 }
 
 async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZone = null }) {
   const out = { changed: [], alreadyHere: 0, twinsHeld: 0, refundsMatched: 0 };
   const gifts = u.gifts.filter(g => g.kind === "gift");
   // ── 1. gift IDs the org already holds
-  const ids = [...new Set(gifts.filter(g => g.externalId).map(g => String(g.externalId)))];
-  const held = ids.length ? await query(
-    `SELECT id, donor_id, external_id, amount::text AS amount, date::text AS date FROM gifts WHERE org_id=? AND external_id = ANY(?::text[])`, [orgId, ids]) : [];
-  const byExt = new Map(held.map(h => [String(h.external_id), h]));
-  const changed = [];
+  const ids = [...new Set(gifts.filter(g => g.externalId).flatMap(g => [g.externalId, g.fileGiftId].filter(Boolean).map(String)))];   // FIX-112: and the ID as an earlier import kept it, before it carried its provider's name
+  // FIX-112: a live connection can hold the same payment by a second key (a typed gift answered "Same gift") or by its Stripe payment (Steward's own pages)
+  const pays = [...new Set(gifts.map(g => g.paymentId).filter(Boolean))];
+  const held = ids.length || pays.length ? await query(
+    `SELECT id, donor_id, external_id, also_external_ids, stripe_payment_id, giving_source_id, amount::text AS amount, date::text AS date FROM gifts
+      WHERE org_id=? AND refund_of IS NULL AND (external_id = ANY(?::text[]) OR also_external_ids @> ANY(?::jsonb[]) OR stripe_payment_id = ANY(?::text[]))`,
+    [orgId, ids, ids.map(x => JSON.stringify([x])), pays]) : [];
+  const byExt = new Map(), byPay = new Map(held.filter(h => h.stripe_payment_id).map(h => [String(h.stripe_payment_id), h]));
+  for (const h of held) for (const k of [...(h.also_external_ids || []), h.external_id]) if (k) byExt.set(String(k), h);
+  const changed = [], heldBy = new Map();
   for (const g of gifts) {
-    const h = g.externalId && byExt.get(String(g.externalId));
+    const h = g.externalId && (byExt.get(String(g.externalId)) || byExt.get(String(g.fileGiftId)) || byPay.get(String(g.paymentId)));
     if (!h) continue;
+    heldBy.set(g.rowId, h);
+    // a payment Steward took itself is kept up to date by Stripe: a refund there lowers the gift, so its amount isn't compared
+    if (h.stripe_payment_id) { g.alreadyHere = true; out.alreadyHere++; continue; }
+    const live = h.giving_source_id || String(h.external_id || "") !== String(g.externalId) && String(h.external_id || "") !== String(g.fileGiftId);   // one payment ID: the day can differ by the time zone
     const pid = idOf(g.personKey);
     const was = toCents(h.amount), samePerson = !pid || pid === h.donor_id;
-    if (samePerson && was === g.cents && day(h.date) === day(g.date)) { g.alreadyHere = true; out.alreadyHere++; continue; }
+    if (samePerson && was === g.cents && (live || day(h.date) === day(g.date))) { g.alreadyHere = true; out.alreadyHere++; continue; }
     const diffs = [];
     if (was !== g.cents) diffs.push(`was ${fmt$(was)}, the file now says ${fmt$(g.cents)}`);
     if (day(h.date) !== day(g.date)) diffs.push(`was dated ${day(h.date) || "no date"}, the file now says ${day(g.date) || "no date"}`);
     if (!samePerson) diffs.push("the file now gives it to someone else");
-    changed.push({ g, h, was, samePerson, sentence: `${g.externalId} ${diffs.join("; ")}` });
+    changed.push({ g, h, was, samePerson, sentence: `${g.fileGiftId || g.externalId} ${diffs.join("; ")}` });
   }
   // HONOR-1: a gift ID no live gift holds, but an undone import wrote, is still known: another amount is asked about
   const LEDGER = require("./giftIdLedger");
@@ -66,6 +75,7 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZo
     const r = g.externalId && !byExt.has(String(g.externalId)) && gone.get(String(g.externalId));
     if (r && r.cents !== g.cents) changed.push({ g, h: null, was: r.cents, samePerson: false, undone: true, sentence: LEDGER.undoneSentence(g.externalId, r, g.cents) });
   }
+  await refundsOfHeld(query, orgId, u, heldBy);
   const update = answers.changedGifts === "update";
   u.giftUpdates = update ? changed.filter(x => x.samePerson).map(x => ({ giftId: x.h.id, donorId: x.h.donor_id, externalId: x.g.externalId, sheet: x.g.sheet, line: x.g.line,
     before: { cents: x.was, date: day(x.h.date) }, after: { cents: x.g.cents, date: day(x.g.date) } })) : [];
@@ -74,6 +84,8 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZo
   if (updated.size) { u.gifts = u.gifts.filter(g => !updated.has(g)); const c = u.counts || {}; c.gifts = Math.max(0, (c.gifts || 0) - updated.size); c.giftCents = Math.max(0, (c.giftCents || 0) - [...updated].reduce((n, g) => n + g.cents, 0)); }
   // HONOR-1: "Update to the file's amount" on a gift whose import was undone brings it in at the file's amount (there is no gift to edit)
   const asideNow = changed.filter(x => !updated.has(x.g) && !(update && x.undone));
+  const waits = new Set(asideNow.map(x => x.g.rowId));   // FIX-112: what went back on a gift that waits for her waits with it
+  if (u.refunds) u.refunds = u.refunds.filter(r => !(r.refundOfGiftId && waits.has(r.refundOf)));
   moveAside(u, asideNow.map(x => x.g), g => {
     const x = changed.find(y => y.g === g);
     return { reason: `changed since your last import: ${x.sentence}`, changed: { giftId: x.h ? x.h.id : null, undone: !!x.undone, externalId: g.externalId, wasCents: x.was, fileCents: g.cents, wasDate: x.h ? day(x.h.date) : null, fileDate: day(g.date), samePerson: x.samePerson } };
@@ -156,6 +168,25 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, answers = {}, timeZo
   u.knownGifts = out;
   if (u.rowChecks && out.changed.length) u.rowChecks.changed = { count: out.changed.length, updated: out.changed.some(x => x.updated), rows: out.changed.slice(0, 50) };
   return out;
+}
+
+// FIX-112: a refund on a gift the org already holds. What is already recorded against the gift (from its live connection,
+// or an earlier file) is not written again; what the file says beyond it is, on that gift.
+async function refundsOfHeld(query, orgId, u, heldBy) {
+  const mine = (u.refunds || []).filter(r => heldBy.has(r.refundOf));
+  if (!mine.length) return;
+  const ids = [...new Set(mine.map(r => heldBy.get(r.refundOf).id))];
+  const back = new Map((await query(`SELECT g.id, GREATEST(COALESCE((g.source_refunds->>'recorded')::bigint, 0),
+      -COALESCE((SELECT SUM(ROUND(r.amount * 100)) FROM gifts r WHERE r.org_id = g.org_id AND r.refund_of = g.id), 0))::bigint AS cents
+     FROM gifts g WHERE g.org_id=? AND g.id = ANY(?::text[])`, [orgId, ids])).map(x => [x.id, Number(x.cents)]));
+  for (const r of mine) {
+    const h = heldBy.get(r.refundOf);
+    if (h.stripe_payment_id) { r.alreadyHere = true; continue; }
+    const more = -r.cents - (back.get(h.id) || 0);
+    if (more <= 0) { r.alreadyHere = true; continue; }
+    r.rowId += `:${-r.cents}`;   // its own row: an earlier file may have written the first part under the same line
+    r.cents = -more; r.refundOfGiftId = h.id; r.full = (back.get(h.id) || 0) + more === toCents(h.amount);
+  }
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
