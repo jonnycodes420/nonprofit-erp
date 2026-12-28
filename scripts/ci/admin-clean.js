@@ -31,6 +31,7 @@
 const crypto = require("crypto");
 const ORG_KIND = require("../../server/orgs/orgKind");
 const { deleteBlockers, lockAndReadBlockers, removeOrg } = require("../../server/core/removeOrg");
+const { signedByOrg } = require("../../server/billing/orderSigner");
 const { DEMO_ORG_IDS } = require("../lib/fixtureOrgs");   // ORG-1: the ids live with the scripts, never in app code
 
 const ACTOR = { id: "system:scripts/ci/admin-clean", name: "Admin clean-up", kind: "system" };
@@ -88,10 +89,11 @@ async function gather(query) {
   const pay = await query(`SELECT org_id, COUNT(*) AS c FROM platform_payments GROUP BY org_id`);
   const real = await query(`SELECT org_id, COUNT(*) AS c FROM donors WHERE deleted_at IS NULL AND COALESCE(is_sample,false)=false GROUP BY org_id`);
   const byOrg = new Map();
-  for (const o of orgs) byOrg.set(o.id, { users: [], payments: 0, realDonors: 0 });
+  for (const o of orgs) byOrg.set(o.id, { users: [], payments: 0, realDonors: 0, signed: 0 });
   for (const u of users) byOrg.get(u.org_id)?.users.push(u);
   for (const p of pay) if (byOrg.has(p.org_id)) byOrg.get(p.org_id).payments = parseInt(p.c, 10);
   for (const r of real) if (byOrg.has(r.org_id)) byOrg.get(r.org_id).realDonors = parseInt(r.c, 10);
+  for (const [id, n] of await signedByOrg(query)) if (byOrg.has(id)) byOrg.get(id).signed = n;
   // Logins that are deactivated do not make an org "someone else's".
   const facts = id => { const f = byOrg.get(id); return { ...f, users: f.users.filter(u => !u.deactivated_at) }; };
   return { orgs, facts, allUsers: id => byOrg.get(id).users };
@@ -146,8 +148,11 @@ async function audit(runTx, client, orgId, action, summary, before, after) {
 
 async function apply(rows, orgs, db) {
   const { withTransaction, runTx, queryTx } = db;
-  const factsNow = async (client, orgId) => (await queryTx(client, `SELECT (SELECT COUNT(*)::int FROM platform_payments WHERE org_id=?) AS payments,
-      (SELECT COUNT(*)::int FROM donors WHERE org_id=? AND deleted_at IS NULL AND COALESCE(is_sample,false)=false) AS "realDonors"`, [orgId, orgId]))[0];
+  const factsNow = async (client, orgId) => {
+    const [f] = await queryTx(client, `SELECT (SELECT COUNT(*)::int FROM platform_payments WHERE org_id=?) AS payments,
+      (SELECT COUNT(*)::int FROM donors WHERE org_id=? AND deleted_at IS NULL AND COALESCE(is_sample,false)=false) AS "realDonors"`, [orgId, orgId]);
+    return { ...f, signed: (await signedByOrg((text, params) => queryTx(client, text, params))).get(orgId) || 0 };
+  };
   // 1. Kinds, archives and restores: one transaction.
   await withTransaction(async client => {
     for (const r of rows) {

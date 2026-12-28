@@ -737,6 +737,7 @@ require("../../routes/billing").mount({
   planInterval: require("../billing/closeLink").planInterval,
   SELLABLE_CLOSE_PLANS: require("../billing/closeLink").SELLABLE_CLOSE_PLANS,
   customerAgreement: require("../billing/customerAgreement"),
+  signedByOrg: require("../billing/orderSigner").signedByOrg,   // FIX-162
   checkRecordBand, countRecords, checkAllRecordBands, applyAgreedBandMoves, processRecordBands,
 });
 // SPLIT-2 end

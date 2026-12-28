@@ -16,12 +16,13 @@ const queryTx = (client, q) => require("../db/query").queryTx(client, q);
 const runTx = (client, q) => require("../db/query").runTx(client, q);
 const count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-// facts: { payments, realDonors }. Each reason finishes "because …"; the Stripe account's is last, it has a clause of its own.
+// facts: { payments, realDonors, signed }. Each reason finishes "because …"; the Stripe account's is last, it has a clause of its own.
 function deleteBlockers(org, facts) {
   const out = [];
   if (org.stripe_subscription_id) out.push("it has a Stripe subscription");
   if (facts.payments > 0) out.push(`it has ${count(facts.payments, "paid Steward invoice")}`);
   if (facts.realDonors > 0) out.push(`it has ${count(facts.realDonors, "real (non-sample) donor")}`);
+  if (facts.signed > 0) out.push("it has a signed order or agreement with Steward");
   if (ORG_KIND.isDemoOrg(org)) out.push("its Kind is Demo");
   if (org.stripe_account_id) out.push("it has connected Stripe, and a donor's card could still be charged through it");
   return out;

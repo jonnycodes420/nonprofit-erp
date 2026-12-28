@@ -10,6 +10,7 @@
 //   · the webhook not recording the subscription's real amount    → §2 fails
 //   · dropping the delete guard                                   → §3 fails
 //   · FIX-162, the guard reading stripe_connected, not the account id        → §3a fails (disconnected)
+//   · FIX-162, the guard not asking about a signed order                    → §3a fails (signed)
 //   · FIX-162, the guard not read again inside the delete's transaction      → §3b fails
 //   · FIX-162, one delete of the org's rows outside that transaction         → §3d fails
 //   · the cleanup script writing on a dry run                     → §4 fails
@@ -35,9 +36,9 @@ const SECRET = process.env.STRIPE_BILLING_WEBHOOK_SECRET || process.env.STRIPE_W
 
 const HQ = "org_acm_hq", PAY = "org_acm_paying", DEMO = "org_acm_demo", EMPTY = "org_acm_empty", JUNK = "org_acm_junk";
 const FLAG = "org_acm_flag";
-// FIX-162: S1 to S4 each connected Stripe; RACE connects it mid-delete; WHOLE and STUCK never did.
-const [S1, S2, S3, S4, RACE, WHOLE, STUCK] = ["s1", "s2", "s3", "s4", "race", "whole", "stuck"].map(k => `org_acm_${k}`);
-const F162 = [S1, S2, S3, S4, RACE, WHOLE, STUCK];
+// FIX-162: S1 to S4 each connected Stripe; RACE connects it mid-delete; WHOLE and STUCK never did; G1 and G2 only signed.
+const [S1, S2, S3, S4, RACE, WHOLE, STUCK, G1, G2] = ["s1", "s2", "s3", "s4", "race", "whole", "stuck", "g1", "g2"].map(k => `org_acm_${k}`);
+const F162 = [S1, S2, S3, S4, RACE, WHOLE, STUCK, G1, G2];
 const ORGS = [HQ, PAY, DEMO, EMPTY, JUNK, FLAG, ...F162];
 const SUPER = "acm-super@t.local", PW = "loadtest1234";
 
@@ -45,7 +46,7 @@ async function reset() {
   await q(`DELETE FROM sequence_steps WHERE id = ANY($1)`, [F162.map(id => "ss_" + id)]).catch(() => {});
   await q(`DELETE FROM user_devices WHERE id = ANY($1)`, [F162.map(id => "ud_" + id)]).catch(() => {});
   await q(`DELETE FROM org_memberships WHERE id = 'om_acm_stuck'`).catch(() => {});
-  for (const t of ["sequences", "recurring_subscriptions", "gifts", "giving_pages", "portal_settings"])
+  for (const t of ["sequences", "recurring_subscriptions", "gifts", "giving_pages", "portal_settings", "order_signatures", "start_signatures"])
     await q(`DELETE FROM ${t} WHERE org_id = ANY($1)`, [F162]).catch(() => {});
   await q(`DELETE FROM platform_payments WHERE org_id = ANY($1)`, [ORGS]).catch(() => {});
   await q(`DELETE FROM users WHERE org_id = ANY($1)`, [ORGS]).catch(() => {});
@@ -155,6 +156,29 @@ async function fix162(supr) {
     for (const [id, state] of STATES)
       ok(`admin-clean says archive when ${state}`, new RegExp(`ARCHIVE\\s+Fixture\\s+${id}\\s`).test(dry) && !new RegExp(`DELETE\\s+Fixture\\s+${id}\\s`).test(dry), dry.split("\n").filter(l => l.includes(id)));
     ok("…and its decide gives the same reason", decide({ id: "x", name: "ACM-9 Walk", stripe_account_id: "acct_x" }, { users: [], payments: 0, realDonors: 0 }).blockers.join() === REASON);
+
+    // Signed, no card saved yet: no subscription, no invoice, no Stripe. The signed paper is the only thing that says so.
+    const SIGNED = "it has a signed order or agreement with Steward";
+    for (const id of [G1, G2]) await makeOrg(id, { people: false });
+    await q(`INSERT INTO order_signatures (id,org_id,start_link_id,order_number,order_version,snapshot,snapshot_sha256,terms_version,signer_name,signer_title,signer_email,signed_at,first_charge_at,created_by,created_by_name)
+             VALUES ('os_acm',$1,'sl_acm_g1','SW-TEST-ACM',1,'{}','x','test','Fixture Signer','Director','signer@acm.test',NOW(),NOW() + INTERVAL '30 days','system:test','Test')`, [G1]);
+    await q(`INSERT INTO start_signatures (id,org_id,start_link_id,signer_name,signer_title,signer_email,signed_at,agreement_version,text_sha256,rendered_text,price_cents,first_charge_at,created_by,created_by_name)
+             VALUES ('st_acm',$1,'sl_acm_g2','Fixture Signer','Director','signer@acm.test',NOW(),'test','x','The agreement',12300,NOW() + INTERVAL '30 days','system:test','Test')`, [G2]);
+    const papers = async () => (await q(`SELECT (SELECT COUNT(*) FROM order_signatures WHERE org_id=$1)::int AS o, (SELECT COUNT(*) FROM start_signatures WHERE org_id=$2)::int AS s`, [G1, G2]))[0];
+    const seen = (await api("GET", "/admin/orgs", supr)).body;
+    const dry2 = execFileSync("node", [path.join(__dirname, "..", "scripts", "ci", "admin-clean.js")], { env: { ...process.env }, encoding: "utf8", timeout: 60000 });
+    for (const [id, paper] of [[G1, "order"], [G2, "agreement"]]) {
+      ok(`…the console's line says a signed ${paper} keeps the org`, (seen.find(x => x.id === id) || {}).delete_blockers?.join() === SIGNED, (seen.find(x => x.id === id) || {}).delete_blockers);
+      ok(`admin-clean says archive for a signed ${paper}`, new RegExp(`ARCHIVE\\s+Fixture\\s+${id}\\s`).test(dry2) && !new RegExp(`DELETE\\s+Fixture\\s+${id}\\s`).test(dry2), dry2.split("\n").filter(l => l.includes(id)));
+      // its --apply reads the reasons again: a plan made before she signed must not go through
+      const db = require("../db"), CLEAN = require("../scripts/ci/admin-clean");
+      const { orgs, facts } = await CLEAN.gather(db.query);
+      const before = CLEAN.plan(orgs.filter(o => o.id === id), x => ({ ...facts(x), signed: 0 }), {});
+      await CLEAN.apply(before, orgs, db);
+      const r = await del(id);
+      ok(`a delete is refused with a signed ${paper}, by both doors`, before[0]?.action === "delete" && r.status === 409 && (r.body.blockers || []).join() === SIGNED, `${before[0]?.action} ${r.status} ${JSON.stringify(r.body)}`);
+    }
+    ok("…and the signed order and the signed agreement are still there", (await papers()).o === 1 && (await papers()).s === 1, await papers());
 
     console.log("\n§3b · FIX-162 · Connect Stripe pressed while the delete runs");
     await makeOrg(RACE);

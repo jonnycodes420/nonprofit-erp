@@ -262,8 +262,8 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 - **The console counts customers and prospect trials only, never archived ones.** MRR is `orgs.billing_mrr_cents`
   (the live Stripe subscription's monthly amount, written by the billing webhook), never a plan's list price.
 - **Delete is only for an org with nothing real in it**: no Stripe subscription, no `platform_payments` row, no
-  non-sample donor, no Kind of Demo, and no Stripe account it ever connected (`stripe_account_id`, which Disconnect keeps;
-  never `stripe_connected`). Anything else is archived (`archived_at`), which is reversible. Delete asks twice.
+  non-sample donor, no signed order or agreement (`order_signatures`, `start_signatures`), no Kind of Demo, and no Stripe
+  account it ever connected (`stripe_account_id`, which Disconnect keeps; never `stripe_connected`). Anything else is archived (`archived_at`), which is reversible. Delete asks twice.
 - **The rule and the delete are one file, `server/core/removeOrg.js` (FIX-162)**, read by the console and by
   `admin-clean.js`. The reasons are read again inside the delete's transaction with the org's row locked.
 - **A delete is whole or nothing (FIX-162).** One transaction. The tables come from the database, never from a list. What

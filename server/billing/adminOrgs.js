@@ -25,7 +25,7 @@ const routers = {
 function mount(ctx) {
 const {
   billingCustomerColumn, billingStripe, displayNameCase, handleBillingConfigError, orgMailGateCache,
-  orgSendingIdentity, PRICING, query, requireAuth, requireSuperAdmin, resend, run, sampleDataMod, wrap,
+  orgSendingIdentity, PRICING, query, requireAuth, requireSuperAdmin, resend, run, sampleDataMod, signedByOrg, wrap,
 } = ctx;
 let app = routers.r1;
 function clearOrgMailGate(orgId) {
@@ -199,10 +199,11 @@ app.post("/admin/orgs/:id/internal-test-price", requireAuth, requireSuperAdmin, 
 // Facts orgKind.inferKind reads, for every org at once: one grouped query each.
 // `read` is the pool, or the delete's own transaction (FIX-162).
 async function orgKindFacts(read = query) {
-  const [users, payments, realDonors] = await Promise.all([
+  const [users, payments, realDonors, signed] = await Promise.all([
     read("SELECT org_id, email FROM users WHERE deactivated_at IS NULL", []),
     read("SELECT org_id, COUNT(*) AS c, COALESCE(SUM(amount_paid_cents),0) AS cents FROM platform_payments GROUP BY org_id", []),
     read("SELECT org_id, COUNT(*) AS c FROM donors WHERE deleted_at IS NULL AND COALESCE(is_sample,false) = false GROUP BY org_id", []),
+    signedByOrg(read),
   ]);
   const u = new Map();
   for (const r of users) { if (!u.has(r.org_id)) u.set(r.org_id, []); u.get(r.org_id).push({ email: r.email }); }
@@ -213,6 +214,7 @@ async function orgKindFacts(read = query) {
     payments: pay.get(orgId)?.count || 0,
     paidCents: pay.get(orgId)?.cents || 0,
     realDonors: real.get(orgId) || 0,
+    signed: signed.get(orgId) || 0,
   });
 }
 
