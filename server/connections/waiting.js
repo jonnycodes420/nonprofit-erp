@@ -115,6 +115,8 @@ async function track({ query, run }, { orgId, source, day, usual, isBackfill = f
         return true;
       });
     },
+    // FIX-139: a row planned as a new gift that turned out, asked again as it was written, to be here already.
+    settled(p) { if (ended.has(p.row.externalId)) ended.set(p.row.externalId, OUTCOME[p.action] || null); },
     // After every page: write down what waits, close what is over. `all`: the read reached its last page; `whole`: and began at its first.
     async finish({ all = true, whole = all } = {}) {
       for (const id of held.keys()) ended.delete(id);
