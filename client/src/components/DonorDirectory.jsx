@@ -635,7 +635,7 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
       {(selIds.size>0||matchingIds)&&(
         <div data-testid="dir-bulk-bar" style={{background:T.inkFill,borderRadius:12,padding:"10px 14px",display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
           <span style={{fontSize:13,fontWeight:700,color:T.inkInverse,whiteSpace:"nowrap"}}>{matchingIds?`All ${matchingIds.length.toLocaleString("en-US")} matching selected`:`${selFiltered.length} selected`}</span>
-          <button onClick={()=>{setSelIds(new Set());setMatchingIds(null);}} style={{background:"none",border:"none",color:T.ink3,fontSize:12,cursor:"pointer",padding:0,textDecoration:"underline",whiteSpace:"nowrap"}}>Clear</button>
+          <button onClick={()=>{setSelIds(new Set());setMatchingIds(null);}} style={{background:"none",border:"none",color:T.inkInverse,fontSize:12,cursor:"pointer",padding:0,textDecoration:"underline",whiteSpace:"nowrap"}}>Clear</button>
           <div style={{flex:1,minWidth:8}}/>
 
           {/* LIST-1: everyone matching the filter: a group, a tag, or the file. */}
