@@ -25,6 +25,10 @@ const parse = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
 const keep = pi => ({ id: pi.id, object: "payment_intent", receipt_email: pi.receipt_email || null, amount_received: pi.amount_received, metadata: pi.metadata || {},
   invoice: pi.invoice || null, customer: pi.customer || null, latest_charge: pi.latest_charge || (pi.charges && pi.charges.data && pi.charges.data[0] && pi.charges.data[0].id) || null });
 
+// FIX-157: the organization's day the payment went through, by Stripe's own time for it. Told again days later (31 December's
+// on 2 January), it keeps its day and its tax year. With no time on the message, or one that isn't here yet, it is today.
+const paidOn = (event, tz) => ctx.orgToday(tz, new Date(Math.min(Date.now(), Number(event.created) > 0 ? event.created * 1000 : Infinity)));
+
 let ctx = null, handlers = null;
 // server/webhooks/stripe/index.js hands over its event handlers once they are mounted.
 function mount(c, h) { ctx = c; handlers = h; }
@@ -32,14 +36,14 @@ function mount(c, h) { ctx = c; handlers = h; }
 async function ask(event, { orgId, donorId = null, email, donorName }) {
   const pi = event.data.object, md = pi.metadata || {};
   if (event.answered || !pi.id || md.event_level_id || md.membership_level_id || md.auction_item_id) return false;
-  const { query, run, orgToday, orgTz } = ctx;
+  const { query, run, orgTz } = ctx;
   try {
     const [had] = await query(`SELECT (SELECT status FROM gift_duplicate_questions WHERE org_id=? AND external_key=?) AS asked,
                                       EXISTS (SELECT 1 FROM gifts WHERE org_id=? AND stripe_payment_id=?) AS gift`,
       [orgId, keyOf(pi.id), orgId, pi.id]);
     if (had.asked) return true;
     if (had.gift || await ctx.paysForMembership(query, orgId, pi.customer)) return false;
-    const day = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK: the gift's own date, as the handler has it
+    const day = paidOn(event, await orgTz(orgId));   // ORG_TZ_SEAM_OK: the gift's own date, as the handler has it
     const row = { donorId, donorEmail: email, donorName, amountCents: pi.amount_received, occurredAt: day };
     const gift = (await findSameGifts(query, orgId, [row], { arrived: "notStripe" })).get(0);
     if (!gift) return false;
@@ -127,4 +131,4 @@ const arrived = async (query, { orgId, email, givingPageId, since }) => (await q
       AND candidate->'event'->'data'->'object'->'metadata'->>'giving_page_id' IS NOT DISTINCT FROM ? AND created_at >= ?::timestamptz - INTERVAL '1 minute'
     ORDER BY created_at LIMIT 1`, [orgId, email, givingPageId || null, since]))[0] || null;
 
-module.exports = { mount, ask, hold, attach, same, two, waiting, arrived };
+module.exports = { mount, paidOn, ask, hold, attach, same, two, waiting, arrived };

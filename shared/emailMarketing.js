@@ -116,6 +116,9 @@ export const EXCLUSIONS = {
     sentence: "Email has hard bounced, so the address does not work. Pushing it would hurt the sending reputation of every other send." },
   sample: { key: "sample", label: "Sample data",
     sentence: "Part of the sample data Steward created to show the screens, or a record tagged demo-file. It is never pushed anywhere." },
+  // FIX-160. FIX-132's rule for a campaign, the same here: a no from either person covers the address.
+  shared_address: { key: "shared_address", label: "Shares an address Steward doesn't email",
+    sentence: "Somebody else at the same address unsubscribed, is marked do not contact, or had an email bounce. That covers the address." },
   // MAILCHIMP-1. An address Steward can already see is not real is never
   // offered to the tool. Sending it only earns a refusal, and before this build
   // one refusal stopped the whole run and turned the card BROKEN.
@@ -132,7 +135,7 @@ export const EXCLUSION_KEYS = Object.keys(EXCLUSIONS);
  * BUILD-94's fields (`do_not_email` OR a row in `email_suppressions`), passed
  * in rather than recomputed, so there is exactly one definition of opted out.
  *
- * @param {object} p {email, deceased, doNotContact, optedOut, emailUnreachable, isSample}
+ * @param {object} p {email, deceased, doNotContact, optedOut, emailUnreachable, isSample, sharedNo}
  * @returns {{push:boolean, reason:string|null, sentence:string|null}}
  */
 export function pushDecision(p) {
@@ -146,6 +149,7 @@ export function pushDecision(p) {
   if (person.doNotContact === true) return no("do_not_contact");
   if (person.optedOut === true) return no("opted_out");
   if (person.emailUnreachable === true) return no("unreachable");
+  if (person.sharedNo === true) return no("shared_address");
   return { push: true, reason: null, sentence: null };
 }
 
@@ -192,12 +196,18 @@ export function refusalReason(text) {
  */
 export function tagsFor(memberOf, mapping) {
   const inGroups = new Set(Array.isArray(memberOf) ? memberOf.map(String) : []);
-  const out = new Set();
+  const out = [];
   for (const [audienceId, tag] of Object.entries(mapping || {})) {
     const name = String(tag || "").trim();
-    if (name && inGroups.has(String(audienceId))) out.add(name);
+    if (name && inGroups.has(String(audienceId))) out.push(name);
   }
-  return [...out].sort();
+  return oneSpelling(out);
+}
+/** FIX-160: "Newsletter" and "newsletter" are one tag in both tools, so one person never carries both. */
+export function oneSpelling(tags) {
+  const seen = new Map();
+  for (const t of [...tags].sort()) if (!seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+  return [...seen.values()];
 }
 
 /** A tag name the provider will accept: no commas, trimmed, length-capped. */
@@ -395,8 +405,41 @@ export function syncSentence(run) {
   const skipped = Number(r.skipped) || 0;
   const tail = (refused ? ` ${refusedSentence(refused, r.provider)}` : "") +
     (skipped ? ` ${skipped.toLocaleString()} ${skipped === 1 ? "row" : "rows"} from ${label} had no usable address and ${skipped === 1 ? "was" : "were"} skipped.` : "");
-  if (!bits.length) return `Checked ${label}. Nothing had changed.${tail}`;
-  return bits.join(", ") + "." + tail;
+  // FIX-160: Constant Contact puts tags on in its own time, and a read says so only when it asked for some. `note` is what it
+  // didn't finish; "Nothing had changed" is never said beside either.
+  const soon = r.tagsLater ? (r.pushed && bits.length === 1 ? "Their tags can take a few minutes to show there." : "New tags can take a few minutes to show there.") : "";
+  const after = (soon ? ` ${soon}` : "") + tail + (r.note ? ` ${r.note}` : "");
+  if (!bits.length) return `Checked ${label}.${soon || r.note ? "" : " Nothing had changed."}${after}`;
+  return bits.join(", ") + "." + after;
+}
+
+// ── FIX-160 · WHAT THE LAST READ DIDN'T FINISH, after a press and on the card ─────────────────────────────────────────
+const people = n => `${Number(n).toLocaleString()} ${Number(n) === 1 ? "person" : "people"}`;
+
+/** A read that stopped part of the way: the tool asked for a pause (`slow`), or it was as many as one read takes. */
+export function partWaySentence({ provider, slow, went, of, atATime }) {
+  const label = providerLabel(provider);
+  return (slow ? `${label} asked Steward to slow down. ` : `Steward sends ${label} ${Number(atATime).toLocaleString()} people at a time. `)
+    + `${went ? Number(went).toLocaleString() : "None"} of ${people(of)} went. The rest go on the next read.`;
+}
+
+/** The tool's list of unsubscribes was longer than one read takes, so Steward can't tell who asked to stop there. */
+export const cutShortSentence = provider =>
+  `${providerLabel(provider)} has more unsubscribes than Steward can read at once, so it added nobody this time.`;
+
+export const badTagSentence = tag => `A Constant Contact tag can't contain < or >. Change "${tag}" and save again.`;
+
+/** One sentence for each tag that isn't as it should be. `again`: asked for before, not finished, asked again now. */
+export function tagSentences({ provider, again = [], missing = [], still = [] }) {
+  const label = providerLabel(provider);
+  return [
+    ...again.map(a => a.kind === "remove"
+      ? `${label} didn't finish taking the tag "${a.tag}" off ${people(a.people)} last time. Steward has asked again.`
+      : `${label} didn't finish the tag "${a.tag}" for ${people(a.people)} last time. Steward has asked again.`),
+    ...missing.map(m => provider === "constantcontact" && /[<>]/.test(m.tag) ? badTagSentence(m.tag)
+      : `The tag "${m.tag}" didn't reach ${people(m.people)} in ${label}. Steward asks again on the next read.`),
+    ...still.map(m => `The tag "${m.tag}" is still on ${people(m.people)} in ${label}. Steward takes it off on the next read.`),
+  ];
 }
 
 /** "3 addresses Mailchimp refused": the count the healthy card carries. */
@@ -419,6 +462,7 @@ export function validateMapping(input) {
     if (v === null || v === undefined || String(v).trim() === "") continue;
     const t = validTagName(v);
     if (!t.ok) { errors.push(t.error); continue; }
+    if (m.provider === "constantcontact" && /[<>]/.test(t.value)) { errors.push(badTagSentence(t.value)); continue; }   // FIX-160
     groups[String(k)] = t.value;
   }
   // MAILCHIMP-1. READING IS THE DEFAULT; ADDING PEOPLE IS A SECOND, DELIBERATE
@@ -439,5 +483,5 @@ export default {
   pushDecision, tagsFor, validTagName, previewCounts, previewSentence, PREVIEW_DEFINITION,
   moreRestrictive, RESTRICTIVE_SENTENCE, optOutFromStatus, STATUSES,
   activitySentence, giftsNearSend, campaignRow, GIFT_WINDOW_DAYS, GIFT_WINDOW_SENTENCE,
-  syncSentence, validateMapping, addressProblem, refusalReason, refusedSentence,
+  syncSentence, validateMapping, addressProblem, refusalReason, refusedSentence, partWaySentence, tagSentences, badTagSentence,
 };

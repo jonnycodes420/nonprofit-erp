@@ -321,8 +321,10 @@ async function registerForEvent({ orgId, event, level, donorId, qty, paid = true
   // page. It is transactional (they were just charged for a seat), and it
   // carries the ticket's QR as an IMAGE URL rather than a data: URI, because
   // no email client renders a data: URI.
+  // FIX-157: not waited for. The buyer's payment keeps a place in the line of online gifts, and a slow email service
+  // would have kept everybody's gifts behind it; it goes with the receipts (server/shared/places.js).
   if (notify && donor.email) {
-    await sendEventTicketEmail({ orgId, event, level, attendee, split, guestCount: guests.length })
+    require("../shared/places").afterGifts(() => sendEventTicketEmail({ orgId, event, level, attendee, split, guestCount: guests.length }))
       .catch(e => console.error("[event] confirmation email:", e.message));
   }
   return { attendee, giftId, pledgeId, split };
@@ -373,7 +375,7 @@ async function sendEventTicketEmail({ orgId, event, level, attendee, split, gues
 // one-current-membership index — not an if-statement — refuses a second one
 // before any money is written; if the gift then fails, the claim is released.
 async function enrollMembership({ orgId, donorId, level, startsOn = null, paid = true, paymentMethod = null,
-                                  idemKey = null, source = "staff", who, existingGiftId = null }) {
+                                  idemKey = null, source = "staff", who, existingGiftId = null, journeysLater = false }) {
   await MB_READY;
   const [donor] = await query(`SELECT id, name, household_id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [donorId, orgId]);
   if (!donor) throw Object.assign(new Error("Donor not found"), { status: 404 });
@@ -433,10 +435,15 @@ async function enrollMembership({ orgId, donorId, level, startsOn = null, paid =
   // The unique index above has already refused a second current membership,
   // so this cannot fire twice for the same person.
   if (from) return { membership: m, giftId };   // a renewal starts neither
-  await maybeStartJourneyFromServer(orgId, donorId, "became_member", { membershipId: id });
-  // PARITY-1 Part D — and the payment for it is a membership payment.
-  if (giftId) await maybeStartJourneyFromServer(orgId, donorId, "membership_payment", { giftId, membershipId: id });
-  return { membership: m, giftId };
+  // FIX-157: `journeysLater` hands them back instead. A caller that holds the person's membership lock starts them once it
+  // has let go: each takes a lock of its own, two connections kept while asking for a third.
+  const startJourneys = async () => {
+    await maybeStartJourneyFromServer(orgId, donorId, "became_member", { membershipId: id });
+    // PARITY-1 Part D — and the payment for it is a membership payment.
+    if (giftId) await maybeStartJourneyFromServer(orgId, donorId, "membership_payment", { giftId, membershipId: id });
+  };
+  if (!journeysLater) await startJourneys();
+  return { membership: m, giftId, startJourneys };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 679
@@ -474,7 +481,7 @@ async function renewMembership({ orgId, membershipId, levelId = null, paymentMet
     const [prior] = await query(`SELECT m.* FROM memberships m JOIN gifts g ON g.id=m.gift_id WHERE m.org_id=? AND g.idempotency_key=?`, [orgId, idemKey]);
     if (prior) return { membership: prior, duplicate: true };
   }
-  return withAdvisoryLock(`membership:${orgId}:${old.donor_id}`, async () => {
+  return require("../shared/personLock").withPersonLock("membership", orgId, old.donor_id, async () => {   // FIX-157: the same lock, taken once by a renewal paid online
     const [cur] = await query(`SELECT status, expires_on FROM memberships WHERE id=? AND org_id=?`, [old.id, orgId]);
     if (cur.status === "renewed" || cur.status === "cancelled")
       throw Object.assign(new Error(`This membership was already ${cur.status}.`), { status: 409, code: "membership_" + cur.status });
