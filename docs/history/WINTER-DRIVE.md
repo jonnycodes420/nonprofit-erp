@@ -14,3 +14,7 @@ The check was not changed.
 **Found by CI.** `real-shaped` §F70 failed once and passed on its retry. It read every download's compressed bytes as text, and
 bytes that happen to spell "$3M" looked like an unconfirmed gift leaking. It also meant a real leak inside the zip was invisible. It
 now opens a zip or PDF and reads what is inside; `gifts.csv` may list the gift only on a row marked "Gift waiting to confirm".
+
+`give3-pages` §10 stopped twice that evening, on two unrelated branches, at the same line: it closed its only tab and opened the
+next at once, and Chromium answered "Target.createTarget: Not supported". Not reproduced locally in about 2,300 tries on a newer
+Chromium than CI's, so the cause is inferred from the line. One tab now stays open for the section. No check was changed.

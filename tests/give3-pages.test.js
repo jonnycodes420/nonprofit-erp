@@ -603,6 +603,9 @@ async function reset() {
       const { chromium } = require(PW);
       const browser = await chromium.launch();
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, serviceWorkers: "block" });
+      // One tab stays open for the whole section. open() used to follow the close of the only tab, and twice on 27 Dec CI's
+      // Chromium refused it there ("Target.createTarget: Not supported"), the window still closing.
+      await ctx.newPage();
       await ctx.route(/checkout\.stripe\.test/, r => r.fulfill({ status: 200, contentType: "text/html", body: "<p>stripe</p>" }));
       const BOX = 'label:has-text("card fee") input[type=checkbox], label:has-text("card-processing costs") input[type=checkbox]';
       const dollars = t => { const m = /\$([\d,]+(?:\.\d\d)?)/.exec(String(t || "")); return m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : null; };
