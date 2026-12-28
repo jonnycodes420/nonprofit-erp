@@ -1,0 +1,124 @@
+// FIX-158 · A MADE-UP RAILWAY, VERCEL, GITHUB AND LIVE SITE, for tests/lib/workflowRun.js.
+//
+// Run as a command (`node shipFakes.js <tool> …args`, behind a shim on the PATH) it stands in for
+// railway, npx vercel, npm, gh, git, curl and sleep. Preloaded (`node -r shipFakes.js script.js`)
+// it answers the script's own fetch and makes its waits instant. Everything it knows is one JSON
+// file ($FAKE_STATE). It touches no network, and a command or address it doesn't know is written
+// down in `unknown` and fails, so a new call to the real thing can't slip through a test.
+"use strict";
+const fs = require("fs");
+
+const FILE = process.env.FAKE_STATE;
+const read = () => JSON.parse(fs.readFileSync(FILE, "utf8"));
+// `trace` is every place prod or staging has been, one entry each time something moved.
+const change = fn => {
+  const s = read(), out = fn(s), now = { web: s.web, worker: s.worker, site: s.site }, last = s.trace[s.trace.length - 1];
+  if (JSON.stringify(now) !== JSON.stringify(last)) s.trace.push(now);
+  fs.writeFileSync(FILE, JSON.stringify(s));
+  return out;
+};
+const unknown = what => { change(s => { s.unknown.push(what); }); console.error(`fake: I don't know "${what}"`); process.exit(97); };
+const health = s => JSON.stringify({ status: "ok", env: s.env, buildSha: s.web, worker: { role: "worker", buildSha: s.worker } });
+const page = s => `<html><head><meta name="build-sha" content="${s.site}"></head></html>`;
+const answer = url => { const s = read(); return /\/health$/.test(url) ? health(s.env !== "staging" && /web-staging/.test(url) ? { ...s, env: "staging", web: s.stagingAt } : s) : /^https:\/\/(www|staging)\.stewardapp\.dev\/?$/.test(url) ? page(s) : null; };
+
+if (require.main !== module) {
+  // Preloaded into a real script: its fetch and its clock.
+  let ahead = 0;
+  const now = Date.now.bind(Date), later = global.setTimeout;
+  Date.now = () => now() + ahead;
+  global.setTimeout = (fn, ms, ...a) => later(() => { ahead += ms || 0; fn(...a); }, 0);
+  global.fetch = async url => { const body = answer(String(url)); if (body == null) unknown(`fetch ${url}`); return new Response(body, { status: 200 }); };
+} else {
+  const [, , tool, ...a] = process.argv;
+  const opt = k => { const i = a.indexOf(k); return i >= 0 ? a[i + 1] : null; };
+  const all = k => a.filter((x, i) => a[i - 1] === k);
+  const say = o => console.log(JSON.stringify(o));
+  const tools = {
+    sleep() {},
+    npm() { if (a.join(" ") !== "install -g @railway/cli") unknown(`npm ${a.join(" ")}`); },
+    railway() {
+      if (a[0] === "--version") return;
+      const part = { "nonprofit-erp": "web", web: "web", "steward-worker": "worker", worker: "worker" }[opt("--service")];
+      if (a[0] !== "up" || !part || !a.includes("--ci")) unknown(`railway ${a.join(" ")}`);
+      const sha = fs.readFileSync(".build-sha", "utf8"), stray = fs.existsSync("vercel.staging.json");
+      const failed = change(s => { s.ups.push(part); if (stray) s.unknown.push("vercel.staging.json was uploaded to Railway"); if (s.mode[`${part}Fails`]) return true; s[part] = sha; });
+      if (failed) { console.error("Deploy failed"); process.exit(1); }
+    },
+    // What the pinned CLI (69.10.0) printed against a made-up Vercel: JSON on stdout, exit 1 when refused.
+    npx() {
+      while (/^(--yes|-y)$/.test(a[0])) a.shift();
+      const pkg = a.shift(), cmd = a.shift();
+      if (!/^vercel@/.test(pkg || "")) unknown(`npx ${pkg}`);
+      const fail = (reason, message) => { say({ status: "error", reason, message }); console.error(`✗ ${message}`); process.exit(1); };
+      const spent = 'Resource is limited - try again in 24 hours (more than 100, code: "api-deployments-free-per-day").';
+      change(s => { s.vercel.push([cmd, ...a].join(" ")); });
+      if (a.includes("--token")) change(s => { s.tokenShown = true; });
+      const m = read().mode;
+      if (cmd === "deploy") {
+        if (!a.includes("--prod")) unknown("a deployment that isn't --prod");
+        const env = Object.fromEntries(all("--build-env").map(x => x.split(/=(.*)/s).slice(0, 2)));
+        const cfg = opt("--local-config");
+        if (cfg && !fs.existsSync(cfg)) unknown(`--local-config ${cfg}, which isn't there`);
+        if (m.refuse) return fail("deploy_failed", spent);
+        const id = change(s => {
+          const d = { id: `dpl_${s.deployments.length + 1}`, sha: env.BUILD_SHA, tag: (all("--meta").find(x => /^stewardSha=/.test(x)) || "").slice(11), env };
+          s.deployments.push(d); s.made++;
+          if (!m.buildFails && !a.includes("--skip-domain") && s.autoDomains) s.site = d.sha;
+          return d.id;
+        });
+        if (m.buildFails) return fail("build_failed", "Command npm run build exited with 1");
+        if (m.noAddress) return say({ status: "ok", deployment: {} });
+        return say({ status: "ok", deployment: { id, url: `https://${id}.vercel.app`, readyState: "READY", target: "production" } });
+      }
+      const target = s => s.deployments.find(d => String(a[0]).includes(d.id));
+      if (cmd === "list") {
+        const want = (opt("--meta") || "").replace("stewardSha=", "");
+        return say({ deployments: read().deployments.filter(d => want && d.tag === want).map(d => ({ id: d.id, url: `${d.id}.vercel.app`, state: "READY", target: "production" })), pagination: {} });
+      }
+      if (cmd === "promote") {
+        const r = change(s => {
+          const d = target(s); s.promotes++;
+          if (!d) return "none";
+          if (m.promoteWorksButTimesOut) { s.site = d.sha; s.autoDomains = true; return "timeout"; }
+          if (s.promotes <= (m.promoteFails || 0)) return "no";
+          s.site = d.sha; s.autoDomains = true;
+        });
+        return r ? fail(r === "timeout" ? "timeout" : "api_error", r === "timeout" ? "The promotion timed out" : "Vercel is having an outage") : say({ outcome: "promoted" });
+      }
+      if (cmd === "rollback") {
+        const r = change(s => { const d = target(s); if (!d || m.rollbackRefused) return "no"; s.autoDomains = false; if (!m.rollbackLies) s.site = d.sha; });
+        return r ? fail("payment_required", "To roll back further than the previous production deployment, upgrade to pro") : say({ outcome: "rolled_back" });
+      }
+      unknown(`vercel ${cmd}`);
+    },
+    curl() { const body = answer(a[a.length - 1]); if (body == null) unknown(`curl ${a[a.length - 1]}`); process.stdout.write(body); },
+    git() {
+      if (a[0] === "fetch") return;
+      if (a[0] === "merge-base" && a[1] === "--is-ancestor") {
+        const order = read().order, x = order.indexOf(a[2]), y = a[3] === "origin/main" ? order.length : order.indexOf(a[3]);
+        process.exit(x >= 0 && x <= y ? 0 : 1);
+      }
+      unknown(`git ${a.join(" ")}`);
+    },
+    gh() {
+      const url = a.find(x => /^repos\//.test(x)) || "", jq = opt("--jq");
+      if (/\/statuses\/[0-9a-f]{40}$/.test(url)) { const f = Object.fromEntries(all("-f").map(x => x.split(/=(.*)/s).slice(0, 2))); return change(s => { s.statuses.push({ state: f.state, says: f.description }); }); }
+      const body = /\/commits\/[0-9a-f]{40}\/status$/.test(url) ? { statuses: [{ context: "staging/walk", state: "success" }] }
+        : /\/actions\/workflows\/ci\.yml\/runs\?/.test(url) ? { workflow_runs: change(s => { s.asked++; return s.asked <= s.ciJobs.length ? [{ id: 7 }] : []; }) }
+        : /\/actions\/runs\/7\/jobs/.test(url) ? { jobs: read().ciJobs[read().asked - 1] } : null;
+      if (!body) unknown(`gh ${a.join(" ")}`);
+      const r = require("child_process").spawnSync("jq", ["-r", jq || "."], { input: JSON.stringify(body), encoding: "utf8" });
+      if (r.status !== 0) unknown(`a jq filter that failed: ${r.stderr}`);
+      process.stdout.write(r.stdout);
+    },
+    // The scripts this suite doesn't test: the turnstile, the hold, the lane and the AI smoke.
+    script() {
+      const s = read(), name = require("path").basename(a[0], ".js"), out = { "deploy-turnstile": "deploy=true", "change-lane": `frontend_only=${!s.backend}`, "staging-hold": `deploy=true\nbackend=${s.backend}`, "prod-ai-smoke": "" }[name];
+      if (out == null) unknown(`node ${a.join(" ")}`);
+      if (out) fs.appendFileSync(process.env.GITHUB_OUTPUT, out + "\n");
+      if (name === "prod-ai-smoke") { change(x => { x.smoked = true; }); if (s.mode.smokeFails) { console.error("the AI smoke failed"); process.exit(1); } }
+    },
+  };
+  (tools[tool] || (() => unknown(tool)))();
+}

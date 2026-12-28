@@ -17,6 +17,7 @@
 "use strict";
 
 const LANDED = require("./shipLanded");
+const { collectFrontend } = require("./opsSources");   // FIX-158: one reader of the live site's build-sha
 const REPO = () => process.env.OPS_GITHUB_REPO || "jonnycodes420/nonprofit-erp";
 const GH_API = () => (process.env.OPS_GITHUB_API || "https://api.github.com").replace(/\/+$/, "");
 const STAGING_API = () => (process.env.STAGING_API_URL || "").replace(/\/+$/, "");
@@ -102,16 +103,20 @@ async function pendingBuilds(prodSha, stagingSha) {
   }
   return { ahead: c.ahead_by, rows };
 }
-// The latest push run on main: is it still deploying to or walking staging?
-async function stagingInFlight() {
+// The latest push runs on main: is one still deploying to or walking staging, and (FIX-158) is a
+// hotfix still deploying to prod? deploy-vercel isn't listed until deploy-railway is done.
+async function deploysInFlight() {
   const runs = await gh(`/repos/${REPO()}/actions/workflows/ci.yml/runs?branch=main&event=push&per_page=3`);
+  const out = { staging: null, hotfix: false };
   for (const r of runs.workflow_runs || []) {
     if (r.status === "completed") continue;
-    const jobs = await gh(`/repos/${REPO()}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`);
-    const j = (jobs.jobs || []).find(x => (x.name === "deploy-staging" || x.name === "staging-walk") && x.status !== "completed");
-    if (j || !(jobs.jobs || []).some(x => x.name === "deploy-staging")) return { sha: r.head_sha, url: r.html_url };
+    const jobs = (await gh(`/repos/${REPO()}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`)).jobs || [];
+    const j = jobs.find(x => (x.name === "deploy-staging" || x.name === "staging-walk") && x.status !== "completed");
+    if (!out.staging && (j || !jobs.some(x => x.name === "deploy-staging"))) out.staging = { sha: r.head_sha, url: r.html_url };
+    const web = jobs.find(x => x.name === "deploy-railway"), site = jobs.find(x => x.name === "deploy-vercel");
+    if ((web && web.conclusion !== "skipped" && (web.status !== "completed" || !site)) || (site && site.status !== "completed")) out.hotfix = true;
   }
-  return null;
+  return out;
 }
 async function shipRuns() {
   // Before ship.yml is on main, GitHub has no such workflow: no ship yet, not an error.
@@ -156,19 +161,45 @@ async function previousSha({ run, query, current }) {
   return prev ? prev.sha : null;
 }
 
+// ── FIX-158 · which of prod's parts are not on the web server's commit ───────
+// `prod` is { worker, site }. A part that could not be read is not known, never different.
+const isRollback = ship => /^roll ?back/i.test((ship && ship.title) || "");
+function behindOf(prodSha, prod) {
+  if (!SHA.test(prodSha || "") || !prod) return [];
+  return [["The background worker", prod.worker], ["The website", prod.site]].filter(([, sha]) => SHA.test(sha || "") && sha !== prodSha).map(([name, sha]) => ({ name, sha }));
+}
+// The note above the buttons, in the words Jonathan approved, or null when everything matches.
+function splitNote({ prodSha, prod, behind, ship, previous, finish, canRollback }) {
+  if (!behind.length) return null;
+  const server = short(prodSha), siteOnly = behind.length === 1 && behind[0].name === "The website";
+  if (siteOnly && isRollback(ship) && prod.site === previous)
+    return { title: "The last roll back stopped partway", says: `The website is back on ${short(prod.site)}, and the server is still on ${server}. ${canRollback ? `Press Roll back to finish${finish ? `, or Ship to customers to put ${server} back` : ""}.` : "The next ship puts both on the same version."}` };
+  const parts = behind.length === 2 && behind[0].sha === behind[1].sha ? `The background worker and the website are still on ${short(behind[0].sha)}.`
+    : behind.map(b => `${b.name} is still on ${short(b.sha)}.`).join(" ");
+  // After a roll back whose worker stayed, "the one before" is the newer commit: Roll back would not finish it.
+  const step = finish ? `Press Ship to customers to finish${canRollback ? ", or Roll back" : ""}.`
+    : `The next ship puts ${siteOnly ? "both" : "them all"} on the same version.${canRollback && !isRollback(ship) ? " Roll back works now." : ""}`;
+  return siteOnly ? { title: "The server and the website don't match", says: `The server is on ${server}, and the website is still on ${short(prod.site)}. ${step}` }
+    : { title: `The last ${isRollback(ship) ? "roll back" : "ship"} stopped partway`, says: `The server is on ${server}. ${parts} ${step}` };
+}
+
 // ── The rule: may Ship and Roll back be pressed now? Pure, so the test holds it.
 // The first reason that applies is the one shown on the disabled button.
-function decide({ prodSha, staging, pending, walk, inFlight, ship, previous }) {
+// FIX-158: `prod` ({ worker, site }) lets Ship finish a ship that stopped partway; `hotfix` says one is
+// deploying to prod, when the parts differ on purpose. Without `prod` the rule is the old one.
+function decide({ prodSha, staging, pending, walk, inFlight, ship, previous, prod = null, hotfix = false }) {
   const running = ship && ship.status !== "completed";
+  const behind = running || hotfix ? [] : behindOf(prodSha, prod);
+  const finishing = behind.length > 0 && !!staging && staging.web === prodSha;
   let canShip = false, shipReason = null;
   if (!staging || !staging.configured) shipReason = "Staging is not set up yet (docs/needs-jonathan/STAGE-1.md).";
   else if (staging.error) shipReason = staging.error;
   else if (staging.env !== "staging") shipReason = "Staging's API does not say it is staging, so nothing ships from it.";
-  else if (running) shipReason = `A ${/rollback/i.test(ship.title || "") ? "roll back" : "ship"} is running now.`;
+  else if (running) shipReason = `A ${isRollback(ship) ? "roll back" : "ship"} is running now.`;
   else if (inFlight) shipReason = `Staging is mid-deploy (${short(inFlight.sha)}). Ship when its walk is green.`;
   else if (!staging.web || staging.web !== staging.worker || staging.web !== staging.frontend)
     shipReason = `Staging is mid-deploy: web ${short(staging.web)}, worker ${short(staging.worker)}, frontend ${short(staging.frontend)}.`;
-  else if (staging.web === prodSha || (pending && pending.ahead === 0)) shipReason = `Nothing to ship: customers already have ${short(prodSha)}.`;
+  else if (!finishing && (staging.web === prodSha || (pending && pending.ahead === 0))) shipReason = `Nothing to ship: customers already have ${short(prodSha)}.`;
   else if (!walk || !walk.state || walk.state === "pending") shipReason = `Staging's walk on ${short(staging.web)} has not finished.`;
   else if (walk.state !== "success") shipReason = `Staging's walk on ${short(staging.web)} failed${walk.says ? `: ${walk.says}` : ""}. Fix it on main first.`;
   else canShip = true;
@@ -176,7 +207,17 @@ function decide({ prodSha, staging, pending, walk, inFlight, ship, previous }) {
   if (running) rollbackReason = "A ship or roll back is running now.";
   else if (!previous) rollbackReason = "The commit prod served before this one is not known yet (it is noted from the next deploy on).";
   else canRollback = true;
-  return { canShip, shipReason, canRollback, rollbackReason };
+  const finish = canShip && finishing;
+  return { canShip, shipReason, canRollback, rollbackReason, finish, split: splitNote({ prodSha, prod, behind, ship, previous, finish, canRollback }) };
+}
+
+// FIX-158 · prod's worker (its heartbeat, the one /health shows) and the live site. Null unless this is
+// prod with a staging beside it, and unless GitHub could say that no ship or hotfix is moving them.
+async function readProd({ prodSha, staging, sure }) {
+  if (!sure || !staging.configured || !SHA.test(prodSha || "") || require("../shared/stagingEnv").envName() !== "production") return null;
+  const worker = (require("../jobs/jobQueue").healthNow() || {}).worker;
+  const site = await collectFrontend().catch(() => null);
+  return { worker: (worker && worker.buildSha) || null, site: (site && site.sha) || null };
 }
 
 // Everything the card shows, read now. Each source fails on its own.
@@ -190,11 +231,13 @@ async function readCard({ run, query, prodSha }) {
   const held = staging.web && SHA.test(staging.web) ? await settle("the held staging deploys", () => heldBuilds(staging.web), null) : null;
   // STAGE-4 · what reached staging between 11:30 PM and 7:30 AM, for the fleet to re-check.
   const landed = staging.configured ? await settle("what landed during the walk", () => LANDED.landedDuringWalk({ gh, repo: REPO(), live: `${staging.web}|${staging.frontend}` }), null) : null;
-  const inFlight = staging.configured ? await settle("staging's deploys", stagingInFlight, null) : null;
-  const ships = await settle("the ships", shipRuns, []);
+  const deploys = staging.configured ? await settle("staging's deploys", deploysInFlight, null) : null;
+  const inFlight = deploys && deploys.staging;
+  const shipsRead = await settle("the ships", shipRuns, null), ships = shipsRead || [];
+  const prod = await readProd({ prodSha, staging, sure: !!deploys && !!shipsRead });
   const previous = await settle("the previous prod commit", () => previousSha({ run, query, current: prodSha }), null);
-  const verdict = decide({ prodSha, staging, pending, walk, inFlight, ship: ships[0] || null, previous });
-  return { prodSha, previousSha: previous, staging, pending: pending ? pending.rows : [], walk, atlas, inFlight, held: held && held.rows.length ? held : null, landed: landed && landed.rows.length ? landed : null, lastShip: ships[0] || null, errors, ...verdict };
+  const verdict = decide({ prodSha, staging, pending, walk, inFlight, ship: ships[0] || null, previous, prod, hotfix: !!(deploys && deploys.hotfix) });
+  return { prodSha, prod, previousSha: previous, staging, pending: pending ? pending.rows : [], walk, atlas, inFlight, held: held && held.rows.length ? held : null, landed: landed && landed.rows.length ? landed : null, lastShip: ships[0] || null, errors, ...verdict };
 }
 
-module.exports = { readCard, readStaging, decide, heldBuilds, HELD_CONTEXT, dispatchShip, noteBoot, previousSha, ensureTables, buildOf, SourceError, WALK_CONTEXT, SHA, gh, REPO };
+module.exports = { readProd, deploysInFlight, readCard, readStaging, decide, heldBuilds, HELD_CONTEXT, dispatchShip, noteBoot, previousSha, ensureTables, buildOf, SourceError, WALK_CONTEXT, SHA, gh, REPO };

@@ -57,6 +57,7 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
   if (!data) return <section style={card} data-testid="ops-ship"><h2 style={{ fontSize: 17, margin: "0 0 4px" }}>Ship to customers</h2><p style={says}>Loading…</p></section>;
   const st = data.staging || {};
   const builds = data.pending || [];
+  const split = data.split || null, prod = data.prod || {};   // FIX-158: the server, the worker and the website don't match
   const names = builds.map(b => b.build || b.title);
   const unverified = (data.verification && data.verification.unverified) || [];
   const verifiedOf = b => ((data.verification && data.verification.builds) || []).find(v => v.build === b.build) || null;
@@ -68,7 +69,7 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
     <h2 style={{ fontSize: 17, fontWeight: 700, margin: "0 0 4px" }}>Ship to customers</h2>
     <p style={says}>Every merge goes to staging and is walked there. Customers get it only when you press Ship, which deploys exactly staging's commit to prod and runs the prod smoke.</p>
     <table style={{ borderCollapse: "collapse", width: "100%", marginBottom: 12 }}><tbody>
-      <tr><td style={{ ...cell, width: 150, fontWeight: 600 }}>Prod</td><td style={cell}>{short(data.prodSha)}{data.previousSha ? <span style={{ opacity: 0.7 }}> · before it {short(data.previousSha)}</span> : null}</td></tr>
+      <tr><td style={{ ...cell, width: 150, fontWeight: 600 }}>Prod</td><td style={cell} data-testid="ship-prod">{split ? <>web {short(data.prodSha)} · worker {prod.worker ? short(prod.worker) : "not known"} · frontend {prod.site ? short(prod.site) : "not known"} <span style={pill(false)}>don't match</span></> : short(data.prodSha)}{data.previousSha ? <span style={{ opacity: 0.7 }}> · before it {short(data.previousSha)}</span> : null}</td></tr>
       <tr><td style={{ ...cell, fontWeight: 600 }}>Staging</td><td style={cell}>{!st.configured ? "not set up yet" : st.error ? st.error
         : <>web {short(st.web)} · worker {short(st.worker)} · frontend {short(st.frontend)} · walk <span style={pill(walkGood(data.walk))}>{walkWord(data.walk)}</span>
           {data.walk && data.walk.url ? <> <a href={data.walk.url} style={{ color: EMERALD }}>the run</a></> : null}</>}</td></tr>
@@ -113,7 +114,8 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
       </tbody></table>
     </div> : null}
     {confirm ? <div role="dialog" aria-label="Confirm" style={{ background: CREAM, borderRadius: 8, padding: "12px 14px", margin: "0 0 10px" }}>
-      <p style={{ margin: "0 0 10px", fontSize: 14 }}>{confirm === "ship"
+      <p style={{ margin: "0 0 10px", fontSize: 14 }}>{confirm === "ship" && data.finish
+        ? <>Finish shipping <b>{short(st.web)}</b>? The server, the background worker and the website will all be on it.</> : confirm === "ship"
         ? <>Ship {short(st.web)} to customers? Going out: <b>{names.join(", ") || "one commit"}</b>.</>
         : <>Roll prod back from {short(data.prodSha)} to {short(data.previousSha)}? Customers lose what shipped since.</>}</p>
       {needReason ? <div data-testid="ship-reason" style={{ margin: "0 0 10px", fontSize: 14 }}>
@@ -131,7 +133,7 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
         title={blocked ? (needReason ? `Write the reason (at least ${REASON_MIN} characters).` : "Tick the box to say you are shipping what the fleet has not verified.") : ""}
         style={btn(true, busy || blocked)}
         onClick={() => { const why = reason.trim(); setConfirm(null); setUnverifiedOk(false); setReason(""); (confirm === "ship" ? () => onShip(unverified.length > 0, needReason ? why : null) : onRollback)(); }}>
-        {confirm === "ship" ? `Ship ${names.length || 1} to customers` : "Roll back"}</button>{" "}
+        {confirm === "ship" && data.finish ? "Finish the ship" : confirm === "ship" ? `Ship ${names.length || 1} to customers` : "Roll back"}</button>{" "}
       <button type="button" style={btn(false, false)} onClick={() => { setConfirm(null); setUnverifiedOk(false); setReason(""); }}>Cancel</button>
     </div> : null}
     {data.billing && data.billing.ok === false ? <div data-testid="ship-billing" role="alert" style={{ borderLeft: `4px solid ${BRASS}`, background: CREAM, borderRadius: 8, padding: "10px 14px", margin: "0 0 12px" }}>
@@ -139,6 +141,10 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
       <div style={{ fontWeight: 700, fontSize: 14, margin: "0 0 4px" }}>Billing is not ready{data.billing.ordersBlocked ? ": Send to sign is off" : ""}</div>
       <p style={{ ...says, margin: 0, opacity: 0.9 }}>{data.billing.sentence}</p>
       {data.billing.missing && data.billing.missing.length ? <p style={{ ...says, margin: "4px 0 0" }}>Set or fix: {data.billing.missing.join(", ")}. Then redeploy; /health checks again at boot and every hour.</p> : null}
+    </div> : null}
+    {split ? <div data-testid="ship-split" role="status" style={{ borderLeft: `4px solid ${BRASS}`, background: CREAM, borderRadius: 8, padding: "10px 14px", margin: "0 0 12px" }}>
+      <div style={{ fontWeight: 600, fontSize: 14, margin: "0 0 4px" }}>{split.title}</div>
+      <p style={{ ...says, margin: 0, opacity: 0.9 }}>{split.says}</p>
     </div> : null}
     <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
       <button type="button" data-testid="ship-button" disabled={!data.canShip || busy} title={data.shipReason || ""} style={btn(true, !data.canShip || busy)} onClick={() => setConfirm("ship")}>Ship to customers</button>

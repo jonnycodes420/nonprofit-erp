@@ -13,9 +13,14 @@
 #      `staging/walk`; a roll back must be a commit on main;
 #   2. waits its turn behind any older ship and any prod deploy still running
 #      from ci.yml (a hotfix), the FLAKE-1 turnstile;
-#   3. deploys that commit to prod's web and worker on Railway, then its
-#      frontend on Vercel, the same commands as ci.yml's prod jobs;
-#   4. checks prod serves it (web, worker, frontend) and runs the prod AI smoke.
+#   3. FIX-158: moves the server and the website together, and the website is
+#      never newer than the server. A ship builds the website first (shown to
+#      nobody), so if Vercel refuses it nothing has moved; then web and worker on
+#      Railway, checked; then the domains point at the built website. A roll back
+#      moves the website first, then the server;
+#   4. checks prod serves it (web, worker, frontend), then runs the prod AI smoke.
+#      A red smoke turns the run red; it can't leave the website behind.
+# docs/decisions/staging.md says what to do when each half fails.
 # The run's title names the mode, the commit and who pressed it; /ops shows its result.
 name: Ship
 
@@ -41,6 +46,11 @@ on:
         description: "Who pressed it on /ops"
         required: false
         type: string
+      server_only:
+        description: "Emergency only: roll back the server and leave the website (Vercel is down). Needs a reason"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: ship-prod
@@ -83,14 +93,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STAGING_API_URL: ${{ vars.STAGING_API_URL }}
           REASON: ${{ inputs.reason }}
+          SERVER_ONLY: ${{ inputs.server_only && '1' || '' }}
         run: |
           echo "$SHIP_SHA" | grep -Eq '^[0-9a-f]{40}$' || { echo "::error::not a full commit: $SHIP_SHA"; exit 1; }
+          if [ -n "$SERVER_ONLY" ]; then
+            [ "$MODE" = "rollback" ] || { echo "::error::server_only is for a roll back only."; exit 1; }
+            [ -n "${REASON//[[:space:]]/}" ] || { echo "::error::server_only needs a reason."; exit 1; }
+          fi
           git fetch -q origin main
           git merge-base --is-ancestor "$SHIP_SHA" origin/main || { echo "::error::$SHIP_SHA is not a commit on main."; exit 1; }
           if [ "$MODE" = "ship" ]; then
             [ -n "$STAGING_API_URL" ] || { echo "::error::STAGING_API_URL is not set."; exit 1; }
             read -r env web <<< "$(curl -sf --max-time 10 "$STAGING_API_URL/health" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);console.log((j.env||'-')+' '+(j.buildSha||'-'))}catch{console.log('- -')}})")"
             [ "$env" = "staging" ] || { echo "::error::$STAGING_API_URL does not say it is staging ($env)."; exit 1; }
+            # FIX-158: a re-run finishes a ship that stopped partway, even if staging has moved on since.
+            if [ "$web" != "$SHIP_SHA" ] && [ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]; then
+              prod=$(curl -sf --max-time 10 "$PROD_API/health" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{console.log(JSON.parse(d).buildSha||'-')}catch{console.log('-')}})")
+              [ "$prod" = "$SHIP_SHA" ] && { echo "Prod's server is already on ${SHIP_SHA:0:7}; this run finishes that ship."; web="$SHIP_SHA"; }
+            fi
             [ "$web" = "$SHIP_SHA" ] || { echo "::error::staging serves ${web:0:7}, not ${SHIP_SHA:0:7}. Only what staging serves ships."; exit 1; }
             walk=$(gh api "repos/${{ github.repository }}/commits/$SHIP_SHA/status" --jq '.statuses[] | select(.context=="staging/walk") | .state' | head -1)
             [ "$walk" = "success" ] || { echo "::error::staging's walk on ${SHIP_SHA:0:7} is '${walk:-missing}', not success."; exit 1; }
@@ -99,6 +119,7 @@ jobs:
             echo "Roll back to ${SHIP_SHA:0:7}${REASON:+: $REASON}" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      # FIX-158: deploy-vercel follows deploy-railway, and GitHub doesn't list it until that is done.
       - name: Wait for any prod deploy still running from ci.yml (a hotfix)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -106,7 +127,7 @@ jobs:
           for i in $(seq 1 150); do
             busy=0
             for id in $(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?branch=main&event=push&status=in_progress&per_page=10" --jq '.workflow_runs[].id'); do
-              n=$(gh api "repos/${{ github.repository }}/actions/runs/$id/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select((.name=="deploy-railway" or .name=="deploy-vercel") and .status!="completed" and .conclusion!="skipped")] | length')
+              n=$(gh api "repos/${{ github.repository }}/actions/runs/$id/jobs?filter=latest&per_page=100" --jq '[.jobs[] | select(.name=="deploy-railway" or .name=="deploy-vercel")] | if any(.[]; .status!="completed") then 1 elif any(.[]; .name=="deploy-railway" and .conclusion!="skipped") and (any(.[]; .name=="deploy-vercel") | not) then 1 else 0 end')
               [ "${n:-0}" -gt 0 ] && busy=1
             done
             [ "$busy" = "0" ] && exit 0
@@ -134,18 +155,80 @@ jobs:
         if: steps.turn.outputs.deploy == 'true'
         run: printf '%s' "$SHIP_SHA" > .build-sha
 
+      # FIX-158 · the website is never newer than the server. A roll back to an older
+      # commit moves the website first; a ship, or a "roll back" that puts a newer
+      # commit back, moves the server first.
+      - name: Which moves first
+        id: order
+        if: steps.turn.outputs.deploy == 'true'
+        run: |
+          first=server
+          if [ "$MODE" = "rollback" ]; then
+            first=website
+            live=$(curl -sf --max-time 10 "$PROD_API/health" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{console.log(JSON.parse(d).buildSha||'')}catch{console.log('')}})")
+            if [ -n "$live" ] && [ "$live" != "$SHIP_SHA" ] && git merge-base --is-ancestor "$live" "$SHIP_SHA"; then first=server; fi
+          fi
+          echo "first=$first" >> "$GITHUB_OUTPUT"; echo "The $first moves first."
+
+      - name: Build prod's website, shown to nobody yet
+        id: site
+        if: steps.order.outputs.first == 'server' && vars.VERCEL_DEPLOY_ENABLED == 'true' && !inputs.server_only
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_bmpIjp9a9Cji8y2NqHsEuewv
+          VERCEL_PROJECT_ID: prj_OCO0p927wc7CszoQS9PEEnDg7mIy
+        run: node .ship-tools/scripts/ci/site-release.js build --for ship --sha "$SHIP_SHA" --live "$PROD_APP" --api "$PROD_API"
+
+      - name: Roll back prod's website first
+        id: back
+        if: steps.order.outputs.first == 'website' && vars.VERCEL_DEPLOY_ENABLED == 'true' && !inputs.server_only
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_bmpIjp9a9Cji8y2NqHsEuewv
+          VERCEL_PROJECT_ID: prj_OCO0p927wc7CszoQS9PEEnDg7mIy
+        run: node .ship-tools/scripts/ci/site-release.js back --for rollback --sha "$SHIP_SHA" --live "$PROD_APP" --api "$PROD_API"
+
       - name: Deploy prod's web and worker
         if: steps.turn.outputs.deploy == 'true'
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          WITH_SITE: ${{ vars.VERCEL_DEPLOY_ENABLED == 'true' && !inputs.server_only && '1' || '' }}
+          SITE: ${{ steps.site.outputs.url || steps.back.outputs.done }}
+          BACK: ${{ steps.back.outputs.done }}
         run: |
-          railway up --service nonprofit-erp --ci
-          if [ -n "${{ vars.RAILWAY_WORKER_SERVICE }}" ]; then railway up --service "${{ vars.RAILWAY_WORKER_SERVICE }}" --ci; fi
+          say() { echo "$1" >> "$GITHUB_STEP_SUMMARY"; echo "::error::$1"; exit 1; }
+          to="${SHIP_SHA:0:7}"
+          [ -z "$WITH_SITE" ] || [ -n "$SITE" ] || say "The website isn't ready, so the server didn't move. Nothing changed."
+          railway up --service nonprofit-erp --ci || {
+            [ -z "$BACK" ] || say "The website is back on $to and the server didn't move, which is the safe way round. Press Roll back again to finish."
+            say "The server didn't deploy, so this run changed nothing: customers still have the version they had."
+          }
+          if [ -n "${{ vars.RAILWAY_WORKER_SERVICE }}" ]; then
+            railway up --service "${{ vars.RAILWAY_WORKER_SERVICE }}" --ci || {
+              [ -z "$BACK" ] || say "The website and the server are back on $to, and the background worker isn't. Re-run this job to finish: /ops now names the newer version as the one before."
+              say "The server is on $to, and the background worker isn't. The website didn't move. Re-run this job to finish, or press Roll back."
+            }
+          fi
 
       - name: Prod serves this commit (web and worker)
         if: steps.turn.outputs.deploy == 'true'
         run: node .ship-tools/scripts/ci/wait-live.js --sha "$SHIP_SHA" --api "$PROD_API" --env production ${{ vars.RAILWAY_WORKER_SERVICE != '' && '--worker' || '' }} --minutes 5
 
+      # Seconds, not a build: the domains point at what was built above.
+      - name: Deploy prod's frontend
+        if: steps.site.outputs.url != ''
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_bmpIjp9a9Cji8y2NqHsEuewv
+          VERCEL_PROJECT_ID: prj_OCO0p927wc7CszoQS9PEEnDg7mIy
+          SITE: ${{ steps.site.outputs.url }}
+        run: node .ship-tools/scripts/ci/site-release.js promote --for ship --site "$SITE" --sha "$SHIP_SHA" --live "$PROD_APP" --api "$PROD_API"
+
+      - name: The live site serves this commit
+        if: steps.turn.outputs.deploy == 'true' && vars.VERCEL_DEPLOY_ENABLED == 'true' && !inputs.server_only
+        run: node .ship-tools/scripts/ci/wait-live.js --sha "$SHIP_SHA" --frontend "$PROD_APP" --minutes 5
+
+      # FIX-158: last. It can fail for reasons of its own, and must not hold the website back.
       - name: Prod AI smoke (one Ask, one Agent plan, saves nothing)
         if: steps.turn.outputs.deploy == 'true'
         env:
@@ -153,15 +236,3 @@ jobs:
           PROD_AI_SMOKE_WORKER: ${{ vars.RAILWAY_WORKER_SERVICE != '' && '1' || '' }}
           PROD_AI_SMOKE_PASSWORD: ${{ secrets.PROD_AI_SMOKE_PASSWORD }}
         run: node .ship-tools/scripts/ci/prod-ai-smoke.js
-
-      - name: Deploy prod's frontend
-        if: steps.turn.outputs.deploy == 'true' && vars.VERCEL_DEPLOY_ENABLED == 'true'
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: team_bmpIjp9a9Cji8y2NqHsEuewv
-          VERCEL_PROJECT_ID: prj_OCO0p927wc7CszoQS9PEEnDg7mIy
-        run: npx vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN" --build-env BUILD_SHA="$SHIP_SHA"
-
-      - name: The live site serves this commit
-        if: steps.turn.outputs.deploy == 'true' && vars.VERCEL_DEPLOY_ENABLED == 'true'
-        run: node .ship-tools/scripts/ci/wait-live.js --sha "$SHIP_SHA" --frontend "$PROD_APP" --minutes 5

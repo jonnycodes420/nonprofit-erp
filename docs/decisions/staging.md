@@ -20,24 +20,60 @@ run on staging.
   `staging_mail_capture`. Do not add a send path that avoids `fetch` (SMTP, a raw socket)
   without making staging refuse it too.
 - **A merge goes to staging first** once the repo variable `STAGING_ENABLED` is `true`:
-  `deploy-staging` (FLAKE-1's turnstile, then Railway web and worker, then Vercel with
+  `deploy-staging` (FLAKE-1's turnstile, then the website built and shown to nobody with
   `vercel.staging.json`, which `scripts/ci/vercel-staging-config.js` makes from `vercel.json`
-  with every prod API host replaced), then `staging-walk`, which writes the commit status
+  with every prod API host replaced, then Railway web and worker, then the website shown: FIX-158), then `staging-walk`, which writes the commit status
   `staging/walk`. Unset, the old prod jobs run exactly as before.
 - **Prod moves only from /ops.** "Ship to customers" (super-admins only, 404 to anyone else)
   re-reads staging, the walk and GitHub, and dispatches `ship.yml` for exactly the commit
-  staging serves. `ship.yml` checks it again, waits behind any running prod deploy, deploys
-  web, worker and frontend, and runs the prod checks and the AI smoke. "Roll back" dispatches
+  staging serves. `ship.yml` checks it again, waits behind any running prod deploy, builds the
+  website, deploys web and worker, shows the website, and runs the prod checks and the AI smoke (FIX-158). "Roll back" dispatches
   it for the commit prod served before (`deploy_history`, noted at each web boot). Each press
   is a `prod_ships` row and an audit row naming the commit.
 - **Ship is off, with the reason shown,** while staging is not set up, unreachable, not
   saying staging, mid-deploy (a CI run deploying or walking it, or web, worker and frontend
-  on different commits), already what prod has, unwalked, red, or while a ship runs.
+  on different commits), already what all of prod has, unwalked, red, or while a ship runs.
   `shipSources.decide` is the one rule; the card and the press both read it.
 - **A hotfix** skips staging only with the `hotfix` label AND a `Hotfix reason: …` line (10+
   characters) in the PR description (`scripts/ci/deploy-lane.js`). A label with no reason
   goes through staging, with a warning on the run.
 - **A build is done when it is live on staging** and its walk is green. Jonathan ships it.
+
+## The website and the server move together (FIX-158)
+
+- **The website is never newer than the server.** An old website on a new server happens in every open tab on every ship, so
+  Steward already works that way. A new website on an old server can call routes that server doesn't have.
+- **One script asks Vercel for anything:** `scripts/ci/site-release.js` (`build`, `promote`, `back`), with the CLI's version
+  written once in it. Every build is `--prod --skip-domain`, tagged `stewardSha=<commit>`, and every path promotes: after a
+  `vercel rollback` Vercel stops switching the domains by itself until the next promote.
+- **The order, for Ship, staging and a hotfix:** the website is built and shown to nobody; web and worker go out and are
+  checked; the domains point at the built website (seconds, no rebuild, no new deployment); then the AI smoke, which can turn
+  the run red but can't hold the website back. On a hotfix `deploy-vercel` waits for `deploy-railway`.
+- **A roll back moves the website first,** to the deployment tagged with that commit, or a new build when there is none or
+  Vercel says no. A roll back that puts a NEWER commit back (undoing a roll back) moves the server first, like a ship.
+- **Two said exceptions:** `server_only` (below), and a merge that changed only the marketing site inside the walk window.
+
+| What failed | Where things are | What to do |
+|---|---|---|
+| Vercel refused the website, or it didn't build | Nothing moved | Ship again when Vercel takes deployments (100 a day on the free plan, the whole team together) |
+| Web | Nothing customers see moved | Fix it and Ship again |
+| The worker | Web is new, the worker and the website are not | Press Ship again to finish, re-run the job, or Roll back |
+| The promote, three times | Web and worker are new, the website is not | Press Ship again to finish, or re-run the job (either uses the website already built if Vercel refuses a new one), or Roll back |
+| The AI smoke | Everything is new | Read the smoke; nothing is split |
+| A roll back's website | Nothing moved | Below, if the server is the problem |
+| A roll back's web | The website is back, the server isn't: the safe way round | Press Roll back again |
+| A roll back's worker | The website and web are back | Re-run the job: /ops now names the newer commit as "the one before" |
+
+- **A ship that stopped partway can be re-run after staging has moved on,** only when prod's server is already on that commit.
+- **`/ops` says when prod doesn't match** (`splitNote` in `server/admin/shipSources.js`): the Prod row names web, worker and
+  frontend, and a note says what to press. If staging still serves the server's commit and its walk is green, Ship finishes it.
+  A part that can't be read is never called behind. No note shows while a ship, a roll back or a hotfix is running.
+- **When the server is the problem and Vercel is down:** GitHub → Actions → Ship → Run workflow, mode `rollback`, `server_only`
+  ticked, with a reason. It leaves the newer website on the older server, which is why it isn't on `/ops`. A hotfix has no such
+  switch: unset `VERCEL_DEPLOY_ENABLED` and the server goes alone, as it always did.
+- **Until it is promoted a build also answers on the project's own `vercel.app` address.** Check www.stewardapp.dev, never that.
+- **The test runs the workflows' own steps** against a made-up Railway and Vercel (`tests/lib/fix158Checks.js`; one case:
+  `node tests/lib/fix158Checks.js "promote never"`, with `FIX158_LOG=1` for its output).
 
 ## The rules (STAGE-2)
 
