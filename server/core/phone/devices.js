@@ -72,16 +72,24 @@ const add = async (query, user, device, userAgent, key) => {
   return row.id;
 };
 
-// Her browser says it is here again, in a new sign-in: hers are tied to it, and anybody else's on it end.
-const here = async (query, user, endpoint, key) => {
+// Her browser says it is here again, in a new sign-in: anybody else's on it end, whoever she is, and hers are tied to it (`tie`:
+// not in a sign-in that can't have alerts, such as a volunteer coordinator's or Steward's support).
+const here = async (query, user, endpoint, key, tie) => {
   const hash = sha(endpoint);
   await query(`DELETE FROM push_devices d WHERE d.endpoint_hash = ? AND d.user_id <> ? RETURNING d.id`, [hash, user.userId]);
-  await query(`UPDATE push_devices d SET session_id = ?, tied_at = NOW() WHERE d.endpoint_hash = ? AND d.user_id = ? AND ${STANDS} RETURNING d.id`, [user.sid, hash, user.userId, key.id]);
+  if (tie) await query(`UPDATE push_devices d SET session_id = ?, tied_at = NOW() WHERE d.endpoint_hash = ? AND d.user_id = ? AND ${STANDS} RETURNING d.id`, [user.sid, hash, user.userId, key.id]);
 };
 // She signed out everywhere else, or changed her password: only this browser's stay, in every organization she is in.
 const keepOnly = async (query, userId, sid) => {
   await query("DELETE FROM push_devices WHERE user_id = ? AND session_id IS DISTINCT FROM ? RETURNING id", [userId, sid || null]);
   if (sid) await move(query, sid, sid);
+};
+// She pressed Sign out. The server ends this browser's alerts by itself: the ones tied to this sign-in, and the ones tied to a
+// sign-in of hers that sat idle and could be this browser (the same kind of device, or a browser that doesn't say what it is).
+const signedOut = async (query, userId, sid, userAgent) => {
+  const { name } = nameOf(userAgent);
+  await query(`DELETE FROM push_devices d WHERE d.user_id = ? AND (d.session_id = ? OR ((d.name = ? OR ? = 'Computer')
+      AND EXISTS (SELECT 1 FROM user_sessions s WHERE s.id = d.session_id AND s.revoked_by = 'system:idle'))) RETURNING d.id`, [userId, sid, name, name]);
 };
 // The same browser under a new session: she switched organization.
 const move = (query, fromSid, toSid) => query("UPDATE push_devices SET session_id = ?, tied_at = NOW() WHERE session_id = ? RETURNING id", [toSid, fromSid]);
@@ -99,4 +107,4 @@ const listeners = (query, key) => query(`SELECT d.org_id, d.user_id, MIN(d.added
     FROM push_devices d JOIN orgs o ON o.id = d.org_id WHERE ${STANDS} GROUP BY d.org_id, d.user_id, o.name, o.timezone`, [key.id]);
 const purge = (query, key) => query(`DELETE FROM push_devices d WHERE NOT (${STANDS}) RETURNING d.id`, [key.id]);
 
-module.exports = { MOST, vapid, readDevice, nameOf, add, here, move, keepOnly, live, open, remove, used, listeners, purge };
+module.exports = { MOST, vapid, readDevice, nameOf, add, here, move, signedOut, keepOnly, live, open, remove, used, listeners, purge };

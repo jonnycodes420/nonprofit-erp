@@ -48,7 +48,7 @@ function mount(ctx) {
   app.post("/me/phone-alerts/here", requireAuth, wrap(async (req, res) => {
     req.audit.skip("the browser saying it is here");
     const endpoint = req.body && req.body.endpoint;
-    if (!closed(req) && typeof endpoint === "string" && endpoint.length <= 2048) await D.here(query, req.user, endpoint, D.vapid());
+    if (D.vapid() && typeof endpoint === "string" && endpoint.length <= 2048) await D.here(query, req.user, endpoint, D.vapid(), !closed(req));
     res.json({ ok: true });
   }));
   app.delete("/me/phone-alerts/devices/:id", requireAuth, wrap(async (req, res) => {

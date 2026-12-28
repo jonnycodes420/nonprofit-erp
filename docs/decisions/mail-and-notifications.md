@@ -618,7 +618,12 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   never asks. Nothing here reaches a donor.
 - **The bell's notices are the only source** (`server/core/bell.js` with `phone`). A new kind goes in the bell first.
 - **Every send asks again** who may get it (`STANDS` in `server/core/phone/devices.js`) and who it names (`whoNow` in `alerts.js`).
-  An alert carries an amount, a page and, when she asked for it, a name. Never an email, phone, address, note, history or wealth.
+  Access is read with `accessFor(…, { strict: true })`: a read that fails sends nothing, never "sees everyone".
+- **Names off is a list of what may be said, not of what may not** (`words.js`): a page only when its whole title is an ordinary phrase,
+  a connection only by its company's name. A gift given anonymously is never named, whatever she chose.
+- **A notice is taken a device,** so a busy one gets it later. Only no answer or a 5xx speaks for a service, and never from one person.
+- **Sign out ends them on the server** (`signedOut`), even when the sign-in had already ended for sitting idle.
+- An alert carries an amount, a page and, when she asked for it, a name. Never an email, phone, address, note, history or wealth.
 - **Four services only** (`address.js`), checked at sign-up and at sending, no redirects. A device's address and keys are sealed and
   never returned, logged or exported.
 - **Reserve, then send,** in `notification_sends` under `push:`. Quiet from 9 PM to 7 AM on the organization's clock, meetings aside.

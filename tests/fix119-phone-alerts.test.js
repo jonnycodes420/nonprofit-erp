@@ -11,8 +11,11 @@
 //   §5 QUIET. 9 PM to 7 AM on the organization's clock, not the server's; 7 AM is one alert that foots to the cent; more
 //      than five in an hour are one.
 //   §6 BUSY AND GONE. Busy is tried again, gone deletes the device. Saving a gift never calls the service.
+//   §7 WHAT THE REVIEW FOUND. Somebody's bad phone silences nobody else. Access that can't be read sends nothing. A gift given
+//      anonymously, a page somebody typed: never named. Whoever signs in on her browser, or Sign out pressed late, ends hers.
+//      An outage is one alert after. A busy device gets it later. A folded alert opens what it counted.
 //
-// HOW IT GOES RED (each planted and seen red, 28 Dec): in server/core/phone/alerts.js run() read everybody as seeing everyone
+// HOW IT GOES RED. §7: all nine were red on 252f6f9f, before the fixes. The rest (each planted and seen red, 28 Dec): in server/core/phone/alerts.js run() read everybody as seeing everyone
 // (portfolio: null) → §4; in server/core/phone/words.js name the donor with names off → §2, §3; in server/core/phone/devices.js
 // let keepOnly delete nothing → §4 "signing out everywhere else". On main every line fails: /me/phone-alerts is a 404.
 "use strict";
@@ -32,8 +35,8 @@ const http = require("http"), crypto = require("crypto"), bcrypt = require("bcry
 const { civilDay } = require("./clock");
 const { ok, summary, login, api, q, closeDb, untilReady } = require("./helpers");
 
-const ORG = "org_fix119", NEXT = "org_fix119_next", PW = "loadtest1234";
-const U = { her: "u_f119_her", mate: "u_f119_mate", port: "u_f119_port", next: "u_f119_next" };
+const ORG = "org_fix119", NEXT = "org_fix119_next", FIRST = "org_a119_first", PW = "loadtest1234";
+const U = { her: "u_f119_her", mate: "u_f119_mate", port: "u_f119_port", next: "u_f119_next", first: "u_f119_first", vol: "u_f119_vol" };
 const mail = id => `${id}@test.local`, NAMES = /Quillfeather|Oakhollow|Marrowby|Fernsby/i;
 
 // ── THE STAND-IN ────────────────────────────────────────────────────────────
@@ -45,6 +48,7 @@ const service = http.createServer((req, res) => {
     hits++;
     const p = phones.get(req.url.replace("/send/", ""));
     if (!p) { res.statusCode = 404; return res.end(); }
+    if (/^\d+$/.test(p.mode)) { res.statusCode = Number(p.mode); return res.end(); }
     if (p.mode === "busy") { res.statusCode = 503; return res.end(); }
     if (p.mode === "gone") { res.statusCode = 410; return res.end(); }
     if (p.mode === "elsewhere") { res.statusCode = 307; res.setHeader("location", `http://localhost:${SERVICE}/send/${p.to}`); return res.end(); }
@@ -206,6 +210,67 @@ const sinceYesterday = () => q(`UPDATE push_devices SET added_at=NOW() - interva
   ok("§6 an address outside the four is refused at sending", r === "gone" && hits === h1 && typeof D.live === "function", r);
   const saveKey = process.env.VAPID_PRIVATE_KEY; delete process.env.VAPID_PRIVATE_KEY; await gift("d_f119_ada", 2800); const idle = await run(), hidden = (await api("GET", "/me/phone-alerts", tok)).body;
   ok("§6 with no key pair the card is hidden and the job does nothing", hidden.available === false && !idle.orgs.length && got("her").length === 0, [hidden, idle]); process.env.VAPID_PRIVATE_KEY = saveKey;
+
+  // ── §7 WHAT THE REVIEW FOUND ─────────────────────────────────────────────
+  const idleOut = u => q(`UPDATE user_sessions SET revoked_at=NOW(), revoked_by='system:idle' WHERE user_id=$1 AND revoked_at IS NULL`, [u]);
+  const fresh = async () => { await clearGifts(); await q(`DELETE FROM push_devices WHERE org_id = ANY($1)`, [[ORG, NEXT, FIRST]]); for (const p of phones.values()) { p.mode = "ok"; p.got = []; } };
+  await freshOrg(FIRST, "Aardvark One Nineteen"); await person(U.first, FIRST, "Ines Nextdoor", "admin"); await donor("d_f119_first", "Gus Fernsby", FIRST); await clockAt(13, FIRST); await clockAt(13);
+  // One organization's bad phones say nothing about anybody else's.
+  await fresh(); const first = await login(mail(U.first), PW), crowd = [];
+  for (let i = 0; i < 9; i++) { const id = `u_f119_c${i}`; await q(`DELETE FROM users WHERE id=$1`, [id]); await person(id, ORG, "Crowd Tester", "admin"); await turnOn(await login(mail(id), PW), id); crowd.push(id); }
+  const heard = {};
+  for (const mode of ["400", "403", "429", "503"]) {
+    await clearGifts(); await q(`DELETE FROM gifts WHERE org_id=$1`, [FIRST]); await turnOn(first, "bad1"); await turnOn(first, "bad2"); phones.get("bad1").mode = phones.get("bad2").mode = mode;
+    for (let i = 0; i < 3; i++) await gift("d_f119_first", 900, { org: FIRST, by: "system:stripe-webhook" });
+    await gift("d_f119_ada", 1500); await run(); heard[mode] = crowd.filter(c => got(c).length === 1).length;
+  }
+  ok("§7 two phones next door that are refused, or whose service is down, silence nobody here", Object.values(heard).every(n => n === crowd.length), heard);
+  await q(`DELETE FROM push_devices WHERE user_id LIKE 'u_f119_c%'`); await q(`UPDATE users SET deactivated_at=NOW() WHERE id LIKE 'u_f119_c%'`);
+  // One read of what somebody may see fails: nothing is sent, and the next minute tries again.
+  await fresh(); const port2 = await login(mail(U.port), PW); await turnOn(port2, "port"); await gift("d_f119_ada", 1510); await gift("d_f119_cleo", 1520);
+  const WA = require("../server/auth/whoAsks"), real = WA.whoAsks, unsure = [];
+  for (const broken of [async () => { throw new Error("planted: the read failed"); }, async () => null]) { WA.whoAsks = broken; await run(); unsure.push(got("port").length); } WA.whoAsks = real; await run();
+  ok("§7 when what somebody may see can't be read they are sent nothing, and then only their own", unsure.every(n => n === 0) && (p => p.length === 1 && p[0].title === "A $1,520 gift came in")(got("port")), unsure);
+  // Given anonymously: never named, whatever she chose.
+  await fresh(); let me = await login(mail(U.her), PW); await turnOn(me, "her"); await api("PUT", "/me/phone-alerts", me, { names: true, refund: true });
+  await q(`INSERT INTO donors (id,org_id,name,kind) VALUES ('d_f119_anon',$1,'Hollis Fernsby','anonymous')`, [ORG]);
+  const ag = await gift("d_f119_ada", 1530); await q(`UPDATE gifts SET anonymous=true WHERE id=$1`, [ag]); await gift("d_f119_anon", 1540);
+  const rf = await gift("d_f119_ada", -1530); await q(`UPDATE gifts SET refund_of=$1 WHERE id=$2`, [ag, rf]);
+  await q(`INSERT INTO payment_recovery_events (id,org_id,donor_id,subscription_id,type,stripe_event_id,detail) VALUES ('pre_f119b',$1,'d_f119_ada','sub_f119b','payment_failed','evt_f119b','{"amount":25}')`, [ORG]);
+  await gift("d_f119_bram", 1550); await run();
+  const anon = got("her");
+  ok("§7 names on: a gift given anonymously, its refund, and that person's declined card name nobody; the next gift still does", anon.length === 5 && anon.filter(a => NAMES.test(JSON.stringify(a))).map(a => a.title).join() === "Bram Oakhollow gave $1,550", anon.map(a => a.title));
+  await q(`DELETE FROM payment_recovery_events WHERE org_id=$1`, [ORG]); await api("PUT", "/me/phone-alerts", me, { names: false, refund: false });
+  // Names off: only a page whose whole title is ordinary is said, and only a company's own name.
+  await clearGifts(); const typed = ["The Eleanor Whitfield Scholarship", "Team Whitfield", "Friends of Eleanor", "Winter Whitfield Drive", "The Winter Fund", "Annual Fund 2027"];
+  for (const [i, title] of typed.entries()) { await q(`INSERT INTO giving_pages (id,org_id,title,slug,status) VALUES ($1,$2,$3,$1,'active')`, [`gp_f119_t${i}`, ORG, title]); if (i === 4) { await run(); await clearGifts(); } await gift("d_f119_ada", 1600 + i, { page: `gp_f119_t${i}` }); }
+  await q(`INSERT INTO giving_sources (id,org_id,provider,display_name) VALUES ('gs_f119a',$1,'paypal','Eleanor Whitfield''s PayPal'), ('gs_f119b',$1,'zeffy','Zeffy')`, [ORG]);
+  for (const s of ["gs_f119a", "gs_f119b"]) { const g = await gift("d_f119_ada", 1700); await q(`UPDATE gifts SET giving_source_id=$1 WHERE id=$2`, [s, g]); }
+  await run(); const said = got("her").map(a => a.body), count = b => said.filter(x => x === b).length;
+  ok("§7 names off: a title or a connection's name somebody typed is never said", said.length === 8 && !/Eleanor|Whitfield|Winter/.test(said.join()) && count("Online. Tap to open it.") === 5 && count("Online, to Annual Fund 2027. Tap to open it.") === 1 && count("From Zeffy. Tap to open it.") === 1 && count("From PayPal. Tap to open it.") === 1, said);
+  // Whoever signs in on her browser ends her hold on it, though they can't have alerts themselves.
+  await fresh(); await q(`DELETE FROM users WHERE id=$1`, [U.vol]); await person(U.vol, ORG, "Vesper Tester", "volunteer_coordinator");
+  await turnOn(me, "her"); await idleOut(U.her); const vol = await login(mail(U.vol), PW), took = await api("POST", "/me/phone-alerts/here", vol, { endpoint: subscription("her").endpoint }); await gift("d_f119_ada", 1560); await run();
+  ok("§7 a volunteer coordinator signing in on her idle browser ends her alerts there", took.status === 200 && got("her").length === 0 && !(await q(`SELECT 1 FROM push_devices WHERE org_id=$1`, [ORG])).length);
+  // Sign out, pressed: before the browser said it was here again, and once the server had already signed her out for sitting idle.
+  const IPHONE = { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile" }, MAC = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)" };
+  const signOut = (tok, agent, body = {}) => fetch(`${process.env.BASE}/auth/logout`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${tok}`, ...agent }, body: JSON.stringify(body) }).then(r => r.status);
+  const rings = async () => { await clearGifts(); await gift("d_f119_ada", 1570); await run(); return got("her").length; }, ends = {};
+  await fresh(); me = await login(mail(U.her), PW); await turnOn(me, "her"); await idleOut(U.her); ends.mac = await signOut(await login(mail(U.her), PW), MAC); ends.macRings = await rings();
+  ends.back = await signOut(await login(mail(U.her), PW), IPHONE); ends.backRings = await rings();
+  me = await login(mail(U.her), PW); await turnOn(me, "her"); await idleOut(U.her); ends.idleAgain = await signOut(me, IPHONE, { idle: true }); ends.idleRings = await rings();
+  ends.forged = await signOut(me.slice(0, -3) + "abc", IPHONE); ends.forgedRings = await rings();
+  ends.late = await signOut(me, IPHONE); ends.lateRings = await rings();
+  ok("§7 Sign out ends this phone's alerts though it was tied to an idle sign-in, or she was already signed out; another device's, an idle sign-out's and a forged one don't", ends.macRings === 1 && ends.backRings === 0 && ends.idleRings === 1 && ends.forgedRings === 1 && ends.late === 401 && ends.lateRings === 0, ends);
+  // Back after an outage: one alert, not twenty. And a phone that was busy gets what her computer already had.
+  await fresh(); me = await login(mail(U.her), PW); await turnOn(me, "her"); await sinceYesterday(); await clockAt(15); for (let i = 0; i < 20; i++) await gift("d_f119_ada", 500, { ago: 70 }); await run(); const back = got("her");
+  ok("§7 twenty gifts waiting when the service comes back are one alert", back.length === 1 && back[0].title === "20 gifts came in over the last two hours" && back[0].body === "$10,000 in all. Tap to see them.", back.map(a => a.title));
+  await clearGifts(); await turnOn(me, "her_two"); phones.get("her_two").mode = "busy"; await gift("d_f119_ada", 1580); await run(); const early = [got("her").length, got("her_two").length]; phones.get("her_two").mode = "ok"; await run(); await run();
+  ok("§7 one device took it and the other was busy: the busy one gets it next time, and the first isn't told twice", early.join() === "1,0" && got("her").length === 0 && got("her_two").length === 1, early);
+  // "Only gifts from people assigned to me": what a tap lists is what the alert counted.
+  await fresh(); await turnOn(me, "her"); await api("PUT", "/me/phone-alerts", me, { assigned: true }); await q(`UPDATE donors SET assigned_to=$1 WHERE id='d_f119_bram'`, [U.her]);
+  for (let i = 0; i < 6; i++) await gift("d_f119_bram", 700); await gift("d_f119_ada", 700); await run(); const theirs = got("her");
+  ok("§7 a folded alert about her own people opens only theirs", theirs.length === 1 && theirs[0].title === "6 gifts came in this hour" && /[?&]size=25000(&|$)/.test(theirs[0].url) && /[?&]mine=1(&|$)/.test(theirs[0].url), theirs);
 
   await require("../shared/numbers/donorTotals").recomputeStoredTotals(q, ORG, ["d_f119_ada", "d_f119_bram", "d_f119_cleo"]); await require("../shared/numbers/donorTotals").recomputeStoredTotals(q, NEXT, ["d_f119_next"]);
   clearTimeout(deadline); service.close(); await closeDb(); summary();

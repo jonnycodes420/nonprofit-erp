@@ -56,8 +56,11 @@ function Line({ it, lit, busy, act, open, onGift, tall }) {
 const both = names => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]);
 
 // FIX-119: the gifts behind an alert whose size is under the bell's (server/core/phone/sources.js).
-const phoneRows = cents => {
-  try { return { title: `Gifts of $${(cents / 100).toLocaleString("en-US")} or more`, link: { source: { key: "phone-gifts", params: { size: String(cents), but: JSON.parse(localStorage.getItem("npe_user")).id } } } }; } catch { return null; }
+const phoneRows = ({ cents, mine }) => {
+  try {
+    const me = JSON.parse(localStorage.getItem("npe_user")).id;
+    return { title: `Gifts of $${(cents / 100).toLocaleString("en-US")} or more${mine ? " from people assigned to you" : ""}`, link: { source: { key: "phone-gifts", params: { size: String(cents), but: me, ...(mine ? { owner: me } : {}) } } } };
+  } catch { return null; }
 };
 
 // shut() closes the panel and leaves the focus to what opens next; close() hands it back to the bell. fresh: the ids that are

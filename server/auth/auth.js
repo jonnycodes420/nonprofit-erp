@@ -358,14 +358,16 @@ function requireAuth404(req, res, next, { reveal = null } = {}) {
 // that expired is still proof of who held it. null for a support session's
 // token, a bad signature, or none. Used only to decide what a refusal SAYS,
 // never to let anyone in.
-function tokenHolderLoose(req) {
+const tokenHolderLoose = req => (tokenSessionLoose(req) || {}).userId || null;
+// The same, with the sign-in it was for: { userId, sid }. FIX-119: Sign out ends a phone's alerts though the sign-in had already ended.
+function tokenSessionLoose(req) {
   const auth = req.headers && req.headers.authorization;
   if (!auth || !auth.startsWith("Bearer ")) return null;
   try {
     const p = jwt.verify(auth.slice(7), VERIFY_KEY, { ignoreExpiration: true });
-    return p && p.userId && !p.supportSid ? String(p.userId) : null;
+    return p && p.userId && !p.supportSid ? { userId: String(p.userId), sid: p.sid || null, payload: p } : null;
   } catch { return null; }
 }
 
 module.exports = {
-  jwtSecretProblem, resetTokenHash, RESET_TOKEN_MATCH, resetTokenArgs, signToken, signInternalToken, signSupportToken, tokenUserId, tokenHolderLoose, sessionOrgOf, requireAuth, requireAuth404, requireSuperAdmin, VOLUNTEER_COORDINATOR, coordinatorMayReach };
+  jwtSecretProblem, resetTokenHash, RESET_TOKEN_MATCH, resetTokenArgs, signToken, signInternalToken, signSupportToken, tokenUserId, tokenHolderLoose, tokenSessionLoose, sessionOrgOf, requireAuth, requireAuth404, requireSuperAdmin, VOLUNTEER_COORDINATOR, coordinatorMayReach };

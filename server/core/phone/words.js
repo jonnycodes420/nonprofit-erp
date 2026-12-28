@@ -12,24 +12,15 @@ const BELL = "/dashboard?bell=1";
 const count = (n, one, many) => `${N(n)} ${n === 1 ? one : many}`;
 const person = (id, anchor) => `/donors/${enc(id)}${anchor ? `#${enc(anchor)}` : ""}`;
 
-// A page that is for or about somebody, or named for them.
-const ABOUT_SOMEBODY = /\b(memor(y|ial|iam)|honou?r(ing|s)?|tribute|remember(ing)?|celebrat\w*|birthday|wedding|anniversary|funeral|legacy|love of|life of|mr|mrs|ms|dr|rev)\b|['’]s?\b/i;
-// Words that name nobody.
-const SMALL = new Set("the a an and of for to in on at our your fund drive gift gifts giving general annual winter spring summer fall autumn year end".split(" "));
-// The page's name when names are off, or null: not a person's own fundraiser, nothing that says it is for somebody, and no
-// word in it that is part of the name of anybody on file.
-async function pageToSay(query, orgId, gift) {
-  if (!gift.page || gift.peer || ABOUT_SOMEBODY.test(gift.page)) return null;
-  const words = [...new Set(gift.page.toLowerCase().split(/[^\p{L}]+/u).filter(w => w.length > 1 && !SMALL.has(w)))];
-  if (!words.length) return gift.page;
-  const [hit] = await query(`SELECT 1 FROM donors d WHERE d.org_id = ?
-      AND regexp_split_to_array(LOWER(COALESCE(d.name, '')), '[^[:alpha:]]+') && ?::text[] LIMIT 1`, [orgId, words]);
-  return hit ? null : gift.page;
-}
+// A page's title is typed by staff, and "Team Whitfield" can't be told from "Team Harbor" by looking. So with names off a title
+// is said only when the whole of it is one of these ordinary phrases ("Winter Drive", "Annual Fund 2027"), and any other page is
+// just "Online." A season goes with a drive, an appeal or a campaign, never with a fund: "The Winter Fund" can be a family's.
+const ORDINARY = /^(our |the )?((winter|spring|summer|fall|autumn|holiday|year[- ]end|end of year|annual|monthly|general|emergency) (drive|appeal|campaign)|(annual|general|operating|emergency) fund|(annual|monthly) giving|giving tuesday|general donations?)( 20\d\d)?$/i;
+const pageToSay = g => (g.page && !g.peer && ORDINARY.test(g.page.trim()) ? g.page.trim() : null);
 
-async function gift(query, orgId, g, names) {
-  const page = names ? g.page : await pageToSay(query, orgId, g);
-  const how = g.online ? (page ? `Online, to ${page}. ` : "Online. ") : g.source ? `From ${g.source}. ` : "";
+function gift(g, names) {
+  const page = names ? g.page : pageToSay(g), source = names ? g.source : g.company;   // a connection's name is typed too: names off says the company's own ("PayPal")
+  const how = g.online ? (page ? `Online, to ${page}. ` : "Online. ") : source ? `From ${source}. ` : "";
   return { title: names && g.name ? `${g.name} gave ${usd(g.cents)}` : `${a(g.cents)} gift came in`, body: `${how}Tap to open it.`, url: person(g.donorId, `gift-${g.giftId}`) };
 }
 const refund = (g, names) => ({ title: names && g.name ? `${usd(g.cents)} was refunded to ${g.name}` : `${a(g.cents)} refund was made`, body: "Tap to open the gift.", url: person(g.donorId, `gift-${g.giftId}`) });
@@ -39,9 +30,10 @@ const imported = (i, own) => {
   return { title: own ? "Your import finished" : "An import finished", body: people || gifts ? `${[people, gifts].filter(Boolean).join(" and ")} added.` : "No new people or gifts.", url: `/app/settings?section=imports&import=${enc(i.importId)}` };
 };
 const meeting = (m, who, clock, day, names) => ({ title: `${names && who ? who.name : "A meeting"} at ${clock}`, body: who ? "Tap for the brief." : "Tap to open it.", url: who ? `/donors/${enc(who.id)}?brief=1` : `/app/calendar?day=${enc(day)}` });
-// Several of a kind as one. `when` is "overnight" or "this hour"; `size` her gift size, when the bell lists fewer.
+// Several of a kind as one. `when` is "overnight", "this hour" or "over the last two hours"; `list` is her gift
+// size, and whether only her own people's gifts count, when the bell itself would list other gifts than these.
 const MANY = { gift: ["gift came in", "gifts came in"], refund: ["refund was made", "refunds were made"], card_failed: ["monthly gift was declined", "monthly gifts were declined"] };
-const many = (kind, n, cents, when, size) => ({ title: `${count(n, ...MANY[kind])} ${when}`, body: `${kind === "card_failed" ? "" : `${usd(cents)} in all. `}Tap to see them.`, url: size ? `${BELL}&size=${size}` : BELL });
+const many = (kind, n, cents, when, list) => ({ title: `${count(n, ...MANY[kind])} ${when}`, body: `${kind === "card_failed" ? "" : `${usd(cents)} in all. `}Tap to see them.`, url: list ? `${BELL}&size=${list.size}${list.mine ? "&mine=1" : ""}` : BELL });
 const test = () => ({ title: "Alerts are working", body: "This is a test from Steward.", url: "/app/settings?section=preferences&subtab=notifications" });
 
 module.exports = { gift, refund, card, imported, meeting, many, test, pageToSay };

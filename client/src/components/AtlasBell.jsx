@@ -40,15 +40,16 @@ export function AtlasBell({ onNavigate }) {
   const load = () => readBell().then(show).catch(() => {});
   useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, []);
   // FIX-119: "8 gifts came in this hour" on her phone opens the bell. Two are mounted; the one on screen answers, once.
-  // `size` is her phone's gift size when it is under the bell's, so the gifts the bell doesn't list open instead.
+  // `size` is her phone's gift size (and `mine`, only her own people's) when the bell would list other gifts than the alert
+  // counted, so the gifts themselves open instead.
   const [asked, setAsked] = useState(null);
   useEffect(() => {
     const here = new URL(window.location.href);
     if (here.searchParams.get("bell") !== "1" || !bellRef.current || !bellRef.current.offsetParent) return;
-    const cents = Number(here.searchParams.get("size")) || 0;
-    here.searchParams.delete("bell"); here.searchParams.delete("size");
+    const cents = Number(here.searchParams.get("size")) || 0, mine = here.searchParams.get("mine") === "1";
+    here.searchParams.delete("bell"); here.searchParams.delete("size"); here.searchParams.delete("mine");
     window.history.replaceState(window.history.state, "", here.pathname + here.search + here.hash);
-    if (cents > 0) setAsked(cents);
+    if (cents > 0) setAsked({ cents, mine });
     showing.current = true; setOpen(true); load();
   }, []);
   useStewardTold(() => load());
