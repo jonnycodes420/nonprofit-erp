@@ -4,7 +4,9 @@
 // Until FIX-137 a merge dropped both of those marks when only the record being merged in had them. This counts what is on
 // file: a merge that was not undone, whose merged record had the mark, where the record it all ended up in (a kept record may
 // have been merged again) is live and doesn't have it. Somebody whose mark a person changed after the merge is left out: that
-// was a decision, whichever way it went (a mark lost again by a later merge still counts). It is read from the audit log and from each person's own history of changes.
+// was a decision, whichever way it went (a mark lost again by a later merge still counts). It is read from the audit log and
+// from each person's own history of changes, and only a change to the mark itself counts: an ordinary save of a profile
+// writes the whole record to the audit log, "do_not_call: false" included, and says nothing about it.
 //
 // FOR JONATHAN; NOTHING RUNS IT. Run the count after Ship and before FIX-123 ships: from then on staff can take a mark off.
 //
@@ -27,6 +29,8 @@ const MARKS = [
     set: `auto_email_never = true, auto_email = false, auto_email_by = '${WHO}', auto_email_by_name = '${WHO_NAME}', auto_email_at = NOW()` },
 ];
 
+// A mark that is empty, absent or false is the same no.
+const SAID = side => `COALESCE(NULLIF(${side} ->> k, 'false'), '')`;
 // $1 the audit log's keys for the mark, $2 one org or NULL. One row for each record at the end of a chain.
 const LOST = col => `
   WITH RECURSIVE chain AS (
@@ -40,7 +44,7 @@ const LOST = col => `
   ), ends AS (SELECT DISTINCT ON (first_id) * FROM chain ORDER BY first_id, cardinality(seen) DESC)
   SELECT e.org_id, d.id, BOOL_AND(
       EXISTS (SELECT 1 FROM fin_audit_log a WHERE a.org_id = e.org_id AND a.entity_id = ANY(e.seen) AND a.created_at > e.since AND COALESCE(a.user_id, '') NOT LIKE 'system:%'
-                AND COALESCE(a.status_code, 200) < 400 AND (a.before_fields ?| $1::text[] OR a.after_fields ?| $1::text[] OR a.changes ?| $1::text[]))
+                AND COALESCE(a.status_code, 200) < 400 AND EXISTS (SELECT 1 FROM UNNEST($1::text[]) k WHERE a.before_fields ? k AND a.after_fields ? k AND ${SAID("a.before_fields")} <> ${SAID("a.after_fields")}))
       OR EXISTS (SELECT 1 FROM person_changes p WHERE p.org_id = e.org_id AND p.donor_id = ANY(e.seen) AND p.created_at > e.since AND p.created_by NOT LIKE 'system:%' AND p.after ?| $1::text[])
     ) AS decided
     FROM ends e JOIN donors d ON d.id = e.at_id AND d.org_id = e.org_id

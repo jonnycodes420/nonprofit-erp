@@ -134,13 +134,20 @@ const trashRows = id => q("SELECT id, row_data->'__why' AS why, created_by, crea
     ok(`${m}: the audit line ${m === "is_client" ? "never names the client mark" : "names it"}, and the timeline has no line about it`, !!line && (m === "is_client" ? !/client/i.test(said) : /Kept since the merge, on both: /.test(line.summary))
       && (await q("SELECT 1 FROM interactions WHERE donor_id = ANY($1) AND created_by LIKE 'system:%'", [[k, g]])).length === 0, line);
   }
-  const [x1, x2] = await two("dead"), xm = await merge(x1, x2);
+  // Their two addresses differ, so Never can stay with the one who died.
+  const [x1, x2] = await two("dead"); await q("UPDATE donors SET email='other.'||email WHERE id=$1", [x2]); const xm = await merge(x1, x2);
   const mark = await api("POST", `/donors/${x1}/deceased`, tok, { diedOn: "2026-11", note: "Told by a neighbor" });
   const xu = await undo(xm), [X1, X2] = [await row(x1), await row(x2)];
-  ok("deceased since the merge stays on the kept record, with its date and note", mark.status === 200 && xu.status === 200 && X1.deceased === true && X1.deceased_date === "2026-11" && X1.deceased_note === "Told by a neighbor" && !!X1.deceased_marked_at && X1.auto_email_never === true, { deceased: X1.deceased, date: X1.deceased_date, never: X1.auto_email_never });
+  ok("deceased since the merge stays on the kept record, with its date and note", mark.status === 200 && xu.status === 200 && X1.deceased === true && X1.deceased_date === "2026-11" && X1.deceased_note === "Told by a neighbor" && !!X1.deceased_marked_at && X1.auto_email_never === true, { deceased: X1.deceased, date: X1.deceased_date, never: X1.auto_email_never, undo: xu.body });
   ok("and the other person is not called dead, nor set to Never by it", X2.deceased !== true && !X2.deceased_date && X2.auto_email_never === false, { deceased: X2.deceased, never: X2.auto_email_never });
   const notDead = await api("POST", `/donors/${x1}/not-deceased`, tok, {});
   ok("and it can still be taken off", notDead.status === 200 && (await row(x1)).deceased !== true, notDead.body);
+  // On one address, a Never left there by the death would stop the living one's email too: the send gate reads it by address.
+  const [v1, v2] = await two("deadsame"), vm = await merge(v1, v2); await api("POST", `/donors/${v1}/deceased`, tok, { diedOn: "2026-11" });
+  const during = (await row(v1)).auto_email_never, vu = await undo(vm), [V1, V2] = [await row(v1), await row(v2)];
+  ok("deceased since, on one address: the living one isn't silenced by it, and the kept one is still deceased", during === true && vu.status === 200 && V1.deceased === true && V1.auto_email_never === false && V2.auto_email_never === false && V2.deceased !== true && !/never send/.test(vu.body.said), { during, V1: V1.auto_email_never, V2: V2.auto_email_never, said: vu.body.said });
+  const [yy1, yy2] = await two("deadsaid"), yym = await merge(yy1, yy2); await api("POST", `/donors/${yy1}/auto-email`, tok, { mode: "never" }); await api("POST", `/donors/${yy1}/deceased`, tok, { diedOn: "2026-11" }); await undo(yym);
+  ok("but a Never she set herself before that is still kept, on both", (await row(yy1)).auto_email_never === true && (await row(yy2)).auto_email_never === true);
   const [y1, y2] = await two("carried", {}, { do_not_call: true, ...NEVER }), ym = await merge(y1, y2); await q("UPDATE donors SET do_not_mail=true WHERE id=$1", [y1]); await undo(ym);
   const [Y1, Y2] = [await row(y1), await row(y2)];
   ok("a mark the merge itself carried comes off the kept record, one set since stays on both", !Y1.do_not_call && !Y1.auto_email_never && Y1.do_not_mail && Y2.do_not_call && Y2.auto_email_never && Y2.do_not_mail && Y2.auto_email_by_name === "Who Set It", { Y1: Y1.do_not_call, Y2: Y2.do_not_mail });
@@ -179,6 +186,13 @@ const trashRows = id => q("SELECT id, row_data->'__why' AS why, created_by, crea
   const refused = async (a, b, t) => { const p = await api("GET", `/data-health/pair?a=${a}&b=${b}`, t), m = await merge(a, b, {}, t), w = await merge(b, a, {}, t); return p.status === 404 && m.status === 404 && w.status === 404; };
   ok("somebody in the Trash who isn't their match is refused", await refused(t1.now, stranger, tok) && await refused(plain, t1.old, tok));
   ok("so is a member who isn't an admin, and another organization's record", await refused(t1.now, t1.old, member) && await refused(t1.now, theirs, tok));
+  // the role is the one in this organization, never the home one (ACCESS-1)
+  await q(`INSERT INTO users (id,org_id,name,email,password_hash,role) VALUES ('u_fix137x',$1,'Admin Elsewhere','fix137x@example.org',$2,'admin'),('u_fix137y',$1,'Admin Here','fix137y@example.org',$2,'member') ON CONFLICT (id) DO NOTHING`, [OTHER, pw]);
+  await q(`INSERT INTO org_memberships (id,user_id,org_id,role,created_by,created_by_name) VALUES ('om_fix137x','u_fix137x',$1,'member','system:test','test'),('om_fix137y','u_fix137y',$1,'admin','system:test','test')`, [ORG]);
+  const into = async email => (await api("POST", "/auth/switch-org", await login(email), { orgId: ORG })).body.token;
+  const away = await into("fix137x@example.org"), here = await into("fix137y@example.org");
+  ok("an admin of another organization who is a member here is refused, as Restore refuses them", !!away && (await api("POST", "/trash/people/restore", away, { ids: [t1.old] })).status === 403 && await refused(t1.now, t1.old, away) && !!(await row(t1.old)).deleted_at);
+  ok("and an admin here whose home is another organization is not", !!here && (await api("GET", `/data-health/pair?a=${t1.now}&b=${t1.old}`, here)).status === 200);
   ok("and no other door takes one from the Trash", (await api("POST", "/donors/merge", tok, { primaryId: t1.now, secondaryId: t1.old })).status === 404 && !!(await row(t1.old)).deleted_at);
 
   // refused halfway: both hold the same journey, which the merge finds after it has brought them back
@@ -207,6 +221,22 @@ const trashRows = id => q("SELECT id, row_data->'__why' AS why, created_by, crea
   await q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_tw2_since',$1,$2,15,'2026-12-27','card','system:stripe-webhook','Stripe')", [ORG, t2.old]);
   const n3 = await undo(m3), l3 = await row(t2.old);
   ok("but a gift given to it since the merge never goes to the Trash with it: that record stays", n3.status === 200 && !l3.deleted_at && Number(l3.total_giving) === 65 && (await trashRows(t2.old)).length === 0, { undo: n3.body, deleted: l3.deleted_at, total: l3.total_giving });
+  const plans = { "an offline plan": id => api("POST", `/donors/${id}/offline-plans`, tok, { amount: 25, frequency: "monthly", startDate: "2027-01-01" }),
+    "a planned gift": id => q("INSERT INTO planned_gifts (id,org_id,donor_id,type,estimated_value,created_by,created_by_name) VALUES ('pg_137',$1,$2,'bequest',10000,'u_fix137','Test Admin')", [ORG, id]),
+    "a gift dated and typed long before": id => q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name,created_at) VALUES ('g_137old',$1,$2,30,'2025-02-01','check','u_fix137','Test Admin',NOW() - INTERVAL '1 year')", [ORG, id]) };
+  for (const [what, write] of Object.entries(plans)) {
+    const t = await twins(`tp${++n}`), m = await merge(t.old, t.now); await write(t.old); const u = await undo(m);
+    ok(`nor does ${what} it has now and didn't have then`, m.status === 201 && u.status === 200 && !!u.body.stays && !(await row(t.old)).deleted_at, u.body);
+  }
+  const t6 = await twins("tw6"), third = await person("third", {}, { days: 60 });
+  await q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name,created_at) VALUES ('g_third',$1,$2,5000,'2026-09-01','check','u_fix137','Test Admin',NOW() - INTERVAL '90 days')", [ORG, third]);
+  await require("../shared/numbers/donorTotals").recomputeStoredTotals((s, a) => q(s, a), ORG, [third]);
+  const m6 = await merge(t6.old, t6.now), m7 = await merge(t6.old, third), n6 = await undo(m6), l6 = await row(t6.old);
+  ok("a third record merged into it since: it stays on file with that record's $5,000", m7.status === 201 && n6.status === 200 && !l6.deleted_at && Number(l6.total_giving) === 5050, { undo: n6.body, deleted: l6.deleted_at, total: l6.total_giving });
+  const n7 = await undo(m7), l7 = await row(third);
+  ok("and that second merge can still be undone, the $5,000 back where it was", n7.status === 200 && !l7.deleted_at && Number(l7.total_giving) === 5000 && Number((await row(t6.old)).total_giving) === 50, { undo: n7.body, third: l7.total_giving });
+  const t7 = await twins("tw7"), empty = await person("emptythird"), m8 = await merge(t7.old, t7.now), m9 = await merge(t7.old, empty), n8 = await undo(m8), n9 = await undo(m9);
+  ok("even when the third record had no money: its merge can be undone", n8.status === 200 && !(await row(t7.old)).deleted_at && n9.status === 200 && !(await row(empty)).deleted_at, { n8: n8.body, n9: n9.body });
   const t4 = await twins("tw4"), m4 = await merge(t4.now, t4.old);
   await q("UPDATE donor_merges SET from_trash = jsonb_set(from_trash, '{deletedAt}', to_jsonb((NOW() - INTERVAL '45 days')::text)) WHERE id=$1", [m4.body.mergeId]).catch(() => {});
   const n4 = await undo(m4), l4 = await row(t4.old);
@@ -225,6 +255,10 @@ const trashRows = id => q("SELECT id, row_data->'__why' AS why, created_by, crea
   const lose = async id => { await q(LOST, [id]); await q("DELETE FROM person_changes WHERE donor_id=$1", [id]); };
   const base = script();
   const [s1, s2] = await two("lost", {}, { do_not_call: true, ...NEVER }); await merge(s1, s2); await lose(s1);
+  // An ordinary save of their profile afterwards decides nothing about the mark.
+  const saved = await api("PUT", `/donors/${s1}`, tok, { name: "Marlow Tansy", city: "Saltmarsh", phone: "207-555-0100", email: (await row(s1)).email });
+  const [line1] = await written("SELECT before_fields, after_fields, changes FROM fin_audit_log WHERE org_id=$1 AND entity_id=$2 AND request_method='PUT'", [ORG, s1]);
+  ok("fixture: their profile was saved since", saved.status === 200 && !!line1, saved.body);
   const [h1, h2] = await two("chain", {}, { do_not_call: true }), h3 = await person("chain_end"); await merge(h1, h2); await lose(h1); await merge(h3, h1);
   const [z1, z2] = await two("undone", {}, { do_not_call: true }), zm = await merge(z1, z2); await undo(zm);
   const [w1, w2] = await two("chose", {}, NEVER); await merge(w1, w2); await api("POST", `/donors/${w1}/auto-email`, tok, { mode: "follows" });

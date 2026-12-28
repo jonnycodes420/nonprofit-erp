@@ -179,8 +179,8 @@ const { backgroundTicksDisabled, checkWriteAccess, markDonorsForGeocoding, orgTo
 const app = routers.r0;
 
 async function who(req) {
-  const [u] = await query("SELECT name, role FROM users WHERE id=?", [req.user.userId]);
-  return { id: req.user.userId, name: (u && u.name) || req.user.email || "", admin: !!u && u.role === "admin" };
+  const [u] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
+  return { id: req.user.userId, name: (u && u.name) || req.user.email || "", admin: !!req.user.support || await require("../server/auth/access").liveRoleIn(req.user.userId, req.user.orgId) === "admin" };   // the role here, as requireAdmin reads it (ACCESS-1)
 }
 
 // ── What the page reads ─────────────────────────────────────────────────────

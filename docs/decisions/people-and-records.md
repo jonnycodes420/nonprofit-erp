@@ -301,10 +301,10 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   Apt, suite above City; `PUT /donors/:id` touches `address`/`address2` only when the request carries them, and
   a change is kept in `donor_address_history`. Every field in those forms has a visible label. (ADDRESS-1)
 - **A merge keeps every "do not" either record had, and Undo and Cancel never lose one** (FIX-137, `server/dataHealth/mergeMarks.js`).
-  Never wins over Always, with who set it and when. A wrong-number mark stays with its number, a bounce with its email, a returned
-  letter with its address. A new true-or-false column on `donors` is named there or `clean1-merge` fails. Undo puts both records
+  Never wins over Always, with who set it and when. A wrong-number mark stays with its number and a returned letter with its
+  address; the other record's bounce comes across only with its email, and the kept record's own bounce stays (FIX-136). A new true-or-false column on `donors` is named there or `clean1-merge` fails. Undo puts both records
   back, and a do not (or client) set since the merge goes on **both**; deceased set since stays on the kept one alone, with its
-  date and note. The audit line names what was kept, except the client mark; the timeline has no line.
+  date and note, and so does the Never a death sets, unless somebody living is back at that email (the send gate reads Never by address). The audit line names what was kept, except the client mark; the timeline has no line.
 - **Check every client-supplied donor, member or household id with an org-scoped ownership check**
   (`orgOwns`). A foreign id is a 404 and writes nothing. (BUILD-14)
 - **An email's attachment stays in the mailbox it came to.** Mailbox sync counts attachments and
@@ -688,7 +688,8 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   is in Trash. Bring them back and merge?" (`server/donors/trashTwin.js`). An admin's yes opens
   the Merge screen, and they stay in the Trash until Merge (FIX-137, `server/dataHealth/mergeFromTrash.js`): the pair and the merge
   take a record from the Trash only when it is that person's own match. Cancel changes nothing. Undo puts them back with the same
-  day and the same Trash row, unless money was recorded on that record since or its 30 days ran out: then it stays on file.
+  day and the same Trash row, unless it holds money it didn't have then (compared row by row, never by date), another merge into it still stands, or its 30
+  days ran out: then it stays on file.
   "Leave them in Trash" is Data health's own "not the same person". An erased person is never offered.
 - **A new person keeps the do-not marks of a deleted record with the same email** (FIX-104). It is a rule on the table, so no
   route shows it: `trg_new_person_keeps_marks` and `trg_kept_marks_line` on `donors` (`server/db/changes/2026-12-28-fix104.js`).

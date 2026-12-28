@@ -10,9 +10,16 @@
 //   · putBack()    inside the Undo's: the day they were deleted, and the same Trash row (who, when, why), open again.
 //
 // Two people the Undo leaves on file instead, because the Trash would hide or erase what nobody asked it to:
-//   · the record from the Trash was the one kept, and money has been recorded on it since;
+//   · it holds money it didn't have when it came back (typed since, or brought by another merge), or another merge into it
+//     still stands, whose own Undo needs it on file. What it holds is compared, never dates: a gift another merge brought is
+//     older than this one;
 //   · their 30 days ran out while they were merged, so the Trash would delete them for good that night.
 "use strict";
+
+// Money hung on a person, by the row's id: a gift, and everything that promises, credits or repeats one.
+const MONEY = [["gifts", "donor_id"], ["gift_soft_credits", "donor_id"], ["pledges", "donor_id"], ["recurring_subscriptions", "donor_id"], ["giving_recurring", "donor_id"],
+  ["offline_recurring_plans", "donor_id"], ["planned_gifts", "donor_id"], ["memberships", "donor_id"], ["opportunities", "donor_id"], ["grants", "funder_donor_id"]];
+const moneyOn = async (q, orgId, id) => (await q(MONEY.map(([t, c]) => `SELECT '${t}:' || id AS k FROM ${t} WHERE org_id=$1 AND ${c}=$2`).join(" UNION ALL "), [orgId, id])).map(r => r.k);
 
 const parse = v => (typeof v === "string" ? JSON.parse(v) : v);
 // Of two records, the one in the Trash, if it is the live one's match. `q` runs in the caller's transaction, if it has one.
@@ -62,7 +69,7 @@ async function bringBack(db, client, orgId, snap) {
   if (!gone) return null;
   const open = await q("SELECT id FROM deleted_records WHERE org_id=? AND table_name='donors' AND record_id=? AND restored_at IS NULL ORDER BY created_at DESC, id", [orgId, gone.id]);
   const back = await require("../donors/personTrash").bringPeopleBack(orgId, [gone.id], { client, exceptMerged: true });
-  return back.length ? { id: gone.id, deletedAt: gone.deleted_at, rows: open.map(r => r.id) } : null;
+  return back.length ? { id: gone.id, deletedAt: gone.deleted_at, rows: open.map(r => r.id), held: await moneyOn(q, orgId, gone.id) } : null;
 }
 
 // Inside the Undo, once everything is where it was. Returns { trashed } when they went back, else { stays: why }.
@@ -73,10 +80,10 @@ async function putBack(db, client, orgId, m, who) {
   const T = require("../donors/trashList");
   const [{ out }] = await q(`SELECT ${T.LEAVES_ON("t")} <= NOW() AS out FROM (SELECT ?::timestamptz AS deleted_at) t`, [t.deletedAt]);
   if (out) return { stays: "Their 30 days in the Trash ran out while they were merged, so that record stays on file." };
-  if (t.id === m.kept_id) {
-    const [money] = await q(["gifts", "pledges", "recurring_subscriptions", "giving_recurring", "memberships"].map(x => `SELECT 1 AS n FROM ${x} WHERE org_id=$1 AND donor_id=$2 AND created_at > $3`).join(" UNION ALL ") + " LIMIT 1", [orgId, t.id, m.created_at]);
-    if (money) return { stays: "Money was recorded on the record from the Trash since the merge, so that record stays on file." };
-  }
+  const had = new Set(t.held || []);
+  if ((await moneyOn(q, orgId, t.id)).some(k => !had.has(k))) return { stays: "Money was added to the record from the Trash since the merge, so that record stays on file." };
+  const [other] = await q("SELECT 1 AS n FROM donor_merges WHERE org_id=? AND kept_id=? AND id<>? AND undone_at IS NULL AND created_at > ? LIMIT 1", [orgId, t.id, m.id, m.created_at]);
+  if (other) return { stays: "Another record has been merged into the one from the Trash since, so that record stays on file." };
   const links = (await require("../donors/personLinks").takeLinks(db, client, orgId, [t.id])).get(t.id);
   await require("../donors/householdTrash").emptied(db, client, orgId, [links.household], who);
   await run("UPDATE donors SET deleted_at=?::timestamptz WHERE id=? AND org_id=?", [t.deletedAt, t.id, orgId]);

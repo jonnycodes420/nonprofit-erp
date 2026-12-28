@@ -9,7 +9,9 @@
 //   the Undo    Both records go back as they were, and a no somebody set in between is kept. She set it while they were one
 //               person, so nobody can say which of the two meant it: it goes on both, and a person can take it off.
 //               Deceased is the exception. It is a fact about one person, and what it closed is on the kept record
-//               (deceased_marks), so it stays there alone: on both it could call a living person dead.
+//               (deceased_marks), so it stays there alone: on both it could call a living person dead. The Never a death
+//               sets stays there with it, unless somebody living is back at the same email: the send gate reads Never by
+//               address (server/mail/sendGate.js), so it would stop theirs too. The deceased gate refuses the one who died.
 "use strict";
 const { phoneKey } = require("./dataHealth");
 
@@ -17,7 +19,8 @@ const { phoneKey } = require("./dataHealth");
 const OR_FLAGS = ["deceased", "do_not_contact", "do_not_solicit", "do_not_mail", "do_not_email", "do_not_call", "planned_giving",
   "board_member", "in_pipeline", "imported_sustainer",
   "is_client"];   // CLIENT-SAFE-1: a merge never lets a client be captured again
-// A fact about one phone, email or address: it goes where that goes.
+// A fact about one phone, email or address: the other record's comes across only with that phone, email or address. (The kept
+// record's own bounce mark stays even when she picks the other email, as it always has: FIX-136.)
 const FOLLOWS = { phone_unreachable: "phone", email_unreachable: "email", address_unmailable: "address" };
 // Automatic emails is one choice held in two columns: Never, Always, or neither.
 const CHOICE = { auto_email_never: "Never on either record is Never on the kept one", auto_email: "Always is never carried from the other record, and Never clears it" };
@@ -51,13 +54,15 @@ const DEATH = ["deceased", "deceased_date", "deceased_note", "deceased_remind", 
 // What was set since the merge: the kept record has it now and neither copy did.
 //   now, keptWas, otherWas   the kept record as it is, and the two copies the merge took
 //   neverByDeath             marking them deceased is what set Never, so it goes where deceased goes
+//   shared                   somebody living has the kept record's email once both are back, so a Never by death is left off
 // Returns what to write over each copy, and the words for the audit line.
-function setSince(now, keptWas, otherWas, neverByDeath = false) {
+function setSince(now, keptWas, otherWas, neverByDeath = false, shared = false) {
   const isNew = c => now[c] === true && !keptWas[c] && !otherWas[c];
   const both = {}, kept = {}, words = { both: [], kept: [] };
   for (const [c, w] of Object.entries(NOS)) {
     if (!isNew(c)) continue;
     const alone = c === "auto_email_never" && neverByDeath && isNew("deceased");
+    if (alone && shared) continue;   // automatic emails go back to what they were, with the rest of the copy
     Object.assign(alone ? kept : both, c === "auto_email_never" ? never(now) : { [c]: true });
     if (w) words[alone ? "kept" : "both"].push(w);
   }
@@ -71,7 +76,11 @@ async function copiesToRestore(queryTx, client, orgId, m) {
   const [{ j: now }] = await queryTx(client, "SELECT to_jsonb(d.*) AS j FROM donors d WHERE id=? AND org_id=?", [m.kept_id, orgId]);
   const [death] = now.deceased ? await queryTx(client, `SELECT before_auto_email AS b FROM deceased_marks WHERE org_id=? AND donor_id=? AND undone_at IS NULL AND created_at > ? ORDER BY created_at DESC LIMIT 1`,
     [orgId, m.kept_id, m.created_at]) : [];
-  const since = setSince(now, m.kept_before, m.merged_before, !!(death && death.b && death.b.auto_email_never === false));
+  // Living, at the address the kept record goes back to: the one coming back, or anybody on file (as server/donors/deceased.js asks).
+  const at = d => String((d && d.email) || "").trim().toLowerCase(), home = at(m.kept_before);
+  const shared = !!death && !!home && ((at(m.merged_before) === home && m.merged_before.deceased !== true)
+    || (await queryTx(client, "SELECT 1 AS n FROM donors WHERE org_id=? AND id<>? AND deleted_at IS NULL AND COALESCE(deceased, false)=false AND LOWER(TRIM(email))=? LIMIT 1", [orgId, m.kept_id, home])).length > 0);
+  const since = setSince(now, m.kept_before, m.merged_before, !!(death && death.b && death.b.auto_email_never === false), shared);
   return { kept: { ...m.kept_before, ...since.kept }, merged: { ...m.merged_before, ...since.other }, said: since.said };
 }
 
