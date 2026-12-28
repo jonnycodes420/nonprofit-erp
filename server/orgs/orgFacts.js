@@ -111,7 +111,8 @@ async function rows(orgId, reads, sql, args = [], q = query) {
 // ── TEST_MODE: a fact that forgets a table would stay "true" after that table changed. ──
 const planned = new Map();
 function namesItsTables(reads, sql, args) {
-  if (!planned.has(sql)) planned.set(sql, lookAtPlan(reads, sql, args));
+  // One that failed is looked at again: a page the browser left while its plan was read is nobody else's answer.
+  if (!planned.has(sql)) planned.set(sql, lookAtPlan(reads, sql, args).catch(e => { planned.delete(sql); throw e; }));
   return planned.get(sql);
 }
 async function lookAtPlan(reads, sql, args) {

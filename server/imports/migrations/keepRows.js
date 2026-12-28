@@ -17,6 +17,7 @@
 "use strict";
 const crypto = require("crypto");
 const { reasonKey } = require("../footing");
+const { lineKey } = require("../../../shared/importRowKind.js");
 const { giftsForRows, GIFT_AS_WRITTEN } = require("../../../shared/numbers/migrationLedger");
 
 const BATCH = 2000;
@@ -36,7 +37,7 @@ function fileRows({ u, personId, giftIdByRow, dupLines, hereIds = new Map() }) {
       cents: o.cents, fund: x.fund || f.fund || null, campaign: x.campaign || f.campaign || null });
   };
   for (const g of u.gifts) {
-    const here = !!g.alreadyHere || (dupLines.has(`${g.sheet}:${g.line}`) && !giftIdByRow.has(g.rowId));
+    const here = !!g.alreadyHere || (dupLines.has(lineKey(g)) && !giftIdByRow.has(g.rowId));
     add(g, { kind: g.kind === "refund" || g.kind === "installment" ? g.kind : "gift", cents: g.cents, reason: here ? "here" : null,
       giftId: giftIdByRow.get(g.rowId) || hereIds.get(g) || null });
   }
@@ -54,7 +55,7 @@ function fileRows({ u, personId, giftIdByRow, dupLines, hereIds = new Map() }) {
 
 // The gift each "already here" row is: by the file row's own key, else the old system's gift ID, else the person, day and amount.
 async function heldGifts(query, orgId, { u, personId, giftIdByRow, dupLines }) {
-  const mine = u.gifts.filter(g => !giftIdByRow.has(g.rowId) && (g.alreadyHere || dupLines.has(`${g.sheet}:${g.line}`)));
+  const mine = u.gifts.filter(g => !giftIdByRow.has(g.rowId) && (g.alreadyHere || dupLines.has(lineKey(g))));
   const out = new Map();
   if (!mine.length) return out;
   const donors = [...new Set(mine.map(g => personId.get(g.personKey)).filter(Boolean))];

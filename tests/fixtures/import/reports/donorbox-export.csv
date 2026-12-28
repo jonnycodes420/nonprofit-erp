@@ -1,0 +1,2 @@
+Name,Donor First Name,Donor Last Name,Donor Email,Make Donation Anonymous,Campaign,Amount,Converted Amount,Processing Fee,Platform Fee,Total Fee,Net Amount,Fee Covered,Currency,Donation Date,Donation Type,Recurring Donation,Designation,Comment,Receipt Id
+Verity Lockhart,Verity,Lockhart,verity.lockhart@example.test,no,Clean Water,60.0,60.0,2.04,1.05,3.09,56.91,false,USD,2026-08-15 10:11:12 UTC,stripe,false,Wells,,EXP-R-20931

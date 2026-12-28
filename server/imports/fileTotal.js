@@ -16,13 +16,15 @@ function fileTotalOf(u, countedCents) {
   const rows = (u.totals || []).filter(t => t.role === "amount" && t.statedCents != null)
     .map(t => ({ sheet: t.sheet, line: t.line, label: t.subtotal ? "subtotal row" : "total row", cents: t.statedCents }));
   let named = 0; for (const r of rows) named += r.cents;   // the total rows' own stated cents, as the reader read them
-  const other = raw - countedCents - named;   // anything else the column holds that no part counts is still said
+  let back = 0; for (const r of u.refunds || []) if (r.amountBack) back -= r.cents;   // FIX-112: what went back is in another column
+  const other = raw - countedCents - named - back;   // anything else the column holds that no part counts is still said
   const emailOnly = u.emailOnlyNoAmount > 0 ? u.emailOnlyNoAmount : 0;   // a count of rows, not money
   const parts = [`File total ${usd(raw)}`, ...rows.map(r => `${r.label} ${usd(r.cents)} not counted`)];
+  if (back) parts.push(`${usd(back)} of it given back`);
   if (other) parts.push(`${usd(other)} in other rows not counted`);
   if (emailOnly) parts.push(`${emailOnly.toLocaleString("en-US")} email-only ${emailOnly === 1 ? "row" : "rows"} with no amount`);
-  const quiet = !rows.length && !other && !emailOnly;
-  return { rawCents: raw, countedCents, totalRows: rows, otherCents: other, emailOnlyNoAmount: emailOnly, balanced: raw === countedCents + named + other,
+  const quiet = !rows.length && !other && !emailOnly && !back;
+  return { rawCents: raw, countedCents, totalRows: rows, otherCents: other, emailOnlyNoAmount: emailOnly, balanced: raw === countedCents + named + other + back,
     sentence: quiet ? null : parts.join(" · ") };
 }
 
