@@ -41,6 +41,16 @@ const asks = k => { if (!known[k]) require("../boot/signalReaders"); return know
 
 // ── What a door calls ─────────────────────────────────────────────────────
 // `x(sql, params)` runs one statement on the door's own transaction.
+// A step inside an import that isn't the file's doing: it isn't kept as something the file changed, so Undo doesn't put it back,
+// nor as somebody's word. In the caller's transaction, which the two settings live in.
+async function notTheFiles(x, step) {
+  const [was] = await x("SELECT COALESCE(current_setting('steward.import_id', true), '') AS i, COALESCE(current_setting('steward.changed_by', true), '') AS b", []);
+  const set = (i, b) => x("SELECT set_config('steward.import_id', ?, true), set_config('steward.changed_by', ?, true)", [i, b]);
+  await set("", "undo");
+  const out = await step();
+  await set(was.i, was.b);
+  return out;
+}
 const mark = (x, importId) => x("SELECT set_config('steward.import_id', ?, true)", [importId]);
 // The stage and roles of the people a door is about to put gifts on, before it does. Kept from the first call.
 async function snapshot(x, orgId, importId, ids) {
@@ -366,4 +376,4 @@ function sentences({ kept, first, marks = 0, unsure = false }) {
   return { confirm: [`${people}. Undo leaves those as they are.`, marked].filter(Boolean).join(" "), result: [`${people}, and those stay: ${said}.`, marked].filter(Boolean).join(" ") };
 }
 
-module.exports = { wire, asks, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, source, look, putBack, marksOff, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };
+module.exports = { wire, asks, notTheFiles, mark, snapshot, flagsHeld, said, gaveDonorRole, merged, unmerged, source, look, putBack, marksOff, forget, stagesBack, undoPeople, sentences, olderNote, OLDER };

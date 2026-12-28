@@ -179,6 +179,21 @@ const clean = d => d.id !== "none" && ![...Object.keys(MARKS), "is_client", "ema
   ok("without the undone file's mark", back2[0].id !== "none" && back2[0].do_not_email === false, back2[0].do_not_email);
   ok("with one somebody set on them", back2[1].do_not_contact === true && back2[1].do_not_email === false, [back2[1].do_not_contact, back2[1].do_not_email]);
   ok("still marked when they unsubscribed themselves, and when the new file says so", back2[2].do_not_email === true && back2[3].do_not_email === true, [back2[2].do_not_email, back2[3].do_not_email]);
+  // Undoing the second import mustn't put the first one's marks back, on somebody in the Trash or on somebody it left on file.
+  const [w0] = back2; await q("INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by) VALUES ('i104b1',$1,$2,'note','Called',$3,'u_fix104')", [ORG, w0.id, day]);
+  const s2u = await s2.undo(), stayed = await one("b1@fix104.test");
+  const s3 = await sheet("third.csv", HEAD, PPL), third = await at();
+  ok("undoing the second import doesn't mark somebody it left on file again", s2u.status === 200 && stayed.id === w0.id && stayed.do_not_email === false, [s2u.status, stayed.id, stayed.do_not_email]);
+  ok("nor does a third import bring back what two undone files said, and what somebody set is still there", s3.status === 201 && third[3].id === back2[3].id && third[3].do_not_email === false && third[1].do_not_contact === true && third[1].do_not_email === false && third[2].do_not_email === true,
+    [s3.status, third.map(d => [d.id, d.do_not_email, d.do_not_contact])]);
+  // An import from before Steward kept who set what (FIX-95): it can't tell, so the mark stays, by either way back.
+  const OLD = [["Old Same", "o1@fix104.test"], ["Old New Row", "o2@fix104.test"]];
+  const o1 = await sheet("older.csv", HEAD, OLD), olds = await Promise.all(OLD.map(([, e]) => one(e)));
+  await q("UPDATE donors SET do_not_contact=true WHERE id = ANY($1)", [olds.map(d => d.id)]);
+  await q("DELETE FROM person_changes WHERE donor_id = ANY($1)", [olds.map(d => d.id)]); await q("UPDATE imports SET keeps_people=NULL WHERE id=$1", [o1.body.importId]);
+  const o1u = await o1.undo(); await sheet("older-again.csv", HEAD, [OLD[0]]); await byApi(...OLD[1]);
+  const [oa, ob] = await Promise.all(OLD.map(([, e]) => one(e)));
+  ok("an import from before the history: a mark on them stays, on their own record and on a new one", o1u.status === 200 && oa.id === olds[0].id && oa.do_not_contact === true && ob.id !== olds[1].id && ob.do_not_contact === true, [o1u.status, oa.id === olds[0].id, oa.do_not_contact, ob.id, ob.do_not_contact]);
   await person("d104_live", "Still Here", "live@fix104.test", { do_not_email: true }); await person("d104_live2", "Still Here Too", "live@fix104.test");
   ok("a live person at the address isn't one she deleted, and carries nothing", clean((await q("SELECT * FROM donors WHERE id='d104_live2'"))[0]));
 
