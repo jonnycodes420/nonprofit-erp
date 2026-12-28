@@ -152,10 +152,11 @@ const withEntry = (id, patch) => ({ ...ledger, ids: ledger.ids.map(e => (e.id ==
 async function approver() {
   const { mayDecide } = require("../server/admin/gate/gateRoutes");
   const keys = ["OPS_APPROVER_EMAIL", "FOUNDER_EMAIL", "OPS_SHIP_TOKEN"], was = Object.fromEntries(keys.map(k => [k, process.env[k]]));
-  const may = async (email, env) => {
+  const asks = async (email, env) => {
     for (const k of keys) { delete process.env[k]; if (env[k] !== undefined) process.env[k] = env[k]; }
-    return (await mayDecide(async () => (email ? [{ email }] : []), { user: { userId: "u_planted" } })).ok;
+    return mayDecide(async () => (email ? [{ email }] : []), { user: { userId: "u_planted" } });
   };
+  const may = async (email, env) => (await asks(email, env)).ok;
   const both = { OPS_APPROVER_EMAIL: " Approver@example.org ", FOUNDER_EMAIL: "sender@example.org", OPS_SHIP_TOKEN: "planted" };
   const { OPS_APPROVER_EMAIL: _set, ...unset } = both;
   try {
@@ -164,6 +165,11 @@ async function approver() {
     ok("§6 any other super-admin may not", !(await may("someone@example.org", both)) && !(await may(null, both)));
     ok("§6 not set, or blank: FOUNDER_EMAIL's account may, and only that one", await may("sender@example.org", unset) && await may("sender@example.org", { ...both, OPS_APPROVER_EMAIL: " " }) && !(await may("approver@example.org", unset)));
     ok("§6 neither set: nobody may, not even an account with no email", !(await may("sender@example.org", { OPS_SHIP_TOKEN: "planted" })) && !(await may(null, { OPS_SHIP_TOKEN: "planted" })));
+    // FIX-128 item 4: a greyed Approve names the setting to change, and never a word of its value. Red on 9af61e1: one sentence for both.
+    const set = await asks("someone@example.org", both), notSet = await asks("someone@example.org", unset), blank = await asks("someone@example.org", { ...both, OPS_APPROVER_EMAIL: " " });
+    ok("§6 refused with OPS_APPROVER_EMAIL set: it says the sign-in email doesn't match that setting", set.why === "Your sign-in email doesn't match OPS_APPROVER_EMAIL, the Railway setting that says who approves. Sign in with that account, or change the setting to the email you use here.", set.why);
+    ok("§6 refused with it not set, or blank: it says FOUNDER_EMAIL decides and which setting to add", [notSet, blank].every(r => r.why === "OPS_APPROVER_EMAIL isn't set, so FOUNDER_EMAIL decides who approves, and your sign-in email doesn't match it. Set OPS_APPROVER_EMAIL in Railway to the email you use here."), [notSet.why, blank.why]);
+    ok("§6 no refusal holds any part of an address", [set, notSet, blank].every(r => !/@|example|approver@|sender|someone/i.test(r.why)), [set.why, notSet.why]);
   } finally { for (const k of keys) { if (was[k] === undefined) delete process.env[k]; else process.env[k] = was[k]; } }
 }
 

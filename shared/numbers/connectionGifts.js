@@ -46,6 +46,24 @@ async function connectionGiftRows(query, orgId, connectionId, since) {
   return { rows: out, count: out.length, totalCents: sumCents(rows), definition: DEFINITION };
 }
 
+// FIX-128: HOW FAR BACK EACH CONNECTED SOURCE'S GIFTS REACH, for Setup's "Start from Stripe": provider -> { count, first, read }. `count` and
+// `first` (the oldest day, null when none has one) are the card's own gifts; `read` is every gift it brought in, counting or not. A
+// gift the org's own giving pages took has no giving source, so it is never here: Steward took it, it didn't read it.
+// `sources` is every giving source the org has had ({ id, provider }): a disconnected one's gifts are still gifts it read.
+async function historyReach(query, orgId, sources) {
+  const out = new Map();
+  if (!sources.length) return out;
+  const provider = new Map(sources.map(s => [s.id, s.provider]));
+  const rows = await query(
+    `SELECT g.giving_source_id AS id, COUNT(*) FILTER (WHERE ${KEPT("g")})::int AS count, MIN(g.date) FILTER (WHERE ${KEPT("g")}) AS first, COUNT(*)::int AS read
+       FROM gifts g WHERE g.org_id = ? AND g.giving_source_id = ANY(?) AND COALESCE(g.is_sample, false) = false GROUP BY 1`, [orgId, [...provider.keys()]]);
+  for (const r of rows) {
+    const p = provider.get(r.id), was = out.get(p) || { count: 0, first: null, read: 0 };
+    out.set(p, { count: was.count + r.count, read: was.read + r.read, first: !was.first || (r.first && r.first < was.first) ? r.first : was.first });
+  }
+  return out;
+}
+
 // FIX-93 item 4: THE GIFTS THE CARD LEAVES OUT, because their person was deleted. SQL (alias g); server/connections/proof.js
 // counts the card's line by it and removedGiftRows lists the same rows, so the line and its list are one number.
 const PERSON_DELETED = (g = "g") => `(${g}.refund_of IS NULL AND EXISTS (SELECT 1 FROM donors dz WHERE dz.id = ${g}.donor_id AND dz.org_id = ${g}.org_id AND dz.deleted_at IS NOT NULL))`;
@@ -73,4 +91,4 @@ async function removedGiftRows(query, orgId, ids) {
       : `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"} arrived after ${n === 1 ? "its person was" : one ? "their person was" : "their people were"} already in the Trash. Bring ${one ? "that person" : "each person"} back to count ${n === 1 ? "it" : "them"}.` };
 }
 
-module.exports = { cardSources, PERSON_DELETED, removedGiftRows, OWN, DEFINITION, KEPT, CONNECTION_OF, cardGiftRows, connectionGiftRows };
+module.exports = { cardSources, PERSON_DELETED, removedGiftRows, OWN, DEFINITION, KEPT, CONNECTION_OF, cardGiftRows, connectionGiftRows, historyReach };

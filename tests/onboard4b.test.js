@@ -11,6 +11,10 @@
 //    no Mailchimp anywhere; a campaign merged on the Funds page shows its gifts on
 //    the one kept; the major-gift amount moves the Major count on the Donors
 //    list; nothing sends until Send invites is pressed.
+// §5 FIX-128, Start from Stripe says what Stripe's history really holds: how many
+//    gifts and how far back, that there were none, that it waits for Import, or that
+//    only the giving pages are connected. Red on 9af61e1: "Its history is being read"
+//    in every case, because the count asked for a column gifts never had.
 //
 // THE PLANTED DEFECTS (ONBOARD4B_PLANT on the SERVER, one at a time; each red):
 //   autoload   the job loads the moment it arrives               → §1
@@ -30,7 +34,7 @@ const NOW = testNow();
 const SUPER = "onb4b-super@example.org";
 const O = { sup: "org_onb4b_sup", send: "org_onb4b_send", plain: "org_onb4b_plain", np: "org_onb4b_np", npEarly: "org_onb4b_np2",
   nc: "org_onb4b_nc", ncEarly: "org_onb4b_nc2", call: "org_onb4b_call", callDone: "org_onb4b_call2", callEarly: "org_onb4b_call3",
-  conc: "org_onb4b_conc", concEarly: "org_onb4b_conc2", cl: "org_onb4b_cl", five: "org_onb5_setup" };
+  conc: "org_onb4b_conc", concEarly: "org_onb4b_conc2", cl: "org_onb4b_cl", five: "org_onb5_setup", hist: "org_onb4b_hist" };
 const ADMIN = "onb4b-send@example.org";
 const CSV = "First Name,Last Name,Email,Gift Amount,Gift Date\nAlder,Quince,alder@onb4b.example.org,40,2025-03-02\nBirch,Marrow,birch@onb4b.example.org,65.5,2025-06-11\n";
 
@@ -144,6 +148,58 @@ async function section4() {
   const board = (await api("GET", "/ops/onboarding", await login(SUPER))).body;
   const row = (board.rows || []).find(r => r.orgId === ORG) || {};
   ok("§4 the /ops board shows which step each org is on and what it skipped", row.setup && !!row.setup.finishedAt && row.setup.skipped.includes("QuickBooks"), row.setup);
+}
+
+// ── §5 · FIX-128: how far back Stripe's gifts go ──
+async function section5() {
+  const ORG = O.hist;
+  await mkOrg(ORG, "Saltmarsh Reading Room", { paper: at(NOW - 2 * DAY) });
+  await mkUser("u_onb4b_hist", ORG, "onb4b-hist@example.org", "admin", false, NOW - 3 * DAY);
+  const me = await login("onb4b-hist@example.org");
+  await donor("d_onb4b_h1", ORG, NOW - DAY); await donor("d_onb4b_h2", ORG, NOW - DAY);
+  const stripe = async () => {
+    const r = await api("GET", "/onboarding/guided?page=1", me);
+    return (((((r.body.steps || []).find(s => s.id === "people") || {}).ways || {}).giving || []).find(x => x.key === "stripe") || {});
+  };
+  const source = (id, provider, extra = {}) => q(`INSERT INTO giving_sources (id,org_id,provider,display_name,status,credentials_sealed,config,backfilled_at,created_by,created_by_name)
+    VALUES ($1,$2,$3,$4,'active','v1.fixture',$5::jsonb,$6,'system:test','FIX-128 fixture')`, [id, ORG, provider, provider, JSON.stringify(extra.config || {}), extra.read || null]);
+  const gift = (id, date, extra = {}) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,giving_source_id,stripe_payment_id,is_sample,refunded_in_full,created_by,created_by_name)
+    VALUES ($1,$2,$3,40,$4,'donation',$5,$6,$7,$8,'system:test','FIX-128 fixture')`, [id, ORG, extra.donor || "d_onb4b_h1", date, extra.source === undefined ? "gs_onb4b_st" : extra.source, "pi_" + id, !!extra.sample, !!extra.refunded]);
+  const says = async (name, words, connected = true) => { const s = await stripe(); ok(`§5 ${name}`, s.words === words && s.connected === connected, s); };
+
+  // Only the giving pages: two gifts Steward took itself, and nothing reading any history.
+  await q(`UPDATE orgs SET stripe_account_id='acct_onb4bhist', stripe_connected=true WHERE id=$1`, [ORG]);
+  await q(`INSERT INTO org_onboarding (org_id,stripe_ok_at,created_by,created_by_name) VALUES ($1,$2,'system:test','FIX-128 fixture') ON CONFLICT (org_id) DO UPDATE SET stripe_ok_at=EXCLUDED.stripe_ok_at`, [ORG, at(NOW - DAY)]);
+  await gift("g_onb4b_own1", "2019-02-02", { source: null }); await gift("g_onb4b_own2", "2019-03-02", { source: null });
+  await says("only the giving pages are connected: it says so, and where past gifts are brought in",
+    "Stripe is connected for your giving pages. To bring in your past gifts, open Settings, Connections, Stripe, and connect Read your Stripe history.");
+
+  // Connected, and nobody has pressed Import: nothing is being read, so it doesn't say it is.
+  await source("gs_onb4b_st", "stripe");
+  await says("connected and waiting for Import: it says what it waits for",
+    "Stripe is connected. Its history comes in once you press Import in Settings, Connections, Stripe.");
+  await q(`UPDATE giving_sources SET config='{"importApproved":{"locations":null}}'::jsonb WHERE id='gs_onb4b_st'`);
+  await says("Import pressed and nothing in yet: its history is being read",
+    "Stripe is connected. Its history is being read; Steward reads as far back as Stripe keeps it.");
+  await q(`UPDATE giving_sources SET config='{}'::jsonb, backfilled_at=NOW() WHERE id='gs_onb4b_st'`);
+  await says("read to the end and empty: it says it found none", "Stripe is connected. Steward read its history and found no gifts.");
+
+  // Gifts it read that count nowhere (refunded in full, or their person deleted) were still found.
+  await gift("g_onb4b_ref", "2018-01-01", { refunded: true });
+  await says("every gift it read was refunded: never 'found no gifts'", "Stripe is connected. Steward read its history, and none of the gifts in it count in your totals.");
+
+  await gift("g_onb4b_st1", null);
+  await says("one gift with no date: one gift, and no day", "1 gift read from Stripe.");
+  await q(`UPDATE gifts SET date='2022-06-01' WHERE id='g_onb4b_st1'`);
+  await says("one gift", "1 gift read from Stripe, reaching back to Jun 1, 2022.");
+  await gift("g_onb4b_st2", "2021-03-04"); await gift("g_onb4b_st3", "2023-01-09");
+  await gift("g_onb4b_smp", "2017-01-01", { sample: true });
+  await source("gs_onb4b_pp", "paypal"); await gift("g_onb4b_pp", "2016-01-01", { source: "gs_onb4b_pp" });
+  await gift("g_onb4b_del", "2015-01-01", { donor: "d_onb4b_h2" }); await q(`UPDATE donors SET deleted_at=NOW() WHERE id='d_onb4b_h2'`);
+  await says("three gifts: how many and the oldest day, without the giving pages', a sample, a refund, a deleted person's or PayPal's",
+    "3 gifts read from Stripe, reaching back to Mar 4, 2021.");
+  await q(`UPDATE giving_sources SET status='error' WHERE id='gs_onb4b_st'`);
+  await says("the last check failed: the gifts it read are still said", "3 gifts read from Stripe, reaching back to Mar 4, 2021.");
 }
 
 (async () => {
@@ -273,6 +329,7 @@ async function section4() {
   ok("§3 a non-super-admin gets 404 for the Stuck column", (await api("GET", "/ops/onboarding/stuck", her)).status === 404);
 
   await section4();
+  await section5();
   for (const o of Object.values(O)) await wipe(o);
   await q(`DELETE FROM users WHERE email LIKE 'onb4b-%@example.org'`);
   await q(`DELETE FROM sales_bookings WHERE id LIKE 'sbk_onb4b_%'`);
