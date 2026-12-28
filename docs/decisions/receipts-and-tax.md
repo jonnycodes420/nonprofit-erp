@@ -137,6 +137,8 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
 - **A re-run changes only what changed (YEAREND-1).** A paper is replaced when the giver's lines, name, address or the
   org's printed details differ; the rest keep their number. The new one says it replaces the earlier number only if the
   earlier one was sent or mailed. A run for everyone withdraws an unsent paper for somebody with nothing left to state.
+- **A run makes four statements at a time, each on one connection (FIX-149).** Its lock and its work share it (`withPinnedLock`),
+  under the same key as a statement made by hand, so the two still take turns and nobody gets two.
 - **The run stands beside the books (YEAREND-1).** `statementRecon.js`: the statements' sum, all giving dated in the year
   (`givingBetween`, what Reports opens), each difference named once, and what Finance has posted. Anything left over
   prints as "not explained" and is a defect. Each line carries its own signed amount and its rows, and the rows add up to the

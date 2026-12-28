@@ -669,8 +669,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         const when = AT_.whenFromWords(st.whenWords, today);
         const meet = /\bmeet|meeting|lunch|coffee|visit|sit down\b/i.test(st.words);
         const thanks = /\bthank/i.test(st.words);
-        const month = when ? AT_.monthWord(when.date) : "";
-        const fn = first(nm(id));
+        const month = when ? AT_.monthWord(when.date) : "", fn = first(nm(id));
         if (st.unrecorded) {
           const c = await addCard(orgId, m.id, { id: cardId(), kind: "money", moneyKind: "gift", cents: st.unrecorded, fundId: null, fundName: null, donorId: id, quote: st.words, state: "waiting",
             title: `Record a ${AT_.usd(st.unrecorded)} gift from ${fn}?` });
@@ -680,6 +679,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
           break;
         }
         const { subject, body } = await drafts.get(st); if (st.giftLine) await log({ kind: "answer", state: "done", line: st.giftLine, donorId: id });
+        const noAsk = await require("../server/shared/draftAsks").draftRefusal(query, orgId, { id, name: nm(id) }, { subject, body }); if (noAsk) { await log({ kind: "refused", state: "refused", line: noAsk, donorId: id }); break; }   // FIX-159
         // SENDS-1: proposed, signed, written only on Save. The email is the draft alone; "remind me" is her tick.
         if (signature == null) signature = await PROP.signatureFor(orgId, req.user.userId).catch(() => "");
         propose.push({ pid: newId("pi"), kind: "draft", donorId: id, name: nm(id), subject, body: PROP.withSignature(body, signature), thanks, meet, month,
