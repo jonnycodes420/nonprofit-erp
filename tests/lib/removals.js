@@ -40,6 +40,7 @@ const VIA = {
 };
 // Moves no figure any screen shows.
 const QUIET = {
+  "DELETE /me/phone-alerts/devices/:id": "her own phone, on her own Settings card, which draws the answer",   // FIX-119
   "DELETE /donors/list-layout": "her own columns", "DELETE /donors/list-views/:id": "her own saved view: the list re-reads its views",
   "POST /going-out/skip": "one person left out of a send not made yet: Going out re-reads itself", "POST /journey-sends/:id/skip": "a send not made yet: Going out re-reads itself",
   "DELETE /public-pages/folders/:id": "a folder's name; the Templates list updates itself", "POST /finance/funds/merge/preview": "a preview writes nothing",

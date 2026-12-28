@@ -3772,6 +3772,7 @@ async function main() {
   await require("../seed/onboard1-setup").seedOnboard1(q, { teardownOrg, TZ });   // ONBOARD-1: a second demo org, Riverbend Food Pantry, before setup
   await require("../seed/voice1-memos").seedVoice1(q, ORG, { TODAY, dAdd });   // VOICE-1: three memos from the last week, what each filed, and the two cards still waiting
   await require("../seed/home2-days").seedHome2(q, ORG, { TODAY, TZ, orgTime, draftMod: await import("../../shared/draftNote.js") });   // HOME-2: what leads Home today (the lunch, the $7,500 gift, Priya's coffee)
+  await require("../seed/fix108-finished").seedFinished(q, ORG, { TODAY, TZ, orgTime, defaultFundSql: DEFAULT_FUND_SQL("$1") });   // FIX-108: the last 30 days' gifts, all but five of them thanked, receipted and on the books
   await require("../seed/clientsafe1-meadowbrook").seedClientSafe1(q, { teardownOrg, TZ, TODAY });   // CLIENT-SAFE-1: a third demo org, Meadowbrook Riding Center, in privacy mode
 
   // NUMBERS-1 · EVERY NUMBER ON THE DEMO ADDS UP. Gift dates and owners move

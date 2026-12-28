@@ -188,7 +188,8 @@ const monthlyEq = (amount, interval) => {
 // unknown ids are indistinguishable — standard org-scoping discipline).
 async function staffOwnedSub(req, res) {
   const rows = await query(
-    `SELECT rs.*, d.name AS donor_name, d.email AS donor_email
+    `SELECT rs.*, d.name AS donor_name, d.email AS donor_email,
+            (d.deleted_at IS NOT NULL) AS in_trash, (d.erased_at IS NOT NULL) AS erased, d.auto_email_never, d.deceased, d.email_unreachable, d.is_sample
        FROM recurring_subscriptions rs
        JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id
       WHERE rs.id = ? AND rs.org_id = ?`,
@@ -218,7 +219,7 @@ async function noteRecurringAction(orgId, donorId, text, actorName) {
 // filtering is client-side; the at-risk-first default order is server-side so
 // the failure queue is the first thing every consumer of this payload sees.
 app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
-  const orgId = req.user.orgId;
+  const orgId = req.user.orgId, RP = require("../../shared/numbers/recurringPlans");
   await expireStaleProposals(orgId);
   const [subs, proposals] = await Promise.all([
     query(
@@ -226,11 +227,11 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
               rs.failure_count, rs.first_failed_at, rs.last_failed_at, rs.dunning_step,
               rs.paused_at, rs.resume_at, rs.canceled_at, rs.recovered_at,
               rs.created_at, rs.current_period_end, rs.stripe_subscription_id, rs.card_brand, rs.card_last4,
-              ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.email")} AS donor_email, (d.deleted_at IS NOT NULL) AS in_trash,
+              ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, ${require("../../shared/numbers/giftPerson").PERSON_FIELD("d", "d.email")} AS donor_email, (d.deleted_at IS NOT NULL) AS in_trash, (d.erased_at IS NOT NULL) AS erased, d.auto_email_never, d.deceased, d.email_unreachable, d.is_sample,
               f.name AS fund_name,
               COALESCE(g.total, 0) AS total_given, COALESCE(g.cnt, 0)::int AS linked_gift_count
          FROM recurring_subscriptions rs
-         JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND (d.deleted_at IS NULL OR rs.status = 'canceled')   -- HONEST-8 (5): history stays, with a Trash note
+         JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id AND ${RP.LISTED("rs", "d", { cardTable: true })}   -- HONEST-8 (5), FIX-151: the one rule
          LEFT JOIN fin_funds f ON f.id = rs.fund_id AND f.org_id = rs.org_id
          LEFT JOIN LATERAL (
            SELECT ${NUMBERS.money.MONEY_SUM("rg")} AS total, COUNT(*) FILTER (WHERE ${NUMBERS.money.GIFT("rg")}) AS cnt FROM gifts rg
@@ -254,6 +255,11 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
   for (const p of proposals) if (p.subscription_id) pendingBySub[p.subscription_id] = p;
   const CL = require("./cardLine");   // HONEST-4 item 4: the card, and who last updated it
   const cardUpd = await CL.latestUpdates(query, orgId, orgTime.orgTzSql("payment_recovery_events.org_id"));
+  // FIX-151: what Cancel says beforehand for somebody in the Trash or erased: their own marks, then the two gates the send itself asks.
+  const OR = require("../donors/offlineRoster"), told = new Set();
+  await Promise.all(subs.filter(s => s.status !== "canceled" && OR.offFile(s) && OR.mayTell(s)).map(async s => {
+    if ((await donorMailDecision("recurring_change", s.donor_email, orgId, { donorId: s.donor_id })).send && await SEND_PLAN.wouldGo({ orgId, kind: "recurring_change", to: s.donor_email })) told.add(s.id);
+  }));
   const rows = subs.map(s => {
     const pending = pendingBySub[s.id] || null;
     // Display precedence: canceled > past due > paused > pending donor
@@ -275,7 +281,8 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
       failureCount: s.failure_count, lastFailedAt: s.last_failed_at, dunningStep: s.dunning_step,
       pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at,
       pendingProposal: pending ? { id: pending.id, kind: pending.kind, expiresAt: pending.expires_at, resendCount: pending.resend_count } : null,
-      cardLine: CL.cardLineOf(s, s.stripe_subscription_id ? cardUpd[s.stripe_subscription_id] : null), ...require("../donors/offlineRoster").trashNote(s.in_trash, s.donor_name),
+      cardLine: CL.cardLineOf(s, s.stripe_subscription_id ? cardUpd[s.stripe_subscription_id] : null), ...OR.trashNote(s.in_trash, s.donor_name, { canCharge: !["canceled", "cancelled"].includes(s.status), paused: s.status === "paused", erased: s.erased }),
+      ...(OR.offFile(s) ? { canTell: told.has(s.id), deceased: s.deceased === true } : {}),
     };
   });
   const invitations = proposals.filter(p => !p.subscription_id).map(p => ({
@@ -289,7 +296,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
   const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
   const all = await require("../donors/offlineRoster").withOffline(query, orgId, today, rows);
   // HONEST-13 item 1: which of these rows the headline counts, from the headline's own source.
-  const RP = require("../../shared/numbers/recurringPlans"), running = await RP.runningPlanIds(query, orgId, today);
+  const running = await RP.runningPlanIds(query, orgId, today);
   for (const r of all) r.counted = running.has(r.id);
   res.json({ subs: all, listSentence: RP.listSentence(all), listParts: RP.listParts(all), invitations });
 }));
@@ -365,9 +372,9 @@ app.get("/recurring/movement", requireAuth, wrap(async (req, res) => {
   // on purpose: at-risk is money already broken, expiring is money still
   // savable with one email, and merging them would bury the actionable half.
   const expSoon = await query(
-    `SELECT COUNT(*)::int AS n, COALESCE(SUM(amount), 0) AS mrr
-       FROM recurring_subscriptions
-      WHERE org_id = ? AND status IN ('active','past_due','recovering')
+    `SELECT COUNT(*)::int AS n, COALESCE(SUM(rs.amount), 0) AS mrr
+       FROM recurring_subscriptions rs
+      WHERE rs.org_id = ? AND ${require("../../shared/numbers/recurringPlans").FOR_SOMEBODY_ON_FILE("rs")} AND rs.status IN ('active','past_due','recovering')   -- FIX-151: the monthly total's own people
         AND card_exp_year IS NOT NULL AND card_exp_month IS NOT NULL
         AND make_date(card_exp_year, card_exp_month, 1)
             BETWEEN date_trunc('month', (now() AT TIME ZONE 'UTC')::date)::date
@@ -701,8 +708,9 @@ app.post("/recurring/subs/:subId/cancel", requireAuth, wrap(async (req, res) => 
     await logRecurringChange(org.id, sub.id, sub.donor_id, "canceled_voluntary",
       { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "staff", actorName });
     await noteRecurringAction(org.id, sub.donor_id,
-      `Canceled their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift at their request`, actorName);
-    const donorNotified = await sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name },
+      `Canceled their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift ${sub.erased ? "after they were erased" : sub.in_trash ? "while they were in the Trash" : "at their request"}`, actorName);
+    const OR = require("../donors/offlineRoster"), donorNotified = !(OR.offFile(sub) && !OR.mayTell(sub)) &&   // FIX-151: as the confirm said
+      await sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name },
       "Your recurring gift is canceled",
       `${displayNameCase(org.name)} has canceled your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift. You won't be charged again. Thank you for everything you've given.`);
     res.json({ ok: true, status: "canceled", donorNotified });

@@ -676,3 +676,21 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   did not get it reads the same words from the server (`withWhy`), never the code on the row. A new one without words says "Left
   out" and turns `tests/fix132-one-per-address.test.js` red.
 - **A journey writes to an inbox once a week.** The second person's step is skipped and stays on the Thread, and Going out lists one.
+
+## Alerts on a staff member's phone (FIX-119)
+
+- **Staff only, and only who asked.** Nobody is asked for permission except by the button in Settings, Notifications. A giving page
+  never asks. Nothing here reaches a donor.
+- **The bell's notices are the only source** (`server/core/bell.js` with `phone`). A new kind goes in the bell first.
+- **Every send asks again** who may get it (`STANDS` in `server/core/phone/devices.js`) and who it names (`whoNow` in `alerts.js`).
+  Access is read with `accessFor(…, { strict: true })`: a read that fails sends nothing, never "sees everyone".
+- **Names off is a list of what may be said, not of what may not** (`words.js`): a page only when its whole title is an ordinary phrase,
+  a connection only by its company's name. A gift given anonymously is never named, whatever she chose.
+- **A notice is taken a device,** so a busy one gets it later. Only no answer or a 5xx speaks for a service, and never from one person.
+- **Sign out ends them on the server** (`signedOut`), even when the sign-in had already ended for sitting idle.
+- An alert carries an amount, a page and, when she asked for it, a name. Never an email, phone, address, note, history or wealth.
+- **Four services only** (`address.js`), checked at sign-up and at sending, no redirects. A device's address and keys are sealed and
+  never returned, logged or exported.
+- **Reserve, then send,** in `notification_sends` under `push:`. Quiet from 9 PM to 7 AM on the organization's clock, meetings aside.
+- **Meetings come through `server/core/phone/door.js`:** Outreach owns the calendar and registers its reader.
+- No `VAPID_*` pair means no card and no work. Changing the pair ends every device.

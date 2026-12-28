@@ -1,5 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { createPortal } from "react-dom";
 import { MailTypeSwitches } from "./MailTypes";   // SEND-GATE-2: the same switch as Settings
+import { currentRole } from "../lib/viewOnly";
 import { apiFetch } from "../api";
 import { useLive, useLiveRev } from "../lib/liveRead";   // FRESH-3
 import { T, alpha, fmtFull, interactive, EmptyState, Modal } from "./shared";
@@ -162,17 +164,32 @@ function MovementSummary({ movement, listSentence }) {
 
 // ── Per-row actions: one labeled menu, never a strip of sibling buttons ────
 function ActionsMenu({ sub, isReadOnly, onAction }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
+  const [open, setOpen] = useState(null);   // where the menu goes, or null when it is closed
+  const ref = useRef(null), menu = useRef(null);
+  // FIX-151: drawn over the page, not inside the table. The table scrolls sideways, which cut the menu off under its last
+  // row, so a list of one plan showed no way to cancel it. It opens upward when there is no room below.
+  const show = () => { const r = ref.current.getBoundingClientRect(), high = 14 + items.length * 36, under = r.bottom + 4 + high <= window.innerHeight;
+    setOpen({ right: Math.max(8, document.documentElement.clientWidth - r.right), ...(under ? { top: r.bottom + 4 } : { bottom: window.innerHeight - r.top + 4 }) }); };
   useEffect(() => {
     if (!open) return;
-    const close = e => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
+    const away = e => { if (![ref, menu].some(x => x.current && x.current.contains(e.target))) setOpen(null); };
+    // It follows its button while the page or the table moves, and goes when the button is out of sight.
+    const move = () => { const r = ref.current && ref.current.getBoundingClientRect(); if (!r || r.bottom < 0 || r.top > window.innerHeight) setOpen(null); else show(); };
+    const key = e => { if (e.key === "Escape") setOpen(null); };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", key);
+    window.addEventListener("scroll", move, true); window.addEventListener("resize", move);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", key);
+      window.removeEventListener("scroll", move, true); window.removeEventListener("resize", move); };
+  }, [!!open]);
   const items = [];
   const push = (key, label, opts = {}) => items.push({ key, label, ...opts });
-  if (sub.status !== "canceled" && !["incomplete", "incomplete_expired"].includes(sub.status)) {
+  if (sub.trashLive) {
+    // FIX-151: somebody in the Trash whose card can still be charged. Two ways to settle it, and nothing that writes to
+    // them or proposes a change. Restoring is an admin's, as in the Trash; canceling is never blocked.
+    const admin = currentRole() === "admin";
+    if (sub.canRestore) push("restore", "Restore", admin ? { gated: true } : { off: "Only an admin can restore somebody from the Trash." });
+    push("cancel", "Cancel the plan", { danger: true });
+  } else if (sub.status !== "canceled" && !["incomplete", "incomplete_expired"].includes(sub.status)) {
     if (["active", "recovered"].includes(sub.status)) {
       push("propose", "Propose a change…", { gated: true });
       push("pause", "Pause", { gated: true });
@@ -186,21 +203,21 @@ function ActionsMenu({ sub, isReadOnly, onAction }) {
     push("fund", "Change fund designation…", { gated: true });
     push("cancel", "Cancel subscription", { danger: true });
   }
-  push("donor", "Open donor");
+  if (!sub.trashLive) push("donor", "Open donor");
   return (
     <div ref={ref} style={{ position: "relative", display: "inline-block" }}>
-      <button onClick={() => setOpen(o => !o)} aria-haspopup="menu" aria-expanded={open}
+      <button onClick={() => (open ? setOpen(null) : show())} aria-haspopup="menu" aria-expanded={!!open}
         style={{ background: T.bg, border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 700, color: T.ink2, cursor: "pointer", whiteSpace: "nowrap" }}>
         Actions ▾
       </button>
-      {open && (
-        <div role="menu" style={{ position: "absolute", right: 0, top: "calc(100% + 4px)", zIndex: 60, background: T.bgCard, border: `1px solid ${T.bg3}`, borderRadius: 10, boxShadow: T.shadowMd, minWidth: 210, padding: 6 }}>
+      {open && createPortal(
+        <div ref={menu} role="menu" style={{ position: "fixed", ...open, zIndex: 250, background: T.bgCard, border: `1px solid ${T.bg3}`, borderRadius: 10, boxShadow: T.shadowMd, minWidth: 210, padding: 6 }}>
           {items.map(it => {
-            const disabled = it.gated && isReadOnly;
+            const disabled = !!it.off || (it.gated && isReadOnly);
             return (
               <button key={it.key} role="menuitem" disabled={disabled}
-                title={disabled ? "Reactivate your subscription to make changes." : undefined}
-                onClick={() => { setOpen(false); onAction(it.key, sub); }}
+                title={it.off ? it.off : disabled ? "Reactivate your subscription to make changes." : undefined}
+                onClick={() => { setOpen(null); onAction(it.key, sub); }}
                 style={{ display: "block", width: "100%", textAlign: "left", background: "transparent", border: "none", borderRadius: 7, padding: "8px 10px", fontSize: 12.5, fontWeight: 600, color: disabled ? T.ink3 : it.danger ? T.terraText : T.ink2, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? 0.55 : 1 }}
                 onMouseEnter={e => { if (!disabled) e.currentTarget.style.background = it.danger ? T.terra100 : T.bg; }}
                 onMouseLeave={e => { e.currentTarget.style.background = "transparent"; }}>
@@ -208,7 +225,7 @@ function ActionsMenu({ sub, isReadOnly, onAction }) {
               </button>
             );
           })}
-        </div>
+        </div>, document.body
       )}
     </div>
   );
@@ -685,7 +702,15 @@ export function RecurringView({ onNavigate, isReadOnly }) {
 
   const say = msg => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
+  // FIX-151: `canTell` on a row in the Trash is the server's word on whether Steward would email them about a change.
+  const restore = sub => apiFetch(`/trash/people/restore-preview?ids=${encodeURIComponent(sub.donorId)}`, { cache: "no-store" })
+    .then(p => askConfirm({ title: `Restore ${sub.donorName}?`, body: p.sentence, yes: "Restore", no: "Not now" }))
+    .then(yes => yes && apiFetch("/trash/people/restore", { method: "POST", body: JSON.stringify({ ids: [sub.donorId] }) })
+      .then(r => { say(r.sentence || "Restored."); load(); }))
+    .catch(e => say(e?.body?.sentence || errorMessage(e, "Nobody was restored.")));
+
   const doAction = (key, sub) => {
+    if (key === "restore") { restore(sub); return; }
     if (key === "donor") { onNavigate("donors", { selectDonorId: sub.donorId }); return; }
     if (key === "propose") { setModal({ type: "propose", sub }); return; }
     if (key === "propose_card") { setModal({ type: "propose", sub, presetKind: "card_update" }); return; }
@@ -698,10 +723,13 @@ export function RecurringView({ onNavigate, isReadOnly }) {
       return;
     }
     if (key === "cancel") {
-      askConfirm({ title: `Cancel ${sub.donorName}'s recurring gift?`, body: `${money(sub.amount)}${per(sub.interval)}. They won't be charged again, and they'll be notified.`, yes: "Cancel the gift", no: "Keep it", danger: true })
+      const tell = !sub.trashLive || !!sub.canTell, named = !sub.trashLive || sub.canRestore;   // FIX-151: an erased person is never named
+      const after = !sub.trashLive ? "They won't be charged again, and they'll be notified."
+        : `They won't be charged again. ${tell ? "Steward will email them that it is canceled." : named && !sub.deceased ? "Steward won't email them, so tell them yourself." : "Nobody is emailed."}`;
+      askConfirm({ title: named ? `Cancel ${sub.donorName}'s recurring gift?` : "Cancel this recurring gift?", body: `${money(sub.amount)}${per(sub.interval)}. ${after}`, yes: "Cancel the gift", no: "Keep it", danger: true })
         .then(ok => { if (!ok) return;
           apiFetch(`/recurring/subs/${sub.id}/cancel`, { method: "POST", body: JSON.stringify({}) })
-            .then(r => { say(`Canceled. ${notified(r, sub.donorName)}`); load(); })
+            .then(r => { say(tell || r.donorNotified ? `Canceled. ${notified(r, sub.donorName)}` : "Canceled. Nobody was emailed."); load(); })
             .catch(e => say(errorMessage(e, "Couldn't cancel.")));
         });
       return;
@@ -727,7 +755,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
 
   const subs = roster?.subs || [];
   const invitations = roster?.invitations || [];
-  const atRisk = subs.filter(s => s.displayStatus === "past_due" && s.source !== "offline");   // a card to fix; an offline plan is a gift to record
+  const atRisk = subs.filter(s => s.displayStatus === "past_due" && s.source !== "offline" && !s.inTrash && !s.trashLive);   // a card to fix; an offline plan is a gift to record
 
   const filtered = useMemo(() => {
     let rows = subs;
@@ -847,8 +875,8 @@ export function RecurringView({ onNavigate, isReadOnly }) {
                       style={{ background: "transparent", border: "none", padding: 0, fontSize: 13.5, fontWeight: 700, color: T.ink, cursor: "pointer", textAlign: "left" }}>
                       {s.donorName}
                     </button>
-                    {/* HONEST-8 item 5: a cancelled plan whose person is in the Trash stays in history, said so */}
-                    {s.inTrash && <div data-testid="rec-trash-note" style={{ fontSize: 11.5, color: T.ink3, maxWidth: 260 }}>{s.trashNote}</div>}
+                    {/* FIX-151: and so does one that can still charge them. HONEST-8 item 5: a cancelled plan whose person is in the Trash stays in history, said so */}
+                    {s.trashNote && <div data-testid="rec-trash-note" style={{ fontSize: 11.5, color: T.ink3, maxWidth: 260 }}>{s.trashNote}</div>}
                   </td>
                   <td style={{ padding: "10px 10px", textAlign: "right", fontSize: 13, fontWeight: 700, color: T.ink, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>
                     {money(s.amount)}<span style={{ color: T.ink3, fontWeight: 500 }}>{per(s.interval)}</span>

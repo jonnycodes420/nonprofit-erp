@@ -27,6 +27,7 @@ export default function IdleGuard() {
   // The org's limit, and the typing kept from an idle sign-out, once.
   useEffect(() => {
     restoreDrafts();
+    setTimeout(() => import("../lib/phoneAlerts").then(m => m.sayHere()).catch(() => {}), 4000);   // FIX-119: after the page's own reads
     apiFetch("/me/mfa").then(r => setMinutes(Number(r && r.idleMinutes) || 60)).catch(() => setMinutes(60));
   }, []);
 
@@ -52,7 +53,7 @@ export default function IdleGuard() {
         saveDrafts();
         const token = getToken();
         // Sign this session out on the server, then go to sign-in.
-        fetch(`${API}/auth/logout`, { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: "{}" })
+        fetch(`${API}/auth/logout`, { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) }, body: JSON.stringify({ idle: true }) })   // FIX-119: idle, so her phone's alerts stay
           .catch(() => {}).finally(() => handleAuthFailure("session_idle"));
       } else setWarn(idle >= limit - WARN_MS);
     }, 5000);
