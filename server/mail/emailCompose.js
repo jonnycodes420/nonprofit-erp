@@ -300,6 +300,8 @@ async function campaignFromTemplate(req, res, { run, uuid, actor }) {
     if (same && req.audit) { req.audit.entity("campaign", same.id, name); req.audit.action(`opened the draft already started from the template ${t.name}`); }
     if (same) return res.status(200).json({ ...same, reused: true, sentence: `${name} is already a draft from this template, so Steward opened it. Nothing has been sent.` });
   }
+  // FIX-125: a copy of a campaign goes to who the campaign went to, with her answer to "Does this email ask for money?".
+  const segment = req.body.segment && typeof req.body.segment === "object" && !Array.isArray(req.body.segment) ? req.body.segment : { mode: "all" };
   let body = "";
   try { body = await templatePreviewHtml(orgId, t, name); }
   catch (e) { console.error("[campaigns] template preview:", e.message); }
@@ -310,7 +312,7 @@ async function campaignFromTemplate(req, res, { run, uuid, actor }) {
                             recipient_count,open_count,created_by,created_by_name)
      VALUES (?,?,?,?,?,?,?,?::jsonb,?,'draft',?,0,0,?,?)`,
     [id, orgId, name, "appeal", t.subject || "", t.preheader || "", body,
-     JSON.stringify(toArray(t.blocks)), t.id, JSON.stringify({ mode: "all" }), who.id, who.name]);
+     JSON.stringify(toArray(t.blocks)), t.id, JSON.stringify(segment), who.id, who.name]);
   if (req.audit) { req.audit.entity("campaign", id, name); req.audit.action(`started a campaign from the template ${t.name}`); }
   const [row] = await query("SELECT * FROM campaigns WHERE id=?", [id]);
   return res.status(201).json({ ...row, sentence: `${name} is a draft, from the template ${t.name}. Nothing has been sent.` });

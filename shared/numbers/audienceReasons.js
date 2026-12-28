@@ -16,7 +16,8 @@
 //   · Each person is in exactly ONE place: can get it, or one reason. The
 //     reason is the send's own decision (routes/email.js donorMailDecision),
 //     which tries its rules in a fixed order (sample, deceased, bounced, do not
-//     contact, unsubscribed, the suppression list, then the campaign switch),
+//     contact, unsubscribed, the suppression list, do not ask for money when the
+//     email asks (FIX-125), then the campaign switch),
 //     so a person both unsubscribed and bounced is counted once, as bounced.
 //   · Two spellings of one reason are one bucket ("unsubscribe" from the
 //     suppression list is "unsubscribed").
@@ -32,7 +33,7 @@ const { isEveryone, hasEmail } = require("./everyone");
 
 // The order the reasons are listed in (the editor's order since EDITOR-1).
 const REASON_ORDER = ["no_email", "deceased", "do_not_contact", "unsubscribed", "bounced", "complained", "blocked_address",
-  "sample_donor", "donor_never", "skipped", "not_chosen", "type_off", "auto_email_off", "not_sendable", "same_address"];
+  "sample_donor", "donor_never", "skipped", "not_chosen", "type_off", "auto_email_off", "not_sendable", "same_address", "do_not_ask"];
 const SAME = { unsubscribe: "unsubscribed" };
 const canonical = r => SAME[r] || r || "not_sendable";
 

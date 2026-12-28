@@ -681,7 +681,27 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
           }
           continue;
         }
-        const seqDecision = await donorMailDecision("sequence", recipient.email, enr.org_id, { donorId: recipient.id });
+        // FIX-125: an email that asks for a gift skips someone marked do not ask for money: this one email, and the
+        // sequence carries on. A milestone or at-risk step is a draft a person reads and sends, so it isn't decided here.
+        const ASK = require("../shared/askRule");
+        const seqAsks = !["milestone", "at_risk"].includes(enr.seq_trigger) && await ASK.emailAsks({ subject: step.subject, body: step.body });
+        const seqDecision = await donorMailDecision("sequence", recipient.email, enr.org_id, { donorId: recipient.id, asks: seqAsks });
+        const moveOn = async () => {   // to the next email, or done: the one way past an email, sent or skipped
+          const nextStep = steps[enr.current_step + 1];
+          if (nextStep) {
+            await run(
+              `UPDATE sequence_enrollments SET current_step = current_step + 1, next_send_at = NOW() + make_interval(days => ?) WHERE id = ?`,
+              [parseInt(nextStep.delay_days, 10) || 0, enr.id]   // REDTEAM-2: the delay is a bound integer, not text
+            );
+          } else {
+            await run("UPDATE sequence_enrollments SET status='completed', completed_at=NOW(), current_step=current_step+1 WHERE id=?", [enr.id]);
+          }
+        };
+        if (seqDecision.reason === "do_not_ask") {
+          await ASK.noteSequenceSkip({ orgId: enr.org_id, donorId: enr.donor_id, enrollmentId: enr.id, stepOrder: step.step_order, name: enr.seq_name, subject: step.subject });
+          await moveOn();
+          continue;
+        }
         // SENDS-1: the org's email being Off is not this person's answer. The step becomes a draft below.
         const seqMaster = await SENDS_OFF.master(enr.org_id);
         if (!seqDecision.send && seqMaster.on) {
@@ -808,15 +828,7 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
             [intId, enr.org_id, enr.donor_id, `Sequence: ${enr.seq_name}: Step ${enr.current_step + 1}: ${step.subject}`, today]
           );
         }
-        const nextStep = steps[enr.current_step + 1];
-        if (nextStep) {
-          await run(
-            `UPDATE sequence_enrollments SET current_step = current_step + 1, next_send_at = NOW() + make_interval(days => ?) WHERE id = ?`,
-            [parseInt(nextStep.delay_days, 10) || 0, enr.id]   // REDTEAM-2: the delay is a bound integer, not text
-          );
-        } else {
-          await run("UPDATE sequence_enrollments SET status='completed', completed_at=NOW(), current_step=current_step+1 WHERE id=?", [enr.id]);
-        }
+        await moveOn();
       } catch (e) { console.error("[seq] enrollment", enr.id, e.message); }
     }
   } catch (e) { console.error("[seq] processSequences:", e.message); }
