@@ -37,9 +37,10 @@ const newPlanMemo = () => ({ keys: new Set(), asked: new Set(), settled: new Set
 //              it names, all in this one statement; "notFile" leaves out gifts a file brought in (a file
 //              import: its own rule for those is server/imports/knownGifts.js); "notStripe" leaves out gifts paid
 //              through Steward's own pages (the donation webhook: two of those are two payments)
+//   after      only gifts written since then (a timestamp): the asking before it was answered already (recentGifts.js)
 //   memo       what this run has already matched, so two equal payments are asked about two equal gifts
 // Of several, one no open question is about goes first, then the nearest date.
-async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = null, ours: oursToo = null, arrived = "any", memo = newPlanMemo(), days = CROSS_SOURCE_DAY_WINDOW } = {}) {
+async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = null, ours: oursToo = null, arrived = "any", after = null, memo = newPlanMemo(), days = CROSS_SOURCE_DAY_WINDOW } = {}) {
   const found = new Map();
   const at = rows.map((r, n) => ({ r, n })).filter(x => ISO.test(String(x.r.occurredAt || "")) && x.r.amountCents > 0);
   if (!at.length) return found;
@@ -64,10 +65,11 @@ async function findSameGifts(query, orgId, rows, { source = null, keyPrefix = nu
        JOIN gifts g ON g.org_id = ? AND g.donor_id = who.id AND ROUND(g.amount * 100) = r.cents AND LEFT(g.date, 10) BETWEEN r.lo AND r.hi
        LEFT JOIN giving_sources s ON s.id = g.giving_source_id AND s.org_id = g.org_id
       WHERE (?::text IS NULL OR g.giving_source_id IS DISTINCT FROM ?) AND g.refund_of IS NULL AND ${form ? `((${NOT_CREDIT("g")} AND ${through}) OR ${onDay})` : NOT_CREDIT("g")}
-        ${arrived === "notFile" ? "AND g.import_id IS NULL" : arrived === "notStripe" ? "AND g.stripe_payment_id IS NULL" : ""}`,
+        ${arrived === "notFile" ? "AND g.import_id IS NULL" : arrived === "notStripe" ? "AND g.stripe_payment_id IS NULL" : ""}
+        AND (?::timestamptz IS NULL OR g.created_at > ?::timestamptz)`,
     [at.map(x => x.n), at.map(x => x.r.donorId || ""), at.map(x => String(x.r.donorEmail || "").trim().toLowerCase()), at.map(x => String(x.r.donorName || "").trim().toLowerCase()),
      at.map(x => x.r.amountCents), at.map(x => addDays(x.r.occurredAt, -days)), at.map(x => addDays(x.r.occurredAt, days)), at.map(x => x.r.occurredAt),
-     ...(form ? [orgId] : []), orgId, orgId, orgId, source ? source.id : null, orgId, source ? source.id : null, source ? source.id : null]);
+     ...(form ? [orgId] : []), orgId, orgId, orgId, source ? source.id : null, orgId, source ? source.id : null, source ? source.id : null, after, after]);
   const ours = k => !!keyPrefix && String(k || "").startsWith(keyPrefix);
   const apart = (h, row) => Math.abs(Date.parse(h.date) - Date.parse(row.occurredAt));
   const byRow = new Map();

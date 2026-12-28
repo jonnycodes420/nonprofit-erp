@@ -221,6 +221,7 @@ const countMoneyParse = f => read(f).split("\n").filter(l => !isCommentLine(l) &
 const ERASED_NAME = require("./erased-name");   // ERASE-2
 const UNWIRED = require("./unwired-controls");   // GUARD-1
 const RAW_AMOUNT = require("./rawAmountInput");
+const GIFT_GATE = require("./giftGateRule");
 // ATLAS-15 item 1: a count Atlas states is the screen's own function (server/atlas/screenCount.js calls the route the
 // screen calls). A SQL COUNT( written in server/atlas/ is a second count of something a screen already counts, so the
 // lines that have one only go down.
@@ -470,6 +471,13 @@ const CHECKS = {
     what: "a module importing another product's module, or SQL in one product naming another product's table (node scripts/ci/products.js)",
     measure: files => PRODUCT_MAP ? PRODUCTS.counts(files, read, PRODUCT_MAP) : {},
     worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} crossing(s) (baseline ${base || 0}); read it through a Core function, or have its product write a signal. node scripts/ci/products.js --list ${key.split(" > ")[0]} lists them` : null,
+  },
+  // FIX-139: zero in the build that made it, so a hard rule.
+  "gift-gate": {
+    what: "a door that asks \"is this gift already here?\" outside the gate (a hard rule: scripts/ci/giftGateRule.js lists the previews)",
+    hard: true,
+    measure: files => Object.fromEntries(files.filter(GIFT_GATE.isDoor).map(f => [f, GIFT_GATE.outside(f, read(f)).length]).filter(([, n]) => n > 0)),
+    worse: (key, now) => `${key}: ${now} ask(s) outside the gate; ask and write inside server/connections/giftGate.js, or a second door writes the same gift in between. node scripts/ci/giftGateRule.js ${key} lists them`,
   },
   "schema-record": {
     what: "a database change that ran and was edited, one that takes something away, or an edit to the closed server/db/ddl/ (a hard rule: server/db/changes/README.md)",
