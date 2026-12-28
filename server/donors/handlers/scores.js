@@ -19,18 +19,38 @@
 const JQ = require("../../jobs/jobQueue");
 const OUTBOX = require("../../shared/outbox");
 const { query } = require("../../../db");
+const { withPinnedClient } = require("../../db/query");
 
 const DEBOUNCE_MS = () => Number(process.env.SCORE_DEBOUNCE_MS || 3000);
 const FULL_DEBOUNCE_MS = () => Number(process.env.SCORE_IMPORT_DEBOUNCE_MS || 20000);
 const FULL_MAX_WAIT_MS = () => Number(process.env.SCORE_FULL_MAX_WAIT_MS || 10 * 60 * 1000);
 const MAX_PEOPLE = 2000;   // more people than this in one wait is a full pass
 
-// A change rescores the people it touched, against the stored population. No
-// lock: it writes only their rows, by upsert.
+// A change rescores the people it touched, against the stored population.
+// FIX-145 · THE TWO KINDS TAKE TURNS. The full pass reads the whole org, works
+// the scores out, then writes them. Without a turn, this ran inside that and the
+// pass then wrote what it had read earlier over the newer score (or deleted a new
+// person's, or brought back a trashed one's). So both hold `donor_scores:<org>`
+// from their first read to their last write. Taken: this never waits for it (a
+// lane would sit idle); its people go back on the queue and are read fresh next
+// time. If they could not be queued, throw, so this job itself is tried again.
+// ONE CONNECTION: the lock and the work share it, and the queue is asked after it
+// is given back. Holding one for the lock while asking for another, as many of
+// these as the pool has connections waited for each other for good, and every
+// other background job with them (24 orgs, 6 lanes, 5 connections).
 async function recomputePeople(orgId, donorIds) {
   const [o] = await query("SELECT id, timezone FROM orgs WHERE id=?", [orgId]);
   if (!o) return null;
-  return require("../../insights/engagement").recomputePeopleScores(query, orgId, require("../../../shared/numbers/orgTime").orgToday(o), donorIds);
+  const today = require("../../../shared/numbers/orgTime").orgToday(o);
+  const key = `donor_scores:${orgId}`;
+  const r = await withPinnedClient(async () => {
+    const [turn] = await query("SELECT pg_try_advisory_lock(hashtext(?)) AS ok", [key]);
+    if (!turn.ok) return { skipped: true };
+    try { return await require("../../insights/engagement").recomputePeopleScores(query, orgId, today, donorIds); }
+    finally { await query("SELECT pg_advisory_unlock(hashtext(?))", [key]).catch(() => {}); }
+  });
+  if (r && r.skipped && !(await schedule(orgId, donorIds))) throw new Error("the org is being rescored, and these people could not be queued again");
+  return r;
 }
 
 JQ.handle("handler:scores", async (p) => {

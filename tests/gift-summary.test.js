@@ -8,6 +8,7 @@
 //   §plant   a refund whose writes skip the summary (the summary triggers off for that one request): this suite's
 //            recount and the truth check (tests/lib/surfacesAgree.js giftSummary) both go red, and the nightly check
 //            fixes the row and logs the person, the column and both values.
+//   §both    (FIX-147) a person's only gift deleted at the moment another is added still leaves them one row, a recount.
 //   §day     a row whose day has passed (a scheduled gift came due) is never read: the list's Lifetime and the counts
 //            ask the gifts until the row is rolled forward.
 //   §room    the kept Room to give ranks (roomCache.js) equal a fresh whole-org count after each kind of change, and a
@@ -155,6 +156,44 @@ const save = (tok, id, amount, date, extra = {}) => api("POST", `/donors/${id}/g
     const rows = await q(GS.DRIFT_SQL, [SAMPLE]);
     const { fix } = GS.diffsOf(rows);
     ok("sample data: every person's summary is a recount of their gifts", (sd.status === 200 || sd.status === 201) && rows.length > 0 && fix.length === 0, [sd.status, rows.length, fix.slice(0, 3)]);
+  }
+
+  // ── §both (FIX-147): a person's only gift deleted at the moment another is added ──
+  // Nothing waits on timing: an open session holds the person's summary row, both writers are seen waiting for it in the order
+  // asked for, and then it lets go. The second writer used to find the row the first had just deleted gone, and nobody made it again.
+  {
+    const { Client } = require("pg");
+    const open = async () => { const c = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false }); await c.connect(); return c; };
+    const waits = async c => { for (let i = 0; i < 200; i++) { if ((await q(`SELECT 1 FROM pg_stat_activity WHERE pid=$1 AND wait_event_type='Lock'`, [c.processID])).length) return true; await new Promise(r => setTimeout(r, 50)); } return false; };
+    const put = (run, id, who, amt) => run(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'cash','system:test','Test')`, [id, ORG, who, amt, day(-7)]);
+    for (const [who, label, deleteFirst] of [["d_s6gs_b1", "the delete first", true], ["d_s6gs_b2", "the add first", false]]) {
+      await person(who, `Both At Once ${label}`);
+      await put(q, `${who}_old`, who, 25);
+      const holder = await open(), one = await open(), two = await open();
+      let seen = [];
+      try {
+        await holder.query("BEGIN");
+        await holder.query(`SELECT 1 FROM donor_gift_summary WHERE org_id=$1 AND donor_id=$2 FOR UPDATE`, [ORG, who]);
+        const del = c => c.query(`DELETE FROM gifts WHERE id=$1`, [`${who}_old`]), add = c => put(c.query.bind(c), `${who}_new`, who, 60);
+        const first = (deleteFirst ? del : add)(one); seen.push(await waits(one));
+        const second = (deleteFirst ? add : del)(two); seen.push(await waits(two));
+        await holder.query("COMMIT");
+        await Promise.all([first, second]);
+      } finally { await Promise.all([holder.end(), one.end(), two.end()]); }
+      const rows = await q(`SELECT money::text, gift_count FROM donor_gift_summary WHERE org_id=$1 AND donor_id=$2`, [ORG, who]);
+      ok(`§both ${label}: both were waiting, and the person has one row, of the $60 gift`, seen.join() === "true,true" && rows.length === 1 && Number(rows[0].money) === 60 && rows[0].gift_count === 1, { seen, rows });
+      await agrees(`§both ${label}`, [who]);
+    }
+    // locking a row that is already there does not write it: one gift, one write
+    const c = await open();
+    try {
+      await c.query("BEGIN");
+      const n = async () => (await c.query(`SELECT n_tup_ins::int AS i, n_tup_upd::int AS u, n_tup_del::int AS d FROM pg_stat_xact_user_tables WHERE relname='donor_gift_summary'`)).rows[0];
+      const a = await n(); await put(c.query.bind(c), "g_s6gs_once", "d_s6gs_b2", 5); const b = await n();
+      await c.query("COMMIT");
+      ok("§both one gift to somebody with a row writes that row once", b.i - a.i === 0 && b.u - a.u === 1 && b.d - a.d === 0, [a, b]);
+    } finally { await c.end(); }
+    await agrees("§both one more gift", ["d_s6gs_b2"]);
   }
 
   // ── §day: a row out of its day is never read ──
