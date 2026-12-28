@@ -40,14 +40,15 @@ async function noteSequenceSkip({ orgId, donorId, enrollmentId, stepOrder, name,
 const ALWAYS_ASKS = new Set(["reconnect", "recurring_proposal"]);
 // reason -> [the sentence for one person, the line in a "won't go" list]. `who` is the name, or "Someone at <name>'s
 // email address" when the mark is a housemate's: a mark covers the address, and is never pinned on the wrong person.
-const CALL = " You can still call them.";
+const CALL = " You can still call them.", CAN_CALL = new Set(["do_not_ask", "unsubscribed", "unsubscribe"]);   // never of somebody marked do not call
 const REFUSED = {
-  do_not_ask: [who => `${who} is marked do not ask for money, so Steward didn't send this.${CALL}`, "Marked do not ask for money.", "do_not_solicit"],
+  do_not_ask: [who => `${who} is marked do not ask for money, so Steward didn't send this.`, "Marked do not ask for money.", "do_not_solicit"],
   do_not_contact: [who => `${who} is marked do not contact, so Steward didn't send this.`, "Marked do not contact.", "do_not_contact"],
-  unsubscribed: [who => `${who} unsubscribed from email, so Steward didn't send this.${CALL}`, "Unsubscribed from email.", "do_not_email"],
+  unsubscribed: [who => `${who} unsubscribed from email, so Steward didn't send this.`, "Unsubscribed from email.", "do_not_email"],
   deceased: [who => `${who} is marked deceased, so Steward didn't send this.`, "Marked deceased."],
 };
 REFUSED.unsubscribe = REFUSED.unsubscribed;
+const callOf = (reason, p) => (CAN_CALL.has(reason) && !p.do_not_call && !p.do_not_contact ? CALL : "");
 // Map(person id -> { reason, sentence, why }) for the people this ask can't go to. `people` are { id, name, email }.
 // Asked of the person, not the organization (`personOnly`): email being off is the send's own answer, as before.
 async function askRefusals(query, orgId, kind, people) {
@@ -56,19 +57,25 @@ async function askRefusals(query, orgId, kind, people) {
   const said = await require("../boot/share").ctx.donorMailDecisions(kind, withEmail, orgId, { personOnly: true, asks: true });
   const no = withEmail.filter(p => !said.get(p.id).send);
   if (!no.length) return out;
-  const marks = new Map((await query(`SELECT id, do_not_solicit, do_not_contact, do_not_email FROM donors WHERE org_id = ? AND id = ANY(?)`, [orgId, no.map(p => p.id)])).map(r => [r.id, r]));
+  const marks = new Map((await query(`SELECT id, do_not_solicit, do_not_contact, do_not_email, do_not_call FROM donors WHERE org_id = ? AND id = ANY(?)`, [orgId, no.map(p => p.id)])).map(r => [r.id, r]));
   // Whose mark it is, only when a mark (not the stopped-address list) is what refused.
   const housemate = async (p, col) => col && !(marks.get(p.id) || {})[col] && (await query(
     `SELECT 1 FROM donors WHERE org_id = ? AND LOWER(email) = LOWER(?) AND id <> ? AND ${col} AND deleted_at IS NULL LIMIT 1`, [orgId, p.email, p.id])).length > 0;
   for (const p of no) {
-    const reason = said.get(p.id).reason, r = REFUSED[reason], name = p.name || p.email;
+    const reason = said.get(p.id).reason, r = REFUSED[reason], name = p.name || p.email, own = marks.get(p.id) || {};
     if (!r) { const { why } = require("../core/whyNotSent").whyNotSent({ reason }); out.set(p.id, { reason, sentence: `Steward didn't send this to ${name}. ${why}`, why }); continue; }
     const other = await housemate(p, r[2]);
-    out.set(p.id, { reason, sentence: r[0](other ? `Someone at ${name}'s email address` : name), why: other ? `Someone at this address: ${r[1][0].toLowerCase()}${r[1].slice(1)}` : r[1] });
+    out.set(p.id, { reason, sentence: r[0](other ? `Someone at ${name}'s email address` : name) + callOf(reason, own), why: other ? `Someone at this address: ${r[1][0].toLowerCase()}${r[1].slice(1)}` : r[1] });
   }
   return out;
 }
 const askRefusal = async (query, orgId, kind, person) => (await askRefusals(query, orgId, kind, [person])).get(person.id) || null;
+
+// The person's own marks, read off their record: for an email that waited, when the address it went to may no longer be theirs.
+const ownRefusal = p => {
+  const reason = p.deceased ? "deceased" : p.do_not_contact ? "do_not_contact" : p.do_not_email ? "unsubscribed" : p.do_not_solicit ? "do_not_ask" : null;
+  return reason && { reason, sentence: REFUSED[reason][0](p.name || "This person") + callOf(reason, p), why: REFUSED[reason][1] };
+};
 
 // Does this change to a recurring gift ask for more? A new gift does, and so does one that takes more in a year than today.
 // `plan` is the gift as it is ({ cents, interval, status }), null for a new one. When Steward isn't sure, it is an ask.
@@ -80,4 +87,4 @@ function proposalAsks({ kind, cents = null, interval = null, plan = null }) {
   return inAYear(kind === "amount" ? cents : plan.cents, kind === "frequency" ? interval : plan.interval) > inAYear(plan.cents, plan.interval);
 }
 
-module.exports = { campaignAsks, emailAsks, skipsFor, noteSequenceSkip, ALWAYS_ASKS, askRefusals, askRefusal, proposalAsks };
+module.exports = { campaignAsks, emailAsks, skipsFor, noteSequenceSkip, ALWAYS_ASKS, askRefusals, askRefusal, ownRefusal, proposalAsks };

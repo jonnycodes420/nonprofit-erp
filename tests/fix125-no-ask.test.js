@@ -413,6 +413,52 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   ok("§9 one that waited is decided again when somebody lets it go", MAIL.length === f9 && freed.length >= 2 && freed.every(x => x[1] === "do_not_ask"), freed);
   await q(`UPDATE donors SET do_not_solicit=false WHERE id=$1`, [D("otis")]);
 
+  // Review of PR 981: a proposal that waited is decided by who the person is now, not by the address it was written to
+  const letGo = async id => { const f = MAIL.length, r = await api("POST", `/going-out/held/${id}/send`, tok, { confirm: true }); await settleMail(); return { went: MAIL.length - f, status: r.status, error: (r.body || {}).error, sentence: (r.body || {}).sentence }; };
+  const heldOf = async k => ((await q(`SELECT id FROM mail_blocked WHERE org_id=$1 AND donor_id=$2 AND sent_at IS NULL ORDER BY created_at DESC LIMIT 1`, [ORG, D(k)]))[0] || {}).id;
+  const W9 = { w1: "Tess Rowe", w2: "Mia Holt", w3: "Ada Crane", w4: "Lou Marsh", w5: "Ned Frost", w6: "Eli Snow", w7: "Kit Lowe", w8: "Gus Reed", w9: "Roy Pike", wa: "Ivy Lunt" };
+  await q(`UPDATE org_mail_types SET is_on=false WHERE org_id=$1`, [ORG]);
+  for (const [k, name] of Object.entries(W9)) {
+    await person(k, name);
+    await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status) VALUES ($1,$2,$3,$4,25,'month','active')`, [`rs_${k}_${run}`, ORG, D(k), `sub_${k}_${run}`]);
+    await propose(k, k === "w7" ? { kind: "amount", amountCents: 1000 } : START);
+  }
+  await settleMail();
+  const held9 = {}; for (const k of Object.keys(W9)) held9[k] = await heldOf(k);
+  ok("§9 with the switch off, all ten proposals wait", Object.values(held9).every(Boolean), held9);
+  await q(`UPDATE donors SET do_not_solicit=true, deleted_at=NOW() WHERE id=$1`, [D("w1")]);
+  await person("w2keep", "Mia Holt-Reyes", { marked: true });
+  const joined = await api("POST", "/data-health/merge", tok, { keptId: D("w2keep"), mergedId: D("w2") });
+  await q(`UPDATE donors SET email=$2, do_not_solicit=true WHERE id=$1`, [D("w3"), mail("w3.new")]);
+  await q(`UPDATE donors SET email=$2 WHERE id=$1`, [D("w9"), mail("w9.new")]);
+  await q(`INSERT INTO email_suppressions (id,org_id,email,reason,source) VALUES ($1,$2,$3,'unsubscribed','test')`, [`es_w9_${run}`, ORG, mail("w9.new")]);
+  await q(`UPDATE donors SET email=NULL, do_not_solicit=true WHERE id=$1`, [D("wa")]);
+  const gone = { trash: await letGo(held9.w1), merged: await letGo(held9.w2), moved: await letGo(held9.w3), stopped: await letGo(held9.w9), cleared: await letGo(held9.wa) };
+  ok("§9 a waiting proposal doesn't go to somebody in the Trash", gone.trash.went === 0 && gone.trash.status === 409 && gone.trash.error === "in_trash", gone.trash);
+  ok("§9 nor to somebody merged into a person marked do not ask", joined.status === 201 && gone.merged.went === 0 && gone.merged.error === "do_not_ask" && /^Mia Holt-Reyes is marked/.test(gone.merged.sentence || ""), { joined: joined.status, ...gone.merged });
+  ok("§9 nor to somebody marked after a change of address", gone.moved.went === 0 && gone.moved.error === "do_not_ask", gone.moved);
+  ok("§9 nor to somebody whose new address unsubscribed", gone.stopped.went === 0 && gone.stopped.status === 409, gone.stopped);
+  ok("§9 nor to somebody marked whose address was taken off", gone.cleared.went === 0 && gone.cleared.error === "do_not_ask", gone.cleared);
+  await q(`UPDATE mail_blocked SET donor_id=NULL, payload=jsonb_set(payload::jsonb, '{to}', to_jsonb($2::text)) WHERE id=$1`, [held9.w8, mail("nobody9")]);
+  const nobody = await letGo(held9.w8);
+  ok("§9 nor when Steward can't find who it was for", nobody.went === 0 && nobody.status === 409, nobody);
+
+  // held before FIX-159 shipped: the same email, kept under the pause's name
+  await q(`UPDATE mail_blocked SET kind='recurring_change', what='Recurring gift notice' WHERE id = ANY($1)`, [[held9.w5, held9.w6, held9.w7]]);
+  await q(`UPDATE donors SET do_not_solicit=true, do_not_contact=true WHERE id = ANY($1)`, [[D("w5"), D("w6"), D("w7")]]);
+  await q(`DELETE FROM recurring_proposals WHERE donor_id=$1`, [D("w6")]);
+  const old5 = await letGo(held9.w5), old6 = await letGo(held9.w6), old7 = await letGo(held9.w7);
+  ok("§9 a proposal held before this rule existed is checked too", old5.went === 0 && old5.status === 409 && /marked do not/.test(old5.sentence || ""), old5);
+  ok("§9 and one Steward can't look up counts as an ask", old6.went === 0 && old6.status === 409, old6);
+  ok("§9 one that lowers their gift still goes", old7.went === 1 && old7.status === 200, old7);
+  const free9 = await letGo(held9.w4);
+  ok("§9 and so does a proposal to somebody with no mark", free9.went === 1 && free9.status === 200, free9);
+  await q(`UPDATE org_mail_types SET is_on=true WHERE org_id=$1`, [ORG]);
+  const canCall = (await propose("w3", START)).body.message;
+  await q(`UPDATE donors SET do_not_call=true WHERE id=$1`, [D("w3")]);
+  const noCall = (await propose("w3", START)).body.message;
+  ok("§9 \"You can still call them\" is never said of somebody marked do not call", /You can still call them\.$/.test(canCall || "") && /so Steward didn't send this\.$/.test(noCall || ""), { canCall, noCall });
+
   // what is about their own gift still reaches everybody
   f9 = MAIL.length; const paused = {}; for (const k of keys) paused[k] = (await api("POST", `/recurring/subs/rs_${k}_${run}/pause`, tok, {})).status;
   await settleMail();
