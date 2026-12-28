@@ -34,7 +34,6 @@ import { makeT, capitalize } from "../../../shared/vocabulary";   // HONEST-12 i
 // profile button, and modal render below, and add `VoiceMemoModal` back to
 // the import above).
 import { DonorMap } from "./DonorMap";
-import { DataHealth } from "./DataHealth";
 import { PinnedTabs } from "./donors/PinnedTabs";   // DATA-1 item 5: pinned views and quick chips
 import { DriftList } from "./DriftList";   // HOME-4: Drift opens here from Home's chip
 import { AssignModal, DirectoryView, ReEngageView, TeamView } from "./DonorDirectory";
@@ -77,6 +76,7 @@ function SpreadsheetImport(props) { return <Suspense fallback={null}><Spreadshee
 // link has it preloaded by app.html (scripts/prerender.mjs PAGE_CHUNKS). Until
 // it is in, the profile says what it says while a record loads.
 const ErasedProfileCode = lazy(() => retryImport(() => import("./profile/ErasedProfile")).then(m => ({ default: m.ErasedProfile })));   // SAFE-7: its own small chunk
+const DataHealth = lazy(() => retryImport(() => import("./DataHealth")).then(m => ({ default: m.DataHealth })));   // main-fix: its own view, loaded when she opens it
 const DeletePersonConfirm = lazy(() => retryImport(() => import("./profile/DeletePersonConfirm")).then(m => ({ default: m.DeletePersonConfirm })));   // FIX-93: loaded when she presses Delete
 const CallList = lazy(() => retryImport(() => import("./CallList")));   // FIX-89 item 1
 const DonorProfileCode = lazy(() => retryImport(() => import("./DonorProfile")).then(m => ({ default: m.DonorProfile })));
@@ -1041,7 +1041,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       {view==="reengage"&&orgPeople&&<>{peopleCount&&<PopulationCount id="reengage" count={lapsedCount} testId="reengage-population" style={{margin:"4px 0 10px"}}/>}<FilteredChip count={reFilterN} onClear={clearDirFilters}/><ReengageChange hidden={reFilterN>0} onSelectDonor={selectDonor}/>{reWaiting?<div style={{fontSize:13,color:T.ink3,padding:"8px 0"}}>Applying the list's filters…</div>:<ReEngageView donors={filtered} unfiltered={reFilterN>0?orgPeople:null} onClearFilters={clearDirFilters} org={data.org} onLogTouchpoint={d=>setLogTarget(d)} onSelectDonor={selectDonor}/>}</>}
       {view==="map"&&mapOn&&orgPeople&&!reWaiting&&<DonorMap donors={filtered} userId={userId} onSelectDonor={selectDonor} apiFetch={apiFetch}/>}
       {view==="drift"&&<DriftList onSelectDonor={selectDonor} onBack={()=>setView("directory")}/>}
-      {view==="health"&&<DataHealth isReadOnly={isReadOnly} onOpenDonor={id=>openIfOnFile(id,()=>reloadDonors&&reloadDonors())}/>}
+      {view==="health"&&<Suspense fallback={<Spin/>}><DataHealth isReadOnly={isReadOnly} onOpenDonor={id=>openIfOnFile(id,()=>reloadDonors&&reloadDonors())}/></Suspense>}
       </>)}
     </SheetDropTarget>
   );
