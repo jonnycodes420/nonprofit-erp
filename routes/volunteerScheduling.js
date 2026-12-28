@@ -2270,7 +2270,7 @@ app.post("/volunteer-with/:orgSlug/apply", donateLimiter, express.urlencoded({ e
 }));
 
 // ── PENDING APPLICATIONS ─────────────────────────────────────────────────
-function shapeApp(a, matches) {
+function shapeApp(a, matches, coordinator) {
   const parse = v => { try { return typeof v === "string" ? JSON.parse(v) : (v || []); } catch { return []; } };
   return { id: a.id, name: a.name, email: a.email, phone: a.phone || null, status: a.status,
     answers: parse(a.answers).map(x => ({ ...x, answer: x.type === "file" && x.answer ? { fileName: x.answer.fileName } : x.answer })),
@@ -2278,7 +2278,7 @@ function shapeApp(a, matches) {
     personId: a.person_id || null, matchedExisting: a.matched_existing,
     // VOL-3 item 3: approved, and the person it made or matched is gone (erased, deleted or purged).
     personGone: !!a.person_gone,
-    onFile: (matches || []).map(m => ({ id: m.id, name: m.name, gives: Number(m.total_giving || 0) > 0 })) };
+    onFile: (matches || []).map(m => ({ id: m.id, name: m.name, ...(coordinator ? {} : { gives: Number(m.total_giving || 0) > 0 }) })) };   // FIX-172
 }
 async function onFileByEmail(orgId, email) {
   // "Gives" is read from the gifts themselves, not the stored total.
@@ -2310,7 +2310,7 @@ app.get("/volunteer-hub/applications", requireAuth, wrap(async (req, res) => {
   const rows = await query(`SELECT a.*, ${APP_PERSON_GONE("a")} AS person_gone FROM volunteer_applications a
                              WHERE a.org_id=? AND ${status === "pending" ? AV.WAITING("a") : "a.status=?"} AND COALESCE(a.via,'page')='page' ORDER BY a.submitted_at DESC LIMIT 300`, status === "pending" ? [orgId] : [orgId, status]);
   const out = [];
-  for (const a of rows) out.push(shapeApp(a, a.status === "pending" ? await onFileByEmail(orgId, a.email) : []));
+  for (const a of rows) out.push(shapeApp(a, a.status === "pending" ? await onFileByEmail(orgId, a.email) : [], req.user.role === "volunteer_coordinator"));
   const already = status === "pending" ? await query(`SELECT a.id, a.name, a.submitted_at, v.id AS person_id, v.name AS person_name
       FROM volunteer_applications a JOIN donors v ON v.id = ${AV.VOLUNTEER_OF("a")} AND v.org_id = a.org_id
      WHERE a.org_id=? AND (a.status='pending' OR (a.decided_by=? AND a.decided_at > NOW() - INTERVAL '${AV.RECENT_DAYS} days')) AND COALESCE(a.via,'page')='page' ORDER BY a.submitted_at DESC LIMIT 100`, [orgId, AV.ACTOR.id]) : [];   // FRESH-3: one closed as it arrived is listed too
@@ -2378,7 +2378,7 @@ app.post("/volunteer-hub/applications/:id/approve", requireAuth, checkWriteAcces
                              FROM donors d WHERE d.id=?`, [out.personId]);
   res.json({ ok: true, personId: out.personId, matchedExisting: out.matched,
     message: out.matched
-      ? `Approved onto ${p.name}'s record, which was already on file${Number(p.total_giving) > 0 ? " as somebody who gives" : ""}. One person, one record.`
+      ? `Approved onto ${p.name}'s record, which was already on file${Number(p.total_giving) > 0 && req.user.role !== "volunteer_coordinator" ? " as somebody who gives" : ""}. One person, one record.`
       : `Approved. ${p.name} is on the roster as a new volunteer.` });
 }));
 
