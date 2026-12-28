@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const PLEDGE_PAYMENT_WORDS = /^\s*pledge\s+(payment|installment)s?\s*$/i;   // TYPES-1
 const express = require("express");
+const { storedGiftType } = require("../money/giftTypeStored");   // FIX-130: a check in a file is not typed cash
 const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 
@@ -745,15 +746,16 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
     }
     // TYPES-1: this door writes no pledge_id, so a "Pledge Payment" here is money whose pledge is linked afterwards
     // (import-semantics); stored as cash until then, never a payment pointing at nothing (server/db/ddl/types1.js)
-    const storedType = PLEDGE_PAYMENT_WORDS.test(String(g.type || "").replace(/[_-]+/g, " ")) ? "cash" : (g.type || "cash");
-    giftsToInsert.push({ donorId, amount:amt, date, type:storedType, campaign:g.campaign||"", notes:g.notes||"", externalId, rowKey,
+    const storedType = PLEDGE_PAYMENT_WORDS.test(String(g.type || "").replace(/[_-]+/g, " ")) ? "cash" : g.type;
+    const paymentMethod = valueAs("paymentMethod", String(g.paymentMethod || "").trim().slice(0, 60)) || null;   // the method as it is stored: her saved answer for the file's own spelling, which the type follows too (FIX-130)
+    giftsToInsert.push({ donorId, amount:amt, date, type: storedGiftType(storedType, paymentMethod), campaign:g.campaign||"", notes:g.notes||"", externalId, rowKey,
       // BUILD-88a A.7 — the fund the gift is restricted to and the method the
       // money arrived by. Both columns were detected by the mapper and then
       // hardcoded to NULL here, which is why every imported gift in every org
       // has no fund and no payment method, and why a column with a standard
       // home read as "→ new custom field" on the receipt.
       fund: valueAs("fund", String(g.fund || "").trim().slice(0, 120)) || null,
-      paymentMethod: valueAs("paymentMethod", String(g.paymentMethod || "").trim().slice(0, 60)) || null,
+      paymentMethod,
       // BUILD-98 Part 1 — the row's soft credit, tribute and matching employer,
       // as NAMES; written after the transaction commits (importGiftExtras).
       credit: (g.softCredit || g.tribute || g.matchEmployer)

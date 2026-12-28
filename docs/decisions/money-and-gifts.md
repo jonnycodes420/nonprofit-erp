@@ -594,3 +594,14 @@ Optional "Add $X to help cover card-processing costs" checkbox on the public don
   read and write names the signed-in person's org.
 - **A gift goes on one deposit, and Undo is on the deposit (FIX-86).** `server/core/deposits.js` is the one place that
   puts a gift on or takes it off. A deposit's total is its gifts', to the cent, and a $0.00 deposit is refused.
+
+## FIX-130 · What a gift says about itself (2026-12-28)
+
+- **For a way of paying, the method decides the type.** One rule, `storedGiftType` (`server/money/giftTypeStored.js`, the words in
+  `shared/giftMethods.js giftTypeFor`), at every door that saves or edits a gift: `recordGift`, `recordGifts`, the edit, both file
+  imports, the sample gifts, the gift form and the repair. Stock, in-kind, matching, pledge payment, refund, auction, one-time and
+  any word Steward doesn't know are kept. A new door that writes `gifts.type` asks it.
+- **Whether a gift paid an installment is the pledge's to say** (`PAID_AN_INSTALLMENT`, `server/core/incomeKinds.js`), never
+  `type = 'pledge payment'`: a check or a card paying one keeps its own type.
+- **A screen says "To thank" only when the one rule says so (`thankBacklog.js WAITING`), never because a read failed.** A read
+  that fails says nothing and is logged.

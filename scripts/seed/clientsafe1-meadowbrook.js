@@ -48,7 +48,7 @@ async function seedClientSafe1(q, { teardownOrg, TZ = "America/New_York", TODAY 
              VALUES ($1,$2,$3,$4,'active',$5,$6,$7,$7,$8,$9)`,
       [id, MEADOWBROOK, name, email, client, dollars, dollars ? today : null, ...sys]);
     if (dollars) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name)
-                          VALUES ($1,$2,$3,$4,$5,'cash','Check',$6,$7)`, ["g_" + id.slice(2), MEADOWBROOK, id, dollars, today, ...sys]);
+                          VALUES ($1,$2,$3,$4,$5,'check','Check',$6,$7)`, ["g_" + id.slice(2), MEADOWBROOK, id, dollars, today, ...sys]);
   }
   // Two emails from donors, each logged with its health sentence replaced.
   const mails = [
