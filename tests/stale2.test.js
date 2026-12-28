@@ -906,6 +906,36 @@ const attId = async (eventId, donorId) => ((await q(`SELECT id FROM event_attend
     ok("§11 …and tab B, reloaded, is in the org it switched to", bOrg === ORG + "_two" && !/\/login/.test(tabB.url()), { bOrg, url: tabB.url() });
     await ctx11.close();
   }
+  // §11b · FIX-118's CI run: the server signs the old session out BEFORE tab B has its answer. A read tab A sent in that
+  // gap got a 401 while the browser still held the old token, and tab A went to /login. The gap here is held open for 700 ms.
+  {
+    const lgG = await api("POST", "/auth/login", null, { email: EMAIL, password: PASSWORD });
+    const ctxG = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+    await ctxG.addInitScript(([tk, u, o]) => {
+      localStorage.setItem("steward_test_hooks", "1");
+      if (!localStorage.getItem("npe_token")) { localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); }
+    }, [lgG.body.token, JSON.stringify(lgG.body.user), JSON.stringify(lgG.body.org)]);
+    const a = await ctxG.newPage();
+    const refused = [], toLogin = [];
+    a.on("framenavigated", f => { if (f === a.mainFrame() && /\/login/.test(f.url())) toLogin.push(f.url()); });
+    a.on("response", r => { if (r.status() === 401) refused.push(r.url().replace(/^https?:\/\/[^/]+/, "")); });
+    await a.goto(`${APP}/donors/${P("ada")}`, { waitUntil: "networkidle", timeout: 60000 });
+    const b = await ctxG.newPage();
+    await b.goto(`${APP}/app/donors`, { waitUntil: "networkidle", timeout: 60000 });
+    const base = process.env.BASE || "http://localhost:5601";
+    const answer = await b.evaluate(async ([api, org]) => {
+      const r = await fetch(api + "/auth/switch-org", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + localStorage.getItem("npe_token") }, body: JSON.stringify({ orgId: org }) });
+      return r.json();
+    }, [base, ORG + "_two"]);
+    await a.evaluate(u => window.__stewardWrote(u, "PUT", null), `/donors/${P("ada")}`).catch(() => {});   // tab A re-reads now, in the gap
+    await b.waitForTimeout(700);
+    await b.evaluate(x => { localStorage.setItem("npe_token", x.token); localStorage.setItem("npe_user", JSON.stringify(x.user)); localStorage.setItem("npe_org", JSON.stringify(x.org)); }, answer);
+    const said = await a.locator('[data-testid="org-changed-banner"]').innerText({ timeout: WAIT }).catch(() => "(no banner)");
+    await a.waitForTimeout(2500);   // past the wait, so a late sign-out would show
+    ok("§11b a read tab A sent while tab B was still switching is asked again with the new session: the banner, and nobody signed out",
+      refused.length > 0 && toLogin.length === 0 && /Stale Two Plover Trust in another tab/.test(said), { refused: refused.slice(0, 5), toLogin, said });
+    await ctxG.close();
+  }
 
   // ── §12 · FIX-66 item 6: A DELETE IN ONE TAB EMPTIES EVERY LIST IN THE OTHER, NO RELOAD ─────────
   // Jarvis (17-18 Dec): "a deleted donor still appeared in tabs and portfolios until reload", "a saved report stayed in
