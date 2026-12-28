@@ -88,7 +88,9 @@ function mount(app, d) {
     const failed = why => { console.error(`[close-page] ${row.id}: ${why}`); return res.status(503).json({ error: "checkout_unavailable", message: "The card page couldn't be opened just now. Nothing was charged. Try again in a minute, or tell your Steward contact." }); };
     if (!billingStripe || !t.fromRow) return failed(billingStripe ? "the link has no price of its own" : "no billing key");
     if (row.target_org_id) {
-      if (ORG.subscribed(await ORG.orgById(query, row.target_org_id))) return res.status(409).json({ error: "already_subscribed", message: `${row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
+      const held = await ORG.subscriptionNow(billingStripe, await ORG.orgById(query, row.target_org_id));   // FIX-175
+      if (held.state === "unread") return failed("Stripe couldn't say whether the organization's subscription is running");
+      if (held.state === "running") return res.status(409).json({ error: "already_subscribed", message: `${row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
     }
     try {
       if (row.stripe_session_id) {

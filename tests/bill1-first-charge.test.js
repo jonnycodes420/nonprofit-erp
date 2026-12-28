@@ -11,6 +11,11 @@
 //   §4 the day itself: paid once, one receipt (only when receipts are on), then next year's charge; and a failed card
 //   §5 HubSpot follows on the stages it has: signed → Closed Won; expired → stays, with a note; no match → said, not guessed
 //   §6 the prod dry run: exits 0 when they agree and 1 when they don't, and prints no name
+//   §7 FIX-175: picking a plan in /admin never marks an ended subscription as running
+//   §8 FIX-175: an organization whose subscription ended can be sold to again, and one that is running never twice
+//   §9 FIX-175: news about an old subscription, or late news, doesn't change the one she has now
+//   §10 FIX-175: a billing event Steward couldn't save is asked for again, and is saved once
+//   §11 FIX-175: a demo Stripe can't charge is off the list; one it can charge is on it, red
 //
 // THE PLANTED DEFECTS (server env BILL1_PLANT, TEST_MODE=1), each seen red:
 //   utcday     → §1 (the trial ends at midnight UTC, the evening of Dec 31 in New York)
@@ -31,7 +36,8 @@ const SECRET = process.env.STRIPE_BILLING_WEBHOOK_SECRET || "whsec_localtest";
 const HS_PORT = Number(process.env.HUBSPOT_MOCK_PORT || 5618);
 const DAY = 86400000, ZONE = "America/New_York", PASS = "loadtest1234";
 const HQ = "org_bill1_hq", YEAR = "org_bill1_year", FRESH = "org_bill1_fresh", BAND = "org_bill1_band", NOCARD = "org_bill1_nocard";
-const ORGS = [HQ, YEAR, FRESH, BAND, NOCARD];
+const ENDED = "org_bill1_ended", GONE = "org_bill1_gone", RUNS = "org_bill1_runs", LATE = "org_bill1_late", NEWS = "org_bill1_news", RETRY = "org_bill1_retry", DEMO = "org_bill1_demo";   // FIX-175
+const ORGS = [HQ, YEAR, FRESH, BAND, NOCARD, ENDED, GONE, RUNS, LATE, NEWS, RETRY, DEMO];
 const SUPER = "bill1-super@example.org", STAFF = "bill1-staff@example.org", SIGNER = "bill1-signer@example.org";
 const unix = v => Math.floor(new Date(v).getTime() / 1000);
 const long = at => new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: ZONE });
@@ -47,6 +53,7 @@ const nest = form => { const o = {}; for (const [k, v] of form) { const ks = k.r
 const list = o => Object.values(o || {});
 let n = 0;
 const asked = [];
+let down = false;   // FIX-175: Stripe answers no question about a subscription
 function billing() {
   return http.createServer((req, res) => {
     let b = ""; req.on("data", c => b += c);
@@ -66,7 +73,8 @@ function billing() {
       if ((m = p.match(/^\/v1\/checkout\/sessions\/([^/]+)\/expire$/))) { const s = sessions.get(m[1]); if (!s) return missing(); s.status = "expired"; s.url = null; return send(s); }
       if ((m = p.match(/^\/v1\/checkout\/sessions\/([^/]+)$/))) return sessions.has(m[1]) ? send(sessions.get(m[1])) : missing();
       if ((m = p.match(/^\/v1\/prices\/([^/]+)$/))) return prices.has(m[1]) ? send(prices.get(m[1])) : missing();
-      if (p === "/v1/subscriptions") return send({ object: "list", has_more: false, data: [...subs.values()].filter(s => s.status !== "canceled") });
+      if (down && /^\/v1\/subscriptions/.test(p)) return send({ error: { type: "api_error", message: "Stripe is down" } }, 500);
+      if (p === "/v1/subscriptions") return send({ object: "list", has_more: false, data: [...subs.values()].filter(s => s.status !== "canceled" && (!u.searchParams.get("customer") || (s.customer.id || s.customer) === u.searchParams.get("customer"))) });
       if ((m = p.match(/^\/v1\/subscriptions\/([^/]+)$/))) return subs.has(m[1]) ? send(subs.get(m[1])) : missing();
       if (p === "/v1/invoiceitems") { items.set(f.subscription, (items.get(f.subscription) || 0) + Number(f.amount || 0)); return send({ id: `ii_bill1_${++n}`, object: "invoiceitem" }); }
       if (p === "/v1/invoices/create_preview") { const s = subs.get(f.subscription); if (!s) return missing(); return send({ object: "invoice", amount_due: s.items.data[0].price.unit_amount + (items.get(s.id) || 0) }); }
@@ -91,8 +99,8 @@ async function complete(sessionId, subId) {
   Object.assign(s, { status: "complete", customer, subscription: subId, customer_details: { email: a.customer_email || SIGNER } });
   return fire(`evt_bill1_done_${subId}`, "checkout.session.completed", { ...s, asked: undefined });
 }
-async function fire(id, type, object) {
-  const payload = JSON.stringify({ id, type, created: unix(testNow()), data: { object } });
+async function fire(id, type, object, at = testNow()) {
+  const payload = JSON.stringify({ id, type, created: unix(at), data: { object } });
   const r = await fetch(BASE + "/billing/webhook", { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": stripeLib.webhooks.generateTestHeaderString({ payload, secret: SECRET }) }, body: payload });
   return r.status;
 }
@@ -296,6 +304,171 @@ const script = () => new Promise(r => execFile("node", ["scripts/ops/bill1-next-
   const bad = await script();
   ok("it exits 0 when every row agrees and 1 when one doesn't", good.code === 0 && bad.code === 1, { good: good.out.slice(-600), code: [good.code, bad.code] });
   ok("it prints org ids, amounts and days, and no name and no card number", good.out.includes(YEAR) && good.out.includes("$1,490") && !/Larkspur|Tamarack|Wrenfield|4242/.test(good.out + bad.out), good.out);
+
+  // ── FIX-175 ──────────────────────────────────────────────────────────────
+  const stripeSaw = async fn => { const from = asked.length, r = await fn(); return { r, writes: asked.slice(from).filter(a => a.method !== "GET").map(a => `${a.method} ${a.path}`) }; };
+  const orgRow = async id => (await q(`SELECT * FROM orgs WHERE id=$1`, [id]))[0];
+  const has = (id, sub, status, extra = {}) => Promise.all(Object.entries({ stripe_subscription_id: sub, subscription_status: status, plan: "core", trial_ends_at: null, ...extra }).map(([k, v]) => q(`UPDATE orgs SET ${k}=$2 WHERE id=$1`, [id, v])));
+  const subOf = (id, status, metadataOrg, extra = {}) => makeSub(id, { status, customer: "cus_" + metadataOrg, cents: 24900, interval: "month", periodEnd: new Date(testNow() + 20 * DAY), metadata: { orgId: metadataOrg }, ...extra });
+  const pick = (id, plan = "core") => stripeSaw(() => api("POST", `/admin/orgs/${id}/change-plan`, sup, { plan }));
+  const UNREAD = "Stripe couldn't be read, so nothing was changed. Try again in a minute.";
+  for (const [o, name, key] of [[ENDED, "Fennel Street Choir", "ended"], [GONE, "Marram Land Trust", "gone"], [RUNS, "Osprey Literacy", "runs"], [LATE, "Teasel Garden", "late"], [NEWS, "Alder Crisis Line", "news"], [RETRY, "Juniper Shelter", "retry"], [DEMO, "Harebell Demo", "demo"]]) {
+    await mkOrg(o, name); await mkUser(`u_bill1_${key}`, o, `bill1-${key}@example.org`, "admin");
+  }
+
+  console.log("\n— §7 · FIX-175: picking a plan never marks an ended subscription as running —");
+  const FAILED = { billing_cancel_at: new Date(testNow() - DAY).toISOString(), billing_failed_cents: 24900, billing_failed_at: new Date(testNow() - 5 * DAY).toISOString(), billing_next_attempt_at: new Date(testNow() + DAY).toISOString() };
+  subOf("sub_bill1_ended", "canceled", ENDED);
+  await has(ENDED, "sub_bill1_ended", "canceled", FAILED); await has(GONE, "sub_bill1_nowhere", "active", FAILED);
+  for (const [id, was, how] of [[ENDED, "sub_bill1_ended", "ended in Stripe"], [GONE, "sub_bill1_nowhere", "unknown to Stripe"]]) {
+    const { r, writes } = await pick(id); const o = await orgRow(id);
+    ok(`${how}: the plan is a plain grant, with no subscription, no cancel day and no failed payment left on it`, r.status === 200 && o.plan === "core" && o.subscription_status === "active" && o.stripe_subscription_id === null
+      && o.billing_cancel_at === null && o.billing_failed_cents === null && o.billing_failed_at === null && o.billing_next_attempt_at === null, { status: r.status, sub: o.stripe_subscription_id, s: o.subscription_status });
+    let said = [];
+    for (let i = 0; i < 40 && !said.length; i++) { said = await q(`SELECT summary FROM fin_audit_log WHERE summary LIKE $1`, [`%${was}%`]); if (!said.length) await new Promise(r => setTimeout(r, 50)); }   // written as the answer leaves
+    ok("…Stripe was only read, and the audit log keeps the old id", writes.length === 0 && said.length === 1, { writes, said });
+  }
+  await q(`INSERT INTO close_links (id,org_name,contact_email,plan,status,created_at,created_by,created_by_name,target_org_id,org_id,stripe_subscription_id,completed_at) VALUES ('cl_bill1_ended','Fennel Street Choir','bill1-ended@example.org','r500_monthly','completed',NOW(),'u_bill1_super','Super',$1,$1,'sub_bill1_ended',NOW())`, [ENDED]);
+  const back = await api("POST", `/admin/orgs/${ENDED}/reconcile-subscription`, sup, {});
+  ok("Find subscription doesn't put the ended one back", back.status === 409 && (await orgRow(ENDED)).stripe_subscription_id === null, back.body);
+  await q(`DELETE FROM close_links WHERE id='cl_bill1_ended'`);
+  subOf("sub_bill1_runs", "active", RUNS);
+  await has(RUNS, "sub_bill1_runs", "canceled");
+  let p7 = await pick(RUNS, "team"), o7 = await orgRow(RUNS);
+  ok("running in Stripe: the plan changes, the subscription stays, and the status is Stripe's", p7.r.status === 200 && o7.plan === "team" && o7.stripe_subscription_id === "sub_bill1_runs" && o7.subscription_status === "active" && p7.writes.length === 0, o7.subscription_status);
+  subs.get("sub_bill1_runs").status = "past_due";
+  await has(RUNS, "sub_bill1_runs", "past_due", { grace_until: new Date(testNow() + 2 * DAY).toISOString(), billing_failed_cents: 24900 });
+  const g7 = String((await orgRow(RUNS)).grace_until);
+  p7 = await pick(RUNS); o7 = await orgRow(RUNS);
+  ok("past due stays past due, with what is owed and the same grace day", p7.r.status === 200 && o7.subscription_status === "past_due" && Number(o7.billing_failed_cents) === 24900 && String(o7.grace_until) === g7 && p7.writes.length === 0, o7.subscription_status);
+  down = true; const was7 = JSON.stringify(await orgRow(RUNS));
+  p7 = await pick(RUNS, "team"); down = false;
+  ok("Stripe can't be read: 503, said plainly, and nothing written", p7.r.status === 503 && p7.r.body.message === UNREAD && JSON.stringify(await orgRow(RUNS)) === was7, p7.r.body);
+
+  console.log("\n— §8 · FIX-175: sold to again once it ended, never twice while it runs —");
+  const closeFor = id => api("POST", "/admin/close-links", sup, { orgId: id, plan: "r500_monthly" });
+  const orderFor = (id, extra = {}) => api("POST", `/admin/orgs/${id}/start-links`, sup, { order: { ...ORDER, signerEmail: "bill1-again@example.org" }, ...extra });
+  const signIt = async url => { const t = String(url || "").split("/start/")[1], pg8 = await pub("GET", `/public/start/${t}`); return pub("POST", `/public/start/${t}/sign`, { phone: "(859) 555-0142", name: "Odile Marchetti", title: "Director", boxes, sha256: ((pg8.body || {}).order || {}).sha256 }); };
+  const lastOrder = async id => (await q(`SELECT id, status, order_json->>'subscribed' AS subscribed FROM start_links WHERE org_id=$1 ORDER BY created_at DESC LIMIT 1`, [id]))[0];
+  subs.get("sub_bill1_runs").status = "active"; await has(RUNS, "sub_bill1_runs", "active");
+  await has(ENDED, "sub_bill1_ended", "canceled");   // ended, and Steward says so
+  await has(GONE, "sub_bill1_nowhere", "active");    // ended, and Steward still says it runs
+  down = true;
+  const dc = await closeFor(ENDED), dord = await orderFor(ENDED); down = false;
+  ok("Stripe can't be read: no close link and no order is made", [dc, dord].every(r => r.status === 503 && r.body.message === UNREAD) && !(await lastOrder(ENDED)) && (await q(`SELECT id FROM close_links WHERE target_org_id=$1`, [ENDED])).length === 0, [dc.body, dord.body]);
+  for (const id of [ENDED, GONE]) {
+    const c = await closeFor(id), t8 = String(c.body.url || "").split("/close/")[1];
+    const go8 = await pub("POST", `/public/close/${t8}/checkout`, {}), s8 = [...sessions.values()].find(x => x.url && x.url === go8.body.checkoutUrl);
+    ok(`a close link after the subscription ended opens Checkout with a card asked for (${id === ENDED ? "Steward says ended" : "Steward says running"})`, c.status === 201 && go8.status === 200 && !!s8 && s8.asked.mode === "subscription" && s8.asked.payment_method_collection === "always", { c: c.body, go: go8.body });
+    const o8 = await orderFor(id), l8 = await lastOrder(id), sg = await signIt(o8.body.url), s9 = [...sessions.values()].find(x => x.url && x.url === sg.body.checkoutUrl);
+    ok("…and so does an order: it isn't made as already paying", o8.status === 201 && !l8.subscribed && sg.status === 200 && !!s9 && s9.asked.mode === "subscription" && s9.asked.payment_method_collection === "always", { o: o8.status, l8, sg: sg.body });
+  }
+  const rc = await closeFor(RUNS), ro = await orderFor(RUNS), rl = await lastOrder(RUNS);
+  ok("while one runs, a close link is refused and an order is made as already paying", rc.status === 409 && rc.body.error === "already_subscribed" && ro.status === 201 && rl.subscribed === "true", { rc: rc.body, rl });
+  await has(RUNS, "sub_bill1_runs", "canceled");
+  const rc2 = await closeFor(RUNS);
+  ok("…even when Steward missed the news and says it ended", rc2.status === 409 && rc2.body.error === "already_subscribed", rc2.body);
+  subs.get("sub_bill1_runs").status = "canceled"; await has(RUNS, "sub_bill1_runs", "active");
+  const rs = await signIt(ro.body.url);
+  ok("an order made as already paying can't be signed once that subscription ended: nothing would charge", rs.status === 409 && rs.body.error === "plan_ended" && (await lastOrder(RUNS)).status === "open", { s: rs.status, b: rs.body });
+  // The other doors that asked Steward's own columns.
+  await q(`UPDATE start_links SET expires_at = to_timestamp($2) WHERE org_id=$1`, [RUNS, unix(testNow() - DAY)]);
+  const fo8 = await api("POST", `/admin/orders/${rl.id}/fresh`, sup, {});
+  ok("…and a fresh link never copies it as already paying", fo8.status === 409 && fo8.body.error === "plan_ended", fo8.body);
+  await q(`INSERT INTO close_links (id,org_name,contact_email,plan,stripe_session_id,checkout_url,status,created_at,created_by,created_by_name,target_org_id) VALUES ('cl_bill1_again','Osprey Literacy','bill1-runs@example.org','r500_monthly',$1,'https://checkout.stripe.test/old','open',to_timestamp($2),'u_bill1_super','Super',$3)`, [oldS.id, unix(testNow() - 3 * DAY), RUNS]);
+  subs.get("sub_bill1_runs").status = "active"; await has(RUNS, "sub_bill1_runs", "canceled");
+  const fr1 = await api("POST", "/admin/close-links/cl_bill1_again/fresh", sup, {});
+  subs.get("sub_bill1_runs").status = "canceled"; await has(RUNS, "sub_bill1_runs", "active");
+  const fr2 = await api("POST", "/admin/close-links/cl_bill1_again/fresh", sup, {}), tk = String(fr2.body.url || "").split("/close/")[1];
+  subs.get("sub_bill1_runs").status = "active";
+  const cp1 = await pub("POST", `/public/close/${tk}/checkout`, {});
+  subs.get("sub_bill1_runs").status = "canceled"; down = true;
+  const cp2 = await pub("POST", `/public/close/${tk}/checkout`, {}); down = false;
+  const cp3 = await pub("POST", `/public/close/${tk}/checkout`, {});
+  ok("a fresh close link and its page ask Stripe too: refused while one runs or can't be read, open once it ended", fr1.status === 409 && fr1.body.error === "already_subscribed" && fr2.status === 201 && cp1.status === 409 && cp2.status === 503 && cp3.status === 200 && !!cp3.body.checkoutUrl, { fr1: fr1.body, fr2: fr2.body, cp: [cp1.status, cp2.status, cp3.status] });
+
+  console.log("\n— §9 · FIX-175: old news and late news —");
+  const invoice = (id, org, sub, extra = {}) => ({ id, object: "invoice", customer: "cus_" + org, billing_reason: "subscription_cycle", created: unix(testNow()), amount_due: 24900, amount_paid: 24900, amount_remaining: 0, status_transitions: { paid_at: unix(testNow()) },
+    parent: { subscription_details: { subscription: sub } }, lines: { data: [{ period: { start: unix(testNow()), end: unix(testNow() + 300 * DAY) } }] }, ...extra });
+  const KEPT = ["subscription_status", "plan", "current_period_end", "trial_ends_at", "grace_until", "billing_cancel_at", "billing_card_last4", "billing_mrr_cents", "stripe_subscription_id", "billing_failed_cents"];
+  const kept = async id => { const o = await orgRow(id); return JSON.stringify(KEPT.map(k => o[k])); };
+  const paidOf = async (org, inv) => (await q(`SELECT id FROM platform_payments WHERE org_id=$1 AND stripe_invoice_id=$2`, [org, inv])).length;
+  subOf("sub_bill1_new", "active", NEWS); const oldSub = subOf("sub_bill1_old", "canceled", NEWS, { cents: 9900 });
+  await has(NEWS, "sub_bill1_new", "active", { current_period_end: new Date(testNow() + 20 * DAY).toISOString(), billing_card_last4: "4242", billing_mrr_cents: 24900 });
+  const start9 = await kept(NEWS), flat = x => ({ ...x, customer: "cus_" + NEWS });
+  const seen9 = [];
+  for (const [k, type, obj] of [["del", "customer.subscription.deleted", flat(oldSub)], ["upd", "customer.subscription.updated", flat({ ...oldSub, status: "active", cancel_at: unix(testNow() + DAY) })],
+    ["fail", "invoice.payment_failed", invoice("in_bill1_oldfail", NEWS, "sub_bill1_old", { amount_paid: 0, amount_remaining: 9900 })], ["paid", "invoice.payment_succeeded", invoice("in_bill1_oldpaid", NEWS, "sub_bill1_old", { amount_paid: 9900 })],
+    ["plain", "invoice.payment_succeeded", invoice("in_bill1_flat", NEWS, null, { parent: null, subscription: "sub_bill1_old", amount_paid: 9900 })],
+    ["check", "invoice.paid", invoice("in_bill1_oldcheck", NEWS, "sub_bill1_old", { collection_method: "send_invoice", amount_paid: 9900 })]])
+    seen9.push([k, await fire(`evt_bill1_9_${k}`, type, obj), (await kept(NEWS)) === start9]);
+  ok("an old subscription ending, changing, failing or being paid leaves the one she has now exactly as it was", seen9.every(x => x[1] === 200 && x[2]), seen9);
+  ok("…and the payments that were made are recorded", (await paidOf(NEWS, "in_bill1_oldpaid")) === 1 && (await paidOf(NEWS, "in_bill1_flat")) === 1 && (await paidOf(NEWS, "in_bill1_oldcheck")) === 1);
+  await fire("evt_bill1_9_newfail", "invoice.payment_failed", invoice("in_bill1_newfail", NEWS, "sub_bill1_new", { amount_paid: 0, amount_remaining: 24900 }));
+  ok("news about the one she has still counts", (await orgRow(NEWS)).subscription_status === "past_due");
+  // It ended, then a payment event arrives.
+  const ls = subOf("sub_bill1_late", "canceled", LATE); await has(LATE, "sub_bill1_late", "active");
+  await fire("evt_bill1_9_end", "customer.subscription.deleted", { ...ls, customer: "cus_" + LATE });
+  const ended9 = await kept(LATE);
+  await fire("evt_bill1_9_latepaid", "invoice.payment_succeeded", invoice("in_bill1_late", LATE, "sub_bill1_late"));
+  await fire("evt_bill1_9_latefail", "invoice.payment_failed", invoice("in_bill1_late2", LATE, "sub_bill1_late"));
+  await fire("evt_bill1_9_lateupd", "customer.subscription.updated", { ...ls, status: "active", customer: "cus_" + LATE });
+  ok("a payment that arrives after it ended is recorded and doesn't start it again; nor does a late failure or update", JSON.parse(ended9)[0] === "canceled" && (await kept(LATE)) === ended9 && (await paidOf(LATE, "in_bill1_late")) === 1, { ended9, now: await kept(LATE) });
+  ls.status = "active";
+  await fire("evt_bill1_9_really", "invoice.payment_succeeded", invoice("in_bill1_late3", LATE, "sub_bill1_late"));
+  ok("…unless Stripe, asked then, says it is running", (await orgRow(LATE)).subscription_status === "active");
+  // An event told again hours later says what was true then, not now.
+  await fire("evt_bill1_9_stale", "invoice.payment_failed", invoice("in_bill1_late4", LATE, "sub_bill1_late", { amount_paid: 0, amount_remaining: 24900 }), testNow() - 3 * 3600000);
+  ok("a failed payment told again hours later doesn't undo the payment that followed it", (await orgRow(LATE)).subscription_status === "active", (await orgRow(LATE)).subscription_status);
+  await has(LATE, null, "trialing");
+  await fire("evt_bill1_9_first", "customer.subscription.updated", { ...ls, customer: "cus_" + LATE });
+  ok("with no subscription on file, a first event that beats Checkout's still counts", (await orgRow(LATE)).subscription_status === "active");
+  // Checkout's own news, told again after that subscription ended.
+  subOf("sub_bill1_done", "canceled", LATE); await has(LATE, null, "trial_expired");
+  await fire("evt_bill1_9_checkout", "checkout.session.completed", { id: "cs_test_bill1_late", object: "checkout.session", mode: "subscription", customer: "cus_" + LATE, subscription: "sub_bill1_done", metadata: { orgId: LATE, plan: "core" } }, testNow() - 3 * 3600000);
+  ok("a Checkout told again after its subscription ended doesn't make it running", (await orgRow(LATE)).subscription_status === "trial_expired" && (await orgRow(LATE)).stripe_subscription_id === null, (await orgRow(LATE)).subscription_status);
+
+  console.log("\n— §10 · FIX-175: what couldn't be saved is asked for again —");
+  // The database refuses one org's writes, as a dropped connection or a full disk would.
+  const refuse = async (table, on) => {
+    await q(`CREATE OR REPLACE FUNCTION bill1_refuse() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN RAISE EXCEPTION 'bill1: this write fails'; END $f$`);
+    await q(`DROP TRIGGER IF EXISTS bill1_refuse ON ${table}`);
+    if (on) await q(`CREATE TRIGGER bill1_refuse BEFORE INSERT OR UPDATE ON ${table} FOR EACH ROW WHEN (NEW.${on[0]} = '${on[1]}') EXECUTE FUNCTION bill1_refuse()`);
+  };
+  const rsub = subOf("sub_bill1_retry", "active", RETRY); await has(RETRY, "sub_bill1_retry", "past_due");
+  const cancelNews = { ...rsub, status: "canceled", customer: "cus_" + RETRY }, rinv = invoice("in_bill1_retry", RETRY, "sub_bill1_retry");
+  const mail10 = mail.length, receipts10 = () => mail.slice(mail10).filter(m => /^Receipt/.test(m.subject || "")).length;
+  await refuse("platform_payments", ["org_id", RETRY]);
+  const e1 = await fire("evt_bill1_10_paid", "invoice.payment_succeeded", rinv);
+  const r1 = receipts10(); await refuse("platform_payments", null);
+  const e2 = await fire("evt_bill1_10_paid", "invoice.payment_succeeded", rinv), e3 = await fire("evt_bill1_10_paid", "invoice.payment_succeeded", rinv);
+  ok("a payment it couldn't save answers 500; sent again it is saved once, with one receipt", e1 === 500 && r1 === 0 && e2 === 200 && e3 === 200 && (await paidOf(RETRY, "in_bill1_retry")) === 1 && receipts10() === 1, { e: [e1, e2, e3], receipts: receipts10() });
+  await refuse("orgs", ["id", RETRY]);
+  const d1 = await fire("evt_bill1_10_end", "customer.subscription.deleted", cancelNews); await refuse("orgs", null);
+  const mid = (await orgRow(RETRY)).subscription_status, d2 = await fire("evt_bill1_10_end", "customer.subscription.deleted", cancelNews);
+  ok("a cancellation it couldn't save isn't lost", d1 === 500 && mid === "active" && d2 === 200 && (await orgRow(RETRY)).subscription_status === "canceled", { d1, mid, d2 });
+  // A close link's new organization, half made: the second telling must not make a second one.
+  const cl10 = await api("POST", "/admin/close-links", sup, { orgName: "Bill One Newcomer", contactEmail: "bill1-newcomer@example.org", plan: "r500_monthly" });
+  const cs10 = [...sessions.values()].pop();
+  await refuse("close_links", ["id", cl10.body.id]);
+  const n1 = await complete(cs10.id, "sub_bill1_newcomer"); await refuse("close_links", null);
+  const n2 = await complete(cs10.id, "sub_bill1_newcomer");
+  const born = await q(`SELECT o.id, (SELECT COUNT(*)::int FROM users u WHERE u.org_id=o.id) AS people FROM orgs o WHERE o.close_link_id=$1`, [cl10.body.id]);
+  ok("a new organization that failed half way is made once, whole, on the second telling", n1 === 500 && n2 === 200 && born.length === 1 && born[0].people === 1 && (await q(`SELECT status FROM close_links WHERE id=$1`, [cl10.body.id]))[0].status === "completed", { n1, n2, born });
+  if (born.length) ORGS.push(...born.map(x => x.id));
+  await q(`DROP FUNCTION IF EXISTS bill1_refuse() CASCADE`);
+
+  console.log("\n— §11 · FIX-175: a demo Stripe can't charge —");
+  await has(DEMO, "sub_bill1_demo", "active", { org_kind: "demo" });
+  const listed = async id => mine(await charges()).find(r => r.orgId === id);
+  const gone11 = await listed(DEMO);
+  await q(`UPDATE orgs SET org_kind='internal_test' WHERE id=$1`, [DEMO]); const internal = await listed(DEMO); await q(`UPDATE orgs SET org_kind='demo' WHERE id=$1`, [DEMO]);
+  subOf("sub_bill1_demo", "active", DEMO); const runs11 = await listed(DEMO);
+  ok("a demo whose id Stripe doesn't know is off the list; the same demo with one running is on it, red", !gone11 && !!runs11 && runs11.problems.length > 0, { gone11, runs11 });
+  ok("an internal test organization stays, and the row says what is true", !!internal && internal.problems.includes("Steward shows a running subscription; Stripe has none running."), internal && internal.problems);
+  ok("…while a named amount or day is still said", NC.compare({ state: "renews", amountCents: 24900, on: null, card: { onFile: false } }, { state: "none", card: { onFile: false } })[0] === "Steward says $249 on no date; Stripe will charge nothing.");
+  down = true; const blind = await listed(DEMO); down = false;
+  ok("a demo stays when Stripe can't be read", !!blind, blind);
 
   await wipe();
   await Promise.all(servers.map(x => new Promise(r => { x.closeAllConnections && x.closeAllConnections(); x.close(r); })));

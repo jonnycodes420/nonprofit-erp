@@ -6,7 +6,29 @@
 "use strict";
 const ENDED = ["canceled", "cancelled"];
 const ended = o => !!o && ENDED.includes(o.subscription_status || "");
-const subscribed = o => !!(o && o.stripe_subscription_id && !ended(o));
+
+// FIX-175 · IS THE SUBSCRIPTION ON FILE RUNNING? Stripe's answer, asked now. Steward's own two columns can both be wrong,
+// so whatever decides if she is charged, or can be sold to again, asks here and not `subscribed`.
+//   none      no subscription on file          ended     Stripe ended it, or has never heard of it
+//   running   anything Stripe could still charge (past due and unpaid included)
+//   unread    Stripe couldn't be asked: the caller says UNREAD and changes nothing
+const OVER = ["canceled", "incomplete_expired"];
+const UNREAD = "Stripe couldn't be read, so nothing was changed. Try again in a minute.";
+async function subscriptionNow(stripe, org) {
+  const id = org && org.stripe_subscription_id;
+  if (!id) return { state: "none", sub: null };
+  if (!stripe) return { state: "unread", sub: null };
+  try {
+    const sub = await stripe.subscriptions.retrieve(id, {}, { timeout: 10000, maxNetworkRetries: 1 });
+    if (!sub || !sub.status) return { state: "unread", sub: null };
+    return { state: OVER.includes(sub.status) ? "ended" : "running", sub };
+  } catch (e) {
+    // A test key can't see a live subscription. Stripe says so in words, and that is not an ended one.
+    if (e && e.code === "resource_missing" && !/exists in live mode/i.test(e.message || "")) return { state: "ended", sub: null };
+    console.error(`[billing] subscription ${id} couldn't be read:`, e && e.message);
+    return { state: "unread", sub: null };
+  }
+}
 
 async function orgsById(query, ids) {
   const want = [...new Set((ids || []).filter(Boolean))];
@@ -37,4 +59,4 @@ const saveSetting = (run, key, value, who) =>
   run(`INSERT INTO admin_settings (key, value, updated_at, updated_by) VALUES (?, ?::jsonb, NOW(), ?)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW(), updated_by = EXCLUDED.updated_by`, [key, JSON.stringify(value), who]);
 
-module.exports = { ended, subscribed, orgsById, orgById, withSubscription, orgByContact, personName, markSignedBy, setting, saveSetting };
+module.exports = { ended, OVER, UNREAD, subscriptionNow, orgsById, orgById, withSubscription, orgByContact, personName, markSignedBy, setting, saveSetting };

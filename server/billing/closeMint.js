@@ -12,6 +12,7 @@
 // email, exactly what it wrote before).
 "use strict";
 const { newId } = require("../shared/newId");
+const ORG = require("../orgs/billingOrg");
 
 let D = null;
 function configure(deps) { D = deps; }
@@ -64,7 +65,10 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
     // Already paying is not a thing to do twice. A second live subscription on
     // the same org bills the customer twice and neither side notices until an
     // invoice lands, so this refuses and names the plan they are already on.
-    if (targetOrg.stripe_subscription_id) {
+    // FIX-175: Stripe says whether it runs, so an org whose subscription ended can be closed again.
+    const held = await ORG.subscriptionNow(billingStripe, targetOrg);
+    if (held.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: ORG.UNREAD });
+    if (held.state === "running") {
       return res.status(409).json({
         error: "already_subscribed",
         message: `${targetOrg.name} already has a Stripe subscription (${targetOrg.plan || "unknown plan"}). `

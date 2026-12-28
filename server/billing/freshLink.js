@@ -38,7 +38,9 @@ async function freshClose(d, id, who, now = Date.now()) {
     terms = await CT.termsOf(billingStripe, row, now);
   } catch (e) { return no(503, "stripe_unreachable", `Stripe couldn't be read, so the original price can't be confirmed: ${e.message}`); }
   if (!terms || !terms.priceId) return no(409, "terms_unknown", "The price this link was sent with can't be read any more, so no fresh link was made. Make an order with the agreed price.");
-  if (ORG.subscribed(org)) return no(409, "already_subscribed", `${org.name} already has a Steward subscription, so no link was made.`);
+  const held = await ORG.subscriptionNow(billingStripe, org);   // FIX-175
+  if (held.state === "unread") return no(503, "stripe_unreachable", ORG.UNREAD);
+  if (held.state === "running") return no(409, "already_subscribed", `${org.name} already has a Steward subscription, so no link was made.`);
   const tz = (org && org.timezone) || row.timezone || DEFAULT_TZ, day = CT.agreedDay({ ...row, timezone: tz });
   const l = life(day, tz, now, CT.LINK_DAYS);
   if (l.tooLate) return tooLate(row.org_name, l.at, tz);
@@ -66,7 +68,10 @@ async function freshOrder(d, id, who, now = Date.now()) {
   const link = org && { ...found, org_name: org.name, timezone: org.timezone };
   if (!link || !link.order_json) return no(404, "not_found", "There is no such order.");
   if (SL.linkState(link, now) !== "expired") return no(409, "not_expired", "This order's link hasn't expired. Use that one.");
-  if (ORG.subscribed(org)) return no(409, "already_subscribed", `${link.org_name} already has a Steward subscription, so no link was made.`);
+  const held = await ORG.subscriptionNow(d.billingStripe, org);   // FIX-175
+  if (held.state === "unread") return no(503, "stripe_unreachable", ORG.UNREAD);
+  if (held.state === "running") return no(409, "already_subscribed", `${link.org_name} already has a Steward subscription, so no link was made.`);
+  if (link.order_json.subscribed) return no(409, "plan_ended", `Order ${link.order_number} was written while ${link.org_name} was already paying, and that subscription has ended. Make a new order, so a card is asked for.`);
   const others = await query(`SELECT order_number FROM start_links WHERE org_id = ? AND id <> ? AND status IN ('open', 'signed') AND expires_at > NOW()`, [link.org_id, id]);
   if (others.length) return no(409, "start_link_open", `${link.org_name} already has a newer order that works, ${others[0].order_number}. Use that one.`);
   const notReady = require("./readiness").refusal();

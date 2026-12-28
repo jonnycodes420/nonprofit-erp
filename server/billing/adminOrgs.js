@@ -14,6 +14,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // live subscription is actually on rather than trusting a stale column.
 const { planFromSubscription } = require("./billingPlans");
 const ORG_KIND = require("../orgs/orgKind");
+const ORG = require("../orgs/billingOrg");
 // FIX-162: what stops a permanent delete, and the delete. scripts/ci/admin-clean.js reads the same file.
 const { deleteBlockers, lockAndReadBlockers, removeOrg } = require("../core/removeOrg");
 const { withTransaction, queryTx } = require("../db/query");
@@ -72,6 +73,13 @@ app.post("/admin/orgs/:id/reconcile-subscription", requireAuth, requireSuperAdmi
   if (!subId) {
     const [cl] = await query("SELECT stripe_subscription_id FROM close_links WHERE org_id=? AND stripe_subscription_id IS NOT NULL ORDER BY completed_at DESC LIMIT 1", [org.id]);
     if (cl && cl.stripe_subscription_id) { subId = cl.stripe_subscription_id; found = "the close link it signed up through"; }
+  }
+
+  // FIX-175: that one may have ended since, and an ended subscription is not one to put back.
+  if (subId) {
+    const was = await ORG.subscriptionNow(billingStripe, { stripe_subscription_id: subId });
+    if (was.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: ORG.UNREAD });
+    if (was.state !== "running") { subId = null; found = ""; }
   }
 
   // 2 — Stripe itself, through the customer.
@@ -414,18 +422,30 @@ app.post("/admin/orgs/:id/change-plan", requireAuth, requireSuperAdmin, wrap(asy
   // nothing (there is no subscription) but told Settings, the band check and
   // `orgPlanTier` that the free period was over on the day it began.
   const [before] = await query(
-    "SELECT subscription_status, trial_ends_at FROM orgs WHERE id=?", [req.params.id]);
+    "SELECT name, subscription_status, trial_ends_at, stripe_subscription_id FROM orgs WHERE id=?", [req.params.id]);
   if (!before) return res.status(404).json({ error: "Org not found" });
   const trialRunning = before.subscription_status === "trialing"
     && before.trial_ends_at && new Date(before.trial_ends_at).getTime() > Date.now();
-  const status = (plan === "trial" || trialRunning) ? "trialing" : "active";
+  let status = (plan === "trial" || trialRunning) ? "trialing" : "active";
+
+  // FIX-175: with a subscription on file, the status is never this button's to say. Stripe is asked, and only read.
+  const held = await ORG.subscriptionNow(billingStripe, before);
+  if (held.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: ORG.UNREAD });
+  if (held.state === "running") status = ["active", "trialing"].includes(held.sub.status) ? held.sub.status : "past_due";
 
   const sets = ["plan=?", "subscription_status=?"], params = [plan, status];
+  // It ended: what is granted is a plan with no subscription behind it, so nothing of the old one stays.
+  if (held.state === "ended") sets.push("stripe_subscription_id=NULL", "billing_cancel_at=NULL", "billing_failed_cents=NULL", "billing_failed_at=NULL", "billing_next_attempt_at=NULL", "grace_until=NULL");
+  // Newly past due here: the same seven days a failed payment gives.
+  if (status === "past_due" && before.subscription_status !== "past_due") sets.push("grace_until=NOW() + INTERVAL '7 days'");
   // The founding discount is a COUPON that follows the org across bands
   // (GTM-1b), so it is a flag on the org and not a plan of its own.
   if (foundingPartner !== undefined) { sets.push("founding_partner=?"); params.push(foundingPartner === true); }
-  params.push(req.params.id);
-  await run(`UPDATE orgs SET ${sets.join(", ")} WHERE id=?`, params);
+  params.push(req.params.id, before.stripe_subscription_id);
+  // Only if it is still the subscription Stripe was asked about: she may have finished a Checkout in between.
+  const done = await run(`UPDATE orgs SET ${sets.join(", ")} WHERE id=? AND stripe_subscription_id IS NOT DISTINCT FROM ?`, params);
+  if (!done.changes) return res.status(409).json({ error: "changed_meanwhile", message: `${before.name}'s subscription changed a moment ago, so nothing was changed here. Reload and try again.` });
+  if (held.state === "ended" && req.audit) req.audit.summary(`Plan set to ${plan} for ${before.name}. Its ended Stripe subscription, ${before.stripe_subscription_id}, was taken off.`);
   const orgs = await query("SELECT * FROM orgs WHERE id=?", [req.params.id]);
   res.json(orgs[0]);
 }));

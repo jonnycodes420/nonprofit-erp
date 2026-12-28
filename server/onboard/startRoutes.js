@@ -25,6 +25,7 @@ const SL = require("./startLink");
 const PRICING = require("../billing/pricing");
 const ORDER = require("./orderRoutes");   // ORDER-1
 const LT = require("./linkTruth");   // BILL-1
+const ORG = require("../orgs/billingOrg");
 const CHECK = require("./checkStep");   // PAYCHECK-1
 const PAY = require("../../shared/billing/payByCheck");
 const { withFooter } = require("../../shared/billing/invoiceFooter");
@@ -58,7 +59,9 @@ function mount(ctx) {
   app.post("/admin/orgs/:id/start-links", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
     const org = await orgFor(req.params.id);
     if (!org) return res.status(404).json({ error: "no_such_org", message: "That organization does not exist." });
-    const subscribed = org.stripe_subscription_id && !["canceled", "cancelled"].includes(org.subscription_status || "");
+    const held = await ORG.subscriptionNow(billingStripe, org);   // FIX-175: Stripe's answer, not the status on file
+    if (held.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: ORG.UNREAD });
+    const subscribed = held.state === "running";
     // ORDER-1 item 5: an org already paying signs its order too; signing it makes no second subscription.
     if (subscribed && (req.body || {}).order) return ORDER.create(req, res, org, await whoName(req), { subscribed: true });
     if (subscribed) {
@@ -161,6 +164,14 @@ function mount(ctx) {
     const gone = LT.refusal(link, state, await orgTzName(link.org_id));   // BILL-1 item 2
     if (gone) return res.status(410).json(gone);
     const b = req.body || {};
+    // FIX-175: an order made as already paying asks for no card. If that subscription has ended since, signing it would
+    // set up a plan nothing ever charges, so it isn't signed.
+    if (link.order_json && link.order_json.subscribed) {
+      const held = await ORG.subscriptionNow(billingStripe, await orgOf(link.org_id));
+      const kept = link.signed_at ? "Your signature is saved and nothing was charged." : "Nothing was signed and nothing was charged.";
+      if (held.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: `This order couldn't be checked just now. ${kept} Try again in a minute.` });
+      if (held.state !== "running") return res.status(409).json({ error: "plan_ended", message: `This order was written for a Steward plan that has since ended, so it can't be used. ${kept} Ask your Steward contact for a new order.` });
+    }
     if (link.order_json) {   // ORDER-1: the order is signed by ORDER.sign; the card step below is shared
       if (state === "open") {
         const r = await ORDER.sign(req, link, b);

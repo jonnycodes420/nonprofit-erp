@@ -78,9 +78,12 @@ async function onCheckoutCompleted(session, { payBy = null } = {}) {
                              ...(customerId ? [customerId] : []), orgId]);
   }
   await run(`UPDATE start_links SET status='completed', completed_at=COALESCE(completed_at, NOW()) WHERE id=?`, [linkId]);
-  await stampPaperDone(orgId);
+  // FIX-175: an error here is told to Stripe, which tells this again and finds the link completed. What follows a card
+  // (the setup fee, her account) runs only the first time, so it runs before the error is thrown.
+  const stampError = await stampPaperDone(orgId).then(() => null, e => e);
   // ORDER-1: once. A redelivered event (or one after Stripe's 24-hour idempotency window) finds the link completed.
   if (link.order_json && link.status !== "completed") await afterOrderCard(link, session, card, byCheck);
+  if (stampError) throw stampError;
   console.log(`[start-link] ${linkId} completed for org ${orgId} (${session.mode || "subscription"}${card ? ", card " + card.last4 : ""})`);
   return orgId;
 }
