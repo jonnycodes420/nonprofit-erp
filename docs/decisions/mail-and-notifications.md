@@ -362,6 +362,12 @@ the morning email unless the person turned on its own reminder, so no step goes 
   "sent automatically". `tests/auto1-send.test.js`.
 - **Sequence enrolment comes only from its closed trigger set and is never retroactive; first-gift fires
   inside `recordGift` after the rollup.** A logged conversation is not a stop. (BUILD-94)
+- **One job sends each kind of sequence (FIX-167).** `processTrackedSequences` sends those made in the builder (`sequences.tracks`
+  is set), `processSequences` the Earlier ones. Ask the sequence, never the person's `track_key`.
+- **Every sequence send is taken before it goes, and a person's place moves only from the step that was read (FIX-167).** Two
+  workers send one email and move them once. Refused: tried again a day later. No answer: it may have gone, so the builder's job
+  never sends it again. Nobody whose `place_known` is false is sent anything (`server/outreach/sequencePlaces.js`).
+  An email never goes sooner after the one before it than the days set between them (`dueAfter`).
 - **Sequences send only in the weekday-morning window of a human-confirmed org timezone.** `validateSequence`
   refuses unknown merge tokens at save and a last track that is not "Everyone else". (BUILD-94)
 - **Reserve the idempotency row BEFORE the provider call.** `workflow_runs`, `digest_sends`,

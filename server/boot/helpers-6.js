@@ -10,7 +10,7 @@ var __dirname = require("path").join(__dirname, "..", "..");   // server.js's fo
 const __boot = require("./share");
 const __share = __boot.share;
 const SENDS_OFF = require("../outreach/sendsOff");   // SENDS-1: Off means nothing goes out
-let BILLING_WEBHOOK_EVENTS, CARD_CHECK_BUDGET, CARD_RECHECK_DAYS, DONATION_WEBHOOK_EVENTS, DONOR_EMAIL_ORG, DUNNING_SCHEDULE_DAYS, ItemRefs, MAX_NOTIFY_ATTEMPTS, RECONCILE_WINDOW_HOURS, SEQ, SEQ_RATE_PER_SECOND, SEQ_READY, SEQ_TICK_BUDGET, Sentry, WORKFLOW_RECIPES, asJson, bulkSendAddressGate, cardPeriod, computeAtRiskCandidates, computeDriftForDonors, computeMilestoneCandidates, displayNameCase, donorMailDecision, donorOnly, donorSendOpts, ensureAtRiskSequence, ensureMilestoneSequences, escHtmlWf, fmtMoneyPlain, greetFor, logRecoveryEvent, mailPolicy, newId, notifyFailedPending, openSustainerLapseThread, openingLine, orgMaySendEmail, orgTime, orgToday, orgTz, publicAppUrl, query, reconcileAccountsWithStripe, reconciliation, resend, run, sendCardExpiringEmail, sendDunningEmail, sendGiftAlertEmail, sendRawEmail, solicitableSql, stripe, sysWorkflow, unsubscribeEmailFooterHtml, userWantsEmail, webhookEventDiff, webhookSubStatus;
+let BILLING_WEBHOOK_EVENTS, CARD_CHECK_BUDGET, CARD_RECHECK_DAYS, DONATION_WEBHOOK_EVENTS, DONOR_EMAIL_ORG, DUNNING_SCHEDULE_DAYS, ItemRefs, MAX_NOTIFY_ATTEMPTS, RECONCILE_WINDOW_HOURS, SEQ, SEQ_RATE_PER_SECOND, SEQ_PLACES, SEQ_READY, SEQ_TICK_BUDGET, Sentry, WORKFLOW_RECIPES, asJson, bulkSendAddressGate, cardPeriod, computeAtRiskCandidates, computeDriftForDonors, computeMilestoneCandidates, displayNameCase, donorMailDecision, donorOnly, donorSendOpts, ensureAtRiskSequence, ensureMilestoneSequences, escHtmlWf, fmtMoneyPlain, greetFor, logRecoveryEvent, mailPolicy, newId, notifyFailedPending, openSustainerLapseThread, openingLine, orgMaySendEmail, orgTime, orgToday, orgTz, publicAppUrl, query, reconcileAccountsWithStripe, reconciliation, resend, run, sendCardExpiringEmail, sendDunningEmail, sendGiftAlertEmail, sendRawEmail, solicitableSql, stripe, sysWorkflow, unsubscribeEmailFooterHtml, userWantsEmail, webhookEventDiff, webhookSubStatus;
 __boot.register(c => {
   if ("BILLING_WEBHOOK_EVENTS" in c) BILLING_WEBHOOK_EVENTS = c.BILLING_WEBHOOK_EVENTS;
   if ("CARD_CHECK_BUDGET" in c) CARD_CHECK_BUDGET = c.CARD_CHECK_BUDGET;
@@ -23,6 +23,7 @@ __boot.register(c => {
   if ("RECONCILE_WINDOW_HOURS" in c) RECONCILE_WINDOW_HOURS = c.RECONCILE_WINDOW_HOURS;
   if ("SEQ" in c) SEQ = c.SEQ;
   if ("SEQ_RATE_PER_SECOND" in c) SEQ_RATE_PER_SECOND = c.SEQ_RATE_PER_SECOND;
+  if ("SEQ_PLACES" in c) SEQ_PLACES = c.SEQ_PLACES;
   if ("SEQ_READY" in c) SEQ_READY = c.SEQ_READY;
   if ("SEQ_TICK_BUDGET" in c) SEQ_TICK_BUDGET = c.SEQ_TICK_BUDGET;
   if ("Sentry" in c) Sentry = c.Sentry;
@@ -293,7 +294,7 @@ async function enrollInSequences(orgId, donorId, triggerKey, context = {}, actor
 // a tracked sequence's step and a journey's automatic email step. Merge, the
 // unsubscribe footer, the org's sending identity and the provider call live
 // here once, so the two engines differ only in what they claim and log.
-// Returns { delivered, errText, subject, missing } and never throws.
+// Returns { delivered, errText, unsure, subject, missing } and never throws.
 async function sendStaffWrittenEmail(orgId, donor, subjectTpl, bodyTpl, source) {
   const values = await sequenceMergeValues(donor, orgId);
   const subj = SEQ.renderMerge(subjectTpl, values);
@@ -303,17 +304,18 @@ async function sendStaffWrittenEmail(orgId, donor, subjectTpl, bodyTpl, source) 
   const html = (body.text.includes("<") ? body.text
     : `<p>${body.text.replace(/\n\n+/g, "</p><p>").replace(/\n/g, "<br>")}</p>`)
     + await unsubscribeEmailFooterHtml(donor.email, orgId, source);
-  let delivered = true, errText = null;
+  let delivered = true, errText = null, asked = false, unsure = false;   // unsure (FIX-167): the mail company never answered, so it may have gone
   if (process.env.RESEND_API_KEY) {
     delivered = false;
     try {
       const opts = { ...(await donorSendOpts(orgId, donor.email, source)), to: donor.email, subject: subj.text, html };
+      asked = true;
       const { error: sendErr } = await resend.emails.send(opts);
-      if (sendErr) errText = sendErr.message || String(sendErr);
+      if (sendErr) { errText = sendErr.message || String(sendErr); unsure = SEQ_PLACES.noAnswer(sendErr); }
       else delivered = true;
-    } catch (e) { errText = e.message; }
+    } catch (e) { errText = e.message; unsure = asked && SEQ_PLACES.noAnswer(e); }
   }
-  return { delivered, errText, subject: subj.text, missing: [...new Set([...(subj.missing || []), ...(body.missing || [])])] };
+  return { delivered, errText, unsure, subject: subj.text, missing: [...new Set([...(subj.missing || []), ...(body.missing || [])])] };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 544
@@ -327,6 +329,8 @@ async function staffWrittenMissing(orgId, donor, subjectTpl, bodyTpl) {
 
 async function processTrackedSequences({ orgId = null, limit = SEQ_TICK_BUDGET, now = new Date() } = {}) {
   await SEQ_READY;
+  await SEQ_PLACES.cutOff({ orgId });
+  await SEQ_PLACES.settlePlaces({ orgId });   // FIX-167: nobody is sent anything from a place the older job counted
   const scope = orgId ? " AND se.org_id = ?" : "";
   const params = orgId ? [orgId, limit] : [limit];
   const due = await query(
@@ -334,7 +338,7 @@ async function processTrackedSequences({ orgId = null, limit = SEQ_TICK_BUDGET, 
        FROM sequence_enrollments se
        JOIN sequences s ON s.id = se.sequence_id
        JOIN orgs o ON o.id = se.org_id
-      WHERE se.status = 'active' AND se.track_key IS NOT NULL
+      WHERE se.status = 'active' AND se.track_key IS NOT NULL AND se.place_known IS NOT FALSE
         AND s.status = 'active' AND se.next_send_at <= NOW()${scope}
         AND ${mailPolicy.orgSendsSql("o")}
       ORDER BY se.next_send_at ASC LIMIT ?`, params);
@@ -372,9 +376,8 @@ async function processTrackedSequences({ orgId = null, limit = SEQ_TICK_BUDGET, 
     let inSecond = 0, secondStart = Date.now();
     for (const enr of list) {
       try {
-        const steps = await query(
-          `SELECT * FROM sequence_steps WHERE sequence_id = ? AND track_key = ? ORDER BY step_order ASC`,
-          [enr.sequence_id, enr.track_key]);
+        const steps = await SEQ_PLACES.stepsOf(enr);
+        if (!steps) { out.skipped++; continue; }
         const step = steps[enr.current_step];
         if (!step) { await closeEnrollment(enr.id, "completed", null); continue; }
 
@@ -395,17 +398,17 @@ async function processTrackedSequences({ orgId = null, limit = SEQ_TICK_BUDGET, 
         if (stop) { await closeEnrollment(enr.id, "stopped", stop); out.stopped++; continue; }
 
         // ── THE CLAIM. Before the provider call, never after. ─────────────
-        const claimId = newId("ss");
-        const claim = await run(
-          `INSERT INTO sequence_sends (id, org_id, sequence_id, donor_id, step_order, status, subject, attempts)
-           VALUES (?,?,?,?,?, 'claimed', ?, 1)
-           ON CONFLICT (sequence_id, donor_id, step_order) DO NOTHING`,
-          [claimId, oid, enr.sequence_id, enr.donor_id, step.step_order, step.subject]);
-        if (!claim.changes) {
-          // Somebody already has this step — a retried job, or a concurrent
-          // tick. Advance past it rather than sending a second copy.
-          await advanceEnrollment(enr, steps);
+        const claim = await SEQ_PLACES.takeEmail(newId("ss"), oid, enr, step);
+        if (!claim.id) {
+          if (claim.over) await advanceEnrollment(enr, steps);
           out.skipped++; continue;
+        }
+        const wentOut = async () => {
+          await run(`UPDATE sequence_sends SET status='sent', sent_at=NOW(), error=NULL WHERE id=?`, [claim.id]);
+          if (enr.last_error) await SEQ_PLACES.noError(enr);
+        };
+        if (enr.last_error && await SEQ_PLACES.letGoByHand(enr, oid, SEQ.renderMerge(step.subject, await sequenceMergeValues(donor, oid)).text)) {
+          await wentOut(); await advanceEnrollment(enr, steps); out.skipped++; continue;
         }
 
         // Rate limit: a simple per-second gate, because a burst is how a
@@ -415,7 +418,8 @@ async function processTrackedSequences({ orgId = null, limit = SEQ_TICK_BUDGET, 
           if (elapsed < 1000) await new Promise(r => setTimeout(r, 1000 - elapsed));
           inSecond = 0; secondStart = Date.now();
         }
-        const { delivered, errText, subject: subjText } = await sendStaffWrittenEmail(oid, donor, step.subject, step.body, "sequence");
+        const { delivered, errText, unsure, subject: subjText } = await sendStaffWrittenEmail(oid, donor, step.subject, step.body, "sequence")
+          .catch(e => ({ delivered: false, errText: e.message }));   // it only throws before the mail company is asked
         const subj = { text: subjText };
 
         if (!delivered) {
@@ -424,13 +428,13 @@ async function processTrackedSequences({ orgId = null, limit = SEQ_TICK_BUDGET, 
           out.failed++;
           console.error(`[seq] send failed for ${enr.donor_id} step ${step.step_order}: ${errText}`);
           await run(`UPDATE sequence_sends SET status='failed', error=? WHERE id=?`,
-            [String(errText || "unknown").slice(0, 300), claimId]);
-          // next_send_at untouched: the next tick retries, and the claim row
-          // is reused (attempts bumped) rather than duplicating.
+            [((unsure ? "unsure: " : "") + (errText || "unknown")).slice(0, 300), claim.id]);
+          // FIX-167: refused, so tried again a day later on the same row. No answer at all: it may have gone, so on to the next.
+          if (unsure) await advanceEnrollment(enr, steps); else await SEQ_PLACES.tomorrow(enr, errText);
           continue;
         }
 
-        await run(`UPDATE sequence_sends SET status='sent', sent_at=NOW(), error=NULL WHERE id=?`, [claimId]);
+        await wentOut();
         // ONE email conversation on the person's timeline, per send, saying
         // who turned this on and when. "Why did this donor get this" has an
         // answer that is a person and a date.
@@ -457,7 +461,8 @@ async function draftWhileOff(oid, list) {
   let n = 0;
   for (const enr of list) {
     try {
-      const steps = await query(`SELECT * FROM sequence_steps WHERE sequence_id = ? AND track_key = ? ORDER BY step_order ASC`, [enr.sequence_id, enr.track_key]);
+      const steps = await SEQ_PLACES.stepsOf(enr);
+      if (!steps) continue;
       const step = steps[enr.current_step];
       if (!step) { await closeEnrollment(enr.id, "completed", null); continue; }
       const [donor] = await query(`SELECT * FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [enr.donor_id, oid]);
@@ -474,19 +479,19 @@ async function draftWhileOff(oid, list) {
   return n;
 }
 
+// FIX-167: only from the step that was read, so two workers move a person once.
 async function advanceEnrollment(enr, steps) {
   const next = steps[enr.current_step + 1];
   if (!next) {
-    await run(`UPDATE sequence_enrollments SET status='completed', completed_at=NOW(), current_step=current_step+1 WHERE id=?`, [enr.id]);
+    await run(`UPDATE sequence_enrollments SET status='completed', completed_at=NOW(), current_step=current_step+1 WHERE id=? AND current_step=? AND status='active'`, [enr.id, enr.current_step]);
     return;
   }
   // The offset is from ENROLLMENT, not from the previous send — that is what a
   // "day offset" means, and it keeps a slow tick from pushing a whole series
-  // later and later.
-  const offset = parseInt(next.delay_days, 10) || 0;
+  // later and later. FIX-167: but never sooner after this one than the days she set between the two (dueAfter).
   await run(
     `UPDATE sequence_enrollments SET current_step = current_step + 1,
-            next_send_at = enrolled_at + INTERVAL '${offset} days' WHERE id = ?`, [enr.id]);
+            next_send_at = ? WHERE id = ? AND current_step = ?`, [SEQ_PLACES.dueAfter(enr.enrolled_at, next, steps[enr.current_step], new Date()), enr.id, enr.current_step]);
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 547
