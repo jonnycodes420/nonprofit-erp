@@ -175,10 +175,15 @@ async function undos(k) {
     "a child in their household": [async (s, f) => { const c = await couple("Kidd", { name: "Teddy Kidd" }); await typed("UPDATE donors SET household_id=(SELECT household_id FROM donors WHERE id=$2) WHERE id=$1", [c, f]); }, (s, f) => q("SELECT 1 FROM donors a JOIN donors c ON c.household_id = a.household_id WHERE a.id=$1 AND c.name='Teddy Kidd'", [f])],
     "a new name for the first": [(s, f) => typed("UPDATE donors SET name='Peter J Undoing' WHERE id=$1", [f]), (s, f) => q("SELECT 1 FROM donors WHERE id=$1 AND name='Peter J Undoing'", [f])],
     "the first in the Trash": [(s, f) => api("POST", "/donors/bulk-delete", tok, { ids: [f] }), (s, f) => q("SELECT 1 FROM donors WHERE id=$1 AND deleted_at IS NOT NULL AND name NOT LIKE '% and %'", [f])],
+    "the first marked deceased": [(s, f) => api("POST", `/donors/${f}/deceased`, tok, { diedOn: "2026-12" }), (s, f) => q("SELECT 1 FROM donors WHERE id=$1 AND deceased", [f])],
+    "somebody merged into the first": [async (s, f) => { const o = await couple("Folded", { name: (await row(f)).name }); must(await api("POST", "/data-health/merge", tok, { keptId: f, mergedId: o, a: f, b: o }), "merge"); }, (s, f) => q("SELECT 1 FROM donor_merges WHERE kept_id=$1 AND undone_at IS NULL", [f])],
+    "somebody who was in their household merged into another": [async (s, f) => { const c = await couple("Lodger", { name: "Toby Lodger" }), o = await couple("Lodger", { name: "Tobias Lodger" }); await typed("UPDATE donors SET household_id=(SELECT household_id FROM donors WHERE id=$2) WHERE id=$1", [c, f]); must(await api("POST", "/data-health/merge", tok, { keptId: o, mergedId: c, a: o, b: c }), "merge"); await typed("UPDATE donors SET household_id=NULL WHERE id=$1", [o]); }, (s, f) => q("SELECT 1 FROM donor_merges m JOIN donors d ON d.id=$1 WHERE m.merged_before ->> 'household_id' = d.household_id", [f])],
+    "the client mark taken off her": [(s) => api("POST", `/donors/${s}/client`, tok, { on: false }), (s, f) => q("SELECT 1 FROM donors a, donors b WHERE a.id=$1 AND b.id=$2 AND a.is_client AND NOT b.is_client", [f, s]), { is_client: true }],
+    "mail came back, taken off her": [(s) => typed("UPDATE donors SET address_unmailable=false, address_unmailable_reason=NULL, address_unmailable_at=NULL WHERE id=$1", [s]), (s, f) => q("SELECT 1 FROM donors a, donors b WHERE a.id=$1 AND b.id=$2 AND a.address_unmailable AND NOT b.address_unmailable", [f, s]), { address_unmailable: true, address_unmailable_reason: "returned" }],
     "the second in the Trash": [(s) => api("POST", "/donors/bulk-delete", tok, { ids: [s] }), s => q("SELECT 1 FROM donors WHERE id=$1 AND deleted_at IS NOT NULL", [s])],
   };
   const plan = [];
-  for (const what of Object.keys(cases)) plan.push({ what, f: await couple("Undoing") });
+  for (const what of Object.keys(cases)) plan.push({ what, f: await couple("Undoing", cases[what][2]) });
   for (const p of plan) { p.batch = (await fix(p.f)).batchId; p.s = await secondOf(p.f); }
   const wrong = [], words = [];
   for (const p of plan) {
@@ -190,6 +195,26 @@ async function undos(k) {
   }
   ok(`§3 each of ${plan.length} things that can happen since leaves the couple as two people, and is still there`, !wrong.length, wrong);
   ok("§3 and the line says so, naming the couple", !words.length, words);
+  const folded = await q("SELECT id, merged_id FROM donor_merges WHERE org_id=$1 AND undone_at IS NULL AND (kept_id = ANY($2) OR merged_name = 'Toby Lodger')", [ORG, plan.flatMap(p => [p.f, p.s])]), back = [];
+  for (const m of folded) { const r = await api("POST", `/data-health/merges/${m.id}/undo`, tok, {}), b = await row(m.merged_id); back.push([r.status, !!b && !b.deleted_at]); }
+  ok("§3 and each of those merges can still be undone: the person merged away is back", folded.length === 3 && back.every(b => b[0] === 200 && b[1]), back);
+
+  // an unsubscribe from before the link marked anybody: the split gave her the no, and that isn't a change
+  const early = async (n, first) => { const email = `early${n}@fix179.test`; await q("INSERT INTO email_suppressions (id,org_id,email,reason,source,created_at) VALUES ($1,$2,$3,'unsubscribed','campaign','2026-01-01')", [`sup179_${ORG}_${n}`, ORG, email]); return couple("Earlyhouse", { email }, first); };
+  const q1 = await early(1, "Alec"), q2 = await early(2, "Brad"), bq1 = await fix(q1), bq2 = await fix(q2), g1 = await row(await secondOf(q1));
+  await typed("UPDATE donors SET do_not_email=true WHERE id=$1", [q2]); await typed("UPDATE donors SET do_not_email=false WHERE id=$1", [q2]);   // somebody decided it for the first since
+  const uq1 = await undo(bq1.batchId), uq2 = await undo(bq2.batchId);
+  ok("§3 an old unsubscribe by link: her do not email came with the split, so an Undo at once goes through", g1.do_not_email === true && uq1.body.undone === 1 && (await row(q1)).name === "Alec and Mary Earlyhouse", [g1.do_not_email, uq1.body]);
+  ok("§3 but not once a person took that mark off the first", uq2.body.undone === 0 && (await row(await secondOf(q2))).do_not_email === true, uq2.body);
+
+  // the client mark and "mail came back" set on the first since are the first's, as any other mark is
+  const own = [await couple("Ownley", {}, "Alec"), await couple("Ownley", {}, "Brad"), await couple("Ownley", {}, "Josh")], bw = await fix(...own);
+  must(await api("POST", `/donors/${own[0]}/client`, tok, { on: true }), "client"); must(await api("POST", "/privacy/clients/mark", tok, { donorIds: [own[1]], apply: true }), "clients");
+  await typed("UPDATE donors SET address_unmailable=true, address_unmailable_reason='returned', address_unmailable_at=NOW() WHERE id=$1", [own[2]]); await new Promise(x => setTimeout(x, 500));
+  const uw = await undo(bw.batchId);
+  ok("§3 those two set on the first since stay on them, and the couple goes back", uw.body.undone === 3 && (await row(own[0])).is_client && (await row(own[1])).is_client && (await row(own[2])).address_unmailable, uw.body);
+  const none = await api("POST", "/data-health/couples/apply", tok, { donorIds: [plan[0].f] });
+  ok("§3 a Fix that finds nothing left to do offers no Undo", none.status === 201 && none.body.applied === 0 && none.body.batchId === null, none.body);
 
   // one of three in one press
   const three = [await couple("Batchley", {}, "Nancy"), await couple("Batchley", {}, "Helen"), await couple("Batchley", {}, "Laura")], b3 = await fix(...three), mid = await secondOf(three[1]);

@@ -1071,7 +1071,7 @@ app.post("/data-health/couples/apply", requireAuth, checkWriteAccess, wrap(async
   const batchId = newId("nfb"), told = await dismissedKeys(orgId, "couple");   // asked first: the save below holds one connection
   const { applied: n, touched } = await withTransaction(client => SPLIT.split(client, { orgId, ids, me, batchId, couplesIn: people => coupleRows(orgId, people, told) }));
   if (touched.length) await require("../server/effects/afterChange").afterChange(orgId, touched, { door: "data_health_couples" }).catch(e => console.error("[data-health] couples after change:", e.message));
-  res.status(201).json({ applied: n, batchId, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} now two people in one household.` });
+  res.status(201).json({ applied: n, batchId: n ? batchId : null, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} now two people in one household.` });
 }));
 // One Undo for a batch of name fixes, whichever kind. FIX-179: it leaves alone what has changed since (nameFixUndo.js).
 async function undoNameFixes(orgId, batchId, kinds, door) {
@@ -1120,7 +1120,7 @@ app.post("/data-health/names/apply", requireAuth, checkWriteAccess, wrap(async (
   });
   if (touched.length) await require("../server/effects/afterChange").afterChange(orgId, touched, { door: "data_health_names" }).catch(e => console.error("[data-health] names after change:", e.message));
   const n = touched.length;
-  res.status(201).json({ applied: n, batchId, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} cleaned; any note in ${n === 1 ? "it" : "them"} is in the person's Notes.` });
+  res.status(201).json({ applied: n, batchId: n ? batchId : null, sentence: `${n.toLocaleString("en-US")} ${n === 1 ? "name is" : "names are"} cleaned; any note in ${n === 1 ? "it" : "them"} is in the person's Notes.` });
 }));
 app.post("/data-health/names/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const out = await undoNameFixes(req.user.orgId, String(req.body?.batchId || ""), ["name_notes"], "data_health_names_undo");
