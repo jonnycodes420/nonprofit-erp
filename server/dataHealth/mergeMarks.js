@@ -1,0 +1,78 @@
+// server/dataHealth/mergeMarks.js · FIX-137. A MERGE NEVER LOSES A NO.
+//
+// What a merge, and its Undo, do with every true-or-false column on donors. The list used to be typed inside the merge, and
+// two marks added to donors later were never put in it: do not call, and "never send automatic email". So every one of those
+// columns is named below, and tests/clean1-merge.test.js reads the table and fails on one that isn't.
+//
+//   the merge   The kept record has every mark either record had. Never wins over Always. A mark about a phone, an email or
+//               an address stays with that phone, email or address.
+//   the Undo    Both records go back as they were, and a no somebody set in between is kept. She set it while they were one
+//               person, so nobody can say which of the two meant it: it goes on both, and a person can take it off.
+//               Deceased is the exception. It is a fact about one person, and what it closed is on the kept record
+//               (deceased_marks), so it stays there alone: on both it could call a living person dead.
+"use strict";
+const { phoneKey } = require("./dataHealth");
+
+// Either record has it, the kept one has it.
+const OR_FLAGS = ["deceased", "do_not_contact", "do_not_solicit", "do_not_mail", "do_not_email", "do_not_call", "planned_giving",
+  "board_member", "in_pipeline", "imported_sustainer",
+  "is_client"];   // CLIENT-SAFE-1: a merge never lets a client be captured again
+// A fact about one phone, email or address: it goes where that goes.
+const FOLLOWS = { phone_unreachable: "phone", email_unreachable: "email", address_unmailable: "address" };
+// Automatic emails is one choice held in two columns: Never, Always, or neither.
+const CHOICE = { auto_email_never: "Never on either record is Never on the kept one", auto_email: "Always is never carried from the other record, and Never clears it" };
+const NOT_CARRIED = {
+  deceased_remind: "whether the kept record has a yearly reminder; the other's reminder is a task, and moves as one",
+  is_sample: "the kept record's own: sample data is not made real, nor a real person sample, by a merge",
+};
+
+// The nos, in the words the audit line uses. The client mark is private (FIX-104), so it is carried and never named.
+const NOS = { do_not_contact: "do not contact", do_not_solicit: "do not ask for money", do_not_mail: "do not mail", do_not_email: "do not email",
+  do_not_call: "do not call", auto_email_never: "never send automatic email", is_client: null };
+const never = d => ({ auto_email_never: true, auto_email: false, auto_email_by: d.auto_email_by ?? null, auto_email_by_name: d.auto_email_by_name ?? null, auto_email_at: d.auto_email_at ?? null });
+const only = (d, cols) => Object.fromEntries(cols.map(c => [c, d[c] ?? null]));
+
+const samePhone = (a, b) => { const k = p => phoneKey(p) || String(p || "").trim().toLowerCase(); return !!k(a) && k(a) === k(b); };
+
+// What the merge writes on the kept record. `vals` already has the phone it ends up with.
+function carry(kept, other, vals) {
+  const out = {};
+  for (const f of OR_FLAGS) if (other[f] && !kept[f]) out[f] = true;
+  if (kept.auto_email_never || other.auto_email_never) Object.assign(out, never(kept.auto_email_never ? kept : other));
+  if (vals.phone) {
+    const marked = [kept, other].find(d => d.phone_unreachable && samePhone(d.phone, vals.phone));
+    out.phone_unreachable = !!marked;
+    out.phone_unreachable_reason = marked ? marked.phone_unreachable_reason ?? null : null;
+  }
+  return out;
+}
+
+const DEATH = ["deceased", "deceased_date", "deceased_note", "deceased_remind", "deceased_marked_at", "deceased_marked_by", "deceased_marked_by_name"];
+// What was set since the merge: the kept record has it now and neither copy did.
+//   now, keptWas, otherWas   the kept record as it is, and the two copies the merge took
+//   neverByDeath             marking them deceased is what set Never, so it goes where deceased goes
+// Returns what to write over each copy, and the words for the audit line.
+function setSince(now, keptWas, otherWas, neverByDeath = false) {
+  const isNew = c => now[c] === true && !keptWas[c] && !otherWas[c];
+  const both = {}, kept = {}, words = { both: [], kept: [] };
+  for (const [c, w] of Object.entries(NOS)) {
+    if (!isNew(c)) continue;
+    const alone = c === "auto_email_never" && neverByDeath && isNew("deceased");
+    Object.assign(alone ? kept : both, c === "auto_email_never" ? never(now) : { [c]: true });
+    if (w) words[alone ? "kept" : "both"].push(w);
+  }
+  if (isNew("deceased")) { Object.assign(kept, only(now, DEATH)); words.kept.unshift("deceased"); }
+  const said = [words.both.length && `Kept since the merge, on both: ${words.both.join(", ")}.`, words.kept.length && `Kept since the merge, on this record: ${words.kept.join(", ")}.`].filter(Boolean).join(" ");
+  return { kept: { ...both, ...kept }, other: both, said };
+}
+
+// Inside the Undo, before anything is written back: the two copies, with what was set since the merge on them.
+async function copiesToRestore(queryTx, client, orgId, m) {
+  const [{ j: now }] = await queryTx(client, "SELECT to_jsonb(d.*) AS j FROM donors d WHERE id=? AND org_id=?", [m.kept_id, orgId]);
+  const [death] = now.deceased ? await queryTx(client, `SELECT before_auto_email AS b FROM deceased_marks WHERE org_id=? AND donor_id=? AND undone_at IS NULL AND created_at > ? ORDER BY created_at DESC LIMIT 1`,
+    [orgId, m.kept_id, m.created_at]) : [];
+  const since = setSince(now, m.kept_before, m.merged_before, !!(death && death.b && death.b.auto_email_never === false));
+  return { kept: { ...m.kept_before, ...since.kept }, merged: { ...m.merged_before, ...since.other }, said: since.said };
+}
+
+module.exports = { OR_FLAGS, FOLLOWS, CHOICE, NOT_CARRIED, NOS, carry, setSince, copiesToRestore };

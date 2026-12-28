@@ -3,7 +3,8 @@
 // Money that arrives online never brings a person back from the Trash (server/core/onlinePerson.js): it lands on a new
 // person. So the new person's page and Home ask her: bring the one in the Trash back, and merge? It is asked only of
 // somebody Stripe's own door made after the other one went to the Trash, whose email is exactly the same, and never of an
-// erased person (IN_TRASH leaves them out). "Leave them in Trash" is Data health's own "not the same person" answer
+// erased person (IN_TRASH leaves them out). Yes opens the Merge screen, and only its Merge brings anybody back (FIX-137,
+// server/dataHealth/mergeFromTrash.js, which asks this file who may be compared from the Trash). "Leave them in Trash" is Data health's own "not the same person" answer
 // (POST /data-health/pairs/dismiss), so either page's answer settles both. A read: nothing here writes.
 "use strict";
 const { query } = require("../../db");
