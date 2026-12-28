@@ -972,13 +972,19 @@ async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true }
     out.set(id, ans);
     if (driftJsonExact(a)) keep.push([id, JSON.stringify(a), ans.wasDriftingHigh, ans.pledgeRecent, refusedRows, !!agg]);
   }
-  if (!DRIFT_STORE_OFF() && store && keep.length) {
+  // FIX-147: never from inside a longer transaction, which would hold these rows until it ended.
+  if (!DRIFT_STORE_OFF() && store && keep.length && !require("../db/query").inAmbientTransaction()) {
     await require("../shared/raceHold").at(`drift-save:${orgId}:${ids ? "some" : "all"}`);   // a suite can stop here
-    for (let i = 0; i < keep.length; i += 2000) {
-      const t = keep.slice(i, i + 2000);
-      await run(KEPT.KEEP, [orgId, today, seen, ...[0, 1, 2, 3, 4, 5].map(c => t.map(r => r[c]))])
-        .catch(e => console.error("[drift-store]", orgId, e.message));
-    }
+    try {
+      const have = new Set((await query(KEPT.HAVE, [orgId, keep.map(r => r[0])])).map(r => r.donor_id));
+      for (const [sql, rows] of [[KEPT.KEEP_OVER, keep.filter(r => have.has(r[0]))], [KEPT.KEEP_NEW, keep.filter(r => !have.has(r[0]))]]) {
+        for (let i = 0; i < rows.length; i += 2000) {
+          const t = rows.slice(i, i + 2000);
+          await run(sql, [orgId, today, seen, ...[0, 1, 2, 3, 4, 5].map(c => t.map(r => r[c]))])
+            .catch(e => console.error("[drift-store]", orgId, e.message));
+        }
+      }
+    } catch (e) { console.error("[drift-store]", orgId, e.message); }
   }
   return out;
 }
