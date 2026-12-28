@@ -50,23 +50,67 @@ const LOOKALIKE = (a, b) => `(${b}.org_id = ${a}.org_id AND ${b}.id <> ${a}.id A
     AND (NOT ${ANSWERED(a, b, "pair")} OR ${SAME_GIFT_ON_BOTH(a, b)}))`;
 
 const ALSO = t => `COALESCE(${t}.also_gift_ids, ARRAY[]::text[])`;
-const OF = (t, g) => `unnest(${t}.gift_id || ${ALSO(t)}) AS ${g}_one(id) JOIN gifts ${g} ON ${g}.id = ${g}_one.id AND ${g}.org_id = ${t}.org_id`;
+// FIX-126 item 3: each gift by its own id first, its org checked after. With no statistics Postgres read a whole org's gifts for every draft.
+const OF = (t, g) => `unnest(${t}.gift_id || ${ALSO(t)}) AS ${g}_one(id) JOIN LATERAL (SELECT y.* FROM gifts y WHERE y.id = ${g}_one.id OFFSET 0) ${g} ON ${g}.org_id = ${t}.org_id`;
+const DRAFTS = as => `thank_you_drafts ${as}`;   // the one table read here that is Communications' own: named once
 const DONE = t => `(${t}.sent_at IS NOT NULL OR ${t}.retired_reason IS NOT DISTINCT FROM 'thanked_elsewhere')`;
 
-// SQL: draft `t` (its gift read as `g`, its person `d`, as thankBacklog.js OF_DRAFT joins them) is held: draft `ht`, on a
-// record that looks like the same person, covers a copy of every gift it thanks for. One draft of the set always stays:
-// the one already sent, else the one that thanks for the most gifts, else the oldest.
-const HELD = (t = "td", g = "g", d = "d") => `EXISTS (
-  SELECT 1 FROM gifts hg JOIN donors hd ON hd.id = hg.donor_id AND hd.org_id = hg.org_id
-    JOIN thank_you_drafts ht ON ht.org_id = hg.org_id AND ht.donor_id = hd.id AND (ht.gift_id = hg.id OR hg.id = ANY(${ALSO("ht")}))
-   WHERE hg.org_id = ${g}.org_id AND hg.date = ${g}.date AND hg.amount = ${g}.amount AND hg.donor_id <> ${g}.donor_id
-     AND ${LOOKALIKE(d, "hd")} AND hd.deceased IS NOT TRUE AND hd.do_not_contact IS NOT TRUE
-     AND (${DONE("ht")} OR ht.skipped_at IS NULL)
-     AND (${DONE("ht")}::int, CARDINALITY(${ALSO("ht")}), ${t}.created_at, ${t}.id) > (0, CARDINALITY(${ALSO(t)}), ht.created_at, ht.id)
+// SQL · THE JUDGING, the one text both ways below read. Draft `t` (its gift read as `g`, its person `d`, as thankBacklog.js
+// OF_DRAFT joins them) is held by draft `ht` of person `hd` for gift `hg`: a record that looks like the same person covers a
+// copy of every gift `t` thanks for. One draft of the set always stays: the one already sent, else the one that thanks for
+// the most gifts, else the oldest. It checks the day and the amount itself, so whoever finds the pairs may find too many.
+const HOLDS = (t, g, d, ht, hg, hd) => `${hg}.org_id = ${g}.org_id AND ${hg}.date = ${g}.date AND ${hg}.amount = ${g}.amount AND ${hg}.donor_id <> ${g}.donor_id
+     AND ${hd}.id = ${hg}.donor_id AND ${hd}.org_id = ${hg}.org_id
+     AND ${ht}.org_id = ${hg}.org_id AND ${ht}.donor_id = ${hd}.id AND (${ht}.gift_id = ${hg}.id OR ${hg}.id = ANY(${ALSO(ht)}))
+     AND ${LOOKALIKE(d, hd)} AND ${hd}.deceased IS NOT TRUE AND ${hd}.do_not_contact IS NOT TRUE
+     AND (${DONE(ht)} OR ${ht}.skipped_at IS NULL)
+     AND (${DONE(ht)}::int, CARDINALITY(${ALSO(ht)}), ${t}.created_at, ${t}.id) > (0, CARDINALITY(${ALSO(t)}), ${ht}.created_at, ${ht}.id)
      AND (CARDINALITY(${ALSO(t)}) = 0 OR NOT EXISTS (
            SELECT 1 FROM ${OF(t, "mg")}
             WHERE (SELECT COUNT(*) FROM ${OF(t, "m2")} WHERE m2.date = mg.date AND m2.amount = mg.amount)
-                > (SELECT COUNT(*) FROM ${OF("ht", "h2")} WHERE h2.date = mg.date AND h2.amount = mg.amount))))`;
+                > (SELECT COUNT(*) FROM ${OF(ht, "h2")} WHERE h2.date = mg.date AND h2.amount = mg.amount)))`;
+
+// SQL · FOR ONE PERSON OR A FEW GIFTS (a profile, draftStates): the copies are looked up from the row in hand.
+const HELD = (t = "td", g = "g", d = "d") => `EXISTS (
+  SELECT 1 FROM gifts hg CROSS JOIN donors hd CROSS JOIN ${DRAFTS("ht")}
+   WHERE ${HOLDS(t, g, d, "ht", "hg", "hd")})`;
+
+// SQL · FOR A WHOLE ORGANIZATION (FIX-126 item 1). Asked draft by draft, HELD compared every draft with every other whenever
+// the database's statistics on the drafts were old, which is every big import's first minutes: 5,000 drafts passed the 10 s
+// limit. So a read about a whole org finds the copies in one pass, whatever the statistics say. A statement opens with
+// `WITH ${HELD_DRAFTS}`, whose one placeholder is the org's id (the statement's first), and asks `${IS_HELD("td", "g")}`.
+//   drafted  the org's drafts, one row for each gift a draft covers, with its person's name and email as LOOKALIKE compares them
+//   alike    those rows by name, email, day and amount, only where two people share all four: usually almost none
+//   held     each draft in such a set, judged by HOLDS against the others, the likeliest to hold it first
+// The rows are read by id inside OFFSET 0, so no plan reads a table once a draft; each still checks the org (INV-9).
+const byId = (from, id, as) => `JOIN LATERAL (SELECT y.* FROM ${from("y")} WHERE y.id = ${id} OFFSET 0) ${as}`;
+const GIFTS = as => `gifts ${as}`, DONORS = as => `donors ${as}`;
+const HELD_DRAFTS = `held_drafts AS MATERIALIZED (
+  WITH drafted AS (
+    SELECT x.id AS draft_id, w.id AS gift_id, x.donor_id, w.date, w.amount, p.name, p.email, x.created_at, ${DONE("x")}::int AS done, CARDINALITY(${ALSO("x")}) AS n,
+           (w.donor_id = x.donor_id AND (${DONE("x")} OR x.skipped_at IS NULL)) AS can_hold
+      FROM ${DRAFTS("x")}
+      JOIN LATERAL (SELECT LOWER(TRIM(COALESCE(z.name, ''))) AS name, LOWER(TRIM(COALESCE(z.email, ''))) AS email FROM donors z
+                     WHERE z.id = x.donor_id AND z.org_id = x.org_id OFFSET 0) p ON p.name <> ''
+      CROSS JOIN LATERAL unnest(x.gift_id || ${ALSO("x")}) AS one(id)
+      ${byId(GIFTS, "one.id", "w")} ON w.org_id = x.org_id
+     WHERE x.org_id = ?),
+  alike AS (
+    SELECT ARRAY_AGG(c.draft_id) AS drafts, ARRAY_AGG(c.gift_id) AS gifts,
+           ARRAY_AGG(c.draft_id ORDER BY c.done DESC, c.n DESC, c.created_at, c.draft_id, c.gift_id) FILTER (WHERE c.can_hold) AS holders,
+           ARRAY_AGG(c.gift_id ORDER BY c.done DESC, c.n DESC, c.created_at, c.draft_id, c.gift_id) FILTER (WHERE c.can_hold) AS holder_gifts
+      FROM drafted c GROUP BY c.name, c.email, c.date, c.amount HAVING COUNT(DISTINCT c.donor_id) > 1)
+  SELECT m.draft_id, m.gift_id FROM alike k CROSS JOIN LATERAL unnest(k.drafts, k.gifts) AS m(draft_id, gift_id)
+    ${byId(DRAFTS, "m.draft_id", "t0")} ON true
+    ${byId(GIFTS, "m.gift_id", "g0")} ON g0.org_id = t0.org_id
+    ${byId(DONORS, "t0.donor_id", "d0")} ON d0.org_id = t0.org_id
+   WHERE EXISTS (SELECT 1 FROM unnest(k.holders, k.holder_gifts) AS h(draft_id, gift_id)
+                   ${byId(DRAFTS, "h.draft_id", "ht")} ON true
+                   ${byId(GIFTS, "h.gift_id", "hg")} ON true
+                   ${byId(DONORS, "ht.donor_id", "hd")} ON true
+                  WHERE ${HOLDS("t0", "g0", "d0", "ht", "hg", "hd")} OFFSET 0))`;
+// `IS TRUE` keeps Postgres from joining the list back in draft by draft: it reads it once and looks each draft up.
+const IS_HELD = (t = "td", g = "g") => `(((${t}.id, ${g}.id) IN (SELECT hx.draft_id, hx.gift_id FROM held_drafts hx)) IS TRUE)`;
 
 // The other records that look like each of these people: Map donorId -> { ids, name, email, gifts } (`gifts`: the amounts on
 // those records that are copies of this person's own).
@@ -94,4 +138,4 @@ function sentence(n, name, hasEmail) {
     + "If they are one person, merge them first. Until then a gift that is on both records gets one thank-you, not two.";
 }
 
-module.exports = { LOOKALIKE, HELD, lookalikes, sentence, question, SAME_GIFT_ON_BOTH, PAIR_KEY, sameGiftPairs };
+module.exports = { LOOKALIKE, HELD, HELD_DRAFTS, IS_HELD, lookalikes, sentence, question, SAME_GIFT_ON_BOTH, PAIR_KEY, sameGiftPairs };

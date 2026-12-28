@@ -206,7 +206,7 @@ const NN = () => import("../shared/nearNames.js");
 async function pairsAndFamilies(orgId, people, { sure = false } = {}) {
   const { nearDuplicate } = await NN();
   return DH.findPairs(people || await livePeople(orgId), { orgId, near: nearDuplicate, sure,
-    sameGift: sure ? new Map() : await require("../shared/numbers/sameThanks").sameGiftPairs(query, orgId), giftDismissed:   // FIX-75 item 1
+    sameGift: sure ? new Map() : await require("../shared/numbers/sameThanks").sameGiftPairs(require("../db").querySetwise, orgId), giftDismissed:   // FIX-75 item 1; FIX-126: a set read, so stale statistics can't slow it
     await dismissedKeys(orgId, "pair_gift"),
     dismissed: await dismissedKeys(orgId, "pair"), familiesDismissed: await dismissedKeys(orgId, "family"),
     linked: new Set((await query(`SELECT donor_id_a, donor_id_b FROM donor_relationships WHERE org_id = ? AND relationship_type IN ('spouse', 'partner')`, [orgId]))
@@ -385,7 +385,7 @@ async function healthCounts(orgId) {
   ]);
   const pairs = found.pairs, groups = DG.groupsOf(pairs, new Map(people.map(d => [d.id, d])));
   const DI = require("../server/dataHealth/integrity");   // INTEGRITY-1
-  const [sharedEmails, identicalGifts] = await Promise.all([DI.sharedEmailRows(query, orgId), DI.identicalGiftRows(query, orgId)]);
+  const [sharedEmails, identicalGifts] = await Promise.all([DI.sharedEmailRows(query, orgId), DI.identicalGiftRows(require("../db").querySetwise, orgId)]);   // FIX-126
   const [{ n: ncoaFiles } = { n: 0 }] = await query("SELECT COUNT(*)::int AS n FROM ncoa_batches WHERE org_id=?", [orgId]);
   return {
     people: people.length,
@@ -1144,7 +1144,7 @@ app.get("/data-health/shared-emails", requireAuth, wrap(async (req, res) => {
   res.json({ rows: await require("../server/dataHealth/integrity").sharedEmailRows(query, req.user.orgId) });
 }));
 app.get("/data-health/identical-gifts", requireAuth, wrap(async (req, res) => {
-  res.json({ rows: await require("../server/dataHealth/integrity").identicalGiftRows(query, req.user.orgId) });
+  res.json({ rows: await require("../server/dataHealth/integrity").identicalGiftRows(require("../db").querySetwise, req.user.orgId) });
 }));
 app.get("/data-health/names", requireAuth, wrap(async (req, res) => {
   const rows = await nameNoteRows(req.user.orgId, await livePeople(req.user.orgId));

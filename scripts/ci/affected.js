@@ -507,4 +507,4 @@ function verdictLines(planned, results, rc) {
 }
 
 if (require.main === module) main().then(c => process.exit(c), e => { console.error(e); process.exit(2); });
-module.exports = { plan, relevance, readers, heavyReason, isBrowser, browserLeg, runEnv, verdictLines };
+module.exports = { plan, relevance, readers, heavyReason, isBrowser, browserLeg, runEnv, readResults, verdictLines };
