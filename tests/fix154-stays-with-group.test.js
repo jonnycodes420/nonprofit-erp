@@ -297,7 +297,11 @@ async function main() {
       const c = await status(id); ok("§6 yes schedules it, for the group", c.status === "scheduled" && seg(c).audienceId === gid, c);
       await q(`UPDATE campaigns SET status='draft', scheduled_at=NULL WHERE id=$1`, [id]); await listOf(id); await T("edit-in-editor").first().click(); await reach(2);
       await p.getByLabel("Campaign name").fill("Another name"); await back(); await p.waitForTimeout(500);
-      ok("§6 any other change keeps today's words", /Your changes are not saved as a draft yet\./.test(await dialog().catch(() => "no box")), await dialog().catch(() => "no box")); }
+      ok("§6 any other change keeps today's words", /Your changes are not saved as a draft yet\./.test(await dialog().catch(() => "no box")), await dialog().catch(() => "no box"));
+      // An old report draft carries no name: the editor reads it, and Back says it.
+      await listOf(await row("oldback", { mode: "group", audienceId: gid })); await T("edit-in-editor").first().click(); await reach(2);
+      await T("segment-group").locator(`option[value="${gid}"]`).waitFor({ state: "attached" }); await T("segment-mode-all").click(); await reach(5); await back(); await p.waitForTimeout(500);
+      const left = await dialog().catch(() => "no box"); ok("§6 Back names the group of an old report draft too", /The saved draft still goes to the group Board circle\./.test(left), left); }
   } finally { await b.browser.close(); }
 }
 

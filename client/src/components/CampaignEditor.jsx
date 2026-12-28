@@ -225,6 +225,9 @@ export default function CampaignEditor({
   const snap = () => JSON.stringify([stripKeys(b.latest.current), form.name, form.subject, form.preheader || "", { ...(form.seg || {}), audienceName: undefined }, form.scheduledAt || ""]);
   const [saved, setSaved] = useState(snap);
   const [savedSeg, setSavedSeg] = useState(form.seg);   // who the saved email goes to, for Back's question
+  const { audienceId: segGroup, audienceName: segGroupName } = form.seg || {};
+  // An old draft can be saved without its group's name. Once the picker has read it, the saved one is known by it too.
+  useEffect(() => { if (segGroupName) setSavedSeg(s => (s && s.audienceId === segGroup && !s.audienceName ? { ...s, audienceName: segGroupName } : s)); }, [segGroup, segGroupName]);
   // FIX-154: the menu and closing the tab ask too. No draft of the changes is kept, and the question says so.
   useDirtyGuard(!locked && snap() !== saved, true);
   // A test, a Send she answers No to and an approval request save it on the way: what is saved is nothing to ask about.
