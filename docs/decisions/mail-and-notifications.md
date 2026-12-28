@@ -367,6 +367,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **Every sequence send is taken before it goes, and a person's place moves only from the step that was read (FIX-167).** Two
   workers send one email and move them once. Refused: tried again a day later. No answer: it may have gone, so the builder's job
   never sends it again. Nobody whose `place_known` is false is sent anything (`server/outreach/sequencePlaces.js`).
+  An email never goes sooner after the one before it than the days set between them (`dueAfter`).
 - **Sequences send only in the weekday-morning window of a human-confirmed org timezone.** `validateSequence`
   refuses unknown merge tokens at save and a last track that is not "Everyone else". (BUILD-94)
 - **Reserve the idempotency row BEFORE the provider call.** `workflow_runs`, `digest_sends`,

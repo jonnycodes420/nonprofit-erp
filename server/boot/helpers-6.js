@@ -329,6 +329,7 @@ async function staffWrittenMissing(orgId, donor, subjectTpl, bodyTpl) {
 
 async function processTrackedSequences({ orgId = null, limit = SEQ_TICK_BUDGET, now = new Date() } = {}) {
   await SEQ_READY;
+  await SEQ_PLACES.cutOff({ orgId });
   await SEQ_PLACES.settlePlaces({ orgId });   // FIX-167: nobody is sent anything from a place the older job counted
   const scope = orgId ? " AND se.org_id = ?" : "";
   const params = orgId ? [orgId, limit] : [limit];
@@ -487,11 +488,10 @@ async function advanceEnrollment(enr, steps) {
   }
   // The offset is from ENROLLMENT, not from the previous send — that is what a
   // "day offset" means, and it keeps a slow tick from pushing a whole series
-  // later and later.
-  const offset = parseInt(next.delay_days, 10) || 0;
+  // later and later. FIX-167: but never sooner after this one than the days she set between the two (dueAfter).
   await run(
     `UPDATE sequence_enrollments SET current_step = current_step + 1,
-            next_send_at = enrolled_at + INTERVAL '${offset} days' WHERE id = ? AND current_step = ?`, [enr.id, enr.current_step]);
+            next_send_at = ? WHERE id = ? AND current_step = ?`, [SEQ_PLACES.dueAfter(enr.enrolled_at, next, steps[enr.current_step], new Date()), enr.id, enr.current_step]);
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 547

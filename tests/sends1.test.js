@@ -21,7 +21,8 @@
 //      subject), says neither "given before" nor "again".
 //   §6 sequences (FIX-167): every email in a sequence goes once, to the people on
 //      its own track, on a weekday morning. Emails are counted at the sink, with
-//      both jobs and several workers at once. Red on main: 23 of its 26 checks.
+//      both jobs and several workers at once. Red on main: 23 of its first 26 checks. The rest are the review's, each red
+//      on the code it reviewed.
 //      Planted, each red: "s.tracks IS NULL" out of processSequences,
 //      advanceEnrollment moving from any step, and settlePlaces left out.
 //
@@ -113,18 +114,19 @@ async function sequencesGoOnce(pw) {
   }));
   const ONE = [{ key: "everyone", label: "Everyone else", rule: "everyone_else", value: "" }];
   const TWO = [{ key: "major", label: "Big gifts", rule: "gift_major", value: "" }, ...ONE];
-  // "major: Subject", or just the subject for everybody else's track.
-  const emails = list => list.map(s => { const [, big, subject] = /^(major: )?(.*)$/.exec(s); return { trackKey: big ? "major" : "everyone", dayOffset: 0, subject, body: "Hi", sendEvenAfterGift: true }; });
-  const builder = async (name, tracks, list) => {
-    const r = await api("POST", "/sequences/tracked", tok, { name, trigger: "manual", tracks, steps: emails(list) });
+  // "major: Subject", or just the subject for everybody else's track. "Subject @7" goes on day 7.
+  const emails = (list, evenAfterGift = true) => list.map(s => { const [, big, subject, day] = /^(major: )?(.*?)(?: @(\d+))?$/.exec(s); return { trackKey: big ? "major" : "everyone", dayOffset: Number(day || 0), subject, body: "Hi", sendEvenAfterGift: evenAfterGift }; });
+  const builder = async (name, tracks, list, evenAfterGift) => {
+    const r = await api("POST", "/sequences/tracked", tok, { name, trigger: "manual", tracks, steps: emails(list, evenAfterGift) });
     await api("POST", `/sequences/tracked/${r.body.id}/turn-on`, tok, {});
     return r.body.id;
   };
   const earlier = async (name, list) => (await api("POST", "/sequences", tok, { name, trigger: "manual", steps: list.map(subject => ({ delayDays: 0, subject, body: "Hi" })) })).body.id;
-  const join = (id, p, { at = 0, track = "everyone", known = true } = {}) => q(
+  const join = (id, p, { at = 0, track = "everyone", known = true, daysAgo = 0 } = {}) => q(
     `INSERT INTO sequence_enrollments (id,sequence_id,org_id,donor_id,current_step,status,next_send_at,track_key,enrolled_at${known ? "" : ",place_known"})
-     VALUES ($1,$2,$3,$4,$5,'active',NOW() - INTERVAL '1 minute',$6,NOW() - INTERVAL '1 hour'${known ? "" : ",false"})`, [`se_${p.id}_${id}`, id, ORG6, p.id, at, track]);
+     VALUES ($1,$2,$3,$4,$5,'active',NOW() - INTERVAL '1 minute',$6,NOW() - INTERVAL '1 hour' - make_interval(days => $7)${known ? "" : ",false"})`, [`se_${p.id}_${id}`, id, ORG6, p.id, at, track, daysAgo]);
   const due = () => q(`UPDATE sequence_enrollments SET next_send_at=NOW() - INTERVAL '1 minute' WHERE org_id=$1 AND status='active'`, [ORG6]);
+  const anHourOn = () => q(`UPDATE sequence_enrollments SET place_seen_at=place_seen_at - INTERVAL '61 minutes' WHERE org_id=$1`, [ORG6]);   // since the job first saw them
   const hourly = () => api("POST", "/sequences/process", tok, {});
   const quarter = (now = MORNING) => api("POST", "/sequences/tracked/run", tok, { now });
   const got = p => captured.filter(m => m.to === p.mail).map(m => m.subject).join(", ");
@@ -192,11 +194,11 @@ async function sequencesGoOnce(pw) {
     ok("§6 the Earlier sequences editor can't take the tracks off: refused, and nothing written", put.status === 409 && /made in the builder/.test(put.body.error || "") && left.length === 2 && left.every(x => x.track_key && x.name === "From the profile"), [put.status, put.body, left]); }
 
   // Halfway on the day this ships, as the older job left them.
+  const line = (p, name, n, subject, daysAgo = 0) => q(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,created_at) VALUES ($1,$2,$3,'email',$4,$5,'system:test',NOW() - make_interval(days => $6))`, [`i_${p.id}_${n}`, ORG6, p.id, `Sequence: ${name}: Step ${n}: ${subject}`, addDays(civilDay(), -daysAgo), daysAgo]);
   { const two = await builder("Halfway", TWO, ["major: Big A", "major: Big B", "Own A", "Own B"]), solo = await builder("Solo", ONE, ["Solo A", "Solo B"]);
     const lost = await builder("Lost one", ONE, ["Lost A", "Lost B"]), lostTwo = await builder("Lost two", TWO, ["major: Big C", "Own C"]);
     const oldOne = await earlier("Spring notes", ["Spring A", "Spring B"]);
     const [a, b, c, d, e, f, g, h, i, j] = await people(10);
-    const line = (p, name, n, subject) => q(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by) VALUES ($1,$2,$3,'email',$4,$5,'system:test')`, [`i_${p.id}_${n}`, ORG6, p.id, `Sequence: ${name}: Step ${n}: ${subject}`, civilDay()]);
     const was = (at, track = "everyone") => ({ at, track, known: false });
     await line(a, "Halfway", 1, "Big A"); await join(two, a, was(1));
     await line(b, "Halfway", 1, "Big A"); await line(b, "Halfway", 2, "Own A"); await join(two, b, was(2));
@@ -212,7 +214,8 @@ async function sequencesGoOnce(pw) {
     await quarter();
     const soon = await q(`SELECT e.id FROM sequence_enrollments e JOIN sequences s ON s.id=e.sequence_id WHERE e.org_id=$1 AND e.status='active' AND s.tracks IS NOT NULL AND e.sequence_id = ANY($2) AND e.next_send_at < NOW() + INTERVAL '50 minutes'`, [ORG6, [two, solo, lost, lostTwo]]);
     ok("§6 the hour after it ships nothing of theirs is due, so an older worker still running has nothing to send", soon.length === 0 && [a, b, c, d, e, f, g, h, i, j].every(p => got(p) === ""), soon);
-    for (let n = 0; n < 3; n++) { await due(); await hourly(); await quarter(); }
+    await anHourOn();
+    for (let n = 0; n < 4; n++) { await due(); await hourly(); await quarter(); }
     ok("§6 halfway, sent only another track's: gets both of their own", got(a) === "Own A, Own B", got(a));
     ok("§6 halfway, sent their first: gets their second only", got(b) === "Own B" && got(j) === "Own B", [got(b), got(j)]);
     ok("§6 one track, halfway: the second only", got(c) === "Solo B", got(c));
@@ -226,7 +229,52 @@ async function sequencesGoOnce(pw) {
     await q(`UPDATE orgs SET emails_enabled=false WHERE id=$1`, [ORG6]);
     await due(); await quarter();
     ok("§6 with email off, emails with no track end nobody's place either", await place(lostTwo, e) === "active at 0 on everyone", await place(lostTwo, e));
-    void oldOne; }
+    void oldOne;
+    await q(`UPDATE orgs SET emails_enabled=true WHERE id=$1`, [ORG6]); }
+
+  // The review of FIX-167, round 1.
+  { const id = await builder("Spaced", TWO, ["major: Far A", "Near A", "Near B @7", "Near C @14"]), slow = await builder("Refused for days", ONE, ["Slow A", "Slow B @1", "Slow C @2"]), [p, r] = await people(2);
+    await line(p, "Spaced", 1, "Far A"); await join(id, p, { at: 1, known: false, daysAgo: 20 });
+    answers.set("Slow A", [422]); await join(slow, r, { daysAgo: 9 });
+    await quarter(); await anHourOn(); await due(); for (let i = 0; i < 4; i++) await quarter();
+    ok("§6 joined 20 days ago and set back to the first: one email that morning, not the series", got(p) === "Near A", got(p));
+    ok("§6 refused for days, then it goes: the next keeps the days she set between them", got(r) === "Slow A", got(r)); }
+
+  { const id = await builder("Deploy", TWO, ["major: Old A", "major: Old B", "New A", "New B"]), ps = await people(3);
+    for (const p of ps) await join(id, p, { known: false });
+    await quarter();
+    // The older worker finishes the list it had read: it sends, and moves them on with no condition.
+    for (const p of ps) await line(p, "Deploy", 1, "Old A");
+    await q(`UPDATE sequence_enrollments SET current_step=current_step+1, next_send_at=NOW() WHERE sequence_id=$1`, [id]);
+    await quarter();
+    ok("§6 an older worker moved them on while it shipped: still nothing until the hour is up", ps.every(p => got(p) === ""), ps.map(got));
+    await anHourOn(); for (let i = 0; i < 3; i++) { await quarter(); await due(); }
+    ok("§6 and then nobody misses their own first email", ps.every(p => got(p) === "New A, New B"), ps.map(got)); }
+
+  { const id = await builder("Older lines", TWO, ["major: Else", "Note", "News", "Note"]), [p, r, t] = await people(3);
+    await line(p, "Deleted since", 1, "Long gone", 90); await join(id, p, { at: 0, known: false });
+    await line(r, "Older lines", 1, "Note"); await join(id, r, { at: 2, known: false });
+    await line(t, "Older lines", 1, "Note", 90); await line(t, "Older lines", 2, "News", 89); await join(id, t, { at: 0, known: false });
+    await quarter(); await anHourOn(); for (let i = 0; i < 5; i++) { await quarter(); await due(); }
+    ok("§6 an email from a sequence deleted before they joined stops nobody", got(p) === "Note, News, Note", [got(p), await place(id, p)]);
+    ok("§6 two emails with one subject, one line: the other still goes", got(r) === "News, Note", got(r));
+    ok("§6 an email of this sequence from before they joined again still counts", got(t) === "Note", got(t)); }
+
+  { const id = await builder("Cut off", ONE, ["Cut A", "Cut B"]), [p] = await people(1);
+    await join(id, p);
+    await q(`INSERT INTO sequence_sends (id,org_id,sequence_id,donor_id,step_order,status,subject,attempts,claimed_at) SELECT 'ss_s6_cut',$1,$2,$3,step_order,'claimed',subject,1,NOW() - INTERVAL '61 minutes' FROM sequence_steps WHERE sequence_id=$2 AND subject='Cut A'`, [ORG6, id, p.id]);
+    for (let i = 0; i < 3; i++) { await quarter(); await due(); }
+    const [row] = await q(`SELECT status, error FROM sequence_sends WHERE id='ss_s6_cut'`), home = (await api("GET", "/sequences/home", tok)).body.sequences.find(x => x.id === id);
+    ok("§6 a send cut off in the middle isn't sent again, and Home counts it", got(p) === "Cut B" && row.status === "failed" && /^unsure: /.test(row.error || "") && home.failedCount === 1, [got(p), row, home]); }
+
+  { const id = await builder("Gave again", ONE, ["Gift A", "Gift B"], false), gone = await builder("Track gone", TWO, ["major: Gone A", "Kept A"]), [p, r, t] = await people(3);
+    for (const x of [p, r]) await join(id, x, { known: false });
+    await join(gone, t, { track: "taken-out", known: false });
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_s6_again',$1,$2,20,$3,'cash',${sys})`, [ORG6, p.id, civilDay()]);
+    await q(`UPDATE donors SET gift_count=2 WHERE id = ANY($1)`, [[p.id, r.id]]);   // r's two gifts were both there when they joined
+    await quarter(); await anHourOn(); for (let i = 0; i < 3; i++) { await quarter(); await due(); }
+    ok("§6 joined before this shipped and gave again since: stops, and somebody who didn't goes on", got(p) === "" && got(r) === "Gift A, Gift B", [got(p), got(r)]);
+    ok("§6 their track was taken out: finished, not waiting for ever", got(t) === "" && /^completed/.test(await place(gone, t)), await place(gone, t)); }
   slowMs = 0;
 }
 

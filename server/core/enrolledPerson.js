@@ -10,7 +10,7 @@ async function givingOf(q, orgId, donorId) {
   const [d] = await q("SELECT last_gift_amount::float8 AS amount, stripe_subscription_status AS plan FROM donors WHERE id = ? AND org_id = ?", [donorId, orgId]);
   return d ? { amount: d.amount || null, recurring: !!d.plan } : null;
 }
-const emailLines = (q, orgId, donorId, head) => q("SELECT note, created_at FROM interactions WHERE org_id = ? AND donor_id = ? AND type = 'email' AND left(note, length(?::text)) = ?::text",
+const emailLines = (q, orgId, donorId, head) => q("SELECT note, created_at FROM interactions WHERE org_id = ? AND donor_id = ? AND type = 'email' AND left(note, length(?::text)) = ?::text ORDER BY created_at, id",
   [orgId, donorId, head, head]);
 
 let drafts = null;

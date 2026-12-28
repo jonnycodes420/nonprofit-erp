@@ -86,6 +86,14 @@ async function giftsBefore(query, orgId, giftIds) {
   return new Map(rows.map(r => [r.id, Number(r.n)]));
 }
 
+// FIX-167 · HOW MANY GIFTS SOMEBODY HAD AT A MOMENT, as the count kept on the person says it (donors.gift_count, which a sequence's
+// "stop if they give again" compares with): that count, less the gifts saved since.
+async function giftCountAt(query, orgId, donorId, when) {
+  const [r] = await query(`SELECT GREATEST(0, COALESCE(d.gift_count, 0) - (SELECT COUNT(*) FROM gifts g WHERE g.org_id = d.org_id AND g.donor_id = d.id
+     AND g.created_at > ? AND ${COUNTED("g")}))::int AS n FROM donors d WHERE d.id = ? AND d.org_id = ?`, [when, donorId, orgId]);
+  return r ? r.n : null;
+}
+
 const ZERO_LABEL = require("../giftWords.js").ZERO_GIFT_LABEL;
 const alsoOnFile = n => (n > 0 ? `Also on file: ${n} $0 ${n === 1 ? "record" : "records"}, not counted.` : "");
 const isZero = r => isMoney(r) && centsOfRow(r) === 0;
@@ -105,4 +113,4 @@ function zeroOnFileSql(where, args, byFund) {
 
 const SENTENCE = "A gift is a hard-credit gift above $0. A $0 or soft-credit record shows in history, labeled, but is never counted, averaged or receipted.";
 
-module.exports = { giftsUpTo, giftsBefore, KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, averageCentsByPerson, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };
+module.exports = { giftCountAt, giftsUpTo, giftsBefore, KEPT, COUNTED, GIFT_COUNT, DONOR_GIFT_COUNT, isCounted, countOf, averageCents, averageCentsByPerson, giftCounts, SENTENCE, ZERO_LABEL, alsoOnFile, isZero, zeroOnFileSql };

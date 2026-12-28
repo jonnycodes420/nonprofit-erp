@@ -19,7 +19,7 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, ssl:
   await db.query("SET default_transaction_read_only = on"); await db.query("SET statement_timeout = '60s'");
   const seqs = await q(`SELECT id, org_id, name, status, tracks FROM sequences WHERE jsonb_typeof(tracks) = 'array'`);
   console.log(`Sequences made in the builder: ${seqs.length}, on now: ${seqs.filter(s => s.status === "active").length}, organizations: ${new Set(seqs.map(s => s.org_id)).size}`);
-  const total = { twice: 0, wrong: 0 };
+  const total = { twice: 0, wrong: 0, unplaced: 0 };
   for (const org of [...new Set(seqs.map(s => s.org_id))].sort()) {
     const n = { emails: 0, twice: new Set(), twiceEmails: 0, wrong: new Set(), wrongEmails: 0, offHours: 0, unplaced: 0 }, mine = seqs.filter(s => s.org_id === org);
     const [{ zone }] = await q(`SELECT COALESCE(NULLIF(timezone, ''), 'America/New_York') AS zone FROM orgs WHERE id = $1`, [org]);
@@ -44,7 +44,7 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, ssl:
       for (const [d, t] of noTrack) if (t.size > 1) { n.wrong.add(d); n.wrongEmails += t.size - 1; }
       for (const [k, times] of seen) { const extra = times - 1 + (sent.has(k) ? 1 : 0); if (extra > 0) { n.twice.add(k.split("\n")[0]); n.twiceEmails += extra; } }
     }
-    total.twice += n.twice.size; total.wrong += n.wrong.size;
+    total.twice += n.twice.size; total.wrong += n.wrong.size; total.unplaced += n.unplaced;
     console.log(`${org}: ${n.emails} sent by the older job · twice: ${n.twice.size} people, ${n.twiceEmails} extra emails · from another track: ${n.wrong.size} people, ${n.wrongEmails} emails · outside weekday mornings: ${n.offHours} · subject changed since, can't be placed: ${n.unplaced}`);
   }
   // The Earlier sequences too: the same step written twice for one person, which only two workers at once would do.
@@ -52,6 +52,7 @@ const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 1, ssl:
       SELECT i.donor_id, i.note, COUNT(*) AS n FROM interactions i JOIN sequences s ON s.org_id = i.org_id AND s.tracks IS NULL AND left(i.note, length(s.name) + 17) = 'Sequence: ' || s.name || ': Step '
        WHERE i.type = 'email' GROUP BY i.donor_id, i.note, i.date HAVING COUNT(*) > 1) x`);
   console.log(`Earlier sequences, the same email twice in one day: ${e.people} people, ${e.extra} extra emails`);
-  console.log(total.twice + total.wrong + e.people ? "Some people were sent an email twice or one written for another track." : "Nobody was sent an email twice or one written for another track.");
+  console.log(total.twice + total.wrong + e.people ? "Some people were sent an email twice or one written for another track." : total.unplaced ? "Nobody was found who was sent an email twice or one written for another track." : "Nobody was sent an email twice or one written for another track.");
+  if (total.unplaced) console.log(`${total.unplaced} emails couldn't be placed, because their subject was changed since. So the real number may be higher.`);
   db.release(); await pool.end();
 })().catch(e => { console.error("Could not count:", e.message); process.exit(1); });
