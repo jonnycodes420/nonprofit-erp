@@ -204,6 +204,9 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **`GET /org/export/full` finds every `org_id` table through `information_schema`, so a new
   table exports the day it exists.** Name a new secret column so `EXPORT_WITHHELD_COLUMN` catches
   it (password, token, secret, sealed, hash, api_key, credential, pdf_data). (BUILD-98 switch)
+- **What the API does and what /developers says change in the same PR** (FIX-122). The page draws from `shared/apiDocs.js`;
+  `tests/fix122-api-docs.test.js` compares it with the `/api/v1` routes and runs every printed example. The limits both use
+  are `shared/apiScopes.js` and `shared/apiLimits.json`.
 - **Keep the read-only API as two doors with two locks.** `requireApiKey` guards `/api/v1/*`
   only, and `requireAuth` never accepts a key. The org comes from the key's stored row, never from
   a header or query. A revoked key answers the same 401 as an unknown one. (BUILD-98 switch)
