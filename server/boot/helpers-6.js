@@ -777,12 +777,12 @@ async function notifyUserOnce({ org, userId, email, eventKey, channel, prefKind,
 // a silently-lost reset email locks a donor out.
 // MAIL-1: an org-to-supporter kind passes `orgId`; a refusal by the org's mail
 // policy is a decision, not a failure, so it is never queued for retry.
-async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverride, orgId = null, confirm = null, told = {}) {   // FIX-90 item 2: `told` carries why it did not go
+async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverride, orgId = null, confirm = null, told = {}, donorId = null) {   // FIX-90 item 2: `told` carries why it did not go. FIX-169: `donorId`, whose it is, when it has a person
   if (orgId) {
     const gate = await orgMaySendEmail(orgId, mailPolicy.CATEGORY.DONOR);
     if (!gate.send) { console.log(`[mail-policy] ${kind} not sent for org ${orgId} (${gate.reason})`); told.reason = gate.reason; return false; }
   }
-  const tag = orgId ? { orgId, kind, confirm } : null;
+  const tag = orgId ? { orgId, kind, confirm, donorId } : null;
   const ok = await sendRawEmail(toEmail, subject, html, fromOverride, tag);
   if (ok) return true;
   // SEND-GATE-1: a person whose automatic emails are off is an answer, not an
@@ -793,8 +793,8 @@ async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverrid
     await run(
       `INSERT INTO notification_failures (id,org_id,event_key,recipient_user_id,recipient_email,channel,subject,body_html,attempts,last_error,next_retry_at)
        VALUES (?,?,?,?,?,?,?,?,1,?,NOW())`,
-      // SEND-GATE-1: the org rides in the key, so the retry is gated like the first try.
-      [newId("nf"), DONOR_EMAIL_ORG, kind + (orgId ? "@" + orgId : "") + ":" + Date.now(), "donor", toEmail,
+      // SEND-GATE-1: the org rides in the key, so the retry is gated like the first try. FIX-169: and whose it is.
+      [newId("nf"), DONOR_EMAIL_ORG, kind + (orgId ? "@" + orgId : "") + ":" + Date.now() + (orgId && donorId ? ":" + donorId : ""), "donor", toEmail,
        "donor_" + kind, subject, html, "send_rejected"]);
     notifyFailedPending++; __share({ notifyFailedPending });
   } catch (e) { console.error("[donor-email] failed to queue for retry:", e.message); }
@@ -819,8 +819,8 @@ async function retryFailedNotifications({ force = false } = {}) {
     // Donor-account lifecycle rows: resend the stored html raw (no org
     // context, no staff dedup reservation) — see DONOR_EMAIL_ORG above.
     if (f.org_id === DONOR_EMAIL_ORG) {
-      const km = String(f.event_key || "").match(/^([^@:]+)@([^:]+):/);
-      const okD = await sendRawEmail(f.recipient_email, f.subject, f.body_html, null, km ? { orgId: km[2], kind: km[1] } : null);
+      const km = String(f.event_key || "").match(/^([^@:]+)@([^:]+):(?:\d+:(.+))?/);
+      const okD = await sendRawEmail(f.recipient_email, f.subject, f.body_html, null, km ? { orgId: km[2], kind: km[1], donorId: km[3] || null } : null);
       if (okD) { await run(`DELETE FROM notification_failures WHERE id=?`, [f.id]); delivered++; }
       else {
         const attemptsD = (f.attempts || 1) + 1;

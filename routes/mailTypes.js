@@ -266,7 +266,6 @@ const HELD_AGAIN = {
   do_not_contact: "They are marked do not contact.", unsubscribed: "They unsubscribed from your email.", unsubscribe: "They unsubscribed from your email.",
   complained: "They marked an earlier email as spam.", bounced: "Their address bounced, so nothing sent there arrives.", deceased: "They are marked deceased.",
 };
-const UNNAMED = new Set(["dunning", "card_expiring", "recurring_change", "recovered_thankyou", "portal_change"]);
 async function sendHeld(req, heldId, donorId) {
   const { orgId } = req.user;
   if (req.body?.confirm !== true) return { status: 400, body: { error: "confirm_required", sentence: "Confirm to send this message." } };
@@ -303,14 +302,14 @@ async function sendHeld(req, heldId, donorId) {
       const names = said.reason ? null : await HELD.heldNamesTheDead(query, orgId, payload);   // FIX-132: it was written to a couple, and one has died since
       if (names) said = { reason: "greets_deceased", sentence: names };
     }
-    else if (b.donor_id) {   // FIX-169: every other kind. Receipts, statements, card and monthly gift notices are stopped only by the Trash
-      if (!["milestone", "workflow", "pledge_reminder"].includes(b.kind)) {
-        said = await GIFT.heldWho(query, orgId, b.donor_id);
-        // Until FIX-169 these senders didn't say whose it was, so the row holds whoever was found at the address. Somebody
-        // else there is on file: it can be theirs, and it is about their own card or monthly gift, so it goes.
-        if (said.reason && !payload._stewardDonorId && UNNAMED.has(b.kind)) said = (await GIFT.onFileAt(query, orgId, to)) || said;
-      }
-      else said = await GIFT.heldMailRefusal(query, orgId, { donorId: b.donor_id, to, asks: false, decide: (email, donorId) => again(email, donorId, false) });
+    else if (b.donor_id) {   // FIX-169: every other kind. Receipts, statements, tickets, card and monthly gift notices are stopped only by the Trash
+      let who = await GIFT.heldWho(query, orgId, b.donor_id);
+      // A sender that names nobody (a waitlist offer), or a row from before its sender said whose it was, holds whoever was found
+      // at the address. Somebody else there is on file: it can be theirs, so they decide. These three always said whose they were.
+      if (who.reason && !payload._stewardDonorId && !["receipt", "year_end", "pledge_reminder"].includes(b.kind)) who = (await GIFT.onFileAt(query, orgId, to)) || who;
+      said = who;
+      if (who.person && ["milestone", "workflow", "pledge_reminder"].includes(b.kind))
+        said = await GIFT.heldMailRefusal(query, orgId, { donorId: who.person.id, to, asks: false, decide: (email, donorId) => again(email, donorId, false) });
     }
     if (gift.ended && !(said && said.reason)) said = { reason: "link_ended", sentence: GIFT.ENDED };
     if (said && said.reason) { await giveBack(); return { status: 409, body: { error: said.reason, sentence: said.sentence || `${HELD_AGAIN[said.reason]} Nothing was sent.` } }; }

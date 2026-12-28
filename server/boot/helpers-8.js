@@ -476,7 +476,7 @@ async function sendEventTicketEmail({ orgId, event, level, attendee, split, gues
       ${event.location ? `<p style="font-size:13px;color:#555;"><a href="https://maps.google.com/?q=${encodeURIComponent(event.location)}">Directions</a> · <a href="${base}/e/${encodeURIComponent(event.public_slug || "")}/calendar.ics">Add to calendar</a></p>` : ""}
     </div>`;
   await sendDonorLifecycleEmail("event_ticket", attendee.email,
-    `Your ticket for ${event.name}`, html, null, event.org_id);   // FIX-65: the org's sender, by sendRawEmail
+    `Your ticket for ${event.name}`, html, null, event.org_id, null, {}, attendee.donor_id || null);   // FIX-65: the org's sender, by sendRawEmail
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 678

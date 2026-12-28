@@ -283,7 +283,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
   place is closed as `removed` in both jobs, and Restore doesn't start it again.
 - **A sender with a person says who, `_stewardDonorId`.** Without it the send gate puts a held email down to somebody found at the address,
   and for two people who share one that can be the wrong one. The held row's payload keeps the id, so a row without it is known to be a
-  guess: for a card or monthly-gift notice, somebody else on file at that address is enough for it to go. (FIX-169)
+  guess: somebody else on file at that address is enough for it to go, by their own marks. Receipts, year-end statements and pledge reminders
+  always said whose they were, so they never use the guess. A new sender passes the donor id (`sendDonorLifecycleEmail`, last argument). (FIX-169)
 - **Failed-card emails keep the days between them,** however late one goes (`dueAfter`). (FIX-169)
 - **Transactional mail ignores the marketing opt-out but never deliverability.** Receipts, year-end,
   dunning, recovered thank-you, recurring changes and card-expiring skip `email_suppressions` opt-outs and
