@@ -16,11 +16,16 @@
 //   §5 an event with no gifts and no guests is deleted; one with a gift is
 //      refused (409), archived instead, and its Raised and the giver's
 //      lifetime are unchanged.
+//   §6 FIX-168: a save of an event writes only the fields it names. Edit
+//      event, open since before somebody else canceled the event and moved
+//      its date, changes the cost and puts nothing back.
 //
 // What makes it fail: on main, GET /org/invites does not exist and the second
 // invite goes through (§1); the guest label is not on the answer (§2); the
 // edit form module does not exist (§2); no FY label or unpaid count on the
 // pledge (§3); no grantAwardLine (§4); DELETE removes an event with a gift (§5).
+// §6 on main: notes sent alone are dropped, and Edit event's older form puts the event back on, on its old date.
+// Planted in server/events/eventSave.js: write every field, an unnamed one as blank, and §6 goes red.
 // Planted: dueThisFiscalYear returning the balance turns §3 red ($900).
 "use strict";
 const bcrypt = require("bcryptjs");
@@ -176,6 +181,52 @@ async function events(tok) {
      JSON.stringify({ ar: ar.status, archived: e.archived_at, r0, l0, gifts: gifts[0].n }));
 }
 
+// §6 FIX-168: what an event's save writes.
+async function eventSaves(tok) {
+  const { eventEditForm } = await import("../client/src/lib/eventEditForm.js");
+  let changes = f => f;   // main: the whole form is sent
+  try { ({ changes } = await import("../client/src/lib/eventChanges.js")); } catch { /* main: no module */ }
+  const Y = civilYear() + 1, slug = `wb2-lantern-${Y}`;
+  const made = await api("POST", "/events", tok, { name: "Lantern Night (test)", eventType: "gala", date: `${Y}-04-10`, endDate: `${Y}-04-11`, location: "Town Hall", description: "Supper and lanterns.", capacity: 80, cost: 500, goalAmount: 9000 });
+  const id = made.body.id, put = (b, t = tok) => api("PUT", `/events/${id}`, t, b);
+  await put({ publicSlug: slug, startTime: "18:00" });
+  const row = async () => (await q(`SELECT name, event_type, date::text AS date, end_date::text AS end_date, location, description, capacity, status, revenue::float AS revenue, cost::float AS cost, notes, goal_amount::float AS goal, start_time, public_slug FROM events WHERE id=$1`, [id]))[0];
+  let want = await row();
+  const only = async (name, body, change) => {
+    const r = await put(body); want = { ...want, ...change };
+    const now = await row();
+    ok(`§6 ${name}`, r.status === 200 && JSON.stringify(now) === JSON.stringify(want), { status: r.status, body: r.body && r.body.error, now, want });
+    want = now;
+  };
+  const refused = async (name, body) => {
+    const r = await put(body), now = await row();
+    ok(`§6 ${name}`, r.status === 400 && JSON.stringify(now) === JSON.stringify(want), { status: r.status, body: r.body, now, want });
+  };
+  await only("notes sent alone are saved, and nothing else moves", { notes: "Call the caterer." }, { notes: "Call the caterer." });
+  await only("a name sent alone changes the name, and nothing else moves", { name: "Lantern Supper (test)" }, { name: "Lantern Supper (test)" });
+  await only("a field named blank is cleared, and nothing else moves", { location: "", capacity: "" }, { location: null, capacity: null });
+  await only("an end date alone is saved", { endDate: `${Y}-04-12` }, { end_date: `${Y}-04-12` });
+  await refused("an end date alone, before the saved start, is refused", { endDate: `${Y}-04-09` });
+  await refused("a start date alone, after the saved end, is refused", { date: `${Y}-05-08` });
+  await refused("no date is refused", { date: "", cost: 1 });
+  await refused("a refused page address leaves the whole save out", { publicSlug: "ab", cost: 1, startTime: "19:00", notes: "x" });
+
+  // Edit event is open; somebody else cancels the event and moves it; then she changes the cost.
+  const opened = eventEditForm((await api("GET", `/events/${id}`, tok)).body);
+  await only("somebody else cancels it and moves it, in a whole form", { ...opened, status: "cancelled", date: `${Y}-05-08`, endDate: `${Y}-05-08` }, { status: "cancelled", date: `${Y}-05-08`, end_date: `${Y}-05-08` });
+  await only("Edit event, open since before that, changes the cost: still canceled, still on the new date", changes({ ...opened, cost: "650" }, opened), { cost: 650 });
+  for (const status of ["", null]) await only(`a status sent as ${JSON.stringify(status)} leaves a canceled event canceled`, { status }, {});
+  ok("§6 Edit event with nothing changed sends nothing", changes({ ...opened, capacity: "" }, opened) === null, changes({ ...opened }, opened));
+
+  // Three people, three different things, at one moment: all three are kept.
+  const at = await Promise.all([put({ notes: "The hall is booked." }), put({ cost: "700" }), put({ description: "Supper, lanterns and song." })]);
+  want = { ...want, notes: "The hall is booked.", cost: 700, description: "Supper, lanterns and song." };
+  const now = await row();
+  ok("§6 three different changes at one moment are all kept", at.every(r => r.status === 200) && JSON.stringify(now) === JSON.stringify(want), { at: at.map(r => r.status), now });
+  const other = await login(`${ORG_JULY}@test.local`, PASSWORD), no = await put({ notes: "Not theirs" }, other);
+  ok("§6 another organization's save answers 404 and writes nothing", no.status === 404 && JSON.stringify(await row()) === JSON.stringify(want), no.status);
+}
+
 (async () => {
   try {
     const { tok, email } = await freshOrg(ORG, 1);
@@ -184,6 +235,7 @@ async function events(tok) {
     await pledges(tok);
     await grant(tok);
     await events(tok);
+    await eventSaves(tok);
   } catch (e) { ok("suite ran to the end", false, e && e.stack); }
   finally {
     await wipe(ORG).catch(() => {}); await wipe(ORG_JULY).catch(() => {});

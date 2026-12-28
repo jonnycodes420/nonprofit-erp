@@ -27,6 +27,8 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   (`invoice.parent.subscription_details`, `current_period_end` on items). (BUILD-57 §2a)
 - **Reprice with `price_data.product` from `ensureRecurringGiftProduct()`.** `product_data` is
   Checkout-only, and Checkout's auto-created product is inactive and immutable. (BUILD-57 §2a)
+- **A plan's organization outlives it (FIX-162).** The plan charges from the org's own Stripe account until somebody
+  cancels it, so an org that ever connected Stripe is archived, never deleted. Steward never cancels a plan to make room for one.
 - **Pass `{stripeAccount}` as the third argument on every connected-account retrieve.** stripe-node 22 does
   not detect it in the params position. (BUILD-57 §2a)
 - **Change Stripe first on every recurring mutation, holding an advisory lock per subscription.** If Stripe

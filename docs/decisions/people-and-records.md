@@ -189,6 +189,10 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   figure on the event page counts a deleted person; a past event's seating chart is who came; follow-up
   tasks say how many before they are made, never duplicate an open one, and have Undo; the public event
   page reads Not open yet until payments are connected.
+- **An event's save names only the fields that changed (FIX-168).** `PUT /events/:id` writes the fields the request
+  names (named blank, a field is cleared) and leaves the rest, in one transaction with the event's row locked
+  (`server/events/eventSave.js`). Several people work on one event at once, so a screen sends what she changed since
+  she opened it (`client/src/lib/eventChanges.js`), never the row it read: that put a canceled event back on sale.
 - **A free ticket needs no payments; only what takes money waits for them (EVENTS-4).** A ticket may be $0 (a
   sponsorship may not). Registering for it, on the public page or by staff, goes through `registerForEvent` and writes
   the guest and no gift, pledge or receipt. The public page opens when payments are connected or the event has a

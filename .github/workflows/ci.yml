@@ -1217,6 +1217,10 @@ jobs:
     concurrency:
       group: deploy-railway-${{ github.sha }}
       cancel-in-progress: false
+    # FIX-158: what deploy-vercel waits for. GitHub hands these on even when a later step went red.
+    outputs:
+      site: ${{ steps.site.outputs.url }}
+      live: ${{ steps.live.outputs.live }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }   # the turnstile compares this commit with the live one
@@ -1250,11 +1254,26 @@ jobs:
         if: steps.turn.outputs.deploy == 'true'
         run: printf '%s' "$GITHUB_SHA" > .build-sha
 
+      # FIX-158: the website is built, and shown to nobody, before the server moves. If Vercel
+      # refuses it, nothing has changed. deploy-vercel points the domains at it afterwards.
+      - name: Build prod's website, shown to nobody yet
+        id: site
+        if: steps.turn.outputs.deploy == 'true' && vars.VERCEL_DEPLOY_ENABLED == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_bmpIjp9a9Cji8y2NqHsEuewv
+          VERCEL_PROJECT_ID: prj_OCO0p927wc7CszoQS9PEEnDg7mIy
+        run: node scripts/ci/site-release.js build --for hotfix --sha "$GITHUB_SHA" --live https://www.stewardapp.dev/ --api https://nonprofit-erp-production.up.railway.app
+
       - name: Deploy to Railway
         if: steps.turn.outputs.deploy == 'true'
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-        run: railway up --service nonprofit-erp --ci
+          WITH_SITE: ${{ vars.VERCEL_DEPLOY_ENABLED == 'true' && '1' || '' }}
+          SITE: ${{ steps.site.outputs.url }}
+        run: |
+          [ -z "$WITH_SITE" ] || [ -n "$SITE" ] || { echo "::error::The website isn't ready, so the server didn't move. Nothing changed."; exit 1; }
+          railway up --service nonprofit-erp --ci
 
       # SCALE-1: the worker service gets the same build once it exists. Until
       # Jonathan creates it and sets the repo variable RAILWAY_WORKER_SERVICE
@@ -1270,6 +1289,7 @@ jobs:
       # it writes a heartbeat row with its build and role, and the web's
       # /health carries the newest one as `worker`.
       - name: Verify prod is healthy at this commit (timeout 5 min)
+        id: live
         if: steps.turn.outputs.deploy == 'true'
         env:
           WANT_WORKER: ${{ vars.RAILWAY_WORKER_SERVICE != '' && '1' || '' }}
@@ -1280,7 +1300,7 @@ jobs:
             read -r sha wsha wrole <<< "$(printf '%s' "$body" | node -e "let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d),w=j.worker||{};console.log((j.buildSha||'-')+' '+(w.buildSha||'-')+' '+(w.role||'-'))}catch{console.log('- - -')}})")"
             ok=$(printf '%s' "$body" | grep -c '"status":"ok"' || true)
             if [ "$ok" -ge 1 ] && [ "$sha" = "$GITHUB_SHA" ] && { [ -z "$WANT_WORKER" ] || { [ "$wsha" = "$GITHUB_SHA" ] && [ "$wrole" = "worker" ]; }; }; then
-              echo "OK: prod healthy at $sha${WANT_WORKER:+, worker at $wsha ($wrole)}"; exit 0
+              echo "OK: prod healthy at $sha${WANT_WORKER:+, worker at $wsha ($wrole)}"; echo "live=true" >> "$GITHUB_OUTPUT"; exit 0
             fi
             echo "  [$i/60] status-ok=$ok buildSha=$sha${WANT_WORKER:+ worker=$wsha ($wrole)}"
             sleep 5
@@ -1317,13 +1337,15 @@ jobs:
   deploy-vercel:
     runs-on: ubuntu-24.04
     timeout-minutes: 80   # FLAKE-1: waiting its turn, then the deploy
-    needs: [tree-check, combine, lane]
+    # FIX-158: after the server, never beside it, and whenever the server is live on this
+    # commit, even if the AI smoke after it went red. The website is never newer than the server.
+    needs: [tree-check, combine, lane, deploy-railway]
     # `always()` because the battery is SKIPPED when this exact tree already
     # passed, and a skipped job would otherwise take the deploy down with it.
     # STAGE-1: the same lane rule as deploy-railway.
     if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
       && (needs.combine.result == 'success' || needs.tree-check.outputs.skip == 'true') && vars.VERCEL_DEPLOY_ENABLED == 'true'
-      && (vars.STAGING_ENABLED != 'true' || needs.lane.outputs.lane == 'hotfix')
+      && (vars.STAGING_ENABLED != 'true' || needs.lane.outputs.lane == 'hotfix') && needs.deploy-railway.outputs.live == 'true'
     concurrency:
       group: deploy-vercel-${{ github.sha }}   # FLAKE-1: see deploy-railway
       cancel-in-progress: false
@@ -1345,17 +1367,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/deploy-turnstile.js --job deploy-vercel --live-meta https://www.stewardapp.dev/
 
+      # deploy-railway built it; this points the domains at it, with no rebuild. The stamp the
+      # check below reads is that build's BUILD_SHA (the remote build has no .git).
       - name: Deploy to Vercel
         if: steps.turn.outputs.deploy == 'true'
-        run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
-            echo "::error::VERCEL_DEPLOY_ENABLED is true but the VERCEL_TOKEN secret is not set — refusing."
-            echo "Set the VERCEL_TOKEN secret, or unset VERCEL_DEPLOY_ENABLED."
-            exit 1
-          fi
-          # BUILD_SHA is the meta-tag fallback: the remote Vercel build has no
-          # .git and no GITHUB_SHA, so the SHA rides in as an explicit build env.
-          npx vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN" --build-env BUILD_SHA="$GITHUB_SHA"
+        env:
+          SITE: ${{ needs.deploy-railway.outputs.site }}
+        run: node scripts/ci/site-release.js promote --for hotfix --site "$SITE" --sha "$GITHUB_SHA" --live https://www.stewardapp.dev/ --api https://nonprofit-erp-production.up.railway.app
 
       - name: Verify live site serves this commit (timeout 5 min)
         if: steps.turn.outputs.deploy == 'true'
@@ -1462,14 +1480,10 @@ jobs:
       - name: Stamp build SHA
         if: steps.hold.outputs.deploy == 'true'
         run: printf '%s' "$GITHUB_SHA" > .build-sha
-      - name: Deploy staging's web and worker
-        if: steps.hold.outputs.deploy == 'true' && steps.hold.outputs.backend == 'true'
-        env:
-          RAILWAY_TOKEN: ${{ secrets.RAILWAY_STAGING_TOKEN }}
-        run: |
-          railway up --service "${{ vars.RAILWAY_STAGING_WEB_SERVICE || 'web' }}" --environment staging --ci
-          railway up --service "${{ vars.RAILWAY_STAGING_WORKER_SERVICE || 'worker' }}" --environment staging --ci
-      - name: Deploy staging's frontend
+      # FIX-158: built first and shown to nobody, so if Vercel refuses it staging stays whole on the
+      # version it had, which keeps its green walk and can still ship.
+      - name: Build staging's website, shown to nobody yet
+        id: site
         if: steps.hold.outputs.deploy == 'true'
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -1478,9 +1492,30 @@ jobs:
         run: |
           # vercel.json names prod's API host; staging's copy names staging's (and fails if prod's is left).
           node scripts/ci/vercel-staging-config.js "$STAGING_API_URL"
-          npx vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN" --local-config vercel.staging.json \
-            --build-env BUILD_SHA="$GITHUB_SHA" --build-env VITE_API_URL="$STAGING_API_URL" \
-            --build-env VITE_STEWARD_ENV=staging
+          node scripts/ci/site-release.js build --for staging --sha "$GITHUB_SHA" --live "$STAGING_APP_URL" --local-config vercel.staging.json \
+            --build-env VITE_API_URL="$STAGING_API_URL" --build-env VITE_STEWARD_ENV=staging
+          rm vercel.staging.json   # Railway uploads this folder next
+      - name: Deploy staging's web and worker
+        if: steps.hold.outputs.deploy == 'true' && steps.hold.outputs.backend == 'true'
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_STAGING_TOKEN }}
+          SITE: ${{ steps.site.outputs.url }}
+        run: |
+          [ -n "$SITE" ] || { echo "::error::The website isn't ready, so staging didn't change."; exit 1; }
+          railway up --service "${{ vars.RAILWAY_STAGING_WEB_SERVICE || 'web' }}" --environment staging --ci
+          railway up --service "${{ vars.RAILWAY_STAGING_WORKER_SERVICE || 'worker' }}" --environment staging --ci
+      - name: Staging's web and worker serve this commit
+        if: steps.hold.outputs.deploy == 'true' && steps.hold.outputs.backend == 'true'
+        run: node scripts/ci/wait-live.js --sha "$GITHUB_SHA" --api "$STAGING_API_URL" --worker --env staging --minutes 6
+      - name: Deploy staging's frontend
+        if: steps.hold.outputs.deploy == 'true'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_bmpIjp9a9Cji8y2NqHsEuewv
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_STAGING_PROJECT_ID }}
+          SITE: ${{ steps.site.outputs.url }}
+          SERVER: ${{ steps.hold.outputs.backend == 'true' && vars.STAGING_API_URL || '' }}
+        run: node scripts/ci/site-release.js promote --for staging --site "$SITE" --sha "$GITHUB_SHA" --live "$STAGING_APP_URL" ${SERVER:+--api "$SERVER"}
       - name: Staging serves this commit (web, worker, frontend), and says it is staging
         if: steps.hold.outputs.deploy == 'true' && steps.hold.outputs.backend == 'true'
         run: node scripts/ci/wait-live.js --sha "$GITHUB_SHA" --api "$STAGING_API_URL" --worker --env staging --frontend "$STAGING_APP_URL" --minutes 6
@@ -1499,7 +1534,8 @@ jobs:
         if: failure()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api "repos/${{ github.repository }}/statuses/$GITHUB_SHA" -f state=failure -f context=staging/walk -f description="The staging deploy failed, so nothing was walked" -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" >/dev/null || true
+          SAYS: ${{ steps.site.outputs.refused == 'true' && 'Vercel refused the website, so staging didn''t change' || 'The staging deploy failed, so nothing was walked' }}
+        run: gh api "repos/${{ github.repository }}/statuses/$GITHUB_SHA" -f state=failure -f context=staging/walk -f description="$SAYS" -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" >/dev/null || true
     outputs:
       deployed: ${{ steps.turn.outputs.deploy == 'true' && steps.hold.outputs.deploy == 'true' }}
 

@@ -233,4 +233,4 @@ async function readSnapshot(query) {
   return row ? { body: row.body, refreshedAt: new Date(row.refreshed_at).toISOString() } : null;
 }
 
-module.exports = { refreshSnapshot, readSnapshot, customerOrgs, prState, buildOf, unzipOne, QUIET_MS };
+module.exports = { collectFrontend, refreshSnapshot, readSnapshot, customerOrgs, prState, buildOf, unzipOne, QUIET_MS };
