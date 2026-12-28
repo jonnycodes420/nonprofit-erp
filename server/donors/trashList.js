@@ -180,4 +180,4 @@ if (process.env.DISABLE_BACKGROUND_TICKS !== "1") {
   require("../jobs/jobQueue").define("trashAutoEmpty", { everyMs: 6 * 3600e3, firstMs: 15 * 60e3, run: () => autoEmpty() });
 }
 
-module.exports = { routers, mount, autoEmpty, whySentence, purgeRows, KEEP_DAYS, AUTO_EMPTY_FROM, IN_TRASH };
+module.exports = { routers, mount, autoEmpty, whySentence, purgeRows, KEEP_DAYS, AUTO_EMPTY_FROM, LEAVES_ON, IN_TRASH };

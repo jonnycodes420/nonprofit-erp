@@ -294,6 +294,9 @@ const GUARDED_WRITERS = [
   // people with a draft waiting or Automatic emails on. Dry run by default; --apply writes through writerDbUrl,
   // stamped system:money3-thanks-repair. org_creo and the demo left out.
   "money3-thanks-repair",
+  // FIX-137 item 5: merges that lost a do not call or a never send automatic email. Read only by default (the session is set
+  // read-only); --apply writes only those marks through writerDbUrl, stamped system:fix137. org_creo and the demo left out.
+  "fix137-marks-lost-in-merges",
   // HONEST-12 item 4: drafts Mark not thanked brought back while their thank-you task stayed done; --apply opens the
   // task or step again. Dry run by default; --apply writes through writerDbUrl, stamped system:honest12-thanks-repair.
   // org_creo and the demo left out.

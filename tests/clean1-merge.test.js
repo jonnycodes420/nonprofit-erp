@@ -196,6 +196,13 @@ async function reset() {
   ok("the list found the tables July's merge never moved (a sanity floor, not a count to chase)", inDb.length >= 60, inDb.length);
   const stale = [...covered].filter(k => !inDb.includes(k));
   ok("MERGE_REFS names nothing db.js does not have", stale.length === 0, stale.join(", "));
+  // FIX-137: and every true-or-false column on donors. Two marks added to the table after the merge's list was typed were
+  // dropped by every merge. A new one is carried, follows its phone, email or address, or is named with the reason it isn't.
+  const M = require("../server/dataHealth/mergeMarks");
+  const said = [...M.OR_FLAGS, ...Object.keys(M.FOLLOWS), ...Object.keys(M.CHOICE), ...Object.keys(M.NOT_CARRIED)];
+  const flags = (await q("SELECT column_name AS c FROM information_schema.columns WHERE table_schema='public' AND table_name='donors' AND data_type='boolean'")).map(r => r.c);
+  ok("every true-or-false column on donors says what a merge does with it, once", flags.length > 10 && new Set(said).size === said.length && flags.every(c => said.includes(c)) && said.every(c => flags.includes(c))
+    && Object.values({ ...M.CHOICE, ...M.NOT_CARRIED }).every(w => w.length > 20), { unsaid: flags.filter(c => !said.includes(c)), gone: said.filter(c => !flags.includes(c)) });
   const fks = await q(`SELECT c.conrelid::regclass::text AS t, a.attname AS col
                          FROM pg_constraint c JOIN pg_attribute a ON a.attrelid=c.conrelid AND a.attnum = ANY(c.conkey)
                         WHERE c.contype='f' AND c.confrelid='donors'::regclass`);
