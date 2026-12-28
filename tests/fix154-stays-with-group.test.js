@@ -12,9 +12,11 @@
 //   §4 a report's mailing draft, a new one and one saved before this build, reaches the report's people
 //      (one that was already scheduled: tests/fix135-admin-yes.test.js §15)
 //   §5 a group that isn't this organization's, a group kind with no group, and a kind nobody knows: nobody
+//   §6 the box before Send and Schedule names who gets it and how many, and the emails that go are that many. A cancelled
+//      Schedule changes nothing; if who gets it changes while the box is open, or can't be read, nothing goes
 //
 // HOW IT GOES RED: on main §1 sends a group's email to all five, §2 sends a new email to the group, §3 loses the
-// choice with no question, §4 reaches nobody. Planted: the people taken out of the request that creates the draft (§1).
+// choice with no question, §4 reaches nobody, §6 asks "everyone on the list" and Schedule asks nothing. Planted: the people taken out of the request that creates the draft (§1).
 "use strict";
 const http = require("http");
 const bcrypt = require("bcryptjs");
@@ -218,6 +220,84 @@ async function main() {
     await choose(); await T("campaign-save-draft").click(); await onList(); ok("§3 Save draft doesn't ask", !(await asked()));
     await menu(); ok("§3 …nor does the menu after it", !(await asked()));
     ok("§3 and it is saved for the group", isGroup((await q(`SELECT segment FROM campaigns WHERE id=$1`, [all.id]))[0]));
+
+    console.log("\n§6 before it goes, Steward says who gets it");
+    await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,total_giving,gift_count,created_by,created_by_name) VALUES
+      ($1,$3,'Fay Lund',$4,'active','["volunteer"]'::jsonb,0,0,'system:test','test'), ($2,$3,'Gus Hale',NULL,'active','["donor"]'::jsonb,100,1,'system:test','test')`, [D("fay"), D("gus"), ORG, mail("fay")]);
+    await q(`UPDATE donors SET stage='cultivate' WHERE id = ANY($1)`, [[D("ada"), D("cy"), D("eli")]]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,60,$4,'cash','system:test','test')`, [`g_f154_${run}_bo`, ORG, D("bo"), civilPlusDays(-1500)]);
+    await q(`UPDATE donors SET last_gift_date=$2, stage='lapsed' WHERE id=$1`, [D("bo"), civilPlusDays(-1500)]);
+    const N = (await api("POST", "/campaigns/segment-preview", tok, { segment: { mode: "lapsed" } })).body.audience.sendable, ppl = n => `${n} ${n === 1 ? "person" : "people"}`;
+    const GONE = "Once it goes, it can't be taken back.";
+    const status = async id => (await q(`SELECT status, segment, scheduled_at, updated_at FROM campaigns WHERE id=$1`, [id]))[0];
+    const box = async () => { await p.locator(".modal-sheet-inner").last().waitFor({ timeout: 20000 }); const words = await dialog(); return { words, yes: await T("confirm-yes").isVisible() ? (await T("confirm-yes").innerText()).trim() : null }; };
+    const pressIt = async () => { await T("camp-row").locator(".fx39-pic").first().click(); await T("campaigns-table").getByRole("button", { name: "Send Now" }).click(); };
+    const pressSend = async () => { await pressIt(); return box(); };
+    const says = (got, title, body, yes) => got.words.includes(title) && got.words.includes(body) && got.yes === yes;
+    const listOf = async id => { await q(`DELETE FROM campaigns WHERE org_id=$1 AND status='draft' AND id<>$2`, [ORG, id]); await open(SENDING); await onList(); };
+    const sentTo = async (id, from) => { await waitFor(async () => (await status(id)).status === "sent", { timeout: 20000 }); return MAIL.slice(from).map(t => t.split("-")[0]).sort().join(","); };
+    await clear();
+    for (const [name, segment, title, body, yes, who] of [
+      ["all", { mode: "all" }, "Send this to all donors?", `5 people get it. It isn't limited to a group. ${GONE}`, "Send to 5 people", EVERYONE],
+      ["everyone", { mode: "everyone" }, "Send this to everyone with an email address?", `6 people get it. It isn't limited to a group. ${GONE}`, "Send to 6 people", EVERYONE + ",fay"],
+      ["a group", { mode: "audience", audienceId: gid, audienceName: "An older name" }, "Send this to 2 people?", `It goes to the group Board circle. ${GONE}`, "Send to 2 people", "ada,bo"],
+      ["an old mailing draft", { mode: "group", audienceId: gid }, "Send this to 2 people?", `It goes to the group Board circle. ${GONE}`, "Send to 2 people", null],
+      ["picked by hand", { mode: "manual", donorIds: ["cy", "di", "eli", "gus"].map(D) }, "Send this to 3 people?", `It goes to 3 of the 4 people you picked. ${GONE}`, "Send to 3 people", "cy,di,eli"],
+      ["picked, all of them", { mode: "manual", donorIds: ["cy", "di", "eli"].map(D) }, "Send this to 3 people?", `It goes to the 3 people you picked. ${GONE}`, "Send to 3 people", null],
+      ["one kind, one person", { mode: "volunteers" }, "Send this to 1 person?", `It goes to volunteers with an email. ${GONE}`, "Send to 1 person", "fay"],
+      ["lapsed", { mode: "lapsed" }, `Send this to ${ppl(N)}?`, `It goes to lapsing or lapsed donors. ${GONE}`, `Send to ${ppl(N)}`, null],
+      ["by stage", { mode: "byStage", stages: ["cultivate"] }, "Send this to 3 people?", `It goes to donors at these stages: Cultivate. ${GONE}`, "Send to 3 people", null],
+      ["by stage, saved before the kinds had names", { stages: ["cultivate"] }, "Send this to 3 people?", `It goes to donors at these stages: Cultivate. ${GONE}`, "Send to 3 people", null],
+      ["nobody", { mode: "somebody_new" }, "Nobody can get this yet", "Open it to choose who it goes to.", null, null],
+    ]) {
+      const id = await row("box " + name, segment); await listOf(id);
+      const from = MAIL.length, got = await pressSend();
+      ok(`§6 ${name}: the box says who and how many`, says(got, title, body, yes), got);
+      if (who) { await T("confirm-yes").click(); const went = await sentTo(id, from); ok(`§6 ${name}: and exactly that many go`, went === who, went); }
+      else { await T("confirm-no").click(); await p.waitForTimeout(400); ok(`§6 ${name}: closed, nothing goes`, (await status(id)).status === "draft" && MAIL.length === from); }
+    }
+
+    // While the box is open somebody else makes it the group's, and then takes one person out of the group.
+    { const id = await row("changed", { mode: "all" }); await listOf(id);
+      const from = MAIL.length; let got = await pressSend();
+      await api("PUT", `/campaigns/${id}`, tok, { name: "changed", subject: "Spring news", emailBlocks: NEWS, segment: { mode: "audience", audienceId: gid, audienceName: "Board circle" }, status: "draft" });
+      const again = async was => { await T("confirm-yes").click(); await waitFor(async () => !(await dialog().catch(() => was)).includes(was), { timeout: 15000 }).catch(() => {}); return box().catch(() => ({ words: "no box", yes: null })); };
+      got = await again("all donors");
+      ok("§6 who it goes to changed while the box was open: asked again, about the group", says(got, "Send this to 2 people?", `It goes to the group Board circle. ${GONE}`, "Send to 2 people"), got);
+      ok("§6 …and nothing had gone", (await status(id)).status === "draft" && MAIL.length === from);
+      await q(`DELETE FROM group_members WHERE group_id=$1 AND donor_id=$2`, [gid, D("bo")]);
+      got = await again("2 people");
+      ok("§6 how many changed: asked again", says(got, "Send this to 1 person?", `It goes to the group Board circle. ${GONE}`, "Send to 1 person") && MAIL.length === from, got);
+      await T("confirm-yes").click(); ok("§6 …and yes sends to that one", await sentTo(id, from) === "ada");
+      await q(`INSERT INTO group_members (org_id,group_id,donor_id,added_by,added_by_name) VALUES ($1,$2,$3,'system:test','test')`, [ORG, gid, D("bo")]); }
+
+    // The number can't be read: nothing goes, and she is told.
+    { const id = await row("unread", { mode: "all" }); await listOf(id); const from = MAIL.length; let told = "";
+      p.once("dialog", d => { told = d.message(); d.dismiss(); });
+      await p.route("**/campaigns/*/who", r => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"no"}' }));
+      await pressIt();
+      await waitFor(async () => told, { timeout: 15000 }).catch(() => {});
+      ok("§6 the number can't be read: she is told, there is no box, and nothing goes", /couldn't read who gets this, so nothing was sent/.test(told) && !(await asked()) && (await status(id)).status === "draft" && MAIL.length === from, told);
+      ok("§6 another organization can't ask who gets it", (await api("GET", `/campaigns/${id}/who`, tok)).body.count === 5 && (await api("GET", `/campaigns/${id}/who`, otherTok)).status === 404); }
+
+    // Schedule, in the editor.
+    { const id = await row("later", { mode: "all" }), before = await status(id), at = "2031-01-05T09:00";
+      const set = async () => { await listOf(id); await T("edit-in-editor").first().click(); await T("campaign-schedule-at").waitFor(); await T("campaign-schedule-at").fill(at); await T("campaign-schedule").click(); return box(); };
+      let got = await set();
+      ok("§6 Schedule asks, with the people and the time", says(got, "Schedule this for all donors?", "5 people get it, on January 5, 2031 at 9:00 AM. It isn't limited to a group. You can change it until then.", "Schedule for 5 people"), got);
+      await T("confirm-no").click(); await p.waitForTimeout(600);
+      ok("§6 Cancel leaves the campaign as it was", JSON.stringify(await status(id)) === JSON.stringify(before), await status(id));
+      await T("segment-mode-audience").click(); await T("segment-group").locator(`option[value="${gid}"]`).waitFor({ state: "attached" }); await T("segment-group").selectOption(gid); await reach(2);
+      await T("campaign-schedule").click(); got = await box();
+      ok("§6 for a group, it names the group", says(got, "Schedule this for 2 people?", "It goes to the group Board circle, on January 5, 2031 at 9:00 AM. You can change it until then.", "Schedule for 2 people"), got);
+      await T("confirm-no").click();
+      await back(); await p.waitForTimeout(500);
+      ok("§6 Back says who the saved draft still goes to", /Your changes aren't saved\. The saved draft still goes to all donors with email\./.test(await dialog()), await dialog());
+      await T("confirm-no").click(); await T("campaign-schedule").click(); await box(); await T("confirm-yes").click(); await onList();
+      const c = await status(id); ok("§6 yes schedules it, for the group", c.status === "scheduled" && seg(c).audienceId === gid, c);
+      await q(`UPDATE campaigns SET status='draft', scheduled_at=NULL WHERE id=$1`, [id]); await listOf(id); await T("edit-in-editor").first().click(); await reach(2);
+      await p.getByLabel("Campaign name").fill("Another name"); await back(); await p.waitForTimeout(500);
+      ok("§6 any other change keeps today's words", /Your changes are not saved as a draft yet\./.test(await dialog().catch(() => "no box")), await dialog().catch(() => "no box")); }
   } finally { await b.browser.close(); }
 }
 

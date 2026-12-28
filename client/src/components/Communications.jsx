@@ -46,6 +46,7 @@ import { InkBanner } from "./publicPages/ppParts";
 import { SkeletonPage } from "./Skeleton";   // FIX-74 item 1
 import { takeCampaign } from "../lib/openCampaign";
 import { SegmentPicker, segLabel, asGroup } from "./communications/SegmentPicker";   // CAMPAIGN-2: moved out whole
+import { askSchedule, askAndSend } from "./communications/whoGetsIt";   // FIX-154: the box before it goes
 import { displayOrgDate } from "../lib/orgDay";
 import { triggerLabel } from "../../../shared/giftWords.js";   // FEEL-1
 import { sequencesEmptyLine, sequenceStatusWord, sequencesMailOff } from "../lib/sequencesEmpty";   // ATLAS-4, SENDS-1
@@ -1423,6 +1424,8 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     if (!form.scheduledAt) return alert("Select a date and time to schedule.");
     if (new Date(form.scheduledAt) <= new Date()) return alert("That time has already gone. Pick a time from now on.");
     if (!form.name.trim()) return alert("Campaign name is required.");
+    // FIX-154: asked before anything is saved, so Cancel leaves the campaign as it was.
+    if (!(await askSchedule({ segment: form.seg, donorOnlyCopy, asksForGift, at: form.scheduledAt }))) return;
     const payload = payloadOf(email, "scheduled", { scheduledAt: form.scheduledAt });
     try {
       if (editingId) await apiFetch(`/campaigns/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
@@ -1441,14 +1444,13 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
         else { const sv = await apiFetch("/campaigns", { method: "POST", body: JSON.stringify(payload) }); id = sv.id; setEditingId(id); }
       } catch (e) { alert(errorMessage(e)); return; }
     }
-    if (!(await askConfirm({ title: "Send this campaign now?", body: "This sends real emails to everyone on the list.", yes: "Send campaign" }))) return true;
-    setSending(true); setSendResult(null);
+    setSendResult(null);
     try {
-      const r = await apiFetch(`/campaigns/${id}/send`, { method: "POST" });
-      track("campaign_sent", { via: "communications", recipients: Number(r && (r.sent ?? r.queued ?? r.recipients)) || 0 });
+      const r = await askAndSend(id, setSending);   // FIX-154: the box says who and how many, and the send holds to it
+      if (!r) return true;
+      track("campaign_sent", { via: "communications", recipients: Number(r.sent ?? r.queued ?? r.recipients) || 0 });
       setSendResult(r); setView("list");
     } catch (e) { alert(errorMessage(e)); }
-    setSending(false);
     return true;
   };
 
