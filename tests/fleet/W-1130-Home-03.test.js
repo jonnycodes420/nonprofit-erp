@@ -34,7 +34,9 @@ run(async () => {
   const after = (await api("GET", "/thank-yous", tok)).body || {};
   ok("Mark sent takes the draft off the list", sent.status === 200 && during.count === before.count - 1, { before: before.count, during: during.count, status: sent.status });
   ok("Undo puts it back, in the list and its count", undo.status === 200 && after.count === before.count && (after.drafts || []).some(d => d.id === "tyd_w1130h03"), { after: after.count, status: undo.status });
-  ok("the list re-reads on Undo, as Skip's Undo does", /unsent`, \{ method: "POST" \}\);[\s\S]{0,400}unhide\(d\.id\); reload\(\);/.test(src("client/src/components/ThankYouDrafts.jsx")));
+  // FIX-103: the write and its Undo are the open letter's own (ThankYouOpen.jsx), and the list hands it what to do once undone
+  ok("the list re-reads on Undo, as Skip's Undo does", /unsent`, \{ method: "POST" \}\);[\s\S]{0,400}onUndone\(\);\s*announce\(\);/.test(src("client/src/components/communications/ThankYouOpen.jsx"))
+    && /markSent\(d, \{[^\n]*onUndone: \(\) => \{ unhide\(d\.id\); reload\(\); \}/.test(src("client/src/components/ThankYouDrafts.jsx")));
 
   // The Next banner names both waiting gifts. (Thanked: g1 above was put back unthanked by Undo.)
   const ins = (await api("GET", `/insights/donor/${who}`, tok)).body || {};

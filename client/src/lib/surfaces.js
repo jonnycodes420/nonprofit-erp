@@ -172,6 +172,9 @@ export const SURFACES = [
   { name: "editor.block-look", file: "components/page-layers/BlockLookCanvas.jsx", read: "A volunteer or membership page drawn in the org's look, from its draft", shows: ["giving_pages", "portal_settings"] },
   { name: "editor.vol-thanks", file: "pages/PortalEditor.jsx", read: "The thank-you email a volunteer page's sign-ups get, and whether it is on", shows: ["email_templates", "giving_pages"] },
   { name: "comms.thank-yous", file: "components/ThankYouDrafts.jsx", read: "Thank-yous waiting to send, and their count", shows: ["thank_you_drafts"] },
+  // FIX-103: the message a saved gift shows, and the letter it opens over the page.
+  { name: "gifts.saved", file: "components/gifts/SavedGift.jsx", read: "A gift just saved: whether its thank-you is ready, being written, or not written and why", shows: ["thank_you_drafts"] },
+  { name: "gifts.thank-you-window", file: "components/communications/ThankYouWindow.jsx", read: "The thank-you opened from a saved gift", shows: ["thank_you_drafts", "gifts", "donors"] },
   // SAFE-4: the skipped thank-yous under them, each with Restore.
   { name: "atlas.budget", file: "components/atlas/BudgetLine.jsx", read: "Atlas: what is left of the day's AI budget, before she asks", shows: ["orgs"] },
   { name: "comms.thank-yous-skipped", file: "components/fundraising/SkippedThanks.jsx", read: "Skipped thank-yous whose gift still waits, and their count", shows: ["thank_you_drafts"] },

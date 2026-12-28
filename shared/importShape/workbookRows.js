@@ -5,9 +5,9 @@ import { parseExclusionValue } from "../customFieldShape.js";
 import { parseBirthday } from "../birthday.js";
 import { normalizeName } from "./headers.js";
 import { isDueHeader, isPledgedOnHeader, pledgedOnLine } from "../pledgeDates.js";
-import { normalizeEmail, emailIdentity, matchNameKey, matchNamesCompatible } from "./cells.js";
+import { normalizeEmail, emailIdentity, matchNameKey, matchNamesCompatible, surelySamePerson } from "./cells.js";
 import { wealthScoreOf, wealthScreenOf, parseBoolFlag } from "./flags.js";
-import { detectNoteMarkers, resolveDonorIdentity } from "./people.js";
+import { detectNoteMarkers, noteSaysDonorDied, resolveDonorIdentity } from "./people.js";
 import { fundNameFromCell, classifyGiftType } from "./giftWords.js";
 import { donorIdKey, normalizeIdCell, normalizeMoneyCell, normalizeDateCell, inferDateConventionCells } from "./workbookCells.js";
 import { buildStandardMapping } from "./workbookFields.js";
@@ -87,6 +87,7 @@ export function linkWorkbookGifts(donors = [], giftItems = [], opts = {}) {
 // are one person twice. Never name-only across distinct IDs. Returns the
 // surviving donor list, an index map (original → surviving), and the review
 // list with every fold's reason — the UNDO surface.
+const NO_MARKS = ["doNotContact", "doNotSolicit", "doNotMail", "doNotEmail"];
 export function resolveDonorSheetDuplicates(donors = []) {
   const parent = donors.map((_, i) => i);
   const find = x => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
@@ -120,7 +121,7 @@ export function resolveDonorSheetDuplicates(donors = []) {
   // assemble: surviving donor absorbs the folded rows' ids/emails; gifts
   // posted to EITHER external id land on the survivor.
   const rootSet = new Map();  // root → surviving output index
-  const out = [], indexMap = new Array(donors.length), review = [];
+  const out = [], indexMap = new Array(donors.length), review = [], notMarked = [];
   donors.forEach((d, i) => {
     const r = find(i);
     if (!rootSet.has(r)) { rootSet.set(r, out.length); out.push({ ...donors[r], externalDonorIds: [] }); }
@@ -132,6 +133,13 @@ export function resolveDonorSheetDuplicates(donors = []) {
     if (i !== r) {
       if (!surv.email && d.email) surv.email = d.email;
       if (!surv.phone && d.phone) surv.phone = d.phone;
+      // FIX-138: the kept row takes the folded row's marks (ledger.js does the same for a file with no sheets). A no is always kept.
+      // "Deceased" only when the two rows are surely one person; if not, it's named to check (exclusionSummary.toCheck).
+      for (const k of NO_MARKS) if (d[k]) surv[k] = true;
+      if (d.deceased && !surv.deceased) {
+        if (surelySamePerson(surv, d)) { surv.deceased = true; if (d.deceasedDate) surv.deceasedDate = d.deceasedDate; }
+        else notMarked.push({ inFile: String(d.name || ""), here: String(surv.name || "") });
+      }
     }
   });
   // BUILD-83 FIX — the review list is written in the shape the PERSIST path
@@ -165,7 +173,7 @@ export function resolveDonorSheetDuplicates(donors = []) {
       reason: foldedList[0].via,
     });
   }
-  return { donors: out, indexMap, review, foldedRows: donors.length - out.length };
+  return { donors: out, indexMap, review, notMarked, foldedRows: donors.length - out.length };
 }
 
 // ── THE GIFT-ROW BUILDER FOR A WORKBOOK SHEET — every cell through the
@@ -490,17 +498,20 @@ export function buildWorkbookDonors(sheet, mapping, opts = {}) {
     // Deceased column: X/yes → deceased; a DATE is a death date, which is the
     // strongest yes there is (parseBoolFlag alone read the 49 dated cells as
     // FALSE — calling the dead alive is the worst false negative in the file).
-    const decCell = cellOf("deceased");
-    if (decCell !== null && String(decCell).trim() !== "") {
-      if (parseBoolFlag(decCell)) mark("deceased");
-      else {
-        const dd = normalizeDateCell(decCell, opts);
-        if (dd.value) { mark("deceased"); d.deceasedDate = dd.value; }
-      }
+    // FIX-138: every column mapped to a mark is read, not the first one, and a cell that names a mark ("Do not e-mail") is that mark.
+    for (const h of Object.keys(mapping)) {
+      const key = mapping[h];
+      if (!["deceased", "deceasedDate", ...NO_MARKS].includes(key)) continue;
+      const text = String(row[h] ?? "").trim(), cell = typed[h] !== undefined ? typed[h] : row[h];
+      if (!text && (cell == null || String(cell).trim() === "")) continue;
+      const named = Object.keys(parseExclusionValue(text).flags);
+      for (const flag of named) mark(flag);
+      if (key !== "deceased" && key !== "deceasedDate") { if (!named.length && parseBoolFlag(text)) mark(key); continue; }
+      if (parseBoolFlag(cell)) { mark("deceased"); continue; }
+      const dd = normalizeDateCell(cell, opts);
+      if (dd.value) { mark("deceased"); d.deceasedDate = d.deceasedDate || dd.value; }
+      else if (/^(19|20)\d\d$/.test(text)) mark("deceased");   // a year alone: they died, and the day isn't known
     }
-    if (parseBoolFlag(get("doNotMail")) || String(get("doNotMail")).toLowerCase() === "true") mark("doNotMail");
-    if (parseBoolFlag(get("doNotSolicit"))) mark("doNotSolicit");
-    if (parseBoolFlag(get("doNotEmail"))) mark("doNotEmail");
     if (d.status) {
       const pe = parseExclusionValue(d.status);
       if (pe.flags.deceased) mark("deceased");
@@ -516,8 +527,10 @@ export function buildWorkbookDonors(sheet, mapping, opts = {}) {
       const says = ["deceased", "doNotSolicit", "doNotContact", "doNotMail", "doNotEmail"].filter(k => nm[k]);
       if (says.length) noteMentions.push({ line, name: d.name, note: String(d.notes).slice(0, 200), flags: says, from: "notes" });
       if (applyNoteFlags) {
-        if (nm.deceased) { mark("deceased", "fromNotes"); if (nm.deceasedDate && !d.deceasedDate) d.deceasedDateText = nm.deceasedDate; }
-        if (nm.doNotSolicit) mark("doNotSolicit", "fromNotes");
+        const own = nm.deceased && noteSaysDonorDied(d.notes, d.name);   // FIX-138: "Husband passed away" is not about the donor
+        if (own) { mark("deceased", "fromNotes"); if (nm.deceasedDate && !d.deceasedDate) d.deceasedDateText = nm.deceasedDate; }
+        // a bequest alone sets "do not solicit" only because it was read as an estate
+        if (nm.doNotSolicit && (own || !nm.deceased || detectNoteMarkers(d.notes.replace(/bequest/gi, " ")).doNotSolicit)) mark("doNotSolicit", "fromNotes");
         if (nm.doNotContact) mark("doNotContact", "fromNotes");
         if (nm.doNotMail) mark("doNotMail", "fromNotes");
         if (nm.doNotEmail) mark("doNotEmail", "fromNotes");
@@ -534,9 +547,9 @@ export function buildWorkbookDonors(sheet, mapping, opts = {}) {
     }
     if (commentsRouted && commentByRow.has(line)) {
       const txt = commentByRow.get(line);
-      const dec = /deceas|passed away|\bd\.\s*\d{4}/i.test(txt), dnc = !dec && /do not (call|contact|mail|solicit)/i.test(txt);
-      if (dec || dnc) noteMentions.push({ line, name: d.name, note: String(txt).slice(0, 200), flags: [dec ? "deceased" : "doNotContact"], from: "comment" });
-      if (applyNoteFlags && dec) { mark("deceased", "fromComments"); }
+      const dec = /deceas|passed away|\bd\.\s*\d{4}/i.test(txt), own = dec && noteSaysDonorDied(txt, d.name, { signed: true }), dnc = !own && /do not (call|contact|mail|solicit)/i.test(txt);
+      if (dec || dnc) noteMentions.push({ line, name: d.name, note: String(txt).slice(0, 200), flags: [dec && "deceased", dnc && "doNotContact"].filter(Boolean), from: "comment" });
+      if (applyNoteFlags && own) { mark("deceased", "fromComments"); }
       else if (applyNoteFlags && dnc) { mark("doNotContact", "fromComments"); }
       d.notes = [d.notes, `[cell comment] ${txt}`].filter(Boolean).join(" · ");
     }

@@ -266,4 +266,39 @@ async function draftStates(query, orgId, giftIds) {
   return out;
 }
 
-module.exports = { draftStates, DRAFT_WORDS, waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, UNSENT, READY, BEFORE, HELD_DRAFTS, IS_HELD, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, OWED, DRAFTED, DRAFTED_IDS, backlog, backlogWords, beforeWords, beforeFor, SENTENCE };
+// FIX-103 · WHAT TO SAY ABOUT THE THANK-YOU OF GIFTS JUST SAVED (GET /thank-yous/for-gifts). giftId -> { state, draftId, covers, day, reason }:
+//   ready    a letter she could send now thanks for it: draftStates' ready AND the list's own rule (READY, from `since`), so a
+//            letter is never offered for someone marked do not contact or deceased. `covers` is how many gifts it names, `day`
+//            their one day (null when they are from several)
+//   writing  its draft is being written
+//   none     no letter, with the reason worth saying: "deceased", "do_not_contact", "scheduled" (dated after today, and
+//            written that day), or null
+// `floorCents` is queueThankYouDraft's pledge floor (server/boot/steps-2.js).
+async function lettersFor(query, orgId, giftIds, { since, floorCents }) {
+  const ids = [...new Set((giftIds || []).map(String))], out = new Map();
+  if (!ids.length) return out;
+  const { PAID_AN_INSTALLMENT } = require("../../server/core/incomeKinds");
+  const [rows, states, ahead] = await Promise.all([
+    query(`SELECT g.id, LEFT(g.date, 10) AS day, NOT ${DUE("g")} AS later, d.deceased IS TRUE AS deceased, d.do_not_contact IS TRUE AS dnc,
+                  (d.kind = 'anonymous' OR d.is_sample IS TRUE OR (${PAID_AN_INSTALLMENT("g")} AND ROUND(g.amount * 100) < ?)) IS TRUE AS never
+             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL AND d.erased_at IS NULL
+            WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [floorCents, orgId, ids]),
+    draftStates(query, orgId, ids),
+    require("../../server/shared/outbox").stepAhead(orgId, "gift.recorded", "thankYouDraft", ids)]);
+  const drafted = [...new Set([...states.values()].map(s => s.draftId).filter(Boolean))];
+  const letters = new Map((drafted.length ? await query(
+    `SELECT td.id, COUNT(n.id)::int AS covers, MIN(LEFT(n.date, 10)) AS day, COUNT(DISTINCT LEFT(n.date, 10))::int AS days
+       ${DRAFTS_OF()} ${NAMED("td", "n", "d")} WHERE td.org_id = ? AND td.id = ANY(?::text[]) AND ${READY("td", "g", "d")} GROUP BY td.id`,
+    [orgId, drafted, since]) : []).map(l => [l.id, l]));
+  for (const r of rows) {
+    const s = states.get(r.id) || {}, letter = r.deceased || r.dnc ? null : letters.get(s.draftId);
+    const coming = !r.never && (s.state === "writing" || ahead.has(r.id));
+    if (letter) out.set(r.id, { state: "ready", draftId: letter.id, covers: letter.covers, day: letter.days === 1 ? letter.day : null, reason: null });
+    else if (r.deceased || r.dnc || r.later || !coming) out.set(r.id, { state: "none", draftId: null, covers: 0, day: r.day,
+      reason: r.deceased ? "deceased" : r.dnc ? "do_not_contact" : r.later && coming ? "scheduled" : null });
+    else out.set(r.id, { state: "writing", draftId: null, covers: 0, day: r.day, reason: null });
+  }
+  return out;
+}
+
+module.exports = { lettersFor, draftStates, DRAFT_WORDS, waitingPeople, OF_DRAFT, GIFTS_OF, NAMED, GIFT_ROWS, giftsToThank, donorOfGifts, AMOUNT, EVER, OPEN_DRAFT, UNSENT, READY, BEFORE, HELD_DRAFTS, IS_HELD, OLDER_ROWS, waitingOlderThan, waitingBetween, WAITING, OWED, DRAFTED, DRAFTED_IDS, backlog, backlogWords, beforeWords, beforeFor, SENTENCE };
