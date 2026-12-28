@@ -41,7 +41,20 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   test browser and never on a donor's pages. A new event is added to `EVENTS` and sent with `track(name, props)`;
   props are counts, kinds and flags, never a person's name, contact, money or words (`clean()`, and
   tests/landing2-marketing.test.js §20 scans every call). Replay masks all text and every attribute but layout (`replayAttr`); a new attribute replay must keep is added to `REPLAY_KEEP`, never one that can hold a person.
-- **RULES-1 (2026-11-23): one schema file per build.** New DDL goes in its own file in `server/db/ddl/builds/`, named `YYYY-MM-DD-<brief>.js`; boot runs that folder in name order after `part7.js`, which no longer grows (split-shells ratchet).
+- **FIX-100 (2026-12-27): every database says which changes it has taken.** (Takes over from RULES-1's
+  `ddl/builds/`.) A new database change is its own file in `server/db/changes/`, named `YYYY-MM-DD-<brief>.js`; its
+  README has the form. Boot runs each one once, in name order, in one transaction with the line it writes in
+  `schema_changes`, so a change that fails leaves nothing and is tried again at the next start.
+  - **A file on main is never edited, renamed or deleted.** A repair is a new file. `scripts/ci/schema-changes.js` refuses
+    it in CI; an edited file that reached a database is reported in the log and as an ops alert, never run again.
+  - **`server/db/ddl/` is closed.** It is the start every database shares, one line named `baseline`, held by a
+    fingerprint in `docs/architecture/schema-baseline.json`. A new database runs it, then the changes.
+  - **The layout a build leaves must work for the build before it,** because the old build serves while the new one starts,
+    and after Roll back. A drop, a rename, a type change or a `SET NOT NULL` needs a `// Safe because:` line.
+  - **One process changes a database at a time.** The other waits, and `/ready` says so.
+  - Making a table or a column anywhere else outside `server/db/` only goes down (`stray-layout`).
+  - `/health.schema` names the last change, how many ran, how many wait, and the layout's fingerprint. `npm run status` shows
+    staging's beside production's.
 - **SCALE-6 (2026-11-20): JIT is off on every application connection, and a whole-org read
   never asks a person's giving unit per row.** The main pool starts each connection with
   `-c jit=off` (`server/db/pool.js`; the set-wise pool already did, FLOWS-16). Where Postgres has
@@ -352,7 +365,8 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - `db.js` — the one export list and `getDb`; the rest is under `server/db/` (SPLIT-2): `pool.js` (pg pool, SSL
   hardcoded, request limits), `query.js` (`query`, `run`, transactions, `withAdvisoryLock`), `schema.js` (`initSchema`,
   which runs `ddl/part1.js` … `part7.js` in order: order matters), `seed.js` (`seedData`, the backfills). A new
-  migration is its own file in `ddl/builds/` (RULES-1; `ddl/builds.js` runs them in name order at the end of part7). The schema hash covers db.js and every file under `server/db/` (`schemaSources.js`).
+  database change is its own file in `changes/` (FIX-100). `changeRecord.js` decides what runs at a start,
+  `baselineFiles.js` fingerprints the old script, `layout.js` fingerprints the layout itself.
 - `auth.js` — `requireAuth`, `requireAdmin` (and the MFA setup-only session)
 - `shared/` — pure ESM modules for client, server and suites (`shared/package.json` marks ESM)
 - `assetStore.js` — asset put/prune/purge and the one `destroyAsset` seam; `scripts/ops/restore-asset.js`

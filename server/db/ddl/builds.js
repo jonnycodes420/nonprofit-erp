@@ -8,10 +8,8 @@
 //
 // Each module exports `run(pool)`: additive DDL only (CREATE … IF NOT EXISTS, ADD COLUMN IF
 // NOT EXISTS), on part7's DDL session (a short lock_timeout and a retry). No rows are written.
-// The schema hash already reads every file under server/db/ (schemaSources.js), so a new file
-// runs the init once; clean1-merge reads this folder for person columns.
-//
-// part7.js no longer grows: the split-shells ratchet caps it (docs/architecture/ARCHITECTURE.md).
+// FIX-100: CLOSED. This folder and everything beside it is the baseline: it runs as one script, and a change to it fails
+// the build. A new database change is its own file in server/db/changes/ (its README has the form).
 "use strict";
 const fs = require("fs");
 const path = require("path");

@@ -106,6 +106,7 @@ import HomeHero from "../../client/src/components/home/HomeHero.jsx";   // COMMS
 import * as railLater from "../../client/src/components/home/railLater.jsx";   // COMMS-4
 import * as homeLower from "../../client/src/components/home/homeLower.jsx";
 import BigJobs from "../../client/src/components/home/BigJobs.jsx";   // FIX-71
+import TrashTwins from "../../client/src/components/home/TrashTwins.jsx";   // FIX-93
 import * as WeekFive from "../../client/src/components/home/WeekFive.jsx";   // HOME-7
 import * as HomePanel from "../../client/src/components/home/HomePanel.jsx";   // HOME-7
 import PhotoStep from "../../client/src/components/home/PhotoStep.jsx";   // THREAD-4: the setup step's photo picker
@@ -292,6 +293,7 @@ export const CASES = [
   ["home/HomeLater", () => <div>{["threadSection", "driftSection", "sectionStack", "homeOverlays", "cardsBlock"].filter(k => typeof HomeLater[k] === "function").join(" ")}</div>, /threadSection driftSection sectionStack homeOverlays cardsBlock/],
   // HOME-7: this week's five (while it reads), the panel, the cards and Home's work column.
   ["home/BigJobs", () => <BigJobs onNavigate={noop} first={[{ id: "undo:i1", importId: "i1", kind: "undo", status: "running", percent: 40, title: "Undoing “old donors.csv”", sentence: "12,000 records to take back, 40% done." }]}/>, /Undoing “old donors.csv”[\s\S]*40% done/],   // FIX-71
+  ["home/TrashTwins", () => <TrashTwins isAdmin isReadOnly={false} onHold={noop} rows={[{ donorId: "d1", name: "Odessa Penwright", trashedId: "d9", sentence: "Someone with this email is in Trash. Bring them back and merge?" }]}/>, /Odessa Penwright gave online\. Someone with this email is in Trash\. Bring them back and merge\?[\s\S]*Bring them back and merge[\s\S]*Leave them in Trash/],
   ["home/WeekFive", () => <WeekFive.WeekFive onNavigate={noop} isReadOnly={false}/>, /Reading your donors|could not be read/],
   ["home/HomeMailLine", () => <HomeMailLine onNavigate={noop}/>, /^$/],   // nothing until the mail status has loaded
   ["home/HandledMoves", () => <HandledMoves onNavigate={noop} isReadOnly={false} initial={{ rows: [{ kind: "five", id: "wf1", donorId: "d1", name: "Odessa Penwright", state: "done", words: "Marked done", reopen: "/home/five/wf1/reopen" }], sentence: "1 move you marked done or set aside since Monday. Reopen puts one back." }}/>, /Odessa Penwright[\s\S]*Marked done[\s\S]*Reopen/],

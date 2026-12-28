@@ -1,0 +1,5 @@
+{
+  "what": "server/db/ddl/ is closed (FIX-100). This is its fingerprint; a repair of the old script changes it here in the same PR, with the reason",
+  "fingerprint": "5af575e1417a982a8825ffbfc8c8dd57063e52a72d9009a68aeaeb048992f6f5",
+  "reason": "FIX-100: the folder as it stood when the record began"
+}

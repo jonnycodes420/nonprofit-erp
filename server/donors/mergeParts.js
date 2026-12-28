@@ -6,6 +6,7 @@
 //   about(query, orgId, giftIds)              → { giftId: { receipt } }   facts that decide which copy of a gift may go
 //   sourceNames(query, orgId)                 → { sourceId: name }                 the org's giving sources, for the words
 //   copyGoing(client, { orgId, gift, who, snap })   one copy of a gift is about to be taken off
+//   merging(client, { orgId, keptId, mergedId })  before anything moves: settle what would refuse the merge; answers as `merged` does
 //   merged(client, { orgId, keptId, since })  → { undo, words } or null            the two people are one now
 //   unmerged(client, { orgId, undo })         the merge was undone: `undo` is what `merged` answered
 "use strict";
@@ -23,16 +24,17 @@ async function sourceNames(query, orgId) {
   return out;
 }
 async function copyGoing(client, ctx) { for (const p of parts.values()) if (p.copyGoing) await p.copyGoing(client, ctx); }
-async function merged(client, ctx) {
+const each = step => async (client, ctx) => {
   const undo = {}, words = [];
   for (const [name, p] of parts) {
-    const r = p.merged ? await p.merged(client, ctx) : null;
+    const r = p[step] ? await p[step](client, ctx) : null;
     if (r) { undo[name] = r.undo; words.push(r.words); }
   }
   return { undo, words };
-}
+};
+const merging = each("merging"), merged = each("merged");
 async function unmerged(client, { orgId, undo }) {
   for (const [name, p] of parts) if (p.unmerged && undo && undo[name]) await p.unmerged(client, { orgId, undo: undo[name] });
 }
 
-module.exports = { on, about, sourceNames, copyGoing, merged, unmerged };
+module.exports = { on, about, sourceNames, copyGoing, merging, merged, unmerged };

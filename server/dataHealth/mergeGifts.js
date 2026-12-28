@@ -72,4 +72,4 @@ function auditMerge(audit, out) {
   audit.entity(a.entityType, a.entityId); audit.action(a.action); audit.summary(a.summary); audit.after(a.after);
 }
 
-module.exports = { pairs, takeCopies, merged: PARTS.merged, putBack, auditOf, auditMerge };
+module.exports = { pairs, takeCopies, merging: PARTS.merging, merged: PARTS.merged, putBack, auditOf, auditMerge };

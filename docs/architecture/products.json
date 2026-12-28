@@ -1167,6 +1167,7 @@
       "saved_dashboards",
       "saved_report_sends",
       "saved_reports",
+      "schema_changes",
       "schema_flags",
       "schema_meta",
       "setup_files",

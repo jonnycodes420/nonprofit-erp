@@ -9,6 +9,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const AC = require("../../events/auctionCore");   // PARITY-2 Part 4: who won, and the split
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
 
 function mount(ctx) {
 const {
@@ -63,7 +64,7 @@ async function giftEvents(event, res) {
       // recurring plumbing proved a path real Stripe never takes. When the
       // email is absent, resolve the DONOR through the invoice's
       // subscription → recurring_subscriptions row instead.
-      let subResolvedDonorId = null;
+      let subResolvedDonorId = null, resolvedPlan = null;   // FIX-93: the plan it was read from
       if (!email && accountId && (pi.invoice || pi.customer)) {
         try {
           const orgRow0 = await query("SELECT id FROM orgs WHERE stripe_account_id=$1", [accountId]);
@@ -73,9 +74,9 @@ async function giftEvents(event, res) {
               const invSub = invoiceSubscriptionId(invObj);
               if (invSub) {
                 const rsRows0 = await query(
-                  "SELECT donor_id FROM recurring_subscriptions WHERE stripe_subscription_id=$1 AND org_id=$2",
+                  "SELECT id, donor_id FROM recurring_subscriptions WHERE stripe_subscription_id=$1 AND org_id=$2",
                   [invSub, orgRow0[0].id]);
-                if (rsRows0.length) subResolvedDonorId = rsRows0[0].donor_id;
+                if (rsRows0.length) { resolvedPlan = rsRows0[0]; subResolvedDonorId = resolvedPlan.donor_id; }
               }
             }
             if (!subResolvedDonorId && pi.customer) {
@@ -84,9 +85,16 @@ async function giftEvents(event, res) {
               // subscription per customer resolves; ambiguity resolves
               // nothing (never mis-assign).
               const rsRows0 = await query(
-                "SELECT donor_id FROM recurring_subscriptions WHERE stripe_customer_id=$1 AND org_id=$2 AND status <> 'canceled'",
+                "SELECT id, donor_id FROM recurring_subscriptions WHERE stripe_customer_id=$1 AND org_id=$2 AND status <> 'canceled'",
                 [pi.customer, orgRow0[0].id]);
-              if (rsRows0.length === 1) subResolvedDonorId = rsRows0[0].donor_id;
+              if (rsRows0.length === 1) { resolvedPlan = rsRows0[0]; subResolvedDonorId = resolvedPlan.donor_id; }
+            }
+            // FIX-93 item 3: the plan's person may be in the Trash, or erased. Then the charge is for whoever that was: by the
+            // address on the record in the Trash, else by the one Stripe has (below), and the plan follows it (planPerson).
+            if (resolvedPlan) {
+              const own = await OP.planOwner(orgRow0[0].id, resolvedPlan.donor_id);
+              subResolvedDonorId = own.live ? own.live.id : null;
+              if (!own.live) { email = own.email || undefined; donorName = own.name || donorName; }
             }
             // BUILD-62 — the live-charge-that-left-no-trace fix. The two
             // lookups above both need a recurring_subscriptions row, and that
@@ -114,13 +122,17 @@ async function giftEvents(event, res) {
         } catch (e) { console.error("[stripe] invoice→donor resolution failed:", e.message); }
       }
 
-      if ((email || subResolvedDonorId) && accountId) {
+      if ((email || subResolvedDonorId || resolvedPlan) && accountId) {
         const orgRow = await query("SELECT id FROM orgs WHERE stripe_account_id=$1", [accountId]);
         if (orgRow.length) {
           const orgId = orgRow[0].id;
           // CONNECT-5 item 3: one that looks like a gift already here is a question, before a person or a gift is written.
           // `answered` is that question's answer running this same handler (server/connections/stripeSameGift.js).
           const matched = event.answered && event.answered.giftId ? event.answered : null;
+          // FIX-93: a payment told again is the gift it already is, before anybody is looked for: its person may be in the Trash
+          // since, and a second telling is not a reason to make another one.
+          if (!matched && pi.id && (await query("SELECT 1 AS y FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2 LIMIT 1", [orgId, pi.id])).length)
+            return res.json({ received: true, duplicate: true });
           if (await sameGift.ask(event, { orgId, donorId: subResolvedDonorId, email, donorName })) return res.json({ received: true, question: true });
           // BUILD-23 — idempotency guard. Stripe redelivers/retries webhook events
           // (on any non-2xx, timeout, or at-least-once redelivery), and this
@@ -136,21 +148,9 @@ async function giftEvents(event, res) {
           // donor email can't both SELECT-nothing and both INSERT a donor (which
           // would split the gift/total across two rows). The lock serializes only
           // same-email concurrent creates; everything else stays parallel.
-          let donorRow = matched ? await query("SELECT id FROM donors WHERE id=$1 AND org_id=$2", [matched.donorId, orgId]) : subResolvedDonorId
-            ? await query("SELECT id FROM donors WHERE id=$1 AND org_id=$2", [subResolvedDonorId, orgId])
-            : await withAdvisoryLock(`donor:${orgId}:${(email || "").toLowerCase()}`, async () => {
-            let dr = await query("SELECT id FROM donors WHERE org_id=$1 AND email ILIKE $2", [orgId, email]);
-            if (!dr.length && donorName) {
-              const newDonorId = newId("d");
-              await run(
-                `INSERT INTO donors (id, org_id, name, email, status, stage, total_giving, gift_count, created_by, created_by_name)
-                 VALUES ($1,$2,$3,$4,'active','steward',0,0,$5,$6)`,
-                [newDonorId, orgId, donorName, email.toLowerCase(), SYS_STRIPE.id, SYS_STRIPE.name]
-              );
-              dr = [{ id: newDonorId }];
-            }
-            return dr;
-          });
+          // FIX-93: the lock, and the one answer to whose money this is, are server/core/onlinePerson.js. Live people only.
+          const donorRow = matched ? await query("SELECT id FROM donors WHERE id=$1 AND org_id=$2", [matched.donorId, orgId])
+            : [resolvedPlan ? await OP.planPerson(orgId, resolvedPlan, { email, name: donorName, who: SYS_STRIPE }) : await OP.personFor(orgId, { email, name: donorName, who: SYS_STRIPE })];
           if (donorRow.length) {
             const donorId = donorRow[0].id;
             // BUILD-46 §1.2 — a gift under an email a verified donor account
@@ -185,7 +185,7 @@ async function giftEvents(event, res) {
                     const invSub = invoiceSubscriptionId(invObj);
                     if (invSub) {
                       const rows = await query(
-                        "SELECT id, campaign_id, giving_page_id, cover_fee_amount, fund_id FROM recurring_subscriptions WHERE stripe_subscription_id=$1 AND org_id=$2",
+                        "SELECT id, donor_id, campaign_id, giving_page_id, cover_fee_amount, fund_id FROM recurring_subscriptions WHERE stripe_subscription_id=$1 AND org_id=$2",
                         [invSub, orgId]
                       );
                       rsRow = rows[0] || null;
@@ -196,7 +196,7 @@ async function giftEvents(event, res) {
                   // 2025+ API: no pi.invoice — the stored checkout customer is
                   // the linkage; unique non-canceled sub or nothing.
                   const rows = await query(
-                    "SELECT id, campaign_id, giving_page_id, cover_fee_amount, fund_id FROM recurring_subscriptions WHERE stripe_customer_id=$1 AND org_id=$2 AND status <> 'canceled'",
+                    "SELECT id, donor_id, campaign_id, giving_page_id, cover_fee_amount, fund_id FROM recurring_subscriptions WHERE stripe_customer_id=$1 AND org_id=$2 AND status <> 'canceled'",
                     [pi.customer, orgId]
                   );
                   if (rows.length === 1) rsRow = rows[0];
@@ -207,7 +207,7 @@ async function giftEvents(event, res) {
                   // sub; for ATTRIBUTION it stays "one distinct attribution"
                   // (2+ subs with different attributions attribute nothing).
                   const rows = await query(
-                    `SELECT id, campaign_id, giving_page_id, cover_fee_amount, fund_id FROM recurring_subscriptions
+                    `SELECT id, donor_id, campaign_id, giving_page_id, cover_fee_amount, fund_id FROM recurring_subscriptions
                       WHERE org_id=$1 AND donor_id=$2 AND status <> 'canceled'`,
                     [orgId, donorId]
                   );
@@ -220,6 +220,7 @@ async function giftEvents(event, res) {
                 }
                 if (rsRow) {
                   recurringSubDbId = rsRow.id;
+                  await OP.planPerson(orgId, rsRow, { to: donorId, who: SYS_STRIPE });   // FIX-93: a plan found by its payment never stays on somebody she can't see
                   if (!campaignId && !givingPageId && !fundId) {
                     campaignId = rsRow.campaign_id || null;
                     givingPageId = rsRow.giving_page_id || null;

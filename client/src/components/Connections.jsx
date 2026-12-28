@@ -32,6 +32,7 @@ import { PrivacyLine, usePrivacy } from "./PrivacyPanel";
 import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
 import { FLOW_WORD, bucketOf, isBrass, FlowSentence, FileRow, UnavailableLine } from "./connections/flowParts";   // HONEST-1
 import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL } from "../../../shared/connectionWords.js";   // HONEST-5: one bucket per card
+import { RemovedGifts } from "./connections/RemovedGifts";   // FIX-93 item 4
 import { useSquareFirst } from "./connections/SquareFirst";   // FIX-64 item 3
 import { CardFacts, LastChecks, mailboxShape, bccShape, keysShape, hooksShape } from "./connections/cardParts";   // CONNECT-5 item 6
 import { SameGiftList } from "./settings/SourceFirstRead";
@@ -891,7 +892,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
           {c.heldSentence && <div style={{ fontSize: 12.5, color: T.brassText, marginTop: 6 }}>{c.heldSentence}</div>}
           {/* HONEST-4 item 1: the panel says the same proof as the card: the last real activity, and what moved. */}
           {c.proof && <div data-testid="connection-proof" data-example={c.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 8 }}>
-            {c.proof.lastWords} · {c.proof.moved30.words}{c.proof.moved30.why ? <span data-testid="proof-why"> · {c.proof.moved30.why}</span> : null}{c.proof.removedWords ? <div data-testid="proof-removed">{c.proof.removedWords}</div> : null}</div>}
+            {c.proof.lastWords} · {c.proof.moved30.words}{c.proof.moved30.why ? <span data-testid="proof-why"> · {c.proof.moved30.why}</span> : null}{c.proof.removedWords ? <RemovedGifts id={c.id} words={c.proof.removedWords} canRestore={isAdmin && !isReadOnly} onChanged={load} /> : null}</div>}
           {c.companyName && <div data-testid="connection-company" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 4 }}>Connected to {c.companyName}.</div>}
           <LastChecks card={c} />
 
@@ -1068,7 +1069,7 @@ function ConnCard({ card, open, inside = null, onButton, isAdmin, isReadOnly, on
           ? <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink, lineHeight: 1.5, marginTop: 4 }}><FlowSentence flow={card.flow} onFix={onButton ? anchor => { if (anchor === "fin-unrecorded") return openCharges(onNavigate); if (!open) onButton(); goTo(anchor); } : null} /></div>
           : card.reason && <div data-testid="conn-reason" style={{ fontSize: 12.5, color: att ? T.brassText : T.ink3, lineHeight: 1.5, marginTop: 4 }}>{card.reason}</div>}
         {card.proof && <div data-testid="conn-proof" data-example={card.proof.example ? "1" : "0"} style={{ fontSize: 12.5, color: T.ink3, lineHeight: 1.5, marginTop: 4 }}>
-          {card.proof.lastWords} · {card.proof.moved30.words}{card.proof.moved30.why ? <span data-testid="proof-why"> · {card.proof.moved30.why}</span> : null}{card.proof.removedWords ? <div data-testid="proof-removed">{card.proof.removedWords}</div> : null}</div>}
+          {card.proof.lastWords} · {card.proof.moved30.words}{card.proof.moved30.why ? <span data-testid="proof-why"> · {card.proof.moved30.why}</span> : null}{card.proof.removedWords ? <RemovedGifts id={card.id} words={card.proof.removedWords} canRestore={isAdmin && !isReadOnly} onChanged={onChanged} /> : null}</div>}
         {card.companyName && <div data-testid="connection-company" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.6, marginTop: 4 }}>Connected to {card.companyName}.</div>}
         <CardFacts shape={card.shape} canPress={!isReadOnly && (isAdmin || card.own)} onAnswer={open ? undefined : onButton} onChanged={onChanged} />
         {card.note}
@@ -1204,6 +1205,12 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
         detail: c.kind === "statements" ? () => giving(null) : detail };
       if (c.kind === "statements") button = { ...button, label: stmt.opening ? "Opening…" : "Upload", opens: false, onClick: stmt.open, detail: null };   // POLISH-15 item 5
     }
+    // FIX-93 item 6: signing in again is the step itself, so the button starts it; the panel stays one press away.
+    let note = null;
+    if (c.flow && c.flow.step && c.flow.step.reconnect && c.oauthProvider) {
+      note = <button type="button" data-testid="conn-open-panel" onClick={() => toggle(key)} style={{ background: "none", border: "none", padding: 0, marginTop: 6, font: "inherit", fontSize: 12.5, fontWeight: 700, color: T.ink, textDecoration: "underline", textUnderlineOffset: 3, cursor: "pointer" }}>{open === key ? "Close" : "Open"} its settings and checks</button>;
+      button = { ...button, label: busy === "connect:" + c.id ? "Opening…" : "Reconnect", opens: false, adminOnly: true, writes: true, disabled: oauthNotReady(c), title: oauthNotReady(c) ? oauth[c.oauthProvider].sentence : "", onClick: () => askOauth(c) };
+    }
     if (status === "not_connected" && oauthNotReady(c)) reason = oauth[c.oauthProvider].sentence;
     // FIX-22: a provider Steward is holding back (Xero) has no Connect at all.
     if (status === "not_connected" && oauthNotReady(c) && oauth[c.oauthProvider].held) button = null;
@@ -1211,11 +1218,11 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     // deployment with no Square app is a button that cannot finish.
     if (c.provider === "square" && (status === "not_connected" || status === "unavailable") && oauthNotReady(c)) continue;
     const section = isFile || c.kind === "statements" ? "files" : sectionOf(c);
-    cards.push({ key, section, provider: c.provider, flow: status === "attention" ? null : c.flow,
+    cards.push({ id: c.id, key, section, provider: c.provider, flow: status === "attention" ? null : c.flow,
       icon: c.kind === "own_stripe" ? "stripe" : c.kind === "source" || c.kind === "statements" ? key : c.kind,
       name: c.label, line: c.subtitle, status, badge: status === "attention" ? { state: "attention", label: FLOW_WORD.attention, reason: "setup isn't finished" } : c.badge, shape: c.example ? null : c.shape,
       reason: reason || (c.kind === "statements" ? lastFileLine(c) : "") || (isFile && c.flow && c.connected ? c.flow.sentence : ""),
-      synced: sinceWord(c.lastSyncedAt || c.lastSentAt || c.lastGiftDate), button, proof: c.proof || null, companyName: c.companyName || null,
+      synced: sinceWord(c.lastSyncedAt || c.lastSentAt || c.lastGiftDate), button, note, proof: c.proof || null, companyName: c.companyName || null,
       // HONEST-5 item 3: the server's one word for the card decides its bucket in the header.
       // HONEST-6 item 4 (fleet: "Connections header '3 file tools' vs 5 file tool cards listed"): a card drawn as a
       // file row is counted as a file tool, whatever its sign-in word says (an unconnected one said "not connected").

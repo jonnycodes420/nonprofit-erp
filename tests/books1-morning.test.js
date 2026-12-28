@@ -241,12 +241,26 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
 
     console.log("\n§7 an expired sign-in");
     state.deny = true;
+    const [held] = await q("SELECT mapping FROM bookkeeping_connections WHERE org_id=$1 AND status <> 'disconnected'", [ORG]);
     const run = await api("POST", "/qbo/morning/run", tok, {}), dead = await card();
     is("§7 one line and a way to reconnect, with no figure", [run.body.ok, dead.state, dead.fix, /signing in again/.test(dead.sentence), dead.figures === undefined], [false, "failed", "reconnect", true, true]);
+    // FIX-93 item 6: Connections (and Home and Finance, which draw its flow) read the same answer, over "nothing has moved yet".
+    const conns = async () => { const b = (await api("GET", "/connections", tok)).body; return { b, c: b.cards.find(x => x.provider === "quickbooks") }; };
+    const { b: cb, c: qc } = await conns();
+    is("§7 the QuickBooks card says it needs signing in again, with Reconnect, and is counted as needing her",
+      [qc.badge.words, qc.shape.label, qc.flow.state, qc.flow.step.label, dead.sentence.startsWith(qc.flow.sentence.split(/(?<=again\.)/)[0]), cb.header.ids.needs_you.includes(qc.id), /QuickBooks/.test(cb.flowSentence || "")],
+      ["Needs signing in again", "Needs signing in again", "needs_you", "Reconnect", true, true, true]);
+    // With no accounts chosen yet the sign-in still comes first: choosing them reads QuickBooks.
+    await q("UPDATE bookkeeping_connections SET mapping = NULL WHERE org_id=$1 AND status <> 'disconnected'", [ORG]);
+    const bare = await card();
+    is("§7 and with no accounts chosen, Finance still says it needs signing in again", [bare.state, bare.fix, /signing in again/.test(bare.sentence)], ["failed", "reconnect", true]);
+    await q("UPDATE bookkeeping_connections SET mapping = $2 WHERE org_id=$1 AND status <> 'disconnected'", [ORG, held.mapping]);
     state.deny = false;
     await connect(A);
     const fresh = await card();
     is("§7 signed in again: the card stops asking for it", [fresh.state, fresh.fix === undefined, /connected again/.test(fresh.sentence)], ["waiting", true, true]);
+    const { c: qc2 } = await conns();
+    ok("§7 and so does the card", !/signing in again/i.test(JSON.stringify([qc2.badge, qc2.shape.label, qc2.flow])) && qc2.flow.step?.label !== "Reconnect", qc2);
     const back = await api("POST", "/qbo/morning/run", tok, {});
     is("§7 signed in again, Check now works and says what it looked at", [back.body.ok, (await card()).state], [true, "ok"]);
     is("§8 no check, card, record or reconnect wrote anything to QuickBooks", state.writes.length, writesAfterSync);
