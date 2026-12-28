@@ -14,7 +14,7 @@
 //   §8 two saves at once can't put back a yes
 //   §9 back from the trash before and after its time
 //   §11 the scheduled send takes each campaign as it is at its own turn
-//   §12 /removals: a campaign past its draft goes out and comes back only for an admin here
+//   §12 /removals: a scheduled or waiting campaign goes out and comes back only for an admin here
 //   §13 a rename from Fundraising   §14 an odd list of people is a change
 //   §10 one place says "scheduled", and the read-only list finds the ones from before
 //
@@ -311,6 +311,15 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   }
   const dr = await post(staff, mk("a draft of theirs")), drOut = await take(staff, dr.id), drBack = await undo(staff, (drOut.body.undoIds || [])[0]);
   ok("§12 staff take out a draft and put it back, as before", drOut.status === 200 && drBack.status === 200 && drBack.body.sentence === "It is back." && (await row(dr.id)).status === "draft", [drOut.body, drBack.body]);
+  // Nothing at stake: one that only holds gifts, and one that has gone. Staff remove them and undo it, as they always could.
+  for (const status of ["active", "sent"]) {
+    const c = await post(staff, mk(`theirs, ${status}`)); await q(`UPDATE campaigns SET status=$2, sent_at=CASE WHEN $2='sent' THEN NOW() END WHERE id=$1`, [c.id, status]);
+    const o = await take(staff, c.id), b = await undo(staff, (o.body.undoIds || [])[0]);
+    ok(`§12 staff take out one that is ${status} and put it back`, o.status === 200 && b.status === 200 && (await row(c.id)).status === status, [o.status, o.body, b.status]);
+  }
+  const w12 = await post(staff, mk("waiting", { scheduledAt: T })); await act(staff, w12.id, "request-approval");
+  const wOut = await take(staff, w12.id);
+  ok("§12 one that is waiting is an admin's, and it says so", wOut.status === 403 && wOut.body.message === "Only an admin can remove a campaign that is scheduled or waiting for approval, or put one back." && (await row(w12.id)).status === "awaiting_approval", wOut.body);
   const l12 = await sched("late removal"), lOut = await take(admin, l12.id); await passed((lOut.body.undoIds || [])[0]);
   const lBack = await undo(admin, (lOut.body.undoIds || [])[0]), l12d = await due(l12.id);
   ok("§12 after its time it is a draft, it says so, and nobody is mailed", lBack.body.sentence === "Its send time has passed, so it came back as a draft." && l12d.status === "draft" && l12d.n === 0, { said: lBack.body, l12d });

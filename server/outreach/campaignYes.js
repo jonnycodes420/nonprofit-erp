@@ -97,10 +97,11 @@ async function restoredLate(runTx, client, id, orgId) {
 const lateMany = n => (n === 1 ? "One of them came back as a draft, because its send time has passed."
   : `${n} of them came back as drafts, because their send times have passed.`);
 
-// Taking out a campaign an admin said yes to stops it, and putting it back sets it going again. Past its draft, both are an
-// admin's, as DELETE /campaigns has always said.
-const mayMove = (row, admin) => (admin || !row || row.status === "draft" ? null
-  : "Only an admin can delete a campaign that is past its draft, or put one back. A draft can be deleted by anyone who can write.");
+// Taking out a campaign an admin said yes to stops it, and putting it back sets it going again. While a yes is at stake, both
+// are an admin's. A draft, one that has gone, and one that only holds gifts ("active") can send nothing: they stay as they were.
+const AT_STAKE = ["scheduled", "awaiting_approval", "sending"];
+const mayMove = (row, admin) => (admin || !row || !AT_STAKE.includes(row.status) ? null
+  : "Only an admin can remove a campaign that is scheduled or waiting for approval, or put one back.");
 
 // Fundraising's own edit can rename a campaign too. Where its email says the campaign's name, that is new words.
 async function renaming(queryTx, runTx, client, id, orgId, name, admin) {
