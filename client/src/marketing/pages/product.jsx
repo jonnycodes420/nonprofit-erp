@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { quietReason } from "../../../../shared/connectionWords.js";   // HONEST-5 item 2: the app's own silence words
 import { API } from "../../api";
-import { Hero, Block, Ui, uiOf, Cards, FaqS, Incl, Steps, FinalCta, Related, featureCard , AgentCrew } from "../lib";
+import { A, Hero, Block, Ui, uiOf, Cards, FaqS, Incl, Steps, FinalCta, Related, featureCard , AgentCrew } from "../lib";
 import { FEAT, FEATURE_SLUGS, OPEN_API_HREF } from "../data/features";
 import { GROUP_ORDER } from "../data/connections";   // HONEST-2 item 2: Settings' three groups
 import { PILLAR, FEATURE_PILLAR } from "../data/messaging";
@@ -123,7 +123,7 @@ export function Connections() {
       <p className="lede" style={{ marginTop: 18 }}>What connects today, and, under its own heading, what you import from a file. Nothing here is listed before it works.</p>
       <ConnectionGroups />
     </div></section>
-    <FaqS items={[["Do we have to stop using our giving platform?", "No. Keep it. Steward pulls the gifts in and watches the connection."], ["What does Steward read from my inbox?", "Only emails with people who are already in Steward. Everything else is ignored, and you can pause or hide any thread."], ["Can our developer build on Steward?", "Yes. The open API has scoped keys and webhooks. See the developer page."]]} />
+    <FaqS items={[["Do we have to stop using our giving platform?", "No. Keep it. Steward pulls the gifts in and watches the connection."], ["What does Steward read from my inbox?", "Only emails with people who are already in Steward. Everything else is ignored, and you can pause or hide any thread."], ["Can our developer build on Steward?", <>Yes. The open API has scoped keys and webhooks. See <A href="/developers">the developer page</A>.</>]]} />
     <FinalCta />
   </>;
 }
