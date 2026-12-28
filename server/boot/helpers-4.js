@@ -727,11 +727,13 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
   const reps = await query("SELECT * FROM saved_reports WHERE org_id=? AND schedule='weekly'", [org.id]);
   let sent = 0, skipped = 0;
   for (const r of reps) {
+    // FIX-172: asked before the week is reserved. A report is about giving, so it isn't a volunteer coordinator's.
+    const [owner] = await query("SELECT email, name, role FROM users WHERE id=? AND org_id=?", [r.owner_id, org.id]);
+    if (owner && owner.role === "volunteer_coordinator") { skipped++; continue; }
     const reserved = await query(
       "INSERT INTO saved_report_sends (id,org_id,report_id,period_key) VALUES (?,?,?,?) ON CONFLICT (report_id, period_key) DO NOTHING RETURNING id",
       [newId("rps"), org.id, r.id, weekKey]);
     if (!reserved.length) { skipped++; continue; }
-    const [owner] = await query("SELECT email, name FROM users WHERE id=? AND org_id=?", [r.owner_id, org.id]);
     if (!owner?.email) { skipped++; continue; }
     // WEALTH-1: a report that reads the Wealth Score goes only to an owner who may still see it.
     if (RB.usesWealth(asJson(r.definition, {})) && !(await require("../wealth/access").maySee(r.owner_id, org.id))) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
