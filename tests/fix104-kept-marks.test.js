@@ -186,6 +186,21 @@ const clean = d => d.id !== "none" && ![...Object.keys(MARKS), "is_client", "ema
   ok("undoing the second import doesn't mark somebody it left on file again", s2u.status === 200 && stayed.id === w0.id && stayed.do_not_email === false, [s2u.status, stayed.id, stayed.do_not_email]);
   ok("nor does a third import bring back what two undone files said, and what somebody set is still there", s3.status === 201 && third[3].id === back2[3].id && third[3].do_not_email === false && third[1].do_not_contact === true && third[1].do_not_email === false && third[2].do_not_email === true,
     [s3.status, third.map(d => [d.id, d.do_not_email, d.do_not_contact])]);
+  // They pressed the link while the file's mark was on, so nothing changed on them, and their address changed afterwards (FIX-146).
+  const MOVED = [["Moved Same", "m1@fix104.test"], ["Moved New Row", "m2@fix104.test"], ["Moved Never Asked", "m3@fix104.test"], ["Moved By Merge", "m4@fix104.test"]], to = e => e.replace("@", "new@");
+  const m1 = await sheet("moved.csv", [...HEAD, OUT], MOVED.map(x => [...x, "Yes"])), mv = await Promise.all(MOVED.map(([, e]) => one(e)));
+  const press = async email => { const t = Buffer.from(JSON.stringify({ email, orgId: ORG, source: "campaign" })).toString("base64url");
+    return (await fetch(`${BASE}/unsubscribe?token=${t}.${require("crypto").createHmac("sha256", process.env.JWT_SECRET).update(t).digest("base64url")}`, { method: "POST" })).status; };
+  const pressed = [await press(MOVED[0][1]), await press(MOVED[1][1])];
+  await person("d104_mm", "Moved By Merge", "m4old@fix104.test"); pressed.push(await press("m4old@fix104.test"));
+  const mm = await api("POST", "/data-health/merge", tok, { keptId: mv[3].id, mergedId: "d104_mm" });
+  for (const d of mv) await q("UPDATE donors SET email=$2 WHERE id=$1", [d.id, to(d.email)]);
+  const m1u = await m1.undo(), again2 = MOVED.map(([n, e]) => [n, to(e)]);
+  await sheet("moved-again.csv", HEAD, [again2[0], again2[2], again2[3]]); await byApi(...again2[1]);
+  const mb = await Promise.all(again2.map(([, e]) => one(e)));
+  ok("somebody who unsubscribed is still marked after their address changed, on their own record and on a new one", pressed.every(x => x === 200) && m1u.status === 200 && mb[0].id === mv[0].id && mb[0].do_not_email === true && mb[1].id !== mv[1].id && mb[1].do_not_email === true,
+    [pressed, m1u.status, mb[0].id === mv[0].id, mb[0].do_not_email, mb[1].id, mb[1].do_not_email]);
+  ok("and so is somebody whose merged record had unsubscribed; one who never asked isn't", mm.status === 201 && mb[3].do_not_email === true && mb[2].id === mv[2].id && mb[2].do_not_email === false, [mm.status, mb[3].id === mv[3].id, mb[3].do_not_email, mb[2].do_not_email]);
   // An import from before Steward kept who set what (FIX-95): it can't tell, so the mark stays, by either way back.
   const OLD = [["Old Same", "o1@fix104.test"], ["Old New Row", "o2@fix104.test"]];
   const o1 = await sheet("older.csv", HEAD, OLD), olds = await Promise.all(OLD.map(([, e]) => one(e)));

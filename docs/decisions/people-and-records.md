@@ -701,7 +701,8 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
     (`steward_marks_that_count`: `person_changes` has a row for every mark set after the person was added). So a door that
     adds a person writes the file's marks in the INSERT, never in an UPDATE after it.
   - An import that brings back the same records an undone one made asks that function too, before they are live again
-    (`personTrash.dropUndoneMarks`). Do not email also stays for anyone who unsubscribed. The drop isn't saved as the new
+    (`personTrash.dropUndoneMarks`). Do not email also stays for anyone
+    who unsubscribed at any address they have or had (the function reads their history). The drop isn't saved as the new
     file's change, so its Undo doesn't put it back.
   - An import from before FIX-95 (`imports.keeps_people` is NULL) can't be told apart from a person, so every mark counts.
   - It runs when a row is added and never again: a mark she takes off stays off.
