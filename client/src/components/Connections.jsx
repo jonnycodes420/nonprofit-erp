@@ -32,6 +32,7 @@ import { PrivacyLine, usePrivacy } from "./PrivacyPanel";
 import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
 import { FLOW_WORD, bucketOf, isBrass, FlowSentence, FileRow, UnavailableLine } from "./connections/flowParts";   // HONEST-1
 import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL } from "../../../shared/connectionWords.js";   // HONEST-5: one bucket per card
+import { WaitingPayments } from "./connections/WaitingPayments";   // FIX-113
 import { RemovedGifts } from "./connections/RemovedGifts";   // FIX-93 item 4
 import { useSquareFirst } from "./connections/SquareFirst";   // FIX-64 item 3
 import { CardFacts, LastChecks, mailboxShape, bccShape, keysShape, hooksShape } from "./connections/cardParts";   // CONNECT-5 item 6
@@ -1173,7 +1174,10 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
     // HONEST-4 item 6 (F20): a connected row opens its own panel, its proof and checks first, and
     // the giving-pages setup after; it never opens on Connect.
     // FIX-64 item 4: Xero has one card. Its accounts, its queue and its checks open inside it, with no second Xero under it.
+    const waits = c.connected && ["source", "pos", "own_stripe"].includes(c.kind) && !c.example;
     const detail = () => c.provider === "xero" ? <XeroSync card={c} isReadOnly={isReadOnly} isAdmin={isAdmin} onChanged={reloadCards} /> : <>
+      {/* FIX-113: "See the payments" opens on them. */}
+      {waits && <WaitingPayments id={c.id} version={JSON.stringify(c.waiting || null) + rev} />}
       {/* CONNECT-4: a connected register (Square) is a giving source too; its own tile (locations,
           Gifts go to, Check now) comes first, then the item mapping and the figures. */}
       {c.kind === "pos" && c.connected && c.mode !== "file" && giving(null, c.provider)}
@@ -1201,7 +1205,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       const fix = status === "attention" || status === "needs_you";
       const stepLabel = c.flow && c.flow.step && c.flow.step.to ? c.flow.step.label : null;
       button = { kind: fix ? "fix" : "manage", label: stepLabel && status !== "working" ? stepLabel : fix ? "Fix" : "Manage", opens: true,
-        onClick: () => (status === "attention" && c.kind === "own_stripe" && !c.connected && stripe && stripe.checked && onConnectStripe) ? onConnectStripe() : toggle(key),
+        onClick: () => (status === "attention" && c.kind === "own_stripe" && !c.connected && stripe && stripe.checked && onConnectStripe) ? onConnectStripe() : (toggle(key), c.flow && c.flow.unreadable && open !== key && goTo("waiting-payments")),   // FIX-113
         detail: c.kind === "statements" ? () => giving(null) : detail };
       if (c.kind === "statements") button = { ...button, label: stmt.opening ? "Opening…" : "Upload", opens: false, onClick: stmt.open, detail: null };   // POLISH-15 item 5
     }

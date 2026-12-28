@@ -285,15 +285,17 @@ async function sendHeld(req, heldId, donorId) {
   // person pressing Send overrides is the switch it waited on, never the donor's own marks: they
   // unsubscribed since, or they are marked do not ask for money and the email asks.
   if (b.kind === "campaign" || b.kind === "sequence") {   // sequence: a journey step too. Receipts, reminders and card notes are never decided by a mark
-    let again;
+    let again, names;
     try {
-      const asks = await require("../server/outreach/heldAsks").heldAsks(query, orgId, payload);
+      const HELD = require("../server/outreach/heldAsks"), asks = await HELD.heldAsks(query, orgId, payload);
+      names = await HELD.heldNamesTheDead(query, orgId, payload);   // FIX-132: it was written to a couple, and one has died since
       again = await require("../server/boot/share").ctx.donorMailDecision(b.kind, to, orgId, { donorId: b.donor_id, asks });
     } catch (e) { await giveBack(); throw e; }   // it could not be decided, so it waits
     if (HELD_AGAIN[again.reason]) {
       await giveBack();
       return { status: 409, body: { error: again.reason, sentence: `${HELD_AGAIN[again.reason]} Nothing was sent.` } };
     }
+    if (names) { await giveBack(); return { status: 409, body: { error: "greets_deceased", sentence: names } }; }
   }
   let out;
   try {

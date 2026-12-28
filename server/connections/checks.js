@@ -95,6 +95,7 @@ function reasonsOf(card, facts = {}) {
   if (card.credentialHeld === false) r.push("no sign-in held");
   if (card.oauthProvider && facts.oauthReady === false) r.push("connecting turned off");
   if (card.status === "broken") r.push("last check failed");
+  if (card.waiting && card.waiting.needsYou) r.push(UNREADABLE);
   if (card.status === "quiet" && card.silentDays != null) r.push(W.quietReason(card.silentDays));
   if (card.kind === "own_stripe" && card.takesGifts === false) r.push("giving pages off");
   // CONNECT-5: Xero by the same rule as QuickBooks (it read "Connected" with nothing ever sent and 56 gifts waiting).
@@ -120,7 +121,8 @@ function reasonsOf(card, facts = {}) {
   return [...new Set(r)];
 }
 
-const READ_REASON = /^(not read since|never read|last check failed|nothing (since|in) )/;   // CONNECT-5: and quiet, which is worked out again on every read
+const UNREADABLE = "Steward can't read its gifts";   // FIX-113
+const READ_REASON = /^(not read since|never read|last check failed|nothing (since|in) |Steward can't read)/;   // CONNECT-5: and quiet, which is worked out again on every read
 const isFileCard = c => c.kind === "statements" || c.mode === "file";
 
 // HONEST-11 item 3 (fleet: Constant Contact and Xero read "Needs attention, connecting turned off" in the list and
@@ -304,4 +306,4 @@ function mailboxBadge(p, { demo = false, row = null, now = null } = {}) {
 }
 
 module.exports = { storedReasons, liveReason, ensureCheckTable, mailboxBadge, reasonsOf, badgeOf, countsOf, checkSentence, recentChecks, weekCounts,
-  runChecks, checkOrg, LABEL, DEFINITION, DAY_MS, ACTOR, isFileCard, LIVE_ONLY, storable };
+  runChecks, checkOrg, LABEL, DEFINITION, DAY_MS, ACTOR, isFileCard, UNREADABLE, LIVE_ONLY, storable };

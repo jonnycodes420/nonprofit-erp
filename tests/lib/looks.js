@@ -111,7 +111,9 @@ function lookFaults() {
 // card), a fill used as a text colour, or an emerald tint on any fill.
 async function readBothWays(page, ok, what) {
   const read = {};   // no transitions while it reads: a half-faded colour is neither theme
-  await page.evaluate(() => { const st = document.createElement("style"); st.id = "__still"; st.textContent = "*,*::before,*::after{transition:none!important}"; document.head.appendChild(st); });
+  await page.evaluate(() => { const st = document.createElement("style"); st.id = "__still"; st.textContent = "*,*::before,*::after{transition:none!important}"; document.head.appendChild(st);
+    // Nor a panel still fading in (Atlas opens with one): every animation that ends is put at its end. One that never ends throws, and stays.
+    for (const x of document.getAnimations()) { try { x.finish(); } catch { /* it repeats for ever */ } } });
   for (const theme of ["light", "dark"]) {
     await page.evaluate(t => { const d = document.documentElement; if (t === "dark") d.setAttribute("data-theme", "dark"); else d.removeAttribute("data-theme"); }, theme);
     await page.waitForTimeout(60);

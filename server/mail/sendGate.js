@@ -140,7 +140,7 @@ async function decide(opts) {
     const why = TYPES.holdReason({ mailOn: true, type, mode, skipped: !!(r && skips.has(r.id)) });
     if (why) { reason = why; heldFor = e; break; }
   }
-  if (!reason) return { send: true, why: "type_on:" + typeKey, typeKey, donorIds: recipients.map(idOf).filter(Boolean) };
+  if (!reason) return { send: true, why: "type_on:" + typeKey, typeKey, donorIds: named && recipients.length === 1 ? [named] : recipients.map(idOf).filter(Boolean) };   // FIX-132: the person it was written to, never a partner at their address
   return { send: false, off: [heldFor], donorId: named || idOf(heldFor), reason, typeKey };
 }
 
