@@ -55,20 +55,23 @@ module.exports = async function screens({ ok, api, q, browser, app, org, tok, se
   for (const pair of last) say(await walk(browser, app, session, pair, { width: 2, drain }));
 
   // THE LATE ROW. The server is still working when the screen reads again: what lands then must still reach it. On main
-  // anything within 1.5 s of a press was marked as already seen. Written past the app, as a worker writes it.
+  // anything within 1.5 s of a press was marked as already seen. Written past the app, as a worker writes it: with
+  // its job still waiting, which GET /changes/marks counts and the page follows. With nothing waiting the page rightly stops
+  // looking about two seconds after a press, and on a busy machine the row could land after that. The job never runs.
   await Promise.all([450, 1000].flatMap(wait => [false, true].map(async hidden => {
-    const who = P(`lt${wait}${hidden ? "h" : "f"}`), line = `Late row ${T}${wait}${hidden ? "h" : "f"}`;
+    const who = P(`lt${wait}${hidden ? "h" : "f"}`), line = `Late row ${T}${wait}${hidden ? "h" : "f"}`, job = `job_${T}${wait}${hidden ? "h" : "f"}`;
     await q(`INSERT INTO donors (id,org_id,name,stage,status,person_types,created_by,created_by_name) VALUES ($1,$2,$3,'cultivate','active','["donor"]'::jsonb,'system:test','stale2 §P') ON CONFLICT DO NOTHING`, [who, org, `Dev Halloran ${wait}${hidden ? "h" : "f"}`]);
     const { ctx, page } = await require("./lib/screenAsReloaded").open(browser, session, hidden);
     try {
       await page.goto(`${app}/donors/${who}`, { waitUntil: "networkidle", timeout: 60000 });
       await page.locator('[data-testid="donor-profile"]').first().waitFor({ timeout: 20000 });
+      await q(`INSERT INTO job_queue (id,name,org_id,key,run_after,created_by,created_by_name) VALUES ($1,'handler:stale2-late',$2,$1,NOW() + INTERVAL '25 seconds','system:test','stale2 §P')`, [job, org]);
       await page.evaluate(([w, d]) => window.__stewardFetch("/tasks", { method: "POST", body: JSON.stringify({ title: "Own task", donorId: w, dueDate: d }) }), [who, today]);
       await page.waitForTimeout(wait);
       await q(`INSERT INTO tasks (id,org_id,title,donor_id,due,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'system:test','stale2 §P')`, [`t_${line.replace(/\W/g, "")}`, org, line, who, today]);
       const seen = await page.getByText(line).first().waitFor({ timeout: 9000 }).then(() => true, () => false);
       ok(`§P a row the server writes ${wait} ms after her press still reaches the profile (window ${hidden ? "behind another" : "in front"})`, seen, { who, line });
-    } finally { await ctx.close(); }
+    } finally { await ctx.close(); await q(`DELETE FROM job_queue WHERE id=$1`, [job]); }
   })));
 
   // THE BELL HEARS IT FIRST. The bell reads the same marks, and what it hears in a window behind another waits until she is
