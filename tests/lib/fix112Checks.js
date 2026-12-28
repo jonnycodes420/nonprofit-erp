@@ -159,6 +159,8 @@ async function fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, sna
     say("...and Undo of the second file takes the mark off", (await money(later)) === "10000,-4000", await money(later));
     const both = await org("both"); await both.put(H); await both.put(H + back(2, 40, 10) + back(3, 60, 20));
     say("two refunds in one file on a gift already here mark it refunded in full", (await money(both)) === "10000,-4000,-6000 full", await money(both));
+    const again2 = await both.put(H + back(2, 40, 10) + back(3, 60, 20) + "\n"), page = (await api("GET", `/imports/${again2.id}/verify`, both.tok)).body || {};
+    say("...and the check page of the same file sent again agrees with Steward, that gift given back", (page.spot || []).length === 1 && page.spot.every(d => d.matches), page.spot || page);
     const same = await org("same"); await same.put(H + back(2, 30, 10)); await same.put(H + back(2, 30, 10) + back(3, 30, 20)); await same.put(H + back(3, 30, 20) + back(2, 30, 10) + back(4, 30, 25));
     say("two equal refunds with one already here add one, then the third adds one", (await money(same)) === "10000,-3000,-3000,-3000", await money(same));
     const hand = await org("hand"); await hand.put(H); const [hg] = await giftsOf(hand.id);

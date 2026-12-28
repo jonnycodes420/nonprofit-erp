@@ -186,7 +186,8 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
 //     with no refund row to show for it, is set aside with its money. It is never written in part.
 //   · What the GIFT'S OWN ROW says went back ("Amount refunded", or marked refunded) is a running total: only what went back
 //     since is written.
-// The gift is refunded in full when all of it has gone back after the whole file.
+// The gift is refunded in full when all of it has gone back after the whole file. One already here keeps the file's own `full`:
+// the check page (server/onboard/sheetVerify.js) reads which gift it took back.
 async function refundsOfHeld(query, orgId, u, heldBy) {
   const byGift = new Map(), gifts = new Map(u.gifts.map(g => [g.rowId, g]));
   for (const r of u.refunds || []) {
@@ -205,12 +206,11 @@ async function refundsOfHeld(query, orgId, u, heldBy) {
     if (loose) here.push({ cents: loose, loose: true });
     const running = refunds.filter(r => r.rowId === "rf:" + r.refundOf), own = refunds.filter(r => !running.includes(r)), known = new Set();
     let total = before, unused = before, last = null;
-    const write = (r, cents) => { r.rowId += `:${-r.cents}:${before}`; r.cents = -cents; r.refundOfGiftId = h.id; total += cents; last = r; };   // its own key: an earlier file may have written another refund under the same line
+    const write = (r, cents) => { r.full = false; r.rowId += `:${-r.cents}:${before}`; r.cents = -cents; r.refundOfGiftId = h.id; total += cents; last = r; };   // its own key: an earlier file may have written another refund under the same line
     for (const sameDay of [true, false]) for (const r of own) {
       const i = known.has(r) ? -1 : here.findIndex(x => x.cents === -r.cents && (!sameDay || x.date === day(r.date)));
       if (i >= 0) { unused -= here[i].cents; here.splice(i, 1); known.add(r); r.alreadyHere = true; }
     }
-    for (const r of refunds) r.full = false;
     for (const r of running) {
       const used = Math.min(unused, -r.cents), more = -r.cents - used;
       unused -= used;
