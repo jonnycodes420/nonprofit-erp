@@ -247,7 +247,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   then the open total over N years. Never one bare number for a multi-year pledge.
 - **Empty trash is the only way out of "deleted" (FIX-55).** `GET /donors/purge-trash/preview` counts first;
   `POST /donors/purge-trash` needs `confirm: "empty"`, skips records merged into another, and its audit row says how
-  many, never who.
+  many, never who. The 30-day clear-out is the same purge, and both leave whoever's card can still be charged (FIX-161).
 - **A spreadsheet import is a job, written in one transaction (FIX-52).** `POST /sheet-import/commit` writes a
   `sheet_import_jobs` row and the write runs behind it inside `db.withAmbientTransaction` (every `query`/`run`,
   `recordGift` included, goes to one client), batched by table. A failure rolls back the whole file and the job says

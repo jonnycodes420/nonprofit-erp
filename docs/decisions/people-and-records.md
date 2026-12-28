@@ -696,6 +696,10 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
 
 - **The Trash confirm says it first** (FIX-93): `POST /donors/trash-check` returns `plans` and `planSentence` ("[Name] gives
   $15 a month. Their card will keep being charged unless you stop the plan."), with Stop the plan and Archive instead.
+- **Emptying the Trash leaves whoever's card can still be charged** (FIX-161, `server/donors/trashHolds.js`): a card plan running or
+  paused, or a Stripe subscription only their own record names. Never a sample. `purgePeople` decides, in its own transaction with
+  the people locked, and skips anybody restored since the list was read; the count, the sentences, the audit rows and the clear-out
+  read the `ids` and `stay` it answers, never the list they asked with. A clear-out that takes nobody writes no audit row.
 - **A new online person whose email is on somebody in the Trash** (FIX-93): their page and Home ask "Someone with this email
   is in Trash. Bring them back and merge?" (`server/donors/trashTwin.js`). An admin's yes opens
   the Merge screen, and they stay in the Trash until Merge (FIX-137, `server/dataHealth/mergeFromTrash.js`): the pair and the merge

@@ -8,19 +8,21 @@
 // a plan that keeps charging for somebody in the Trash; two events of one new plan each making a person. From the review:
 // a new person made without the do-not marks of the one in the Trash; a canceled plan brought back by a late Stripe event;
 // a renewing member joined again from today, and a merge refused because of it.
+// FIX-161 (tests/lib/fix161Checks.js) adds who stays when the Trash is emptied.
 const bcrypt = require("bcryptjs");
 const http = require("http");
 const Stripe = require("stripe");
 const { BASE, ok, summary, q, api, login, closeDb, SINK_PORT, STRIPE_MOCK_PORT } = require("./helpers");
 const { dayOffset } = require("./clock");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
+const { landed } = require("./lib/auditLanded");
 
 const SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
 const lib = new Stripe("sk_test_dummy");
 const ORG = "org_fix93", ACCT = "acct_fix93", ADMIN = "fix93admin@example.org";
 
 const CUSTOMERS = { cus_new: "gone@fix93.test", cus_both: "both@fix93.test", cus_plan: "plan@fix93.test", cus_er: "erased@fix93.test",
-  cus_optp: "optplan@fix93.test", cus_opte: "opterased@fix93.test", cus_stop: "stopped@fix93.test", cus_mem: "member@fix93.test" };
+  cus_optp: "optplan@fix93.test", cus_opte: "opterased@fix93.test", cus_stop: "stopped@fix93.test", cus_mem: "member@fix93.test", cus_161late: "late@fix161.test" };
 const json = (port, answer) => new Promise(done => {
   const srv = http.createServer((req, res) => {
     let b = ""; req.on("data", c => b += c);
@@ -28,7 +30,9 @@ const json = (port, answer) => new Promise(done => {
   });
   srv.on("error", () => done(null)); srv.listen(port, () => done(srv));
 });
+const STRIPE_WRITES = [];   // FIX-161: what was asked of Stripe that isn't a read
 const stripeSays = req => {
+  if (req.method !== "GET") STRIPE_WRITES.push(`${req.method} ${req.url}`);
   const cu = req.url.match(/^\/v1\/customers\/([^/?]+)/);
   if (cu) return { id: cu[1], object: "customer", email: CUSTOMERS[cu[1]] || null, name: "Card Holder" };
   const inv = req.url.match(/^\/v1\/invoices\/in_([^/?]+)/);
@@ -264,6 +268,10 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
       c.status === 200 && row.trashLive === true && row.canTell === !never && p.status === "canceled" && !!p.deleted_at && c.body.donorNotified === !never && sent.length === (never ? 0 : 1) && (never || /is canceled/.test(sent[0]))
         && note === "Canceled their $15/month recurring gift while they were in the Trash", { c: c.body, canTell: row.canTell, p, sent: sent.length, note });
   }
+
+  // ── FIX-161: emptying the Trash, by hand or after 30 days, never loses a plan that can still charge a card
+  await require("./lib/fix161Checks").stays({ ok, api, q, tok, ORG, landed, stripeWrites: () => STRIPE_WRITES, mail,
+    renew: async k => { await fire(charge(k, `cus_${k}`, 1500)); await settle(); return { gift: (await giftsOf(k))[0], plan: await planOf(`sub_${k}`) }; } });
 
   if (stripe) stripe.close(); if (sink) sink.close();
   await closeDb(); summary();

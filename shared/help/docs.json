@@ -1026,7 +1026,8 @@
    {
     "h": "How long someone stays",
     "p": [
-     "A person stays in Trash for 30 days, then Steward deletes them for good. Each row shows the day that happens."
+     "A person stays in Trash for 30 days, then Steward deletes them for good. Each row shows the day that happens.",
+     "There is one exception. Somebody whose card can still be charged for a recurring plan, running or paused, stays in Trash until you restore them or cancel the plan on Recurring. Their row shows no day."
     ]
    },
    {
@@ -1065,7 +1066,8 @@
    {
     "h": "Empty trash",
     "p": [
-     "\"Empty trash\" deletes people for good, along with their gifts. Choose how long ago they were deleted, click \"Empty trash\", then confirm the number. This can't be undone, and nobody can restore them afterwards."
+     "\"Empty trash\" deletes people for good, along with their gifts. Choose how long ago they were deleted, click \"Empty trash\", then confirm the number. This can't be undone, and nobody can restore them afterwards.",
+     "Somebody whose card can still be charged for a recurring plan is left in Trash, and Steward says who stays before you confirm. Steward never cancels the plan for you. Restore them, or open Recurring and cancel the plan. After that, \"Empty trash\" takes them like anybody else."
     ]
    },
    {

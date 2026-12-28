@@ -10,6 +10,9 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   restores the person by itself. An erased person is never named, and their plan can only be canceled; this
   goes by erased, not by the Trash, because erasing somebody on file doesn't put them there. The mail gates read only people on
   file, so the confirm and the cancel both ask `offlineRoster.mayTell` (Never, deceased, a dead address, sample, erased) first.
+- **A plan's row outlives everything until Stripe can't charge it (FIX-161).** Its person stays in the Trash, whoever empties it,
+  while it can charge (`CAN_CHARGE`), and so does somebody whose own record names a subscription Steward has no row of. A new way
+  of deleting a person for good asks `server/donors/trashHolds.js` first. Steward never cancels the plan to make room.
 - **"Nothing has moved" is a claim about all of time (FIX-89).** It reads `everMoved.js`. A new kind of row that comes through
   a connection calls `markMoved` where it is written.
 - **Never make a money-recording webhook depend on the order of sibling events.** On a new subscription

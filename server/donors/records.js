@@ -438,11 +438,20 @@ const trashSentence = (n, days) => n
   : PLANT === "nobodymatches" ? "Nobody in the trash matches that." : days != null && days !== "" ? `Nobody in the trash was deleted more than ${days} ${Number(days) === 1 ? "day" : "days"} ago, so there is nothing to empty for that.` : "The trash is empty.";
 // INTEGRITY-2: the purge is one function, so Empty trash and the 30-day
 // clear-out (server/donors/trashList.js) delete exactly the same way.
-async function purgePeople(orgId, ids, who = { id: "system:trash/auto-empty", name: "Steward (trash)" }) {
+// FIX-161: WHO REALLY GOES IS DECIDED HERE, with the people locked: whoever is still in the Trash (somebody restored since the
+// list was read stays on file) and whose card can't be charged any more (trashHolds.js). Answers `ids`, who went, and `stay`,
+// who was kept for a plan; everything said or logged about a purge reads those two.
+// A new plan's webhook writes the person's own record first (checkout.js), so it waits for this lock or is seen by it. A plan row
+// that still ends up naming somebody who is gone goes to a living person with its next charge (onlinePerson.planPerson).
+async function purgePeople(orgId, asked, who = { id: "system:trash/auto-empty", name: "Steward (trash)" }) {
   const { MERGE_REFS, REF_SHAPE } = require("../../routes/dataHealth");
   const whereAny = (t, c) => { const w = (REF_SHAPE[`${t}.${c}`] || {}).where; return `${c} = ANY(?)${w ? ` AND ${w}` : ""}`; };
   return withTransaction(async (client) => {
-    const children = {}, unlinked = {};
+    const children = {}, unlinked = {}, { IN_TRASH } = require("../../shared/numbers/trash");
+    const still = (await queryTx(client, `SELECT d.id FROM donors d WHERE d.org_id=? AND d.id = ANY(?) AND ${IN_TRASH("d")} ORDER BY d.id FOR UPDATE`, [orgId, asked])).map(r => r.id);
+    const stay = await require("./trashHolds").whoStays((sql, args) => queryTx(client, sql, args), orgId, still);
+    const ids = still.filter(id => !stay.has(id));
+    if (!ids.length) return { purged: 0, ids, stay, children, unlinked };
     await require("../connections/everMoved").markBeforePurge(runTx, client, orgId, ids);   // FIX-89 item 2
     await require("../connections/takenOut").keepKeys((sql, args) => runTx(client, sql, args), orgId, ids, { gifts: true, who });   // FIX-113: or a connection that reads back brings them in again
     // 1. Rows that stay, unlinked.
@@ -482,7 +491,7 @@ async function purgePeople(orgId, ids, who = { id: "system:trash/auto-empty", na
     const tr = await runTx(client, "DELETE FROM deleted_records WHERE org_id=? AND table_name='donors' AND record_id = ANY(?)", [orgId, ids]);
     if (tr.changes) children.deleted_records = tr.changes;
     const d = await runTx(client, "DELETE FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, ids]);
-    return { purged: d.changes, children, unlinked };
+    return { purged: d.changes, ids, stay, children, unlinked };
   });
 }
 module.exports.purgePeople = purgePeople;
@@ -490,7 +499,8 @@ module.exports.purgeableIds = purgeableIds;
 app.get("/donors/purge-trash/preview", requireAuth, requireAdmin, wrap(async (req, res) => {
   const ids = await purgeableIds(req.user.orgId, req.query.olderThanDays);
   if (!ids) return res.status(400).json({ error: "bad_days", sentence: "Choose a number of days, or all." });
-  res.json({ count: ids.length, sentence: trashSentence(ids.length, req.query.olderThanDays) });
+  const H = require("./trashHolds"), stay = await H.whoStays(query, req.user.orgId, ids), go = ids.length - stay.size;
+  res.json({ count: go, stay: stay.size, sentence: [go || !stay.size ? trashSentence(go, req.query.olderThanDays) : "Nobody can be deleted for good yet.", H.staySentence(stay)].filter(Boolean).join(" ") });
 }));
 app.post("/donors/purge-trash", requireAuth, requireAdmin, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -498,12 +508,14 @@ app.post("/donors/purge-trash", requireAuth, requireAdmin, wrap(async (req, res)
   if (b.confirm !== "empty") return res.status(400).json({ error: "confirm_required", sentence: "Confirm emptying the trash first." });
   const ids = await purgeableIds(orgId, b.olderThanDays);
   if (!ids) return res.status(400).json({ error: "bad_days", sentence: "Choose a number of days, or all." });
-  if (req.audit) req.audit.summary(`Emptied the trash: ${ids.length} ${ids.length === 1 ? "person" : "people"} deleted for good`, { count: ids.length, entityType: "donors" });
+  const { purged, ids: went, stay, children, unlinked } = await purgePeople(orgId, ids, actor(req));
+  const words = `Emptied the trash: ${went.length} ${went.length === 1 ? "person" : "people"} deleted for good${stay.size ? `, ${stay.size} kept because a card can still be charged` : ""}`;
+  if (req.audit) req.audit.summary(words, { count: went.length, entityType: "donors" });
   if (!ids.length) return res.json({ purged: 0, children: {}, unlinked: {}, sentence: "The trash had nobody to delete." });
-  const { purged, children, unlinked } = await purgePeople(orgId, ids, actor(req));
   // INTEGRITY-3: one audit row per person deleted for good, by id
-  if (req.audit) req.audit.perRecord(require("./trashList").purgeRows(ids, `Emptied the trash: ${ids.length} ${ids.length === 1 ? "person" : "people"} deleted for good`));
-  res.json({ purged, children, unlinked, sentence: `${purged.toLocaleString("en-US")} ${purged === 1 ? "person was" : "people were"} deleted for good.` });
+  if (req.audit) req.audit.perRecord(require("./trashList").purgeRows(went, words));
+  res.json({ purged, stay: stay.size, children, unlinked,
+    sentence: purged ? `${purged.toLocaleString("en-US")} ${purged === 1 ? "person was" : "people were"} deleted for good.` : ["Nobody was deleted.", require("./trashHolds").staySentence(stay)].filter(Boolean).join(" ") });
 }));
 
 // ── Duplicate merge (BUILD-08 Phase C) ─────────────────────────────────────
