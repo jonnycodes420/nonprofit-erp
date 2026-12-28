@@ -48,7 +48,6 @@ import { EMPTY_WHERE, whereParam } from "./DonorFilters";
 // PERF-4: from their own modules, not through DonorImport.jsx, whose import screens
 // (and the spreadsheet reader they open) then stay off Donors' first look.
 import { MergeDuplicatesModal } from "./import/MergeDuplicatesModal";
-import { DeletePersonConfirm } from "./profile/DeletePersonConfirm";
 import { EditDonorModal, FollowUpTaskModal, LogTouchpointModal } from "./profile/modals";   // SPLIT-6: the list's own windows, without the profile
 import { PLAN_UNKNOWN } from "../lib/entitlement";
 import { useNavigate } from "react-router-dom";
@@ -78,6 +77,7 @@ function SpreadsheetImport(props) { return <Suspense fallback={null}><Spreadshee
 // link has it preloaded by app.html (scripts/prerender.mjs PAGE_CHUNKS). Until
 // it is in, the profile says what it says while a record loads.
 const ErasedProfileCode = lazy(() => retryImport(() => import("./profile/ErasedProfile")).then(m => ({ default: m.ErasedProfile })));   // SAFE-7: its own small chunk
+const DeletePersonConfirm = lazy(() => retryImport(() => import("./profile/DeletePersonConfirm")).then(m => ({ default: m.DeletePersonConfirm })));   // FIX-93: loaded when she presses Delete
 const CallList = lazy(() => retryImport(() => import("./CallList")));   // FIX-89 item 1
 const DonorProfileCode = lazy(() => retryImport(() => import("./DonorProfile")).then(m => ({ default: m.DonorProfile })));
 const PROFILE_CODE_LOADING = <div data-testid="person-loading" role="status" aria-live="polite" style={{padding:"40px 24px",textAlign:"center",color:T.ink3,fontSize:14}}>Loading this person…</div>;
@@ -873,7 +873,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
           profile opens with. It opens again when the full record lands, and Save
           waits for it, so an early Edit can't save blanks over what is on file. */}
       {editTarget&&(d=>d&&<EditDonorModal key={d.id+(d.fullRecord?":full":":part")} donor={d} onSave={handleEditSaved} onClose={()=>setEditTarget(null)}/>)(selected?.id===editTarget.id?selected:editTarget)}
-      {deleteAsk&&<DeletePersonConfirm person={deleteAsk} onArchive={()=>archiveDonor(deleteAsk.id)} onClose={()=>setDeleteAsk(null)} onConfirm={opts=>deleteDonorNow(deleteAsk.id,opts)}/>}
+      {deleteAsk&&<Suspense fallback={null}><DeletePersonConfirm person={deleteAsk} onArchive={()=>archiveDonor(deleteAsk.id)} onClose={()=>setDeleteAsk(null)} onConfirm={opts=>deleteDonorNow(deleteAsk.id,opts)}/></Suspense>}
       {planBlock&&<Modal onClose={()=>setPlanBlock(null)} width={420} ariaLabel="This person has a monthly plan">
         <div data-testid="delete-plan-block" style={{display:"flex",flexDirection:"column",gap:12}}>
           <div style={{fontSize:16,fontWeight:800,color:T.ink}}>Not deleted</div>

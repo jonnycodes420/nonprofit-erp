@@ -6,13 +6,14 @@
 // (POST /donors/bulk-delete, withGifts + withGiftsCount), so a selection that
 // changed under her is refused whole. One request is one audit row; one Undo
 // toast brings the whole batch back. The trash keeps them for 30 days.
-import { useState, useEffect } from "react";
+import { useState, useEffect, lazy, Suspense } from "react";
 import { apiFetch } from "../../api";
 import { T, Modal } from "../shared";
-import { TrashPlans } from "./TrashPlans";   // FIX-93
+import { retryImport } from "../../lib/lazyRetry";
 import { offerUndo } from "../EditHistory";
 import { errorMessage } from "../../lib/domainError";
 
+const TrashPlans = lazy(() => retryImport(() => import("./TrashPlans")).then(m => ({ default: m.TrashPlans })));   // FIX-93: loaded when the box opens
 const people = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
 const SERIF = "var(--font-serif)";
 
@@ -99,7 +100,7 @@ export function BulkTrash({ ids, disabled, onDone, flash }) {
                 </label>
               </div>
             )}
-            {check && !check.error && (include || !check.plansStay) && <div style={{ marginBottom: 16 }}><TrashPlans check={check} onStopped={({ failed }) => setTurn(t => ({ n: t.n + 1, keep: failed }))} /></div>}
+            {check && !check.error && check.planSentence && (include || !check.plansStay) && <div style={{ marginBottom: 16 }}><Suspense fallback={null}><TrashPlans check={check} onStopped={({ failed }) => setTurn(t => ({ n: t.n + 1, keep: failed }))} /></Suspense></div>}
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button type="button" onClick={() => setConfirm(false)}
                 style={{ flex: 1, background: "transparent", border: "1px solid " + T.bg3, borderRadius: 10, padding: "11px 16px", color: T.ink3, fontSize: 13, fontWeight: 600, cursor: "pointer", minWidth: 100 }}>
