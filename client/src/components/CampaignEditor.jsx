@@ -22,6 +22,7 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { apiFetch } from "../api";
 import { T, Spin } from "./shared";
 import { askConfirm } from "./ConfirmDialog";
+import { useDirtyGuard } from "../lib/dirtyGuard";   // FIX-154
 import { useLook } from "../theme/theme";   // APPEAR-1
 import StewardEditor, { useNarrow, railNote, useShellTop, shellStyle } from "./StewardEditor";
 import { BrandSummary, EmailHistory, FromLine, Checks, setPageBackground } from "./EmailEditor";
@@ -149,10 +150,10 @@ export default function CampaignEditor({
   const primary = readOnlySent ? { label: "Duplicate to edit", onClick: onDuplicate, testid: "duplicate-to-edit", disabled: isReadOnly }
     : !isAdmin ? (form.status === "awaiting_approval"
         ? { label: "Waiting for approval", disabled: true, reason: "Waiting for an admin to approve it.", onClick: () => {} }
-        : { label: "Ask an admin to approve", onClick: () => onRequestApproval(email()), testid: "campaign-request-approval" })
+        : { label: "Ask an admin to approve", onClick: () => saving(() => onRequestApproval(email())), testid: "campaign-request-approval" })
     : scheduleOn
       ? { label: "Schedule", onClick: () => onSchedule(email()), disabled: !!sendReason || pastTime, reason: pastTime ? "That time has already gone. Pick a time from now on." : sendReason, testid: "campaign-schedule" }
-      : { label: sending ? "Sending…" : aud == null ? "Counting…" : `Send to ${aud.wouldReach.toLocaleString()}`, onClick: () => onSend(email()), disabled: sending || !!sendReason || !aud || aud.sendable === 0, reason: sendReason, testid: "campaign-send" };
+      : { label: sending ? "Sending…" : aud == null ? "Counting…" : `Send to ${aud.wouldReach.toLocaleString()}`, onClick: () => saving(() => onSend(email())), disabled: sending || !!sendReason || !aud || aud.sendable === 0, reason: sendReason, testid: "campaign-send" };
   const foot = blocks.find(x => x.type === "footer");
   const sendsFrom = useSendsFrom(sendingIdentity && sendingIdentity.sentence ? sendingIdentity.sentence : null);   // DONOR-3
   const setMeta = (key, v) => b.changeMeta(() => setForm(f => ({ ...f, [key]: v })), key);
@@ -221,10 +222,13 @@ export default function CampaignEditor({
   // Asked only when something here differs from what was opened.
   // (The group's name, filled in after opening, is a label and not an edit.)
   const snap = () => JSON.stringify([stripKeys(b.latest.current), form.name, form.subject, form.preheader || "", { ...(form.seg || {}), audienceName: undefined }, form.scheduledAt || ""]);
-  const opened = useRef(null);
-  if (opened.current === null) opened.current = snap();
+  const [saved, setSaved] = useState(snap);
+  // FIX-154: the menu and closing the tab ask too. No draft of the changes is kept, and the question says so.
+  useDirtyGuard(!locked && snap() !== saved, true);
+  // A test, a Send she answers No to and an approval request save it on the way: what is saved is nothing to ask about.
+  const saving = async go => { const now = snap(); if (await go() === true) setSaved(now); };
   const goBack = async () => {
-    if (readOnlySent || snap() === opened.current || await askConfirm({ title: "Leave this campaign?", body: "Your changes are not saved as a draft yet.", yes: "Leave" })) onBack();
+    if (readOnlySent || snap() === saved || await askConfirm({ title: "Leave this campaign?", body: "Your changes are not saved as a draft yet.", yes: "Leave" })) onBack();
   };
   const above = (
     <div style={{ padding: "10px 18px 0", display: "flex", flexDirection: "column", gap: 8 }}>
@@ -245,7 +249,7 @@ export default function CampaignEditor({
         tools={<PreviewAs bar as={preview.as && preview.as.id ? preview.as : as} onPick={p => setAs(p)} />}
         status={readOnlySent ? "Sent, so it can't change" : form.status === "awaiting_approval" ? "Waiting for approval" : form.status === "scheduled" ? "Scheduled" : "Draft"}
         actions={[
-          !readOnlySent && { id: "test", label: testState && testState.state === "sending" ? "Sending…" : "Send me a test", onClick: () => onTest(email(), previewAsParam(as, firstId)), testid: "send-me-a-test", disabled: isReadOnly },
+          !readOnlySent && { id: "test", label: testState && testState.state === "sending" ? "Sending…" : "Send me a test", onClick: () => saving(() => onTest(email(), previewAsParam(as, firstId))), testid: "send-me-a-test", disabled: isReadOnly },
           campaignId && { id: "history", label: "History", active: historyOpen, onClick: () => setHistoryOpen(o => !o), testid: "campaign-history" },
           !readOnlySent && { id: "save", label: "Save draft", onClick: () => { onSaveDraft(email()); b.markSaved(); }, testid: "campaign-save-draft", disabled: isReadOnly },
         ]}

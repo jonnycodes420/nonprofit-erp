@@ -587,6 +587,14 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   notes and one-to-one emails never ask this question. The reader knows English only: an ask in Spanish needs a give button,
   a giving link, or her Yes. A new wording it gets wrong goes in the table in `tests/fix125-no-ask.test.js` first. `campaigns.type` is not evidence of an ask: nobody fills it in.
 
+## Who a draft is for (FIX-154)
+- **An email's draft is saved with who it is for from its first moment,** in the request that creates it. Never create it and then
+  put the people on the screen: the editor counts what it opened with as saved, so nothing says it isn't.
+- **A way in names its people for one email** (`openBuilder(null, null, seg)`). With nobody named, a new campaign is for all donors.
+- **A group is `{ mode: "audience", audienceId, audienceName }`.** `group` with an id is an old report draft, read as that group.
+  `group` with no id, a group from another organization, and a kind nobody knows are nobody, on the screen and in the send.
+- **The editor registers with `useDirtyGuard`.** An action that saves on the way answers `true`, so it doesn't ask about what is saved.
+
 ## Two people at one address, and Send pressed again (FIX-132)
 - **One campaign, one email per address.** An address is compared with `emailKey` (`shared/numbers/onePerson.js`), never with a
   trim of your own. The send takes its list from the count's answer (`campaignAudience`: `sharing` and `at`), so there is one
