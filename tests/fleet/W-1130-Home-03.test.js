@@ -54,5 +54,6 @@ run(async () => {
   // Everyone, Donors and Contacts answer their own filters, or show nothing (FRESH-6).
   const dn = src("client/src/components/Donors.jsx");
   ok("the three counts are kept with the question they answer", /setRoleCounts\(r\.roleCounts\?\{key:roleKeyOf\(want\),counts:r\.roleCounts\}:null\)/.test(dn)
-    && /roleCounts=\{roleCounts&&roleCounts\.key===roleKeyOf\(dirQuery\(\)\)\?roleCounts\.counts:null\}/.test(dn));
+    && /const rowCounts=roleCounts&&roleCounts\.key===roleKeyOf\(dirQuery\(\)\)\?roleCounts\.counts:null;/.test(dn)
+    && (dn.match(/roleCounts=\{/g) || []).length === (dn.match(/roleCounts=\{rowCounts\}/g) || []).length);   // FIX-102: nothing is handed the unkeyed counts
 });

@@ -48,7 +48,7 @@ const freePort = () => new Promise(r => { const s = http.createServer(); s.liste
       captured.push({ url: req.url, body: b });
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ id: "msg_t", type: "message", role: "assistant", model: "x", stop_reason: "end_turn",
-        content: [{ type: "text", text: "Open Donors, then Import & tools." }], usage: { input_tokens: 1, output_tokens: 1 } }));
+        content: [{ type: "text", text: "Open Donors, then Import." }], usage: { input_tokens: 1, output_tokens: 1 } }));
     });
   });
   await new Promise(r => mock.listen(0, r));

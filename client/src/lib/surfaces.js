@@ -144,7 +144,7 @@ export const SURFACES = [
   { name: "home.handled", file: "components/home/HandledMoves.jsx", read: "Moves browser: the moves marked done or set aside this week, each with Reopen", shows: ["insight_outcomes", "home_week_five"] },
   // DATA-1: the suggestion queue, the donors list's tab counts, a field's history, an import's suggestion count
   { name: "data-health.suggestions", file: "components/dataHealth/SuggestionQueue.jsx", read: "Data health: the suggestions, their count and each kind's", shows: ["donors", "gifts"] },
-  { name: "donors.tab-counts", file: "components/donors/PinnedTabs.jsx", read: "Donors: each pinned tab's count", shows: ["donors", "gifts"] },
+  { name: "donors.tab-counts", file: "components/donors/listTabs.js", read: "Donors: each pinned tab's count", shows: ["donors", "gifts"] },
   { name: "profile.field-history", file: "components/profile/FieldTools.jsx", read: "A field's History on the profile", shows: ["donors"] },
   { name: "imports.verification-sheets", file: "components/import/VerificationSheets.jsx", read: "Verification sheets: each move, its state, and the imports that could be in one", shows: ["imports", "migrations", "migration_signatures", "gifts", "donors"] },
   { name: "imports.receipt-suggestions", file: "components/settings/ImportReceiptExtras.jsx", read: "An import's receipt: the suggestions for its people", shows: ["donors", "imports"] },
