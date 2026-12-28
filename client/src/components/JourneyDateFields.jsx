@@ -4,13 +4,15 @@
 // birthday a birthday journey starts.
 import { T } from "./shared";
 import { firstRunSentence } from "../../../shared/journeyShape.js";
+import { FieldDateFields } from "./JourneyFieldDate";   // FIX-116
 
 const YEAR_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const YEAR_MONTH_DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-export function JourneyDateFields({ trigger, tf, setTf, data, tid, LBL, INP }) {
+export function JourneyDateFields({ trigger, tf, setTf, data, tid, LBL, INP, onAddDate }) {
   return (
     <>
+      {trigger && trigger.key === "field_date" && <FieldDateFields tf={tf} setTf={setTf} data={data} tid={tid} LBL={LBL} INP={INP} onAddDate={onAddDate} />}
       {trigger && trigger.needsDate && (
         <div data-testid={tid + "-yearly"} style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginTop: 12 }}>
           <label style={{ display: "block" }}>

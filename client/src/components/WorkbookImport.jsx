@@ -27,6 +27,7 @@ import { displayDate } from "../../../shared/displayDate";
 import { buildMoveFileFacts, newRunId } from "../../../shared/movePlan";
 import { countLabel } from "../../../shared/countWords.js";
 import ImportUndo from "./ImportUndo";
+import { RemindersToday } from "./import/RemindersToday";   // FIX-116
 
 const ROLE_LABEL = { donors: "Donors", gifts: "Gifts", pledges: "Pledges", recurring: "Recurring", chrome: "Not data", decoy: "Superseded copy", empty: "Empty", unknown: "Unknown" };
 const ROLE_COLOR = r => r === "donors" || r === "gifts" ? T.greenText : r === "pledges" || r === "recurring" ? T.brassText : T.ink3;
@@ -820,6 +821,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         <div data-testid="wb-lead-sentence" style={{ fontSize: 19, fontWeight: 300, lineHeight: 1.55, color: T.ink, marginBottom: 16, maxWidth: "46ch" }}>
           {leadSentence}
         </div>
+        <RemindersToday list={result.remindersToday} />
 
         {/* Then the three numbers that matter, large. */}
         <div data-testid="wb-headline-numbers" style={{ display: "flex", gap: 36, flexWrap: "wrap", marginBottom: 14 }}>
