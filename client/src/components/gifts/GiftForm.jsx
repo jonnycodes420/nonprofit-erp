@@ -23,12 +23,12 @@ import PropertyFields from "./PropertyFields";
 import PersonField from "./PersonField";
 import TributeFields from "./TributeFields";   // THANKS-1 item 5
 import SameAsLast from "./SameAsLast";
-import { unpickedProblem } from "../../lib/giftForm";
+import { unpickedProblem, withMethod, withType } from "../../lib/giftForm";
 import { NEGATIVE_GIFT_SENTENCE } from "../../lib/amountCheck";   // INPUT-1
 import { useFormLeave } from "../../lib/formLeave";   // FORMS-1 item 1
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 
-const TYPES = ["cash", "check", "credit_card", "stock", "in_kind", "matching", "other"];
+const TYPES = ["cash", "check", "card", "stock", "in_kind", "matching", "other"];
 const UNCONFIRMED_SAYS = "For a gift that arrived from a sync and needs checking. It is saved on file and in no total until someone presses The amount is right.";
 // The role this browser signed in with; the server checks it again (FIX-66 item 2).
 const signedInAdmin = () => { try { return (JSON.parse(localStorage.getItem("npe_user") || "null") || {}).role === "admin"; } catch { return false; } };
@@ -69,11 +69,11 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
         <label><span style={lbl}>Date</span>
           <DateInput value={f.date} onChange={e => set({ date: e.target.value })} style={inp} /></label>
         <label><span style={lbl}>Type</span>
-          <select value={f.type} onChange={e => set({ type: e.target.value })} style={inp} data-testid={tid + "-type"}>
+          <select value={f.type} onChange={e => set(withType(f, e.target.value))} style={inp} data-testid={tid + "-type"}>
             {(TYPES.includes(f.type) ? TYPES : [f.type, ...TYPES]).map(t => <option key={t} value={t}>{giftTypeLabel(t)}</option>)}
           </select></label>
         <label><span style={lbl}>Method</span>
-          <select value={f.payment_method || ""} onChange={e => set({ payment_method: e.target.value })} style={inp} data-testid={tid + "-method"}>
+          <select value={f.payment_method || ""} onChange={e => set(withMethod(f, e.target.value))} style={inp} data-testid={tid + "-method"}>
             <option value="">{NOT_SET}</option>
             {methodChoices(f.payment_method).map(m => <option key={m} value={m}>{m}</option>)}
           </select></label>
@@ -81,7 +81,7 @@ export default function GiftForm({ mode = "create", form: f, setForm, pledges = 
       <input value={f.notes || ""} onChange={e => set({ notes: e.target.value })} placeholder="Notes" data-testid={tid + "-notes"} style={{ ...inp, marginBottom: 8 }} />
       <PropertyFields form={f} setForm={setForm} compact={edit} testid={edit ? "gift-edit-property" : "dp-gift-property"} />
       {!edit && <SameAsLast testid="dp-gift" carried={{ date: same("date", f.date) && f.date, method: same("method", f.payment_method) && f.payment_method, fund: c.fund && f.fund && !f.fund.split && c.fund.fund_id === f.fund.fund_id && f.fund }}
-        onClear={k => setForm(p => ({ ...p, ...(k === "date" ? { date: orgTodayCivil() } : k === "method" ? { payment_method: "" } : { fund: emptyFund() }), carried: { ...(p.carried || {}), [k]: null } }))} />}
+        onClear={k => setForm(p => ({ ...p, ...(k === "date" ? { date: orgTodayCivil() } : k === "method" ? withMethod(p, "") : { fund: emptyFund() }), carried: { ...(p.carried || {}), [k]: null } }))} />}
       <AttributionField kind="campaign" value={f.campaign || null} sticky={same("campaign", f.campaign)} date={f.date} compact={edit} testid={tid + "-campaign"} onChange={pickAttr("campaign")} onTyped={typed("campaign")} style={{ marginTop: 8, marginBottom: 2 }} />
       <div style={{ fontSize: 11, color: T.ink3, marginBottom: 8, lineHeight: 1.4 }}>Which goal this counts toward. It updates that campaign's thermometer live.</div>
       <AttributionField kind="appeal" value={f.appeal || null} sticky={same("appeal", f.appeal)} campaignId={(f.campaign && f.campaign.id) || null} compact={edit} testid={tid + "-appeal"} onChange={pickAttr("appeal")} onTyped={typed("appeal")} style={{ marginBottom: 8 }} />

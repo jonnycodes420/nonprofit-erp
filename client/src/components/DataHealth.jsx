@@ -179,7 +179,7 @@ export function DataHealth({ onOpenDonor, isReadOnly = false }) {
         {flash && <div role="status" data-testid="dh-flash" style={{ background: T.wash, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: T.ink, margin: "6px 0" }}>{flash}</div>}
         {clean && <div data-testid="dh-clean" style={{ fontSize: 14, color: T.ink, padding: "10px 0 4px" }}>
           {c.people ? cleanWords(queued)
-            : "Nothing to check yet. Once people are on file, Steward looks here for duplicates, addresses to tidy, emails that bounce and people you can't reach. Bring in a file from Import & tools."}
+            : "Nothing to check yet. Once people are on file, Steward looks here for duplicates, addresses to tidy, emails that bounce and people you can't reach. Bring in a file with Import, on Donors."}
         </div>}
         {shown.map((l, i) => (
           <Line key={l.id} {...l} first={i === 0 && !clean} testid={`dh-line-${l.id}`} open={open === l.id} onOpen={() => toggle(l.id)} onAction={() => setOpen(l.id)} />

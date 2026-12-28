@@ -44,7 +44,7 @@ run(async () => {
   ok("the Thread answers the whole list when Show them asks", all.status === 200 && Array.isArray(all.body && all.body.list), all.status);
   ok("Show them reads it", /apiFetch\(`\/threads\?scope=\$\{threadScope\}&cap=200`\)\.then\(r=>\{if\(alive&&r&&Array\.isArray\(r\.list\)\)setThreadsData\(r\);\}\)/.test(src("client/src/components/Dashboard.jsx")));
 
-  ok("Clear filters closes More filters", /onClick=\{\(\) => \{ reset\(\); if \(onClearAll\) onClearAll\(\);/.test(src("client/src/components/DonorFilters.jsx")));
-  ok("with no tag on anyone the Tag filter says No tags yet, not a menu of one", /chip-tag-none/.test(src("client/src/components/donors/PinnedTabs.jsx")));
+  ok("Clear filters closes More filters", /onClick=\{\(\) => \{ reset\(\); if \(onClearAll\) onClearAll\(\);/.test(src("client/src/components/donors/FiltersPanel.jsx")));
+  ok("with no tag on anyone the Tag filter says No tags yet, not a menu of one", /chip-tag-none/.test(src("client/src/components/donors/FiltersPanel.jsx")));
   void q;
 });

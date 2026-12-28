@@ -283,8 +283,8 @@ const GUARDED_WRITERS = [
   // steps due before their gift; lists system-door gifts with no audit row and imported pledges due Dec 31. Dry run by
   // default; --apply writes parts 1 to 3 through writerDbUrl. org_creo and the demo left out.
   "money2-repair",
-  // MONEY-3: types gifts stored "cash" with a card method as "card" (server/money/giftTypeStored.js). Dry run by default;
-  // --apply writes through writerDbUrl. org_creo and the demo left out (the demo's seed writes "card" now).
+  // MONEY-3, FIX-130: types gifts stored "cash" by the way they were paid (server/money/giftTypeStored.js). Dry run by default;
+  // --apply writes through writerDbUrl. org_creo and the demo left out (the demo's seed writes the right types).
   "money3-card-type-repair",
   // MONEY-3: writes the audit rows MONEY-3 writes for a door's gift (findable by the donor's name and the gift's
   // reference) and the person a door created, and one-gift postings for online gifts on the books in no posting, for

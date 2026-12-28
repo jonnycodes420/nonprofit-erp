@@ -10,7 +10,7 @@
 // cents ("123.45"), never from a float a browser may print as 123.4499969482422.
 import { orgTodayCivil } from "./orgToday.js";
 import { emptyFund, fundFromGift, fundBody } from "./fundChoice.js";   // MONEY-5: plain JS, so a suite can load the form
-import { methodValue } from "../../../shared/giftMethods.js";
+import { methodValue, typeOfMethod, giftTypeFor } from "../../../shared/giftMethods.js";
 
 // A dollar amount as the amount box shows it: whole cents, two places.
 export function amountInput(v) {
@@ -27,11 +27,22 @@ export function emptyGiftForm(date) {
     anonymous: false, sc: null, scAmount: "", tribType: "", trib: null, tribNotify: "", tribNotifyEmail: "", match: null, matchAmount: "", typed: {} };
 }
 
+// FIX-130: Type and Method never disagree in the form, because the save won't keep them apart (giftTypeFor). Picking a
+// method moves a Type that is itself a way of paying; picking such a Type moves a Method that named another way.
+export function withMethod(f, method) {
+  const followed = !typeOfMethod(method) && f.type === typeOfMethod(f.payment_method);   // the type only echoed the old method
+  return { ...f, payment_method: method, type: followed ? "cash" : giftTypeFor(f.type, method) };
+}
+export function withType(f, type) {
+  const way = typeOfMethod(type), was = typeOfMethod(f.payment_method);
+  return { ...f, type, ...(way && was && way !== was ? { payment_method: methodValue(type) } : {}) };
+}
+
 // The form for an existing gift (the profile's gift row as loadGiftsFull keeps it).
 export function formFromGift(g, extra = {}) {
   const page = g.peer_fundraiser_id ? { id: "peer:" + g.peer_fundraiser_id, name: g.peer_fundraiser_name || "A fundraiser", givingPageId: g.giving_page_id || null, peerFundraiserId: g.peer_fundraiser_id }
     : g.giving_page_id ? { id: "page:" + g.giving_page_id, name: g.giving_page_title || "A giving page", givingPageId: g.giving_page_id, peerFundraiserId: null } : null;
-  return { ...emptyGiftForm(g.date || ""), amount: amountInput(g.amount), date: g.date || "", type: g.type || "cash",
+  return { ...emptyGiftForm(g.date || ""), amount: amountInput(g.amount), date: g.date || "", type: giftTypeFor(g.type, g.payment_method),
     payment_method: methodValue(g.payment_method) || "", notes: g.notes || "",
     property_description: g.property_description || "", stock_shares: g.stock_shares ?? "", stock_ticker: g.stock_ticker || "",
     fund_id: g.fund_id || "", fund: fundFromGift(g), eventId: g.event_id || "",

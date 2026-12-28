@@ -13,6 +13,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../ai/aiClient");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 const EG = require("../events/eventGifts");   // GIFTS-1: a gift's event, by id or by its exact name
+const { storedGiftType } = require("../money/giftTypeStored");   // FIX-130: a check in a file is not typed cash
 const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
 
 const routers = {
@@ -789,8 +790,9 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
       }
       fileFpCounts.set(rowKey, (fileFpCounts.get(rowKey) || 0) + 1);
     }
-    toInsert.push({ donorId:g.donorId, amount:amt, date, type: rowKind === "pledge_payment" ? "cash" : (g.type||"cash"), campaign:g.campaign||"", fund_id:g.fund_id||null, notes:g.notes||"", externalId, rowKey,
-      paymentMethod: valueAs("paymentMethod", String(g.paymentMethod || "").trim().slice(0, 60)) || null });
+    const paymentMethod = valueAs("paymentMethod", String(g.paymentMethod || "").trim().slice(0, 60)) || null;   // the method as it is stored: her saved answer for the file's own spelling, which the type follows too (FIX-130)
+    toInsert.push({ donorId:g.donorId, amount:amt, date, type: storedGiftType(rowKind === "pledge_payment" ? "cash" : g.type, paymentMethod), campaign:g.campaign||"", fund_id:g.fund_id||null, notes:g.notes||"", externalId, rowKey,
+      paymentMethod });
   }
   // CONNECT-5: a row that looks like a gift a source, Stripe or a hand already put here is asked about, not written.
   const runId = IMPORT_RUN_ID_RE.test(String(req.body.importId || "")) ? String(req.body.importId) : null;
