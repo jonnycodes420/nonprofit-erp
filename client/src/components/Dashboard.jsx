@@ -809,7 +809,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // the same /fundraising/overview the Fundraising tab uses; nothing recomputed.
   const fgGoals=fundOverview?.goals||[];
   const fgRollup=fundOverview?.rollup||null;
-  const activeTop=fgGoals.filter(g=>g.isTopLevel&&g.lifecycle!=="ended");
+  const activeTop=fgGoals.filter(g=>g.isTopLevel&&g.lifecycle!=="ended"&&g.lifecycle!=="retired");
   const hasCampaignGoals=!!(fgRollup&&fgRollup.activeGoalCount>=1&&activeTop.length);
   // Category colors are LOCKED (task/BUILD-12): Annual=gold, Capital=green,
   // Project=terracotta — all T tokens, no raw hex.

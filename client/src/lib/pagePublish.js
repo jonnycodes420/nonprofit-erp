@@ -14,6 +14,17 @@ export const isDraftPage = p => !!p && p.status === "draft";
 // FIX-73 item 6: the pages Giving pages & forms draws a card for (published and draft). The part's count is these cards
 // and the donation form's, so the number on the tab is the number of cards under it.
 export const listedPages = pages => (pages || []).filter(p => p.status === "active" || isDraftPage(p));
+// FIX-121: the ones that list leaves out, by name: Show archived under the cards.
+export const archivedPages = pages => (pages || []).filter(p => p.status === "archived").sort((a, b) => String(a.title || "").localeCompare(String(b.title || "")));
+// An archived page comes back as a Draft, whatever its kind: `active` would put a volunteer or membership page that
+// was published before straight back online. Publish is the one step that makes it public (server/give/pages.js).
+export const ARCHIVED_SENTENCE = "This page is archived. Bring it back as a draft first.";
+export async function bringBackAsDraft(p, onChanged) {
+  await setStatus(p, "draft");
+  onChanged && onChanged();
+  offerUndo({ message: `${p.title} is back as a draft. Nobody can open it until you publish it.`,
+    undoAction: async () => { const r = await setStatus(p, "archived"); onChanged && onChanged(); return r; } }, "Brought back");
+}
 export const pageCardCount = (pages, hasForm) => listedPages(pages).length + (hasForm ? 1 : 0);
 
 // The items above Remove in the card's More menu.
@@ -23,6 +34,7 @@ export const pageCardCount = (pages, hasForm) => listedPages(pages).length + (ha
 export const NOT_LIVE_SENTENCE = "Finish Stripe setup in Connections first. Until then this page can't take a gift.";
 export function publishItems(p, onChanged, { takesGifts = true } = {}) {
   if (!p || p.page_kind === "volunteer") return [];
+  if (p.page_kind === "membership" && isDraftPage(p) && !p.published_at) return [];   // FIX-121: never published, so its first Publish is the editor's (nobody could open it otherwise)
   const flip = async (to, word) => {
     const { askConfirm } = await import("../components/ConfirmDialog");
     // SAFE-2 item 1: Publish is refused while Stripe can't take a gift (the server

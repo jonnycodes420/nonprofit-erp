@@ -234,6 +234,12 @@ async function clean() {
       for (const [door, b] of [["in the app", inApp], ["on the site", site]]) ok(`§10 ${door}, "${text}" gets the one true answer`, re.test(b.text || "") && !/cannot be edited|can't be (?:edited|deleted)/i.test(b.text || ""), b.text);
     }
 
+    // FIX-121 item 5: Help had no article on Trash, so "trash" and "restore" found nothing. The search the panel and /help
+    // run (shared/helpSearch.js) puts it first for both.
+    const { searchArticles } = await import("../shared/helpSearch.js");
+    const every = ["articles", "docs"].flatMap(f => JSON.parse(fs.readFileSync(path.join(ROOT, `shared/help/${f}.json`), "utf8")));
+    for (const w of ["trash", "restore"]) { const hit = searchArticles(every, w).map(x => x.slug); ok(`§11 "${w}" puts "Trash and restoring someone" first`, hit[0] === "trash", hit); }
+
     // The committed index is what the sources build today.
     let fresh = true;
     try { execFileSync(process.execPath, ["support/buildIndex.mjs", "--check"], { cwd: ROOT, stdio: "pipe" }); } catch { fresh = false; }

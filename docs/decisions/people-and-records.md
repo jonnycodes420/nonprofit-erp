@@ -381,6 +381,9 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   household's members, a calendar meeting's `interaction_id`) ride in `row_data.__with` and Undo puts
   them back (`TRASH_WITH` / `RESTORE_WITH`). A pledge with any payment applied is never deleted: 409
   with a sentence; write it off instead. (FIX-14 Part 2b)
+- **The audit log has one name for each kind of thing (FIX-121, `server/shared/auditNames.js`).** A new removable kind gets a
+  `KIND_NAME`, the same name its edit route logs. An old row is read by `AUDIT_TYPE_SQL` and `AUDIT_ACTION_SQL`, in the
+  column, the filter, its choices and the CSV alike. Two different things never share a name.
 - **An audit row's Description is built on read** (`auditTrail.describeAuditRow`, names resolved by
   id in `auditPeople`), and an edit carries `changes.record.donor_id` so it stays findable by person.
   The log's home is Settings, Audit log; Finance, Exports links there. (FIX-14)
