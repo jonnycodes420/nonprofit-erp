@@ -118,7 +118,7 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
       catch(e){if(!isFarOutside(e))throw e;if(!(await askFarOutside(askConfirm,e))){setGiftSaving(false);return;}saved=await put(true);}   // IMPORT-11
       // POLISH-9: the screen she edited answers from the save itself, at once
       if(saved&&saved.figures&&setFigs)setFigs(saved.figures);
-      if(saved&&saved.id&&setGiftsFull)setGiftsFull(gs=>gs.map(x=>x.id===saved.id?{...x,amount:parseFloat(saved.amount)||0,date:saved.date||x.date}:x));
+      if(saved&&saved.id&&setGiftsFull)setGiftsFull(gs=>gs.map(x=>x.id===saved.id?{...x,amount:parseFloat(saved.amount)||0,date:saved.date||x.date,type:saved.type||"cash",payment_method:saved.payment_method||"",notes:saved.notes||""}:x));   // FIX-130: what the row shows of it
       const ex=extrasBody(giftEditForm),was2=giftEditForm.extrasWas?extrasBody(giftEditForm.extrasWas):{};
       if(JSON.stringify(ex)!==JSON.stringify(was2)){
         // A soft credit taken off is sent as an empty set; a match stays until changed.
