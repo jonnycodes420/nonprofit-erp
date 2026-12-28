@@ -137,6 +137,17 @@ ok("a marketing-lane run is trusted only when main's run for the commit before p
 ok("…not while that run is still going", !beforeGreen([mrun(7, "in_progress", null)]));
 ok("…not when it failed, even if an older run of the same commit passed", !beforeGreen([mrun(6, "completed", "success"), mrun(7, "completed", "failure")]));
 ok("…and not when main never ran it", !beforeGreen([]) && !beforeGreen(undefined));
+// FIX-129 · docs-only #942 landed on 226c27a at 8:09 PM on 27 Dec, three minutes after 226c27a's `test` passed and eleven
+// before its staging walk ended: these are that run's jobs as GitHub had them. It ran all eight shards.
+const cj = (name, status, conclusion) => ({ name, status, conclusion });
+const walking = t => [cj("tree-check", "completed", "success"), cj("shard (1)", "completed", "success"), t, cj("deploy-staging", "completed", "success"), cj("staging-walk", "in_progress", null)];
+const going = [mrun(7, "in_progress", null)];
+ok("FIX-129: a commit whose `test` passed is trusted while its staging walk is still going", beforeGreen(going, walking(cj("test", "completed", "success"))));
+ok("…and one whose whole tree had passed before, so its `test` was skipped", beforeGreen(going, walking(cj("test", "completed", "skipped"))));
+for (const [says, t] of [["still running", cj("test", "in_progress", null)], ["waiting", cj("test", "queued", null)], ["red", cj("test", "completed", "failure")], ["cancelled", cj("test", "completed", "cancelled")], ["missing", cj("lint", "completed", "success")]])
+  ok(`…never one whose \`test\` is ${says}`, !beforeGreen(going, walking(t)));
+ok("…nor one whose tree check did not pass, though `test` reads skipped", !beforeGreen(going, [cj("tree-check", "completed", "failure"), cj("test", "completed", "skipped")]));
+ok("…nor a run that ended red after its tests (the staging walk failed): that is a doubt, and a doubt runs everything", !beforeGreen([mrun(7, "completed", "failure")], walking(cj("test", "completed", "success"))));
 ok("ci.yml hands the commit before the push to the tree check", /BEFORE: \$\{\{ github\.event\.before \}\}\n        run: node scripts\/ci\/tree-already-passed\.js/.test(fs.readFileSync(path.join(ROOT, ".github/workflows/ci.yml"), "utf8")));
 
 console.log("\n§4 · the overnight hold");

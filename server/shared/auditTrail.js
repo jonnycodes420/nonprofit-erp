@@ -119,6 +119,7 @@ const VERB_PAST = {
   deposit: "deposited", close: "closed", reopen: "reopened", duplicate: "duplicated",
   activate: "activated", deactivate: "deactivated", complete: "completed", start: "started",
   stop: "stopped", sync: "synced", regenerate: "regenerated", clear: "cleared",
+  rename: "renamed",   // FIX-121: it read as "created", the old name lost
   apply: "applied", split: "split", "write-off": "written off",
 };
 
@@ -133,6 +134,7 @@ const ROUTE_OVERRIDES = [
   // /journeys/run-sweep …). The route's last word read as the thing ("sweep", "run auto lapse"), so the audit's
   // "background job" filter missed them and offered two types nothing else could fill. It is the job, run by hand.
   [/^(?!\/report-builder\/)\/.*\/(run|run-[a-z-]+|sweep)$/, { entity: "background job", action: "ran" }],   // the person in Who says it was by hand
+  [/^\/volunteer-hub\/opportunities(\/|$)/, { entity: "volunteer role" }],   // FIX-121: an ask is an "opportunity" too
   [/^\/auth\/login$/,                        { entity: "session", action: "signed in", actionRefused: "sign-in refused", logFailures: true, actorFromBody: "email" }],
   [/^\/auth\/login\/verify$/,                { entity: "session", action: "signed in", actionRefused: "sign-in refused", logFailures: true, actorFromBody: "email" }],
   [/^\/auth\/logout$/,                       { entity: "session", action: "signed out" }],
@@ -626,6 +628,14 @@ function describeAuditRowRaw(row, ctx = {}) {
     }
     if (changed.length) return `Changed ${name}: ${changed.map(k => FIELD_WORD[k] || k.replace(/_/g, " ")).join(", ")}`;
     return `${upperFirst(action)} ${name}`;
+  }
+
+  // FIX-121: A RENAME SAYS BOTH NAMES. A row written before the old name was kept says so rather than guess.
+  if (action === "renamed") {
+    const thing = ENTITY_WORD[type] || type.replace(/_/g, " ");
+    const was = row.before && row.before.name, now = (row.after && row.after.name) || row.entity_label;
+    if (was && now) return `Renamed the ${thing} "${was}" to "${now}".`;
+    return `Renamed ${/^[aeiou]/i.test(thing) ? "an" : "a"} ${thing}${now ? ` to ${now}` : ""}. The old name wasn't kept.`;
   }
 
   // EVERYTHING ELSE: the action, the record, and what moved.

@@ -3,17 +3,19 @@
 Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a deploy, or the local scratch stack.
 
 ## Rules
-- **A green PR lands through the merge queue (QUEUE-1).** `main-protection` requires a merge queue
-  (squash, groups of 1 to 5, 75-minute timeout) instead of "up to date with main". `automerge.yml`
-  enqueues a PR when its own `test` passes; the queue runs `ci.yml` on a `merge_group` event against
-  main plus every PR ahead, and `test` judges that run by the same SIGNAL-1 rules as a PR's (a retry
-  pass is red, a dead shard is red, quarantine applies). Nothing deploys from a queue run; the
-  queue's merge is an ordinary push to main, so `deploy-staging` runs once per merge SHA, the tree
-  check trusts the queue run's tree, and STAGE-3's overnight hold applies as before. A red queue run
-  ejects the PR, and the `Tell an ejected PR which suite` step comments the merge report on it (only
-  if it has actually left the queue: an entry behind a failed one is re-queued, not ejected).
-  `keep-current.yml` exits when main has a `merge_queue` rule and is the fallback if it is removed.
-  Builds don't merge main in to stay current; only for a real conflict.
+- **A green PR merges by itself, on top of main as main is then (FIX-129).** `automerge.yml` turns auto-merge on, and GitHub
+  squashes the PR when its own `test` passes. **There is no merge queue:** main has no queue rule, and GitHub offers one only
+  to a repo an organization owns. `ci.yml`, `automerge.yml` and `keep-current.yml` still answer for one (QUEUE-1: the
+  `merge_group` event, `Tell an ejected PR which suite`), so it would work the day a rule is added. Main doesn't require a PR
+  to be up to date, so builds don't merge main in to stay current; only for a real conflict. The squash is an ordinary push
+  to main: `deploy-staging` runs once per merge SHA and STAGE-3's overnight hold applies.
+- **When main moved during a PR's run, the limits are checked again before the merge (FIX-129).** #940 and #934 each kept
+  Donors under 520 KB and were 520.4 together; the only file they shared was a document. The last steps of `test` ask where
+  main is. If it hasn't moved, that is all. If it has, `scripts/ci/late-check.js` puts today's main under the PR in the job's
+  own folder (a clash is red, in words), then runs the guards job's scans, `page-budget` and Home's first look, then the
+  suites both changes reach (own file, import or route), shortest first, up to five minutes, and names the ones it left. If
+  main moved again meanwhile, the limits run once more, once. It only adds: main still runs everything on that mix, and
+  nothing trusts a late check for a tree. It is in `test`, not a job of its own, because a new job waits in line.
 - **A marketing-only change skips the battery and takes the marketing lane (FASTLANE-1).** A change
   is **marketing-only** when every changed path (both sides of a rename) is under
   `client/src/marketing/**`, `client/public/front/**`, `client/public/team/**`,
@@ -31,6 +33,8 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   marketing lane covers marketing and docs, docs covers docs), read from the run's own jobs.
   A marketing or docs run tested only the change, so it is trusted only when main's own run for the
   commit the push sits on (`github.event.before`) passed; otherwise main runs the battery.
+  FIX-129: its `test` passed (or was skipped because that tree had passed) is enough while its staging deploy and walk are
+  still going. `test` running, red, cancelled or missing is not, nor is a run that ended red after it.
   docs-only is unchanged. `tests/change-lane.test.js` holds the rule.
 - **A change inside one product takes that product's lane: 15 minutes, not the battery (LANES-1, 2026-12-16).**
   *The target is 15 minutes from push to a green `test`.* The lanes are `product:programs`, `product:outreach` and
@@ -249,6 +253,12 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   58% busy. Eight jobs, not six, because one runner can be a quarter slower than the next; not more, because
   GitHub's Free plan runs 20 standard jobs at once (https://docs.github.com/en/actions/reference/limits,
   "Job concurrency limits") and a run has at most 10 going, so two still fit.
+- **Each lane has its own Postgres (FIX-129).** Whether a stored answer is current is decided with `pg_snapshot_xmin`, which
+  counts open writes in every database on the server, so a long write in one lane turned `gift-summary` and
+  `scale2-same-numbers` red in the other. CI's shard has two services and names them, a port a lane, in
+  `SHARD_LANE_PGPORTS`; a laptop names none and shares one. A lane whose server and suites don't name the same database, or
+  whose database has no tables, refuses to start (`tests/lib/lane-db.sh`). A suite takes its server from `DATABASE_URL`, never
+  from a port written in it. Keep the waits a suite has for a busy server: laptops still share one.
 - **A suite that measures time says `// battery: solo — <reason>` and never shares the machine (CI-SPEED-2).** It runs
   after both lanes have finished their shared suites. A limit missed only beside another suite means the suite is
   missing this line; the limit never goes up.
@@ -334,6 +344,11 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   rest. Before it is stopped, `<suite>.stall.txt` beside its log says what the machine, the server's open
   requests (by route) and the database's statements and locks were doing, with no values, rows or secrets
   (CI-SPEED-2, `tests/lib/stallReport.js`). The shard job's own 70 minutes is the backstop: a job that reaches it names nothing.
+- **The whole battery runs on main twice a night, in two shuffled orders (FIX-129).** `battery-nightly.yml` starts at 08:20
+  UTC, lets any other CI run finish first (an hour at most, then it skips and says so), and starts `ci.yml` by hand twice, one
+  after the other. It gates nothing, deploys nothing and comments on no PR. What failed or passed only on its retry goes in the
+  "Flaky suites (nightly)" issue, with the order's number: `gh workflow run battery-nightly.yml -f orders=<number>` runs that
+  order again.
 - **A flaky suite is fixed or quarantined, and a quarantine ends (SIGNAL-1).** `tests/quarantine.json`:
   suite, cause, added, until (at most 28 days on). A quarantined suite still runs and is reported
   yellow; on its until day it gates again. tenant-matrix and security are never quarantined, and a

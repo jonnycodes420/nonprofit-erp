@@ -11,6 +11,7 @@
 // The WRITING of a row happens in middleware/auditTrail.js and nowhere else.
 const auditTrailMod = require("./auditTrail");
 const auditMw = require("../../middleware/auditTrail");
+const NAMES = require("./auditNames");   // FIX-121: one name for each kind of thing
 
 function mount(ctx) {
 const {
@@ -31,10 +32,15 @@ const {
 // as its record type ("sweep", "run auto lapse"), so the "background job" filter missed it. New rows are
 // named "background job" (server/shared/auditTrail.js ROUTE_OVERRIDES); this reads the old ones the same
 // way, everywhere the type is read: the column, the filter and the filter's choices.
-const JOB_RUN_TYPE_SQL = `(CASE WHEN request_method = 'POST' AND request_path NOT LIKE '/report-builder/%'
-    AND split_part(request_path, chr(63), 1) ~ '/(run|run-[a-z-]+|sweep)$' THEN 'background job' ELSE entity_type END)`;   // chr(63): the query helper reads a literal question mark as a parameter
-const JOB_RUN_ACTION_SQL = JOB_RUN_TYPE_SQL.replace("'background job' ELSE entity_type", "'ran' ELSE action");   // an old row's "created" reads "ran"
-const AUDIT_COLS = `id, created_at, user_id, user_name, actor_kind, ${JOB_RUN_ACTION_SQL} AS action, ${JOB_RUN_TYPE_SQL} AS entity_type, entity_id,
+// FIX-121 adds two more readings of the same kind. A removal's old row was named by its table ("campaigns"), and
+// auditNames.js says what each means now. A rename's old row said "created": its path says it was a rename. The
+// column, the filter and the filter's choices all read these two expressions, so a row and its filter agree.
+const PATH_SQL = "split_part(request_path, chr(63), 1)";   // chr(63): the query helper reads a literal question mark as a parameter
+const JOB_RUN_SQL = `request_method = 'POST' AND request_path NOT LIKE '/report-builder/%' AND ${PATH_SQL} ~ '/(run|run-[a-z-]+|sweep)$'`;
+const AUDIT_TYPE_SQL = `(CASE WHEN ${JOB_RUN_SQL} THEN 'background job' ELSE ${NAMES.NAME_NOW_SQL(PATH_SQL)} END)`;
+const AUDIT_ACTION_SQL = `(CASE WHEN ${JOB_RUN_SQL} THEN 'ran'
+    WHEN request_method = 'POST' AND action = 'created' AND ${PATH_SQL} ~ '^/(campaigns|email-templates)/[^/]+/rename$' THEN 'renamed' ELSE action END)`;   // an old row's "created" reads "ran", or "renamed"
+const AUDIT_COLS = `id, created_at, user_id, user_name, actor_kind, ${AUDIT_ACTION_SQL} AS action, ${AUDIT_TYPE_SQL} AS entity_type, entity_id,
   entity_label, summary, record_count, request_method, request_path, status_code, changes,
   before_fields, after_fields`;
 
@@ -51,8 +57,9 @@ async function auditQuery(req, q0 = req.query) {
     params.push(actor, actor, req.user.orgId, actor, actor);
   }
   // MONEY-2 item 2: "ledger post" finds the rows written "ledger_post" before the one spelling
-  if (entityType) { sql += ` AND REPLACE(${JOB_RUN_TYPE_SQL}, '_', ' ') = REPLACE(?, '_', ' ')`; params.push(entityType); }
-  if (action) { sql += " AND action = ?"; params.push(action); }
+  // FIX-121: and a link saved with an old name ("campaigns") finds what the new one does.
+  if (entityType) { sql += ` AND REPLACE(${AUDIT_TYPE_SQL}, '_', ' ') = ?`; params.push(NAMES.nameNow(entityType)); }
+  if (action) { sql += ` AND ${AUDIT_ACTION_SQL} = ?`; params.push(action); }
   // FIX-14 Part 2 — BY PERSON OR BY RECORD. A person is everything about
   // them: their own record, and every conversation, step, task and gift that
   // carries their id. A record is one entity id exactly.
@@ -167,7 +174,7 @@ async function auditDescribe(rows, orgId) {
   const people = await auditPeople(rows, orgId);
   return rows.map(r => auditRowOut(r, people));
 }
-return { AUDIT_COLS, JOB_RUN_TYPE_SQL, auditDescribe, auditPeople, auditQuery, auditRowOut };
+return { AUDIT_COLS, AUDIT_ACTION_SQL, AUDIT_TYPE_SQL, auditDescribe, auditPeople, auditQuery, auditRowOut };
 }
 
 module.exports = { mount };

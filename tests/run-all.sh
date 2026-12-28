@@ -207,6 +207,7 @@ mkdir -p "$LOGDIR"
 #   SHARDS=<n> + SHARD_ONLY=<i>   run just shard i (this is what CI's matrix does)
 #   SHARD_LANES=2       each shard runs two suites at once, on two databases and two servers (CI-SPEED-2; what CI does,
 #                       a shard to a machine). Unset, one: a laptop already runs a shard a lane.
+#   SHARD_LANE_PGPORTS="5544 5545"  one Postgres a lane, by port (FIX-129; CI). Unset, every lane shares SHARD_PGPORT's.
 #   SHARD_PLAN=<file>   run that plan (from `run-all.sh --plan`) instead of planning
 #   SHARD_SHUFFLE=<seed> a seeded random plan: other neighbours, other orders
 #
@@ -283,6 +284,8 @@ rm -f "$LOGDIR"/*.log 2>/dev/null || true
 # the pre-push hook uses when nothing is listening on $BASE.
 SHARD_LANES="${SHARD_LANES:-1}"
 if [ "$SHARDS" != "1" ] || [ "${SHARD_SELF:-}" = "1" ]; then
+  . tests/lib/lane-db.sh
+  for l in $(seq 1 "$SHARD_LANES"); do lane_port "$l" >/dev/null || exit 2; done
   # Lane l of shard i has the ports of slot (i-1)*lanes + l; with one lane, slot i, as ever.
   slot_of() { echo $(( ($1 - 1) * SHARD_LANES + $2 )); }
   # THE PORT BLOCK. Shard n uses SHARD_PORT_BASE + 10n .. +9, so a run of
@@ -390,7 +393,7 @@ if [ "$SHARDS" != "1" ] || [ "${SHARD_SELF:-}" = "1" ]; then
     rm -rf "$LOGDIR/shard-$i" "$SHARD_OUT/claims-$i"; mkdir -p "$LOGDIR/shard-$i" "$SHARD_OUT/claims-$i"
     for l in $(seq 1 "$SHARD_LANES"); do
       s=$(slot_of "$i" "$l")
-      ( STEWARD_DIST="${DIST_FOR[$s]:-client/dist}" SHARD_N="$i" SHARD_LANE="$l" SHARD_LANES="$SHARD_LANES" SHARD_SLOT="$s" \
+      ( STEWARD_DIST="${DIST_FOR[$s]:-client/dist}" SHARD_N="$i" SHARD_LANE="$l" SHARD_LANES="$SHARD_LANES" SHARD_SLOT="$s" SHARD_PGPORT="$(lane_port "$l")" \
           SHARD_SUITES="$list" SHARD_SOLO="$solo" bash tests/shard.sh; : >"$SHARD_OUT/lane-$i-$l.over" ) &
       pids+=($!)
     done
