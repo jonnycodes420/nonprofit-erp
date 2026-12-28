@@ -234,6 +234,13 @@ function stripeStandIn() {
       ok("§8 fixture: the header reads $400 before the edit", /\$400\b/.test(await life.innerText()), await life.innerText());
       await p.getByRole("button", { name: "Edit", exact: true }).first().click();
       await p.getByPlaceholder("Amount").first().fill("650");
+      // FIX-130 (staging): the form was wider than its card, which cut it off, and on a phone no finger could slide the list to Edit.
+      const box = () => p.evaluate(() => { const f = document.querySelector('[data-testid$="-method"]').closest("td"), card = f.closest("table").parentElement, c = card.getBoundingClientRect();
+        const out = [...f.querySelectorAll("input,select,button")].map(e => e.getBoundingClientRect()).filter(r => r.width && (r.right > c.right + 1 || r.left < c.left - 1)).length;
+        return { out, slides: card.scrollWidth <= card.clientWidth + 1 || ["auto", "scroll"].includes(getComputedStyle(card).overflowX) }; });
+      const fits = {};
+      for (const [w, h] of [[1280, 900], [390, 844], [1440, 1000]]) { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400); fits[w] = await box(); }
+      ok("§8 (browser) the gift edit form fits its card at 1280, on a phone and at 1440, and a list wider than its card slides", Object.values(fits).every(f => f.out === 0 && f.slides), fits);
       await p.locator('[data-testid$="-method"]').first().selectOption({ label: "Card" });
       const put = p.waitForResponse(r => /\/gifts\/[^/]+$/.test(r.url()) && r.request().method() === "PUT", { timeout: 15000 });
       held = new Promise(s => { release = s; });
