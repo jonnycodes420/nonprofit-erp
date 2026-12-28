@@ -208,7 +208,7 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   `tests/fix122-api-docs.test.js` compares it with the `/api/v1` routes and runs every printed example. The limits both use
   are `shared/apiScopes.js` and `shared/apiLimits.json`.
 - **Another tool hears about a gift from the `gift.recorded` handler, never from the door that wrote it** (FIX-109,
-  `server/connections/webhooksOut.js`). A waiting message holds no name; the key is asked again as it is sent. A paused address
+  `server/connections/webhooksOut.js`). A waiting message holds no name and no email; the gift, the person and the key are read again as it is sent. A paused address
   goes on collecting. Which gifts are told is `giftFacts.js` `fires`; don't write a second rule.
 - **Keep the read-only API as two doors with two locks.** `requireApiKey` guards `/api/v1/*`
   only, and `requireAuth` never accepts a key. The org comes from the key's stored row, never from

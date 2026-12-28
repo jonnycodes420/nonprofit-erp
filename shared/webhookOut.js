@@ -152,6 +152,10 @@ export function pauseSentence(url, { gone = false } = {}) {
   return `Steward has stopped sending to ${url}: ${gone ? "it answered that it is closed for good" : "nothing has got through for a day"}. Nothing has been lost, and turning it back on sends what is waiting.`;
 }
 
+// One key's addresses share the pass with every other organization's. Zapier makes one a Zap.
+export const MAX_PER_KEY = 25;
+export const tooManySentence = `This key already has ${MAX_PER_KEY} webhook addresses, the most one key can have. Remove one it no longer needs, or use another key.`;
+
 /** The body Steward posts. Small on purpose: an id and what happened. */
 export function eventPayload({ event, orgId, data, id, sentAt }) {
   return {

@@ -9,7 +9,7 @@ const { PERSON_FIELD, PERSON_ID, PERSON_NAME } = require("../../shared/numbers/g
 const CAMPAIGN = require("../core/campaignName");
 
 // Somebody erased keeps their gifts and loses their name, email and id, as on every other list of gifts (giftPerson.js).
-const SELECT = () => `SELECT g.id, ${PERSON_ID("d")} AS person_id, g.amount, g.date, g.type, g.payment_method, g.created_at, g.is_sample, g.anonymous, g.refund_of,
+const SELECT = () => `SELECT g.id, ${PERSON_ID("d")} AS person_id, g.amount, g.date, g.type, g.payment_method, g.created_at, g.is_sample, g.anonymous, g.refund_of, g.amount_asked_at, g.amount_confirmed_at,
         f.name AS fund_name, COALESCE(${CAMPAIGN.nameSql("g")}, g.campaign) AS campaign_name, ${PERSON_NAME("d")} AS person_name, ${PERSON_FIELD("d", "d.email")} AS person_email, d.is_sample AS person_sample
    FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
    LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id`;
@@ -26,5 +26,7 @@ async function one(query, orgId, giftId) {
   const [g] = await query(`${SELECT()} WHERE g.id = ? AND g.org_id = ?`, [giftId, orgId]);
   return g || null;
 }
+// SQL: `one` would find this gift. For asking about many at once.
+const FOUND = (id, org) => `EXISTS (SELECT 1 FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL WHERE g.id = ${id} AND g.org_id = ${org})`;
 
-module.exports = { SELECT, listed, message, nameOf, one };
+module.exports = { FOUND, SELECT, listed, message, nameOf, one };

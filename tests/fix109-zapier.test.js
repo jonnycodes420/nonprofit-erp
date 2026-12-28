@@ -10,6 +10,8 @@
 //   §2  a key signs an address up for what it may read, takes only its own away, and takes them all with it when revoked.
 //       The donor's name goes only to a key that may read people, asked again when the message is sent
 //   §3  an address that doesn't answer is tried for a day, then paused; the gifts wait and are sent when it is back on
+//   §3b what is told is read as it is sent: an amount nobody confirmed waits, a correction is told corrected, a removed refund
+//       isn't told, somebody erased leaves no email behind; and slow addresses don't hold up the others
 //   §4  Stage Changed is a change, whoever it was, and never one an import made
 //   §5  Record Gift: the same step twice is one gift, no reference is no gift, a question stops the Zap, a refusal is said
 //       in the server's own words
@@ -213,6 +215,75 @@ async function purge(org) {
   const h = require("crypto"); const g10 = await typed(cleo, { amount: 69, date: civilDay() }); await settle(); await deliver();
   const sent = heard[0] || { headers: {}, body: {} }, sig = /^t=(\d+),v1=([0-9a-f]+)$/.exec(sent.headers["steward-signature"] || "") || [];
   ok("§3 each message is signed with the address's own secret, as the page says", sig[2] === h.createHmac("sha256", plain.body.data?.secret || "x").update(`${sig[1]}.${JSON.stringify(sent.body)}`).digest("hex"), { g10: g10.id, sig: sig[0] });
+
+  // ── §3b · WHAT IS TOLD IS TRUE WHEN IT IS SENT ──────────────────────────
+  const due = () => q(`UPDATE webhook_deliveries SET next_attempt_at=NOW() - INTERVAL '1 second' WHERE org_id=$1 AND delivered_at IS NULL AND gave_up_at IS NULL`, [A]);
+  const amounts = id => heard.filter(x => x.body.data.giftId === id).map(x => [x.body.type, x.body.data.amount]);
+  await call(giftsOnly, "POST", "/webhooks", { url: P, events: ["gift.created", "gift.refunded"] });
+  const una = await person("Una Typo"), huge = { amount: 9999999, date: civilDay(), confirmFarOutside: true };
+  const u1 = await typed(una, huge), u2 = await typed(una, { ...huge, amount: 8888888 }); await settle();
+  await deliver(); const early = heard; await due(); await deliver();
+  ok("§3b an amount nobody has confirmed is told to nobody", ![...early, ...heard].some(x => [u1.id, u2.id].includes(x.body.data.giftId)), early.map(x => x.body.data));
+  const yes = await api("POST", `/gifts/${u1.id}/confirm-amount`, tok[A], {});
+  await deliver();
+  ok("§3b …until somebody says it is right, and then at once", yes.status === 200 && JSON.stringify(amounts(u1.id)) === '[["gift.created",9999999]]' && amounts(u2.id).length === 0, { yes: yes.status, heard: heard.map(x => x.body.data) });
+  const fix = (id, amount) => api("PUT", `/gifts/${id}`, tok[A], { amount, date: civilDay(), type: "check" });
+  const put = await fix(u2.id, 88); await due(); await deliver();
+  ok("§3b …or corrects it, and then with the right amount", put.status === 200 && JSON.stringify(amounts(u2.id)) === '[["gift.created",88]]', { put: put.status, heard: heard.map(x => x.body.data) });
+  const c1 = await typed(cleo, { amount: 500, date: civilDay() }); await settle(); await fix(c1.id, 50); await deliver();
+  ok("§3b a gift corrected while its message waits is told as it is now", JSON.stringify(amounts(c1.id)) === '[["gift.created",50]]', heard.map(x => x.body.data));
+  const r3 = await typed(cleo, { amount: 72, date: civilDay() }); await settle(); await deliver();
+  await api("POST", `/gifts/${r3.id}/refund`, tok[A], { amount: 20, reason: "Gave twice", date: civilDay() }); await settle();
+  const [neg] = await q(`SELECT id FROM gifts WHERE refund_of=$1`, [r3.id]);
+  await api("DELETE", `/gifts/${neg.id}`, tok[A]); await deliver();
+  ok("§3b a refund removed before it was sent isn't told", amounts(r3.id).length === 0, heard.map(x => x.body.data));
+
+  // Taken out and put back
+  const tia = await person("Tia Back"), t2 = await typed(tia, { amount: 45, date: civilDay() }); await settle();
+  await api("DELETE", `/donors/${tia}`, tok[A], {}); await deliver(); await deliver();
+  const quiet = amounts(t2.id).length;
+  await api("POST", "/trash/people/restore", tok[A], { ids: [tia] }); await settle(); await deliver();
+  const once1 = amounts(t2.id).length; await deliver();
+  ok("§3b a person put in the Trash and brought back: their gift is told then, once", quiet === 0 && once1 === 1 && amounts(t2.id).length === 0, { quiet, once1 });
+  const t3 = await typed(tia, { amount: 46, date: civilDay() }); await settle();
+  await api("DELETE", `/gifts/${t3.id}`, tok[A]); await deliver();
+  const undone = await api("POST", `/gifts/${t3.id}/restore`, tok[A], {}); await settle(); await deliver();
+  ok("§3b a gift deleted and undone is told then", undone.status === 200 && amounts(t3.id).length === 1, { undone: undone.status, heard: heard.map(x => x.body.data) });
+
+  // Somebody erased
+  await call(peopleOnly, "POST", "/webhooks", { url: "https://hooks.example.org/people", events: ["person.created", "person.updated"] });
+  const erin = await person("Erin Gone"), ivy = await person("Ivy Stays");
+  const kept = () => q(`SELECT event FROM webhook_deliveries WHERE org_id=$1 AND payload::text ILIKE '%erin.gone%'`, [A]);
+  ok("§3b a message about a person waits with their id and no email", (await kept()).length === 0, await kept());
+  // One written before this build, which carried it
+  await q(`INSERT INTO webhook_deliveries (id,org_id,endpoint_id,event,payload,delivered_at) SELECT $1,$2,id,'person.created',$3::jsonb,NOW() FROM webhook_endpoints WHERE org_id=$2 AND url LIKE '%/people'`,
+    [newId("whd"), A, JSON.stringify({ id: "old", type: "person.created", data: { personId: erin, email: "erin.gone@fix109.test" } })]);
+  const er = await api("POST", `/donors/${erin}/erase`, tok[A], { confirm: "ERASE" }); await deliver();
+  const toPeople = heard.filter(x => /\/people$/.test(x.url)).map(x => x.body.data);
+  ok("§3b an erase leaves their email in no message, sent or waiting", er.status === 200 && (await kept()).length === 0, { er: er.status, kept: await kept() });
+  ok("§3b …they are told to nobody, and somebody else's email is read as the message is sent", JSON.stringify(toPeople) === JSON.stringify([{ personId: ivy, email: "ivy.stays@fix109.test" }]), toPeople);
+
+  // Slow addresses, passes side by side, and how many a key may have
+  await q(`DELETE FROM webhook_endpoints WHERE org_id=$1`, [A]);
+  const many = await key(), sleep = ms => new Promise(r => setTimeout(r, ms)), signs = u => call(many, "POST", "/webhooks", { url: `https://hooks.example.org/${u}`, events: ["gift.created"] });
+  for (let i = 0; i < 5; i++) await signs("slow" + i);
+  for (let i = 0; i < 6; i++) await typed(cleo, { amount: 100 + i, date: civilDay() });
+  await settle(); await signs("good"); await typed(cleo, { amount: 110, date: civilDay() }); await settle();
+  const order = [];
+  await deliver({ post: async u => { order.push(u.split("/").pop()); if (/slow/.test(u)) await sleep(150); return { status: 200 }; } });
+  const turn = order.indexOf("good"), most = Math.max(...[0, 1, 2, 3, 4].map(i => order.slice(0, turn).filter(u => u === "slow" + i).length));
+  ok("§3b five slow addresses with a backlog don't keep a sixth waiting: one message each, in turn", turn >= 0 && most <= 1 && order.length === 36, { turn, most, order });
+  await q(`DELETE FROM webhook_endpoints WHERE org_id=$1`, [A]); await signs("back");
+  for (let i = 0; i < 4; i++) await typed(cleo, { amount: 120 + i, date: civilDay() });
+  await settle(); answer = () => 503; await deliver(); await due();
+  const posts = {}, slowly = { post: async (u, o) => { const id = JSON.parse(o.body).id; posts[id] = (posts[id] || 0) + 1; await sleep(300); return { status: 200 }; } };
+  await Promise.all([0, 150, 330, 480].map(async ms => { await sleep(ms); await deliver(slowly); }));
+  ok("§3b passes side by side, as an address comes back, send each message once", JSON.stringify(Object.values(posts)) === "[1,1,1,1]", posts);
+  answer = () => 200;
+  const full25 = []; for (let i = 0; i < 25; i++) full25.push((await signs("n" + i)).status);
+  const [held25] = await q(`SELECT COUNT(*)::int n FROM webhook_endpoints WHERE api_key_id=$1`, [many.id]), over = await signs("n30"), again = await signs("back");
+  ok("§3b a key may have 25 addresses; the next is refused in a sentence, and one it has can sign up again", held25.n === 25 && full25.filter(x => x === 201).length === 24 && over.status === 409 && /25/.test(over.body.message) && again.status === 201, { held25, over, again: again.status });
+  await q(`DELETE FROM webhook_endpoints WHERE org_id=$1`, [A]);
 
   // ── §4 · STAGE CHANGED MEANS THE STAGE CHANGED ──────────────────────────
   const old = await person("Old Friend"), gone = await person("Gone Friend"), swept = await person("Filed Lapser");

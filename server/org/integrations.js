@@ -300,7 +300,8 @@ app.get("/api/v1/gifts", apiLimiter, requireApiKey, requireScope("read:gifts"), 
   const { limit, offset } = apiPage(req.query);
   const rows = await query(`${GIFT_SAYS.SELECT()} WHERE g.org_id=? ${isFalse(req.query.imported) ? "AND g.import_id IS NULL AND g.is_sample IS NOT TRUE AND d.is_sample IS NOT TRUE" : ""}
       ORDER BY g.created_at DESC, g.id DESC LIMIT ? OFFSET ?`, [req.apiKey.orgId, limit, offset]);
-  const names = (await apiScopesMod()).allows(req.apiKey.stored, "read:people");
+  const { stored } = req.apiKey, S = await apiScopesMod();
+  const names = S.allows(stored, "read:people");
   res.json({ data: rows.map(g => GIFT_SAYS.listed(g, names)), limit, offset });
 }));
 // FIX-109: somebody's stage, each time it changed (server/core/stageChanges.js). Never a change an import made.
@@ -434,6 +435,7 @@ app.post("/api/v1/webhooks", apiLimiter, requireApiKey, requireScope("read:gifts
   const { orgId, id, name } = req.apiKey;
   const made = await OUT.signUp({ orgId, key: { id, name }, ...v.value });
   if (!made) return res.status(401).json({ error: "invalid_api_key", message: "That API key is not valid." });   // revoked a moment ago
+  if (made.full) return res.status(409).json({ error: "too_many_webhooks", message: (await webhookMod()).tooManySentence });
   await zapierSeen(orgId, made.url, { id: `system:api/${id}`, name: `API key: ${name}` });
   res.status(201).json({ data: made });
 }));
@@ -463,10 +465,10 @@ app.post("/api/v1/people", apiLimiter, requireApiKey, requireScope("write:people
   // is the first question anybody asks of a record they did not expect.
   const p = await API_IN.savePerson(orgId, sent, { id: `system:api/${req.apiKey.id}`, name: `API key: ${req.apiKey.name}` });
   if (p.busy) return res.status(503).json({ error: "busy", message: "Steward is still working on the same person sent many times. Nothing was saved. Send it again in a minute." });
-  if (p.created) await emitWebhook(orgId, "person.created", { personId: p.id, email: sent.email || null }).catch(() => {});
+  if (p.created) await emitWebhook(orgId, "person.created", { personId: p.id }).catch(() => {});
   else if (p.changed) {
     if (req.audit) req.audit.action("updated");
-    await emitWebhook(orgId, "person.updated", { personId: p.id, email: sent.email || null }).catch(() => {});
+    await emitWebhook(orgId, "person.updated", { personId: p.id }).catch(() => {});
     await require("../effects/afterChange").afterChange(orgId, [p.id], { door: "api_person", recalc: false }).catch(e => console.error("[api] after change:", e.message));
   } else if (req.audit) req.audit.skip("nothing on the record changed");
   const [row] = await query(`SELECT ${API_PERSON_COLS} FROM donors WHERE id=? AND org_id=?`, [p.id, orgId]);

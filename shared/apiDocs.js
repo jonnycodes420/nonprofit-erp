@@ -153,7 +153,7 @@ const NOTES_POST = {
 // FIX-109 (approved picture 5). `sends` is a message as it arrives; tests/fix109-zapier.test.js holds its fields to a real one.
 const WEBHOOKS_POST = {
   method: "POST", paths: ["/webhooks"], scope: "read:gifts",
-  text: "The address must start with https. Steward answers with an id and a secret, and shows the secret once. To stop, send `DELETE /webhooks/` and the id.",
+  text: "The address must start with https. Steward answers with an id and a secret, and shows the secret once. One key can have up to 25 addresses. To stop, send `DELETE /webhooks/` and the id.",
   more: "If your address doesn't answer, Steward keeps trying for about a day, then pauses and tells your admin. Gifts recorded while it's paused wait, and are sent when the admin turns it back on in Connections. Gifts from an imported file aren't sent. The name and email come only if the key can also Read people.",
   note: "Check the signature before you trust a message. Join **`t`**, a period and the body exactly as it came, sign that with your secret using HMAC-SHA256, and compare it with **`v1`**. Refuse anything more than five minutes old.",
   example: example("Add an address", 201, { path: "/webhooks", body: { url: "https://example.org/steward", events: ["gift.created"] } }),
