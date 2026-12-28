@@ -1061,9 +1061,15 @@ app.post("/giving-pages/:id/page/publish", requireAuth, requireAdmin, checkWrite
   // GIVE-EDIT-1: a publish carries the blocks, the page's own fields, or both.
   const hasBlocks = Array.isArray(pg.draft) && pg.draft.length > 0;
   const ds = pg.draft_settings && typeof pg.draft_settings === "object" ? pg.draft_settings : null;
+  // FIX-121: an archived page is brought back first (as a Draft), so nothing puts it online by surprise.
+  if (pg.status === "archived") { const s = "This page is archived. Bring it back as a draft first."; return res.status(409).json({ error: "archived", sentence: s, message: s }); }
   // SAFE-2 item 1: Publish on a Draft page makes it live, so it asks Stripe first.
-  const goesLive = pg.status === "draft" && (pg.page_kind || "give") === "give";
-  if (goesLive) {
+  // FIX-121: a page of any kind can be a Draft (an archived volunteer or membership page comes back as one), and
+  // Publish takes each out of it. Stripe is asked for a giving page only, as before; the other two need blocks,
+  // now or from an earlier publish, because their public address serves only what was published.
+  const isGive = (pg.page_kind || "give") === "give";
+  const goesLive = pg.status === "draft" && (isGive || hasBlocks || !!pg.published);
+  if (goesLive && isGive) {
     const no = await PL.publishRefusal({ query, run, stripeChargesEnabled }, req.user.orgId);
     if (no) return res.status(409).json(no);
   }

@@ -26,7 +26,7 @@ import { resolveAssetUrl } from "../lib/assetUrl";
 import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../components/Uploader";
 import { PortalBannerCrop, PORTAL_HEADER_RATIO, PORTAL_WIDGET_IMAGE_RATIO } from "../components/PortalBanner";
 import { errorMessage } from "../lib/domainError";
-import { NOT_LIVE_SENTENCE } from "../lib/pagePublish";   // SAFE-2 item 1
+import { NOT_LIVE_SENTENCE, ARCHIVED_SENTENCE } from "../lib/pagePublish";   // SAFE-2 item 1, FIX-121
 import { askConfirm } from "../components/ConfirmDialog";
 import LookRail from "./looks/LookRail";   // DONOR-1: the four looks
 import { VolunteerProvider } from "../components/VolunteerBlocks";
@@ -547,10 +547,10 @@ export default function PortalEditor() {
 
   const publish = async () => {
     if (publishing || !amountsOk()) return;   // FIX-70 item 4
+    if (meta && meta.status === "archived") { setErr(ARCHIVED_SENTENCE); return; }   // FIX-121: the server says the same
     // FLOWS-8 (W-1112-Fundraising-35): publishing a page that can't take gifts says so first.
     const noGifts = meta && meta.takesGifts === false;
-    // SAFE-2 item 1: a Draft page goes live on Publish, so it waits for Stripe; no "Publish anyway".
-    const goesLive = !isVolunteer && !isOrgForm && meta && meta.status === "draft";
+    const goesLive = surface === "give" && meta && meta.status === "draft";   // SAFE-2 item 1: a Draft giving page goes live on Publish, so it waits for Stripe; no "Publish anyway". (A membership page can be a Draft too, FIX-121.)
     if (goesLive && noGifts) { setErr(NOT_LIVE_SENTENCE); return; }
     // FLOWS-13 item 5: the same impact line on several amounts is named before the page goes out.
     const rep = !isVolunteer && dsRef.current ? repeatedImpact(normalizeDesign(dsRef.current.design).impact, (dsRef.current.form || {}).amountsCents) : null;
@@ -991,7 +991,7 @@ ${INLINE_CSS}`;
     const blocked = !!(check && check.blocked);
     const lookKey = lookKeyNow;   // DONOR-4: Classic is drawn in the one form's look
     const lookLabel = LOOKS[lookKey].label;
-    const stateWord = meta?.status === "draft" || !meta?.publishedAt ? "Draft" : meta?.takesGifts === false && !isVolunteer ? "Not open yet" : "Live";   // DONOR-4 item 6: Live only when it can take money
+    const stateWord = meta?.status === "archived" ? "Archived" : meta?.status === "draft" || !meta?.publishedAt ? "Draft" : meta?.takesGifts === false && !isVolunteer ? "Not open yet" : "Live";   // DONOR-4 item 6: Live only when it can take money
     return (
       <div data-page-root="giving-page-editor" style={PAGE_SHELL}>
         <style>{blockCss}</style>
@@ -1080,7 +1080,7 @@ ${PAGE_DARK_CSS}`}</style>
       <StewardEditor kind={surface} testid="portal-editor"
         back={{ href: backHref, label: hasBack ? "Back" : "Steward" }}
         name={surface === "portal" ? "Portal editor" : (meta?.pageTitle || typeLabel)}
-        badge={surface === "portal" ? "SAMPLE DONOR DATA" : typeLabel}
+        badge={surface === "portal" ? "SAMPLE DONOR DATA" : typeLabel + (meta?.status === "archived" ? " · Archived" : "")}
         device={device} onDevice={setDevice} status={status}
         actions={[
           isPageEditor && { id: "history", label: "History", active: historyOpen, onClick: () => { setHistoryOpen(o => !o); } },

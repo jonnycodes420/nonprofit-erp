@@ -9,7 +9,8 @@
 //
 //   POST /campaigns/:id/rename        { name }
 //   POST /email-templates/:id/rename  { name }
-// The audit row is middleware/auditTrail.js's; this only names the entity.
+// The audit row is middleware/auditTrail.js's; this names the entity and hands it
+// the name before and after ("Renamed the campaign "A" to "B".", FIX-121).
 "use strict";
 const express = require("express");
 
@@ -30,10 +31,19 @@ function mount(ctx) {
     app.post(`/${path}/:id/rename`, requireAuth, gate, wrap(async (req, res) => {
       const name = cleanName(req.body && req.body.name);
       if (!name) return res.status(400).json({ error: "bad_name", sentence: `Give it a name of 1 to ${MAX} characters.` });
-      const [row] = await query(`UPDATE ${t.table} SET name = ?, updated_at = NOW() WHERE id = ? AND org_id = ? RETURNING id, name`, [name, req.params.id, req.user.orgId]);
+      // FIX-121: the old name is read, locked, in the statement that replaces it, so two people renaming at once each
+      // log the name they really replaced. The same name again changes nothing, and nothing is logged.
+      const [row] = await query(
+        `WITH was AS (SELECT id, name FROM ${t.table} WHERE id = ? AND org_id = ? FOR UPDATE),
+              done AS (UPDATE ${t.table} t SET name = ?, updated_at = NOW() FROM was WHERE t.id = was.id AND was.name IS DISTINCT FROM ? RETURNING t.id)
+         SELECT was.id, was.name AS old_name, EXISTS (SELECT 1 FROM done) AS changed FROM was`, [req.params.id, req.user.orgId, name, name]);
       if (!row) return res.status(404).json({ error: "not_found" });
-      if (req.audit && req.audit.entity) req.audit.entity(t.entity, row.id, row.name);
-      res.json({ id: row.id, name: row.name });
+      if (!row.changed) return res.json({ id: row.id, name, unchanged: true });
+      if (req.audit && req.audit.entity) {
+        req.audit.entity(t.entity, row.id, name);
+        req.audit.before({ name: row.old_name }); req.audit.after({ name });
+      }
+      res.json({ id: row.id, name });
     }));
   }
 }

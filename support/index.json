@@ -1101,7 +1101,7 @@
    "link": "/help/settings-giving-pages",
    "route": "/app/settings?section=giving",
    "screen": "settings:giving",
-   "text": "Two cards: \"Let Donors Cover Processing Costs\" and \"Giving Pages\". Your pages are listed with \"Edit\" and \"Archive\". Archived pages can be restored with \"Reactivate\". Fundraising lists the same pages with links to open and copy.\nYou need Stripe connected for a page to take card gifts. See Connect Stripe."
+   "text": "Two cards: \"Let Donors Cover Processing Costs\" and \"Giving Pages\". Your pages are listed with \"Edit\" and \"Archive\". Archived pages can be restored with \"Reactivate\". Fundraising lists the same pages with links to open and copy. There, Giving pages & forms lists archived pages under \"Show archived\", and \"Bring back as a draft\" returns one without opening it to anyone until you publish it.\nYou need Stripe connected for a page to take card gifts. See Connect Stripe."
   },
   {
    "id": "help:settings-giving-pages:2",
@@ -3370,6 +3370,96 @@
    "screen": "fundraising:toconfirm",
    "text": "Steward never logs money from a card by itself, and never sends a thank-you from here: the draft waits on your thank-you list. If a card is an employer's matching gift and Steward cannot find the original gift it matches, it cannot be logged yet; log the original gift first, or skip it. When a donor-advised fund's letter names an advisor who is not in Steward yet, no soft credit is added until you add them.",
    "kind": "limits"
+  },
+  {
+   "id": "helpdoc:trash:0",
+   "source": "helpdoc",
+   "title": "Trash and restoring someone",
+   "heading": "",
+   "link": "/help/trash",
+   "route": "/app/settings?section=trash",
+   "screen": "settings:trash",
+   "text": "People you deleted wait in Trash for 30 days. How to restore one of them or several, what comes back with them, and what Empty trash does."
+  },
+  {
+   "id": "helpdoc:trash:1",
+   "source": "helpdoc",
+   "title": "Trash and restoring someone",
+   "heading": "What this screen is for",
+   "link": "/help/trash",
+   "route": "/app/settings?section=trash",
+   "screen": "settings:trash",
+   "text": "Trash holds the people you deleted, so a delete by mistake can be put right. Open Settings, then Trash. Only an admin sees it.\nIt holds people only. Campaigns, giving pages, tasks and everything else you remove are not listed there. For those, click \"Undo\" on the message at the time, or open \"Recent changes\" in the menu under your name while the change is still listed."
+  },
+  {
+   "id": "helpdoc:trash:2",
+   "source": "helpdoc",
+   "title": "Trash and restoring someone",
+   "heading": "How long someone stays",
+   "link": "/help/trash",
+   "route": "/app/settings?section=trash",
+   "screen": "settings:trash",
+   "text": "A person stays in Trash for 30 days, then Steward deletes them for good. Each row shows the day that happens."
+  },
+  {
+   "id": "helpdoc:trash:3",
+   "source": "helpdoc",
+   "title": "Trash and restoring someone",
+   "heading": "Restore someone",
+   "link": "/help/trash",
+   "route": "/app/settings?section=trash",
+   "screen": "settings:trash",
+   "text": "1. Open Settings, then Trash.\n2. Find the person, or search by name or email.\n3. Read the line under their name. It says what Restore brings back.\n4. Click \"Restore\". Steward says once more what comes back.\n5. Click \"Restore\" again to bring them back, or \"Cancel\"."
+  },
+  {
+   "id": "helpdoc:trash:4",
+   "source": "helpdoc",
+   "title": "Trash and restoring someone",
+   "heading": "Restore several people at once",
+   "link": "/help/trash",
+   "route": "/app/settings?section=trash",
+   "screen": "settings:trash",
+   "text": "1. Tick each person.\n2. Click \"Restore selected\". Steward counts the people, gifts and recurring plans that come back.\n3. Click \"Restore\" to bring them all back."
+  },
+  {
+   "id": "helpdoc:trash:5",
+   "source": "helpdoc",
+   "title": "Trash and restoring someone",
+   "heading": "What comes back",
+   "link": "/help/trash",
+   "route": "/app/settings?section=trash",
+   "screen": "settings:trash",
+   "text": "Their gifts, notes, household and relationship links, and recurring plans come back with them.\nGifts from an import you undid do not come back, because undoing an import removes the gifts it added. Import the file again to get them.\nA receipt you voided when you deleted the person stays void. You can issue a new one from their record."
+  },
+  {
+   "id": "helpdoc:trash:6",
+   "source": "helpdoc",
+   "title": "Trash and restoring someone",
+   "heading": "If they give while they are in Trash",
+   "link": "/help/trash",
+   "route": "/app/settings?section=trash",
+   "screen": "settings:trash",
+   "text": "A gift that person makes on one of your giving pages is never lost, and it never brings them back by itself. It goes on a new record with the same email. That record and Home then ask, \"Someone with this email is in Trash. Bring them back and merge?\"\nSteward won't move someone to Trash while their monthly plan is charging their card. Stop the plan first, or archive them instead. If undoing an import sends someone with a running plan to Trash, the next charge moves the plan to a new record with the same email, and you get the same question."
+  },
+  {
+   "id": "helpdoc:trash:7",
+   "source": "helpdoc",
+   "title": "Trash and restoring someone",
+   "heading": "Empty trash",
+   "link": "/help/trash",
+   "route": "/app/settings?section=trash",
+   "screen": "settings:trash",
+   "text": "\"Empty trash\" deletes people for good, along with their gifts. Choose how long ago they were deleted, click \"Empty trash\", then confirm the number. This can't be undone, and nobody can restore them afterwards."
+  },
+  {
+   "id": "helpdoc:trash:8",
+   "source": "helpdoc",
+   "title": "Trash and restoring someone",
+   "heading": "Trash, archive, retire and erase",
+   "link": "/help/trash",
+   "route": "/app/settings?section=trash",
+   "screen": "settings:trash",
+   "text": "Trash: for someone you deleted. They leave your lists, and you have 30 days to restore them.\nArchive: for someone you want to keep but not see. They leave your lists, and their gifts keep arriving on the same record.\nRetire: for a campaign, fund, tag or other choice you no longer use. It isn't offered any more, and everything already recorded with it stays.\nErase: for a person who asks you to remove what you hold about them. It can't be undone. See \"Export or erase a donor\" in Help."
   },
   {
    "id": "helpdoc:welcome:0",
