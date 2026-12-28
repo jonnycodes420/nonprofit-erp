@@ -442,6 +442,7 @@
       "shared/lapseWords.js",
       "shared/legalEntity.js",
       "shared/lifetimeShare.js",
+      "shared/lineKey.js",
       "shared/listQuery.js",
       "shared/lockedBlock.js",
       "shared/looks.js",
