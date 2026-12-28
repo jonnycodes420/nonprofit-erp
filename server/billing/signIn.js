@@ -143,12 +143,22 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
         .catch(e => console.error("[new-device] mail failed:", e.message));
     }
   } catch (e) { console.error("[new-device] could not record the browser:", e.message); }
-  res.json({ token, trustToken, user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin, mfaEnabled: !!user.mfa_enabled_at, appearance: (await import("../../shared/appearance.js")).lookOf(user.appearance), portfolio: await require("../auth/portfolio").flagFor(user.id, user.org_id) }, org: { ...org, onboarding_complete: org.onboarding_complete ?? 1 } });
+  res.json({ token, trustToken, user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin, mfaEnabled: !!user.mfa_enabled_at, appearance: (await import("../../shared/appearance.js")).lookOf(user.appearance), portfolio: await require("../auth/portfolio").flagFor(user.id, user.org_id) }, org: { ...require("../org/orgForBrowser").orgForBrowser(org, user.role), onboarding_complete: org.onboarding_complete ?? 1 } });
 }));
 
 // SEC-1 — signing out ends THIS session on the server, not only in the browser.
-app.post("/auth/logout", requireAuth, wrap(async (req, res) => {
-  if (req.user.sid) await require("../auth/twoFactor").revokeSessions("id=? AND user_id=?", [req.user.sid, req.user.userId], req.user.userId);
+// FIX-119: pressed, it ends this browser's phone alerts first, before the sign-in is asked for: one that had already ended for
+// sitting idle is a 401 below, and her alerts must stop all the same. Signed out for sitting idle (`idle`), they stay.
+const endAlertsHere = async (req, res, next) => {
+  const held = req.body && req.body.idle === true ? null : require("../auth/auth").tokenSessionLoose(req);
+  if (held && held.sid && !require("../auth/sessionCookie").cookieWriteRefusal(req, res, held.payload)) {
+    try { await require("../core/phone/devices").signedOut(query, held.userId, held.sid, req.headers["user-agent"]); }
+    catch (e) { console.error("[phone alerts] ending them at sign-out failed:", e.message); }   // the sign-out still goes on
+  }
+  next();
+};
+app.post("/auth/logout", endAlertsHere, requireAuth, wrap(async (req, res) => {
+  if (req.user.sid) await require("../auth/twoFactor").revokeSessions("id=? AND user_id=?", [req.user.sid, req.user.userId], req.body && req.body.idle === true ? "system:idle" : req.user.userId);   // FIX-119: signed out for sitting idle, by the browser's own clock, is the same as by the server's
   req.audit.action("signed out");
   // SECURE-3: and the browser's session cookie goes with it.
   require("../auth/sessionCookie").clearSessionCookies(res, { supportOnly: req.sessionViaCookie === "support" });
@@ -616,7 +626,7 @@ app.post("/auth/invite/accept", wrap(async (req, res) => {
   res.status(201).json({
     token: jwtToken,
     user: { id: userId, email: invite.email, name, role: invite.role, portfolio: await require("../auth/portfolio").flagFor(userId, invite.org_id) },
-    org: { ...org, onboarding_complete: org.onboarding_complete ?? 1 },
+    org: { ...require("../org/orgForBrowser").orgForBrowser(org, invite.role), onboarding_complete: org.onboarding_complete ?? 1 },
   });
 }));
 }

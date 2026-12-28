@@ -55,10 +55,18 @@ function Line({ it, lit, busy, act, open, onGift, tall }) {
 
 const both = names => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]);
 
+// FIX-119: the gifts behind an alert whose size is under the bell's (server/core/phone/sources.js).
+const phoneRows = ({ cents, mine }) => {
+  try {
+    const me = JSON.parse(localStorage.getItem("npe_user")).id;
+    return { title: `Gifts of $${(cents / 100).toLocaleString("en-US")} or more${mine ? " from people assigned to you" : ""}`, link: { source: { key: "phone-gifts", params: { size: String(cents), but: me, ...(mine ? { owner: me } : {}) } } } };
+  } catch { return null; }
+};
+
 // shut() closes the panel and leaves the focus to what opens next; close() hands it back to the bell. fresh: the ids that are
 // new to her, kept until the panel closes.
-export function BellPanel({ data, fresh, busy, act, onNavigate, shut, onGift, close, closeRef, retry }) {
-  const [more, setMore] = useState(null);   // the line whose rows are open ("26 more gifts of $250 or more")
+export function BellPanel({ data, fresh, busy, act, onNavigate, shut, onGift, close, closeRef, retry, phoneSize }) {
+  const [more, setMore] = useState(() => (phoneSize ? phoneRows(phoneSize) : null));   // the line whose rows are open ("26 more gifts of $250 or more")
   useEffect(() => { if (closeRef.current) closeRef.current.focus(); }, [closeRef]);
   const tall = isPhone(), failed = data.failed || [];
   const to = (tab, opts) => { if (onNavigate) { shut(); onNavigate(tab, opts); } };

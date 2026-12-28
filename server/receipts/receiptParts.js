@@ -19,7 +19,7 @@
 "use strict";
 
 // The kinds of gift a receipt describes instead of valuing. `gifts.type` keys (shared/giftWords.js).
-const NON_CASH = new Set(["in_kind", "in-kind", "in kind", "inkind", "gik", "stock", "securities", "shares"]);
+const NON_CASH = new Set(require("../money/creditTypes").PROPERTY_TYPES);
 const STOCK = new Set(["stock", "securities", "shares"]);
 const isNonCashGift = g => !!g && NON_CASH.has(String(g.type || "").trim().toLowerCase());
 const isStockGift = g => !!g && STOCK.has(String(g.type || "").trim().toLowerCase());

@@ -3,13 +3,13 @@
 // the deposits she means and confirms; every gift posts as revenue to its own
 // fund through the same write recordGift uses (server/finance/ledgerPost.js).
 // Undo, on this card, takes exactly that batch back off.
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { T, fmtFull, Card, SectionLabel } from "../shared";
 import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { useLive } from "../../lib/liveRead";   // FRESH-3: the census holds it
 import { RecordLink } from "../RecordLink";
-import { giftHref } from "../../lib/appUrls";
+import { giftHref, urlParam } from "../../lib/appUrls";
 import { displayDate } from "../../../../shared/displayDate";
 
 const btn = (primary, off) => ({ background: primary ? T.green : "transparent", color: primary ? T.onFill : T.ink, border: primary ? "none" : "1px solid " + T.bg3,
@@ -54,13 +54,6 @@ export default function PostToBooks({ isReadOnly, onChanged }) {
   const [open, setOpen] = useState({});   // FIX-76 item 1: group key → { loading } | the deposit's gifts
   const load = () => apiFetch("/finance/ledger-post").then(r => { setD(r); setPick({}); }).catch(e => setErr(errorMessage(e, "The waiting gifts did not load.")));
   useEffect(() => { load(); }, []);
-  useLive("finance.post-to-books", ["gift", "fund"], () => { if (!busy) load(); });
-  if (!d) return err ? <Card><div role="alert" style={{ fontSize: 13, color: T.ink }}>{err}</div></Card> : null;
-  if (d.postingOff || (!d.groups.length && !d.recent.length && !done)) return null;
-
-  const chosen = d.groups.filter(g => pick[g.key]);
-  const n = chosen.reduce((a, g) => a + g.n, 0), cents = chosen.reduce((a, g) => a + g.cents, 0);
-  const shown = all ? d.groups : d.groups.slice(0, SHOW);
   const toggleOpen = g => {
     if (open[g.key]) { setOpen(o => { const x = { ...o }; delete x[g.key]; return x; }); return; }
     setOpen(o => ({ ...o, [g.key]: { loading: true } }));
@@ -68,6 +61,28 @@ export default function PostToBooks({ isReadOnly, onChanged }) {
       .then(r => setOpen(o => o[g.key] ? { ...o, [g.key]: r } : o))
       .catch(e => setOpen(o => o[g.key] ? { ...o, [g.key]: { error: errorMessage(e, "This deposit's gifts did not load.") } } : o));
   };
+  // FIX-108: Home's "Post to the books" names a gift's deposit (?deposit=): it opens to its gifts, on screen, once.
+  const want = useRef(urlParam("finance", "deposit")), wanted = useRef(null);
+  useEffect(() => {
+    const at = d && want.current ? (d.groups || []).findIndex(g => g.key === want.current) : -1;
+    if (at < 0) return;
+    if (at >= SHOW) setAll(true);
+    wanted.current = want.current; want.current = null;
+    toggleOpen(d.groups[at]);
+  }, [d]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Its gifts are in: now its height is known, and the page above it has had time to draw.
+  const inView = wanted.current && open[wanted.current] && !open[wanted.current].loading;
+  useEffect(() => {
+    const el = inView && [...document.querySelectorAll('[data-testid="post-group"]')].find(x => x.dataset.deposit === wanted.current);
+    if (el) el.scrollIntoView({ block: "center" });
+  }, [inView]);
+  useLive("finance.post-to-books", ["gift", "fund"], () => { if (!busy) load(); });
+  if (!d) return err ? <Card><div role="alert" style={{ fontSize: 13, color: T.ink }}>{err}</div></Card> : null;
+  if (d.postingOff || (!d.groups.length && !d.recent.length && !done)) return null;
+
+  const chosen = d.groups.filter(g => pick[g.key]);
+  const n = chosen.reduce((a, g) => a + g.n, 0), cents = chosen.reduce((a, g) => a + g.cents, 0);
+  const shown = all ? d.groups : d.groups.slice(0, SHOW);
   const toggleAll = on => setPick(on ? Object.fromEntries(d.groups.map(g => [g.key, true])) : {});
 
   async function post() {
@@ -110,7 +125,7 @@ export default function PostToBooks({ isReadOnly, onChanged }) {
             </label>
             <div>{/* no inner scrollbar (smoke-walk §scroll): 12 deposits, then Show all */}
               {shown.map(g => (
-                <div key={g.key} data-testid="post-group" style={{ borderBottom: "1px solid " + T.hair }}>
+                <div key={g.key} data-testid="post-group" data-deposit={g.key} style={{ borderBottom: "1px solid " + T.hair }}>
                   {/* FIX-76 item 1: the row opens the deposit to its gifts; the checkbox is its own target */}
                   <div role="button" tabIndex={0} data-testid="post-group-open" aria-expanded={!!open[g.key]}
                     onClick={() => toggleOpen(g)} onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleOpen(g); } }}

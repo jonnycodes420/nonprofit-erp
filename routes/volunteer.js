@@ -382,6 +382,7 @@ app.post("/volunteer-hub/import/preview", requireAuth, wrap(async (req, res) => 
       if (r.c === 1) byName.set(r.n, r);
     }
   }
+  const coordinator = req.user.role === COORD;   // FIX-172: who gives is part of giving
   let matched = 0, newPeople = 0, alsoGive = 0;
   const people = plan.people.map(p => {
     const hit = p.email ? byEmail.get(p.email) : byName.get(p.name.toLowerCase());
@@ -398,11 +399,11 @@ app.post("/volunteer-hub/import/preview", requireAuth, wrap(async (req, res) => 
     preset: key, presetLabel: VI.presetLabel(key),
     confidence: (VI.VOLUNTEER_PRESETS[key] || {}).confidence,
     detected: det, mapping: map, headers,
-    counts: { ...plan.counts, matched, newPeople, alsoGive },
+    counts: { ...plan.counts, matched, newPeople, ...(coordinator ? {} : { alsoGive }) },
     sentence: VI.previewSentence(plan.counts, VI.presetLabel(key)),
     matchSentence: matched
       ? `${matched} of them ${matched === 1 ? "is" : "are"} already on file and will be linked to the record they have, never duplicated`
-        + `${alsoGive ? `, including ${alsoGive} who already ${alsoGive === 1 ? "gives" : "give"}` : ""}. `
+        + `${alsoGive && !coordinator ? `, including ${alsoGive} who already ${alsoGive === 1 ? "gives" : "give"}` : ""}. `
         + `${newPeople} ${newPeople === 1 ? "is" : "are"} new.`
       : `All ${newPeople} ${newPeople === 1 ? "is" : "are"} new to your file.`,
     people: people.slice(0, 500),
@@ -543,7 +544,7 @@ app.post("/volunteer-hub/import/:id/undo", requireAuth, checkWriteAccess, wrap(a
       [orgId, c.id, orgId, c.id, orgId, c.id]);
     if (Number(busy.gifts) || Number(busy.shifts) || Number(busy.signups)) {
       kept.push({ id: c.id, name: c.name,
-        reason: Number(busy.gifts) ? "they have given since" : "they have hours or a shift that this file did not write" });
+        reason: Number(busy.gifts) && req.user.role === COORD ? "they have something on their record that this file did not write" : Number(busy.gifts) ? "they have given since" : "they have hours or a shift that this file did not write" });
       continue;
     }
     // Trashed, not hard-deleted: the same door every other person removal uses.
@@ -610,7 +611,7 @@ app.get("/volunteer-hub/person/:id", requireAuth, wrap(async (req, res) => {
   res.json({
     id: p.id, name: p.name, email: p.email, phone: p.phone,
     since: (firstShift && firstShift.since) || null,
-    personTypes: p.person_types || [],
+    personTypes: (p.person_types || []).filter(t => !(coordinator && t === "donor")),
     hours: { ...summary, sentence: summary.shiftCount
       ? `${summary.totalHours} hours across ${summary.shiftCount} ${summary.shiftCount === 1 ? "shift" : "shifts"}`
         + `${summary.lastShift ? `, the last on ${summary.lastShift}` : ""}.`

@@ -22,7 +22,6 @@ import { useChanged } from "../lib/changes";   // STALE-1
 import { MorningBrief } from "./MorningBrief";   // PERF-2: not the meeting forms
 import { MailboxBanner } from "./MailboxBanner";   // PERF-2: not the inbox panels
 import { displayDateShort } from "../../../shared/displayDate";
-import { CallsToMake } from "./CallsToMake";
 import * as FL from "./home/HomeFirstLook";   // SCREENS-1: Home's first look
 import { isPortfolioUser } from "../lib/portfolioRoutes";   // ACCESS-3
 import { retryImport } from "../lib/lazyRetry";   // ACCESS-3
@@ -39,6 +38,7 @@ import * as HW from "./home/homeWeek";   // HOME-7: the panel, the cards and the
 import { useMovesGate, deckKnownEmpty } from "../lib/movesGate";   // FEEL-1; MOPUP-3
 // FLOWS-7: the words for the server's pace states (shared/numbers/pace.js PACE_LABELS).
 const paceText=s=>s==="met"?"Goal met":s==="ahead"?"Ahead":s==="on_track"?"On pace":s==="behind"?"Short of pace":s==="ended"?"Ended":"In progress";   // DEFINE-1: ended is a result, not a pace   // HOME-5: Home never says "behind"
+const CallsToMake = lazy(() => retryImport(() => import("./CallsToMake")).then(m => ({ default: m.CallsToMake })));   // FIX-108: HOME-7 took it off Home, so only the board loads it
 const PortfolioCard = lazy(() => retryImport(() => import("./home/PortfolioCard")).then(m => ({ default: m.PortfolioCard })));   // ACCESS-3: loaded only for someone who sees only their own people
 
 // ── Dashboard / Home ─────────────────────────────────────────────────────────
@@ -1305,7 +1305,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
       {key:"birthdays",n:birthdaysThisWeek.length,one:"birthday this week",many:"birthdays this week",
        definition:"People on file whose birthday is today or in the six days after it.",onOpen:()=>setRailView({kind:"list",key:"birthdays"})},
     ];
-    // HOME-7: Today, Year-end so far, Thank-yous, Retention, Your givers, Connections (home/HomeCards.jsx).
+    // HOME-7: Today, Year-end so far, Retention, Your givers, Connections (home/HomeCards.jsx).
     // FIX-78: drawn late (railAllIn false), data-ready is "0" until every read is in, and a card still out says so.
     if(surface==="home"&&!editMode&&railReads.cards!==null) return (
       <div data-testid="home-rail" data-ready={railAllIn?"1":"0"} style={{display:"flex",flexDirection:"column",gap:12}}>
@@ -1319,7 +1319,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
         {setupWhere==="rail"&&<SetupRailCard status={setupStatus} onNavigate={onNavigate} isAdmin={isAdmin} onSetCardState={setSetupCardState}/>}
         <TodayCard items={todayItems} waiting={!railIn.threads||!railIn.tasks||!railIn.recurring}/>
         {isAdmin&&!isReadOnly&&<OwnersCard owners={railReads.owners} onNavigate={onNavigate}/>}
-        <CallsToMake limit={3} isAdmin={isAdmin} isReadOnly={isReadOnly} preload={railReads} onOpenPerson={id=>onNavigate("donors",{selectDonorId:id})}/>
+        <Suspense fallback={null}><CallsToMake limit={3} isAdmin={isAdmin} isReadOnly={isReadOnly} preload={railReads} onOpenPerson={id=>onNavigate("donors",{selectDonorId:id})}/></Suspense>
         {!editMode&&<>
           <ToConfirmLine clock={railReads.clock} onNavigate={onNavigate}/>
           <MailboxBanner onNavigate={onNavigate}/>
