@@ -304,7 +304,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               </div>
               <div style={{display:"flex",gap:8,alignItems:"center"}}>
                 <button onClick={exportGiftsCSV} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 12px",color:T.ink3,fontSize:12,cursor:"pointer"}}>↓ CSV</button>
-                {receiptsEnabled&&(
+                {receiptsEnabled===true&&(
                   <button onClick={()=>setShowYearEnd(v=>!v)} disabled={isReadOnly} aria-pressed={showYearEnd} title={isReadOnly?"Reactivate your subscription to make changes.":undefined}
                     style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 12px",color:T.ink3,fontSize:12,fontWeight:600,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.45:1,...activeMark(showYearEnd,"bottom")}}>
                     Year-end statement
@@ -315,13 +315,13 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
               </div>
             </div>
 
-            {!receiptsEnabled&&isAdmin&&(
+            {receiptsEnabled===false&&isAdmin&&(
               <div style={{background:T.gold100,border:"1px solid "+T.gold300,borderRadius:10,padding:"10px 14px",fontSize:12,color:T.brassText}}>
                 Tax receipts aren't set up yet. Add your organization's legal info in Settings to send IRS-compliant receipts for gifts of $250+.
               </div>
             )}
 
-            {showYearEnd&&receiptsEnabled&&<YearEndPanel rc={rc} donor={donor} household={household} isReadOnly={isReadOnly}/>}
+            {showYearEnd&&receiptsEnabled===true&&<YearEndPanel rc={rc} donor={donor} household={household} isReadOnly={isReadOnly}/>}
 
             {/* PLEDGES-2: a recurring plan staff record for an offline commitment, labelled apart from a card plan */}
             <OfflinePlans donorId={donor.id} isReadOnly={isReadOnly} giftsFull={giftsFull}/>

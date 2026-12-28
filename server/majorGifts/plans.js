@@ -22,7 +22,7 @@ const routers = {
 function mount(ctx) {
 const {
   NOT_YOURS, OU, PERSON_ONLY_SENTENCE, UNDO_SECONDS, actor, advanceCultivationPlan, checkWriteAccess,
-  editStamp, mayEditLogged, money, openProposalConflict, orgFundNames, orgOwns, orgTime, orgToday, orgTz,
+  editStamp, journeyMod, mayEditLogged, money, openProposalConflict, orgFundNames, orgOwns, orgTime, orgToday, orgTz,
   parseMoneyOrThrow, planMod, proposalMod, query, requireAuth, requireCrm, run, toCents, toDollars, trashRow,
   uuid, wrap,
 } = ctx;
@@ -485,6 +485,19 @@ app.get("/cultivation-templates", requireAuth, wrap(async (req, res) => {
     })),
     stepTypes: PL.PLAN_STEP_TYPES, maxSteps: PL.MAX_STEPS,
   });
+}));
+
+// FIX-96: the journeys somebody can be started on, for a donor's page: the id, the name, the steps and the state, which is
+// all lib/journeyPick.js reads. The catalogue (server/outreach/journeys.js) counts every journey's people, stages and tags
+// for the Journeys page, and every donor opened used to ask for it.
+app.get("/journeys/pick", requireAuth, wrap(async (req, res) => {
+  const J = await journeyMod(), orgId = req.user.orgId;
+  const rows = await require("../orgs/orgFacts").rows(orgId, ["cultivation_templates", "cultivation_plans"],
+    `SELECT t.id, t.name, t.steps, t.journey_enabled, t.ever_enabled,
+            EXISTS (SELECT 1 FROM cultivation_plans p WHERE p.org_id = t.org_id AND p.template_id = t.id) AS ever_in
+       FROM cultivation_templates t WHERE t.org_id=? AND t.archived_at IS NULL ORDER BY t.priority DESC, t.name`, [orgId]);
+  res.json({ journeys: rows.map(t => ({ id: t.id, name: t.name, steps: t.steps,
+    state: J.journeyState({ enabled: !!t.journey_enabled, everEnabled: !!t.ever_enabled, archived: false, everIn: t.ever_in ? 1 : 0 }) })) });
 }));
 
 app.post("/cultivation-templates", requireAuth, requireCrm, checkWriteAccess, wrap(async (req, res) => {
