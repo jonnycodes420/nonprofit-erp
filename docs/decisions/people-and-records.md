@@ -305,6 +305,8 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   address; the other record's bounce comes across only with its email, and the kept record's own bounce stays (FIX-136). A new true-or-false column on `donors` is named there or `clean1-merge` fails. Undo puts both records
   back, and a do not (or client) set since the merge goes on **both**; deceased set since stays on the kept one alone, with its
   date and note, and so does the Never a death sets, unless somebody living is back at that email (the send gate reads Never by address). The audit line names what was kept, except the client mark; the timeline has no line.
+  An unsubscribe by the link is a mark like the others (FIX-146); pressed while merged, Undo leaves it on both. The Merge window stays
+  until she closes it, whichever record was kept: the page's move to the kept record waits for it (`useDonorGone`'s `hold`).
 - **Check every client-supplied donor, member or household id with an org-scoped ownership check**
   (`orgOwns`). A foreign id is a 404 and writes nothing. (BUILD-14)
 - **An email's attachment stays in the mailbox it came to.** Mailbox sync counts attachments and

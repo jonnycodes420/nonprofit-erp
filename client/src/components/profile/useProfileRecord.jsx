@@ -9,7 +9,7 @@ import { useBeforeMeeting } from "../BeforeYourMeeting";
 import { useScores } from "../ScoreWhy";
 import { useCanMajorGifts } from "../../lib/majorGifts";
 import { usePublicFiling } from "../RoomToGive";
-import { useDonorStatus, useDonorGone } from "../ProfileStatus";
+import { useDonorStatus } from "../ProfileStatus";
 import { useMailbox } from "../InboxConnect";
 import { useDonorProposals } from "../MajorGifts";
 import { OPEN_PROPOSAL_KEYS, connectPick } from "./profileShared";
@@ -18,7 +18,7 @@ import { offerUndo } from "../EditHistory";
 import { usePeoplePicker } from "../../lib/people";
 import { T } from "../shared";
 
-export function useProfileRecord({ donor, onSelectRelatedDonor, onClose, onInteractionAdded, initialOpenConversation, initialOpenCompose, initialOpenBrief, getAI }) {
+export function useProfileRecord({ donor, onClose, onInteractionAdded, initialOpenConversation, initialOpenCompose, initialOpenBrief, getAI }) {
   const [gifts,setGifts]=useState([]);
   const [giftLoading,setGiftLoading]=useState(true);
   // FIX-45 1.5: the record's one read (GET /donors/:id) carries the gifts and
@@ -54,8 +54,6 @@ export function useProfileRecord({ donor, onSelectRelatedDonor, onClose, onInter
   // PARITY-1 — tags, closeness, at a glance, highlights and the next action, one read.
   const [stepNonce,setStepNonce]=useState(0);
   const status=useDonorStatus(donor.id, figs, `${stepNonce}:${toldNonce}`);
-  // FLOWS-1: merged away while open, so the kept record is shown (the status poll stops itself)
-  useDonorGone(donor.id, g=>{if(g.gone==="merged"&&g.keptId&&g.keptId!==donor.id&&onSelectRelatedDonor)onSelectRelatedDonor(g.keptId);});
   const [logMeeting,setLogMeeting]=useState(null);
   // TRUST-2 — export and erase.
   const [eraseOpen,setEraseOpen]=useState(false);
