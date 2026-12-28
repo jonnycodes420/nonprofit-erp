@@ -140,6 +140,7 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
     const keys = lone.map(a => "sheet:" + a.rowId);
     const done = new Set((await query(`SELECT idempotency_key FROM gifts WHERE org_id=? AND idempotency_key = ANY(?::text[])`, [orgId, keys])).map(r => r.idempotency_key));
     const left = new Map(gs.map(x => [x.id, toCents(x.left_amount)]));
+    for (const r of u.refunds || []) if (r.refundOfGiftId && !r.alreadyHere) left.set(r.refundOfGiftId, (left.get(r.refundOfGiftId) || 0) + r.cents);   // FIX-112: and what this file already takes back
     const later = (a, b) => String(b.date || "").localeCompare(String(a.date || ""));
     const matched = [];
     for (const a of lone) {
@@ -177,20 +178,39 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
   return out;
 }
 
-// FIX-112: a refund on a gift the org already holds. What is already recorded against the gift (from its live connection,
-// or an earlier file) is not written again; what the file says beyond it is, on that gift.
+// FIX-112: refunds on a gift the org already holds. What is already recorded back on the gift (by its live connection, by
+// hand or by an earlier file) is used ONCE across all the file's refunds of it: first on the row that says the same amount
+// (the same day first), then on whatever is left. Only what the file says beyond it is written. So a refund on its own row
+// comes in whole beside an earlier one, and a running "Amount refunded" adds only what went back since. The gift is
+// refunded in full when all of it has gone back after the whole file.
 async function refundsOfHeld(query, orgId, u, heldBy) {
-  const mine = (u.refunds || []).filter(r => heldBy.has(r.refundOf));
-  if (!mine.length) return;
-  const ids = [...new Set(mine.map(r => heldBy.get(r.refundOf).id))];
-  const back = await require("../../shared/numbers/refunds").heldBack(query, orgId, ids);
-  for (const r of mine) {
+  const byGift = new Map();
+  for (const r of u.refunds || []) {
     const h = heldBy.get(r.refundOf);
+    if (!h) continue;
     if (h.stripe_payment_id) { r.alreadyHere = true; continue; }
-    const more = -r.cents - (back.get(h.id) || 0);
-    if (more <= 0) { r.alreadyHere = true; continue; }
-    r.rowId += `:${-r.cents}`;   // its own row: an earlier file may have written the first part under the same line
-    r.cents = -more; r.refundOfGiftId = h.id; r.full = (back.get(h.id) || 0) + more === toCents(h.amount);
+    if (!byGift.has(h.id)) byGift.set(h.id, { h, rows: [] });
+    byGift.get(h.id).rows.push(r);
+  }
+  if (!byGift.size) return;
+  const ids = [...byGift.keys()], RF = require("../../shared/numbers/refunds"), back = await RF.heldBack(query, orgId, ids), rows = await RF.rowsBack(query, orgId, ids);
+  for (const { h, rows: mine } of byGift.values()) {
+    const before = back.get(h.id) || 0, here = rows.filter(x => x.refund_of === h.id);
+    let left = before;
+    const add = new Map(mine.map(r => [r, -r.cents]));
+    for (const sameDay of [true, false]) for (const r of mine) {
+      const i = add.get(r) ? here.findIndex(x => x.cents === -r.cents && x.cents <= left && (!sameDay || x.date === day(r.date))) : -1;
+      if (i >= 0) { left -= here[i].cents; here.splice(i, 1); add.set(r, 0); }
+    }
+    let last = null, total = before;
+    for (const r of mine) {
+      const used = Math.min(left, add.get(r)), more = add.get(r) - used;
+      left -= used; r.full = false;
+      if (!more) { r.alreadyHere = true; continue; }
+      r.rowId += `:${-r.cents}:${before}`;   // its own row: an earlier file may have written another refund under the same line
+      r.cents = -more; r.refundOfGiftId = h.id; total += more; last = r;
+    }
+    if (last) last.full = total === toCents(h.amount);
   }
 }
 

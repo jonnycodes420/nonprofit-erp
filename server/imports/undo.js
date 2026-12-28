@@ -246,7 +246,9 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       await x("DELETE FROM fin_transactions WHERE org_id=$1 AND gift_id = ANY($2::text[])", [orgId, chunk]);
       await x("DELETE FROM interactions WHERE org_id=$1 AND gift_id = ANY($2::text[])", [orgId, chunk]);
       await x("UPDATE receipts SET gift_id=NULL WHERE org_id=$1 AND gift_id = ANY($2::text[]) AND voided_at IS NOT NULL", [orgId, chunk]);
-      await x("DELETE FROM gifts WHERE org_id=$1 AND id = ANY($2::text[])", [orgId, chunk]);
+      // FIX-112: a refund this file put on a gift that was already here goes, and that gift is refunded in full only if the rest of its refunds say so
+      const back = await x("DELETE FROM gifts WHERE org_id=$1 AND id = ANY($2::text[]) RETURNING refund_of", [orgId, chunk]);
+      await require("../../shared/numbers/refunds").unmarkInFull(x, orgId, [...new Set(back.map(r => r.refund_of).filter(Boolean))]);
       return refunds.count;
     });
     removed.gifts += chunk.length;

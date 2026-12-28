@@ -36,7 +36,7 @@ const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const back = n => dayOffset(-n, testNow(), "UTC");   // the org's own day: every org here keeps UTC
 const world = Object.fromEntries(Object.keys(PROVIDERS).map(k => [k, { list: [], deny: false }]));
 const seen = [];
-const TABLES = ["import_gift_ids", "mail_blocked", "ledger_post_batches", "user_sessions", "receipts", "gift_starts", "giving_page_versions", "tribute_notices", "giving_pages", "merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
+const TABLES = ["source_waiting", "import_gift_ids", "mail_blocked", "ledger_post_batches", "user_sessions", "receipts", "gift_starts", "giving_page_versions", "tribute_notices", "giving_pages", "merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
   "interactions", "connection_checks", "thank_you_drafts", "fin_transactions", "gifts", "giving_sources", "donors", "budgets", "accounts", "fin_funds", "users"];
 const orgs = [];
 async function wipe(org) {
@@ -134,6 +134,14 @@ async function everySource(key) {
   const after = (await o.gifts()).length;
   await api("POST", R + "/sync", o.tok, {}); await api("POST", R + "/sync", o.tok, {});
   n("§4 two more reads record nothing more", (await o.gifts()).length === after, { after, now: (await o.gifts()).length });
+
+  // FIX-113: a status nobody has seen is not money, whichever company says it. It is kept on the card's list, not counted.
+  S.list.push(o.pay("odd", "Gil", "Orton", 6600, back(2), { status: "on_hold_for_review" }));
+  await api("POST", R + "/sync", o.tok, {});
+  const odd = (await api("GET", `/connections/${src.id}/waiting`, o.tok)).body;
+  n("§4 a payment with a status Steward doesn't know is not a gift, and is listed", (await o.gifts()).length === after && (odd.open || []).length === 1 && odd.open[0].externalId === `${key}_odd` && /status/.test(odd.open[0].why), odd);
+  S.list.pop();
+  await q("DELETE FROM source_waiting WHERE org_id=$1", [o.org]);
 
   // §5
   const c5 = await o.card(key), sh = c5.shape || {};

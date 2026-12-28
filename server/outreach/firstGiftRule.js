@@ -23,19 +23,15 @@ async function outcomeFor(campaign, { donorOnlyCopy = null } = {}) {
   return "no_claim";
 }
 
-// Moves the never-givers out of an audience's reach into their own reason. aud: campaignAudience's
-// { recipients, leftOut, leftOutCount }.
-async function applyFirstGiftRule(aud, campaign, opts = {}) {
-  const outcome = await outcomeFor(campaign, opts);
-  aud.neverGiverOutcome = outcome;
-  if (outcome !== "left_out") return aud;
-  const out = aud.recipients.filter(neverGave);
-  if (!out.length) return aud;
-  const PG = await import("../../shared/pastGiving.js");
-  aud.recipients = aud.recipients.filter(d => !neverGave(d));
-  aud.leftOut = [...aud.leftOut, { reason: PG.LEFT_OUT_REASON, count: out.length, people: out }];
-  aud.leftOutCount += out.length;
-  return aud;
+// The decision for each person with this rule in it: a never-giver who would have got a letter that thanks them for
+// giving is left out of it for that. FIX-132: read BEFORE one person is picked for an address, so somebody who gave
+// still gets theirs when the partner at the same address, added first, never has.
+function withFirstGiftRule(decisionOf, outcome) {
+  if (outcome !== "left_out") return decisionOf;
+  return (id, d) => {
+    const dec = decisionOf(id);
+    return dec && (dec.send || dec.reason === "type_off") && neverGave(d) ? { ...dec, send: false, reason: "no_first_gift_version" } : dec;
+  };
 }
 
-module.exports = { outcomeFor, applyFirstGiftRule, segmentOf };
+module.exports = { outcomeFor, withFirstGiftRule, segmentOf };

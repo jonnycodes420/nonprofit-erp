@@ -108,5 +108,11 @@ async function heldBack(query, orgId, giftIds) {
   return new Map((await refundsByGift(query, orgId, giftIds)).map(r => [r.id, Math.max(live.get(r.id) || 0, Number(r.refunded_c) || 0)]));
 }
 
-module.exports = { heldBack, refundsByGift, refundsIn, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
+// FIX-112 · the refund rows on each of these gifts: [{ refund_of, cents (> 0), date }]
+const rowsBack = async (query, orgId, giftIds) => (giftIds.length ? await query("SELECT refund_of, ROUND(-amount * 100)::bigint AS cents, LEFT(date, 10) AS date FROM gifts WHERE org_id = ? AND refund_of = ANY(?::text[])", [orgId, giftIds]) : [])
+  .map(r => ({ ...r, cents: Number(r.cents) }));
+// FIX-112 · after an Undo took refund rows away: a gift with some of it left again is no longer refunded in full. `x` binds $n (a transaction's client).
+const unmarkInFull = async (x, orgId, giftIds) => { if (giftIds.length) await x(`UPDATE gifts SET refunded_in_full = FALSE WHERE org_id = $1 AND id = ANY($2::text[]) AND refunded_in_full AND ${NET_AMOUNT("gifts")} > 0`, [orgId, giftIds]); };
+
+module.exports = { heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, REFUNDED_CENTS_PG, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };

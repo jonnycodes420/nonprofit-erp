@@ -118,10 +118,15 @@ async function build() {
   await person(NEW, "a28_n1", "Wren Hollis", [[4000, addDays(today, -90), false], [6000, addDays(today, -60), false], [5000, addDays(today, -30), true]]);
   await q("UPDATE donors SET created_at = NOW() WHERE org_id=$1", [NEW]);   // the start is the first person's day (stewardStart.js)
   for (const i of [0, 1]) await q(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body) VALUES ($1,$2,'a28_n1',$3,'Thank you, Wren.')`, [`td_a28_n${i}`, NEW, `g_a28_n1_${i}`]);   // an older gift waits while its draft is open
-  // 30,000 people, 60,000 gifts, set-based: a few thousand over $1,000.
+  // 30,000 people, 60,000 gifts, set-based: a few thousand over $1,000. The first 2,000 go in and are counted (ANALYZE) before
+  // the rest: the look for kept marks that runs on every new person keeps the plan it is first given, and on a table counted
+  // as nearly empty that plan reads every row, 30,000 times over (FIX-113's CI, 28 Dec: the setup alone took most of 300s).
   await makeOrg(BIG, "Willow Run");
-  await q(`INSERT INTO donors (id,org_id,name,email,kind,stage,person_types,total_giving,gift_count,last_gift_date,created_at,created_by,created_by_name)
-           SELECT 'a28_b'||i, $1, 'Run Friend '||i, 'a28_b'||i||'@fixture.test', 'person', 'active', '["donor"]'::jsonb, 45 + (i % 300) * 5, 2, $2, NOW() - INTERVAL '4 years', ${STAMP} FROM generate_series(1,30000) i`, [BIG, month(12)]);
+  for (const [first, last] of [[1, 2000], [2001, 30000]]) {
+    await q(`INSERT INTO donors (id,org_id,name,email,kind,stage,person_types,total_giving,gift_count,last_gift_date,created_at,created_by,created_by_name)
+           SELECT 'a28_b'||i, $1, 'Run Friend '||i, 'a28_b'||i||'@fixture.test', 'person', 'active', '["donor"]'::jsonb, 45 + (i % 300) * 5, 2, $2, NOW() - INTERVAL '4 years', ${STAMP} FROM generate_series($3::int,$4::int) i`, [BIG, month(12), first, last]);
+    await q("ANALYZE donors");
+  }
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,acknowledgement_sent,thanked_at,created_by,created_by_name)
            SELECT 'g_a28_b'||i||'_'||k, $1, 'a28_b'||i, CASE k WHEN 0 THEN 20 + (i % 300) * 5 ELSE 25 END, CASE k WHEN 0 THEN $2 ELSE '2025-03-03' END, 'One-time', i % 50 <> 0, CASE WHEN i % 50 <> 0 THEN NOW() END, ${STAMP}
              FROM generate_series(1,30000) i, generate_series(0,1) k`, [BIG, month(12)]);

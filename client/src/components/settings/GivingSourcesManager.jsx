@@ -395,8 +395,10 @@ export function GivingSourcesManager({isReadOnly,isAdmin,compact,autoConnect,onC
                     {first&&<div data-testid="gs-first-read" style={{fontSize:12.5,color:T.ink,lineHeight:1.5,marginBottom:8}}>
                       {first.importing?`Steward is bringing in what ${s.displayName} holds. It carries on by itself.`
                         :`${s.displayName} has payments Steward has not brought in. See what they are, then press Import.`}</div>}
+                    {/* FIX-113: payments a look back found. The same preview, of those only. */}
+                    {s.found&&!first&&<div data-testid="gs-found" style={{fontSize:12.5,color:T.ink,lineHeight:1.5,marginBottom:8}}>{s.found.sentence}</div>}
                     <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-                      {first&&!first.importing&&<button data-testid="gs-see-first" title={isReadOnly||!isAdmin?"An administrator brings these in.":undefined} disabled={isReadOnly||!isAdmin} onClick={()=>{setSaid("");setPreview(s);}}
+                      {((first&&!first.importing)||(s.found&&!first))&&<button data-testid="gs-see-first" title={isReadOnly||!isAdmin?"An administrator brings these in.":undefined} disabled={isReadOnly||!isAdmin} onClick={()=>{setSaid("");setPreview(s);}}
                         style={{...greenBtn,opacity:(isReadOnly||!isAdmin)?0.5:1}}>See what will come in</button>}
                       {!(first&&!first.importing)&&<button data-testid="gs-check-now" disabled={busy===s.id||isReadOnly||!isAdmin} onClick={()=>checkNow(s.id)}
                         style={{...greenBtn,cursor:busy===s.id?"wait":"pointer",opacity:(isReadOnly||!isAdmin)?0.5:1}}>

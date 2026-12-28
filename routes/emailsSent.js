@@ -43,15 +43,18 @@ const sender = async orgId => parseFrom((await orgSendingIdentity(orgId).catch((
 const bodyFrom = text => (String(text || "").includes("<") ? String(text || "")
   : `<p>${String(text || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n\n+/g, "</p><p>").replace(/\n/g, "<br>")}</p>`);
 
+// FIX-132: with what a greeting reads (the salutation, the spouse, an organization's contact), as the send had it.
 async function personDonor(orgId, donorId) {
   const [d] = await query(
-    `SELECT id, name, email, total_giving, gift_count, last_gift_amount, last_gift_date, custom_fields
+    `SELECT id, org_id, name, email, total_giving, gift_count, last_gift_amount, last_gift_date, custom_fields, salutation, spouse_name, contact_name, kind, household_id
        FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [donorId, orgId]);
   return d || null;
 }
 
 // ── ONE CAMPAIGN, FILLED FOR ONE PERSON ─────────────────────────────────────
-async function campaignFor(orgId, c, donor) {
+// FIX-132: `row` is their campaign_recipients row, which keeps who the email greeted.
+async function campaignFor(orgId, c, person, row = null) {
+  const donor = await require("../server/outreach/whoIsGreeted").greetedThen(orgId, person, row);
   if (emailCompose.hasBlocks(c)) {
     const rctx = await emailCompose.orgRenderContext(orgId);
     const fields = await emailCompose.personFields(rctx, donor, { campaignName: c.name || "" });
@@ -77,7 +80,9 @@ async function suppressedSet(orgId) {
   const rows = await query("SELECT LOWER(email) AS e FROM email_suppressions WHERE org_id=?", [orgId]);
   return new Set(rows.map(r => r.e));
 }
-const statusOf = r => (r.sent_at ? "delivered" : r.failure_reason && !/^suppressed:/i.test(r.failure_reason) ? "bounced" : "not sent");
+// FIX-132: held, or nobody knows whether it went, is not a bounce.
+const OPA = require("../server/outreach/onePerAddress");
+const statusOf = r => (r.sent_at ? "delivered" : /^(suppressed|not rendered):/i.test(r.failure_reason || "") || OPA.mayHaveGone(r.failure_reason) || OPA.isHeld(r.failure_reason) ? "not sent" : "bounced");
 const countsOf = recips => ({
   sent: recips.length,
   delivered: recips.filter(r => r.status === "delivered").length,
@@ -88,13 +93,14 @@ const countsOf = recips => ({
 async function campaignRecipients(orgId, campaignId) {
   const sup = await suppressedSet(orgId);
   const rows = await query(
-    `SELECT cr.donor_id, cr.email, cr.sent_at, cr.failure_reason, d.name
+    `SELECT cr.donor_id, cr.email, cr.sent_at, cr.failure_reason, cr.greeted_donor_id, cr.greeted_spouse, d.name
        FROM campaign_recipients cr
        LEFT JOIN donors d ON d.id = cr.donor_id AND d.org_id = cr.org_id AND d.deleted_at IS NULL
       WHERE cr.org_id=? AND cr.campaign_id=?
       ORDER BY d.name NULLS LAST, cr.email`, [orgId, campaignId]);
   return rows.map(r => ({
     donorId: r.name ? r.donor_id : null, name: r.name || r.email, email: r.email, sentAt: r.sent_at,
+    greeted: { greeted_donor_id: r.greeted_donor_id, greeted_spouse: r.greeted_spouse },
     status: statusOf(r), reason: r.failure_reason || null, unsubscribed: sup.has(String(r.email || "").toLowerCase()),
   }));
 }
@@ -109,7 +115,7 @@ app.get("/campaigns/:id/as-sent", requireAuth, wrap(async (req, res) => {
   let example = null;
   if (first) {
     const d = await personDonor(orgId, first.donorId);
-    if (d) example = { donorId: d.id, name: d.name, ...(await campaignFor(orgId, c, d)), note: REBUILT };
+    if (d) example = { donorId: d.id, name: d.name, ...(await campaignFor(orgId, c, d, first.greeted)), note: REBUILT };
   }
   res.json({
     kind: "campaign", id: c.id, name: c.name, subject: c.subject || "", body: c.body || "",
@@ -184,7 +190,7 @@ app.get("/donors/:id/emails-received", requireAuth, wrap(async (req, res) => {
   if (!d) return res.status(404).json({ error: "Donor not found" });
   const id = d.id;
   const [camps, seqs, drafts, thanks, tool] = await Promise.all([
-    query(`SELECT c.id, c.name, c.subject, cr.sent_at FROM campaign_recipients cr
+    query(`SELECT c.id, c.name, c.subject, cr.sent_at, cr.greeted_donor_id, cr.greeted_spouse FROM campaign_recipients cr
              JOIN campaigns c ON c.id = cr.campaign_id AND c.org_id = cr.org_id
             WHERE cr.org_id=? AND cr.donor_id=? AND cr.sent_at IS NOT NULL`, [orgId, id]),
     query(`SELECT ss.sequence_id, ss.step_order, ss.subject, ss.sent_at, s.name FROM sequence_sends ss
@@ -204,7 +210,7 @@ app.get("/donors/:id/emails-received", requireAuth, wrap(async (req, res) => {
   // The subject as this person read it, filled the way the send filled it.
   const campSubject = async r => {
     const [c] = await query("SELECT * FROM campaigns WHERE id=? AND org_id=?", [r.id, orgId]);
-    return c ? (await campaignFor(orgId, c, d)).subject : r.subject || "";
+    return c ? (await campaignFor(orgId, c, d, r)).subject : r.subject || "";
   };
   const seqSubject = async r => {
     const [step] = await query("SELECT * FROM sequence_steps WHERE sequence_id=? AND step_order=? ORDER BY id LIMIT 1", [r.sequence_id, r.step_order]);
@@ -235,9 +241,9 @@ app.get("/donors/:id/emails-received/:kind/:ref", requireAuth, wrap(async (req, 
 
   if (kind === "campaign") {
     const [c] = await query("SELECT * FROM campaigns WHERE id=? AND org_id=?", [ref, orgId]);
-    const [cr] = c ? await query("SELECT sent_at, failure_reason FROM campaign_recipients WHERE org_id=? AND campaign_id=? AND donor_id=? ORDER BY sent_at DESC NULLS LAST LIMIT 1", [orgId, c.id, d.id]) : [];
+    const [cr] = c ? await query("SELECT sent_at, failure_reason, greeted_donor_id, greeted_spouse FROM campaign_recipients WHERE org_id=? AND campaign_id=? AND donor_id=? ORDER BY sent_at DESC NULLS LAST LIMIT 1", [orgId, c.id, d.id]) : [];
     if (!c || !cr) return res.status(404).json({ error: "Email not found" });
-    const filled = await campaignFor(orgId, c, d);
+    const filled = await campaignFor(orgId, c, d, cr);
     return res.json(shape({ kind, id: c.id, name: c.name, subject: c.subject || "", body: c.body || "", from, sentAt: cr.sent_at,
       example: { donorId: d.id, name: d.name, ...filled, note: REBUILT } }, one(cr.sent_at, statusOf(cr), cr.failure_reason)));
   }

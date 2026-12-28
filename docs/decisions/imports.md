@@ -753,7 +753,8 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **A gift that isn't coming in takes its refund with it** (`refundsWithTheirGift` in `knownGifts.js`), wherever it is held back.
 - **A gift ID from a known report carries whose it is** (`stripe:ch_…`, `benevity:…`, `grant:<sponsor>:…`), written the way
   the live connection writes it, so a file and a connection are one gift whichever is first. `knownGifts.js` also knows a
-  payment by its second key (Same gift) and by the PaymentIntent of Steward's own pages. A refund is held against what is
-  already recorded back: only the difference is written, and it waits when its gift waits.
+  payment by its second key (Same gift) and by the PaymentIntent of Steward's own pages. What is
+  already recorded back on a gift is used once across all the file's refunds of it (the same amount first), only the rest is
+  written, the gift is marked refunded in full on the total, and a refund waits when its gift waits.
 - **Fees are said, never kept.** Imports have no place for them, and the gift is the whole amount.
 - **A bank statement is refused in one sentence** (`BANK_STATEMENT`), whatever its columns are called by the person.

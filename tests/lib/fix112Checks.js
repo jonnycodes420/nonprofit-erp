@@ -147,6 +147,25 @@ async function fix112({ ok, api, q, freshOrg, importJob, surfaces, snapshot, sna
     const tg = await (await org("totalfund")).see(grants + "1,2026-08-01,50,Total Giving Fund,F1,Ann Lee\n2,2026-08-02,50,Total Giving Fund,F1,Bo Reed\nTotal,,100,,,\n");
     say("...and so does a sponsor", (tg.gifts || []).map(g => `${g.who} ${g.cents}`).join() === "Total Giving Fund 5000,Total Giving Fund 5000" && tg.counts.giftCents === 10000, { g: tg.gifts, a: tg.aside });
 
+    // Refunds on rows of their own, on a gift already here: each is its own amount, and what is here is used once.
+    const H = "Gift ID,Name,Email,Amount,Date,Type\nG-1,Ann Lee,ann@example.test,100,2026-08-01,Gift\n", back = (n, amt, d) => `G-${n},Ann Lee,ann@example.test,-${amt},2026-08-${d},Refund\n`;
+    const money = async o => (await giftsOf(o.id)).map(g => g.cents).sort((a, b) => b - a).join() + ((await giftsOf(o.id)).some(g => g.cents > 0 && g.full) ? " full" : "");
+    const later = await org("later"); await later.put(H + back(2, 40, 10));
+    const l2 = await later.put(H + back(3, 60, 20) + back(2, 40, 10));
+    say("a second refund on a gift already here comes in whole, and the gift is refunded in full", (await money(later)) === "10000,-4000,-6000 full", await money(later));
+    await later.put(H + back(3, 60, 20) + back(2, 40, 10) + "\n");
+    say("...the same rows a third time add nothing", (await money(later)) === "10000,-4000,-6000 full", await money(later));
+    await api("POST", `/imports/${l2.id}/reverse`, later.tok, {});
+    say("...and Undo of the second file takes the mark off", (await money(later)) === "10000,-4000", await money(later));
+    const both = await org("both"); await both.put(H); await both.put(H + back(2, 40, 10) + back(3, 60, 20));
+    say("two refunds in one file on a gift already here mark it refunded in full", (await money(both)) === "10000,-4000,-6000 full", await money(both));
+    const same = await org("same"); await same.put(H + back(2, 30, 10)); await same.put(H + back(2, 30, 10) + back(3, 30, 20)); await same.put(H + back(3, 30, 20) + back(2, 30, 10) + back(4, 30, 25));
+    say("two equal refunds with one already here add one, then the third adds one", (await money(same)) === "10000,-3000,-3000,-3000", await money(same));
+    const hand = await org("hand"); await hand.put(H); const [hg] = await giftsOf(hand.id);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,created_by,created_by_name) SELECT 'g_f112_hand',org_id,donor_id,-40,'2026-08-11','refund',id,'system:test','test' FROM gifts WHERE id=$1`, [hg.id]);
+    await hand.put(H + back(3, 60, 20) + back(2, 40, 10));
+    say("a refund typed by hand is not added again from the file, and the new one is", (await money(hand)) === "10000,-4000,-6000 full", await money(hand));
+
     const spon = await org("sponsor"), sf = "Grant ID,Grant Date,Grant Amount,Fund Name,Recommended By\nGR-1,2026-08-04,1500,Lark,Ann Lee\n";
     await spon.put(sf, { grantSponsor: "Exp Gift Fund" }); await spon.put(sf + "GR-3,2026-10-04,20,Lark,Ann Lee\n", { grantSponsor: "Exp Gift Fund, Inc." });
     say("the same grant under the sponsor's name typed another way is already here", (await spon.gifts()) === "Exp Gift Fund 150000 | Exp Gift Fund 2000" && (await peopleOf(spon.id)).join() === "Ann Lee,Exp Gift Fund", [await spon.gifts(), await peopleOf(spon.id)]);

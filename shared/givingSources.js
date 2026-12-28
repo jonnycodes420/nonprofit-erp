@@ -234,6 +234,7 @@ export function normalizeRow(raw, { provider = "" } = {}) {
       status, memo: String(r.memo || "").trim().slice(0, 500),
       // CONNECT-5: how much of this payment the provider has given back, when it says so (whole cents, never over the payment).
       refundedCents: Number.isInteger(r.refundedCents) && r.refundedCents > 0 ? Math.min(r.refundedCents, amountCents) : null,
+      locationId: r.locationId ? String(r.locationId).slice(0, 80) : null,   // FIX-113: Square's alone
       provider: provider || null,
     },
   };
