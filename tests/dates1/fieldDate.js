@@ -194,14 +194,18 @@ module.exports = async function fieldDate({ ok, q, api, sleep, makeOrg, section,
     // The undo is held half way, after it stopped the reminders and before its people reach the trash, and a sweep runs:
     // PR 973's CI met this by chance (run 52312590602). The row of somebody it changed is locked, so putting their date back waits.
     const hold = await lock(`SELECT 1 FROM donors WHERE org_id=$1 AND id='fd_here' FOR NO KEY UPDATE`, [ORG]);
+    // Counted by the four people the file made and by new plans, not by which sweep made them: the server's own sweep can get there
+    // before this one (PR 980's CI, run 52365133479: 5 before, 0 left for this one to start).
+    const first = new Set((await live(j)).map(p => p.id));
     const undoing = api("POST", `/imports/${id}/reverse`, tok, {});
     const held = await waited(hold);
-    const before = (await live(j)).length;
+    const made = async () => (await live(j)).filter(p => p.donor_id !== "fd_here");
+    let left = 4; for (let i = 0; i < 80 && (left = (await made()).filter(p => first.has(p.id)).length); i++) await sleep(100);   // the undo has stopped the file's own
     const sw = (await sweep(tok)).body;
-    const again = (await live(j)).length;
+    const again = (await made()).filter(p => !first.has(p.id)).length;
     await hold.end();
     const un = await undoing;
-    ok("§6 (9) the undo was held half way, and a sweep started 4 of them again", held && sw.fired === 4 && again === before + 4, JSON.stringify({ held, before, again, sw }));
+    ok("§6 (9) the undo was held half way, and a sweep started 4 of them again", held && first.size === 5 && left === 0 && again === 4, JSON.stringify({ held, first: first.size, left, again, sw }));
     for (let i = 0; i < 40 && (n = (await live(j)).length); i++) await sleep(250);
     const kept = await q(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND created_import_id=$2 AND deleted_at IS NULL`, [ORG, id]);
     ok("§6 (9) undone, those 5 stop, and a reminder doesn't keep a person the file made", un.status === 200 && n === 0 && kept[0].n === 0 && await threads("fd_here") === 0, JSON.stringify({ n, kept, un: un.body }).slice(0, 400));
