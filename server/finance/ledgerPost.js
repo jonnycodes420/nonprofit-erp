@@ -28,6 +28,7 @@ const { newId } = require("../shared/newId");
 const DF = require("../../shared/numbers/defaultFund");
 const { formatCentsPlain: usd } = require("../money/cents");
 const PS = require("./postingState");
+const SAVE = require("../money/giftSave");   // FIX-97
 
 const routers = { r1: express.Router() };
 
@@ -52,6 +53,48 @@ async function postGiftRows(q, list) {
   return wrote;
 }
 async function postGiftRow(q, r) { return (await postGiftRows(q, [r])).size > 0; }
+
+// FIX-97 · A GIFT AND ITS LEDGER LINE ARE ONE STATEMENT. The same row as postGiftRows writes, as a piece of the gift's own
+// INSERT (like signals.statement), so a server that stops can't leave a gift the books never heard of. It looks up the
+// posting setting, account 4010, the default fund and the person's name itself: a read before the save would make every
+// gift of that amount wait at the gate (giftGate.js) for it.
+//   `from`  the CTE the gift's insert is, RETURNING id: no gift saved, no line
+//   `n`     the last placeholder the statement already uses
+//   `hold`  leave the line out and say only whether it is owed
+// `sql` goes after the gift's CTE. `booked` and `owed` are what to select: the line went in; or it is owed and didn't
+// (no chart yet, no fund, held), which postOwed below writes straight after. An organization that turned posting off owes none.
+function statement(r, { from, n, hold = false }) {
+  let k = n;
+  const params = [], P = v => { params.push(v); return `$${++k}`; };
+  const org = P(r.orgId);
+  const posts = `EXISTS (SELECT 1 FROM ${from}) AND ${SAVE.POSTS_SQL(org)}`;
+  if (hold) return { sql: "", params, booked: "FALSE", owed: `(${posts})` };
+  const date = P(r.date), said = P(r.description || null), amount = P(r.amount), fund = P(r.fundId || null), person = P(r.donorId);
+  const sql = `,
+     booked AS (INSERT INTO fin_transactions (id,org_id,date,description,vendor_donor,amount,type,account_id,fund_id,donor_id,source,gift_id,created_by,created_by_name)
+       SELECT ${P(newId("ft"))}, ${org}, ${date}, COALESCE(${said}::text, 'Gift from ' || COALESCE(NULLIF(d.name, ''), 'Donor')), COALESCE(d.name, ''), ${amount}::numeric, 'income',
+              a.id, f.id, ${person}, ${P(r.source || "gift")}, ${from}.id, ${P(r.actorId)}, ${P(r.actorName)}
+         FROM ${from}
+         JOIN LATERAL (SELECT ${SAVE.GIFT_ACCOUNT_SQL(org)} AS id) a ON a.id IS NOT NULL
+         JOIN LATERAL (SELECT COALESCE(${fund}::text, ${DF.DEFAULT_FUND_SQL(org)}) AS id) f ON f.id IS NOT NULL
+         CROSS JOIN LATERAL (SELECT ${SAVE.PERSON_NAME_SQL(person)} AS name) d
+        WHERE ${posts}
+       ON CONFLICT (gift_id) WHERE gift_id IS NOT NULL DO NOTHING RETURNING id)`;
+  return { sql, params, booked: "EXISTS (SELECT 1 FROM booked)", owed: `(${posts} AND NOT EXISTS (SELECT 1 FROM booked))` };
+}
+
+// The line a saved gift still owes, written straight after it: the chart is made if there is none. Never throws, the gift is
+// saved: a line that still can't be written waits under Waiting to post. True when it is on the books.
+async function postOwed(q, r, ensureOrgLedger) {
+  try {
+    return await SAVE.apart(q, async () => {
+      const ledger = await ensureOrgLedger(r.orgId, { heal: true });
+      const [d] = await q(`SELECT ${SAVE.PERSON_NAME_SQL("?")} AS name`, [r.donorId]);
+      await postGiftRow(q, { ...r, fundId: r.fundId || ledger.genFundId, accountId: ledger.contribAcctId, donorName: (d && d.name) || "" });
+      return true;
+    });
+  } catch (e) { console.error("[gift] ledger stamp:", e.message); return false; }
+}
 
 const { GROUP_KEY, groupLabel, fyFromOf, waitingGifts, groupsFor, goneToTrash } = require("../../shared/numbers/waitingToPost");
 
@@ -179,4 +222,4 @@ function mount(ctx) {
   }));
 }
 
-module.exports = { routers, mount, postGiftRow, postGiftRows };
+module.exports = { routers, mount, postGiftRow, postGiftRows, statement, postOwed };

@@ -7,11 +7,10 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
-const { sql } = require("../../db/sql");   // REDTEAM-2: SQL text only from the code
 
 function mount(ctx) {
 const {
-  ensureOrgLedger, orgToday, orgTz, query, recalcDonorSummary, recalcPledgePayment, run, runTx,
+  putGiftBack, orgToday, orgTz, query, recalcDonorSummary, recalcPledgePayment, run, runTx,
   SYS_STRIPE, withAdvisoryLock, withTransaction,
 } = ctx;
 // charge.dispute.created, .updated, .closed and .funds_reinstated.
@@ -141,22 +140,10 @@ async function disputeEvents(event, res) {
               await withAdvisoryLock(`gift:${snap.id}`, async () => {
                 if ((await query("SELECT id FROM gifts WHERE id=$1", [snap.id])).length) return; // already restored
                 snap.dispute_status = "won";
-                // Re-insert the gift verbatim (every column the reversal froze).
-                // REDTEAM-2: each column a quoted name, each value bound (server/db/sql.js).
-                const cols = Object.keys(snap).filter(k => snap[k] !== undefined);
-                await run(sql`INSERT INTO gifts (${sql.join(cols.map(k => sql.ident(k)))}) VALUES (${sql.join(cols.map(k => sql`${snap[k]}`))}) ON CONFLICT (id) DO NOTHING`);
+                // Re-insert the gift verbatim (every column the reversal froze), and its ledger line with it (FIX-97).
+                await putGiftBack(orgId, snap, SYS_STRIPE);
                 // QBO-2: the money came back, so it is not a refund any more.
                 await require("../../donors/refundFacts").disputeReversed(orgId, snap.id);
-                // Re-stamp the ledger through the ONE ledger helper (same as the
-                // online-gift path); idempotent on gift_id.
-                try {
-                  const ledgerG = await ensureOrgLedger(orgId, { heal: true });
-                  const [dn] = await query("SELECT name FROM donors WHERE id=$1", [snap.donor_id]);
-                  await run(
-                    "INSERT INTO fin_transactions (id,org_id,date,description,vendor_donor,amount,type,account_id,fund_id,donor_id,source,gift_id,created_by,created_by_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (gift_id) WHERE gift_id IS NOT NULL DO NOTHING",
-                    [newId("ft"), orgId, snap.date, `Gift from ${dn?.name || "Donor"}`, dn?.name || "",
-                     snap.amount, "income", ledgerG.contribAcctId, snap.fund_id || ledgerG.genFundId, snap.donor_id, "online", snap.id, SYS_STRIPE.id, SYS_STRIPE.name]);
-                } catch (e) { console.error("[stripe] reinstate ledger stamp failed:", e.message); }
                 // Un-void + re-link the receipt that was voided on the loss.
                 if (rev.receipt_id) await run("UPDATE receipts SET voided_at=NULL, void_reason=NULL, gift_id=$1 WHERE id=$2 AND org_id=$3", [snap.id, rev.receipt_id, orgId]).catch(() => {});
                 // Reopen the pledge link if this gift fulfilled one.
