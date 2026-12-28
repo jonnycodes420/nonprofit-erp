@@ -43,8 +43,9 @@
 // orgs and keys. On SIGTERM a worker stops claiming and hands back what it
 // still holds (stop()).
 const os = require("os");
-const { query, run, uuid, isPoolFull } = require("../../db");
+const { query, run, uuid, isPoolFull, POOL_MAX } = require("../../db");
 const HOLD = require("../perf/holders");   // SCALE-4: each job's connections are put down to it (the Capacity card)
+const RULE = require("./connectionRule");   // FIX-149: one connection kept, one more asked for, never a third
 
 const MAX_ATTEMPTS = 5;
 // FIX-80 · WHO GOES FIRST. Lower runs first. A person's work (a gift typed, a click) is PERSON; what
@@ -53,7 +54,11 @@ const MAX_ATTEMPTS = 5;
 // its org (Home's five is gone until it lands). Periodic jobs keep DEFAULT.
 const PRIORITY = Object.freeze({ NOW: 0, INSIGHTS: 1, UNDO: 2, PERSON: 3, DEFAULT: 5, BULK: 7 });
 const ORG_CAP = () => Math.max(1, Number(process.env.JOB_ORG_CAP) || 2);
-const CONCURRENCY = () => Math.max(1, Number(process.env.WORKER_CONCURRENCY) || 4);
+// FIX-149 · ONE JOB FEWER THAN THE CONNECTIONS, whatever WORKER_CONCURRENCY says. A job may keep one connection and ask
+// for one more (connectionRule.js), so with a job for every connection each could keep one and wait for good: 6 jobs on
+// 5 connections froze on full rescorings alone.
+const ASKED = () => Math.max(1, Number(process.env.WORKER_CONCURRENCY) || 4);
+const CONCURRENCY = () => Math.max(1, Math.min(ASKED(), POOL_MAX - 1));
 const POLL_MS = () => Math.max(50, Number(process.env.JOB_POLL_MS) || 1000);
 // SCALE-5: an empty queue is asked less and less often, up to this (twice
 // JOB_POLL_MS: 2 s in prod), so a
@@ -371,7 +376,7 @@ async function runOne(job) {
     // the hung call is abandoned (its late finish matches no lease).
     const ms = timeoutOf(job.name);
     await Promise.race([
-      HOLD.as(`job ${job.name}`, () => fn(payload || {}, job)),
+      HOLD.as(`job ${job.name}`, () => RULE.asJob(job.name, () => fn(payload || {}, job))),
       new Promise((_, no) => { timer = setTimeout(() => no(new Error(`ran longer than its ${Math.round(ms / 60000) || 1} minute lease`)), ms); if (timer.unref) timer.unref(); }),
     ]);
     await finish(job, null);
@@ -497,7 +502,8 @@ let buildSha = null;
 
 // POOL-1: the heartbeat carries this process's connection budget (the
 // numbers only), so `npm run status` can add up the deploy's worst case.
-const poolBudget = () => { const { POOL_MAX, SET_POOL_MAX } = require("../../db"); return { max: POOL_MAX, setMax: SET_POOL_MAX, listen: wake ? 1 : 0 }; };   // SCALE-5: the wake listener's own connection
+// SCALE-5: `listen` is the wake listener's own connection. FIX-149: `jobs` is how many jobs it really runs at once.
+const poolBudget = () => ({ max: POOL_MAX, setMax: require("../../db").SET_POOL_MAX, listen: wake ? 1 : 0, jobs: CONCURRENCY() });
 // DEPLOY-1 · THE WORKER SAYS IT IS THERE. One row per process that runs jobs,
 // written every 30 s: its role, its build and the job types it can run. The
 // web's /health reads the newest (the worker has no public address), and
@@ -555,7 +561,7 @@ function startNow({ scheduler = true, build = null } = {}) {
   lanesDone = Promise.all(Array.from({ length: CONCURRENCY() }, () => lane()));
   // JOBS-1: the outbox's sweep relays any event its door could not.
   require("../shared/outbox").startSweep();
-  console.log(`[jobs] ${role() === "both" ? "this process runs the web and the jobs" : "worker"}: ${CONCURRENCY()} lanes, ${ORG_CAP()} per org`);
+  console.log(`[jobs] ${role() === "both" ? "this process runs the web and the jobs" : "worker"}: ${CONCURRENCY()} lanes, ${ORG_CAP()} per org${ASKED() > CONCURRENCY() ? ` (WORKER_CONCURRENCY asks for ${ASKED()}; ${POOL_MAX} connections allow ${CONCURRENCY()}, so one stays free)` : ""}`);
 }
 
 // DEPLOY-1 · SIGTERM. Claim nothing more; let what is running finish for up to
