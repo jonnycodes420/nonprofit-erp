@@ -8,6 +8,9 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 
+const { gate, SOURCE_WAIT_MS } = require("../connections/giftGate");   // FIX-139
+const { askAgain } = require("../connections/sameGiftFile");
+
 function mount(ctx) {
 const {
   IT, JQ, RECENT_WORK_ACTOR, importGiftExtras, kickRecentWork, orgToday, orgTz, query,
@@ -101,9 +104,9 @@ async function runRecentWork(orgId, runId, job) {
     if (!st || st.status === "cancelled") { job.cancelled = true; break; }
     await importsIdle(orgId);
     if (!firstBatch && BATCH_PAUSE_MS()) await new Promise(r => setTimeout(r, BATCH_PAUSE_MS()));   // POLISH-6
-    const rows = await query(`SELECT id, gift FROM import_recent_work WHERE import_id=? AND org_id=? ORDER BY seq LIMIT ${RECENT_BATCH}`, [runId, orgId]);
+    const rows = await query(`SELECT id, gift, created_at::text AS since FROM import_recent_work WHERE import_id=? AND org_id=? ORDER BY seq LIMIT ${RECENT_BATCH}`, [runId, orgId]);
     if (!rows.length) break;
-    const list = rows.map(r => ({ ...(typeof r.gift === "string" ? JSON.parse(r.gift) : r.gift), _workId: r.id }));
+    const list = rows.map(r => ({ ...(typeof r.gift === "string" ? JSON.parse(r.gift) : r.gift), _workId: r.id, _since: r.since }));
     await withAdvisoryLock(`import:${orgId}`, async () => {
     // The totals of the people these land on are brought up to date FIRST,
     // so recordGift's "is this their first gift" reads the file's older gifts.
@@ -112,7 +115,12 @@ async function runRecentWork(orgId, runId, job) {
       if (job.cancelled) return;
       try {
         const isNew = IT.treatAsNew(thanks, g.amount);
-        const w = await recordGift({
+        // FIX-139: asked again and written in one turn at the gate. The import's lock is held already: import, then gate.
+        const w = await gate(orgId, g.amount * 100, async () => {
+        const asked = await askAgain({ query, run }, { orgId, importId: runId, gift: g, since: g._since, day: today, who: { id: jr.created_by, name: jr.created_by_name } });
+        if (asked) return { asked };
+        await require("../shared/raceHold").at(`gift-gap:recent:${orgId}`);
+        return recordGift({
           orgId, donorId: g.donorId, amount: g.amount, date: g.date, type: g.type, campaign: g.campaign,
           campaignId: g.campaignId, eventId: g.eventId || null, notes: g.notes, fundId: g.fundId, paymentMethod: g.paymentMethod,
           externalId: g.externalId || null, conflict: g.externalId ? "external" : undefined,
@@ -122,7 +130,9 @@ async function runRecentWork(orgId, runId, job) {
           door: "csv_import", afterChange: false,   // the step runs once for the whole run below
           ...recentGiftHints(gctx, g.donorId),
         });
-        if (!w.duplicate) {
+        }, { waitMs: SOURCE_WAIT_MS });
+        if (w.asked) errors.push({ rows: `recent gift ${g.date}`, error: `${w.asked} Steward asks before adding it.` });
+        else if (!w.duplicate) {
           // JOBS-1: the draft is the gift's event's handler; GET /imports/:id/progress counts the drafts that exist.
           if (g.customFields && Object.keys(g.customFields).length)
             await run("UPDATE gifts SET custom_fields=? WHERE id=? AND org_id=?", [JSON.stringify(g.customFields), w.gift.id, orgId]);

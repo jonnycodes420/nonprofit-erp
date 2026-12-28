@@ -17,11 +17,13 @@
 // Two gifts from one key with different references are two gifts, and are never asked about against each other. A gift that
 // carries no reference can't say so, and is.
 // One organization's gifts from tools go in one at a time: ten copies at once are one gift or one question. They wait in
-// this process, without a connection (server/shared/inLine.js).
+// this process, without a connection (server/shared/inLine.js). FIX-139: and it asks and writes in one turn at the gate every
+// other door uses (giftGate.js). Not free in time is `refused`: the tool sends it again.
 "use strict";
 const { findSameGifts, sameGiftSentence } = require("./sameGift");
 const { withAdvisoryLock } = require("../../db");
 const { inLine } = require("../shared/inLine");
+const { gate, enter } = require("./giftGate");
 const { newId } = require("../shared/newId");
 const { LIVE } = require("../../shared/numbers/money");
 const { storedCents } = require("../money/cents");
@@ -114,9 +116,12 @@ async function take(sent) {
 }
 async function takeOne({ orgId, key, person, g }) {
   const who = actorOf(key), ids = idsOf(key.id, g), hasRef = !!(g.paymentId || g.idempotencyKey);
+  let leave = null;
+  try {
   try {
     const had = await before(orgId, key.id, g);
     if (had) return had;
+    leave = await enter(orgId, g.cents, { must: true });
     const row = { donorId: person.id, donorEmail: person.email, donorName: person.name, amountCents: g.cents, occurredAt: g.date };
     const gift = (await findSameGifts(ctx.query, orgId, [row], hasRef
       ? { keyPrefix: prefixOf(key.id), ours: h => h.created_by === who.id && !!h.idempotency_key } : {})).get(0);
@@ -134,8 +139,10 @@ async function takeOne({ orgId, key, person, g }) {
     console.error(`[api] same-gift check, org=${orgId}:`, e.message);
     return refused;
   }
+  await require("../shared/raceHold").at(`gift-gap:api:${orgId}`);
   const w = await write(orgId, key, g, person.id);
   return w.gift ? { status: 201, body: { data: out(w.gift) } } : (await before(orgId, key.id, g)) || used;
+  } finally { if (leave) leave(); }
 }
 
 // The one write, for a gift that is new and for "Two gifts": by the key, never by the person who answered.
@@ -180,7 +187,7 @@ async function two(_, { orgId, q, row }) {
   const { live, trashed } = await require("../core/onlinePerson").planOwner(orgId, q.donor_id || row.personId);
   if (!live) return { status: 409, body: { error: "person_gone", message: trashed ? "This person is in Trash. Restore them first, then answer." : "The person this gift is for isn't in Steward any more, so it can't be added." } };
   const [fund] = row.fundId ? await ctx.query("SELECT id FROM fin_funds WHERE id = ? AND org_id = ?", [row.fundId, orgId]) : [];
-  const w = await write(orgId, row.key, { ...row, fundId: fund ? fund.id : null }, live.id, row.paymentId || !row.idempotencyKey ? q.external_key : null);
+  const w = await gate(orgId, row.cents, () => write(orgId, row.key, { ...row, fundId: fund ? fund.id : null }, live.id, row.paymentId || !row.idempotencyKey ? q.external_key : null));
   if (w.gift) return { giftId: w.gift.id };
   // Not written: this payment is a gift already (an answer that stopped half way), or something is wrong. Another gift is never
   // the answer: she would think the money was in.

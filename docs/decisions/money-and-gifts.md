@@ -290,6 +290,13 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   (record, email or exact name), same cents, within two days, against any gift this door did not bring in. "Same gift"
   puts the payment's id on the gift that is here, and the gift counts as that source's; "Two gifts" adds it. "Match them
   all" gives the same answer to each one listed, through the same function. (BUILD-92, SQUARE-1, CONNECT-5)
+- **A door asks and writes inside one gate (FIX-139, `server/connections/giftGate.js`).** The gate is the organization and the
+  amount, held for the question and the save only: never while Steward reads from Stripe or another company, sends an email or
+  makes a receipt. Lock order: **import, then gate, then person.** A giving source takes the import lock first, one gift at a time,
+  and asks again just before it writes (`sourceAsksAgain.js`); a gift it couldn't save goes on the waiting list. A donation, or a
+  gift a person is saving, never waits for an import, and after 5 seconds is checked and saved without the gate. Waiting never
+  takes a pool connection (`server/shared/lockKeeper.js`). arch-check's `gift-gate` fails a door that asks outside it. **The gap
+  that stays:** a file import against the form, or against a donation, in the same seconds.
 - **A gift another tool sends asks first too (FIX-110, `server/connections/apiSameGift.js`).** `POST /api/v1/gifts` calls the same
   match before `recordGift`. A match answers 202, saves a question (door `api`) and no gift; a check that fails answers 503 and
   saves nothing. A reference (`paymentId`, `idempotencyKey`) belongs to one key and one payment: sent again it is the first

@@ -695,7 +695,8 @@ app.post("/import-merges/:id/undo", requireAuth, checkWriteAccess, wrap(async (r
   res.json({ ok: true, created: createdDonors });
 }));
 
-app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(async (req, res) => {
+// FIX-139: under the organization's import lock, as the other two file doors are, so a giving source waits for its gifts.
+app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport((req, res) => require("../connections/giftGate").fileTurn(req.user.orgId, async () => {
   markImportInFlight(req.user.orgId, res);   // FIX-37: the background job waits for this request
   const { gifts } = req.body;
   if (!Array.isArray(gifts) || !gifts.length)
@@ -989,7 +990,7 @@ app.post("/gifts/import-history", requireAuth, checkWriteAccess, wrapImport(asyn
              matchesExistingCount: matchesExisting.length,
              reconciliation: ledger.report(),
              roundingAdjustment: round2(roundingAdjustment) });
-}));
+})));
 
 app.get("/import-field-mappings", requireAuth, wrap(async (req, res) => {
   const entity = String(req.query.entity || "").toLowerCase();

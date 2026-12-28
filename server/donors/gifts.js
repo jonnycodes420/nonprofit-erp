@@ -24,6 +24,7 @@ const EG = require("../events/eventGifts");   // GIFTS-1: the event a gift was g
 const GFL = require("./giftFundLines");   // GIFTS-2: a gift split across funds
 const GE = require("./giftEdit");   // SAFE-2 item 2: "Gift edited", no audit row for a save that changed nothing, the tribute's removal
 const GA = require("./giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
+const { atTheGate } = require("../connections/giftGate");   // FIX-139
 
 const routers = {
   r0: express.Router(),
@@ -77,7 +78,8 @@ app = routers.r1;
 
 // QUICKADD-1: the body is kept as giftForm.body so "+ New person" (server/donors/quickAdd.js)
 // records its gift through exactly this door, after the person is added.
-app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body = async (req, res) => {
+// FIX-139: from the questions to the save is one turn at the gate, so two people saving the same gift can't both hear "no".
+app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body = atTheGate(async (req, res, atGate) => {
   const { amount, date, type, notes, pledgeId } = req.body;
   // GIFTS-3 item 1: the body is read by the one reader the edit uses too
   // (giftShape.js): both spellings of every field, a method in its one name
@@ -113,10 +115,12 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // person-typed door calls (giftAsks.js), before any other refusal can hide them: a blank date refused first was
   // why the fleet's $750,000 was never asked about. On file is asked when the form says askIfOnFile; an API caller
   // that sends neither is asked only far outside, as before.
+  await atGate.enter(req.user.orgId, typedCents);
   {
     const ask = await GA.askBeforeGift(query, { orgId: req.user.orgId, donorId: req.params.id, cents: typedCents, date: normalizeGiftDate(date),
       answers: GA.answersOf(req.body), replayKey: req.body.idempotencyKey, ask: { onFile: req.body.askIfOnFile === true } });   // FIX-75 item 2: the exact copy is asked of every caller
     if (ask) return res.status(409).json(ask); }
+  await require("../shared/raceHold").at(`gift-gap:form:${req.user.orgId}`);
   // FIX-66 item 2: an admin's "Mark as unconfirmed" (More, on Record a gift) saves the gift outside every total.
   const unconfirm = await require("./giftUnconfirm").markFromForm(req);
   if (unconfirm.refused) return res.status(unconfirm.refused.status).json(unconfirm.refused.body);
@@ -260,6 +264,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     amountAsked,
     extras: giftExtras, thread: { id: req.user.userId, name: actor(req).name },
   });
+  atGate.leave();
   if (written.duplicate) {
     const dupGift = await query("SELECT * FROM gifts WHERE org_id=? AND idempotency_key=?", [req.user.orgId, idemKey]);
     const dupDonor = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
@@ -319,7 +324,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   // `thread` above, opened by the gift's journeys handler after the journeys
   // have had their turn (JOBS-1). The gift itself never waits.
   res.status(201).json({ gift: giftRows[0], donor: donorRows[0], pledge: fpOut, ...(extraGift ? { extraGift } : {}) });
-}));
+})));
 
 app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // GIFTS-3 item 1: the same reader as the gift form's POST (giftShape.js), so

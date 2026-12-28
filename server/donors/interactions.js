@@ -10,6 +10,7 @@
 const { storedCentsOr0 } = require("../money/cents");   // IMPORT-11: a stored amount, read exactly; none is 0
 const SIG = require("../core/signals");   // SIGNALS-1
 const GA = require("./giftAsks");   // SAFE-6 item 2: the one step that asks before a person-typed gift
+const { gate } = require("../connections/giftGate");   // FIX-139
 const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 3: the one door to a model (asks the org's AI switch on every call).
@@ -754,10 +755,12 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
     // SAFE-6 item 2: a gift typed into a conversation asks the gift form's two questions first (giftAsks.js).
     // Nothing is written, the conversation included, until she answers; her answer comes back on the body or the gift.
     const convKey = `conversation:${req.params.id}:${date}:${giftAmt}:${line}`.slice(0, 128);
-    {
-      const ask = await GA.askBeforeGift(query, { orgId, donorId: req.params.id, cents: Math.round(giftAmt * 100), date,
-        answers: GA.answersOf(req.body, giftIn), replayKey: convKey });
-      if (ask) return res.status(409).json(ask); }
+    // FIX-139: asked and written in one turn at the gate.
+    const asked = await gate(orgId, Math.round(giftAmt * 100), async () => {
+    const ask = await GA.askBeforeGift(query, { orgId, donorId: req.params.id, cents: Math.round(giftAmt * 100), date,
+      answers: GA.answersOf(req.body, giftIn), replayKey: convKey });
+    if (ask) return ask;
+    await require("../shared/raceHold").at(`gift-gap:conversation:${orgId}`);
     giftWritten = await recordGift({
       orgId, donorId: req.params.id, amount: giftAmt, date, type: "cash",
       fundId: giftIn.fundId || null, paymentMethod: giftIn.paymentMethod,
@@ -767,6 +770,8 @@ app.post("/donors/:id/conversations", requireAuth, wrap(async (req, res) => {
       actorId: userId, actorName: userName, source: "conversation",
       amountAsked: await GA.savedAnyway(query, { orgId, donorId: req.params.id, cents: Math.round(giftAmt * 100), answers: GA.answersOf(req.body, giftIn) }),   // HONEST-16
     });
+    });
+    if (asked) return res.status(409).json(asked);
   }
   const giftIdForTimeline = giftWritten && giftWritten.gift ? giftWritten.gift.id : null;
 

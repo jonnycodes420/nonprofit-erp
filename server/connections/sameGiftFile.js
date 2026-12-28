@@ -123,11 +123,30 @@ async function takeOut(query, { orgId, importId, gifts, day, ledger }) {
 }
 const writeRows = (run, { orgId, importId, who, asked, fundOf }) => writeFileQuestions(run, orgId, importId, who, asked.map(x => ({ ...x,
   candidate: { donorName: x.who, args: { donorId: x.row.donorId, amount: x.row.amount, date: x.row.date, type: x.row.type || "cash", campaign: x.row.campaign || "", notes: x.row.notes || "",
+    ...(x.row.campaignId ? { campaignId: x.row.campaignId } : {}), ...(x.row.eventId ? { eventId: x.row.eventId } : {}),
     fundId: fundOf(x.row), paymentMethod: x.row.paymentMethod || undefined, importId, externalId: x.row.externalId || null, conflict: x.row.externalId ? "external" : undefined,
     history: true, post: false, source: "file_import" } } })));
+
+// FIX-139 · A RECENT GIFT OF A FILE IS WRITTEN AFTER THE FILE IS SAVED (server/imports/recentGifts.js), and a source or a
+// donation can bring the same gift in meanwhile. Asked again as it is written, about gifts that came since the file asked
+// (`since`) and nothing else: what was here then has been asked about, or answered. A question it becomes -> its sentence.
+async function askAgain({ query, run }, { orgId, importId, gift, since, day, who }) {
+  const row = { donorId: gift.donorId, amountCents: Math.round(gift.amount * 100), occurredAt: String(gift.date).slice(0, 10), externalId: gift.externalId || null };
+  const same = (await findSameGifts(query, orgId, [row], { keyPrefix: PREFIX, arrived: "notFile", after: since })).get(0);
+  if (!same) return null;
+  // Its lasting name, and the next one free: a twin in this file or another may have been asked about.
+  const [base] = keysOf([row]);
+  const taken = new Set((await query("SELECT external_key AS k FROM gift_duplicate_questions WHERE org_id=? AND starts_with(external_key, ?)", [orgId, base])).map(q => q.k));
+  let key = base;
+  for (let n = 2; taken.has(key); n++) key = `${base}|${n}`;
+  const [p] = await query("SELECT name FROM donors WHERE id=? AND org_id=?", [gift.donorId, orgId]);
+  const x = { key, gift: same, sentence: sameGiftSentence(row.amountCents, same, day), row: gift, who: p ? p.name : null, amountCents: row.amountCents, occurredAt: row.occurredAt };
+  await writeRows(run, { orgId, importId, who, asked: [x], fundOf: g => g.fundId || null });
+  return x.sentence;
+}
 
 // Undoing an import takes away the questions it asked that nobody has answered.
 const undoQuestions = async (query, orgId, importId) =>
   (await query("DELETE FROM gift_duplicate_questions WHERE org_id=? AND import_id=? AND status='open' RETURNING id", [orgId, importId])).length;
 
-module.exports = { matchFileRows, writeFileQuestions, askInPlan, writePlan, takeOut, writeRows, undoQuestions, PREFIX };
+module.exports = { matchFileRows, writeFileQuestions, askInPlan, writePlan, takeOut, writeRows, askAgain, undoQuestions, PREFIX };

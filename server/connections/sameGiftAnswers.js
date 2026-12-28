@@ -7,8 +7,10 @@
 //   Two gifts   the payment is written through recordGift, exactly as its own door would have, then the same for a refund.
 // `door` is null for a giving source, 'file' for an import, 'stripe' for the giving pages (stripeSameGift.js), 'api' for a
 // gift another tool sent with an API key (apiSameGift.js).
+// FIX-139: "Two gifts" always writes, and writes at the gate (giftGate.js), so the next door to ask sees it.
 "use strict";
 const { refundGift } = require("./sourceRefunds");
+const { gate } = require("./giftGate");
 const { centsOf } = require("../../shared/numbers/money");
 
 const parse = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
@@ -92,13 +94,13 @@ async function twoFromSource(ctx, { orgId, q, row, source, who }) {
   const firstRead = row.firstRead === true;
   const person = row.firstRead !== undefined
     ? await ctx.resolveSourceDonor(orgId, source, row, { actorId: who.id, actorName: who.name, summary: { nameCollisions: [], donorsCreated: 0 } }) : null;
-  const w = await ctx.recordGift({
+  const w = await gate(orgId, q.amount_cents, () => ctx.recordGift({
     orgId, donorId: person ? person.id : q.donor_id, amount: centsOf({ cents: q.amount_cents }) / 100, date: q.occurred_at, type: "cash",
     notes: row.memo || "", fundId: source.default_fund_id || null, defaultFund: false, paymentMethod: source.display_name,
     externalId: q.external_key, conflict: "external", givingSourceId: source.id, processorFeeAmount: (row.feeCents || 0) / 100,
     providerRecurringRef: row.recurringRef || null, post: !firstRead, history: firstRead, startsNothing: row.startsNothing === true, source: `giving-source:${source.provider}`,
     actorId: who.id, actorName: who.name, thankYou: true,
-  });
+  }));
   return { giftId: w?.gift?.id || null, duplicate: w?.duplicate };
 }
 
@@ -106,8 +108,8 @@ async function twoFromSource(ctx, { orgId, q, row, source, who }) {
 async function twoFromFile(ctx, { orgId, q, row, who }) {
   const [p] = await ctx.query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [(row.args || {}).donorId || "", orgId]);
   const stands = (DOORS.get("file") || {}).stands;   // is that import still in place? (server/boot/steps-4.js)
-  const w = await ctx.recordGift({ ...row.args, orgId, donorId: p ? p.id : q.donor_id, importId: stands && await stands(ctx.query, orgId, q.import_id) ? q.import_id : null,
-    afterChange: undefined, actorId: who.id, actorName: who.name, ...(row.anonymous ? { anonymous: true } : {}) });
+  const w = await gate(orgId, q.amount_cents, async () => ctx.recordGift({ ...row.args, orgId, donorId: p ? p.id : q.donor_id, importId: stands && await stands(ctx.query, orgId, q.import_id) ? q.import_id : null,
+    afterChange: undefined, actorId: who.id, actorName: who.name, ...(row.anonymous ? { anonymous: true } : {}) }));
   const giftId = w?.gift?.id || w?.giftId || null;
   if (giftId && row.tribute) await ctx.run("UPDATE gifts SET tribute_type=?, tribute_name=? WHERE id=? AND org_id=? AND tribute_type IS NULL",
     [row.tribute.type, String(row.tribute.name || "").slice(0, 200), giftId, orgId]);

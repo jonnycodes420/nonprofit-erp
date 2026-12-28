@@ -11,7 +11,8 @@ const __boot = require("./share");
 const __share = __boot.share;
 const FIRST_READ = require("../connections/firstRead");   // SQUARE-1
 const WAITING = require("../connections/waiting");   // FIX-113
-const { findSameGifts, newPlanMemo, sourcesRideTogether, enteredByHand, sameGiftSentence } = require("../connections/sameGift");   // CONNECT-5
+const { findSameGifts, newPlanMemo } = require("../connections/sameGift");   // CONNECT-5
+const AGAIN = require("../connections/sourceAsksAgain");   // FIX-139
 const REFUNDS = require("../connections/sourceRefunds");   // CONNECT-5
 let AFTER, AUTO_MOVE_OFFICER, BUILD_SHA, DB_NAME, DONOR_SUMMARY_UPDATE, GREET, HISTORY, LAPSE_DAYS, PRODUCT_ID, SKIPPED_KEPT, SKIP_LISTED_REASONS, SOURCE_AUTH_SENTENCE, SOURCE_PERMISSION_SENTENCE, SOURCE_SYNC_MAX_PAGES, SOURCE_SYNC_RESYNC_DAYS, SYS_AUTO, SYS_SOURCE, THANK_YOU_PLEDGE_FLOOR_CENTS, TOTP, _ROMAN_SUFFIX, assetHealth, billingModeStatus, dbReady, givingSourcesMod, guardFailures, guardState, guardsOk, ledgerChartSelfHeals, mailboxSyncHealth, maybeStartJourneyFromServer, money, newId, notifyFailedPending, openSourceCredentials, openThreadTx, orgTime, orgToday, orgTz, query, raiseToldFailures, reconciliationHealth, recordGift, refreshRecurringForDonors, resolvePublicAppUrl, run, signToken, sourceAdapters, sourceConfig, sweepMissedRecurring, webhookSubHealth, withAdvisoryLock, withTransaction;
 __boot.register(c => {
@@ -205,7 +206,8 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
           // broken, and every gift after that row was never read. Now the row
           // is skipped and LISTED with the reason, and the run carries on.
           try {
-            await writeSourceRow(orgId, source, plan, { day, actorId, actorName, isBackfill: asHistory, startsNothing: found, newsFrom: usual, summary, touchedDonors, refundOf: r => refundsHeard.get(r.externalId) });
+            // FIX-139: the plan is as old as the page. A new gift is asked about once more, and written in the same turn.
+            await AGAIN.inTurn({ query, orgId, source, plan, memo, day, settled: W.settled }, () => writeSourceRow(orgId, source, plan, { day, actorId, actorName, isBackfill: asHistory, startsNothing: found, newsFrom: usual, summary, touchedDonors, refundOf: r => refundsHeard.get(r.externalId) }));
             if (plan.action === "unreadable") W.hold(plan.row, "not_saved");
           } catch (rowErr) {
             console.error(`[giving-source] ${source.provider} org=${orgId} skipped one row: ${rowErr.code || rowErr.message}`);
@@ -362,8 +364,7 @@ async function planSourceRows(orgId, source, rows, { externalKey, day, memo }) {
     // same payment `zeffy:<id>`. Same bare id and the same amount to the cent is
     // the same payment: the API's key goes onto the imported gift and nothing
     // new is written.
-    query(`SELECT id, external_id, ROUND(amount * 100)::bigint AS cents FROM gifts WHERE org_id=? AND external_id = ANY(?::text[]) AND giving_source_id IS NULL`,
-      [orgId, open.map(p => String(p.row.externalId))]),
+    AGAIN.fromItsFile(query, orgId, open.map(p => p.row)),
     // BUILD-92 A3 — a row this org has ALREADY ANSWERED about, or already been
     // asked about, says nothing new, and cannot create a donor record either.
     query("SELECT external_key, status FROM gift_duplicate_questions WHERE org_id=? AND external_key = ANY(?::text[])", [orgId, keys]),
@@ -375,7 +376,7 @@ async function planSourceRows(orgId, source, rows, { externalKey, day, memo }) {
   const toMatch = [];
   for (const p of open) {
     const { row, key } = p, had = heldBy.get(key) || alsoBy.get(key) || null;
-    const file = files.find(f => f.external_id === String(row.externalId) && String(f.cents) === String(row.amountCents));
+    const file = files.of(row);
     const st = standing.get(key);
     if (row.status === "failed") p.action = "failed";
     else if (row.status === "refunded" && (had || st)) Object.assign(p, { action: "refunded", gift: had });
@@ -391,19 +392,14 @@ async function planSourceRows(orgId, source, rows, { externalKey, day, memo }) {
     else {
       p.action = "fresh";
       // `kept_both` falls straight through: somebody said it is a second gift.
-      if (!st) toMatch.push(p);
+      if (!st) toMatch.push(p); else p.answered = true;
     }
     if (p.action !== "failed" && p.action !== "refunded") memo.keys.add(key);
   }
   const others = await findSameGifts(query, orgId, toMatch.map(p => p.row), { source, keyPrefix: `${source.provider}:`, memo });
   toMatch.forEach((p, i) => {
     const other = others.get(i);
-    if (!other) return;
-    p.gift = other;
-    if (other.src_id && sourcesRideTogether(source, { id: other.src_id, sits_on_top_of: other.src_sits_on_top_of })) { p.action = "rides"; return; }
-    p.action = "ask";
-    p.byHand = enteredByHand(other);
-    p.sentence = sameGiftSentence(p.row.amountCents, other, day);
+    if (other) AGAIN.alreadyHere(p, other, { source, day });
   });
   return plans;
 }

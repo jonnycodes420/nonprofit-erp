@@ -17,6 +17,7 @@ const express = require("express");
 const STORE = require("../core/unrecordedCharges");
 const money = require("../money/cents");
 const SAME = require("../connections/sameGift");
+const { atTheGate } = require("../connections/giftGate");   // FIX-139
 const { formatCivil } = require("../../shared/numbers/orgTime");
 const routers = { r0: express.Router() };
 
@@ -43,7 +44,7 @@ function mount(ctx) {
     res.json({ ok: true, sentence: `The ${money.formatCents(row.cents)} charge isn't a gift. It is off this list, and in no total.` });
   }));
 
-  routers.r0.post("/finance/unrecorded-charges/:id/record", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  routers.r0.post("/finance/unrecorded-charges/:id/record", requireAuth, checkWriteAccess, wrap(atTheGate(async (req, res, atGate) => {
     const row = await load(req), orgId = req.user.orgId, b = req.body || {};
     if (!row) return res.status(404).json({ error: "not_found", sentence: "That charge is not on your list." });
     if (row.status !== "open") return res.status(409).json(done);
@@ -61,10 +62,12 @@ function mount(ctx) {
     let d = b.donorId ? await byId(b.donorId) : await STORE.payerOnFile(query, orgId, row.id);
     if (!d && (b.donorId || !(row.payer_email && row.payer_name))) return res.status(400).json({ error: "pick_person", sentence: "Pick the person this gift came from." });
     const amt = money.formatCents(cents);
+    await atGate.enter(orgId, cents);   // FIX-139: Stripe has been read; from here to the save is one turn
     if (b.second !== true) {
       const g = (await SAME.findSameGifts(query, orgId, [{ donorId: d ? d.id : "", donorEmail: row.payer_email || "", donorName: d ? d.name : row.payer_name || "", amountCents: cents, occurredAt: row.charged_on }], { arrived: "notStripe" })).get(0);
       if (g && b.sameAs === g.id) {
         const put = await require("../connections/stripeSameGift").attach({ orgId, giftId: g.id, paymentId: row.payment_intent, fee: 0, feeSource: null });
+        atGate.leave();
         if (!put.gift) return res.status(409).json({ error: "already_a_gift", sentence: "That gift is already matched to another payment. Reload to see." });
         await answered(row, "recorded", who, g.id);
         await require("../effects/afterChange").afterChange(orgId, [put.gift.donor_id], { door: "unrecorded_charge" });
@@ -76,12 +79,13 @@ function mount(ctx) {
     const w = await recordGift({ orgId, donorId: d.id, amount: cents / 100, date: row.charged_on, type: "cash", paymentMethod: "Card", notes: "Recorded from a Stripe charge that had no gift",
       stripePaymentId: row.payment_intent, conflict: "stripe", defaultFund: false, actorId: who.id, actorName: who.name, door: "unrecorded_charge", source: "stripe",
       ledgerDescription: "Online gift via Stripe", ledgerSource: "online" });
+    atGate.leave();
     const giftId = w && !w.duplicate && w.gift && w.gift.id;
     if (!giftId) return res.status(409).json({ error: "already_a_gift", sentence: "This charge became a gift a moment ago. Reload to see whose." });
     await answered(row, "recorded", who, giftId);
     require("./payoutMatch").forgetOrg(orgId);
     res.status(201).json({ ok: true, giftId, donorId: d.id, sentence: `Recorded the ${amt} charge as a gift from ${d.name}, dated ${formatCivil(row.charged_on)}.` });
-  }));
+  })));
 }
 
 module.exports = { routers, mount };

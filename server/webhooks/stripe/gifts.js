@@ -10,6 +10,7 @@
 const AC = require("../../events/auctionCore");   // PARITY-2 Part 4: who won, and the split
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
+const { atTheGate } = require("../../connections/giftGate");   // FIX-139
 
 function mount(ctx) {
 const {
@@ -23,10 +24,71 @@ const {
 let GC = null;
 GC_READY.then(m => { GC = m; });
 
+// ── GIVE-2 §5 — WHAT THE PROCESSOR ACTUALLY TOOK, AND HOW ──────
+// The cover-the-fee box asks for what the org's CONFIGURED rate
+// says. This is what happened: the charge's own balance
+// transaction, which is the number on the org's Stripe payout and
+// therefore the only one a bookkeeper can reconcile against.
+//
+// Two facts come out of the same read, and they are both wrong
+// today without it:
+//   · THE FEE. `processor_fee_amount` was 0 on every online gift,
+//     so "received" equalled "charged" on every screen that showed
+//     both.
+//   · THE METHOD. `paymentMethod: "Card"` was hard-coded, so an
+//     ACH gift was recorded as a card gift — in the gift's own
+//     method column, which the deposit sheet and every method
+//     breakdown read.
+//
+// IT MAY NOT COST THE DONATION. A Stripe read that fails leaves the
+// fee unstated (source NULL, which `giftFooting` shows as "not yet
+// known" rather than zero) and the method at its old default, and
+// the gift is still written. An outage in a reporting detail is not
+// allowed to turn a completed payment into a 500.
+async function chargeFacts(pi, accountId) {
+  let feeAmount = 0, feeSource = null, methodLabel = "Card";
+  try {
+    const chargeId = pi.latest_charge
+      || (Array.isArray(pi.charges?.data) && pi.charges.data[0]?.id)
+      || null;
+    if (chargeId && accountId) {
+      const ch = await stripe.charges.retrieve(
+        chargeId, { expand: ["balance_transaction"] }, { stripeAccount: accountId });
+      const bt = ch && typeof ch.balance_transaction === "object" ? ch.balance_transaction : null;
+      // `bt.fee` is ALREADY an integer number of cents — it is
+      // Stripe's own representation, and this is the one place in the
+      // codebase that has no rounding decision to make. A value that
+      // is not a whole number of cents is not a fee Stripe sent, so it
+      // is refused rather than rounded into one.
+      if (bt && Number.isInteger(bt.fee) && bt.fee >= 0) {
+        feeAmount = bt.fee / 100;
+        feeSource = "stripe_balance_transaction";
+      }
+      // Stripe's own type string, turned into the words the rest of
+      // the product already uses for a method. `us_bank_account` is
+      // the one that matters: it is the ACH debit this build turned on.
+      const t = String(ch?.payment_method_details?.type || "");
+      const wallet = String(ch?.payment_method_details?.card?.wallet?.type || "");
+      methodLabel =
+        t === "us_bank_account" ? "Bank transfer (ACH)"
+        : t === "paypal" ? "PayPal"
+        : t === "link" ? "Card"
+        : wallet === "apple_pay" ? "Card (Apple Pay)"
+        : wallet === "google_pay" ? "Card (Google Pay)"
+        : t === "card" || !t ? "Card"
+        : "Card";
+    }
+  } catch (e) {
+    console.error(`[stripe] could not read the fee on ${pi.id}:`, e.message);
+  }
+  return { feeAmount, feeSource, methodLabel };
+}
+
 // payment_intent.succeeded. It answers the webhook itself (and returns truthy) for a
 // redelivery and for a second payment on one auction item; index.js then stops, as
 // the one handler's own return did.
-async function giftEvents(event, res) {
+// FIX-139: what Stripe has to say is read first; then the question and the gift are one turn at the gate (giftGate.js).
+async function giftEvents(event, res, atGate) {
     if (event.type === "payment_intent.succeeded") {
       const pi = event.data.object;
       // `email`/`donorName` are `let` because the BUILD-62 fallback below can
@@ -65,13 +127,14 @@ async function giftEvents(event, res) {
       // email is absent, resolve the DONOR through the invoice's
       // subscription → recurring_subscriptions row instead.
       let subResolvedDonorId = null, resolvedPlan = null;   // FIX-93: the plan it was read from
+      let invoiceSub;   // the subscription behind the charge's invoice, once Stripe has said
       if (!email && accountId && (pi.invoice || pi.customer)) {
         try {
           const orgRow0 = await query("SELECT id FROM orgs WHERE stripe_account_id=$1", [accountId]);
           if (orgRow0.length) {
             if (pi.invoice) {
               const invObj = await stripe.invoices.retrieve(pi.invoice, {}, { stripeAccount: accountId });
-              const invSub = invoiceSubscriptionId(invObj);
+              const invSub = invoiceSub = invoiceSubscriptionId(invObj) || null;
               if (invSub) {
                 const rsRows0 = await query(
                   "SELECT id, donor_id FROM recurring_subscriptions WHERE stripe_subscription_id=$1 AND org_id=$2",
@@ -133,6 +196,12 @@ async function giftEvents(event, res) {
           // since, and a second telling is not a reason to make another one.
           if (!matched && pi.id && (await query("SELECT 1 AS y FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2 LIMIT 1", [orgId, pi.id])).length)
             return res.json({ received: true, duplicate: true });
+          const { feeAmount, feeSource, methodLabel } = await chargeFacts(pi, accountId);
+          if (pi.invoice && invoiceSub === undefined) {
+            try { invoiceSub = invoiceSubscriptionId(await stripe.invoices.retrieve(pi.invoice, {}, { stripeAccount: accountId })) || null; }
+            catch { /* unreachable Stripe (local/test): the donor-level fallback below */ }
+          }
+          await atGate.enter(orgId, pi.amount_received);
           if (await sameGift.ask(event, { orgId, donorId: subResolvedDonorId, email, donorName })) return res.json({ received: true, question: true });
           // BUILD-23 — idempotency guard. Stripe redelivers/retries webhook events
           // (on any non-2xx, timeout, or at-least-once redelivery), and this
@@ -180,18 +249,14 @@ async function giftEvents(event, res) {
               try {
                 let rsRow = null;
                 try {
-                  if (pi.invoice) {
-                    const invObj = await stripe.invoices.retrieve(pi.invoice, {}, { stripeAccount: accountId });
-                    const invSub = invoiceSubscriptionId(invObj);
-                    if (invSub) {
-                      const rows = await query(
-                        "SELECT id, donor_id, campaign_id, giving_page_id, cover_fee_amount, fund_id FROM recurring_subscriptions WHERE stripe_subscription_id=$1 AND org_id=$2",
-                        [invSub, orgId]
-                      );
-                      rsRow = rows[0] || null;
-                    }
+                  if (invoiceSub) {
+                    const rows = await query(
+                      "SELECT id, donor_id, campaign_id, giving_page_id, cover_fee_amount, fund_id FROM recurring_subscriptions WHERE stripe_subscription_id=$1 AND org_id=$2",
+                      [invoiceSub, orgId]
+                    );
+                    rsRow = rows[0] || null;
                   }
-                } catch { /* unreachable Stripe (local/test) — donor-level fallback below */ }
+                } catch { /* the donor-level fallback below */ }
                 if (!rsRow && pi.customer) {
                   // 2025+ API: no pi.invoice — the stored checkout customer is
                   // the linkage; unique non-canceled sub or nothing.
@@ -271,62 +336,6 @@ async function giftEvents(event, res) {
             }
             const EVm = evLevel ? await EV_READY : null;
 
-            // ── GIVE-2 §5 — WHAT THE PROCESSOR ACTUALLY TOOK, AND HOW ──────
-            // The cover-the-fee box asks for what the org's CONFIGURED rate
-            // says. This is what happened: the charge's own balance
-            // transaction, which is the number on the org's Stripe payout and
-            // therefore the only one a bookkeeper can reconcile against.
-            //
-            // Two facts come out of the same read, and they are both wrong
-            // today without it:
-            //   · THE FEE. `processor_fee_amount` was 0 on every online gift,
-            //     so "received" equalled "charged" on every screen that showed
-            //     both.
-            //   · THE METHOD. `paymentMethod: "Card"` was hard-coded, so an
-            //     ACH gift was recorded as a card gift — in the gift's own
-            //     method column, which the deposit sheet and every method
-            //     breakdown read.
-            //
-            // IT MAY NOT COST THE DONATION. A Stripe read that fails leaves the
-            // fee unstated (source NULL, which `giftFooting` shows as "not yet
-            // known" rather than zero) and the method at its old default, and
-            // the gift is still written. An outage in a reporting detail is not
-            // allowed to turn a completed payment into a 500.
-            let feeAmount = 0, feeSource = null, methodLabel = "Card";
-            try {
-              const chargeId = pi.latest_charge
-                || (Array.isArray(pi.charges?.data) && pi.charges.data[0]?.id)
-                || null;
-              if (chargeId && accountId) {
-                const ch = await stripe.charges.retrieve(
-                  chargeId, { expand: ["balance_transaction"] }, { stripeAccount: accountId });
-                const bt = ch && typeof ch.balance_transaction === "object" ? ch.balance_transaction : null;
-                // `bt.fee` is ALREADY an integer number of cents — it is
-                // Stripe's own representation, and this is the one place in the
-                // codebase that has no rounding decision to make. A value that
-                // is not a whole number of cents is not a fee Stripe sent, so it
-                // is refused rather than rounded into one.
-                if (bt && Number.isInteger(bt.fee) && bt.fee >= 0) {
-                  feeAmount = bt.fee / 100;
-                  feeSource = "stripe_balance_transaction";
-                }
-                // Stripe's own type string, turned into the words the rest of
-                // the product already uses for a method. `us_bank_account` is
-                // the one that matters: it is the ACH debit this build turned on.
-                const t = String(ch?.payment_method_details?.type || "");
-                const wallet = String(ch?.payment_method_details?.card?.wallet?.type || "");
-                methodLabel =
-                  t === "us_bank_account" ? "Bank transfer (ACH)"
-                  : t === "paypal" ? "PayPal"
-                  : t === "link" ? "Card"
-                  : wallet === "apple_pay" ? "Card (Apple Pay)"
-                  : wallet === "google_pay" ? "Card (Google Pay)"
-                  : t === "card" || !t ? "Card"
-                  : "Card";
-              }
-            } catch (e) {
-              console.error(`[stripe] could not read the fee on ${pi.id}:`, e.message);
-            }
             // BUILD-101 Part 4 — a membership bought online, or a renewal charge
             // on an auto-renewing one (its level rides the subscription row).
             // Re-read org-scoped; the metadata's word is never the price.
@@ -381,6 +390,7 @@ async function giftEvents(event, res) {
                 }
               }
             }
+            await require("../../shared/raceHold").at(`gift-gap:stripe:${orgId}`);
             const written = matched ? await sameGift.attach({ orgId, giftId, paymentId: pi.id, campaignId, givingPageId, peerFundraiserId,
               subscriptionId: recurringSubDbId, fee: feeAmount, feeSource }) : await recordGift({
               ...(auWin ? {
@@ -429,6 +439,7 @@ async function giftEvents(event, res) {
               timelineNote: "Online donation via the giving page",
               source: "stripe",
             });
+            atGate.leave();
             if (written.duplicate) {
               console.log(`[stripe] payment_intent.succeeded ${pi.id} already recorded — skipping duplicate (race-safe)`);
               return res.json({ received: true, duplicate: true });
@@ -638,7 +649,7 @@ async function applyFormAsks(orgId, gift, meta, who) {
   }
   return out;
 }
-return { giftEvents };
+return { giftEvents: atTheGate(giftEvents) };
 }
 
 module.exports = {
