@@ -47,6 +47,7 @@ const JOB_WRITES = {
   processReportSchedules:            "REPORTS-6: sends a scheduled report, as a PDF, to the people an admin named on its schedule",
   processWorkflowSweeps:             "runs the workflow recipes that are due",
   deliverWebhooks:                   "delivers a queued webhook to the org's endpoint",
+  sendPhoneAlerts:                   "FIX-119: sends a staff member the phone alerts they turned on for themselves; never a donor, and no org's data changes",
   retryFailedNotifications:          "retries a notification that failed to send",
   processRecordBands:                "notes an org over its band two months running, and moves a band price only with the owner's yes",
   syncHubspotCloses:                 "CLOSE-1: mints a close link for a HubSpot deal in \"Send close link\" (close_links, stamped system:hubspot-close) and writes the link and Stripe's outcome back to the deal; no org's data changes",

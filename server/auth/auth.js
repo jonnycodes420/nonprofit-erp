@@ -298,9 +298,9 @@ async function requireAuth(req, res, next) {
 // shell's own chrome. Nothing that carries a gift, a pledge, a grant, a
 // balance or a donor's giving history.
 //
-// Matched on the path only. `/people/:id` is here because the roster opens a
-// person's record; the ROUTE strips the money half of that record for this
-// role (routes/volunteer*.js), so the allowlist and the payload agree.
+// Matched on the path only. A volunteer's own record is read through
+// /volunteer-hub, whose routes leave giving out for this role
+// (routes/volunteer*.js). Photos are the one read of /people here, by exact path.
 const VOLUNTEER_COORDINATOR = "volunteer_coordinator";
 const COORDINATOR_EXACT = new Set([
   "/health", "/me", "/org", "/org/welcome", "/org/welcome/seen", "/org/sample-data-status",
@@ -318,7 +318,6 @@ const COORDINATOR_SEGMENTS = new Set([
   "volunteer-shifts",   // one logged shift
   "volunteer-hours",    // the hours import
   "me",                 // their own account, password and two-step
-  "people",             // one person's record; the money half is stripped
   "support",            // SUPPORT-1: the help assistant; it reads no giving for this role
 ]);
 function coordinatorMayReach(path) {
@@ -358,14 +357,16 @@ function requireAuth404(req, res, next, { reveal = null } = {}) {
 // that expired is still proof of who held it. null for a support session's
 // token, a bad signature, or none. Used only to decide what a refusal SAYS,
 // never to let anyone in.
-function tokenHolderLoose(req) {
+const tokenHolderLoose = req => (tokenSessionLoose(req) || {}).userId || null;
+// The same, with the sign-in it was for: { userId, sid }. FIX-119: Sign out ends a phone's alerts though the sign-in had already ended.
+function tokenSessionLoose(req) {
   const auth = req.headers && req.headers.authorization;
   if (!auth || !auth.startsWith("Bearer ")) return null;
   try {
     const p = jwt.verify(auth.slice(7), VERIFY_KEY, { ignoreExpiration: true });
-    return p && p.userId && !p.supportSid ? String(p.userId) : null;
+    return p && p.userId && !p.supportSid ? { userId: String(p.userId), sid: p.sid || null, payload: p } : null;
   } catch { return null; }
 }
 
 module.exports = {
-  jwtSecretProblem, resetTokenHash, RESET_TOKEN_MATCH, resetTokenArgs, signToken, signInternalToken, signSupportToken, tokenUserId, tokenHolderLoose, sessionOrgOf, requireAuth, requireAuth404, requireSuperAdmin, VOLUNTEER_COORDINATOR, coordinatorMayReach };
+  jwtSecretProblem, resetTokenHash, RESET_TOKEN_MATCH, resetTokenArgs, signToken, signInternalToken, signSupportToken, tokenUserId, tokenHolderLoose, tokenSessionLoose, sessionOrgOf, requireAuth, requireAuth404, requireSuperAdmin, VOLUNTEER_COORDINATOR, coordinatorMayReach };

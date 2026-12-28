@@ -19,6 +19,7 @@
 //
 // PROVEN ABLE TO FAIL (each planted, each red, then put back):
 //   · the gallery's own fill back (newest gift row, its raw amount) → §1 card red.
+//   · FIX-151: impact.js pWatch back on its own query -> §2 "plans watched" red; LISTED without the Trash's running plans -> §2 listed red.
 //   · offlineRoster back on OFFLINE_ACTIVE only → §2 Canceled red.
 //   · advance without the paused check → §3 "no step 2" red.
 //   · skipRows back on `seq + 1` → §4 red.
@@ -122,6 +123,67 @@ const addDays = require("../shared/numbers/orgTime").addDays;
   const rbH8 = await api("POST", "/trash/people/restore", tok, { ids: [card2] });
   const backH8 = (((await api("GET", "/recurring/roster", tok)).body || {}).subs || []).find(s => s.id === `rs_f19_${run}`);
   ok("§2 HONEST-8 restored, the plan is back on their record with no note", rbH8.status < 300 && backH8 && backH8.inTrash === false && !backH8.trashNote, { rbH8: rbH8.body, backH8 });
+
+  // FIX-151 item 2: a card plan still charging somebody in the Trash was on no screen, while Billing, Organization and
+  // Home "watched" it from a query of their own. RED ON MAIN: not listed, and /impact disagrees with the headline.
+  const RP = require("../shared/numbers/recurringPlans"), dbq = require("../db").query;
+  const seen = async () => {
+    const [ros, mov, imp] = [(await api("GET", "/recurring/roster", tok)).body || {}, (await api("GET", "/recurring/movement", tok)).body || {}, (await api("GET", "/impact", tok)).body || {}];
+    const h = await RP.recurringHeadline(dbq, ORG, today), csv = await require("../server/org/recurringExport").recurringRows(dbq, ORG, today);
+    return { ros, mov, h, watching: imp.watchingRecurringCount, row: (ros.subs || []).find(x => x.id === `rs_f151_${run}`), inCsv: csv.some(x => x.id === `rs_f151_${run}`) };
+  };
+  const row151 = await person("Ottoline Farquharson");
+  await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status,created_at) VALUES ($1,$2,$3,$4,15,'month','active',NOW() - INTERVAL '40 days')`,
+    [`rs_f151_${run}`, ORG, row151, `sub_f151_${run}`]);
+  const setPlan = st => q(`UPDATE recurring_subscriptions SET status=$1, canceled_at=CASE WHEN $1='canceled' THEN NOW() END WHERE id=$2`, [st, `rs_f151_${run}`]);
+  const live = {}, gone = {};
+  for (const st of ["active", "past_due", "recovering", "recovered", "paused", "canceled"]) { await setPlan(st); live[st] = await seen(); }
+  ok("§2 FIX-151 on file: the plans watched for a failed card are the headline's card plans, for every status (main: recovered read 0)",
+    Object.entries(live).every(([st, x]) => x.watching === (["paused", "canceled"].includes(st) ? 0 : 1) && x.watching === x.h.charging + x.h.pastDue), Object.fromEntries(Object.entries(live).map(([k, x]) => [k, [x.watching, x.h.charging, x.h.pastDue]])));
+  await q(`UPDATE donors SET deleted_at=NOW() WHERE id=$1`, [row151]);   // as a plan that was there before the Trash refused one
+  for (const st of ["active", "past_due", "recovering", "recovered", "paused", "canceled"]) { await setPlan(st); gone[st] = await seen(); }
+  const RUN = "In the Trash, but the plan is still running and the card can be charged. Restore them, or cancel the plan.";
+  const PAUSED = "In the Trash, and this plan is paused. It can start charging again. Restore them, or cancel the plan.";
+  const running = ["active", "past_due", "recovering", "recovered"];
+  ok("§2 FIX-151 in the Trash, a running or paused card plan is listed with what it can still do; a canceled one keeps its words",
+    running.every(st => gone[st].row && gone[st].row.inTrash && gone[st].row.trashNote === RUN) && gone.paused.row && gone.paused.row.trashNote === PAUSED
+      && /is in the Trash, and this plan is with them/.test(gone.canceled.row && gone.canceled.row.trashNote || ""), Object.fromEntries(Object.entries(gone).map(([k, x]) => [k, x.row && x.row.trashNote])));
+  ok("§2 FIX-151 recurring.csv has it too, by the one rule", Object.values(gone).every(x => x.inCsv));
+  ok("§2 FIX-151 it is in no total: not the headline, the month, the row's count or the plans watched",
+    Object.values(gone).every(x => x.h.plans === 0 && x.h.monthlyCents === 0 && x.mov.mrr === 0 && x.watching === 0 && !(x.row && x.row.counted)), Object.fromEntries(Object.entries(gone).map(([k, x]) => [k, [x.h.plans, x.h.monthlyCents, x.mov.mrr, x.watching]])));
+  ok("§2 FIX-151 the headline says it is running, not counted",
+    running.every(st => gone[st].h.sentence === "No recurring plan is running for anybody on file. 1 is running for somebody in the Trash, not counted.") && gone.canceled.h.sentence === "No recurring plan is running.", [gone.active.h.sentence, gone.canceled.h.sentence]);
+  ok("§2 FIX-151 the list's own line names it, never a sample record",
+    running.every(st => gone[st].ros.listSentence === "3 plans are listed below: 1 running for somebody in the Trash and 2 canceled, not counted."), gone.active.ros.listSentence);
+  ok("§2 FIX-151 one plan alone reads as the picture does",
+    RP.listSentence([{ displayStatus: "active", inTrash: true }]) === "1 plan is listed below: 1 running for somebody in the Trash, not counted.");
+  await setPlan("past_due");
+  const other = await person("Leocadia Brandreth");
+  await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status,created_at) VALUES ($1,$2,$3,$4,20,'month','active',NOW() - INTERVAL '40 days')`, [`rs_f151b_${run}`, ORG, other, `sub_f151b_${run}`]);
+  const two = await seen();
+  ok("§2 FIX-151 with somebody else's running, \"1 more\", and the month is theirs alone",
+    two.h.sentence === "1 plan running, $20 a month by card. 1 more is running for somebody in the Trash, not counted." && two.mov.mrr === 20 && two.watching === 1, [two.h.sentence, two.mov.mrr, two.watching]);
+  const AT = require("../server/atlas/recurringTrouble"), said = await AT.run(null, { get: async p => { const r = await api("GET", p, tok); return { status: r.status, body: r.body }; } });
+  ok("§2 FIX-151 Atlas never says nothing needs attention while a card in the Trash can be charged, and counts it in no past due total",
+    !/past due, as each/.test(said.line) && !/^Nothing needs attention/.test(said.line) && /1 recurring plan is still running for somebody in the Trash/.test(said.line)
+      && require("../shared/numbers/chosenSums").pastDueCents(two.ros.subs) === 0, said.line);
+  await q(`UPDATE donors SET erased_at=NOW(), name='Erased person', email=NULL WHERE id=$1`, [row151]);
+  const er = await seen();
+  ok("§2 FIX-151 an erased person's plan can still be stopped, and names nobody", er.row && er.row.donorName === "Anonymous gift" && !er.row.donorId && er.row.canRestore === false && !/Ottoline/.test(JSON.stringify(er.row)) && er.row.trashNote === "This person was erased, but the plan is still running and the card can be charged. Cancel the plan.", er.row);
+  // Erasing doesn't put anybody in the Trash, so the plan is told by "erased" and never by where the person is.
+  await q(`UPDATE donors SET deleted_at=NULL WHERE id=$1`, [row151]);
+  const ef = await seen(), saidErased = await AT.run(null, { get: async p => { const r = await api("GET", p, tok); return { status: r.status, body: r.body }; } });
+  ok("§2 FIX-151 erased while on file reads the same: the note, cancel only, nobody emailed", ef.row && ef.row.trashNote === er.row.trashNote && ef.row.trashLive === true && ef.row.canRestore === false && ef.row.canTell === false && !ef.row.inTrash, ef.row);
+  ok("§2 FIX-151 ...and the headline, the list and Atlas say it, in no total and never as a sample record",
+    [er, ef].every(x => x.h.sentence === "1 plan running, $20 a month by card. 1 more is running for somebody who was erased, not counted." && /1 running for somebody who was erased/.test(x.ros.listSentence) && !/sample|Trash,/.test(x.ros.listSentence) && x.mov.mrr === 20 && x.watching === 1)
+      && /1 recurring plan is still running for somebody who was erased/.test(saidErased.line) && !/past due, as each/.test(saidErased.line), [er.h.sentence, ef.h.sentence, ef.ros.listSentence, saidErased.line]);
+  await q(`UPDATE donors SET erased_at=NULL, deleted_at=NOW(), is_sample=true WHERE id=$1`, [row151]);
+  const sm = await seen();
+  ok("§2 FIX-151 a sample record in the Trash is nobody whose card can be charged", !sm.row && !/Trash,/.test(sm.h.sentence), [sm.row, sm.h.sentence]);
+  await q(`UPDATE donors SET is_sample=false WHERE id=$1`, [row151]);
+  await q(`UPDATE donors SET erased_at=NULL, deleted_at=NULL, name='Ottoline Farquharson' WHERE id=$1`, [row151]);
+  const b151 = await seen();
+  ok("§2 FIX-151 restored, it is counted again with no note", b151.row && !b151.row.trashNote && b151.row.counted && b151.watching === 2 && b151.h.plans === 2, b151.h.sentence);
 
   // ── §3 a paused journey never acts ───────────────────────────────────────
   console.log("\n§3 a paused journey never acts");

@@ -66,6 +66,9 @@ async function read(query, orgId, w) {
     days: timed ? Math.round(100 * daySum / timed) / 100 : null, byDay };
 }
 
+// The figure the older waiting gifts open: from the day the org started to the day before the line's first day.
+const olderSource = w => ({ key: "unthanked", params: { since: w.start, to: orgTime.addDays(w.from, -1) } });
+
 // The line as pieces, in order: { text }, or a number that opens its gifts, { name, value, unit, label, source }.
 function parts(r, w) {
   const many = (n, one, more) => (n === 1 ? one : more);
@@ -91,9 +94,9 @@ function parts(r, w) {
     else if (r.timed) say(many(r.thanked, " The thanked one took ", " The thanked ones took "), days, many(r.thanked, ".", " on average."));
   }
   if (r.older) say(" ", { name: "older", value: r.older, unit: many(r.older, "older gift", "older gifts"), label: "Older gifts waiting for a thank-you",
-    source: { key: "unthanked", params: { since: w.start, to: orgTime.addDays(w.from, -1) } } }, ` ${many(r.older, "is", "are")} waiting too.`);
+    source: olderSource(w) }, ` ${many(r.older, "is", "are")} waiting too.`);
   return line;
 }
 const wordsOf = ps => ps.map(p => (p.source ? `${p.value.toLocaleString("en-US")}${p.unit ? " " + p.unit : ""}` : p.text)).join("");
 
-module.exports = { DAYS, SENTENCE, windowOf, GIFT_ROWS, DAY_ROWS, read, parts, wordsOf };
+module.exports = { DAYS, SENTENCE, FROM_OWED, THANKED_DAY, CAME_IN, windowOf, GIFT_ROWS, DAY_ROWS, olderSource, read, parts, wordsOf };

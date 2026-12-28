@@ -343,11 +343,9 @@ app.get("/impact", requireAuth, OS.cached("impact", { perUser: false }), wrap(as
   // Forward-looking honest empty state: how many recurring donors Steward is
   // actively watching for failed cards (so a new org sees a real promise, not
   // a fabricated $0-dressed-as-something number).
-  const pWatch = query(
-    `SELECT COUNT(*)::int AS c FROM recurring_subscriptions
-      WHERE org_id=? AND status IN ('active', 'recovering', 'past_due')`,
-    [orgId]
-  );
+  // FIX-151: the Recurring page's own card plans (recurringPlans.js), never a second query: its own counted a plan
+  // whose person was in the Trash and missed one whose card had worked again.
+  const pWatch = orgTz(orgId).then(tz => require("../../shared/numbers/recurringPlans").recurringHeadline(query, orgId, orgToday(tz)));   // ORG_TZ_SEAM_OK
   // (1d) BUILD-73 Part 3 — MONEY AT RISK. This is the figure the product leads
   // with now, and the reason is a positioning defect, not a data one.
   //
@@ -393,7 +391,7 @@ app.get("/impact", requireAuth, OS.cached("impact", { perUser: false }), wrap(as
   const pOrg = query("SELECT plan FROM orgs WHERE id=?", [orgId]);
 
   // BUILD-54 §1 — the six reads above are independent; one parallel batch.
-  const [recRows, reengRows, reengagedDonors, givingRows, watchRows, atRiskRows, atRiskDonors, orgRows] =
+  const [recRows, reengRows, reengagedDonors, givingRows, watching, atRiskRows, atRiskDonors, orgRows] =
     await Promise.all([pRec, pReeng, pReengDonors, pGiving, pWatch, pAtRisk, pAtRiskDonors, pOrg]);
   const recoveredCount = recRows[0]?.c || 0;
   const recoveredAmount = parseFloat(recRows[0]?.amt) || 0;
@@ -404,7 +402,7 @@ app.get("/impact", requireAuth, OS.cached("impact", { perUser: false }), wrap(as
   const FEE_ASSUMPTION_PCT = 3;
   const estimatedFeesElsewhere =
     Math.round(onlineGivingProcessed * (FEE_ASSUMPTION_PCT / 100) * 100) / 100;
-  const watchingRecurringCount = watchRows[0]?.c || 0;
+  const watchingRecurringCount = watching.charging + watching.pastDue;
   const plan = orgRows[0]?.plan || "trial";
   // PRICING-2: what the plan costs is the one price (shared/pricing.js priceFor,
   // through server/admin/priceTerms.js), never a list of its own.

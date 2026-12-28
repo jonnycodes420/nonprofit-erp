@@ -219,7 +219,7 @@ async function mappingGaps(orgId, map) {
 // QBO-2 item 3: it waits at what is left of it. A refund recorded before the
 // gift went comes off the gift and is never sent by itself, and a gift wholly
 // refunded before it went is not sent at all.
-function pendingWhere(orgId, since, { giftIds = null, whollyRefunded = false } = {}) {
+function pendingWhere(orgId, since, { giftIds = null, whollyRefunded = false, before = null } = {}) {
   const args = [orgId, since];
   let where = `g.org_id = ? AND ${LIVE("d")} AND g.amount > 0
      AND ${RF.NET_AMOUNT("g")} ${whollyRefunded ? "<=" : ">"} 0
@@ -230,6 +230,7 @@ function pendingWhere(orgId, since, { giftIds = null, whollyRefunded = false } =
      AND (s.id IS NULL OR s.status = 'failed'
           OR (s.status = 'sending' AND s.updated_at < NOW() - INTERVAL '${STALE_SENDING_MINUTES} minutes'))`;
   if (giftIds) { where += ` AND g.id = ANY(?)`; args.push(giftIds); }
+  if (before) { where += ` AND ${NUMBERS.money.DATED_BEFORE("g")}`; args.push(before); }   // FIX-151: the older gifts, from before the day sending starts
   return {
     from: `gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
