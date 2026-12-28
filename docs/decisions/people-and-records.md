@@ -537,6 +537,15 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   organization, case and accents folded. A profile opened by id shows "Loading this person…", or "We couldn't
   find this person", never a record drawn from a bare id. Data health's "People and their businesses" counts
   each person and organization once, and a domain two organizations share proposes nobody.
+- **One row of controls, then the donors (FIX-102).** Beside the title: Log a touch, Record a gift, Add a person, Import.
+  Under it one row, never two: search, her tabs, More lists, Filters, List options (`client/src/components/donors/ListRow.jsx`).
+  A tab that doesn't fit goes into More lists; under 1024 px one button names the open list. A new control goes in the menu
+  it belongs to, never above the list: how to pick people is More lists, what narrows them is Filters (each filter once),
+  how it looks and the export are List options. Every filter that is on is a chip on the line under the row, which is there
+  only then. The menus are `MenuPanel.jsx` (Esc, a click outside, or opening another closes one; focus goes back) and their
+  contents load when opened (`panels.js`), so Donors' first download doesn't grow. Owner totals are Team's, from
+  `GET /portfolio/officers`, never a sum in the browser. A long explanation goes behind `HelpLine`'s "?", a button and not a
+  hover title.
 - **A custom field column sorts by its value (LIST-4).** `server/donors/cfSort.js`, from `groups.buildDonorFilter`:
   the `cf:<key>` key is looked up among the org's own fields and only the stored key reaches SQL. Number and money
   by value, date by day, select in the field's option order, text case-insensitively, checkbox Yes first descending,

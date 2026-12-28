@@ -92,7 +92,7 @@ async function shot(pages, name, note) {
   const importFile = async (file, label, answer) => {
     for (const p of [wide, narrow]) {
       await p.goto(APP + "/donors", { waitUntil: "domcontentloaded", timeout: 60000 });
-      await p.getByRole("button", { name: /Import & tools/ }).first().click({ timeout: 30000 });
+      await p.getByRole("button", { name: "Import", exact: true }).first().click({ timeout: 30000 });
       await p.getByRole("menuitem", { name: /Import a spreadsheet|Any spreadsheet/ }).first().click({ timeout: 10000 });
       await p.waitForSelector('[data-testid="sheet-file"]', { timeout: 15000 });
     }

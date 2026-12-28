@@ -1,7 +1,7 @@
 import { T } from "../shared";
 
 // POLISH-2 Part 6: the Imports tab leads with the one thing it is for. The
-// button opens the same import wizard as Donors, "↑ Import & tools".
+// button opens the same import wizard as Donors, its Import menu.
 export function BringInAFile({onNavigate,isReadOnly}){
   return (
     <div data-testid="imports-lead" style={{background:T.bgCard,border:"1px solid "+T.bg3,borderRadius:16,padding:"20px 28px",display:"flex",alignItems:"center",gap:16,flexWrap:"wrap"}}>

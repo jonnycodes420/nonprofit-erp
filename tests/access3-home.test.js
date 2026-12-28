@@ -39,6 +39,7 @@ const fs = require("fs");
 const bcrypt = require("bcryptjs");
 const { ok, summary, q, closeDb, BASE, browserLegOrSkip } = require("./helpers");
 const { pinBrowserClock } = require("./lib/browserClock");
+const M = require("./lib/donorsMenus");   // FIX-102: the menus above the Donors list
 const { civilDay } = require("./clock");
 const N = require("../shared/numbers");
 
@@ -291,9 +292,12 @@ function adminShape() {
     await page.goto(APP + "/donors", { waitUntil: "load" });
     await page.waitForSelector("text=Everyone", { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(1500);
-    const exportBtn = await page.locator("button", { hasText: "Export CSV" }).count();
+    // FIX-102: Export is in List options, so the menu is opened, and what it always holds is there.
+    const options = await M.openMenu(page, "options", '[data-testid="dir-sort"]');
+    const exportBtn = await page.locator("button", { hasText: "Export CSV" }).count() + await page.locator('[data-testid="dir-export-for"]').count();
+    const opened = await options.locator('[data-testid="dir-edit-columns"]').count();
     const listed = await page.locator("text=Amara Zzokafor").count();
-    ok("§button their Donors list has no Export CSV button", listed > 0 && exportBtn === 0, { exportBtn, listed });
+    ok("§button their Donors list has no Export CSV button", listed > 0 && opened === 1 && exportBtn === 0, { exportBtn, listed, opened });
     await ctx.close();
   }
 

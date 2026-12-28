@@ -28,6 +28,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, browserLegOrSkip, civilToday } = require("./helpers");
 const { DIST } = require("./lib/dist");
+const M = require("./lib/donorsMenus");   // FIX-102: the menus above the Donors list
 const { PHONE, SLOW_4G } = require("./lib/phone");
 
 const APP = process.env.APP_URL || "http://localhost:4173";
@@ -306,10 +307,10 @@ async function reset(org) {
   page.off("request", asked); page.off("requestfinished", seen); page.off("requestfailed", seen);
   await page.locator(".dir-donor-row").first().waitFor({ timeout: 30000 });
   await settle();
-  const sortBefore = await page.locator('[data-testid="dir-sort"]').inputValue().catch(() => null);
-  await page.locator('[data-testid="dir-views"]').selectOption(back.id || (sv.body.view || {}).id || "");
+  const sortBefore = await M.valueIn(page, "options", "dir-sort").catch(() => null);
+  await M.openView(page, back.id || (sv.body.view || {}).id || "");
   await settle();
-  const sortAfter = await page.locator('[data-testid="dir-sort"]').inputValue().catch(() => null);
+  const sortAfter = await M.valueIn(page, "options", "dir-sort").catch(() => null);
   const u2 = new URL(page.url());
   ok("§2 the list opened on its own order", sortBefore === "", sortBefore);
   ok("§2 picking the saved view sorts by last gift, oldest first", sortAfter === "last_gift_date" && u2.searchParams.get("sort") === "last_gift_date" && u2.searchParams.get("dir") === "asc",
@@ -320,9 +321,7 @@ async function reset(org) {
   // Save one from the screen, sorted by last gift newest first, and open it again.
   await page.goto(`${APP}/donors?sort=last_gift_date&dir=desc`, { waitUntil: "networkidle" });
   await settle();
-  await page.locator('[data-testid="dir-views"]').selectOption("__save");
-  await page.locator('[data-testid="dir-view-name"]').fill("Newest last gift first");
-  await page.locator('[data-testid="dir-view-save"]').click();
+  await M.saveView(page, "Newest last gift first");
   await settle();
   const [saved] = await q(`SELECT sort_by, sort_dir FROM donor_list_views WHERE org_id=$1 AND name='Newest last gift first'`, [ORG]).catch(() => [null]);
   ok("§2 a view saved from the screen stores the sort on screen", saved && saved.sort_by === "last_gift_date" && saved.sort_dir === "desc", saved);

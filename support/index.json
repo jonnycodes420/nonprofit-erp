@@ -181,7 +181,7 @@
    "link": "/help/donors",
    "route": "/donors",
    "screen": "donors",
-   "text": "The screen is titled \"Your donors.\" (\"Everyone.\" and \"Your contacts.\" when the Directory shows those people). Along the top are the search box, the views (Directory, Team for admins, Re-engage, Map and Data health), \"✦ Call List\", \"Log a touch\", \"+ Add\" and \"↑ Import & tools ▾\".\nThe Directory lists each person with their stage, owner, lifetime giving, last gift and giving strength. Use the stage, owner and designation menus to narrow it, or open \"⊞ Filters\" for more: stage, giving pattern, geography, last gift, lifetime giving and custom fields. Re-engage gathers lapsed donors. Map shows where people live. Data health lists records that need tidying, such as possible duplicates."
+   "text": "The screen is titled \"Your donors.\" (\"Everyone.\" and \"Your contacts.\" when the list shows those people). Beside the title are \"Log a touch\", \"Record a gift\", \"Add a person\" and \"Import\". Under it is one row: the search box, your tabs with their counts, \"More lists\", \"Filters\" and \"List options\". On a phone, one button names the list that is open and holds your tabs too.\nThe list shows each person with their stage, owner, lifetime giving, last gift and giving strength. \"Filters\" narrows it by owner, last gift, giving this year, stage, tag, giving level or status, planned giving, or any other detail. Each filter that is on shows as a chip above the list, with \"Clear\", \"Save this view\" and \"Save as a group\" beside it.\n\"More lists\" holds who to show (Donors, Contacts or Everyone), people to reach (Call List, Re-engage, No meeting in 90 days, Warm but not asked this year), your saved views, Team, Map where it is on, and Data health. Team shows how many donors each person looks after and what they have given. \"Arrange the tabs\" there chooses the tabs in the row. \"List options\" holds the sort, the columns, the row spacing and the export."
   },
   {
    "id": "help:donors:2",
@@ -191,7 +191,7 @@
    "link": "/help/donors",
    "route": "/donors",
    "screen": "donors",
-   "text": "1. Click \"+ Add\". A \"New Donor\" card opens.\n2. Pick a stage, then fill in Full Name, Email and Phone.\n3. Click \"Save\"."
+   "text": "1. Click \"Add a person\" beside the title. On a phone, tap \"Add\", then \"Add a person\". A \"New Donor\" card opens.\n2. Pick a stage, then fill in Full Name, Email and Phone.\n3. Click \"Save\"."
   },
   {
    "id": "help:donors:3",
@@ -201,7 +201,7 @@
    "link": "/help/donors",
    "route": "/donors",
    "screen": "donors",
-   "text": "There is no gift button on the list itself. Open the person, go to \"Giving\" and click \"+ Add Gift\". The \"Gift Amount ($)\" box on the new donor card sets their totals only and does not create a dated gift, so record the real gift on their record."
+   "text": "Click \"Record a gift\" beside the title and find the person. Or open the person, go to \"Giving\" and click \"+ Add Gift\". The \"Gift Amount ($)\" box on the new donor card sets their totals only and does not create a dated gift, so record the real gift on their record."
   },
   {
    "id": "help:donors:4",
@@ -211,7 +211,7 @@
    "link": "/help/donors",
    "route": "/donors",
    "screen": "donors",
-   "text": "1. Click \"Select\" and tick the rows you want.\n2. Choose \"Plan a follow-up\". You also get \"+ Add to pipeline\" and \"Move to stage ▾\", and admins can use \"Assign owner ▾\" and \"Delete\". \"Delete\" takes a donor off your lists and totals; Steward keeps the record, so support can bring it back. To remove a person for good, use Erase on their profile."
+   "text": "1. Tick the rows you want. On a phone, tap \"Options\", then \"Select people\", first.\n2. Choose \"Plan a follow-up\". You also get \"+ Add to pipeline\" and \"Move to stage ▾\", and admins can use \"Assign owner ▾\" and \"Delete\". \"Delete\" takes a donor off your lists and totals; Steward keeps the record, so support can bring it back. To remove a person for good, use Erase on their profile."
   },
   {
    "id": "help:donors:5",
@@ -221,7 +221,7 @@
    "link": "/help/donors",
    "route": "/donors",
    "screen": "donors",
-   "text": "\"Export CSV\" exports what the search and the stage, owner and designation menus match. The advanced filters only narrow the page you are looking at, and a badge says so. To bring people in from a file, see Import donors."
+   "text": "\"Export CSV\", in \"List options\", exports everyone the search and your filters match, every page of them. To bring people in from a file, see Import donors."
   },
   {
    "id": "help:groups:0",
@@ -621,7 +621,7 @@
    "link": "/help/grants",
    "route": "/app/grants",
    "screen": "grants",
-   "text": "Deleting a grant asks you to confirm, then removes it for good, with its deadlines and notes. To bring grants in from a file, click \"Bring in a spreadsheet\" on Pipeline, or use Donors, \"↑ Import & tools ▾\", \"Import grants\"."
+   "text": "Deleting a grant asks you to confirm, then removes it for good, with its deadlines and notes. To bring grants in from a file, click \"Bring in a spreadsheet\" on Pipeline, or use Donors, \"Import\", \"Grants\"."
   },
   {
    "id": "help:volunteers:0",
@@ -1241,7 +1241,7 @@
    "link": "/help/settings-imports",
    "route": "/app/settings?section=imports",
    "screen": "settings:imports",
-   "text": "A table of every import, newest first: its name, date, who ran it, rows in, gifts created and dollars in. Open a row to see the receipt it showed when it finished. If an import does not add up, the row says \"Does not reconcile\" so you can open it and see why.\nEvery receipt here has Undo for 30 days after the import: open the import and press Undo to take out everything it added. It can take a few minutes: a small file is undone while you wait, and one of about 100,000 rows takes up to ten minutes. Over 5,000 rows it runs in the background, and over 10,000 Home shows how far it is and about how long is left. You can keep working, and the bell tells you when it is done. If your staff emails are on, whoever started it gets one too. There is no import button here. To import, go to Donors and use \"↑ Import & tools ▾\". See Import donors."
+   "text": "A table of every import, newest first: its name, date, who ran it, rows in, gifts created and dollars in. Open a row to see the receipt it showed when it finished. If an import does not add up, the row says \"Does not reconcile\" so you can open it and see why.\nEvery receipt here has Undo for 30 days after the import: open the import and press Undo to take out everything it added. It can take a few minutes: a small file is undone while you wait, and one of about 100,000 rows takes up to ten minutes. Over 5,000 rows it runs in the background, and over 10,000 Home shows how far it is and about how long is left. You can keep working, and the bell tells you when it is done. If your staff emails are on, whoever started it gets one too. There is no import button here. To import, go to Donors and use \"Import\". See Import donors."
   },
   {
    "id": "help:settings-imports:2",
@@ -1611,7 +1611,7 @@
    "link": "/help/import-donors",
    "route": null,
    "screen": null,
-   "text": "1. Open Donors and click \"↑ Import & tools ▾\".\n2. Choose \"Import + History\" (recommended) to bring gifts too, or \"Import donors only\".\n3. Under \"Where are your donors today?\", pick your old system and read its short how-to, then click \"Continue\". Or click \"Skip this, I already have my file ready\".\n4. Click \"Choose your spreadsheet, or drag it here\". If the workbook has a donors sheet and a gifts sheet, Steward offers to import both.\n5. Check the mapping. Steward says what it detected. Click \"✦ Auto-map\" or set each column yourself.\n6. For every column you have not mapped, choose \"Store it\" or \"Discard\". The import waits until each one is decided.\n7. Click \"Import\" with the counts shown, for example \"Import 412 donors + 1,906 gifts →\".\n8. Read the result. Duplicates are matched to existing people, and each merge has \"Undo\". Click \"Done\"."
+   "text": "1. Open Donors and click \"Import\". On a phone, tap \"Add\".\n2. Choose \"Import a spreadsheet\". It reads donors, gifts, contacts or an event sheet.\n3. Under \"Where are your donors today?\", pick your old system and read its short how-to, then click \"Continue\". Or click \"Skip this, I already have my file ready\".\n4. Click \"Choose your spreadsheet, or drag it here\". If the workbook has a donors sheet and a gifts sheet, Steward offers to import both.\n5. Check the mapping. Steward says what it detected. Click \"✦ Auto-map\" or set each column yourself.\n6. For every column you have not mapped, choose \"Store it\" or \"Discard\". The import waits until each one is decided.\n7. Click \"Import\" with the counts shown, for example \"Import 412 donors + 1,906 gifts →\".\n8. Read the result. Duplicates are matched to existing people, and each merge has \"Undo\". Click \"Done\"."
   },
   {
    "id": "help:import-donors:3",
