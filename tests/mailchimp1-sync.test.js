@@ -68,7 +68,7 @@ function mock(req, res) {
   const send = (status, body) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
   let raw = "";
   req.on("data", c => { raw += c; });
-  req.on("end", () => {
+  req.on("end", async () => {
     seen.auth.push(req.headers.authorization || "");
     if (req.headers.authorization === "Bearer tok_revoked")
       return send(401, { title: "API Key Invalid", status: 401, detail: "Your API key may be invalid, or you've attempted to access the wrong datacenter." });
@@ -91,6 +91,7 @@ function mock(req, res) {
     if (req.method === "PUT" && path.startsWith(`/lists/${AUD}/members/`)) {
       const body = JSON.parse(raw || "{}");
       seen.puts.push(body.email_address);
+      if (seen.onPut) { const f = seen.onPut; seen.onPut = null; await f(); }
       if (body.email_address === REFUSED)
         return send(400, { type: "https://mailchimp.com/developer/marketing/docs/errors/",
           title: "Invalid Resource", status: 400, detail: "Please provide a valid email address." });
@@ -101,6 +102,7 @@ function mock(req, res) {
     }
     const tm = /^\/lists\/[^/]+\/members\/(\w+)\/tags$/.exec(path);
     if (tm && members.has(tm[1])) {
+      if (seen.refuseTags && req.method === "POST") return send(400, { title: "Bad Request", status: 400, detail: "No." });
       const has = members.get(tm[1]).tags;
       if (req.method === "GET") return send(200, { tags: [...has].map((name, i) => ({ id: i, name })) });
       const body = JSON.parse(raw || "{}"); seen.tagCalls.push(body);
@@ -275,6 +277,34 @@ const card = async tok => {
     await night();
     ok("§8 …the next read takes the one who is left, and nobody twice", seen.puts.length === 501 && new Set(seen.puts).size === 501, seen.puts.length);
     ok("§8 …and all 501 are tagged", Array.from({ length: 501 }, (_, i) => tagsOf(`many${i + 1}`)).every(t => t === "Many"));
+
+    // The night adds nobody new and puts on no new tag, one press before it or not.
+    await q(`UPDATE donors SET auto_email=true WHERE org_id=$1`, [ORG]);
+    await add("eli", "Eli Frost"); await q(`UPDATE donors SET auto_email=true WHERE id=$1`, [id("eli")]);
+    const small = await group("Small", ["ada", "ben", "eli"]), solo = await group("Solo", ["ada"]);
+    await api("POST", "/email-marketing/mailchimp/mapping", tok3, { audienceId: AUD, audienceName: "Newsletter", push: true, groups: { [small]: "Small", [solo]: "Solo" } });
+    seen.puts.length = 0; const quiet = seen.tagCalls.length; await night();
+    ok("§8 groups saved and not pressed: the night adds nobody and tags nobody", seen.puts.length === 0 && seen.tagCalls.length === quiet, `${seen.puts.join()} ${seen.tagCalls.length - quiet}`);
+
+    // Refused, put on by hand, then they leave: it is theirs.
+    seen.refuseTags = true; await read(); seen.refuseTags = false;
+    members.get(md5(E("ada"))).tags.add("Solo"); await leave(solo, ["ada"]); await read();
+    ok("§8 a tag Mailchimp refused and staff put on by hand stays when they leave", /Solo/.test(tagsOf("ada")) && /Small/.test(tagsOf("ada")), tagsOf("ada"));
+    await leave(small, ["ben"]); await night();
+    ok("§8 the night takes the tag off somebody who left", !/Small/.test(tagsOf("ben")), tagsOf("ben"));
+
+    // Tags that differ only in capitals.
+    await map({ [small]: "Digest", [solo]: "digest" }); await api("POST", `/groups/${solo}/members`, tok3, { donorIds: [id("ada")] });
+    const caps = await read();
+    ok("§8 tags that differ only in capitals are one tag, and the card stays healthy", caps.ok === true && tagsOf("eli") === "Digest" && (await card(tok3)).status === "healthy", `${JSON.stringify(caps.sentence || caps)} ${tagsOf("eli")}`);
+
+    // Marked do not contact while the read is going; and a shared address with a no from one of its two people.
+    for (const n of ["fay", "gus"]) await add(n, `Mid ${n}`);
+    await add("hal", "Hal Shore"); await add("ivy", "Ivy Shore"); await q(`UPDATE donors SET email=$2 WHERE id=$1`, [id("ivy"), E("hal")]); await q(`UPDATE donors SET do_not_contact=true WHERE id=$1`, [id("ivy")]);
+    const mid = await group("Mid", ["fay", "gus", "hal"]); await map({ [mid]: "Mid" }); seen.puts.length = 0;
+    seen.onPut = () => q(`UPDATE donors SET do_not_contact=true WHERE id=$1`, [id("gus")]);
+    await read();
+    ok("§8 marked do not contact while the read is going, or by the other person at the address: not added", seen.puts.join() === E("fay") && tagsOf("fay") === "Mid", seen.puts.join());
   } catch (e) {
     ok("suite ran without throwing", false, e.stack);
   } finally {

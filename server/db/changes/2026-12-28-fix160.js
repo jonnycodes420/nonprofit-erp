@@ -2,11 +2,10 @@
 //
 // One row per address and tag. `audience_id` is Mailchimp's audience, because tags there belong to one; '' for Constant
 // Contact, where they belong to the whole account. `tag_key` is the tag in small letters: "friends" is "Friends" there.
-// `state`: asked (the tool was asked, and hasn't said it is done), on (it is there), leaving (asked to take it off),
+// `state`: asked (the tool was asked, and hasn't said it is done), on (it is there), leaving (asked to take it off, or still to be),
 // refused (the tool said no, so it isn't there; asked again on every read).
 //
-// On the connection: `tag_jobs`, the Constant Contact jobs still going; `pressed_at`, when somebody last pressed Read now
-// (nothing is added or tagged at night before the first press); `push_round`, who has gone and who hasn't when a read had
+// On the connection: `tag_jobs`, the Constant Contact jobs still going; `push_round`, who has gone and who hasn't when a read had
 // to stop part of the way; `last_note`, what the card says about the last read; `reading_since`, one read at a time.
 "use strict";
 exports.run = async db => {
@@ -28,7 +27,6 @@ exports.run = async db => {
     UNIQUE (org_id, provider, audience_id, email, tag_key))`);
   await db.query(`ALTER TABLE email_marketing_connections
     ADD COLUMN IF NOT EXISTS tag_jobs JSONB,
-    ADD COLUMN IF NOT EXISTS pressed_at TIMESTAMPTZ,
     ADD COLUMN IF NOT EXISTS push_round JSONB,
     ADD COLUMN IF NOT EXISTS last_note TEXT,
     ADD COLUMN IF NOT EXISTS reading_since TIMESTAMPTZ`);

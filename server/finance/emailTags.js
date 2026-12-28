@@ -22,7 +22,8 @@ const NOT_FINISHED = new Set(["failed", "cancelled", "canceled", "timed_out"]);
 const memberPath = (audienceId, email) =>
   `/lists/${encodeURIComponent(audienceId)}/members/${crypto.createHash("md5").update(email).digest("hex")}`;
 
-// ctx: { query, run, call(path, opts), orgId, provider, connectionId, audienceId, who: { id, name } }
+// `marks(addresses)` reads the do-not marks again, right before a call: working out who has what can take minutes.
+// ctx: { marks, query, run, call(path, opts), orgId, provider, connectionId, audienceId, who: { id, name } }
 const scopeOf = c => [c.orgId, c.provider, c.provider === "mailchimp" ? c.audienceId : ""];
 const SCOPE = "org_id=? AND provider=? AND audience_id=?";
 
@@ -49,6 +50,8 @@ const kept = c => c.query(`SELECT id, email, contact_ref, tag, tag_key, state, j
  * @param want     Map address -> the tags it should have: everybody in the chosen groups who may be emailed, whoever this run adds
  * @param went     Map address -> { ref, answer } for the people the tool accepted in this run (ref: Constant Contact's id; answer: Mailchimp's)
  * @param mayTouch address -> false for somebody who unsubscribed, or is marked do not contact, or is recorded as deceased
+ * @param mayStart (address, tagKey) -> true when a press asked for this tag on this address. The night starts none itself; a tag
+ *                 already asked for or refused (its row says so) is asked for again whatever this says
  * @param keep     (address, tagKey) -> true for a tag that stays whatever `want` says (its group is in the Trash)
  * @param budget   how many people may have a tag taken off one by one (Mailchimp) in this run
  * @returns { asked, later (true: the tool does it in its own time), missing: [{ tag, people }], still: [{ tag, people }], again: [{ kind, tag, people }] }
@@ -57,6 +60,9 @@ async function applyTags(c, args) {
   return c.provider === "mailchimp" ? mailchimp(c, args) : constantContact(c, args);
 }
 
+const askedBefore = r => !!r && (r.state === "asked" || r.state === "refused");
+// A tag to take off that wasn't: remembered as leaving, so the night takes it off too, whatever the groups say by then.
+const willLeave = (c, rows) => setState(c, rows.filter(r => r.state === "on").map(r => r.id), "leaving");
 const tally = () => {
   const m = new Map();
   return { add: (tag, n = 1) => { const k = keyOf(tag), t = m.get(k) || { tag, people: 0 }; t.people += n; m.set(k, t); },
@@ -77,24 +83,28 @@ async function tagsThere(c, email, answer) {
   }
 }
 
-async function mailchimp(c, { want, went, mayTouch, keep, budget }) {
+async function mailchimp(c, { want, went, mayTouch, mayStart, keep, budget }) {
   const have = byEmail(await kept(c)), missing = tally(), still = tally();
   let asked = 0, stopped = false, bad = 0, alone = 0;
   for (const email of new Set([...went.keys(), ...have.keys()])) {
     if (!mayTouch(email)) continue;
-    const mine = have.get(email) || new Map(), here = went.get(email), wanted = want.get(email) || [], keys = new Set(wanted.map(keyOf));
-    const offs = [...mine.values()].filter(r => !keys.has(r.tag_key) && !keep(email, r.tag_key));
-    const again = wanted.filter(t => ["asked", "refused"].includes((mine.get(keyOf(t)) || {}).state));
+    const mine = have.get(email) || new Map(), here = went.get(email), all = want.get(email) || [], keys = new Set(all.map(keyOf));
+    const wanted = all.filter(t => mayStart(email, keyOf(t)) || askedBefore(mine.get(keyOf(t))));
+    let offs = [...mine.values()].filter(r => !keys.has(r.tag_key) && (r.state === "leaving" || !keep(email, r.tag_key)));
+    // Refused: Steward never got it on. If it is there now somebody put it on by hand, and it is theirs.
+    await forget(c, offs.filter(r => r.state === "refused").map(r => r.id));
+    offs = offs.filter(r => r.state !== "refused");
+    const again = wanted.filter(t => askedBefore(mine.get(keyOf(t))));
     if (!here && !offs.length && !again.length) continue;
     const lost = tags => { for (const t of tags) missing.add(t); };
     if (stopped || (!here && ++alone > budget)) {
       const known = new Set(((here && here.answer && here.answer.tags) || []).map(t => keyOf(t.name)));
       const not = here ? wanted.filter(t => !known.has(keyOf(t))) : again;
       await note(c, not.filter(t => !mine.has(keyOf(t))).map(tag => ({ email, tag })), "refused");   // so the next read asks
-      lost(not); for (const r of offs) still.add(r.tag);
+      lost(not); await willLeave(c, offs); for (const r of offs) still.add(r.tag);
       continue;
     }
-    let adds = here ? wanted : again;
+    let adds = here ? wanted : again, noted = false;
     try {
       // Is it already there? Then it is theirs, unless it is one Steward asked for and never heard back about.
       if (adds.length) {
@@ -105,7 +115,11 @@ async function mailchimp(c, { want, went, mayTouch, keep, budget }) {
         adds = adds.filter(t => !there.has(keyOf(t)));
       }
       if (!adds.length && !offs.length) continue;
-      await note(c, adds.map(tag => ({ email, tag })), "asked");
+      const now = await c.marks([email]);
+      if (!now.add(email)) adds = [];
+      if (!now.off(email)) offs = [];
+      if (!adds.length && !offs.length) continue;
+      await note(c, adds.map(tag => ({ email, tag })), "asked"); noted = true;
       await c.call(`${memberPath(c.audienceId, email)}/tags`, { method: "POST", body: {
         tags: [...adds.map(name => ({ name, status: "active" })), ...offs.map(r => ({ name: r.tag, status: "inactive" }))],
         is_syncing: true,   // never without it: a tag must not start an automation, which is an email nobody pressed Send on
@@ -116,8 +130,8 @@ async function mailchimp(c, { want, went, mayTouch, keep, budget }) {
     } catch (e) {
       if (e.status === undefined && !e.fromTool) throw e;   // Steward's own database, not the tool
       if (e.status === 404 && !here) { await forget(c, [...mine.values()].map(r => r.id)); continue; }   // no such contact there any more
-      if (isNo(e)) await note(c, adds.map(tag => ({ email, tag })), "refused");
-      lost(adds); for (const r of offs) still.add(r.tag);
+      if (isNo(e) || !noted) await note(c, adds.filter(t => noted || !mine.has(keyOf(t))).map(tag => ({ email, tag })), "refused");
+      lost(adds); await willLeave(c, offs); for (const r of offs) still.add(r.tag);
       if (e.status === 429 || ++bad >= 3) stopped = true;
     }
   }
@@ -182,7 +196,7 @@ async function settleJobs(c, saved, now = Date.now()) {
 }
 const saveJobs = (c, jobs) => c.run(`UPDATE email_marketing_connections SET tag_jobs=?::jsonb WHERE id=? AND org_id=?`, [JSON.stringify(jobs), c.connectionId, c.orgId]);
 
-async function constantContact(c, { want, went, mayTouch, keep, jobs: { going, failed } }) {
+async function constantContact(c, { want, went, mayTouch, mayStart, keep, jobs: { going, failed } }) {
   const missing = tally(), still = tally(), jobs = [...going];
   // A contact made again there is somebody new: what was on the old one says nothing about this one.
   const old = (await kept(c)).filter(r => { const w = went.get(r.email); return w && w.ref && r.contact_ref && r.contact_ref !== w.ref; });
@@ -196,11 +210,12 @@ async function constantContact(c, { want, went, mayTouch, keep, jobs: { going, f
     for (const tag of wanted) {
       const row = mine.get(keyOf(tag));
       if (row && row.job_id) continue;   // still going there; asked again only once it has ended
+      if (!mayStart(email, keyOf(tag)) && !askedBefore(row)) continue;
       if (!here && !(row && row.state !== "on")) continue;
       const ref = (here && here.ref) || (row && row.contact_ref);
       if (ref) put(adds, tag, { email, ref, row }); else missing.add(tag);
     }
-    for (const row of mine.values()) if (!keys.has(row.tag_key) && !row.job_id && !keep(email, row.tag_key)) put(offs, row.tag, { email, ref: row.contact_ref, row });
+    for (const row of mine.values()) if (!keys.has(row.tag_key) && !row.job_id && (row.state === "leaving" || !keep(email, row.tag_key))) put(offs, row.tag, { email, ref: row.contact_ref, row });
   }
   const again = [], redone = (kind, tag, people) => {
     const before = new Set(failed.filter(f => f.kind === kind && keyOf(f.tag) === keyOf(tag)).flatMap(f => f.emails));
@@ -226,7 +241,7 @@ async function constantContact(c, { want, went, mayTouch, keep, jobs: { going, f
     }
   };
   for (const { tag, people } of adds.values()) {
-    let left = people;
+    let left = people, noted = false;
     try {
       if (stopped) throw Object.assign(new Error("stopped"), { status: 429 });
       if (/[<>]/.test(tag)) throw Object.assign(new Error("not a tag there"), { status: 400 });
@@ -239,13 +254,16 @@ async function constantContact(c, { want, went, mayTouch, keep, jobs: { going, f
         left = people.filter(p => !there.has(p.ref));
       } else tagId = await makeTag(c, ids, tag);
       if (!left.length) continue;
+      const now = await c.marks([...new Set(left.map(p => p.email))]);
+      left = left.filter(p => now.add(p.email));
+      if (!left.length) continue;
       if (!tagId) throw Object.assign(new Error("no tag"), { status: 502 });
-      await note(c, left.map(p => ({ email: p.email, ref: p.ref, tag })), "asked");
+      await note(c, left.map(p => ({ email: p.email, ref: p.ref, tag })), "asked"); noted = true;
       await ask("add", tagId, tag, left);
     } catch (e) {
       fromTool(e);
       const rest = left.filter(p => !p.done);
-      if (isNo(e)) await note(c, rest.filter(p => !p.row || p.row.state === "refused").map(p => ({ email: p.email, ref: p.ref, tag })), "refused");
+      if (isNo(e) || !noted) await note(c, rest.filter(p => !p.row || p.row.state === "refused").map(p => ({ email: p.email, ref: p.ref, tag })), "refused");
       missing.add(tag, rest.length);
       if (e.status === 429) stopped = true;
     }
@@ -257,10 +275,13 @@ async function constantContact(c, { want, went, mayTouch, keep, jobs: { going, f
       await forget(c, not.map(p => p.row.id));
       not.forEach(p => { p.done = true; });
       if (stopped) throw Object.assign(new Error("stopped"), { status: 429 });
+      const now = await c.marks([...new Set(people.map(p => p.email))]);
+      people.filter(p => !now.off(p.email)).forEach(p => { p.done = true; });
       await ask("remove", tagId, tag, people.filter(p => !p.done));
     } catch (e) {
       fromTool(e);
       const n = people.filter(p => !p.done).length;
+      await willLeave(c, people.filter(p => !p.done).map(p => p.row));
       if (n) still.add(tag, n);
       if (e.status === 429) stopped = true;
     }

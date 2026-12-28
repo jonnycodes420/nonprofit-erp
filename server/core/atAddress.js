@@ -32,4 +32,12 @@ async function namedOn(orgId, id) {
   return p || null;
 }
 
-module.exports = { peopleAt, closeTo, whoHas, namedOn };
+// FIX-160: what the marks say now for people at these addresses: { id, email (small letters), deceased, saysNo }. `ids` are the
+// people already known to be there, so an address saved with a stray space is found without reading everybody.
+async function marksAt(orgId, emails, ids) {
+  return (await query(`SELECT id, email, deceased, do_not_contact, do_not_email, email_unreachable FROM donors
+      WHERE org_id = ? AND ${ON_FILE} AND (id = ANY(?::text[]) OR LOWER(email) = ANY(?::text[]))`, [orgId, ids, emails]))
+    .map(r => ({ id: r.id, email: emailKey(r.email), deceased: r.deceased === true, saysNo: [r.do_not_contact, r.do_not_email, r.email_unreachable].includes(true) }));
+}
+
+module.exports = { marksAt, peopleAt, closeTo, whoHas, namedOn };

@@ -30,8 +30,8 @@ Constant Contact, and it adds nobody to a list unless the organisation turns add
 1. In the card's settings tick **Also add people from Steward to this list**, tick the groups, and check the tag beside each one.
    A Constant Contact tag can't contain `<` or `>`. Press **Save, read and add people**, which only saves.
 2. Press **Read now**. The people go, and then their tags, which Constant Contact puts on in its own time: a few minutes, sometimes
-   fifteen. The first people and tags always wait for this press; after it the nightly read keeps up for people whose automatic
-   email is on, and takes the tag off anybody who has left a group.
+   fifteen. New people and new tags always wait for this press, because either can start an automatic email there. The nightly read
+   finishes what a press asked for, and takes the tag off anybody who has left a group.
 3. Constant Contact takes four requests a second, so 500 people go in one press, in two minutes or more. The sentence says how many
    went, and the next read sends the rest.
 4. Steward takes off only tags it put on. If a tag didn't go through, the card says which one and Steward asks again on the next read.

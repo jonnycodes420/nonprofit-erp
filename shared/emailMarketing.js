@@ -116,6 +116,9 @@ export const EXCLUSIONS = {
     sentence: "Email has hard bounced, so the address does not work. Pushing it would hurt the sending reputation of every other send." },
   sample: { key: "sample", label: "Sample data",
     sentence: "Part of the sample data Steward created to show the screens, or a record tagged demo-file. It is never pushed anywhere." },
+  // FIX-160. FIX-132's rule for a campaign, the same here: a no from either person covers the address.
+  shared_address: { key: "shared_address", label: "Shares an address Steward doesn't email",
+    sentence: "Somebody else at the same address unsubscribed, is marked do not contact, or had an email bounce. That covers the address." },
   // MAILCHIMP-1. An address Steward can already see is not real is never
   // offered to the tool. Sending it only earns a refusal, and before this build
   // one refusal stopped the whole run and turned the card BROKEN.
@@ -132,7 +135,7 @@ export const EXCLUSION_KEYS = Object.keys(EXCLUSIONS);
  * BUILD-94's fields (`do_not_email` OR a row in `email_suppressions`), passed
  * in rather than recomputed, so there is exactly one definition of opted out.
  *
- * @param {object} p {email, deceased, doNotContact, optedOut, emailUnreachable, isSample}
+ * @param {object} p {email, deceased, doNotContact, optedOut, emailUnreachable, isSample, sharedNo}
  * @returns {{push:boolean, reason:string|null, sentence:string|null}}
  */
 export function pushDecision(p) {
@@ -146,6 +149,7 @@ export function pushDecision(p) {
   if (person.doNotContact === true) return no("do_not_contact");
   if (person.optedOut === true) return no("opted_out");
   if (person.emailUnreachable === true) return no("unreachable");
+  if (person.sharedNo === true) return no("shared_address");
   return { push: true, reason: null, sentence: null };
 }
 
@@ -192,12 +196,18 @@ export function refusalReason(text) {
  */
 export function tagsFor(memberOf, mapping) {
   const inGroups = new Set(Array.isArray(memberOf) ? memberOf.map(String) : []);
-  const out = new Set();
+  const out = [];
   for (const [audienceId, tag] of Object.entries(mapping || {})) {
     const name = String(tag || "").trim();
-    if (name && inGroups.has(String(audienceId))) out.add(name);
+    if (name && inGroups.has(String(audienceId))) out.push(name);
   }
-  return [...out].sort();
+  return oneSpelling(out);
+}
+/** FIX-160: "Newsletter" and "newsletter" are one tag in both tools, so one person never carries both. */
+export function oneSpelling(tags) {
+  const seen = new Map();
+  for (const t of [...tags].sort()) if (!seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+  return [...seen.values()];
 }
 
 /** A tag name the provider will accept: no commas, trimmed, length-capped. */
@@ -412,6 +422,10 @@ export function partWaySentence({ provider, slow, went, of, atATime }) {
   return (slow ? `${label} asked Steward to slow down. ` : `Steward sends ${label} ${Number(atATime).toLocaleString()} people at a time. `)
     + `${went ? Number(went).toLocaleString() : "None"} of ${people(of)} went. The rest go on the next read.`;
 }
+
+/** The tool's list of unsubscribes was longer than one read takes, so Steward can't tell who asked to stop there. */
+export const cutShortSentence = provider =>
+  `${providerLabel(provider)} has more unsubscribes than Steward can read at once, so it added nobody this time.`;
 
 export const badTagSentence = tag => `A Constant Contact tag can't contain < or >. Change "${tag}" and save again.`;
 

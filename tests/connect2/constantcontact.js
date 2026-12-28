@@ -60,7 +60,7 @@ const TABLES = ["email_tool_tags", "group_members", "audiences", "email_marketin
 
 const seen = { requests: [], signups: [] };
 // FIX-160: what the made-up account holds. contacts: address -> { id, tags:Set(tag id) }; two tags to a page.
-const acct = { contacts: new Map(), tags: new Map(), jobs: new Map(), limit: 0, always429: false, hits: [], failJobs: false, refuseTag: null };
+const acct = { contacts: new Map(), tags: new Map(), jobs: new Map(), limit: 0, always429: false, hits: [], failJobs: false, refuseTag: null, onSignup: null, onTags: null, endless: false };
 const tagName = id => acct.tags.get(id);
 const finishJobs = () => { for (const j of acct.jobs.values()) if (j.state === "processing") {
   j.state = j.bad ? "failed" : "completed";
@@ -68,6 +68,7 @@ const finishJobs = () => { for (const j of acct.jobs.values()) if (j.state === "
 const tagsOf = n => [...((acct.contacts.get(E(n)) || {}).tags || [])].map(tagName).sort().join(",");
 function toolPart(req, res, send, method, path, url, body) {
   if (method === "GET" && path === "/contact_tags") {
+    if (acct.onTags && !url.searchParams.get("cursor")) { const f = acct.onTags; acct.onTags = null; f().then(() => toolPart(req, res, send, method, path, url, body)); return true; }
     const all = [...acct.tags], from = Number(url.searchParams.get("cursor") || 0);
     // The next link in the shape their own guide shows, which is not a path under /v3.
     return send(200, { tags: all.slice(from, from + 2).map(([tag_id, name]) => ({ tag_id, name })),
@@ -103,7 +104,7 @@ function mock(req, res) {
   const send = (status, body) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
   let raw = "";
   req.on("data", c => { raw += c; });
-  req.on("end", () => {
+  req.on("end", async () => {
     seen.requests.push({ method: req.method, path, search: url.search });
     if (acct.limit) {
       const now = performance.now(); acct.hits = acct.hits.filter(t => now - t < 1000);
@@ -113,6 +114,7 @@ function mock(req, res) {
     let body = {}; try { body = JSON.parse(raw || "{}"); } catch { /* a GET */ }
     if (toolPart(req, res, send, req.method, path, url, body) !== false) return;
     if (req.method === "GET" && path === "/contacts" && url.searchParams.get("status") === "unsubscribed") {
+      if (acct.endless) return send(200, { contacts: [], _links: { next: { href: "/v3/contacts?status=unsubscribed&limit=500&cursor=more" } } });
       // Page one: a stranger and a contact with no address. Page two: Marion.
       if (!url.searchParams.get("cursor"))
         return send(200, { contacts: [
@@ -149,6 +151,7 @@ function mock(req, res) {
       if (acct.always429 && acct.contacts.size >= acct.always429) { res.setHeader("Retry-After", "0"); return send(429, { error_key: "too_many_requests" }); }
       const a = String(body.email_address || "").toLowerCase();
       seen.signups.push(a);
+      if (acct.onSignup) { const f = acct.onSignup; if (await f(a) === "slow") { seen.signups.pop(); res.setHeader("Retry-After", "0"); return send(429, { error_key: "too_many_requests" }); } }
       if (!acct.contacts.has(a)) acct.contacts.set(a, { id: `c-${a}`, tags: new Set() });
       return send(201, { contact_id: acct.contacts.get(a).id, action: "created" });
     }
@@ -316,10 +319,10 @@ async function tagsPart({ ok, login, api, q, shapeNow }) {
   acct.contacts.set(E("ben"), { id: `c-${E("ben")}`, tags: new Set(["tag1"]) });
   await map({ [friends]: "Friends", [choir]: "Choir" });
 
-  // An organization that saved its groups before this build: the night starts nothing.
+  // An organization that saved its groups before this build: the night starts nothing, automatic email on or not.
   await q(`UPDATE donors SET auto_email=true WHERE id=$1`, [id("ada")]);
   const n0 = await night();
-  ok("CC §10 before the first press the night adds nobody and tags nobody", n0.ran === 1 && n0.writes.length === 0, JSON.stringify(n0));
+  ok("CC §10 with nobody having pressed, the night adds nobody and tags nobody", n0.ran === 1 && n0.writes.length === 0, JSON.stringify(n0));
   await q(`UPDATE donors SET auto_email=false WHERE id=$1`, [id("ada")]);
 
   const r1 = await read();
@@ -408,10 +411,57 @@ async function tagsPart({ ok, login, api, q, shapeNow }) {
   ok("CC §10 …and the next read, the night's too, sends exactly those who hadn't gone", seen.signups.length === 2 && seen.signups.every(a => !first.has(a)) && more.every(p => tagsOf(p) === "Quins"), JSON.stringify([seen.signups, n2]));
   ok("CC §10 …and the card stops saying it", !/slow down/.test((await card()).sentence || ""));
 
-  // Somebody whose automatic email is on, once a person has pressed.
-  await add("wyn", "Wyn Hart", { auto: true }); await add("yan", "Yan Poe"); await join(late, ["wyn", "yan"]);
-  await night(); finishJobs();
-  ok("CC §10 after the first press the night adds and tags those switched on, and nobody else", tagsOf("wyn") === "Quins" && !acct.contacts.has(E("yan")), tagsOf("wyn"));
+  // THE NIGHT STARTS NOTHING, a press before it or not: joining a list and a new tag can each start an automatic email.
+  await add("wyn", "Wyn Hart", { auto: true }); await join(late, ["wyn"]);
+  const extra = await group("Extra", ["quin0"]);
+  await api("POST", "/email-marketing/constantcontact/mapping", tok, { audienceId: "another_list", audienceName: "Another", push: true, groups: { [late]: "Quins renamed", [extra]: "Extra" } });
+  const n3 = await night(); finishJobs();
+  ok("CC §10 a new person, a new list and new tags, saved and not pressed: the night does nothing", n3.ran === 1 && n3.writes.length === 0 && !acct.contacts.has(E("wyn")) && tagsOf("quin0") === "Quins", JSON.stringify(n3));
+  await map({ [late]: "Quins", [extra]: "Extra" }); await read(); finishJobs(); await night();
+  ok("CC §10 …and a press does it", tagsOf("wyn") === "Quins" && tagsOf("quin0") === "Extra,Quins", `${tagsOf("wyn")} | ${tagsOf("quin0")}`);
+  await leave(extra, ["quin0"]); await night(); finishJobs(); await night();
+  ok("CC §10 the night takes the tag off somebody who left", tagsOf("quin0") === "Quins", tagsOf("quin0"));
+  await join(extra, ["quin1"]); acct.failJobs = true; await read(); finishJobs(); acct.failJobs = false; await night(); finishJobs(); await night();
+  ok("CC §10 the night asks again for a tag a press asked for", tagsOf("quin1") === "Extra,Quins", tagsOf("quin1"));
+  // Stopped part of the way, then somebody still to go joins another group: the night sends them with what the press asked for.
+  const rays = ["ray0", "ray1", "ray2"]; for (const n of rays) await add(n, `Ray ${n}`);
+  const last = await group("Rays", rays); await map({ [last]: "Rays", [extra]: "Extra" }); await leave(extra, ["quin1"]);
+  acct.always429 = acct.contacts.size + 1; await read(); acct.always429 = false; finishJobs();
+  await join(extra, ["ray2"]); await night(); finishJobs(); await night();
+  ok("CC §10 the rest of a press goes at night with the tags it was pressed for, and no newer one", rays.every(n => tagsOf(n) === "Rays"), rays.map(tagsOf).join("|"));
+
+  // Two groups whose tags differ only in capitals: one tag, and nothing breaks.
+  const upper = await group("Upper", ["ada", "cal"]), lower = await group("Lower", ["ada"]);
+  await map({ [upper]: "Digest", [lower]: "digest" }); const caps = await read(); finishJobs();
+  ok("CC §10 tags that differ only in capitals are one tag, and the card stays healthy", caps.ok === true && /Digest/.test(tagsOf("cal")) && /Digest/.test(tagsOf("ada")) && (await card()).status === "healthy", `${JSON.stringify(caps.sentence || caps)} | ${tagsOf("ada")}`);
+
+  // They ask to stop while the read is going.
+  const trio = ["una", "val", "wes", "xan"]; for (const n of trio) await add(n, `Trio ${n}`);
+  const mid = await group("Mid", trio); await map({ [mid]: "Mid" }); seen.signups.length = 0;
+  let marked = false; acct.onSignup = async a => { if (marked) return; marked = true;
+    await q(`INSERT INTO email_suppressions (id,org_id,email,reason,source) VALUES ('sup_c2cc_val',$1,$2,'unsubscribed','campaign')`, [ORG, E("val")]);
+    await q(`UPDATE donors SET do_not_contact=true WHERE id=$1`, [id("wes")]); };
+  acct.onTags = async () => { await q(`UPDATE donors SET do_not_email=true WHERE id=$1`, [id("xan")]); };
+  await read(); acct.onSignup = null; finishJobs();
+  ok("CC §10 unsubscribed or marked do not contact while the read is going: not signed up", marked && seen.signups.join() === [E("una"), E("xan")].join(), seen.signups.join());
+  ok("CC §10 …and marked while the tags are worked out: not tagged", tagsOf("una") === "Mid" && tagsOf("xan") === "", `${tagsOf("una")} | ${tagsOf("xan")}`);
+  await add("yul", "Yul Fenn"); await join(mid, ["yul"]); seen.signups.length = 0;
+  let asked = 0; acct.onSignup = async a => { if (a !== E("yul") || asked++) return; await q(`UPDATE donors SET do_not_contact=true WHERE id=$1`, [id("yul")]); return "slow"; };
+  await read(); acct.onSignup = null;
+  ok("CC §10 …and marked while Steward waits for a tool that said slow down: not asked for again", asked === 1 && !acct.contacts.has(E("yul")), seen.signups.join());
+
+  // One address, two people, one of them do not contact: the address isn't added, and the preview says why.
+  await add("zia", "Zia Shore", { email: E("shared") }); await add("zed", "Zed Shore", { email: E("shared") });
+  await q(`UPDATE donors SET do_not_contact=true WHERE id=$1`, [id("zed")]);
+  const pair = await group("Pair", ["zia"]); await map({ [pair]: "Pair" }); await read();
+  const pv = (await api("POST", "/email-marketing/constantcontact/preview", tok, { groups: { [pair]: "Pair" } })).body;
+  ok("CC §10 a no from either person covers the address they share", !acct.contacts.has(E("shared")) && pv.total === 0 && (pv.excluded || []).some(x => x.key === "shared_address" && x.count === 1), JSON.stringify(pv));
+  await q(`UPDATE donors SET do_not_contact=false, deceased=true WHERE id=$1`, [id("zed")]);
+  // More unsubscribes than one read takes: nobody is added.
+  acct.endless = true; const cut = await read(); acct.endless = false;
+  ok("CC §10 a list of unsubscribes cut short: nobody is added, and it says so", cut.ok === true && !acct.contacts.has(E("shared")) && /more unsubscribes than Steward can read at once, so it added nobody/.test(cut.sentence || ""), cut.sentence);
+  await read(); finishJobs();
+  ok("CC §10 …and deceased is about the person only: the other one goes", tagsOf("shared") === "Pair", tagsOf("shared"));
 
   // Erased: their address goes from Steward's own list too.
   const er = await api("POST", `/donors/${id("wyn")}/erase`, tok, { confirm: "ERASE" }), leftOver = await q(`SELECT 1 FROM email_tool_tags WHERE org_id=$1 AND email=$2`, [ORG, E("wyn")]);
