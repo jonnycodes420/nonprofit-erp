@@ -382,16 +382,19 @@ const _journeyNudges = new Map();
 function nudgeJourneys(orgId) {
   if (!orgId || _journeyNudges.has(orgId)) return;
   const t = setTimeout(async () => {
-    _journeyNudges.delete(orgId);
     // RACE-1: the nudge takes the sweep's own lock, so it never runs beside a
     // sweep of the same org (it was the second writer in FLAKE-2's lost step).
     try {
-      await require("../db/query").withPinnedLock(`journey-sweep:${orgId}`,   // FIX-149
-        async () => {
-          const today = orgToday(await orgTz(orgId));             // ORG_TZ_SEAM_OK
-          await fieldDates.runFieldDates(orgId, today);           // FIX-116: a date saved, imported or put back by an undo
-          await runLifecycleTriggers(orgId, today);
-        });
+      await require("./journeyTurn").journeyTurn(orgId, () => {   // FIX-166: its turn first, then the lock
+        // Only now: saves made while it waited are this check's, and one made from here on is the next one's.
+        _journeyNudges.delete(orgId);
+        return require("../db/query").withPinnedLock(`journey-sweep:${orgId}`,   // FIX-149
+          async () => {
+            const today = orgToday(await orgTz(orgId));             // ORG_TZ_SEAM_OK
+            await fieldDates.runFieldDates(orgId, today);           // FIX-116: a date saved, imported or put back by an undo
+            await runLifecycleTriggers(orgId, today);
+          });
+      });
     }
     catch (e) { console.error(`[journey] nudge ${orgId}:`, e.message); }
   }, 1200);

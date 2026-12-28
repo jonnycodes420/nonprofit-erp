@@ -51,7 +51,8 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
       // and a replaced exclusive journey's step kept the Thread (journeys3, CI
       // 6 Nov). The second sweep now waits, then finds them enrolled.
       // FIX-149: on one connection with its work; each person's own lock goes on it too.
-      await require("../db/query").withPinnedLock(`journey-sweep:${orgId}`, async () => {
+      // FIX-166: its turn first (journeyTurn.js), then the lock.
+      await require("./journeyTurn").journeyTurn(orgId, () => require("../db/query").withPinnedLock(`journey-sweep:${orgId}`, async () => {
       const org = await orgTz(orgId);
       const today = at ? orgToday(org, at) : orgToday(org);   // ORG_TZ_SEAM_OK
       fired += await GR.dynamicJoins(orgId, { today,
@@ -109,7 +110,7 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
       fired += await fieldDates.runFieldDates(orgId, today);
       // JOURNEYS-3 — memberships, monthly gifts, cards, hours, grants, pages.
       fired += await runLifecycleTriggers(orgId, today);
-      });
+      }));
     } catch (e) { console.error(`[journey] sweep ${orgId}:`, e.message); }
   }
   return fired;

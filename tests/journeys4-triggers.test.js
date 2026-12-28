@@ -22,6 +22,8 @@
 //   §5 JOURNEYS-5: the three ready-made journeys (each step a draft or a task), the
 //      turn-on sentence, the by-amount steps, the lapsed ask, and a gift left
 //      unfinished as a Thread step. Nothing reaches the send path without a click.
+//   §6 FIX-166: HOWEVER MANY ORGANIZATIONS SAVE AT ONCE, every journey starts, once, and pages open. On a
+//      server of its own with the default pool. What goes red with each part out: docs/history/FIX-166.md.
 //
 // HOW IT WOULD GO RED: a trigger missing or firing on the wrong person (§1);
 // the sweep's event key dropped so a second run enrols again (§1 "once"); the
@@ -39,6 +41,104 @@ const ADMIN = "admin@j4trig.local";
 const T = civilToday();
 const P = id => `d_j4_${id}`;
 const day = s => Math.round(Date.parse(String(s).slice(0, 10) + "T00:00:00Z") / 86400000);
+
+// ── §6 · FIX-166 ────────────────────────────────────────────────────────────
+const nap = ms => new Promise(r => setTimeout(r, ms));
+async function manyAtOnce(orgTables) {
+  const { spawn } = require("child_process"), path = require("path"), net = require("net");
+  const port = await new Promise(res => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
+  const base = `http://localhost:${port}`, hash = bcrypt.hashSync("loadtest1234", 4), run = Math.random().toString(36).slice(2, 9), made = [];
+  const env = { ...process.env, PORT: String(port), STEWARD_PROCESS: "web", TEST_MODE: "1", DISABLE_BACKGROUND_TICKS: "1", DISABLE_RATE_LIMIT: "1",
+    JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: "http://localhost:9", SENTRY_DSN: "" };
+  for (const k of ["DB_POOL_MAX", "WEB_RESERVED_CONNECTIONS", "CONNECTION_WAIT_MS", "HOLD_WAIT_MS", "REQUEST_STATEMENT_TIMEOUT_MS"]) delete env[k];   // the defaults
+  let log = "";
+  const child = spawn(process.execPath, ["server.js"], { cwd: path.join(__dirname, ".."), stdio: ["ignore", "pipe", "pipe"], env });
+  child.stdout.on("data", d => { log += d; }); child.stderr.on("data", d => { log += d; });
+  const call = async (method, p, tok, body) => {
+    const r = await fetch(base + p, { method, signal: AbortSignal.timeout(20000), headers: { "Content-Type": "application/json", ...(tok ? { Authorization: "Bearer " + tok } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  // An organization with a journey that starts seven days before a date it keeps about people.
+  async function org(k, enabled) {
+    const id = `org_j4many_${run}_${k}`, mail = `a${k}.${run}@j4many.local`;
+    made.push(id);
+    await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,'Many At Once',$2,1,'active','team','America/New_York')`, [id, id.replace(/_/g, "-")]);
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Rae Dunn','admin')`, ["u_" + id, id, mail, hash]);
+    const tok = (await call("POST", "/auth/login", null, { email: mail, password: "loadtest1234" })).body.token;
+    const field = (await call("POST", "/custom-fields", tok, { entity: "donor", label: "Site tour", type: "date" })).body;
+    const body = { name: "Before the tour", trigger: "field_date", triggerFilters: { fieldId: field.id, daysBefore: 7 }, steps: [{ type: "follow_up", label: "Call", offsetDays: 0 }], priority: 50, enabled };
+    const j = (await call("POST", "/journeys", tok, body)).body.id;
+    return { id, tok, field, j, body };
+  }
+  const due = (o, n, tag = "p") => q(`INSERT INTO donors (id,org_id,name,email,custom_fields,created_by,created_by_name)
+    SELECT $1||'_'||$4||i,$1,'Person '||i,$1||$4||i||'@x.test',$2,'system:test','test' FROM generate_series(1,$3::int) i`, [o.id, JSON.stringify({ [o.field.key]: civilPlusDays(3) }), n, tag]);
+  const save = o => call("POST", "/custom-fields", o.tok, { entity: "donor", label: "Note " + Math.random().toString(36).slice(2, 8), type: "text" });
+  const started = async (os, like = "%") => (await q(`SELECT COUNT(*)::int AS n, COUNT(DISTINCT donor_id)::int AS people FROM cultivation_plans WHERE org_id = ANY($1) AND donor_id LIKE $2`, [os.map(o => o.id), like]))[0];
+  const until = async (is, ms) => { for (const end = performance.now() + ms; performance.now() < end;) { if (await is()) return true; await nap(100); } return false; };
+  const locksLeft = async os => (await q(`SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND database = (SELECT oid FROM pg_database WHERE datname=current_database())
+    AND objid IN (SELECT hashtext('journey-sweep:'||o)::bigint & 4294967295 FROM unnest($1::text[]) o)`, [os.map(o => o.id)]))[0].n;
+  async function rush(what, os, go) {
+    await nap(2500);   // the checks their own set-up asked for
+    for (const o of os) await due(o, 30);
+    let slowest = 0, refused = 0, on = true;
+    const pages = (async () => { while (on) { const t = performance.now(); const r = await call("GET", "/journeys", tokens.reader).catch(() => ({ status: 0 })); slowest = Math.max(slowest, Math.round(performance.now() - t)); if (r.status !== 200) refused++; await nap(150); } })();
+    const answers = await Promise.all(os.map(o => go(o).then(r => r.status, () => 0)));
+    const want = os.length * 30;
+    await until(async () => (await started(os)).people >= want, 25000);
+    on = false; await pages; await nap(300);
+    const n = await started(os), left = await locksLeft(os);
+    ok(`§6 twelve organizations ${what} in the same instant: all 360 people are started, once each`, answers.every(s => s === 200) && n.n === want && n.people === want, { ...n, want, answers: [...new Set(answers)] });
+    ok(`§6 … pages open while it runs, and no check's lock is left`, !refused && slowest < 3000 && left === 0, { refused, slowest, left });
+    return n.people === want;
+  }
+  const tokens = {};
+  try {
+    const up = await until(async () => { if (child.exitCode !== null) throw new Error("the server stopped: " + log.slice(-600)); return (await fetch(base + "/ready").catch(() => null))?.status === 200; }, 90000);
+    if (!up) throw new Error("the server did not start: " + log.slice(-600));
+    tokens.reader = (await org("reader", false)).tok;
+    const savers = [], doors = [];
+    for (let k = 0; k < 12; k++) savers.push(await org("s" + k, true));
+    for (let k = 0; k < 12; k++) doors.push(await org("d" + k, false));
+    const fine = await rush("save", savers, save) && await rush("turn a date journey on", doors, o => call("PATCH", "/journeys/" + o.j, o.tok, { ...o.body, enabled: true }));
+    if (!fine) return ok("§6 the rest can't be tried on a stuck server", false);
+
+    // One organization's check is held up (its own lock is kept here) while it saves ten times; another's still starts.
+    const [slow, other] = savers;
+    const { Client } = require("pg"), keeper = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });
+    await keeper.connect();
+    await keeper.query("SELECT pg_advisory_lock(hashtext($1))", ["journey-sweep:" + slow.id]);
+    try {
+      for (let i = 0; i < 10; i++) { await save(slow); await nap(300); }   // over a second apart from first to last, so its checks queue
+      await due(other, 5, "q"); await save(other);
+      ok("§6 one organization saving steadily during a long check leaves room for another's", await until(async () => (await started([other], "%\\_q%")).people === 5, 6000), await started([other], "%\\_q%"));
+    } finally { await keeper.end(); }
+
+    // Somebody who becomes due once a check has begun, by a save made then: the next check has them.
+    await nap(2500);
+    await due(slow, 250, "r"); await save(slow);
+    await until(async () => (await started([slow], "%\\_r%")).people > 0, 8000);
+    await due(slow, 1, "late"); await save(slow);
+    const during = (await started([slow], "%\\_r%")).people;
+    ok("§6 a save made after a check began is not missed: whoever it made due is started", await until(async () => (await started([slow], "%\\_late%")).people === 1, 15000), { during });
+    ok("§6 (that save did come while the check was running)", during < 250, during);
+    ok("§6 nothing had to give up waiting for a connection", !/\[conn-hold\]/.test(log), (log.match(/\[conn-hold\].*/g) || []).slice(0, 3));
+  } finally {
+    if (child.exitCode === null) { const gone = new Promise(r => child.once("exit", r)); child.kill("SIGKILL"); await gone; }
+    for (let pass = 0; pass < 6; pass++) {
+      for (const t of orgTables) await q(`DELETE FROM "${t}" WHERE org_id = ANY($1)`, [made]).catch(() => {});
+      if (await q(`DELETE FROM orgs WHERE id = ANY($1)`, [made]).then(() => true).catch(() => false)) break;
+    }
+  }
+}
+async function turns() {
+  let J; try { J = require("../server/outreach/journeyTurn"); } catch { return ok("§6 journey checks take turns", false, "no server/outreach/journeyTurn.js"); }
+  ok("§6 the number of turns comes from the pool: a quarter of what background work may use, never less than one",
+    J.size(10, 2) === 2 && J.size(20, 2) === 4 && J.size(2, 2) === 1 && J.size(5, 0) === 1, [J.size(10, 2), J.size(20, 2), J.size(2, 2), J.size(5, 0)]);
+  const threw = [];
+  for (let i = 0; i < J.PLACES + 2; i++) await Promise.race([J.journeyTurn("same", async () => { throw new Error("x"); }).catch(e => threw.push(e.message)), nap(500)]);
+  const after = await Promise.race([J.journeyTurn("same", async () => "ran"), nap(500)]);
+  ok("§6 a check that throws gives its place back", threw.length === J.PLACES + 2 && after === "ran", { threw: threw.length, after });
+}
 
 (async () => {
   const orgTables = (await q(`SELECT table_name FROM information_schema.columns
@@ -324,6 +424,9 @@ const day = s => Math.round(Date.parse(String(s).slice(0, 10) + "T00:00:00Z") / 
   const [gsT] = await q(`SELECT voided_at FROM tasks WHERE org_id=$1 AND gift_start_id='gs_j5_old'`, [ORG]);
   const th6 = await api("GET", "/threads?scope=all&cap=200", tok);
   ok("§5 dismissing it takes the step off the Thread", dis.status === 200 && !!gsT.voided_at && !(th6.body.list || []).some(r => r.giftStartId === "gs_j5_old"), JSON.stringify(gsT));
+
+  await turns();
+  await manyAtOnce(orgTables);
 
   await closeDb();
   summary("journeys4-triggers");
