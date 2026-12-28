@@ -454,8 +454,8 @@ const AGENT_EXECUTORS = {
   async draft_note(ctx, step) {
     const donor = ctx.donorById(step.donorId);
     if (!donor) return { skipped: "unknown_donor" };
-    const id = newId("adr");
-    const thanks = step.purpose === "thank_you";
+    if (await require("../server/shared/draftAsks").draftRefusal(query, ctx.orgId, donor, step)) return { skipped: "do_not_ask" };   // FIX-159: marked since the plan
+    const id = newId("adr"), thanks = step.purpose === "thank_you";
     // AGENT-3: what the draft is for, said on the Thread and the timeline.
     const A3 = await agentShapeMod();
     const purpose = A3.DRAFT_PURPOSES.includes(step.purpose) ? step.purpose : null;
@@ -1599,12 +1599,12 @@ async function agentBuildPlan(orgId, instructionText, { authorization, scope = n
     }
     steps.push(s);
   }
-  const _tEnd = Date.now();
-  const drafted = steps.filter(x => x && typeof x.body === "string" && x.body.trim().length > 0).length;
+  const _tEnd = Date.now(), kept = await require("../server/shared/draftAsks").planWithout(query, orgId, steps, reachable);   // FIX-159
+  const drafted = kept.steps.filter(x => x && typeof x.body === "string" && x.body.trim().length > 0).length;
   console.log(`[agent-timing] org=${orgId} people=${reachable.length} steps=${steps.length} drafted=${drafted}`
     + ` | rows ${_tRows - _t0}ms · model ${_tModel - _tRows}ms · filter ${_tEnd - _tModel}ms · total ${_tEnd - _t0}ms`
     + (_truncated ? " | TRUNCATED at max_tokens" : ""));
-  return { steps, sends: Number(raw.sends) || 0, withheld, outOfScope, persona: who.id, people: reachable, found,
+  return { steps: kept.steps, leftOut: kept.leftOut, sends: Number(raw.sends) || 0, withheld, outOfScope, persona: who.id, people: reachable, found,
            headline: raw.headline || null, cannot: raw.cannot || null,
            timing: { rowsMs: _tRows - _t0, modelMs: _tModel - _tRows, filterMs: _tEnd - _tModel,
                      totalMs: _tEnd - _t0, people: reachable.length, steps: steps.length, drafted,
@@ -1736,7 +1736,7 @@ async function agentRunPlan(orgId, instruction, { userId, confirmed = {}, auth =
     already_volunteer: "they were already a volunteer", not_a_volunteer: "they are not marked as a volunteer",
     no_note: "there was nothing to note", not_in_group: "they were not in that group",
     not_in_journey: "they were not in that journey", already_thanked: "that gift was already marked thanked",
-    already_proposed: "that pair was already in the duplicate queue", already_attended: "they were already marked as came" };
+    already_proposed: "that pair was already in the duplicate queue", already_attended: "they were already marked as came", do_not_ask: "they are marked do not ask for money, and this email asks" };
 
   let drafted = 0, done = 0, withheld = 0, declined = 0;
   const withheldReasons = [];
@@ -2194,7 +2194,7 @@ app.post("/agent/instructions", requireAuth, checkWriteAccess, wrap(async (req, 
     plan = A.compilePlan(runnable, { people: built.people, reads: readNames, withheld: built.withheld,
       headline: built.headline, cannot: built.cannot || (readOnly && !runnable.length
         ? "That's a question for Reports: try \"open the retention report\"." : null) });
-    if (!plan.steps.length) return res.json({ cannot: { sentence: plan.cannot || "Steward found nothing it can do for that, so nothing was planned." } });
+    if (built.leftOut) plan.cannot = [built.leftOut, plan.cannot].filter(Boolean).join(" "); if (!plan.steps.length) return res.json({ cannot: { sentence: plan.cannot || "Steward found nothing it can do for that, so nothing was planned." } });
     if (built.timing) plan.timing = built.timing;   // FIX-8 Part D.1
     plan.sends = Math.max(plan.sends, built.sends);
     plan.readIds = named.scope || null;

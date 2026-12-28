@@ -256,7 +256,7 @@ else process.stdout.write("https://github.com/acme/steward/issues/1\\n");
     const a3 = await play({ busy: () => 1 });
     ok("…and when it won't, the night is skipped and says so", a3.runs.length === 0 && /Both orders were skipped: 1 other CI run was still going after 60 minutes/.test(a3.md) && /It did not run/.test(a3.md), a3.md);
     const c1 = yaml.load(ci), nb = yaml.load(WF("battery-nightly.yml"));
-    ok("it starts after the staging walk's window, on main, holding no secret and no permission but to start a run", nb.on.schedule[0].cron === "20 8 * * *" && JSON.stringify(nb.permissions) === '{"contents":"read","actions":"write"}' && !/secrets\./.test(WF("battery-nightly.yml")));
+    ok("it starts at 00:20 UTC, which GitHub's lateness makes the small hours in New York, on main, holding no secret and no permission but to start a run", nb.on.schedule[0].cron === "20 0 * * *" && JSON.stringify(nb.permissions) === '{"contents":"read","actions":"write"}' && !/secrets\./.test(WF("battery-nightly.yml")));
     ok("…ci.yml takes the order for its plan, from a run started by hand only", "shuffle" in c1.on.workflow_dispatch.inputs && c1.jobs.plan.env.SHARD_SHUFFLE === "${{ github.event_name == 'workflow_dispatch' && inputs.shuffle || '' }}");
     for (const [j2, x] of Object.entries(c1.jobs)) if (/secrets\./.test(JSON.stringify(x)) || /^(deploy|staging|drift|lane)/.test(j2))
       ok(`…and ${j2} never runs from it`, /github\.event_name == 'push'/.test(x.if || "") || (j2 === "staging-walk" && /needs\.deploy-staging\.result == 'success'/.test(x.if)), x.if);

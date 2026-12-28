@@ -16,6 +16,7 @@
 //   §11 the scheduled send takes each campaign as it is at its own turn
 //   §12 /removals: a scheduled or waiting campaign goes out and comes back only for an admin here
 //   §13 a rename from Fundraising   §14 an odd list of people is a change
+//   §15 a report's old mailing draft (FIX-154), scheduled while the screens said nobody gets it, goes back to a draft
 //   §10 one place says "scheduled", and the read-only list finds the ones from before
 //
 // HOW IT GOES RED: on main §1, §2, §6 and §9 mail people nobody said yes to. Planted: statusFor's "create"
@@ -351,6 +352,20 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
     ok(`§14 ${what} is a change`, (await row(c.id)).status === "awaiting_approval", (await row(c.id)).status);
   }
   await q(`UPDATE campaigns SET status='draft' WHERE org_id=$1 AND status='scheduled'`, [ORG]);
+
+  // ── §15 ────────────────────────────────────────────────────────────────────
+  console.log("\n§15 a yes given while the screen said nobody gets it (FIX-154)");
+  const g15 = (await api("POST", "/groups", admin, { name: "Report people", kind: "static" })).body.id;
+  for (const k of ["bo", "cy"]) await q(`INSERT INTO group_members (org_id,group_id,donor_id,added_by,added_by_name) VALUES ($1,$2,$3,${sys})`, [ORG, g15, D(k)]);
+  const kind = async id => { const v = (await row(id)).segment; return (typeof v === "string" ? JSON.parse(v) : v); };
+  const old15 = await approved("old report draft", { scheduledAt: T });
+  await q(`UPDATE campaigns SET segment=$2 WHERE id=$1`, [old15.id, JSON.stringify({ mode: "group", audienceId: g15 })]);
+  const o15 = await due(old15.id), after15 = await row(old15.id);
+  ok("§15 scheduled before: nobody is mailed, and it is a draft again", o15.status === "scheduled" && o15.n === 0 && after15.status === "draft", [o15, after15.status]);
+  await q(`UPDATE campaigns SET status='awaiting_approval', scheduled_at=$2, approved_at=NULL WHERE id=$1`, [old15.id, T]);
+  const yes15 = await act(admin, old15.id, "approve"), k15 = await kind(old15.id);
+  ok("§15 approved now, it is saved as the group it is", yes15.status === 200 && k15.mode === "audience" && k15.audienceId === g15, [yes15.body, k15]);
+  await goes("§15 …to the report's people", old15.id, "bo,cy");
 
   // ── §10 ────────────────────────────────────────────────────────────────────
   console.log("\n§10 one place says scheduled");

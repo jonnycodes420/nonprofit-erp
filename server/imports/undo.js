@@ -384,6 +384,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // INTEGRITY-2 (W-1107-Finance-17): she chose in Undo's confirm to move the
   // people with activity since too. Only the ones this run created or
   // restored (movable), through the one door out, in this same undo.
+  let movedToo = [];
   if (alsoMove && stayed.some(p => p.movable)) {
     await step("moving the people with activity since to the trash");
     const moved = await require("../donors/personTrash").trashPeople(orgId, stayed.filter(p => p.movable).map(p => p.id), who,
@@ -392,8 +393,10 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     const movedIds = new Set(moved.map(m => m.id));
     removed.movedToo = (Number((st.removed || {}).movedToo) || 0) + moved.length;
     for (let k = stayed.length - 1; k >= 0; k--) if (movedIds.has(stayed[k].id)) stayed.splice(k, 1);
+    movedToo = [...movedIds];
     await keep();
   }
+  await stopImportJourneys(orgId, id, who, { gone: [...goneIds, ...movedToo] });   // FIX-116: a reminder that started again while this ran. Not counted twice
   if (imp.shape === "sheet") {
     await run(`DELETE FROM households h WHERE h.org_id=? AND h.import_id=? AND NOT EXISTS (SELECT 1 FROM donors d WHERE d.household_id=h.id)`, [orgId, id]);
     await run(`DELETE FROM events e WHERE e.org_id=? AND e.import_id=? AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.event_id=e.id)

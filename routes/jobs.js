@@ -186,6 +186,13 @@ async function processScheduledCampaigns() {
         // draft whole, never half-sent. (A campaign waiting for approval is
         // never here: this reads status='scheduled' only.)
         const letGo = status => run("UPDATE campaigns SET status=?, updated_at=NOW() WHERE id=? AND status='sending'", [status, id]);
+        // FIX-154: still saved as `group`, it was scheduled while the screen said nobody gets it. That yes doesn't cover the
+        // report's people, so nobody is mailed: it waits as a draft. One saved or approved since then is an `audience`.
+        if (/"mode"\s*:\s*"group"/.test(campaign.segment)) {
+          await letGo("draft");
+          console.error(`[campaign-scheduler] campaign ${id} back to draft: scheduled before its group could be read`);
+          continue;
+        }
         let pre;
         try { pre = await require("../server/mail/emailCompose").campaignPreflight(campaign, org_id); }
         catch (e) { await letGo("scheduled"); throw e; }   // it could not be checked: the next run tries again

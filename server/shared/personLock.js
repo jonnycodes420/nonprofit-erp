@@ -48,9 +48,11 @@ async function withPersonLock(kind, orgId, donorId, fn) {
     await Q.query("SELECT pg_advisory_xact_lock(hashtext(?))", [key]);
     try { return await held.run(next, fn); } finally { hold.open = false; }
   }
-  const client = await Q.lockAdvisory(key, { giveUpMs: GIVE_UP_MS });
   // PROFILE-SPEED-1: the lock's connection holds one of the request's places, and what fn asks for is nested (requestLimits).
-  try { return await held.run(next, () => require("./requestLimits").holding(fn, client)); } finally { hold.open = false; await Q.unlockAdvisory(client, key); }
+  // FIX-149: in a job that already keeps a connection, the lock goes on that one (server/db/query.js).
+  return Q.withAdvisoryLock(key, async () => {
+    try { return await held.run(next, fn); } finally { hold.open = false; }
+  }, { giveUpMs: GIVE_UP_MS });
 }
 
 module.exports = { withPersonLock };

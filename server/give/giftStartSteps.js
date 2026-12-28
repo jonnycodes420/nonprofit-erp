@@ -85,7 +85,7 @@ async function sweep(orgId = null) {
     const landed = await closeFinished(o.id);
     // Raise: open for a day, a person on file, no note about this form yet, no step for it yet.
     const due = await query(
-      `SELECT s.id, s.amount, s.frequency, s.form_name, s.started_at, d.id AS donor_id, d.assigned_to, d.assigned_to_name
+      `SELECT s.id, s.email, s.donor_id AS named_id, s.amount, s.frequency, s.form_name, s.started_at, d.id AS donor_id, d.assigned_to, d.assigned_to_name
          FROM gift_starts s
          JOIN LATERAL (SELECT x.id, x.assigned_to, x.assigned_to_name FROM donors x
                         WHERE x.org_id = s.org_id AND LOWER(x.email) = LOWER(s.email) AND x.deleted_at IS NULL
@@ -101,6 +101,9 @@ async function sweep(orgId = null) {
       const [tz] = await query("SELECT timezone FROM orgs WHERE id=?", [o.id]);
       const today = require("../../shared/numbers/orgTime").orgToday({ timezone: tz && tz.timezone });   // ORG_TZ_SEAM_OK
       for (const r of due) {
+        // FIX-159: no step to ask somebody marked, or at a marked person's address: the people the note itself is decided by.
+        const by = await require("../shared/askRule").startedBy(query, o.id, r.email, r.named_id);
+        if (by.marked || by.inTrash) continue;
         const ins = await run(
           `INSERT INTO tasks (id, org_id, title, due, priority, type, done, donor_id, assigned_to, assigned_to_name, updated_at,
                               created_by, created_by_name, gift_start_id)
