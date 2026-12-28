@@ -17,6 +17,8 @@
 //   §8  FIX-61: every question of the eval with the model refusing every call (the usage limit): Atlas says it couldn't look
 //       just now and links the page, never that Steward doesn't keep it, and gives no number. AI turned off mid-question, Ask's
 //       own box and a staff login the same; AI off from the start keeps its template answers. Red on main: 48 of 54.
+//   §9  FIX-121-F2: how many campaigns are active, and which raised the most, is the Campaigns page's own, and the model is
+//       never asked. Red on main: Atlas passed on the model's "Steward has no setting for whether a campaign is active".
 // Planted: ground.js `ground` returning { ok: true, bad: [], why: [] } turns §2 red (AGENT_GROUND_STUB=1 does it).
 "use strict";
 const http = require("http");
@@ -476,6 +478,25 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     await q("UPDATE orgs SET ai_enabled=true WHERE id=$1", [FX.ORG]);
     const never = await ask(tok, "What is Rowena Blackthorn's favorite color?", [() => use("hand_back", { reason: "not kept" })]);
     ok(/Steward doesn't know .*favorite color/.test(never.line), "what Steward really doesn't hold is still said as that", never.line);
+  }
+
+  console.log("§9 active campaigns are the Campaigns page's count, never the model's word");
+  {
+    const day = require("./clock").dayOffset;
+    const words = ["How many active campaigns do we have?", "Which campaigns are active right now?", "What are our top 3 campaigns by amount raised?"];
+    const denies = [() => reply({ sentence: "Steward has no setting for whether a campaign is active, so I can't count them that way." })];
+    const page = async () => ((await api("GET", "/fundraising/goals", tok)).body.rollup || {}).activeGoalCount || 0;
+    const asks = async w => { const r = await ask(tok, w, denies); return { said: r.req.lines.map(l => l.line).join(" "), calls: r.calls.length }; };
+    const start = await page();
+    const c = (await api("POST", "/fundraising/campaigns", tok, { name: "Lantern Walk Drive", goalAmount: 500, startDate: day(-5), endDate: day(40) })).body;
+    ok(await page() === start + 1, "the Campaigns page counts the new one", [start, await page()]);
+    const on = []; for (const w of words) on.push(await asks(w));
+    ok(on.every(x => x.calls === 0 && !/no setting/.test(x.said)), "code answers all three; the model is not asked", on);
+    ok(new RegExp(`^${start + 1} campaigns? (?:is|are) active today`).test(on[0].said) && /Lantern Walk Drive/.test(on[1].said), "the count is the page's, and names it", on);
+    await q("UPDATE campaigns SET retired_at=NOW() WHERE id=$1", [c.id]);
+    const off = await asks(words[0]);
+    ok(await page() === start && off.calls === 0 && !/Lantern Walk Drive/.test(off.said) && (start ? off.said.startsWith(`${start} campaign`) : off.said.startsWith("No campaign is active today")), "retired, it leaves the answer as it leaves the page", [start, off]);
+    await q("DELETE FROM campaigns WHERE id=$1", [c.id]);
   }
 
   await FX.clear();
