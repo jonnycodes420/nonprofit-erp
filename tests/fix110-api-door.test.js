@@ -14,6 +14,7 @@
 //   §5  a date, an amount, a fee or a fund that can't be right is a 422 with a sentence, and writes nothing
 //   §6  ten copies at once are one gift, or one question; a check that fails writes nothing and says 503
 //   §7  another organization's question can't be opened, and a key without write:gifts gets a 403
+//   §9  forty at once are all saved, and another organization's page still opens
 //   §8  the questions show on one card, Zapier's once Zapier has used a key, and Home has the line
 //
 // HOW IT GOES RED: take findSameGifts out of apiSameGift.js (§1, §2, §6); drop `ours` (§1); compare the reference
@@ -100,7 +101,7 @@ const json = v => JSON.stringify(v);
   await gift(second);
   const [q2 = {}] = (await open()).filter(x => x.donorId === pat), two = await answer(q2.id, "keep-both"), rows = await giftsOf(pat), mine = rows.find(g => g.external_id) || { date: "" };
   ok("§2 Two gifts: one is added, for the right person and day, by the key", two.status === 200 && rows.length === 2 && mine.date.startsWith("2026-12-21") && mine.created_by === "system:api/" + k1.id
-    && mine.external_id === `api:${k1.id}:evt_9` && mine.idempotency_key === "run-1" && mine.payment_method === "Every.org" && mine.fee_source === null, { two: two.body, rows });
+    && mine.external_id === `api:${k1.id}:evt_9` && mine.idempotency_key === `api:${k1.id}:#run-1` && mine.payment_method === "Every.org" && mine.fee_source === null, { two: two.body, rows });
   const [who] = await q(`SELECT status, resolved_by_name FROM gift_duplicate_questions WHERE id=$1`, [q2.id]);
   ok("§2 …and who answered is kept", who.status === "kept_both" && /Rosa Admin/.test(who.resolved_by_name), who);
   const [books] = await q(`SELECT COUNT(*)::int n FROM fin_transactions WHERE org_id=$1 AND gift_id=$2`, [A, mine.id]);
@@ -133,6 +134,43 @@ const json = v => JSON.stringify(v);
   const theirs = await gift({ personId: bo, amount: 11, date: "2026-10-05", paymentId: "P1" }, k2);
   ok("§3 a payment ID belongs to its own key", theirs.status === 201, theirs);
 
+  // REVIEW 1: what she corrected, what was sent with two names, and two tools with one order number
+  const zed = await person({ name: "Zed Edited", email: "zed@fix110.test" }), z = { personId: zed, amount: 40, date: "2026-12-10", idempotencyKey: "z-1" };
+  const z1 = await gift(z), fixed = await api("PUT", `/gifts/${z1.body.data.id}`, tok[A], { amount: 45, date: "2026-12-01" }), z2 = await gift(z);
+  ok("§3 a gift she corrected, sent again unchanged, is still that gift and keeps her correction", fixed.status === 200 && z2.status === 200 && z2.body.data.id === z1.body.data.id && z2.body.data.amount === 45 && (await giftsOf(zed)).length === 1, { fixed: fixed.status, z2 });
+  ok("§3 …and the reference on what the gift says now is another gift", (await gift({ ...z, amount: 45, date: "2026-12-01" })).status === 409);
+  const both = await person({ name: "Bea Both", email: "both@fix110.test" }), names = { personId: both, amount: 51, date: "2026-12-10" };
+  await typed(both, 51, "2026-12-10"); await gift({ ...names, paymentId: "bP", idempotencyKey: "bK" });
+  const half = await gift({ ...names, idempotencyKey: "bK" });
+  ok("§3 a question is found by either name", half.status === 202 && (await open()).filter(x => x.donorId === both).length === 1, half);
+  await answer((await open()).find(x => x.donorId === both).id, "same-gift");
+  const either = [await gift({ ...names, idempotencyKey: "bK" }), await gift({ ...names, paymentId: "bP" })];
+  ok("§3 …and after Same gift, so is the gift", either.every(r => r.status === 200 && r.body.duplicate) && (await giftsOf(both)).length === 1, either);
+  const added = [await gift({ ...names, date: "2026-07-01", idempotencyKey: "late" }), await gift({ ...names, date: "2026-07-01", idempotencyKey: "late", paymentId: "lateP" }), await gift({ ...names, date: "2026-07-01", paymentId: "lateP" })];
+  ok("§3 a name that came later finds it too", json(added.map(r => r.status)) === "[201,200,200]", added);
+  const ann = await person({ name: "Ann Order", email: "ann@fix110.test" }), abe = await person({ name: "Abe Order", email: "abe@fix110.test" });
+  await typed(ann, 61, "2026-12-10"); await gift({ personId: ann, amount: 61, date: "2026-12-10", idempotencyKey: "1001" });
+  const theirs1001 = await gift({ personId: abe, amount: 98, date: "2026-12-10", idempotencyKey: "1001" }, k2);
+  const pair = [await gift({ personId: ann, amount: 5, date: "2026-01-05", idempotencyKey: "1002" }), await gift({ personId: abe, amount: 7, date: "2026-01-05", idempotencyKey: "1002" }, k2)];
+  ok("§3 two tools may both have an order 1001", theirs1001.status === 201 && pair.every(r => r.status === 201), [theirs1001, pair]);
+  const qa = (await open()).find(x => x.donorId === ann), twoA = await answer(qa.id, "keep-both");
+  ok("§3 …and Two gifts adds the one she was asked about, never answering with the other", twoA.status === 200 && twoA.body.duplicate === false && (await giftsOf(ann)).length === 3 && (await giftsOf(ann)).some(g => g.id === twoA.body.giftId), twoA.body);
+  const was = await gift({ personId: abe, amount: 17, date: "2026-03-03", idempotencyKey: "old-7" });
+  await q(`UPDATE gifts SET idempotency_key='old-7', api_sent=NULL WHERE id=$1`, [was.body.data.id]);   // as this door wrote it before
+  const old = await gift({ personId: abe, amount: 17, date: "2026-03-03", idempotencyKey: "old-7" });
+  ok("§3 a gift this key sent before this build is still known by its order number", old.status === 200 && old.body.data.id === was.body.data.id, old);
+  const big = { personId: abe, amount: 30000000, date: "2026-12-10" };
+  await gift({ ...big, idempotencyKey: "big" }, k2);
+  const bigAsk = await gift({ ...big, idempotencyKey: "big" }), qBig = (await open()).find(x => x.donorId === abe) || {};
+  ok("§3 thirty million dollars can be asked about, to the cent", bigAsk.status === 202 && qBig.amountCents === 3000000000, { bigAsk, qBig });
+  await answer(qBig.id, "same-gift");
+
+  const rae = await person({ name: "Rae Race", email: "race@fix110.test" }), race = { personId: rae, amount: 33, date: "2026-12-10", paymentId: "rc" };
+  await typed(rae, 33, "2026-12-10"); await gift(race);
+  const qRace = (await open()).find(x => x.donorId === rae), all = await Promise.all([answer(qRace.id, "keep-both"), answer(qRace.id, "same-gift"), ...Array.from({ length: 6 }, () => gift(race))]);
+  ok("§3 both answers and six retries at once: one answer stands, and no retry is told to send a new reference", all.slice(0, 2).map(r => r.status).sort().join() === "200,409" && all.slice(2).every(r => [200, 202].includes(r.status))
+    && [1, 2].includes((await giftsOf(rae)).length) && (await open()).every(x => x.donorId !== rae), all.map(r => r.status));
+
   // ── §4 · FILLED IN, NEVER OVERWRITTEN ───────────────────────────────────
   const [upd0] = await q(`SELECT COUNT(*)::int n FROM fin_audit_log WHERE org_id=$1 AND action='updated'`, [A]);
   const over = await send(k1, "/people", { name: "m chen", phone: "999", email: "CHEN@fix110.test" });
@@ -142,6 +180,9 @@ const json = v => JSON.stringify(v);
   await new Promise(r => setTimeout(r, 400));
   const [upd1] = await q(`SELECT COUNT(*)::int n FROM fin_audit_log WHERE org_id=$1 AND action='updated'`, [A]);
   ok("§4 only the one that changed something is in the history", upd1.n - upd0.n === 1, { upd0, upd1 });
+  await person({ name: "Ada Place", email: "place@fix110.test", city: "Lexington", state: "KY" });
+  const place = await send(k1, "/people", { name: "Ada Place", email: "place@fix110.test", city: "Portland", state: "OR", zip: "97201" });
+  ok("§4 half of another address is never mixed in", place.body.data.city === "Lexington" && !place.body.data.zip && json(place.body.kept) === json(["city", "state", "zip"]), place);
   const n1 = await person({ name: "No Email", phone: "(555) 010-0199" }), n2 = await person({ name: "no email", phone: "5550100199" });
   const n3 = await person({ name: "No Email", phone: "555-010-0200" }), n4 = await person({ name: "No Email" });
   ok("§4 no email: the same name and phone is that person; another phone, or a name alone, is not", n1 === n2 && new Set([n1, n3, n4]).size === 3, [n1, n2, n3, n4]);
@@ -162,6 +203,7 @@ const json = v => JSON.stringify(v);
     ["another way round", { date: "12/01/2026" }, "A gift needs a date as YYYY-MM-DD."],
     ["a tenth of a cent", { amount: 0.001 }, AMT], ["three decimals", { amount: 25.999 }, AMT], ["three decimals as words", { amount: "1025.999" }, AMT], ["words", { amount: "abc" }, AMT], ["nothing", { amount: 0 }, AMT],
     ["below nothing", { amount: -5 }, "The amount can't be negative."], ["past the cap", { amount: 1e12 }, "The most the amount can be is $100,000,000."],
+    ["euros", { amount: "75 EUR" }, AMT], ["another currency first", { amount: "GBP 75" }, AMT], ["5k", { amount: "5k" }, AMT],
     ["a fee in thousandths", { fee: 1.055 }, "Send the fee in dollars and cents, like 1.05."], ["a fee past the gift", { fee: 34 }, "The fee can't be more than the gift."],
     ["a fund from nowhere", { fundId: "ff_nobody" }, "Steward has no such fund for this organization."],
   ]) { const r = await gift({ ...good, ...body }); ok(`§5 ${what} is a 422 with a sentence`, r.status === 422 && r.body.message === says, r); }
@@ -170,7 +212,9 @@ const json = v => JSON.stringify(v);
   ok("§5 another organization's fund: refused, and ours are named only to a key that may read them", may.status === 422 && Array.isArray(may.body.funds) && may.body.funds.length > 0 && !json(may.body).includes("Their Fund")
     && mayNot.status === 422 && !mayNot.body.funds, { may: may.body, mayNot: mayNot.body });
   ok("§5 none of them wrote a gift", await count() === n0, { n0, now: await count() });
-  const later = await gift({ ...good, date: "2027-11-30", amount: "1,250.50", fee: 0, idempotencyKey: "later" }), g5 = (await giftsOf(drive)).find(g => g.idempotency_key === "later");
+  const later = await gift({ ...good, date: "2027-11-30", amount: "1,250.50", fee: 0, idempotencyKey: "later" }), g5 = (await giftsOf(drive)).find(g => String(g.idempotency_key).endsWith("#later"));
+  const noise = await gift({ ...good, date: "2026-08-01", amount: 1.1 + 1.1 + 1.1, idempotencyKey: "noise" });
+  ok("§5 a script's 3.3000000000000003 is $3.30", noise.status === 201 && noise.body.data.amount === 3.3, noise);
   ok("§5 a day still to come is allowed, and a fee of nothing somebody stated is kept as said", later.status === 201 && g5.amount === 1250.5 && g5.fee === 0 && g5.fee_source === "provider", { later, g5 });
 
   // ── §6 · AT ONCE, AND A CHECK THAT FAILS ────────────────────────────────
@@ -207,6 +251,15 @@ const json = v => JSON.stringify(v);
   ok("§8 once Zapier has used a key they are on Zapier's card, and only there", d9.card === "zapier" && d9.questions === n && h9.label === "Zapier", { d9, h9 });
   ok("§8 nothing waiting: no line on Home", (await door(B)).questions === 0 && !(await line(B)), await line(B));
 
+  // ── §9 · FORTY AT ONCE ──────────────────────────────────────────────────
+  const k9 = await key(), quick = AbortSignal.timeout(20000), burst = await person({ name: "Burst One", email: "burst@fix110.test" });
+  const forty = Promise.all(Array.from({ length: 40 }, (_, i) => fetch(`${BASE}/api/v1/gifts`, { method: "POST", signal: quick, headers: { "Content-Type": "application/json", "x-api-key": k9.key },
+    body: json({ personId: burst, amount: 10 + i, date: "2026-06-06", idempotencyKey: "burst-" + i }) }).then(r => r.status, () => "too slow")));
+  await new Promise(r => setTimeout(r, 300));
+  const t0 = performance.now(), page = await api("GET", "/donors?limit=5", tok[B]), pageMs = performance.now() - t0, done = await forty;
+  ok("§9 forty gifts at once are all saved, and nobody else waits for them", done.every(s => s === 201) && (await giftsOf(burst)).length === 40 && page.status === 200 && pageMs < 3000, { done: [...new Set(done)], n: (await giftsOf(burst)).length, pageMs });
+
+  await api("DELETE", `/gifts/${qBig.existingGiftId}`, tok[A]);
   await api("DELETE", `/gifts/${g5.id}`, tok[A]);   // the one dated ahead: the truth check adds the ledger by hand, days to come included
   await assertSurfacesAgree(A, { token: tok[A] });
   ok("every screen agrees on the money afterwards", true);

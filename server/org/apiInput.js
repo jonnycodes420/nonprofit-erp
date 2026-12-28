@@ -7,20 +7,27 @@ const { query, run, withAdvisoryLock } = require("../../db");
 const AMOUNT = require("../../shared/numbers/amount");
 const { LIVE } = require("../../shared/numbers/money");
 const { newId } = require("../shared/newId");
+const { inLine } = require("../shared/inLine");
 
 const MOST = 100000000;   // dollars: ck_gifts_amount_within_cap
+const tooMuch = what => `The most the ${what} can be is $${MOST.toLocaleString("en-US")}.`;
 const dollarsLike = (what, like) => `Send the ${what} in dollars and cents, like ${like}.`;
 
 // A word or a number somebody sent; anything else (a list, an object) is nothing.
 const text = (v, max) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) : "");
 
+// Dollars and cents and nothing else: "75 EUR" was saved as $75.00 and "5k" as $5,000.00. A bare number is what it is.
+const DOLLARS = /^[-(+]?\s*(?:USD\s*)?[-+]?\$?\s*[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.\d{0,2})?\s*(?:USD)?\)?$/i;
+// A script that adds 1.10 three times sends 3.3000000000000003. That is $3.30; 25.999 is not a cent, and stays refused.
+const tidy = v => (typeof v === "number" && Number.isFinite(v) ? Number(v.toPrecision(12)) : v);
+
 // { cents } or { message }. More than two decimals is refused, never rounded.
 function dollars(v, { what = "amount", like = "25.00", zero = false } = {}) {
-  const s = text(v, 60), { cents } = s ? AMOUNT.readAmount(s) : {};
+  const s = text(tidy(v), 60), { cents } = DOLLARS.test(s) ? AMOUNT.readAmount(s) : {};
+  if (typeof v === "number" && v > MOST) return { message: tooMuch(what) };
   if (cents != null && cents < 0) return { message: `The ${what} can't be negative.` };
-  if (cents == null || (/\.\d{3,}/.test(s) && !/k$/i.test(s)) || (!cents && (!zero || /[1-9]/.test(s)))) return { message: dollarsLike(what, like) };
-  if (cents > MOST * 100) return { message: `The most the ${what} can be is $${MOST.toLocaleString("en-US")}.` };
-  return { cents };
+  if (cents == null || (!cents && !zero)) return { message: dollarsLike(what, like) };
+  return cents > MOST * 100 ? { message: tooMuch(what) } : { cents };
 }
 
 // The day, or the sentence. A time after it is dropped.
@@ -32,7 +39,7 @@ function day(v) {
 }
 
 // ── The person ───────────────────────────────────────────────────────────────────────────────────────────────────
-const FIELDS = ["name", "phone", "city", "state", "zip"];
+const PLACE = ["city", "state", "zip"], FIELDS = ["name", "phone", ...PLACE];
 const words = v => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const digits = v => { const d = String(v ?? "").replace(/\D/g, ""); return d.length === 11 && d[0] === "1" ? d.slice(1) : d; };
 // "(555) 010-0142" and 5550100142 are one number; an extension or anything short is compared as written.
@@ -49,7 +56,7 @@ async function onFile(orgId, sent) {
   return same.length === 1 ? same[0] : null;
 }
 
-// sent: { name, email, phone, city, state, zip }, blanks as "". Answers { id, created, changed, kept }.
+// sent: { name, email, phone, city, state, zip }, blanks as "". Answers { id, created, changed, kept }, or { busy } when its turn didn't come.
 async function savePerson(orgId, sent, who) {
   const lock = sent.email ? `donor:${orgId}:${sent.email}` : `person:${orgId}:${words(sent.name)}:${phoneOf(sent.phone)}`;
   const work = async () => {
@@ -62,13 +69,18 @@ async function savePerson(orgId, sent, who) {
       return { id, created: true, changed: false, kept: [] };
     }
     const [had] = await query(`SELECT ${FIELDS.join(", ")} FROM donors WHERE id = ? AND org_id = ?`, [hit.id, orgId]);
-    const blank = FIELDS.filter(f => sent[f] && !words(had[f])), kept = FIELDS.filter(f => sent[f] && words(had[f]) && !alike(f, had[f], sent[f]));
+    const differs = f => !!sent[f] && !!words(had[f]) && !alike(f, had[f], sent[f]);
+    // A city, state and ZIP are one place: when one she has is another place's, none of them is filled.
+    const elsewhere = PLACE.some(differs), leave = f => differs(f) || (elsewhere && PLACE.includes(f) && !!sent[f] && !words(had[f]));
+    const kept = FIELDS.filter(leave), blank = FIELDS.filter(f => sent[f] && !words(had[f]) && !leave(f));
     // The blank is looked at again in the write: what she typed a moment ago stays.
     if (blank.length) await run(`UPDATE donors SET ${blank.map(f => `${f} = CASE WHEN COALESCE(TRIM(${f}), '') = '' THEN ? ELSE ${f} END`).join(", ")}, updated_at = NOW() WHERE id = ? AND org_id = ?`,
       [...blank.map(f => sent[f]), hit.id, orgId]);
     return { id: hit.id, created: false, changed: blank.length > 0, kept };
   };
-  return sent.email || sent.phone ? withAdvisoryLock(lock, work) : work();
+  if (!sent.email && !sent.phone) return work();
+  const r = await inLine(lock, () => withAdvisoryLock(lock, work));   // copies wait here, not on the pool
+  return r.ran ? r.value : { busy: true };
 }
 
 module.exports = { text, dollars, day, savePerson };

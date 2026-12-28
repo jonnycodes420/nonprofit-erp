@@ -30,7 +30,7 @@ async function listQuestions(query, orgId, sources) {
   return rows.map(r => ({
     id: r.id, key: r.external_key, sentence: r.sentence,
     donorId: r.donor_id, donorName: r.donor_name || null,
-    amountCents: centsOf({ cents: r.amount_cents }), occurredAt: r.occurred_at,
+    amountCents: centsOf({ cents: (r.door === "api" && parse(r.candidate).cents) || r.amount_cents }), occurredAt: r.occurred_at,
     sourceId: r.source_id, door: r.door || null, importId: r.import_id || null,
     sourceName: r.door ? (DOOR[r.door] || {}).name || r.door : named.get(r.source_id) || null,
     existingGiftId: r.existing_gift_id, existingSourceId: r.existing_source_id,

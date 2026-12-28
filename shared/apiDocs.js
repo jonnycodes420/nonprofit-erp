@@ -78,7 +78,7 @@ const PEOPLE_GET = {
 
 const PEOPLE_POST = {
   method: "POST", paths: ["/people"], scope: "write:people",
-  text: "If someone already has that email, Steward answers 200 with `\"created\": false` and you won't get a second copy. With no email, the one person with exactly that name and phone counts too. Steward fills in what's blank on their record and never replaces what's there. `kept` lists anything you sent that was different and was left alone.",
+  text: "If someone already has that email, Steward answers 200 with `\"created\": false` and you won't get a second copy. With no email, the one person with exactly that name and phone counts too. Steward fills in what's blank on their record and never replaces what's there. City, state and ZIP are one place: if one of them is different, none is filled in. `kept` lists anything you sent that was different and was left alone.",
   fieldsTitle: "You send",
   fields: [
     field("name", "Their full name.", true),
@@ -108,7 +108,7 @@ const GIFTS_POST = {
   fieldsTitle: "You send",
   fields: [
     field("personId", "The id Steward gave you for the person.", true),
-    field("amount", "In dollars, like 50 or 50.25. No dollar sign or commas.", true),
+    field("amount", "In dollars, like 50 or 50.25. Another currency is refused.", true),
     field("date", "The day it was given, as YYYY-MM-DD.", true),
     field("idempotencyKey", "Your own reference, like an order number, up to 120 characters. Always send one."),
     field("paymentId", "The payment company's id for the payment. Send it when you have it."),
@@ -153,7 +153,7 @@ export const REFUSALS = [
   { code: 422, says: "Something is missing or isn't readable. The sentence says what." },
   { code: 429, says: "Too many requests. Wait the number of seconds in retryAfter." },
   { code: 500, says: "Something broke on our side. Wait a minute and try again." },
-  { code: 503, says: "Steward couldn't check the gift against the ones it has, so it added nothing. Send it again in a minute." },
+  { code: 503, says: "Steward couldn't check what you sent just now, so it added nothing. Send it again in a minute." },
 ];
 // `asks` is a request that earns it: a gift with its date written another way.
 export const REFUSAL = {
