@@ -12,6 +12,13 @@ function plant(app, { testMode, requireAuth, wrap, query, run, newId }) {
     require("../jobs/jobQueue").handle("testProbe", async (p, job) => {
       const t0 = new Date();
       if (p.sleepMs) await new Promise(r => setTimeout(r, p.sleepMs));
+      // FIX-149 · `locks`: each inside the last, then a statement (one connection). `keep`: that many kept, then a
+      // statement (two is past the rule, so tests/fix149-background-work.test.js can see the count speak up).
+      const D = require("../../db");
+      const inside = (names, fn) => names.length ? D.withAdvisoryLock(names[0], () => inside(names.slice(1), fn)) : fn();
+      const keeping = (n, fn) => n ? D.withClient(() => keeping(n - 1, fn)) : fn();
+      if (p.locks) await inside(p.locks, () => query("SELECT 1"));
+      if (p.keep) await keeping(p.keep, () => query("SELECT 1"));
       await run(`INSERT INTO tick_log (id, name, started_at, finished_at, ok, detail) VALUES (?,?,?,NOW(),?,?)`,
         [newId("tick"), "testProbe", t0.toISOString(), !p.fail,
          JSON.stringify({ key: job.key, org: job.org_id, pid: process.pid, attempt: job.attempts })]);

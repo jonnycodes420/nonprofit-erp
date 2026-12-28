@@ -268,6 +268,9 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   with its reason after a 15-minute deploy grace. `/health.queue.level` is yellow past an hour of
   waiting, red past a day. `scripts/sql/queue-status.sql` and `scripts/ops/queue-requeue.js` are
   Jonathan's.
+- **A job that takes a lock works on the lock's own connection (FIX-149).** `withPinnedLock(key, fn, { wait, giveUpMs })` in
+  `server/db/query.js`. In a job, a lock taken inside another shares its connection. Work done several at once inside one
+  job counts together. In test mode a job past the rule says `[conn-rule]` in its log (`server/jobs/connectionRule.js`).
 - **`worker.js` is the worker service's start command; `WORKER=off` on the web says the same as
   `STEWARD_PROCESS=web`.** (JOBS-1)
 - **`STEWARD_PROCESS` decides the role:** unset runs the web and the jobs in one process (how prod

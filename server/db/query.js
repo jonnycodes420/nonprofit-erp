@@ -1,7 +1,9 @@
 // SPLIT-2: moved VERBATIM from db.js (the query helpers). db.js re-exports it, so no caller changed.
 // Each "SPLIT-2 db.js piece N" block is db.js's own text; tests read db.js through
 // readSource("db.js"), which puts the pieces back in order.
-const { pool, LIMITS, once, onceNoJit } = require("./pool");
+const { pool, LIMITS: PLAIN_LIMITS, once: plainOnce, onceNoJit } = require("./pool");
+const RULE = require("../jobs/connectionRule");
+const { limits: LIMITS, once } = RULE.counted(PLAIN_LIMITS, pool, plainOnce);   // FIX-149: a test counts what a job keeps; prod gets the same two
 const { toQuery } = require("./sql");   // REDTEAM-2
 const JOB_ACTOR = require("./jobActor");   // AUDIT-3: a background job's writes to tasks carry the job
 
@@ -154,6 +156,7 @@ async function query(sql, params = []) {
   const job = JOB_ACTOR.actorFor(pgSql);   // AUDIT-3: a job's write to tasks carries the job (server/db/jobActor.js)
   if (!tx) return (await (job ? JOB_ACTOR.onceAs(job, pgSql, params) : once(pool, pgSql, params))).rows;
   LIMITS.guard();
+  if (job && pinnedClient()) return (await JOB_ACTOR.onPinnedAs(tx, job, pgSql, params)).rows;   // FIX-149
   try { if (job) await JOB_ACTOR.stampTx(tx, job); const r = await tx.query(pgSql, params); if (job) await JOB_ACTOR.afterTx(tx); return r.rows; } catch (e) { throw LIMITS.translate(e); }
 }
 // REPORTS-SPEED-2: query() for one big read that must not be JIT-compiled
@@ -179,6 +182,7 @@ async function run(sql, params = []) {
   const job = JOB_ACTOR.actorFor(pgSql);   // AUDIT-3
   if (!tx) return { changes: (await (job ? JOB_ACTOR.onceAs(job, pgSql, params) : once(pool, pgSql, params))).rowCount };
   LIMITS.guard();
+  if (job && pinnedClient()) return { changes: (await JOB_ACTOR.onPinnedAs(tx, job, pgSql, params)).rowCount };   // FIX-149
   try { if (job) await JOB_ACTOR.stampTx(tx, job); const r = await tx.query(pgSql, params); if (job) await JOB_ACTOR.afterTx(tx); return { changes: r.rowCount }; } catch (e) { throw LIMITS.translate(e); }
 }
 // SPLIT-2 end
@@ -269,9 +273,20 @@ async function unlockAdvisory(client, key) {
   try { await client.query("SELECT pg_advisory_unlock(hashtext($1))", [String(key)]); } catch {}
   LIMITS.release(client);
 }
-async function withAdvisoryLock(key, fn) {
-  const client = await lockAdvisory(key);
-  try { return await LIMITS.holding(fn, client); } finally { await unlockAdvisory(client, key); }   // PROFILE-SPEED-1
+async function withAdvisoryLock(key, fn, { giveUpMs = 0 } = {}) {
+  const s = ownSession();
+  if (s) return lockOn(s, key, fn, { giveUpMs });
+  const client = await lockAdvisory(key, { giveUpMs });
+  return keepLock(client, key, fn);
+}
+// Run fn while `client` keeps `key`; other locks a job takes inside fn go on the same connection (FIX-149, below).
+async function keepLock(client, key, fn) {
+  const s = sessionOn(serialized(client));
+  try { return await lockSessions.run(s, () => LIMITS.holding(fn, client)); }   // PROFILE-SPEED-1
+  finally {
+    await s.client.query("SELECT pg_advisory_unlock(hashtext($1))", [String(key)]).catch(() => { s.broken = true; });
+    endSession(s, client);
+  }
 }
 // SPLIT-2 end
 // SPLIT-2 db.js piece 31
@@ -280,17 +295,15 @@ async function withAdvisoryLock(key, fn) {
 // wait: when another run (this instance or another one on the same database)
 // holds the key, fn is not called and { skipped: true } comes back.
 async function withTryAdvisoryLock(key, fn) {
+  const s = ownSession();
+  if (s) { const r = await lockOn(s, key, fn, { wait: false }); return r === TAKEN ? { skipped: true } : r; }
   const client = await LIMITS.checkout(pool);
   let got = false;
   try {
     const r = await client.query("SELECT pg_try_advisory_lock(hashtext($1)) AS ok", [String(key)]);
     got = r.rows[0] && r.rows[0].ok === true;
-    if (!got) return { skipped: true };
-    return await LIMITS.holding(fn, client);   // PROFILE-SPEED-1
-  } finally {
-    if (got) { try { await client.query("SELECT pg_advisory_unlock(hashtext($1))", [String(key)]); } catch {} }
-    LIMITS.release(client);
-  }
+  } finally { if (!got) LIMITS.release(client); }
+  return got ? keepLock(client, key, fn) : { skipped: true };
 }
 // SPLIT-2 end
 // SPLIT-2 db.js piece 32
@@ -343,12 +356,75 @@ function serialized(client) {
 }
 async function withPinnedClient(fn) {
   const client = await LIMITS.checkout(pool);
-  const st = { client: serialized(client), open: true, pinned: true };
+  const one = serialized(client);
+  const st = { client: one, open: true, pinned: true, session: sessionOn(one) };
   try { return await ambientTx.run(st, () => LIMITS.holding(fn, client)); }
   catch (e) { throw LIMITS.translate(e); }
-  finally { st.open = false; LIMITS.release(client); }
+  finally { st.open = false; endSession(st.session, client); }
+}
+
+// FIX-149 · A JOB KEEPS ONE CONNECTION, HOWEVER MANY LOCKS IT TAKES. A lock lives on its connection, and the work asked
+// for a second one, so a lock inside a lock was two kept and a third asked for. The worker has five for four jobs: two
+// organizations making year-end statements at once kept all five, each waiting for one more, until a restart
+// (server/jobs/connectionRule.js has the rule and why it is enough).
+//
+//   withPinnedLock(key, fn)  the lock AND the work on one connection: it asks for nothing more. While somebody else has
+//                            the lock, the connection goes back between tries. { wait: false }: one try, { skipped: true }
+//                            when it is taken. { giveUpMs }: throws after that long.
+//   a lock inside a lock     in a job, or on a pinned connection, it goes on the connection already kept. The web keeps a
+//                            connection a lock, as it did.
+//
+// Postgres lets one session take the same lock twice, so two asks for one key on one session take turns here (s.keys).
+// Work left running when the owner ends (a fire-and-forget) keeps the connection until its own lock is let go.
+const lockSessions = new AsyncLocalStorage();
+const TAKEN = Symbol("lock taken");
+const sessionOn = client => ({ client, open: true, keys: new Set(), broken: false, free: null });
+function endSession(s, client) {
+  s.open = false;
+  s.free = () => LIMITS.release(client, s.broken || undefined);   // one that could not let a lock go is closed, never reused
+  if (!s.keys.size) s.free();
+}
+function ownSession() {
+  const st = ambientTx.getStore();
+  if (st && st.open && st.pinned) return st.session;
+  const s = lockSessions.getStore();
+  return s && s.open && RULE.inJob() ? s : null;
+}
+async function lockOn(s, key, fn, { wait = true, giveUpMs = 0 } = {}) {
+  const k = String(key), deadline = giveUpMs ? Date.now() + giveUpMs : Infinity;
+  for (let pause = 10; ; pause = Math.min(LOCK_TRY_MS, pause * 2)) {
+    if (!s.open) return wait ? withAdvisoryLock(key, fn, { giveUpMs }) : TAKEN;   // its owner ended while this waited
+    if (!s.keys.has(k)) {
+      s.keys.add(k);
+      let got = false;
+      try {
+        got = (await s.client.query("SELECT pg_try_advisory_lock(hashtext($1)) AS ok", [k])).rows[0].ok === true;
+        if (got) return await fn();
+      } finally {
+        if (got) await s.client.query("SELECT pg_advisory_unlock(hashtext($1))", [k]).catch(() => { s.broken = true; });
+        s.keys.delete(k);
+        if (!s.open && !s.keys.size) s.free();
+      }
+    }
+    if (!wait) return TAKEN;
+    if (Date.now() > deadline) throw new Error(`advisory lock ${k} not free after ${giveUpMs} ms`);
+    await new Promise(r => setTimeout(r, pause + Math.floor(Math.random() * 10)));
+  }
+}
+async function withPinnedLock(key, fn, { wait = true, giveUpMs = 0 } = {}) {
+  // Inside an open transaction the work must see what it wrote, so it stays there and the lock is beside it, as before.
+  if (inAmbientTransaction()) return wait ? withAdvisoryLock(key, fn, { giveUpMs }) : withTryAdvisoryLock(key, fn);
+  const deadline = giveUpMs ? Date.now() + giveUpMs : Infinity;
+  for (let pause = 10; ; pause = Math.min(LOCK_TRY_MS, pause * 2)) {
+    const tryIt = () => lockOn(ownSession(), key, fn, { wait: false });
+    const r = await (pinnedClient() ? tryIt() : withPinnedClient(tryIt));
+    if (r !== TAKEN) return r;
+    if (!wait) return { skipped: true };
+    if (Date.now() > deadline) throw new Error(`advisory lock ${key} not free after ${giveUpMs} ms`);
+    await new Promise(res => setTimeout(res, pause + Math.floor(Math.random() * 10)));
+  }
 }
 function pinnedClient() { const st = ambientTx.getStore(); return st && st.open && st.pinned ? st.client : null; }
 // IMPORT-14: the ambient transaction's client, for a helper that takes one (personTrash.bringPeopleBack)
 const ambientClient = ambient;
-module.exports = { copyRows, ambientClient, withPinnedClient, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };
+module.exports = { copyRows, ambientClient, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };

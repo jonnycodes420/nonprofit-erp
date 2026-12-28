@@ -140,8 +140,12 @@ function make(ctx) {
   }
 
   // Make one statement. `find(today)` reads the entry fresh, under the lock. Returns { receipt, created, change } or { skipped, sentence }.
-  function issue(org, key, find, year, { by, number = null, includeHours = false, keepSame = false, swap = false, shared = null } = {}) {
-    return withPersonLock("year-end", org.id, `${key}:${year}`, async () => {
+  function issue(org, key, find, year, { by, number = null, includeHours = false, keepSame = false, swap = false, shared = null, inRun = false } = {}) {
+    // FIX-149: a run makes four at a time, so each keeps ONE connection, the lock's, and does its work on it. The same key
+    // as a statement made by hand, so the two still take turns.
+    const locked = inRun ? fn => require("../db/query").withPinnedLock(`year-end:${org.id}:${key}:${year}`, fn, { giveUpMs: 60000 })
+      : fn => withPersonLock("year-end", org.id, `${key}:${year}`, fn);
+    return locked(async () => {
       const got = await find(await today(org.id));
       if (!got.entry) return { skipped: got.reason, sentence: got.sentence };
       const entry = got.entry;
