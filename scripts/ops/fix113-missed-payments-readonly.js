@@ -16,6 +16,8 @@
 const { Pool } = require("pg");
 const { dbHost } = require("../lib/dbHost");
 const sources = require("../../sources/index.js");
+const { takenOut } = require("../../server/connections/takenOut");
+require("../../server/insights/notAGift");
 const { firstReadOf, configOf } = require("../../server/connections/firstRead");
 const { orgToday, addDays } = require("../../shared/numbers/orgTime.js");
 const { formatCents } = require("../../server/money/cents");
@@ -59,7 +61,9 @@ async function main() {
         UNION SELECT x.k FROM gifts g, unnest($2::text[]) AS x(k) WHERE g.org_id=$1 AND g.also_external_ids @> jsonb_build_array(x.k)`, [s.org_id, keys])).rows.map(r => r.k));
       const asked = new Set((await c.query("SELECT external_key AS k FROM gift_duplicate_questions WHERE org_id=$1 AND external_key = ANY($2::text[])", [s.org_id, keys])).rows.map(r => r.k));
       const skipped = new Set((await c.query("SELECT DISTINCT k->>'externalId' AS id FROM imports i, jsonb_array_elements(CASE WHEN jsonb_typeof(i.summary_json->'skipped')='array' THEN i.summary_json->'skipped' ELSE '[]'::jsonb END) k WHERE i.org_id=$1", [s.org_id])).rows.map(r => r.id));
-      const lost = [...read.good].filter(([id]) => !gifts.has(`${s.provider}:${id}`) && !asked.has(`${s.provider}:${id}`));
+      // A payment whose gift somebody deleted, or marked Not a gift, isn't missing: it is out on purpose.
+      const out = await takenOut((sql, args) => { let n = 0; return c.query(sql.replace(/\?/g, () => `$${++n}`), args).then(r => r.rows); }, s.org_id, s.provider, [...read.good].map(([externalId, amountCents]) => ({ externalId, amountCents })));
+      const lost = [...read.good].filter(([id]) => !gifts.has(`${s.provider}:${id}`) && !asked.has(`${s.provider}:${id}`) && !out.has(id));
       const early = [...read.odd].filter(([id]) => gifts.has(`${s.provider}:${id}`));
       let cents = 0; for (const [, v] of lost) cents += v;
       all.missing += lost.length; all.cents += cents;

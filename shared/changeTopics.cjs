@@ -56,6 +56,8 @@ const SILENT = [
   /^erasure_records$/,
   // FIX-113: payments a giving source hasn't cleared or that can't be read; they are in no figure, and the card re-reads them.
   /^source_waiting$/,
+  // FIX-113: the payment ids of gifts taken out for good, written in the same transaction that takes the gifts.
+  /^gifts_taken_out$/,
   // SPEED-7: Room to give's ranks as the worker last worked them out (server/wealth/roomCache.js), a cache the Donors sort
   // reads by the xmin rule; the rows it is worked out from announce their own changes.
   /^room_rank_store$/,

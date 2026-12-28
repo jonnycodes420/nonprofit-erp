@@ -154,6 +154,7 @@ function mapPayment(p, { config } = {}) {
       // read from the gifts, never claimed as a subscription record.
       recurringRef: null,
       status,
+      locationId: String(firstOf(p, FIELD_MAP.locationId) ?? "") || null,   // FIX-113: where one a look back found was taken
       memo: String(firstOf(p, FIELD_MAP.memo) ?? "").trim(),
     },
   };

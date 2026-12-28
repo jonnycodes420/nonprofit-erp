@@ -310,6 +310,12 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   one can't. A payment that only hasn't cleared leaves it Moving, with the amount in its sentence.
 - **What the one look back finds waits for Import (FIX-113).** Each source connected before is read 180 days back once. What
   that finds is shown on the card and added only when a person presses Import, as history: no thank-you, no journey.
+- **A gift a person took out stays out, however far back a check reads (FIX-113).** Deleted, marked Not a gift, taken off as
+  the copy in a merge, or on somebody deleted for good: `server/connections/takenOut.js` answers it for `planSourceRows`, so the
+  check, the preview, the look back and Import agree. An Undo puts it back as the one gift. A new way to take a gift out
+  registers there.
+- **Reading further back is only for the payment that waits (FIX-113).** A failure older than an ordinary check would read
+  raises nothing, and Import records the refunds its preview showed and no others.
 - **Every connection card has one shape** (`shared/connectionCard.js`, `server/connections/cardFacts.js`): Not set up, Set
   up and the step that is missing, or Moving and its last count and day; and Disconnect, which says what it keeps. (CONNECT-5)
 - **A card never says nothing is moving while money moves (FIX-92).** A payout on its way, or a payout or charge in the last

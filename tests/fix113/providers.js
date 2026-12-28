@@ -4,18 +4,25 @@
 // Each stand-in answers in its own shape and HONORS THE DATES IT IS ASKED FOR, as the real one does: a stand-in that
 // sent everything every time would hide the very fault this suite is about. Givebutter alone has no window, because
 // Steward asks the real one for none. `newKey` sends the list under a name Steward doesn't know.
+// `sub` puts a Stripe charge on a monthly plan; `refunds` is Stripe's list of what it gave back. `gap` is a Zeffy history so
+// long that its newest payments are followed by that many pages with nothing in them before the older ones; its cursor
+// keeps the dates of the request that began it.
 "use strict";
 const http = require("http");
+const { testNow, dayOffset } = require("../clock");
 const unix = on => Math.floor(Date.parse(`${on}T15:04:05Z`) / 1000), at = on => `${on}T15:04:05Z`;
 const [first, last] = [n => String(n).split(" ")[0], n => String(n).split(" ").slice(1).join(" ")];
 
 const P = {
   zeffy: {
     creds: { apiKey: "zf_113" }, label: "Zeffy", list: "data",
-    answer(path, s, L) {
+    answer(path, s, L, w) {
       if (!path.endsWith("/payments")) return null;
-      const from = Number(s.get("created[gte]") || 0), to = Number(s.get("created[lte]") || 9e12);
-      return { object: "list", has_more: false, next_cursor: null, data: L.filter(p => unix(p.on) >= from && unix(p.on) <= to).map(p => ({
+      const seen = JSON.parse(["cursor", "after", "starting_after"].map(k => s.get(k)).find(Boolean) || "null");
+      const page = seen ? seen.page : 0, from = seen ? seen.from : Number(s.get("created[gte]") || 0), to = seen ? seen.to : Number(s.get("created[lte]") || 9e12);
+      const gap = w.gap || 0, recent = unix(dayOffset(-2, testNow(), "UTC")), more = page < gap;
+      const mine = L.filter(p => unix(p.on) >= from && unix(p.on) <= to && (!gap || (page === 0 ? unix(p.on) >= recent : page === gap && unix(p.on) < recent)));
+      return { object: "list", has_more: more, next_cursor: more ? JSON.stringify({ page: page + 1, from, to }) : null, data: mine.map(p => ({
         id: p.id, object: "payment", created: unix(p.on), amount: p.is === "noamount" ? { value_in: "later" } : p.cents, currency: "usd",
         status: { pending: "processing", failed: "failed", odd: "on_hold_for_review" }[p.is] || "succeeded", refund_status: p.is === "refunded" ? "full" : "none",
         buyer: { first_name: first(p.name), last_name: last(p.name), email: p.email } })) };
@@ -33,11 +40,11 @@ const P = {
   },
   stripe: {
     creds: { apiKey: "rk_test_113" }, label: "Stripe", list: "data",
-    answer(path, s, L) {
-      if (path.endsWith("/refunds")) return { object: "list", has_more: false, data: [] };
+    answer(path, s, L, w) {
+      if (path.endsWith("/refunds")) return { object: "list", has_more: false, data: (w.refunds || []).filter(r => r.created >= Number(s.get("created[gte]") || 0)) };
       if (!path.endsWith("/charges")) return null;
       const from = Number(s.get("created[gte]") || 0), to = Number(s.get("created[lte]") || 9e12);
-      return { object: "list", has_more: false, data: L.filter(p => unix(p.on) >= from && unix(p.on) <= to).map(p => ({ id: p.id, object: "charge", amount: p.is === "noamount" ? null : p.cents,
+      return { object: "list", has_more: false, data: L.filter(p => unix(p.on) >= from && unix(p.on) <= to).map(p => ({ id: p.id, object: "charge", ...(p.sub ? { invoice: { subscription: p.sub } } : {}), amount: p.is === "noamount" ? null : p.cents,
         amount_refunded: p.is === "refunded" ? p.cents : 0, refunded: p.is === "refunded", currency: "usd", created: unix(p.on), balance_transaction: { fee: 0 },
         status: { pending: "pending", failed: "failed", odd: "on_hold_for_review" }[p.is] || "succeeded", payment_method_details: { type: p.is === "pending" ? "us_bank_account" : "card" },
         billing_details: { name: p.name, email: p.email } })) };
@@ -82,10 +89,10 @@ function start(world, port) {
     if (!key) return send(404, {});
     const w = world[key];
     w.hits.push(`${req.method} ${path}?${url.searchParams}`);
-    let body = P[key].answer(path, url.searchParams, w.list);
+    let body = P[key].answer(path, url.searchParams, w.list, w);
     if (body && w.newKey && P[key].list in body && !path.endsWith("/plans")) { const { [P[key].list]: rows, ...rest } = body; body = { ...rest, [w.newKey]: rows }; }
     return body ? send(200, body) : send(404, { errors: [{ code: "NOT_FOUND" }] });
   });
   return new Promise((r, j) => server.once("error", j).listen(port, () => r(server)));
 }
-module.exports = { PROVIDERS: P, start };
+module.exports = { PROVIDERS: P, start, unix };

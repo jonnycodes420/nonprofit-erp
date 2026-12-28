@@ -18,6 +18,7 @@ const crypto = require("crypto");
 const OT = require("../../shared/numbers/orgTime.js");
 const { sumDollars, toDollars } = require("../money/cents");
 const { configOf } = require("./firstRead");
+const { takenOut, keepKeys } = require("./takenOut");
 const W = require("../../shared/connectionWords.js");
 
 const KEEP_DAYS = 60;
@@ -47,7 +48,7 @@ const ENDED = {
 };
 // A payment of these is looked at again when the provider still says it waits. The rest are over for good.
 const REOPENS = ["failed", "refunded", "location_off", "left_out", "gone"];
-const OUTCOME = { fresh: "came_in", file_match: "came_in", rides: "came_in", on_file: "came_in", ask: "asked", asked: "asked", refunded: "refunded", failed: "failed", nobody: "no_person" };
+const OUTCOME = { fresh: "came_in", file_match: "came_in", rides: "came_in", on_file: "came_in", ask: "asked", asked: "asked", refunded: "refunded", failed: "failed", nobody: "no_person", taken_out: "taken_out" };
 
 const noId = (w, n) => "noid:" + crypto.createHash("sha256").update(JSON.stringify([w.on, w.at, w.cents, w.name, n])).digest("hex").slice(0, 24);
 
@@ -71,8 +72,10 @@ async function track({ query, run }, { orgId, source, day, usual, isBackfill = f
   // A day early, for a payment made late in the evening somewhere east or west of the provider's own clock.
   const start = isBackfill ? null : found ? OT.addDays(oldest(offered.values()) || day, -1)
     : first ? earlier(usual, later(OT.addDays(first, -1), edge)) : usual;
-  const lookBack = !isBackfill && !found && !source.lookback_at && !readsAll && !resumed;
-  const since = lookBack ? earlier(start, OT.addDays(day, -LOOKBACK_DAYS)) : start;
+  // A look back that stopped at the page limit is still one when it carries on: from the same day, holding the same things back.
+  const carriesOn = resumed ? source.lookback_since || null : null;
+  const lookBack = !isBackfill && !found && !source.lookback_at && !readsAll && (!resumed || !!carriesOn);
+  const since = !lookBack ? start : carriesOn || earlier(start, OT.addDays(day, -LOOKBACK_DAYS));
 
   const held = new Map(), ended = new Map(), kept = new Map();
   let newestAt = null, unnamed = 0;
@@ -80,7 +83,7 @@ async function track({ query, run }, { orgId, source, day, usual, isBackfill = f
   const wanted = id => !found || offered.has(id);
 
   return {
-    since, start, lookBack, found, standing: open,
+    since, start, lookBack, found, standing: open, offered,
     // A page: what waits, what is over, and how recent the readable ones are.
     page(out) {
       for (const w of (out && out.waiting) || []) {
@@ -105,14 +108,15 @@ async function track({ query, run }, { orgId, source, day, usual, isBackfill = f
       return plans.filter(p => {
         const id = p.row.externalId, isNew = p.action === "fresh" || p.action === "ask";
         if (found) { if (!offered.has(id)) return false; ended.set(id, OUTCOME[p.action] || null); return isNew || p.action === "file_match" || p.action === "rides"; }
-        if (offered.has(id)) { if (isNew) return false; ended.set(id, OUTCOME[p.action] || null); return p.action !== "failed"; }
+        // A first read a person pressed Import for (a location put back) brings in what it showed, offered before or not.
+        if (offered.has(id) && !isBackfill) { if (isNew) return false; ended.set(id, OUTCOME[p.action] || null); return p.action !== "failed"; }
         if (old(p.row)) { if (isNew) kept.set(id, p.row); return false; }
         ended.set(id, OUTCOME[p.action] || null);
         return true;
       });
     },
-    // After every page: write down what waits, close what is over. `all`: the read reached its last page.
-    async finish({ all = true } = {}) {
+    // After every page: write down what waits, close what is over. `all`: the read reached its last page; `whole`: and began at its first.
+    async finish({ all = true, whole = all } = {}) {
       for (const id of held.keys()) ended.delete(id);
       const window = start || OT.addDays(day, -FIRST_READ_DAYS);
       let rows = [...held].map(([id, w]) => ({ id, reason: w.reason, on: w.on || null, look: w.on || (open.get(id) || {}).look_from || window, cents: w.cents ?? null,
@@ -128,10 +132,12 @@ async function track({ query, run }, { orgId, source, day, usual, isBackfill = f
            UNION SELECT external_key FROM gift_duplicate_questions WHERE org_id=? AND external_key = ANY(?::text[])`,
           [orgId, keys, keys, orgId, keys.map(k => JSON.stringify([k])), orgId, keys])).map(r => r.k));
         for (const r of rows) if (have.has(`${source.provider}:${r.id}`)) ended.set(r.id, "came_in");
-        rows = rows.filter(r => !have.has(`${source.provider}:${r.id}`));
+        const gone = await takenOut(query, orgId, source.provider, rows.map(r => ({ externalId: r.id, amountCents: r.cents })));
+        for (const id of gone) ended.set(id, "taken_out");
+        rows = rows.filter(r => !have.has(`${source.provider}:${r.id}`) && !gone.has(r.id));
       }
       for (const [id, row] of kept) rows.push({ id, reason: "found", on: row.occurredAt, look: row.occurredAt, cents: row.amountCents,
-        name: String(row.donorName || "").replace(/\u0000/g, "").slice(0, 200) || null, method: null, loc: null, state: "found", newest: false });
+        name: String(row.donorName || "").replace(/\u0000/g, "").slice(0, 200) || null, method: null, loc: row.locationId || null, state: "found", newest: false });
       if (rows.length) await run(
         `INSERT INTO source_waiting AS w (id, org_id, source_id, external_id, reason, made_on, look_from, amount_cents, donor_name, method, location_id, newest, state, first_seen, last_seen, created_by, created_by_name)
          SELECT 'sw_' || md5(?::text || ':' || x.id), ?, ?, x.id, x.reason, x."on"::date, x.look::date, x.cents, x.name, x.method, x.loc, x.newest, x.state, ?::date, ?::date, ?, ?
@@ -144,10 +150,11 @@ async function track({ query, run }, { orgId, source, day, usual, isBackfill = f
 
       const chosen = (configOf(source).locationIds || []).map(String), waits = new Set(rows.map(r => r.id)), close = [];
       const end = (id, r, outcome) => { if (outcome) close.push({ id, outcome }); };
-      for (const [id, r] of open) end(id, r, ended.get(id) || (r.location_id && chosen.length && !chosen.includes(r.location_id) ? "location_off"
-        : id.startsWith("noid:") && all && !waits.has(id) ? "gone" : r.look_from < edge ? "expired" : null));
-      for (const [id, r] of offered) end(id, r, ended.get(id) || (found && all && !waits.has(id) ? "gone" : null));
-      for (const id of expired) if (["came_in", "asked"].includes(ended.get(id))) close.push({ id, outcome: ended.get(id) });
+      const off = r => r.location_id && chosen.length && !chosen.includes(r.location_id);
+      for (const [id, r] of open) end(id, r, ended.get(id) || (off(r) ? "location_off"
+        : id.startsWith("noid:") && whole && !waits.has(id) ? "gone" : r.look_from < edge ? "expired" : null));
+      for (const [id, r] of offered) end(id, r, ended.get(id) || (off(r) ? "location_off" : found && all && !waits.has(id) ? "gone" : null));
+      for (const id of expired) if (["came_in", "asked", "taken_out"].includes(ended.get(id))) close.push({ id, outcome: ended.get(id) });
       // The name stays only on one a person may still have to look up.
       if (close.length) await run(
         `UPDATE source_waiting w SET state='closed', outcome=x.outcome, closed_on=?::date, newest=false, donor_name=CASE WHEN x.outcome IN ('expired','failed') THEN w.donor_name END
@@ -155,7 +162,8 @@ async function track({ query, run }, { orgId, source, day, usual, isBackfill = f
         [day, JSON.stringify(close), orgId, source.id]);
       // `lookedBack`: this source is read far enough back now, so the look back is over (markSourceChecked keeps the day).
       return { waiting: rows.filter(r => r.state === "open").length, found: kept.size,
-        lookedBack: !!source.lookback_at || (all && (lookBack || readsAll || (isBackfill && wholeSource))) };
+        lookedBack: !!source.lookback_at || (all && (lookBack || readsAll || (isBackfill && wholeSource))),
+        lookBackSince: found ? source.lookback_since || null : lookBack && !all ? since : null };
     },
   };
 }
@@ -222,7 +230,11 @@ async function listOf(query, orgId, sources) {
 }
 
 // An erased person's name on a payment that waits. No row is tied to a person, so the name is the match.
-require("../erasure/alsoErase").on("source-waiting", ({ step, orgId, name }) =>
-  step("UPDATE source_waiting SET donor_name = NULL WHERE org_id = $1 AND LOWER(donor_name) = LOWER($2)", [orgId, name]));
+// And the erasure clears what a merge kept of a copy it took off, so that payment's id is kept first (takenOut.js).
+require("../erasure/alsoErase").on("source-waiting", async ({ step, orgId, donorId, name }) => {
+  await step("UPDATE source_waiting SET donor_name = NULL WHERE org_id = $1 AND LOWER(donor_name) = LOWER($2)", [orgId, name]);
+  let n = 0;
+  await keepKeys((sql, args) => { n = 0; return step(sql.replace(/\?/g, () => `$${++n}`), args); }, orgId, [donorId], { who: { id: "system:erasure", name: "Steward (erasure)" } });
+});
 
 module.exports = { KEEP_DAYS, LOOKBACK_DAYS, track, rowsOf, waitWords, needsYou, listOf, dollars };

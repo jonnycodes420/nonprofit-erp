@@ -9,7 +9,8 @@
 //   §5  The newest payment can't be read: the card needs somebody. One odd payment in the middle doesn't stop the card.
 //   §6  61 days: "Never cleared", listed. Two checks at once: one gift. Given back first: none.
 //   §7  Nothing waits: no request more than before. The look back over 180 days happens once and adds nothing by itself.
-// Then: a location taken off, a source disconnected and connected again, the alert, who may see the list, the
+// Then: what a check that reads further back must leave alone (`apart`: a gift a person took out, an old failed payment, a
+// Square location off and on, a look back longer than one check, another gift's refund). And a location taken off, a source disconnected and connected again, the alert, who may see the list, the
 // thank-you that never starts, and every surface agreeing on the money.
 //
 // HOW IT GOES RED (run against main): docs/history/FIX-113.md has the count per section and source.
@@ -17,14 +18,14 @@
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { testNow, dayOffset } = require("./clock");
-const { PROVIDERS, start } = require("./fix113/providers");
+const { PROVIDERS, start, unix } = require("./fix113/providers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 
 const back = n => dayOffset(-n, testNow(), "UTC");   // every org here keeps UTC
 const world = Object.fromEntries(Object.keys(PROVIDERS).map(k => [k, { list: [], newKey: null, hits: [] }]));
 const orgs = [];
 const TABLES = ["source_waiting", "mail_blocked", "ledger_post_batches", "user_sessions", "receipts", "merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
-  "interactions", "connection_checks", "thank_you_drafts", "journey_enrollments", "fin_transactions", "gifts", "giving_sources", "donors", "budgets", "accounts", "fin_funds", "users"];
+  "interactions", "connection_checks", "thank_you_drafts", "journey_enrollments", "fin_transactions", "gifts", "giving_sources", "write_effects", "gifts_taken_out", "insight_reviews", "donor_merges", "erasure_records", "deleted_records", "donors", "budgets", "accounts", "fin_funds", "users"];
 async function wipe(org) {
   let why = "";
   for (let i = 0; i < 8; i++) {
@@ -38,7 +39,7 @@ async function wipe(org) {
 async function fresh(key, tag, { from = 70 } = {}) {
   const P = PROVIDERS[key], t = `${key}${tag}`, org = `org_f113_${t}`, S = world[key];
   orgs.push(org); await wipe(org);
-  S.list = []; S.newKey = null;
+  S.list = []; S.newKey = null; S.refunds = []; S.gap = 0;
   await q("INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,$2,$3,1,'active','team','UTC')", [org, `Late ${t}`, `late-${t}`]);
   await q("INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Rosa Admin','admin')", [`u_${org}`, org, `admin@${t}.f113-fixture.org`, bcrypt.hashSync("loadtest1234", 4)]);
   await q("INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ($1,$2,'General',false)", [`ff_${org}`, org]);
@@ -255,12 +256,132 @@ async function theRest() {
   ok("an erased person's name leaves the waiting list", (await e.row("er")) && (await e.row("er")).donor_name === null, await e.row("er"));
 }
 
+// A CHECK THAT READS FURTHER BACK CHANGES NOTHING IT DIDN'T COME FOR.
+async function apart() {
+  const forget = o => q("UPDATE giving_sources SET lookback_at=NULL WHERE id=$1", [o.src.id]);   // as a source connected before this build
+  const finance = o => q("SELECT ROUND(SUM(amount)*100)::int AS cents FROM fin_transactions WHERE org_id=$1 AND ROUND(amount*100)=50000", [o.org]).then(r => r[0].cents || 0);
+  // Each way a person takes a gift out, and its Undo. `p` waits, so every check from here reads back past the gift.
+  const ways = {
+    del: { name: "deleted", out: async (o, g) => (await api("DELETE", `/gifts/${g.id}`, o.tok)).status, back: async (o, g) => (await api("POST", `/gifts/${g.id}/restore`, o.tok, {})).status },
+    not: { name: "marked Not a gift", out: async (o, g) => (await api("POST", `/insights/review/${g.id}`, o.tok, { decision: "not_gift", as: "purchase" })).status, back: async (o, g) => (await api("POST", `/insights/review/${g.id}/undo`, o.tok, {})).status },
+    merge: { name: "taken off as the copy in a merge",
+      out: async (o, g) => {
+        const [d] = await q("SELECT donor_id FROM gifts WHERE id=$1", [g.id]);
+        await q("INSERT INTO donors (id,org_id,name,email,status,stage,total_giving,gift_count,created_by,created_by_name) VALUES ($1,$2,'Bo Harlan','bo.h@f113-fixture.org','active','steward',500,1,'system:test','test')", [`dk_${o.org}`, o.org]);
+        await q("INSERT INTO gifts (id,org_id,donor_id,amount,date,type,fund_id,created_by,created_by_name) VALUES ($1,$2,$3,500,$4,'cash',$5,'system:test','test')", [`gk_${o.org}`, o.org, `dk_${o.org}`, back(20), `ff_${o.org}`]);
+        const m = await api("POST", "/data-health/merge", o.tok, { keptId: `dk_${o.org}`, mergedId: d.donor_id, oneGift: [g.id] });
+        o.mergeId = m.body.mergeId; return m.status === 201 ? 200 : m.status;
+      },
+      back: async o => (await api("POST", `/data-health/merges/${o.mergeId}/undo`, o.tok, {})).status },
+    purge: { name: "on somebody deleted for good", out: async (o, g) => {
+      const [d] = await q("SELECT donor_id FROM gifts WHERE id=$1", [g.id]);
+      await api("DELETE", `/donors/${d.donor_id}`, o.tok);
+      return (await api("POST", "/donors/purge-trash", o.tok, { confirm: "empty" })).status;
+    } },
+  };
+  for (const [tag, w] of Object.entries(ways)) {
+    const o = await fresh("zeffy", `out${tag}`, { from: 22 });
+    o.S.list.push(o.pay("g", "Bo Harlan", 50000, back(20)), o.pay("p", "Cy Marlowe", 1000, back(21), "pending"));
+    await o.check(20); await o.check(16);
+    const [g] = await o.gifts("g"), did = await w.out(o, g), booked = await finance(o), n = tag === "merge" ? 1 : 0;
+    ok(`a gift ${w.name} is out`, did === 200 && (await o.gifts("g")).length === 0, did);
+    await o.check(8); await o.check(0);
+    ok(`and a payment that waits doesn't bring it back`, (await o.gifts("g")).length === 0 && (await q("SELECT id FROM gifts WHERE org_id=$1 AND amount=500", [o.org])).length === n, await o.gifts("g"));
+    ok(`nor is it on the books again`, (await finance(o)) === booked, { booked, now: await finance(o) });
+    ok(`nor is anybody asked about it`, !(await q("SELECT id FROM gift_duplicate_questions WHERE org_id=$1", [o.org])).length);
+    if (w.back) {
+      ok(`its Undo puts back that one gift`, (await w.back(o, g)) === 200 && (await o.gifts("g")).length === 1, await o.gifts("g"));
+      await o.check(0);
+      ok(`and the next check leaves it one`, (await o.gifts("g")).length === 1, await o.gifts("g"));
+    }
+    // The same, met first by the look back.
+    const l = await fresh("zeffy", `look${tag}`, { from: 22 });
+    l.S.list.push(l.pay("g", "Bo Harlan", 50000, back(20)));
+    await l.check(20); await l.check(16);
+    await w.out(l, (await l.gifts("g"))[0]);
+    l.S.list.push(l.pay("p", "Cy Marlowe", 1000, back(21), "pending"));
+    await forget(l); await l.check(0);
+    ok(`the look back doesn't offer it`, !/found/.test(words(await l.card())) && !(await q("SELECT id FROM gift_duplicate_questions WHERE org_id=$1", [l.org])).length, words(await l.card()));
+    l.set("g", "odd"); await l.check(0);
+    ok(`nor does the card wait for it`, !/can't be read/.test(words(await l.card())), words(await l.card()));
+  }
+
+  // A merge's copy, after an erasure cleared what the merge kept.
+  {
+    const o = await fresh("zeffy", "outerase", { from: 22 });
+    o.S.list.push(o.pay("g", "Bo Harlan", 50000, back(20)), o.pay("p", "Cy Marlowe", 1000, back(21), "pending"));
+    await o.check(20); await o.check(16);
+    const [g] = await o.gifts("g"); await ways.merge.out(o, g);
+    const er = await api("POST", `/donors/dk_${o.org}/erase`, o.tok, { confirm: "ERASE" });
+    const done = (await q("SELECT erased_at FROM donors WHERE id=$1", [`dk_${o.org}`]))[0].erased_at;
+    await o.check(0);
+    ok("a copy taken off in a merge stays out after the person is erased", !!done && (await o.gifts("g")).length === 0, { done, status: er.status, body: er.body, gifts: await o.gifts("g") });
+  }
+
+  // An old failed payment of somebody who has paid since.
+  {
+    const o = await fresh("stripe", "plan", { from: 100 }), S = { sub: "sub_113" };
+    o.S.list.push(o.pay("m1", "Bo Harlan", 5000, back(80), "ok", S), o.pay("m2", "Bo Harlan", 5000, back(50), "ok", S));
+    await o.check(80); await o.check(50);
+    o.S.list.push(o.pay("p", "Cy Marlowe", 1000, back(24), "pending"), o.pay("mf", "Bo Harlan", 5000, back(20), "failed", S));
+    await o.check(20);
+    const plan = async () => (await q("SELECT status, missed_for::text AS missed_for, expected_next::text AS next FROM giving_recurring WHERE org_id=$1", [o.org]))[0] || {};
+    ok("a monthly payment that fails is told the day it does", (await plan()).status === "missed", await plan());
+    o.S.list.push(o.pay("m3", "Bo Harlan", 5000, back(18), "ok", S));
+    await o.check(16); await o.check(10); await o.check(4);
+    o.S.list.push(o.pay("m4", "Bo Harlan", 5000, back(0), "ok", S));
+    const seen = [];
+    for (let i = 0; i < 2; i++) { await o.check(0); seen.push((await plan()).status); }
+    ok("and once they have paid, reading back over it says nothing more", seen.every(x => x === "active") && (await plan()).missed_for !== (await plan()).next, { seen, plan: await plan() });
+  }
+
+  // A Square location taken off, and put back, with a payment there that a look back found.
+  {
+    const o = await fresh("square", "found", { from: 100 });
+    await o.check(10); await forget(o);
+    o.S.list.push(o.pay("old", "Tia Dunn", 7000, back(50), "ok", { loc: "LOC_B" })); await o.check(0);
+    ok("square: the look back finds the payment at the Barn", /found 1 payment/.test(words(await o.card())), words(await o.card()));
+    const put = ids => api("PATCH", o.R, o.tok, { config: { locationIds: ids } });
+    await put(["LOC_A"]);
+    ok("square: with that location off, the card offers nothing its preview wouldn't show", !/found/.test(words(await o.card())) && (await api("POST", o.R + "/preview", o.tok, {})).body.needed === false, words(await o.card()));
+    await put(["LOC_A", "LOC_B"]);
+    const pv = (await api("POST", o.R + "/preview", o.tok, {})).body, im = (await api("POST", o.R + "/import", o.tok, {})).body;
+    ok("square: put back, Import adds what the preview showed", pv.fresh?.count === 1 && pv.fresh.cents === 7000 && im.giftsCreated === 1 && (await o.gifts("old")).length === 1, { fresh: pv.fresh, im });
+    ok("square: and the card stops offering it", !/found/.test(words(await o.card())), words(await o.card()));
+  }
+
+  // A look back longer than one check is allowed to be (400 pages).
+  {
+    const o = await fresh("zeffy", "long", { from: 5 });
+    o.S.list.push(o.pay("now", "Ed Okafor", 900, back(0)), o.pay("o2", "Cy Marlowe", 3000, back(100)), o.pay("o3", "Di Novak", 3100, back(80)));
+    await o.check(1); await forget(o); o.S.gap = 401;
+    const one = (await api("POST", o.R + "/sync", o.tok, {})).body, two = (await api("POST", o.R + "/sync", o.tok, {})).body;
+    ok("a look back that stops at the page limit adds nothing old when it carries on", (await o.gifts("now")).length === 1 && !(await o.gifts("o2")).length && !(await o.gifts("o3")).length, { one: one.notices, created: two.giftsCreated });
+    ok("and it finishes, and offers what it found", /found 2 payments/.test(words(await o.card())) && !!(await q("SELECT lookback_at FROM giving_sources WHERE id=$1", [o.src.id]))[0].lookback_at, words(await o.card()));
+    o.S.gap = 0;
+  }
+
+  // Import of what a look back found, while another gift has a refund of its own.
+  {
+    const o = await fresh("stripe", "money", { from: 80 });
+    o.S.list.push(o.pay("kept", "Cy Marlowe", 9000, back(70)), o.pay("miss", "Di Novak", 7000, back(65)));
+    o.S.list.pop(); await o.check(70); await o.check(20);
+    o.S.list.push(o.pay("miss", "Di Novak", 7000, back(65)));
+    const re = (id, of, cents, n) => ({ id: `re_${id}`, charge: o.S.list.find(x => x.id.endsWith("_" + of)).id, amount: cents, status: "succeeded", created: unix(back(n)) });
+    o.S.refunds = [re("other", "kept", 9000, 40), re("own", "miss", 500, 30)];
+    await forget(o); await o.check(0);
+    const pv = (await api("POST", o.R + "/preview", o.tok, {})).body, im = (await api("POST", o.R + "/import", o.tok, {})).body;
+    ok("Import records the refunds its preview showed, and no other", pv.refunds.count === 1 && pv.refunds.cents === 500 && im.refundsRecorded === 1 && im.refundCents === 500, { shown: pv.refunds, recorded: im.refundsRecorded, cents: im.refundCents });
+  }
+}
+
 (async () => {
   const ports = [...new Set([Number(process.env.CALENDAR_MOCK_PORT || 5618), Number(process.env.STRIPE_MOCK_PORT || 5603)])], servers = [];
   for (const p of ports) servers.push(await start(world, p));
   const part = async (name, f) => { if (only && !only.split(",").includes(name)) return; console.log(`\n── ${name} ──`); try { await f(); } catch (e) { ok(`${name}: ran to the end`, false, e.stack || e.message); } };
   try {
     for (const key of Object.keys(PROVIDERS)) await part(key, () => everySource(key));
+    await part("apart", apart);
     await part("rest", theRest);
   } finally {
     for (const s of servers) await new Promise(r => s.close(r));

@@ -138,6 +138,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
     // would hide which of the two happened, which is the only thing that
     // matters when the totals look wrong.
     duplicateQuestions: 0, ridesOnTop: 0,
+    takenOut: 0,   // FIX-113: payments whose gift a person took out, which stay out
     waiting: 0, found: 0,   // FIX-113: how many payments wait, and how many a look back found (server/connections/waiting.js)
     // CONNECT-2: every row that was skipped for a problem with the ROW (not
     // a payout or a pending payment, which are simply not gifts), with its
@@ -167,8 +168,9 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
       const usual = isBackfill ? null : orgTime.addDays(lastSyncedDay, -SOURCE_SYNC_RESYNC_DAYS);
 
       let cursor = isBackfill || found ? null : source.sync_cursor || null;
+      const resumed = !!cursor;
       // FIX-113: and it starts from the oldest payment still waiting to clear or to be read, when that is earlier.
-      const W = await WAITING.track({ query, run }, { orgId, source, day, usual, isBackfill, wholeSource: !(state.read && state.read.length), readsAll: use.readsAll === true, found, resumed: !!cursor, actor: { id: actorId, name: actorName } });
+      const W = await WAITING.track({ query, run }, { orgId, source, day, usual, isBackfill, wholeSource: !(state.read && state.read.length), readsAll: use.readsAll === true, found, resumed, actor: { id: actorId, name: actorName } });
       const since = W.since, asHistory = isBackfill || found;
       let page = 0, done = false;
       const memo = newPlanMemo();
@@ -203,7 +205,7 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
           // broken, and every gift after that row was never read. Now the row
           // is skipped and LISTED with the reason, and the run carries on.
           try {
-            await writeSourceRow(orgId, source, plan, { day, actorId, actorName, isBackfill: asHistory, startsNothing: found, summary, touchedDonors, refundOf: r => refundsHeard.get(r.externalId) });
+            await writeSourceRow(orgId, source, plan, { day, actorId, actorName, isBackfill: asHistory, startsNothing: found, newsFrom: usual, summary, touchedDonors, refundOf: r => refundsHeard.get(r.externalId) });
             if (plan.action === "unreadable") W.hold(plan.row, "not_saved");
           } catch (rowErr) {
             console.error(`[giving-source] ${source.provider} org=${orgId} skipped one row: ${rowErr.code || rowErr.message}`);
@@ -216,9 +218,10 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
       }
       if (page >= SOURCE_SYNC_MAX_PAGES) summary.notices.push(`Stopped after ${SOURCE_SYNC_MAX_PAGES} pages; the next check will continue.`);
 
-      const { lookedBack, ...waits } = await W.finish({ all: done });
+      if (isBackfill && summary.takenOut) summary.notices.push(summary.takenOut === 1 ? "1 payment was left out, because its gift was deleted or marked Not a gift." : `${summary.takenOut} payments were left out, because their gifts were deleted or marked Not a gift.`);
+      const { lookedBack, lookBackSince, ...waits } = await W.finish({ all: done, whole: done && !resumed });
       Object.assign(summary, waits);
-      await recordSourceRefunds(orgId, source, { use, credentials, http, since: W.start, day, isBackfill, config, summary, heard: refundsHeard, externalKey, touchedDonors, who: { id: actorId, name: actorName } });
+      await recordSourceRefunds(orgId, source, { use, credentials, http, since: W.start, day, only: found ? W.offered : null, isBackfill, config, summary, heard: refundsHeard, externalKey, touchedDonors, who: { id: actorId, name: actorName } });
 
       const rec = await refreshRecurringForDonors(orgId, sourceId, source.provider, [...touchedDonors], day);
       summary.recurring = rec;
@@ -246,7 +249,8 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
       }
       // A location read on its own leaves the last check's day alone: the others are still owed from there.
       await markSourceChecked(orgId, sourceId, { cursor: found ? source.sync_cursor || null : cursor, runId, backfilled: isBackfill, config: isBackfill ? FIRST_READ.afterRead(source, state) : {},
-        lookedBack, keepDay: found || (isBackfill && !!state.read && state.read.length > 0) });
+        // A look back in hand leaves the day alone too: what comes in meanwhile is still owed from there.
+        lookedBack, lookBackSince, keepDay: found || !!lookBackSince || (isBackfill && !!state.read && state.read.length > 0) });
       summary.ok = true; summary.runId = runId;
       console.log(`[giving-source] ${source.provider} org=${orgId} read=${summary.rowsRead} new=${summary.giftsCreated} dupes=${summary.duplicates}`);
       return summary;
@@ -274,12 +278,13 @@ async function syncSourceLocked(orgId, sourceId, { today = null, adapter = null,
 // CONNECT-5 · WHAT WAS GIVEN BACK. After every page, so a refund of a payment this run brought in finds its gift. A
 // provider that won't let Steward read refunds (403), or has no such list (404), says so on the card and the read goes
 // on; anything else fails the run, so the next one reads the same days again.
-async function recordSourceRefunds(orgId, source, { use, credentials, http, since, day, isBackfill, config, summary, heard, externalKey, touchedDonors, who }) {
+async function recordSourceRefunds(orgId, source, { use, credentials, http, since, day, only = null, isBackfill, config, summary, heard, externalKey, touchedDonors, who }) {
   try { await readSourceRefunds({ use, credentials, http, since, day, backfill: isBackfill, config, heard }); }
   catch (e) {
     if (![403, 404].includes(e.status)) throw e;
     summary.notices.push(`${source.display_name || source.provider} did not let Steward read its list of refunds, so a refund of an older gift has to be recorded by hand.`);
   }
+  if (only) for (const id of [...heard.keys()]) if (!only.has(id)) heard.delete(id);   // FIX-113: Import records what its preview showed
   const r = await REFUNDS.applySourceRefunds(__boot.ctx, { orgId, source, groups: heard, externalKey, who, day });
   summary.refundsRecorded = r.recorded; summary.refundCents = r.cents;
   for (const id of r.donorIds) touchedDonors.add(id);
@@ -296,16 +301,16 @@ async function readSourceRefunds({ use, credentials, http, since, day, backfill,
 }
 
 // A check that went through, whatever it was allowed to read.
-async function markSourceChecked(orgId, sourceId, { cursor = null, runId = null, backfilled = false, config = {}, keepDay = false, lookedBack = false }) {
+async function markSourceChecked(orgId, sourceId, { cursor = null, runId = null, backfilled = false, config = {}, keepDay = false, lookedBack = false, lookBackSince = null }) {
   await run(
     `UPDATE giving_sources
         SET last_synced_at=CASE WHEN ?::boolean THEN last_synced_at ELSE NOW() END, last_tried_at=NOW(), sync_cursor=?, last_error=NULL, last_error_at=NULL,
             last_error_status=NULL, last_error_provider_code=NULL,
             status='active', last_run_id=COALESCE(?, last_run_id),
             backfilled_at=CASE WHEN ?::boolean THEN COALESCE(backfilled_at, NOW()) ELSE backfilled_at END,
-            lookback_at=CASE WHEN ?::boolean THEN COALESCE(lookback_at, NOW()) ELSE lookback_at END,
+            lookback_at=CASE WHEN ?::boolean THEN COALESCE(lookback_at, NOW()) ELSE lookback_at END, lookback_since=?,
             config=CASE WHEN ?::boolean THEN (COALESCE(config, '{}'::jsonb) || ?::jsonb) - 'importApproved' ELSE config END, updated_at=NOW()
-      WHERE id=? AND org_id=?`, [keepDay, cursor, runId, backfilled, lookedBack, backfilled, JSON.stringify(config), sourceId, orgId]);
+      WHERE id=? AND org_id=?`, [keepDay, cursor, runId, backfilled, lookedBack, lookBackSince, backfilled, JSON.stringify(config), sourceId, orgId]);
 }
 
 // SQUARE-1: what Import would do, without doing it (server/connections/sourcePreview.js).
@@ -339,6 +344,7 @@ function noteSkippedRow(summary, row, reason) {
 //   rides              two sources somebody said are one stack
 //   nobody             the provider names nobody, so it cannot be put on anybody
 //   unreadable         text the database refuses
+//   taken_out          its gift was here, and a person took it out (FIX-113, server/connections/takenOut.js)
 //   fresh              a gift to write
 async function planSourceRows(orgId, source, rows, { externalKey, day, memo }) {
   const plans = rows.map(row => ({ row, key: externalKey(source.provider, row.externalId), action: null }));
@@ -346,7 +352,7 @@ async function planSourceRows(orgId, source, rows, { externalKey, day, memo }) {
   const open = plans.filter(p => !p.action);
   if (!open.length) return plans;
   const keys = open.map(p => p.key);
-  const [held, also, files, questions] = await Promise.all([
+  const [held, also, files, questions, gone] = await Promise.all([
     query("SELECT id, amount, donor_id, external_id AS key FROM gifts WHERE org_id=? AND external_id = ANY(?::text[])", [orgId, keys]),
     query("SELECT id, amount, donor_id, also_external_ids AS keys FROM gifts WHERE org_id=? AND also_external_ids @> ANY(?::jsonb[])", [orgId, keys.map(k => JSON.stringify([k]))]),
     // CONNECT-2 · THE SAME PAYMENT FROM A FILE. An organisation that brought
@@ -361,6 +367,7 @@ async function planSourceRows(orgId, source, rows, { externalKey, day, memo }) {
     // BUILD-92 A3 — a row this org has ALREADY ANSWERED about, or already been
     // asked about, says nothing new, and cannot create a donor record either.
     query("SELECT external_key, status FROM gift_duplicate_questions WHERE org_id=? AND external_key = ANY(?::text[])", [orgId, keys]),
+    require("../connections/takenOut").takenOut(query, orgId, source.provider, open.map(p => p.row)),
   ]);
   const heldBy = new Map(held.map(g => [g.key, g]));
   const alsoBy = new Map(also.flatMap(g => (g.keys || []).map(k => [k, g])));
@@ -376,6 +383,7 @@ async function planSourceRows(orgId, source, rows, { externalKey, day, memo }) {
     else if (file) Object.assign(p, { action: "file_match", gift: file });
     else if (st === "open") p.action = "asked";
     else if (st === "same_gift") p.action = "on_file";
+    else if (gone.has(String(row.externalId))) p.action = "taken_out";
     // CONNECT-5: a payment given back in full is not brought in. One that looks like a gift somebody typed is asked
     // about like any other, or the typed gift would stand for money that went back.
     else if (row.status === "refunded") { p.action = "refunded"; if (row.donorEmail || row.donorName) toMatch.push(p); }
@@ -421,7 +429,9 @@ async function writeSourceRow(orgId, source, plan, ctx) {
     // one channel a stopped Givebutter plan travels down: the contract already
     // had a place for it, so there is no second path to keep in step.
     if (row.recurringRef) {
-      summary.failedRecurring.push({ ref: row.recurringRef, on: row.occurredAt, amountCents: row.amountCents });
+      // FIX-113: a check that reads further back meets old failures again, and the donor may have paid since. Only one an
+      // ordinary check would read is news. A plan that stopped (Givebutter's "plan:" row) is how it stands today.
+      if (!ctx.newsFrom || row.occurredAt >= ctx.newsFrom || row.externalId.startsWith("plan:")) summary.failedRecurring.push({ ref: row.recurringRef, on: row.occurredAt, amountCents: row.amountCents });
     }
     return;
   }
@@ -429,6 +439,7 @@ async function writeSourceRow(orgId, source, plan, ctx) {
   if (action === "refunded") { if (!gift) summary.refundsSkipped++; return; }
   if (action === "on_file") { if (gift && gift.donor_id) touchedDonors.add(gift.donor_id); summary.duplicates++; return; }
   if (action === "asked") { summary.duplicateQuestions++; return; }
+  if (action === "taken_out") { summary.takenOut++; return; }
   if (action === "nobody") {
     summary.dropped.no_donor_identity = (summary.dropped.no_donor_identity || 0) + 1;
     // CONNECT-5: listed, not only counted, so somebody can log it by hand.
