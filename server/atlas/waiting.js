@@ -46,7 +46,7 @@ async function openQuestions(query, orgId, userId, limit = 10) {
   return rows.filter(m => kept.get(m.id).length || !(((j(m.read) || {}).atlas || {}).questions || []).length).map(m => {
     const qs = kept.get(m.id);
     const asked = qs.map(x => x.sentence).filter(Boolean).join(" ") || "A question";
-    return { id: `q_${m.id}`, requestId: m.id, kind: "question", state: "waiting", waits: true, undoable: false, by: null,
+    return { id: `q_${m.id}`, requestId: m.id, kind: "question", title: asked, state: "waiting", waits: true, undoable: false, by: null,
       line: `${asked} You asked: "${String(m.text).slice(0, 80)}${String(m.text).length > 80 ? "…" : ""}"`, link: null, at: m.created_at, seenAt: null };
   });
 }

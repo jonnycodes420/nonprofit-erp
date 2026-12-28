@@ -265,6 +265,14 @@ app.put("/me/bell-prefs", requireAuth, wrap(async (req, res) => {
   if (!out) return res.status(400).json({ error: "Say which notices to turn on or off." });
   res.json(out);
 }));
+// FIX-118: she opened the bell. `at` is the newest line she was shown; the number counts what came after it. Reading the bell
+// marks nothing (INV-14); this is the page's own POST once it has shown them.
+app.post("/me/bell-seen", requireAuth, wrap(async (req, res) => {
+  if (req.audit) req.audit.skip("opened her own bell");
+  if (!(await require("../core/bell").markSeen(query, req.user, req.body && req.body.at))) return res.status(400).json({ error: "bad_time", sentence: "Say when the newest notice she saw came in." });
+  res.setHeader("X-Steward-Changed", "none");   // no list or figure moves, so no other screen reads again
+  res.json({ ok: true });
+}));
 
 // ── FIX-57 · MY PROFILE: A SIGNATURE FOR EACH PERSON ──────────────────────
 // The name she signs with, title, phone, an optional photo from the org's
