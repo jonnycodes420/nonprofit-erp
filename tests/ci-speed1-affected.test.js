@@ -22,6 +22,8 @@
 //      picked when one part changes, or is not known as a browser suite (its fix64 part walks a browser), so it
 //      runs with no client (planted: dynamicParts returning [] in tests/lib/suites.js turns all three red)
 //
+// battery: solo — it holds a run to a wait limit of 5 seconds on the clock, and node starts slowly beside another suite
+//
 // No server, no database, no network: the plan reads files, and the slot runs
 // hold a slot and run nothing (AFFECTED_HOLD_MS) in a temp slot folder.
 const fs = require("fs");
