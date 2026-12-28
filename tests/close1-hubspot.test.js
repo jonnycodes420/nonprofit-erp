@@ -207,7 +207,8 @@ async function reset() {
   const made = (await q(`SELECT org_id, hubspot_outcome FROM close_links WHERE id=$1`, [link.id]))[0] || {};
   ok("…with steward_org_id the org Steward made and the amount Stripe collected at signing",
      made.org_id && wonPatch()[0].properties.steward_org_id === made.org_id && Number(wonPatch()[0].properties.steward_amount_paid) === R500.setupUsd, [made, wonPatch()]);
-  ok("…and a note saying so", hs.notes.filter(n => n.dealId === "c1test_1" && /^Closed won/.test(n.body)).length === 1, hs.notes.filter(n => n.dealId === "c1test_1"));
+  // The note is sent after the move, so it is waited for as the move is, not read the moment the move lands.
+  ok("…and a note saying so", await until(() => hs.notes.some(n => n.dealId === "c1test_1" && /^Closed won/.test(n.body))) && hs.notes.filter(n => n.dealId === "c1test_1" && /^Closed won/.test(n.body)).length === 1, hs.notes.filter(n => n.dealId === "c1test_1"));
   r = await fireBilling("evt_c1_done", "checkout.session.completed", done);
   ok("a redelivered webhook is a duplicate", r.status === 200 && r.body.duplicate === true, r.body);
   await fireBilling("evt_c1_done_again", "checkout.session.completed", done);   // the same Checkout, under a new event id
