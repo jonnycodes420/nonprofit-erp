@@ -6,7 +6,7 @@
 //
 // One source: the `staging/walk` statuses ci.yml's deploy-staging writes on each commit.
 // "Deploying to staging" opens a deploy; "Live on staging" (written once staging serves the
-// commit) is when it landed; "The staging deploy failed" means it did not. A deploy from before
+// commit) is when it landed; "The staging deploy failed" and "Vercel refused the website" mean it did not. A deploy from before
 // STAGE-4 has no "Live" status: its walk's result proves it landed, and the time is its start.
 // Read-only: GitHub is only read, and nothing is stored.
 //
@@ -44,7 +44,7 @@ function landingsIn(statuses) {
   for (const s of mine) {
     const says = String(s.description || ""), at = new Date(s.created_at);
     if (/^Deploying to staging/.test(says)) open = { at, frontendOnly: false };
-    else if (/^The staging deploy failed/.test(says)) open = null;
+    else if (/^(The staging deploy failed|Vercel refused the website)/.test(says)) open = null;   // FIX-158: refused, nothing landed
     else if (/^(Frontend live|Live) on staging/.test(says)) { out.push({ at, frontendOnly: /^Frontend/.test(says) }); open = null; }
     else if (open && s.state !== "pending") { out.push(open); open = null; }
   }
