@@ -1001,7 +1001,7 @@ async function qualifyingDonorsByTrigger(orgId, t, days, audience = {}) {
   if (trigger === "new_volunteer") {
     return await query(
       `SELECT d.id FROM donors d
-        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${require("../volunteers/since").volunteerSinceSql("d")} >= NOW() - (? || ' days')::interval${a.sql}`,
+        WHERE d.org_id=? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${require("../core/volunteerSince").volunteerSinceSql("d")} >= NOW() - (? || ' days')::interval${a.sql}`,
       [orgId, String(days), ...a.params]);
   }
   // FIX-4 1c — the two new triggers. Both are states with a DATE on them, so
