@@ -567,7 +567,7 @@ async function buildUnderstanding(req, body, opts = {}) {
     c.aside = (c.aside || 0) + heldGifts.length + heldPledges.length;
     // a paid first year rides on its pledge's row, so it is set aside once, as the pledge
     for (const g of [...u.gifts.filter(x => x.kind !== "installment"), ...u.pledges]) if (deletedKeys.has(g.personKey))
-      u.aside.push({ sheet: g.sheet, line: g.line, who: g.who, reason: "matches someone you deleted, so it was not imported", cents: g.pledgeCents != null ? g.pledgeCents : (g.cents || 0) });
+      u.aside.push({ sheet: g.sheet, line: g.line, ...(g.part ? { part: g.part } : {}), who: g.who, reason: "matches someone you deleted, so it was not imported", cents: g.pledgeCents != null ? g.pledgeCents : (g.cents || 0) });
     u.gifts = u.gifts.filter(g => !deletedKeys.has(g.personKey));
     u.pledges = u.pledges.filter(g => !deletedKeys.has(g.personKey));
     u.people = u.people.filter(p => !deletedKeys.has(p.key));
@@ -576,12 +576,12 @@ async function buildUnderstanding(req, body, opts = {}) {
   // will be written, so the counts on one screen agree (or say why)
   if (deletedKeys.size) {
     const L = u.rowLedger || (u.rowLedger = { setAside: [] });
-    const listed = new Set((L.setAside || []).map(x => `${x.sheet}:${x.line}`));
-    for (const a of u.aside) if (/matches someone you deleted/.test(a.reason) && !listed.has(`${a.sheet}:${a.line}`)) { L.setAside.push(a); listed.add(`${a.sheet}:${a.line}`); }
+    const { lineKey } = require("../shared/importRowKind.js"), listed = new Set((L.setAside || []).map(lineKey));
+    for (const a of u.aside) if (/matches someone you deleted/.test(a.reason) && !listed.has(lineKey(a))) { L.setAside.push(a); listed.add(lineKey(a)); }
   }
   // IMPORT-13: what the org already holds (a gift ID resent, twins, a refund's gift) decides what this file adds
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
-  await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, answers: body.answers || {}, timeZone: (tz || {}).timezone });
+  await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, matches, answers: body.answers || {}, timeZone: (tz || {}).timezone });
   await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
   await require("../server/imports/softCreditsHeld").placeHeldSoftCredits({ query }, { orgId, u, idOf });   // HONOR-1: a soft credit finds its gift in Steward
   const softOnly = require("../server/imports/softCreditLines").softCreditLines({ u, matches });   // FIX-66 item 3: a line under its gift, not a new person
@@ -987,7 +987,7 @@ async function writePlan({ req, body, importId, who, report }) {
   // pledges first, so a paid first year lands on its own instalment. Each
   // pledge is its own row's amount, never a total column (FIX-52).
   let giftsCreated = 0, giftCents = 0, pledgesCreated = 0, pledgeCents = 0, duplicates = 0, duplicateCents = 0, installmentGifts = 0, installmentCents = 0;
-  const dupLines = new Set();   // IMPORT-7: the rows already here, by sheet and line, for the receipt
+  const dupLines = new Set(), { lineKey } = require("../shared/importRowKind.js");   // IMPORT-7: the rows already here, by sheet and line, for the receipt
   // FIX-55: the receipt says this year's installments, then the open total over the years
   let pledgeOpenMade = 0, pledgeDueMade = 0, pledgeYearsMade = 0, pledgeUndatedMade = 0;
   const yearEndToday = `${String(ctx.orgToday(await ctx.orgTz(orgId).catch(() => null))).slice(0, 4)}-12-31`;
@@ -1051,7 +1051,7 @@ async function writePlan({ req, body, importId, who, report }) {
     });
   for (const g of u.gifts) {
     const args = await argsOf(g);
-    if (g.alreadyHere) { duplicates++; duplicateCents += g.cents; dupLines.add(`${g.sheet}:${g.line}`); continue; }   // IMPORT-13: knownGifts.js
+    if (g.alreadyHere) { duplicates++; duplicateCents += g.cents; dupLines.add(lineKey(g)); continue; }   // IMPORT-13: knownGifts.js
     if (g.kind === "refund") Object.assign(args, { type: "refund", giftType: null, alreadyThanked: true });   // IMPORT-12
     if (g.kind === "installment") {
       const pid = pledgeIdByRow.get(g.installmentOf);
@@ -1069,7 +1069,7 @@ async function writePlan({ req, body, importId, who, report }) {
     const paid = [];
     out.forEach((r, n) => {
       const g = giftOf[k + n], args = giftArgs[k + n];
-      if (r.duplicate) { duplicates++; if (g.kind !== "installment") { duplicateCents += g.cents; dupLines.add(`${g.sheet}:${g.line}`); } return; }
+      if (r.duplicate) { duplicates++; if (g.kind !== "installment") { duplicateCents += g.cents; dupLines.add(lineKey(g)); } return; }
       giftIdByRow.set(g.rowId, r.giftId);
       if (args.installmentId) {
         paid.push([r.giftId, args.installmentId, args.pledgeId]);
@@ -1134,7 +1134,7 @@ async function writePlan({ req, body, importId, who, report }) {
   // counted apart and never said. The receipt now says every part and the
   // whole: "106 rows · 100 gifts $111,790 · 6 first payments on pledges
   // $12,500 · $124,290 in all", each part opening its rows (import-gifts).
-  summary.giftLine = giftLineOf({ giftsCreated, giftCents, installmentGifts, installmentCents, refunds: refundsMade, refundCents: refundCentsMade });
+  summary.giftLine = giftLineOf({ giftsCreated, giftCents, installmentGifts, installmentCents, refunds: refundsMade, refundCents: refundCentsMade, two: u.gifts.filter(g => g.part && giftIdByRow.has(g.rowId)).length });
   // what came in as money, and what is still promised: never one sum
   summary.givenCents = giftCents + installmentCents;
   summary.pledgedOpenCents = Math.max(0, pledgeCents - installmentCents);
@@ -1158,7 +1158,7 @@ async function writePlan({ req, body, importId, who, report }) {
   // NUMBERS-10 item 6: the headline foots the file, rows and dollars, and names the scheduled gifts (shared/importHeadline.js).
   const sch = await require("../shared/numbers/scheduled").scheduledOfImport(query, orgId, importId);
   summary.headline = HL.importHeadline(HL.headlineArgs(u, { already: dupLines, scheduled: sch, done: true }));   // TYPES-1: the receipt's parts
-  summary.receipt = { file: receipt.file, written: receipt.written, parts: receipt.parts, cents: receipt.cents, balanced: receipt.balanced, sentence: receipt.sentence };
+  summary.receipt = { file: receipt.file, written: receipt.written, parts: receipt.parts, cents: receipt.cents, balanced: receipt.balanced, ...(receipt.two ? { two: receipt.two } : {}), sentence: receipt.sentence };
   summary.personFlags = Object.fromEntries(u.questions.filter(x => x.kind === "personFlag").map(x => [x.flag, x.answer]));   // HONOR-1: her answers, kept (the repair script never overrides a "no")
   summary.fileTotal = require("../server/imports/fileTotal").fileTotalOf(u, dollarsInCents);   // HONOR-1: from the file's own column total, every part named
   summary.totals = u.totals;
@@ -1191,7 +1191,7 @@ async function writePlan({ req, body, importId, who, report }) {
   if (installmentGifts) parts.push(`${installmentGifts.toLocaleString("en-US")} ${installmentGifts === 1 ? "first payment" : "first payments"} on pledges (${money(installmentCents)})`);
   if (pledgesCreated) parts.push(`${pledgesCreated.toLocaleString("en-US")} ${pledgesCreated === 1 ? "pledge" : "pledges"} (${Rm.pledgeMoneyWords({ dueThisYearCents: pledgeDueMade, openCents: pledgeOpenMade, years: pledgeYearsMade, undatedCents: pledgeUndatedMade }, money)})`);
   if (donorsCreated) parts.push(`${donorsCreated.toLocaleString("en-US")} new ${donorsCreated === 1 ? "person" : "people"}`);
-  const sentence = parts.length ? `Imported ${parts.join(", ")}.` + (duplicates ? ` ${duplicates} ${duplicates === 1 ? "row was" : "rows were"} already here.` : "")
+  const sentence = parts.length ? `Imported ${parts.join(", ")}.` + (duplicates ? ` ${duplicates} ${receipt.two ? "gifts were" : duplicates === 1 ? "row was" : "rows were"} already here.` : "")
     : `Nothing new: every row in this file was already here.`;
   // IMPORT-13: the undo date, once, from the run's own commit time in the org's zone (the Imports list's one function)
   const undo = await undoOf(orgId, importId);
@@ -1274,16 +1274,16 @@ function sheetAccount(u, matches, dupLines, typed = []) {
 
 // FIX-58: the gift rows of an import, said once: its gifts, the paid first
 // years of its pledges, and the two together. Each part names the rows it opens.
-function giftLineOf({ giftsCreated = 0, giftCents = 0, installmentGifts = 0, installmentCents = 0, refunds = 0, refundCents = 0 }) {
+function giftLineOf({ giftsCreated = 0, giftCents = 0, installmentGifts = 0, installmentCents = 0, refunds = 0, refundCents = 0, two = 0 }) {
   const rows = giftsCreated + installmentGifts, totalCents = giftCents + installmentCents;
   if (!rows) return null;
   const n = (k, one, many) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
   // IMPORT-13: a refund is its gift's negative row, said as a refund ("37 gifts $5,620 · 1 refund -$45"), never counted as a gift
-  const words = [n(rows, "row", "rows"), `${n(giftsCreated - refunds, "gift", "gifts")} ${money(giftCents - refundCents)}`];
+  const words = [n(rows - two, "row", "rows"), `${n(giftsCreated - refunds, "gift", "gifts")} ${money(giftCents - refundCents)}`];
   if (refunds) words.push(`${n(refunds, "refund", "refunds")} ${money(refundCents)}`);
   if (installmentGifts) words.push(`${n(installmentGifts, "first payment", "first payments")} on pledges ${money(installmentCents)}`);
   if (installmentGifts || refunds) words.push(`${money(totalCents)} in all`);
-  return { rows, gifts: giftsCreated - refunds, giftCents: giftCents - refundCents, refunds, refundCents, firstPayments: installmentGifts, firstPaymentCents: installmentCents, totalCents, sentence: words.join(" · ") };
+  return { rows, ...(two ? { two } : {}), gifts: giftsCreated - refunds, giftCents: giftCents - refundCents, refunds, refundCents, firstPayments: installmentGifts, firstPaymentCents: installmentCents, totalCents, sentence: words.join(" · ") };
 }
 
 // One job: under the org's import lock, in one transaction. Anything that

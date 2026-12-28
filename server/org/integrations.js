@@ -13,6 +13,7 @@ const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email
 const { withTransaction, runTx } = require("../../db");
 const FIELD_USE = require("../donors/customFieldUse");   // FIX-116: what starts from a field she added
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const API_IN = require("./apiInput"), API_GIFT = require("../connections/apiSameGift");   // FIX-110
 const API_LIMITS = require("../../shared/apiLimits.json");   // FIX-122: the developer page prints these
 
 const routers = {
@@ -27,6 +28,7 @@ const {
   query, recordGift, requireAdmin, requireAuth, run, syncGmail, uuid, validateCustomFields, wrap,
   writeAuditLog,
 } = ctx;
+API_GIFT.mount(ctx);
 // ── INT-5 · THE KEY WALL, THE RATE LIMIT AND THE CALL LOG ─────────────────
 // One place, because all three are about the same request and separating them
 // is how a call gets rate-limited but not logged, or logged but not scoped.
@@ -69,7 +71,7 @@ async function requireApiKey(req, res, next) {
     const raw = String(req.headers["x-api-key"] || (req.headers.authorization || "").replace(/^Bearer\s+/i, "")).trim();
     const refuse = () => res.status(401).json({ error: "invalid_api_key", message: "That API key is not valid." });
     if (!raw.startsWith(API_KEY_PREFIX) || raw.length < 20) return refuse();
-    const [k] = await query(`SELECT id, org_id, name, scopes, last_used_at FROM api_keys WHERE key_hash=? AND revoked_at IS NULL`, [hashApiKey(raw)]);
+    const [k] = await query(`SELECT id, org_id, name, scopes, last_used_at, zapier_at FROM api_keys WHERE key_hash=? AND revoked_at IS NULL`, [hashApiKey(raw)]);
     if (!k) return refuse();
     const S = await apiScopesMod();
     const stored = Array.isArray(k.scopes) ? k.scopes : ["read"];
@@ -83,8 +85,10 @@ async function requireApiKey(req, res, next) {
     }
     // Stamp use at most once a minute — a busy integration must not turn
     // every read into a write.
-    if (!k.last_used_at || Date.now() - new Date(k.last_used_at).getTime() > 60000)
-      run(`UPDATE api_keys SET last_used_at=NOW() WHERE id=?`, [k.id]).catch(() => {});
+    // FIX-110: and the first time it was Zapier, so its questions wait on Zapier's card.
+    const zap = !k.zapier_at && /zapier/i.test(String(req.headers["user-agent"] || ""));
+    if (zap || !k.last_used_at || Date.now() - new Date(k.last_used_at).getTime() > 60000)
+      run(`UPDATE api_keys SET last_used_at=NOW()${zap ? ", zapier_at=COALESCE(zapier_at, NOW())" : ""} WHERE id=?`, [k.id]).catch(() => {});
     next();
   } catch (e) { next(e); }
 }
@@ -279,7 +283,7 @@ app.get("/api/v1/people", apiLimiter, requireApiKey, requireScope("read:people")
 }));
 app.get("/api/v1/people/:id", apiLimiter, requireApiKey, requireScope("read:people"), wrap(async (req, res) => {
   const [d] = await query(`SELECT ${API_PERSON_COLS} FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [req.params.id, req.apiKey.orgId]);
-  if (!d) return res.status(404).json({ error: "Not found" });
+  if (!d) return res.status(404).json({ error: "not_found", message: "Steward has no such person for this organization." });
   res.json({ data: apiPerson(d) });
 }));
 app.get("/api/v1/gifts", apiLimiter, requireApiKey, requireScope("read:gifts"), wrap(async (req, res) => {
@@ -423,76 +427,56 @@ app.post("/webhooks/deliveries/:id/resend", requireAuth, requireAdmin, checkWrit
 // "add people" with it.
 app.post("/api/v1/people", apiLimiter, requireApiKey, requireScope("write:people"), wrap(async (req, res) => {
   const orgId = req.apiKey.orgId;
-  const name = String(req.body?.name || "").trim().slice(0, 200);
-  const email = String(req.body?.email || "").trim().toLowerCase().slice(0, 200) || null;
-  if (!name) return res.status(422).json({ error: "invalid_request", message: "A person needs a name." });
-  if (email && !email.includes("@")) return res.status(422).json({ error: "invalid_request", message: "That email address is not usable." });
-
-  // AN EXISTING PERSON IS UPDATED, NOT DUPLICATED. An integration posting the
-  // same supporter every night must not build a thousand records, so the match
-  // is on email within this org, which is the same rule the importer uses.
-  if (email) {
-    const [existing] = await query(
-      `SELECT id FROM donors WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL AND erased_at IS NULL LIMIT 1`, [orgId, email]);
-    if (existing) {
-      await run(`UPDATE donors SET name=COALESCE(NULLIF(?, ''), name), phone=COALESCE(?, phone),
-                        city=COALESCE(?, city), state=COALESCE(?, state), zip=COALESCE(?, zip)
-                  WHERE id=? AND org_id=?`,
-        [name, req.body?.phone || null, req.body?.city || null, req.body?.state || null,
-         req.body?.zip || null, existing.id, orgId]);
-      await emitWebhook(orgId, "person.updated", { personId: existing.id, email }).catch(() => {});
-      const [row] = await query(`SELECT ${API_PERSON_COLS} FROM donors WHERE id=?`, [existing.id]);
-      return res.status(200).json({ data: apiPerson(row), created: false });
-    }
-  }
-  const id = newId("d");
-  await run(
-    `INSERT INTO donors (id,org_id,name,email,phone,city,state,zip,stage,person_types,created_by,created_by_name)
-     VALUES (?,?,?,?,?,?,?,?, 'prospect', '["donor"]'::jsonb, ?, ?)`,
-    [id, orgId, name, email, req.body?.phone || null, req.body?.city || null,
-     req.body?.state || null, req.body?.zip || null,
-     // THE ACTOR STAMP, and it names the KEY: "which integration created this
-     // person" is the first question anybody asks of a record they did not
-     // expect, and `system:api` alone cannot answer it.
-     `system:api/${req.apiKey.id}`, `API key: ${req.apiKey.name}`]);
-  await emitWebhook(orgId, "person.created", { personId: id, email }).catch(() => {});
-  const [row] = await query(`SELECT ${API_PERSON_COLS} FROM donors WHERE id=?`, [id]);
-  res.status(201).json({ data: apiPerson(row), created: true });
+  const sent = { name: API_IN.text(req.body?.name, 200), email: API_IN.text(req.body?.email, 200).toLowerCase(), phone: API_IN.text(req.body?.phone, 60),
+    city: API_IN.text(req.body?.city, 120), state: API_IN.text(req.body?.state, 60), zip: API_IN.text(req.body?.zip, 20) };
+  if (!sent.name) return res.status(422).json({ error: "invalid_request", message: "A person needs a name." });
+  if (sent.email && !sent.email.includes("@")) return res.status(422).json({ error: "invalid_request", message: "That email address is not usable." });
+  // FIX-110: somebody already here has their blanks filled, and nothing a person typed is replaced. `kept` names what
+  // was sent, is different, and was left alone. THE ACTOR STAMP names the KEY: "which integration created this person"
+  // is the first question anybody asks of a record they did not expect.
+  const p = await API_IN.savePerson(orgId, sent, { id: `system:api/${req.apiKey.id}`, name: `API key: ${req.apiKey.name}` });
+  if (p.busy) return res.status(503).json({ error: "busy", message: "Steward is still working on the same person sent many times. Nothing was saved. Send it again in a minute." });
+  if (p.created) await emitWebhook(orgId, "person.created", { personId: p.id, email: sent.email || null }).catch(() => {});
+  else if (p.changed) {
+    if (req.audit) req.audit.action("updated");
+    await emitWebhook(orgId, "person.updated", { personId: p.id, email: sent.email || null }).catch(() => {});
+    await require("../effects/afterChange").afterChange(orgId, [p.id], { door: "api_person", recalc: false }).catch(e => console.error("[api] after change:", e.message));
+  } else if (req.audit) req.audit.skip("nothing on the record changed");
+  const [row] = await query(`SELECT ${API_PERSON_COLS} FROM donors WHERE id=? AND org_id=?`, [p.id, orgId]);
+  res.status(p.created ? 201 : 200).json({ data: apiPerson(row), created: p.created, ...(p.created ? {} : { kept: p.kept }) });
 }));
 
+// FIX-110: checked against the gifts already here before it is written (server/connections/apiSameGift.js).
 app.post("/api/v1/gifts", apiLimiter, requireApiKey, requireScope("write:gifts"), wrap(async (req, res) => {
-  const orgId = req.apiKey.orgId;
-  const personId = String(req.body?.personId || "").trim();
-  const amount = Number(req.body?.amount);
-  const date = String(req.body?.date || "").slice(0, 10);
-  if (!personId) return res.status(422).json({ error: "invalid_request", message: "A gift needs a personId." });
-  if (!Number.isFinite(amount) || amount <= 0) return res.status(422).json({ error: "invalid_request", message: "A gift needs a positive amount." });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(422).json({ error: "invalid_request", message: "A gift needs a date as YYYY-MM-DD." });
-  const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [personId, orgId]);
-  if (!d) return res.status(404).json({ error: "not_found", message: "Steward has no such person for this organization." });
-
-  // IDEMPOTENT BY THE CALLER'S OWN KEY. An integration that retries after a
-  // timeout must not record the gift twice, and the caller is the only party
-  // who knows the two requests were the same intent.
-  const idemKey = String(req.body?.idempotencyKey || "").trim().slice(0, 120) || null;
-  const written = await recordGift({
-    orgId, donorId: personId, amount, date,
-    type: String(req.body?.type || "cash").slice(0, 40),
-    campaign: String(req.body?.campaign || "").slice(0, 120),
-    notes: String(req.body?.notes || "").slice(0, 2000),
-    fundId: req.body?.fundId || null,
-    paymentMethod: req.body?.paymentMethod || null,
-    idempotencyKey: idemKey, conflict: idemKey ? "idempotency" : undefined,
-    actorId: `system:api/${req.apiKey.id}`, actorName: `API key: ${req.apiKey.name}`,
-    source: "public_api",
-  });
-  if (written.duplicate) {
-    const [dup] = await query(`SELECT id, amount, date FROM gifts WHERE org_id=? AND idempotency_key=?`, [orgId, idemKey]);
-    return res.status(200).json({ data: dup ? { id: dup.id, personId, amount: Number(dup.amount), date: dup.date } : null, duplicate: true });
+  const orgId = req.apiKey.orgId, no = (message, more) => res.status(422).json({ error: "invalid_request", message, ...more });
+  const personId = API_IN.text(req.body?.personId, 100);
+  if (!personId) return no("A gift needs a personId.");
+  const amount = API_IN.dollars(req.body?.amount), on = API_IN.day(req.body?.date);
+  if (amount.message) return no(amount.message);
+  if (on.message) return no(on.message);
+  // No fee sent means nobody said, which is not a fee of nothing.
+  const said = req.body?.fee, fee = said == null || said === "" ? { cents: null } : API_IN.dollars(said, { what: "fee", like: "1.05", zero: true });
+  if (fee.message) return no(fee.message);
+  if (fee.cents > amount.cents) return no("The fee can't be more than the gift.");
+  // Too long to keep whole is refused: cut short, two references could become one.
+  const paymentId = API_IN.text(req.body?.paymentId, 300), idempotencyKey = API_IN.text(req.body?.idempotencyKey, 300);
+  if (paymentId.length > 120 || idempotencyKey.length > 120) return no("A reference can be up to 120 characters.");
+  const [person] = await query(`SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [personId, orgId]);
+  if (!person) return res.status(404).json({ error: "not_found", message: "Steward has no such person for this organization." });
+  const fundId = API_IN.text(req.body?.fundId, 100) || null;
+  if (fundId && !(await orgOwns("fin_funds", fundId, orgId))) {
+    // The names only for a key that may read them.
+    const { stored } = req.apiKey, may = (await apiScopesMod()).allows(stored, "read:funds");
+    return no("Steward has no such fund for this organization.",
+      may ? { funds: await query(`SELECT id, name FROM fin_funds WHERE org_id=? ORDER BY name, id LIMIT ?`, [orgId, API_LIMITS.pageMax]) } : {});
   }
-  const g = written.gift;
-  await emitWebhook(orgId, "gift.created", { giftId: g.id, personId, amount: Number(g.amount), date: g.date }).catch(() => {});
-  res.status(201).json({ data: { id: g.id, personId, amount: Number(g.amount), date: g.date } });
+  const r = await API_GIFT.take({ orgId, key: { id: req.apiKey.id, name: req.apiKey.name }, person, g: {
+    personId, cents: amount.cents, date: on.date, feeCents: fee.cents, fundId, paymentId: paymentId || null, idempotencyKey: idempotencyKey || null,
+    type: API_IN.text(req.body?.type, 40) || "cash", campaign: API_IN.text(req.body?.campaign, 120), notes: API_IN.text(req.body?.notes, 2000),
+    paymentMethod: API_IN.text(req.body?.paymentMethod, 80) || API_IN.text(req.body?.paymentSource, 80) || null } });
+  // A question is not a gift, and the audit log doesn't say it is.
+  if (r.questionId && req.audit) { req.audit.entity("same gift question", r.questionId, person.name); req.audit.action("asked"); }
+  res.status(r.status).json(r.body);
 }));
 
 app.post("/api/v1/notes", apiLimiter, requireApiKey, requireScope("write:notes"), wrap(async (req, res) => {

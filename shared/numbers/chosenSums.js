@@ -4,7 +4,11 @@
 "use strict";
 
 // What a list of thank-you drafts thanks for: each gift in each draft, after refunds (server/outreach/thanks.js `amount`).
-const draftsCents = drafts => (drafts || []).reduce((n, d) => n + [d.amount, ...(d.alsoGifts || []).map(a => a.amount)].reduce((s, a) => s + Math.round(Number(a) * 100), 0), 0);
+const draftCentsList = d => [d.amount, ...(d.alsoGifts || []).map(a => a.amount)].map(a => Math.round(Number(a) * 100));   // FIX-103: each gift of one draft
+const draftsCents = drafts => (drafts || []).reduce((n, d) => n + draftCentsList(d).reduce((s, c) => s + c, 0), 0);
+// FIX-103: what one save recorded, a pledge payment and the extra gift beside it together; and several saves in one sitting.
+const savedCents = gifts => (gifts || []).reduce((n, g) => n + Math.round(Number(g.amount) * 100), 0);
+const sittingCents = saves => (saves || []).reduce((n, s) => n + s.cents, 0);
 // FIX-92 item 4 (fleet: Undo put the list back to 13 and its header still said 12). The header of a thank-you list counts the
 // rows the list holds: `gone` are drafts still in the last answer that she just marked sent or skipped, so their gifts leave
 // the backlog's count (shared/numbers/thankBacklog.js) at the click and come back with Undo.
@@ -16,4 +20,4 @@ const lifetimeAfterCents = (sumCents, goes) => (goes || []).reduce((n, g) => n -
 const pastDuePlans = subs => (subs || []).filter(s => s.displayStatus === "past_due");
 const pastDueCents = subs => pastDuePlans(subs).reduce((n, s) => n + Math.round(Number(s.amount || 0) * 100), 0);
 
-module.exports = { draftsCents, backlogShown, lifetimeAfterCents, pastDuePlans, pastDueCents };
+module.exports = { draftCentsList, savedCents, sittingCents, draftsCents, backlogShown, lifetimeAfterCents, pastDuePlans, pastDueCents };

@@ -179,6 +179,8 @@ export const CASES = [
     /Same gift\? \(1\)[\s\S]*Harlan Quist[\s\S]*entered by hand[\s\S]*Square holds 2 payments since[\s\S]*1 looks like a gift already logged by hand, \$3,000[\s\S]*1 is new, \$50/],
   // CONNECT-5: the date is the gift's, not the day the file was brought in.
   ["settings/SourceFirstRead (a file)", () => <SourceFirstRead.SameGiftList door="file" version={0}/>, /Odile Marsh, \$37\.25 in a file you imported, dated Dec 4, 2026\./],
+  // FIX-110: on the Zapier or API keys card, the question is its sentence and the two buttons.
+  ["settings/SourceFirstRead (a tool)", () => <SourceFirstRead.SameGiftList door="api" onCard version={0}/>, /same \$150 gift Rosa Admin entered by hand, dated Dec 24\.[\s\S]*Same gift[\s\S]*Two gifts/],
   ["settings/InvitedList", () => <InvitedList.InvitedList isAdmin/>, /Invited[\s\S]*wren\.halloway@example\.org[\s\S]*Revoke/],
   ["settings/ViewerExports", () => <ViewerExports.ViewerExports/>, /Viewers can export/],
   ["settings/RoleTable", () => <RoleTable.RoleTable isAdmin={false}/>, /What each role can do[\s\S]*Only if an admin turns on Viewers can export/],

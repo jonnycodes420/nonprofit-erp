@@ -19,7 +19,7 @@
 //   · Save and add another, with the date, method, fund, campaign, appeal and
 //     fundraiser carried as "Same as last" (lib/stickyGift.js).
 import { ANON_PROMISE } from "../../../../shared/anonymousWords.js";   // SAFE-3 item 3
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import FieldMsg from "../inputs/FieldMsg";
 import { useRequired } from "../../lib/required";   // NUMBERS-11 item 5
 import { apiFetch } from "../../api";
@@ -35,6 +35,7 @@ import FundField, { emptyFund, fundBody, fundLinesProblem } from "./FundField";
 import AttributionField from "./AttributionField";
 import NewPersonFields, { splitName, personName } from "./NewPersonFields";
 import SameAsLast from "./SameAsLast";
+import { saySaved, savedFrom } from "./SavedGift";   // FIX-103: the page says the gift is saved, once this closes
 import TributeFields, { tributeBody } from "./TributeFields";   // THANKS-1 item 5: the full form's tribute, here too
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 
@@ -75,6 +76,9 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
   const [err, setErr] = useState("");
   const req = useRequired();   // NUMBERS-11 item 5
   const idem = useRef(null);
+  // FIX-103: what was saved here, said once this window is gone, whichever way she leaves it (Save, Done, the ×, Escape).
+  const savedHere = useRef([]);
+  useEffect(() => () => { saySaved(savedHere.current); savedHere.current = []; }, []);
   const newPersonOk = !fixedPerson;
   const [tribOpen, setTribOpen] = useState(false);
   const typedAs = k => t => setForm(s => ({ ...s, f: { ...s.f, typed: { ...(s.f.typed || {}), [k]: t } } }));
@@ -92,6 +96,7 @@ export default function RecordGiftDialog({ person = null, eventId = "", pledgeId
     idem.current = null;
     rememberGift(f);
     track("gift_recorded", { via: eventId ? "event" : pledgeId ? "pledge" : "dialog", new_person: !!np, tribute: !!f.tribType, split_funds: Array.isArray(f.fund) && f.fund.length > 1 });
+    savedHere.current.push(savedFrom(r, p));
     onSaved && onSaved(r, p);
     if (!another) { onClose(); return; }
     setSaved(`Saved ${fmtFull(Number(f.amount) || 0)} from ${p.name}.`);

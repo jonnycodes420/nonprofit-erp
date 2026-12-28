@@ -132,7 +132,8 @@ function firstDiff(a, b, at = "") {
   if (a && b && typeof a === "object" && typeof b === "object") {
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const d = firstDiff(a[k], b[k], at + "." + k); if (d) return d; }
   }
-  return `${at || "."}: ${JSON.stringify(a).slice(0, 80)} vs ${JSON.stringify(b).slice(0, 80)}`;
+  const say = v => String(JSON.stringify(v)).slice(0, 80);   // a key only one side has is undefined
+  return `${at || "."}: ${say(a)} vs ${say(b)}`;
 }
 
 async function sameAnswers() {

@@ -40,13 +40,13 @@ export function fixZip(z, state) {
 // neither is `missing`, which tests/import6.test.js holds at zero on every
 // import fixture. `setAside` is what the preview lists, line by line.
 export function rowLedger({ tables, usable, aside, totals, totalChecks = [], notes, people, gifts, pledges, noteRows, fmt$ }) {
-  const key = (sheet, line) => `${sheet}:${line}`;
+  const key = (sheet, line, part) => `${sheet}:${line}${part ? `#${part}` : ""}`;
   const out = new Map();   // key → { sheet, line, reason, who, cents }
-  const asideAt = (sheet, line, reason, extra = {}) => { const k = key(sheet, line); if (!out.has(k)) out.set(k, { sheet, line, reason, ...extra }); };
-  for (const a of aside) asideAt(a.sheet, a.line, a.reason, { who: a.who || null, cents: a.cents ?? null });
+  const asideAt = (sheet, line, reason, extra = {}) => { const k = key(sheet, line, extra.part); if (!out.has(k)) out.set(k, { sheet, line, reason, ...extra }); };
+  for (const a of aside) asideAt(a.sheet, a.line, a.reason, { who: a.who || null, cents: a.cents ?? null, ...(a.part ? { part: a.part } : {}) });
   for (const x of totals) asideAt(x.sheet, x.line, `a ${x.subtotal ? "subtotal" : "total"} row (${fmt$(x.statedCents)}), checked against the rows above it`, { total: true });
   for (const x of totalChecks) asideAt(x.sheet, x.line, `not read, check it: ${x.reason}`, { cents: x.statedCents, check: true, total: true });   // IMPORT-10
-  for (const x of notes) if (x.label) asideAt(x.sheet, x.line, x.noteLine ? `a note ("${x.text.slice(0, 80)}"), not a person or a gift` : `a section label ("${x.text}"), not a person or a gift`);
+  for (const x of notes) if (x.label) asideAt(x.sheet, x.line, x.report ? `the report's own line ("${x.text.slice(0, 80)}"), not a gift or a person` : x.noteLine ? `a note ("${x.text.slice(0, 80)}"), not a person or a gift` : `a section label ("${x.text}"), not a person or a gift`);
   const written = new Set();
   for (const p of people.values()) for (const l of p.lines) written.add(l);
   for (const g of [...gifts, ...pledges, ...noteRows]) written.add(key(g.sheet, g.line));
@@ -54,9 +54,11 @@ export function rowLedger({ tables, usable, aside, totals, totalChecks = [], not
   const writtenLines = [];   // TYPES-1: each written row, so it is typed once (shared/importRowKind.js)
   const missing = [], setAside = [], readBySheet = {};   // IMPORT-7: each sheet's rows, for its own line on the receipt
   const used = new Set(usable);
-  const leftOut = t => t.kind === "notes" ? "notes about people already on the list" : t.kind === "summary" ? "a summary of amounts with no names" : "a table with no names and no amounts";
+  const leftOut = t => t.kind === "notes" ? "notes about people already on the list" : t.kind === "bank" ? "a bank statement: money arriving, not who gave it" : t.kind === "summary" ? "a summary of amounts with no names" : "a table with no names and no amounts";
   for (const t of tables) for (const b of t.body) {
     if (b.blank) continue;
+    // FIX-112: the second gift on a line (a company's match) is not a second row
+    if (b.part) { const k2 = key(t.sheet, b.line, b.part); if (out.has(k2)) setAside.push(out.get(k2)); continue; }
     read++; readBySheet[t.sheet] = (readBySheet[t.sheet] || 0) + 1;
     const k = key(t.sheet, b.line);
     if (b.repeatHeader) setAside.push({ sheet: t.sheet, line: b.line, reason: "the header row again (a page break)" });
@@ -65,7 +67,7 @@ export function rowLedger({ tables, usable, aside, totals, totalChecks = [], not
     else if (written.has(k)) { wrote++; writtenLines.push(k); }
     else missing.push({ sheet: t.sheet, line: b.line, text: b.cells.map(s).filter(Boolean).slice(0, 6).join(" · ") });
   }
-  const out0 = { read, written: wrote, setAside, missing, readBySheet, balanced: !missing.length && read === wrote + setAside.length };
+  const out0 = { read, written: wrote, setAside, missing, readBySheet, balanced: !missing.length && read === wrote + setAside.filter(x => !x.part).length };
   Object.defineProperty(out0, "writtenLines", { value: writtenLines, enumerable: false });   // in memory only: a 100,000-row file does not send it to the browser
   return out0;
 }

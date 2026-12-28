@@ -290,6 +290,13 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   (record, email or exact name), same cents, within two days, against any gift this door did not bring in. "Same gift"
   puts the payment's id on the gift that is here, and the gift counts as that source's; "Two gifts" adds it. "Match them
   all" gives the same answer to each one listed, through the same function. (BUILD-92, SQUARE-1, CONNECT-5)
+- **A gift another tool sends asks first too (FIX-110, `server/connections/apiSameGift.js`).** `POST /api/v1/gifts` calls the same
+  match before `recordGift`. A match answers 202, saves a question (door `api`) and no gift; a check that fails answers 503 and
+  saves nothing. A reference (`paymentId`, `idempotencyKey`) belongs to one key and one payment: sent again it is the first
+  gift, and on a different gift it is a 409. Compare it with what was sent (`gifts.api_sent`), never with the gift as corrected.
+  Gifts wait their turn in the process (`server/shared/inLine.js`), never on a pool connection. Two references from one key are two gifts and never ask. The questions show on one
+  card, Zapier's when a key was ever used by Zapier, else API keys', and Home counts them. `POST /api/v1/people` fills blanks
+  and never replaces what is there; `kept` names what it left (`server/org/apiInput.js`).
 - **A source's first read waits for Import.** `server/connections/firstRead.js` says what has never been read (all of
   it, or the Square locations added since). Until a person presses Import, a check writes nothing, whoever runs it;
   a source that isn't set up has not been read. The preview and the read share `planSourceRows`. (SQUARE-1)
@@ -620,5 +627,8 @@ Optional "Add $X to help cover card-processing costs" checkbox on the public don
   any word Steward doesn't know are kept. A new door that writes `gifts.type` asks it.
 - **Whether a gift paid an installment is the pledge's to say** (`PAID_AN_INSTALLMENT`, `server/core/incomeKinds.js`), never
   `type = 'pledge payment'`: a check or a card paying one keeps its own type.
+- **A gift saved by hand says so, and says what became of its thank-you (FIX-103).** Every door that saves one calls `saySaved`
+  (`SavedGift.jsx`); the words are `shared/savedGiftWords.js` and the state is `lettersFor` (`thankBacklog.js`), never a second
+  rule. An open thank-you is drawn by one component, `ThankYouOpen.jsx`, in the tab and in the window.
 - **A screen says "To thank" only when the one rule says so (`thankBacklog.js WAITING`), never because a read failed.** A read
   that fails says nothing and is logged.

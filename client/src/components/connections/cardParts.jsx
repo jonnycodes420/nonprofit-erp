@@ -38,6 +38,8 @@ export function bccShape(inbound) {
     step: { label: "BCC it on one email" }, title: "Turn off the BCC address?", keeps: "Mail sent to it is no longer logged. Every email it already logged stays on the person's timeline.",
     calls: [post("POST", "/settings/inbound-email/switch", { on: false })] });
 }
+// FIX-110: gifts another tool sent, waiting for "Same gift?".
+export const apiDoorBadge = n => ({ state: "attention", label: "Needs you", reason: count(n, "question", "questions"), definition: "A gift that came this way looks like one you already have. It isn't added until you say." });
 export function keysShape(live) {
   return shapeFor({ connected: live.length > 0, at: live.map(k => k.lastUsedAt).filter(Boolean).sort().pop(), what: ["Last used"], step: { label: "Use a key once" },
     title: `Revoke ${count(live.length, "key", "keys")}?`, keeps: "Any tool using them stops at once, and a key can't be brought back. Every person and gift they added stays in Steward.",
