@@ -5,7 +5,7 @@
 // (server/db/changes/2026-12-28-fix104.js), so every door has it. This drives four real doors and Stripe's, then the cases
 // where nothing may be carried.
 //
-// What would make it fail: dropping trg_new_person_keeps_marks (planted: 21 of these go red), a mark read from an erased
+// What would make it fail: dropping trg_new_person_keeps_marks (planted: 28 of these go red), a mark read from an erased
 // person, an undone import or another organization, a widow marked deceased, two lines for one person, or a mark she took
 // off coming back.
 const bcrypt = require("bcryptjs");
@@ -125,6 +125,43 @@ const clean = d => d.id !== "none" && ![...Object.keys(MARKS), "is_client", "ema
   const wrong = await one("wrong@fix104.test"), undo = await api("POST", `/imports/${RUN}/reverse`, tok, {});
   await byApi("Wrong Column", "wrong@fix104.test");
   ok("a file with a wrong opted-out column, undone, marks nobody", wrong.do_not_email === true && undo.status === 200 && (await one("wrong@fix104.test")).id !== wrong.id && clean(await one("wrong@fix104.test")), { filed: filed.body, undo: undo.body });
+  // An undone import takes back what its file said, and only that: a mark somebody set on a person it added stays theirs.
+  const file = async (n, people) => {
+    const id = `imp_fix104${n}`.padEnd(34, "a");
+    const r = await api("POST", "/donors/import-combined", tok, { donors: people, gifts: [], importId: id });
+    await api("POST", "/imports", tok, { id, name: `${n}.csv`, sourceFilename: `${n}.csv`, shape: "workbook", summary: r.body });
+    return { people: Object.fromEntries(await Promise.all(people.map(async p => [p.email.split("@")[0], await one(p.email)]))), undo: () => api("POST", `/imports/${id}/reverse`, tok, {}) };
+  };
+  const hers = await file("hers", [{ name: "Hers Contact", email: "h1@fix104.test", doNotEmail: true }, { name: "Hers Deceased", email: "h2@fix104.test" }, { name: "Hers Then Not", email: "h3@fix104.test" }]);
+  const put = await api("PUT", `/donors/${hers.people.h1.id}`, tok, { name: "Hers Contact", email: "h1@fix104.test", doNotContact: true });
+  const died = await api("POST", `/donors/${hers.people.h2.id}/deceased`, tok, { deceased: true });
+  for (const on of [true, false]) await q("UPDATE donors SET do_not_call=$2 WHERE id=$1", [hers.people.h3.id, on]);
+  await q("UPDATE donors SET email_unreachable=true, is_client=true, auto_email_never=true WHERE id=$1", [hers.people.h3.id]);
+  const u1 = await hers.undo();
+  for (const [n, e] of [["Hers Contact", "h1"], ["Hers Deceased", "h2"], ["Hers Then Not", "h3"]]) await byApi(n, `${e}@fix104.test`);
+  const [h1, h2, h3] = await Promise.all(["h1", "h2", "h3"].map(e => one(`${e}@fix104.test`)));
+  ok("a mark she set on somebody an import added outlives that import's undo", put.status === 200 && u1.status === 200 && h1.id !== "none" && h1.id !== hers.people.h1.id && h1.do_not_contact === true, [put.status, u1.status, h1.id, h1.do_not_contact]);
+  ok("and what the file itself said about them doesn't", h1.id !== "none" && h1.do_not_email !== true && (await linesOf(h1.id))[0]?.note === LINE("do not contact"), await linesOf(h1.id));
+  ok("deceased, set by her, outlives it too", died.status === 200 && h2.id !== hers.people.h2.id && h2.deceased === true, [died.status, h2.id, h2.deceased]);
+  ok("a mark she took off again isn't hers; never automatic, a bounce and the client mark, which no file sets, are carried", h3.id !== "none" && h3.do_not_call !== true && h3.auto_email_never === true && h3.email_unreachable === true && h3.is_client === true, h3);
+  // kept from the Trash by the row an import made, undone, the first record gone for good
+  await person("d104_ch", "Chain Kept", "chain@fix104.test", { do_not_mail: true }); await toTrash("d104_ch");
+  const chain = await file("chain", [{ name: "Chain Kept", email: "chain@fix104.test" }]); await chain.undo();
+  await q("DELETE FROM interactions WHERE donor_id='d104_ch'"); await q("DELETE FROM donors WHERE id='d104_ch'");
+  await byApi("Chain Kept", "chain@fix104.test");
+  ok("a mark Steward kept on somebody an import added is not the file's either", (await one("chain@fix104.test")).do_not_mail === true);
+
+  const gone = await file("gone", [{ name: "Gone First", email: "g1@fix104.test", doNotEmail: true }, { name: "Gone Marked", email: "g2@fix104.test", doNotEmail: true }, { name: "Gone After", email: "g3@fix104.test", doNotEmail: true }]);
+  await q("UPDATE donors SET do_not_mail=true WHERE id=$1", [gone.people.g2.id]);
+  await toTrash(gone.people.g1.id); await toTrash(gone.people.g2.id);
+  await q("INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by) VALUES ('i104g3',$1,$2,'note','Called about the gala',$3,'u_fix104')", [ORG, gone.people.g3.id, day]);
+  const u2 = await gone.undo(), held = await one("g3@fix104.test");
+  await toTrash(gone.people.g3.id);
+  for (const [n, e] of [["Gone First", "g1"], ["Gone Marked", "g2"], ["Gone After", "g3"]]) await byApi(n, `${e}@fix104.test`);
+  const [g1, g2, g3] = await Promise.all(["g1", "g2", "g3"].map(e => one(`${e}@fix104.test`)));
+  ok("deleted by hand before the undo: the undone file's mark isn't carried", u2.status === 200 && clean(g1), [u2.status, g1.id, g1.do_not_email]);
+  ok("but one somebody set on them is", g2.do_not_mail === true && g2.do_not_email !== true, [g2.id, g2.do_not_mail, g2.do_not_email]);
+  ok("somebody the undo left on file keeps every mark they had when she deletes them later", held.id === gone.people.g3.id && g3.id !== held.id && g3.do_not_email === true, [held.id, g3.id, g3.do_not_email]);
   await person("d104_live", "Still Here", "live@fix104.test", { do_not_email: true }); await person("d104_live2", "Still Here Too", "live@fix104.test");
   ok("a live person at the address isn't one she deleted, and carries nothing", clean((await q("SELECT * FROM donors WHERE id='d104_live2'"))[0]));
 

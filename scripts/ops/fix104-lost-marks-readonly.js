@@ -19,12 +19,12 @@ const ANYBODY = { do_not_email: "do not email", do_not_contact: "do not contact"
   auto_email_never: "never send automatic email", email_unreachable: "email not reaching them", is_client: "client" };
 const lacks = c => `(o.${c} IS TRUE AND n.${c} IS NOT TRUE)`;
 const DEAD = `(${lacks("deceased")} AND LOWER(TRIM(o.name)) = LOWER(TRIM(n.name)))`;
-// The same records the database's own rule reads (server/db/changes/2026-12-28-fix104.js), a merge's kept record aside.
+// The same records and marks the database's own rule reads, through its own function (steward_marks_that_count, in
+// server/db/changes/2026-12-28-fix104.js, so FIX-104 has to be live there), a merge's kept record aside.
 const SQL = `WITH gone AS MATERIALIZED (
-    SELECT d.*, LOWER(TRIM(d.email)) AS e FROM donors d
+    SELECT o.*, LOWER(TRIM(d.email)) AS e FROM donors d CROSS JOIN LATERAL steward_marks_that_count(d) o
      WHERE d.deleted_at IS NOT NULL AND d.erased_at IS NULL AND d.staged_import_id IS NULL AND TRIM(COALESCE(d.email, '')) <> ''
        AND (${[...Object.keys(ANYBODY), "deceased"].map(c => `d.${c} IS TRUE`).join(" OR ")})
-       AND NOT EXISTS (SELECT 1 FROM deleted_records r WHERE r.org_id = d.org_id AND r.record_id = d.id AND r.table_name = 'donors' AND r.restored_at IS NULL AND (r.row_data ->> '__created') = 'true')
        AND NOT EXISTS (SELECT 1 FROM donor_merges m JOIN donors k ON k.id = m.kept_id AND k.org_id = m.org_id WHERE m.org_id = d.org_id AND m.merged_id = d.id AND m.undone_at IS NULL AND k.erased_at IS NOT NULL))
   SELECT n.org_id, COUNT(DISTINCT n.id)::int AS people, ${Object.keys(ANYBODY).map(c => `COUNT(DISTINCT n.id) FILTER (WHERE ${lacks(c)})::int AS ${c}`).join(", ")}, COUNT(DISTINCT n.id) FILTER (WHERE ${DEAD})::int AS deceased
     FROM gone o JOIN donors n ON n.org_id = o.org_id AND LOWER(TRIM(n.email)) = o.e AND n.id <> o.id
