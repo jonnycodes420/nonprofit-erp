@@ -51,6 +51,7 @@ const NMONEY = require("../shared/numbers/money");   // NUMBERS-5
 const MOVES = require("../server/donors/mergeMoves");   // SPEED-2: the merge's moves, set-based
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const MG = require("../server/dataHealth/mergeGifts"), SAME = require("../shared/numbers/sameGifts");   // FIX-63 item 4: the gifts both records hold
+const MARKS = require("../server/dataHealth/mergeMarks"), TRASH = require("../server/dataHealth/mergeFromTrash");   // FIX-137: every true-or-false mark, and somebody merged straight from the Trash
 const { sql } = require("../server/db/sql");   // REDTEAM-2: SQL text only from the code
 
 const routers = { r0: express.Router() };
@@ -166,9 +167,6 @@ const FILL_IF_EMPTY = ["stripe_customer_id", "stripe_subscription_id", "stripe_s
   "funder_ein", "funder_type", "express_pm_id", "express_pm_brand", "express_pm_last4", "express_pm_saved_at",
   "wealth_screen_source", "wealth_screen_rating", "wealth_screen_capacity", "wealth_screen_date", "suggested_stage",
   "external_household_id"];
-const OR_FLAGS = ["deceased", "do_not_contact", "do_not_solicit", "do_not_mail", "do_not_email", "planned_giving",
-  "board_member", "in_pipeline", "imported_sustainer",
-  "is_client"];   // CLIENT-SAFE-1: a merge never lets a client be captured again
 
 const cents = v => Math.round(Number(v || 0) * 100);
 const dollars = c => `$${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -181,8 +179,8 @@ const { backgroundTicksDisabled, checkWriteAccess, markDonorsForGeocoding, orgTo
 const app = routers.r0;
 
 async function who(req) {
-  const [u] = await query("SELECT name, role FROM users WHERE id=?", [req.user.userId]);
-  return { id: req.user.userId, name: (u && u.name) || req.user.email || "", admin: !!u && u.role === "admin" };
+  const [u] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
+  return { id: req.user.userId, name: (u && u.name) || req.user.email || "", admin: !!req.user.support || await require("../server/auth/access").liveRoleIn(req.user.userId, req.user.orgId) === "admin" };   // the role here, as requireAdmin reads it (ACCESS-1)
 }
 
 // ── What the page reads ─────────────────────────────────────────────────────
@@ -613,7 +611,7 @@ async function pairBody(req) {
   const { a, b } = req.query;
   // ATLAS-24 item 5: a record is never compared with itself.
   if (!a || !b || String(a) === String(b)) return { status: 400, json: { error: "Choose two different people.", sentence: "Choose two different people." } };
-  const rows = await query("SELECT * FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL", [req.user.orgId, [String(a), String(b)]]);
+  const { rows, extra, households: homes } = await TRASH.compared(query, req.user.orgId, [String(a), String(b)], async () => (await who(req)).admin);   // FIX-137
   const A = rows.find(d => d.id === a), B = rows.find(d => d.id === b);
   if (!A || !B) return { status: 404, json: { error: "Donor not found" } };
   // The default kept record: the one with more gifts, then the older one.
@@ -638,11 +636,11 @@ async function pairBody(req) {
     // other record's if she keeps that one instead (choicesFor, by kept id).
     choices: DH.keptFirstChoices(kept, other),
     choicesFor: { [kept.id]: DH.keptFirstChoices(kept, other), [other.id]: DH.keptFirstChoices(other, kept) },
-    households: Object.fromEntries(households.map(h => [h.id, h.name])),
+    households: Object.fromEntries([...homes, ...households].map(h => [h.id, h.name])),
     users,
     reasons: judged ? judged.reasons : [], confidence: judged ? judged.confidence : null,
     crossHousehold: !!A.household_id && !!B.household_id && A.household_id !== B.household_id,
-    moving: { [A.id]: movingA, [B.id]: movingB },
+    moving: { [A.id]: { ...movingA, ...extra[A.id] }, [B.id]: { ...movingB, ...extra[B.id] } },
     lifetimeCents: { [A.id]: cents(A.total_giving), [B.id]: cents(B.total_giving) },
     // ATLAS-24 item 5: the gifts both records hold (one amount on one day), and Lifetime if each is one gift entered twice.
     sameGifts: shared,
@@ -673,17 +671,16 @@ const giftCentsTx = async (client, orgId, id) => {
 // aside a twin the kept person already has), write the chosen values onto the
 // kept record, soft-delete the merged one, check the money foots to the cent,
 // and record all of it so undo can put it back.
-async function mergePeople(orgId, keptId, mergedId, { choices = null, me, confidence = null, reasons = null, bulk = false, oneGift = null, unseen = false }) {
+async function mergePeople(orgId, keptId, mergedId, { choices = null, me, confidence = null, reasons = null, bulk = false, oneGift = null, unseen = false, fromTrash = false }) {   // fromTrash: FIX-137, only the Merge screen, and only an admin
   if (!keptId || !mergedId || keptId === mergedId) throw new MergeRefused("Choose two different people.");
-  const merged = await mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, since: await require("./crm").reportHooks.thanksSince(orgId) });
+  const merged = await mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, fromTrash: fromTrash && me.admin === true, since: await require("./crm").reportHooks.thanksSince(orgId) });
   recheckSoon(orgId, "merge");   // FIX-59
   return merged;
 }
-function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, since }) {
+function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, bulk, oneGift, unseen, fromTrash, since }) {
   return withAdvisoryLock(`merge:${orgId}`, () => withTransaction(async (raw) => {
     const client = require("../db").countedClient(raw);   // SPEED-2: TEST_MODE counts each statement; prod: the same client
-    const snap = await queryTx(client, `SELECT id, to_jsonb(d.*) AS j FROM donors d WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL FOR UPDATE`, [orgId, [keptId, mergedId]]);
-    const keptJ = snap.find(r => r.id === keptId)?.j, mergedJ = snap.find(r => r.id === mergedId)?.j;
+    const { kept: keptJ, merged: mergedJ, back } = await TRASH.lockPair(require("../db"), client, { orgId, keptId, mergedId, fromTrash });   // FIX-137
     if (!keptJ || !mergedJ) { const e = new MergeRefused("One of these people is no longer on file."); e.status = 404; throw e; }
     const [keptCentsBefore, mergedCentsBefore] = await giftCentsTx(client, orgId, [keptId, mergedId]);   // SPEED-2: one statement for both
     // IMPORT-14 item 5: the dialog's Lifetime is the profile's: the stored donors.total_giving (donorSummary.js,
@@ -727,7 +724,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     const other = mergedJ, kept = keptJ;
     const { vals, leftovers } = DH.resolveMergedValues(kept, other, pick);
     for (const f of FILL_IF_EMPTY) if (isEmpty(kept[f]) && !isEmpty(other[f])) vals[f] = other[f];
-    for (const f of OR_FLAGS) if (other[f] && !kept[f]) vals[f] = true;
+    Object.assign(vals, MARKS.carry(kept, other, vals));   // FIX-137
     if (other.email_unreachable && vals.email && String(vals.email).toLowerCase() === String(other.email || "").toLowerCase()) {
       vals.email_unreachable = true; vals.email_unreachable_at = other.email_unreachable_at; vals.email_unreachable_reason = other.email_unreachable_reason;
     }
@@ -803,13 +800,13 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
        today, me.id, me.name]);
     await runTx(client,
       `INSERT INTO donor_merges (id, org_id, kept_id, merged_id, kept_name, merged_name, kept_before, merged_before, moved, set_aside,
-                                 choices, note_id, confidence, reasons, bulk, created_by, created_by_name, gift_undo)
-       VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?,?,?::jsonb,?,?,?,?::jsonb)`,
+                                 choices, note_id, confidence, reasons, bulk, created_by, created_by_name, gift_undo, from_trash)
+       VALUES (?,?,?,?,?,?,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?::jsonb,?,?,?::jsonb,?,?,?,?::jsonb,?::jsonb)`,
       [mergeId, orgId, keptId, mergedId, kept.name, other.name, JSON.stringify(keptJ), JSON.stringify(mergedJ),
        JSON.stringify(moved), JSON.stringify(setAside), JSON.stringify(pick), noteId, confidence, JSON.stringify(reasons || []), bulk, me.id, me.name,
-       taken.removed.length || parts.words.length ? JSON.stringify({ removed: taken.removed, parts: parts.undo }) : null]);
+       taken.removed.length || parts.words.length ? JSON.stringify({ removed: taken.removed, parts: parts.undo }) : null, back && JSON.stringify(back)]);
     await SIG.signal(keptId, "people.merged", { mergeId, date: today }, me, { orgId, sourceId: mergeId, on: client });
-    return { mergeId, keptId, mergedId, giftsRemoved: taken.removed.map(s => s.gift.id), giftWords: taken.words, partWords: parts.words, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
+    return { mergeId, keptId, mergedId, ...(back ? { broughtBack: back.id } : {}), giftsRemoved: taken.removed.map(s => s.gift.id), giftWords: taken.words, partWords: parts.words, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
       setAside: setAside.map(s => ({ table: s.table, why: s.why })),
       lifetime: { keptBeforeCents: lifeBefore.get(keptId) || 0, mergedBeforeCents: lifeBefore.get(mergedId) || 0, keptAfterCents: keptLifetimeAfter, removedCents: taken.lifeCents } };
   }));
@@ -832,8 +829,9 @@ app.post("/data-health/merge", requireAuth, checkWriteAccess, wrap(async (req, r
     const { result: out, trips } = await require("../db").countRoundTrips(async () => {
       const [a, b] = await Promise.all([keptId, mergedId].map(id => query("SELECT * FROM donors WHERE id=? AND org_id=?", [id, req.user.orgId]).then(r => r[0])));
       const judged = a && b ? await judge(a, b) : null;
-      const merged = await mergePeople(req.user.orgId, keptId, mergedId, { choices, me, confidence: judged?.confidence || null, reasons: judged?.reasons || null, oneGift: Array.isArray(oneGift) ? oneGift.slice(0, 500) : null });
+      const merged = await mergePeople(req.user.orgId, keptId, mergedId, { choices, me, confidence: judged?.confidence || null, reasons: judged?.reasons || null, oneGift: Array.isArray(oneGift) ? oneGift.slice(0, 500) : null, fromTrash: true });
       await afterMerge(req.user.orgId, keptId);
+      await TRASH.afterMerge(req.user.orgId, keptId, merged);
       return merged;
     });
     if (trips != null) res.set("X-Steward-Round-Trips", String(trips));
@@ -916,7 +914,7 @@ async function placeBackOnList(client, orgId, row) {
 // HOUSEHOLD-1 item 5: the Undo's body, inside a caller's transaction, so
 // "Split them back into a household" undoes the merge and makes the household
 // in one step (server/donors/householdSplit.js). The route below is unchanged.
-async function undoMergeIn(client, orgId, mergeId, me) {
+async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}) {   // bothLive: FIX-137, the household split needs both on file
       const [m] = await queryTx(client, "SELECT * FROM donor_merges WHERE id=? AND org_id=? FOR UPDATE", [mergeId, orgId]);
       if (!m) { const e = new MergeRefused("That merge isn't on file."); e.status = 404; throw e; }
       if (m.undone_at) throw new MergeRefused("That merge was already undone.");
@@ -925,16 +923,15 @@ async function undoMergeIn(client, orgId, mergeId, me) {
       const [gone] = await queryTx(client, "SELECT deleted_at FROM donors WHERE id=? AND org_id=? FOR UPDATE", [m.merged_id, orgId]);
       if (!kept || kept.deleted_at) throw new MergeRefused(`${m.kept_name} has since been merged or deleted. Undo that first.`);
       if (!gone || !gone.deleted_at) throw new MergeRefused(`${m.merged_name} is already back on file.`);
-      // Both people exactly as they were.
+      const was = await MARKS.copiesToRestore(queryTx, client, orgId, m);   // both exactly as they were, but for a no set since (FIX-137)
       const cols = await donorCols();
       const restore = (snap, id) => runTx(client,
         `UPDATE donors SET (${cols.join(", ")}) = (SELECT ${cols.map(c => "r." + c).join(", ")} FROM jsonb_populate_record(NULL::donors, ?::jsonb) r) WHERE id=? AND org_id=?`,
         [JSON.stringify(snap), id, orgId]);
       await require("../server/core/importPeople").unmerged((q, a) => queryTx(client, q, a), orgId, m.id, m.kept_id);   // FIX-95
-      // The kept record first: it may be holding a unique value (an EIN) the
-      // merged record has to take back.
-      await restore(m.kept_before, m.kept_id);
-      await restore(m.merged_before, m.merged_id);
+      // The kept record first: it may hold a unique value (an EIN) the merged one has to take back.
+      await restore(was.kept, m.kept_id);
+      await restore(was.merged, m.merged_id);
       // Every moved row points back at the person it came from.
       for (const mv of m.moved || []) {
         if (mv.arrays && mv.arrays.length) {
@@ -998,7 +995,8 @@ async function undoMergeIn(client, orgId, mergeId, me) {
       }
       await runTx(client, "UPDATE donor_merges SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [me.id, me.name, m.id, orgId]);
       await SIG.forget(orgId, "people.merged", m.id, { on: client });
-      return { undone: true, keptId: m.kept_id, mergedId: m.merged_id };
+      const t = bothLive ? null : await TRASH.putBack(require("../db"), client, orgId, m, me);   // FIX-137: the one who came from the Trash goes back there
+      return { undone: true, keptId: m.kept_id, mergedId: m.merged_id, said: was.said, ...t };
 }
 app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -1007,7 +1005,8 @@ app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(asy
     const out = await withAdvisoryLock(`merge:${orgId}`, () => withTransaction(client => undoMergeIn(client, orgId, req.params.id, me)));
     // No geocode re-mark: both records came back with the coordinates and
     // geocode state they had, which belong to the addresses they came back with.
-    if (req.audit) { req.audit.entity("donor", out.keptId); req.audit.summary("Undid a merge into this record. Both records are back."); req.audit.after({ merged_id: out.mergedId, merge_id: req.params.id }); }
+    await TRASH.afterUndo(orgId, out);
+    if (req.audit) { req.audit.entity("donor", out.keptId); req.audit.summary(TRASH.undoWords(out)); req.audit.after({ merged_id: out.mergedId, merge_id: req.params.id }); }
     recheckSoon(orgId, "merge_undo");   // FIX-59
     res.json(out);
   } catch (e) { sendRefusal(res, e); }
