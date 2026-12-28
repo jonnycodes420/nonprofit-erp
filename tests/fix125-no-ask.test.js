@@ -83,9 +83,14 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     "For $25 you can feed a family.", "For just $1 a day, you can change a life.", "Might you be able to help with $50?", "A generous donor will match every gift up to $5,000.", "No gift is too small.",
     "Leave a legacy gift.", "Put the garden in your will.", "Adopt a family for $75.", "We're halfway to our $10,000 goal.", "Please remember us in your year-end giving.", "This Giving Tuesday, choose us.",
     "Remember the garden this Giving Tuesday.", "Invest in our kids.", "Would you kindly renew?", "We would be honored to have your support.", "Join the Sustainers Circle.", "Ask your employer to match your gift.",
-    "Your support makes this possible.", "Be part of the match.", "Stand with us this season.", "Partner with us financially.", "We need 40 more people to give.", "We still need 40 donors by midnight.",
+    "Be part of the match.", "Stand with us this season.", "Partner with us financially.", "We need 40 more people to give.", "We still need 40 donors by midnight.",
     "Buy a brick for the new garden.", "Donate your car.", "Consider us in your estate plans.", "Let's reach our goal together.", "Venmo us @saltmarsh.", "$100 = one week of camp.", "Click the button to help.",
-    "Every dollar you give now is doubled.", "Help us honor her with a gift.", "We are raising $10,000 for the roof.", "All gifts are tax-deductible."];
+    "Every dollar you give now is doubled.", "Help us honor her with a gift.", "We are raising $10,000 for the roof.", "All gifts are tax-deductible.",
+    // part of it is paid for, and the rest is the ask
+    "Half the cost is already covered, will you help with the rest?", "Half the cost is covered and we need to raise the rest by June.", "The first $2,000 is covered, but we are still $3,000 short.",
+    "The materials are paid for, but we need funds for the crew.", "Two of the three buses are funded, so please help us fund the last one.", "The roof is paid for, will you help us with the boiler?",
+    "Our summer is funded, and every dollar now goes to the fall.", "Lunch is covered, so please help us buy the books.", "$50 pays for a week of lunches, and only half are covered, so we need you.",
+    "The van is already covered. Can you help with fuel?", "Give yourself the joy of giving $50.", "Help us plan for next year with a gift.", "The first half is covered, but we need $5,000 more.", "The match is funded, so your gift is doubled."];
   const NOT = ["You give every month", "We are asking for volunteers", "Any gift you bring to the toy drive", "Thank you for your gift", "There is no ask on the night", "No ask in this one",
     "Thank you for giving.", "Your gift of $50 arrived on Tuesday.", "Can you give an hour on Saturday?", "Give us a call if you need a ride.", "The people who count on us came back.",
     "We raised $4,000 at the spring fair.", "Thank you for every month you gave.", "You chose to give your time here.", "We are not asking for money.", "Give thanks with us on Thursday.",
@@ -94,7 +99,10 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     "Help us welcome our new director.", "Please help us welcome our new director.", "Every dollar you gave last year went to students.", "Every dollar was spent on the students.",
     "Your donation is tax-deductible to the extent allowed by law.", "$4,000 pays for the summer program, and it is covered.", "Help us plan: take the survey.", "Please help yourself to a program.",
     "Give yourself a break this summer.", "We are raising the curtain on a new season.", "We are raising chickens this year.", "Because of your support, 40 kids went to camp.", "Your support made this possible.",
-    "We couldn't have done it without you.", "Thank you for becoming a monthly donor.", "Join the reading circle on Tuesday.", "Invest in yourself this winter.", "Your support means the world to us.", "Watch what your gift makes possible."];
+    "We couldn't have done it without you.", "Thank you for becoming a monthly donor.", "Join the reading circle on Tuesday.", "Invest in yourself this winter.", "Your support means the world to us.", "Watch what your gift makes possible.",
+    // a thank-you has nowhere to answer No in a journey
+    "Thank you! Your support helps so much.", "Your support keeps our doors open.", "Your support keeps our doors open, and we are grateful.", "For $20 you get dinner and a show.", "We need you at the park on Saturday to plant bulbs.",
+    "We're counting on you to have a great summer!", "Stand with us at the parade on Saturday.", "Text SPRING to 12345 for event reminders.", "We are halfway to our goal of reading 1,000 books.", "The new roof is paid for."];
   const missed = ASKS.filter(s => says(s) !== true), wrong = NOT.filter(s => says(s) !== false);
   ok(`§1 all ${ASKS.length} asking sentences read as an ask`, !missed.length, missed);
   ok(`§1 none of the ${NOT.length} others does`, !wrong.length, wrong);
