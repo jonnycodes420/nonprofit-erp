@@ -106,7 +106,9 @@ async function seed() {
   await person(MINE.b, "Teodor Zzmine", U.port[0]);
   await person(MINE.head, "Ines Zzhouse", U.port[0]);
   await person(MINE.member, "Paulo Zzhouse", null);
-  await person(HID, "Quillon Zzquillon", U.admin[0]);
+  // Not a first name another suite could give an organization: morning-email leaves "Quillon Test Works" in the same database,
+  // and Atlas then rightly read "Quillon" here as that organization (atlas/otherOrg.js), red whenever the two shared a shard.
+  await person(HID, "Zzorvalden Zzquillon", U.admin[0]);
   await person(HID2, "Wren Zzhidden2", null);
   await q(`INSERT INTO households (id,org_id,name,primary_donor_id) VALUES ('h_acc2_mine',$1,'The Zzhouse household',$2), ('h_acc2_hid',$1,'The Zzquillon household',$3)`, [ORG, MINE.head, HID]);
   await q(`UPDATE donors SET household_id='h_acc2_mine' WHERE id = ANY($1)`, [[MINE.head, MINE.member]]);
@@ -289,10 +291,10 @@ const SKIP = new Set([
   const s1 = await api("GET", "/search?q=zz", tok.port);
   const found = ((s1.body && s1.body.results) || []).filter(x => x.kind === "person").map(x => x.id).sort();
   ok("§5 search (⌘K) finds her people and nobody else", JSON.stringify(found) === JSON.stringify(mineSet) && !leaked(s1.text).length, { found, leak: leaked(s1.text) });
-  const s2 = await api("GET", "/search?q=Quillon", tok.port);
+  const s2 = await api("GET", "/search?q=Zzorvalden", tok.port);
   ok("§5 search for someone outside finds nothing", ((s2.body && s2.body.results) || []).length === 0, s2.body);
   // FIX-101: a close spelling is offered from her own people only.
-  const s3 = await api("GET", "/search?q=Quilon&close=1", tok.port), s4 = await api("GET", "/search?q=Marisl&close=1", tok.port), s5 = await api("GET", "/search?q=Quilon&close=1", tok.admin);
+  const s3 = await api("GET", "/search?q=Zzorvaldn&close=1", tok.port), s4 = await api("GET", "/search?q=Marisl&close=1", tok.port), s5 = await api("GET", "/search?q=Zzorvaldn&close=1", tok.admin);
   ok("§5 a misspelled name never offers someone outside her people", ((s3.body && s3.body.results) || []).length === 0 && !leaked(s3.text).length && ((s5.body && s5.body.results) || []).some(x => x.id === HID), s3.body);
   ok("§5 and still offers one of hers", ((s4.body && s4.body.results) || []).some(x => x.id === MINE.a && x.close), s4.body);
   const ex = await api("GET", "/donors/export/csv", tok.port);
@@ -349,14 +351,14 @@ const SKIP = new Set([
   ok("§7 her sign-in answer says she sees only her people (the app's first reads keep to her routes)", login2 && login2.user && login2.user.portfolio === true, login2 && login2.user);
 
   // ── §6 ATLAS ──────────────────────────────────────────────────────────────
-  const at = await api("POST", "/atlas", tok.port, { text: "Tell me about Quillon Zzquillon" });
+  const at = await api("POST", "/atlas", tok.port, { text: "Tell me about Zzorvalden Zzquillon" });
   const lines = ((at.body && at.body.request && at.body.request.lines) || []).map(x => `${x.kind}: ${x.line}`);
   ok("§6 Atlas asked about someone outside her portfolio can't find them", at.status < 300 && lines.length > 0 && lines.every(l => !/^(found|answer):/.test(l))
     && !lines.join(" ").includes("7,319") && !(at.text || "").includes(HID), { status: at.status, lines });
   const atMine = await api("POST", "/atlas", tok.port, { text: "Tell me about Marisol Zzmine" });
   const mineLines = ((atMine.body && atMine.body.request && atMine.body.request.lines) || []).map(x => `${x.kind}: ${x.line}`);
   ok("§6 and about her own, it answers", atMine.status < 300 && mineLines.some(l => /^answer:|^found:/.test(l)), mineLines);
-  const atAdm = await api("POST", "/atlas", tok.admin, { text: "Tell me about Quillon Zzquillon" });
+  const atAdm = await api("POST", "/atlas", tok.admin, { text: "Tell me about Zzorvalden Zzquillon" });
   const admLines = ((atAdm.body && atAdm.body.request && atAdm.body.request.lines) || []).map(x => `${x.kind}: ${x.line}`);
   ok("§6 the control: an admin's Atlas finds them", admLines.some(l => /^answer:|^found:/.test(l)), admLines);
 

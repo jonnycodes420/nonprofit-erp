@@ -168,6 +168,12 @@ Read this when you touch the person record: donors, organisations, non-donors, h
 - **Engagement is touches, never gifts, and says so (ATLAS-10, 25 Nov 2026).** With no touch in 24 months the
   profile reads "No touches in 24 months · last gift <date>", never "Nothing in 24 months" beside a recent gift;
   gifts count in Generosity.
+- **The two kinds of rescoring take turns, on one lock.** The full pass (everybody: every six hours, after an import, after an
+  Undo) and one person's (after a gift, a call, an edit) each hold `donor_scores:<org>` from their first read to their last
+  write, so neither writes what it read before the other wrote. One person's never waits for it: it puts its people back on the
+  queue (`schedule`, about 3 s later) and fails if it can't, so they are never dropped. Its lock and its work share one
+  connection: a job that holds one while it waits for another can freeze the worker. A full pass that finds the lock taken
+  asks again in 30 s. Anything new that writes `donor_scores` takes the same lock. (SCORES-1, FIX-145)
 - **A role can be removed, never the last one (ATLAS-10).** Each role in the profile's role menu has Remove,
   with Undo. Removing Volunteer takes the role off; their shifts, hours and history stay on file. "Mark as former"
   (RULES-1) stays the way to keep the role and stop counting them active. A person always keeps one role.
@@ -305,6 +311,8 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   address; the other record's bounce comes across only with its email, and the kept record's own bounce stays (FIX-136). A new true-or-false column on `donors` is named there or `clean1-merge` fails. Undo puts both records
   back, and a do not (or client) set since the merge goes on **both**; deceased set since stays on the kept one alone, with its
   date and note, and so does the Never a death sets, unless somebody living is back at that email (the send gate reads Never by address). The audit line names what was kept, except the client mark; the timeline has no line.
+  An unsubscribe by the link is a mark like the others (FIX-146); pressed while merged, Undo leaves it on both. The Merge window stays
+  until she closes it, whichever record was kept: the page's move to the kept record waits for it (`useDonorGone`'s `hold`).
 - **Check every client-supplied donor, member or household id with an org-scoped ownership check**
   (`orgOwns`). A foreign id is a 404 and writes nothing. (BUILD-14)
 - **An email's attachment stays in the mailbox it came to.** Mailbox sync counts attachments and
@@ -698,6 +706,11 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   - From somebody an undone import added, only what somebody else marked on them counts, never what the file said
     (`steward_marks_that_count`: `person_changes` has a row for every mark set after the person was added). So a door that
     adds a person writes the file's marks in the INSERT, never in an UPDATE after it.
+  - An import that brings back the same records an undone one made asks that function too, before they are live again
+    (`personTrash.dropUndoneMarks`). Do not email also stays for anyone
+    who unsubscribed at any address they have or had (the function reads their history). The drop isn't saved as the new
+    file's change, so its Undo doesn't put it back.
+  - An import from before FIX-95 (`imports.keeps_people` is NULL) can't be told apart from a person, so every mark counts.
   - It runs when a row is added and never again: a mark she takes off stays off.
   - `donors.marks_kept_at` and `marks_kept` say when and which; one timeline line (`system:kept-marks`) says why. The client
     mark is carried and never said.

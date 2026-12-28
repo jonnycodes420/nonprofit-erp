@@ -12,6 +12,7 @@
 //               (deceased_marks), so it stays there alone: on both it could call a living person dead. The Never a death
 //               sets stays there with it, unless somebody living is back at the same email: the send gate reads Never by
 //               address (server/mail/sendGate.js), so it would stop theirs too. The deceased gate refuses the one who died.
+//               Somebody who unsubscribed while they were one (FIX-146) is the same: both, even when one was marked before.
 "use strict";
 const { phoneKey } = require("./dataHealth");
 
@@ -54,10 +55,11 @@ const DEATH = ["deceased", "deceased_date", "deceased_note", "deceased_remind", 
 // What was set since the merge: the kept record has it now and neither copy did.
 //   now, keptWas, otherWas   the kept record as it is, and the two copies the merge took
 //   neverByDeath             marking them deceased is what set Never, so it goes where deceased goes
+//   unsubscribed             one of their addresses unsubscribed since, so do not email is new on whichever hadn't it
 //   shared                   somebody living has the kept record's email once both are back, so a Never by death is left off
 // Returns what to write over each copy, and the words for the audit line.
-function setSince(now, keptWas, otherWas, neverByDeath = false, shared = false) {
-  const isNew = c => now[c] === true && !keptWas[c] && !otherWas[c];
+function setSince(now, keptWas, otherWas, neverByDeath = false, shared = false, unsubscribed = false) {
+  const isNew = c => now[c] === true && (c === "do_not_email" && unsubscribed ? !(keptWas[c] && otherWas[c]) : !keptWas[c] && !otherWas[c]);
   const both = {}, kept = {}, words = { both: [], kept: [] };
   for (const [c, w] of Object.entries(NOS)) {
     if (!isNew(c)) continue;
@@ -80,7 +82,11 @@ async function copiesToRestore(queryTx, client, orgId, m) {
   const at = d => String((d && d.email) || "").trim().toLowerCase(), home = at(m.kept_before);
   const shared = !!death && !!home && ((at(m.merged_before) === home && m.merged_before.deceased !== true)
     || (await queryTx(client, "SELECT 1 AS n FROM donors WHERE org_id=? AND id<>? AND deleted_at IS NULL AND COALESCE(deceased, false)=false AND LOWER(TRIM(email))=? LIMIT 1", [orgId, m.kept_id, home])).length > 0);
-  const since = setSince(now, m.kept_before, m.merged_before, !!(death && death.b && death.b.auto_email_never === false), shared);
+  const q = (s, a) => queryTx(client, s, a), both = [m.kept_id, m.merged_id];
+  const unsub = now.do_not_email === true && await require("../core/unsubscribed").pressedSince(q, orgId, both, m.created_at);
+  // Theirs on both from here, so undoing a file that had marked either one leaves it.
+  if (unsub) await require("../core/importPeople").saidThemselves(q, orgId, both, "do_not_email", "system:unsubscribe");
+  const since = setSince(now, m.kept_before, m.merged_before, !!(death && death.b && death.b.auto_email_never === false), shared, unsub);
   return { kept: { ...m.kept_before, ...since.kept }, merged: { ...m.merged_before, ...since.other }, said: since.said };
 }
 
