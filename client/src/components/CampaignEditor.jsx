@@ -35,6 +35,8 @@ import { Sec, paneInput, paneBtn, paneNote } from "./email-builder/controls";
 import { previewAsParam } from "../lib/previewAs";   // GIFTS-2: Preview as yourself re-draws the preview
 import CampaignTurnOn from "./CampaignTurnOn";   // COMMS-1: where Campaign emails are turned on
 import { pastGivingFlag, audienceNeverGivenSentence, openClaims, leftOutSentence, includedSentence, INCLUDE_LABEL } from "../../../shared/pastGiving.js";   // FLOWS-12 item 1, FLOWS-15 item 1
+import { readAsk, answerFor } from "../../../shared/asksForGift.js";   // FIX-125
+import AskBox from "./email-builder/AskBox";
 import { subjectWarning } from "../lib/lengthWords";   // INPUT-1
 import { useSendsFrom, whoOfAudience } from "./email-builder/EmailPanel";   // DONOR-3 item 2
 
@@ -83,7 +85,7 @@ export function AudienceLine({ audience, testid = "audience-line" }) {
 }
 
 export default function CampaignEditor({
-  isAdmin, isReadOnly, readOnlySent, campaignId, statusBadge, title, form, setForm, initialBlocks, blockTypes, mergeFields, segPreview, onDonorOnlyCopy, audiencePicker,
+  isAdmin, isReadOnly, readOnlySent, campaignId, statusBadge, title, form, setForm, initialBlocks, blockTypes, mergeFields, segPreview, onDonorOnlyCopy, onAsksForGift, audiencePicker,
   openedSay, orgTimezone, sending, testState, sendingIdentity, approvalNote, notReviewed, onBack, onSaveDraft, onSend, onSchedule, onRequestApproval, onTest, onDuplicate,
 }) {
   const narrow = useNarrow();
@@ -121,6 +123,12 @@ export default function CampaignEditor({
   // (donor-only copy); the audience count leaves the never-givers out while it is so.
   const donorOnly = useMemo(() => openClaims(stripKeys(blocks)).length > 0, [blocks]);
   useEffect(() => { if (onDonorOnlyCopy) onDonorOnlyCopy(donorOnly); }, [donorOnly, onDonorOnlyCopy]);
+  // FIX-125: whether this email asks for a gift, read as she writes it, with her own answer. The
+  // count leaves out the people marked do not ask for money while it does, as the send will.
+  const words = useMemo(() => ({ blocks: stripKeys(blocks), subject: form.subject, preheader: form.preheader || "" }), [blocks, form.subject, form.preheader]);
+  const ask = useMemo(() => readAsk({ ...words, segment: form.seg }), [words, form.seg]);
+  useEffect(() => { if (onAsksForGift) onAsksForGift(ask.asks); }, [ask.asks, onAsksForGift]);
+  const setAsk = says => setForm(f => ({ ...f, seg: { ...(f.seg || {}), asks: answerFor(words, says) } }));
   // FLOWS-12 item 1 (W-1114-Fundraising-17): a letter that thanks them for
   // giving, to people who never have. Flagged until each such block has her
   // first-gift version; never rewritten, never blocked: the send is still hers.
@@ -160,6 +168,7 @@ export default function CampaignEditor({
         <div data-testid="builder-who" style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>Who it goes to</div>
         <AudienceLine audience={aud} />
         {neverGiven != null && <div data-testid="audience-never-given" data-count={neverGiven} style={{ ...railNote, marginTop: 6 }}>{audienceNeverGivenSentence(neverGiven)}</div>}
+        <AskBox read={ask} marked={(segPreview && segPreview.markedNoAsk) || 0} disabled={locked} onAnswer={setAsk} style={NOTE_BOX} />
         {/* FLOWS-15 item 1: a never-giver never receives donor-only copy unless she ticks them in, knowingly. */}
         {donorOnly && (leftOutNeverGiven > 0 || includeNeverGiven) && (neverGiven || 0) > 0 && (
           <div data-testid="never-given-left-out" data-count={leftOutNeverGiven} style={{ ...NOTE_BOX, marginTop: 8 }}>
