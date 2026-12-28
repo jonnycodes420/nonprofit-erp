@@ -394,6 +394,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/softThrough.js": "what was given through a record",
   "shared/numbers/starterCounts.js": "the starter groups' counts",
   "shared/numbers/statedAsk.js": "an imported history as the ask's base",
+  "shared/numbers/finishedGifts.js": "which of the last 30 days' gifts are finished (thanked, receipted, on the books), and what the rest still need",
   "shared/numbers/suggestFacts.js": "each person's facts for the check of what Steward suggests, read apart from the engine",
   "shared/numbers/statementYear.js": "a calendar year's gift rows for year-end statements",
   "shared/numbers/stewardStart.js": "the day the org started with Steward",

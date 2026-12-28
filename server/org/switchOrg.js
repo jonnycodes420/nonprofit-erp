@@ -73,7 +73,8 @@ function mount(ctx) {
     req.audit.entity("organization", org.id, org.name);
 
     if (role) {
-      const { token } = await TF.issueSession({ id: me.id, org_id: org.id, email: me.email, role, is_super_admin: superAdmin }, req, signToken);
+      const { token, sid } = await TF.issueSession({ id: me.id, org_id: org.id, email: me.email, role, is_super_admin: superAdmin }, req, signToken);
+      if (req.user.sid && sid) await require("../core/phone/devices").move(query, req.user.sid, sid).catch(() => {});   // FIX-119: her alerts, in either organization, stay on
       if (req.user.sid) await TF.revokeSessions("id=?", [req.user.sid], "system:switch-org").catch(() => {});
       req.audit.action("switched into this organization");
       req.audit.summary(needsReason

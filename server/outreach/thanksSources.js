@@ -14,7 +14,7 @@ const DRAFT_ROWS = (which, orgId, since, donorId) => TB.GIFT_ROWS(orgId,
      ${TB.NAMED("t", "n", "d")}
     WHERE t.org_id = ? AND ${(which === "before" ? TB.BEFORE : TB.READY)("t", "g", "d")} AND (?::text IS NULL OR t.donor_id = ?)`, [orgId, since, donorId, donorId]);
 
-module.exports = () => ({
+module.exports = ({ query }) => ({
   // FIX-63 item 5: the dollars in "Thank-yous waiting to send": every gift each ready draft thanks for, after refunds.
   "thanks-ready": {
     label: "Gifts the waiting thank-yous are for",
@@ -37,6 +37,17 @@ module.exports = () => ({
     params: { from: "date:required", to: "date:required", thanked: "bool" },
     sentence: (p, dd) => `Every gift dated ${dd(p.from)} to ${dd(p.to)}${p.thanked ? " that has been thanked, by a thank-you sent, a call or a note" : ", each one thanked or waiting"}, at what is left of it after refunds. A receipt is not a thank-you. A gift refunded in full, sample data and a deleted person's gifts are left out.`,
     sql: (orgId, p) => require("../../shared/numbers/thankLine").GIFT_ROWS(orgId, p),
+  },
+  // FIX-108: the numbers on Home's finished-gifts card (shared/numbers/finishedGifts.js). A gift still to finish says why.
+  "finished-gifts": {
+    label: "Gifts finished, and the ones still to finish",
+    measure: () => "count",
+    params: { part: "word:required", from: "date:required", to: "date:required" },
+    sentence: (p, dd) => {
+      const which = { finished: ", finished", "same-day": ", finished the day it came in", "to-finish": ", not finished yet, and what it still needs" }[p.part] || ", finished or not";
+      return `Every gift dated ${dd(p.from)} to ${dd(p.to)}${which}. Finished means thanked and, where you use them, on your books in Steward and with a tax receipt made when it is $250 or more. A foundation or a donor-advised fund needs no receipt. Refunded gifts, sample gifts and gifts from before you started with Steward are left out.`;
+    },
+    js: (orgId, p) => require("../../shared/numbers/finishedGifts").rowsFor(query, orgId, p),
   },
   "unthanked-before": {
     label: "Older than the window, not yet thanked",

@@ -133,7 +133,7 @@ export function handleAuthFailure(code) {
     // there is nowhere to go, and a flag set there would strand the screen.
     _leavingForLogin = true;
     // FIX-13 Part 6 — come back to this exact page after signing in.
-    const here = window.location.pathname + window.location.search;
+    const here = window.location.pathname + window.location.search + window.location.hash;
     window.location.replace(here && here !== "/" ? "/login?next=" + encodeURIComponent(here) : "/login");
   }
 }

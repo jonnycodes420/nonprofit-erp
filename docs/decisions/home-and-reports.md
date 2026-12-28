@@ -933,15 +933,20 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **See all** is the four-tab deck, kept whole as its own view (`/dashboard?moves=all`); the Planned card's See all
   opens it at Planned.
 - **The panel**: The Thread (default), Thank-yous, Recent gifts, Drift; each tab's count is its list's; the last tab is
-  remembered per person. Thank-yous is `thankBacklog.js` (the rail card and Reports read the same); Recent gifts is
+  remembered per person. Thank-yous is `thankBacklog.js` (Reports reads the same; the line about gifts from before Steward is here); Recent gifts is
   figureSources `gifts` over the last 7 days; Drift is the five's `driftPeople.js` list. The bottom row reads the same.
+- **Finished gifts (FIX-108)** sits under the five and above the panel. `shared/numbers/finishedGifts.js` is the only place that
+  says what finished means: thanked, receipted from $250 (tax receipts on; not a foundation or a donor-advised fund, and "Trust" in a name proves neither), and on
+  Steward's own books (posting on; history counts). Never say QuickBooks. Its total is Acknowledgments' total, always. A made
+  receipt counts unsent. Nothing on the card sends: Make the receipt passes `send: false`. It comes in `GET /home/cards`, so no
+  new request. It replaced the rail's Thank-yous card.
 - **Major gifts** shows only when Major Gifts is on the org's sidebar (NAV-2); its figures are `/major-gifts/dashboard`'s
   tiles (the pipeline tile now carries `people`). The stage line is the assigned people at each `donors.stage`, Lapsed
   left out (figureSources `pipeline-stage`). **Planned giving** is the deck's Planned tab, its sign sentence is the
   deck's own rule (not the mockup's, which named a note about an estate Steward does not read), and "N have told you
   you're in their will" counts people with a bequest under Planned giving (`planned-bequests`).
 - **The rail**: Today (meetings, each with what the person gave this fiscal year), Year-end so far (since Nov 1, every
-  fund, against last year by the same date; a goal bar only for a running goal named for year-end), Thank-yous,
+  fund, against last year by the same date; a goal bar only for a running goal named for year-end),
   Retention (`computeRetentionRate`, this year and last), Your givers (no unowned count), Connections (HONEST-3's badge).
   All one read, `GET /home/cards`, in `RAIL_READS`. Calls to make, To confirm and the inbox banner left Home's rail.
 - **Gone from Home**: the tiles, "1 of 239", the "Also" lines, the unowned count, Home's Edit layout (the board keeps

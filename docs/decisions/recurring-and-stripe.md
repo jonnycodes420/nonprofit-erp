@@ -5,6 +5,11 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
 ## Rules
 - **Which plans are listed is one rule (FIX-89).** `recurringPlans.LISTED`, read by the page, Atlas and `recurring.csv`; a plan
   whose person is in the Trash is counted and said. What a plan charged is its charges, a removed gift included.
+- **A plan that can still charge somebody in the Trash is listed (FIX-151).** Running or paused, on Recurring, with Restore and
+  Cancel the plan. It is in no total, and every sentence that says a count says it is left out. Steward never cancels it or
+  restores the person by itself. An erased person is never named, and their plan can only be canceled; this
+  goes by erased, not by the Trash, because erasing somebody on file doesn't put them there. The mail gates read only people on
+  file, so the confirm and the cancel both ask `offlineRoster.mayTell` (Never, deceased, a dead address, sample, erased) first.
 - **"Nothing has moved" is a claim about all of time (FIX-89).** It reads `everMoved.js`. A new kind of row that comes through
   a connection calls `markMoved` where it is written.
 - **Never make a money-recording webhook depend on the order of sibling events.** On a new subscription

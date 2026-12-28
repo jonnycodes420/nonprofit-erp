@@ -78,4 +78,7 @@ const sumCents = rows => (rows || []).filter(isMoney).reduce((n, r) => n + cents
 // NUMBERS-11 item 3: the rule lives in donorCount.js, which Year over year reads too.
 const GIVERS = require("./donorCount").GIVERS;
 
-module.exports = { GIVERS, GIVER, MONEY, GIFT, KEPT, NOT_REFUNDED, LIVE, LEDGER_LIVE, LEDGER_NOT_TRASHED, LEDGER_DUE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };
+// SQL: dated before a day (bind it). FIX-151: the gifts from before the day sending to the books starts.
+const DATED_BEFORE = (g = "g") => `${g}.date < ?`;
+
+module.exports = { DATED_BEFORE, GIVERS, GIVER, MONEY, GIFT, KEPT, NOT_REFUNDED, LIVE, LEDGER_LIVE, LEDGER_NOT_TRASHED, LEDGER_DUE, MONEY_SUM, MONEY_CENTS, isMoney, isGift, sumCents, centsOf };

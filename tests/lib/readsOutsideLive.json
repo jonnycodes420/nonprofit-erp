@@ -62,7 +62,6 @@
   "components/YourWords.jsx",
   "components/billing/SignedAgreement.jsx",
   "components/communications/SegmentPicker.jsx",
-  "components/connections/flowParts.jsx",
   "components/donors/AtlasListChip.jsx",
   "components/donors/FilterSuggest.jsx",
   "components/email-builder/BlockSettings.jsx",

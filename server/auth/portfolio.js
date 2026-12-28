@@ -33,14 +33,17 @@ const SAFE_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 // ── WHO THIS USER IS IN THIS ORG ───────────────────────────────────────────
 // The live row, never the token: the home org's on users, a further org's on
 // its membership. { sees, canExport, canWealth }.
-async function accessFor(userId, orgId) {
+// strict (FIX-119): a sender with nobody at the desk to notice. A read that fails, or finds no row, throws; it never means "everyone".
+async function accessFor(userId, orgId, { strict = false } = {}) {
+  const none = value => e => { if (strict) throw e; return value; };
   if (!userId) return { sees: "everyone", canExport: true, canWealth: true, canMajorGifts: false };
-  const u = await require("./whoAsks").whoAsks(userId).catch(() => null);
+  const u = await require("./whoAsks").whoAsks(userId).catch(none(null));
   let row = u;
   if (u && orgId && String(u.org_id) !== String(orgId)) {
     [row] = await query(`SELECT sees, can_export, can_wealth FROM org_memberships
-                          WHERE user_id = ? AND org_id = ? AND revoked_at IS NULL`, [String(userId), String(orgId)]).catch(() => []);
+                          WHERE user_id = ? AND org_id = ? AND revoked_at IS NULL`, [String(userId), String(orgId)]).catch(none([]));
   }
+  if (strict && !row) throw new Error("what this person may see could not be read");
   return {
     sees: row && row.sees === "assigned" ? "assigned" : "everyone",
     canExport: !row || row.can_export !== false,
