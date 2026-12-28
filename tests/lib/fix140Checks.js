@@ -129,6 +129,26 @@ async function keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw })
   const mended = await kept("k4");
   ok("§6 an answer the build before this one saved over ours is not used", !!mended && mended.assessment === good.assessment, mended && mended.assessment.slice(0, 200));
 
+  // The nightly gift-summary check writes everybody's row again for the new day. No gift changed, but the mark moved for all
+  // of them, so the whole org is worked out again: by the check's own job, not by the first person to open Drift that morning.
+  const unkept = async () => (await q(`SELECT COUNT(*)::int AS n FROM donor_drift s LEFT JOIN donor_gift_summary t ON t.org_id=s.org_id AND t.donor_id=s.donor_id
+    WHERE s.org_id=$1 AND NOT (s.computed_for=$2 AND s.gifts_seen IS NOT NULL AND s.seen_at=s.computed_at AND CASE WHEN t.donor_id IS NULL THEN NOT s.had_gifts
+      ELSE t.touched IS NULL OR pg_visible_in_snapshot(t.touched, s.gifts_seen) END)`, [ORG, TODAY]))[0].n;
+  await q(`UPDATE orgs SET run_background_work=TRUE WHERE id=$1`, [ORG]);
+  await list();
+  await q(`UPDATE donor_gift_summary SET as_of=(as_of::date-1)::text WHERE org_id=$1`, [ORG]);
+  const night = await require("../../server/money/giftSummary").check({ orgId: ORG, log: { log() {}, error: console.error } });
+  const refilled = await until(async () => (await unkept()) === 0, 15000);
+  const s3 = await stamps(); await list(); const s4 = await stamps();
+  ok("§6 the morning after the nightly check, the first look at Drift works nobody out", night.fixed === 0 && night.rolled >= 40 && refilled
+    && s4.size === s3.size && [...s3].every(([id, x]) => s4.get(id) === x), { rolled: night.rolled, refilled, unkept: await unkept() });
+
+  // The deploy that brings the snapshot: every kept answer has none, for today. The refresh finds them and works them out.
+  await q(`UPDATE donor_drift SET gifts_seen=NULL WHERE org_id=$1`, [ORG]);
+  const before = await unkept();
+  await require("../../server/jobs/jobQueue").enqueue({ name: "refreshOrgDrift", orgId: ORG, payload: { orgId: ORG } });
+  ok("§6 answers kept before this build are worked out again by the refresh, not by whoever opens Drift", before >= 40 && await until(async () => (await unkept()) === 0, 15000), { before, unkept: await unkept() });
+
   // Every gift column Drift reads moves the mark. A new one that isn't in a list is caught here.
   let read = [], unlisted = ["(no such file)"], newerOf = null;
   try {

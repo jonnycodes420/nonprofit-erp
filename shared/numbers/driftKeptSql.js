@@ -34,6 +34,15 @@ const KEPT_READ = someOnly => `SELECT s.donor_id, s.assessment, s.yesterday_high
       WHERE s.org_id = ? AND s.computed_for = ? AND ${SAW_LAST_CHANGE("s", "t")}
         AND d.deleted_at IS NULL AND d.erased_at IS NULL${someOnly ? " AND d.id = ANY(?)" : ""}`;
 
+// Whether any person's kept answer would not be used today: another day's, or their gift row was written since. The nightly
+// check writes every row again (server/money/giftSummary.js), and a deploy that brings the columns above leaves them empty;
+// the refresh (server/boot/helpers-1.js refreshStoredDrift) asks this, so nobody waits for the whole org on a request.
+// Placeholders: the org, the day.
+const ANY_UNUSABLE = `SELECT 1 FROM donor_drift s JOIN donors d ON d.id = s.donor_id AND d.org_id = s.org_id
+       LEFT JOIN donor_gift_summary t ON t.org_id = s.org_id AND t.donor_id = s.donor_id
+      WHERE s.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${require("./isDonor").IS_DONOR("d")}
+        AND (s.computed_for = ? AND ${SAW_LAST_CHANGE("s", "t")}) IS NOT TRUE LIMIT 1`;
+
 // The gifts an answer is worked out from. Placeholders: the day, the org, the people.
 // EVERY gift column read here must be in WATCHED, ROOM_ONLY or DRIFT_ONLY (server/db/ddl/builds/2026-12-20-speed6.js), or
 // changing it alone doesn't move the mark and an old answer is believed. tests/lib/fix140Checks.js reads this text and checks.
@@ -61,4 +70,4 @@ const KEEP = `INSERT INTO donor_drift (org_id, donor_id, assessment, yesterday_h
       WHERE donor_drift.gifts_seen IS NULL OR donor_drift.seen_at IS DISTINCT FROM donor_drift.computed_at
          OR donor_drift.computed_for <> EXCLUDED.computed_for OR ${NOT_OLDER("EXCLUDED.gifts_seen", "donor_drift.gifts_seen")}`;
 
-module.exports = { SAW_LAST_CHANGE, NOT_OLDER, KEPT_READ, GIFTS_READ, KEEP };
+module.exports = { SAW_LAST_CHANGE, NOT_OLDER, KEPT_READ, ANY_UNUSABLE, GIFTS_READ, KEEP };

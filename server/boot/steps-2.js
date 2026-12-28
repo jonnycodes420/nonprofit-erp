@@ -356,6 +356,8 @@ require("../jobs/jobQueue").handle("orgSummaryRefresh", (payload) => ORG_SUMMARY
 // in practice it works an org out once, soon after the org's day turns, in the worker, and the first look at Drifting
 // that day (1.9 s at 30,000 people, on the request) reads stored answers instead.
 require("../jobs/jobQueue").define("refreshStoredDrift", { everyMs: 15 * 60 * 1000, firstMs: 10 * 60 * 1000, long: true, run: () => refreshStoredDrift() });   // SCALE-4: long
+// FIX-140: one org, as soon as the nightly gift-summary check has written its rows again (server/money/giftSummary.js check).
+require("../jobs/jobQueue").handle("refreshOrgDrift", (payload) => refreshStoredDrift({ orgId: payload.orgId }), { long: true });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 205
 require("../jobs/jobQueue").define("orgSummaryCheck", { everyMs: 24 * 60 * 60 * 1000, firstMs: 20 * 60 * 1000, long: true, run: () => ORG_SUMMARY.checkAll() });   // SCALE-4: long

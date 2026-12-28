@@ -288,7 +288,8 @@ Read this when you touch Home, the Dashboard, the Thread, Drift, tasks and follo
   FIX-140: a kept answer is used only if it saw the person's last gift change. It is saved with the snapshot taken before
   the gifts were read, and used only when that snapshot could see `donor_gift_summary.touched`; otherwise that one person is
   worked out again. An older answer never replaces a newer one for the same day. A gift column Drift starts to read goes in
-  one of the three lists in `2026-12-20-speed6.js`, or a change to it alone is missed. `shared/numbers/driftKeptSql.js`.
+  one of the three lists in `2026-12-20-speed6.js`, or a change to it alone is missed. `shared/numbers/driftKeptSql.js`. Whatever writes `donor_gift_summary` for a whole org
+  makes its kept answers unusable, so it asks for `refreshOrgDrift` as the nightly check does.
 - **`shared/driftWords.js` is the one place drift is COUNTED and NAMED.** Home, the donor directory and the
   see-all list read it, which is what keeps their counts and their words together. Two rules ride on it: the
   headline dollars sum HIGH confidence only, because a number that includes guesses is not a number a director

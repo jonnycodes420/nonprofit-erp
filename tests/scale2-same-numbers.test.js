@@ -34,7 +34,8 @@
 //   §6  (FIX-140) a gift changed while Drift is being worked out: the late,
 //       older answer is saved and never used. Seven changes, each stopped
 //       between the gifts being read and the answer being saved, and each
-//       ending with the answer a fresh computation gives
+//       ending with the answer a fresh computation gives; and the nightly
+//       gift-summary check has the org's answers worked out again itself
 //
 // HOW IT WOULD GO RED: drop the gifts trigger and §3's direct write leaves
 // Drift listing someone who just gave; drop a table from the change triggers
@@ -45,6 +46,7 @@
 // §6: read a kept answer without asking whether it saw the person's last gift
 // change and all seven go red; take pledge_id or notes out of DRIFT_ONLY
 // (server/db/ddl/builds/2026-12-20-speed6.js) and the column list goes red.
+// Let the refresh look only for another day's answers and the last two go red.
 //
 // Standard scratch stack (tests/README.md), booted with TEST_MODE=1.
 
