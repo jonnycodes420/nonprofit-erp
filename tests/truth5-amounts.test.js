@@ -32,6 +32,7 @@ const fs = require("fs");
 const path = require("path");
 const { ok, summary, api, q, closeDb, browserLegOrSkip } = require("./helpers");
 const { buildTruth5Org } = require("./lib/truth5Fixture");
+const { settled } = require("./lib/settledAnswer");   // a stored report is read once it says it is current (FIX-90, FIX-100)
 
 const APP = process.env.APP_URL || "http://localhost:4173";
 const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright");
@@ -51,7 +52,7 @@ const cents = v => Math.round(Number(v || 0) * 100);
   const a = (await api("POST", "/ask", tok, { text: "Who gave last December but not this year?", qplan: plan })).body || {};
   const people = a.people || [];
   const ster = people.find(p => p.donorId === f.ids.sterling) || {};
-  const wholeDec = (await api("GET", `/reports/giving-summary?from=${dec.from}&to=${dec.to}`, tok)).body || {};
+  const wholeDec = (await settled(() => api("GET", `/reports/giving-summary?from=${dec.from}&to=${dec.to}`, tok))).body || {};
   const rowsSum = people.reduce((n, p) => n + (p.cents || 0), 0);
   ok("§1 the December list is Sterling and Wynne (Ida gave this year)", people.length === 2 && !!ster.donorId && !people.some(p => p.donorId === f.ids.ida), people.map(p => p.name));
   ok("§1 Sterling's amount is his December, $2,144, never his lifetime $8,929", ster.cents === 214400 && ster.amountWords === `in Dec ${dec.from.slice(0, 4)}`, ster);
@@ -67,7 +68,7 @@ const cents = v => Math.round(Number(v || 0) * 100);
   ok("§1 Atlas's list says $2,144 in December and Lifetime $8,929, labeled", al.amount === `$2,144 in Dec ${dec.from.slice(0, 4)}, 1 gift` && al.lifetime === "Lifetime $8,929", al);
 
   // ── §2 LYBUNT: a giving unit is a household; gives through is not ────────
-  const ly = (await api("GET", "/reports/lybunt", tok)).body || {};
+  const ly = (await settled(() => api("GET", "/reports/lybunt", tok))).body || {};
   const units = ly.units || [];
   const trustRow = units.find(u => u.id === f.ids.trust) || {};
   const louisaRow = units.find(u => u.id === f.ids.louisa) || {};
@@ -98,9 +99,10 @@ const cents = v => Math.round(Number(v || 0) * 100);
   // ── §5 a $0 row says what it is; an event gift moves Reports ────────────
   const GW = await import("../shared/giftWords.js");
   ok("§5 the $0 label says it is not counted and not a last gift", GW.ZERO_GIFT_LABEL === "$0, not counted, not a last gift", GW.ZERO_GIFT_LABEL);
-  const before = (await api("GET", `/reports/giving-summary?from=${f.today}&to=${f.today}`, tok)).body || {};
+  const dayOf = () => settled(() => api("GET", `/reports/giving-summary?from=${f.today}&to=${f.today}`, tok));
+  const before = (await dayOf()).body || {};
   const pa = await api("PATCH", `/events/${f.ids.event}/attendees/${f.ids.attendee}`, tok, { status: "attended", giftAmount: 41 });
-  const after = (await api("GET", `/reports/giving-summary?from=${f.today}&to=${f.today}`, tok)).body || {};
+  const after = (await dayOf()).body || {};
   ok("§5 a $41 gift at the event moves Reports' count for the day by one", pa.status === 200 && after.giftCount === (before.giftCount || 0) + 1 && cents(after.total) === cents(before.total) + 4100,
     { status: pa.status, before: [before.giftCount, before.total], after: [after.giftCount, after.total] });
 
@@ -112,7 +114,7 @@ const cents = v => Math.round(Number(v || 0) * 100);
 
   // ── §7 Fundraising Overview's period ─────────────────────────────────────
   const last = (await api("GET", "/fundraising/overview?period=last_fy", tok)).body || {};
-  const lastRep = (await api("GET", `/reports/giving-summary?from=${last.period && last.period.start}&to=${last.period && last.period.end}`, tok)).body || {};
+  const lastRep = (await settled(() => api("GET", `/reports/giving-summary?from=${last.period && last.period.start}&to=${last.period && last.period.end}`, tok))).body || {};
   ok("§7 Last FY on Overview is Reports' total and count for the same days", last.periodKey === "last_fy" && cents(last.period.raised) === cents(lastRep.total) && last.period.giftCount === lastRep.giftCount && last.period.raised > 0,
     { overview: last.period && [last.period.raised, last.period.giftCount], reports: [lastRep.total, lastRep.giftCount] });
   const cust = (await api("GET", `/fundraising/overview?period=custom&from=${dec.from}&to=${dec.to}`, tok)).body || {};
