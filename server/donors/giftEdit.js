@@ -12,6 +12,8 @@
 "use strict";
 const { query, run } = require("../../db");
 const { timelineLine, lineMoney } = require("./timelineLine");
+const { storedGiftType } = require("../money/giftTypeStored");
+const { methodValue } = require("../../shared/giftMethods.js");
 
 // Columns that are the gift's own facts. An edit that moves none of these, its
 // fund lines, its tribute or who to tell, changed nothing.
@@ -38,11 +40,16 @@ async function snapshot(orgId, giftId) {
   return { g, lines: JSON.stringify(lines), tribute: { type: g.tribute_type || "", name: g.tribute_name || "", tell: (n && (n.notify_name || n.notify_email)) || "" } };
 }
 
+// FIX-130: a check saved as "cash" before every door asked for its type by its method is put right by the next save of it. She
+// didn't change the type, so the line doesn't say she did.
+const onlyPutRight = (b, a) => methodValue(b.payment_method) === methodValue(a.payment_method) && a.type === storedGiftType(b.type, b.payment_method);
+
 // The gift's own fields that moved, as words ("amount", "fund"), in a stable order.
 function changedWords(before, after) {
   if (!before || !after) return [];
   const out = new Set();
   for (const k of Object.keys(WORDS)) if (norm(k, before.g[k]) !== norm(k, after.g[k])) out.add(WORDS[k]);
+  if (out.has("type") && onlyPutRight(before.g, after.g)) out.delete("type");
   if (before.lines !== after.lines) out.add("fund");
   return [...out];
 }
@@ -82,26 +89,26 @@ async function settleTribute(orgId, giftId, body, written) {
 
 // The honoree's own profile: gifts given in their honor or memory, by someone else.
 async function honoredBy(orgId, donorId) {
-  return query(
+  return require("../core/personHas").read("core.honored", orgId, donorId, () => query(
     `SELECT g.id, ROUND(g.amount * 100)::int AS amount_cents, LEFT(g.date, 10) AS date, g.tribute_type, d.id AS giver_id, d.name AS giver_name, g.anonymous
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id AND d.deleted_at IS NULL
       WHERE g.org_id = ? AND g.tribute_donor_id = ? AND g.donor_id <> ? AND g.tribute_type IS NOT NULL
         AND ${require("../../shared/numbers/giftCount").KEPT("g")}
-      ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 50`, [orgId, donorId, donorId]);
+      ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 50`, [orgId, donorId, donorId]));
 }
 
 // FIX-87 item 6: gifts other people gave that are soft-credited to this person, each its own line on their timeline.
 // Recognition, never their giving: the line carries the credited amount and nothing adds it to a total.
 async function creditedTo(orgId, donorId) {
   const GP = require("../../shared/numbers/giftPerson");
-  return query(
+  return require("../core/personHas").read("core.credits", orgId, donorId, () => query(
     `SELECT sc.id, g.id AS gift_id, ROUND(sc.amount * 100)::int AS amount_cents, ROUND(g.amount * 100)::int AS gift_cents, LEFT(g.date, 10) AS date,
             ${GP.PERSON_ID("d")} AS giver_id, ${GP.PERSON_NAME("d")} AS giver_name, g.anonymous, true AS credit
        FROM gift_soft_credits sc JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE sc.org_id = ? AND sc.donor_id = ? AND g.donor_id <> ? AND (d.deleted_at IS NULL OR d.erased_at IS NOT NULL)
         AND ${require("../../shared/numbers/giftCount").KEPT("g")}
-      ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 50`, [orgId, donorId, donorId]);
+      ORDER BY g.date DESC NULLS LAST, g.id DESC LIMIT 50`, [orgId, donorId, donorId]));
 }
 
 module.exports = { snapshot, changedWords, recordEdit, settleTribute, honoredBy, creditedTo };

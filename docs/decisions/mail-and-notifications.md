@@ -319,10 +319,10 @@ the morning email unless the person turned on its own reminder, so no step goes 
   domain, never by payload fields.** Global suppression still applies; `email.opened` stays unsubscribed. (BUILD-94)
 - **No postal address, no marketing send: refuse it, do not warn.** Scheduled campaigns go back to draft and
   sequences HOLD without consuming a step; this supersedes the older "footer degrades, never blocks" note. (BUILD-94)
-- **An empty explicit segment is zero recipients, in preview and send.** `resolveCampaignRecipients` must
+- **An empty explicit segment is zero recipients, in preview and send.** `filterBySegment` must
   never fall through to everyone; "All Donors" filters to donors and only "Everyone with an email" crosses
   person types. (BUILD-88c, BUILD-94)
-- **A campaign writes exactly one email interaction per recipient (`metadata.via="campaign"`); "Send me a
+- **A campaign writes exactly one email interaction per email, on the record it went to (`metadata.via="campaign"`); "Send me a
   test" goes only to the caller and writes no recipient row or interaction.** (BUILD-88c)
 - **Render the composer preview with the send's own renderer for a real named recipient, and take the merge
   chips from the renderer's list.** An offered token the renderer lacks ships braces to donors. (BUILD-88c)
@@ -573,3 +573,28 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - A sequence or journey skips that one email, writes a timeline line, and carries on. Receipts, pledge reminders, failed card
   notes and one-to-one emails never ask this question. The reader knows English only: an ask in Spanish needs a give button,
   a giving link, or her Yes. A new wording it gets wrong goes in the table in `tests/fix125-no-ask.test.js` first. `campaigns.type` is not evidence of an ask: nobody fills it in.
+
+## Two people at one address, and Send pressed again (FIX-132)
+- **One campaign, one email per address.** An address is compared with `emailKey` (`shared/numbers/onePerson.js`), never with a
+  trim of your own. The send takes its list from the count's answer (`campaignAudience`: `sharing` and `at`), so there is one
+  place that picks. That goes for send now, a scheduled send and held copies, and while Campaign emails are off.
+- **It goes to the person added to Steward first, among those who can get this email.** Never the order the rows come back in.
+- **A no from either covers the address:** do not email, do not contact, Never, unsubscribed, bounced, and do not ask when the
+  email asks. Each person is asked about again just before their email goes.
+- **Two reasons belong to the person, not the address:** they have died, or they have never given and the letter thanks people
+  for giving. The other still gets it, so both are decided before one is picked.
+- **It greets both only when they are one household and both could have had it.** One name for strangers, for three at an
+  address, when either is an organization, and when the other isn't in the audience or is left out. The rule is `otherOfCouple` in
+  `server/outreach/whoIsGreeted.js`, one small function, easy to change. The other's row says `suppressed: same_address`, and
+  the last gift is always the recipient's own. A spouse typed on the
+  record isn't named when their own record says they have died, were left out of this email, or never gave and it thanks people for
+  giving. A held copy that greets somebody who has died since isn't let go, and says so.
+- **Pressing Send again never mails anyone twice.** `server/outreach/onePerAddress.js` says what a row means. Went, may have
+  gone (no sent time and no reason, or `unsure: …`) and held are done for good. Left out or refused may be sent. The row is
+  written before the provider is asked, and a unique index lets one row a campaign have an address. A running send touches
+  `updated_at` every 30 seconds. A refusal is a status from 400 to 499 or one of Steward's own names;
+  anything else may have gone. A row that can't be written is logged and passed over: it never stops the rest of the mailing.
+- **Every reason has its own true words** in `reasonWord` (`server/mail/campaignDelivery.js`). The list of who
+  did not get it reads the same words from the server (`withWhy`), never the code on the row. A new one without words says "Left
+  out" and turns `tests/fix132-one-per-address.test.js` red.
+- **A journey writes to an inbox once a week.** The second person's step is skipped and stays on the Thread, and Going out lists one.

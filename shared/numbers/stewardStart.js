@@ -9,18 +9,20 @@
 "use strict";
 
 async function stewardStart(query, orgId, tz) {
-  const [row] = await query(
+  // FIX-96: on a donor's page, worked out again only when a person or the organization changes.
+  const FACTS = require("../../server/orgs/orgFacts");
+  const [row] = await FACTS.rows(orgId, ["donors", "orgs"],
     `SELECT TO_CHAR(COALESCE(
         (SELECT MIN(created_at) FROM donors WHERE org_id = ?),
         (SELECT created_at FROM orgs WHERE id = ?),
         NOW()
-      ) AT TIME ZONE ?, 'YYYY-MM-DD') AS d`, [orgId, orgId, tz]);
+      ) AT TIME ZONE ?, 'YYYY-MM-DD') AS d`, [orgId, orgId, tz], query);
   return row && row.d ? String(row.d) : null;
 }
 
 // HONEST-15: the same day for an org, its zone read here, so a figure rule (mayAsk.js) needs no booted server.
 async function stewardStartFor(query, orgId) {
-  const [o] = await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]);
+  const [o] = await require("../../server/orgs/orgFacts").rows(orgId, ["orgs"], "SELECT timezone FROM orgs WHERE id=?", [orgId], query);
   return stewardStart(query, orgId, require("./orgTime").normalizeTimezone(o && o.timezone));
 }
 

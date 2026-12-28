@@ -508,7 +508,7 @@ for (const [path, archived] of [["archive", true], ["restore", false]]) {
 // Margaret"): their own name, last gift and, for a one-person email, the facts
 // their draft would carry. Reading only. `editable` marks the words and
 // fields so the editor can be typed in where they show.
-async function previewHtml(req, row, { as = null, editable = false, audienceNoGift = false, starterKey = null } = {}) {
+async function previewHtml(req, row, { as = null, editable = false, audienceNoGift = false, starterKey = null, campaign = null } = {}) {
   const orgId = req.user.orgId;
   const person = await me(req);
   const ectx = await buildEmailContext(orgId);
@@ -526,7 +526,8 @@ async function previewHtml(req, row, { as = null, editable = false, audienceNoGi
     if (d) {
       shownAs = { id: d.id, name: d.name, email: d.email || "" };
       // NUMBERS-8 item 6: a real person's gift fields are theirs or empty, never the sample's $250.
-      fields = { ...(picked ? GP.withoutSampleGift(fields) : fields), ...(await donorFields(orgId, d, ectx)) };
+      fields = { ...(picked ? GP.withoutSampleGift(fields) : fields),
+        ...(await donorFields(orgId, campaign ? await require("../server/outreach/whoIsGreeted").previewedAs(orgId, d, campaign) : d, ectx)) };   // FIX-132: a campaign greets a couple at one address together
       if (personKind) {
         const f = await require("./templates").personFacts(orgId, d.id, req.user.userId);
         if (f) for (const [k, v] of Object.entries(f.values)) if (v != null && String(v) !== "") fields[k] = v;
@@ -634,7 +635,9 @@ app.post("/email-preview", requireAuth, wrap(async (req, res) => {
   const v = EB.validateEmailBlocks(b.blocks || [], PW.typesForSurface("email"));
   if (!v.ok) return res.status(400).json({ error: "invalid_blocks", sentence: v.error });
   const row = { blocks: v.blocks, subject: clip(b.subject || "", 200), preheader: clip(b.preheader || "", 200), starter_key: null };
+  const segment = b.campaign === true && b.segment && typeof b.segment === "object" ? b.segment : null;
   const p = await previewHtml(req, row, { as: b.as || null, editable: b.editable === true, audienceNoGift: b.audienceNoGift === true,
+    campaign: b.campaign === true ? { segment, email_blocks: row.blocks, subject: row.subject, preheader: row.preheader } : null,
     starterKey: typeof b.starterKey === "string" && /^[a-z0-9_]{1,60}$/.test(b.starterKey) ? b.starterKey : null });   // DONOR-3: the starter-words banner
   if (b.campaignName) p.fields.campaign = clip(b.campaignName, 120);
   const html = EB.previewScheme(p.html, b.dark === true);   // BUILDER-2B: light unless Dark mode is pressed

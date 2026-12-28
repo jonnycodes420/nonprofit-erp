@@ -540,6 +540,15 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   organization, case and accents folded. A profile opened by id shows "Loading this person…", or "We couldn't
   find this person", never a record drawn from a bare id. Data health's "People and their businesses" counts
   each person and organization once, and a domain two organizations share proposes nobody.
+- **One row of controls, then the donors (FIX-102).** Beside the title: Log a touch, Record a gift, Add a person, Import.
+  Under it one row, never two: search, her tabs, More lists, Filters, List options (`client/src/components/donors/ListRow.jsx`).
+  A tab that doesn't fit goes into More lists; under 1024 px one button names the open list. A new control goes in the menu
+  it belongs to, never above the list: how to pick people is More lists, what narrows them is Filters (each filter once),
+  how it looks and the export are List options. Every filter that is on is a chip on the line under the row, which is there
+  only then. The menus are `MenuPanel.jsx` (Esc, a click outside, or opening another closes one; focus goes back) and their
+  contents load when opened (`panels.js`), so Donors' first download doesn't grow. Owner totals are Team's, from
+  `GET /portfolio/officers`, never a sum in the browser. A long explanation goes behind `HelpLine`'s "?", a button and not a
+  hover title.
 - **A custom field column sorts by its value (LIST-4).** `server/donors/cfSort.js`, from `groups.buildDonorFilter`:
   the `cf:<key>` key is looked up among the org's own fields and only the stored key reaches SQL. Number and money
   by value, date by day, select in the field's option order, text case-insensitively, checkbox Yes first descending,
@@ -879,3 +888,17 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
 - Going to the Trash or being merged away is not an edit: the trigger skips that update.
 - `personMatch.js` is the one rule for finding a person by typed words, the Trash included. It needs the org id. A search that
   fails says it failed, never "No matches".
+
+## FIX-96 · A donor's page asks only about what they have (28 Dec 2026)
+
+- **A read on the page may be skipped only on a check that is wider than the read.** The check (`server/core/personHas.js`)
+  names the organization and the person and nothing else: no date, no status, no type. Too wide costs one empty read. Too
+  narrow makes a gift, a pledge or a "do not contact" disappear. A read that finds rows by anything but this person's id
+  (a household, a guest with no donor id) is not skipped unless the check counts those rows too.
+- Each product registers its own check beside its reader (`HAS.register`), so Core never names a product's table. A new kind needs
+  a person with one row of it in `tests/lib/fix96Page.js`, or the suite is red.
+- All the checks are one statement, asked once per request and never kept. If it fails, every read runs.
+- **A fact about the whole organization is kept until something it reads changes, never on a timer** (`server/orgs/orgFacts.js`):
+  the caller names the tables it reads, the change log says whether one has changed, and the log is asked once per open. In
+  TEST_MODE the plan is read, and a table left unnamed is an error. A table outside the change log can't be kept.
+- **Never keep a permission.** Who is asking is read live, once per request (`server/auth/whoAsks.js`).

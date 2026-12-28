@@ -1025,10 +1025,10 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
     // return a donor to voluntary cadence.
     // SCALE-2: asked about some people (a page of the donors list, one
     // profile, the after-change step), these three read only those people.
-    query(`SELECT DISTINCT donor_id FROM recurring_subscriptions
+    require("../core/personHas").read("money.plans", orgId, donorIds, () => query(`SELECT DISTINCT donor_id FROM recurring_subscriptions
             WHERE org_id = ? AND status IN ('active','past_due','recovering','recovered','paused')${donorIds ? " AND donor_id = ANY(?)" : ""}`,
-          [orgId, ...idParams]),
-    query(`SELECT DISTINCT donor_id FROM pledges WHERE org_id = ? AND status = 'open'${donorIds ? " AND donor_id = ANY(?)" : ""}`, [orgId, ...idParams]),
+          [orgId, ...idParams])),
+    require("../core/personHas").read("money.pledges", orgId, donorIds, () => query(`SELECT DISTINCT donor_id FROM pledges WHERE org_id = ? AND status = 'open'${donorIds ? " AND donor_id = ANY(?)" : ""}`, [orgId, ...idParams])),
     // Last meaningful contact — powers HANDLED (the list stops resurfacing
     // someone already called; the badge is untouched, they are still drifting).
     query(`SELECT donor_id, MAX(date) AS last_contact FROM interactions

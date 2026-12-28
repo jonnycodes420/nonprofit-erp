@@ -691,7 +691,7 @@ app.post("/custom-fields/:id/restore", requireAuth, requireAdmin, checkWriteAcce
 
 app.get("/donors/:id/custom-fields", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId))) return res.status(404).json({ error: "Donor not found" }); // BUILD-75 B: the parent must be YOURS before children are answered
-  const [donor] = await query(`SELECT custom_fields FROM donors WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
+  const donor = await require("../core/personHas").row(req.user.orgId, req.params.id);
   const vals = donor?.custom_fields || {};
   const defs = await loadCfDefs("donor", req.user.orgId);
   res.json(defs.map(d => ({ ...cfDefOut(d), value: vals[d.key] !== undefined ? vals[d.key] : null })));

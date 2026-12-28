@@ -11,6 +11,7 @@ import { EditedMarker, ItemMenu } from "../RecordHistory";
 import { unchangedWords } from "../../../../shared/timelineEcho.js";   // FIX-87: a line about a record is not the record
 import { useReceipts } from "./ReceiptsAndStatements";
 import { orgTodayCivil } from "../../lib/orgToday";
+import { withMethod } from "../../lib/giftForm";
 import { lastGift } from "../../lib/stickyGift";   // QUICKADD-1
 import { STAGES, T, moveUrgency } from "../shared";
 import { givingStrengthOf } from "../../../../shared/givingStrength.js";   // LIST-6
@@ -83,7 +84,7 @@ export function useProfilePipeline({ givingOpen, donor, setDesignations, refresh
     // shown as "Same as last" she can clear.
     if(initialAddGift.carry){
       const c=lastGift();
-      setAddGiftForm(f=>({...f,...(c.date?{date:c.date}:{}),...(c.method?{payment_method:c.method}:{}),...(c.fund?{fund:c.fund}:{}),
+      setAddGiftForm(f=>({...(c.method?withMethod(f,c.method):f),...(c.date?{date:c.date}:{}),...(c.fund?{fund:c.fund}:{}),
         ...(c.campaign?{campaign:c.campaign,campaign_id:c.campaign.id}:{}),...(c.appeal?{appeal:c.appeal}:{}),...(c.page?{page:c.page}:{}),carried:c}));
     }
   },[initialAddGift]);

@@ -41,7 +41,7 @@ const looksLikeBusiness = name => {
   if (BUSINESS_WORD.test(n) || ORG_NAME.test(n)) return true;
   return n.split(/\s+/).length >= 3 && BUSINESS_WEAK.test(n) && !JOINT.test(n);
 };
-const isOrg = p => p.kind === "organisation" || p.kind === "organization" || looksLikeBusiness(p.name);
+export const isOrg = p => p.kind === "organisation" || p.kind === "organization" || looksLikeBusiness(p.name);
 const INITIAL = /^[A-Za-z]\.?$/;
 const lastWord = s => { const w = String(s || "").trim().replace(/,.*$/, "").split(/\s+/).filter(t => !/^(jr|sr|ii|iii|iv|v)\.?$/i.test(t)); return w.length > 1 ? w[w.length - 1] : ""; };
 const titled = t => /\.$/.test(t) || /^(miss|pastor|rabbi|hon)$/i.test(t) ? t : `${t}.`;

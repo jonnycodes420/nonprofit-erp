@@ -29,6 +29,7 @@ const BASE = process.env.BASE || "http://localhost:5601";
 const APP = process.env.APP_URL || "http://localhost:4173";
 const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright");
 const { DIST } = require("./lib/dist");
+const M = require("./lib/donorsMenus");   // FIX-102: the menus above the Donors list
 const PASSWORD = "loadtest1234";
 
 (async () => {
@@ -221,21 +222,20 @@ const PASSWORD = "loadtest1234";
 
     await step("§5 saved view", async () => {
       await page.goto(`${APP}/app/donors`, { waitUntil: "networkidle", timeout: 60000 });
-      const menu = page.locator('[data-testid="dir-views"]');
-      await menu.waitFor({ timeout: 20000 });
-      await menu.selectOption(view.body.view.id);
+      const openList = () => page.locator('[data-testid="more-lists-toggle"]').first().getAttribute("data-open-list");
+      await M.openView(page, view.body.view.id);
       const chips = page.locator('[data-testid="filter-chip"]');
       ok("§5 fixture: picking the view applies its filter", await until(async () => (await chips.count()) === 1), null);
       await page.locator('[data-testid="filter-chip-remove"]').first().click();
-      ok("§5 changing a filter marks the view edited", await until(async () => (await menu.inputValue()) === "__edited"), await menu.inputValue());
-      await menu.selectOption(view.body.view.id);
+      ok("§5 changing a filter marks the view edited", await until(async () => / \(edited\)$/.test((await openList()) || "")), await openList());
+      await M.openView(page, view.body.view.id);
       ok("§5 picked again, it applies again (main: \"it already had that value\", nothing happened)",
         await until(async () => (await chips.count()) === 1 && /Harrowgate/.test(await chips.first().innerText())), null);
     });
 
     await step("§6 touch titled", async () => {
       await page.locator('[data-testid="filter-chip-remove"]').first().click().catch(() => {});
-      await page.locator('[data-testid="dir-add-filter"]').click();
+      await (await M.openMenu(page, "filters", '[data-testid="dir-add-filter"]')).locator('[data-testid="dir-add-filter"]').click();
       await page.locator('[data-testid="filter-field-touch_titled"]').click();
       ok("§6 an empty title says \"Type the touch's title.\" under it (main: a disabled button and nothing said)",
         await until(async () => /Type the touch's title\./.test(await page.locator('[data-testid="filter-empty-hint"]').innerText().catch(() => ""))), null);

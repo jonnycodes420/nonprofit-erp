@@ -103,6 +103,7 @@ export const SURFACES = [
   { name: "campaigns.tidy", file: "components/campaigns/CampaignTidy.jsx", read: "Tidy campaigns: drafts, look-alikes and their gifts", shows: ["campaigns", "gifts"] },
   { name: "connections.cards", file: "components/Connections.jsx", read: "Connections: every card's state, last count and what waits", shows: ["gifts"] },
   { name: "connections.removed-gifts", file: "components/connections/RemovedGifts.jsx", read: "Stripe: the gifts of people deleted since", shows: ["gifts", "donors"] },
+  { name: "connections.waiting", file: "components/connections/WaitingPayments.jsx", read: "A connection: the payments that haven't cleared or can't be read", shows: ["gifts", "donors"] },
   { name: "connections.quickbooks", file: "components/QboSync.jsx", read: "QuickBooks: the gifts waiting to be sent", shows: ["gifts"] },
   { name: "connections.xero", file: "components/XeroSync.jsx", read: "Xero: the gifts waiting to be sent", shows: ["gifts"] },
   { name: "finance.stripe-summary", file: "components/Finance.jsx", read: "Finance: Stripe's totals", shows: ["gifts", "deposits"] },
@@ -144,7 +145,7 @@ export const SURFACES = [
   { name: "home.handled", file: "components/home/HandledMoves.jsx", read: "Moves browser: the moves marked done or set aside this week, each with Reopen", shows: ["insight_outcomes", "home_week_five"] },
   // DATA-1: the suggestion queue, the donors list's tab counts, a field's history, an import's suggestion count
   { name: "data-health.suggestions", file: "components/dataHealth/SuggestionQueue.jsx", read: "Data health: the suggestions, their count and each kind's", shows: ["donors", "gifts"] },
-  { name: "donors.tab-counts", file: "components/donors/PinnedTabs.jsx", read: "Donors: each pinned tab's count", shows: ["donors", "gifts"] },
+  { name: "donors.tab-counts", file: "components/donors/listTabs.js", read: "Donors: each pinned tab's count", shows: ["donors", "gifts"] },
   { name: "profile.field-history", file: "components/profile/FieldTools.jsx", read: "A field's History on the profile", shows: ["donors"] },
   { name: "imports.verification-sheets", file: "components/import/VerificationSheets.jsx", read: "Verification sheets: each move, its state, and the imports that could be in one", shows: ["imports", "migrations", "migration_signatures", "gifts", "donors"] },
   { name: "imports.receipt-suggestions", file: "components/settings/ImportReceiptExtras.jsx", read: "An import's receipt: the suggestions for its people", shows: ["donors", "imports"] },

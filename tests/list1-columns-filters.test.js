@@ -258,8 +258,9 @@ async function makeOrg(id, slug, name, users) {
   const leftB = ((await api("GET", "/donors/list-setup", tbig)).body.views || []).map(v => v.name);
   ok("§6 in a second org a view saves, saves as new and deletes; another org's delete does not touch it", bv.status === 200 && bv2.status === 200
     && crossDel.status !== 200 && delB.status === 200 && leftB.join() === "Second org view, edited", { bv: bv.status, bv2: bv2.status, crossDel: crossDel.status, delB: delB.status, leftB });
-  const views = require("fs").readFileSync(require("path").join(__dirname, "..", "client", "src", "components", "DonorFilters.jsx"), "utf8");
-  ok("§6 a delete the server refuses says why beside the menu", /data-testid="dir-view-delete"\s+onClick=\{async \(\) => \{ setMsg\(""\); try \{ await onDelete\(active\); \} catch/.test(views));
+  const views = require("fs").readFileSync(require("path").join(__dirname, "..", "client", "src", "components", "donors", "ViewActions.jsx"), "utf8");
+  ok("§6 a delete the server refuses says why beside the button", /k: "delete",[^\n]*onClick: \(\) => run\(\(\) => onDelete\(hers\), "That view was not deleted\."\)/.test(views)
+    && /try \{ await fn\(\); return true; \}\s+catch \(e\) \{ setMsg\(\(e && e\.sentence\)/.test(views) && /\{msg && <span role="alert"/.test(views));
   await reset(BIG);
   await reset(ORG);
 

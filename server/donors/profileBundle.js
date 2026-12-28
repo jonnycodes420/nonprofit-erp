@@ -42,7 +42,7 @@ const FIRST_SCREEN = [
 const firstScreen = id => FIRST_SCREEN.map(p => p.split(":id").join(encodeURIComponent(id)));
 const spellings = id => new Set([...firstScreen(id), ...FIRST_SCREEN.map(p => p.split(":id").join(id))]);
 
-function mount({ app, requireAuth, wrap, answer, query }) {
+function mount({ app, requireAuth, wrap, answer, donorPage }) {
   app.get("/donors/:id/profile", requireAuth, wrap(async (req, res) => {
     const id = String(req.params.id);
     const all = firstScreen(id);
@@ -51,8 +51,7 @@ function mount({ app, requireAuth, wrap, answer, query }) {
     const refused = asked.filter(p => !ok.has(p));
     if (refused.length) return res.status(400).json({ error: "not_a_profile_read", message: "That read is not part of this profile's first screen.", paths: refused });
     // REDTEAM-1: another org's person is a 404 for the whole answer.
-    const [mine] = await query(`SELECT 1 FROM donors WHERE id=? AND org_id=?`, [id, req.user.orgId]);
-    if (!mine) return res.status(404).json({ error: "Not found" });
+    if (!(await donorPage(req, id))) return res.status(404).json({ error: "Not found" });
     await answer(req, res, asked.length ? asked : all);
   }));
 }

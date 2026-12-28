@@ -8,7 +8,9 @@
 "use strict";
 
 const emailKey = email => String(email || "").trim().toLowerCase();
+// The same key, in SQL (FIX-132). A change to one is a change to both.
+const EMAIL_KEY_SQL = col => `LOWER(TRIM(COALESCE(${col}, '')))`;
 // The key of the person record `id` is, given its email.
 const personKey = (id, email) => (emailKey(email) ? "email:" + emailKey(email) : "id:" + id);
 
-module.exports = { personKey, emailKey };
+module.exports = { personKey, emailKey, EMAIL_KEY_SQL };

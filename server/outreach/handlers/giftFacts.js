@@ -10,6 +10,7 @@
 // An event whose door died before stating them (not `ready`) is decided on the
 // record as it stands now, which is the best answer left.
 "use strict";
+const { PAID_AN_INSTALLMENT } = require("../../core/incomeKinds");
 
 // A gift removed before its handlers ran (an undo, a delete) starts nothing.
 async function giftFacts(p, { query }) {
@@ -22,7 +23,7 @@ async function giftFacts(p, { query }) {
                 AND (x.notes ILIKE '%recurring%' OR x.type = 'recurring')) AS prior_recurring_noted,
             (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = d.org_id AND x.donor_id = d.id AND x.id <> ? AND x.amount > 0
                 AND (x.recurring_subscription_id IS NOT NULL OR x.type = 'recurring')) AS prior_recurring,
-            EXISTS (SELECT 1 FROM gifts x WHERE x.id = ? AND x.type = 'pledge payment') AS installment
+            EXISTS (SELECT 1 FROM gifts x WHERE x.id = ? AND ${PAID_AN_INSTALLMENT("x")}) AS installment
        FROM donors d WHERE d.id = ? AND d.org_id = ?`, [p.giftId, p.giftId, p.giftId, p.donorId, p.orgId]);
   if (!d) return null;
   return { ...p, giftCount: Number(d.gift_count), status: d.status, stage: d.stage, subscriptionStatus: d.stripe_subscription_status || null,

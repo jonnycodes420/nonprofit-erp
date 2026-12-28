@@ -22,12 +22,12 @@ import { giftAmountProblem } from "../../lib/amountCheck";   // INPUT-1
 import { isFarOutside, askFarOutside, sendAsking } from "../../lib/farOutside";   // IMPORT-11; SAFE-5 item 2
 import { confirmGiftDate } from "../../lib/giftDateCheck";   // INPUT-1: Jan 1, 1900 asks first   // THANKS-1 item 5: one delete dialog
 
-export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, journey, setJourneyList, setJourneySuggest, setAddPick, setAddPreview, setAddErr, onInteractionAdded, setJourney, journeyBusy, setJourneyBusy, addPick, setGiftLoading, loadGiftsFull, loadPlannedGifts, loadPledges, dpTab, fundAffinity, loadMaterials, loadFundAffinity, setCampaigns, giftCfDefs, giftsFull, setGiftEditId, giftEditForm, setGiftSaving, receiptForGift, addGiftForm, setAddGiftForm, setGiftErr, addGiftIdemRef, setAddGiftOpen, refreshSoftCredit, addPledgeIdemRef, pledgeForm, setPledgeForm, setAddPledgeOpen, setPledgeSaving, setPledgeResendBusyId, setPledgeResentIds, pgForm, setPgForm, setAddPgOpen, setPgSaving, matNote, setMatNote, setMatUploading }) {
+export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, journey, setJourneyList, setJourneySuggest, setAddPick, setAddPreview, setAddErr, onInteractionAdded, setJourney, journeyBusy, setJourneyBusy, addPick, setGiftLoading, loadGiftsFull, loadPlannedGifts, loadPledges, dpTab, fundAffinity, loadMaterials, loadFundAffinity, campaigns, setCampaigns, sequences, setSequences, giftCfDefs, giftsFull, setGiftEditId, giftEditForm, setGiftSaving, receiptForGift, addGiftForm, setAddGiftForm, setGiftErr, addGiftIdemRef, setAddGiftOpen, refreshSoftCredit, addPledgeIdemRef, pledgeForm, setPledgeForm, setAddPledgeOpen, setPledgeSaving, setPledgeResendBusyId, setPledgeResentIds, pgForm, setPgForm, setAddPgOpen, setPgSaving, matNote, setMatNote, setMatUploading }) {
   // The list: a person can be in several journeys, so it is always offered.
   useEffect(()=>{
     let live=true;
     if(!donor?.id)return undefined;
-    apiFetch("/journeys").then(d=>{ if(live)setJourneyList(d?.journeys||[]); }).catch(()=>{ if(live)setJourneyList([]); });
+    apiFetch("/journeys/pick").then(d=>{ if(live)setJourneyList(d?.journeys||[]); }).catch(()=>{ if(live)setJourneyList([]); });
     const ex=journey&&journey.status==="done"?`?exclude=${encodeURIComponent(journey.templateId||"")}`:"";
     apiFetch(`/donors/${donor.id}/journey-suggestion${ex}`).then(d=>{ if(live)setJourneySuggest(d?.suggestion||null); }).catch(()=>{ if(live)setJourneySuggest(null); });
     return ()=>{live=false;};
@@ -74,16 +74,23 @@ export function useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, jou
   // pledges (the Giving tab and the rail read the same answer) and the support panel.
   useChanged(["gift","pledge"],()=>{loadPledges();if(fundAffinity&&fundAffinity.donorId===donor.id)loadFundAffinity();});
 
+  // FIX-96: only the Giving tab shows sequences and campaigns, so they are read once it opens. Until each has answered it is
+  // null, and the tab says it is loading; a read that failed is false, and it says that. Never that there are none.
   useEffect(()=>{
+    if(!givingOpen||sequences)return;
+    apiFetch("/sequences").then(rows=>setSequences(Array.isArray(rows)?rows.filter(s=>s.status==="active"):[])).catch(()=>setSequences(s=>s||false));
+  },[givingOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(()=>{
+    if(!givingOpen||campaigns)return;
     // BUILD-32 — attribute gifts to goal'd fundraising campaigns (the ones with
     // thermometers), not pure email blasts, so a picked campaign actually moves
     // a goal. Falls back to the email-campaign list if fundraising has none yet.
     apiFetch("/fundraising/campaigns").then(r=>{
       const camps=Array.isArray(r)?r:[];
       if(camps.length)setCampaigns(camps);
-      else apiFetch("/campaigns").then(r2=>setCampaigns(Array.isArray(r2)?r2:[])).catch(()=>{});
-    }).catch(()=>apiFetch("/campaigns").then(r2=>setCampaigns(Array.isArray(r2)?r2:[])).catch(()=>{}));
-  },[]);
+      else apiFetch("/campaigns").then(r2=>setCampaigns(Array.isArray(r2)?r2:[])).catch(()=>setCampaigns(false));
+    }).catch(()=>apiFetch("/campaigns").then(r2=>setCampaigns(Array.isArray(r2)?r2:[])).catch(()=>setCampaigns(false)));
+  },[givingOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // GIFTS-3 item 1: the edit sends the one gift body (lib/giftForm.js), the
   // same one New gift sends, and its soft credit, tribute and match when changed.

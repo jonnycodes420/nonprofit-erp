@@ -20,9 +20,9 @@ async function nextStepsFor(query, orgId, donorIds, today) {
   const byDonor = new Map();
   if (!ids.length) return new Map();
   const add = (donorId, c) => { if (!byDonor.has(donorId)) byDonor.set(donorId, []); byDonor.get(donorId).push(c); };
-  for (const t of await query(
+  for (const t of await require("../core/personHas").read("outreach.threads", orgId, ids, () => query(
     `SELECT id, donor_id, next_step_label, next_step_type, due_date, due_time
-       FROM threads WHERE org_id = ? AND donor_id = ANY(?::text[]) AND closed_at IS NULL`, [orgId, ids]))
+       FROM threads WHERE org_id = ? AND donor_id = ANY(?::text[]) AND closed_at IS NULL`, [orgId, ids])))
     add(t.donor_id, { kind: "thread", id: t.id, taskId: null, type: t.next_step_type || null, label: t.next_step_label,
       due: String(t.due_date || "").slice(0, 10), time: t.due_time || null });
   for (const k of await query(

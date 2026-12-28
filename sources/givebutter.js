@@ -21,7 +21,7 @@
 // day rather than waiting out the five-day grace. So a stopped plan is
 // expressed as exactly that, and no second channel exists to keep in step.
 
-const { firstOf, toCents, toCivilDate, dropNotice, listSkip } = require("./field.js");
+const { firstOf, toCents, toCivilDate, dropNotice, readPageOf, instantOf, listOf } = require("./field.js");
 const { attachPeople } = require("./people.js");
 
 // CONNECT-5 · THE WINDOW. /transactions takes no date, so every read, the first and every later one, walks every page
@@ -72,6 +72,9 @@ const STOPPED_PLAN_STATUSES = ["failed", "canceled", "cancelled", "paused"];
 
 // Given back in full. CONNECT-5: "partially_refunded" is a gift with some of it returned, and "disputed" is money held
 // while the bank decides, not money returned. Both used to be read as refunded, so the gift never came in.
+// FIX-113: THE STATUSES THAT MEAN PAID, BY NAME. Anything else used to be read as paid. Givebutter's reference gives a
+// status no list of values, and one of its two shapes of a transaction has no status at all, so none is still paid.
+const PAID = ["succeeded", "paid", "completed", "partially_refunded", "disputed"];
 const REFUNDED = ["refunded", "reversed", "chargeback"];
 const wasRefunded = x => !!x && (x.refunded === true || (typeof x.refunded === "string" && !!x.refunded && x.refunded !== "false") || !!x.refunded_at);
 const FAILED = ["failed", "declined", "canceled", "cancelled", "voided"];
@@ -100,6 +103,7 @@ function mapTransaction(t) {
   if (REFUNDED.includes(raw) || (gone.length > 0 && !partial)) status = "refunded";
   else if (FAILED.includes(raw)) status = "failed";
   else if (PENDING.includes(raw)) return { drop: "pending", id };
+  else if (!PAID.includes(raw)) return { drop: "unknown_status", id };
 
   const when = toCivilDate(firstOf(t, FIELD_MAP.occurredAt));
   if (!when) return { drop: "bad_date", id };
@@ -130,6 +134,13 @@ function mapTransaction(t) {
       memo: [String(firstOf(t, FIELD_MAP.memo) ?? "").trim(), partial && status === "completed" && !refundedCents ? "Partly refunded in Givebutter" : ""].filter(Boolean).join(". "),
     },
   };
+}
+
+// FIX-113: what can still be said about a transaction that isn't a gift yet. Givebutter never says it was a bank payment.
+function factsOf(t) {
+  const raw = String(firstOf(t, FIELD_MAP.status) ?? "").toLowerCase(), when = firstOf(t, FIELD_MAP.occurredAt), cents = toCents(firstOf(t, FIELD_MAP.amount));
+  return { on: toCivilDate(when), at: instantOf(when), cents: cents > 0 ? cents : null, over: FAILED.includes(raw) || REFUNDED.includes(raw),
+    name: String([firstOf(t, FIELD_MAP.donorFirst), firstOf(t, FIELD_MAP.donorLast)].filter(Boolean).join(" ") || firstOf(t, FIELD_MAP.donorName) || "").trim() };
 }
 
 // A stopped plan -> a `failed` contract row carrying the plan's identity. See
@@ -184,10 +195,7 @@ async function get(http, url, key) {
   return res.body;
 }
 
-function items(body) {
-  for (const k of ["data", "transactions", "plans", "items"]) if (Array.isArray(body?.[k])) return body[k];
-  return Array.isArray(body) ? body : [];
-}
+const items = body => listOf(body, ["data", "transactions", "plans", "items"], "Givebutter");
 // Givebutter pages by number; `meta.last_page` / `links.next` both appear in
 // Laravel-shaped APIs, so both are read.
 function hasNextPage(body, page) {
@@ -208,13 +216,8 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
   const qs = new URLSearchParams({ per_page: String(PAGE_LIMIT), page: String(page) });
   const body = await get(http, `${base}/transactions?${qs}`, key);
 
-  const rows = [], drops = {}, skipped = [], refunds = [];
-  for (const t of await nameContacts(items(body), { base, key, http })) {
-    const out = mapTransaction(t);
-    if (out.drop) { drops[out.drop] = (drops[out.drop] || 0) + 1; listSkip(skipped, out); continue; }
-    if (out.refund) refunds.push(out.refund);
-    rows.push(out.row);
-  }
+  const read = readPageOf();
+  for (const t of await nameContacts(items(body), { base, key, http })) read.add(mapTransaction(t), () => factsOf(t));
 
   const more = hasNextPage(body, page);
   const notices = [];
@@ -229,7 +232,7 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
         for (const p of items(plans)) {
           const out = mapStoppedPlan(p, { today });
           if (out.drop) continue;
-          rows.push(out.row);
+          read.rows.push(out.row);
           stopped++;
         }
         last = !hasNextPage(plans, pp);
@@ -241,8 +244,8 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
     }
   }
 
-  const n = dropNotice("Givebutter", drops); if (n) notices.push(n);
-  return { rows, refunds, cursor: more ? String(page + 1) : null, done: !more, notices, skipped };
+  const n = dropNotice("Givebutter", read.drops); if (n) notices.push(n);
+  return { ...read, cursor: more ? String(page + 1) : null, done: !more, notices };
 }
 
 // CONNECT-5 · WHO GAVE, when the transaction names only a contact.
@@ -277,6 +280,7 @@ async function testCredentials({ credentials, http, today, env = process.env }) 
 
 module.exports = {
   key: "givebutter",
+  readsAll: true,   // FIX-113: no window, so nothing can fall behind one
   fetchRows,
   PERMISSION, notConfigured: ({ refusedStatus } = {}) => (refusedStatus === 403 ? PERMISSION : null),
   testCredentials,

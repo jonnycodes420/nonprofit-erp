@@ -49,6 +49,7 @@ try { ({ assertSurfacesAgree } = require("./lib/surfacesAgree")); } catch { /* a
 
 const ROOT = path.join(__dirname, "..");
 const { DIST } = require("./lib/dist");   // CI-2: this shard's dist
+const M = require("./lib/donorsMenus");   // FIX-102: the menus above the Donors list
 const APP = process.env.APP_URL || "http://localhost:4173";
 const PASSWORD = "loadtest1234";
 const FAST = process.env.BREAKER_FAST === "1";
@@ -197,7 +198,7 @@ async function newPage(ctx) {
 const writesTo = (page, re, status) => page.writes.filter(w => re.test(w.m + " " + w.url) && (status === undefined || (status === "2xx" ? w.status < 300 : w.status === status)));
 async function openSheetImport(page) {
   if (!/\/donors(\?|$)/.test(page.url())) await page.goto(`${APP}/donors`, { waitUntil: "domcontentloaded", timeout: 60000 });
-  await page.getByRole("button", { name: /Import & tools/ }).first().click({ timeout: 30000 });
+  await page.getByRole("button", { name: "Import", exact: true }).first().click({ timeout: 30000 });
   await page.getByRole("menuitem", { name: /Import a spreadsheet|Any spreadsheet/ }).first().click({ timeout: 10000 });
   await page.waitForSelector('[data-testid="sheet-import"]', { timeout: 15000 });
 }
@@ -882,7 +883,7 @@ async function caseEnter() {
 
   // merge (Data health, two records compared, the merge confirm on screen)
   await page.goto(`${APP}/donors`, { waitUntil: "domcontentloaded", timeout: 60000 });
-  await page.getByText("Data health", { exact: true }).first().click({ timeout: 30000 }).catch(() => {});
+  await M.openList(page, "health").catch(() => {});
   await page.getByText("Review duplicates", { exact: true }).first().click({ timeout: 20000 }).catch(() => {});
   const pair = page.locator('[data-testid="dh-pair"]').first();
   if (await pair.waitFor({ timeout: 20000 }).then(() => true).catch(() => false)) {

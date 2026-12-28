@@ -712,7 +712,7 @@ app.get("/mailbox", requireAuth, wrap(async (req, res) => {
     [req.user.userId, req.user.orgId]);
   const never = await query(
     `SELECT id, pattern, kind FROM mailbox_never_log WHERE user_id=? ORDER BY pattern`, [req.user.userId]);
-  const [org] = await query("SELECT id, org_kind FROM orgs WHERE id=?", [req.user.orgId]);
+  const [org] = await require("../orgs/orgFacts").rows(req.user.orgId, ["orgs"], "SELECT id, org_kind FROM orgs WHERE id=?", [req.user.orgId]);
   const demo = ML.isDemoMailboxOrg(org);
   // A demo's "connected" Gmail is built here, never stored: no row, no token,
   // and the sync tick has nothing to find.

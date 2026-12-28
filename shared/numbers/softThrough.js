@@ -98,14 +98,15 @@ async function throughSummary(query, orgId, orgDonorId) {
 // rows as throughByPerson, so the person's line and the organization's row for them are one number.
 // `how` says which: "soft_credit", "gives_through_link", "officer_link", or "both".
 async function givesThroughOf(query, orgId, personId) {
-  const rows = await query(
+  // FIX-96: a gift is credited to them by a soft credit or by a link, and by nothing else (CREDITED_THROUGH)
+  const rows = await require("../../server/core/personHas").read(["core.credits", "core.links"], orgId, personId, () => query(
     `SELECT ct.through_id, o.name, COALESCE(SUM(ct.cents), 0)::bigint AS cents, COUNT(DISTINCT ct.gift_id)::int AS gifts,
             CASE WHEN COUNT(DISTINCT ct.how) > 1 THEN 'both' ELSE MIN(ct.how) END AS how, ARRAY_AGG(DISTINCT ct.how) AS hows
        FROM ${CREDITED_THROUGH()} ct
        JOIN donors o ON o.id = ct.through_id AND o.org_id = ?
       WHERE ct.person_id = ? AND ${ORG_SQL("o")}   -- the person's side lists organizations (NUMBERS-8); a trust's own Through list reads any record
       GROUP BY ct.through_id, o.name
-      ORDER BY cents DESC, o.name`, [orgId, orgId, orgId, personId]);
+      ORDER BY cents DESC, o.name`, [orgId, orgId, orgId, personId]));
   return rows.map(r => ({ id: r.through_id, name: r.name, cents: Number(r.cents) || 0, gifts: Number(r.gifts) || 0, how: r.how,
     howWords: howWordsOf(r.hows),
     source: ATTACH.givesThrough(personId, r.through_id) }));

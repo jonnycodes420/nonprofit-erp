@@ -23,6 +23,7 @@
 "use strict";
 
 const { deadControls } = require("./deadControls");
+const M = require("./donorsMenus");   // FIX-102: the menus above the Donors list
 
 async function everyControlAnswers(browser, { auth, api, password, officer = null, APP, ok, tabs, donorId, profileTabs, only = false }) {   // LANES-1: only = Home and `tabs`, one product's
   profileTabs = profileTabs.filter(t => t !== "related");   // the rail's Household and related is a dialog, reached from its tabs
@@ -110,20 +111,24 @@ async function donorsListAnswers(page, { APP, ok }) {
   await page.keyboard.press("Backspace"); await page.keyboard.press("Backspace"); await page.waitForTimeout(1200);
   const left = new URL(page.url()).searchParams.get("q");
   ok("emptying the Donors search box clears the search (the address keeps no ?q=)", typed === "an" && !left, { typed, left });
-  // Clear filters with More filters open: the panel closes with the filters (the pass alone closes More filters first).
+  // Clear inside the open Filters panel: the panel closes with the filters (the pass alone closes the panel first).
   await page.goto(APP + "/donors?q=an", { waitUntil: "domcontentloaded", timeout: 45000 }).catch(() => {});
-  const more = page.locator('[data-testid="dir-add-filter"]').first();
+  const more = page.locator('[data-testid="donors-filters-toggle"]').first();
   await more.waitFor({ timeout: 15000 }).catch(() => {});
+  ok("the Donors list has its Filters button", (await more.count().catch(() => 0)) > 0);
   if (await more.count().catch(() => 0)) {
-    await more.click().catch(() => {}); await page.waitForTimeout(400);
+    await M.openMenu(page, "filters", '[data-testid="filters-clear"]').catch(() => {}); await page.waitForTimeout(400);
     const opened = await more.getAttribute("aria-expanded").catch(() => null);
-    await page.locator('[data-testid="dir-clear-filters"]').first().click().catch(() => {}); await page.waitForTimeout(900);
+    await page.locator('[data-testid="filters-clear"]').first().click().catch(() => {}); await page.waitForTimeout(900);
+    const q = new URL(page.url()).searchParams.get("q");
     const still = await more.getAttribute("aria-expanded").catch(() => null);
-    ok("Clear filters closes More filters", opened === "true" && still !== "true", { opened, still });
+    ok("Clear filters clears the search and closes the Filters panel", opened === "true" && still !== "true" && !q, { opened, still, q });
   }
-  const sort = page.locator('[data-testid="dir-sort"]').first();
+  const sort = (await M.openMenu(page, "options", '[data-testid="dir-sort"]').catch(() => page)).locator('[data-testid="dir-sort"]').first();
+  ok("List options holds Sort by", (await sort.count().catch(() => 0)) > 0);
   if (await sort.count().catch(() => 0)) {
     await sort.selectOption("name").catch(() => {});
+    await M.closeMenu(page).catch(() => {});
     await page.waitForFunction(() => /[?&]sort=name\b/.test(location.search), null, { timeout: 5000 }).catch(() => {});
     await page.waitForTimeout(1500);
     // each person's link, once, in the order the list draws them (a row links its name twice: the avatar and the name)

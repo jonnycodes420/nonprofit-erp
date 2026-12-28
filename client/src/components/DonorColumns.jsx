@@ -160,7 +160,7 @@ export function ColumnEditor({ setup, layout, onSave, onReset, onSaveOrg, onClos
     setBusy(false);
   };
   return (
-    <Modal onClose={onClose} width={760} title="Edit columns" subtitle="Pick the columns you want on your list. Only you see this layout." ariaLabel="Edit columns">
+    <Modal onClose={onClose} width={760} title="Choose columns" subtitle="Pick the columns you want on your list. Only you see this layout." ariaLabel="Choose columns">
       <div data-testid="col-editor" style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 18 }}>
         <div style={{ minWidth: 0 }}>
           <input data-testid="col-editor-search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search fields"

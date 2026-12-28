@@ -71,11 +71,57 @@ function dropNotice(provider, drops) {
 // CONNECT-2: a row refused for a problem with the ROW itself (no id, a date
 // or an amount nobody can read) is LISTED, with the provider's id, so the
 // card can say which one and why. A payout or a pending payment is not a
-// problem and is only counted.
-const LISTED_DROPS = ["no_external_id", "bad_date", "bad_amount"];
+// problem and is only counted. FIX-113: a status nobody has seen is one too.
+const LISTED_DROPS = ["no_external_id", "bad_date", "bad_amount", "unknown_status"];
 function listSkip(skipped, out) {
   if (!out || !LISTED_DROPS.includes(out.drop) || skipped.length >= 100) return;
   skipped.push({ externalId: out.id ? String(out.id) : null, reason: out.drop });
 }
 
-module.exports = { readPath, firstOf, toCents, toCivilDate, dropNotice, listSkip, LISTED_DROPS };
+// FIX-113 · WHAT A PAGE SAID, FOR EVERY ADAPTER. A payment that isn't money yet, or can't be read, is handed to the
+// runner in `waiting`, so it is looked for again until it is one or the other (server/connections/waiting.js). It used to
+// be counted and forgotten, and three days later the reading window had moved past it for good.
+//   facts   what the adapter can still say about it: { on, cents, name, at (ms), locationId, method, over }
+//           `over`: the provider says it failed or was given back, so there is nothing to wait for (its id goes in `over`).
+//   left    payments the organization's own choice leaves out; one that was waiting stops.
+//   newestAt  the latest payment this page could read, so the runner knows whether an unreadable one is the newest.
+const WAITS = ["pending", ...LISTED_DROPS];
+const LEFT = ["other_location", "phrase_not_found", "not_money_in"];
+function readPageOf() {
+  const page = { rows: [], drops: {}, skipped: [], refunds: [], waiting: [], over: [], left: [], newestAt: null };
+  const seen = at => { if (Number.isFinite(at) && (page.newestAt == null || at > page.newestAt)) page.newestAt = at; };
+  page.add = (out, facts) => {
+    if (out.refund) page.refunds.push(out.refund);
+    if (!out.drop) { page.rows.push(out.row); seen(facts().at); return; }
+    page.drops[out.drop] = (page.drops[out.drop] || 0) + 1;
+    listSkip(page.skipped, out);
+    if (out.id && LEFT.includes(out.drop)) page.left.push(String(out.id));
+    if (!WAITS.includes(out.drop)) return;
+    const f = facts();
+    if (out.drop === "pending") seen(f.at);
+    if (f.over) { if (out.id) page.over.push(String(out.id)); return; }
+    page.waiting.push({ externalId: out.id ? String(out.id) : null, reason: out.drop, ...f });
+  };
+  return page;
+}
+// An instant from what a provider sends (an ISO string or unix seconds), in ms. Null when it can't be read, or names only a day.
+function instantOf(v) {
+  if (v == null || v === "") return null;
+  const n = typeof v === "number" || /^\d{9,11}$/.test(String(v)) ? Number(v) * 1000 : Date.parse(String(v));
+  return Number.isFinite(n) ? n : null;
+}
+
+// FIX-113 · THE LIST ITSELF. A list that isn't there is not an empty list: the provider changed its answer, and "0 read"
+// would have said there was nothing new. `blank(body)`: the provider's own way of saying there is none, when it leaves
+// the list out.
+function listOf(body, keys, provider, { blank = null } = {}) {
+  for (const k of keys) {
+    if (Array.isArray(body?.[k])) return body[k];
+    if (body && typeof body === "object" && k in body && body[k] === null) return [];
+  }
+  if (Array.isArray(body)) return body;
+  if (blank && body && typeof body === "object" && blank(body)) return [];
+  throw Object.assign(new Error(`${provider}: its list of payments isn't in the answer`), { code: "FORMAT_CHANGED", step: "read" });
+}
+
+module.exports = { readPath, firstOf, toCents, toCivilDate, dropNotice, listSkip, LISTED_DROPS, readPageOf, instantOf, listOf };
