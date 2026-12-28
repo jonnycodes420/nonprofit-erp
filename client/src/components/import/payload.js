@@ -6,6 +6,7 @@ import { buildMoveFileFacts } from "../../../../shared/movePlan";
 import { MEMBERSHIP_FIELDS } from "../../../../shared/membershipImport.js";
 import { apiFetch } from "../../api";
 import { guessField } from "./fields";
+import { addReminders } from "./RemindersToday";   // FIX-116
 
 // ── Module-level column auto-mapper ──────────────────────────────────────
 // Extracted from DonorImport so CombinedImport can reuse it.
@@ -428,6 +429,7 @@ export async function submitImportChunked(donorsIn, gifts, onProgress, extras, r
       }
       if (rr.balanced === false) totals.reconciliation.balanced = false;
     }
+    if (res.remindersToday?.length) totals.remindersToday = addReminders(totals.remindersToday, res.remindersToday);   // FIX-116
     if (res.batchErrors?.length) totals.batchErrors.push(...res.batchErrors);
     if (onProgress) onProgress(Math.min(start + CHUNK, total), total);
   }

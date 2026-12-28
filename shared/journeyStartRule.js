@@ -13,6 +13,7 @@
 // Browser-safe: the profile picker, the bulk dialog and the server read it.
 import { nextYearlyOn } from "./taskShape.js";
 import { birthdayJourneyStart } from "./birthday.js";
+import { FIELD_DATE, dateWindow, byHandReason } from "./fieldDate.js";   // FIX-116
 
 export const ACTIVE_STATE = "running";
 export const canStartState = state => state === ACTIVE_STATE;
@@ -28,7 +29,9 @@ export function notActiveWhy(state) {
 
 // The day a by-hand start counts its steps from. `t` is a journey row
 // (trigger_key, trigger_filters) or { trigger, triggerFilters }; `person` may
-// carry birth_month / birth_day. Never earlier than today.
+// carry birth_month / birth_day, or field_date_value for a journey that starts
+// from a date she keeps. Never earlier than today, but for that last one: its
+// steps count from the window's first day, so they keep their distance to the date.
 export function journeyAnchor(t, person, today) {
   const key = (t && (t.trigger_key || t.trigger)) || "";
   const tf = (t && (t.trigger_filters || t.triggerFilters)) || {};
@@ -38,7 +41,17 @@ export function journeyAnchor(t, person, today) {
   if (key === "birthday" && person && person.birth_month && person.birth_day) {
     return birthdayJourneyStart(Number(person.birth_month), Number(person.birth_day), today, Number(tf.daysBefore) || 0) || today;
   }
+  if (key === FIELD_DATE) {
+    const w = dateWindow(person && person.field_date_value, tf, today);
+    return w && w.state !== "passed" ? w.start : today;
+  }
   return today;
+}
+// FIX-116: a journey that starts from a date can't start for somebody without
+// one, or once it has gone by. null when nothing about the date is in the way.
+export function noDateReason(t, person, today) {
+  if (((t && (t.trigger_key || t.trigger)) || "") !== FIELD_DATE) return null;
+  return byHandReason(dateWindow(person && person.field_date_value, t.trigger_filters || t.triggerFilters, today));
 }
 
 // Per-person breakdown of a split, for the dialog's row and the preview.
@@ -50,6 +63,8 @@ const SHORT = {
   deceased: ["has died", "have died"],
   do_not_solicit: ["is marked do not solicit, and this journey asks for money", "are marked do not solicit, and this journey asks for money"],
   donor_not_found: ["is no longer in Steward", "are no longer in Steward"],
+  no_field_date: ["has no date for it to start from", "have no date for it to start from"],
+  field_date_passed: ["has a date that has already passed", "have a date that has already passed"],
   journey_not_active: ["can't start: the journey isn't on", "can't start: the journey isn't on"],
 };
 const fmt = n => Number(n || 0).toLocaleString("en-US");
@@ -73,4 +88,4 @@ export function personWhy(reason) {
   return w.charAt(0).toUpperCase() + w.slice(1) + ".";
 }
 
-export default { personWhy, ACTIVE_STATE, canStartState, notActiveWhy, journeyAnchor, breakdownSentence };
+export default { personWhy, ACTIVE_STATE, canStartState, notActiveWhy, journeyAnchor, noDateReason, breakdownSentence };

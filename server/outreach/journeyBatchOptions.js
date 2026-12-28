@@ -13,15 +13,17 @@
 // split (journeys.js batchSplit), so a row and its Start never disagree.
 "use strict";
 
-async function loadFacts(query, orgId, ids) {
-  if (!ids.length) return { people: [], plans: [] };
+// FIX-116: `templates` and the org's `today` are for a journey that starts from
+// a date she keeps: somebody with no date, or one gone by, can't start it.
+async function loadFacts(query, orgId, ids, templates = [], today = "") {
+  if (!ids.length) return { people: [], plans: [], noDate: () => null };
   const [people, plans] = await Promise.all([
-    query(`SELECT id, deceased, do_not_contact, do_not_solicit FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, ids]),
+    query(`SELECT id, deceased, do_not_contact, do_not_solicit${templates.some(t => t.trigger_key === "field_date") ? ", custom_fields" : ""} FROM donors WHERE org_id=? AND id = ANY(?::text[]) AND deleted_at IS NULL AND erased_at IS NULL`, [orgId, ids]),
     query(`SELECT p.donor_id, p.template_id, p.priority, COALESCE(ct.exclusive, false) AS exclusive
              FROM cultivation_plans p LEFT JOIN cultivation_templates ct ON ct.id = p.template_id AND ct.org_id = p.org_id
             WHERE p.org_id=? AND p.status='active' AND p.donor_id = ANY(?::text[])`, [orgId, ids]),
   ]);
-  return { people, plans };
+  return { people, plans, noDate: await require("../shared/fieldDateStart").putValues(query, orgId, templates, people, today) };
 }
 
 // Who of `ids` would start journey `t`, and who would not and why.
@@ -40,6 +42,8 @@ function splitFor(J, t, ids, facts, joinOthers = true) {
     if (asks && f.do_not_solicit === true) { skip("do_not_solicit", id); continue; }
     const mine = byDonor.get(id) || [];
     if (mine.some(p => p.template_id === t.id)) { skip("already_in_this_journey", id); continue; }
+    const undated = facts.noDate ? facts.noDate(t, f) : null;   // FIX-116
+    if (undated) { skip(undated, id); continue; }
     if (t.exclusive && mine.some(p => p.exclusive && Number(p.priority) >= Number(t.priority))) { skip("already_in_a_journey", id); continue; }
     if (!joinOthers && mine.length) { skip("in_another_journey", id); continue; }
     out.willStart.push(id);
@@ -56,6 +60,8 @@ const NONE_WHY = {
   deceased: "marked as died",
   do_not_solicit: "marked do not solicit, and this journey asks for money",
   donor_not_found: "no longer in Steward",
+  no_field_date: "without a date for it to start from",
+  field_date_passed: "past the date it starts from",
 };
 function rowWhy(asked, willStart, skips) {
   const who = asked === 1 ? "This person can't start" : `None of these ${asked.toLocaleString("en-US")} can start`;
@@ -76,7 +82,7 @@ function rowWhy(asked, willStart, skips) {
 // greyed out, with the reason (shared/journeyStartRule.js).
 const STATE_NOTE = { running: "On", paused: "Paused", draft: "Draft" };
 
-function register(app, { query, journeyMod, requireAuth, wrap, batchIdsFrom, BATCH_MAX }) {
+function register(app, { query, journeyMod, requireAuth, wrap, batchIdsFrom, BATCH_MAX, orgToday, orgTz }) {
   // A POST because the list can be thousands of ids long; it writes nothing.
   app.post("/journeys/batch-options", requireAuth, wrap(async (req, res) => {
     const orgId = req.user.orgId;
@@ -85,11 +91,9 @@ function register(app, { query, journeyMod, requireAuth, wrap, batchIdsFrom, BAT
     if (ids.length > BATCH_MAX) return res.status(400).json({ error: "too_many", sentence: `That is more than ${BATCH_MAX.toLocaleString("en-US")} people at once. Narrow the list first.` });
     const J = await journeyMod();
     const JR = await import("../../shared/journeyStartRule.js");
-    const [templates, facts] = await Promise.all([
-      query(`SELECT id, name, steps, priority, exclusive, journey_enabled, ever_enabled
-               FROM cultivation_templates WHERE org_id=? AND archived_at IS NULL ORDER BY priority DESC, name`, [orgId]),
-      loadFacts(query, orgId, ids),
-    ]);
+    const templates = await query(`SELECT id, name, steps, priority, exclusive, journey_enabled, ever_enabled, trigger_key, trigger_filters
+               FROM cultivation_templates WHERE org_id=? AND archived_at IS NULL ORDER BY priority DESC, name`, [orgId]);
+    const facts = await loadFacts(query, orgId, ids, templates, orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
     const everIn = new Set((await query(`SELECT DISTINCT template_id FROM cultivation_plans WHERE org_id=? AND template_id IS NOT NULL`, [orgId])).map(r => r.template_id));
     const journeys = templates.map(t => {
       const s = splitFor(J, t, ids, facts);
