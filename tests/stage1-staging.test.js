@@ -247,6 +247,8 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
     const during = await moved("after", { walk: green }), still = await moved("after", { walk: green, web: SHA_A }), bad = await moved("after", { walk: red });
     ok("it moves on during a green walk: that green isn't kept", during.state === "error" && during.line === "Not judged: staging moved on to bbbbbbb during this walk", during);
     ok("…a green walk of the version staging still serves is green, and a red one stays red", still.state === "success" && still.line === green.line && bad.state === "failure" && bad.line === red.line, { still, bad });
+    const unsure = await moved("after", { walk: green, cmp: "" }), behind = await moved("after", { walk: green, cmp: "behind" }), dark = await moved("after", { walk: green, dead: true });
+    ok("…a green walk isn't kept when staging serves another version and GitHub can't say which is newer; over an older server it is", unsure.state === "error" && unsure.line === "Not judged: staging serves bbbbbbb now, and GitHub couldn't say which is newer" && behind.state === "success" && dark.state === "success", { unsure, behind, dark });
     api.close(); fs.rmSync(dir, { recursive: true, force: true });
     let Y; try { Y = require("js-yaml"); } catch { Y = require(path.join(ROOT, "client", "node_modules", "js-yaml")); }
     const st = Y.load(yml).jobs["staging-walk"].steps, at0 = st.findIndex(x => /staging-moved\.js before$/.test(x.run || "")), last = st[st.length - 1];
