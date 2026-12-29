@@ -273,6 +273,11 @@ const giftId = async (donor, amount) => (await q(`SELECT id FROM gifts WHERE don
       ["the same day and amount in two funds, she says it is one gift", { old: 500, gifts: [[30, "2024-01-05", { fund_id: "f_a" }]] }, { gifts: [[30, "2024-01-05"]] }, "500.00", 1, true],
       ["one gift on both, inside both old totals", x => ({ old: 500, gifts: [[30, "2024-01-05", { external_id: x }]] }), x => ({ old: 200, imp: IMP + "b", gifts: [[30, "2024-01-05", { external_id: null, also_external_ids: JSON.stringify([x]) }]] }), "670.00", 1, true],
       ["one gift on both, both after the old total", x => ({ old: 500, gifts: [[30, "2025-01-05", { external_id: x }]] }), x => ({ gifts: [[30, "2025-01-05", { stripe_payment_id: x }]] }), "530.00", 1, true],
+      ["one gift on both, too big for the old total ever to have held it", x => ({ old: 100, gifts: [[5000, "2024-01-05", { external_id: x }]] }), x => ({ gifts: [[5000, "2024-01-05", { stripe_payment_id: x }]] }), "5100.00", 1, true],
+      ["one gift on both, and an old total of $0", x => ({ old: 0, gifts: [[5000, "2024-01-05", { external_id: x }]] }), x => ({ gifts: [[5000, "2024-01-05", { stripe_payment_id: x }]] }), "5000.00", 1, true],
+      ["two gifts on both, and an old total that can hold only one of them", { old: 100, gifts: [[60, "2024-01-05"], [60, "2024-02-05"]] }, { gifts: [[60, "2024-01-05"], [60, "2024-02-05"]] }, "160.00", 2, true],
+      ["one gift inside both old totals, and one of them too small to hold it", x => ({ old: 500, gifts: [[30, "2024-01-05", { external_id: x }]] }), x => ({ old: 20, imp: IMP + "b", gifts: [[30, "2024-01-05", { stripe_payment_id: x }]] }), "520.00", 1, true],
+      ["one payment written as $30 inside the old total and as $27 on the other record", x => ({ old: 500, gifts: [[30, "2024-01-05", { external_id: x }]] }), x => ({ gifts: [[27, "2024-01-05", { stripe_payment_id: x }]] }), "500.00", 1, true],
       ["one gift on both, and the file said the old total was 12 gifts", x => ({ old: 500, stated: 12, gifts: [[30, "2024-01-05", { import_id: IMP, external_id: x }]] }), x => ({ gifts: [[30, "2024-01-05", { stripe_payment_id: x }]] }), "500.00", 12, true],
     ];
     for (const [what, one, two, want, count, same] of cases) for (const keepFirst of [true, false]) for (const goes of same ? [0, 1] : [null]) {
@@ -280,8 +285,8 @@ const giftId = async (donor, amount) => (await q(`SELECT id FROM gifts WHERE don
       const [kept, gone] = keepFirst ? [a, b] : [b, a], before = [await life(a.id), await life(b.id)];
       const label = `§7 ${what}, kept: the ${keepFirst ? "first" : "second"}${goes == null ? "" : `, taken off: the ${goes ? "second" : "first"}'s copy`}`;
       const pr = (await api("GET", `/data-health/pair?a=${kept.id}&b=${gone.id}&keep=${kept.id}`, D.tok)).body;
-      const took = same ? [[a, b][goes].gids[0]] : [];
-      const promised = (pr.lifetimeCents[a.id] + pr.lifetimeCents[b.id] - (same ? pr.sameGifts[0].removeCents : 0)) / 100;
+      const took = same ? [a, b][goes].gids : [];
+      const promised = (pr.lifetimeCents[a.id] + pr.lifetimeCents[b.id] - (same ? pr.sameGifts.reduce((n, g) => n + g.removeCents, 0) : 0)) / 100;
       const m = await api("POST", "/data-health/merge", D.tok, { keptId: kept.id, mergedId: gone.id, oneGift: took });
       const after = await life(kept.id), behind = await drawerOf(kept.id);
       ok(`${label}: $${want}, ${count} gifts`, m.status === 201 && String(after) === `${want},${count}`, { before, after, said: m.body });
@@ -292,8 +297,17 @@ const giftId = async (donor, amount) => (await q(`SELECT id FROM gifts WHERE don
     // A stored total that is behind (written before this rule, or a scheduled gift whose day came overnight) is not folded into the new old total for good.
     const late = await who("Late Example", { old: 500, gifts: [[30, null, { import_id: IMP }], [60, "2024-03-04"]] }), other = await who("Late Exampel", { gifts: [[100, "2025-01-05"]] });
     await q("UPDATE donors SET total_giving = 500, gift_count = 1 WHERE id=$1", [late.id]);
+    const lp = (await api("GET", `/data-health/pair?a=${late.id}&b=${other.id}&keep=${late.id}`, D.tok)).body;
+    ok("§7 the compare screen works out a stored total that was behind: $560 and 3 gifts in all", lp.lifetimeCents[late.id] === 56000 && lp.records[late.id].gift_count + lp.records[other.id].gift_count === 3, lp.lifetimeCents);
     const lm = await api("POST", "/data-health/merge", D.tok, { keptId: late.id, mergedId: other.id });
     ok("§7 a stored total that was behind is worked out afresh before the merge: $660, 3 gifts", lm.status === 201 && String(await life(late.id)) === "660.00,3", [lm.body, await life(late.id)]);
+    // Keep the record without the old total, then give the undated gift its day inside the covered days: FEEL-1, dating it never moves Lifetime.
+    for (const keepOld of [true, false]) {
+      const o = await who("Dated Example", { old: 500, gifts: [[30, null, { import_id: IMP }]] }), p = await who("Dated Exampel", { gifts: [[100, "2025-01-05"]] }), kept = keepOld ? o : p;
+      await api("POST", "/data-health/merge", D.tok, { keptId: kept.id, mergedId: (keepOld ? p : o).id });
+      const was = await life(kept.id), put = await api("PUT", `/gifts/${o.gids[0]}`, D.tok, { date: "2024-02-01" });
+      ok(`§7 an undated gift given its day after a merge leaves Lifetime at $600, kept: the one ${keepOld ? "with" : "without"} the old total`, was[0] === "600.00" && put.status === 200 && String(await life(kept.id)) === String(was), [was, put.status, await life(kept.id)]);
+    }
     const dck = await checkOrg(D.org, { screens: NUM.screens });
     ok("§7 the number check holds after every merge and Undo", dck.problems.length === 0, dck.problems.map(p => [p.rule, p.examples]));
     // It is written out by hand, so it can catch the app: the old sum ($599) planted in the stored total is an error.
