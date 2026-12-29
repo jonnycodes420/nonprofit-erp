@@ -500,7 +500,7 @@ app.post("/express/:orgSlug/charge", donateLimiter, wrap(async (req, res) => {
   }
   const [donor] = await query(
     `SELECT id, name, email, stripe_customer_id, express_pm_id
-       FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL`, [sess.donorId, org.id]);
+       FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL`, [sess.donorId, org.id]);
   if (!donor || !donor.stripe_customer_id || !donor.express_pm_id) {
     return res.status(400).json({ error: "no_saved_card" });
   }
