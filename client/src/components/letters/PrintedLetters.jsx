@@ -10,13 +10,14 @@
 //      nothing; "Mark these as sent" is its own press.
 //   2. Letter templates: her own letter, uploaded from Word (UploadWordLetter).
 //   3. Your signature: the picture that prints above your name.
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { apiFetch, apiWriteFile } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import UploadWordLetter from "./UploadWordLetter";
 import SignatureField from "./SignatureField";
+import { useLetterChoice, LetterBox, LetterChoiceLine, LETTER_GONE } from "../inputs/letterChoice";
 import DateInput from "../inputs/LazyDateInput";   // POLISH-6: the one date box
 
 const card = { background: T.white, border: `1px solid ${T.hair}`, borderRadius: 12, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 12 };
@@ -25,6 +26,7 @@ const sub = { fontSize: 13, color: T.ink3, lineHeight: 1.5, margin: 0 };
 const input = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink, fontFamily: "inherit" };
 const primary = { background: T.green, color: T.onFill, border: "none", borderRadius: 8, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
 const quiet = { background: "transparent", color: T.ink, border: `1px solid ${T.bg3}`, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
+const small = { ...quiet, padding: "4px 10px", fontSize: 12 };
 const money = v => "$" + (Number(v) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const PICK_KEY = "steward.letters.pick";
 
@@ -36,7 +38,7 @@ function takePick() {
   try { const v = JSON.parse(sessionStorage.getItem(PICK_KEY) || "null"); sessionStorage.removeItem(PICK_KEY); return v; } catch { return null; }
 }
 
-function GivingLetters({ isReadOnly, templates }) {
+function GivingLetters({ isReadOnly, letters }) {
   const first = takePick();
   const [sources, setSources] = useState(null);
   // COMMS-3: Audience's "Send them a printed letter" leaves { group: "mail_only", from }.
@@ -44,7 +46,7 @@ function GivingLetters({ isReadOnly, templates }) {
   const [id, setId] = useState(first ? (first.group || first.eventId || first.campaignId || "") : "");
   const [from, setFrom] = useState(first && first.from ? first.from : "");
   const [to, setTo] = useState("");
-  const [tplId, setTplId] = useState("");
+  const tplId = letters.id;
   const [preview, setPreview] = useState(null);
   const [open, setOpen] = useState(null);
   const [busy, setBusy] = useState("");
@@ -52,20 +54,29 @@ function GivingLetters({ isReadOnly, templates }) {
   const [thankYou, setThankYou] = useState(false);
   const [marked, setMarked] = useState(null);
   useEffect(() => { apiFetch("/letters/giving/sources").then(setSources).catch(() => setSources({ events: [], campaigns: [] })); }, []);
-  const choice = () => ({ [kind === "group" ? "group" : kind === "event" ? "eventId" : "campaignId"]: id, from: from || null, to: to || null, templateId: tplId || null });
-  const doPreview = useCallback(async () => {
-    if (!id) return;
-    setBusy("preview"); setMsg(""); setMarked(null);
-    try { setPreview(await apiFetch("/letters/giving/preview", { method: "POST", body: JSON.stringify(choice()) })); }
-    catch (e) { setPreview(null); setMsg(errorMessage(e, "The letters could not be previewed.")); }
-    setBusy("");
-  }, [id, kind, from, to, tplId]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (id) doPreview(); else setPreview(null); }, [id, kind, from, to, tplId]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const choice = () => ({ [kind === "group" ? "group" : kind === "event" ? "eventId" : "campaignId"]: id, from: from || null, to: to || null, templateId: tplId });
+  // FIX-238: the preview is of the letter in the box. A change takes the old one away, and an answer to an earlier choice is dropped.
+  const askedFor = [kind, id, from, to, tplId].join(" "), now = useRef(askedFor);
+  now.current = askedFor;
+  const doPreview = async () => {
+    setBusy("preview"); setMarked(null);
+    try {
+      const p = await apiFetch("/letters/giving/preview", { method: "POST", body: JSON.stringify(choice()) });
+      if (now.current === askedFor) setPreview(p);
+    } catch (e) { if (now.current === askedFor) setMsg(letters.gone(e) ? LETTER_GONE : errorMessage(e, "The letters could not be previewed.")); }
+    if (now.current === askedFor) setBusy("");
+  };
+  useEffect(() => {
+    setPreview(null);
+    if (tplId) setMsg("");   // with no letter chosen, "That letter was deleted" stays until she chooses
+    if (id && tplId) doPreview(); else setBusy("");
+  }, [askedFor]);   // eslint-disable-line react-hooks/exhaustive-deps
   const dl = async (what) => {
     setBusy(what); setMsg("");
     await downloadFile(null, `letters.${what}`, { named: true, say: r => setMsg(r.sentence),
-      request: () => apiWriteFile(`/letters/giving/${what}`, { body: JSON.stringify(choice()) }),   // FRESH-5: through api.js's write path; it announces
-      words: (_, r) => { const n = Number(r.headers.get("X-Letters-Printed") || 0); return `Downloaded ${n} ${n === 1 ? "letter" : "letters"}. Nothing was sent and nothing is marked.`; } });
+      request: () => apiWriteFile(`/letters/giving/${what}`, { body: JSON.stringify(choice()) })   // FRESH-5: through api.js's write path; it announces
+        .catch(e => { throw letters.gone(e) ? { sentence: LETTER_GONE } : e; }),
+      words: (_, r) => { const n = Number(r.headers.get("X-Letters-Printed") || 0); return `Downloaded ${n} ${n === 1 ? "letter" : "letters"}, written with ${letters.name}. Nothing was sent and nothing is marked.`; } });
     setBusy("");
   };
   const mark = async () => {
@@ -91,14 +102,14 @@ function GivingLetters({ isReadOnly, templates }) {
         </select>}
         <label style={{ fontSize: 13, color: T.ink3 }}>From <DateInput value={from} onChange={e => setFrom(e.target.value)} style={input} data-testid="letters-from" /></label>
         <label style={{ fontSize: 13, color: T.ink3 }}>To <DateInput value={to} onChange={e => setTo(e.target.value)} style={input} data-testid="letters-to" /></label>
-        <select value={tplId} onChange={e => setTplId(e.target.value)} style={input} aria-label="Letter template" data-testid="letters-template">
-          {templates.map(t => <option key={t.id || "builtin"} value={t.id || ""}>{t.name}{t.from_word ? " (from Word)" : ""}</option>)}
-        </select>
+        <LetterBox letters={letters} testId="letters-template" style={input} />
       </div>
+      <LetterChoiceLine letters={letters} here />
       {busy === "preview" && <div style={sub}>Reading who gave…</div>}
       {preview && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }} data-testid="letters-preview">
           <div style={{ fontSize: 15, color: T.ink, fontWeight: 600 }}>{preview.sentence}</div>
+          {preview.letters.length > 0 && <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }} data-testid="letters-written-with">Written with {preview.template.name}</div>}
           {preview.letters.length > 0 && <div style={{ fontSize: 13, color: T.ink2 }} data-testid="letters-deductible">{preview.deductibleSentence}</div>}
           {preview.signer && <div style={{ fontSize: 12, color: T.ink3 }}>Signed by {preview.signer.name || "nobody yet"}{preview.signer.hasImage ? ", with a signature" : ", with no signature picture (add one below)"}.</div>}
           {preview.letters.length > 0 && (
@@ -141,10 +152,18 @@ function GivingLetters({ isReadOnly, templates }) {
 function Templates({ isReadOnly, templates, reload }) {
   const [uploading, setUploading] = useState(false);
   const [msg, setMsg] = useState("");
+  // FIX-238: the usual letter is the one that prints when nobody chooses. The server says which it is after each change.
+  const usualNow = name => `${name} is your usual letter now. It prints unless you choose another.`;
   const del = async t => {
-    if (!t.id) return;
-    try { await apiFetch(`/acknowledgments/templates/${t.id}`, { method: "DELETE" }); setMsg(`Deleted ${t.name}.`); reload(); }
-    catch (e) { setMsg(errorMessage(e, "That template could not be deleted.")); }
+    try {
+      const r = await apiFetch(`/acknowledgments/templates/${t.id}`, { method: "DELETE" });
+      setMsg(`Deleted ${t.name}.${!r.wasUsual ? "" : r.usual.builtIn ? " Steward's letter is the usual one now, until you choose another." : ` ${usualNow(r.usual.name)}`}`);
+      reload();
+    } catch (e) { setMsg(errorMessage(e, "That template could not be deleted.")); }
+  };
+  const makeUsual = async t => {
+    try { await apiFetch(`/acknowledgments/templates/${t.id}`, { method: "PUT", body: JSON.stringify({ isDefault: true }) }); setMsg(usualNow(t.name)); reload({ to: "usual" }); }
+    catch (e) { setMsg(e && e.status === 404 ? `${t.name} was deleted, so nothing changed.` : errorMessage(e, "That couldn't be saved.")); if (e && e.status === 404) reload(); }
   };
   return (
     <section style={card} data-testid="letters-templates">
@@ -153,16 +172,19 @@ function Templates({ isReadOnly, templates, reload }) {
         {!isReadOnly && !uploading && <button type="button" style={primary} onClick={() => setUploading(true)} data-testid="letters-upload-open">Upload a Word letter (.docx)</button>}
       </div>
       <p style={sub}>Your own letter, from Word: Steward keeps the letterhead, logo, sizes, colors and spacing, and fills in each person's name and gift.</p>
-      {uploading && <UploadWordLetter onClose={() => setUploading(false)} onSaved={() => { setUploading(false); reload(); setMsg("Saved. Pick it above to print with it."); }} />}
+      {uploading && <UploadWordLetter onClose={() => setUploading(false)} onSaved={({ isDefault, name }) => { setUploading(false); reload(isDefault ? { to: "usual" } : {}); setMsg(isDefault ? `Saved. ${usualNow(name)}` : "Saved. Pick it above to print with it."); }} />}
       <div style={{ display: "flex", flexDirection: "column" }}>
         {templates.map(t => (
-          <div key={t.id || "builtin"} style={{ display: "flex", gap: 12, justifyContent: "space-between", alignItems: "flex-start", padding: "10px 0", borderTop: `1px solid ${T.hair}` }}>
+          <div key={t.id} style={{ display: "flex", gap: 12, justifyContent: "space-between", alignItems: "flex-start", padding: "10px 0", borderTop: `1px solid ${T.hair}` }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: T.ink }}>{t.name}{t.is_default ? <span style={{ fontSize: 11, color: T.ink3, fontWeight: 700 }}> · DEFAULT</span> : null}</div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: T.ink }}>{t.name}{t.is_default ? <span style={{ fontSize: 11, color: T.ink3, fontWeight: 700 }}> · USUAL LETTER</span> : null}</div>
               <div style={{ fontSize: 12, color: T.ink3 }}>{t.from_word ? `From Word${t.source_name ? ` (${t.source_name})` : ""}` : t.builtIn ? "Steward's letter" : "Words only"}</div>
               {Array.isArray(t.not_carried) && t.not_carried.length > 0 && <div style={{ fontSize: 12, color: T.ink2, marginTop: 4 }}>Did not carry over from Word: {t.not_carried.join(" ")}</div>}
             </div>
-            {!isReadOnly && t.id && <button type="button" style={{ ...quiet, padding: "4px 10px", fontSize: 12 }} onClick={() => del(t)} aria-label={`Delete ${t.name}`}>Delete</button>}
+            {!isReadOnly && !t.builtIn && <span style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end", flexShrink: 0, maxWidth: "60%" }}>
+              {!t.is_default && <button type="button" style={small} onClick={() => makeUsual(t)} aria-label={`Make ${t.name} the usual letter`} data-testid="letters-make-usual">Make it the usual letter</button>}
+              <button type="button" style={small} onClick={() => del(t)} aria-label={`Delete ${t.name}`}>Delete</button>
+            </span>}
           </div>))}
       </div>
       {msg && <div role="status" style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
@@ -171,13 +193,12 @@ function Templates({ isReadOnly, templates, reload }) {
 }
 
 export default function PrintedLetters({ isReadOnly }) {
-  const [tpls, setTpls] = useState([]);
-  const load = useCallback(() => { apiFetch("/acknowledgments/templates").then(r => setTpls(r.templates || [])).catch(() => setTpls([])); }, []);
+  const letters = useLetterChoice(), load = letters.reload;
   useEffect(() => { load(); }, [load]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16, padding: "4px 0 40px" }} data-testid="printed-letters">
-      <GivingLetters isReadOnly={isReadOnly} templates={tpls} />
-      <Templates isReadOnly={isReadOnly} templates={tpls} reload={load} />
+      <GivingLetters isReadOnly={isReadOnly} letters={letters} />
+      <Templates isReadOnly={isReadOnly} templates={letters.list} reload={load} />
       <section style={card}>
         <h2 style={h2}>Your signature</h2>
         <SignatureField scope="mine" isReadOnly={isReadOnly} />

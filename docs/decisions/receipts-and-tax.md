@@ -55,6 +55,8 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   The signature is the user's name, not `actor(req).name` (that is the login email). (BUILD-98)
 - **Only a template marked default stands in for "no choice"; otherwise use the built-in letter.**
   Never take whichever saved template sorts first. (BUILD-98)
+- **A screen always sends the letter it shows, by id, Steward's own included (`standard`).** The list and where a box starts (`startId`)
+  come from `letterSet.js`, beside `ackTemplate`; the screens share `inputs/letterChoice.jsx`. An empty choice is for older pages only. (FIX-238)
 - **The acknowledgment backlog is the org's own N days** (`orgs.ack_backlog_days`, default 7):
   unthanked, older than N, non-sample, and the count carries its sentence. (BUILD-98)
 - **Thank-you drafts never touch receipts and Steward never sends them.** One per gift; no draft for a

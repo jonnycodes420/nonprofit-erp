@@ -128,5 +128,12 @@ run(async () => {
     let last = [];
     for (let i = 0; i < 40; i++) { last = [await page.locator('[data-testid="panel-tab-thanks"]').innerText(), (await card()).waiting, await page.locator("[data-thank-you]").count()]; if (/2 drafts/.test(last[0]) && last[1] === 3 && last[2] === 2) break; await page.waitForTimeout(200); }
     ok("Undo on Home: the tab, the card and the rows agree again", /2 drafts ready/.test(last[0]) && last[1] === 3 && last[2] === 2, last);
+
+    // FIX-238: the letter named in the box is the letter that prints. Red on main: the box named her letter, and nothing was sent.
+    const EV = `ev_${ORG}`;
+    await q(`UPDATE donors SET address='7 Fixture Row', city='Lexington', state='KY', zip='40508' WHERE org_id=$1`, [ORG]);
+    await q(`INSERT INTO events (id,org_id,name,event_type,date) VALUES ($1,$2,'Harvest Supper','gala',$3)`, [EV, ORG, dayOffset(-12)]);
+    await q(`UPDATE gifts SET event_id=$1 WHERE org_id=$2 AND donor_id=$3`, [EV, ORG, b]);
+    await require("../lib/fix238Checks").letterBox({ page, APP, tok, EV });
   } finally { await browser.close(); }
 });
