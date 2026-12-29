@@ -1,0 +1,36 @@
+# CI-PIN-2404: pinned to ubuntu-24.04, for the reason at the top of ci.yml.
+# HOLD-1 · THE HOLD IS OFF, SO THE WHOLE RUN STARTS. While `no-automerge` is on a PR, ci.yml runs its quick checks only and
+# `test` is red. When the label comes off, this runs that same run again, whole (scripts/ci/hold.js says when it does not).
+# automerge.yml turns auto-merge on at the same moment, and GitHub merges only when that run's `test` is green.
+# It checks out main, never the PR's code, so a PR cannot change what this token does.
+name: Hold off
+
+on:
+  pull_request:
+    types: [unlabeled]
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: write   # stop the quick run, start the whole one
+
+concurrency:
+  group: hold-off-${{ github.event.pull_request.number }}-${{ github.event.label.name }}
+  cancel-in-progress: true
+
+jobs:
+  whole:
+    if: github.event.label.name == 'no-automerge' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Run everything, if only the quick checks ran
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: node scripts/ci/hold.js release --pr "$PR"

@@ -1006,7 +1006,9 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
                   d.assigned_to, d.assigned_to_name, d.stripe_subscription_status,
                   d.created_at::date::text AS created_date
              FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL   -- TRUTH-2: an erased person has no rhythm to read
-                                AND ${donorOnly("d")}${idFilter}`, [orgId, ...idParams]),
+                                AND ${donorOnly("d")}${idFilter}
+            -- the whole org, always in one order: Drift, the first few on Home and Atlas keep it for people who usually give the same
+            ${donorIds ? "" : `ORDER BY d.name COLLATE "C", d.id`}`, [orgId, ...idParams]),
     // Every status that means "this donor is ON a subscription": active,
     // failing (past_due/recovering — the failed-payment path owns those),
     // recovered (billing again), and paused (a deliberate, known state with
