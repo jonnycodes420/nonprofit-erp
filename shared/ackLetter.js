@@ -54,17 +54,12 @@ export const ACK_MERGE_KEYS = ACK_MERGE_FIELDS.map(f => f.key);
 // letter unfinished — a gift with no tribute simply has none.
 const MAY_BE_EMPTY = new Set(["tribute", "signer_title"]);
 
-// LETTERS-1: what one gift may be deducted for. The stored deductible part
-// (never more than the gift), else the amount less what was received; never
-// below zero. The receipt's rule (statementTotals.js), in integer cents.
-// NUMBERS-9 item 2: on the server each gift arrives with `deductibleCents` already computed by the
-// one rule (shared/numbers/deductible.js, the year-end statement's and the receipt's); it is read
-// as it is. The fallback below is that same rule, for a caller that has not computed it.
+// NUMBERS-9 item 2, FIX-180: what one gift may be deducted for is worked out in one place, on the server
+// (shared/numbers/deductible.js, the year-end statement's and the receipt's too), and arrives with the gift. There is no
+// second sum here: one that didn't know where the money came from would call an IRA's gift deductible again.
 export function deductibleCents(g) {
   if (g && Number.isInteger(g.deductibleCents)) return g.deductibleCents;
-  const amt = toCents(g.amount), val = toCents(g.qpqValue || 0);
-  if (g.deductible != null && g.deductible !== "") return Math.max(0, Math.min(toCents(g.deductible), amt));
-  return Math.max(0, amt - val);
+  throw new Error("ackLetter: a gift arrived without its deductibleCents (shared/numbers/deductible.js works it out)");
 }
 const oneOf = vals => { const u = [...new Set(vals.filter(Boolean))]; return u.length === 1 ? u[0] : ""; };
 
@@ -171,6 +166,7 @@ export function letterFields({ donor, gifts, org, today = "" }) {
     _totalCents: totalCents,
     _undated: undated,
     _goodsServices: goodsServicesLines(list),
+    _elsewhere: one && one.elsewhere ? notCounted("This gift", one) : "",
   };
 }
 
@@ -182,15 +178,20 @@ export function letterFields({ donor, gifts, org, today = "" }) {
 // NUMBERS-9 item 2 (W-1126-Donors-T3): a letter that covers more than one gift names each gift it
 // covers and ends with the deductible across all of them, so the one figure a donor reads off it is
 // their total, never a single gift's disclosure ($310) beside a $600 letter whose total is $410.
+// FIX-180: `elsewhere` is where the money came from ("came straight from an IRA") when its tax receipt is somebody else's
+// to give, and such a gift says that in place of a deductible amount.
+const notCounted = (what, g) => `${what} ${g.elsewhere}, so we haven't counted it as tax-deductible.`;
 export function goodsServicesLines(gifts) {
   const list = gifts || [];
   const qs = list.filter(g => toCents(g.qpqValue || 0) > 0);
   if (list.length <= 1) {
-    return qs.map(g => `You received goods or services valued at ${formatCents(toCents(g.qpqValue))}; the deductible amount is ${formatCents(deductibleCents(g))}.`).join("\n");
+    return qs.map(g => g.elsewhere ? `You received goods or services valued at ${formatCents(toCents(g.qpqValue))}. ${notCounted("This gift", g)}`
+      : `You received goods or services valued at ${formatCents(toCents(g.qpqValue))}; the deductible amount is ${formatCents(deductibleCents(g))}.`).join("\n");
   }
   const lines = list.map(g => {
     const val = toCents(g.qpqValue || 0);
     const day = formatLetterDate(g.date) || "No date";
+    if (g.elsewhere) return `${notCounted(`${day}: your gift of ${formatCents(toCents(g.amount))}, which`, g)}${val > 0 ? ` You received goods or services valued at ${formatCents(val)}.` : ""}`;
     return val > 0
       ? `${day}: your gift of ${formatCents(toCents(g.amount))}. You received goods or services valued at ${formatCents(val)}; the deductible amount is ${formatCents(deductibleCents(g))}.`
       : `${day}: your gift of ${formatCents(toCents(g.amount))}, all of it deductible: ${formatCents(deductibleCents(g))}.`;

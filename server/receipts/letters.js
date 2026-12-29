@@ -34,7 +34,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 // The made-up donor the upload preview fills a letter with. Never a real name.
 const SAMPLE = {
   donor: { donor_id: "sample", name: "Jordan Sample", kind: "individual", address: "100 Example Lane", city: "Springfield", state: "KY", zip: "40069" },
-  gifts: [{ id: "sample", amount: 150, date: null, fund: "General Fund", qpqValue: 40, event: "Spring Benefit", campaign: "Annual Fund" }],
+  gifts: [{ id: "sample", amount: 150, date: null, fund: "General Fund", qpqValue: 40, deductibleCents: 11000, event: "Spring Benefit", campaign: "Annual Fund" }],
 };
 
 function signatureOk(v) {
@@ -196,7 +196,7 @@ function mount(ctx) {
       giftCount, total: totalCents / 100, deductible: deductibleCents / 100,
       // The sentences that define the numbers above them.
       sentence: `${set.letters.length} ${set.letters.length === 1 ? "letter" : "letters"}, ${r.what.kind === "group" ? "one for each of your mail-only donors who gave" : `one for each person who gave to ${r.what.name}`} ${r.from ? `from ${ACK.formatLetterDate(r.from)} to ${ACK.formatLetterDate(r.to)}` : `up to ${ACK.formatLetterDate(r.to)}`}, covering ${giftCount} ${giftCount === 1 ? "gift" : "gifts"} of ${ACK.formatCents(totalCents)}. Refunded gifts and soft credits are not counted.`,
-      deductibleSentence: `Deductible is what each person paid less the fair market value of what they received (a ticket, a dinner, an auction item), as their receipts say: ${ACK.formatCents(deductibleCents)} in all.`,
+      deductibleSentence: `Deductible is what each person paid less the fair market value of what they received (a ticket, a dinner, an auction item), as their receipts say: ${ACK.formatCents(deductibleCents)} in all.${set.letters.some(l => l.elsewhere) ? ` ${require("../../shared/numbers/deductibleElsewhere").STAFF_NOTE}` : ""}`,
       letters: set.letters.map(l => ({ donorId: l.donorId, name: l.name, address: l.address, text: l.text, giftIds: l.giftIds,
         total: l.totalCents / 100, deductible: l.deductibleCents / 100 })),
       skipped: set.skipped,
