@@ -43,6 +43,8 @@ export function usePageUndo({ get, apply, enabled = true }) {
     lastAt.current = 0;
     tick();
   }, [get, apply]);
+  // FIX-165: something changed elsewhere (a fund set in Settings) is taken into every kept step, so Undo never puts it back.
+  const rebase = useCallback(fn => { past.current = past.current.map(fn); future.current = future.current.map(fn); }, []);
   const undo = useCallback(() => step(past, future), [step]);
   const redo = useCallback(() => step(future, past), [step]);
 
@@ -60,5 +62,5 @@ export function usePageUndo({ get, apply, enabled = true }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [enabled, undo, redo]);
 
-  return { record, undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
+  return { record, undo, redo, rebase, canUndo: past.current.length > 0, canRedo: future.current.length > 0 };
 }
