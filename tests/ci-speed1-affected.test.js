@@ -148,6 +148,8 @@ function planFor(files, extra = []) {
   ok(c2.run.includes("connect2-sources"), "a change to tests/connect2/fix64.js runs connect2-sources, as its own code (a browser suite runs only as its own)");
   ok(A.isBrowser("connect2-sources"), "…and connect2-sources is known as a browser suite, so affected builds and serves the client for it");
   ok(needsDist("connect2-sources"), "…and the shard planner gives its shard a client");
+  ok(needsDist("money1-amounts"), "a suite whose browser leg is in a file it requires (lib/money1Boxes.js) is given a client too");
+  ok(!needsDist("signal1-gate"), "…and a suite that only reads the list of suites is not");
 
   // PIPE-2. Red on main's picker: #903's own files plan no clickability, #900's no page-budget, gate1 or perf-app.
   console.log("\n§7 · PIPE-2: a suite that reads a changed file by its path always runs, first; Home is measured when client/ changed");
