@@ -95,10 +95,12 @@ export const audienceNoun = k => PROVIDERS[k]?.audienceNoun || "audience";
 // always the next field: a lifetime total "so the tool can segment by it", a
 // lapse label "so she can send a win-back". Both put a judgement Steward made
 // into a system with different sharing rules, and neither is needed to send a
-// newsletter. Name, email, and the tags the org itself chose. That is all.
+// newsletter. Name, email, the tags the org itself chose, and (FIX-159, Jonathan's yes) one
+// tag for people marked do not ask for money. That is all.
+export const NO_ASK_TAG = "Do not ask for money";   // FIX-159: neither tool has such a status
 export const FIELDS_PUSHED = ["firstName", "lastName", "email", "tags"];
 export const FIELDS_PUSHED_SENTENCE =
-  "Steward sends a first name, a last name, an email address and the tags you chose. It never sends gift amounts, giving history, drift or lapse labels, or anything from notes.";
+  `Steward sends a first name, a last name, an email address, the tags you chose, and the tag "${NO_ASK_TAG}" for people marked that way. It never sends gift amounts, giving history, drift or lapse labels, or anything from notes.`;
 
 // ── WHO IS NEVER PUSHED ────────────────────────────────────────────────────
 // Four reasons, each with the sentence the preview shows. `reason` is a key so
@@ -262,6 +264,16 @@ export function previewSentence(counts, providerKey) {
   if (!c.total) return `Nobody to send. Every person on file is held back for a reason listed below.`;
   return `${people}, ${c.newToTool.toLocaleString()} new to ${label}.`;
 }
+
+/** FIX-159: the preview's line about people marked do not ask for money. Nothing when nobody is. */
+export function noAskPreview(n, providerKey) {
+  const label = providerLabel(providerKey);
+  return n ? { count: n, says: `${n === 1 ? "is" : "are"} marked do not ask for money.`,
+    sentence: `They still get your news. Steward adds the tag "${NO_ASK_TAG}" to them in ${label}. Steward can't stop an appeal you send from ${label}, so leave that tag out when you send one.` } : null;
+}
+/** The tool's own list couldn't be read, so somebody newly marked there may be without the tag. */
+export const noAskUnreadSentence = provider =>
+  `Steward couldn't check who in ${providerLabel(provider)} needs the tag "${NO_ASK_TAG}". It tries again on the next read.`;
 
 /** The definition that rides beside the preview number. */
 export const PREVIEW_DEFINITION =

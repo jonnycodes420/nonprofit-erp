@@ -17,6 +17,16 @@ module.exports = [
   // recipient_count counts, so Communications' Total emails sent and each bar
   // of Sends per month foot to these rows. `from`/`to` narrow it to a month,
   // `campaign` to one campaign. Opens are never shown per person here.
+  // FIX-159: the settings preview's number, before anybody goes to Mailchimp or Constant Contact.
+  "email-tool-no-ask": {
+    label: "Marked do not ask for money",
+    measure: () => "count",
+    params: { groups: "ids:required" },
+    sentence: () => "Everyone in the groups you chose who can be added and is marked do not ask for money.",
+    js: async (orgId, p) => (await require("../core/emailToolPeople").markedIn(orgId, p.groups))
+      .map(d => ({ id: d.id, type: "person", donor_id: d.id, name: d.name, date: null, amount: null, detail: d.email }))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name))),
+  },
   "emails-sent": {
     label: "Emails sent",
     measure: () => "count",
