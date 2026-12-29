@@ -69,8 +69,8 @@ function visiblePeople(user, orgId) {
     sql: (a = "donors") =>
       `(${a}.assigned_to = ? OR ${a}.household_id IN (SELECT hh.id FROM households hh
           JOIN donors hp ON hp.id = hh.primary_donor_id AND hp.org_id = hh.org_id
-         WHERE hh.org_id = ${a}.org_id AND hp.assigned_to = ?))`,
-    args: [uid, uid],
+         WHERE hh.org_id = ? AND hp.assigned_to = ?))`,   // the org as an argument: the households are read once, not once a person
+    args: [uid, String(orgId || ""), uid],
     userId: uid, orgId,
   };
 }
@@ -82,15 +82,19 @@ function visibleSql(req, alias = "donors") {
   return { sql: ` AND ${v.sql(alias)}`, args: v.args.slice(), scoped: true };
 }
 
-// Of these person ids (in this org), the ones the user may NOT see.
+// Of these person ids (in this org), the ones the user may NOT see: everyone the
+// predicate doesn't answer a plain yes for, so this and every list agree (FIX-230).
+// IS NOT TRUE, so a column left empty on the row is a no.
 async function hiddenOf(user, orgId, ids) {
   const v = visiblePeople(user, orgId);
   const list = [...new Set((ids || []).map(String).filter(Boolean))];
   if (!v || !list.length) return [];
-  const rows = await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND d.id = ANY(?) AND NOT ${v.sql("d")}`,
+  const rows = await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND d.id = ANY(?) AND ${v.sql("d")} IS NOT TRUE`,
     [orgId, list, ...v.args]);
   return rows.map(r => r.id);
 }
+// For another table's rows: true where the person a column names is one they may not see.
+const hiddenPersonSql = (v, idColumn, orgColumn) => `EXISTS (SELECT 1 FROM donors d WHERE d.id = ${idColumn} AND d.org_id = ${orgColumn} AND ${v.sql("d")} IS NOT TRUE)`;
 async function mayOpen(req, donorId) {
   return !(await hiddenOf(req.user, req.user.orgId, [donorId])).length;
 }
@@ -111,6 +115,14 @@ const RECORD_PEOPLE = {
   relationship: `SELECT donor_id_a AS p FROM donor_relationships WHERE id = ? AND org_id = ?
                  UNION ALL SELECT donor_id_b AS p FROM donor_relationships WHERE id = ? AND org_id = ?`,
 };
+// FIX-230: a product states its own kind of record (server/atlas/whose.js): the SQL for its people, and for who made it
+// when it belongs to whoever made it. The door names no product's table.
+const RECORD_MAKER = {};
+function registerRecord(kind, { people, maker }) {
+  if (RECORD_PEOPLE[kind]) throw new Error(`portfolio: ${kind} is registered twice`);
+  RECORD_PEOPLE[kind] = people;
+  if (maker) RECORD_MAKER[kind] = maker;
+}
 async function peopleOf(kind, id, orgId) {
   const sql = RECORD_PEOPLE[kind];
   if (!sql) return null;
@@ -123,7 +135,12 @@ async function peopleOf(kind, id, orgId) {
 // owns the primary person, so all its members are visible). One hidden member
 // and the household is not theirs.
 async function recordHidden(user, orgId, kind, id) {
-  if (id === undefined || id === null || id === "") return false;
+  if (id === undefined || id === null || id === "" || !isScoped(user)) return false;
+  if (!RECORD_PEOPLE[kind]) return true;   // nobody says whose it is: closed
+  if (RECORD_MAKER[kind]) {
+    const [r] = await query(RECORD_MAKER[kind], [String(id), orgId]);
+    if (r && String(r.who) !== String(user.userId)) return true;
+  }
   const people = await peopleOf(kind, String(id), orgId);
   if (!people || !people.length) return false;
   return (await hiddenOf(user, orgId, people)).length > 0;
@@ -136,7 +153,7 @@ const BODY_KEYS = {
   donorid: "donor", donorids: "donor", personid: "donor", personids: "donor", peopleids: "donor",
   primarydonorid: "donor", relateddonorid: "donor", softcreditdonorid: "donor", donorida: "donor",
   donoridb: "donor", memberids: "donor", recipientids: "donor", matcheddonorid: "donor",
-  creditdonorid: "donor", targetid: "donor", keepid: "donor", mergeid: "donor", mergeids: "donor",
+  creditdonorid: "donor", matchid: "donor", targetid: "donor", keepid: "donor", mergeid: "donor", mergeids: "donor",
   primaryid: "donor", secondaryid: "donor", keptid: "donor", mergedid: "donor", attendeeids: "donor",
   householdid: "household", giftid: "gift", giftids: "gift", pledgeid: "pledge",
   interactionid: "interaction", taskid: "task", taskids: "task",
@@ -239,4 +256,4 @@ function isOpenPath(app, user, method, realPath) {
   return !hit[2] || openFor((user && user.portfolio) || {}, method, hit[1]);
 }
 
-module.exports = { flagFor, openRoutes, isOpenPath, toPattern, accessFor, isScoped, visiblePeople, visibleSql, hiddenOf, mayOpen, recordHidden, bodyRefs, gate, NOT_FOUND, RECORD_PEOPLE };
+module.exports = { flagFor, openRoutes, isOpenPath, toPattern, accessFor, isScoped, visiblePeople, visibleSql, hiddenPersonSql, registerRecord, hiddenOf, mayOpen, recordHidden, bodyRefs, gate, NOT_FOUND, RECORD_PEOPLE };

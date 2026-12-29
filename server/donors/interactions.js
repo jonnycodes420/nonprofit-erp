@@ -888,14 +888,15 @@ async function loggedConversation(orgId, id) {
   i.done = Array.isArray(i.meta.chips_done) ? i.meta.chips_done : [];
   return i;
 }
-async function spouseCandidate(orgId, i, name) {
+async function spouseCandidate(req, i, name) {
+  const vis = require("../auth/portfolio").visibleSql(req);   // FIX-230: from the people the asker sees
   const given = String(name || "").trim();
   const ln = lastName(i.donor_name);
   const full = given.includes(" ") || !ln ? given : `${given} ${ln}`;
   const rows = await query(
     `SELECT id, name, household_id FROM donors WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND id <> ?
-        AND (LOWER(name) = LOWER(?) OR LOWER(name) = LOWER(?)) ORDER BY (LOWER(name) = LOWER(?)) DESC LIMIT 2`,
-    [orgId, i.donor_id, full, given, full]);
+        AND (LOWER(name) = LOWER(?) OR LOWER(name) = LOWER(?))${vis.sql} ORDER BY (LOWER(name) = LOWER(?)) DESC LIMIT 2`,
+    [req.user.orgId, i.donor_id, full, given, ...vis.args, full]);
   return { full, match: rows.length >= 1 && (rows.length === 1 || rows[0].name.toLowerCase() === full.toLowerCase()) ? rows[0] : null };
 }
 
@@ -938,7 +939,7 @@ app.post("/interactions/:id/suggest", requireAuth, wrap(async (req, res) => {
       if (has) continue;
     }
     if (c.kind === "spouse") {
-      const { full, match } = await spouseCandidate(orgId, i, c.name);
+      const { full, match } = await spouseCandidate(req, i, c.name);
       if (match && i.household_id && match.household_id === i.household_id) continue;
       out.push({ ...c, fullName: full, matchId: match ? match.id : null,
         label: match ? `Link ${match.name} to the household` : `Add ${full} and link the household` });
@@ -995,14 +996,15 @@ app.post("/interactions/:id/chips", requireAuth, checkWriteAccess, wrap(async (r
         return res.status(400).json({ error: "That person is already in another household." });
       spouseId = m.id;
     }
+    const owner = await require("./keepMine").ownerOfNew(query, req);   // FIX-230: as + Add does
     await withTransaction(async client => {
       if (!spouseId) {
         // THE ONE PERSON RECORD: a spouse is a row in donors, not a field.
         spouseId = newId("d");
         await runTx(client,
-          `INSERT INTO donors (id,org_id,name,email,phone,status,stage,total_giving,last_gift_amount,gift_count,tags,notes,created_by,created_by_name,person_types)
-           VALUES (?,?,?,'','','new','prospect',0,0,0,'[]','',?,?,?)`,
-          [spouseId, orgId, name, who.id, who.name, JSON.stringify(["other"])]);
+          `INSERT INTO donors (id,org_id,name,email,phone,status,stage,total_giving,last_gift_amount,gift_count,tags,notes,created_by,created_by_name,person_types,assigned_to,assigned_to_name)
+           VALUES (?,?,?,'','','new','prospect',0,0,0,'[]','',?,?,?,?,?)`,
+          [spouseId, orgId, name, who.id, who.name, JSON.stringify(["other"]), owner && owner.id, owner && owner.name]);
       }
       let hh = i.household_id;
       if (!hh) {
