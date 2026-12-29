@@ -270,7 +270,7 @@ async function purge(org) {
   for (let i = 0; i < 6; i++) await typed(cleo, { amount: 100 + i, date: civilDay() });
   await settle(); await signs("good"); await typed(cleo, { amount: 110, date: civilDay() }); await settle();
   const order = [];
-  await deliver({ post: async u => { order.push(u.split("/").pop()); if (/slow/.test(u)) await sleep(150); return { status: 200 }; } });
+  await deliver({ post: async u => { order.push(u.split("/").pop()); const slow = /slow(\d)/.exec(u); if (slow) await sleep(150 + 100 * slow[1]); return { status: 200 }; } });   // one frees its place at a time, so the order is certain
   const turn = order.indexOf("good"), most = Math.max(...[0, 1, 2, 3, 4].map(i => order.slice(0, turn).filter(u => u === "slow" + i).length));
   ok("§3b five slow addresses with a backlog don't keep a sixth waiting: one message each, in turn", turn >= 0 && most <= 1 && order.length === 36, { turn, most, order });
   await q(`DELETE FROM webhook_endpoints WHERE org_id=$1`, [A]); await signs("back");

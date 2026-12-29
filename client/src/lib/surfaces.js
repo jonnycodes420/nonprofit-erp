@@ -104,7 +104,6 @@ export const SURFACES = [
   { name: "campaigns.tidy", file: "components/campaigns/CampaignTidy.jsx", read: "Tidy campaigns: drafts, look-alikes and their gifts", shows: ["campaigns", "gifts"] },
   { name: "connections.cards", file: "components/Connections.jsx", read: "Connections: every card's state, last count and what waits", shows: ["gifts", "donors", "funds"] },
   { name: "connections.tools", file: "components/Connections.jsx", read: "Connections: the API keys and webhook addresses on their cards", shows: ["api_keys", "webhook_endpoints"] },
-  { name: "connections.keys", file: "components/ApiKeysPanel.jsx", read: "Connections: the list of API keys", shows: ["api_keys"] },
   { name: "connections.lines", file: "components/connections/flowParts.jsx", read: "Home and Finance: the connections that need a person, and what waits for QuickBooks", shows: ["gifts", "donors", "funds"] },
   { name: "connections.word", file: "components/connections/flowParts.jsx", read: "Finance, Settings and setup: a connection's one state word", shows: ["gifts", "donors", "funds"] },
   { name: "connections.removed-gifts", file: "components/connections/RemovedGifts.jsx", read: "Stripe: the gifts of people deleted since", shows: ["gifts", "donors"] },
