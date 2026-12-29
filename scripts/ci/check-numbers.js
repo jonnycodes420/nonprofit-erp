@@ -431,12 +431,12 @@ async function checkOrg(orgId, opts = {}) {
     if (ft && !ft.foots) add("foots", { source: "gifts", year: today.slice(0, 4) });
   }
   {   // FIX-200: refunds that name no gift are left out of both sides
-    const last = String(Number(today.slice(0, 4)) - 1), { givenByName } = require("../../shared/numbers/givenByName");
+    const last = String(Number(today.slice(0, 4)) - 1), { givenByName } = require("../../shared/numbers/givenByName"), { ANON_IN_NOTE_SQL } = require("../../shared/numbers/anonymousGifts");
     const [w] = await query(`SELECT COALESCE(SUM(x.amt), 0) AS want FROM (
         SELECT g.amount + COALESCE((SELECT SUM(r.amount) FROM gifts r WHERE r.org_id = g.org_id AND r.refund_of = g.id), 0) AS amt
           FROM gifts g JOIN donors d ON d.id = g.donor_id
          WHERE g.org_id = ? AND g.amount > 0 AND g.date >= ? AND g.date <= ? AND g.is_sample IS NOT TRUE AND d.is_sample IS NOT TRUE AND (g.amount_asked_at IS NULL OR g.amount_confirmed_at IS NOT NULL)
-           AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.anonymous IS NOT TRUE AND COALESCE(d.kind, '') <> 'anonymous'
+           AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.anonymous IS NOT TRUE AND NOT ${ANON_IN_NOTE_SQL("g")} AND COALESCE(d.kind, '') <> 'anonymous'
            AND LOWER(TRIM(COALESCE(g.type, ''))) <> ALL(?::text[])
            AND NOT EXISTS (SELECT 1 FROM gift_soft_credits sc JOIN donors a ON a.id = sc.donor_id WHERE sc.gift_id = g.id AND a.kind = 'anonymous')) x`, [orgId, `${last}-01-01`, `${last}-12-31`, [...CREDIT]]);
     const { gave } = await givenByName(query, orgId, { from: `${last}-01-01`, to: `${last}-12-31` });

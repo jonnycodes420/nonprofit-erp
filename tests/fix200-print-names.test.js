@@ -235,6 +235,9 @@ async function seed() {
   ok("a Donorbox file's \"Make Donation Anonymous\" marks the gift, and a no doesn't", box("yes").extras.anonymous === true && !box("no").extras.anonymous, [box("yes"), box("no")]);
   await person("ines", "Ines Calder"); await gift("ines", 50, "04-02", { type: "card", notes: "Make Donation Anonymous: yes. Recurring Donation: false" });
   await person("noah", "Noah Calder"); await gift("noah", 50, "04-02", { type: "card", notes: "Make Donation Anonymous: no. Recurring Donation: false" });
+  await person("ivor", "Ivor Calder"); await gift("ivor", 20, "04-02", { type: "card", notes: "Make Donation Anonymous: yes. Recurring Donation: false" }); await gift("ivor", 30, "04-03");
+  const daily = await require("../scripts/ci/check-numbers").checkOrg(O, {});
+  ok("the daily number check reads that note too, so it doesn't call the list wrong", !daily.problems.some(p => p.rule === "given-by-name"), daily.problems.filter(p => p.rule === "given-by-name"));
   // 2 three at home   3 a spouse with a record of their own   4 an anonymous gift that isn't counted
   let h = await H("hz"); await person("z1", "Ivy Zell", h); await person("z2", "Jon Zell", h); await person("z3", "Kai Zell", h); await gift("z1", 50, "03-03"); await gift("z2", 50, "03-03");
   await person("hope", "Hope Verran", { spouse_name: "Mark" }); await person("mark", "Mark Verran"); await gift("hope", 100, "03-03"); await gift("mark", 5, `${Y - 1}-03-03`);
