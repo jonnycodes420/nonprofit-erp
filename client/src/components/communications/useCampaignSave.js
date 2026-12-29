@@ -30,13 +30,9 @@ export function useCampaignSave({ inEditor, onNewer, onCopied, say }) {
   // null when she was told a newer one is there. Any other refusal is thrown, as before.
   const save = async (payload, copyTime) => {
     const mine = open.current;
-    const put = (row, body) => apiFetch(`/campaigns/${row.id}`, { method: "PUT", body: JSON.stringify({ ...body, version: row.version }) });
-    const noAnswer = body => e => { if (!e.status && body.status === "draft") mine.lost = body; throw e; };
     const write = async () => {
-      // Her last draft save got no answer. Sent again first: if it landed it is hers, not a newer one to ask her about.
-      if (mine.lost) { const lost = mine.lost; mine.lost = null; mine.row = await put(mine.row, lost).catch(noAnswer(lost)); }
       const row = mine.row;
-      const r = await (row ? put(row, payload).catch(noAnswer(payload)) : apiFetch("/campaigns", { method: "POST", body: JSON.stringify(payload) }));
+      const r = await apiFetch(row ? `/campaigns/${row.id}` : "/campaigns", { method: row ? "PUT" : "POST", body: JSON.stringify({ ...payload, version: row ? row.version : undefined }) });
       mine.row = r;
       if (open.current === mine) setEditingId(r.id);
       return r;

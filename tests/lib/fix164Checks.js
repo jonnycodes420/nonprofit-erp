@@ -228,10 +228,13 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
       const c = await make("Same again"), o = await open(kits, c); await api("POST", `/campaigns/${c.id}/request-approval`, tok, {}); await api("POST", `/campaigns/${c.id}/approve`, sam, {});
       await press(o, "campaign-request-approval"); const said = await box(o); const [n] = await q(`SELECT status, approved_at FROM campaigns WHERE id=$1`, [c.id]);
       ok(`§7 ${L}: the yes stays, and she is told`, n.status === "draft" && !!n.approved_at && /It is approved\./.test(said), { said, n }); }],
-    ["her own save whose answer was lost", async L => {
-      const c = await make("Lost"), o = await open(wren, c); let n = 0; await o.route(`**/campaigns/${c.id}`, async r => { if (r.request().method() === "PUT" && !n++) { await r.fetch(); return r.abort(); } return r.continue(); });
-      await subject(o, "First"); await press(o, "campaign-save-draft"); await waitFor(async () => o.alerts.length, { timeout: 9000 }).catch(() => {}); await subject(o, "First and more"); await press(o, "campaign-save-draft");
-      ok(`§7 ${L}: her next save works, and nothing asks`, await closed(o) && (await row(c)).subject === "First and more", await row(c)); }],
+    ["staff's save whose answer was lost, then an admin's schedule", async L => {
+      const c = await make("Lost", { scheduledAt: AT }), o = await open(kits, c), left = () => q(`SELECT subject, status, scheduled_at FROM campaigns WHERE id=$1`, [c.id]).then(r => r[0]); let n = 0;
+      await o.route(`**/campaigns/${c.id}`, async r => { if (r.request().method() === "PUT" && !n++) { await r.fetch(); return r.abort(); } return r.continue(); });
+      await subject(o, "First"); await press(o, "campaign-save-draft"); await waitFor(async () => o.alerts.length, { timeout: 9000 }).catch(() => {});
+      // Sam's yes to the email exactly as Kit's save left it.
+      await q(`UPDATE campaigns SET status='scheduled' WHERE id=$1`, [c.id]); await subject(o, "First and more"); await press(o, "campaign-save-draft"); const said = await box(o), now = await left();
+      ok(`§7 ${L}: it stays scheduled with the words the admin saw, and she is told`, !!said && now.status === "scheduled" && now.subject === "First" && !!now.scheduled_at, { said, now }); }],
     ["her own test, then her own saves", async L => {
       const c = await make("Own"), o = await open(wren, c); await subject(o, "One"); await press(o, "send-me-a-test"); await subject(o, "Two"); await press(o, "campaign-save-draft"); const went = await closed(o);
       await edit(o, c); await subject(o, "Three"); await press(o, "campaign-save-draft");
