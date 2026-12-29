@@ -12,6 +12,8 @@
 //   · stillFits always true                                Undo, or a merge, half way through while somebody saves
 //   · noMergeNow holding nothing                           a merge while a gift is put back
 //   · ownFundStays keeping none                            split another way since, then Undo
+//   · joinedSince finding none                             two merges into one fund, the first undone first
+//   · holdGifts holding nothing                            two gifts of one person at the same moment
 "use strict";
 const bcrypt = require("bcryptjs");
 const FL = require("../../shared/numbers/fundLines");
@@ -254,5 +256,56 @@ module.exports = async function fix264({ api, q, ok, run: RUN }) {
     const u = m.status === 200 ? await k.undo(m) : { body: {} }, now = await k.funds();
     ok(`§5 split with a third fund, and split another way since (${after}): Undo leaves the gift on its own parts`, u.status === 200 && now === after
       && (lines.Garden < 50 || u.body.sentence === "Undone: Choir is back. 1 split gift has changed since, so it stays as it is."), [u.body, now]);
+  }
+
+  // ── A second merge into the same fund, and the first one undone (found by the money review, round two) ──
+  const SINCE = "1 split gift has changed since, so it stays as it is.", KEPT = "1 gift that was split between them has changed since, so it stays as it is.";
+  const aside = async k => { await q("DELETE FROM threads WHERE org_id=$1", [k.O]); await q("UPDATE tasks SET voided_at=NOW() WHERE org_id=$1", [k.O]); await q("DELETE FROM receipts WHERE org_id=$1", [k.O]); };
+  const not = (k, g) => api("POST", `/insights/review/${g}`, k.t, { decision: "not_gift" }), putBack = (k, g) => api("POST", `/insights/review/${g}/undo`, k.t, {});
+  const line = async k => (await q("SELECT f.fund_id, f.amount::float AS a, u.retired_at FROM fin_transactions f LEFT JOIN fin_funds u ON u.id=f.fund_id WHERE f.org_id=$1", [k.O])).map(r => `${Object.keys(k.id).find(n => k.id[n] === r.fund_id)} ${r.a}${r.retired_at ? ", put away" : ""}`).join(", ");
+  for (const [parts, second, mid, says, end] of [
+    [{ Choir: 40, Boat: 30 }, ["Garden", "Boat"], "Garden 70", SINCE, "Boat 30, Garden 40"], [{ Choir: 30, Boat: 40 }, ["Garden", "Boat"], "Garden 70", SINCE, "Boat 40, Garden 30"],
+    [{ Choir: 40, Boat: 30, Meals: 20 }, ["Garden", "Boat"], "Garden 70, Meals 20", SINCE, "Boat 30, Garden 40, Meals 20"], [{ Choir: 30, Boat: 40, Meals: 20 }, ["Garden", "Boat"], "Garden 70, Meals 20", SINCE, "Boat 40, Garden 30, Meals 20"],
+    [{ Choir: 40, Boat: 30, Garden: 20 }, ["Garden", "Boat"], "Garden 90", KEPT, "Boat 30, Garden 60"], [{ Choir: 40, Boat: 30 }, ["Boat", "Garden"], "Boat 70", SINCE, "Boat 30, Garden 40"],
+  ]) {
+    const k = await org(), g = await k.gift(parts), plain = await k.gift({ Choir: 5 }), whole = async () => (await k.funds()), a = await k.merge("Garden", "Choir"), b = await k.merge(...second);
+    await api("DELETE", `/gifts/${plain}`, k.t);
+    const u = await k.undo(a), now = await whole(), v = await k.undo(b), last = await whole();
+    ok(`§5 split ${Object.entries(parts).map(([n, v]) => `${n} ${v}`).join(", ")}, two merges, the first undone first: the money of the second stays with it, she is told, and undoing the second gives it back`,
+      [a, b, u, v].every(r => r.status === 200) && now === mid && u.body.sentence === `Undone: Choir is back. ${says}` && last === end && (await k.put(g, { notes: "Hello" })).status === 200, [u.body, now, v.body, last]);
+  }
+  {
+    const k = await org(), g = await k.gift({ Choir: 5 }); await k.merge("Garden", "Choir").then(async a => { await k.merge("Garden", "Boat"); const u = await k.undo(a);
+      ok("§5 …a gift that was never split goes back whole, whatever was merged after it", (await k.funds()) === "Choir 5" && u.body.sentence === "Undone: Choir is back, with every row that moved.", [g, u.body, await k.funds()]); });
+  }
+  {
+    const k = await org(), g = await k.gift({ Choir: 40, Boat: 30 }); await aside(k);
+    const a = await k.merge("Garden", "Choir"), b = await k.merge("Garden", "Boat"), n = await not(k, g), u = await k.undo(a), l = await line(k), v = await k.undo(b), back = await putBack(k, g);
+    ok("§5 …and marked Not a gift in between: its books line stays too, and the gift can still be put back", n.status === 200 && u.status === 200 && l === "Garden 70" && v.status === 200 && back.status === 200 && (await k.funds()) === "Garden 70", [u.body, l, await line(k), await k.funds()]);
+  }
+  {
+    const k = await org(), g = await k.gift({ Boat: 40, Choir: 30, Garden: 30 }); await aside(k);
+    const a = await k.merge("Garden", "Choir"), n = await not(k, g), b = await k.merge("Meals", "Boat"), u = await k.undo(a), l = await line(k);
+    ok("§5 a books line left behind never goes back to a fund that was put away since, and she is told it stayed", [n, b, u].every(r => r.status === 200) && l === "Garden 100" && u.body.sentence === `Undone: Choir is back. ${KEPT}`, [u.body, l]);
+  }
+  for (const parts of [{ Choir: 50 }, { Garden: 40, Choir: 60 }]) {
+    const k = await org(), g = await k.gift(parts); await aside(k);
+    const a = await k.merge("Garden", "Choir"), n = await not(k, g), u = await k.undo(a), b = await k.merge("Garden", "Choir"), back = await putBack(k, g), v = await k.undo(b), now = await k.funds();
+    ok(`§5 ${parts.Garden ? "a split" : "a plain"} gift, merged, marked Not a gift, the merge undone and made again, put back, undone: the gift and its books line are on one fund`, [n, u, back, v].every(r => r.status === 200) && now === `Garden ${parts.Garden ? 100 : 50}`, [u.body, v.body, now]);
+  }
+  // Two gifts of one person: a merge, or its Undo, has changed one and waits for the other, which somebody is saving. Each held what the other needed.
+  {
+    const { Client } = require("pg"), c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } }); await c.connect();
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    try {
+      for (const what of ["a merge", "its Undo"]) {
+        const k = await org(); await k.gift({ Garden: 40, Choir: 60 }); const g = await k.gift({ Choir: 25 }), m = what === "a merge" ? null : await k.merge("Garden", "Choir");
+        await q("INSERT INTO donor_drift (org_id, donor_id, assessment, computed_for) VALUES ($1,$2,'{}','2026-12-29') ON CONFLICT DO NOTHING", [k.O, k.D]);
+        await c.query("BEGIN"); await c.query("SELECT 1 FROM gifts WHERE id=$1 FOR UPDATE", [g]);
+        const p = m ? k.undo(m) : k.merge("Garden", "Choir"); await wait(1500);
+        const saved = await c.query("UPDATE gifts SET amount=26 WHERE id=$1", [g]).then(() => "saved", e => e.message); await c.query(saved === "saved" ? "UPDATE fin_transactions SET amount=26 WHERE gift_id=$1" : "SELECT $1::text", [g]).catch(() => null); await c.query("COMMIT");
+        const r = await p; ok(`§5 a gift is saved while ${what} moves another gift of the same person: both go through`, saved === "saved" && r.status === 200, [saved, r.status, r.body]);
+      }
+    } finally { await c.query("ROLLBACK").catch(() => null); await c.end(); }
   }
 };

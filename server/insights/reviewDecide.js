@@ -269,7 +269,7 @@ async function putGiftsBack(orgId, rows, who) {
                FROM ${R} AND jsonb_typeof(r.fin_prev) = 'object' AND f.id = r.fin_prev->>'id' AND f.org_id = r.org_id`, args);
   await run(`DELETE FROM fin_transactions f USING ${R} AND jsonb_typeof(r.fin_prev) IS DISTINCT FROM 'object' AND f.id = r.fin_id AND f.org_id = r.org_id AND f.source = 'not_a_gift'`, args);
   // FIX-264: a fund merged since joins its parts, moves it with its books line, and takes it back when the merge is undone
-  await FUNDS.throughMerges(query, run, orgId, rows.map(r => ({ gift: r.gift_id, book: (r.fin_prev || {}).id || null, bookFund: (r.fin_prev || {}).fund_id || null })));
+  await FUNDS.throughMerges(query, run, orgId, rows.map(r => ({ gift: r.gift_id, book: (r.fin_prev || {}).id || null })));
   // their gifts are back, so is the role the decision took away (or a later decision on another of their gifts did)
   await run(`UPDATE donors d SET updated_at = NOW(), person_types = CASE WHEN ${WITHOUT_DONOR("w")} = d.person_types THEN w.person_types ELSE d.person_types || '["donor"]'::jsonb END
                FROM (SELECT DISTINCT ON (o.donor_id) o.org_id, o.donor_id, o.roles_prev AS person_types FROM insight_reviews o

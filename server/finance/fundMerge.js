@@ -99,6 +99,7 @@ function check(body) {
 async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
   const moved = {}, split = {}, all = [L.keeperId, ...L.mergeIds];
   if (!(await SPLITS.holdFunds(client, L.orgId, all, queryTx))) throw Object.assign(new Error("one of these funds was merged meanwhile"), { code: "FUNDS_CHANGED" });
+  await SPLITS.holdGifts(client, L.orgId, { funds: L.mergeIds }, queryTx);
   const joined = await SPLITS.joinParts(client, L, { queryTx, runTx });   // before the loop reads its rows: their Undo is their own
   for (const r of REFS) {
     // Which merged fund each row named, read inside the transaction, so Undo puts each back on its own fund.
@@ -139,12 +140,15 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   const funds = typeof m.funds === "string" ? JSON.parse(m.funds) : m.funds;
   const moved = typeof m.moved === "string" ? JSON.parse(m.moved) : m.moved;
   const split = (funds && funds.split) || {};
-  const { left } = await SPLITS.splitAgain(client, orgId, funds && funds.joined, { queryTx, runTx });
-  const own = await SPLITS.ownFundStays(client, orgId, split, m.keeper_id, { queryTx });
+  const joined = (funds && funds.joined) || [], ids = typeof m.merged_ids === "string" ? JSON.parse(m.merged_ids) : m.merged_ids;
+  await SPLITS.holdGifts(client, orgId, { gifts: [...Object.values(split.gifts || {}).flat(), ...joined.map(j => j.gift)], lines: Object.values(split.gift_fund_lines || {}).flat() }, queryTx);
+  const since = await SPLITS.joinedSince(client, orgId, m, { split, joined }, { queryTx });
+  const { left } = await SPLITS.splitAgain(client, orgId, { merged_ids: ids }, joined, since.rows, { queryTx, runTx });
+  const own = await SPLITS.ownFundStays(client, orgId, split, m.keeper_id, since.rows, { queryTx });
   for (const r of REFS) {
     const s = split[r.table] || {};
     for (const [fundId, all] of Object.entries(s)) {
-      const keys = ["gifts", "fin_transactions"].includes(r.table) ? all.filter(k => !own.rows.has(k)) : all;
+      const keys = all.filter(k => !since.rows.has(k) && !own.rows.has(k));
       if (keys.length) await runTx(client, `UPDATE ${r.table} SET ${r.col} = ? WHERE org_id = ? AND ${r.key} = ANY(?::text[]) AND ${r.col} = ?`, [fundId, orgId, keys, m.keeper_id]);
     }
   }
@@ -152,10 +156,9 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   const keeper = funds.keeper || {};
   await runTx(client, "UPDATE fin_funds SET aliases = ?::jsonb WHERE id = ? AND org_id = ?",
     [Array.isArray(keeper.aliases) && keeper.aliases.length ? JSON.stringify(keeper.aliases) : null, m.keeper_id, orgId]);
-  const ids = typeof m.merged_ids === "string" ? JSON.parse(m.merged_ids) : m.merged_ids;
   await runTx(client, "UPDATE fin_funds SET retired_at = NULL, retired_by = NULL, retired_by_name = NULL WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids]);
   await runTx(client, "UPDATE fund_merges SET undone_at = NOW(), undone_by = ?, undone_by_name = ? WHERE id = ? AND org_id = ?", [who.id, who.name, m.id, orgId]);
-  return { left, own: own.gifts };
+  return { left, own: own.gifts + since.gifts };
 }
 
 function mount(ctx) {
