@@ -5,10 +5,11 @@ import { HERO, SECTIONS, printJson } from "../../../../shared/apiDocs.js";
 import { SCOPES } from "../../../../shared/apiScopes.js";
 import { A, Hero } from "../lib";
 
-// The file's three marks: `code`, **bold** and [a link](/path).
+// The file's three marks: `code`, **bold** and [a link](/path). **`bold code`** is a name to look for in a message.
 function Words({ children }) {
   return children.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/).map((s, i) => {
     if (s.startsWith("`")) return <code key={i}>{s.slice(1, -1)}</code>;
+    if (s.startsWith("**`")) return <b key={i} className="dev-mono">{s.slice(3, -3)}</b>;
     if (s.startsWith("**")) return <b key={i}>{s.slice(2, -2)}</b>;
     const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(s);
     return link ? <A key={i} href={link[2]}>{link[1]}</A> : <Fragment key={i}>{s}</Fragment>;
@@ -41,6 +42,7 @@ const Examples = ({ r }) => (
   <div className="dev-ex">
     {r.example && <Code title={r.example.title} text={r.example.text} />}
     {r.answer && <Answer a={r.answer} />}
+    {r.sends && <Code title={r.sends.title} text={r.sends.header + "\n\n" + printJson(r.sends.body)} />}
   </div>
 );
 const Note = ({ children }) => <p className="dev-note"><Words>{children}</Words></p>;
@@ -52,6 +54,7 @@ function Request({ r }) {
         <h3><span>{r.method}</span> <code>{r.paths[0]}</code></h3>
         <p className="dev-needs">Needs <b>{SCOPES[r.scope].label}</b></p>
         {r.text && <p className="dev-p"><Words>{r.text}</Words></p>}
+        {r.more && <p className="dev-p"><Words>{r.more}</Words></p>}
         {r.fields && <>
           <h4>{r.fieldsTitle}</h4>
           <dl>{r.fields.map(f => (

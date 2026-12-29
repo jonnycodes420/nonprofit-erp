@@ -212,10 +212,11 @@ const OUTCOME = [/\brecovered\b/i, /\bre-?engaged\b/i, /\brecaptured\b/i, /\bwon
   // HONEST-1: /legal/privacy redirects to /privacy, the policy in effect.
   await page.goto(BASE + "/legal/privacy", { waitUntil: "networkidle" });
   ok("/legal/privacy lands on /privacy", new URL(page.url()).pathname === "/privacy");
-  for (const p of ["/legal/terms", "/legal/accessibility"]) {
-    await page.goto(BASE + p, { waitUntil: "networkidle" });
-    ok(`${p} carries the "Draft for attorney review" badge`, (await page.textContent(".draft")).startsWith("Draft for attorney review"));
-  }
+  await page.goto(BASE + "/legal/terms", { waitUntil: "networkidle" });
+  ok("/legal/terms lands on /terms", new URL(page.url()).pathname === "/terms");
+  // FIX-177: the accessibility statement is in effect, so no draft badge.
+  await page.goto(BASE + "/legal/accessibility", { waitUntil: "networkidle" });
+  ok("/legal/accessibility says no page is a draft", (await page.locator(".draft").count()) === 0 && !/not yet in effect/i.test(await page.textContent("body")));
 
   // ── §7 · reduced motion ────────────────────────────────────────────────
   console.log("\n— §7 · reduced motion —");

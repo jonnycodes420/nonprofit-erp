@@ -5,15 +5,15 @@
 // THE HOST IS FIXED (D026, FIX-13). Nobody self-hosts Steward, so there is no
 // API host field: every call goes to the one production API. That removes the
 // only thing in this app an outsider could type into a URL, which is what
-// D026 is about. stewardapp.dev does not serve /api/v1 (no rewrite in
-// vercel.json), so the Railway host is the API host.
+// D026 is about. It is Steward's own address, the one the developer page
+// gives (https://www.stewardapp.dev/developers).
 //
 // assertSafeHost STAYS, as a guard on the fixed host: https, a real dotted
 // hostname, nothing that resolves to the machine Zapier runs on or to a cloud
 // metadata service. If somebody ever edits API_BASE_URL into something unsafe,
 // every call fails loudly instead of sending the key there.
 
-const API_BASE_URL = 'https://nonprofit-erp-production.up.railway.app';
+const API_BASE_URL = 'https://www.stewardapp.dev';
 
 // Hostnames that must never be called, however they are spelled.
 const BLOCKED_HOSTS = new Set([
@@ -81,4 +81,54 @@ const baseUrl = () => assertSafeHost(API_BASE_URL);
 
 const headers = bundle => ({ 'x-api-key': bundle.authData.apiKey });
 
-module.exports = { baseUrl, headers, assertSafeHost, API_BASE_URL };
+const json = response => { try { return response.json || {}; } catch (e) { return {}; } };
+
+// EVERY WRITE GOES THROUGH HERE, so somebody whose Zap stopped reads the
+// sentence Steward answered with, and not a block of JSON.
+//
+//   401, 429   left to Zapier, which asks for the key again, or waits and retries
+//   202        Steward asked a question instead of saving (the gift looks like
+//              one it already has). The run stops there, for good: a person
+//              answers in Steward, and trying again would only ask again
+//   any other  the server's own sentence
+const send = async (z, bundle, method, path, body, { gone = [] } = {}) => {
+  const response = await z.request({
+    method, url: `${baseUrl(bundle)}/api/v1${path}`, headers: headers(bundle), body, skipThrowForStatus: true,
+  });
+  if (response.status === 401 || response.status === 429) response.throwForStatus();
+  const answer = json(response);
+  if (gone.includes(response.status)) return answer;
+  if (response.status >= 400) {
+    throw new z.errors.Error(answer.message || `Steward could not do that just now (${response.status}). Try again in a minute.`, answer.error || 'StewardError', response.status);
+  }
+  if (response.status === 202 || answer.question) {
+    throw new z.errors.HaltedError(answer.message || 'Steward has a question about this gift, so nothing was added. Answer it in Steward.');
+  }
+  return answer;
+};
+
+// A LIST, READ UNTIL WHAT ZAPIER HAS ALREADY SEEN. One page of 100 lost
+// everybody past the hundredth when 250 people were added at once. Pages are
+// read until one ends more than a week back, up to 500 rows. The first read of
+// a new Zap takes all it may, because that is how Zapier learns what is old.
+const PAGE = 100;
+const MOST = 500;
+const WEEK = 7 * 24 * 60 * 60 * 1000;
+const readNewest = async (z, bundle, path, { params = {}, when }) => {
+  const first = !!(bundle.meta && bundle.meta.isPopulatingDedupe);
+  const seen = new Map();
+  for (let offset = 0; offset < MOST; offset += PAGE) {
+    const response = await z.request({
+      url: `${baseUrl(bundle)}/api/v1${path}`, headers: headers(bundle), params: { ...params, limit: PAGE, offset },
+    });
+    response.throwForStatus();
+    const rows = response.json.data || [];
+    // Somebody added while the pages were being read shows up on two of them.
+    rows.forEach(r => seen.set(r.id, r));
+    if (rows.length < PAGE) break;
+    if (!first && Date.now() - new Date(when(rows[rows.length - 1])).getTime() > WEEK) break;
+  }
+  return [...seen.values()];
+};
+
+module.exports = { baseUrl, headers, assertSafeHost, API_BASE_URL, send, readNewest };
