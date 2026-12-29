@@ -506,6 +506,8 @@ const PROD_READONLY = [
   // FIX-162: lists Stripe accounts no org has, and orgs nobody can sign in to, with plans that can still charge; ids, dollars and dates,
   // READ ONLY session, Stripe only listed, no --apply.
   "fix162-orphan-accounts-readonly",
+  // FIX-199: asks Stripe about each plan Steward calls canceled and counts the ones it could still charge; plan ids only, READ ONLY session, Stripe only read, no --apply.
+  "fix199-stopped-plans-readonly",
   // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix113-missed-payments-readonly",
   // FIX-104: counts, by org and mark, live people added again after they were deleted without the do-not marks their old record has; READ ONLY session, no --apply.

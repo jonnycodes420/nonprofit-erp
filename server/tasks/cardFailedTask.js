@@ -25,4 +25,11 @@ async function open(orgId, { plan, who, today }) {
 const close = (orgId, plan) => run(`UPDATE tasks SET done=1, completed_at=NOW(), completed_by_name=?, outcome='gave', updated_at=NOW()
     WHERE org_id=? AND id=? AND done=0 AND voided_at IS NULL`, ["The gift went through", orgId, plan.key]);
 
-require("../core/cardFailed").onTask({ open, close });
+// FIX-199: a payment that arrived after the gift was stopped. Steward gives nothing back by itself: a person decides.
+const afterStop = (orgId, { key, dollars, who, today }) => run(`INSERT INTO tasks (id, org_id, title, due, priority, type, done, donor_id, assigned_to, assigned_to_name, notes, updated_at, created_by, created_by_name)
+             VALUES (?,?,?,?,'high','donor',0,?,?,?,?,NOW(),?,?) ON CONFLICT (id) DO NOTHING`,
+  [`t_afterstop_${key}`, orgId, `A ${TL.lineMoney(dollars)} payment arrived after ${who && who.name ? `${who.name} stopped their gift` : "a gift was stopped"}. Check it in Stripe and decide whether to give it back.`,
+   today, who ? who.id : null, who ? who.assigned_to || null : null, who ? who.assigned_to_name || null : null,
+   "The payment is saved as a gift. The monthly gift itself is still stopped.", ACTOR.id, ACTOR.name]);
+
+require("../core/cardFailed").onTask({ open, close, afterStop });

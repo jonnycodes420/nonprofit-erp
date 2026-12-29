@@ -20,7 +20,7 @@ import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one mone
 import { amountsOk } from "../lib/amountInput";
 
 // FIX-15 Part 3 — "notified" only when the email provider took the message.
-const notified = (r, name) => (r && r.donorNotified === false
+const notified = (r, name) => (r && r.already ? "It was already saved, so nobody was emailed again." : r && r.donorNotified === false
   ? `The email to ${name} did not go, so tell them yourself.`
   : `${name} has been emailed.`);
 
@@ -700,7 +700,7 @@ export function RecurringView({ onNavigate, isReadOnly }) {
   useEffect(() => { load(); }, []);
   useLive("finance.recurring", ["gift", "person"], () => load());   // FRESH-3: a cancel, a payment or a new plan moves the roster
 
-  const say = msg => { setToast(msg); setTimeout(() => setToast(null), 4000); };
+  const say = (msg, ms = 4000) => { setToast(msg); setTimeout(() => setToast(now => (now === msg ? null : now)), ms); };
 
   // FIX-151: `canTell` on a row in the Trash is the server's word on whether Steward would email them about a change.
   const restore = sub => apiFetch(`/trash/people/restore-preview?ids=${encodeURIComponent(sub.donorId)}`, { cache: "no-store" })
@@ -708,6 +708,10 @@ export function RecurringView({ onNavigate, isReadOnly }) {
     .then(yes => yes && apiFetch("/trash/people/restore", { method: "POST", body: JSON.stringify({ ids: [sub.donorId] }) })
       .then(r => { say(r.sentence || "Restored."); load(); }))
     .catch(e => say(e?.body?.sentence || errorMessage(e, "Nobody was restored.")));
+
+  // FIX-199: what this page showed goes with the press, so a gift somebody else just changed is left alone and she is told.
+  const press = (sub, path, body = {}) => apiFetch(`/recurring/subs/${sub.id}/${path}`, { method: "POST", body: JSON.stringify({ ...body, seen: { status: sub.status, amount: sub.amount } }) });
+  const refused = (e, fallback) => { say(errorMessage(e, fallback), 9000); load(); };
 
   const doAction = (key, sub) => {
     if (key === "restore") { restore(sub); return; }
@@ -717,9 +721,9 @@ export function RecurringView({ onNavigate, isReadOnly }) {
     if (key === "pause") { setModal({ type: "pause", sub }); return; }
     if (key === "fund") { setModal({ type: "fund", sub }); return; }
     if (key === "resume") {
-      apiFetch(`/recurring/subs/${sub.id}/resume`, { method: "POST", body: JSON.stringify({}) })
+      press(sub, "resume")
         .then(r => { say(`${sub.donorName}'s gift resumed. ${notified(r, sub.donorName)}`); load(); })
-        .catch(e => say(errorMessage(e, "Couldn't resume.")));
+        .catch(e => refused(e, "Couldn't resume."));
       return;
     }
     if (key === "cancel") {
@@ -728,9 +732,9 @@ export function RecurringView({ onNavigate, isReadOnly }) {
         : `They won't be charged again. ${tell ? "Steward will email them that it is canceled." : named && !sub.deceased ? "Steward won't email them, so tell them yourself." : "Nobody is emailed."}`;
       askConfirm({ title: named ? `Cancel ${sub.donorName}'s recurring gift?` : "Cancel this recurring gift?", body: `${money(sub.amount)}${per(sub.interval)}. ${after}`, yes: "Cancel the gift", no: "Keep it", danger: true })
         .then(ok => { if (!ok) return;
-          apiFetch(`/recurring/subs/${sub.id}/cancel`, { method: "POST", body: JSON.stringify({}) })
+          press(sub, "cancel")
             .then(r => { say(tell || r.donorNotified ? `Canceled. ${notified(r, sub.donorName)}` : "Canceled. Nobody was emailed."); load(); })
-            .catch(e => say(errorMessage(e, "Couldn't cancel.")));
+            .catch(e => refused(e, "Couldn't cancel."));
         });
       return;
     }
@@ -912,8 +916,8 @@ export function RecurringView({ onNavigate, isReadOnly }) {
       {modal?.type === "pause" && (
         <PauseModal sub={modal.sub} onClose={() => setModal(null)}
           onConfirm={resumeAt =>
-            apiFetch(`/recurring/subs/${modal.sub.id}/pause`, { method: "POST", body: JSON.stringify({ resumeAt }) })
-              .then(r => { setModal(null); say(`Paused. ${notified(r, modal.sub.donorName)}`); load(); })} />
+            press(modal.sub, "pause", { resumeAt })
+              .then(r => { setModal(null); say(`Paused. ${notified(r, modal.sub.donorName)}`); load(); }, e => { load(); throw e; })} />
       )}
       {modal?.type === "fund" && (
         <FundModal sub={modal.sub} funds={funds} onClose={() => setModal(null)}

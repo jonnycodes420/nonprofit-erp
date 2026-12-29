@@ -32,4 +32,14 @@ async function paidAfterAll(orgId, planId) {
   } catch (e) { console.error("[card failed] close:", e.message); }
 }
 
-module.exports = { failed, paidAfterAll, onPlan, onTask };
+// FIX-199: money came for a plan somebody had stopped. One task a payment. A person in the Trash or erased isn't named.
+async function paidAfterStop(orgId, { key, donorId, dollars }) {
+  try {
+    load();
+    const [who] = await query("SELECT id, name, assigned_to, assigned_to_name FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL AND erased_at IS NULL", [donorId, orgId]);
+    const [o] = await query("SELECT timezone FROM orgs WHERE id = ?", [orgId]);
+    await TASK.afterStop(orgId, { key, dollars, who: who || null, today: orgToday(o || {}) });
+  } catch (e) { console.error("[card failed] paid after a stop:", e.message); }
+}
+
+module.exports = { failed, paidAfterAll, paidAfterStop, onPlan, onTask };
