@@ -440,6 +440,8 @@ function Root() {
           {/* HONEST-1: the draft is not the policy in effect; vercel.json redirects it at the edge too. */}
           <Route path="/legal/privacy"    element={<Navigate to="/privacy" replace />} />
           <Route path="/legal/terms"      element={<Navigate to="/terms" replace />} />   {/* HONEST-2 item 2 */}
+          <Route path="/platform"         element={<Navigate to="/crm" replace />} />   {/* SEARCH-1: vercel.json too */}
+          <Route path="/agent"            element={<Navigate to="/crm" replace />} />
           {/* HONEST-5 item 6: an unknown address is a real 404 with a way home, never a silent redirect. */}
           <Route path="*"                 element={<NotFound />} />
         </Routes>
