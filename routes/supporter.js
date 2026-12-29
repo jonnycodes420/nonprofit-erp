@@ -122,7 +122,7 @@ async function youSession(req, org) {
   if (!s) return null;
   if (org && s.org_id !== org.id) return null;   // one org per session, always
   const [p] = await query(
-    `SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`,
+    `SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`,
     [s.person_id, s.org_id]);
   if (!p) return null;
   return { sessionId: s.id, orgId: s.org_id, person: p };
