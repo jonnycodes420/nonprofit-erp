@@ -148,7 +148,7 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
       computeDriftForDonors(req.user.orgId, { donorIds: ids.length ? ids : ["_none_"], store: false }),   // LIST-2: a GET writes nothing
     ])),
     timed("room", mayRoom && ids.length ? PRm.roomToGive(req.user.orgId, ids) : null),
-    timed("cells", cols.length ? require("./donorList").cellsFor(req.user.orgId, donors, cols) : null),
+    timed("cells", cols.length ? require("./donorList").cellsFor(req.user.orgId, donors, cols, req.user) : null),
     // LIST-2: the Lifetime on each row is the profile's (shared/numbers/lifetime.js),
     // one read for the page, so the column and the Lifetime filter agree with it.
     timed("lifetime", ids.length ? require("../../shared/numbers/lifetime").lifetimeCents(query, req.user.orgId, ids) : null),

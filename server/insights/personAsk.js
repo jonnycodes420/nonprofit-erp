@@ -37,6 +37,9 @@ async function changedSince(query, orgId, donorIds, since) {
   return new Set(rows.map(r => r.id));
 }
 
+// FIX-232: everybody a person's stored unit and move were worked out from.
+const countedFor = (r, id) => { const u = r.unitOf(id), m = r.moveOf(id); return [...new Set([...((u && u.ids) || []), ...((m && m.item && m.item.ids) || [])])]; };
+
 // donorId -> the ask (or null), for several people, from one read of the org's Insights.
 // `result`: an answer already in hand (suggestCheck.js computes one and stores nothing), read in place of the stored one.
 async function asksFor(query, orgId, donorIds, asOf, { result = null, apart = null, ...opts } = {}) {
@@ -50,7 +53,8 @@ async function asksFor(query, orgId, donorIds, asOf, { result = null, apart = nu
   // FIX-85: Drift and an event's guests are moves Home makes when it is read; a person with no stored move may have one of those
   const late = await require("./requestMoves").requestMoves(query, orgId, donorIds.filter(id => !moved.has(id)), asOf, opts).catch(e => { console.error("[person ask] today's moves:", e.message); return new Map(); });
   // FIX-232: somebody read on their own has only the moves that are theirs alone
-  const alone = (id, m) => (m && apart && apart.has(id) && ((m.item && m.item.ids) || []).some(x => x !== id) ? null : m);
+  const far = apart && await apart.andCounted(new Map(donorIds.map(id => [id, countedFor(got.result, id)])));
+  const alone = (id, m) => (m && far && far.has(id) && ((m.item && m.item.ids) || []).some(x => x !== id) ? null : m);
   const today = (id, hold) => { const m = alone(id, late.get(id)); return m && TF.allowed(m.kind, hold) ? m : null; };
   // NEWYEAR-1: a stored card that is no move on Home's deck (records to link) gives way to one of today's that is, as nextMoveOf does
   const stored = (id, hold) => { const m = alone(id, got.result.moveOf(id)); return m && !require("./insights").onDeck(m.kind) ? today(id, hold) || m : m; };
@@ -78,4 +82,4 @@ async function askFor(query, orgId, donorId, asOf, fallback, apart = null) {
   return { move: null, ask: fallback ? await fallback() : null, fromMove: false };
 }
 
-module.exports = { asksFor, askFor, askOfMove, changedSince };
+module.exports = { asksFor, askFor, askOfMove, changedSince, countedFor };

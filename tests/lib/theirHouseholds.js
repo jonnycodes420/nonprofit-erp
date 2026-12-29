@@ -8,7 +8,7 @@
 //   whole      two of theirs in one household: it still shows everything
 //
 // Watched go red: ownHouseholds answering for every household → 9a, 9b, 9c, 9d; taskSql without its household line → 9d;
-// keptFor answering with everybody named → 9e; the rhythm, a kept question, a link, a save or a person's tasks read without
+// keptFor answering with everybody named → 9e; a stored answer read without asking who it counted → 9b; the rhythm, a kept question, a link, a save or a person's tasks read without
 // who is asking → 9a, 9e, 9f.
 "use strict";
 const PAIRS = {
@@ -88,7 +88,9 @@ async function run({ ok, q, api, ORG, U, tok, reads, civilDay }) {
 
   // ── 9b · EXACTLY AS SOMEBODY IN NO HOUSEHOLD ──────────────────────────────
   const steady = t => String(t || "").replace(/"[a-zA-Z_]*(at|At|now|ms|took|token|nonce|url|Url|URL|version|etag|updated_at)":("[^"]*"|\d+)/g, "").replace(/(exp|sig|token|e|s)=[A-Za-z0-9._%-]+|\(D:\d+Z\)|\/ID \[[^\]]*\]/g, "");
-  const seenAs = async s => { const out = {}; for (const r of about) out[r.path] = steady((await api("GET", fill(r.path, s), tok.port)).text); return out; };
+  // The status line says when their scores are still being worked out, so both readings wait for the queue: never a fixed time.
+  const drained = [];
+  const seenAs = async s => { drained.push((await require("./drainQueue").drainQueue(q, { orgId: ORG, scores: true, timeout: 120000 })).drained); const out = {}; for (const r of about) out[r.path] = steady((await api("GET", fill(r.path, s), tok.port)).text); return out; };
   const differs = [];
   // Nothing held at home, so there is nothing to protect: a thank-you or a do-not-ask there keeps an ask quiet (9e).
   const calm = on => q(`UPDATE donors SET do_not_solicit=$2 WHERE id=$1`, [PAIRS.loose.other[0], !on]).then(() => q(`UPDATE gifts SET acknowledgement_sent=$2 WHERE org_id=$1 AND id ~ '^g_acc2h_.*_o2?$'`, [ORG, on])).then(() => q(`UPDATE opportunities SET status=$2, proposal_stage=$3 WHERE org_id=$1`, [ORG, on ? "declined" : "open", on ? "declined" : "asked"]));
@@ -100,8 +102,43 @@ async function run({ ok, q, api, ORG, U, tok, reads, civilDay }) {
     await q(`UPDATE donors SET household_id=$1 WHERE id=$2`, [s.hh[0], s.mine[0]]);
     for (const p of Object.keys(inOne)) if (inOne[p] !== inNone[p]) { let i = 0; while (inOne[p][i] === inNone[p][i]) i++; differs.push(`GET ${p} (${s.mine[1]}): ${inOne[p].slice(Math.max(0, i - 60), i + 90)} ≠ ${inNone[p].slice(Math.max(0, i - 60), i + 90)}`); }
   }
+  ok(`§9b on ${about.length} reads their person reads exactly as somebody in no household`, !differs.length && drained.every(Boolean), [drained, ...differs.slice(0, 20)]);
+
+  // ── 9b · THE DONORS LIST, AND WHAT WAS WORKED OUT BEFORE A HOUSEHOLD CHANGED ──
+  const DL = require("../../server/donors/donorList");
+  const cells = DL.FIELDS.filter(f => f.cell).map(f => f.key);
+  const picks = DL.FIELDS.filter(f => f.filter && Array.isArray(f.options)).flatMap(f => f.options.map(o => ({ field: f.key, op: f.filter[0].op, value: o.value })))
+    .concat(DL.FIELDS.filter(f => f.filter && f.filter.some(o => o.op === "yes")).map(f => ({ field: f.key, op: "yes" })));
+  const onList = async s => {
+    const page = [];
+    for (let i = 0; i < cells.length; i += 30) page.push(steady(JSON.stringify(((await api("GET", `/donors?limit=500&cols=${cells.slice(i, i + 30)}`, tok.port)).body.donors || []).find(d => d.id === s.mine[0]) || null)));
+    const hits = [];
+    for (const c of picks) { const r = await api("GET", `/donors?limit=500&where=${encodeURIComponent(JSON.stringify({ join: "and", conditions: [c] }))}`, tok.port); if (r.status !== 200) hits.push(`${c.field} ${r.status}`); else if (r.body.donors.some(d => d.id === s.mine[0])) hits.push(`${c.field}=${c.value || "yes"}`); }
+    return { page, hits };
+  };
+  const D9 = require("../../server/insights/insightsData"), stored = async (s, want) => {   // today's stored answer, once it is the one worked out from `want` people
+    for (let i = 0, n = 0; ; i++) { const r = (await D9.insightsForPeople(ORG, civilDay(), [s.mine[0]])).result; n = ((r && r.unitOf(s.mine[0])) || { ids: [] }).ids.length; if (n === want || i > 60) return n; await new Promise(f => setTimeout(f, 250)); }
+  };
+  const apartAt = (a, b) => { const x = JSON.stringify(a), y = JSON.stringify(b); let i = 0; while (x[i] === y[i]) i++; return `${x.slice(Math.max(0, i - 90), i + 90)} ≠ ${y.slice(Math.max(0, i - 90), i + 90)}`; };
+  const lists9 = [], old = [], built = [];
+  for (const s of [PAIRS.col, PAIRS.loose]) {
+    await q(`UPDATE donors SET updated_at=NOW() WHERE id=$1`, [s.mine[0]]);   // so today's answer is worked out again, with the household in it
+    built.push(await stored(s, 2));
+    const inOne = await onList(s);
+    await q(`UPDATE donors SET household_id=NULL WHERE id=$1`, [s.mine[0]]);
+    built.push(await stored(s, 2));
+    const inOld = await onList(s);   // out of the household, and today's answer still the one worked out before
+    for (const r of about) { const t = (await api("GET", fill(r.path, s), tok.port)).text; if (says(t, s).length) old.push(`GET ${r.path}: ${says(t, s)}`); }
+    await q(`UPDATE donors SET updated_at=NOW() WHERE id=$1`, [s.mine[0]]);
+    built.push(await stored(s, 1));
+    const inNone = await onList(s);
+    await q(`UPDATE donors SET household_id=$1 WHERE id=$2`, [s.hh[0], s.mine[0]]);
+    for (const [k, x] of Object.entries({ inOne, inOld })) if (JSON.stringify(x) !== JSON.stringify(inNone)) lists9.push(`${s.mine[1]} ${k}: ${apartAt(x, inNone)}`);
+  }
   await calm(false);
-  ok(`§9b on ${about.length} reads their person reads exactly as somebody in no household`, !differs.length, differs.slice(0, 20));
+  await q(`UPDATE donors SET updated_at=NOW() WHERE id = ANY($1)`, [[PAIRS.col.mine[0], PAIRS.loose.mine[0]]]);
+  ok(`§9b the Donors list, in ${cells.length} columns and ${picks.length} filters, has their person as somebody in no household`, !lists9.length && built.join() === "2,2,1,2,2,1", { built, lists9 });
+  ok("§9b an answer worked out before a household changed isn't read either", !old.length, old);
 
   const rhythm = async () => (((await api("GET", `/donors/${PAIRS.link.mine[0]}/rail`, tok.port)).body || {}).rhythm);
   const linked = await rhythm();

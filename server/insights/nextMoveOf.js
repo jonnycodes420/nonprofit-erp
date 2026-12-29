@@ -16,7 +16,7 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   const got = opts.result ? { result: require("./peopleParts").fromWhole(opts.result, [d.id]) } : await D.insightsForPeople(orgId, asOf, [d.id], opts);   // LOAD-2: this person's part, not the org's answer
   // ATLAS-13 item 3: the rail's Next step doesn't wait on Insights, so the brief doesn't either.
   if (got.preparing) return { preparing: true, got, deceased: d.deceased === true, ...(opts.withStep ? { step: await railStep(orgId, d.id, opts.viewer) } : {}) };
-  const r = got.result, apart = await require("../auth/portfolio").apart(opts.viewer, orgId, [d.id]), alone = !!apart && apart.has(d.id);   // FIX-232: read on their own
+  const r = got.result, apart = await require("../auth/portfolio").apart(opts.viewer, orgId, [d.id]), alone = !!apart && (await apart.andCounted(new Map([[d.id, require("./personAsk").countedFor(r, d.id)]]))).has(d.id);   // FIX-232: read on their own
   const own = m => (alone && m && ((m.item && m.item.ids) || []).some(id => id !== d.id) ? null : m);
   const quiet = d.deceased !== true && d.do_not_contact === true;   // FIX-73 item 2: nobody is told to write to, thank or ask them
   let move = d.deceased === true || quiet ? null : own(r.moveOf(d.id));

@@ -84,7 +84,7 @@ function visibleSql(req, alias = "donors") {
   const v = visiblePeople(req && req.user, req && req.user && req.user.orgId);
   if (!v) return { sql: "", args: [], scoped: false };
   // `household(column)`: the household it names is theirs (HOUSEHOLDS below), for a list that reads or matches one. `of(alias)`: the same for a second person in the query.
-  return { sql: ` AND ${v.sql(alias)}`, args: v.args.slice(), scoped: true, household: column => householdSql(req.user, req.user.orgId, column), of: a => ({ sql: ` AND ${v.sql(a)}`, args: v.args.slice() }) };
+  return { sql: ` AND ${v.sql(alias)}`, args: v.args.slice(), scoped: true, user: req.user, household: column => householdSql(req.user, req.user.orgId, column), of: a => ({ sql: ` AND ${v.sql(a)}`, args: v.args.slice() }) };
 }
 
 // Of these person ids (in this org), the ones the user may NOT see: everyone the
@@ -141,10 +141,24 @@ const ownHousehold = async (user, orgId, id) => (await ownHouseholds(user, orgId
 async function apart(user, orgId, ids) {
   const v = visiblePeople(user, orgId), list = [...new Set((ids || []).filter(Boolean).map(String))];
   if (!v) return null;
-  if (!list.length) return new Set();
-  const rows = await query("SELECT id, household_id FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND household_id IS NOT NULL", [orgId, list]);
+  const rows = list.length ? await query("SELECT id, household_id FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND household_id IS NOT NULL", [orgId, list]) : [];
   const theirs = await ownHouseholds(user, orgId, rows.map(d => d.household_id));
-  return new Set(rows.filter(d => !theirs.has(d.household_id)).map(d => d.id));
+  const out = new Set(rows.filter(d => !theirs.has(d.household_id)).map(d => d.id));
+  // A stored answer is as old as the day it was worked out, and a household can change after it. `counted` (person -> the ids
+  // their stored answer was worked out from) adds everybody whose answer counts a person who isn't a plain yes today.
+  out.andCounted = async counted => {
+    const all = [...new Set([...counted.values()].flat())], also = new Set(out);
+    if (!all.length) return also;
+    const seen = new Set((await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND d.id = ANY(?::text[]) AND ${v.few("d")}`, [orgId, all, ...v.args])).map(r => r.id));
+    for (const [id, from] of counted) if (from.some(x => !seen.has(x))) also.add(id);
+    return also;
+  };
+  return out;
+}
+// Everybody this limited user may see, by id.
+async function everybodyOf(user, orgId) {
+  const v = visiblePeople(user, orgId);
+  return (await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND ${v.sql("d")}`, [orgId, ...v.args])).map(r => r.id);
 }
 // These people, one whose household isn't theirs reading as somebody in none.
 async function asSeen(user, orgId, rows) {
@@ -337,4 +351,4 @@ function isOpenPath(app, user, method, realPath) {
   return !hit[2] || openFor((user && user.portfolio) || {}, method, hit[1]);
 }
 
-module.exports = { THEIRS, HOUSEHOLD_THEIRS, flagFor, openRoutes, isOpenPath, toPattern, accessFor, isScoped, visiblePeople, visibleSql, hiddenPersonSql, registerRecord, registerOpen, recordOpen, hiddenOf, householdSql, ownHouseholds, ownHousehold, apart, asSeen, taskSql, taskIdSql, hiddenTasks, mayOpen, recordHidden, bodyRefs, gate, NOT_FOUND, RECORD_PEOPLE };
+module.exports = { everybodyOf, THEIRS, HOUSEHOLD_THEIRS, flagFor, openRoutes, isOpenPath, toPattern, accessFor, isScoped, visiblePeople, visibleSql, hiddenPersonSql, registerRecord, registerOpen, recordOpen, hiddenOf, householdSql, ownHouseholds, ownHousehold, apart, asSeen, taskSql, taskIdSql, hiddenTasks, mayOpen, recordHidden, bodyRefs, gate, NOT_FOUND, RECORD_PEOPLE };

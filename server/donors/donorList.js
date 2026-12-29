@@ -442,7 +442,7 @@ async function compileOne(orgId, c, fields, visible = null) {
     case "rung": case "ladder_status": case "planned": {
       // computed, not stored: the engine's answer for today, as a set of ids
       if (c.field !== "planned" && !sel()) return needSel();
-      const m = await require("../insights/insightsData").ladderMap(orgId, await require("./donorStatus").todayFor(orgId));
+      const m = await require("../insights/insightsData").ladderMap(orgId, await require("./donorStatus").todayFor(orgId), null, visible && visible.user);
       const keep = [...m.entries()].filter(([, u]) => c.field === "rung" ? u.rung === sel() : c.field === "ladder_status" ? u.status === sel() : !!u.planned === (c.op === "yes")).map(([id]) => id);
       return { sql: "donors.id = ANY(?::text[])", args: [keep] };
     }
@@ -560,7 +560,7 @@ function whereSentence(raw) {
 // ── THE CELLS ──────────────────────────────────────────────────────────────
 // The values for the columns asked for, for one page of rows (set-wise: one
 // statement per computed column, never one per row).
-async function cellsFor(orgId, rows, columns) {
+async function cellsFor(orgId, rows, columns, user = null) {
   const ids = rows.map(r => r.id);
   const want = new Set(columns);
   const out = new Map(rows.map(r => [r.id, {}]));
@@ -597,7 +597,7 @@ async function cellsFor(orgId, rows, columns) {
     `SELECT ix.donor_id AS id, MAX(LEFT(ix.date,10)) AS v FROM interactions ix
       WHERE ix.org_id = ? AND ix.donor_id = ANY(?) AND ${require("../../shared/numbers/contacted").IS_CONTACT("ix")} GROUP BY ix.donor_id`, [orgId, ids])
     .then(r => put(r, "last_contact")));
-  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("../insights/insightsData").ladderMap(orgId, t, ids)).then(m => {
+  if (want.has("rung")) reads.push(require("./donorStatus").todayFor(orgId).then(t => require("../insights/insightsData").ladderMap(orgId, t, ids, user)).then(m => {
     for (const id of ids) { const u = m.get(id); if (u) out.get(id).rung = `${u.rungLabel} · ${u.statusLabel}${u.planned ? " · Planned" : ""}`; }
   }).catch(() => {}));
   await Promise.all(reads);
