@@ -614,6 +614,7 @@ const donateHandler = async (req, res) => {
           return { refused: "We could not check on an earlier payment for this item. Try again in a minute." };
         }
       }
+      await require("../db/query").lockKept();   // FIX-197: never two open checkouts for one item
       const s = await stripe.checkout.sessions.create(sessionParams, acct);
       await run(`UPDATE auction_items SET checkout_session_id=? WHERE id=? AND org_id=?`, [s.id, itemId, org.id]);
       return { session: s };

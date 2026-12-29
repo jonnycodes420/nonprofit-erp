@@ -31,7 +31,13 @@ function donorBlock(doc, snapshot, y, C) {
 
 function goodsServices(doc, snapshot, y, C, fmtD) {
   const { PW, INK } = C;
-  if (snapshot.paidInAll != null && snapshot.goodsServicesSentence) {
+  if (snapshot.elsewhereSentence) {
+    // FIX-180: an IRA's, a fund's or a workplace program's gift: what was received, if anything, and why none of it is claimed.
+    const got = snapshot.paidInAll != null && snapshot.goodsServicesSentence ? snapshot.goodsServicesSentence
+      : snapshot.quidProQuoValue > 0 || snapshot.quidProQuoDesc ? `In exchange for this contribution, ${snapshot.orgLegalName} provided: ${snapshot.quidProQuoDesc || "goods or services"} (estimated fair market value ${fmtD(snapshot.quidProQuoValue)}).`
+      : "No goods or services were provided in exchange for this contribution.";
+    doc.font("Helvetica").fontSize(9).fillColor(INK).text(`${got} ${snapshot.elsewhereSentence}`, 50, y, { width: PW - 100, lineGap: 2 });
+  } else if (snapshot.paidInAll != null && snapshot.goodsServicesSentence) {
     // HOME-3: Partly a gift. AMOUNT above is the gift part; this says what was paid in all.
     doc.font("Helvetica").fontSize(9).fillColor(INK).text(snapshot.goodsServicesSentence, 50, y, { width: PW - 100, lineGap: 2 });
   } else if (snapshot.quidProQuoDesc) {

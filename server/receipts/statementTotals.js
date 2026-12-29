@@ -28,8 +28,11 @@
 // YEAREND-1b, the same: a gift of property (in-kind, stock) is a line that describes it, as its receipt does
 // (receiptParts.js nonCash), with no value and nothing in either total: the donor determines the value (IRS Pub 1771).
 // One that went back is not a line; `propertyIds` is every row of property, on a line or not, for the books.
+// FIX-180: a line of money from an IRA, a donor-advised fund or a workplace giving program says which (`elsewhere`), and has
+// $0 deductible; so has its refund. The paper, the email and the preview say why from that.
 const { toCents, toDollars } = require("../money/cents");
 const { giftDeductibleCents, giftFmvCents, netDeductibleCents } = require("../../shared/numbers/deductible");
+const { deductibleElsewhere } = require("../../shared/numbers/deductibleElsewhere");
 
 const cents = v => toCents(String(v ?? "0")) ?? 0;
 const day = d => (d ? String(d).slice(0, 10) : "");
@@ -69,7 +72,7 @@ function statementLines(gifts, { year = false, refunded = null } = {}) {
     const lines = kept.map(g => ({ id: g.id, date: g.date, amountCents: cents(g.amount),
       // NUMBERS-9 item 2: the one rule (shared/numbers/deductible.js), the letter's and the list's too:
       // the stored deductible, else the gift less the fair market value received, never below $0.
-      deductibleCents: giftDeductibleCents(g), paymentMethod: g.payment_method || "" }));
+      deductibleCents: giftDeductibleCents(g), elsewhere: deductibleElsewhere(g), paymentMethod: g.payment_method || "" }));
     return totals(lines);
   }
   const byId = new Map(gifts.map(g => [g.id, g]));
@@ -96,7 +99,7 @@ function statementLines(gifts, { year = false, refunded = null } = {}) {
       soFar.set(parent.id, prior - amount);
     } else deductible = giftDeductibleCents(g);
     const goods = amount > 0 ? goodsOf(g) : null;
-    return { id: g.id, date: g.date, amountCents: amount, deductibleCents: deductible, paymentMethod: g.payment_method || "",
+    return { id: g.id, date: g.date, amountCents: amount, deductibleCents: deductible, elsewhere: deductibleElsewhere(parent || g), paymentMethod: g.payment_method || "",
       kind: amount < 0 ? "refund" : "gift", ofDate: parent ? day(parent.date) : null,
       goodsCents: goods ? goods.cents : 0, goods: goods ? goods.words : null, goodsTakenOff: !!(goods && goods.takenOff) };
   };
