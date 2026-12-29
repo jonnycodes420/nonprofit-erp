@@ -324,7 +324,9 @@ const instRows = id => q(`SELECT seq, LEFT(due_date::text,10) AS due, ROUND(amou
     ok("§6 a $300 payment on $250 left asks, naming both choices", asked && /\$50(\.00)? as an extra gift/.test(dialog) && /Reduce to \$250/.test(dialog), dialog.slice(0, 200));
     if (asked) await page.locator('[data-testid="confirm-yes"]').click();
     const extraLanded = await until(() => !/3 installments left|1 installment left/.test((document.querySelector('[data-testid="dp-open-pledge-words"]') || {}).textContent || "x"));
-    const fin = (await q(`SELECT COALESCE(SUM(amount),0)::float s FROM gifts WHERE donor_id=$1 AND pledge_id IS NULL`, [FINN]))[0].s;
+    // The rail can hear about the payment before the same request has saved the extra gift (PR 1039's CI read 0 there), so wait for it.
+    let fin = 0;
+    for (let i = 0; i < 40 && !fin; i++) { if (i) await new Promise(r => setTimeout(r, 250)); fin = (await q(`SELECT COALESCE(SUM(amount),0)::float s FROM gifts WHERE donor_id=$1 AND pledge_id IS NULL`, [FINN]))[0].s; }
     ok("§6 the $50 over is its own gift and the pledge is paid", extraLanded && C(fin) === 5000, { fin });
 
     // NUMBERS-10 item 6 (W-1127-Finance-03): Delete on a written-off pledge with a payment says why it

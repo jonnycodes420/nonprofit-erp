@@ -463,10 +463,9 @@ async function mayUndoImport(req, ranBy) {
   return !!(me && me.role === "admin");
 }
 
-async function importGiftExtras(orgId, pending, who) {
+async function importGiftExtras(orgId, pending, who, cache = new Map()) {   // cache: names already looked up, kept by a caller that comes in batches
   await GC_READY;
   const out = { softCredits: 0, tributes: 0, tributeNotices: 0, matches: 0, peopleCreated: 0, unresolved: [] };
-  const cache = new Map();
   const made = { count: 0 };
   const byName = async (name, opts = {}) => {
     const id = await donorByNameOrCreate(orgId, name, { ...opts, who, cache, made });

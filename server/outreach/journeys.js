@@ -900,6 +900,8 @@ const JOURNEY_ROW_SQL = {
           ORDER BY d.name`,
   // FLOWS-16 item 5: one row per skipped step, with who skipped it, when and why, and the entry it
   // belongs to; server/outreach/skipRows.js says each as a sentence.
+  // FIX-196: a step that closed because its date moved was skipped by nobody. It closes with or after
+  // its plan (dateReminders.js letGo, then skipSteps); one skipped by hand closed before, and counts.
   skipped: `SELECT d.id, d.name, st.id AS step_id, p.id AS plan_id, st.seq, st.label AS step_label, p.applied_on AS entered,
                    st.skip_reason AS raw_reason, st.closed_by, st.closed_by_name,
                    ${orgDateOfSql("st.closed_at", orgTzSql("p.org_id"))}::text AS skipped_on
@@ -907,6 +909,7 @@ const JOURNEY_ROW_SQL = {
               JOIN cultivation_plans p ON p.id=st.plan_id
               JOIN donors d ON d.erased_at IS NULL AND d.id=p.donor_id AND d.org_id=p.org_id
              WHERE p.org_id=? AND p.template_id=? AND st.status='skipped'
+               AND NOT COALESCE(p.end_reason='date_changed' AND st.closed_at >= p.closed_at, false)
              ORDER BY d.name, p.applied_on, st.seq`,
   // DATES-1 · somebody in a yearly-date journey's audience who did not start
   // on its day, with the reason on the row.
