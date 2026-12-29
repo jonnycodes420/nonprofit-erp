@@ -11,7 +11,9 @@
 
 // Words start with a letter. The marks after it are the ones other systems put in a field: {{first_name|friend}}, {{contact.first_name}}.
 const WORDS = "[ \\u00a0]{0,4}\\p{L}[\\p{L}\\p{M}\\p{N} \\u00a0_'’./|:,\"=&()?!-]{0,80}";
-const FORMS = [`\\{{1,3}!?${WORDS}\\}{1,3}`, `%%${WORDS}%%`, `<<${WORDS}>>`, `\\*\\|${WORDS}\\|\\*`, "%[A-Z]+(?:_[A-Z]+)+%"];
+// A letter just inside both: "50%% off and 20%% more" is no field.
+const PERCENT = `%%(?=\\p{L})${WORDS}(?<![ \\u00a0])%%`;
+const FORMS = [`\\{{1,3}!?${WORDS}\\}{1,3}`, PERCENT, `<<${WORDS}>>`, `\\*\\|${WORDS}\\|\\*`, "%[A-Z]+(?:_[A-Z]+)+%"];
 const SQUARE = [`\\[${WORDS}\\]`, `«${WORDS}»`];
 const ALWAYS = new RegExp(FORMS.join("|"), "gu"), WITH_SQUARE = new RegExp([...FORMS, ...SQUARE].join("|"), "gu");
 const REAL = /^\{\{\s*[a-zA-Z0-9_]+\s*\}\}$/;

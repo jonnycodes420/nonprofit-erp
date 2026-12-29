@@ -15,7 +15,7 @@ async function pure({ ok }) {
   const FOUND = ["{first name}", "{first_name}", "{First Name}", "{{First Name}}", "{{ first name }}", "{{first-name}}", "{{contact.first_name}}", "{{first_name|friend}}", "{{first_name}", "{first_name}}", "{{{first_name}}}",
     "<<First Name>>", "*|FNAME|*", "*|IF:FNAME|*", "%FIRST_NAME%", "{Donor's Name}", "{Donor’s Name}", "{prénom}", "{gift 2}", "{!Contact.FirstName}", "%%First Name%%", "{First Name (or friend)}", "{First Name?}", "{first\u00a0name}", "{the name of the child your family has sponsored since the very first year}"];
   for (const f of FOUND) ok(`§9 found: ${f}`, same(u.unfilledIn(`Dear ${f}, thank you.`), [f.replace("\u00a0", " ")]), u.unfilledIn(`Dear ${f}, thank you.`));
-  const FINE = ["{{first_name}}", "{{ first_name }}", "{}", "{ }", "{ color: red; }", "50% off_now", "%E2%80%99", "1 < 2 >> 3", "a -> b << c", "[sic]", "«Merci»", "{2026}", "$5 {", "} {", "{a\nb}", ":-{ hello"];
+  const FINE = ["{{first_name}}", "{{ first_name }}", "{}", "{ }", "{ color: red; }", "50% off_now", "%E2%80%99", "1 < 2 >> 3", "a -> b << c", "[sic]", "«Merci»", "{2026}", "$5 {", "} {", "{a\nb}", ":-{ hello", "Take 50%% off and 20%% more", "We are 100%% sure and 90%% done"];
   for (const f of FINE) ok(`§9 left alone: ${JSON.stringify(f)}`, same(u.unfilledIn(f), []), u.unfilledIn(f));
   ok("§9 a letter can ask for [Child Name] and «Child Name» too", same(u.unfilledIn("Dear [Child Name] and «Child Name», {{first_name}}", { square: true }), ["[Child Name]", "«Child Name»"]));
   const HTML = [
@@ -91,6 +91,14 @@ async function server({ ok, api, q, waitFor, captured, tok, org, giver, never })
   }
   for (const [b, f] of [["<p>Dear {first\nname},</p>", "{first name}"], ["<p>Dear {{first_<b>name</b>}},</p>", "{{first_name}}"], ["<p>Dear {{address2}},</p>", "{{address2}}"]])
     await refused(`plain, ${JSON.stringify(b)}`, (await make("plain", "", { save: { body: b } })).body.id, PLAIN(f));
+  // Every field the plain send fills goes, filled, in the subject and the body. The send and the check read one list.
+  const SENDS = /{{[a-z_]+}}/g, all = require("../../server/outreach/plainFields").PLAIN_FIELDS, src = require("fs").readFileSync(require("path").join(__dirname, "../../server/boot/helpers-4.js"), "utf8");
+  ok("§9 the plain send fills from that list and from nowhere else", all.includes("last_name") && !(src.slice(src.indexOf("async function legacyCampaignBody"), src.indexOf("async function runCampaignSend")).match(SENDS) || []).length);
+  const every = all.map(f => `{{${f}}}`).join(" / "), at = captured.length, id = (await make("plain", every, { subject: every })).body.id, sentAll = await api("POST", `/campaigns/${id}/send`, tok, {});
+  if (sentAll.status === 200) await over(id);
+  const mail = captured.slice(at);
+  ok("§9 plain: every field the send fills is let through and filled", sentAll.status === 200 && mail.length === 2 && mail.every(m => !/[{}]/.test(m.subject + m.html.replace(/<style[\s\S]*?<\/style>/g, ""))), [sentAll.status, sentAll.body, mail.map(m => m.subject)]);
+  await refused("plain, {{ first_name }} with spaces, which that send doesn't fill", (await make("plain", "Dear {{ first_name }},")).body.id, `{{ first_name }} ${WOULD}`);
   ok("§9 a field Steward doesn't have can't be scheduled either", (await make("blocks", "Dear {{address2}},", { save: { scheduledAt: LATER(), status: "scheduled" } })).status === 400);
 
   console.log("\n§9 …and it can't be scheduled or approved");
