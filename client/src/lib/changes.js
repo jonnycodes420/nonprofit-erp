@@ -188,6 +188,7 @@ const REREAD_MS = 120;   // a view the write names re-reads this long after it (
 export function announce(change) {
   const c = { kinds: change.kinds instanceof Set ? change.kinds : new Set(change.kinds || []), ids: change.ids || {}, source: change.source || "write", path: change.path || null, method: change.method || null, own: isOwn({ own: change.own, source: change.source || "write" }) };
   log.push({ kinds: [...c.kinds], source: c.source, path: c.path, at: Date.now() }); if (log.length > 50) log.shift();
+  if (c.source === "write" && c.kinds.has("gift")) giftAt = Date.now();
   if (c.source === "write" || c.source === "tab") lastWrite = { at: Date.now(), kinds: new Set([...(Date.now() - lastWrite.at < RECENT_WRITE_MS ? lastWrite.kinds : []), ...c.kinds]) };
   for (const f of first) { try { f(c); } catch { /* never stops the announcement */ } }
   for (const s of subs) { try { s(c); } catch { /* one view's re-read never stops another */ } }
@@ -256,8 +257,18 @@ export const WIDE_MS = 250;
 export function isWide(change) {
   return !!change && (change.source === "write" || change.source === "tab") && change.kinds && change.kinds.size > 0;
 }
+// A GIFT'S BACKGROUND WORK IS READ ONCE. Its thank-you draft is written a moment after the gift, on its own. When it landed
+// just after Home's round for the gift, the Thread, the thank-yous, the daily line and the Tasks count were read twice, 0.2 s
+// apart (stale1 §8: 20 requests where 17 is the cap, by chance). So for GIFT_WAIT_MS after a gift this tab wrote, a view the
+// gift doesn't name, and any view the worker's rows name, waits until then and reads once for all of it. What the gift names
+// still reads at once. It is a clock, not a signal: work that fails or never reports back holds nothing longer. A view that is
+// already waiting keeps its time, so gifts one after another never put it off.
+export const GIFT_WAIT_MS = 700;
+let giftAt = 0;
+const giftWait = (c, named) => (c.source === "worker" || (c.source === "write" && !named && c.kinds.has("gift"))) ? giftAt + GIFT_WAIT_MS : 0;
 const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
-export function useChanged(kinds, fn, ids = null, delayMs = REREAD_MS) {
+// `early`: the bell, whose read is how the page learns what the worker wrote, never waits for it.
+export function useChanged(kinds, fn, ids = null, delayMs = REREAD_MS, { early = false } = {}) {
   const ref = useRef({ fn, kinds, ids });
   ref.current = { fn, kinds, ids };
   useEffect(() => {
@@ -274,7 +285,7 @@ export function useChanged(kinds, fn, ids = null, delayMs = REREAD_MS) {
       if (!named && !isWide(c)) return;
       const heard = { ...c, wide: isWide(c), own: isOwn(c), worker: c.source === "worker" };
       last = last ? { ...mergeChanges(last, heard), wide: last.wide || heard.wide, own: last.own || heard.own, worker: last.worker || heard.worker } : heard;
-      const at = Date.now() + (named ? delayMs : Math.max(delayMs, WIDE_MS));
+      const at = Math.max(Date.now() + (named ? delayMs : Math.max(delayMs, WIDE_MS)), early ? 0 : giftWait(c, named));
       if (t && due <= at) return;   // one round: the earlier of the two stands
       if (t) clearTimeout(t);
       due = at; t = setTimeout(fire, at - Date.now());
