@@ -65,6 +65,7 @@ export const SURFACES = [
   { name: "p2p.campaign", file: "components/PeerToPeer.jsx", read: "Peer-to-peer: teams, fundraisers and what each raised", shows: ["gifts", "peer_fundraisers", "p2p_teams"] },
   { name: "donors.call-list", file: "components/CallList.jsx", read: "The Call List: who to call, why, their last gift, last contact and phone", shows: ["gifts", "donors", "interactions"] },
   { name: "recurring.unlinked", file: "components/RecurringGiving.jsx", read: "Monthly givers with no plan linked", shows: ["gifts", "donors"] },
+  { name: "recurring.propose", file: "components/RecurringGiving.jsx", read: "Proposing a recurring gift: whether the person picked can be asked", shows: ["donors"] },
   { name: "recurring.recovery", file: "components/RecurringGiving.jsx", read: "Failed cards and what was recovered", shows: ["recurring_subscriptions", "gifts"] },
   { name: "recurring.exceptions", file: "components/RecurringGiving.jsx", read: "Recurring giving on the dashboard: what needs a look", shows: ["recurring_subscriptions"] },
   { name: "reports.start-box", file: "components/reports/ReportWrite.jsx", read: "Reports: the ready-made starts and saved reports the box offers", shows: ["saved_reports"] },

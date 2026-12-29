@@ -16,6 +16,7 @@
 //   §9 a reconnect note and a proposed monthly gift stop at every mark; a pause still arrives (FIX-159)
 //   §10 a draft waiting for review that asks isn't sent to them; one a person wrote is (FIX-159)
 //   §11 Steward's own drafts, for one person and for a group; §12 the unfinished-gift note; §13 suggested asks
+//   §14 a marked person is never "not yet" (FIX-290, tests/lib/fix290Checks.js); §9 also says so when they are picked
 //
 // HOW IT GOES RED: on main nothing reads do_not_solicit for a campaign, so §2 sends three (§1 has no
 // reader to read). Planted: the send loop ignoring the email's asks while the count keeps them (§2, §5).
@@ -379,6 +380,8 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   }
   await q(`UPDATE org_mail_types SET is_on=true WHERE org_id=$1`, [ORG]);
 
+  await require("./lib/fix290Checks").saidWhenPicked({ ok, api, q, org: ORG, tok, D, run, mails: () => MAIL.length });   // FIX-290 item 2
+
   // the list of several
   const planOf = async () => (await api("POST", "/send-plans", tok, { kind: "reconnect", ids: keys.map(D) })).body;
   let plan = await planOf(), whyOf = n => ((plan.refused || []).find(r => r.name === n) || {}).why;
@@ -648,6 +651,8 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
     && MA.askHold({ marked: true, gifts: 1, firstGift: ago(5), lastAsk: ago(3) }, today13) === "marked");
   const TF13 = require("../server/insights/thankFirst");
   ok("§13 an open pledge is still collected, and nothing else that asks stands", TF13.allowed("pledges", "marked") && ["second_gift", "drift", "major", "planned"].every(k => !TF13.allowed(k, "marked")));
+
+  await require("./lib/fix290Checks").neverYet({ ok, api, q, org: ORG, tok, id: D, day: ago });   // FIX-290 item 1
 
   await q(`DELETE FROM org_mail_types WHERE org_id=$1`, [ORG]);
   sink.close();

@@ -72,7 +72,8 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
 - **A proposal for more money is an ask, and every mark stops it.** New, or takes more in a year than today
   (`proposalAsks`, `server/shared/askRule.js`): it goes as `recurring_proposal`, is refused before it is saved, and the
   reminder asks again. The reconnect note (`reconnect`) is an ask too: its list, its send and `sendOne` all ask
-  `askRefusals`. A proposal still follows the "Monthly gift changed" switch; a reconnect note goes on her press. (FIX-159)
+  `askRefusals`. A proposal still follows the "Monthly gift changed" switch; a reconnect note goes on her press. (FIX-159) The screen asks the same rule when somebody is picked
+  (`GET /recurring/proposals/check`, a read); Send asks again and refuses as before, so a failed check holds nobody up. (FIX-290)
 - **Write `recurring_change_log` at every mutation site and decide the churn split at write time.** A delete
   while past_due/recovering is involuntary. A delete from active/paused is voluntary. The deleted-webhook
   skips rows already canceled. (BUILD-57)

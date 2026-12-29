@@ -709,6 +709,13 @@ app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async
 }));
 
 // ── Proposals: the invitation path for anything that can move money ────────
+// FIX-290: may this person be asked? Read when they are picked, before anybody types an amount.
+app.get("/recurring/proposals/check", requireAuth, wrap(async (req, res) => {
+  if (!PROPOSAL_KIND_LABELS[req.query.kind]) return res.status(400).json({ error: "bad_kind" });
+  const refused = await require("./proposalAsk").whenPicked(query, req.user.orgId, req.query);
+  return refused === undefined ? res.status(404).json({ error: "donor_not_found" }) : res.json({ refused });
+}));
+
 app.post("/recurring/proposals", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const { donorId, kind } = req.body || {};

@@ -16,7 +16,7 @@ async function withMoves(query, orgId, proposals, openKeys) {
   return proposals.map(p => {
     if (!openKeys.includes(p.stage) || !reads.has(p.donorId)) return p;
     const m = NM.nextMove({ ...reads.get(p.donorId), proposalCents: p.askCents });
-    return { ...p, move: { move: m.move, askHeld: m.askHeld, line: m.proposalLine, last12Cents: m.last12Cents } };
+    return { ...p, move: { move: m.move, askHeld: m.askHeld, mark: m.mark, line: m.proposalLine, last12Cents: m.last12Cents } };
   });
 }
 

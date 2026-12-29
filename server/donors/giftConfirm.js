@@ -31,7 +31,8 @@ async function afterAmountEdit({ query, run }, { orgId, g, newCents, answers }) 
 }
 
 // The one step for somebody whose newest big gift nobody has confirmed.
-const CHECK_STEP = "A gift on file is far larger than usual and nobody has confirmed its amount. Open Giving and press The amount is right, or edit the gift. Steward suggests no ask until then.";
+const CHECK_DO = "A gift on file is far larger than usual and nobody has confirmed its amount. Open Giving and press The amount is right, or edit the gift.";
+const checkStep = mark => require("../../shared/numbers/holdWords").orMarked(mark, `${CHECK_DO} Steward suggests no ask until then.`, CHECK_DO);   // FIX-290: `mark` is holdWords.js markOf
 
 // The org's line today, and the one sentence that says it.
 async function lineFor(query, orgId) {
@@ -83,4 +84,4 @@ function mount(ctx) {
   }));
 }
 
-module.exports = { onConfirmed, CHECK_STEP, routers, mount, afterAmountEdit };
+module.exports = { onConfirmed, checkStep, routers, mount, afterAmountEdit };

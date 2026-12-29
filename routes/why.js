@@ -822,7 +822,7 @@ async function peopleAsks(req, res, { typed, list, n }) {
     answered: true, question: { key: "people", text: typed }, campaign: null, compare: null, donor: null,
     readAs: `${who.length === 1 ? "One person" : `The first ${who.length}`} from the last answer · suggested asks`,
     sentence: firstAsk ? `Here ${who.length === 1 ? "is the suggested ask" : `are suggested asks for ${spellN(who.length)} people`} from the last answer, each from their own gifts; ${firstAsk.name} is first at ${fmtUsd(firstAsk.cents)}.`
-      : who.some((w, i) => asks[i] && asks[i].noAsk) ? `Nobody here should be asked${asks.some(a => a && a.noAsk && !require("../shared/numbers/mayAsk").isMarked(a.hold)) ? " yet" : ""}: each line says why.` : "None of these people has a gift on file to suggest an ask from.",
+      : who.some((w, i) => asks[i] && asks[i].noAsk) ? `Nobody here should be asked${asks.some(a => a && a.noAsk && !a.mark) ? " yet" : ""}: each line says why.` : "None of these people has a gift on file to suggest an ask from.",
     sentenceSource: "template", reasons: [], who, cantSee: "A suggested ask is worked out from their own gifts only; it is a starting point for your judgment.",
     step: { kind: "plan", label: `Plan calls to ${who.length === 1 ? "them" : `all ${spellN(who.length)}`}`, items: who.map(w => ({ donorId: w.donorId, name: w.name, label: w.cents ? `Ask for ${fmtUsd(w.cents)}` : "Call" })), dueIn: 1, due: orgTime.addDays(today, 1) },
     alsoSteps: [],

@@ -32,7 +32,7 @@ async function nextAction(query, orgId, d, today, status, glanceLast, { viewer =
   // HONEST-15: a gift that waits for a thank-you comes before any ask, with or without a draft made for it; and a first
   // gift under 90 days old gets a note on what it did (shared/numbers/mayAsk.js). FIX-81 item 2: and before any open step
   // that isn't the thank-you (nextMove.js stepLeads), which used to be shown as the next move whatever was owed.
-  const hold = (pm && pm.hold) || null;
+  const hold = (pm && pm.hold) || null, mark = (pm && pm.mark) || null, W = require("../../shared/numbers/holdWords");   // FIX-290: the mark beside the reason
   const open = steps.get(d.id) || null, thread = open && NM.stepLeads(hold, open.label) ? open : null;
   // FIX-24 2c: with no proposal open, the step cannot be "send the proposal", whether it leads or comes after the thank-you.
   let agreed = null, dueWords = null;
@@ -54,7 +54,8 @@ async function nextAction(query, orgId, d, today, status, glanceLast, { viewer =
     const g = owed.gifts[0], theirs = g.donorId !== d.id;
     kind = "thank";
     step = `thank ${theirs ? g.giver : "them"} for their ${DS.dollars(g.cents)} gift`;
-    why = `${owed.gifts.length === 1 ? "That gift isn't" : `${owed.gifts.length} of their gifts, this one the newest, aren't`} thanked yet. A thank-you comes before any new ask.`;
+    const which = `${owed.gifts.length === 1 ? "That gift isn't" : `${owed.gifts.length} of their gifts, this one the newest, aren't`} thanked`;
+    why = W.orMarked(mark, `${which} yet. A thank-you comes before any new ask.`, `${which}.`);
   }
   else if (!thread && !unthanked && pm && pm.move) {
     const how = pm.move.item.how || {};
@@ -63,9 +64,9 @@ async function nextAction(query, orgId, d, today, status, glanceLast, { viewer =
     why = pm.move.why;
   }
   else if (thread) { /* the open step stands */ }
-  else if (hold === "check") { step = "confirm the amount of their largest gift"; why = require("../../shared/numbers/mayAsk").HOLD_WORDS.check; }
+  else if (hold === "check") { step = "confirm the amount of their largest gift"; why = W.holdWords("check", mark); }
   else if (unthanked) { step = `thank them for their ${glanceLast ? fmt(glanceLast) + " " : ""}gift`; why = "Their latest gift has a thank-you waiting to be sent."; }
-  else if (hold === "coming") { step = "wait for the gift on its way"; why = "It is saved with a day that hasn't come. Thank them when it arrives, before asking for more."; }   // FIX-92
+  else if (hold === "coming") { step = "wait for the gift on its way"; why = W.orMarked(mark, "It is saved with a day that hasn't come. Thank them when it arrives, before asking for more.", "It is saved with a day that hasn't come. Thank them when it arrives."); }   // FIX-92
   else if (require("../../shared/numbers/mayAsk").isMarked(hold)) { idea = true; step = require("../../shared/numbers/mayAsk").MARKED_STEP; why = require("../../shared/numbers/mayAsk").markedWhy(hold); }   // FIX-159
   else if (hold === "wait") { step = "send a short note on what their first gift did"; why = require("../../shared/numbers/mayAsk").NOTE_WHY; }
   else if (hold === "asked") { step = "follow up on the ask you made"; why = await require("../../shared/numbers/mayAsk").askedWhy(query, orgId, [d.id], today); }
