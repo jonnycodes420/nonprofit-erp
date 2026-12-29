@@ -17,7 +17,8 @@
 const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const toC = v => require("../money/cents").storedCentsOr0(v);
 const { newId } = require("../shared/newId");
-const { saveOnce } = require("./refundOnce");
+const { onFile, saveOnce } = require("./refundOnce");
+const { again, step } = require("./refundAfter");
 
 async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, externalId = null, post = true, today = null }) {
   const { query, run, recordGift, recalcPledgePayment } = ctx;
@@ -46,8 +47,7 @@ async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, extern
   if (g.pledge_id) await recalcPledgePayment(g.pledge_id, orgId).catch(() => {});
 
   // Saved: from here nothing throws (refundAfter.js). What can't be done now is said in the words.
-  const { step, settleReceipt } = require("./refundAfter");
-  const rc = await settleReceipt(ctx, { orgId, g, refundId, cents, full, day, reason, who, usd }), { voided, reissued } = rc;
+  const rc = await settleReceipt(ctx, { orgId, g, refundId, cents, full, day, reason, who }), { voided, reissued } = rc;
   const db = { query, run }, parent = { orgId, kind: "refund", id: refundId, donorId: g.donor_id, who };
   // UNDO-1 item 2: the refund is a write with an Undo, and what it did to the receipt is recorded.
   const kept = await step("its Undo", g.id, async go => {
@@ -64,6 +64,47 @@ async function writeRefund(ctx, { orgId, g, cents, was, day, reason, who, extern
   return { moved: false, duplicate: false, refundId, voided, reissued, receiptLeft: !!rc.left, netC, full, words: [rc.words,
     kept ? null : "It could not be added to Recent changes.",
     ...(thanks || ["If a thank-you for it is waiting, look at it before it goes: it could not be updated just now."])].filter(Boolean) };
+}
+
+// The gift's receipt: voided, and issued again for what is left. The new one and the void of the old one are saved together
+// (issueGiftReceipt's `replaces`), so the donor is never between the two: a receipt that couldn't be updated still stands, and
+// its own line offers "Void and reissue" (server/receipts/drift.js).
+// { voided, reissued, words, left }: what became of the receipt, and whether it is left for a person to put right.
+async function settleReceipt(ctx, { orgId, g, refundId, cents, full, day, reason, who }) {
+  const { query, run, issueGiftReceipt } = ctx;
+  let old = null;
+  const named = r => ({ id: r.id, number: r.receipt_number });
+  const issued = r => ({ ...named(r), cents: toC(r.amount) });
+  for (let go = 1; ; go++) {
+    try {
+      // The gift as it is now, not as it was saved: another refund of it may have been saved since.
+      const now = await onFile(query, orgId, g.id);
+      const [rc] = await query(`SELECT id, receipt_number, amount, created_at >= (SELECT created_at FROM gifts WHERE id=? AND org_id=?) AS since
+          FROM receipts WHERE gift_id=? AND org_id=? AND type='gift' AND voided_at IS NULL`, [refundId, orgId, g.id, orgId]);
+      if (!rc) return { voided: old && named(old), reissued: null, words: old ? `Receipt #${old.receipt_number} is void.` : null };
+      // Already made for what is left: by a try before this one whose answer was lost, or by the other refund.
+      if (rc.since && toC(rc.amount) === now.left) return old && old.id !== rc.id ? said(old, rc) : { voided: null, reissued: null, words: null };
+      old = rc;
+      const why = `Refunded ${usd(cents)} on ${day} (${reason}). Voided by ${who.name}.`;
+      const letGo = words => run("UPDATE receipts SET voided_at=NOW(), void_reason=? WHERE id=? AND org_id=? AND voided_at IS NULL", [words, rc.id, orgId]);
+      if (now.left > 0) {
+        const [o] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
+        const [d] = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [now.row.donor_id, orgId]);
+        const r = await issueGiftReceipt({ ...g, ...now.row, amount: now.left / 100, refund_net: true, refunded_in_full: false }, o, d,
+          { send: false, by: who, manual: true, replaces: { id: rc.id, letGo: n => letGo(`${why} Reissued as #${n} for ${usd(now.left)}.`) } });
+        if (r && r.created) return said(rc, r.receipt);
+        if (r && (r.skipped === "gift_changed" || r.skipped === "gift_removed")) throw new Error(r.skipped);   // read it again
+      }
+      // Nothing is left, or this gift can't have a receipt now: the old one is only voided.
+      await letGo(why);
+      return { voided: named(rc), reissued: null, words: `Receipt #${rc.receipt_number} is void.` };
+    } catch (e) { console.error(`[refund] gift ${g.id}: its receipt, try ${go}:`, e.message); if (!await again(e, go)) break; }
+  }
+  return { voided: null, reissued: null, left: true, words: old
+    ? `Receipt #${old.receipt_number} could not be updated just now, so it still says ${usd(toC(old.amount))}. Use "${full ? "Void this receipt" : "Void and reissue"}" beside it on the Giving tab.`
+    : "Its receipt could not be checked just now. Look at it on the Giving tab." };
+
+  function said(was, is) { return { voided: named(was), reissued: issued(is), words: `Receipt #${was.receipt_number} is void, and #${is.receipt_number} for ${usd(toC(is.amount))} is ready.` }; }
 }
 
 module.exports = { writeRefund, usd, toC };
