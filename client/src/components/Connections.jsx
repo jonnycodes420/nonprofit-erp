@@ -35,7 +35,7 @@ import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL } 
 import { WaitingPayments } from "./connections/WaitingPayments";   // FIX-113
 import { RemovedGifts } from "./connections/RemovedGifts";   // FIX-93 item 4
 import { useSquareFirst } from "./connections/SquareFirst";   // FIX-64 item 3
-import { CardFacts, LastChecks, apiDoorBadge, mailboxShape, bccShape, keysShape, hooksShape } from "./connections/cardParts";   // CONNECT-5 item 6
+import { CardFacts, LastChecks, apiDoorBadge, mailboxShape, bccShape, keysShape, hooksShape, isZap } from "./connections/cardParts";   // CONNECT-5 item 6
 import { SameGiftList } from "./settings/SourceFirstRead";
 import { useStatementUpload, lastFileLine } from "./connections/statementUpload";   // POLISH-15 item 5
 
@@ -1309,7 +1309,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       status: hst, reason: paused ? paused.sentence : "", synced: lastHook ? sinceWord(lastHook).replace(/^synced/, "last delivered") : "",
       button: { kind: hst === "attention" ? "fix" : hst === "connected" ? "manage" : "connect", label: hst === "attention" ? "Fix" : hst === "connected" ? "Manage" : "Connect",
         opens: true, onClick: () => toggle("webhooks"), detail: hookDetail } });
-    const zap = eps.filter(e => /zapier\.com/i.test(e.url || ""));
+    const zap = eps.filter(isZap);
     cards.push({ key: "zapier", section: "api", icon: "zapier", name: "Zapier",
       // HONEST-5 item 4: Zapier's one true line (shared/connectionWords.js), the help article's and the public page's.
       line: ZAPIER.line, ...hooksShape(zap, { zap: true }),

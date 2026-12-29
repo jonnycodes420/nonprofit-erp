@@ -12,6 +12,7 @@
 //   §3  an address that doesn't answer is tried for a day, then paused; the gifts wait and are sent when it is back on
 //   §3b what is told is read as it is sent: an amount nobody confirmed waits, a correction is told corrected, a removed refund
 //       isn't told, somebody erased leaves no email behind; and slow addresses don't hold up the others
+//   §3c Disconnect says it is done only when nothing is left, and never removes what it didn't name first
 //   §4  Stage Changed is a change, whoever it was, and never one an import made
 //   §5  Record Gift: the same step twice is one gift, no reference is no gift, a question stops the Zap, a refusal is said
 //       in the server's own words
@@ -26,6 +27,7 @@ const bcrypt = require("bcryptjs");
 const { BASE, ok, summary, login, api, q, closeDb, civilPlusDays, drainQueue } = require("./helpers");
 const { civilDay } = require("./clock");
 const { newId } = require("../server/shared/newId");
+const { part } = require("./lib/renderPart");
 
 // The app's own files. `z` below sends what they ask of Steward's address to the server under test.
 const REAL_HOST = require("../zapier/lib/api").API_BASE_URL;
@@ -283,6 +285,38 @@ async function purge(org) {
   const full25 = []; for (let i = 0; i < 25; i++) full25.push((await signs("n" + i)).status);
   const [held25] = await q(`SELECT COUNT(*)::int n FROM webhook_endpoints WHERE api_key_id=$1`, [many.id]), over = await signs("n30"), again = await signs("back");
   ok("§3b a key may have 25 addresses; the next is refused in a sentence, and one it has can sign up again", held25.n === 25 && full25.filter(x => x === 201).length === 24 && over.status === 409 && /25/.test(over.body.message) && again.status === 201, { held25, over, again: again.status });
+  await q(`DELETE FROM webhook_endpoints WHERE org_id=$1`, [A]);
+
+  // ── §3c · DISCONNECT, WITH THE PAGE'S OWN CODE, AFTER SOMETHING CHANGED SINCE IT LOADED ─────────────
+  const { hooksShape, keysShape } = part("connections/cardParts.jsx"), { disconnect } = part("../lib/disconnect.js");
+  const page = async (p, o = {}) => { const r = await api(o.method || "GET", p, tok[A], o.body ? JSON.parse(o.body) : undefined); if (r.status >= 400) throw Object.assign(new Error((r.body || {}).error), { status: r.status }); return r.body; };
+  const zapped = async () => (await page("/webhooks")).endpoints;
+  // `since` happens after the page loaded, `open` while the question is on screen.
+  const press = async ({ since, open, call = page }) => {
+    await q(`DELETE FROM webhook_endpoints WHERE org_id=$1`, [A]);
+    const first = (await signs("one")).body.data.id, asks = [], off = async () => { await q(`DELETE FROM webhook_endpoints WHERE id=$1`, [first]); };
+    const d = hooksShape(await zapped()).shape.disconnect;
+    if (since) await since(off);
+    const said = await disconnect(d, { call, ask: async a => { asks.push(a.title); if (open) await open(off); return true; } }).catch(e => "ERROR " + e.message);
+    return { said, asks, left: (await zapped()).length };
+  };
+  const offOn = async off => { await off(); await signs("two"); }, second = () => signs("two"), done = r => r.left === 0 && /^(Removed|Disconnected)/.test(r.said);
+  const plainOff = await press({}), offOnly = await press({ since: off => off() }), backOn = await press({ since: offOn }), also = await press({ since: second });
+  ok("§3c Disconnect removes every address there is now, though the page loaded before", [plainOff, offOnly, backOn, also].every(done) && also.asks[0] === "Remove 2 addresses?", { plainOff, offOnly, backOn, also });
+  const mid = [await press({ open: offOn }), await press({ open: second })];
+  ok("§3c one added while the question was open is left, and she is told", mid.every(r => r.left === 1 && /1 address is still connected/.test(r.said) && !/^(Removed|Disconnected)/.test(r.said)), mid);
+  let reads = 0; const blind = await press({ call: (p, o) => (!o && ++reads > 1 ? Promise.reject(new Error("down")) : page(p, o)) });
+  ok("§3c when it can't look again it doesn't say it is done", !/^(Removed|Disconnected|ERROR)/.test(blind.said) && /couldn't check/.test(blind.said), blind);
+  const mk = async name => { const r = await api("POST", "/api-keys", tok[A], { name, scopes: ["read:gifts"] }); return r.body.id; };
+  await q(`DELETE FROM api_keys WHERE org_id=$1 AND name LIKE 'Spare%'`, [A]);
+  const spare = await mk("Spare 1"), others = (await q(`SELECT id FROM api_keys WHERE org_id=$1 AND revoked_at IS NULL AND id<>$2`, [A, spare])).map(r => r.id);
+  await q(`UPDATE api_keys SET revoked_at=NOW() WHERE id=ANY($1)`, [others]);   // set aside for this check, and given back below
+  const kd = keysShape((await page("/api-keys")).keys.filter(x => !x.revokedAt)).shape.disconnect; await mk("Spare 2");
+  const kAsks = [], kSaid = await disconnect(kd, { call: page, ask: async a => { kAsks.push(a.title); await mk("Spare 3"); return true; } });
+  const kLeft = await q(`SELECT name FROM api_keys WHERE org_id=$1 AND revoked_at IS NULL`, [A]);
+  await q(`UPDATE api_keys SET revoked_at=NULL WHERE id=ANY($1)`, [others]);
+  await q(`DELETE FROM api_keys WHERE org_id=$1 AND name LIKE 'Spare%'`, [A]);
+  ok("§3c the API keys card names every key there is now, and a key it didn't name still works and is said", kAsks[0] === "Revoke 2 keys?" && kLeft.map(x => x.name).join() === "Spare 3" && /1 key is still connected/.test(kSaid), { kAsks, kSaid, kLeft });
   await q(`DELETE FROM webhook_endpoints WHERE org_id=$1`, [A]);
 
   // ── §4 · STAGE CHANGED MEANS THE STAGE CHANGED ──────────────────────────
