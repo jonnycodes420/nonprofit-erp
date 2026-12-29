@@ -24,12 +24,14 @@ function reminderWords({ step, enabled, mailOff, failedAt, error, imported, isMa
   const off = enabled === false;
   const sentWords = `${sent} of ${STEPS} reminders sent`;
   if (failedAt) return `${sent ? sentWords + "; the next" : "No reminder sent: it"} could not go (${String(error || "refused")}), so Steward stopped trying`;
+  // FIX-190: counted, and nobody can say it went.
+  const last = sent && String(error || "").startsWith("unsure: ") ? "; the email service didn't confirm the last one" : "";
   if (imported) return "No reminder: Steward doesn't remind a pledge that came in from a file";
   if (isMatch) return "No reminder: a matching pledge is not reminded";
   if (off) return sent ? `${sentWords}; pledge reminders are off now, so no more go` : "No reminder sent: pledge reminders are off";
   if (mailOff) return sent ? `${sentWords}; no more go while ${mailOffWords(mailOff)}` : `No reminder sent: ${mailOffWords(mailOff)}`;
   if (!sent) return "No reminder sent yet";
-  return sent >= STEPS ? `All ${STEPS} reminders sent` : sentWords;
+  return (sent >= STEPS ? `All ${STEPS} reminders sent` : sentWords) + last;
 }
 
 module.exports = { reminderWords, mailOffWords, STEPS };

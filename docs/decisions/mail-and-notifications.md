@@ -397,8 +397,18 @@ the morning email unless the person turned on its own reminder, so no step goes 
   scheduler. (BUILD-13, BUILD-17, BUILD-36, BUILD-94)
 - **On a real provider failure, release the reservation and queue the send in `notification_failures`.** Send
   helpers return real success; `retryFailedNotifications` retries and `/health` surfaces the count. (BUILD-44)
-- **Log a send (`dunning_sent`, a sequence advance, `sent:true`) and stamp any "once" flag only after real
-  delivery.** An outage must retry, not eat the only warning. (BUILD-58, BUILD-90)
+- **Log a send (`dunning_sent`, `sent:true`) only after real delivery.** An outage must retry, not eat the only warning.
+  (BUILD-58, BUILD-90)
+- **Save its place before you send (FIX-190).** An email Steward sends by itself takes its place in one write that says the step (or
+  the number of tries) it read, then asks the mail service. Never compare a time read into JavaScript: microseconds are lost. A
+  clear no puts the place back. So a save that fails, a stop, or a second worker never sends it twice. The write also refuses an
+  archived organization and a pledge or card no longer waiting. A line on the timeline comes after the place, and may fail alone.
+- **Unsure is never "sent", and never sent again by itself (FIX-190).** No answer, or a yes with no message number, may have gone.
+  One rule says so, `mayHaveGone` in `server/core/whyNotSent.js`; a 500 is an answer, so it is a no. (Campaigns and the builder's
+  sequences also count a 500 as unsure: `noAnswer`.) The saved reason starts `unsure:`, the failed-card log says `dunning_unsure`,
+  and the words are "The email service didn't confirm it. X may have gone". A test sink must answer with an `id`.
+- **`orgSendsSql` leaves out archived organizations as well as demo ones (FIX-190).** Their places wait for Restore, which carries on
+  from the same one. A campaign that came due goes back to a draft. Receipts, links somebody asked for and the trial reminder go.
 - **A scheduled report to named people is staff mail with its own Unsubscribe (REPORTS-6).** Kind `report_schedule`; its
   link is a staff token on `/unsubscribe` (`staff: "report_schedule"`, the schedule and the address): GET and HEAD render
   and write nothing, the POST stops that one schedule for that one address (`report_schedule_unsubs`). Nothing else changes.

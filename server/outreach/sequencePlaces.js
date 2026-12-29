@@ -38,12 +38,7 @@ function whatWent(lines, name, otherNames, subjects, joined) {
 // WHEN AN EMAIL IS DUE: its day counted from the day they joined, and never sooner after the one before it than the days she set
 // between the two. So somebody set back, or refused for a week, isn't sent the whole series in one morning. Four hours are taken off
 // the gap, so an email that went at 10:50 doesn't make the next one miss that morning.
-const DAY = 86400000;
-function dueAfter(joined, next, before, sentAt) {
-  const day = s => parseInt(s && s.delay_days, 10) || 0;
-  const own = new Date(joined).getTime() + day(next) * DAY;
-  return new Date(before && sentAt ? Math.max(own, new Date(sentAt).getTime() + (day(next) - day(before)) * DAY - DAY / 6) : own).toISOString();
-}
+const { dueAfter } = require("../core/nextDue");
 
 async function settleOne(id, chooseTrack) {
   await withTransaction(async client => {
@@ -123,6 +118,8 @@ async function stepsOf(enr) {
 const tomorrow = (enr, why) => run(`UPDATE sequence_enrollments SET last_error = ?, last_failed_at = NOW(), next_send_at = NOW() + INTERVAL '1 day'
    WHERE id = ? AND status = 'active' AND current_step = ?`, [String(why || "unknown").slice(0, 300), enr.id, enr.current_step]);
 
+// FIX-190: an Earlier sequence's email that may have gone. The place has moved on; this keeps why.
+const mayHaveGone = (enr, why) => run("UPDATE sequence_enrollments SET last_error = ?, last_failed_at = NOW() WHERE id = ?", [("unsure: " + why).slice(0, 300), enr.id]);
 const noError = enr => run("UPDATE sequence_enrollments SET last_error = NULL, last_failed_at = NULL WHERE id = ?", [enr.id]);
 
 // An Earlier sequence keeps no row for each send, so the person's place is what is taken: a second worker with the same list leaves
@@ -163,4 +160,4 @@ async function letGoByHand(enr, orgId, subject) {
   return !!r;
 }
 
-module.exports = { settlePlaces, cutOff, dueAfter, stepsOf, tomorrow, noError, takePlace, takeEmail, letGoByHand, noAnswer };
+module.exports = { mayHaveGone, settlePlaces, cutOff, dueAfter, stepsOf, tomorrow, noError, takePlace, takeEmail, letGoByHand, noAnswer };

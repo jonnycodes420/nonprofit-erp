@@ -170,18 +170,23 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
         if (!claim || !claim.changes) continue;
         const words = await emailCompose.templateTextFor(oid, t, donor);
         const r = await sendStaffWrittenEmail(oid, donor, words.subject || step.label, words.body, "sequence");
+        if (r.mayHaveGone) {   // FIX-190: it may have gone: out of tries, and the step stays open for a person
+          await run(`UPDATE journey_sends SET status='failed', attempts=3, error=?, updated_at=NOW() WHERE id=?`, [("unsure: " + (r.errText || "no answer")).slice(0, 300), send.id]);
+          out.failed++; continue;
+        }
         if (!r.delivered) {
           await run(`UPDATE journey_sends SET status='failed', error=?, updated_at=NOW() WHERE id=?`, [String(r.errText || "unknown").slice(0, 300), send.id]);
           console.error(`[auto-send] ${send.id} failed: ${r.errText}`);
           out.failed++; continue;
         }
         room--;
-        const turnedOn = on.turned_on_at ? orgToday(await orgTz(oid), new Date(on.turned_on_at)) : "";   // ORG_TZ_SEAM_OK · DEFINE-1: the org's civil day, never UTC's
         const iid = newId("i");
+        // FIX-190: saved as sent before anything else is, so a timeline line that can't be saved never leaves the step stuck.
+        await run(`UPDATE journey_sends SET status='sent', sent_at=NOW(), sent_day=?, subject=?, interaction_id=?, error=NULL, updated_at=NOW() WHERE id=?`, [clock.date, r.subject, iid, send.id]);
+        const turnedOn = on.turned_on_at ? orgToday(await orgTz(oid), new Date(on.turned_on_at)) : "";   // ORG_TZ_SEAM_OK · DEFINE-1: the org's civil day, never UTC's
         await run(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata) VALUES (?,?,?,'email',?,?,?,?,?)`,
           [iid, oid, donor.id, `Journey: ${step.template_name}, step ${Number(send.seq) + 1}, sent automatically, turned on by ${on.turned_on_by_name || "someone here"}${turnedOn ? ` on ${turnedOn}` : ""} · ${r.subject}`,
-           clock.date, AUTO_ACTOR.id, AUTO_ACTOR.name, JSON.stringify({ via: "journey_auto", send_id: send.id, step_id: step.id, plan_id: step.plan_id, sent_automatically: true, direction: "outbound" })]);
-        await run(`UPDATE journey_sends SET status='sent', sent_at=NOW(), sent_day=?, subject=?, interaction_id=?, error=NULL, updated_at=NOW() WHERE id=?`, [clock.date, r.subject, iid, send.id]);
+           clock.date, AUTO_ACTOR.id, AUTO_ACTOR.name, JSON.stringify({ via: "journey_auto", send_id: send.id, step_id: step.id, plan_id: step.plan_id, sent_automatically: true, direction: "outbound" })]).catch(e => console.error("[auto-send] timeline:", send.id, e.message));
         // The step is done, as a person's logged email makes it, and the next one opens.
         if (step.thread_id) await run(`UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=? WHERE id=? AND org_id=? AND closed_at IS NULL`, [iid, step.thread_id, oid]).catch(e => console.error("[auto-send] close:", e.message));
         await run(`UPDATE cultivation_plan_steps SET status='done', closed_at=NOW(), closed_by=?, closed_by_name=?, done_note=? WHERE id=? AND status='open'`,

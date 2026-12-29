@@ -159,7 +159,7 @@ async function processScheduledCampaigns() {
       // FIX-135: only which ones. Each is read again at its own turn: a long send ahead of it is time for somebody to change it.
       `SELECT c.id, c.org_id FROM campaigns c JOIN orgs o ON o.id = c.org_id
         WHERE c.status='scheduled' AND c.scheduled_at IS NOT NULL AND c.scheduled_at <= NOW()
-          AND ${require("../server/mail/mailPolicy").orgSendsSql("o")}`, []
+          AND NOT ${require("../server/orgs/orgKind").demoOrgSql("o")}`, []
     );
     const DUE = "status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= NOW()";
     for (const { id, org_id } of due) {
@@ -169,6 +169,11 @@ async function processScheduledCampaigns() {
         const orgs = await query("SELECT * FROM orgs WHERE id = ?", [org_id]);
         if (!orgs.length) continue;
         const org = orgs[0];
+        if (org.archived_at) {   // FIX-190: a draft, so bringing the organization back months later never sends an old campaign
+          await toDraft();
+          console.log(`[campaign-scheduler] org ${org.id} is archived — campaign ${id} moved back to draft`);
+          continue;
+        }
         if (getOrgAccessState(org) === "read_only") {
           await toDraft();
           console.log(`[campaign-scheduler] org ${org.id} is read_only — campaign ${id} moved back to draft`);

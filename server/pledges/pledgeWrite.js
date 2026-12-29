@@ -175,4 +175,7 @@ async function writePledges(items, opts = {}) {
 
 const writePledge = async (item, opts) => (await writePledges([item], opts))[0];
 
-module.exports = { writePledge, writePledges, planInstallments, applyPayments };
+// FIX-190: a reminder a person sent was confirmed, so the line saying the last one wasn't has done its job.
+const reminderConfirmed = (run, id, orgId) => run("UPDATE pledges SET reminder_error=NULL WHERE id=? AND org_id=? AND reminder_error LIKE 'unsure:%'", [id, orgId]);
+
+module.exports = { reminderConfirmed, writePledge, writePledges, planInstallments, applyPayments };

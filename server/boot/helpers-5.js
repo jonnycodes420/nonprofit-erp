@@ -807,7 +807,7 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
           continue;
         }
         if (await SEQ_PLACES.letGoByHand(enr, enr.org_id, subject)) { await SEQ_PLACES.noError(enr); await moveOn(); continue; }   // FIX-167
-        let seqDelivered = false, seqErr = "No mail provider is configured";
+        let seqDelivered = false, seqErr = "No mail provider is configured", seqAsked = false, seqUnsure = false;
         if (process.env.RESEND_API_KEY && smtpFrom) {
           seqErr = null;
           seqDelivered = false;
@@ -815,10 +815,16 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
             // BUILD-88c C.1: a DONOR-facing sequence carries the org's own identity.
             const sendOpts = { ...(await donorSendOpts(enr.org_id, recipient.email, "sequence")),
                                to: recipient.email, subject, html: bodyHtml, _stewardDonorId: recipient.id };
+            seqAsked = true;
             const { error: sendErr } = await resend.emails.send(sendOpts);
-            if (sendErr) { seqErr = sendErr.message || "refused"; console.error("[seq] send error:", sendErr.message); }
+            if (sendErr) { seqErr = sendErr.message || "refused"; seqUnsure = require("../core/whyNotSent").mayHaveGone(sendErr); console.error("[seq] send error:", sendErr.message); }
             else seqDelivered = true;
-          } catch (e) { seqErr = e.message; console.error("[seq] resend error:", e.message); }
+          } catch (e) { seqErr = e.message; seqUnsure = seqAsked && require("../core/whyNotSent").mayHaveGone(e); console.error("[seq] resend error:", e.message); }
+        }
+        if (seqUnsure) {   // FIX-190: it may have gone, so on to the next one, as the builder's job does. No line says it went
+          await moveOn();
+          await SEQ_PLACES.mayHaveGone(enr, seqErr);
+          continue;
         }
         if (!seqDelivered) {
           // WHY-1 Part 8 — a refused step keeps its reason and is tried again
@@ -828,16 +834,16 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
             [String(seqErr || "refused").slice(0, 300), enr.id]).catch(() => {});
           continue;
         }
+        await moveOn();   // FIX-190: before the timeline line, so a line that can't be saved never sends it again
         if (enr.last_error) await run(`UPDATE sequence_enrollments SET last_error = NULL, last_failed_at = NULL WHERE id = ?`, [enr.id]).catch(() => {});
         {
           const intId = newId("i");
           const today = orgToday(await orgTz(enr.org_id));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
           await run(
-            "INSERT INTO interactions (id, org_id, donor_id, type, note, date) VALUES (?, ?, ?, 'email', ?, ?)",
-            [intId, enr.org_id, enr.donor_id, `Sequence: ${enr.seq_name}: Step ${enr.current_step + 1}: ${step.subject}`, today]
+            "INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name) VALUES (?, ?, ?, 'email', ?, ?, ?, ?)",
+            [intId, enr.org_id, enr.donor_id, `Sequence: ${enr.seq_name}: Step ${enr.current_step + 1}: ${step.subject}`, today, SYS_AUTO.id, SYS_AUTO.name]
           );
         }
-        await moveOn();
       } catch (e) { console.error("[seq] enrollment", enr.id, e.message); }
     }
   } catch (e) { console.error("[seq] processSequences:", e.message); }

@@ -786,7 +786,7 @@ app.post("/donors/:id/your-page-link", requireAuth, checkWriteAccess, wrap(async
     message: demo
       || (sent
         ? `Sent to ${person.email}. The link works once and lasts ${LINK_MINUTES} minutes; their page then stays open on that device for ${SESSION_DAYS} days.`
-        : told.reason ? require("../server/core/whyNotSent").notSentSentence(`The link for ${person.email}`, told)
+        : told.reason || told.error ? require("../server/core/whyNotSent").notSentSentence(`The link for ${person.email}`, told)
         : `The email service did not take the link for ${person.email} just now. Steward will try again in a few minutes; nothing else is needed.`) });
 }));
 }

@@ -147,40 +147,39 @@ async function processPledgeReminders({ orgId = null } = {}) {   // TRUST-1: a r
         // send log and on the pledge, and never tried again. Only an outage is
         // retried, and then a day later, not on every hourly tick. The org's
         // own mail being off is neither: the reminder waits for it.
+        // FIX-190: the place moves on in one write before the mail service is asked, marked as not known to have gone. So a
+        // save that fails afterwards, a stop, or a second worker can't send it twice. A clear refusal puts the place back.
+        const now = new Date(), step = Number(p.reminder_step) || 0, next = step + 1, D = PLEDGE_REMINDER_SCHEDULE_DAYS, S = require("../core/nextDue");
+        const dueNext = D[next] == null ? null : S.dueAfter(p.first_overdue_at, { delay_days: D[next] }, { delay_days: D[step] }, now);
+        const take = async () => (await run(`UPDATE pledges SET reminder_step=?, next_reminder_at=?, reminder_error=?, updated_at=NOW()
+           WHERE id=? AND status='open' AND COALESCE(reminder_step,0)=? AND next_reminder_at <= NOW()
+             AND NOT EXISTS (SELECT 1 FROM orgs o WHERE o.id=pledges.org_id AND o.archived_at IS NOT NULL)`, [next, dueNext, mailRefusal.CUT_OFF, p.id, step])).changes > 0;
+        const putBack = (at, why, failed = false) => run(`UPDATE pledges SET reminder_step=?, next_reminder_at=?, reminder_error=?, reminder_failed_at=CASE WHEN ? THEN NOW() ELSE reminder_failed_at END, updated_at=NOW()
+           WHERE id=? AND COALESCE(reminder_step,0) IN (?,?)`, [step, at, why, failed, p.id, step, next]);
         const r = p.donor_email
-          ? await sendPledgeReminderEmail(org, { name: p.donor_name, email: p.donor_email }, p)
+          ? await sendPledgeReminderEmail(org, { name: p.donor_name, email: p.donor_email }, p, {}, take)
           : { sent: false, refused: "no_email", error: null };
+        if (r.taken) continue;   // another worker has it, or the pledge was paid or closed, or the organization archived, since the list was read
         if (!r.sent) {
           const kind = r.refused ? mailRefusal.classifyDecision(r.refused) : mailRefusal.classifyProviderError(r.error);
-          if (kind === "wait") continue;
           const why = r.refused || mailRefusal.reasonText(r.error);
+          if (kind === "wait") { if (!r.refused) await putBack(p.next_reminder_at, p.reminder_error); continue; }
+          if (kind === "unsure") { await run(`UPDATE pledges SET reminder_error=? WHERE id=? AND reminder_step=?`, [mailRefusal.UNSURE + why, p.id, next]); console.error(`[pledge-reminder] ${p.id} may have gone: ${why}`); continue; }
           if (kind === "permanent") {
-            await run(`UPDATE pledges SET reminder_failed_at=NOW(), reminder_error=?, next_reminder_at=NULL, updated_at=NOW() WHERE id=?`, [why, p.id]);
+            await putBack(null, why, true);
             // A provider refusal is already in the send log (the client proxy
             // writes it); a refusal decided here never reached the provider.
             if (r.refused) await _logOutboundEmail({ to: p.donor_email || "", _stewardOrgId: p.org_id, _stewardKind: "pledge_reminder", subject: "Pledge reminder" }, null, { message: "refused: " + why }, "failed");
             console.error(`[pledge-reminder] ${p.id} failed for good: ${why}`);
-          } else {
-            await run(`UPDATE pledges SET reminder_error=?, next_reminder_at=NOW() + INTERVAL '1 day', updated_at=NOW() WHERE id=?`, [why, p.id]);
-          }
+          } else await putBack(new Date(Date.now() + 86400000).toISOString(), why);
           continue;
         }
-        if (p.reminder_error) await run(`UPDATE pledges SET reminder_error=NULL WHERE id=?`, [p.id]);
+        await run(`UPDATE pledges SET reminder_error=NULL WHERE id=? AND reminder_step=?`, [p.id, next]);
         await run(
-          "INSERT INTO interactions (id,org_id,donor_id,type,note,date,metadata) VALUES (?,?,?,?,?,?,?)",
+          "INSERT INTO interactions (id,org_id,donor_id,type,note,date,metadata,created_by,logged_by_name) VALUES (?,?,?,?,?,?,?,?,?)",
           [newId("int"), p.org_id, p.donor_id, "pledge_reminder",
            `Pledge reminder sent · $${Number(p.amount).toLocaleString()} pledge due ${orgTime.civilLocale(p.due_date, { month: "short", day: "numeric", year: "numeric" })}`,
-           orgToday(await orgTz(p.org_id)), JSON.stringify({ pledge_id: p.id, step: p.reminder_step })]   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
-        );
-
-        const nextStep = p.reminder_step + 1;
-        const nextDelayDays = PLEDGE_REMINDER_SCHEDULE_DAYS[nextStep];
-        const nextReminderAt = nextDelayDays != null
-          ? new Date(new Date(p.first_overdue_at).getTime() + nextDelayDays * 86400000).toISOString()
-          : null; // exhausted the cadence — stop sending; stays 'open' until fulfilled/written off manually
-        await run(
-          `UPDATE pledges SET reminder_step=?, next_reminder_at=?, updated_at=NOW() WHERE id=?`,
-          [nextStep, nextReminderAt, p.id]
+           orgToday(await orgTz(p.org_id)), JSON.stringify({ pledge_id: p.id, step }), "system:auto", "Steward (automatic)"]   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
         );
       } catch (e) { console.error("[pledge-reminder] pledge", p.id, e.message); }
     }
@@ -502,7 +501,7 @@ async function processTrialReminders({ now = Date.now(), send = true } = {}) {
     // cancel link is exactly where an unfamiliar host would read as a phish.
     const cancelUrl = `${publicAppUrl()}/billing/cancel/${signCancelToken(org.id)}`;
     const from = process.env.FOUNDER_EMAIL || process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
-    let delivered = false;
+    let delivered = false, unsure = false;
     if (!send) {
       delivered = true;
     } else if (process.env.RESEND_API_KEY) {
@@ -516,12 +515,14 @@ async function processTrialReminders({ now = Date.now(), send = true } = {}) {
             cardBrand: org.billing_card_brand, cardLast4: org.billing_card_last4, cancelUrl, payBy: side.payBy,
           }),
         });
-        if (error) throw new Error(error.message);
+        if (error) throw error;
         delivered = true;
-      } catch (e) { console.error("[trial-reminder] send failed for", org.id, e.message); }
+      } catch (e) { unsure = mailRefusal.mayHaveGone(e); console.error("[trial-reminder] send failed for", org.id, e.message); }
     } else {
       console.warn("[trial-reminder] RESEND_API_KEY not set — no email sent for", org.id);
     }
+    // FIX-190: it may have gone, so it's stamped all the same and never goes again by itself.
+    if (unsure) { await run("UPDATE orgs SET trial_reminder_sent_at=NOW() WHERE id=?", [org.id]); out.skipped.push({ id: org.id, reason: "may_have_gone" }); continue; }
     if (!delivered) { out.skipped.push({ id: org.id, reason: "delivery_failed" }); continue; }
     // Stamped only after a delivered send, so a Resend outage retries next tick
     // instead of silently eating the one warning she gets.
