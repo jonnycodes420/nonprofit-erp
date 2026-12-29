@@ -403,6 +403,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   // must add up to the gift's (new) amount. Sent empty or null: the split is
   // cleared and the gift is on its one fund again. Not sent: kept, and they
   // must still add up, so an amount edit on a split gift carries its lines.
+  const partsRead = await GFL.partsOf(query, req.user.orgId, req.params.id);   // FIX-264: held against what they are once it is this save's turn
   const linesIn = req.body.fundLines;
   let linesOut;   // undefined = leave alone, [] = clear, [...] = replace
   if (Array.isArray(linesIn) && linesIn.length) {
@@ -441,6 +442,9 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
       // FIX-209: a decision in "Rows that may not be gifts" may have taken this gift out, or part of it, since it was read
       const held = await require("./manyGifts").giftNow(query, req.user.orgId, req.params.id);
       if (!held) { refused = [404, { error: "Gift not found" }]; return; }
+      // FIX-264: its funds may have been merged, or un-merged, since it was read
+      const parts = await GFL.partsOf(query, req.user.orgId, req.params.id);
+      if (!GFL.stillFits({ fund_id: g.fund_id, parts: partsRead }, { fund_id: held.fund_id, parts }, { fund_id, linesOut })) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return; }
       if (Number(held.quid_pro_quo_value || 0) !== Number(g.quid_pro_quo_value || 0)) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return; }
       if (thanked !== undefined && thanked !== null) await require("../../shared/numbers/thanks").moveOldLetter(run, req.user.orgId, req.params.id);   // FIX-156: the form always sends its box, and an edit is not an answer about the letter
       const [now] = await query(

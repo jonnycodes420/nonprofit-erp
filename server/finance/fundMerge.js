@@ -130,7 +130,8 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
   return { moved };
 }
 
-// Undo, inside the caller's transaction. `id`: the merge. Answers { left }: split gifts changed since, left as they are; or
+// Undo, inside the caller's transaction. `id`: the merge. Answers { left, own }: the gifts changed since, left as they are (split between
+// these funds, or with another one too); or
 // null when somebody else's Undo was first.
 async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   const m = await SPLITS.holdMerge(client, orgId, id, queryTx);
@@ -139,9 +140,11 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   const moved = typeof m.moved === "string" ? JSON.parse(m.moved) : m.moved;
   const split = (funds && funds.split) || {};
   const { left } = await SPLITS.splitAgain(client, orgId, funds && funds.joined, { queryTx, runTx });
+  const own = await SPLITS.ownFundStays(client, orgId, split, m.keeper_id, { queryTx });
   for (const r of REFS) {
     const s = split[r.table] || {};
-    for (const [fundId, keys] of Object.entries(s)) {
+    for (const [fundId, all] of Object.entries(s)) {
+      const keys = ["gifts", "fin_transactions"].includes(r.table) ? all.filter(k => !own.rows.has(k)) : all;
       if (keys.length) await runTx(client, `UPDATE ${r.table} SET ${r.col} = ? WHERE org_id = ? AND ${r.key} = ANY(?::text[]) AND ${r.col} = ?`, [fundId, orgId, keys, m.keeper_id]);
     }
   }
@@ -152,7 +155,7 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   const ids = typeof m.merged_ids === "string" ? JSON.parse(m.merged_ids) : m.merged_ids;
   await runTx(client, "UPDATE fin_funds SET retired_at = NULL, retired_by = NULL, retired_by_name = NULL WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids]);
   await runTx(client, "UPDATE fund_merges SET undone_at = NOW(), undone_by = ?, undone_by_name = ? WHERE id = ? AND org_id = ?", [who.id, who.name, m.id, orgId]);
-  return { left };
+  return { left, own: own.gifts };
 }
 
 function mount(ctx) {
@@ -260,7 +263,7 @@ function mount(ctx) {
     if (done.gone) return res.status(409).json(ALREADY);
     req.audit && req.audit.entity("fund", m.keeper_id, (funds.keeper && funds.keeper.name) || "a fund");
     req.audit && req.audit.action("undid a fund merge");
-    res.json({ ok: true, sentence: `Undone: ${((funds.merged || []).map(f => f.name)).join(" and ")} ${((funds.merged || []).length === 1) ? "is" : "are"} back${done.left ? `. ${SAYS.stayed(done.left)}` : ", with every row that moved."}` });
+    res.json({ ok: true, sentence: `Undone: ${((funds.merged || []).map(f => f.name)).join(" and ")} ${((funds.merged || []).length === 1) ? "is" : "are"} back${done.left || done.own ? `. ${SAYS.stayed(done.left, done.own)}` : ", with every row that moved."}` });
   }));
 
   return { fundKey, closeFund: (orgId, name) => closeFund(query, orgId, name) };

@@ -199,6 +199,7 @@ const STAYS = {
 async function undoMany(orgId, who, { batchId = null, giftId = null }) {
   const which = batchId ? "batch_id = ?" : "gift_id = ?", key = batchId || giftId;
   return withAmbientTransaction(async () => {
+    await FUNDS.noMergeNow(query, orgId);   // FIX-264: before any person or gift is held, as a merge does
     const first = await query(`SELECT donor_id, row_data FROM insight_reviews WHERE org_id = ? AND ${which}`, [orgId, key]);
     if (!first.length) return null;
     // the givers, and whoever else the kept rows name, held as one list: a merge of any of them is before this or after it

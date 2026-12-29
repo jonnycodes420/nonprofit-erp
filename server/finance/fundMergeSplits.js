@@ -5,7 +5,7 @@ const CLASH = require("../core/fundClash");
 const count = n => n.toLocaleString("en-US");
 
 const becomesOne = n => (!n ? "" : n === 1 ? " 1 gift is split between them; its parts become one." : ` ${count(n)} gifts are split between them; each one's parts become one.`);
-const stayed = n => (n === 1 ? "1 gift that was split between them has changed since, so it stays as it is."
+const stayed = (n, own = 0) => (own ? `${count(n + own)} split ${n + own === 1 ? "gift has changed since, so it stays as it is" : "gifts have changed since, so they stay as they are"}.` : n === 1 ? "1 gift that was split between them has changed since, so it stays as it is."
   : `${count(n)} gifts that were split between them have changed since, so they stay as they are.`);
 
 // The database keeps one budget per account, year and fund (budgets_account_year_fund_basis), and one open ask per person and

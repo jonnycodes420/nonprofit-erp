@@ -54,4 +54,17 @@ const writeLines = (run, orgId, giftId, lines, by) => require("../db/query").inO
   await run("UPDATE fin_transactions SET fund_id = ? WHERE org_id = ? AND gift_id = ?", [lines[0].fundId, orgId, giftId]);
 });
 
-module.exports = { giftFundLinesSchema, checkLines, writeLines };
+// FIX-264: an edit reads the gift, then waits for its turn. A merge of its funds, that merge's Undo or somebody else's save
+// may finish in between, and the edit was worked out from what it read. `read` and `now`: { fund_id, parts } (partsOf). True
+// when the gift still reads as it did, or already reads as this save asks (the same Save pressed twice). `asks`: { fund_id, linesOut }.
+const partsOf = async (query, orgId, giftId) => (await query("SELECT fund_id, amount FROM gift_fund_lines WHERE org_id = ? AND gift_id = ?", [orgId, giftId]))
+  .map(l => `${l.fund_id}|${FL.cents(l.amount)}`).sort().join("\n");
+function stillFits(read, now, { fund_id, linesOut }) {
+  const same = (a, b) => (a.fund_id || null) === (b.fund_id || null) && a.parts === b.parts;
+  const split = linesOut && linesOut.length;
+  return same(read, now) || same(now, {
+    fund_id: split ? linesOut[0].fundId : fund_id !== undefined ? fund_id : read.fund_id,
+    parts: linesOut === undefined ? read.parts : linesOut.map(l => `${l.fundId}|${l.cents}`).sort().join("\n") });
+}
+
+module.exports = { giftFundLinesSchema, checkLines, writeLines, partsOf, stillFits };
