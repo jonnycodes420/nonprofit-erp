@@ -4070,7 +4070,7 @@
    "link": "/features/import",
    "route": null,
    "screen": null,
-   "text": "Move in about a day, checked to the cent.\nImport donors, gifts and recurring plans from your current system or a spreadsheet. The Move Report checks every total to the cent, and duplicates wait for your decision.\nPick your source: Common donor systems and spreadsheets are mapped for you.\nCheck the Move Report: Every count and dollar from your file beside what landed.\nClean up with care: Possible duplicates are suggested, never merged without you.\nIncluded: Common donor systems mapped, Spreadsheets and CSV, Move Report to the cent, Run both systems side by side, Re-import only new gifts, Duplicate suggestions."
+   "text": "Move in about a day, checked to the cent.\nImport donors, gifts and recurring plans from your current system or a spreadsheet. The Move Report checks every total to the cent, and lists every row it joined.\nPick your source: Common donor systems and spreadsheets are mapped for you.\nCheck the Move Report: Every count and dollar from your file beside what landed.\nClean up with care: Rows that are plainly the same person come in as one, each with its own Undo. Anything less certain waits for you.\nIncluded: Common donor systems mapped, Spreadsheets and CSV, Move Report to the cent, Run both systems side by side, Re-import only new gifts, Duplicate suggestions."
   },
   {
    "id": "feature:finance:0",

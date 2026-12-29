@@ -4,14 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { T, fmt, STAGES, stageName } from "./shared";
 
-// Fix leaflet default icon paths broken by bundlers
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-});
-
+// Every pin is drawn here (stageIcon), so Leaflet's own pin pictures are never loaded, from anywhere (FIX-177).
 const STAGE_COLOR = Object.fromEntries(STAGES.map(s => [s.id, s.color]));
 
 function stageIcon(stage) {
