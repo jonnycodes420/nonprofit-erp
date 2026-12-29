@@ -60,12 +60,8 @@ async function writeGiftExtras({ query, run, recalcPledgePayment }, { orgId, who
     for (const w of wrote) if (held.has(w.id)) out.heldSoftCreditIds.push(w.id);
   }
   // FIX-257: a credit's row said something about being anonymous, and its gift was already here: the words go on that gift's note,
-  // once. Undo takes them off again (heldNotes; ./undo.js)
-  out.heldNotes = [];
-  for (const c of u.softCredits || []) for (const words of (c.existingGiftId && personId.get(c.personKey) && c.says) || []) {
-    const wrote = await query("UPDATE gifts SET notes = CONCAT_WS('. ', NULLIF(notes, ''), ?::text) WHERE org_id = ? AND id = ? AND POSITION(?::text IN COALESCE(notes, '')) = 0 RETURNING id", [words, orgId, c.existingGiftId, words]);
-    if (wrote.length) out.heldNotes.push({ giftId: c.existingGiftId, words });
-  }
+  // once. Undo takes them off again (heldNotes; server/core/creditWords.js)
+  out.heldNotes = await require("../core/creditWords").putOn(query, orgId, (u.softCredits || []).filter(c => c.existingGiftId && c.says && personId.get(c.personKey)));
   // tributes and anonymous
   const tr = [], an = [];
   for (const [rowId, giftId] of giftIdByRow) {

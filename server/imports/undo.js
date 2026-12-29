@@ -287,8 +287,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   // HONOR-1: the soft credits this file put on gifts that were already here go; the gifts stay
   const heldSc = (sj.giftExtras && sj.giftExtras.heldSoftCreditIds) || [];
   if (heldSc.length) removed.softCredits = (await query("DELETE FROM gift_soft_credits WHERE org_id=? AND id = ANY(?::text[]) RETURNING id", [orgId, heldSc])).length;
-  for (const n of (sj.giftExtras && sj.giftExtras.heldNotes) || []) await run(   // FIX-257: and the words those credits' rows left on the gifts' notes
-    "UPDATE gifts SET notes = REPLACE(REPLACE(REPLACE(notes, '. ' || ?::text, ''), ?::text || '. ', ''), ?::text, '') WHERE org_id=? AND id=? AND POSITION(?::text IN notes) > 0", [n.words, n.words, n.words, orgId, n.giftId, n.words]);
+  await require("../core/creditWords").takeOff(run, orgId, sj.giftExtras && sj.giftExtras.heldNotes);   // FIX-257: and what those credits' rows said, off the gifts' notes
   // IMPORT-13: a gift her "Update to the file's amount" edited takes its amount and date back
   if ((sj.giftUpdates || []).length) {
     removed.giftsRestored = await require("./knownGifts").undoGiftUpdates({ query }, orgId, sj.giftUpdates);
