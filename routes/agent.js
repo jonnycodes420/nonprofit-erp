@@ -940,6 +940,7 @@ const AGENT_EXECUTORS = {
 
   async mark_gift_thanked(ctx, step) {
     const gid = String(step.giftId || "");
+    await TH_RULE.moveOldLetter(run, ctx.orgId, gid);   // FIX-156: before the Undo's copy is taken
     const [g] = await query(`SELECT id, donor_id, thanked_at, acknowledged_by, acknowledged_by_name, acknowledged_via, ${TH_RULE.THANKED("gifts")} AS thanked FROM gifts WHERE id=? AND org_id=?`, [gid, ctx.orgId]);   // THANKS-1
     if (!g) return { failed: "that gift is not on file" };
     if (g.thanked === true) return { skipped: "already_thanked" };

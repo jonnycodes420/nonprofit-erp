@@ -11,14 +11,10 @@ const marked = (orgId, ids, by) => require("../core/signals").together(async () 
   await query("SELECT id FROM gifts WHERE org_id=? AND id = ANY(?) ORDER BY id FOR UPDATE", [orgId, ids]);   // a receipt being made for one finishes first
   // A thank-you from before thank-yous had a date is written down as one first, or this mark would hide it.
   await run(`UPDATE gifts g SET ${TH.KEEP_OLD_THANKS_SET} WHERE g.org_id=? AND g.id = ANY(?) AND ${TH.OLD_THANKS_TO_KEEP("g")}`, [orgId, ids]);
-  // A letter marked before it had columns moves into them, with its own day and whoever marked it.
-  const at = TH.TAX_LETTER_AT("g"), old = TH.OLD_TAX_LETTER("g");
+  await TH.moveOldLetter(run, orgId, ids);   // a letter marked before it had columns keeps its own day and whoever marked it
   return query(
-    `UPDATE gifts g SET tax_letter_at=COALESCE(${at}, NOW()),
-                        tax_letter_by=CASE WHEN g.tax_letter_at IS NOT NULL THEN g.tax_letter_by WHEN ${at} IS NOT NULL THEN g.acknowledged_by ELSE ? END,
-                        tax_letter_by_name=CASE WHEN g.tax_letter_at IS NOT NULL THEN g.tax_letter_by_name WHEN ${at} IS NOT NULL THEN g.acknowledged_by_name ELSE ? END,
-                        acknowledged_by=CASE WHEN NOT ${old} THEN g.acknowledged_by END, acknowledged_by_name=CASE WHEN NOT ${old} THEN g.acknowledged_by_name END,
-                        acknowledged_via=CASE WHEN NOT ${old} THEN g.acknowledged_via END,
+    `UPDATE gifts g SET tax_letter_by=CASE WHEN g.tax_letter_at IS NULL THEN ? ELSE g.tax_letter_by END,
+                        tax_letter_by_name=CASE WHEN g.tax_letter_at IS NULL THEN ? ELSE g.tax_letter_by_name END, tax_letter_at=COALESCE(g.tax_letter_at, NOW()),
                         /* ACK-READ-OK: writes the mark */ acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(g.acknowledgement_sent_at, NOW())
       WHERE g.org_id=? AND g.id = ANY(?) RETURNING g.id`, [by.id, by.name, orgId, ids]);
 });

@@ -85,6 +85,13 @@ const UNTHANK_SET =
   `thanked_at = NULL, acknowledgement_sent = ${WRITTEN("gifts")},
    acknowledgement_sent_at = CASE WHEN ${WRITTEN("gifts")} THEN acknowledgement_sent_at END,
    acknowledged_by = NULL, acknowledged_by_name = NULL, acknowledged_via = NULL`;
+// FIX-156: a tax letter marked before it had columns moves into them, with its own day (none, where a receipt's took its place) and
+// whoever marked it, and leaves who thanked and how free. Called first, in the same transaction, by whatever is about to thank
+// a gift, keep its marks for an Undo, or clear them: each of those would otherwise lose the letter or sign the thanks with it.
+const moveOldLetter = (run, orgId, ids) => run(`UPDATE gifts g SET tax_letter_at = ${TAX_LETTER_AT("g")},
+    tax_letter_by = CASE WHEN ${TAX_LETTER_AT("g")} IS NOT NULL THEN g.acknowledged_by END, tax_letter_by_name = CASE WHEN ${TAX_LETTER_AT("g")} IS NOT NULL THEN g.acknowledged_by_name END,
+    acknowledged_by = NULL, acknowledged_by_name = NULL, acknowledged_via = NULL
+  WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND ${OLD_TAX_LETTER("g")}`, [orgId, [].concat(ids)]);
 // FIX-156: an Undo that puts a gift's marks back as they were before the thanks calls this next, in its transaction: a receipt
 // or a tax letter made in between keeps its mark, on its own day.
 const keepWritten = (run, orgId, ids) => run(`UPDATE gifts g SET acknowledgement_sent = true, acknowledgement_sent_at = COALESCE(g.acknowledgement_sent_at,
@@ -129,4 +136,4 @@ async function namedOf(query, orgId, draft) {
   return left.length ? all.filter(id => left.includes(id)) : all;
 }
 
-module.exports = { WRITTEN, keepWritten, keepThanked, OLD_TAX_LETTER, CANT_TELL, TAX_LETTER_AT, OLD_THANKS_TO_KEEP, DAY_UNKNOWN, RECEIPTS, OF_GIFT, KEEP_OLD_THANKS_SET, ANY_AWAITING, THANKED_SINCE, thankedOf, namedOf, THANKED_OR_AWAITING, awaitingFor, AWAITING, THANKED, THANKED_AT, LEGACY, HAS_RECEIPT, UNTHANK_SET, RECEIPT_JSON };
+module.exports = { moveOldLetter, WRITTEN, keepWritten, keepThanked, OLD_TAX_LETTER, CANT_TELL, TAX_LETTER_AT, OLD_THANKS_TO_KEEP, DAY_UNKNOWN, RECEIPTS, OF_GIFT, KEEP_OLD_THANKS_SET, ANY_AWAITING, THANKED_SINCE, thankedOf, namedOf, THANKED_OR_AWAITING, awaitingFor, AWAITING, THANKED, THANKED_AT, LEGACY, HAS_RECEIPT, UNTHANK_SET, RECEIPT_JSON };

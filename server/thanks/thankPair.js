@@ -105,6 +105,7 @@ async function afterDone(db, { orgId, task = null, threadId = null, answer, who,
     // "Who thanked them" is read by a person: their name, not the login the actor stamp carries.
     const [u] = await db.query("SELECT name FROM users WHERE id=?", [who.id]);
     const signed = (u && u.name) || who.name || null;
+    await require("../../shared/numbers/thanks").moveOldLetter(db.run, orgId, p.gifts.map(x => x.id));   // FIX-156: before the Undo's copy is taken
     for (const x of p.gifts) {
       const [g] = await db.query("SELECT * FROM gifts WHERE id=? AND org_id=?", [x.id, orgId]);
       if (!g) continue;

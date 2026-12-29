@@ -8,6 +8,7 @@
 // §22 an old thank-you that then gets a tax letter is still thanked, on its own day or on a day nobody knows; both saved or neither.
 // §23 every Undo of a thank-you puts back the thank-you's part and nothing else: a receipt or a tax letter made in between stays.
 // §24 the words on the timeline, on the organization's own day. §25 the gift deleted and brought back.
+// §26 a gift that came back to the list is edited, thanked and un-thanked by every door: its letter's day and who marked it stay.
 // RED ON MAIN with nothing planted: §19 to §24. Planted here, one at a time:
 //   · the tax letter out of LEGACY                                        (§19, §20, §22)
 //   · the `created_at` side of the rule out of CANT_TELL                  (§19: a gift that can't be told asks for a second thank-you)
@@ -182,6 +183,30 @@ async function taxLetters({ ok, api, q, TODAY, ACT, login, bcrypt }) {
     && taxLetterWords(await read(UNA, await plant(UNA, { created: "2026-08-02", mark: true, markAt: "2026-12-06T00:00:00Z", via: "letter" }))) === null && taxLetterWords(await read(UNA, await plant(UNA))) === null);
   const how = await api("POST", "/report-builder/run", tok, { definition: { entity: "gifts", columns: ["acknowledged", "acknowledged_via"], filter: { op: "and", rules: [{ field: "donor", cmp: "eq", value: "Una Fairweather" }] } } });
   ok("§24 no report says No under Thanked and letter under Thanked how", how.status === 200 && how.body.rows.length > 0 && !how.body.rows.some(r => r.c0 === false && r.c1), how.body.rows);
+
+  // ── §26 what happens next to a gift that came back: its letter was marked before the columns, by Dana ──
+  const back2 = () => plant(UNA, { created: "2026-12-05", mark: true, markAt: "2026-12-06T17:00:00Z", via: "letter", by: "Dana" });
+  const kept = s => /^2026-12-06T17:00/.test(new Date(s.row.tax_letter_at || 0).toISOString()) && s.row.tax_letter_by_name === "Dana" && s.mark === true && !!s.row.acknowledgement_sent_at;
+  const line = async id => taxLetterWords(await read(UNA, id));
+  const e1 = await back2(), ed = await api("PUT", `/gifts/${e1}`, tok, { amount: "300", date: TODAY, type: "cash", notes: "fixed a typo", thanked: false, anonymous: false }), e1s = (await state([e1]))[e1];
+  ok("§26 a typo fixed on the gift form, whose Thanked box is off: still waiting, and the letter, its day and the written acknowledgment stay", ed.status === 200 && say(e1s) === "waiting" && kept(e1s) && (await line(e1)) === "Tax letter sent Dec 6, 2026", e1s.row);
+  const phone = async id => { await api("POST", "/acknowledgments/mark", tok2, { giftIds: [id], via: "phone" }); const s = (await state([id]))[id]; return say(s).startsWith("thanked 20") && s.via === "phone" && s.by === "Percival Ashgrove" && kept(s) && (await line(id)) === "Tax letter sent Dec 6, 2026" ? "" : JSON.stringify(s.row); };
+  const e2 = await back2(), e2p = await phone(e2);
+  ok("§26 thanked by phone: phone, whoever called, and the letter keeps its day and who marked it", !e2p, e2p);
+  await api("POST", `/gifts/${e2}/not-thanked`, tok, {}); const e2n = (await state([e2]))[e2];
+  ok("§26 then marked not thanked: only the thanks go", say(e2n) === "waiting" && kept(e2n) && !e2n.via && !e2n.by, e2n.row);
+  const task = async g => { const id = `t_f156_${n++}`; await q(`INSERT INTO tasks (id,org_id,title,due,priority,type,done,donor_id,thanks_gift_id,source_gift_id,created_by,created_by_name) VALUES ($1,$2,'Send a personal thank-you',$3,'high','donor',0,$4,$5,$5,$6,$7)`, [id, ORG, TODAY, UNA, g, ...ACT]); return id; };
+  const undos = {
+    "the task's Thanked": async g => { const t = await task(g), r = await api("POST", `/tasks/${t}/thank`, tok, { mode: "mark" }); return [r, () => api("POST", `/tasks/${t}/thank/undo`, tok, { giftId: r.body.giftId, before: r.body.before, draftIds: r.body.draftIds })]; },
+    "the task's Done": async g => { const t = await task(g); return [await api("POST", `/tasks/${t}/complete`, tok, { done: true, thanks: "elsewhere" }), () => api("POST", `/tasks/${t}/complete`, tok, { done: false })]; },
+    "\"I sent it\"": async g => { await q(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,voice) VALUES ($1,$2,$3,$4,'Dear Una, thank you.','default')`, [`ty_${g}`, ORG, UNA, g]);
+      return [await api("POST", `/thank-yous/ty_${g}/sent`, tok, {}), () => api("POST", `/thank-yous/ty_${g}/unsent`, tok, {})]; },
+  };
+  for (const [what, press] of Object.entries(undos)) {
+    const g = await back2(), [r, undo] = await press(g), mid = (await state([g]))[g], un = await undo(), s = (await state([g]))[g];
+    ok(`§26 thanked by ${what}, then Undo: thanked, then waiting, the letter kept through both`, r.status === 200 && un.status === 200 && say(mid).startsWith("thanked 20") && kept(mid) && say(s) === "waiting" && kept(s), { r: r.status, un: un.status, mid: mid.row, s: s.row });
+    const p2 = await phone(g); ok(`§26 and a call after that Undo says phone, by whoever called (${what})`, !p2, p2);
+  }
 
   // ── §25 deleted, and brought back ─────────────────────────────────────────
   const C3 = await campaign("Fairweather Last"), lg = await api("POST", `/donors/${UNA}/gifts`, tok, { amount: 77, date: dayOffset(-6), type: "cash", payment_method: "check", campaignId: C3 }), L = (lg.body.gift || lg.body).id;
