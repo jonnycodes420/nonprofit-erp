@@ -143,7 +143,7 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   const joined = (funds && funds.joined) || [], ids = typeof m.merged_ids === "string" ? JSON.parse(m.merged_ids) : m.merged_ids;
   await SPLITS.holdGifts(client, orgId, { gifts: [...Object.values(split.gifts || {}).flat(), ...joined.map(j => j.gift)], lines: Object.values(split.gift_fund_lines || {}).flat() }, queryTx);
   const since = await SPLITS.joinedSince(client, orgId, m, { split, joined }, { queryTx });
-  const { left } = await SPLITS.splitAgain(client, orgId, { merged_ids: ids }, joined, since.rows, { queryTx, runTx });
+  const { left, stayed } = await SPLITS.splitAgain(client, orgId, { merged_ids: ids }, joined, since.rows, { queryTx, runTx });
   const own = await SPLITS.ownFundStays(client, orgId, split, m.keeper_id, since.rows, { queryTx });
   for (const r of REFS) {
     const s = split[r.table] || {};
@@ -157,7 +157,9 @@ async function undoInTx(client, orgId, { id }, who, { queryTx, runTx }) {
   await runTx(client, "UPDATE fin_funds SET aliases = ?::jsonb WHERE id = ? AND org_id = ?",
     [Array.isArray(keeper.aliases) && keeper.aliases.length ? JSON.stringify(keeper.aliases) : null, m.keeper_id, orgId]);
   await runTx(client, "UPDATE fin_funds SET retired_at = NULL, retired_by = NULL, retired_by_name = NULL WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids]);
-  await runTx(client, "UPDATE fund_merges SET undone_at = NOW(), undone_by = ?, undone_by_name = ? WHERE id = ? AND org_id = ?", [who.id, who.name, m.id, orgId]);
+  // `stayed`: what this Undo couldn't split again still holds money of both, so an older merge's Undo must leave it alone as well
+  await runTx(client, "UPDATE fund_merges SET undone_at = NOW(), undone_by = ?, undone_by_name = ?, funds = funds || ?::jsonb WHERE id = ? AND org_id = ?",
+    [who.id, who.name, JSON.stringify(stayed.length ? { stayed } : {}), m.id, orgId]);
   return { left, own: own.gifts + since.gifts };
 }
 

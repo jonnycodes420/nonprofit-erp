@@ -15,7 +15,7 @@
 //   joinParts(client, L, io)               before the merge's loop. Answers what it joined
 //   splitAgain(client, orgId, joined, io)  Undo: split as it was, where the gift still reads as the merge left it
 //   ownFundStays(client, orgId, split, …)  Undo: gifts whose own fund stays, because their parts were changed since
-//   joinedSince(client, orgId, m, …)       Undo: gifts a later merge, still standing, joined onto the same fund. They stay whole
+//   joinedSince(client, orgId, m, …)       Undo: gifts a later merge joined onto the same fund and nobody could split since. They stay whole
 //   throughMerges(query, run, orgId, back) gifts an Undo just put back, taken through every merge that still stands
 //   splitCount                             how many gifts are split between these funds
 "use strict";
@@ -99,9 +99,9 @@ async function setEach(client, runTx, table, orgId, rows, set = "fund_id = x.fun
 
 // `joined`: what the merge kept. A gift with another amount, fund or split than the merge left it with can't be cut the old
 // way without guessing, so it stays and is counted. Anything else about it may have changed.
-// `m`: the merge. `since`: the rows joinedSince keeps.
+// `m`: the merge. `since`: the rows joinedSince keeps. `stayed`: the ids of the gifts it didn't split.
 async function splitAgain(client, orgId, m, joined, since, { queryTx, runTx }) {
-  if (!joined || !joined.length) return { back: 0, left: 0 };
+  if (!joined || !joined.length) return { back: 0, left: 0, stayed: [] };
   const q = (s, p) => queryTx(client, s, p), ids = joined.map(j => j.gift).sort();
   const gifts = new Map((await q("SELECT id, fund_id, amount FROM gifts WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE", [orgId, ids])).map(g => [g.id, g]));
   if ((await beingChanged(q, ids)).size) throw busy();
@@ -130,7 +130,8 @@ async function splitAgain(client, orgId, m, joined, since, { queryTx, runTx }) {
     const books = await q(BOOKS, [orgId, theirs]);
     await setEach(client, runTx, LEDGER, orgId, books.map(b => ({ id: b.id, fund: before.has(b.id) ? before.get(b.id) : fundOf.get(b.gift_id) })));
   }
-  return { back: back.length, left };
+  const split = new Set(back.map(j => j.gift));
+  return { back: back.length, left, stayed: joined.map(j => j.gift).filter(id => !split.has(id)) };
 }
 
 // A gift split with a fund the merge didn't touch, and split another way since: none of its parts is on the fund it would go
@@ -150,17 +151,23 @@ async function ownFundStays(client, orgId, split, keeperId, since, { queryTx }) 
 
 // Merge Choir into Garden, then Boat into Garden: a gift split between Choir and Boat is now one part, with the money of both.
 // The first merge's list still names that part, so its Undo would take Boat's money to Choir as well. While the second merge
-// stands, such a gift stays whole, with its lines and its books lines, and the second one's Undo gives Boat its part back.
+// stands, such a gift stays whole, with its lines and its books lines, and the second one's Undo gives Boat its part back. If that
+// Undo had to leave the gift too (funds.stayed, written by fundMerge.js undoInTx), its part still holds the money of both.
 // `doc`: this merge's own { split, joined }. Answers the row ids that stay, and how many gifts splitAgain won't count itself.
 async function joinedSince(client, orgId, m, { split = {}, joined = [] }, { queryTx }) {
-  const later = await queryTx(client, `SELECT funds->'joined' AS joined FROM fund_merges WHERE org_id = ? AND undone_at IS NULL AND id <> ? AND created_at >= (SELECT created_at FROM fund_merges WHERE id = ?)
-     AND (keeper_id = ? OR merged_ids @> to_jsonb(?::text))`, [orgId, m.id, m.id, m.keeper_id, m.keeper_id]);
+  const later = await queryTx(client, `SELECT funds->'joined' AS joined, funds->'stayed' AS stayed, undone_at FROM fund_merges WHERE org_id = ? AND (undone_at IS NULL OR funds->'stayed' IS NOT NULL) AND id <> ?
+     AND created_at >= (SELECT created_at FROM fund_merges WHERE id = ?) AND (keeper_id = ? OR merged_ids @> to_jsonb(?::text))`, [orgId, m.id, m.id, m.keeper_id, m.keeper_id]);
   const listed = new Set(["gifts", "gift_fund_lines", LEDGER].flatMap(t => Object.values(split[t] || {}).flat())), mine = new Set(joined.map(j => j.gift));
-  const both = later.flatMap(l => l.joined || []).filter(j => mine.has(j.gift) || listed.has(j.gift) || j.was.some(r => listed.has(r.id)) || j.books.some(b => listed.has(b.id)));
+  const both = later.flatMap(l => { const still = l.undone_at && new Set(l.stayed); return (l.joined || []).filter(j => !still || still.has(j.gift)); })
+    .filter(j => mine.has(j.gift) || listed.has(j.gift) || j.was.some(r => listed.has(r.id)) || j.books.some(b => listed.has(b.id)));
   const ids = [...new Set(both.map(j => j.gift))];
   if (!ids.length) return { rows: new Set(), gifts: 0 };
-  const own = await queryTx(client, `SELECT id FROM gift_fund_lines WHERE org_id = ? AND gift_id = ANY(?::text[]) UNION ALL SELECT id FROM ${LEDGER} WHERE org_id = ? AND gift_id = ANY(?::text[])`, [orgId, ids, orgId, ids]);
-  return { rows: new Set([...ids, ...both.flatMap(j => j.books.map(b => b.id)), ...own.map(r => r.id)]), gifts: ids.filter(id => !mine.has(id)).length };
+  const books = new Map(both.flatMap(j => j.books.map(b => [b.id, j.gift])));
+  const own = await queryTx(client, `SELECT id, id AS gift FROM gifts WHERE org_id = ? AND id = ANY(?::text[]) UNION ALL SELECT id, gift_id FROM gift_fund_lines WHERE org_id = ? AND gift_id = ANY(?::text[])
+     UNION ALL SELECT id, gift_id FROM ${LEDGER} WHERE org_id = ? AND (gift_id = ANY(?::text[]) OR id = ANY(?::text[]))`, [orgId, ids, orgId, ids, orgId, ids, [...books.keys()]]);
+  // a gift that was deleted since has nothing left to stay
+  const there = new Set(own.map(r => r.gift || books.get(r.id)));
+  return { rows: new Set(own.map(r => r.id)), gifts: ids.filter(id => there.has(id) && !mine.has(id)).length };
 }
 
 // A gift put back after a merge (Undo of "Not a gift", server/insights/reviewDecide.js) stands as it was that day. It goes
