@@ -1477,6 +1477,7 @@
     "imports": [
       "import_field_mappings",
       "import_file_rows",
+      "import_finish",
       "import_gift_ids",
       "import_in_flight",
       "import_merges",
