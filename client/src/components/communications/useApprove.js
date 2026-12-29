@@ -9,7 +9,7 @@ import { askApprove } from "./whoGetsIt";
 
 // `here`, `still`, `save` and `elsewhere` are the editor's own (useCampaignSave.js). `onDone` closes it. `onStale` reads the
 // list again when somebody changed the email, or who gets it, first.
-export function useApprove({ editingId, here, still, save, elsewhere, form, payloadOf, donorOnlyCopy, asksForGift, onDone, onStale }) {
+export function useApprove({ readWho, editingId, here, still, save, elsewhere, form, payloadOf, donorOnlyCopy, asksForGift, onDone, onStale }) {
   // FIX-134: the box says who gets it and when (FIX-181's mark of them comes back with the yes), and the yes names the version she read.
   const approveYes = async (id, version, mark) => {
     const r = await apiFetch(`/campaigns/${id}/approve`, { method: "POST", body: JSON.stringify({ mark, version }) });
@@ -17,7 +17,7 @@ export function useApprove({ editingId, here, still, save, elsewhere, form, payl
   };
   const approveCampaign = async c => {
     try {
-      const yes = await askApprove({ id: c.id, at: c.scheduled_at, passed: !!c.scheduled_at && new Date(c.scheduled_at) <= new Date() });
+      const yes = await askApprove({ readWho: () => readWho(c.id), at: c.scheduled_at, passed: !!c.scheduled_at && new Date(c.scheduled_at) <= new Date() });
       if (yes) await approveYes(c.id, c.version, yes.mark);
     } catch (e) {
       alert(isElsewhere(e) ? notApproved(e) : errorMessage(e));
@@ -32,7 +32,7 @@ export function useApprove({ editingId, here, still, save, elsewhere, form, payl
     const mine = here(), id = editingId, time = timeOf(form), { passed } = approveTime(form);
     let payload = null, saved = false; approving.current = true;
     try {
-      const yes = await askApprove({ id, at: form.scheduledAt, passed, zone: boxZone(form), changed: edited ? { segment: form.seg, donorOnlyCopy, asksForGift } : null });
+      const yes = await askApprove({ readWho: () => readWho(id), at: form.scheduledAt, passed, zone: boxZone(form), changed: edited ? { segment: form.seg, donorOnlyCopy, asksForGift } : null });
       if (!yes || !still(mine)) return;
       payload = payloadOf(email, "awaiting_approval", time);
       if (edited) { if (!(await save(payload, time))) return; saved = true; }

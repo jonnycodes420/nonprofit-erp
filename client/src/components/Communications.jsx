@@ -1420,8 +1420,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     } catch (e) { if (still(mine)) setApprovalNote(errorMessage(e)); else alert(errorMessage(e)); }
     return saved;
   };
+  const readWho = id => apiFetch(`/campaigns/${id}/who`);   // who the saved email goes to now, asked at the press
   // FIX-134: Approve, in the list and in the editor.
-  const { approveCampaign, approveHere } = useApprove({ editingId, here, still, save: saveCampaign, elsewhere, form, payloadOf, donorOnlyCopy, asksForGift,
+  const { approveCampaign, approveHere } = useApprove({ readWho, editingId, here, still, save: saveCampaign, elsewhere, form, payloadOf, donorOnlyCopy, asksForGift,
     onDone: () => setView("list"), onStale: () => { setExpandedId(null); sendingRead.reload(); loadCampaigns(); } });
 
   const saveDraft = async (email) => {
@@ -1463,7 +1464,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     }
     setSendResult(null);
     try {
-      const r = await askAndSend(id, () => apiFetch(`/campaigns/${id}/who`), setSending, version);   // FIX-154: the box says who and how many, and the send holds to it
+      const r = await askAndSend(id, () => readWho(id), setSending, version);   // FIX-154: the box says who and how many, and the send holds to it
       if (!r) return true;
       track("campaign_sent", { via: "communications", recipients: Number(r.sent ?? r.queued ?? r.recipients) || 0 });
       setSendResult(r); if (!directId && still(mine)) setView("list");

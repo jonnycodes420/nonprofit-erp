@@ -79,10 +79,10 @@ export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at, zon
 // ── FIX-134 · APPROVE ───────────────────────────────────────────────────────
 // The one box both Approve buttons ask, and the mark of who it showed, for the yes to give back (campaignPeople.js). Answers
 // { mark }, or null when she said no or nobody can be read. An email with no time goes nowhere from a yes, so it isn't asked.
-// `changed`: what is on her screen when she has changed it; the saved email is asked about otherwise.
-export async function askApprove({ id, at, passed, zone, changed }) {
+// `changed`: what is on her screen when she has changed it; `readWho` asks about the saved email otherwise, as for a send.
+export async function askApprove({ readWho, at, passed, zone, changed }) {
   let now;
-  try { now = changed ? await countNow({ ...changed, mark: true }) : await apiFetch(`/campaigns/${id}/who`); if (!Number.isInteger(now.count) || !now.mark) throw new Error("who_unreadable"); }
+  try { now = changed ? await countNow({ ...changed, mark: true }) : await readWho(); if (!Number.isInteger(now.count) || !now.mark) throw new Error("who_unreadable"); }
   catch { window.alert(CANT_READ_APPROVE); return null; }
   return !at || (await askConfirm(question({ ...now, at, zone, passed, approve: true }))) === true ? { mark: now.mark } : null;
 }
