@@ -521,10 +521,16 @@ const PROD_READONLY = [
   "fix162-orphan-accounts-readonly",
   // FIX-199: asks Stripe about each plan Steward calls canceled and counts the ones it could still charge; plan ids only, READ ONLY session, Stripe only read, no --apply.
   "fix199-stopped-plans-readonly",
+  // FIX-226: lists, by org, who has no whole chart of accounts or no general fund; ids, kinds and counts, one READ ONLY transaction, no --apply.
+  "fix226-charts-readonly",
   // FIX-235: asks Stripe about each paused or running plan, and lists the paused ones it still tries, the ones only it calls paused, and card changes that may have charged one; plan ids only, READ ONLY session, Stripe only read, no --apply.
   "fix235-paused-plans-readonly",
+  // FIX-236: people whose Lifetime showed too high, and past merges to look at; organization ids and counts, in one READ ONLY transaction.
+  "fix236-old-totals-readonly",
   // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix113-missed-payments-readonly",
+  // FIX-205: counts, by org, refunds that may be written down twice; counts and (with --ids) gift ids, one READ ONLY transaction, no --apply.
+  "fix205-doubled-refunds-readonly",
   // FIX-204: reads every connected giving source's payments again and counts gifts saved a day out; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix204-evening-gifts-readonly",
   // FIX-222: lists, by org, saves that moved a campaign email's time by the hours between two time zones; ids, times and a status, one READ ONLY transaction, no --apply.
@@ -537,6 +543,8 @@ const PROD_READONLY = [
   "fix165-lost-page-funds-readonly",
   // FIX-144: lists, by org, the record ids of people an import marked deceased from a note about somebody else or one row for two people; no names, READ ONLY session, no --apply.
   "fix144-marked-by-mistake-readonly",
+  // FIX-238: lists, by org, who has a letter of its own and none marked as the usual one, with how many letter downloads since; ids and counts, READ ONLY transaction, no --apply.
+  "fix238-standard-letters-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.

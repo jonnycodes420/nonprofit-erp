@@ -2061,7 +2061,7 @@
    "link": "/help/export-or-erase-a-donor",
    "route": null,
    "screen": null,
-   "text": "1. Open the person's record. You need to be an admin.\n2. Click \"More ▾\", then \"Erase this person\".\n3. Read what will happen.\n4. Under \"Who asked for this?\", pick who asked and how: the person by email, phone, letter or in person, a family member, or someone acting for them.\n5. Type ERASE in capitals in the box.\n6. Click \"Erase for good\", or \"Cancel\"."
+   "text": "1. Open the person's record. You need to be an admin.\n2. Click \"More ▾\", then \"Erase this person\".\n3. Read what will happen.\n4. If their card can still be charged for a recurring plan, the box says so. Erasing doesn't stop a plan. Cancel the plan first, or tick \"Erase anyway and leave the plan running\".\n5. Under \"Who asked for this?\", pick who asked and how: the person by email, phone, letter or in person, a family member, or someone acting for them.\n6. Type ERASE in capitals in the box.\n7. Click \"Erase for good\", or \"Cancel\"."
   },
   {
    "id": "help:export-or-erase-a-donor:4",
@@ -3419,7 +3419,7 @@
    "link": "/help/trash",
    "route": "/app/settings?section=trash",
    "screen": "settings:trash",
-   "text": "A person stays in Trash for 30 days, then Steward deletes them for good. Each row shows the day that happens.\nThere is one exception. Somebody whose card can still be charged for a recurring plan, running or paused, stays in Trash until you restore them or cancel the plan on Recurring. Their row shows no day."
+   "text": "A person stays in Trash for 30 days, then Steward deletes them for good. Each row shows the day that happens.\nThere is one exception. Somebody whose card can still be charged for a recurring plan, running or paused, stays in Trash until you restore them or cancel the plan. Their row says what the plan is, and shows no day. Click \"Cancel the plan\" on the row to cancel it. Steward says first whether it will email them. If they have several plans, each click cancels one."
   },
   {
    "id": "helpdoc:trash:3",

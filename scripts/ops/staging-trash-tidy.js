@@ -99,7 +99,7 @@ async function main() {
   process.env.DISABLE_BACKGROUND_TICKS = "1";
   const db = require("../../db");
   const records = require("../../server/donors/records");
-  const noop = () => {};
+  const noop = () => noop;   // FIX-161: some of what the routes are built with (wrap, a middleware maker) must hand a function back, or the mount throws
   const ctx = new Proxy({ ...db }, { get: (t, k) => (k in t ? t[k] : (typeof k === "string" && /^[a-z]/.test(k) ? noop : undefined)) });
   records.mount(ctx);
   let purged = 0;

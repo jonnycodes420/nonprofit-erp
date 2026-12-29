@@ -93,11 +93,26 @@ function dynamicParts(file) {
   }
   return out;
 }
+// A suite whose browser leg lives in a file it requires (money1-amounts > lib/money1Boxes.js) needs a client too. Followed
+// through every test file it requires by a plain path, comments left out: a helper that only mentions one costs nothing.
+const PLAIN_REQ = /require\(\s*["'](\.{1,2}\/[^"']+)["']\s*\)/g;
+function requiredNeeds(file, dir, seen = new Set([file])) {
+  let src; try { src = fs.readFileSync(file, "utf8").replace(/^\s*\/\/.*$/gm, ""); } catch { return false; }
+  if (seen.size > 1 && NEEDS_DIST.test(src)) return true;
+  for (const m of src.matchAll(PLAIN_REQ)) {
+    const to = path.resolve(path.dirname(file), /\.\w+$/.test(m[1]) ? m[1] : m[1] + ".js");
+    if (!to.endsWith(".js") || !to.startsWith(dir + path.sep) || to === __filename || seen.has(to)) continue;   // this file only names them
+    seen.add(to);
+    if (requiredNeeds(to, dir, seen)) return true;
+  }
+  return false;
+}
 function needsDist(entry, dir = TESTS) {
   const name = wholeOf(entry);
   const needs = f => { try { return NEEDS_DIST.test(fs.readFileSync(f, "utf8")); } catch { return false; } };
   if (needs(path.join(dir, `${name}.test.js`))) return true;
   if (dynamicParts(path.join(dir, `${name}.test.js`)).some(needs)) return true;
+  if (requiredNeeds(path.join(dir, `${name}.test.js`), dir)) return true;
   // FIX-62: a suite that runs a folder of files (fleet, tests/fleet/) walks a browser when one of them does. Read only
   // by its own file, fleet was given no client: red on a shard where no other suite had asked for one.
   try { return fs.readdirSync(path.join(dir, name)).some(f => f.endsWith(".test.js") && needs(path.join(dir, name, f))); }

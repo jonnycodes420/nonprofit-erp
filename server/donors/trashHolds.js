@@ -12,6 +12,7 @@
 // purgePeople (records.js) decides by this under its own lock; the count before it, its sentences and the Trash list read
 // the same answer. The plans' rows are giving's: server/give/trashPlans.js registers them here.
 "use strict";
+const TL = require("./timelineLine");
 const { IN_TRASH } = require("../../shared/numbers/trash");
 
 let PLANS = null;
@@ -39,6 +40,29 @@ async function whoStays(q, orgId, ids = null) {
   return out;
 }
 
+// The same question about one person wherever their record is: erasing asks it of somebody on file. Null when no card can be charged,
+// else { plans }, empty when the plan is known only from their own record.
+async function planLeft(q, orgId, id) {
+  const [d] = await q("SELECT stripe_subscription_id AS s, stripe_subscription_status AS st FROM donors WHERE org_id = ? AND id = ? AND is_sample IS NOT TRUE", [orgId, id]);
+  if (!d) return null;
+  const running = await plans().canCharge(q, orgId, [id]);
+  if (running.length) return { plans: running };
+  const own = d.s && !["canceled", "cancelled"].includes(d.st || "active") && !(await plans().known(q, orgId, [d.s])).size;
+  return own ? { plans: [] } : null;
+}
+
+const per = p => `${TL.lineMoney(p.amount)} ${TL.intervalWords(p.interval || "month")}`;
+// What is known of the plans, for a sentence that starts "Has" or "They have".
+const said = list => list.length > 1 ? `${list.length} recurring plans, and the card can still be charged.`
+  : !list.length || list[0].amount == null ? "a recurring plan, and the card can still be charged."
+    : list[0].status === "paused" ? `a plan of ${per(list[0])}, paused for now. It can start charging again.` : `a plan of ${per(list[0])}, and the card can still be charged.`;
+// Under the name in the Trash, and in the box that erases somebody.
+const rowSentence = s => `Has ${said(s.plans)} They stay here until you restore them or cancel the plan${s.plans.length > 1 ? "s" : ""}.`;
+const eraseSentence = s => {
+  const many = s.plans.length > 1;
+  return `They have ${said(s.plans)} Erasing doesn't stop ${many ? "them" : "it"}, and the next charge would bring their name and email back into Steward. Cancel the plan${many ? "s" : ""} first.`;
+};
+
 // "Rowena Tidewell stays in the Trash: they have a plan that can still charge their card. Restore them, or cancel the plan."
 function staySentence(stay) {
   if (!stay.size) return "";
@@ -46,4 +70,5 @@ function staySentence(stay) {
   return `${one ? `${String(one.name || "").trim() || "1 person"} stays` : `${stay.size.toLocaleString("en-US")} people stay`} in the Trash: they have ${several ? "plans" : "a plan"} that can still charge their ${one ? "card" : "cards"}. Restore them, or cancel the ${several ? "plans" : "plan"}.`;
 }
 
-module.exports = { onPlans, whoStays, staySentence };
+const shown = p => plans().shown(p);
+module.exports = { onPlans, shown, whoStays, planLeft, staySentence, rowSentence, eraseSentence };

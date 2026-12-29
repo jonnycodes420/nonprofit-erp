@@ -1,5 +1,5 @@
 // fundraising/AcknowledgmentsView.jsx · Money → Thank-yous. FIX-71: moved out of Fundraising.jsx as it was.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch, apiWriteFile } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { errorMessage } from "../../lib/domainError";
@@ -11,6 +11,7 @@ import { RecordLink } from "../RecordLink";
 import { ThankYouDrafts } from "../ThankYouDrafts";
 import { useAckBacklog } from "./ackBacklog";
 import { ThankClock } from "./ThankClock";
+import { useLetterChoice, LetterBox, LetterChoiceLine, LETTER_GONE } from "../inputs/letterChoice";
 
 // The gifts nobody has thanked, older than the org's own N days. Pick them,
 // print one letter per donor (window-envelope address block), print labels,
@@ -18,9 +19,8 @@ import { ThankClock } from "./ThankClock";
 // because a printed letter still in the tray has not been sent.
 export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const { data, setData, sel, setSel } = useAckBacklog();   // HONEST-6 item 2: re-read on I sent it and Undo (fundraising/ackBacklog.js)
-  const [tpls, setTpls] = useState([]);
-  const [tplId, setTplId] = useState("");
   const [preview, setPreview] = useState(null);
+  const letters = useLetterChoice();   // FIX-238: the box, Preview and the PDF read one choice
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   // FIX-71: after a change made elsewhere the list re-reads and keeps who she had ticked or unticked
@@ -31,25 +31,33 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const load = () => {
     apiFetch("/acknowledgments/backlog").then(r => { setData(r); setSel(new Set((r.gifts || []).filter(g => g.hasAddress && !g.deceased && !g.doNotContact).map(g => g.id))); })
       .catch(e => setMsg(errorMessage(e, "Could not load the gifts waiting for a thank-you.")));
-    apiFetch("/acknowledgments/templates").then(r => setTpls(r.templates || [])).catch(() => setTpls([]));
+    letters.reload();
   };
   useEffect(() => { load(); }, []);
   useLive("fundraising.acknowledgments", ["gift", "person", "draft"], reread);
   const ids = [...sel];
-  const body = () => JSON.stringify({ giftIds: ids, templateId: tplId || null });
-  const download = async (path, name) => {
+  // FIX-238: a preview belongs to the letter and the gifts it was asked for. Change either and it goes, and an answer
+  // that lands after the change is dropped.
+  const askedFor = [letters.id, ...ids].join(" "), now = useRef(askedFor);
+  now.current = askedFor;
+  useEffect(() => { setPreview(null); }, [askedFor]);
+  const body = () => JSON.stringify({ giftIds: ids, templateId: letters.id });
+  const download = async (path, name, labels) => {
     setBusy(true); setMsg("");
-    await downloadFile(null, name, { request: () => apiWriteFile(path, { body: body() }),   // FRESH-5: through api.js, so the write announces
+    await downloadFile(null, name, { request: () => apiWriteFile(path, { body: body() })   // FRESH-5: through api.js, so the write announces
+      .catch(e => { throw letters.gone(e) ? { sentence: LETTER_GONE } : e; }),
       words: (n, r) => {
         const skipped = Number(r.headers.get("X-Letters-Skipped") || 0);
-        return `Downloaded ${n}, ready to print.${skipped ? ` ${skipped} could not be printed. Check the list below for why.` : ""}`;
+        return `Downloaded ${n}, ready to print${labels ? "" : `, written with ${letters.name}`}.${skipped ? ` ${skipped} could not be printed. Check the list below for why.` : ""}`;
       }, say: r => setMsg(r.sentence) });
     setBusy(false);
   };
   const doPreview = async () => {
     setBusy(true); setMsg("");
-    try { setPreview(await apiFetch("/acknowledgments/letters/preview", { method: "POST", body: body() })); }
-    catch (e) { setMsg(errorMessage(e, "Could not preview the letters.")); }
+    try {
+      const p = await apiFetch("/acknowledgments/letters/preview", { method: "POST", body: body() });
+      if (now.current === askedFor) setPreview(p);
+    } catch (e) { if (now.current === askedFor) setMsg(letters.gone(e) ? LETTER_GONE : errorMessage(e, "Could not preview the letters.")); }
     setBusy(false);
   };
   const mark = async () => {
@@ -62,10 +70,10 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   };
   const gifts = data?.gifts || [];
   const toggle = id => setSel(s => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const btn = (label, onClick, primary, testId) => (
-    <button onClick={onClick} disabled={busy || !ids.length || (isReadOnly && primary)} title={isReadOnly && primary ? roTip : undefined} data-testid={testId}
+  const btn = (label, onClick, primary, testId, off) => (
+    <button onClick={onClick} disabled={busy || off || !ids.length || (isReadOnly && primary)} title={isReadOnly && primary ? roTip : undefined} data-testid={testId}
       style={{ background: primary ? T.gold : T.white, border: primary ? "none" : "1px solid " + T.bg3, borderRadius: 10, padding: "9px 16px",
-        color: primary ? T.onBrass : T.ink, fontSize: 13, fontWeight: 700, cursor: busy || !ids.length ? "not-allowed" : "pointer", opacity: busy || !ids.length ? 0.55 : 1 }}>{label}</button>
+        color: primary ? T.onBrass : T.ink, fontSize: 13, fontWeight: 700, cursor: busy || off || !ids.length ? "not-allowed" : "pointer", opacity: busy || off || !ids.length ? 0.55 : 1 }}>{label}</button>
   );
   if (!data) return <div style={{ padding: 32, color: T.ink3, fontSize: 13 }}>{msg || "Loading…"}</div>;
   return (
@@ -87,16 +95,14 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
         <div style={{ fontSize: 13, color: T.ink }}>Every gift older than {data.days === 1 ? "a day" : `${data.days} days`} {data.beforeSentence ? "since you started with Steward " : ""}has been thanked.{data.beforeSentence ? ` ${data.beforeSentence} See the list above, under From before you used Steward.` : ""}</div>
       ) : (<>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <select value={tplId} onChange={e => setTplId(e.target.value)} data-testid="ack-template"
-            style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink }}>
-            {tpls.map(t => <option key={t.id || "builtin"} value={t.id || ""}>{t.name}</option>)}
-          </select>
-          {btn("Preview", doPreview, false, "ack-preview")}
-          {btn("Print letters", () => download("/acknowledgments/letters/pdf", "thank-you-letters.pdf"), false, "ack-print")}
-          {btn("Mailing labels", () => download("/acknowledgments/labels/pdf", "mailing-labels.pdf"), false, "ack-labels")}
+          <LetterBox letters={letters} testId="ack-template" onPick={() => setMsg(m => m === LETTER_GONE ? "" : m)} style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 10px", fontSize: 13, color: T.ink }} />
+          {btn("Preview", doPreview, false, "ack-preview", !letters.id)}
+          {btn("Print letters", () => download("/acknowledgments/letters/pdf", "thank-you-letters.pdf"), false, "ack-print", !letters.id)}
+          {btn("Mailing labels", () => download("/acknowledgments/labels/pdf", "mailing-labels.pdf", true), false, "ack-labels")}
           {btn("Mark as sent", mark, true, "ack-mark")}
           <span style={{ fontSize: 12, color: T.ink3 }}>{ids.length} of {gifts.length} chosen</span>
         </div>
+        <LetterChoiceLine letters={letters} />
         {msg && <div role="status" style={{ fontSize: 13, color: T.ink }}>{msg}</div>}
         <div style={{ background: T.white, border: "1px solid " + T.bg3, borderRadius: 12, overflow: "hidden" }}>
           {gifts.map(g => (
@@ -117,6 +123,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
       </>)}
       {preview && (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }} data-testid="ack-preview-list">
+          {preview.letters?.length > 0 && <div style={{ fontSize: 13, fontWeight: 700, color: T.ink }} data-testid="ack-written-with">Written with {preview.template.name}</div>}
           {preview.skipped?.length > 0 && (
             <div style={{ fontSize: 13, color: T.ink }}>
               Not printed: {preview.skipped.map(s => `${s.name} (${s.why})`).join("; ")}.

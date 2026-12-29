@@ -230,10 +230,13 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const lane = async () => {
       for (let e = queue.shift(); e; e = queue.shift()) {
         try {
-          const opts = { by, includeHours: R.include_hours, keepSame: true, swap: true, shared, inRun: true, leaveRight: again === true };
+          // FIX-192: a new statement's line is saved with it (statementIssue.js); one left as it was gets its line here.
+          const line = (receiptId, change) => run("INSERT INTO statement_run_items (run_id, org_id, entry_key, receipt_id, change) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING", [runId, orgId, e.key, receiptId, change]);
+          const opts = { by, includeHours: R.include_hours, keepSame: true, swap: true, shared, inRun: true, leaveRight: again === true, runLine: line,
+            inRunAlready: async () => (await query("SELECT 1 FROM statement_run_items WHERE run_id = ? AND entry_key = ?", [runId, e.key])).length > 0 };
           const out = e.household ? await issuer.issueHousehold(org, e.household.id, year, opts) : await issuer.issuePerson(org, e.people[0].id, year, opts);
-          if (out.receipt) await run("INSERT INTO statement_run_items (run_id, org_id, entry_key, receipt_id, change) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING", [runId, orgId, e.key, out.receipt.id, out.change]);
-          else failed.push({ key: e.key, donorId: e.people[0].id, why: out.sentence || "Their gifts changed while the run was going." });
+          if (out.receipt) { if (!out.created) await line(out.receipt.id, out.change); }
+          else if (out.skipped !== "in_run") failed.push({ key: e.key, donorId: e.people[0].id, why: out.sentence || "Their gifts changed while the run was going." });
         } catch (err) {
           console.error(`[year-end] ${runId} ${e.key}:`, err.message);
           failed.push({ key: e.key, donorId: e.people[0].id, why: "Their statement could not be drawn. Run it again, and tell Steward support if it stays." });

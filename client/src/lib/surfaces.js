@@ -45,6 +45,7 @@ export const SURFACES = [
   { name: "finance.deposits-open", file: "components/finance/DepositParts.jsx", read: "Record a deposit: the gifts not yet on one", shows: ["gifts", "deposit_marks", "imports"] },
   { name: "finance.deposits", file: "components/finance/DepositParts.jsx", read: "Deposits, in Finance and Fundraising: each deposit and its gifts", shows: ["imports", "gifts", "deposit_marks"] },
   { name: "fundraising.acknowledgments", file: "components/fundraising/AcknowledgmentsView.jsx", read: "Acknowledgments: the gifts waiting for a thank-you", shows: ["gifts", "donors"] },
+  { name: "letters.choice", file: "components/inputs/letterChoice.jsx", read: "The letter box on Acknowledgments and on Communications, Letters: which letters there are and which is the usual one", shows: ["ack_letter_templates"] },
   { name: "fundraising.thank-clock", file: "components/fundraising/ThankClock.jsx", read: "The last 30 days' gifts, thanked or waiting, and the time to a thank-you", shows: ["gifts", "thank_you_drafts"] },
   { name: "campaign.how-did-it-do", file: "components/HowDidItDo.jsx", read: "How a campaign did, beside another", shows: ["gifts", "campaigns"] },
   { name: "insights.worked", file: "components/Insights.jsx", read: "Insights: what worked", shows: ["gifts", "insight_outcomes"] },
@@ -213,6 +214,7 @@ export const SURFACES = [
   { name: "settings.board-pack", file: "components/settings/BoardPackRecipientsCard.jsx", read: "Settings: who the board pack goes to", shows: ["orgs"] },
   { name: "reports.board-pack", file: "components/SavedDashboards.jsx", read: "Reports → Board pack: its schedule and who it goes to", shows: ["orgs", "saved_dashboards"] },
   { name: "trash.list", file: "components/settings/TrashList.jsx", read: "Settings → Trash: the rows", shows: ["donors", "deleted_records"] },
+  { name: "profile.erase-plan", file: "components/profile/ProfileDialogs.jsx", read: "Erase, on a profile: the plan that can still charge their card", shows: ["donors", "gifts"] },   // FIX-161
   { name: "trash.count", file: "components/settings/TrashLink.jsx", read: "Settings: Trash (n)", shows: ["donors"] },
   // SALES-5: /ops → Sales. Each reads the customer's one price (server/admin/sales/customerPrice.js).
   { name: "sales.pipeline", file: "pages/ops/sales/PipelineView.jsx", read: "Pipeline board: column counts and monthly totals, each card's price", shows: ["sales_deals", "sales_quotes", "orgs"] },
