@@ -58,6 +58,8 @@ function runSuite(name, fixture, env = {}) {
     "…the red first run's log is kept as <name>.try1.log");
   ok(f.first === "0 passed, 1 failed" && /1 passed, 0 failed/.test(fs.readFileSync(f.log, "utf8")), "…its first run's last line is kept, and the log is the green run's");
 
+  ok(/^ {4}first run: FAIL\s+\S/m.test(f.out) && !/first run: PASS/.test(f.out), "…and the job's own log says which check failed the first time, and only that");
+
   // …and flaky.json / the PR comment name it, from the shard's own result line
   const shards = path.join(TMP, "shards"); fs.mkdirSync(shards);
   fs.writeFileSync(path.join(shards, "shard-1.json"), JSON.stringify({ shard: 1, suites: [
