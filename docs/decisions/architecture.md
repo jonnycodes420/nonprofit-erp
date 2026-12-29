@@ -132,6 +132,9 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **FIX-166: a check of an organization's journeys takes its turn, and its lock in the turn.** `journeyTurn(orgId, fn)` in
   `server/outreach/journeyTurn.js` does both; never one inside another. The lock is tried, never waited for there: a check
   that can't have it gives its place back and takes a turn again. The number is worked out from the pool.
+- **FIX-234: a time limit set for one piece of work is put back by the function that set it**, however the work ends: `RESET lock_timeout`
+  in a `finally`, and `requestLimits.putLimitBack(client)` for `statement_timeout`, never `RESET statement_timeout` (that means no limit,
+  while the request's own is believed to be there). `tests/gift-summary.test.js` §limits scans for it.
 - **FIX-166: long work a request waits for, but could finish without, runs outside it** (`requestLimits.outside`), or the
   request's three-second limit stops it half way. Say what it writes first (`alsoWrites`), so her screens still re-read.
 - **FIX-233 (2026-12-29): a row everybody shares isn't written inside a long transaction.** A job with one waiting row for the whole

@@ -197,7 +197,7 @@ const person = (id, name, f = {}) => q(
     await person("va", "Wren Halloway", { types: ["volunteer"] });
     await person("vb", "Sol Merriden", { types: ["volunteer"] });
     await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role,via,created_by,created_by_name) VALUES ($1,$2,$3,$4,2,'Boat crew','staff',${SYS})`,
-      [P("sh1"), ORG, P("va"), civilPlusDays(-6)]).catch(e => ok("§7 a shift on file", false, e.message));
+      [P("sh1"), ORG, P("va"), civilPlusDays(0)]).catch(e => ok("§7 a shift on file", false, e.message));
     const lg = await api("POST", "/auth/login", null, { email: EMAIL, password: PASSWORD });
     const { chromium } = require(PW);
     const browser = await chromium.launch();
@@ -218,7 +218,7 @@ const person = (id, name, f = {}) => q(
     await page.locator('[data-testid="vol-shift-row"]').first().waitFor({ timeout: 15000 }).catch(() => {});
     const header = async () => (await hub.innerText().catch(() => "")).match(/[\d.,]+ hours? given so far/) || [""];
     const h0 = (await header())[0];
-    await atlasDid(() => api("POST", `/donors/${P("vb")}/volunteer-hours`, tok, { date: civilPlusDays(-1), hours: "5", role: "Dock" }));
+    await atlasDid(() => api("POST", `/donors/${P("vb")}/volunteer-hours`, tok, { date: civilPlusDays(0), hours: "5", role: "Dock" }));
     await page.waitForFunction(() => /Sol Merriden/.test((document.querySelector('[data-testid="vol-shift-row"]') || {}).textContent || ""), null, { timeout: 15000 }).catch(() => {});
     const top1 = (await page.locator('[data-testid="vol-shift-row"]').first().textContent().catch(() => "")) || "";
     ok("§7 Recent shifts shows the hours Atlas logged, with no reload", /Sol Merriden/.test(top1) && /5 h/.test(top1), top1);

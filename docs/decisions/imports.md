@@ -249,7 +249,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   then the open total over N years. Never one bare number for a multi-year pledge.
 - **Empty trash is the only way out of "deleted" (FIX-55).** `GET /donors/purge-trash/preview` counts first;
   `POST /donors/purge-trash` needs `confirm: "empty"`, skips records merged into another, and its audit row says how
-  many, never who.
+  many, never who. The 30-day clear-out is the same purge, and both leave whoever's card can still be charged (FIX-161).
 - **A spreadsheet import is a job, written in one transaction (FIX-52).** `POST /sheet-import/commit` writes a
   `sheet_import_jobs` row and the write runs behind it inside `db.withAmbientTransaction` (every `query`/`run`,
   `recordGift` included, goes to one client), batched by table. A failure rolls back the whole file and the job says
@@ -809,3 +809,6 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   the difference is written. The gift is refunded in full on the total, and a refund waits when its gift waits.
 - **Fees are said, never kept.** Imports have no place for them, and the gift is the whole amount.
 - **A bank statement is refused in one sentence** (`BANK_STATEMENT`), whatever its columns are called by the person.
+- **A time that names its zone, or stands under a UTC header, is the organization's day** (FIX-210, `shared/sheetRead/moments.js`). A cell with only a
+  day keeps it. A row carries the day as written (`fileDay`), and matching by ID reads both. Without an ID, the import a saved gift
+  came from says which day it saved (`summary_json.giftDays`, `server/imports/savedDays.js`). Never match on either day: two evenings in a row mix up.

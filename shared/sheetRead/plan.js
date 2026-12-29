@@ -19,7 +19,7 @@ import { saysSoftCredit } from "../importRowKind.js";
 import { namedOnRow, keepDeath } from "./deaths.js";   // FIX-144
 import { emailsOfFile, sameEmailQuestion } from "./oneEmail.js";   // FIX-152
 import { hasReadableColumn, NOT_PEOPLE_OR_GIFTS, EMAIL_CELL_RE, personFlagQuestions } from "../importUnreadable.js";
-import { SOFT_CREDIT_STATUS, softCreditRow, creditsOnlyItself, moneyBack, takeGiftExtras, settleGiftExtras } from "../giftExtras.js";
+import { SOFT_CREDIT_STATUS, softCreditRow, creditsOnlyItself, moneyBack, takeGiftExtras, settleGiftExtras, writtenDay } from "../giftExtras.js";
 // FIX-76 item 4: the file says a row is a soft credit in its headers: a "Credit Type" of Soft, or the amount column is the
 // soft credit's own ("Soft Credit Amount"). Read before any money is counted, so such a row is never a gift.
 const SOFT_TYPE_HDR_RE = /^(credit type|credit|credit kind|hard\/soft|hard or soft|soft\/hard)$/i;
@@ -39,7 +39,8 @@ import {
   NUMERIC_TOTAL_RE, STATUS_PAID, STATUS_PLEDGE, STATUS_ASIDE, TYPE_GIFT, TYPE_ASIDE, GIFT_CATEGORY_HDR,
   EVENT_APPEAL_WORDS, PAID_OUT_RE, METHOD_MAP,
 } from "./words.js";
-import { s, hnorm, isBlank, cents, fmt$, plural, dateOf, MONTH_YEAR_RE, FISCAL_RE, looksDate, yesNo } from "./cells.js";
+import { s, hnorm, isBlank, cents, fmt$, plural, dateOf, MONTH_YEAR_RE, FISCAL_RE, looksDate, yesNo, withoutZone } from "./cells.js";
+import { dayReader, momentSentence } from "./moments.js";   // FIX-210
 import { isOrgName, readName } from "./names.js";
 import { figureKind, findTables, dataRows } from "./tables.js";
 import { profileColumn, mapColumns, applyShape, applyOverrides } from "./columns.js";
@@ -89,7 +90,7 @@ export function pairExportFiles(files = []) {
 // answers: { date: "YYYY-MM-DD" (every undated gift), eventName, eventDate,
 //            linkEvent: bool, useEventDate: bool,
 //            rows: { "<sheet>:<line>": "gift" | "pledge" | "skip" } }
-export function understand({ sheets = [], fileName = "", today, overrides = {}, answers = {}, ownPhones = [], ownDates = [], peopleHere = [] } = {}) {
+export function understand({ sheets = [], fileName = "", today, overrides = {}, answers = {}, ownPhones = [], ownDates = [], peopleHere = [], timezone = null } = {}) {
   const T = today || new Date().toISOString().slice(0, 10);
   const all = [], notes = [], localeAsks = [], grids = new Map();
   for (const sh of sheets) {
@@ -417,6 +418,8 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
     const dg = dateCol ? guessDates({ t, dateCol, rows: dataRows(t), cellOf, dateOf, T, answers }) : null;   // IMPORT-9: never a silent guess
     if (dg) { if (dg.question) questions.push(dg.question); dateGuesses.push(dg.guess); }
     const dctx = dateCol ? { serials: true, dayFirst: dg.dayFirst, today: T } : null;
+    const days = dayReader({ t, cellOf, timezone, dateCol: role("date") || null });   // FIX-210: a time in UTC is the organization's day
+    const dayIn = (b, col) => v => { const r = days.read(normalizeDate(withoutZone(s(v))).value, v, col, b); return { value: r.day, fileDay: r.fileDay }; };
     const dueGuess = dueCol && dueCol !== dateCol ? guessDates({ t, dateCol: dueCol, rows: dataRows(t), cellOf, dateOf, T, answers }) : dg;
     if (dueGuess && dueGuess !== dg) { if (dueGuess.question) questions.push(dueGuess.question); dateGuesses.push(dueGuess.guess); }
     const nameCols = ["name", "first", "last", "lastFirst", "org", "email"].map(role).filter(Boolean);
@@ -692,7 +695,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       if (fromTotal) amt = totalOnRow;
       tidier.note(t.sheet, b.line, amtRaw, amt);
       // MIGRATE-1: what this row said beside its amount, kept for the row's ledger line even when the row is set aside
-      rowFacts.set(`${t.sheet}:${b.line}`, { date: dateCol && !isBlank(dateCell(b)) ? dateOf(dateCell(b), { ...dctx, year: answers.year || null }) || null : null,
+      rowFacts.set(`${t.sheet}:${b.line}`, { date: dateCol && !isBlank(dateCell(b)) ? days.read(dateOf(dateCell(b), { ...dctx, year: answers.year || null }) || null, dateCell(b), dateCol, b).day : null,
         fund: s(get(b, "fund")) || null, campaign: s(get(b, "campaign")) || null, oldId: s(get(b, "externalId")) || null, personKey: pkey });
       for (const m of moneyCols) { const v = moneyOf(cellOf(t, b, m)); if (v != null) { tableSums[m.index] += cents(v); sinceSubtotal[m.index] += cents(v); } }
       if (amt == null) { aside.push({ sheet: t.sheet, line: b.line, who: who.name, reason: isBlank(amtRaw) ? "no amount on this row" : `the amount "${s(amtRaw)}" is not a number` }); continue; }
@@ -713,7 +716,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       // IMPORT-12, TYPES-1: a soft-credit row (Status, Type or Method, however spelled) is recognition, never money
       // FIX-76 item 4: and a row the file itself calls a credit: "Credit Type: Soft", or an amount headed "Soft Credit Amount"
       if (status === SOFT_CREDIT_STATUS || saysSoftCredit(status) || saysSoftCredit(type) || saysSoftCredit(get(b, "method")) || softByHeader(role, type)
-        || (!isRefund && !(t.shape && t.shape.creditRole) && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate })); continue; }
+        || (!isRefund && !(t.shape && t.shape.creditRole) && creditsOnlyItself({ get: r => get(b, r), has: r => !!role(r), who: who.name, ids: [s(get(b, "externalId"))] }) && ++ownCreditRows)) { ensure(); rowCredits.push(softCreditRow({ t, b, pkey, who, cents: cents(amt), get: r => s(get(b, r)), normalizeDate: dayIn(b, dateCol) })); continue; }
       // FIX-112: part of it given back is the gift with a refund on it, when the file says how much
       const mb = isRefund ? {} : moneyBack({ get: r => get(b, r), has: r => !!role(r), status, cents: cents(amt), centsOf: v => { const m = moneyOf(v); return m == null ? null : cents(m); } });
       if (mb.partly) status = "paid";
@@ -727,14 +730,15 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       let unreadable = null;
       // when: a gift with a person and an amount always lands. No date, or a
       // date Steward cannot place in a day, is a gift with no date, flagged.
-      let date = null, dateNote = null;
+      let date = null, dateNote = null, when = {};
       if (dateCol) {
         const raw = dateCell(b);
         if (!isBlank(raw)) {
           const t0 = s(raw);
           if (FISCAL_RE.test(t0)) dateNote = `Date in your file: ${t0}`;
           else {
-            date = dateOf(raw, { ...dctx, year: answers.year || null });
+            when = days.read(dateOf(raw, { ...dctx, year: answers.year || null }), raw, dateCol, b);
+            date = when.day;
             if (date && MONTH_YEAR_RE.test(t0)) dateNote = `Date in your file: ${t0}`;
             if (!date) {   // IMPORT-13: an unreadable date is set aside unless she says import them undated
               if (answers.unreadableDates !== "undated") { aside.push({ sheet: t.sheet, line: b.line, who: who.name, cents: cents(amt), reason: GR.unreadableDateReason(t0), unreadableDate: t0 }); continue; }
@@ -793,6 +797,9 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
           }
         }
       }
+      // FIX-210: a promise keeps the day the file writes. Only money that moved has a moment to find the day of.
+      const asWritten = when.fileDay || date;
+      if (paid || isRefund) days.count(when); else { date = asWritten; rowFacts.get(rowKey).date = date; }
       const methodCol = role("method");
       const inKind = /^(in[- ]?kind|ik)\b/i.test(s(amtRaw));
       const m = inKind ? { method: "In-kind", original: s(amtRaw), known: true }
@@ -829,21 +836,21 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       const giftFlags = [];
       if (!date) giftFlags.push("no_date");
       if (methodCol && (!m.known || !m.original) && !inKind && !/^pledge$/i.test(m.original)) giftFlags.push("method_unknown");
-      const base = { rowId, sheet: t.sheet, line: b.line, personKey: pkey, who: who.name, cents: cents(amt), date, datedBy, undated: !date,
+      const base = { rowId, sheet: t.sheet, line: b.line, personKey: pkey, who: who.name, cents: cents(amt), date, ...writtenDay({ date, fileDay: when.fileDay }), datedBy, undated: !date,
                      method: m.method || (methodCol ? "Other" : null), methodOriginal: m.original || null,
                      fund: s(get(b, "fund")) || null, campaign: s(get(b, "campaign")) || catCampaign, ...giftIdOf(t.shape, rep && rep.split ? "" : s(ownId), who.name), ...(t.payCol >= 0 && s(b.cells[t.payCol]) ? { paymentId: s(b.cells[t.payCol]) } : {}), ...(b.part ? { part: b.part } : {}), ...(b.match ? { match: true } : {}),
                      note: noteParts.join(". ") || null, frequency: freq.kind, frequencyOriginal: freq.original || null, flags: giftFlags, ...rk.mark, ...(unreadable ? { unreadableDate: unreadable } : {}),
                      // ASKS-1: an auction purchase: the item and what it was worth
                      auction: role("item") ? auctionFactsOf({ itemRaw: get(b, "item"), fmvRaw: get(b, "fmv"), hasFmvColumn: !!role("fmv"), answers, moneyOf }) : null };
       // IMPORT-12: what the old system knew about this gift; a refund row waits for its gift
-      if (takeGiftExtras({ base, isRefund, back: mb.back || 0, creditRole: t.shape && t.shape.creditRole, credit: b.credit, get: r => get(b, r), has: r => !!role(r), refundCands, columnCredits, normalizeDate, headOf: r => (role(r) || {}).header })) continue;
+      if (takeGiftExtras({ base, isRefund, back: mb.back || 0, creditRole: t.shape && t.shape.creditRole, credit: b.credit, get: r => get(b, r), has: r => !!role(r), refundCands, columnCredits, normalizeDate: dayIn(b, role("refundDate")), headOf: r => (role(r) || {}).header })) continue;
       const person = ensure();
       if (freq.kind === "monthly") flags.push({ personKey: pkey, who: who.name, flag: "monthly", cents: cents(amt), line: b.line, sheet: t.sheet });
       // IMPORT-5: a pledge's due dates come from the file, or from her answer
       // (the event's date, a date she chose, or "No set due date"). Never from
       // the day of the import: Steward does not make up a day.
       // FIX-91: from the due column when the sheet has one, and never from the day it was promised
-      const ownDate = dueCol ? dueRead : pledgedCol && dateCol === pledgedCol ? null : datedBy === "file" || datedBy === "you" ? date : null;
+      const ownDate = dueCol ? dueRead : pledgedCol && dateCol === pledgedCol ? null : datedBy === "file" || datedBy === "you" ? asWritten : null;
       const dueBy = dueCol ? "file" : datedBy;
       // FIX-58: due from the event's day (her answer, never the file's own
       // date) counts from Dec 31 of that year
@@ -886,6 +893,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       personGiftCents.set(pkey, (personGiftCents.get(pkey) || 0) + cents(amt));
     }
     tag(null);
+    if (dg && timezone && dateCol === role("date")) dg.guess.sentence = [dg.guess.sentence, momentSentence({ days, dateCol, timezone, rows: dataRows(t), t, cellOf })].filter(Boolean).join(" ") || null;   // FIX-210
   }
   // IMPORT-12: a refund nets against its gift; soft credits find their gift and person; payments their pledge
   // IMPORT-14: a soft-credit name nobody in the file carries is a person of their own (matched or created), never text

@@ -21,8 +21,10 @@
 //
 // Pure: no I/O. The browser and the server read one plan.
 
+import { withoutZone } from "./sheetRead/zoneWords.js";   // FIX-210
+
 const s = v => (v == null ? "" : String(v).trim());
-const stripTime = t => t.replace(/\s+(utc|gmt)$/i, "").replace(/[T ]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\s*(Z|[APap]\.?[Mm]\.?)?$/, "");
+const stripTime = t => withoutZone(t).replace(/[T ]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\s*(Z|[APap]\.?[Mm]\.?)?$/, "");
 // a cell whose day and month are both numbers, in either order
 const NUMERIC = /^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2}|\d{4}))?$/;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

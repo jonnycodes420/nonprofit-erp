@@ -1,19 +1,19 @@
 // fleet: "Future-gift Next move copy uses present tense ('your first gift in December 2027 is already at work')."
 // fixed by: HONEST-11
-// inputs: a person whose only gift is dated a year ahead (a scheduled first gift); GET /insights, the first-gift card
+// inputs: a person whose only gift is dated the next December 1 (a scheduled first gift); GET /insights, the first-gift card
 //
 // HONEST-11 item 6. The second-gift move thanked a first gift as "already at work" and said "Here's one thing it did"
 // for a gift that had not come in. A first gift dated after today now says it is set for that day and has not come in,
 // and the words to say thank the donor for it ahead. Red on main: the item read "is already at work".
 "use strict";
-const { civilYear, dayOffset } = require("../clock");
+const { civilDay, civilYear, dayOffset } = require("../clock");
 const { ok, api, q } = require("../helpers");
 const { run, freshOrg, person, give } = require("./lib/org");
 
 const ORG = "org_fleet_w1209in";
 run(async () => {
   const tok = await freshOrg(ORG, "Fleet Future Gift Org");
-  const year = civilYear() + 1;
+  const year = civilYear() + (civilDay() < `${civilYear()}-12-01` ? 0 : 1);   // the next December 1, never more than a year off
   const ahead = await person(tok, "Fern Futuregift");
   await give(tok, ahead, { amount: 40, date: `${year}-12-01` });
   const past = await person(tok, "Paz Pastgift");

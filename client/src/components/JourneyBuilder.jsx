@@ -1458,8 +1458,10 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                   await load();
                   setStats(await apiFetch(`/journeys/${jid}/stats`).catch(() => null));
                   offerUndo({ message: r.sentence || `${r.started} joined ${r.name}.`,
-                    undoAction: async () => {
-                      const x = await apiFetch(`/journeys/${jid}/apply/undo`, { method: "POST", body: JSON.stringify({ planIds: r.planIds || [] }) });
+                    // FIX-206: still starting people: nothing to undo yet, and How it is going follows it.
+                    undoAction: r.job ? null : async () => {
+                      const x = await (r.batchId ? apiFetch(`/journeys/batches/${r.batchId}/undo`, { method: "POST", body: "{}" })
+                        : apiFetch(`/journeys/${jid}/apply/undo`, { method: "POST", body: JSON.stringify({ planIds: r.planIds || [] }) }));
                       await load();
                       setStats(await apiFetch(`/journeys/${jid}/stats`).catch(() => null));
                       return x;

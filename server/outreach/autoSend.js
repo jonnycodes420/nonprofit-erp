@@ -13,6 +13,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
 const SENDS_OFF = require("./sendsOff");   // SENDS-1: Off means nothing goes out
+const { beingUndone } = require("./journeys").ADD_SQL;   // FIX-206: an add somebody pressed Undo on sends nothing
 const JP = require("../shared/journeyPaused");   // FLOWS-19 item 3: a paused journey never acts
 
 const routers = {
@@ -94,7 +95,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
   const out = { sent: 0, skipped: 0, held: 0, waited: 0, failed: 0, capped: 0 };
   const due = await query(
     `SELECT js.*, o.auto_send_paused_at, o.timezone_confirmed_at FROM journey_sends js JOIN orgs o ON o.id = js.org_id
-      WHERE js.status IN ('scheduled','failed') AND js.attempts < 3 ${orgId ? "AND js.org_id = ?" : ""} AND ${MP.orgSendsSql("o")}
+      WHERE js.status IN ('scheduled','failed') AND js.attempts < 3 AND NOT ${beingUndone("js.plan_id")} ${orgId ? "AND js.org_id = ?" : ""} AND ${MP.orgSendsSql("o")}
       ORDER BY js.send_on, js.created_at, js.id LIMIT ${Number(limit) | 0}`, orgId ? [orgId] : []);
   const byOrg = new Map();
   for (const r of due) { if (!byOrg.has(r.org_id)) byOrg.set(r.org_id, []); byOrg.get(r.org_id).push(r); }
@@ -165,7 +166,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
           continue;
         }
         // THE CLAIM, before the provider. A second tick finds it taken.
-        const claim = await run(`UPDATE journey_sends SET status='claimed', attempts=attempts+1, updated_at=NOW() WHERE id=? AND status IN ('scheduled','failed')`, [send.id]);
+        const claim = await run(`UPDATE journey_sends SET status='claimed', attempts=attempts+1, updated_at=NOW() WHERE id=? AND status IN ('scheduled','failed') AND NOT ${beingUndone("journey_sends.plan_id")}`, [send.id]);
         if (!claim || !claim.changes) continue;
         const words = await emailCompose.templateTextFor(oid, t, donor);
         const r = await sendStaffWrittenEmail(oid, donor, words.subject || step.label, words.body, "sequence");

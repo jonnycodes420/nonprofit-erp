@@ -19,6 +19,7 @@ const { Client } = require("pg");
 const { q, closeDb } = require("./helpers");
 
 const ORG = "org_dtidy", LIVE = "org_dtidy_live", TODAY = "2026-11-07";
+const INVITE_ENDS = require("./clock").dayOffset(30) + "T00:00:00Z";   // still open on the day the suite runs: the tidy revokes only an open invite
 const ITEST = "org_dtidy_itest", CUST = "org_dtidy_cust";   // DEMO-TIDY-2: an internal_test org is tidied; a customer org is not
 const ORGS = [ORG, LIVE, ITEST, CUST];
 const DB = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
@@ -72,8 +73,8 @@ async function plant() {
   await ins("interactions", { id: "dt_int", org_id: ORG, donor_id: "dt_wendell", type: "event", note: "Came to QA Nov4 gala.", date: "2026-10-10", metadata: { via: "event_attendance", event_id: "dt_ev", attendee_id: "dt_att" } });
   await ins("agent_drafts", { id: "dt_draft", org_id: ORG, donor_id: "dt_wendell", subject: "QA A5 draft", body: "x", status: "pending" });
   await ins("campaigns", { id: "dt_gala", org_id: ORG, name: "GALA 2026", status: "sent", recipient_count: 0, ...by });
-  await ins("invites", { id: "dt_inv1", org_id: ORG, email: "new.hire@dtidy.example.org", token: "dtidy-tok-1", role: "member", expires_at: "2027-01-01T00:00:00Z", created_at: "2026-11-01T12:00:00Z" });
-  await ins("invites", { id: "dt_inv2", org_id: ORG, email: "New.Hire@dtidy.example.org ", token: "dtidy-tok-2", role: "member", expires_at: "2027-01-01T00:00:00Z", created_at: "2026-11-03T12:00:00Z" });
+  await ins("invites", { id: "dt_inv1", org_id: ORG, email: "new.hire@dtidy.example.org", token: "dtidy-tok-1", role: "member", expires_at: INVITE_ENDS, created_at: "2026-11-01T12:00:00Z" });
+  await ins("invites", { id: "dt_inv2", org_id: ORG, email: "New.Hire@dtidy.example.org ", token: "dtidy-tok-2", role: "member", expires_at: INVITE_ENDS, created_at: "2026-11-03T12:00:00Z" });
   // REPAIR-1: the rows written before SENDS-1, STALE-2 and PLEDGES-2, shaped like the 8 Nov fleet's reports.
   await q(`UPDATE orgs SET emails_enabled = false WHERE id = $1`, [ORG]);
   await ins("org_mail_types", { org_id: ORG, type_key: "journey_steps", is_on: true, audience: "everyone", set_at: "2026-10-20T12:00:00Z", set_by_name: "Priya Lindqvist", ...by });

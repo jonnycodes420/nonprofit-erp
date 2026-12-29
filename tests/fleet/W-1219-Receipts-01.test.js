@@ -22,7 +22,7 @@ run(async () => {
   // ── the words follow the papers ──
   const fern = await person(tok, "Fern Calloway"), jory = await person(tok, "Jory Blackwood");
   await give(tok, fern, { amount: 50, date: today }); await give(tok, jory, { amount: 30, date: today });
-  await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role) VALUES ('vs_w1219r1',$1,$2,$3,4.5,'Sail repair')`, [ORG, fern, `${Y}-01-02`]);
+  await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role) VALUES ('vs_w1219r1',$1,$2,$3,4.5,'Sail repair')`, [ORG, fern, today]);
   const ready = async () => (await get(`/receipts/year-end/ready?year=${Y}`)).body;
   let r = await ready();
   ok("before a run none are made, and it says so", r.statements === 2 && r.built === 0 && r.builtSentence === "None are made yet.", r);
@@ -35,7 +35,7 @@ run(async () => {
   ok("and her statement says the hours", /4\.5 hours/.test(paper.snapshot.hoursGiven && paper.snapshot.hoursGiven.sentence), paper.snapshot.hoursGiven);
   await give(tok, fern, { amount: 5, date: today });
   r = await ready();
-  ok("a gift since: 1 of 2 made, never \"Made.\"", r.built === 1 && /^1 of 2 made\./.test(r.builtSentence), r);
+  ok("a gift since: 1 of 2 are right and the other is named (FIX-202), never \"Made.\"", r.built === 1 && r.builtSentence === "1 of 2 are right. 1 is out of date. Make the statements again to put it right." && r.outOfDateTotal === 1 && r.outOfDate[0].name === "Fern Calloway", r);
   await q(`INSERT INTO statement_runs (id,org_id,tax_year,total,done,status,created_by,created_by_name) VALUES ('yer_w1219go',$1,$2,2,1,'running','system:test','test')`, [ORG, Y]);
   await q(`INSERT INTO job_queue (id,name,org_id,key,status,payload,created_by,created_by_name) VALUES ('job_w1219go','yearEndRun',$1,'yearEndRun:yer_w1219go','running','{}','system:test','test')`, [ORG]);
   r = await ready();
@@ -48,10 +48,11 @@ run(async () => {
   // ── the size of it ──
   const by = `'system:test','test'`;
   await q(`INSERT INTO donors (id,org_id,name,email,stage,address,city,state,zip,created_by,created_by_name) SELECT 'd_w1219_'||i,$1,'Giver '||i,'g'||i||'@w1219.invalid','active',i||' Oar St','Rockport','MA','01966',${by} FROM generate_series(1,$2::int) i`, [ORG, N]);
-  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name) SELECT 'g_w1219_'||i,$1,'d_w1219_'||i,20+i%9,$3,'cash','Check',${by} FROM generate_series(1,$2::int) i`, [ORG, N, `${Y}-02-03`]);
+  // Four gifts each, and the paper lists them, so the check line by line (FIX-202) is timed too.
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name) SELECT 'g_w1219_'||i||'_'||m,$1,'d_w1219_'||i,(20+i%9)/4.0,$3::int||'-0'||m||'-03','cash','Check',${by} FROM generate_series(1,$2::int) i, generate_series(2,5) m`, [ORG, N, Y]);
   await q(`INSERT INTO statement_runs (id,org_id,tax_year,total,done,status,result,created_by,created_by_name,created_at,finished_at) VALUES ('yer_w1219big',$1,$2,$3,$3,'done',$4,${by},NOW(),NOW())`, [ORG, Y, N, JSON.stringify({ statements: N, cents: 0, new: N, changed: 0, same: 0, withdrawn: 0 })]);
   await q(`INSERT INTO receipts (id,org_id,donor_id,type,tax_year,receipt_number,amount,deductible_amount,snapshot,pdf_data,created_by,created_by_name)
-    SELECT 'r_w1219_'||i,$1,'d_w1219_'||i,'year_end',$3::int,$3::int||'-W'||i,20+i%9,20+i%9,jsonb_build_object('type','year_end','orgLegalName','Fleet Harbor Trust, Incorporated','orgEin','00-4821935','orgAddress','18 Ferry Landing','donorName','Giver '||i,'orgLogo',repeat(md5(i::text),150),'lineItems','[]'::jsonb),'x',${by} FROM generate_series(1,$2::int) i`, [ORG, N, Y]);
+    SELECT 'r_w1219_'||i,$1,'d_w1219_'||i,'year_end',$3::int,$3::int||'-W'||i,20+i%9,20+i%9,jsonb_build_object('type','year_end','orgLegalName','Fleet Harbor Trust, Incorporated','orgEin','00-4821935','orgAddress','18 Ferry Landing','donorName','Giver '||i,'orgLogo',repeat(md5(i::text),150),'lineItems',(SELECT jsonb_agg(jsonb_build_object('date',mon||' 3, '||$3::int,'kind','gift','amount',(20+i%9)/4.0,'paymentMethod','Check','deductibleAmount',(20+i%9)/4.0) ORDER BY n) FROM unnest(ARRAY['February','March','April','May']) WITH ORDINALITY t(mon,n))),'x',${by} FROM generate_series(1,$2::int) i`, [ORG, N, Y]);
   await q(`INSERT INTO statement_run_items (run_id,org_id,entry_key,receipt_id,change) SELECT 'yer_w1219big',$1,'d:d_w1219_'||i,'r_w1219_'||i,'new' FROM generate_series(1,$2::int) i`, [ORG, N]);
   const a = await get(`/receipts/year-end/ready?year=${Y}`), b = await get(`/receipts/year-end/runs?year=${Y}`), c = await get("/receipts/year-end/runs/yer_w1219big");
   ok(`the screen's three reads each open in under ${LIMIT} ms`, [a, b, c].every(x => x.status === 200 && x.ms < LIMIT), [a, b, c].map(x => [x.status, x.ms]));
