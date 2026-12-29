@@ -21,13 +21,15 @@ function who({ people, homes }, more = "") {
 }
 const onlyHomes = n => n.homes > 0 && !n.people;
 
+// "Earlier" and "later" are said only when every gift on the line bears them out. A split gift's refund is kept whole on one
+// fund, so with a fund picked a gift and its refund can be in the same days and on different lines (`dated`, below).
 function linesFor({ F, more, refunds, returned, figures }) {
   const where = F.fund === "none" ? " with no fund named" : F.fund ? " to this fund" : F.campaign ? " to this campaign" : "";
   const many = n => n.people + n.homes > 1;
   const lines = [];
   if (more.n) lines.push({ key: "more", label: `${who(more, "more ")} ${onlyHomes(more) ? "that" : "who"} gave`, figure: figures.more });
-  if (refunds.n) lines.push({ key: "refunds", label: `Not listed: ${who(refunds)} ${onlyHomes(refunds) ? "that" : "who"} gave nothing${where} in these dates and had ${refunds.gifts > 1 ? "earlier gifts" : "an earlier gift"} refunded`, figure: figures.refunds });
-  if (returned.n) lines.push({ key: "returned", label: `Not listed: ${who(returned)} whose ${returned.gifts > 1 ? "gifts" : "gift"}${where} in these dates ${returned.gifts > 1 ? "were" : "was"} refunded in full later`, figure: figures.returned });
+  if (refunds.n) lines.push({ key: "refunds", label: `Not listed: ${who(refunds)} ${onlyHomes(refunds) ? "that" : "who"} ${refunds.dated ? `gave nothing${where} in these dates and had ${refunds.gifts > 1 ? "earlier gifts" : "an earlier gift"} refunded` : `had more refunded than they gave${where} in these dates`}`, figure: figures.refunds });
+  if (returned.n) lines.push({ key: "returned", label: `Not listed: ${who(returned)} whose ${returned.gifts > 1 ? "gifts" : "gift"}${where} in these dates ${returned.gifts > 1 ? "were" : "was"} refunded in full${returned.dated ? " later" : ""}`, figure: figures.returned });
   if (!lines.length) return null;
   return [{ key: "listed", label: "Listed", figure: figures.topTotal }, ...lines,
     { key: "total", label: `All giving${where} in these dates`, figure: figures.periodTotal, strong: true, note: "The same as the Giving summary" }];
@@ -46,8 +48,8 @@ async function periodTopDonors(orgId, p, { query, reportFigures, formatCivil }) 
   // How many people and households a line is about, and how many gifts it names.
   const tally = async k => {
     const s = read(k);
-    const [r] = await query(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE x.is_household)::int AS homes, ${k === "more" ? "0" : "COALESCE(SUM(x.gifts_n), 0)::int"} AS gifts FROM (${s.sql}) x`, s.args);
-    return { n: r.n, homes: r.homes, people: r.n - r.homes, gifts: r.gifts };
+    const [r] = await query(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE x.is_household)::int AS homes, ${k === "more" ? "0 AS gifts, '' AS first, '' AS last" : "COALESCE(SUM(x.gifts_n), 0)::int AS gifts, MIN(x.other_day) AS first, MAX(x.other_day) AS last"} FROM (${s.sql}) x`, s.args);
+    return { n: r.n, homes: r.homes, people: r.n - r.homes, gifts: r.gifts, dated: k === "refunds" ? String(r.last) < p.from : String(r.first || "") > p.to };
   };
   const top = read("topTotal");
   const [rows, more, refunds, returned] = await Promise.all([query(top.sql, top.args), tally("more"), tally("refunds"), tally("returned")]);

@@ -139,7 +139,7 @@ async function resolvePerson(orgId, said, all) {
   const opts = list => ({ state: list.length === 1 ? "matched" : list.length ? "choices" : "none", id: list.length === 1 ? list[0].id : null, options: list });
   if (fam) {
     const last = fam;
-    const kin = parsed.filter(x => x.n.last === last || x.n.last === last + "s").map(x => x.p);
+    const kin = parsed.filter(x => x.n.last === last || x.n.last === last + "s" || SN.familyOf(x.p.name) === last).map(x => x.p);
     const hh = new Set(kin.map(p => p.household_id).filter(Boolean));
     if (hh.size === 1 && kin.every(p => p.household_id)) {
       const h = kin[0];

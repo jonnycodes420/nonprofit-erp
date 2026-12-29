@@ -170,6 +170,31 @@ const F = require("./lib/atlas7Fixture");
     const yr = D(-60).slice(0, 4), end = `${yr}-12-31` < today ? `${yr}-12-31` : today, n = (await ids({ gaveOver: 1000, gaveFrom: `${yr}-01-01`, gaveTo: end })).length;
     const asked = await api("POST", "/atlas", tok, { text: `How many donors gave more than $1,000 in ${yr}?` }), said = (((asked.body.request || {}).lines) || []).map(l => l.line).join(" ");
     ok(`§8 and Steward, asked, counts the same people (${n})`, new RegExp(`^${n} people\\b`).test(said) && !/Rae Refundworth|Sol Refundworth/.test(said), said);
+    // THE DAY IT GOES LIVE. "Gave $500 to $1,000" holds Rae now ($900 left) and did not before ($1,100). The last look was the
+    // old rule's, so a look that compared with it would call her new and start a journey that can email her, with nobody having
+    // done anything. Red when a report group is compared with the old starting line, on either way in: the sweep, or a save.
+    const oldLine = async id => { await q("DELETE FROM group_sweep_seen WHERE group_id=$1", [id]);
+      await q(`INSERT INTO group_sweep_seen (org_id,group_id,donor_id,seen_on) VALUES ($1,$2,'__baseline__',$3)`, [F.ORG, id, today]); };
+    const def = { entity: "people", columns: ["name"], filter: { op: "and", rules: [{ field: "gave_between", cmp: "yes", value: [500, 1000], period: "ever" }, { field: "name", cmp: "contains", value: "Refundworth" }] } };
+    await q("DELETE FROM audiences WHERE org_id=$1 AND name='Five hundred to a thousand'", [F.ORG]);
+    const rg = await api("POST", "/groups", tok, { name: "Five hundred to a thousand", kind: "dynamic", rules: { report: JSON.stringify({ kind: "builder", def, label: "Five hundred to a thousand", by: "u_a7" }) } }), rid = (rg.body || {}).id || ((rg.body || {}).group || {}).id;
+    const jr = await api("POST", "/journeys", tok, { name: "Five hundred journey", trigger: "joined_group", triggerFilters: { groupId: rid }, enabled: true, steps: [{ label: "Call them", type: "follow_up", channel: "call", offsetDays: 1, daysAfter: 1, dayOffset: 1 }] }), jid = (jr.body.journey || jr.body).id;
+    await api("PATCH", `/journeys/${jid}`, tok, { enabled: true });
+    const started = async () => (await q("SELECT donor_id FROM cultivation_plans WHERE org_id=$1 AND template_id=$2 ORDER BY donor_id", [F.ORG, jid])).map(r => r.donor_id).join();
+    const sweep = () => api("POST", "/journeys/run-sweep", tok, {}), inIt = ((await api("GET", `/groups/${rid}`, tok)).body.members || []).map(m => m.id).sort().join();
+    await oldLine(rid); const s1 = await sweep(), first = await started(); await sweep();
+    ok("§8 the first look after this goes live starts nobody's journey, and nor does the next", s1.status < 300 && inIt === "d_a7_rae,d_a7_tam" && first === "" && await started() === "", { s: s1.status, rid, jid, inIt, started: await started() });
+    await oldLine(rid); const save = await api("PUT", "/donors/d_a7_rae", tok, { name: "Rae Refundworth", notes: "Called on Monday" }); await sweep();
+    ok("§8 nor does saving something about one of them", save.status < 300 && await started() === "", { s: save.status, b: JSON.stringify(save.body).slice(0, 200), started: await started() });
+    // The server before this one, still running beside it, takes its own line and the new mark goes with it.
+    await oldLine(rid); await sweep(); await q("DELETE FROM group_sweep_seen WHERE group_id=$1", [rid]); await q(`INSERT INTO group_sweep_seen (org_id,group_id,donor_id,seen_on) VALUES ($1,$2,'__baseline__',$3)`, [F.ORG, rid, today]); await sweep(); await sweep();
+    ok("§8 nor does a server still on the code before this one, looking in between", await started() === "", await started());
+    await q(`INSERT INTO donors (id,org_id,name,created_by,created_by_name) VALUES ('d_a7_wyn',$1,'Wyn Refundworth','system:test','test')`, [F.ORG]); await give("g_a7_wyn", "d_a7_wyn", 600, D(-1)); await sweep();
+    ok("§8 and somebody who really joins after that still starts it, and only them", await started() === "d_a7_wyn", await started());
+    await q(`INSERT INTO donors (id,org_id,name,created_by,created_by_name) VALUES ('d_a7_xan',$1,'Xan Refundworth','system:test','test')`, [F.ORG]);
+    const paid = await api("POST", "/donors/d_a7_xan/gifts", tok, { type: "one-time", amount: 700, date: today, method: "check" }); for (let i = 0; i < 30 && !/xan/.test(await started()); i++) await new Promise(r => setTimeout(r, 200));
+    ok("§8 …and so does a gift that brings somebody in", paid.status < 300 && await started() === "d_a7_wyn,d_a7_xan", { s: paid.status, started: await started() });
+    await api("PATCH", `/journeys/${jid}`, tok, { enabled: false });
   }
 
   await closeDb();

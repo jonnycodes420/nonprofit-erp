@@ -203,6 +203,19 @@ async function closes() {
   // The year turns over: gifts on Dec 31, their refunds on Jan 1, and nothing else yet in the new year.
   const turned = await check("the first day of the year, with only refunds in it", `${L}-01-01`, `${L}-01-01`, "", { total: -60, lines: { refunds: [REF, -60] } });
   ok("§fix211 …and nobody is listed", (turned.rows || []).length === 0, turned.rows);
+  // Ivy's gift was split across both funds and refunded in full 15 days later. The refund is kept whole on Meals, so Meals is
+  // below zero and Music above it: her gift was not earlier, and its refund was not later, and neither line may say so. Jo's
+  // one gift was refunded in two parts: one earlier gift, not two.
+  const V = y(5), U = y(6);
+  for (const [k, name] of [["ivy", "Ivy Dane"], ["jo", "Jo Pell"]]) await q(`INSERT INTO donors (id,org_id,name,email) VALUES ($1,$2,$3,$4)`, [`d_r4c_${k}`, ORG2, name, `${k}@r4closes.test`]);
+  await gift("ivy", 100, `${V}-06-05`, { id: "g_r4c_ivy", fund: "ff_r4c_a", full: true }); await gift("ivy", -100, `${V}-06-20`, { of: "g_r4c_ivy", fund: "ff_r4c_a" });
+  await q(`INSERT INTO gift_fund_lines (id,org_id,gift_id,fund_id,amount,created_by) VALUES ('gfl_r4c_3',$1,'g_r4c_ivy','ff_r4c_a',60,'system:test'),('gfl_r4c_4',$1,'g_r4c_ivy','ff_r4c_b',40,'system:test')`, [ORG2]);
+  await gift("jo", 90, `${U}-04-01`, { id: "g_r4c_jo" }); await gift("jo", -10, `${V}-02-01`, { of: "g_r4c_jo" }); await gift("jo", -15, `${V}-02-09`, { of: "g_r4c_jo" });
+  const VF = `${V}-01-01`, VT = `${V}-12-31`;
+  await check("one earlier gift refunded in two parts", VF, VT, "", { total: -25, lines: { refunds: ["Not listed: 1 person who gave nothing in these dates and had an earlier gift refunded", -25] } });
+  await check("a split gift refunded in the same dates, the fund the refund is on", VF, VT, "&fundId=ff_r4c_a", { total: -40, lines: { refunds: ["Not listed: 1 person who had more refunded than they gave to this fund in these dates", -40] } });
+  await check("a split gift refunded in the same dates, the other fund", VF, VT, "&fundId=ff_r4c_b", { total: 40, lines: { returned: ["Not listed: 1 person whose gift to this fund in these dates was refunded in full", 40] } });
+  for (const kind of ["refunds", "returned"]) { const s = JSON.stringify((await api("GET", `/figures/not-givers/rows?from=${VF}&to=${VT}&kind=${kind}&fund=ff_r4c_${kind === "refunds" ? "a" : "b"}`, tok)).body || {}); ok(`§fix211 the people behind that line (${kind}) are not said to have an earlier gift or a later refund either`, /Ivy Dane/.test(s) && !/earlier|later/.test(s), s.slice(0, 400)); }
   // The files carry the same lines, in the same words, to the cent.
   const file = async p => { const x = await fetch(`${process.env.BASE || "http://localhost:5601"}${p}`, { headers: { authorization: "Bearer " + tok } }); return Buffer.from(await x.arrayBuffer()); };
   const said = (r.closing || []).map(l => `${l.label} ${Number(l.figure.value).toFixed(2)}`).join(" | "), qs = `scope=period&limit=50&from=${F}&to=${T}`;

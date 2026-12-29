@@ -252,14 +252,15 @@ async function seed() {
   // Red on main: it answered for the household's first person alone ("Ines Larkspur gave $-40 …"), and for a family with no
   // household on file it asked which person, which it still does.
   { const day = CLOCK.dayOffset(-1), yr = day.slice(0, 4), before = `${Number(yr) - 1}-11-12`, W = `in ${yr}${CLOCK.dayOffset(0).slice(0, 4) === yr ? " so far" : ""}`;
-    const P = {}; for (const n of ["Ines Larkspur", "Otto Larkspur", "Pia Larkspur", "Eve Mossgrove", "Abe Mossgrove", "Una Moorcroft", "Vic Moorcroft", "Lone Larkspur"]) P[n.split(" ")[0]] = await F.person(F.tok, n);
+    const P = {}; for (const n of ["Ines Larkspur", "Otto Larkspur", "Pia Larkspur", "Eve Mossgrove", "Abe Mossgrove", "Una Moorcroft", "Vic Moorcroft", "Lone Larkspur", "Joe Fernsby", "Ann Fernsby", "The Fernsby Family"]) P[n.split(" ")[0]] = await F.person(F.tok, n);
+    await F.give(F.tok, P.Joe, 25, day); await F.give(F.tok, P.The, 500, day);
     const back = async (id, of, amount) => { const r = await api("POST", `/gifts/${of}/refund`, F.tok, { amount, date: day, reason: "asked" }); if (r.status >= 300) throw new Error("refund: " + JSON.stringify(r.body)); };
     await back(P.Ines, await F.give(F.tok, P.Ines, 100, before), 40);
     await F.give(F.tok, P.Otto, 60, day);
     await back(P.Eve, await F.give(F.tok, P.Eve, 90, before), 70);
     await F.give(F.tok, P.Una, 25, day);
     const home = async (name, memberIds) => { const r = await api("POST", "/households", F.tok, { name, memberIds, primaryDonorId: memberIds[0] }); if (r.status !== 201) throw new Error("household: " + JSON.stringify(r.body)); return r.body.id; };
-    const hh = await home("The Larkspur household", [P.Ines, P.Otto, P.Pia]); await home("The Mossgrove household", [P.Eve, P.Abe]);
+    const hh = await home("The Larkspur household", [P.Ines, P.Otto, P.Pia]); await home("The Mossgrove household", [P.Eve, P.Abe]); await home("Joe & Ann Fernsby", [P.Joe, P.Ann]);
     const say = async (tok, text) => { const r = await ask(tok, text); return r.lines.join(" | "); };
     const want = new RegExp(`^The Larkspur household gave \\$20 ${W}: Otto Larkspur \\$60, and \\$40 went back to Ines Larkspur for an earlier gift\\.$`);
     const got = {}; for (const w of [`How much did the Larkspur household give in ${yr}?`, `What did the Larkspur household give in ${yr}?`]) got[w] = await say(F.tok, w);
@@ -276,6 +277,11 @@ async function seed() {
     ok("§5 \"the Larkspurs\", with a Larkspur outside the household, still asks who is meant", !both.lines.some(l => /gave/.test(l)) && (both.raw.questions || []).length === 1, [both.lines, both.raw.questions]);
     const none = await ask(F.tok, `How much did the Moorcrofts give in ${yr}?`);
     ok("§5 a family with no household on file asks which person, as before", !none.lines.some(l => /gave/.test(l)) && (none.raw.questions || []).length === 1 && (none.raw.questions[0].options || []).length >= 2, [none.lines, none.raw.questions]);
+    // A record called The Fernsby Family ($500) beside Joe and Ann Fernsby's household ($25): her words fit both.
+    for (const w of ["the Fernsby family", "the Fernsby household", "the Fernsbys"]) {
+      const two = await ask(F.tok, `How much did ${w} give in ${yr}?`), offered = (((two.raw.questions || [])[0] || {}).options || []).map(o => o.name || o.label || JSON.stringify(o));
+      ok(`§5 "${w}", when a record outside the household has that name, asks who is meant`, !two.lines.some(l => /gave/.test(l)) && (/bys$/.test(w) || offered.some(n => /The Fernsby Family/.test(n))) && offered.some(n => /Joe Fernsby/.test(n)), [two.lines, offered]);
+    }
     const open = await ask(F.tok, "Open the Mossgroves");
     ok("§5 \"Open the Mossgroves\" still opens one person", open.lines.length === 1 && /Mossgrove/.test(open.lines[0]) && !/gave|household/.test(open.lines[0]), open.lines);
     // Somebody who sees only the people assigned to them: the people they can see, and it says so. (Whoever has the main person has the whole household.)

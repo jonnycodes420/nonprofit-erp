@@ -18,12 +18,15 @@ const bare = s => String(s || "").toLowerCase().replace(/[’]/g, "'").replace(/
 async function householdOf(who, words, all, everyone = null) {
   const said = String(who || "").replace(/[’]/g, "'").trim(), heard = String(words || "").replace(/[’]/g, "'").toLowerCase();
   const fam = SN.familyOf(said) || (heard.includes(`the ${said.toLowerCase()}`) ? SN.familyOf(`the ${said}`) : null);
-  if (!fam || all.some(p => String(p.name).toLowerCase() === said.toLowerCase())) return null;
+  if (!fam) return null;
   const named = p => { const l = (DM.parseName(p.name) || {}).last; return l === fam || l === `${fam}s`; };
   const kin = all.filter(named), called = all.filter(p => p.household_id && [fam, `${fam}s`].includes(bare(p.household)));
   const homes = new Set(kin.concat(called).map(p => p.household_id).filter(Boolean));
   if (homes.size !== 1 || (!/\s(?:household|family)$/i.test(said) && kin.some(p => !p.household_id))) return null;
-  const [id] = homes, seen = all.filter(p => p.household_id === id);
+  const [id] = homes;
+  // A record of that very name outside the household ("The Smith Family", beside Joe and Ann Smith's) could be who she means.
+  if (all.some(p => p.household_id !== id && (String(p.name).toLowerCase() === said.toLowerCase() || SN.familyOf(p.name) === fam))) return null;
+  const seen = all.filter(p => p.household_id === id);
   const whole = everyone ? (await everyone()).filter(p => p.household_id === id) : seen;
   const primary = seen.find(p => p.id === seen[0].primary_donor_id) || seen[0];
   return { id, name: String(seen[0].household || "").trim() || `The ${cap(fam)} household`, primaryId: primary.id, memberIds: seen.map(p => p.id), hidden: whole.length > seen.length };

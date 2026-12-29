@@ -9,13 +9,18 @@
 const { KEPT, LIVE, GIFT } = require("./money");
 
 const KINDS = {
-  refunds: { net: "< 0", says: "kept no gift from those days and had an earlier gift refunded in them" },
-  returned: { net: "> 0", says: "gave in those days and had it refunded in full later" },
+  refunds: { net: "< 0", says: "kept no gift from those days and had more refunded in them than they gave" },
+  returned: { net: "> 0", says: "gave in those days and had all of it refunded" },
 };
 const plural = (n, one) => `NULLIF(${n}, 0) || CASE WHEN ${n} = 1 THEN ' ${one}' ELSE ' ${one}s' END`;
 const N_GIFTS = g => `COUNT(*) FILTER (WHERE ${GIFT(g)})`;
 const N_BACK = g => `COUNT(*) FILTER (WHERE ${g}.refund_of IS NULL AND ${g}.refunded_in_full IS TRUE)`;
 const N_REFUNDS = g => `COUNT(*) FILTER (WHERE ${g}.amount < 0)`;
+const REFUNDED_GIFTS = g => `COUNT(DISTINCT COALESCE(${g}.refund_of, ${g}.id)) FILTER (WHERE ${g}.amount < 0)`;   // one gift refunded twice is one gift
+// SQL: what the line may say about days. For refunds, the last day of the gifts they took back ('9999' when a refund names
+// no gift, or a gift in these days was refunded too); for gifts, the first day any of them was fully gone (null: no refund row).
+const GIFT_DAY = g => `CASE WHEN ${N_BACK(g)} > 0 THEN '9999' ELSE MAX(COALESCE((SELECT LEFT(og.date, 10) FROM gifts og WHERE og.id = ${g}.refund_of AND og.org_id = ${g}.org_id), '9999')) FILTER (WHERE ${g}.amount < 0) END`;
+const BACK_DAY = g => `MIN(COALESCE((SELECT MAX(LEFT(r.date, 10)) FROM gifts r WHERE r.refund_of = ${g}.id AND r.org_id = ${g}.org_id), '')) FILTER (WHERE ${g}.refund_of IS NULL AND ${g}.refunded_in_full IS TRUE)`;
 // SQL: what a person's rows are, in words: "1 gift, 1 refund". A refund is never counted as a gift.
 const GIFTS_AND_REFUNDS = g => `CONCAT_WS(', ', ${plural(N_GIFTS(g), "gift")},
                    NULLIF(${N_BACK(g)}, 0) || CASE WHEN ${N_BACK(g)} = 1 THEN ' gift' ELSE ' gifts' END || ' refunded in full', ${plural(N_REFUNDS(g), "refund")})`;
@@ -35,7 +40,7 @@ function notGiversSql(p, where, fundRows) {
   const u = UNIT(p.by), amt = fundRows ? "gf" : "g";
   return `SELECT ${u.id} AS id, 'person' AS type, ${u.donor} AS donor_id, ${u.name} AS name, MAX(g.date) AS date,
                  ROUND(SUM(${amt}.amount)::numeric, 2) AS amount, ${GIFTS_AND_REFUNDS("g")} AS detail, ${u.home} AS is_household,
-                 ${p.kind === "refunds" ? N_REFUNDS("g") : N_BACK("g")}::int AS gifts_n
+                 ${p.kind === "refunds" ? REFUNDED_GIFTS("g") : N_BACK("g")}::int AS gifts_n, ${p.kind === "refunds" ? GIFT_DAY("g") : BACK_DAY("g")} AS other_day
             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
             ${u.join}
             ${fundRows ? `JOIN ${fundRows} gf ON gf.gift_id = g.id` : ""}
