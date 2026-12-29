@@ -76,7 +76,7 @@ async function saveMeetingNote(orgId, m) {
   const firstId = newId("int");
   const saved = await withAmbientTransaction(() => inTurn(orgId, given, async () => {
     await R.holdPeople(orgId, people);
-    for (const id of [...people].sort()) await withPersonLock("thank-you", orgId, id, async () => {});   // FIX-285: each is held to the commit, in one order, so two notes about one couple take turns
+    await THANKS.holdAll(orgId, people);   // FIX-285: held to the commit, in one order, so two notes about one couple, or a note and "Mark as thanked", take turns
     const mine = await query(
       `UPDATE calendar_events SET note=?, next_step=?, logged_at=NOW(), logged_by=?, interaction_id=?, updated_at=NOW()
         WHERE id=? AND org_id=? AND logged_at IS NULL RETURNING id`, [m.note || null, m.nextStep, m.who.id, firstId, c.id, orgId]);

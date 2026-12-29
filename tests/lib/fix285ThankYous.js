@@ -6,7 +6,7 @@
 // person's step, or the gift's own task): exactly one, never none, never two. The journey's own step, status, day and
 // scheduled automatic email are read beside it and have to be the same as for somebody with no gift and no meeting.
 //
-// RED ON MAIN (seen, each P line but P7, P9, P12 and P14's first): the note marks the $20 thank-you done and nothing takes its place; a gift that
+// RED ON MAIN (seen, 26 of the 35 lines): the note marks the $20 thank-you done and nothing takes its place; a gift that
 // comes in while a journey's step is open gets none; a Done beside "$40" asks about, and thanks for, the $20.
 //
 // HOW IT GOES RED (planted, seen red, then put back):
@@ -15,6 +15,12 @@
 //   · server/thanks/thankPair.js pairOf: the step's opening gift in place of newestForStep                       → P7
 //   · contactStep.js: `declined` answering nobody                                                             → P10
 //   · server/outreach/meetingNote.js: no second answerSteps before openTyped                                   → P14 twice
+//   · server/thanks/giftCloses.js close: newestForStep in place of newestOwed                                   → P15
+//   · contactStep.js holdAll: no gifts held; or giftSignals.js thanked: no `thanking` first                     → P16
+//   · contactStep.js tasksFor: no step owner in `thankable`                                                    → P17
+//   · contactStep.js stoodFor: renewals not left out                                                           → P18
+//   · contactStep.js declined: `away` not read                                                                 → P19
+//   · server/outreach/giftNotThanked.js: no `waitAgain`                                                         → P20 twice
 // The two directions of an email are in tests/thread3-human.test.js §1b.
 "use strict";
 const { dayOffset, testNow } = require("../clock");
@@ -164,6 +170,68 @@ async function run({ ORG, tok, api, q, ok, person }) {
       if (t) { await api("POST", `/threads/${t.id}/done`, tok, { thanks: "elsewhere" }); await settle(); }
       const now = await owe(d);
       ok("§6 P12 three gifts and a note at the same moment, the step done if there is one: one thank-you for each that still waits", now.split(", ").length === (t ? 2 : 3) && now.split(", ").every(x => /^\$\d+: task$/.test(x)), now);
+    })(),
+    (async () => {
+      // The $20 has its own task, the $40 opened the step, a journey whose email sends itself waits behind it, and the $40 is
+      // thanked from the queue. The step stays, as before FIX-285, and names the $20: nothing opens, and no email is scheduled.
+      const d = await who("p18", "Clemency Hart"); await q(`UPDATE donors SET auto_email=true, email='clemency285@auto1.example' WHERE id=$1`, [d]);
+      await give(d, 20, 3); await note(await meet(d)); const g = await give(d, 40, 0); await start(auto, d);
+      const held = await plan(d); await is("P15 the $20 has its task and the $40 the step, with a journey waiting", d, "$20: task, $40: step");
+      await api("POST", "/acknowledgments/mark", tok, { giftIds: [g], via: "email" }); await settle();
+      const [t] = await q(`SELECT id FROM threads WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL`, [ORG, d]);
+      const ask = t ? ((await api("GET", `/threads/${t.id}/thanks-pair`, tok)).body || {}).sentence || "" : "", now = await plan(d), left = await titles(d);
+      ok("§6 P15 …the $40 is thanked: the journey still waits with no email scheduled, and the step is the $20's one thank-you", now === held && !/email|open/.test(now) && /\$20 gift/.test(ask) && left === "none", { held, now, ask, left });
+      await api("POST", `/gifts/${g}/not-thanked`, tok); await settle();
+      await is("P15 …and taking that back: each has its own again", d, "$20: task, $40: step", { plan: held });
+    })(),
+    (async () => {
+      // A couple's gifts are taken in one order by the note and by "Mark as thanked". Somebody else holds the gift with the
+      // lower id: whoever waits for it may not have taken the other one first, or two of them stop each other ("deadlock detected").
+      const a = await who("p19", "Dorothea Wren"), b = await who("p20", "Edmund Wren"), ga = await give(a, 20, 3), gb = await give(b, 30, 3);
+      const [low, high] = ga < gb ? [ga, gb] : [gb, ga], ev = await meet(...(high === ga ? [a, b] : [b, a]));
+      const holding = async act => {
+        const c = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false }); await c.connect(); let going, free = true;
+        try {
+          await c.query("BEGIN"); await c.query("SELECT id FROM gifts WHERE id=$1 FOR UPDATE", [low]); going = act();
+          for (let i = 0; i < 40; i++) { const [w] = await q(`SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND pg_backend_pid() <> pid AND $1 = ANY(pg_blocking_pids(pid))`, [c.processID]); if (w) break; await wait(50); if (i === 39) free = "nobody waited"; }
+          await q("SELECT id FROM gifts WHERE id=$1 FOR UPDATE NOWAIT", [high]).catch(() => { free = false; });
+        } finally { await c.query("ROLLBACK"); await c.end(); }
+        return { free, status: await going };
+      };
+      const n1 = await holding(() => note(ev)); await q("UPDATE gifts SET id=id WHERE id=$1", [low]);   // the lower one is stored last now, so an UPDATE in no set order meets the other first
+      const n2 = await holding(async () => (await api("POST", "/acknowledgments/mark", tok, { giftIds: [high, low], via: "email" })).status);
+      ok("§6 P16 a couple: their meeting's note, and \"Mark as thanked\", wait for one gift without holding the other", n1.free === true && n1.status === 200 && n2.free === true && n2.status === 200, { note: n1, mark: n2 });
+    })(),
+    (async () => {
+      const d = await who("p21", "Florian Teague"); await give(d, 20, 3);
+      await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,'x','Ben Harrow','staff') ON CONFLICT DO NOTHING`, [`u285_${ORG}`, ORG, `ben285@${ORG}.local`]);
+      await q(`UPDATE threads SET owner_id=$3, owner_name='Ben Harrow', next_step_label='Send a thank-you card with the choir photo' WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL`, [ORG, d, `u285_${ORG}`]);
+      await note(await meet(d)); await is("P17 a step given to a colleague, in words she wrote", d, "$20: task", { titles: "Send a thank-you card with the choir photo" });
+      const [t] = await q(`SELECT assigned_to_name AS n FROM tasks WHERE org_id=$1 AND donor_id=$2 AND thanks_gift_id IS NOT NULL`, [ORG, d]);
+      ok("§6 P17 …the task is still that colleague's", t && t.n === "Ben Harrow", t);
+    })(),
+    (async () => {
+      const d = await who("p22", "Harriet Moss"); await give(d, 20, 3);
+      for (const a of [11, 12]) await q(`UPDATE gifts SET recurring_subscription_id=$2 WHERE id=$1`, [await give(d, a, 0), `sub285_${ORG}`]);
+      await note(await meet(d)); await settle();
+      ok("§6 P18 two monthly charges came in while the $20's step was open: a note gives the $20 its task and the charges none", await titles(d) === NOTE(20), await titles(d));
+    })(),
+    (async () => {
+      const d = await who("p23", "Isidore Vane"), e = await who("p24", "Juniper Ashe"); await give(d, 20, 3); await give(e, 20, 3);
+      const [t] = await q(`SELECT id FROM threads WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL`, [ORG, d]);
+      const put = await api("POST", `/threads/${t.id}/dismiss`, tok, { reason: "handled_outside" });
+      await note(await meet(e)); const [k] = await q(`SELECT id FROM tasks WHERE org_id=$1 AND donor_id=$2 AND thanks_gift_id IS NOT NULL AND voided_at IS NULL`, [ORG, e]);
+      const gone = k ? await api("DELETE", `/tasks/${k.id}`, tok) : {};
+      for (const x of [d, e]) { await note(await meet(x)); await give(x, 40, 0); await note(await meet(x)); }
+      const now = [await titles(d), await titles(e)];
+      ok("§6 P19 a step dismissed as handled outside Steward, and a task she deleted, never come back", put.status === 200 && gone.status === 200 && now.every(x => x === NOTE(40)), { put: put.status, gone: gone.status, now });
+    })(),
+    (async () => {
+      const d = await who("p25", "Kester Lowe"), g = await give(d, 40, 1), [t] = await q(`SELECT id FROM threads WHERE org_id=$1 AND donor_id=$2 AND closed_at IS NULL`, [ORG, d]);
+      await api("POST", `/threads/${t.id}/done`, tok, { thanks: "elsewhere" }); await settle(); await q(`UPDATE gifts SET created_at=created_at-INTERVAL '1 day' WHERE id=$1`, [g]);
+      await give(d, 60, 0); await api("POST", `/gifts/${g}/not-thanked`, tok); await settle();
+      await is("P20 \"Mark not thanked\" once a later gift has the place: each has its own", d, "$40: task, $60: step", { titles: NOTE(40) });
+      await api("POST", `/gifts/${g}/not-thanked`, tok); await settle(); await is("P20 …and pressed again adds nothing", d, "$40: task, $60: step");
     })(),
     (async () => {
       // Booked in Steward: the meeting takes over the person's open step, and its note puts the thank-you back.

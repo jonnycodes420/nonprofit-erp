@@ -208,13 +208,13 @@ async function newestOwed(query, orgId, donorIds) {
   return new Map(rows.map(r => [r.donor_id, r.id]));
 }
 
-// FIX-285. These people's gifts owed a thank-you, newest first: [{ id, donorId, date, at: when it was saved, cents after refunds, imported }].
+// FIX-285. These people's gifts owed a thank-you, newest first: [{ id, donorId, date, at: when it was saved, cents after refunds, imported, renewal: a monthly plan's own charge }].
 async function allOwed(query, orgId, donorIds) {
   const ids = [...new Set([].concat(donorIds || []).filter(Boolean))];
   if (!ids.length) return [];
   const { AMOUNT } = require("./thankBacklog");
   return query(
-    `SELECT g.id, g.donor_id AS "donorId", LEFT(g.date::text, 10) AS date, g.created_at::text AS at, ROUND(${AMOUNT("g")} * 100)::float8 AS cents, g.import_id IS NOT NULL AS imported
+    `SELECT g.id, g.donor_id AS "donorId", LEFT(g.date::text, 10) AS date, g.created_at::text AS at, ROUND(${AMOUNT("g")} * 100)::float8 AS cents, g.import_id IS NOT NULL AS imported, g.recurring_subscription_id IS NOT NULL AS renewal
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${OWED("g", "d")} ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, await sinceOf(query, orgId), orgId]);
 }
