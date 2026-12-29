@@ -42,6 +42,9 @@ async function reader(ok, R) {
   n("Givebutter writes UTC whether its header says so or not", days(read(csv("Transaction ID,Campaign Title,Campaign Code,First Name,Last Name,Email,Amount,Fee Covered,Method,Status,Transaction Date,Fund Code", `gb_1,Fall,F1,Ann,Larkspur,ann@example.test,250.00,0,card,succeeded,${EVE}:10,GENERAL`))) === D31);
   n("PayPal: 9:30 PM Pacific on December 31 is January 1 in New York, and Eastern is the same day", days(read(csv(PP, pp(`12/31/${Y}`, "21:30:00", "PST")))) === J1 && days(read(csv(PP, pp(`12/31/${Y}`, "21:30:00", "EST")))) === D31, days(read(csv(PP, pp(`12/31/${Y}`, "21:30:00", "PST")))));
   n("Square: a zone in words", days(read(csv("Date,Time,Time Zone,Name,Email,Amount", `12/31/${Y},22:30:00,Pacific Time (US & Canada),Ann Larkspur,ann@example.test,25`))) === J1);
+  n("exactly midnight in three columns is a day too", days(read(csv("Date,Time,Time Zone,Name,Email,Amount", `1/1/${N},00:00:00,UTC,Ann Larkspur,ann@example.test,25`))) === J1);
+  for (const h of ["Date (UTC-5)", "Date (UTC\u22125)", "Date (GMT\u20135)"]) n(`"${h}" is not UTC`, one(EVE, undefined, h) === J1, one(EVE, undefined, h));
+  n('"+0000 UTC" is the moment it names', one(`${N}-01-01T00:30:00 +0000 UTC`) === D31, one(`${N}-01-01T00:30:00 +0000 UTC`));
   n("a zone Steward doesn't know keeps the day written", days(read(csv(PP, pp(`12/31/${Y}`, "21:30:00", "XQT")))) === D31);
   n("no time zone handed over changes nothing", days(R.understand({ sheets: [{ name: "S", grid: R.gridFromText(csv(STRIPE, charge("ch_1", EVE, 25, "Ann"))) }], fileName: "f.csv", today: `${N}-01-05` })) === J1);
 
@@ -91,6 +94,8 @@ async function fix210({ ok, api, q, freshOrg, importJob, surfaces, R }) {
     const id = `org_f210_${tag}`, tok = await freshOrg(id, `File days ${tag} (test)`);
     await q("UPDATE orgs SET timezone='America/New_York' WHERE id=$1", [id]);
     let last = null;
+    // the days a person's record keeps go with the gifts moved by hand (scripts/ci/after-battery-numbers.js reads them)
+    const stored = () => q("UPDATE donors d SET first_gift_date=g.a, last_gift_date=g.b FROM (SELECT donor_id, MIN(LEFT(date::text,10)) a, MAX(LEFT(date::text,10)) b FROM gifts WHERE org_id=$1 AND refund_of IS NULL GROUP BY 1) g WHERE d.org_id=$1 AND d.id=g.donor_id", [id]);
     const body = (text, answers) => ({ fileName: `d${++k}.csv`, sheets: [{ name: "Sheet1", grid: R.gridFromText(text) }], answers: { ...(last ? { importAgain: last } : {}), ...answers } });
     return { id, tok,
       see: async (text, answers = {}) => (await api("POST", "/sheet-import/understand", tok, body(text, answers))).body || {},
@@ -98,7 +103,9 @@ async function fix210({ ok, api, q, freshOrg, importJob, surfaces, R }) {
         const [r] = await q("SELECT summary_json AS s FROM imports WHERE id=$1", [j.importId]); return { id: j.importId, done: !!j.end && j.end.status === "done", aside: ((r || {}).s || {}).aside || [] }; },
       gifts: async () => (await q(`SELECT d.name, ROUND(g.amount*100)::int AS cents, LEFT(g.date::text,10) AS date FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 ORDER BY g.date, g.amount DESC, d.name`, [id]))
         .map(g => `${g.name.split(" ")[0]} ${g.cents / 100} ${g.date}`).join(" | "),
-      asBefore: () => q("UPDATE gifts SET date=$2 WHERE org_id=$1 AND LEFT(date::text,10)=$3 AND donor_id IN (SELECT id FROM donors WHERE org_id=$1 AND name='Ann Larkspur')", [id, J1, D31]),
+      asBefore: async () => { await q("UPDATE imports SET summary_json = summary_json - 'giftDays' WHERE org_id=$1", [id]); await q("UPDATE gifts SET date=$2 WHERE org_id=$1 AND LEFT(date::text,10)=$3 AND donor_id IN (SELECT id FROM donors WHERE org_id=$1 AND name='Ann Larkspur')", [id, J1, D31]); await stored(); },
+      // every gift here on the day its file wrote, from an import that says nothing about days
+      old: async () => { await q("UPDATE imports SET summary_json = summary_json - 'giftDays' WHERE org_id=$1", [id]); await q("UPDATE gifts SET date=TO_CHAR(LEFT(date::text,10)::date + 1, 'YYYY-MM-DD') WHERE org_id=$1", [id]); await stored(); },
       typed: (gid, who, amt, date) => q(`WITH p AS (INSERT INTO donors (id,org_id,name,email,status,stage,created_by,created_by_name) VALUES ('d_'||$2,$1,$3||' Larkspur',LOWER($3)||'@example.test','active','steward','system:test','test') RETURNING id)
         INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) SELECT $2,$1,id,$4,$5,'cash','system:test','test' FROM p`, [id, gid, who, amt, date]) };
   };
@@ -136,6 +143,25 @@ async function fix210({ ok, api, q, freshOrg, importJob, surfaces, R }) {
   n("two real gifts a day apart stay two, each on its own day", (await t.gifts()) === `Ann 250 ${D31} | Ann 250 ${J1}`, await t.gifts());
   await t.put(csv(BOX + ",Language", noon + ",", one + ","));
   n("...in either order, and again adds nothing", (await t.gifts()) === `Ann 250 ${D31} | Ann 250 ${J1}`, await t.gifts());
+
+  // ── the same amount two evenings in a row: a saved gift is on the day its own import saved, never on either
+  const eve30 = box(`${D31} 00:30:12`, 250, "Ann", "EXP-3"), D30 = `${Y}-12-30`;
+  const c = await org("chain");
+  await c.put(csv(BOX, eve30, one)); await c.old();
+  await c.put(phone(eve30, one));
+  n("two evenings in a row from an older import stay two", (await c.gifts()) === `Ann 250 ${D31} | Ann 250 ${J1}`, await c.gifts());
+  const c2 = await org("chainnew");
+  await c2.put(csv(BOX, eve30, one)); await c2.put(phone(one, eve30));
+  n("...and from this build's import, in either order", (await c2.gifts()) === `Ann 250 ${D30} | Ann 250 ${D31}`, await c2.gifts());
+  const l = await org("lostnext");
+  await l.put(csv(BOX, eve30)); await l.old();
+  await l.put(csv(BOX, one));
+  n("the next evening's gift comes in beside one an older import dated that day", (await l.gifts()).split(" | ").length === 2, await l.gifts());
+  const L2 = "Gift ID,Name,Email,Amount,Date,Type", x = await org("softwrong");
+  await x.put(csv(L2, `G-10001,Ann Larkspur,ann@example.test,100,${D31} 00:30 UTC,Gift`, `G-10002,Cy Larkspur,cy@example.test,100,${EVE} UTC,Gift`)); await x.old();
+  await x.put(csv("Name,Email,Amount,Date,Type", `Bo Larkspur,bo@example.test,100,${EVE} UTC,Soft Credit`));
+  const on = await q("SELECT d.name FROM gift_soft_credits s JOIN gifts g ON g.id=s.gift_id JOIN donors d ON d.id=g.donor_id WHERE s.org_id=$1", [x.id]);
+  n("a soft credit goes on the gift of its own evening, not the evening before's", on.every(y => y.name === "Cy Larkspur"), on);
 
   // ── a refund on a row of its own, and a soft credit, on a gift an older import dated a day late
   const L = "Gift ID,Name,Email,Amount,Date,Type";

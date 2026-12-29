@@ -7,8 +7,8 @@ import orgTime from "../numbers/orgTime.js";
 import { s, hnorm } from "./cells.js";
 import { OFFSET } from "./zoneWords.js";
 
-const TIME = new RegExp(`[T ,]\\s*(\\d{1,2}):(\\d{2})(?::(\\d{2})(?:\\.\\d+)?)?\\s*([ap]\\.?m\\.?)?(?:\\s*(z|utc|gmt|${OFFSET}))?$`, "i");
-const UTC_HEADER = /\b(utc|gmt)\b(?!\s*[+-]\s*\d)/;
+const TIME = new RegExp(`[T ,]\\s*(\\d{1,2}):(\\d{2})(?::(\\d{2})(?:\\.\\d+)?)?\\s*([ap]\\.?m\\.?)?(?:\\s*(z|utc|gmt|${OFFSET}(?:\\s*(?:utc|gmt))?))?$`, "i");
+const UTC_HEADER = /\b(utc|gmt)\b(?!\s*[+\-\u2212\u2013]\s*\d)/;
 // Givebutter dates every export in UTC, whatever the header says (help.givebutter.com, article 2219206)
 const ALWAYS_UTC = new Set(["givebutter"]);
 // Its file holds only payments, so midnight there is a time. In any other, exactly midnight is how a system writes a plain day.
@@ -23,19 +23,20 @@ function clock(m) {
   const pm = (m[4] || "").toLowerCase()[0], h = pm ? (+m[1] % 12) + (pm === "p" ? 12 : 0) : +m[1], c = { h, m: +m[2], s: +(m[3] || 0) };
   return c.h > 23 || c.m > 59 || c.s > 59 ? null : c;
 }
+const midnight = c => !c.h && !c.m && !c.s;
 const at = (day, c, minutesEast) => new Date(Date.UTC(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), c.h, c.m, c.s) - minutesEast * 60000);
-const minutesOf = z => (/^[+-]/.test(z) ? (z[0] === "-" ? -1 : 1) * (+z.slice(1, 3) * 60 + +(z.slice(3).replace(":", "") || 0)) : 0);
+const minutesOf = said => { const z = said.replace(/\s*(utc|gmt)$/, ""); return /^[+-]/.test(z) ? (z[0] === "-" ? -1 : 1) * (+z.slice(1, 3) * 60 + +(z.slice(3).replace(":", "") || 0)) : 0; };
 
 // The moment a cell names, or null when it is only a day or names no zone. `day`: the day as written (cells.js dateOf).
 function momentOf({ day, raw, utc, midnightIsDay }) {
   const m = TIME.exec(s(raw)), c = m && clock(m), z = m && (m[5] || "").toLowerCase();
-  if (!c || !(z || utc) || (midnightIsDay && !c.h && !c.m && !c.s)) return null;
+  if (!c || !(z || utc) || (midnightIsDay && midnight(c))) return null;
   return at(day, c, minutesOf(z));
 }
 // The same from three cells: a day, a time and a zone.
-function momentBeside(day, time, zone) {
+function momentBeside(day, time, zone, midnightIsDay) {
   const m = TIME.exec(" " + s(time)), c = m && clock(m), z = s(zone).toLowerCase();
-  if (!c || !z) return null;
+  if (!c || !z || (midnightIsDay && midnight(c))) return null;
   if (Object.hasOwn(HOURS, z)) return at(day, c, HOURS[z] * 60);
   const place = Object.hasOwn(PLACES, z) ? PLACES[z] : /^[a-z_]+\/[a-z_/+-]+$/.test(z) && orgTime.isValidTimezone(s(zone)) ? s(zone) : null;
   return place ? orgTime.localToInstant(`${day}T${String(c.h).padStart(2, "0")}:${String(c.m).padStart(2, "0")}`, place) : null;
@@ -56,7 +57,8 @@ export function dayReader({ t, cellOf, timezone, dateCol }) {
       const asWritten = { day, fileDay: day };
       if (!timezone || !day || !col || !(col === dateCol || col.role === "refundDate") || raw instanceof Date || typeof raw === "number") return asWritten;
       const cells = three && col === dateCol && !TIME.test(s(raw)) ? [cellOf(t, b, timeCol), cellOf(t, b, zoneCol)] : null;
-      const moment = cells ? momentBeside(day, ...cells) : momentOf({ day, raw, utc: isUtc(col), midnightIsDay: !MIDNIGHT_IS_A_TIME.has(system) });
+      const midnightIsDay = !MIDNIGHT_IS_A_TIME.has(system);
+      const moment = cells ? momentBeside(day, ...cells, midnightIsDay) : momentOf({ day, raw, utc: isUtc(col), midnightIsDay });
       return moment ? { day: orgTime.orgToday({ timezone }, moment), fileDay: day, moment, line: b.line, said: [raw, ...(cells || [])].map(s).join(" ") } : asWritten;
     },
     count(r) {

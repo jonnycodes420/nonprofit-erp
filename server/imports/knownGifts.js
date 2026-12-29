@@ -20,10 +20,12 @@
 //     refund with no gift to match, listed by name and set aside.
 "use strict";
 
+const SD = require("./savedDays");
 const toCents = v => Math.round(Number(v || 0) * 100);
 const fmt$ = c => (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const day = d => (d ? String(d).slice(0, 10) : null);
-// FIX-210: does a saved day belong to this row? Its own day, or the one the file writes, which is how older imports saved it.
+// FIX-210: is this the saved day of a gift already known by its ID? Its own day, or the one the file writes, as older imports saved
+// it. Without an ID, ./savedDays.js decides which of the two.
 const onDay = (g, saved) => day(saved) === day(g.date) || (!!g.fileDay && day(saved) === g.fileDay);
 // A row that is a gift saved on the written day says that day from here on, as Steward does: nothing saved moves, and the check
 // page adds up. The day it was paid stays on it as `paidDay` (FIX-212 offers to put it right).
@@ -122,23 +124,23 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
   const noId = u.gifts.filter(g => g.kind === "gift" && !g.externalId && g.date && idOf(g.personKey));
   if (noId.length) {
     const donors = [...new Set(noId.map(g => idOf(g.personKey)))];
-    const rows = await query(`SELECT donor_id, amount::text AS amount, date::text AS date, COUNT(*)::int AS n FROM gifts
+    const rows = await query(`SELECT donor_id, amount::text AS amount, date::text AS date, import_id, COUNT(*)::int AS n FROM gifts
                                WHERE org_id=? AND donor_id = ANY(?::text[]) AND external_id IS NULL AND import_id IS NOT NULL AND amount > 0 AND date IS NOT NULL
-                               GROUP BY 1, 2, 3`, [orgId, donors]);
-    const hold = new Map(rows.map(r => [`${r.donor_id}|${toCents(r.amount)}|${day(r.date)}`, r.n]));
-    // FIX-210: on its own day first, then on the day the file writes, where a gift of an earlier import may still stand
-    for (const on of ["date", "fileDay"]) for (const g of noId) {
-      if (g.alreadyHere || !g[on]) continue;
-      const k = `${idOf(g.personKey)}|${g.cents}|${day(g[on])}`;
-      const left = hold.get(k) || 0;
-      if (left > 0) { g.alreadyHere = true; asSaved(g, g[on]); hold.set(k, left - 1); out.twinsHeld++; }
+                               GROUP BY 1, 2, 3, 4`, [orgId, donors]);
+    // FIX-210: a saved gift is on the organization's day or on the one its file wrote, and its import says which (./savedDays.js)
+    const marked = await SD.orgDayImports(query, orgId, rows), hold = new Map(), byKey = new Map();
+    for (const r of rows) {
+      const k = `${r.donor_id}|${toCents(r.amount)}`, h = hold.get(k) || { org: new Map(), file: new Map() }, m = marked.has(r.import_id) ? h.org : h.file;
+      m.set(day(r.date), (m.get(day(r.date)) || 0) + r.n); hold.set(k, h);
     }
+    for (const g of noId) { const k = `${idOf(g.personKey)}|${g.cents}`; if (hold.has(k)) byKey.has(k) ? byKey.get(k).push(g) : byKey.set(k, [g]); }
+    for (const [k, mine] of byKey) for (const [g, on] of SD.matchRows(mine, hold.get(k).org, hold.get(k).file)) { g.alreadyHere = true; asSaved(g, on); out.twinsHeld++; }
   }
   // ── 3. refunds the file could not match, against the org's own gifts
   const lone = u.aside.filter(a => a.refundUnmatched && idOf(a.personKey));
   if (lone.length) {
     const donors = [...new Set(lone.map(a => idOf(a.personKey)))];
-    const gs = await query(`SELECT g.id, g.donor_id, g.external_id, g.amount::text AS amount, g.date::text AS date
+    const gs = await query(`SELECT g.id, g.donor_id, g.external_id, g.import_id, g.amount::text AS amount, g.date::text AS date
                               FROM gifts g WHERE g.org_id=? AND g.donor_id = ANY(?::text[]) AND g.amount > 0 AND g.refund_of IS NULL
                                AND COALESCE(g.refunded_in_full, false) = false`, [orgId, donors]);
     // what each gift has left: its amount less the refunds already against it (one row per refund, added here)
@@ -149,11 +151,11 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
     const left = new Map(gs.map(x => [x.id, toCents(x.left_amount)]));
     for (const r of u.refunds || []) if (r.refundOfGiftId && !r.alreadyHere) left.set(r.refundOfGiftId, (left.get(r.refundOfGiftId) || 0) + r.cents);   // FIX-112: and what this file already takes back
     const later = (a, b) => String(b.date || "").localeCompare(String(a.date || ""));
-    const matched = [];
+    const matched = [], daysOf = await SD.savedDays(query, orgId, gs);
     for (const a of lone) {
       const want = -a.cents, pid = idOf(a.personKey);
       const ref = String(a.ref || "").trim().toLowerCase();
-      const mine = gs.filter(x => x.donor_id === pid && (left.get(x.id) || 0) >= want && (!a.date || !x.date || day(x.date) <= a.date || (a.fileDay && day(x.date) <= a.fileDay)));
+      const mine = gs.filter(x => x.donor_id === pid && (left.get(x.id) || 0) >= want && (!a.date || !x.date || daysOf(a, x).some(d => day(x.date) <= d)));
       const g = (ref && mine.find(x => x.external_id && String(x.external_id).toLowerCase() === ref)) || mine.filter(x => toCents(x.amount) === want).sort(later)[0] || mine.sort(later)[0];
       if (!g && !done.has("sheet:" + a.rowId)) continue;
       matched.push(a);
@@ -206,7 +208,7 @@ async function refundsOfHeld(query, orgId, u, heldBy) {
   }
   if (!byGift.size) return;
   const ids = [...byGift.keys()], RF = require("../../shared/numbers/refunds"), back = await RF.heldBack(query, orgId, ids), rows = await RF.rowsBack(query, orgId, ids);
-  const aside = [];
+  const aside = [], daysOf = await SD.savedDays(query, orgId, rows);
   for (const { h, g, refunds } of byGift.values()) {
     const before = back.get(h.id) || 0, whole = g ? g.cents : toCents(h.amount), here = rows.filter(x => x.refund_of === h.id);
     const loose = Math.max(0, before - require("../../shared/numbers/money").sumCents(here));   // went back, with no refund row
@@ -215,7 +217,7 @@ async function refundsOfHeld(query, orgId, u, heldBy) {
     let total = before, unused = before, last = null;
     const write = (r, cents) => { r.full = false; r.rowId += `:${-r.cents}:${before}`; r.cents = -cents; r.refundOfGiftId = h.id; total += cents; last = r; };   // its own key: an earlier file may have written another refund under the same line
     for (const sameDay of [true, false]) for (const r of own) {
-      const i = known.has(r) ? -1 : here.findIndex(x => x.cents === -r.cents && (!sameDay || onDay(r, x.date)));
+      const i = known.has(r) ? -1 : here.findIndex(x => x.cents === -r.cents && (!sameDay || (!x.loose && daysOf(r, x).includes(x.date))));
       if (i >= 0) { asSaved(r, here[i].date); unused -= here[i].cents; here.splice(i, 1); known.add(r); r.alreadyHere = true; }
     }
     for (const r of running) {

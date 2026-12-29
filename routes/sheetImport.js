@@ -1143,6 +1143,7 @@ async function writePlan({ req, body, importId, who, report }) {
   const hereBefore = await require("../server/onboard/alreadyHeld").alreadyHeld(query, { orgId, importId, u, personId, dupLines });   // FIX-61
   summary.verifyFile = require("../server/onboard/sheetVerify").fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, installmentCents, already: hereBefore });   // ONBOARD-1
   summary.files = require("../server/imports/migrations/keepRows").cleanFiles(req.body && req.body.files);   // MIGRATE-1: each file's SHA-256, worked out where the file was opened
+  summary.giftDays = require("../server/imports/savedDays").ORG_DAYS;   // FIX-210: this import saved the organization's day
   summary.fromSystem = (u.knownShape && u.knownShape.system) || null;
   await require("../server/imports/migrations/keepRows").keepFileRows({ query, run }, { orgId, importId, u, personId, giftIdByRow, dupLines });
   await run(`INSERT INTO imports (id, org_id, name, source_filename, shape, started_at, rows_in, gifts_created, donors_created,
