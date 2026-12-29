@@ -305,6 +305,9 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
     ok("--demo-only returns before the walk org is torn down", stop > 0 && stop < src.indexOf("freshOrg(WALK") && src.slice(stop, stop + 300).includes("    return;"), stop);
   }
 
+  console.log("\n§8d · the staging seed writes only to that server's own database, not one with the same name");
+  await require("./lib/stagingSeedDatabase")(ok);
+
   console.log("\n§9 · the staging frontend never calls prod's API");
   const { stagingConfig } = require("../scripts/ci/vercel-staging-config");
   const cfg = stagingConfig(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"), "https://web-staging.up.railway.app");
