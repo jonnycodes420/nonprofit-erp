@@ -1270,8 +1270,8 @@ async function runJob(req, body, importId, who) {
       if (r.status !== 201) { const e = new Error("refused"); e.refused = r; throw e; }
       left = { status: r.status, body: r.body, touched: r.touched, filled: r.filled, moved: r.moved };
       await saveAnswers(orgId, mapping, who);
-      await require("../server/donors/moveGift").tellImports(orgId, r.days || []);   // FIX-212: last, because it holds the earlier files' rows
       xid = await FIN.save(query, orgId, importId, left);
+      await require("../server/donors/moveGift").tellImports(orgId, r.days || []);   // FIX-212: last, because it holds the earlier files' rows
       await require("../server/db/query").lockKept();   // FIX-197: its lock dropped, so nothing is kept
     }));
     await FIN.finishNow(req, orgId, importId, left);
