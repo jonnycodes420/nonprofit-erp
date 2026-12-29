@@ -85,6 +85,9 @@ JQ.handle("importRecent", async ({ orgId, runId }) => {
   finally { recentJobs.delete(runId); }
 });
 
+// FIX-138: a gift that wasn't saved says whose it is and how much. The id only: GET /imports/:id/progress reads the name as it is now.
+const whose = g => ({ rows: `recent gift ${g.date}`, donorId: g.donorId, amount: Number(g.amount) || 0 });
+
 async function runRecentWork(orgId, runId, job) {
   const [jr] = await query(`SELECT * FROM import_recent_jobs WHERE import_id=? AND org_id=?`, [runId, orgId]);
   if (!jr || jr.status === "cancelled") return;
@@ -132,7 +135,7 @@ async function runRecentWork(orgId, runId, job) {
           ...recentGiftHints(gctx, g.donorId),
         });
         }, { waitMs: SOURCE_WAIT_MS });
-        if (w.asked) errors.push({ rows: `recent gift ${g.date}`, error: `${w.asked} Steward asks before adding it.` });
+        if (w.asked) errors.push({ ...whose(g), asked: true, error: `${w.asked} Steward asks before adding it.` });
         else if (!w.duplicate) {
           // JOBS-1: the draft is the gift's event's handler; GET /imports/:id/progress counts the drafts that exist.
           if (g.customFields && Object.keys(g.customFields).length)
@@ -141,7 +144,7 @@ async function runRecentWork(orgId, runId, job) {
         }
       } catch (e) {
         console.error("[import-recent] gift:", e.message);
-        errors.push({ rows: `recent gift ${g.date}`, error: e.message });
+        errors.push({ ...whose(g), error: e.message });
       }
       await run(`DELETE FROM import_recent_work WHERE id=?`, [g._workId]).catch(() => {});
       done++;

@@ -35,7 +35,7 @@ import { SheetKinds } from "./import/SheetKinds";   // IMPORT-11: what each shee
 import { RowChecksPreview, RowChecksCounted } from "./import/RowChecks";   // IMPORT-11: the cap, copies, far outside, future-dated
 import { EventSuggest, EventMatchQuestion, dayOf } from "./import/EventPick";   // IMPORT-10: the event you meant
 import { ImportedBefore } from "./import/ImportedBefore";   // IMPORT-10: the same file twice is asked
-import { FileChoices, UnreadMarks, FILE_CHOICE_IDS } from "./import/FileChoices";   // IMPORT-13: unreadable dates, email-only rows, changed gifts, notes
+import { FileChoices, UnreadMarks, DeathsHeld, FILE_CHOICE_IDS } from "./import/FileChoices";   // IMPORT-13: unreadable dates, email-only rows, changed gifts, notes
 import { PeopleQuestions, MatchedList } from "./import/PeopleQuestions";   // IMPORT-14: who is already here, asked in groups
 import { NewFunds } from "./import/NewFunds";   // IMPORT-14: funds the org doesn't have are asked
 import { told } from "../lib/stewardTold";   // HOME-3: the pages behind the window re-read
@@ -658,6 +658,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             )}
 
             <FileChoices questions={u.questions} answers={answers} setAnswer={setAnswer} disabled={rereading} />
+            <DeathsHeld list={u.deathsHeld} />
             <UnreadMarks list={u.unreadMarks} />
             <NewFunds q={u.questions.find(q => q.kind === "newFunds")} answers={answers} setAnswers={setAnswers} disabled={rereading} />
             {/* FIX-59: gifts from a file were almost always banked already; Yes unless she says No */}
