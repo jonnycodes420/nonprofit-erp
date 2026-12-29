@@ -62,7 +62,7 @@ const BOOKS = /^\/(gifts|pledges|receipts|refunds|finance|fin|ledger|deposits|tr
 const DESCRIBE = /^\/donors\/[^/]+\/(brief|prospect-brief|call-script|score|next-move|suggest|suggestions)$/i;
 
 const BODY_ONE = ["donor_id", "donorId", "person_id", "personId", "relatedDonorId"];
-const BODY_MANY = ["ids", "donor_ids", "donorIds", "person_ids", "personIds", "people", "donors"]   // `ids` of anything else is nobody's id;
+const BODY_MANY = ["ids", "donor_ids", "donorIds", "person_ids", "personIds", "people", "donors"];   // `ids` of anything else is nobody's id
 const idOf = v => (typeof v === "string" ? v : v && typeof v === "object" && typeof v.id === "string" ? v.id : v && typeof v === "object" && typeof v.donorId === "string" ? v.donorId : null);
 
 // Every person id a request names. Exported for the suite and for the route inventory's reading.
