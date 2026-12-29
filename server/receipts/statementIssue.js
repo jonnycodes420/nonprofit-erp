@@ -82,7 +82,7 @@ function make(ctx) {
         ...(l.goodsCents > 0 ? { goods: l.goods, goodsValue: toDollars(l.goodsCents) } : {}), ...(l.giver ? { giver: l.giver } : {}),
       } : {
         date: l.date ? orgTime.formatCivil(l.date) : "", amount: toDollars(l.amountCents), deductibleAmount: toDollars(l.deductibleCents),
-        paymentMethod: methods.methodValue(l.paymentMethod) || "", kind: l.kind,
+        paymentMethod: methods.methodValue(l.paymentMethod) || "", kind: l.kind, ...(l.elsewhere ? { elsewhere: l.elsewhere } : {}),   // FIX-180
         ...(l.ofDate ? { ofDate: orgTime.formatCivil(l.ofDate) } : {}),
         ...(l.goodsCents > 0 ? { goods: l.goods, goodsValue: toDollars(l.goodsCents), goodsTakenOff: l.goodsTakenOff } : {}),
         ...(l.giver ? { giver: l.giver } : {}),

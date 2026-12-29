@@ -287,6 +287,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/connectionGifts.js": "the gifts that came through one connection",
   "shared/numbers/contacted.js": "what counts as being in touch with someone",
   "shared/numbers/deductible.js": "what is deductible across the gifts a receipt covers",
+  "shared/numbers/deductibleElsewhere.js": "which gifts somebody else gives the tax receipt for, and the words that say so",
   "shared/numbers/priceDeductible.js": "what a ticket or a membership level states as deductible, by the same rule",
   "shared/numbers/defaultFund.js": "the org's one unrestricted fund",
   "shared/numbers/depositMatch.js": "the gifts a bank deposit holds",

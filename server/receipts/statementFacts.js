@@ -16,6 +16,19 @@ const { propertyKey } = require("./statementTotals");
 const { PERSON_GONE, ANYONE_GONE } = require("../../shared/numbers/giftPerson");
 const { paperFieldsMissing } = require("../../shared/receiptsReady.js");
 
+// FIX-180: which lines a paper says came from an IRA, a fund or a workplace program. An entry's lines and a stored paper's
+// read the same. The facts column doesn't hold them, so `otherwise` reads the few papers that need asking.
+const elsewhereKey = (lines, say = d => d) => JSON.stringify((lines || []).filter(l => l.elsewhere)
+  .map(l => [l.date ? say(l.date) : "", l.amountCents ?? toCents(String(l.amount)), l.elsewhere].join("|")).sort());
+// Of `pairs` [{ id, e }], the papers whose two totals can match while the reason they give is not today's: a fund's gift
+// corrected to an IRA's, or one stored as $0 deductible before papers said why. A set of receipt ids.
+async function otherwise(query, orgId, pairs, say) {
+  const ask = new Map(pairs.filter(p => p.e && p.e.lines.some(l => l.elsewhere)).map(p => [p.id, p.e]));
+  if (!ask.size) return new Set();
+  const rows = await query("SELECT id, snapshot::jsonb -> 'lineItems' AS lines FROM receipts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, [...ask.keys()]]);
+  return new Set(rows.filter(r => elsewhereKey(r.lines) !== elsewhereKey(ask.get(r.id).lines, say)).map(r => r.id));
+}
+
 const FACTS = r => `COALESCE(${r}.facts, steward_statement_facts(${r}.snapshot))`;
 const NOBODY_GONE = r => `NOT (CASE WHEN ${r}.type = 'year_end' THEN ${PERSON_GONE(`${r}.donor_id`, `${r}.org_id`)} ELSE ${ANYONE_GONE(`${FACTS(r)} -> 'memberIds'`, `${r}.org_id`)} END)`;
 // A run's statements that still stand (args: run, org), each looked up by its own id and nothing else. The CASE above and the LATERAL here
@@ -33,11 +46,13 @@ async function built(query, orgId, year, plan) {
   const say = d => require("../../shared/numbers/orgTime").formatCivil(d);
   const want = new Map(plan.all.map(e => [e.key, e])), have = new Set();
   let gone = 0;
-  if (want.size) for (const r of await query(
-    `SELECT r.type, r.donor_id, r.household_id, r.amount, r.deductible_amount, (r.sent_at IS NOT NULL OR r.mailed_at IS NOT NULL) AS gone, ${FACTS("r")} AS facts
-       FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.type IN ('year_end','household_year_end') AND r.voided_at IS NULL`, [orgId, year])) {
+  const rows = !want.size ? [] : await query(
+    `SELECT r.id, r.type, r.donor_id, r.household_id, r.amount, r.deductible_amount, (r.sent_at IS NOT NULL OR r.mailed_at IS NOT NULL) AS gone, ${FACTS("r")} AS facts
+       FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.type IN ('year_end','household_year_end') AND r.voided_at IS NULL`, [orgId, year]);
+  const wrong = await otherwise(query, orgId, rows.map(r => ({ id: r.id, e: want.get(keyOf(r)) })), say);
+  for (const r of rows) {
     const key = keyOf(r), f = r.facts || {};
-    if (have.has(key) || !matches(want.get(key), r, f, say) || paperFieldsMissing(f).length) continue;
+    if (have.has(key) || wrong.has(r.id) || !matches(want.get(key), r, f, say) || paperFieldsMissing(f).length) continue;
     have.add(key);
     if (r.gone) gone++;
   }
@@ -54,4 +69,4 @@ function builtSentence({ statements, built: n, gone, making }) {
   return gone >= statements ? "Made, and every one has gone out." : gone ? `Made. ${num(gone)} of ${num(statements)} have gone out.` : "Made. Look them over, then send.";
 }
 
-module.exports = { FACTS, RUN_STANDING, keyOf, matches, built, builtSentence };
+module.exports = { FACTS, RUN_STANDING, keyOf, matches, elsewhereKey, otherwise, built, builtSentence };
