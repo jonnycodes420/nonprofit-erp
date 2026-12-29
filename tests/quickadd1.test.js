@@ -275,7 +275,7 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
     await tid("donors-record-gift").click({ timeout: 20000 });
     await tid("record-gift-who").fill("Kit Ravensworth");
     await tid("record-gift-new-person").click({ timeout: 10000 });
-    await pg.waitForTimeout(200); const npAt = await at();
+    await tid("record-gift-np-first").waitFor({ timeout: 10000 }).catch(() => {}); const npAt = await at();   // there as soon as the boxes are
     await tid("record-gift-np-email").fill("kit@qa1.example.org");
     await tid("record-gift-amount").fill("60");
     await tid("record-gift-campaign").fill("Spring Lantern Night");

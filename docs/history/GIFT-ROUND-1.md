@@ -15,3 +15,8 @@ because its read is how the page hears of the work.
 
 **What it doesn't cover.** Work that lands after the wait is read when it is heard, as before, so a very slow server can still
 cost a second round. The cap stays 17, and a red now leads with what set off each round.
+
+**Also here: the cursor after "Save and add another".** `quickadd1` §B8 went red twice. The first repair waited for the "Saved"
+line, and it came again, because the fault was the form's: `useCursorTo` moved the cursor in a plain effect, which runs a
+moment after "Saved" is drawn. On a busy computer the first letters typed went nowhere. It is a layout effect now, so the
+cursor is there when "Saved" is. To repeat it: slow the page six times and put off every `MessagePort.postMessage` by 200 ms.
