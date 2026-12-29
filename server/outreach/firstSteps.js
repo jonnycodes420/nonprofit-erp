@@ -7,20 +7,16 @@
 // Only a start of the last two days, a minute old or more: one still being written is left alone, and nobody from long ago
 // hears from a journey out of the blue. Somebody with an open Thread is waiting their turn, not stuck.
 "use strict";
-const { PAUSED } = require("../shared/journeyPaused");
 
 function make({ query, advanceCultivationPlan }) {
   return async function firstSteps(orgId, today) {
-    const stuck = await query(
-      `SELECT DISTINCT p.donor_id FROM cultivation_plans p
-         JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id AND d.deleted_at IS NULL
-        WHERE p.org_id = ? AND p.status = 'active' AND p.created_by = 'system:journey'
-          AND p.created_at BETWEEN NOW() - INTERVAL '2 days' AND NOW() - INTERVAL '1 minute'
-          AND EXISTS (SELECT 1 FROM cultivation_plan_steps s WHERE s.plan_id = p.id)
-          AND NOT EXISTS (SELECT 1 FROM cultivation_plan_steps s WHERE s.plan_id = p.id AND s.status <> 'pending')
-          AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.org_id = p.org_id AND t.donor_id = p.donor_id AND t.closed_at IS NULL)
-          AND NOT EXISTS (SELECT 1 FROM cultivation_templates t WHERE t.id = p.template_id AND ${PAUSED("t")})`, [orgId]);
-    for (const { donor_id: id } of stuck) {
+    const { journeys, STILL_HERE } = require("../core/ownDates");
+    const ids = await journeys().neverOpened(query, orgId, require("../shared/journeyPaused").PAUSED("t"));
+    if (!ids.length) return 0;
+    const waiting = new Set((await query("SELECT donor_id FROM threads WHERE org_id=? AND donor_id = ANY(?::text[]) AND closed_at IS NULL", [orgId, ids])).map(r => r.donor_id));
+    const stuck = ids.filter(id => !waiting.has(id));
+    for (const id of stuck) {
+      if (!(await query(`SELECT 1 AS here WHERE ${STILL_HERE}`, [id, orgId])).length) continue;   // in the Trash
       await advanceCultivationPlan(orgId, id, { actorId: "system:journey", actorName: "Steward (journey)", today })
         .catch(e => console.error("[journey] first step:", e.message));
     }
