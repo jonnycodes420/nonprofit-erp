@@ -253,6 +253,9 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   rank. (BUILD-98)
 - **Keep households loose.** A person belongs to at most one. Deleting a household unlinks its members
   (SET NULL) and never cascades. Only one proposal per fund may be open per household. (BUILD-14, BUILD-99)
+- **A household is theirs only when everybody in it is, on every surface (FIX-232).** For staff who see only their own
+  people, somebody whose household isn't theirs reads exactly as somebody in none, and nothing says more. A read that
+  names, counts or adds up a household asks `server/donors/theirView.js` or `server/auth/portfolio.js` first.
 - **A household can be a row; its people keep their own.** A place on the Top 100 is a person
   (`portfolio_members.donor_id`) or a household (`household_id`), never both (a CHECK). A household's row is its
   people's money added at read time (`shared/numbers/householdGiving.js`: Lifetime is the `household-giving`

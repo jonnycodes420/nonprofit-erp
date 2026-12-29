@@ -391,7 +391,7 @@ async function resolveAll(orgId, steps, { today, onPage, talkedAbout = null, ans
   const all = await (allP || people(orgId));   // SPEED-3: POST /atlas reads them beside the model
   // FLOWS-16 item 3: "him" is the person the conversation was about, before the page's record.
   let lastWho = talkedAbout ? talkedAbout.name : onPage ? onPage.name : "";
-  const whoCache = new Map(), everyone = req && require("../server/auth/portfolio").isScoped(req.user) ? () => people(orgId) : null;   // FIX-211: a household's members past the ones she sees
+  const whoCache = new Map();
   const questions = [];
   const ask = (q) => { if (!questions.some(x => x.id === q.id)) questions.push(q); };
   for (const [i, st] of steps.entries()) {
@@ -407,8 +407,8 @@ async function resolveAll(orgId, steps, { today, onPage, talkedAbout = null, ans
     if (st.kind === "giving_total") {
       st.donorIds = []; st.missing = [];
       for (const who of st.whos || []) {
-        const key = String(who).toLowerCase(), home = await HA.householdOf(who, st.words, all, everyone);
-        if (home) { st.donorIds.push(...home.memberIds); st.partSeen = st.partSeen || home.hidden; if (st.whos.length === 1) st.home = home; else st.together = true; continue; }
+        const key = String(who).toLowerCase(), home = await HA.householdOf(who, st.words, all);
+        if (home) { st.donorIds.push(...home.memberIds); if (st.whos.length === 1) st.home = home; else st.together = true; continue; }
         const said20 = talkedAbout && key === String(talkedAbout.name || "").toLowerCase() ? { state: "matched", id: talkedAbout.id } : null;   // ATLAS-20 item 4: "they" is that record
         if (!whoCache.has(key)) whoCache.set(key, said20 || (onPage && (key === onPage.name.toLowerCase() || key === first(onPage.name).toLowerCase()) ? { state: "matched", id: onPage.id } : await resolvePerson(orgId, who, all)));
         const r = whoCache.get(key), qid = `p:${key}`;
@@ -768,7 +768,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
           const miss6 = (st.missing || []).length ? ` I couldn't find ${st.missing.join(" or ")} in Steward.` : "";
           const first6 = pa.people[0] ? pa.people[0].name.split(/\s+/)[0] : "they";
           const fy6 = pa.people.reduce((x, p) => x + p.cents, 0);
-          const line6 = st.home ? HA.periodLine(st.home, pa.people, GR.soFar(st.period, today), { predict: st.predict }) : st.predict ? `I can't predict next year's giving, but ${fy6 > 0 ? `${first6} gave ${GT.usd(fy6)} ${st.period.words}` : `${first6} hasn't given anything ${st.period.words}`}.` : pa.sentence + miss6 + (st.partSeen ? HA.ONLY_SEEN : "");
+          const line6 = st.home ? HA.periodLine(st.home, pa.people, GR.soFar(st.period, today), { predict: st.predict }) : st.predict ? `I can't predict next year's giving, but ${fy6 > 0 ? `${first6} gave ${GT.usd(fy6)} ${st.period.words}` : `${first6} hasn't given anything ${st.period.words}`}.` : pa.sentence + miss6;
           const aid6 = await log({ kind: "answer", state: "done", line: line6, ...(pa.people.length === 1 || st.home ? person(st.home ? st.home.primaryId : pa.people[0].id, { section: "giving" }) : {}) });
           await saveAnswer(orgId, m.id, aid6, { type: "giving", period: pa.period, rows: pa.rows, definition: pa.definition });
           break;
@@ -777,7 +777,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         const ppl = await GT.figuresFor(query, orgId, st.donorIds || []);
         const miss = (st.missing || []).length ? ` I couldn't find ${st.missing.join(" or ")} in Steward, so ${st.missing.length === 1 ? "that name is" : "those names are"} not in it.` : "";
         const ans = ppl.length ? GT.answerFor(ppl, { together: !!st.together || /\btogether|combined|between them\b/i.test(st.words || "") }) : null;
-        const aidT = await log({ kind: "answer", state: "done", line: ans ? (st.home ? HA.lifetimeLine(st.home, ppl) : ans.sentence + (st.partSeen ? HA.ONLY_SEEN : "")) + miss : `I couldn't find ${(st.whos || []).join(" or ") || "them"} in Steward.`,
+        const aidT = await log({ kind: "answer", state: "done", line: ans ? (st.home ? HA.lifetimeLine(st.home, ppl) : ans.sentence) + miss : `I couldn't find ${(st.whos || []).join(" or ") || "them"} in Steward.`,
           ...(ppl.length === 1 || st.home ? person(st.home ? st.home.primaryId : ppl[0].id, { section: "giving" }) : {}) });
         if (ppl.length) await saveAnswer(orgId, m.id, aidT, { type: "giving_total", donorIds: ppl.map(p => p.id), totalCents: ans.totalCents });   // ATLAS-11 item 3: Tell me more goes on from it
         break;

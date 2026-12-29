@@ -143,6 +143,14 @@ async function run({ ok, q, api, ORG, U, tok, reads, civilDay }) {
   const counts = (await api("GET", "/tasks/counts?scope=all", tok.port)).body || {}, listed = (await api("GET", "/tasks?scope=all", tok.port)).body;
   const n = (Array.isArray(listed) ? listed : listed.tasks || listed.list || []).filter(t => !t.done && !t.voided_at).length;
   ok("§9d the counts count what the list lists", [counts.all, counts.everyone, counts.open, counts.total].filter(x => x !== undefined).some(x => Number(x && x.open !== undefined ? x.open : x) === n), { counts, n });
+  // A repeating task they made comes back to them. A gift and a note with no person on them are nobody's.
+  const rep = await api("POST", "/tasks", tok.port, { title: "zztask weekly", due: day, recur: { every: "week" } });
+  const repDone = await api("POST", `/tasks/${(rep.body || {}).id}/complete`, tok.port, {}), next = (await q(`SELECT id FROM tasks WHERE recur_parent_id=$1`, [(rep.body || {}).id]))[0] || {};
+  ok("§9d a repeating task of theirs comes back to their list", repDone.status === 200 && next.id && (await api("GET", "/tasks?scope=all", tok.port)).text.includes(`${next.id}"`), [rep.status, rep.body, repDone.status, next]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_acc2h_none',$1,NULL,41,$2,'one_time','system:test','test')`, [ORG, day]);
+  await q(`INSERT INTO interactions (id,org_id,donor_id,type,date,note) VALUES ('i_acc2h_none',$1,NULL,'note',$2,'zznone')`, [ORG, day]);
+  const loose = []; for (const u of ["/gifts/g_acc2h_none", "/interactions/i_acc2h_none"]) for (const m of ["GET", "PUT", "DELETE"]) { const r = await api(m, u, tok.port, m === "PUT" ? { note: "x" } : undefined); if (r.status !== 404) loose.push(`${m} ${u} → ${r.status}`); }
+  ok("§9d a gift or a note with no person on it is nobody's", !loose.length, loose);
   const { query } = require("../../db"), MB = require("../../server/mail/morningBrief");
   const [org] = await query("SELECT * FROM orgs WHERE id=?", [ORG]), [u] = await query("SELECT * FROM users WHERE id=?", [port]);
   const mail = JSON.stringify(await MB.composeFor(org, u, day, null));
