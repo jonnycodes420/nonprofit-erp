@@ -48,6 +48,7 @@
 //      by recordGift on the page's fund, with the fee as the org set it → §12.
 //      Planted and watched go red: the payload's fundId dropped for a moved
 //      page; Classic left as Classic (no renderLook).
+//  12. FIX-247: one opening of a one-tap link is one payment, and only a refusal is called one → §14 (tests/lib/oneTapChecks.js).
 // On main the whole suite is red: the preview route, the design field and the
 // layouts do not exist. 1, 3 and 6 were planted and watched go red.
 //
@@ -68,6 +69,7 @@ const WEBHOOK_SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
 const stripeLib = new Stripe("sk_test_dummy");
 const PAGES = { story: "gp_give3story", simple: "gp_give3simple", campaign: "gp_give3camp" };
 const cents = v => Math.round((Number(v) || 0) * 100);
+const ONE_TAP = require("./lib/oneTapChecks");   // FIX-247
 
 // The Stripe mock: what the server ASKED Stripe for is the honest record of
 // the metadata the gift will carry back.
@@ -77,6 +79,7 @@ function startStripeMock(port = STRIPE_MOCK_PORT) {
     const srv = http.createServer((req, res) => {
       let b = ""; req.on("data", c => b += c);
       req.on("end", () => {
+        if (/\/v1\/payment_intents/.test(req.url)) return ONE_TAP.stripe(req, res, b);
         res.setHeader("Content-Type", "application/json");
         if (/\/v1\/checkout\/sessions/.test(req.url) && req.method === "POST") {
           const p = new URLSearchParams(b);
@@ -103,7 +106,7 @@ async function fire(evt) {
 
 async function reset() {
   const CHILD = ["grants", "giving_page_versions", "gift_starts", "gift_soft_credits", "p2p_teams", "peer_fundraisers", "form_events", "giving_pages",
-    "receipts", "fin_audit_log", "fin_transactions", "ledger_post_batches", "gifts", "interactions", "tasks", "threads", "portal_settings", "asset_pointer_history", "portal_assets"];
+    "receipts", "fin_audit_log", "fin_transactions", "ledger_post_batches", "gifts", "interactions", "tasks", "threads", "portal_settings", "asset_pointer_history", "portal_assets", "portal_magic_links"];
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
@@ -214,6 +217,8 @@ async function reset() {
     }
     n++;
   }
+
+  await ONE_TAP.server(ORG, SLUG);   // §14 · FIX-247
 
   // ── §12 · DONOR-4 item 2: every page made before DONOR-1 is the one form ──
   // The three fixture pages never chose a look (Classic). They are drawn in the
@@ -484,6 +489,7 @@ async function reset() {
     ok("§8 an anonymous giving page load has no 4xx response", bad.length === 0, bad);
     ok("§8 and no console error", errs.length === 0, errs);
     await anon.close();
+    await ONE_TAP.page(browser, APP);   // §14 · FIX-247
     await browser.close();
   }
 

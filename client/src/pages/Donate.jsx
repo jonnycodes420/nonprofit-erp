@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo, lazy, Suspense } from "react";
 // server (`routes/give.js` reads the same module for the charge).
 import { FontSheet } from "../lib/publicFonts";   // FIX-74 item 4
 import * as RATES from "../../../shared/processingRates.js";
-import { emailStepSentence, firstFacts, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
+import { emailStepSentence, firstFacts, noAnswerSentence, receiptPromised, thanksFallbackSentence } from "../../../shared/giftStartWords.js";   // MONEY-3 item 4
 import { useParams } from "react-router-dom";
 import { useFeeBox } from "../lib/feeBox";   // HOTFIX-FEE
 import { API } from "../lib/apiBase";   // SPLIT-6
@@ -425,6 +425,7 @@ export default function Donate({ preview = null }) {
   const [expressCover, setExpressCover] = useFeeBox(express && express.coverFeesStartChecked);   // HOTFIX-FEE
   const [expressBusy, setExpressBusy] = useState(false);
   const [expressDone, setExpressDone] = useState("");
+  const [expressEnd, setExpressEnd] = useState("");   // FIX-247: "" she can give · "asking" no answer yet, may check again · "waiting" no answer, can't check · "refused"
   // ── GIVE-2 §8 — the employers this organisation knows match, shown on the
   // page the gift just landed on. Public information (each company's own
   // published policy and its own form link): no donor, no gift, no amount.
@@ -827,17 +828,25 @@ export default function Donate({ preview = null }) {
     const exBase = Math.round(Number(expressAmt) || 0);
     const exFee = exBase >= 100 ? grossUpCents(exBase) - exBase : 0;
     const exCharged = ex.coverFeesEnabled && expressCover ? exBase + exFee : exBase;
+    // FIX-247: one opening of the link is one payment. Once an answer is missed the amount stays as it was, and the only thing
+    // to press is Check again, which finds the first payment. Only the server's own word for a refusal is one. A server from
+    // before this change sends no `noAnswer` and can't check, so then nothing is offered.
+    const again = expressEnd === "asking";
+    const unheard = mayCheck => { setExpressErr(ex.noAnswer || noAnswerSentence({ receipts: receiptComing })); setExpressEnd(mayCheck && ex.noAnswer ? "asking" : "waiting"); };
     const give = async () => {
-      setExpressErr(""); setExpressBusy(true);
+      if (!again) setExpressErr("");
+      setExpressBusy(true);
       try {
         const r = await fetch(`${API}/express/${orgSlug}/charge`, {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ session: ex.session, amount: exBase / 100, coverFees: !!(ex.coverFeesEnabled && expressCover) }),
+          body: JSON.stringify({ session: ex.session, amount: exBase / 100, coverFees: !!(ex.coverFeesEnabled && expressCover), again }),
         });
         const d = await r.json();
-        if (!r.ok) { setExpressErr(d.message || "That did not go through."); return; }
-        setExpressDone(d.message || "Thank you.");
-      } catch { setExpressErr("Steward could not reach the server. Nothing has been charged."); }
+        if (r.ok) { setExpressDone(d.message || "Thank you."); return; }
+        if (d.error === "charge_failed" || d.error === "needs_card") { setExpressErr(d.message); setExpressEnd("refused"); return; }
+        if (again || r.status >= 500) { unheard(d.error !== "expired"); return; }
+        setExpressErr(d.message || "That did not go through.");
+      } catch { unheard(true); }
       finally { setExpressBusy(false); }
     };
     return (
@@ -877,8 +886,8 @@ export default function Donate({ preview = null }) {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(96px, 1fr))", gap: 8, marginBottom: 8 }}>
                 {(ex.amountsCents || []).map(c => (
                   <button key={c} type="button" className="express-amt" data-cents={c}
-                    aria-pressed={expressAmt === c} onClick={() => setExpressAmt(c)}
-                    style={{ padding: "12px 0", borderRadius: 8, cursor: "pointer", fontSize: 16, fontWeight: 700,
+                    aria-pressed={expressAmt === c} onClick={() => setExpressAmt(c)} disabled={expressBusy || !!expressEnd} title={expressEnd ? "The amount stays as it was" : undefined}
+                    style={{ padding: "12px 0", borderRadius: 8, cursor: expressEnd ? "default" : "pointer", opacity: expressEnd && expressAmt !== c ? 0.5 : 1, fontSize: 16, fontWeight: 700,
                              border: "1px solid " + (expressAmt === c ? th.primary : "rgba(0,0,0,0.14)"),
                              background: expressAmt === c ? th.primary : "transparent",
                              color: expressAmt === c ? th.primaryFg : T.ink }}>
@@ -894,7 +903,7 @@ export default function Donate({ preview = null }) {
               ) : null}
               {ex.coverFeesEnabled && exBase >= 100 ? (
                 <label className="express-cover" style={{ display: "block", fontSize: 13, color: T.ink2, marginBottom: 14 }}>
-                  <input type="checkbox" checked={expressCover} onChange={e => setExpressCover(e.target.checked)} />{" "}
+                  <input type="checkbox" checked={expressCover} disabled={expressBusy || !!expressEnd} onChange={e => setExpressCover(e.target.checked)} />{" "}
                   Add {fmtAmt(exFee / 100)} to cover the card fee.
                   {ex.coverFeeRateSentence ? (
                     <span style={{ display: "block", fontSize: 12, color: T.ink3, marginTop: 3, marginLeft: 22 }}>
@@ -904,18 +913,25 @@ export default function Donate({ preview = null }) {
                 </label>
               ) : null}
               {expressErr ? (
-                <div className="express-err" style={{ fontSize: 13, color: T.gold, marginBottom: 10, lineHeight: 1.5 }}>{expressErr}</div>
+                <div className="express-err" style={{ fontSize: 13, color: expressEnd ? T.ink : T.gold, marginBottom: 10, lineHeight: 1.5 }}>{expressErr}</div>
               ) : null}
+              {expressEnd === "refused" ? (
+                <a href={basePath} className="express-usual" style={{ display: "block", textAlign: "center", background: th.primary, color: th.primaryFg,
+                     textDecoration: "none", borderRadius: 10, padding: "14px 0", fontSize: 16, fontWeight: 700, fontFamily: th.sans }}>
+                  Give the usual way
+                </a>
+              ) : expressEnd === "waiting" ? null : (
               <button type="button" className="express-give" onClick={give} disabled={expressBusy || !exBase}
                 style={{ width: "100%", padding: "14px 0", borderRadius: 10, border: "none",
                          cursor: expressBusy ? "default" : "pointer", background: th.primary, color: th.primaryFg,
                          fontSize: 16, fontWeight: 700, fontFamily: th.sans, opacity: expressBusy ? 0.6 : 1 }}>
-                {expressBusy ? "One moment…" : `Give ${fmtAmt(exCharged / 100)}`}
+                {expressBusy ? "One moment…" : again ? "Check again" : `Give ${fmtAmt(exCharged / 100)}`}
               </button>
-              <a href={basePath} className="express-other" style={{ display: "block", marginTop: 12, fontSize: 13,
+              )}
+              {expressEnd ? null : <a href={basePath} className="express-other" style={{ visibility: expressBusy ? "hidden" : "visible", display: "block", marginTop: 12, fontSize: 13,
                    color: th.primary, textAlign: "center" }}>
                 Use a different card or amount
-              </a>
+              </a>}
               <div style={{ fontSize: 12, color: T.ink3, marginTop: 14, lineHeight: 1.5 }}>
                 {ex.definition}
               </div>
