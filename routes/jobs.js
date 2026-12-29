@@ -107,9 +107,9 @@ if (!backgroundTicksDisabled()) {
 // ── INT-3 · THE DAILY PULL FROM THE EMAIL TOOL ─────────────────────────────
 // Campaign activity and unsubscribes, once a day. A newsletter's opens do not
 // change by the hour, and Mailchimp's rate limit is a shared resource that a
-// keener schedule would spend for nothing. Mailchimp also pushes unsubscribe
-// and cleaned events as they happen, so this pull is the reconciliation, not
-// the only path.
+// keener schedule would spend for nothing. This is the only way an unsubscribe
+// there reaches Steward: Mailchimp can send each one as it happens, but nothing
+// in Steward gives it the address to send to (FIX-208).
 const EMAIL_MARKETING_SYNC_INTERVAL_MS = 24 * 60 * 60 * 1000;
 if (!backgroundTicksDisabled()) {
   const runEmailMarketing = () => require("./finance").processEmailMarketing();

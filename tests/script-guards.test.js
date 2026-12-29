@@ -512,6 +512,9 @@ const PROD_READONLY = [
   // FIX-161: counts people in the Trash with a plan that can still charge and, with --stripe, lists plans Steward has no row of; ids,
   // dollars and dates, READ ONLY session, Stripe only listed, no --apply.
   "fix161-lost-plans-readonly",
+  // FIX-208: lists, by org, the email tools connected, and counts people Steward emailed after the day they unsubscribed there; ids and
+  // counts, READ ONLY session, no --apply.
+  "fix208-emailed-after-stopping-readonly",
   // FIX-209: counts, by org, people and gifts a "Not a gift" group left half saved; ids, counts and dollars, READ ONLY session, no --apply.
   "fix209-half-saved-groups-readonly",
   // FIX-156: counts, by org, gifts a tax letter's mark made read as thanked; ids, counts and dollars, only SELECTs, no --apply.
