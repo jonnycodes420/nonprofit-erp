@@ -4,6 +4,8 @@
 //   answers    an erased person has no survey answers, and a survey link made for them asks for a name
 //   family     a record merged into them, and one merged into that, are erased with them, on one record of the erasure; the merges
 //              stay done; the other person of a merge that was undone is as they were; no total moves
+//   lent       what an undone merge gave somebody else of theirs is in nobody's history and no merge row, however many merges deep
+//   words      a one-word name a merged record had changes nobody else's words
 //   together   an Undo, or a merge, pressed at the same moment as an erasure
 //   marks      somebody marked do not email can't be emailed after the erasure
 //   files      a file on their notes goes, and the same file on somebody else's note stays
@@ -129,6 +131,76 @@ async function checks({ ok, api, q, tok, ORG, slug, BASE, findAnywhere, totals }
   ok("a plan only a merged record names stops the erasure until it is settled", (await erase(top)).body.error === "active_plan" && !!(await api("GET", `/donors/${top}/erase-check`, tok)).body.sentence);
   await q("UPDATE donors SET stripe_subscription_status = 'canceled' WHERE id=$1", [low]);
   ok("and one that has ended doesn't", (await erase(top)).status === 200 && (await people([top, low])).every(gone));
+
+  // ── lent ─────────────────────────────────────────────────────────────────
+  // Merged into somebody, who was merged into somebody else, both undone since. Each living person keeps every word of their own.
+  const w = crypto.randomBytes(4).toString("hex"), tag = `Ward ${w}`, street = `9 Larch ${w} Row`;
+  const lentBy = await mk("Ottoline Hazelgrove", "ottoline@fx241.invalid", { phone: "555-0191" }), near = await mk("Rupert Ingleby", null), far = await mk("Saskia Mountjoy", "saskia@fx241.invalid");
+  const set = (id, o) => q(`UPDATE donors SET ${Object.keys(o).map((k, i) => `${k} = $${i + 2}`).join(", ")} WHERE id=$1`, [id, ...Object.values(o)]);
+  await set(lentBy, { tags: JSON.stringify([tag, "Gala"]), custom_fields: JSON.stringify({ unit: `bay ${w}` }), address: street, city: "Sorrel Bay", employer: `Hazel ${w} Ltd`, notes: `Lent ${w} words`, deceased_note: null });
+  await set(near, { tags: JSON.stringify(["Board", "Gala"]), city: "Dunmere", address: "1 Own Street", custom_fields: JSON.stringify({ seat: "aisle" }) });
+  const l1 = await merge(near, lentBy, { address: "kept", city: "kept" });
+  await set(near, { tags: JSON.stringify(["Board", "Gala", tag, "Choir"]) });   // a tag she added while they were one
+  await set(near, { phone: "555-0199" });                                       // their phone put right, in place of the one that was lent
+  await set(near, { city: "Sorrel Bay" });                                      // typed for this person: the merge kept Dunmere
+  await set(near, { notes: `Lent ${w} words. Rupert likes tea.` });             // her own words, written after the lent ones
+  const extra = await mk("Rory Ingleby", "rory@fx241.invalid"), l3 = await merge(near, extra);
+  await q("INSERT INTO import_person_changes (org_id, import_id, donor_id, before, after) VALUES ($1,'imp_fx241',$2,$3,$4)", [ORG, near, JSON.stringify({ email: "ottoline@fx241.invalid" }), JSON.stringify({ email: "rupert.new@fx241.invalid" })]);
+  const l2 = await merge(far, near);
+  for (const m of [l2, l1]) { const r = await api("POST", `/data-health/merges/${m}/undo`, tok, {}); if (r.status !== 200) throw new Error("undo: " + JSON.stringify(r.body)); }
+  const liveNow = async () => JSON.stringify(await q("SELECT to_jsonb(d.*) - 'updated_at' AS d FROM donors d WHERE id = ANY($1) ORDER BY id", [[near, far]])), liveWas = await liveNow();
+  const lent = async () => JSON.stringify([await q("SELECT before, after FROM person_changes WHERE org_id=$1 AND donor_id = ANY($2)", [ORG, [near, far]]), await q("SELECT before, after FROM import_person_changes WHERE org_id=$1", [ORG]),
+    await q("SELECT kept_name, merged_name, kept_before, merged_before, set_aside, reasons, gift_undo FROM donor_merges WHERE org_id=$1 AND id = ANY($2)", [ORG, [l1, l2, l3]])]);
+  const THEIRS = [tag, `bay ${w}`, street, `Hazel ${w}`, `Lent ${w}`, "ottoline", "Hazelgrove", "555-0191"], held = t => THEIRS.filter(x => t.toLowerCase().includes(x.toLowerCase()));
+  ok("setup: what was lent is in the other people's history", held(await lent()).length >= 6, held(await lent()));
+  await erase(lentBy);
+  ok("what an undone merge lent is in nobody's history and no merge row, however many merges deep", held(await lent()).length === 0, held(await lent()));
+  const pages = JSON.stringify([(await api("GET", `/donors/${near}/history`, tok)).body, (await api("GET", `/donors/${far}/history`, tok)).body]);
+  ok("nor on the page she reads it on", held(pages).length === 0, held(pages));
+  const own = JSON.stringify(await q("SELECT before, after FROM person_changes WHERE org_id=$1 AND donor_id=$2", [ORG, near]));
+  ok("every edit made to the living person meanwhile stays", ["Choir", "555-0199", "Sorrel Bay", "Rupert likes tea."].every(x => own.includes(x)), own);
+  ok("a tag both of them had stays", (await q("SELECT 1 FROM person_changes WHERE org_id=$1 AND donor_id=$2 AND before->>'tags' LIKE '%Gala%' AND after->>'tags' LIKE '%Gala%' AND after->>'tags' LIKE '%Choir%'", [ORG, near])).length >= 1, own);
+  ok("and both living records are untouched", await liveNow() === liveWas);
+  // A merge that still stands kept a copy of the living person as they were then. Undoing it now brings back nothing of the erased one.
+  const late = await api("POST", `/data-health/merges/${l3}/undo`, tok, {});
+  ok("undoing the other merge later brings nothing of theirs back", late.status === 200 && held(JSON.stringify([await liveNow(), await lent()])).length === 0, [late.status, held(await liveNow()), held(await lent())]);
+
+  // ── words ────────────────────────────────────────────────────────────────
+  const full = await mk("Marigold Ellisander", "marigold@fx241.invalid"), short = await mk("Marigold", "m2@fx241.invalid"), namesake = await mk("Marigold Thornquist", "mt@fx241.invalid");
+  await merge(full, short, { name: "kept" });
+  await api("POST", `/donors/${namesake}/interactions`, tok, { type: "note", note: "Marigold Thornquist called about Marigold Ellisander." });
+  await q("INSERT INTO import_file_rows (org_id, import_id, n, line, kind, who, cents) VALUES ($1,'imp_fx241',1,1,'skipped','Marigold',0)", [ORG]);
+  await q("INSERT INTO households (id, org_id, name, created_by) VALUES ('hh_fx241',$1,'The Thornquists','system:test')", [ORG]);
+  await set(short, { household_id: "hh_fx241" });
+  const home = await mk("Marigold", "m3@fx241.invalid");
+  await q("INSERT INTO receipts (id, org_id, donor_id, type, household_id, receipt_number, amount, deductible_amount, snapshot, created_by) VALUES ('rcp_fx241', $1, $2, 'household_year_end', 'hh_fx241', 'FX241', 0, 0, $3, 'system:test')", [ORG, namesake, JSON.stringify({ donorName: "The Thornquists", members: [{ name: "Marigold", id: home }], lineItems: [] })]);
+  await q("INSERT INTO receipts (id, org_id, donor_id, type, household_id, receipt_number, amount, deductible_amount, snapshot, created_by) VALUES ('rcp_fx241b', $1, $2, 'household_year_end', 'hh_fx241', 'FX241B', 0, 0, $3, 'system:test')", [ORG, namesake, JSON.stringify({ memberIds: [short, namesake], members: [{ name: "Marigold" }, { name: "Marigold Thornquist" }], lineItems: [{ giver: "Marigold" }] })]);
+  // The one-word name can be the one the merge kept: the fuller name is still the only one looked for.
+  const longer = await mk("Clement Ashgrove", "clement@fx241.invalid"), clipped = await mk("Clement", "c2@fx241.invalid");
+  await merge(longer, clipped, { name: "other" });
+  await api("POST", `/donors/${namesake}/interactions`, tok, { type: "note", note: "In clement weather we call Clement Ashgrove." });
+  await erase(full); await erase(longer);
+  ok("the same when the merge kept the shorter name", (await q("SELECT 1 FROM interactions WHERE org_id=$1 AND donor_id=$2 AND note = 'In clement weather we call an erased person.'", [ORG, namesake])).length === 1, await q("SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2", [ORG, namesake]));
+  const paper1 = (await q("SELECT snapshot, voided_at FROM receipts WHERE id='rcp_fx241b'"))[0];
+  ok("a household's statement they are on no longer names them, one word or not", !!paper1.voided_at && paper1.snapshot.members[0].name === "Erased person" && paper1.snapshot.members[1].name === "Marigold Thornquist" && paper1.snapshot.lineItems[0].giver === "Erased person", paper1);
+  const note = (await q("SELECT note FROM interactions WHERE org_id=$1 AND donor_id=$2 AND type='note' AND note LIKE '%Thornquist%'", [ORG, namesake]))[0].note;
+  ok("a one-word name a merged record had changes nobody else's words, and the full name still goes", note === "Marigold Thornquist called about an erased person.", note);
+  ok("nor a file row, nor a household's statement, that only says that word", (await q("SELECT who FROM import_file_rows WHERE org_id=$1 AND import_id='imp_fx241'", [ORG]))[0].who === "Marigold"
+    && (await q("SELECT voided_at FROM receipts WHERE id='rcp_fx241'"))[0].voided_at === null, await q("SELECT snapshot, voided_at FROM receipts WHERE id='rcp_fx241'"));
+
+  const target = await mk("Quillfeather", "office@fx241.invalid");
+  await api("POST", `/donors/${namesake}/interactions`, tok, { type: "note", note: "Marigold works at Quillfeather." });
+  await erase(target);
+  ok("somebody whose only name is one word is still taken out of others' words", (await q("SELECT 1 FROM interactions WHERE org_id=$1 AND note = 'Marigold works at an erased person.'", [ORG])).length === 1);
+
+  // ── twice, and an address two people share ───────────────────────────────
+  const twice = await erase(full);
+  ok("somebody already erased can't be erased again, and Steward says so", twice.status === 409 && twice.body.message === "This person was already erased.", twice);
+  const pat = await mk("Patience Orrick", "home.orrick@fx241.invalid"), jude = await mk("Jude Orrick", null);
+  for (const [id, who, name] of [["va_fx1", jude, "Jude Orrick"], ["va_fx2", pat, "Patience Orrick"], ["va_fx3", null, "Patience O."]])
+    await q("INSERT INTO volunteer_applications (id, org_id, person_id, name, email) VALUES ($1,$2,$3,$4,'home.orrick@fx241.invalid')", [id, ORG, who, name]);
+  await erase(pat);
+  ok("a living person's volunteer application stays, though it came from an address they shared", JSON.stringify((await q("SELECT id FROM volunteer_applications WHERE org_id=$1 AND id LIKE 'va_fx%'", [ORG])).map(r => r.id)) === '["va_fx1"]');
 
   // ── together ─────────────────────────────────────────────────────────────
   const pair = async n => { const a = await mk(`Kestrel Vantongeren ${n}`, `kestrel${n}@fx241.invalid`), b = await mk(`Kes Vantongeren ${n}`, `kes${n}@fx241.invalid`); return { a, b, m: await merge(a, b) }; };

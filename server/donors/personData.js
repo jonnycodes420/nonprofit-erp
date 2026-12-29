@@ -122,8 +122,8 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
     };
     // FIX-241: everything below is for them and for every record merged into them.
     const about = await FAMILY.take(client, orgId, donorId);
-    if (!about || about.mergedAway) return about;
-    const { ids, people, names, emails } = about;
+    if (!about || about.mergedAway || about.already) return about;
+    const { ids, known, names, emails } = about;
     // FIX-161: a card that can still be charged is said first, and she chooses. The erasure never cancels the plan itself.
     const left = await require("./trashHolds").planLeft((sql, args) => queryTx(client, sql, args), orgId, ids);
     if (left && !opts.planStays) return { planLeft: left };
@@ -138,9 +138,9 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
     await step(`UPDATE receipts SET sent_to=NULL, pdf_data=NULL,
                   snapshot = CASE WHEN snapshot IS NULL THEN NULL ELSE jsonb_set(snapshot - 'donorAddress' - 'donorEmail' - 'customMessage', '{donorName}', to_jsonb($3::text)) END
                 WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids, ERASED_NAME]);
-    for (const p of people) await require("../receipts/statementErase").eraseFromStatements({ client, step, orgId, donorId: p.id, name: p.name, household: p.household_id, erasedName: ERASED_NAME });   // YEAREND-1
+    for (const p of known) await require("../receipts/statementErase").eraseFromStatements({ client, step, orgId, donorId: p.id, name: p.name, household: p.household_id, erasedName: ERASED_NAME });   // YEAREND-1
     await step(`UPDATE pledges SET notes=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);
-    for (const p of people) await require("../erasure/alsoErase").run({ step, orgId, donorId: p.id, name: p.name, emails });   // MIGRATE-1: names other products keep
+    for (const p of known) await require("../erasure/alsoErase").run({ step, orgId, donorId: p.id, name: p.name, emails });   // MIGRATE-1: names other products keep
     await step(`UPDATE pos_sales SET buyer_name=NULL, buyer_email=NULL, buyer_phone=NULL WHERE org_id=$1 AND person_id = ANY($2::text[])`, [orgId, ids]);
     await step(`UPDATE payment_recovery_events SET detail=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);
     await step(`UPDATE event_attendees SET name=$3, email=NULL, notes=NULL, dietary=NULL, recognition=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids, ERASED_NAME]);
@@ -155,12 +155,12 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
     // (through a redacted copy: the log itself is append-only), reads "an erased person". Done while the name is known.
     await require("../erasure/eraseWords").takeOut(step, orgId, { names, emails, id: ids });
     // VOL-3 item 3: their volunteer record, what they sent from the volunteer page, and every
-    // application that is theirs (linked to them, or sent from one of their addresses) with its
+    // application that is theirs (linked to them, or to nobody and sent from one of their addresses) with its
     // answers. An erased person's name must not survive on the Applications list.
     for (const t of ["volunteer_notes", "volunteer_signups", "volunteer_group_members", "volunteer_credentials", "volunteer_magic_links", "supporter_links", "supporter_sessions",
                      "volunteer_records", "volunteer_page_signups"])
       await step(`DELETE FROM ${t} WHERE org_id=$1 AND person_id = ANY($2::text[])`, [orgId, ids]);
-    await step(`DELETE FROM volunteer_applications WHERE org_id=$1 AND (person_id = ANY($2::text[]) OR lower(email) = ANY($3::text[]))`, [orgId, ids, emails]);
+    await step(`DELETE FROM volunteer_applications WHERE org_id=$1 AND (person_id = ANY($2::text[]) OR (person_id IS NULL AND lower(email) = ANY($3::text[])))`, [orgId, ids, emails]);
     await step(`DELETE FROM agent_writes WHERE org_id=$1 AND entity_id = ANY($2::text[])`, [orgId, ids]);
     await FAMILY.clear(client, orgId, ids, ERASED_NAME);   // what each merge kept for its Undo: the records as they were, a gift's notes
     // SAFE-7 item 5: a journey email still waiting to go is closed; one already sent keeps its row, without its words.

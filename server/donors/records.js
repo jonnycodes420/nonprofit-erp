@@ -778,6 +778,7 @@ app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(
   const who = { ...actor(req), role: req.user.support ? "support" : req.user.role };
   const out = await PD.erasePerson(req.user.orgId, req.params.id, who, { asked, planStays: req.body?.planStays === true });
   if (!out) return res.status(404).json({ error: "Not found" });
+  if (out.already) return res.status(409).json({ error: "already_erased", message: "This person was already erased." });
   if (out.mergedAway) return res.status(409).json(MERGED_AWAY);
   if (out.planLeft) return res.status(409).json({ error: "active_plan", message: require("./trashHolds").eraseSentence(out.planLeft) });
   const rec = out.record || {};
