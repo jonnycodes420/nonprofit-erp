@@ -9,6 +9,7 @@
 // §23 every Undo of a thank-you puts back the thank-you's part and nothing else: a receipt or a tax letter made in between stays.
 // §24 the words on the timeline, on the organization's own day. §25 the gift deleted and brought back.
 // §26 a gift that came back to the list is edited, thanked and un-thanked by every door: its letter's day and who marked it stay.
+// §27 the ship itself puts people into groups about thanks and starts no journey for them (server/groups/groups.js BASELINE_REPORT).
 // RED ON MAIN with nothing planted: §19 to §24. Planted here, one at a time:
 //   · the tax letter out of LEGACY                                        (§19, §20, §22)
 //   · the `created_at` side of the rule out of CANT_TELL                  (§19: a gift that can't be told asks for a second thank-you)
@@ -207,6 +208,29 @@ async function taxLetters({ ok, api, q, TODAY, ACT, login, bcrypt }) {
     ok(`§26 thanked by ${what}, then Undo: thanked, then waiting, the letter kept through both`, r.status === 200 && un.status === 200 && say(mid).startsWith("thanked 20") && kept(mid) && say(s) === "waiting" && kept(s), { r: r.status, un: un.status, mid: mid.row, s: s.row });
     const p2 = await phone(g); ok(`§26 and a call after that Undo says phone, by whoever called (${what})`, !p2, p2);
   }
+
+  // ── §27 the ship itself starts no journey: a line taken by the code before it, then the first look here ──
+  const RAE = await person("Rae Hollinder"), TAM = await person("Tam Birchwood");
+  const rg = await api("POST", `/donors/${RAE}/gifts`, tok, { amount: 120, date: dayOffset(-3), type: "cash", payment_method: "check" });   // came back to the list with this build
+  await q(`UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=NOW() - INTERVAL '2 days', acknowledged_via='letter', acknowledged_by_name='Dana' WHERE id=$1`, [(rg.body.gift || rg.body).id]);
+  const report = { kind: "builder", def: { entity: "gifts", columns: ["donor", "amount"], filter: { op: "and", rules: [{ field: "acknowledged", cmp: "eq", value: false }] } }, label: "r", by: `u_${ORG}` };
+  const made = [];
+  for (const [name, rules] of [["Not thanked, any gift", { unthankedOver: "0" }], ["Waiting for thanks", { awaitingThanks: "1" }], ["Thanked is No", { report: JSON.stringify(report) }]]) {
+    const g = await api("POST", "/groups", tok, { name, kind: "dynamic", rules }), gid = g.body.id || (g.body.group || {}).id;
+    const j = await api("POST", "/journeys", tok, { name: `J ${name}`, trigger: "joined_group", triggerFilters: { groupId: gid }, enabled: true, steps: [{ label: "Call them", type: "follow_up", channel: "call", offsetDays: 1, daysAfter: 1, dayOffset: 1 }] });
+    const jid = (j.body.journey || j.body).id; await api("PATCH", `/journeys/${jid}`, tok, { enabled: true }); made.push({ name, gid, jid });
+    const [armed] = await q(`SELECT journey_enabled AS on FROM cultivation_templates WHERE id=$1`, [jid]); if (!armed || !armed.on) made.off = name;
+    await q(`DELETE FROM group_sweep_seen WHERE group_id=$1`, [gid]);   // the line the code before took: Rae was not in the group
+    for (const mark of name === "Thanked is No" ? ["__baseline__", "__baseline_2__"] : ["__baseline__"]) await q(`INSERT INTO group_sweep_seen (org_id,group_id,donor_id,seen_on) VALUES ($1,$2,$3,$4)`, [ORG, gid, mark, TODAY]);
+  }
+  const started = async () => (await q(`SELECT p.donor_id AS d, t.name AS j FROM cultivation_plans p JOIN cultivation_templates t ON t.id=p.template_id WHERE p.org_id=$1 AND t.id = ANY($2) ORDER BY 2, 1`, [ORG, made.map(m => m.jid)])).map(r => `${r.j}: ${r.d === RAE ? "Rae" : r.d === TAM ? "Tam" : r.d}`);
+  const inside = async (gid, d) => (((await api("GET", `/groups/${gid}`, tok)).body || {}).members || []).some(m => m.id === d);
+  await api("POST", "/journeys/run-sweep", tok, {}); const first = await started();
+  ok("§27 fixture: the three journeys are on, and Rae is in each group now", !made.off && (await Promise.all(made.map(m => inside(m.gid, RAE)))).every(Boolean), made);
+  ok("§27 the first look after the ship starts a journey for nobody", first.length === 0, first);
+  await api("POST", `/donors/${TAM}/gifts`, tok, { amount: 45, date: TODAY, type: "cash", payment_method: "check" });
+  await api("POST", "/journeys/run-sweep", tok, {}); const then = await started();
+  ok("§27 a real new gift nobody has thanked still starts each one, for its giver only", then.length === 3 && then.every(x => /: Tam$/.test(x)), then);
 
   // ── §25 deleted, and brought back ─────────────────────────────────────────
   const C3 = await campaign("Fairweather Last"), lg = await api("POST", `/donors/${UNA}/gifts`, tok, { amount: 77, date: dayOffset(-6), type: "cash", payment_method: "check", campaignId: C3 }), L = (lg.body.gift || lg.body).id;
