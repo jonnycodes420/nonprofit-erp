@@ -91,14 +91,15 @@ export function recurringSentence({ amountCents, interval, standing, nextOn }) {
 
 // FIX-188 · THE ROWS UNDER THE TOTAL ADD UP TO IT. A total brought in from an old system has no gifts of its own, and
 // gifts on file from the days it covers are inside it already. So it is one last row: what is left of it once those
-// are listed. When they come to more than it, they can't add up, and the row says they are part of it.
+// are listed. When they come to more than it, they can't add up:
+// the row is the whole old total, and the note says the total uses it in their place. Never "part of it": one gift can be the bigger.
 // oldCents: the total brought in. insideCents: the listed gifts it already covers. Null when there is no row.
 export function earlierRow({ oldCents, insideCents = 0, through }) {
   const left = oldCents - insideCents, when = dayWordsFull(through);
   if (left === 0) return null;
   const words = also => `${also ? "Also given" : "Given"}${when ? ` through ${when}` : ""}, from earlier records`;
   if (left > 0) return { label: words(insideCents !== 0), cents: left, note: "" };
-  return { label: words(false), cents: oldCents, note: "The gifts listed above from that time are part of this amount, so they are not added again." };
+  return { label: words(false), cents: oldCents, note: "This is the amount in the organization's earlier records for that time. The total uses it in place of the gifts listed above from that time." };
 }
 
 // WHICH SECTIONS RENDER. `counts` is what the person actually has; a section

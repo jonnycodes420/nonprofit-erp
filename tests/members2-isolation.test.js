@@ -150,7 +150,17 @@ async function whatTheyGave(slug, tokC, day) {
   await G(old2, 450, "2024-01-05"); await G(old2, 150, "2024-02-05"); await G(old2, 60, "2024-03-04");
   p = await page(old2);
   ok("gifts that come to more than the old total: the total is still Lifetime", p.total === 56000 && await lifetime(old2) === 56000, p);
-  ok("and the page says they are part of it", noted(p, "Given through 3 March 2024") === "50000" && /are part of this amount, so they are not added again/.test(p.text), p.text);
+  const NOTE = "This is the amount in the organization's earlier records for that time. The total uses it in place of the gifts listed above from that time.";
+  ok("and the page says the total uses the old amount in their place", noted(p, "Given through 3 March 2024") === "50000" && p.text.includes(NOTE), p.text);
+  const old3 = await P("old3", { ...old, imported_total: 100 });
+  await G(old3, 5000, "2024-01-05");
+  p = await page(old3);
+  ok("one gift far bigger than the old total: the total is still Lifetime", p.total === 10000 && await lifetime(old3) === 10000, p);
+  ok("and the page never says that gift is part of the smaller amount", p.text.includes(NOTE) && !/part of this amount/.test(p.text), p.text);
+  // An older row can hold a blank date ('' and not null). The total calls it inside the old total, so the rows must too.
+  const old4 = await P("old4", old);
+  await G(old4, 20, ""); await G(old4, 60, "2024-03-04");
+  await same("an old total and a gift whose date is blank", old4, 56000);
 
   // A receipt link is there only when it opens.
   const rec = await P("rec"), pdf = Buffer.from("%PDF-1.4 test").toString("base64");
