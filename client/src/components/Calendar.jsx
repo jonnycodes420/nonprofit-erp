@@ -29,6 +29,7 @@ import { moveRequest, movedWords, addDaysCivil } from "../../../shared/calendarM
 import { entryKey } from "../lib/entryKey";   // FLOWS-4: one action, one key
 import { displayDay } from "../../../shared/displayDate.js";
 import { AddToRecord } from "./MeetingPanels";
+import { meetingNote, useMeetingZone } from "../lib/meetingTime";   // FIX-222
 import { FinishSheet } from "./Tasks";
 import BeforeYourMeeting, { useBeforeMeeting } from "./BeforeYourMeeting";   // VOICE-3
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
@@ -682,6 +683,8 @@ function QuickForm({ form, calendar, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const needsDonor = form.kind !== "event";
+  const { zone, sure } = useMeetingZone(form.kind === "meeting");   // FIX-222: the boxes are the organization's clock, as the Calendar is
+  const at = time || "10:00", note = form.kind === "meeting" && date ? meetingNote(`${date}T${at}`, zone) : "";
   useEffect(() => {
     if (!needsDonor || q.trim().length < 2) { setHits([]); return undefined; }
     const t = setTimeout(() => apiFetch(`/donors?search=${encodeURIComponent(q.trim())}&limit=8`).then(r => setHits((r.donors || r.rows || r || []).slice(0, 8))).catch(() => setHits([])), 200);
@@ -714,9 +717,8 @@ function QuickForm({ form, calendar, onClose, onSaved }) {
         await apiFetch("/events", { method: "POST", body: JSON.stringify({ name, date, eventType: "other", ...(time ? { startTime: time } : {}) }) });
         onSaved(`${name} is on the calendar.`);
       } else if (form.kind === "meeting") {
-        const startsAt = new Date(`${date}T${time || "10:00"}:00`).toISOString();
-        const endsAt = new Date(Date.parse(startsAt) + Number(mins) * 60000).toISOString();
-        const r = await apiFetch(`/donors/${chosen.id}/book-visit`, { method: "POST", body: JSON.stringify({ startsAt, endsAt, title: label || undefined }) });
+        await sure();
+        const r = await apiFetch(`/donors/${chosen.id}/book-visit`, { method: "POST", body: JSON.stringify({ date, time: at, zone, minutes: Number(mins), title: label || undefined }) });
         onSaved(r.sentence || "On your calendar.");
       } else {
         await apiFetch(`/donors/${chosen.id}/threads`, { method: "POST", body: JSON.stringify({ label: label || (form.kind === "call" ? "Call" : "Follow up"), due: date, ...(time ? { time } : {}) }) });
@@ -743,6 +745,7 @@ function QuickForm({ form, calendar, onClose, onSaved }) {
           <TimeInput hours aria-label="Time" value={time} onChange={e => setTime(e.target.value)} style={{ ...inp, flex: "0 1 150px" }} />
           {form.kind === "meeting" && <select aria-label="How long" value={mins} onChange={e => setMins(e.target.value)} style={inp}>{["30", "45", "60", "90"].map(m => <option key={m} value={m}>{m} minutes</option>)}</select>}
         </div>
+        {note && <div data-testid="meeting-time-note" style={{ fontSize: 12.5, color: T.ink3 }}>{note}</div>}
         {/* FLOWS-1: one sentence, true either way: her calendar when one is connected, Steward's when not */}
         {form.kind === "meeting" && <div data-testid="cal-meeting-where" style={{ fontSize: 12.5, color: T.ink3 }}>{calendar && calendar.demo
           ? `It goes on Steward's calendar${who ? `, with ${who.name}` : ""}. This is a demonstration organization, so nothing goes to a real calendar and nobody is invited.`

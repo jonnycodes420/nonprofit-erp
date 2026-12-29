@@ -16,6 +16,7 @@ const { anthropicFor, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("
 const DOORS = require("../core/mailboxDoors");   // FIX-195: an archived organization's calendars sleep
 const SM = require("../tasks/stewardMeetings");   // FLOWS-1: a meeting with no calendar connected
 const meetingsSrc = require("../donors/meetings");   // FIX-14 Part 1 — meetings with a person, defined once
+const { clockAsked } = require("../shared/clockAsked");   // FIX-222: the one reader of a picked time
 const { TODAY } = require("./financeToday");   // CLOCK-1: "today" in a window is the org's day
 const SEALED_MAIL = require("../mail/sealedMail");   // SECURE-3: a synced email's body opens only through it
 
@@ -494,13 +495,27 @@ async function myCalendarConn(req, res, { provider = null } = {}) {
   return { conn, token };
 }
 const validInstant = v => { const t = Date.parse(String(v || "")); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
+// FIX-222 · WHEN A MEETING IS. A form sends the day, the time and the zone it was showing, and how long: the server makes
+// the moment (server/shared/clockAsked.js). A start nobody touched comes back as the moment it was, so changing only the
+// length never moves it. The drag, and a page open since before this, send both moments. Answers { startsAt, endsAt } or { refuse }.
+const BAD_TIME = { error: "bad_time", sentence: "Choose a start and an end, with the end after the start." };
+async function whenAsked(orgId, { date, time, zone, minutes, startsAt, endsAt } = {}) {
+  const onClock = date !== undefined || time !== undefined;
+  const { at, refuse } = onClock ? await clockAsked(date && time ? `${date}T${time}` : "", zone, async () => (await meetingTz(orgId)).tz)
+    : { at: validInstant(startsAt) };
+  if (refuse) return { refuse };
+  if (!at) return { refuse: BAD_TIME };
+  const start = new Date(at).toISOString();
+  const long = Number(minutes), end = minutes === undefined ? validInstant(endsAt) : validInstant(long > 0 && long <= 44640 ? new Date(Date.parse(start) + Math.round(long * 60000)).toISOString() : "");
+  return end && end > start ? { startsAt: start, endsAt: end } : { refuse: BAD_TIME };
+}
 
 app.post("/donors/:id/book-visit", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const [d] = await query(`SELECT id, name, email FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL`, [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Donor not found" });
-  const startsAt = validInstant(req.body?.startsAt), endsAt = validInstant(req.body?.endsAt);
-  if (!startsAt || !endsAt || endsAt <= startsAt) return res.status(400).json({ error: "bad_time", sentence: "Choose a start and an end, with the end after the start." });
+  const { startsAt, endsAt, refuse } = await whenAsked(req.user.orgId, req.body);
+  if (refuse) return res.status(400).json(refuse);
   const invite = req.body?.inviteDonor === true;
   if (invite && !d.email) return res.status(400).json({ error: "no_email", sentence: `${d.name} has no email on file, so there is nobody to invite.` });
   const chosen = ["google", "microsoft"].includes(req.body?.provider) ? req.body.provider : null;
@@ -539,8 +554,8 @@ app.post("/donors/:id/book-visit", requireAuth, checkWriteAccess, wrap(async (re
 app.post("/calendar/events/:id/move", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const c = await ownMeeting(req, res); if (!c) return;
   if (c.owner_user_id !== req.user.userId) return res.status(403).json({ error: "not_yours", sentence: "Only the person whose calendar it is can move it." });
-  const startsAt = validInstant(req.body?.startsAt), endsAt = validInstant(req.body?.endsAt);
-  if (!startsAt || !endsAt || endsAt <= startsAt) return res.status(400).json({ error: "bad_time", sentence: "Choose a start and an end, with the end after the start." });
+  const { startsAt, endsAt, refuse } = await whenAsked(req.user.orgId, req.body);
+  if (refuse) return res.status(400).json(refuse);
   if (c.provider === SM.PROVIDER || await SM.keptInSteward(query, req.user.orgId)) return SM.move({ query, run, actor }, req, res, c, { startsAt, endsAt });   // FLOWS-1, FLOWS-10 item 9: kept in Steward
   const got = await myCalendarConn(req, res, { provider: c.provider }); if (!got) return;
   const google = c.provider === "google";

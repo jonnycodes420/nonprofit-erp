@@ -10,6 +10,8 @@
 //      or saying why not; Start says who starts; Undo takes them out
 //   §2 Calendar: Add meeting saves once (pressed twice), closes, and shows;
 //      a task dragged from one day to the next moves, and Undo moves it back
+//   §2c FIX-222: a meeting booked or moved from Los Angeles, London and New York is at the organization's
+//      time, and so is its next step (tests/lib/fix222Meetings.js)
 //   §3 Year-end statement for a donor with 2026 gifts: the year is 2026, and
 //      the statement is shown with the org's name, the dates and the amounts;
 //      nothing is emailed
@@ -81,8 +83,8 @@ async function reset(org) {
   const { chromium } = require(PW);
   const browser = await chromium.launch();
   const session = [lg.body.token, JSON.stringify(lg.body.user), JSON.stringify(lg.body.org)];
-  const signedIn = async () => {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const signedIn = async (more = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ...more });
     await ctx.addInitScript(([tk, u, o]) => {
       if (!sessionStorage.getItem("flows1_signed_out")) { localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); }
     }, session);
@@ -153,6 +155,9 @@ async function reset(org) {
     ok("§2 pressed twice, it saves one meeting, closes, and the meeting shows (main: nothing saved)", meetings === 1 && await shown.count() === 1, { meetings, shown: await shown.count() });
     await shot("meeting-shown");
   });
+
+  // ── §2c the same meetings from computers on other clocks (FIX-222) ──
+  await require("./lib/fix222Meetings").meetingsOnTheOrgClock({ ORG, APP, ok, q, signedIn, leg });
 
   // ── §2b a task dragged to the next day ──
   await leg("§2b", async () => {

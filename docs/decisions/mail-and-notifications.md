@@ -674,6 +674,10 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
   time zone" is said only of the zone the organization is on now.
 - **A time that doesn't exist (the hour the clocks skip) or can't be read is refused with a sentence,** never moved and never dropped.
 - A time on a screen goes through `orgWhen` (`client/src/lib/orgClock.js`), which names the zone when this computer is on another.
+- **A meeting is the same** (part 2). Every form that books or moves one shows the organization's clock, asks for the zone as it opens
+  (`useMeetingZone`, `client/src/lib/meetingTime.js`) and sends the day, the time, that zone and the minutes. The server makes the moment
+  (`server/shared/clockAsked.js`, which `timeAsked` uses too), never the browser. A start or a length she didn't touch goes back as it
+  was. A drag moves by a difference, so it sends two moments. Read a meeting's time with `orgTimeOf` or `whenLabel`.
 
 ## An ask a person presses Send on (FIX-159)
 - **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.
