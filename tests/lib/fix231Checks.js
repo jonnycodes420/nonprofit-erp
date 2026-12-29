@@ -16,6 +16,7 @@ const { undoAndWait } = require("./undoWait");
 const { assertSurfacesAgree } = require("./surfacesAgree");
 const O = require("../fleet/lib/org");
 const { BASE } = require("../helpers");
+const { testNow } = require("../clock");
 
 module.exports = async function fix231Checks({ ok, api, q, sessions, calls, stripe, fire, settle }) {
   const ORG = "org_fleet_fix231", ACCT = "acct_fix231", N = "Saltmarsh Youth Arts (test)";
@@ -52,7 +53,7 @@ module.exports = async function fix231Checks({ ok, api, q, sessions, calls, stri
   const draft = d => q("SELECT id, status, body FROM milestone_drafts WHERE org_id=$1 AND donor_id=$2 AND milestone_key LIKE 'auction-winner:%' ORDER BY created_at", [ORG, d]);
   const card = async (x, id, amount = 20000) => {
     const [b] = await q("SELECT id FROM auction_bids WHERE item_id=$1 ORDER BY amount DESC LIMIT 1", [x.it]), [p] = await q("SELECT email FROM donors WHERE id=$1", [x.d]);
-    return fire({ id: `evt_f231_${id}_${Math.random()}`, type: "payment_intent.succeeded", account: ACCT, created: Math.floor(Date.now() / 1000), data: { object: { id: `pi_f231_${id}`, object: "payment_intent", amount, amount_received: amount, currency: "usd",
+    return fire({ id: `evt_f231_${id}_${Math.random()}`, type: "payment_intent.succeeded", account: ACCT, created: Math.floor(testNow() / 1000), data: { object: { id: `pi_f231_${id}`, object: "payment_intent", amount, amount_received: amount, currency: "usd",
       receipt_email: p.email, metadata: { org_id: ORG, auction_item_id: x.it, auction_bid_id: b.id, donor_name: "Card Payer" } } } });
   };
   const openPage = async it => { const from = calls.length; const r = await fetch(BASE + path(it), { method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "" });
@@ -264,7 +265,7 @@ module.exports = async function fix231Checks({ ok, api, q, sessions, calls, stri
   // A refund through Stripe keeps the item paid, as before. After the check above: a full refund leaves its thank-you
   // step open, on main too, which is not this build's.
   const quin = await won("Knot board", "Quin Lowe"); await card(quin, "quin"); await settle(1200);
-  await fire({ id: "evt_f231_ref", type: "charge.refunded", account: ACCT, created: Math.floor(Date.now() / 1000), data: { object: { id: "ch_f231", object: "charge", payment_intent: "pi_f231_quin", amount: 20000, amount_refunded: 20000, refunded: true, refunds: { data: [{ id: "re_f231", amount: 20000, status: "succeeded" }] } } } });
+  await fire({ id: "evt_f231_ref", type: "charge.refunded", account: ACCT, created: Math.floor(testNow() / 1000), data: { object: { id: "ch_f231", object: "charge", payment_intent: "pi_f231_quin", amount: 20000, amount_refunded: 20000, refunded: true, refunds: { data: [{ id: "re_f231", amount: 20000, status: "succeeded" }] } } } });
   await settle(1500);
   ok("§5 control: a full refund in Stripe takes the gift and leaves the item paid", !(await gifts(quin.d)).length && !!(await view(quin.it)).paidGiftId, [await gifts(quin.d), (await view(quin.it)).paidGiftId]);
   ok("§6 Steward sent no winner's email", (await q("SELECT COUNT(*)::int AS n FROM milestone_drafts WHERE org_id=$1 AND status='sent'", [ORG]))[0].n === mailBefore);

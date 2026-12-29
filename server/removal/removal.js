@@ -24,7 +24,7 @@
 // and apply()/undo() take the transaction client the route opens.
 
 const ownRules = require("../core/ownRules");   // FIX-181: what a product's own records say about a group
-const itemPaid = (...a) => require("../events/auctionPaid").itemPaid(...a);   // FIX-231: the one answer to "is this item paid?"
+const itemPaid = (...a) => require("../core/itemPaid").itemPaid(...a);   // FIX-231: the one answer to "is this item paid?"
 const n = (x, one, many) => `${x} ${x === 1 ? one : (many || one + "s")}`;
 // "Ana Ruiz", "Ana Ruiz and Ben Ode", "Ana Ruiz, Ben Ode and 3 others" (EVENTS-4)
 const listNames = (names, max = 5) => {

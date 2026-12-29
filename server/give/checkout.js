@@ -605,7 +605,7 @@ const donateHandler = async (req, res) => {
   if (auctionWin) {
     const itemId = auctionWin.item.id, acct = { stripeAccount: org.stripe_account_id };
     const got = await withAdvisoryLock(`auction-checkout:${itemId}`, async () => {
-      const [cur] = await query(`SELECT i.paid_payment_id, i.paid_gift_id, i.checkout_session_id, ${require("../events/auctionPaid").PAID_SQL("i")} AS paid FROM auction_items i WHERE i.id=? AND i.org_id=?`, [itemId, org.id]);
+      const [cur] = await query(`SELECT i.paid_payment_id, i.paid_gift_id, i.checkout_session_id, ${require("../core/itemPaid").PAID_SQL("i")} AS paid FROM auction_items i WHERE i.id=? AND i.org_id=?`, [itemId, org.id]);
       if (!cur || cur.paid_payment_id || cur.paid) return { refused: "This item has already been paid for." };
       if (cur.checkout_session_id) {
         try {

@@ -31,6 +31,7 @@ export default function AuctionPaidByHand({ it, isReadOnly, btn, money, notThese
   const [err, setErr] = useState("");
   const amount = money(it.winner.amount), name = it.winner.name;
   const maybe = (it.maybePaid || []).filter(g => !notThese.includes(g.id));
+  const why = isReadOnly ? "Reactivate your subscription to make changes." : undefined;
   const asking = maybe.length > 0 && !later;
   const start = () => { setErr(""); setLater(false); setF(x => x || { method: "Check", checkNumber: "", date: orgTodayCivil() }); setOpen(true); };
   const close = () => { setOpen(false); setF(null); setErr(""); };
@@ -49,10 +50,10 @@ export default function AuctionPaidByHand({ it, isReadOnly, btn, money, notThese
     }
     setBusy(false);
   };
-  const yes = (g, words) => <button key={g.id} type="button" style={btn(true)} disabled={isReadOnly || busy} data-testid={"auction-paid-yes-" + g.id} onClick={() => save({ giftId: g.id })}>{words}</button>;
+  const yes = (g, words) => <button key={g.id} type="button" style={btn(true)} title={why} disabled={isReadOnly || busy} data-testid={"auction-paid-yes-" + g.id} onClick={() => save({ giftId: g.id })}>{words}</button>;
   return (
     <>
-      {!open && !asking && <button type="button" style={{ ...btn(false), padding: "4px 10px", fontSize: 12 }} disabled={isReadOnly} data-testid={"auction-record-paid-" + it.id} onClick={start}>Record a check or cash</button>}
+      {!open && !asking && <button type="button" style={{ ...btn(false), padding: "4px 10px", fontSize: 12 }} title={why} disabled={isReadOnly} data-testid={"auction-record-paid-" + it.id} onClick={start}>Record a check or cash</button>}
       {asking && (
         <div style={box} role="group" aria-label={`Is this the payment for ${it.title}?`} data-testid={"auction-maybe-paid-" + it.id}>
           <div style={{ fontSize: 13.5, fontWeight: 700, color: T.ink }}>{maybe.length === 1
@@ -61,7 +62,7 @@ export default function AuctionPaidByHand({ it, isReadOnly, btn, money, notThese
           <div style={{ ...small, margin: "4px 0 10px" }}>If it is, Steward marks {it.title} paid with that gift and adds no other.</div>
           <div style={row}>
             {maybe.length === 1 ? yes(maybe[0], "Yes, that's this payment") : maybe.map(g => yes(g, `Yes, ${g.method === "Check" ? "the check" : g.method === "Cash" ? "the cash" : "the gift"} dated ${displayDate(g.date)}`))}
-            <button type="button" style={btn(false)} disabled={isReadOnly || busy} data-testid={"auction-paid-no-" + it.id} onClick={() => { onNot(maybe.map(g => g.id)); start(); }}>No, record another {amount}</button>
+            <button type="button" style={btn(false)} title={why} disabled={isReadOnly || busy} data-testid={"auction-paid-no-" + it.id} onClick={() => { onNot(maybe.map(g => g.id)); start(); }}>No, record another {amount}</button>
             <button type="button" style={btn(false)} disabled={busy} onClick={() => { close(); setLater(true); }}>Cancel</button>
           </div>
         </div>)}
@@ -77,7 +78,7 @@ export default function AuctionPaidByHand({ it, isReadOnly, btn, money, notThese
             <label style={label}>Date received
               <DateInput value={f.date} max={orgTodayCivil()} onChange={e => setF(x => ({ ...x, date: e.target.value }))} style={field} data-testid="auction-paid-date" /></label>
             <div className="paid-by-hand-go" style={{ ...row, flexWrap: "nowrap", marginTop: 20 }}><style>{"@media (max-width: 600px) { .paid-by-hand-go { margin-top: 2px !important; } }"}</style>
-              <button type="submit" style={btn(true)} disabled={isReadOnly || busy || !f.date} data-testid="auction-paid-save">{busy ? "Saving…" : `Record ${amount}`}</button>
+              <button type="submit" style={btn(true)} title={why || (f.date ? undefined : "Enter the date you received it.")} disabled={isReadOnly || busy || !f.date} data-testid="auction-paid-save">{busy ? "Saving…" : `Record ${amount}`}</button>
               <button type="button" style={btn(false)} disabled={busy} onClick={close}>Cancel</button>
             </div>
           </div>

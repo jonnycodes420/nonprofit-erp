@@ -8,7 +8,7 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const AC = require("../../events/auctionCore");   // PARITY-2 Part 4: who won, and the split
-const AP = require("../../events/auctionPaid");   // FIX-231: whether it is paid
+const AP = require("../../core/itemPaid");   // FIX-231: whether it is paid
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
 const PB = require("../../core/planBack");   // FIX-161

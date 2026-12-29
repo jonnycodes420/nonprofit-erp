@@ -39,7 +39,7 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
   const [one] = await query(`SELECT ${ONE.LISTED("md", "milestone_drafts")} AS listed FROM milestone_drafts md WHERE md.id = ? AND md.org_id = ?`, [draft.id, req.user.orgId]);
   const nothing = ONE.refusalOf(draft, one && one.listed);   // FIX-70: "$0", "0 hours", or an older letter at another number
   if (nothing) return { status: 409, error: nothing, code: "stale_figure" };
-  const paid = (await require("../events/auctionPaid").notSent(req.user.orgId, [draft])).get(draft.id);   // FIX-231: it asks for a payment that came
+  const paid = (await require("../core/itemPaid").notSent(req.user.orgId, [draft])).get(draft.id);   // FIX-231: it asks for a payment that came
   if (paid) return { status: 409, error: paid, code: "already_paid" };
   const donorRows = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [who.person.id, req.user.orgId]);
   const donor = donorRows[0];

@@ -480,7 +480,7 @@ function auctionWinsSql(orgId, p) {
     sql: `WITH top AS (${auctionCore.TOP_BIDS_SQL})
           SELECT i.id, 'auction_item' AS type, bd.donor_id, bd.name, ${require("../../shared/numbers/orgTime").orgDayTextSql("top.created_at", "i.org_id")} AS date,
                  ROUND(top.amount::numeric, 2) AS amount,
-                 i.title || CASE WHEN ${require("../events/auctionPaid").PAID_SQL("i")} THEN ' · paid' ELSE ' · not paid yet' END AS detail
+                 i.title || CASE WHEN ${require("../core/itemPaid").PAID_SQL("i")} THEN ' · paid' ELSE ' · not paid yet' END AS detail
             FROM auction_items i JOIN auctions a ON a.id = i.auction_id AND a.org_id = i.org_id
             JOIN top ON top.item_id = i.id
             JOIN auction_bidders bd ON bd.id = top.bidder_id AND bd.org_id = i.org_id

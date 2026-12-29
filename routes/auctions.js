@@ -318,7 +318,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
   const tz = await tzOf(orgId);
   const itemRows = await AC.itemStates(query, orgId, a.id);   // FIX-82: read once, for the items and for whether the auction is closed
   const maybe = await AP.fits(orgId, a, itemRows, tz);   // FIX-231: gifts on file that could be a winner's payment
-  const receipts = await AP.wrongReceipts(orgId, itemRows.map(st => st.paid_gift_id).filter(Boolean));
+  const receipts = await require("../server/core/itemPaid").overstated(orgId, itemRows.map(st => st.paid_gift_id).filter(Boolean));
   const items = itemRows.map(st => {
     const winner = st.closed && st.bid_id ? {
       bidderId: st.bidder_id, name: st.bidder_name, email: st.bidder_email, bidderNumber: st.bidder_number,

@@ -596,7 +596,7 @@ async function applyGiftAsMembershipRenewal({ orgId, donorId, giftId, amount, ac
 // Idempotent: the thread is remembered on the item, and an item whose winner
 // already holds an open step waits for the next pass. Sends nothing.
 async function processAuctionUnpaid(onlyOrgId = null) {
-  const AC = require("../events/auctionCore"), AP = require("../events/auctionPaid");
+  const AC = require("../events/auctionCore"), AP = require("../core/itemPaid");
   const out = { auctions: 0, opened: 0, waiting: 0, orgs: [] };
   const auctions = await query(
     `SELECT a.id, a.org_id, a.title, a.closes_at FROM auctions a

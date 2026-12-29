@@ -43,7 +43,7 @@ function mount(ctx) {
   const noAsk = (orgId, drafts) => require("../shared/draftAsks").queueRefusals(query, orgId, drafts, ds => require("../drafts/render").renderDrafts(orgId, ds));
 
   // FIX-231: a winner's email that asks for a payment that already came. Map(id → sentence).
-  const alreadyPaid = (orgId, drafts) => require("../events/auctionPaid").notSent(orgId, drafts);
+  const alreadyPaid = (orgId, drafts) => require("../core/itemPaid").notSent(orgId, drafts);
 
   function kind(reviewedOnly) {
     return {

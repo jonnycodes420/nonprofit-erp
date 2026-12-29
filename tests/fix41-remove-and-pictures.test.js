@@ -224,6 +224,8 @@ async function main() {
     const row2 = (det2.body?.items || []).find(x => x.id === iid);
     ok("§winner Undo makes them the winner again", row2 && row2.winner && row2.winner.name === "Cy Bidder", JSON.stringify(row2 && row2.winner));
     // Paid: the winner stays, and the payment columns do not move.
+    // FIX-231: an item is paid while the gift that paid for it is there, so there is one, as a card payment leaves.
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,stripe_payment_id,created_by,created_by_name) VALUES ('g_fix41_paid',$1,$2,120,to_char(CURRENT_DATE,'YYYY-MM-DD'),'pi_fix41','u_fix41','Fix Admin')`, [ORG, D.cy]);
     await q(`UPDATE auction_items SET paid_at=NOW(), paid_gift_id='g_fix41_paid', paid_payment_id='pi_fix41' WHERE id=$1`, [iid]);
     const p2 = await api("GET", `/removals/auction_winner/${iid}`, T);
     ok("§winner a paid item's winner stays, in words", p2.body?.mode === "refuse" && /never touches a payment/.test(p2.body?.body || ""), JSON.stringify(p2.body));
