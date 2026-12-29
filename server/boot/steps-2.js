@@ -682,6 +682,7 @@ app.get("/status/summary", wrap(async (req, res) => {
   const CAD = require("../admin/statusCadence");
   const cadence = await CAD.readCadences(query, STATUS_SERVICES.map(s => s.key));
   const cadenceSays = k => CAD.cadenceWords(cadence[k]) || CAD.UNMEASURED;
+  const { publicDetail } = require("../admin/statusPublic");   // FIX-176: anybody reads this page; a stored reason is worded for them
   for (const s of STATUS_SERVICES) {
     const [latest] = await query(`SELECT state, detail, checked_at FROM status_checks WHERE service=? ORDER BY checked_at DESC LIMIT 1`, [s.key]);
     const days = await query(
@@ -701,8 +702,8 @@ app.get("/status/summary", wrap(async (req, res) => {
                                         (SELECT MIN(checked_at) FROM status_checks WHERE service=?) AS first_checked
                                    FROM status_checks WHERE service=? AND state <> 'unknown'`, [s.key, s.key]);
     const measured = days.reduce((a, d) => a + d.measured, 0), up = days.reduce((a, d) => a + d.up, 0);
-    services.push({ ...s, says: s.says(cadenceSays(s.key)), cadence: CAD.cadenceWords(cadence[s.key]), state: latest?.state || "unknown", detail: latest?.detail || null, checkedAt: latest?.checked_at || null,
-      days, causes, uptime: measured ? Math.floor((up / measured) * 10000) / 100 : null, measuredChecks: measured,
+    services.push({ ...s, says: s.says(cadenceSays(s.key)), cadence: CAD.cadenceWords(cadence[s.key]), state: latest?.state || "unknown", detail: publicDetail(s.key, latest?.state, latest?.detail, latest?.checked_at), checkedAt: latest?.checked_at || null,
+      days, causes: causes.map(c => ({ ...c, detail: publicDetail(s.key, c.state, c.detail) })), uptime: measured ? Math.floor((up / measured) * 10000) / 100 : null, measuredChecks: measured,
       since: first?.since || null, lastMeasuredAt: first?.last_measured || null, firstCheckedAt: first?.first_checked || null });
   }
   const incidents = await query(`SELECT id, title, affected, state, created_at, resolved_at FROM status_incidents
