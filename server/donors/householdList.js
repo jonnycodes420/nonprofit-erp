@@ -20,6 +20,11 @@ const FY = require("../../shared/numbers/fiscalYear");
 
 const GIVING_SORTS = new Set(["", "total_giving", "lifetime"]);
 
+// FIX-232: for a portfolio user a household is one row only when it is theirs; otherwise each of their people is their own.
+// `f.visible` is portfolio.visibleSql(req).
+const homeOf = (f, a) => (f.visible && f.visible.household ? (h => ({ sql: `CASE WHEN ${h.sql} THEN ${a}.household_id END`, args: h.args }))(f.visible.household(`${a}.household_id`)) : { sql: `${a}.household_id`, args: [] });
+const unitOf = (f, a) => { const h = homeOf(f, a); return { sql: `COALESCE(${h.sql}, ${a}.id)`, args: h.args }; };
+
 // The units on this page, in order: [{ unit, household_id, matched }].
 async function unitPage(query, f, { sort, dir, limit, offset }) {
   const reads = READS_COLUMN.test(f.orderBy) || (f.orderArgs || []).length;
@@ -30,19 +35,21 @@ async function unitPage(query, f, { sort, dir, limit, offset }) {
   // comes first; ranking units by giving put unrelated households above it.
   const searched = (f.orderArgs || []).length > 0;
   const d = String(dir || "desc") === "asc" ? "ASC" : "DESC";
+  const home = homeOf(f, "donors");
   const rows = await query(
     `SELECT u.unit, u.household_id, u.matched FROM (
         SELECT ${HN.UNIT("r")} AS unit, MAX(r.household_id) AS household_id, MIN(r.rn) AS first_rn, COUNT(*)::int AS matched
-          FROM (SELECT donors.id, donors.household_id, ROW_NUMBER() OVER (ORDER BY ${f.orderBy}) AS rn FROM (${inner}) donors) r
+          FROM (SELECT donors.id, ${home.sql} AS household_id, ROW_NUMBER() OVER (ORDER BY ${f.orderBy}) AS rn FROM (${inner}) donors) r
          GROUP BY 1) u
       ORDER BY ${byGiving && !searched ? `${HG.UNIT_LIFETIME("u")} ${d}, u.first_rn` : "u.first_rn"} LIMIT ? OFFSET ?`,
-    [...(f.orderArgs || []), ...innerArgs, limit, offset]);
+    [...home.args, ...(f.orderArgs || []), ...innerArgs, limit, offset]);
   return rows;
 }
 
 // The page's people: every matching person of those units, as list rows.
 function memberWhere(f, units) {
-  return { whereSql: `${f.whereSql} AND ${HN.UNIT("donors")} = ANY(?::text[])`, params: [...f.params, units.map(u => u.unit)] };
+  const u = unitOf(f, "donors");
+  return { whereSql: `${f.whereSql} AND ${u.sql} = ANY(?::text[])`, params: [...f.params, ...u.args, units.map(x => x.unit)] };
 }
 
 // The units as the screen draws them, in order. A household carries its name,
@@ -72,7 +79,7 @@ async function unitsOut(query, orgId, units, donors, photoUrl, org) {
   });
 }
 
-const counts = (query, f) => HN.countsWhere(query, f.whereSql, f.params);
+const counts = (query, f) => HN.countsWhere(query, f.whereSql, f.params, homeOf(f, "donors"));
 
 const SENTENCE = "Households together: a household is one row, its people's giving added; open it to see each person with their own details.";
 

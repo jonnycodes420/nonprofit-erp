@@ -375,7 +375,7 @@ export default function SendingPanel({ x, results }) {
                           <div style={{ display: "flex", gap: 8, marginBottom: 14, flexWrap: "wrap" }}>
                             {c.status !== "sent" && c.status !== "failed" && c.status !== "sending" && <button type="button" data-testid="edit-in-editor" onClick={() => openBuilder(c)} style={S.btn("subtle")}>Edit in editor</button>}
                             {c.status === "awaiting_approval" && (isAdmin
-                              ? <button onClick={() => approveCampaign(c)} data-testid="campaign-approve" style={S.btn("send")}>Approve</button>
+                              ? <button onClick={() => approveCampaign(c, res.mark)} data-testid="campaign-approve" style={S.btn("send")}>Approve</button>
                               : <span style={{ fontSize: 12.5, color: T.ink2, alignSelf: "center" }}>Waiting for an admin to approve it.</span>)}
                             {c.approved_by_name && c.status !== "awaiting_approval" && (
                               <span style={{ fontSize: 12.5, color: T.ink3, alignSelf: "center" }}>Approved by {c.approved_by_name}</span>

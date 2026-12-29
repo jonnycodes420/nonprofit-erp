@@ -142,6 +142,8 @@ const WITH = {
       if (w?.links?.length) await ctx.runTx(tx, `INSERT INTO program_grants SELECT * FROM jsonb_populate_recordset(NULL::program_grants, ?::jsonb) ON CONFLICT DO NOTHING`, [JSON.stringify(w.links)]);
     },
   },
+  // FIX-181: a hand-kept group's people, with who added them and when.
+  audiences: require("../server/groups/groupTrash"),
   campaigns: {
     take: async (tx, ctx, row, orgId) => ({
       recipients: await ctx.queryTx(tx, `SELECT * FROM campaign_recipients WHERE campaign_id=? AND org_id=?`, [row.id, orgId]),
@@ -216,6 +218,7 @@ function mount(ctx) {
     if (K.ownerOrAdmin && p.row.created_by !== req.user.userId && !adminHere)
       return { status: 403, body: { error: "not_yours", message: `Only whoever entered this ${K.noun}, or an admin, can remove it.` } };
     const no = await ownRules.ask(K.table, "mayMove", p.row, adminHere);   // FIX-135: a campaign past its draft is an admin's
+    if (no && no.refuse) return { status: 409, body: { error: "refused", message: no.refuse } };
     if (no) return { status: 403, body: { error: "admin_only", message: no } };
     if (kind === "auction_winner" && !extra.hasWinner && p.mode !== "refuse")
       return { status: 409, body: { error: "no_winner", message: "This item has no winner to remove." } };
@@ -223,8 +226,17 @@ function mount(ctx) {
   }
   const shape = p => ({ kind: p.kind, id: p.id, mode: p.mode, name: p.name, attached: p.attached, title: p.title, body: p.body, yes: p.yes, choice: p.choice || null });
 
-  // ONE ROW OUT. Inside the caller's transaction. Returns the trash id.
+  // ONE ROW OUT. Inside the caller's transaction. Returns the trash id. FIX-181: what a product adds is on `p.said` and `p.left`.
   async function applyOne(tx, req, p, K) {
+    const q = (s, a) => queryTx(tx, s, a);
+    const left = await ownRules.ask(K.table, "leaving", q, { orgId: req.user.orgId, row: p.row, mode: p.mode, admin: await isAdminHere(req) });
+    if (left && left.refuse) { const e = new Error(left.refuse); e.refuse = left.refuse; throw e; }
+    const after = await ownRules.ask(K.table, "changing", q, req, p.id);
+    const trashId = await takeOut(tx, req, p, K);
+    p.left = left && left.said; p.said = [p.left, after && await after()].filter(Boolean).join(" ");
+    return trashId;
+  }
+  async function takeOut(tx, req, p, K) {
     const orgId = req.user.orgId, who = actor(req);
     const trashId = newId("del");
     const [row] = await queryTx(tx, `SELECT * FROM ${K.table} WHERE id=? AND org_id=? FOR UPDATE`, [p.id, orgId]);
@@ -253,7 +265,9 @@ function mount(ctx) {
   }
 
   const DONE = { delete: "Deleted", retire: "Retired", archive: "Archived", unassign: "Removed the winner of" };
-  const doneSentence = (p, K) => K.done && p.row ? K.done(p.row)   // SAFE-4: a kind may say it in its own words
+  const refused = (e, res) => { if (!e.refuse) throw e; return res.status(409).json({ error: "refused", message: e.refuse }); };
+  const doneSentence = (p, K) => doneWords(p, K) + (p.said ? ` ${p.said}` : "");
+  const doneWords = (p, K) => K.done && p.row ? K.done(p.row)   // SAFE-4: a kind may say it in its own words
     : p.mode === "unassign" ? `Removed the winner of ${p.name}. The item is unassigned.`
     : K.people ? `Removed ${p.name}.` : `${DONE[p.mode]} the ${p.name} ${K.noun}.`;
 
@@ -360,8 +374,8 @@ function mount(ctx) {
         if (e.code === "23503" && K.retires) {
           const again = { ...p, mode: "retire" };
           undoId = await withTransaction(tx => applyOne(tx, req, again, K));
-          p.mode = "retire";
-        } else throw e;
+          Object.assign(p, again);
+        } else return refused(e, res);
       }
       if (!undoId) return res.status(404).json({ error: "not_found" });
       if (req.audit) {
@@ -385,7 +399,7 @@ function mount(ctx) {
       const orgId = req.user.orgId;
       const back = [], late = {};
       const adminHere = await isAdminHere(req);
-      const mayMove = async (table, row) => { const no = await ownRules.ask(table, "mayMove", row, adminHere); if (no) { const e = new Error(no); e.status = 403; e.own = no; throw e; } };
+      const mayMove = async (table, row) => { const no = await ownRules.ask(table, "mayMove", row, adminHere, { back: true }); if (no) { const e = new Error(no); e.status = 403; e.own = no; throw e; } };
       try {
         await withTransaction(async tx => {
           for (const id of ids) {
@@ -483,9 +497,10 @@ function mount(ctx) {
         const out = [];
         for (const p of plans) { const t = await applyOne(tx, req, p, K); if (t) out.push(t); }
         return out;
-      });
-      const sentence = K.people ? `Removed ${undoIds.length} ${undoIds.length === 1 ? K.noun : K.noun + "s"}.`
-        : `Removed ${undoIds.length} ${undoIds.length === 1 ? K.noun : K.noun + "s"}.`;
+      }).catch(e => refused(e, res));
+      if (res.headersSent) return;
+      const left = plans.filter(p => p.left).length, more = left ? ownRules.say(K.table, "leftMany", left) : [...new Set(plans.map(p => p.said).filter(Boolean))].join(" ");
+      const sentence = `Removed ${undoIds.length} ${undoIds.length === 1 ? K.noun : K.noun + "s"}.${more ? ` ${more}` : ""}`;
       if (req.audit) req.audit.summary(sentence, { count: undoIds.length, entityType: nameForKind(kind), ids: plans.map(p => p.id) });
       res.json({ ok: true, removed: undoIds.length, undoIds, undoSeconds: UNDO_SECONDS, sentence });
     }));

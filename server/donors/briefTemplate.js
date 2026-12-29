@@ -46,7 +46,8 @@ function templateBrief(ctx, toCents) {
   if (f.household) rel.push({ cites: [`household:${f.household.id}`],
     text: `${first} is in the household ${q(f.household.name)}${f.household.members.length ? `, with ${f.household.members.join(" and ")}` : ""}.` });
   for (const sc of (f.softCredits || []).slice(0, 3)) rel.push({ cites: [`softcredit:${sc.id}`],
-    text: `${first} was soft-credited for ${$(sc.amount)} given by ${sc.giver}${sc.date ? ` on ${longDay(sc.date)}` : ""}. The money was ${sc.giver}'s; this is recognition, not their own giving.` });
+    text: sc.giver == null ? `${first} was soft-credited ${$(sc.amount)}${sc.date ? ` on ${longDay(sc.date)}` : ""} for a gift somebody else gave. This is recognition, not their own giving.`
+      : `${first} was soft-credited for ${$(sc.amount)} given by ${sc.giver}${sc.date ? ` on ${longDay(sc.date)}` : ""}. The money was ${sc.giver}'s; this is recognition, not their own giving.` });
 
   const ask = (f.proposals || []).map(o => ({ cites: [`proposal:${o.id}`],
     text: `There is an open ask of ${$(o.target_amount)} for ${q(o.name)}, at the stage ${q(o.stageLabel)}${o.expected_close_civil ? `, expected to close ${longDay(o.expected_close_civil)}` : ""}.` }));

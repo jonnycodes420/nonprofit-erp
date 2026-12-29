@@ -500,6 +500,8 @@ const PROD_READONLY = [
   "fix82-fund-names-readonly",
   // FIX-135: which campaigns are set to go that no admin may have said yes to. SELECT only, on a read-only session.
   "fix135-scheduled-without-admin-readonly",
+  // FIX-181: how many scheduled emails go to a group, per organization; ids and counts, one READ ONLY transaction, no --apply.
+  "fix181-scheduled-to-groups-readonly",
   "fix85-suggestions-readonly",
   // FIX-180: counts, by org, IRA, fund and workplace gifts and the papers standing for people who have one; one READ ONLY transaction, no --apply.
   "fix180-count-readonly",
@@ -549,6 +551,8 @@ const PROD_READONLY = [
   "fix210-file-gifts-readonly",
   // FIX-242: lists, by org, meetings whose note names an amount the person has no pledge or gift of, and counts open pledges with no payments; ids, dates and amounts, one READ ONLY transaction, no --apply.
   "fix242-meetings-readonly",
+  // FIX-271: counts, by org, ZIPs that are the person's own box or unit number and names like "J.r. Smith"; READ ONLY transaction, no --apply.
+  "fix271-counts-readonly",
   // FIX-104: counts, by org and mark, live people added again after they were deleted without the do-not marks their old record has; READ ONLY session, no --apply.
   "fix104-lost-marks-readonly",
   // FIX-165: lists, by org and page id, giving pages whose fund Settings and the page editor undid for each other, with gift counts and dollars; READ ONLY session, no --apply.
@@ -711,6 +715,7 @@ const EXEMPT = {
   "erased-name": "ERASE-2 — a pure SOURCE scan (server, routes, shared) for an erased person's stored name, or a query that names a person on a gift, hours or work row without asking if they were erased. No BASE, no DB, no network, no writes",
   "served-scan": "RULES-1 — a pure SOURCE scan (app code) for a SUM over volunteer_shifts.hours without SERVED. Its text names INSERT INTO only as a self-test fixture that must NOT be caught; no BASE, no DB, no network, no writes",
   "ack-read-scan": "THANKS-1 — a pure SOURCE scan for a read of gifts.acknowledgement_sent (the receipt's IRS mark) as \"thanked\"; it names UPDATE … SET only in its self-test fixture and opens no database, no server and no network",
+  "undef-scan": "a pure SOURCE scan (server, routes, shared, middleware) for a name used and never defined, with the client's ESLint. It runs git ls-files and opens no database, no server and no network",
   "delete-scan": "TRASH-1 — a pure SOURCE scan (server, routes, the DDL) for an app.delete( that hard-deletes a money or person table without removal.js. Its text names DELETE FROM only as the pattern it looks for and in its self-test fixture; it opens no database, no server and no network",
   "stagingFounder": "ORDER-5 — a module, not a command: exports ensureFounder(q, email) and issueLink(q, url), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging). No require.main entry; reads no BASE, DATABASE_URL or network",
   "stagingWalkOrg": "FIX-68 — a module, not a command: exports dressWalkOrg(q, org) and tidyWalkTitles(q, org), called only by staging-seed.js, which resolves its target with writerBase --staging (refuses anything but staging).",

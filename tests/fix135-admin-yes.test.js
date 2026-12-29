@@ -19,6 +19,7 @@
 //   §15 a report's old mailing draft (FIX-154), scheduled while the screens said nobody gets it, goes back to a draft
 //   §16 FIX-134: an admin's Schedule on one that waits schedules it, staff's doesn't, and a test of it leaves it waiting
 //   §17 FIX-222: a time is read on the clock the screen was showing, one that doesn't exist is refused, and an untouched one stays
+//   §18 to §24 FIX-181: a yes covers the people its group had then (tests/lib/fix181Checks.js)
 //   §10 one place says "scheduled", and the read-only list finds the ones from before
 //
 // HOW IT GOES RED: on main §1, §2, §6 and §9 mail people nobody said yes to. Planted: statusFor's "create"
@@ -451,6 +452,10 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   ok("§17 the read-only list finds the three hours, still to go, with its lost approval, and not the two days", first17.includes(three.id) && /from 2031-01-05 09:00 to 2031-01-05 06:00 \(America\/New_York\), and lost its approval\n +fits a computer in America\/Los_Angeles\n/.test(first17) && !moved17.includes(two.id), moved17);
   ok("§17 …with no name, subject or address in it", !/three hours|untouched|@fix135|wren/i.test(moved17), moved17);
   await q(`UPDATE campaigns SET status='draft' WHERE org_id=$1 AND status='scheduled'`, [ORG]);
+
+  // §18 to §24, FIX-181: a yes covers the people its group had then.
+  await require("./lib/fix181Checks").server({ ok, api, q, wait, MAIL, mk, post, put, act, row, approved, due, waits, goes, jobs, ORG, D, T, run,
+    tokens: { admin, staff, staffHere, adminHere, homeAdmin: await user("ines", "admin", HOME) } });
 
   // ── §10 ────────────────────────────────────────────────────────────────────
   console.log("\n§10 one place says scheduled");

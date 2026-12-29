@@ -12,29 +12,11 @@
 // `receipt_email`. Anything Steward can't confirm with Stripe says nothing about a receipt.
 "use strict";
 
-// The pure rule, on the session Stripe returned (payment_intent expanded).
+// The pure rule, on the session Stripe returned with its payment (server/core/checkoutGift.js).
 function stripeSendsReceipt(session) {
   if (!session || session.livemode !== true || session.mode !== "payment") return false;
   const pi = session.payment_intent;
   return !!(pi && typeof pi === "object" && String(pi.receipt_email || "").trim());
 }
 
-// One question to Stripe per session: the confirmation page asks up to fifteen times while the webhook lands.
-const seen = new Map();
-const KEEP = 500;
-
-async function stripeReceiptFor(stripe, sessionId, account) {
-  const sid = String(sessionId || "");
-  if (!stripe || !account || !/^cs_/.test(sid)) return false;
-  if (seen.has(sid)) return seen.get(sid);
-  let answer = false;
-  try {
-    const s = await stripe.checkout.sessions.retrieve(sid, { expand: ["payment_intent"] }, { stripeAccount: account });
-    answer = stripeSendsReceipt(s);
-  } catch { return false; }   // Stripe could not be asked: say nothing, and ask again next time
-  if (seen.size >= KEEP) seen.delete(seen.keys().next().value);
-  seen.set(sid, answer);
-  return answer;
-}
-
-module.exports = { stripeSendsReceipt, stripeReceiptFor };
+module.exports = { stripeSendsReceipt };

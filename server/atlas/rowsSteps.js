@@ -80,13 +80,13 @@ function read(text, prior) {
 }
 
 // Runs one of KINDS. `log(a)` writes the line and returns its id; `save(id, answer)` keeps the answer.
-async function run(st, { log, save, get, query, orgId, parse, role, opener = null, words = null }) {
+async function run(st, { log, save, get, query, orgId, parse, role, opener = null, words = null, viewer = null }) {
   let out;
-  if (st.kind === "briefing") return require("./briefing").run(st, { log, save, get, query, orgId, role, opener, words });
+  if (st.kind === "briefing") return require("./briefing").run(st, { log, save, get, query, orgId, role, opener, words, viewer });
   if (require("./groundTruth").answers(st)) out = await require("./groundTruth").run(st, { get, query, orgId, parse });   // ATLAS-28: the app's figure and sentence, or a plain refusal
   else if (st.kind === "biggest_donor") out = await require("./biggestDonor").run(st, { get, query, orgId });   // ATLAS-21 item 3: any period
   else if (st.kind === "thanks_sent") out = await require("./thanksCount").run(st, { query, orgId });   // ATLAS-21 item 5
-  else if (st.kind === "list_head") out = await require("./followSubject").runHead(st, { query, orgId, parse });   // ATLAS-22 item 4
+  else if (st.kind === "list_head") out = await require("./followSubject").runHead(st, { query, orgId, parse, viewer });   // ATLAS-22 item 4
   else if (st.kind === "data_changes") out = await require("./dataChanges").run(st, { query, orgId, get });   // ATLAS-22 item 6
   else if (st.kind === "waiting_post") out = await require("./waitingPost").run(st, { query, orgId, get });   // ATLAS-21 item 4
   else if (st.kind === "week_changes") out = await require("./weekChanges").run(st, { query, orgId });
@@ -102,16 +102,16 @@ async function run(st, { log, save, get, query, orgId, parse, role, opener = nul
   else if (st.kind === "members_count") out = await require("./membersAsk").run(st, { get });   // ATLAS-24 item 4: the Memberships page
   else if (st.kind === "campaign_count" || st.kind === "campaign_rank") out = await require("./campaignCount").run(st, { get, query, orgId });   // ATLAS-25
   else if (st.kind === "events_count") out = await require("./eventsCount").run(st, { get, query, orgId });   // ATLAS-25
-  else if (require("./firstReaders").KINDS.includes(st.kind)) out = await require("./firstReaders").run(st, { get, query, orgId, parse });   // ATLAS-27
+  else if (require("./firstReaders").KINDS.includes(st.kind)) out = await require("./firstReaders").run(st, { get, query, orgId, parse, viewer });   // ATLAS-27
   else if (st.kind === "closest_figure") out = await require("./closestFigure").run(st, { query, orgId });   // ATLAS-19 item 1
   else if (st.kind === "recurring_trouble") out = await require("./recurringTrouble").run(st, { get });
-  else if (st.kind === "compare_two") out = await require("./compareTwo").run(st, { query, orgId, parse });
+  else if (st.kind === "compare_two") out = await require("./compareTwo").run(st, { query, orgId, parse, viewer });
   else if (st.kind === "screen_count") {
     out = await require("./screenCount").run(st, { get, role });
   } else if (st.kind === "today_plan") {
-    out = await require("./todayAsk").run(st, { get, query, orgId });
+    out = await require("./todayAsk").run(st, { get, query, orgId, viewer });
   } else if (st.kind === "prior_rows") {
-    let prior = await WR.lastAnswer(query, orgId, st.follows, parse);
+    let prior = await WR.lastAnswer(query, orgId, st.follows, parse, viewer);
     // ATLAS-10 item 1: "Tell me more" after a person's brief shows more (every open item, more
     // conversations), never "that's everything" while the brief was holding lines back.
     // ATLAS-11 item 3: a lifetime answer about one person ("Margaret's total") goes on the same way.
@@ -120,7 +120,7 @@ async function run(st, { log, save, get, query, orgId, parse, role, opener = nul
       const pid = prior.donorId || prior.donorIds[0];
       const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]).catch(() => []);
       const OT = require("../../shared/numbers/orgTime");
-      const pa = await require("./answers").personAnswer({ query, orgId, donorId: pid, today: OT.orgToday(o || {}), more: true });   // ORG_TZ_SEAM_OK
+      const pa = await require("./answers").personAnswer({ query, orgId, donorId: pid, today: OT.orgToday(o || {}), more: true, viewer });   // ORG_TZ_SEAM_OK
       // ATLAS-10 follow-up (staging re-check, Rufus Tallgrass): two gifts of $25 on one day are two
       // lines with the same words, so what the brief showed is counted line by line, never as a set.
       // ATLAS-11 item 3: only what the first answer didn't say is drawn (the brief is still above it).
@@ -136,14 +136,14 @@ async function run(st, { log, save, get, query, orgId, parse, role, opener = nul
     if (!out && (st.mode === "count" || st.mode === "list")) out = await PF.personAnswer(st.mode, PF.readCount(st.words), prior, { query, orgId });
     if (!out && st.mode === "count") out = await PF.countAnswer(PF.readCount(st.words), prior, { orgId });
     // No period behind the answer before: the words are a question of their own ("how many donors?"), read fresh.
-    if (!out && st.mode === "count") { const fresh = read(st.words, null); if (fresh) { let last; for (const f of fresh) last = await run(f, { log, save, get, query, orgId, parse, role }); return last; } }
+    if (!out && st.mode === "count") { const fresh = read(st.words, null); if (fresh) { let last; for (const f of fresh) last = await run(f, { log, save, get, query, orgId, parse, role, viewer }); return last; } }
     if (!out && st.mode === "count") out = { line: "My last answer had no gifts behind it to count. Ask it whole, with the period, like \"How many gifts did we get in November?\"" };
     if (!out && st.mode === "more") out = await require("./moreRows").moreRows(prior, { query, orgId });   // ATLAS-11 item 3: the rows behind a number, the next of a list
     // ATLAS-13 item 6 (W-1128-Atlas-T6): "list them" lists the newest answer in the conversation that had people,
     // not only the one just above it (listBack.js walks the chain back).
     let from = st.follows;
     if (!out && st.mode === "list" && !require("./listBack").hasPeople(prior)) {
-      const LB = require("./listBack"), found = await LB.latestWithPeople(query, orgId, st.follows, parse);
+      const LB = require("./listBack"), found = await LB.latestWithPeople(query, orgId, st.follows, parse, viewer);
       if (found) { const fl = WR.followUpLine("list", found.answer); out = { ...fl, line: LB.earlierLine(found, fl.line) }; from = found.requestId; prior = found.answer; }
     }
     // ATLAS-16 item 6: with no list earlier in the conversation, "list them" after a total lists the gifts behind it, in its period.

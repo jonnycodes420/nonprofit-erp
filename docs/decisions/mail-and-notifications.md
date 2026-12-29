@@ -245,6 +245,15 @@ the morning email unless the person turned on its own reminder, so no step goes 
   from the trash after its send time is a draft. The scheduled send claims each campaign at its own turn, only while
   still scheduled and due, and sends the row the claim gives back. While one is scheduled,
   waiting or going, taking it out and putting it back are an admin's. Core asks through `server/core/ownRules.js`.
+- **For a group, or people picked one by one, that yes covers the people it reached then (FIX-181).** `server/outreach/campaignPeople.js` keeps
+  it in `campaign_yes_people` and is the one place that compares. Anything that writes a group, its people, a saved
+  audience or a saved report goes through `ownRules.around(table, req, id, work)`, which sends the emails it
+  changes back to an admin and gives the sentence to show; the scheduled send checks again and mails the list it
+  checked. Every path that gives a yes calls `keepYes` in its own transaction. Fewer people, a new name and somebody
+  who comes to fit an unchanged rule keep the yes. Locks: `turn()` before any other, then the emails in id order,
+  then the group. Removing a group
+  an email uses is an admin's, and the email becomes a draft. A retired or merged email is a draft, and Schedule,
+  Approve, Ask and Send refuse it.
 - **A journey step can start from a template (`draft: "template:<id>"`)**: it writes a review draft, never
   a send. Review and Agent drafts can start from a template the same way.
 - **A video thank-you is a draft, never a send.** Saving one writes a `milestone_drafts` row with a link
@@ -402,8 +411,19 @@ the morning email unless the person turned on its own reminder, so no step goes 
   scheduler. (BUILD-13, BUILD-17, BUILD-36, BUILD-94)
 - **On a real provider failure, release the reservation and queue the send in `notification_failures`.** Send
   helpers return real success; `retryFailedNotifications` retries and `/health` surfaces the count. (BUILD-44)
-- **Log a send (`dunning_sent`, a sequence advance, `sent:true`) and stamp any "once" flag only after real
-  delivery.** An outage must retry, not eat the only warning. (BUILD-58, BUILD-90)
+- **Log a send (`dunning_sent`, `sent:true`) only after real delivery.** An outage must retry, not eat the only warning.
+  (BUILD-58, BUILD-90)
+- **Save its place before you send (FIX-190).** An email Steward sends by itself takes its place in one write that says the step (or
+  the number of tries) it read, then asks the mail service. Never compare a time read into JavaScript: microseconds are lost. A
+  clear no puts the place back. So a save that fails, a stop, or a second worker never sends it twice. The write also refuses an
+  archived organization and a pledge or card no longer waiting. A line on the timeline comes after the place, and may fail alone.
+- **Unsure is never "sent", and never sent again by itself (FIX-190).** No answer, or a yes with no message number, may have gone.
+  One rule says so, `mayHaveGone` in `server/core/whyNotSent.js`; a 500 is an answer, so it is a no. (Campaigns and the builder's
+  sequences also count a 500 as unsure: `noAnswer`.) The saved reason starts `unsure:`, the failed-card log says `dunning_unsure`,
+  and the words are "The email service didn't confirm it. X may have gone". A test sink must answer with an `id`.
+  A count of steps is not a count of emails: a sentence that says how many went counts the ones the log says were sent.
+- **`orgSendsSql` leaves out archived organizations as well as demo ones (FIX-190).** Their places wait for Restore, which carries on
+  from the same one. A campaign that came due goes back to a draft. Receipts, links somebody asked for and the trial reminder go.
 - **A scheduled report to named people is staff mail with its own Unsubscribe (REPORTS-6).** Kind `report_schedule`; its
   link is a staff token on `/unsubscribe` (`staff: "report_schedule"`, the schedule and the address): GET and HEAD render
   and write nothing, the POST stops that one schedule for that one address (`report_schedule_unsubs`). Nothing else changes.
@@ -607,11 +627,14 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
 ### Route ordering note
 `POST /sequences/process` is declared BEFORE `GET /sequences/:id` routes to prevent Express matching "process" as an :id param
 
-- **A draft stores figure keys, never numbers (TRUTH-3).** `{{total_giving}}`, `{{giving_this_year}}`,
-  `{{last_gift_amount}}`, `{{gift_count}}` (`shared/numbers/draftRender.js`), filled from `draftFigures.js` on
-  every open, preview and send (`server/drafts/render.js`). A total in a stored draft's words is read as its key.
-  Header lines (the subject, the card's lifetime) use the same keys.
-
+- **A draft's total is read today (TRUTH-3), and nothing else in it is guessed at (FIX-279).** Keys `{{total_giving}}`,
+  `{{giving_this_year}}`, `{{last_gift_amount}}`, `{{gift_count}}` (`shared/numbers/draftRender.js`) are filled from
+  `draftFigures.js` on every open, preview and send (`server/drafts/render.js`). Only in Steward's own words, until
+  she saves or reviews the draft, is a plain figure read as the total, and only where the sentence says that figure is the
+  person's running total (`saysTotal`: a short list of sure forms, never a list of exceptions). A template's, a journey's, a sequence's and a person's
+  words are filled and never rewritten, and saving a draft changes no word of it.
+- **An amount Steward can't be sure of is a blank she fills (FIX-279):** `[gift amount]`, `[year total]`. A draft that holds one
+  isn't sent, and says why (`shared/numbers/oneDraft.js` `refusalOf`).
 
 ## A letter that thanks them for giving (FLOWS-12)
 - **A never-giver reads her first-gift version, or the preview says they won't.** `shared/pastGiving.js` finds the
@@ -674,6 +697,11 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
   time zone" is said only of the zone the organization is on now.
 - **A time that doesn't exist (the hour the clocks skip) or can't be read is refused with a sentence,** never moved and never dropped.
 - A time on a screen goes through `orgWhen` (`client/src/lib/orgClock.js`), which names the zone when this computer is on another.
+- **A meeting is the same** (part 2). Every form that books or moves one shows the organization's clock, asks for the zone as it opens
+  (`useMeetingZone`, `client/src/lib/meetingTime.js`) and sends the day, the time, that zone and the minutes. The server makes the moment
+  (`server/shared/clockAsked.js`, which `timeAsked` uses too), never the browser. A start or a length she didn't touch goes back as it
+  was. The Calendar's Reschedule and its drag send the same (`shared/calendarMoves.js`), worked out on the clock the Calendar shows: a day is
+  never 1,440 minutes. Only Undo sends two moments. Read a meeting's time with `orgTimeOf` or `whenLabel`.
 
 ## An ask a person presses Send on (FIX-159)
 - **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.

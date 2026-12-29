@@ -117,7 +117,8 @@ async function factsFor(org, donorId, signer = null, kind = null) {
   const GF = require("../shared/numbers/giftFacts");
   const facts = await GF.giftFacts(query, org.id, d.id);
   const pick = facts[GF.giftOfKind(kind)];
-  const last = pick ? { amount: (pick.cents / 100).toFixed(2), date: pick.date, tribute_type: pick.tributeType, tribute_name: pick.tributeName, fund: pick.fund } : null;
+  const last = pick ? { amount: (pick.cents / 100).toFixed(2), date: pick.date, tribute_type: pick.tributeType, tribute_name: pick.tributeName,
+    fund: await require("../server/shared/publicFacts").giftFundName(org.id, pick.id) } : null;
   const gf = (k, what) => (facts[k] ? (what === "date" ? longDate(facts[k].date) : fmt$(facts[k].cents)) : "");
   // NUMBERS-3: {{lifetime_total}} is the profile's Lifetime (an imported total
   // included, credit rows out) and {{year_total}} the calendar year's money,

@@ -68,8 +68,10 @@ async function which(orgId, group) {
     people: w.people.map(p => ({ ...p, detail: p.detail + (byId.get(p.id) ? ` · last contact ${byId.get(p.id)}` : " · no contact logged") })) };
 }
 
-async function memoRow(orgId, id) {
+// FIX-232: `req` where a route names the memo: a request that is closed to whoever asks is not found (server/atlas/whose.js).
+async function memoRow(orgId, id, req = null) {
   const [m] = await query("SELECT * FROM voice_memos WHERE id=? AND org_id=?", [id, orgId]);
+  if (m && req && !(await require("../server/atlas/whose").requestOpen(req, id))) return null;
   return m || null;
 }
 
@@ -459,7 +461,7 @@ async function fileMemo(req, res, { text, source, donorId = null, picks = null }
 // She answers "who?": add a heard name as a new person, pick somebody, or leave a name out.
 app.post("/voice/memos/:id/people", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const m = await memoRow(orgId, req.params.id);
+  const m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   if (m.status !== "needs_people") return res.status(409).json({ error: "already_filed", sentence: "This memo has already been filed." });
   const read = j(m.read) || {};
@@ -491,15 +493,16 @@ app.post("/voice/memos/:id/people", requireAuth, checkWriteAccess, wrap(async (r
 app.get("/voice/memos", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const did = req.query.donorId ? String(req.query.donorId) : null;
-  const rows = await query(`SELECT * FROM voice_memos WHERE org_id=? AND status <> 'needs_people'${did ? " AND donor_ids @> ?::jsonb" : ""} ORDER BY created_at DESC LIMIT 20`,
-    did ? [orgId, JSON.stringify([did])] : [orgId]);
+  const open = await require("../server/atlas/whose").requestsSql(req);   // FIX-232
+  const rows = await query(`SELECT * FROM voice_memos WHERE org_id=? AND status <> 'needs_people'${did ? " AND donor_ids @> ?::jsonb" : ""}${open.sql} ORDER BY created_at DESC LIMIT 20`,
+    [orgId, ...(did ? [JSON.stringify([did])] : []), ...open.args]);
   const out = [];
   for (const m of rows) out.push(await memoOut(orgId, m));
   res.json({ memos: out });
 }));
 
 app.get("/voice/memos/:id", requireAuth, wrap(async (req, res) => {
-  const m = await memoRow(req.user.orgId, req.params.id);
+  const m = await memoRow(req.user.orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   res.json({ memo: await memoOut(req.user.orgId, m) });
 }));
@@ -595,7 +598,7 @@ const setCard = (orgId, m, cardId, patch) => patchCard(run, orgId, m.id, cardId,
 const CT = require("../server/atlas/cardToken");
 app.post("/voice/memos/:id/cards/:cardId/yes", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const m = await memoRow(orgId, req.params.id);
+  const m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   if (m.undone_at) return res.status(409).json({ error: "memo_undone", sentence: "This memo was undone." });
   const card = (j(m.cards) || []).find(c => c.id === req.params.cardId);
@@ -693,7 +696,7 @@ async function cardYes(req, res, m, card) {
 
 app.post("/voice/memos/:id/cards/:cardId/no", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const m = await memoRow(orgId, req.params.id);
+  const m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   const card = (j(m.cards) || []).find(c => c.id === req.params.cardId);
   if (!card) return res.status(404).json({ error: "Not found" });
@@ -715,7 +718,7 @@ app.post("/voice/memos/:id/cards/:cardId/no", requireAuth, checkWriteAccess, wra
 const ALL_KINDS = ["money", "thanks", "contact", "flag", "ask"];
 app.post("/voice/memos/:id/all", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  let m = await memoRow(orgId, req.params.id);
+  let m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   if (m.undone_at) return res.status(409).json({ error: "memo_undone", sentence: "This memo was undone." });
   const failed = [];
@@ -747,7 +750,7 @@ app.post("/voice/memos/:id/all", requireAuth, checkWriteAccess, wrap(async (req,
 // part of that memo, so the memo's one Undo reaches it too.
 app.post("/voice/memos/:id/runs", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const m = await memoRow(orgId, req.params.id);
+  const m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   const runId = String((req.body && req.body.runId) || "");
   const [r] = runId ? await query("SELECT id FROM agent_runs WHERE id=? AND org_id=?", [runId, orgId]) : [];
@@ -760,7 +763,7 @@ app.post("/voice/memos/:id/runs", requireAuth, checkWriteAccess, wrap(async (req
 app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const A = await AS();
-  const m = await memoRow(orgId, req.params.id);
+  const m = await memoRow(orgId, req.params.id, req);
   if (!m) return res.status(404).json({ error: "Not found" });
   if (m.undone_at) return res.status(409).json({ error: "already_undone" });
   if (Date.now() - new Date(m.created_at).getTime() > A.UNDO_DAYS * 86400000) return res.status(409).json({ error: "outside_undo_window", days: A.UNDO_DAYS });
@@ -770,9 +773,10 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   const runIds = j(m.run_ids) || [];
   const writes = runIds.length ? await query("SELECT * FROM agent_writes WHERE org_id=? AND run_id = ANY(?::text[]) AND undone_at IS NULL ORDER BY created_at DESC, id DESC", [orgId, runIds]) : [];
   let undone = 0;
-  const failed = [];
+  const failed = [], waits = [];
   for (const w of writes) {
-    const r = await engine().agentUndoWrite(w, orgId);
+    const r = await engine().agentUndoWrite(w, orgId, req);
+    if (r.sentence) waits.push(r.sentence);   // FIX-181
     if (r.ok) { undone++; await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [actor(req).id, actor(req).name, w.id, orgId]); }
     else failed.push(w.tool);
   }
@@ -819,7 +823,7 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   }
   res.json({ ok: true, undone, failed, memo: await memoOut(orgId, await memoRow(orgId, m.id)),
     sentence: `Undone: ${undone} ${undone === 1 ? "change" : "changes"} taken back.`
-      + (sentStays ? " The receipt and thank-you already sent are not taken back." : "") + (stayed ? ` ${stayed}` : "") });
+      + (sentStays ? " The receipt and thank-you already sent are not taken back." : "") + [stayed, ...waits].filter(Boolean).map(s => " " + s).join("") });
 }));
 
 // ── VOICE-3 · TALK TO STEWARD ───────────────────────────────────────────────

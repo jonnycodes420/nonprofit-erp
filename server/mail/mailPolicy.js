@@ -54,7 +54,7 @@ const isDemoOrg = ORG_KIND.isDemoOrg;
 // sample person, which the sweep filters itself) never becomes a send to
 // refuse. `o` is the alias of the orgs row; it must be joined.
 function orgSendsSql(o = "o") {
-  return `NOT ${ORG_KIND.demoOrgSql(o)}`;
+  return `(NOT ${ORG_KIND.demoOrgSql(o)} AND ${o}.archived_at IS NULL)`;   // FIX-190: an archived organization is passed over, and its places wait
 }
 
 const CATEGORY = {
