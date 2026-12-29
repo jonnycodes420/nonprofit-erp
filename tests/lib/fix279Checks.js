@@ -20,6 +20,11 @@ const NOT_THE_TOTAL = ["Last year you gave $150 in total.", "In 2025 you gave $1
   "Your $211 in December brought your lifetime giving to a new high.", "Your $211 this December will feed a family, and it is your largest so far.", "You have given $25 a month since 2023, and in total it has fed forty families.",
   "Your $25 a month has added up to so much in total.", "Every $25 in total feeds a family.", "Your ticket was $40 in total.", "You have given $150, your largest so far.", "Last May you gave $150 in all.",
   "Together we have given $900 in total.", "You have given $150 to the Winter Fund so far.", "You have given $150 since March in total.", "You gave $40 in total at the gala.", "Your company has given $900 in total."];
+// The money review's second round: somebody else's, a fund's, for one thing, on one day, more or less than. All made up.
+const NOT_HERS = ["Your first gift was $150, and you have given twice in all.", "You started with $150, and your lifetime giving inspires us.", "With $150 you began a lifetime of giving.", "You have given $150 to the Winter Coat Drive so far.", "You have given $150 toward the roof in total.", "You have given $150 in memory of Rose in total.", "Your spouse has given $150 in total.", "Your company has given $150 so far.", "You gave $150 in total for the gala.", "Your spring gifts total $150.", "Your gifts in the spring come to $150 in total.", "Your pledge payments so far come to $150.", "You have given $150 of your $500 pledge so far.", "So far you have given $150 of the $500 you pledged.", "Your $150 has now reached twelve families.", "Your support has now reached $150 a month.", "Your giving has now reached families in $150 homes.", "Your balance has now reached $150.", "The fund has now reached $150.", "Your class has now reached $150.", "The food drive total now stands at $150.", "Our fund now stands at $150.", "Thanks to your giving, the scholarship has now reached $150.", "Thanks to your generosity, the fund has now reached $150.", "Because of your gifts, our van fund now stands at $150.", "Your giving circle has now reached $150.", "Your team's giving has now reached $150.", "Your peer-to-peer page's donations have now reached $150.", "Thanks to your support, the drive has reached $150.", "You have given $150 online so far.", "You gave $150 in total between your two checks.", "You have given us $150 so far this winter.", "Over ten years, you have given an average of $150 in all.", "On average you have given $150.", "You have given at least $150 in total.", "You have now given more than $150.", "You have given nearly $150 in total.", "Your lifetime total is now $150 away from a thousand.", "Your total giving is just $150 short of $1,000.", "Your total giving grew by $150.", "Your lifetime giving is up $150.", "Your total giving is up $150 since spring.", "Your total giving to the Winter Coat Drive is $150.", "Your total giving to the Annual Fund is $150.", "Your employer's match brings that to $150 in total.", "With the match, that makes $150 in all.", "That is $150 in total for the coats.", "That's $150 in total from your table.", "Your two December gifts make it $150 in all.", "You and your neighbors have given $150 so far.", "You gave $150 in total, twice.", "You gave twice in December, $150 in all.", "You gave $150 in all on Giving Tuesday.", "Your December gifts bring you to $150 in all for the month.", "You have given $150 through your donor-advised fund in total.", "Your monthly gifts total $150 so far.", "You've given $150 yearly.", "Mark has given $150 in total.", "He has given $150 so far.", "Your late husband has given $150 in total.", "The Lees have given $150 in all."];
+// An organization's name can hold a full stop, a number, or a word a rule could trip on.
+const NAMES = ["Riverside Pantry", "Harbor Community Fund", "St. Mary's School", "The Scholarship Fund of Alexandria", "Our Lady Church", "Mt. Hope Family Center", "4 Paws Rescue", "iCare", "March of Hope", "Class of 2020 Foundation",
+  "Together We Rise", "Teatro del Barrio", "Friends of the Library, Inc.", "Raise Up Kids", "First Team", "Dinner Table Project", "Goal Line Kids", "us"];
 
 function theWords() {
   const own = s => R.render(s, F);
@@ -31,15 +36,14 @@ function theWords() {
     ok(`FIX-279 left alone: ${s}`, own(s) === s, own(s));
   for (const [s, want] of [["You've now given $90 with us.", "You've now given $361 with us."], ["Milestone: $90 lifetime", "Milestone: $361 lifetime"],
     ["You have given $90 so far this year.", "You have given $211 so far this year."], ["Just crossed $250 in total lifetime giving ($90 total).", "Just crossed $250 in total lifetime giving ($361 total)."],
-    ["Your giving has now reached $90.50.", "Your giving has now reached $361."], ["Your giving to Riverside Fund has now reached $90, and we wanted to thank you.", "Your giving to Riverside Fund has now reached $361, and we wanted to thank you."],
-    ["We are so grateful that you have given $90 in total.", "We are so grateful that you have given $361 in total."], ["Lifetime: $90.", "Lifetime: $361."], ["You have given $90 over the years, so far.", "You have given $361 over the years, so far."]])
+    ["Your giving has now reached $90.50.", "Your giving has now reached $361."], ["We are so grateful that you have given $90 in total.", "We are so grateful that you have given $361 in total."], ["Lifetime: $90.", "Lifetime: $361."], ["You have given $90 over the years, so far.", "You have given $361 over the years, so far."]])
     ok(`FIX-279 one figure that claims the total is the true total: ${s}`, own(s) === want, own(s));
   const lost = (s, yearEnd = false) => (R.blankLost || (x => x))(s, { yearEnd });
   for (const [s, want] of [[`Your gift of ${T} means you have now given ${T} to us.`, `Your gift of [gift amount] means you have now given ${T} to us.`],
     [`Your ${T} in May brings you to ${T} in all.`, `Your [gift amount] in May brings you to ${T} in all.`],
     [`You have now given ${T}, with your latest gift of ${T}.`, `You have now given ${T}, with your latest gift of [gift amount].`],
     [`Your gift of ${T} will go so far.`, "Your gift of [gift amount] will go so far."],
-    [`You've now given ${T}. That is ${T} in all.`, `You've now given ${T}. That is ${T} in all.`],
+    [`You've now given ${T}. That is ${T} in all.`, `You've now given ${T}. That is [gift amount] in all.`],
     [`You gave {{giving_this_year}} this year, ${T} in all.`, `You gave {{giving_this_year}} this year, ${T} in all.`],
     // Review round 1: a lone key in a sentence that isn't about her total, and a repeated one that vouched for a wrong total.
     ...NOT_THE_TOTAL.filter(s => !s.includes("[")).map(s => [s.replace(/\$\d+/, () => T), s.replace(/\$\d+/, () => "[gift amount]")]),
@@ -49,9 +53,22 @@ function theWords() {
     [`You have given ${T} in all, ${T} of it last year.`, `You have given ${T} in all, [gift amount] of it last year.`],
     [`Just crossed ${T} in total lifetime giving (${T} total).`, `Just crossed [gift amount] in total lifetime giving (${T} total).`],
     // A figure she put in herself, said of what it is, is still filled.
-    ...[`You have given ${T} over the years.`, `Lifetime: ${T}. This year: {{giving_this_year}}. Last gift: {{last_gift_amount}}.`, `Your giving to Riverside Pantry has now reached ${T}, and we wanted to thank you.`,
+    ...[`You have given ${T} over the years.`, `Lifetime: ${T}. This year: {{giving_this_year}}. Last gift: {{last_gift_amount}}.`, `Your giving to us has now reached ${T}, and we wanted to thank you.`,
       `Milestone: ${T} lifetime`, "You have given {{giving_this_year}} so far this year.", `Thank you for ${T}.`].map(s => [s, s])])
     ok(`FIX-279 an amount an older version lost is a blank, never a guess: ${s}`, lost(s) === want, lost(s));
+  const moved = NOT_HERS.filter(s => own(s) !== s);
+  ok(`FIX-279 ${NOT_HERS.length} sentences whose figure isn't the person's total are left alone`, !moved.length, moved);
+  const vouched = NOT_HERS.filter(s => R.TOTAL_WORDS.test(s)).map(s => lost(s.replace("$150", () => T))).filter(s => !s.includes("[gift amount]"));
+  ok("FIX-279 and with the amount lost, each is a blank", !vouched.length, vouched);
+  // Steward's own sentences are right whatever the name inside is, today's or an older one; in other words, by today's name.
+  const letters = n => [`Your giving to ${n} has now reached ${T}, and we wanted to thank you for every gift that got it there.`, `You have given ${T} to ${n} over the years, and it mattered.`];
+  const badNames = NAMES.filter(n => letters(n).some(s => R.blankLost(s) !== s || own(s.replace(T, "$90")) !== s.replace(T, "$361"))
+    || R.blankLost(`Your gift of ${T} means you have now given ${T} to ${n}, and every year of it has counted.`) !== `Your gift of [gift amount] means you have now given ${T} to ${n}, and every year of it has counted.`);
+  ok("FIX-279 the true total in Steward's own sentences is never blanked for the organization's name", !badNames.length, badNames);
+  const said = n => `We are so grateful that you've now given ${T} to ${n}.`, inWords = NAMES.filter(n => R.blankLost(said(n), { orgName: n.toUpperCase() }) !== said(n) || R.render(said(n).replace(T, "$90"), F, n) !== said(n).replace(T, "$361"));
+  ok("FIX-279 nor in other words, when the name is this organization's", !inWords.length, inWords);
+  { const t0 = performance.now(); for (const w of ["your giving ", "Your giving to ", "Total Gifts ", `${T} so far `]) { const long = w.repeat(700) + "$150 so far"; own(long); lost(long); }
+    ok("FIX-279 a very long draft is read at once", performance.now() - t0 < 1000, performance.now() - t0); }
   ok("FIX-279 a year-end draft's lost amount is the year's", lost(`Attached: ${T} in all.`, true) === "Attached: [year total] in all.", lost(`Attached: ${T} in all.`, true));
   ok("FIX-279 saving words changes none of them", ["Your gift of $211 brings your total giving to $361.", "Attached: $211 in all."].every(s => R.templatize(s) === s));
 }
@@ -70,7 +87,7 @@ async function drafts({ tok, ORG, RUN, today }) {
       return { id: r.body.id, email };
     };
     const listed = async id => ((await api("GET", "/milestone-drafts", tok)).body || []).find(d => d.id === id) || {};
-    const plain = s => String(s || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const plain = s => String(s || "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
     const send = async (id, to) => {
       const to1 = () => sent.filter(m => [].concat(m.to).includes(to)), had = to1().length;
       const r = await api("POST", `/milestone-drafts/${id}/send`, tok, {});
@@ -149,6 +166,18 @@ async function drafts({ tok, ORG, RUN, today }) {
       const id = await store(c, words, { source }), seen = await listed(id), out = await send(id, c.email);
       ok(`FIX-279 already waiting, and held until she types the amount: ${words}`, String(seen.body).includes("[gift amount]") && out.refused === BLANK("gift amount"), { seen: seen.body, out });
     }
+    }
+
+    // ── Review round 2: a name that ends a sentence, holds a fund's word and a full stop ──
+    {
+      const [{ name: was }] = await q("SELECT name FROM orgs WHERE id=$1", [ORG]), name = "St. Mary's Winter Fund", c = await person();
+      await q("UPDATE orgs SET name=$2 WHERE id=$1", [ORG, name]);
+      try {
+        for (const words of [`Dear Fable, we are glad.\n\nYour giving to ${name} has now reached ${T}, and we wanted to thank you for every gift that got it there.`, `Dear Fable, you've now given ${T} to ${name}, and it shows.`]) {
+          const id = await store(c, words), right = words.replace(T, "$361"), seen = await listed(id), plan = await api("POST", "/send-plans", tok, { kind: "milestone_reviewed", ids: [id] }), out = await send(id, c.email);
+          ok(`FIX-279 for ${name}, the total is shown, planned and sent: ${words.slice(-60)}`, seen.body === right && !JSON.stringify(plan.body).includes("[gift amount]") && (plan.body.count === 1) && !!out.words && out.words.includes(plain(right).slice(-60)), { seen: seen.body, plan: plan.body, out });
+        }
+      } finally { await q("UPDATE orgs SET name=$2 WHERE id=$1", [ORG, was]); }
     }
 
     // ── Already waiting, with an amount an older version replaced ──
