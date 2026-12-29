@@ -26,7 +26,7 @@ const RULES = [
   [/^(stored_insights|insight_|home_week_five$)/, ["insights"]],
   // FIX-66 item 6 (Jarvis, 17-18 Dec: "a saved report stayed in the sidebar"): a saved report or dashboard deleted,
   // put back or saved in one tab is in Reports' rail in every tab; they were silent, so only the screen that wrote re-read.
-  [/^(saved_reports|saved_dashboards|ask_pins)$/, ["report"]],
+  [/^(saved_reports|saved_dashboards|ask_pins|print_names)$/, ["report"]],   // FIX-200: how a name prints
   [/^data_health_/, ["health"]],   // FIX-71 (Bug 9): "not a duplicate" wrote here and said nothing, so its row and the count stayed
   [/^(imports?|import_|migrations$|migration_|sheet_import_jobs|setup_runs|setup_files|old_report_|screening_imports|statement_mappings|stored_sheets)/, ["import"]],
   [/^(agent_drafts|milestone_drafts|thank_you_drafts|video_thanks|tribute_notices|email_starter_reviews)$/, ["draft", "task"]],
@@ -84,6 +84,8 @@ const SILENT = [
   /^template_folders$/,
   // FIX-119: the phones a staff member's alerts go to: only her own Settings card shows them, and it updates itself.
   /^push_devices$/,
+  // FIX-181: who an approved email was approved for. No figure or screen reads it; the email it belongs to announces itself.
+  /^campaign_yes_people$/,
 ];
 
 // The topics a write to `table` reaches: [] for a silent table, ["other"] for

@@ -770,9 +770,10 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   const runIds = j(m.run_ids) || [];
   const writes = runIds.length ? await query("SELECT * FROM agent_writes WHERE org_id=? AND run_id = ANY(?::text[]) AND undone_at IS NULL ORDER BY created_at DESC, id DESC", [orgId, runIds]) : [];
   let undone = 0;
-  const failed = [];
+  const failed = [], waits = [];
   for (const w of writes) {
-    const r = await engine().agentUndoWrite(w, orgId);
+    const r = await engine().agentUndoWrite(w, orgId, req);
+    if (r.sentence) waits.push(r.sentence);   // FIX-181
     if (r.ok) { undone++; await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [actor(req).id, actor(req).name, w.id, orgId]); }
     else failed.push(w.tool);
   }
@@ -819,7 +820,7 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   }
   res.json({ ok: true, undone, failed, memo: await memoOut(orgId, await memoRow(orgId, m.id)),
     sentence: `Undone: ${undone} ${undone === 1 ? "change" : "changes"} taken back.`
-      + (sentStays ? " The receipt and thank-you already sent are not taken back." : "") + (stayed ? ` ${stayed}` : "") });
+      + (sentStays ? " The receipt and thank-you already sent are not taken back." : "") + [stayed, ...waits].filter(Boolean).map(s => " " + s).join("") });
 }));
 
 // ── VOICE-3 · TALK TO STEWARD ───────────────────────────────────────────────

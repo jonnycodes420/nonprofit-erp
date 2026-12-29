@@ -30,7 +30,7 @@ let sharedMeetingBrief = null;   // HOME-2: the brief before a meeting, for Home
 
 function mount(ctx) {
 const {
-  actor, AGENT_MODEL, apiRefusals, calendarMod, checkWriteAccess, closeThreadStepForContact, figureSources,
+  actor, AGENT_MODEL, apiRefusals, calendarMod, checkWriteAccess, figureSources,
   mailboxAccessToken, mailboxMod, meetingNoteMod, orgTime, orgToday, orgTz, pushStewardDates, query,
   requireAuth, run, wrap,
 } = ctx;
@@ -376,10 +376,10 @@ app.post("/calendar/events/:id/suggest", requireAuth, wrap(async (req, res) => {
 // meeting, which is a touch: it feeds Last met and Last contact and can close
 // a contact step. It never touches giving, drift, LYBUNT or SYBUNT; a pledge
 // or gift she confirmed is recorded by the page through the ordinary gift and
-// pledge routes, and the next step through the ordinary thread route.
+// pledge routes, before this, so the meeting asks until all of it is in (FIX-242).
+require("../shared/outbox").configure(require("../outreach/meetingMoney"));   // FIX-242: the pledge and gift routes ask it
 app.post("/calendar/events/:id/log", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const c = await ownMeeting(req, res); if (!c) return;
-  if (c.logged_at) return res.status(409).json({ error: "already_logged", sentence: "This meeting already has a note." });
   const note = String(req.body?.note || "").trim().slice(0, 8000);
   const nextStep = String(req.body?.nextStep || "").trim().slice(0, 300) || null;
   // FIX-33 Part 3b: the meeting card's fields. Each is optional; what she
@@ -394,43 +394,23 @@ app.post("/calendar/events/:id/log", requireAuth, checkWriteAccess, wrap(async (
   const card = { takeaways: txt(B.takeaways, 2000), cares: txt(B.cares, 1000), ask_amount: askAmount, ask_outcome: askOutcome,
                  next_step_date: nextStepDate };
   const who = actor(req);
+  // FIX-242: the note and its steps are saved together, once (server/outreach/meetingNote.js).
+  const MN = require("../outreach/meetingNote");
+  const alreadyIn = async x => (await MN.sameNote(x, who, { note, nextStep, card })
+    ? res.json({ ok: true, already: true, interactionId: x.interaction_id, sentence: "Saved to the meeting and to the record." })
+    : res.status(409).json({ error: "already_logged", sentence: "This meeting already has a note." }));
+  if (c.logged_at) return alreadyIn(c);
   const [u] = await query(`SELECT name FROM users WHERE id=?`, [req.user.userId]);
   const attendees = (await query(`SELECT name FROM donors WHERE org_id=? AND id = ANY(?)`, [req.user.orgId, c.person_ids || []])).map(r => r.name);
   // FIX-14 Part 1 — the meeting's day in the ORG's zone. toISOString gave its
   // UTC day, so a 9pm meeting in New York was logged as the next day.
-  const date = orgToday(await orgTz(req.user.orgId), new Date(c.starts_at));   // ORG_TZ_SEAM_OK
-  const firstId = newId("int");
-  let i = 0;
-  for (const donorId of c.person_ids || []) {
-    const intId = i === 0 ? firstId : newId("int");
-    await run(
-      `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by, logged_by_name, metadata)
-       VALUES (?,?,?,'meeting',?,?,?,?,?)`,
-      [intId, req.user.orgId, donorId, [c.title, note].filter(Boolean).join("\n\n"), date, who.id, u?.name || null,
-       JSON.stringify({ calendar_event_id: c.id, provider: c.provider, location: c.location || null,
-                        minutes: Math.round((new Date(c.ends_at) - new Date(c.starts_at)) / 60000), next_step: nextStep,
-                        attendees, staff: u?.name || null, ...card })]);
-    await closeThreadStepForContact(req.user.orgId, donorId, date, intId).catch(() => {});
-    i++;
-  }
-  await run(`UPDATE calendar_events SET note=?, next_step=?, logged_at=NOW(), logged_by=?, interaction_id=?, updated_at=NOW() WHERE id=?`,
-    [note || null, nextStep, who.id, firstId, c.id]);
-  // FIX-33 Part 3: the prep and after tasks are done and the meeting step is
-  // answered. A next step with a date becomes the person's open step.
-  await require("../donors/meetingEffects").meetingLogged(c.id, firstId);
-  if (nextStep && nextStepDate) {
-    const today = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
-    for (const donorId of c.person_ids || []) {
-      const open = await query(`SELECT id FROM threads WHERE org_id=? AND donor_id=? AND closed_at IS NULL`, [req.user.orgId, donorId]);
-      if (open.length) continue;
-      await run(
-        `INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,opening_interaction_id,owner_id,owner_name,created_by,created_by_name)
-         VALUES (?,?,?,'follow_up',?,?,?,?,?,?,?,?)`,
-        [newId("th"), req.user.orgId, donorId, nextStep, nextStepDate, today, firstId, who.id, u?.name || null, who.id, who.name]);
-    }
-  }
+  const tz = await orgTz(req.user.orgId);
+  const date = orgToday(tz, new Date(c.starts_at));   // ORG_TZ_SEAM_OK
+  const interactionId = await MN.saveMeetingNote(req.user.orgId, { event: c, note, nextStep, nextStepDate, card, attendees, date,
+    today: orgToday(tz), who, userName: u?.name || null });   // ORG_TZ_SEAM_OK
+  if (!interactionId) { const [now] = await query(`SELECT * FROM calendar_events WHERE id=? AND org_id=?`, [c.id, req.user.orgId]); return alreadyIn(now || c); }
   req.audit && (req.audit.detail = { meeting: c.id, people: (c.person_ids || []).length });
-  res.json({ ok: true, interactionId: firstId, sentence: "Saved to the meeting and to the record." });
+  res.json({ ok: true, interactionId, sentence: "Saved to the meeting and to the record." });
 }));
 
 // FIX-14 Part 2 — EDIT STEWARD'S OWN PARTS of a calendar meeting: the note,

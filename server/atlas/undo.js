@@ -75,16 +75,18 @@ function make({ query, run, parse, actor, asHer, engine, syncFromCards }) {
     finally { await run("UPDATE voice_memos SET read = read - 'undoing' WHERE id=? AND org_id=? AND read->>'undoing' = ?", [requestId, orgId, took.mark]); }   // its own mark only: a later press may hold one by now
   }
 
-  // Takes one line back. { undone: how many changes came off, stayed: null | { reason } }.
+  // Takes one line back. { undone: how many changes came off, stayed: null | { reason }, waits: an approved email that waits again because of it (FIX-181) }.
   async function undoAction(req, a) {
     const orgId = req.user.orgId, who = actor(req);
     let undone = 0, stayed = null;
+    const waits = [];
     if (GA.GROUP_KINDS.has(a.kind)) {   // ATLAS-7: a group plan's own actions
       ({ undone, stayed } = await GA.undoLine({ query, orgId, asHer: (method, path, body) => asHer(req, method, path, body) }, a));
     } else if (a.run_id) {
       const writes = await query("SELECT * FROM agent_writes WHERE org_id=? AND run_id=? AND undone_at IS NULL ORDER BY created_at DESC, id DESC", [orgId, a.run_id]);
       for (const w of writes) {
-        const r = await engine().agentUndoWrite(w, orgId).catch(e => { console.error("[atlas] undo: a change stayed:", w.entity_table, e.message); return { ok: false }; });
+        const r = await engine().agentUndoWrite(w, orgId, req).catch(e => { console.error("[atlas] undo: a change stayed:", w.entity_table, e.message); return { ok: false }; });
+        if (r.sentence) waits.push(r.sentence);
         if (r.ok) { undone++; await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [who.id, who.name, w.id, orgId]); }
         else stayed = { reason: null };
       }
@@ -102,7 +104,7 @@ function make({ query, run, parse, actor, asHer, engine, syncFromCards }) {
       }
     }
     if (!stayed) await run("UPDATE atlas_actions SET state='undone', undoable=false, undone_at=NOW(), updated_at=NOW() WHERE id=? AND org_id=?", [a.id, orgId]);
-    return { undone, stayed };
+    return { undone, stayed, waits };
   }
 
   // A detail she kept as a note was filed by its card, so its line has no Undo of its own. While the note is there, it stayed.
@@ -143,7 +145,7 @@ function make({ query, run, parse, actor, asHer, engine, syncFromCards }) {
     const orgId = req.user.orgId;
     await require("./waiting").discardProposal({ query, run }, orgId, requestId);
     let undone = 0, stays = [], open = [];
-    const seen = new Set();
+    const seen = new Set(), waits = [];
     for (let pass = 0; pass < 3; pass++) {   // a Record already on its way when she pressed may land as one more line
       open = await letGo(req, requestId);
       const rows = (await query("SELECT * FROM atlas_actions WHERE org_id=? AND request_id=? AND state='done' AND undoable=true ORDER BY created_at DESC, id DESC", [orgId, requestId])).filter(a => !seen.has(a.id));
@@ -151,6 +153,7 @@ function make({ query, run, parse, actor, asHer, engine, syncFromCards }) {
       for (const a of rows) {
         seen.add(a.id);
         const r = await undoAction(req, a);
+        waits.push(...r.waits);
         if (r.undone > 0) undone++;
         if (r.stayed) stays.push({ a, ...r.stayed });
       }
@@ -162,7 +165,7 @@ function make({ query, run, parse, actor, asHer, engine, syncFromCards }) {
     const stayed = stays.length + open.length;
     if (!stayed) await run("UPDATE voice_memos SET undone_at=NOW(), undone_by=?, undone_by_name=?, status='undone' WHERE id=? AND org_id=?", [actor(req).id, actor(req).name, requestId, orgId]);
     const ids = [...new Set([...stays.map(s => s.a.donor_id), ...open.map(a => a.donor_id)].filter(Boolean))], names = await namesOf(query, orgId, ids);
-    return { undone, stayed, sentence: [stayedSentence(stays, names), openSentence(open, names)].filter(Boolean).join(" ") || null };
+    return { undone, stayed, sentence: [stayedSentence(stays, names), openSentence(open, names)].filter(Boolean).join(" ") || null, waits };
   }
   // "Undo that", typed or said: her last request, through the same door. A try that left something is `refused`, so the next
   // "undo that" looks past it to the request itself, unless that try also did something of its own ("Undo that. Hugo gave $50.").
@@ -175,7 +178,7 @@ function make({ query, run, parse, actor, asHer, engine, syncFromCards }) {
     if (!prev) return { state: "refused", line: "There's nothing of mine to undo." };
     const r = await oneAtATime(orgId, prev.id, () => undoRequest(req, prev.id));
     if (r.busy) return { state: "refused", line: BUSY.sentence };
-    const u = r.value, did = `Undid ${u.undone} ${u.undone === 1 ? "change" : "changes"} from "${String(prev.text).slice(0, 60)}".`;
+    const u = r.value, did = `Undid ${u.undone} ${u.undone === 1 ? "change" : "changes"} from "${String(prev.text).slice(0, 60)}".${u.waits.map(s => " " + s).join("")}`;
     return u.sentence ? { state: "refused", line: u.undone ? `${did} ${u.sentence}` : u.sentence } : { state: "done", line: did };
   }
   // Marked undone, and it is: a request the old Undo marked while a line stayed on file can be pressed again.
