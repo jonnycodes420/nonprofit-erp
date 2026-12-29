@@ -803,6 +803,7 @@ app.get("/gmail/status", requireAuth, wrap(async (req, res) => {
 }));
 
 app.post("/gmail/sync", requireAuth, wrap(async (req, res) => {
+  if (await require("../core/mailboxDoors").refuseAsleep({ query }, req, res, "read")) return;   // FIX-195
   const [row] = await query(
     `SELECT id, paused FROM mailbox_connections
       WHERE user_id=? AND org_id=? AND provider='google' AND status='active'`,
