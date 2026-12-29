@@ -512,6 +512,9 @@ const PROD_READONLY = [
   // FIX-161: counts people in the Trash with a plan that can still charge and, with --stripe, lists plans Steward has no row of; ids,
   // dollars and dates, READ ONLY session, Stripe only listed, no --apply.
   "fix161-lost-plans-readonly",
+  // FIX-208: lists, by org, the email tools connected, and counts people Steward emailed after the day they unsubscribed there; ids and
+  // counts, READ ONLY session, no --apply.
+  "fix208-emailed-after-stopping-readonly",
   // FIX-209: counts, by org, people and gifts a "Not a gift" group left half saved; ids, counts and dollars, READ ONLY session, no --apply.
   "fix209-half-saved-groups-readonly",
   // FIX-156: counts, by org, gifts a tax letter's mark made read as thanked; ids, counts and dollars, only SELECTs, no --apply.
@@ -543,6 +546,8 @@ const PROD_READONLY = [
   "fix165-lost-page-funds-readonly",
   // FIX-144: lists, by org, the record ids of people an import marked deceased from a note about somebody else or one row for two people; no names, READ ONLY session, no --apply.
   "fix144-marked-by-mistake-readonly",
+  // FIX-238: lists, by org, who has a letter of its own and none marked as the usual one, with how many letter downloads since; ids and counts, READ ONLY transaction, no --apply.
+  "fix238-standard-letters-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.

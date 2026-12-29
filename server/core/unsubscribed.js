@@ -1,6 +1,6 @@
 // server/core/unsubscribed.js · FIX-146. WHAT AN UNSUBSCRIBE SAVES IN ANOTHER PRODUCT'S TABLES.
 //
-// The list of stopped addresses and the sequences somebody is in are Outreach's. It hands its three answers in here
+// The list of stopped addresses and the sequences somebody is in are Outreach's. It hands its four answers in here
 // (server/outreach/unsubscribeRows.js, loaded by server/boot/signalReaders.js), so the link and the merge never name its tables.
 //
 //   save(client, orgId, email, from, donorIds, changed)
@@ -8,6 +8,7 @@
 //                                                already, and those people's sequences closed
 //   keep(client, orgId, emails, from)            these addresses stopped for this organization, each once (an erased person's: FIX-241)
 //   saveEverywhere(email, from, donorIds)        the same with no organization on the link: the address is stopped everywhere
+//   stopped(orgId, emails)                       which of these addresses are stopped here already, a file's own line aside
 //   since(q, orgId, emails, when)                which of these addresses somebody pressed the link for since then
 "use strict";
 const { queryTx, withTransaction } = require("../../db");
@@ -37,5 +38,6 @@ module.exports = {
   wire, pressedSince, giveBack,
   save: (...a) => get().save(...a),
   keep: (...a) => get().keep(...a),
+  stopped: (...a) => get().stopped(...a),
   saveEverywhere: (...a) => get().saveEverywhere(...a),
 };

@@ -35,6 +35,9 @@
 //      night starts nothing and strips nobody; a job that failed is named and
 //      asked for again; a tool that allows four requests a second gets everybody.
 //
+//   §12 FIX-208: 10,600 unsubscribes are read to the last one; a page that fails keeps
+//      the pages before it; an answer cut off sends nobody back to be signed up again.
+//
 // HOW IT GOES RED: read only the first page of unsubscribes (§1); leave
 // pullActivity's early return for Constant Contact in place (§4); create a
 // donor for an unknown address (§2). Proven: with the paging loop cut to one
@@ -60,7 +63,7 @@ const TABLES = ["email_tool_tags", "group_members", "audiences", "email_marketin
 
 const seen = { requests: [], signups: [] };
 // FIX-160: what the made-up account holds. contacts: address -> { id, tags:Set(tag id) }; two tags to a page.
-const acct = { contacts: new Map(), tags: new Map(), jobs: new Map(), limit: 0, always429: false, hits: [], failJobs: false, refuseTag: null, onSignup: null, onTags: null, endless: false };
+const acct = { contacts: new Map(), tags: new Map(), jobs: new Map(), limit: 0, always429: false, hits: [], failJobs: false, refuseTag: null, onSignup: null, onTags: null, endless: false, stops: null, pages: 0, at: null };
 const tagName = id => acct.tags.get(id);
 const finishJobs = () => { for (const j of acct.jobs.values()) if (j.state === "processing") {
   j.state = j.bad ? "failed" : "completed";
@@ -114,6 +117,13 @@ function mock(req, res) {
     let body = {}; try { body = JSON.parse(raw || "{}"); } catch { /* a GET */ }
     if (toolPart(req, res, send, req.method, path, url, body) !== false) return;
     if (req.method === "GET" && path === "/contacts" && url.searchParams.get("status") === "unsubscribed") {
+      // FIX-208: a long list, 500 to a page, as the real one says it gives them. at(n) answers the nth page of a read instead.
+      if (acct.stops) {
+        const n = ++acct.pages, from = Number(url.searchParams.get("cursor") || 0), more = acct.stops.length > from + 500;
+        if (acct.at && acct.at(n, { send, res }) === true) return;
+        return send(200, { contacts: acct.stops.slice(from, from + 500).map(e => ({ contact_id: "s-" + e, email_address: { address: e, permission_to_send: "unsubscribed", opt_out_date: "2026-01-05T12:00:00Z" } })),
+          _links: more ? { next: { href: `/v3/contacts?status=unsubscribed&limit=500&cursor=${from + 500}` } } : {} });
+      }
       if (acct.endless) return send(200, { contacts: [], _links: { next: { href: "/v3/contacts?status=unsubscribed&limit=500&cursor=more" } } });
       // Page one: a stranger and a contact with no address. Page two: Marion.
       if (!url.searchParams.get("cursor"))
@@ -295,6 +305,7 @@ async function run({ ok, login, api, q, ccPort }) {
     const [saved] = await q("SELECT mapping->>'audienceId' AS id FROM email_marketing_connections WHERE org_id=$1", [ORG]);
     ok("CC §9 the card carries the saved list, for the settings box to open on", !!saved.id && ccCard && ccCard.audienceId === saved.id, { saved, card: ccCard && ccCard.audienceId });
     await tagsPart({ ok, login, api, q, shapeNow });
+    await wholeList({ ok, login, api, q });
   } finally {
     await reset(q);
     await new Promise(r => srv.close(r));
@@ -465,7 +476,7 @@ async function tagsPart({ ok, login, api, q, shapeNow }) {
   await q(`UPDATE donors SET do_not_contact=false, deceased=true WHERE id=$1`, [id("zed")]);
   // More unsubscribes than one read takes: nobody is added.
   acct.endless = true; const cut = await read(); acct.endless = false;
-  ok("CC §10 a list of unsubscribes cut short: nobody is added, and it says so", cut.ok === true && !acct.contacts.has(E("shared")) && /more unsubscribes than Steward can read at once, so it added nobody/.test(cut.sentence || ""), cut.sentence);
+  ok("CC §10 a list of unsubscribes cut short: nobody is added, and it says so", cut.ok === true && !acct.contacts.has(E("shared")) && cut.sentence.endsWith("Steward hasn't read all of Constant Contact's unsubscribes yet, so somebody who stopped there may still get email from Steward. It reads the whole list again on the next check. It added nobody this time."), cut.sentence);
   await read(); finishJobs();
   ok("CC §10 …and deceased is about the person only: the other one goes", tagsOf("shared") === "Pair", tagsOf("shared"));
 
@@ -506,6 +517,27 @@ async function tagsPart({ ok, login, api, q, shapeNow }) {
   const own = await group("Hers", ["sam"]); await map({ [news]: "News", [own]: DNA }); await read(); finishJobs(); await night(); const on11 = has("sam");
   await map({ [news]: "News" }); await night(); finishJobs();
   ok("CC §11 her own group has the same tag, unticked: the night leaves it on", on11 && has("sam"), `${on11} ${tagsOf("sam")}`);
+}
+
+// §12 · FIX-208. Constant Contact signs an unsubscribed person up again if Steward offers them, so half a list is never taken as whole.
+async function wholeList({ ok, login, api, q }) {
+  const add = async names => { for (const n of names) await q(`INSERT INTO donors (id,org_id,name,email,stage,total_giving,created_by,created_by_name) VALUES ($1,$2,$3,$4,'active',100,'system:test','test')`, [`d_c2cc_${n}`, ORG, `Test ${n}`, E(n)]); };
+  const names = n => Array.from({ length: n }, (_, i) => E(`s${i + 1}`)), marked = async () => (await q(`SELECT id FROM donors WHERE org_id=$1 AND do_not_email ORDER BY id`, [ORG])).map(r => r.id.slice(7)).join();
+  let tok; const fresh = async n => { await setup(q, true); acct.contacts.clear(); acct.tags.clear(); acct.stops = names(n); acct.at = null; seen.signups.length = 0; tok = await login(ADMIN); };
+  const read = async () => { acct.pages = 0; const r = await api("POST", "/email-marketing/constantcontact/sync", tok); return { ...r.body, status: r.status }; };
+  const card = async () => { const c = ((await api("GET", "/connections", tok)).body.cards || []).find(x => x.id === "email:constantcontact"); return `${c.status} | ${c.sentence}`; };
+  try {
+    await fresh(10600); await add(["s1", "s10600"]); const long = await read();
+    ok("CC §12 10,600 unsubscribes: the last one is marked", long.ok === true && /s1,s10600/.test(await marked()) && acct.pages === 22 && !seen.signups.includes(E("s10600")), `${await marked()} ${acct.pages} ${long.sentence}`);
+    await fresh(2000); await add(["s1", "s900", "s1900"]); acct.at = (n, r) => (n === 3 ? (r.send(500, {}), true) : false); const half = await read();
+    const said = "Constant Contact stopped answering partway through its list of unsubscribes. The 1,000 Steward had read are saved, and it reads the whole list again on the next check.";
+    ok("CC §12 page three fails: the first two pages' people are marked, nobody is added, and it says how many", half.status === 502 && await marked() === "s1,s900" && !seen.signups.length && await card() === `broken | ${said}`, `${await marked()} ${seen.signups.join()} ${await card()}`);
+    acct.at = null; await read(); ok("CC §12 …and the next read finishes", /s1900/.test(await marked()) && /^healthy/.test(await card()), await card());
+    await fresh(3); await add(["s1", "s2", "s3"]); acct.at = (n, r) => { r.res.writeHead(200, { "Content-Type": "application/json" }); r.res.end('{"contacts":[{"contact_id":"s'); return true; }; const cut = await read();
+    ok("CC §12 an answer cut off, with adding on: nobody is offered back to be signed up again", cut.status === 502 && !seen.signups.length && await card() === "broken | Constant Contact's answer was cut off. Steward will try again on the next check.", `${seen.signups.join()} ${await card()}`);
+    acct.at = (n, r) => (n === 1 ? (r.send(200, { contacts: [{ contact_id: "a", email_address: { address: E("s1") } }], _links: { next: { href: "https://elsewhere.example/page-two" } } }), true) : false); await read();
+    ok("CC §12 a next page Steward can't follow isn't the end of the list", !seen.signups.length && /^broken/.test(await card()), await card());
+  } finally { acct.stops = null; acct.at = null; }
 }
 
 module.exports = { run };
