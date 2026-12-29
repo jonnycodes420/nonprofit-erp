@@ -855,8 +855,10 @@ app.get("/events/:id/waitlist", requireAuth, wrap(async (req, res) => {
 
 app.post("/events/:id/waitlist/:wid/offer", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [event] = await query("SELECT id, name, public_slug FROM events WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  const [event] = await query("SELECT id, org_id, name, public_slug, date, end_date, archived_at FROM events WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!event) return res.status(404).json({ error: "Event not found" });
+  const door = await ctx.eventPageOpen(event);   // FIX-192: the email's link would open a page that refuses them
+  if (door.closed) return res.status(409).json({ error: door.over ? "This event has happened, so there is no place to offer." : "This event is archived, so its page takes nobody. Bring the event back, then offer the place." });
   const [w] = await query(`SELECT * FROM event_waitlist WHERE id=? AND org_id=? AND event_id=? AND removed_at IS NULL AND taken_at IS NULL`,
     [req.params.wid, orgId, event.id]);
   if (!w) return res.status(404).json({ error: "Not found" });

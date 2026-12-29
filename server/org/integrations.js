@@ -14,6 +14,7 @@ const { withTransaction, runTx } = require("../../db");
 const FIELD_USE = require("../donors/customFieldUse");   // FIX-116: what starts from a field she added
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const API_IN = require("./apiInput"), API_GIFT = require("../connections/apiSameGift");   // FIX-110
+const OUT = require("../connections/webhooksOut"), GIFT_SAYS = require("../connections/giftSays"), STAGES = require("../core/stageChanges");   // FIX-109
 const API_LIMITS = require("../../shared/apiLimits.json");   // FIX-122: the developer page prints these
 
 const routers = {
@@ -99,14 +100,20 @@ async function requireApiKey(req, res, next) {
  * It fails CLOSED on an unknown scope name, so a typo in a route definition
  * refuses every call rather than allowing every call, which is the direction a
  * mistake here has to fail in.
+ *
+ * FIX-109: `wants(req)` is for the one route whose permission is in what was asked for (which events an address hears about).
+ * It answers the scopes needed, every one of them; none means `needed`.
  */
-function requireScope(needed) {
+function requireScope(needed, wants = null) {
   return async function (req, res, next) {
-    req.requiredScope = needed;
-    const S = await apiScopesMod();
-    if (!req.apiKey) return res.status(401).json({ error: "invalid_api_key", message: "That API key is not valid." });
-    if (!S.allows(req.apiKey.stored, needed)) return res.status(403).json(S.refusalFor(needed));
-    next();
+    try {
+      const S = await apiScopesMod(), all = (wants && await wants(req)) || [];
+      if (!all.length) all.push(needed);
+      req.requiredScope = needed;
+      if (!req.apiKey) return res.status(401).json({ error: "invalid_api_key", message: "That API key is not valid." });
+      for (const one of all) if (!S.allows(req.apiKey.stored, one)) return res.status(403).json(S.refusalFor(one));
+      next();
+    } catch (e) { next(e); }
   };
 }
 let app = routers.r1;
@@ -174,8 +181,8 @@ app.get("/api-keys/:id/calls", requireAuth, requireAdmin, wrap(async (req, res) 
 }));
 // Revoking is never write-gated: a lapsed org must always be able to shut a door.
 app.delete("/api-keys/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
-  const r = await query(`UPDATE api_keys SET revoked_at=COALESCE(revoked_at, NOW()) WHERE id=? AND org_id=? RETURNING id`, [req.params.id, req.user.orgId]);
-  if (!r.length) return res.status(404).json({ error: "Not found" });
+  // FIX-109: the addresses it added go with it, in the same transaction.
+  if (!(await OUT.revokeKey(req.user.orgId, req.params.id))) return res.status(404).json({ error: "Not found" });
   res.json({ ok: true });
 }));
 
@@ -256,6 +263,7 @@ app.get("/audit/log.csv", requireAuth, requireAdmin, wrap(async (req, res) => {
 }));
 
 // ── Key side: /api/v1, read only ───────────────────────────────────────────
+const isFalse = v => String(v || "").toLowerCase() === "false";   // FIX-109: ?imported=false
 const apiPage = q => ({ limit: Math.max(1, Math.min(API_LIMITS.pageMax, parseInt(q.limit, 10) || API_LIMITS.pageDefault)), offset: Math.max(0, parseInt(q.offset, 10) || 0) });
 const apiPerson = d => ({
   id: d.id, name: d.name, email: d.email || null, phone: d.phone || null,
@@ -277,7 +285,9 @@ app.get("/api/v1/me", apiLimiter, requireApiKey, wrap(async (req, res) => {
 }));
 app.get("/api/v1/people", apiLimiter, requireApiKey, requireScope("read:people"), wrap(async (req, res) => {
   const { limit, offset } = apiPage(req.query);
+  // FIX-109: imported=false leaves out everyone a file or the sample data brought in. Left off, everyone is here as before.
   const rows = await query(`SELECT ${API_PERSON_COLS} FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL
+                              ${isFalse(req.query.imported) ? "AND created_import_id IS NULL AND is_sample IS NOT TRUE" : ""}
                              ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`, [req.apiKey.orgId, limit, offset]);
   res.json({ data: rows.map(apiPerson), limit, offset });
 }));
@@ -288,16 +298,16 @@ app.get("/api/v1/people/:id", apiLimiter, requireApiKey, requireScope("read:peop
 }));
 app.get("/api/v1/gifts", apiLimiter, requireApiKey, requireScope("read:gifts"), wrap(async (req, res) => {
   const { limit, offset } = apiPage(req.query);
-  const rows = await query(
-    `SELECT g.id, g.donor_id, g.amount, g.date, g.type, g.payment_method, g.created_at, g.is_sample,
-            f.name AS fund_name, COALESCE(c.name, g.campaign) AS campaign_name
-       FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.deleted_at IS NULL
-       LEFT JOIN fin_funds f ON f.id=g.fund_id AND f.org_id=g.org_id
-       LEFT JOIN campaigns c ON c.id=g.campaign_id AND c.org_id=g.org_id
-      WHERE g.org_id=? ORDER BY g.created_at DESC, g.id DESC LIMIT ? OFFSET ?`, [req.apiKey.orgId, limit, offset]);
-  res.json({ data: rows.map(g => ({ id: g.id, personId: g.donor_id, amount: Number(g.amount), date: g.date, type: g.type || null,
-    paymentMethod: g.payment_method || null, fund: g.fund_name || null, campaign: g.campaign_name || null,
-    sample: !!g.is_sample, createdAt: g.created_at })), limit, offset });
+  const rows = await query(`${GIFT_SAYS.SELECT()} WHERE g.org_id=? ${isFalse(req.query.imported) ? "AND g.import_id IS NULL AND g.is_sample IS NOT TRUE AND d.is_sample IS NOT TRUE" : ""}
+      ORDER BY g.created_at DESC, g.id DESC LIMIT ? OFFSET ?`, [req.apiKey.orgId, limit, offset]);
+  const { stored } = req.apiKey, S = await apiScopesMod();
+  const names = S.allows(stored, "read:people");
+  res.json({ data: rows.map(g => GIFT_SAYS.listed(g, names)), limit, offset });
+}));
+// FIX-109: somebody's stage, each time it changed (server/core/stageChanges.js). Never a change an import made.
+app.get("/api/v1/stage-changes", apiLimiter, requireApiKey, requireScope("read:people"), wrap(async (req, res) => {
+  const { limit, offset } = apiPage(req.query);
+  res.json({ data: await STAGES.list(query, req.apiKey.orgId, { limit, offset }), limit, offset });
 }));
 // FIX-13: THE FUNDS A GIFT CAN GO TO, so an integration can offer a list of
 // names instead of asking for an id somebody has to go and find (the Zapier
@@ -316,6 +326,8 @@ app.get("/api/v1/funds", apiLimiter, requireApiKey, requireScope("read:funds"), 
 // every ATTEMPT kept so "it failed four times and then worked" is visible.
 const webhookMod = () => import("../../shared/webhookOut.js");
 
+const zapierSeen = async (orgId, url, who) => { if (/(^|\.)zapier\.com$/i.test(new URL(url).hostname)) await require("../connections/firstConnection").markFirst(query, orgId, "zapier", who); };
+
 app.get("/webhooks", requireAuth, requireAdmin, wrap(async (req, res) => {
   const W = await webhookMod();
   const rows = await query(
@@ -328,7 +340,7 @@ app.get("/webhooks", requireAuth, requireAdmin, wrap(async (req, res) => {
       paused: !!r.paused_at, consecutiveFailures: r.consecutive_failures || 0,
       lastDeliveredAt: r.last_delivered_at, lastStatus: r.last_status, createdAt: r.created_at,
       sentence: r.paused_at
-        ? W.pauseSentence(r.url, r.consecutive_failures || 0)
+        ? W.pauseSentence(r.url)
         : r.last_delivered_at ? `Delivering. Last answered ${r.last_status}.`
         : "Added. Nothing has been sent to it yet.",
     })),
@@ -357,8 +369,7 @@ app.post("/webhooks", requireAuth, requireAdmin, checkWriteAccess, wrap(async (r
     { url: v.value.url, events: v.value.events }).catch(() => {});
   // FIX-74 item 5: Zapier connects by adding a zapier.com address through an API key, with no staff screen
   // open. The first one is marked here and shown the next time somebody opens Connections (the claim).
-  if (/(^|\.)zapier\.com$/i.test((() => { try { return new URL(v.value.url).hostname; } catch { return ""; } })()))
-    await require("../connections/firstConnection").markFirst(query, req.user.orgId, "zapier", who);
+  await zapierSeen(req.user.orgId, v.value.url, who);
   res.status(201).json({ id, url: v.value.url, events: v.value.events, secret,
     sentence: "This is the only time the signing secret is shown. Copy it now: Steward signs every delivery with it, and cannot show it again." });
 }));
@@ -371,13 +382,9 @@ app.delete("/webhooks/:id", requireAuth, requireAdmin, wrap(async (req, res) => 
 
 // Turning a paused endpoint back on, and resending what is still waiting.
 app.post("/webhooks/:id/resume", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
-  const [e] = await query(`SELECT id FROM webhook_endpoints WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
-  if (!e) return res.status(404).json({ error: "Not found" });
-  await run(`UPDATE webhook_endpoints SET paused_at=NULL, consecutive_failures=0, updated_at=NOW() WHERE id=?`, [e.id]);
-  const r = await run(
-    `UPDATE webhook_deliveries SET next_attempt_at=NOW(), gave_up_at=NULL
-      WHERE endpoint_id=? AND delivered_at IS NULL`, [e.id]);
-  res.json({ ok: true, requeued: (r && r.changes) || 0,
+  const requeued = await OUT.resume(req.user.orgId, req.params.id);
+  if (requeued == null) return res.status(404).json({ error: "Not found" });
+  res.json({ ok: true, requeued,
     sentence: "Back on. Anything that was still waiting will be tried again within the minute." });
 }));
 
@@ -416,6 +423,28 @@ app.post("/webhooks/deliveries/:id/resend", requireAuth, requireAdmin, checkWrit
   res.status(201).json({ ok: true, id, sentence: "Queued. Steward will try it again within the minute." });
 }));
 
+// ── FIX-109 · A KEY SIGNS AN ADDRESS UP, AND TAKES ITS OWN AWAY ────────────
+// Zapier does both when somebody turns a Zap on or off. What an address may hear is what its key may read.
+const eventScopes = async req => {
+  const W = await webhookMod(), asked = req.body?.events;
+  return [...new Set((Array.isArray(asked) ? asked : []).filter(W.isEvent).map(W.scopeOf))];
+};
+app.post("/api/v1/webhooks", apiLimiter, requireApiKey, requireScope("read:gifts", eventScopes), wrap(async (req, res) => {
+  const v = (await webhookMod()).validateEndpoint(req.body || {});
+  if (!v.ok) return res.status(422).json({ error: "invalid_request", message: v.errors[0] });
+  const { orgId, id, name } = req.apiKey;
+  const made = await OUT.signUp({ orgId, key: { id, name }, ...v.value });
+  if (!made) return res.status(401).json({ error: "invalid_api_key", message: "That API key is not valid." });   // revoked a moment ago
+  if (made.full) return res.status(409).json({ error: "too_many_webhooks", message: (await webhookMod()).tooManySentence });
+  await zapierSeen(orgId, made.url, { id: `system:api/${id}`, name: `API key: ${name}` });
+  res.status(201).json({ data: made });
+}));
+// Another key's address, an admin's, or another organization's is not found.
+app.delete("/api/v1/webhooks/:id", apiLimiter, requireApiKey, wrap(async (req, res) => {
+  if (!(await OUT.leave({ orgId: req.apiKey.orgId, keyId: req.apiKey.id, id: req.params.id }))) return res.status(404).json({ error: "not_found", message: "This key has no such webhook." });
+  res.json({ ok: true });
+}));
+
 // ── INT-5 · THE WRITE HALF OF THE PUBLIC API ──────────────────────────────
 //
 // EVERY WRITE GOES THROUGH THE FUNCTION THE APP USES. Not "similar code": the
@@ -436,10 +465,10 @@ app.post("/api/v1/people", apiLimiter, requireApiKey, requireScope("write:people
   // is the first question anybody asks of a record they did not expect.
   const p = await API_IN.savePerson(orgId, sent, { id: `system:api/${req.apiKey.id}`, name: `API key: ${req.apiKey.name}` });
   if (p.busy) return res.status(503).json({ error: "busy", message: "Steward is still working on the same person sent many times. Nothing was saved. Send it again in a minute." });
-  if (p.created) await emitWebhook(orgId, "person.created", { personId: p.id, email: sent.email || null }).catch(() => {});
+  if (p.created) await emitWebhook(orgId, "person.created", { personId: p.id }).catch(() => {});
   else if (p.changed) {
     if (req.audit) req.audit.action("updated");
-    await emitWebhook(orgId, "person.updated", { personId: p.id, email: sent.email || null }).catch(() => {});
+    await emitWebhook(orgId, "person.updated", { personId: p.id }).catch(() => {});
     await require("../effects/afterChange").afterChange(orgId, [p.id], { door: "api_person", recalc: false }).catch(e => console.error("[api] after change:", e.message));
   } else if (req.audit) req.audit.skip("nothing on the record changed");
   const [row] = await query(`SELECT ${API_PERSON_COLS} FROM donors WHERE id=? AND org_id=?`, [p.id, orgId]);
@@ -486,12 +515,14 @@ app.post("/api/v1/notes", apiLimiter, requireApiKey, requireScope("write:notes")
   if (!personId || !note) return res.status(422).json({ error: "invalid_request", message: "A note needs a personId and a note." });
   const [d] = await query(`SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL AND erased_at IS NULL`, [personId, orgId]);
   if (!d) return res.status(404).json({ error: "not_found", message: "Steward has no such person for this organization." });
+  // FIX-109: "junk" and 2026-02-30 were saved as the day. No day sent is today.
+  const sent = req.body?.date, on = sent == null || sent === "" ? { date: orgToday(await orgTz(orgId)) } : API_IN.day(sent);   // ORG_TZ_SEAM_OK
+  if (on.message) return res.status(422).json({ error: "invalid_request", message: "That date isn't a real day. Send it as YYYY-MM-DD, or leave it out for today." });
   const type = ["call", "meeting", "email", "note"].includes(String(req.body?.type)) ? req.body.type : "note";
   const id = newId("int");
-  await run(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by) VALUES (?,?,?,?,?,?,?)`,
-    [id, orgId, personId, type, note,
-     String(req.body?.date || "").slice(0, 10) || orgToday(await orgTz(orgId)),   // ORG_TZ_SEAM_OK
-     `system:api/${req.apiKey.id}`]);
+  await run(`INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name) VALUES (?,?,?,?,?,?,?,?)`,
+    [id, orgId, personId, type, note, on.date, `system:api/${req.apiKey.id}`, `API key: ${req.apiKey.name}`]);
+  await require("../effects/afterChange").afterChange(orgId, [personId], { door: "logged_touch", recalc: false }).catch(e => console.error("[api] after change:", e.message));
   res.status(201).json({ data: { id, personId, type } });
 }));
 const cfDefOut = d => ({

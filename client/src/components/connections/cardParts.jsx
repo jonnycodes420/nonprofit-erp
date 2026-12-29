@@ -9,6 +9,7 @@ import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { askConfirm } from "../ConfirmDialog";
 import { errorMessage } from "../../lib/domainError";
+import { disconnect } from "../../lib/disconnect";
 import { shapeOf } from "../../../../shared/connectionCard.js";
 import { EXAMPLE_LABEL } from "../../../../shared/connectionWords.js";
 
@@ -19,7 +20,7 @@ const post = (method, path, body) => ({ method, path, body });
 // { connected, at, what, n, stopped, step, sentence, title, keeps, calls } -> the one shape, and its badge.
 function shapeFor(f) {
   const shape = shapeOf({ connected: f.connected, last: f.at ? { at: f.at, count: f.n ?? null, words: `${f.n != null ? count(f.n, ...f.what) : f.what[0]} ${stamp(f.at)}` } : null,
-    stopped: !!f.stopped, step: f.step || null, sentence: f.sentence || "", disconnect: f.calls && f.calls.length ? { title: f.title, keeps: f.keeps, calls: f.calls } : null });
+    stopped: !!f.stopped, step: f.step || null, sentence: f.sentence || "", disconnect: f.calls && f.calls.length ? { title: f.title, keeps: f.keeps, calls: f.calls, now: f.now || null } : null });
   return { shape, badge: { state: f.example ? "example" : !f.connected ? "not_connected" : shape.state === "moving" ? "connected" : "attention",
     label: f.example ? EXAMPLE_LABEL : shape.label, reason: f.reason || null, definition: shape.definition } };
 }
@@ -43,14 +44,17 @@ export const apiDoorBadge = n => ({ state: "attention", label: "Needs you", reas
 export function keysShape(live) {
   return shapeFor({ connected: live.length > 0, at: live.map(k => k.lastUsedAt).filter(Boolean).sort().pop(), what: ["Last used"], step: { label: "Use a key once" },
     title: `Revoke ${count(live.length, "key", "keys")}?`, keeps: "Any tool using them stops at once, and a key can't be brought back. Every person and gift they added stays in Steward.",
-    calls: live.map(k => post("DELETE", `/api-keys/${encodeURIComponent(k.id)}`)) });
+    calls: live.map(k => post("DELETE", `/api-keys/${encodeURIComponent(k.id)}`)),
+    now: { path: "/api-keys", what: ["key", "keys"], of: r => keysShape(r.keys.filter(k => !k.revokedAt)).shape.disconnect } });
 }
+export const isZap = e => /zapier\.com/i.test(e.url || "");
 export function hooksShape(eps, { zap = false } = {}) {
   const paused = eps.find(e => e.paused);
   return shapeFor({ connected: eps.length > 0, at: eps.map(e => e.lastDeliveredAt).filter(Boolean).sort().pop(), what: ["Last delivered"], stopped: !!paused, reason: paused ? "paused" : null,
     step: paused ? { label: "Turn back on" } : { label: "Waiting for something to send" }, title: zap ? "Disconnect Zapier?" : `Remove ${count(eps.length, "address", "addresses")}?`,
     keeps: `Steward stops posting to ${eps.length === 1 ? "it" : "them"}, and the delivery history goes too. What already arrived there stays there, and nothing in Steward changes.`,
-    calls: eps.map(e => post("DELETE", `/webhooks/${encodeURIComponent(e.id)}`)) });
+    calls: eps.map(e => post("DELETE", `/webhooks/${encodeURIComponent(e.id)}`)),
+    now: { path: "/webhooks", what: ["address", "addresses"], of: r => hooksShape(zap ? r.endpoints.filter(isZap) : r.endpoints, { zap }).shape.disconnect } });
 }
 
 // HONEST-3 item 1: the daily check's last three runs, with what each one read.
@@ -73,14 +77,11 @@ export function CardFacts({ shape, canPress, onAnswer, onChanged }) {
   if (!shape || shape.state === "not_set_up") return said ? <div role="status" style={{ fontSize: 12.5, color: T.ink, marginTop: 6 }}>{said}</div> : null;
   const d = shape.disconnect;
   const off = async () => {
-    if (!(await askConfirm({ title: d.title, body: d.keeps, yes: "Disconnect", no: "Keep it" }))) return;
     setBusy(true); setSaid("");
     try {
-      let last = null;
-      for (const c of d.calls || [d]) last = await apiFetch(c.path, { method: c.method, ...(c.body || c.method === "POST" ? { body: JSON.stringify(c.body || {}) } : {}) });
-      setSaid((last && last.sentence) || `Disconnected. ${d.keeps}`);
-      onChanged && onChanged();
-    } catch (e) { setSaid(errorMessage(e, "That did not disconnect. Try again in a minute.")); }
+      const words = await disconnect(d, { call: apiFetch, ask: askConfirm });
+      if (words) { setSaid(words); onChanged && onChanged(); }
+    } catch (e) { setSaid(errorMessage(e, "That did not disconnect. Try again in a minute.")); onChanged && onChanged(); }
     setBusy(false);
   };
   return (

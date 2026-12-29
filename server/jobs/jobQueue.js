@@ -526,7 +526,8 @@ let buildSha = null;
 // POOL-1: the heartbeat carries this process's connection budget (the
 // numbers only), so `npm run status` can add up the deploy's worst case.
 // SCALE-5: `listen` is the wake listener's own connection. FIX-149: `jobs` is how many jobs it really runs at once.
-const poolBudget = () => ({ max: POOL_MAX, setMax: require("../../db").SET_POOL_MAX, listen: wake ? 1 : 0, jobs: CONCURRENCY() });
+const poolBudget = () => ({ max: POOL_MAX, setMax: require("../../db").SET_POOL_MAX, listen: wake ? 1 : 0, jobs: CONCURRENCY(),
+  dropped: require("../shared/connectionLost").stats() });   // FIX-197
 // DEPLOY-1 · THE WORKER SAYS IT IS THERE. One row per process that runs jobs,
 // written every 30 s: its role, its build and the job types it can run. The
 // web's /health reads the newest (the worker has no public address), and
