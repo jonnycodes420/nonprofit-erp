@@ -690,6 +690,7 @@ export const adaptFinancials = financials => ({
 // FRESH-4 item 4 (Area 5): the org as the shell holds it, one adapter for the first read and the
 // re-read after a rename (lib/bootSlices.js), so Home's greeting follows the header's pill.
 export function adaptOrg(org) {
+  setOrgTimezone(org.timezone);   // FIX-14 Part 1: for every client "today" (lib/orgToday.js). FIX-222: on a re-read too
   return {
     id:         org.id,
     name:       org.name,
@@ -737,8 +738,6 @@ export function adaptOrg(org) {
 }
 
 export function adaptData({ org, donors, grants, volunteers, tasks, board, financials }) {
-  // FIX-14 Part 1 — the org's zone, for every client "today" (lib/orgToday.js).
-  setOrgTimezone(org && org.timezone);
   return {
     org: adaptOrg(org),
     donors: donors.map(adaptDonor),
