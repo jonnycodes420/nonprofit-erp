@@ -231,8 +231,9 @@ async function plainPreflight(campaign) {
   const T = await import("../../shared/emailTemplates.js"), BK = await import("../../shared/brandKit.js");
   const left = new Set();
   for (const w of [campaign.subject, campaign.body]) {
-    for (const raw of UNFILLED.unfilledIn(UNFILLED.wordsOfHtml(w))) left.add(raw);
-    for (const raw of BK.placeholdersIn(T.renderMergeFields(w || "", {}, { text: true }))) if (!/,$/.test(raw)) left.add(raw);
+    const fill = t => T.renderMergeFields(t, {}, { text: true });
+    for (const raw of UNFILLED.unfilledAfter(w, fill)) left.add(raw);
+    for (const raw of BK.placeholdersIn(UNFILLED.wordsOfHtml(fill(w || "")))) if (!/,$/.test(raw)) left.add(raw);
   }
   return answer([...left].map(raw => `${UNFILLED.wouldReach([raw])} Replace it with a field or take it out.`), [...left]);
 }

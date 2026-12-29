@@ -2,30 +2,31 @@
 //
 // She writes "Dear {first name}," the way her last system, Word or Steward's own Layers list showed it, and the donor read
 // exactly that. What an unfilled field looks like is decided here and nowhere else.
-//   Found:  one, two or three braces round words, <<words>>, *|WORDS|* and %TWO_WORDS%.
+//   Found:  one, two or three braces round words, {!Contact.FirstName}, <<words>>, *|WORDS|*, %%words%% and %TWO_WORDS%.
 //   Asked:  [words] and «words» only with { square: true }: "[sic]" and « Merci » are ordinary words.
 //   Not:    {{first_name}}, spelled as Steward spells a field. Each letter and email has its own list of the real ones.
+//           { raw: true } finds it too: for words after they were filled, and for places nothing fills (a Code block).
 // Pure, and CommonJS, so the browser build names it in client/vite.config.js.
 "use strict";
 
 // Words start with a letter. The marks after it are the ones other systems put in a field: {{first_name|friend}}, {{contact.first_name}}.
-const WORDS = "[ \\u00a0]{0,4}\\p{L}[\\p{L}\\p{M}\\p{N} \\u00a0_'’./|:,\"=&-]{0,80}";
-const FORMS = [`\\{{1,3}${WORDS}\\}{1,3}`, `<<${WORDS}>>`, `\\*\\|${WORDS}\\|\\*`, "%[A-Z]+(?:_[A-Z]+)+%"];
+const WORDS = "[ \\u00a0]{0,4}\\p{L}[\\p{L}\\p{M}\\p{N} \\u00a0_'’./|:,\"=&()?!-]{0,80}";
+const FORMS = [`\\{{1,3}!?${WORDS}\\}{1,3}`, `%%${WORDS}%%`, `<<${WORDS}>>`, `\\*\\|${WORDS}\\|\\*`, "%[A-Z]+(?:_[A-Z]+)+%"];
 const SQUARE = [`\\[${WORDS}\\]`, `«${WORDS}»`];
 const ALWAYS = new RegExp(FORMS.join("|"), "gu"), WITH_SQUARE = new RegExp([...FORMS, ...SQUARE].join("|"), "gu");
 const REAL = /^\{\{\s*[a-zA-Z0-9_]+\s*\}\}$/;
 
 // Every one in these words, once each, as it was written.
-function unfilledIn(text, { square = false } = {}) {
+function unfilledIn(text, { square = false, raw = false } = {}) {
   const found = String(text == null ? "" : text).match(square ? WITH_SQUARE : ALWAYS) || [];
-  return [...new Set(found.filter(raw => !REAL.test(raw)).map(raw => raw.replace(/\u00a0/g, " ")))];
+  return [...new Set(found.filter(f => raw || !REAL.test(f)).map(f => f.replace(/\u00a0/g, " ")))];
 }
 
 // An email's HTML as the words a person reads: its style sheet is full of braces, and a word can be half in bold.
 // "<<First Name>>" typed as HTML is not a tag, so it stays.
 const ENTITY = { nbsp: " ", lt: "<", gt: ">", quot: "\"", apos: "'", rsquo: "’", lsquo: "‘", laquo: "«", raquo: "»", lbrace: "{", lcub: "{", rbrace: "}", rcub: "}", amp: "&" };
 const letter = n => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " ");
-const LINES = new Set("p div br hr h1 h2 h3 h4 h5 h6 ul ol li table tbody tr td th blockquote".split(" "));
+const LINES = new Set("p div hr h1 h2 h3 h4 h5 h6 ul ol li table tbody tr td th blockquote".split(" "));
 const PIECE = /<!--|<(style|script)\b|(?<!<)<\/?([a-z][a-z0-9]*)[^<>]*>|&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi;
 const CLOSES = { comment: /-->/g, style: /<\/style\s*>/gi, script: /<\/script\s*>/gi };
 // Read once, left to right, so nothing taken out can make a tag of what is around it. For searching: never put on a page.
@@ -41,17 +42,26 @@ function wordsOfHtml(html) {
       close.lastIndex = end;
       const shut = open.has(kind) ? null : close.exec(text);
       if (shut) { end = shut.index + shut[0].length; words = " "; } else { open.add(kind); words = all; }
-    } else if (tag) words = LINES.has(tag.toLowerCase()) ? "\n" : "";
+    } else if (tag) words = LINES.has(tag.toLowerCase()) ? "\n" : /^br$/i.test(tag) ? " " : "";
     else if (dec || hex) words = letter(dec ? Number(dec) : parseInt(hex, 16));
     else words = ENTITY[name.toLowerCase()] || all;
-    out += text.slice(at, m.index) + words;
+    out += space(text.slice(at, m.index)) + words;
     at = piece.lastIndex = end;
   }
-  return out + text.slice(at);
+  return out + space(text.slice(at));
+}
+const space = s => s.replace(/\s+/g, " ");   // a new line in the HTML is a space on the page
+
+// What would still show once an email is filled. `fill` is the send's own; without one, every {{word}} counts as filled.
+// It finds what a send can't fill though it reads right: {{first_<b>name</b>}}, or a {{field}} that send doesn't have.
+const FIELD = /\{\{\s*[a-zA-Z0-9_]+\s*\}\}/g;
+function unfilledAfter(html, fill = s => s.replace(FIELD, "x")) {
+  const typed = unfilledIn(wordsOfHtml(html)), after = unfilledIn(wordsOfHtml(fill(String(html == null ? "" : html))), { raw: true });
+  return [...new Set([...typed, ...after.filter(f => REAL.test(f))])];
 }
 
 const andList = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);
 // "{first name} would reach people as it is written."
 const wouldReach = raws => `${andList(raws)} would reach people as ${raws.length === 1 ? "it is" : "they are"} written.`;
 
-module.exports = { unfilledIn, wordsOfHtml, wouldReach };
+module.exports = { unfilledIn, unfilledAfter, wordsOfHtml, wouldReach };

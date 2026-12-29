@@ -185,7 +185,7 @@ export function validateSequence(seq) {
     if (!String(s.body || "").trim()) problems.push("Every step needs words. Steward will not write them.");
     const unknown = tokensIn(s.subject + " " + s.body)
       .filter(t => !MERGE_FIELDS.some(f => f.key === t) && !(seq.customFieldKeys || []).includes(t));
-    for (const raw of new Set([s.subject, s.body].flatMap(w => UNFILLED.unfilledIn(UNFILLED.wordsOfHtml(w))))) problems.push(`“${raw}” would reach people as it is written. Choose the field from the list instead.`);
+    for (const raw of new Set([s.subject, s.body].flatMap(w => UNFILLED.unfilledAfter(w)))) problems.push(`“${raw}” would reach people as it is written. Choose the field from the list instead.`);
     for (const u of unknown) problems.push(`“{{${u}}}” is not a field. It would reach somebody blank.`);
   }
   // Every track needs at least one step, or a person lands on a track that

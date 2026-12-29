@@ -62,8 +62,9 @@ function sequenceActivationProblem(seq, steps) {
   if (empty >= 0) return { error: "empty_step", sentence: `This sequence can't be turned on: step ${empty + 1} has no words yet. Write it, then turn it on.` };
   // FIX-277: "Dear {first name}," would go out as typed. The steps are read with their subjects.
   for (const [i, s] of list.entries()) {
-    const left = [...new Set([s.subject, s.body].flatMap(w => UNFILLED.unfilledIn(UNFILLED.wordsOfHtml(w))))];
-    if (left.length) return { error: "unfilled_field", sentence: `Step ${i + 1} has ${left.join(", ")} in it, which would reach people as ${left.length === 1 ? "it is" : "they are"} written. Choose ${left.length === 1 ? "the field" : "the fields"} from the list instead, then turn it on.` };
+    const left = [...new Set([s.subject, s.body].flatMap(w => UNFILLED.unfilledAfter(w)))];
+    if (left.length) return { error: "unfilled_field", sentence: `Step ${i + 1} has ${left.join(", ")} in it, which would reach people as ${left.length === 1 ? "it is" : "they are"} written. Choose ${left.length === 1 ? "the field" : "the fields"} from the list instead, then turn it on.`,
+      whileOn: `Step ${i + 1} is going out with ${left.join(", ")} in it, as ${left.length === 1 ? "it is" : "they are"} written. Pause this sequence, choose ${left.length === 1 ? "the field" : "the fields"} from the list instead, then turn it on again.` };
   }
   return null;
 }

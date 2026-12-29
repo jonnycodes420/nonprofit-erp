@@ -13,7 +13,7 @@ function mount(ctx) {
 const {
   RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate,
   campaignAudience, campaignPeople, deliverWebhooks, syncMailbox, syncCalendar, pushStewardDates, refreshMailboxSyncHealth, mailboxAccessToken,
-  checkWebhookSubscriptions, getOrgAccessState, monthBounds, notifyExpiringCards, orgTime,
+  checkWebhookSubscriptions, getOrgAccessState, monthBounds, notifyExpiringCards, openAdminTask, orgTime,
   processDunning, processGeocodeQueue, processGivingSources, processGrantMilestones, sweepQuietConnections,
   processMembershipRenewals, processNetworkGate, processPhotoQueue, processAuctionUnpaid, processUnansweredMail,
   processPledgeInstallmentReminders, processPledgeReminders, processSequences,
@@ -213,6 +213,11 @@ async function processScheduledCampaigns() {
         if (!pre.ok) {
           await letGo("draft");
           console.error(`[campaign-scheduler] campaign ${id} back to draft: ${pre.message}`);
+          // FIX-277: nobody is looking at this hour, so an admin has a task that says why.
+          const a = require("../server/jobs/jobAudit").jobActor("processScheduledCampaigns");
+          await openAdminTask(org_id, { title: `Fix "${campaign.name || "your email"}": it didn't go out at its time`, priority: "high", actorId: a.id, actorName: a.name,
+            notes: `Nobody was sent it, and it is a draft again. ${pre.problems[0]} Then send it or pick a new time, in Communications.` })
+            .catch(e => console.error("[campaign-scheduler] task:", id, e.message));
           continue;
         }
         console.log(`[campaign-scheduler] sending scheduled campaign ${id} (was due ${campaign.scheduled_at})`);

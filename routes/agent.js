@@ -3158,7 +3158,7 @@ app.get("/sequences", requireAuth, wrap(async (req, res) => {
   const steps = rows.length ? await query(`SELECT sequence_id, subject, body FROM sequence_steps WHERE sequence_id = ANY(?) ORDER BY step_order`, [rows.map(r => r.id)]) : [];
   for (const r of rows) {
     const why = SENDS_OFF.sequenceActivationProblem(r, steps.filter(s => s.sequence_id === r.id));
-    r.not_ready = why ? why.sentence : null;
+    r.not_ready = why ? (r.status === "active" && why.whileOn) || why.sentence : null;
     r.not_ready_why = why ? why.error : null;   // FIX-277: words with an unfilled field in them are not "no message yet"
   }
   res.json(rows);

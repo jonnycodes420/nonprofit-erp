@@ -190,14 +190,24 @@ function blankCheck(raw, problems, where, left) {
     const line = `${where}: fill in ${m[0]} before this is sent.`;
     if (!problems.includes(line)) problems.push(line);
   }
-  unfilledCheck(raw, problems, where, left);
+  unfilledCheck(String(raw || "").replace(/\s+/g, " "), problems, where, left);
 }
 // FIX-277: "{first name}", "<<First Name>>" and the like, which Steward fills nowhere.
 // `left` keeps each one as written, for a sentence of its own (emailCompose.campaignPreflight).
 function unfilledCheck(words, problems, where, left) {
   for (const raw of UNFILLED.unfilledIn(words)) {
     left.add(raw);
-    const line = `${where}: ${UNFILLED.wouldReach([raw])} Take it out and choose the field from Personal fields.`;
+    const line = `${where}: ${UNFILLED.wouldReach([raw])} Take it out and choose the field from Personal fields.${/^\{/.test(raw) ? " If these are your own words, take the braces out." : ""}`;
+    if (!problems.includes(line)) problems.push(line);
+  }
+}
+
+// A Code block and a photo's description are sent as they are written, so there even {{first_name}} would show.
+function asWrittenCheck(words, problems, where, left) {
+  for (const raw of UNFILLED.unfilledIn(words, { square: true, raw: true })) {
+    if (raw[0] === "«") continue;
+    left.add(raw);
+    const line = `${where}: ${UNFILLED.wouldReach([raw])} Fields aren't filled in here, so write the words instead.`;
     if (!problems.includes(line)) problems.push(line);
   }
 }
@@ -263,6 +273,7 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
 
   const T = (raw, where, path) => {
     blankCheck(raw, problems, where, unfilled);
+    for (const m of String(raw || "").matchAll(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g)) if (!keys.has(MERGE_ALIASES[m[1]] || m[1])) unfilled.add(m[0]);   // mergeText says it
     const out = mergeText(raw, F, problems, where, defs, ED);
     return ED && path ? `<span data-st-edit="${path}">${out}</span>` : out;
   };
@@ -287,7 +298,7 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
     if (/\.webp(\?|#|$)/i.test(url) || /^data:/i.test(String(src))) {
       problems.push(`${where}: ${/^data:/i.test(String(src)) ? "a pasted image cannot be sent; choose it from the media library" : "WebP photos do not show in some inboxes; use a JPEG or PNG"}.`);
     }
-    unfilledCheck(altTxt, problems, where, unfilled);
+    asWrittenCheck(altTxt, problems, where, unfilled);
     if (!altTxt) problems.push(`${where}: add alt text (a few words saying what the photo shows).`);
     images.push({ src: url, alt: altTxt });
     // BUILDER-2A: a height with no width sets the size; the width follows, so the shape is kept.
@@ -336,7 +347,7 @@ export function renderEmail({ blocks, brand, fields, preheader, subject, links, 
   const rows = [];
   // BUILDER-2A: what the new blocks (shared/emailMoreBlocks.js) draw with.
   const ctx = {
-    readUnfilled: (words, where) => unfilledCheck(words, problems, where, unfilled),
+    readUnfilled: (words, where) => asWrittenCheck(words, problems, where, unfilled),
     T, plain, img, button, P, H, esc, C, fonts, text, problems, images, ED, mode, B, L,
     row: (...a) => row(...a),
     frame: () => ({ IN, FW, HP, AL: S && S.align }),

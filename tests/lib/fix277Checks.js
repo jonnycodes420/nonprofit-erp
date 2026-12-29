@@ -13,7 +13,7 @@ async function pure({ ok }) {
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   let u; try { u = U(); } catch { return ok("§9 shared/numbers/unfilled.js exists", false); }
   const FOUND = ["{first name}", "{first_name}", "{First Name}", "{{First Name}}", "{{ first name }}", "{{first-name}}", "{{contact.first_name}}", "{{first_name|friend}}", "{{first_name}", "{first_name}}", "{{{first_name}}}",
-    "<<First Name>>", "*|FNAME|*", "*|IF:FNAME|*", "%FIRST_NAME%", "{Donor's Name}", "{Donor’s Name}", "{prénom}", "{gift 2}", "{first\u00a0name}", "{the name of the child your family has sponsored since the very first year}"];
+    "<<First Name>>", "*|FNAME|*", "*|IF:FNAME|*", "%FIRST_NAME%", "{Donor's Name}", "{Donor’s Name}", "{prénom}", "{gift 2}", "{!Contact.FirstName}", "%%First Name%%", "{First Name (or friend)}", "{First Name?}", "{first\u00a0name}", "{the name of the child your family has sponsored since the very first year}"];
   for (const f of FOUND) ok(`§9 found: ${f}`, same(u.unfilledIn(`Dear ${f}, thank you.`), [f.replace("\u00a0", " ")]), u.unfilledIn(`Dear ${f}, thank you.`));
   const FINE = ["{{first_name}}", "{{ first_name }}", "{}", "{ }", "{ color: red; }", "50% off_now", "%E2%80%99", "1 < 2 >> 3", "a -> b << c", "[sic]", "«Merci»", "{2026}", "$5 {", "} {", "{a\nb}", ":-{ hello"];
   for (const f of FINE) ok(`§9 left alone: ${JSON.stringify(f)}`, same(u.unfilledIn(f), []), u.unfilledIn(f));
@@ -24,6 +24,8 @@ async function pure({ ok }) {
     ["<style>p{color} .a{b}</style><!--[if mso]>{x}<![endif]--><p style=\"--a:{b}\">Hi</p>", []], ["<p>{one</p><p>two}</p>", []], ["<!-- <b>Dear {first name}", ["{first name}"]], ["<style>{a}</style><!-- {b} --><p>{first name}", ["{first name}"]], ["<p>Dear {{first_name}},</p>", []],
   ];
   for (const [h, want] of HTML) ok(`§9 an email is read as a person reads it: ${h}`, same(u.unfilledIn(u.wordsOfHtml(h)), want), u.unfilledIn(u.wordsOfHtml(h)));
+  const AFTER = [["<p>Dear {first\nname},</p>", ["{first name}"]], ["Dear {first<br>name},", ["{first name}"]], ["<p>Dear {{first_<b>name</b>}},</p>", ["{{first_name}}"]], ["<p>Dear {{<span>first_name</span>}},</p>", ["{{first_name}}"]], ["<p>Dear {{first_name}},</p>", []], ["Dear {{{first_name}}},", ["{{{first_name}}}"]]];
+  for (const [h, want] of AFTER) ok(`§9 what a send leaves behind: ${JSON.stringify(h)}`, same(u.unfilledAfter(h), want), u.unfilledAfter(h));
   // MUST NEVER HAPPEN: one of Steward's own starters is held.
   const M = await Promise.all(["emailTemplateLibrary", "emailTemplates", "brandKit", "ackLetter", "emailReadyBlocks"].map(f => import(`../../shared/${f}.js`)));
   const words = x => typeof x === "string" ? [x] : x && typeof x === "object" ? Object.values(x).flatMap(words) : [];
@@ -64,7 +66,7 @@ async function server({ ok, api, q, waitFor, captured, tok, org, giver, never })
   };
 
   console.log("\n§9 a campaign with a field nobody filled");
-  const BLOCK = f => `Block 2 (Letter): ${f} ${WOULD} Take it out and choose the field from Personal fields.`;
+  const BLOCK = f => `Block 2 (Letter): ${f} ${WOULD} Take it out and choose the field from Personal fields.${f[0] === "{" ? " If these are your own words, take the braces out." : ""}`;
   const PLAIN = f => `${f} ${WOULD} Replace it with a field or take it out.`;
   for (const f of ["{first name}", "{{First Name}}", "<<First Name>>"]) {
     await refused(`blocks, ${f}`, (await make("blocks", `Dear ${f},`)).body.id, BLOCK(f));
@@ -79,6 +81,15 @@ async function server({ ok, api, q, waitFor, captured, tok, org, giver, never })
   await refused("words only a person who never gave reads", (await make("blocks", "", { blocks: forNever })).body.id, BLOCK("{first name}"));
   await refused("words in a Code block", (await make("blocks", "", { blocks: [{ type: "header" }, { type: "code", html: "<p style=\"color:#111\">Dear {first <b>name</b>},</p>" }, { type: "footer" }] })).body.id, `{first name} ${WOULD}`);
   await refused("words that describe a photo", (await make("blocks", "", { blocks: [{ type: "header" }, { type: "image", image: "https://example.org/a.jpg", alt: "{child name} rowing" }, { type: "footer" }] })).body.id, `{child name} ${WOULD}`);
+
+  const code = html => ({ blocks: [{ type: "header" }, { type: "code", html }, { type: "footer" }] }), photo = alt => ({ blocks: [{ type: "header" }, { type: "image", image: "https://example.org/a.jpg", alt }, { type: "footer" }] });
+  for (const f of ["{{address2}}", "{{first_name}}", "[Child Name]", "[First Name]"]) {
+    await refused(`${f} in a Code block, where nothing is filled`, (await make("blocks", "", code(`<p>Dear ${f},</p>`))).body.id, `Block 2 (Code): ${f} ${WOULD} Fields aren't filled in here, so write the words instead.`);
+    await refused(`${f} in a photo's description`, (await make("blocks", "", photo(`For ${f}`))).body.id, `${f} ${WOULD} Fields aren't filled in here`);
+  }
+  for (const [b, f] of [["<p>Dear {first\nname},</p>", "{first name}"], ["<p>Dear {{first_<b>name</b>}},</p>", "{{first_name}}"], ["<p>Dear {{address2}},</p>", "{{address2}}"]])
+    await refused(`plain, ${JSON.stringify(b)}`, (await make("plain", "", { save: { body: b } })).body.id, PLAIN(f));
+  ok("§9 a field Steward doesn't have can't be scheduled either", (await make("blocks", "Dear {{address2}},", { save: { scheduledAt: LATER(), status: "scheduled" } })).status === 400);
 
   console.log("\n§9 …and it can't be scheduled or approved");
   const sch = { scheduledAt: LATER(), status: "scheduled" };
@@ -116,7 +127,20 @@ async function server({ ok, api, q, waitFor, captured, tok, org, giver, never })
     const id = waiting[what], open = (await api("GET", `/campaigns/${id}`, tok)).body;
     ok(`§9 ${what}: it is a draft again, and nobody has a row`, open.status === "draft" && !open.recipients.length, [open.status, open.recipients]);
     ok(`§9 ${what}: opening it says why`, open.missedTime === `This didn't go out at its time. {first name} ${WOULD}`, open.missedTime);
+    const [task] = await q(`SELECT title, notes, assigned_to FROM tasks WHERE org_id=$1 AND title LIKE $2`, [org, `%"${open.name}"%`]);
+    ok(`§9 ${what}: an admin has a task that says why`, !!task && !!task.assigned_to && task.notes.includes(`{first name} ${WOULD}`), task);
+    ok(`§9 ${what}: its row in the list says why`, ((await api("GET", "/campaigns", tok)).body.find(c => c.id === id) || {}).missedTime === open.missedTime);
+    const fixed = await api("PUT", `/campaigns/${id}`, tok, { name: open.name, subject: open.subject, segment: seg, status: "draft", scheduledAt: open.scheduled_at, body: "<p>Dear {{first_name}},</p>", ...(what === "blocks" ? { emailBlocks: block("Dear {{first_name}},") } : {}) });
+    ok(`§9 ${what}: once the words are right, the save says nothing is wrong`, fixed.status === 200 && !fixed.body.missedTime, [fixed.status, fixed.body.missedTime]);
   }
+  // Undo of "Ask an admin to approve" doesn't schedule one that can't go.
+  await q(`UPDATE campaigns SET status='awaiting_approval', scheduled_at=$2, email_blocks=$3::jsonb WHERE id=$1`, [waiting.blocks, LATER(), JSON.stringify(block("Dear {first name},"))]);
+  const undo = await api("POST", `/campaigns/${waiting.blocks}/withdraw-approval`, tok, { status: "scheduled" });
+  ok("§9 taking back a request leaves it a draft, and says why", undo.body.status === "draft" && undo.body.sentence.includes(`{first name} ${WOULD}`) && (await row(waiting.blocks)).status === "draft", undo.body);
+  // One that went before this shipped still opens as it went.
+  await q(`UPDATE campaigns SET email_blocks=$2::jsonb WHERE id=$1`, [waiting["the right spelling"], JSON.stringify(block("Dear {first name},"))]);
+  const went = (await api("GET", `/campaigns/${waiting["the right spelling"]}/as-sent`, tok)).body;
+  ok("§9 one that already went with {first name} opens as it went, never blank", !!went.example && went.example.body.includes("Dear {first name},"), went.example && went.example.body.length);
   ok("§9 the one spelled right went at its time, and only that one", (await row(waiting["the right spelling"])).status === "sent" && captured.length === before + 2 && captured.slice(before).every(m => !/\{first/.test(m.html)), captured.slice(before).map(m => [m.to, m.subject]));
   const fresh = (await make("blocks", "Dear {first name},")).body;
   ok("§9 a draft that had no time says nothing about one", !(await api("GET", `/campaigns/${fresh.id}`, tok)).body.missedTime);
@@ -131,7 +155,7 @@ async function server({ ok, api, q, waitFor, captured, tok, org, giver, never })
 
   console.log("\n§9 a sequence");
   const tracked = (subject, body) => ({ name: `s9 seq ${++n}`, trigger: "first_gift", tracks: [{ key: "everyone", label: "Everyone else", rule: "everyone_else", value: "" }], steps: [{ trackKey: "everyone", dayOffset: 0, subject, body, sendEvenAfterGift: true }] });
-  for (const [s, b, f] of [["Welcome", "Dear {first name},", "{first name}"], ["Hi {First Name}", "Welcome.", "{First Name}"], ["Welcome", "Dear <<First Name>>,", "<<First Name>>"]]) {
+  for (const [s, b, f] of [["Welcome", "Dear {first name},", "{first name}"], ["Hi {First Name}", "Welcome.", "{First Name}"], ["Welcome", "Dear <<First Name>>,", "<<First Name>>"], ["Welcome", "<p>Dear {{fir<b>st</b>}},</p>", "{{first}}"]]) {
     const r = await api("POST", "/sequences/tracked", tok, tracked(s, b));
     ok(`§9 a step with ${f} isn't saved`, r.status === 400 && (r.body.problems || []).includes(`“${f}” ${WOULD} Choose the field from the list instead.`), [r.status, r.body]);
   }
