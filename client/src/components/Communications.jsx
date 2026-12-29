@@ -51,6 +51,7 @@ import { useCampaignSave, readToOpen } from "./communications/useCampaignSave"; 
 import { isElsewhere } from "./communications/changedElsewhere";
 import { displayOrgDate } from "../lib/orgDay";
 import { timeOf, badTime, boxZone, fillBox, PAST } from "./communications/timeBox";   // FIX-222: the time box is the organization's clock, and one she didn't touch sends back its moment
+import { readZone } from "../lib/orgClock";
 import { triggerLabel } from "../../../shared/giftWords.js";   // FEEL-1
 import { sequencesEmptyLine, sequenceStatusWord, sequencesMailOff } from "../lib/sequencesEmpty";   // ATLAS-4, SENDS-1
 import { useMailTypes } from "../lib/mailTypes";
@@ -1297,7 +1298,13 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   // FIX-154: `to` is who a way in chose (a group's page, Email these, Write to them again), for this
   // one email. With nobody named, a new campaign starts with all donors, whatever was opened before.
   const opening = useRef(0);
-  const openBuilder = (campaign = null, said = null, to = null) => {
+  // FIX-222: the time box starts on the organization's zone as it is when the email opens, not when this tab did. If that can't be
+  // read it opens on the zone this tab knows, which the box names. The lists are on it too, read as she comes in.
+  const [, zoneRead] = useState(0);
+  useEffect(() => { readZone().then(() => zoneRead(n => n + 1)).catch(() => {}); }, []);
+  const onZoneNow = async then => { const mine = ++opening.current; await readZone().catch(() => {}); if (opening.current === mine) then(); };
+  const openBuilder = (campaign = null, said = null, to = null) => (campaign ? onZoneNow(() => showBuilder(campaign, said, to)) : showBuilder(null, said, to));
+  const showBuilder = (campaign, said, to) => {
     setTestState(null); setSegPreview(null); setOpenedSay(said); opening.current++;
     // NEVER A BLANK BOX. A new campaign starts at the six, not at a cursor —
     // writing an appeal from nothing is the hardest thing on the screen and it
@@ -1330,7 +1337,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   const openSaved = async c => {
     if (!c || !c.id) return openBuilder(c);
     const mine = ++opening.current, now = await readToOpen(signal => apiFetch(`/campaigns/${c.id}`, { signal }), m => alert(m));
-    if (now && opening.current === mine) openBuilder(now);
+    if (now && opening.current === mine) showBuilder(now, null, null);
   };
 
   // COMMS-4: "Edit" on a campaign's card on Everything opens it here, once the list is in.
@@ -1344,7 +1351,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
 
   // One of the six, opened as a campaign. The words arrive already written and
   // already in the org's name; what is left is the part that is hers.
-  const openTemplate = (tpl, to = presetSeg) => {
+  const openTemplate = (tpl, to = presetSeg) => onZoneNow(() => {
     dropUrlParam("communications", "audience");
     const body = normalizeMergeFields(tpl.body || "");
     setForm({ name: tpl.label || tpl.name || "", subject: tpl.subject || "", preheader: "", bodyHtml: body,
@@ -1356,7 +1363,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     setCInit(campaignBlocksFromHtml(tpl.key || "", body));
     opening.current++; opens(null); setTestState(null);
     setEditorKey(k => k + 1); setView("builder");
-  };
+  });
 
   // FIX-39: returns the copy, so "Duplicate to edit" can open it. A campaign
   // built from a template is copied from that template, so the copy keeps its
@@ -1389,7 +1396,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
       const c = await apiFetch("/campaigns/from-template", { method: "POST", body: JSON.stringify({ templateId: tpl.id, name: tpl.name, segment: presetSeg || undefined }) });   // FIX-154: saved with who it is for from its first moment
       offerUndo({ message: c.sentence || `Started ${c.name} from a template.`,
         undoAction: async () => { const x = await apiFetch(`/campaigns/${c.id}`, { method: "DELETE" }); setView("list"); return x; } }, "campaign");
-      openBuilder(c);
+      await openBuilder(c);
       setTplPress(null);
     } catch (e) { setTplPress({ id: tpl.id, error: errorMessage(e, "That draft could not be started.") }); }
   };
@@ -1614,7 +1621,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
         statusBadge={readOnlySent ? statusWord(form.source || { status: form.status }) || "Sent" : "Campaign"}
         form={form} setForm={setForm} initialBlocks={cInit} blockTypes={emailMeta.blockTypes} mergeFields={emailMeta.mergeFields}
         segPreview={segPreview} onDonorOnlyCopy={setDonorOnlyCopy} onAsksForGift={setAsksForGift} sending={sending} testState={testState} sendingIdentity={sendingIdentity}
-        approvalNote={approvalNote}
+        approvalNote={approvalNote} onTimeBox={() => readZone().then(() => zoneRead(n => n + 1)).catch(() => {})}
         notReviewed={!!(form.starterKey && !form.starterReviewed)}
         audiencePicker={<>
           <SegmentPicker seg={form.seg} onChange={seg => setForm(f => ({ ...f, seg }))} tierSentence={segPreview && segPreview.tierSentence} />

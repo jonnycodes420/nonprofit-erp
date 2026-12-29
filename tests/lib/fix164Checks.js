@@ -315,8 +315,29 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
   { // An admin changes the organization's time zone while two emails are open. Alone: the whole organization is on it.
     const c = await make("Zone typed", { scheduledAt: AT }), d = await make("Zone kept", { scheduledAt: AT }), la = their["Los Angeles"].sam, p = await open(la, c), o = await open(la, d);
     try { await q(`UPDATE orgs SET timezone='America/Denver' WHERE id=$1`, [ORG]);
-      await type(p, "2031-01-05T10:00"); const said = await note(p); await press(p, "campaign-save-draft"); await closed(p); await press(o, "campaign-save-draft"); await closed(o);
-      ok("§8 the organization's zone changed while she wrote: it goes at the time she read", said.startsWith("Goes out at 10:00 AM Eastern Time") && await at(c) === "2031-01-05T15:00:00.000Z" && await at(d) === NINE, { said, c: await at(c), d: await at(d) });
+      await type(p, "2031-01-05T10:00"); await waitFor(async () => !(await note(p)).includes("organization's"), { timeout: 6000 }).catch(() => {}); const said = await note(p); await press(p, "campaign-save-draft"); await closed(p); await press(o, "campaign-save-draft"); await closed(o);
+      ok("§8 the organization's zone changed while she wrote: it goes at the time she read, and Eastern Time isn't called the organization's", said === "Goes out at 10:00 AM Eastern Time. That's 7:00 AM where you are." && await at(c) === "2031-01-05T15:00:00.000Z" && await at(d) === NINE, { said, c: await at(c), d: await at(d) });
     } finally { await q(`UPDATE orgs SET timezone='America/New_York' WHERE id=$1`, [ORG]); } }
+  { // The zone changed before she opened it, in a tab that was already open: by her in Settings, and by another admin. Then one her browser doesn't know.
+    const la = their["Los Angeles"].sam, zone = tz => q(`UPDATE orgs SET timezone=$2 WHERE id=$1`, [ORG, tz]), nine = "2031-01-05T09:00", PACIFIC = "2031-01-05T17:00:00.000Z", none = "Not scheduled. Leave it empty and send it yourself.";
+    const typed = async (p, c) => { await edit(p, c); const first = await note(p); await type(p, nine); const said = await note(p); await press(p, "campaign-save-draft"); await closed(p); return { first, said, at: await at(c) }; };
+    const right = x => x.first === none && x.said === "Goes out at 9:00 AM Pacific Time." && x.at === PACIFIC;
+    try {
+      const a = await make("After Settings"), p = await la.newPage(); await p.goto(b.APP + "/app/settings?section=org", { waitUntil: "domcontentloaded" });
+      await p.waitForFunction(() => { const s = document.querySelector('[data-testid="tz-select"]'); return s && !s.disabled; }, null, { timeout: 30000 });
+      await T(p, "tz-select").selectOption("America/Los_Angeles"); await T(p, "tz-save").click(); await p.getByText("Saved", { exact: true }).first().waitFor({ timeout: 15000 });
+      await p.locator('[data-nav-id="communications"]').first().evaluate(e => e.click()); await p.getByText("Sending", { exact: true }).first().click();
+      const mine = await typed(p, a); ok("§8 she changed the zone in Settings, then opened an email in the same tab: 9:00 AM is 9:00 AM there", right(mine), mine);
+      await zone("America/New_York");
+      const c = await make("After another admin", { scheduledAt: AT }), d = await make("Typed after another admin"), o = await list(la, d), before = await rowOf(o, c).locator('[data-testid="camp-row-date"]').innerText();
+      await zone("America/Los_Angeles"); const theirs = await typed(o, d), after = await rowOf(o, c).locator('[data-testid="camp-row-date"]').innerText();
+      ok("§8 another admin changed it while her tab was on the list, then she opened an email: the same, and the list follows", right(theirs) && before.trim() === "Jan 5, 2031, 9:00 AM Eastern Time" && after.trim() === "Jan 5, 2031, 6:00 AM", { theirs, before, after });
+      // A new email from one of Steward's own: nothing is read from the server for it but the zone.
+      await zone("America/New_York"); const n = await list(la, c); await zone("America/Los_Angeles"); await n.getByRole("button", { name: "New campaign", exact: true }).first().click(); await n.locator('[data-testid^="template-"]').first().click({ timeout: 20000 }); await T(n, "campaign-schedule-at").waitFor({ timeout: 20000 });
+      await type(n, nine); const fresh = await note(n); ok("§8 and a new email starts on it too", fresh === "Goes out at 9:00 AM Pacific Time.", fresh); await n.close();
+      const old = await on("sam", "America/Los_Angeles"); await old.addInitScript(() => { const R = Intl.DateTimeFormat; Intl.DateTimeFormat = new Proxy(R, { construct(t, [l, x]) { if (x && x.timeZone === "America/Phoenix") throw new RangeError("Invalid time zone"); return new t(l, x); } }); });
+      await zone("America/Phoenix"); const e = await make("Unknown zone"), u = await list(old, c), cell = await rowOf(u, c).locator('[data-testid="camp-row-date"]').innerText({ timeout: 15000 }).catch(() => "no list"), got = await typed(u, e).catch(x => ({ threw: x.message.slice(0, 200) }));
+      ok("§8 a zone her browser doesn't know: the list still shows, and what the box says is what is saved", cell.trim() === "Jan 5, 2031, 9:00 AM Eastern Time" && got.said === "Goes out at 9:00 AM Eastern Time. That's 6:00 AM where you are." && got.at === NINE, { cell, got });
+    } finally { await zone("America/New_York"); } }
   for (const c of [wren, sams, kits, ...away]) await c.close();
 };

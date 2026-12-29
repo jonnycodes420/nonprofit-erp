@@ -87,9 +87,12 @@ export function AudienceLine({ audience, testid = "audience-line" }) {
 
 export default function CampaignEditor({
   isAdmin, isReadOnly, readOnlySent, campaignId, statusBadge, title, form, setForm, initialBlocks, blockTypes, mergeFields, segPreview, onDonorOnlyCopy, onAsksForGift, audiencePicker,
-  openedSay, sending, testState, sendingIdentity, approvalNote, notReviewed, onBack, onSaveDraft, onSend, onSchedule, onRequestApproval, onTest, onDuplicate,
+  openedSay, onTimeBox, sending, testState, sendingIdentity, approvalNote, notReviewed, onBack, onSaveDraft, onSend, onSchedule, onRequestApproval, onTest, onDuplicate,
 }) {
   const narrow = useNarrow();
+  // FIX-222: the words under the time box say whose zone it is, so it is asked again when she comes back to this tab or to the box.
+  const zoneAsk = useRef(onTimeBox); zoneAsk.current = onTimeBox;
+  useEffect(() => { const back = () => zoneAsk.current(); window.addEventListener("focus", back); return () => window.removeEventListener("focus", back); }, []);
   const shellTop = useShellTop();   // CAMPAIGN-2: under the header and the staging strip, measured
   const [device, setDevice] = useState(narrow ? "phone" : "desktop");
   const [dark, setDark] = useState(useLook().darkEmailPreview);   // APPEAR-1: Settings › Appearance says how a preview opens
@@ -192,7 +195,7 @@ export default function CampaignEditor({
       <Sec title="Send it later" testid="rail-schedule">
         {/* EDITOR-1: empty until she picks a time; a time that has gone is refused. */}
         <input id="cb-when" type="datetime-local" aria-label="Send it later" data-testid="campaign-schedule-at" value={form.scheduledAt || ""} min={earliest(form)} data-empty={form.scheduledAt ? "false" : "true"}
-          onChange={e => setForm(f => ({ ...f, scheduledAt: e.target.value }))}
+          onFocus={onTimeBox} onChange={e => setForm(f => ({ ...f, scheduledAt: e.target.value }))}
           style={{ ...paneInput, color: form.scheduledAt ? T.ink : T.ink3 }} />
         <div style={{ ...paneNote, marginTop: 6 }} data-testid="campaign-schedule-note">
           {boxNote(form, isAdmin)}

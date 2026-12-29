@@ -2,8 +2,7 @@
 // The number is the send's own (GET /campaigns/:id/who, or segment-preview while she writes), never counted here. When it
 // can't be read she is told, and nothing goes.
 import { apiFetch } from "../../api";
-import { orgTimezone } from "../../lib/orgToday";
-import { orgClock } from "../../lib/orgClock";
+import { orgClock, orgZone } from "../../lib/orgClock";
 import { clockLong, zoneWords } from "../../../../shared/orgClock.js";
 import { stageName } from "../shared";
 import { askConfirm } from "../ConfirmDialog";
@@ -42,7 +41,7 @@ function some(seg, count) {
 
 // "January 5, 2027 at 9:00 AM Eastern Time": the time box's own text on the clock it is showing, or a saved moment on the
 // organization's (FIX-222).
-export const whenWords = (at, zone = orgTimezone()) => `${clockLong(/T\d\d:\d\d$/.test(at) ? at : orgClock(at, zone))} ${zoneWords(zone)}`;
+export const whenWords = (at, zone = orgZone()) => `${clockLong(/T\d\d:\d\d$/.test(at) ? at : orgClock(at, zone))} ${zoneWords(zone)}`;
 
 // The box, for askConfirm. `at` is the time box when she is scheduling.
 export function question({ segment, count, at = null, zone }) {
