@@ -15,28 +15,38 @@
 
 async function undoneIndex(query, orgId) {
   const rows = await query(
-    `SELECT d.id, d.name, LOWER(TRIM(COALESCE(d.email,''))) AS email, LOWER(COALESCE(d.external_donor_id,'')) AS ext, d.external_donor_ids AS exts
+    `SELECT d.id, d.name, d.salutation, d.middle_name, d.suffix, d.file_name_as_written, LOWER(TRIM(COALESCE(d.email,''))) AS email, LOWER(COALESCE(d.external_donor_id,'')) AS ext, d.external_donor_ids AS exts
        FROM donors d
       WHERE d.org_id=? AND d.deleted_at IS NOT NULL AND d.staged_import_id IS NULL
         AND EXISTS (SELECT 1 FROM deleted_records r WHERE r.org_id=d.org_id AND r.table_name='donors' AND r.record_id=d.id
                       AND r.restored_at IS NULL AND (r.row_data ->> '__created') = 'true' AND (r.row_data ->> '__importUndo') IS NOT NULL)
-        AND NOT EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id=d.org_id AND m.merged_id=d.id AND m.undone_at IS NULL)`, [orgId]);
+        AND NOT EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id=d.org_id AND m.merged_id=d.id AND m.undone_at IS NULL)
+      ORDER BY d.created_at ASC NULLS LAST, d.id`, [orgId]);
   const byExt = new Map(), byEmail = new Map();
   for (const r of rows) {
     let more = r.exts;
     if (typeof more === "string") { try { more = JSON.parse(more); } catch { more = []; } }
     for (const x of [r.ext, ...(Array.isArray(more) ? more : [])]) { const k = String(x || "").toLowerCase(); if (k && !byExt.has(k)) byExt.set(k, r); }
-    // an email two people in the trash share names neither
-    if (r.email) byEmail.set(r.email, byEmail.has(r.email) ? null : r);
+    if (r.email) byEmail.set(r.email, [...(byEmail.get(r.email) || []), { id: r.id, r, names: [require("./asWritten").nameOf(r)] }]);
   }
   return {
     size: rows.length,
-    find({ externalId, email }) {
-      const a = externalId && byExt.get(String(externalId).toLowerCase());
-      if (a) return { id: a.id, name: a.name, by: "the ID in your file" };
-      const b = email && byEmail.get(String(email).trim().toLowerCase());
-      if (b) return { id: b.id, name: b.name, by: "email" };
-      return null;
+    // FIX-152: the ID first, then the email and the name (shared/sheetRead/oneEmail.js), one record for each of them. -> [[person, { id, name, by }]]
+    async place(people) {
+      if (!rows.length) return [];
+      const { placeAtEmail } = await import("../../shared/sheetRead/oneEmail.js"), out = [], taken = new Set(), at = new Map();
+      for (const p of people) {
+        const a = p.externalId && byExt.get(String(p.externalId).toLowerCase()), e = String(p.email || "").trim().toLowerCase();
+        if (a && !taken.has(a.id)) { taken.add(a.id); out.push([p, { id: a.id, name: a.name, by: "the ID in your file" }]); }
+        else if (byEmail.has(e)) at.set(e, [...(at.get(e) || []), p]);
+      }
+      for (const [e, ps] of at) {
+        const here = byEmail.get(e).filter(x => !taken.has(x.id));
+        placeAtEmail(ps.map(p => (p.people.length > 1 ? [p.people[0].name] : require("./sameEmail").namesIn(p))), here).forEach(({ who }, i) => {
+          if (who && !taken.has(who.id)) { taken.add(who.id); out.push([ps[i], { id: who.id, name: who.r.name, by: "email" }]); }
+        });
+      }
+      return out;
     },
   };
 }
