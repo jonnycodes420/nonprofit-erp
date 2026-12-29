@@ -157,7 +157,7 @@ app.get("/events/:id/guests", requireAuth, wrap(async (req, res) => {
     // The label→names map the first version of this route returned, kept for
     // anything still reading it. The chart is built from `tables` now.
     tablesByLabel: guests.reduce((m, g) => { if (g.table_label) (m[g.table_label] ||= []).push(g.name); return m; }, {}),
-    recognition: guests.filter(g => g.recognition && g.status !== "cancelled").map(g => g.recognition) });
+    recognition: await require("./programList").programList(query, { event, orgId: req.user.orgId, guests }) });
 }));
 
 // ── THE TABLES ────────────────────────────────────────────────────────────
