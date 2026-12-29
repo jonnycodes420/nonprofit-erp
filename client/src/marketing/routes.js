@@ -9,7 +9,7 @@
 // COLLISIONS. Existing app routes win, and these are deliberately NOT here:
 //   /lost-and-found the free audit itself; /tools/lost-and-found links in
 //   /login          the app's own page (/signup redirects to /book since ONBOARD-4)
-//   /privacy, /terms the live legal pages; /legal/* are the attorney drafts.
+//   /privacy, /terms the live legal pages. /legal/accessibility is live too; no draft is routed (FIX-177).
 //                   HONEST-1: /legal/privacy redirects to /privacy (vercel.json):
 //                   the draft lacked the Google Limited Use disclosure
 //                   HONEST-2: /legal/terms redirects to /terms the same way: the draft
@@ -105,7 +105,7 @@ export const ROUTES = [
   { path: "/tools/lybunt-sybunt", page: "toolLybunt", title: T("Find your LYBUNT and SYBUNT donors."), description: "Drop in a gifts CSV and see who gave last year but not this year, and who gave in an earlier year. Totals foot to your file. Nothing leaves your browser." },
   { path: "/tools/thank-you-letter", page: "toolThankYou", title: "Steward · Donor thank-you letter builder", description: "Pick the gift: a first gift, monthly, major, in memory or year-end. Fill in a few details and copy a warm, specific thank-you letter. Free, no signup." },
 
-  { path: "/legal/accessibility", page: "legalAccessibility", title: "Steward · Accessibility", description: "We design Steward to WCAG 2.1 AA, test with keyboards and screen readers, and fix what we find." },
+  { path: "/legal/accessibility", page: "legalAccessibility", title: "Steward · Accessibility", description: "We aim to meet WCAG 2.1 AA. We check text contrast and keyboard use as we build, and we fix the problems people report." },
 ];
 
 // App routes the marketing pages link to. They are real pages, just not

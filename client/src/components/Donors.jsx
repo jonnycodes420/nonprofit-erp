@@ -10,6 +10,7 @@ import { useState, useEffect, useMemo, useRef, Component, lazy, Suspense } from 
 import { GrantImport } from "./GrantImport";
 import HistoryImport from "./HistoryImport";
 import { SheetDropTarget } from "./SheetDropTarget";
+import { useCursorTo } from "../lib/cursorTo";
 import { newRequestKey } from "../lib/requestKey";   // SAFE-EDIT-1 item 1
 import { isPersonOnFile, askPersonOnFile } from "../lib/personOnFile";   // HONEST-16
 import { askConfirm } from "./ConfirmDialog";   // PERF-4: the reader itself loads when a window opens (below)
@@ -836,12 +837,13 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
   // SAFE-EDIT-1 item 1: Save disables on the first click, and the form's one key makes a
   // repeat (a double-click, a retry) answer with the first person (server/shared/requestKey.js).
   const addKey=useRef(newRequestKey());
+  const cursorTo=useCursorTo(),addNameRef=useRef(null);   // FIX-192: the cursor goes where the next thing is typed
   const addBusyRef=useRef(false);
   const[addBusy,setAddBusy]=useState(false);
   const addDonorOnce=async(then,anyway)=>{
     // INPUT-1: Save with no name, or one past the limit, says so at the field; nothing is cut.
     const nameIssue=nameProblem(newDonor.name);
-    if(nameIssue){setAddErr(nameIssue);setAddBadField("name");return;}
+    if(nameIssue){setAddErr(nameIssue);setAddBadField("name");cursorTo(()=>addNameRef.current);return;}
     setAddBadField("");
     const assignTo=newDonorAssignee||userId;
     const assignToName=newDonorAssignee?(orgTeam.find(u=>u.id===newDonorAssignee)?.name||""):userName;
@@ -862,7 +864,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       setAddWarn(made&&made.warning?made.warning.sentence:"");
       patchPeople(list=>[...list,temp]);
       setNewDonor({name:"",email:"",phone:"",address:"",address2:"",city:"",state:"",zip:"",lastAmount:"",stage:"prospect"});setNewDonorAssignee("");setAddMore(false);
-      if(then==="another"){setAddToast(made&&made.id?{id:made.id,name:made.name}:null);await reloadDonors();return;}
+      if(then==="another"){setAddToast(made&&made.id?{id:made.id,name:made.name}:null);cursorTo(()=>addNameRef.current);await reloadDonors();return;}
       setShowAdd(false);setAddToast(null);
       if(made&&made.id){
         if(then==="gift")setGiftHandoff({donorId:made.id,carry:true});
@@ -875,19 +877,19 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
       if(isPersonOnFile(e)&&!anyway){
         const a=await askPersonOnFile(askConfirm,e,p=>{setShowAdd(false);selectDonor({id:p.id});});
         if(a==="add"){addBusyRef.current=true;return addDonorOnce(then,true);}
-        return;
+        return "not saved";
       }
       if(e.error==="record_limit"){
         setShowAdd(false);
         setUpgradeModal({reason:e.error,current:e.current,limit:e.limit,plan:e.plan});
-      } else setAddErr(errorMessage(e, "Steward could not save this person."));
+      } else {setAddErr(errorMessage(e, "Steward could not save this person."));return "not saved";}
     }
   };
 
-  const addDonor=async(then="open",anyway=false)=>{
+  const addDonor=async(then="open",pressed=null,anyway=false)=>{
     if(addBusyRef.current)return;
     addBusyRef.current=true;setAddBusy(true);
-    try{await addDonorOnce(then,anyway);}finally{addBusyRef.current=false;setAddBusy(false);}
+    try{if(await addDonorOnce(then,anyway)==="not saved")cursorTo(()=>pressed);}finally{addBusyRef.current=false;setAddBusy(false);}
   };
   return(
     <SheetDropTarget disabled={isReadOnly} onFile={f=>setDroppedFile(f)} style={{display:"flex",flexDirection:"column",gap:8}}>
@@ -1018,7 +1020,7 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
           <div key={row[0][0]} style={{display:"flex",gap:8,flexWrap:"wrap"}}>{row.map(([k,lb,fl])=>(
             <label key={k} style={{display:"flex",flexDirection:"column",gap:5,flex:fl?`${fl} 1 ${fl*60}px`:"1 1 100%",minWidth:0}}>
               <span style={{fontSize:11,fontWeight:700,color:T.ink3,display:"flex",justifyContent:"space-between"}}>{lb}{k==="name"&&nameCounter(newDonor.name)?<span data-testid="add-name-count" style={{fontWeight:600,color:newDonor.name.length>NAME_MAX?T.brassText:T.ink3}}>{nameCounter(newDonor.name)}</span>:null}</span>
-              <input value={newDonor[k]} autoComplete="off" data-testid={"add-"+k} aria-invalid={addBadField===k?"true":undefined} aria-describedby={addBadField===k?"add-donor-error":undefined}
+              <input ref={k==="name"?addNameRef:undefined} value={newDonor[k]} autoComplete="off" data-testid={"add-"+k} aria-invalid={addBadField===k?"true":undefined} aria-describedby={addBadField===k?"add-donor-error":undefined}
                 onChange={e=>{const v=e.target.value;if(addBadField===k){setAddBadField("");setAddErr("");}setNewDonor(p=>({...p,[k]:v}));}}
                 style={{background:T.bg,border:"1px solid "+(addBadField===k?T.gold600:T.bg3),borderRadius:8,padding:"9px 12px",color:T.ink,fontSize:13,outline:"none",minWidth:0,...(addBadField===k?{boxShadow:"0 0 0 2px "+T.gold300}:{})}}/>
             </label>))}</div>
@@ -1034,9 +1036,9 @@ export function Donors({data,setData,isReadOnly=false,onNavigate,initialView,ini
           {orgTeam.filter(u=>u.id!==userId).map(u=><option key={u.id} value={u.id}>Assign to {u.name}</option>)}
         </select>}
         <div style={{display:"flex",gap:8}}>
-          <button onClick={()=>addDonor("open")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save" style={{opacity:addBusy?0.6:1,background:T.greenDk,border:"none",borderRadius:8,padding:"9px 16px",color:T.onFill,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save</button>
-          <button onClick={()=>addDonor("gift")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-gift" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and record a gift</button>
-          <button onClick={()=>addDonor("another")} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-another" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and add another</button>
+          <button onClick={e=>addDonor("open",e.currentTarget)} disabled={addBusy} aria-busy={addBusy} data-testid="add-save" style={{opacity:addBusy?0.6:1,background:T.greenDk,border:"none",borderRadius:8,padding:"9px 16px",color:T.onFill,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save</button>
+          <button onClick={e=>addDonor("gift",e.currentTarget)} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-gift" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and record a gift</button>
+          <button onClick={e=>addDonor("another",e.currentTarget)} disabled={addBusy} aria-busy={addBusy} data-testid="add-save-another" style={{opacity:addBusy?0.6:1,background:T.white,border:"1px solid "+T.bg3,borderRadius:8,padding:"9px 14px",color:T.ink,fontSize:13,fontWeight:600,cursor:"pointer"}}>Save and add another</button>
           <button onClick={leaveAdd} style={{background:T.bg,border:"none",borderRadius:8,padding:"9px 14px",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
         </div>
       </Card>}</LeaveGuarded>}

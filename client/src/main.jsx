@@ -86,6 +86,8 @@ const TermsPage          = React.lazy(() => import("./pages/TermsPage"));
 const AgreementPage      = React.lazy(() => import("./pages/AgreementPage"));   // ORDER-5: the Customer Agreement, linked from the order
 const NotFoundPage       = React.lazy(() => import("./pages/NotFoundPage"));   // HONEST-5 item 6
 const PrivacyPage        = React.lazy(() => import("./pages/PrivacyPage"));
+const PreviousPrivacy    = React.lazy(() => import("./pages/PreviousPolicies").then(m => ({ default: m.PreviousPrivacy })));   // FIX-177: in effect until the new one is
+const PreviousTerms      = React.lazy(() => import("./pages/PreviousPolicies").then(m => ({ default: m.PreviousTerms })));
 // PERF-3: Vercel's page-view and Speed Insights beacons add their scripts a few
 // seconds after the page has loaded. Drawn with the app, their two requests
 // queued with Home's own on a phone and held its network busy until 3.5 s.
@@ -431,6 +433,8 @@ function Root() {
           {/* FIX-32: where Stripe Checkout lands. Not PublicOnly: it replaces any session already in this browser. */}
           <Route path="/signed-up"        element={<SignedUpPage />} />
           <Route path="/terms"            element={<TermsPage />} />
+          <Route path="/terms/previous"   element={<PreviousTerms />} />
+          <Route path="/privacy/previous" element={<PreviousPrivacy />} />
           <Route path="/agreement"        element={<AgreementPage />} />
           <Route path="/privacy"          element={<PrivacyPage />} />
           {/* HONEST-1: the draft is not the policy in effect; vercel.json redirects it at the edge too. */}

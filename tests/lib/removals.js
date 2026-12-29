@@ -33,6 +33,7 @@ const VIA = {
   "POST /data-health/suggestions/undo": "name_fixes", "POST /insights/review/:giftId/undo": "insight_reviews", "POST /insights/review-group/:batchId/undo": "insight_reviews",
   "POST /sheets/:id/remove": "stored_sheets", "POST /sheets/:id/restore": "stored_sheets", "POST /media/:id/remove": "media_items", "POST /media/:id/restore": "media_items",
   "POST /email-templates/:id/archive": "email_templates", "POST /email-templates/:id/restore": "email_templates", "DELETE /email-blocks/:id": "email_saved_blocks",
+  "DELETE /api-keys/:id": "api_keys", "DELETE /api/v1/webhooks/:id": "webhook_endpoints",   // FIX-109: server/connections/webhooksOut.js
   "DELETE /groups/:id": "audiences", "DELETE /audiences/:id": "audiences",
   // These undo or remove a row of any kind through its own route or table, which announces it.
   "POST /removals/undo": "donors", "POST /volunteer-hub/removals/undo": "volunteer_shifts", "POST /agent/writes/:id/undo": "donors", "POST /atlas/fixes/:id/undo": "donors",

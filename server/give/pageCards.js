@@ -26,6 +26,7 @@ const WHY = {
   tickets: "Payments aren't connected, so donors see a \"Not open yet\" page.",
   past: "The event has passed.",
   cancelled: "The event was cancelled.",
+  archived: "The event is archived, so nobody can buy or register.",
 };
 const obj = v => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 const kindOf = r => r.page_kind === "volunteer" ? "volunteers" : r.page_kind === "membership" ? "membership" : r.p2p_enabled === true ? "p2p" : "giving";
@@ -50,9 +51,9 @@ const pathOf = (r, slug) => `/${{ volunteers: "volunteer-page", membership: "mem
 function eventCard(e, org, today) {
   const say = (status, why) => ({ status, statusWords: STATUS_WORDS[status], why: why || null });
   const state = e.status === "cancelled" ? say("ended", WHY.cancelled) : !e.public_slug ? say("draft", WHY.noAddress)
-    : e.date && e.date < today ? say("ended", WHY.past) : !orgTakesGifts(org) && !e.free ? say("waiting", WHY.tickets) : say("live");
+    : e.last_day && e.last_day < today ? say("ended", WHY.past) : e.archived_at ? say("ended", WHY.archived) : !orgTakesGifts(org) && !e.free ? say("waiting", WHY.tickets) : say("live");
   return { id: e.id, kind: "events", title: e.name, ...state, edit: `/app/events?event=${encodeURIComponent(e.id)}&edit=page`, view: e.public_slug ? `/e/${encodeURIComponent(e.public_slug)}` : null,
-    picture: { look: e.look || "classic", headline: e.name || "", lede: e.description || "", cta: "Get tickets", photo: e.hero_image_url ? { url: e.hero_image_url, ...obj(e.hero_meta) } : null } };
+    picture: { look: e.look || "classic", headline: e.name || "", lede: e.description || "", cta: state.status === "ended" ? "" : "Get tickets", photo: e.hero_image_url ? { url: e.hero_image_url, ...obj(e.hero_meta) } : null } };
 }
 
 // The membership levels' own page (/give/<org>?memberships), open while a level is for sale.

@@ -128,6 +128,8 @@ const CHARGES = new Set(["scheduled", "due", "renews", "past_due"]);
 function compare(w, s) {
   const out = [], usd = c => (c == null ? "no amount" : F.usd(c)), day = v => (v ? F_DAY(v) : "no date");
   const wc = CHARGES.has(w.state), sc = CHARGES.has(s.state);
+  // FIX-175: with no amount and no day to name, say what is true.
+  if (wc && !sc && w.amountCents == null && !w.on) return ["Steward shows a running subscription; Stripe has none running."];
   if (wc !== sc) return [sc ? `Stripe will charge ${usd(s.amountCents)} on ${day(s.on)}; Steward says no charge is coming.` : `Steward says ${usd(w.amountCents)} on ${day(w.on)}; Stripe will charge nothing.`];
   if (wc) {
     if (w.amountCents !== s.amountCents) out.push(`Amount: Steward says ${usd(w.amountCents)}, Stripe will charge ${usd(s.amountCents)}.`);
@@ -187,6 +189,7 @@ async function inBatches(items, n, fn) {
   return out;
 }
 
+const notSold = o => !!o && ["demo", "fixture"].includes(o.org_kind);
 async function nextCharges({ query, stripe }, { now = Date.now(), pending = true } = {}) {
   const held = await ORG.withSubscription(query), live = held.filter(o => !ORG.ended(o)), ended = held.filter(ORG.ended);
   let subs = [], stripeError = null;
@@ -198,7 +201,7 @@ async function nextCharges({ query, stripe }, { now = Date.now(), pending = true
   const pend = pending ? await pendingLinks(query, new Set(ids), now) : [];
   const facts = await factsFor(query, [...ids, ...pend.map(p => p.orgId)]);
 
-  const rows = await inBatches(ids, 5, async id => {
+  const read = await inBatches(ids, 5, async id => {
     const f = facts.get(id), w = stewardSide(f, now), tz = w.tz;
     let s = null, problems = [];
     if (!stripeError) {
@@ -209,12 +212,15 @@ async function nextCharges({ query, stripe }, { now = Date.now(), pending = true
         problems.push(...compare(w, s));
       } catch (e) { problems.push(`Stripe couldn't be read for this organization: ${String(e.message || e).slice(0, 160)}`); }
     }
+    // FIX-175: a demo or fixture is left out only when Stripe has nothing running for it. If Stripe could charge, it stays, red.
+    if (notSold(f.org) && s && s.state === "none" && !subs.some(x => !ENDED.has(x.status) && ((x.metadata || {}).orgId === id || [f.org.stripe_customer_id, f.org.stripe_customer_id_test].includes(idOf(x.customer))))) return null;
     const order = f.order, kind = order ? "order" : f.closeLinkId ? "close_link" : "none";
     return { orgId: id, orgName: f.org.name, orgKind: f.org.org_kind || null, plan: order ? order.planName : planWords(f.org.plan), tz, state: s ? s.state : w.state,
       amountCents: s ? s.amountCents : w.amountCents, at: s ? s.at : w.at, on: s ? s.on : w.on, card: s ? s.card : w.card, payBy: s ? s.payBy : w.payBy,
       source: { kind, id: order ? order.id : f.closeLinkId, number: order ? order.number : null }, lastPaid: f.lastPaid ? { ...f.lastPaid, on: dayIn(f.lastPaid.at, tz) } : null,
       steward: w, stripe: s, problems, unsigned: false };
   });
+  const rows = read.filter(Boolean);
   const known = new Set([...live, ...ended].map(o => o.stripe_subscription_id));
   const orphans = await inBatches(subs.filter(s => !known.has(s.id) && OURS(s.metadata)), 5, async sub => {
     let s; try { s = await stripeSide(stripe, sub, DEFAULT_TZ); } catch (e) { s = { state: "unknown", amountCents: null, at: null, on: null, card: { onFile: !!cardOf(sub), last4: null } }; }
@@ -238,10 +244,9 @@ async function pendingLinks(query, has, now) {
   const orders = await query(`SELECT DISTINCT ON (l.org_id) l.* FROM start_links l WHERE l.status <> 'revoked' AND l.created_at > to_timestamp(?) ORDER BY l.org_id, l.created_at DESC`, [(now - PENDING_DAYS * DAY_MS) / 1000]);
   const closes = await query(`SELECT c.* FROM close_links c WHERE c.status = 'open' AND c.replaced_by IS NULL AND c.created_at > to_timestamp(?) ORDER BY c.created_at DESC`, [(now - PENDING_DAYS * DAY_MS) / 1000]);
   const out = [], seen = new Set(has), orgs = await ORG.orgsById(query, [...orders.map(l => l.org_id), ...closes.map(c => c.target_org_id)]);
-  const skip = o => !!o && ["demo", "fixture"].includes(o.org_kind);
   for (const l of orders) {
     const org = orgs.get(l.org_id);
-    if (!org || org.archived_at || seen.has(l.org_id) || l.status === "completed" || skip(org) || (l.order_json || {}).subscribed) continue;
+    if (!org || org.archived_at || seen.has(l.org_id) || l.status === "completed" || notSold(org) || (l.order_json || {}).subscribed) continue;
     seen.add(l.org_id);
     const tz = org.timezone || DEFAULT_TZ, o = l.order_json;
     const fig = o ? F.orderFigures(o, l.signed_at ? ms(l.signed_at) : now, tz) : null;
@@ -253,7 +258,7 @@ async function pendingLinks(query, has, now) {
   }
   for (const c of closes) {
     const key = c.target_org_id || "email:" + String(c.contact_email).toLowerCase(), org = orgs.get(c.target_org_id);
-    if (seen.has(key) || skip(org)) continue;
+    if (seen.has(key) || notSold(org)) continue;
     seen.add(key);
     const t = CP.termsFromRow({ ...c, timezone: org && org.timezone }, now), st = CP.closeState(c, now);
     if (st === "completed") continue;
