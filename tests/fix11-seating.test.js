@@ -28,6 +28,8 @@
 //       them, and the undo puts both back
 //   §7  shrinking a table below the people at it is refused
 //   §8  org A cannot see, seat at, rename or remove org B's tables
+//   §9  FIX-184: "For the program" says Anonymous for a sponsor whose gift is
+//       marked anonymous, however it was paid; the guest list keeps the name
 //
 // HOW IT WOULD GO RED: drop the capacity check in applySeating (§2, §3, §5);
 // write table_label without clearing the old one (§4); let seatEveryonePlan
@@ -248,6 +250,85 @@ const seatedTableOf = async (orgId, attId) => {
   const bIntact = await q(`SELECT label FROM event_tables WHERE id=$1`, [bTable.id]);
   ok("§8 …and org B's table is untouched", bIntact.length === 1 && bIntact[0].label === bTable.label,
     { label: bIntact[0] && bIntact[0].label });
+
+  // ── §9 · FIX-184 · AN ANONYMOUS SPONSOR IS ANONYMOUS IN THE PROGRAM ──────
+  // The gift form promises "Public pages and donor lists say Anonymous". The line was written once, at
+  // registration, with the name, and read back as stored. Red on main (5612963): Ada's name stayed.
+  const evP = "ev_f11_program";
+  await q(`INSERT INTO events (id,org_id,name,event_type,date,status) VALUES ($1,$2,'Program Gala','gala','2026-11-20','planned')`, [evP, A]);
+  const level = async b => { const r = await api("POST", `/events/${evP}/levels`, tokA, { fmv: 0, ...b }); return r.body.id || (r.body.level && r.body.level.id); };
+  const gold = await level({ kind: "sponsor", name: "Gold sponsor", price: 1000 });
+  const own = await level({ kind: "sponsor", name: "Silver sponsor", price: 500, recognition: "{{name}}, a friend of the harbor" });
+  const typed = await level({ kind: "sponsor", name: "Bronze sponsor", price: 250, recognition: "Thank you to the Fane family" });
+  const seat = await level({ kind: "ticket", name: "Dinner seat", price: 100 });
+  const sponsor = async (key, name, levelId, paid = true) => {
+    await q(`INSERT INTO donors (id,org_id,name,email,created_by,created_by_name) VALUES ($1,$2,$3,$4,'system:test','test') ON CONFLICT (id) DO NOTHING`, [`d_f11p_${key}`, A, name, `${key}@f11seat.local`]);
+    const r = await api("POST", `/events/${evP}/register`, tokA, { donorId: `d_f11p_${key}`, levelId, paid, paymentMethod: "check" });
+    return r.body || {};
+  };
+  const program = async () => (((await api("GET", `/events/${evP}/guests`, tokA)).body || {}).recognition || []).slice().sort();
+  const mark = (giftId, anonymous) => api("PUT", `/gifts/${giftId}`, tokA, { anonymous });
+  const same = (got, want) => JSON.stringify(got) === JSON.stringify(want.slice().sort());
+  const ada = await sponsor("ada", "Ada Quimby", gold), bea = await sponsor("bea", "Bea Lindqvist", own);
+  const cy = await sponsor("cy", "Cyrus Fane", typed), dee = await sponsor("dee", "Dee Marlow", gold, false);
+  await sponsor("eli", "Eli Control", gold);
+  const NAMED = { ada: "Ada Quimby · Gold sponsor", bea: "Bea Lindqvist, a friend of the harbor", cy: "Thank you to the Fane family", dee: "Dee Marlow · Gold sponsor", eli: "Eli Control · Gold sponsor" };
+  const listed = o => Object.values({ ...NAMED, ...o });
+  const p0 = await program();
+  ok("§9 with nobody marked, every sponsor is listed as they always were", same(p0, listed({})), p0);
+  await mark(ada.giftId, true);
+  const p1 = await program();
+  ok("§9 a sponsor whose gift is anonymous is Anonymous, with the level", same(p1, listed({ ada: "Anonymous · Gold sponsor" })), p1);
+  await mark(bea.giftId, true);
+  const p2 = await program();
+  ok("§9 …in the level's own words, Anonymous takes the name's place", same(p2, listed({ ada: "Anonymous · Gold sponsor", bea: "Anonymous, a friend of the harbor" })), p2);
+  await mark(cy.giftId, true);
+  const p3 = await program();
+  ok("§9 …and words typed with no {{name}} could hold a name, so the level is said instead", p3.includes("Anonymous · Bronze sponsor") && !p3.some(l => /Fane/.test(l)), p3);
+  // A sponsorship paid by pledge: the mark is on the gift that pays it, whenever that comes.
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,pledge_id,created_by,created_by_name) VALUES ('g_f11p_dee1',$1,'d_f11p_dee',400,'2026-11-01','cash',$2,'system:test','test')`, [A, dee.pledgeId]);
+  const p4 = await program();
+  ok("§9 a pledge with an unmarked payment keeps the name", !!dee.pledgeId && p4.includes(NAMED.dee), p4);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,pledge_id,anonymous,created_by,created_by_name) VALUES ('g_f11p_dee2',$1,'d_f11p_dee',600,'2026-11-02','cash',$2,true,'system:test','test')`, [A, dee.pledgeId]);
+  const p5 = await program();
+  ok("§9 any anonymous payment on the pledge makes the line Anonymous", !p5.some(l => /Dee/.test(l)), p5);
+  // A dinner seat bought afterwards replaces the registration's gift and level; the wish on the sponsorship stays.
+  await sponsor("ada", "Ada Quimby", seat);
+  const p6 = await program();
+  ok("§9 a sponsor who then buys a seat is still Anonymous, and never by the seat's name", !p6.some(l => /Ada|Dinner seat/.test(l)) && p6.filter(l => /^Anonymous · (Gold sponsor|Sponsor)$/.test(l)).length === 2, p6);
+  const gl = ((await api("GET", `/events/${evP}/guests`, tokA)).body || {}).guests || [];
+  ok("§9 the guest list still has every name, for staff", ["Ada Quimby", "Bea Lindqvist", "Cyrus Fane", "Dee Marlow", "Eli Control"].every(n => gl.some(g => g.name === n)), gl.map(g => g.name));
+  await mark(ada.giftId, false); await mark(bea.giftId, false); await mark(cy.giftId, false);
+  const p7 = await program();
+  ok("§9 taking the mark off brings each name back", [NAMED.ada, NAMED.bea, NAMED.cy].every(l => p7.includes(l)), p7);
+  await mark(bea.giftId, true);
+  await q(`UPDATE event_attendees SET level_id=NULL WHERE event_id=$1 AND donor_id='d_f11p_bea'`, [evP]);
+  const p8 = await program();
+  ok("§9 a level that is gone reads Anonymous · Sponsor", p8.includes("Anonymous · Sponsor") && !p8.some(l => /Bea/.test(l)), p8);
+
+  // The second look's cases: the gift that held the wish is gone, or is no longer the one the row names.
+  const gone = async (key, name, act) => { const r = await sponsor(key, name, gold); await mark(r.giftId, true); await act(r); const l = await program(); return { ok: !l.some(x => x.includes(name)), l }; };
+  await q("UPDATE orgs SET stripe_account_id='acct_f11seat' WHERE id=$1", [A]);
+  const refunded = await gone("fay", "Fay Orchard", async r => {
+    await q("UPDATE gifts SET stripe_payment_id='pi_f11_fay' WHERE id=$1", [r.giftId]);
+    const body = JSON.stringify({ id: `evt_f11_${r.giftId}`, type: "charge.refunded", account: "acct_f11seat", data: { object: { id: "ch_f11_fay", payment_intent: "pi_f11_fay", amount: 100000, amount_refunded: 100000 } } });
+    const sig = require("stripe")("sk_test_x").webhooks.generateTestHeaderString({ payload: body, secret: process.env.STRIPE_WEBHOOK_SECRET || "whsec_test" });
+    await fetch(`${process.env.BASE}/stripe/webhook`, { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": sig }, body });
+    for (let i = 0; i < 40 && (await q("SELECT 1 FROM gifts WHERE id=$1", [r.giftId])).length; i++) await new Promise(s => setTimeout(s, 100));
+  });
+  ok("§9 a full refund takes the gift away, and never brings the name back", refunded.ok && !(await q("SELECT 1 FROM gifts WHERE stripe_payment_id='pi_f11_fay'")).length, refunded.l);
+  const undone = await gone("gus", "Gus Tamarin", async r => { const s = await sponsor("gus", "Gus Tamarin", seat); await api("DELETE", `/gifts/${r.giftId}`, tokA); await api("DELETE", `/gifts/${s.giftId}`, tokA); });
+  ok("§9 deleting the sponsorship's gift and then the seat's doesn't bring it back either", undone.ok, undone.l);
+  await sponsor("dee", "Dee Marlow", own, false);
+  const p9 = await program();
+  ok("§9 a second sponsorship pledged doesn't undo the first one's wish", !p9.some(l => /Dee/.test(l)), p9);
+  const kept = await sponsor("hal", "Hal Winslow", own);
+  const merged = await gone("hal2", "Hal Winslow", async () => { const m = await api("POST", "/data-health/merge", tokA, { keptId: "d_f11p_hal", mergedId: "d_f11p_hal2" }); ok("§9 two records of one sponsor merge", m.status < 300 && !!kept.giftId, m.body); });
+  ok("§9 …and the wish on either one holds", merged.ok, merged.l);
+  await sponsor("ivy", "Ivy Paddock", gold);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,event_id,anonymous,created_by,created_by_name) VALUES ('g_f11p_ivy',$1,'d_f11p_ivy',50,'2026-11-20','cash',$2,true,'system:test','test')`, [A, evP]);
+  const p10 = await program();
+  ok("§9 an anonymous gift on the night that registered nobody leaves an open sponsor named", p10.includes("Ivy Paddock · Gold sponsor") && p10.includes(NAMED.eli), p10);
 
   await wipe(A); await wipe(B);
   await closeDb();
