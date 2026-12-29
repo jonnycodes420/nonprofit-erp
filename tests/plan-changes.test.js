@@ -14,6 +14,7 @@
 //   §7 a pause whose day has come, and a change nobody finished
 //   §8 what its money review found: an answer that comes too late, an invoice still to be put away, an old failure, a fee, money during a stop
 //   §9 FIX-235: a donor's new card, against every state a gift can be in, every answer Stripe can give, and a Stop or a Pause at the same moment
+//   §10 FIX-239: Stripe's answer to a Stop, a Pause, a restart or a new amount starts and never finishes, at each question
 //
 // HOW IT GOES RED: on main §1 to §5 do (docs/history/FIX-199.md has the counts). Planted: the second read inside the lock taken
 // out (§4); Stripe's refusal swallowed (§2); cancel_at_period_end put back (§1). §9: docs/history/FIX-235.md has what was planted.
@@ -38,7 +39,7 @@ const only = (process.env.F199_ONLY || "").split(",").filter(Boolean), runs = n 
 
 // ── the stand-in Stripe ──
 const subs = new Map(), invoices = new Map(), asked = [], answered = new Map();
-const setups = new Map(), charges = [], gates = new Set();   // FIX-235. gates: each is asked about every request, and may hold it, drop it ("drop"), do it and say nothing ("lose"), do it and stop half way through the answer ("half"), or answer it itself ([status, body])
+const setups = new Map(), charges = [], gates = new Set();   // FIX-235. gates: each is asked about every request, and may hold it, drop it ("drop"), do it and say nothing ("lose"), do it and stop half way through the answer ("half"), stop half way with nothing done ("half-not"), or answer it itself ([status, body])
 const how = { write: "ok", read: "ok", slow: 0, hold: null };   // write: ok | no | lost-done | lost-not | busy | broken (both: nothing done yet) | noplan (invoices yes, the plan no). read: ok | down | after (down once a change was sent)
 const err = (st, code, message) => [st, { error: { type: st >= 500 ? "api_error" : "invalid_request_error", code, message } }];
 const shown = s => ({ ...s, latest_invoice: s.latest_invoice || null });
@@ -75,7 +76,7 @@ const mock = http.createServer((rq, rs) => { let raw = ""; rq.on("data", c => { 
   const u = new URL(rq.url, "http://x"), say = ([st, o]) => { rs.writeHead(st, { "Content-Type": "application/json" }); rs.end(JSON.stringify(o)); };
   let gate = null; for (const g of [...gates]) gate = (await g(rq.method, u.pathname)) || gate;
   if (gate === "drop") return rs.destroy();
-  if (gate === "half") { if (/\/pay$/.test(u.pathname)) write(rq.method, u.pathname, new URLSearchParams(raw)); rs.writeHead(200, { "Content-Type": "application/json", "Content-Length": "900" }); return rs.write('{"id":"x_1",'); }
+  if (gate === "half" || gate === "half-not") { if (gate === "half" && rq.method !== "GET") write(rq.method, u.pathname, new URLSearchParams(raw)); rs.writeHead(200, { "Content-Type": "application/json", "Content-Length": "900" }); return rs.write('{"id":"x_1",'); }
   if (Array.isArray(gate)) return say(gate);
   if (rq.method === "GET") {
     const si = /^\/v1\/setup_intents\/([^/]+)$/.exec(u.pathname); if (si) return say([200, setups.get(si[1])]);
@@ -566,6 +567,43 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     const said = await new Promise(z => require("child_process").execFile(process.execPath, [require("path").join(__dirname, "../scripts/ops/fix235-paused-plans-readonly.js")], { env: process.env }, (e, out, er) => z(out + er)));
     const listed = n => (said.split(new RegExp(`^${n}\\. `, "m"))[1] || "").split(/^\d\. /m)[0], has = (n, k) => listed(n).includes(R(k));
     ok("§9 the count lists a paused gift still being tried, one that Stripe has paused and Steward hasn't, and a card change that may have charged a paused one, and nothing else of these", has(1, "vktry") && !has(1, "vkheld") && has(2, "vkapart") && !has(2, "vlate") && has(3, "vkpast") && !has(3, "vkrun") && !has(3, "vknone") && !/\$|@/.test(said), said);
+  }
+
+  // ═══ §10 ═══  FIX-239
+  if (runs(10)) {
+    const L = (PC && PC.LIMITS) || {}, were = { ...L }; Object.assign(L, { askMs: 700, readMs: 500 });
+    const SUB = k => new RegExp(`/subscriptions/${S(k)}$`), LIST = /^\/v1\/invoices$/, stuck = [], turnedAway = [], wrong = [];
+    // One question about this plan is answered half way, once or every time. `half-not`: Stripe didn't do it either.
+    const cases = [
+      ["hstop", "past_due", "cancel", {}, "DELETE", SUB, "half", 200, "canceled"], ["hpause", "active", "pause", {}, "POST", SUB, "half", 200, "paused"], ["hresume", "paused", "resume", {}, "POST", SUB, "half", 200, "active"],
+      ["hamount", "active", "amount", { amountCents: 4000 }, "POST", SUB, "half", 200, "active"], ["hvoid", "past_due", "pause", {}, "POST", k => new RegExp(`in_${k}_${T}/void$`), "half", 200, "paused"], ["hread", "active", "amount", { amountCents: 4000 }, "GET", SUB, "half", 502, "active"],
+      ["hnot", "active", "pause", {}, "POST", SUB, "half-not", 503, "active"], ["hboth", "active", "cancel", {}, null, SUB, "half-not", 503, "active"]];
+    for (const [k, from] of cases) await plan(k, from);
+    await Promise.all(cases.map(async ([k, , act, body, m, at, how_, status, then]) => {
+      let left = m ? 1 : Infinity; const g = (mm, path) => (left > 0 && (!m || mm === m) && at(k).test(path) ? (left--, how_) : undefined); gates.add(g);
+      const a = await Promise.race([portal(k, act, body), wait(9000).then(() => ({ status: "nothing" }))]); gates.delete(g);
+      if (a.status === "nothing") return stuck.push(k);
+      if (a.status !== status || (await row(k)).status !== then) wrong.push([k, a.status, a.body.message, (await row(k)).status]);
+      if (status === 503) { if (PC) await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); await wait(300); }
+      const b = then === "canceled" ? { status: 200 } : await portal(k, "cancel"), dis = await agree(k); if (b.status !== 200 || (await row(k)).status !== "canceled" || dis.length) turnedAway.push([k, b.status, b.body.message, dis]);
+    }));
+    ok("§10 Stripe's answer starts and never finishes: the person hears back, and what Stripe did is what is saved", !stuck.length && !wrong.length, { stuck, wrong });
+    ok("§10 the gift isn't kept locked: a donor's Stop afterwards goes through", !stuck.length && !turnedAway.length, { stuck, turnedAway });
+    // An unpaid invoice that can't be listed, before a pause and after a stop, and the payment company's list of products.
+    const odd = [];
+    for (const [k, from, act, body, re, status, then] of [["hlist", "past_due", "pause", {}, LIST, 409, "past_due"], ["haway", "past_due", "cancel", {}, LIST, 200, "canceled"], ["hprod", "active", "amount", { amountCents: 4000 }, /products/, 502, "active"]]) {
+      await plan(k, from); let left = 1; const g = (mm, path) => (left > 0 && re.test(path) ? (left--, "half") : undefined); gates.add(g);
+      const a = await Promise.race([portal(k, act, body), wait(9000).then(() => ({ status: "nothing", body: {} }))]); gates.delete(g); if (a.status === "nothing") { odd.push([k, "nothing"]); continue; }
+      if (PC) await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); if (a.status !== status || (await row(k)).status !== then || (await agree(k)).length) odd.push([k, a.status, a.body.message, (await row(k)).status, await agree(k)]);
+    }
+    ok("§10 the same for its unpaid invoices and its list of products", !odd.length, odd);
+    if (PC) {   // the job goes on to the next plan
+      const past = new Date(testNow() - 3600e3).toISOString(); await plan("hjob1", "paused", { resumeAt: past }); await plan("hjob2", "paused", { resumeAt: past }); await q("UPDATE recurring_subscriptions SET resume_at=resume_at-interval '1 hour' WHERE id=$1", [R("hjob2")]);
+      for (const k of ["hjob1", "hjob2"]) subs.get(S(k)).pause_collection = null; const g = (mm, path) => (SUB("hjob1").test(path) ? "half" : undefined); gates.add(g);
+      const j = await Promise.race([PC.settleDue({ orgId: ORG }).then(() => "done"), wait(9000)]); gates.delete(g);
+      ok("§10 the job that finishes what was left isn't held up by one of them", j === "done" && (await row("hjob1")).status === "paused" && (await row("hjob2")).status === "active", [j, (await row("hjob1")).status, (await row("hjob2")).status]);
+    }
+    Object.assign(L, were);
   }
 
   sink.close(); mock.close(); await closeDb(); summary();

@@ -29,8 +29,8 @@ const { lineMoney, intervalWords } = require("../donors/timelineLine");
 const { orgDayOf } = require("../../shared/numbers/orgTime");
 const { newId } = require("../shared/newId");
 
-const WAIT_MS = 20000, READ_MS = 10000, SETTLE_AFTER_MS = 120000, QUICK_MS = 5000;
-const LIMITS = { askMs: 15000, cardMs: 10000 };   // how long a change waits for Stripe's answer; and a new card, for all it asks together. The longest it can hold the plan (askNow) is 16 seconds, less than WAIT_MS, so a donor's Stop is never turned away by it
+const WAIT_MS = 20000, SETTLE_AFTER_MS = 120000, QUICK_MS = 5000;
+const LIMITS = { askMs: 15000, readMs: 10000, cardMs: 10000 };   // how long a change waits for Stripe's answer; a question that changes nothing; and a new card, for all it asks together. The longest it can hold the plan (askNow) is 16 seconds, less than WAIT_MS, so a donor's Stop is never turned away by it
 const PAY_MS = 4000;   // a payment isn't asked for with less than this left
 const RUNNING = ["active", "recovered"], LATE = ["past_due", "recovering"], ENDED = ["canceled", "incomplete_expired"];
 const SYSTEM = { id: "system:plan-changes", name: "Steward", kind: "system" };
@@ -64,18 +64,28 @@ const mayStill = (e, tookMs) => e.statusCode === 409 || e.statusCode >= 500 || e
   || (noAnswer(e) && (tookMs > QUICK_MS || (e.detail && e.detail.code === "ETIMEDOUT") || /timeout being reached/.test(e.message || "")));
 
 // ── Stripe ──
-const read = (sub, acct, client = stripe) => client.subscriptions.retrieve(sub, {}, { stripeAccount: acct, timeout: READ_MS, maxNetworkRetries: 1 });
-const unpaid = async (sub, acct, status) => (await stripe.invoices.list({ subscription: sub, status, limit: 100 }, { stripeAccount: acct, timeout: READ_MS, maxNetworkRetries: 1 })).data;
+// An answer that starts and stops half way is never given up on by Stripe's own client, and the plan would stay locked until a
+// restart (FIX-239). So every question asked under the lock goes through here: `ms` is after all of the client's own tries.
+// It counts as a wait that ran out: Stripe may have done it.
+function inTime(what, ms, answer) {
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error(`Stripe's answer never finished: ${what}`), { detail: { code: "ETIMEDOUT" } })), ms); });
+  return Promise.race([answer, late]).finally(() => clearTimeout(timer));
+}
+// Asked once, and once more by Stripe's client with the same key.
+const twice = (what, acct, timeout, f, key) => inTime(what, 2 * timeout + 1000, f({ stripeAccount: acct, timeout, maxNetworkRetries: 1, ...(key ? { idempotencyKey: key } : {}) }));
+const read = (sub, acct, client = stripe) => twice("how a plan is", acct, LIMITS.readMs, o => client.subscriptions.retrieve(sub, {}, o));
+const unpaid = async (sub, acct, status) => (await twice("its invoices", acct, LIMITS.readMs, o => stripe.invoices.list({ subscription: sub, status, limit: 100 }, o))).data;
 const priceOf = s => { const i = s && s.items && s.items.data && s.items.data[0]; return i ? { item: i.id, price: i.price || {}, rec: (i.price && i.price.recurring) || {} } : null; };
 
-function ask(p, row, acct) {
-  const opts = { stripeAccount: acct, idempotencyKey: p.key, timeout: LIMITS.askMs, maxNetworkRetries: 1 }, id = row.stripe_subscription_id;
+const ask = (p, row, acct) => twice(`to ${p.action} a plan`, acct, LIMITS.askMs, opts => {
+  const id = row.stripe_subscription_id;
   if (p.action === "stop") return stripe.subscriptions.cancel(id, { prorate: false, invoice_now: false }, opts);
   if (p.action === "pause") return stripe.subscriptions.update(id, { pause_collection: { behavior: "void", ...(p.resumesAt ? { resumes_at: p.resumesAt } : {}) } }, opts);
   if (p.action === "resume") return stripe.subscriptions.update(id, { pause_collection: "" }, opts);
   return stripe.subscriptions.update(id, { items: [{ id: p.item, price_data: { currency: p.currency, product: p.product,
     recurring: { interval: p.interval, interval_count: p.count }, unit_amount: p.cents } }], proration_behavior: "none" }, opts);
-}
+}, p.key);
 // Does the plan, as Stripe has it, already look like what was asked?
 function shows(p, s) {
   if (p.action === "stop") return ENDED.includes(s.status);
@@ -88,9 +98,9 @@ function shows(p, s) {
 // Voids what is still being tried. True when nothing is left; the ids it voided go in `voided`.
 async function voidOpen(key, sub, acct, voided = []) {
   for (const inv of await unpaid(sub, acct, "open")) {
-    try { await stripe.invoices.voidInvoice(inv.id, {}, { stripeAccount: acct, idempotencyKey: `${key}:${inv.id}`, timeout: LIMITS.askMs, maxNetworkRetries: 1 }); }
+    try { await twice("to void an invoice", acct, LIMITS.askMs, o => stripe.invoices.voidInvoice(inv.id, {}, o), `${key}:${inv.id}`); }
     catch (e) {   // no answer, or it was paid or voided a moment ago: read it before calling it still open
-      const now = await stripe.invoices.retrieve(inv.id, {}, { stripeAccount: acct, timeout: READ_MS, maxNetworkRetries: 1 }).catch(() => null);
+      const now = await twice("how an invoice is", acct, LIMITS.readMs, o => stripe.invoices.retrieve(inv.id, {}, o)).catch(() => null);
       if (!now || now.status === "open") throw e;
     }
     voided.push(inv.id);
@@ -101,7 +111,7 @@ async function putAway(key, sub, acct) {
   try {
     await voidOpen(key, sub, acct);
     for (const inv of await unpaid(sub, acct, "draft")) if (inv.auto_advance !== false)
-      await stripe.invoices.update(inv.id, { auto_advance: false }, { stripeAccount: acct, idempotencyKey: `${key}:hold:${inv.id}`, timeout: LIMITS.askMs, maxNetworkRetries: 1 });
+      await twice("to hold a draft", acct, LIMITS.askMs, o => stripe.invoices.update(inv.id, { auto_advance: false }, o), `${key}:hold:${inv.id}`);
     return true;
   } catch (e) { console.error(`[plan] ${sub}: an unpaid invoice is still to be put away:`, e.message); return false; }
 }
@@ -263,7 +273,7 @@ async function inside(orgId, id, want, actor, mail, tries = 3) {
       if (!at) return no("cannot", 409, want.cannot.error, want.cannot.message);
       const same = interval === yearly(at.rec.interval || row.interval);
       Object.assign(p, { cents: want.cents, interval: same ? at.rec.interval || interval : interval, count: same ? at.rec.interval_count || 1 : 1, item: at.item, currency: at.price.currency || "usd",
-        product: await tools.ensureRecurringGiftProduct(acct, await tools.donorFacingOrgName(orgId, org.name)) });
+        product: await inTime("for the product of a gift", 2 * LIMITS.readMs + 1000, tools.ensureRecurringGiftProduct(acct, await tools.donorFacingOrgName(orgId, org.name))) });
     } catch (e) { console.error(`[plan] ${id}: nothing asked yet:`, e.message); return unsaved(row); }
   }
   const [held] = await query(`UPDATE recurring_subscriptions SET pending_change = ?::jsonb WHERE id = ? AND org_id = ? AND status = ? AND amount IS NOT DISTINCT FROM ?
@@ -401,9 +411,7 @@ async function newCard({ orgId, sub, acct, paymentMethod, event, seenBefore, wri
   const askNow = async (what, least, f) => {
     if (left() < least) throw again(`no time left to ask ${what}`);
     const timeout = Math.min(left(), LIMITS.cardMs / 2);
-    let timer;
-    const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error(`Stripe's answer never finished: ${what}`)), 2 * timeout + 1000); });
-    return Promise.race([f({ stripeAccount: acct, timeout, maxNetworkRetries: 0 }), late]).finally(() => clearTimeout(timer));
+    return inTime(what, 2 * timeout + 1000, f({ stripeAccount: acct, timeout, maxNetworkRetries: 0 }));
   };
   const sure = async (what, f) => { try { return await askNow(what, 1, f); } catch (e) { if (unsure(e)) throw again(`Stripe didn't say ${what}`); throw e; } };
   try {
