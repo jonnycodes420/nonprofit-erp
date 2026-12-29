@@ -134,8 +134,12 @@ async function sharedLine(u, matches) {
   for (const p of u.people) if (p.email) { if (!by.has(p.email)) by.set(p.email, []); by.get(p.email).push(p); }
   for (const [email, ps] of by) {
     if (ps.length > 1) {
-      const n = ps.reduce((k, p) => k + Math.max(1, p.people.length), 0);
-      rows.push({ email, sentence: `${list(asWritten(ps.map(p => namesIn(p)[0])))} share an email. They stay ${N[n] || n} ${ps.some(p => p.kind === "organization") ? "records" : "people"}.` });
+      // one of a couple who has a row and a record of their own as well is one person
+      const lone = ps.filter(p => p.people.length < 2), ids = new Set(lone.flatMap(p => matches.get(p.key).members.map(m => m.id)).filter(Boolean)), said = new Set(lone.map(p => lc(p.name)));
+      const who = ps.flatMap(p => { const l = p.people.length > 1 && matches.get(p.key).members.filter(m => !ids.has(m.id) && !said.has(lc(m.name)));
+        return l && l.length < p.people.length ? l.map(m => ({ n: 1, name: m.name })) : [{ n: Math.max(1, p.people.length), name: namesIn(p)[0] }]; });
+      const n = who.reduce((k, x) => k + x.n, 0);
+      rows.push({ email, sentence: `${list(asWritten(who.map(x => x.name)))} share an email. They stay ${N[n] || n} ${ps.some(p => p.kind === "organization") ? "records" : "people"}.` });
       continue;
     }
     const [p] = ps, here = matches.snap.byEmail(email, 50);

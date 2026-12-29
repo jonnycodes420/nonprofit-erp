@@ -103,17 +103,21 @@ const exact = (a, b) => { const x = bare(text(a)); return x === bare(text(b)) &&
 const weak = x => { const { s } = inOrder(text(x)), p = person(s, "", null, null); return !!couple(s) || p.w.length < 2 || p.first.length === 1; };
 // "Pat and Sam Shore" says who the two are, so a whole name of either of them doesn't outweigh it
 const saysWho = x => { const c = couple(inOrder(text(x)).s); return !!c && c.firsts.length > 0; };
+const isCouple = x => !!couple(inOrder(text(x)).s);
 const best = v => ["same", "ask"].find(k => v.includes(k)) || "different";
-// Which of these people a row at their email names. `list`: [{ names: [...], ... }] in the order they were added. `is` is "nobody" when
+// Which of these people a row at their email names. `list`: [{ names: [...], ... }] in the order they were added, a person's own name
+// first and the names merged into them after it: a merged name counts only when nobody there has that name themselves. `is` is "nobody" when
 // the row has no name and more than one person is there.
 export function whoAtEmail(list, name) {
   if (!list.length) return { is: "different", who: null };
   if (namesNobody(name)) return list.length === 1 || text(name) ? { is: "same", who: list[0] } : { is: "nobody", who: null };
-  const hit = list.find(p => p.names.some(n => exact(n, name)));
+  const hit = list.find(p => exact(p.names[0], name)) || list.find(p => p.names.some(n => exact(n, name)));
   if (hit) return { is: "same", who: hit };
   const said = list.map(p => { const whole = p.names.some(n => !weak(n)); return [best((whole ? p.names.filter(n => !weak(n) || saysWho(n)) : p.names).map(n => (namesNobody(n) ? "same" : atOneEmail(n, name)))), p]; });
-  const same = said.filter(x => x[0] === "same").map(x => x[1]);
-  if (same.length === 1 || (same.length && couple(inOrder(text(name)).s))) return { is: "same", who: same[0] };
+  let same = said.filter(x => x[0] === "same").map(x => x[1]);
+  const own = same.filter(p => !weak(p.names[0]) && !namesNobody(p.names[0]) && atOneEmail(p.names[0], name) === "same");
+  if (own.length === 1 && !isCouple(name)) same = own;
+  if (same.length === 1 || (same.length && isCouple(name))) return { is: "same", who: same[0] };
   const who = same[0] || (said.find(x => x[0] === "ask") || [])[1] || null;   // "C. Lane" fits Cora and Carl: she says which
   return who ? { is: "ask", who } : { is: "different", who: null };
 }
@@ -121,9 +125,9 @@ export function whoAtEmail(list, name) {
 export function placeAtEmail(rows, here, taken = new Set()) {
   const left = new Set(here.filter(p => !taken.has(p))), out = rows.map(() => null);
   const go = (ok, take = who => left.delete(who)) => rows.forEach((names, i) => { if (out[i]) return; const v = ok([...left], names); if (v) { out[i] = v; if (!namesNobody(names[0])) take(v.who); } });
-  // a record somebody else was merged into is both of them: each of its names, once
+  // everybody's own name first. A record somebody else was merged into is both of them: each of its names, once
   const used = new Map();
-  go((l, names) => { for (const who of l) { const n = who.names.findIndex((x, k) => !(used.get(who) || []).includes(k) && names.some(m => exact(x, m))); if (n >= 0) { used.set(who, [...(used.get(who) || []), n]); return { is: "same", who }; } } return null; }, () => {});
+  for (const mine of [true, false]) go((l, names) => { for (const who of l) { const n = who.names.findIndex((x, k) => (k === 0) === mine && !(used.get(who) || []).includes(k) && names.some(m => exact(x, m))); if (n >= 0) { used.set(who, [...(used.get(who) || []), n]); return { is: "same", who }; } } return null; }, () => {});
   for (const who of used.keys()) left.delete(who);
   for (const is of ["same", "ask"]) go((l, names) => { const v = whoAtEmail(namesNobody(names[0]) ? here : l, names[0]); return v.who && v.is === is && v; });
   return out.map((v, i) => v || (whoAtEmail(here, rows[i][0]).is === "nobody" ? { is: "nobody", who: null } : { is: "different", who: null }));
@@ -135,14 +139,20 @@ export function asWritten(list) {
   return list.map((x, i) => (n.get(plain[i].toLowerCase()) < 2 ? plain[i] : [titleOf(plain[i]) ? "" : titleOf(col(x, "title")), plain[i], col(x, "suffix")].filter(Boolean).join(" ")));
 }
 
-// Which record at the email a row certainly names -> { rec, name (its place among the record's names), exact }, or null
+// Which record at the email a row certainly names -> { rec, name (its place among the record's names), exact }, or null. A record's own
+// name (its first) comes before a name merged into another one. A couple's row is on the first record it fits, whatever row comes first.
 function certainly(recs, row) {
-  if (!recs || namesNobody(row) || couple(inOrder(text(row)).s)) return null;
-  for (const rec of recs) { const name = rec.findIndex(n => exact(n, row)); if (name >= 0) return { rec, name, exact: true }; }
+  if (!recs || namesNobody(row)) return null;
+  const at = (ok, own) => recs.map(rec => ({ rec, name: rec.findIndex((n, k) => (!own || k === 0) && ok(n)) })).filter(x => x.name >= 0);
+  const the = at(n => exact(n, row), true)[0] || at(n => exact(n, row))[0], fit = n => !namesNobody(n) && atOneEmail(n, row) === "same";
+  if (the) return { ...the, exact: true };
+  if (isCouple(row)) { const one = at(n => !weak(n) && fit(n))[0] || at(fit)[0]; return one ? { ...one, exact: false } : null; }
   if (weak(row)) return null;
-  const fits = recs.map(rec => ({ rec, name: rec.findIndex(n => !weak(n) && !namesNobody(n) && atOneEmail(n, row) === "same"), exact: false })).filter(x => x.name >= 0);
-  return fits.length === 1 ? fits[0] : null;
+  const own = at(n => !weak(n) && fit(n), true), fits = own.length ? own : at(n => !weak(n) && fit(n));
+  return fits.length === 1 ? { ...fits[0], exact: false } : null;
 }
+// Somebody whose record is known, for a row that names no record for certain: a couple's row on it says who the record is, not who else is on it
+const onRecord = p => (p.sure.length && p.names.some(isCouple) ? { names: [...p.sure[0].rec, ...p.names.filter(n => !isCouple(n))], who: p } : { names: p.names, who: p });
 // The people at each email of one file, as its rows are read. `answers`: hers for the close names, by the pair's key. `here`: the
 // names of each record already in Steward at each email. Two rows naming two different records are two people however close the names
 // are, with nothing to ask, and two names of one record (somebody she merged) are one person.
@@ -163,15 +173,16 @@ export function emailsOfFile(answers = {}, here = new Map()) {
       if (sure) {
         const own = list.find(p => p.sure.some(x => x.rec === sure.rec && (x.name !== sure.name || (x.exact && sure.exact))));
         if (own) return { key: own.key };
+        if (isCouple(row)) { const on = list.find(p => p.sure.some(x => x.rec === sure.rec)); return on ? { key: on.key } : {}; }
         list = list.filter(p => !p.sure.length || p.sure.some(x => x.rec === sure.rec));
       }
-      const w = whoAtEmail(list, row);
+      const said = whoAtEmail(list.map(onRecord), row), w = { is: said.is, who: said.who && said.who.who };
       if (w.is !== "ask") return w.is === "same" ? { key: w.who.key } : {};
-      const [a, b] = asWritten([w.who.names[0], row]), key = `${email}|${a.toLowerCase()}|${b.toLowerCase()}`, said = answers[key];
+      const [a, b] = asWritten([w.who.names[0], row]), key = `${email}|${a.toLowerCase()}|${b.toLowerCase()}`, hers = answers[key];
       const first = w.who.names[0], where = r => `${first.sheet === row.sheet ? "" : r.sheet + " "}row ${r.line}`;
-      const ask = { key, a, b, aLine: first.line, bLine: row.line, email, answer: said === "different" ? "different" : "same", chosen: said === "same" || said === "different",
+      const ask = { key, a, b, aLine: first.line, bLine: row.line, email, answer: hers === "different" ? "different" : "same", chosen: hers === "same" || hers === "different",
         text: `${a} (${where(first)}) and ${b} (${where(row)})`, sentence: email };
-      return said === "different" ? { ask } : { key: w.who.key, ask };
+      return hers === "different" ? { ask } : { key: w.who.key, ask };
     },
     add(email, key, row) {
       if (!at.has(email)) at.set(email, []);

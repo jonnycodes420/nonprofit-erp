@@ -22,12 +22,12 @@ async function undoneIndex(query, orgId) {
                       AND r.restored_at IS NULL AND (r.row_data ->> '__created') = 'true' AND (r.row_data ->> '__importUndo') IS NOT NULL)
         AND NOT EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id=d.org_id AND m.merged_id=d.id AND m.undone_at IS NULL)
       ORDER BY d.created_at ASC NULLS LAST, d.id`, [orgId]);
-  const byExt = new Map(), byEmail = new Map();
+  const byExt = new Map(), byEmail = new Map(), merged = await require("../core/atOneEmail").foldedNames(query, orgId, rows.map(r => r.id));
   for (const r of rows) {
     let more = r.exts;
     if (typeof more === "string") { try { more = JSON.parse(more); } catch { more = []; } }
     for (const x of [r.ext, ...(Array.isArray(more) ? more : [])]) { const k = String(x || "").toLowerCase(); if (k && !byExt.has(k)) byExt.set(k, r); }
-    if (r.email) byEmail.set(r.email, [...(byEmail.get(r.email) || []), { id: r.id, r, names: [require("../core/asWritten").nameOf(r)] }]);
+    if (r.email) byEmail.set(r.email, [...(byEmail.get(r.email) || []), { id: r.id, r, names: [require("../core/asWritten").nameOf(r), ...(merged.get(r.id) || [])] }]);
   }
   return {
     size: rows.length,

@@ -23,7 +23,7 @@ const routers = {
 // (existingByName) is new: a row with no email and no ID, or one whose only
 // namesake here has no email, is that person when exactly one person in the
 // org has the name (on 4 Nov a 6,424-row workbook would have duplicated 1,701).
-const { nameOf } = require("../core/asWritten");
+const { nameOf } = require("../core/asWritten"), { foldedNames } = require("../core/atOneEmail");
 const nameInFile = d => ({ name: d.name, title: d.salutation, middle: d.middleName, suffix: d.suffix });
 async function loadExistingPeople(q, orgId) {
   const { donorIdKey } = await import("../../shared/importShape.js");
@@ -43,9 +43,10 @@ async function loadExistingPeople(q, orgId) {
   const { matchNameKey, matchNamesCompatible } = await import("../../shared/importShape.js");
   const { whoAtEmail } = await import("../../shared/sheetRead/oneEmail.js");
   const existingHouseholds = new Map();   // email → [{ id, mk, names }]
+  const merged = await foldedNames(q, orgId, existingEmailRows.map(r => r.id)), namesOf = r => [nameOf(r), ...(merged.get(r.id) || [])];
   for (const r of existingEmailRows) {
     if (!existingHouseholds.has(r.e)) existingHouseholds.set(r.e, []);
-    existingHouseholds.get(r.e).push({ id: r.id, mk: matchNameKey(r.name), names: [nameOf(r)], extKey: donorIdKey(r.external_donor_id) });
+    existingHouseholds.get(r.e).push({ id: r.id, mk: matchNameKey(r.name), names: namesOf(r), extKey: donorIdKey(r.external_donor_id) });
   }
   // ── TRANS-1 Part 4 — THE OLD SYSTEM'S OWN ID MATCHES FIRST ──────────────
   // An import used to match a person by email and nothing else, while
@@ -148,11 +149,11 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
     const rows = await q(
       `SELECT id, name, salutation, middle_name, suffix, file_name_as_written, external_donor_id, external_donor_ids, LOWER(email) AS e, LOWER(name) AS n
          FROM donors WHERE org_id=? AND deleted_at IS NULL ORDER BY created_at, id`, [req.user.orgId]);
-    const byExt = new Map(), byEmail = new Map(), byName = new Map();
+    const byExt = new Map(), byEmail = new Map(), byName = new Map(), merged = await foldedNames(q, req.user.orgId, rows.filter(r => r.e).map(r => r.id));
     for (const r of rows) {
       const ids = [r.external_donor_id, ...(Array.isArray(r.external_donor_ids) ? r.external_donor_ids : [])];
       for (const one of ids) { const k = donorIdKey(one); if (k && !byExt.has(k)) byExt.set(k, r.id); }
-      if (r.e) { if (!byEmail.has(r.e)) byEmail.set(r.e, []); byEmail.get(r.e).push({ id: r.id, names: [nameOf(r)] }); }
+      if (r.e) { if (!byEmail.has(r.e)) byEmail.set(r.e, []); byEmail.get(r.e).push({ id: r.id, names: [nameOf(r), ...(merged.get(r.id) || [])] }); }
       if (r.n && !byName.has(r.n)) byName.set(r.n, r.id);
     }
     return (g) => {

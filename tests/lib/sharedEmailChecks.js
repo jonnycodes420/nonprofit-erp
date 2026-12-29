@@ -281,6 +281,18 @@ module.exports = async function sharedEmails({ ok, q, api, freshOrg, commit, und
     ok("§7 ...and all their gifts are on it", JSON.stringify(l) === JSON.stringify(["Cora Lane|100+150+200+250||", "Ann Lorne|101+151+201+251||"]), l);
     const ID = [["Donor ID", ...H], ["8", "Dmitri Moss", mail(0), 32, "2026-06-01"], ["7", "Cora Lane", mail(0), 33, "2026-06-01"]], w = await read(tok, file(ID, "ids.csv"));
     ok("§7 ...with an ID each that Steward has never seen, too", w.peopleLine.new === 0, w.peopleLine);
+    // the same names on the workbook screen: a People sheet with both, and a gift on a Gifts sheet
+    const go = (n, body) => api("POST", "/donors/import-combined", tok, { importId: `imp_honor1mrgd${n}`, identityResolved: true, ...body }), count = async () => (await at(ORG, mail(0))).length;
+    await go("aaaa01", { donors: [{ name: "Cora Lane", email: mail(0) }, { name: "Dmitri Moss", email: mail(0) }], gifts: [{ donorIndex: 0, amount: 61, date: "2026-07-01", type: "cash" }, { donorIndex: 1, amount: 62, date: "2026-07-01", type: "cash" }] });
+    await go("aaaa02", { donors: [], linkToExisting: true, gifts: [{ name: "Dmitri Moss", email: mail(0), amount: 63, date: "2026-08-01", type: "cash" }] });
+    ok("§7 ...and the workbook screen makes nobody again either", (await count()) === 1 && /61\+62\+63/.test(say(await at(ORG, mail(0)))), say(await at(ORG, mail(0))));
+    // merged by mistake, and Dmitri is typed in again: a record's own name comes before a merged one
+    await add(ORG, "d_h1m_new", "Dmitri Moss", mail(0));
+    const N = [HEAD, ["Cora Lane", mail(0), 71, "2026-09-01", "", ""], ["Dmitri Moss", mail(0), 72, "2026-09-01", "Yes", ""]], got = async () => { const z = (await at(ORG, mail(0))).find(x => x.id === "d_h1m_new"); return z && `${z.gifts}|${z.marks}`; };
+    await commit(tok, file(N, "typed.csv"), "imp_honor1_merged_typed");
+    await commit(tok, file([H, ["Moss, Dmitri", mail(0), 73, "2026-10-01"]], "alone.csv"), "imp_honor1_merged_alone");
+    await go("aaaa03", { donors: [], linkToExisting: true, gifts: [{ name: "Dmitri Moss", email: mail(0), amount: 74, date: "2026-11-01", type: "cash" }] });
+    ok("§7 a record with the row's very name comes before one that name was merged into", (await got()) === "72+73+74|no" && (await count()) === 2, [await got(), say(await at(ORG, mail(0)))]);
     await agree(ORG, tok, "§7 merged by hand");
   });
   // ── a couple on one line, then a line for each of them
@@ -296,6 +308,21 @@ module.exports = async function sharedEmails({ ok, q, api, freshOrg, commit, und
     ok("§7 a couple's row and a row for each of them: each is made once, in any order, and the one who said no has it", wrong.length === 0, wrong);
     ok("§7 ...and nothing says they are three", !(u.sharedEmails && u.sharedEmails.rows.some(r => /three/.test(r.sentence))), u.sharedEmails);
     await agree(ORG, tok, "§7 couple");
+  });
+  part(async () => {
+    const ORG = "org_honor1_couple_here", tok = await freshOrg(ORG, "Honor One Couple Here"), H = HEAD.slice(0, 5), wrong = [], F = [H];
+    const orders = [["both", "sam", "pat"], ["both", "pat", "sam"], ["sam", "both", "pat"], ["pat", "sam", "both"], ["both", "sam"]], L = "abcde";
+    for (const [i, o] of orders.entries()) { const n = `Shore${L[i]}`; await add(ORG, `d_h1c_p${i}`, `Pat ${n}`, mail(i)); await add(ORG, `d_h1c_s${i}`, `Sam ${n}`, mail(i));
+      F.push(...o.map(w => ({ both: [`Pat and Sam ${n}`, mail(i), 21, D, ""], pat: [`Pat ${n}`, mail(i), 23, D, ""], sam: [`Sam ${n}`, mail(i), 22, D, "Yes"] })[w])); }
+    const u = await read(tok, file(F)); await commit(tok, file(F), "imp_honor1_couple_here");
+    for (const [i, o] of orders.entries()) { const l = say(await at(ORG, mail(i))), n = `Shore${L[i]}`; if (l !== `Pat ${n}|21${o.includes("pat") ? "+23" : ""}|| ; Sam ${n}|22|no|`) wrong.push(`${o}: ${l}`); }
+    ok("§7 a couple's row when each has a record: each one's own row is on their own record, in any order", wrong.length === 0, wrong);
+    ok("§7 ...and they are two people, not three", u.sharedEmails && u.sharedEmails.rows.every(r => /two people/.test(r.sentence)) && u.peopleLine.new === 0, [u.sharedEmails, u.peopleLine]);
+    // only Pat has a record: Sam's no is Sam's
+    await add(ORG, "d_h1c_only", "Pat Vane", mail(9));
+    const v = file([H, ["Pat and Sam Vane", mail(9), 21, D, ""], ["Sam Vane", mail(9), 22, D, "Yes"]], "vane.csv"), l = await read(tok, v); await commit(tok, v, "imp_honor1_couple_one");
+    ok("§7 a couple's row when one of them has a record: the other one's row makes their own", say(await at(ORG, mail(9))) === "Pat Vane|21|| ; Sam Vane|22|no|" && /Pat Vane and Sam Vane share an email. They stay two people/.test(JSON.stringify(l.sharedEmails)), [say(await at(ORG, mail(9))), l.sharedEmails]);
+    await agree(ORG, tok, "§7 couple, both here");
   });
   // ── one email on thousands of rows with no name
   part(async () => {
