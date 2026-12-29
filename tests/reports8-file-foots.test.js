@@ -196,7 +196,7 @@ const colSum = (b, label) => { const i = b.header.indexOf(label); return b.rows.
   // The file is named for the year the screen names (orgTime.orgReportYear), and the screen hands the same name.
   const gsOpen = (await api("GET", `/reports/open?id=giving-summary&${fy}`, tok)).body;
   const gsName = (await file(`/reports/file.xlsx?id=giving-summary&${fy}`, tok)).name;
-  ok(`the giving summary's file is named for its year (${gsName})`, /^Foot Harbour Youth - Giving summary - FY\d{4} to date\.xlsx$/.test(gsName) && gsOpen.files.xlsx === gsName, { gsName, screen: gsOpen.files });
+  ok(`the giving summary's file is named for its year (${gsName})`, gsName === `Foot Harbour Youth - Giving summary - FY ${Y} to date.xlsx` /* FIX-211: the year its dates are in, never the picker's number */ && gsOpen.files.xlsx === gsName, { gsName, screen: gsOpen.files });
 
   // The file goes to whoever may open the report, and nobody else.
   const mine = await file("/reports/file.xlsx?id=rpt_r8_private", tok);
