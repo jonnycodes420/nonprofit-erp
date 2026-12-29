@@ -100,7 +100,8 @@ function deletedWords(g) {
 // the delete always writes "Gift deleted: $40 of Oct 2, 2026."; "Thank-you cancelled: …" is a second line,
 // written only when a thank-you was actually pending (the gift not yet thanked, and the delete cancelled its
 // thank-you task or journey). A thanked gift's stopped journey is said on the deleted line. Answers the ids written.
-const wasThanked = g => !!(g && (g.acknowledgement_sent === true || g.thanked_at));   // ACK-READ-OK: whether a thank-you was still pending
+// FIX-156: the one rule's answer (thanks.js THANKED) where the caller read it with the gift; a receipt or a tax letter is not one.
+const wasThanked = g => !!(g && (typeof g.thanked === "boolean" ? g.thanked : g.acknowledgement_sent === true || g.thanked_at));   // ACK-READ-OK: whether a thank-you was still pending
 function deleteLines(g, { tasks = 0, journeys = [], openSteps = [] } = {}) {
   if (!g || !g.donor_id) return [];
   const cancelled = cancelWords(g, { tasks, journeys, openSteps });

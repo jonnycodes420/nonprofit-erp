@@ -105,6 +105,7 @@ async function afterDone(db, { orgId, task = null, threadId = null, answer, who,
     // "Who thanked them" is read by a person: their name, not the login the actor stamp carries.
     const [u] = await db.query("SELECT name FROM users WHERE id=?", [who.id]);
     const signed = (u && u.name) || who.name || null;
+    await require("../../shared/numbers/thanks").moveOldLetter(db.run, orgId, p.gifts.map(x => x.id));   // FIX-156: before the Undo's copy is taken
     for (const x of p.gifts) {
       const [g] = await db.query("SELECT * FROM gifts WHERE id=? AND org_id=?", [x.id, orgId]);
       if (!g) continue;
@@ -125,7 +126,9 @@ async function afterDone(db, { orgId, task = null, threadId = null, answer, who,
 // The Done's Undo: what afterDone wrote under that header goes back (a draft only while unsent).
 async function afterUndone(db, orgId, parent, who) {
   const back = await WE.reverse(db, orgId, { parentKind: parent.kind, parentId: parent.id }, who, { kinds: ["gift_thanked", "draft_retired"], reason: "Undo" });
-  await GSIG.unthanked(orgId, back.filter(r => r.table === "gifts" && r.ok).map(r => r.rowId), who);   // FIX-70: another task the same thanks closed
+  const gifts = back.filter(r => r.table === "gifts" && r.ok).map(r => r.rowId);
+  if (gifts.length) await require("../../shared/numbers/thanks").keepWritten(db.run, orgId, gifts);   // FIX-156: a receipt or a tax letter made since keeps its mark
+  await GSIG.unthanked(orgId, gifts, who);   // FIX-70: another task the same thanks closed
   return back;
 }
 
