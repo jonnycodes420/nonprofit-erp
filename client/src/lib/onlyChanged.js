@@ -22,12 +22,14 @@ export const goalChanged = (was, now) => { const c = onlyChanged(was, now); if (
 
 const part = v => !!v && typeof v === "object" && !Array.isArray(v);
 // The page editor's settings, `was` being the server's last answer. The form and the design are sent choice by choice (the
-// server merges both); a photo goes with its own words; a form she set is marked as set.
+// server merges both); a photo goes with its own words; a form she set is marked as set, and no longer once that is undone.
 export function settingsToSend(was, now) {
   const out = onlyChanged(was, now);
   for (const k of ["form", "design"]) if (k in out && part((was || {})[k]) && part(now[k])) out[k] = onlyChanged(was[k], now[k]);
+  // What the server has and her screen no longer does, Undo took away: null is Steward's own choice, and a form nobody set.
+  if (out.design && part((was || {}).design)) for (const k of Object.keys(was.design)) if (was.design[k] != null && now.design[k] === undefined) out.design[k] = null;
   if ("imageUrl" in out && now.imageMeta) out.imageMeta = now.imageMeta;
-  if (out.form && now.formSet === true) out.formSet = true;
+  if (now.formSet === true ? out.form : (was || {}).formSet === true) out.formSet = now.formSet === true;
   return out;
 }
 

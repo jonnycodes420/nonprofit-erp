@@ -331,6 +331,20 @@ module.exports = ({ ok, api, q, pub, tok, ORG }) => {
       const rowF = (await row(u.id)).draft_settings || {}, boxF = await seen(pu, 'select:has(option:text-is("Garden beds"))').inputValue();
       ok("§22 …a fund picked again in that moment is the one on the screen and the one saved", boxF === GARDEN && rowF.fundId === GARDEN && (await none(pu)), { boxF, fund: rowF.fundId });
       await pu.context().close();
+      // The first choice of its kind on a page, undone after its save is finished: the page is as it was, for donors too.
+      const f = await page("first choices undone"), pq = await editor(f.id), before = await row(f.id);
+      const undoIt = async () => { await pq.waitForTimeout(1800); await seen(pq, '[data-testid="editor-undo"]').click(); await pq.waitForTimeout(2200); };
+      await layer(pq, "Amounts"); const line = seen(pq, '[data-testid^="details-impact-"]');
+      await line.fill("Feeds a family"); await pq.waitForTimeout(1500);
+      const kept = Object.values(((await row(f.id)).draft_settings || {}).design.impact); await undoIt();
+      const boxI = await line.inputValue();
+      await fundIs(pq, GARDEN); await undoIt();
+      const w8 = answer(pq, "/settings"); await type(pq, "FIX-165 published after Undo"); await w8;
+      const w9 = answer(pq, "/publish"); await pressPublish(pq); await w9;
+      const rf = await row(f.id), lines = Object.values((rf.design || {}).impact || {});
+      ok("§22 a first impact line, undone after it was saved: not in the box, and not on the page donors see", kept.join() === "Feeds a family" && boxI === "" && !lines.length, { kept, boxI, lines });
+      ok("§22 a form never set up, changed and undone: donors keep the form they had", rf.title === "FIX-165 published after Undo" && !rf.fund_id && same(rf.form_config, before.form_config), { title: rf.title, was: before.form_config, now: rf.form_config });
+      await pq.context().close();
       // The answer to a save is lost on the way back; the save itself landed.
       let cut = 1; pn.via = [/\/page\/settings$/, async r => { if (cut-- > 0) { await r.fetch(); await r.abort(); } else await r.continue(); }];
       await type(pn, "FIX-165 its answer was lost"); await pn.waitForFunction(() => /Save failed/.test(document.body.innerText));
