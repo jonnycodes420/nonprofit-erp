@@ -160,26 +160,36 @@ const inTurn = (userId, fn) => inOneStep(async () => {
   return fn();
 });
 // Where the sign-in a request came with (req.user) stands NOW, never from the 30 seconds kept above: "on", "moved" (another
-// tab of its browser switched organization with it) or "ended". One with no row (setup only) is judged by its time, as auth.js does.
+// tab of its browser switched organization with it, and the one it moved to is on) or "ended". The cut-off counts for every
+// sign-in, with auth.js's second to spare. One with no row only opens two-factor's set-up, so it ends once two-factor is on.
+// Asked inside a turn, the row is held until the turn is over.
 async function signInState(from) {
-  if (from.sid) {
-    const [s] = await query("SELECT user_id, revoked_at, revoked_by FROM user_sessions WHERE id=?", [from.sid]);
+  const [u] = await query("SELECT sessions_valid_after, mfa_enabled_at FROM users WHERE id=? AND deactivated_at IS NULL", [from.userId]);
+  if (!u || (typeof from.iat === "number" && from.iat < Math.floor(new Date(u.sessions_valid_after).getTime() / 1000) - 1)) return "ended";
+  if (!from.sid) return u.mfa_enabled_at && !from.supportSid ? "ended" : "on";
+  for (let sid = from.sid; ;) {
+    const [s] = await query("SELECT user_id, revoked_at, revoked_by FROM user_sessions WHERE id=? FOR UPDATE", [sid]);
     if (!s || s.user_id !== from.userId) return "ended";
-    return !s.revoked_at ? "on" : s.revoked_by === MOVED ? "moved" : "ended";
+    if (!s.revoked_at) return sid === from.sid ? "on" : "moved";
+    if (!String(s.revoked_by).startsWith(MOVED + ":")) return "ended";
+    sid = s.revoked_by.slice(MOVED.length + 1);   // the one it moved to
   }
-  const [u] = await query("SELECT sessions_valid_after FROM users WHERE id=? AND deactivated_at IS NULL", [from.userId]);
-  return u && !(typeof from.iat === "number" && from.iat < Math.floor(new Date(u.sessions_valid_after).getTime() / 1000) - 1) ? "on" : "ended";
 }
-// Something opened out of a sign-in (a support session, a further organization): only while that sign-in stands. Null when not.
+// Whatever a sign-in changes about its person's sign-ins (a password, two-factor, a support session, a further organization) is
+// written in here: only while that sign-in stands. Null when it doesn't, and nothing is written.
 const whileSignedIn = (from, fn) => inTurn(from.userId, async () => ((await signInState(from)) === "on" ? fn() : null));
 // The old sign-in ends and the new one is made, as one step. Null when the old one had already ended: nothing is made.
 const moveSession = (from, user, req, signToken) => whileSignedIn(from, async () => {
   if (from.sid && !(await revokeSessions("id=?", [from.sid], MOVED))) return null;
-  return issueSession(user, req, signToken);
+  const made = await issueSession(user, req, signToken);
+  if (from.sid) await run("UPDATE user_sessions SET revoked_by=? WHERE id=?", [MOVED + ":" + made.sid, from.sid]);
+  return made;
 });
 // Every sign-in of a person's ends, Steward's support sessions they opened with them; `keep` is the browser that goes on.
-// With `orgId`, only the ones in that organization: they left it, and are still signed in elsewhere.
-const endSessions = (userId, { keep = "", orgId = null, by } = {}) => inTurn(userId, async () => {
+// With `orgId`, only the ones in that organization: they left it, and are still signed in elsewhere. `cutOff` moves the time
+// before which nothing counts, for sign-ins with no row. clock_timestamp, because a turn may have waited.
+const endSessions = (userId, { keep = "", orgId = null, by, cutOff = false } = {}) => inTurn(userId, async () => {
+  if (cutOff) await run("UPDATE users SET sessions_valid_after=clock_timestamp() WHERE id=?", [userId]);
   if (orgId) return revokeSessions("user_id=? AND org_id=?", [userId, orgId], by);
   const n = await revokeSessions("user_id=? AND id <> ?", [userId, keep || ""], by);
   await run("UPDATE support_sessions SET ended_at=NOW() WHERE user_id=? AND ended_at IS NULL", [userId]);

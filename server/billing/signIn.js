@@ -23,18 +23,6 @@ const {
   registerLimiter, requireAdmin, requireAuth, resend, run, sessionCache, signToken, uuid, wrap,
 } = ctx;
 let app = routers.r1;
-// BUILD-38 Part 1 — kill all of a user's live sessions: stamp sessions_valid_after
-// (auth.js rejects any token issued before it) and evict this instance's cache
-// entry so revocation is immediate locally (other instances expire within TTL).
-// Call on password reset/change, role change, removal, and deactivation. A future
-// role-change/removal/deactivation route MUST call this.
-async function invalidateUserSessions(userId) {
-  await run("UPDATE users SET sessions_valid_after = NOW() WHERE id = ?", [userId]);
-  sessionCache.evict(userId);
-  // SEC-1 — and the rows, so the session list says what is true.
-  await require("../auth/twoFactor").endSessions(userId, { by: "system:sessions-invalidated" }).catch(e => console.error("[sign-ins] ending a person's sign-ins failed; the cut-off above still ends the ones from before it:", e.message));
-}
-
 // ── Auth ───────────────────────────────────────────────────────────────────
 app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, res) => {
   const { email, password } = req.body;
@@ -326,14 +314,19 @@ app.post("/auth/reset-password", passwordResetLimiter, wrap(async (req, res) => 
 
   const prt = rows[0];
   const hash = bcrypt.hashSync(password, 12);
-  await run("UPDATE users SET password_hash = ?, first_password_due = false WHERE id = ?", [hash, prt.user_id]);   // ORDER-5: she chose one
-  // Invalidate this token plus any other outstanding, unused reset tokens for
-  // the same user — an old link left in an inbox shouldn't still work after
-  // the password has already been changed.
-  await run("UPDATE password_reset_tokens SET used = true WHERE user_id = ? AND used = false", [prt.user_id]);
-  // BUILD-38 Part 1 — a password reset kills every live session for this user
-  // (a stolen/older token must not survive the reset the victim just performed).
-  await invalidateUserSessions(prt.user_id);
+  // FIX-286: one step. The password is hers, every sign-in she had has ended (BUILD-38) and the link is used up, or none of it
+  // is and the link still works.
+  const TF = require("../auth/twoFactor");
+  const done = await TF.inTurn(prt.user_id, async () => {
+    // This link plus any other unused one: an old link left in an inbox shouldn't still work.
+    const used = await query("UPDATE password_reset_tokens SET used = true WHERE user_id = ? AND used = false RETURNING id", [prt.user_id]);
+    if (!used.some(r => r.id === prt.id)) return false;   // pressed twice, or another link was first
+    await run("UPDATE users SET password_hash = ?, first_password_due = false WHERE id = ?", [hash, prt.user_id]);   // ORDER-5: she chose one
+    await TF.endSessions(prt.user_id, { by: "system:sessions-invalidated", cutOff: true });
+    return true;
+  });
+  if (!done) return res.status(400).json({ error: "Invalid or expired reset link" });
+  sessionCache.evict(prt.user_id);
 
   res.json({ success: true });
 }));

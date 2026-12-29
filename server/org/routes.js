@@ -249,11 +249,13 @@ app.post("/org/users/:id/mfa/reset", requireAuth, requireAdmin, wrap(async (req,
   const [t] = await query(`SELECT * FROM users WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!t) return res.status(404).json({ error: "That person is not on your team." });
   const [me] = await query(`SELECT name, email FROM users WHERE id=?`, [req.user.userId]);
-  await run(`UPDATE users SET mfa_secret_sealed=NULL, mfa_pending_sealed=NULL, mfa_enabled_at=NULL, mfa_last_counter=NULL, mfa_method=NULL,
-                              mfa_must_setup=true, mfa_failed_count=0, mfa_locked_until=NULL, sessions_valid_after=NOW() WHERE id=?`, [t.id]);
-  await run(`DELETE FROM mfa_recovery_codes WHERE user_id=?`, [t.id]);
-  await run(`DELETE FROM mfa_trusted_browsers WHERE user_id=?`, [t.id]);
-  await TF.endSessions(t.id, { by: req.user.userId });
+  await TF.inTurn(t.id, async () => {   // FIX-286: one step
+    await run(`UPDATE users SET mfa_secret_sealed=NULL, mfa_pending_sealed=NULL, mfa_enabled_at=NULL, mfa_last_counter=NULL, mfa_method=NULL,
+                                mfa_must_setup=true, mfa_failed_count=0, mfa_locked_until=NULL WHERE id=?`, [t.id]);
+    await run(`DELETE FROM mfa_recovery_codes WHERE user_id=?`, [t.id]);
+    await run(`DELETE FROM mfa_trusted_browsers WHERE user_id=?`, [t.id]);
+    await TF.endSessions(t.id, { by: req.user.userId, cutOff: true });
+  });
   require("../auth/sessionCache").sessionCache.evict(t.id);
   const when = new Date().toUTCString();
   const mailed = await TF.mailUser(t, resend, "Your Steward two-factor was reset",
@@ -268,9 +270,8 @@ app.post("/org/users/:id/sign-out-everywhere", requireAuth, requireAdmin, wrap(a
   if (TF.isDemoOrg(await orgOf(req.user.orgId))) return res.status(409).json({ error: "demo_org", message: "The shared demo login is used by many people at once, so it cannot sign others out or change its password. In your own account this works as described." });
   const [t] = await query(`SELECT id, name, email FROM users WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!t) return res.status(404).json({ error: "That person is not on your team." });
-  await run(`UPDATE users SET sessions_valid_after=NOW() WHERE id=?`, [t.id]);
+  const n = await TF.endSessions(t.id, { by: req.user.userId, cutOff: true });
   require("../auth/sessionCache").sessionCache.evict(t.id);
-  const n = await TF.endSessions(t.id, { by: req.user.userId });
   req.audit.action("signed a teammate out everywhere"); req.audit.entity("user", t.id, t.email);
   res.json({ ok: true, ended: n, sentence: `${t.name || t.email} is signed out of every browser.` });
 }));
