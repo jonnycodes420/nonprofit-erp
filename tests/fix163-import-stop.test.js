@@ -396,6 +396,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
   } catch (e) { ok("the suite ran to its end", false, e.stack); }
   for (const p of kids) await kill(p);
   await db.end().catch(() => {}); await H.closeDb();
+  await require("../server/db/pool").pool.end().catch(() => {});   // the truth check opens the app's own pool here, and dropping the database under it ends this process
   await admin(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(e => console.error("drop", e.message));
   summary();
 })();
