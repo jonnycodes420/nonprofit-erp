@@ -20,6 +20,8 @@
 "use strict";
 const express = require("express");
 const { newId } = require("../shared/newId");
+const { withAmbientTransaction } = require("../../db");
+const WE = require("../effects/writeEffects");
 const { groupName, ownName, savedOnce } = require("./groupName");   // FIX-192
 const inWords = async day => (await import("../../shared/displayDate.js")).displayDate(day);
 const labelOf = (label, none) => String(label || "").trim().slice(0, 80) || none;
@@ -177,13 +179,27 @@ function mount(ctx) {
 
   // UNDO FOR "ADD TO CALLS": the steps POST /threads/plan just opened, while still open.
   app.post("/report-people/calls/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-    const ids = Array.isArray(req.body && req.body.threadIds) ? req.body.threadIds.map(String).slice(0, CALLS_MAX) : [];
-    if (!ids.length) return res.status(400).json({ error: "Nothing to undo." });
-    const open = await query(`SELECT id FROM threads WHERE org_id=? AND id = ANY(?::text[]) AND closed_at IS NULL AND created_at > NOW() - INTERVAL '1 day'`, [req.user.orgId, ids]);
-    const openIds = open.map(r => r.id);
-    if (openIds.length) await run(`DELETE FROM threads WHERE org_id=? AND id = ANY(?::text[]) AND closed_at IS NULL`, [req.user.orgId, openIds]);
-    res.json({ removed: openIds.length, kept: ids.length - openIds.length,
-      sentence: `Took back ${openIds.length} planned ${openIds.length === 1 ? "call" : "calls"}${ids.length - openIds.length ? `; ${ids.length - openIds.length} already done or changed stay` : ""}.` });
+    const b = req.body || {}, threadIds = Array.isArray(b.threadIds) ? b.threadIds.map(String).slice(0, CALLS_MAX) : [];
+    const batchId = b.batchId ? String(b.batchId).slice(0, 64) : null;
+    if (!threadIds.length && !batchId) return res.status(400).json({ error: "Nothing to undo." });
+    const orgId = req.user.orgId, v = require("../auth/portfolio").visibleSql(req, "d");   // somebody who sees only their own people takes back only theirs
+    // FIX-209: the steps and their line in Recent changes (tasks/planMany.js) go together. With the line, only a step that
+    // still says what the press said goes; a tab opened before FIX-209 sends the ids alone.
+    const r = await withAmbientTransaction(async () => {
+      const h = batchId ? await WE.savedOf({ query, run }, orgId, "calls", batchId, { lock: true, by: actor(req) }) : null;
+      if (batchId && !h) return { status: 404, body: { error: "not_found", sentence: "That plan is no longer in Recent changes." } };
+      if (h && h.undone) return { status: 409, body: { error: "already_undone", sentence: "Those were already taken back." } };
+      const said = h && h.saved, ids = said ? said.threadIds : threadIds;
+      const gone = await query(
+        `DELETE FROM threads t USING donors d WHERE t.org_id=? AND t.id = ANY(?::text[]) AND t.closed_at IS NULL AND t.created_at > NOW() - INTERVAL '${WE.UNDO_DAYS} days'
+            AND d.id = t.donor_id AND d.org_id = t.org_id${v.sql}${said ? " AND t.next_step_label = ? AND t.due_date = ?" : ""} RETURNING t.id`,
+        [orgId, ids, ...v.args, ...(said ? [said.label, said.due] : [])]);
+      if (h) await WE.finish({ query, run }, orgId, "calls", batchId, actor(req), "Undo");
+      const kept = ids.length - gone.length, noun = said && said.noun === "follow-up" ? "follow-up" : "call";
+      return { status: 200, body: { removed: gone.length, kept, stayed: kept,
+        sentence: `Took back ${gone.length} planned ${noun}${gone.length === 1 ? "" : "s"}${kept ? `; ${kept} already done or changed ${kept === 1 ? "stays" : "stay"}` : ""}.` } };
+    });
+    res.status(r.status).json(r.body);
   }));
 
   // START A MAILING DRAFT: a fixed group of these people, and a campaign draft whose audience is it. Never sent.

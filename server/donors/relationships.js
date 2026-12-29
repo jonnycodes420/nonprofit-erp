@@ -277,8 +277,9 @@ app.put("/households/:id", requireAuth, checkWriteAccess, wrap(async (req, res) 
     if (!m.length) return res.status(400).json({ error: "New primary must be a member of the household." });
     primary = primaryDonorId;
   }
-  const membersBefore = ids ? (await query("SELECT id FROM donors WHERE household_id=? AND org_id=?", [req.params.id, req.user.orgId])).map(r => r.id) : [];
-  await withTransaction(async (client) => {
+  const membersBefore = (await query("SELECT id FROM donors WHERE household_id=? AND org_id=?", [req.params.id, req.user.orgId])).map(r => r.id);
+  const KM = require("./keepMine"), owner = await KM.ownerOfNew(query, req);   // FIX-230
+  const kept = await withTransaction(async (client) => {
     if (ids) {
       // drop members no longer in the set, then (re)attach the set
       await runTx(client, "UPDATE donors SET household_id=NULL WHERE household_id=? AND org_id=? AND NOT (id = ANY(?))", [req.params.id, req.user.orgId, ids]);
@@ -288,7 +289,9 @@ app.put("/households/:id", requireAuth, checkWriteAccess, wrap(async (req, res) 
       "UPDATE households SET name=COALESCE(?,name), primary_donor_id=?, joint_acknowledgment=COALESCE(?,joint_acknowledgment), updated_at=NOW() WHERE id=? AND org_id=?",
       [name && String(name).trim() ? String(name).trim() : null, primary,
        jointAcknowledgment === undefined ? null : (jointAcknowledgment !== false), req.params.id, req.user.orgId]);
+    return KM.keepMine(client, req, owner, [...membersBefore, ...(ids || [])], primary);
   });
+  await KM.keptLines(req, owner, kept);
   const [hhRow] = await query("SELECT * FROM households WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (ids) await householdLines(req, hhRow?.name || "the household", req.params.id,
     ids.filter(x => !membersBefore.includes(x)), membersBefore.filter(x => !ids.includes(x)));   // WIRE-1
@@ -319,8 +322,11 @@ app.delete("/households/:id", requireAuth, wrap(async (req, res) => {
   if (!hh.length) return res.status(404).json({ error: "Household not found" });
   if (!(await mayEditLogged(req, hh[0]))) return res.status(403).json(NOT_YOURS);
   if (req.audit) req.audit.before(await auditShape("households", hh[0], req.user.orgId));
+  const KM = require("./keepMine"), owner = await KM.ownerOfNew(query, req);   // FIX-230
+  const members = owner ? (await query("SELECT id FROM donors WHERE household_id=? AND org_id=?", [req.params.id, req.user.orgId])).map(r => r.id) : [];
   const undoId = await trashRow("households", req.params.id, req);
   if (!undoId) return res.status(404).json({ error: "Household not found" });
+  if (owner) await KM.keptLines(req, owner, await withTransaction(client => KM.keepMine(client, req, owner, members)));
   res.json({ ok: true, deleted: 1, undoId, undoSeconds: UNDO_SECONDS });
 }));
 

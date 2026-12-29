@@ -15,6 +15,7 @@ const { anthropicFor, requireAi, transcribeAudio, AiOffError, AI_OFF_MESSAGE, re
 const TL = require("../donors/timelineLine");
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3 — one home for every giving number
 const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
+const { newPeople } = require("../core/newPerson");   // FIX-98: the one place that adds a person
 const FL = require("./funderLink");   // GRANTS-FIX: the one resolver of a grant's funder
 const { withAmbientTransaction } = require("../../db");
 
@@ -967,11 +968,8 @@ app.post("/grants/import", requireAuth, requireCrm, checkWriteAccess, wrap(async
     for (const f of plan.funders) {
       if (f.donorId) { resolved.set(f.name, f.donorId); continue; }
       const id = newId("dn");
-      await trun(
-        `INSERT INTO donors (id,org_id,name,kind,stage,status,total_giving,gift_count,funder_ein,
-                             person_types,created_by,created_by_name)
-         VALUES (?,?,?,'organisation','prospect','new',0,0,?,?,?,?)`,
-        [id, orgId, f.name, f.ein || null, JSON.stringify(["donor"]), who.id, byName]);
+      await newPeople(trun, { orgId, who: { id: who.id, name: byName }, door: "grant_import", people: [{
+        id, name: f.name, kind: "organisation", stage: "prospect", status: "new", total_giving: 0, gift_count: 0, funder_ein: f.ein || null, person_types: ["donor"] }] });
       resolved.set(f.name, id);
       created.push({ id, name: f.name, ein: f.ein || null });
     }

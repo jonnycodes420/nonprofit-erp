@@ -31,6 +31,7 @@
 // going to be one.
 const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { plans } = require("../server/core/runningPlans");   // FIX-199
 
 const routers = {
   r0: express.Router(),
@@ -40,7 +41,7 @@ function mount(ctx) {
 const {
   actor, checkWriteAccess, crypto, demoMailNote, donateLimiter, donorFacingOrgName, orgSendingIdentity,
   orgToday, orgTz, publicAppUrl, query, requireAuth, resolveOrgBrandTheme, resend, run,
-  sendDonorLifecycleEmail, stripe, testMode, uuid, volunteerSummary, withAdvisoryLock, wrap,
+  sendDonorLifecycleEmail, testMode, uuid, volunteerSummary, wrap,
   brandEmailHeaderHtml, fromWithDisplayName, writeAuditLog, volunteerSignUp,
 } = ctx;
 
@@ -57,6 +58,12 @@ const READY = Promise.all([
 
 const { renderMemberCardPdf } = require("../server/memberships/memberCard");
 
+// What the page says after a press (FIX-199: never "Saved" when Stripe didn't agree).
+const SAID = {
+  1: "Saved. Thank you.",
+  no: "That was not saved. Your membership still renews itself. Try again in a few minutes.",
+  wait: "We can't tell yet if that was saved. The payment company didn't answer. There is no need to press again. Open this page again in a few minutes and it will say.",
+};
 let app = routers.r0;
 
 // ── The one cookie, the one hash, the one link life ───────────────────────
@@ -393,7 +400,7 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
   }
 
   const body = `
-    ${req.query.saved === "1" ? `<div class="ok">Saved. Thank you.</div>` : ""}
+    ${SAID[req.query.saved] ? `<div class="ok" role="status">${esc(SAID[req.query.saved])}</div>` : ""}
     <div class="card">
       <h1>Hello, ${esc(first)}.</h1>
       <p class="muted">Everything you have with ${esc(brand.displayName || "us")}, in one place. Nothing here needs a password.</p>
@@ -666,9 +673,9 @@ app.get("/you/:orgSlug/receipt/:receiptId.pdf", donateLimiter, wrap(async (req, 
 }));
 
 // ── Automatic renewal, off ───────────────────────────────────────────────
-// Turning it off stops the NEXT charge and touches nothing else: the term
-// already paid for runs to its end. It is the existing recurring cancel
-// (cancel_at_period_end), not a new one.
+// Turning it off stops the plan and touches nothing else: the term
+// already paid for runs to its end. FIX-199: it is the same stop every other
+// screen presses (server/give/planChanges.js), and the page says what became of it.
 app.post("/you/:orgSlug/auto-renew", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
   await READY;
   const org = await orgBySlug(req.params.orgSlug);
@@ -680,19 +687,16 @@ app.post("/you/:orgSlug/auto-renew", donateLimiter, express.urlencoded({ extende
     `SELECT id, auto_renew_subscription_id FROM memberships
       WHERE org_id=? AND donor_id=? AND status IN ('active','grace') LIMIT 1`, [org.id, sess.person.id]);
   if (m && m.auto_renew_subscription_id) {
-    await withAdvisoryLock(`you-autorenew:${m.id}`, async () => {
-      const [sub] = await query(`SELECT id, stripe_subscription_id FROM recurring_subscriptions
-                                  WHERE id=? AND org_id=? AND donor_id=?`,
-        [m.auto_renew_subscription_id, org.id, sess.person.id]);
-      if (!sub) return;
-      if (stripe && org.stripe_account_id) {
-        await stripe.subscriptions.update(sub.stripe_subscription_id, { cancel_at_period_end: true },
-          { stripeAccount: org.stripe_account_id }).catch(e => console.error("[you] auto-renew off:", e.message));
-      }
-      await run(`UPDATE recurring_subscriptions SET status='canceled', canceled_at=NOW(), next_dunning_at=NULL, updated_at=NOW() WHERE id=?`, [sub.id]);
-      await require("../server/donors/planHistory").ended(org.id, sub.id);   // FIX-87
-      await run(`UPDATE memberships SET auto_renew_subscription_id=NULL, updated_at=NOW() WHERE id=?`, [m.id]);
-    });
+    const plan = { id: m.auto_renew_subscription_id, orgId: org.id };
+    const [sub] = await query(`SELECT id, status, amount, interval FROM recurring_subscriptions WHERE id=? AND org_id=? AND donor_id=?`, [plan.id, org.id, sess.person.id]);
+    req.audit?.org(org.id); req.audit?.actor({ kind: "donor", id: sess.person.id, name: sess.person.name });
+    const PLANS = plans();
+    const r = sub && await PLANS.change(plan, { action: "stop", door: "you", seen: sub, from: [...PLANS.RUNNING, ...PLANS.LATE, "paused"], cannot: { error: "not_cancelable", message: "" },
+      note: p => `Turned off automatic renewal on their page: their ${PLANS.each(PLANS.centsOf(p), p.interval)} gift is canceled`, lineBy: { id: "system:your-page", name: "Your page" } },
+    { kind: "donor", id: sess.person.id, name: sess.person.name });
+    if (!r || !r.ok) return res.redirect(303, `/you/${encodeURIComponent(org.org_slug)}?saved=${r && r.why === "wait" ? "wait" : "no"}`);
+    // A plan that had already ended lets go of the membership too.
+    if (r.already) await run(`UPDATE memberships SET auto_renew_subscription_id=NULL, updated_at=NOW() WHERE id=? AND org_id=?`, [m.id, org.id]);
   }
   res.redirect(303, `/you/${encodeURIComponent(org.org_slug)}?saved=1`);
 }));

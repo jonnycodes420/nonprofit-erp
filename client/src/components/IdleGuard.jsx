@@ -27,7 +27,9 @@ export default function IdleGuard() {
   // The org's limit, and the typing kept from an idle sign-out, once.
   useEffect(() => {
     restoreDrafts();
-    setTimeout(() => import("../lib/phoneAlerts").then(m => m.sayHere()).catch(() => {}), 4000);   // FIX-119: after the page's own reads
+    // FIX-119: after the page's own reads. Only a browser that said yes to alerts has anything to say (phoneAlerts.js sayHere), so
+    // nobody else downloads the file. Everybody did, 4 s in, as page-budget stopped counting: Home was 274.3 KB or 276.5 by chance.
+    setTimeout(() => { if (window.Notification?.permission === "granted") import("../lib/phoneAlerts").then(m => m.sayHere()).catch(() => {}); }, 4000);
     apiFetch("/me/mfa").then(r => setMinutes(Number(r && r.idleMinutes) || 60)).catch(() => setMinutes(60));
   }, []);
 

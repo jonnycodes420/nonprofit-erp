@@ -1,10 +1,14 @@
 // components/BulkJourney.jsx · DATES-1. "Add to a journey" on the Donors list's
 // bulk bar: pick a journey, see who will start and who will not and why, then
 // start. The server starts each person through the same path the profile's
-// "Add to a journey" uses; over 2,000 people it runs on the queue and this
-// dialog follows its progress. One Undo for the batch, for 30 days.
-import { useEffect, useRef, useState } from "react";
+// "Add to a journey" uses; one that takes more than a few seconds runs on the
+// queue and this dialog follows its progress. One Undo for the batch, for 30 days.
+// FIX-206: it may be closed while people are starting (the journey's page shows
+// the add too), and it makes the add's id before it sends, so a press whose
+// answer was lost is looked up, never guessed at.
+import { useContext, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../api";
+import { Figure, FigureContext } from "./Figure";
 import { errorMessage } from "../lib/domainError";
 import { Modal, T } from "./shared";
 import { useLive } from "../lib/liveRead";   // FIX-71 item 2
@@ -22,6 +26,34 @@ function Lines({ lines, testid, title = "Who won't start, and why" }) {
       {lines.map(l => <div key={l.reason} data-testid={testid + "-line"} data-reason={l.reason} style={{ fontSize: 13, color: T.ink, lineHeight: 1.45 }}>{l.sentence}</div>)}
     </div>
   );
+}
+
+// The server's sentence, with the numbers that open their people (FIX-206).
+export function AddSentence({ add }) {
+  const ctx = useContext(FigureContext);
+  if (!Array.isArray(add.parts)) return add.sentence;
+  return (
+    <FigureContext.Provider value={{ ...ctx, panelZ: Math.max(ctx.panelZ || 0, 1300) }}>
+      {add.parts.map((p, i) => (typeof p === "string" ? <span key={i}>{p}</span>
+        : <Figure key={i} variant="inline" why={false} value={p.value} unit={p.unit} source={p.source}
+            label={p.source.key === "journey-add-started" ? "Started this journey" : "Not reached"} />))}
+    </FigureContext.Provider>
+  );
+}
+const newAddId = () => "jb_" + Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, "0")).join("");
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// No answer came back, or one from in front of Steward (a server that stopped mid-press): the add may be there or not.
+const noAnswer = e => !e || !e.status || (e.status >= 500 && !e.sentence);
+// The add by its id: itself, or null when it was never made. Throws when Steward still can't be reached.
+async function findAdd(id) {
+  for (let i = 0; ; i++) {
+    try { return await apiFetch(`/journeys/batches/${encodeURIComponent(id)}`); }
+    catch (e) {
+      if (e && e.status === 404) return null;
+      if (i >= 4) throw e;
+      await wait(1500);
+    }
+  }
 }
 
 export function BulkAddToJourney({ ids, disabled, onDone }) {
@@ -49,7 +81,8 @@ function BulkJourneyModal({ ids: idsAtOpen, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  const press = useRef({});   // the id of the add for the journey picked: pressing Start again is the same add
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     // FLOWS-1 item 1: each journey with, for these people, who can start it
     // and why not, so a row is either choosable or says why on itself.
@@ -70,7 +103,7 @@ function BulkJourneyModal({ ids: idsAtOpen, onClose, onDone }) {
     const t = setTimeout(() => {
       apiFetch(`/journeys/batches/${encodeURIComponent(batch.batchId)}`)
         .then(r => { if (alive.current) { setBatch(r); if (r.status !== "running" && onDone) onDone(r); } })
-        .catch(e => { if (alive.current) setErr(errorMessage(e, "Steward lost track of the batch. It is still running.")); });
+        .catch(() => { if (alive.current) setBatch(b => ({ ...b })); });   // FIX-206: asked again; it carries on without this box
     }, POLL_MS);
     return () => clearTimeout(t);
   }, [batch, onDone]);
@@ -78,12 +111,21 @@ function BulkJourneyModal({ ids: idsAtOpen, onClose, onDone }) {
   const start = async () => {
     if (!pick || busy) return;
     setBusy(true); setErr("");
-    try {
-      const r = await apiFetch(`/journeys/${encodeURIComponent(pick)}/batch`, { method: "POST", body: JSON.stringify({ donorIds: ids }) });
-      setBatch(r);
-      if (r.status !== "running" && onDone) onDone(r);   // TRUST-3 item 4: the batch goes with it, so a page that closes this dialog can say what happened
-    } catch (e) { setErr((e && e.sentence) || errorMessage(e, "Nobody was started.")); }
-    setBusy(false);
+    if (press.current.journey !== pick) press.current = { journey: pick, id: newAddId() };
+    const id = press.current.id;
+    let r = null, say = "";
+    try { r = await apiFetch(`/journeys/${encodeURIComponent(pick)}/batch`, { method: "POST", body: JSON.stringify({ donorIds: ids, batchId: id }) }); }
+    catch (e) {
+      if (!noAnswer(e)) say = e.sentence || errorMessage(e, "Nobody was started.");
+      else {
+        try { r = await findAdd(id); if (!r) say = "Steward lost the connection before it started anybody. Try again."; }
+        catch { say = "Steward can't be reached, so it can't say yet whether anybody started. Press Start again when you're back online. Nobody starts twice."; }
+      }
+    }
+    if (r && r.status !== "running" && onDone) onDone(r);   // TRUST-3 item 4: the batch goes with it, so a page that closes this dialog can say what happened
+    if (!alive.current) return;
+    if (r) setBatch(r);
+    setErr(say); setBusy(false);
   };
   const undo = async () => {
     if (!batch || busy) return;
@@ -103,11 +145,11 @@ function BulkJourneyModal({ ids: idsAtOpen, onClose, onDone }) {
         {busy ? "Starting…" : preview ? `Start ${fmt(preview.willStart)} ${preview.willStart === 1 ? "person" : "people"}` : "Start"}
       </button>}
       {batch && !running && !undone && batch.canUndo && batch.started > 0 && <button type="button" data-testid="bulk-journey-undo" onClick={undo} disabled={busy} style={quiet}>{busy ? "Undoing…" : "Undo"}</button>}
-      {batch && !running && <button type="button" data-testid="bulk-journey-close" onClick={onClose} style={btn}>Done</button>}
+      {batch && <button type="button" data-testid="bulk-journey-close" onClick={onClose} style={btn}>{running ? "Close" : "Done"}</button>}
     </div>
   );
   return (
-    <Modal onClose={running ? () => {} : onClose} title="Add to a journey" subtitle={`${fmt(ids.length)} ${ids.length === 1 ? "person" : "people"} checked`} width={520} footer={footer} ariaLabel="Add to a journey">
+    <Modal onClose={onClose} title="Add to a journey" subtitle={`${fmt(ids.length)} ${ids.length === 1 ? "person" : "people"} checked`} width={520} footer={footer} ariaLabel="Add to a journey">
       <div data-testid="bulk-journey" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {!batch && <>
           <div style={{ fontSize: 12, fontWeight: 700, color: T.ink3 }}>Which journey</div>
@@ -145,9 +187,10 @@ function BulkJourneyModal({ ids: idsAtOpen, onClose, onDone }) {
           <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} style={{ height: 8, background: T.bg2, borderRadius: 99, overflow: "hidden" }}>
             <div style={{ width: pct + "%", height: "100%", background: T.greenDk, transition: "width .4s" }} />
           </div>
+          <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 10 }}>You can close this. The journey's page in Journeys shows how far it has got.</div>
         </div>}
         {batch && !running && !undone && <div data-testid="bulk-journey-result">
-          <div data-testid="bulk-journey-result-sentence" style={{ fontSize: 14, color: T.ink, fontWeight: 600, lineHeight: 1.5 }}>{batch.sentence}</div>
+          <div data-testid="bulk-journey-result-sentence" style={{ fontSize: 14, color: T.ink, fontWeight: 600, lineHeight: 1.5 }}><AddSentence add={batch} /></div>
           <Lines lines={batch.lines} testid="bulk-journey-result-skips" title="Who didn't start, and why" />
           {batch.canUndo && batch.started > 0 && <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 10 }}>Nothing was sent. You can undo this for 30 days, here or from the journey in Journeys.</div>}
         </div>}
@@ -158,23 +201,33 @@ function BulkJourneyModal({ ids: idsAtOpen, onClose, onDone }) {
   );
 }
 
-// The batches added to one journey from the Donors list, still undoable, for
+// The adds to one journey that are running, stopped, or can still be undone, for
 // the journey's own page.
+const onPage = b => b.status === "running" || (b.canUndo && (b.started > 0 || b.status === "stopped"));
 export function JourneyBatches({ journeyId }) {
   const [rows, setRows] = useState([]);
   const [msg, setMsg] = useState("");
-  const load = () => apiFetch("/journeys/batches").then(r => setRows(((r && r.batches) || []).filter(b => b.journeyId === journeyId && b.canUndo && b.started > 0))).catch(() => setRows([]));
+  const [busy, setBusy] = useState("");
+  const load = () => apiFetch("/journeys/batches").then(r => setRows(((r && r.batches) || []).filter(b => b.journeyId === journeyId && onPage(b)))).catch(() => setRows([]));
   useEffect(() => { load(); }, [journeyId]);   // eslint-disable-line react-hooks/exhaustive-deps
   useLive("journeys.batches", ["task"], load);
+  const moving = rows.some(b => b.status === "running" || b.status === "undoing");
+  useEffect(() => {   // FIX-206: one that is going is followed, a little less often than in the box
+    if (!moving) return undefined;
+    const t = setTimeout(load, 2 * POLL_MS);
+    return () => clearTimeout(t);
+  }, [rows, moving]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!rows.length && !msg) return null;
   const undo = async b => {
-    try { const r = await apiFetch(`/journeys/batches/${encodeURIComponent(b.batchId)}/undo`, { method: "POST", body: "{}" }); setMsg(r.sentence || ""); load(); }
+    setBusy(b.batchId);
+    try { const r = await apiFetch(`/journeys/batches/${encodeURIComponent(b.batchId)}/undo`, { method: "POST", body: "{}" }); setMsg(r.sentence || ""); }
     catch (e) { setMsg((e && e.sentence) || errorMessage(e, "That did not undo.")); }
+    setBusy(""); load();
   };
   return (
     <div data-testid="journey-batches" style={{ fontSize: 12.5, color: T.ink2, display: "flex", flexDirection: "column", gap: 4, marginTop: 8 }}>
-      {rows.map(b => <div key={b.batchId}>{b.sentence} Added from the Donors list. <button type="button" onClick={() => undo(b)} data-testid="journey-batch-undo" style={{ ...quiet, padding: 0, fontSize: 12.5 }}>Undo</button></div>)}
-      {msg && <div>{msg}</div>}
+      {rows.map(b => <div key={b.batchId} data-testid="journey-batch" data-status={b.status}><AddSentence add={b} /> {b.from} {b.canUndo && <button type="button" onClick={() => undo(b)} disabled={busy} data-testid="journey-batch-undo" style={{ ...quiet, padding: 0, fontSize: 12.5 }}>{busy === b.batchId ? "Undoing…" : "Undo"}</button>}</div>)}
+      {msg && <div data-testid="journey-batch-said">{msg}</div>}
     </div>
   );
 }

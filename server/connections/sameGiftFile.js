@@ -21,7 +21,7 @@ function keysOf(rows, mine = []) {
   const seen = new Map();
   return rows.map(r => {
     const base = r.externalId ? `${PREFIX}${String(r.externalId).slice(0, 120)}`
-      : `${PREFIX}${String(r.donorId || r.donorEmail || r.donorName || "").trim().toLowerCase()}|${r.occurredAt}|${r.amountCents}`;
+      : `${PREFIX}${String(r.donorId || r.donorEmail || r.donorName || "").trim().toLowerCase()}|${r.fileDay || r.occurredAt}|${r.amountCents}`;
     const n = (seen.has(base) ? seen.get(base) : mine.filter(k => k === base || k.startsWith(`${base}|`)).length) + 1; seen.set(base, n);
     return n === 1 ? base : `${base}|${n}`;
   });
@@ -65,7 +65,7 @@ async function askInPlan({ query, moveAside }, { orgId, u, idOf, day }) {
   const people = new Map(u.people.map(p => [p.key, p]));
   const gifts = u.gifts.filter(g => g.kind === "gift" && !g.alreadyHere && g.date && g.cents > 0);
   const rows = gifts.map(g => ({ donorId: idOf(g.personKey), donorEmail: (people.get(g.personKey) || {}).email || null, donorName: g.who,
-    amountCents: g.cents, occurredAt: String(g.date).slice(0, 10), externalId: g.externalId || null }));
+    amountCents: g.cents, occurredAt: String(g.date).slice(0, 10), fileDay: g.fileDay || null, externalId: g.externalId || null }));
   const found = await matchFileRows(query, orgId, rows, { day });
   u.sameGift = [];
   if (!found.size) return;

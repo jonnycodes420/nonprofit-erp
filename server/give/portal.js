@@ -13,22 +13,22 @@ const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many 
 const ItemRefs = require("../donors/itemRefs");   // THREAD-2: names in staff email are links
 const { CAMPAIGN_GIFT_MATCH, PUBLIC_BAR_GRANTS, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const PLANS = require("./planChanges");   // FIX-199: every change to a running plan, one at a time
 
 const routers = {
   r1: express.Router(),
 };
 
-const { lockKept } = require("../db/query");
 function mount(ctx) {
 const {
   brandEmailHeaderHtml, buildCardUpdateUrl, clearPortalCookie, crypto, displayNameCase, donateLimiter,
   DONOR_ACCOUNTS_ENABLED, donorFacingOrgName, donorMailDecision, donorSendOpts,
-  ensureRecurringGiftProduct, escapeHtml, escHtmlWf, foldEmail, fromWithDisplayName, logRecurringChange,
+  escapeHtml, escHtmlWf, foldEmail, fromWithDisplayName,
   matchImpactUpdates, notifyUserOnce, orgSendingIdentity, orgTime, orgToday, orgTz, parseCrop,
   parsePortalCookies, PORTAL_COOKIE, portalCardTheme, portalLinkEmailLimiter, portalLinkIpLimiter,
-  portalMutationLimiter, portalTimeline, publicAppUrl, query, ratesMod, RECOVERY_SECRET, resend,
+  portalMutationLimiter, publicAppUrl, query, ratesMod, RECOVERY_SECRET, resend,
   resolvePortalPagePublic, run, sendDonorLifecycleEmail, setPortalCookie, sha256hex, smartAmountsMod, stripe,
-  toCents, toDollars, withAdvisoryLock, wrap,
+  toCents, toDollars, wrap,
 } = ctx;
 
 // One org lookup for every portal route: slug → org row + portal settings.
@@ -923,13 +923,38 @@ async function portalOwnedSub(req) {
   return { sub, donor };
 }
 
+// FIX-199: every change goes through planChanges.js: one at a time, Stripe first, and the row, its history, the timeline and
+// this portal's log saved together. The words the donor and the staff hear afterwards are here.
+const planAmount = s => `$${Number(s.amount).toLocaleString()}/${s.interval || "month"}`;
+const portalSays = {
+  pause: t => ["Your recurring gift is paused", `Your ${planAmount(t.plan)} recurring gift is paused${t.data.resumeOn ? ` and will resume automatically on ${t.data.resumeOn}` : ""}. No charges will occur while paused.`],
+  resume: t => ["Your recurring gift has resumed", `Your ${planAmount(t.plan)} recurring gift is active again. Thank you for your continued support.`],
+  amount: t => ["Your recurring gift amount changed", `Your recurring gift is now ${planAmount(t.plan)} (was $${(t.was.cents / 100).toLocaleString()}). The new amount takes effect on your next scheduled charge.`],
+  stop: t => ["Your recurring gift is canceled", `Your ${planAmount(t.plan)} recurring gift is canceled. You won't be charged again. Thank you for everything you've given.`],
+};
+PLANS.door("portal", async t => {
+  const org = await portalOrgBySlug(t.data.slug, { membership: true });   // the change is saved, so it is told whether or not the portal is still on
+  if (!org || org.id !== t.orgId) return;
+  const donor = await require("../donors/planLines").who(t.orgId, t.donorId);
+  if (donor && t.action === "pause") portalDriftAlert(org, donor, t.plan, "recurring_pause", t.data.resumeOn ? `auto-resumes ${t.data.resumeOn}` : "no resume date set").catch(() => {});
+  if (donor && t.action === "stop") portalDriftAlert(org, donor, t.plan, "recurring_cancel", t.data.reason).catch(() => {});
+  sendPortalMutationEmail(org, { id: t.donorId, email: t.data.email }, ...portalSays[t.action](t)).catch(() => {});
+});
+async function portalChange(req, res, { sub, donor }, want, event, meta = {}, answer = () => ({})) {
+  const { org, email } = req.portal;
+  const r = await PLANS.change({ id: sub.id, orgId: org.id }, { door: "portal", seen: PLANS.seenIn(req.body, sub), ...want, data: { slug: org.org_slug, email, ...want.data },
+    lineBy: { id: "system:donor-portal", name: "Donor portal" }, meta: { portal_event: event }, log: { email, action: event, ip: req.ip || null, meta: { subId: sub.id, ...meta } } },
+  { kind: "donor", id: donor.id, name: donor.name });
+  if (!r.ok) return res.status(r.status).json({ error: r.error, message: r.message });
+  res.json({ ok: true, ...answer(r) });
+}
+
 // R-2 — pause (optional auto-resume date). Stripe pause_collection produces
 // zero charges while paused; dunning already excludes non-past_due statuses.
 app.post("/portal/:orgSlug/recurring/:subId/pause", portalMutationLimiter, requirePortalSession, wrap(async (req, res) => {
-  const { org, email } = req.portal;
+  const { org } = req.portal;
   const found = await portalOwnedSub(req);
   if (found.error) return res.status(404).json({ error: "not_found" });
-  const { sub, donor } = found;
   let resumeAt = null;
   if (req.body?.resumeDate) {
     const d = orgTime.chosenDayInstant(req.body.resumeDate, org);
@@ -939,132 +964,44 @@ app.post("/portal/:orgSlug/recurring/:subId/pause", portalMutationLimiter, requi
     resumeAt = d;
   }
   const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, org) : null;
-  await withAdvisoryLock(`portal-sub:${sub.id}`, async () => {
-    const [cur] = await query(`SELECT status FROM recurring_subscriptions WHERE id = ?`, [sub.id]);
-    if (!cur || !["active", "recovered", "past_due", "recovering"].includes(cur.status)) {
-      return res.status(409).json({ error: "not_pausable", message: "This gift can't be paused in its current state." });
-    }
-    if (!stripe || !org.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
-    await lockKept();   // FIX-197
-    await stripe.subscriptions.update(sub.stripe_subscription_id, {
-      pause_collection: { behavior: "void", ...(resumeAt ? { resumes_at: Math.floor(resumeAt.getTime() / 1000) } : {}) },
-    }, { stripeAccount: org.stripe_account_id });
-    await run(
-      `UPDATE recurring_subscriptions SET status='paused', paused_at=NOW(), resume_at=?, next_dunning_at=NULL, updated_at=NOW() WHERE id=?`,
-      [resumeAt, sub.id]);
-    await portalAudit(org.id, donor.id, email, "recurring_pause", req, { subId: sub.id, resumeAt });
-    await logRecurringChange(org.id, sub.id, donor.id, "paused",
-      { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "donor" });
-    await portalTimeline(org.id, donor.id, `Portal: paused their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? ` until ${resumeOn}` : ""}`, "recurring_pause");
-    portalDriftAlert(org, donor, sub, "recurring_pause", resumeAt ? `auto-resumes ${resumeOn}` : "no resume date set").catch(() => {});
-    sendPortalMutationEmail(org, { id: donor.id, email }, "Your recurring gift is paused",
-      `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift is paused${resumeAt ? ` and will resume automatically on ${resumeOn}` : ""}. No charges will occur while paused.`).catch(() => {});
-    res.json({ ok: true, status: "paused", resumeAt });
-  });
+  await portalChange(req, res, found, { action: "pause", resumeAt, from: [...PLANS.RUNNING, ...PLANS.LATE], cannot: { error: "not_pausable", message: "This gift can't be paused in its current state." },
+    data: { resumeOn }, note: r => `Portal: paused their ${planAmount(r)} recurring gift${resumeOn ? ` until ${resumeOn}` : ""}` }, "recurring_pause", { resumeAt }, () => ({ status: "paused", resumeAt }));
 }));
 
 // R-3 — resume (explicit; Stripe-side auto-resume also lands here via webhook).
 app.post("/portal/:orgSlug/recurring/:subId/resume", portalMutationLimiter, requirePortalSession, wrap(async (req, res) => {
-  const { org, email } = req.portal;
   const found = await portalOwnedSub(req);
   if (found.error) return res.status(404).json({ error: "not_found" });
-  const { sub, donor } = found;
-  await withAdvisoryLock(`portal-sub:${sub.id}`, async () => {
-    const [cur] = await query(`SELECT status FROM recurring_subscriptions WHERE id = ?`, [sub.id]);
-    if (!cur || cur.status !== "paused") return res.status(409).json({ error: "not_paused" });
-    if (!stripe || !org.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
-    await lockKept();   // FIX-197
-    await stripe.subscriptions.update(sub.stripe_subscription_id, { pause_collection: "" }, { stripeAccount: org.stripe_account_id });
-    await run(`UPDATE recurring_subscriptions SET status='active', paused_at=NULL, resume_at=NULL, updated_at=NOW() WHERE id=?`, [sub.id]);
-    await portalAudit(org.id, donor.id, email, "recurring_resume", req, { subId: sub.id });
-    await logRecurringChange(org.id, sub.id, donor.id, "resumed",
-      { newAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "donor" });
-    await portalTimeline(org.id, donor.id, `Portal: resumed their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift`, "recurring_resume");
-    sendPortalMutationEmail(org, { id: donor.id, email }, "Your recurring gift has resumed",
-      `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift is active again. Thank you for your continued support.`).catch(() => {});
-    res.json({ ok: true, status: "active" });
-  });
+  await portalChange(req, res, found, { action: "resume", from: ["paused"], cannot: { error: "not_paused", message: "This gift isn't paused, so there is nothing to start again." },
+    note: r => `Portal: resumed their ${planAmount(r)} recurring gift` }, "recurring_resume", {}, () => ({ status: "active" }));
 }));
 
 // R-1 — change amount. Server re-prices authoritatively: integer minor units
 // end-to-end, floored at the org's configured minimum; effective next charge
 // (proration_behavior none — no proration in v1).
 app.post("/portal/:orgSlug/recurring/:subId/amount", portalMutationLimiter, requirePortalSession, wrap(async (req, res) => {
-  const { org, email } = req.portal;
+  const { org } = req.portal;
   const found = await portalOwnedSub(req);
   if (found.error) return res.status(404).json({ error: "not_found" });
-  const { sub, donor } = found;
   const cents = Number(req.body?.amountCents);
   const minCents = Number(org.min_recurring_cents) || 500;
   if (!Number.isInteger(cents) || cents < minCents || cents > 10000000) {
-    return res.status(400).json({ error: "bad_amount", message: `Amount must be at least $${(minCents / 100).toFixed(2)}.` });
+    return res.status(400).json({ error: "bad_amount", message: cents > 10000000 ? "Amount can be at most $100,000." : `Amount must be at least $${(minCents / 100).toFixed(2)}.` });
   }
-  await withAdvisoryLock(`portal-sub:${sub.id}`, async () => {
-    const [cur] = await query(`SELECT status, amount FROM recurring_subscriptions WHERE id = ?`, [sub.id]);
-    if (!cur || !["active", "recovered", "paused"].includes(cur.status)) {
-      return res.status(409).json({ error: "not_editable", message: "This gift can't be changed in its current state." });
-    }
-    if (!stripe || !org.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
-    const stripeSub = await stripe.subscriptions.retrieve(sub.stripe_subscription_id, {}, { stripeAccount: org.stripe_account_id });
-    const item = stripeSub.items?.data?.[0];
-    if (!item) return res.status(409).json({ error: "not_editable" });
-    // BUILD-57 §2a (real-Stripe finding): subscription updates take price_data
-    // with an existing PRODUCT id — product_data is Checkout-only sugar and
-    // real Stripe rejects it (the local mock accepted anything, so this
-    // donor-facing reprice had never actually worked against real Stripe).
-    const productId = await ensureRecurringGiftProduct(org.stripe_account_id, await donorFacingOrgName(org.id, org.name));   // POLISH-9
-    await lockKept();   // FIX-197
-    await stripe.subscriptions.update(sub.stripe_subscription_id, {
-      items: [{ id: item.id, price_data: {
-        currency: item.price?.currency || "usd",
-        product: productId,
-        recurring: { interval: (sub.interval === "year" ? "year" : "month") },
-        unit_amount: cents,
-      } }],
-      proration_behavior: "none",
-    }, { stripeAccount: org.stripe_account_id });
-    const oldAmt = parseFloat(cur.amount) || 0;
-    const newAmt = cents / 100;
-    await run(`UPDATE recurring_subscriptions SET amount=?, updated_at=NOW() WHERE id=?`, [newAmt, sub.id]);
-    await portalAudit(org.id, donor.id, email, "recurring_amount", req, { subId: sub.id, from: oldAmt, to: newAmt });
-    if (Math.abs(newAmt - oldAmt) >= 0.005) {
-      await logRecurringChange(org.id, sub.id, donor.id, newAmt > oldAmt ? "amount_up" : "amount_down",
-        { oldAmount: oldAmt, newAmount: newAmt, interval: sub.interval, actor: "donor" });
-    }
-    await portalTimeline(org.id, donor.id, `Portal: changed their recurring gift from $${oldAmt.toLocaleString()} to $${newAmt.toLocaleString()}/${sub.interval || "month"}`, "recurring_amount");
-    sendPortalMutationEmail(org, { id: donor.id, email }, "Your recurring gift amount changed",
-      `Your recurring gift is now $${newAmt.toLocaleString()}/${sub.interval || "month"} (was $${oldAmt.toLocaleString()}). The new amount takes effect on your next scheduled charge.`).catch(() => {});
-    res.json({ ok: true, amount: newAmt });
-  });
+  const { displayDate } = await import("../../shared/displayDate.js"), was = parseFloat(found.sub.amount) || 0;
+  await portalChange(req, res, found, { action: "amount", cents, from: [...PLANS.RUNNING, "paused"], cannot: { error: "not_editable", message: "This gift can't be changed in its current state." },
+    note: r => `Portal: changed their recurring gift from $${(parseFloat(r.amount) || 0).toLocaleString()} to $${(cents / 100).toLocaleString()}/${r.interval || "month"}` }, "recurring_amount", { from: was, to: cents / 100 },
+  r => ({ amount: cents / 100, firstOn: r.firstOn || null, ...(r.firstOn ? { message: `${r.waiting ? `Today's gift of $${was.toLocaleString()} was already on its way, so it stays as it was. ` : ""}Your new amount starts on ${displayDate(r.firstOn)}.` } : {}) }));
 }));
 
 // R-4 — cancel. One optional, skippable reason; NO retention dark patterns.
 // The org hears about it in minutes (§6.3) — that is the retention mechanism.
 app.post("/portal/:orgSlug/recurring/:subId/cancel", portalMutationLimiter, requirePortalSession, wrap(async (req, res) => {
-  const { org, email } = req.portal;
   const found = await portalOwnedSub(req);
   if (found.error) return res.status(404).json({ error: "not_found" });
-  const { sub, donor } = found;
   const reason = String(req.body?.reason || "").trim().slice(0, 500) || null;
-  await withAdvisoryLock(`portal-sub:${sub.id}`, async () => {
-    const [cur] = await query(`SELECT status FROM recurring_subscriptions WHERE id = ?`, [sub.id]);
-    if (!cur || cur.status === "canceled") return res.status(409).json({ error: "already_canceled" });
-    if (!stripe || !org.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
-    await lockKept();   // FIX-197
-    await stripe.subscriptions.update(sub.stripe_subscription_id, { cancel_at_period_end: true }, { stripeAccount: org.stripe_account_id });
-    await run(
-      `UPDATE recurring_subscriptions SET status='canceled', canceled_at=NOW(), next_dunning_at=NULL, updated_at=NOW() WHERE id=?`,
-      [sub.id]);
-    await run(`UPDATE donors SET stripe_subscription_status='canceled', updated_at=NOW() WHERE id=? AND org_id=?`, [donor.id, org.id]).catch(() => {});
-    await portalAudit(org.id, donor.id, email, "recurring_cancel", req, { subId: sub.id, reason });
-    await logRecurringChange(org.id, sub.id, donor.id, "canceled_voluntary",
-      { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "donor" });
-    await portalTimeline(org.id, donor.id, `Portal: canceled their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${reason ? ` reason: ${reason}` : ""}`, "recurring_cancel");
-    portalDriftAlert(org, donor, sub, "recurring_cancel", reason).catch(() => {});
-    sendPortalMutationEmail(org, { id: donor.id, email }, "Your recurring gift is canceled",
-      `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift is canceled. You won't be charged again. Thank you for everything you've given.`).catch(() => {});
-    res.json({ ok: true, status: "canceled" });
-  });
+  await portalChange(req, res, found, { action: "stop", from: [...PLANS.RUNNING, ...PLANS.LATE, "paused"], cannot: { error: "not_cancelable", message: "This gift can't be canceled in its current state." },
+    data: { reason }, note: r => `Portal: canceled their ${planAmount(r)} recurring gift${reason ? ` reason: ${reason}` : ""}` }, "recurring_cancel", { reason }, () => ({ status: "canceled" }));
 }));
 
 // R-5 — update payment method: the EXISTING setup-mode Checkout flow (card
@@ -1074,6 +1011,7 @@ app.post("/portal/:orgSlug/recurring/:subId/update-card", portalMutationLimiter,
   const found = await portalOwnedSub(req);
   if (found.error) return res.status(404).json({ error: "not_found" });
   const { sub, donor } = found;
+  if (sub.status === "canceled") return res.status(409).json({ error: "stopped", message: PLANS.STOPPED_CARD });   // FIX-199
   await portalAudit(org.id, donor.id, email, "card_update_started", req, { subId: sub.id });
   res.json({ url: buildCardUpdateUrl(sub.stripe_subscription_id, org.id) });
 }));

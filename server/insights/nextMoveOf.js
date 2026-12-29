@@ -39,7 +39,9 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
     if (hold === "check" || hold === "thank" || move.kind === "thank" || !require("./thankFirst").allowed(move.kind, hold)) move = null;
   }
   // FIX-85: nothing stored, so what Home adds when it is read: Drift, and a guest who came and didn't give (requestMoves.js)
-  if (!move && d.deceased !== true && !quiet && hold !== "check" && hold !== "thank") {
+  // NEWYEAR-1: those are moves on Home's deck, and a move on the deck comes before a card that isn't (records to link),
+  // as insights.js pickMove says: Home named the drift while the profile named only the link.
+  if ((!move || !require("./insights").onDeck(move.kind)) && d.deceased !== true && !quiet && hold !== "check" && hold !== "thank") {
     const late = (await require("./requestMoves").requestMoves(query, orgId, [d.id], asOf, opts).catch(e => { console.error("[next move] today's moves:", e.message); return new Map(); })).get(d.id);
     if (late && require("./thankFirst").allowed(late.kind, hold)) move = late;
   }

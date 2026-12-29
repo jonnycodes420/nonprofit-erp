@@ -1,4 +1,7 @@
 // tests/honor1-import-person.test.js · HONOR-1. AN IMPORT NEVER OVERRIDES A PERSON.
+// battery: parts HONOR1_PART=1to4,5and6,7
+// Three parts since FIX-138 and FIX-152 landed five minutes apart: together they took it from about 2 minutes to over 5, and the
+// 6 minute limit from its old time stopped it partway. With no HONOR1_PART every section runs, as before.
 // Guards donor data and email: what a file says about a person (deceased, do not contact, a soft credit) lands on
 // that person, and a gift ID Steward has ever seen stays known, even after its import is undone. The fleet's own
 // file shapes, with made-up names, through the calls the import screen makes (/sheet-import/understand, /commit,
@@ -599,8 +602,12 @@ async function doNots() {
   await agree(OLD, tokOld, "§6 after the script");
 }
 
+// A section belongs to the first part unless a part names it, so a new section is never left out of the battery.
+const PART = process.env.HONOR1_PART || "", partOf = n => ({ "§5": "5and6", "§6": "5and6", "§7": "7" })[n] || "1to4";
 (async () => {
+  if (!["", "1to4", "5and6", "7"].includes(PART)) ok(`no part is called "${PART}"`, false);
   for (const [name, fn] of [["§1", flags], ["§2", softCredits], ["§3", giftIds], ["§4", softCreditEmails], ["§5", whoDied], ["§6", doNots], ["§7", () => sharedEmails({ ok, q, api, freshOrg, commit, undo, agree, one })]]) {
+    if (PART && partOf(name) !== PART) continue;
     if (process.env.ONLY && !process.env.ONLY.split(",").includes(name)) continue;
     try { await fn(); } catch (e) { ok(`${name} ran to the end`, false, String(e.stack || e).slice(0, 600)); }
   }
