@@ -273,6 +273,10 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
     apiFetch("/fundraising/campaigns").then(r=>setCampaigns(Array.isArray(r)?r:[])).catch(()=>{});
   },[]);
 
+  // FIX-165: after a save the list is read again. A save answers with the page alone, so its row lost its fund's name and
+  // its goal line; keeping the old row's would name the old fund. If the list can't be read, `row` is what is known.
+  const reload=row=>apiFetch("/giving-pages").then(r=>setPages(r||[])).catch(()=>{if(row)setPages(prev=>prev.some(p=>p.id===row.id)?prev.map(p=>p.id===row.id?row:p):[row,...prev]);});
+
   function toggleFundraisers(p){
     const next=fundraisersOpenId===p.id?null:p.id;
     setFundraisersOpenId(next);
@@ -318,11 +322,9 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
       const body={title:form.title,goalAmount:form.goalAmount,story:form.story,imageUrl:form.imageUrl,fundId:form.fundId,slug:form.slug,status:form.status,campaignId:form.campaignId};
       if(editing){
         // FIX-165: only what she changed is sent. The rest is this list's copy, which can be older than the page.
-        const updated=await apiFetch(`/giving-pages/${editing.id}`,{method:"PUT",body:JSON.stringify(goalChanged(formOf(editing),body))});
-        setPages(prev=>prev.map(p=>p.id===editing.id?updated:p));
+        await reload(await apiFetch(`/giving-pages/${editing.id}`,{method:"PUT",body:JSON.stringify(goalChanged(formOf(editing),body))}));
       }else{
-        const created=await apiFetch("/giving-pages",{method:"POST",body:JSON.stringify(body)});
-        setPages(prev=>[created,...prev]);
+        await reload(await apiFetch("/giving-pages",{method:"POST",body:JSON.stringify(body)}));
       }
       closeModal();
     }catch(e){alert(errorMessage(e, "Failed to save giving page"));}
@@ -338,14 +340,13 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
   async function toggleArchive(p){
     const nextStatus=p.status==="active"?"archived":"active";
     try{
-      const updated=await apiFetch(`/giving-pages/${p.id}`,{method:"PUT",body:JSON.stringify({status:nextStatus})});
-      setPages(prev=>prev.map(x=>x.id===p.id?updated:x));
+      await reload(await apiFetch(`/giving-pages/${p.id}`,{method:"PUT",body:JSON.stringify({status:nextStatus})}));
       // VOL-PAGE-1: unpublishing a volunteer page is one click, so it is one
       // click to take back, through the shared Undo toast.
       if(p.page_kind==="volunteer"){
         offerUndo({undoAction:async()=>{
           const back=await apiFetch(`/giving-pages/${p.id}`,{method:"PUT",body:JSON.stringify({status:p.status})});
-          setPages(prev=>prev.map(x=>x.id===p.id?back:x));
+          await reload(back);
           return back;
         },message:nextStatus==="archived"?`Unpublished ${p.title}.`:`Published ${p.title} again.`},nextStatus==="archived"?"Unpublished":"Published");
       }
@@ -391,7 +392,6 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
   // FIX-41: the one Remove. A page with gifts, fundraisers or sign-ups is
   // archived, never deleted; one with none is deleted; Undo either way.
   function deletePage(p){
-    const reload=()=>apiFetch("/giving-pages").then(r=>setPages(r||[])).catch(()=>{});
     return removeOne({kind:p.page_kind==="volunteer"?"volunteer_page":"giving_page",id:p.id,onDone:()=>{if(shareOpenId===p.id)setShareOpenId(null);reload();}});
   }
 
