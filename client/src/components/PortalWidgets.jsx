@@ -4,6 +4,7 @@
 // nothing here ever injects markup — strings render as React text nodes, and
 // the only iframe sources are BUILT here from a stored {provider, videoId}
 // (allowlisted, parsed server-side — never a caller-supplied URL).
+import { Component } from "react";
 import { fmtFull } from "../lib/money";
 import { WIDGETS } from "../../../shared/pageWidgets.js";
 import { resolveAssetUrl } from "../lib/assetUrl";
@@ -40,12 +41,12 @@ export function blockDraws(w, ctx) {
   if (!blockHasContent(w)) return false;
   switch (w.type) {
     case "countdown": return !!w.sentence && w.state !== "ended";
-    case "matchchallenge": return !!(w.match && w.match.sentence) && w.match.state !== "ended";
+    case "matchchallenge": return !!(w.match && w.match.sentence) && (w.match.state === "open" || w.match.state === "met");
     case "recentgifts": return Array.isArray(w.gifts) && w.gifts.length > 0;
     case "campaign": return !!w.campaign;
     case "funds": return Array.isArray(w.funds) && w.funds.length > 0;
     case "impact": return !!(ctx && ctx.me && ctx.me.impact && ctx.me.impact.length) || (Array.isArray(w.updates) && w.updates.length > 0);
-    default: return true;
+    default: return WIDGETS.some(k => k.key === w.type && k.surfaces.some(s => s !== "email"));   // an email's own block, or a kind nobody knows, draws nothing
   }
 }
 
@@ -286,7 +287,7 @@ export function WidgetView({ w, ctx }) {
               </div>
             ))}
           </div>
-          {w.contactEmail && <div style={{ ...muted, marginTop: 12 }}>Questions? <a href={`mailto:${w.contactEmail}`} style={{ color: "var(--pt-button, var(--pt-primary))" }}>{w.contactEmail}</a></div>}
+          {w.contactEmail && <div style={{ ...muted, marginTop: 12 }}>Questions? <a href={`mailto:${w.contactEmail}`} style={{ color: "var(--pt-link, var(--pt-button, var(--pt-primary)))" }}>{w.contactEmail}</a></div>}
         </div>
       );
     case "faq":
@@ -355,13 +356,21 @@ const FULL_WIDTH_WIDGETS = new Set(WIDGETS.filter(w => w.full).map(w => w.key));
 // with chrome INSIDE its grid cell — the editor's selection/reorder controls
 // ride this seam so the desktop preview keeps the REAL .pt-widgets grid
 // instead of falling back to one PageRenderer per widget (BUILD-55 Part 2).
+// FIX-299: a block that can't be drawn (damaged saved data) is left out by itself. It never takes the page, and the giving form, with it.
+class OneBlock extends Component {
+  constructor(p) { super(p); this.state = { bad: false }; }
+  static getDerivedStateFromError() { return { bad: true }; }
+  componentDidUpdate(was) { if (this.state.bad && was.w !== this.props.w) this.setState({ bad: false }); }   // mended in the editor
+  render() { return this.state.bad ? null : <WidgetView w={this.props.w} ctx={this.props.ctx} />; }
+}
+
 export function PageRenderer({ page, ctx, decorate }) {
   if (!page || !Array.isArray(page.widgets) || !page.widgets.length) return null;
   return (
     <div className="pt-widgets">
       {page.widgets.map(w => (
         <div key={w.id} style={FULL_WIDTH_WIDGETS.has(w.type) ? { gridColumn: "1 / -1", minWidth: 0 } : { minWidth: 0 }}>
-          {decorate ? decorate(w, <WidgetView w={w} ctx={ctx} />) : <WidgetView w={w} ctx={ctx} />}
+          {decorate ? decorate(w, <OneBlock w={w} ctx={ctx} />) : <OneBlock w={w} ctx={ctx} />}
         </div>
       ))}
     </div>

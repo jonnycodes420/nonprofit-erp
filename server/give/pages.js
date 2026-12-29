@@ -538,13 +538,14 @@ app.put("/campaigns/:id/match", requireAuth, requireAdmin, checkWriteAccess, wra
   await run(
     `UPDATE campaigns SET match_cents=?, match_sponsor=?, match_started_at=COALESCE(match_started_at, NOW())
       WHERE id=? AND org_id=?`, [cents, sponsor, req.params.id, orgId]);
-  // FIX-299: staff read what donors now read, worked out by the same code; when the campaign is over, that donors read nothing.
+  // FIX-299: staff read what donors now read, worked out by the same code; when the campaign is over or hasn't begun, that donors read nothing.
   const today = orgToday(await orgTz(orgId));                    // ORG_TZ_SEAM_OK
   const [w] = await resolveWidgetsPublic({ id: orgId }, [{ type: "matchchallenge" }], { campaignId: c.id, campaignEndDate: c.ends, today });
   const { displayDayLong } = await import("../../shared/displayDate.js");
   res.json({
     match: { potCents: cents, sponsor, state: w.match.state },
-    sentence: w.match.sentence || `The match is saved. This campaign ended ${displayDayLong(c.ends)}, so donors don't see it.`,
+    sentence: w.match.sentence || "The match is saved. This campaign " + (w.match.state === "early"
+      ? `starts ${displayDayLong(w.match.startDate)}, so donors see the match from that day.` : `ended ${displayDayLong(c.ends)}, so donors don't see it.`),
     definition: w.match.definition,
   });
 }));

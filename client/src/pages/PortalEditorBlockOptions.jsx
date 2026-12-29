@@ -38,6 +38,7 @@ export function blockNote(w) {
   if (["countdown", "matchchallenge", "recentgifts", "funds", "campaign", "impact"].includes(w.type) && String(w.id).startsWith("new_")) return "Saving. What donors see shows here in a moment.";
   const over = e => unseen("This campaign ended " + displayDayLong(e));
   if (w.type === "countdown") return w.state === "ended" ? over(w.endDate) : unseen("This page has no campaign with an end date");
+  if (w.type === "matchchallenge" && w.match && w.match.state === "early") return "This campaign starts " + displayDayLong(w.match.startDate) + ", so donors see this block from that day.";
   if (w.type === "matchchallenge") return w.match && w.match.state === "ended" ? over(w.match.endDate) : unseen("This page has no campaign with a match");
   if (w.type === "recentgifts") return unseen("There are no gifts to show yet");
   if (w.type === "funds") return unseen((w.fundIds || []).length ? "None of these funds has a name donors see" : "No fund is chosen yet");

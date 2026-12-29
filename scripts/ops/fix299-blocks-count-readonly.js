@@ -13,7 +13,8 @@ if (!DB_URL) { console.error("Set DATABASE_URL."); process.exit(1); }
 // What each look draws from the block list already: the leading hero's heading on a giving page; these on the other two kinds.
 const DRAWN = { volunteer: ["hero", "pageheader", "pagefooter", "shiftpicker", "volsignup", "groupsignup"], membership: ["hero", "pageheader", "pagefooter", "memberlevels"], give: ["hero"] };
 const SQL = `SELECT p.org_id, p.id, COALESCE(p.page_kind, 'give') AS kind, COALESCE(p.design->>'look', 'none') AS look, p.published, p.story, p.published_at,
-    c.end_date::text AS ends, c.match_cents, c.match_started_at::date::text AS match_from,
+    c.end_date::text AS ends, c.match_cents, c.match_started_at::date::text AS match_from, c.start_date::text AS starts,
+    (c.start_date IS NOT NULL AND c.start_date::date > (now() AT TIME ZONE COALESCE(o.timezone, 'America/New_York'))::date) AS early,
     (c.end_date IS NOT NULL AND c.end_date::date < (now() AT TIME ZONE COALESCE(o.timezone, 'America/New_York'))::date) AS ended
   FROM giving_pages p JOIN orgs o ON o.id = p.org_id LEFT JOIN campaigns c ON c.id = p.campaign_id AND c.org_id = p.org_id
  WHERE p.status = 'active' AND jsonb_typeof(p.published) = 'array' AND jsonb_array_length(p.published) > 0 ORDER BY p.org_id, p.id`;
@@ -35,7 +36,7 @@ const same = s => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
       pages++; tally[kind] = (tally[kind] || 0) + 1;
       const has = t => left.some(w => w.type === t), notes = [];
       if (has("countdown")) notes.push(!r.ends ? "countdown: no end date, draws nothing" : r.ended ? "countdown: ended, draws nothing" : `countdown: to ${r.ends}`);
-      if (has("matchchallenge")) notes.push(!(Number(r.match_cents) > 0) ? "match: none entered, draws nothing" : r.ended ? "match: campaign ended, draws nothing" : `match: WILL SHOW, entered ${r.match_from || "?"}${r.ends ? "" : ", campaign has no end date"}`);
+      if (has("matchchallenge")) notes.push(!(Number(r.match_cents) > 0) ? "match: none entered, draws nothing" : r.ended ? "match: campaign ended, draws nothing" : r.early ? `match: campaign starts ${r.starts}, WILL SHOW from that day` : `match: WILL SHOW, entered ${r.match_from || "?"}${r.ends ? "" : ", campaign has no end date"}`);
       console.log(`${r.org_id}  page ${r.id}  ${kind}  look ${r.look}  published ${r.published_at ? new Date(r.published_at).toISOString().slice(0, 10) : "?"}\n    ${left.map(w => w.type).join(", ")}${notes.length ? "\n    " + notes.join("\n    ") : ""}`);
     }
     console.log(`\n${pages} live pages hold blocks nobody sees: ${Object.entries(tally).map(([k, n]) => `${n} ${k}`).join(", ") || "none"} (of ${rows.length} live pages with any block).`);

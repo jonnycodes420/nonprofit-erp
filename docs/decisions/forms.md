@@ -421,7 +421,7 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   `PageRenderer`; `blockDraws` (`PortalWidgets.jsx`) is the one answer to "does a donor see anything here", so nothing
   prints an empty card or band, and the editor says why instead (`blockNote`). A paragraph that repeats the story is drawn
   once; the saved words are never changed. A match or a countdown shows only while its campaign runs, by `endsOn`: open,
-  met, or no sentence at all. Nothing said to a donor or to staff works a match out a second way. Volunteer and membership
+  met, or (before its first day and after its last) no sentence at all. Nothing said to a donor or to staff works a match out a second way. Volunteer and membership
   looks still leave their blocks out (part 2).
 - **Every product's page wears the same looks** (`shared/looks.js` is Core). Server-drawn looks read the brand through
   `resolveOrgBrandTheme` and never name another product's table; the editor reaches Programs' page parts only through

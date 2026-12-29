@@ -77,7 +77,7 @@ export const LOOK_CSS = `
 .lk-portrait{min-height:300px;display:flex;flex-direction:column;justify-content:flex-end}
 .lk-grid>.lk-portrait{order:2}
 /* FIX-299: her own blocks. White cards on the look's cream, so a card reads the same on a dark look and a light one. */
-.lk-blocks{background:var(--lk-cream);color:rgba(21,17,13,.86);padding:48px 0 30px;--pt-serif:var(--lk-serif);--pt-primary:var(--lk-tile-em);--pt-accent:var(--lk-acc);--pt-button:var(--lk-act);--pt-button-fg:var(--lk-act-text)}
+.lk-blocks{background:var(--lk-cream);color:rgba(21,17,13,.86);padding:48px 0 30px;--pt-serif:var(--lk-serif);--pt-primary:var(--lk-tile-em);--pt-accent:var(--lk-acc);--pt-link:var(--lk-tile-em);overflow-wrap:anywhere;--pt-button:var(--lk-act);--pt-button-fg:var(--lk-act-text)}
 .lk-blocks .pt-widgets{max-width:760px;margin:0 auto}
 .lk-blocks h2,.lk-blocks h3{color:rgba(21,17,13,1)}
 .lk-tilesec{background:var(--lk-cream);padding:64px 0;color:rgba(21,17,13,.86)}

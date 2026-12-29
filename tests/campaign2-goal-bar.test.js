@@ -260,6 +260,15 @@ async function publicPage(pageSlug) {
     ok("FIX-299: the day after the campaign ends there is no sentence at all", m.state === "ended" && m.sentence === null, m);
     const late = await save({ matchCents: 500000 });
     ok("FIX-299: and staff are told donors don't see it", /^The match is saved\. This campaign ended .+, so donors don't see it\.$/.test(late.body.sentence || ""), late.body);
+    // Before its first day a gift counts toward nothing (CAMPAIGN_GIFT_MATCH), so no gift is doubled and none may be promised.
+    const [from] = await q("SELECT start_date::text AS s FROM campaigns WHERE id=$1", [campaignId]);
+    await endOn(civilPlusDays(30)); await q("UPDATE campaigns SET start_date=$2::date WHERE id=$1", [campaignId, civilPlusDays(3)]); m = await matchNow();
+    ok("FIX-299: before the campaign starts there is no sentence at all", m.state === "early" && m.sentence === null && m.startDate === civilPlusDays(3), m);
+    const early = await save({ matchCents: 500000 });
+    ok("FIX-299: and staff are told the day donors see it from", /^The match is saved\. This campaign starts .+, so donors see the match from that day\.$/.test(early.body.sentence || ""), early.body);
+    await q("UPDATE campaigns SET start_date=$2::date WHERE id=$1", [campaignId, today]); m = await matchNow();
+    ok("FIX-299: on the first day it stands", m.state === "open" && /doubled/.test(m.sentence), m);
+    await q("UPDATE campaigns SET start_date=$2::date WHERE id=$1", [campaignId, from.s]);
     await endOn(had.e);
 
     const off = await api("PUT", `/campaigns/${campaignId}/match`, tok, { matchCents: null });

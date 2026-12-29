@@ -470,6 +470,18 @@ async function reset() {
       await setBlocks(PAGES.campaign, [{ type: "matchchallenge" }, { type: "countdown" }, { type: "funds", fundIds: ["fund_give3_priv"] }]);
       const none = await live.goto(`${APP}/give/${SLUG}/campaign-page`, { waitUntil: "networkidle" }).then(() => live.evaluate(() => ({ band: !!document.querySelector('[data-testid="look-blocks"]'), form: !!document.querySelector("#look-give-form"), words: /No funds selected/.test(document.body.innerText) })));
       ok("§13 with nothing to show there is no band and no empty card", none.form && !none.band && !none.words, none);
+      // A block saved damaged (put straight in the page; today's save refuses each) is left out by itself. The form stays.
+      const [saved] = await q(`SELECT published FROM giving_pages WHERE id=$1`, [PAGES.campaign]);
+      const bad = [{ id: "x1", type: "richtext", blocks: [null, { type: "p", text: "Hidden words" }] }, { id: "x2", type: "richtext", blocks: [{ type: "ul", items: [{ text: "a" }] }] },
+        { id: "x3", type: "faq", items: [{ q: { a: 1 }, a: "b" }] }, { id: "x4", type: "quote", text: { a: 1 } }];
+      const putRaw = w => q(`UPDATE giving_pages SET published=$2::jsonb WHERE id=$1`, [PAGES.campaign, JSON.stringify(w)]);
+      await putRaw([...bad, { id: "x5", type: "faq", items: [{ q: "Still here?", a: "Yes." }] }]);
+      const hurt = await read().catch(e => ({ text: "", whole: String(e.message).slice(0, 80) }));
+      ok("§13 a damaged block is left out by itself: the form and the block after it are there", hurt.under && hurt.text.includes("Still here?"), hurt);
+      await putRaw([{ id: "x6", type: "sparkle" }, { id: "x7", type: "columns" }]);
+      const odd = await read().catch(e => ({ whole: String(e.message).slice(0, 80) }));
+      ok("§13 a kind of block this page doesn't know draws no empty band", odd.look && odd.text === "" && await live.evaluate(() => !document.querySelector('[data-testid="look-blocks"]')), odd);
+      await putRaw(saved.published);
       // The editor lists the blocks where they are drawn, says why donors don't see one, and offers more on a look.
       await page.goto(`${APP}/portal-editor?page=${PAGES.campaign}`, { waitUntil: "domcontentloaded", timeout: 60000 });
       await page.waitForSelector(PREV_DESK + ' [data-testid="editor-block"]', { timeout: 20000 }).catch(() => {});
