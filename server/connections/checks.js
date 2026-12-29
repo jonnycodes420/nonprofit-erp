@@ -302,6 +302,11 @@ function mailboxBadge(p, { demo = false, archived = false, row = null, now = nul
   }
   const at = (p.health && p.health.lastMailReadAt) || p.lastSyncedAt;
   // FIX-195: asleep with its organization, and nothing else about it matters until that is brought back.
+  // Restored a moment ago: the read that would answer "not checked since" is the one going on.
+  if (!archived && !reasons.length && p.health && p.health.waking) {
+    const words = "catching up";
+    return { state: "connected", label: LABEL.connected, reason: words, definition: DEFINITION.connected, words: `${LABEL.connected} · ${words}`, live: true };
+  }
   return badgeOf(card, { reasons: archived ? ["organization archived"] : [...new Set(reasons)], checks: at ? [{ at, ok: !p.lastError, reasons: [] }] : [], now,
     example: !!p.connected && (demo || !!p.example) });   // HONEST-4 item 3: the demo's mailbox is an example
 }

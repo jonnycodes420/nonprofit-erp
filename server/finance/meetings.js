@@ -660,12 +660,16 @@ app.get("/calendar/push-dates", requireAuth, wrap(async (req, res) => {
 app.put("/calendar/push-dates", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   if (await DOORS.refuseAsleep({ query }, req, res, "calendar")) return;
   const [conn] = await query(
-    `SELECT id, provider FROM mailbox_connections WHERE user_id=? AND org_id=? AND status='active' AND calendar_granted=true
+    `SELECT id, provider, push_dates FROM mailbox_connections WHERE user_id=? AND org_id=? AND status='active' AND calendar_granted=true
         AND credentials_sealed IS NOT NULL ORDER BY provider LIMIT 1`, [req.user.userId, req.user.orgId]);
   if (!conn) return res.status(409).json({ error: "no_calendar", sentence: "Connect your calendar first. Settings, Connections, Email and calendar." });
   const enabled = req.body?.enabled === true;
   await run(`UPDATE mailbox_connections SET push_dates=? WHERE id=?`, [enabled, conn.id]);
   const r = await pushStewardDates(req.user.userId, req.user.orgId, conn.provider).catch(() => ({ pushed: 0 }));
+  // FIX-195: archived while they were going on, so it stopped partway. She is told no, so the switch goes back too, and the
+  // first five-minute job after Restore puts right whatever had already changed.
+  if (await DOORS.asleep({ query }, req.user.orgId)) await run(`UPDATE mailbox_connections SET push_dates=? WHERE id=?`, [conn.push_dates === true, conn.id]);
+  if (await DOORS.refuseAsleep({ query }, req, res, "calendar")) return;
   const where = conn.provider === "microsoft" ? "Outlook" : "Google";
   res.json({ ok: true, enabled, pushed: r.pushed, sentence: enabled
     ? `Your grant deadlines, next steps and journey steps for the next 60 days are on your ${where} calendar.`

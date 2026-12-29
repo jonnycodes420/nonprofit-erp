@@ -575,6 +575,13 @@ Q.handle("mailboxSyncHealth", () => refreshMailboxSyncHealth({ log: true }));
 // request: a 25,000-donor mailbox is a minute of searching, and the connect
 // page answers at once. The read writes its progress as it goes; the card
 // stops showing it when this job is done, however it ended.
+// FIX-195: its organization was just restored, so it is read now. Only the reads, which never run twice at once
+// (syncMailbox and syncCalendar each hold their own lock); instant updates and Steward's dates are the next five-minute job's.
+Q.handle("mailboxWake", async ({ connectionId, userId, orgId, provider }) => {
+  if (!(await MA.mayRead({ query }, connectionId))) return;
+  await syncMailbox(userId, orgId, provider).catch(e => console.error("[mailbox-wake]", e.message));
+  if (await MA.stillOpen({ query }, connectionId)) await syncCalendar(userId, orgId, provider).catch(e => console.error("[mailbox-wake]", e.message));
+});
 Q.handle("mailboxFirstRead", async ({ connectionId }) => {
   const [conn] = await query(`SELECT * FROM mailbox_connections WHERE id=? AND status='active'`, [connectionId]);
   if (!conn || !(await MA.mayRead({ query }, connectionId))) return;

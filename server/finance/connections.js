@@ -244,6 +244,9 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
       sentence: `${O.PROVIDERS[key].label} refused to finish the connection: ${e.message}. Nothing was connected.` });
   }
 
+  // FIX-195: archived during that exchange. What came back is dropped, and nothing is stored.
+  if (O.PROVIDERS[key].kind === "mailbox" && await DOORS.refuseAsleep({ query }, req, res, "connect")) return;
+
   const sealed = await sealTokens(req.user.orgId, tokens);
   const expiresAt = tokens.expiresInSeconds
     ? new Date(Date.now() + tokens.expiresInSeconds * 1000).toISOString() : null;
@@ -277,6 +280,7 @@ app.post("/oauth/:provider/complete", requireAuth, requireAdminUnlessMailbox, ch
     // can untick the calendar on Google's screen and still connect mail.
     const CL = await import("../../shared/calendarLog.js");
     const calendarOk = CL.calendarGranted(key, tokens.scope);
+    if (await DOORS.refuseAsleep({ query }, req, res, "connect")) return;   // FIX-195: or while the address was asked for
     await run(
       `INSERT INTO mailbox_connections
          (id,org_id,user_id,provider,address,status,credentials_sealed,token_expires_at,calendar_granted,created_by,created_by_name)
@@ -666,13 +670,16 @@ async function mailboxHealth(conn) {
     [conn.org_id, conn.user_id, conn.provider]);
   const refused = conn.status === "error";
   // The newest failure counts only if nothing has succeeded since.
-  const failNewer = lastFail.finished_at && (!mailOk || new Date(lastFail.finished_at) > new Date(mailOk));
+  // FIX-195: its organization was just restored and its first read isn't done, so an old read isn't late and an old failure
+  // is from before. One the provider refused still needs connecting again.
+  const waking = !refused && !conn.paused && await DOORS.waking(conn.id).catch(() => false);
+  const failNewer = !waking && lastFail.finished_at && (!mailOk || new Date(lastFail.finished_at) > new Date(mailOk));
   const apisOff = apiRefusals(conn);
   const lastError = refused ? (conn.last_error || `${label} refused Steward's permission. Reconnect to keep it working.`)
     : apisOff.length ? apisOff.map(a => a.sentence).join(" ")
     : failNewer ? lastFail.error : (conn.calendar_granted && conn.calendar_error) || null;
   const since = new Date(conn.created_at || Date.now()).getTime();
-  const stale = !conn.paused && (refused || (mailOk ? Date.now() - new Date(mailOk).getTime() > STALE_MS : Date.now() - since > STALE_MS));
+  const stale = !conn.paused && !waking && (refused || (mailOk ? Date.now() - new Date(mailOk).getTime() > STALE_MS : Date.now() - since > STALE_MS));
   // PUSH-1 · INSTANT UPDATES, per connection: on (with when the last notice
   // came), or paused and why, with the cadence the tick is using. Absent when
   // the server has no instant updates set up, because then nothing changed.
@@ -700,7 +707,7 @@ async function mailboxHealth(conn) {
     meetingsFound: meetings.n || 0, eventsPushed: pushed.n || 0,
     lastError, lastErrorAt: refused ? conn.last_error_at : apisOff.length ? conn.api_checked_at : failNewer ? lastFail.finished_at : null,
     apis: apisOff.map(a => ({ api: a.api, label: a.label, reason: a.reason, sentence: a.sentence })),
-    stale, banner, instant, reading,
+    stale, banner, instant, reading, waking,
     definition: "From Steward's own record of every read. Messages logged counts emails with people on file that this connection added to their records; meetings found counts calendar events with someone on file. Instant updates means Google or Microsoft tells Steward the moment something changes; Steward still reads on its own every 30 minutes, or every 5 when they are paused.",
   };
 }
@@ -729,7 +736,7 @@ app.get("/mailbox", requireAuth, wrap(async (req, res) => {
   const health = {};
   for (const r of mine) if (!demo) health[r.provider] = await mailboxHealth(r);
   // FIX-195: asleep, so an old read isn't late, and an old error or a stopped notice has nothing to be done about it.
-  if (archived) for (const h of Object.values(health)) Object.assign(h, { stale: false, banner: null, lastError: null, lastErrorAt: null, apis: [], instant: null, reading: null });
+  if (archived) for (const h of Object.values(health)) Object.assign(h, { stale: false, banner: null, lastError: null, lastErrorAt: null, apis: [], instant: null, reading: null, waking: false });
   const providers = O.PROVIDER_KEYS.filter(k => O.PROVIDERS[k].kind === "mailbox").map(k => {
     const p = O.PROVIDERS[k];
     const row0 = byProvider[k] || null;

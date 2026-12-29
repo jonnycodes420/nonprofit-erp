@@ -11,7 +11,8 @@
 //                                                          the organization isn't archived. It closes for the first, never the second
 //   asleep({ query }, orgId)                               is this organization archived?
 //   refuseAsleep({ query }, req, res, what)                a person's press there: if it is archived, answers with ARCHIVED[what] and says true
-//   forgetNotices({ query }, orgId)                        brought back: every mailbox there starts its instant updates again
+//   wake({ query }, orgId)                                 brought back: every mailbox there is read now
+//   waking(id)                                             is that read still to come, or going on?
 //   stillOpen({ query }, id)                               asked in the middle of a read, before anything is filed
 //   watch({ query }, id)                                   the same question for work that takes a while: it throws once the answer is no
 //   leftWhile({ query }, id, e)                            did this work stop because its owner left or it was archived, not because something failed?
@@ -52,6 +53,6 @@ const nameOf = async (query, userId) => ((await query("SELECT name FROM users WH
 module.exports = {
   register, ON_TEAM, AWAKE, nameOf,
   closeRemoved: ask("closeRemoved"), closeOwn: ask("closeOwn"), closeLeft: ask("closeLeft"),
-  mayRead: ask("mayRead"), asleep, refuseAsleep, ARCHIVED, forgetNotices: ask("forgetNotices"),
+  mayRead: ask("mayRead"), asleep, refuseAsleep, ARCHIVED, wake: ask("wake"), waking: ask("waking"),
   stillOpen: ask("stillOpen"), watch: ask("watch"), leftWhile: ask("leftWhile"), keepToken: ask("keepToken"), markRefused: ask("markRefused"),
 };

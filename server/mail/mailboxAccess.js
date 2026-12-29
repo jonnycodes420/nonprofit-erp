@@ -66,9 +66,16 @@ const stillOpen = async ({ query }, id) =>
 // Asked at every door before a read starts. An owner who has left is closed here; an archived organization is left as it is.
 const mayRead = async (deps, id) => !(await closeLeft(deps, { connectionId: id })).length && stillOpen(deps, id);
 
-// Brought back. A notice that came while it slept was dropped, so the ones still on file can't be trusted to have told
-// Steward everything. Without them the next five-minute job starts new ones, and that is what makes it read at once.
-const forgetNotices = ({ query }, orgId) => query("DELETE FROM mailbox_push WHERE org_id=? RETURNING id", [orgId]);
+// Brought back. What came while it slept wasn't read and its notices were dropped, so each mailbox is read now, as a job
+// under a key of its own (routes/jobs.js mailboxWake). That key also lets the card tell "catching up" from a mailbox that
+// stopped being read: the everyday read's key is busy every five minutes, and would hide that.
+const WAKE = id => "mailboxWake:" + id;
+async function wake({ query }, orgId) {
+  const mine = await query("SELECT id, user_id, provider FROM mailbox_connections WHERE org_id=? AND status='active' AND paused IS NOT TRUE AND credentials_sealed IS NOT NULL", [orgId]);
+  for (const m of mine) await require("../jobs/jobQueue").enqueue({ name: "mailboxWake", orgId, key: WAKE(m.id), priority: 2,
+    payload: { connectionId: m.id, userId: m.user_id, orgId, provider: m.provider } });
+}
+const waking = id => require("../jobs/jobQueue").keyBusy(WAKE(id));
 
 // The same question for work that takes a while: call it before each request to the provider, and with `true` before
 // each thing written, here or on their calendar. It asks the database at most once a second unless told `true`, and
@@ -92,6 +99,6 @@ const keepToken = async ({ query }, id, sealed, expiresAt) =>
 const markRefused = ({ query }, id, sentence) =>
   query(`UPDATE mailbox_connections SET status='error', last_error=?, last_error_at=NOW() WHERE id=? AND status <> 'disconnected' RETURNING id`, [sentence, id]);
 
-const access = { mayRead, forgetNotices, closeOwn, closeLeft, closeRemoved, stillOpen, watch, leftWhile, keepToken, markRefused };
+const access = { mayRead, wake, waking, closeOwn, closeLeft, closeRemoved, stillOpen, watch, leftWhile, keepToken, markRefused };
 DOORS.register(access);
 module.exports = access;
