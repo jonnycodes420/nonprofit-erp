@@ -566,6 +566,7 @@
       "client/src/lib/feeBox.js",
       "client/src/lib/onlyChanged.js",
       "client/src/lib/pagePublish.js",
+      "client/src/lib/pageVars.js",
       "client/src/lib/planNames.js",
       "client/src/lib/portalCrop.js",
       "client/src/lib/portalHint.js",
