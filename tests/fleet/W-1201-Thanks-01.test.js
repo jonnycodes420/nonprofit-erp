@@ -156,5 +156,6 @@ run(async () => {
     await q(`INSERT INTO events (id,org_id,name,event_type,date) VALUES ($1,$2,'Harvest Supper','gala',$3)`, [EV, ORG, dayOffset(-12)]);
     await q(`UPDATE gifts SET event_id=$1 WHERE org_id=$2 AND donor_id=$3`, [EV, ORG, b]);
     await require("../lib/fix238Checks").letterBox({ page, APP, tok, EV });
+    await require("../lib/fix236Names").unprintedUnticked({ page, APP, tok, ORG });   // FIX-236
   } finally { await browser.close(); }
 });

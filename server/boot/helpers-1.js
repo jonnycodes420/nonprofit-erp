@@ -699,6 +699,7 @@ async function recordGift(o) {
   // this gift landed. Then the event is ready and is relayed onto the queue.
   // MONEY-2 item 2: the gift's audit row when no filed request will write one (a webhook, a worker), and its posting.
   await require("../money/giftAudit").afterGift(query, { orgId, giftId, donorId: o.donorId, amount, date, door: o.door || o.source || null, actorId, actorName, posted, reference: o.stripePaymentId || o.externalId || null });
+  if (o.fundLines) await require("../donors/giftFundLines").writeLines(run, orgId, giftId, o.fundLines, { id: actorId, name: actorName });   // FIX-236: before the event, or the thank-you is written as if all of it went to the largest part
   // FIX-45/57: a caller a person is waiting on (To confirm) passes
   // `deferTriggers`, and the relay waits for its start(), after the answer.
   await OUTBOX.markReady(ev.id, {

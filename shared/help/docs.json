@@ -256,7 +256,7 @@
      "Open Finance, then Funds.",
      "Click \"+ Add fund\".",
      "Type the \"Fund name\" and a \"Description\".",
-     "Under \"Name donors see in a thank-you\", type the words a donor should read, or leave it blank to use the fund name.",
+     "Under \"Name donors see\", type the words a donor should read. Donors only ever read this name. Leave it blank and their letters and pages won't name the fund.",
      "Tick \"Restricted fund (donor or grant restricted)\" if the money may only be spent for one purpose.",
      "Click \"Save\"."
     ]
@@ -271,7 +271,7 @@
    {
     "h": "An example",
     "p": [
-     "Margaret Chen gives $5,000 for the summer reading program. You add a fund named \"Summer Reading\", tick \"Restricted fund (donor or grant restricted)\", and under \"Name donors see in a thank-you\" type \"our summer reading program\". You pick that fund when you record her gift. Her thank-you names the program, and the Summer Reading card shows $5,000 in, marked Restricted."
+     "Margaret Chen gives $5,000 for the summer reading program. You add a fund named \"Summer Reading\", tick \"Restricted fund (donor or grant restricted)\", and under \"Name donors see\" type \"our summer reading program\". You pick that fund when you record her gift. Her thank-you names the program, and the Summer Reading card shows $5,000 in, marked Restricted."
     ]
    },
    {
