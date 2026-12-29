@@ -18,11 +18,14 @@ server that stopped in between left a gift Finance never heard of, and a ledger 
    between lost the line for good, because Stripe's second message finds the gift and stops. It now also keeps to the
    organization's posting setting: one that turned posting off gets no line. It used to get one.
 
-**Proven able to fail** (`tests/fix97-gift-finishes.test.js`, 34 checks). On main's code 22 were red: nine lines missing
+**Proven able to fail** (`tests/fix97-gift-finishes.test.js`, 35 checks). On main's code 22 were red: nine lines missing
 after a stop (section 1), the line refused once, the owed note and the open transaction (2), the owed notes (3), the lines
 after a lost connection (4), and both checks of a dispute won back (5). With parts of the new code taken out: never saving again
 without the line, 9 red. Saving again after any error, 1 red (4). No savepoint, 1 red (2). The owed line not written, 5 red.
 The posting setting ignored, 1 red (3).
+The owed line written without looking for the gift, 1 red (3): deleted in that moment, it left a line with no gift.
 
-**Left as it was.** A dispute won back whose server stops right after the gift returns doesn't finish the receipt and the
-totals. Recording a pledge payment again after a stop still answers that it's an extra gift: that is PR C.
+**Left as it was.** An edit is still two writes: after a stop between them, saving again repairs the amount and not the fund.
+A gift logged with a conversation is saved before its conversation. A dispute won back whose server stops right after the
+gift returns doesn't finish the receipt and the totals. Recording a pledge payment again after a stop still answers that it's
+an extra gift: that is PR C.

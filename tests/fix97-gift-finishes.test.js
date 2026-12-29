@@ -155,6 +155,20 @@ async function refuse(donorId, times, table = "fin_transactions") {
   ok("§3 no chart yet: the chart is made, the gift is on the books and nothing is owed",
     is(await kept(newD), 1, 1, 1) && !!stamped.default_fund_id && (await event(newD)).ledgerOwed === false, { r, k: await kept(newD), stamped, e: await event(newD) });
 
+  // The chart is still being made (its lock is held here) when somebody deletes the gift: a gift that is gone is owed nothing.
+  const goneD = await donor("Gone Gus", NEW), held = new (require("pg").Client)({ connectionString: DB_URL, ssl: false });
+  await q("DELETE FROM fin_transactions WHERE org_id=$1", [NEW]); await q("DELETE FROM accounts WHERE org_id=$1", [NEW]);
+  await held.connect(); await held.query("SELECT pg_advisory_lock(hashtext($1))", [`orgledger:${NEW}`]);
+  const [gus] = await q("SELECT email FROM donors WHERE id=$1", [goneD]);
+  const saving = stripe(BASE, "payment_intent.succeeded", { id: `pi_f97g_${RUN}`, object: "payment_intent", receipt_email: gus.email, amount_received: 4200, metadata: {} }, `acct_${NEW}`);
+  const [gone] = await waitFor(async () => { const g = await q("SELECT id FROM gifts WHERE donor_id=$1", [goneD]); return g.length ? g : null; }, { timeout: 20000, interval: 20 }) || [{}];
+  const deleted = await api("DELETE", `/gifts/${gone.id}`, newTok);
+  await held.end(); await saving;
+  await waitFor(async () => (await q("SELECT 1 FROM accounts WHERE org_id=$1 AND code='4010'", [NEW])).length > 0, { timeout: 20000, interval: 20 });
+  await waitFor(async () => (await event(goneD)).ledgerOwed !== undefined && (await q("SELECT 1 FROM events_outbox WHERE org_id=$1 AND NOT ready", [NEW])).length === 0, { timeout: 20000, interval: 20 });
+  const leftover = await q("SELECT id FROM fin_transactions WHERE gift_id=$1", [gone.id]);
+  ok("§3 deleted while its line is still owed: no line is left behind", !!gone.id && deleted.status === 200 && (await kept(goneD)).gifts === 0 && leftover.length === 0, { gone, st: deleted.status, k: await kept(goneD), leftover });
+
   // §4 ─ the connection goes after Postgres saved the gift and before Steward heard. A wire between the two is cut there.
   const lost = await donor("Lost Lou"), wires = new Set();
   const target = new URL(DB_URL), pg = [Number(target.port) || 5432, target.hostname];

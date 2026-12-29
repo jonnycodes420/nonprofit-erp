@@ -9,6 +9,7 @@
 const POSTS_SQL = org => `NOT EXISTS (SELECT 1 FROM orgs o WHERE o.id = ${org} AND o.ledger_posting_enabled = FALSE)`;   // it may turn posting off
 const GIFT_ACCOUNT_SQL = org => `(SELECT id FROM accounts WHERE org_id = ${org} AND code = '4010' LIMIT 1)`;   // Individual Contributions, as ensureOrgLedger reads it
 const PERSON_NAME_SQL = id => `(SELECT name FROM donors WHERE id = ${id})`;
+const GIFT_HELD_SQL = (id, org) => `SELECT id FROM gifts WHERE id = ${id} AND org_id = ${org} FOR KEY SHARE`;   // nothing when it is gone; else not deleted before we finish
 
 // Did Postgres answer "no"? Then nothing of that statement is in, and it may be sent again. After a lost connection or a
 // timeout the gift may already be in: sent again, a gift with a key would look like a duplicate and one without would be two.
@@ -29,8 +30,8 @@ async function saveGift(q, ways, save) {
   for (let i = 0; ; i++) {
     if (i === ways.length - 1) return save(ways[i]);
     try { return await apart(q, () => save(ways[i])); }
-    catch (e) { if (!refused(e)) throw e; console.error("[gift] refused, so tried again without its line in the books or on the timeline:", e.message); }
+    catch (e) { if (!refused(e)) throw e; console.error("[gift] refused, so tried again with less, in case its line in the books or on the timeline was the reason:", e.message); }
   }
 }
 
-module.exports = { POSTS_SQL, GIFT_ACCOUNT_SQL, PERSON_NAME_SQL, refused, apart, saveGift };
+module.exports = { POSTS_SQL, GIFT_ACCOUNT_SQL, PERSON_NAME_SQL, GIFT_HELD_SQL, refused, apart, saveGift };

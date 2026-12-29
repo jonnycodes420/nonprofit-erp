@@ -83,15 +83,17 @@ function statement(r, { from, n, hold = false }) {
   return { sql, params, booked: "EXISTS (SELECT 1 FROM booked)", owed: `(${posts} AND NOT EXISTS (SELECT 1 FROM booked))` };
 }
 
-// The line a saved gift still owes, written straight after it: the chart is made if there is none. Never throws, the gift is
-// saved: a line that still can't be written waits under Waiting to post. True when it is on the books.
+// The line a saved gift still owes, written straight after it: the chart is made if there is none. The gift is read and held in
+// the same statement, so one deleted in between gets no line. Never throws, the gift is saved: a line that still can't be
+// written waits under Waiting to post. True when it is on the books.
 async function postOwed(q, r, ensureOrgLedger) {
   try {
     return await SAVE.apart(q, async () => {
-      const ledger = await ensureOrgLedger(r.orgId, { heal: true });
-      const [d] = await q(`SELECT ${SAVE.PERSON_NAME_SQL("?")} AS name`, [r.donorId]);
-      await postGiftRow(q, { ...r, fundId: r.fundId || ledger.genFundId, accountId: ledger.contribAcctId, donorName: (d && d.name) || "" });
-      return true;
+      await ensureOrgLedger(r.orgId, { heal: true });
+      const L = statement(r, { from: "g", n: 2 });
+      const [done] = await q(`WITH g AS (${SAVE.GIFT_HELD_SQL("$1", "$2")})${L.sql}
+        SELECT ${L.booked} OR EXISTS (SELECT 1 FROM fin_transactions WHERE gift_id = $1) AS booked`, [r.giftId, r.orgId, ...L.params]);
+      return !!(done && done.booked);
     });
   } catch (e) { console.error("[gift] ledger stamp:", e.message); return false; }
 }
