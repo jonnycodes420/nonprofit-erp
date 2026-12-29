@@ -3,7 +3,7 @@
 // FIX-208: nothing in Steward gives it to Mailchimp. Unless somebody typed it in there by hand no message ever comes, and the
 // nightly read (server/finance/emailMarketing.js) is the only way in.
 //
-// SPLIT-7: moved from routes/webhooks.js.
+// SPLIT-7: moved VERBATIM from routes/webhooks.js (the tests that read the source look for this line). Changed since by FIX-208.
 //
 // routes/webhooks.js mounts it: its router sits inside routes/webhooks.js's r0, at the place
 // its routes held in the one file, under the same middleware.
