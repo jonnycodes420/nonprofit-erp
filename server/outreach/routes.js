@@ -15,6 +15,7 @@ const emailCompose = require("../mail/emailCompose");
 const VER = require("./campaignVersion");   // FIX-164: which version of the email a save started from
 const YES = require("./campaignYes");   // FIX-135: whose yes sends a campaign
 const PEOPLE = require("./campaignPeople");   // FIX-181: and who that yes covers
+const UNFILLED = require("../../shared/numbers/unfilled");   // FIX-277: what counts as a field nobody filled
 
 const routers = {
   r0: express.Router(),
@@ -302,6 +303,7 @@ app.post("/campaigns/:id/take-template", requireAuth, checkWriteAccess, wrap(asy
   const t = await emailCompose.templateFor(orgId, c.template_id);
   if (!t) return res.status(404).json({ error: "template_not_found" });
   const blocks = emailCompose.toArray(t.blocks);
+  if (c.status === "scheduled" && await refusedUnfilled(res, { ...c, email_blocks: blocks, subject: t.subject, preheader: t.preheader }, orgId, { typedOnly: true })) return;
   const admin = await YES.isAdminHere(req);
   // FIX-135: read and written under one lock, so the yes is asked about the campaign as it stands.
   const took = await withTransaction(async client => {
@@ -679,7 +681,8 @@ app.get("/campaigns/:id", requireAuth, wrap(async (req, res) => {
     [rows[0].id]
   );
   const CD = require("../mail/campaignDelivery"), [delivered] = await CD.withDelivery(req.user.orgId, [rows[0]]);
-  res.json({ ...delivered, version: await VER.versionOf(rows[0]), recipients: CD.withWhy(rows[0], recipients) });
+  const missedTime = await emailCompose.missedTime(rows[0]).catch(e => { console.error("[campaigns] missed time:", e.message); return null; });   // FIX-277
+  res.json({ ...delivered, version: await VER.versionOf(rows[0]), ...(missedTime ? { missedTime } : {}), recipients: CD.withWhy(rows[0], recipients) });
 }));
 
 // FIX-154 item 4: who the saved email goes to and how many emails that is, for the box before Send (whoGetsIt.js).
@@ -690,6 +693,15 @@ app.get("/campaigns/:id/who", requireAuth, wrap(async (req, res) => {
   if (aud.orgGate.reason === "org_gate_unreadable") return res.status(503).json({ error: "who_unreadable", message: "Steward couldn't read who gets this." });   // not "nobody"
   res.json(await require("./whoGetsIt").whoGetsIt(campaign, req.user.orgId, aud, said));
 }));
+
+// FIX-277: words with a field nobody filled can't be given a time. Any draft can still be saved.
+// `typedOnly`: a starter's own blanks ("[The event]") still come with its words, as before; Send and the scheduler hold those.
+async function refusedUnfilled(res, words, orgId, { typedOnly = false } = {}) {
+  const pre = await emailCompose.campaignPreflight(words, orgId);
+  if (!(typedOnly ? pre.unfilled.filter(raw => UNFILLED.unfilledIn(raw).length) : pre.unfilled).length) return false;
+  res.status(400).json({ error: "email_not_ready", message: pre.message, sentence: pre.message, problems: pre.problems });
+  return true;
+}
 
 app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { name, type, subject, body, segment } = req.body;
@@ -711,6 +723,7 @@ app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
 
   // FIX-135: only an admin's save schedules. Anyone else's new campaign is a draft that keeps its time.
   const admin = await YES.isAdminHere(req), { status } = YES.statusFor({ act: "create", admin, wants: req.body.status, at });
+  if (status === "scheduled" && await refusedUnfilled(res, { name, subject, body, email_blocks: blocks, preheader: req.body.preheader }, req.user.orgId)) return;
   const id = newId("cmp");
   await withTransaction(async client => {
     if (admin) await PEOPLE.turn(inside(client), req.user.orgId);
@@ -752,6 +765,9 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
     code = await require("../mail/emailTogether").codeGuard(req, emailCompose.toArray(existing[0].email_blocks), v.blocks);   // BUILDER-3 item 5
     newBlocks = v.blocks;
   }
+
+  if (at && status === "scheduled" && await refusedUnfilled(res, { name, subject, body, email_blocks: req.body.emailBlocks === null ? null : newBlocks || existing[0].email_blocks,
+    preheader: typeof req.body.preheader === "string" ? req.body.preheader : existing[0].preheader }, req.user.orgId)) return;
 
   // FIX-135 — A YES COVERS THE WORDS, WHO IT GOES TO, AND WHEN. A campaign that is waiting stays
   // waiting until an admin schedules it or makes it a draft; one that was approved or scheduled waits again when

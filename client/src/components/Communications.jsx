@@ -670,7 +670,7 @@ function SequencesPanel({ data }) {
                       </div>
                       {/* FLOWS-8 (W-1112-Fundraising-21): a step with no words is not a finished step */}
                       {seq.not_ready && <div data-testid="seq-not-ready" style={{ fontSize: 12.5, color: T.ink, marginTop: 6, lineHeight: 1.5 }}>
-                        <strong>Not ready: no message yet.</strong> {seq.not_ready}</div>}
+                        <strong>{seq.not_ready_why === "unfilled_field" ? "Needs a fix." : "Not ready: no message yet."}</strong> {seq.not_ready}</div>}
                     </div>
                     <div style={{ display: "flex", gap: 6, flexShrink: 0, flexWrap: "wrap" }}>
                       <button onClick={() => viewEnrollments(seq.id)} style={{ ...S.btn("ghost"), fontSize: 11, padding: "5px 10px" }}>
