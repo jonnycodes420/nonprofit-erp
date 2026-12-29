@@ -32,7 +32,7 @@ const NOT_FOR_COORDINATOR = new Set(["PUT /me/phone-alerts", "POST /me/phone-ale
 
 // "METHOD /path/:id" lines as one question: does this method and path match a line, whole?
 function matcher(lines) {
-  const rules = lines.map(l => { const [m, p] = l.split(" "); return [m, new RegExp("^" + p.replace(/[.]/g, "\\.").replace(/:[a-z]+/gi, "[^/]+") + "$")]; });
+  const rules = lines.map(l => { const [m, p] = l.split(" "); return [m, new RegExp("^" + p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/:[a-z]+/gi, "[^/]+") + "$")]; });
   return (method, path) => {
     const m = String(method || "GET").toUpperCase(), p = String(path || "").split("?")[0].replace(/\/+$/, "");
     return rules.some(([rm, re]) => rm === (m === "HEAD" ? "GET" : m) && re.test(p));
