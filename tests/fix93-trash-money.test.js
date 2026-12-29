@@ -31,6 +31,7 @@ const json = (port, answer) => new Promise(done => {
   srv.on("error", () => done(null)); srv.listen(port, () => done(srv));
 });
 const STRIPE_WRITES = [];   // FIX-161: what was asked of Stripe that isn't a read
+const ENDED = new Set();
 const stripeSays = req => {
   if (req.method !== "GET") STRIPE_WRITES.push(`${req.method} ${req.url}`);
   const cu = req.url.match(/^\/v1\/customers\/([^/?]+)/);
@@ -38,8 +39,9 @@ const stripeSays = req => {
   const inv = req.url.match(/^\/v1\/invoices\/in_([^/?]+)/);
   if (inv) return { id: "in_" + inv[1], object: "invoice", subscription: inv[1] };
   const su = req.url.match(/^\/v1\/subscriptions\/([^/?]+)/);
-  if (su) return { id: su[1], object: "subscription", status: "active", metadata: {}, items: { data: [] } };
-  return { id: "obj_mock", object: "thing" };
+  if (su && req.method === "DELETE") ENDED.add(su[1]);   // a cancel is saved once Stripe says it ended (FIX-199)
+  if (su) return { id: su[1], object: "subscription", status: ENDED.has(su[1]) ? "canceled" : "active", metadata: {}, items: { data: [] } };
+  return { id: "obj_mock", object: "thing", data: [] };
 };
 async function fire(evt) {
   const payload = JSON.stringify({ account: ACCT, ...evt });
