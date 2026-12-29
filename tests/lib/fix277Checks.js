@@ -6,7 +6,7 @@
 // "<<First Name>>" taken out as if they were HTML, and the check left out of the save that schedules.
 "use strict";
 const U = () => require("../../shared/numbers/unfilled");
-const PAST = "2020-01-02T14:00:00.000Z", LATER = () => new Date(Date.now() + 9 * 864e5).toISOString();
+const PAST = "2020-01-02T14:00:00.000Z", LATER = () => new Date(require("../clock").testNow() + 9 * 864e5).toISOString();
 
 // ── what counts, with no server ──
 async function pure({ ok }) {
