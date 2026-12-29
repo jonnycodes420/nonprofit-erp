@@ -21,6 +21,8 @@ const pct = (up, measured) => `${Math.floor((up / measured) * 1000) / 10}%`;
 const plural = (n, one, many) => `${n0(n)} ${n === 1 ? one : many}`;
 const DIP_DAYS = 14;        // the card names the last two weeks of dips; the bars still show 90 days
 const MAX_SENTENCES = 4;
+// FIX-176 item 3: the guard is blind for an account it can't read, so it can't say "working".
+const UNREAD = "The check couldn't read every Stripe account, so it can't say every charge has its gift.";
 
 // A stored detail, cut to its first sentence (the reason; what follows is the "last real gift read" line).
 function reasonOf(detail) {
@@ -124,7 +126,8 @@ function stripeGuardLine(r, { intervalMin = 60, now = Date.now() } = {}) {
     return { state: "degraded",
       detail: `${plural(missing, "charge", "charges")} ${cw.length ? `of ${require("../money/cents").formatCents(totalCents)} ` : ""}reached Stripe with no gift in Steward${since}; ${missing === 1 ? "it is" : "they are"} being looked at.${removedWords}` };
   }
+  if (Number(r.accountsErrored || 0) > 0) return { state: "degraded", detail: UNREAD + removedWords };
   return { state: "up", detail: removed ? `Every charge has its gift.${removedWords}` : null };
 }
 
-module.exports = { dipsOf, reasonOf, stripeGuardLine, dayKind, barWords, DIP_DAYS };
+module.exports = { dipsOf, reasonOf, stripeGuardLine, dayKind, barWords, DIP_DAYS, UNREAD };
