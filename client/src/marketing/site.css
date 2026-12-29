@@ -472,7 +472,7 @@
    The reference's new rules, each one prefixed .mk the way the rest of this
    file is. In reference order: the leadership frames, the promo-card leaf
    fix, article covers, the Start page, the pricing page, photo rows, the
-   About bands and the Agent crew.
+   and the About bands.
 
    THE LEAF (section 8). `.promo .art .leaf` and `.gb-art .leaf` are painted
    after the title in DOM order and used to cover it. The two rules below put
@@ -551,40 +551,6 @@
 .mk .about-facts>div{background:var(--brass-tint);border-radius:20px;padding:28px}
 .mk .about-facts span{display:block;font-size:14px;color:var(--brass-text);font-weight:600}
 .mk .about-facts b{display:block;font:400 28px/1.2 var(--serif);margin-top:8px}
-.mk .crew{display:grid;grid-template-columns:330px minmax(0,1fr);gap:28px;margin-top:48px;align-items:start}
-@media (max-width:1000px){.mk .crew{grid-template-columns:minmax(0,1fr)}.mk .crew-tabs{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}}
-.mk .crew-tabs{display:flex;flex-direction:column;gap:10px}
-.mk .crew-tab{display:flex;gap:14px;align-items:center;text-align:left;background:var(--white);border:1.5px solid var(--line);border-radius:18px;padding:14px 16px;cursor:pointer;font:inherit;color:var(--ink);transition:transform .2s,border-color .2s}
-.mk .crew-tab:hover{transform:translateX(4px)}
-.mk .crew-tab b{display:block;font:600 18px var(--sans)}.mk .crew-tab em{display:block;font-style:normal;font-size:14px;color:var(--grey)}
-.mk .crew-tab[aria-selected="true"]{border-color:var(--ink);box-shadow:0 14px 30px -20px rgba(15,26,18,.5)}
-.mk .crew-ic{flex:none;width:46px;height:46px;border-radius:14px;display:flex;align-items:center;justify-content:center}
-.mk .crew-ic.big{width:64px;height:64px;border-radius:18px}
-.mk .c-emerald .crew-ic{background:var(--emerald);color:var(--white)}
-.mk .c-brass .crew-ic{background:var(--brass);color:var(--ink)}
-.mk .c-ink .crew-ic{background:var(--ink);color:var(--brass)}
-.mk .crew-pane{background:var(--white);border:1px solid var(--line);border-radius:28px;padding:36px}
-.mk .crew-pane[hidden]{display:none}
-.mk .crew-head{display:flex;gap:18px;align-items:center}
-.mk .crew-head h3{font:400 38px/1.1 var(--serif)}.mk .crew-head p{color:var(--grey);font-size:17px;margin-top:4px}
-.mk .crew-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:28px}
-@media (max-width:800px){.mk .crew-flow{grid-template-columns:minmax(0,1fr)}}
-.mk .cf{border-radius:18px;padding:22px;position:relative}
-.mk .cf span{display:block;font:700 13px var(--sans);margin-bottom:10px}
-.mk .cf.say{background:var(--brass-tint)}.mk .cf.say p{font:400 22px/1.3 var(--serif)}
-.mk .cf.plan{background:var(--paper);border:1px solid var(--line)}
-.mk .cf.plan ol{margin:0;padding-left:20px;display:grid;gap:8px;font-size:15.5px}
-.mk .cf.ok{background:var(--ink);color:var(--white)}.mk .cf.ok span{color:var(--brass)}.mk .cf.ok p{font-size:17px}
-.mk .crew-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;font-size:13px}
-.mk .crew-btns b{background:var(--brass);color:var(--ink);padding:7px 12px;border-radius:999px}
-.mk .crew-btns i{font-style:normal;border:1px solid rgba(255,255,255,.3);padding:6px 11px;border-radius:999px}
-.mk .crew-power{display:flex;gap:10px 26px;flex-wrap:wrap;margin-top:24px;font-size:16px}
-.mk .crew-power span{display:flex;gap:8px;align-items:center}
-.mk .crew-never{margin-top:28px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:16px}
-.mk .crew-never b{margin-right:6px}
-.mk .crew>*,.mk .crew-tab span{min-width:0}
-@media (max-width:600px){.mk .crew-tabs{grid-template-columns:minmax(0,1fr)!important}.mk .crew-pane{padding:22px}.mk .crew-head h3{font-size:30px}}
-.mk .crew-never span{background:var(--white);border:1px dashed var(--grey);border-radius:999px;padding:8px 14px;text-decoration:line-through;text-decoration-color:var(--brass);text-decoration-thickness:2px}
 
 /* The leaf as a percentage of the card, not a fixed 160/200px, so it keeps
    its place at every menu width and never reaches the title. */

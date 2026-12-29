@@ -57,6 +57,16 @@
       "permanent": true
     },
     {
+      "source": "/platform",
+      "destination": "/crm",
+      "permanent": true
+    },
+    {
+      "source": "/agent",
+      "destination": "/crm",
+      "permanent": true
+    },
+    {
       "source": "/legal/privacy",
       "destination": "/privacy",
       "permanent": true
