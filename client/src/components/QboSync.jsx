@@ -26,6 +26,7 @@ import QboRead from "./QboRead";
 import { displayDate } from "../../../shared/displayDate.js";
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import FundName from "./FundName";   // FLOWS-15 item 4: one name, one badge
+import CustomerAsk from "./qbo/CustomerAsk";   // FIX-296
 import QboAlsoPending from "./qbo/QboAlsoPending";   // QBO-2: refunds, register sales and voids
 import SyncPreview from "./qbo/SyncPreview";
 import QboChecklist from "./qbo/QboChecklist";   // HONEST-1 item 3
@@ -132,6 +133,13 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
     catch (e) { setMsg(said(e)); }
     setBusy(""); load();
   };
+  // FIX-296 item 4: is QuickBooks' customer this person? Only somebody here answers it, and no gift goes for the answer.
+  const answer = async (giftId, customerId, same) => {
+    setBusy("a:" + giftId); setMsg("");
+    try { const r = await apiFetch("/qbo/customer", { method: "POST", body: JSON.stringify({ giftId, customerId, same }) }); setMsg(r.sentence); }
+    catch (e) { setMsg(said(e)); }
+    setBusy(""); load();
+  };
   const voidDone = async id => {
     setBusy("v:" + id); setMsg("");
     try { const r = await apiFetch("/qbo/skip", { method: "POST", body: JSON.stringify({ giftIds: [id], voided: true }) }); setMsg(r.sentence); }
@@ -193,6 +201,13 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
       {d.mappingGaps && <div data-testid="qbo-map-gaps" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>{d.mappingGaps.sentence}</div>}
       <QboChecklist d={d} m={m} can={can} lists={lists} loadLists={loadLists} Pick={Pick} setMap={setMap} setPart={setPart} save={save} busy={busy} waiting={!!p && (p.rows.some(r => r.problem) || !!(p.sales && p.sales.sentence))} />
       {d.connection && d.connection.companyName && <div data-testid="qbo-company" style={{ fontSize: 13, color: T.ink, lineHeight: 1.5, marginTop: 4 }}>QuickBooks company: <strong>{d.connection.companyName}</strong></div>}
+      {/* FIX-296 item 3: QuickBooks asked Steward to slow down, or isn't answering. The dollars open the gifts waiting. */}
+      {d.stopped && <div data-testid="qbo-stopped" style={{ marginTop: 10 }}>
+        <div style={{ fontSize: 13, color: T.brassText, lineHeight: 1.5 }}>{d.stopped.parts.map((x, i) => x.figure
+          ? <Figure key={i} variant="inline" figureKey="qbo-stopped" value={x.figure.value} kind="money" label={x.figure.label} definition={x.figure.definition} source={x.figure.source} />
+          : <span key={i}>{x.text}</span>)}</div>
+        {can && !d.demo && d.stopped.why !== "signin" && <button type="button" data-testid="qbo-try-now" disabled={!!busy} title={busy ? "Waiting for what you just pressed" : undefined} onClick={() => sync({ all: true })} style={{ ...btn(false), marginTop: 10 }}>Try now</button>}
+      </div>}
       {d.companySentence && <div data-testid="qbo-new-company" style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, marginTop: 4 }}>{d.companySentence}</div>}
       {d.mappingOtherCompany && <div data-testid="qbo-map-other-company" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>
         The mapping below was chosen in a different QuickBooks company, so nothing is sent until this company's accounts are chosen.</div>}
@@ -328,14 +343,15 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
               {r.lands && !r.problem && <div style={{ fontSize: 12, color: T.ink3, marginTop: 2 }}>Lands on {r.lands}.</div>}
               {r.problem && <div data-testid="qbo-problem" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 2 }}>{r.problem}</div>}
             </div>
-            {can && <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-              {d.canSync !== false && <button type="button" data-testid="qbo-sync-one" disabled={!!busy || d.demo} style={btn(false)}
+            {can && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", maxWidth: "100%" }}>
+              {r.ask ? <CustomerAsk x={r} busy={!!busy || d.demo} btn={btn(false)} onAnswer={same => answer(r.giftId, r.ask.customerId, same)} />
+              : d.canSync !== false && <button type="button" data-testid="qbo-sync-one" disabled={!!busy || d.demo} style={btn(false)}
                 onClick={() => sync({ giftIds: [r.giftId] })}>{r.tried ? "Retry" : "Sync"}</button>}
               <button type="button" data-testid="qbo-skip" disabled={!!busy} style={btn(false)} onClick={() => skip(r.giftId)}>Skip</button>
             </div>}
           </div>))}
         {p.count > p.shown && <div style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>Showing the first {p.shown}. Sync all sends them in order, a hundred at a time.</div>}
-        <QboAlsoPending p={p} can={can} canSync={d.canSync !== false && !d.demo} busy={!!busy} onSync={id => sync({ giftIds: [id] })} onSkip={id => skip(id)} onDone={voidDone} />
+        <QboAlsoPending p={p} can={can} canSync={d.canSync !== false && !d.demo} busy={!!busy} onSync={id => sync({ giftIds: [id] })} onSkip={id => skip(id)} onDone={voidDone} onAnswer={(x, same) => answer(x.id, x.ask.customerId, same)} />
       </div>}
 
       {/* 3 · SENT AND SKIPPED */}
@@ -345,8 +361,8 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
           <div key={r.giftId} style={row}>
             <span style={{ flex: "1 1 200px", minWidth: 0, overflowWrap: "anywhere" }}>
               {r.donorName} ·{" "}
-              <Figure variant="inline" figureKey={"qbo-sent-" + r.giftId} value={r.amount} kind="money" label={`${r.donorName} · the gift`}
-                definition="This one gift, at its own amount." source={r.source} /> · {displayDate(r.date)}
+              <Figure variant="inline" figureKey={"qbo-sent-" + r.giftId} value={r.amount} kind="money" label={`${r.donorName} · ${r.status === "synced" ? "what went" : "the gift"}`}
+                definition={r.status === "synced" ? "What Steward sent to QuickBooks for this gift." : "This one gift, at its own amount."} source={r.source} /> · {displayDate(r.date)}
             </span>
             {r.status === "synced"
               ? <a href={r.link} target="_blank" rel="noopener noreferrer" style={{ color: T.ink, fontWeight: 700, fontSize: 12.5 }}>Open in QuickBooks</a>

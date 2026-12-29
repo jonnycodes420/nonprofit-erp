@@ -14,10 +14,11 @@ const SQL = {
   sale: `SELECT p.id, 'sale' AS type, d.id AS donor_id, COALESCE(p.buyer_name, d.name, 'Register sale') AS name, LEFT(p.occurred_on, 10) AS date,
     ROUND((p.total_cents - p.gift_cents)::numeric / 100, 2) AS amount, 'Sold at the register' AS detail FROM pos_sales p ${toLivePerson("d", "p.person_id", "p.org_id")} WHERE p.org_id = ? AND p.id = ?`,
   gift: sent("gift_bookkeeping_syncs", "s.gift_id", ""),
+  went: sent("gift_bookkeeping_syncs", "s.gift_id", " AND s.vendor = 'quickbooks' AND s.realm_id = COALESCE((SELECT c.realm_id FROM bookkeeping_connections c WHERE c.org_id = s.org_id AND c.vendor = 'quickbooks' AND c.status <> 'disconnected' LIMIT 1), '')"),
   "row-sent": sent("bookkeeping_entries", "s.source_key", " AND s.kind = 'refund'"),
   "fact-sent": sent("bookkeeping_entries", "s.source_key", " AND s.kind = 'refund'"),
 };
-const WORDS = { fact: "What Stripe gave back on this gift.", sale: "What was sold at the register in this sale, without any donation in it." };
+const WORDS = { went: "What Steward sent to QuickBooks for this gift.", fact: "What Stripe gave back on this gift.", sale: "What was sold at the register in this sale, without any donation in it." };
 
 SOURCES["qbo-entry"] = {
   label: "One entry for QuickBooks",

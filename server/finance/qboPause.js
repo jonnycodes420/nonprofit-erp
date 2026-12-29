@@ -62,10 +62,13 @@ async function beforeRun({ query, run }, conn, who) {
 }
 
 // After a run: count the try. `results` are syncGifts' per-gift outcomes; `threw` a run that stopped.
-async function afterRun({ run }, conn, { results = [], threw = false } = {}) {
+async function afterRun({ run }, conn, { results = [], threw = false, stop = null } = {}) {
   await ready();
   const sent = results.some(r => r.status === "synced" || r.status === "already");
-  const failed = threw || (results.length > 0 && results.every(r => r.status === "failed"));
+  // FIX-296 item 3: a busy or silent QuickBooks is not a failed try, or three bad hours would turn the hourly sending off.
+  // A sign-in it refused is one.
+  if (!sent && stop && stop.why !== "signin") return null;
+  const failed = threw || !!stop || (results.length > 0 && results.every(r => r.status === "failed"));
   if (sent) return run(`UPDATE bookkeeping_connections SET sync_fail_streak=0 WHERE id=?`, [conn.id]);
   if (!failed) return null;
   return run(

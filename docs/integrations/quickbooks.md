@@ -19,8 +19,9 @@ Intuit's app assessment. PARITY-2 Part 5.
   presses Sync, unless the org's admin turns auto-sync on (hourly, the same
   engine, as `system:qbo/auto-sync`, and off whenever `DISABLE_BACKGROUND_TICKS=1`).
 - Each gift becomes one SalesReceipt (`POST /v3/company/{realmId}/salesreceipt?minorversion=75`),
-  with the donor matched to a QuickBooks customer (by email, then by display
-  name) or created as one. Income posts through one service Item per mapped
+  with the donor matched to a QuickBooks customer (the same email and name, or
+  a name nobody else could be; anything less is asked about in Pending) or
+  created as one. Income posts through one service Item per mapped
   income account. If the org chooses, each payout becomes one Deposit
   instead: a line per gift and the processor fee as one negative line.
 - The result and the QuickBooks id are kept on the gift
@@ -84,10 +85,18 @@ pressing Sync on that one gift still lists it. Auto-sync has no list: it is the 
 
 ## The rules
 
-- **A gift goes to QuickBooks once.** Two belts: Steward's own row, unique on
-  (org, gift, vendor), claimed before the call and kept whatever happened; and
-  Intuit's `requestid`, derived from the payload, kept across a retry whose
-  outcome was unknown. `tests/parity2-qbo-sync.test.js` guards it.
+- **A gift goes to QuickBooks once.** Steward's own row, unique on (org, gift,
+  vendor, company), is claimed before the call. The request number and the exact
+  entry are saved on it, and then it goes (`server/qbo/tries.js`, FIX-296). A try
+  with no answer is finished as it was, with the same number and the same entry,
+  before anything new is made from that gift. One more than an hour old is looked
+  for in QuickBooks first. If it can't be told, nothing goes and a person looks.
+  `tests/parity2-qbo-sync.test.js` and `tests/fix296-qbo-once.test.js` guard it.
+- **An outage is about no gift.** A 429, a 5xx or silence stops the run; what
+  waits stays waiting, nothing is marked failed, and the panel says when Steward
+  tries again (`server/qbo/outage.js`). It doesn't count toward the pause of three.
+- **The sign-in is renewed once**, whichever server asks (`server/shared/renewSignIn.js`).
+  Only a key Intuit no longer takes says "Connect it again".
 - **No default account.** A gift whose campaign and fund have no account stays
   in Pending and says which mapping is missing. A mapped campaign wins over the
   gift's fund; class follows the same order.
@@ -211,9 +220,10 @@ jonathan@stewardapp.dev. Privacy requests: privacy@stewardapp.dev. Legal:
 legal@stewardapp.dev.
 
 **Error handling.** Every QuickBooks fault is translated into a plain sentence
-with a Retry. 401s trigger one token refresh; 429s and 5xx are retried by the
-person, with the same `requestid` where the outcome was unknown, so a retry
-never duplicates a transaction. The `intuit_tid` of a failing call can be
+with a Retry. 401s trigger one token refresh; a 429 or 5xx stops the run, and
+the next one, a person's or the hourly one, goes on from there, with the same
+`requestid` and the same body where the outcome was unknown, so a retry never
+duplicates a transaction. The `intuit_tid` of a failing call can be
 added to the logs if Intuit support asks.
 
 **Minor version.** 75.

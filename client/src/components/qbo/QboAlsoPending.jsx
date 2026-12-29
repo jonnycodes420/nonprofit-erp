@@ -5,6 +5,7 @@
 // do there, with the link, until somebody says it is done.
 import { T } from "../shared";
 import { Figure } from "../Figure";
+import CustomerAsk from "./CustomerAsk";   // FIX-296
 import { displayDate } from "../../../../shared/displayDate.js";
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginTop: 14 };
@@ -12,7 +13,7 @@ const row = { display: "flex", gap: 10, alignItems: "flex-start", flexWrap: "wra
 const btn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9, padding: "7px 13px", fontSize: 12.5, fontWeight: 700, color: T.ink, cursor: "pointer", fontFamily: "inherit" };
 const note = { fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 2 };
 
-export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, onDone }) {
+export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, onDone, onAnswer }) {
   const refunds = p.refunds || [], sales = p.sales || { rows: [] }, voided = p.voided || [];
   const line = (x, what, definition) => (
     <div key={x.id} data-testid="qbo-also-row" data-id={x.id} data-cents={Math.round(x.amount * 100)} style={row}>
@@ -26,7 +27,7 @@ export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, 
         {x.link && <a href={x.link} target="_blank" rel="noopener noreferrer" style={{ color: T.ink, fontWeight: 700, fontSize: 12.5 }}>Open in QuickBooks</a>}
         {what === "voided" ? can && <button type="button" data-testid="qbo-void-done" disabled={busy} style={btn} onClick={() => onDone(x.id)}>Done in QuickBooks</button>
           : can && <>
-            {canSync && <button type="button" data-testid="qbo-sync-one" disabled={busy} style={btn} onClick={() => onSync(x.id)}>{x.tried ? "Retry" : "Sync"}</button>}
+            {x.ask ? <CustomerAsk x={x} busy={busy} btn={btn} onAnswer={same => onAnswer(x, same)} /> : canSync && <button type="button" data-testid="qbo-sync-one" disabled={busy} style={btn} onClick={() => onSync(x.id)}>{x.tried ? "Retry" : "Sync"}</button>}
             <button type="button" data-testid="qbo-skip" disabled={busy} style={btn} onClick={() => onSkip(x.id)}>Skip</button></>}
       </div>
     </div>);

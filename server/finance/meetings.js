@@ -491,7 +491,8 @@ async function myCalendarConn(req, res, { provider = null } = {}) {
   const conn = (cals.list.find(c => c.provider === want) || {}).conn || null;
   if (provider && !conn) { res.status(409).json({ error: "no_such_calendar", sentence: `Your ${CAL_LABEL[provider] || provider} calendar is not connected. Choose another one.` }); return null; }
   if (!conn) { res.status(409).json({ error: "no_calendar", sentence: "Connect your calendar first. Settings, Connections, Email and calendar." }); return null; }
-  const token = await mailboxAccessToken(conn, req.user.orgId, conn.provider);
+  const token = await mailboxAccessToken(conn, req.user.orgId, conn.provider).catch(e => { if (!e.sentence) throw e; return { down: true }; });
+  if (token && token.down) { res.status(503).json({ error: "calendar_down", sentence: `${CAL_LABEL[conn.provider] || "Your calendar"} isn't answering right now, so nothing was added. Try again in a few minutes.` }); return null; }
   if (!token) { res.status(409).json({ error: "calendar_broken", sentence: "Your calendar needs connecting again before Steward can add to it." }); return null; }
   if (await DOORS.refuseAsleep({ query }, req, res, "calendar")) return null;   // archived while the access was being renewed
   return { conn, token };
