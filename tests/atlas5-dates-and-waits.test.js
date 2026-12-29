@@ -24,6 +24,9 @@
 // Planted (ATLAS-5 report): todayIn reading UTC instead of the org's zone
 // turns §1 red.
 "use strict";
+// NEWYEAR-1: its people gave and talked on dates earlier "this year", and on Jan 1 none of those has come. A day of its own, with a year behind it.
+const PIN = require("./lib/pinnedStack");
+if (!PIN.runPinnedOrContinue(__filename, { at: () => PIN.nextCalendarNoon("11-17") })) return;
 
 const http = require("http");
 const path = require("path");

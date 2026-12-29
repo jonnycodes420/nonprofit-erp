@@ -51,6 +51,7 @@ const fs = require("fs");
 const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { civilYear } = require("./clock");
 // IMPORT-5: the answers a person gives an event file with no dates: the event's
 // day, its gifts left "No date", its pledges due from the event's date
 const IMPORT5_DATES = { eventDate: "2026-10-22", useEventDate: false, pledgeDue: "event" };
@@ -174,7 +175,10 @@ async function combined() {
   ok("§1 Shirt Size and Dietary are kept under their own names", E.kept.every(h => byHdr(h).disposition === "kept"), JSON.stringify(E.kept.map(byHdr)));
   ok("§1 the Gifts sheet's ID links each gift to its person", (cols.find(c => c.sheet === "Gifts" && c.header === "ID") || {}).links === true);
   const btn = (U.button || {}).text || "";
-  ok("§1 the button says what will exist afterwards", btn === "Import 450 people, 443 on the list (104 donors, 26 volunteers) · 106 gifts $124,290 (106 undated) · 8 pledges $53,950 due this year · $78,950 over 3 years · Finding Joy Dinner: 172 attended · 4 opt-outs · 1 do not contact · 3 already in Steward", btn);
+  // $53,950 was due on the event's day in 2026, then $12,500 more on that day in 2027 and in 2028 (the "x 3 years" rows),
+  // and what is due by this year's end counts as due this year.
+  const dueNow = { 2026: "$53,950 due this year · $78,950 over 3 years", 2027: "$66,450 due this year · $78,950 over 3 years" }[civilYear()] || "$78,950 due this year";
+  ok("§1 the button says what will exist afterwards", btn === "Import 450 people, 443 on the list (104 donors, 26 volunteers) · 106 gifts $124,290 (106 undated) · 8 pledges " + dueNow + " · Finding Joy Dinner: 172 attended · 4 opt-outs · 1 do not contact · 3 already in Steward", btn);
   ok("§1 the button never offers 0 gifts", !/\b0 gifts\b/.test(btn));
   ok("§1 the totals row is checked and explained", /Your total row says \$178,240.*106 gifts \(\$124,290\), \$53,950 promised and not yet received/.test((U.totalsSentence || [])[0] || ""), JSON.stringify(U.totalsSentence));
   ok("§1 the shared phone is flagged as a placeholder on 30 people", (U.placeholders || []).some(p => p.kind === "phone" && p.people === E.placeholderPeople), JSON.stringify(U.placeholders));

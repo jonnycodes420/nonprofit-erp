@@ -203,7 +203,11 @@ const pad = n => String(n).padStart(2, "0");
       for (const x of drawn) { figs++; if (await foots(x)) footed++; else console.log("   does not foot:", k, x.label, x.value); }
     }
     console.log("\n— §2 · every figure opens rows that foot —");
-    ok(`§2 all ${figs} figures on the twenty answers foot to their rows`, figs >= 30 && footed === figs, { figs, footed });
+    // How many the twenty answers draw, counted from the cases: each answer's own, what it is compared with, the change from
+    // it (none against $0: on Jan 1 this day last year may hold no gift), its two parts and its rows. A bare "30 or more"
+    // was right every day but the first of the year.
+    const due = CASES.reduce((n, [, , w]) => n + 1 + (w.compare === undefined ? 0 : w.compare > 0 ? 2 : 1) + (w.parts ? 2 : 0) + Object.keys(w.groups || {}).length, 0);
+    ok(`§2 all ${figs} figures on the twenty answers foot to their rows`, figs >= due && footed === figs, { figs, due, footed });
     const planted = await foots({ ...((await (await fetch(B + "/ask", { method: "POST", headers: H, body: JSON.stringify({ text: "Ledger item 01 for the treasurer" }) })).json()).figures.value), value: (sumC(thisY) + 1) / 100 });
     ok("§2 …and a figure one cent off its rows does not foot", planted === false);
 

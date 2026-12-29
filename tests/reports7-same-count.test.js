@@ -25,6 +25,9 @@
 // it belongs to; and nothing AI answers is on the report unless her words, the catalogue and this org's own lists hold it.
 // Planted and seen red (docs/history/REPORTS-9.md): an amount taken without the words before it (§12); a number AI made up
 // kept; a "not" AI turned round kept; half a clause kept as if it were the whole; a tag this org does not have kept (§13).
+// the calendar-year organization has too few gifts this year to count on January 1
+const PIN = require("./lib/pinnedStack");
+if (!PIN.runPinnedOrContinue(__filename, { at: () => PIN.nextCalendarNoon("11-17") })) return;
 const bcrypt = require("bcryptjs");
 const { testNow, RealDate } = require("./clock");
 const orgTime = require("../shared/numbers/orgTime");
