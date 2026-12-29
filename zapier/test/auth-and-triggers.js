@@ -2,9 +2,9 @@
 //
 // Everything is mocked with nock: no real server, no real key, no prod data.
 // It proves the security door (the auth check passes a key and reads the
-// key's scopes), the money path (new gifts list newest-first with stable
-// ids for dedupe), and the donor-data path (a stage change is a new dedupe
-// id, so the trigger fires exactly once per change). It also proves the API
+// key's scopes), the money path (a Zap signs up for new gifts, and a gift is
+// recorded once), and the donor-data path (each stage change has its own id, so
+// the trigger fires exactly once per change). It also proves the API
 // host cannot be pointed at an address inside Zapier's own network, and that
 // the people and fund dropdowns say what to do when the key lacks the scope.
 
@@ -39,7 +39,7 @@ describe('Steward Zapier app', () => {
     result.scopes.should.containEql('read:gifts');
   });
 
-  it('lists new gifts newest-first with a stable id per gift', async () => {
+  it('lists new gifts newest-first with a stable id per gift, and no refund', async () => {
     nock(BASE, { reqheaders: { 'x-api-key': KEY } })
       .get('/api/v1/gifts')
       .query(true)
@@ -47,11 +47,12 @@ describe('Steward Zapier app', () => {
         data: [
           { id: 'g_new', personId: 'd_1', amount: 250, date: '2026-10-01', type: 'cash', paymentMethod: 'card', fund: 'Annual Fund', campaign: 'Fall', createdAt: '2026-10-01T15:00:00.000Z' },
           { id: 'g_old', personId: 'd_2', amount: 100, date: '2026-09-30', type: 'check', paymentMethod: null, fund: null, campaign: null, createdAt: '2026-09-30T15:00:00.000Z' },
+          { id: 'g_back', personId: 'd_2', amount: -100, date: '2026-09-30', type: 'refund', createdAt: '2026-09-30T14:00:00.000Z' },
         ],
         limit: 100, offset: 0,
       });
 
-    const results = await appTester(App.triggers.newGift.operation.perform, bundle());
+    const results = await appTester(App.triggers.newGift.operation.performList, bundle());
     results.should.have.length(2);
     results[0].id.should.equal('g_new');
     results[0].amount.should.equal(250);
@@ -59,38 +60,90 @@ describe('Steward Zapier app', () => {
     [...new Set(results.map(r => r.id))].should.have.length(2);
   });
 
-  it('fires the stage trigger once per person-plus-stage, not once per person', async () => {
+  it('signs up when a Zap is turned on, reads what it is sent, and leaves when it is turned off', async () => {
+    const op = App.triggers.newGift.operation;
     nock(BASE, { reqheaders: { 'x-api-key': KEY } })
-      .get('/api/v1/people')
+      .post('/api/v1/webhooks', body => body.url === 'https://hooks.zapier.com/x' && body.events.join() === 'gift.created')
+      .reply(201, { data: { id: 'whe_1', url: 'https://hooks.zapier.com/x', events: ['gift.created'], secret: 'whsec_x' } });
+    const on = bundle();
+    on.targetUrl = 'https://hooks.zapier.com/x';
+    (await appTester(op.performSubscribe, on)).should.eql({ id: 'whe_1' });
+
+    const heard = bundle();
+    heard.cleanedRequest = { id: 'whd_1', type: 'gift.created', data: { giftId: 'g_1', personId: 'd_1', amount: 25, date: '2026-12-01' } };
+    const [gift] = await appTester(op.perform, heard);
+    gift.id.should.equal('g_1');
+    gift.amount.should.equal(25);
+
+    // Already gone is what was asked for.
+    nock(BASE).delete('/api/v1/webhooks/whe_1').reply(404, { error: 'not_found', message: 'This key has no such webhook.' });
+    const off = bundle();
+    off.subscribeData = { id: 'whe_1' };
+    await appTester(op.performUnsubscribe, off);
+  });
+
+  it('fires the stage trigger once per change', async () => {
+    nock(BASE, { reqheaders: { 'x-api-key': KEY } })
+      .get('/api/v1/stage-changes')
       .query(true)
       .reply(200, {
         data: [
-          { id: 'd_1', name: 'Margaret Chen', email: 'm@example.org', stage: 'donor', lifetimeGiving: 250, giftCount: 1, lastGiftDate: '2026-10-01' },
-          { id: 'd_2', name: 'Walter Fairbanks', email: 'w@example.org', stage: 'prospect', lifetimeGiving: 0, giftCount: 0, lastGiftDate: null },
+          { id: 'mv_2', personId: 'd_1', name: 'Margaret Chen', fromStage: 'cultivate', stage: 'solicit', changedAt: '2026-10-02T15:00:00.000Z' },
+          { id: 'mv_1', personId: 'd_1', name: 'Margaret Chen', fromStage: 'prospect', stage: 'cultivate', changedAt: '2026-10-01T15:00:00.000Z' },
         ],
         limit: 100, offset: 0,
       });
 
     const results = await appTester(App.triggers.stageChanged.operation.perform, bundle());
-    results.should.have.length(2);
-    results[0].id.should.equal('d_1::donor');
-    results[0].stage.should.equal('donor');
-    // When Margaret later moves to 'major', her id becomes d_1::major: a new
-    // dedupe id, so the trigger fires again for the change, and only then.
-    results[0].id.should.not.equal('d_1::major');
+    results.map(r => r.id).should.eql(['mv_2', 'mv_1']);
+    results[0].fromStage.should.equal('cultivate');
+    results[0].stage.should.equal('solicit');
   });
 
-  it('records a gift through the one gift path with an idempotency key', async () => {
-    nock(BASE, { reqheaders: { 'x-api-key': KEY } })
-      .post('/api/v1/gifts', body => body.personId === 'd_1' && body.amount === 250 && typeof body.idempotencyKey === 'string' && body.idempotencyKey.length > 0)
-      .reply(201, { data: { id: 'g_3', personId: 'd_1', amount: 250, date: '2026-10-01' } });
+  it('reads on until people it has seen, and takes 500 at most the first time', async () => {
+    const day = 86400000;
+    const at = ago => new Date(Date.now() - ago).toISOString();
+    const page = (n, ago) => ({ data: Array.from({ length: 100 }, (_, i) => ({ id: `d_${n}_${i}`, name: 'P', createdAt: at(ago) })) });
+    const serve = agos => agos.forEach((ago, n) => nock(BASE).get('/api/v1/people').query(q => Number(q.offset) === n * 100 && q.imported === 'false').reply(200, page(n, ago)));
+    serve([0, 0, 30 * day]);
+    (await appTester(App.triggers.newPerson.operation.perform, bundle())).should.have.length(300);
+    serve([30 * day, 30 * day, 30 * day, 30 * day, 30 * day]);
+    const first = bundle();
+    first.meta = { isPopulatingDedupe: true };
+    (await appTester(App.triggers.newPerson.operation.perform, first)).should.have.length(500);
+  });
 
-    const b = bundle();
-    b.inputData = { personId: 'd_1', amount: 250, date: '2026-10-01' };
-    const result = await appTester(App.creates.recordGift.operation.perform, b);
+  const gift = more => { const b = bundle(); b.inputData = { personId: 'd_1', amount: 250, date: '2026-10-01', idempotencyKey: 'row-7', ...more }; return b; };
+  const refused = async b => { try { await appTester(App.creates.recordGift.operation.perform, b); } catch (e) { return e; } throw new Error('it was not refused'); };
+
+  it('records a gift with its reference, and nothing without one', async () => {
+    nock(BASE, { reqheaders: { 'x-api-key': KEY } })
+      .post('/api/v1/gifts', body => body.personId === 'd_1' && body.amount === 250 && body.idempotencyKey === 'row-7')
+      .reply(201, { data: { id: 'g_3', personId: 'd_1', amount: 250, date: '2026-10-01' } });
+    const result = await appTester(App.creates.recordGift.operation.perform, gift());
     result.id.should.equal('g_3');
     result.duplicate.should.equal(false);
-    result.idempotencyKey.should.be.a.String();
+    // No call is made: nock would refuse one, in other words.
+    (await refused(gift({ idempotencyKey: ' ' }))).message.should.match(/This gift needs a reference/);
+  });
+
+  it('stops for good on a question, and says a refusal in the server\'s words', async () => {
+    nock(BASE).post('/api/v1/gifts').reply(202, { question: true, message: 'This looks like a gift Steward already has.' });
+    const asked = await refused(gift());
+    asked.name.should.equal('HaltedError');
+    asked.message.should.match(/looks like a gift Steward already has/);
+    nock(BASE).post('/api/v1/gifts').reply(422, { error: 'invalid_request', message: 'A gift needs a date as YYYY-MM-DD.' });
+    const no = await refused(gift());
+    no.name.should.not.equal('HaltedError');
+    // Zapier's own error carries a sentence, a code and a status, and shows the sentence.
+    JSON.parse(no.message).message.should.equal('A gift needs a date as YYYY-MM-DD.');
+  });
+
+  it('leaves a bad key and a full minute to Zapier', async () => {
+    nock(BASE).post('/api/v1/gifts').reply(401, { error: 'invalid_api_key', message: 'That API key is not valid.' });
+    (await refused(gift())).name.should.equal('ResponseError');
+    nock(BASE).post('/api/v1/gifts').reply(429, { error: 'rate_limited', message: 'Wait.' }, { 'Retry-After': '30' });
+    (await refused(gift())).name.should.equal('ThrottledError');
   });
 
   it('refuses an API host that would send the key somewhere private', () => {
@@ -114,8 +167,8 @@ describe('Steward Zapier app', () => {
 
     // And a real one still works, trimmed to its origin.
     assertSafeHost('https://steward.example.org/api/').should.equal('https://steward.example.org');
-    assertSafeHost('https://nonprofit-erp-production.up.railway.app')
-      .should.equal('https://nonprofit-erp-production.up.railway.app');
+    assertSafeHost('https://www.stewardapp.dev')
+      .should.equal('https://www.stewardapp.dev');
   });
 
   it('tells a write-only key how to fix the people dropdown', async () => {
@@ -139,7 +192,7 @@ describe('Steward Zapier app', () => {
 
   it('has no API host field: every call goes to the one production host', () => {
     App.authentication.fields.map(f => f.key).should.eql(['apiKey']);
-    BASE.should.equal('https://nonprofit-erp-production.up.railway.app');
+    BASE.should.equal('https://www.stewardapp.dev');
   });
 
   it('lists funds for the Fund dropdown, and tells a key without read:funds how to fix it', async () => {

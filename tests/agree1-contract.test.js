@@ -152,10 +152,12 @@ const OLD_VERSION = "2026-10-21";
     // HONEST-10 item 5: the Terms said Railway hosts the database; Privacy, the subprocessor list and the deploy config
     // say Supabase (production's DATABASE_URL host is Supabase's pooler; Railway runs the app and holds uploaded files).
     const privacy = read("client/src/pages/PrivacyPage.jsx"), subs = read("shared/subprocessors.js");
-    const dbHost = t => (/<strong>Supabase<\/strong>[\s\S]{0,200}database/.test(t) ? "Supabase" : /<strong>Railway<\/strong>[\s\S]{0,120}database/.test(t) ? "Railway" : "none");
+    // FIX-177: the Terms' own table is gone and they point at the one list, so the list is what names the host, and exactly one row may.
+    const { SUBPROCESSORS } = await import(require("url").pathToFileURL(require("path").join(__dirname, "..", "shared", "subprocessors.js")).href);
+    const dbHosts = SUBPROCESSORS.filter(s => /database/i.test(s.what + " " + s.why)).map(s => s.name);
     ok("§4 HONEST-10: the Terms, the Privacy policy and the subprocessor list name one database host, Supabase",
-      dbHost(terms) === "Supabase" && /PostgreSQL databases hosted by Supabase/.test(privacy) && /name: "Supabase"[^}]*database/.test(subs)
-      && !/<strong>Railway<\/strong><\/td>\s*<td[^>]*>[^<]*database/.test(terms), { terms: dbHost(terms) });
+      dbHosts.join() === "Supabase" && /to="\/subprocessors"/.test(terms) && /SUBPROCESSORS\.map\(/.test(privacy) && /PostgreSQL databases hosted by Supabase/.test(privacy) && /name: "Supabase"[^}]*database/.test(subs)
+      && !/<strong>(Railway|Supabase)<\/strong>/.test(terms + privacy), { dbHosts });
   }
 
   mock.close();
