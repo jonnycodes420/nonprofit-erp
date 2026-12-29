@@ -34,13 +34,7 @@ const firstSteps = require("./firstSteps").make({ query, advanceCultivationPlan 
 // org's own date, for people with a birthday on file (shared/birthday.js).
 // `at` is an instant, passed only by a TEST_MODE run of /journeys/run-sweep;
 // production's sweep passes none and reads the clock.
-// FIX-166: somebody may be waiting for it (a journey just turned on), but it is not her request's: that request's limits stopped
-// it half way. What it may write is said for her screens first, because they are told by the request's own statements.
-function runJourneySweep(...a) {
-  LIMITS.alsoWrites(["cultivation_plans", "cultivation_plan_steps", "threads", "interactions"]);
-  return LIMITS.outside(() => sweepJourneys(...a));
-}
-async function sweepJourneys(onlyOrgId = null, { at } = {}) {
+async function runJourneySweep(onlyOrgId = null, { at } = {}) {
   const which = onlyOrgId || await require("../orgs/liveOrgs").liveOrgIds(query);
   const orgs = await query(
     `SELECT DISTINCT org_id FROM cultivation_templates
@@ -123,6 +117,12 @@ async function sweepJourneys(onlyOrgId = null, { at } = {}) {
     } catch (e) { console.error(`[journey] sweep ${orgId}:`, e.message); }
   }
   return fired;
+}
+// FIX-166: somebody may be waiting for it (a journey just turned on), but it is not her request's: that request's limits stopped
+// it half way. What it may write is said for her screens first, because they are told by the request's own statements.
+function sweepOutsideRequest(...a) {
+  LIMITS.alsoWrites(["cultivation_plans", "cultivation_plan_steps", "threads", "interactions"]);
+  return LIMITS.outside(() => runJourneySweep(...a));
 }
 // ── JOURNEYS-3 · THE MOMENTS A SMALL TEAM MISSES ───────────────────────────
 // One definition per trigger of who it touches now, and the event each one is
@@ -421,7 +421,7 @@ async function runLifecycleTriggers(orgId, today) {
   return fired;
 }
 require("./handlers/customFieldUse").mount({ fieldDates, orgToday, orgTz });   // FIX-116: Settings asks before a date a journey uses is archived
-return { fieldDates, firstSteps, lifecycleRows, runJourneySweep, runLifecycleTriggers };
+return { fieldDates, firstSteps, lifecycleRows, runJourneySweep: sweepOutsideRequest, runLifecycleTriggers };
 }
 
 module.exports = { mount };
