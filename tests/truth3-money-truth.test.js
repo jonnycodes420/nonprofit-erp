@@ -12,6 +12,8 @@
 //   §1 a stored draft re-renders the true figures (body and header); the
 //      before-Steward total is in lifetime and is said; the re-render script
 //      finds it, --apply stores keys, and a second run finds nothing
+//   §1b FIX-279: a draft states the gift it thanks for beside the total, and
+//      what she reads is what goes out (tests/lib/fix279Checks.js)
 //   §2 Atlas: two people summed in code; the right gift count; an ambiguous
 //      name asks "Which Walter?" with each lifetime and never merges (no
 //      model is called: the question is answered in code)
@@ -106,6 +108,10 @@ const tryRequire = rel => { try { return require(path.join("..", rel)); } catch 
   ok("§1 the imported before-Steward total is in lifetime, and the header says so",
     Number(td.donor_before_steward) === 35906 && /including \$35,906 before Steward/.test(String(td.lifetime_header)), JSON.stringify({ b: td.donor_before_steward, h: td.lifetime_header }));
 
+  // FIX-279: a template's year total, and a gift beside a total. The old rule made both the lifetime. Dismissed after.
+  for (const [k, body, src] of [["a", "Your statement: $8,500 in all.", "template"], ["b", "Your gift of $8,500 brings your total giving to $21,000.", null], ["c", "Your giving has now reached $8,500.", null]])
+    await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,reviewed_at) VALUES ($1,$2,$3,$4,'Thank you',$5,'pending_review',$6,CASE WHEN $4 = 't3x_c' THEN NOW() END)`, [`md_t3x_${RUN}_${k}`, ORG, ansel, `t3x_${k}`, body, src]);
+
   // The re-render script: dry run first (counts only), --apply stores keys with an audit row, a second run finds nothing.
   {
     const { Pool } = require("pg");
@@ -118,6 +124,8 @@ const tryRequire = rel => { try { return require(path.join("..", rel)); } catch 
       const dry = await S.run({ client, orgId: ORG, log: quiet });
       const mine = dry.orgs.find(o => o.orgId === ORG);
       ok("§1 the script's dry run counts this org's three drafts and writes nothing", !!mine && mine.count === 3 && dry.changed === 0, JSON.stringify(dry.orgs));
+      const L = await S.scan(client, ORG);
+      ok("§1 FIX-279 the script never reads a template's draft, one she has read, nor a gift beside a total", !L.some(o => o.changes.some(c => c.id.startsWith(`md_t3x_${RUN}`))), JSON.stringify(L.map(o => o.changes.map(c => c.id))));
       const still = (await q(`SELECT COUNT(*)::int AS n FROM milestone_drafts WHERE org_id=$1 AND body LIKE '%{{total_giving}}%'`, [ORG]))[0].n;
       ok("§1 after the dry run the stored words are unchanged", still === 0, still);
       const app = await S.run({ client, orgId: ORG, apply: true, log: quiet });
@@ -133,7 +141,12 @@ const tryRequire = rel => { try { return require(path.join("..", rel)); } catch 
       const w2 = ((await api("GET", "/milestone-drafts", tok)).body || []).find(x => x.donor_id === wren) || {};
       ok("§1 a gift after the draft was made moves the figure the next time it opens", String(w2.body).includes("has now reached $22,000"), w2.body);
     } finally { client.release(); await pool.end(); }
+    await q(`UPDATE milestone_drafts SET status='dismissed' WHERE org_id=$1 AND id LIKE $2`, [ORG, `md_t3x_${RUN}%`]);
   }
+
+  // ── §1b · FIX-279: THE GIFT IT THANKS FOR, AND WHAT SHE READS IS WHAT GOES OUT ──
+  require("./lib/fix279Checks").theWords();
+  await require("./lib/fix279Checks").drafts({ tok, ORG, RUN, today });
 
   // ── §2 · ATLAS: AMOUNTS AND COUNTS IN CODE ──────────────────────────────
   const marlowe = await person("Marlowe Tidewell");

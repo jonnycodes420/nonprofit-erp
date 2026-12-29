@@ -840,6 +840,7 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   at the top is the length of the list, and a new kind of check adds a kind there, not a second list. An accept goes
   through an existing write (a merge, `name_fixes`, `donor_address_history`, the record) and the after-change step;
   it never invents a value: a ZIP or address is proposed only when the record or a neighbour on file holds it.
+  Five digits that number a box, a unit or a road are not a ZIP (`zipIn`, FIX-271).
 - **A dismissal is keyed by the value it was about** (`data_health_dismissals`), so it never comes back for the same
   reason and comes back if the value changes. A duplicate's dismissal is the `pair` one the duplicates line keeps.
 - **Accept all of duplicates is the bulk merge's rule**: high confidence, one household, each person once.

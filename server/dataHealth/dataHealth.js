@@ -701,7 +701,7 @@ module.exports = {
   businessLinks, isOrgPerson, FREE_MAIL,
   NICKNAMES, normName, nameRelation, judgePair, findDuplicatePairs, findPairs, pairKey, phoneKey, addressKey,
   MERGE_FIELDS, ADDRESS_GROUP, defaultChoices, keptFirstChoices, resolveMergedValues,
-  tidyAddress, oneLine, titleCase,
+  tidyAddress, oneLine, titleCase, STATES,
   TYPO_DOMAINS, ROLE_LOCALS, isValidEmail, emailIssues,
   NCOA_EXPORT_COLUMNS, mailable, ncoaExportCsv, parseCsv, readNcoaReturn, MOVE_NO_FORWARD,
 };
