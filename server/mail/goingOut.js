@@ -91,9 +91,12 @@ async function plannedEmails(ctx, orgId, days) {
       [orgId, lastDay]).catch(() => [])) {
       const start = r.first_overdue_at ? new Date(r.first_overdue_at).getTime()
         : Math.max(Date.now(), new Date(String(r.due_date).slice(0, 10) + "T12:00:00Z").getTime() + DAY);
+      let before = null;
       for (let s = r.first_overdue_at ? Number(r.step) : 0; s < PLEDGE_SCHEDULE_DAYS.length; s++) {
-        let at = start + PLEDGE_SCHEDULE_DAYS[s] * DAY;
-        if (s === Number(r.step) && r.next_reminder_at) at = new Date(r.next_reminder_at).getTime();
+        // FIX-190: the job's own dates (server/core/nextDue.js): never sooner after the one before than the days between the two.
+        let at = new Date(require("../core/nextDue").dueAfter(start, { delay_days: PLEDGE_SCHEDULE_DAYS[s] }, { delay_days: PLEDGE_SCHEDULE_DAYS[s - 1] }, before)).getTime();
+        if (s === Number(r.step) && r.next_reminder_at) at = Math.max(Date.now(), new Date(r.next_reminder_at).getTime());
+        before = at;
         if (at > horizon.getTime()) break;
         out.push({ typeKey: "pledge_reminder", donorId: r.donor_id, name: r.name, day: civil(Math.max(Date.now(), at)),
           what: `Reminder for a $${Number(r.amount || 0).toLocaleString("en-US")} pledge` });

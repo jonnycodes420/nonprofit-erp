@@ -373,9 +373,9 @@ function computeInsights(input) {
       installments: (p.installments || []).map(i => ({ ...i, due_date: ymd(i.due_date), cents: Math.round(Number(i.amount || 0) * 100) })) });
   }
 
-  // coverage: what the data covers
+  // coverage: what the data covers. FIX-232: `lastDated` is the whole file's last gift, when only some people's rows are here
   const datedAll = gifts.filter(g => g.date && g.amount_cents > 0).map(g => g.date).sort();
-  const lastDated = datedAll[datedAll.length - 1] || null, firstDated = datedAll[0] || null;
+  const lastDated = input.lastDated || datedAll[datedAll.length - 1] || null, firstDated = datedAll[0] || null;
   const undatedCount = gifts.filter(g => !g.date && g.amount_cents > 0).length;
   const gapDays = lastDated ? daysBetween(lastDated, asOf) : null;
   const dataEnd = lastDated && gapDays > 30 ? lastDated : asOf;

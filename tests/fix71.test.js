@@ -68,7 +68,9 @@ const lines = async (tok, id) => ((await api("GET", `/donors/${id}/history`, tok
   ok("§1 the org next door reads none of it", [403, 404].includes((await api("GET", `/donors/${id}/history`, next)).status) || !(await lines(next, id)).length);
   const er = await api("POST", `/donors/${id}/erase`, tok, { confirm: "ERASE" });
   const kept = await q(`SELECT COUNT(*)::int AS n FROM person_changes WHERE org_id=$1 AND donor_id=$2`, [ORG, id]), h3 = JSON.stringify((await api("GET", `/donors/${id}/history`, tok)).body);
-  ok("§1 an erased person's old and new values are gone", er.status === 200 && kept[0].n === 0 && !/0259|0281|Duluth|marlowe@/i.test(h3), [er.status, er.body, kept, h3.slice(0, 300)]);
+  // A line's own id is random hex, and once held "0281" by chance (al_c8e31d7e3020281e59b4), which read as her phone number left behind.
+  const stays = /0259|0281|Duluth|marlowe@/i.exec(h3.replace(/\b[a-z]{1,6}_[0-9a-f]{16,}\b/g, ""));
+  ok("§1 an erased person's old and new values are gone", er.status === 200 && kept[0].n === 0 && !stays, [er.status, er.body, kept, stays && stays[0], h3.slice(0, 300)]);
 
   // ── §4 THE BELL RINGS FOR MONEY ─────────────────────────────────────────
   const BELL = "org_fix71_bell", bt = await freshOrg(BELL, "Fix Seventy One Bell", "Rhea Tester");

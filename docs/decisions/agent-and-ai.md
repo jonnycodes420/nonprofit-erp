@@ -23,6 +23,9 @@ Read this when you touch anything a model or an automation does: drafts, the Ant
   ("Margaret's total", "lifetime for Margaret", "how much has Margaret given", the brief). LYBUNT says count,
   households and dollars, each the report's own. Tell me more adds only what the answer before it didn't say: a
   person's contact and gift history, a goal's givers (its figure's rows, footing), a list's next ten.
+- **An answer is shown only to somebody the page would show it to, then and later (FIX-232).** What an answer read is kept
+  with it (`voice_memos.read.took`), and the bell, the conversation, a page's notes and a follow-up ask again before they
+  show it (`server/atlas/whose.js`).
 - **The conversation is kept, per person and org, for 7 days (ATLAS-11).** It is the chain of her own requests
   (`read.atlas.follows`), read back by `GET /atlas/conversation`; Start over marks the latest as the end
   (`read.atlas.threadEnd`), deleting nothing. Nothing stored goes to a model: a new ask's read sends only its words.

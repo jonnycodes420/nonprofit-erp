@@ -27,6 +27,9 @@
 //       a sort by it is refused; the list's columns leave it out.
 //   §5  ATLAS: a question about a page the asker can't open is refused in one
 //       sentence; the same words from someone who may open it are not.
+//   §7  ANSWERS, THEN AND LATER (FIX-232, tests/lib/keptAnswers.js): what a page
+//       is closed to is closed when asked about, when acted on by asking, and
+//       when a colleague's answer is read afterwards.
 //   §6  THE TEAM TABLE'S WORDS: staff's View says billing, everyone's tasks and
 //       the Major gifts tick, and staff's Tasks "Everyone" read serves.
 //
@@ -110,6 +113,7 @@ const fill = (p, id) => String(p).replace(/:id\b|:donorId\b/g, id || "x").replac
 
 async function wipe() {
   const ids = Object.values(U).map(u => u[0]);
+  await require("./lib/keptAnswers").wipe(q, ORG);
   await q(`DELETE FROM user_sessions WHERE user_id = ANY($1)`, [ids]).catch(() => {});
   for (const t of ["atlas_actions", "voice_memos", "opportunities", "tasks", "donor_scores", "gifts", "recurring_subscriptions"])
     await q(`DELETE FROM ${t} WHERE org_id = $1`, [ORG]).catch(() => {});
@@ -267,6 +271,9 @@ const text = b => (typeof b === "string" ? b : JSON.stringify(b || ""));
   ok("§6 staff's View says billing, everyone's tasks and the Major gifts tick", /but billing/.test(view) && /everyone's tasks/i.test(view) && /Major gifts tick/.test(view), view);
   const everyone = await api("GET", "/tasks?scope=all", tok.staff);
   ok("§6 staff's Tasks Everyone serves, as the table now says", everyone.status === 200 && text(everyone.body).includes("Zzadmin call the bank"), everyone.status);
+
+  // ── §7 AN ANSWER, THEN AND LATER (FIX-232) ──────────────────────────────
+  await require("./lib/keptAnswers").run({ ok, q, api, ORG, U, tok, PERSON, isMajor: p => ["GET", "POST"].some(m => ruleOf(m, p.split("?")[0]) === "majorGifts") });
 
   await wipe();
   await closeDb();

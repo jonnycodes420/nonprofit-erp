@@ -23,6 +23,7 @@ async function answer({ req, query, step, top100Rows, today }) {
   const orgId = req.user.orgId;
   if (!(await P.canSee(req.user.userId, orgId)))
     return { kind: "refused", state: "refused", line: "The Top 100 is for admins and staff with the major gifts permission." };
+  require("../auth/roleRules").took(req, "majorGifts");
   // POLISH-12: an org that has not turned the Top 100 on gets no Top 100 answer.
   const SW = require("./top100Switch");
   if (!(await SW.top100On(query, orgId))) return { kind: "refused", state: "refused", line: SW.OFF_LINE, link: SW.OFF_LINK };

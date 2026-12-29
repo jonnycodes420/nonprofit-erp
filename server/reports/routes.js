@@ -51,8 +51,10 @@ app.get("/figures/:source/rows", requireAuth, wrap(async (req, res) => {
   if (String(req.params.source) === "why" && params.q === "more" && !(await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId))) {
     return res.status(403).json({ error: "major_gifts_only" });
   }
+  if (String(req.params.source) === "why" && params.q === "more") require("../auth/roleRules").took(req, "majorGifts");
   // WEALTH-1: a figure whose question names the Wealth Score opens only for someone who may see it.
-  if (require("../wealth/access").names(params) && !(await require("../wealth/access").maySee(req.user.userId, req.user.orgId))) return res.status(403).json(require("../wealth/access").REFUSAL);
+  const WA = require("../wealth/access");
+  if (WA.names(params)) { if (!(await WA.maySee(req.user.userId, req.user.orgId))) return res.status(403).json(WA.REFUSAL); require("../auth/roleRules").took(req, "wealth"); }
   try {
     const out = await figureSources.figure(req.user.orgId, { key: String(req.params.source), params },
       { computeRetentionRate, computeDriftForDonors }, { page, pageSize });
@@ -75,7 +77,9 @@ async function figureRowsFor(req, res) {
   if (String(req.params.source) === "why" && params.q === "more" && !(await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId))) {
     res.status(403).json({ error: "major_gifts_only" }); return null;
   }
-  if (require("../wealth/access").names(params) && !(await require("../wealth/access").maySee(req.user.userId, req.user.orgId))) { res.status(403).json(require("../wealth/access").REFUSAL); return null; }   // WEALTH-1
+  if (String(req.params.source) === "why" && params.q === "more") require("../auth/roleRules").took(req, "majorGifts");
+  const WA = require("../wealth/access");   // WEALTH-1
+  if (WA.names(params)) { if (!(await WA.maySee(req.user.userId, req.user.orgId))) { res.status(403).json(WA.REFUSAL); return null; } require("../auth/roleRules").took(req, "wealth"); }
   try {
     const rows = await figureSources.allRows(req.user.orgId, { key: String(req.params.source), params },
       { computeRetentionRate, computeDriftForDonors });

@@ -124,7 +124,9 @@ async function buildDonorListFilter(req) {
   // FIX-22 · the Room to give sort reads the word for the whole org (a
   // handful of set-wise queries side by side, never one per row), and only
   // for someone who may see it; anyone else gets the list's own order.
-  const q = req.query || {};
+  let q = req.query || {};
+  // FIX-232: the people one kept answer found, for whoever may read that answer now (server/atlas/whose.js).
+  if (q.fromAtlas && !(await require("../auth/portfolio").recordOpen(req, "atlasaction", q.fromAtlas))) q = { ...q, fromAtlas: "-" };
   let opts = {};
   // ACCESS-2: their people only, for a portfolio user (and "" for everyone else).
   const visible = require("../auth/portfolio").visibleSql(req);
