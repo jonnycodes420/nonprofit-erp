@@ -270,6 +270,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/compute.js": "Atlas's calculator: add, subtract, difference, remaining and percent, in whole cents, with the working",
   "shared/numbers/migrationLedger.js": "an import's gifts as they stand now, for its verification sheet",
   "shared/numbers/migrationSheet.js": "a verification sheet's lines: the old system's number, Steward's, and the named parts between",
+  "shared/numbers/givenByName.js": "who gave by name in a year, home by home, and what is left of it after refunds (the annual report's names)",
   "shared/numbers/anniversary.js": "the day a giving anniversary falls on",
   "shared/numbers/anonymousGifts.js": "which gifts are anonymous: marked so, or given with no name",
   "shared/numbers/answerUnit.js": "the unit an Atlas answer's figure carries",

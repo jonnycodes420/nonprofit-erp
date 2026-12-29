@@ -427,6 +427,7 @@
       "shared/displayDate.js",
       "shared/orgClock.js",
       "shared/displayName.js",
+      "shared/printNames.js",
       "shared/savedGiftWords.js",
       "shared/dpa.js",
       "shared/driftWords.js",

@@ -3,7 +3,7 @@
 // The figure is "Given by name in the year", and this is its one home: the names an annual report prints, the level each
 // one is in and the gifts behind it are all read here.
 //
-//   counts      countsInTotals.js: confirmed, received, not a credit, and its person not erased or in the Trash. No sample data
+//   counts      money.js: confirmed, received, not a credit, and its person not erased or in the Trash. No sample data
 //   year        the gift's own date
 //   refunds     come off the gift they refund, whenever they were made. One that names no gift comes off its person in the
 //               year it is dated
@@ -14,7 +14,7 @@
 //   fund        holding the gift is an organization: a gift on somebody's own record is already theirs. A company's own match
 //               is the company's gift
 "use strict";
-const CT = require("./countsInTotals");
+const { MONEY, GIFT } = require("./money");
 const { ANON_GIFT_SQL } = require("./anonymousGifts");
 const { deductibleElsewhere } = require("./deductibleElsewhere");
 const { isOrganization } = require("./isOrganization");
@@ -47,21 +47,20 @@ async function homesOf(query, orgId) {
 
 // -> { homes, gave: Map person -> { cents, gifts, anonToo, fund, via, rows }, hidden: Set person, anonymousOnly: [person], refunded: [person] }
 async function givenByName(query, orgId, { from, to }) {
-  const [homes, gifts, loose] = await Promise.all([
+  const [homes, money] = await Promise.all([
     homesOf(query, orgId),
-    query(`SELECT g.id, g.donor_id, g.amount, g.date, g.type, g.payment_method, g.notes, g.external_id, g.also_external_ids, d.name, d.kind, ${ANON_GIFT_SQL("g", "d")} AS anon
+    query(`SELECT g.id, g.donor_id, g.amount, g.date, g.type, g.payment_method, g.notes, g.external_id, g.also_external_ids, d.name, d.kind, ${ANON_GIFT_SQL("g", "d")} AS anon,
+                  EXISTS (SELECT 1 FROM gifts o WHERE o.id = g.refund_of AND o.org_id = g.org_id) AS names_its_gift
              FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-            WHERE g.org_id = ? AND g.date >= ? AND g.date <= ? AND g.amount > 0 AND ${CT.COUNTS_ROW("g")} AND ${PERSON("d")} AND g.is_sample IS NOT TRUE`, [orgId, from, to]),
-    // money that went back and names no gift on file
-    query(`SELECT g.id, g.donor_id, g.amount, g.date, d.name, ${ANON_GIFT_SQL("g", "d")} AS anon
-             FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-            WHERE g.org_id = ? AND g.date >= ? AND g.date <= ? AND g.amount < 0 AND ${CT.COUNTS_ROW("g")} AND ${PERSON("d")} AND g.is_sample IS NOT TRUE
-              AND NOT EXISTS (SELECT 1 FROM gifts o WHERE o.id = g.refund_of AND o.org_id = g.org_id)`, [orgId, from, to]),
+            WHERE g.org_id = ? AND g.date >= ? AND g.date <= ? AND ${MONEY("g")} AND ${PERSON("d")} AND g.is_sample IS NOT TRUE`, [orgId, from, to]),
   ]);
+  // A gift refunded in full is read too: its person is counted in "had everything refunded". What is left decides the rest.
+  const gifts = money.filter(g => cents(g.amount) > 0);
+  const loose = money.filter(g => cents(g.amount) < 0 && !g.names_its_gift);   // money that went back and names no gift on file
   const ids = gifts.map(g => g.id);
   const sent = new Map(gifts.filter(g => isOrganization(g) && !COMPANY_MATCH.test(g.external_id || "") && ["daf", "work"].includes(deductibleElsewhere(g))).map(g => [g.id, g]));
   const [refunds, credits] = await Promise.all([
-    query(`SELECT r.id, r.refund_of, r.amount, r.date FROM gifts r WHERE r.org_id = ? AND r.refund_of = ANY(?::text[]) AND ${CT.COUNTS_ROW("r")} ORDER BY r.date, r.id`, [orgId, ids]),
+    query(`SELECT r.id, r.refund_of, r.amount, r.date FROM gifts r WHERE r.org_id = ? AND r.refund_of = ANY(?::text[]) AND ${MONEY("r")} ORDER BY r.date, r.id`, [orgId, ids]),
     // whoever asked for the gift (role 'solicitor') didn't give it
     query(`SELECT sc.gift_id, sc.donor_id, sc.amount, d.kind FROM gift_soft_credits sc JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id AND ${PERSON("d")}
             WHERE sc.org_id = ? AND sc.gift_id = ANY(?::text[]) AND sc.role <> 'solicitor' ORDER BY sc.amount DESC, sc.donor_id`, [orgId, [...sent.keys()]]),
@@ -106,7 +105,7 @@ async function givenByName(query, orgId, { from, to }) {
 // The first day anybody gave by name, for the years a list can offer. Null when nobody has.
 async function firstDayByName(query, orgId) {
   const [r] = await query(`SELECT MIN(g.date) AS day FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE g.org_id = ? AND g.amount > 0 AND g.date >= '1900' AND ${CT.COUNTS_ROW("g")} AND ${PERSON("d")} AND g.is_sample IS NOT TRUE AND NOT ${ANON_GIFT_SQL("g", "d")}`, [orgId]);
+      WHERE g.org_id = ? AND g.date >= '1900' AND ${GIFT("g")} AND ${PERSON("d")} AND g.is_sample IS NOT TRUE AND NOT ${ANON_GIFT_SQL("g", "d")}`, [orgId]);
   return r && r.day ? String(r.day).slice(0, 10) : null;
 }
 
