@@ -557,6 +557,8 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
       wait = putDone(); await box.click(); await box.blur(); await wait;
       ok("§19 …and leaving the box again saves it", (await row(n.id)).notes === "Words she must not lose.", await row(n.id));
 
+      // The save has landed; the screen drops the message a moment after. One that never goes is still red.
+      await page.getByTestId("ev-action-error").waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
       ok("§19 …and the message goes once it is saved", (await page.getByTestId("ev-action-error").count()) === 0, await page.getByTestId("ev-action-error").count());
 
       // Leaving the page from the box, still typing in it. On the first build: the browser's Back sent nothing, and a save

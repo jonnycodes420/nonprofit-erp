@@ -53,7 +53,7 @@ const path = require("path");
 const http = require("http");
 const { execFileSync } = require("child_process");
 const { BASE, ok, summary, login, api, q, closeDb } = require("./helpers");
-const { testNow } = require("./clock");
+const { testNow, dayOffset } = require("./clock");
 // The battery server's key (tests/run-all.sh); the backfill script and the
 // asset reader below run in this process's env, so they must hold the same one.
 process.env.STEWARD_CREDENTIAL_KEY = process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789";
@@ -454,7 +454,7 @@ const countLike = async (orgId, needle) => {
   // Steward's own dates, being written onto somebody's calendar.
   PROVIDER.meetings = [];
   for (let i = 0; i < 15; i++) await q(`INSERT INTO tasks (id,org_id,title,donor_id,assigned_to,assigned_to_name,due,done,created_by,created_by_name)
-    VALUES ($1,$2,$3,'d_a_marion','u_int4_ben','u_int4_ben',$4,0,'system:test','test')`, [`t_int4_${i}`, A, `Call ${i}`, new Date(testNow() + (i + 1) * 864e5).toISOString().slice(0, 10)]);
+    VALUES ($1,$2,$3,'d_a_marion','u_int4_ben','u_int4_ben',$4,0,'system:test','test')`, [`t_int4_${i}`, A, `Call ${i}`, dayOffset(i + 1)]);
   await connect("mbx_ben", A, "u_int4_ben", "google");
   await q(`UPDATE mailbox_connections SET push_dates=true WHERE id='mbx_ben'`);
   PROVIDER.slow = 100;
