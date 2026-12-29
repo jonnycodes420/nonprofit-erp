@@ -4,7 +4,7 @@ import { T, SectionLabel } from "../shared";
 import { errorMessage } from "../../lib/domainError";
 import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../Uploader";
 import { resolveAssetUrl } from "../../lib/assetUrl";
-import { PortalBannerCrop, PORTAL_IMPACT_PHOTO_RATIO } from "../PortalBanner";
+import PortalBannerCrop, { PORTAL_IMPACT_PHOTO_RATIO } from "../PortalBannerCrop";
 import { countLabel } from "../../../../shared/countWords.js";
 import { displayDate } from "../../../../shared/displayDate";
 import { askConfirm } from "../ConfirmDialog";
