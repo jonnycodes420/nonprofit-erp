@@ -40,4 +40,26 @@ async function marksAt(orgId, emails, ids) {
     .map(r => ({ id: r.id, email: emailKey(r.email), deceased: r.deceased === true, saysNo: [r.do_not_contact, r.do_not_email, r.email_unreachable].includes(true) }));
 }
 
-module.exports = { marksAt, peopleAt, closeTo, whoHas, namedOn };
+// FIX-159: who each of these addresses is about, for a mark that has to follow the person: Map address -> { main, people }.
+// `main`: somebody on file has it as their main one, and then only they and anybody in the Trash with it count. Otherwise it is
+// whoever whoseAddress.js says: a second address, one from before, a merged record's, the Trash's. `known`: Map address -> ids
+// already known to have it, so one saved with a stray space is found.
+async function aboutPeople(orgId, emails, known) {
+  const W = require("./whoseAddress"), said = await W.whose(query, orgId, emails), idsOf = e => [...new Set([...(known.get(e) || []), ...(said.get(e) || [])])];
+  const all = [...new Set(emails.flatMap(idsOf))];
+  const rows = all.length ? await query(`SELECT d.id, d.email, d.deleted_at, d.deceased, d.do_not_contact, d.do_not_email, d.do_not_solicit FROM donors d
+      WHERE d.org_id = ? AND d.id = ANY(?::text[]) AND d.erased_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id = d.org_id AND m.merged_id = d.id AND m.undone_at IS NULL)`, [orgId, all]) : [];
+  const byId = new Map(rows.map(r => [r.id, { id: r.id, email: emailKey(r.email), inTrash: !!r.deleted_at, noAsk: r.do_not_solicit === true, saysNo: [r.deceased, r.do_not_contact, r.do_not_email].includes(true) }]));
+  return new Map(emails.map(e => {
+    const there = idsOf(e).map(id => byId.get(id)).filter(Boolean), main = there.some(p => !p.inTrash && p.email === e);
+    return [e, { main, people: main ? there.filter(p => p.email === e) : there }];
+  }));
+}
+// Every address somebody marked do not ask for money has or had, but for the people in `except` (samples).
+async function addressesOfMarked(orgId, except) {
+  const ids = (await query("SELECT id FROM donors WHERE org_id = ? AND do_not_solicit AND erased_at IS NULL", [orgId])).map(r => r.id).filter(id => !except.has(id));
+  return ids.length ? require("./whoseAddress").everyAddress(query, orgId, ids) : [];
+}
+
+module.exports = { aboutPeople, addressesOfMarked, marksAt, peopleAt, closeTo, whoHas, namedOn };

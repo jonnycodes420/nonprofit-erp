@@ -3419,7 +3419,7 @@
    "link": "/help/trash",
    "route": "/app/settings?section=trash",
    "screen": "settings:trash",
-   "text": "A person stays in Trash for 30 days, then Steward deletes them for good. Each row shows the day that happens."
+   "text": "A person stays in Trash for 30 days, then Steward deletes them for good. Each row shows the day that happens.\nThere is one exception. Somebody whose card can still be charged for a recurring plan, running or paused, stays in Trash until you restore them or cancel the plan on Recurring. Their row shows no day."
   },
   {
    "id": "helpdoc:trash:3",
@@ -3469,7 +3469,7 @@
    "link": "/help/trash",
    "route": "/app/settings?section=trash",
    "screen": "settings:trash",
-   "text": "\"Empty trash\" deletes people for good, along with their gifts. Choose how long ago they were deleted, click \"Empty trash\", then confirm the number. This can't be undone, and nobody can restore them afterwards."
+   "text": "\"Empty trash\" deletes people for good, along with their gifts. Choose how long ago they were deleted, click \"Empty trash\", then confirm the number. This can't be undone, and nobody can restore them afterwards.\nSomebody whose card can still be charged for a recurring plan is left in Trash, and Steward says who stays before you confirm. Steward never cancels the plan for you. Restore them, or open Recurring and cancel the plan. After that, \"Empty trash\" takes them like anybody else."
   },
   {
    "id": "helpdoc:trash:8",
