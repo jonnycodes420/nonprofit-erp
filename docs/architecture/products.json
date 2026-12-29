@@ -738,6 +738,7 @@
       "server/donors/reengageChange.js",
       "server/donors/refundThanks.js",
       "server/finance/emailMarketing.js",
+      "server/finance/emailToolList.js",
       "server/finance/emailNoAsk.js",
       "server/finance/emailTags.js",
       "server/finance/meetings.js",

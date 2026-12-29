@@ -1,6 +1,9 @@
-// server/webhooks/mailchimp.js · Mailchimp's unsubscribes, as they happen.
+// server/webhooks/mailchimp.js · Mailchimp's unsubscribes, as they happen, IF Mailchimp has been given this address.
 //
-// SPLIT-7: moved VERBATIM from routes/webhooks.js. Nothing in it changed.
+// FIX-208: nothing in Steward gives it to Mailchimp. Unless somebody typed it in there by hand no message ever comes, and the
+// nightly read (server/finance/emailMarketing.js) is the only way in.
+//
+// SPLIT-7: moved from routes/webhooks.js.
 //
 // routes/webhooks.js mounts it: its router sits inside routes/webhooks.js's r0, at the place
 // its routes held in the one file, under the same middleware.
@@ -9,7 +12,7 @@
 // Tests read it through readSource("server.js") and splitText("routes/webhooks.js") (scripts/lib/readSource.js).
 const express = require("express");
 const { rateLimit } = require("../auth/rateLimitStore");   // SCALE-1: shared by every replica
-const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { saveOptOuts } = require("../core/emailToolOptOuts");   // FIX-208
 
 const routers = {
   r0: express.Router(),
@@ -17,7 +20,7 @@ const routers = {
 
 function mount(ctx) {
 const {
-  crypto, orgToday, orgTz, query, rateLimitDisabled, rateLimitHandler, recordUnsubscribe, run,
+  crypto, orgTz, query, rateLimitDisabled, rateLimitHandler, recordUnsubscribe,
 } = ctx;
 let app = routers.r0;
 
@@ -74,36 +77,13 @@ app.post("/mailchimp/webhook/:secret", mailchimpWebhookLimiter,
     const decision = status ? EM.optOutFromStatus(status) : { optOut: false };
     if (!decision.optOut) return done();
 
-    // ── A BOUNCE IS NOT AN UNSUBSCRIBE, AND THE TWO WRITES ARE DIFFERENT ──
-    // BUILD-94 keeps these apart and so does this. Mailchimp's `cleaned` means
-    // the address stopped working; she did not ask for anything. Writing it as
-    // an `unsubscribed` suppression would put "she asked to stop" on a donor's
-    // record about somebody whose mailbox merely broke, and it would outrank
-    // the bounce in every later reading. So: `unsubscribe` writes the
-    // suppression, `cleaned` writes unreachable, and neither writes the other.
-    if (decision.kind === "unreachable") {
-      await run(
-        `UPDATE donors SET email_unreachable=true, email_unreachable_at=NOW(), email_unreachable_reason=?
-          WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL`,
-        ["Mailchimp reported this address as cleaned", conn.org_id, email]).catch(() => {});
-    } else {
-      const already = await query(
-        `SELECT 1 FROM email_suppressions WHERE LOWER(email)=? AND (org_id=? OR org_id IS NULL) AND source NOT LIKE 'import:%' LIMIT 1`,
-        [email, conn.org_id]);
-      if (!already.length) await recordUnsubscribe(email, conn.org_id, "campaign");
-    }
-    const [d] = await query(
-      `SELECT id FROM donors WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL LIMIT 1`,
-      [conn.org_id, email]);
-    if (d) {
-      await run(
-        `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by) VALUES (?,?,?,?,?,?,?)`,
-        [newId("int"), conn.org_id, d.id, "email",
-         decision.kind === "unreachable" ? "Email stopped working in Mailchimp." : "Unsubscribed in Mailchimp.",
-         orgToday(await orgTz(conn.org_id)), "system:email-marketing/mailchimp"]).catch(() => {});   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
-    }
+    // A BOUNCE IS NOT AN UNSUBSCRIBE: `cleaned` is a mailbox that stopped working, and writing it as an unsubscribe would put "she
+    // asked to stop" on somebody who asked for nothing. The nightly read's own function keeps the two apart, and says who an
+    // address is, so the two can't differ (FIX-208). Mailchimp's message has no time in it, so it is dated today.
+    await saveOptOuts({ orgId: conn.org_id, org: await orgTz(conn.org_id), tool: { key: "mailchimp", label: "Mailchimp" },   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
+      rows: [{ email, kind: decision.kind }], record: recordUnsubscribe });
     // A webhook NUDGES; it never becomes the only record. The next daily pull
-    // reconciles anything this missed.
+    // reads the whole list, whether or not a message came.
     return done();
   } catch (e) {
     console.error("[mailchimp:webhook] failed:", e.message);

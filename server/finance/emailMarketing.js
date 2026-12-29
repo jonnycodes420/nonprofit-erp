@@ -14,6 +14,8 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 const TAGS = require("./emailTags");   // FIX-160: put on, and take off, the tags a group carries
 const AT_ADDRESS = require("../core/atAddress");
 const NO_ASK = require("./emailNoAsk");   // FIX-159: who carries the tag "Do not ask for money"
+const { readList, ccNextPath } = require("./emailToolList");   // FIX-208: a whole list, or a plain "not all of it"
+const { saveOptOuts } = require("../core/emailToolOptOuts");   // FIX-208: who a stop there is here, and its one write
 
 const routers = {
   r0: express.Router(),
@@ -27,7 +29,7 @@ let sharedProcessEmailMarketing = null;
 function mount(ctx) {
 const {
   accessTokenFor, actor, checkWriteAccess, crypto, emailMarketingMod, filterBySegment, oauthEnv, oauthMod,
-  query, recordUnsubscribe, requireAdmin, requireAuth, resolveSegmentSpec, run, wrap, writeAuditLog,
+  orgTz, query, recordUnsubscribe, requireAdmin, requireAuth, resolveSegmentSpec, run, wrap, writeAuditLog,
 } = ctx;
 let app = routers.r0;
 
@@ -132,18 +134,7 @@ const mailchimpBase = row => process.env.MAILCHIMP_API_BASE || `https://${row.se
 // CONNECT-2: the same stand-in seam for Constant Contact, read at CALL time so
 // a test boot's CONSTANT_CONTACT_API_BASE is honoured. Unset in production.
 const ccBase = () => process.env.CONSTANT_CONTACT_API_BASE || "https://api.cc.email/v3";
-// Constant Contact pages with `_links.next.href`, which it sends either whole
-// ("https://api.cc.email/v3/contacts?cursor=…") or from the root ("/v3/…").
-// Either way the part after the version is the path the fetcher appends.
-function ccNextPath(body) {
-  const href = body && body._links && body._links.next && body._links.next.href;
-  if (!href) return null;
-  const m = /\/v3(\/.*)$/.exec(String(href));
-  return m ? m[1] : null;
-}
-// How many pages of one Constant Contact listing a run reads. 20 pages of 500
-// unsubscribes is ten thousand people. Every run starts at the first page, so past
-// that Steward can't tell who asked to stop there, and adds nobody (FIX-160).
+// How many pages of one Constant Contact campaign report a run reads. Who asked to stop is read to the end (emailToolList.js).
 const CC_MAX_PAGES = 20;
 
 // FIX-160 item 5: THE TOOL SAYS "SLOW DOWN" (429). Constant Contact takes four requests a second, so its requests leave a
@@ -205,9 +196,20 @@ async function emailToolFetch(orgId, provider, row, path, { method = "GET", body
     const err = new Error(providerErrorSentence(provider, r.status, text));
     err.status = r.status;
     err.providerBody = text;
+    err.fromTool = true;
     throw err;
   }
-  return r.json().catch(() => ({}));
+  // An answer to a write may be empty: Mailchimp's tag call answers with nothing.
+  if (method !== "GET") return r.json().catch(() => ({}));
+  // FIX-208: AN ANSWER THAT CAN'T BE READ IS NOT AN EMPTY ONE. Cut off, it was taken as "nobody unsubscribed", and the people who had
+  // were sent back to the tool. The same for a list of people with no list in it.
+  const got = await r.json().catch(() => null), list = /^\/lists\/[^/]+\/members\?/.test(path) ? "members" : /^\/contacts\?/.test(path) ? "contacts" : null;
+  if (!got || typeof got !== "object" || (list && !Array.isArray(got[list]))) {
+    console.error(`[email-marketing] ${provider} ${path.split("?")[0]} gave an answer that couldn't be read`);
+    const err = new Error(`${provider === "mailchimp" ? "Mailchimp" : "Constant Contact"}'s answer was cut off. Steward will try again on the next check.`);
+    err.status = 502; err.fromTool = true; throw err;
+  }
+  return got;
 }
 
 // The provider's refusal in words a person can act on. A raw status code on a
@@ -233,31 +235,17 @@ async function providerAudiences(orgId, provider, row) {
   return (body.lists || []).map(l => ({ id: l.list_id, name: l.name, members: l.membership_count ?? null }));
 }
 
-/** The addresses the tool already holds, so "new to Mailchimp" is a real count. */
+/** The addresses the tool already holds, so "new to Mailchimp" is a real count: { emails, whole }. */
 async function knownEmails(orgId, provider, row) {
   const mapping = row.mapping
     ? (typeof row.mapping === "string" ? JSON.parse(row.mapping || "null") : row.mapping) : null;
   const audienceId = mapping?.audienceId || row.audience_id;
-  if (!audienceId) return [];
-  if (provider === "mailchimp") {
-    const out = [];
-    for (let offset = 0; offset < 5000; offset += 1000) {
-      const body = await emailToolFetch(orgId, provider, row,
-        `/lists/${encodeURIComponent(audienceId)}/members?count=1000&offset=${offset}&fields=members.email_address,total_items`);
-      const members = body.members || [];
-      out.push(...members.map(m => m.email_address));
-      if (out.length >= (body.total_items || 0) || !members.length) break;
-    }
-    return out;
-  }
-  const out = [];
-  let cursor = `/contacts?lists=${encodeURIComponent(audienceId)}&limit=500&include=email_address`;
-  for (let page = 0; page < 10 && cursor; page++) {
-    const body = await emailToolFetch(orgId, provider, row, cursor);
-    out.push(...(body.contacts || []).map(c => c.email_address?.address).filter(Boolean));
-    cursor = ccNextPath(body);
-  }
-  return out;
+  if (!audienceId) return { emails: [], whole: true };
+  const emails = [], id = encodeURIComponent(audienceId), mc = provider === "mailchimp";
+  const list = await readList({ provider, withinMs: PREVIEW_MS, ask: path => emailToolFetch(orgId, provider, row, path),
+    path: mc ? `/lists/${id}/members?` : `/contacts?lists=${id}&limit=500&include=email_address`,
+    take: async rows => { emails.push(...rows.map(r => (mc ? r.email_address : r.email_address?.address)).filter(Boolean)); } });
+  return { emails, whole: list.finished };
 }
 
 // WHAT IS CONNECTED, AND WHAT IT IS SET TO. Read-only, and it never returns a
@@ -338,8 +326,9 @@ app.post("/email-marketing/:provider/preview", requireAuth, requireAdmin, wrap(a
   // compare against, so "new" is every eligible person, which is the honest
   // answer for an org that has not connected yet.
   const row = await emailProviderRow(req.user.orgId, provider);
-  const known = row ? await knownEmails(req.user.orgId, provider, row).catch(() => []) : [];
-  const counts = EM.previewCounts(people, { mapping: groups, knownEmails: known });
+  const known = row ? await knownEmails(req.user.orgId, provider, row) : { emails: [], whole: true };
+  // FIX-208: a list that wasn't read to its end can't say who is new there, so no number is given.
+  const counts = EM.previewCounts(people, { mapping: groups, knownEmails: known.whole ? known.emails : null });
   const marked = people.filter(p => p.noAsk && EM.pushDecision(p).push);
   res.json({
     total: counts.total, newToTool: counts.newToTool, alreadyThere: counts.alreadyThere,
@@ -473,6 +462,17 @@ async function readAndPush(orgId, provider, row, mapping, { staffClick, who }) {
     who: who || { id: `system:email-marketing/${provider}`, name: "Email" } };
   try {
     const optOuts = await pullOptOuts(orgId, provider, row, mapping.audienceId, touched, runCtx);
+    // FIX-208: HALF A LIST NEVER LOOKS WHOLE. Somebody not read yet may have asked to stop, so nobody is added, no tag changes, and
+    // "Last read" keeps its time. The line is on the card until a read gets to the end. It is saved before the campaigns are read,
+    // and a tool that says "slow down" isn't asked for them.
+    if (runCtx.unread) {
+      const note = EM.unreadSentence({ provider, adding: mapping.push === true, ...runCtx.unread });
+      await run(`UPDATE email_marketing_connections SET status='active', last_note=?, last_error=NULL, last_error_at=NULL, updated_at=NOW()
+                  WHERE id=? AND status <> 'disconnected'`, [note, row.id]);
+      const campaigns = runCtx.unread.slow ? 0 : await pullCampaigns(orgId, provider, row, touched, runCtx).catch(e => { if (e.status === 429) return 0; throw e; });
+      return { ok: true, pushed: 0, campaigns, optOuts, updated: touched.size, refused: [], skipped: runCtx.skipped,
+               sentence: EM.syncSentence({ provider, campaigns, optOuts, updated: touched.size, skipped: runCtx.skipped, note }) };
+    }
     const campaigns = await pullCampaigns(orgId, provider, row, touched, runCtx);
     const { pushed, refused, note, tagsLater } = await pushAudience(orgId, provider, row, mapping, runCtx);
     // ONE REFUSED ADDRESS IS A ROW, NOT AN OUTAGE. Before MAILCHIMP-1 the first
@@ -539,6 +539,8 @@ const NOT_AN_INCIDENT = [409, 503];
 const REFUSED_KEPT = 500;
 // FIX-160: how many people one press sends, while somebody waits on the button, and how many one night does.
 const PRESS_PEOPLE = 500, NIGHT_PEOPLE = 2000;
+// FIX-208: how long the preview reads the tool's list while somebody waits for the count.
+const PREVIEW_MS = 25000;
 async function noteEmailToolError(orgId, id, sentence, status) {
   if (status && (NOT_AN_INCIDENT.includes(status) || status === 429)) return;   // FIX-160: "slow down" is not a breakage
   await run(
@@ -598,7 +600,7 @@ async function pushAudience(orgId, provider, row, mapping, runCtx = { toolUnsubs
   const saved = typeof row.push_round === "string" ? JSON.parse(row.push_round || "null") : row.push_round;
   const round = saved && saved.audienceId === mapping.audienceId ? saved : { audienceId: mapping.audienceId, gone: [], left: [], refused: 0 };
   const goneSet = new Set(round.gone), left = new Map(round.left.map(p => [p.id, p]));
-  const due = runCtx.optOutsCut ? [] : may.filter(p => !goneSet.has(p.id) && (press || (left.get(p.id) || {}).email === p.email))
+  const due = may.filter(p => !goneSet.has(p.id) && (press || (left.get(p.id) || {}).email === p.email))
     .sort((x, y) => left.has(y.id) - left.has(x.id));
   const cap = press ? PRESS_PEOPLE : NIGHT_PEOPLE;
   const marks = marksNow(orgId, all.everyone);
@@ -664,9 +666,8 @@ async function pushAudience(orgId, provider, row, mapping, runCtx = { toolUnsubs
   }
   const rest = due.filter(p => !done.has(p.id)), wentSoFar = goneSet.size - round.refused + pushed;
   const next = rest.length ? { audienceId: mapping.audienceId, gone: [...goneSet, ...done], left: rest.map(p => (press ? { id: p.id, email: p.email, tags: p.tags } : left.get(p.id))), refused: round.refused + refused.length + held } : null;
-  if (!runCtx.optOutsCut) await run(`UPDATE email_marketing_connections SET push_round=?::jsonb WHERE id=?`, [next ? JSON.stringify(next) : null, row.id]);
+  await run(`UPDATE email_marketing_connections SET push_round=?::jsonb WHERE id=?`, [next ? JSON.stringify(next) : null, row.id]);
   const notes = rest.length ? [EM.partWaySentence({ provider, slow, went: wentSoFar, of: wentSoFar + rest.length, atATime: cap })] : [];
-  if (runCtx.optOutsCut) notes.push(EM.cutShortSentence(provider));
 
   // ── WHO SHOULD HAVE WHICH TAG (FIX-160) ──────────────────────────────────
   // Worked out from EVERYBODY in the groups, never from who this run may add: the night skips most people, and from its own
@@ -737,85 +738,51 @@ async function pushAudience(orgId, provider, row, mapping, runCtx = { toolUnsubs
  * the record. Steward never writes the other direction: a contact the tool
  * says is subscribed does NOT un-suppress anybody here, because the more
  * restrictive answer wins and Steward never re-subscribes.
+ *
+ * FIX-208: the whole list (emailToolList.js), each page saved as it arrives.
+ * This read is the only way an unsubscribe there gets here. Constant Contact's
+ * unsubscribes are account-wide, so the account is read and not the one list.
+ * Not all read: `runCtx.unread` says so, or it throws when the tool failed.
  */
-async function pullOptOuts(orgId, provider, row, audienceId, touched = new Set(), runCtx = { skipped: 0, toolUnsubscribed: new Set() }) {
+async function pullOptOuts(orgId, provider, row, audienceId, touched, runCtx) {
   const EM = await emailMarketingMod();
-  let statuses = [];
-  if (provider === "mailchimp") {
-    for (const status of ["unsubscribed", "cleaned"]) {
-      const body = await emailToolFetch(orgId, provider, row,
-        `/lists/${encodeURIComponent(audienceId)}/members?status=${status}&count=1000&fields=members.email_address,members.status,members.last_changed`);
-      statuses.push(...(body.members || []).map(m => ({ email: m.email_address, status: m.status, at: m.last_changed })));
+  const tool = { key: provider, label: EM.providerLabel(provider) }, org = await orgTz(orgId), mc = provider === "mailchimp";
+  let brought = 0, unsaved = 0, read = 0;
+  const take = status => async members => {
+    const rows = [];
+    for (const m of members) {
+      const email = lc(mc ? m.email_address : m.email_address?.address);
+      // CONNECT-2: ONE BAD ROW NEVER BREAKS THE RUN. A contact with no address,
+      // or one no mailbox could have, is counted and passed over.
+      if (!email || EM.addressProblem(email) === "malformed") { runCtx.skipped++; continue; }
+      const { kind } = EM.optOutFromStatus(status);
+      if (kind === "unsubscribed") runCtx.toolUnsubscribed.add(email);
+      rows.push({ email, kind, at: mc ? m.last_changed : m.email_address?.opt_out_date });
     }
-  } else {
-    // CONNECT-2: EVERY PAGE, not the first 500. Constant Contact's unsubscribes
-    // are account-wide (an unsubscribed contact is unsubscribed from every
-    // list), so this reads the account, not the mapped list. `include` takes
-    // subresources only; the address comes back on every contact regardless.
-    let path = `/contacts?status=unsubscribed&limit=500`;
-    for (let page = 0; path && page < CC_MAX_PAGES; page++) {
-      const body = await emailToolFetch(orgId, provider, row, path);
-      statuses.push(...(body.contacts || []).map(c => ({
-        email: c.email_address?.address, status: "unsubscribed", at: c.email_address?.opt_out_date || null })));
-      path = ccNextPath(body);
-    }
-    runCtx.optOutsCut = !!path;
-  }
-  let written = 0;
-  for (const s of statuses) {
-    const email = String(s.email || "").trim().toLowerCase();
-    // CONNECT-2: ONE BAD ROW NEVER BREAKS THE RUN. A contact with no address,
-    // or one no mailbox could have, is counted and passed over.
-    if (!email || EM.addressProblem(email) === "malformed") { runCtx.skipped++; continue; }
-    const decision = EM.optOutFromStatus(s.status);
-    if (!decision.optOut) continue;
-    if (decision.kind === "unsubscribed") runCtx.toolUnsubscribed.add(email);
-    // A database refusal on one person is that person's problem, not the run's:
-    // nothing was written for them, so the next read simply tries again.
     try {
-    // MAILCHIMP-1: ONLY PEOPLE STEWARD ALREADY HAS, the same rule the activity
-    // read keeps. An address on her newsletter list that is nobody on file is
-    // not written into Steward at all.
-    const [d] = await query(`SELECT id FROM donors WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL LIMIT 1`,
-      [orgId, email]);
-    if (!d) continue;
-    // A BOUNCE IS NOT AN UNSUBSCRIBE. The same split the webhook makes, for
-    // the same reason: `cleaned` is a mailbox that stopped working and
-    // `unsubscribed` is a person who asked to stop, and recording either as
-    // the other is a false statement on a donor's record.
-    if (decision.kind === "unreachable") {
-      const [already] = await query(
-        `SELECT email_unreachable FROM donors WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL LIMIT 1`,
-        [orgId, email]);
-      if (already && already.email_unreachable === true) continue;
-      await run(
-        `UPDATE donors SET email_unreachable=true, email_unreachable_at=NOW(), email_unreachable_reason=?
-          WHERE org_id=? AND LOWER(email)=? AND deleted_at IS NULL`,
-        [`${EM.providerLabel(provider)} reported this address as ${s.status}`, orgId, email]).catch(() => {});
-    } else {
-      const already = await query(
-        `SELECT 1 FROM email_suppressions WHERE LOWER(email)=? AND (org_id=? OR org_id IS NULL) AND source NOT LIKE 'import:%' LIMIT 1`,
-        [email, orgId]);
-      if (already.length) continue;
-      // The ONE unsubscribe write, BUILD-94's, and the record's own flag beside
-      // it as the mail decisions file asks.
-      await recordUnsubscribe(email, orgId, "campaign");
-      await run(`UPDATE donors SET do_not_email=true WHERE id=? AND org_id=?`, [d.id, orgId]);
+      const out = await saveOptOuts({ orgId, org, tool, rows, record: recordUnsubscribe });
+      brought += out.saved; unsaved += out.failed;
+      for (const id of out.people) touched.add(id);
+    } catch (e) { unsaved += rows.length; console.error(`[email-marketing] ${provider} a page of opt-outs not saved:`, e.message); }
+  };
+  const lists = mc ? ["unsubscribed", "cleaned"].map(status => [status, `/lists/${encodeURIComponent(audienceId)}/members?status=${status}`])
+    : [["unsubscribed", "/contacts?status=unsubscribed&limit=500"]];
+  for (const [status, path] of lists) {
+    const dead = status === "cleaned";
+    const list = await readList({ provider, path, fields: ["last_changed"], ask: p => emailToolFetch(orgId, provider, row, p), take: take(status) });
+    if (list.why === "failed") {
+      if (!list.error.fromTool) throw list.error;   // Steward holds no sign-in, or its own fault: today's words
+      const said = EM.stoppedPartwaySentence({ provider, status: list.error.status, sentence: list.error.message, saved: !unsaved,
+        read: dead ? read + list.read : list.read, dead: dead && !runCtx.unread });
+      throw Object.assign(new Error(said), { status: 502 });   // the tool failed, so the card says so whatever number it gave
     }
-    touched.add(d.id);
-    await run(
-      `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by)
-       VALUES (?,?,?,?,?,?,?)`,
-      [newId("int"), orgId, d.id, "email",
-       `${decision.kind === "unreachable" ? "Email stopped working" : "Unsubscribed"} in ${EM.providerLabel(provider)}.`,
-       String(s.at || new Date().toISOString()).slice(0, 10), `system:email-marketing/${provider}`]).catch(() => {});
-    written++;
-    } catch (e) {
-      console.error(`[email-marketing] ${provider} opt-out row skipped:`, e.message);
-      runCtx.skipped++;
-    }
+    if (list.why) runCtx.unread = { slow: list.why === "slow", dead: dead && !runCtx.unread };
+    if (list.why === "slow") break;
+    read += list.read;
   }
-  return written;
+  // Read and not saved is the same to her as not read: somebody who stopped may still be emailed.
+  if (unsaved && (!runCtx.unread || runCtx.unread.dead)) runCtx.unread = { slow: false, dead: false };
+  return brought;
 }
 
 /**

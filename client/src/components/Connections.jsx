@@ -557,7 +557,7 @@ export function ConnectionsView({ isReadOnly, isAdmin = true, onNavigate, onlyId
       const r = await apiFetch(`/email-marketing/${encodeURIComponent(c.provider)}/sync`, { method: "POST" });
       setMsg(r.sentence); load();
     } catch (e) {
-      setMsg(e?.sentence || e?.body?.sentence || errorMessage(e, "That check did not finish."));
+      setMsg(e?.sentence || e?.body?.sentence || errorMessage(e, "That check did not finish.")); load();   // FIX-208: the card says it too
     } finally { setBusy(""); }
   };
 
