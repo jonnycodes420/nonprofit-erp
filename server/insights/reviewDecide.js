@@ -39,6 +39,8 @@ const { newId } = require("../shared/newId");
 const GSIG = require("../donors/giftSignals");   // SIGNALS-1
 const MANY = require("../donors/manyGifts");
 const WE = require("../effects/writeEffects");
+const MERGES = require("../shared/followMerges");
+const { unmarkInFull } = require("../../shared/numbers/refunds");
 
 const AS_TYPE = { tickets: "ticket", ticket: "ticket", raffle: "ticket", auction: "purchase", purchase: "purchase", reimbursement: "reimbursement", refund: "reimbursement" };
 const TYPE_WORD = { purchase: "a purchase", ticket: "tickets", reimbursement: "a reimbursement" };
@@ -196,9 +198,11 @@ const STAYS = {
 async function undoMany(orgId, who, { batchId = null, giftId = null }) {
   const which = batchId ? "batch_id = ?" : "gift_id = ?", key = batchId || giftId;
   return withAmbientTransaction(async () => {
-    const first = await query(`SELECT donor_id FROM insight_reviews WHERE org_id = ? AND ${which}`, [orgId, key]);
+    const first = await query(`SELECT donor_id, row_data FROM insight_reviews WHERE org_id = ? AND ${which}`, [orgId, key]);
     if (!first.length) return null;
-    const people = new Map((await MANY.holdPeople(query, orgId, first.map(r => r.donor_id))).map(d => [d.id, d]));
+    // the givers, and whoever else the kept rows name, held as one list: a merge of any of them is before this or after it
+    const named = first.flatMap(r => MANY.namedIn(r.row_data || {}));
+    const people = new Map((await MANY.holdPeople(query, orgId, [...first.map(r => r.donor_id), ...(await MANY.keptPeople(query, orgId, named)).values()])).map(d => [d.id, d]));
     const rows = await query(`SELECT * FROM insight_reviews WHERE org_id = ? AND ${which} ORDER BY gift_id FOR UPDATE`, [orgId, key]);
     if (!rows.length) return null;   // somebody else's Undo was first
     const late = rows.map(r => r.donor_id).filter(id => id && !people.has(id));
@@ -241,10 +245,28 @@ async function undoMany(orgId, who, { batchId = null, giftId = null }) {
 const R = "insight_reviews r WHERE r.org_id = ? AND r.gift_id = ANY(?::text[])";
 async function putGiftsBack(orgId, rows, who) {
   const args = [orgId, rows.map(r => r.gift_id)];
-  // back on the person the review now points at (a merge since moves it, dataHealth.js MERGE_REFS)
-  await run(`INSERT INTO gifts SELECT (jsonb_populate_record(NULL::gifts, r.row_data || jsonb_build_object('donor_id', r.donor_id))).* FROM ${R}`, args);
-  await MANY.putBackWith(query, orgId, rows.filter(r => r.row_data._with).map(r => ({ giftId: r.gift_id, donorId: r.donor_id, with: r.row_data._with })));
-  await GSIG.changedMany(orgId, "restored", rows.map(r => [null, { ...r.row_data, donor_id: r.donor_id }]), who);
+  // Back on the person the review now points at (a merge since moves it, dataHealth.js MERGE_REFS), and on whatever a merge
+  // since kept of everything else the row names: the fund, the campaign, the people credited or honoured.
+  const was = rows.map(r => r.row_data), lines = was.flatMap(w => (w._with || {}).gift_fund_lines || []);
+  const people = await MANY.keptPeople(query, orgId, was.flatMap(MANY.namedIn));
+  const funds = await MERGES.follow(query, orgId, MERGES.FUND, [...was, ...lines].map(x => x.fund_id));
+  const camps = await MERGES.follow(query, orgId, MERGES.CAMPAIGN, was.map(w => w.campaign_id));
+  const names = new Map((await query("SELECT id, name FROM campaigns WHERE org_id = ? AND id = ANY(?::text[])", [orgId, [...camps].filter(([a, b]) => a !== b).map(([, b]) => b)])).map(c => [c.id, c.name]));
+  const now = rows.map(r => {
+    const w = r.row_data, v = { donor_id: r.donor_id }, c = camps.get(w.campaign_id);
+    if (w.fund_id) v.fund_id = funds.get(w.fund_id);
+    if (names.has(c)) { v.campaign_id = c; v.campaign = names.get(c); }
+    for (const k of ["tribute_donor_id", "match_employer_id"]) if (w[k]) v[k] = people.get(w[k]);
+    return { gift_id: r.gift_id, v };
+  });
+  await run(`INSERT INTO gifts SELECT (jsonb_populate_record(NULL::gifts, r.row_data || n.v)).*
+               FROM jsonb_to_recordset(?::jsonb) AS n(gift_id text, v jsonb) JOIN insight_reviews r ON r.gift_id = n.gift_id WHERE r.org_id = ?`, [JSON.stringify(now), orgId]);
+  await MANY.putBackWith(query, orgId, rows.filter(r => r.row_data._with).map(r => ({ giftId: r.gift_id, donorId: r.donor_id, with: r.row_data._with })), { people, funds });
+  // undoing that merge takes them back with the rest
+  await MERGES.join(query, run, orgId, MERGES.FUND, "gifts", was.map(w => [w.id, w.fund_id]));
+  await MERGES.join(query, run, orgId, MERGES.FUND, "gift_fund_lines", lines.map(l => [l.id, l.fund_id]));
+  await MERGES.join(query, run, orgId, MERGES.CAMPAIGN, "gifts", was.map(w => [w.id, w.campaign_id]));
+  await GSIG.changedMany(orgId, "restored", rows.map((r, i) => [null, { ...r.row_data, ...now[i].v }]), who);
   await run(`UPDATE fin_transactions f SET gift_id = r.fin_prev->>'gift_id', account_id = r.fin_prev->>'account_id', description = r.fin_prev->>'description', donor_id = r.donor_id, source = r.fin_prev->>'source'
                FROM ${R} AND jsonb_typeof(r.fin_prev) = 'object' AND f.id = r.fin_prev->>'id' AND f.org_id = r.org_id`, args);
   await run(`DELETE FROM fin_transactions f USING ${R} AND jsonb_typeof(r.fin_prev) IS DISTINCT FROM 'object' AND f.id = r.fin_id AND f.org_id = r.org_id AND f.source = 'not_a_gift'`, args);
@@ -260,11 +282,16 @@ async function putAmountsBack(orgId, rows, gifts, who) {
   await run(`UPDATE gifts t SET amount = (r.row_data->>'amount')::numeric, deductible_amount = (r.row_data->>'deductible_amount')::numeric,
                     quid_pro_quo_value = (r.row_data->>'quid_pro_quo_value')::numeric, quid_pro_quo_desc = r.row_data->>'quid_pro_quo_desc'
                FROM ${R} AND t.id = r.gift_id AND t.org_id = r.org_id`, args);
+  await unmarkInFull(query, orgId, args[1]);   // refunded in full while it was smaller: some of it stands again
   await GSIG.changedMany(orgId, "edited", rows.map(r => [gifts.get(r.gift_id), { ...gifts.get(r.gift_id), amount: r.row_data.amount }]), who);
   for (const sql of SOFT_CREDIT_RESIZE_MANY) await run(sql, [args[1], orgId]);
   // a fixed soft credit the smaller gift had capped, back to what it was, unless somebody changed it since
-  await MANY.creditsBack(query, orgId, rows.flatMap(r => ((r.row_data._with || {}).gift_soft_credits || []).map(c =>
-    ({ id: c.id, gift_id: r.gift_id, amount: c.amount, capped: Math.min(M.toCents(c.amount), M.toCents(r.row_data.amount) - M.toCents(r.received)) / 100 }))));
+  const kept = r => (r.row_data._with || {}).gift_soft_credits || [], rest = r => M.toCents(r.row_data.amount) - M.toCents(r.received);
+  await MANY.creditsBack(query, orgId, rows.flatMap(r => kept(r).map(c =>
+    ({ id: c.id, gift_id: r.gift_id, amount: c.amount, capped: Math.min(M.toCents(c.amount), rest(r)) / 100 }))));
+  // a share so small of the smaller gift that it came to nothing was taken off, and comes back too
+  const gone = rows.map(r => ({ giftId: r.gift_id, donorId: r.donor_id, with: { gift_soft_credits: kept(r).filter(c => c.pct != null && Math.round(rest(r) * Number(c.pct) / 100) <= 0) } })).filter(g => g.with.gift_soft_credits.length);
+  if (gone.length) await MANY.putBackWith(query, orgId, gone, { people: await MANY.keptPeople(query, orgId, gone.flatMap(g => g.with.gift_soft_credits.map(c => c.donor_id))) });
   await run(`UPDATE fin_transactions f SET amount = (r.fin_prev->>'amount')::numeric FROM ${R} AND jsonb_typeof(r.fin_prev) = 'object' AND f.id = r.fin_prev->>'id' AND f.org_id = r.org_id`, args);
   await run(`DELETE FROM fin_transactions f USING ${R} AND f.id = r.fin_id AND f.org_id = r.org_id AND f.source = 'not_a_gift'`, args);
 }

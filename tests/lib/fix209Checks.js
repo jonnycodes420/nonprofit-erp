@@ -10,6 +10,9 @@
 //   · manyGifts.goesWith answering nothing                                        (Undo puts back everything)
 //   · giftNow taken out of the edit, the refund or the delete                     (the three one-gift doors)
 //   · beingChanged answering nothing                                              (a gift somebody is changing)
+//   · at 0e2ff37e, before its money review: a receipt that reads its gift once; an Undo that leaves refunded_in_full, puts a
+//     credit on a merged-away person or on the giver, a gift on a merged-away fund or campaign, or loses a credit of $0
+//   · followMerges.join doing nothing                                             (undoing those merges)
 "use strict";
 const { hold, waiters, until } = require("./raceHold");
 const { assertSurfacesAgree } = require("./surfacesAgree");
@@ -40,7 +43,8 @@ module.exports = async function fix209Checks({ ok, api, q, login, bcrypt, PW, ru
   await q(`INSERT INTO gifts (id,org_id,donor_id,date,amount,refund_of,created_by,created_by_name) VALUES ($1,$2,$3,'2025-11-01',-20,$4,${who})`, [id("ref"), ORG, P[7], G[7]]);
   await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,fulfilled_gift_id) VALUES ($1,$2,$3,108.25,'2025-12-01','fulfilled',$4)`, [id("pl"), ORG, P[8], G[8]]);
   const dq = (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () => `$${++i}`), args); };
-  await require("../../shared/numbers/donorTotals").recomputeStoredTotals(dq, ORG, P);
+  const { recomputeStoredTotals } = require("../../shared/numbers/donorTotals");
+  await recomputeStoredTotals(dq, ORG, P);
 
   // Refuse one write, or make it wait: a row in STOP names the point.
   await q(`CREATE TABLE ${STOP} (point text, wait text)`);
@@ -113,7 +117,7 @@ module.exports = async function fix209Checks({ ok, api, q, login, bcrypt, PW, ru
       await stopAt("total", h.key);
       const a = first(); await until(async () => (await waiters(q, h.key)) >= 1);
       const pids = async () => (await q(`SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`))[0].n;
-      const b = second(); await until(async () => (await pids()) >= 2, 2500);
+      const b = second(); await until(async () => (await pids()) >= 2, 2500); if (name==='receipt') console.log('DBG', JSON.stringify(await q(`SELECT wait_event_type w, wait_event e, left(query,150) q FROM pg_stat_activity WHERE datname=current_database() AND state<>'idle'`)));
       await h.release(); await stopAt(null);
       return [await a, await b];
     };
@@ -161,6 +165,73 @@ module.exports = async function fix209Checks({ ok, api, q, login, bcrypt, PW, ru
     ok("§5 a person erased since: their row stays, the others go back, and nothing Steward kept of it names anyone",
       er.status === 200 && e2.status === 200 && e2.body.undone === 5 && /1 row stays as it is\. The person it was from was erased/.test(e2.body.sentence) && kept.length === 1 && !/Quillon|Una Fell/.test(kept[0].t) && !(await wrongTotals()).length && !(await lines()).length,
       [er.status, er.body, e2.body, kept]);
+
+    // What may happen to one of them between the press and what follows it (the money review of PR 1044).
+    await q(`UPDATE orgs SET receipts_enabled=true, legal_name='Whole Groups', ein='12-3456789' WHERE id=$1`, [ORG]);
+    let made = 0;
+    const gift = async (i, more = {}) => {
+      const g = id(`m${++made}`), row = { id: g, org_id: ORG, donor_id: P[i], date: "2025-11-0" + (made % 9 + 1), amount: 100, memo: memo(names[i]), payment_method: "check", created_by: "system:test", created_by_name: "Fixture", ...more };
+      await q(`INSERT INTO gifts (${Object.keys(row)}) VALUES (${Object.keys(row).map((k, n) => `$${n + 1}`)})`, Object.values(row));
+      await recomputeStoredTotals(dq, ORG, [row.donor_id]);
+      return g;
+    };
+    const group = (decision, ids, value = "40") => api("POST", "/insights/review-group", tok, { groupKey: key, giftIds: ids, decision, ...(decision === "partly" ? { value } : {}) });
+    const undoOf = r => api("POST", r.body.undo || "/none", tok, {}), first = async (sql, a) => (await q(sql, a))[0] || {};
+    const credit = (sc, g, d, amount, pct = null) => q(`INSERT INTO gift_soft_credits (id,org_id,gift_id,donor_id,amount,pct,role,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,'other',${who})`, [id(sc), ORG, g, d, amount, pct]);
+    const credits = g => q(`SELECT donor_id, amount::float AS amount FROM gift_soft_credits WHERE gift_id=$1`, [g]);
+
+    for (const [decision, want] of [["partly", 409], ["not_gift", 404]]) {
+      const g1 = await gift(3), g2 = await gift(2);
+      const [g, r] = await at("receipt", () => group(decision, [g1, g2]), () => api("POST", `/gifts/${g2}/receipt`, tok, { send: false }));
+      const rc = await q(`SELECT amount::float AS amount FROM receipts WHERE gift_id=$1`, [g2]);
+      const next = decision === "partly" ? await api("POST", `/gifts/${g2}/receipt`, tok, { send: false }) : null;
+      const now = await q(`SELECT amount::float AS amount FROM receipts WHERE gift_id=$1`, [g2]);
+      ok(`§5 a receipt pressed while its gift is being marked ${decision}: the group is saved, no receipt says the old amount${next ? ", and the next one says the gift part" : ""}`,
+        g.status === 200 && g.body.done === 2 && r.status === want && !!r.body.message && !rc.length && (!next || (next.status < 300 && now.length === 1 && now[0].amount === 60)),
+        { g: g.body, r: [r.status, r.body.error, r.body.message], rc, next: next && [next.status, now] });
+    }
+
+    const rf = await gift(2), rp = await group("partly", [rf]);
+    const rr = await api("POST", `/gifts/${rf}/refund`, tok, { amount: "60", date: day, reason: "test" }), full = await first(`SELECT refunded_in_full AS y FROM gifts WHERE id=$1`, [rf]);
+    const ru = await undoOf(rp), after = await first(`SELECT refunded_in_full AS y, amount::float AS amount FROM gifts WHERE id=$1`, [rf]);
+    ok("§5 the gift part refunded in full, then Undo: $40 of it stands, so it is no longer a gift refunded in full",
+      rr.status < 300 && full.y === true && ru.status === 200 && after.amount === 100 && after.y !== true && !(await wrongTotals()).length, [rr.status, full, ru.body, after, await wrongTotals()]);
+
+    const tiny = await gift(2);
+    await credit("sc5", tiny, P[0], 1, 1);
+    const tp = await group("partly", [tiny], "99.90"), none = await credits(tiny), tu = await undoOf(tp), again = await credits(tiny);
+    ok("§5 a 1% credit that came to nothing on a 10 cent gift part: Undo puts it back", tp.body.done === 1 && !none.length && tu.status === 200 && again.length === 1 && again[0].amount === 1 && again[0].donor_id === P[0], { tp: tp.body, none, again });
+
+    const X = id("x"), Y = id("y"), Z = id("z");
+    for (const [d, n] of [[X, "Xan Merrow"], [Y, "Yul Tarn"], [Z, "Zia Holm"]]) await q(`INSERT INTO donors (id,org_id,name,person_types,created_by,created_by_name) VALUES ($1,$2,$3,'["donor"]'::jsonb,${who})`, [d, ORG, n]);
+    const c1 = await gift(2), c2 = await gift(0, { donor_id: Z, memo: memo("Zia Holm") });
+    await credit("sc6", c1, X, 50); await credit("sc7", c1, Y, 20); await credit("sc8", c2, Y, 30);
+    const cp = await group("not_gift", [c1, c2]);
+    const m1 = await api("POST", "/data-health/merge", tok, { keptId: Y, mergedId: X }), m2 = await api("POST", "/data-health/merge", tok, { keptId: Y, mergedId: Z });
+    const cu = await undoOf(cp), k1 = await credits(c1), k2 = await credits(c2);
+    ok("§5 the people it credited were merged since: Undo credits the one kept, once, and never the giver",
+      cp.body.done === 2 && m1.status === 201 && m2.status === 201 && cu.body.undone === 2 && k1.length === 1 && k1[0].donor_id === Y && !k2.length, { cp: cp.body, m: [m1.status, m2.status], cu: cu.body, k1, k2 });
+
+    // Garden into Harbor into Meadow; Fall Appeal into Autumn Appeal into Year Appeal
+    await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ($1,$3,'Harbor',false),($2,$3,'Meadow',false)`, [id("ff3"), id("ff4"), ORG]);
+    for (const [c, n] of [["ca1", "Fall Appeal"], ["ca2", "Autumn Appeal"], ["ca3", "Year Appeal"]]) await q(`INSERT INTO campaigns (id,org_id,name) VALUES ($1,$2,$3)`, [id(c), ORG, n]);
+    const f1 = await gift(2, { fund_id: id("ff2"), campaign_id: id("ca1"), campaign: "Fall Appeal" });
+    for (const [l, f, a] of [["fl5", "ff2", 60], ["fl6", "ff3", 40]]) await q(`INSERT INTO gift_fund_lines (id,org_id,gift_id,fund_id,amount,created_by) VALUES ($1,$2,$3,$4,$5,'system:test')`, [id(l), ORG, f1, id(f), a]);
+    await q(`INSERT INTO fin_transactions (id,org_id,date,description,amount,type,fund_id,donor_id,source,gift_id,created_by,created_by_name) SELECT $1,org_id,date,'Gift',amount,'income',fund_id,donor_id,'gift',id,${who} FROM gifts WHERE id=$2`, [id("ft9"), f1]);
+    const on = async () => ({ ...await first(`SELECT g.fund_id, g.campaign_id, g.campaign, f.fund_id AS books FROM gifts g LEFT JOIN fin_transactions f ON f.gift_id=g.id WHERE g.id=$1`, [f1]),
+      lines: await q(`SELECT fund_id, amount::float AS amount FROM gift_fund_lines WHERE gift_id=$1 ORDER BY fund_id`, [f1]) });
+    const fp = await group("not_gift", [f1]), fm = [];
+    for (const [keep, from] of [["ff3", "ff2"], ["ff4", "ff3"]]) fm.push(await api("POST", "/finance/funds/merge", tok, { keeperId: id(keep), mergeIds: [id(from)] }));
+    for (const [keep, from] of [["ca2", "ca1"], ["ca3", "ca2"]]) fm.push(await api("POST", "/campaign-tidy/merge", tok, { keepId: id(keep), mergeIds: [id(from)] }));
+    const fu = await undoOf(fp), w1 = await on();
+    ok("§5 its fund and campaign were merged since: Undo puts the gift, its split and its Finance line on the ones kept",
+      fp.body.done === 1 && fm.every(m => m.status === 200) && fu.status === 200 && w1.fund_id === id("ff4") && w1.books === id("ff4") && w1.lines.length === 1 && w1.lines[0].fund_id === id("ff4") && w1.lines[0].amount === 100
+        && w1.campaign_id === id("ca3") && w1.campaign === "Year Appeal", { fp: fp.body, fm: fm.map(m => [m.status, m.body]), fu: fu.body, w1 });
+    const mu = [];
+    for (const n of [1, 0, 3, 2]) mu.push((await api("POST", n < 2 ? `/finance/funds/merge/${fm[n].body.mergeId}/undo` : (fm[n].body.undo || {}).path || "/none", tok, {})).status);
+    const w2 = await on();
+    ok("§5 …and undoing those merges takes it back with its Finance line", mu.every(s => s === 200) && w2.fund_id === id("ff2") && w2.books === id("ff2") && w2.campaign_id === id("ca1") && w2.campaign === "Fall Appeal", { mu, w2 });
+    ok("§5 after all of that, every person's total is the sum of their gifts", !(await wrongTotals()).length, await wrongTotals());
   } finally {
     for (const [p, t] of TRIG) await q(`DROP TRIGGER IF EXISTS ${STOP}_${p} ON ${t}`);
     await q(`DROP FUNCTION IF EXISTS ${STOP}()`); await q(`DROP TABLE IF EXISTS ${STOP}`);

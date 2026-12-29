@@ -138,6 +138,10 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   the rest, and writes the value received as a Finance line (`source='not_a_gift'`). `insight_reviews`
   (`decision='partly'`, `received`) keeps the row as it was for Undo. Never offered on a raffle row; refused
   on a gift with an active receipt, a payment or a pledge; Undo waits for a receipt issued since to be voided.
+- **A receipt is saved for the gift as it is at that moment (FIX-209).** `issueGiftReceiptNow` reads the row again under its lock before it takes a number
+  and in the transaction that saves the receipt. Changed or gone since the caller read it: no receipt, `gift_changed` or `gift_removed`.
+- **A row put back later goes to what a merge kept (FIX-209).** `server/shared/followMerges.js`: `follow` for a fund or campaign, then `join`, so undoing that merge
+  takes the row back too. People: `keptPeople` in `server/donors/manyGifts.js`.
 - **A door that takes `gift:<id>` reads the row again with `giftNow` (FIX-209).** A decision on many gifts holds the rows (`FOR UPDATE`, in id
   order) and not 2,000 advisory locks, so a door that trusted what it read before its lock could write over the decision
   (`server/donors/manyGifts.js`). What a gift takes with it by cascade is kept with `goesWith` before the row goes.

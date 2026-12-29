@@ -14,6 +14,7 @@
 // thank-you draft). goesWith() reads them first and putBackWith() writes them again: a fixed number of statements.
 "use strict";
 const { giftRefs } = require("./giftDeleteUndo");
+const { storedCents } = require("../money/cents");
 const IDENT = /^[a-z_][a-z0-9_]*$/;
 const uniq = ids => [...new Set((ids || []).filter(Boolean))].sort();
 
@@ -76,13 +77,33 @@ async function goesWith(query, orgId, ids, only = null) {
   }
   return out;
 }
-// Those rows again. `list`: [{ giftId, donorId, with }]. A row about the giver follows the giver (a merge since moves
-// them); one about somebody else comes back while that person is on file.
-async function putBackWith(query, orgId, list) {
+// Map id -> the person that record is now: a merge that still stands, followed to the one kept.
+async function keptPeople(query, orgId, ids) {
+  const rows = await query(`WITH RECURSIVE t(id, at, n) AS (SELECT u.id, u.id, 0 FROM unnest(?::text[]) AS u(id)
+      UNION ALL SELECT t.id, m.kept_id, t.n + 1 FROM t JOIN donor_merges m ON m.org_id = ? AND m.merged_id = t.at AND m.undone_at IS NULL WHERE t.n < 50)
+    SELECT DISTINCT ON (id) id, at FROM t ORDER BY id, n DESC`, [uniq(ids), orgId]);
+  return new Map(rows.map(r => [r.id, r.at]));
+}
+// Whoever else the kept rows name: the people a soft credit went to, the one a gift honours, the employer that matched it.
+const namedIn = row => [row.tribute_donor_id, row.match_employer_id, ...((row._with || {}).gift_soft_credits || []).map(c => c.donor_id)].filter(Boolean);
+
+// Those rows again, about the people and funds as they are now (`people`, `funds`: Map id -> the one kept). `list`: [{ giftId, donorId, with }]. A row about the giver follows the giver (a merge since moves
+// them); a credit goes to whoever that person is now, unless that is the giver; two fund lines on one kept fund are one.
+async function putBackWith(query, orgId, list, { people = new Map(), funds = new Map() } = {}) {
   for (const ref of await cascades(query)) {
     const rows = [];
-    for (const g of list) for (const row of (g.with && g.with[ref.table]) || []) {
-      rows.push({ ...row, ...(ref.table !== "gift_soft_credits" && "donor_id" in row ? { donor_id: g.donorId } : {}) });
+    for (const g of list) {
+      const byFund = new Map();
+      for (const row of (g.with && g.with[ref.table]) || []) {
+        if (ref.table === "gift_soft_credits") {
+          const to = people.get(row.donor_id) || row.donor_id;
+          if (to !== g.donorId) rows.push({ ...row, donor_id: to });
+        } else if (ref.table === "gift_fund_lines") {
+          const fund = funds.get(row.fund_id) || row.fund_id, had = byFund.get(fund);
+          if (had) had.amount = (storedCents(had.amount) + storedCents(row.amount)) / 100;
+          else { byFund.set(fund, { ...row, fund_id: fund }); rows.push(byFund.get(fund)); }
+        } else rows.push({ ...row, ..."donor_id" in row ? { donor_id: g.donorId } : {} });
+      }
     }
     if (!rows.length) continue;
     await query(`INSERT INTO ${ref.table} SELECT (r.p).* FROM (SELECT x.row, jsonb_populate_record(NULL::${ref.table}, x.row) AS p FROM jsonb_array_elements(?::jsonb) AS x(row)) r
@@ -91,4 +112,4 @@ async function putBackWith(query, orgId, list) {
   }
 }
 
-module.exports = { holdPeople, holdGifts, holdWithPeople, giftNow, takeOut, lowerAmounts, creditsBack, onFileAgain, fundsOnFile, beingChanged, goesWith, putBackWith };
+module.exports = { keptPeople, namedIn, holdPeople, holdGifts, holdWithPeople, giftNow, takeOut, lowerAmounts, creditsBack, onFileAgain, fundsOnFile, beingChanged, goesWith, putBackWith };
