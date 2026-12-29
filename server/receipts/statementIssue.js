@@ -174,10 +174,9 @@ function make(ctx) {
       const id = newId(), change = before.length ? "changed" : "new";
       // The people first, as an erasure, a merge and the Trash take them before their receipts: the other way round, each
       // waits for the other. One of them gone since the gifts were read: nothing is made, and the old one is left to them.
-      const people = [...new Set([entry.donorId, ...entry.people.map(p => p.id)])];
       const gone = await require("../db/query").inOneStep(async () => {
-        const held = await query("SELECT id, deleted_at, erased_at FROM donors WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR KEY SHARE", [org.id, people]);
-        if (held.length < people.length || held.some(d => d.deleted_at || d.erased_at)) return { erased: held.some(d => d.erased_at) };
+        const left = await require("../core/peopleById").holdPeople(query, org.id, [entry.donorId, ...entry.people.map(p => p.id)]);
+        if (left) return left;
         if (before.length) await run(`UPDATE receipts SET voided_at=NOW(), void_reason=? WHERE org_id=? AND id = ANY(?::text[]) AND voided_at IS NULL`,
           [`Superseded by a newly generated statement (#${receiptNumber}).`, org.id, before.map(b => b.id)]);
         await run(`INSERT INTO receipts (id, org_id, donor_id, household_id, gift_id, type, tax_year, receipt_number, amount, deductible_amount, snapshot, pdf_data, replaces_id, created_by, created_by_name)
