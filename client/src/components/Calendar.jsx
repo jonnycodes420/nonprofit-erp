@@ -29,6 +29,9 @@ import { moveRequest, movedWords, addDaysCivil } from "../../../shared/calendarM
 import { entryKey } from "../lib/entryKey";   // FLOWS-4: one action, one key
 import { displayDay } from "../../../shared/displayDate.js";
 import { AddToRecord } from "./MeetingPanels";
+import { meetingNote, useMeetingZone } from "../lib/meetingTime";   // FIX-222
+import { orgClock } from "../lib/orgClock";
+import { knowsZone } from "../../../shared/orgClock.js";
 import { FinishSheet } from "./Tasks";
 import BeforeYourMeeting, { useBeforeMeeting } from "./BeforeYourMeeting";   // VOICE-3
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
@@ -148,7 +151,7 @@ export default function CalendarPage({ isReadOnly, onNavigate, isAdmin }) {
 
   // ── A MOVE: the item's own route, then Undo the same way ─────────────────
   const move = async (item, d) => {
-    const req = moveRequest(item, d);
+    const req = moveRequest(item, d, data && data.timezone);
     if (req.refused) { setNote(req.refused); return; }
     try {
       // FLOWS-4 (W-1109-Volunteers-18X): one drag is one action, with one key, so the meeting's note is written once.
@@ -245,7 +248,7 @@ export default function CalendarPage({ isReadOnly, onNavigate, isAdmin }) {
       </div>
       {narrow && !isReadOnly && <button type="button" data-testid="cal-add" aria-label="Add" onClick={() => setAdding({ date: anchor, time: null })}
         style={{ position: "fixed", right: 18, bottom: "calc(148px + env(safe-area-inset-bottom, 0px))", width: 52, height: 52, borderRadius: 99, background: T.greenDk, color: T.onFill, border: "none", fontSize: 28, lineHeight: 1, boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),0.25)", zIndex: 260 }}>+</button>}
-      {card && <ItemCard card={card} today={today} onMove={move} isReadOnly={isReadOnly} onClose={() => setCard(null)} onNavigate={onNavigate} onChanged={m => { setCard(null); setNote(m || ""); load(); }}
+      {card && <ItemCard card={card} today={today} zone={data && data.timezone} onMove={move} isReadOnly={isReadOnly} onClose={() => setCard(null)} onNavigate={onNavigate} onChanged={m => { setCard(null); setNote(m || ""); load(); }}
         onEditShift={it => { setCard(null); setForm({ kind: "shift", item: it }); }} />}
       {adding && <AddMenu at={adding} onClose={() => setAdding(null)} onPick={kind => { setForm({ kind, date: adding.date, time: adding.time }); setAdding(null); }} />}
       {form && <AddForm form={form} calendar={push} onClose={() => setForm(null)} onSaved={m => { setForm(null); setNote(m || ""); load(); }} />}
@@ -303,7 +306,7 @@ function TimeGrid({ days, items, today, isReadOnly, onOpen, onAdd, onMove }) {
   const allDay = d => items.filter(i => (i.allDay || String(i.start).length === 10) && String(i.start).slice(0, 10) <= d && String(i.end || i.start).slice(0, 10) >= d);
   const timed = d => items.filter(i => !(i.allDay || String(i.start).length === 10) && String(i.start).slice(0, 10) === d);
   const top = s => Math.max(0, ((minsOf(s) - DAY_START * 60) / 60) * HOUR_PX);
-  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const nowMins = minsOf(orgClock(now));   // FIX-222: the page's clock, not this computer's
   // POLISH-15 item 3: the drag's listeners are added on the press, and a drag is 6 px of travel (calendar/gridDrag.js).
   const { drag, begin, justDragged } = useGridDrag(d => {
     const { days, minutes } = dropOf(d, { colW: colW(), hourPx: HOUR_PX, snap: SNAP });
@@ -505,7 +508,7 @@ function UndatedRow({ u, today, isReadOnly, onSaved }) {
 }
 
 // ── THE CARD: essentials and one main action ───────────────────────────────
-function ItemCard({ card, today, onMove, isReadOnly, onClose, onNavigate, onChanged, onEditShift }) {
+function ItemCard({ card, today, zone, onMove, isReadOnly, onClose, onNavigate, onChanged, onEditShift }) {
   const it = card.item;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -563,6 +566,7 @@ function ItemCard({ card, today, onMove, isReadOnly, onClose, onNavigate, onChan
     onClose();
     await onMove(it, { days, minutes: (h2 * 60 + m2) - (h1 * 60 + m1) });
   };
+  const reschedNote = resched && resched.day && resched.time && knowsZone(zone) ? meetingNote(`${resched.day}T${resched.time}`, zone) : "";
   // SENDS-1 (W-1107-Fundraising-29): a task on the calendar can be deleted here, with Undo,
   // the same DELETE /tasks/:id the Tasks page uses (a next step is dismissed on its Thread).
   const del = async () => {
@@ -632,6 +636,7 @@ function ItemCard({ card, today, onMove, isReadOnly, onClose, onNavigate, onChan
           <DateInput aria-label="New day" value={resched.day} onChange={e => setResched({ ...resched, day: e.target.value })} style={chip} />
           <TimeInput hours aria-label="New time" value={resched.time} onChange={e => setResched({ ...resched, time: e.target.value })} style={chip} />
           <button type="button" data-testid="cal-card-reschedule-save" style={btn} onClick={reschedule}>Move it</button>
+          {reschedNote && <div data-testid="meeting-time-note" style={{ width: "100%", fontSize: 13, color: T.ink3, lineHeight: 1.45 }}>{reschedNote}</div>}
         </div>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>{action}{cancelBtn}<button type="button" style={chip} onClick={onClose}>Close</button></div>
       </div>
@@ -682,6 +687,8 @@ function QuickForm({ form, calendar, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const needsDonor = form.kind !== "event";
+  const { zone, sure } = useMeetingZone(form.kind === "meeting");   // FIX-222: the boxes are the organization's clock, as the Calendar is
+  const at = time || "10:00", note = form.kind === "meeting" && date ? meetingNote(`${date}T${at}`, zone) : "";
   useEffect(() => {
     if (!needsDonor || q.trim().length < 2) { setHits([]); return undefined; }
     const t = setTimeout(() => apiFetch(`/donors?search=${encodeURIComponent(q.trim())}&limit=8`).then(r => setHits((r.donors || r.rows || r || []).slice(0, 8))).catch(() => setHits([])), 200);
@@ -714,9 +721,8 @@ function QuickForm({ form, calendar, onClose, onSaved }) {
         await apiFetch("/events", { method: "POST", body: JSON.stringify({ name, date, eventType: "other", ...(time ? { startTime: time } : {}) }) });
         onSaved(`${name} is on the calendar.`);
       } else if (form.kind === "meeting") {
-        const startsAt = new Date(`${date}T${time || "10:00"}:00`).toISOString();
-        const endsAt = new Date(Date.parse(startsAt) + Number(mins) * 60000).toISOString();
-        const r = await apiFetch(`/donors/${chosen.id}/book-visit`, { method: "POST", body: JSON.stringify({ startsAt, endsAt, title: label || undefined }) });
+        await sure();
+        const r = await apiFetch(`/donors/${chosen.id}/book-visit`, { method: "POST", body: JSON.stringify({ date, time: at, zone, minutes: Number(mins), title: label || undefined }) });
         onSaved(r.sentence || "On your calendar.");
       } else {
         await apiFetch(`/donors/${chosen.id}/threads`, { method: "POST", body: JSON.stringify({ label: label || (form.kind === "call" ? "Call" : "Follow up"), due: date, ...(time ? { time } : {}) }) });
@@ -743,6 +749,7 @@ function QuickForm({ form, calendar, onClose, onSaved }) {
           <TimeInput hours aria-label="Time" value={time} onChange={e => setTime(e.target.value)} style={{ ...inp, flex: "0 1 150px" }} />
           {form.kind === "meeting" && <select aria-label="How long" value={mins} onChange={e => setMins(e.target.value)} style={inp}>{["30", "45", "60", "90"].map(m => <option key={m} value={m}>{m} minutes</option>)}</select>}
         </div>
+        {note && <div data-testid="meeting-time-note" style={{ fontSize: 12.5, color: T.ink3 }}>{note}</div>}
         {/* FLOWS-1: one sentence, true either way: her calendar when one is connected, Steward's when not */}
         {form.kind === "meeting" && <div data-testid="cal-meeting-where" style={{ fontSize: 12.5, color: T.ink3 }}>{calendar && calendar.demo
           ? `It goes on Steward's calendar${who ? `, with ${who.name}` : ""}. This is a demonstration organization, so nothing goes to a real calendar and nobody is invited.`
