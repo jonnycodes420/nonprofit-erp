@@ -5,7 +5,8 @@
 // only in the server's log. This starts from Stripe, with every Steward subscription that could still charge, and says:
 //   1. organizations with two or more
 //   2. a subscription Steward isn't holding, for an organization that has no other
-//   3. organizations with two or more signup pages open at this moment, each of which could still be finished
+//   3. a subscription no organization here has, by its id
+//   4. organizations with two or more signup pages open at this moment, each of which could still be finished
 //
 // READ ONLY. The database session is set read-only before the SELECT, Stripe is only listed, and there is no --apply. It
 // prints organization and subscription ids, amounts and dates: no names, no emails, no cards, no keys. What to do about
@@ -38,12 +39,12 @@ async function main() {
     const byId = new Map(orgs.map(o => [o.id, o])), byCustomer = new Map(), byHeld = new Map(orgs.filter(o => o.held).map(o => [o.held, o]));
     for (const o of orgs) for (const x of [o.a, o.b]) if (x) byCustomer.set(x, o);
     const whose = x => byHeld.get(x.id) || byId.get((x.metadata || {}).orgId) || byCustomer.get(idOf(x.customer)) || null;
-    const mine = new Map(); let nobody = 0, read = 0;
+    const mine = new Map(); let read = 0; const nobody = [];
     for await (const s of stripe.subscriptions.list({ status: "all", limit: 100 })) {
       if (OVER.includes(s.status)) continue;
       read++;
       const o = whose(s);
-      if (!o) { nobody++; continue; }
+      if (!o) { nobody.push(s); continue; }
       if (!mine.has(o.id)) mine.set(o.id, []);
       mine.get(o.id).push(s);
     }
@@ -60,6 +61,7 @@ async function main() {
       if (list.length > 1) { two++; console.log(`${id}: ${list.length} subscriptions`); } else { loose++; console.log(`${id}: one Steward isn't holding`); }
       for (const s of list) console.log(await line(s, held));
     }
+    for (const s of nobody) { console.log("No organization in Steward has this one:"); console.log(await line(s, null)); }
     const open = new Map();
     for await (const s of stripe.checkout.sessions.list({ status: "open", limit: 100 })) {
       if (s.mode !== "subscription") continue;
@@ -71,8 +73,8 @@ async function main() {
     console.log(`Organizations with two or more: ${two}`);
     console.log(`Organizations whose only one Steward isn't holding: ${loose}`);
     console.log(`Organizations with two or more signup pages open now: ${pages}`);
-    console.log(`Subscriptions that belong to no organization here: ${nobody}`);
-    process.exitCode = two + loose + pages ? 1 : 0;
+    console.log(`Subscriptions that belong to no organization here: ${nobody.length}`);
+    process.exitCode = two + loose + pages + nobody.length ? 1 : 0;
   } finally { await pool.end(); }
 }
 main().catch(e => { console.error("Not finished: " + e.message); process.exit(2); });

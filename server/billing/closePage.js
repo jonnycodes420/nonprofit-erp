@@ -26,6 +26,9 @@ async function rowByToken(query, token) {
   for (let i = 0; row && row.replaced_by && i < 10; i++) { const [next] = await query(`SELECT * FROM close_links WHERE id = ?`, [row.replaced_by]); if (!next) break; row = next; }
   if (!row) return null;
   const org = await ORG.orgById(query, row.target_org_id);
+  // The setup fee is paid once for an organization (PRICING-1), whichever way she paid it.
+  const hers = org || await ORG.orgByContact(query, row.contact_email);
+  if (hers && hers.setup_fee_paid_at) row = { ...row, setup_cents: 0, setup_price_id: null };
   return { ...row, timezone: org && org.timezone, target_org_name: org && org.name };
 }
 
@@ -86,10 +89,39 @@ function mount(app, d) {
     // FIX-214: an organization that exists takes its one turn, so two doors never open a page each. The link is read again
     // inside it: a second tab can have opened its page while this one waited.
     const failed = why => { console.error(`[close-page] ${first.id}: ${why}`); return res.status(503).json({ error: "checkout_unavailable", message: "The card page couldn't be opened just now. Nothing was charged. Try again in a minute, or tell your Steward contact." }); };
-    if (!first.target_org_id) return press(first, { res, failed });
-    const r = await ONE.turn(first.target_org_id, async () => press((await rowByToken(query, req.params.token)) || first, { res, failed })).catch(e => failed(e.message));
+    const again = async () => (await rowByToken(query, req.params.token)) || first;
+    const held = orgId => ONE.turn(orgId, async () => press(await again(), { res, failed }));
+    const r = await (first.target_org_id ? held(first.target_org_id) : ONE.contactTurn(first.contact_email, async () => forNew(await again(), { res, failed, held }))).catch(e => failed(e.message));
     if (r && r.busy === true) return failed("somebody else's signup for this organization didn't end in time");
   }));
+
+  // FIX-214: a link written for a new organization. When its contact has an account by now, the link is that organization's
+  // from here: it takes that turn, asks Stripe what runs, and what she finishes lands on her organization. The page it
+  // already had names nobody and could sign her in, so it is closed first and never handed back.
+  async function forNew(row, { res, failed, held }) {
+    if (row.target_org_id) return held(row.target_org_id);
+    if (!billingStripe || CT.closeState(row) !== "open") return press(row, { res, failed });
+    const stripe = billingStripe, org = await ORG.orgByContact(query, row.contact_email);
+    const used = () => { const b = pageBody(row, "completed"); return res.status(409).json({ error: "completed", ...b.body }); };
+    if (org) {
+      const r = await ONE.turn(org.id, async () => {
+        if (row.stripe_session_id && !(await ONE.closed(stripe, row.stripe_session_id))) return { used: true };
+        await query(`UPDATE close_links SET target_org_id = ?, signin_key_hash = NULL WHERE id = ? AND target_org_id IS NULL AND status = 'open' RETURNING id`, [org.id, row.id]);
+        await press((await rowByToken(query, row.page_token)) || row, { res, failed });
+        return {};
+      });
+      return r.used ? used() : r;
+    }
+    const gone = await ORG.removedContact(query, row.contact_email);
+    if (gone) { console.error(`[close-page] ${row.id}: its contact was removed from ${gone.id}`); return res.status(409).json({ error: "account_removed", message: "This link can't be used, because the account for its email address was closed. Nothing was charged. Ask your Steward contact for a fresh one." }); }
+    // No account. Another link for a new organization, or an order, can still be written to the same person.
+    const ordered = await ONE.orderedFor(query, row.contact_email), sell = async () => {
+      if (!(await ONE.closeForContact({ query, stripe }, row.contact_email, row.id)) || (ordered && !(await ONE.closeOthers({ query, stripe }, ordered, row.id))))
+        return res.status(409).json({ error: "just_finished", message: "You just finished signing up another way, so this link isn't needed. Nothing was charged here. Look for the email about your account." });
+      return press(await rowByToken(query, row.page_token) || row, { res, failed });
+    };
+    return ordered ? ONE.turn(ordered, sell) : sell();
+  }
 
   async function press(row, { res, failed }) {
     const now = Date.now(), state = CT.closeState(row, now);
@@ -97,9 +129,9 @@ function mount(app, d) {
     const t = CT.termsFromRow(row, now);
     if (!billingStripe || !t.fromRow) return failed(billingStripe ? "the link has no price of its own" : "no billing key");
     try {
-      const has = () => res.status(409).json({ error: "already_subscribed", message: `${row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
+      const has = () => res.status(409).json({ error: "already_subscribed", message: `${row.target_org_name || row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
       if (row.target_org_id) {
-        const org = await ORG.orgById(query, row.target_org_id), customer = org && org[d.billingCustomerColumn()];
+        const org = { ...(await ORG.orgById(query, row.target_org_id)), also: await ONE.linkedSubs(query, row.target_org_id) }, customer = org && org[d.billingCustomerColumn()];
         if (!(await ONE.clearWay({ query, stripe: billingStripe }, row.target_org_id, customer, { linkId: row.id, own: row.stripe_session_id }))) return has();
         const held = await ORG.runningFor(billingStripe, org, customer);   // FIX-175, asked last
         if (held.state === "unread") return failed("Stripe couldn't say whether the organization's subscription is running");

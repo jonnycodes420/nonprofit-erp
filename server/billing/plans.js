@@ -20,7 +20,7 @@ const routers = {
 function mount(ctx) {
 const {
   applyAgreedBandMoves, billingConfigError, billingCustomerColumn, billingStripe, billingStripeMode,
-  checkRecordBand, closeOtherCheckouts, closePlan, crypto, customerAgreement, displayNameCase, effectivePlanLimits,
+  checkRecordBand, billingFacts, closePlan, crypto, customerAgreement, displayNameCase, effectivePlanLimits,
   firstChargeSentence, formatChargeDate, getOrgAccessState, opsAlert, orgPlanTier, orgTzName, otherBillingMode,
   planFromSubscription, PLAN_LIMITS, PLAN_PRICE_ENV, PRICING, processTrialReminders, publicAppUrl, query, RECOVERY_SECRET,
   requireAdmin, requireAuth, requireSuperAdmin, run, wrap,
@@ -343,7 +343,7 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
     };
   };
   try {
-    const r = await SIGNUP.open({ query, run, billingStripe, billingCustomerColumn, opsAlert, getOrgAccessState, formatChargeDate, planFromSubscription, closeOthers: closeOtherCheckouts, audit: req.audit && (s => req.audit.summary(s)) },
+    const r = await SIGNUP.open({ query, run, billingStripe, billingCustomerColumn, opsAlert, getOrgAccessState, formatChargeDate, planFromSubscription, closeOthers: billingFacts.closeOthers, linkedSubs: billingFacts.linkedSubs, audit: req.audit && (s => req.audit.summary(s)) },
       { orgId: req.user.orgId, params, customer: () => ensureStripeCustomer(req.user.orgId, req.user.email) });
     res.status(r.status).json(r.body);
   } catch (err) {
@@ -519,7 +519,7 @@ function verifyCancelToken(token) {
 }
 
 // THE CANCEL, of every subscription running for her: cancelPlans.js (FIX-214).
-const cancelOrgSubscription = orgId => cancelAll({ query, run, billingStripe, billingCustomerColumn, planFromSubscription, opsAlert }, orgId);
+const cancelOrgSubscription = orgId => cancelAll({ query, run, billingStripe, billingCustomerColumn, planFromSubscription, opsAlert, linkedSubs: billingFacts.linkedSubs, everPaid: billingFacts.everPaid }, orgId);
 
 // POST /billing/cancel — the button in Settings → Billing. No phone call.
 app.post("/billing/cancel", requireAuth, requireAdmin, wrap(async (req, res) => {
@@ -557,6 +557,10 @@ function cancelPageHtml({ state, orgName, sentence, token, periodEnd, partial })
     return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancelled. You were never charged.</h1>
       <p style="margin:0;font-size:15px;color:#5A554F;line-height:1.6;">${orgName ? displayNameCase(orgName) + "&rsquo;s" : "Your"} subscription has ended before its first charge, so nothing was billed and nothing will be. Your data is still here if you change your mind.</p>`);
   }
+  if (state === "done_paid") {   // it ended today, and something was paid before: "never charged" would be untrue
+    return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancelled</h1>
+      <p style="margin:0;font-size:15px;color:#5A554F;line-height:1.6;">You will not be charged again. Your data is still here if you change your mind.</p>`);
+  }
   if (state === "done_period_end") {
     return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancelled</h1>
       <p style="margin:0;font-size:15px;color:#5A554F;line-height:1.6;">You will not be charged again. You keep full access until ${periodEnd ? formatChargeDate(periodEnd) : "the end of the month you have paid for"}.</p>`);
@@ -593,7 +597,7 @@ app.post("/billing/cancel/:token", wrap(async (req, res) => {
   if (out.error === "org_not_found") return res.status(400).send(cancelPageHtml({ state: "invalid" }));
   if (!out.ok) return res.status(503).send(cancelPageHtml({ state: "failed", sentence: out.message, partial: out.partial }));
   res.send(cancelPageHtml({
-    state: out.when === "now" ? "done_now" : "done_period_end",
+    state: out.when !== "now" ? "done_period_end" : out.neverCharged ? "done_now" : "done_paid",
     orgName: before[0]?.name, periodEnd: out.periodEnd,
   }));
 }));

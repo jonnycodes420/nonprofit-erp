@@ -6,12 +6,44 @@
 const ORG = require("./billingOrg");
 const { idOf } = require("../billing/stripeDates");
 
-const WAIT_MS = 15000;
+// NOTHING A TURN ASKS STRIPE KEEPS IT. An answer that starts and stops half way is never given up on by Stripe's own
+// client, and a turn that never ends is an organization that can't cancel. So inside a turn every question has CALL_MS and
+// all of them together TURN_MS, and past either it fails like any answer that never came: the door says Stripe couldn't be
+// read. The turn is let go only when the work has stopped. A page or a subscription Stripe made without its answer
+// arriving is found by the next try: a page has no address anybody was given, and is closed from her customer's list; an
+// order's subscription is known by its key and the order's id in its metadata; a quote's is listed on Next charges.
+// Outside a turn `limited` passes everything through as it was.
+const { AsyncLocalStorage } = require("async_hooks");
+const WAIT_MS = 15000, CALL_MS = 12000, TURN_MS = 40000;
+const clock = new AsyncLocalStorage();
+const never = what => Object.assign(new Error(`Stripe's answer never finished: ${what}`), { type: "StripeConnectionError", code: "stripe_slow" });
+function ask(target, fn, args, what) {
+  const turnEnds = clock.getStore(), ms = turnEnds && Math.floor(Math.min(CALL_MS, turnEnds - performance.now()));
+  if (!turnEnds) return fn.apply(target, args);
+  if (ms < 1) return Promise.reject(never(`${what} (no time left)`));
+  // Stripe's methods take the options last. A change is sent again only under a key of its own,
+  // when both are the same one: any other could land twice, or after the turn is over.
+  const at = Math.max(fn.length - 1, args.length - 1, 0), all = Array.from({ length: at + 1 }, (_, i) => args[i]), own = args.length > at ? all[at] || {} : {};
+  all[at] = { ...own, timeout: Math.min(own.timeout || 10000, 10000, ms), maxNetworkRetries: own.idempotencyKey || /^(retrieve|list)/.test(what.split(".").pop()) ? 1 : 0 };
+  let timer;
+  return Promise.race([fn.apply(target, all), new Promise((_, no) => { timer = setTimeout(() => no(never(what)), ms); })]).finally(() => clearTimeout(timer));
+}
+// Stripe's client with that limit, however deep the method is (stripe.checkout.sessions.create).
+function limited(at, name = "") {
+  if (!at) return at;
+  return new Proxy(at, { get(target, key) {
+    const v = Reflect.get(target, key, target);
+    if (typeof key !== "string" || key.startsWith("_") || key === "webhooks") return v;
+    if (typeof v === "function") return name && !Object.prototype.hasOwnProperty.call(Object.prototype, key) ? (...args) => ask(target, v, args, name + key) : v.bind(target);
+    return v && typeof v === "object" ? limited(v, `${name}${key}.`) : v;
+  } });
+}
+
 // What `work` answers, or { busy: true } when somebody else's turn didn't end in time. Then nothing was asked or changed.
 async function turn(orgId, work) {
   const leave = await require("../shared/lockKeeper").take(`steward-signup:${orgId}`, { waitMs: WAIT_MS });
   if (!leave) return { busy: true };
-  try { return await work(); } finally { leave(); }
+  try { return await clock.run(performance.now() + TURN_MS, work); } finally { leave(); }
 }
 
 // Closed, or it leads to no subscription that runs. False when it was finished and its subscription runs.
@@ -51,4 +83,4 @@ async function closePages(stripe, customer, { own = null, keep = () => false } =
   for (const s of open) if (s !== kept && !(await closed(stripe, s.id))) return { ok: false, kept: null };
   return { ok: true, kept };
 }
-module.exports = { WAIT_MS, turn, closed, closePages };
+module.exports = { WAIT_MS, CALL_MS, TURN_MS, limited, turn, closed, closePages };

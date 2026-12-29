@@ -60,7 +60,7 @@ function mount(ctx) {
   app.post("/admin/orgs/:id/start-links", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
     const org = await orgFor(req.params.id);
     if (!org) return res.status(404).json({ error: "no_such_org", message: "That organization does not exist." });
-    const held = await ORG.runningFor(billingStripe, org, org.billing_customer_id);   // FIX-175: Stripe's answer, not the status on file
+    const held = await ORG.runningFor(billingStripe, { ...org, also: await ONE.linkedSubs(query, org.id) }, org.billing_customer_id);   // FIX-175: Stripe's answer, not the status on file
     if (held.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: ORG.UNREAD });
     if (held.other) return res.status(409).json({ error: "already_subscribed", message: ORG.notHeld(org.name) });
     const subscribed = held.state === "running";

@@ -33,7 +33,7 @@ async function subscriptionNow(stripe, org) {
 
 
 // FIX-214 · EVERY SUBSCRIPTION OF HERS THAT ISN'T OVER, whichever Stripe customer it is on: on hers, naming her in its
-// metadata, or the one on file. Two staff who signed up at the same moment used to get a customer each, and a question
+// metadata, the one on file, or one of `org.also` (oneCheckout's linkedSubs). Two staff who signed up at the same moment used to get a customer each, and a question
 // about one customer never saw the other. All of Steward's are read (a list, never Stripe's search, which is a minute
 // behind), so a subscription made a second ago is in the answer.
 //   { state: "read", subs }     { state: "unread", subs: [] }
@@ -42,8 +42,8 @@ const PAGES = 50;
 async function runsFor(stripe, org, customer) {
   const unread = { state: "unread", subs: [] }, id = (org && org.id) || null, on = (org && org.stripe_subscription_id) || null;
   if (!stripe) return unread;
-  const customers = [].concat(customer).filter(Boolean);
-  const hers = s => s.id === on || customers.includes(D.idOf(s.customer)) || (!!id && (s.metadata || {}).orgId === id);
+  const customers = [].concat(customer).filter(Boolean), also = (org && org.also) || [];
+  const hers = s => s.id === on || also.includes(s.id) || customers.includes(D.idOf(s.customer)) || (!!id && (s.metadata || {}).orgId === id);
   const subs = [];
   try {
     for (let page = 0, after = null; ; page++) {
@@ -124,6 +124,12 @@ async function orgByContact(query, email) {
   const [o] = await query(`SELECT o.* FROM users u JOIN orgs o ON o.id = u.org_id WHERE lower(u.email) = lower(btrim(?)) AND u.deactivated_at IS NULL LIMIT 1`, [String(email || "")]);
   return o || null;
 }
+// The addresses the people of an org sign in with, and whether an address belongs to somebody who was removed.
+const contactsOf = async (query, orgId) => (await query(`SELECT lower(btrim(email)) AS email FROM users WHERE org_id = ?`, [orgId])).map(u => u.email);
+async function removedContact(query, email) {
+  const [o] = await query(`SELECT o.id, o.name FROM users u JOIN orgs o ON o.id = u.org_id WHERE lower(u.email) = lower(btrim(?)) AND u.deactivated_at IS NOT NULL LIMIT 1`, [String(email || "")]);
+  return o || null;
+}
 async function personName(query, userId) {
   const [u] = await query(`SELECT name, email FROM users WHERE id = ?`, [userId]);
   return (u && (u.name || u.email)) || "Steward";
@@ -140,4 +146,4 @@ const saveSetting = (run, key, value, who) =>
   run(`INSERT INTO admin_settings (key, value, updated_at, updated_by) VALUES (?, ?::jsonb, NOW(), ?)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW(), updated_by = EXCLUDED.updated_by`, [key, JSON.stringify(value), who]);
 
-module.exports = { ended, OVER, UNREAD, ASK, subscriptionNow, runsFor, stopping, charging, runningFor, putOnFile, ownersOf, notHeld, standing, hold, orgsById, orgById, withSubscription, orgByContact, personName, markSignedBy, setting, saveSetting };
+module.exports = { ended, OVER, UNREAD, ASK, subscriptionNow, runsFor, stopping, charging, runningFor, putOnFile, ownersOf, notHeld, standing, hold, orgsById, orgById, withSubscription, orgByContact, contactsOf, removedContact, personName, markSignedBy, setting, saveSetting };

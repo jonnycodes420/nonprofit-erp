@@ -198,7 +198,8 @@ const AFTER = "Stripe is running this subscription and Steward isn't holding it.
 // is set to stop) is left out. Writes the pointer on the held row it stands beside.
 async function notHeldRows({ query, stripe, subs, rows, heldOf }) {
   const loose = subs.filter(x => !ENDED.has(x.status)), meta = x => x.metadata || {};
-  const owner = await ORG.ownersOf(query, loose.map(x => ({ id: x.id, orgId: meta(x).orgId || null, customer: idOf(x.customer) })));
+  const linked = await require("./oneCheckout").linkOwners(query, loose.map(x => x.id));
+  const owner = await ORG.ownersOf(query, loose.map(x => ({ id: x.id, orgId: meta(x).orgId || linked.get(x.id) || null, customer: idOf(x.customer) })));
   const list = loose.filter(x => (owner.has(x.id) ? ORG.charging([x]).length : OURS(meta(x))));
   const beside = id => list.filter(x => owner.has(x.id) && owner.get(x.id).id === id).length;
   for (const r of rows) { const h = heldOf(r.orgId); if (h && ORG.charging([h]).length && beside(r.orgId)) r.problems.push(LISTED); }

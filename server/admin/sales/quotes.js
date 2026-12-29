@@ -359,7 +359,7 @@ async function scheduleInTurn(ctx, q, billing) {
   try { clear = await ONE.clearWay({ query: ctx.query, stripe }, o.id, o.customer); }
   catch (e) { console.error(`[sales-quote] ${o.id}: a signup page couldn't be closed:`, e.message); return fail("Signed, but Stripe couldn't be read, so billing isn't scheduled yet. Try again in a minute."); }
   if (!clear) return fail(`Signed, but ${o.name} just finished signing up another way, so nothing new was scheduled. Look at Next charges before trying again.`);
-  const held = await ORG.runningFor(stripe, o, o.customer);   // FIX-175, asked last
+  const held = await ORG.runningFor(stripe, { ...o, also: await ONE.linkedSubs(ctx.query, o.id) }, o.customer);   // FIX-175, asked last
   if (held.state === "unread") return fail("Signed, but Stripe couldn't be read, so billing isn't scheduled yet. Try again in a minute.");
   if (held.state === "running")
     return fail(`Signed, but ${o.name} already has a Stripe subscription (${held.sub.status}). ${held.other ? "Steward isn't holding it: pick its plan again in Organizations" : "Change its price in Billing"}; nothing new was scheduled.`);
@@ -401,6 +401,8 @@ async function scheduleInTurn(ctx, q, billing) {
     await ctx.run(`UPDATE sales_quotes SET stripe_subscription_id = ?, billing_scheduled_at = NOW(), billing_starts_at = ?, billing_error = NULL WHERE id = ?`, [sub.id, trialEnd, q.id]);
     return { ok: true, subscriptionId: sub.id, startsAt: trialEnd };
   } catch (e) {
+    // No answer isn't a refusal: Stripe may have made it, and Next charges lists it by the organization's name if so.
+    if (e && e.type === "StripeConnectionError") return fail("Signed, but Stripe's answer didn't arrive, so billing may or may not be scheduled. Look at Next charges before trying again.");
     return fail(`Signed, but Stripe refused the subscription: ${String(e && e.message || e).slice(0, 300)}`);
   }
 }

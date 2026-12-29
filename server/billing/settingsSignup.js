@@ -117,7 +117,7 @@ async function open(d, o) {
     try {
       customer = await o.customer();
       if (!customer) return no(404, "org_not_found", "That organization doesn't exist.");
-      org = await ORG.orgById(query, o.orgId);
+      org = { ...(await ORG.orgById(query, o.orgId)), also: await d.linkedSubs(query, o.orgId) };
       const params = await o.params(org);
       const pages = await ONE.closePages(stripe, customer, { keep: s => !!s.url && s.expires_at > nowSec() + STILL_GOOD && sameTerms(s, params.metadata) });
       if (!pages.ok || !(await closeOthers({ query, stripe }, o.orgId, ""))) return no(409, "just_finished", SAID.finished);

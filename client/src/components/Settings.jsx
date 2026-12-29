@@ -246,7 +246,7 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
     try{
       const r=await apiFetch("/billing/cancel",{method:"POST"});
       setCancelNote(r?.when==="now"
-        ? "Cancelled. You were never charged."
+        ? (r.neverCharged ? "Cancelled. You were never charged." : "Cancelled. You will not be charged again.")
         : r?.message||"Cancelled. You will not be charged again and you keep access until the end of this billing period.");
       apiFetch("/billing/status").then(setBilling).catch(()=>{});
     }catch(e){ setCancelNote(billingErrorMessage(e,"Couldn't cancel. Please try again, or reply to your Steward email and we'll do it for you.")); }

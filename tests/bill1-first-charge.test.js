@@ -59,6 +59,7 @@ let down = false;   // FIX-175: Stripe answers no question about a subscription
 // FIX-214: the unpaid invoices; what Stripe doesn't answer; how long it takes; the subscriptions it won't stop; and what she does in another tab as a page is closed.
 const bills = [], refused = new Set();
 let silent = null, slow = 0, expiring = null;
+let stall = null; const lost = new Set();   // what Stripe does, and starts to answer, and never finishes; the subscriptions it stops without the answer arriving
 function billing() {
   return http.createServer((req, res) => {
     let b = ""; req.on("data", c => b += c);
@@ -66,7 +67,8 @@ function billing() {
       const u = new URL(req.url, "http://x"), p = u.pathname, f = nest(new URLSearchParams(b));
       asked.push({ method: req.method, path: p, form: f });
       res.setHeader("Content-Type", "application/json");
-      const send = (o, code = 200) => { res.statusCode = code; res.end(JSON.stringify(o)); };
+      const stalls = !!stall && stall(req.method, p, f);
+      const send = (o, code = 200) => { res.statusCode = code; if (stalls) return void res.write(JSON.stringify(o).slice(0, 9)); res.end(JSON.stringify(o)); };
       if (silent && silent.test(`${req.method} ${p}`)) return send({ error: { type: "api_error", message: "Stripe is down" } }, 500);
       const page = l => send({ object: "list", has_more: false, data: l });
       const missing = () => send({ error: { type: "invalid_request_error", code: "resource_missing", message: "No such object" } }, 404);
@@ -90,6 +92,7 @@ function billing() {
         if (refused.has(s.id)) return send({ error: { type: "api_error", message: "Stripe wouldn't" } }, 500);
         if (req.method === "DELETE") s.status = "canceled";
         else if (f.cancel_at_period_end === "true") Object.assign(s, { cancel_at_period_end: true, cancel_at: s.items.data[0].current_period_end });
+        if (lost.has(s.id)) return send({ error: { type: "api_error", message: "the answer was lost" } }, 500);
         return send(s);
       }
       if ((m = p.match(/^\/v1\/subscriptions\/([^/]+)$/))) return subs.has(m[1]) ? send(subs.get(m[1])) : missing();
@@ -759,6 +762,61 @@ const script = () => new Promise(r => execFile("node", ["scripts/ops/bill1-next-
   subs.get("sub_bill1_13z").status = "canceled"; silent = /^POST \/v1\/checkout\/sessions$/; const zs = await signup(Z); silent = null; quiet.push(["the new page", zs.status, said(zs), 0]);
   subs.get("sub_bill1_13z").status = "active"; await has(Z.id, "sub_bill1_13z", "active"); silent = /^GET \/v1\/subscriptions$/; const zc = await cancel(Z); silent = null; quiet.push(["what Cancel stops", zc.status, said(zc), 0]);
   ok("Stripe doesn't answer, at any step: no page, nothing changed, and it says so", quiet.every(x => x[1] === 503 && x[2] === UNREAD && x[3] === 0) && openPages(Z.id) === 0 && zWas.stripe_subscription_id === "sub_bill1_13z" && (await orgRow(Z.id)).subscription_status === "active" && subs.get("sub_bill1_13z").cancel_at_period_end === false, quiet);
+
+  // THE MONEY REVIEW'S. A close link written for a new organization, whose contact has an account by the time she uses it.
+  const newLink = (key, orgName) => api("POST", "/admin/close-links", sup, { orgName, contactEmail: `bill1-${key}@example.org`, plan: "r500_monthly" });
+  const linkRow = async c => (await q("SELECT * FROM close_links WHERE id=$1", [c.body.id]))[0], liveOf = c => [...sessions.values()].filter(s => s.status === "open" && s.metadata.closeLinkId === c.body.id);
+  const n1 = await newLink("late1", "Quill House"), n1b = liveOf(n1)[0], N1 = await mk13("late1", "Quillwort House", soon), n1o = await signBy((await orderFor(N1.id)).body.url, "card");
+  ok("a new organization's link, then an order signed by the same person: the link's page is closed", n1.status === 201 && n1o.status === 200 && n1b.status === "expired", { m: n1.body, s: n1b && n1b.status });
+  await finish(sessionOf((n1o.body || {}).checkoutUrl)); const n1p = await press(n1);
+  ok("…and pressing the old link sells no second plan", n1p.status === 409 && n1p.body.error === "already_subscribed" && said(n1p) === "Quillwort House already has a Steward plan, so this link isn't needed. Nothing was charged." && liveOf(n1).length === 0 && runs13(N1.id).length === 1, n1p.body);
+  const n2 = await newLink("late2", "Burnet Trust"), n2b = liveOf(n2)[0], N2 = await mk13("late2", "Burnet Trust", shut), n2s = pageOf(await signup(N2)), n2p = await press(n2), n2g = sessionOf((n2p.body || {}).checkoutUrl);
+  ok("her organization has no plan: the link opens one page, and it names her organization and her customer", n2p.status === 200 && !!n2g && n2g.metadata.orgId === N2.id && n2g.customer === N2.cus && n2b.status === "expired" && !!n2s && n2s.status === "expired", { b: n2p.body, m: n2g && n2g.metadata });
+  const n2sub = await finish(n2g), n2o = await orgRow(N2.id);
+  ok("…and what she finishes lands on it, and nobody can sign in with that page's key", !!n2sub && n2o.stripe_subscription_id === n2sub && (await linkRow(n2)).status === "completed" && (await linkRow(n2)).target_org_id === N2.id && (await linkRow(n2)).signin_key_hash === null, { sub: n2o.stripe_subscription_id, n2sub });
+  // Stripe's own address, kept from before, finished after an account with a plan exists.
+  const n3 = await newLink("late3", "Speedwell"), n3page = liveOf(n3)[0], N3 = await mk13("late3", "Speedwell Commons", { stripe_subscription_id: "sub_bill1_13n3", subscription_status: "active", plan: "r500_monthly" }); subOf("sub_bill1_13n3", "active", N3.id);
+  const n3sub = await finish(n3page); await within(() => mailTo("Speedwell Commons").length > 0);
+  const n3rows = (await charges()).body.rows.filter(r => r.orgId === N3.id || r.subscriptionId === n3sub);
+  ok("one finished anyway against an account with a plan: Jonathan is told by name, the first keeps its place, and Next charges lists both under it", (await orgRow(N3.id)).stripe_subscription_id === "sub_bill1_13n3" && mailTo("Speedwell Commons").length === 1 && n3rows.length === 2 && n3rows.every(r => r.orgName === "Speedwell Commons" && r.problems.length), { m: mailTo("Speedwell Commons").length, n3rows });
+  const n3c = await cancel(N3);
+  ok("…and her Cancel stops that one too", n3c.status === 200 && ["sub_bill1_13n3", n3sub].every(s => subs.get(s).cancel_at_period_end || subs.get(s).status === "canceled"), n3c.body);
+  const n4 = await newLink("late4", "Teasel One"), n4a = sessionOf((await press(n4)).body.checkoutUrl), n5 = await newLink("late4", "Teasel Two"), n5p = await press(n5), n4p = await press(n4);
+  ok("two links for a new organization to one person: one page she can finish at a time", !!n4a && n4a.status === "expired" && n5p.status === 200 && n4p.status === 200 && liveOf(n4).length + liveOf(n5).length === 1, { a: liveOf(n4).length, b: liveOf(n5).length });
+  const n4sub = await finish(liveOf(n4)[0]), [n4u] = await q("SELECT org_id FROM users WHERE email='bill1-late4@example.org'"); if (n4u) ORGS.push(n4u.org_id); const n5q = await press(n5);
+  ok("…finished once, she has one organization, and the other link is refused", !!n4sub && !!n4u && (await orgRow(n4u.org_id)).stripe_subscription_id === n4sub && n5q.status === 409 && n5q.body.error === "already_subscribed", n5q.body);
+
+  // An answer that starts and never finishes, in a turn: the turn ends, Cancel works, and what Stripe made meanwhile is found.
+  const P1 = await mk13("stall1", "Fumitory Club", { ...soon, stripe_subscription_id: "sub_bill1_13s1", subscription_status: "active" }), P2 = await mk13("stall2", "Gentian Trust", soon), P3 = await mk13("stall3", "Mallow Works", soon), p3o = await orderFor(P3.id);
+  subOf("sub_bill1_13s1", "active", P1.id);
+  stall = (m, p, f) => (m === "GET" && p === `/v1/customers/${P1.cus}`) || (m === "POST" && p === "/v1/checkout/sessions" && f.customer === P2.cus) || (m === "POST" && p === "/v1/subscriptions" && f.customer === P3.cus);
+  const soonOr = (pr, ms) => { let t; return Promise.race([pr, new Promise(r => { t = setTimeout(() => r({ status: "no answer", body: {} }), ms); })]).finally(() => clearTimeout(t)); };
+  const [st1, st2, st3] = await Promise.all([soonOr(signup(P1), 30000), soonOr(signup(P2), 30000), soonOr(signBy(p3o.body.url, "check"), 30000)]); stall = null;
+  ok("Stripe's answer starts and never finishes: she is told, at the customer and at the page", [st1, st2].every(r => r.status === 503 && said(r) === UNREAD) && ![200, "no answer"].includes(st3.status), [st1, st2, st3].map(r => [r.status, said(r)]));
+  const st1c = await cancel(P1);
+  ok("…and her Cancel works at once afterwards", st1c.status === 200 && subs.get("sub_bill1_13s1").cancel_at_period_end === true, st1c.body);
+  const st2b = await signup(P2), st3b = await signBy(p3o.body.url, "check");
+  ok("…the page Stripe opened without its address arriving is the one she gets, and the order's subscription is used, not made again", st2b.status === 200 && openPages(P2.id) === 1 && st3b.status === 200 && runs13(P3.id).length === 1 && (await orgRow(P3.id)).stripe_subscription_id === runs13(P3.id)[0].id, { s2b: st2b.body, open: openPages(P2.id), s3b: said(st3b), n: runs13(P3.id).length });
+
+  // She paid for months, it ended in Stripe, and Steward wasn't told.
+  const K = await mk13("paidup", "Woodruff Hall", { stripe_subscription_id: "sub_bill1_13k", subscription_status: "active", plan: "r500_monthly" }); subOf("sub_bill1_13k", "canceled", K.id);
+  await q("INSERT INTO platform_payments (id, org_id, stripe_invoice_id, amount_paid_cents, monthly_cents, paid_at, created_by, created_by_name) VALUES ($1,$2,$3,24900,24900,NOW() - INTERVAL '40 days','system:test','Test')", ["pp_bill1_" + STAMP, K.id, "in_bill1_" + STAMP]);
+  const kc = await cancel(K); await has(K.id, "sub_bill1_13k", "active");
+  const kp = Buffer.from(JSON.stringify({ cancelOrgId: K.id, exp: testNow() + DAY })).toString("base64url"), kh = await (await fetch(`${BASE}/billing/cancel/${kp}.${require("crypto").createHmac("sha256", process.env.RECOVERY_SECRET || process.env.JWT_SECRET || "local-test-secret").update("cancel:" + kp).digest("base64url")}`, { method: "POST" })).text();
+  ok("\"never charged\" is not said to somebody who has paid, in Settings or on the emailed page", kc.status === 200 && kc.body.when === "now" && kc.body.neverCharged === false && !/never charged|nothing was billed/.test(kh) && /You will not be charged again/.test(kh) && gc.body.neverCharged === true, { b: kc.body, g: gc.body });
+  // One in good standing and one past due, which runs longer.
+  const Q1 = await mk13("mixed", "Samphire Fund", { stripe_subscription_id: "sub_bill1_13m1", subscription_status: "active", plan: "r500_monthly" }); subOf("sub_bill1_13m1", "active", Q1.id); subOf("sub_bill1_13m2", "past_due", Q1.id, { periodEnd: new Date(testNow() + 27 * DAY) });
+  const q1c = await cancel(Q1), q1r = await orgRow(Q1.id);
+  ok("Cancel with a good plan and a past due one keeps the good one on file", q1c.status === 200 && q1r.stripe_subscription_id === "sub_bill1_13m1" && q1r.subscription_status === "active", { sub: q1r.stripe_subscription_id, s: q1r.subscription_status });
+  const Q2 = await mk13("lost", "Thrift Center", { stripe_subscription_id: "sub_bill1_13l", subscription_status: "past_due", plan: "r500_monthly", grace_until: new Date(testNow() + 3 * DAY).toISOString() }); subOf("sub_bill1_13l", "past_due", Q2.id);
+  lost.add("sub_bill1_13l"); const q2c = await cancel(Q2); lost.clear();
+  ok("a past due plan that was stopped, with the answer lost, is called canceled", q2c.status === 200 && q2c.body.when === "period_end" && !!(await orgRow(Q2.id)).billing_cancel_at, q2c.body);
+  // One runs and names her, and Steward has no Stripe customer for her: what Next charges says to do.
+  const Q3 = await mk13("nocus", "Vetch School", { ...shut, stripe_customer_id: null, stripe_customer_id_test: null }); subOf("sub_bill1_13c", "active", "elsewhere", { customer: "cus_bill1_vetch", metadata: { orgId: Q3.id, plan: "r500_monthly" } });
+  const plan13 = () => api("POST", `/admin/orgs/${Q3.id}/change-plan`, sup, { plan: "r500_monthly" }), q3 = await plan13(), q3r = await orgRow(Q3.id);
+  ok("picking the plan again holds the one that runs, with no Stripe customer on file", q3.status === 200 && q3r.stripe_subscription_id === "sub_bill1_13c" && q3r.stripe_customer_id_test === "cus_bill1_vetch" && q3r.subscription_status === "active", { b: q3.body.error, sub: q3r.stripe_subscription_id });
+  await q("UPDATE orgs SET stripe_subscription_id=NULL, stripe_customer_id_test=NULL WHERE id=$1", [Q3.id]); silent = /^GET \/v1\/subscriptions$/; const q3q = await plan13(); silent = null;
+  ok("…and with nothing on file a plan can still be granted while Stripe is away", q3q.status === 200, q3q.body);
 
   // A turn never given back, and Stripe taking its time, while the rest of Steward goes on.
   const { Client } = require("pg"), holder = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } }); await holder.connect();
