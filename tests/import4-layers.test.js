@@ -82,8 +82,15 @@ async function sheetsOf(file) {
   return R.gridsFromWorkbook(XLSX.read(buf, { type: "buffer", cellDates: true }), XLSX);
 }
 async function freshOrg(id, name) {
-  for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [id]).catch(() => {});
-  await q(`DELETE FROM orgs WHERE id=$1`, [id]).catch(() => {});
+  // Every table that names an organization, a few times over because some hold others back; the last delete says why it can't.
+  // It named only TABLES and hid the error, so a retry stopped here on the first run's organization (orgs_pkey).
+  const owned = (await q(`SELECT c.table_name AS t FROM information_schema.columns c JOIN information_schema.tables x USING (table_schema, table_name)
+    WHERE c.table_schema='public' AND c.column_name='org_id' AND x.table_type='BASE TABLE' AND c.table_name <> 'orgs'`)).map(r => r.t);
+  for (let pass = 0; pass < 5; pass++) {
+    for (const t of owned) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [id]).catch(() => {});
+    if (await q(`DELETE FROM orgs WHERE id=$1`, [id]).then(() => true, () => false)) break;
+  }
+  await q(`DELETE FROM orgs WHERE id=$1`, [id]);
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,$2,$3,1,'active','team')`,
     [id, name, id.replace(/_/g, "-")]);
   const email = `${id}@test.local`;
