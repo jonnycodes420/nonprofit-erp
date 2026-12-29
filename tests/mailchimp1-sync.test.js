@@ -141,9 +141,14 @@ async function seal(token) {
   return sealBag({ accessToken: token, refreshToken: null, scope: null }, { aad: ORG });
 }
 
+// A merge has Data health check again half a second later (recheckSoon). That run can be saved between these two deletes, and the
+// organization then can't go, so both are done again. One that still can't go fails here, with its own reason.
 async function reset() {
-  for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
-  await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
+  for (let left = 5; ; left--) {
+    for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
+    try { return void await q(`DELETE FROM orgs WHERE id=$1`, [ORG]); }
+    catch (e) { if (!left) throw e; await new Promise(r => setTimeout(r, 300)); }
+  }
 }
 
 async function setup(push) {
