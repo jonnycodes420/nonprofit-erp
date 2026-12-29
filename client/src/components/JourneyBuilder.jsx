@@ -640,6 +640,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
   const [preview, setPreview] = useState(null);
   const [stats, setStats] = useState(null);
   const openingRef = useRef(null);   // FLOWS-20: the journey whose preview and stats may land
+  const statsAsk = useRef(0);        // FIX-196: only the newest read of the numbers may land
   const [rowsPanel, setRowsPanel] = useState(null);
   const [applyPanel, setApplyPanel] = useState(null);
   const [audience, setAudience] = useState({});
@@ -682,12 +683,12 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
     const was = current, mine = !was || !draft || !meta ? null : metaOf(was);
     const clean = mine && JSON.stringify(draft) === JSON.stringify(was.steps || []) && Object.keys(mine).every(k => JSON.stringify(mine[k]) === JSON.stringify(meta[k]));
     const d = await load();
+    if (was) readStats(was.id);   // FIX-196: the numbers aren't hers to lose, so an unsaved edit doesn't hold them off
     const now = clean && ((d && d.journeys) || []).find(j => j.id === was.id);
     if (!now || openingRef.current !== now.id) return;
     if (JSON.stringify(now.steps || []) !== JSON.stringify(was.steps || [])) { setDraft((now.steps || []).map(s => ({ ...s }))); setSel(x => Math.min(x, Math.max(0, (now.steps || []).length - 1))); }
     setMeta(metaOf(now));
     apiFetch(`/journeys/${now.id}/preview`).then(p => { if (openingRef.current === now.id) setPreview(p); }).catch(() => {});
-    apiFetch(`/journeys/${now.id}/stats`).then(st => { if (openingRef.current === now.id) setStats(st); }).catch(() => {});
   });
   const editable = isAdmin && !isReadOnly;
 
@@ -702,7 +703,17 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
     openingRef.current = j.id;
     const mine = () => openingRef.current === j.id;
     try { const p = await apiFetch(`/journeys/${j.id}/preview`); if (mine()) setPreview(p); } catch { if (mine()) setPreview({ unavailable: true }); }
-    try { const st = await apiFetch(`/journeys/${j.id}/stats`); if (mine()) setStats(st); } catch { if (mine()) setStats(null); }
+    await readStats(j.id);
+  }
+
+  // How it is going, read again: the numbers and nothing else, so what she is typing stays. FIX-196: turning a
+  // journey on, off or saving it puts people in or takes them out, and Entered said 0 until a reload.
+  async function readStats(id) {
+    const ask = ++statsAsk.current;
+    try {
+      const st = await apiFetch(`/journeys/${id}/stats`);
+      if (openingRef.current === id && statsAsk.current === ask) setStats(st);
+    } catch { /* what it already shows stays */ }
   }
 
   // ── FIX-5 item 2 · LANDING ON JOURNEYS OPENS ONE ────────────────────────
@@ -763,6 +774,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
       setAffects(null);
       await load();
       try { setPreview(await apiFetch(`/journeys/${current.id}/preview`)); } catch { /* preview is a nicety */ }
+      await readStats(current.id);
       if (retimeExisting && r.movedPeople) setUndo(null);
     } catch (e) { setErr(e?.message || "Could not save."); }
     setSaving(false);
@@ -1124,6 +1136,7 @@ export default function JourneyBuilder({ isAdmin = true, isReadOnly = false, ini
                       const d = await load();
                       const fresh = (d?.journeys || []).find(x => x.id === current.id);
                       if (fresh) setMeta(m => ({ ...m, enabled: !!fresh.enabled }));
+                      await readStats(current.id);
                     }} />
                     <button data-testid="jb-apply-open" style={BTN}
                       onClick={async () => { setAudience(meta.audience || {}); setJoinOthers(true); await recount(current.id, meta.audience || {}, true); }}>

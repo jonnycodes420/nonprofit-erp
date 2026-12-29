@@ -410,7 +410,7 @@ async function registerForEvent({ orgId, event, level, donorId, qty, paid = true
      RETURNING *`,
     [id, event.id, orgId, donorId, donor.name, donor.email || "", level.id, split.qty, giftId, pledgeId, recognition, split.totalCents / 100]));
   const attendee = rows[0];
-  if (giftId) await REG_FX.recordRegistration({ query, run }, { orgId, giftId, donorId, attendee, wasRow, who })
+  if (giftId || pledgeId) await REG_FX.recordRegistration({ query, run }, { orgId, giftId, pledgeId, donorId, attendee, wasRow, who })
     .catch(e => console.error("[event] registration effect:", e.message));
   // WIRE-1: a registration with no money (an unpaid sponsorship) wrote no
   // line; a paid one already shows as its gift.

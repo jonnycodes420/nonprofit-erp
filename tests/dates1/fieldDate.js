@@ -10,7 +10,9 @@
 // the event key, which starts a January date twice (4); a reminder that stays
 // behind when its date moves, or never comes back (6); a cast that one "spring"
 // breaks (7); a card that names people the sweep doesn't start (10); a call
-// spaced past the visit it is for (12); a file that sets off mail (9).
+// spaced past the visit it is for (12); a file that sets off mail (9); a moved
+// date counted as a step somebody skipped, or a hand skip that stops counting
+// once the date moves; a card that shows the export's words (FIX-196).
 "use strict";
 
 module.exports = async function fieldDate({ ok, q, api, sleep, makeOrg, section, captured }) {
@@ -116,6 +118,41 @@ module.exports = async function fieldDate({ ok, q, api, sleep, makeOrg, section,
     const stop = await api("POST", `/plans/${run.id}/stop`, tok, {});
     await sweep(tok);
     ok("§6 (6) taken off by hand, it does not come back while the date is the same", stop.status === 200 && (await plans(main, t)).length === 1, stop.status);
+  });
+
+  // FIX-196. A date that moves closes its reminder's steps, and nobody skipped those.
+  await section("§6 the numbers", async () => {
+    const met = await field(tok, "Lunch date"), K = met.key;
+    const j = (await make(tok, "Before a lunch", { fieldId: met.id, daysBefore: 7 }, [...CALL, { type: "follow_up", label: "Say thank you", offsetDays: 20 }], { enabled: true })).body.id;
+    const count = async () => { const f = (await api("GET", `/journeys/${j}/stats`, tok)).body.figures; const of = k => f.find(x => x.key === k).value;
+      const rows = (await api("GET", `/journeys/${j}/rows?rows=skipped`, tok)).body; return { entered: of("entered"), exited: of("exited"), skipped: of("skipped"), rows: rows.count, who: rows.donors.map(r => r.name).join() }; };
+    const is = (c, e, x, s) => c.entered === e && c.exited === x && c.skipped === s && c.rows === s;
+    await person(ORG, "fd_mov", "Mo Moved"); await person(ORG, "fd_hnd", "Hope Handed");
+    await put(tok, "fd_mov", K, add(today, 3));
+    await put(tok, "fd_mov", K, add(today, 40));
+    let c = await count();
+    ok("§6 a moved date is one entered, one exited and no step skipped, and the rows agree", is(c, 1, 1, 0), JSON.stringify(c));
+    await put(tok, "fd_hnd", K, add(today, 3));
+    const [first] = await q(`SELECT s.id FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id=s.plan_id WHERE p.template_id=$1 AND p.donor_id='fd_hnd' AND s.seq=1`, [j]);
+    const skip = await api("POST", `/plan-steps/${first.id}/skip`, tok, { reason: "Saw her on Sunday" });
+    c = await count();
+    ok("§6 a step a person skips counts", skip.status === 200 && is(c, 2, 1, 1), JSON.stringify(c));
+    await put(tok, "fd_hnd", K, add(today, 40));
+    c = await count();
+    ok("§6 and still counts, alone, after that person's date moves too", is(c, 2, 2, 1) && c.who === "Hope Handed", JSON.stringify(c));
+  });
+
+  // FIX-196. A screen reads in words; a file reads back in exactly.
+  await section("§6 the words on the card", async () => {
+    const S = await import("../../shared/customFieldShape.js");
+    const cases = [["date", "2027-02-07", "Feb 7, 2027", "2027-02-07"], ["date", "spring", "spring", "spring"], ["money", 123450, "$1,234.50", "1234.50"], ["money", 0, "$0.00", "0.00"],
+      ["checkbox", true, "Yes", "true"], ["checkbox", false, "No", "false"], ["multi_select", ["Reading", "Music"], "Reading, Music", "Reading; Music"], ["text", "Addie", "Addie", "Addie"], ["date", null, "", ""]];
+    const off = cases.filter(([type, v, screen, file]) => S.showCustomValue({ type }, v) !== screen || S.renderCustomValue({ type }, v) !== file);
+    ok("§6 a screen says Feb 7, 2027, $1,234.50, Yes; the export keeps 2027-02-07, 1234.50, true", off.length === 0, JSON.stringify(off));
+    const fs = require("fs"), read = f => fs.readFileSync(require("path").join(__dirname, "../..", f), "utf8");
+    const screens = ["RailFacts", "GivingTab"].filter(f => /renderCustomValue/.test(read(`client/src/components/profile/${f}.jsx`)));
+    const files = ["client/src/components/profile/useProfileFiles.jsx", "server/org/data.js", "server/donors/records.js"].filter(f => /showCustomValue/.test(read(f)) || !/renderCustomValue/.test(read(f)));
+    ok("§6 the profile uses the screen's words and every export the file's", screens.length === 0 && files.length === 0, JSON.stringify({ screens, files }));
   });
 
   await section("§6 every year", async () => {
