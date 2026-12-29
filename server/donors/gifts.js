@@ -333,7 +333,8 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
   const GS = require("./giftShape");
   const G = await GS.readGiftBody(req.body);
   const { amount, date, type, notes } = G;
-  const fund_id = G.fundId, payment_method = G.paymentMethod, thanked = G.thanked === undefined ? null : G.thanked;   // THANKS-1
+  let fund_id = G.fundId;
+  const payment_method = G.paymentMethod, thanked = G.thanked === undefined ? null : G.thanked;   // THANKS-1
   const campaign = undefined;   // a campaign is chosen by id; one named in words is resolved (giftShape)
   const existing = await query("SELECT * FROM gifts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!existing.length) return res.status(404).json({ error: "Gift not found" });
@@ -410,7 +411,10 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     linesOut = [];
   } else {
     const held = await query("SELECT fund_id, amount FROM gift_fund_lines WHERE org_id=? AND gift_id=?", [req.user.orgId, req.params.id]);
-    if (held.length) {
+    if (held.length === 1) {   // FIX-264: one line alone is no split. It is an ordinary gift on that fund, and this save clears the line
+      if (fund_id === undefined) fund_id = held[0].fund_id;
+      linesOut = [];
+    } else if (held.length) {
       const refusal = require("../../shared/numbers/fundLines").linesRefusal(newAmt, held.map(h => ({ fundId: h.fund_id, amount: h.amount })));
       if (refusal) return res.status(400).json({ error: refusal + " Change the fund lines with the amount.", code: "fund_lines" });
       if (fund_id !== undefined && fund_id !== g.fund_id) linesOut = [];   // a single fund chosen ends the split

@@ -37,9 +37,11 @@ async function checkLines(query, orgId, amount, lines) {
 }
 
 // Replace a gift's lines (an empty list clears them). `lines` already checked.
-// `run` may be a transaction's runner. Moves the gift's fund and its ledger
+// `run` is db.js's. Moves the gift's fund and its ledger
 // row's fund to the largest line.
-async function writeLines(run, orgId, giftId, lines, by) {
+// FIX-264: all of it at once. Written a line at a time, a fund merge in between could meet half a split.
+const writeLines = (run, orgId, giftId, lines, by) => require("../db/query").inOneStep(async () => {
+  await run("SELECT 1 FROM gifts WHERE org_id = ? AND id = ? FOR UPDATE", [orgId, giftId]);   // the gift first, as a merge does
   await run("DELETE FROM gift_fund_lines WHERE org_id = ? AND gift_id = ?", [orgId, giftId]);
   if (!lines || !lines.length) return;
   for (const l of lines) {
@@ -50,6 +52,6 @@ async function writeLines(run, orgId, giftId, lines, by) {
   }
   await run("UPDATE gifts SET fund_id = ? WHERE org_id = ? AND id = ?", [lines[0].fundId, orgId, giftId]);
   await run("UPDATE fin_transactions SET fund_id = ? WHERE org_id = ? AND gift_id = ?", [lines[0].fundId, orgId, giftId]);
-}
+});
 
 module.exports = { giftFundLinesSchema, checkLines, writeLines };

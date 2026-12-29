@@ -18,7 +18,8 @@
 //   §3 a $0 soft-credit row is never counted: By year, the profile's count
 //      figure and the truth check's "gift count agrees"
 //   §4 Top donors (lifetime) = the Directory; a sort is numeric
-//   §5 a fund merge moves everything, and Undo restores it
+//   §5 a fund merge moves everything, and Undo restores it; a gift split between the funds is joined, and split again by Undo
+//      (tests/lib/fix264Checks.js)
 //   §6 the ledger's three figures foot to every gift
 //   §7 a grant's deadline and award state; the retention label; the
 //      Re-engage order; "Sent to 0"
@@ -237,6 +238,8 @@ const tryRequire = rel => { try { return require(path.join("..", rel)); } catch 
   ok("§5 Undo puts every row back on its own fund, and the fund is live again", und.status === 200 && back.g === before.g && back.p === before.p && back.t === before.t && !ret2.retired_at, JSON.stringify({ s: und.status, back, before }));
   const fq = (await api("POST", "/donors/import-combined", tok, { dryRun: true, fundCheck: true, donors: [{ name: "Fixture Row" }], gifts: [{ fund: "general fund" }, { fund: "Brand New Fund" }] })).body || {};
   ok("§5 an import naming \"general fund\" asks before it makes a fund", (fq.fundQuestions || []).length === 1 && fq.fundQuestions[0].existing && /Is it the same fund\?/.test(fq.fundQuestions[0].sentence), JSON.stringify(fq).slice(0, 300));
+
+  await require("./lib/fix264Checks")({ api, q, ok, run: RUN });   // FIX-264: a gift split between the two
 
   // ── §6 · THE LEDGER'S THREE FIGURES FOOT TO EVERY GIFT ──────────────────
   const hist = await person("Hollis Ashgrove");

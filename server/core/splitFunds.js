@@ -1,0 +1,143 @@
+// server/core/splitFunds.js · FIX-264. A GIFT SPLIT BETWEEN FUNDS THAT BECOME ONE.
+//
+// $60 to Garden beds and $40 to Youth choir is one $100 gift on two fund lines (shared/numbers/fundLines.js). Merge the two
+// funds and both lines would name the kept one, which the database refuses: one line per fund on a gift. So before a merge
+// (server/finance/fundMerge.js) renames anything, the parts that meet are joined:
+//   · one part left: it isn't a split any more. No lines at all, and the gift sits on the kept fund. One line alone is
+//     never left behind: it can't be edited, and Undo couldn't tell how the gift was split.
+//   · two parts or more: still a split. The gift's own fund and its books lines go to the largest, as writeLines does.
+// The gift's amount, its receipt and its books line's amount are never touched. What each gift was, and what the merge made
+// of it, is kept on the merge's own row (fund_merges.funds.joined), and stays out of the merge's plain list.
+//
+//   holdFunds, holdMerge                   the rows a merge, or its Undo, holds until it commits
+//   joinParts(client, L, io)               before the merge's loop. Answers what it joined
+//   splitAgain(client, orgId, joined, io)  Undo: split as it was, where the gift still reads as the merge left it
+//   throughMerges(query, run, orgId, back) gifts an Undo just put back, taken through every merge that still stands
+//   splitCount                             how many gifts are split between these funds
+"use strict";
+const FL = require("../../shared/numbers/fundLines");
+const { cents } = FL;
+const { beingChanged } = require("../donors/manyGifts");
+
+const largestFirst = (a, b) => b.cents - a.cents || a.fund.localeCompare(b.fund);   // fundLines.normalLines' order
+const byGift = rows => { const m = new Map(); for (const r of rows) (m.get(r.gift_id) || m.set(r.gift_id, []).get(r.gift_id)).push(r); return m; };
+const key = parts => parts.map(p => `${p.id}|${p.fund}|${p.cents}`).sort().join("\n");
+// Somebody's edit, refund or delete of one of these gifts is half way through: wait for it, never merge around it.
+const busy = () => Object.assign(new Error("a split gift is being changed"), { code: "GIFT_BUSY" });
+
+// A gift and its books lines name one fund, so they are read and moved together, as the merge's own list does (REFS).
+const LEDGER = "fin_transactions";
+const BOOKS = `SELECT id, gift_id, fund_id FROM ${LEDGER} WHERE org_id = ? AND gift_id = ANY(?::text[]) ORDER BY id FOR UPDATE`;
+
+// One merge of a fund at a time: a second press waits here, then finds the fund put away. True when all of them are still live.
+async function holdFunds(client, orgId, ids, queryTx) {
+  return (await queryTx(client, "SELECT id FROM fin_funds WHERE org_id = ? AND id = ANY(?::text[]) AND retired_at IS NULL ORDER BY id FOR NO KEY UPDATE", [orgId, ids])).length === ids.length;
+}
+// The merge an Undo takes back, or null when somebody else's Undo was first.
+async function holdMerge(client, orgId, id, queryTx) {
+  return (await queryTx(client, "SELECT * FROM fund_merges WHERE id = ? AND org_id = ? AND undone_at IS NULL FOR UPDATE", [id, orgId]))[0] || null;
+}
+
+const SPLIT_BETWEEN = "SELECT gift_id FROM gift_fund_lines WHERE org_id = ? AND fund_id = ANY(?::text[])";
+const TWICE = "GROUP BY gift_id HAVING COUNT(*) > 1";
+const splitCount = async (query, orgId, funds) => Number((await query(`SELECT COUNT(*) AS n FROM (${SPLIT_BETWEEN} ${TWICE}) x`, [orgId, funds]))[0].n);
+
+// L = { orgId, keeperId, mergeIds }. `only`: these gifts and no others (throughMerges).
+async function joinParts(client, L, { queryTx, runTx }, only = null) {
+  const q = (s, p) => queryTx(client, s, p), all = [L.keeperId, ...L.mergeIds];
+  const ids = (await q(`${SPLIT_BETWEEN} ${only ? "AND gift_id = ANY(?::text[])" : ""} ${TWICE} ORDER BY gift_id`, only ? [L.orgId, all, only] : [L.orgId, all])).map(r => r.gift_id);
+  if (!ids.length) return [];
+  const gifts = await q("SELECT id, fund_id, amount FROM gifts WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE", [L.orgId, ids]);
+  if (!only && (await beingChanged(q, ids)).size) throw busy();
+  const lines = byGift(await q("SELECT gift_id, to_jsonb(l) AS row FROM gift_fund_lines l WHERE org_id = ? AND gift_id = ANY(?::text[]) ORDER BY id FOR UPDATE", [L.orgId, ids]));
+  const books = byGift(await q(BOOKS, [L.orgId, ids]));
+  const out = [];
+  for (const g of gifts) {
+    const was = (lines.get(g.id) || []).map(r => r.row), parts = new Map();
+    for (const row of was) {
+      const fund = L.mergeIds.includes(row.fund_id) ? L.keeperId : row.fund_id, had = parts.get(fund);
+      if (!had) parts.set(fund, { id: row.id, fund, cents: cents(row.amount) });
+      else { had.cents += cents(row.amount); if (row.fund_id === L.keeperId) had.id = row.id; }   // the kept fund's own line stays
+    }
+    if (parts.size === was.length) continue;   // changed since it was found: nothing meets any more
+    const left = [...parts.values()].sort(largestFirst);
+    out.push({ gift: g.id, cents: cents(g.amount), was, wasFund: g.fund_id, books: (books.get(g.id) || []).map(b => ({ id: b.id, fund: b.fund_id })),
+      now: left.length > 1 ? left : [], nowFund: left[0].fund });
+  }
+  if (!out.length) return out;
+  const keep = new Set(out.flatMap(o => o.now.map(n => n.id)));
+  await runTx(client, "DELETE FROM gift_fund_lines WHERE org_id = ? AND id = ANY(?::text[])", [L.orgId, out.flatMap(o => o.was.map(r => r.id)).filter(id => !keep.has(id))]);
+  await setEach(client, runTx, "gift_fund_lines", L.orgId, out.flatMap(o => o.now), "fund_id = x.fund, amount = x.cents / 100.0", "");
+  await setEach(client, runTx, "gifts", L.orgId, out.map(o => ({ id: o.gift, fund: o.nowFund })));
+  await setEach(client, runTx, LEDGER, L.orgId, out.flatMap(o => o.books.map(b => ({ id: b.id, fund: o.nowFund }))));
+  return out;
+}
+
+// Each row by its own id. The ids are listed as well as joined, so Postgres reads those rows and no others, whatever it
+// believes about the size of a table that was just filled. A gift or a books line already on that fund isn't written.
+async function setEach(client, runTx, table, orgId, rows, set = "fund_id = x.fund", moved = "AND t.fund_id IS DISTINCT FROM x.fund") {
+  if (!rows.length) return;
+  await runTx(client, `UPDATE ${table} t SET ${set} FROM jsonb_to_recordset(?::jsonb) AS x(id text, fund text, cents bigint)
+                        WHERE t.id = x.id AND t.id = ANY(?::text[]) AND t.org_id = ? ${moved}`, [JSON.stringify(rows), rows.map(r => r.id), orgId]);
+}
+
+// `joined`: what the merge kept. A gift with another amount, fund or split than the merge left it with can't be cut the old
+// way without guessing, so it stays and is counted. Anything else about it may have changed.
+async function splitAgain(client, orgId, joined, { queryTx, runTx }) {
+  if (!joined || !joined.length) return { back: 0, left: 0 };
+  const q = (s, p) => queryTx(client, s, p), ids = joined.map(j => j.gift).sort();
+  const gifts = new Map((await q("SELECT id, fund_id, amount FROM gifts WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE", [orgId, ids])).map(g => [g.id, g]));
+  if ((await beingChanged(q, ids)).size) throw busy();
+  const lines = byGift(await q("SELECT id, gift_id, fund_id AS fund, amount FROM gift_fund_lines WHERE org_id = ? AND gift_id = ANY(?::text[]) ORDER BY id FOR UPDATE", [orgId, ids]));
+  const as = j => { const g = gifts.get(j.gift);
+    return g && g.fund_id === j.nowFund && cents(g.amount) === j.cents && key((lines.get(j.gift) || []).map(l => ({ ...l, cents: cents(l.amount) }))) === key(j.now); };
+  const back = joined.filter(as), left = joined.filter(j => gifts.has(j.gift)).length - back.length;
+  if (back.length) {
+    const theirs = back.map(j => j.gift), fundOf = new Map(back.map(j => [j.gift, j.wasFund])), before = new Map(back.flatMap(j => j.books.map(b => [b.id, b.fund])));
+    await runTx(client, "DELETE FROM gift_fund_lines WHERE org_id = ? AND gift_id = ANY(?::text[])", [orgId, theirs]);
+    await runTx(client, `INSERT INTO gift_fund_lines SELECT (jsonb_populate_record(NULL::gift_fund_lines, x)).* FROM jsonb_array_elements(?::jsonb) AS x WHERE x->>'org_id' = ?`,
+      [JSON.stringify(back.flatMap(j => j.was)), orgId]);
+    await setEach(client, runTx, "gifts", orgId, back.map(j => ({ id: j.gift, fund: j.wasFund })));
+    // its books lines, the one posted since the merge too
+    const books = await q(BOOKS, [orgId, theirs]);
+    await setEach(client, runTx, LEDGER, orgId, books.map(b => ({ id: b.id, fund: before.has(b.id) ? before.get(b.id) : fundOf.get(b.gift_id) })));
+  }
+  return { back: back.length, left };
+}
+
+// A gift put back after a merge (Undo of "Not a gift", server/insights/reviewDecide.js) stands as it was that day. It goes
+// through each merge that still stands, oldest first, as if it had been there: joined where its parts meet, moved where they
+// don't, and on that merge's list either way, so undoing the merges, newest first, brings every part back.
+// `back`: [{ gift, book, bookFund }], the books line it had and the fund that line was on (null, null: it had none).
+async function throughMerges(query, run, orgId, back) {
+  const ids = back.map(b => b.gift), io = { queryTx: (_, s, p) => query(s, p), runTx: (_, s, p) => run(s, p) };
+  if (!ids.length) return;
+  const TABLES = [["gifts", "id"], ["gift_fund_lines", "gift_id"], [LEDGER, "gift_id"]];
+  const onto = new Set(back.map(b => b.bookFund));
+  for (const [t, by] of TABLES) for (const r of await query(`SELECT DISTINCT fund_id AS f FROM ${t} WHERE org_id = ? AND ${by} = ANY(?::text[])`, [orgId, ids])) onto.add(r.f);
+  // While it was away its books line stayed, as other income, and the merge moved that row by itself: off that list again.
+  const line = back.filter(b => b.book).map(b => ({ id: b.book, at: b.bookFund }));
+  for (const { id } of await query("SELECT id FROM fund_merges WHERE org_id = ? AND undone_at IS NULL ORDER BY created_at, id", [orgId])) {
+    const [m] = await query("SELECT keeper_id, merged_ids, funds FROM fund_merges WHERE id = ? AND org_id = ? AND undone_at IS NULL FOR UPDATE", [id, orgId]);
+    if (!m || !m.merged_ids.some(f => onto.has(f))) continue;
+    const doc = m.funds, split = doc.split || (doc.split = {});
+    for (const f of m.merged_ids) {
+      const listed = new Set((split[LEDGER] || {})[f] || []), mine = line.filter(l => l.at === f && listed.has(l.id));
+      for (const l of mine) { listed.delete(l.id); l.at = m.keeper_id; }
+      if (mine.length) split[LEDGER][f] = [...listed];
+    }
+    const joined = await joinParts(null, { orgId, keeperId: m.keeper_id, mergeIds: m.merged_ids }, io, ids);
+    if (joined.length) doc.joined = [...(doc.joined || []), ...joined];
+    for (const [t, by] of TABLES) {
+      const rows = await query(`SELECT id, fund_id AS f FROM ${t} WHERE org_id = ? AND ${by} = ANY(?::text[]) AND fund_id = ANY(?::text[]) ORDER BY id FOR UPDATE`, [orgId, ids, m.merged_ids]);
+      if (!rows.length) continue;
+      const list = split[t] || (split[t] = {});
+      for (const r of rows) list[r.f] = [...(list[r.f] || []), r.id];
+      await run(`UPDATE ${t} SET fund_id = ? WHERE org_id = ? AND id = ANY(?::text[])`, [m.keeper_id, orgId, rows.map(r => r.id)]);
+    }
+    onto.add(m.keeper_id);
+    await run("UPDATE fund_merges SET funds = ?::jsonb WHERE id = ? AND org_id = ?", [JSON.stringify(doc), id, orgId]);
+  }
+}
+
+module.exports = { holdFunds, holdMerge, joinParts, splitAgain, throughMerges, splitCount };
