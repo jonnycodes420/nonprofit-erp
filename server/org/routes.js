@@ -22,7 +22,7 @@ const {
   TF, _tzCache, actor, checkWriteAccess, displayNameCase, formConfigMod, geocode, getOrgAccessState,
   grantMsMod, importHealth, isBlockedAddress, meRow, membershipSettings, normalizeAccent, orgLeadDays, orgOf,
   orgPlanTier, orgTime, parseMoneyOrThrow, query, ratesMod, requireAdmin, requireAuth, resend, run,
-  seedOrgData, sustainerFileFacts, toDollars, wrap, writeAuditLog,
+  ensureOrgLedger, sustainerFileFacts, toDollars, wrap, writeAuditLog,
 } = ctx;
 function invalidateOrgTz(orgId) { _tzCache.delete(orgId); }
 
@@ -277,7 +277,7 @@ app.post("/org/users/:id/sign-out-everywhere", requireAuth, requireAdmin, wrap(a
 
 // ── Onboarding ─────────────────────────────────────────────────────────────
 app.post("/onboarding/complete", requireAuth, wrap(async (req, res) => {
-  await seedOrgData(req.user.orgId);
+  await ensureOrgLedger(req.user.orgId);   // FIX-226: the one door to a chart, so pressed twice it is still one
   await run("UPDATE orgs SET onboarding_complete = 1 WHERE id = ?", [req.user.orgId]);
   res.json({ success: true });
 }));

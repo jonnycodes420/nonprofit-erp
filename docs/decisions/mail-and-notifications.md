@@ -352,6 +352,11 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **The email tool connection reads by default and adds people only when `mapping.push` is true.** One address
   the tool refuses is listed on the card with its reason and skipped; BROKEN is for a dead connection only. Demo,
   sample and not-real addresses are never pushed. Read-back lands only on people already in Steward. (MAILCHIMP-1)
+- **Everybody who unsubscribed in the email tool is stopped here, and a list read partway never counts as read.** Any list from
+  either tool is read by `server/finance/emailToolList.js`, whose `finished` is true only when the tool said that was all. Not
+  finished: nobody is added, no tag changes, "Last read" keeps its time, and the card says so. Who an address is and how it is saved
+  is `server/core/emailToolOptOuts.js` only, for the read and for Mailchimp's message: an unsubscribe follows the person to a new
+  address, one that stopped working doesn't. (FIX-208)
 - **A group's tag goes on in the email tool and comes off when they leave, and only tags Steward put on come off**
   (`server/finance/emailTags.js`, `email_tool_tags`). Whose comes off is worked out from everybody in the groups, never from who
   a run may add. Mailchimp tag calls always carry `is_syncing`, so none starts an automation. The night

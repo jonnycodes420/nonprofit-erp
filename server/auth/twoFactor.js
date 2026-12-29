@@ -36,6 +36,44 @@ const sha = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 // FIX-50: the one rule (an org is a demo only if its Kind is Demo).
 const isDemoOrg = require("../orgs/orgKind").isDemoOrg;
 
+// ── WHO MUST HAVE IT, AND WHERE (FIX-172) ──────────────────────────────────
+// Asked by every door into an organization: sign-in, switching, joining, a first invitation, a tab that names one, and the
+// two sign-ins after paying. `role` is the one held in THAT organization, never the home one.
+// What an organization asks of a role: "everyone", "admins" or null. A demo organization never asks.
+function orgRequires(org, role) {
+  if (!org || isDemoOrg(org)) return null;
+  return org.require_mfa ? "everyone" : role === "admin" && org.require_admin_mfa ? "admins" : null;
+}
+// Why this person can't come into this organization yet: "super", "reset", "everyone", "admins", or null when they can.
+// `person` is a users row with mfa_enabled_at, mfa_must_setup and is_super_admin; `org` one with org_kind and both rules.
+function needsTwoFactor(person, org, role) {
+  if (isDemoOrg(org) || person.mfa_enabled_at) return null;
+  return person.is_super_admin ? "super" : person.mfa_must_setup ? "reset" : orgRequires(org, role);
+}
+// The same, for a door that holds only ids. Somebody or somewhere that isn't there can't come in.
+async function needsTwoFactorIn(userId, orgId, role) {
+  const [[person], [org]] = await Promise.all([
+    query("SELECT id, mfa_enabled_at, mfa_must_setup, is_super_admin FROM users WHERE id=?", [userId]),
+    query("SELECT id, org_kind, require_mfa, require_admin_mfa FROM orgs WHERE id=?", [orgId])]);
+  return person && org ? needsTwoFactor(person, org, role) : "reset";
+}
+const SETUP_URL = "/app/settings?section=preferences&subtab=signin";
+// Is this account the shared demo login, which can't have two-factor? Their HOME organization says, never the one they are
+// working in. A super-admin's never is: they always need it.
+async function isSharedLogin(person) {
+  if (!person || person.is_super_admin) return false;
+  const [home] = await query("SELECT org_kind FROM orgs WHERE id=?", [person.org_id]);
+  return isDemoOrg(home);
+}
+// The refusal a door gives. `then` is what to do once it is set up; a shared demo login can't, so it gets no link.
+function twoFactorRefusal(why, orgName, then, shared) {
+  if (shared) return { error: "two_factor_required",
+    message: `${orgName} requires two-factor sign-in${why === "admins" ? " for admins" : ""}, and this is a shared demo login, which can't have it. Ask them to invite your own email address.` };
+  const who = why === "super" ? "Super-admin accounts always use two-factor sign-in." : why === "reset" ? "Your two-factor sign-in was reset."
+    : `${orgName} requires two-factor sign-in${why === "admins" ? " for admins" : ""}.`;
+  return { error: "two_factor_required", message: `${who} ${then}`, setupUrl: SETUP_URL };
+}
+
 // ── WHAT A SESSION SAYS ABOUT ITSELF ───────────────────────────────────────
 // The first three parts of an IPv4 address, or the first three groups of an
 // IPv6 one. Enough to recognise "that is the office", not enough to locate a
@@ -213,7 +251,7 @@ async function mailUser(user, resend, subject, sentenceHtml) {
       to: user.email, subject,
       html: `<!DOCTYPE html><html><body style="margin:0;padding:32px 16px;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;color:#0f1a12">
 <table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table width="100%" style="max-width:520px">
-<tr><td style="padding-bottom:20px;text-align:center;font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700">Steward</td></tr>
+<tr><td style="padding-bottom:20px;text-align:center">${require("../shared/stewardLogo").mailLogo()}</td></tr>
 <tr><td style="background:#ffffff;border-radius:16px;padding:32px;font-size:15px;line-height:1.6">${sentenceHtml}</td></tr>
 <tr><td style="padding-top:16px;text-align:center;font-size:12px;color:#5a554f">Sent to ${user.email} because it is the sign-in address for this Steward account.</td></tr>
 </table></td></tr></table></body></html>`,
@@ -256,7 +294,7 @@ async function rememberDevice(user, req, deviceId) {
 
 module.exports = {
   LOCK_AFTER, LOCK_MINUTES, TRUST_DAYS, EMAIL_CODE_MINUTES, RECOVERY_COUNT, DEMO_SENTENCE,
-  isDemoOrg, ipPrefix, describeAgent,
+  isDemoOrg, orgRequires, needsTwoFactor, needsTwoFactorIn, isSharedLogin, twoFactorRefusal, ipPrefix, describeAgent,
   createSession, issueSession, sessionState, revokeSessions, IDLE_MIN, IDLE_MAX, IDLE_DEFAULT,
   rememberDevice, deviceLabel,
   makeRecoveryCodes, useRecoveryCode, recoveryLeft, looksLikeRecovery,

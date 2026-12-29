@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { Link } from "react-router-dom";
 import "./passwordPages.css";
 
@@ -61,7 +62,7 @@ export default function ForgotPasswordPage() {
       {/* Left panel */}
       <div className="pwp-side">
         <Link to="/" className="pwp-home">
-          <span style={{ fontSize: 22, fontWeight: 400, color: PAL.cream, fontFamily: "var(--font-serif)", letterSpacing: "-0.02em" }}>Steward</span>
+          <StewardLogo on="dark" height={34} />
         </Link>
 
         <div className="pwp-words">

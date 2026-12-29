@@ -19,7 +19,7 @@
 // Usage (see docs/drift/README.md):
 //   STRIPE_SECRET_KEY=sk_test_… node scripts/ops/build76-drift-drill.js
 const BASE = process.env.BASE || "http://localhost:5621";
-if (!/localhost|127\.0\.0\.1/.test(BASE)) { console.error("loopback only"); process.exit(1); }
+if (!/localhost|127\.0\.0\.1/.test(BASE) || (process.env.DATABASE_URL && !/@(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATABASE_URL))) { console.error("loopback only, server and database"); process.exit(1); }
 const SK = process.env.STRIPE_SECRET_KEY || "";
 if (!/^sk_test_/.test(SK)) { console.error("needs a sk_test_ key in STRIPE_SECRET_KEY"); process.exit(1); }
 const Stripe = require("stripe");

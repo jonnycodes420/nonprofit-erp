@@ -12,7 +12,7 @@ import { fmtFull } from "../lib/money";
 import { resolvePairing, cardChrome, THEME_DEFAULTS } from "../lib/portalTheme";
 import { errorMessage } from "../lib/domainError";
 // BUILD-95 §5B — the ONE widget renderer, shared with the portal.
-import { PageRenderer } from "../components/PortalWidgets";
+import { PageRenderer, PoweredBySteward } from "../components/PortalWidgets";
 // BUILD-102 (Steward Give) Part 2 — the three-step form, rendered ONLY for a
 // giving page whose form somebody configured. An unconfigured page renders
 // byte-for-byte what it always did (the BUILD-95 §5B rule), which is what makes
@@ -37,6 +37,7 @@ import { resolvePageTheme } from "../../../shared/pageTheme.js";
 import { PageNotOpen } from "./OrgBrandHeader";   // FLOWS-13 item 2: "Not open yet" still says whose page it is
 import { GiftConfirmation } from "./GiftConfirmation";
 // DONOR-1: Evening, Morning, Editorial and Bold, fetched only by a page that wears one, so a Classic page loads not a byte more.
+const CardChanged = lazy(() => import("./CardChanged"));   // FIX-235: only a donor back from changing a card downloads it
 const MembershipsPage = lazy(() => import("./MembershipsPage"));   // FIX-68: only the memberships link downloads it in the app; the giving page's own build has it inline (FIX-74, vite.give.config.js)
 // FIX-70: the fundraiser sign-up, a team, tickets, one membership level and the joined welcome are each behind their own link, so a donor who came to give
 // doesn't download them.
@@ -599,7 +600,7 @@ export default function Donate({ preview = null }) {
       window.history.replaceState({}, "", basePath);
     }
     if (params.get("card_updated") === "true") {
-      setCardUpdated(true);
+      setCardUpdated({ visit: params.get("s") || "" });   // FIX-235: Stripe's number for the visit
       window.history.replaceState({}, "", basePath);
     }
     // GIVE-2 §4 — the one-tap link. The token leaves the URL immediately: it is
@@ -1012,12 +1013,11 @@ export default function Donate({ preview = null }) {
       <div style={{ width: 64, height: 64, background: th.primary, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 24 }}>
         <span style={{ fontSize: 28, color: th.primaryFg }}>✓</span>
       </div>
-      <div style={{ fontSize: 28, fontWeight: 800, color: T.ink, marginBottom: 10, fontFamily: th.serif }}>
-        Card updated, thank you!
-      </div>
-      <div style={{ fontSize: 14, color: T.ink3, maxWidth: 360, lineHeight: 1.6 }}>
-        Your recurring gift to <strong>{org.name}</strong> will continue as scheduled. We're grateful for your ongoing support.
-      </div>
+      <Suspense fallback={null}>
+        <CardChanged api={API} orgSlug={orgSlug} orgName={org.name} visit={cardUpdated.visit}
+          headingStyle={{ fontSize: 28, fontWeight: 800, color: T.ink, marginBottom: 10, fontFamily: th.serif }}
+          wordsStyle={{ fontSize: 14, color: T.ink3, maxWidth: 360, lineHeight: 1.6, margin: "0 auto" }} />
+      </Suspense>
     </div>
   );
 
@@ -1270,7 +1270,7 @@ export default function Donate({ preview = null }) {
           {/* POLISH-4: said once; where the trust panel says Stripe, this line does not */}
           {/* SAFE-2 item 1: only when Stripe can take the card (org.facts.stripe, server/give/pageLive.js) */}
           {org.facts && org.facts.stripe && <span className="give-stripe-line">Payments are processed securely by Stripe. {org.name} never stores your card details.</span>}
-          {th.poweredBy && <><br />Powered by Steward</>}
+          {th.poweredBy && <><br /><PoweredBySteward /></>}
         </div>
       </form>
     </>

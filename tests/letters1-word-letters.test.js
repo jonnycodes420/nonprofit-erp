@@ -210,6 +210,8 @@ async function docxText(buf) {
   const asReceipt = await doneNow(), ty = await api("POST", "/letters/giving/mark", tok, { ...choice, thankYou: true });
   ok("§2 a letter marked as the thank-you closes that gift's thank-you task; as a receipt it does not", ty.status === 200 && asReceipt === 0 && (await doneNow()) === 1, { asReceipt, ty: ty.body, now: await doneNow() });
 
+  await require("./lib/fix238Checks").letterThatPrints({ tok, ORG, EV, gifts: [G.ada, G.gwen1], download, pdfPages, docxText });   // FIX-238
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); try { await closeDb(); } catch {} process.exit(1); });

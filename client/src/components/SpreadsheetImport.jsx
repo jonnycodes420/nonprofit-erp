@@ -227,6 +227,11 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
     apiFetch("/sheet-import/jobs?running=1").then(r => { const j = r && r.jobs && r.jobs[0]; if (live && j) setJob(j); }).catch(() => {});
     return () => { live = false; };
   }, []);
+  const settle = j => {
+    if (j.status === "done") { committedAt.current = new Date(); setResult(j.result); setBusy(""); told({ import: j.id }); }
+    else if (j.status === "failed") { setFailed(j); setBusy(""); }
+    setJob(j);
+  };
   // Follow the job until it ends, reading its state from the server.
   useEffect(() => {
     if (!job || job.status !== "running") return undefined;
@@ -235,9 +240,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
       try {
         const j = await apiFetch(`/sheet-import/jobs/${encodeURIComponent(job.id)}`);
         if (!live) return;
-        if (j.status === "done") { committedAt.current = new Date(); setResult(j.result); setBusy(""); told({ import: j.id }); }
-        else if (j.status === "failed") { setFailed(j); setBusy(""); }
-        setJob(j);
+        settle(j);
       } catch (e) {
         if (!live) return;
         // the server has no such job: the commit never reached it
@@ -313,12 +316,12 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
       previewOrgId: (u && u.org && u.org.id) || undefined };
     try {
       const j = await apiFetch("/sheet-import/commit", { method: "POST", body: JSON.stringify(payload) });
-      setJob(j);
+      settle(j);   // FIX-237: a file that was already in answers with its receipt at once
     } catch (e) {
       // The request was lost or refused. Whether a job started is the
       // server's to say: look for it before saying anything.
       const seen = await apiFetch(`/sheet-import/jobs/${encodeURIComponent(importId)}`).catch(() => null);
-      if (seen && seen.id) { setJob(seen); return; }
+      if (seen && seen.id) { settle(seen); return; }
       // HARDEN-1: the connection dropped, so the server could not be asked.
       // The file may be importing: follow its id until the server answers,
       // rather than say "Nothing was written" about a file that was.
@@ -942,6 +945,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             {/* IMPORT-8: once undone, Undo's own sentence (who stayed, and Remove them too) is the receipt */}
             {!undone && result.headline && <div data-testid="sheet-result-headline" style={{ fontSize: 15, fontWeight: 700 }}>{result.headline.sentence}</div>}
             {!undone && <div style={result.headline ? { ...small, color: T.ink } : { fontSize: 15, fontWeight: 700 }}>{result.sentence}</div>}
+            {!undone && result.note && <div data-testid="sheet-result-note" role="status" style={{ ...small, color: T.ink, borderLeft: `2px solid ${T.gold500}`, paddingLeft: 10, margin: "6px 0" }}>{result.note}</div>}
             {!undone && <RemindersToday list={result.remindersToday} style={{ margin: "4px 0 0" }} />}
             {!undone && result.lostLines && <div data-testid="sheet-result-lost-lines" style={{ ...small, color: T.terraText }}>{`Not imported: ${result.lostLines.sentence}`}</div>}
             {!undone && result.staged && <StagedNotice staged={{ ...result.staged, verifyUrl: `/imports/${encodeURIComponent(result.importId)}/verify` }} />}

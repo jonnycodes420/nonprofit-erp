@@ -95,7 +95,7 @@ async function sendSetPassword({ run, resend, publicAppUrl }, link, user) {
   if (!resend || !process.env.RESEND_API_KEY) return false;
   try {
     const { error } = await resend.emails.send({ from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev", to: user.email, subject: "Set your Steward password",
-      html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0F1A12;line-height:1.7"><p>You signed ${String(link.org_name || "your organization").replace(/[<>&"]/g, "")}'s Steward order. Set your password to sign in. This link works for one hour.</p>`
+      html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0F1A12;line-height:1.7">${require("../shared/stewardLogo").mailLogoLine()}<p>You signed ${String(link.org_name || "your organization").replace(/[<>&"]/g, "")}'s Steward order. Set your password to sign in. This link works for one hour.</p>`
         + `<p><a href="${url}" style="color:#0D5C3A">Set your password</a></p></div>`,
       _stewardKind: "password_reset", _stewardOrgId: link.org_id });
     if (error) console.error("[order-signin] the set-your-password email was not accepted:", error.message);
@@ -134,7 +134,8 @@ function mount(ctx) {
     if (expired || link.signin_used_at) return res.status(410).json({ ...BAD, orgName: link.org_name });
     if (session.status !== "complete" || link.status !== "completed" || !user) return res.status(202).json({ status: "pending", orgName: link.org_name });
     // Never a way round two-step: that person signs in at the front door.
-    if (user.mfa_enabled_at || user.is_super_admin || user.role !== "admin") return res.status(410).json({ ...BAD, orgName: link.org_name });
+    const TF = require("../auth/twoFactor");
+    if (user.mfa_enabled_at || user.is_super_admin || user.role !== "admin" || await TF.needsTwoFactorIn(user.id, user.org_id, user.role)) return res.status(410).json({ ...BAD, orgName: link.org_name });
     const spent = await query(`UPDATE start_links SET signin_used_at = NOW() WHERE id = ? AND signin_used_at IS NULL RETURNING id`, [link.id]);
     if (!spent.length) return res.status(410).json({ ...BAD, orgName: link.org_name });
     const [org] = await query(`SELECT * FROM orgs WHERE id = ?`, [user.org_id]);
@@ -142,7 +143,7 @@ function mount(ctx) {
     req.audit.actor({ kind: "user", id: user.id, name: user.name || user.email });
     req.audit.entity("user", user.id, user.email);
     req.audit.action(`signed in after signing order ${link.order_number}`);
-    const { token } = await require("../auth/twoFactor").issueSession(user, req, signToken);
+    const { token } = await TF.issueSession(user, req, signToken);
     res.json({ token, user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin: false, mfaEnabled: false },
       org: { ...require("../org/orgForBrowser").orgForBrowser(org, user.role), onboarding_complete: org.onboarding_complete ?? 0 } });
   }));

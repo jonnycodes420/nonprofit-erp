@@ -62,6 +62,7 @@ function startBillingMock(port = BILLING_MOCK_PORT) {
         if (req.method === "GET" && /^\/v1\/setup_intents\//.test(req.url)) {
           return send({ id: "seti_onb1", object: "setup_intent", payment_method: { id: "pm_2", card: { brand: "mastercard", last4: "5454" } } });
         }
+        if (req.method === "GET" && req.url.startsWith("/v1/checkout/sessions?")) return send({ object: "list", has_more: false, data: [] });   // FIX-214: no page of another door is open
         if (req.method === "GET" && req.url.startsWith("/v1/subscriptions?")) return send({ object: "list", has_more: false, data: [] });   // FIX-175: asked before anything is sold
         if (req.method === "POST" && req.url.startsWith("/v1/customers")) return send({ id: "cus_onb1_new", object: "customer" });
         if (req.method === "GET" && req.url.startsWith("/v1/customers/")) return send({ id: req.url.split("/")[3].split("?")[0], object: "customer" });

@@ -97,6 +97,9 @@ const GUARDED_WRITERS = [
   // by default (READ ONLY); --apply clears the mark through writerDbUrl, by system:square-1. Jonathan runs it; never at deploy.
   "square1-first-read",
   "bill1-close-links",
+  // FIX-250: a private password for four demo sign-ins, and an end to what each left open (counts only). Dry run by default
+  // (READ ONLY); --apply writes through writerDbUrl, by system:demo-logins. Run on Jonathan's yes; never at deploy.
+  "demo-logins",
   // HONEST-16: typed gifts far larger than any on file, saved before Steward asked (ids and amounts only). Dry run by
   // default (READ ONLY); --apply marks them for someone to confirm through writerDbUrl, by system:honest-16. Never at deploy.
   "honest16-mark-big-gifts",
@@ -509,11 +512,16 @@ const PROD_READONLY = [
   "fix167-sequence-doubles-readonly",
   // FIX-163: lists, by org, imports that hold more gifts than their file brought in, and counts "Two gifts" answers from before the fix; ids and counts, READ ONLY session, no --apply.
   "fix163-doubled-import-gifts-readonly",
+  // FIX-237: lists, by org, spreadsheets called "Not imported" though they are in; ids, dates and counts, READ ONLY session, no --apply.
+  "fix237-said-not-imported-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
   "fix93-gifts-in-trash-readonly",
   // FIX-161: counts people in the Trash with a plan that can still charge and, with --stripe, lists plans Steward has no row of; ids,
   // dollars and dates, READ ONLY session, Stripe only listed, no --apply.
   "fix161-lost-plans-readonly",
+  // FIX-208: lists, by org, the email tools connected, and counts people Steward emailed after the day they unsubscribed there; ids and
+  // counts, READ ONLY session, no --apply.
+  "fix208-emailed-after-stopping-readonly",
   // FIX-209: counts, by org, people and gifts a "Not a gift" group left half saved; ids, counts and dollars, READ ONLY session, no --apply.
   "fix209-half-saved-groups-readonly",
   // FIX-156: counts, by org, gifts a tax letter's mark made read as thanked; ids, counts and dollars, only SELECTs, no --apply.
@@ -523,10 +531,18 @@ const PROD_READONLY = [
   "fix162-orphan-accounts-readonly",
   // FIX-199: asks Stripe about each plan Steward calls canceled and counts the ones it could still charge; plan ids only, READ ONLY session, Stripe only read, no --apply.
   "fix199-stopped-plans-readonly",
+  // FIX-226: lists, by org, who has no whole chart of accounts or no general fund; ids, kinds and counts, one READ ONLY transaction, no --apply.
+  "fix226-charts-readonly",
   // FIX-235: asks Stripe about each paused or running plan, and lists the paused ones it still tries, the ones only it calls paused, and card changes that may have charged one; plan ids only, READ ONLY session, Stripe only read, no --apply.
   "fix235-paused-plans-readonly",
+  // FIX-214: SELECT inside a read-only session, and Stripe's lists only. Ids, amounts and dates; no --apply exists.
+  "fix214-second-subscriptions-readonly",
+  // FIX-236: people whose Lifetime showed too high, and past merges to look at; organization ids and counts, in one READ ONLY transaction.
+  "fix236-old-totals-readonly",
   // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix113-missed-payments-readonly",
+  // FIX-205: counts, by org, refunds that may be written down twice; counts and (with --ids) gift ids, one READ ONLY transaction, no --apply.
+  "fix205-doubled-refunds-readonly",
   // FIX-204: reads every connected giving source's payments again and counts gifts saved a day out; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix204-evening-gifts-readonly",
   // FIX-222: lists, by org, saves that moved a campaign email's time by the hours between two time zones; ids, times and a status, one READ ONLY transaction, no --apply.
@@ -539,6 +555,8 @@ const PROD_READONLY = [
   "fix165-lost-page-funds-readonly",
   // FIX-144: lists, by org, the record ids of people an import marked deceased from a note about somebody else or one row for two people; no names, READ ONLY session, no --apply.
   "fix144-marked-by-mistake-readonly",
+  // FIX-238: lists, by org, who has a letter of its own and none marked as the usual one, with how many letter downloads since; ids and counts, READ ONLY transaction, no --apply.
+  "fix238-standard-letters-readonly",
   // FIX-91: counts, for one org, imported pledges due on or before the day they were imported; counts only, READ ONLY session, no --apply.
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
@@ -837,6 +855,7 @@ for (const s of PROD_READONLY) {
   ok(typeof seed.demoPassword === "function" && pw({ DEMO_ADMIN_PASSWORD: "a-long-enough-test-value" }) === "a-long-enough-test-value", "a production demo seed takes DEMO_ADMIN_PASSWORD");
   const smoke = read("prod-ai-smoke");
   ok(!/PASSWORD\s*=[^;\n]*\|\|\s*"[^"]+"/.test(smoke), "the prod AI smoke has no written-in password to fall back to");
+  require("./lib/fix250Checks").written({ ok, root });   // FIX-250
 }
 
 // ── 6. Loopback captures default to loopback ────────────────────────────────
@@ -1333,6 +1352,11 @@ function runReadableTitlesGuard() {
     try { out = execFileSync("node", ["scripts/ci/seed-demo.js"], { cwd: root, env: process.env, encoding: "utf8", stdio: "pipe" }); }
     catch (e) { code = e.status; out = String(e.stdout || "") + String(e.stderr || ""); }
     ok(code === 0, `the demo seeds on run ${run} of 2 in a row on one database` + (code ? `:\n${out.split("\n").slice(-12).join("\n")}` : ""));
+    if (run === 1 && code === 0) {   // FIX-250: between the two, so the second puts the demo organizations back
+      const c = new Client({ connectionString: url }), F = require("./lib/fix250Checks"); await c.connect();
+      const give = { ok, root, q: (sql, p = []) => c.query(sql, p).then(r => r.rows), base: process.env.BASE || "http://localhost:5601" };
+      try { await F.seeds(give); await F.logins(give); } finally { await c.end(); }
+    }
   }
   // FIX-85: every suggestion in the seeded file keeps the eight rules (server/insights/suggestRules.js). Read only; it can
   // fail, and tests/suggest-rules.test.js plants one person against each rule to show it.

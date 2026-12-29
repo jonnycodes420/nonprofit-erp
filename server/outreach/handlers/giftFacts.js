@@ -11,11 +11,14 @@
 // record as it stands now, which is the best answer left.
 "use strict";
 const { PAID_AN_INSTALLMENT } = require("../../core/incomeKinds");
+const { wasPutBack } = require("../../core/planBack");
 
 // A gift removed before its handlers ran (an undo, a delete) starts nothing.
 async function giftFacts(p, { query }) {
-  const [g] = await query(`SELECT id FROM gifts WHERE id = ? AND org_id = ?`, [p.giftId, p.orgId]);
+  const [g] = await query(`SELECT id, recurring_subscription_id AS plan FROM gifts WHERE id = ? AND org_id = ?`, [p.giftId, p.orgId]);
   if (!g) return null;
+  // FIX-161: a plan Steward lost track of and put back isn't new, and neither is whoever gives it.
+  if (g.plan && await wasPutBack(p.orgId, g.plan)) p = { ...p, planPutBack: true };
   if (p.ready) return p;
   const [d] = await query(
     `SELECT d.gift_count, d.stage, d.status, d.stripe_subscription_status,

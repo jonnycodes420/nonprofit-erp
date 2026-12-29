@@ -433,5 +433,5 @@ async function newCard({ orgId, sub, acct, paymentMethod, event, seenBefore, wri
   } finally { letGoOfLock(); }
 }
 
-module.exports = { mount, door, change, newCard, again, unsure, seenIn, settleDue, startedAgain, endedInStripe, stoppedByChoice, amountSetSince, changedSince, noAnswer, LIMITS, stillDue, stillPaused, read, asking, priceOf, centsOf, each, RUNNING, LATE, STOPPED_CARD, MEMBERSHIP_PRICE, SYSTEM };
+module.exports = { mount, door, change, newCard, again, unsure, seenIn, settleDue, startedAgain, endedInStripe, stoppedByChoice, amountSetSince, changedSince, noAnswer, LIMITS, stillDue, stillPaused, read, asking, priceOf, centsOf, each, RUNNING, LATE, ENDED, pausedThere, endsSoon, STOPPED_CARD, MEMBERSHIP_PRICE, SYSTEM };
 require("../core/runningPlans").onPlans(module.exports);

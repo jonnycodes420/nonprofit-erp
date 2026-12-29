@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { useParams } from "react-router-dom";
 import { API } from "../api";
 import { QrCodeBlock, EmbedCodeBlock } from "../components/ShareBlocks";
@@ -109,7 +110,7 @@ export default function ManageFundraiser() {
   if (error && !data) return (
     <div style={{ ...BASE, justifyContent: "center", textAlign: "center" }}>
       <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-      <div style={{ fontFamily: "'DM Serif Display',Georgia,serif", fontSize: 24, marginBottom: 12, opacity: 0.6, letterSpacing: "-0.02em", color: T.ink }}>Steward</div>
+      <StewardLogo height={32} style={{ marginBottom: 16 }} />
       <div style={{ fontSize: 16, fontWeight: 700, color: T.terra700, marginBottom: 8 }}>Link not found</div>
       <div style={{ fontSize: 13, color: T.ink3 }}>{error}</div>
     </div>
@@ -263,7 +264,7 @@ export default function ManageFundraiser() {
 
       <div style={{ textAlign: "center", fontSize: 11, color: T.ink3, lineHeight: 1.6 }}>
         Bookmark this page, this link is how you manage your fundraiser, there's no password to reset it with.
-        <br />Powered by <span style={{ fontWeight: 700, color: T.greenDk }}>Steward</span>
+        <br /><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <StewardLogo height={18} /></span>
       </div>
     </div>
   );

@@ -35,6 +35,5 @@
 .lgx .lgf button.quiet{width:100%;min-height:44px;border-radius:999px;border:1px solid rgba(240,237,230,.25);background:none;color:var(--cream);font:500 15px var(--font-sans);cursor:pointer}
 .lgx .lgn{margin-top:22px;color:var(--mute);font-size:15px}
 .lgx .lgn a{color:var(--gold)}
-.lgx .demo{margin-top:16px;font-size:12px;color:var(--mute)}
 .lgx a:focus-visible,.lgx button:focus-visible,.lgx input:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 @media (prefers-reduced-motion: reduce){.lgx .lg-bgs img{transition:none;transform:none}}

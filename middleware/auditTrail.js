@@ -420,7 +420,7 @@ function auditTrail(opts = {}) {
       before(row) { extra.before = row; },
       after(row) { extra.after = row; },
       entity(type, id, label) { extra.entityType = type; extra.entityId = id; if (label) extra.entityLabel = label; },
-      label(text) { extra.entityLabel = text; },
+      label(text) { extra.entityLabel = text; extra.fileLabel = text; },   // FIX-238: on a download, what the file is; its name is in the summary
       action(verb) { extra.action = verb; },
       org(orgId) { req.auditOrgId = orgId; },
       forOrg(orgId) { req.auditForOrgId = orgId; },
@@ -542,7 +542,7 @@ function auditTrail(opts = {}) {
           const count = extra.recordCount != null ? extra.recordCount : csvRows;
           await insertAuditRow({
             orgId, actorId: who.id, actorName: who.name, actorKind: who.kind,
-            action: "downloaded", entityType: "export", entityId: null, entityLabel: file,
+            action: "downloaded", entityType: "export", entityId: null, entityLabel: extra.fileLabel || file,
             summary: `${file}${count != null ? ` · ${Number(count).toLocaleString("en-US")} ${count === 1 ? "row" : "rows"}` : ""}${req.originalUrl && req.originalUrl.includes("?") ? " (" + req.originalUrl.split("?")[1].slice(0, 200) + ")" : ""}`,
             recordCount: count,
             method, path: req.originalUrl || req.path, status, ip: req.ip,

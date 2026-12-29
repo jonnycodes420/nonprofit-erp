@@ -134,7 +134,7 @@ export function ReceiptsAndLetters({ org, reload }) {
     </div>
     <div style={{ marginTop: 18 }}>
       <span style={label}>Your thank-you letter</span>
-      {word ? <Suspense fallback={<p style={side}>Opening…</p>}><UploadWordLetter onClose={() => setWord(false)} onSaved={() => { setWord(false); setMsg({ text: "Your letter is saved as your thank-you letter." }); }} /></Suspense>
+      {word ? <Suspense fallback={<p style={side}>Opening…</p>}><UploadWordLetter startUsual onClose={() => setWord(false)} onSaved={({ isDefault }) => { setWord(false); setPreview(null); setMsg({ text: isDefault ? "Your letter is saved as your thank-you letter." : "Your letter is saved. Steward's letter prints unless you choose yours." }); }} /></Suspense>
         : <button type="button" data-testid="setup-word" onClick={() => setWord(true)} style={{ display: "block", width: "100%", border: "2px dashed " + T.bg3 + "", borderRadius: 12, padding: 22, marginTop: 10, background: "transparent", color: C.dim, font: "inherit", cursor: "pointer" }}>
           Upload your Word letter. We keep your letterhead and find the fields.</button>}
     </div>

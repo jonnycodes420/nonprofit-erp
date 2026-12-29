@@ -9,6 +9,8 @@
 // mounted before it hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") and splitText("routes/billing.js") (scripts/lib/readSource.js).
 const express = require("express");
+const SIGNUP = require("./settingsSignup");   // FIX-214: one signup page, after Stripe is asked
+const { cancelAll } = require("./cancelPlans");
 
 const routers = {
   r0: express.Router(),
@@ -18,9 +20,9 @@ const routers = {
 function mount(ctx) {
 const {
   applyAgreedBandMoves, billingConfigError, billingCustomerColumn, billingStripe, billingStripeMode,
-  checkRecordBand, closePlan, crypto, customerAgreement, displayNameCase, effectivePlanLimits,
-  firstChargeSentence, formatChargeDate, getOrgAccessState, orgPlanTier, orgTzName, otherBillingMode,
-  PLAN_LIMITS, PLAN_PRICE_ENV, PRICING, processTrialReminders, publicAppUrl, query, RECOVERY_SECRET,
+  checkRecordBand, billingFacts, closePlan, crypto, customerAgreement, displayNameCase, effectivePlanLimits,
+  firstChargeSentence, formatChargeDate, getOrgAccessState, opsAlert, orgPlanTier, orgTzName, otherBillingMode,
+  planFromSubscription, PLAN_LIMITS, PLAN_PRICE_ENV, PRICING, processTrialReminders, publicAppUrl, query, RECOVERY_SECRET,
   requireAdmin, requireAuth, requireSuperAdmin, run, wrap,
 } = ctx;
 let app = routers.r0;
@@ -57,8 +59,11 @@ async function ensureStripeCustomer(orgId, email) {
   }
 
   const customer = await billingStripe.customers.create(require("../../shared/billing/invoiceFooter").withFooter({ email, name: orgs[0].name, metadata: { orgId } }));   // PAYCHECK-1
-  await run(`UPDATE orgs SET ${col}=? WHERE id=?`, [customer.id, orgId]);
-  return customer.id;
+  // FIX-214: only while it is still the one read above. Two presses made two customers, and each could hold a subscription.
+  const kept = await run(`UPDATE orgs SET ${col}=? WHERE id=? AND ${col} IS NOT DISTINCT FROM ?`, [customer.id, orgId, orgs[0].customer_id]);
+  if (kept.changes) return customer.id;
+  const [now] = await query(`SELECT ${col} AS customer_id FROM orgs WHERE id=?`, [orgId]);
+  return now ? now.customer_id : null;
 }
 
 // "Nov 6", in the org's zone. A malformed zone falls back, never throws.
@@ -300,10 +305,8 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
   if (!priceId) return res.status(400).json({ error: "plan_not_configured", message: `No Stripe price is configured for the ${plan} plan yet.` });
 
   if (!billingStripe) return res.status(503).json({ error: "Stripe not configured" });
-  try {
-    const customerId = await ensureStripeCustomer(req.user.orgId, req.user.email);
-    if (!customerId) return res.status(404).json({ error: "Org not found" });
-
+  // What Checkout is opened with. settingsSignup.js asks for it inside the organization's turn, after her customer is known.
+  const params = async org => {
     // BUILD-50 item 1: the Stripe subscription's trial_end MUST match what the app
     // shows. An org that picks a plan while still inside the free period (through
     // 2026-12-31) must not be charged until that free period ends, or an eager
@@ -312,45 +315,49 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
     // Stripe's trial_end. (This sets a trial on the SUBSCRIPTION only — it does
     // NOT change any Stripe product or price object, so it's a code change, not a
     // money-configuration change.) If the trial is already past, bill immediately.
-    const orgRows = await query("SELECT trial_ends_at FROM orgs WHERE id=?", [req.user.orgId]);
-    const trialEndsAtMs = orgRows[0] && orgRows[0].trial_ends_at ? new Date(orgRows[0].trial_ends_at).getTime() : null;
-    const trialEndSec = trialEndsAtMs ? Math.floor(trialEndsAtMs / 1000) : null;
-    const subData = { metadata: { orgId: req.user.orgId, plan } };
-    // Stripe requires trial_end strictly in the future; guard with a small margin.
-    if (trialEndSec && trialEndSec > Math.floor(Date.now() / 1000) + 60) subData.trial_end = trialEndSec;
+    // FIX-214: Stripe holds a first charge only 48 hours off or more, so in the last two days it moves later by whole days.
+    // The new day reaches her row from the subscription itself, when she finishes.
+    const trialEndSec = SIGNUP.firstCharge(org.trial_ends_at);
+    const subData = { metadata: { orgId: org.id, plan }, ...(trialEndSec ? { trial_end: trialEndSec } : {}) };
 
     // GTM-1b 4 — A FOUNDING ORG KEEPS ITS $50 OFF, WHICHEVER BAND IT MOVES
     // TO. The discount is a coupon rather than a price precisely so it
     // survives this moment: an org that outgrows the first band would
     // otherwise lose the thing it was promised on the day it grew.
-    const [orgForDiscount] = await query("SELECT founding_partner, plan, setup_fee_paid_at, custom_price_cents FROM orgs WHERE id=?", [req.user.orgId]);
-    const isFounding = !!(orgForDiscount && (orgForDiscount.founding_partner || orgForDiscount.plan === "founding"));
+    const isFounding = !!(org.founding_partner || org.plan === "founding");
 
     // PRICING-1: the one-time setup fee, once per org. An org that already
     // paid it (or is on a custom price) never sees it again.
     const tierPicked = PRICING.tierById(String(plan).split("_")[0]);
     const setupPriceId = tierPicked && process.env[tierPicked.envSetup];
-    const addSetup = !!(setupPriceId && orgForDiscount && !orgForDiscount.setup_fee_paid_at && orgForDiscount.custom_price_cents == null);
-    const sessionParams = {
+    const addSetup = !!(setupPriceId && !org.setup_fee_paid_at && org.custom_price_cents == null);
+    if (isFounding) console.log(`[billing] ${org.id} is a founding partner — applying coupon ${PRICING.FOUNDING_COUPON.couponId} to ${plan}`);
+    return {
       mode: "subscription",
       line_items: [{ price: priceId, quantity: 1 }, ...(addSetup ? [{ price: setupPriceId, quantity: 1 }] : [])],
       success_url: publicAppUrl() + "/dashboard?subscribed=true",
       cancel_url:  publicAppUrl() + "/pricing",
-      metadata: { orgId: req.user.orgId, plan, ...(isFounding ? { foundingDiscount: "1" } : {}), ...(addSetup ? { setupFeeUsd: String(tierPicked.setupUsd) } : {}) },
+      metadata: { orgId: org.id, plan, ...(isFounding ? { foundingDiscount: "1" } : {}), ...(addSetup ? { setupFeeUsd: String(tierPicked.setupUsd) } : {}), ...(trialEndSec ? { firstCharge: String(trialEndSec) } : {}) },
       subscription_data: subData,
-      customer: customerId,
       ...(isFounding ? { discounts: [{ coupon: PRICING.FOUNDING_COUPON.couponId }] } : {}),
     };
-    if (isFounding) console.log(`[billing] ${req.user.orgId} is a founding partner — applying coupon ${PRICING.FOUNDING_COUPON.couponId} to ${plan}`);
-
-    const session = await billingStripe.checkout.sessions.create(sessionParams);
-    res.json({ url: session.url });
+  };
+  try {
+    const r = await SIGNUP.open({ query, run, billingStripe, billingCustomerColumn, opsAlert, getOrgAccessState, formatChargeDate, planFromSubscription, closeOthers: billingFacts.closeOthers, linkedSubs: billingFacts.linkedSubs, audit: req.audit && (s => req.audit.summary(s)) },
+      { orgId: req.user.orgId, params, customer: () => ensureStripeCustomer(req.user.orgId, req.user.email) });
+    res.status(r.status).json(r.body);
   } catch (err) {
     // A test-key + live-price (or vice-versa) mismatch must never surface as a
     // raw 500 — return a typed, actionable error instead. Anything else re-throws.
     if (handleBillingConfigError(err, res, { plan, surface: "create-checkout" })) return;
     throw err;
   }
+}));
+
+// FIX-214: what her plan still owes, and Stripe's own page to pay it. Reads only.
+app.get("/billing/owed", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const r = await SIGNUP.owed({ query, billingStripe, billingCustomerColumn }, req.user.orgId);
+  res.status(r.status).json(r.body);
 }));
 
 app.post("/billing/create-portal", requireAuth, requireAdmin, wrap(async (req, res) => {
@@ -511,59 +518,18 @@ function verifyCancelToken(token) {
   } catch { return null; }
 }
 
-// THE CANCEL, both halves of it:
-//   • BEFORE the first charge — cancel the subscription outright. Zero charges,
-//     ever. This is the promise the Checkout page made, kept.
-//   • AFTER a charge — cancel at period end. She keeps what she paid for until
-//     the month she paid for runs out, and is never charged again.
-// Returns { ok, when: "now" | "period_end", periodEnd, alreadyCanceled }.
-async function cancelOrgSubscription(orgId) {
-  const rows = await query(
-    "SELECT id, subscription_status, stripe_subscription_id, trial_ends_at, current_period_end FROM orgs WHERE id=?", [orgId]);
-  if (!rows.length) return { ok: false, error: "org_not_found" };
-  const org = rows[0];
-  if ((org.subscription_status || "") === "canceled") {
-    return { ok: true, when: "period_end", alreadyCanceled: true, periodEnd: org.current_period_end };
-  }
-  const isTrial = (org.subscription_status || "trialing") === "trialing";
-  if (!org.stripe_subscription_id) {
-    // No Stripe subscription behind the plan (a manual grant, or a trial that
-    // never went through Checkout). There is nothing to charge and nothing to
-    // call Stripe about — end it locally and say so plainly.
-    await run("UPDATE orgs SET subscription_status='canceled', grace_until=NOW() + INTERVAL '3 days' WHERE id=?", [orgId]);
-    return { ok: true, when: "now", noSubscription: true };
-  }
-  if (!billingStripe) return { ok: false, error: "stripe_not_configured" };
-  try {
-    if (isTrial) {
-      await billingStripe.subscriptions.cancel(org.stripe_subscription_id);
-      // FIX-32: cancelling inside the free thirty days keeps everything open
-      // until the trial's own end date; the plan is left as chosen so "Keep
-      // Steward" can restore it.
-      await run(`UPDATE orgs SET subscription_status='canceled',
-                   grace_until=CASE WHEN trial_ends_at > NOW() THEN trial_ends_at ELSE NOW() + INTERVAL '3 days' END
-                 WHERE id=?`, [orgId]);
-      console.log(`[billing] ${orgId} cancelled during trial — no charge was ever made`);
-      return { ok: true, when: "now", freeOfCharge: true };
-    }
-    const sub = await billingStripe.subscriptions.update(org.stripe_subscription_id, { cancel_at_period_end: true });
-    const periodEnd = require("./stripeDates").periodEndOf(sub) || org.current_period_end;
-    await run("UPDATE orgs SET current_period_end=COALESCE(?, current_period_end), billing_cancel_at=? WHERE id=?", [periodEnd, periodEnd, orgId]);
-    console.log(`[billing] ${orgId} set to cancel at period end ${periodEnd}`);
-    return { ok: true, when: "period_end", periodEnd };
-  } catch (e) {
-    console.error("[billing] cancel failed for", orgId, e.message);
-    return { ok: false, error: "stripe_error", message: e.message };
-  }
-}
+// THE CANCEL, of every subscription running for her: cancelPlans.js (FIX-214).
+const cancelOrgSubscription = orgId => cancelAll({ query, run, billingStripe, billingCustomerColumn, planFromSubscription, opsAlert, linkedSubs: billingFacts.linkedSubs, everPaid: billingFacts.everPaid }, orgId);
 
 // POST /billing/cancel — the button in Settings → Billing. No phone call.
 app.post("/billing/cancel", requireAuth, requireAdmin, wrap(async (req, res) => {
   const out = await cancelOrgSubscription(req.user.orgId);
   if (!out.ok) {
-    const code = out.error === "org_not_found" ? 404 : out.error === "stripe_not_configured" ? 503 : 400;
+    const code = out.error === "org_not_found" ? 404 : ["stripe_not_configured", "stripe_unreachable"].includes(out.error) ? 503 : out.error === "signup_busy" ? 409 : 400;
     return res.status(code).json({ error: out.error, message: out.message || "Could not cancel. Please try again." });
   }
+  // The day she keeps access until, from what Stripe answered, in her own zone.
+  if (out.when === "period_end" && out.periodEnd) out.message = `Cancelled. You will not be charged again and you keep access until ${formatChargeDate(out.periodEnd, await orgTzName(req.user.orgId))}.`;
   res.json(out);
 }));
 
@@ -571,21 +537,29 @@ app.post("/billing/cancel", requireAuth, requireAdmin, wrap(async (req, res) => 
 // an inbox scanner that prefetches links must not be able to end somebody's
 // subscription — and the POST behind it does the work. Same server-rendered,
 // no-login shape as /unsubscribe.
-function cancelPageHtml({ state, orgName, sentence, token, periodEnd }) {
+function cancelPageHtml({ state, orgName, sentence, token, periodEnd, partial }) {
   const shell = inner => require("../shared/staffType").withFaces(`<!DOCTYPE html><html><head><meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/><title>Steward</title></head>
 <body style="margin:0;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
 <div style="max-width:520px;margin:0 auto;padding:56px 20px;">
-  <div style="text-align:center;margin-bottom:24px;font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</div>
+  <div style="text-align:center;margin-bottom:24px;">${require("../shared/stewardLogo").mailLogo()}</div>
   <div style="background:#fff;border-radius:16px;padding:36px 32px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">${inner}</div>
 </div></body></html>`);
   if (state === "invalid") {
     return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">This link is no longer valid</h1>
       <p style="margin:0;font-size:15px;color:#5A554F;line-height:1.6;">Cancel from Settings &rarr; Billing inside Steward, or reply to the email and we will take care of it.</p>`);
   }
+  if (state === "failed") {   // FIX-214: something can still charge her, and the page says so
+    return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">${partial ? "Not everything was canceled" : "Nothing was canceled"}</h1>
+      <p style="margin:0;font-size:15px;color:#5A554F;line-height:1.6;">${sentence}</p>`);
+  }
   if (state === "done_now") {
     return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancelled. You were never charged.</h1>
       <p style="margin:0;font-size:15px;color:#5A554F;line-height:1.6;">${orgName ? displayNameCase(orgName) + "&rsquo;s" : "Your"} subscription has ended before its first charge, so nothing was billed and nothing will be. Your data is still here if you change your mind.</p>`);
+  }
+  if (state === "done_paid") {   // it ended today, and something was paid before: "never charged" would be untrue
+    return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancelled</h1>
+      <p style="margin:0;font-size:15px;color:#5A554F;line-height:1.6;">You will not be charged again. Your data is still here if you change your mind.</p>`);
   }
   if (state === "done_period_end") {
     return shell(`<h1 style="font-family:'Besley',Georgia,serif;margin:0 0 10px;font-size:22px;color:#0f1a12;">Cancelled</h1>
@@ -620,9 +594,10 @@ app.post("/billing/cancel/:token", wrap(async (req, res) => {
   if (!orgId) return res.status(400).send(cancelPageHtml({ state: "invalid" }));
   const before = await query("SELECT name FROM orgs WHERE id=?", [orgId]);
   const out = await cancelOrgSubscription(orgId);
-  if (!out.ok) return res.status(400).send(cancelPageHtml({ state: "invalid" }));
+  if (out.error === "org_not_found") return res.status(400).send(cancelPageHtml({ state: "invalid" }));
+  if (!out.ok) return res.status(503).send(cancelPageHtml({ state: "failed", sentence: out.message, partial: out.partial }));
   res.send(cancelPageHtml({
-    state: out.when === "now" ? "done_now" : "done_period_end",
+    state: out.when !== "now" ? "done_period_end" : out.neverCharged ? "done_now" : "done_paid",
     orgName: before[0]?.name, periodEnd: out.periodEnd,
   }));
 }));

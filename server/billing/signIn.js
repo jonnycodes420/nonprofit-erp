@@ -81,6 +81,7 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
     if (Object.keys(extra).length) req.auditLegacyChanges = { ...(req.auditLegacyChanges || {}), ...extra };
   };
   let trustToken = null;
+  const must = TF.needsTwoFactor(user, org, user.role);   // FIX-172: the one question, asked by every door
   if (user.mfa_enabled_at) {
     const trusted = await TF.isTrusted(user, req.body.trustToken);
     if (!trusted) {
@@ -116,15 +117,14 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
       }
       if (req.body.trustBrowser === true) trustToken = await TF.trustBrowser(user, req);
     }
-  } else if (!TF.isDemoOrg(org) && (user.mfa_must_setup || isSuperAdmin || (org && org.require_mfa)
-             || (user.role === "admin" && org && org.require_admin_mfa))) {
+  } else if (must) {
     // Two-factor is required here and this person has not set it up (or an
     // owner reset it). The session opens ONLY the setup routes (auth.js), so
     // no donor data is reachable until it is done.
     const setupToken = signToken({ userId: user.id, orgId: user.org_id, email: user.email, role: user.role, isSuperAdmin, mfaSetup: true });
     return res.json({ mfaSetupRequired: true, token: setupToken,
-      message: isSuperAdmin ? "Super-admin accounts always use two-factor. Set it up to continue."
-        : user.mfa_must_setup ? "Your two-factor was reset by an owner. Set it up again to continue."
+      message: must === "super" ? "Super-admin accounts always use two-factor. Set it up to continue."
+        : must === "reset" ? "Your two-factor was reset by an owner. Set it up again to continue."
         : "Your organization requires two-factor sign-in. Set it up to continue." });
   }
 
@@ -273,9 +273,9 @@ app.post("/auth/forgot-password", passwordResetLimiter, wrap(async (req, res) =>
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0ede6;padding:40px 16px;">
     <tr><td align="center">
       <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
-        <!-- Header: serif Steward wordmark (no glyph; Georgia stack for email) -->
+        <!-- Header: Steward's logo (server/shared/stewardLogo.js) -->
         <tr><td style="padding-bottom:24px;text-align:center;">
-          <span style="font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</span>
+          ${require("../shared/stewardLogo").mailLogo()}
         </td></tr>
         <!-- Card -->
         <tr><td style="background:#ffffff;border-radius:16px;padding:40px 40px 36px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">
@@ -579,7 +579,7 @@ app.post("/auth/invite/accept", wrap(async (req, res) => {
   if (invite.accepted_at) return res.status(410).json({ error: "This invite has already been accepted" });
   if (invite.revoked_at || new Date(invite.expires_at) < new Date()) return res.status(410).json({ error: invite.revoked_at ? "This invite was withdrawn." : "This invite has expired" });
 
-  const existing = await query("SELECT id, org_id, email, name, password_hash, is_super_admin, deactivated_at FROM users WHERE lower(email) = lower(btrim(?))", [invite.email]);
+  const existing = await query("SELECT id, org_id, email, name, password_hash, is_super_admin, deactivated_at, mfa_enabled_at, mfa_must_setup FROM users WHERE lower(email) = lower(btrim(?))", [invite.email]);
   if (existing.length) {
     // ACCESS-1: someone who already has a Steward account joins this org as a
     // second one. She accepts SIGNED IN as that account (her sign-in, with its
@@ -621,8 +621,12 @@ app.post("/auth/invite/accept", wrap(async (req, res) => {
   if (claimed?.changes) console.log(`[invite-accept] populated ${claimed.changes} donor(s) into ${invite.email}'s portfolio`);
 
   const orgs = await query("SELECT * FROM orgs WHERE id = ?", [invite.org_id]);
-  const org = orgs[0];
-  const { token: jwtToken } = await require("../auth/twoFactor").issueSession({ id: userId, org_id: invite.org_id, email: invite.email, role: invite.role }, req, signToken);
+  const org = orgs[0], TF = require("../auth/twoFactor");
+  // FIX-172: the account is made, and the organization's rule is met before anything opens. Sign-in shows the setup.
+  const must = TF.needsTwoFactor({}, org, invite.role);
+  if (must) return res.status(201).json({ twoFactorRequired: true,
+    message: TF.twoFactorRefusal(must, org.name, "Sign in once more, and Steward will walk you through setting it up.").message });
+  const { token: jwtToken } = await TF.issueSession({ id: userId, org_id: invite.org_id, email: invite.email, role: invite.role }, req, signToken);
   res.status(201).json({
     token: jwtToken,
     user: { id: userId, email: invite.email, name, role: invite.role, portfolio: await require("../auth/portfolio").flagFor(userId, invite.org_id) },

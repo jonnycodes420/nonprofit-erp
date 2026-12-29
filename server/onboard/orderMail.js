@@ -11,7 +11,7 @@ const PAY = require("../../shared/billing/payByCheck");
 
 const FROM = () => process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
 const esc = s => String(s == null ? "" : s).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]));
-const wrapHtml = lines => `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0F1A12;line-height:1.7">${lines.join("")}</div>`;
+const wrapHtml = lines => `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0F1A12;line-height:1.7">${require("../shared/stewardLogo").mailLogoLine()}${lines.join("")}</div>`;
 
 // PAYCHECK-1: how the order is paid. Card, bank account and the check, one list in one style.
 const waysHtml = `<p>How you can pay:</p><ul style="margin:0 0 16px;padding-left:20px">${PAY.WAYS.map(w => `<li>${esc(w.label)}</li>`).join("")}</ul>`;

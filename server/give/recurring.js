@@ -13,6 +13,7 @@ const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many 
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const SEND_PLAN = require("../mail/sendPlan"); const DECLINED = require("./declinedGift");   // SENDS-2: more than one person needs the list she saw   // MONEY-3 item 1: DECLINED, a plan whose first card payment was declined
 const PLANS = require("./planChanges");   // FIX-199: every change to a running plan, one at a time
+const CARD = require("./cardChange");   // FIX-235: what the donor is told after a card change
 
 const routers = {
   r1: express.Router(),
@@ -59,7 +60,7 @@ function verifyRecoveryToken(token) {
 // by tests/fix125-no-ask.test.js §9.
 async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUrl = null, actionLabel = null, told = {}, ask = false } = {}) {   // FIX-90 item 2: `told` carries why it did not go. FIX-159: `ask`, a proposal for more money, which every mark stops
   if (!process.env.RESEND_API_KEY) return true;
-  if (!donor?.email) return true;
+  if (!donor?.email) return false;   // FIX-161: nobody was emailed, so nobody is told they were
   // W-4: TRANSACTIONAL via the one policy — the suppression list, prefs, and
   // do_not_contact never block it (the unsuppressible rule, unchanged); only
   // the policy's hard block (deceased) refuses.
@@ -157,7 +158,7 @@ app.get("/recurring/update-card", wrap(async (req, res) => {
   );
   const rs = rsRows[0];
   if (!rs) return res.status(404).send("This subscription could not be found.");
-  if (rs.status === "canceled") return res.status(409).send(PLANS.STOPPED_CARD);
+  if (rs.status === "canceled" || await CARD.endedThere(stripe, rs, org.stripe_account_id)) return res.status(409).send(PLANS.STOPPED_CARD);
 
   const frontendUrl = publicAppUrl();
 
@@ -166,7 +167,7 @@ app.get("/recurring/update-card", wrap(async (req, res) => {
     payment_method_types: ["card"],
     ...(rs.stripe_customer_id ? { customer: rs.stripe_customer_id } : {}),
     setup_intent_data: { metadata: { subscription_id: rs.stripe_subscription_id, org_id: org.id } },
-    success_url: `${frontendUrl}/give/${org.org_slug}?card_updated=true`,
+    success_url: `${frontendUrl}/give/${org.org_slug}?${CARD.SAVED}`,
     cancel_url: `${frontendUrl}/give/${org.org_slug}`,
   }, { stripeAccount: org.stripe_account_id });
 
@@ -259,10 +260,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
   const CL = require("./cardLine");   // HONEST-4 item 4: the card, and who last updated it
   const cardUpd = await CL.latestUpdates(query, orgId, orgTime.orgTzSql("payment_recovery_events.org_id"));
   // FIX-151: what Cancel says beforehand for somebody in the Trash or erased: their own marks, then the two gates the send itself asks.
-  const OR = require("../donors/offlineRoster"), told = new Set();
-  await Promise.all(subs.filter(s => s.status !== "canceled" && OR.offFile(s) && OR.mayTell(s)).map(async s => {
-    if ((await donorMailDecision("recurring_change", s.donor_email, orgId, { donorId: s.donor_id })).send && await SEND_PLAN.wouldGo({ orgId, kind: "recurring_change", to: s.donor_email })) told.add(s.id);
-  }));
+  const OR = require("../donors/offlineRoster"), TOLD = require("../core/planTold"), told = await TOLD.whoIsTold(orgId, subs.filter(s => s.status !== "canceled" && TOLD.offFile(s)), donorMailDecision);
   const rows = subs.map(s => {
     const pending = pendingBySub[s.id] || null;
     // Display precedence: canceled > past due > paused > pending donor
@@ -285,7 +283,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
       pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at,
       pendingProposal: pending ? { id: pending.id, kind: pending.kind, expiresAt: pending.expires_at, resendCount: pending.resend_count } : null,
       cardLine: CL.cardLineOf(s, s.stripe_subscription_id ? cardUpd[s.stripe_subscription_id] : null), ...OR.trashNote(s.in_trash, s.donor_name, { canCharge: !["canceled", "cancelled"].includes(s.status), paused: s.status === "paused", erased: s.erased }),
-      ...(OR.offFile(s) ? { canTell: told.has(s.id), deceased: s.deceased === true } : {}),
+      ...(TOLD.offFile(s) ? { canTell: told.has(s.id), deceased: s.deceased === true } : {}),
     };
   });
   const invitations = proposals.filter(p => !p.subscription_id).map(p => ({
@@ -647,8 +645,8 @@ const staffSays = {
 const planAmount = s => `$${Number(s.amount).toLocaleString()}/${s.interval || "month"}`;
 PLANS.door("staff", async t => {
   const org = await staffRecurringOrg(t.orgId), [sub] = await query(STAFF_SUB, [t.plan.id, t.orgId]);
-  const OR = require("../donors/offlineRoster");
-  if (!sub || (t.action === "stop" && OR.offFile(sub) && !OR.mayTell(sub))) return false;   // FIX-151: as the confirm said
+  const TOLD = require("../core/planTold");
+  if (!sub || (t.action === "stop" && TOLD.offFile(sub) && !TOLD.mayTell(sub))) return false;   // FIX-151: as the confirm said
   return sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name }, ...staffSays[t.action](displayNameCase(org.name), planAmount(t.plan), t));
 });
 async function staffChange(req, res, sub, want) {
@@ -976,13 +974,13 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
     const subRows = await query("SELECT * FROM recurring_subscriptions WHERE id=? AND org_id=?", [p.subscription_id, p.org_id]);
     const rs = subRows[0];
     if (!rs) return res.status(404).send(proposalPageHtml({ orgName, title: "Subscription not found", bodyHtml: "<p>This subscription no longer exists.</p>" }));
-    if (rs.status === "canceled") return res.status(409).send(proposalPageHtml({ orgName, title: "This gift has stopped", bodyHtml: `<p>${PLANS.STOPPED_CARD}</p>` }));
+    if (rs.status === "canceled" || await CARD.endedThere(stripe, rs, p.stripe_account_id)) return res.status(409).send(proposalPageHtml({ orgName, title: "This gift has stopped", bodyHtml: `<p>${PLANS.STOPPED_CARD}</p>` }));
     const session = await stripe.checkout.sessions.create({
       mode: "setup",
       payment_method_types: ["card"],
       ...(rs.stripe_customer_id ? { customer: rs.stripe_customer_id } : {}),
       setup_intent_data: { metadata: { subscription_id: rs.stripe_subscription_id, org_id: p.org_id, proposal_id: p.id } },
-      success_url: `${publicAppUrl()}/give/${p.org_slug}?card_updated=true`,
+      success_url: `${publicAppUrl()}/give/${p.org_slug}?${CARD.SAVED}`,
       cancel_url: `${publicAppUrl()}/give/${p.org_slug}`,
     }, { stripeAccount: p.stripe_account_id });
     return res.redirect(303, session.url);

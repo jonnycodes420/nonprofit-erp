@@ -36,7 +36,6 @@
   "components/gifts/SameAsLast.jsx#SameAsLast": "lookup",
   "components/groups/GroupPickers.jsx#AddToGroup": "lookup",
   "components/import/MergeDuplicatesModal.jsx#MergeDuplicatesModal": "own",
-  "components/letters/PrintedLetters.jsx#PrintedLetters": "lookup",
   "components/profile/ContactTab.jsx#ContactTab": "one line, whether automatic emails are on; the profile's own re-read remounts it with the person",
   "components/profile/DeceasedDialog.jsx#MarkDeceasedModal": "own",
   "components/profile/ReceiptsAndStatements.jsx#YearEndPanel": "own",

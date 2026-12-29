@@ -619,7 +619,13 @@ const donateHandler = async (req, res) => {
       }
       await require("../db/query").lockKept();   // FIX-197: never two open checkouts for one item
       const s = await stripe.checkout.sessions.create(sessionParams, acct);
-      await run(`UPDATE auction_items SET checkout_session_id=? WHERE id=? AND org_id=?`, [s.id, itemId, org.id]);
+      // FIX-205: the new page goes on the item only if the item is as it was read. If another one got there first, this one closes.
+      const kept = await run(`UPDATE auction_items SET checkout_session_id=? WHERE id=? AND org_id=? AND checkout_session_id IS NOT DISTINCT FROM ?::text AND paid_payment_id IS NULL AND paid_gift_id IS NULL`,
+        [s.id, itemId, org.id, cur.checkout_session_id]);
+      if (!kept.changes) {
+        await stripe.checkout.sessions.expire(s.id, {}, acct).catch(e => console.error(`[auction] could not close the second checkout for ${itemId}:`, e.message));   // nobody was sent to it
+        return { refused: "A payment page for this item was just opened somewhere else. Finish it there, or try again in a minute." };
+      }
       return { session: s };
     });
     if (got.refused) return res.status(409).json({ error: got.refused });
@@ -642,6 +648,7 @@ const donateHandler = async (req, res) => {
 let app = routers.r1;
 app.post("/donate/:orgSlug", donateLimiter, wrap(donateHandler));
 require("./confirmation").mount(app, { query, wrap, donateLimiter, stripe });   // HONEST-9 item 1: amount, org and reference
+require("./cardChange").mount(app, { wrap, donateLimiter, stripe });   // FIX-235: how a gift stands after a card change
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  PARITY-4 Part 2 · GIFTS STARTED BUT NOT FINISHED
@@ -969,7 +976,7 @@ app.post("/auction/pay/:token", donateLimiter, express.urlencoded({ extended: fa
       // FIX-20 Part 1: the refusals a winner can act on, said on the pay page.
       const why = String(payload && payload.error || "");
       return back(/already been paid/.test(why) ? "paid_already" : /already going through/.test(why) ? "pay_in_progress"
-        : /Try again in a minute/.test(why) ? "pay_try_again" : "");
+        : /just opened somewhere else/.test(why) ? "pay_open_elsewhere" : /Try again in a minute/.test(why) ? "pay_try_again" : "");
     },
   };
   await donateHandler(inner, shim);
