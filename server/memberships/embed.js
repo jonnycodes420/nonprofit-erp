@@ -17,6 +17,7 @@
 "use strict";
 const { formatCents } = require("../money/cents");
 const { paidFacts } = require("../core/paidFacts");   // FIX-90 item 3
+const { sessionOf, giftOfSession } = require("../core/checkoutGift");   // FIX-271
 
 const { orgTakesGifts } = require("../give/takesGifts");
 const { publicAppUrl } = require("../shared/publicUrl");
@@ -80,19 +81,17 @@ async function joinConfirmation({ query, stripe }, orgSlug, sessionId) {
   if (!sid || !stripe) return null;
   const [o] = await query(`SELECT id, name, stripe_account_id, COALESCE(timezone, 'America/New_York') AS tz FROM orgs WHERE org_slug = ?`, [String(orgSlug || "")]);
   if (!o || !o.stripe_account_id) return null;
-  let s;
-  try { s = await stripe.checkout.sessions.retrieve(sid, {}, { stripeAccount: o.stripe_account_id }); } catch { return null; }
+  const s = await sessionOf(stripe, sid, o.stripe_account_id);
   const levelId = s && s.metadata && s.metadata.membership_level_id;
-  const email = s && ((s.customer_details && s.customer_details.email) || s.customer_email);
-  if (!levelId || !email) return null;
+  if (!levelId) return null;
   const [l] = await query(`SELECT id, name, term FROM membership_levels WHERE id = ? AND org_id = ?`, [levelId, o.id]);
   if (!l) return null;
-  const since = Number(s.created) > 0 ? new Date(Number(s.created) * 1000 - 60000).toISOString() : "1970-01-01T00:00:00Z";
-  const [m] = await query(
+  // FIX-271: the membership this checkout's own payment bought. It was the first one since the checkout, so a level bought
+  // twice thanked for the first both times.
+  const giftId = await giftOfSession(query, o.id, s);
+  const [m] = giftId ? await query(
     `SELECT m.id, m.starts_on::text AS starts_on, m.expires_on::text AS expires_on, m.status, m.gift_id, m.auto_renew_subscription_id
-       FROM memberships m JOIN donors d ON d.id = m.donor_id AND d.org_id = m.org_id
-      WHERE m.org_id = ? AND m.level_id = ? AND LOWER(d.email) = LOWER(?) AND m.created_at >= ?::timestamptz
-      ORDER BY m.created_at ASC LIMIT 1`, [o.id, l.id, email, since]);
+       FROM memberships m WHERE m.org_id = ? AND m.gift_id = ? ORDER BY m.created_at LIMIT 1`, [o.id, giftId]) : [];
   // FIX-90 item 3: what was paid, the number to quote and what happens next, as a gift's confirmation says them
   // (server/give/confirmation.js; drawn by the same giftFactRows). Stripe's own total until the payment's gift is written.
   const renews = s.mode === "subscription";

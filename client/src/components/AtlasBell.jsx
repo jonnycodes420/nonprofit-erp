@@ -55,7 +55,7 @@ export function AtlasBell({ onNavigate }) {
     showing.current = true; setOpen(true); load();
   }, []);
   useStewardTold(() => load());
-  useChanged(["draft"], c => { if (c.source !== "worker") load(); });   // COMMS-1: the count drops at once
+  useChanged(["draft"], c => { if (c.source !== "worker") load(); }, null, undefined, { early: true });   // COMMS-1: the count drops at once
   useChanged(["gift", "import"], () => load());   // FIX-77 item 4: a gift, a refund or an import rings it without waiting a minute
   // ATLAS-5 (W-1108-Atlas-08): the panel closes with Escape, its ×, and a click
   // anywhere outside it (the header included), and focus goes back to the bell.
