@@ -191,14 +191,18 @@ function mount(ctx) {
     const giftCount = set.letters.reduce((n, l) => n + l.giftIds.length, 0);
     const totalCents = set.letters.reduce((n, l) => n + l.totalCents, 0);
     const deductibleCents = set.letters.reduce((n, l) => n + l.deductibleCents, 0);
+    // FIX-301: the figures are money only; a gift of property is counted and has no amount
+    const property = set.letters.reduce((n, l) => n + l.property, 0), ofProperty = `${property} ${property === 1 ? "gift" : "gifts"} of property`;
+    const covering = !property ? `${giftCount} ${giftCount === 1 ? "gift" : "gifts"} of ${ACK.formatCents(totalCents)}`
+      : property === giftCount ? ofProperty : `${giftCount} gifts: ${ACK.formatCents(totalCents)} in money and ${ofProperty}`;
     res.json({
       what: r.what, from: r.from, to: r.to, template: set.template, signer: { name: set.signer.name, hasImage: !!set.signer.image },
       giftCount, total: totalCents / 100, deductible: deductibleCents / 100,
       // The sentences that define the numbers above them.
-      sentence: `${set.letters.length} ${set.letters.length === 1 ? "letter" : "letters"}, ${r.what.kind === "group" ? "one for each of your mail-only donors who gave" : `one for each person who gave to ${r.what.name}`} ${r.from ? `from ${ACK.formatLetterDate(r.from)} to ${ACK.formatLetterDate(r.to)}` : `up to ${ACK.formatLetterDate(r.to)}`}, covering ${giftCount} ${giftCount === 1 ? "gift" : "gifts"} of ${ACK.formatCents(totalCents)}. Refunded gifts and soft credits are not counted.`,
+      sentence: `${set.letters.length} ${set.letters.length === 1 ? "letter" : "letters"}, ${r.what.kind === "group" ? "one for each of your mail-only donors who gave" : `one for each person who gave to ${r.what.name}`} ${r.from ? `from ${ACK.formatLetterDate(r.from)} to ${ACK.formatLetterDate(r.to)}` : `up to ${ACK.formatLetterDate(r.to)}`}, covering ${covering}.${property ? " Gifts of property have no amount here." : ""} Refunded gifts and soft credits are not counted.`,
       deductibleSentence: `Deductible is what each person paid less the fair market value of what they received (a ticket, a dinner, an auction item), as their receipts say: ${ACK.formatCents(deductibleCents)} in all.${set.letters.some(l => l.elsewhere) ? ` ${require("../../shared/numbers/deductibleElsewhere").STAFF_NOTE}` : ""}`,
       letters: set.letters.map(l => ({ donorId: l.donorId, name: l.name, address: l.address, text: l.text, giftIds: l.giftIds,
-        total: l.totalCents / 100, deductible: l.deductibleCents / 100 })),
+        total: l.totalCents / 100, deductible: l.deductibleCents / 100, property: l.property })),
       skipped: set.skipped,
     });
   }));

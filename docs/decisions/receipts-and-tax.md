@@ -101,6 +101,8 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   goods-or-services sentence and "Steward does not state a value for donated property. The donor determines its fair
   market value." No AMOUNT, no amount in the snapshot; the org's value stays on the gift and `receipts.amount`. No
   receipt for an undescribed in-kind gift.
+  **Letters and thank-you drafts too (FIX-301):** they name it in the receipt's words (`receiptParts.givenWords`, for drafts
+  `server/core/propertyWords.js`), and every figure on them is money only. Any new letter or draft that names a gift asks there first.
 - **Reissue keeps the number (RECEIPTS-1).** `POST /receipts/:id/reissue`: a drifted gift receipt is voided and issued
   under a new number (PLEDGES-3); any other is voided and made again as the same number with `-R1`, `-R2`. Made, not
   emailed. Nothing reissues automatically.

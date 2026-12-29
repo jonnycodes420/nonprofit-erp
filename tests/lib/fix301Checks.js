@@ -1,0 +1,136 @@
+// tests/lib/fix301Checks.js · FIX-301. A LETTER AND A THANK-YOU DRAFT NAME A GIFT OF STOCK OR GOODS AND NEVER ITS VALUE.
+// Run by tests/numbers9-agree.test.js §7, on its own people. What was given is described as the receipt describes it
+// (server/receipts/receiptParts.js); the figure staff typed for it is on no letter, no draft and no letters total.
+//
+// PROVEN ABLE TO FAIL, against main (c7ac52ac): "your 2 gifts ... deductible amount of these 2 gifts is $5,050.00", the shares
+// alone "your gift of $5,000.00", the campaign's letters "3 gifts of $5,850.00", the drafts "$5,000" and "$800". And by plants:
+//   · `given` left out in letterSet.js (the type is read and not used)   (the letters)
+//   · `given` left out in helpers-2.js                                   (the stored drafts)
+//   · `given` left out of factsFor in templates.js                       (the Brand kit letter)
+//   · `given` left out of giftNow in thanks.js                           (a draft written before this build)
+// The money letters are the control: word for word what main prints.
+"use strict";
+const EMPTY = "a gift of property here has no description; add one on the gift first";
+const NOFIG = "a gift of property has no deductible amount to state; choose a letter without one";
+const NO_VALUE = "Steward does not state a value for donated property. The donor determines its fair market value.";
+
+async function check({ tok, ORG, run, today, api, q, ok, person, give, pdfText, base }) {
+  console.log("\n§7 a gift of stock or goods is named on letters and drafts, and never valued (FIX-301)");
+  const addDays = require("../../shared/numbers/orgTime").addDays, ACK = await import("../../shared/ackLetter.js");
+  const home = { address: "4 Elm St", city: "Bath", state: "ME", zip: "04530" }, on = n => ACK.formatLetterDate(addDays(today, n));
+  const who = name => person(name, home);
+  const add = (id, n, body) => give(id, { date: addDays(today, n), confirmFarOutside: true, ...body });
+  await q(`UPDATE donors SET created_at = NOW() - INTERVAL '60 days' WHERE org_id=$1`, [ORG]);   // on Steward for two months, so these gifts wait for a thank-you
+  await q(`UPDATE orgs SET created_at = NOW() - INTERVAL '60 days', onboarded_at = NOW() - INTERVAL '60 days' WHERE id=$1`, [ORG]);
+  const STOCK = { type: "stock", amount: 5000, property_description: "40 shares of ACME", stock_shares: 40, stock_ticker: "ACME", paymentMethod: "Stock" };
+  const CANOE = { type: "in_kind", amount: 800, property_description: "A used canoe", paymentMethod: "In-kind" };
+  const tpl = async body => { const r = await api("POST", "/acknowledgments/templates", tok, { name: `T ${Math.random()}`, body }); return r.body.id || r.body.template.id; };
+  const TAX = await tpl("Dear {{salutation}},\n\nYour {{gift_word}} of {{gift_amount}}:\n{{gift_list}}\n\nDeductible: {{deductible_amount}}.");
+  const PLAIN = await tpl("Dear {{salutation}},\n\nThank you for your {{gift_word}} of {{gift_amount}}.");
+  const letter = async (giftIds, templateId) => { const r = await api("POST", "/acknowledgments/letters/preview", tok, { giftIds, templateId }); return { text: ((r.body.letters || [])[0] || {}).text || "", why: (r.body.skipped || []).map(s => s.why).join("|") }; };
+  const is = (name, got, want) => ok(`§7 ${name}`, got === want, { got, want });
+
+  const ada = await who("Ada Lanternwick"), a1 = await add(ada, -9, { amount: 50 }), a2 = await add(ada, -3, STOCK);
+  is("$50 and stock in one letter: the shares by name, money totals only", (await letter([a1, a2], PLAIN)).text,
+    `Dear Ada,\n\nThank you for your gifts of $50.00 and 40 shares of ACME.\n\nThis letter covers your 2 gifts:\n${on(-9)}: your gift of $50.00, all of it deductible: $50.00.\n${on(-3)}: your gift of 40 shares of ACME.\nIn money you gave $50.00, and the deductible amount of that is $50.00.\n${NO_VALUE}`);
+  const t2 = (await letter([a1, a2], TAX)).text;
+  ok("§7 a letter that lists each gift and the deductible amount: the shares on their line, $50.00 deductible", t2.includes(`${on(-3)}  40 shares of ACME`) && t2.includes("Deductible: $50.00.") && !/5,0[05]0/.test(t2), t2);
+
+  const ben = await who("Ben Ortizal"), b1 = await add(ben, -3, STOCK);
+  is("stock alone: nothing under it, no figure", (await letter([b1], PLAIN)).text, "Dear Ben,\n\nThank you for your gift of 40 shares of ACME.");
+  const b = await letter([b1], TAX);
+  ok("§7 a letter that states a deductible amount isn't printed for stock alone, and says why", b.text === "" && b.why === NOFIG, b);
+
+  const cy = await who("Cy Dunnock"), c1 = await add(cy, -3, CANOE);
+  is("goods, by their description", (await letter([c1], PLAIN)).text, "Dear Cy,\n\nThank you for your gift of property (A used canoe).");
+  const c2 = await add(cy, -2, STOCK), two = (await letter([c1, c2], PLAIN)).text;
+  is("two gifts of property and no money: no money line", two, `Dear Cy,\n\nThank you for your gifts of property (A used canoe) and 40 shares of ACME.\n\nThis letter covers your 2 gifts:\n${on(-3)}: your gift of property (A used canoe).\n${on(-2)}: your gift of 40 shares of ACME.\n${NO_VALUE}`);
+
+  const dot = await who("Dot Emberly"), d1 = await add(dot, -3, { ...CANOE });
+  await q(`UPDATE gifts SET property_description=NULL, notes=NULL WHERE id=$1`, [d1]);
+  const d = await letter([d1], PLAIN);
+  ok("§7 goods nobody described: not printed, and the reason says what to do", d.text === "" && d.why === EMPTY, d);
+
+  const eve = await who("Eve Farrowdale"), e1 = await add(eve, -3, STOCK);
+  await q(`UPDATE gifts SET quid_pro_quo_value=60, quid_pro_quo_desc='Dinner' WHERE id=$1`, [e1]);
+  is("stock with a dinner: the dinner's value, no deductible figure", (await letter([e1], PLAIN)).text, `Dear Eve,\n\nThank you for your gift of 40 shares of ACME.\n\nYou received goods or services valued at $60.00.\n${NO_VALUE}`);
+
+  // The rule the statement keeps: property that went back is not on it, and a part that did says so.
+  const fay = await who("Fay Gullcrest"), f1 = await add(fay, -5, { amount: 25 }), f2 = await add(fay, -3, STOCK);
+  await api("POST", `/gifts/${f2}/refund`, tok, { amount: 1000, reason: "Some shares went back" });
+  const part = (await letter([f2], PLAIN)).text;
+  ok("§7 stock partly returned: says so, with no figure", part.endsWith("40 shares of ACME.\n\nPart of it was returned.") && !/\$/.test(part), part);
+  await api("POST", `/gifts/${f2}/refund`, tok, { amount: 4000, reason: "The rest went back" });
+  const gone = await letter([f1, f2], PLAIN);
+  ok("§7 stock all returned: the letter is the money's, and the list says it was left out", gone.text === "Dear Fay,\n\nThank you for your gift of $25.00." && /was returned/.test(gone.why), gone);
+
+  // The control: money, an IRA gift and a gala seat print word for word what main printed.
+  const gil = await who("Gil Harrowby"), g1 = await add(gil, -4, { amount: 200 }), g2 = await add(gil, -3, { amount: 500, paymentMethod: "IRA distribution" }), g3 = await add(gil, -2, { amount: 150 });
+  await q(`UPDATE gifts SET quid_pro_quo_value=40, quid_pro_quo_desc='Dinner' WHERE id=$1`, [g3]);
+  is("control: one money gift", (await letter([g1], TAX)).text, `Dear Gil,\n\nYour gift of $200.00:\n${on(-4)}  $200.00\n\nDeductible: $200.00.`);
+  is("control: a gala seat", (await letter([g3], PLAIN)).text, "Dear Gil,\n\nThank you for your gift of $150.00.\n\nYou received goods or services valued at $40.00; the deductible amount is $110.00.");
+  is("control: a money gift, one from an IRA and a seat together", (await letter([g1, g2, g3], PLAIN)).text, CONTROL(on));
+
+  // Settings' own letters (Brand kit, "Thank you: first gift" and the rest) name the gift too.
+  const brand = async (kind, donorId) => (await api("POST", `/templates/${kind}/preview`, tok, { donorId, subject: "Thank you", body: "For {{gift_amount}} on {{gift_date}}." })).body;
+  const bk = await brand("thanks_first", ben), bm = await brand("thanks_first", gil), bd = await brand("thanks_first", dot);
+  ok("§7 a Brand kit letter: the shares by name, money as before, and goods nobody described count as nothing on file",
+    bk.body === `For 40 shares of ACME on ${on(-3)}.` && /^For \$200(\.00)? on /.test(bm.body) && (bd.missing || []).includes("gift_amount") && !/800/.test(bd.body), { bk: bk.body, bm: bm.body, bd });
+
+  // A campaign's letters: the figures are money, the property is counted.
+  const camp = (await api("POST", "/campaigns", tok, { name: `Boats ${run}` })).body, cid = camp.id || (camp.campaign || {}).id;
+  await q(`UPDATE gifts SET campaign_id=$1 WHERE id = ANY($2)`, [cid, [a1, b1, c1]]);
+  const pv = (await api("POST", "/letters/giving/preview", tok, { campaignId: cid, templateId: PLAIN })).body;
+  ok("§7 a campaign's letters: $50.00 in money and 2 gifts of property, and $50.00 deductible", String(pv.sentence).includes("covering 3 gifts: $50.00 in money and 2 gifts of property. Gifts of property have no amount here.")
+    && pv.total === 50 && pv.deductible === 50 && /\$50\.00 in all\./.test(pv.deductibleSentence), pv);
+  const file = async kind => Buffer.from(await (await fetch(`${base}/letters/giving/${kind}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: JSON.stringify({ campaignId: cid, templateId: PLAIN }) })).arrayBuffer());
+  const pdf = await pdfText(await file("pdf")), word = (await (await require("jszip").loadAsync(await file("docx"))).file("word/document.xml").async("string")).replace(/<[^>]+>/g, "");
+  for (const [what, t] of [["PDF", pdf], ["Word file", word]])
+    ok(`§7 the ${what} names both gifts of property and prints no value for either`, t.includes("40 shares of ACME") && t.includes("property (A used canoe)") && t.includes("$50.00") && !/5,000|800/.test(t), t.slice(0, 500));
+
+  // The drafts, as she reads them and as they are stored.
+  const drafts = async () => { const r = (await api("GET", "/thank-yous", tok)).body; return [...(r.drafts || []), ...((r.before || {}).drafts || [])]; };
+  const waitFor = async (id, n = 80) => { for (let i = 0; i < n; i++) { const x = (await drafts()).find(t => t.donorId === id); if (x) return x; await new Promise(r => setTimeout(r, 250)); } return { body: "" }; };
+  const body = async id => (await waitFor(id)).body, stored = async id => ((await q(`SELECT body FROM thank_you_drafts WHERE org_id=$1 AND donor_id=$2`, [ORG, id]))[0] || {}).body || "";
+  const says = async (what, id, words) => { const shown = await body(id), kept = await stored(id); ok(`§7 the draft for ${what}: "${words}", and no figure`, shown.includes(words) && kept.includes(words) && !/\$/.test(shown + kept), { shown, kept }); };
+  const hal = await who("Hal Inkwell"); const h1 = await add(hal, -3, STOCK);
+  await says("a first gift of stock", hal, `your first gift, 40 shares of ACME on ${on(-3)}`);
+  await q(`UPDATE thank_you_drafts SET body=$2 WHERE gift_id=$1`, [h1, `Dear Hal,\n\nThank you for your first gift, $5,000 on ${on(-3)}. Starting here, and this generously, means a great deal, and we would like you to see what it does.`]);
+  const old = await body(hal);
+  ok("§7 a draft written before this build is read with the shares in place of the figure", old.includes(`your first gift, 40 shares of ACME on ${on(-3)}.`) && !/\$/.test(old), old);
+  const ivy = await who("Ivy Jessop"); await add(ivy, -3, CANOE);
+  await says("goods", ivy, `your first gift of property (A used canoe) on ${on(-3)}`);
+  const jon = await who("Jon Kettlewell"), j1 = await add(jon, -3, CANOE); await waitFor(jon);
+  await q(`UPDATE gifts SET property_description=NULL, notes=NULL WHERE id=$1`, [j1]);
+  const bare = await body(jon);
+  ok("§7 the draft for goods nobody described: the gift and its day, nothing else", bare.includes(`Thank you for your first gift on ${on(-3)}`) && !/\$|property|canoe/.test(bare), bare);
+  const kit = await who("Kit Larkspur"); await add(kit, -3, { amount: 75 }); await waitFor(kit); await add(kit, -3, STOCK);
+  let both = ""; for (let i = 0; i < 60 && !/ACME/.test(both); i++) { await new Promise(r => setTimeout(r, 250)); both = await body(kit); }
+  ok("§7 the draft for money and stock on one day: both, and the money's amount alone", both.includes(`your gifts of $75 and 40 shares of ACME on ${on(-3)}`) && !/5,0/.test(both) && !/5,0/.test(await stored(kit)), both);
+  for (const [name, last] of [["Lou Mapleton", STOCK], ["Moe Nettlefold", { amount: 1000 }]]) {
+    const p = await who(name), pl = (await api("POST", `/donors/${p}/pledges`, tok, { amount: "6000", dueDate: addDays(today, 5) })).body, pledgeId = pl.id || (pl.pledge || {}).id;
+    await add(p, -4, { ...(last === STOCK ? { amount: 1000 } : STOCK), pledgeId }); await add(p, -3, { ...last, pledgeId });
+    let paid = ""; for (let i = 0; i < 60 && !/finishing/.test(paid); i++) { await new Promise(r => setTimeout(r, 250)); paid = ((await drafts()).find(t => t.donorId === p && /finishing/.test(t.body)) || {}).body || ""; }
+    const words = last === STOCK ? "40 shares of ACME" : "$1,000";
+    ok(`§7 the draft for a pledge paid partly in stock and finished with ${words}: that payment, never the pledge's figure`, paid.includes(`finishing your pledge with your gift of ${words} on ${on(-3)}`) && !/[56],000/.test(paid), paid);
+  }
+  // Every other place that shows or writes one: the list that waits for her, a returned part, a merge, an event's sponsors.
+  await q(`UPDATE thank_you_drafts SET body=$2 WHERE gift_id=$1`, [h1, `Dear Hal,\n\nThank you for your gift of $5,000 on ${on(-3)}. It is a real help, and we are grateful you thought of us.`]);
+  const waits = ((await api("GET", "/agent/waiting", tok)).body.items || []).find(i => i.kind === "thank_you" && i.donorId === hal) || {};
+  ok("§7 what waits for her names the shares too", /your gift of 40 shares of ACME on /.test(waits.body || "") && !/\$/.test(waits.body), waits);
+  const back = (await api("POST", `/gifts/${h1}/refund`, tok, { amount: 1000, reason: "Some shares went back" })).body, h = await waitFor(hal);
+  ok("§7 part of the stock returned: the draft still names it, and the note beside it gives no figure", /40 shares of ACME/.test(h.body) && /^Part of this gift of property was returned on /.test(h.amountNote || "") && !/\$/.test(h.body + h.amountNote), { h, back });
+  const m1 = await who("Nan Oakhurst"), m2 = await person("Nan Oakhurst", { ...home, email: `nan2-${run}@numbers9.invalid` });
+  await add(m1, -5, STOCK); await add(m2, -4, { amount: 40 }); await waitFor(m1); await waitFor(m2);
+  const mg = await api("POST", "/data-health/merge", tok, { keptId: m1, mergedId: m2 }), one = (await drafts()).filter(t => [m1, m2].includes(t.donorId));
+  ok("§7 two records merged: one draft naming the $40 and the shares", mg.status < 300 && one.length === 1 && /your gifts of \$40 and 40 shares of ACME/.test(one[0].body) && /40 shares of ACME/.test(await stored(m1)) && !/5,0/.test(one[0].body + await stored(m1)), { s: mg.status, one: one.map(t => t.body) });
+  const spon = await who("Oz Pemberly"), ev = `ev_f301_${run}`;
+  await q(`INSERT INTO events (id,org_id,name,event_type,date) VALUES ($1,$2,'Quay Supper','gala',$3)`, [ev, ORG, addDays(today, -3)]);
+  await q(`INSERT INTO event_levels (id,org_id,event_id,name,kind,price) VALUES ($1,$2,$3,'Harbor sponsor','sponsor',5000)`, [`lv_${run}`, ORG, ev]);
+  await q(`INSERT INTO event_attendees (id,org_id,event_id,donor_id,name,level_id,status) VALUES ($1,$2,$3,$4,'Oz Pemberly',$5,'attending')`, [`at_${run}`, ORG, ev, spon, `lv_${run}`]);
+  await add(spon, -3, { ...STOCK, eventId: ev }); await waitFor(spon); await q(`DELETE FROM thank_you_drafts WHERE donor_id=$1`, [spon]);
+  const st = await api("POST", `/events/${ev}/sponsor-thanks`, tok, {}), sb = await stored(spon);
+  ok("§7 an event's sponsor who paid in stock: the shares, no figure", st.body.drafted === 1 && /your gift of 40 shares of ACME on /.test(sb) && !/\$/.test(sb), { st: st.body, sb });
+}
+const CONTROL = on => `Dear Gil,\n\nThank you for your gifts of $850.00.\n\nThis letter covers your 3 gifts:\n${on(-4)}: your gift of $200.00, all of it deductible: $200.00.\n${on(-3)}: your gift of $500.00, which came straight from an IRA, so we haven't counted it as tax-deductible.\n${on(-2)}: your gift of $150.00. You received goods or services valued at $40.00; the deductible amount is $110.00.\nIn all you gave $850.00, and the deductible amount of these 3 gifts is $310.00.`;
+module.exports = { check };

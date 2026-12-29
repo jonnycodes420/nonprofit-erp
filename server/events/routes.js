@@ -638,13 +638,14 @@ app.post("/events/:id/sponsor-thanks", requireAuth, checkWriteAccess, wrap(async
   const draftMod = await import("../../shared/draftNote.js");
   const voice = draftMod.voiceFrom(samples);
   const sponsors = await query(EVENT_ROW_SQL.sponsors, [orgId, event.id]);
+  const PW = require("../core/propertyWords");
   const out = { drafted: 0, alreadyThere: 0, noGift: 0, notContacted: 0, sponsors: sponsors.length };
   for (const sp of sponsors) {
     if (!sp.donor_id) continue;
     // FIX-73 item 2: no letter is drafted to someone who has died or is marked do not contact (queueThankYouDraft's rule)
     if ((await query("SELECT 1 FROM donors WHERE id=? AND org_id=? AND (deceased IS TRUE OR do_not_contact IS TRUE)", [sp.donor_id, orgId])).length) { out.notContacted++; continue; }
     const [g] = await query(
-      `SELECT g.id, g.amount, g.date FROM gifts g WHERE g.org_id=? AND g.event_id=? AND g.donor_id=? AND ${require("../../shared/numbers/money").GIFT("g")}
+      `SELECT g.id, g.amount, g.date, ${PW.PROPERTY("g")} AS property FROM gifts g WHERE g.org_id=? AND g.event_id=? AND g.donor_id=? AND ${require("../../shared/numbers/money").GIFT("g")}
         ORDER BY g.amount DESC LIMIT 1`, [orgId, event.id, sp.donor_id]);
     // A sponsor who has only PLEDGED has no gift to thank them for yet, and
     // thanking somebody for money that has not arrived is the one mistake a
@@ -654,7 +655,7 @@ app.post("/events/:id/sponsor-thanks", requireAuth, checkWriteAccess, wrap(async
     if (dupe) { out.alreadyThere++; continue; }
     const t = draftMod.thankYouDraft({
       donorName: sp.name, giftCents: Math.round(Number(g.amount) * 100),
-      fundName: null, campaignName: event.name, orgName: org?.name, voice, date: g.date || null,
+      fundName: null, campaignName: event.name, orgName: org?.name, voice, date: g.date || null, given: PW.named(g.property),   // FIX-301
     });
     await run(`INSERT INTO thank_you_drafts (id,org_id,donor_id,gift_id,body,voice) VALUES (?,?,?,?,?,?)`,
       [newId("ty"), orgId, sp.donor_id, g.id, t.body, t.voice]);

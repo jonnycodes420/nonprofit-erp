@@ -119,7 +119,12 @@ async function factsFor(org, donorId, signer = null, kind = null) {
   const pick = facts[GF.giftOfKind(kind)];
   const last = pick ? { amount: (pick.cents / 100).toFixed(2), date: pick.date, tribute_type: pick.tributeType, tribute_name: pick.tributeName,
     fund: await require("../server/shared/publicFacts").giftFundName(org.id, pick.id) } : null;
-  const gf = (k, what) => (facts[k] ? (what === "date" ? longDate(facts[k].date) : fmt$(facts[k].cents)) : "");
+  // FIX-301: a letter names a gift of stock or goods and never gives a figure for it; one nobody has described is left blank, so the
+  // letter waits for its description. "Preview as" (no kind) shows what a campaign sends, which still says the amount.
+  const ids = [...new Set(Object.values(facts).filter(Boolean).map(f => f.id))];
+  const property = kind ? await require("../server/core/propertyWords").ofGifts(query, org.id, ids) : new Map();
+  const sum = f => (property.has(f.id) ? property.get(f.id).given : fmt$(f.cents));
+  const gf = (k, what) => (facts[k] ? (what === "date" ? longDate(facts[k].date) : sum(facts[k])) : "");
   // NUMBERS-3: {{lifetime_total}} is the profile's Lifetime (an imported total
   // included, credit rows out) and {{year_total}} the calendar year's money,
   // which is what the year-end statement it fills says ("in {{year}}"). One
@@ -138,7 +143,7 @@ async function factsFor(org, donorId, signer = null, kind = null) {
     values: {
       first_name: (await import("../shared/greeting.js")).firstNames(d) || "", full_name: d.name || "",
       greeting: (await import("../shared/greeting.js")).greetingName(d) || "",
-      gift_amount: last ? fmt$(c(last.amount)) : "", gift_date: last ? longDate(last.date) : "", fund: last && last.fund ? last.fund : "",
+      gift_amount: pick ? sum(pick) : "", gift_date: last ? longDate(last.date) : "", fund: last && last.fund ? last.fund : "",
       first_gift_amount: gf("first"), first_gift_date: gf("first", "date"),
       last_gift_amount: gf("last"), last_gift_date: gf("last", "date"),
       largest_gift_amount: gf("largest"), largest_gift_date: gf("largest", "date"),

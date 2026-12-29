@@ -48,5 +48,6 @@ require("../majorGifts/stageMoves");   // FIX-109: the moves, for the list of st
 require("../outreach/campaignName");   // FIX-109: what a gift's campaign is called now (server/core/campaignName.js)
 require("../events/eventName");   // FIX-236: what a gift's event is called now (server/core/eventName.js)
 require("../outreach/draftFund");   // FIX-236: a draft's words as a donor may read them (server/core/draftWords.js)
+require("../receipts/receiptParts");   // FIX-301: what a gift of property is called (server/core/propertyWords.js)
 require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)
 require("../mail/sendPlan");   // FIX-161: whether an email about a canceled plan would go (server/core/planTold.js)

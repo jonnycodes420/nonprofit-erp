@@ -18,6 +18,7 @@
 //    their sum and names each person's part, never one name beside the sum.
 // §5 A business and its linked giver (W-1125-Finance-37): tests/lib/numbers9/givesThrough.js.
 // §6 One thank-you backlog (W-1125-Finance-T7): tests/lib/numbers9/thanks.js.
+// §7 A gift of stock or goods is named on letters and drafts, never valued (FIX-301): tests/lib/fix301Checks.js.
 //
 // PROVEN ABLE TO FAIL: run against main (c2e96c9) each section has a red check (see the report):
 // §1 no gap line; §2 the PDF prints only "$310.00" and the statement says $600; §3 Last gift $50;
@@ -167,6 +168,8 @@ async function pdfText(buf) {
       && /^Older than the window: \d+ gifts? \(\$[\d,.]+\) dated before /.test(rep.olderWords || ""),
       { older, n: rows.length, words: rep.olderWords });
   }
+
+  await require("./lib/fix301Checks").check({ ...ctx, pdfText, base: BASE });   // FIX-301: §7 stock and goods, named and never valued
 
   await closeDb();
   summary();

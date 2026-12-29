@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+// FIX-301 · GIFTS OF STOCK OR GOODS WHOSE THANK-YOU DRAFT IS STILL WAITING. READ-ONLY.
+//
+// A draft written before FIX-301 was stored with a dollar figure for the stock or goods. The screens now name the gift in place of
+// that figure, but somebody may have copied the old words out already. One row a draft: ids and the day it was written, and whether
+// its stored words hold a dollar figure. No names and no amounts. One READ ONLY transaction, and there is no --apply.
+//
+// Usage: DATABASE_URL=… node scripts/ops/fix301-property-drafts-readonly.js
+"use strict";
+const { Client } = require("pg");
+const { IS_PROPERTY } = require("../../server/money/creditTypes");
+
+const SQL = `
+  SELECT t.org_id, t.donor_id, g.id AS gift_id, t.id AS draft_id, to_char(t.created_at, 'YYYY-MM-DD') AS written, t.body ~ '\\$[0-9]' AS says_a_figure
+    FROM thank_you_drafts t JOIN gifts g ON g.org_id = t.org_id AND (g.id = t.gift_id OR g.id = ANY(COALESCE(t.also_gift_ids, ARRAY[]::text[])))
+   WHERE t.sent_at IS NULL AND t.skipped_at IS NULL AND ${IS_PROPERTY("g")}
+   ORDER BY 1, 5, 4, 3`;
+
+(async () => {
+  if (!process.env.DATABASE_URL) throw new Error("Set DATABASE_URL.");
+  const c = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });
+  await c.connect();
+  try {
+    await c.query("BEGIN READ ONLY");
+    await c.query("SET LOCAL statement_timeout = '30s'");
+    const { rows } = await c.query(SQL);
+    await c.query("ROLLBACK");
+    console.log(`${rows.length} ${rows.length === 1 ? "gift" : "gifts"} of stock or goods with a thank-you draft still waiting.`);
+    if (rows.length) console.table(rows);
+  } finally { await c.end(); }
+})().catch(e => { console.error(e.message); process.exit(1); });
