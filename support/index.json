@@ -1931,7 +1931,7 @@
    "link": "/help/year-end-receipts",
    "route": null,
    "screen": null,
-   "text": "Click \"Make the statements\" again. Until you do, this page and Home say how many of the statements are right, such as \"850 of 862 made\". Only the statements that changed are made again, and the run says how many. An email that has gone can't be taken back, so the new statement says which earlier one it replaces, and it goes out only when you send it. \"Runs\" lists each run with its date and who made it."
+   "text": "A late gift, a refund or a new date on a gift leaves a statement out of date. This page and Home say how many are right, such as \"850 of 862 are right. 12 are out of date\". Above the statements, a list names each one, says why, and says whether the donor already has it. Click \"Make the statements again\" there. It is for everyone, whatever is picked in the boxes, and it emails nobody. Only the statements that changed are made again, and the run says how many. Until then, one that is out of date can't be emailed or printed. If nothing is left to state, the statement is withdrawn and no new one is made; if the donor already has it, tell them not to use it. An email that has gone can't be taken back, so the new statement says which earlier one it replaces, and it goes out only when you send it. \"Runs\" lists each run with its date and who made it."
   },
   {
    "id": "help:year-end-receipts:5",
