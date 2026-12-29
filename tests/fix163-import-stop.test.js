@@ -16,10 +16,11 @@
 //   §8 no stop: a company's check more than a batch below the gift it matches pays the match
 //   §9 no stop: somebody credited in the first part of a long file, on a row of her own in the second, comes in whole
 //   §10 a gift deleted between the stop and the restart stays deleted
+//   §11 stopped inside a match, with its pledge saved and its installment not
 //
 // Proven able to fail (2026-12-28): on main 20 of 41 are red, in every section from §1 to §8 and §10. What the rows said written
 // after each batch, as this build first did: §3, §4, §8, §9. Planted: the key taken out, §1, §3, §4 and §5 (and §0); the work
-// rows cleared before what they said is written, §4 and §5.
+// rows cleared before what they said is written, §4 and §5. A match's pledge and installment saved apart: §11, both.
 "use strict";
 const { spawn } = require("child_process");
 const path = require("path");
@@ -40,7 +41,7 @@ async function boot(role, port, extra = {}) {
   const dead = await freePort();
   const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env,
     DATABASE_URL: URL_, PORT: String(port), STEWARD_PROCESS: role, TEST_MODE: "1", DISABLE_RATE_LIMIT: "1", DISABLE_BACKGROUND_TICKS: "1",
-    JOB_POLL_MS: "50", JOB_BACKOFF_MS: "50", JOB_STALE_MS: "1000", OUTBOX_STALE_MS: "500", OUTBOX_SWEEP_MS: "250", IMPORT_BATCH_PAUSE_MS: "0", SCORE_DEBOUNCE_MS: "300",
+    JOB_POLL_MS: "50", JOB_BACKOFF_MS: "50", JOB_STALE_MS: "1000", OUTBOX_STALE_MS: "500", OUTBOX_SWEEP_MS: "250", IMPORT_BATCH_PAUSE_MS: "0", SCORE_DEBOUNCE_MS: "300", SCORE_IMPORT_DEBOUNCE_MS: "300",
     JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${dead}`,
     STRIPE_API_BASE: `http://localhost:${dead}`, STRIPE_BILLING_API_BASE: `http://localhost:${dead}`, SENTRY_DSN: "", ...extra } });
   let log = "";
@@ -247,6 +248,31 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       const sol = await q(`SELECT email, phone, address, created_import_id AS file, (SELECT COUNT(*)::int FROM gift_soft_credits c WHERE c.donor_id=d.id) AS credits FROM donors d WHERE org_id=$1 AND name='Sol Spouse'`, [o.id]);
       ok("§9 credited in part 1, on a row of part 2: one person, with everything her row said", sol.length === 1 && sol[0].email === o.mail("sol") && !!sol[0].phone && sol[0].address === "12 Elm St" && sol[0].file === run && sol[0].credits === 60, sol);
       ok("§9 …and both parts are in, each gift counted once", (await facts(o)).job === "done 61/61 0 errors", (await facts(o)).job);
+    }
+
+    // ── §11 · the stop lands inside a match: its pledge is saved and its installment isn't ──
+    await kill(w);
+    for (const later of [false, true]) {
+      const o = await org(), run = `imp_f163${++runs}half${testNow().toString(36)}ab`, h = await hold("f163-installment");
+      await q(`CREATE FUNCTION f163_wait() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_advisory_xact_lock(hashtext('test-hold:f163-installment')); RETURN NEW; END $f$`);
+      await q("CREATE TRIGGER f163_wait BEFORE INSERT ON pledge_installments FOR EACH ROW EXECUTE FUNCTION f163_wait()");
+      const check = { amount: 500, date: back(2) };
+      await api("POST", "/donors/import-combined", o.tok, { importId: run, linkToExisting: true, donors: [{ name: "Ann Giver", email: o.mail("ann") }, { name: "Acme Works", email: o.mail("acme"), kind: "organisation" }],
+        gifts: [{ donorIndex: 0, amount: 500, date: back(6), matchEmployer: "Acme Works" }, ...(later ? [] : [{ donorIndex: 1, ...check }])] });
+      const waiting = "SELECT pid FROM pg_locks WHERE locktype='advisory' AND NOT granted AND objid::text::bigint = (hashtext('test-hold:f163-installment')::bigint & 4294967295) AND database = (SELECT oid FROM pg_database WHERE datname=current_database())";
+      w = await worker();
+      const there = await until(async () => (await q(waiting)).length > 0, 60000, 25);
+      await kill(w);
+      await q(`SELECT pg_terminate_backend(pid) FROM (${waiting}) x`);   // the write it was on goes with it
+      await until(async () => (await q(waiting)).length === 0, 10000);
+      await h.release(); await q("DROP FUNCTION f163_wait() CASCADE");
+      w = await worker(); await finished(run); await settle(o);
+      if (later) await api("POST", `/donors/${(await one("SELECT id FROM donors WHERE org_id=$1 AND name='Acme Works'", [o.id])).id}/gifts`, o.tok, { ...check, type: "cash" });
+      const m = await q(`SELECT p.status, g.match_pledge_id = p.id AS "onGift", c.pledge_id = p.id AS "paidBy", i.amount::float AS due, i.paid_gift_id = c.id AS "installmentPaid" FROM pledges p JOIN gifts g ON g.id=p.matches_gift_id
+        LEFT JOIN gifts c ON c.org_id=p.org_id AND c.donor_id=p.donor_id LEFT JOIN pledge_installments i ON i.pledge_id=p.id WHERE p.org_id=$1`, [o.id]);
+      ok("§11 it stopped while the match was being saved", there);
+      same(`§11 the match is whole after the restart, and the company's check ${later ? "typed in later" : "in the same file"} pays it`, m, [{ status: "fulfilled", onGift: true, paidBy: true, due: 500, installmentPaid: true }]);
+      await kill(w);
     }
 
     // ── §10 · a gift she deletes while Steward is stopped stays deleted ────

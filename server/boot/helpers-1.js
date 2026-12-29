@@ -907,7 +907,9 @@ async function writeGiftExtras(orgId, gift, extras, { actorId = null, actorName 
     // expected amount, on or after this gift, not already paying another
     // pledge, is that match, linked as it is written and its installment paid.
     let alreadyId = null;
-    const w = await PW.writePledge({ orgId, donorId: m.employerId, amountCents: m.cents, dueDate: due,
+    // FIX-163: the match, the check that pays it and its installment are saved together. A stop between them left a match with no
+    // installment, which the company's check could then never pay.
+    const w = await require("../core/signals").together(() => PW.writePledge({ orgId, donorId: m.employerId, amountCents: m.cents, dueDate: due,
       notes: "Expected matching gift", isMatch: true, matchesGiftId: gift.id, createdBy: actorId, createdByName: actorName,
       plan: { firstDue: due },
       link: async pledgeId => {
@@ -919,8 +921,9 @@ async function writeGiftExtras(orgId, gift, extras, { actorId = null, actorName 
         await run("UPDATE gifts SET pledge_id=? WHERE id=? AND org_id=?", [pledgeId, already.id, orgId]);
         alreadyId = already.id;
         return [already.id];
-      } }, { door: "pledge" });
+      } }, { afterChange: false }));
     if (w.created) {
+      require("../effects/afterChange").afterChangeSoon(orgId, [m.employerId], { door: "pledge", recalc: false });
       const pid = w.id;
       await run("UPDATE gifts SET match_employer_id=?, match_pledge_id=? WHERE id=? AND org_id=?", [m.employerId, pid, gift.id, orgId]);
       result.matchPledgeId = pid;
