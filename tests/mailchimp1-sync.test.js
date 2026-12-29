@@ -133,7 +133,7 @@ function page(status, P, send, res) {
   if (P.get("sort_field") === "last_changed") all = [...all].sort((a, b) => a.last_changed.localeCompare(b.last_changed) * (P.get("sort_dir") === "DESC" ? -1 : 1));
   const from = Number(P.get("offset") || 0);
   send(200, { members: all.slice(from, from + Math.min(1000, Number(P.get("count") || 10))), total_items: all.length });
-  if (there10.after) there10.after(n);
+  if (there10.after) there10.after(n, all[from + 999] || null);
 }
 
 async function seal(token) {
@@ -224,6 +224,32 @@ async function wholeList() {
   tok = await fresh(true); await add(["f1", "calm"]); there10.unsubscribed = stops(all(6000)); there10.after = () => leave(300);
   const never = await read(tok);
   ok("§10 it moves every time: it says so, adds nobody, and isn't read", never.ok === true && never.sentence.endsWith(`${NOT_ALL} It added nobody this time.`) && !/Nothing had changed/.test(never.sentence) && !seen.puts.length && await lastRead() === null && there10.n < 20, `${never.sentence} puts=${seen.puts.length} n=${there10.n}`);
+
+  // Everybody stopped in the same second, and the one each page ends with goes to the front: every try loses its place at page two.
+  tok = await fresh(true); await add(["f1", "f1500", "f2500", "calm"]); there10.unsubscribed = stops(all(2500)).map(r => ({ ...r, last_changed: today }));
+  there10.after = (n, last) => { if (last) there10.unsubscribed = [last, ...there10.unsubscribed.filter(r => r !== last)]; };
+  const ties = await read(tok); m = await marked("do_not_email");
+  ok("§10 a list that won't hold still is read to its end on the last try, everybody is saved, and it still isn't called read", ["f1", "f1500", "f2500"].every(n => m.has(n)) && ties.sentence.endsWith(`${NOT_ALL} It added nobody this time.`) && !seen.puts.length && await lastRead() === null, `${[...m].join()} ${ties.sentence}`);
+
+  // Adding is turned off, the tool disconnected, or another list chosen while the unsubscribes are read.
+  for (const [what, set] of [["adding turned off", "mapping = jsonb_set(mapping, '{push}', 'false')"], ["the tool disconnected", "status = 'disconnected'"], ["another list chosen", `mapping = jsonb_set(mapping, '{audienceId}', '"other"')`]]) {
+    tok = await fresh(true); await add(["f1", "calm"]); there10.unsubscribed = stops(all(3)); seen.tagCalls.length = 0;
+    there10.at = (n, r) => { if (n !== 1) return false; q(`UPDATE email_marketing_connections SET ${set} WHERE id='emc_mc1'`).then(() => r.send(200, { members: there10.unsubscribed, total_items: 3 })); return true; };
+    await read(tok);
+    ok(`§10 ${what} while the unsubscribes are read: nobody is sent and nobody is tagged`, !seen.puts.length && !seen.tagCalls.length && (await marked("do_not_email")).has("f1"), `${seen.puts.join()} ${seen.tagCalls.length}`);
+    if (what === "another list chosen") ok("§10 …and the list chosen isn't called read", await lastRead() === null, String(await lastRead()));
+  }
+
+  // 1,000 addresses that stopped working: a small group of people is held at a time, and their lines go in one statement.
+  tok = await fresh(false); there10.unsubscribed = []; there10.cleaned = stops(all(1000, "g"), "cleaned");
+  await q(`INSERT INTO donors (id,org_id,name,email,stage,total_giving,created_by,created_by_name) SELECT 'd_mc1_g'||n, $1, 'Test g'||n, 'g'||n||$2, 'active', 100, 'system:test', 'test' FROM generate_series(1,1000) n`, [ORG, `@${DOMAIN}`]);
+  await q("DROP SEQUENCE IF EXISTS f208_once"); await q("CREATE SEQUENCE f208_once");
+  await q(`CREATE OR REPLACE FUNCTION f208_dead() RETURNS TRIGGER AS $$ BEGIN IF nextval('f208_once') = 1 THEN RAISE EXCEPTION 'deadlock for the test' USING ERRCODE='40P01'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+  await q(`CREATE TRIGGER f208_dead BEFORE UPDATE OF email_unreachable ON donors FOR EACH ROW WHEN (OLD.id LIKE 'd_mc1_g%') EXECUTE FUNCTION f208_dead()`);
+  let gone; try { gone = await read(tok); } finally { await q("DROP TRIGGER f208_dead ON donors"); await q("DROP FUNCTION f208_dead()"); await q("DROP SEQUENCE f208_once"); }
+  const [held] = await q(`SELECT COALESCE(MAX(n),0)::int AS most, COALESCE(SUM(n),0)::int AS all FROM (SELECT COUNT(*) n FROM interactions WHERE org_id=$1 AND note LIKE 'Email stopped working%' GROUP BY xmin::text) t`, [ORG]);
+  const [st] = await q(`SELECT COUNT(DISTINCT xmin::text||'/'||cmin::text)::int AS n FROM interactions WHERE org_id=$1 AND note LIKE 'Email stopped working%'`, [ORG]);
+  ok("§10 1,000 dead addresses: never more than 100 people held at once, their lines in one statement each time, and a deadlock is tried again", (await marked("email_unreachable")).size === 1000 && held.all === 1000 && held.most <= 100 && st.n <= 20 && !/hasn't read/.test(gone.sentence), JSON.stringify([held, st, gone.sentence]));
 
   // The second page fails. What was read is kept.
   tok = await fresh(true); await add(["f1", "f1500", "calm"]); there10.unsubscribed = stops(all(2500)); await read(tok); const t0 = await lastRead();

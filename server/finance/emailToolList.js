@@ -63,20 +63,21 @@ async function readList({ provider, path, fields = [], ask, take, withinMs = Inf
 
   const wanted = ["id", "email_address", ...fields].map(f => `members.${f}`).join(",");
   for (let go = 1; go <= GOES; go++) {
-    const seen = new Set();
-    let last = null, offset = 0;
+    // The last try is read to its end even when it loses its place, so whoever can be saved is. It still isn't finished.
+    const seen = new Set(), lastGo = go === GOES;
+    let last = null, offset = 0, lost = false;
     for (;;) {
       if (spent()) return stop("endless");
       const { body, stopped } = await page(`${path}&count=${PAGE}&offset=${offset}&sort_field=last_changed&sort_dir=ASC&fields=${wanted},total_items`);
       if (stopped) return stopped;
       const rows = body.members, keys = rows.map((m, i) => m.id || low(m.email_address) || `${offset + i}`);
-      if (last !== null && !keys.includes(last)) break;   // it moved further than the overlap
+      if (last !== null && !keys.includes(last)) { if (!lastGo) break; lost = true; }   // it moved further than the overlap
       await give(rows, keys);
       const before = seen.size, end = offset + rows.length;
       for (const k of keys) seen.add(k);
       const total = typeof body.total_items === "number" ? body.total_items : Infinity;   // no total: it never said that was all
-      if (end >= total) { if (seen.size >= total) return stop(null); break; }   // fewer people than it says it has: one was skipped
-      if (seen.size === before || rows.length <= OVERLAP) return stop("endless");
+      if (end >= total) { if (!lost && seen.size >= total) return stop(null); break; }   // fewer people than it says it has: one was skipped
+      if ((seen.size === before && !lost) || rows.length <= OVERLAP) return stop("endless");
       last = keys[keys.length - 1]; offset = end - OVERLAP;
     }
   }

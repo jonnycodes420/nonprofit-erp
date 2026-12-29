@@ -15,6 +15,7 @@ const orgTime = require("../../shared/numbers/orgTime");
 const { whose } = require("./whoseAddress");
 const unsubscribed = require("./unsubscribed");
 
+const DEAD_AT_ONCE = 50;   // people one transaction holds
 const lc = e => String(e || "").trim().toLowerCase();
 
 // The organization's day it happened. A bare day, or exactly midnight UTC, is the tool giving a day and no time.
@@ -60,17 +61,29 @@ async function saveOptOuts({ orgId, org, tool, rows, record }) {
   }
 
   const dead = new Map(rows.filter(r => r.kind === "unreachable").map(r => [lc(r.email), r]));
-  if (dead.size) try {
-    const now = await withTransaction(async client => {
+  // A few at a time, their lines in one statement: a gift or an erase for one of these people waits for the whole group.
+  const deadOnes = [...dead.keys()];
+  for (let i = 0; i < deadOnes.length; i += DEAD_AT_ONCE) {
+    const group = deadOnes.slice(i, i + DEAD_AT_ONCE);
+    const save = () => withTransaction(async client => {
       const hit = await queryTx(client, `/*steward who=${who} row= */ UPDATE donors SET email_unreachable=true, email_unreachable_at=NOW(), email_unreachable_reason=?, updated_at=NOW()
           WHERE org_id=? AND LOWER(email) = ANY(?::text[]) AND deleted_at IS NULL AND COALESCE(email_unreachable, false)=false RETURNING id, LOWER(email) AS email`,
-      [`${tool.label} reported this address as cleaned`, orgId, [...dead.keys()]]);
-      for (const d of hit) await line(client, d.id, "Email stopped working", dead.get(d.email).at);
+      [`${tool.label} reported this address as cleaned`, orgId, group]);
+      if (hit.length) await runTx(client, `INSERT INTO interactions (id, org_id, donor_id, type, note, date, created_by)
+          SELECT t.id, ?, t.donor_id, 'email', ?, t.day, ? FROM UNNEST(?::text[], ?::text[], ?::text[]) AS t(id, donor_id, day)`,
+      [orgId, `Email stopped working in ${tool.label}.`, who, hit.map(() => newId("int")), hit.map(d => d.id), hit.map(d => dayOf(dead.get(d.email).at, org))]);
       return hit;
     });
-    for (const d of now) { people.add(d.id); alive.add(d.id); }
-    saved += new Set(now.map(d => d.email)).size;
-  } catch (e) { failed += dead.size; console.error(`[email-marketing] ${tool.key} dead addresses not saved:`, e.message); }
+    try {
+      let hit;
+      for (let go = 1; !hit; go++) {
+        try { hit = await save(); }
+        catch (e) { if (e.code !== "40P01" || go >= 3) throw e; }   // somebody else held two of them the other way round
+      }
+      for (const d of hit) { people.add(d.id); alive.add(d.id); }
+      saved += new Set(hit.map(d => d.email)).size;
+    } catch (e) { failed += group.length; console.error(`[email-marketing] ${tool.key} dead addresses not saved:`, e.message); }
+  }
 
   // Once for all of them: it works on a set, and once a person made a long list take minutes.
   if (alive.size) await require("../effects/afterChange").afterChange(orgId, [...alive], { door: "person_flag", recalc: false }).catch(e => console.error("[email-marketing] after change:", e.message));

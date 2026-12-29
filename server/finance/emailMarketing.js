@@ -485,7 +485,8 @@ async function readAndPush(orgId, provider, row, mapping, { staffClick, who }) {
       `UPDATE email_marketing_connections
           SET status='active', last_synced_at=NOW(), last_pushed_count=?, last_updated_count=?,
               last_refused=?::jsonb, last_note=?, last_error=NULL, last_error_at=NULL, updated_at=NOW()
-        WHERE id=? AND status <> 'disconnected'`, [pushed, touched.size, JSON.stringify(refused.slice(0, REFUSED_KEPT)), note, row.id]);
+        WHERE id=? AND status <> 'disconnected' AND mapping->>'audienceId' = ?`,   // FIX-208: another list chosen meanwhile hasn't been read
+      [pushed, touched.size, JSON.stringify(refused.slice(0, REFUSED_KEPT)), note, row.id, String(mapping.audienceId)]);
     return { ok: true, pushed, campaigns, optOuts, updated: touched.size, refused, skipped: runCtx.skipped,
              sentence: EM.syncSentence({ provider, pushed, campaigns, optOuts,
                                          updated: touched.size, refused: refused.length, skipped: runCtx.skipped,
@@ -548,8 +549,9 @@ async function noteEmailToolError(orgId, id, sentence, status) {
       WHERE id=? AND org_id=? AND status <> 'disconnected'`, [String(sentence || "").slice(0, 400), id, orgId]).catch(() => {});
 }
 
-const stillOn = async id => !!(await query(
-  `SELECT 1 FROM email_marketing_connections WHERE id=? AND status <> 'disconnected' AND mapping->>'push' = 'true'`, [id])).length;
+// FIX-208: and for the list this read began with. Another one can be chosen while it goes.
+const stillOn = async (id, audienceId) => !!(await query(
+  `SELECT 1 FROM email_marketing_connections WHERE id=? AND status <> 'disconnected' AND mapping->>'push' = 'true' AND mapping->>'audienceId' = ?`, [id, String(audienceId)])).length;
 
 // FIX-160: WHAT THE MARKS SAY THIS MINUTE, for the addresses about to be asked about. `person`: may still be signed up.
 // `add` and `off`: the address may still have a tag put on, or taken off. A no from anybody at the address covers it.
@@ -606,10 +608,12 @@ async function pushAudience(orgId, provider, row, mapping, runCtx = { toolUnsubs
   const marks = marksNow(orgId, all.everyone);
   let pushed = 0, slow = false, held = 0;
   const refused = [], done = new Set(), went = new Map();
+  // Asked before the first person too: the unsubscribes alone can take minutes to read (FIX-208).
+  if (!(await stillOn(row.id, mapping.audienceId))) return nothing;
   for (const p of due) {
     if (done.size >= cap) break;
     // A read can take minutes. Disconnected, or adding turned off, while it goes: it stops there, and so do the tags.
-    if (done.size && done.size % 25 === 0 && !(await stillOn(row.id))) return { ...nothing, pushed, refused };
+    if (done.size && done.size % 25 === 0 && !(await stillOn(row.id, mapping.audienceId))) return { ...nothing, pushed, refused };
     // Read again right before they are sent (emailToolFetch): the read may have been going for minutes.
     const still = async () => (await marks([p.email])).person(p);
     const person = byId.get(p.id);
@@ -667,6 +671,7 @@ async function pushAudience(orgId, provider, row, mapping, runCtx = { toolUnsubs
   const rest = due.filter(p => !done.has(p.id)), wentSoFar = goneSet.size - round.refused + pushed;
   const next = rest.length ? { audienceId: mapping.audienceId, gone: [...goneSet, ...done], left: rest.map(p => (press ? { id: p.id, email: p.email, tags: p.tags } : left.get(p.id))), refused: round.refused + refused.length + held } : null;
   await run(`UPDATE email_marketing_connections SET push_round=?::jsonb WHERE id=?`, [next ? JSON.stringify(next) : null, row.id]);
+  if (done.size && !(await stillOn(row.id, mapping.audienceId))) return { ...nothing, pushed, refused };
   const notes = rest.length ? [EM.partWaySentence({ provider, slow, went: wentSoFar, of: wentSoFar + rest.length, atATime: cap })] : [];
 
   // ── WHO SHOULD HAVE WHICH TAG (FIX-160) ──────────────────────────────────
