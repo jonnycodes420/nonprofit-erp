@@ -66,6 +66,7 @@ const DECLARATIONS = [
   D("GET", "/threads", "scoped"),
   D("GET", "/home/portfolio", "scoped"),   // ACCESS-3: Home's "Your portfolio" card, their people only
   D("POST", "/threads/plan", "param"),
+  D("POST", "/report-people/calls/undo", "scoped"),   // FIX-209: its Undo, offered on the Donors list too; the route takes back only their own people's steps
   // Creating a person makes them the creator's own (server/donors/routes.js).
   D("POST", /^\/donors$|^\/gifts\/new-person$/, "scoped"),
   D("POST", "/tasks", "scoped"),

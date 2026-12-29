@@ -3,6 +3,12 @@
 Read this when you touch the person record: donors, organisations, non-donors, households, photos, merge and duplicates, deletion, the timeline, the profile, volunteers or events.
 
 ## Rules
+- **One file adds a person: `server/core/newPerson.js` (FIX-98, 28 Dec 2026).** A door looks first for the person, in its own
+  way and under its own lock; when it has to make them it calls `newPeople(run, { orgId, who, door, people })` with its own
+  runner, and does its own recount, import mark and `afterChange`. Leave a column out for the table's default; pass null to
+  save null. A new door adds its name to `DOORS`, a new column its name to `COLUMNS`. Moved so far: QuickBooks, To confirm,
+  the history import, old reports, the grant import. The places left are arch-check's `person-inserts` baseline, which only
+  goes down. A person's row put back whole by an Undo is not a new person and doesn't go through it.
 - **A create a double-click can repeat carries one request key (SAFE-EDIT-1, 27 Nov 2026).** A form sends
   `requestKey` for as long as it is open (`client/src/lib/requestKey.js`) and its Save disables on the first click;
   `server/shared/requestKey.js` (`onceByKey`, table `request_keys`) answers a repeat with the first row. On
