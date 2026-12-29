@@ -42,6 +42,12 @@ async function withRetry(c, sql, params) {
     catch (e) { if ((e.code !== "55P03" && e.code !== "40P01") || attempt >= 20) throw e; await pause(attempt); }   // lock_not_available, deadlock
   }
 }
+// FIX-234: the 2 s on this connection is this work's own. The connection goes back as it came; one that can't be put
+// back is closed, never handed to whoever saves next (ddlSession in server/db/schema.js does the same).
+async function handBack(c) {
+  const lost = await c.query("RESET lock_timeout").then(() => null, e => e);
+  c.release(lost || undefined);
+}
 // One batch of one org's people, in its own short transaction.
 async function refreshPeople(c, orgId, ids) {
   await c.query("BEGIN");
@@ -98,7 +104,7 @@ async function backfill({ log = console } = {}) {
     }
     if (orgs) log.log(`[gift-summary] backfilled ${orgs} orgs, ${people} people, ${Date.now() - t0} ms`);
     return { orgs, people };
-  } finally { c.release(); }
+  } finally { await handBack(c); }
 }
 
 // ── THE NIGHTLY CHECK ───────────────────────────────────────────────────────
@@ -172,7 +178,7 @@ async function check({ log = console, orgId = null } = {}) {
     log.log(`[gift-summary] nightly check: ${out.orgs} orgs, ${out.people} people, ${out.fixed} fixed, ${out.rolled} rolled to today, ${out.ms} ms`);
     if (!orgId) last = { at: new Date().toISOString(), orgs: out.orgs, people: out.people, fixed: out.fixed, rolled: out.rolled };
     return out;
-  } finally { c.release(); }
+  } finally { await handBack(c); }
 }
 // /health: the newest whole-fleet check (this process's, or the table's, read at most every five minutes).
 let lastRead = 0;
