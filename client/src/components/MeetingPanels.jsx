@@ -28,6 +28,7 @@ import { askConfirm } from "./ConfirmDialog";
 import BeforeYourMeeting from "./BeforeYourMeeting";   // VOICE-3
 import { Figure } from "./Figure";
 import { errorMessage } from "../lib/domainError";
+import { meetingKey, findSaved, noAnswer, heldAs, alreadySaved, savedWords, stoppedWords } from "../lib/meetingSave";   // FIX-242
 import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: the meeting's gift asks like the gift form
 import { civilDayOf, daysAgo, orgTodayPlus, orgTodayCivil } from "../lib/orgToday";
 import { TaskTick } from "./profile/TaskTick";   // FLOWS-17: the box beside a task ticks it
@@ -866,6 +867,7 @@ export function RelationshipRail({ rel, donor, onReload, nextSlot = null, rhythm
 // ── HOW DID IT GO ───────────────────────────────────────────────────────────
 // FIX-14 Part 1 — the org's calendar (this was the UTC day of a local instant).
 const plus = (iso, days) => orgTodayPlus(days, new Date(iso));
+const chipId = c => [c.kind, c.amount || "", c.payments || "", c.fundId || "", c.label].join("|");   // FIX-242: what the chip says, not its place
 const FREQ_FOR = { 2: "semiannual", 4: "quarterly", 12: "monthly" };
 
 export function AfterMeetingForm({ meeting, onDone }) {
@@ -888,54 +890,93 @@ export function AfterMeetingForm({ meeting, onDone }) {
   const [noNext, setNoNext] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const held = useRef({});      // FIX-242: the money that is in, by kind, as the server holds it
+  const unsure = useRef({});    // and the money whose answer never came, by kind, as it was asked
+  const msgRef = useRef(null);
+  useEffect(() => { if (msg) msgRef.current?.scrollIntoView({ block: "nearest" }); }, [msg]);   // it can sit below the edge of the box
   const timer = useRef(null);
   useEffect(() => {
     clearTimeout(timer.current);
-    if (!note.trim()) { setChips([]); return; }
+    // FIX-242: a confirmation belongs to what she read. A chip that is gone, or now says something else, is asked again.
+    const show = list => { setChips(list); setConfirmed(x => Object.fromEntries(list.map(chipId).filter(i => x[i]).map(i => [i, true]))); };
+    let current = true;   // an answer about older words never replaces a newer one's chips
+    if (!note.trim()) { show([]); return; }
     timer.current = setTimeout(() => {
       apiFetch(`/calendar/events/${meeting.id}/suggest`, { method: "POST", body: JSON.stringify({ note }) })
         .then(r => {
-          setChips(r.suggestions || []);
+          if (!current) return;
+          show(r.suggestions || []);
           setChipNote(/AI is turned off/.test(r.sentence || "") ? r.sentence : "");
           const n = (r.suggestions || []).find(c => c.kind === "next");
           if (n && !nextTouched) setNext(n.text);
         }).catch(() => {});
     }, 500);
-    return () => clearTimeout(timer.current);
+    return () => { current = false; clearTimeout(timer.current); };
   }, [note]);
-  const live = chips.filter((c, i) => !removed[i] && c.kind !== "next");
-  const isOn = c => confirmed[chips.indexOf(c)];
+  const live = chips.filter(c => !removed[chipId(c)] && c.kind !== "next");
+  const isOn = c => !!confirmed[chipId(c)];
   const pledge = live.find(c => c.kind === "pledge" && isOn(c));
   const gift = live.find(c => c.kind === "gift" && isOn(c));
   const fund = live.find(c => c.kind === "fund" && isOn(c));
+  // FIX-242: THE MONEY FIRST, THE NOTE LAST, so the meeting keeps asking until everything she confirmed is in. The note
+  // used to go first: when the pledge's own request then failed, Save again was refused ("already has a note") and the
+  // pledge was lost. The money carries a key made of the meeting and the person, so pressing again never makes a second.
+  const isIn = kind => findSaved(meeting.id, person.id, kind);
   const save = async e => {
     e.preventDefault();
     if (!amountsOk(askAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
     setBusy(true); setMsg("");
+    const meetingDay = civilDayOf(meeting.startsAt);   // FIX-14 Part 1
+    const asks = person ? [pledge && { kind: "pledge", amount: pledge.amount, payments: pledge.payments > 1 ? pledge.payments : 1 },
+      gift && { kind: "gift", amount: gift.amount, fundId: fund?.fundId || null, fund: fund?.label }].filter(Boolean) : [];
+    const send = {
+      pledge: ask => apiFetch(`/donors/${person.id}/pledges`, { method: "POST", body: JSON.stringify({ idempotencyKey: meetingKey(meeting.id, person.id, "pledge"),
+        amount: ask.amount, dueDate: meetingDay, notes: `From the meeting on ${meetingDay}${fund ? `, for ${fund.label}` : ""}.`,
+        ...(ask.payments > 1 ? { installmentCount: ask.payments, frequency: FREQ_FOR[ask.payments] || "annual" } : {}) }) }),
+      // SAFE-6 item 3: far outside the pattern or already on file asks first; "Go back" leaves the gift unrecorded.
+      gift: ask => sendAsking(a => apiFetch(`/donors/${person.id}/gifts`, { method: "POST", body: JSON.stringify({ idempotencyKey: meetingKey(meeting.id, person.id, "gift"), amount: ask.amount, date: meetingDay,
+        fundId: ask.fundId || undefined, askIfOnFile: true, ...a }) }), askConfirm),
+    };
+    const kept = [];
+    let doing = null, giftLeft = false;
     try {
+      // Turned off after its answer was lost: it may be in all the same, and the last line has to be true.
+      for (const kind of Object.keys(unsure.current)) if (!asks.some(a => a.kind === kind)) {
+        doing = unsure.current[kind];
+        const row = await isIn(kind).catch(err => { throw Object.assign(err, { cantTell: true }); });
+        if (row) held.current[kind] = row;
+        delete unsure.current[kind];
+      }
+      for (const ask of asks) {
+        doing = ask;
+        let row;
+        try {
+          const r = await send[ask.kind](ask);
+          if (!r) { giftLeft = true; delete unsure.current.gift; continue; }
+          row = heldAs(ask.kind, r.gift || r);
+          if (ask.kind === "gift" && !r.duplicate) track("gift_recorded", { via: "meeting" });
+        } catch (err) {
+          // Refused, or nobody answered: said as it is. Failed on the way: it can have failed just after it was saved, so ask.
+          if (noAnswer(err) || !(err?.status >= 500)) throw err;
+          row = await isIn(ask.kind).catch(() => { throw Object.assign(err, { cantTell: true }); });
+          if (!row) { delete held.current[ask.kind]; throw err; }
+        }
+        held.current[ask.kind] = row; delete unsure.current[ask.kind];
+        kept.push(alreadySaved(ask, row));
+      }
+      doing = null;
       await apiFetch(`/calendar/events/${meeting.id}/log`, { method: "POST", body: JSON.stringify({ note, nextStep: next.trim() || null,
         nextStepDate: next.trim() ? due : null, takeaways, cares, askAmount: askAmount === "" ? null : Number(askAmount), askOutcome: askOutcome || null }) });
-      const done = ["the note"];
-      const meetingDay = civilDayOf(meeting.startsAt);   // FIX-14 Part 1 — the org-local day, not the UTC day
-      if (person && pledge) {
-        const count = pledge.payments > 1 ? pledge.payments : null;
-        await apiFetch(`/donors/${person.id}/pledges`, { method: "POST", body: JSON.stringify({
-          amount: pledge.amount, dueDate: meetingDay, notes: `From the meeting on ${meetingDay}${fund ? `, for ${fund.label}` : ""}.`,
-          ...(count ? { installmentCount: count, frequency: FREQ_FOR[count] || "annual" } : {}) }) });
-        done.push("the pledge");
-      }
-      let giftLeft = false;
-      if (person && gift) {
-        // SAFE-6 item 3: far outside the pattern or already on file asks first; "Go back" leaves the gift unrecorded.
-        const g = await sendAsking(a => apiFetch(`/donors/${person.id}/gifts`, { method: "POST", body: JSON.stringify({ amount: gift.amount, date: meetingDay,
-          fundId: fund?.fundId || undefined, askIfOnFile: true, ...a }) }), askConfirm);
-        if (g) { track("gift_recorded", { via: "meeting" }); done.push("the gift"); } else giftLeft = true;
-      }
-      // The server opens the next step with its date when she saved one
-      // (FIX-33); a second request here would make it twice.
-      if (person && next.trim()) done.push("the next step");
-      onDone && onDone(`Saved ${done.join(", ").replace(/, ([^,]*)$/, " and $1")}.${giftLeft ? " The gift was not recorded." : ""}`);
-    } catch (err) { setMsg(err?.sentence || err?.error || errorMessage(err, "That did not save.")); }
+      // The server opens the next step with its date when she saved one (FIX-33); a second request here would make it twice.
+      onDone && onDone(savedWords({ held: Object.values(held.current), nextStep: !!(person && next.trim()), giftLeft, kept }));
+    } catch (err) {
+      const known = !!doing && !!held.current[doing.kind];   // it was already in: only the note is waiting
+      const cantTell = !known && (noAnswer(err) || !!err?.cantTell);
+      if (doing && cantTell) unsure.current[doing.kind] = doing;
+      const from = doing ? asks.findIndex(a => a.kind === doing.kind) : asks.length;
+      const waiting = (from < 0 ? [doing, ...asks] : asks.slice(from)).filter(a => !held.current[a.kind]);
+      setMsg(stoppedWords(err, { held: Object.values(held.current), waiting, kept, unsure: cantTell }));
+    }
     setBusy(false);
   };
   const saveLabel = pledge ? "Save and record the pledge" : gift ? "Save and record the gift" : "Save";
@@ -958,7 +999,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
             <span style={{ fontSize: 13, color: T.ink3 }}>Steward heard</span>
             {chipNote && <span data-testid="chips-ai-off" style={{ fontSize: 13, color: T.ink3 }}>{chipNote}</span>}
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              {live.map(c => { const i = chips.indexOf(c); const on = !!confirmed[i]; return (
+              {live.map(c => { const i = chipId(c); const on = isOn(c); return (
                 <span key={i} data-chip={c.kind} data-confirmed={on ? "1" : "0"} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 12px", borderRadius: 999,
                   background: on ? T.bg2 : T.white, border: on ? "1px solid " + T.hair : "1px dashed " + CHIP_EDGE, fontSize: 14 }}>
                   <button type="button" onClick={() => setConfirmed(x => ({ ...x, [i]: !on }))} aria-pressed={on}
@@ -995,7 +1036,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
         <button type="submit" disabled={busy || (!note.trim() && !next.trim() && !takeaways.trim()) || (!next.trim() && !noNext)}
           style={{ padding: 15, minHeight: 52, border: 0, borderRadius: 12, background: T.greenDk, color: T.onFill, font: "600 16px var(--font-sans)",
             cursor: "pointer", opacity: busy || (!note.trim() && !next.trim() && !takeaways.trim()) || (!next.trim() && !noNext) ? 0.6 : 1 }}>{busy ? "Saving…" : saveLabel}</button>
-        {msg && <div style={{ fontSize: 14, color: T.ink }}>{msg}</div>}
+        {msg && <div role="status" ref={msgRef} data-testid="after-meeting-said" style={{ fontSize: 14, color: T.ink }}>{msg}</div>}
       </form>
       <div style={{ fontSize: 13, color: T.ink3, lineHeight: 1.5, padding: "0 4px" }}>
         The meeting is already on {first}'s profile from your calendar. Saving adds your note{pledge ? ", the pledge" : gift ? ", the gift" : ""}{next.trim() ? " and the next step" : ""}.
