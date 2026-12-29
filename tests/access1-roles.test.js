@@ -105,6 +105,7 @@ const VIEWER_MAY = new Set([
   "POST /auth/logout", "POST /auth/switch-org", "POST /auth/invite/accept",
   "POST /me/mfa/setup", "POST /me/mfa/enable", "POST /me/mfa/email-code", "POST /me/mfa/disable", "POST /me/mfa/recovery-codes",
   "POST /me/sessions/:id/sign-out", "POST /me/sessions/sign-out-others", "POST /me/password",
+  "PUT /me/phone-alerts", "POST /me/phone-alerts/devices", "POST /me/phone-alerts/here", "DELETE /me/phone-alerts/devices/:id", "POST /me/phone-alerts/test",   // FIX-119: her own phone
   "PUT /me/notification-prefs", "PUT /me/profile", "PUT /me/home-layout", "DELETE /me/home-layout", "PUT /me/nav-layout", "DELETE /me/nav-layout", "PUT /me/appearance", "PUT /donors/list-layout", "DELETE /donors/list-layout",
   "POST /report-builder/run", "POST /report-builder/read", "POST /why/ask", "POST /ask", "POST /ask/preview", "POST /help/ask", "POST /atlas", "POST /atlas/:id/answer",
 ]);

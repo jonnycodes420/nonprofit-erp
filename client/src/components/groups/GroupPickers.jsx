@@ -107,7 +107,8 @@ export function ProfileGroups({ donorId, isReadOnly, children }) {
 }
 
 // The Donors directory's bulk action: put the ticked people in a group kept
-// by hand.
+// by hand. FIX-155: it only ever sits on the dark bar (Donors, and Audience in
+// Communications), so its words are brass or cream, never a white page's ink.
 export function AddToGroup({ donorIds, onDone }) {
   const [groups, setGroups] = useState(null);
   const [pick, setPick] = useState("");
@@ -126,8 +127,8 @@ export function AddToGroup({ donorIds, onDone }) {
         <option value="">Add to a group</option>
         {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
       </select>
-      {pick && <button type="button" style={{ ...quiet, padding: "5px 10px" }} onClick={add}>Add {donorIds.length}</button>}
-      {msg && <span style={{ fontSize: 12, color: T.ink3 }}>{msg}</span>}
+      {pick && <button type="button" style={{ ...quiet, padding: "5px 10px", background: T.gold500, borderColor: T.gold500, color: T.onBrass, fontWeight: 700 }} onClick={add}>Add {donorIds.length}</button>}
+      <span role="status" style={{ fontSize: 13, fontWeight: 600, color: T.inkInverse, marginLeft: msg ? 0 : -6 }}>{msg}</span>
     </span>
   );
 }
