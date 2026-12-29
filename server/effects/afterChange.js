@@ -77,8 +77,7 @@ async function groupCrossings(orgId, ids, { door, today, fire }) {
   const watched = new Set((await GR.watchedDynamicGroups(orgId)).map(g => g.id));
   const out = [];
   for (const g of groups) {
-    const [base] = await query(`SELECT 1 FROM group_sweep_seen WHERE group_id=? AND donor_id='__baseline__'`, [g.id]);
-    if (!base) { await GR.baselineGroup(orgId, g, today); continue; }
+    if (!(await GR.hasBaseline(g))) { await GR.baselineGroup(orgId, g, today); continue; }
     const m = await GR.memberSql(orgId, g);
     const now = (await query(`SELECT gx.id FROM (${m.sql}) gx WHERE gx.id = ANY(?)`, [...m.args, ids])).map(r => r.id);
     const nowSet = new Set(now);

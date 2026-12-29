@@ -37,6 +37,7 @@ import * as DataSectionTop from "../../client/src/components/settings/DataSectio
 import * as GiftCheckCard from "../../client/src/components/settings/GiftCheckCard.jsx";   // HONEST-16
 import * as StatementList from "../../client/src/components/settings/StatementList.jsx";   // FIX-70
 import * as StatementLedger from "../../client/src/components/settings/StatementLedger.jsx";   // HONEST-16
+import * as StatementsOutOfDate from "../../client/src/components/settings/StatementsOutOfDate.jsx";   // FIX-202
 import * as GivingLevelsCard from "../../client/src/components/settings/GivingLevelsCard.jsx";
 import * as GivingPagesManager from "../../client/src/components/settings/GivingPagesManager.jsx";
 import * as GivingSourcesManager from "../../client/src/components/settings/GivingSourcesManager.jsx";
@@ -171,6 +172,10 @@ export const CASES = [
   ["settings/DataSectionTop", () => <DataSectionTop.DataSectionTop isAdmin/>, /restored from Trash \(1\)[\s\S]*Change of address/],
   ["settings/GiftCheckCard", () => <GiftCheckCard.GiftCheckCard isAdmin isReadOnly={false}/>, /^$/],   // nothing until its sentence has loaded
   ["settings/StatementList", () => <StatementList.StatementList run={{ id: "yer_1", year: 2026 }} list="all" testid="sl" find/>, /Fiona Faketon[\s\S]*\$250\.00[\s\S]*1 to 10 of 41/],
+  ["settings/StatementsOutOfDate", () => <StatementsOutOfDate.StatementsOutOfDate onMake={noop} cant={false} busy={false} ready={{ year: 2026, built: 3, again: 1, left: 1, other: 0, hand: 0, outOfDateTotal: 2, outOfDate: [
+    { receiptId: "r1", donorId: "d1", name: "Dov Castellan", why: ["It lists a $100.00 gift on March 10, 2026. On file, the $100.00 gift is dated June 1, 2026."], saysCents: 15000, nowCents: 15000, had: "emailed", hadOn: "January 4, 2027" },
+    { receiptId: "r2", donorId: "d2", name: "Imre Falk", why: ["Nothing is left to state for 2026."], saysCents: 7500, nowCents: 0, had: null, hadOn: null }] }}/>,
+  /2 statements are out of date[\s\S]*Already with the donor[\s\S]*Dov Castellan[\s\S]*Emailed January 4, 2027[\s\S]*Not sent yet, and held back[\s\S]*Imre Falk[\s\S]*now \$0\.00[\s\S]*Make the statements again[\s\S]*Makes the 1 again and withdraws the 1 with nothing left to state/],
   ["settings/StatementLedger", () => <StatementLedger.StatementLedger ledger={{ year: 2026, today: 3, standing: 2, ever: 2, sentence: "3 people or households get a 2026 statement as the gifts stand today.",
     lines: [{ key: "unmade", n: -1, sentence: "person or household has none yet.", rows: [] }], made: [{ key: "standing", n: 2, sentence: "standing today." }], runSentence: "2 made in all: 2 by 1 run.", files: [] }}/>, /accounted for[\s\S]*3 people or households[\s\S]*Issued and standing today/],
   ["settings/GivingLevelsCard", () => <GivingLevelsCard.GivingLevelsCard isAdmin isReadOnly={false}/>, /level/i],
