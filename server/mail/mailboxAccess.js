@@ -7,11 +7,15 @@
 // closes the connection instead when its owner has gone. No admin sees, pauses or reads a colleague's mailbox
 // through any of it.
 //
+// FIX-195: and only while that organization isn't archived (AWAKE). Archived is asleep, so nothing is closed for it: the
+// connection and its token stay, and bringing the organization back needs no new sign-in. Every read asks `mayRead`
+// before it starts and `stillOpen` (through `watch`) as it goes.
+//
 // Closing drops the token and keeps the conversations already filed, as Disconnect always has.
 "use strict";
 
 const DOORS = require("../core/mailboxDoors");
-const { ON_TEAM, nameOf } = DOORS;
+const { ON_TEAM, AWAKE, nameOf } = DOORS;
 
 const APP = { google: "Gmail", microsoft: "Outlook" };
 
@@ -54,9 +58,17 @@ async function closeRemoved(deps, { userId, orgId }) {
   return `Removed ${name || "somebody"} from the team and disconnected their ${apps.join(" and ")}.`;
 }
 
-// Asked in the middle of a read, before anything is filed: a long read can outlast its owner's place on the team.
+// Asked in the middle of a read, before anything is filed: a long read can outlast its owner's place on the team,
+// or the organization being archived.
 const stillOpen = async ({ query }, id) =>
-  (await query(`SELECT 1 FROM mailbox_connections m WHERE m.id=? AND m.status <> 'disconnected' AND ${ON_TEAM}`, [id])).length > 0;
+  (await query(`SELECT 1 FROM mailbox_connections m WHERE m.id=? AND m.status <> 'disconnected' AND ${ON_TEAM} AND ${AWAKE}`, [id])).length > 0;
+
+// Asked at every door before a read starts. An owner who has left is closed here; an archived organization is left as it is.
+const mayRead = async (deps, id) => !(await closeLeft(deps, { connectionId: id })).length && stillOpen(deps, id);
+
+// Brought back. A notice that came while it slept was dropped, so the ones still on file can't be trusted to have told
+// Steward everything. Without them the next five-minute job starts new ones, and that is what makes it read at once.
+const forgetNotices = ({ query }, orgId) => query("DELETE FROM mailbox_push WHERE org_id=? RETURNING id", [orgId]);
 
 // The same question for work that takes a while: call it before each request to the provider, and with `true` before
 // each thing written, here or on their calendar. It asks the database at most once a second unless told `true`, and
@@ -69,7 +81,7 @@ const watch = (deps, id) => {
     if (left) throw Object.assign(new Error("the mailbox was disconnected"), { reason: "not_connected" });
   };
 };
-// Work that stopped because its owner left hasn't failed, however it noticed (a refresh refused at that moment included).
+// Work that stopped because its owner left, or because the organization was archived, hasn't failed, however it noticed (a refresh refused at that moment included).
 const leftWhile = async (deps, id, e) => (e && e.reason === "not_connected") || !(await stillOpen(deps, id).catch(() => true));
 
 // A refreshed token is kept only on a connection that is still open, so a refresh that was in flight when it
@@ -80,6 +92,6 @@ const keepToken = async ({ query }, id, sealed, expiresAt) =>
 const markRefused = ({ query }, id, sentence) =>
   query(`UPDATE mailbox_connections SET status='error', last_error=?, last_error_at=NOW() WHERE id=? AND status <> 'disconnected' RETURNING id`, [sentence, id]);
 
-const access = { closeOwn, closeLeft, closeRemoved, stillOpen, watch, leftWhile, keepToken, markRefused };
+const access = { mayRead, forgetNotices, closeOwn, closeLeft, closeRemoved, stillOpen, watch, leftWhile, keepToken, markRefused };
 DOORS.register(access);
 module.exports = access;

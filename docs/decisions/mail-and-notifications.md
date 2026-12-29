@@ -450,6 +450,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
   writes on their calendar. It throws, so nothing after it runs, and `leftWhile` keeps that from being recorded as a
   failed read. A refreshed token is saved through `keepToken`. An admin still can't see,
   pause or disconnect a colleague's mailbox.
+- **An archived organization's mailboxes sleep (FIX-195).** Nothing is read and nothing is closed: Restore carries on from the same
+  place. Every door asks `mayRead` (on the team, active, organization not archived), not `closeLeft` alone, and `stillOpen` asks it
+  again during the work. A route a person presses calls `refuseAsleep`, which says why. The notices are forgotten, never renewed.
 - **A Gmail read asks as many addresses per search as Gmail runs (SCALE-2).** `mailboxFetch.js`: one `{}` group
   per search up to `GMAIL_QUERY_MAX` encoded characters (6,000); a search Gmail refuses as too long (400, 413,
   414) is split and every later search shrinks to three quarters of it, so no address is ever dropped. Kept in
