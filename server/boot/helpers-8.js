@@ -614,7 +614,8 @@ async function renewMembership({ orgId, membershipId, levelId = null, paymentMet
                             WHERE id=? AND org_id=? AND closed_at IS NULL`, [line.id, old.renewal_thread_id, orgId]);
     };
     // FIX-163: the old term ends and the new one starts together, or neither does. Steward stopping between the two left somebody
-    // who had just paid with no current membership.
+    // who had just paid with no current membership. A payment that is already in is part of it. The staff Renew button's isn't: that
+    // payment is saved after this, and a stop between them leaves the new term with no payment (FIX-97's third PR).
     try {
       await require("../core/signals").together(async () => {
         if (continuing) await run(`UPDATE memberships SET status='renewed', status_changed_on=?, updated_at=NOW() WHERE id=? AND org_id=?`, [today, old.id, orgId]);

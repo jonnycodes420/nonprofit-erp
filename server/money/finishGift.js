@@ -39,14 +39,14 @@ async function toldOnce(run, { orgId, giftId, donorId, note, date, actorId, acto
   return id;
 }
 
-// Of these gifts, the ones recordGift never finished: gift id -> its event. An event is kept a week after it is relayed, and
-// a gift whose event is gone is left as it is.
-async function unfinished(query, orgId, giftIds) {
+// Of these gifts of one import, the ones recordGift never finished: gift id -> its event. Found by the import (its index:
+// server/db/fix80Indexes.js), never by the person: two records may have been merged since. An event is kept a week after it
+// is relayed, and a gift whose event is gone is left as it is.
+async function unfinished(query, orgId, importId, giftIds) {
   if (!giftIds.length) return new Map();
   const rows = await query(
     `SELECT e.id, e.payload->>'giftId' AS "giftId", e.payload->>'door' AS door, e.payload->>'source' AS source, e.relayed_at IS NOT NULL AS relayed FROM events_outbox e
-      WHERE e.org_id = ? AND e.type = 'gift.recorded' AND NOT e.ready AND e.payload->>'giftId' = ANY(?::text[])
-        AND e.donor_ids && (SELECT array_agg(DISTINCT g.donor_id) FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[]))`, [orgId, giftIds, orgId, giftIds]);
+      WHERE e.org_id = ? AND e.payload->>'importId' = ? AND e.type = 'gift.recorded' AND NOT e.ready AND e.payload->>'giftId' = ANY(?::text[])`, [orgId, importId, giftIds]);
   return new Map(rows.map(r => [r.giftId, r]));
 }
 
@@ -68,14 +68,21 @@ async function finish(deps, orgId, ev) {
   let paid = await PAID.paidBy(deps, orgId, g.id);
   if (!paid && !g.pledge_id) paid = await step("pledge payment", () => PAID.payInstallment(deps, { orgId, donorId: g.donor_id, giftId: g.id, cents }));
   else if (paid && !g.pledge_id) await step("pledge payment", () => PAID.putOnPledge(deps, orgId, g.id, paid.pledgeId));
-  if (paid) await step("pledge", async () => { await deps.recalcPledgePayment(paid.pledgeId, orgId); await deps.onPledgeSettled(orgId, paid.pledgeId); });
+  // In the order it happened: the gift paid the pledge, then what staff gave back of it while Steward was stopped opened it again.
+  // The other way round, a pledge that was paid once would go on with its reminders. Whether it is finished, and thanked for as
+  // finished, is asked last.
+  if (paid) await step("pledge", async () => {
+    await deps.recalcPledgePayment(paid.pledgeId, orgId);
+    if (await PAID.givenBack(deps, orgId, g.id, paid.pledgeId)) await deps.recalcPledgePayment(paid.pledgeId, orgId);
+    await deps.onPledgeSettled(orgId, paid.pledgeId);
+  });
   // A gift that renewed a membership says what it bought, in the same transaction as the new term (renewMembership).
   let renewed = g.quid_pro_quo_value != null;
   if (!renewed && !paid && !g.pledge_id && g.date) renewed = !!(await step("renewal", () => deps.applyGiftAsMembershipRenewal({ orgId, donorId: g.donor_id, giftId: g.id, amount: g.amount, ...who })));
   if (!g.audited) await step("audit row", () => require("./giftAudit").afterGift(query, { orgId, giftId: g.id, donorId: g.donor_id, amount: g.amount, date: g.date, door: ev.door, ...who, posted: false, reference: g.stripe_payment_id || g.external_id || null }));
   if (wrong.length) return wrong;
   const facts = await step("event", () => deps.giftFactsNow(orgId, g.id, g.donor_id));
-  await step("event", async () => { await OUTBOX.markReady(ev.id, { ...facts, appliedInstallment: !!paid, appliedMembership: renewed }); if (!ev.relayed) await OUTBOX.relay([ev.id]); });
+  await step("event", async () => { await OUTBOX.markReady(ev.id, { ...facts, donorId: g.donor_id, appliedInstallment: !!paid, appliedMembership: renewed }); if (!ev.relayed) await OUTBOX.relay([ev.id]); });
   return wrong;
 }
 

@@ -6,6 +6,8 @@
 //   payInstallment(x, { orgId, donorId, giftId, cents, pledgeId, namedId }) → { installmentId, pledgeId } or null
 //   paidBy(x, orgId, giftId)            the installment this gift already pays, in the same shape, or null
 //   putOnPledge(x, orgId, giftId, id)   the gift says which pledge it paid
+//   givenBack(x, orgId, giftId, id)     and so does what was given back of it, when that was before the gift said so: money given
+//                                       back pays nothing. Answers how many rows it changed.
 "use strict";
 let P = null;
 const register = f => { P = f; };
@@ -19,5 +21,7 @@ async function payInstallment(x, o) {
 const paidBy = (x, orgId, giftId) => it().paidBy(x, orgId, giftId);
 const putOnPledge = ({ run }, orgId, giftId, pledgeId) => run(
   "UPDATE gifts SET pledge_id=COALESCE(pledge_id,?), type=CASE WHEN type='cash' THEN 'pledge payment' ELSE type END WHERE id=? AND org_id=?", [pledgeId, giftId, orgId]);
+const givenBack = async ({ query }, orgId, giftId, pledgeId) => (await query(
+  "UPDATE gifts SET pledge_id=? WHERE org_id=? AND refund_of=? AND pledge_id IS NULL RETURNING id", [pledgeId, orgId, giftId])).length;
 
-module.exports = { register, payInstallment, paidBy, putOnPledge };
+module.exports = { register, payInstallment, paidBy, putOnPledge, givenBack };

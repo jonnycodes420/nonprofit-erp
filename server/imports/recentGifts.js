@@ -140,7 +140,7 @@ async function runRecentWork(orgId, runId, job) {
     // The totals of the people these land on are brought up to date FIRST,
     // so recordGift's "is this their first gift" reads the file's older gifts.
     await recalcDonorSummaryBatch(list.map(g => g.donorId), orgId).catch(e => console.error("[import-recent] recalc:", e.message));
-    const already = await written(list), owed = await STEPS.unfinished(query, orgId, [...already.values()]);
+    const already = await written(list), owed = await STEPS.unfinished(query, orgId, runId, [...already.values()]);
     await forEachByDonor(list, async g => {
       if (job.cancelled || seen.has(g._workId)) return;
       seen.set(g._workId, null);

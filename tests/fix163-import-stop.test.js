@@ -306,7 +306,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
     const did = o => q(`SELECT d.name, d.person_types AS types, d.total_giving::float AS lifetime,
         (SELECT jsonb_agg(jsonb_build_array(g.amount, g.type, g.pledge_id IS NOT NULL, g.quid_pro_quo_value, g.deductible_amount,
             (SELECT COUNT(*) FROM interactions i WHERE i.gift_id=g.id), (SELECT COUNT(*) FROM fin_audit_log a WHERE a.entity_id=g.id AND a.action='created'),
-            (SELECT COUNT(*) FROM events_outbox e WHERE e.type='gift.recorded' AND e.payload->>'giftId'=g.id AND NOT e.ready))) FROM gifts g WHERE g.donor_id=d.id) AS gifts,
+            (SELECT COUNT(*) FROM events_outbox e WHERE e.type='gift.recorded' AND e.payload->>'giftId'=g.id AND NOT e.ready)) ORDER BY g.amount DESC) FROM gifts g WHERE g.donor_id=d.id) AS gifts,
         (SELECT jsonb_agg(jsonb_build_array(p.status, p.next_reminder_at IS NULL, (SELECT jsonb_agg(i.paid_gift_id IS NOT NULL ORDER BY i.seq) FROM pledge_installments i WHERE i.pledge_id=p.id))) FROM pledges p WHERE p.donor_id=d.id) AS pledge,
         (SELECT jsonb_agg(jsonb_build_array(m.status, m.starts_on, m.expires_on, m.gift_id IS NOT NULL) ORDER BY m.starts_on) FROM memberships m WHERE m.donor_id=d.id) AS membership,
         (SELECT jsonb_agg(jsonb_build_array(t.close_kind, t.closing_interaction_id IS NOT NULL)) FROM threads t WHERE t.donor_id=d.id) AS step,
@@ -349,6 +349,31 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       w = await worker(); await finished(x.run); await settle(x); await kill(w);
       const p = Object.fromEntries((await did(x)).map(r => [r.name, [r.pledge?.[0][0], r.pledge?.[0][2].join(), r.gifts?.[0][2]]]));
       same("§12 a pledge she closed meanwhile stays closed, and a gift that was finished doesn't pay a pledge made since", [p["Paul Pledger"], p["Nell New"], p["Pia Parts"]], [["cancelled", "false", false], ["open", "false", false], ["open", "true,false", true]]);
+    }
+
+    {
+      // What staff did to the gift or the person while Steward was stopped: it ends as the same act after an import nobody stopped.
+      const meanwhile = async stop => {
+        const x = await doers(), gift = async k => (await one("SELECT id FROM gifts WHERE org_id=$1 AND donor_id LIKE $2 AND amount>0", [x.id, `${k}%`])).id;
+        const act = async () => {
+          const full = await api("POST", `/gifts/${await gift("paul")}/refund`, x.tok, { amount: 40, reason: "asked" }), part = await api("POST", `/gifts/${await gift("vera")}/refund`, x.tok, { amount: 10, reason: "asked" });
+          await q("INSERT INTO donors (id,org_id,name,email,person_types,created_by,created_by_name) VALUES ($1,$2,'Pia Parts Two',$3,'[\"donor\"]','system:test','test')", [`two_${x.id}`, x.id, x.mail("two")]);
+          const merged = await api("POST", "/donors/merge", x.tok, { primaryId: `two_${x.id}`, secondaryId: `pia_${x.id}` });
+          return [full.status, part.status, merged.status];
+        };
+        // Vera has a pledge of her gift's amount too: the one refunded in part.
+        await q("INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_by,created_by_name) VALUES ($1,$2,$3,25,$4,'open','system:test','test')", [`pl_vera_${x.id}`, x.id, `vera_${x.id}`, back(9)]);
+        await q("INSERT INTO pledge_installments (id,org_id,pledge_id,seq,due_date,amount) VALUES ($1,$2,$3,1,$4,25)", [`pi_vera_${x.id}`, x.id, `pl_vera_${x.id}`, back(9)]);
+        let did_;
+        if (stop) { await stoppedAt("INSERT", "interactions", x.send); did_ = await act(); }
+        else { await x.send(); w = await worker(); await finished(x.run); await settle(x); await kill(w); did_ = await act(); }
+        w = await worker(); await finished(x.run); await settle(x); await kill(w);
+        return { did: did_, people: (await did(x)).filter(r => r.name !== "Mo Member" && r.name !== "Nell New") };
+      };
+      const whole12 = await meanwhile(false), stopped = await meanwhile(true), money = r => r.people.map(p => [p.name, p.gifts.map(g => [g[0], g[2], g[7]]), p.pledge]);
+      ok("§12 nobody stops it: a pledge whose payment is given back, whole or in part, is open again", whole12.did.every(c => c < 300) && whole12.people.length === 3 && whole12.people.every(p => p.pledge?.[0][0] === "open"), whole12);
+      same("§12 a gift refunded, or its person merged, between the stop and the restart ends the same", [stopped.did, money(stopped)], [whole12.did, money(whole12)]);
+      ok("§12 …and nobody is thanked for finishing a pledge whose money went back", stopped.people.every(p => p.drafts === 0), stopped.people.map(p => [p.name, p.drafts]));
     }
 
     // ── §10 · a gift she deletes while Steward is stopped stays deleted ────
