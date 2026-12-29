@@ -195,4 +195,4 @@ function mount(app, ctx) {
 // The delete's own statement for the timeline line (args: org, gift), inside its transaction.
 const TIMELINE_SQL = "DELETE FROM interactions WHERE org_id = ? AND gift_id = ? AND type = 'gift'";
 
-module.exports = { snapshot, putBack, recordDelete, mount, sentence, KIND, TIMELINE_SQL };
+module.exports = { giftRefs, snapshot, putBack, recordDelete, mount, sentence, KIND, TIMELINE_SQL };
