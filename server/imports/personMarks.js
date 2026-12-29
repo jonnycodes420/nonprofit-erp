@@ -10,8 +10,8 @@
 "use strict";
 
 const { namesOf } = require("../core/importSaved");
-const FLAG_COLUMNS = [["deceased", "deceased"], ["doNotContact", "do_not_contact"], ["doNotMail", "do_not_mail"], ["doNotCall", "do_not_call"], ["doNotEmail", "do_not_email"], ["optOut", "do_not_email"]];
-const COMM_WORDS = { optOut: "Opted out of email", doNotContact: "Do not contact", doNotMail: "Do not mail", doNotCall: "Do not call",
+const FLAG_COLUMNS = [["deceased", "deceased"], ["doNotContact", "do_not_contact"], ["doNotSolicit", "do_not_solicit"], ["doNotMail", "do_not_mail"], ["doNotCall", "do_not_call"], ["doNotEmail", "do_not_email"], ["optOut", "do_not_email"]];
+const COMM_WORDS = { optOut: "Opted out of email", doNotContact: "Do not contact", doNotSolicit: "Do not ask for money", doNotMail: "Do not mail", doNotCall: "Do not call",
                      doNotEmail: "Do not email", deceased: "Marked deceased" };
 const QUESTION = "personFlag:deceased";
 
