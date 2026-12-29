@@ -24,9 +24,9 @@ async function heldCards(query, orgId, cards, asOf) {
   return require("./thankFirst").cardsWithout(cards, await holdsFor(query, orgId, (cards || []).flatMap(c => (c.items || []).flatMap(it => it.ids || [])), asOf));
 }
 
-// FIX-290: the thank-you card says who on it is marked do not ask for money, as they are marked now.
+// FIX-290: the thank-you card, and the one with the note on a first gift, say who on it is marked do not ask for money, as they are marked now.
 async function markedCards(query, orgId, cards, asOf) {
-  const ids = (cards || []).filter(c => c.kind === "thank").flatMap(c => (c.items || []).flatMap(it => [it.lead, ...(it.ids || [])]));
+  const ids = (cards || []).filter(c => c.kind === "thank" || c.kind === "impact_note").flatMap(c => (c.items || []).flatMap(it => [it.lead, ...(it.ids || [])]));
   if (!ids.length) return cards;
   const { marks } = await holdsFor(query, orgId, ids, asOf);
   return marks && marks.size ? cards.map(c => require("./thankFirst").markedCard(c, marks)) : cards;

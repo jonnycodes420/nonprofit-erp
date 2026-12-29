@@ -63,7 +63,7 @@ async function asksFor(query, orgId, donorIds, asOf, { result = null, apart = nu
     if (hold) { 
       const hm = moved.has(id) ? null : stored(id, hold), stands = hm && (hold === "wait" || hold === "asked" || hold === "coming" || isMarked(hold)) && TF.allowed(hm.kind, hold) ? hm : hold === "check" || hold === "thank" ? null : today(id, hold);   // a pledge still collects, the impact note still stands
       const a = askOfMove(stands);
-      out.set(id, { move: stands, ask: a ? (isMarked(hold) && !a.noAsk ? { ...a, collect: true } : a) : noAskYet(hold, markOf(held, id)), hold, mark: markOf(held, id) });   // FIX-159: `collect`: a pledge already made, never called an ask
+      out.set(id, { move: TF.markedMove(stands, markOf(held, id)), ask: a ? (isMarked(hold) && !a.noAsk ? { ...a, collect: true } : a) : noAskYet(hold, markOf(held, id)), hold, mark: markOf(held, id) });   // FIX-159: `collect`: a pledge already made, never called an ask
       continue;
     }
     if (moved.has(id)) continue;

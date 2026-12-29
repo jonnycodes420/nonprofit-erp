@@ -46,6 +46,7 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
     const late = (await require("./requestMoves").requestMoves(query, orgId, [d.id], asOf, opts).catch(e => { console.error("[next move] today's moves:", e.message); return new Map(); })).get(d.id);
     if (own(late) && require("./thankFirst").allowed(late.kind, hold)) move = late;
   }
+  move = require("./thankFirst").markedMove(move, mark);
   // THANKS-1 item 4: with no move, the step the rules still give (thank the newest gift), or why none.
   const unit = alone ? null : r.unitOf(d.id);
   // MONEY-3 item 6 (W151): for someone marked deceased the line says why nothing is suggested, never "thank them".

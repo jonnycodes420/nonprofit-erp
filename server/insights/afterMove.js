@@ -18,7 +18,7 @@ const { AWAITING } = require("../../shared/numbers/thanks");
 const { OWED } = require("../../shared/numbers/mayAsk");   // HONEST-15: the gifts that hold an ask, so this line and an ask never stand together
 const { ORG_TODAY } = require("../../shared/numbers/scheduled");
 const TW = require("../../shared/numbers/thankWindow");   // FIX-64 item 5
-const { orMarked } = require("../../shared/numbers/holdWords");
+const { orMarked, markOfGiver } = require("../../shared/numbers/holdWords");
 // POLISH-15 item 6: the gift has an open thank-you task (thankYouOnce.js stamps it with thanks_gift_id).
 const OPEN_THANK_TASK = g => `EXISTS (SELECT 1 FROM tasks tt WHERE tt.org_id = ${g}.org_id AND tt.thanks_gift_id = ${g}.id AND tt.done = 0 AND tt.voided_at IS NULL)`;
 
@@ -33,7 +33,7 @@ async function afterMove(query, orgId, ids, selfId = null, mark = null) {
   if (!ids || !ids.length) return null;
   const since = await require("../../shared/numbers/stewardStart").stewardStartFor(query, orgId);
   const rows = await query(
-    `SELECT g.id, g.donor_id, gd.name AS giver, LEFT(g.date,10) AS date, ROUND(${NET_AMOUNT("g")}*100)::bigint AS cents, ${AWAITING("g")} AS awaiting, (gd.deceased IS NOT TRUE AND ${OWED("g", "gd")}) AS owed, ${ORG_TODAY("g")} AS today, (g.is_sample IS TRUE OR gd.is_sample IS TRUE) AS sample,
+    `SELECT g.id, g.donor_id, gd.name AS giver, gd.do_not_solicit AS marked, LEFT(g.date,10) AS date, ROUND(${NET_AMOUNT("g")}*100)::bigint AS cents, ${AWAITING("g")} AS awaiting, (gd.deceased IS NOT TRUE AND ${OWED("g", "gd")}) AS owed, ${ORG_TODAY("g")} AS today, (g.is_sample IS TRUE OR gd.is_sample IS TRUE) AS sample,
             ${OPEN_THANK_TASK("g")} AS open_task
        FROM gifts g JOIN donors gd ON gd.id = g.donor_id AND gd.org_id = g.org_id AND gd.deleted_at IS NULL AND gd.erased_at IS NULL   -- SAFE-7: nor an erased one's; ONE-MOVE-1: a trashed person's gifts drive no step
       WHERE g.org_id = ? AND g.donor_id = ANY(?::text[]) AND ${COUNTED("g")} AND g.date IS NOT NULL
@@ -64,7 +64,7 @@ async function afterMove(query, orgId, ids, selfId = null, mark = null) {
   return words({ giftId: pick.id, giverId: pick.donor_id, giver: pick.giver || null, date: pick.date, cents: Number(pick.cents),
     nth: pick === last ? rows.length : 0, awaiting: pick.owed === true,
     unlogged: pick.owed !== true && pick.awaiting === true ? (String(pick.date) > pick.today ? "ahead" : pick.sample === true ? "sample" : "before") : null,
-    waitingGifts: waiting.map(r => ({ giftId: r.id, cents: Number(r.cents), date: r.date })), olderWaiting: allWaiting.length - waiting.length, since, counted: !!inside }, mark);
+    waitingGifts: waiting.map(r => ({ giftId: r.id, cents: Number(r.cents), date: r.date })), olderWaiting: allWaiting.length - waiting.length, since, counted: !!inside }, markOfGiver(mark, pick.donor_id === selfId, pick.marked === true));
 }
 
 // The words, server-side so Home's first look carries no extra JavaScript (perf-app's budget).

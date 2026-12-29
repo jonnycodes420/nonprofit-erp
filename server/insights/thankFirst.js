@@ -19,6 +19,16 @@ const { orMarked, NO_ASK } = require("../../shared/numbers/holdWords");
 const THANK_WHY = "A gift of theirs isn't thanked yet. A thank-you comes before any new ask, so Steward suggests no ask until it is sent.";
 const thankWhy = mark => orMarked(mark, THANK_WHY, "A gift of theirs isn't thanked.");   // FIX-290
 const { NOTE_WHY } = MA;
+// The two moves that ask for nothing put an ask off too. For somebody marked, none comes after either (FIX-290).
+const CAME_WHY = "A guest who came and didn't give already said yes to your cause once by showing up. Thank them for coming first; the ask can wait.";
+const WHYS = {
+  came_no_gift: [CAME_WHY, "A guest who came and didn't give already said yes to your cause once by showing up. Thank them for coming."],
+  impact_note: [NOTE_WHY, `Their first gift is under ${MA.SECOND_ASK_DAYS} days old. One short note on what it did keeps them close.`],
+};
+// The mark as a move says it: a move about several people says it of the household, never of whoever isn't marked.
+const markOver = (ids, mark) => (mark && new Set(ids).size > 1 ? "marked_home" : mark);
+// A person's own move ({ kind, why, item }, nextMoveOf.js and personAsk.js), with the mark in its reason.
+const markedMove = (m, mark) => (m && mark && WHYS[m.kind] ? { ...m, why: orMarked(markOver((m.item && m.item.ids) || [], mark), ...WHYS[m.kind]) } : m);
 // Kinds that ask for nothing, so a held person may still have them.
 const NO_ASK_KINDS = new Set(["thank", "impact_note", "came_no_gift", "review", "family"]);
 // A pledge already made is collected as promised: it waits for a thank-you, not for the second-gift ninety days.
@@ -67,7 +77,8 @@ function applyHolds(deck, owed, { asOf, gone = () => false } = {}) {
       const says = a => a.kind === "drift" || allowed(a.kind, h && h.hold);
       if (keep) {
         let k = (m.also || []).every(says) ? m : { ...m, also: m.also.filter(says) };
-        if (m.kind === "thank" && h.mark) k = markedThank(k, h.mark);
+        if (m.kind === "thank") k = markedThank(k, h.gifts[0].mark);
+        else if (WHYS[m.kind]) k = markedNote(k, markOver(about(m), about(m).map(id => (owed.get(id) || {}).mark).find(Boolean)));
         if (k !== m) changed = true;
         out.push(k); continue;
       }
@@ -100,14 +111,21 @@ function applyHolds(deck, owed, { asOf, gone = () => false } = {}) {
 // on or taken off a minute ago shows at once. `noAsk` is for This week's five, which shows no
 // Why (weekFive.js). A line about how to reach them (channel.js) stays.
 function markedThank(m, mark) {
+  if (!mark) return m;
   const A = require("./actionWhy").actionWhy, a = m.action;
   return { ...m, what: String(m.what || "").replace(/ thanked yet\b/, " thanked"), noAsk: NO_ASK[mark], why: thankWhy(mark), ...(a && (!a.why || a.why === A("thank", a.key, {})) ? { action: { ...a, why: A("thank", a.key, {}, mark) } } : {}) };
+}
+function markedNote(m, mark) {
+  if (!mark) return m;
+  const a = m.action;
+  return { ...m, noAsk: NO_ASK[mark], why: orMarked(mark, ...WHYS[m.kind]), ...(a && a.why ? { action: { ...a, why: a.why.replace(/: a thank-you comes before any ask\.$/, ".") } } : {}) };
 }
 // The Insights page's thank-you card is about several people: it says how many of them are marked. `marks`: id -> mark, now.
 function markedCard(c, marks) {
   const of = (c.items || []).map(it => [it.lead, ...(it.ids || [])].map(id => marks.get(id)).find(Boolean)).filter(Boolean), n = of.length;
-  if (c.kind !== "thank" || !n) return c;
+  if (!["thank", "impact_note"].includes(c.kind) || !n) return c;
   const all = n === c.items.length, who = n === 1 ? "One of them is marked do not ask for money, or lives with someone who is" : `${n.toLocaleString("en-US")} of them are marked do not ask for money, or live with someone who is`;
+  if (c.kind === "impact_note") return { ...c, words: { ...c.words, why: all && n === 1 ? orMarked(of[0], ...WHYS.impact_note) : `${c.words.why} ${who}: no ask comes after it for ${n === 1 ? "that person" : "those"}.` } };
   if (!all) return { ...c, words: { ...c.words, why: `${c.words.why} ${who}: no ask comes after it for ${n === 1 ? "that person" : "those"}.` } };
   const many = n > 1;
   return { ...c, words: { ...c.words, what: `${many ? `${n.toLocaleString("en-US")} givers have` : "1 giver has"} a gift that isn't thanked. ${many ? "Thank each of them." : "Thank them."}`,
@@ -117,12 +135,13 @@ function markedCard(c, marks) {
 function thankMove(m, h, asOf) {
   const first = String(h.gifts[0].greet || "").trim() || "Hello";
   const w = thankWords({ gifts: h.gifts, since: h.since, greet: first, whose: (m.ids || []).length > 1 ? h.gifts[0].giver : null });
+  const mark = h.gifts[0].mark || null;   // FIX-290: of whoever gave, the person the words name
   const until = plusDays(asOf, 2), when = `between ${dayLong(asOf)} and ${dayLong(until)}`;
   return { id: `thank:${m.lead}:${h.gifts[0].id}`, kind: "thank", itemKey: `${m.lead}:${h.gifts[0].id}`, tab: "keep", label: "Keep · Thank first",
-    name: m.name, lead: h.gifts[0].donorId || m.lead, ids: m.ids, cents: w.cents, what: w.what, why: thankWhy(h.mark), say: w.say, who: m.who || null, channel: "Note",
+    name: m.name, lead: h.gifts[0].donorId || m.lead, ids: m.ids, cents: w.cents, what: w.what, why: thankWhy(mark), ...(mark ? { noAsk: NO_ASK[mark] } : {}), say: w.say, who: m.who || null, channel: "Note",
     when, whenFrom: asOf, ask: null,
     also: m.kind === "drift" ? [{ kind: "drift", label: /Early/.test(m.label || "") ? "An early sign" : "Drifting", line: m.what }] : (m.also || []).filter(a => a.kind === "drift"),
-    action: { key: "draft", label: "Draft the thank-you", taskKind: "write", why: require("./actionWhy").actionWhy("thank", "draft", {}, h.mark) },
+    action: { key: "draft", label: "Draft the thank-you", taskKind: "write", why: require("./actionWhy").actionWhy("thank", "draft", {}, mark) },
     group: { kind: "thank", title: THANK_TITLE, count: 1, cents: w.cents }, facts: [...w.facts, ["when", when], ...(m.facts || []).filter(([k]) => k === "usual gift" || k === "pattern" || k === "last gift date")] };
 }
 
@@ -134,4 +153,4 @@ function cardsWithout(cards, held) {
   }).filter(c => c.items.length);
 }
 
-module.exports = { markedCard, cardsWithout, thankWhy, THANK_TITLE, NOTE_TITLE, THANK_WHY, NOTE_WHY, NO_ASK_KINDS, allowed, thankWords, thankMove, applyHolds };
+module.exports = { markedCard, markedMove, CAME_WHY, cardsWithout, thankWhy, THANK_TITLE, NOTE_TITLE, THANK_WHY, NOTE_WHY, NO_ASK_KINDS, allowed, thankWords, thankMove, applyHolds };

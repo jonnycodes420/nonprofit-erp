@@ -32,7 +32,7 @@ async function nextAction(query, orgId, d, today, status, glanceLast, { viewer =
   // HONEST-15: a gift that waits for a thank-you comes before any ask, with or without a draft made for it; and a first
   // gift under 90 days old gets a note on what it did (shared/numbers/mayAsk.js). FIX-81 item 2: and before any open step
   // that isn't the thank-you (nextMove.js stepLeads), which used to be shown as the next move whatever was owed.
-  const hold = (pm && pm.hold) || null, mark = (pm && pm.mark) || null, W = require("../../shared/numbers/holdWords");   // FIX-290: the mark beside the reason
+  const hold = (pm && pm.hold) || null; let mark = (pm && pm.mark) || null, housemate = false; const W = require("../../shared/numbers/holdWords");   // FIX-290: the mark beside the reason
   const open = steps.get(d.id) || null, thread = open && NM.stepLeads(hold, open.label) ? open : null;
   // FIX-24 2c: with no proposal open, the step cannot be "send the proposal", whether it leads or comes after the thank-you.
   let agreed = null, dueWords = null;
@@ -52,7 +52,7 @@ async function nextAction(query, orgId, d, today, status, glanceLast, { viewer =
   const owed = !thread && hold === "thank" ? (await require("../../shared/numbers/mayAsk").owedFor(query, orgId, [d.id], today, apart)).get(d.id) : null;
   if (!thread && owed) {
     const g = owed.gifts[0], theirs = g.donorId !== d.id;
-    kind = "thank";
+    kind = "thank"; housemate = theirs; mark = g.mark;   // the mark of whoever the step names
     step = `thank ${theirs ? g.giver : "them"} for their ${DS.dollars(g.cents)} gift`;
     const which = `${owed.gifts.length === 1 ? "That gift isn't" : `${owed.gifts.length} of their gifts, this one the newest, aren't`} thanked`;
     why = W.orMarked(mark, `${which} yet. A thank-you comes before any new ask.`, `${which}.`);
@@ -93,7 +93,7 @@ async function nextAction(query, orgId, d, today, status, glanceLast, { viewer =
     { monthly, apart, ...(viewerMaySee ? { screening: (await P.latestScreening(orgId, [d.id])).get(d.id) || null } : {}) }) : null;
   if (open && !thread) why = `${why} After that: ${String(agreed.changed ? agreed.label : open.label).trim().replace(/[.!?]+$/, "")}${dueWords ? `, ${open.overdue ? "was due" : "due"} ${dueWords}` : ""}.`;
   const said = String(step).trim().replace(/[.!?]+$/, "");
-  const text = (idea ? `Nothing is due now. When you are next in touch, ${said}.` : `Next: ${said}.`) + (ask && ask.noAsk ? (idea && hold === "quiet" ? "" : ` ${ask.sentence}`) : ask && ask.collect ? ` ${String(ask.sentence).replace(/[.!?]+$/, "")}.` : ask ? ` Suggested ${ask.monthly ? "ask" : "one-time ask"}: ${DS.dollars(ask.askCents)}${ask.monthly ? " a month" : ""}.` : "");
+  const text = (idea ? `Nothing is due now. When you are next in touch, ${said}.` : `Next: ${said}.`) + (ask && ask.noAsk ? (idea && hold === "quiet" ? "" : ` ${housemate && mark ? W.NO_ASK[mark] : ask.sentence}`) : ask && ask.collect ? ` ${String(ask.sentence).replace(/[.!?]+$/, "")}.` : ask ? ` Suggested ${ask.monthly ? "ask" : "one-time ask"}: ${DS.dollars(ask.askCents)}${ask.monthly ? " a month" : ""}.` : "");
   return { step, text, why, kind, idea, typed: !!thread, ask: ask ? { cents: ask.askCents, monthly: !!ask.monthly, sentence: ask.sentence, screening: !!ask.screening, noAsk: !!ask.noAsk, collect: !!ask.collect, fromMove: ask.from === "move", kind: ask.kind || null, gift: ask.gift || null } : null };
 }
 

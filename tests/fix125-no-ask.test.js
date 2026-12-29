@@ -653,6 +653,7 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   ok("§13 an open pledge is still collected, and nothing else that asks stands", TF13.allowed("pledges", "marked") && ["second_gift", "drift", "major", "planned"].every(k => !TF13.allowed(k, "marked")));
 
   await require("./lib/fix290Checks").neverYet({ ok, api, q, org: ORG, tok, id: D, day: ago });   // FIX-290 item 1
+  await require("./lib/fix290Checks").whoeverItNames({ ok, api, q, run, day: ago });
 
   await q(`DELETE FROM org_mail_types WHERE org_id=$1`, [ORG]);
   sink.close();

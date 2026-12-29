@@ -52,4 +52,8 @@ function briefWords(hold, mark, first) {
 // The mark beside a held person, off the map mayAsk.js heldFor gives (null for somebody not marked, or not held).
 const markOf = (holds, id) => (holds && holds.marks && holds.marks.get(id)) || null;
 
-module.exports = { NO_ASK, SECOND_ASK_DAYS, HOLD_WORDS, holdWords, orMarked, lineOf, briefWords, markOf };
+// The mark for a sentence that names whoever gave, when it is read on somebody else's page: a thank-you to a housemate who
+// isn't marked says it of the household, never of them. `mark` is that somebody's; `self`: they gave it themselves.
+const markOfGiver = (mark, self, giverMarked) => (!mark || self ? mark : giverMarked ? "marked" : "marked_home");
+
+module.exports = { NO_ASK, SECOND_ASK_DAYS, HOLD_WORDS, holdWords, orMarked, lineOf, briefWords, markOf, markOfGiver };

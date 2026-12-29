@@ -11,7 +11,7 @@ const AS_TODAY = { thank: "No ask yet: they have a gift that isn't thanked. A th
   coming: "No ask yet: a gift of theirs is on its way. Let it arrive, and thank them for it, before asking for more.",
   check: "No ask yet: one of their gifts is far larger than usual, and nobody has confirmed the amount. Confirm it on the Giving tab first." };
 // A sentence that puts the ask off instead of ruling it out.
-const LATER = [/\basks?\b[^.!?]*\byet\b/i, /\byet\b[^.!?]*\bask/i, /before any (?:new )?ask/i, /asks?\b[^.!?]* until\b/i, /until the thank-you/i, /asking for more/i, /\bhold any ask\b/i, /no ask until/i, /ask waits/i];
+const LATER = [/\basks?\b[^.!?]*\byet\b/i, /\byet\b[^.!?]*\bask/i, /before any (?:new )?ask/i, /asks?\b[^.!?]* until\b/i, /until the thank-you/i, /asking for more/i, /\bhold any ask\b/i, /no ask until/i, /ask waits/i, /\bask can wait\b/i, /\bask\b[^.!?]*\bcomes after\b/i];
 const strings = (v, out = []) => { if (typeof v === "string") out.push(v); else if (v && typeof v === "object") for (const x of Object.values(v)) strings(x, out); return out; };
 const puts = v => [...new Set(strings(v).flatMap(s => s.split(/(?<=[.!?])\s+/)).filter(s => LATER.some(r => r.test(s))))];
 
@@ -103,4 +103,56 @@ async function saidWhenPicked({ ok, api, q, org, tok, D, run, mails }) {
   const gone = await api("GET", `/recurring/proposals/check?donorId=nobody&kind=create`, tok);
   ok("§9 it is a read: nothing sent, saved or logged, and nobody else's person is answered for", (await count()) === before && gone.status === 404, [before, await count(), gone.status]);
 }
-module.exports = { neverYet, saidWhenPicked };
+
+// §14, the rest · guests who gave nothing, an answer stored before the mark, a household where only one is marked, and a
+// person's proposals as each kind of staff reads them. An organization of its own, so what is stored here is stored here.
+async function whoeverItNames({ ok, api, q, run, day }) {
+  const { login } = require("../helpers"), bcrypt = require("bcryptjs"), TF = require("../../server/insights/thankFirst"), sys = "'system:test','Test'";
+  const org = `org_f290_${run}`, id = k => `${k}_f290_${run}`, P = k => id(k);
+  await q(`INSERT INTO orgs (id,name,created_at) VALUES ($1,'Made-up Org',NOW() - INTERVAL '900 days')`, [org]);
+  for (const [k, role, sees] of [["adm", "admin", "everyone"], ["own", "staff", "assigned"]]) await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,sees) VALUES ($1,$2,$3,$4,$1,$5,$6)`, [id(k), org, `${id(k)}@fix290.invalid`, bcrypt.hashSync("loadtest1234", 4), role, sees]);
+  const tokOf = async k => { const l = await login(`${id(k)}@fix290.invalid`); return l.token || l; }, tok = await tokOf("adm"), staff = await tokOf("own");
+  const add = (k, name, { marked = false, home = null, to = null, gifts = 0 } = {}) => q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,do_not_solicit,household_id,assigned_to,total_giving,gift_count,created_at,created_by,created_by_name) VALUES ($1,$2,$3,$4,'active','["donor"]',$5,$6,$7,$8,$9,NOW() - INTERVAL '800 days',${sys})`, [P(k), org, name, `${P(k)}@fix290.invalid`, marked, home, to && id(to), gifts * 40, gifts]);
+  const home = async k => { await q(`INSERT INTO households (id,org_id,name) VALUES ($1,$2,'A household')`, [id(k), org]); return id(k); };
+  const gift = (k, amount, ago, thanked, asked = false) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,amount_asked_at,thanked_at,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'one-time','check',${asked ? "NOW()" : "NULL"},${thanked ? "NOW()" : "NULL"},${sys})`, [`${P(k)}_${ago + 100}`, org, P(k), amount, day(ago)]);
+  // guests
+  await add("gm", "Mara Guest", { marked: true }); await add("gf", "Fay Guest"); const gh = await home("hh_g"); await add("gh", "Hugh Guest", { home: gh }); await add("ghm", "Holly Home", { marked: true, home: gh });
+  await q(`INSERT INTO events (id,org_id,name,event_type,date) VALUES ($1,$2,'Spring Supper','gala',$3)`, [id("ev"), org, day(5)]);
+  for (const k of ["gm", "gf", "gh"]) await q(`INSERT INTO event_attendees (id,event_id,org_id,donor_id,name,status) VALUES ($1,$2,$3,$4,'Guest','attended')`, [id(`ea_${k}`), id("ev"), org, P(k)]);
+  // a first gift, thanked: the note on what it did
+  await add("note", "Nell Note", { gifts: 1 }); await gift("note", 40, 20, true); await add("note2", "Ned Note", { gifts: 1 }); await gift("note2", 40, 20, true);
+  // one marked, and their housemate gave
+  const hm = await home("hh_m"); await add("mm", "Mark Marked", { marked: true, home: hm, gifts: 1 }); await gift("mm", 500, 300, true); await add("mg", "Gina Giver", { home: hm, gifts: 1 }); await gift("mg", 60, 0, false);
+  // the staff member's own person, at home with somebody else's
+  for (const h of ["thank", "coming", "check", "done"]) { const hh = await home(`hh_${h}`);
+    await add(`a_${h}`, `Ann ${h}`, { home: hh, to: "own", gifts: 1 }); await add(`b_${h}`, `Bo ${h}`, { marked: true, home: hh, to: "adm" });
+    await gift(`a_${h}`, h === "check" ? 90000 : 40, h === "coming" ? -9 : h === "done" ? 200 : 0, h === "done", h === "check");
+    await q(`INSERT INTO opportunities (id,org_id,donor_id,name,target_amount,proposal_stage,created_by,created_by_name) VALUES ($1,$2,$3,'Roof',5000,'cultivating',${sys})`, [id(`o_${h}`), org, P(`a_${h}`)]); }
+
+  const get = async (p, t = tok) => (await api("GET", p, t)).body || {}, settled = async p => { let b; for (let i = 0; i < 80; i++) { b = await get(p); if (!b.preparing && !b.stale) return b; await new Promise(r => setTimeout(r, 400)); } return b; };
+  const deck = async () => ((((await settled("/insights?view=deck&moves=all")).deck || {}).tabs) || []).flatMap(t => t.moves), of = (ms, k) => ms.find(m => (m.ids || []).includes(P(k))) || {};
+  const profile = k => settled(`/insights/donor/${P(k)}`), line = async k => (await get(`/donors/${P(k)}/status`)).next || {};
+  const moves = await deck();
+  for (const [k, mark] of [["gm", MARK], ["gh", HOME]]) {
+    const s = { home: of(moves, k), profile: (await profile(k)).move || {}, line: await line(k) };
+    ok(`§14 a guest who gave nothing, ${k === "gm" ? "marked" : "somebody at home marked"}: Home, the profile and the line thank them and never put an ask off`, s.home.kind === "came_no_gift" && s.profile.kind === "came_no_gift" && puts(s).length === 0 && [s.home.why, s.profile.why, s.line.why].every(w => String(w).endsWith(mark)), { puts: puts(s), why: [s.home.why, s.home.action, s.profile.why, s.line] });
+  }
+  const free = of(moves, "gf"); ok("§14 …and one not marked reads as they did", /the ask can wait\.$/.test(free.why) && /a thank-you comes before any ask\.$/.test((free.action || {}).why) && !/marked/.test(JSON.stringify(free)), free);
+
+  const was = of(moves, "note"); await profile("note");
+  await q(`UPDATE donors SET do_not_solicit=true WHERE id=$1`, [P("note")]);
+  const stored = async () => ((((await get("/insights?view=deck&moves=all")).deck || {}).tabs) || []).flatMap(t => t.moves), now = await stored(), page = (await get("/insights")).cards || [], n = { home: of(now, "note"), profile: (await get(`/insights/donor/${P("note")}`)).move || {}, line: await line("note"), card: ((page.find(c => c.kind === "impact_note") || {}).words || {}).why };
+  ok("§14 a note stored before the mark promises no second ask", was.kind === "impact_note" && puts(was).length > 0 && n.home.kind === "impact_note" && puts([n.home, n.profile, n.line]).length === 0 && String(n.home.why).endsWith(MARK) && String(n.profile.why).endsWith(MARK) && !/marked/.test(JSON.stringify(of(now, "note2"))), n);
+  ok("§14 …and the Insights page's card says how many on it are marked (Nell, and Ann whose first gift is on its way)", / 2 of them are marked do not ask for money, or live with someone who is: no ask comes after it for those\.$/.test(n.card || ""), n.card);
+
+  const own = { p: (await profile("mm")).after || {}, l: await line("mm") }, hers = { p: (await profile("mg")).after || {}, l: await line("mg") };
+  ok("§14 one is marked and their housemate gave: the thank-you names the housemate and never says they are marked", own.p.giver === "Gina Giver" && [own.p.why, own.l.text, own.l.why, hers.p.why, hers.l.text].every(w => /someone in their household is marked do not ask for money/.test(w || "") && !/they are marked/i.test(w)), { own, hers });
+  const owed = await require("../../shared/numbers/mayAsk").owedFor(require("../../db").query, org, [P("mm"), P("mg")], day(0));
+  const swapped = TF.applyHolds({ open: "grow", tabs: [{ key: "keep", moves: [], count: 0, cents: 0 }, { key: "grow", count: 1, cents: 100, moves: [{ kind: "upgraded", lead: P("mm"), ids: [P("mm"), P("mg")], name: "Mark & Gina", cents: 100, label: "x" }] }, { key: "planned", moves: [], count: 0 }] }, owed, { asOf: day(0) }).tabs.flatMap(t => t.moves)[0] || {};
+  ok("§14 an ask that gives way to a thank-you says the mark, about whoever the thank-you names, and This week's five can say it", /^Gina Giver's/.test(swapped.what) && String(swapped.why).endsWith(HOME) && swapped.noAsk === HOME && puts(swapped).length === 0, swapped);
+
+  const says = {}; for (const h of ["thank", "coming", "check", "done"]) says[h] = { staff: (((await get(`/donors/${P(`a_${h}`)}/proposals`, staff)).proposals || [])[0] || {}), admin: (((await get(`/donors/${P(`a_${h}`)}/proposals`)).proposals || [])[0] || {}) };
+  const told = v => /marked|household/i.test(JSON.stringify(v.move || null));
+  ok("§14 a person's proposals are read as whoever is asking reads the person", Object.values(says).every(v => v.staff.id && v.staff.move && v.staff.move.askHeld === true && !told(v.staff) && v.admin.move && v.admin.move.mark === "marked_home" && String(v.admin.move.line).includes(HOME)), Object.fromEntries(Object.entries(says).map(([k, v]) => [k, [v.staff.move, v.admin.move]])));
+}
+module.exports = { neverYet, saidWhenPicked, whoeverItNames };
