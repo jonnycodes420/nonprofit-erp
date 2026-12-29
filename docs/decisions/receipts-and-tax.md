@@ -22,15 +22,18 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
 - **A receipt is not a thank-you.** `gifts.acknowledgement_sent` is the IRS fact (a written
   acknowledgment exists), set by the receipt writer when the PDF is made. "Thanked" is
   `shared/numbers/thanks.js` (THANKED / AWAITING: `thanked_at`, written only by the thank-you paths, or
-  a legacy mark with no receipt ever made for the gift); a screen reads `g.thanked` and shows the
+  a legacy mark with no receipt and no tax letter behind it); a screen reads `g.thanked` and shows the
   receipt as its own fact ("Receipt #… issued"). `scripts/ci/ack-read-scan.js` fails CI on a new read of
   the mark outside the receipt code; a line that truly needs the IRS mark says `ACK-READ-OK`. (THANKS-1)
+- **Nor is a printed tax letter (FIX-156).** "Mark these as sent", the thank-you box off, sets `tax_letter_at` and who marked it, and leaves
+  who thanked and how empty. Never write a letter into `acknowledged_via` unless it thanked them. Letters marked before the columns are told from old thank-yous
+  by two days in `thanks.js`; where it can't be told the gift stays Thanked, on a day nobody knows. Before a receipt or a letter marks a gift, write its old thank-you down (`KEEP_OLD_THANKS_SET`), same transaction.
 - **A draft is ready only for a gift dated since the org's first day with Steward (FIX-63).** `thankBacklog.js` `READY`, asked
   by every list, newest gift first. An older one waits in "From before you used Steward" (`BEFORE`,
   `server/outreach/beforeSteward.js`): one Clear, one Undo, nothing sent and nothing marked thanked. An older draft still holds
   an ask until it is sent or cleared (`mayAsk.js`). On an org's old drafts: `scripts/ops/fix63-old-thank-yous.js` (dry run; `--apply`).
 - **Taking a thank-you back never takes the receipt's mark with it.** Undo and the un-ticked Thanked
-  box use `UNTHANK_SET`, which puts the mark back to what the receipts say. (THANKS-1)
+  box use `UNTHANK_SET`, which puts the mark back to what the receipts and tax letters say. An Undo that restores saved marks calls `keepWritten` after. (THANKS-1, FIX-156)
 - **A gift receipt names the donee, never the vendor.** `renderReceiptPdf` prints the org's legal name,
   EIN and address; `tests/legal-entity.test.js` asserts it contains no part of Steward Software LLC. (FIX legal entity)
 - **Write Steward's own legal name only in `shared/legalEntity.js`.** No other importable file may carry
@@ -109,7 +112,7 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   it printed in its own colours until then).
 - **Letters for an event or a campaign leave out do not contact by name (LETTERS-1);** the acknowledgment queue keeps
   BUILD-98's rule. The people are `IN_SPAN` and `GIFT` gifts; the deductible is `ackLetter.deductibleCents`, the
-  receipt's rule. Downloading marks nothing; Mark these as sent sets `thanked_at` only when she says it was the thank-you.
+  receipt's rule. Downloading marks nothing; Mark these as sent sets `thanked_at` only when she says it was the thank-you, else `tax_letter_at` (FIX-156).
 
 - **Making statements sends nothing (YEAREND-1).** `POST /receipts/year-end-run` queues a run (`statement_runs`,
   `statement_run_items`) that makes papers and emails nobody. Email goes through the send-plan gate (`kind: "year_end"`),

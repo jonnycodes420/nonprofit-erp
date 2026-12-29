@@ -35,8 +35,8 @@ const SEGMENT_KIND = {
 
 const DECLARATIONS = [
   // ── FREE: their own account, the session, the app's chrome ──────────────
-  D(ANY, /^\/me(\/|$)/, "free", { params: { id: null } }),
-  D(ANY, /^\/auth\/(logout|switch-org|invite\/accept)$/, "free"),
+  // FIX-172: by whole path and method, the same list a coordinator's and a viewer's rules read.
+  ...require("../../shared/ownAccount.cjs").OWN_ACCOUNT.map(l => { const [m, p] = l.split(" "); return D(m, p, "free", { params: { id: null } }); }),
   D("GET", /^\/org(\/(welcome|vocabulary|ai-status|team|sample-data-status|membership-settings|hero))?$/, "free"),   // ACCESS-2B: not setup-status, the admin's checklist
   D("POST", "/org/welcome/seen", "free"),
   D("GET", "/billing/status", "free"),
@@ -47,10 +47,9 @@ const DECLARATIONS = [
   // Home's and the shell's reads in one request: each part is its own route,
   // run as them, so each part meets this gate itself (routes/homeBundle.js).
   D("GET", "/home/bundle", "free"),
-  // ACCESS-2B: the page-timing beacon (a page name and milliseconds), and the
-  // AI stream, whose prompt the browser writes from what it already shows them;
-  // neither reads a person on the server.
-  D("POST", /^\/(perf\/page-ready|ai\/stream)$/, "free"),
+  // ACCESS-2B: the AI stream, whose prompt the browser writes from what it
+  // already shows them; it reads no person on the server.
+  D("POST", "/ai/stream", "free"),
   D(ANY, /^\/donors\/list-(setup|layout|views|pins)(\/:id)?$/, "free", { params: { id: null } }),
   D(ANY, /^\/touch-types(\/:id)?$/, "free", { params: { id: null } }),   // TOUCH-1: the kinds of touch (no person; adding one is an admin's)
   D("PATCH", "/donors/:id/care-plan/touches/:taskId", "param", { params: { kind: null, taskId: "task" } }),   // TOUCH-1: a planned touch is a task on their person

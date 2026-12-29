@@ -197,11 +197,12 @@ async function docxText(buf) {
   const after = await one(`SELECT COUNT(*) FILTER (WHERE acknowledgement_sent_at IS NOT NULL)::int AS a FROM gifts WHERE org_id=$1 AND event_id=$2`, [ORG, EV]);
   ok("§2 downloading marks nothing", after.a === 0, after);
   const mk = await api("POST", "/letters/giving/mark", tok, { ...choice, thankYou: false });
-  const marks = await q(`SELECT id, acknowledgement_sent_at IS NOT NULL AS a, thanked_at IS NOT NULL AS t, acknowledged_via AS via FROM gifts WHERE org_id=$1 AND event_id=$2`, [ORG, EV]);
+  const marks = await q(`SELECT id, acknowledgement_sent_at IS NOT NULL AS a, thanked_at IS NOT NULL AS t, acknowledged_via AS via, tax_letter_at IS NOT NULL AS letter, tax_letter_by AS letter_by, tax_letter_by_name AS letter_name,
+    acknowledged_by AS by, acknowledged_by_name AS by_name, ${require("../shared/numbers/thanks").AWAITING("g")} AS waits FROM gifts g WHERE org_id=$1 AND event_id=$2`, [ORG, EV]);
   const m = Object.fromEntries(marks.map(r => [r.id, r]));
   ok("§2 Mark these as sent records the acknowledgment on each printed gift, and not a thank-you",
-    mk.status === 200 && mk.body.marked === 3 && [G.ada, G.gwen1, G.gwen2].every(id => m[id].a && !m[id].t && m[id].via === "letter")
-      && [G.bram, G.fitz, G.cleo, G.esme].every(id => !m[id].a), { mk: mk.body, marks });
+    mk.status === 200 && mk.body.marked === 3 && [G.ada, G.gwen1, G.gwen2].every(id => m[id].a && !m[id].t && m[id].letter && m[id].letter_by && m[id].letter_name && !m[id].via && !m[id].by && !m[id].by_name && m[id].waits === true)   // FIX-156: the letter, who marked it, nobody thanked, still waiting
+      && [G.bram, G.fitz, G.cleo, G.esme].every(id => !m[id].a && !m[id].letter), { mk: mk.body, marks });
   // FIX-70 item 3: a printed letter she says is the thank-you closes the gift's thank-you task; as a tax letter it did not
   await q(`INSERT INTO tasks (id,org_id,title,due,priority,type,done,donor_id,thanks_gift_id,source_gift_id,created_by,created_by_name) SELECT 't_f70_letter',org_id,'Send a personal thank-you',date,'high','donor',0,donor_id,id,id,'system:test/fix70','FIX-70 test' FROM gifts WHERE id=$1`, [G.ada]);
   const doneNow = async () => (await one(`SELECT done FROM tasks WHERE id='t_f70_letter'`)).done;

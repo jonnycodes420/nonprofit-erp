@@ -94,7 +94,7 @@ a card or a column is a courtesy, never the guard.
   coordinator (VOL-1), the viewer (ACCESS-1), the portfolio (ACCESS-2) and the Team table's rules
   (`server/auth/roleRules.js`: billing is an admin's; the Major Gifts page and Giving strength need
   the Major gifts tick). A rule matches the route's pattern, never the typed URL, so a route added
-  tomorrow is under it tomorrow.
+  tomorrow is under it tomorrow. Somebody's own account is one list for all of them (`shared/ownAccount.cjs`, FIX-172).
 - **What the table says is what the server does.** `shared/roleCan.js` is the Team table's words.
   A change to who sees what changes the rule and the words in the same commit.
 - **A read that rides on every page** (the plan line, the band notice) is cut down for those who may

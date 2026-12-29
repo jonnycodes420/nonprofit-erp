@@ -2,6 +2,8 @@ const jwt = require("jsonwebtoken");
 const { query } = require("../../db");
 const { sessionCache } = require("./sessionCache");
 const SC = require("./sessionCookie");
+const OWN = require("../../shared/ownAccount.cjs");   // FIX-172
+const { routedPath } = require("./routedPath");   // FIX-172
 
 // SECURE-1 · THE SIGNING SECRET IS CHECKED BEFORE THE SERVER STARTS.
 // It signs every session, unsubscribe, file and pass link. It used to be
@@ -216,7 +218,7 @@ async function requireAuth(req, res, next) {
     // requires two-step sign-in and who has not set it up) opens the setup
     // routes and nothing else.
     if (payload.mfaSetup) {
-      const p = String(req.originalUrl || "").split("?")[0];
+      const p = routedPath(req);
       if (!["/me/mfa", "/me/mfa/setup", "/me/mfa/enable", "/auth/logout"].includes(p)) {
         return res.status(403).json({ error: "mfa_setup_required", message: "Set up two-step sign-in to continue." });
       }
@@ -233,13 +235,9 @@ async function requireAuth(req, res, next) {
     // giving history. This names what a coordinator MAY reach; everything
     // else is refused, including every route added after today.
     if (req.user.role === VOLUNTEER_COORDINATOR) {
-      const path = String(req.originalUrl || "").split("?")[0];
-      if (!coordinatorMayReach(path)) {
-        return res.status(403).json({
-          error: "coordinator_scope",
-          message: "Your account covers volunteers and hours. Giving, grants and finance are not part of it. "
-            + "An admin can change your role in Settings.",
-        });
+      const path = routedPath(req);
+      if (!coordinatorMayReach(path, req.method)) {
+        return res.status(403).json(COORDINATOR_SCOPE);
       }
     }
     // ── ACCESS-2 · A PORTFOLIO ────────────────────────────────────────────
@@ -294,18 +292,32 @@ async function requireAuth(req, res, next) {
 }
 
 // ── VOL-1 · WHAT A VOLUNTEER COORDINATOR MAY REACH ────────────────────────
-// Everything a volunteer programme runs on, their own account, and the
-// shell's own chrome. Nothing that carries a gift, a pledge, a grant, a
-// balance or a donor's giving history.
+// Everything a volunteer programme runs on, their own account
+// (shared/ownAccount.cjs, FIX-172), and the shell's own chrome. Nothing that
+// carries a gift, a pledge, a grant, a balance or a donor's giving history.
 //
-// Matched on the path only. A volunteer's own record is read through
-// /volunteer-hub, whose routes leave giving out for this role
-// (routes/volunteer*.js). Photos are the one read of /people here, by exact path.
+// A volunteer's own record is read through /volunteer-hub, whose routes leave
+// giving out for this role (routes/volunteer*.js). Photos are the one read of
+// /people here, and the volunteer facts below are all of /donors, each by its
+// whole path and method.
 const VOLUNTEER_COORDINATOR = "volunteer_coordinator";
 const COORDINATOR_EXACT = new Set([
-  "/health", "/me", "/org", "/org/welcome", "/org/welcome/seen", "/org/sample-data-status",
-  "/billing/status", "/people/photos", "/auth/logout",
+  "/health", "/org", "/org/welcome", "/org/welcome/seen", "/org/sample-data-status",
+  "/billing/status", "/people/photos",
 ]);
+// FIX-172: what the Volunteers screens ask about one person. Hours, qualifications, status and the link to log their own.
+const COORDINATOR_VOLUNTEER = OWN.matcher([
+  "GET /donors/:id/volunteer-hours", "POST /donors/:id/volunteer-hours", "GET /donors/:id/volunteer-hours.csv",
+  "GET /donors/:id/volunteer-profile", "POST /donors/:id/volunteer-link", "POST /donors/:id/make-volunteer",
+  "POST /donors/:id/volunteer-status", "POST /donors/:id/volunteer-status/undo",
+  "PATCH /donors/:id/volunteer-record", "POST /donors/:id/volunteer-qualifications",
+]);
+// The one refusal, said by the gate and by whatever else a coordinator may not turn on (server/org/me.js).
+const COORDINATOR_SCOPE = {
+  error: "coordinator_scope",
+  message: "Your account covers volunteers and hours. Giving, grants and finance are not part of it. "
+    + "An admin can change your role in Settings.",
+};
 // MATCHED ON THE FIRST PATH SEGMENT, not on a string prefix. A raw prefix
 // list let `/volunteer` match `/volunteers-of-other-things`, which is the
 // whole failure mode an allowlist exists to avoid: a route added tomorrow
@@ -317,11 +329,10 @@ const COORDINATOR_SEGMENTS = new Set([
   "volunteer-hub",      // everything the coordinator's hub calls
   "volunteer-shifts",   // one logged shift
   "volunteer-hours",    // the hours import
-  "me",                 // their own account, password and two-step
   "support",            // SUPPORT-1: the help assistant; it reads no giving for this role
 ]);
-function coordinatorMayReach(path) {
-  if (COORDINATOR_EXACT.has(path)) return true;
+function coordinatorMayReach(path, method = "GET") {
+  if (COORDINATOR_EXACT.has(path) || OWN.isCoordinatorsOwn(method, path) || COORDINATOR_VOLUNTEER(method, path)) return true;
   const first = String(path || "").split("?")[0].split("/")[1] || "";
   return COORDINATOR_SEGMENTS.has(first);
 }
@@ -369,4 +380,4 @@ function tokenSessionLoose(req) {
 }
 
 module.exports = {
-  jwtSecretProblem, resetTokenHash, RESET_TOKEN_MATCH, resetTokenArgs, signToken, signInternalToken, signSupportToken, tokenUserId, tokenHolderLoose, tokenSessionLoose, sessionOrgOf, requireAuth, requireAuth404, requireSuperAdmin, VOLUNTEER_COORDINATOR, coordinatorMayReach };
+  jwtSecretProblem, resetTokenHash, RESET_TOKEN_MATCH, resetTokenArgs, signToken, signInternalToken, signSupportToken, tokenUserId, tokenHolderLoose, tokenSessionLoose, sessionOrgOf, requireAuth, requireAuth404, requireSuperAdmin, VOLUNTEER_COORDINATOR, COORDINATOR_SCOPE, coordinatorMayReach };
