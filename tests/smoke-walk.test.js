@@ -701,11 +701,13 @@ async function everyPageScrolls(pw, auth) {
           await page.evaluate(() => { window.scrollTo(0, 0); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
           // The keys go to the page itself: the document is focused (a click to
           // give it focus can land on a control, which then takes the key).
-          await page.evaluate(() => { document.body.setAttribute("tabindex", "-1"); document.body.focus({ preventScroll: true }); });
+          await page.evaluate(() => { document.body.setAttribute("tabindex", "-1"); document.body.focus({ preventScroll: true });
+            window.__pageDown = null; addEventListener("keydown", e => setTimeout(() => { window.__pageDown = { key: e.key, on: e.target.tagName, refused: e.defaultPrevented }; }), { once: true, capture: true }); });
           await page.keyboard.press("PageDown");
           const moved = await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 2000 }).then(() => true).catch(() => false);
           await page.evaluate(() => document.body.removeAttribute("tabindex"));
-          ok(`${tag} — Page Down moves the page`, moved);
+          // A red here says whether the key reached the page, and what the page was then (WebKit, Fundraising, 29 Dec: red once, cause not found).
+          ok(`${tag} — Page Down moves the page`, moved, moved ? undefined : await page.evaluate(() => ({ heard: window.__pageDown, focus: document.activeElement && document.activeElement.tagName, docH: document.documentElement.scrollHeight, y: window.scrollY, focused: document.hasFocus() })));
           const last = await require("./lib/pageBottom")(page);
           ok(`${tag} — at the bottom, the last element is on screen`, last.bottom <= last.vh + 2, last);
         }
