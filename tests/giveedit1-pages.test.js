@@ -517,12 +517,12 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     ok("§14 Undo brings the page back, on the list too", !!back && back.status === "active" && shown, { back, shown });
 
     // §20 FIX-165 item 5 — the same on the screens, with the editor and Settings both open (tests/lib/fix165Pages.js).
-    const open = async at => {
+    const open = async (at, first) => {
       const c = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
       c.setDefaultTimeout(20000);
       await c.addInitScript(([tk, u, o]) => { localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
         [login.body.token, JSON.stringify(login.body.user), JSON.stringify(login.body.org)]);
-      const p = await c.newPage();
+      const p = await c.newPage(); if (first) await first(p);
       await p.goto(APP + at, { waitUntil: "domcontentloaded", timeout: 60000 });
       return p;
     };

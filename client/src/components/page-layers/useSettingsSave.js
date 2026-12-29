@@ -36,5 +36,7 @@ export function useSettingsSave({ version, ds, show }) {
     waiting.current++;
     return save("/settings", "PUT", make, publishing).finally(() => { waiting.current--; });
   }, [save, ds, show]);
-  return { send, saving: () => waiting.current > 0, knownIs: s => { known.current = s; } };
+  // Whether her screen holds something the server hasn't answered for.
+  const changed = () => !!ds.current && (!!ds.current.imageData || Object.keys(settingsToSend(known.current, ds.current)).length > 0);
+  return { send, changed, saving: () => waiting.current > 0, knownIs: s => { known.current = s; } };
 }

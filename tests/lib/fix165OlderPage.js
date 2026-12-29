@@ -10,7 +10,9 @@
 //   leave a design as it is stored in settingsMark → a publish that changed nothing;
 //   name the last line of the trail whatever it is about → who, by kind.
 // The screens (page-layers/usePageVersion.js): don't stop once held → typing more doesn't ask again; send saves side by
-//   side → alone on a slow line; don't send a lost save again → a save whose answer was lost.
+//   side → alone on a slow line; don't send a lost save again → a save whose answer was lost, and then Discard.
+// From the review, red on the first version: the page read back outside the save line, over what she did since → a headline
+//   and a fund changed while Publish finishes; read back with the newer mark while hers wait → somebody else's change.
 "use strict";
 const bcrypt = require("bcryptjs");
 const { Client } = require("pg");
@@ -244,7 +246,10 @@ module.exports = ({ ok, api, q, pub, tok, ORG }) => {
     const srv = await stripe();
     const seen = (p, s) => p.locator(s).filter({ visible: true }).first();
     const layer = (p, name) => p.locator(`[data-testid="page-layers"] >> text="${name}"`).first().click();
-    const editor = async id => { const p = await open(`/portal-editor?page=${id}`); await p.locator('[data-testid="page-layers"] >> text="Headline"').first().waitFor({ timeout: 30000 }); p.puts = 0; p.on("request", r => { if (r.method() !== "GET" && /\/page\//.test(r.url())) p.puts++; }); return p; };
+    // p.via = [address, what to do with it]. Asked for before the page opens: added to an open page, one run in ten the
+    // browser stopped telling the test about that page's requests, though it sent them all.
+    const via = p => p.route(/\/giving-pages\/[^/]+\/page(\/[a-z/0-9_]+)?$/, r => (p.via && p.via[0].test(r.request().url()) ? p.via[1](r) : r.continue().catch(() => {})));
+    const editor = async id => { const p = await open(`/portal-editor?page=${id}`, via); await p.locator('[data-testid="page-layers"] >> text="Headline"').first().waitFor({ timeout: 30000 }); p.puts = 0; p.on("request", r => { if (r.method() !== "GET" && /\/page\//.test(r.url())) p.puts++; }); return p; };
     const type = async (p, words) => { await layer(p, "Headline"); await p.locator('[data-testid="layer-headline"]').fill(words); };
     const answer = (p, end) => p.waitForResponse(r => r.request().method() !== "GET" && r.url().endsWith(end));
     const box = async p => { const d = p.locator('[role="dialog"]').filter({ has: p.locator('[data-testid="confirm-yes"]', { hasText: "Open the newer page" }) }); await d.waitFor(); return (await d.innerText()).replace(/\u202f/g, " "); };
@@ -303,7 +308,7 @@ module.exports = ({ ok, api, q, pub, tok, ORG }) => {
 
       // Alone, on a slow network: a headline, the goal bar and a block one after another, then Publish at once.
       const n = await page("alone on a slow line"), pn = await editor(n.id);
-      await pn.route(/\/page\/(settings|draft|publish)$/, async r => { await new Promise(go => setTimeout(go, 500)); await r.continue(); });
+      pn.via = [/\/page\/(settings|draft|publish)$/, async r => { await new Promise(go => setTimeout(go, 500)); await r.continue(); }];
       await type(pn, "FIX-165 one"); await pn.waitForTimeout(1000); await type(pn, "FIX-165 one two");
       await layer(pn, "Goal bar"); await seen(pn, '[data-testid="details-show-goal"]').click(); await pn.waitForTimeout(1000);
       await type(pn, "FIX-165 one two three");
@@ -311,13 +316,55 @@ module.exports = ({ ok, api, q, pub, tok, ORG }) => {
       const code = (await w3).status(), g = (await pub(n.slug)).body.givingPage;
       await pn.waitForTimeout(600);
       ok("§22 alone on a slow line, nothing asks and everything she did is live", code === 200 && g.title === "FIX-165 one two three" && g.showGoal === false && (await none(pn)) && (await pn.locator('[data-testid="editor-newer"]').count()) === 0, { code, title: g.title, bar: g.showGoal });
-      await pn.unroute(/\/page\/(settings|draft|publish)$/);
+      pn.via = null;
       // The answer to a save is lost on the way back; the save itself landed.
-      let cut = 1; await pn.route(/\/page\/settings$/, async r => { if (cut-- > 0) { await r.fetch(); await r.abort(); } else await r.continue(); });
+      let cut = 1; pn.via = [/\/page\/settings$/, async r => { if (cut-- > 0) { await r.fetch(); await r.abort(); } else await r.continue(); }];
       await type(pn, "FIX-165 its answer was lost"); await pn.waitForFunction(() => /Save failed/.test(document.body.innerText));
       const w4 = answer(pn, "/settings"); await type(pn, "FIX-165 its answer was lost, then more"); await w4; await pn.waitForTimeout(800);
       ok("§22 a save whose answer was lost isn't taken for somebody else's", (await none(pn)) && (await row(n.id)).draft_settings.title === "FIX-165 its answer was lost, then more", (await row(n.id)).draft_settings.title);
       await pn.context().close();
+
+      // What she does while Publish finishes stays hers: the page read back after it doesn't go over it, or bring an old mark.
+      const readBack = /\/giving-pages\/[^/]+\/page$/, wait = ms => new Promise(go => setTimeout(go, ms));
+      const pickFund = async (p, fund) => { await layer(p, "Fund"); await seen(p, 'select:has(option:text-is("Garden beds"))').selectOption(fund); };
+      const t = await page("typing through Publish"), pt = await editor(t.id);
+      await type(pt, "FIX-165 published"); await pt.waitForTimeout(1500);
+      pt.via = [readBack, async r => { const was = await r.fetch(); await wait(1800); await r.fulfill({ response: was }); }];   // read at once, answered late
+      const w6 = answer(pt, "/publish"); await pressPublish(pt); await w6; await pt.waitForTimeout(200);
+      await type(pt, "FIX-165 typed while it finished"); await pickFund(pt, GARDEN); await pt.waitForTimeout(3600);
+      await layer(pt, "Headline");
+      const kept6 = await pt.locator('[data-testid="layer-headline"]').inputValue(), saved6 = (await row(t.id)).draft_settings || {};
+      ok("§22 a headline and a fund changed while Publish finishes stay on her screen and are saved", kept6 === "FIX-165 typed while it finished" && saved6.title === kept6 && saved6.fundId === GARDEN && (await none(pt)), { kept6, title: saved6.title, fund: saved6.fundId });
+      pt.via = null;
+      await type(pt, "FIX-165 the next word"); await pt.waitForTimeout(1600);
+      ok("§22 …her next word saves, and she isn't asked", ((await row(t.id)).draft_settings || {}).title === "FIX-165 the next word" && (await none(pt)), (await row(t.id)).draft_settings);
+      // Sam changes the fund in that same moment: her words aren't saved over it without asking.
+      pt.via = [readBack, async r => { await wait(1500); await r.continue(); }];
+      const w7 = answer(pt, "/publish"); await pressPublish(pt); await w7;
+      const st7 = await tab(of(t), sam); await st7.set(fundBox(null));
+      await type(pt, "FIX-165 over Sam's");
+      const b7 = await box(pt), saved7 = (await row(t.id)).draft_settings || {};
+      ok("§22 …somebody else's change in that moment is asked about, and stays", b7.includes("Gifts now go to no fund.") && !saved7.fundId && saved7.title !== "FIX-165 over Sam's", { b7, title: saved7.title, fund: saved7.fundId });
+      await pt.context().close();
+
+      // A save whose answer was lost, then an act on the whole page: Discard, Restore, a starting point.
+      const acts = { Discard: "/revert", Restore: "/restore", "a starting point": "/starter" }, wrong = [];
+      for (const [name, end] of Object.entries(acts)) {
+        const y = await page(`lost then ${name}`), y1 = await tab(of(y));
+        await y1.set({ story: "Second", design: { look: "classic" } }); await y1.publish();   // Classic: Add offers the starting points
+        const py = await editor(y.id), more = async what => { await seen(py, '[data-testid="editor-more"]').click(); await py.locator(`[data-testid="editor-more-menu"] >> text=${what}`).first().click(); };
+        let once = 1; py.via = [/\/page\/settings$/, async r => { if (once-- > 0) { await r.fetch(); await r.abort(); } else await r.continue(); }];
+        await type(py, "FIX-165 its answer was lost"); await py.waitForFunction(() => /Save failed/.test(document.body.innerText));
+        const got = answer(py, end).then(r => r.status(), e => e.message);
+        if (name === "Restore") { await more("History"); await seen(py, 'button:has-text("Restore")').click(); await py.locator('[data-testid="confirm-yes"]', { hasText: "Restore" }).click(); }
+        else if (name === "Discard") { await more("Revert to published"); await py.locator('[data-testid="confirm-yes"]', { hasText: "Discard draft" }).click(); }
+        else { await seen(py, '[data-testid="page-left-tabs"] >> text="Add"').click(); await seen(py, '[data-testid="editor-starters"] button').click(); }
+        const code = await got; await py.waitForTimeout(700);
+        const now = (await row(y.id)).draft_settings || {};
+        if (code !== 200 || !(await none(py)) || (await status(py)) === "Not saved" || (name !== "a starting point" && now.title)) wrong.push([name, code, await status(py), now.title]);
+        await py.context().close();
+      }
+      ok("§22 a save whose answer was lost, then Discard, Restore or a starting point: done, and not taken for somebody else's", !wrong.length, wrong);
 
       // The organization's own donation form.
       const pf = await open("/portal-editor?form=org"), amounts = seen(pf, '[data-testid="details-rail"] input');

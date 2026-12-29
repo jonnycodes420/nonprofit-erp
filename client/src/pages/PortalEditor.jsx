@@ -414,7 +414,7 @@ export default function PortalEditor() {
         const r = await saveV("/draft", "PUT", () => ({ body: { widgets: next, formPosition: pos ?? formPosition } }));
         // Adopt the server's canonical draft (data-URI images became asset
         // paths) ONLY if nothing changed while the request was in flight.
-        if (seq === editSeq.current) { setWidgets(keepTyped(next, r.draft)); setSaveState("saved"); loadPreview(); }   // INPUT-1
+        if (seq === editSeq.current) { saveTimer.current = null; setWidgets(keepTyped(next, r.draft)); setSaveState("saved"); loadPreview(); }   // INPUT-1
       } catch (e) { if (e !== STOPPED) setErr(errorMessage(e, "Could not save the draft.")); setSaveState("error"); }
     }, 1200);
   }, [saveV, formPosition, loadPreview]);
@@ -448,8 +448,8 @@ export default function PortalEditor() {
     dsTimer.current = setTimeout(() => { dsTimer.current = null; saveSettingsNow(); }, 900);
   }, [saveSettingsNow]);
   // FIX-69 item 1: every change to the blocks or the settings is one step Undo can take back.
-  const widgetsNow = useRef(widgets);
-  widgetsNow.current = widgets;
+  const widgetsNow = useRef(widgets), posNow = useRef(formPosition);
+  widgetsNow.current = widgets; posNow.current = formPosition;
   const undoGet = useCallback(() => ({ widgets: widgetsNow.current, ds: dsRef.current }), []);
   const undoApply = useCallback(st => {
     if (Array.isArray(st.widgets)) { setWidgets(st.widgets); scheduleSave(st.widgets); }
@@ -474,19 +474,19 @@ export default function PortalEditor() {
     const next = { ...cur, form: { ...(cur.form || {}), ...patch }, formSet: true };   // GIFTS-3: she set the form
     showDs(next); scheduleSettingsSave();
   };
-  const reloadMeta = async () => {
-    showPage(await apiFetch(apiBase)); setDsErrors([]); loadPreview();
-  };
-  // FIX-165: what is waiting to be saved is dropped, for an act that replaces it.
-  const dropWaiting = () => { clearTimeout(saveTimer.current); clearTimeout(dsTimer.current); dsTimer.current = null; editSeq.current++; dsSeq.current++; };
+  // FIX-165: the page read again. What she changed and isn't saved yet stays hers, unless `replace`; if it is newer than hers too, her next save asks.
+  const dropWaiting = () => { clearTimeout(saveTimer.current); saveTimer.current = null; clearTimeout(dsTimer.current); dsTimer.current = null; editSeq.current++; dsSeq.current++; };
+  const reloadMeta = replace => V.read((d, same) => {
+    if (replace) dropWaiting(); else if (V.isHeld() || saveTimer.current || dsSaver.changed()) { if (same) setMeta(d); return; }
+    showPage(d); setDsErrors([]); }).then(loadPreview);
   const allSaved = () => { setSaveState("saved"); setDsSave("idle"); setErr(""); };
-  const onRestored = async () => { dropWaiting(); await reloadMeta(); allSaved(); };
+  const onRestored = async () => { dropWaiting(); await reloadMeta(true); allSaved(); };
   // The newer page, as if just opened. Her cursor comes out of the box first (the question gives it back), or her old words go in it.
   newerRef.current = async () => {
     await new Promise(go => setTimeout(go, 60));
     if (document.activeElement) document.activeElement.blur();
     dropWaiting(); setSelected(null); L.select(null);
-    try { await reloadMeta(); pageUndo.clear(); allSaved(); } catch (e) { setErr(errorMessage(e)); }
+    try { await reloadMeta(true); pageUndo.clear(); allSaved(); } catch (e) { setErr(errorMessage(e)); }
   };
 
   const update = (next) => { pageUndo.record(); setWidgets(next); scheduleSave(next); };
@@ -573,7 +573,6 @@ export default function PortalEditor() {
       yes: noGifts || rep ? "Publish anyway" : "Publish" }))) return;
     setPublishing(true); setErr("");
     try {
-      if (saveTimer.current) { clearTimeout(saveTimer.current); }
       // DONOR-2: Publish waits for every printed line to be true (the server asks the same
       // check), and the page's layers are written with it, so the live page is what she arranged.
       if (layersOn && check && check.blocked) throw new Error(blockedSentence(check));
@@ -585,13 +584,13 @@ export default function PortalEditor() {
       // GIVE-EDIT-1 — a pending Details edit is saved first, so Publish publishes what is on screen.
       if (dsTimer.current || layersToSave || dsSaver.saving() || V.isLost("/settings")) { if (dsTimer.current) clearTimeout(dsTimer.current); dsTimer.current = null; if (!(await saveSettingsNow(true))) throw V.isHeld() ? STOPPED : new Error("Fix the notes in Details, then publish."); }
       if (!isOrgForm && (widgets.length || Array.isArray(meta?.draft))) {
-        const seq = ++editSeq.current;
-        const r = await saveV("/draft", "PUT", () => ({ body: { widgets, formPosition } }), true);
-        if (seq === editSeq.current) setWidgets(r.draft);
+        clearTimeout(saveTimer.current); const seq = ++editSeq.current;
+        const r = await saveV("/draft", "PUT", () => ({ body: { widgets: widgetsNow.current, formPosition: posNow.current } }), true);
+        if (seq === editSeq.current) { saveTimer.current = null; setWidgets(r.draft); }
       }
       await V.act("/publish", {}, true);
       await reloadMeta();
-      setSaveState("saved"); setDsSave("idle");
+      if (!saveTimer.current) setSaveState("saved"); if (!dsSaver.changed()) setDsSave("idle");
     } catch (e) { if (e === STOPPED) V.ask(true); else setErr(errorMessage(e, "Publish failed.")); }
     setPublishing(false);
   };
@@ -599,7 +598,7 @@ export default function PortalEditor() {
     if (!(await askConfirm({ title: "Discard the draft?", body: "The page goes back to the last published version.", yes: "Discard draft", danger: true }))) return;
     try {
       dropWaiting();
-      await V.act("/revert"); await reloadMeta();
+      await V.act("/revert"); await reloadMeta(true);
       setSelected(null); allSaved();
     } catch (e) { if (e !== STOPPED) setErr(errorMessage(e, "Revert failed.")); }
   };

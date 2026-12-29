@@ -6,6 +6,7 @@
 //
 // base:    the page's address; newer: a ref to the act that puts the newer page on the screen
 // save():  resolves with the answer. Rejects with STOPPED when a newer version, or a deleted page, holds it: say nothing more
+// read(take): the page again, after every save asked for before it; take(page, same), `same` when nobody saved since hers
 import { useCallback, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../../api";
 import { retryImport } from "../../lib/lazyRetry";
@@ -24,9 +25,9 @@ export function usePageVersion({ base, newer }) {
 
   // make() is asked when its turn comes: { body, took }. `publishing`: the caller asks, in Publish's words.
   const save = useCallback((path, method, make, publishing) => {
-    const post = async (text, took) => {
-      const r = await apiFetch(base + path, { method, body: text });
-      delete lost.current[path];
+    const post = async (text, took, at = path, how = method) => {
+      const r = await apiFetch(base + at, { method: how, body: text });
+      delete lost.current[at];
       if (r && r.marks) marks.current = { ...marks.current, ...r.marks };
       if (took) took(r);
       return r;
@@ -36,8 +37,11 @@ export function usePageVersion({ base, newer }) {
       let text, took;
       try {
         // A save whose answer never came may have landed. The same one is sent first, so her own words aren't taken for somebody else's.
-        const again = lost.current[path];
-        if (again) { try { await post(again.text, again.took); } catch (e) { if (!e.status || e.status >= 500 || [404, 409].includes(e.status)) throw e; delete lost.current[path]; } }
+        // An act on the whole page (every POST) asks about both marks, so it sends any lost save first.
+        for (const at of method === "PUT" ? [path] : Object.keys(lost.current)) {
+          const again = lost.current[at];
+          if (again) { try { await post(again.text, again.took, at, "PUT"); } catch (e) { if (!e.status || e.status >= 500 || [404, 409].includes(e.status)) throw e; delete lost.current[at]; } }
+        }
         const m = make(); took = m.took; text = JSON.stringify({ ...m.body, from: marks.current });
         return await post(text, took);
       } catch (e) {
@@ -52,6 +56,11 @@ export function usePageVersion({ base, newer }) {
     return p;
   }, [base, ask]);
   const act = useCallback((path, body = {}, publishing) => save(path, "POST", () => ({ body }), publishing), [save]);
+  const read = useCallback(take => {
+    const p = line.current.then(async () => { const d = await apiFetch(base); take(d, Object.entries(d.marks || {}).every(([k, m]) => m === (marks.current || {})[k])); });
+    line.current = p.catch(() => {});
+    return p;
+  }, [base]);
   const opened = useCallback(d => { marks.current = d && d.marks; lost.current = {}; hold(null); }, []);
-  return useMemo(() => ({ save, act, ask, opened, held, isHeld: () => !!why.current, isLost: path => !!lost.current[path] }), [save, act, ask, opened, held]);
+  return useMemo(() => ({ save, act, ask, read, opened, held, isHeld: () => !!why.current, isLost: path => !!lost.current[path] }), [save, act, ask, read, opened, held]);
 }
