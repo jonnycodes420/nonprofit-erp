@@ -28,14 +28,16 @@ const json = (port, answer) => new Promise(done => {
   });
   srv.on("error", () => done(null)); srv.listen(port, () => done(srv));
 });
+const ENDED = new Set();
 const stripeSays = req => {
   const cu = req.url.match(/^\/v1\/customers\/([^/?]+)/);
   if (cu) return { id: cu[1], object: "customer", email: CUSTOMERS[cu[1]] || null, name: "Card Holder" };
   const inv = req.url.match(/^\/v1\/invoices\/in_([^/?]+)/);
   if (inv) return { id: "in_" + inv[1], object: "invoice", subscription: inv[1] };
   const su = req.url.match(/^\/v1\/subscriptions\/([^/?]+)/);
-  if (su) return { id: su[1], object: "subscription", status: "active", metadata: {}, items: { data: [] } };
-  return { id: "obj_mock", object: "thing" };
+  if (su && req.method === "DELETE") ENDED.add(su[1]);   // a cancel is saved once Stripe says it ended (FIX-199)
+  if (su) return { id: su[1], object: "subscription", status: ENDED.has(su[1]) ? "canceled" : "active", metadata: {}, items: { data: [] } };
+  return { id: "obj_mock", object: "thing", data: [] };
 };
 async function fire(evt) {
   const payload = JSON.stringify({ account: ACCT, ...evt });

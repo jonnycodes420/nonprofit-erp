@@ -13,7 +13,11 @@ const GROUPS = {
     "client/src/lib/rowOpen.js", "client/src/lib/ago.js", "client/src/lib/pages.js", "client/src/lib/latestSearch.js", "client/src/lib/liveRead.js",
     "client/src/lib/people.js"],
   amountBox: ["client/src/components/inputs/AmountInput.jsx", "client/src/lib/amountInput.js"],
-  figure: ["client/src/components/Figure.jsx", "client/src/components/HelpLine.jsx"],   // FIX-102: Home's five and Donors' Team, which both draw figures
+  figure: ["client/src/components/Figure.jsx", "client/src/components/HelpLine.jsx",   // FIX-102: Home's five and Donors' Team, which both draw figures
+    "client/src/components/RecordLink.jsx"],   // every staff page loads it with them
+  addresses: ["client/src/lib/appUrls.js", "client/src/lib/fromPublicPages.js", "client/src/lib/tabRegistry.js"],   // every staff page and the page editor load all three
+  words: ["shared/vocabulary.js", "client/src/lib/orgPhoto.js"],   // Home loads both
+  beacons: ["client/src/lib/vercelBeacons.jsx", "client/node_modules/@vercel/analytics/dist/react/index.mjs", "client/node_modules/@vercel/speed-insights/dist/react/index.mjs"],   // never loaded apart
   pictures: ["client/src/components/Uploader.jsx", "client/src/components/PhotoField.jsx", "client/src/components/MediaPicker.jsx"],
   givingPages: ["client/src/lib/pagePublish.js", "client/src/lib/storyBlocks.js", "client/src/lib/onlyChanged.js"],   // FIX-165: the page editor loads all three; Fundraising the first two, Settings the last (0.5 KB more for each)
 };

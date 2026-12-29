@@ -60,6 +60,8 @@
 //     → "the first load of Page editor" red at 325.6 KB, with the volunteer and membership looks, the shifts pane
 //     and the QR package in it. The width ladder put back to its exact list (w=240 not on it) → "a picture asked
 //     for at a tile's width" red with 240 answered by the whole master.
+//   * a first load is watched past its timed files (TIMED_FILES_MS): Home with the phone alerts file on a 4 s timer for everybody,
+//     as main 36f9b79 had it → "the first load of Home" red at 279 KB every time. Before, it was 274.3 or 276.5 by chance.
 //
 // Browser suite conventions (BUILD-44 Part 6): SKIPs cleanly without
 // Playwright or a localhost-API dist; REQUIRE_BROWSER=1 makes that a failure.
@@ -99,6 +101,7 @@ const PROFILE_BEFORE_DRAWN = 3;
 // SPLIT-6 item 4: first-load JavaScript, KB gzipped over the wire. Ceilings only go down.
 // FIX-68: the page editor joins them (before DONOR-1 254, main 28fa45cac 326, FIX-68 296).
 const FIRST_LOAD_KB = { "Home": 275, "Donors": 520, "Giving page": 135, "Page editor": 305 };
+const TIMED_FILES_MS = 7000;   // how long a first load is watched, at least: past every file a page asks for on a timer
 // FIX-68 item 5: the entry, gzipped, as built: main-*.js (31.2 before DONOR-1, 31.1 on main 28fa45cac, 31.7 with
 // FIX-68's first-press fix) and everything app.html loads with it. Raised only by a brief that says so.
 const MAIN_CHUNK_KB = 32, ENTRY_KB = 92;
@@ -295,7 +298,7 @@ async function fixture() {
       const c = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
       if (signedIn) await c.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
         [a.token, JSON.stringify(a.user), JSON.stringify(a.org)]);
-      const pg = await c.newPage();
+      const pg = await c.newPage(), opened = now();
       const cdp = await c.newCDPSession(pg);
       await cdp.send("Network.enable"); await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
       const seenType = new Map(), seenUrl = new Map(), files = [];
@@ -304,6 +307,8 @@ async function fixture() {
       await pg.goto(APP + url, { waitUntil: "load", timeout: 90000 });
       await pg.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
       await pg.waitForTimeout(3000);
+      // A file on a timer is always counted, not only when the machine is slow: the last one is asked for 5 s in (chunkReload.js).
+      await pg.waitForTimeout(Math.max(0, TIMED_FILES_MS - (now() - opened)));
       const total = files.reduce((t, [, b]) => t + b, 0) / 1024;
       kb[name] = +total.toFixed(1);
       const names = files.map(([u]) => u.replace(/^.*\/assets\//, ""));

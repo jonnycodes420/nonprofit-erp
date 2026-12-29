@@ -891,6 +891,10 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **A group's decision is one transaction, its Undo header included (FIX-209).** `decideMany`/`undoMany` in `reviewDecide.js`: up to 2,000 rows in a
   fixed number of statements, and one row is the same function. Nothing that belongs to the decision (totals, roles, `writeEffects.begin`) is
   written after it; only `afterChange` is. A row that can't go is left with a sentence, never a throw in the middle.
+- **A press on many rows keeps its Undo when it stops partway (FIX-209).** Two ways, picked by the work: all or nothing, with `writeEffects.begin`
+  inside the transaction (groups, planned calls, client marks); or each item whole, with the header first and what it had saved before it
+  changes (`writeEffects.saveBefore`: many tasks; thank-yous carry the batch on the draft). Never an Undo that exists only in the answer.
+  An Undo reads the server's copy, changes only what still says what the press set, and says how many it left.
 
 ## POLISH-14 · all time, so far, and a backlog at real size (2026-11-27)
 

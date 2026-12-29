@@ -162,15 +162,13 @@ export function Tasks({ data, setData, isReadOnly, onNavigate, initialScope, ini
       const r = await apiFetch("/tasks/bulk", { method: "POST", body: JSON.stringify({ ids, action, ...extra }) });
       stopSelecting(); await load();
       const n = r.changed.length;
+      if (!n && r.sentence) { setErr(r.skipped.length ? r.skipped[0].sentence : r.sentence); return; }   // FIX-209
       const skippedLine = r.skipped.length ? ` ${r.skipped.length} left as they were: ${r.skipped[0].sentence}` : "";
-      const word = { reassign: "Reassigned", move: "Moved", done: "Marked done", delete: "Deleted" }[action];
       const undoAction = action === "delete"
         ? async () => { for (const id of r.undoIds) await apiFetch(`/deleted-records/${id}/restore`, { method: "POST" }); await load(); }
-        : action === "done"
-          ? async () => { await apiFetch("/tasks/bulk", { method: "POST", body: JSON.stringify({ ids: r.changed, action: "undone" }) }); await load(); }
-          : async () => { await apiFetch("/tasks/bulk", { method: "POST", body: JSON.stringify({ ids: r.changed, action: "restore", before: r.before }) }); await load(); };
-      offerUndo({ message: `${word} ${countLabel(n, "task")}.${skippedLine}`, undoAction }, `${n} tasks`);
-    } catch (e) { say(e); }
+        : async () => { const y = await apiFetch(r.undo.path, { method: "POST", body: JSON.stringify(r.undo.body) }); await load(); return y; };   // FIX-209: the server kept what each task said
+      offerUndo({ listed: true, message: `${r.sentence || `Deleted ${countLabel(n, "task")}.`}${skippedLine}`, undoAction }, `${n} tasks`);
+    } catch (e) { await load(); say(e); }
   };
 
   const openAbout = t => {

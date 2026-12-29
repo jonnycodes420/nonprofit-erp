@@ -66,7 +66,8 @@ async function close(orgId, giftIds, who, { interactionId = null, keepTask = nul
   return out;
 }
 
-// The gifts wait again. Only rows still closed BY the thanks open, and a step only when the person has no newer one.
+// The gifts wait again. Only rows still closed BY the thanks open, and a step only when the person has no newer one
+// (FIX-209: of two steps the same gift's thanks closed, the later: one person has one open step).
 async function reopen(orgId, giftIds, who, reason = "Undo") {
   const ids = idList(giftIds);
   const out = { tasks: 0, threads: 0 };
@@ -78,7 +79,8 @@ async function reopen(orgId, giftIds, who, reason = "Undo") {
   if (threads.length) {
     out.threads = (await run(`UPDATE threads t SET closed_at = NULL, close_kind = NULL, close_reason = NULL, closing_interaction_id = NULL
         WHERE t.org_id = ? AND t.id = ANY(?::text[]) AND t.closed_at IS NOT NULL AND t.close_reason = ?
-          AND NOT EXISTS (SELECT 1 FROM threads o WHERE o.org_id = t.org_id AND o.donor_id = t.donor_id AND o.closed_at IS NULL)`, [orgId, threads, STEP_REASON])).changes || 0;
+          AND NOT EXISTS (SELECT 1 FROM threads l WHERE l.org_id = t.org_id AND l.donor_id = t.donor_id AND l.id = ANY(?::text[]) AND l.close_reason = t.close_reason AND (l.closed_at, l.id) > (t.closed_at, t.id))
+          AND NOT EXISTS (SELECT 1 FROM threads o WHERE o.org_id = t.org_id AND o.donor_id = t.donor_id AND o.closed_at IS NULL)`, [orgId, threads, STEP_REASON, threads])).changes || 0;
     await run(`UPDATE tasks SET completed_at = NULL, completed_by_name = NULL, closed_reason = NULL WHERE org_id = ? AND thread_id = ANY(?::text[]) AND done = 0 AND closed_reason = ?`, [orgId, threads, TASK_REASON]);
   }
   if (tasks.length) out.tasks = (await run(`UPDATE tasks SET done = 0, completed_at = NULL, completed_by_name = NULL, closed_reason = NULL, updated_at = NOW()

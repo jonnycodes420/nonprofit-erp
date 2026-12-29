@@ -45,6 +45,9 @@
 //   COMMS-4 (§13-§15, in tests/lib/comms4Checks.js, extended here rather than a new suite): old addresses land on
 //   the right tab; a Live card's figure is the page's own and opens its rows; one switch of the two sends nothing.
 //
+//   FIX-209 (§16, in tests/lib/fix209BulkChecks.js): Mark all as sent, "I sent it", Mark not thanked and their Undo, stopped
+//   partway and pressed twice at once. What makes it fail is listed there.
+//
 // What makes it fail on main: no turnOn on the audience or hub (§1); the
 // setting's sentence says nothing about sending staying manual (§2); the
 // invite email carries no kind or org and the Resend route sends again with
@@ -471,6 +474,7 @@ async function comms3({ admin, staff }) {
     await dismissDrafts(tok);
     await comms3(tok);
     await require("./lib/comms4Checks")();   // §13-§15
+    await require("./lib/fix209BulkChecks").thanks({ ok, api, q, login, bcrypt, civilToday });   // §16
   } catch (e) { ok("the suite ran without throwing", false, e.stack || e.message); }
   finally { await wipe().catch(() => {}); await closeDb(); summary(); }
 })();
