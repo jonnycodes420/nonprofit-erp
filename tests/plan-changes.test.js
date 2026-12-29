@@ -295,6 +295,31 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     ok("§4 a page opened before the amount changed: staff are told, and nothing is paused", b.status === 409 && b.body.message === "Test rf just changed this gift. It is now $40 a month. Nothing you pressed was saved." && (await row("rf")).status === "active", b);
     await plan("rg", "active"); [a, b] = await both("rg", () => staff("rg", "cancel"), () => proposal("rg", "amount", { amount: 40 }));
     ok("§4 a proposal confirmed as staff stop the gift changes nothing", b.status === 409 && !(await agree("rg")).length && Number((await row("rg")).amount) === 25, b.status);
+    // Something else saves the plan between a press reading it and keeping what it asks: the plan's row is held until the press is waiting for it.
+    const under = async (k, set, press) => {
+      const c = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL }); await c.connect();
+      try {
+        await c.query("BEGIN"); await c.query(`UPDATE recurring_subscriptions SET ${set} WHERE id=$1`, [R(k)]); const pr = press(); let met = false;
+        for (let i = 0; i < 100 && !met; i++) { await wait(30); met = (await q("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock' AND query LIKE 'UPDATE recurring_subscriptions SET pending_change%'")).length > 0; }
+        await c.query("COMMIT"); const out = await pr; await wait(300); return { ...out, met };
+      } finally { await c.end(); }
+    };
+    const EMAILED = "status='recovering', dunning_step=1, next_dunning_at=NOW()+interval '3 days'", FAILED = "status='past_due', next_dunning_at=NOW()+interval '3 days'", bad = [];
+    for (const [k, from, set, press, at] of [["mid-a", "past_due", EMAILED, () => staff("mid-a", "cancel"), "canceled"], ["mid-b", "past_due", EMAILED, () => portal("mid-b", "cancel"), "canceled"], 
+      ["mid-d", "past_due", EMAILED, () => portal("mid-d", "pause"), "paused"], ["mid-e", "active", FAILED, () => staff("mid-e", "cancel"), "canceled"], ["mid-f", "active", "amount=40", () => portal("mid-f", "cancel"), "canceled"], ["mid-g", "paused", "status='active', paused_at=NULL", () => portal("mid-g", "cancel"), "canceled"]]) {
+      await plan(k, from); if (k === "mid-f") subs.get(S(k)).items.data[0].price.unit_amount = 4000; const r = await under(k, set, press), now = await row(k), l = await logs(k), dis = await agree(k);
+      if (!r.met || r.status !== 200 || now.status !== at || l.length !== 1 || (await lines(k)).length !== 1 || mailTo(k).length !== 1 || dis.length) bad.push([k, r.met, r.status, r.body.message, now.status, l, dis, await lines(k), mailTo(k).map(m => m.subject)]);
+    }
+    ok("§4 a late-card email, a failed card or a message from Stripe is saved in the instant of a press: a stop still goes through, and so does a pause of a late gift, once", !bad.length, bad);
+    await plan("mid-h", "active"); const hh = await under("mid-h", "status='paused', paused_at=NOW()", () => staff("mid-h", "cancel")); await plan("mid-i", "active"); const ii = await under("mid-i", "amount=40", () => staff("mid-i", "cancel"));
+    ok("§4 a pause or a new amount in that instant is still a change staff are told of, and nothing is stopped", hh.met && ii.met && hh.status === 409 && ii.status === 409 && (await row("mid-h")).status === "paused" && (await row("mid-i")).status === "active" && !(await row("mid-i")).pending_change && /\$40 a month/.test(ii.body.message), [hh, ii]);
+    // Stripe says no, and the late-card email was saved while it was being asked.
+    const no = []; let go;
+    for (const [k, act, at] of [["mid-j", "cancel", "recovering"], ["mid-k", "pause", "active"]]) {
+      await plan(k, "past_due"); how.write = act === "pause" ? "noplan" : "no"; how.hold = new Promise(z => { go = z; }); const pr = portal(k, act); await wait(400); await q(`UPDATE recurring_subscriptions SET ${EMAILED} WHERE id=$1`, [R(k)]); go(); how.hold = null; const r = await pr; how.write = "ok"; await wait(200);
+      const now = await row(k); if (r.status !== 502 || now.status !== at || now.pending_change || (at === "active" && now.next_dunning_at)) no.push([k, r.status, r.body.message, now.status, now.pending_change]);
+    }
+    ok("§4 refused by Stripe while a late-card email was going out: it is let go at once, and a gift whose unpaid invoice went isn't late", !no.length, no);
     ok("§4 every change sent to Stripe carried a key of its own", asked.filter(x => /f199|_/.test(x.path) && x.method !== "GET" && !x.key).length === 0);
   }
 
