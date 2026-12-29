@@ -509,6 +509,9 @@ const PROD_READONLY = [
   "fix163-doubled-import-gifts-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
   "fix93-gifts-in-trash-readonly",
+  // FIX-161: counts people in the Trash with a plan that can still charge and, with --stripe, lists plans Steward has no row of; ids,
+  // dollars and dates, READ ONLY session, Stripe only listed, no --apply.
+  "fix161-lost-plans-readonly",
   // FIX-209: counts, by org, people and gifts a "Not a gift" group left half saved; ids, counts and dollars, READ ONLY session, no --apply.
   "fix209-half-saved-groups-readonly",
   // FIX-162: lists Stripe accounts no org has, and orgs nobody can sign in to, with plans that can still charge; ids, dollars and dates,
@@ -516,10 +519,14 @@ const PROD_READONLY = [
   "fix162-orphan-accounts-readonly",
   // FIX-199: asks Stripe about each plan Steward calls canceled and counts the ones it could still charge; plan ids only, READ ONLY session, Stripe only read, no --apply.
   "fix199-stopped-plans-readonly",
+  // FIX-235: asks Stripe about each paused or running plan, and lists the paused ones it still tries, the ones only it calls paused, and card changes that may have charged one; plan ids only, READ ONLY session, Stripe only read, no --apply.
+  "fix235-paused-plans-readonly",
   // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix113-missed-payments-readonly",
   // FIX-204: reads every connected giving source's payments again and counts gifts saved a day out; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix204-evening-gifts-readonly",
+  // FIX-222: lists, by org, saves that moved a campaign email's time by the hours between two time zones; ids, times and a status, one READ ONLY transaction, no --apply.
+  "fix222-moved-times-readonly",
   // FIX-210: counts, by org and import, file gifts that could be saved a day late; ids, counts and dollars, READ ONLY session, no --apply.
   "fix210-file-gifts-readonly",
   // FIX-104: counts, by org and mark, live people added again after they were deleted without the do-not marks their old record has; READ ONLY session, no --apply.

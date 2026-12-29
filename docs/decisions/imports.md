@@ -249,7 +249,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   then the open total over N years. Never one bare number for a multi-year pledge.
 - **Empty trash is the only way out of "deleted" (FIX-55).** `GET /donors/purge-trash/preview` counts first;
   `POST /donors/purge-trash` needs `confirm: "empty"`, skips records merged into another, and its audit row says how
-  many, never who.
+  many, never who. The 30-day clear-out is the same purge, and both leave whoever's card can still be charged (FIX-161).
 - **A spreadsheet import is a job, written in one transaction (FIX-52).** `POST /sheet-import/commit` writes a
   `sheet_import_jobs` row and the write runs behind it inside `db.withAmbientTransaction` (every `query`/`run`,
   `recordGift` included, goes to one client), batched by table. A failure rolls back the whole file and the job says
@@ -621,6 +621,9 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   timeline line, the pledge payment, the renewal, the audit row. `recordGift` takes the same steps (the pledge payment
   from `server/core/pledgePaid.js`), so a step added to one is in both. It is told by its `gift.recorded` event, which isn't `ready`, never by what is missing: a finished gift can
   rightly have paid no pledge. It reads the pledge as it is now, so one she closed stays closed. (FIX-163)
+- What an older gift's row credits, dedicates or matches (more than 30 days old, `server/imports/combined.js`) is saved in the
+  file's own transaction (`import_owed_credits`, `server/imports/owedCredits.js`), written after the response 50 at a time, and
+  cleared as each 50 is in. A restart finishes what is left. Undo forgets it. Nothing a file said is ever held only in memory. (FIX-163)
 - Undo now also removes the timeline lines an import's journeys wrote ("Journey started", each step), so a
   person the file created is removed rather than kept alive by them.
 

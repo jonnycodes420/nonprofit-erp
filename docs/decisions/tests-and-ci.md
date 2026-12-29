@@ -12,7 +12,7 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
 - **A PR on hold runs its quick checks only (HOLD-1).** With `no-automerge` on it, `tree-check`, the guards and semgrep run,
   the plan and the shards don't, and `test` is red and says "On hold, not tested". It is red, not skipped, because GitHub reads a
   skipped required check as passed. Taking the label off runs that same run again, whole (`hold-off.yml`, `scripts/ci/hold.js`);
-  a run that tested everything is never run again that way, so a label is not a second try. The label is read when `tree-check`
+  it does the same for a run cut off before it read the label. One that tested everything is never run again that way: a label is no second try. The label is read when `tree-check`
   starts. So a held PR's last step takes about an hour when GitHub is busy: take the label off as soon as the hold is over.
 - **Main tests the newest waiting version (HOLD-1, Jonathan 28 Dec).** Before a main run takes its eight machines, it steps
   aside when a newer waiting run contains its commit and another main run still has shards to finish and none failed (`scripts/ci/newest-main.js`, in the plan
@@ -43,6 +43,9 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   marketing lane covers marketing and docs, docs covers docs), read from the run's own jobs.
   A marketing or docs run tested only the change, so it is trusted only when main's own run for the
   commit the push sits on (`github.event.before`) passed; otherwise main runs the battery.
+  FASTLANE-2: until 2026-12-29 it didn't for a marketing push: that push kept the marketing lane, so 6d02da62 could reach
+  staging over ten merges nobody had finished testing. Now every push takes the full lane, and an untrusted marketing
+  push runs the battery with the marketing job beside it.
   FIX-129: its `test` passed (or was skipped because that tree had passed) is enough while its staging deploy and walk are
   still going. `test` running, red, cancelled or missing is not, nor is a run that ended red after it.
   docs-only is unchanged. `tests/change-lane.test.js` holds the rule.

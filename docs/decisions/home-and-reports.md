@@ -872,7 +872,7 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   `storedReportsRefresh` (`server/reports/storedRefresh.js`), queued at once when the relay moves the org's
   `gift.recorded` or `donor.changed` events (`outbox.onRelayed`), two at a time, quickest first, skipping any a read
   already stored fresh. Everything else stays with `orgSummaryRefresh`, 2 s later, which no longer touches named
-  answers; `scheduleRefresh` asks for both, so a door with no event is covered.
+  answers; `scheduleRefresh` asks for both, so a door with no event is covered. Inside a transaction it is asked for after the commit (FIX-233).
 - **Work for a whole org is never a `handler:` job per event.** An import or a form fixture writes a `gift.recorded` per
   gift (2,125 in one suite), each handler job is one more row the queue must claim, and every write in a suite waits
   for `handler:` jobs to finish (`tests/lib/drainQueue.js`). As a handler the refresh made import9 take 42 s, not 7,
@@ -985,3 +985,6 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **An action that offers Undo takes the last Undo down as it starts (FIX-65).** On the five, the fourth Done's Undo stayed
   up while the fifth was saving, and pressing it then took back the fourth. `WeekFive.jsx` `act` calls `dismissUndo()`
   first; a screen with repeated quick actions does the same (FIX-54's rule for imports, kept for every repeat).
+- **A list of who gave closes to the period's total (FIX-211).** Somebody whose only row in the dates is a refund of an earlier gift gave
+  nothing, so they are never listed, and the total never changes to match the list. The lines under the list (`closing`,
+  `server/reports/topDonors.js`) say what is missing, each opens its people, and they add up to the Giving summary, on the screen and in every file.

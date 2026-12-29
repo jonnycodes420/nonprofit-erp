@@ -13,6 +13,7 @@ require("../grants/signals");
 require("../outreach/signals");
 require("../thanks/giftCloses");   // FIX-70: what a thanked gift closes (server/donors/giftSignals.js onThanks)
 require("../pledges/heldByKey");   // FIX-152: the pledges an earlier import wrote (server/core/atOneEmail.js)
+require("../events/auctionPlaced");   // FIX-163: the item an auction gift bought (server/core/auctionPlaced.js)
 require("../events/incomeKinds");   // QBO-2: what a gift bought (server/core/incomeKinds.js)
 require("../pledges/incomeKinds");
 require("../outreach/ownSteps");   // FIX-85: the step labels that are Steward's own words (server/insights/channel.js)
@@ -22,6 +23,7 @@ require("../mail/mailboxAccess");   // FIX-186: closing a mailbox whose owner ha
 require("../imports/depositSlips");   // FIX-86: the bank slips still standing (server/core/deposits.js)
 require("../give/planFailure");   // FIX-86: a failed card's plan, and its task (server/core/cardFailed.js)
 require("../give/planMove");   // FIX-93: a plan's own rows, when it moves to a live person (server/core/onlinePerson.js)
+require("../give/trashPlans");   // FIX-161: the plans that keep somebody in the Trash (server/donors/trashHolds.js)
 require("../memberships/trashTerm");   // FIX-93: the term a gift renews when its member is in the Trash (server/core/onlinePerson.js)
 require("../give/planChanges");   // FIX-199: what became of a running plan (server/core/runningPlans.js)
 require("../memberships/planTerm");   // FIX-199: the membership a plan renews (server/donors/planLines.js)

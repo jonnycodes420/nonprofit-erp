@@ -40,11 +40,10 @@ import { readAsk, answerFor } from "../../../shared/asksForGift.js";   // FIX-12
 import { leaveWords } from "./communications/whoGetsIt";   // FIX-154
 import AskBox from "./email-builder/AskBox";
 import { subjectWarning } from "../lib/lengthWords";   // INPUT-1
+import { badTime, boxNote, earliest } from "./communications/timeBox";   // FIX-222: the box is the organization's clock
 import { useSendsFrom, whoOfAudience } from "./email-builder/EmailPanel";   // DONOR-3 item 2
 
 const NOTE_BOX = { background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 8, padding: "10px 12px", fontSize: 12.5, color: T.ink, lineHeight: 1.5 };
-// The local wall-clock "now" for a datetime-local's min, in the browser's zone.
-const nowLocal = () => { const d = new Date(Date.now() + 60000); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
 // ONE LINE THAT ADDS UP, each count opening its list of people.
 export function AudienceLine({ audience, testid = "audience-line" }) {
@@ -88,9 +87,12 @@ export function AudienceLine({ audience, testid = "audience-line" }) {
 
 export default function CampaignEditor({
   isAdmin, isReadOnly, readOnlySent, campaignId, statusBadge, title, form, setForm, initialBlocks, blockTypes, mergeFields, segPreview, onDonorOnlyCopy, onAsksForGift, audiencePicker,
-  openedSay, orgTimezone, sending, testState, sendingIdentity, approvalNote, notReviewed, onBack, onSaveDraft, onSend, onSchedule, onRequestApproval, onTest, onDuplicate,
+  openedSay, onTimeBox, sending, testState, sendingIdentity, approvalNote, notReviewed, onBack, onSaveDraft, onSend, onSchedule, onRequestApproval, onTest, onDuplicate,
 }) {
   const narrow = useNarrow();
+  // FIX-222: the words under the time box say whose zone it is, so it is asked again when she comes back to this tab or to the box.
+  const zoneAsk = useRef(onTimeBox); zoneAsk.current = onTimeBox;
+  useEffect(() => { const back = () => zoneAsk.current(); window.addEventListener("focus", back); return () => window.removeEventListener("focus", back); }, []);
   const shellTop = useShellTop();   // CAMPAIGN-2: under the header and the staging strip, measured
   const [device, setDevice] = useState(narrow ? "phone" : "desktop");
   const [dark, setDark] = useState(useLook().darkEmailPreview);   // APPEAR-1: Settings › Appearance says how a preview opens
@@ -143,7 +145,7 @@ export default function CampaignEditor({
 
   const aud = segPreview && segPreview.audience;
   const scheduleOn = !!form.scheduledAt;
-  const pastTime = scheduleOn && new Date(form.scheduledAt).getTime() <= Date.now();
+  const timeBad = badTime(form);   // the sentence, or ""
   const blockers = preview.problems || [];
   // DONOR-3 item 4: a receipt line that can't be true holds Send, and Send says why in its own words.
   const receiptHold = (preview.checks || []).find(c => c.key === "receipt" && c.state === "block");
@@ -153,7 +155,7 @@ export default function CampaignEditor({
         ? { label: "Waiting for approval", disabled: true, reason: "Waiting for an admin to approve it.", onClick: () => {} }
         : { label: "Ask an admin to approve", onClick: () => saving(() => onRequestApproval(email())), testid: "campaign-request-approval" })
     : scheduleOn
-      ? { label: "Schedule", onClick: () => saving(() => onSchedule(email())), disabled: !!sendReason || pastTime, reason: pastTime ? "That time has already gone. Pick a time from now on." : sendReason, testid: "campaign-schedule" }
+      ? { label: "Schedule", onClick: () => saving(() => onSchedule(email())), disabled: !!sendReason || !!timeBad, reason: timeBad || sendReason, testid: "campaign-schedule" }
       : { label: sending ? "Sending…" : aud == null ? "Counting…" : `Send to ${aud.wouldReach.toLocaleString()}`, onClick: () => saving(() => onSend(email())), disabled: sending || !!sendReason || !aud || aud.sendable === 0, reason: sendReason, testid: "campaign-send" };
   const foot = blocks.find(x => x.type === "footer");
   const sendsFrom = useSendsFrom(sendingIdentity && sendingIdentity.sentence ? sendingIdentity.sentence : null);   // DONOR-3
@@ -192,13 +194,11 @@ export default function CampaignEditor({
       </Sec>
       <Sec title="Send it later" testid="rail-schedule">
         {/* EDITOR-1: empty until she picks a time; a time that has gone is refused. */}
-        <input id="cb-when" type="datetime-local" aria-label="Send it later" data-testid="campaign-schedule-at" value={form.scheduledAt || ""} min={nowLocal()} data-empty={form.scheduledAt ? "false" : "true"}
-          onChange={e => setForm(f => ({ ...f, scheduledAt: e.target.value }))}
+        <input id="cb-when" type="datetime-local" aria-label="Send it later" data-testid="campaign-schedule-at" value={form.scheduledAt || ""} min={earliest(form)} data-empty={form.scheduledAt ? "false" : "true"}
+          onFocus={onTimeBox} onChange={e => setForm(f => ({ ...f, scheduledAt: e.target.value }))}
           style={{ ...paneInput, color: form.scheduledAt ? T.ink : T.ink3 }} />
         <div style={{ ...paneNote, marginTop: 6 }} data-testid="campaign-schedule-note">
-          {!form.scheduledAt ? "Not scheduled. Leave it empty and send it yourself."
-            : pastTime ? "That time has already gone. Pick a time from now on."
-            : <>Goes out at that time in {orgTimezone || "your organization's timezone"}{isAdmin ? "." : ", once an admin approves it."}</>}
+          {boxNote(form, isAdmin)}
         </div>
         {form.scheduledAt && <button type="button" style={{ ...paneBtn, marginTop: 6 }} onClick={() => setForm(f => ({ ...f, scheduledAt: "" }))}>Clear the time</button>}
       </Sec>

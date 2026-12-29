@@ -2,11 +2,15 @@
 // The compare screen's two sides, named for what happens to them: "Kept" and
 // "Merged in". Two records with one name (the usual duplicate) were two
 // identical headings, so nobody could tell which one stays. Under each name:
-// the record's id, the day it was added and its lifetime giving.
+// how to reach them, the day it was added and its lifetime giving. FIX-192: it
+// was the record's code, which nobody at the organization has ever seen.
 import { T } from "../shared";
 import { displayOrgDate } from "../../lib/orgDay";
 
 const fmtMoney = c => "$" + (Number(c || 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const reachedAt = r => [r.email, r.phone].filter(Boolean).join(" · ")
+  || [r.address, r.address2, r.city, r.state].filter(Boolean).join(", ") || "No email, phone or address";
 
 function Side({ word, rec, lifetimeCents, testid }) {
   return (
@@ -14,8 +18,8 @@ function Side({ word, rec, lifetimeCents, testid }) {
       <div style={{ fontSize: 11, fontWeight: 800, color: T.ink3 }}>{word}</div>
       <div style={{ fontSize: 14, fontWeight: 700, color: T.ink, overflowWrap: "anywhere" }}>{rec.name || "No name"}</div>
       <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>
-        <span data-testid={testid + "-id"}>{rec.id}</span>
-        {" · added "}{rec.created_at ? displayOrgDate(rec.created_at) : "on a day not on file"}
+        <div data-testid={testid + "-reach"} style={{ overflowWrap: "anywhere" }}>{reachedAt(rec)}</div>
+        {"Added "}{rec.created_at ? displayOrgDate(rec.created_at) : "on a day not on file"}
         {" · lifetime "}{fmtMoney(lifetimeCents)}
       </div>
     </div>
@@ -32,8 +36,8 @@ export function KeptHeads({ kept, other, lifetimeCents }) {
   );
 }
 
-// The confirm sentence: names the kept record by name and id.
-export const keptSentence = (keptName, keptId, other) =>
-  `${other.name || "The other record"} (${other.id}) is merged into ${keptName} (${keptId}), the record that is kept.`;
+// Which record goes into which, by the headings above it, and the name that is kept.
+export const keptSentence = keptName =>
+  `The record under Merged in is folded into the one under Kept, which will be called ${keptName}.`;
 
 export default KeptHeads;
