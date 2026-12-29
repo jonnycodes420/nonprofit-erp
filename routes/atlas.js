@@ -259,7 +259,7 @@ async function requestOut(orgId, id) {
   const asks = m.status === "needs_answers" ? (await require("../server/atlas/erasedQuestions").questionsWithoutErased(query, orgId, [m])).get(m.id) : [];   // SAFE-8: no erased person is a choice
   return { id: m.id, text: m.text, status: m.status, ai: m.ai, questions: asks,
     lines, waiting, spoke: m.status === "needs_answers" ? (read.atlas && read.atlas.spoke) || "" : (read.atlas && read.atlas.spoke) || RS.spokeOver(AT_.spokeFor(lines, waiting), lines),   // ATLAS-8: never "found" over a can't   // MONEY-3: "Here's what I found." over an answer
-    timings: read.atlas && read.atlas.timings, undoneAt: m.undone_at, follows: (read.atlas && read.atlas.follows) || null,   // ATLAS-3: the request this one followed
+    timings: read.atlas && read.atlas.timings, undoneAt: lines.some(l => l.undoable) ? null : m.undone_at, follows: (read.atlas && read.atlas.follows) || null,   // ATLAS-3: the request this one followed
     proposal: read.atlas && read.atlas.proposal ? read.atlas.proposal : null,   // SENDS-1: what Save will write, or what it wrote
     fixes: await IC.forRequest({ query }, orgId, id),   // ATLAS-14: each card, and what Approve or Undo did
     groupPlan: GA.publicPlan(read.atlas && read.atlas.groupPlan),   // ATLAS-7: the one confirm, and what Do it did
@@ -1394,54 +1394,30 @@ app.post("/atlas/actions/:id/dismiss", requireAuth, checkWriteAccess, wrap(async
 }));
 
 // ── UNDO: ONE LINE, OR THE WHOLE REQUEST ────────────────────────────────────
-async function undoAction(req, a) {
-  const orgId = req.user.orgId;
-  const who = actor(req);
-  let undone = 0;
-  if (GA.GROUP_KINDS.has(a.kind)) {   // ATLAS-7: a group plan's own actions
-    undone += await GA.undoLine({ query, orgId, asHer: (method, path, body) => asHer(req, method, path, body) }, a);
-  } else if (a.run_id) {
-    const writes = await query("SELECT * FROM agent_writes WHERE org_id=? AND run_id=? AND undone_at IS NULL ORDER BY created_at DESC, id DESC", [orgId, a.run_id]);
-    for (const w of writes) {
-      const r = await engine().agentUndoWrite(w, orgId);
-      if (r.ok) { undone++; await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [who.id, who.name, w.id, orgId]); }
-    }
-  } else if (a.card_id && (a.kind === "gift" || a.kind === "pledge")) {   // ATLAS-21: a pledge's Undo removes the pledge it wrote
-    const [m] = await query("SELECT cards FROM voice_memos WHERE id=? AND org_id=?", [a.request_id, orgId]);
-    const c = (j(m.cards) || []).find(x => x.id === a.card_id);
-    const path = c && (a.kind === "gift" ? c.giftId && `/gifts/${c.giftId}` : c.pledgeId && `/pledges/${c.pledgeId}`);
-    if (path) { const d = await asHer(req, "DELETE", path); if (d.status < 300) undone++; else return -1; }
-  }
-  await run("UPDATE atlas_actions SET state='undone', undoable=false, undone_at=NOW(), updated_at=NOW() WHERE id=? AND org_id=?", [a.id, orgId]);
-  return undone;
-}
-async function undoRequest(req, requestId) {
-  const orgId = req.user.orgId;
-  const [m] = await query("SELECT id, text FROM voice_memos WHERE id=? AND org_id=?", [requestId, orgId]);
-  const rows = await query("SELECT * FROM atlas_actions WHERE org_id=? AND request_id=? AND state='done' AND undoable=true ORDER BY created_at DESC", [orgId, requestId]);
-  let undone = 0;
-  for (const a of rows) undone += (await undoAction(req, a)) > 0 ? 1 : 0;
-  await run("UPDATE atlas_actions SET state='discarded', waits=false WHERE org_id=? AND request_id=? AND state='waiting'", [orgId, requestId]);
-  await run("UPDATE voice_memos SET undone_at=NOW(), undone_by=?, undone_by_name=?, status='undone' WHERE id=? AND org_id=?", [actor(req).id, actor(req).name, requestId, orgId]);
-  return { undone, text: m ? m.text : "" };
-}
+// FIX-198: server/atlas/undo.js takes it back and says what stayed.
+const UN = require("../server/atlas/undo"), UNDO = UN.make({ query, run, parse: j, actor, asHer, engine, syncFromCards });
 app.post("/atlas/actions/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const A = await AS();
   const a = await actionRow(orgId, req.params.id);
   if (!a) return res.status(404).json({ error: "Not found" });
   if (a.state !== "done" || a.undoable !== true) return res.status(409).json({ error: "not_undoable", sentence: "That one can't be undone." });
-  if (Date.now() - new Date(a.created_at).getTime() > A.UNDO_DAYS * 86400000) return res.status(409).json({ error: "outside_undo_window" });
-  if ((await undoAction(req, a)) < 0) return res.status(409).json({ error: "not_undone", sentence: "That couldn't be undone, so it is still on file. Remove it from the person's profile." });   // ATLAS-21: never "Undone" over a write that stayed
+  if (Date.now() - new Date(a.created_at).getTime() > A.UNDO_DAYS * 86400000) return res.status(409).json({ error: "outside_undo_window", sentence: `It has been more than ${A.UNDO_DAYS} days, so this can't be undone here.` });
+  const u = await UNDO.oneAtATime(orgId, a.request_id, async () => { const now = await actionRow(orgId, a.id); return now.state === "done" ? UNDO.undoAction(req, now) : {}; });
+  if (u.busy) return res.status(409).json(UN.BUSY);
+  if (u.value.stayed) return res.status(409).json({ error: "not_undone", sentence: UN.lineStayed(u.value.stayed.reason) });   // ATLAS-21: never "Undone" over a write that stayed
   res.json({ ok: true, request: await requestOut(orgId, a.request_id), action: actionOut(await actionRow(orgId, a.id)) });
 }));
 app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [m] = await query("SELECT id, undone_at FROM voice_memos WHERE id=? AND org_id=? AND source LIKE 'atlas%'", [req.params.id, orgId]);
+  const memo = async () => (await query("SELECT id, undone_at FROM voice_memos WHERE id=? AND org_id=? AND source LIKE 'atlas%'", [req.params.id, orgId]))[0];
+  const m = await memo();
   if (!m) return res.status(404).json({ error: "Not found" });
-  if (m.undone_at) return res.status(409).json({ error: "already_undone" });
-  const u = await undoRequest(req, m.id);
-  res.json({ ok: true, undone: u.undone, request: await requestOut(orgId, m.id) });
+  const u = await UNDO.oneAtATime(orgId, m.id, async () => ((await UNDO.isUndone(orgId, await memo())) ? null : UNDO.undoRequest(req, m.id)));
+  const request = await requestOut(orgId, m.id);
+  if (u.busy) return res.status(409).json({ ...UN.BUSY, request });
+  if (!u.value) return res.status(409).json({ error: "already_undone", sentence: "This was already undone.", request });
+  res.json({ ok: true, undone: u.value.undone, stayed: u.value.stays.length, ...(u.value.sentence ? { sentence: u.value.sentence } : {}), request });
 }));
 
 // ── THE BELL AND THE NOTES ──────────────────────────────────────────────────

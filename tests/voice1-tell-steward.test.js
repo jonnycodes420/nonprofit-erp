@@ -13,7 +13,9 @@
 //   §4 two Margarets: nothing is written (and no model is asked) until one is
 //      picked;
 //   §5 with AI off the memo is a note on the chosen person and nothing else;
-//   §6 Undo removes everything the memo did.
+//   §6 Undo removes everything the memo did;
+//   §7 FIX-198: "Undo all of it" takes back what it can and names what is still
+//      on file and why, never "Undone" over a gift that stayed.
 //
 // It boots server.js IN-PROCESS (like capture1-zero-day) because the model is
 // a stand-in: ANTHROPIC_BASE_URL points at a local server.
@@ -21,7 +23,8 @@
 // Planted defects that turned this red: the money card recorded as a gift on
 // the memo (§2), the sensitive screen returning nothing (§3), the which-check
 // removed (§4), the AI-off branch filing a whole conversation (§5), and Undo
-// skipping the run's writes (§6).
+// skipping the run's writes (§6). §7 fails on main, and goes red when undoRequest
+// (server/atlas/undo.js) ignores a refusal again.
 "use strict";
 
 const http = require("http");
@@ -56,7 +59,7 @@ const ORG = "org_voice1", SLUG = "voice1-test", ADMIN = "voice1-admin@example.or
 const sys = "'system:test','test'";
 
 // ── THE STAND-IN MODEL ─────────────────────────────────────────────────────
-const queued = [];
+const queued = [], queuedSteps = [];
 const sentToModel = [];
 const mock = http.createServer((req, res) => {
   let body = "";
@@ -65,6 +68,8 @@ const mock = http.createServer((req, res) => {
     const send = (code, j) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(j)); };
     if (req.url.startsWith("/v1/messages")) {
       sentToModel.push(body);
+      if (body.includes('"atlas_read"')) return send(200, { id: "msg_standin", type: "message", role: "assistant", model: "claude-opus-5", stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 },
+        content: [{ type: "tool_use", id: "tu_1", name: "atlas_read", input: { steps: queuedSteps.shift() || [] } }] });
       return send(200, { id: "msg_standin", type: "message", role: "assistant", model: "claude-opus-5", stop_reason: "tool_use",
         usage: { input_tokens: 1, output_tokens: 1 },
         content: [{ type: "tool_use", id: "tu_1", name: "memo_actions", input: queued.shift() || read({}) }] });
@@ -235,6 +240,98 @@ const count = async (sql, args = [ORG]) => (await q(sql, args))[0].n;
     && !JSON.stringify(tg6.tags).includes("Interest") && Number(dr6) === 0 && Number(tl6) === 0, { leftI, thr6, tags: tg6.tags, dr6, tl6 });
   const u2 = await api("POST", `/voice/memos/${memo1.id}/undo`, tok, {});
   ok("§6 a second Undo does nothing", u2.status === 409, u2.status);
+
+  // ── §7 UNDO ALL OF IT, OVER WHAT STAYS ────────────────────────────────────
+  console.log("\n§7 Undo all of it, over what stays (FIX-198)");
+  const step = o => ({ kind: "other", who: "", target: "", amount_words: "", when_words: "", how: "", words: "", ...o });
+  const RECEIPT = "A gift with a receipt can't be removed until the receipt is voided, on the person's profile.";
+  const tell = async (text, steps) => { queuedSteps.push(steps); return ((await api("POST", "/atlas", tok, { text })).body || {}).request || {}; };
+  const record = async (l, amount) => api("POST", `/atlas/actions/${l.id}/yes`, tok, { cardToken: l.token, confirm: { amount, date: today }, confirmFarOutside: true, confirmOnFile: true });
+  const undoAll = id => api("POST", `/atlas/${id}/undo`, tok, {});
+  const undoneAt = async id => (await q(`SELECT undone_at FROM voice_memos WHERE id=$1`, [id]))[0].undone_at;
+  const onFile = async donor => (await q(`SELECT id, amount::float8 AS amount FROM gifts WHERE org_id=$1 AND donor_id=$2 ORDER BY amount`, [ORG, donor]));
+  const total = async donor => Number((await q(`SELECT total_giving AS t FROM donors WHERE id=$1`, [donor]))[0].t);
+  const receipted = (id, gid) => q(`INSERT INTO receipts (id,org_id,donor_id,gift_id,type,tax_year,receipt_number,amount,deductible_amount,snapshot,created_by,created_by_name)
+    VALUES ($1,$2,'d_v1_james',$3,'gift',2026,$1,250,250,'{}',${sys})`, [id, ORG, gid]);
+  const TWO = await tell("James Whitford gave $250. Margaret Hale gave $400.", [
+    step({ kind: "gift", who: "James Whitford", amount_words: "$250", words: "James Whitford gave $250" }),
+    step({ kind: "gift", who: "Margaret Hale", amount_words: "$400", words: "Margaret Hale gave $400" })]);
+  const gl = (TWO.lines || []).filter(l => l.kind === "gift");
+  for (const l of gl) { const r = await record(l, /250/.test(l.line) ? "$250" : "$400"); if (r.status !== 200) ok("§7 fixture: recorded", false, r.body); }
+  const [gJ] = await onFile("d_v1_james"), [gM] = await onFile("d_v1_marg");
+  ok("§7 fixture: one request recorded two gifts", gl.length === 2 && !!gJ && gJ.amount === 250 && !!gM && gM.amount === 400, { lines: TWO.lines, gJ, gM });
+  await receipted("rc_v1_a", gJ.id);
+  const a1 = await undoAll(TWO.id);
+  const l1 = ((a1.body.request || {}).lines || []).filter(l => l.kind === "gift");
+  ok("§7 the sentence names only the gift that stayed, whose it is and why", a1.status === 200
+    && a1.body.sentence === `One thing couldn't be undone and is still on file: Recorded the $250 gift from James Whitford. ${RECEIPT}`, a1.body.sentence);
+  ok("§7 one gift went, one stayed, and each donor's total is what is on file", (await onFile("d_v1_james")).length === 1 && (await onFile("d_v1_marg")).length === 0
+    && await total("d_v1_james") === 250 && await total("d_v1_marg") === 0, { j: await total("d_v1_james"), m: await total("d_v1_marg") });
+  ok("§7 the request isn't marked undone, and what stayed keeps its tick and its Undo", !(await undoneAt(TWO.id)) && !a1.body.request.undoneAt
+    && l1.filter(l => l.state === "done" && l.undoable).length === 1 && l1.filter(l => l.state === "undone").length === 1, { l1, at: a1.body.request.undoneAt });
+  const own = await api("POST", `/atlas/actions/${l1.find(l => l.undoable).id}/undo`, tok, {});
+  ok("§7 the line's own Undo gives the same reason", own.status === 409 && own.body.sentence === `That couldn't be undone, so it is still on file. ${RECEIPT}`, own.body);
+  const both = await Promise.all([undoAll(TWO.id), undoAll(TWO.id)]);
+  ok("§7 pressed twice at once: neither says Undone, and the gift and its receipt are untouched", both.every(r => /still on file|already being undone/.test(r.body.sentence || "") && !(r.body.request || {}).undoneAt)
+    && (await onFile("d_v1_james")).length === 1 && !(await q(`SELECT voided_at FROM receipts WHERE id='rc_v1_a'`))[0].voided_at, both.map(r => [r.status, r.body.sentence]));
+  await q(`UPDATE voice_memos SET undone_at=NOW(), status='undone' WHERE id=$1`, [TWO.id]);   // as the old Undo left it
+  const old = await api("GET", `/atlas/${TWO.id}`, tok);
+  ok("§7 a request the old Undo marked over a gift that stayed doesn't read as undone", old.status === 200 && !old.body.request.undoneAt, old.body.request && old.body.request.undoneAt);
+  const vd = await api("POST", "/receipts/rc_v1_a/void", tok, { reason: "test" });
+  const twice = await Promise.all([undoAll(TWO.id), undoAll(TWO.id)]);
+  const removed = await count(`SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND entity_type='gift' AND action='deleted' AND entity_id=$2`, [ORG, gJ.id]);
+  ok("§7 the receipt voided, she presses again (two tabs): it goes, once, and now it is Undone", vd.status === 200 && twice.some(r => r.status === 200 && !r.body.sentence && r.body.request.undoneAt)
+    && (await onFile("d_v1_james")).length === 0 && await total("d_v1_james") === 0 && Number(removed) <= 1 && !!(await undoneAt(TWO.id)), { vd: vd.body, twice: twice.map(r => [r.status, r.body.sentence]), removed });
+  const third = await undoAll(TWO.id);
+  ok("§7 and once more says it was already undone", third.status === 409 && third.body.sentence === "This was already undone.", third.body.sentence);
+
+  // A pledge with a payment, a detail kept as a note, and a change a run made that can't come off.
+  const PL = await tell("James Whitford pledged $500. Remind me to call James Whitford on Friday.", [
+    step({ kind: "pledge", who: "James Whitford", amount_words: "$500", words: "James Whitford pledged $500" }),
+    step({ kind: "reminder", who: "James Whitford", when_words: "on Friday", words: "Remind me to call James Whitford on Friday" })]);
+  const PS = PL.proposal && !PL.proposal.savedAt ? (await api("POST", `/atlas/${PL.id}/save`, tok, { proposalId: PL.proposal.id })).body.request : PL;
+  const pled = PS.lines.find(l => l.kind === "pledge"), rem = PS.lines.find(l => l.kind === "reminder");
+  const yp = await record(pled, "$500");
+  const [pRow] = await q(`SELECT id FROM pledges WHERE org_id=$1 AND donor_id='d_v1_james'`, [ORG]);
+  const paid = await api("POST", "/donors/d_v1_james/gifts", tok, { amount: 100, date: today, type: "cash", pledgeId: pRow && pRow.id, idempotencyKey: "v1-pay-1" });
+  const [remRun] = await q(`SELECT run_id FROM atlas_actions WHERE id=$1`, [rem && rem.id]);
+  ok("§7 fixture: a pledge with a payment, and a reminder a run made", yp.status === 200 && !!pRow && paid.status < 300 && !!(remRun && remRun.run_id), { yp: yp.body.error, paid: paid.status, rem });
+  // A row of the run whose table can't be taken back by removing it: the refusal undoAction dropped (item 5).
+  await q(`INSERT INTO agent_writes SELECT (jsonb_populate_record(w, '{"id":"aw_v1_no","entity_table":"donors","entity_id":"d_v1_james","before_row":null}'::jsonb)).* FROM agent_writes w WHERE w.run_id=$1 LIMIT 1`, [remRun.run_id]);
+  const a2 = await undoAll(PL.id), s2 = a2.body.sentence || "";
+  ok("§7 two things stayed: the pledge by its own reason, the run's line because part of it did, and no word about a receipt", a2.status === 200 && /^2 things couldn't be undone and are still on file: /.test(s2)
+    && s2.includes("Recorded the $500 pledge from James Whitford") && s2.includes("This pledge can't be deleted: it has a payment applied to it") && s2.includes("Part of it came off.") && !/receipt/i.test(s2), s2);
+  const s2lines = a2.body.request.lines;
+  ok("§7 both keep their Undo, the pledge is on file and the request isn't undone", ["pledge", "reminder"].every(k => s2lines.find(l => l.kind === k).undoable) && !a2.body.request.undoneAt
+    && (await q(`SELECT 1 FROM pledges WHERE id=$1`, [pRow.id])).length === 1, s2lines);
+
+  // A personal detail she kept as a note (§3) has no Undo of its own; while it is on file, it stayed.
+  await q(`UPDATE voice_memos SET source='atlas' WHERE id=$1`, [memo3.id]);
+  await q(`INSERT INTO atlas_actions (id,org_id,request_id,card_id,kind,state,line,donor_id,undoable,actor_id,created_by) VALUES ('aa_v1_kept',$1,$2,$3,'held_back','done','Kept the detail as a note.','d_v1_james',false,$4,$4)`, [ORG, memo3.id, flag.id, USER]);
+  const k1 = await undoAll(memo3.id);
+  ok("§7 a detail kept as a note is still on file, and it says so", k1.status === 200 && k1.body.sentence === "One thing couldn't be undone and is still on file: Kept the detail as a note. Remove it from the person's profile." && !(await undoneAt(memo3.id)), k1.body.sentence);
+  await q(`DELETE FROM interactions WHERE org_id=$1 AND note=$2`, [ORG, flag.neutral]);
+  const k2 = await undoAll(memo3.id);
+  ok("§7 the note removed on the profile, pressing again says Undone", k2.status === 200 && !k2.body.sentence && !!k2.body.request.undoneAt, k2.body.sentence);
+
+  // The older memo's Undo (POST /voice/memos/:id/undo) tells the same truth.
+  queued.push(read({ how: "call", summary: "Called James.", people: ["James Whitford"], money: [{ kind: "pledge", fund_words: "", quote: "he pledged $700" }] }));
+  const vm = ((await api("POST", "/voice/memos", tok, { text: "Called James Whitford, he pledged $700" })).body || {}).memo || {};
+  const vc = (vm.waiting || []).find(c => c.kind === "money");
+  await api("POST", `/voice/memos/${vm.id}/cards/${vc && vc.id}/yes`, tok, {});
+  const [vp] = await q(`SELECT id FROM pledges WHERE org_id=$1 AND amount=700`, [ORG]);
+  const vpaid = await api("POST", "/donors/d_v1_james/gifts", tok, { amount: 50, date: today, type: "cash", pledgeId: vp && vp.id, idempotencyKey: "v1-pay-2" });
+  const vu = await api("POST", `/voice/memos/${vm.id}/undo`, tok, {});
+  ok("§7 the older memo's Undo names the pledge that stayed and can be pressed again", !!vp && vpaid.status < 300 && vu.status === 200 && !vu.body.memo.undoneAt
+    && /still on file: Recorded the \$700 pledge from James Whitford\. This pledge can't be deleted/.test(vu.body.sentence) && (await q(`SELECT 1 FROM pledges WHERE id=$1`, [vp.id])).length === 1, vu.body.sentence);
+
+  // A group plan's lines answer the same way (the route's refusal, never a guess).
+  const GA = require("../server/atlas/groupAsk");
+  const ran = { journeyId: "j1", journeyMade: "j1", planIds: ["p1"], listAdded: ["a", "b", "c"] };
+  const line = (kind, inIt, codes) => GA.undoLine({ orgId: ORG, asHer: async () => ({ status: codes.shift(), body: {} }),
+    query: async sql => (/voice_memos/.test(sql) ? [{ read: { atlas: { groupPlan: { ran } } } }] : [{ n: inIt }]) }, { kind, request_id: "x" });
+  const g1 = await line("group_journey_new", 1, []), g2 = await line("group_list", 0, [200, 404, 500]), g3 = await line("group_journey", 0, [404]);
+  ok("§7 a journey with somebody in it stayed, one of three left on the list stayed, and people already out did not", /people in it/.test((g1.stayed || {}).reason) && g2.undone === 1 && /^1 of them is/.test((g2.stayed || {}).reason) && g3.stayed === null, { g1, g2, g3 });
 
   await reset();
   mock.close();
