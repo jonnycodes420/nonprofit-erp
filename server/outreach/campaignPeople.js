@@ -13,7 +13,9 @@
 // ANYTHING NEW THAT WRITES group_members, audiences OR A SAVED REPORT goes through ownRules.around(). The send's own
 // check is behind it, for the doors that don't.
 //
-// ORDER OF LOCKS: the emails, in id order, then the group. Every path here keeps it, so two people never wait on each other.
+// ORDER OF LOCKS: the organization's one turn (turn()), then the emails, in id order, then the group. Every path that gives a
+// yes, takes one away because of who gets it, or changes a group takes the turn before its first lock, so two people never
+// wait on each other and nobody gives a yes while who it covers is changing.
 "use strict";
 const crypto = require("crypto");
 const { query, queryTx, withAmbientTransaction } = require("../../db");
@@ -90,6 +92,9 @@ function differs(yes, now) {
   return false;
 }
 
+// One at a time in an organization, until the transaction ends. Before any other lock this file's callers take.
+const turn = (q, orgId) => q("SELECT pg_advisory_xact_lock(hashtext(?))", ["campaign-people:" + orgId]);
+
 // ── KEEPING IT ─────────────────────────────────────────────────────────────
 const HOLDS_A_YES = "(status='scheduled' OR (status='draft' AND approved_at IS NOT NULL))";
 const holdsAYes = c => c.status === "scheduled" || (c.status === "draft" && !!c.approved_at);
@@ -99,9 +104,10 @@ const keep = (q, orgId, id, said) => q(`INSERT INTO campaign_yes_people (campaig
 const keptFor = async (q, orgId, ids) => new Map((ids.length ? await q("SELECT campaign_id, said FROM campaign_yes_people WHERE org_id=? AND campaign_id = ANY(?::text[])", [orgId, ids]) : [])
   .map(r => [r.campaign_id, json(r.said)]));
 
-// An admin has just said yes to this row as it now stands. In the transaction that wrote it.
-async function keepYes(q, orgId, row) {
-  if (row && holdsAYes(row)) await keep(q, orgId, row.id, await says(q, orgId, row.segment, { hold: true }));
+// An admin has just said yes to this row as it now stands. In the transaction that wrote it, which took its turn first.
+// `said`: what the admin's mark was checked against, kept as it was read. A second read could hold somebody new.
+async function keepYes(q, orgId, row, said = null) {
+  if (row && holdsAYes(row)) await keep(q, orgId, row.id, said ? { ...said, who: audienceOf(row.segment) } : await says(q, orgId, row.segment, { hold: true }));
 }
 
 const waitAgain = (q, orgId, id, from) => q(`UPDATE campaigns SET status='awaiting_approval', updated_at=NOW()${YES_GONE} WHERE id=? AND org_id=? AND status=? RETURNING id, name`, [id, orgId, from]);
@@ -126,7 +132,9 @@ async function readThem(q, orgId) {
 
 // Before the change, in its transaction. Answers what to run after it, which says which emails now wait (or null).
 const changing = (table, held) => async (q, req, id) => {
-  const orgId = req.user.orgId, before = await readThem(q, orgId);
+  const orgId = req.user.orgId;
+  await turn(q, orgId);
+  const before = await readThem(q, orgId);
   await q(`SELECT id FROM ${table} WHERE id=? AND org_id=? ${held}`, [String(id), orgId]);
   return async () => {
     const after = await readThem(q, orgId);
@@ -226,13 +234,18 @@ const register = require("../core/ownRules").register;
 register("campaigns", {
   // Put back with a yes on it, by the admin who may (mayMove): that is a yes to who it goes to now.
   back: async (runTx, client, id, orgId) => {
-    const said = await YES.restoredLate(runTx, client, id, orgId), q = (s, a) => queryTx(client, s, a);
+    const q = (s, a) => queryTx(client, s, a);
+    await turn(q, orgId);
+    const said = await YES.restoredLate(runTx, client, id, orgId);
     const [row] = await q("SELECT id, status, segment, approved_at FROM campaigns WHERE id=? AND org_id=?", [id, orgId]);
     if (row && row.status === "scheduled") await keepYes(q, orgId, row);
     return said;
   },
   // Retired, it doesn't go out.
-  leaving: async (q, { orgId, row, mode }) => (mode === "retire" && (await toDrafts(q, orgId, [row.id])).length ? { said: "It was scheduled, so it won't go out." } : null),
+  leaving: async (q, { orgId, row, mode }) => {
+    await turn(q, orgId);
+    return mode === "retire" && (await toDrafts(q, orgId, [row.id])).length ? { said: "It was scheduled, so it won't go out." } : null;
+  },
   leftMany: n => (n === 1 ? "One of them was scheduled, so it won't go out." : `${n} of them were scheduled, so they won't go out.`),
 });
 register("audiences", {
@@ -240,6 +253,7 @@ register("audiences", {
   mayMove: async (row, admin, { back = false } = {}) => (back || !row ? null : mayNotRemove(await using(query, row.org_id, row.id), admin)),
   // Asked again under the emails' locks: one may have been scheduled since the box was read.
   leaving: async (q, { orgId, row, admin }) => {
+    await turn(q, orgId);
     const goes = await using(q, orgId, row.id, { hold: true }), no = mayNotRemove(goes, admin);
     if (no) return { refuse: no.refuse || no };
     await toDrafts(q, orgId, goes.map(c => c.id));
@@ -253,4 +267,4 @@ register("audiences", {
 register("saved_reports", { changing: changing("saved_reports", "FOR NO KEY UPDATE") });
 register("donors", { merged, unmerged });
 
-module.exports = { says, differs, markOf, keepYes, together, atTheSend, heldBack, toDrafts, using };
+module.exports = { says, differs, markOf, turn, keepYes, together, atTheSend, heldBack, toDrafts, using };

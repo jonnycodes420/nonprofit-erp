@@ -1,7 +1,7 @@
 // tests/lib/fix181Checks.js · FIX-181. A YES TO AN EMAIL FOR A GROUP COVERS THE PEOPLE THE GROUP HAD THEN.
 // Run by tests/fix135-admin-yes.test.js (§18 to §24, the server) and tests/fix154-stays-with-group.test.js (§9, the screens).
 //
-// HOW IT GOES RED: on main §18, §20, §22, §23 and §24 fail. Planted, each seen red: says() not following the group inside a group
+// HOW IT GOES RED: on main §18, §20, §22, §23 and §24 fail. §25, and part of §20 and §24, are the review's: 14 red before them. Planted, each seen red: says() not following the group inside a group
 // (§18), the scheduled send reading its list a second time (§21), and an admin's change keeping an answer that already didn't
 // match (§20).
 "use strict";
@@ -98,8 +98,8 @@ async function server({ ok, api, q, wait, MAIL, mk, post, put, act, row, approve
     ok(`${label}: one line says so, in Steward's own name, naming no donor`, said.length === 1 && said[0].summary === `${c.name} didn't go, because who gets it changed after it was approved.` && /^system:/.test(said[0].user_id) && !/Ada|Bo |Cy /.test(JSON.stringify(said)), said);
   };
   const write = async (g, who, before) => { const id = `aw_${run}_${Math.random().toString(16).slice(2)}`; await q(`INSERT INTO agent_writes (id,org_id,tool,entity_table,entity_id,before_row) VALUES ($1,$2,$3,'group_members',$4,$5::jsonb)`, [id, ORG, before ? "remove_from_group" : "add_to_group", `${g.id}:${D(who)}`, before ? JSON.stringify(before) : null]); return api("POST", `/agent/writes/${id}/undo`, staff, {}); };
-  { const g = await byHand("card", ["ada"]), c = await email("s20 card", g.id); const u = await write(g, "bo", { added_by: "u", added_by_name: "n" }); ok("§20 (the Undo ran)", u.status === 200, u.body); await held("§20 way 1", c); }
-  { const g = await byHand("card2", ["ada"]), c = await email("s20 card2", g.id); await write(g, "ada", null); await held("§20 way 2", c); }
+  { const g = await byHand("card", ["ada"]), c = await email("s20 card", g.id); const u = await write(g, "bo", { added_by: "u", added_by_name: "n" }); ok("§20 change A: told which email waits", u.status === 200 && u.body.sentence === AGAIN("s20 card"), u.body); await waits("§20 change A", c.id); }
+  { const g = await byHand("card2", ["ada"]), c = await email("s20 card2", g.id); const u = await write(g, "ada", null); ok("§20 change B", u.status === 200 && u.body.sentence === AGAIN("s20 card2"), u.body); await waits("§20 change B", c.id); }
   { const m = (await api("POST", "/report-people/mailing", staff, { spec: { kind: "builder", label: "s20", def: report("Bath") } })).body, c = await email("s20 report", m.groupId), b = (await q(`SELECT id FROM report_action_batches WHERE org_id=$1 AND made->>'groupId'=$2`, [ORG, m.groupId]))[0];
     const u = await api("POST", `/report-people/batches/${b && b.id}/undo`, staff, {}); ok("§20 (the Undo ran)", u.status === 200, u.body); await held("§20 way 3", c); }
   { const g = await byHand("setup", ["ada"]), c = await email("s20 setup", g.id), ar = `ar_${run}`, sr = `sr_${run}`;
@@ -108,6 +108,8 @@ async function server({ ok, api, q, wait, MAIL, mk, post, put, act, row, approve
     const u = await api("POST", `/setup/runs/${sr}/undo`, admin, {}); ok("§20 (the Undo ran)", u.status === 200 && !(await q(`SELECT 1 FROM audiences WHERE id=$1`, [g.id])).length, u.body); await held("§20 way 4", c); }
   // Somebody else's earlier change is never covered by an admin's later one, to the same group or to another part of it.
   const direct = (g, who) => q(`INSERT INTO group_members (org_id,group_id,donor_id,added_by,added_by_name) VALUES ($1,$2,$3,'system:test','test')`, [ORG, g.id, D(who)]);
+  { const g = await byHand("a row", ["ada"]), c = await email("s20 a row", g.id); await direct(g, "bo"); await held("§20 way 1", c); }
+  { const g = await byHand("a row out", ["ada"]), c = await email("s20 a row out", g.id); await q(`DELETE FROM group_members WHERE group_id=$1`, [g.id]); await held("§20 way 2", c); }
   { const g = await byHand("earlier", ["ada"]), c = await email("s20 earlier", g.id); await direct(g, "bo"); const r = await add(admin, g, "cy"); ok("§20 (the admin is told nothing)", !r.body.waits, r.body); await waits("§20 an admin's change after somebody else's", c.id); }
   { const g = await byHand("mended", ["ada"]), c = await email("s20 mended", g.id); await direct(g, "bo"); await out(admin, g, "bo"); await goes("§20 an admin takes that person out again", c.id, "ada"); }
 
@@ -205,9 +207,45 @@ async function server({ ok, api, q, wait, MAIL, mk, post, put, act, row, approve
   // Trash and back, by an admin, is a yes to who it goes to then.
   { const g = await byHand("back", ["ada"]), c = await email("s24 back", g.id), d = await api("DELETE", `/campaigns/${c.id}`, admin), u = await api("POST", `/deleted-records/${d.body.undoId}/restore`, admin, {}); ok("§24 (back from the trash, and the yes is kept)", u.status === 200 && !!(await kept(c.id)), u.body); await add(staff, g, "bo"); await waits("§24 back from the trash, then changed", c.id); }
   { const g = await byHand("withdrawn", ["ada"]), c = await post(staff, mk("s24 withdrawn", { segment: seg(g.id), scheduledAt: T })); await act(staff, c.id, "request-approval"); await act(admin, c.id, "withdraw-approval", { status: "scheduled" }); await add(staff, g, "bo"); await waits("§24 an admin's withdraw back to scheduled is a yes too", c.id); }
+  // Retired, nobody can be told it is approved or scheduled. Its words can still be saved.
+  { const g = await byHand("retired", ["ada"]), GONE = "This campaign was retired, so its email doesn't go out. Make a copy of it to send.", no = r => r.status === 409 && r.body.message === GONE;
+    const c = await post(staff, mk("s24 asked", { segment: seg(g.id), scheduledAt: T })), d = await post(admin, mk("s24 kept", { segment: seg(g.id) })), from = MAIL.length; await act(staff, c.id, "request-approval");
+    await q(`UPDATE campaigns SET retired_at=NOW() WHERE id = ANY($1::text[])`, [[c.id, d.id]]);
+    const at = mk("s24 kept", { segment: seg(g.id), scheduledAt: T, status: "scheduled" }), r = [await act(admin, c.id, "approve"), await api("PUT", `/campaigns/${d.id}`, admin, at), await api("PUT", `/campaigns/${d.id}`, staff, at), await act(staff, d.id, "request-approval"), await act(admin, d.id, "send")];
+    ok("§24 a retired one: Approve, Schedule, Ask and Send are each refused in a sentence", r.every(no) && (await row(c.id)).status === "awaiting_approval" && (await row(d.id)).status === "draft" && MAIL.length === from, r.map(x => [x.status, x.body]));
+    const s = await put(admin, d.id, mk("s24 kept", { segment: seg(g.id), body: "Other words", status: "draft" })); ok("§24 …its words can be saved", s.id === d.id && (await row(d.id)).body === "Other words", s);
+    const w = await act(admin, c.id, "withdraw-approval", { status: "scheduled" }); ok("§24 …and taken back it is a draft", w.status === 200 && (await row(c.id)).status === "draft", w.body); }
   await q(`DELETE FROM campaigns WHERE org_id=$1 AND id IN (SELECT campaign_id FROM campaign_yes_people WHERE org_id=$1 LIMIT 1)`, [ORG]);
   ok("§24 what is kept goes with its email", !(await q(`SELECT 1 FROM campaign_yes_people y WHERE NOT EXISTS (SELECT 1 FROM campaigns c WHERE c.id=y.campaign_id)`)).length);
   await q(`UPDATE campaigns SET status='draft', retired_at=NULL WHERE org_id=$1`, [ORG]);
+
+  console.log("\n§25 the yes covers who was counted, once, and nobody waits on anybody");
+  for (const [col, nth] of [["deleted_at", "one"], ["archived_at", "two"]]) {
+    const g = await byHand("counted " + col, ["ada", "bo"]); await q(`UPDATE donors SET ${col}=NOW() WHERE id=$1`, [D("bo")]);
+    const c = await email("s25 " + col, g.id), n = (await api("GET", `/campaigns/${c.id}/who`, admin)).body.count; await q(`UPDATE donors SET ${col}=NULL WHERE id=$1`, [D("bo")]);
+    ok(`§25 (${nth}: one was counted)`, n === 1, n); await held(`§25 ${nth}: only who was counted`, c);
+    const d = await email("s25 both " + col, g.id); await q(`UPDATE donors SET ${col}=NOW() WHERE id=$1`, [D("bo")]); await q(`UPDATE donors SET ${col}=NULL WHERE id=$1`, [D("bo")]); await goes(`§25 ${nth}: everybody who was counted`, d.id, "ada,bo"); }
+  const READS = require("../../server/groups/groupReads"), hand = READS.byHand;
+  { const g = await byHand("one read", ["ada"]), c = await post(staff, mk("s25 one read", { segment: seg(g.id), scheduledAt: T })); await act(staff, c.id, "request-approval"); const mark = (await api("GET", `/campaigns/${c.id}/who`, admin)).body.mark;
+    let done = false; READS.byHand = async (...a) => { const r = await hand(...a); if (!done && a[2] === g.id) { done = true; await direct(g, "bo"); } return r; };
+    let a; try { a = await act(admin, c.id, "approve", { mark }); } finally { READS.byHand = hand; }
+    ok("§25 (approved with the mark on screen)", a.status === 200 && done, a.body); await held("§25 what was checked is what is kept", c); }
+  { const g = await byHand("beside", ["ada"]), c = await email("s25 beside", g.id); let theirs = null;
+    READS.byHand = async (...a) => { const r = await hand(...a); if (!theirs && a[2] === g.id) { theirs = write(g, "bo", { added_by: "u", added_by_name: "n" }); await wait(150); } return r; };
+    let r; try { r = await add(admin, g, "cy"); await theirs; } finally { READS.byHand = hand; }
+    ok("§25 (both changes were made)", r.status === 200 && !r.body.waits && (await theirs).status === 200, [r.body, (await theirs).body]); await waits("§25 an admin's change covers their own, never one made beside it", c.id); }
+  bad = [];
+  for (let i = 0; i < 40; i++) {
+    const g = await byHand("turn a" + i, ["ada"]), h = await byHand("turn b" + i, ["ada"]), cs = [];
+    for (const x of [g, h]) { const c = await post(staff, mk(`s25 turn ${i} ${x.id}`, { segment: seg(x.id), scheduledAt: T })); await act(staff, c.id, "request-approval"); cs.push(c); }
+    const r = await Promise.all([add(staff, g, "bo"), act(admin, cs[i % 2].id, "approve"), add(staffHere, h, "bo"), act(admin, cs[1 - i % 2].id, "approve")]);
+    // Whoever came first: an email approved before the change waits, one approved after it covers both people.
+    const now = await Promise.all(cs.map(async (c, k) => [(await row(c.id)).status, Object.values((JSON.parse(JSON.stringify((await kept(c.id) || { said: {} }).said)).people) || {}).flat().length, k]));
+    if (r.some(x => x.status !== 200) || now.some(([s, n]) => !(s === "awaiting_approval" || (s === "scheduled" && n === 2)))) bad.push([i, r.map(x => x.status), now]);
+    if (i % 10 === 9) await clear();
+  }
+  ok("§25 two people change two groups while an admin approves two emails, forty times: everybody gets an answer, and it is right", !bad.length, bad.slice(0, 3));
+  await clear();
 }
 
 // §9 of fix154: the words on the screens, each against what was saved.

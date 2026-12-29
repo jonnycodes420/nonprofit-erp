@@ -50,6 +50,7 @@ async function giftCounts(query, orgId, ids) {
 
 async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
   const split = {}, moved = {};
+  await require("./campaignPeople").turn((s, a) => queryTx(client, s, a), L.orgId);   // FIX-181: before the first lock
   for (const r of REFS) {
     let rows;
     await runTx(client, "SAVEPOINT cmp_ref");

@@ -978,17 +978,19 @@ const AGENT_UNDO_DELETE_OK = new Set(["agent_drafts", "tasks", "interactions", "
   // AGENT-2: rows the Agent made through a screen's route, undone by removing them.
   "volunteer_applications", "volunteer_records", "volunteer_shifts", "volunteer_signups", "event_attendees", "merge_proposals"]);
 
-async function agentUndoWrite(w, orgId) {
+async function agentUndoWrite(w, orgId, req) {
   const table = w.entity_table;
   let before = w.before_row;
   if (typeof before === "string") { try { before = JSON.parse(before); } catch { before = null; } }
   // AGENT-2: two kinds of row the generic restore cannot put back.
   if (table === "group_members") {
     const [gid, did] = String(w.entity_id).split(":");
-    if (!before) { await run("DELETE FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?", [orgId, gid, did]); return { ok: true, action: "deleted" }; }
-    await run(`INSERT INTO group_members (org_id, group_id, donor_id, added_by, added_by_name) VALUES (?,?,?,?,?) ON CONFLICT (group_id, donor_id) DO NOTHING`,
-      [orgId, gid, did, before.added_by || null, before.added_by_name || null]);
-    return { ok: true, action: "restored" };
+    // FIX-181: a change to the group like any other, so an approved email it changes waits again, and `sentence` says which.
+    const { said } = await require("../server/core/ownRules").around("audiences", req, gid, () => (!before
+      ? run("DELETE FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?", [orgId, gid, did])
+      : run(`INSERT INTO group_members (org_id, group_id, donor_id, added_by, added_by_name) VALUES (?,?,?,?,?) ON CONFLICT (group_id, donor_id) DO NOTHING`,
+        [orgId, gid, did, before.added_by || null, before.added_by_name || null])));
+    return { ok: true, action: before ? "restored" : "deleted", ...(said ? { sentence: said } : {}) };
   }
   if (table === "cultivation_plans" && !before) {
     // A journey the Agent started is stopped, not deleted: its drafts and
@@ -2347,7 +2349,7 @@ app.post("/agent/writes/:id/undo", requireAuth, checkWriteAccess, wrap(async (re
   const age = Date.now() - new Date(w.created_at).getTime();
   if (age > A.UNDO_DAYS * 86400000)
     return res.status(409).json({ error: "outside_undo_window", days: A.UNDO_DAYS });
-  const r = await agentUndoWrite(w, req.user.orgId);
+  const r = await agentUndoWrite(w, req.user.orgId, req);
   if (!r.ok) return res.status(409).json({ error: r.reason });
   await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?",
     [actor(req).id, actor(req).name, w.id, req.user.orgId]);

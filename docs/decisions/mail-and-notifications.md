@@ -250,8 +250,10 @@ the morning email unless the person turned on its own reminder, so no step goes 
   audience or a saved report goes through `ownRules.around(table, req, id, work)`, which sends the emails it
   changes back to an admin and gives the sentence to show; the scheduled send checks again and mails the list it
   checked. Every path that gives a yes calls `keepYes` in its own transaction. Fewer people, a new name and somebody
-  who comes to fit an unchanged rule keep the yes. Locks: the emails in id order, then the group. Removing a group
-  an email uses is an admin's, and the email becomes a draft. A retired or merged email is a draft.
+  who comes to fit an unchanged rule keep the yes. Locks: `turn()` before any other, then the emails in id order,
+  then the group. Removing a group
+  an email uses is an admin's, and the email becomes a draft. A retired or merged email is a draft, and Schedule,
+  Approve, Ask and Send refuse it.
 - **A journey step can start from a template (`draft: "template:<id>"`)**: it writes a review draft, never
   a send. Review and Agent drafts can start from a template the same way.
 - **A video thank-you is a draft, never a send.** Saving one writes a `milestone_drafts` row with a link

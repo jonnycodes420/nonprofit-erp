@@ -291,7 +291,9 @@ app.post("/groups/:id/members", requireAuth, checkWriteAccess, wrap(async (req, 
   const a = actor(req);
   const org = await orgTz(orgId);
   const today = orgTime.orgToday(org);   // ORG_TZ_SEAM_OK
-  const { result: joined, said } = await ownRules.around("audiences", req, g.id, () => join(orgId, g.id, ids, a));
+  let joined, said;
+  try { ({ result: joined, said } = await ownRules.around("audiences", req, g.id, () => join(orgId, g.id, ids, a))); }
+  catch (e) { if (e.constraint !== "group_members_group_id_fkey") throw e; return res.status(404).json({ error: "Not found" }); }   // removed while this waited its turn
   // Joining a group can start a journey. Only a real join fires it, once it is saved.
   for (const id of joined) await maybeStartJourneyFromServer(orgId, id, "joined_group", { groupId: g.id, today });
   const added = joined.length;
