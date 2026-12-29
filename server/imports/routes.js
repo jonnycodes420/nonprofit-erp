@@ -799,10 +799,11 @@ app.get("/imports", requireAuth, wrap(async (req, res) => {
   const tzOrg = await orgTz(req.user.orgId);
   // FIX-52: a spreadsheet import still being written, or one that failed and
   // was rolled back, is on the list too, read from its job, never guessed.
-  const jobs = await query(`SELECT j.id, j.file_name, j.status, j.phase, j.done, j.total, j.error, j.started_at, j.created_by_name
+  const jobs = await query(`SELECT j.id, j.file_name, j.phase, j.done, j.total, COALESCE(j.error, ?) AS error, j.started_at, j.created_by_name,
+                                   CASE WHEN j.status='running' AND j.updated_at < NOW() - interval '3 minutes' THEN 'failed' ELSE j.status END AS status
                               FROM sheet_import_jobs j WHERE j.org_id=? AND j.status IN ('running','failed') AND j.started_at > NOW() - interval '7 days'
                                AND NOT EXISTS (SELECT 1 FROM imports i WHERE i.id=j.id AND i.org_id=j.org_id)
-                             ORDER BY j.started_at DESC LIMIT 20`, [req.user.orgId]);
+                             ORDER BY j.started_at DESC LIMIT 20`, [require("./bigJobs").RESTARTED, req.user.orgId]);   // FIX-237: one whose server stopped isn't in progress
   const recent = await recentGiftRuns(req.user.orgId, rows);
   const schedC = await scheduledByRun(req.user.orgId, rows.map(r => r.id));   // TRUTH-6
   res.json({

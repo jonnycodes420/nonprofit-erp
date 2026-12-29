@@ -67,6 +67,7 @@ function trimCache(m, max = 200) {
 const MODEL_SEEN = new Map();   // org|file|columns → the model's proposal, for PREVIEW_TTL_MS
 
 const LL = require("../server/imports/lostLines");   // SAFE-3 item 2
+const FIN = require("../server/imports/sheetFinish"), { RUNNING, RESTARTED, readJob } = FIN;   // FIX-237: what a job really is, and what is left once its file is saved
 function readBody(b) {
   b = b || {};
   const sent = (Array.isArray(b.sheets) ? b.sheets : []).slice(0, MAX_SHEETS);
@@ -430,23 +431,26 @@ async function savedMappingFor(orgId, body, Rm) {
 // After an import commits: her column answers (and the assistant's proposals
 // she imported with) are saved against the file's headers, merged into what
 // was saved before.
-async function saveMappingAfter(orgId, body, who) {
-  const Rm = await R();
-  const key = Rm.headerSetKey(body.sheets);
-  if (!key) return;
-  const fresh = Rm.mappingFromOverrides(body.sheets, body.overrides);
-  const prior = body.answers && body.answers.savedMapping === "off" ? null : await savedMappingFor(orgId, body, Rm);
-  const mapping = { ...((prior && prior.mapping) || {}), ...fresh };
+// FIX-237: what that needs of the file is worked out before it is written, and saved with it (server/imports/sheetFinish.js).
+async function mappingOf(body) {
+  const Rm = await R(), key = Rm.headerSetKey(body.sheets);
+  return key ? { key, headers: Rm.fileHeaders(body.sheets), fresh: Rm.mappingFromOverrides(body.sheets, body.overrides), off: !!(body.answers && body.answers.savedMapping === "off") } : null;
+}
+async function saveMapping(orgId, m, who) {
+  if (!m) return;
+  const [prior] = m.off ? [] : await query("SELECT id, mapping FROM import_shape_mappings WHERE org_id=? AND kind='sheet' AND shape_key=?", [orgId, m.key]);
+  const mapping = { ...((prior && (typeof prior.mapping === "string" ? JSON.parse(prior.mapping) : prior.mapping)) || {}), ...m.fresh };
   await require("../server/shared/raceHold").at(`import-mapping:${orgId}`);
-  if (!Object.keys(fresh).length) {
+  if (!Object.keys(m.fresh).length) {
     if (prior) await run("UPDATE import_shape_mappings SET times_used = times_used + 1, last_used_at = NOW() WHERE id=? AND org_id=?", [prior.id, orgId]);
     return;
   }
   await run(`INSERT INTO import_shape_mappings (id, org_id, shape_key, headers, mapping, kind, created_by, created_by_name)
              VALUES (?,?,?,?::jsonb,?::jsonb,'sheet',?,?)
              ON CONFLICT (org_id, shape_key) DO UPDATE SET mapping = EXCLUDED.mapping, times_used = import_shape_mappings.times_used + 1, last_used_at = NOW()`,
-    [newId("ism"), orgId, key, JSON.stringify(Rm.fileHeaders(body.sheets)), JSON.stringify(mapping), who.id, who.name]);
+    [newId("ism"), orgId, m.key, JSON.stringify(m.headers), JSON.stringify(mapping), who.id, who.name]);
 }
+FIN.mount({ saveMapping, undoOf, finishJob: (id, status, payload, opts) => finishJob(id, status, payload, null, opts) });
 
 const READ = require("../server/imports/readFile");   // FIX-71: a big file never holds the server
 async function buildUnderstanding(req, body, opts = {}) {
@@ -702,10 +706,8 @@ const crypto = require("crypto");
 const DB = require("../db");
 const BJ = require("../server/imports/bigJobs");
 const bigTell = () => ({ query: DB.query, notifyUserOnce: ctx.notifyUserOnce, appUrl: require("../server/shared/publicUrl").publicAppUrl() });
-const RUNNING = new Map();          // job id → its promise, in this process
 const JOB_BATCH = 500;
 const GIFT_BATCH = 100;             // IMPORT-7: gifts a statement, and the progress written once a batch
-const STALE_MS = 3 * 60 * 1000;     // a running job nobody has touched for this long died with its server
 
 // The same cells are the same file, whatever it is called and wherever it was opened.
 function fileFingerprint(body) {
@@ -723,21 +725,13 @@ function jobView(j) {
            sentence: j.status === "running" ? `${j.phase || "Starting"}…`
              : j.status === "failed" ? `Not imported. ${j.error || "The import stopped."} Nothing was written.` : null };
 }
-async function readJob(orgId, id) {
-  const [j] = await DB.queryOutside("SELECT * FROM sheet_import_jobs WHERE id=? AND org_id=?", [id, orgId]);
-  if (j && j.status === "running" && !RUNNING.has(j.id) && Date.now() - new Date(j.updated_at).getTime() > STALE_MS) {
-    // its server stopped mid-write; the transaction went with it
-    await DB.runOutside(`UPDATE sheet_import_jobs SET status='failed', error=?, finished_at=NOW(), updated_at=NOW() WHERE id=? AND status='running'`,
-      ["The server restarted while this file was being written, so it was rolled back. Import the file again.", j.id]);
-    return readJob(orgId, id);
-  }
-  return j || null;
-}
-async function finishJob(id, status, payload, error) {
-  const [j] = await DB.queryOutside(`UPDATE sheet_import_jobs SET status=?, result=?::jsonb, error=?, finished_at=NOW(), updated_at=NOW(), phase=NULL WHERE id=? RETURNING org_id, created_by, rows`,
-    [status, JSON.stringify(payload), error || null, id]);
+// `quiet`: nobody is told. FIX-237: a file that was saved ended when it was saved, however much later its last steps were done.
+async function finishJob(id, status, payload, error, { quiet = false } = {}) {
+  const [j] = await DB.queryOutside(`UPDATE sheet_import_jobs j SET status=?, result=?::jsonb, error=?, updated_at=NOW(), phase=NULL,
+      finished_at=COALESCE((SELECT i.committed_at FROM imports i WHERE ?::boolean AND i.id=j.id AND i.org_id=j.org_id), NOW()) WHERE id=? RETURNING org_id, created_by, rows`,
+    [status, JSON.stringify(payload), error || null, !!payload.stopped, id]);
   // FIX-71: the person who started a big one is told it ended, once (server/imports/bigJobs.js)
-  if (j && Number(j.rows) > BJ.BIG_ROWS) BJ.tellStarter(bigTell(), j.org_id, `import:${id}`, j.created_by).catch(e => console.error("[sheet-import] telling the starter:", e.message));
+  if (j && !quiet && Number(j.rows) > BJ.BIG_ROWS) BJ.tellStarter(bigTell(), j.org_id, `import:${id}`, j.created_by).catch(e => console.error("[sheet-import] telling the starter:", e.message));
 }
 function progress(id) {
   let last = 0;
@@ -1244,47 +1238,34 @@ function giftLineOf({ giftsCreated = 0, giftCents = 0, installmentGifts = 0, ins
   return { rows, ...(two ? { two } : {}), gifts: giftsCreated - refunds, giftCents: giftCents - refundCents, refunds, refundCents, firstPayments: installmentGifts, firstPaymentCents: installmentCents, totalCents, sentence: words.join(" · ") };
 }
 
-// One job: under the org's import lock, in one transaction. Anything that
-// throws rolls the file back whole, and the job says so.
+// One job: under the org's import lock, in one transaction. Anything that throws before the commit rolls the file back whole, and
+// the job says so. FIX-237: once it has committed, nothing here may say so; whether it did is read, never guessed.
 async function runJob(req, body, importId, who) {
-  const orgId = req.user.orgId;
-  const report = progress(importId);
+  const orgId = req.user.orgId, report = progress(importId), rest = FIN.keepTouched(importId);
+  let left = null;
   try {
-    const out = await withAdvisoryLock("import:" + orgId, () => DB.withAmbientTransaction(async () => {
+    const mapping = await mappingOf(body);
+    await withAdvisoryLock("import:" + orgId, () => DB.withAmbientTransaction(async () => {
       // TYPES-1: this door types every row before it writes, so its transaction is held to the type rules at the database
       await run("SELECT set_config('steward.typed_import', 'on', true)"); await PEOPLE.mark(run, importId);
       const r = await writePlan({ req, body, importId, who, report });
       // a plan refused before writing leaves nothing to commit; throwing keeps that true
       if (r.status !== 201) { const e = new Error("refused"); e.refused = r; throw e; }
-      await require("../server/db/query").lockKept(); return r;   // FIX-197: its lock dropped, so nothing is kept
+      left = { status: r.status, body: r.body, touched: r.touched, filled: r.filled, who, mapping };
+      await FIN.save(run, orgId, importId, left);
+      await require("../server/db/query").lockKept();   // FIX-197: its lock dropped, so nothing is kept
     }));
-    // LIST-2: the tables the next screen reads, before she sees "done" (guarded, never blocks). FIX-126: and before the
-    // import's own duplicate check just below, which read its new gifts as if the org had none.
-    await require("../middleware/analyzeAfterImport").analyzeAfterImportGuarded("sheet-import");
-    // FIX-59 · DATA HEALTH IS CURRENT. The import's own check runs inside the
-    // job, before it says done, so its "Review N possible duplicates" task is
-    // part of the run the moment she sees the receipt (and Undo takes it). A
-    // check that fails never fails the import: it is a read.
-    await require("./dataHealth").runDataHealth(orgId, { trigger: "import", importId })
-      .catch(e => console.error("[sheet-import] data health:", e.message));
-    // ONBOARD-3: a new org's first donor file makes "Does this match your old system?" due, before Home.
-    await require("../server/onboard/totals").markDue(query, orgId, importId)
-      .catch(e => console.error("[sheet-import] totals due:", e.message));
-    // FIX-62: her column answers are saved before it says done, or the next file could ask them again.
-    await saveMappingAfter(orgId, body, who).catch(e => console.error("[sheet-import] saved mapping:", e.message));
-    // after the commit, outside it: the one after-change step for everyone touched. FIX-62: written before it says done,
-    // or a restart between the two lost the step, and the lists read Lapsing and On track from before the file (ledger2).
-    await require("../server/effects/afterChange").afterChange(orgId, out.touched, { door: "sheet_import", history: true })
-      .catch(e => console.error("[sheet-import] after change:", e.message));
-    out.body.remindersToday = await FIELD_USE.imported(orgId, out.filled);   // FIX-116: whose own date starts a reminder today
-    await require("../server/shared/raceHold").at(`import-done:${orgId}`);
-    await finishJob(importId, "done", { status: out.status, body: out.body }); await require("../server/imports/importAudit").importCommitted(req, orgId, importId);   // FIX-77 item 6: the import's one plain audit entry
+    await FIN.finishNow(req, orgId, importId, left);
   } catch (e) {
     if (e && e.refused) { await finishJob(importId, "failed", e.refused, e.refused.body.message); return; }
-    console.error("[sheet-import] job failed, rolled back:", importId, e && (e.stack || e.message));
+    console.error("[sheet-import] job failed:", importId, e && (e.stack || e.message));
+    // the commit itself can lose its answer: the file's own row says whether it is in. Unread, the job stays as it is, and the queue looks again
+    const saved = left && await FIN.isIn(orgId, importId).catch(() => null);
+    if (saved === null && left) return;
+    if (saved) { await FIN.finishNow(req, orgId, importId, left); return; }
     const why = "Something went wrong while writing it" + (e && e.code ? ` (${e.code})` : "") + ", so all of it was rolled back.";
     await finishJob(importId, "failed", { status: 500, body: { error: "import_failed", message: `Not imported. ${why} Nothing was written.` } }, why);
-  }
+  } finally { rest(); }
 }
 
 app.post("/sheet-import/commit", requireAuth, importOpen, checkWriteAccess, wrap(async (req, res) => {
@@ -1317,30 +1298,28 @@ app.post("/sheet-import/commit", requireAuth, importOpen, checkWriteAccess, wrap
   // same file and answers while one runs) are the keys underneath. Every
   // query in here uses the lock's own client: a waiter holds a pool
   // connection, so the holder must not need another one.
-  const stale = j => j.status === "running" && !RUNNING.has(j.id) && Date.now() - new Date(j.updated_at).getTime() > STALE_MS;
   const claim = await DB.withTransaction(async c => {
     await DB.queryTx(c, "SELECT pg_advisory_xact_lock(hashtext(?))", ["sheet-import-commit:" + orgId]);
-    const restarted = "The server restarted while this file was being written, so it was rolled back. Import the file again.";
-    // A job by its id is the answer while it runs, or once done while its run
-    // is on file. A job whose run is gone (an org reset, a purge) or that
-    // failed is history, and a new attempt under that id starts afresh.
+    // A job by its id is the answer while it runs, and once its file is in, whatever its row was left saying (FIX-237): its saved
+    // receipt, and nothing written. A job whose run is gone (an org reset, a purge) or that failed with nothing in is history,
+    // and a new attempt under that id starts afresh.
+    const on = (sql, args) => DB.queryTx(c, sql, args);
     if (asked) {
-      const [j] = await DB.queryTx(c, "SELECT * FROM sheet_import_jobs WHERE id=? AND org_id=?", [asked, orgId]);
-      if (j && j.status === "running" && !stale(j)) return { job: j };
-      if (j && j.status === "done" && (await DB.queryTx(c, "SELECT 1 FROM imports WHERE id=? AND org_id=?", [j.id, orgId])).length) return { job: j };
+      const j = await FIN.jobRow(on, orgId, asked);
+      if (j && (j.is_in || (j.status === "running" && !FIN.stopped(j)))) return { job: j, read: true };
       if (j) await DB.runTx(c, "DELETE FROM sheet_import_jobs WHERE id=? AND org_id=?", [j.id, orgId]);
     }
-    // the same file and answers, still running: that job
-    const [same] = await DB.queryTx(c, "SELECT * FROM sheet_import_jobs WHERE org_id=? AND request_key=? AND status='running' ORDER BY started_at DESC LIMIT 1", [orgId, key]);
-    if (same && !stale(same)) return { job: same };
-    if (same) await DB.runTx(c, "UPDATE sheet_import_jobs SET status='failed', error=?, finished_at=NOW(), updated_at=NOW() WHERE id=? AND status='running'", [restarted, same.id]);
+    // the same file and answers, still running, or in with its server stopped just after: that job. One she has undone since is not in her way
+    const same = await FIN.sameFile(on, orgId, key);
+    if (same && (!FIN.stopped(same) || (same.is_in && !same.undone))) return { job: same, read: true };
+    if (same) await DB.runTx(c, "UPDATE sheet_import_jobs SET status=?, error=?, finished_at=NOW(), updated_at=NOW() WHERE id=? AND status='running'", same.is_in ? ["done", null, same.id] : ["failed", RESTARTED, same.id]);
     const id = asked || "imp_" + uuid().replace(/-/g, "").slice(0, 16);
     const ins = await DB.queryTx(c, `INSERT INTO sheet_import_jobs (id, org_id, request_key, status, phase, file_name, created_by, created_by_name, rows)
                                      VALUES (?,?,?,'running','Starting',?,?,?,?) ON CONFLICT DO NOTHING RETURNING *`,
       [id, orgId, key, (body.fileName || "Spreadsheet").slice(0, 200), who.id, who.name, body.sheets.reduce((n, sh) => n + Math.max(0, sh.grid.length - 1), 0)]);   // FIX-71: a big job is known from its first second
     return { job: ins[0] || null, start: !!ins.length };
   });
-  let job = claim.job;
+  let job = claim.read ? await readJob(orgId, claim.job.id) : claim.job;
   // started only once the row is committed, so its progress writes land
   if (claim.start) {
     // IMPORT-7: under TEST_MODE the job says how many statements it sent, which
@@ -1357,7 +1336,7 @@ app.post("/sheet-import/commit", requireAuth, importOpen, checkWriteAccess, wrap
     previewOrgId: (req.body && req.body.previewOrgId) ? String(req.body.previewOrgId).slice(0, 80) : null });
   if (background) return res.status(202).json(jobView(job));
   // a caller that waits: the same job, then the same answer as before
-  if (RUNNING.has(job.id)) await RUNNING.get(job.id);
+  if (RUNNING.has(job.id)) { await RUNNING.get(job.id); job = await readJob(orgId, job.id, { over: true }); }
   for (let i = 0; job && job.status === "running" && i < 1200; i++) { await new Promise(r => setTimeout(r, 250)); job = await readJob(orgId, job.id); }
   const v = jobView(job);
   if (v.status === "running") return res.status(202).json(v);
@@ -1444,12 +1423,13 @@ app.post("/imports/:id/date-undated", requireAuth, checkWriteAccess, wrap(async 
 // ONBOARD-4 · "Send it to us": a person on /ops presses Load and the reviewed cells
 // run through this same job (server/onboard/concierge.js), so it is the normal import, with its Undo.
 INTERNAL.commit = async (orgId, user, sent, who) => {
-  const b = readBody(sent);
+  const b = readBody(sent), key = requestKeyOf(orgId, b), before = await FIN.cutOff(orgId, key);
+  if (before) return jobView(await readJob(orgId, before));   // FIX-237: Load pressed again after a stop, and the file is in
   const id = "imp_" + uuid().replace(/-/g, "").slice(0, 16);
   await DB.runOutside(`INSERT INTO sheet_import_jobs (id, org_id, request_key, status, phase, file_name, created_by, created_by_name)
-                       VALUES (?,?,?,'running','Starting',?,?,?)`, [id, orgId, requestKeyOf(orgId, b), (b.fileName || "Spreadsheet").slice(0, 200), who.id, who.name]);
+                       VALUES (?,?,?,'running','Starting',?,?,?)`, [id, orgId, key, (b.fileName || "Spreadsheet").slice(0, 200), who.id, who.name]);
   await runJob({ user: { ...user, orgId }, body: {} }, b, id, who);
-  return jobView(await readJob(orgId, id));
+  return jobView(await readJob(orgId, id, { over: true }));
 };
 }
 

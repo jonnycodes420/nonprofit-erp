@@ -507,6 +507,8 @@ const PROD_READONLY = [
   "fix167-sequence-doubles-readonly",
   // FIX-163: lists, by org, imports that hold more gifts than their file brought in, and counts "Two gifts" answers from before the fix; ids and counts, READ ONLY session, no --apply.
   "fix163-doubled-import-gifts-readonly",
+  // FIX-237: lists, by org, spreadsheets called "Not imported" though they are in; ids, dates and counts, READ ONLY session, no --apply.
+  "fix237-said-not-imported-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
   "fix93-gifts-in-trash-readonly",
   // FIX-161: counts people in the Trash with a plan that can still charge and, with --stripe, lists plans Steward has no row of; ids,
