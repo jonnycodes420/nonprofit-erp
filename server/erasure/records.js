@@ -104,17 +104,17 @@ async function write(client, orgId, donorId, { who = {}, asked = "not_recorded",
   await client.query(
     `INSERT INTO erasure_records (id, org_id, person_id, number, year, seq, erased_at, erased_on, erased_by, erased_by_name,
        erased_by_role, asked_by, gifts_kept, gifts_kept_cents, notes_removed, activity_removed, tasks_removed, drafts_removed,
-       files_removed, tags_removed, mailings_left, journeys_left, after_the_fact, created_by, created_by_name)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)`,
+       files_removed, tags_removed, mailings_left, journeys_left, after_the_fact, created_by, created_by_name, plans_left)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)`,
     [id, orgId, donorId, nb.number, nb.year, nb.seq, when, nb.day, by, who.name || "Steward",
       roleWords(who.role) || null, key, kept.gifts_kept, kept.gifts_kept_cents, c("notes_removed"), c("activity_removed"), c("tasks_removed"), c("drafts_removed"),
-      c("files_removed"), c("tags_removed"), c("mailings_left"), c("journeys_left"), !!afterTheFact, by, who.name || "Steward"]);
+      c("files_removed"), c("tags_removed"), c("mailings_left"), c("journeys_left"), !!afterTheFact, by, who.name || "Steward", c("plans_left")]);
   return { id, number: nb.number };
 }
 
 // ── what the screens read ────────────────────────────────────────────────────────────────────────────────────────────
 const COLS = `id, number, erased_on, erased_by_name, erased_by_role, asked_by, gifts_kept, gifts_kept_cents, notes_removed, activity_removed,
-  tasks_removed, drafts_removed, files_removed, tags_removed, mailings_left, journeys_left, after_the_fact, created_at`;
+  tasks_removed, drafts_removed, files_removed, tags_removed, mailings_left, journeys_left, plans_left, after_the_fact, created_at`;
 
 // The words of one row's counts. A count a record from before ERASE-3 could not see is said as such, never as 0.
 function removedWords(r) {
@@ -127,6 +127,8 @@ function takenOutWords(r) {
   const k = TAKEN_OUT.filter(([c]) => num(r[c]) > 0).map(([c, one, many]) => n(r[c], one, many));
   return k.length ? `Taken out of ${k.join(" and ")}.` : "In no mailing or journey.";
 }
+// FIX-161: she erased them and left their plan. Said as a count, or not at all.
+const plansWords = r => num(r.plans_left) ? `${n(r.plans_left, "recurring plan", "recurring plans")} left running.` : "";
 const keptWords = r => num(r.gifts_kept_cents) || num(r.gifts_kept)
   ? `Kept: ${n(r.gifts_kept, "gift", "gifts")} (${usd(num(r.gifts_kept_cents))}) as ${num(r.gifts_kept) === 1 ? "an anonymous gift" : "anonymous gifts"}, for the organization's financial records.`
   : "No gifts were on file, so nothing was kept.";
@@ -139,7 +141,7 @@ function shape(r) {
     afterTheFact: !!r.after_the_fact, afterTheFactWords: r.after_the_fact ? AFTER_THE_FACT : "",
     counts: Object.fromEntries([...REMOVED, ...TAKEN_OUT].map(([c]) => [c, r[c] == null ? null : num(r[c])])),
   };
-  out.kept = keptWords(r); out.removed = removedWords(r); out.takenOut = takenOutWords(r);
+  out.kept = keptWords(r); out.removed = removedWords(r); out.takenOut = [takenOutWords(r), plansWords(r)].filter(Boolean).join(" ");
   return out;
 }
 

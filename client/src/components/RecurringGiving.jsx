@@ -16,13 +16,10 @@ import { Figure, FigureContext } from "./Figure";
 import { countLabel, plural } from "../../../shared/countWords";
 import { fundLabel } from "../../../shared/giftWords.js";   // FEEL-1: one name for "no fund"
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
+import { cancelPlan, notified, pressPlan as press } from "../lib/cancelPlan";   // FIX-161: one confirm and one cancel
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
 
-// FIX-15 Part 3 — "notified" only when the email provider took the message.
-const notified = (r, name) => (r && r.already ? "It was already saved, so nobody was emailed again." : r && r.donorNotified === false
-  ? `The email to ${name} did not go, so tell them yourself.`
-  : `${name} has been emailed.`);
 
 // BUILD-57 Part 1 — the recurring-giving surface a development office manages
 // from. Two exports: RecurringView (the full Fundraising → Recurring page:
@@ -709,8 +706,6 @@ export function RecurringView({ onNavigate, isReadOnly }) {
       .then(r => { say(r.sentence || "Restored."); load(); }))
     .catch(e => say(e?.body?.sentence || errorMessage(e, "Nobody was restored.")));
 
-  // FIX-199: what this page showed goes with the press, so a gift somebody else just changed is left alone and she is told.
-  const press = (sub, path, body = {}) => apiFetch(`/recurring/subs/${sub.id}/${path}`, { method: "POST", body: JSON.stringify({ ...body, seen: { status: sub.status, amount: sub.amount } }) });
   const refused = (e, fallback) => { say(errorMessage(e, fallback), 9000); load(); };
 
   const doAction = (key, sub) => {
@@ -727,15 +722,8 @@ export function RecurringView({ onNavigate, isReadOnly }) {
       return;
     }
     if (key === "cancel") {
-      const tell = !sub.trashLive || !!sub.canTell, named = !sub.trashLive || sub.canRestore;   // FIX-151: an erased person is never named
-      const after = !sub.trashLive ? "They won't be charged again, and they'll be notified."
-        : `They won't be charged again. ${tell ? "Steward will email them that it is canceled." : named && !sub.deceased ? "Steward won't email them, so tell them yourself." : "Nobody is emailed."}`;
-      askConfirm({ title: named ? `Cancel ${sub.donorName}'s recurring gift?` : "Cancel this recurring gift?", body: `${money(sub.amount)}${per(sub.interval)}. ${after}`, yes: "Cancel the gift", no: "Keep it", danger: true })
-        .then(ok => { if (!ok) return;
-          press(sub, "cancel")
-            .then(r => { say(tell || r.donorNotified ? `Canceled. ${notified(r, sub.donorName)}` : "Canceled. Nobody was emailed."); load(); })
-            .catch(e => refused(e, "Couldn't cancel."));
-        });
+      cancelPlan({ ...sub, off: !!sub.trashLive, named: !sub.trashLive || sub.canRestore })   // FIX-151: an erased person is never named
+        .then(said => { if (said) { say(said); load(); } }, e => refused(e, "Couldn't cancel."));
       return;
     }
     if (key === "cardlink") {

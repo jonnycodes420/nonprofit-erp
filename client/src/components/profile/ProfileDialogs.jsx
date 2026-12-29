@@ -1,8 +1,37 @@
 // components/profile/ProfileDialogs.jsx (PROFILE-3): part of the donor profile, cut from DonorProfile.jsx.
+import { useEffect, useState } from "react";
+import { apiFetch } from "../../api";
 import { Modal, T, alpha, fmtFull } from "../shared";
+import { useLiveRead } from "../../lib/liveRead";
+import { cancelHeld } from "../../lib/cancelPlan";
+import { errorMessage } from "../../lib/domainError";
 import { linkedPeople } from "../../lib/linkedPeople";
 
+// FIX-161: before somebody is erased, a card that can still be charged. `onSay` hears { ok, stays }: whether Erase may be pressed,
+// and whether she ticked the box. Until the answer is in, and when it can't be had, it may not.
+function ErasePlan({donor,onSay}){
+  const [any,setAny]=useState(false),[busy,setBusy]=useState(false),[said,setSaid]=useState("");
+  const {data,error,reload}=useLiveRead("profile.erase-plan",["person","gift"],()=>apiFetch(`/donors/${donor.id}/erase-check`,{cache:"no-store"}),[donor.id]);
+  const bad=!!error, c=bad?null:data, has=!!(c&&c.sentence);
+  useEffect(()=>{ onSay({ok:!!c&&(!has||any),stays:has&&any}); },[c,has,any]);
+  // The same confirm and the same cancel as Recurring (lib/cancelPlan.js); the box then reads again what is left.
+  const cancel=async()=>{ setBusy(true); setSaid("");
+    try{ setSaid(await cancelHeld(donor,c)||""); }catch(e){ setSaid(errorMessage(e,"The plan was not canceled.")); }
+    setBusy(false); reload(); };
+  if(!bad&&!has) return said?<div role="status" style={{margin:"12px 0"}}>{said}</div>:null;
+  return (<div data-testid="dp-erase-plan" style={{borderLeft:"3px solid "+T.gold500,padding:"2px 0 2px 12px",margin:"12px 0"}}>
+    {bad?<div role="alert">Steward couldn't check for a plan. <button type="button" onClick={reload} style={{background:"none",border:"none",padding:0,font:"inherit",color:T.ink,textDecoration:"underline",cursor:"pointer"}}>Try again.</button></div>
+      :<><div>{c.sentence}</div>
+        <div style={{display:"flex",gap:14,alignItems:"center",flexWrap:"wrap",marginTop:8}}>
+          <button type="button" data-testid="dp-erase-cancel-plan" disabled={busy} onClick={cancel} style={{background:T.white,color:T.ink,border:"1px solid "+T.bg3,borderRadius:8,padding:"7px 14px",fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Cancel the plan</button>
+          <label style={{display:"flex",gap:7,alignItems:"center",fontSize:13}}><input type="checkbox" checked={any} onChange={e=>setAny(e.target.checked)}/>Erase anyway and leave the plan running</label>
+        </div>{said&&<div role="status" style={{marginTop:8}}>{said}</div>}</>}
+  </div>);
+}
+
 function ProfileDialogs({relationships=[],createHousehold,donor,eraseAsked,setEraseAsked,eraseChoices,eraseBusy,eraseMsg,eraseOpen,erasePerson,eraseWord,hhModalOpen,hhPeople,hhPick,hhSearch,isAdmin,setEraseOpen,setEraseWord,setHhModalOpen,setHhPick,setHhSearch}){
+  const [plan,setPlan]=useState({ok:false,stays:false});   // FIX-161
+  const canErase=eraseWord==="ERASE"&&!!eraseAsked&&plan.ok;
   // STALE-2: person-to-person links only (a "works at" organization is not household).
   const hhLinked=linkedPeople({relationships,donorId:donor.id}).filter(x=>x.rel&&!x.rel.side&&!x.rel.relatedDonorDeceased);
   const hhLinkedIds=new Set(hhLinked.map(x=>x.id));
@@ -54,6 +83,7 @@ function ProfileDialogs({relationships=[],createHousehold,donor,eraseAsked,setEr
             {isAdmin&&eraseOpen&&(<Modal onClose={()=>setEraseOpen(false)} width={520} title="Erase this person">
               <div data-testid="dp-erase-confirm" style={{fontSize:13.5,color:T.ink,lineHeight:1.55}}>
                 <strong>Erase {donor.name}?</strong> Their name, contact details, notes, tags, photo and every logged email, meeting and conversation are removed for good. Their gifts stay as anonymous gifts, so your books, the receipts already issued and every total still match to the cent. If they asked not to be emailed, their address stays on your do-not-email list so they are never mailed again. This cannot be undone.
+                <ErasePlan donor={donor} onSay={setPlan}/>
                 {/* ERASE-3: who asked goes on the erasure's permanent record, which never holds their name. */}
                 <label style={{display:"flex",flexDirection:"column",gap:4,marginTop:10,fontWeight:700,fontSize:12.5}}>Who asked for this?
                   <select data-testid="dp-erase-asked" value={eraseAsked} onChange={e=>setEraseAsked(e.target.value)} aria-label="Who asked for this"
@@ -66,8 +96,8 @@ function ProfileDialogs({relationships=[],createHousehold,donor,eraseAsked,setEr
                 <div style={{display:"flex",gap:8,marginTop:10,flexWrap:"wrap",alignItems:"center"}}>
                   <input value={eraseWord} onChange={e=>setEraseWord(e.target.value)} placeholder="Type ERASE" aria-label="Type ERASE to confirm"
                     style={{border:"1px solid "+T.bg3,borderRadius:8,padding:"8px 10px",fontSize:13,fontFamily:"inherit",width:140}}/>
-                  <button type="button" data-commit disabled={eraseWord!=="ERASE"||!eraseAsked||eraseBusy} onClick={erasePerson}
-                    style={{background:eraseWord==="ERASE"&&eraseAsked?T.terracotta:T.bg3,border:"none",borderRadius:8,padding:"9px 16px",color:T.onFill,fontSize:13,fontWeight:700,cursor:eraseWord==="ERASE"&&eraseAsked?"pointer":"not-allowed"}}>{eraseBusy?"Erasing…":"Erase for good"}</button>
+                  <button type="button" data-commit disabled={!canErase||eraseBusy} onClick={()=>erasePerson(plan.stays)}
+                    style={{background:canErase?T.terracotta:T.bg3,border:"none",borderRadius:8,padding:"9px 16px",color:T.onFill,fontSize:13,fontWeight:700,cursor:canErase?"pointer":"not-allowed"}}>{eraseBusy?"Erasing…":"Erase for good"}</button>
                   <button onClick={()=>setEraseOpen(false)} style={{background:"none",border:"none",color:T.ink3,fontSize:13,cursor:"pointer"}}>Cancel</button>
                 </div>
                 {eraseMsg&&<div role="status" style={{marginTop:8}}>{eraseMsg}</div>}

@@ -182,6 +182,9 @@ function mount(ctx) {
       const own = (held.sub.metadata || {}).startLinkId === link.id, byCheck = (PAY.isWay(b.payBy) ? b.payBy : link.pay_by) === "check";
       if (own && !byCheck) return alreadyDone(res);
       if (!own) return planRuns(res, plannedOrg, kept);
+    } else if (sells && billingStripe) {   // asked again in the turn, which is what refuses when Stripe can't say now
+      const by = await ONE.boughtByLink({ query, stripe: billingStripe }, link.id).catch(() => null);
+      if (by) return planRuns(res, plannedOrg, kept, { by });
     }
     if (link.order_json) {   // ORDER-1: the order is signed by ORDER.sign; the card step below is shared
       if (state === "open") {
@@ -207,7 +210,7 @@ function mount(ctx) {
       let session;
       try {
         const step = await cardStep(fresh, { sells, token: req.params.token, tz: await orgTzName(link.org_id) });
-        if (step.runs) return planRuns(res, org, "Your signature is saved and nothing was charged.");
+        if (step.runs) return planRuns(res, org, "Your signature is saved and nothing was charged.", step.runs);
         if (step.done) return alreadyDone(res);
         session = step.session;
       } catch (err) {
@@ -249,7 +252,7 @@ function mount(ctx) {
     let session;
     try {
       const step = await cardStep(fresh, { sells, token: req.params.token, tz });
-      if (step.runs) return planRuns(res, org, "Your signature is saved and nothing was charged.");
+      if (step.runs) return planRuns(res, org, "Your signature is saved and nothing was charged.", step.runs);
       if (step.done) return alreadyDone(res);
       session = step.session;
     } catch (err) {
@@ -265,15 +268,17 @@ function mount(ctx) {
   async function orgOf(id) { return (await query(`SELECT id, name, stripe_subscription_id, ${billingCustomerColumn()} AS billing_customer_id FROM orgs WHERE id=?`, [id]))[0]; }
 
   // FIX-214: what this order may do next, inside the organization's turn. Every other page she could still finish is closed
-  // (FIX-175's, and Settings' own), and Stripe is asked last. False when she has a plan by another way in, else the
-  // subscription this same order made on an earlier try, or null. Throws when Stripe can't say, which is the card step's
+  // (FIX-175's, and Settings' own), and Stripe is asked last. { runs } when she has a plan by another way in (`by`:
+  // a close link for a new organization she finished herself), else { own }: the subscription this same order made on an
+  // earlier try, or null. Throws when Stripe can't say, which is the card step's
   // failure: her signature stays and she can try again.
   async function wayIn(link, org) {
-    if (!(await ONE.clearWay({ query, stripe: billingStripe }, org.id, org.billing_customer_id, { linkId: link.id, own: link.stripe_session_id }))) return false;
+    if (!(await ONE.clearWay({ query, stripe: billingStripe }, org.id, org.billing_customer_id, { linkId: link.id, own: link.stripe_session_id }))) return { runs: {} };
     const held = await ORG.runningFor(billingStripe, org, org.billing_customer_id);
     if (held.state === "unread") throw new Error("Stripe couldn't be asked whether a subscription is running.");
-    if (held.state !== "running") return { own: null };
-    return (held.sub.metadata || {}).startLinkId === link.id ? { own: held.sub } : false;
+    if (held.state === "running") return (held.sub.metadata || {}).startLinkId === link.id ? { own: held.sub } : { runs: {} };
+    const by = await ONE.boughtByLink({ query, stripe: billingStripe }, link.id);
+    return by ? { runs: { by } } : { own: null };
   }
   const inTurn = async (orgId, work) => {
     const r = await ONE.turn(orgId, work);
@@ -287,7 +292,7 @@ function mount(ctx) {
     if (!sells) return { session: await openCard(signed, { org: await orgOf(signed.org_id), token, tz }) };   // $0: a card is saved, nothing is sold
     return inTurn(signed.org_id, async () => {
       const link = await readAgain(signed.id), org = await orgOf(signed.org_id), way = await wayIn(link, org);
-      if (!way) return { runs: true };
+      if (way.runs) return way;
       if (way.own || !(await ownClosed(link))) return { done: true };
       return { session: await openCard(link, { org, token, tz }) };
     });
@@ -306,7 +311,9 @@ function mount(ctx) {
     return theirs;
   }
   const alreadyDone = res => res.status(409).json({ error: "already_done", message: "This order is signed and your plan is set up. Reload the page in a minute." });
-  const planRuns = (res, org, kept) => res.status(409).json({ error: "already_subscribed", message: `${org.name} already has a Steward plan, so this order isn't needed. ${kept}` });
+  const planRuns = (res, org, kept, { by } = {}) => res.status(409).json({ error: "already_subscribed", message: by
+    ? `${by.name} already has a Steward plan, set up with this email address, so this order isn't needed. ${kept} If ${org.name} needs a plan of its own, ask your Steward contact for a new order.`
+    : `${org.name} already has a Steward plan, so this order isn't needed. ${kept}` });
 
   // PAYCHECK-1: signed, paying by check. No card and no Checkout; the order is done.
   async function payByCheck(req, res, link) {
@@ -321,9 +328,9 @@ function mount(ctx) {
       // subscription here, inside the turn.
       const r = link.order_json.subscribed ? await CHECK.start({ ...ctx, customerFor }, { link, org, product }) : await inTurn(link.org_id, async () => {
         const now = await readAgain(link.id), its = await orgOf(link.org_id), way = await wayIn(now, its);
-        return way ? CHECK.start({ ...ctx, customerFor }, { link: now, org: its, product, own: way.own }) : { runs: true };
+        return way.runs ? way : CHECK.start({ ...ctx, customerFor }, { link: now, org: its, product, own: way.own });
       });
-      if (r.runs) return planRuns(res, org, "Your signature is saved and nothing was charged.");
+      if (r.runs) return planRuns(res, org, "Your signature is saved and nothing was charged.", r.runs);
       if (r.cardIn) {
         await run(`UPDATE start_links SET pay_by='card' WHERE id=?`, [link.id]);
         return res.status(409).json({ error: "card_already_in", message: "Your card was already added, so this order is paid by card. Reload the page." });

@@ -36,6 +36,24 @@ async function orderedFor(query, email) {
   const [r] = await query(`SELECT org_id FROM start_links WHERE lower(btrim(contact_email)) = lower(btrim(?)) AND status IN ('open', 'signed') ORDER BY created_at DESC LIMIT 1`, [email]);
   return r ? r.org_id : null;
 }
+// THE SAME PERSON, ALREADY SIGNED UP THE OTHER WAY. Somebody can sign the order of an organization they don't sign in to
+// (a board president) and hold a close link written for a new one: two organizations, so neither's own subscriptions say
+// anything about the other. Whichever was finished first counts while Stripe says it still runs. One written after that
+// day is a sale somebody meant to make. Asked last, after the open pages are closed, so one finished meanwhile is seen.
+// { id, name } of the organization that has the plan, or null. Throws when Stripe can't say.
+async function stillRuns({ query, stripe }, rows) {
+  for (const r of rows) {
+    const org = r.org_id && await ORG.orgById(query, r.org_id);
+    const held = await ORG.runningFor(stripe, org ? { ...org, also: await linkedSubs(query, org.id) } : { stripe_subscription_id: r.sub }, org ? [org.stripe_customer_id, org.stripe_customer_id_test] : null);
+    if (held.state === "unread") throw new Error("Stripe couldn't say whether the plan this person set up another way is running.");
+    if (held.state === "running") return { id: r.org_id, name: (org && org.name) || r.org_name };
+  }
+  return null;
+}
+const boughtByOrder = async (d, closeLinkId) => stillRuns(d, await d.query(`SELECT DISTINCT s.org_id FROM start_links s JOIN close_links c ON c.id = ?
+  WHERE s.completed_at >= c.created_at AND lower(btrim(s.contact_email)) = lower(btrim(c.contact_email))`, [closeLinkId]));
+const boughtByLink = async (d, startLinkId) => stillRuns(d, await d.query(`SELECT COALESCE(c.target_org_id, c.org_id) AS org_id, c.org_name, c.stripe_subscription_id AS sub FROM close_links c JOIN start_links s ON s.id = ?
+  WHERE c.status = 'completed' AND c.completed_at >= s.created_at AND lower(btrim(c.contact_email)) = lower(btrim(s.contact_email)) AND COALESCE(c.target_org_id, c.org_id) IS DISTINCT FROM s.org_id`, [startLinkId]));
 // Both of them, for a door in its turn. Throws when Stripe can't be read: the door then sells nothing.
 async function clearWay(d, orgId, customer, { linkId = "", own = null } = {}) {
   return (await closeOthers(d, orgId, linkId)) && (await closePages(d.stripe, customer, { own })).ok;
@@ -46,4 +64,4 @@ const linkedSubs = async (query, orgId) => (await query(`SELECT stripe_subscript
 // Whose each of these is, by the same rows. Map(subscription → org id)
 const linkOwners = async (query, subs) => new Map(subs.length ? (await query(`SELECT stripe_subscription_id AS sub, COALESCE(target_org_id, org_id) AS org FROM close_links WHERE stripe_subscription_id = ANY(?) AND COALESCE(target_org_id, org_id) IS NOT NULL`, [subs])).map(r => [r.sub, r.org]) : []);
 const everPaid = async (query, orgId) => (await query(`SELECT 1 AS x FROM platform_payments WHERE org_id = ? AND amount_paid_cents > 0 LIMIT 1`, [orgId])).length > 0;
-module.exports = { WAIT_MS, turn, contactTurn, closed, closeOthers, closeForContact, orderedFor, closePages, clearWay, linkedSubs, linkOwners, everPaid };
+module.exports = { WAIT_MS, turn, contactTurn, closed, closeOthers, closeForContact, orderedFor, boughtByOrder, boughtByLink, closePages, clearWay, linkedSubs, linkOwners, everPaid };

@@ -103,8 +103,11 @@ function mount(app, d) {
     if (!billingStripe || CT.closeState(row) !== "open") return press(row, { res, failed });
     const stripe = billingStripe, org = await ORG.orgByContact(query, row.contact_email);
     const used = () => { const b = pageBody(row, "completed"); return res.status(409).json({ error: "completed", ...b.body }); };
+    const bought = b => res.status(409).json({ error: "already_subscribed", message: `${b.name} already has a Steward plan, set up with this email address, so this link isn't needed. Nothing was charged. If this one is for another organization, ask your Steward contact for a new link.` });
     if (org) {
       const r = await ONE.turn(org.id, async () => {
+        const b = await ONE.boughtByOrder({ query, stripe }, row.id);
+        if (b && b.id !== org.id) { bought(b); return {}; }
         if (row.stripe_session_id && !(await ONE.closed(stripe, row.stripe_session_id))) return { used: true };
         await query(`UPDATE close_links SET target_org_id = ?, signin_key_hash = NULL WHERE id = ? AND target_org_id IS NULL AND status = 'open' RETURNING id`, [org.id, row.id]);
         await press((await rowByToken(query, row.page_token)) || row, { res, failed });
@@ -118,7 +121,8 @@ function mount(app, d) {
     const ordered = await ONE.orderedFor(query, row.contact_email), sell = async () => {
       if (!(await ONE.closeForContact({ query, stripe }, row.contact_email, row.id)) || (ordered && !(await ONE.closeOthers({ query, stripe }, ordered, row.id))))
         return res.status(409).json({ error: "just_finished", message: "You just finished signing up another way, so this link isn't needed. Nothing was charged here. Look for the email about your account." });
-      return press(await rowByToken(query, row.page_token) || row, { res, failed });
+      const b = await ONE.boughtByOrder({ query, stripe }, row.id);
+      return b ? bought(b) : press(await rowByToken(query, row.page_token) || row, { res, failed });
     };
     return ordered ? ONE.turn(ordered, sell) : sell();
   }

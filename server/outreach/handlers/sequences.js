@@ -19,10 +19,10 @@ OUTBOX.on("gift.recorded", "sequences", async (raw, deps) => {
     const r = await deps.enrollInSequences(p.orgId, p.donorId, key, ctx);
     if (r && r.errors && r.errors.length) errors.push(...r.errors);
   };
-  if (p.giftCount === 1 && armed("first_gift")) {
+  if (p.giftCount === 1 && !p.planPutBack && armed("first_gift")) {
     await enroll("first_gift", { amount: p.amount, recurring: p.recurring || !!p.subscriptionStatus, fund: p.fundName, source: p.source });
   }
-  if (p.recurring === true && !p.priorRecurringNoted && armed("first_recurring")) {
+  if (p.recurring === true && !p.priorRecurringNoted && !p.planPutBack && armed("first_recurring")) {
     await enroll("first_recurring", { amount: p.amount, recurring: true, fund: p.fundName, source: p.source });
   }
   if (errors.length) throw new Error(`sequences: ${errors.join("; ")}`.slice(0, 480));

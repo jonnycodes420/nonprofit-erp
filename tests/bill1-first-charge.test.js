@@ -786,6 +786,32 @@ const script = () => new Promise(r => execFile("node", ["scripts/ops/bill1-next-
   const n4sub = await finish(liveOf(n4)[0]), [n4u] = await q("SELECT org_id FROM users WHERE email='bill1-late4@example.org'"); if (n4u) ORGS.push(n4u.org_id); const n5q = await press(n5);
   ok("…finished once, she has one organization, and the other link is refused", !!n4sub && !!n4u && (await orgRow(n4u.org_id)).stripe_subscription_id === n4sub && n5q.status === 409 && n5q.body.error === "already_subscribed", n5q.body);
 
+  // The order's signer doesn't sign in to the organization it is for, and holds a link written for a new one too.
+  const signed13 = (id, key) => orderFor(id, { order: { ...ORDER, signerEmail: `bill1-${key}@example.org` } }), sold13 = async r => { const p = sessionOf((r.body || {}).checkoutUrl); return p ? finish(p) : null; };
+  const live13 = (...ids) => ids.reduce((all, id) => all + (id ? runs13(id).length : 0), 0), bySub = async c => { const l = await linkRow(c); if (l.org_id && !ORGS.includes(l.org_id)) ORGS.push(l.org_id); return l; };
+  for (const how of ["card", "check"]) {
+    const ka = `pres${how}a`, a = await mk13("org" + ka, `Yarrow ${how} Hall`, soon), al = await newLink(ka, `Yarrow ${how} New`), ao = await signBy((await signed13(a.id, ka)).body.url, how);
+    await sold13(ao); const ap = await press(al);
+    ok(`an order signed (${how}) by somebody with no account there: their older link for a new organization is refused by name`, ao.status === 200 && runs13(a.id).length === 1 && ap.status === 409 && ap.body.error === "already_subscribed" && said(ap).startsWith(`Yarrow ${how} Hall already has a Steward plan, set up with this email address, so this link isn't needed. Nothing was charged.`) && liveOf(al).length === 0, { o: ao.body.error, p: ap.status, b: ap.body });
+    const af = await newLink(ka, `Yarrow ${how} Later`), afp = await press(af);
+    ok("…and a link written after that is a new sale, so it opens its page", af.status === 201 && afp.status === 200 && liveOf(af).length === 1, { m: af.body, p: afp.body });
+    for (const x of liveOf(af)) x.status = "expired";
+    if (how === "card") { const other = await mk13(ka, "Yarrow Other House", shut), ax = await press(al); ok("…refused as well when they have an account at some other organization by then", ax.status === 409 && said(ax) === said(ap) && (await linkRow(al)).target_org_id === null && openPages(other.id) === 0, ax.body); await q("DELETE FROM users WHERE id=$1", ["u_bill1_" + ka]); }
+    for (const x of runs13(a.id)) x.status = "canceled";
+    ok("…and so does the older one once Stripe says the order's plan has ended", (await press(al)).status === 200);
+    for (const x of liveOf(al)) x.status = "expired";
+
+    const kb = `pres${how}b`, b = await mk13("org" + kb, `Tansy ${how} Hall`, soon), bl = await newLink(kb, `Tansy ${how} New`), bo = await signed13(b.id, kb), bs = await sold13(await press(bl)), bRow = await bySub(bl), mails = mail.length;
+    const b1 = await signBy(bo.body.url, how), bState = (await q("SELECT status, signed_at FROM start_links WHERE org_id=$1", [b.id]))[0];
+    ok(`the link finished first: the waiting order (${how}) is refused by name, unsigned, and nothing is set up`, !!bs && bRow.stripe_subscription_id === bs && b1.status === 409 && b1.body.error === "already_subscribed" && said(b1).startsWith(`Tansy ${how} New already has a Steward plan, set up with this email address, so this order isn't needed. Nothing was signed and nothing was charged.`) && bState.status === "open" && !bState.signed_at && live13(b.id) === 0 && openPages(b.id) === 0 && mail.length === mails, { b: b1.body, bState });
+    silent = /^GET \/v1\/subscriptions/; const b0 = await signBy(bo.body.url, how); silent = null;
+    ok("…and while Stripe can't say, nothing is set up either", b0.status === 503 && live13(b.id) === 0 && openPages(b.id) === 0, { s: b0.status, b: b0.body });
+    const b2 = await signBy(bo.body.url, how);
+    ok("…signed by then, it is still refused, and says the signature is saved", b2.status === 409 && b2.body.error === "already_subscribed" && /Your signature is saved and nothing was charged\. If Tansy \w+ Hall needs a plan of its own/.test(said(b2)) && live13(b.id) === 0, b2.body);
+    const c = await mk13("orgc" + kb, `Tansy ${how} Annex`, soon), c1 = await signBy((await signed13(c.id, kb)).body.url, how); await sold13(c1);
+    ok("…and an order written after the link was finished is a new sale", c1.status === 200 && runs13(c.id).length === 1, c1.body);
+  }
+
   // An answer that starts and never finishes, in a turn: the turn ends, Cancel works, and what Stripe made meanwhile is found.
   const P1 = await mk13("stall1", "Fumitory Club", { ...soon, stripe_subscription_id: "sub_bill1_13s1", subscription_status: "active" }), P2 = await mk13("stall2", "Gentian Trust", soon), P3 = await mk13("stall3", "Mallow Works", soon), p3o = await orderFor(P3.id);
   subOf("sub_bill1_13s1", "active", P1.id);
