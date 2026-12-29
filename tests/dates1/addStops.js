@@ -271,18 +271,21 @@ async function kill(p, signal = "SIGKILL") { if (p && p.child.exitCode === null 
   // ── §7 ────────────────────────────────────────────────────────────────────
   await section("§7", async () => {
     const o = await org(), ids = await people(o, 30), j = await journey(o, "Page add"), k = await journey(o, "Why add");
-    const a = await call(web, "POST", `/journeys/${j}/apply`, o.tok, { donorIds: ids });
+    // As in the app, where the job waits half a minute: the shared server's 0.3 s lets it take over a press that is only slow.
+    const calm = await boot("web", { JOURNEY_ADD_TAKEOVER_MS: "30000" });
+    const a = await call(calm, "POST", `/journeys/${j}/apply`, o.tok, { donorIds: ids });
     ok("FIX-206 §7 more than one person makes an add, and the answer keeps every field", a.status === 200 && !!a.body.batchId && a.body.started === 30 && a.body.skipped === 0 && a.body.planIds.length === 30
       && a.body.detail.started.length === 30 && a.body.detail.started.every(x => x.donorId && x.planId) && a.body.sentence === "30 people joined Page add.", a.body);
     const list = ((await call(web, "GET", "/journeys/batches", o.tok)).body.batches || []).find(x => x.batchId === a.body.batchId);
     ok("FIX-206 §7 the journey's page says where it came from", !!list && list.from === "Added from Ask why.", list);
     const u = await undo(web, o, a.body.batchId);
     ok("FIX-206 §7 its Undo takes out all 30", u.body.undone === 30 && (await inIt(o, j)) === 0, u.body);
-    const b = await call(web, "POST", `/journeys/${k}/apply`, o.tok, { donorIds: ids });
+    const b = await call(calm, "POST", `/journeys/${k}/apply`, o.tok, { donorIds: ids });
     const old = await call(web, "POST", `/journeys/${k}/apply/undo`, o.tok, { planIds: b.body.planIds });
     ok("FIX-206 §7 an older tab's undo works, and closes the add", old.status === 200 && old.body.undone === 30 && (await read(o, b.body.batchId)).status === "undone", { old: old.body });
     const p = await call(web, "POST", `/journeys/${k}/apply`, o.tok, { donorIds: [ids[0]] });
     ok("FIX-206 §7 one person, from a profile, stays as it is", p.status === 200 && p.body.started === 1 && !p.body.batchId && p.body.planIds.length === 1, p.body);
+    await kill(calm);
   });
 
   // ── §8 ────────────────────────────────────────────────────────────────────
@@ -290,6 +293,7 @@ async function kill(p, signal = "SIGKILL") { if (p && p.child.exitCode === null 
     const o = await org(), ids = await people(o, 100), j = await journey(o, "Stuck one");
     await call(web, "POST", `/journeys/${j}/batch`, o.tok, { donorIds: ids.slice(0, 61) });
     const b = await batchOf(o, j); await settled(o, b.id);
+    await until(async () => !(await q("SELECT 1 FROM job_queue WHERE org_id=$1 AND status IN ('waiting','running')", [o.id])).length, 10000);   // its job has looked, and gone
     // As main leaves it: 50 marked and saved, 11 of the next group started with no mark, no job, and the list still there.
     await q("UPDATE journey_batches SET status='running', asked=100, done=50, started=50, skipped=0, donor_ids=$2::jsonb, plan_ids='[]', ask_key=NULL, finished_at=NULL WHERE id=$1", [b.id, JSON.stringify(ids)]);
     await q("UPDATE cultivation_plans SET batch_id=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])", [o.id, ids.slice(50, 61)]);
