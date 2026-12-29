@@ -21,6 +21,7 @@ const n = v => Number(v || 0).toLocaleString("en-US");
 const LEFT_OUT = {
   same_address: "Shares an address with someone who got it", deceased: "Marked deceased", do_not_contact: "Marked do not contact", donor_never: "Set to Never",
   no_first_gift_version: "Has never given, and this letter thanks them for giving", blocked_address: "On the list Steward never mails", sample_donor: "A sample record, not a real person",
+  in_trash: "In the Trash", nobody_found: "No longer in Steward",   // FIX-169
   not_reached: "Something went wrong before it could be sent", skipped: "Skipped for campaign emails", not_chosen: "Not chosen for campaign emails", type_off: "Held: Campaign emails were off", no_email: "No email address",
   org_emails_disabled: "Donor mail was off", org_mail_off: "Donor mail was off", not_onboarded: "Email wasn't turned on yet", demo_org: "Nothing is sent from the demonstration organization",
   org_not_found: "Steward couldn't check that email was on, so nothing was sent", org_gate_unreadable: "Steward couldn't check that email was on, so nothing was sent", no_org: "Steward couldn't check that email was on, so nothing was sent",

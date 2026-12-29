@@ -494,8 +494,13 @@ const PROD_READONLY = [
   // FIX-135: which campaigns are set to go that no admin may have said yes to. SELECT only, on a read-only session.
   "fix135-scheduled-without-admin-readonly",
   "fix85-suggestions-readonly",
+  // FIX-97: lists, by org, gifts saved and never finished (no ledger line, no timeline line, an open pledge, no receipt, no ticket
+  // or membership); counts, dollars and ids, one READ ONLY transaction, no --apply.
+  "fix97-unfinished-gifts-readonly",
   // FIX-167: counts, by org, people sent a sequence email twice or from another track; READ ONLY session, no --apply.
   "fix167-sequence-doubles-readonly",
+  // FIX-163: lists, by org, imports that hold more gifts than their file brought in, and counts "Two gifts" answers from before the fix; ids and counts, READ ONLY session, no --apply.
+  "fix163-doubled-import-gifts-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
   "fix93-gifts-in-trash-readonly",
   // FIX-161: counts people in the Trash with a plan that can still charge and, with --stripe, lists plans Steward has no row of; ids,
@@ -721,6 +726,8 @@ const EXEMPT = {
   "affected": "CI-SPEED-1 — `npm run affected`: reads the git diff, the suite files and .generated/suite-timings.json (fetched with `gh run download` when missing), then runs the chosen suites through tests/run-all.sh with SHARD_SELF=1 (its own loopback scratch database and server, tests/shard.sh). No app call and no DB of its own; a BASE it is given is passed to run-all.sh unchanged",
   "affected-slots": "CI-SPEED-1 — the two machine slots `npm run affected` runs in: mkdir locks under /tmp holding a pid. No BASE, no DB, no network",
   "raw-write-scan": "FRESH-5 item 2 — a pure SOURCE scan (client/src) for a non-GET fetch( outside api.js. No BASE, no DB, no network, no writes",
+  "newest-main": "HOLD-1 — CI-side: a push run on main reads main's other runs through `gh` and cancels only itself, before it tests, when a newer waiting run contains its commit. No BASE, no DB, no app data",
+  "hold": "HOLD-1 — CI-side: reads one PR's label and its runs through `gh`; when no-automerge comes off it runs that PR's own quick CI run again, whole. Never merges, labels or comments. No BASE, no DB, no app data",
   "held-green": "PIPE-2 — CI-side: reads one PR and its checks through `gh` and comments once on a green PR held by no-automerge with no reason written. Never merges or labels. No BASE, no DB, no app data",
   "room-left": "PIPE-2 — CI-side: reads the shards' perf-app log and writes the PR comment body to the path it is given when Home is within 3 KB of its limit. No BASE, no DB, no network, no app data",
   "queue-pr": "QUEUE-1 — reads the PR number out of a merge-queue branch name given as its argument and prints it. No network, no BASE, no DB, no writes",
@@ -1289,6 +1296,9 @@ function runReadableTitlesGuard() {
       ok(CR.unruled(`q(${sql.replace("WHERE", 'WHERE ${GIFT("g")} AND')})`) === 0, `counts-rule passes ${what} read through the rule`);
     }
   }
+
+  // FIX-97 item 4: the list of gifts that were never finished finds one of each, leaves out every gift that owes nothing, and can't write.
+  { const H = require("./helpers"); try { await require("./lib/fix97Checks").unfinishedGifts({ ok, root, q: H.q }); } finally { await H.closeDb(); } }
 
   for (const run of [1, 2]) {
     let out = "", code = 0;

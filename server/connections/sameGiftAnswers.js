@@ -11,6 +11,7 @@
 "use strict";
 const { refundGift } = require("./sourceRefunds");
 const { gate } = require("./giftGate");
+const { giftsByKey } = require("../core/giftsByKey");
 const { centsOf } = require("../../shared/numbers/money");
 
 const parse = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
@@ -105,15 +106,18 @@ async function twoFromSource(ctx, { orgId, q, row, source, who }) {
 }
 
 // The row as the import would have written it, in that import, so undoing the import takes it too.
+// FIX-163: under a key, so a press that Steward stopped partway through and that is pressed again finishes the same gift. The
+// spreadsheet reader's rows carry their own (sheet:<row>), which knownGifts.js looks for when the file comes in again.
 async function twoFromFile(ctx, { orgId, q, row, who }) {
   const [p] = await ctx.query("SELECT id FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [(row.args || {}).donorId || "", orgId]);
   const stands = (DOORS.get("file") || {}).stands;   // is that import still in place? (server/boot/steps-4.js)
-  const w = await gate(orgId, q.amount_cents, async leave => ctx.recordGift({ ...row.args, onSaved: leave, orgId, donorId: p ? p.id : q.donor_id, importId: stands && await stands(ctx.query, orgId, q.import_id) ? q.import_id : null,
+  const args = row.args || {}, key = args.idempotencyKey || `same-gift:${q.id}`;
+  const w = await gate(orgId, q.amount_cents, async leave => ctx.recordGift({ ...args, idempotencyKey: key, conflict: args.conflict || "idempotency", onSaved: leave, orgId, donorId: p ? p.id : q.donor_id, importId: stands && await stands(ctx.query, orgId, q.import_id) ? q.import_id : null,
     afterChange: undefined, actorId: who.id, actorName: who.name, ...(row.anonymous ? { anonymous: true } : {}) }));
-  const giftId = w?.gift?.id || w?.giftId || null;
+  const giftId = w?.gift?.id || w?.giftId || (w?.duplicate && (await giftsByKey(ctx.query, orgId, [key])).get(key)) || null;
   if (giftId && row.tribute) await ctx.run("UPDATE gifts SET tribute_type=?, tribute_name=? WHERE id=? AND org_id=? AND tribute_type IS NULL",
     [row.tribute.type, String(row.tribute.name || "").slice(0, 200), giftId, orgId]);
-  if (giftId && !w.duplicate) await ctx.recalcDonorSummary(p ? p.id : q.donor_id, orgId);
+  if (giftId) await ctx.recalcDonorSummary(p ? p.id : q.donor_id, orgId);
   return { giftId, duplicate: w?.duplicate };
 }
 

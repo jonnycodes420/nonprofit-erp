@@ -119,9 +119,21 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   can come after some of a write's statements ran. A wait on the request's own places (its
   `PER_REQUEST` cap) is not a busy pool and keeps the scope's limit. In the web process,
   work outside a request (a tick, an after-change pass after the answer, boot) takes a main-pool
-  connection only while `WEB_RESERVED_CONNECTIONS` (2) stay free and no request waits; a
-  background callback's own next statement goes ahead. The worker keeps its whole pool.
+  connection only while `WEB_RESERVED_CONNECTIONS` (2) stay free and no request waits; work
+  that already keeps one goes first and may use one more (FIX-166, below). The worker keeps its whole pool.
   `/health` counts both (`busyAnswers`, `backgroundWaits`). (`server/shared/requestLimits.js`)
+- **FIX-166 (2026-12-28): work that keeps a connection isn't kept waiting behind work that doesn't.** Keeping one means a
+  lock, a transaction or a client held for a callback (`requestLimits.holding`; `keeping` marks it), and it ends when the
+  connection goes back: a timer or anything left running keeps nothing and waits like new work. A holder waits for nine in
+  use, not eight. When pages alone keep it waiting for `CONNECTION_WAIT_MS`, it joins their line, as long as background work
+  has fewer than nine. After `HOLD_WAIT_MS` (60 s) it gives up as "busy", one at a time, a second apart, never within a
+  second of somebody in the line being let in, with a `[conn-hold]` line that says what gave up and who holds what. That is the last resort, never the cure: work that needs
+  two or more connections at once takes a turn before it asks for the first (`server/shared/places.js`).
+- **FIX-166: a check of an organization's journeys takes its turn, and its lock in the turn.** `journeyTurn(orgId, fn)` in
+  `server/outreach/journeyTurn.js` does both; never one inside another. The lock is tried, never waited for there: a check
+  that can't have it gives its place back and takes a turn again. The number is worked out from the pool.
+- **FIX-166: long work a request waits for, but could finish without, runs outside it** (`requestLimits.outside`), or the
+  request's three-second limit stops it half way. Say what it writes first (`alsoWrites`), so her screens still re-read.
 - **SCALE-6 (2026-11-20): every write in `client/src` announces what it changed.**
   `scripts/ci/write-announce-scan.mjs` reads every `apiFetch(path, { method: POST|PUT|PATCH|DELETE })`
   and asks `kindsOfWrite` what it announces. A write that announces nothing ("other") re-reads no
@@ -680,7 +692,7 @@ Diagnostic tooling added after manually deleting test-user rows in Supabase's Ta
 - `GET /donors/:id/custom-fields` — returns fields + values joined (LEFT JOIN) for a donor
 - `POST /donors/:id/custom-fields` — upsert a value for a field on a donor (ON CONFLICT DO UPDATE)
 - Settings.jsx: Custom Fields section between Team Members and Account Actions. Field manager with add/edit/delete. Dropdown type shows option builder.
-- DonorProfile (Donors.jsx): Custom Fields section shown only when org has custom fields (cfData.length > 0). Inline edit per field with appropriate input type.
+- DonorProfile (Donors.jsx): Custom Fields section shown only when org has custom fields (cfData.length > 0). Inline edit per field with appropriate input type. A screen shows a value with `showCustomValue` ("Feb 7, 2027"); a file writes it with `renderCustomValue` (2027-02-07). Never swap them. (FIX-196)
 
 ## Org_id scoping (security)
 - All donor/grant/task/volunteer/board endpoints use AND org_id = ? on SELECT, UPDATE, DELETE

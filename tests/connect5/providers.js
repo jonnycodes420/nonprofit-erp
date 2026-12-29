@@ -1,10 +1,11 @@
 // tests/connect5/providers.js · CONNECT-5. EVERY GIVING SOURCE'S STAND-IN, FROM ONE LIST OF PAYMENTS.
-// payment: { id, first, last, email, cents, on, cust, back, backId, backOn }. `cust`: the payment names only a customer
+// payment: { id, first, last, email, cents, on (a day, or a moment), cust, back, backId, backOn }. `cust`: the payment names only a customer
 // id, as the provider allows. `back`: cents given back. Each provider answers in its own documented shape, with its own
 // defaults (Square: main location, one year; PayPal: 31 days a request, or it refuses the range).
 "use strict";
 const { testNow } = require("../clock");
-const dollars = c => c / 100, unix = on => Math.floor(Date.parse(`${on}T15:04:05Z`) / 1000), at = on => `${on}T15:04:05Z`;
+const at = on => (on.length > 10 ? on : `${on}T15:04:05Z`);   // FIX-204: `on` may be the moment itself
+const dollars = c => c / 100, unix = on => Math.floor(Date.parse(at(on)) / 1000);
 const person = p => ({ first_name: p.first, last_name: p.last, email: p.email });
 
 const PROVIDERS = {
@@ -74,7 +75,7 @@ const PROVIDERS = {
         transaction_amount: { currency_code: "USD", value: dollars(cents).toFixed(2) }, ...extra } });
       const all = list.flatMap(p => [{ ...line(p.id, p.on, p.cents, "T0013", p.status ? { transaction_status: p.status } : {}), payer_info: { email_address: p.email, payer_name: { given_name: p.first, surname: p.last } } },
         ...(p.back ? [line(p.backId, p.backOn, -p.back, "T1107", { paypal_reference_id: p.id, paypal_reference_id_type: "TXN" })] : [])]);
-      return { total_pages: 1, transaction_details: all.filter(x => x.on >= from && x.on <= to) };
+      return { total_pages: 1, transaction_details: all.filter(x => x.on.slice(0, 10) >= from && x.on.slice(0, 10) <= to) };
     },
   },
 };

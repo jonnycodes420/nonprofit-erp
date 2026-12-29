@@ -340,6 +340,14 @@ async function fix162(supr) {
   // the cleanup proposed deleting it until it joined the demo list.
   ok("…and keeps the Riverbend demo, which is empty on purpose",
      !/DELETE\s+\S+\s+org_riverbend_demo/.test(out) && (!/org_riverbend_demo/.test(out) || /KEEP\s+Demo\s+org_riverbend_demo/.test(out)), out.split("\n").filter(l => /riverbend/.test(l)));
+  // A long list into a reader that starts late: every line arrives, the last one too (it exited with some still unsent).
+  await q(`INSERT INTO orgs (id,name,org_slug) SELECT 'org_acm_long'||i, 'ACM-9 Walk '||repeat('x',300)||i, 'acm-long-'||i FROM generate_series(1,1200) i`);
+  const long = await new Promise(done => {
+    const p = require("child_process").spawn("node", [path.join(__dirname, "..", "scripts", "ci", "admin-clean.js")], { env: { ...process.env }, stdio: ["ignore", "pipe", "inherit"] });
+    let text = ""; p.stdout.on("data", d => { text += d; }).pause(); setTimeout(() => p.stdout.resume(), 4000);
+    p.on("close", () => done(text));
+  }).finally(() => q(`DELETE FROM orgs WHERE id LIKE 'org\\_acm\\_long%'`));
+  ok("…and a long list is printed to its last line, however late it is read", long.length > 400000 && /nothing was changed/i.test(long.slice(-200)), { length: long.length, end: long.slice(-80) });
   ok("nothing in orgs changed", (await snapshot()) === before);
   ok("…and no audit row was written",
      (await q(`SELECT COUNT(*)::int AS c FROM fin_audit_log WHERE user_id='system:scripts/ci/admin-clean'`))[0].c === auditBefore);

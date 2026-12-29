@@ -464,7 +464,7 @@ async function issueAndSend(org, person, { who }) {
   const told = {};   // FIX-90 item 2: why it did not go
   const sent = await sendDonorLifecycleEmail("your_page_link", person.email,
     `Your page at ${brand.displayName || org.name}`,
-    html, null, org.id, null, told);   // FIX-65: the org's sender, by sendRawEmail
+    html, null, org.id, null, told, person.id);   // FIX-65: the org's sender, by sendRawEmail
   if (sent) await run(`UPDATE donors SET your_page_sent_at=NOW() WHERE id=? AND org_id=?`, [person.id, org.id]).catch(() => {});
   return { link, sent, told };
 }

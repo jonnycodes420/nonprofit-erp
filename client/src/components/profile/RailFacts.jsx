@@ -5,7 +5,7 @@ import { apiFetch } from "../../api";
 import { errorMessage } from "../../lib/domainError";
 import { RAIL, RailSection } from "../ProfileRail";
 import { T } from "../shared";
-import { renderCustomValue } from "../../../../shared/customFieldShape";
+import { showCustomValue } from "../../../../shared/customFieldShape";
 import { PlanPanel } from "../MajorGifts";
 import { CarePlanRail } from "../majorGifts/CarePlan";   // TOP100-1
 import { WEALTH_SCORE_DEFINITION, WEALTH_SCORE_SOURCE } from "./profileShared";
@@ -39,15 +39,17 @@ function RailFacts({nothingLogged,cfData,cfEditVal,cfEditing,cfError,cfSaved,cfS
                 setCfError(e?.errors?.[0]?.error||errorMessage(e, "That value was refused"));
               }
             };
-            const inputStyle={flex:1,background:RAIL.panel,border:"1px solid "+RAIL.line,borderRadius:8,padding:"5px 8px",fontSize:12,color:RAIL.text,outline:"none"};
+            const inputStyle={flex:1,minWidth:0,background:RAIL.panel,border:"1px solid "+RAIL.line,borderRadius:8,padding:"5px 8px",fontSize:12,color:RAIL.text,outline:"none"};
+            // FIX-196: while a field is edited its box, Save and ✕ take the line under the name, so all three stay on the card.
+            // A long name wraps instead of pushing Edit off it.
             return <RailSection title="Custom fields" testid="dp-rail-custom-fields" fold
               foldOpenLabel="Hide" foldShutLabel={`Show ${withValues.length||cfData.length}`}>
             <div style={{display:"flex",flexDirection:"column",gap:8}}>
               {shown.map(f=>(
-                <div key={f.key} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
-                  <div style={{fontSize:12,color:RAIL.dim,fontWeight:600,minWidth:90,flexShrink:0}}>{f.label}</div>
+                <div key={f.key} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8,flexWrap:cfEditing===f.key?"wrap":"nowrap"}}>
+                  <div style={{fontSize:12,color:RAIL.dim,fontWeight:600,minWidth:90,maxWidth:cfEditing===f.key?"100%":"55%",flexShrink:0,overflowWrap:"anywhere"}}>{f.label}</div>
                   {cfEditing===f.key?(
-                    <div style={{display:"flex",gap:6,flex:1}}>
+                    <div style={{display:"flex",gap:6,flex:"1 1 100%",minWidth:0}}>
                       {f.type==="checkbox"?(
                         <select value={cfEditVal} onChange={e=>setCfEditVal(e.target.value)} style={inputStyle}>
                           <option value="">Not set</option>
@@ -60,21 +62,21 @@ function RailFacts({nothingLogged,cfData,cfEditVal,cfEditing,cfError,cfSaved,cfS
                           {(f.options||[]).map(o=><option key={o} value={o}>{o}</option>)}
                         </select>
                       ):f.type==="multi_select"?(
-                        <div style={{flex:1,display:"flex",flexWrap:"wrap",gap:5,background:RAIL.panel,border:"1px solid "+RAIL.line,borderRadius:8,padding:"5px 8px"}}>
+                        <div style={{flex:1,minWidth:0,display:"flex",flexWrap:"wrap",gap:5,background:RAIL.panel,border:"1px solid "+RAIL.line,borderRadius:8,padding:"5px 8px"}}>
                           {(f.options||[]).map(o=>{
                             const cur=cfEditVal?cfEditVal.split("; ").filter(Boolean):[];
                             const on=cur.includes(o);
                             return <button key={o} onClick={()=>{
                               const next=on?cur.filter(x=>x!==o):[...cur,o];
                               setCfEditVal(next.join("; "));
-                            }} aria-pressed={on} style={{background:on?T.greenDk:"transparent",border:"1px solid "+(on?T.greenLine:RAIL.line),borderRadius:7,padding:"2px 8px",fontSize:11,color:on?T.onFill:RAIL.dim,cursor:"pointer"}}>{o}</button>;
+                            }} aria-pressed={on} style={{background:on?T.greenDk:"transparent",border:"1px solid "+(on?T.greenLine:RAIL.line),borderRadius:7,padding:"2px 8px",fontSize:11,color:on?T.onFill:RAIL.dim,cursor:"pointer",maxWidth:"100%",overflowWrap:"anywhere"}}>{o}</button>;
                           })}
                         </div>
                       ):f.type==="long_text"?(
                         <textarea value={cfEditVal} onChange={e=>setCfEditVal(e.target.value)} rows={3}
                           style={{...inputStyle,resize:"vertical"}} autoFocus/>
                       ):f.type==="money"?(
-                        <span style={{flex:1}} onKeyDown={e=>{if(e.key==="Enter")saveCf(f);else if(e.key==="Escape"){setCfEditing(null);setCfError("");}}}>
+                        <span style={{flex:1,minWidth:0}} onKeyDown={e=>{if(e.key==="Enter")saveCf(f);else if(e.key==="Escape"){setCfEditing(null);setCfError("");}}}>
                           <AmountInput value={cfEditVal} onChange={e=>setCfEditVal(e.target.value)} aria-label={f.label} style={{...inputStyle,width:"100%",boxSizing:"border-box"}} autoFocus/></span>
                       ):(
                         <input value={cfEditVal} onChange={e=>setCfEditVal(e.target.value)}
@@ -94,7 +96,7 @@ function RailFacts({nothingLogged,cfData,cfEditVal,cfEditing,cfError,cfSaved,cfS
                   ):(
                     <div style={{display:"flex",alignItems:"center",gap:6,flex:1,justifyContent:"flex-end"}}>
                       <span style={{fontSize:12,color:(f.value!==null&&f.value!==undefined&&f.value!=="")?RAIL.text:RAIL.dim,fontStyle:(f.value!==null&&f.value!==undefined&&f.value!=="")?"normal":"italic",textAlign:"right",overflowWrap:"anywhere"}}>
-                        {cfSaved===f.key?"Saved ✓":(renderCustomValue(f,f.value)||"Not set")}
+                        {cfSaved===f.key?"Saved ✓":(showCustomValue(f,f.value)||"Not set")}
                       </span>
                       <button onClick={()=>{setCfEditing(f.key);setCfEditVal(editStr(f));setCfError("");}}
                         style={{background:"transparent",border:"1px solid "+RAIL.line,borderRadius:6,padding:"3px 8px",fontSize:10,color:RAIL.text,cursor:"pointer"}}>Edit</button>

@@ -117,7 +117,7 @@ export default function FrontHome() {
         <span className="lbl">You</span>
         <h2 className="sf">You're wearing <em className="g">a thousand hats.</em></h2>
         <p>Director, fundraiser, volunteer coordinator, sometimes bookkeeper. Hundreds of people who believe in the work, and no easy way to see which of them is drifting away.</p>
-        <p>Let us take some of it off your plate and give you a few sleepless nights back. We come alongside you and turn our solutions into relationships that last.</p>
+        <p>Let us take some of it off your plate and give you a few good nights&rsquo; sleep back. We come alongside you and turn our solutions into relationships that last.</p>
       </div>
     </div></section>
     <section className="doors"><div className="wrap" data-rv>

@@ -527,9 +527,8 @@ async function giftFollowOn(req, m, card, gift, today) {
   const cents = Math.round(Number(gift.amount) * 100);
   const ready = { giftId: gift.id, donorId: card.donorId, cents, title: `Send ${first} the receipt and thank-you`,
     detail: `${V.cents$(cents)} gift, ${dayWords(gift.date || today)}`, closedTaskIds: chores, taskIds: receiptTasks };
-  if (waitingFor) Object.assign(waitingFor, ready);
-  else cards.push({ id: newId("vc"), kind: "thanks", state: "waiting", ...ready });
-  await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify(cards), m.id, orgId]);
+  if (waitingFor) await patchCard(run, orgId, m.id, waitingFor.id, ready);
+  else await appendCards(run, orgId, m.id, [{ id: newId("vc"), kind: "thanks", state: "waiting", ...ready }]);
 }
 
 // ONE CONFIRM, TWO SENDS, BOTH HERS: the receipt through the receipt route
@@ -588,10 +587,8 @@ async function applyDirect(req, card) {
 }
 
 // ── YES OR NO ON A CARD ─────────────────────────────────────────────────────
-async function setCard(orgId, m, cardId, patch) {
-  const cards = (j(m.cards) || []).map(c => (c.id === cardId ? { ...c, ...patch } : c));
-  await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify(cards), m.id, orgId]);
-}
+const { patchCard, appendCards } = require("../server/atlas/cards");   // FIX-198: one card a write
+const setCard = (orgId, m, cardId, patch) => patchCard(run, orgId, m.id, cardId, patch);
 
 // ATLAS-21 item 1: an Atlas card writes only on a yes that carries its own token, and only if no answer came first
 // (server/atlas/cardToken.js). A yes that wrote nothing gives the card back; Not now is never given back.
@@ -788,6 +785,7 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   // receipt cannot be deleted, and the receipt was for this memo's gift.
   const savedCards = (j(m.cards) || []).filter(x => x.state === "saved").sort((a, b) => (a.kind === "thanks" ? 0 : 1) - (b.kind === "thanks" ? 0 : 1));
   const stays = new Set();
+  const UN = require("../server/atlas/undo"), onFile = [];   // FIX-198: what would not come off, and why: it keeps its card, and the memo can be undone again
   for (const c of savedCards) {
     let ok = true;
     if (c.kind === "thanks" && c.receiptId) {
@@ -797,9 +795,10 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
     if (c.kind === "money" && c.giftId) {
       const d = await asHer(req, "DELETE", `/gifts/${c.giftId}`);
       ok = d.status < 300;
+      if (!ok && d.status !== 404) onFile.push({ c, reason: UN.reasonOf(d), cents: await UN.centsOnFile(query, "gifts", c.giftId, orgId) });
       if (!ok) console.error("[voice] undo: the gift was not removed:", d.status, JSON.stringify(d.body).slice(0, 200));
     }
-    else if (c.kind === "money" && c.pledgeId) ok = (await asHer(req, "DELETE", `/pledges/${c.pledgeId}`)).status < 300;
+    else if (c.kind === "money" && c.pledgeId) { const d = await asHer(req, "DELETE", `/pledges/${c.pledgeId}`); ok = d.status < 300; if (!ok && d.status !== 404) onFile.push({ c, reason: UN.reasonOf(d), cents: await UN.centsOnFile(query, "pledges", c.pledgeId, orgId) }); }
     else if (c.kind === "flag" && c.before) { if (!await require("../server/core/unsubscribed").giveBack(orgId, c.donorId, c.before.do_not_email === true, m.created_at)) { stays.add(c.id); continue; } }   // FIX-146: they have unsubscribed since, so it stays on
     else if (c.kind === "ask" && c.before && c.entityId) ok = (await asHer(req, "PUT", `/opportunities/${c.entityId}`, { targetAmount: c.before.target_amount })).status < 300;
     else if (c.kind === "thanks") sentStays = true;
@@ -807,14 +806,20 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
     if (c.kind === "thanks" && (c.closedTaskIds || []).length)
       await run(`UPDATE tasks SET done=0, completed_at=NULL, completed_by_name=NULL, updated_at=NOW() WHERE org_id=? AND id = ANY(?::text[])`, [orgId, c.closedTaskIds]);
   }
+  for (const s of onFile) stays.add(s.c.id);
+  if (onFile.length) await run("UPDATE voice_memos SET undone_at=NULL, undone_by=NULL, undone_by_name=NULL, status=? WHERE id=? AND org_id=?", [m.status, m.id, orgId]);
+  const V$ = onFile.length ? (await VM()).cents$ : null;
+  const names = await require("../server/core/orgRow").namesOf(query, orgId, onFile.map(s => s.c.donorId));
+  const stayed = UN.stayedSentence(onFile.map(({ c, reason, cents }) => ({ reason, cents, a: { kind: c.moneyKind === "pledge" ? "pledge" : "gift", donor_id: c.donorId, line: `Recorded the ${V$(c.cents)} ${c.moneyKind === "pledge" ? "pledge" : "gift"}` } })), names);
   const read = j(m.read) || {};
   if (read.meeting) { await reopenMeeting(orgId, read.meeting); undone++; }
-  const cards = (j(m.cards) || []).map(c => (c.state === "waiting" ? { ...c, state: "discarded", quote: c.kind === "sensitive" ? null : c.quote }
-    : c.state === "saved" && c.kind !== "thanks" && !stays.has(c.id) ? { ...c, state: "undone" } : c));
-  await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify(cards), m.id, orgId]);
+  for (const c of j(m.cards) || []) {
+    if (c.state === "waiting") await patchCard(run, orgId, m.id, c.id, { state: "discarded", ...(c.kind === "sensitive" ? { quote: null } : {}) }, "waiting");
+    else if (c.state === "saved" && c.kind !== "thanks" && !stays.has(c.id)) await patchCard(run, orgId, m.id, c.id, { state: "undone" });
+  }
   res.json({ ok: true, undone, failed, memo: await memoOut(orgId, await memoRow(orgId, m.id)),
     sentence: `Undone: ${undone} ${undone === 1 ? "change" : "changes"} taken back.`
-      + (sentStays ? " The receipt and thank-you already sent are not taken back." : "") });
+      + (sentStays ? " The receipt and thank-you already sent are not taken back." : "") + (stayed ? ` ${stayed}` : "") });
 }));
 
 // ── VOICE-3 · TALK TO STEWARD ───────────────────────────────────────────────
@@ -863,10 +868,7 @@ async function memoFor(req, memo, text, source, person, instructionId = null) {
     [id, req.user.orgId, text, source, JSON.stringify(person ? [person.id] : []), JSON.stringify({ kind: "do" }), instructionId, actor(req).id, actor(req).name]);
   return id;
 }
-async function addCards(orgId, memoId, more) {
-  const m = await memoRow(orgId, memoId);
-  await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify([...(j(m.cards) || []), ...more]), memoId, orgId]);
-}
+const addCards = (orgId, memoId, more) => appendCards(run, orgId, memoId, more);
 function directCard(d, person) {
   const first = String(person.name || "").split(/\s+/)[0];
   const usd = c => "$" + (c / 100).toLocaleString("en-US");
