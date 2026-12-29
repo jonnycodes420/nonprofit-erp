@@ -119,7 +119,7 @@ async function reset() {
   const [m1] = await q(`SELECT starts_at, ends_at FROM calendar_events WHERE id='cal_cal1_m'`);
   ok("§1 the meeting is a day and half an hour later, still an hour long", new Date(m1.starts_at).toISOString() === new Date(Date.parse(`${MON}T14:00:00Z`) + (1440 + 30) * 60000).toISOString()
     && new Date(m1.ends_at) - new Date(m1.starts_at) === 3600000, m1);
-  ok("§1 …and it moved on Google first, to the same times", patches.length === 1 && /events\/gev_1/.test(patches[0].url) && sameInstant(patches[0].body.start, mReq.body.startsAt) && sameInstant(patches[0].body.end, mReq.body.endsAt), patches);
+  ok("§1 …and it moved on Google first, to the same times", patches.length === 1 && /events\/gev_1/.test(patches[0].url) && sameInstant(patches[0].body.start, m1.starts_at) && sameInstant(patches[0].body.end, m1.ends_at), patches);
   const [t1] = await q(`SELECT due_date, due_time FROM threads WHERE id='th_cal1_s'`);
   ok("§1 the next step is two days on at 10:30", t1.due_date === plus(3) && t1.due_time === "10:30", t1);
   const [s1] = await q(`SELECT date, start_time, end_time FROM volunteer_slots WHERE id='vsl_cal1'`);
