@@ -659,6 +659,17 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
   schedule, no approval, no send. An email opens by reading it again, never from the row a list is holding.
 - **Who saved it comes from the audit trail,** the name from `users`. When the trail can't account for the last change, it is Somebody.
 
+## Whose clock a send time is on (FIX-222)
+- **A box for a time holds the organization's clock, and says so in words** ("Eastern Time", never `America/New_York`). It is never
+  filled with `new Date(...)`'s own hours: that is the computer's clock. When the computer reads otherwise, her own time is shown beside it.
+- **A box she didn't touch sends back the moment it was given;** one she changed sends its text and the zone it was opened on
+  (`scheduledZone`). In the client that is `timeOf` in `communications/timeBox.js`; on the server `timeAsked` in `server/outreach/routes.js`.
+- **The zone a box starts on is read from the server when it opens** (`readZone`, `client/src/lib/orgClock.js`), never the one the tab
+  loaded with: an admin may have changed it since. Changed while she writes, the time stays the one she read. "Your organization's
+  time zone" is said only of the zone the organization is on now.
+- **A time that doesn't exist (the hour the clocks skip) or can't be read is refused with a sentence,** never moved and never dropped.
+- A time on a screen goes through `orgWhen` (`client/src/lib/orgClock.js`), which names the zone when this computer is on another.
+
 ## An ask a person presses Send on (FIX-159)
 - **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.
 

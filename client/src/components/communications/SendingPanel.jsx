@@ -11,7 +11,7 @@ import { useLiveRead } from "../../lib/liveRead";
 import { errorMessage } from "../../lib/domainError";
 import { tabHref } from "../../lib/appUrls";
 import { displayOrgDate } from "../../lib/orgDay";
-import { displayDateTime } from "../../../../shared/displayDate.js";
+import { orgWhen } from "../../lib/orgClock";
 import { sentCount, sentWord, wentOutToNobody, NOBODY_SENTENCE, openRateWord, statusWord, CAMPAIGN_FILTERS, filterCampaigns } from "../../../../shared/campaignKind.js";
 import { countLabel } from "../../../../shared/countWords.js";
 import { T, alpha, Spin, fmtFull, StartHere, interactive, Modal } from "../shared";
@@ -193,7 +193,7 @@ export default function SendingPanel({ x, results }) {
                       <div style={{ fontSize: 13.5, fontWeight: 600, color: T.ink }}>{c.name}</div>
                       <div style={{ fontSize: 12, color: T.ink3, marginTop: 2 }}>
                         {sentWord(c)}{sentCount(c) > 0 ? ` · ${openRateWord(c)} opened` : ""}
-                        {c.sent_at ? ` · ${displayOrgDate(c.sent_at)}` : c.scheduled_at ? ` · scheduled ${displayDateTime(new Date(c.scheduled_at))}` : ""}
+                        {c.sent_at ? ` · ${displayOrgDate(c.sent_at)}` : c.scheduled_at ? ` · scheduled ${orgWhen(c.scheduled_at)}` : ""}
                       </div>
                     </div>
                   ))}
@@ -325,7 +325,7 @@ export default function SendingPanel({ x, results }) {
                             : <span style={gone ? undefined : { fontFamily: "var(--font-sans)", fontSize: 13.5, color: T.ink3 }}>{gone ? "0" : "Not yet"}</span>}
                         </div>
                         <div className="fx39-cell" data-label="When" data-testid="camp-row-date" style={{ color: T.ink }}>
-                          {c.sent_at ? displayOrgDate(c.sent_at) : c.scheduled_at ? displayDateTime(new Date(c.scheduled_at)) : "No date yet"}
+                          {c.sent_at ? displayOrgDate(c.sent_at) : c.scheduled_at ? orgWhen(c.scheduled_at) : "No date yet"}
                         </div>
                         <div className="fx39-cell fx39-what" data-label="What happened" data-testid="camp-row-rate" style={{ lineHeight: 1.45 }}>
                           {gone && sentCt > 0 ? <span style={{ color: T.greenText, fontWeight: 700 }}>
