@@ -78,11 +78,14 @@ async function flows11Checks({ orgId, get, q, agree, diffs, skip, today }) {
                            JOIN gifts g ON g.donor_id = d.id AND g.org_id = h.org_id AND g.date IS NOT NULL
                           WHERE h.org_id = $1 GROUP BY h.id HAVING COUNT(DISTINCT d.id) > 1 ORDER BY h.id LIMIT 4`, [orgId]);
     for (const h of hhs) {
-      const [k] = await q(`SELECT COALESCE(SUM(ROUND(g.amount * 100)), 0)::bigint AS c, COUNT(DISTINCT g.donor_id) FILTER (WHERE ${KEPT("g")})::int AS givers
+      // FIX-211: a member whose year comes to nothing or less has nothing to state and isn't on the paper (YEAREND-1), so the
+      // members added up are the ones above $0, each worked out here from their own rows.
+      const [k] = await q(`SELECT COALESCE(SUM(m.c) FILTER (WHERE m.c > 0), 0)::bigint AS c, COUNT(*) FILTER (WHERE m.kept AND m.c > 0)::int AS givers FROM (
+                           SELECT g.donor_id, SUM(ROUND(g.amount * 100)) AS c, BOOL_OR(${KEPT("g")}) AS kept
                              FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                             WHERE g.org_id = $1 AND d.household_id = $2 AND d.deleted_at IS NULL AND g.is_sample IS NOT TRUE
                               AND g.date >= $3 AND g.date <= $4 AND COALESCE(g.dispute_status, '') <> 'lost'
-                              AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN ('soft credit','soft-credit','soft_credit','matching gift credit','matched gift credit','hard credit reversal')`,
+                              AND LOWER(TRIM(COALESCE(g.type, ''))) NOT IN ('soft credit','soft-credit','soft_credit','matching gift credit','matched gift credit','hard credit reversal') GROUP BY g.donor_id) m`,
                           [orgId, h.id, `${h.y}-01-01`, `${h.y}-12-31`]);
       const p = await get(`/households/${h.id}/year-end-statement/preview?year=${h.y}`).catch(() => null);
       if (!p || !Array.isArray(p.members)) { diffs.push(`the ${h.y} household statement for ${h.id}: there is no one statement for the household (${JSON.stringify(p).slice(0, 120)})`); continue; }

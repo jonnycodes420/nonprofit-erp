@@ -61,7 +61,7 @@ module.exports = [
     params: { campaign: "id:required" },
     sentence: () => "Each person who gave to this campaign, once, with what they gave to it in all.",
     sql: (orgId, p) => ({
-      sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, MAX(g.date) AS date,
+      sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, ${require("../../shared/numbers/notGivers").LAST_DAY("g")} AS date,
                    ROUND(SUM(g.amount)::numeric, 2) AS amount, 'Gave to this campaign' AS detail
               FROM campaigns c
               JOIN gifts g ON g.org_id = c.org_id AND ${CAMPAIGN_GIFT_MATCH("g", "c")}

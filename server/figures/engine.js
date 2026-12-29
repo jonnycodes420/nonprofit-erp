@@ -458,7 +458,7 @@ function giftsWhere(p, args) {
 function topGiversSql(orgId, p) {
   return {
     sql: `WITH t AS (
-            SELECT d.id, d.name, ${NMONEY.MONEY_SUM("g")}::numeric AS v, MAX(g.date) AS last
+            SELECT d.id, d.name, ${NMONEY.MONEY_SUM("g")}::numeric AS v, ${require("../../shared/numbers/notGivers").LAST_DAY("g")} AS last
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE g.org_id = ? AND d.deleted_at IS NULL AND ${require("../../shared/numbers/givingBetween").IN_SPAN("g")}
              GROUP BY d.id, d.name),

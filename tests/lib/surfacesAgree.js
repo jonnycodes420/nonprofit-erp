@@ -1073,7 +1073,7 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       agree(`gave from ${yy}-01-01 to ${key.asOf}, a household once`, [["the key", g.units], ["Reports' top donors by household (rows)", topH.rows.length]]);
       agree(`gave from ${yy}-01-01 to ${key.asOf}, each person`, [["the key", g.people], ["Reports' top donors by household (members)", topH.rows.reduce((n, r) => n + Number(r.memberCount || 0), 0)]]);
       agree(`given from ${yy}-01-01 to ${key.asOf}, by household`, [["the key (hard credit, by the people a list shows)", key.peopleMoneyBetween(`${yy}-01-01`, key.asOf)],
-        ["Reports' top donors by household (sum)", topH.rows.reduce((n, r) => n + cents(r.total), 0)]], money);
+        ["Reports' top donors by household (its rows and the lines under them, FIX-211)", topH.rows.reduce((n, r) => n + cents(r.total), 0) + (topH.closing || []).filter(l => !["listed", "total"].includes(l.key)).reduce((n, l) => n + cents(l.figure.value), 0)]], money);
     }
   }
 

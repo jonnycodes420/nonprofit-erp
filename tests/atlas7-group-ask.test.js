@@ -29,6 +29,7 @@
 //   * a window's count taken without its dates: §3 red (38 beside 12 months).
 //   * Undo leaves the journey's enrollments: §6 red.
 //   * every first call on the first day: §7 red.
+//   * "gave more than" adding gifts without taking refunds off: §8 red (FIX-211).
 //
 // Standard scratch stack (tests/README.md). Nothing is sent: journey steps are
 // tasks for staff.
@@ -138,6 +139,38 @@ const F = require("./lib/atlas7Fixture");
   ok("§6 Undo all of it: no enrollments or their open calls left, the new journey archived, the list back to its 3",
     u.status < 300 && undone.plans === 0 && undone.threads === before.threads && !!(arch && arch.archived_at) && undone.list === 3,
     { status: u.status, undone, arch });
+
+  // ── §8 FIX-211 item 4: "gave more than" counts what is left after refunds ─
+  // Red on main: Rae ($1,100, $200 of it returned) is over $1,000 on the list, in a group, in a report and when Steward is asked.
+  // Sol gave $10, and $1,500 that all came back after the dates asked about: not in on main, nor now. Red when the sum is the money
+  // in the dates alone, which would put Sol into a saved group, and into any journey that starts when somebody joins it.
+  { const D = n => { const d = new Date(today + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+    await q("DELETE FROM audiences WHERE org_id=$1 AND name='Over a thousand'", [F.ORG]); await q("DELETE FROM events WHERE id='ev_a7_f211'");
+    await q(`INSERT INTO events (id,org_id,name,date,event_type) VALUES ('ev_a7_f211',$1,'Spring supper',$2,'dinner')`, [F.ORG, D(-60)]);
+    const give = (id, k, amount, date, x = {}) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,event_id,refund_of,refunded_in_full,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'system:test','test')`,
+      [id, F.ORG, k, amount, date, x.of ? "refund" : "cash", x.event || null, x.of || null, !!x.full]);
+    for (const [k, n] of [["d_a7_rae", "Rae Refundworth"], ["d_a7_sol", "Sol Refundworth"], ["d_a7_tam", "Tam Refundworth"]]) await q(`INSERT INTO donors (id,org_id,name,created_by,created_by_name) VALUES ($1,$2,$3,'system:test','test')`, [k, F.ORG, n]);
+    await give("g_a7_rae", "d_a7_rae", 1100, D(-60), { event: "ev_a7_f211" }); await give("g_a7_rae_r", "d_a7_rae", -200, D(-5), { of: "g_a7_rae" });
+    await give("g_a7_sol", "d_a7_sol", 1500, D(-60), { full: true, event: "ev_a7_f211" }); await give("g_a7_sol_r", "d_a7_sol", -1500, D(-5), { of: "g_a7_sol" });
+    await give("g_a7_sol_10", "d_a7_sol", 10, D(-60), { event: "ev_a7_f211" });
+    await give("g_a7_tam", "d_a7_tam", 1100, D(-60), { event: "ev_a7_f211" }); await give("g_a7_tam_r", "d_a7_tam", -100, D(-5), { of: "g_a7_tam" });
+    const ids = async rules => (await api("GET", `/donors/ids?${new URLSearchParams(rules)}`, tok)).body.ids || [], mine = l => l.filter(x => /^d_a7_(rae|sol|tam)$/.test(x)).sort().join();
+    const all = { gaveFrom: D(-90), gaveTo: today }, then = { gaveFrom: D(-90), gaveTo: D(-30) };
+    const over = { "in all": await ids({ gaveOver: 1000 }), "in dates that hold the refund": await ids({ gaveOver: 1000, ...all }), "at the event": await ids({ gaveOver: 1000, gaveEvent: "ev_a7_f211" }) };
+    ok("§8 $1,100 given and $200 returned is $900: over $1,000 leaves them out, in all, in the dates and at the event", Object.values(over).every(l => mine(l) === ""), Object.fromEntries(Object.entries(over).map(([k, l]) => [k, mine(l)])));
+    ok("§8 and over $899 keeps them; exactly $1,000 left is not more than $1,000", mine(await ids({ gaveOver: 899 })) === "d_a7_rae,d_a7_tam" && mine(await ids({ gaveOver: 899, gaveEvent: "ev_a7_f211" })) === "d_a7_rae,d_a7_tam" && mine(await ids({ gaveOver: 999 })) === "d_a7_tam");
+    ok("§8 in dates that end before the refund, what was given then still counts, and a gift later refunded in full does not", mine(await ids({ gaveOver: 1000, ...then })) === "d_a7_rae,d_a7_tam", mine(await ids({ gaveOver: 1000, ...then })));
+    ok("§8 one gift over an amount is about the gift itself: unchanged", mine(await ids({ giftOver: 1000 })) === "d_a7_rae,d_a7_tam", mine(await ids({ giftOver: 1000 })));
+    const g = await api("POST", "/groups", tok, { name: "Over a thousand", kind: "dynamic", rules: { gaveOver: 1000 } }), gid = g.body && (g.body.id || (g.body.group && g.body.group.id));
+    const inGroup = gid ? (await api("GET", `/groups/${gid}`, tok)).body : null, members = inGroup && (inGroup.members || (inGroup.group || {}).members || []);
+    ok("§8 a saved group by that rule leaves them out too, and holds everybody it should", !!gid && members.length === (await ids({ gaveOver: 1000 })).length && mine(members.map(m => m.id || m.donorId || m.donor_id)) === "", { s: g.status, b: JSON.stringify(g.body).slice(0, 200), n: members && members.length });
+    const W = require("../shared/numbers/personWhen"), inReport = async w => mine((await q(`SELECT d.id FROM donors d WHERE d.org_id=$1 AND ${((n) => w.sql.replace(/\?/g, () => "$" + ++n))(1)}`, [F.ORG, ...w.args])).map(r => r.id));
+    ok("§8 a report by what somebody gave counts it the same way, over an amount and between two", await inReport(W.gaveOver("d", null, 1000)) === "" && await inReport(W.gaveOver("d", { from: then.gaveFrom, to: then.gaveTo }, 1000)) === "d_a7_rae,d_a7_tam"
+      && await inReport(W.gaveBetweenAmounts("d", null, 900, 1000)) === "d_a7_rae,d_a7_tam" && await inReport(W.gaveBetweenAmounts("d", null, 1000, 1200)) === "d_a7_tam" && await inReport(W.gaveBetweenAmounts("d", null, null, 950)) === "d_a7_rae,d_a7_sol");
+    const yr = D(-60).slice(0, 4), end = `${yr}-12-31` < today ? `${yr}-12-31` : today, n = (await ids({ gaveOver: 1000, gaveFrom: `${yr}-01-01`, gaveTo: end })).length;
+    const asked = await api("POST", "/atlas", tok, { text: `How many donors gave more than $1,000 in ${yr}?` }), said = (((asked.body.request || {}).lines) || []).map(l => l.line).join(" ");
+    ok(`§8 and Steward, asked, counts the same people (${n})`, new RegExp(`^${n} people\\b`).test(said) && !/Rae Refundworth|Sol Refundworth/.test(said), said);
+  }
 
   await closeDb();
   summary();

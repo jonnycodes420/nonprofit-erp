@@ -557,7 +557,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         { key: "firstYearRetentionRate", label: "First-yr retention", type: "pct", render: r => <RF f={r.figures?.firstYearRetentionRate} variant="cell" kind="percent" label={`${r.label}: first-year retention`} /> },
       ]} rows={d.rows.filter((r, i) => r.priorDonors > 0 || d.rows.slice(0, i).some(x => x.priorDonors > 0))} />;
     } else if (active === "top-donors") {
-      empty = d.rows.length === 0;
+      empty = d.rows.length === 0 && !(d.closing || []).length;   // FIX-211: with only refunds in the dates, nobody is listed and the lines still say so
       const sum = d.rows.reduce((s, r) => s + r.total, 0);
       narrative = d.rows.length > 0 && <>Your top <strong>{d.rows.length}</strong> donors {scope === "lifetime" ? "have given" : "gave"} <strong>{d.figures?.topTotal ? <RF f={d.figures.topTotal} kind="money" label={`Top ${d.rows.length} donors`} /> : fmtFull(sum)}</strong>{scope === "lifetime" ? " all-time" : " this period"}.
         {scope === "lifetime" && d.figures?.allTime && <span data-testid="top-donors-all-time"> Everyone together has given <strong><RF f={d.figures.allTime} kind="money" label="All-time giving" /></strong> all time: every gift on file, dated or not, the same figure as Finance. {d.allTimeNote} The rows above are each person's lifetime, which also counts any total an import stated.</span>}
@@ -568,7 +568,7 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         { key: "total", label: scope === "lifetime" ? "Lifetime giving" : "Total this period", type: "money" },
         { key: "giftCount", label: "Gifts", type: "count" },
         { key: "lastGiftDate", label: "Last gift", type: "date" },
-      ]} rows={d.rows} />;
+      ]} rows={d.rows} closing={d.closing} />;
     } else if (active === "year-over-year") {
       ({ narrative, table, empty } = yoyView(d));
     } else if (active === "three-year") {

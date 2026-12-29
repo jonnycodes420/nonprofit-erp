@@ -330,6 +330,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/giftText.js": "a gift's amount, date and fund inside stored words",
   "shared/numbers/givesMonthly.js": "who gives monthly",
   "shared/numbers/givingBetween.js": "money given in a span of days",
+  "shared/numbers/notGivers.js": "whose money is in a period's total and who gave nothing they kept in it",
   "shared/numbers/givingMoves.js": "why giving changed against last year, person by person",
   "shared/numbers/goalPledges.js": "whether a goal counts pledges",
   "shared/numbers/householdGiving.js": "a household's money as one row",

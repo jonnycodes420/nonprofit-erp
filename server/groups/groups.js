@@ -282,14 +282,14 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   }
   if (q.gaveOver !== undefined) {
     // More than this many dollars in all, counting only the gifts the other
-    // giving rules point at: to the event named, inside the dates named.
+    // giving rules point at: to the event named, inside the dates named. FIX-211: refunds come off (personWhen.js LEFT);
+    // a refund's row names its gift, not the event, so the event is read from the gift.
     const n = Number(q.gaveOver);
     if (!Number.isFinite(n) || n < 0) return { badStatus: true };
     const scope = [], sargs = [];
-    if (q.gaveEvent) { scope.push("go.event_id = ?"); sargs.push(String(q.gaveEvent)); }
+    if (q.gaveEvent) { scope.push("COALESCE(go.event_id, (SELECT og.event_id FROM gifts og WHERE og.id = go.refund_of AND og.org_id = go.org_id)) = ?"); sargs.push(String(q.gaveEvent)); }
     if (q.gaveFrom || q.gaveTo) { scope.push("LEFT(go.date,10) >= ? AND LEFT(go.date,10) <= ?"); sargs.push(dateOr(q.gaveFrom, "1900-01-01"), dateOr(q.gaveTo, "2999-12-31")); }
-    // NUMBERS-4: gifts (shared/numbers/money.js GIFT): a credit row is not one.
-    where.push(`(SELECT COALESCE(SUM(go.amount), 0) FROM gifts go WHERE go.org_id = donors.org_id AND go.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("go")}${scope.length ? " AND " + scope.join(" AND ") : ""}) > ?`);
+    where.push(`${require("../../shared/numbers/personWhen").LEFT("donors", scope.length ? " AND " + scope.join(" AND ") : "")} > ?`);
     params.push(...sargs, n);
   }
   if (q.giftOver !== undefined) {

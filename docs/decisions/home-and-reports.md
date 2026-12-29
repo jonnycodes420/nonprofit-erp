@@ -978,3 +978,6 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **An action that offers Undo takes the last Undo down as it starts (FIX-65).** On the five, the fourth Done's Undo stayed
   up while the fifth was saving, and pressing it then took back the fourth. `WeekFive.jsx` `act` calls `dismissUndo()`
   first; a screen with repeated quick actions does the same (FIX-54's rule for imports, kept for every repeat).
+- **A list of who gave closes to the period's total (FIX-211).** Somebody whose only row in the dates is a refund of an earlier gift gave
+  nothing, so they are never listed, and the total never changes to match the list. The lines under the list (`closing`,
+  `server/reports/topDonors.js`) say what is missing, each opens its people, and they add up to the Giving summary, on the screen and in every file.
