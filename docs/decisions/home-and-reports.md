@@ -988,3 +988,10 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **A list of who gave closes to the period's total (FIX-211).** Somebody whose only row in the dates is a refund of an earlier gift gave
   nothing, so they are never listed, and the total never changes to match the list. The lines under the list (`closing`,
   `server/reports/topDonors.js`) say what is missing, each opens its people, and they add up to the Giving summary, on the screen and in every file.
+- **Whose name gets printed (FIX-200).** `shared/numbers/givenByName.js` says who gave by name, `server/reports/printNames.js` how each home prints.
+  Somebody whose every gift in the year was anonymous is never named, not even beside a spouse, and somebody who gave both ways is placed by the
+  gifts given by name alone. Paper can't be taken back, so a doubtful name is asked about and stays out of the list, the copy and the file until a
+  person answers. An answer (`print_names`) is found by person, never by household, and holds only while who is shown, their names, who has died
+  and the reasons for asking are the same; "Don't print" is never undone by anything but a person. Neither the copy nor the file is ever handed an
+  amount. A remembered or typed name is looked through for anybody who gave only anonymously (`server/reports/namesIn.js`), and an anonymous gift
+  hides its giver before anybody confirms the money. Top donors is a staff list and may name people who gave anonymously, so never print from it.

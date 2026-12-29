@@ -129,7 +129,7 @@ function useReading() {
 export function Developers() {
   const reading = useReading();
   return <>
-    <Hero eyebrow={HERO.eyebrow} crumbs={[["Platform", "/platform"], ["Connections", "/connections"], ["Developers"]]} h={HERO.title} lede={HERO.lede} noCta />
+    <Hero eyebrow={HERO.eyebrow} crumbs={[["Steward CRM", "/crm"], ["Connections", "/connections"], ["Developers"]]} h={HERO.title} lede={HERO.lede} noCta />
     <div className="wrap dev">
       <nav className="dev-nav" aria-labelledby="dev-nav-h">
         <p id="dev-nav-h">On this page</p>

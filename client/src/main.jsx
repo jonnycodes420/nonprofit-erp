@@ -110,6 +110,7 @@ function LaterBeacons() {
 }
 import { inSupport, leaveSupport } from "./lib/supportSession";   // FIX-57
 import { installStagingStrip, beaconsWanted } from "./lib/stagingStrip";   // STAGE-2; main-fix: no beacons on staging
+import { installSafariTabIcon } from "./lib/safariTabIcon";   // LOGO-1: no white rim in Safari's Dark mode
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
 // see tests/fix2-c-hex.test.js for why a public surface does).
@@ -139,6 +140,7 @@ installOrgBinding(API);
 installSignedOutTab(handleAuthFailure);   // SAFE-3 item 4: signing out in one tab signs out every tab
 installBackAfterSignOut();   // SAFE-8 item 5: Back after sign-out shows the sign-in page, never the page that was up
 installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
+installSafariTabIcon();
 // HARDEN-1: only a click on a commit button commits (lib/commitGuard.js).
 installCommitGuard();
 installCopyFallback();
@@ -440,6 +442,8 @@ function Root() {
           {/* HONEST-1: the draft is not the policy in effect; vercel.json redirects it at the edge too. */}
           <Route path="/legal/privacy"    element={<Navigate to="/privacy" replace />} />
           <Route path="/legal/terms"      element={<Navigate to="/terms" replace />} />   {/* HONEST-2 item 2 */}
+          <Route path="/platform"         element={<Navigate to="/crm" replace />} />   {/* SEARCH-1: vercel.json too */}
+          <Route path="/agent"            element={<Navigate to="/crm" replace />} />
           {/* HONEST-5 item 6: an unknown address is a real 404 with a way home, never a silent redirect. */}
           <Route path="*"                 element={<NotFound />} />
         </Routes>

@@ -31,6 +31,15 @@ export function ScheduleButton({ target, label = "Send on a schedule", style, on
   </>;
 }
 
+// One past send, in words. FIX-190: an email the service never confirmed is said to be neither sent nor not sent.
+function sendWords(x) {
+  const day = new Date(x.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  const maybe = x.held.filter(h => h.unsure).map(h => h.email), no = x.held.filter(h => !h.unsure);
+  return [x.sentTo.length ? `Sent ${day} to ${x.sentTo.join(", ")}.` : `${day}:`,
+    maybe.length ? `The email service didn't confirm ${maybe.join(", ")}, so it may have gone.` : "",
+    no.length ? `Not sent to ${no.map(h => `${h.email} (${h.reason})`).join(", ")}.` : ""].filter(Boolean).join(" ");
+}
+
 export function ScheduleDialog({ target, onClose }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState("");
@@ -62,7 +71,7 @@ export function ScheduleDialog({ target, onClose }) {
               <div data-testid="schedule-next" style={{ fontSize: 12.5, color: T.ink2, marginTop: 2 }}>{s.nextSendSentence}</div>
               <div style={{ fontSize: 12.5, color: T.ink3, marginTop: 4 }}>To {s.recipients.join(", ")}</div>
               {s.sends.length > 0 && <div style={{ fontSize: 12, color: T.ink3, marginTop: 6 }}>
-                {s.sends.map((x, i) => <div key={i}>Sent {new Date(x.at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })} to {x.sentTo.join(", ")}{x.held.length ? `. Not sent to ${x.held.map(h => `${h.email} (${h.reason})`).join(", ")}` : ""}.</div>)}
+                {s.sends.map((x, i) => <div key={i}>{sendWords(x)}</div>)}
               </div>}
               <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
                 <button type="button" style={GHOST} onClick={() => openPreview(`/report-schedules/${encodeURIComponent(s.id)}/preview.pdf`)}>Preview the PDF</button>

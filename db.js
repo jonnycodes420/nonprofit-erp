@@ -43,5 +43,5 @@ async function getDb() {
 // SPLIT-2 db.js piece 55
 
 module.exports = { poolStats: () => pools.stats(pool), requestLimits, isPoolFull, POOL_MAX, SET_POOL_MAX, APP_NAME, setPool, countedClient, countRoundTrips, withClient, onThePool, getDb, query, queryNoJit, querySetwise, run, withAmbientTransaction, queryOutside, runOutside, uuid, seedOrgData, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx, backfillLinkedTasks,
-  householdsFromLinks: (orgId = null) => householdsFromLinks(pool, orgId) };
+  householdsFromLinks: (orgId = null, pair = null) => householdsFromLinks(pool, orgId, pair) };
 // SPLIT-2 end

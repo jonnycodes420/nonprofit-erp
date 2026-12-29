@@ -106,9 +106,10 @@ async function readFacts(req, nowMs) {
     const n = orgTime.daysBetween(day, today);
     return n <= 1 ? orgTime.agoWords(n) : `on ${day}`;
   };
+  const bodies = await require("../server/core/draftWords").bodiesForDonors(query, orgId, giftRows.filter(g => g.draft_id).map(g => ({ id: g.draft_id, body: g.draft })));   // FIX-236
   const gifts = giftRows.map(g => ({ giftId: g.id, donorId: g.donor_id, donorName: g.name, amount: num(g.amount),
     priorMax: num(g.prior_max), priorCount: num(g.prior_count), when: arrivedWords(g),
-    draftId: g.draft_id || null, draft: g.draft ? String(g.draft).slice(0, 220) : null }));
+    draftId: g.draft_id || null, draft: g.draft ? String(bodies.get(g.draft_id)).slice(0, 220) : null }));
 
   // ── To confirm: money cards waiting (CAPTURE-1). A director sees them all;
   // an officer sees the ones whose person is theirs.
@@ -143,11 +144,14 @@ async function readFacts(req, nowMs) {
 
   // ── A failed monthly card.
   const failedCards = (await query(
-    `SELECT s.id, s.donor_id, s.amount, s.interval, COALESCE(s.dunning_step,0) AS step, d.name FROM recurring_subscriptions s
+    `SELECT s.id, s.donor_id, s.amount, s.interval, COALESCE(s.dunning_step,0) AS step, d.name
+       FROM recurring_subscriptions s
        JOIN donors d ON d.erased_at IS NULL AND d.id=s.donor_id AND d.org_id=s.org_id
       WHERE s.org_id=? AND s.status IN ('past_due','recovering') AND d.deleted_at IS NULL${M}
       ORDER BY s.amount DESC LIMIT 1`, [orgId, ...Ma]))
     .map(s => ({ subId: s.id, donorId: s.donor_id, donorName: s.name, amount: num(s.amount), interval: s.interval || "month", dunningStep: num(s.step) }));
+  // FIX-190: only the ones that really went.
+  for (const c of failedCards) c.remindersSent = await require("../server/core/runningPlans").plans().lateEmailsSent(orgId, c.subId);
 
   // ── The season: November and December, a year-end campaign with a goal.
   let season = null;
