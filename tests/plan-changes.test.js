@@ -14,10 +14,11 @@
 //   §7 a pause whose day has come, and a change nobody finished
 //   §8 what its money review found: an answer that comes too late, an invoice still to be put away, an old failure, a fee, money during a stop
 //   §9 FIX-235: a donor's new card, against every state a gift can be in, every answer Stripe can give, and a Stop or a Pause at the same moment
-//   §10 FIX-239: Stripe's answer to a Stop, a Pause, a restart or a new amount starts and never finishes, at each question
+//   §10 FIX-235: what the donor reads after it: the five answers, whose session it is, and an answer that writes nothing
+//   §11 FIX-239: Stripe's answer to a Stop, a Pause, a restart or a new amount starts and never finishes, at each question
 //
 // HOW IT GOES RED: on main §1 to §5 do (docs/history/FIX-199.md has the counts). Planted: the second read inside the lock taken
-// out (§4); Stripe's refusal swallowed (§2); cancel_at_period_end put back (§1). §9: docs/history/FIX-235.md has what was planted.
+// out (§4); Stripe's refusal swallowed (§2); cancel_at_period_end put back (§1). §9 and §10: docs/history/FIX-235.md has what was planted.
 "use strict";
 
 const http = require("http");
@@ -39,7 +40,7 @@ const only = (process.env.F199_ONLY || "").split(",").filter(Boolean), runs = n 
 
 // ── the stand-in Stripe ──
 const subs = new Map(), invoices = new Map(), asked = [], answered = new Map();
-const setups = new Map(), charges = [], gates = new Set();   // FIX-235. gates: each is asked about every request, and may hold it, drop it ("drop"), do it and say nothing ("lose"), do it and stop half way through the answer ("half"), stop half way with nothing done ("half-not"), or answer it itself ([status, body])
+const setups = new Map(), sessions = new Map(), opened = [], charges = [], gates = new Set();   // FIX-235. gates: each is asked about every request, and may hold it, drop it ("drop"), do it and say nothing ("lose"), do it and stop half way through the answer ("half"), stop half way with nothing done ("half-not"), or answer it itself ([status, body])
 const how = { write: "ok", read: "ok", slow: 0, hold: null };   // write: ok | no | lost-done | lost-not | busy | broken (both: nothing done yet) | noplan (invoices yes, the plan no). read: ok | down | after (down once a change was sent)
 const err = (st, code, message) => [st, { error: { type: st >= 500 ? "api_error" : "invalid_request_error", code, message } }];
 const shown = s => ({ ...s, latest_invoice: s.latest_invoice || null });
@@ -72,6 +73,7 @@ function write(method, path, b) {
   }
   return [200, { id: "x_1", object: "thing", url: "https://checkout.stripe.test/x", data: [] }];
 }
+const b0 = raw => Object.fromEntries(new URLSearchParams(raw));
 const mock = http.createServer((rq, rs) => { let raw = ""; rq.on("data", c => { raw += c; }); rq.on("end", async () => {
   const u = new URL(rq.url, "http://x"), say = ([st, o]) => { rs.writeHead(st, { "Content-Type": "application/json" }); rs.end(JSON.stringify(o)); };
   let gate = null; for (const g of [...gates]) gate = (await g(rq.method, u.pathname)) || gate;
@@ -79,6 +81,8 @@ const mock = http.createServer((rq, rs) => { let raw = ""; rq.on("data", c => { 
   if (gate === "half" || gate === "half-not") { if (gate === "half" && rq.method !== "GET") write(rq.method, u.pathname, new URLSearchParams(raw)); rs.writeHead(200, { "Content-Type": "application/json", "Content-Length": "900" }); return rs.write('{"id":"x_1",'); }
   if (Array.isArray(gate)) return say(gate);
   if (rq.method === "GET") {
+    const cs = /^\/v1\/checkout\/sessions\/([^/]+)$/.exec(u.pathname); if (cs) { const c = sessions.get(cs[1]);   // a session is found only on its own account
+      return say(c && c.acct === rq.headers["stripe-account"] ? [200, { ...c.session, setup_intent: u.searchParams.toString().includes("setup_intent") ? setups.get(c.session.setup_intent) || null : c.session.setup_intent }] : err(404, "resource_missing", "No such checkout.session")); }
     const si = /^\/v1\/setup_intents\/([^/]+)$/.exec(u.pathname); if (si) return say([200, setups.get(si[1])]);
     const s = /^\/v1\/subscriptions\/([^/]+)$/.exec(u.pathname), i = /^\/v1\/invoices\/([^/]+)$/.exec(u.pathname), of = (s && s[1]) || u.searchParams.get("subscription");
     const down = how.read === "down" || (how.read === "after" && asked.some(a => a.path.includes(of))), c = /^\/v1\/customers\/([^/]+)$/.exec(u.pathname);
@@ -89,6 +93,7 @@ const mock = http.createServer((rq, rs) => { let raw = ""; rq.on("data", c => { 
     if (c) return say([200, { id: c[1], object: "customer", email: `${c[1].split("_")[1]}.${T}@f199-fixture.org`, name: "Test " + c[1].split("_")[1] }]);
     return say([200, { id: "x_1", object: "list", data: [] }]);
   }
+  if (u.pathname === "/v1/checkout/sessions") opened.push(b0(raw));
   const about = /subscriptions|invoices/.test(u.pathname), key = rq.headers["idempotency-key"], b = new URLSearchParams(raw);
   if (about) asked.push({ method: rq.method, path: u.pathname, body: decodeURIComponent(raw), key });
   if (about && how.slow) await wait(how.slow);
@@ -569,8 +574,76 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     ok("§9 the count lists a paused gift still being tried, one that Stripe has paused and Steward hasn't, and a card change that may have charged a paused one, and nothing else of these", has(1, "vktry") && !has(1, "vkheld") && has(2, "vkapart") && !has(2, "vlate") && has(3, "vkpast") && !has(3, "vkrun") && !has(3, "vknone") && !/\$|@/.test(said), said);
   }
 
-  // ═══ §10 ═══  FIX-239
+  // ═══ §10 ═══  FIX-235, what the donor reads
   if (runs(10)) {
+    // Back from Stripe's page, usually before Stripe's own message: the session as Stripe has it, and nothing told to Steward.
+    let ns = 0;
+    const back = (k, x = {}) => { const id = `cs_test_${k}${T}${++ns}`, si = "seti_" + id; setups.set(si, { id: si, object: "setup_intent", metadata: { subscription_id: S(k), org_id: x.org || ORG }, payment_method: "pm_new_" + k });
+      sessions.set(id, { acct: x.acct || ACCT, session: { id, object: "checkout.session", mode: x.mode || "setup", status: x.status || "complete", setup_intent: si, url: null } }); return id; };
+    const page = async (s, slug = SLUG, method = "GET") => { const r = await fetch(`${BASE}/give/${slug}/card-change${s === null ? "" : "?s=" + encodeURIComponent(s)}`, { method }), text = await r.text(); let b = null; try { b = JSON.parse(text); } catch { /* not json */ } return { status: r.status, text, b }; };
+    const st = k => subs.get(S(k)), INV = k => `in_${k}_${T}`, end = k => st(k).items.data[0].current_period_end, bad = {};
+    const want = async (group, k, is, x = {}) => { const r = await page(x.s === undefined ? back(k, x) : x.s, x.slug), w = JSON.stringify(x.late ? { is, late: x.late } : { is }); if (r.status !== 200 || r.text !== w) (bad[group] = bad[group] || []).push(`${k}: ${r.status} ${r.text.slice(0, 120)}, not ${w}`); };
+    const say = (group, name) => ok("§10 " + name, !bad[group], bad[group]);
+
+    await plan("wrun", "active"); await plan("wrec", "recovered"); await plan("wfar", "active"); st("wfar").cancel_at = end("wfar") + 40 * DAY;
+    await plan("wpaid", "past_due"); invoices.get(INV("wpaid")).status = "paid"; st("wpaid").status = "active";   // Stripe has taken it, and Steward isn't told yet
+    await plan("wnew", "active"); bill("wnew", "open", { attempted: false });   // this month's, a minute old: nothing has failed
+    for (const k of ["wrun", "wrec", "wfar", "wpaid", "wnew"]) await want("run", k, "running"); say("run", "a gift that is running, also when its late payment is already in");
+
+    await plan("wlate", "past_due"); await plan("wrecing", "recovering"); await plan("wcents", "past_due", { amount: 26.05 }); Object.assign(invoices.get(INV("wcents")), { amount_due: 2605, amount_remaining: 2605 });
+    await plan("wahead", "active"); bill("wahead", "open", { attempted: true }); st("wahead").status = "past_due";   // Steward hasn't heard of the failure yet
+    await plan("wpart", "past_due"); Object.assign(invoices.get(INV("wpart")), { amount_due: 2500, amount_remaining: 1000 });
+    for (const [k, late] of [["wlate", "$25"], ["wrecing", "$25"], ["wcents", "$26.05"], ["wahead", "$25"], ["wpart", "$10"]]) await want("late", k, "late", { late }); say("late", "a late gift, with what is still owed of the payment that didn't go through");
+
+    await plan("wpau", "paused"); await plan("wpaulate", "paused"); bill("wpaulate", "open"); await plan("wpcol", "past_due"); st("wpcol").pause_collection = { behavior: "void", resumes_at: null }; await plan("wpst", "active"); st("wpst").status = "paused";
+    for (const k of ["wpau", "wpaulate", "wpcol", "wpst"]) await want("pau", k, "paused"); say("pau", "a paused gift, in Steward or in either of Stripe's two ways, never \"tried again\"");
+
+    await plan("wstop", "canceled"); await plan("wstopbill", "canceled"); bill("wstopbill", "open"); await plan("wsthere", "past_due"); st("wsthere").status = "canceled"; await plan("wsteward", "canceled"); st("wsteward").status = "active";
+    for (const k of ["wstop", "wstopbill", "wsthere", "wsteward"]) await want("stop", k, "stopped"); say("stop", "a stopped gift, in Steward or in Stripe");
+
+    // can't tell
+    const hold = async (k, action) => { await plan(k, "past_due"); await q("UPDATE recurring_subscriptions SET pending_change=$2::jsonb WHERE id=$1", [R(k), JSON.stringify({ action, key: "k", at: new Date(testNow()).toISOString() })]); };
+    await hold("wwstop", "stop"); await hold("wwpause", "pause"); await plan("wends", "past_due"); st("wends").cancel_at_period_end = true; await plan("wsoon", "active"); st("wsoon").cancel_at = end("wsoon"); await plan("wunpaid", "past_due"); invoices.get(INV("wunpaid")).status = "void"; st("wunpaid").status = "unpaid";
+    await plan("wgone", "active"); subs.delete(S("wgone"));
+    for (const k of ["wwstop", "wwpause", "wends", "wsoon", "wunpaid", "wgone"]) await want("dunno", k, "saving");
+    for (const [k, re] of [["wdropplan", x => new RegExp(S(x) + "$")], ["wdropbill", x => new RegExp(INV(x) + "$")], ["wdropcs", () => /checkout\/sessions\//]]) for (const how2 of ["drop", [500, { error: { type: "api_error", message: "no" } }]]) {
+      const x = k + (how2 === "drop" ? "a" : "b"); await plan(x, "past_due"); const s = back(x), g = async (m, p) => (re(x).test(p) ? how2 : null); gates.add(g); await want("dunno", x, "saving", { s }); gates.delete(g); }
+    say("dunno", "a change still waiting, a gift about to end, or a Stripe that can't say: only that the card is being saved");
+    await plan("whalf", "past_due"); { const s = back("whalf"), g = async (m, p) => (p.endsWith(S("whalf")) ? "half" : null); gates.add(g); const t = performance.now(); await want("half", "whalf", "saving", { s }); gates.delete(g); const ms = Math.round(performance.now() - t); if (ms > 9500) (bad.half = bad.half || []).push(`${ms} ms`); } say("half", "a Stripe that never finishes its answer: the donor isn't kept waiting");
+
+    // whose session it is
+    const O2 = "org_f199b" + T, S2 = "f199b" + T;
+    await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,stripe_account_id,stripe_connected) VALUES ($1,'Other Test',$2,1,'active','team','America/New_York',$3,true)`, [O2, S2, ACCT + "b"]);
+    await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,'No Stripe Test',$2,1,'active','team','America/New_York')`, [O2 + "n", S2 + "n"]);
+    const mine = back("wlate"); asked.length = 0;
+    await want("who", "wlate", "saving", { s: mine, slug: S2 });                     // this one's session at another organization's address
+    await want("who", "wlate", "saving", { acct: ACCT + "b", slug: S2 });            // a session there that names a gift here
+    await want("who", "wlate", "saving", { org: O2 });                               // a session here that names the other organization
+    await want("who", "wlate", "saving", { s: mine, slug: S2 + "n" }); await want("who", "wlate", "saving", { s: mine, slug: "nobody" + T });
+    await want("who", "wlate", "saving", { s: "cs_test_madeup" + T }); await want("who", "wlate", "saving", { s: null }); await want("who", "wlate", "saving", { s: "" }); await want("who", "wlate", "saving", { s: "../subscriptions/" + S("wlate") }); await want("who", "wlate", "saving", { s: mine + "&x=1" });
+    await want("who", "wlate", "saving", { mode: "subscription" }); await want("who", "wlate", "saving", { status: "open" });
+    say("who", "another organization's session, a made-up one, one that isn't finished and none at all get the same answer, and it tells nothing");
+
+    // a GET that writes nothing: every row this organization has, before and after
+    const tables = (await q("SELECT c.table_name t FROM information_schema.columns c JOIN information_schema.tables b USING (table_schema, table_name) WHERE c.table_schema='public' AND c.column_name='org_id' AND b.table_type='BASE TABLE' ORDER BY 1")).map(r => r.t);
+    const all = async () => JSON.stringify(await q(tables.map(t => `SELECT '${t}' t, COUNT(*)::int n, md5(COALESCE(string_agg(x::text, '|' ORDER BY x::text), '')) h FROM "${t}" x WHERE org_id::text = $1`).join(" UNION ALL "), [ORG]));
+    await plan("wgrun", "active"); await plan("wglate", "past_due"); await plan("wgpau", "paused"); await plan("wgstop", "canceled"); await hold("wgask", "stop");   // never read before, so a write made only the first time shows too
+    const ids = ["wgrun", "wglate", "wgpau", "wgstop", "wgask"].map(k => back(k)); await wait(500); asked.length = 0; const before = await all(), mails = MAIL.length, heads = [];
+    for (const s of ids) for (const m of ["GET", "HEAD", "GET"]) heads.push((await page(s, SLUG, m)).status);
+    await wait(500); ok(`§10 GET and HEAD write nothing in any of ${tables.length} tables, ask Stripe to do nothing and send nothing`, tables.length > 100 && heads.every(h => h === 200) && (await all()) === before && !asked.length && MAIL.length === mails, { heads, asked });
+
+    // both ways a donor comes to Stripe's page, and back
+    await plan("wlink", "active"); await plan("wlend", "active"); st("wlend").status = "canceled"; await plan("wlpau", "active"); st("wlpau").pause_collection = { behavior: "void", resumes_at: null };
+    const link = async k => { const u = new URL((await portal(k, "update-card")).body.url), r = await fetch(BASE + u.pathname.replace(/^\/api/, "") + u.search, { redirect: "manual" }); return { status: r.status, text: await r.text() }; };
+    opened.length = 0; const a = await link("wlink"), b = await proposal("wlink", "card_update"), c = await link("wlpau"), d = await proposal("wlpau", "card_update"), n = opened.length;
+    ok("§10 both card links bring the donor back with Stripe's own number for the visit, a paused gift's too", [a, b, c, d].every(r => r.status === 303) && n === 4 && opened.every(o => o.success_url.endsWith(`/give/${SLUG}?card_updated=true&s={CHECKOUT_SESSION_ID}`)), [[a, b, c, d].map(r => r.status), opened.map(o => o.success_url)]);
+    const e = await link("wlend"), f = await proposal("wlend", "card_update");
+    ok("§10 the card link of a gift that ended in Stripe says it has stopped, and opens nothing", [e, f].every(r => r.status === 409 && /This gift has stopped, so there is no card to change\./.test(r.text)) && opened.length === n, [e.status, f.status, opened.length - n]);
+    await plan("wldown", "active"); how.read = "down"; const g1 = await link("wldown"); how.read = "ok"; ok("§10 and when Stripe can't say, the link opens as before", g1.status === 303, g1.status);
+  }
+
+  // ═══ §11 ═══  FIX-239
+  if (runs(11)) {
     const L = (PC && PC.LIMITS) || {}, were = { ...L }; Object.assign(L, { askMs: 700, readMs: 500 });
     const SUB = k => new RegExp(`/subscriptions/${S(k)}$`), LIST = /^\/v1\/invoices$/, stuck = [], turnedAway = [], wrong = [];
     // One question about this plan is answered half way, once or every time. `half-not`: Stripe didn't do it either.
@@ -587,8 +660,8 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
       if (status === 503) { if (PC) await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); await wait(300); }
       const b = then === "canceled" ? { status: 200 } : await portal(k, "cancel"), dis = await agree(k); if (b.status !== 200 || (await row(k)).status !== "canceled" || dis.length) turnedAway.push([k, b.status, b.body.message, dis]);
     }));
-    ok("§10 Stripe's answer starts and never finishes: the person hears back, and what Stripe did is what is saved", !stuck.length && !wrong.length, { stuck, wrong });
-    ok("§10 the gift isn't kept locked: a donor's Stop afterwards goes through", !stuck.length && !turnedAway.length, { stuck, turnedAway });
+    ok("§11 Stripe's answer starts and never finishes: the person hears back, and what Stripe did is what is saved", !stuck.length && !wrong.length, { stuck, wrong });
+    ok("§11 the gift isn't kept locked: a donor's Stop afterwards goes through", !stuck.length && !turnedAway.length, { stuck, turnedAway });
     // An unpaid invoice that can't be listed, before a pause and after a stop, and the payment company's list of products.
     const odd = [];
     for (const [k, from, act, body, re, status, then] of [["hlist", "past_due", "pause", {}, LIST, 409, "past_due"], ["haway", "past_due", "cancel", {}, LIST, 200, "canceled"], ["hprod", "active", "amount", { amountCents: 4000 }, /products/, 502, "active"]]) {
@@ -596,12 +669,12 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
       const a = await Promise.race([portal(k, act, body), wait(9000).then(() => ({ status: "nothing", body: {} }))]); gates.delete(g); if (a.status === "nothing") { odd.push([k, "nothing"]); continue; }
       if (PC) await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); if (a.status !== status || (await row(k)).status !== then || (await agree(k)).length) odd.push([k, a.status, a.body.message, (await row(k)).status, await agree(k)]);
     }
-    ok("§10 the same for its unpaid invoices and its list of products", !odd.length, odd);
+    ok("§11 the same for its unpaid invoices and its list of products", !odd.length, odd);
     if (PC) {   // the job goes on to the next plan
       const past = new Date(testNow() - 3600e3).toISOString(); await plan("hjob1", "paused", { resumeAt: past }); await plan("hjob2", "paused", { resumeAt: past }); await q("UPDATE recurring_subscriptions SET resume_at=resume_at-interval '1 hour' WHERE id=$1", [R("hjob2")]);
       for (const k of ["hjob1", "hjob2"]) subs.get(S(k)).pause_collection = null; const g = (mm, path) => (SUB("hjob1").test(path) ? "half" : undefined); gates.add(g);
       const j = await Promise.race([PC.settleDue({ orgId: ORG }).then(() => "done"), wait(9000)]); gates.delete(g);
-      ok("§10 the job that finishes what was left isn't held up by one of them", j === "done" && (await row("hjob1")).status === "paused" && (await row("hjob2")).status === "active", [j, (await row("hjob1")).status, (await row("hjob2")).status]);
+      ok("§11 the job that finishes what was left isn't held up by one of them", j === "done" && (await row("hjob1")).status === "paused" && (await row("hjob2")).status === "active", [j, (await row("hjob1")).status, (await row("hjob2")).status]);
     }
     Object.assign(L, were);
   }

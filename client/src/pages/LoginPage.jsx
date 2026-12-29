@@ -141,11 +141,7 @@ export default function LoginPage() {
   };
 
   return (
-    <LoginLook below={import.meta.env.DEV && (
-      /* Demo hint — LOCAL DEV ONLY. This is the public front door; the demo credentials must
-         never render in a production build. Vite strips this branch from prod bundles. */
-      <p className="demo">Demo: <code>admin@creoarts.org</code> / <code>demo1234</code></p>
-    )}>
+    <LoginLook>
       {notice && <div className="note">{notice}</div>}
       {recovery && (
         <div data-testid="mfa-recovery" style={{ display: "flex", flexDirection: "column", gap: 12 }}>

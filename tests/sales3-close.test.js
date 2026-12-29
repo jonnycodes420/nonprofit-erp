@@ -37,6 +37,7 @@ const raw = async (method, path, body, headers = {}) => { const r = await fetch(
 
 // ── The billing Stripe mock: answers, and remembers every request ──
 const seen = [];
+const open214 = new Set(), sid = id => ({ id, object: "checkout.session", mode: "subscription", status: open214.has(id) ? "open" : "expired", url: "https://checkout.stripe.test/" + id });
 function billingMock() {
   return new Promise(resolve => {
     const srv = http.createServer((req, res) => {
@@ -57,6 +58,8 @@ function billingMock() {
         if (req.method === "POST" && /^\/v1\/subscriptions\//.test(u)) return send({ id: u.split("/")[3], object: "subscription", status: "trialing" });
         if (req.method === "POST" && u === "/v1/invoiceitems") return send({ id: "ii_sales3_" + seen.length, object: "invoiceitem" });
         if (req.method === "POST" && u === "/v1/checkout/sessions") return send({ id: "cs_test_sales3_" + seen.length, object: "checkout.session", url: "https://checkout.stripe.test/sales3" });
+        if (req.method === "GET" && ["/v1/subscriptions", "/v1/checkout/sessions"].includes(u)) return send({ object: "list", has_more: false, data: u === "/v1/checkout/sessions" && open214.size ? [...open214].map(sid) : [] });   // FIX-214: asked before anything is scheduled
+        const one = u.match(/^\/v1\/checkout\/sessions\/(cs_test_settings)(\/expire)?$/); if (one) { if (one[2]) open214.delete(one[1]); return send(sid(one[1])); }
         if (req.method === "GET" && /^\/v1\/setup_intents\//.test(u)) return send({ id: "seti_sales3", object: "setup_intent", payment_method: { id: "pm_sales3", card: { brand: "visa", last4: "4242" } } });
         res.statusCode = 404; send({ error: { message: "mock: " + req.method + " " + req.url } });
       });
@@ -162,7 +165,8 @@ const stageOf = async dealId => (await q(`SELECT s.name, d.value_cents FROM sale
   const noTitle = await raw("POST", `/public/quote/${tokA2}/accept`, { name: "Rowena Ashdown", agree: true, sha256: pa2.agreement.sha256 });
   const noTick = await raw("POST", `/public/quote/${tokA2}/accept`, { name: "Rowena Ashdown", title: "Executive Director", sha256: pa2.agreement.sha256 });
   ok("§3 a title and the tick are both required", noTitle.status === 400 && noTick.status === 400 && noTick.json().field === "agree");
-  const before = seen.length;
+  const before = seen.length; open214.add("cs_test_settings");
+  await q(`UPDATE orgs SET stripe_customer_id = 'cus_sales3_pilot', stripe_customer_id_test = 'cus_sales3_pilot' WHERE id = $1`, [PILOT]);   // she pressed Keep Steward once, so she has a customer
   const acc = await raw("POST", `/public/quote/${tokA2}/accept`, { name: "Rowena Ashdown", title: "Executive Director", agree: true, sha256: pa2.agreement.sha256 });
   const ab = acc.json();
   ok("§3 Accept and sign answers with what happens next", acc.status === 200 && /Nothing is charged today\. Billing starts .* at \$250 a month, with the \$150 setup fee on that first charge\./.test(ab.confirmation || ""), acc.text);
@@ -179,6 +183,8 @@ const stageOf = async dealId => (await q(`SELECT s.name, d.value_cents FROM sale
   const subReq = seen.slice(before).find(r => r.method === "POST" && r.url === "/v1/subscriptions");
   ok("§3 the subscription is scheduled: trial_end is noon on the start day in the org's zone", subReq && Number(subReq.form.get("trial_end")) === Math.floor(startAt.getTime() / 1000),
     subReq ? subReq.form.get("trial_end") : "no subscription request");
+  const at214 = f => seen.slice(before).findIndex(f), shut214 = at214(r => /cs_test_settings\/expire$/.test(r.url));
+  ok("§3 FIX-214: a signup page left open in Settings is closed before it is scheduled, so it can't be finished as a second one", shut214 >= 0 && shut214 < at214(r => r.method === "POST" && r.url === "/v1/subscriptions"), seen.slice(before).map(r => `${r.method} ${r.url}`));
   ok("§3 …at the agreed price, monthly", subReq && subReq.form.get("items[0][price_data][unit_amount]") === "25000" && subReq.form.get("items[0][price_data][recurring][interval]") === "month");
   ok("§3 NO CHARGE BEFORE THE START DAY: nothing asked of Stripe moves money today", moneyMoves(before).length === 0 && !!subReq && !!subReq.form.get("trial_end"), moneyMoves(before).map(r => r.url));
   const ii = seen.slice(before).find(r => r.method === "POST" && r.url === "/v1/invoiceitems");

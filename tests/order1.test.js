@@ -77,9 +77,10 @@ function startBillingMock() {
           const id = "cs_test_ord1_" + seen.length;
           const f = seen[seen.length - 1].form, metadata = {};
           for (const [k, v] of f) { const m = k.match(/^metadata\[(\w+)\]$/); if (m) metadata[m[1]] = v; }
-          sessions.set(id, { id, object: "checkout.session", status: "open", metadata, success_url: f.get("success_url") });
+          sessions.set(id, { id, object: "checkout.session", status: "open", mode: f.get("mode"), customer: f.get("customer"), metadata, success_url: f.get("success_url") });
           return send({ id, object: "checkout.session", url: "https://checkout.stripe.test/ord1" });
         }
+        if (req.method === "GET" && u === "/v1/checkout/sessions") { const c = new URL(req.url, "http://x").searchParams.get("customer"); return send({ object: "list", has_more: false, data: [...sessions.values()].filter(s => s.status === "open" && s.customer === c) }); }   // FIX-214: the pages still open are closed first
         if (req.method === "GET" && /^\/v1\/checkout\/sessions\//.test(u) && sessions.has(u.split("/")[4])) return send(sessions.get(u.split("/")[4]));   // ORDER-4
         if (req.method === "GET" && /^\/v1\/prices\//.test(u)) return send({ id: u.split("/")[3], object: "price", product: "prod_test_steward", unit_amount: 19900, currency: "usd", recurring: { interval: "month", interval_count: 1 } });
         if (req.method === "GET" && /^\/v1\/subscriptions\//.test(u) && !madeSubs.has(u.split("/")[3])) {
@@ -597,13 +598,16 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   await q(`UPDATE users SET mfa_enabled_at=NOW() WHERE id=$1`, [admins[0].id]);
   const twoStep = await pub("POST", `/public/order-signin`, { sessionId: csId, key: key8 });
   await q(`UPDATE users SET mfa_enabled_at=NULL WHERE id=$1`, [admins[0].id]);
+  await q(`UPDATE orgs SET require_admin_mfa=true WHERE id=$1`, [link8.org_id]);   // FIX-172: an organization that requires two-factor gets it here too
+  const ruled = await pub("POST", `/public/order-signin`, { sessionId: csId, key: key8 });
+  await q(`UPDATE orgs SET require_admin_mfa=false WHERE id=$1`, [link8.org_id]);
   const traded = await pub("POST", `/public/order-signin`, { sessionId: csId, key: key8 });
   const twice = await pub("POST", `/public/order-signin`, { sessionId: csId, key: key8 });
   const me = traded.body.token ? await api("GET", `/billing/status`, traded.body.token) : { status: 0 };
-  ok("§8 the key trades once for a session in her org, and she lands on setup: a wrong key 410s, Stripe's open session waits, two-step is refused, a second use 410s",
-    wrongKey.status === 410 && pending.status === 202 && twoStep.status === 410 && traded.status === 200 && traded.body.user && traded.body.user.email === ORD4_SIGNER
+  ok("§8 the key trades once for a session in her org, and she lands on setup: a wrong key 410s, Stripe's open session waits, two-step is refused, so is an organization that requires it, a second use 410s",
+    wrongKey.status === 410 && pending.status === 202 && twoStep.status === 410 && ruled.status === 410 && !ruled.body.token && traded.status === 200 && traded.body.user && traded.body.user.email === ORD4_SIGNER
     && traded.body.org && traded.body.org.id === orgF && Number(traded.body.org.onboarding_complete) === 0 && me.status === 200 && twice.status === 410,
-    { wrong: wrongKey.status, pending: pending.status, twoStep: twoStep.status, traded: traded.status, me: me.status, twice: twice.status });
+    { wrong: wrongKey.status, pending: pending.status, twoStep: twoStep.status, ruled: ruled.status, traded: traded.status, me: me.status, twice: twice.status });
   // An expired key: no session, but "Set your password" to the signer, and to nobody else.
   sessions.get(csId).metadata.signinKeyAt = "1";   // made at the epoch: long past its 24 hours, whatever the clock says
   await q(`UPDATE start_links SET signin_used_at=NULL WHERE id=$1`, [send8.body.id]);

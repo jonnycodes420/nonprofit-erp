@@ -19,6 +19,7 @@
 const fs = require("fs");
 const path = require("path");
 const { writerBase, isRemote, logOverwrite } = require("../lib/prodGuard");
+const { needPassword } = require("../lib/demoPassword");
 const BASE = writerBase("http://localhost:5601");
 const IMG_DIR = path.join(__dirname, "..", "..", "tests", "fixtures", "portal-images");
 
@@ -37,8 +38,8 @@ async function login(email, password) {
 }
 
 const TARGETS = [
-  { name: "CREO Arts (Demo)", email: process.env.CREO_EMAIL || "admin@creoarts.org", password: process.env.CREO_PASSWORD || "demo1234", image: "installation-banner-3x1.jpg", focal: { x: 0.62, y: 0.68 } },
-  { name: "Harbor Music School (Demo)", email: process.env.HARBOR_EMAIL || "xjca2006+b50demo@gmail.example.com", password: process.env.HARBOR_PASSWORD || "harbor-demo-2026", image: "gallery-banner-3x1.jpg", focal: { x: 0.78, y: 0.45 } },
+  { name: "CREO Arts (Demo)", email: process.env.CREO_EMAIL || "admin@creoarts.org", password: needPassword("CREO_PASSWORD"), image: "installation-banner-3x1.jpg", focal: { x: 0.62, y: 0.68 } },
+  { name: "Harbor Music School (Demo)", email: process.env.HARBOR_EMAIL || "xjca2006+b50demo@gmail.example.com", password: needPassword("HARBOR_PASSWORD"), image: "gallery-banner-3x1.jpg", focal: { x: 0.78, y: 0.45 } },
 ];
 
 (async () => {
