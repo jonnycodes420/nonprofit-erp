@@ -4,7 +4,8 @@
 import FrontHome from "../front/Home";
 import { FrontAbout, FrontHelp, FrontWay } from "../front/Inner";
 import { Pricing } from "./pricing";
-import { Platform, Crm, Volunteer, Agent, Connections, Onboarding, Features, Feature } from "./product";
+import FrontCrm from "../front/Crm";
+import { Volunteer, Connections, Onboarding, Features, Feature } from "./product";
 import { Developers } from "./developers";
 import { Why, Move, MoveSpreadsheet, MoveCrm, MoveGivingPlatform, For, Audience, Security, Leadership, Partners, Contact } from "./why";
 import { Book } from "./book";
@@ -14,7 +15,7 @@ import { Resources, Guides, Guide, Templates, Articles, Article, Glossary, Gloss
 
 export const PAGES = {
   home: FrontHome, about: FrontAbout, howWeHelp: FrontHelp, stewardWay: FrontWay, pricing: Pricing,
-  platform: Platform, crm: Crm, volunteer: Volunteer, agent: Agent, connections: Connections, developers: Developers, onboarding: Onboarding,
+  crm: FrontCrm, volunteer: Volunteer, connections: Connections, developers: Developers, onboarding: Onboarding,
   features: Features, feature: Feature,
   why: Why, leadership: Leadership, move: Move, moveSpreadsheet: MoveSpreadsheet, moveCrm: MoveCrm, moveGivingPlatform: MoveGivingPlatform,
   for: For, audience: Audience, security: Security, partners: Partners, contact: Contact, book: Book,
@@ -26,4 +27,4 @@ export const PAGES = {
 };
 
 // The pages drawn on the front door's dark ground, under the clear nav.
-export const FRONT_PAGES = new Set(["home", "about", "howWeHelp", "stewardWay", "book"]);
+export const FRONT_PAGES = new Set(["home", "crm", "about", "howWeHelp", "stewardWay", "book"]);
