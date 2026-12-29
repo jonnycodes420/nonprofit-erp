@@ -67,6 +67,12 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
   the lock. A screen sends only what she changed (`client/src/lib/onlyChanged.js`), never its whole copy; one form
   choice goes as `PUT /giving-pages/:id/form` `{ change: { … } }`. A new door that sets a page's fund, goal, campaign,
   words, photo or form does all of this.
+- **A save of a page names the version it started from (FIX-165).** A page has two marks, `settings` and `blocks`
+  (`server/give/pageVersion.js`), because the editor saves them apart; the org's donation form has one. Every answer that
+  opens or saves a page carries them, a save sends them back as `from`, and they are compared under the row's lock. When
+  something is newer nothing is written: `409 changed_elsewhere`, with who, when and what changed. A save's answer moves
+  only its own mark. In the editor every save goes through `usePageVersion.js`, one at a time. A new way to save a page
+  from an open screen carries the marks, and a new thing a page keeps joins a part in `pageVersion.js`.
 - **A giving page's own fields are drafted and published in the one editor** (GIVE-EDIT-1). Headline,
   story, photo, goal bar, fund/campaign and the form wait in `giving_pages.draft_settings`; Publish writes
   them with the blocks, never touches the slug, and adds a `giving_page_versions` row with its actor.

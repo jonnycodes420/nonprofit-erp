@@ -7,7 +7,7 @@
 // Planted, each watched go red: return at the top of carryLiveChange (server/give/pageDraft.js) → §19 fund, photo, campaign;
 // return at the top of carryFormChange → §19 form; return null from fixedFollows → §19 the gift follows;
 // take FOR UPDATE off lockedPage → §19 same moment; send `body` whole in
-// GivingPagesManager.jsx save → §20 the older list; send every setting in useSettingsSave.js → §20 the open editor.
+// GivingPagesManager.jsx save → §20 the older list; send every setting in useSettingsSave.js → §20 the open editor. What a page saved from an older version is told: fix165OlderPage.js.
 "use strict";
 const http = require("http"), qs = require("querystring");
 const { STRIPE_MOCK_PORT } = require("../helpers");
@@ -176,6 +176,17 @@ module.exports = ({ ok, api, q, pub, tok, ORG }) => {
     await st.getByRole("button", { name: "Save changes" }).click();
     const sentA = (await put).request().postDataJSON();
     ok("§20 Settings sends only the boxes she changed", JSON.stringify(Object.keys(sentA).sort()) === JSON.stringify(["fundId", "goalAmount"]), sentA);
+    // Items 3 and 4: her next word started from the page before that, so it isn't saved and she is asked. It used to be
+    // saved beside the new fund (item 5), with nobody told.
+    await headline(ed, a.id, "Typed after Settings");
+    const asks = await ed.locator('[role="dialog"]').filter({ hasText: "newer version of this page" }).innerText();
+    const u0 = (await live(a)).waiting || {};
+    ok("§20 a word typed in the editor after that is not saved, and she is told where gifts go now", /Gifts now go to Scholarships\. The goal is \$9,000 now\./.test(asks) && u0.title === "Typed first" && u0.fundId === FUND && u0.goalAmount === 9000, { asks, u0 });
+    await ed.locator('[data-testid="confirm-yes"]').click();
+    await ed.locator('[data-testid="editor-newer"]').waitFor({ state: "detached" });
+    await layer(ed, "Headline");
+    const reads = await ed.locator('[data-testid="layer-headline"]').inputValue(), noUndo = await ed.locator('[data-testid="editor-undo"]').filter({ visible: true }).first().isDisabled();
+    ok("§20 the newer page opened: the saved headline is in the box, and Undo starts again", reads === "Typed first" && noUndo, { reads, noUndo });
     const sentB = await headline(ed, a.id, "Typed after Settings");
     ok("§20 the open editor sends only the headline she typed", JSON.stringify(Object.keys(sentB)) === JSON.stringify(["title"]), sentB);
     // Undo takes back her words, and never the fund.
@@ -218,12 +229,14 @@ module.exports = ({ ok, api, q, pub, tok, ORG }) => {
     await headline(sp, w.id, "Every ");
     await sp.waitForTimeout(400);
     const kept = await sp.locator('[data-testid="layer-headline"]').inputValue();
-    await set(w.id, { title: "FIX-165 from Settings" });
     await layer(sp, "Goal bar");
-    const bar = saved(sp, `/giving-pages/${w.id}/page/settings`);
-    await sp.locator('[data-testid="details-show-goal"]').filter({ visible: true }).first().click();
-    const sentW = (await bar).request().postDataJSON().settings, lw = (await live(w)).waiting || {};
-    ok("§20 a headline ending in a space keeps it in the box, and isn't sent again with the next change", kept === "Every " && !("title" in sentW) && lw.title === "FIX-165 from Settings", { kept, sentW, title: lw.title });
+    const toggle = async () => { const bar = saved(sp, `/giving-pages/${w.id}/page/settings`); await sp.locator('[data-testid="details-show-goal"]').filter({ visible: true }).first().click(); return (await bar).request().postDataJSON().settings; };
+    const sentW = await toggle();
+    ok("§20 a headline ending in a space keeps it in the box, and isn't sent again with the next change", kept === "Every " && !("title" in sentW), { kept, sentW });
+    await set(w.id, { title: "FIX-165 from Settings" });
+    await toggle();
+    await sp.locator('[role="dialog"]').filter({ hasText: "The headline changed." }).waitFor();
+    ok("§20 …and never goes over a headline set in Settings since", ((await live(w)).waiting || {}).title === "FIX-165 from Settings", (await live(w)).waiting);
     await sp.context().close(); await ed.context().close(); await st.context().close();
   };
   const cleanUp = async () => {

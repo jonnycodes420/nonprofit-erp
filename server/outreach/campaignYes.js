@@ -21,11 +21,7 @@ const YES_GONE = ", approved_at=NULL, approved_by=NULL, approved_by_name=NULL";
 
 const parsed = v => { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch { return v; } };
 // The same thing said in another key order is the same thing (jsonb keeps its own order).
-function plain(v) {
-  if (Array.isArray(v)) return v.map(plain);
-  if (v && typeof v === "object") return Object.fromEntries(Object.keys(v).sort().filter(k => v[k] !== undefined).map(k => [k, plain(v[k])]));
-  return v;
-}
+const { plain } = require("../core/plainShape");
 const same = (a, b) => JSON.stringify(plain(a)) === JSON.stringify(plain(b));
 
 // Who it goes to, by meaning. A group's name is a label; the picked people, stages and levels are
