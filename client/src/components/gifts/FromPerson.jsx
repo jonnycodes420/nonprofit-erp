@@ -18,7 +18,7 @@ const rowBtn = { display: "flex", justifyContent: "space-between", gap: 10, widt
 const linkBtn = { background: "none", border: "none", padding: "6px 0 0", color: T.greenText, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 
 // value: the typed text; chosen: the person picked ({ id, name }) or null.
-export default function FromPerson({ value, chosen, onType, onChoose, onNew, newPersonOk, inputStyle, testid }) {
+export default function FromPerson({ value, chosen, onType, onChoose, onNew, newPersonOk, inputStyle, testid, boxRef = null }) {
   const typed = String(value || "").trim();
   const picking = typed && !(chosen && chosen.name === value);
   const [rows, pending, failed] = usePeoplePicker(picking ? typed : "", { match: "person", limit: SHOWN, enabled: !!picking });
@@ -31,7 +31,7 @@ export default function FromPerson({ value, chosen, onType, onChoose, onNew, new
   return (
     <>
       <input value={value} onChange={e => { setAlready(null); onType(e.target.value); }} placeholder="Search people on file, or type a new name"
-        data-testid={testid + "-who"} style={inputStyle} autoComplete="off" role="combobox" aria-expanded={!!(picking && rows.length)} aria-controls={testid + "-matches"} />
+        ref={boxRef} data-testid={testid + "-who"} style={inputStyle} autoComplete="off" role="combobox" aria-expanded={!!(picking && rows.length)} aria-controls={testid + "-matches"} />
       {picking && rows.length > 0 && (
         <div id={testid + "-matches"} role="listbox" data-testid={testid + "-matches"} style={{ border: "1px solid " + T.bg3, borderRadius: 8, marginTop: 4, overflow: "hidden" }}>
           {rows.slice(0, SHOWN).map((d, i) => (

@@ -62,12 +62,15 @@ subprocessor that receives Customer data, and the Customer may object in writing
 | Vercel | Hosts the website and the app's pages | Always |
 | Resend | Sends and receives email | Always |
 | Sentry | Error reports when something breaks | Always |
+| PostHog | How staff use the app and visitors use the website, with every word on screen hidden | Always |
 | Stripe | Online gifts through the Customer's own connected account; Steward's own billing | If connected |
-| Anthropic | Drafting, reading checks and analysis; nothing is sent once the Customer turns AI off | When switched on |
+| Anthropic | Drafting, reading checks and analysis; nothing is sent once the Customer turns AI off | Until AI is turned off |
 
 Others apply only if the Customer connects or uses them (OpenAI for voice memos, Google,
-Microsoft, Mailchimp, Constant Contact, QuickBooks, Xero, PayPal, Square, Zeffy, Givebutter,
-Geocodio, OpenStreetMap, Google Fonts, a screening provider) and are on the full list.
+Microsoft, Mailchimp, Constant Contact, QuickBooks, Xero, Zapier, PayPal, Square, Zeffy, Givebutter,
+Geocodio, YouTube, Vimeo, Calendly, HubSpot, the services that deliver phone and computer alerts), or
+draw its pages (OpenStreetMap, Google Fonts), and are on the full list. If the Customer buys wealth
+screening, it chooses the provider and sends it the file itself.
 
 ## 6. Requests from people about their data
 
@@ -78,9 +81,9 @@ any request the tools do not cover.
 
 ## 7. If something goes wrong
 
-If Steward becomes aware of a breach affecting Customer personal data, Steward tells the Customer
-**without undue delay and within 72 hours**, saying what happened, what data was involved and what
-Steward is doing about it, and gives the Customer what it needs to tell anyone else it must.
+If someone who shouldn't have it gets the Customer's data, Steward will tell the Customer's admins
+within 72 hours of learning of it: what happened, what data was involved and what Steward has done.
+If Steward doesn't know everything by then, it will say so and write again.
 
 ## 8. At the end
 
@@ -101,5 +104,5 @@ Steward Software LLC: ______________________ Jonathan Atkinson, Founder Date: __
   its S3-compatible API (`PORTAL_ASSETS_S3_*`), not in AWS, and `shared/subprocessors.js` lists
   that under Railway. If prod's `PORTAL_ASSETS_S3_ENDPOINT` is in fact an AWS endpoint, add AWS
   to `shared/subprocessors.js` (the public list and the in-product DPA read it) and to the table.
-- Section 7's "within 72 hours" is new relative to `shared/dpa.js` ("without undue delay"). It
-  matches `breach-plan.md`. Make the two agree once the attorney has read it.
+- Section 7 is the 72 hour promise Jonathan chose on 28 December 2026. It is written once, in
+  `shared/promises.js`, and `shared/dpa.js`, /security, the Terms and the privacy policy print it (FIX-177).

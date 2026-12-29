@@ -328,10 +328,11 @@ AFTER.configure({ query, run, GR, orgToday, orgTz, scheduleScores, computeDriftF
 // SPLIT-2 server.js piece 196
 // JOBS-1 — what the handlers call, handed over once; then the handlers, one file each.
 OUTBOX.configure({ query, queueThankYouDraft, enrollInSequences, maybeStartJourneyFromServer, recomputeScoresForOrg, openGiftThread,
+  tellGift: require("../connections/webhooksOut").tellGift,   // FIX-109: a new gift, to the tools that asked
   afterChangeNow: AFTER.afterChangeNow, orgToday, orgTz });   // INPUT-1: giftDay.js reads the org's day
 // SPLIT-2 end
 // SPLIT-2 server.js piece 197
-for (const h of ["outreach/handlers/thankYouDraft", "outreach/handlers/giftRemoved", "outreach/handlers/giftConfirmed", "outreach/handlers/mergedThanks", "receipts/mergedGifts", "memberships/trashTerm", "outreach/handlers/reviewedOut", "outreach/handlers/sequences", "outreach/handlers/journeys",
+for (const h of ["outreach/handlers/thankYouDraft", "outreach/handlers/giftRemoved", "outreach/handlers/giftConfirmed", "outreach/handlers/mergedThanks", "receipts/mergedGifts", "memberships/trashTerm", "outreach/handlers/reviewedOut", "outreach/handlers/sequences", "outreach/handlers/journeys", "outreach/handlers/giftWebhooks",
                  "give/handlers/giftStarts", "donors/handlers/afterChange", "donors/handlers/scores", "insights/store",
                  "reports/storedRefresh"]) require(`../${h}`);   // SPEED-4: the stored reports, at once after a change
 // SPLIT-2 end

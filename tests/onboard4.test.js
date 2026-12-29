@@ -104,7 +104,7 @@ const toWhom = m => [].concat(m && m.to || []).map(String).join(",");
       hits.push(...findPrices(seo.assemblePage(base, r, render(r.path), {}), rules, r.path));
     }
     hits.push(...findPrices(fs.readFileSync(path.join(CLIENT, "dist-prerender", "prerender.mjs"), "utf8"), rules, "the marketing bundle"));
-    for (const f of ["src/pages/LostAndFound.jsx", "src/pages/TermsPage.jsx", "src/pages/LoginPage.jsx", "src/pages/PrivacyPage.jsx"]) {
+    for (const f of ["src/pages/LostAndFound.jsx", "src/pages/TermsPage.jsx", "src/pages/LoginPage.jsx", "src/pages/PrivacyPage.jsx", "src/pages/PreviousPolicies.jsx"]) {
       const p = path.join(CLIENT, f); if (fs.existsSync(p)) hits.push(...findPrices(fs.readFileSync(p, "utf8"), rules, f));
     }
     ok(`§2 no price, setup fee figure, price list or free offer on any of ${ROUTES.length} marketing pages or the public app pages`, hits.length === 0, hits.slice(0, 8));

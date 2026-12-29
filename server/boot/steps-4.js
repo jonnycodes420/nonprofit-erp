@@ -1016,7 +1016,8 @@ require("../connections/sourceRefunds").registerBooks({ giftPosted: require("../
 require("../connections/sameGiftAnswers").registerDoor("file", { stands: require("../imports/runStands").runStands });
 require("../connections/sameGiftAnswers").registerDoor("stripe", require("../connections/stripeSameGift"));   // its answers: { same, two }
 require("../connections/sameGiftAnswers").registerDoor("api", require("../connections/apiSameGift"));   // FIX-110
-require("../../routes/give").mount({
+require("../../routes/give").mount({ eventPageOpen: e => require("../events/pageOpen").pageOpen(e, orgTz),   // FIX-192: is an event's page still taking people? Money and the public pages ask this, and name no table for it
+ 
   ASSET_ID_RE, CARD_CHECK_BUDGET, DONOR_ACCOUNTS_ENABLED, DONOR_MAIL_ADDR, GIVE_MONTHLY_DEFAULT,
   GIVE_ONETIME_DEFAULT, GIVE_THEME_COLS, NETWORK_SIGNUP_ENABLED, PORTAL_CARD_STYLES,
   PORTAL_TYPE_PAIRINGS, RECOVERY_SECRET, accountEmailLimiter, accountIpLimiter, actor,
@@ -1043,6 +1044,7 @@ require("../../routes/give").mount({
 // SPLIT-2 end
 // SPLIT-2 server.js piece 803
 require("../../routes/crm").mount({ buildSha: BUILD_SHA, notifyUserOnce,
+  eventPageOpen: e => require("../events/pageOpen").pageOpen(e, orgTz),   // FIX-192
   // DONOR-1: what Public pages (Money) reads of Programs and Outreach, handed over here so Money names none of their tables
   publicPagesReaders: () => ({ events: require("../events/publicPageRows").eventPageRows, eventCards: require("../events/publicPageRows").eventPageCards,
     membership: require("../memberships/publicPageRows").membershipPageRow, thankYou: require("../outreach/pageThankYou").pageThankYou,

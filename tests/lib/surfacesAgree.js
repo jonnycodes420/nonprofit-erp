@@ -92,7 +92,7 @@ const H = require("../helpers");
 const orgTime = require("../../shared/numbers/orgTime");
 const { computeKey, isCreditType } = require("../keys/truthKey");
 const { orgRows } = require("../keys/fromDb");
-const { testNow } = require("../clock");
+const { testNow, civilDay } = require("../clock");
 
 const cents = v => Math.round(Number(v || 0) * 100);
 // PIPE-1: what Home's door should say for a gap of `gapCents` (this year less
@@ -158,7 +158,7 @@ function* leaves(v, path = "") {
 }
 
 const TOKENS = new Map();   // orgId|email -> token, so repeated checks sign in once
-async function assertSurfacesAgree(orgId, ctx = {}) {
+async function readOnce(orgId, ctx) {
   const t0 = testNow();
   const q = ctx.q || H.q;
   const label = ctx.label || ctx.step || "";
@@ -1474,6 +1474,20 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
     throw e;
   }
   return out;
+}
+
+// The whole check, once. It takes up to 45 seconds, reads today's date at its start and asks some screens at its end, so a run
+// over midnight compared two days ("the key says 68 days, the header says 69 days": import4-layers and real-shaped, 29 Dec).
+// When the day changed while it was reading AND it found something, it is read again, once, all on the new day. A real
+// disagreement is still there the second time, and fails as before.
+async function assertSurfacesAgree(orgId, ctx = {}) {
+  const [org] = await (ctx.q || H.q)(`SELECT timezone FROM orgs WHERE id = $1`, [orgId]);
+  const days = () => [orgTime.orgToday(org || {}, new Date(testNow())), civilDay(testNow(), "UTC")].join();
+  const began = days();
+  const out = await readOnce(orgId, ctx).catch(e => { if (e.diffs && days() !== began) return null; throw e; });
+  if (out && (out.ok || days() === began)) return out;
+  console.log(`        the day changed while the surfaces were read (${orgId}); reading them once more`);
+  return readOnce(orgId, ctx);
 }
 
 module.exports = { doorKeyCents, assertSurfacesAgree };

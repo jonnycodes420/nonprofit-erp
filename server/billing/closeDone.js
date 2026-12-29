@@ -2,6 +2,7 @@
 //   markSigned          item 2: a close link for an org that already exists, marked signed (a second call changes
 //                       nothing; scripts/ops/bill1-close-links.js calls it too)
 //   onCheckoutCompleted, onCheckoutExpired   CLOSE-1: HubSpot hears about a link its deal asked for
+//   orgMadeBy, letGo    FIX-175: the organization a link already made, its row held; and an event that couldn't be saved
 //   sendReceipt         item 4: Steward's receipt for a paid invoice, off until the switch is on
 "use strict";
 const { idOf } = require("./stripeDates");
@@ -16,6 +17,23 @@ async function markSigned({ run, billingCustomerColumn }, session, orgId) {
   await ORG.markSignedBy(run, billingCustomerColumn(), orgId, id, customer);
   return !!(r && r.changes);
 }
-module.exports = { markSigned,
+
+async function orgMadeBy(q, closeLinkId) {
+  const [l] = await q("SELECT org_id FROM close_links WHERE id = ? FOR UPDATE", [closeLinkId]);
+  return (l && l.org_id) || null;
+}
+
+// Stripe tells an event again when it is answered 500, and the kept id would have dropped it as a duplicate. Whatever
+// refused the write may refuse this one too, so it is tried a few times.
+async function letGo(run, eventId) {
+  for (const wait of [0, 250, 1500]) {
+    if (wait) await new Promise(r => setTimeout(r, wait));
+    try { await run("DELETE FROM billing_webhook_events WHERE event_id = ?", [eventId]); return true; }
+    catch (e) { console.error(`[billing] event ${eventId} was not let go:`, e.message); }
+  }
+  console.error(`[billing] CRITICAL: event ${eventId} wasn't saved and couldn't be let go. Send it again from Stripe after deleting its billing_webhook_events row.`);
+  return false;
+}
+module.exports = { markSigned, orgMadeBy, letGo,
   onCheckoutCompleted: s => require("./hubspotClose").onCheckoutCompleted(s), onCheckoutExpired: s => require("./hubspotClose").onCheckoutExpired(s),
   sendReceipt: (deps, orgId, invoiceId) => require("./receipt").sendOnce(deps, orgId, invoiceId) };

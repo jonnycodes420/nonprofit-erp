@@ -19,7 +19,7 @@ async function eventPageRows(orgId) {
 // ticket opens the page before payments are connected, server/events/freeTickets.js).
 async function eventPageCards(orgId, id = null) {
   return query(
-    `SELECT e.id, e.name, e.description, e.look, e.hero_image_url, e.hero_meta, e.public_slug, to_char(e.date, 'YYYY-MM-DD') AS date, e.status, e.capacity,
+    `SELECT e.id, e.name, e.description, e.look, e.hero_image_url, e.hero_meta, e.public_slug, to_char(e.date, 'YYYY-MM-DD') AS date, to_char(COALESCE(e.end_date, e.date), 'YYYY-MM-DD') AS last_day, e.archived_at, e.status, e.capacity,
             EXISTS (SELECT 1 FROM event_levels l WHERE l.org_id = e.org_id AND l.event_id = e.id AND l.kind = 'ticket' AND l.price = 0 AND l.retired_at IS NULL) AS free
        FROM events e WHERE e.org_id = ? AND e.is_sample IS NOT TRUE AND (?::text IS NULL OR e.id = ?)
       ORDER BY e.date DESC, e.id LIMIT 200`, [orgId, id, id]);

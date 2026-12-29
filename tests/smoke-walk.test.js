@@ -706,25 +706,7 @@ async function everyPageScrolls(pw, auth) {
           const moved = await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 2000 }).then(() => true).catch(() => false);
           await page.evaluate(() => document.body.removeAttribute("tabindex"));
           ok(`${tag} — Page Down moves the page`, moved);
-          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-          await page.waitForTimeout(300);
-          // The lowest thing a person can see: visible, sized, and not inside a
-          // closed fold or a box that scrolls on its own (the allowed ones).
-          const last = await page.evaluate(() => {
-            const root = document.querySelector(".app-content") || document.body;
-            let low = { bottom: 0, what: "" };
-            for (const el of root.querySelectorAll("*")) {
-              const r = el.getBoundingClientRect();
-              if (!r.width || !r.height) continue;
-              if (el.checkVisibility && !el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
-              if (el.closest("details:not([open]) > :not(summary)")) continue;
-              let p = el.parentElement, boxed = false;
-              while (p && p !== root) { const s = getComputedStyle(p); if (/(auto|scroll|hidden|clip)/.test(s.overflowY) && p.scrollHeight > p.clientHeight + 2) { boxed = true; break; } p = p.parentElement; }
-              if (boxed) continue;
-              if (r.bottom > low.bottom) low = { bottom: Math.round(r.bottom), what: (el.innerText || el.tagName).slice(0, 40) };
-            }
-            return { ...low, vh: innerHeight };
-          });
+          const last = await require("./lib/pageBottom")(page);
           ok(`${tag} — at the bottom, the last element is on screen`, last.bottom <= last.vh + 2, last);
         }
         const stray = await page.evaluate(() => [...document.querySelectorAll("body *")].filter(el => {
