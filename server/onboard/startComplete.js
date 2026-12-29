@@ -13,6 +13,10 @@
 let deps = null;
 function configure(d) { deps = d; }
 
+const NEWS = require("../billing/subscriptionNews");
+const { idOf, cancelDayOf } = require("../billing/stripeDates");
+const { standing } = require("../orgs/billingOrg");
+
 const iso = s => (s ? new Date(s * 1000).toISOString() : null);
 
 async function cardFromPaymentMethod(pm) {
@@ -61,7 +65,11 @@ async function onCheckoutCompleted(session, { payBy = null } = {}) {
                WHERE id=?`, [card && card.brand, card && card.last4, link.signed_at, ...(customerId ? [customerId] : []), orgId]);
   } else {
     let sub = null;
-    const subId = typeof session.subscription === "string" ? session.subscription : session.subscription && session.subscription.id;
+    const subId = idOf(session.subscription);
+    // FIX-175: one that ended before this was saved starts nothing, and never takes the place of one that runs. The order
+    // stays signed with no card, so she can add one again.
+    const door = await NEWS.attaching({ query, stripe: billingStripe }, orgId, subId);
+    if (!door.attach) return null;
     if (subId && billingStripe) {
       try { sub = await billingStripe.subscriptions.retrieve(subId, { expand: ["default_payment_method"] }); }
       catch (e) { console.error("[start-link] could not retrieve subscription:", e.message); }
@@ -69,18 +77,22 @@ async function onCheckoutCompleted(session, { payBy = null } = {}) {
     card = sub ? await cardFromPaymentMethod(sub.default_payment_method) : null;
     const trialEnd = (sub && iso(sub.trial_end)) || new Date(link.first_charge_at).toISOString();
     const plan = (session.metadata && session.metadata.plan) || `${link.tier_id}_monthly`;
-    await run(`UPDATE orgs SET plan=?, subscription_status='trialing', trial_ends_at=?, stripe_subscription_id=?,
-                 signed_at = COALESCE(signed_at, ?), grace_until=NULL, billing_cancel_at=NULL,
+    const status = door.sub ? standing(door.sub) : "trialing";
+    NEWS.kept(await run(`UPDATE orgs SET plan=?, subscription_status=?, trial_ends_at=?, stripe_subscription_id=?,
+                 signed_at = COALESCE(signed_at, ?), ${status === "past_due" ? NEWS.OWES : NEWS.PAID_UP}, billing_cancel_at=?,
                  billing_card_saved_at = ${byCheck ? "billing_card_saved_at" : "COALESCE(billing_card_saved_at, NOW())"},
                  billing_card_brand = COALESCE(?, billing_card_brand), billing_card_last4 = COALESCE(?, billing_card_last4)
                  ${customerId ? `, ${billingCustomerColumn()} = ?` : ""}
-               WHERE id=?`, [plan, trialEnd, subId || null, link.signed_at, card && card.brand, card && card.last4,
-                             ...(customerId ? [customerId] : []), orgId]);
+               WHERE id=? AND stripe_subscription_id IS NOT DISTINCT FROM ?`, [plan, status, trialEnd, subId || null, link.signed_at, cancelDayOf(door.sub), card && card.brand, card && card.last4,
+                             ...(customerId ? [customerId] : []), orgId, door.held]), orgId);
   }
   await run(`UPDATE start_links SET status='completed', completed_at=COALESCE(completed_at, NOW()) WHERE id=?`, [linkId]);
-  await stampPaperDone(orgId);
+  // FIX-175: an error here is told to Stripe, which tells this again and finds the link completed. What follows a card
+  // (the setup fee, her account) runs only the first time, so it runs before the error is thrown.
+  const stampError = await stampPaperDone(orgId).then(() => null, e => e);
   // ORDER-1: once. A redelivered event (or one after Stripe's 24-hour idempotency window) finds the link completed.
   if (link.order_json && link.status !== "completed") await afterOrderCard(link, session, card, byCheck);
+  if (stampError) throw stampError;
   console.log(`[start-link] ${linkId} completed for org ${orgId} (${session.mode || "subscription"}${card ? ", card " + card.last4 : ""})`);
   return orgId;
 }

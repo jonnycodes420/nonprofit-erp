@@ -5,7 +5,7 @@
 // commits a newer one had already replaced (Jonathan's yes: 28 Dec, 10:23 PM ET). ci.yml's plan job asks this just before a
 // main run would take eight machines. The run steps aside, by cancelling ITSELF, only when all of these hold:
 //   · a newer push run on main is still waiting or testing, and its commit contains this one;
-//   · another main run is testing right now. Otherwise this one tests, so however fast merges come, main is always testing
+//   · another main run is testing right now, with no failed shard. Otherwise this one tests, so however fast merges come, main is always testing
 //     something and staging always moves;
 //   · staging is on and this merge is not a hotfix (a hotfix deploys from its own run).
 // It never touches another run. A run that is testing, deploying or walking staging is past this point and is never stopped.
@@ -19,8 +19,9 @@ const fs = require("fs");
 const { laneFor } = require("./deploy-lane");
 
 const isShard = j => /^shard \(\d+\)$/.test(j.name || "");
-// Its shards are there and `test` has not answered yet.
-const testing = jobs => (jobs || []).some(isShard) && !(jobs || []).some(j => j.name === "test" && j.status === "completed");
+// A shard is still to finish, and none has failed. Its last steps (`test`, the deploy, the walk) need one machine each and wait
+// in line for it, and a run with a failed shard is red already: waiting for either leaves main testing nothing for that time.
+const testing = jobs => { const s = (jobs || []).filter(isShard); return s.some(j => j.status !== "completed") && !s.some(j => j.status === "completed" && j.conclusion !== "success"); };
 
 // Pure. runs: main's push runs, unfinished or not, each with `jobs` when unfinished and `contains` (its commit contains mine).
 function decide({ me, runs, lane, staging }) {

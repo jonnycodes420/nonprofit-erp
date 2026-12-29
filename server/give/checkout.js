@@ -195,6 +195,9 @@ const donateHandler = async (req, res) => {
     [eventLevel] = await query("SELECT * FROM event_levels WHERE id=? AND org_id=? AND retired_at IS NULL", [eventLevelId, org.id]);
     if (eventLevel) [eventRow] = await query("SELECT * FROM events WHERE id=? AND org_id=? AND status <> 'cancelled'", [eventLevel.event_id, org.id]);
     if (!eventLevel || !eventRow) return res.status(400).json({ error: "This ticket is no longer available." });
+    // FIX-192: asked here too, because the tickets page (/give/<org>?event=) and a direct post never pass /e/:slug/checkout.
+    const door = await ctx.eventPageOpen(eventRow);
+    if (door.closed) return res.status(409).json({ error: door.words });
     // EVENTS-4: a free ticket is registered on the event page, never charged.
     if (require("../events/freeTickets").isFree(eventLevel)) return res.status(400).json({ error: "This ticket is free. Register for it on the event page." });
     // EVENTS-2 — A SEAT IS HELD WHILE SOMEBODY PAYS, and a hold counts against
@@ -867,6 +870,8 @@ app.post("/e/:slug/checkout", donateLimiter, express.urlencoded({ extended: fals
   const email = String(req.body?.email || "").trim().slice(0, 320);
   const parts = name.split(/\s+/);
   const back = msg => res.redirect(303, `/e/${encodeURIComponent(ev.public_slug)}?problem=${encodeURIComponent(String(msg).slice(0, 200))}`);
+  const door = await ctx.eventPageOpen(ev);   // FIX-192: before Stripe is asked for anything
+  if (door.closed) return back(door.words);
   if (!name || !email.includes("@")) return back("A name and an email, so they know who is coming and how to reach you.");
   // DONOR-2: a look's form names its ticket as q_<level id>; Classic's as levelId (server/events/ticketPick.js).
   const pick = require("../events/ticketPick").pickTicket(req.body);
@@ -922,6 +927,8 @@ app.post("/e/:slug/give", donateLimiter, express.urlencoded({ extended: false })
   const email = String(req.body?.email || "").trim().slice(0, 320);
   const parts = name.split(/\s+/);
   const back = msg => res.redirect(303, `/e/${encodeURIComponent(ev.public_slug)}?problem=${encodeURIComponent(String(msg).slice(0, 200))}`);
+  const door = await ctx.eventPageOpen(ev);   // FIX-192: a gift on an event that has happened still goes through
+  if (door.archived) return back(door.closedWords);
   if (!name || !email.includes("@")) return back("A name and an email, so your receipt reaches you.");
   const amount = String(req.body?.amount || "").trim();
   if (!(Number(amount) >= 1)) return back("An amount of at least one dollar.");
