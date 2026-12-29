@@ -301,7 +301,7 @@ module.exports = async function sharedEmails({ ok, q, api, freshOrg, commit, und
   part(async () => {
     const { understand } = await import("../../shared/sheetRead.js"), rows = [HEAD.slice(0, 4), ["Cora Lane", "office@honor1.test", "21", D]];
     for (let i = 0; i < 4000; i++) rows.push(["", "office@honor1.test", String((i % 90) + 1), D]);
-    const t = Date.now(), u = understand({ sheets: [{ name: "Sheet1", grid: rows }], fileName: "office.csv", today: D, answers: {} }), ms = Date.now() - t;
+    const t = performance.now(), u = understand({ sheets: [{ name: "Sheet1", grid: rows }], fileName: "office.csv", today: D, answers: {} }), ms = Math.round(performance.now() - t);
     ok("§7 4,000 rows with only one email between them are read in a few seconds, not a minute", ms < 6000 && u.gifts.length === 4001, [ms, u.gifts.length]);
   });
   // ── his gift is on her record, and her email has changed since; and a refund of it in the same file
