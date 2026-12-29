@@ -4,9 +4,12 @@
 // After every staging deploy (ci.yml, staging-walk) this signs in as CI's own walk account, reads the figures from the
 // screens that print them, asks Atlas the seven questions directors ask most, five times each, and Ask (Home's box) twice,
 // and fails when an answer's figure is not the screen's, when two runs differ, or when one refuses. The result is the commit
-// status `staging/atlas`, which /ops shows.
+// status `staging/atlas`, which /ops shows: success (every answer judged and right), failure (an answer judged wrong), pending
+// (not judged yet) or error (not judged). Out of questions for the hour, it waits for the hour to turn and asks them all again;
+// its own job in ci.yml (staging-atlas), because Ship is off while staging-walk runs. The questions are asked of whatever staging
+// serves, so with --sha it judges only while staging serves that commit.
 //
-//   STAGING_API_URL=… STAGING_WALK_EMAIL=… STAGING_WALK_PASSWORD=… node scripts/ci/atlas-consistency.js [--out atlas.json]
+//   STAGING_API_URL=… STAGING_WALK_EMAIL=… STAGING_WALK_PASSWORD=… node scripts/ci/atlas-consistency.js [--out atlas.json] [--sha <commit>]
 //   --plant lifetime   one answer's figure is changed by a dollar before it is judged: the run must fail (the guard's own proof)
 //
 // ATLAS-29 item 6 adds where money sits, in each wording the fleet was answered wrongly in, word for word: a fund's balance,
@@ -159,7 +162,8 @@ function judge({ runs, before, after }) {
     if (!bad.length && still && said.size > 1) problems.push({ topic, why: `the runs gave ${said.size} different sets of figures` });
   }
   const topics = Object.values(runs).filter(l => l.length).length, asked = Object.values(runs).reduce((n, l) => n + l.length, 0);
-  return { ok: !problems.length, problems, line: problems.length ? `${topics - new Set(problems.map(p => p.topic)).size} of ${topics} agree. ${problems.map(p => `${p.topic}: ${p.why}`).join("; ")}` : `${topics} of ${topics} questions agree with the app, ${asked} asks` };
+  if (!asked) return { ok: false, judged: false, problems, line: "Not judged: no question was asked" };
+  return { ok: !problems.length, judged: true, problems, line: problems.length ? `${topics - new Set(problems.map(p => p.topic)).size} of ${topics} agree. ${problems.map(p => `${p.topic}: ${p.why}`).join("; ")}` : `${topics} of ${topics} questions agree with the app, ${asked} asks` };
 }
 
 // ── ASKING ─────────────────────────────────────────────────────────────────
@@ -170,9 +174,37 @@ const callerOf = (base, token) => async (method, path, body) => {
 };
 // Out of questions for the hour is said as that. It is never a pass, and never called an answer Atlas got wrong.
 const inHand = r => {
-  if (r.status === 429) throw new Error(`the walk account has used its questions for this hour${r.body && r.body.retryAfter ? `; run this again in ${Math.ceil(r.body.retryAfter / 60)} minutes` : ""}. No answer was judged`);
+  if (r.status === 429) throw Object.assign(new Error(`the walk account has used its questions for this hour${r.body && r.body.retryAfter ? `; run this again in ${Math.ceil(r.body.retryAfter / 60)} minutes` : ""}. No answer was judged`), { retryIn: Number(r.body && r.body.retryAfter) || 3600 });
   return r;
 };
+// Asks until the answers are judged. Out of questions, it waits for the hour to turn and starts over; `served()` says which commit
+// staging serves, and answers from another commit are never judged as this one's. → { ok, judged, line, moved? }
+const WAIT_MAX = 90 * 60e3, SLICE = 5 * 60e3;
+const clock = t => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/New_York" });
+async function untilJudged({ ask, served, sha = null, onWait = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), now = Date.now, max = WAIT_MAX }) {
+  const end = now() + max, not = (line, more = {}) => ({ ok: false, judged: false, problems: [], line, ...more });
+  const moved = async () => { const on = sha ? await served() : null; return on && on !== sha ? not(`Not judged: staging had moved on to ${on.slice(0, 7)}`, { moved: true }) : null; };
+  for (;;) {
+    const gone = await moved();
+    if (gone) return gone;
+    let v;
+    try { v = await ask(); } catch (e) {
+      if (!e.retryIn) throw e;
+      const at = now() + e.retryIn * 1000 + 30e3;
+      if (at > end) return not("Not judged: the walk account's questions for the hour are used up. Run this again after the hour turns");
+      await onWait(`Not judged yet: this hour's questions are used up. They are asked again at ${clock(at)} ET`);
+      while (now() < at) {
+        await sleep(Math.min(SLICE, at - now()));
+        const left = await moved().catch(() => null);   // staging not answering for a moment is no reason to stop waiting
+        if (left) return left;
+      }
+      continue;
+    }
+    return (await moved()) || v;   // staging changed while it was asking: whose answers they are can't be told
+  }
+}
+// What the commit status says. Only answers that were judged, and all right, are green.
+const stateOf = v => (v.judged !== true ? "error" : v.ok === true ? "success" : "failure");
 async function askOnce(ask, door, text) {
   const call = async (...a) => inHand(await ask(...a));
   if (door === "help") { const r = await call("POST", "/support/site/chat", { messages: [{ role: "user", text }] }); return { door, text: r.status < 300 ? String(r.body.text || "") : "", status: r.status }; }
@@ -206,25 +238,37 @@ async function run({ base, token, runs = RUNS, askRuns = ASK_RUNS, allDoors = fa
 
 async function main() {
   const arg = n => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
-  const base = String(process.env.STAGING_API_URL || "").replace(/\/+$/, ""), out = arg("--out");
+  const base = String(process.env.STAGING_API_URL || "").replace(/\/+$/, ""), out = arg("--out"), sha = arg("--sha");
+  // Figures only, no answer text: names stay in the run.
+  const keep = (state, line) => { if (out) fs.writeFileSync(out, JSON.stringify({ state, line })); };
+  // While it waits the commit says so; ci.yml writes the last word from --out.
+  const onWait = line => {
+    console.log(line);
+    if (!sha || !process.env.GH_TOKEN || !process.env.GITHUB_REPOSITORY) return;
+    try { require("child_process").execFileSync("gh", ["api", `repos/${process.env.GITHUB_REPOSITORY}/statuses/${sha}`, "-f", "state=pending", "-f", "context=staging/atlas", "-f", `description=${line}`], { stdio: "ignore" }); }
+    catch { console.log("(the commit's status could not be written; still waiting)"); }
+  };
+  const health = async () => { const h = await callerOf(base)("GET", "/health"); if (!h.body || h.body.env !== "staging") throw new Error(`/health says env ${JSON.stringify(h.body && h.body.env)}; this asks staging only`); return h.body; };
   let v;
   try {
     if (!base || !process.env.STAGING_WALK_PASSWORD) throw new Error("STAGING_API_URL and STAGING_WALK_PASSWORD are needed");
-    // Atlas keeps each question, so this writes: staging only, by the server's own word (as staging-walk.js).
-    const h = await callerOf(base)("GET", "/health");
-    if (!h.body || h.body.env !== "staging") throw new Error(`/health says env ${JSON.stringify(h.body && h.body.env)}; this asks staging only`);
-    const s = await callerOf(base)("POST", "/auth/login", { email: process.env.STAGING_WALK_EMAIL, password: process.env.STAGING_WALK_PASSWORD });
-    if (s.status !== 200 || !s.body || !s.body.token) throw new Error(`the walk account could not sign in (${s.status})`);
-    if (!s.body.org || s.body.org.id !== "org_stagewalk") throw new Error("that account is not the staging walk organization's");
-    v = await run({ base, token: s.body.token, plant: arg("--plant"), log: console.log });
-  } catch (e) { v = { ok: false, line: `Atlas consistency could not run: ${e.message}`, problems: [] }; }
-  console.log(`\natlas consistency: ${v.ok ? "ok" : "FAILED"} · ${v.line}`);
-  // Figures only, no answer text: names stay in the run.
-  if (out) fs.writeFileSync(out, JSON.stringify({ ok: v.ok, line: v.line }));
-  process.exit(v.ok ? 0 : 1);
+    v = await untilJudged({ sha, onWait, served: async () => (await health()).buildSha, ask: async () => {
+      // Atlas keeps each question, so this writes: staging only, by the server's own word (as staging-walk.js).
+      await health();
+      const s = await callerOf(base)("POST", "/auth/login", { email: process.env.STAGING_WALK_EMAIL, password: process.env.STAGING_WALK_PASSWORD });
+      if (s.status !== 200 || !s.body || !s.body.token) throw new Error(`the walk account could not sign in (${s.status})`);
+      if (!s.body.org || s.body.org.id !== "org_stagewalk") throw new Error("that account is not the staging walk organization's");
+      return run({ base, token: s.body.token, plant: arg("--plant"), log: console.log });
+    } });
+  } catch (e) { v = { ok: false, judged: false, line: `Not judged: ${e.message}`, problems: [] }; }
+  const state = stateOf(v);
+  console.log(`\natlas consistency: ${state === "success" ? "ok" : state === "failure" ? "FAILED" : "NOT JUDGED"} · ${v.line}`);
+  keep(state, v.line);
+  // A version staging no longer serves is nobody's to fix: its status says not judged, and main isn't red for it.
+  process.exit(state === "success" || v.moved ? 0 : 1);
 }
 
 // What one run asks at each door, for the test that keeps it inside the hour's limits.
 const asksOf = door => questions(dates()).reduce((n, [, text, only]) => n + (Array.isArray(text) ? (only ? (only === door ? text.length : 0) : door === "ask" ? 1 : text.length) : door === "atlas" ? RUNS : door === "ask" ? ASK_RUNS : 0), 0);
-module.exports = { run, judge, wrong, truth, questions, dates, amounts, MONEY, askOnce, asksOf };
+module.exports = { run, judge, wrong, truth, questions, dates, amounts, MONEY, askOnce, asksOf, untilJudged, stateOf };
 if (require.main === module) main();
