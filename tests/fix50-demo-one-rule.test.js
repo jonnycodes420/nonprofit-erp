@@ -97,7 +97,8 @@ async function state(staffToken, superToken) {
   ok("§2 the console list carries no Demo label", s.listLabel === false);
 
   // §3 · The Demo switch, on, off, on, off.
-  const audits0 = (await q(`SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1`, [JP]).catch(() => [{ n: -1 }]))[0].n;
+  const FLIPS = `SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND action LIKE 'turned demo %'`;
+  const audits0 = (await q(FLIPS, [JP]))[0].n;   // audit rows outlive a run: only this run's four count
   for (const [i, on] of [true, false, true, false].entries()) {
     const r = await api("POST", `/admin/orgs/${JP}/demo`, sup, { on });
     ok(`§3 flip ${i + 1} (${on ? "on" : "off"}): answered`, r.status === 200 && r.body.demo === on, JSON.stringify(r.body).slice(0, 200));
@@ -110,8 +111,9 @@ async function state(staffToken, superToken) {
   }
   const [kindAfter] = await q(`SELECT org_kind FROM orgs WHERE id=$1`, [JP]);
   ok("§3 switched off again, the org is Customer again", kindAfter.org_kind === "customer", kindAfter.org_kind);
-  const audits1 = (await q(`SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND action LIKE 'turned demo %'`, [JP]).catch(() => [{ n: -1 }]))[0].n;
-  ok("§3 each flip is in the org's audit log", audits1 >= 4, `${audits0} -> ${audits1}`);
+  // A request's audit row is written after its answer has gone, so the last flip's is waited for (tests/lib/auditLanded.js); one that never lands is still red.
+  const audits1 = await require("./lib/auditLanded").landed(q, FLIPS, [JP], audits0 + 4);
+  ok("§3 each flip is in the org's audit log", audits1 >= audits0 + 4, `${audits0} -> ${audits1}`);
   // Off means the switches work: donor mail waits for its own switch (a former
   // demo starts with it off), and turning it on is not refused.
   const sw = await api("POST", `/admin/orgs/${JP}/mail-switches`, sup, { donor: true, confirm: true });

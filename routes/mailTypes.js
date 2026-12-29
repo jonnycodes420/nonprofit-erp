@@ -287,6 +287,9 @@ async function sendHeld(req, heldId, donorId) {
   // unsubscribed since, or they are marked do not ask for money and the email asks.
   const HELD = require("../server/outreach/heldAsks"), GIFT = require("../server/shared/heldGiftAsk");
   let forId = b.donor_id;
+  const again = async (email, donorId, asks) => {
+    const { reason } = await require("../server/boot/share").ctx.donorMailDecision(b.kind, email, orgId, { donorId, asks });
+    return HELD_AGAIN[reason] ? { reason } : null; };
   try {
     // FIX-159: decided by the person, not only the address on the email (server/shared/heldGiftAsk.js). A reconnect note or a
     // proposed gift asks, whatever its words. A campaign, journey or sequence email asks when it says so.
@@ -294,12 +297,19 @@ async function sendHeld(req, heldId, donorId) {
     let said = null;
     if (gift.asks) said = await GIFT.heldGiftRefusal(query, orgId, { donorId: b.donor_id, kind: b.kind, to });
     else if (b.kind === "campaign" || b.kind === "sequence") {   // sequence: a journey step too. Receipts, reminders and card notes are never decided by a mark
-      const asks = await HELD.heldAsks(query, orgId, payload), { donorMailDecision } = require("../server/boot/share").ctx;
-      said = await GIFT.heldMailRefusal(query, orgId, { donorId: b.donor_id, to, asks, decide: async (email, donorId) => {
-        const again = await donorMailDecision(b.kind, email, orgId, { donorId, asks });
-        return HELD_AGAIN[again.reason] ? { reason: again.reason } : null; } });
+      const asks = await HELD.heldAsks(query, orgId, payload);
+      said = await GIFT.heldMailRefusal(query, orgId, { donorId: b.donor_id, to, asks, decide: (email, donorId) => again(email, donorId, asks) });
       const names = said.reason ? null : await HELD.heldNamesTheDead(query, orgId, payload);   // FIX-132: it was written to a couple, and one has died since
       if (names) said = { reason: "greets_deceased", sentence: names };
+    }
+    else if (b.donor_id) {   // FIX-169: every other kind. Receipts, statements, tickets, card and monthly gift notices are stopped only by the Trash
+      let who = await GIFT.heldWho(query, orgId, b.donor_id);
+      // A sender that names nobody (a waitlist offer), or a row from before its sender said whose it was, holds whoever was found
+      // at the address. Somebody else there is on file: it can be theirs, so they decide. These three always said whose they were.
+      if (who.reason && !payload._stewardDonorId && !["receipt", "year_end", "pledge_reminder"].includes(b.kind)) who = (await GIFT.onFileAt(query, orgId, to)) || who;
+      said = who;
+      if (who.person && ["milestone", "workflow", "pledge_reminder"].includes(b.kind))
+        said = await GIFT.heldMailRefusal(query, orgId, { donorId: who.person.id, to, asks: false, decide: (email, donorId) => again(email, donorId, false) });
     }
     if (gift.ended && !(said && said.reason)) said = { reason: "link_ended", sentence: GIFT.ENDED };
     if (said && said.reason) { await giveBack(); return { status: 409, body: { error: said.reason, sentence: said.sentence || `${HELD_AGAIN[said.reason]} Nothing was sent.` } }; }

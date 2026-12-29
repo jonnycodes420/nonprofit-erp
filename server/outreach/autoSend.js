@@ -23,7 +23,7 @@ function mount(ctx) {
 const {
   AUTO_ACTOR, AUTO_WINDOW, actor, advanceCultivationPlan, autoStepOn, bulkSendAddressGate, checkWriteAccess,
   donorMailDecision, journeyTemplateDraft, nextAutoSendDay, openAdminTask, orgSendClock, orgTime, orgToday,
-  orgTz, query, registerJourneyNudge, requireAdmin, requireAuth, run, runJourneySweep, runLifecycleTriggers, fieldDates,
+  orgTz, query, registerJourneyNudge, requireAdmin, requireAuth, run, runJourneySweep, runLifecycleTriggers, fieldDates, firstSteps,
   sendStaffWrittenEmail, testMode, uuid, wrap,
 } = ctx;
 const AUTO_DAILY_CAP = () => Math.max(1, Number(process.env.AUTO_SEND_DAILY_CAP) || 200);
@@ -302,15 +302,13 @@ async function sendingNext(orgId, templateId = null) {
   // The next morning anything goes: tomorrow, or the first later weekday a
   // waiting send is due on (a step due Friday shows as "on Friday").
   const soonest = nextAutoSendDay(today, null);
-  const [m] = await query(`SELECT MIN(send_on) AS d FROM journey_sends WHERE org_id=? AND status='scheduled' ${templateId ? "AND template_id = ?" : ""}`,
-    templateId ? [orgId, templateId] : [orgId]);
-  const day = m && m.d && String(m.d) > soonest ? String(m.d) : soonest;
-  const rows = await query(
-    `SELECT js.id, js.donor_id, js.seq, js.send_on, js.template_id, d.name, t.name AS journey_name, et.subject AS subject
+  const rows = await query(   // FIX-169: nobody in the Trash, in the list or in the day it is read for
+    `SELECT * FROM (SELECT js.id, js.donor_id, js.seq, js.send_on, js.template_id, d.name, t.name AS journey_name, et.subject AS subject, MIN(js.send_on) OVER () AS first_on
        FROM journey_sends js JOIN donors d ON d.id = js.donor_id JOIN cultivation_templates t ON t.id = js.template_id
        LEFT JOIN email_templates et ON et.id = js.email_template_id
-      WHERE js.org_id=? AND js.status='scheduled' AND js.send_on <= ? ${templateId ? "AND js.template_id = ?" : ""}
-      ORDER BY d.name`, templateId ? [orgId, day, templateId] : [orgId, day]);
+      WHERE js.org_id=? AND d.deleted_at IS NULL AND js.status='scheduled' ${templateId ? "AND js.template_id = ?" : ""}) w
+      WHERE w.send_on <= GREATEST(w.first_on, ?::text) ORDER BY w.name`, templateId ? [orgId, templateId, soonest] : [orgId, soonest]);
+  const day = rows.length && String(rows[0].first_on) > soonest ? String(rows[0].first_on) : soonest;
   const [org] = await query(`SELECT auto_send_paused_at, auto_send_paused_by_name, org_kind FROM orgs WHERE id=?`, [orgId]);
   return { day, when: dayWordsAuto(day, today), time: "9 AM", paused: !!(org && org.auto_send_paused_at), pausedByName: org && org.auto_send_paused_by_name,
     demo: require("../mail/mailPolicy").isDemoOrg(org || {}),
@@ -337,10 +335,11 @@ app.post("/journey-sends/:id/skip", requireAuth, checkWriteAccess, wrap(async (r
 app.post("/journeys/:id/sending-tomorrow/skip-all", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   if (!(await journeyRow(req.user.orgId, req.params.id))) return res.status(404).json({ error: "Journey not found" });
   const list = await sendingNext(req.user.orgId, req.params.id);
+  // FIX-169: somebody in the Trash isn't on the list or in the count, but theirs is skipped too, so Restore doesn't let it go.
+  const shown = new Set(list.sends.map(s => s.id)), by = await staffName(req);
   let n = 0;
-  for (const s of list.sends) {
-    const [row] = await query(`SELECT * FROM journey_sends WHERE id=? AND org_id=?`, [s.id, req.user.orgId]);
-    if (row && await skipAutoSend(req.user.orgId, row, "skipped_by_person", await staffName(req))) n++;
+  for (const row of await query(`SELECT * FROM journey_sends WHERE org_id=? AND template_id=? AND status='scheduled' AND send_on <= ?`, [req.user.orgId, req.params.id, list.day])) {
+    if (await skipAutoSend(req.user.orgId, row, "skipped_by_person", by) && shown.has(row.id)) n++;
   }
   if (req.audit) req.audit.summary(`Skipped all ${n} automatic emails waiting to send`, { count: n });
   res.json({ ok: true, skipped: n, sentence: `Skipped ${n}. None of them will send.` });
@@ -382,18 +381,20 @@ const _journeyNudges = new Map();
 function nudgeJourneys(orgId) {
   if (!orgId || _journeyNudges.has(orgId)) return;
   const t = setTimeout(async () => {
-    _journeyNudges.delete(orgId);
     // RACE-1: the nudge takes the sweep's own lock, so it never runs beside a
     // sweep of the same org (it was the second writer in FLAKE-2's lost step).
     try {
-      await require("../db/query").withPinnedLock(`journey-sweep:${orgId}`,   // FIX-149
-        async () => {
-          const today = orgToday(await orgTz(orgId));             // ORG_TZ_SEAM_OK
-          await fieldDates.runFieldDates(orgId, today);           // FIX-116: a date saved, imported or put back by an undo
-          await runLifecycleTriggers(orgId, today);
-        });
+      await require("./journeyTurn").journeyTurn(orgId, async () => {   // FIX-166: its turn, and the lock
+        // Only now: saves made while it waited are this check's, and one made from here on is the next one's.
+        _journeyNudges.delete(orgId);
+        const today = orgToday(await orgTz(orgId));             // ORG_TZ_SEAM_OK
+        await fieldDates.runFieldDates(orgId, today);           // FIX-116: a date saved, imported or put back by an undo
+        await runLifecycleTriggers(orgId, today);
+        await firstSteps(orgId, today);
+      });
     }
     catch (e) { console.error(`[journey] nudge ${orgId}:`, e.message); }
+    finally { if (_journeyNudges.get(orgId) === t) _journeyNudges.delete(orgId); }   // it failed before its turn: the next save asks again
   }, 1200);
   if (t.unref) t.unref();
   _journeyNudges.set(orgId, t);

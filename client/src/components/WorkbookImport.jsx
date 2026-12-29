@@ -20,7 +20,7 @@ import {
 import { detectExclusionColumn, proposeCustomField, proposalEvidenceText } from "../../../shared/customFieldShape";
 import { importLeadSentence, decisionsFromSubmission } from "../../../shared/importSentence";
 import { workbookUnbalanced, receiptDiffHeadline } from "../../../shared/importGiftRules";   // IMPORT-13: the receipt's own check stops the import
-import { workbookChecks } from "../../../shared/workbookReceipt";   // FIX-138: shown = written + already here + waiting
+import { workbookEnd, receiptLineWords } from "../../../shared/workbookReceipt";   // FIX-138: shown = written + already here + waiting
 import { makeT, capitalize } from "../../../shared/vocabulary";
 import { ColumnTargetSelect } from "./ColumnTargetSelect";
 import { displayDate } from "../../../shared/displayDate";
@@ -28,6 +28,7 @@ import { buildMoveFileFacts, newRunId } from "../../../shared/movePlan";
 import { countLabel } from "../../../shared/countWords.js";
 import ImportUndo from "./ImportUndo";
 import { RemindersToday } from "./import/RemindersToday";   // FIX-116
+import { ImportProgress } from "./import/ImportProgress";   // FIX-138: the gifts from this month, saved behind the screen
 
 const ROLE_LABEL = { donors: "Donors", gifts: "Gifts", pledges: "Pledges", recurring: "Recurring", chrome: "Not data", decoy: "Superseded copy", empty: "Empty", unknown: "Unknown" };
 const ROLE_COLOR = r => r === "donors" || r === "gifts" ? T.greenText : r === "pledges" || r === "recurring" ? T.brassText : T.ink3;
@@ -81,6 +82,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
   // the write's own rule), and whether a flag a note reads like is applied
   const [peopleMatch, setPeopleMatch] = useState(null);
   const [noteFlags, setNoteFlags] = useState("list");
+  const [lateErrors, setLateErrors] = useState([]);   // FIX-138: gifts from this month that weren't saved once their turn came
   const [building, setBuilding] = useState(false);
   const [progressText, setProgressText] = useState("");
   // NUMBERS-4: the write's one progress bar, by its three steps (the people
@@ -248,21 +250,8 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
   // user made in the mapper and used in two places: the receipt on screen and
   // the stored summary, so reopening the run six months later says the same
   // thing it said the morning it ran.
-  const leadSentenceFor = (res, sem) => {
-    const rec = res && res.reconciliation ? res.reconciliation : null;
-    const dollars = (rec && rec.dollars) || {};
-    const rows = (rec && rec.rows) || {};
-    const c = v => Math.round((Number(v) || 0) * 100);
-    return importLeadSentence({
-      decisions: decisionsFromSubmission(submission, { ...(res || {}), semantics: sem || null }),
-      totals: {
-        donors: Number(res && res.created) || 0,
-        gifts: Number(rows.created) || 0,
-        cents: c(dollars.created),
-        unaccountedCents: c(dollars.inFile) - (c(dollars.created) + c(dollars.skipped) + c(dollars.errored)),
-      },
-    }, t);
-  };
+  const leadSentenceFor = (res, sem, end = workbookEnd(submission, res, sem)) =>
+    importLeadSentence({ decisions: decisionsFromSubmission(submission, { ...(res || {}), semantics: sem || null }), totals: end.totals }, t);
 
   // The file side of the Move Report, from the SAME submission object the
   // write was built from (buildWorkbookSubmission -- the BUILD-82 rule that
@@ -798,16 +787,14 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
     // list is what stops them drifting — a figure added to the summary with no
     // way to read it back shows up here as "not read back", not as silence.
     // FIX-138: what is already here, or waiting for her answer, is accounted for (shared/workbookReceipt.js), never a loss.
-    const checks = submission ? workbookChecks(submission, result, result.semantics) : [];
-    const mismatches = checks.filter(c2 => c2.readBack && !c2.ok);
-    const notReadBack = checks.filter(c2 => !c2.readBack);
+    const end = workbookEnd(submission, result, result.semantics || null, lateErrors), { checks, differs: mismatches, unread: notReadBack } = end;
     const fmtVal = (c2, v) => c2.money ? fmt$(v) : fmtN(v);
     // BUILD-87 Part 2 — the sentence, the three numbers and the balance line,
     // all from the ONE reconciliation the write returned.
-    const leadSentence = leadSentenceFor(result, result.semantics || null);
+    const leadSentence = leadSentenceFor(result, result.semantics || null, end);
     const resultRecon = result.reconciliation && result.reconciliation.rows ? result.reconciliation : null;
-    const resultDollars = resultRecon ? Number(resultRecon.dollars.created) || 0 : 0;
     const resultBalanced = !!(resultRecon && resultRecon.balanced);
+    const noteLine = { fontSize: 13, color: T.ink, lineHeight: 1.5, margin: "0 0 14px" };
     const refusalRows = submission ? submission.refusals : [];
     const refusalsByReason = {};
     for (const r of refusalRows) (refusalsByReason[r.reason] = refusalsByReason[r.reason] || []).push(r);
@@ -827,22 +814,22 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         <div data-testid="wb-headline-numbers" style={{ display: "flex", gap: 36, flexWrap: "wrap", marginBottom: 14 }}>
           <div>
             <div style={headNumLabel}>{capitalize(t("giver", 2) || "donors")}</div>
-            <div data-testid="wb-head-donors" style={headNum}>{fmtN(result.created || 0)}</div>
+            <div data-testid="wb-head-donors" style={headNum}>{fmtN(end.donors)}</div>
           </div>
           <div>
             <div style={headNumLabel}>Gifts</div>
-            <div data-testid="wb-head-gifts" style={headNum}>{fmtN(result.giftsInserted || 0)}</div>
+            <div data-testid="wb-head-gifts" style={headNum}>{fmtN(end.gifts)}</div>
           </div>
           <div>
             <div style={headNumLabel}>Dollars</div>
-            <div data-testid="wb-head-dollars" style={headNum}>{fmt$(resultDollars)}</div>
+            <div data-testid="wb-head-dollars" style={headNum}>{fmt$(end.dollars)}</div>
           </div>
         </div>
 
         {/* Then the balance line. */}
         {resultRecon && (
           <div data-testid="wb-result-balance" style={{ fontSize: 12.5, color: resultBalanced ? T.ink3 : T.terraText, marginBottom: 12 }}>
-            {fmtN(resultRecon.rows.inFile)} gift rows sent from the gift sheets = {fmtN(resultRecon.rows.created)} gift rows written + {fmtN(resultRecon.rows.skipped)} set aside + {fmtN(resultRecon.rows.errored)} errored {resultBalanced ? "✓" : "✗"}
+            {fmtN(resultRecon.rows.inFile)} gift rows sent from the gift sheets = {fmtN(end.rows.created)} gift rows written + {fmtN(end.rows.skipped)} set aside + {fmtN(end.rows.errored)} errored {resultBalanced ? "✓" : "✗"}
             {submission && submission.reconciliation && submission.reconciliation.workbook.rowsInFile !== resultRecon.rows.inFile && (
               <> · the other {fmtN(submission.reconciliation.workbook.rowsInFile - resultRecon.rows.inFile)} of the {fmtN(submission.reconciliation.workbook.rowsInFile)} gift rows in the gift sheets were refused or routed before the write, each listed below</>
             )}
@@ -862,6 +849,15 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         {savedRecord && !savedRecord.error && savedRecord.id && (
           <div style={{ marginBottom: 12 }}><ImportUndo importId={savedRecord.id} /></div>
         )}
+        {/* FIX-138 item 5: what isn't finished yet, each in the same place */}
+        {result.recentQueued > 0 && result.importId && <ImportProgress runId={result.importId} onDone={r => setLateErrors(r.errors || [])} />}
+        {end.late && <div role="alert" data-testid="wb-late-failed" style={noteLine}>{end.late}</div>}
+        {end.waiting && <div data-testid="wb-waiting" style={noteLine}>{end.waiting}</div>}
+        {end.toCheck.slice(0, 3).map(x => <div key={x} data-testid="wb-to-check" style={noteLine}>{x}</div>)}
+        {end.toCheck.length > 3 && <details data-testid="wb-to-check-more" style={noteLine}>
+          <summary style={{ cursor: "pointer" }}>{`See ${fmtN(end.toCheck.length - 3)} more to check`}</summary>
+          {end.toCheck.slice(3).map(x => <div key={x} data-testid="wb-to-check" style={{ marginTop: 6 }}>{x}</div>)}
+        </details>}
         {checks.length > 0 && (
           <div data-testid="wb-readback" style={{ background: (mismatches.length || notReadBack.length) ? T.terra100 : T.bg, border: `1px solid ${(mismatches.length || notReadBack.length) ? T.terra200 : T.bg3}`, borderRadius: 10, padding: "10px 14px", marginBottom: 12 }}>
             <div style={{ fontSize: 10.5, fontWeight: 700, color: (mismatches.length || notReadBack.length) ? T.terraText : T.ink3, marginBottom: 6 }}>
@@ -870,14 +866,12 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
                 : "Checked against the database after writing"}
             </div>
             {checks.map(c2 => {
-              // Red only for a real difference. A line that adds up another way shows both numbers, and no check mark.
-              const bad = c2.readBack && !c2.ok, same = Math.abs(Number(c2.shown) - Number(c2.written)) < 0.005;
+              // Red only for a real difference; a check mark only when nothing on the line is left to do.
+              const said = receiptLineWords(c2, fmtVal);
               return (
-                <div key={c2.key} style={{ fontSize: 12.5, color: bad || !c2.readBack ? T.terraText : T.ink, display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}>
+                <div key={c2.key} data-testid={`wb-line-${c2.key}`} style={{ fontSize: 12.5, color: said.bad ? T.terraText : T.ink, display: "flex", justifyContent: "space-between", gap: 8, padding: "2px 0" }}>
                   <span>{c2.label}</span>
-                  <span>{!c2.readBack ? `shown ${fmtVal(c2, c2.shown)} · not read back`
-                    : bad || !same ? `shown ${fmtVal(c2, c2.shown)} · written ${fmtVal(c2, c2.written)}`
-                    : `${fmtVal(c2, c2.written)} ✓`}</span>
+                  <span style={{ textAlign: "right" }}>{said.text}{said.mark ? " ✓" : ""}</span>
                 </div>
               );
             })}

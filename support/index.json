@@ -1111,7 +1111,7 @@
    "link": "/help/settings-giving-pages",
    "route": "/app/settings?section=giving",
    "screen": "settings:giving",
-   "text": "Two cards: \"Let Donors Cover Processing Costs\" and \"Giving Pages\". Your pages are listed with \"Edit\" and \"Archive\". Archived pages can be restored with \"Reactivate\". Fundraising lists the same pages with links to open and copy. There, Giving pages & forms lists archived pages under \"Show archived\", and \"Bring back as a draft\" returns one without opening it to anyone until you publish it.\nYou need Stripe connected for a page to take card gifts. See Connect Stripe."
+   "text": "Two cards: \"Let Donors Cover Processing Costs\" and \"Giving Pages\". Your pages are listed with \"Edit\" and \"Archive\". \"Bring back as a draft\" returns an archived page without opening it to anyone, and \"Publish\" puts it back online. Volunteer and membership pages have \"Unpublish\" and \"Publish again\" instead. Fundraising lists the same pages with links to open and copy. There, Giving pages & forms lists archived pages under \"Show archived\", with the same \"Bring back as a draft\".\nYou need Stripe connected for a page to take card gifts. See Connect Stripe."
   },
   {
    "id": "help:settings-giving-pages:2",
@@ -4070,7 +4070,7 @@
    "link": "/features/import",
    "route": null,
    "screen": null,
-   "text": "Move in about a day, checked to the cent.\nImport donors, gifts and recurring plans from your current system or a spreadsheet. The Move Report checks every total to the cent, and duplicates wait for your decision.\nPick your source: Common donor systems and spreadsheets are mapped for you.\nCheck the Move Report: Every count and dollar from your file beside what landed.\nClean up with care: Possible duplicates are suggested, never merged without you.\nIncluded: Common donor systems mapped, Spreadsheets and CSV, Move Report to the cent, Run both systems side by side, Re-import only new gifts, Duplicate suggestions."
+   "text": "Move in about a day, checked to the cent.\nImport donors, gifts and recurring plans from your current system or a spreadsheet. The Move Report checks every total to the cent, and lists every row it joined.\nPick your source: Common donor systems and spreadsheets are mapped for you.\nCheck the Move Report: Every count and dollar from your file beside what landed.\nClean up with care: Rows that are plainly the same person come in as one, each with its own Undo. Anything less certain waits for you.\nIncluded: Common donor systems mapped, Spreadsheets and CSV, Move Report to the cent, Run both systems side by side, Re-import only new gifts, Duplicate suggestions."
   },
   {
    "id": "feature:finance:0",

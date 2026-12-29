@@ -82,8 +82,12 @@ async function seedOrg(o, tag) {
   ok("A cannot delete B's program↔grant link (row survives)", (await linkCount()) === before && before === 1);
 
   // ── Interactions / gmail class ────────────────────────────────────────────
+  // FIX-177: sending from a connected mailbox was taken out on 30 Sep 2026 (docs/history/INT-4.md) and the privacy
+  // policy says so. This passed for B's donor only because the route is gone, so it says that: A's OWN donor is a 404 too.
   const gsend = await api("POST", "/gmail/send", tokenA, { donorId: "d_org_iso_b", to: "x@x.com", subject: "s", body: "b" });
-  ok("A gmail/send to B's donor → 404 (guard before any send/insert)", gsend.status === 404);
+  const gown = await api("POST", "/gmail/send", tokenA, { donorId: "d_org_iso_a", to: "x@x.com", subject: "s", body: "b" });
+  ok("there is no /gmail/send: 404 for B's donor and for A's own", gsend.status === 404 && gown.status === 404, [gsend.status, gown.status]);
+  ok("…and nothing was logged on A's donor as sent", (await q(`SELECT COUNT(*)::int AS n FROM interactions WHERE donor_id='d_org_iso_a' AND metadata->>'direction'='outbound'`))[0].n === 0);
   ok("no cross-org interaction planted on B's donor",
     (await q(`SELECT COUNT(*)::int AS n FROM interactions WHERE donor_id='d_org_iso_b'`))[0].n === 0);
   ok("IDOR: A GET /donors/:idB → 404 (gates the org-scoped interactions read)",

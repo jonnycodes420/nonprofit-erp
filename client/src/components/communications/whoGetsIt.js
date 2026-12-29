@@ -22,6 +22,9 @@ function wide(seg) {
   return mode === "all" || mode === "donors" ? "all donors" : mode === "everyone" ? "everyone with an email address" : null;
 }
 
+// Everybody a segment goes to, in the box's own words, for a sentence that isn't about a number (changedElsewhere.js).
+export const whoWords = seg => wide(seg) || some(seg);
+
 // The people of a narrower email: "It goes to ...".
 function some(seg, count) {
   const picked = new Set(seg.donorIds || []).size;
@@ -66,22 +69,23 @@ export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at }) {
 }
 
 // Ask, then send what the box said. `readWho` is the screen's own read of GET /campaigns/:id/who, made at the press. Resolves the send's answer, or null when she said no or nobody can be read.
-export async function askAndSend(id, readWho, onSending) {
+// From the editor, `version` is the email on her screen (FIX-164): one that was saved again since isn't sent.
+export async function askAndSend(id, readWho, onSending, version) {
   let now;
   try { now = await readWho(); if (!Number.isInteger(now.count) || !now.who) throw new Error("who_unreadable"); } catch { window.alert(CANT_READ); return null; }
-  return sendIfYes(id, now, onSending);
+  return sendIfYes(id, now, onSending, version);
 }
 
 // One question, one press, one send. When who gets it changed while the box was open, nothing has gone, and she is asked
 // again with the new answer: every send has its own yes.
-async function sendIfYes(id, now, onSending) {
+async function sendIfYes(id, now, onSending, version) {
   if ((await askConfirm(question(now))) !== true) return null;
   onSending(true);
   let changed;
-  try { return await apiFetch(`/campaigns/${id}/send`, { method: "POST", body: JSON.stringify({ expect: { who: now.who, count: now.count } }) }); }
+  try { return await apiFetch(`/campaigns/${id}/send`, { method: "POST", body: JSON.stringify({ expect: { who: now.who, count: now.count, version } }) }); }
   catch (e) { if (e.error !== "audience_changed") throw e; changed = { who: e.who, count: e.count, segment: e.segment }; }
   finally { onSending(false); }
-  return sendIfYes(id, changed, onSending);
+  return sendIfYes(id, changed, onSending, version);
 }
 
 // Who a segment chooses, leaving out what isn't about people (a group's name, her answer about asking).

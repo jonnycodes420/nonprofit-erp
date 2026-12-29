@@ -356,6 +356,12 @@ async function demoMailNote(orgId, { what, to }) {
 // other marks. It comes before the campaign switch, so nobody marked is ever held and mailed
 // later. `noAsk` rides on the answer either way: they are marked, and this email would be
 // refused if it asked, so the editor can count them before she says whether it does.
+//
+// FIX-169 · DECIDED BY THE PERSON, NOT ONLY THE ADDRESS. The marks are read by address among people on file, so somebody in the
+// Trash has none there, and every mark of theirs read as empty. With a `pre.donorId` the person is looked up first: in the Trash
+// or nobody found, nothing goes; merged since, the kept person decides. These four still go to somebody in the Trash: they are
+// about a payment just taken or a change to their own monthly gift, or a sign-in link they asked for seconds ago.
+const GOES_FROM_TRASH = new Set(["receipt", "recurring_change", "express_link", "auction_signin"]);
 async function donorMailDecision(kind, email, orgId, pre = null) {
   // MAIL-1: the onboarding sequence is off for good, for every org.
   if (mailPolicy.categoryOf(kind) === mailPolicy.CATEGORY.ONBOARDING) {
@@ -383,6 +389,17 @@ async function donorMailDecision(kind, email, orgId, pre = null) {
   // which is worse than not having it. `email_unreachable` is the other half
   // — a hard bounce is a fact about the address, not a preference.
   const donorId = pre && pre.donorId ? String(pre.donorId) : null;
+  // FIX-169. A whole list (`pre.flags`) was read among people on file by its caller. Never caught: if it can't be read, nothing goes.
+  if (donorId && !(pre && "flags" in pre) && !GOES_FROM_TRASH.has(kind)) {
+    const HELD = require("../server/shared/heldGiftAsk");
+    if (!(await HELD.onFile(query, orgId, donorId))) {
+      const as = (to, id) => donorMailDecision(kind, to, orgId, { ...pre, donorId: id });
+      // Marketing is refused by the kept person's own marks too, and by those at the address they have now.
+      const now = cls === "marketing" ? await HELD.heldMailRefusal(query, orgId, { donorId, to: email, asks: pre.asks === true, decide: async (to, id) => { const r = await as(to, id); return r.send ? null : r; } })
+        : await HELD.heldWho(query, orgId, donorId);
+      return now.person ? as(email, now.person.id) : { send: false, reason: now.reason };
+    }
+  }
   const [flags] = pre && "flags" in pre ? [pre.flags] : await query(
     `SELECT ${donorId ? "bool_or(deceased) FILTER (WHERE id = ?)" : "bool_and(deceased)"} AS deceased, bool_or(do_not_contact) AS dnc,
             bool_or(do_not_email) AS dne, bool_or(do_not_solicit) AS dns, bool_or(email_unreachable) AS unreachable,
@@ -392,8 +409,10 @@ async function donorMailDecision(kind, email, orgId, pre = null) {
   ).catch(() => [null]);
   // The person by id, when the address has no row for them (an address typed on the gift, an old address).
   if (donorId && flags && flags.deceased == null) {
-    const [me] = await query(`SELECT deceased FROM donors WHERE id = ? AND org_id = ?`, [donorId, orgId]).catch(() => []);
+    const [me] = await query(`SELECT deceased, is_sample, email_unreachable AND LOWER(email) = LOWER(?) AS unreachable FROM donors WHERE id = ? AND org_id = ?`, [email, donorId, orgId]).catch(() => []);
     if (me && me.deceased === true) flags.deceased = true;
+    if (me && me.is_sample === true) flags.sample = true;           // FIX-169: in the Trash the address has no row, so these read as empty too
+    if (me && me.unreachable === true) flags.unreachable = true;    // a fact about this address, not about another one of theirs
   }
 
   // ── INCIDENT 2026-09-22 — A MADE-UP PERSON HAS NO MAILBOX ────────────────
@@ -567,7 +586,7 @@ async function sendDunningEmail(org, donor, subscriptionRow, extra = {}) {   // 
       const { error: sendErr } = await resend.emails.send({
         ...(await donorSendOpts(org.id, donor.email, "campaign")),
         to: donor.email, subject, html: bodyHtml,
-        _stewardKind: "dunning", _stewardWhat: "Failed-payment notice", ...extra,
+        _stewardKind: "dunning", _stewardWhat: "Failed-payment notice", _stewardDonorId: donor.id || subscriptionRow.donor_id || null, ...extra,   // FIX-169: whose it is, when two people share the address
       });
       if (sendErr) {
         // W-4 log honesty: a provider rejection is a FAILED send — callers
@@ -642,7 +661,7 @@ async function sendCardExpiringEmail(org, donor, rs) {
       const { error: sendErr } = await resend.emails.send({
         ...(await donorSendOpts(org.id, donor.email, "campaign")),
         to: donor.email, subject, html: bodyHtml,
-        _stewardKind: "card_expiring", _stewardWhat: "Card-expiring notice",   // SEND-GATE-2: its own switch, not Campaigns'
+        _stewardKind: "card_expiring", _stewardWhat: "Card-expiring notice", _stewardDonorId: donor.id || rs.donor_id || null,   // SEND-GATE-2: its own switch, not Campaigns'
       });
       if (sendErr) { console.error("[card-expiry] send error:", sendErr.message); return { sent: false, refused: null }; }
     } catch (e) { console.error("[card-expiry] resend error:", e.message); return { sent: false, refused: null }; }
@@ -663,7 +682,7 @@ async function sendWorkflowEmail(org, donor, subject, bodyHtml) {
   const from = await donorFromAddress(org.id); // BUILD-64: the org's name in the inbox
   if (process.env.RESEND_API_KEY) {
     try {
-      const { error } = await resend.emails.send({ ...(await donorSendOpts(org.id, donor.email, "campaign")), to: donor.email, subject, html });
+      const { error } = await resend.emails.send({ ...(await donorSendOpts(org.id, donor.email, "campaign")), to: donor.email, subject, html, _stewardDonorId: donor.id || null });
       if (error) { console.error("[workflow] email error:", error.message); return false; }
     } catch (e) { console.error("[workflow] email threw:", e.message); return false; }
   }
@@ -787,7 +806,7 @@ async function sendRawEmail(toEmail, subject, html, fromOverride, tag = null) {
   try {
     const { error } = await resend.emails.send({ from, to: toEmail, subject, html,
       ...(ident && ident.replyTo ? { replyTo: ident.replyTo } : {}),
-      ...(tag && tag.orgId ? { _stewardOrgId: tag.orgId, _stewardKind: tag.kind || "supporter" } : {}),
+      ...(tag && tag.orgId ? { _stewardOrgId: tag.orgId, _stewardKind: tag.kind || "supporter", _stewardDonorId: tag.donorId || null } : {}),
       ...(tag && tag.confirm ? { _stewardConfirm: tag.confirm } : {}) });   // SEND-GATE-2: a staff press, for one message
     if (error) {
       console.error("[donor-email] send error:", error.message);

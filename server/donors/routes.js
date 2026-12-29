@@ -921,10 +921,12 @@ app.patch("/donors/:id/stage", requireAuth, requireCrm, checkWriteAccess, wrap(a
     const userRow = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
     const userName = userRow[0]?.name || "";
     await run(
-      "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name) VALUES (?,?,?,?,?,?,?,?)",
+      "INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,metadata) VALUES (?,?,?,?,?,?,?,?,?::jsonb)",
       [newId("int"), req.user.orgId, req.params.id, "stage_change",
        `Stage moved from ${oldStage || "Not set"} → ${stage}`,
-       orgToday(await orgTz(req.user.orgId)), req.user.userId, userName]   // ORG_TZ_SEAM_OK FIX-14 Part 1 — was the UTC day
+       orgToday(await orgTz(req.user.orgId)), req.user.userId, userName,   // ORG_TZ_SEAM_OK FIX-14 Part 1 — was the UTC day
+       // FIX-109: the change itself, for GET /api/v1/stage-changes. Only this route writes it: the others have a moves row.
+       JSON.stringify({ stageChange: { from: donorRow[0].stage || null, to: stage } })]
     );
   } catch(e) { console.error("Stage change log:", e.message); }
 

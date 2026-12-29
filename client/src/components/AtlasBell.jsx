@@ -8,6 +8,7 @@ import { T } from "./shared";
 import { useStewardTold, told } from "../lib/stewardTold";
 import { noteServerChanges, useChanged } from "../lib/changes";   // STALE-1
 import { retryImport } from "../lib/lazyRetry";
+import { errorMessage } from "../lib/domainError";
 // ATLAS-15 item 2: Record asks first. Loaded only when Record is pressed.
 const GiftConfirm = lazy(() => retryImport(() => import("./atlas/GiftConfirm")).then(m => ({ default: m.GiftConfirm })));
 const listFile = () => retryImport(() => import("./atlas/BellPanel"));
@@ -43,6 +44,7 @@ export function AtlasBell({ onNavigate }) {
   // `size` is her phone's gift size (and `mine`, only her own people's) when the bell would list other gifts than the alert
   // counted, so the gifts themselves open instead.
   const [asked, setAsked] = useState(null);
+  const [stay, setStay] = useState(null);   // FIX-198: { id, sentence }, an Undo that left something on file, said under its line
   useEffect(() => {
     const here = new URL(window.location.href);
     if (here.searchParams.get("bell") !== "1" || !bellRef.current || !bellRef.current.offsetParent) return;
@@ -57,7 +59,7 @@ export function AtlasBell({ onNavigate }) {
   useChanged(["gift", "import"], () => load());   // FIX-77 item 4: a gift, a refund or an import rings it without waiting a minute
   // ATLAS-5 (W-1108-Atlas-08): the panel closes with Escape, its ×, and a click
   // anywhere outside it (the header included), and focus goes back to the bell.
-  const shut = () => { showing.current = false; setAsked(null); fresh.current = new Set(); setOpen(false); };
+  const shut = () => { showing.current = false; setAsked(null); setStay(null); fresh.current = new Set(); setOpen(false); };
   const close = () => { shut(); setTimeout(() => { if (bellRef.current) bellRef.current.focus(); }, 0); };
   useEffect(() => {
     if (!open) return undefined;
@@ -67,7 +69,15 @@ export function AtlasBell({ onNavigate }) {
     document.addEventListener("pointerdown", onDown, true);
     return () => { document.removeEventListener("keydown", onKey, true); document.removeEventListener("pointerdown", onDown, true); };
   }, [open]);
-  const act = async (path, body) => { setBusy(true); try { await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) }); told(); await load(); } catch { /* unchanged */ } setBusy(false); };
+  const act = async (path, body, undoing) => {
+    setBusy(true); setStay(null);
+    try {
+      const r = await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
+      if (undoing && r.stayed) setStay({ id: undoing, sentence: r.sentence });
+      told(); await load();
+    } catch (e) { if (undoing) setStay({ id: undoing, sentence: errorMessage(e, "That didn't go through. Try it again.") }); await load(); /* unchanged */ }
+    setBusy(false);
+  };
   const waiting = data.waiting || 0, news = data.news || 0, n = waiting + news;
   return (
     <div style={{ position: "relative" }}>
@@ -78,7 +88,7 @@ export function AtlasBell({ onNavigate }) {
         </svg>
         {n > 0 && <span data-testid="atlas-bell-count" style={{ position: "absolute", top: -6, left: 11, minWidth: 16, height: 16, borderRadius: 8, background: T.gold, color: T.onBrass, fontSize: 10.5, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 4px" }}>{n > 99 ? "99+" : n}</span>}</span>
       </button>
-      {open && <Suspense fallback={null}><BellPanel phoneSize={asked} data={data} fresh={fresh.current} busy={busy} act={act} onNavigate={onNavigate} shut={shut} onGift={setGift} close={close} closeRef={closeRef} retry={load} /></Suspense>}
+      {open && <Suspense fallback={null}><BellPanel phoneSize={asked} data={data} stay={stay} fresh={fresh.current} busy={busy} act={act} onNavigate={onNavigate} shut={shut} onGift={setGift} close={close} closeRef={closeRef} retry={load} /></Suspense>}
       {gift && <Suspense fallback={null}><GiftConfirm actionId={gift.id} onClose={() => setGift(null)} onDone={() => { told(); load(); }} /></Suspense>}
     </div>
   );

@@ -6,7 +6,7 @@
 #
 # Reads yesterday's (UTC) error lines from the production service's logs with
 # the Railway CLI and the project-scoped RAILWAY_TOKEN that ci.yml's
-# deploy-railway job already uses (service nonprofit-erp, environment
+# deploy-railway job already uses (prod's web service, environment
 # production; read only), groups them by type and by route with
 # scripts/ci/error-digest.js, and posts it as that day's issue.
 #
@@ -41,7 +41,7 @@ jobs:
     timeout-minutes: 15
     env:
       RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-      SERVICE: nonprofit-erp
+      SERVICE: 799fdd60-1918-499c-84da-fd572d8abdef   # prod's web ("Steward"), by its id: a rename on Railway doesn't change it
       ENVIRONMENT: production
     steps:
       - uses: actions/checkout@v4
