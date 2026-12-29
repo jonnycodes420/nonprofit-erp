@@ -50,7 +50,7 @@ const PW = require("../server/pledges/pledgeWrite");   // FIX-60: the one writer
 // when it says "none".
 const DM = require("../server/donors/donorMatch");
 const PM = require("../server/shared/personMatch");
-const OWN = require("../server/imports/ownFields"), FIELD_USE = require("../server/donors/customFieldUse"), ME = require("../server/imports/matchEvidence"), SE = require("../server/imports/sameEmail"), AW = require("../server/imports/asWritten"), PEOPLE = require("../server/core/importPeople");   // FIX-95: what a file changes on people already here
+const OWN = require("../server/imports/ownFields"), FIELD_USE = require("../server/donors/customFieldUse"), ME = require("../server/imports/matchEvidence"), SE = require("../server/imports/sameEmail"), AW = require("../server/core/asWritten"), PEOPLE = require("../server/core/importPeople");   // FIX-95: what a file changes on people already here
 
 // FIX-55 · THE FILE IS SENT ONCE. The first preview keeps the cells it read
 // under their fingerprint (`fileKey`), for this org, for half an hour; a re-read
@@ -166,7 +166,7 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
   const picks = (answers && answers.people) || {};
   const deletedPicks = (answers && answers.deletedPeople) || {};
   const idx = await orgPeopleIndex(orgId);
-  const gone = await require("../server/imports/deletedPeople").deletedPeopleIndex(query, orgId);   // FIX-54
+  const gone = await require("../server/core/deletedPeople").deletedPeopleIndex(query, orgId);   // FIX-54
   // FIX-55: the matcher's reads come from the org read once (DM.orgSnapshot);
   // the preview of a 650-name file was 38 seconds of one-at-a-time questions
   const snap = await DM.orgSnapshot(orgId);

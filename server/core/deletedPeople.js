@@ -1,4 +1,4 @@
-// server/imports/deletedPeople.js · FIX-54, moved from routes/sheetImport.js by FIX-152, unchanged.
+// server/core/deletedPeople.js · FIX-54, moved from routes/sheetImport.js by FIX-152, unchanged.
 //
 // SOMEONE YOU DELETED STAYS DELETED. The matcher reads only the
 // people still here, so a file naming a person she deleted made them again as

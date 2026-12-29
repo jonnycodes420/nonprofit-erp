@@ -1,4 +1,4 @@
-// server/imports/asWritten.js · FIX-152 item 7. A PERSON'S NAME AS THEIR FILE WROTE IT.
+// server/core/asWritten.js · FIX-152 item 7. A PERSON'S NAME AS THEIR FILE WROTE IT.
 //
 // The everyday import takes "Mrs." off a name and used to keep it nowhere, so a later file's "Mr. John Vale, Deceased" marked the
 // living Mrs. John Vale. donors.file_name_as_written now keeps what the row said, for comparing names in a later import and for

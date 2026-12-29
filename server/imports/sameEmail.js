@@ -9,20 +9,11 @@
 //   · sharedLine: the line under People.
 "use strict";
 
-const AW = require("./asWritten"), ME = require("./matchEvidence");
+const AW = require("../core/asWritten"), AT = require("../core/atOneEmail"), { sumOf } = require("../../shared/numbers/sumOf"), ME = require("./matchEvidence");
 const { moveAside } = require("./knownGifts");
 const ONE = () => import("../../shared/sheetRead/oneEmail.js");
 const lc = v => String(v || "").trim().toLowerCase();
 
-// a name a merge folded into a record is one of its names: she said they are one person
-async function foldedNames(query, orgId, ids) {
-  const out = new Map();
-  if (ids.length) for (const r of await query(`WITH RECURSIVE m AS (
-        SELECT kept_id AS id, merged_id, merged_name FROM donor_merges WHERE org_id=? AND undone_at IS NULL AND kept_id = ANY(?)
-        UNION SELECT m.id, x.merged_id, x.merged_name FROM donor_merges x JOIN m ON x.kept_id = m.merged_id WHERE x.org_id=? AND x.undone_at IS NULL)
-      SELECT id, merged_name FROM m WHERE merged_name IS NOT NULL`, [orgId, ids, orgId])) out.set(r.id, [...(out.get(r.id) || []), r.merged_name]);
-  return out;
-}
 // the names a file has for one person at their email, a whole name before an initial
 const namesIn = p => (p.writtenNames && p.writtenNames.length ? p.writtenNames : [p.written || { name: p.name }]);
 
@@ -41,7 +32,7 @@ async function place({ query }, { orgId, u, snap, answers, idFor }) {
     const at = snap.byEmail(p.email, 1e6);
     if (at.length) { if (!groups.has(p.email)) groups.set(p.email, { at, people: [] }); groups.get(p.email).people.push(p); }
   }
-  const folded = await foldedNames(query, orgId, [...groups.values()].flatMap(g => g.at.map(d => d.id)));
+  const folded = await AT.foldedNames(query, orgId, [...groups.values()].flatMap(g => g.at.map(d => d.id)));
   for (const { at, people } of groups.values()) {
     const here = at.map(d => ({ id: d.id, d, names: [AW.nameOf(d), ...(folded.get(d.id) || [])] })), taken = new Set(), rows = [];
     for (const p of people) {
@@ -77,8 +68,8 @@ function setAside(u, gifts, pledges, reason, matches) {
   if (pledges.length) {
     const out = new Set([...pledges, ...paid]), L = u.rowLedger || (u.rowLedger = { setAside: [] });
     u.pledges = u.pledges.filter(p => !out.has(p)); u.gifts = u.gifts.filter(g => !out.has(g));
-    sub("pledges", pledges.length); sub("pledgeCents", pledges.reduce((n, p) => n + (p.pledgeCents || 0), 0)); sub("pledgeOpenCents", pledges.reduce((n, p) => n + (p.openCents || 0), 0));
-    sub("pledgeThisYearCents", pledges.reduce((n, p) => n + (p.thisYearCents || 0), 0)); sub("gifts", paid.length); sub("giftCents", paid.reduce((n, g) => n + g.cents, 0)); sub("paidInstallmentCents", paid.reduce((n, g) => n + g.cents, 0));
+    sub("pledges", pledges.length); sub("pledgeCents", sumOf(pledges, "pledgeCents")); sub("pledgeOpenCents", sumOf(pledges, "openCents"));
+    sub("pledgeThisYearCents", sumOf(pledges, "thisYearCents")); sub("gifts", paid.length); sub("giftCents", sumOf(paid, "cents")); sub("paidInstallmentCents", sumOf(paid, "cents"));
     c.aside = (c.aside || 0) + pledges.length;
     for (const p of pledges) { const a = { sheet: p.sheet, line: p.line, ...(p.part ? { part: p.part } : {}), who: p.who, cents: p.pledgeCents, reason: reason(p) }; u.aside.push(a); (L.setAside || (L.setAside = [])).push(a); }
   }
@@ -103,15 +94,13 @@ async function heldElsewhere({ query }, { orgId, u, idOf, matches }) {
   const gifts = u.gifts.filter(g => g.kind === "gift" && mail.has(g.personKey)), pledges = u.pledges.filter(g => mail.has(g.personKey));
   if (!gifts.length && !pledges.length) return;
   const keyOf = g => `sheet:${g.rowId}`, ids = gifts.flatMap(g => [g.externalId, g.fileGiftId]).filter(Boolean).map(String);
-  const held = gifts.length ? await query(`SELECT g.idempotency_key AS k, g.external_id AS ext, g.donor_id, ROUND(g.amount*100)::bigint::text AS cents, LEFT(g.date::text, 10) AS day FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
-     WHERE g.org_id=? AND d.deleted_at IS NULL AND (g.idempotency_key = ANY(?::text[]) OR (g.external_id = ANY(?::text[]) AND g.refund_of IS NULL))`, [orgId, gifts.map(keyOf), ids]) : [];
-  const promised = pledges.length ? await query(`SELECT p.idempotency_key AS k, p.donor_id FROM pledges p JOIN donors d ON d.id=p.donor_id AND d.org_id=p.org_id WHERE p.org_id=? AND d.deleted_at IS NULL AND p.idempotency_key = ANY(?::text[])`, [orgId, pledges.map(p => keyOf(p) + ":pledge")]) : [];
+  const held = await AT.giftsHeld(query, orgId, gifts.map(keyOf), ids), promised = await AT.pledgesHeld(query, orgId, pledges.map(p => keyOf(p) + ":pledge"));
   const byKey = new Map([...held, ...promised].filter(h => h.k).map(h => [h.k, h])), byId = new Map(held.filter(h => h.ext).map(h => [String(h.ext), h]));
   const on = new Map();   // the row -> the record its gift is on, when that is somebody else at the same email
   const look = (g, h) => { const d = h && h.donor_id !== idOf(g.personKey) && at.byId(h.donor_id); if (d && lc(d.email) === mail.get(g.personKey)) on.set(g, d); };
   for (const g of gifts) {
     const h = byId.get(String(g.externalId)) || byId.get(String(g.fileGiftId));   // a gift ID with another amount or day is "changed since your last import" (knownGifts.js)
-    look(g, g.externalId ? h && Number(h.cents) === g.cents && (h.day || null) === (g.date || null) && h : byKey.get(keyOf(g)));
+    look(g, g.externalId ? h && h.cents === String(g.cents) && (h.day || null) === (g.date || null) && h : byKey.get(keyOf(g)));
   }
   for (const p of pledges) look(p, byKey.get(keyOf(p) + ":pledge"));
   if (on.size) setAside(u, gifts.filter(g => on.has(g)), pledges.filter(p => on.has(p)), g => `already in Steward from an earlier import, on ${on.get(g).name}'s record`, matches);

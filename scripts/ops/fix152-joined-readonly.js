@@ -21,7 +21,7 @@
 const fs = require("fs"), path = require("path");
 const { Pool } = require("pg");
 const { dbHost } = require("../lib/dbHost");
-const AW = require("../../server/imports/asWritten");
+const AW = require("../../server/core/asWritten");
 const args = process.argv.slice(2), all = k => args.flatMap((a, i) => (a === k && args[i + 1] ? [args[i + 1]] : [])), [ORG] = all("--org"), FILES = all("--file");
 const DB_URL = process.env.DATABASE_URL;
 if (!DB_URL) { console.error("Set DATABASE_URL."); process.exit(1); }

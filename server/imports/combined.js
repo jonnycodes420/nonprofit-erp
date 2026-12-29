@@ -23,7 +23,7 @@ const routers = {
 // (existingByName) is new: a row with no email and no ID, or one whose only
 // namesake here has no email, is that person when exactly one person in the
 // org has the name (on 4 Nov a 6,424-row workbook would have duplicated 1,701).
-const { nameOf } = require("./asWritten");
+const { nameOf } = require("../core/asWritten");
 const nameInFile = d => ({ name: d.name, title: d.salutation, middle: d.middleName, suffix: d.suffix });
 async function loadExistingPeople(q, orgId) {
   const { donorIdKey } = await import("../../shared/importShape.js");

@@ -27,7 +27,7 @@ async function undoneIndex(query, orgId) {
     let more = r.exts;
     if (typeof more === "string") { try { more = JSON.parse(more); } catch { more = []; } }
     for (const x of [r.ext, ...(Array.isArray(more) ? more : [])]) { const k = String(x || "").toLowerCase(); if (k && !byExt.has(k)) byExt.set(k, r); }
-    if (r.email) byEmail.set(r.email, [...(byEmail.get(r.email) || []), { id: r.id, r, names: [require("./asWritten").nameOf(r)] }]);
+    if (r.email) byEmail.set(r.email, [...(byEmail.get(r.email) || []), { id: r.id, r, names: [require("../core/asWritten").nameOf(r)] }]);
   }
   return {
     size: rows.length,
