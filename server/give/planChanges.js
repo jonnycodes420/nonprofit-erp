@@ -132,8 +132,8 @@ const SAVE = {
   resume: `UPDATE recurring_subscriptions SET status = 'active', paused_at = NULL, resume_at = NULL, pending_change = NULL, updated_at = NOW() ${HELD}`,
   amount: `UPDATE recurring_subscriptions SET cover_fee_amount = CASE WHEN amount IS DISTINCT FROM ?::numeric THEN 0 ELSE cover_fee_amount END, amount = ?, interval = ?, pending_change = NULL, updated_at = NOW() ${HELD}`,
 };
-const LET_GO = "UPDATE recurring_subscriptions SET pending_change = ?::jsonb, updated_at = NOW() WHERE id = ? AND org_id = ? AND status = ? AND pending_change->>'key' = ?";
-const LET_GO_PAID = "UPDATE recurring_subscriptions SET pending_change = NULL, status = 'active', next_dunning_at = NULL, updated_at = NOW() WHERE id = ? AND org_id = ? AND status = ? AND pending_change->>'key' = ? RETURNING id";
+const LET_GO = "UPDATE recurring_subscriptions SET pending_change = ?::jsonb, updated_at = NOW() WHERE id = ? AND org_id = ?";
+const LET_GO_PAID = "UPDATE recurring_subscriptions SET pending_change = NULL, status = 'active', next_dunning_at = NULL, updated_at = NOW() WHERE id = ? AND org_id = ?";
 const PUT_BACK = "UPDATE recurring_subscriptions SET pending_change = ?::jsonb WHERE id = ? AND org_id = ?";
 // The unpaid invoice an earlier pause left (p.left), once this press is over: it waits again as long as the plan is paused.
 const leftOf = (p, status) => (p.left && ["paused", "canceled"].includes(status) ? JSON.stringify(p.left) : null);
@@ -174,14 +174,17 @@ async function done(orgId, id, key, sub, acct) {
   return saved;
 }
 // It wasn't done: the plan is as it was. A late one whose unpaid invoice went before its pause was refused isn't late any more.
+// Judged by the plan as it is now: a late-card email may have been saved while Stripe was being asked.
 async function letGo(orgId, row, p) {
-  const paidUp = (p.voided || []).length && LATE.includes(row.status);
-  if (!paidUp) await run(LET_GO, [leftOf(p, row.status), row.id, orgId, row.status, p.key]);
-  else if (await withTransaction(async c => {
-    const [now] = await queryTx(c, LET_GO_PAID, [row.id, orgId, row.status, p.key]);
-    if (now) await PL.record(c, { orgId, donorId: row.donor_id, status: "active" });
-    return now;
-  })) await require("../core/cardFailed").letGo(orgId, row.id);
+  const paidUp = await withTransaction(async c => {
+    const [now] = await queryTx(c, "SELECT donor_id, status FROM recurring_subscriptions WHERE id = ? AND org_id = ? AND pending_change->>'key' = ? FOR UPDATE", [row.id, orgId, p.key]);
+    if (!now) return false;
+    if (!((p.voided || []).length && LATE.includes(now.status))) { await runTx(c, LET_GO, [leftOf(p, now.status), row.id, orgId]); return false; }
+    await runTx(c, LET_GO_PAID, [row.id, orgId]);
+    await PL.record(c, { orgId, donorId: now.donor_id, status: "active" });
+    return true;
+  });
+  if (paidUp) await require("../core/cardFailed").letGo(orgId, row.id);
   const out = unsaved(row);
   if (paidUp) out.message = `The pause was not saved. The ${sum(centsOf(row))} that didn't go through won't be tried again, and the next gift will be charged on its usual day.`;
   return out;
@@ -222,7 +225,7 @@ async function change(plan, want, actor) {
   return out;
 }
 
-async function inside(orgId, id, want, actor, mail) {
+async function inside(orgId, id, want, actor, mail, tries = 3) {
   let row = await load(orgId, id);
   if (!row) return no("gone", 404, "not_found", "That gift is no longer on file.");
   const org = await PL.stripeOrg(orgId), acct = org && org.stripe_account_id, sub = row.stripe_subscription_id, { action } = want;
@@ -265,6 +268,9 @@ async function inside(orgId, id, want, actor, mail) {
   }
   const [held] = await query(`UPDATE recurring_subscriptions SET pending_change = ?::jsonb WHERE id = ? AND org_id = ? AND status = ? AND amount IS NOT DISTINCT FROM ?
       AND (pending_change IS NULL OR pending_change->>'action' = 'clean') RETURNING id`, [JSON.stringify(p), id, orgId, row.status, row.amount]);
+  // Something that takes no lock was saved since the read above (a late-card email went out, Stripe told of a failed card).
+  // Nothing is asked yet, so what is there now is judged again by the same rules, against what the person saw.
+  if (!held && tries > 1) return inside(orgId, id, { ...want, seen }, actor, mail, tries - 1);
   if (!held) return changedFirst(orgId, await load(orgId, id) || row, row, actor);
 
   let answer = null, why = null;

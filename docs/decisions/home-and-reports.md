@@ -872,7 +872,7 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   `storedReportsRefresh` (`server/reports/storedRefresh.js`), queued at once when the relay moves the org's
   `gift.recorded` or `donor.changed` events (`outbox.onRelayed`), two at a time, quickest first, skipping any a read
   already stored fresh. Everything else stays with `orgSummaryRefresh`, 2 s later, which no longer touches named
-  answers; `scheduleRefresh` asks for both, so a door with no event is covered.
+  answers; `scheduleRefresh` asks for both, so a door with no event is covered. Inside a transaction it is asked for after the commit (FIX-233).
 - **Work for a whole org is never a `handler:` job per event.** An import or a form fixture writes a `gift.recorded` per
   gift (2,125 in one suite), each handler job is one more row the queue must claim, and every write in a suite waits
   for `handler:` jobs to finish (`tests/lib/drainQueue.js`). As a handler the refresh made import9 take 42 s, not 7,

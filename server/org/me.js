@@ -22,8 +22,21 @@ function mount(ctx) {
 const {
   TF, TOTP, meRow, mfaVerifyForUser, orgOf, query, requireAuth, resend, run, signToken, wrap,
 } = ctx;
-const bcrypt = require("bcryptjs");
-const mustKeepMfa = (u, o) => !!(u.is_super_admin || (o && o.require_mfa) || (u.role === "admin" && o && o.require_admin_mfa));
+const bcrypt = require("bcryptjs"), A = require("../auth/access");
+// FIX-172: two-factor belongs to the person, so it stays on while ANY organization they are in requires it of them, by the role
+// they hold in each. Null, or the organization that keeps it on ({ super: true } for a super-admin, who always uses it).
+async function mfaKeptBy(u, hereId) {
+  if (u.is_super_admin) return { super: true };
+  const mine = [];
+  for (const m of await A.orgsFor(u.id)) {
+    const o = await orgOf(m.id);
+    if (o && !TF.isDemoOrg(o) && (o.require_mfa || (m.role === "admin" && o.require_admin_mfa))) mine.push({ id: m.id, here: String(m.id) === String(hereId) });
+  }
+  return mine.find(m => m.here) || mine[0] || null;
+}
+const keptSentence = k => (k.super ? "Super-admin accounts always use two-factor." : k.here ? "Your organization requires two-factor sign-in." : "Another organization you belong to requires two-factor sign-in.");
+// A fresh sign-in for the organization they are in, with the role they hold there (FIX-172).
+const issueHere = async (u, req) => TF.issueSession({ ...u, org_id: req.user.orgId, role: await A.liveRoleIn(u.id, req.user.orgId) }, req, signToken);
 // One check for "is this a current code of yours", whatever the method.
 async function currentCodeOk(u, code) {
   const c = String(code || "").trim();
@@ -36,13 +49,13 @@ let app = routers.r1;
 
 app.get("/me/mfa", requireAuth, wrap(async (req, res) => {
   const u = await meRow(req.user.userId);
-  const o = await orgOf(req.user.orgId);
+  const o = await orgOf(req.user.orgId), kept = u ? await mfaKeptBy(u, req.user.orgId) : null;
   res.json({ enabled: !!(u && u.mfa_enabled_at), enabledAt: u ? u.mfa_enabled_at : null, method: u?.mfa_method || (u?.mfa_enabled_at ? "totp" : null),
     recoveryCodesLeft: u?.mfa_enabled_at ? await TF.recoveryLeft(u.id) : 0,
     orgRequires: !!(o && o.require_mfa), orgRequiresForAdmins: !!(o && o.require_admin_mfa),
     idleMinutes: (o && o.idle_minutes) || TF.IDLE_DEFAULT,
     allowStaffLargeExports: !!(o && o.allow_staff_large_exports),   // SECURE-2 item 8
-    mustKeep: !!(u && mustKeepMfa(u, o)), demo: TF.isDemoOrg(o), demoSentence: TF.isDemoOrg(o) ? TF.DEMO_SENTENCE : null });
+    mustKeep: !!kept, keptByAnother: !!(kept && !kept.super && !kept.here), demo: TF.isDemoOrg(o), demoSentence: TF.isDemoOrg(o) ? TF.DEMO_SENTENCE : null });
 }));
 
 // Start setup. Authenticator: a new secret, sealed as PENDING, with its QR
@@ -65,7 +78,7 @@ app.post("/me/mfa/setup", requireAuth, wrap(async (req, res) => {
     return res.status(503).json({ error: "Two-step sign-in isn't available yet. We'll let you know when it is." });
   }
   const secret = TOTP.newSecret();
-  await run(`UPDATE users SET mfa_pending_sealed=? WHERE id=?`, [seal(secret, { aad: "mfa:" + req.user.orgId + ":" + req.user.userId }), req.user.userId]);
+  await run(`UPDATE users SET mfa_pending_sealed=? WHERE id=?`, [seal(secret, { aad: "mfa:" + u.org_id + ":" + u.id }), u.id]);   // FIX-172: their home organization's, as sign-in opens it
   const otpauthUrl = TOTP.otpauthUrl(secret, { account: req.user.email || req.user.userId });
   let qr = null;
   try { qr = await require("qrcode").toDataURL(otpauthUrl, { margin: 1, width: 220, errorCorrectionLevel: "M" }); } catch { qr = null; }
@@ -94,12 +107,14 @@ app.post("/me/mfa/enable", requireAuth, wrap(async (req, res) => {
   const recoveryCodes = await TF.makeRecoveryCodes(u);
   req.audit.action("two-factor turned on"); req.audit.entity("user", u.id, u.email);
   const isSuperAdmin = !!u.is_super_admin;
-  const { token } = await TF.issueSession(u, req, signToken);
-  const [org] = await query(`SELECT * FROM orgs WHERE id=?`, [u.org_id]);
+  // FIX-172: they stay in the organization they are in, with the role they hold there.
+  const role = await A.liveRoleIn(u.id, req.user.orgId);
+  const { token } = await issueHere(u, req);
+  const [org] = await query(`SELECT * FROM orgs WHERE id=?`, [req.user.orgId]);
   res.json({ enabled: true, token, recoveryCodes,
     recoverySentence: "Keep these somewhere safe. Each works once, instead of a code, if you lose your phone. They will not be shown again.",
-    user: { id: u.id, email: u.email, name: u.name, role: u.role, isSuperAdmin, mfaEnabled: true, portfolio: await require("../auth/portfolio").flagFor(u.id, u.org_id) },
-    org: org ? { ...require("./orgForBrowser").orgForBrowser(org, u.role), onboarding_complete: org.onboarding_complete ?? 1 } : null });
+    user: { id: u.id, email: u.email, name: u.name, role, isSuperAdmin, mfaEnabled: true, portfolio: await require("../auth/portfolio").flagFor(u.id, req.user.orgId) },
+    org: org ? { ...require("./orgForBrowser").orgForBrowser(org, role), onboarding_complete: org.onboarding_complete ?? 1 } : null });
 }));
 
 // A code by email, for someone whose method is email and who needs one now
@@ -118,10 +133,11 @@ app.post("/me/mfa/email-code", requireAuth, wrap(async (req, res) => {
 app.post("/me/mfa/disable", requireAuth, wrap(async (req, res) => {
   const u = await meRow(req.user.userId);
   if (!u || !u.mfa_enabled_at) return res.status(400).json({ error: "Two-step sign-in is not on." });
-  const o = await orgOf(u.org_id);
-  if (mustKeepMfa(u, o)) return res.status(409).json({ error: u.is_super_admin ? "Super-admin accounts always use two-factor." : "Your organization requires two-factor sign-in." });
+  const kept = await mfaKeptBy(u, req.user.orgId);
+  if (kept) return res.status(409).json({ error: keptSentence(kept) });
   // SECURE-2 item 6: turning two-factor off takes an admin. Staff ask one,
-  // who resets it from Settings, Team (that path emails them too).
+  // who resets it from Settings, Team (that path emails them too). An admin at
+  // HOME, on purpose: only their home organization's admins can reset it.
   if (u.role !== "admin") return res.status(403).json({ error: "admin_required", message: "Turning two-factor off takes an admin. Ask one to reset it for you in Settings, Team." });
   if (!(await currentCodeOk(u, req.body && req.body.code))) return res.status(400).json({ error: "mfa_invalid", message: "That code did not match." });
   await run(`UPDATE users SET mfa_secret_sealed=NULL, mfa_pending_sealed=NULL, mfa_enabled_at=NULL, mfa_last_counter=NULL, mfa_method=NULL WHERE id=?`, [u.id]);
@@ -171,7 +187,7 @@ app.post("/me/sessions/sign-out-others", requireAuth, wrap(async (req, res) => {
   require("../auth/sessionCache").sessionCache.evict(u.id);
   let token = null;
   if (req.user.sid) { token = signToken({ userId: u.id, orgId: req.user.orgId || u.org_id, email: u.email, role: req.user.role || u.role, isSuperAdmin: !!u.is_super_admin, sid: req.user.sid }); }
-  else token = (await TF.issueSession(u, req, signToken)).token;
+  else token = (await issueHere(u, req)).token;
   req.audit.action("signed out everywhere else"); req.audit.entity("user", u.id, u.email);
   res.json({ ok: true, ended: n, token });
 }));
@@ -189,13 +205,13 @@ app.post("/me/password", requireAuth, wrap(async (req, res) => {
   await require("../core/phone/devices").keepOnly(query, u.id, req.user.sid);   // FIX-119: this browser's alerts stay, every other's end
   require("../auth/sessionCache").sessionCache.evict(u.id);
   const token = req.user.sid ? signToken({ userId: u.id, orgId: req.user.orgId || u.org_id, email: u.email, role: req.user.role || u.role, isSuperAdmin: !!u.is_super_admin, sid: req.user.sid })
-    : (await TF.issueSession(u, req, signToken)).token;
+    : (await issueHere(u, req)).token;
   req.audit.action("password changed"); req.audit.entity("user", u.id, u.email);
   res.json({ ok: true, ended: n, token, sentence: n ? `Password changed. ${n} other ${n === 1 ? "session was" : "sessions were"} signed out.` : "Password changed." });
 }));
 
 app.get("/me", requireAuth, wrap(async (req, res) => {
-  const users = await query(`SELECT id, email, name, role, ${NOTIFY_SELECT} FROM users WHERE id = ?`, [req.user.userId]);
+  const users = await query(`SELECT id, email, name, ${NOTIFY_SELECT} FROM users WHERE id = ?`, [req.user.userId]);
   const orgs  = await query("SELECT * FROM orgs WHERE id = ?", [req.user.orgId]);
   if (!users.length || !orgs.length) return res.status(404).json({ error: "Not found" });
   const u = users[0];
@@ -218,8 +234,12 @@ app.get("/me", requireAuth, wrap(async (req, res) => {
 const NOTIFY_PREF_MAP = { morningEmail: "notify_thread_nudge", portfolioGifts: "notify_portfolio_gifts", taskAssignments: "notify_task_assignments",
   stepReminder: "notify_step_reminder", meetingBrief: "notify_meeting_brief", weekInReview: "notify_week_in_review",
   monthlyReport: "notify_monthly_report", connectionAlerts: "notify_connection_alerts", weekly: "notify_weekly" };
+// FIX-172: the ones that can carry giving. A volunteer coordinator can't turn one on; turning one off is always theirs, and the
+// morning email leaves giving out for them, so it stays.
+const NOTIFY_GIVING = ["portfolioGifts", "taskAssignments", "stepReminder", "meetingBrief", "weekInReview", "monthlyReport", "weekly"];
 app.put("/me/notification-prefs", requireAuth, wrap(async (req, res) => {
-  const b = req.body || {};
+  const b = req.body || {}, AUTH = require("../auth/auth");
+  if (req.user.role === AUTH.VOLUNTEER_COORDINATOR && NOTIFY_GIVING.some(k => b[k] === true)) return res.status(403).json(AUTH.COORDINATOR_SCOPE);
   const sets = [], params = [];
   for (const [k, col] of Object.entries(NOTIFY_PREF_MAP)) {
     if (typeof b[k] === "boolean") { sets.push(`${col}=?`); params.push(b[k]); }
@@ -280,14 +300,16 @@ app.post("/me/bell-seen", requireAuth, wrap(async (req, res) => {
 // The name she signs with, title, phone, an optional photo from the org's
 // media library, and the block (blank: those lines). What is drafted for her
 // signs with it, ahead of Brand's (shared/brandKit.js senderSignature).
+const photoHere = (path, orgId) => require("../core/signedBy").photoHere(query, path, orgId);   // FIX-172: never another organization's
 async function myProfile(req) {
   const BK = await import("../../shared/brandKit.js");
-  const [u] = await query(`SELECT ${BK.SIGN_COLUMNS}, email FROM users WHERE id=? AND org_id=?`, [req.user.userId, req.user.orgId]);
+  // FIX-172: the person by id, so the signature is the same wherever they work; the organization's own lines are this one's.
+  const [u] = await query(`SELECT ${BK.SIGN_COLUMNS}, email FROM users WHERE id=?`, [req.user.userId]);
   if (!u) return null;
   const [o] = await query("SELECT name, receipt_signature_name, receipt_signature_title, brand_signature_extra FROM orgs WHERE id=?", [req.user.orgId]);
   const sig = BK.senderSignature(o, u);
   return { name: u.name || "", email: u.email, signName: u.sign_name || "", title: u.sign_title || "", phone: u.sign_phone || "",
-    photo: u.sign_photo || null, block: u.sign_block || "",
+    photo: await photoHere(u.sign_photo, req.user.orgId), block: u.sign_block || "",
     // what her drafts are signed with now, and where it came from
     signature: sig.text, from: sig.from };
 }
@@ -306,7 +328,7 @@ app.put("/me/profile", requireAuth, wrap(async (req, res) => {
     if (!m) return res.status(400).json({ error: "bad_photo", sentence: "Choose a photo from your media library." });
     photo = `/portal-assets/${m.asset_id}`;
   }
-  const [prior] = await query("SELECT sign_name, sign_title, sign_phone, sign_photo, sign_block FROM users WHERE id=? AND org_id=?", [req.user.userId, req.user.orgId]);
+  const [prior] = await query("SELECT sign_name, sign_title, sign_phone, sign_photo, sign_block FROM users WHERE id=?", [req.user.userId]);
   if (!prior) return res.status(404).json({ error: "Not found" });
   const next = {
     sign_name: b.signName !== undefined ? clip(b.signName, 120) : prior.sign_name,
@@ -315,9 +337,12 @@ app.put("/me/profile", requireAuth, wrap(async (req, res) => {
     sign_photo: photo !== undefined ? photo : prior.sign_photo,
     sign_block: b.block !== undefined ? (String(b.block || "").replace(/\r/g, "").trim().slice(0, 600) || null) : prior.sign_block,
   };
-  if (req.audit) { req.audit.before(prior); req.audit.after(next); }
-  await run(`UPDATE users SET sign_name=?, sign_title=?, sign_phone=?, sign_photo=?, sign_block=? WHERE id=? AND org_id=?`,
-    [next.sign_name, next.sign_title, next.sign_phone, next.sign_photo, next.sign_block, req.user.userId, req.user.orgId]);
+  if (req.audit) {   // this organization's log never names another's photo
+    const shown = { ...prior, sign_photo: await photoHere(prior.sign_photo, req.user.orgId) };
+    req.audit.before(shown); req.audit.after(photo !== undefined ? next : { ...next, sign_photo: shown.sign_photo });
+  }
+  await run(`UPDATE users SET sign_name=?, sign_title=?, sign_phone=?, sign_photo=?, sign_block=? WHERE id=?`,
+    [next.sign_name, next.sign_title, next.sign_phone, next.sign_photo, next.sign_block, req.user.userId]);
   res.json(await myProfile(req));
 }));
 

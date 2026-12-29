@@ -574,7 +574,13 @@ async function runStepRemindersForOrg(org, { today, nowHHMM, send = true, force 
   const { stepReminderDue } = await threadShapeMod();
   const rows = await composeStepReminders(org.id, today);
   if (!rows.length) return out;
-  const users = await query("SELECT id, name, email FROM users WHERE org_id=? AND email IS NOT NULL", [org.id]);
+  // FIX-172: a step is about a donor, so nobody who may not hear about giving gets one. A step of theirs goes to the first admin.
+  const A = require("../auth/access"), users = [], notTheirs = new Set();
+  for (const u of await query("SELECT id, name, email FROM users WHERE org_id=? AND email IS NOT NULL", [org.id]))
+    if (await A.mayHearGiving(u.id, org.id)) users.push(u); else notTheirs.add(u.id);
+  for (const id of new Set(rows.map(t => t.owner_id || t.created_by)))   // somebody whose home is another organization
+    if (id && !users.some(u => u.id === id) && await A.liveRoleIn(id, org.id) === require("../auth/auth").VOLUNTEER_COORDINATOR) notTheirs.add(id);
+  const admin = notTheirs.size ? await A.firstAdmin(org.id) : null;
   for (const t of rows) {
     if (!force && !stepReminderDue(t, today, nowHHMM)) { out.skipped.push({ threadId: t.id, reason: "not_yet" }); continue; }
     const timeLabel = formatOrgStepTime(t.due_time);
@@ -587,7 +593,8 @@ async function runStepRemindersForOrg(org, { today, nowHHMM, send = true, force 
     const targets = t.owner_id ? users.filter(u => u.id === t.owner_id)
                   : t.created_by ? users.filter(u => u.id === t.created_by)
                   : users;
-    for (const u of (targets.length ? targets : users)) {
+    const instead = notTheirs.has(t.owner_id || t.created_by) ? users.filter(u => admin && u.id === admin.id) : users;
+    for (const u of (targets.length ? targets : instead)) {
       if (!send) { out.sent.push({ threadId: t.id, recipientUserId: u.id, email: u.email, subject }); continue; }
       if (!(await userWantsEmail(u.id, "step_reminder"))) { out.skipped.push({ threadId: t.id, recipientUserId: u.id, reason: "opted_out" }); continue; }
       // ONE email per thread per user per day — the digest_sends idempotency

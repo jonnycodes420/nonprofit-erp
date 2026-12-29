@@ -13,6 +13,8 @@ const { gate, SOURCE_WAIT_MS } = require("../connections/giftGate");   // FIX-13
 const { askAgain } = require("../connections/sameGiftFile");
 const { giftsByKey, deletedKeys } = require("../core/giftsByKey");   // FIX-163
 const STEPS = require("../money/finishGift");
+const OWED = require("./owedCredits");
+const { namesSince } = require("./rowFacts");
 
 function mount(ctx) {
 const {
@@ -110,14 +112,32 @@ const whose = g => ({ rows: `recent gift ${g.date}`, donorId: g.donorId, amount:
 // the same moment would make them twice.
 async function writeFacts(orgId, mine, failed, names) {
   const answers = mine.filter(x => x.g.customFields && Object.keys(x.g.customFields).length);
-  if (answers.length) await run(`UPDATE gifts g SET custom_fields = v.cf::jsonb FROM unnest(?::text[], ?::text[]) AS v(id, cf) WHERE g.id = v.id AND g.org_id = ?`,
-    [answers.map(x => x.giftId), answers.map(x => JSON.stringify(x.g.customFields)), orgId]);
+  await require("../core/importedGift").answers(run, orgId, answers.map(x => ({ giftId: x.giftId, customFields: x.g.customFields })));
   const credits = mine.filter(x => x.g.credit);
   if (!credits.length) return;
   try { await importGiftExtras(orgId, credits, RECENT_WORK_ACTOR, names); }
   catch {   // one of them can't be written: each on its own, so the rest still are
     for (const x of credits) await importGiftExtras(orgId, [x], RECENT_WORK_ACTOR, names).catch(e => { console.error("[import-recent] credit:", e.message); failed(x.g, e.message, { saved: true }); });
   }
+}
+
+async function undone(runId, job) {   // Undo may come from another process: the run's own row says so
+  if (!job.cancelled) { const [st] = await query(`SELECT status FROM import_recent_jobs WHERE import_id=?`, [runId]); job.cancelled = !st || st.status === "cancelled"; }
+  return job.cancelled;
+}
+// The credits of the file's older gifts that a stop left (owedCredits.js). Listed first, then no import may be in flight: what is
+// still there belongs to a request that ended, never to one that is writing it now.
+async function olderCredits(orgId, runId, job) {
+  const ids = await OWED.owed(query, orgId, runId);
+  if (!ids.length) return;
+  await importsIdle(orgId);
+  const names = new Map(), wrong = [];
+  const failed = (g, e, more) => wrong.push({ ...whose(g), rows: `gift ${g.date}`, ...more, error: e });
+  await OWED.writeAll({ query, run, withAdvisoryLock }, { orgId, importId: runId, ids, write: async list => {
+    await namesSince(query, orgId, list.map(x => x.g.credit), list[0].since, names);   // somebody merged while Steward was stopped is the record that was kept
+    await writeFacts(orgId, list, failed, names);
+  }, stopped: () => undone(runId, job) });
+  if (wrong.length) await run("UPDATE import_recent_jobs SET errors = errors || ?::jsonb WHERE import_id=? AND org_id=?", [JSON.stringify(wrong.slice(0, MAX_ERRORS)), runId, orgId]);
 }
 
 async function runRecentWork(orgId, runId, job) {
@@ -190,6 +210,8 @@ async function runRecentWork(orgId, runId, job) {
     await require("../shared/raceHold").at(`import-facts:${runId}`);
     // A gift that was here before by its own ID has no key of ours: nothing is added to it.
     const ours = await written(list);
+    const credits = list.map(g => g.credit).filter(Boolean);
+    if (credits.length) await namesSince(query, orgId, credits, list[0]._since, names);
     await writeFacts(orgId, list.filter(g => ours.has(g._workId)).map(g => ({ giftId: ours.get(g._workId), g })), failed, names);
     await require("../shared/raceHold").at(`import-rows:${runId}`);
     const kept = list.map(g => seen.get(g._workId)).filter(Boolean).slice(0, MAX_ERRORS - errorsKept); errorsKept += kept.length;
@@ -198,9 +220,7 @@ async function runRecentWork(orgId, runId, job) {
   };
   for (;;) {
     if (job.cancelled) break;
-    // Undo may come from another process: the run's own row says so.
-    const [st] = await query(`SELECT status FROM import_recent_jobs WHERE import_id=?`, [runId]);
-    if (!st || st.status === "cancelled") { job.cancelled = true; break; }
+    if (await undone(runId, job)) break;
     await importsIdle(orgId);
     if (!firstBatch && BATCH_PAUSE_MS()) await new Promise(r => setTimeout(r, BATCH_PAUSE_MS()));   // POLISH-6
     const gifts = await batchFrom(after), list = gifts.length ? gifts : await batchFrom(0);
@@ -217,6 +237,8 @@ async function runRecentWork(orgId, runId, job) {
     if (firstBatch) { firstBatch = false; await require("./testHold").atFirstBatch(withAdvisoryLock, runId); }
   }
   await require("../core/importPeople").gaveDonorRole(run, orgId, runId);   // FIX-95
+  if (job.cancelled) return;
+  await olderCredits(orgId, runId, job);
   if (job.cancelled) return;
   // The one after-change step, once for everybody the run touched so far:
   // its gifts' people and the people it created.
