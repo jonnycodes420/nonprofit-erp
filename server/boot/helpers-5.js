@@ -578,6 +578,8 @@ async function runStepRemindersForOrg(org, { today, nowHHMM, send = true, force 
   const A = require("../auth/access"), users = [], notTheirs = new Set();
   for (const u of await query("SELECT id, name, email FROM users WHERE org_id=? AND email IS NOT NULL", [org.id]))
     if (await A.mayHearGiving(u.id, org.id)) users.push(u); else notTheirs.add(u.id);
+  for (const id of new Set(rows.map(t => t.owner_id || t.created_by)))   // somebody whose home is another organization
+    if (id && !users.some(u => u.id === id) && await A.liveRoleIn(id, org.id) === require("../auth/auth").VOLUNTEER_COORDINATOR) notTheirs.add(id);
   const admin = notTheirs.size ? await A.firstAdmin(org.id) : null;
   for (const t of rows) {
     if (!force && !stepReminderDue(t, today, nowHHMM)) { out.skipped.push({ threadId: t.id, reason: "not_yet" }); continue; }

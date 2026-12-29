@@ -3,6 +3,7 @@ const { query } = require("../../db");
 const { sessionCache } = require("./sessionCache");
 const SC = require("./sessionCookie");
 const OWN = require("../../shared/ownAccount.cjs");   // FIX-172
+const { routedPath } = require("./routedPath");   // FIX-172
 
 // SECURE-1 · THE SIGNING SECRET IS CHECKED BEFORE THE SERVER STARTS.
 // It signs every session, unsubscribe, file and pass link. It used to be
@@ -217,7 +218,7 @@ async function requireAuth(req, res, next) {
     // requires two-step sign-in and who has not set it up) opens the setup
     // routes and nothing else.
     if (payload.mfaSetup) {
-      const p = String(req.originalUrl || "").split("?")[0];
+      const p = routedPath(req);
       if (!["/me/mfa", "/me/mfa/setup", "/me/mfa/enable", "/auth/logout"].includes(p)) {
         return res.status(403).json({ error: "mfa_setup_required", message: "Set up two-step sign-in to continue." });
       }
@@ -234,7 +235,7 @@ async function requireAuth(req, res, next) {
     // giving history. This names what a coordinator MAY reach; everything
     // else is refused, including every route added after today.
     if (req.user.role === VOLUNTEER_COORDINATOR) {
-      const path = String(req.originalUrl || "").split("?")[0];
+      const path = routedPath(req);
       if (!coordinatorMayReach(path, req.method)) {
         return res.status(403).json(COORDINATOR_SCOPE);
       }

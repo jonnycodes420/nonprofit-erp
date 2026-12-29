@@ -841,9 +841,15 @@ async function retryFailedNotifications({ force = false } = {}) {
     const orgRows = await query("SELECT id, name FROM orgs WHERE id=?", [f.org_id]);
     if (!orgRows.length) { await run(`DELETE FROM notification_failures WHERE id=?`, [f.id]).catch(() => {}); continue; }
     const org = orgRows[0];
-    // FIX-172: it was written for the role they had then. Asked again, and if it isn't theirs to hear now it goes to nobody.
+    // FIX-172: it was written for the role they had then. Asked again, and if it isn't theirs to hear now it goes to the first
+    // admin, once, unless that admin has it already or turned these off. Another person's task is nobody else's email.
     if (GIVING_CHANNELS.has(f.channel) && !(await require("../auth/access").mayHearGiving(f.recipient_user_id, f.org_id))) {
       await run(`DELETE FROM notification_failures WHERE id=?`, [f.id]);
+      const a = f.channel === "task_assignment" ? null : await require("../auth/access").firstAdmin(f.org_id);
+      const [waits] = a ? await query("SELECT id FROM notification_failures WHERE org_id=? AND event_key=? AND recipient_user_id=?", [f.org_id, f.event_key, a.id]) : [];
+      if (!a || waits) continue;
+      const r = await notifyUserOnce({ org, userId: a.id, email: a.email, eventKey: f.event_key, channel: f.channel, prefKind: "portfolio_gifts", subject: f.subject, bodyHtml: f.body_html });
+      if (r.sent) delivered++; else if (r.reason === "send_failed") stillFailing++;
       continue;
     }
     const ok = await sendGiftAlertEmail(org, f.recipient_email, f.subject, f.body_html);

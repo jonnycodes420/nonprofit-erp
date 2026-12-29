@@ -59,7 +59,7 @@ function isCustomerOrg(org) {
 // requireAuth's question for a viewer: refuse this request, or null.
 async function viewerRefusalFor(req) {
   const V = await viewOnly();
-  const path = String(req.originalUrl || req.url || "");
+  const path = require("./routedPath").routedPath(req);
   let exportsOff = false;
   if (!V.isWriteMethod(req.method) && V.isExportPath(path)) {
     const [o] = await query("SELECT viewer_exports_off FROM orgs WHERE id = ?", [req.user.orgId]);

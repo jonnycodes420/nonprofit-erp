@@ -24,6 +24,7 @@
 //       home who are an admin in B may do what B's admins may. And the role is asked one way: no new read of it from users.
 //   §9  THEIR OWN ACCOUNT in the second organization (FIX-172): profile, photo, two-factor, morning email, and one list of
 //       own-account routes that every role's rule reads.
+//   §11 ONE READING OF AN ADDRESS (FIX-172): the rules and the router read a request's address the same way.
 //   §10 WHOSE NOTICE (FIX-172): each staff notice goes to somebody whose role covers it, by the role they hold now.
 //
 // Planted defects this suite was watched go red on (ACCESS-1 report):
@@ -346,9 +347,49 @@ async function whoseNotice() {
   await ctx.retryFailedNotifications({ force: true });
   const sent = who => to(mails.slice(k), WHO[who][1]).map(m => m.subject).filter(s => /^waiting/.test(s)).sort().join(",");
   const left = await q(`SELECT id FROM notification_failures WHERE org_id=$1`, [A]);
-  ok("§10 a waiting notice follows the role somebody holds now", sent("coordinator") === "waiting import" && left.length === 0, { sent: sent("coordinator"), left });
+  const instead = to(mails.slice(k), U.adminA[2]).map(m => m.subject).filter(s => /^waiting/.test(s)).sort().join(",");
+  ok("§10 a waiting notice follows the role somebody holds now, and none is lost", sent("coordinator") === "waiting import" && instead === "waiting gift,waiting portal_drift" && left.length === 0, { sent: sent("coordinator"), instead, left });
+  // A step owned by somebody whose home is the other organization follows their role here.
+  await q(`INSERT INTO org_memberships (id,user_id,org_id,role,created_by) VALUES ('om_acc1_step',$1,$2,'volunteer_coordinator','system:test')`, [U.adminB[0], A]);
+  await q(`UPDATE threads SET owner_id=$2, created_by=$2 WHERE org_id=$1`, [A, U.adminB[0]]);
+  const away = await api("POST", "/step-reminders/run", boss, { today: day, dryRun: true, force: true });
+  ok("§10 a timed step's reminder, by the role held here, reaches one person", JSON.stringify((away.body.sent || []).map(x => x.recipientUserId)) === JSON.stringify([U.adminA[0]]), away.body);
+  await q(`DELETE FROM org_memberships WHERE id='om_acc1_step'`);
   ok("§10 …and staff get theirs (the control)", sent("staff").split(",").length === 4, sent("staff"));
   await new Promise(done => sink.close(done));
+}
+
+// ── §11 ONE READING OF AN ADDRESS ─────────────────────────────────────────
+// A request written by hand, byte for byte: fetch tidies an address before it sends it.
+function rawStatus(method, target, token) {
+  return new Promise((yes, no) => {
+    const s = require("net").connect(PORT, "127.0.0.1", () => s.write(`${method} ${target} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer ${token}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}`));
+    let b = ""; s.on("data", d => (b += d)); s.on("end", () => yes(/"bad_address"/.test(b) ? "refused at the door" : Number((/^HTTP\/1\.1 (\d+)/.exec(b) || [])[1] || 0))); s.on("error", no); s.setTimeout(20000, () => s.destroy(new Error("no answer: " + target)));
+  });
+}
+async function oneReading(VO) {
+  await q(`UPDATE orgs SET viewer_exports_off=true WHERE id=$1`, [A]);
+  const coord = await login(pmail("volunteer_coordinator", "staff"), PW), view = await login(pmail("viewer", "staff"), PW), staff = await login(pmail("staff", "staff"), PW);
+  const D = "d_acc1_a", FIELD = require("../server/wealth/access").FIELD, abs = `http://localhost:${PORT}`;
+  const cases = [
+    [coord, "GET", "/donors/#/volunteer-hours"], [coord, "GET", "/donors/summaries#/volunteer-hours"], [coord, "GET", `/donors/${D}#/volunteer-hours`], [coord, "POST", "/donors/bulk-tag#/make-volunteer"],
+    [coord, "GET", "/donors\\x/volunteer-hours"], [coord, "GET", abs + "/donors/summaries"],
+    [view, "GET", "/org/team#"], [view, "GET", "/connections#"], [view, "GET", "/ORG/TEAM"], [view, "GET", "/Connections"], [view, "GET", abs + "/connections"], [view, "GET", "/connections/"],
+    [view, "GET", "/going-out/sent.csv#"], [view, "GET", "/volunteer-hub/report/export.csv#"], [view, "GET", "/Going-Out/sent.CSV"],
+    [staff, "GET", `/DONORS?sort=${FIELD}`],
+  ];
+  const through = [];
+  for (const [t, m, p] of cases) { const s = await rawStatus(m, p, t); if (s !== "refused at the door" && s !== 403) through.push([m, p, s]); }
+  ok(`§11 ${cases.length} addresses are read the same way by the rules and by the router`, through.length === 0, through);
+  const plain = [[coord, "/volunteer-hub/list"], [coord, "/me"], [coord, `/donors/${D}/volunteer-hours`], [coord, abs + "/me"], [view, "/donors?search=a%23b"], [view, "/donors?search=a\\b"], [view, "/billing/status"], [staff, "/donors"]], shut = [];
+  for (const [t, p] of plain) { const s = await rawStatus("GET", p, t); if (s !== 200) shut.push([p, s]); }
+  ok("§11 …and a plain address still opens (the control)", shut.length === 0, shut);
+  const m = require("../shared/ownAccount.cjs").matcher(["GET /a/:id/b"]);
+  ok("§11 each rule holds by itself, without the front door", m("GET", "/a/1/b") && !m("GET", "/a/#/b") && !m("GET", "/a/1#/b") && !m("GET", "/a/1\\/b") && VO.viewerHidden("/connections#") && VO.viewerHidden("/ORG/Team") && VO.isExportPath("/x.csv#"), null);
+  const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "../server/auth");
+  const own = fs.readdirSync(dir).filter(f => f !== "routedPath.js" && /req\.(originalUrl|url)\b/.test(fs.readFileSync(path.join(dir, f), "utf8")));
+  ok("§11 no rule in server/auth reads the raw address (ask routedPath)", own.length === 0, own);
+  await q(`UPDATE orgs SET viewer_exports_off=false WHERE id=$1`, [A]);
 }
 
 (async () => {
@@ -526,6 +567,7 @@ async function whoseNotice() {
   await rightsHere();
   await ownAccount(inv);
   await whoseNotice();
+  await oneReading(VO);
 
   await wipe();
   await closeDb().catch(() => {});

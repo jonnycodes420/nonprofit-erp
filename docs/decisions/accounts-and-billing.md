@@ -71,6 +71,8 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   somebody else. A new read of `role` from the `users` row fails `access1-roles` §8 unless it is named there with a reason.
   Two-factor belongs to the person: it stays on while any organization they are in requires it by the role they hold
   there, its key is sealed with the HOME organization's id, and their profile is read by person, not by organization.
+- **A rule that decides by address asks `server/auth/routedPath.js` (FIX-172).** One reading, the router's own, for every
+  gate; nothing in `server/auth` reads `req.originalUrl`. A list that allows is exact; a list that refuses ignores capitals.
 - **A staff notice follows the role held now (FIX-172).** `access.js` `mayHearGiving` is asked in `notifyUserOnce`, before
   anything is reserved, and again before a waiting notice is retried. Work that belongs to somebody whose role doesn't cover
   it goes to `firstAdmin`, so it is never left with nobody.

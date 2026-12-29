@@ -65,7 +65,7 @@ const HIDDEN_ALLOWED = new Set([
 ]);
 
 function cleanPath(path) {
-  return String(path || "").split("?")[0].replace(/\/+$/, "") || "/";
+  return String(path || "").split(/[?#]/)[0].replace(/\/+$/, "") || "/";
 }
 
 export function isWriteMethod(method) {
@@ -79,7 +79,7 @@ export function viewerMayWrite(method, path) {
 }
 
 export function viewerHidden(path) {
-  const p = cleanPath(path);
+  const p = cleanPath(path).toLowerCase();   // FIX-172: a list that refuses reads capitals as the router does; a list that allows stays exact
   if (HIDDEN_ALLOWED.has(p)) return false;
   if (HIDDEN_EXACT.has(p) || /^\/org\/(users|invites)\//.test(p) || /^\/users\//.test(p)) return true;
   const first = p.split("/")[1] || "";
