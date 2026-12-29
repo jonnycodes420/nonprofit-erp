@@ -1,0 +1,80 @@
+// shared/printNames.js · FIX-200. NAMES FOR THE ANNUAL REPORT: WHAT PRINTS, IN WHAT ORDER, AND THE WORDS AROUND IT.
+//
+// The screen, Copy and the CSV all read this, so the list on screen is the list on paper. Nothing here is ever handed an
+// email, and `copyText` and `csvRows` are never handed an amount: they read names and level names only.
+
+// Every reason to ask, in the order a home is filed under.
+export const ASK_GROUPS = [
+  { kind: "changed", title: "Changed since you answered", all: false },
+  { kind: "name", title: "Need a name", all: false },
+  { kind: "died", title: "Somebody has died", all: true },
+  { kind: "case", title: "Capitals and small letters", all: true },
+  { kind: "spouse", title: "A spouse with no record", all: true },
+  { kind: "fund", title: "Sent by a giving fund", all: true },
+  { kind: "client", title: "Marked as a client", all: true },
+  { kind: "many", title: "More than two people at home", all: true },
+  { kind: "anon", title: "Somebody at home gave anonymously", all: true },
+];
+export const ANONYMOUS_LINE = "And our anonymous donors";
+export const LEVELS_MAX = 20;
+
+const n = x => Number(x).toLocaleString("en-US");
+export const count = (x, one, many) => `${n(x)} ${x === 1 ? one : many}`;
+export const usd = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
+
+const highestFirst = levels => [...(levels || [])].sort((a, b) => b.fromCents - a.fromCents);
+
+// The rows that print, each under the highest level it reaches: { sections: [{ name, fromCents, range, rows }], below: [rows] }.
+// A level nobody is in is left out. With no levels, one section with no name.
+export function placed(rows, levels) {
+  const print = rows.filter(r => !r.ask && !r.off), L = highestFirst(levels);
+  if (!L.length) return { sections: print.length ? [{ name: "", range: "", rows: print }] : [], below: [] };
+  const at = L.map(() => []), below = [];
+  for (const r of print) { const i = L.findIndex(l => r.cents >= l.fromCents); (i < 0 ? below : at[i]).push(r); }
+  return { sections: L.map((l, i) => ({ name: l.name, fromCents: l.fromCents, range: rangeWords(l, L[i - 1]), rows: at[i] })).filter(s => s.rows.length), below };
+}
+// "$1,000 to $4,999": a level's whole dollars. One that starts partway through a dollar says its cents.
+function rangeWords(level, above) {
+  if (!above) return `${usd(level.fromCents)} and up`;
+  const whole = level.fromCents % 100 === 0 && above.fromCents % 100 === 0, top = usd(above.fromCents - (whole ? 100 : 1));
+  return level.fromCents > 0 ? (top === usd(level.fromCents) ? top : `${usd(level.fromCents)} to ${top}`) : `Under ${usd(above.fromCents)}`;
+}
+
+// What Copy puts on the clipboard: the level's name, then one name a line. Names only.
+export function copyText(sections, anonymousLine) {
+  const parts = sections.map(s => [s.name, ...s.rows.map(r => r.name)].filter(Boolean).join("\n"));
+  return [...parts, anonymousLine ? ANONYMOUS_LINE : ""].filter(Boolean).join("\n\n");
+}
+// The same, as the CSV's rows: [level, name].
+export function csvRows(sections, anonymousLine) {
+  return [["Level", "Name"], ...sections.flatMap(s => s.rows.map(r => [s.name, r.name])), ...(anonymousLine ? [["", ANONYMOUS_LINE]] : [])];
+}
+
+// Why this can't be printed as a name, or "" when it can.
+export function nameProblem(name) {
+  const s = String(name || "").trim();
+  if (!s) return "Type the name to print.";
+  if (s.length > 200) return "Keep the name under 200 characters.";
+  if (/\S@\S/.test(s)) return "That's an email address. Type the name to print.";
+  if (!/\p{L}/u.test(s)) return "That has no letters in it. Type the name to print.";
+  return "";
+}
+
+// Levels as she typed them ([{ name, from }]) -> { levels: [{ name, fromCents }] } or { problem }. Empty lines are ignored.
+// `centsOf` reads a typed amount (null when it can't).
+export function readLevels(typed, centsOf) {
+  const levels = [];
+  for (const t of Array.isArray(typed) ? typed : []) {
+    const name = String((t && t.name) || "").replace(/\s+/g, " ").trim(), from = String((t && t.from) ?? "").trim();
+    if (!name && !from) continue;
+    if (!name) return { problem: "Give this level a name." };
+    if (name.length > 80) return { problem: "Keep each level's name under 80 characters." };
+    const fromCents = from ? centsOf(from) : null;
+    if (fromCents == null || fromCents < 0) return { problem: `Give ${name} its lowest amount.` };
+    if (levels.some(l => l.fromCents === fromCents)) return { problem: `Two levels start at ${usd(fromCents)}. Change one.` };
+    if (levels.some(l => l.name.toLowerCase() === name.toLowerCase())) return { problem: `Two levels are called ${name}. Change one.` };
+    levels.push({ name, fromCents });
+  }
+  if (levels.length > LEVELS_MAX) return { problem: `Use ${LEVELS_MAX} levels or fewer.` };
+  return { levels: highestFirst(levels) };
+}

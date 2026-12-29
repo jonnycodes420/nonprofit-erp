@@ -1182,6 +1182,7 @@
       "person_changes",
       "person_signals",
       "portal_assets",
+      "print_names",
       "privacy_holds",
       "process_heartbeats",
       "prod_ships",
