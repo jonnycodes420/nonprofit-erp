@@ -13,6 +13,7 @@ const express = require("express");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // FIX-12 Part 7b: the after-meeting chips reach the model only through here.
 const { anthropicFor, AiOffError, AI_OFF_MESSAGE, recordAiFallback } = require("../ai/aiClient");
+const DOORS = require("../core/mailboxDoors");   // FIX-195: an archived organization's calendars sleep
 const SM = require("../tasks/stewardMeetings");   // FLOWS-1: a meeting with no calendar connected
 const meetingsSrc = require("../donors/meetings");   // FIX-14 Part 1 — meetings with a person, defined once
 const { TODAY } = require("./financeToday");   // CLOCK-1: "today" in a window is the org's day
@@ -502,6 +503,7 @@ async function myCalendarConn(req, res, { provider = null } = {}) {
   const ML = await mailboxMod();
   const [org] = await query("SELECT id, org_kind FROM orgs WHERE id=?", [req.user.orgId]);
   if (ML.isDemoMailboxOrg(org)) { res.status(409).json({ error: "demo_org", sentence: ML.DEMO_CONNECT_SENTENCE }); return null; }
+  if (await DOORS.refuseAsleep({ query }, req, res, "calendar")) return null;
   const cals = await bookingCalendars(req.user.userId, req.user.orgId);
   const want = provider || cals.defaultProvider;
   const conn = (cals.list.find(c => c.provider === want) || {}).conn || null;
@@ -509,6 +511,7 @@ async function myCalendarConn(req, res, { provider = null } = {}) {
   if (!conn) { res.status(409).json({ error: "no_calendar", sentence: "Connect your calendar first. Settings, Connections, Email and calendar." }); return null; }
   const token = await mailboxAccessToken(conn, req.user.orgId, conn.provider);
   if (!token) { res.status(409).json({ error: "calendar_broken", sentence: "Your calendar needs connecting again before Steward can add to it." }); return null; }
+  if (await DOORS.refuseAsleep({ query }, req, res, "calendar")) return null;   // archived while the access was being renewed
   return { conn, token };
 }
 const validInstant = v => { const t = Date.parse(String(v || "")); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
@@ -655,19 +658,25 @@ app.get("/calendar/push-dates", requireAuth, wrap(async (req, res) => {
   res.json({ connected: !!conn, provider: conn ? conn.provider : null, enabled: !!(conn && conn.push_dates), demo: await SM.keptInSteward(query, req.user.orgId) });   // FLOWS-10: Add meeting says where it goes
 }));
 app.put("/calendar/push-dates", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  if (await DOORS.refuseAsleep({ query }, req, res, "calendar")) return;
   const [conn] = await query(
-    `SELECT id, provider FROM mailbox_connections WHERE user_id=? AND org_id=? AND status='active' AND calendar_granted=true
+    `SELECT id, provider, push_dates FROM mailbox_connections WHERE user_id=? AND org_id=? AND status='active' AND calendar_granted=true
         AND credentials_sealed IS NOT NULL ORDER BY provider LIMIT 1`, [req.user.userId, req.user.orgId]);
   if (!conn) return res.status(409).json({ error: "no_calendar", sentence: "Connect your calendar first. Settings, Connections, Email and calendar." });
   const enabled = req.body?.enabled === true;
   await run(`UPDATE mailbox_connections SET push_dates=? WHERE id=?`, [enabled, conn.id]);
   const r = await pushStewardDates(req.user.userId, req.user.orgId, conn.provider).catch(() => ({ pushed: 0 }));
+  // FIX-195: archived while they were going on, so it stopped partway. She is told no, so the switch goes back too, and the
+  // first five-minute job after Restore puts right whatever had already changed.
+  if (await DOORS.asleep({ query }, req.user.orgId)) await run(`UPDATE mailbox_connections SET push_dates=? WHERE id=?`, [conn.push_dates === true, conn.id]);
+  if (await DOORS.refuseAsleep({ query }, req, res, "calendar")) return;
   const where = conn.provider === "microsoft" ? "Outlook" : "Google";
   res.json({ ok: true, enabled, pushed: r.pushed, sentence: enabled
     ? `Your grant deadlines, next steps and journey steps for the next 60 days are on your ${where} calendar.`
     : `Steward took its dates off your ${where} calendar.` });
 }));
 app.post("/calendar/push-dates/run", requireAuth, wrap(async (req, res) => {
+  if (await DOORS.asleep({ query }, req.user.orgId)) return res.json({ ok: true, pushed: 0 });   // FIX-195: no person pressed it
   const [conn] = await query(
     `SELECT provider FROM mailbox_connections WHERE user_id=? AND org_id=? AND status='active' AND calendar_granted=true AND push_dates=true
       ORDER BY provider LIMIT 1`, [req.user.userId, req.user.orgId]);

@@ -868,7 +868,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       [/^(stripe\.com|www\.anthropic\.com|developers\.google\.com|www\.openstreetmap\.org|unsplash\.com)$/, "a policy, license or credit a page links to"],
       [/^(afpglobal\.org|bigduck\.com|clairification\.com|momentivesoftware\.com|thenonprofittimes\.com|www\.sage\.com)$/, "a research source the site links to"],
       [/^(schema\.org|schemas\.openxmlformats\.org|www\.w3\.org|www\.sitemaps\.org|scripts\.sil\.org)$/, "a name inside a file format, never opened"],
-      [/^(your-?org\.org|harborlight\.org|www\.harbor\.org|your-steward-host\.example\.org|steward\.example\.org|steward\.local)$/, "an example address in a hint"],
+      [/^(your-?org\.org|harborlight\.org|www\.harbor\.org|your-steward-host\.example\.org|steward\.example\.org|example\.org|steward\.local)$/, "an example address in a hint"],
     ];
     const listed = new Set(SUB.SUBPROCESSORS.map(s => s.name));
     const codeFiles = [];
