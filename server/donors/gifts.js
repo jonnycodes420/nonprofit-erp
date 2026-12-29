@@ -511,7 +511,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
 }));
 
 app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
-  const existing = await query("SELECT * FROM gifts WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+  const existing = await query(`SELECT g.*, ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked FROM gifts g WHERE g.id=? AND g.org_id=?`, [req.params.id, req.user.orgId]);   // FIX-156: a receipt or a tax letter is not a thank-you
   if (!existing.length) return res.status(404).json({ error: "Gift not found" });
   const g = existing[0];
   // SECURE-1: a gift is money. The person who entered it may take it back, and

@@ -125,7 +125,9 @@ async function afterDone(db, { orgId, task = null, threadId = null, answer, who,
 // The Done's Undo: what afterDone wrote under that header goes back (a draft only while unsent).
 async function afterUndone(db, orgId, parent, who) {
   const back = await WE.reverse(db, orgId, { parentKind: parent.kind, parentId: parent.id }, who, { kinds: ["gift_thanked", "draft_retired"], reason: "Undo" });
-  await GSIG.unthanked(orgId, back.filter(r => r.table === "gifts" && r.ok).map(r => r.rowId), who);   // FIX-70: another task the same thanks closed
+  const gifts = back.filter(r => r.table === "gifts" && r.ok).map(r => r.rowId);
+  if (gifts.length) await require("../../shared/numbers/thanks").keepWritten(db.run, orgId, gifts);   // FIX-156: a receipt or a tax letter made since keeps its mark
+  await GSIG.unthanked(orgId, gifts, who);   // FIX-70: another task the same thanks closed
   return back;
 }
 
