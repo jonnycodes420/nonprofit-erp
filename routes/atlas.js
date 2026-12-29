@@ -801,7 +801,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         if (!st.otherId) { await log({ kind: "not_found", state: "refused", line: st.target ? AT_.REFUSE.not_found(st.target) : "Who should I link them to? Say both names." }); break; }
         const r = await asHer(req, "POST", `/donors/${id}/relationships`, { relatedDonorId: st.otherId, relationshipType: st.relation });
         const ok2 = r.status === 201 || r.status === 409;
-        await log({ kind: "linked", state: ok2 ? "done" : "failed", donorId: id, place: "person", placeId: id, link: { tab: "donor", donorId: id },
+        await log({ kind: "linked", state: ok2 ? "done" : "failed", donorId: id, place: "person", placeId: id, link: { tab: "donor", donorId: id, ...(r.status === 201 ? { relationshipId: r.body.id } : {}) },
           line: r.status === 201 ? `Linked ${nm(id)} and ${nm(st.otherId)} (${AN.LINK_WORD[st.relation]}).` : r.status === 409 ? `${nm(id)} and ${nm(st.otherId)} are already linked.`
             : `I couldn't link ${first(nm(id))} and ${first(nm(st.otherId))}: ${(r.body && r.body.error) || "it did not go through"}.` });
         break;
@@ -872,11 +872,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         break;
       }
       case "undo": {
-        const [prev] = await query(`SELECT id FROM voice_memos WHERE org_id=? AND created_by=? AND id<>? AND source LIKE 'atlas%' AND undone_at IS NULL AND status='done' ORDER BY created_at DESC LIMIT 1`,
-          [orgId, actor(req).id, m.id]);
-        if (!prev) { await log({ kind: "undo", state: "refused", line: "There's nothing of mine to undo." }); break; }
-        const u = await undoRequest(req, prev.id);
-        await log({ kind: "undo", state: "done", line: `Undid ${u.undone} ${u.undone === 1 ? "change" : "changes"} from "${String(u.text).slice(0, 60)}".` });
+        await log({ kind: "undo", ...await UNDO.undoLast(req, m.id) });   // FIX-198: the button's own door, and its sentence
         break;
       }
       default:
@@ -1417,7 +1413,7 @@ app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res)
   const request = await requestOut(orgId, m.id);
   if (u.busy) return res.status(409).json({ ...UN.BUSY, request });
   if (!u.value) return res.status(409).json({ error: "already_undone", sentence: "This was already undone.", request });
-  res.json({ ok: true, undone: u.value.undone, stayed: u.value.stays.length, ...(u.value.sentence ? { sentence: u.value.sentence } : {}), request });
+  res.json({ ok: true, undone: u.value.undone, stayed: u.value.stayed, ...(u.value.sentence ? { sentence: u.value.sentence } : {}), request });
 }));
 
 // ── THE BELL AND THE NOTES ──────────────────────────────────────────────────

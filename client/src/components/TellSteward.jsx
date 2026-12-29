@@ -248,12 +248,13 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
     setAnswers(next);
     if ((request.questions || []).every(x => next[x.id])) answer(next);
   }
+  const [again, setAgain] = useState(false);   // the last Undo left something, so its button stays
   async function act(path, body) {
     setBusy(true); setErr("");
     try {
       const r = await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
       if (r.request) setRequest(r.request);
-      if (r.stayed) setErr(r.sentence);   // FIX-198: what Undo could not take back, and why
+      setAgain(!!r.stayed); if (r.stayed) setErr(r.sentence);   // FIX-198: what Undo could not take back, and why
       told({ memoId: r.request && r.request.id });
     } catch (e) { setErr(said(e)); if (e && e.request) setRequest(e.request); }
     setBusy(false);
@@ -425,7 +426,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
             <button type="submit" data-testid="atlas-follow-up-send" disabled={busy || followText.trim().length < 3} style={{ ...btn(true), minHeight: 40, padding: "8px 14px" }}>Ask</button>
           </form>
           <div style={{ display: "flex", gap: 10, justifyContent: "space-between", flexWrap: "wrap", borderTop: "1px solid " + T.bg3, paddingTop: 12 }}>
-            {!request.undoneAt && lines.some(l => l.undoable) ? <button data-testid="tell-undo" disabled={busy} onClick={() => act(`/atlas/${request.id}/undo`)} style={btn(false)}>Undo all of it</button> : <span />}
+            {!request.undoneAt && (lines.some(l => l.undoable) || (err && again)) ? <button data-testid="tell-undo" disabled={busy} onClick={() => act(`/atlas/${request.id}/undo`)} style={btn(false)}>Undo all of it</button> : <span />}
             <div style={{ display: "flex", gap: 10 }}>
               <button data-testid="atlas-tell-more" disabled={busy} onClick={tellMore} style={btn(false)}>Tell me more</button>
               <button data-testid="tell-done" onClick={onClose} style={btn(true)}>Done</button>

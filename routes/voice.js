@@ -589,8 +589,9 @@ async function applyDirect(req, card) {
 
 // ── YES OR NO ON A CARD ─────────────────────────────────────────────────────
 async function setCard(orgId, m, cardId, patch) {
-  const cards = (j(m.cards) || []).map(c => (c.id === cardId ? { ...c, ...patch } : c));
-  await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify(cards), m.id, orgId]);
+  // FIX-198: only this card, in one statement. Written back whole, a No on one card could lose the gift another tab had just saved on the next.
+  await run(`UPDATE voice_memos SET cards = (SELECT jsonb_agg(CASE WHEN c.v->>'id' = ? THEN c.v || ?::jsonb ELSE c.v END ORDER BY c.n) FROM jsonb_array_elements(cards) WITH ORDINALITY AS c(v, n))
+              WHERE id=? AND org_id=? AND jsonb_typeof(cards)='array' AND jsonb_array_length(cards) > 0`, [cardId, JSON.stringify(patch), m.id, orgId]);
 }
 
 // ATLAS-21 item 1: an Atlas card writes only on a yes that carries its own token, and only if no answer came first
@@ -798,10 +799,10 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
     if (c.kind === "money" && c.giftId) {
       const d = await asHer(req, "DELETE", `/gifts/${c.giftId}`);
       ok = d.status < 300;
-      if (!ok && d.status !== 404) onFile.push({ c, reason: UN.reasonOf(d) });
+      if (!ok && d.status !== 404) onFile.push({ c, reason: UN.reasonOf(d), cents: await UN.centsOnFile(query, "gifts", c.giftId, orgId) });
       if (!ok) console.error("[voice] undo: the gift was not removed:", d.status, JSON.stringify(d.body).slice(0, 200));
     }
-    else if (c.kind === "money" && c.pledgeId) { const d = await asHer(req, "DELETE", `/pledges/${c.pledgeId}`); ok = d.status < 300; if (!ok && d.status !== 404) onFile.push({ c, reason: UN.reasonOf(d) }); }
+    else if (c.kind === "money" && c.pledgeId) { const d = await asHer(req, "DELETE", `/pledges/${c.pledgeId}`); ok = d.status < 300; if (!ok && d.status !== 404) onFile.push({ c, reason: UN.reasonOf(d), cents: await UN.centsOnFile(query, "pledges", c.pledgeId, orgId) }); }
     else if (c.kind === "flag" && c.before) { if (!await require("../server/core/unsubscribed").giveBack(orgId, c.donorId, c.before.do_not_email === true, m.created_at)) { stays.add(c.id); continue; } }   // FIX-146: they have unsubscribed since, so it stays on
     else if (c.kind === "ask" && c.before && c.entityId) ok = (await asHer(req, "PUT", `/opportunities/${c.entityId}`, { targetAmount: c.before.target_amount })).status < 300;
     else if (c.kind === "thanks") sentStays = true;
@@ -813,7 +814,7 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   if (onFile.length) await run("UPDATE voice_memos SET undone_at=NULL, undone_by=NULL, undone_by_name=NULL, status=? WHERE id=? AND org_id=?", [m.status, m.id, orgId]);
   const V$ = onFile.length ? (await VM()).cents$ : null;
   const names = await require("../server/core/orgRow").namesOf(query, orgId, onFile.map(s => s.c.donorId));
-  const stayed = UN.stayedSentence(onFile.map(({ c, reason }) => ({ reason, a: { kind: c.moneyKind === "pledge" ? "pledge" : "gift", donor_id: c.donorId, line: `Recorded the ${V$(c.cents)} ${c.moneyKind === "pledge" ? "pledge" : "gift"}` } })), names);
+  const stayed = UN.stayedSentence(onFile.map(({ c, reason, cents }) => ({ reason, cents, a: { kind: c.moneyKind === "pledge" ? "pledge" : "gift", donor_id: c.donorId, line: `Recorded the ${V$(c.cents)} ${c.moneyKind === "pledge" ? "pledge" : "gift"}` } })), names);
   const read = j(m.read) || {};
   if (read.meeting) { await reopenMeeting(orgId, read.meeting); undone++; }
   const cards = (j(m.cards) || []).map(c => (c.state === "waiting" ? { ...c, state: "discarded", quote: c.kind === "sensitive" ? null : c.quote }

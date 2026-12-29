@@ -51,7 +51,8 @@ process.env.ANTHROPIC_BASE_URL = `http://localhost:${MOCK}`;
 // Every request this process makes to the outside, so §1 can prove nothing went out.
 const OUTBOUND = [];
 const realFetch = globalThis.fetch;
-globalThis.fetch = (url, opts) => { OUTBOUND.push(String(url && url.url || url)); return realFetch(url, opts); };
+let hold = null;   // §7: { path, reached(), go }, one POST kept waiting, so a Record is still under way
+globalThis.fetch = async (url, opts) => { const u = String(url && url.url || url); OUTBOUND.push(u); if (hold && opts && opts.method === "POST" && u.endsWith(hold.path)) { const h = hold; hold = null; h.reached(); await h.go; } return realFetch(url, opts); };
 
 const { ok, summary, login, api, q, closeDb, civilToday } = require("./helpers");
 
@@ -313,6 +314,64 @@ const count = async (sql, args = [ORG]) => (await q(sql, args))[0].n;
   await q(`DELETE FROM interactions WHERE org_id=$1 AND note=$2`, [ORG, flag.neutral]);
   const k2 = await undoAll(memo3.id);
   ok("§7 the note removed on the profile, pressing again says Undone", k2.status === 200 && !k2.body.sentence && !!k2.body.request.undoneAt, k2.body.sentence);
+
+  // A Record already under way in another tab when she presses Undo all (the money review of PR 1037).
+  await q(`INSERT INTO donors (id,org_id,name,stage,person_types,created_by,created_by_name) VALUES ('d_v1_wren',$1,'Wren Yates','active','["donor"]'::jsonb,${sys}),('d_v1_zane',$1,'Zane Abbot','active','["donor"]'::jsonb,${sys})`, [ORG]);
+  const RC = await tell("Wren Yates gave $250. Zane Abbot gave $400.", [
+    step({ kind: "gift", who: "Wren Yates", amount_words: "$250", words: "Wren Yates gave $250" }),
+    step({ kind: "gift", who: "Zane Abbot", amount_words: "$400", words: "Zane Abbot gave $400" })]);
+  const rcOf = who => RC.lines.find(l => l.kind === "gift" && l.donorId === who);
+  await record(rcOf("d_v1_wren"), "$250");
+  let release, reached; const got = new Promise(r => { reached = r; });
+  hold = { path: "/donors/d_v1_zane/gifts", reached, go: new Promise(r => { release = r; }) };
+  const late = record(rcOf("d_v1_zane"), "$400");
+  await got;
+  const r1 = await undoAll(RC.id);
+  release(); const lateR = await late;
+  ok("§7 a gift being recorded while she presses: it says so, never Undone", r1.status === 200 && !r1.body.request.undoneAt && r1.body.undone === 1 && r1.body.stayed === 1
+    && r1.body.sentence === "A gift from Zane Abbot is being recorded right now, so it isn't undone. Give it a moment, then undo this again.", r1.body.sentence);
+  const r2 = ((await api("GET", `/atlas/${RC.id}`, tok)).body || {}).request || {};
+  ok("§7 once it lands, it is on file with its tick and its Undo", lateR.status === 200 && (await onFile("d_v1_zane")).length === 1 && r2.lines.some(l => l.donorId === "d_v1_zane" && l.state === "done" && l.undoable), { s: lateR.status, lines: r2.lines });
+  const r3 = await undoAll(RC.id);
+  ok("§7 and pressing again takes it off", r3.status === 200 && !r3.body.sentence && !!r3.body.request.undoneAt && (await onFile("d_v1_zane")).length === 0 && await total("d_v1_zane") === 0, r3.body.sentence);
+
+  // Two gifts recorded at the same moment keep both their Undos (each card is written on its own, never the whole list back).
+  const PR = await tell("Wren Yates gave $60. Zane Abbot gave $70.", [
+    step({ kind: "gift", who: "Wren Yates", amount_words: "$60", words: "Wren Yates gave $60" }),
+    step({ kind: "gift", who: "Zane Abbot", amount_words: "$70", words: "Zane Abbot gave $70" })]);
+  let let2, at2; const got2 = new Promise(r => { at2 = r; });
+  hold = { path: "/donors/d_v1_zane/gifts", reached: at2, go: new Promise(r => { let2 = r; }) };
+  const z2 = record(PR.lines.find(l => l.donorId === "d_v1_zane"), "$70");
+  await got2; await record(PR.lines.find(l => l.donorId === "d_v1_wren"), "$60"); let2(); await z2;
+  const both60 = (await onFile("d_v1_wren")).length + (await onFile("d_v1_zane")).length, r4 = await undoAll(PR.id);
+  ok("§7 two gifts recorded at the same moment both come off", both60 === 2 && r4.status === 200 && !r4.body.sentence && r4.body.undone === 2 && (await onFile("d_v1_wren")).length === 0 && (await onFile("d_v1_zane")).length === 0, { both60, s: r4.body.sentence });
+
+  // A link between two people stays, so it is named; one that was there before isn't this request's.
+  const wed = async () => tell("Wren Yates is married to Zane Abbot.", [step({ kind: "link", who: "Wren Yates", target: "Zane Abbot", relation: "spouse", words: "Wren Yates is married to Zane Abbot" })]);
+  const LK = await wed(), LK2 = await wed();
+  const k3 = await undoAll(LK.id), k4 = await undoAll(LK2.id);
+  ok("§7 a link this request made is named, and one already there is not", /^One thing couldn't be undone and is still on file: Linked Wren Yates and Zane Abbot \(.+\)\. Remove it from the person's profile\.$/.test(k3.body.sentence || "") && !k3.body.request.undoneAt
+    && LK2.lines.some(l => /already linked/.test(l.line)) && k4.status === 200 && !k4.body.sentence, { a: k3.body.sentence, b: k4.body.sentence, l: LK2.lines });
+  await q(`UPDATE atlas_actions SET link = link - 'relationshipId' WHERE request_id=$1`, [LK.id]);   // a line from before the id was kept
+  const k5 = await undoAll(LK.id);
+  await q(`DELETE FROM donor_relationships WHERE org_id=$1`, [ORG]);
+  const k6 = await undoAll(LK.id);
+  ok("§7 an older line finds its link too, and once the link is off it is Undone", /Linked Wren Yates/.test(k5.body.sentence || "") && !k6.body.sentence && !!k6.body.request.undoneAt, { a: k5.body.sentence, b: k6.body.sentence });
+
+  // "Undo that", typed: the same door and the same sentence.
+  const one = async (who, amt) => { const r = await tell(`${who} gave ${amt}.`, [step({ kind: "gift", who, amount_words: amt, words: `${who} gave ${amt}` })]); await record(r.lines.find(l => l.kind === "gift"), amt); return r; };
+  const undoThat = async () => { const r = await tell("undo that", [step({ kind: "undo", words: "undo that" })]); return (r.lines || []).find(l => l.kind === "undo") || { line: JSON.stringify(r) }; };
+  const T1 = await one("Wren Yates", "$75"), t1 = await undoThat();
+  ok("§7 typing undo that takes an ordinary gift off", t1.state === "done" && t1.line === 'Undid 1 change from "Wren Yates gave $75.".' && (await onFile("d_v1_wren")).length === 0 && !!(await undoneAt(T1.id)), t1);
+  const T2 = await one("Wren Yates", "$80"), [g80] = await onFile("d_v1_wren");
+  await api("PUT", `/gifts/${g80.id}`, tok, { amount: 90 });
+  await q(`INSERT INTO receipts (id,org_id,donor_id,gift_id,type,tax_year,receipt_number,amount,deductible_amount,snapshot,created_by,created_by_name) VALUES ('rc_v1_b',$1,'d_v1_wren',$2,'gift',2026,'rc_v1_b',90,90,'{}',${sys})`, [ORG, g80.id]);
+  const t2 = await undoThat(), t2at = await undoneAt(T2.id);
+  ok("§7 typed over a gift with a receipt, it gives the reason and the amount now on file, and marks nothing undone", t2.state === "refused" && !t2at
+    && t2.line === `One thing couldn't be undone and is still on file: Recorded the $90 gift from Wren Yates. ${RECEIPT}`, { t2, t2at });
+  await api("POST", "/receipts/rc_v1_b/void", tok, { reason: "test" });
+  const t3 = await undoThat();
+  ok("§7 the receipt voided, typing it again takes the gift off", t3.state === "done" && /^Undid 1 change from "Wren Yates gave \$80/.test(t3.line) && (await onFile("d_v1_wren")).length === 0 && !!(await undoneAt(T2.id)), t3);
 
   // The older memo's Undo (POST /voice/memos/:id/undo) tells the same truth.
   queued.push(read({ how: "call", summary: "Called James.", people: ["James Whitford"], money: [{ kind: "pledge", fund_words: "", quote: "he pledged $700" }] }));
