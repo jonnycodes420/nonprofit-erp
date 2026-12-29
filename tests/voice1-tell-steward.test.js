@@ -54,6 +54,10 @@ const realFetch = globalThis.fetch;
 let hold = null;   // §7: { path, reached(), go }, one POST kept waiting, so a Record is still under way
 globalThis.fetch = async (url, opts) => { const u = String(url && url.url || url); OUTBOUND.push(u); if (hold && opts && opts.method === "POST" && u.endsWith(hold.path)) { const h = hold; hold = null; h.reached(); await h.go; } return realFetch(url, opts); };
 
+let holdQ = null;   // §7: { when(sql, args), reached(), go }, one read whose answer is kept waiting, so its writer works from an old list
+const DB = require("../db"), realQuery = DB.query;
+DB.query = async (sql, args) => { const r = await realQuery(sql, args); if (holdQ && holdQ.when(sql, args || [])) { const h = holdQ; holdQ = null; h.reached(); await h.go; } return r; };
+
 const { ok, summary, login, api, q, closeDb, civilToday } = require("./helpers");
 
 const ORG = "org_voice1", SLUG = "voice1-test", ADMIN = "voice1-admin@example.org", USER = "u_voice1";
@@ -346,6 +350,22 @@ const count = async (sql, args = [ORG]) => (await q(sql, args))[0].n;
   const both60 = (await onFile("d_v1_wren")).length + (await onFile("d_v1_zane")).length, r4 = await undoAll(PR.id);
   ok("§7 two gifts recorded at the same moment both come off", both60 === 2 && r4.status === 200 && !r4.body.sentence && r4.body.undone === 2 && (await onFile("d_v1_wren")).length === 0 && (await onFile("d_v1_zane")).length === 0, { both60, s: r4.body.sentence });
 
+  // The same, with the first one's thank-you step slow, then with the first typed on the Add Gift form instead.
+  for (const [how, first, when] of [
+    ["one's thank-you card is being written", l => record(l, "$71"), (s, a) => /^SELECT id, title, source_gift_id/.test(s) && a[1] === "d_v1_zane"],
+    ["the other is settled by a gift typed on the form", () => api("POST", "/donors/d_v1_zane/gifts", tok, { amount: 71, date: today, type: "cash", idempotencyKey: "v1-form-71", confirmFarOutside: true, confirmOnFile: true }), s => s.startsWith("SELECT cards FROM voice_memos")]]) {
+    const SL = await tell("Zane Abbot gave $71. Wren Yates gave $61.", [
+      step({ kind: "gift", who: "Zane Abbot", amount_words: "$71", words: "Zane Abbot gave $71" }), step({ kind: "gift", who: "Wren Yates", amount_words: "$61", words: "Wren Yates gave $61" })]);
+    let let3, at3; const got3 = new Promise(r => { at3 = r; });
+    holdQ = { when, reached: at3, go: new Promise(r => { let3 = r; }) };
+    const z3 = first(SL.lines.find(l => l.donorId === "d_v1_zane"));
+    await Promise.race([got3, z3]); holdQ = null;
+    const w3 = await record(SL.lines.find(l => l.donorId === "d_v1_wren"), "$61"); let3(); await z3;
+    const onW = (await onFile("d_v1_wren")).length, r5 = await undoAll(SL.id);
+    ok(`§7 a gift recorded while ${how} keeps its Undo`, w3.status === 200 && onW === 1 && r5.status === 200 && !r5.body.sentence && (await onFile("d_v1_wren")).length === 0, { w: w3.status, onW, s: r5.body.sentence, l: r5.body.request.lines });
+    for (const g of [...await onFile("d_v1_zane"), ...await onFile("d_v1_wren")]) await api("DELETE", `/gifts/${g.id}`, tok);
+  }
+
   // A link between two people stays, so it is named; one that was there before isn't this request's.
   const wed = async () => tell("Wren Yates is married to Zane Abbot.", [step({ kind: "link", who: "Wren Yates", target: "Zane Abbot", relation: "spouse", words: "Wren Yates is married to Zane Abbot" })]);
   const LK = await wed(), LK2 = await wed();
@@ -372,6 +392,16 @@ const count = async (sql, args = [ORG]) => (await q(sql, args))[0].n;
   await api("POST", "/receipts/rc_v1_b/void", tok, { reason: "test" });
   const t3 = await undoThat();
   ok("§7 the receipt voided, typing it again takes the gift off", t3.state === "done" && /^Undid 1 change from "Wren Yates gave \$80/.test(t3.line) && (await onFile("d_v1_wren")).length === 0 && !!(await undoneAt(T2.id)), t3);
+
+  // A refused "undo that" that also recorded something is her last request, so it goes first and the older gift stays.
+  await one("Wren Yates", "$85"); const [g85] = await onFile("d_v1_wren");
+  await q(`INSERT INTO receipts (id,org_id,donor_id,gift_id,type,tax_year,receipt_number,amount,deductible_amount,snapshot,created_by,created_by_name) VALUES ('rc_v1_c',$1,'d_v1_wren',$2,'gift',2026,'rc_v1_c',85,85,'{}',${sys})`, [ORG, g85.id]);
+  const MX = await tell("Undo that. Zane Abbot gave $50.", [step({ kind: "undo", words: "Undo that" }), step({ kind: "gift", who: "Zane Abbot", amount_words: "$50", words: "Zane Abbot gave $50" })]);
+  await record(MX.lines.find(l => l.kind === "gift"), "$50");
+  await api("POST", "/receipts/rc_v1_c/void", tok, { reason: "test" });
+  const mixed = (await onFile("d_v1_zane")).length, t4 = await undoThat(), left4 = [(await onFile("d_v1_wren")).length, (await onFile("d_v1_zane")).length];
+  ok("§7 typing undo that takes back the newest gift, never an older one behind a refused try", MX.lines.some(l => l.kind === "undo" && l.state === "refused") && mixed === 1
+    && t4.state === "done" && left4[0] === 1 && left4[1] === 0, { t4, left4, l: MX.lines });
 
   // The older memo's Undo (POST /voice/memos/:id/undo) tells the same truth.
   queued.push(read({ how: "call", summary: "Called James.", people: ["James Whitford"], money: [{ kind: "pledge", fund_words: "", quote: "he pledged $700" }] }));

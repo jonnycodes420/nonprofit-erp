@@ -493,9 +493,9 @@ async function runStep(req, m, insId, step) {
   return { runId: out.runId, outcome: o.outcome, reason: o.reason, entityId: o.entityId || null, ok: o.outcome === A.OUTCOME_DONE || o.outcome === A.OUTCOME_WAITING };
 }
 
+const CARDS = require("../server/atlas/cards");   // FIX-198: one card a write
 async function addCard(orgId, memoId, card) {
-  const [m] = await query("SELECT cards FROM voice_memos WHERE id=? AND org_id=?", [memoId, orgId]);
-  await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify([...(j(m.cards) || []), card]), memoId, orgId]);
+  await CARDS.appendCards(run, orgId, memoId, [card]);
   return card;
 }
 
@@ -947,7 +947,7 @@ async function saveProposal(req, m, items) {
 // ── THE DOOR ────────────────────────────────────────────────────────────────
 require("../server/atlas/conversation").mount({ query, run, wrap, requireAuth, checkWriteAccess, requestOut, parse: j });   // ATLAS-11 item 4
 GC.mount(app, { query, run, wrap, requireAuth, checkWriteAccess, parse: j, actionRow: (o, id) => actionRow(o, id), today: o => atlasToday(o), settle: (o, a) => settleWaiting(o, [a]),   // ATLAS-15 item 2
-  setSeparate: (o, a) => run(`UPDATE voice_memos SET cards = (SELECT jsonb_agg(CASE WHEN c->>'id' = ? THEN c || '{"separate":true}'::jsonb ELSE c END) FROM jsonb_array_elements(cards) c) WHERE id=? AND org_id=?`, [a.card_id, a.request_id, o]) });
+  setSeparate: (o, a) => CARDS.patchCard(run, o, a.request_id, a.card_id, { separate: true }) });
 app.get("/atlas/status", requireAuth, wrap(async (req, res) => {
   const AT_ = await AT();
   const gate = await agentGate(req.user.orgId);
@@ -1297,9 +1297,7 @@ async function settleWaiting(orgId, rows) {
     const a = rows.find(r => r.id === id);
     memos.add(a.request_id);
     if (s.cardDecided) continue;
-    const [m] = await query("SELECT cards FROM voice_memos WHERE id=? AND org_id=?", [a.request_id, orgId]);
-    const cards = (j(m && m.cards) || []).map(c => (c.id === a.card_id && c.state === "waiting" ? { ...c, ...s.patch } : c));
-    await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify(cards), a.request_id, orgId]);
+    await CARDS.patchCard(run, orgId, a.request_id, a.card_id, s.patch || {}, "waiting");
     await run(`UPDATE atlas_actions SET state=?, waits=false, undoable=?, line=COALESCE(?, line), updated_at=NOW() WHERE id=? AND org_id=? AND state='waiting'`,
       [s.state || "done", s.undoable === true, s.line || null, id, orgId]);
   }

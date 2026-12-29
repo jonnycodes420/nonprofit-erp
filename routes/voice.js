@@ -527,9 +527,8 @@ async function giftFollowOn(req, m, card, gift, today) {
   const cents = Math.round(Number(gift.amount) * 100);
   const ready = { giftId: gift.id, donorId: card.donorId, cents, title: `Send ${first} the receipt and thank-you`,
     detail: `${V.cents$(cents)} gift, ${dayWords(gift.date || today)}`, closedTaskIds: chores, taskIds: receiptTasks };
-  if (waitingFor) Object.assign(waitingFor, ready);
-  else cards.push({ id: newId("vc"), kind: "thanks", state: "waiting", ...ready });
-  await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify(cards), m.id, orgId]);
+  if (waitingFor) await patchCard(run, orgId, m.id, waitingFor.id, ready);
+  else await appendCards(run, orgId, m.id, [{ id: newId("vc"), kind: "thanks", state: "waiting", ...ready }]);
 }
 
 // ONE CONFIRM, TWO SENDS, BOTH HERS: the receipt through the receipt route
@@ -588,11 +587,8 @@ async function applyDirect(req, card) {
 }
 
 // ── YES OR NO ON A CARD ─────────────────────────────────────────────────────
-async function setCard(orgId, m, cardId, patch) {
-  // FIX-198: only this card, in one statement. Written back whole, a No on one card could lose the gift another tab had just saved on the next.
-  await run(`UPDATE voice_memos SET cards = (SELECT jsonb_agg(CASE WHEN c.v->>'id' = ? THEN c.v || ?::jsonb ELSE c.v END ORDER BY c.n) FROM jsonb_array_elements(cards) WITH ORDINALITY AS c(v, n))
-              WHERE id=? AND org_id=? AND jsonb_typeof(cards)='array' AND jsonb_array_length(cards) > 0`, [cardId, JSON.stringify(patch), m.id, orgId]);
-}
+const { patchCard, appendCards } = require("../server/atlas/cards");   // FIX-198: one card a write
+const setCard = (orgId, m, cardId, patch) => patchCard(run, orgId, m.id, cardId, patch);
 
 // ATLAS-21 item 1: an Atlas card writes only on a yes that carries its own token, and only if no answer came first
 // (server/atlas/cardToken.js). A yes that wrote nothing gives the card back; Not now is never given back.
@@ -817,9 +813,10 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   const stayed = UN.stayedSentence(onFile.map(({ c, reason, cents }) => ({ reason, cents, a: { kind: c.moneyKind === "pledge" ? "pledge" : "gift", donor_id: c.donorId, line: `Recorded the ${V$(c.cents)} ${c.moneyKind === "pledge" ? "pledge" : "gift"}` } })), names);
   const read = j(m.read) || {};
   if (read.meeting) { await reopenMeeting(orgId, read.meeting); undone++; }
-  const cards = (j(m.cards) || []).map(c => (c.state === "waiting" ? { ...c, state: "discarded", quote: c.kind === "sensitive" ? null : c.quote }
-    : c.state === "saved" && c.kind !== "thanks" && !stays.has(c.id) ? { ...c, state: "undone" } : c));
-  await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify(cards), m.id, orgId]);
+  for (const c of j(m.cards) || []) {
+    if (c.state === "waiting") await patchCard(run, orgId, m.id, c.id, { state: "discarded", ...(c.kind === "sensitive" ? { quote: null } : {}) }, "waiting");
+    else if (c.state === "saved" && c.kind !== "thanks" && !stays.has(c.id)) await patchCard(run, orgId, m.id, c.id, { state: "undone" });
+  }
   res.json({ ok: true, undone, failed, memo: await memoOut(orgId, await memoRow(orgId, m.id)),
     sentence: `Undone: ${undone} ${undone === 1 ? "change" : "changes"} taken back.`
       + (sentStays ? " The receipt and thank-you already sent are not taken back." : "") + (stayed ? ` ${stayed}` : "") });
@@ -871,10 +868,7 @@ async function memoFor(req, memo, text, source, person, instructionId = null) {
     [id, req.user.orgId, text, source, JSON.stringify(person ? [person.id] : []), JSON.stringify({ kind: "do" }), instructionId, actor(req).id, actor(req).name]);
   return id;
 }
-async function addCards(orgId, memoId, more) {
-  const m = await memoRow(orgId, memoId);
-  await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify([...(j(m.cards) || []), ...more]), memoId, orgId]);
-}
+const addCards = (orgId, memoId, more) => appendCards(run, orgId, memoId, more);
 function directCard(d, person) {
   const first = String(person.name || "").split(/\s+/)[0];
   const usd = c => "$" + (c / 100).toLocaleString("en-US");

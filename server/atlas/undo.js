@@ -165,11 +165,13 @@ function make({ query, run, parse, actor, asHer, engine, syncFromCards }) {
     return { undone, stayed, sentence: [stayedSentence(stays, names), openSentence(open, names)].filter(Boolean).join(" ") || null };
   }
   // "Undo that", typed or said: her last request, through the same door. A try that left something is `refused`, so the next
-  // "undo that" looks past it to the request itself.
+  // "undo that" looks past it to the request itself, unless that try also did something of its own ("Undo that. Hugo gave $50.").
   async function undoLast(req, notId) {
     const orgId = req.user.orgId;
     const [prev] = await query(`SELECT m.id, m.text FROM voice_memos m WHERE m.org_id=? AND m.created_by=? AND m.id<>? AND m.source LIKE 'atlas%' AND m.undone_at IS NULL AND m.status='done'
-                                   AND NOT EXISTS (SELECT 1 FROM atlas_actions u WHERE u.org_id=m.org_id AND u.request_id=m.id AND u.kind='undo' AND u.state='refused') ORDER BY m.created_at DESC LIMIT 1`, [orgId, actor(req).id, notId]);
+                                   AND NOT EXISTS (SELECT 1 FROM atlas_actions u WHERE u.org_id=m.org_id AND u.request_id=m.id AND u.kind='undo' AND u.state='refused'
+                                     AND NOT EXISTS (SELECT 1 FROM atlas_actions o WHERE o.org_id=m.org_id AND o.request_id=m.id AND o.kind <> 'undo'
+                                       AND (o.state='waiting' OR (o.state='done' AND (o.undoable OR o.kind='held_back' OR (o.kind='linked' AND o.line LIKE 'Linked %')))))) ORDER BY m.created_at DESC LIMIT 1`, [orgId, actor(req).id, notId]);
     if (!prev) return { state: "refused", line: "There's nothing of mine to undo." };
     const r = await oneAtATime(orgId, prev.id, () => undoRequest(req, prev.id));
     if (r.busy) return { state: "refused", line: BUSY.sentence };
