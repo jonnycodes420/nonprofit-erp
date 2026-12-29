@@ -11,11 +11,15 @@
 //
 // Made again: the one before is voided and the new one says which it replaces. `keepSame` (the run) keeps the one on
 // file when the new one would say exactly the same thing, so a second run doesn't renumber papers that didn't change.
+// `leaveRight` (FIX-202, the out of date list's button) also leaves one that has gone out and is right line by line, whatever
+// else is new (the organization's address, a donor's name), and keeps each paper's own choice about volunteer hours.
 "use strict";
 const { toDollars } = require("../money/cents");
 const PLAN = require("./statementPlan");
 const OUT = require("./statementOut");
 const { FACTS } = require("./statementFacts");
+const { paperFieldsMissing } = require("../../shared/receiptsReady.js");
+const snapOf = r => (typeof r.snapshot === "string" ? JSON.parse(r.snapshot || "{}") : r.snapshot || {});
 
 // What a statement says, without the parts that differ every time it is made. `look` counts the logo and colours too:
 // one that has not gone out yet is made again when the brand changed; one the donor is holding is not.
@@ -128,9 +132,8 @@ function make(ctx) {
   async function replacing(orgId, before, year) {
     let named = null;
     for (const b of before) { named = await lastGone(orgId, b); if (named) break; }
-    const old = named || before[0] || null;
-    return { replacesSent: !!named, replaces: old
-      ? `This statement replaces our earlier ${year} statement #${old.receipt_number}, issued ${orgTime.formatCivil((await dayIn(orgId))(old.created_at))}. Please use this one.` : null };
+    return { replacesSent: !!named, replaces: named   // FIX-202: one that never went out isn't mentioned: the donor has no earlier paper
+      ? `This statement replaces our earlier ${year} statement #${named.receipt_number}, issued ${orgTime.formatCivil((await dayIn(orgId))(named.created_at))}. Please use this one.` : null };
   }
 
   // The statement as it would be made now, drawn from the same snapshot, stored nowhere.
@@ -140,7 +143,7 @@ function make(ctx) {
   }
 
   // Make one statement. `find(today)` reads the entry fresh, under the lock. Returns { receipt, created, change } or { skipped, sentence }.
-  function issue(org, key, find, year, { by, number = null, includeHours = false, keepSame = false, swap = false, shared = null, inRun = false } = {}) {
+  function issue(org, key, find, year, { by, number = null, includeHours = false, keepSame = false, swap = false, shared = null, inRun = false, leaveRight = false } = {}) {
     // FIX-149: a run makes four at a time, so each keeps ONE connection, the lock's, and does its work on it. The same key
     // as a statement made by hand, so the two still take turns.
     const locked = inRun ? fn => require("../db/query").withPinnedLock(`year-end:${org.id}:${key}:${year}`, fn, { giveUpMs: 60000 })
@@ -151,6 +154,9 @@ function make(ctx) {
       const entry = got.entry;
       const before = await standing(org.id, entry, year, swap);
       const own = before.filter(b => b.type === entry.type);
+      if (leaveRight && own.length) includeHours = require("./statementHours").includedOn(own[0]);
+      if (leaveRight && before.length === 1 && own.length === 1 && OUT.gone(own[0]) && !paperFieldsMissing(snapOf(own[0])).length
+        && await require("./statementOutOfDate").saysNow(query, org.id, own[0], entry, year)) return { receipt: own[0], created: false, change: "same", entry };
       if (keepSame && before.length === 1 && own.length === 1) {
         const would = await snapshotOf(org, entry, year, { number: "", includeHours, shared });
         const look = !OUT.gone(own[0]);

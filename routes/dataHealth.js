@@ -998,7 +998,7 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
       await runTx(client, "UPDATE donor_merges SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [me.id, me.name, m.id, orgId]);
       await SIG.forget(orgId, "people.merged", m.id, { on: client });
       const t = bothLive ? null : await TRASH.putBack(require("../db"), client, orgId, m, me);   // FIX-137: the one who came from the Trash goes back there
-      return { undone: true, keptId: m.kept_id, mergedId: m.merged_id, said: was.said, ...t };
+      return { undone: true, keptId: m.kept_id, mergedId: m.merged_id, said: was.said, ...t, sentence: TRASH.undoSentence(t, was.marks) };
 }
 app.post("/data-health/merges/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;

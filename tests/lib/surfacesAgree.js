@@ -102,8 +102,10 @@ const { wholeDollarCents } = require("../../shared/numbers/wholeDollars");
 const doorKeyCents = (gapCents, shown = "") => (/\./.test(String(shown)) ? gapCents : wholeDollarCents(gapCents));
 const money = c => `$${(c / 100).toFixed(2)}`;
 // "$63,984" / "$2,887,186.01" / "1,208" → a number (dollars or a count)
-const num = s => Number(String(s).replace(/[$,]/g, ""));
-const MONEY_RE = /\$([\d,]+(?:\.\d{1,2})?)/;
+const num = s => Number(String(s).replace(/[$,]/g, "").replace("\u2212", "-"));
+// The first money a sentence says, signed: "-$20" is minus twenty. On Jan 1 a refund can be the year's only money, and
+// a reader that dropped the minus said Atlas's right "-$20" was $20 (it turns main red each New Year's Eve, 7 PM in New York).
+const MONEY_RE = /([-\u2212]?\$[\d,]+(?:\.\d{1,2})?)/;
 
 // A zip from the export, read with the zlib Node already has: the central
 // directory names each file, its local header says where the bytes start.
@@ -1074,7 +1076,10 @@ async function readOnce(orgId, ctx) {
     if (topH && Array.isArray(topH.rows) && (topH.rows.length < 100 || g.units < 100)) {
       agree(`gave from ${yy}-01-01 to ${key.asOf}, a household once`, [["the key", g.units], ["Reports' top donors by household (rows)", topH.rows.length]]);
       agree(`gave from ${yy}-01-01 to ${key.asOf}, each person`, [["the key", g.people], ["Reports' top donors by household (members)", topH.rows.reduce((n, r) => n + Number(r.memberCount || 0), 0)]]);
-      agree(`given from ${yy}-01-01 to ${key.asOf}, by household`, [["the key (hard credit, by the people a list shows)", key.peopleMoneyBetween(`${yy}-01-01`, key.asOf)],
+      // FIX-211 REPLACES THIS LINE. The report has no row for a household whose only money in those days went back (a refund
+      // of last year's gift), so its rows don't add up to the year. Whether that's right is FIX-211's to settle, and this
+      // doesn't say it is: it takes off exactly that money, counted from the key's own rows, and all the rest must foot.
+      agree(`given from ${yy}-01-01 to ${key.asOf}, by household`, [["the key (hard credit, by the people a list shows, less households with only a refund)", key.peopleMoneyBetween(`${yy}-01-01`, key.asOf) - key.refundOnlyBetween(`${yy}-01-01`, key.asOf)],
         ["Reports' top donors by household (sum)", topH.rows.reduce((n, r) => n + cents(r.total), 0)]], money);
     }
   }

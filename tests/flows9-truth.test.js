@@ -337,7 +337,7 @@ const gift = async (tok, donor, amount, extra = {}) => {
   if (browserLegOrSkip(why, "(browser leg)")) { await closeDb(); summary(); return; }
   const browser = await pw.chromium.launch();
   try {
-    const pg = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const pg = await browser.newPage({ viewport: { width: 1440, height: 1000 }, timezoneId: "America/New_York" });   // hers: the Events page reads its year from the browser, and on UTC the org's Dec 31 evening is next year
     const me = (await api("GET", "/me", tok)).body;
     await pg.addInitScript(([tk, u, o]) => {
       localStorage.setItem("npe_token", tk); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o);

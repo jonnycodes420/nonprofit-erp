@@ -1,0 +1,7 @@
+{
+  "check": "donor-send-names",
+  "what": "an email built from donorSendOpts( that doesn't say whose it is (_stewardDonorId)",
+  "counts": {
+    "routes/auctions.js": 1
+  }
+}

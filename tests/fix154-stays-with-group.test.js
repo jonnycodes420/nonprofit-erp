@@ -21,6 +21,7 @@
 "use strict";
 const http = require("http");
 const bcrypt = require("bcryptjs");
+const orgTime = require("../shared/numbers/orgTime");
 const h = require("./helpers");
 const { ok, summary, login, api, q, closeDb, mailTypesOn, waitFor, civilPlusDays, SINK_PORT } = h;
 const B = require("./polish1/browser-p567");
@@ -84,8 +85,10 @@ async function main() {
 
   // ── §4 and §5, the server's half ───────────────────────────────────────────
   console.log("\n§4 a report's mailing draft");
+  // last fiscal year (it starts in July when an org never says), whatever today is
+  const LAST_FY = orgTime.addDays(orgTime.orgFiscalYearStart({ timezone: "America/New_York" }), -90);
   for (const k of ["cy", "di"]) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,50,$4,'cash','system:test','test')`,
-    [`g_f154_${run}_${k}`, ORG, D(k), `${Number(civilPlusDays(0).slice(0, 4)) - 1}-10-15`]);
+    [`g_f154_${run}_${k}`, ORG, D(k), LAST_FY]);
   const made = await api("POST", "/report-people/mailing", tok, { spec: { kind: "tab", key: "lybunt", label: "LYBUNT" } });
   ok("§4 (LYBUNT is the two who gave last year)", made.status === 201 && made.body.count === 2, made.body);
   const mailing = (await q(`SELECT * FROM campaigns WHERE id=$1`, [made.body.campaignId]))[0];

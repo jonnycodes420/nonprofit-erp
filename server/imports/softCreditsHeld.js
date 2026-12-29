@@ -32,12 +32,12 @@ async function placeHeldSoftCredits({ query }, { orgId, u, idOf }) {
   const out = { attached: 0, setAside: 0, peopleLeftOut: 0 };
   if (!pending.length) return out;
   const links = [...new Set(pending.map(a => a.softUnplaced.giftLink).filter(Boolean))];
-  const dates = [...new Set(pending.map(a => a.softUnplaced.date).filter(Boolean))];
-  const gifts = await query(`SELECT g.id, g.donor_id, LOWER(g.external_id) AS ext, g.amount::text AS amount, g.date::text AS date, CASE WHEN d.erased_at IS NULL THEN LOWER(d.name) END AS donor_name, CASE WHEN d.erased_at IS NULL THEN LOWER(COALESCE(d.email, '')) END AS donor_email
+  const dates = [...new Set(pending.flatMap(a => [a.softUnplaced.date, a.softUnplaced.fileDay]).filter(Boolean))];
+  const gifts = await query(`SELECT g.id, g.donor_id, g.import_id, LOWER(g.external_id) AS ext, g.amount::text AS amount, g.date::text AS date, CASE WHEN d.erased_at IS NULL THEN LOWER(d.name) END AS donor_name, CASE WHEN d.erased_at IS NULL THEN LOWER(COALESCE(d.email, '')) END AS donor_email
                                FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                               WHERE g.org_id = ? AND g.amount > 0 AND g.refund_of IS NULL AND d.deleted_at IS NULL
                                 AND (LOWER(g.external_id) = ANY(?::text[]) OR LEFT(g.date::text, 10) = ANY(?::text[]))`, [orgId, links, dates]);
-  const attached = new Set(), unmatched = [];
+  const attached = new Set(), unmatched = [], daysOf = await require("./savedDays").savedDays(query, orgId, gifts);
   for (const a of pending) {
     const c = a.softUnplaced, pid = idOf(c.personKey);
     const notMine = g => !pid || g.donor_id !== pid;
@@ -45,7 +45,9 @@ async function placeHeldSoftCredits({ query }, { orgId, u, idOf }) {
     if (!g && c.date) {
       // FIX-76 item 4: a row that names whose gift it is (Hard Credit Donor) narrows the day's gifts to theirs
       const theirs = x => !c.hardDonor || (!!x.donor_name && x.donor_name === c.hardDonor) || (!!x.donor_email && x.donor_email === c.hardDonor);   // an erased giver is matched by no name (giftPerson.js)
-      const same = gifts.filter(x => day(x.date) === c.date && toCents(x.amount) === c.cents && notMine(x) && theirs(x));
+      // FIX-210: an import says which day it saved (./savedDays.js). A gift from no import is on its own day, or, when nothing is, on the written one
+      const fits = gifts.filter(x => toCents(x.amount) === c.cents && notMine(x) && theirs(x)), sure = fits.filter(x => daysOf(c, x)[0] === day(x.date));
+      const same = sure.length ? sure : fits.filter(x => daysOf(c, x).includes(day(x.date)));
       if (same.length === 1) g = same[0];
     }
     if (!g) { a.reason = notFound(c, a.who); unmatched.push(a); continue; }
