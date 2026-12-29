@@ -8,7 +8,7 @@
 // Connections. Each figure opens its rows and says its sentence.
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { retryImport } from "../../lib/lazyRetry";
-import { orgTodayCivil } from "../../lib/orgToday";
+import { orgTodayCivil, orgTimeOf } from "../../lib/orgToday";
 import { T, STAGES } from "../shared";
 import { Figure } from "../Figure";
 import { DonorLink } from "../RecordLink";
@@ -123,7 +123,6 @@ export function MajorPlanned({ cards, planned, onNavigate, openProfile, onSeePla
 }
 
 // ── THE RAIL ───────────────────────────────────────────────────────────────
-const timeOf = at => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 export function RailCards({ cards, taskCounts, tasksIn = true, owners, OwnersCard, onNavigate, openProfile, isAdmin, isReadOnly }) {   // FIX-78: tasksIn, the tasks read has finished
   if (!cards) return null;
@@ -146,7 +145,7 @@ export function RailCards({ cards, taskCounts, tasksIn = true, owners, OwnersCar
       {!meetings.length ? (!(dueToday > 0 || overdue > 0) && <div data-testid="home-today-none" style={{ fontSize: 13.5, color: T.ink2 }}>{tc ? "Nothing due today." : tasksIn ? "Your tasks did not load." : "Still loading"}</div>)
         : meetings.map(m => (
           <div key={m.id} style={{ display: "flex", gap: 10, padding: "6px 0", fontSize: 13.5 }}>
-            <span style={{ flex: "0 0 52px", color: T.ink2, fontVariantNumeric: "tabular-nums" }}>{m.startsAt ? timeOf(m.startsAt) : ""}</span>
+            <span style={{ flex: "0 0 52px", color: T.ink2, fontVariantNumeric: "tabular-nums" }}>{m.startsAt ? orgTimeOf(m.startsAt) : ""}</span>
             <span style={{ flex: 1, minWidth: 0 }}>{m.people.length ? <>{m.title ? m.title.replace(m.people[0].name, "").trim() || "Meeting with" : "Meeting with"} <DonorLink id={m.people[0].id} onOpen={() => openProfile(m.people[0].id)} className="attn-donor-name" style={{ ...NAME, fontSize: 13.5, textDecoration: "none" }}>{m.people[0].name}</DonorLink>
               <div style={{ color: T.ink3, fontSize: 12.5, marginTop: 2 }}>Gave {m.people[0].source ? <Figure variant="inline" kind="money" whole value={m.people[0].cents / 100} label={`${m.people[0].name}: given this fiscal year`} source={m.people[0].source} figureKey="home-today-gave" why={false} /> : money(m.people[0].cents)} this year. Open their page before you go.</div></> : m.title}</span>
           </div>
