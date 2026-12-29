@@ -129,7 +129,7 @@ export const ENTITIES = {
       // A sample person's gift is in no backlog, so it is neither Yes nor No.
       acknowledged:    { label: "Thanked", sql: `(CASE WHEN d.is_sample IS TRUE THEN NULL ELSE ${numbersThanks.THANKED_OR_AWAITING("g")} END)`, type: "bool",
                          sentence: "Thanked: Yes when a thank-you is logged. No when the gift is waiting to be thanked, in whatever dates this report covers; Home counts the same gifts from the day you started with Steward. A refund, a gift refunded in full and sample data are neither." },   // THANKS-1: the one thank-you rule; NUMBERS-8: No = Home's not yet thanked, a refund is neither
-      acknowledged_via:{ label: "Thanked how", sql: "g.acknowledged_via", type: "text" },
+      acknowledged_via:{ label: "Thanked how", sql: `(CASE WHEN NOT ${numbersThanks.OLD_TAX_LETTER("g")} THEN g.acknowledged_via END)`, type: "text" },   // FIX-156: an old tax letter's mark is not how anybody was thanked
       tribute:         { label: "Tribute", sql: "g.tribute_name", type: "text" },
       donor_stage:     { label: "Donor stage", sql: "d.stage", type: "text" },
       donor_kind:      { label: "Donor is person or organization", sql: "COALESCE(d.kind,'person')", type: "text" },

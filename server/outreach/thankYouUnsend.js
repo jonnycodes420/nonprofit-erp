@@ -7,7 +7,8 @@
 // as an outcome. Undo puts back exactly those, and only those:
 //   · the interaction it logged is removed (the one whose metadata names this draft);
 //   · the gift's acknowledgement columns go back to what they were, which the send
-//     kept in that interaction's metadata (previousGift);
+//     kept in that interaction's metadata (previousGift); FIX-156: a receipt or a
+//     tax letter made since keeps its mark, and an old thank-you stays one;
 //   · the thread it closed opens again, unless a newer step is already open;
 //   · the draft is waiting again (sent_at cleared).
 // FIX-209: all of it is one transaction, the gift's own task and step included. It used to delete the line, which holds
@@ -44,8 +45,11 @@ function makeUnsend({ query, run }) {
     // Only what this send set goes back: a gift acknowledged before it stays acknowledged.
     // ONE-MOVE-1: a draft for one day's gifts put each one's mark back (previousGifts)
     const each = meta.previousGifts && typeof meta.previousGifts === "object" ? meta.previousGifts : (prev ? { [d.gift_id]: prev } : {});
+    const TH = require("../../shared/numbers/thanks");
     for (const [gid, pg] of Object.entries(each)) await run("UPDATE gifts SET acknowledgement_sent=?, acknowledgement_sent_at=?, thanked_at=? WHERE id=? AND org_id=?",
       [!!pg.acknowledgement_sent, pg.acknowledgement_sent_at || null, pg.thanked_at || null, gid, orgId]);   // ACK-READ-OK: Undo restores the mark the send changed, to its value before
+    await TH.keepWritten(run, orgId, Object.keys(each));
+    for (const [gid, pg] of Object.entries(each)) if (pg.thanked === true && !pg.thanked_at) await TH.keepThanked(run, orgId, gid, pg.thanked_day || null);
     await run("UPDATE thank_you_drafts SET sent_at=NULL WHERE id=? AND org_id=?", [d.id, orgId]);
     // FIX-70 item 3: the gift's thank-you task (and a step the line above did not name) opens again with it
     await require("../donors/giftSignals").unthanked(orgId, Object.keys(meta.previousGifts || { [d.gift_id]: 1 }), who || { id: "system:undo", name: null });

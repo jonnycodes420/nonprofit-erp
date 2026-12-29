@@ -33,6 +33,7 @@ function makeNotThanked({ query, run, unsend }) {
         if (d.sent_at) await unsend(orgId, d.id, { anyAge: true, who });
         else await run("UPDATE thank_you_drafts SET skipped_at=NULL, skipped_by=NULL, skipped_by_name=NULL, retired_reason=NULL WHERE id=? AND org_id=? AND sent_at IS NULL", [d.id, orgId]);
       }
+      await require("../../shared/numbers/thanks").moveOldLetter(run, orgId, giftId);   // FIX-156
       await run(`UPDATE gifts SET ${THANKED_BOX_SET} WHERE id=? AND org_id=?`, [...thankedBoxArgs(false, who), giftId, orgId]);
       await require("../donors/giftSignals").unthanked(orgId, giftId, who);   // FIX-70: the task and step its thanks closed
     });
