@@ -112,6 +112,10 @@ const GUARDED_WRITERS = [
   // YEAREND-2: year-end runs and unsent statements made with no real EIN (run ids and counts only). Dry run by default
   // (READ ONLY); --apply voids them through writerDbUrl, by system:yearend-2. Jonathan runs it; never at deploy.
   "yearend2-no-ein",
+  // FIX-179. Puts back a "do not" a couple's split lost on the second person (org ids, marks and counts only). Dry run by default
+  // (READ ONLY); --apply sets only those through writerDbUrl, by system:fix179. Skips org_creo and the demo. Jonathan runs it; never
+  // at deploy.
+  "fix179-split-couples",
   // SALES-5 — lists won deals whose four prices disagree (ids and cents only). Dry run by default;
   // --deal <id> --apply sets that one deal's value through writerDbUrl, stamped. Jonathan runs it; never at deploy.
   "sales5-price-check",
