@@ -448,7 +448,10 @@ async function purgePeople(orgId, asked, who = { id: "system:trash/auto-empty", 
   const whereAny = (t, c) => { const w = (REF_SHAPE[`${t}.${c}`] || {}).where; return `${c} = ANY(?)${w ? ` AND ${w}` : ""}`; };
   return withTransaction(async (client) => {
     const children = {}, unlinked = {}, { IN_TRASH } = require("../../shared/numbers/trash");
-    const still = (await queryTx(client, `SELECT d.id FROM donors d WHERE d.org_id=? AND d.id = ANY(?) AND ${IN_TRASH("d")} ORDER BY d.id FOR UPDATE`, [orgId, asked])).map(r => r.id);
+    // Locked first, then asked, in two statements: one that has waited for a lock sees the person as they are now, but every other
+    // table (a merge that has just taken them out of the Trash) as it was before the wait.
+    const held = (await queryTx(client, "SELECT id FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NOT NULL ORDER BY id FOR UPDATE", [orgId, asked])).map(r => r.id);
+    const still = (await queryTx(client, `SELECT d.id FROM donors d WHERE d.org_id=? AND d.id = ANY(?) AND ${IN_TRASH("d")} ORDER BY d.id`, [orgId, held])).map(r => r.id);
     const stay = await require("./trashHolds").whoStays((sql, args) => queryTx(client, sql, args), orgId, still);
     const ids = still.filter(id => !stay.has(id));
     if (!ids.length) return { purged: 0, ids, stay, children, unlinked };

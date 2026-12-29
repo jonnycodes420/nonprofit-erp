@@ -32,12 +32,13 @@ const CLUE = `WITH last AS (SELECT DISTINCT ON (l.org_id, l.subscription_id) l.o
 
 const n = (k, one, many = one + "s") => `${k} ${k === 1 ? one : many}`;
 const day = t => (t ? new Date(t * 1000).toISOString().slice(0, 10) : "not known");
+const periodEnd = s => s.current_period_end || (((s.items && s.items.data) || [])[0] || {}).current_period_end || null;   // newer Stripe answers keep it on the item
 function planLine(s) {
   const items = (s.items && s.items.data) || [];
   const cents = items.reduce((sum, i) => sum + ((i.price && i.price.unit_amount) || 0) * (i.quantity || 1), 0);
   const per = (items[0] && items[0].price && items[0].price.recurring) || {};
   const every = per.interval_count > 1 ? `every ${per.interval_count} ${per.interval}s` : `a ${per.interval || "period"}`;
-  return `      ${s.id}  $${(cents / 100).toFixed(2)} ${every}  ${s.pause_collection ? "paused" : s.status}  next charge ${day(s.current_period_end || (items[0] && items[0].current_period_end))}`;
+  return `      ${s.id}  $${(cents / 100).toFixed(2)} ${every}  ${s.pause_collection ? "paused" : s.status}  next charge ${day(periodEnd(s))}${s.cancel_at ? `, set to end ${day(s.cancel_at)}` : ""}`;
 }
 async function askStripe(c) {
   const u = process.env.STRIPE_API_BASE ? new URL(process.env.STRIPE_API_BASE) : null;
@@ -49,7 +50,7 @@ async function askStripe(c) {
     try {
       for (const status of ["active", "past_due", "unpaid", "trialing"]) {
         for await (const s of stripe.subscriptions.list({ status, limit: 100 }, { stripeAccount: o.stripe_account_id })) {
-          if (s.cancel_at_period_end || s.cancel_at) continue;   // it is ending: it won't charge again
+          if (s.cancel_at_period_end || (s.cancel_at && periodEnd(s) && s.cancel_at <= periodEnd(s))) continue;   // it ends with the time already paid for: it won't charge again
           const known = (await c.query("SELECT 1 FROM recurring_subscriptions WHERE stripe_subscription_id = $1", [s.id])).rowCount;
           if (!known) (s.metadata && s.metadata.org_id === o.id ? mine : theirs).push(s);
         }

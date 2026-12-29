@@ -2,11 +2,11 @@
 //
 //   stays      run by tests/fix93-trash-money.test.js. Both doors, Empty trash and the 30-day clear-out, over somebody with a plan in
 //              every state, one whose plan is only on their own record, one with none and a sample; what each screen says about it;
-//              and three people something happens to between the list being read and the delete.
+//              and four people something happens to between the list being read and the delete.
 //
 // RED ON MAIN (5612963): everybody goes, the plans' rows with them, the count says 9, and somebody restored in between is
 // deleted for good. Proven able to fail: the hold taken out of purgePeople and left in the count; the still-in-the-Trash check
-// dropped; "paused" taken for finished.
+// dropped; "paused" taken for finished; the lock and the still-in-the-Trash check in one statement (the merge).
 "use strict";
 const path = require("path");
 const ROOT = path.join(__dirname, "..", "..");
@@ -101,6 +101,21 @@ async function stays({ ok, api, q, tok, ORG, landed, stripeWrites, mail, renew }
   const out = await purge;
   ok("FIX-161 somebody restored, or given a plan, after the list was read is still here", out.purged === 1 && JSON.stringify(out.ids) === JSON.stringify([id("goes")]) && JSON.stringify(await here()) === JSON.stringify(["back", "backnow", "plannow"])
     && JSON.stringify([...out.stay.keys()]) === JSON.stringify([id("plannow")]), { ids: out.ids, here: await here() });
+
+  // ── "Bring them back and merge" is saving when the purge starts, and lands while it waits
+  await add("merged"); await add("keeps"); await q("UPDATE donors SET deleted_at = NULL, email = 'merged@fix161.test', created_by = 'system:stripe-webhook' WHERE id = $1", [id("keeps")]);   // the record a new gift made
+  const waits = async (like, n) => { for (let i = 0; i < 100; i++) {
+    if ((await q("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE $1", [like])).length >= n) return true;
+    await new Promise(r => setTimeout(r, 50)); } return false; };
+  const m = await require(path.join(ROOT, "server/db/pool")).pool.connect();
+  await m.query("BEGIN"); await m.query("LOCK TABLE donor_merges IN SHARE MODE");   // holds the merge at its last step
+  const merging = api("POST", "/data-health/merge", tok, { keptId: id("keeps"), mergedId: id("merged") }), w1 = await waits("%donor_merges%", 1);
+  const purging = P.purgePeople(ORG, [id("merged")]), w2 = await waits("%FROM donors%FOR UPDATE%", 1);
+  await m.query("COMMIT"); m.release();
+  const [mr, pr] = [await merging, await purging];
+  ok("FIX-161 somebody merged out of the Trash while it is emptied is still here", w1 && w2 && mr.status === 201 && pr.purged === 0 && (await here()).includes("merged"), { w1, w2, merge: mr.status, purged: pr.purged, here: await here() });
+  const undo = await api("POST", `/data-health/merges/${mr.body.mergeId}/undo`, tok, {});
+  ok("FIX-161 and the merge can be undone", undo.status === 200, { status: undo.status, body: undo.body });
 
   // ── a plan row written for somebody deleted a moment before: its next charge puts it on a living person
   await plan("late", "active", "d161_nobody");
