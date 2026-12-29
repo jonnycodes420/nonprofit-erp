@@ -66,12 +66,14 @@ async function portfolioCard(query, req, atInstant = new Date()) {
 
 // Their people on the org's Top 100 (portfolio_members), live only. HOUSEHOLD-1:
 // a household's place puts each of its people on it.
-const TOP100_PEOPLE = vsql => `SELECT DISTINCT d.id FROM portfolio_members m
-    JOIN donors d ON d.org_id = m.org_id AND (d.id = m.donor_id OR d.household_id = m.household_id)
-   WHERE m.org_id = ? AND ${N.everyone.EVERYONE("d")}${vsql}`;
+// FIX-232: a household's place counts for somebody the household is for.
+const TOP100_PEOPLE = v => { const h = v.scoped ? v.household("m.household_id") : { sql: "TRUE", args: [] }; return { args: [...h.args], sql: `SELECT DISTINCT d.id FROM portfolio_members m
+    JOIN donors d ON d.org_id = m.org_id AND (d.id = m.donor_id OR (d.household_id = m.household_id AND ${h.sql}))
+   WHERE m.org_id = ? AND ${N.everyone.EVERYONE("d")}${v.sql}` }; };
 
 async function onTop100(query, orgId, visible) {
-  const [r] = await query(`SELECT COUNT(*)::int AS n FROM (${TOP100_PEOPLE(visible.sql)}) x`, [orgId, ...visible.args]);
+  const on = TOP100_PEOPLE(visible);
+  const [r] = await query(`SELECT COUNT(*)::int AS n FROM (${on.sql}) x`, [...on.args, orgId, ...visible.args]);
   return r ? Number(r.n) : 0;
 }
 
@@ -80,19 +82,20 @@ async function onTop100(query, orgId, visible) {
 // follow-up's next step is mirrored as a task (link_kind 'next_step'), so a
 // follow-up is read only when it has no open mirror: one step, one line.
 async function nextOnTop100(query, orgId, visible, today) {
+  const on = TOP100_PEOPLE(visible);
   const rows = await query(
     `SELECT * FROM (
        SELECT k.id, 'task' AS kind, k.donor_id, d.name, k.title AS label, k.touch_type, LEFT(COALESCE(k.due, ''), 10) AS due
          FROM tasks k JOIN donors d ON d.erased_at IS NULL AND d.id = k.donor_id AND d.org_id = k.org_id
-        WHERE k.org_id = ? AND COALESCE(k.done, 0) = 0 AND k.voided_at IS NULL AND k.donor_id IN (${TOP100_PEOPLE(visible.sql)})
+        WHERE k.org_id = ? AND COALESCE(k.done, 0) = 0 AND k.voided_at IS NULL AND k.donor_id IN (${on.sql})
        UNION ALL
        SELECT t.id, 'step' AS kind, t.donor_id, d.name, t.next_step_label AS label, NULL AS touch_type, LEFT(COALESCE(t.due_date::text, ''), 10) AS due
          FROM threads t JOIN donors d ON d.erased_at IS NULL AND d.id = t.donor_id AND d.org_id = t.org_id
-        WHERE t.org_id = ? AND t.closed_at IS NULL AND t.donor_id IN (${TOP100_PEOPLE(visible.sql)})
+        WHERE t.org_id = ? AND t.closed_at IS NULL AND t.donor_id IN (${on.sql})
           AND NOT EXISTS (SELECT 1 FROM tasks k2 WHERE k2.org_id = t.org_id AND k2.thread_id = t.id AND k2.link_kind = 'next_step'
                            AND COALESCE(k2.done, 0) = 0 AND k2.voided_at IS NULL)
      ) x ORDER BY (x.due = '') ASC, x.due ASC, x.id LIMIT 3`,
-    [orgId, orgId, ...visible.args, orgId, orgId, ...visible.args]);
+    [orgId, ...on.args, orgId, ...visible.args, orgId, ...on.args, orgId, ...visible.args]);
   return rows.map(r => ({ id: r.id, kind: r.kind, donorId: r.donor_id, name: r.name, label: r.label || "Next step",
     due: r.due || null, overdue: !!(r.due && r.due < today) }));
 }

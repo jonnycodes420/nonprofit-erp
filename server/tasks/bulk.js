@@ -47,9 +47,10 @@ function handler({ query, run, wrap, actor, OU, trashRow, linkedTaskChange, task
     if (h.undone) return { status: 409, body: { error: "already_undone", sentence: "Those tasks were already put back." } };
     const { of, set, before } = h.saved;
     const changed = [], skipped = []; let kept = 0;
+    const notTheirs = new Set(await require("../auth/portfolio").hiddenTasks(req.user, orgId, before.map(b => b.id)));   // FIX-232: as it is now, not as it was at the press
     for (const was of before) {
       const [t] = await query(`SELECT ${COLS} FROM tasks WHERE id=? AND org_id=?`, [was.id, orgId]);
-      if (!t) { kept++; continue; }   // deleted since
+      if (!t || notTheirs.has(t.id)) { kept++; continue; }   // deleted since, or no longer theirs
       if (of === "done") {
         if (t.done !== 1) continue;
         const why = await setDone(req, t, 0);

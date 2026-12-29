@@ -19,15 +19,15 @@ const hasPeople = a => !!a && (a.type === "list" || a.type === "why" || a.type =
 
 // { answer, requestId, question, back } for the newest answer with people, or null.
 // `requestId`: the request the follow-up follows (the newest one before it).
-async function latestWithPeople(query, orgId, requestId, parse) {
+async function latestWithPeople(query, orgId, requestId, parse, viewer) {
   let id = requestId ? String(requestId) : null;
   for (let back = 0; id && back < MAX_BACK; back++) {
-    const [m] = await query(`SELECT id, text, read FROM voice_memos WHERE id=? AND org_id=? AND source LIKE 'atlas%' AND created_at > NOW() - INTERVAL '7 days'`, [id, orgId]);
+    const [m] = await query(`SELECT id, text, read, donor_ids FROM voice_memos WHERE id=? AND org_id=? AND source LIKE 'atlas%' AND created_at > NOW() - INTERVAL '7 days'`, [id, orgId]);
     if (!m) return null;
     const read = parse(m.read) || {};
     const at = read.atlas || {};
     if (at.threadEnd) return null;   // Start over: an earlier conversation, ended (conversation.js reads it the same way)
-    const found = Object.values(read.answers || {}).reverse().find(hasPeople);
+    const found = (await require("./whose").keptFor(viewer, orgId, m, parse)).answers.reverse().find(hasPeople);
     if (found) return { answer: found, requestId: m.id, question: m.text, back };
     id = at.follows || null;
   }

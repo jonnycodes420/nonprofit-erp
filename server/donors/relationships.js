@@ -218,7 +218,20 @@ app.get("/households/:id", requireAuth, wrap(async (req, res) => {
   res.json(view);
 }));
 
-async function validateHouseholdMembers(memberIds, primaryDonorId, orgId, allowHouseholdId) {
+// FIX-232: one sentence for staff who see only their own people, whatever the reason somebody can't be grouped.
+const CANT_GROUP = m => `${m.name} can't be grouped from your account. An admin can do it.`;
+// A spouse, partner or household link groups two people as POST /households does, so it is refused as that is: the
+// sentence, when either of them is in a household that isn't theirs. Null for who sees everyone.
+async function cantLink(req, type, ids) {
+  if (!HOUSEHOLD_RELATIONSHIP_TYPES.includes(type)) return null;
+  const apart = await require("../auth/portfolio").apart(req.user, req.user.orgId, ids);
+  if (!apart || !apart.size) return null;
+  const [m] = await query("SELECT name FROM donors WHERE org_id = ? AND id = ?", [req.user.orgId, ids.find(id => apart.has(id))]);
+  return CANT_GROUP(m);
+}
+
+async function validateHouseholdMembers(memberIds, primaryDonorId, orgId, allowHouseholdId, viewer = null) {
+  const no = (m, error) => ({ status: 400, error: require("../auth/portfolio").isScoped(viewer) ? CANT_GROUP(m) : error });
   const ids = Array.isArray(memberIds) ? [...new Set(memberIds.filter(Boolean))] : [];
   if (ids.length < 2) return { status: 400, error: "A household needs at least two members." };
   const members = await query(
@@ -226,20 +239,21 @@ async function validateHouseholdMembers(memberIds, primaryDonorId, orgId, allowH
     [ids, orgId]);
   if (members.length !== ids.length) return { status: 404, error: "One or more donors not found in this organization." };
   // FLOWS-12 item 5: an erased person joins no household (shared/numbers/pickable.js).
-  if (members.some(m => !require("../../shared/numbers/pickable").pickable(m))) return { status: 400, error: "An erased person can't be part of a household. Their record keeps only their gifts." };
+  const erased = members.find(m => !require("../../shared/numbers/pickable").pickable(m));
+  if (erased) return no(erased, "An erased person can't be part of a household. Their record keeps only their gifts.");
   const foreign = members.find(m => m.household_id && m.household_id !== allowHouseholdId);
-  if (foreign) return { status: 400, error: "A donor is already in another household." };
+  if (foreign) return no(foreign, "A donor is already in another household.");
   // BUILD-97 Part 2 — a household is people. Checked on the MEMBER LIST rather
   // than at either route, so the create path and the edit path cannot disagree.
   const orgMember = members.find(m => m.kind === "organisation" || m.kind === "anonymous");
-  if (orgMember) return { status: 400, error: PERSON_ONLY_SENTENCE("be part of a household", orgMember.name) };
+  if (orgMember) return no(orgMember, PERSON_ONLY_SENTENCE("be part of a household", orgMember.name));
   const primary = primaryDonorId && ids.includes(primaryDonorId) ? primaryDonorId : ids[0];
   return { ids, primary };
 }
 
 app.post("/households", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { name, memberIds, primaryDonorId, jointAcknowledgment } = req.body;
-  const v = await validateHouseholdMembers(memberIds, primaryDonorId, req.user.orgId, null);
+  const v = await validateHouseholdMembers(memberIds, primaryDonorId, req.user.orgId, null, req.user);
   if (v.error) return res.status(v.status).json({ error: v.error });
   // Default name: "The {primary's last name} Household"
   let hhName = (name && String(name).trim()) || "";
@@ -268,7 +282,7 @@ app.put("/households/:id", requireAuth, checkWriteAccess, wrap(async (req, res) 
   const { name, memberIds, primaryDonorId, jointAcknowledgment } = req.body;
   let ids = null, primary = hh[0].primary_donor_id;
   if (memberIds !== undefined) {
-    const v = await validateHouseholdMembers(memberIds, primaryDonorId, req.user.orgId, req.params.id);
+    const v = await validateHouseholdMembers(memberIds, primaryDonorId, req.user.orgId, req.params.id, req.user);
     if (v.error) return res.status(v.status).json({ error: v.error });
     ids = v.ids; primary = v.primary;
   } else if (primaryDonorId) {
@@ -498,6 +512,8 @@ app.post("/donors/:id/relationships", requireAuth, checkWriteAccess, wrap(async 
   );
   if (existing.length) return res.status(409).json({ error: "These donors are already linked" });
 
+  const no = await cantLink(req, relationshipType, [donorId, relatedDonorId]);
+  if (no) return res.status(400).json({ error: no });
   const id = newId("drel");
   await run(
     "INSERT INTO donor_relationships (id, org_id, donor_id_a, donor_id_b, relationship_type, notes, created_by, created_by_name) VALUES (?,?,?,?,?,?,?,?)",
@@ -509,7 +525,8 @@ app.post("/donors/:id/relationships", requireAuth, checkWriteAccess, wrap(async 
   }
   // FIX-49 decision 8: a spouse or household link puts the two in one
   // household record, the one grouping (db.js householdsFromLinks).
-  if (HOUSEHOLD_RELATIONSHIP_TYPES.includes(relationshipType)) await require("../../db").householdsFromLinks(orgId).catch(e => console.error("[fix-49] household:", e.message));
+  const pair = require("../auth/portfolio").isScoped(req.user) ? [idA, idB] : null;   // FIX-232: theirs groups the two they linked
+  if (HOUSEHOLD_RELATIONSHIP_TYPES.includes(relationshipType)) await require("../../db").householdsFromLinks(orgId, pair).catch(e => console.error("[fix-49] household:", e.message));
   // POLISH-4: one giving unit now; an automatic Lapsed either one outlived goes.
   if (PERSON_TO_ORG.has(relationshipType) || HOUSEHOLD_RELATIONSHIP_TYPES.includes(relationshipType)) await require("../effects/afterChange").afterChange(orgId, [idA, idB], { door: "relationship", recalc: false }).catch(e => console.error("[polish-4] link:", e.message));
   res.status(201).json({ id });
@@ -540,6 +557,8 @@ app.put("/donor-relationships/:id", requireAuth, checkWriteAccess, wrap(async (r
     if (!DONOR_RELATIONSHIP_TYPES.includes(b.relationshipType)) return res.status(400).json({ error: "A valid relationshipType is required" });
     // CONNECT-1: a direction can't be guessed from a retype; remove the link and add it again.
     if (CN.isConnectType(b.relationshipType) || CN.isConnectType(r.relationship_type)) return res.status(400).json({ error: "Remove this link and add it again the way you want it." });
+    const no = await cantLink(req, b.relationshipType, [r.donor_id_a, r.donor_id_b]);   // FIX-232
+    if (no) return res.status(400).json({ error: no });
     sets.push("relationship_type=?"); vals.push(b.relationshipType);
   }
   if (b.notes !== undefined && String(b.notes || "") !== String(r.notes || "")) {
