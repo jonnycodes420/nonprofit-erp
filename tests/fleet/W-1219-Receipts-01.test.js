@@ -22,7 +22,7 @@ run(async () => {
   // ── the words follow the papers ──
   const fern = await person(tok, "Fern Calloway"), jory = await person(tok, "Jory Blackwood");
   await give(tok, fern, { amount: 50, date: today }); await give(tok, jory, { amount: 30, date: today });
-  await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role) VALUES ('vs_w1219r1',$1,$2,$3,4.5,'Sail repair')`, [ORG, fern, `${Y}-01-02`]);
+  await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role) VALUES ('vs_w1219r1',$1,$2,$3,4.5,'Sail repair')`, [ORG, fern, today]);
   const ready = async () => (await get(`/receipts/year-end/ready?year=${Y}`)).body;
   let r = await ready();
   ok("before a run none are made, and it says so", r.statements === 2 && r.built === 0 && r.builtSentence === "None are made yet.", r);

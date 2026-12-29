@@ -1473,8 +1473,11 @@ async function donorScreensSayNothingWrong(browser) {
     p.on("console", m => { const t = m.text(); if (/Content Security Policy/i.test(t)) csp.push(`${(p.url() || "").replace(APP, "") || "/"}: ${t.slice(0, 200)}`); });
   };
   { const nc = browser.newContext.bind(browser), np = browser.newPage.bind(browser);
-    browser.newContext = async (...a) => { const c = await nc(...a); c.on("page", watchCsp); return c; };
-    browser.newPage = async (...a) => { const p = await np(...a); watchCsp(p); return p; }; }
+    // The walk's organizations are in New York, so the person looking is too: Transactions opens on the browser's own year, and
+    // from 7 PM on Dec 31 a browser left on UTC opens on next year, over a list with nothing in it.
+    const NY = { timezoneId: "America/New_York" };
+    browser.newContext = async (o = {}) => { const c = await nc({ ...NY, ...o }); c.on("page", watchCsp); return c; };
+    browser.newPage = async (o = {}) => { const p = await np({ ...NY, ...o }); watchCsp(p); return p; }; }
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 
   // Everything that means "on fire", collected per screen.

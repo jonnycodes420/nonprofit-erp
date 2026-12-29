@@ -24,6 +24,7 @@
 const fs = require("fs");
 const path = require("path");
 const { ok, summary, api, q, closeDb, browserLegOrSkip } = require("./helpers");
+const { civilDay, dayOffset } = require("./clock");
 const { DIST } = require("./lib/dist");
 const F = require("./lib/polish7Fixture");
 
@@ -56,8 +57,11 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
   console.log("\n— §2 · Current tag —");
   const st = (await api("GET", `/donors/${D("louisa")}/status`, tok)).body || {};
   const cur = (st.tags || []).find(t => t.key === "current");
+  // The gift is three days old (polish7Fixture.js). A day in another year is said with its year, as it is on January 1 to 3.
+  const gave = dayOffset(-3), other = gave.slice(0, 4) !== civilDay().slice(0, 4);
+  const day = new Date(`${gave}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: other ? "numeric" : undefined, timeZone: "UTC" });
   ok("§2 Louisa's Current tag says the household gift by Marlowe and its day",
-    !!cur && /^Current: household gift by Marlowe Quennell, [A-Z][a-z]{2} \d{1,2}\./.test(cur.sentence), cur && cur.sentence);
+    !!cur && cur.sentence.startsWith(`Current: household gift by Marlowe Quennell, ${day}.`), cur && cur.sentence);
   // LIST-6: the hover is the stored score's parts (shared/givingStrength.js), which name no lapse at all.
   ok("§2 the score's hover never says she has no reason to be Current (\"of their own\")",
     /givingStrengthSentence/.test(src("client/src/components/DonorDirectory.jsx")) && !/no gift in the last year|no gift of their own/.test(src("shared/givingStrength.js")));

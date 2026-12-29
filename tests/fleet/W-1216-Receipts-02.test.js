@@ -32,7 +32,7 @@ run(async () => {
     await page.locator('[data-testid="year-end-books-open-erased"]').click({ timeout: 3000 }).catch(() => {});
     const er = await page.locator('[data-testid="year-end-books-rows-erased"]').innerText({ timeout: 3000 }).catch(() => "");
     ok("and there is no erased line: their $96 is in no total (FIX-66), and nobody erased is named", !/\$96\.00/.test(er) && !/Quickthorn|Ansel/.test(text + er), er);
-  });
+  }, Y);
 
   // A gift changed after the run: the line says which way, and still foots.
   const [g] = await q(`SELECT id, date::text AS date FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, ids.fern]);
