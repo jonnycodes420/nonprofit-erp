@@ -47,7 +47,8 @@ function lineOf(key, rows) {
 }
 
 // `plan` is planYear's; `papers` the statements on the screen, [{ key, donorId, name, cents }] (the run's own), which can be
-// behind the gifts as they are now. Returns the figures in cents and the lines between them.
+// behind the gifts as they are now. Returns the figures in cents and the lines between them. `moved` says the gifts themselves
+// may have changed between these reads, so whoever asked reads once more before showing a gap (never settled here, or hidden).
 async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
   const { year } = plan, from = `${year}-01-01`, to = `${year}-12-31`;
   const on = new Map();   // gift id -> cents on a statement in this list
@@ -60,12 +61,14 @@ async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
   // Every gift with a ledger row (ledgerStatus.js POSTED), read once: asked per gift it reads the ledger per gift (FIX-70).
   const inLedger = new Set((await query(`SELECT gift_id FROM fin_transactions WHERE org_id = ? AND gift_id IS NOT NULL`, [orgId])).map(r => r.gift_id));
   const diff = new Map(), credits = { n: 0, cents: 0 }, waiting = { n: 0, cents: 0 };
-  let posted = 0, stated = 0;
+  let posted = 0, stated = 0, moved = false;
+  const planned = new Set(plan.gifts.map(g => g.id));
   for (const r of rows) {
     const c = r.cents;
     const counts = r.money === true && !r.trashed && !r.erased && r.date <= today;   // as givingBetween counts: never past today, never an erased person's (FIX-66)
     const g = counts ? c : 0, s = on.get(r.id) || 0;
     stated += s;
+    if (g && !planned.has(r.id)) moved = true;   // saved after the plan read the year
     if (counts && inLedger.has(r.id)) posted += c; else if (counts && c) { waiting.n++; waiting.cents += c; }
     if (offStatement(r) === "credit" && !r.trashed) { credits.n++; credits.cents += c; }
     // An erased person's row in "Left out" says what they gave (kept on Finance's erased line), though no total counts it.
@@ -103,7 +106,7 @@ async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
     + (notChosen ? `; ${people(notChosen)} who gave ${notChosen === 1 ? "is" : "are"} not in this list` : "")
     + (outGave ? `; ${people(outGave)} who gave ${outGave === 1 ? "is" : "are"} left out, listed below` : "")
     + (later ? `; ${people(later)} on a statement ${later === 1 ? "is" : "are"} not in Reports' count yet, because all they gave this year is dated later` : "") + ".";
-  return {
+  return { moved: moved || unexplained !== 0,
     statementsCents: shown, givenCents: figure.cents, postedCents: posted, waitingCents: waiting.cents, unexplainedCents: unexplained, lines, leftCents,
     differenceCents: figure.cents - shown, footSentence: lines.length ? `The whole difference. ${usd(shown)} on the statements and ${usd(figure.cents - shown)} here make ${usd(figure.cents)}.` : null,
     people: { reports: figure.givers, covered, statements: plan.entries.length, notChosen, leftOut: outGave, later, foots: figure.givers === covered + notChosen + outGave - later, sentence: peopleSentence },
