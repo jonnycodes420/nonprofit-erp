@@ -11,12 +11,15 @@
 const { gate, SOURCE_WAIT_MS } = require("../connections/giftGate");   // FIX-139
 const { askAgain } = require("../connections/sameGiftFile");
 const { giftsByKey, deletedKeys } = require("../core/giftsByKey");   // FIX-163
+const STEPS = require("../money/finishGift");
 
 function mount(ctx) {
 const {
   IT, JQ, RECENT_WORK_ACTOR, importGiftExtras, kickRecentWork, orgToday, orgTz, query,
   recalcDonorSummaryBatch, recentJobs, recordGift, run, withAdvisoryLock, writeImportReadoutOnce,
+  applyGiftAsMembershipRenewal, onPledgeSettled, recalcPledgePayment,
 } = ctx;
+const finishing = { query, run, applyGiftAsMembershipRenewal, onPledgeSettled, recalcPledgePayment };   // FIX-163
 
 // Set-based recalc for MANY donors in ONE query — the import hang fix. The
 // per-donor recalcDonorSummary loop was ~2 round trips per donor; at 1,500+
@@ -83,6 +86,8 @@ async function importsIdle(orgId) {
 // and the job starts again from the work rows that are left. So every row stays until the end, in batches of 50:
 //   1. each gift, under a key made from its work row (keyOf). A row whose gift is in already isn't written again. Two real
 //      gifts of one amount, person and day are two work rows, so two keys: nothing here compares person, amount and day.
+//      One that was in and stopped before its last step (its pledge payment, its renewal: finishGift.js) gets the rest here,
+//      in its place among that person's gifts, so a pledge that was paid reads as paid again at once.
 //   2. only when no gift is left to write, what the rows said: her own fields, who else to credit, whose memory, which company
 //      matches. It can name a person or a company's check that is further down the file, or in the file's next part.
 //   3. in one statement with the end of each batch of 2, its rows are cleared and what went wrong with them is kept
@@ -135,11 +140,16 @@ async function runRecentWork(orgId, runId, job) {
     // The totals of the people these land on are brought up to date FIRST,
     // so recordGift's "is this their first gift" reads the file's older gifts.
     await recalcDonorSummaryBatch(list.map(g => g.donorId), orgId).catch(e => console.error("[import-recent] recalc:", e.message));
-    const already = await written(list);
+    const already = await written(list), owed = await STEPS.unfinished(query, orgId, [...already.values()]);
     await forEachByDonor(list, async g => {
       if (job.cancelled || seen.has(g._workId)) return;
       seen.set(g._workId, null);
-      if (already.has(g._workId) || deleted.has(keyOf(g))) return;
+      if (already.has(g._workId)) {
+        const ev = owed.get(already.get(g._workId)), wrong = ev ? await STEPS.finish(finishing, orgId, ev).catch(e => [e.message]) : [];
+        if (wrong.length) failed(g, wrong.join(" "));
+        return;
+      }
+      if (deleted.has(keyOf(g))) return;
       try {
         const isNew = IT.treatAsNew(thanks, g.amount);
         // FIX-139: asked again and written in one turn at the gate. The import's lock is held already: import, then gate.

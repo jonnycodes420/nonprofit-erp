@@ -17,6 +17,7 @@
 //   §9 no stop: somebody credited in the first part of a long file, on a row of her own in the second, comes in whole
 //   §10 a gift deleted between the stop and the restart stays deleted
 //   §11 stopped inside a match, with its pledge saved and its installment not
+//   §12 a gift that was in and not finished: its pledge payment, membership renewal, donor role, timeline line and audit row
 //
 // Proven able to fail (2026-12-28): on main 20 of 41 are red, in every section from §1 to §8 and §10. What the rows said written
 // after each batch, as this build first did: §3, §4, §8, §9. Planted: the key taken out, §1, §3, §4 and §5 (and §0); the work
@@ -252,20 +253,26 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
 
     // ── §11 · the stop lands inside a match: its pledge is saved and its installment isn't ──
     await kill(w);
-    for (const later of [false, true]) {
-      const o = await org(), run = `imp_f163${++runs}half${testNow().toString(36)}ab`, h = await hold("f163-installment");
-      await q(`CREATE FUNCTION f163_wait() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_advisory_xact_lock(hashtext('test-hold:f163-installment')); RETURN NEW; END $f$`);
-      await q("CREATE TRIGGER f163_wait BEFORE INSERT ON pledge_installments FOR EACH ROW EXECUTE FUNCTION f163_wait()");
-      const check = { amount: 500, date: back(2) };
-      await api("POST", "/donors/import-combined", o.tok, { importId: run, linkToExisting: true, donors: [{ name: "Ann Giver", email: o.mail("ann") }, { name: "Acme Works", email: o.mail("acme"), kind: "organisation" }],
-        gifts: [{ donorIndex: 0, amount: 500, date: back(6), matchEmployer: "Acme Works" }, ...(later ? [] : [{ donorIndex: 1, ...check }])] });
-      const waiting = "SELECT pid FROM pg_locks WHERE locktype='advisory' AND NOT granted AND objid::text::bigint = (hashtext('test-hold:f163-installment')::bigint & 4294967295) AND database = (SELECT oid FROM pg_database WHERE datname=current_database())";
-      w = await worker();
-      const there = await until(async () => (await q(waiting)).length > 0, 60000, 25);
-      await kill(w);
-      await q(`SELECT pg_terminate_backend(pid) FROM (${waiting}) x`);   // the write it was on goes with it
+    // The worker is killed while the first `write` on `table` waits: what it had saved before stays, and that write is gone.
+    async function stoppedAt(write, table, start) {
+      const h = await hold("f163-write"), lock = "hashtext('test-hold:f163-write')";
+      const waiting = `SELECT pid FROM pg_locks WHERE locktype='advisory' AND NOT granted AND objid::text::bigint = (${lock}::bigint & 4294967295) AND database = (SELECT oid FROM pg_database WHERE datname=current_database())`;
+      await q(`CREATE FUNCTION f163_wait() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_advisory_xact_lock(${lock}); RETURN NEW; END $f$`);
+      await q(`CREATE TRIGGER f163_wait BEFORE ${write} ON ${table} FOR EACH ROW EXECUTE FUNCTION f163_wait()`);
+      await start();
+      const doomed = await worker(), there = await until(async () => (await q(waiting)).length > 0, 60000, 25);
+      await sleep(300);   // the other lanes get as far as they can
+      await kill(doomed);
+      await q(`SELECT pg_terminate_backend(pid) FROM (${waiting}) x`);
       await until(async () => (await q(waiting)).length === 0, 10000);
       await h.release(); await q("DROP FUNCTION f163_wait() CASCADE");
+      return there;
+    }
+    for (const later of [false, true]) {
+      const o = await org(), run = `imp_f163${++runs}half${testNow().toString(36)}ab`;
+      const check = { amount: 500, date: back(2) };
+      const there = await stoppedAt("INSERT", "pledge_installments", () => api("POST", "/donors/import-combined", o.tok, { importId: run, linkToExisting: true, donors: [{ name: "Ann Giver", email: o.mail("ann") }, { name: "Acme Works", email: o.mail("acme"), kind: "organisation" }],
+        gifts: [{ donorIndex: 0, amount: 500, date: back(6), matchEmployer: "Acme Works" }, ...(later ? [] : [{ donorIndex: 1, ...check }])] }));
       w = await worker(); await finished(run); await settle(o);
       if (later) await api("POST", `/donors/${(await one("SELECT id FROM donors WHERE org_id=$1 AND name='Acme Works'", [o.id])).id}/gifts`, o.tok, { ...check, type: "cash" });
       const m = await q(`SELECT p.status, g.match_pledge_id = p.id AS "onGift", c.pledge_id = p.id AS "paidBy", i.amount::float AS due, i.paid_gift_id = c.id AS "installmentPaid" FROM pledges p JOIN gifts g ON g.id=p.matches_gift_id
@@ -273,6 +280,74 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       ok("§11 it stopped while the match was being saved", there);
       same(`§11 the match is whole after the restart, and the company's check ${later ? "typed in later" : "in the same file"} pays it`, m, [{ status: "fulfilled", onGift: true, paidBy: true, due: 500, installmentPaid: true }]);
       await kill(w);
+    }
+
+    // ── §12 · a stopped gift gets the rest of its own steps ────────────────
+    // Four people whose gift does something besides being saved, and one new to Steward.
+    async function doers() {
+      const o = await org(), id = k => `${k}_${o.id}`, sys = "'system:test','test'";
+      const person = (k, name, types) => q("INSERT INTO donors (id,org_id,name,email,person_types,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5::jsonb,'system:test','test')", [id(k), o.id, name, o.mail(k), JSON.stringify(types)]);
+      await person("vera", "Vera Volunteer", ["volunteer"]); await person("pia", "Pia Parts", ["donor"]); await person("paul", "Paul Pledger", ["donor"]); await person("mo", "Mo Member", ["donor"]);
+      const pledge = async (k, amount, parts) => {
+        await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,first_overdue_at,next_reminder_at,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'open',NOW() - INTERVAL '20 days',NOW() - INTERVAL '1 hour',${sys})`, [`pl_${id(k)}`, o.id, id(k), amount, back(20)]);
+        for (const [i, a] of parts.entries()) await q("INSERT INTO pledge_installments (id,org_id,pledge_id,seq,due_date,amount) VALUES ($1,$2,$3,$4,$5,$6)", [`pi_${id(k)}_${i}`, o.id, `pl_${id(k)}`, i + 1, back(20 - 40 * i), a]);
+      };
+      await pledge("pia", 300, [100, 200]); await pledge("paul", 40, [40]);
+      await q("INSERT INTO membership_levels (id,org_id,name,price,fmv,term) VALUES ($1,$2,'Friend',60,10,'12_months')", [id("lvl"), o.id]);
+      await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,owner_id,owner_name,created_by,created_by_name) VALUES ($1,$2,$3,'call','Ask Mo to renew',$4,$5,$6,'Rosa Admin',${sys})`, [id("th"), o.id, id("mo"), back(0), back(2), `u_${o.id}`]);
+      await q(`INSERT INTO memberships (id,org_id,donor_id,level_id,joined_on,starts_on,expires_on,status,renewal_thread_id,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$5,$6,'active',$7,${sys})`, [id("mb"), o.id, id("mo"), id("lvl"), back(360), back(-5), id("th")]);
+      const run = `imp_f163${++runs}steps${testNow().toString(36)}ab`, amounts = { vera: 25, pia: 100, paul: 40, mo: 60, nell: 15 }, names = { vera: "Vera Volunteer", pia: "Pia Parts", paul: "Paul Pledger", mo: "Mo Member", nell: "Nell New" };
+      const send = async () => { const r = await api("POST", "/donors/import-combined", o.tok, { importId: run, linkToExisting: true, donors: Object.entries(names).map(([k, name]) => ({ name, email: o.mail(k) })), gifts: Object.values(amounts).map((amount, i) => ({ donorIndex: i, amount, date: back(3) })) });
+        if (r.body.recentQueued !== 5) throw new Error(`import: ${r.status} ${r.text.slice(0, 300)}`); };
+      return { ...o, run, send };
+    }
+    // Each person as the screens read them: what the gift did to their record, their pledge and their membership.
+    const did = o => q(`SELECT d.name, d.person_types AS types, d.total_giving::float AS lifetime,
+        (SELECT jsonb_agg(jsonb_build_array(g.amount, g.type, g.pledge_id IS NOT NULL, g.quid_pro_quo_value, g.deductible_amount,
+            (SELECT COUNT(*) FROM interactions i WHERE i.gift_id=g.id), (SELECT COUNT(*) FROM fin_audit_log a WHERE a.entity_id=g.id AND a.action='created'),
+            (SELECT COUNT(*) FROM events_outbox e WHERE e.type='gift.recorded' AND e.payload->>'giftId'=g.id AND NOT e.ready))) FROM gifts g WHERE g.donor_id=d.id) AS gifts,
+        (SELECT jsonb_agg(jsonb_build_array(p.status, p.next_reminder_at IS NULL, (SELECT jsonb_agg(i.paid_gift_id IS NOT NULL ORDER BY i.seq) FROM pledge_installments i WHERE i.pledge_id=p.id))) FROM pledges p WHERE p.donor_id=d.id) AS pledge,
+        (SELECT jsonb_agg(jsonb_build_array(m.status, m.starts_on, m.expires_on, m.gift_id IS NOT NULL) ORDER BY m.starts_on) FROM memberships m WHERE m.donor_id=d.id) AS membership,
+        (SELECT jsonb_agg(jsonb_build_array(t.close_kind, t.closing_interaction_id IS NOT NULL)) FROM threads t WHERE t.donor_id=d.id) AS step,
+        (SELECT COUNT(*)::int FROM thank_you_drafts y WHERE y.donor_id=d.id) AS drafts
+      FROM donors d WHERE d.org_id=$1 AND d.deleted_at IS NULL ORDER BY d.name`, [o.id]);
+    const eachStep = [
+      ["as each gift was saved", async o => { await o.send(); let codes = []; while ((await facts(o)).gifts < 5 && codes.length < 6) codes.push(await dying()); return codes.length > 0 && codes.every(c => c === 86); }],
+      ["with an installment paid and its pledge still open", o => stoppedAt("UPDATE", "pledges", o.send)],
+      ["with the old term ended and no new one", o => stoppedAt("INSERT", "memberships", o.send)],
+    ];
+    {
+      const undo = async o => { await api("POST", "/imports", o.tok, { id: o.run, name: "steps.csv", sourceFilename: "steps.csv", shape: "transaction", rowsIn: 5, giftsCreated: 5, donorsCreated: 1 }); const u = await undoAndWait(H.BASE, o.tok, o.run); await settle(o); return { status: u.status, people: await did(o) }; };
+      const o = await doers(); await o.send(); w = await worker(); await finished(o.run); await settle(o); await kill(w);
+      const want = await did(o), of = n => want.find(x => x.name === n) || {};
+      ok("§12 nobody stops it: the pledges are paid, the membership renewed and the volunteer is a donor too", of("Paul Pledger").pledge?.[0][0] === "fulfilled" && of("Pia Parts").pledge?.[0][2].join() === "true,false"
+        && of("Mo Member").membership?.map(m => m[0]).join() === "renewed,active" && of("Mo Member").step?.[0][0] === "outcome" && of("Vera Volunteer").types.join() === "volunteer,donor" && want.every(x => x.gifts?.length === 1 && x.gifts[0][5] === 1 && x.gifts[0][6] === 1 && x.gifts[0][7] === 0), want);
+      w = await worker(); const undone = await undo(o); await kill(w);
+      for (const [what, stop] of eachStep) {
+        const x = await doers();
+        ok(`§12 it stopped ${what}`, await stop(x));
+        w = await worker(); await finished(x.run); await settle(x);
+        same(`§12 stopped ${what}, everybody ends as if nobody had stopped it`, await did(x), want);
+        const r = await assertSurfacesAgree(x.id, { token: x.tok, q, soft: true, label: "§12" });
+        ok(`§12 …and every screen agrees on the money`, r.ok, r.diffs.slice(0, 4));
+        same(`§12 …and Undo leaves what it leaves for the import nobody stopped`, await undo(x), undone);
+        await kill(w);
+      }
+    }
+
+    {
+      // What a person did while Steward was stopped stands, and a gift that was finished isn't looked at again.
+      const x = await doers(); await stoppedAt("INSERT", "interactions", x.send);   // all five in, and none past its totals
+      await q("UPDATE pledges SET status='cancelled' WHERE org_id=$1 AND donor_id LIKE 'paul%'", [x.id]);
+      const h = await hold(`import-facts:${x.run}`);
+      w = await worker(); await until(async () => (await q("SELECT 1 FROM events_outbox WHERE org_id=$1 AND type='gift.recorded' AND NOT ready", [x.id])).length === 0, 60000, 25);
+      await sleep(300); await kill(w); await h.release();   // every gift finished, and nothing cleared
+      const nell = (await one("SELECT id FROM donors WHERE org_id=$1 AND name='Nell New'", [x.id])).id;
+      await q("INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_by,created_by_name) VALUES ($1,$2,$3,15,$4,'open','system:test','test')", [`pl_new_${x.id}`, x.id, nell, back(0)]);
+      await q("INSERT INTO pledge_installments (id,org_id,pledge_id,seq,due_date,amount) VALUES ($1,$2,$3,1,$4,15)", [`pi_new_${x.id}`, x.id, `pl_new_${x.id}`, back(0)]);
+      w = await worker(); await finished(x.run); await settle(x); await kill(w);
+      const p = Object.fromEntries((await did(x)).map(r => [r.name, [r.pledge?.[0][0], r.pledge?.[0][2].join(), r.gifts?.[0][2]]]));
+      same("§12 a pledge she closed meanwhile stays closed, and a gift that was finished doesn't pay a pledge made since", [p["Paul Pledger"], p["Nell New"], p["Pia Parts"]], [["cancelled", "false", false], ["open", "false", false], ["open", "true,false", true]]);
     }
 
     // ── §10 · a gift she deletes while Steward is stopped stays deleted ────
