@@ -30,7 +30,8 @@ const { orgDayOf } = require("../../shared/numbers/orgTime");
 const { newId } = require("../shared/newId");
 
 const WAIT_MS = 20000, READ_MS = 10000, SETTLE_AFTER_MS = 120000, QUICK_MS = 5000;
-const LIMITS = { askMs: 15000 };   // how long a change waits for Stripe's answer
+const LIMITS = { askMs: 15000, cardMs: 12000 };   // how long a change waits for Stripe's answer; and a new card, for all it asks together. With half of it once more (askNow) that is still less than WAIT_MS, so a donor's Stop is never turned away by it
+const PAY_MS = 5000;   // a payment isn't asked for with less than this left
 const RUNNING = ["active", "recovered"], LATE = ["past_due", "recovering"], ENDED = ["canceled", "incomplete_expired"];
 const SYSTEM = { id: "system:plan-changes", name: "Steward", kind: "system" };
 const MEMBERSHIP_PRICE = "This gift renews a membership, so its amount is the membership's price.";
@@ -51,6 +52,8 @@ const load = async (orgId, id) => (await query("SELECT * FROM recurring_subscrip
 // The plan as the page that was pressed showed it, when it says; else as it was read just now.
 const seenIn = (body, row) => { const s = body && body.seen; return s && typeof s.status === "string" && Number.isFinite(s.amount) ? { status: s.status, amount: s.amount } : row; };
 const asking = r => !!r.pending_change && r.pending_change.action !== "clean";   // "clean" is an invoice still to be put away: it holds nobody up
+// Paused in Stripe: collection is paused (the status stays as it was), or the plan itself is, which is Stripe's newer way.
+const pausedThere = s => !!s.pause_collection || s.status === "paused";
 const missing = e => !!e && e.code === "resource_missing";
 const noAnswer = e => !["StripeInvalidRequestError", "StripeCardError", "StripeAuthenticationError", "StripePermissionError", "StripeRateLimitError"].includes(e && e.type);
 // Stripe may still do it: the wait ran out, the same key is still in use, or it broke half way. A line that dropped at once isn't that.
@@ -366,8 +369,56 @@ async function settleDue({ orgId = null, olderThanMs = SETTLE_AFTER_MS } = {}) {
 }
 // Stripe's own word: true, false, or null when it can't be asked. A plan that has ended there is not running again.
 async function stillPaused(row, acct, client = stripe) {
-  try { const s = await read(row.stripe_subscription_id, acct, client); return !!s.pause_collection || ENDED.includes(s.status); } catch { return null; }
+  try { const s = await read(row.stripe_subscription_id, acct, client); return pausedThere(s) || ENDED.includes(s.status); } catch { return null; }
 }
 
-module.exports = { mount, door, change, seenIn, settleDue, startedAgain, endedInStripe, stoppedByChoice, amountSetSince, changedSince, noAnswer, LIMITS, stillDue, stillPaused, read, asking, priceOf, centsOf, each, RUNNING, LATE, STOPPED_CARD, MEMBERSHIP_PRICE, SYSTEM };
+// ── A donor's new card (FIX-235) ──
+// Saved on the plan, and the late payment tried on it once, under the lock every stop and pause takes: whichever was first
+// is finished first. Only a gift that is running, in Steward and in Stripe, is charged. A paused one keeps the card.
+// Anything unknown before the payment is asked for: nothing is paid, and the message is asked for again (tellAgain, a 500).
+// No answer to the payment itself: it may have been taken, so it isn't asked for twice, and Stripe's own message says.
+//   seenBefore()   was this message handled already?      written(row)   writes that it was, last, so a message told again still tries
+const again = why => Object.assign(new Error(`asked for again: ${why}`), { tellAgain: true });
+const unsure = e => noAnswer(e) || e.type === "StripeRateLimitError";   // no answer, or "too busy": not a refusal
+async function newCard({ orgId, sub, acct, paymentMethod, event, seenBefore, written }) {
+  const [plan] = await query("SELECT id FROM recurring_subscriptions WHERE stripe_subscription_id = ? AND org_id = ?", [sub, orgId]);
+  if (!plan) return;
+  const letGoOfLock = await LOCK.take(`portal-sub:${plan.id}`, { waitMs: WAIT_MS });
+  if (!letGoOfLock) throw again("this plan is being changed");
+  const until = performance.now() + LIMITS.cardMs, left = () => Math.floor(until - performance.now());
+  // One question, in what is left of the time and never more than half of it: Stripe's own client asks once more, with the
+  // same key, when a line drops, and that must be over before a donor's Stop gives up waiting for the lock.
+  const askNow = async (what, least, f) => {
+    if (left() < least) throw again(`no time left to ask ${what}`);
+    return f({ stripeAccount: acct, timeout: Math.min(left(), LIMITS.cardMs / 2), maxNetworkRetries: 0 });
+  };
+  const sure = async (what, f) => { try { return await askNow(what, 1, f); } catch (e) { if (unsure(e)) throw again(`Stripe didn't say ${what}`); throw e; } };
+  try {
+    if (await seenBefore()) return;
+    const row = await load(orgId, plan.id);
+    if (!row || row.status === "canceled") return;
+    if (asking(row) && ["stop", "pause"].includes(row.pending_change.action)) throw again("a change to this plan is being answered");
+    // A card changed after this one is saved already: this message is late, and the newer card stays.
+    if ((await query("SELECT 1 AS x FROM payment_recovery_events WHERE org_id = ? AND subscription_id = ? AND type = 'card_updated' AND (detail->>'told')::float8 > ?::float8 LIMIT 1", [orgId, sub, event.created || 0])).length) return;
+    const s = await sure("how this plan is", o => stripe.subscriptions.retrieve(sub, {}, o)).catch(e => { if (missing(e)) return null; throw e; });
+    if (!s || ENDED.includes(s.status)) return;
+    // Saving the same card twice does no harm, and Stripe answers a used key with its old failure, so each try has its own.
+    await sure("whether the card was saved", o => stripe.subscriptions.update(sub, { default_payment_method: paymentMethod }, { ...o, idempotencyKey: `card:${event.id}:save:${newId("try")}` }));
+    const runs = [...RUNNING, ...LATE].includes(row.status) && !pausedThere(s) && !s.cancel_at_period_end;
+    if (runs && s.latest_invoice) {
+      const inv = await sure("whether anything is owed", o => stripe.invoices.retrieve(s.latest_invoice, {}, o));
+      if (inv.status === "open") {
+        try { await askNow("for the payment", PAY_MS, o => stripe.invoices.pay(inv.id, {}, { ...o, idempotencyKey: `card:${event.id}:pay` })); }
+        catch (e) {
+          if (e.tellAgain) throw e;
+          if (e.type === "StripeRateLimitError") throw again("Stripe was too busy to try the payment");
+          console.error(`[plan] ${plan.id}: the late payment on a new card:`, e.type || "", e.message);
+        }
+      }
+    }
+    await written(row);
+  } finally { letGoOfLock(); }
+}
+
+module.exports = { mount, door, change, newCard, again, unsure, seenIn, settleDue, startedAgain, endedInStripe, stoppedByChoice, amountSetSince, changedSince, noAnswer, LIMITS, stillDue, stillPaused, read, asking, priceOf, centsOf, each, RUNNING, LATE, STOPPED_CARD, MEMBERSHIP_PRICE, SYSTEM };
 require("../core/runningPlans").onPlans(module.exports);
