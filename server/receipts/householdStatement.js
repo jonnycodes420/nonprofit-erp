@@ -12,7 +12,7 @@
 // total is always the members' statements added up.
 //
 // YEAREND-1: it is planned by statementPlan.js and made by statementIssue.js, as everyone's is. A member who was erased,
-// is in Trash or has nothing left to state is not on it; one who has died is, since the household files for that year. Making it emails nothing.
+// is in Trash or has nothing left to state is not on it, and the profile's panel says who and why (FIX-211); one who has died is, since the household files for that year. Making it emails nothing.
 //
 // It is stored as its own receipt type, `household_year_end`, on the primary member's record with
 // `household_id`, so it never takes the place of anyone's own statement
@@ -59,9 +59,10 @@ function mountHousehold(app, ctx) {
     if (!year) return res.status(400).json({ error: "year required" });
     const c = await householdChoice(query, orgId, req.params.id);
     if (!c) return res.status(404).json({ error: "Household not found" });
-    const { entry: e } = await PLAN.planHousehold(query, orgId, req.params.id, year, { today: await issuer.today(orgId), asked: true });
+    const plan = await PLAN.planHousehold(query, orgId, req.params.id, year, { today: await issuer.today(orgId), asked: true }), e = plan.entry;
     res.json({ household: c.household, year, totalCents: e ? e.totalCents : 0, deductibleCents: e ? e.deductibleCents : 0,
-               members: e ? e.people.map(p => ({ id: p.id, name: p.name, totalCents: p.totalCents, lines: e.lines.filter(l => l.giver === p.name).length })) : [] });
+               members: e ? e.people.map(p => ({ id: p.id, name: p.name, totalCents: p.totalCents, lines: e.lines.filter(l => l.giver === p.name).length })) : [],
+               notOn: (e || plan).notOn || [] });
   }));
 
   app.post("/households/:id/year-end-statement", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -74,7 +75,7 @@ function mountHousehold(app, ctx) {
     if (!out.receipt) return res.status(out.skipped === "not_found" ? 404 : 400).json({ error: out.sentence, reason: out.skipped, sentence: out.sentence });
     if (b.send === true) await emailOne(org, out.receipt, actor(req));
     const [row] = await query("SELECT * FROM receipts WHERE id = ?", [out.receipt.id]);
-    res.status(201).json(row);
+    res.status(201).json({ ...row, notOn: out.entry.notOn || [] });   // FIX-211: who isn't on it, and why, for staff; the paper is as it was
   }));
 }
 

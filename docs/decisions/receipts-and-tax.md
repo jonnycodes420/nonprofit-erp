@@ -132,6 +132,7 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   don't; `statementIssue.js` makes it. The run, the preview, the profile's button, the household's and Reissue all go
   through both. Who is left out: erased, deceased (the profile can still make one when a family asks), no name, refunded in
   full, credits only, lost dispute only, samples only. Nobody is skipped without being named; an erased person is a count.
+  A household's own statement says so too: `notOn`, on the profile's panel and in the preview, for staff and never on the paper (FIX-211).
 - **Legal name, EIN and receipt address block; a signature doesn't (YEAREND-1).** `shared/receiptsReady.js`
   `statementFieldsMissing`. An example EIN counts as missing. Checked when a run starts, for each paper, when the list is
   built and again at each email. A preview is allowed and says what is missing.
