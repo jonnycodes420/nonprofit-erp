@@ -33,11 +33,14 @@ const freePort = () => new Promise(r => { const s = http.createServer().listen(0
 
 const A = "org_fix99a", B = "org_fix99b", SECRET = "zz-fix99-value";
 const KEY = "stw_" + crypto.randomBytes(24).toString("hex"), PORTAL = crypto.randomBytes(24).toString("hex");
-const org = (id, slug) => `INSERT INTO orgs (id, name, org_slug, onboarding_complete, subscription_status, plan) VALUES ('${id}', '${slug}', '${slug}', 1, 'active', 'team')`;
+const org = (id, slug) => `INSERT INTO orgs (id, name, org_slug, onboarding_complete, subscription_status, plan, org_kind) VALUES ('${id}', '${slug}', '${slug}', 1, 'active', 'team', 'customer')`;
 const FIXTURE = { key: KEY, portal: PORTAL, cookie: "steward_portal", sql: [
   org(A, "fix99-a"), org(B, "fix99-b"),
   `INSERT INTO users (id, org_id, email, password_hash, name, role) VALUES ('u_fix99a', '${A}', 'a@fix99.test', 'x', 'Ada', 'admin')`,
   `INSERT INTO users (id, org_id, email, password_hash, name, role, is_super_admin) VALUES ('u_fix99boss', '${A}', 'boss@fix99.test', 'x', 'Bo', 'admin', true)`,
+  `INSERT INTO users (id, org_id, email, password_hash, name, role) VALUES ('u_fix99b', '${B}', 'b@fix99.test', 'x', 'Bea', 'admin')`,
+  `INSERT INTO users (id, org_id, email, password_hash, name, role, deactivated_at) VALUES ('u_fix99gone', '${B}', 'gone@fix99.test', 'x', 'Gus', 'staff', NOW())`,
+  ...[["a", A], ["b", B]].map(([k, o]) => `INSERT INTO mailbox_connections (id, user_id, org_id, provider, address, status, credentials_sealed) VALUES ('mc_fix99${k}', 'u_fix99${k}', '${o}', 'google', '${k}@fix99.test', 'active', 'v1.not-real')`),
   `INSERT INTO org_memberships (id, user_id, org_id, role, created_by) VALUES ('m_fix99', 'u_fix99a', '${B}', 'admin', 'u_fix99a')`,
   `INSERT INTO support_sessions (id, org_id, user_id, support_name, created_by, expires_at) VALUES ('sup_fix99', '${B}', 'u_fix99boss', 'Steward support (Bo)', 'u_fix99boss', NOW() + INTERVAL '1 hour')`,
   `INSERT INTO donors (id, org_id, name, email, status, stage, total_giving, gift_count, tags) VALUES ('d_fix99a', '${A}', '${SECRET}', 'one@fix99.test', 'new', 'prospect', 0, 0, '[]'), ('d_fix99b', '${B}', '${SECRET}', 'two@fix99.test', 'new', 'prospect', 0, 0, '[]')`,
@@ -87,10 +90,10 @@ async function child(mode, more = {}) {
     ok("§2 every answer is the one it would have been", s.same.every(Boolean), s.same);
     const crossed = ["readsAll", "readsAllSetwise", "readsAllOnPool", "readsAllInTx"].map(n => (at(s.list.crossed, n)[0] || {}).n);
     ok("§2 another organization's rows are counted, on both pools and in a transaction", crossed.join() === "2,1,1,1", crossed);
-    ok("§2 and nothing else is: her own rows, and sixty at once for two organizations", s.list.crossed.length === 4, s.list.crossed);
+    ok("§2 and nothing else is: her own rows, and sixty at once for two organizations", s.list.crossed.length === 6, s.list.crossed);
     const about = p => mails.filter(m => JSON.stringify(m).includes(p));
     ok("§2 one alert for the place that did it twice", about(s.lines.readsAll + "<").length === 1, mails.map(m => m.subject));
-    ok("§2 a mail names the place and the table, and nothing of anybody's", mails.length === 4 && !mails.some(m => [A, B, SECRET, "SELECT", "d_fix99"].some(x => JSON.stringify(m).includes(x))), mails.map(m => m.html));
+    ok("§2 a mail names the place and the table, and nothing of anybody's", mails.length === 6 && !mails.some(m => [A, B, SECRET, "SELECT", "d_fix99"].some(x => JSON.stringify(m).includes(x))), mails.map(m => m.html));
 
     ok("§3 two organizations' jobs and one with none, all enqueued from one request: each carries its own", JSON.stringify(s.jobs) === JSON.stringify({ a: A, b: B, none: null }) || (s.jobs.a === A && s.jobs.b === B && s.jobs.none === null), s.jobs);
 
@@ -99,8 +102,14 @@ async function child(mode, more = {}) {
     ok("§4 her own row, while she is in her second organization, is not a crossing", s.ownRow.status === 200 && s.ownRow.more === 0, s.ownRow);
     ok("§4 nor is Steward's staff page, which reads every organization", s.staffPage.status === 200 && s.staffPage.more === 0, s.staffPage);
 
+    const p = s.onPurpose;
+    ok("§4 a read that crosses on purpose is no crossing: the mailbox check, with two live organizations", p.mailboxes.r.join() === [A, B].join() && p.mailboxes.more === 0, p.mailboxes);
+    ok("§4 nor inviting somebody with a login elsewhere", p.invite.r.error === "already_user" && p.invite.more === 0, p.invite);
+    ok("§4 nor switching organization, listing hers, or working in her second", [p.switchTo, p.myOrgs, p.donorsInSecond].every(x => x.r === 200 && x.more === 0), p);
+    ok("§4 her first organization's logins, and its donors joined to them, are crossings while she is in her second", s.firstOrg.logins === 1 && s.firstOrg.joined === 1, s.firstOrg);
+
     const h = s.healthRaw, walls = Object.fromEntries(Object.entries(h).filter(([k]) => /wall/i.test(k)));
-    ok("§5 /health says it is watching, and two counts", walls.walls === "watching" && Object.keys(walls).length === 3 && walls.wallsUnnamed >= 1 && walls.wallsCrossed === 5, walls);
+    ok("§5 /health says it is watching, and two counts", walls.walls === "watching" && Object.keys(walls).length === 3 && walls.wallsUnnamed >= 1 && walls.wallsCrossed === 7, walls);
     ok("§5 and never a place", !/fix99Child|\.js:\d+/.test(JSON.stringify(h)), JSON.stringify(h).match(/[\w/]+\.js:\d+/));
     const onOps = s.ops.unnamed || {};
     ok("§5 /ops lists it for a super-admin", s.ops.status === 200 && onOps.ok && (onOps.unnamed.find(p => p.place === s.lines.readsUnnamed) || {}).n === 3 && /can't see a total/.test(onOps.note), onOps.error || s.ops.status);
@@ -116,6 +125,11 @@ async function child(mode, more = {}) {
     await (async () => { const c = await connect(DB); await c.query("DELETE FROM ops_alert_marks WHERE hour_key LIKE 'walls:%'"); await c.end(); })();
     const next = await child("second");
     ok("§2 (with no mark for today, that process does ask for the alert)", next.asked === 1, next.asked);
+    const dropped = await child("drop");
+    ok("§7 a connection dropped at that step fails one statement in each pool, and the process lives", !dropped.error && dropped.drops.length === 2 && dropped.drops.every(d => d.failed && d.after === 1 && d.left === 0), dropped.drops);
+    const late = await child("late");
+    ok("§6 until the tables are known /health does not say it is watching", late.threw === true && late.before.walls === "starting", late.before);
+    ok("§6 …and a later try starts the watch without a restart", late.known === true && late.after.walls === "watching" && late.after.wallsUnnamed === 1, late.after);
     const off = await child("off", { DB_WALLS: "off" });
     ok("§6 DB_WALLS=off: the same rows, nothing counted, and /health says off", off.rows === 2 && !off.list.unnamed.length && !off.list.crossed.length && off.asked === 0 && off.health.walls === "off", off.health);
   } finally {

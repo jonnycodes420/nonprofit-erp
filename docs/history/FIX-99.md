@@ -14,6 +14,12 @@ named the caller's caller, or nothing. The list is kept in `ops_snapshots`, one 
 `users` row stays in the first organization they belonged to, so reading it in their second is not a crossing; nor are `/admin` and
 `/ops` for Steward's own staff, though a support session inside one organization is held to that one.
 
+**Found in review, before it merged.** (1) A connection dropped while it was being set back to itself ended the whole process, because
+pg-pool has no error listener on at that step. (2) Reads that cross on purpose raised alarms: the mailbox check, inviting somebody with
+a login elsewhere, and switching organization. They now say why they cross, or read whose row it is. (3) A login read without its id was
+excused if it was in the asker's first organization, which hid real crossings there; only a row that says whose it is can be theirs.
+(4) One failed read of the tables at start left nothing watched while `/health` said "watching". It tries again, and says "starting".
+
 **Cost.** About 0.01 ms a statement, 0.03 ms for one that names nothing, and one short trip for each new connection.
 
 **The test** (`tests/fix99-walls.test.js`) makes its database's owner the way Supabase does, and starts every connection as a weaker

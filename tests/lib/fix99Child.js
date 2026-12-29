@@ -33,12 +33,14 @@ const readsAll = () => query("SELECT id, org_id FROM donors WHERE org_id = ANY(?
 const readsAllSetwise = () => querySetwise("SELECT id, org_id FROM donors WHERE org_id = ANY(?::text[]) ORDER BY id", [[A, B]]);
 const readsAllOnPool = () => pool.query("SELECT id, org_id FROM donors WHERE org_id = ANY($1::text[]) ORDER BY id", [[A, B]]);
 const readsAllInTx = () => withTransaction(c => c.query("SELECT id, org_id FROM donors WHERE org_id = ANY($1::text[]) ORDER BY id", [[A, B]]));
+const readsLogins = () => query("SELECT org_id, email FROM users WHERE org_id = ?", [A]);
+const readsJoined = () => query("SELECT u.email, d.org_id FROM users u JOIN donors d ON d.org_id = u.org_id WHERE u.org_id = ?", [A]);
 const readsOwn = () => query("SELECT id, org_id FROM donors WHERE org_id = ?", [A]);
 const lineOf = fn => { const src = require("fs").readFileSync(__filename, "utf8").split("\n"); return `tests/lib/fix99Child.js:${src.findIndex(l => l.startsWith(`const ${fn} =`)) + 1}`; };
-out.lines = Object.fromEntries(["readsUnnamed", "readsAll", "readsAllSetwise", "readsAllOnPool", "readsAllInTx", "readsOwn"].map(n => [n, lineOf(n)]));
+out.lines = Object.fromEntries(["readsUnnamed", "readsAll", "readsAllSetwise", "readsAllOnPool", "readsAllInTx", "readsLogins", "readsJoined", "readsOwn"].map(n => [n, lineOf(n)]));
 
-async function call(url, headers = {}) {
-  const r = await fetch(`http://localhost:${process.env.PORT}${url}`, { headers });
+async function call(url, headers = {}, body = null) {
+  const r = await fetch(`http://localhost:${process.env.PORT}${url}`, body ? { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) } : { headers });
   const text = await r.text();
   return { status: r.status, text, body: (() => { try { return JSON.parse(text); } catch { return null; } })() };
 }
@@ -102,6 +104,19 @@ async function server() {
   let was = crossedNow(); const me = await call("/me", bearer({ userId: "u_fix99a", orgId: B })); out.ownRow = { status: me.status, more: crossedNow() - was };
   was = crossedNow(); const orgs = await call("/admin/orgs", bearer(boss)); out.staffPage = { status: orgs.status, more: crossedNow() - was };
 
+  // Reads that cross on purpose, reached from inside one organization: with two live ones, none is a crossing.
+  const asAda = fn => S.middleware({}, {}, () => { S.name(B, { userId: "u_fix99a" }); return fn(); });
+  const quiet = async fn => { const b = crossedNow(), e = S.list().errors; const r = await fn(); return { r, more: crossedNow() - b, errors: S.list().errors - e }; };
+  out.onPurpose = {
+    mailboxes: await quiet(() => S.forOrg(A, async () => { const g = await require("../../server/mail/staleMailboxes").staleMailboxes(query, { staleMs: 1000 }); return [...new Set(g.rows.map(r => r.org_id))].sort(); })),
+    invite: await quiet(async () => (await call("/auth/invite", bearer(admin), { email: "gone@fix99.test", role: "staff" })).body),
+    switchTo: await quiet(async () => (await call("/auth/switch-org", bearer(admin), { orgId: B })).status),
+    myOrgs: await quiet(async () => (await call("/me/orgs", bearer({ userId: "u_fix99a", orgId: B }))).status),
+    donorsInSecond: await quiet(async () => (await call("/donors", bearer({ userId: "u_fix99a", orgId: B }))).status),
+  };
+  // The other side: while she works in her second organization, her first one's logins and donors are still another's.
+  out.firstOrg = { logins: (await quiet(() => asAda(readsLogins))).more, joined: (await quiet(() => asAda(readsJoined))).more };
+
   // §5 what each page says
   out.healthRaw = (await call("/health")).body;
   const U = require("../../server/admin/unnamedList");
@@ -113,7 +128,7 @@ async function server() {
   out.ops = { status: ops.status, unnamed: ops.body && ops.body.unnamed };
   out.opsAsAdmin = (await call("/ops", bearer(admin))).status;
   out.list = S.list();
-  out.alertsAsked = await until(async () => (await query("SELECT 1 FROM ops_alert_marks WHERE hour_key LIKE 'walls:%'")).length >= 4, 5000);
+  out.alertsAsked = await until(async () => (await query("SELECT 1 FROM ops_alert_marks WHERE hour_key LIKE 'walls:%'")).length >= 6, 5000);
 
   // §6 a watcher that breaks
   const errors = [S.list().errors], mark = () => errors.push(S.list().errors);
@@ -144,5 +159,33 @@ async function light() {
   await sleep(500);
   Object.assign(out, { asked: asked.length, list: S.list(), health: S.health() });
 }
-(mode === "server" ? server() : light()).then(() => { process.stdout.write("\n@@" + JSON.stringify(out) + "\n", () => process.exit(0)); },
+// A connection dropped while it is being made itself again: one failed statement in each pool, and the process lives.
+async function drop() {
+  const { Client } = require("pg"), send = Client.prototype.query;
+  let left = 0;
+  Client.prototype.query = function (q, ...rest) {
+    if (left && (typeof q === "string" ? q : q && q.text) === "SET ROLE NONE") { left--; const r = send.call(this, q, ...rest); this.connection.stream.destroy(new Error("planted drop")); return r; }
+    return send.call(this, q, ...rest);
+  };
+  out.drops = [];
+  for (const p of [pool, require("../../server/shared/pools").setPool()]) {
+    left = 1;
+    const failed = await p.query("SELECT 1 AS one").then(() => false, e => e.message);
+    await sleep(100);
+    out.drops.push({ failed, after: (await p.query("SELECT 1 AS one")).rows[0].one, left });
+  }
+}
+// The first two reads of the tables fail. Nothing is watched, /health says so, and a later try starts the watch by itself.
+async function late() {
+  const S = require("../../server/db/orgScope");
+  let refuse = 2;
+  const flaky = { query: (...a) => refuse-- > 0 ? Promise.reject(new Error("planted")) : pool.query(...a) };
+  out.threw = await S.learn(flaky).then(() => false, () => true);
+  await readsUnnamed();
+  out.before = S.health();
+  out.known = await until(async () => S.health().walls === "watching", 15000);
+  await readsUnnamed();
+  out.after = S.health();
+}
+({ server, drop, late }[mode] || light)().then(() => { process.stdout.write("\n@@" + JSON.stringify(out) + "\n", () => process.exit(0)); },
   e => { process.stdout.write("\n@@" + JSON.stringify({ ...out, error: e.stack }) + "\n", () => process.exit(1)); });

@@ -108,7 +108,7 @@ async function sessionOrgOf(req) {
 // Loader for the session cache: the live revocation state for one user, or null
 // if the row is gone (deleted/removed → no pass-through, ever).
 async function loadUserSession(userId) {
-  const rows = await query("SELECT sessions_valid_after, role, org_id, deactivated_at, name FROM users WHERE id = ?", [userId]);
+  const rows = await query("SELECT id, sessions_valid_after, role, org_id, deactivated_at, name FROM users WHERE id = ?", [userId]);
   return rows.length ? rows[0] : null;
 }
 
@@ -190,7 +190,7 @@ async function requireAuth(req, res, next) {
       if (s.dead) return res.status(401).json({ error: "support_session_ended", message: s.dead });
       req.user = { ...payload, role: "admin", orgId: s.orgId, isSuperAdmin: true,
                    support: { id: s.id, name: s.name, writable: s.writable } };
-      ORG_SCOPE.name(s.orgId, { userId: payload.userId, homeOrg: info.org_id });   // FIX-99: inside one organization, so that one
+      ORG_SCOPE.name(s.orgId, { userId: payload.userId });   // FIX-99: inside one organization, so that one
       const refusal = S.readOnlyRefusal(req, req.user.support);
       if (refusal) {
         if (req.audit) req.audit.skip("support_read_only");
@@ -212,7 +212,7 @@ async function requireAuth(req, res, next) {
     if (tab) { orgId = tab.orgId; role = tab.role; }
     // FIX-57: her name as set, so what she does is signed with it, not her email.
     req.user = { ...payload, role, orgId, name: String(info.name || "").trim() || null };
-    ORG_SCOPE.name(orgId, { userId: payload.userId, homeOrg: info.org_id, superAdmin: payload.isSuperAdmin === true, url: req.originalUrl });   // FIX-99
+    ORG_SCOPE.name(orgId, { userId: payload.userId, superAdmin: payload.isSuperAdmin === true, url: req.originalUrl });   // FIX-99
     // SECURE-2: a Sentry event names the org and the user by id, never by name.
     if (process.env.SENTRY_DSN) { try { const sc = require("@sentry/node").getIsolationScope(); sc.setTag("org_id", info.org_id); sc.setUser({ id: payload.userId }); } catch { /* never fails a request */ } }
     // BUILD-98 (switch) Part 8 — a setup-only session (an admin whose org

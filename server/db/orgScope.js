@@ -36,17 +36,16 @@ const middleware = (req, res, next) => scopes.run(scope(null), next);
 const now = () => scopes.getStore() || null;
 
 // The door has settled who this request is. `userId` is theirs, for the one kind of row that may be another organization's:
-// their own (a person's users row stays in the first organization they belonged to, `homeOrg`). `superAdmin` on /admin or /ops reads
+// their own (a person's users row stays in the first organization they belonged to). `superAdmin` on /admin or /ops reads
 // every organization by design; the same person inside one organization, a support session too, is in that one.
 const STAFF_PAGES = /^\/(?:admin|ops)(?:[/?]|$)/;
-function name(org, { userId = null, homeOrg = null, superAdmin = false, url = "" } = {}) {
+function name(org, { userId = null, superAdmin = false, url = "" } = {}) {
   const s = scopes.getStore();
   if (!s || !org) return;
   const across = superAdmin && STAFF_PAGES.test(String(url));
   s.org = across ? null : String(org);
   s.across = across ? "Steward's own staff pages" : null;
   s.userId = userId == null ? null : String(userId);
-  s.homeOrg = homeOrg == null ? null : String(homeOrg);
 }
 
 // ── Which statements touch a table that has org_id ─────────────────────────────────────────────────────────────────
@@ -73,23 +72,31 @@ function tableIn(text) {
 }
 
 // The tables, read once the schema is up, and again when the app makes one or adds org_id to one while it runs.
-let source = null, again = null;
+// A read that fails is tried again, a little later each time, until one works: until then nothing is watched, and /health says so.
+let source = null, again = null, tries = 0;
 const seenLayout = new Set();
 async function learn(pool) {
   if (!ON) return;
   if (pool) source = pool;
-  const { rows } = await apart(() => source.query(
-    `SELECT c.relname AS t FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped
-      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')`));
-  tables = new Set(rows.map(r => r.t));
-  memo.clear();
+  try {
+    const { rows } = await apart(() => source.query(
+      `SELECT c.relname AS t FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'org_id' AND NOT a.attisdropped
+        WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p')`));
+    if (!rows.length) throw new Error("no table has org_id yet");
+    tables = new Set(rows.map(r => r.t));
+    memo.clear(); tries = 0;
+  } catch (e) { stats.errors++; learnSoon(Math.min(60000, 2000 * 2 ** tries++)); throw e; }
+}
+function learnSoon(ms) {
+  if (again) return;
+  apart(() => { again = setTimeout(() => { again = null; learn().catch(() => { /* counted, and set to try again */ }); }, ms); if (again.unref) again.unref(); });
 }
 const LAYOUT = /^\s*(?:create|alter|do)\b/i;
 function noteLayout(text) {
   const key = text.slice(0, 200);
   if (again || seenLayout.has(key)) return;
   if (seenLayout.size < 1000) seenLayout.add(key);
-  apart(() => { again = setTimeout(() => { again = null; learn().catch(() => { stats.errors++; }); }, 2000); if (again.unref) again.unref(); });
+  learnSoon(2000);
 }
 
 // ── The place: the nearest line of Steward's own code that isn't the database plumbing ──────────────────────────────
@@ -152,14 +159,14 @@ function note(text) {
   if (typeof text !== "string" || !tables) return null;
   if (LAYOUT.test(text)) noteLayout(text);
   if (s && s.across) return null;
-  if (s && s.org) return { org: s.org, userId: s.userId || null, homeOrg: s.homeOrg || null, text, at: trace() };
+  if (s && s.org) return { org: s.org, userId: s.userId || null, text, at: trace() };
   const t = tableIn(text);
   if (t) count(unnamed, placeOf(trace()), t);
   return null;
 }
-// The asker's own row in another organization they belong to. A users row read without its id is taken for theirs when it is
-// in their first organization: a few columns of the asker, by id, on every page (server/auth/whoAsks.js).
-const theirOwn = (row, c, t) => !!c.userId && ((t === "users" && ("id" in row ? String(row.id) === c.userId : String(row.org_id) === c.homeOrg)) || (t === "org_memberships" && String(row.user_id) === c.userId));
+// The asker's own row in another organization they belong to. Only a row that carries whose it is can be theirs, so a read of
+// the asker selects the id too (server/auth/whoAsks.js, access.js, auth.js).
+const theirOwn = (row, c, t) => !!c.userId && ((t === "users" && String(row.id) === c.userId) || (t === "org_memberships" && String(row.user_id) === c.userId));
 function check(c, r) {
   try {
     for (const one of Array.isArray(r) ? r : [r]) {
@@ -200,7 +207,8 @@ function watch(q, rest, send) {
 const byCount = map => [...map.values()].map(p => ({ ...p })).sort((a, b) => b.n - a.n || a.place.localeCompare(b.place));
 const list = () => ({ on: ON, unnamed: byCount(unnamed), crossed: byCount(crossed), errors: stats.errors });
 // For /health, which anyone can read: how many places name nothing, and how many answers held another organization's rows.
-const health = () => (ON ? { walls: "watching", wallsUnnamed: unnamed.size, wallsCrossed: [...crossed.values()].reduce((n, p) => n + p.n, 0) }
+// "starting" until the tables are known, because nothing is watched before that and two zeros would read as good news.
+const health = () => (ON ? { walls: tables ? "watching" : "starting", wallsUnnamed: unnamed.size, wallsCrossed: [...crossed.values()].reduce((n, p) => n + p.n, 0) }
   : { walls: "off", wallsUnnamed: 0, wallsCrossed: 0 });
 // Has anything been counted since the last time this was asked? `back`: what was taken could not be saved.
 const takeChanged = (back = false) => { const was = changed; changed = back; return was; };

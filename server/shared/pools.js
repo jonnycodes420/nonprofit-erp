@@ -49,7 +49,14 @@ let _setPool = null;
 // may hand over one somebody used before. Today every one is already itself and this changes nothing. When a later build
 // works as a weaker database user, a rollback to this one could be handed a connection still set to it, and see no rows at
 // all. Both pools send this once, before a new connection is used (pg-pool's own step for that).
-const asItself = (client, done) => { client.query("SET ROLE NONE", err => done(err || undefined)); };
+// pg-pool has taken its own error listener off by then, and an error nobody listens for ends the process: a connection
+// dropped here is one failed statement. The listener stays on a connection that failed, which the pool throws away.
+const asItself = (client, done) => {
+  let over = false;
+  const end = err => { if (over) return; over = true; if (!err) client.removeListener("error", end); done(err || undefined); };
+  client.on("error", end);
+  client.query("SET ROLE NONE", end);
+};
 function setPool() {
   return _setPool || (_setPool = new Pool({
     Client: require("../db/changeActor").marked(require("pg").Client),   // FIX-99: its statements are watched as the main pool's are

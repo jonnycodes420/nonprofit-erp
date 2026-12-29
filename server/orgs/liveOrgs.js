@@ -19,11 +19,12 @@ const TTL_MS = () => Math.max(0, Number(process.env.LIVE_ORGS_TTL_MS ?? 60 * 100
 let cache = null;   // { at, ids }
 
 async function readLive(query) {
-  const [orgs, users, pays] = await Promise.all([
+  // FIX-99: every organization's logins, on purpose, whoever's work asked (a mailbox read pressed in one organization ends here).
+  const [orgs, users, pays] = await require("../db/orgScope").acrossOrgs("which organizations are in use", () => Promise.all([
     query(`SELECT id, name, org_kind, subscription_status, stripe_subscription_id, archived_at, run_background_work FROM orgs WHERE archived_at IS NULL`, []),
     query(`SELECT org_id, email FROM users WHERE deactivated_at IS NULL`, []),
     query(`SELECT org_id, COUNT(*)::int AS c FROM platform_payments GROUP BY org_id`, []).catch(() => []),
-  ]);
+  ]));
   const byOrg = new Map();
   for (const u of users) { if (!byOrg.has(u.org_id)) byOrg.set(u.org_id, []); byOrg.get(u.org_id).push({ email: u.email }); }
   const paid = new Map(pays.map(r => [r.org_id, Number(r.c) || 0]));
