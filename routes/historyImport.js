@@ -214,19 +214,17 @@ app.post("/history-import/commit", requireAuth, checkWriteAccess, wrap(async (re
                          attachment: it.attachment, dayFirst: it.dayFirst || undefined, wasHtml: it.wasHtml || undefined, line: it.line })]);
       if (it.attachment) attachments.push({ line: it.line, interactionId: id, fileName: it.attachment, donorId: it.match.donorId });
     }
+    // FIX-138: what this run saved is what the database says it wrote, never the number it meant to write
     for (let i = 0; i < ixRows.length; i += CHUNK) {
       const batch = ixRows.slice(i, i + CHUNK);
-      await runTx(txc, `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,import_id,metadata)
-                        VALUES ${batch.map(() => "(?,?,?,?,?,?,?,?,?,?::jsonb)").join(",")}`, batch.flat());
+      linesWritten += (await runTx(txc, `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,import_id,metadata)
+                        VALUES ${batch.map(() => "(?,?,?,?,?,?,?,?,?,?::jsonb)").join(",")}`, batch.flat())).changes;
     }
     for (let i = 0; i < taskRows.length; i += CHUNK) {
       const batch = taskRows.slice(i, i + CHUNK);
-      await runTx(txc, `INSERT INTO tasks (id,org_id,title,due,priority,type,done,donor_id,assigned_to,assigned_to_name,created_by,created_by_name,import_id,notes,updated_at)
-                        VALUES ${batch.map(() => "(?,?,?,?,?,?,0,?,?,?,?,?,?,?,NOW())").join(",")}`, batch.flat());
+      tasksCreated += (await runTx(txc, `INSERT INTO tasks (id,org_id,title,due,priority,type,done,donor_id,assigned_to,assigned_to_name,created_by,created_by_name,import_id,notes,updated_at)
+                        VALUES ${batch.map(() => "(?,?,?,?,?,?,0,?,?,?,?,?,?,?,NOW())").join(",")}`, batch.flat())).changes;
     }
-    // FIX-138: what this run saved is read back, never the number it meant to write
-    const [saved] = (await txc.query(`SELECT (SELECT COUNT(*) FROM interactions WHERE org_id=$1 AND import_id=$2)::int AS lines, (SELECT COUNT(*) FROM tasks WHERE org_id=$1 AND import_id=$2)::int AS tasks`, [orgId, runId])).rows;
-    linesWritten = saved.lines; tasksCreated = saved.tasks;
     // Relationships the file names, where the other person is one Steward can
     // find by name without guessing.
     for (const it of write) {

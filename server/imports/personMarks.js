@@ -10,7 +10,7 @@
 //   · deathsHeld: the same rows, said before the import too: a box under the question, "3 rows mention a death, and nobody is marked for them."
 "use strict";
 
-const { namesOf } = require("../core/importSaved");
+const { namesOf, alreadyDeceased } = require("../core/importSaved");
 const FLAG_COLUMNS = [["deceased", "deceased"], ["doNotContact", "do_not_contact"], ["doNotSolicit", "do_not_solicit"], ["doNotMail", "do_not_mail"], ["doNotCall", "do_not_call"], ["doNotEmail", "do_not_email"], ["optOut", "do_not_email"]];
 const COMM_WORDS = { optOut: "Opted out of email", doNotContact: "Do not contact", doNotSolicit: "Do not ask for money", doNotMail: "Do not mail", doNotCall: "Do not call",
                      doNotEmail: "Do not email", deceased: "Marked deceased" };
@@ -43,7 +43,7 @@ async function deathsHeld({ query }, { orgId, u, matches }) {
   const held = u.people.filter(p => (p.deathHeld || []).length), idsOf = p => ((matches.get(p.key) || {}).members || []).map(m => m.id).filter(Boolean);
   if (!held.length) return null;
   const ids = [...new Set(held.flatMap(idsOf))];
-  const dead = new Set(ids.length ? (await query("SELECT id FROM donors WHERE org_id=? AND id = ANY(?) AND deceased = true", [orgId, ids])).map(r => r.id) : []);
+  const dead = await alreadyDeceased(query, orgId, ids);
   const rows = new Map();
   for (const p of held) for (const h of p.deathHeld) {
     if (h.why !== "other" && (p.comms.deceased || idsOf(p).some(id => dead.has(id)))) continue;

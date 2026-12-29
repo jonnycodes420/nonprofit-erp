@@ -2,6 +2,7 @@
 //
 // server/imports/combined.js calls both, for one request.
 //   · keepMarks: a mark the file carries is added to a person it matched, and never taken off: a blank or a No says nothing.
+//   · alreadyDeceased: which of these people are marked already, for a file's rows that mention a death (personMarks.js).
 //   · readBack: the "written" side of the receipt (shared/workbookReceipt.js), counted from the database after the commit by the
 //     ids this request wrote. It used to count the people the import created, so a gift for somebody already here, or one from
 //     this month that is still in the queue, read as a loss.
@@ -79,4 +80,10 @@ async function readBack(query, orgId, { rows, idOf, matched, notMarked }) {
   return { ...out, notMarked: notMarked.map(({ row, ...n }) => n) };
 }
 
-module.exports = { keepMarks, readBack, namesOf };
+// Of these people, the ones already marked deceased.
+async function alreadyDeceased(x, orgId, ids) {
+  if (!ids.length) return new Set();
+  return new Set((await x("SELECT id FROM donors WHERE org_id=? AND id = ANY(?) AND deceased = true", [orgId, ids])).map(r => r.id));
+}
+
+module.exports = { keepMarks, readBack, namesOf, alreadyDeceased };

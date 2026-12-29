@@ -8,6 +8,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 
+const { storedCentsOr0, toDollars } = require("../money/cents");
 const { gate, SOURCE_WAIT_MS } = require("../connections/giftGate");   // FIX-139
 const { askAgain } = require("../connections/sameGiftFile");
 
@@ -86,7 +87,7 @@ JQ.handle("importRecent", async ({ orgId, runId }) => {
 });
 
 // FIX-138: a gift that wasn't saved says whose it is and how much. The id only: GET /imports/:id/progress reads the name as it is now.
-const whose = g => ({ rows: `recent gift ${g.date}`, donorId: g.donorId, amount: Number(g.amount) || 0 });
+const whose = g => ({ rows: `recent gift ${g.date}`, donorId: g.donorId, amount: toDollars(storedCentsOr0(g.amount)) });
 
 async function runRecentWork(orgId, runId, job) {
   const [jr] = await query(`SELECT * FROM import_recent_jobs WHERE import_id=? AND org_id=?`, [runId, orgId]);

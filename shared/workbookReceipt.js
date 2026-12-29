@@ -18,18 +18,13 @@
 // workbookEnd is everything the finish screen says, in one answer: the lines, the three big numbers, the sentence's totals and the notes.
 import { IMPORT_PROMISE_FIELDS, buildImportPromise, importReceiptValue } from "./importShape/workbookSubmission.js";
 import { plural } from "./countWords.js";
+import LATE from "./numbers/lateGifts.js";
+const { lateGifts } = LATE;
 
 const HERE = ["external_id_already_imported", "same_gift_answered"], WAITING = ["same_gift_asked"], NOBODY = ["no_donor_match"];
 // A gifts sheet with no people sheet writes gifts and nothing else.
 const GIFTS_ONLY = ["gifts", "cash", "giftRowsAccounted"];
 const tally = (bag, reasons) => reasons.reduce((t, r) => ({ rows: t.rows + (Number(((bag || {})[r] || {}).rows) || 0), dollars: t.dollars + (Number(((bag || {})[r] || {}).dollars) || 0) }), { rows: 0, dollars: 0 });
-
-// The recent gifts that were not saved once their turn came: `errors` is the progress answer's own list.
-export function lateGifts(errors) {
-  const sum = list => ({ rows: list.length, dollars: list.reduce((t, e) => t + Math.round((Number(e.amount) || 0) * 100), 0) / 100, list });
-  const all = Array.isArray(errors) ? errors.filter(Boolean) : [];
-  return { failed: sum(all.filter(e => !e.asked)), asked: sum(all.filter(e => e.asked)) };
-}
 
 // sub: buildWorkbookSubmission's answer. res: /donors/import-combined's. sem: /donors/import-semantics's, when it was asked.
 export function workbookChecks(sub, res, sem, late = lateGifts()) {
@@ -115,7 +110,7 @@ export function workbookEnd(sub, res, sem, errors) {
   // A gifts sheet with no people sheet names nobody new: its donors are the people its gifts went to.
   const alone = !!(sub && sub.giftAloneItems), made = Number(res && res.created) || 0;
   const donors = alone ? Number(res && res.donorsUpdated) || 0 : read("donors", made), donorsHere = alone ? donors : at("donors").readBack ? at("donors").here : 0;
-  const gifts = read("gifts", Number(res && res.giftsInserted) || 0), cash = read("cash", Number(money.created) || 0);
+  const gifts = read("gifts", Number(res && res.giftsInserted) || 0), cash = read("cash", c(money.created) / 100);
   const added = checks.some(x => !["donors", "excluded", "giftRowsAccounted"].includes(x.key) && Number(x.written) > 0) || donors > donorsHere;
   const waiting = at("gifts").waiting || 0, giftsHere = at("gifts").here || 0;
   return {
