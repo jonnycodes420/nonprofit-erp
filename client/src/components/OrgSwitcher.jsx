@@ -24,12 +24,13 @@ export default function OrgSwitcher({ orgs, currentId, onClose }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [setUp, setSetUp] = useState("");   // FIX-172: where to set up two-factor, when that is what the organization asks for
   const go = async (o, why) => {
-    setBusy(true); setErr("");
+    setBusy(true); setErr(""); setSetUp("");
     try {
       const r = await apiFetch("/auth/switch-org", { method: "POST", body: JSON.stringify({ orgId: o.id, ...(why ? { reason: why } : {}) }) });
       takeSession(r);
-    } catch (e) { setErr(errorMessage(e, "That didn't switch. Try again.")); setBusy(false); }
+    } catch (e) { setErr(errorMessage(e, "That didn't switch. Try again.")); setSetUp((e && e.setupUrl) || ""); setBusy(false); }
   };
   const choose = o => { if (o.id === currentId) return; if (o.needsReason) { setPick(o); setReason(""); } else go(o); };
   return <Modal onClose={onClose} title="Switch organization" subtitle="You're signed in to one organization at a time." width={440} ariaLabel="Switch organization">
@@ -58,7 +59,8 @@ export default function OrgSwitcher({ orgs, currentId, onClose }) {
           </button>
         </div>
       </div>}
-      {err && <div role="alert" style={{ marginTop: 10, fontSize: 13, color: T.ink, background: T.bg || T.bg, border: "1px solid " + T.gold, borderRadius: 8, padding: "8px 12px" }}>{err}</div>}
+      {err && <div role="alert" style={{ marginTop: 10, fontSize: 13, color: T.ink, background: T.bg || T.bg, border: "1px solid " + T.gold, borderRadius: 8, padding: "8px 12px", lineHeight: 1.5 }}>{err}
+        {setUp && <a href={setUp} data-testid="switch-org-setup" style={{ display: "block", width: "fit-content", marginTop: 4, color: T.greenText, fontWeight: 700, textDecoration: "underline" }}>Set up two-factor sign-in</a>}</div>}
     </div>
   </Modal>;
 }

@@ -25,6 +25,8 @@
 //   §9  THEIR OWN ACCOUNT in the second organization (FIX-172): profile, photo, two-factor, morning email, and one list of
 //       own-account routes that every role's rule reads.
 //   §11 ONE READING OF AN ADDRESS (FIX-172): the rules and the router read a request's address the same way.
+//   §12 TWO-FACTOR BY EVERY DOOR (FIX-172): an organization that requires two-factor sign-in gets it at sign-in, switching,
+//       joining, a first invitation and a second tab, by the role held there. A demo organization is exempt.
 //   §10 WHOSE NOTICE (FIX-172): each staff notice goes to somebody whose role covers it, by the role they hold now.
 //
 // Planted defects this suite was watched go red on (ACCESS-1 report):
@@ -34,6 +36,7 @@
 //     users.org_id) → §4 red, naming /me.
 // FIX-172's: switching taken out of shared/ownAccount.cjs → §7; one role read from the home row → §8; the key sealed with the
 // organization they are in → §9; the question taken out of notifyUserOnce, or the owner's role not asked → §10.
+// needsTwoFactor (server/auth/twoFactor.js) not asked at any one door, reading the home role, or without its demo line → §12.
 
 const PORT = Number(process.env.MATRIX_PORT || 5698);
 process.env.PORT = String(PORT);
@@ -392,6 +395,97 @@ async function oneReading(VO) {
   await q(`UPDATE orgs SET viewer_exports_off=false WHERE id=$1`, [A]);
 }
 
+// ── §12 TWO-FACTOR BY EVERY DOOR ──────────────────────────────────────────
+async function twoFactorDoors() {
+  const LINK = "/app/settings?section=preferences&subtab=signin", TOTP = require("../server/auth/totp");
+  const rule = (o, all, admins) => q(`UPDATE orgs SET require_mfa=$2, require_admin_mfa=$3 WHERE id=$1`, [o, all, admins]);
+  const setUp = async t => {   // an authenticator app, from the settings page; the session that comes back
+    const s = await api("POST", "/me/mfa/setup", t, {});
+    return (await api("POST", "/me/mfa/enable", t, { code: TOTP.hotp(s.body.secret, TOTP.counterAt(+testNow())) })).body.token;
+  };
+  // A tab still showing `page` while the browser's session is another organization's.
+  const inTab = async (t, id, page, path = "/donors") => { const r = await fetch(process.env.BASE + path, { headers: { Authorization: "Bearer " + t, "X-Steward-Org": page, "X-Steward-User": id } }); return { status: r.status, body: await r.json().catch(() => ({})) }; };
+  const invited = async (email, role, orgId = B) => {
+    const id = "inv_acc1_" + Math.random().toString(36).slice(2, 10), token = "acc1" + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    await q(`INSERT INTO invites (id,org_id,email,token,role,invited_by,expires_at) VALUES ($1,$2,$3,$4,$5,$6,NOW() + interval '1 day')`, [id, orgId, email, token, role, U.adminB[0]]);
+    return { token, spent: async () => !!(await q(`SELECT accepted_at FROM invites WHERE id=$1`, [id]))[0].accepted_at };
+  };
+  const sw = (t, orgId = B) => api("POST", "/auth/switch-org", t, { orgId });
+  const refusal = (r, words) => r.status === 403 && r.body.error === "two_factor_required" && r.body.message === words && r.body.setupUrl === LINK && !r.body.token;
+  const switches = async () => (await q(`SELECT COUNT(*)::int AS n FROM fin_audit_log WHERE org_id=$1 AND request_path='/auth/switch-org'`, [B]))[0].n;
+
+  // Somebody already working in B when its admin turns the rule on.
+  const inside = await inOrg("volunteer_coordinator", "viewer");
+  await rule(B, true, false);
+  const stays = await api("GET", "/me", inside);
+  ok("§12 somebody already working there when the rule is turned on is not thrown out", stays.status === 200 && stays.body.org.id === B, stays.status);
+
+  // Everyone. Switching.
+  const WORDS = `${ORG_NAME[B]} requires two-factor sign-in. Set it up, then switch again.`;
+  const id = pid("viewer", "staff"), home = await login(pmail("viewer", "staff"), PW), rows0 = await switches();
+  const no = await sw(home), still = await api("GET", "/me", home);
+  ok("§12 switching without it is refused in one sentence, with the link to set it up", refusal(no, WORDS), [no.status, no.body.message]);
+  ok("§12 …and they stay where they are, still signed in", still.status === 200 && still.body.org.id === A, still.status);
+  await new Promise(r => setTimeout(r, 400));
+  ok("§12 …and nobody's log says a switch happened", await switches() === rows0, [rows0, await switches()]);
+  const tab = await inTab(home, id, B), tabMe = await inTab(home, id, B, "/me");
+  ok("§12 a tab that shows it is told the organization changed", tab.status === 409 && tab.body.error === "org_changed" && tabMe.body.org && tabMe.body.org.id === A, [tab.status, tabMe.body.org && tabMe.body.org.id]);
+  const done = await setUp(home), yes = await sw(done);
+  ok("§12 with it set up, they switch (the control)", yes.status === 200 && yes.body.org.id === B, yes.status);
+  const back = await login2(pmail("viewer", "staff")), tab2 = await inTab(back, id, B);
+  ok("§12 …and so does a tab", tab2.status === 200, tab2.status);
+
+  // Joining with an account they already have.
+  const [xid, xmail] = ["u_acc1_x", "acc1-x@example.org"];
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Acc1 Joiner','staff')`, [xid, A, xmail, bcrypt.hashSync(PW, 4)]);
+  const inv = await invited(xmail, "staff"), x = await login(xmail, PW), j = await api("POST", "/auth/invite/accept", x, { token: inv.token });
+  const memberOf = async u => (await q(`SELECT COUNT(*)::int AS n FROM org_memberships WHERE user_id=$1 AND org_id=$2`, [u, B]))[0].n;
+  ok("§12 joining without it is refused, and the invitation isn't used up", refusal(j, `${ORG_NAME[B]} requires two-factor sign-in. Set it up, then open this invitation again.`) && !(await inv.spent()) && await memberOf(xid) === 0, [j.status, j.body.message]);
+  const j2 = await api("POST", "/auth/invite/accept", await setUp(x), { token: inv.token });
+  ok("§12 …and it works once it is set up (the control)", j2.status === 201 && j2.body.org.id === B && await inv.spent(), j2.status);
+
+  // Somebody new to Steward.
+  const newMail = "acc1-new@example.org", first = await invited(newMail, "staff"), f = await api("POST", "/auth/invite/accept", null, { token: first.token, name: "Acc1 New", password: PW });
+  ok("§12 a first invitation makes the account and no session", f.status === 201 && !f.body.token && !f.body.org && f.body.twoFactorRequired === true
+    && f.body.message === `${ORG_NAME[B]} requires two-factor sign-in. Sign in once more, and Steward will walk you through setting it up.` && await first.spent(), [f.status, Object.keys(f.body)]);
+  const li = await api("POST", "/auth/login", null, { email: newMail, password: PW }), peek = await api("GET", "/donors", li.body.token);
+  ok("§12 …and signing in opens the setup and nothing else", li.body.mfaSetupRequired === true && peek.status === 403 && peek.body.error === "mfa_setup_required", [li.status, peek.status]);
+
+  // For admins only, by the role held in B and never the one at home.
+  await rule(B, false, true);
+  const adminThere = await login(pmail("volunteer_coordinator", "admin"), PW), aid = pid("volunteer_coordinator", "admin"), staffThere = await login(pmail("admin", "volunteer_coordinator"), PW), sid = pid("admin", "volunteer_coordinator");
+  const a1 = await sw(adminThere), a2 = await inTab(adminThere, aid, B), s2 = await inTab(staffThere, sid, B, "/me"), s1 = await sw(staffThere);
+  ok("§12 a rule for admins holds somebody who is an admin there", refusal(a1, `${ORG_NAME[B]} requires two-factor sign-in for admins. Set it up, then switch again.`) && a2.status === 409, [a1.status, a1.body.message, a2.status]);
+  ok("§12 …and not an admin at home who isn't one there", s1.status === 200 && s2.body.org && s2.body.org.id === B, [s1.status, s2.status]);
+  const adm = await invited("acc1-newadmin@example.org", "admin"), pl = await invited("acc1-newstaff@example.org", "staff");
+  const [r1, r2] = [await api("POST", "/auth/invite/accept", null, { token: adm.token, name: "Acc1 Na", password: PW }), await api("POST", "/auth/invite/accept", null, { token: pl.token, name: "Acc1 Ns", password: PW })];
+  ok("§12 …and a first invitation follows the role it names", r1.status === 201 && !r1.body.token && /for admins\. Sign in once more/.test(r1.body.message) && r2.status === 201 && !!r2.body.token, [r1.status, !!r1.body.token, r2.status, !!r2.body.token]);
+
+  // Home is an organization like any other.
+  await rule(B, false, false); await rule(A, true, false);
+  const away = r2.body.token, awayId = r2.body.user.id;
+  await q(`INSERT INTO org_memberships (id,user_id,org_id,role,created_by,created_by_name) VALUES ('mem_acc1_ns',$1,$2,'staff','system:test','test')`, [awayId, A]);
+  const w1 = await sw(away, A), w2 = await sw(inside, A);
+  ok("§12 an organization that requires it asks on the way home too", w1.body.error === "two_factor_required" && w2.body.error === "two_factor_required", [w1.status, w2.status]);
+  await rule(A, false, false);
+
+  // A demo organization is exempt, whatever its switches say.
+  await rule(DEMO, true, true);
+  await q(`INSERT INTO org_memberships (id,user_id,org_id,role,created_by,created_by_name) VALUES ('mem_acc1_dm',$1,$2,'admin','system:test','test')`, [awayId, DEMO]);
+  const d2 = await inTab(away, awayId, DEMO, "/me"), dj = await invited("acc1-newdemo@example.org", "admin", DEMO), d3 = await api("POST", "/auth/invite/accept", null, { token: dj.token, name: "Acc1 Nd", password: PW }), d1 = await sw(away, DEMO);
+  ok("§12 a demo organization never asks for it", d1.status === 200 && d2.body.org && d2.body.org.id === DEMO && !!d3.body.token, [d1.status, d2.status, d3.status]);
+  await rule(DEMO, false, false);
+  const LEFT = ["acc1-x@example.org", "acc1-new@example.org", "acc1-newadmin@example.org", "acc1-newstaff@example.org", "acc1-newdemo@example.org"];
+  await q(`DELETE FROM org_memberships WHERE user_id IN (SELECT id FROM users WHERE email = ANY($1))`, [LEFT]);
+  await q(`DELETE FROM users WHERE email = ANY($1)`, [LEFT]).catch(() => {});
+}
+// Signing in again with an authenticator app already on.
+const login2 = async email => {
+  const TOTP = require("../server/auth/totp"), { open } = await import("../shared/secretBox.js");
+  const [u] = await q(`SELECT id, org_id, mfa_secret_sealed FROM users WHERE email=$1`, [email]), secret = open(u.mfa_secret_sealed, { aad: "mfa:" + u.org_id + ":" + u.id });
+  return (await api("POST", "/auth/login", null, { email, password: PW, code: TOTP.hotp(secret, TOTP.counterAt(+testNow() + 30000)) })).body.token;
+};
+
 (async () => {
   console.log("access1-roles (ACCESS-1)");
   const app = require("../server.js");
@@ -568,6 +662,7 @@ async function oneReading(VO) {
   await ownAccount(inv);
   await whoseNotice();
   await oneReading(VO);
+  await twoFactorDoors();
 
   await wipe();
   await closeDb().catch(() => {});

@@ -134,7 +134,8 @@ function mount(ctx) {
     if (expired || link.signin_used_at) return res.status(410).json({ ...BAD, orgName: link.org_name });
     if (session.status !== "complete" || link.status !== "completed" || !user) return res.status(202).json({ status: "pending", orgName: link.org_name });
     // Never a way round two-step: that person signs in at the front door.
-    if (user.mfa_enabled_at || user.is_super_admin || user.role !== "admin") return res.status(410).json({ ...BAD, orgName: link.org_name });
+    const TF = require("../auth/twoFactor");
+    if (user.mfa_enabled_at || user.is_super_admin || user.role !== "admin" || await TF.needsTwoFactorIn(user.id, user.org_id, user.role)) return res.status(410).json({ ...BAD, orgName: link.org_name });
     const spent = await query(`UPDATE start_links SET signin_used_at = NOW() WHERE id = ? AND signin_used_at IS NULL RETURNING id`, [link.id]);
     if (!spent.length) return res.status(410).json({ ...BAD, orgName: link.org_name });
     const [org] = await query(`SELECT * FROM orgs WHERE id = ?`, [user.org_id]);
@@ -142,7 +143,7 @@ function mount(ctx) {
     req.audit.actor({ kind: "user", id: user.id, name: user.name || user.email });
     req.audit.entity("user", user.id, user.email);
     req.audit.action(`signed in after signing order ${link.order_number}`);
-    const { token } = await require("../auth/twoFactor").issueSession(user, req, signToken);
+    const { token } = await TF.issueSession(user, req, signToken);
     res.json({ token, user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin: false, mfaEnabled: false },
       org: { ...require("../org/orgForBrowser").orgForBrowser(org, user.role), onboarding_complete: org.onboarding_complete ?? 0 } });
   }));

@@ -30,7 +30,7 @@ async function mfaKeptBy(u, hereId) {
   const mine = [];
   for (const m of await A.orgsFor(u.id)) {
     const o = await orgOf(m.id);
-    if (o && !TF.isDemoOrg(o) && (o.require_mfa || (m.role === "admin" && o.require_admin_mfa))) mine.push({ id: m.id, here: String(m.id) === String(hereId) });
+    if (TF.orgRequires(o, m.role)) mine.push({ id: m.id, here: String(m.id) === String(hereId) });
   }
   return mine.find(m => m.here) || mine[0] || null;
 }

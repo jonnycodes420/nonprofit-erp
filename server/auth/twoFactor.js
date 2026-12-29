@@ -36,6 +36,35 @@ const sha = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 // FIX-50: the one rule (an org is a demo only if its Kind is Demo).
 const isDemoOrg = require("../orgs/orgKind").isDemoOrg;
 
+// ── WHO MUST HAVE IT, AND WHERE (FIX-172) ──────────────────────────────────
+// Asked by every door into an organization: sign-in, switching, joining, a first invitation, a tab that names one, and the
+// two sign-ins after paying. `role` is the one held in THAT organization, never the home one.
+// What an organization asks of a role: "everyone", "admins" or null. A demo organization never asks.
+function orgRequires(org, role) {
+  if (!org || isDemoOrg(org)) return null;
+  return org.require_mfa ? "everyone" : role === "admin" && org.require_admin_mfa ? "admins" : null;
+}
+// Why this person can't come into this organization yet: "super", "reset", "everyone", "admins", or null when they can.
+// `person` is a users row with mfa_enabled_at, mfa_must_setup and is_super_admin; `org` one with org_kind and both rules.
+function needsTwoFactor(person, org, role) {
+  if (isDemoOrg(org) || person.mfa_enabled_at) return null;
+  return person.is_super_admin ? "super" : person.mfa_must_setup ? "reset" : orgRequires(org, role);
+}
+// The same, for a door that holds only ids. Somebody or somewhere that isn't there can't come in.
+async function needsTwoFactorIn(userId, orgId, role) {
+  const [[person], [org]] = await Promise.all([
+    query("SELECT mfa_enabled_at, mfa_must_setup, is_super_admin FROM users WHERE id=?", [userId]),
+    query("SELECT id, org_kind, require_mfa, require_admin_mfa FROM orgs WHERE id=?", [orgId])]);
+  return person && org ? needsTwoFactor(person, org, role) : "reset";
+}
+const SETUP_URL = "/app/settings?section=preferences&subtab=signin";
+// The refusal a door gives. `then` is what to do once it is set up.
+function twoFactorRefusal(why, orgName, then) {
+  const who = why === "super" ? "Super-admin accounts always use two-factor sign-in." : why === "reset" ? "Your two-factor sign-in was reset."
+    : `${orgName} requires two-factor sign-in${why === "admins" ? " for admins" : ""}.`;
+  return { error: "two_factor_required", message: `${who} ${then}`, setupUrl: SETUP_URL };
+}
+
 // ── WHAT A SESSION SAYS ABOUT ITSELF ───────────────────────────────────────
 // The first three parts of an IPv4 address, or the first three groups of an
 // IPv6 one. Enough to recognise "that is the office", not enough to locate a
@@ -256,7 +285,7 @@ async function rememberDevice(user, req, deviceId) {
 
 module.exports = {
   LOCK_AFTER, LOCK_MINUTES, TRUST_DAYS, EMAIL_CODE_MINUTES, RECOVERY_COUNT, DEMO_SENTENCE,
-  isDemoOrg, ipPrefix, describeAgent,
+  isDemoOrg, orgRequires, needsTwoFactor, needsTwoFactorIn, twoFactorRefusal, ipPrefix, describeAgent,
   createSession, issueSession, sessionState, revokeSessions, IDLE_MIN, IDLE_MAX, IDLE_DEFAULT,
   rememberDevice, deviceLabel,
   makeRecoveryCodes, useRecoveryCode, recoveryLeft, looksLikeRecovery,

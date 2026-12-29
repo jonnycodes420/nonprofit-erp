@@ -49,8 +49,8 @@ function mount(ctx) {
       return res.status(400).json({ error: "already_here", message: "You're already in this organization." });
     }
     const [[me], [org]] = await Promise.all([
-      query("SELECT id, org_id, email, name, is_super_admin FROM users WHERE id = ? AND deactivated_at IS NULL", [req.user.userId]),
-      query("SELECT id, name, org_kind, is_demo_org, timezone, support_access_off FROM orgs WHERE id = ?", [orgId]),
+      query("SELECT id, org_id, email, name, is_super_admin, mfa_enabled_at, mfa_must_setup FROM users WHERE id = ? AND deactivated_at IS NULL", [req.user.userId]),
+      query("SELECT id, name, org_kind, is_demo_org, timezone, support_access_off, require_mfa, require_admin_mfa FROM orgs WHERE id = ?", [orgId]),
     ]);
     // Not hers and not a super-admin's: the same answer as an org that doesn't exist.
     const notFound = () => res.status(404).json({ error: "not_found", message: "You're not a member of that organization." });
@@ -58,6 +58,13 @@ function mount(ctx) {
     const role = await A.liveRoleIn(me.id, org.id);
     const superAdmin = me.is_super_admin === true;
     if (!role && !superAdmin) return notFound();
+
+    // FIX-172: an organization that requires two-factor sign-in gets it here too. No switch happened, so no log says one did.
+    const must = TF.needsTwoFactor(me, org, role);
+    if (must) {
+      if (req.audit) req.audit.skip("two_factor_required");
+      return res.status(403).json(TF.twoFactorRefusal(must, org.name, "Set it up, then switch again."));
+    }
 
     const home = String(me.org_id) === String(org.id);
     const needsReason = superAdmin && !home && A.isCustomerOrg(org);

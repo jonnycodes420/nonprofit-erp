@@ -91,8 +91,8 @@ app.post("/public/checkout-signin", registerLimiter, wrap(async (req, res) => {
     `SELECT * FROM users WHERE org_id=? AND lower(email)=lower(btrim(?)) AND deactivated_at IS NULL`,
     [link.org_id, link.contact_email]);
   if (!users.length) return res.status(202).json({ status: "pending", orgName: link.org_name });
-  const user = users[0];
-  if (user.mfa_enabled_at || user.is_super_admin) {
+  const user = users[0], TF = require("../auth/twoFactor");
+  if (user.mfa_enabled_at || user.is_super_admin || await TF.needsTwoFactorIn(user.id, user.org_id, user.role)) {
     // Never a way round two-step: that person signs in at the front door.
     return res.status(410).json({ ...CHECKOUT_SIGNIN_BAD, orgName: link.org_name });
   }
@@ -105,7 +105,7 @@ app.post("/public/checkout-signin", registerLimiter, wrap(async (req, res) => {
   req.audit.actor({ kind: "user", id: user.id, name: user.name || user.email });
   req.audit.entity("user", user.id, user.email);
   req.audit.action("signed in after Checkout");
-  const { token } = await require("../auth/twoFactor").issueSession(user, req, signToken);
+  const { token } = await TF.issueSession(user, req, signToken);
   res.json({
     token,
     user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin: false, mfaEnabled: false },
