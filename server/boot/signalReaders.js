@@ -12,6 +12,7 @@ require("../volunteers/signals");
 require("../grants/signals");
 require("../outreach/signals");
 require("../thanks/giftCloses");   // FIX-70: what a thanked gift closes (server/donors/giftSignals.js onThanks)
+require("../pledges/heldByKey");   // FIX-152: the pledges an earlier import wrote (server/core/atOneEmail.js)
 require("../events/incomeKinds");   // QBO-2: what a gift bought (server/core/incomeKinds.js)
 require("../pledges/incomeKinds");
 require("../outreach/ownSteps");   // FIX-85: the step labels that are Steward's own words (server/insights/channel.js)

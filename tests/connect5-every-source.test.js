@@ -28,6 +28,7 @@
 // Standard scratch stack (tests/README.md). Sends nothing; every provider is local.
 "use strict";
 const http = require("http");
+const { execFile } = require("child_process");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb } = require("./helpers");
 const { testNow, dayOffset } = require("./clock");
@@ -40,7 +41,7 @@ const back = n => dayOffset(-n, testNow(), "UTC");   // the org's own day: every
 const world = Object.fromEntries(Object.keys(PROVIDERS).map(k => [k, { list: [], deny: false }]));
 const seen = [];
 const TABLES = ["source_waiting", "import_gift_ids", "mail_blocked", "ledger_post_batches", "user_sessions", "receipts", "gift_starts", "giving_page_versions", "tribute_notices", "giving_pages", "merge_proposals", "data_health_dismissals", "data_health_runs", "gift_duplicate_questions", "giving_recurring", "imports", "threads", "tasks",
-  "interactions", "connection_checks", "thank_you_drafts", "fin_transactions", "gifts", "giving_sources", "donors", "budgets", "accounts", "fin_funds", "users"];
+  "interactions", "connection_checks", "thank_you_drafts", "fin_transactions", "gifts", "giving_sources", "donors", "households", "budgets", "accounts", "fin_funds", "users"];
 const orgs = [];
 async function wipe(org) {
   let why = "";
@@ -191,6 +192,40 @@ async function eveningGifts(key) {
   const held = (await o.gifts()).length;
   await api("POST", R + "/sync", o.tok, {});
   n("a gift already saved is not moved or doubled", (await dated("now")) === back(1) && (await o.gifts()).length === held && (await o.asks()).length === 0);
+  await theCount(key, o, src.id, { S, n, dated, eve, y, day, tonight });
+}
+
+// §13, the gifts saved before FIX-204, counted by scripts/ops/fix204-evening-gifts-readonly.js. Going in: "now" is a day out. Planted: "eve" in the
+// wrong year, with a receipt, on a person whose household has a statement; "noon" moved ten days by somebody here; one question with the wrong day.
+const mockPort = Number(process.env.CALENDAR_MOCK_PORT || 5618), at = p => `http://localhost:${mockPort}${p}`;
+const script = (name, env = {}) => new Promise(done => execFile("node", [`scripts/ops/${name}.js`], { cwd: require("path").join(__dirname, ".."), env: { ...process.env,
+  GIVEBUTTER_API_BASE: at("/givebutter/v1"), ZEFFY_API_BASE: at("/zeffy/api/v1"), SQUARE_API_BASE: at("/square/v2"), PAYPAL_API_BASE: at("/paypal"), STRIPE_SOURCE_API_BASE: at("/v1"),
+  STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789", ...env } },
+  (e, out, err) => done({ code: e ? e.code || 1 : 0, out: String(out), err: String(err) })));
+async function theCount(key, o, src, { S, n, dated, eve, y, day, tonight }) {
+  await o.typed(`${key}w`, "Abe", "Colt", 16600, day);
+  S.list.push(o.pay("waits", "Abe", "Colt", 16600, tonight));
+  await api("POST", `/giving-sources/${src}/sync`, o.tok, {});
+  await q("UPDATE gift_duplicate_questions SET occurred_at=$2 WHERE org_id=$1 AND status='open'", [o.org, back(1)]);
+  const [una] = await q("SELECT id, donor_id FROM gifts WHERE org_id=$1 AND external_id=$2", [o.org, `${key}:${key}_eve_eve`]), hh = `hh_${o.org}`;
+  await q("UPDATE gifts SET date=$2 WHERE id=$1", [una.id, `${y}-01-01`]);
+  await q("UPDATE gifts SET date=(date::date - 10)::text WHERE org_id=$1 AND external_id=$2", [o.org, `${key}:${key}_eve_noon`]);
+  await q("INSERT INTO households (id,org_id,name,primary_donor_id) VALUES ($1,$2,'Vale household',$3)", [hh, o.org, `d_${key}_eve_${key}w`]).catch(() => {});
+  await q("UPDATE donors SET household_id=$2 WHERE id=$1", [una.donor_id, hh]);
+  const receipt = (id, donor, gift, type, year, house) => q(`INSERT INTO receipts (id,org_id,donor_id,gift_id,type,tax_year,household_id,receipt_number,amount,deductible_amount,snapshot,created_by,created_by_name)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$1,111,111,'{}','system:test','test')`, [`rc_${o.org}_${id}`, o.org, donor, gift, type, year, house]);
+  await receipt("own", una.donor_id, una.id, "gift", y, null);
+  await receipt("ye", `d_${key}_eve_${key}w`, null, "household_year_end", y - 1, hh);
+  const all = async () => JSON.stringify([await q("SELECT * FROM gifts WHERE org_id=$1 ORDER BY id", [o.org]), await q("SELECT * FROM gift_duplicate_questions WHERE org_id=$1 ORDER BY id", [o.org]),
+    await q("SELECT * FROM giving_sources WHERE org_id=$1", [o.org]), await q("SELECT * FROM receipts WHERE org_id=$1 ORDER BY id", [o.org])]);
+  const before = await all(), r = await script("fix204-evening-gifts-readonly");
+  const lines = r.out.split("\n"), from = lines.findIndex(l => l.startsWith(`${o.org}  ${key}  `)), mine = from < 0 ? "" : [lines[from], ...lines.slice(from + 1, lines.findIndex((l, i) => i > from && !l.startsWith("    ")))].join("\n");
+  const crossed = f => (back(1).slice(0, f) !== day.slice(0, f) ? 1 : 0), yearCents = 111 + 133 * crossed(4);   // "now" crosses a month or a year too on some days
+  n("the count finds the two gifts a day out, and the one in the wrong year", r.code === 0 && mine.includes(`5 gifts here, 5 still at the company. A day out: 2, $244.00. In the wrong month: ${1 + crossed(7)}. In the wrong year: ${1 + crossed(4)}, $${yearCents}.00.`), mine || r);
+  n("it names that payment, its receipt and its household's statement", mine.includes(`${key}_eve_eve  $111.00  saved as ${y}-01-01, paid ${eve}  (has its own receipt)  (its donor or their household has a year-end statement`), mine);
+  n("it leaves out a day somebody changed, and counts the waiting question", mine.includes("1 gift more than a day apart") && mine.includes(`1 "Same gift?" question waits with the wrong day`), mine);
+  n("it prints no name and no email", !/Una|Vale|Zell|Colt|@/.test(r.out + r.err), r.out.slice(0, 600));
+  n("and every gift, question and receipt is as it was", (await all()) === before);
 }
 
 // §13, the day itself. No server: what a reader makes of what a company wrote.
@@ -230,6 +265,11 @@ async function eastOfUtc() {
   ok("§13 a look back dates it the organization's day", w && w.state === "found" && w.on === back(30), w);
   const pv = (await api("POST", R + "/preview", o.tok, {})).body;
   ok("§13 and the preview still shows it", pv.fresh && pv.fresh.count === 1 && pv.fresh.rows[0].on === back(30), JSON.stringify(pv).slice(0, 400));
+  // FIX-113's count looks back 180 of the organization's own days. At 8 AM on the 10th in Auckland it is still the 9th in New York, whose day starts a day earlier.
+  const noon = `${back(-3)}T20:00:00Z`;   // the instant the script is told it is: `back(-4)` in Auckland, `back(-3)` in New York
+  S.list = [o.pay("in", "Kiri", "Ngata", 5100, `${back(175)}T12:30:00Z`), o.pay("out", "Kiri", "Ngata", 5200, `${back(177)}T06:00:00Z`)];
+  const r = await script("fix113-missed-payments-readonly", { TEST_MODE: "1", NODE_OPTIONS: `-r ${require("path").join(__dirname, "clock.js")}`, STEWARD_TEST_NOW: noon, STEWARD_TEST_OFFSET_MS: "" });
+  ok("§13 FIX-113's count uses the organization's own day", r.code === 0 && r.out.includes(`${o.org}  stripe: 1 payments in 180 days, 1 not in Steward, $51.00`), r.out.split("\n").filter(l => l.includes(o.org)).join() || r);
 }
 
 // §6, §7: one synced gift, then a file and the form.

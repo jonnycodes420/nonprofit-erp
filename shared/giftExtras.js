@@ -210,7 +210,7 @@ export function settleSoftCredits({ columnCredits, rowCredits }, gifts, people) 
     for (const [i, ref] of c.refs.entries()) {
       // FIX-66 item 3: the credited person's email decides first, then an ID, then the name
       const em = (c.emails || [])[i] || (/@/.test(ref) ? ref.toLowerCase() : "");
-      const pk = (em && byEmail.get(em)) || byExt.get(ref.toLowerCase()) || byName.get(nk(ref)) || null;
+      const pk = (c.keys || {})[i] || (em && byEmail.get(em)) || byExt.get(ref.toLowerCase()) || byName.get(nk(ref)) || null;
       if (g && pk) add(g, pk, "column", null, c.role); else unplaced.push({ ...c, ref });
     }
   }
