@@ -78,9 +78,29 @@ jobs:
       lane: ${{ steps.d.outputs.lane }}
       product: ${{ steps.d.outputs.product }}
       lane_base: ${{ steps.d.outputs.base }}
+      held: ${{ steps.h.outputs.held }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read     # HOLD-1: is `no-automerge` on it now?
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      # HOLD-1 · A PULL REQUEST ON HOLD RUNS ITS QUICK CHECKS ONLY. It can't merge, so eight machines for twenty minutes on
+      # every push told nobody anything (28 Dec: a fifth of all machine time while cleared PRs waited). With `no-automerge`
+      # on it, plan and shard don't run and `test` is RED, so nothing can merge on it. Taking the label off starts the
+      # whole run (hold-off.yml). The label is read now, not from the event: it often goes on just after the PR opens.
+      # If GitHub can't say, everything runs.
+      - id: h
+        name: Is it on hold?
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/ci/hold.js check
+      - name: "On hold: quick checks only"
+        if: steps.h.outputs.held == 'true'
+        run: echo "On hold (no-automerge), so only the quick checks run. Taking the label off starts the whole run." | tee -a "$GITHUB_STEP_SUMMARY"
       # FASTLANE-1 · CLASSIFY ONCE. scripts/ci/change-lane.js reads the changed paths
       # and says docs, marketing or full, with one summary line saying why
       # (docs/decisions/tests-and-ci.md, "The marketing lane"):
@@ -422,7 +442,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     needs: [tree-check]
-    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing'
+    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
     env:
       SHARDS: "8"
       SHARD_LANES: "2"                                        # CI-SPEED-2: two suites at once on each shard's machine (the shard job's too)
@@ -483,7 +503,7 @@ jobs:
     # (#729 run 49212249639 shard 3, main 6470361b shard 4 on quarantined fleet).
     timeout-minutes: 70
     needs: [tree-check, plan]
-    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing'
+    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -807,7 +827,14 @@ jobs:
       - name: The plan and guards ran
         env:
           LANE: ${{ needs.tree-check.outputs.lane }}
+          HELD: ${{ needs.tree-check.outputs.held }}
         run: |
+          # HOLD-1: first, so no lane is green while the PR is on hold. A skipped required check would read as passed.
+          [ "$HELD" != "true" ] || {
+            echo "**test: ON HOLD, not tested.** The label no-automerge is on this pull request, so only the quick checks ran (guards: ${{ needs.guards.result }}, semgrep: ${{ needs.semgrep.result }}). Take the label off and the whole run starts by itself." >> "$GITHUB_STEP_SUMMARY"
+            echo "::error title=On hold, not tested::no-automerge is on this pull request, so only the quick checks ran (guards: ${{ needs.guards.result }}, semgrep: ${{ needs.semgrep.result }}). Nothing to fix: take the label off and the whole run starts by itself."
+            exit 1
+          }
           if [ "$LANE" = "marketing" ]; then
             echo "marketing lane · guards: ${{ needs.guards.result }} · semgrep: ${{ needs.semgrep.result }} · marketing: ${{ needs.marketing.result }}"
             [ "${{ needs.guards.result }}" = "success" ] && [ "${{ needs.semgrep.result }}" = "success" ] && [ "${{ needs.marketing.result }}" = "success" ] \
@@ -819,18 +846,18 @@ jobs:
           [ "${{ needs.guards.result }}" = "success" ] && [ "${{ needs.semgrep.result }}" = "success" ] && [ "${{ needs.plan.result }}" = "success" ] \
             || { echo "::error::the guards or the plan did not pass, so the battery is not green"; exit 1; }
       - uses: actions/download-artifact@v4
-        if: needs.tree-check.outputs.lane != 'marketing'
+        if: needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         with:
           name: shard-plan
           path: /tmp/plan
       - uses: actions/download-artifact@v4
-        if: needs.tree-check.outputs.lane != 'marketing'
+        if: needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         with:
           pattern: shard-[0-9]*
           path: /tmp/steward-shards
           merge-multiple: true
       - name: Every suite, one summary
-        if: always() && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         env:
           SUITE_LOG_DIR: /tmp/steward-shards/logs
         run: |
@@ -842,14 +869,14 @@ jobs:
       # pass is RED in the merge report below, unless the suite is quarantined.
       - name: Suites that passed only on their retry
         id: flaky
-        if: always() && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           node scripts/ci/flaky-list.js --in /tmp/steward-shards --shards 8 --out /tmp/flaky/flaky.json --comment /tmp/flaky/comment.md
           if [ -s /tmp/flaky/comment.md ]; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/upload-artifact@v4
-        if: always() && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         with:
           name: flaky
           path: /tmp/flaky/flaky.json
@@ -857,13 +884,13 @@ jobs:
           overwrite: true
           retention-days: 14
       - name: Every suite ran exactly once
-        if: always() && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         run: SHARD_RESULTS=/tmp/steward-shards SHARD_COUNT=8 node tests/every-test-runs.test.js
       # THE COUNT RATCHET. A suite can go green by asserting less, so the
       # per-suite pass counts are compared against audit/suite-counts.json and
       # a DROP fails the build.
       - name: No suite may assert less than it did
-        if: always() && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         env:
           REQUIRE_BROWSER: "1"
         run: node scripts/ci/shard-combine.js --in /tmp/steward-shards --shards 8 --baseline audit/suite-counts.json
@@ -877,13 +904,13 @@ jobs:
       # the step summary and, on a red or a quarantine, a PR comment.
       - name: The merge report (every suite, every shard, first run)
         id: report
-        if: always() && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SHARD_RESULT: ${{ needs.shard.result }}
         run: node scripts/ci/merge-report.js --collect --history /tmp/run-history --in /tmp/steward-shards --shards 8 --shard-result "$SHARD_RESULT" --md /tmp/merge-report/report.md --json /tmp/merge-report/report.json
       - uses: actions/upload-artifact@v4
-        if: always() && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         with:
           name: merge-report
           path: /tmp/merge-report/
@@ -891,7 +918,7 @@ jobs:
           overwrite: true
           retention-days: 30
       - name: Post the merge report on the PR
-        if: always() && github.event_name == 'pull_request' && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && github.event_name == 'pull_request' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -903,7 +930,7 @@ jobs:
       # PIPE-2 · the last 3 KB of Home's first look are said on the PR, green or red, before the next build fails on them.
       # Never a gate. Once per pair of numbers.
       - name: Home's size, when it is nearly at its limit
-        if: always() && github.event_name == 'pull_request' && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && github.event_name == 'pull_request' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -921,7 +948,7 @@ jobs:
       # failed is not this PR's fault: GitHub re-queues that entry, so the PR is still in the
       # queue a minute later and nothing is posted.
       - name: Tell an ejected PR which suite
-        if: always() && github.event_name == 'merge_group' && needs.tree-check.outputs.lane != 'marketing'
+        if: always() && github.event_name == 'merge_group' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           QUEUE_REF: ${{ github.event.merge_group.head_ref }}
@@ -945,13 +972,13 @@ jobs:
       # when the tree check skips the battery after a squash.
       # LANES-1: not from a product lane, whose smoke-walk is one product's and would mislead the next plan.
       - name: Save suite timings
-        if: always() && hashFiles('.generated/suite-timings.json') != '' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.product == ''
+        if: always() && hashFiles('.generated/suite-timings.json') != '' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true' && needs.tree-check.outputs.product == ''
         uses: actions/cache/save@v4
         with:
           path: .generated/suite-timings.json
           key: suite-timings-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
-        if: always() && hashFiles('.generated/suite-timings.json') != '' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.product == ''
+        if: always() && hashFiles('.generated/suite-timings.json') != '' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true' && needs.tree-check.outputs.product == ''
         with:
           name: suite-timings
           path: .generated/suite-timings.json
@@ -964,21 +991,21 @@ jobs:
       # step says so and the rest are skipped. LAST in the job: it puts today's main under the PR in this folder.
       - name: Has main moved since this run began?
         id: late
-        if: github.event_name == 'pull_request' && needs.tree-check.outputs.lane != 'marketing'
+        if: github.event_name == 'pull_request' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         run: node scripts/ci/late-check.js start
         env:
           LATE_DIR: /tmp/late-check
       - uses: actions/setup-node@v4
-        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         with:
           node-version: "22"
       - name: "Late check: node_modules cache key"
         id: late-nm
-        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         run: echo "key=node-modules-${ImageOS:-ubuntu}-node$(node -p 'process.versions.node.split(".")[0]')-${{ hashFiles('package-lock.json', 'client/package-lock.json') }}" >> "$GITHUB_OUTPUT"
       - name: "Late check: node_modules"
         id: late-nm-cache
-        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -986,16 +1013,16 @@ jobs:
             client/node_modules
           key: ${{ steps.late-nm.outputs.key }}
       - name: "Late check: install deps (locked)"
-        if: steps.late.outputs.moved == 'true' && steps.late-nm-cache.outputs.cache-hit != 'true' && needs.tree-check.outputs.lane != 'marketing'
+        if: steps.late.outputs.moved == 'true' && steps.late-nm-cache.outputs.cache-hit != 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         run: npm ci && npm ci --prefix client
       - name: "Late check: Playwright cache keys"
         id: late-pw
-        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         run: |
           echo "debs=pw-debs-${ImageOS:-ubuntu}-${ImageVersion:-unknown}-1.61.1-webkit-v2" >> "$GITHUB_OUTPUT"
           echo "browsers=playwright-${ImageOS:-ubuntu}-1.61.1-webkit" >> "$GITHUB_OUTPUT"
       - name: "Late check: Playwright"
-        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         uses: actions/cache/restore@v4
         with:
           path: |
@@ -1003,7 +1030,7 @@ jobs:
             .playwright-browsers
           key: ${{ steps.late-pw.outputs.browsers }}
       - name: "Late check: Playwright's system packages"
-        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         uses: actions/cache/restore@v4
         with:
           path: .playwright-debs
@@ -1012,7 +1039,7 @@ jobs:
             ${{ steps.late-pw.outputs.debs }}-
             pw-debs-
       - name: "Late check: Playwright, and a Postgres"
-        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         env:
           PLAYWRIGHT_DIR: ${{ github.workspace }}/.playwright
           PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.playwright-browsers
@@ -1024,7 +1051,7 @@ jobs:
           for i in $(seq 1 60); do docker exec late-postgres pg_isready -h localhost -U steward >/dev/null && break; [ "$i" = 60 ] && { echo "::error::the late check's Postgres did not start"; exit 1; }; sleep 1; done
       - name: The whole product's limits again, on today's main
         id: latecheck
-        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        if: steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         env:
           LATE_DIR: /tmp/late-check
           PGPASSWORD: steward
@@ -1034,7 +1061,7 @@ jobs:
           REQUIRE_BROWSER: "1"
         run: node scripts/ci/late-check.js check
       - name: A red late check is said on the PR
-        if: failure() && steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing'
+        if: failure() && steps.late.outputs.moved == 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}

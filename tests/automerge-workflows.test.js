@@ -253,6 +253,60 @@ ok(prOn.types.includes("unlabeled"), "automerge.yml runs when a label comes off,
   ok(!R.tight(R.roomIn(line(332))).length && !R.tight(R.roomIn("no line")).length, "…at 332 it is not, nor when perf-app did not run");
 }
 
+// ── §7 ──────────────────────────────────────────────────────────────────────
+// HOLD-1: a PR on hold runs its quick checks only, can't go green on them, and is run whole when the hold comes off.
+// Red when: `test` is skipped or green on a held PR (it would merge untested the moment the label is off); a run on main or a PR
+// not on hold loses its plan or shards; a run that tested everything is started again by lifting a label; GitHub not answering reads as held.
+console.log("§7 HOLD-1: a PR on hold runs its quick checks only");
+{
+  const C = yaml.load(read("ci.yml")), O = yaml.load(read("hold-off.yml")), HOLD = require("../scripts/ci/hold");
+  // GitHub's conditions, worked out for one run. Every name they use must be known here, so a new one fails instead of passing.
+  const truth = (cond, { event = "pull_request", o = {} }) => {
+    const out = { skip: "false", docs_only: "false", lane: "full", product: "", held: "", ...o };
+    const js = String(cond).replace(/needs\.tree-check\.outputs\.(\w+)/g, (_, k) => { if (!(k in out)) throw new Error(k); return JSON.stringify(out[k]); })
+      .replace(/github\.event_name/g, JSON.stringify(event)).replace(/steps\.late\.outputs\.moved/g, '"true"').replace(/steps\.late-nm-cache\.outputs\.cache-hit/g, '""').replace(/hashFiles\('[^']*'\)/g, '"h"').replace(/\b(always|failure)\(\)/g, "true");
+    return Function(`"use strict"; return !!(${js})`)();
+  };
+  const on = (name, how) => truth(C.jobs[name].if, how), held = { o: { held: "true" } };
+  ok(!on("plan", held) && !on("shard", held), "on hold: no plan and no shards");
+  ok(on("guards", held) && on("semgrep", held) && on("combine", held), "…the guards and semgrep still run, and `test` is never skipped (a skipped required check reads as passed)");
+  for (const [what, how] of [["a PR not on hold", { o: { held: "false" } }], ["a push to main", { event: "push" }], ["a merge-queue run", { event: "merge_group" }], ["the nightly battery", { event: "workflow_dispatch" }]])
+    ok(on("plan", how) && on("shard", how) && on("combine", how), `${what} runs its plan, its shards and \`test\``);
+  const tc = C.jobs["tree-check"], ask = tc.steps.find(s => /hold\.js check/.test(s.run || "")), mark = tc.steps.find(s => s.name === HOLD.QUICK_STEP);
+  ok(tc.outputs.held === "${{ steps.h.outputs.held }}" && ask.id === "h" && ask.if === "github.event_name == 'pull_request'" && mark.if === "steps.h.outputs.held == 'true'", "only a pull request can be on hold, and the run says so by a step hold.js looks for");
+  const [, gate, ...rest] = C.jobs.combine.steps, say = path.join(tmp, "summary");
+  const script = (h, lane) => runStep(gate.run.replace(/\$\{\{ needs\.\w+\.result \}\}/g, "success"), { HELD: h, LANE: lane, GITHUB_STEP_SUMMARY: say });
+  ok(gate.env.HELD === "${{ needs.tree-check.outputs.held }}" && ["full", "marketing", "product:programs"].every(l => script("true", l).code === 1) && /On hold, not tested/.test(script("true", "full").out), "on hold, `test` is red in every lane, even with every quick check green, and says why");
+  ok(script("false", "full").code === 0 && script("", "full").code === 0 && script("", "marketing").code === 0, "…and otherwise that step passes as it did");
+  const full = { o: { held: "false" } };
+  ok(rest.length > 20 && rest.every(s => s.if && !truth(s.if, held)) && rest.filter(s => truth(s.if, full)).length > 15, "on hold, every later step of `test` is skipped: no shard to read, nothing posted");
+  // the label, read live
+  const api = path.join(tmp, "api"); fs.mkdirSync(api);
+  fs.writeFileSync(path.join(api, "gh"), `#!/bin/bash\necho "$*" >> "$GH_LOG"\nn=$(wc -l < "$GH_LOG")\ncase "$*" in\n  *rerun|*cancel) exit 0 ;;\n  *"/pulls/"*) [ -n "$PR_JSON" ] || exit 1; printf '%s' "$PR_JSON" ;;\n  *"/jobs?"*) [ "$n" -gt 5 ] && printf '%s' "$JOBS2" || printf '%s' "$JOBS1" ;;\n  *"/runs?"*) [ "$n" -gt 4 ] && printf '%s' "$RUNS2" || printf '%s' "$RUNS1" ;;\nesac\n`, { mode: 0o755 });
+  const hold = (args, env) => {
+    const log = path.join(tmp, `hold-${Math.random().toString(36).slice(2)}`), gout = log + ".out"; fs.writeFileSync(log, ""); fs.writeFileSync(gout, "");
+    const r = spawnSync("node", ["scripts/ci/hold.js", ...args], { cwd: ROOT, encoding: "utf8", env: { PATH: `${api}:${process.env.PATH}`, GH_LOG: log, GITHUB_OUTPUT: gout, GITHUB_REPOSITORY: "example/repo", HOLD_WAIT_S: "0.01", ...env } });
+    return { code: r.status, out: fs.readFileSync(gout, "utf8").trim(), posts: fs.readFileSync(log, "utf8").split("\n").filter(l => /-X POST/.test(l)).map(l => l.split("/").pop()) };
+  };
+  const pr = (...labels) => JSON.stringify({ state: "open", head: { sha: "abc" }, labels: labels.map(name => ({ name })) });
+  ok(hold(["check"], { PR_NUMBER: "7", PR_JSON: pr("main-fix", "no-automerge") }).out === "held=true" && hold(["check"], { PR_NUMBER: "7", PR_JSON: pr("main-fix") }).out === "held=false", "the label is read from GitHub at that moment");
+  const quiet = hold(["check"], { PR_NUMBER: "7", PR_JSON: "" });
+  ok(quiet.code === 0 && quiet.out === "held=false", "…and when GitHub doesn't answer, everything runs");
+  // the hold comes off
+  const runs = (status, conclusion = null) => JSON.stringify({ workflow_runs: [{ id: 5, run_number: 2, status, conclusion }, { id: 4, run_number: 1, status: "completed" }] });
+  const jobs = (quick, status = "completed") => JSON.stringify({ jobs: [{ name: "tree-check", status, steps: [{ name: HOLD.QUICK_STEP, conclusion: quick ? "success" : "skipped" }] }] });
+  const off = (r1, j1, r2 = r1, j2 = j1, who = pr()) => hold(["release", "--pr", "7"], { PR_JSON: who, RUNS1: r1, JOBS1: j1, RUNS2: r2, JOBS2: j2 }).posts.join();
+  const done = runs("completed", "failure");
+  ok(off(done, jobs(true)) === "rerun", "a quick run that has ended is run again, whole");
+  ok(off(runs("in_progress"), jobs(true), done, jobs(true)) === "force-cancel,rerun", "…one still going is stopped first");
+  ok(off(done, jobs(false)) === "" && off(runs("in_progress"), jobs(false)) === "", "a run that tested everything is never started again, red or still going: a label is not a second try");
+  ok(off(runs("in_progress"), jobs(false, "in_progress"), runs("in_progress"), jobs(true)).startsWith("force-cancel"), "…one that is reading the label just then is asked again");
+  ok(off(JSON.stringify({ workflow_runs: [] }), "") === "" && off(done, jobs(true), done, jobs(true), pr("no-automerge")) === "", "nothing is started with no run yet, or with the label back on");
+  const src = read("hold-off.yml"), w = O.jobs.whole;
+  ok(JSON.stringify(O.on.pull_request.types) === '["unlabeled"]' && /label\.name == 'no-automerge'/.test(w.if) && /head\.repo\.full_name == github\.repository/.test(w.if), "hold-off.yml runs when no-automerge comes off a PR of this repo");
+  ok(w.steps[0].with.ref === "main" && !/pull_request_target|secrets\./.test(src) && JSON.stringify(O.permissions) === JSON.stringify({ contents: "read", "pull-requests": "read", actions: "write" }), "…runs main's script, with a token that can't write code, labels or merges");
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(`\nautomerge-workflows: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
