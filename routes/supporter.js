@@ -34,7 +34,7 @@ const { newId } = require("../server/shared/newId");   // IDS-1: every new row i
 const { plans } = require("../server/core/runningPlans");   // FIX-199
 const { MONEY } = require("../shared/numbers/money");
 const { donorTotals } = require("../shared/numbers/donorTotals");
-const { AFTER_IMPORT } = require("../shared/numbers/lifetime");
+const { IN_IMPORT } = require("../shared/numbers/lifetime");
 const { NEVER_STARTED, donorStanding } = require("../shared/numbers/recurringPlans");
 const PERSON = require("../server/core/personHas");
 const { DONOR_MAY_SEE } = require("../server/receipts/statementOut");
@@ -203,14 +203,15 @@ async function whatTheyHave(orgId, personId, email) {
 
 // FIX-188 · WHAT THEY GAVE. The total is the profile's Lifetime (donorTotals.js), and the rows are the gifts it counts:
 // refunds in, and nothing unconfirmed, credited to them for somebody else's gift, or dated after today. All of them, with
-// no limit, because the page says they add up. Which of them an old total already covers is asked of the database, as the total asks it. A receipt is linked only where /receipt/:id.pdf would open it.
+// no limit, because the page says they add up. Which of them an old total
+// already covers is asked of the database, as the total asks it. A receipt is linked only where /receipt/:id.pdf would open it.
 async function whatTheyGave(orgId, personId) {
   const [totals, person, rows, receipts] = await Promise.all([
     orgTz(orgId).then(tz => donorTotals(query, { ...tz, id: orgId }, [personId])),
     PERSON.row(orgId, personId),
     query(
-      `SELECT g.id, ROUND(g.amount * 100)::bigint AS amount_cents, g.date, f.name AS fund_name, ${AFTER_IMPORT("g", "d")} AS after_import
-         FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id LEFT JOIN fin_funds f ON f.id=g.fund_id AND f.org_id=g.org_id
+      `SELECT g.id, ROUND(g.amount * 100)::bigint AS amount_cents, g.date, f.name AS fund_name, ${IN_IMPORT("g")} AS in_import
+         FROM gifts g LEFT JOIN fin_funds f ON f.id=g.fund_id AND f.org_id=g.org_id
         WHERE g.org_id=? AND g.donor_id=? AND ${MONEY("g")}
         ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [orgId, personId]),
     query(
@@ -222,7 +223,7 @@ async function whatTheyGave(orgId, personId) {
   const gifts = rows.map(g => ({ ...g, cents: Number(g.amount_cents), receiptId: receiptOf.get(g.id) || null })).filter(g => g.cents);
   const old = person && person.imported_total != null ? SP.earlierRow({
     oldCents: Math.round(Number(person.imported_total) * 100), through: person.imported_through,
-    insideCents: gifts.filter(g => !g.after_import).reduce((n, g) => n + g.cents, 0) }) : null;
+    insideCents: gifts.filter(g => g.in_import).reduce((n, g) => n + g.cents, 0) }) : null;
   return { totalCents: Math.round(totals.lifetime * 100), gifts, old };
 }
 

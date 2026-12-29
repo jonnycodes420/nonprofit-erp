@@ -91,8 +91,8 @@ export function recurringSentence({ amountCents, interval, standing, nextOn }) {
 
 // FIX-188 · THE ROWS UNDER THE TOTAL ADD UP TO IT. A total brought in from an old system has no gifts of its own, and
 // gifts on file from the days it covers are inside it already. So it is one last row: what is left of it once those
-// are listed. When they come to more than it, they can't add up:
-// the row is the whole old total, and the note says the total uses it in their place. Never "part of it": one gift can be the bigger.
+// are listed. When they come to more than it, they can't add up: the row is the whole old
+// total, and the note says the total uses it in their place. Never "part of it": one gift alone can be more than it.
 // oldCents: the total brought in. insideCents: the listed gifts it already covers. Null when there is no row.
 export function earlierRow({ oldCents, insideCents = 0, through }) {
   const left = oldCents - insideCents, when = dayWordsFull(through);
