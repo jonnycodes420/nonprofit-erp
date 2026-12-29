@@ -116,7 +116,7 @@ function CallsForm({ info, loadIds, onClose }) {
 
 function GroupForm({ info, spec, onClose }) {
   const [keep, setKeep] = useState("in_step");
-  const [name, setName] = useState(String(spec.label || "From a report").slice(0, 60));
+  const [name, setName] = useState(() => { const l = String(spec.label || "Unnamed report").trim(); return l.length <= 60 ? l : l.slice(0, 61).replace(/\s+\S*$/, "").slice(0, 60); });   // FIX-192: cut at a whole word
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const go = async () => {
