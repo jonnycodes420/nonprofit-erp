@@ -629,6 +629,9 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   Nothing that runs after the commit may say "rolled back". What is left to do is saved in the same transaction (`import_finish`) and
   taken by the import, or by the `importFinish` job when its server stopped. A step added there is safe to run twice or claimed with
   `once()`, sends nothing, and never keeps "done" from her. Undo wins. (FIX-237)
+- **After a COMMIT that lost its answer, ask Postgres how the transaction ended** (`howItEnded`), never whether the row is there yet: it can
+  land seconds later. What a newer file or a person can change since (her column answers) is saved in the file's own transaction,
+  never by the last steps. (FIX-237)
 - Undo now also removes the timeline lines an import's journeys wrote ("Journey started", each step), so a
   person the file created is removed rather than kept alive by them.
 

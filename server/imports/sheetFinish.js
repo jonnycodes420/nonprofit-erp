@@ -2,13 +2,15 @@
 // LAST STEPS ARE DONE EVEN IF STEWARD STOPS.
 //
 // A file is written in one transaction, and its `imports` row is in it. What follows the commit (the after-change step, Data
-// health, her column answers, the audit entry, the receipt) ran once, in the process that saved the file. When that process
+// health, the audit entry, the receipt) ran once, in the process that saved the file. When that process
 // stopped in between, the job row still said "running", and after three quiet minutes Steward called it rolled back: "Nothing was
 // written", about a file that was in. So:
 //
 //   IS IT IN?     Only the `imports` row says so: never the job's progress, and never the gifts (a list of people has none).
 //                 readJob() is the one reading of a job, for the import window, the commit when the file arrives again and the
 //                 concierge's Load. Home's card, the bell and the email read the same row (bigJobs.js).
+//                 The one that wrote it asks Postgres how its transaction ended (howItEnded), because a commit can lose its
+//                 answer and land seconds later, when the row isn't there to see yet.
 //   WHAT IS LEFT  `import_finish`, written in the file's transaction, deleted when the last step is done.
 //   WHO DOES IT   The import, straight away. If its server stops, `finishImports` finds it once it has been quiet for three
 //                 minutes, and the `importFinish` job does it: five tries, then it is listed with the other stopped jobs.
@@ -61,7 +63,8 @@ async function receiptOf(orgId, id) {
 async function readJob(orgId, id, { over = false } = {}) {
   const j = await jobRow(outside, orgId, id);
   if (!j) return null;
-  const ended = stopped(j) || (over && j.status === "running");
+  // One the caller watched, that isn't in and says nothing of failing, was left for the queue: nobody knows yet, so it is still running.
+  const ended = stopped(j) || (over && j.is_in && j.status === "running");
   if (j.is_in && (ended || j.status === "failed" || (j.status === "done" && !(parse(j.result) || {}).body))) {
     const restarted = ended ? !over : j.status === "done" || String(j.error || "").startsWith("The server restarted");
     j.result = { ...((await receiptOf(orgId, id)) || {}), stopped: restarted };
@@ -79,8 +82,19 @@ function keepTouched(id) {
   return () => clearInterval(t);
 }
 
-// In the file's own transaction, last: what is left once it commits. left: { status, body, touched, filled, who, mapping }
-const save = (run, orgId, importId, left) => run("INSERT INTO import_finish (import_id, org_id, left_over) VALUES (?,?,?)", [importId, orgId, JSON.stringify(left)]);
+// In the file's own transaction, last: what is left once it commits. left: { status, body, touched, filled }. Gives back the
+// transaction's id, which is how its end is asked about.
+const save = async (query, orgId, importId, left) => (await query("INSERT INTO import_finish (import_id, org_id, left_over) VALUES (?,?,?) RETURNING txid_current()::text AS xid", [importId, orgId, JSON.stringify(left)]))[0].xid;
+
+// "committed", "aborted", or null when Postgres hasn't said within `ms`. With no id the COMMIT was never sent.
+async function howItEnded(xid, ms = Number(process.env.IMPORT_COMMIT_WAIT_MS) || 2 * 60 * 1000) {
+  if (!xid) return "aborted";
+  for (const end = performance.now() + ms; performance.now() < end; await new Promise(r => setTimeout(r, 250))) {
+    const [t] = await outside("SELECT txid_status(?::bigint) AS s", [xid]).catch(() => []);
+    if (t && (t.s === "committed" || t.s === "aborted")) return t.s;
+  }
+  return null;
+}
 
 // A step that must not happen twice, claimed in the transaction that does it.
 const once = (importId, step, fn) => DB.withAmbientTransaction(async () => {
@@ -88,7 +102,7 @@ const once = (importId, step, fn) => DB.withAmbientTransaction(async () => {
   if (mine.length) await fn();
 });
 
-let deps = null;   // { saveMapping, finishJob, undoOf } from routes/sheetImport.js
+let deps = null;   // { finishJob, undoOf } from routes/sheetImport.js
 
 const STEPS = {
   // LIST-2: the tables the next screen reads, before she sees "done" (guarded, never blocks). FIX-126: and before the
@@ -99,16 +113,16 @@ const STEPS = {
   health: ({ orgId, importId }) => require("../../routes/dataHealth").runDataHealth(orgId, { trigger: "import", importId }),
   // ONBOARD-3: a new org's first donor file makes "Does this match your old system?" due, before Home.
   totals: ({ orgId, importId }) => require("../onboard/totals").markDue(DB.query, orgId, importId),
-  // FIX-62: her column answers are saved before it says done, or the next file could ask them again. "Times used" goes up once.
-  answers: ({ orgId, importId, left }) => once(importId, "answers", () => deps.saveMapping(orgId, left.mapping, left.who)),
   // after the commit, outside it: the one after-change step for everyone touched. FIX-62: written before it says done,
   // or a restart between the two lost the step, and the lists read Lapsing and On track from before the file (ledger2).
   people: ({ orgId, left }) => require("../effects/afterChange").afterChange(orgId, left.touched, { door: "sheet_import", history: true }),
-  // FIX-116: whose own date starts a reminder today. The hourly sweep starts the same ones; each date starts one, once.
-  dates: async ({ orgId, left }) => { left.body.remindersToday = await require("../donors/customFieldUse").imported(orgId, left.filled); },
+  // FIX-116: whose own date starts a reminder today, for the receipt.
+  dates: async ({ orgId, left }) => { left.body.remindersToday = await require("../donors/customFieldUse").importSays(orgId, left.filled); },
+  // They start behind her answer: a long list takes a while. The hourly sweep starts the same ones; each date starts one, once.
+  reminders: ({ orgId, left }) => require("../donors/customFieldUse").importStarts(orgId, left.filled),
 };
 const BEFORE_UNDO_LOCK = ["tables", "health"];   // Data health takes Undo's lock itself, for its task
-const AFTER = ["totals", "answers", "people", "dates"];
+const AFTER = ["totals", "people", "dates"];
 
 async function doSteps(names, x) {
   for (const name of names) {
@@ -117,7 +131,7 @@ async function doSteps(names, x) {
     catch (e) { console.error(`[sheet-import] ${name}, after ${x.importId} was saved:`, e.message); x.wrong.push(`${name}: ${e.message}`); }
   }
 }
-// The receipt, then FIX-77 item 6's one plain audit entry, then nothing is left.
+// The receipt, then FIX-77 item 6's one plain audit entry.
 async function close(x, req) {
   const { orgId, importId, left } = x;
   await require("../shared/raceHold").at(`import-done:${orgId}`);
@@ -125,15 +139,22 @@ async function close(x, req) {
   try {
     await once(importId, "audit", async () => { if (!(await require("./importAudit").importCommitted(req, orgId, importId))) throw new Error("the entry was not written"); });
   } catch (e) { console.error("[sheet-import] audit entry:", importId, e.message); x.wrong.push(`audit: ${e.message}`); }
+}
+// What starts behind her answer, then nothing is left.
+async function behind(x) {
+  const { importId } = x;
+  await doSteps(["reminders"], x);
   if (!x.wrong.length) return DB.runOutside("DELETE FROM import_finish WHERE import_id=?", [importId]);
   await DB.runOutside(`UPDATE import_finish SET steps_done = ARRAY(SELECT DISTINCT s FROM unnest(steps_done || ?::text[]) AS s) WHERE import_id=?`, [[...x.done], importId]);
 }
 
+const notYet = (importId, e) => console.error("[sheet-import] saved, and not finished yet:", importId, e && (e.stack || e.message));
 // The import's own turn, straight after its commit. Never throws: the file is in, and what fails here is tried again by the job.
 async function finishNow(req, orgId, importId, left) {
   const x = { orgId, importId, left, done: new Set(), wrong: [] };
   try { await doSteps([...BEFORE_UNDO_LOCK, ...AFTER], x); await close(x, req); }
-  catch (e) { console.error("[sheet-import] saved, and not finished yet:", importId, e && (e.stack || e.message)); }
+  catch (e) { return notYet(importId, e); }
+  behind(x).catch(e => notYet(importId, e));   // never waited for
 }
 
 // A file whose server stopped. Undo's lock is held from the last look at the run to the last step.
@@ -144,7 +165,7 @@ async function finishLater(orgId, importId) {
     // nothing was saved: its transaction went with its server
     if (j) await DB.runOutside(`UPDATE sheet_import_jobs j SET status='failed', error=?, finished_at=NOW(), updated_at=NOW() WHERE id=? AND org_id=? AND status='running'
                                   AND NOT EXISTS (SELECT 1 FROM imports i WHERE i.id=j.id AND i.org_id=j.org_id)`, [RESTARTED, importId, orgId]);
-    if (!(await isIn(orgId, importId))) await DB.runOutside("DELETE FROM import_finish WHERE import_id=? AND org_id=?", [importId, orgId]);
+    if (!j || !(await isIn(orgId, importId))) await DB.runOutside("DELETE FROM import_finish WHERE import_id=? AND org_id=?", [importId, orgId]);
     return { skipped: "not in" };
   }
   const [f] = await outside("SELECT left_over, steps_done FROM import_finish WHERE import_id=? AND org_id=?", [importId, orgId]);
@@ -152,7 +173,7 @@ async function finishLater(orgId, importId) {
   const left = f ? JSON.parse(f.left_over) : null;
   const x = { orgId, importId, left, done: new Set(f ? f.steps_done : []), wrong: [], told, restarted: true };
   if (left && !j.undone) await doSteps(BEFORE_UNDO_LOCK, x);
-  return DB.withAdvisoryLock(`import-undo:${orgId}:${importId}`, async () => {
+  const out = await DB.withAdvisoryLock(`import-undo:${orgId}:${importId}`, async () => {
     const now = await jobRow(outside, orgId, importId);
     if (!now || !now.is_in) return { skipped: "gone" };
     if (now.undone || !left) {   // Undo has it now, or an older Steward saved it and kept no list of what was left
@@ -162,9 +183,12 @@ async function finishLater(orgId, importId) {
     }
     await doSteps(AFTER, x);
     await close(x, null);
-    if (x.wrong.length) throw new Error(`${importId} is saved; still to do: ${x.wrong.join("; ")}`);
     return { finished: importId };
   });
+  if (!out.finished) return out;
+  await behind(x);   // not in Undo's lock: a journey check can take a while, and one undone meanwhile has put its dates back
+  if (x.wrong.length) throw new Error(`${importId} is saved; still to do: ${x.wrong.join("; ")}`);
+  return out;
 }
 
 // Every import that has gone quiet with something left. One that used up its tries stays stopped until a person retries it.
@@ -185,4 +209,4 @@ function mount(d) {
   if (process.env.DISABLE_BACKGROUND_TICKS !== "1") JQ.define("finishImports", { everyMs: 60 * 1000, firstMs: 30 * 1000, run: () => sweep() });
 }
 
-module.exports = { mount, RUNNING, RESTARTED, isIn, jobRow, sameFile, cutOff, stopped, readJob, keepTouched, save, finishNow, sweep };
+module.exports = { mount, RUNNING, RESTARTED, isIn, jobRow, sameFile, cutOff, stopped, readJob, keepTouched, save, howItEnded, finishNow, finishLater, sweep };

@@ -431,13 +431,19 @@ async function savedMappingFor(orgId, body, Rm) {
 // After an import commits: her column answers (and the assistant's proposals
 // she imported with) are saved against the file's headers, merged into what
 // was saved before.
-// FIX-237: what that needs of the file is worked out before it is written, and saved with it (server/imports/sheetFinish.js).
+// FIX-237: saved in the file's own transaction, so an older file's answers never land after a newer one's, or after her own edit.
+// Answers that can't be saved never fail the file: the next one asks again.
 async function mappingOf(body) {
   const Rm = await R(), key = Rm.headerSetKey(body.sheets);
   return key ? { key, headers: Rm.fileHeaders(body.sheets), fresh: Rm.mappingFromOverrides(body.sheets, body.overrides), off: !!(body.answers && body.answers.savedMapping === "off") } : null;
 }
-async function saveMapping(orgId, m, who) {
+async function saveAnswers(orgId, m, who) {
   if (!m) return;
+  await run("SAVEPOINT sheet_answers");
+  try { await saveMapping(orgId, m, who); await run("RELEASE SAVEPOINT sheet_answers"); }
+  catch (e) { console.error("[sheet-import] saved mapping:", e.message); await run("ROLLBACK TO SAVEPOINT sheet_answers"); }
+}
+async function saveMapping(orgId, m, who) {
   const [prior] = m.off ? [] : await query("SELECT id, mapping FROM import_shape_mappings WHERE org_id=? AND kind='sheet' AND shape_key=?", [orgId, m.key]);
   const mapping = { ...((prior && (typeof prior.mapping === "string" ? JSON.parse(prior.mapping) : prior.mapping)) || {}), ...m.fresh };
   await require("../server/shared/raceHold").at(`import-mapping:${orgId}`);
@@ -450,7 +456,7 @@ async function saveMapping(orgId, m, who) {
              ON CONFLICT (org_id, shape_key) DO UPDATE SET mapping = EXCLUDED.mapping, times_used = import_shape_mappings.times_used + 1, last_used_at = NOW()`,
     [newId("ism"), orgId, m.key, JSON.stringify(m.headers), JSON.stringify(mapping), who.id, who.name]);
 }
-FIN.mount({ saveMapping, undoOf, finishJob: (id, status, payload, opts) => finishJob(id, status, payload, null, opts) });
+FIN.mount({ undoOf, finishJob: (id, status, payload, opts) => finishJob(id, status, payload, null, opts) });
 
 const READ = require("../server/imports/readFile");   // FIX-71: a big file never holds the server
 async function buildUnderstanding(req, body, opts = {}) {
@@ -1242,7 +1248,7 @@ function giftLineOf({ giftsCreated = 0, giftCents = 0, installmentGifts = 0, ins
 // the job says so. FIX-237: once it has committed, nothing here may say so; whether it did is read, never guessed.
 async function runJob(req, body, importId, who) {
   const orgId = req.user.orgId, report = progress(importId), rest = FIN.keepTouched(importId);
-  let left = null;
+  let left = null, xid = null;
   try {
     const mapping = await mappingOf(body);
     await withAdvisoryLock("import:" + orgId, () => DB.withAmbientTransaction(async () => {
@@ -1251,18 +1257,19 @@ async function runJob(req, body, importId, who) {
       const r = await writePlan({ req, body, importId, who, report });
       // a plan refused before writing leaves nothing to commit; throwing keeps that true
       if (r.status !== 201) { const e = new Error("refused"); e.refused = r; throw e; }
-      left = { status: r.status, body: r.body, touched: r.touched, filled: r.filled, who, mapping };
-      await FIN.save(run, orgId, importId, left);
+      left = { status: r.status, body: r.body, touched: r.touched, filled: r.filled };
+      await saveAnswers(orgId, mapping, who);
+      xid = await FIN.save(query, orgId, importId, left);
       await require("../server/db/query").lockKept();   // FIX-197: its lock dropped, so nothing is kept
     }));
     await FIN.finishNow(req, orgId, importId, left);
   } catch (e) {
     if (e && e.refused) { await finishJob(importId, "failed", e.refused, e.refused.body.message); return; }
     console.error("[sheet-import] job failed:", importId, e && (e.stack || e.message));
-    // the commit itself can lose its answer: the file's own row says whether it is in. Unread, the job stays as it is, and the queue looks again
-    const saved = left && await FIN.isIn(orgId, importId).catch(() => null);
-    if (saved === null && left) return;
-    if (saved) { await FIN.finishNow(req, orgId, importId, left); return; }
+    // the commit itself can lose its answer and land later, so Postgres is asked how the transaction ended. While it hasn't said, the job stays as it is, and the queue looks again
+    const how = await FIN.howItEnded(xid);
+    if (!how) return;
+    if (how === "committed") { await FIN.finishNow(req, orgId, importId, left); return; }
     const why = "Something went wrong while writing it" + (e && e.code ? ` (${e.code})` : "") + ", so all of it was rolled back.";
     await finishJob(importId, "failed", { status: 500, body: { error: "import_failed", message: `Not imported. ${why} Nothing was written.` } }, why);
   } finally { rest(); }
@@ -1425,6 +1432,9 @@ app.post("/imports/:id/date-undated", requireAuth, checkWriteAccess, wrap(async 
 INTERNAL.commit = async (orgId, user, sent, who) => {
   const b = readBody(sent), key = requestKeyOf(orgId, b), before = await FIN.cutOff(orgId, key);
   if (before) return jobView(await readJob(orgId, before));   // FIX-237: Load pressed again after a stop, and the file is in
+  const same = await FIN.sameFile(DB.queryOutside, orgId, key);
+  if (same && !FIN.stopped(same)) return jobView(same);   // still being written, or nobody knows yet
+  if (same) await FIN.finishLater(orgId, same.id);
   const id = "imp_" + uuid().replace(/-/g, "").slice(0, 16);
   await DB.runOutside(`INSERT INTO sheet_import_jobs (id, org_id, request_key, status, phase, file_name, created_by, created_by_name)
                        VALUES (?,?,?,'running','Starting',?,?,?)`, [id, orgId, key, (b.fileName || "Spreadsheet").slice(0, 200), who.id, who.name]);

@@ -4,7 +4,9 @@
 // One file of gifts and one list of people, each brought in by a server nobody stops and by one that dies at a commit
 // (killAtCommit.js). A worker with its clock on then finds what was left, as it does on a real morning.
 //
-// Proven able to fail (2026-12-29): on main 28 of 46 are red, in every section. Planted: a step taken without being claimed, §16;
+// Proven able to fail (2026-12-29): on main 28 of the first 46 are red, in every section. With the
+// file looked for just once after a lost COMMIT, and her answers saved by the last steps (as first built): 7 of §18 and the last of §16. With
+// the reminders started and let go, as first built: "stopped as a reminder started". Planted: a step taken without being claimed, §16;
 // Undo not looked at before the last steps, §17, three ways.
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path");
@@ -34,7 +36,15 @@ async function fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until
       ...people(o).map(([name, mail], i) => [name, mail, i % 2 ? back(5 + i) : "2024-03-05", i === 2 || i === 3 ? "Ana Birch" : "", i === 4 ? back(-3) : "", (50.25 + i).toFixed(2)])] }] }),
     people: o => ({ fileName: "people.csv", sheets: [{ name: "Sheet1", grid: [["Name", "Email", "Phone", "City", "Site tour"], ...people(o).map(([name, mail], i) => [name, mail, `555-010-${1000 + i}`, "Troy", i === 4 ? back(-3) : ""])] }] }),
   };
+  // Two columns could be the amount, and she says which: `pick` is 3 or 4.
+  const two = async (o, name, month, pick) => {
+    const f = { fileName: name, sheets: [{ name: "Sheet1", grid: [["Name", "Email", "Date", "Figure", "Sum B"], ...people(o).map(([who, mail], i) => [who, mail, `2024-0${month}-05`, String(50 + i), String(150 + i)])] }], answers: { savedMapping: "off" } };
+    const t = (await api("POST", "/sheet-import/understand", o.tok, f)).body.tables[0].key;
+    return { ...f, overrides: { [`${t}|3`]: pick === 3 ? "amount" : "ignore", [`${t}|4`]: pick === 4 ? "amount" : "ignore" } };
+  };
+  const kept = async o => (await q("SELECT mapping, times_used FROM import_shape_mappings WHERE org_id=$1 ORDER BY id", [o.id]));
   async function file(o, kind) {
+    if (kind === "january") return two(o, "january.csv", 1, 3);
     const f = FILES[kind](o), u = (await api("POST", "/sheet-import/understand", o.tok, f)).body, t = u.tables && u.tables[0];
     const overrides = kind === "gifts" ? { [`${t.key}|5`]: "amount" } : {};   // she says what Figure is
     return { ...f, ...(Object.keys(overrides).length ? { overrides } : {}) };
@@ -71,17 +81,19 @@ async function fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until
   const SAVED = { after: "INSERT INTO imports " };
   // "Send it to us": Load, pressed by somebody at Steward.
   const press = (base, tok, jid) => fetch(`${base}/ops/onboarding/concierge/${jid}/load`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + tok }, body: "{}" }).then(async r => ({ status: r.status, body: await r.json() }), () => ({ status: "no answer" }));
-  const sentIn = async (base, o, f) => {
+  const sentIn = async (base, o, f, id, tell) => {
     await q("INSERT INTO onboard_concierge_jobs (id,org_id,file_name,file_size,sheets,mapping,mapped_at,created_by,created_by_name) VALUES ('ocj_f237',$1,'people.csv',10,$2,'{}',NOW(),'system:test','fixture')", [o.id, JSON.stringify(f.sheets)]);
     await q("UPDATE users SET is_super_admin=true WHERE org_id=$1", [o.id]);
     o.tok = await login(o.mail("admin"));
-    const r = await press(base, o.tok, "ocj_f237"); if (r.status !== "no answer") throw new Error("Load: " + JSON.stringify(r).slice(0, 300));
+    const r = await press(base, o.tok, "ocj_f237"); if (tell) tell(r); else if (r.status !== "no answer") throw new Error("Load: " + JSON.stringify(r).slice(0, 300));
   };
   const [gifts, list, never, half, late, undone, load, cutgifts, cutlist] = await Promise.all([
-    stop("gifts", "gifts", SAVED), stop("people", "list", SAVED), stop("gifts", "never", { before: "INSERT INTO imports " }), stop("gifts", "half", { after: "INSERT INTO import_shape_mappings" }),
+    stop("gifts", "gifts", SAVED), stop("people", "list", SAVED), stop("gifts", "never", { before: "INSERT INTO imports " }), stop("gifts", "half", { after: "SET totals_due_at = NOW" }),
     stop("gifts", "late", { after: "fin_audit_log[\\s\\S]*Imported gifts\\.csv" }), stop("gifts", "undone", SAVED), stop("people", "load", SAVED, sentIn),
     ...["gifts", "people"].map(async kind => { const o = await set(), id = `imp_f237whole${kind}abc`, f = await file(o, kind), r = await send(process.env.BASE, o, f, id); if (r.status !== 201) throw new Error("whole: " + JSON.stringify(r).slice(0, 400)); return { o, id, f, kind, receipt: r.body.result || r.body }; }),
   ]);
+  const older = await stop("january", "older", SAVED);
+  const begun = await stop("gifts", "begun", { after: "INSERT INTO cultivation_plans " });
   const whole = { gifts: cutgifts, people: cutlist };
 
   // ── §14 · stopped just after the file was saved ───
@@ -121,7 +133,10 @@ async function fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until
   await age(undone.id);
   const u = await undoAndWait(process.env.BASE, undone.o.tok, undone.id), takenBack = await left(undone.o, undone.id);
   ok("§17 an import whose server stopped can be undone", u.status === 200 && takenBack.gifts === 1 && takenBack.people === 2 && takenBack.undone === 1, { u, takenBack });
-  for (const x of [half, late]) await age(x.id);
+  // ── §16 · the next file, before the last steps of the one before it ───
+  const february = await send(process.env.BASE, older.o, await two(older.o, "february.csv", 2, 4), "imp_f237febabcdef"), hers = await kept(older.o);
+  ok("§16 the next file with the same headings corrects which column is the amount", february.status === 201 && hers.length === 1 && hers[0].mapping["sum b"] === "amount", [february.status, hers]);
+  for (const x of [half, late, older, begun]) await age(x.id);
   if (FIN_THERE) await q("UPDATE import_finish SET created_at = NOW() - INTERVAL '4 minutes'");
 
   // ── §18 · an error thrown after the file was saved ───
@@ -134,38 +149,66 @@ async function fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until
   await age(tripId);
   // …and one of its last steps that fails: she still gets "done", and the step is kept.
   const sore = await set(), soreId = "imp_f237soreabcdef";
-  await q(`CREATE FUNCTION f237_sore() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW.org_id='${sore.id}' THEN RAISE EXCEPTION 'f237 sore'; END IF; RETURN NEW; END $f$`);
-  await q("CREATE TRIGGER f237_sore BEFORE INSERT ON import_shape_mappings FOR EACH ROW EXECUTE FUNCTION f237_sore()");
+  await q(`CREATE FUNCTION f237_sore() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW.org_id='${sore.id}' AND NEW.trigger='import' THEN RAISE EXCEPTION 'f237 sore'; END IF; RETURN NEW; END $f$`);
+  await q("CREATE TRIGGER f237_sore BEFORE INSERT ON data_health_runs FOR EACH ROW EXECUTE FUNCTION f237_sore()");
   const soreAnswer = await send(process.env.BASE, sore, await file(sore, "gifts"), soreId);
   ok("§18 a last step that fails doesn't keep “done” from her, and is kept to be done again", soreAnswer.status === 201 && !JSON.stringify(soreAnswer).includes(SAID) && await waiting(soreId) === 1, [JSON.stringify(soreAnswer).slice(0, 300), await waiting(soreId)]);
   if (FIN_THERE) await q("UPDATE import_finish SET created_at = NOW() - INTERVAL '4 minutes'");
   await q("UPDATE sheet_import_jobs SET updated_at = NOW() - INTERVAL '4 minutes' WHERE id=$1", [soreId]);
 
+  // …and a COMMIT whose answer is lost while Postgres is still finishing it: it lands four seconds later.
+  await q("CREATE FUNCTION f237_slow() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_sleep(4); RETURN NULL; END $f$");
+  const lose = async (o, env, go) => {
+    const at = path.join(os.tmpdir(), `f237-${process.pid}-${o.id}`);
+    await q(`CREATE CONSTRAINT TRIGGER f237_slow_${o.id} AFTER INSERT ON imports DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.org_id='${o.id}') EXECUTE FUNCTION f237_slow()`);
+    fs.writeFileSync(at, JSON.stringify({ cut: "INSERT INTO imports " }));
+    const w = await boot("web", await freePort(), { KILL_AT_COMMIT: at, NODE_OPTIONS: `-r ${path.join(__dirname, "killAtCommit.js")}`, ...env });
+    const r = await go(w.base); if (fs.existsSync(at)) throw new Error("the commit was never cut");
+    return { r, w };
+  };
+  const NO = /rolled back|Nothing was (written|loaded)|Not imported/;
+  const lost = { o: await set(), id: "imp_f237lostabcdef" }, lostLoad = { o: await set(), kind: "people" }, lf = await file(lost.o, "gifts"), pf = await file(lostLoad.o, "people");
+  await q("UPDATE onboard_concierge_jobs SET id='ocj_f237_was' WHERE id='ocj_f237'");
+  const [a, b] = [await lose(lost.o, {}, base => send(base, lost.o, lf, lost.id)), await lose(lostLoad.o, { IMPORT_COMMIT_WAIT_MS: "500" }, async base => {
+    let r; await sentIn(base, lostLoad.o, pf, null, x => { r = x; }); return r; })];
+  const inNow = await left(lost.o, lost.id);
+  ok("§18 a save whose answer was lost says what happened to it, once Postgres knows", a.r.status === 201 && !NO.test(JSON.stringify(a.r)) && !JSON.stringify(a.r).includes(SAID) && inNow.gifts === 9 && inNow.imports === 1 && inNow.audit === 1, [JSON.stringify(a.r).slice(0, 400), inNow]);
+  lostLoad.id = (await one("SELECT id FROM sheet_import_jobs WHERE org_id=$1", [lostLoad.o.id])).id;
+  ok("§18 Load, when nobody knows yet, says so, and never that nothing was loaded", b.r.status === 409 && !NO.test(JSON.stringify(b.r)) && (await job(lostLoad.o, lostLoad.id)).status === "running", b.r);
+  const soon = await press(b.w.base, lostLoad.o.tok, "ocj_f237");
+  ok("§18 …pressed again at once, the same answer", soon.status === 409 && !NO.test(JSON.stringify(soon)), soon);
+  await until(async () => (await left(lostLoad.o, lostLoad.id)).imports === 1, 15000, 100);
+  await age(lostLoad.id);
+  const known = await press(b.w.base, lostLoad.o.tok, "ocj_f237"), once = await left(lostLoad.o, lostLoad.id);
+  ok("§18 …and a few minutes later it is loaded, once", known.status === 200 && known.body.importId === lostLoad.id && once.imports === 1 && once.people === 8, [known, once]);
+  await kill(a.w); await kill(b.w);
+
   // ── a worker with its clock on finds them all ───
   const plain = { o: await set(), id: "none" };   // the same organization with no file at all
   const w = await boot("worker", await freePort(), { DISABLE_BACKGROUND_TICKS: "0" });
-  const all = [gifts, list, load, never, half, late, undone, { o: trip, id: tripId }];
+  const all = [gifts, list, load, never, half, late, older, begun, undone, { o: trip, id: tripId }, lostLoad];
   if (FIN_THERE) await until(async () => !(await one("SELECT 1 FROM sheet_import_jobs WHERE id = ANY($1) AND status='running'", [all.map(x => x.id)])) && !(await one("SELECT 1 FROM import_finish WHERE import_id = ANY($1)", [all.map(x => x.id)])), 110000, 250);
   if (FIN_THERE) await until(async () => (await one("SELECT status FROM job_queue WHERE key=$1 AND status='dead'", [`importFinish:${soreId}`])), 30000, 250);
-  for (const x of [...all, whole.gifts, whole.people, { o: sore }, plain]) await settle(x.o);
+  for (const x of [...all, lost, whole.gifts, whole.people, { o: sore }, plain]) await settle(x.o);
   const want = { gifts: await left(whole.gifts.o, whole.gifts.id), people: await left(whole.people.o, whole.people.id) };
   ok("§14 the import nobody stopped is whole, so the others are measured against something", want.gifts.audit === 1 && want.gifts.rhythm > 0 && want.gifts.scores > 0 && want.gifts.journeys === 1 && want.gifts.answers === "1" && want.people.journeys === 1, want);
-  for (const [what, x] of [["§14 a file of gifts", gifts], ["§14 a list of people", list], ["§14 a file sent to Steward", load], ["§16 stopped partway through its last steps", half], ["§16 stopped with all of them done and nothing cleared", late], ["§18 the import that threw", { o: trip, id: tripId, kind: "gifts" }]]) {
+  for (const [what, x] of [["§14 a file of gifts", gifts], ["§14 a list of people", list], ["§14 a file sent to Steward", load], ["§16 stopped partway through its last steps", half], ["§16 stopped with all of them done and nothing cleared", late], ["§16 stopped as a reminder started, before its first step", begun], ["§18 the import that threw", { o: trip, id: tripId, kind: "gifts" }], ["§18 the one whose answer was lost", { ...lost, kind: "gifts" }], ["§18 the Load whose answer was lost", lostLoad]]) {
     alike(`${what}: finished, it matches an import nobody stopped, each thing once`, await left(x.o, x.id), want[x.kind]);
     ok(`${what}: Data health looked at it, and nothing is left to do`, await checked(x.o) >= 1 && await waiting(x.id) === 0 && (await job(x.o, x.id)).status === "done", [await checked(x.o), await waiting(x.id)]);
     await assertSurfacesAgree(x.o.id, { token: x.o.tok, q, label: what }).then(() => ok(`${what}: every screen agrees`, true), e => ok(`${what}: every screen agrees`, false, e.message.slice(0, 900)));
   }
+  same("§16 the older file's answers never go over the ones she gave since", await kept(older.o), hers);
   ok("§14 the note stays on the receipt after it is finished", (await job(gifts.o, gifts.id)).result?.note === SAID);
   const nothing = await left(plain.o, plain.id);
   alike("§15 the one that was never saved left what no file leaves", await left(never.o, never.id), nothing);
   ok("§15 … and is still “Not imported”", (await job(never.o, never.id)).status === "failed");
-  alike("§17 undone first: nothing comes back", await left(undone.o, undone.id), nothing, ["imports", "undone", "rhythm", "scores"]);   // Undo itself works out the two who were here
+  alike("§17 undone first: nothing comes back", await left(undone.o, undone.id), nothing, ["imports", "undone", "rhythm", "scores", "answers"]);   // Undo itself works out the two who were here, and never forgets an answer
   ok("§17 … nor anything about the people it took back", (await one(`SELECT ((SELECT COUNT(*) FROM donor_rhythm r JOIN donors d ON d.id=r.donor_id WHERE d.org_id=$1 AND d.deleted_at IS NOT NULL)
       + (SELECT COUNT(*) FROM donor_scores s JOIN donors d ON d.id=s.donor_id WHERE d.org_id=$1 AND d.deleted_at IS NOT NULL))::int AS n`, [undone.o.id])).n === 0);
   ok("§17 … and nothing of it is left to do", await waiting(undone.id) === 0 && !JSON.stringify(await job(undone.o, undone.id)).includes(SAID), await job(undone.o, undone.id));
   const dead = await one("SELECT status, attempts, last_error FROM job_queue WHERE key=$1 ORDER BY created_at DESC LIMIT 1", [`importFinish:${soreId}`]).catch(e => ({ e: e.message }));
-  ok("§19 a last step that keeps failing is tried five times, then listed with the stopped jobs, and the import is still done", dead && dead.status === "dead" && dead.attempts === 5 && /still to do: answers/.test(dead.last_error) && (await job(sore, soreId)).status === "done", dead);
-  await q("DROP TRIGGER f237_sore ON import_shape_mappings");
+  ok("§19 a last step that keeps failing is tried five times, then listed with the stopped jobs, and the import is still done", dead && dead.status === "dead" && dead.attempts === 5 && /still to do: health/.test(dead.last_error) && (await job(sore, soreId)).status === "done", dead);
+  await q("DROP TRIGGER f237_sore ON data_health_runs");
   await kill(w);
 }
 
