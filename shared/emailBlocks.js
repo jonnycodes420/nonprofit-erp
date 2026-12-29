@@ -38,7 +38,7 @@ import { cleanStyle, cleanOptions, styledRow, spacerRow, hideRow, HIDE_CSS_PHONE
 import { drawMore, validateMore, countBlocks } from "./emailMoreBlocks.js";   // BUILDER-2A: Columns, Box, Social, Code
 import { styleForRender } from "./emailStyle.js";   // BUILDER-3: the house style, read at render time
 import { lookOf, lookPalette, lookHeadline, bodyInSerif, withGeorgia, accentOn, isLook } from "./emailLooks.js";   // DONOR-3 item 3: the looks
-import { isLockedBlock } from "./emailLayers.js";   // DONOR-3 item 1: a hidden layer is drawn nowhere; a locked one always is
+import { isLockedBlock, blockLayerName } from "./emailLayers.js";   // DONOR-3 item 1: a hidden layer is drawn nowhere; a locked one always is
 
 export const FOOTER_SLOT = "<!--steward:footer-->";
 
@@ -601,7 +601,9 @@ ${has(w.title) ? `<div class="st-muted" style="font-family:${fonts.sans};font-si
     S = null;
     if (mode === "preview") for (let k = firstRow; k < rows.length; k++) rows[k] = rows[k].replace(/^<tr\b/, `<tr data-st-block="${i}" data-st-type="${esc(w.type)}"${w.locked ? ` data-st-locked="1"` : ""}`);
   }
-  list.forEach((w, i) => { if (w && typeof w === "object") draw(w, i, `Block ${i + 1} (${w.type})`, rows); });
+  // FIX-192: a problem names its block as the Layers list does ("Letter", "Opening"), from the same function.
+  const letter = list.findIndex(b => b && b.type === "richtext" && !b.locked);
+  list.forEach((w, i) => { if (w && typeof w === "object") draw(w, i, `Block ${i + 1} (${blockLayerName(w, { firstLetter: i === letter }).name})`, rows); });
   // BUILDER-1: the email's own background, kept on its footer block.
   const foot = list.find(b => b && b.type === "footer");
   const pageBg = foot && foot.page === "white" ? C.card : foot && foot.page === "band" ? band : C.page;
@@ -747,7 +749,7 @@ function validateOne(w, at, allowed) {
       switch (w.type) {
         case "header": out.push({ type: w.type }); break;
         case "footer": out.push({ type: "footer", ...(typeof w.text === "string" && w.text.trim() ? { text: str(w.text, 600) } : {}) }); break;   // FIX-68
-        case "hero": out.push({ type: "hero", heading: str(w.heading, 200), sub: str(w.sub, 600), image: img1(w.image, "the hero photo"), alt: str(w.alt, 200), size: w.size === "tall" ? "tall" : "standard",
+        case "hero": out.push({ type: "hero", heading: str(w.heading, 200), sub: str(w.sub, 600), image: img1(w.image, "the top photo"), alt: str(w.alt, 200), size: w.size === "tall" ? "tall" : "standard",
             ...(typeof w.firstGiftHeading === "string" && w.firstGiftHeading.trim() ? { firstGiftHeading: str(w.firstGiftHeading, 200), ...(typeof w.firstGiftSub === "string" && w.firstGiftSub.trim() ? { firstGiftSub: str(w.firstGiftSub, 600) } : {}) } : {}) }); break;   // FLOWS-15
         case "richtext": {
           const bl = (Array.isArray(w.blocks) ? w.blocks : []).slice(0, 40).map(b => {
