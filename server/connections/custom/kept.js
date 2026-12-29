@@ -18,7 +18,8 @@ const message = (orgId, sourceId, id) => query("SELECT id, body, received_at, pa
 const saveMapping = (orgId, sourceId, mapping, who) => query("INSERT INTO source_mappings (id, org_id, source_id, mapping, created_by, created_by_name) VALUES (?,?,?,?::jsonb,?,?) RETURNING id", [newId("smap"), orgId, sourceId, JSON.stringify(mapping), who.id, who.name]);
 const setSecret = (orgId, sourceId, sealed) => query("UPDATE source_addresses SET signing_sealed=? WHERE org_id=? AND source_id=? AND closed_at IS NULL RETURNING id", [sealed, orgId, sourceId]);
 const startAgain = (orgId, sourceId) => query("UPDATE source_addresses SET stopped_at=NULL, hour_start=NULL, hour_count=0 WHERE org_id=? AND source_id=? AND closed_at IS NULL RETURNING id", [orgId, sourceId]);
-const answer = (orgId, sourceId, problem, how, who) => query("UPDATE source_message_gifts SET answer=?::jsonb, updated_at=NOW() WHERE org_id=? AND source_id=? AND problem=? AND state='waiting' RETURNING n",
-  [JSON.stringify({ do: how, by: who.id, byName: who.name, at: new Date().toISOString() }), orgId, sourceId, problem]);
+// Which gift a refund is of stays beside whatever else she answers about it.
+const answer = (orgId, sourceId, problem, how, who, value) => query("UPDATE source_message_gifts SET answer=COALESCE(answer, '{}'::jsonb) || ?::jsonb, updated_at=NOW() WHERE org_id=? AND source_id=? AND problem=? AND state='waiting' RETURNING n",
+  [JSON.stringify({ ...(how === "which" ? { which: value } : { do: how }), by: who.id, byName: who.name, at: new Date().toISOString() }), orgId, sourceId, problem]);
 
 module.exports = { recent, toRead, message, saveMapping, setSecret, startAgain, answer };

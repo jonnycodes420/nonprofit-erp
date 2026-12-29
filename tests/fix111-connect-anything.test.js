@@ -328,6 +328,46 @@ const FORM = { "Content-Type": "application/x-www-form-urlencoded" }, headersOf 
   const FL = require("../server/connections/custom/fields"), guessed = {}; await FL.ready();
   for (const s of ["refund_failed", "refund_pending", "Refund requested", "non-refundable", "chargeback_won", "payment not completed", "gift not received", "Paid", "payment.succeeded", "partially_refunded", "charge.refunded"]) guessed[s] = (await FL.suggest([g2(1, { status: s })])).statuses[s.toLowerCase()] || null;
   ok("§10 a status is only guessed when every word of it is plain", JSON.stringify(Object.values(guessed)) === JSON.stringify([null, null, null, null, null, null, null, "paid", "paid", "given_back", "given_back"]), guessed);
+  // A payment that didn't go through, in a field nobody matched.
+  const plain = n => { const m = g2(n); delete m.status; return m; };
+  c = await start({ ...plain(300), type: "donation.created" }); let nf2 = 301;
+  await c.send({ ...plain(nf2++), type: "donation.created" });
+  ok("§10 with no status matched, the word it was set up on comes in", (await c.gifts()).length === 2 && !(await why(c)).length, (await c.get()).waiting);
+  const failed = [{ type: "donation.failed" }, { type: "donation.canceled" }, { type: "donation.declined" }, { type: "donation.pending" }, { type: "donation.voided" }, { type: "donation.deleted" }, { type: "donation.archived" }, { payment_status: "declined" }, { status: "failed" }, { paid: false }, { success: false }, { canceled_at: back(1) }, { failure_reason: "card_declined" }];
+  for (const x of failed) await c.send({ ...plain(nf2++), type: "donation.created", ...x });
+  ok("§10 a payment that failed, was canceled or isn't paid is never made a gift by itself", (await c.gifts()).length === 2 && (await why(c)).length === failed.length && (await why(c)).every(r => r === "word_new"), [(await c.gifts()).length, (await c.get()).waiting.map(w => w.sentence)]);
+  await c.settle("word", "never"); await c.send({ ...plain(nf2++), type: "donation.failed" });
+  ok("§10 one answer about a word is every message's", (await c.gifts()).length === 2 && (await why(c)).length === failed.length - 1, await why(c));
+  await c.send({ ...plain(301), type: "donation.failed" });
+  ok("§10 and about a payment that is here, it is asked, not passed over", (await why(c)).join().includes("changed") && await net(c, 301) === 6000, await why(c));
+  for (const x of [{ type: "donation" }, { payment_status: "succeeded" }, { paid: true, failed: false, failure_reason: null, error_code: 0 }, { payment_method: { type: "ach" }, address: { state: "NY" }, donor: { status: "pending" } }, { amount_refunded: "$0.00" }, { amount_refunded: "0.00 USD" }]) await c.send({ ...plain(nf2++), type: "donation.created", ...x });
+  ok("§10 plain words, a card, a state and nothing given back hold up no gift", (await c.gifts()).length === 8, (await c.get()).waiting.map(w => w.sentence));
+  const bads = await company(D, "Failed sample"); await bads.send({ ...plain(399), type: "donation.failed" });
+  const badOn = await bads.on(); ok("§10 a failed payment can't be what it is set up on", badOn.status === 400 && /may not be money you have/.test(badOn.body.message), badOn.body.message);
+
+  // An order of two gifts under one payment ID, given back.
+  c = await start(g2(400), backWords); const two = (n, x = {}, y = {}) => ({ orders: [g2(n, { amount: "30.00", ...x }), g2(n, { amount: "30.00", name: "Ivy Trent", email: "ivy@d.f111-fixture.org", ...y })] });
+  const duo = await start(two(410), m => backWords({ ...m, paymentId: ["name"] }));
+  await api("PUT", `${duo.R}/fields`, D.tok, { mapping: { ...(await duo.get()).mapping, paymentId: ["payment_id"] } });
+  const order = async n => { await duo.send(two(n)); await duo.settle("another"); await drainQueue(); }, each = async n => [await net(duo, n), await net(duo, `${n}#2`)].join(), both = { status: "refunded" };
+  await order(411); ok("§10 (an order of two gifts)", await each(411) === "3000,3000", await each(411));
+  await duo.send(two(411, both, both));
+  ok("§10 both lines given back: both gifts are", await each(411) === "0,0" && !(await why(duo)).length, [await each(411), await why(duo)]);
+  await order(412); await duo.send({ orders: [g2(412, { ...both, amount: "30.00", name: "", email: "" })] });
+  let w2 = (await duo.get()).waiting[0];
+  ok("§10 one line that names nobody asks which gift, and says whose they are", w2?.reason === "refund_which" && await each(412) === "3000,3000" && w2.options.some(x => x.label === "Ivy Trent, $30") && w2.options.some(x => x.label === "Dana Reed412, $30"), w2);
+  const wrongWhich = await duo.settle("which", "P1"); await duo.settle("which", "P412#2");
+  ok("§10 and her answer is the one given back", wrongWhich.status === 400 && await each(412) === "3000,0" && !(await why(duo)).length, [wrongWhich.status, await each(412), await why(duo)]);
+  await order(413); await duo.send({ orders: [g2(413, { ...both, amount: "30.00", name: "Ivy Trent", email: "ivy@d.f111-fixture.org" })] });
+  ok("§10 one line that names a donor is that donor's gift", await each(413) === "3000,0" && !(await why(duo)).length, [await each(413), await why(duo)]);
+  await order(414); await duo.send({ orders: [g2(414, { ...both, amount: "60.00" })] });
+  ok("§10 the order's whole amount is asked about", (await why(duo)).join() === "refund_which" && await each(414) === "3000,3000"); await duo.settle("which", "all");
+  ok("§10 \"All of them\"", await each(414) === "0,0" && !(await why(duo)).length, [await each(414), await why(duo)]);
+  await order(415); await duo.send({ orders: [g2(415, { ...both, amount: "10.00", name: "", email: "" })] }); await duo.settle("which", "P415#2"); await duo.settle("part");
+  ok("§10 which one, and then how much", await each(415) === "3000,2000" && !(await why(duo)).length, [await each(415), await why(duo)]);
+  await duo.send(two(416)); await duo.send({ orders: [g2(416, both)] });
+  ok("§10 a refund waits while the second gift is still asked about", (await why(duo)).includes("refund_which") && await net(duo, 416) === 3000, await why(duo));
+
   const NYE = { timezone: TZ, today: "2027-01-02" }, on = v => FL.dayOf(v, null, NYE).day || FL.dayOf(v, null, NYE).reason;
   const late = ["1/1/2027 4:30:00 AM UTC", "January 1, 2027 4:30 AM UTC", "Fri, 01 Jan 2027 04:30:00 GMT", "Fri Jan 01 2027 04:30:00 GMT+0000 (UTC)", "1/1/2027 4:30 AM +00:00", "2027-01-01T04:30:00Z", "2027-01-01 04:30:00 UTC", "20:12:59 Dec 31, 2026 PST", "12/31/2026 11:30 PM ET", "2026-12-31 23:30:00 EST", "12/31/2026 11:30 PM", "1798777800"];
   ok("§10 a zone written beside the time is used, so an evening gift keeps its day", late.every(v => on(v) === "2026-12-31") && on("1/1/2027 3:00 AM XYZ") === "bad_date" && on("2/30/2026 3:00 AM UTC") === "bad_date" && on("2027-01-01T00:00:00Z") === "2027-01-01", late.map(v => [v, on(v)]));

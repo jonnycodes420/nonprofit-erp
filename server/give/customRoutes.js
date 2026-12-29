@@ -62,7 +62,8 @@ function mount(app, { query, run, wrap, requireAuth, requireAdmin, checkWriteAcc
   // The newest message read by a mapping: the gift it makes, what is missing, and each value of theirs that needs an answer.
   async function look(orgId, source, messages, raw) {
     const env = await DRAIN.envOf(orgId), live = env.funds.filter(f => !f.retired), bodies = messages.map(m => m.body).reverse();
-    const mapping = F.complete(F.cleanMapping(raw, env.funds), bodies, live);
+    let mapping = F.complete(F.cleanMapping(raw, env.funds), bodies, live);
+    if (messages.length && !DRAIN.isOn(source)) mapping = F.hear(mapping, messages[0].body);   // what an ordinary message of theirs says
     const heard = field => { const seen = new Map(); if (mapping[field]) for (const m of messages) for (const e of F.entriesOf(m.body, mapping.list) || []) { const v = F.pull(e, mapping[field]); if (F.has(v)) seen.set(String(v).trim().toLowerCase(), String(v).trim().slice(0, 120)); } return [...seen].slice(0, 60).map(([key, value]) => ({ key, value })); };
     const out = { mapping, statuses: heard("status").map(v => ({ ...v, answer: F.own(mapping.statuses, v.key) || null })), fundNames: heard("fund").map(v => ({ ...v, answer: F.own(mapping.funds, v.key) || null })), gift: null, missing: [], message: null };
     if (!messages.length) return out;
@@ -89,7 +90,7 @@ function mount(app, { query, run, wrap, requireAuth, requireAdmin, checkWriteAcc
     else if (r.state === "refund") out.other = "This message is about money given back. Steward records it on the gift it belongs to.";
     return out;
   }
-  const W_SAYS = (m, label) => { const d = m.detail || {}; return m.reason === "status_new" ? `Say what “${d.value}” means.` : m.reason === "fund_new" ? `Choose the fund for “${d.value}”.` : m.reason === "unit" ? `Say whether ${d.value} is dollars or cents.`
+  const W_SAYS = (m, label) => { const d = m.detail || {}; return m.reason === "status_new" ? `Say what “${d.value}” means.` : m.reason === "word_new" ? `This message says “${d.field}: ${d.value}”, so it may not be money you have. Choose that field as the status and say what it means, or send a paid gift.` : m.reason === "fund_new" ? `Choose the fund for “${d.value}”.` : m.reason === "unit" ? `Say whether ${d.value} is dollars or cents.`
     : m.reason === "date_order" ? `Say whether ${d.value} is ${W.day(d.a)} or ${W.day(d.b)}.` : W.lineOf({ reason: m.reason, detail: d, rows: [{}] }, label, "").sentence; };
 
   async function detail(orgId, id) {
@@ -220,8 +221,8 @@ function mount(app, { query, run, wrap, requireAuth, requireAdmin, checkWriteAcc
       if (!g) return { status: 409, body: { error: "already_settled", message: "That was already answered." } };
       const now = await DRAIN.mappingOf(orgId, s.id), next = W.mappingAfter(now ? now.mapping : F.BLANK, g, { how, value }, await DRAIN.fundsOf(orgId));
       if (next) { await saveMapping(orgId, s.id, next, who); return null; }
-      if (!W.aboutTheGift(g, how)) return { status: 400, body: { error: "not_an_answer", message: "Choose one of the answers on the line." } };
-      await K.answer(orgId, s.id, problem, how, who);
+      if (!W.aboutTheGift(g, how, value)) return { status: 400, body: { error: "not_an_answer", message: "Choose one of the answers on the line." } };
+      await K.answer(orgId, s.id, problem, how, who, value);
       return null;
     });
     if (done) return res.status(done.status).json(done.body);

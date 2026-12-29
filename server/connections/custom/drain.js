@@ -64,6 +64,7 @@ function readMessage(sourceId, message, mapping, env) {
       if (r.campaign && !c) r.row.memo = [r.row.memo, `Campaign: ${r.campaign}`].filter(Boolean).join(" · ");
       r.who = r.row.donorEmail ? "e:" + sha(sourceId + r.row.donorEmail).slice(0, 32) : "n:" + sha(sourceId + r.row.donorName.toLowerCase()).slice(0, 32);
     }
+    if (r.from) r.named = [r.from.email && "e:" + sha(sourceId + r.from.email).slice(0, 32), r.from.name && "n:" + sha(sourceId + r.from.name.toLowerCase()).slice(0, 32)].filter(Boolean);
     return { n, ...r };
   });
 }
@@ -128,8 +129,13 @@ async function decide(orgId, source, messages, mapping, env, answers) {
     });
   }).filter(e => !settled.has(`${e.m.id}:${e.n}`));
   const ids = [...new Set(all.flatMap(e => [e.paymentId, e.sent, e.paymentId && e.sameId > 1 && ownId(e.sent || e.paymentId, e.sameId)]).filter(Boolean))];
+  // Other gifts under a payment ID, each filed as ID#2, ID#3: a refund of that ID may be of any of them.
+  const lines = ids.length ? await query(`SELECT payment_id, state, reason FROM source_message_gifts WHERE org_id=? AND source_id=? AND ((state IN ('gift','asked','taken_out') AND payment_id LIKE ANY(?::text[])) OR (state='waiting' AND reason='same_id' AND payment_id = ANY(?::text[])))`,
+    [orgId, source.id, ids.map(id => id.replace(/[\\%_]/g, "\\$&") + "#%"), ids]) : [];
+  for (const l of lines) if (l.state !== "waiting" && /#\d+$/.test(l.payment_id) && !ids.includes(l.payment_id)) ids.push(l.payment_id);
   const here = await onFile(orgId, source.provider, ids);
-  const gone = await require("../takenOut").takenOut(query, orgId, source.provider, all.filter(e => e.paymentId).map(e => ({ externalId: e.paymentId, amountCents: e.row ? e.row.amountCents : null })));
+  const amountOf = new Map(all.filter(e => e.row).map(e => [e.paymentId, e.row.amountCents]));
+  const gone = await require("../takenOut").takenOut(query, orgId, source.provider, ids.map(id => ({ externalId: id, amountCents: amountOf.get(id) ?? null })));
   // What this connection has already said about each payment: the message that made the gift, and what was given back.
   const facts = new Map(), backs = new Map();
   if (ids.length) for (const r of await query(
@@ -148,6 +154,30 @@ async function decide(orgId, source, messages, mapping, env, answers) {
     const came = OT.orgDayOf(e.m.received_at, env), its = (facts.get(e.paymentId) || {}).on || (here.get(e.paymentId) || {}).on;
     return e.on && e.on <= env.today && !(its && e.on <= its) ? e.on : came < env.today ? came : env.today;
   };
+  const factOf = id => here.get(id) || (rows.find(r => r.externalId === id) && { cents: rows.find(r => r.externalId === id).amountCents }) || null;
+  // Which gift a refund is of, when several have its payment ID: { id }, { all: [ids] }, or { wait }. Matched only when nothing is left to guess.
+  const whichGift = e => {
+    const id = e.paymentId, mine = x => x === id || (x.startsWith(`${id}#`) && /^\d+$/.test(x.slice(id.length + 1)));
+    const family = [...new Set([...ids, ...rows.map(r => r.externalId)])].filter(x => mine(x) && (factOf(x) || gone.has(x)));
+    const open = lines.some(l => l.state === "waiting" && l.payment_id === id && !all.some(x => x.paymentId === id && x.reason !== "same_id" && x.sameId > 1)) || all.some(x => x !== e && x.state === "waiting" && x.reason === "same_id" && x.paymentId === id);
+    if (family.length < 2 && !open) return { id };
+    const live = family.filter(x => !gone.has(x)), said = (e.answer || {}).which;
+    if (said === "all" && !open) return { all: live };
+    if (live.includes(said)) return { id: said };
+    // The whole order, line by line: as many refunds as gifts, for the same amounts.
+    const beside = all.filter(x => x.m === e.m && x.state === "refund" && (x.asked || x.paymentId) === id && !(x.answer || {}).do);
+    const centsOf = x => (factOf(x) || {}).cents, left = family.slice();
+    if (!open && live.length === family.length && beside.length === family.length && beside.every(x => x.refundCents)) {
+      const pairs = new Map();
+      for (const x of beside) { const i = left.findIndex(f => centsOf(f) === x.refundCents); if (i < 0) break; pairs.set(x, left.splice(i, 1)[0]); }
+      if (!left.length) return { id: pairs.get(e) };
+    }
+    // The one of them whose donor it names, for no more than that gift.
+    const theirs = open || !e.refundCents ? [] : family.filter(x => (e.named || []).includes((facts.get(x) || {}).who));
+    if (theirs.length === 1 && live.includes(theirs[0]) && e.refundCents <= centsOf(theirs[0])) return { id: theirs[0] };
+    const sum = live.reduce((t, x) => t + centsOf(x), 0);
+    return { wait: { cents: e.refundCents || null, open, gifts: live.map(x => ({ id: x, giftId: (here.get(x) || {}).gift || null, cents: centsOf(x) })), all: !open && live.length > 1 && (!e.refundCents || e.refundCents === sum) ? sum : null } };
+  };
   const giveBack = (e, gift) => {
     const t = refundTotal(e, gift, backs.get(e.paymentId), e.saysBack && (e.answer || {}).do === "part" && backs.has(e.paymentId) ? null : (e.answer || {}).do);
     if (t.wait) { hold(e, t.wait[0], t.wait[1]); return false; }
@@ -161,21 +191,32 @@ async function decide(orgId, source, messages, mapping, env, answers) {
     if (did === "leave_out" || did === "keep") { Object.assign(e, { state: did === "keep" ? "kept" : "left_out" }); continue; }
     if (did === "given_back" && e.reason === "negative") Object.assign(e, { state: "refund", refundCents: Math.abs(e.about.cents), on: e.about.on });
     const own = e.saysBack ? e.saysBack.cents || (e.about || {}).cents || null : null;   // how much that word may be about
-    if (e.saysBack && ["all", "part", "more", "in_all"].includes(did)) Object.assign(e, { state: "refund", refundCents: did === "all" ? null : own, on: (e.about || {}).on || null });
+    if (e.saysBack && (["all", "part", "more", "in_all"].includes(did) || (e.answer || {}).which)) Object.assign(e, { state: "refund", refundCents: did === "all" ? null : own, on: (e.about || {}).on || null });
     // About a payment that is here, and it can't all be read: that may be news, so it is never taken for a repeat.
     const back = () => hold(e, "says_back", { ...e.saysBack, cents: own, here: !!prior, of: prior ? prior.cents : e.row.amountCents });
     if (e.state === "waiting" && prior && ["missing", "bad_amount", "bad_date"].includes(e.reason) && !gone.has(e.paymentId)) { if (e.saysBack) { back(); continue; } e.detail = { ...e.detail, here: true }; e.problem += ":here"; }
     if (e.state === "never" && prior && !gone.has(e.paymentId) && prior.cents) { hold(e, "changed", { was: prior.cents, what: "status" }); continue; }
     if (e.state === "refund") {
+      const which = whichGift(e);
+      if (which.wait) { hold(e, "refund_which", which.wait); continue; }
+      if (which.all) {
+        e.asked = e.paymentId; e.isRefund = true; e.each = which.all.map(id => ({ id, total: factOf(id).cents, stripe: factOf(id).stripe })); e.total = e.each[0].total;
+        for (const x of e.each) {
+          backs.set(x.id, { cents: x.total, said: x.total, hash: e.m.body_hash, message: e.m.id });
+          if (!x.stripe) refunds.push({ paymentId: x.id, totalCents: x.total, occurredOn: refundDay({ ...e, paymentId: x.id }) });
+        }
+        continue;
+      }
+      e.asked = e.paymentId; e.paymentId = which.id;
       if (gone.has(e.paymentId)) { e.state = "taken_out"; continue; }
-      const its = gift || (rows.find(r => r.externalId === e.paymentId) && { cents: rows.find(r => r.externalId === e.paymentId).amountCents });
+      const its = factOf(e.paymentId);
       if (!its) { hold(e, "refund_unknown", { cents: e.refundCents }, "all"); continue; }
       e.isRefund = giveBack(e, its);
       continue;
     }
     if (e.state !== "gift") continue;
+    if (e.saysBack && !["a_gift", "another"].includes(did) && !gone.has(e.paymentId)) { back(); continue; }
     if (e.sameId > 1 && did !== "another") { if (knownTwin(e)) e.state = "again"; else hold(e, "same_id", {}); continue; }
-    if (e.saysBack && did !== "a_gift" && !gone.has(e.paymentId)) { back(); continue; }
     if (prior) {
       const other = prior.who && e.who[0] === prior.who[0] && prior.who !== e.who;
       const what = prior.cents !== e.row.amountCents ? "amount" : prior.on !== e.row.occurredAt ? "date" : other ? "who" : prior.fund_id && e.row.fundId && prior.fund_id !== e.row.fundId ? "fund" : null;
@@ -196,12 +237,13 @@ async function decide(orgId, source, messages, mapping, env, answers) {
 // After the read: what is really here, written on each gift's own line.
 async function settle(orgId, source, all, who) {
   const checked = all.filter(e => e.paymentId && (e.state === "gift" || e.isRefund));
-  const here = await onFile(orgId, source.provider, checked.map(e => e.paymentId));
+  const here = await onFile(orgId, source.provider, checked.flatMap(e => [e.paymentId, ...(e.each || []).map(x => x.id)]));
   const gone = await require("../takenOut").takenOut(query, orgId, source.provider, checked.map(e => ({ externalId: e.paymentId, amountCents: e.row ? e.row.amountCents : null })));
   const missed = e => Object.assign(e, { state: "waiting", reason: "not_saved", problem: "not_saved" });
   for (const e of checked) {
     const g = here.get(e.paymentId);
     if (!g) { if (gone.has(e.paymentId)) e.state = "taken_out"; else missed(e); continue; }
+    if (e.each && e.each.some(x => !x.stripe && ((here.get(x.id) || {}).refunded || 0) < x.total)) { missed(e); continue; }
     if (e.isRefund && !g.stripe && g.refunded < e.total) { missed(e); continue; }
     e.giftId = g.gift || null;
     e.state = e.state === "refund" ? "refunded" : e.again ? (e.isRefund ? "refunded" : "again") : g.asked ? "asked" : "gift";

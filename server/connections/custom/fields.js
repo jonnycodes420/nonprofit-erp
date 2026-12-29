@@ -3,9 +3,10 @@
 // A mapping is what a person saved (source_mappings.mapping). Paths are lists (message.js):
 //   { list, amount, units: { [path as JSON]: "dollars"|"cents" }, date, dateOrder: "mdy"|"dmy"|null, paymentId, noPaymentId, donorName: [path, ...], email,
 //     fee, net, fund, funds: { value: fundId|"none" }, repeats, status, statuses: { value: "paid"|"not_yet"|"given_back"|"never" },
-//     refund, campaign, notes: [path], instead: { field: [path, ...] } }
+//     words: { [path as JSON]: { value: answer } }, refund, campaign, notes: [path], instead: { field: [path, ...] } }
 //   list      each entry of this list is a gift ([] is a message that is itself a list). null: the message is one gift.
 //   units     dollars or cents, for one amount field. Never for another: a field that moved is asked about again.
+//   words     what "donation.updated" in a field nobody matched means, once she said so, or once it was in the message she set up on.
 //   instead   where a field moved to, once she said so ("Use total.value"). The first place is still read first.
 //
 // NEVER A GUESS. An amount with no decimal point is asked about (75 could be 75 cents), a day that reads two ways is asked
@@ -21,21 +22,24 @@ const { HIDDEN, ERASED, words, pathText, at, leavesOf } = require("./message");
 const FIELDS = ["amount", "date", "paymentId", "email", "fee", "net", "fund", "repeats", "status", "refund", "campaign"];
 const STATUS_ANSWERS = ["paid", "not_yet", "given_back", "never"];
 const BLANK = { list: null, amount: null, units: {}, date: null, dateOrder: null, paymentId: null, noPaymentId: false, donorName: [], email: null, fee: null, net: null,
-  fund: null, funds: {}, repeats: null, status: null, statuses: {}, refund: null, campaign: null, notes: [], instead: {} };
+  fund: null, funds: {}, repeats: null, status: null, statuses: {}, words: {}, refund: null, campaign: null, notes: [], instead: {} };
 
 let shape = null;
 const words2 = async () => (shape = shape || (await require("../../core/importWords").importWords()));
 
 // ── WHAT A VALUE LOOKS LIKE ────────────────────────────────────────────────
 const has = v => v !== undefined && v !== null && typeof v !== "object" && String(v).trim() !== "" && v !== HIDDEN && v !== ERASED;
+const COINS = new Set(Intl.supportedValuesOf("currency"));
 const own = (o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);   // "constructor" is a word like any other
 const pathKey = p => JSON.stringify(p);
-const FOREIGN = /[€£¥₹₩₽₺]|\b(?!USD\b)[A-Z]{3}\b|\b(?!US\$)[A-Z]{1,2}\$/i;
+const FOREIGN = /[€£¥₹₩₽₺]|\b(?!USD\b)[A-Z]{3}\b|\b(?!US\$)[A-Z]{1,2}\$/;
+// "75.00 cad" too, and not "60 per month".
+const isForeign = s => FOREIGN.test(s) || /\b(?!us\$)[a-z]{1,2}\$/i.test(s) || (s.match(/\b[a-z]{3}\b/gi) || []).some(w => w.toLowerCase() !== "usd" && COINS.has(w.toUpperCase()));
 const decimals = s => /[.,]\d{1,2}\D*$/.test(String(s).trim());
 // { cents } | { ask: "unit" } | { reason }
 function moneyOf(value, unit) {
   const s = String(value).trim();
-  if (FOREIGN.test(s) && /\d/.test(s)) return { reason: "currency" };
+  if (isForeign(s) && /\d/.test(s)) return { reason: "currency" };
   const r = readAmount(s);
   if (r.cents == null || !Number.isSafeInteger(r.cents)) return { reason: "bad_amount" };
   if (r.cents === 0) return { cents: 0 };
@@ -223,7 +227,7 @@ function complete(m, bodies, funds) {
 function cleanMapping(raw, funds) {
   const path = p => (Array.isArray(p) && p.length && p.length <= 14 && p.every(x => (typeof x === "string" && x.length <= 200) || (Number.isInteger(x) && x >= 0 && x < 1000)) ? p : null);
   const paths = (v, n) => (Array.isArray(v) ? v.map(path).filter(Boolean).slice(0, n) : []);
-  const r = raw && typeof raw === "object" ? raw : {}, m = { ...BLANK, units: {}, funds: {}, statuses: {}, instead: {} };
+  const r = raw && typeof raw === "object" ? raw : {}, m = { ...BLANK, units: {}, funds: {}, statuses: {}, words: {}, instead: {} };
   m.list = Array.isArray(r.list) && !r.list.length ? [] : path(r.list);
   for (const f of FIELDS) m[f] = path(r[f]);
   m.dateOrder = ["mdy", "dmy"].includes(r.dateOrder) ? r.dateOrder : null;
@@ -233,6 +237,8 @@ function cleanMapping(raw, funds) {
   const live = new Set(funds.map(f => f.id));
   for (const [k, v] of Object.entries(r.funds || {}).slice(0, 500)) if (v === "none" || live.has(v)) m.funds[String(k).trim().toLowerCase().slice(0, 300)] = v;
   for (const [k, v] of Object.entries(r.statuses || {}).slice(0, 200)) if (STATUS_ANSWERS.includes(v)) m.statuses[String(k).trim().toLowerCase().slice(0, 300)] = v;
+  for (const [k, said] of Object.entries(r.words || {}).slice(0, 60)) if (k.length <= 1000 && said && typeof said === "object")
+    m.words[k] = Object.fromEntries(Object.entries(said).slice(0, 100).filter(([, v]) => STATUS_ANSWERS.includes(v)).map(([w, v]) => [w.slice(0, 120), v]));
   for (const [k, v] of Object.entries(r.instead || {})) if (FIELDS.includes(k)) m.instead[k] = paths(v, 10);
   for (const [k, v] of Object.entries(r.units || {}).slice(0, 30)) if (["dollars", "cents"].includes(v) && [m.amount, ...(m.instead.amount || [])].some(p => p && pathKey(p) === k)) m.units[k] = v;
   return m;
@@ -265,7 +271,7 @@ function otherMoney(e) {
   }) || null;
 }
 // A word like "refund" in a field she hasn't matched: { label, value }. A gift is never made, or passed over as a repeat, on top of one.
-const BACK_WORD = /\b(refund|refunds|refunded|chargeback|chargebacks|reversed|reversal|disputed)\b/, NOTHING = /^(false|0+([.,]0+)?|no|n|none|null|n\/a|never|not\b.*|non\b.*|un\w+)$/i;
+const BACK_WORD = /\b(refund|refunds|refunded|chargeback|chargebacks|reversed|reversal|disputed)\b/, NOTHING = /^(false|\$? ?0+([.,]0+)?( ?(usd|dollars?))?|no|n|none|null|n\/a|never|not\b.*|non\b.*|un\w+)$/i;
 function saysBack(e, m) {
   const known = new Set([m.status, m.refund, ...((m.instead || {}).status || []), ...((m.instead || {}).refund || [])].filter(Boolean).map(pathKey));
   const look = (l, path) => {
@@ -278,6 +284,40 @@ function saysBack(e, m) {
   const centsOf = l => { const m = moneyOf(l.value, saysUnit(l.path, l.value)); return BACK_WORD.test(longName(l.path)) && !m.ask && m.cents > 0 ? m.cents : null; }, l = hits.find(centsOf) || hits[0];
   return l ? { field: pathText(l.path), value: String(l.value).trim().slice(0, 60), cents: centsOf(l) } : null;
 }
+// ── A FIELD NOBODY MATCHED THAT SAYS THIS MAY NOT BE MONEY ──────────────────
+// type "donation.failed", payment_status "declined", paid false, canceled_at with a day in it. Such a word waits, whatever she matched. With no status
+// matched, a word in an event or status field that isn't plain and wasn't in the message she set up on waits as well.
+const NOT_MONEY = /\b(fail|fails|failed|failure|declined|decline|denied|rejected|cancel|canceled|cancelled|canceling|cancellation|pending|void|voided|deleted|removed|expired|unpaid|uncollectible|abandoned|incomplete|processing|unsuccessful|error|dispute|disputed|not|requires|awaiting|scheduled|draft|on hold|held)\b/;
+const PLAIN = /^(donation|payment|gift|contribution|charge|recurring|one|time|onetime|single|once|monthly|weekly|quarterly|yearly|annual|annually)$/;
+const SOMEBODY = /\b(donor|customer|supporter|contact|user|member|billing|shipping|address|card|bank|method|subscription|plan|campaign|fund|form|account|organization|org|refund|tax|receipt|email|thank)\b/;
+const WORD_NAME = /\b(type|event|event name|status|state|action|topic|kind|result|outcome)$/, OF_IT = /^((payment|donation|transaction|charge|gift|order|contribution|webhook) )?(type|event|event type|event name|status|action|topic)$/;
+const GOOD_FLAG = /^(is )?((payment|donation|transaction|charge|gift|order) )?(is )?(paid|success|successful|succeeded|captured|approved|settled)$/, BAD_FLAG = /^(is |was )?((payment|donation|transaction|charge|gift|order) )?(is |was )?(failed|canceled|cancelled|voided|declined|deleted|pending|expired|rejected)( (at|on|date))?$|^((payment|donation|transaction|charge) )?(failure|decline|error|cancellation|void)( (reason|message|code|at|date))?$/;
+// [{ path, key, value, bad }]
+function oddWords(e, m) {
+  const known = new Set(FIELDS.flatMap(f => [m[f], ...((m.instead || {})[f] || [])]).filter(Boolean).map(pathKey)), out = [];
+  for (const l of [...leavesOf(e.entry), ...around(e).map(x => ({ path: ["^", ...x.path], value: x.value }))]) {
+    const v = String(l.value).trim();
+    if (!has(v) || v.length > 80 || known.has(pathKey(l.path))) continue;
+    const n = nameOf(l.path), parents = longName(l.path.slice(0, -1)), text = words(v).join(" ");
+    let bad = false, odd = false;
+    if (SOMEBODY.test(parents)) continue;
+    if (GOOD_FLAG.test(n)) bad = no(v) || NOT_MONEY.test(text);
+    else if (BAD_FLAG.test(n)) bad = !NOTHING.test(v.replace(/[_-]/g, " "));
+    else if (WORD_NAME.test(n) && !BACK_WORD.test(text) && !SOMEBODY.test(n)) {
+      bad = NOT_MONEY.test(text);
+      odd = !bad && !m.status && OF_IT.test(n) && !l.path.some(p => typeof p === "number") && statusGuess(v) !== "paid" && !words(v).every(w => PLAIN.test(w));
+    }
+    if (bad || odd) out.push({ path: l.path, key: v.toLowerCase(), value: v, bad });
+  }
+  return out;
+}
+// The message she looked at before turning it on says what this company's ordinary words are. Never a word like "failed".
+function hear(m, body) {
+  const said = {};
+  for (const e of entriesOf(body, m.list) || []) if (e.entry && typeof e.entry === "object") for (const w of oddWords(e, m)) if (!w.bad) said[pathKey(w.path)] = { ...said[pathKey(w.path)], [w.key]: "paid" };
+  return { ...m, words: said };
+}
+
 const wait = (reason, problem, detail = {}) => ({ state: "waiting", reason, problem: [reason, problem].filter(x => x != null).join(":").slice(0, 400), detail });
 
 // Where a missing field may have gone: the only spare one that reads as that kind of thing. Two, and nobody is offered either.
@@ -308,7 +348,8 @@ function readGift(e, m, env, body) {
 
   let paymentId = m.noPaymentId ? `noid-${env.hash}` : String(get("paymentId") ?? "").trim();
   if (paymentId.length > 200) paymentId = `long-${require("crypto").createHash("sha256").update(paymentId).digest("hex")}`;
-  const out = r => ({ ...r, paymentId: paymentId || null, saysBack: r.state === "gift" ? r.saysBack : r.state === "waiting" ? saysBack(e, m) : null });
+  let from = null;   // who it names
+  const out = r => ({ ...r, from, paymentId: paymentId || null, saysBack: r.state === "gift" ? r.saysBack : r.state === "waiting" ? saysBack(e, m) : null });
 
   let status = "paid";
   if (m.status) {
@@ -326,10 +367,17 @@ function readGift(e, m, env, body) {
   const when = get("date"), d = has(when) ? dayOf(when, m.dateOrder, env) : null;
   const name = m.donorName.map(p => pull(e, p)).filter(has).map(v => String(v).trim()).join(" ").replace(/\s+/g, " ").slice(0, 200);
   const email = shape.emailIdentity(get("email")) || "";
+  from = { name, email };
   const cents = money && Number.isInteger(money.cents) && !money.ask ? money.cents : null;
   const about = { cents, on: d && d.day ? d.day : null };
   const hold = r => out({ ...r, about });
 
+  if (status === "paid") for (const w of oddWords(e, m)) {
+    const said = own(own(m.words, pathKey(w.path)), w.key);
+    if (!said) return hold(wait("word_new", `${pathKey(w.path)}:${w.key}`, { value: w.value, field: pathText(w.path), path: w.path }));
+    if (said === "never" || said === "not_yet") return out({ state: said, about });
+    if (said === "given_back") status = said;
+  }
   if (!status) return hold(wait("status_new", String(get("status")).trim().toLowerCase(), { value: String(get("status")).trim().slice(0, 120) }));
   const coin = otherMoney(e);
   if (coin) return hold(wait("currency", String(coin.value).trim().toUpperCase(), { value: String(coin.value).trim().slice(0, 12) }));
@@ -388,6 +436,6 @@ function missingOf(m, result) {
   if (!need.length && result && result.state === "waiting") need.push({ field: FIELD_OF[result.reason] || (result.detail || {}).field || "amount", reason: result.reason, detail: result.detail });
   return need;
 }
-const FIELD_OF = { unit: "amount", bad_amount: "amount", negative: "amount", currency: "amount", date_order: "date", bad_date: "date", status_new: "status", fund_new: "fund", fee: "fee", refund_no_id: "paymentId" };
+const FIELD_OF = { unit: "amount", bad_amount: "amount", negative: "amount", currency: "amount", date_order: "date", bad_date: "date", status_new: "status", word_new: "status", fund_new: "fund", fee: "fee", refund_no_id: "paymentId" };
 
-module.exports = { BLANK, FIELDS, STATUS_ANSWERS, ready: words2, suggest, complete, cleanMapping, entriesOf, choicesOf, pull, readGift, missingOf, has, own, pathKey, saysUnit, moneyOf, dayOf };
+module.exports = { BLANK, FIELDS, STATUS_ANSWERS, ready: words2, suggest, complete, hear, cleanMapping, entriesOf, choicesOf, pull, readGift, missingOf, has, own, pathKey, saysUnit, moneyOf, dayOf };

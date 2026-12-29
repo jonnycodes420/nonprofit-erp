@@ -51,6 +51,10 @@ function lineOf(g, label, who) {
     }
     case "status_new": return { title: "A status Steward hasn't seen", sentence: `${about}${label} says “${d.value}”. Is this money you have?${many}`,
       options: [{ do: "status", value: "paid", label: "Paid" }, { do: "status", value: "not_yet", label: "Not yet" }, { do: "status", value: "never", label: "Never a gift" }, { do: "status", value: "given_back", label: "Given back" }] };
+    case "word_new": return { title: "Is this money you have?", sentence: `${about}${label} says “${d.field}: ${d.value}”.${many}`,
+      options: [{ do: "word", value: "paid", label: "Paid" }, { do: "word", value: "not_yet", label: "Not yet" }, { do: "word", value: "never", label: "Never a gift" }, { do: "word", value: "given_back", label: "Given back" }] };
+    case "refund_which": return { title: "Which gift was given back?", sentence: `${label} says ${d.cents ? `${usd(d.cents)} of ` : ""}payment ${g.rows[0].paymentId} was given back, and more than one gift has that payment ID.${d.open ? " One of them still waits for your answer below." : ""}`,
+      options: [...d.gifts.map((x, i) => ({ do: "which", value: x.id, label: `${x.name || `Gift ${i + 1}`}, ${usd(x.cents)}` })), ...(d.all ? [{ do: "which", value: "all", label: `All of them, ${usd(d.all)}` }] : []), { do: "leave_out", label: "I recorded it" }] };
     case "fund_new": return { title: "A fund Steward hasn't seen", sentence: `${about}${label} says “${d.value}”. Which of your funds is it?${many}`, options: [{ do: "fund", label: "Choose the fund" }] };
     case "unit": { const v = Number(d.value); return { title: "Dollars or cents?", sentence: `${about}${label} says ${d.value}.${many}`,
       options: [{ do: "unit", value: "dollars", label: Number.isFinite(v) ? exact(v * 100) : "Dollars" }, { do: "unit", value: "cents", label: Number.isFinite(v) ? exact(v) : "Cents" }] }; }
@@ -99,10 +103,13 @@ const nameIn = (body, mapping, at) => {
 async function listOf(query, orgId, source, mapping) {
   const rows = await waitsOf(query, orgId, [source.id]), gs = groups(rows).slice(0, 100);
   const bodies = new Map((await query("SELECT id, body FROM source_messages WHERE org_id=? AND id = ANY(?::text[])", [orgId, gs.map(g => g.messageId)])).map(m => [m.id, m.body == null ? null : typeof m.body === "string" ? JSON.parse(m.body) : m.body]));
+  const twins = gs.filter(g => g.reason === "refund_which").flatMap(g => g.detail.gifts.map(x => x.giftId)).filter(Boolean);
+  const names = new Map(twins.length ? (await query("SELECT g.id, d.name FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE g.org_id=? AND g.id = ANY(?::text[]) AND d.erased_at IS NULL", [orgId, twins])).map(x => [x.id, x.name]) : []);
   return gs.map(g => {
     const r = g.rows[0], who = [nameIn(bodies.get(r.messageId), mapping, r.n), r.cents != null && usd(Math.abs(r.cents)), r.on && day(r.on)].filter(Boolean).join(", ");
     // A field that holds somebody's email is read off the message here: no email is kept on the line.
     if (g.detail.field === "email" && g.detail.path) { const e = (F.entriesOf(bodies.get(r.messageId) || {}, mapping.list) || [])[r.n], v = e && F.pull(e, g.detail.path); if (F.has(v)) g.detail = { ...g.detail, value: String(v).slice(0, 80) }; }
+    if (g.reason === "refund_which") g.detail = { ...g.detail, gifts: g.detail.gifts.map(x => ({ ...x, name: names.get(x.giftId) || null })) };
     return { problem: g.problem, reason: g.reason, messages: new Set(g.rows.map(x => x.messageId)).size, messageId: g.messageId, ...lineOf(g, source.display_name, who) };
   });
 }
@@ -116,12 +123,13 @@ function mappingAfter(mapping, g, { how, value }, funds) {
   const m = { ...mapping, funds: { ...mapping.funds }, statuses: { ...mapping.statuses }, instead: { ...mapping.instead } }, key = String(g.detail.value || "").trim().toLowerCase().slice(0, 300);
   if (how === "use_field" && g.detail.path && F.FIELDS.includes(g.detail.field)) { m.instead[g.detail.field] = [...(m.instead[g.detail.field] || []), g.detail.path].slice(-10); return m; }
   if (how === "status" && g.reason === "status_new" && F.STATUS_ANSWERS.includes(value)) { m.statuses[key] = value; return m; }
+  if (how === "word" && g.reason === "word_new" && F.STATUS_ANSWERS.includes(value)) { const k = F.pathKey(g.detail.path), w = String(g.detail.value).toLowerCase(); m.words = { ...mapping.words, [k]: { ...(mapping.words || {})[k], [w]: value } }; return m; }
   if (how === "fund" && g.reason === "fund_new" && (value === "none" || funds.some(f => f.id === value && !f.retired))) { m.funds[key] = value; return m; }
   if (how === "unit" && g.reason === "unit" && ["dollars", "cents"].includes(value)) { m.units = { ...mapping.units, [F.pathKey(g.detail.path || m.amount)]: value }; return m; }
   if (how === "date_order" && g.reason === "date_order" && ["mdy", "dmy"].includes(value)) { m.dateOrder = value; return m; }
   return null;
 }
-const ABOUT_THE_GIFT = { leave_out: null, keep: ["changed", "says_back"], a_gift: ["says_back"], another: ["same_id"], given_back: ["negative"], part: ["refund_part", "says_back"], all: ["refund_part", "says_back"], more: ["refund_more"], in_all: ["refund_more"] };
-const aboutTheGift = (g, how) => how in ABOUT_THE_GIFT && (!ABOUT_THE_GIFT[how] || ABOUT_THE_GIFT[how].includes(g.reason)) && !(how === "leave_out" && g.reason === "changed");
+const ABOUT_THE_GIFT = { leave_out: null, keep: ["changed", "says_back"], a_gift: ["says_back"], another: ["same_id"], which: ["refund_which"], given_back: ["negative"], part: ["refund_part", "says_back"], all: ["refund_part", "says_back"], more: ["refund_more"], in_all: ["refund_more"] };
+const aboutTheGift = (g, how, value) => Object.hasOwn(ABOUT_THE_GIFT, how) && (how !== "which" || (value === "all" ? !!g.detail.all : (g.detail.gifts || []).some(x => x.id === value))) && (!ABOUT_THE_GIFT[how] || ABOUT_THE_GIFT[how].includes(g.reason)) && !(how === "leave_out" && g.reason === "changed");
 
 module.exports = { waitsOf, lineOf, groups, waitWords, listOf, unreadOf, mappingAfter, aboutTheGift, usd, day, pathText };
