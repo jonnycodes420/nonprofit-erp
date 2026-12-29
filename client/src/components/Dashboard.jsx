@@ -16,7 +16,7 @@ import { rowFigure } from "../../../shared/threadFigures";
 import { makeT } from "../../../shared/vocabulary";
 import { greetingForHour, hourIn } from "../lib/greeting";
 
-import { errorMessage, rethrowProgrammerError } from "../lib/domainError";
+import { errorMessage, isNetworkFailure, rethrowProgrammerError } from "../lib/domainError";
 import { useStewardTold } from "../lib/stewardTold";
 import { useChanged } from "../lib/changes";   // STALE-1
 import { MorningBrief } from "./MorningBrief";   // PERF-2: not the meeting forms
@@ -199,12 +199,17 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
     try{ await done; loadThankYous(); if(loadThreads)loadThreads(); }
     catch(e){ back(); loadThankYous(); setTyErr(errorMessage(e,"That could not be saved.")); }
   };
+  const [tyMarking,setTyMarking]=useState(false);
   const tyMarkAll=async()=>{
-    setTyErr("");
+    if(tyMarking) return;
+    setTyErr(""); setTyMarking(true);
     try{ const j=await apiFetch("/thank-yous/mark-all-sent",{method:"POST"}); await loadThankYous();
       // SAFE-3 item 5: one Undo for the whole batch, here and in Recent changes after the toast
       if(j&&j.undo&&j.marked) offerUndo({message:`${j.sentence} Steward sent nothing.`,undoAction:async()=>{ const y=await apiFetch(j.undo.path,{method:"POST"}); await loadThankYous(); if(loadThreads)loadThreads(); return y; }},"thank-you"); }
-    catch(e){ setTyErr(errorMessage(e,"Those could not be marked sent.")); }
+    // FIX-209: some may be marked already, each with its Undo in Recent changes, so the list is read again and says what's left
+    catch(e){ const lost=isNetworkFailure(e); await loadThankYous(); if(loadThreads)loadThreads();
+      setTyErr(lost?"Steward lost the connection. The list shows what's left, and Recent changes has Undo.":e&&e.sentence?e.sentence:e&&e.status>=500?"Those could not be marked sent.":errorMessage(e,"Those could not be marked sent.")); }
+    finally{ setTyMarking(false); }
   };
   const [impact,setImpact]=useState(null);
   // BUILD-16 Part 1 — the Home command center's four headers (Portfolio/Tasks/
@@ -1135,7 +1140,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
   // only when it has something in it, so a single row has nothing under it.
   const TY_WORDS=["no","one","two","three","four","five","six","seven","eight","nine"];
   const tyFooter=!!thankYous&&(thankYous.drafts.length>6||thankYous.allOpened||!!tyErr);
-  const tyArgs={ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyOpen, tyOpenDraft, tyReload:loadThankYous, tyShowAll };
+  const tyArgs={ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyMarking, tyOpen, tyOpenDraft, tyReload:loadThankYous, tyShowAll };
   const thankYouSection=HL.thankYouSection(tyArgs), thankYouBeside=HL.thankYouSection({ ...tyArgs, beside:true });   // FIX-84: Home's tab says the no-draft count once
 
   // BUILD-83 Part 3.1 — Drift is its own section, third, after the monthly donors.
