@@ -21,5 +21,5 @@ export function tyUndoOffer(d, what, undoAction) {
   const message = what === "sent"
     ? `Marked ${gift} thanked. Steward sent nothing.`
     : `Skipped the thank-you for ${gift}. It is out of the list.`;
-  return { message, undoAction };
+  return { message, undoAction, listed: true };   // FIX-209: the server lists this press in Recent changes, so the tab keeps no second line
 }

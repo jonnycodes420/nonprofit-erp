@@ -285,12 +285,14 @@ async function seed() {
     }
     const open = await ask(F.tok, "Open the Mossgroves");
     ok("§5 \"Open the Mossgroves\" still opens one person", open.lines.length === 1 && /Mossgrove/.test(open.lines[0]) && !/gave|household/.test(open.lines[0]), open.lines);
-    // Somebody who sees only the people assigned to them: the people they can see, and it says so. (Whoever has the main person has the whole household.)
+    // Somebody who sees only the people assigned to them: a household is theirs only when everybody in it is (FIX-232). (Whoever has the main person has the whole household.)
     await q(`UPDATE donors SET assigned_to='u_a17_off' WHERE org_id=$1 AND id = ANY($2::text[])`, [ORG, [P.Otto, P.Eve, P.Abe]]); const narrowed = await api("PUT", "/org/users/u_a17_off/access", F.tok, { sees: "assigned" });
     if (!narrowed.body || narrowed.body.sees !== "assigned") throw new Error("access: " + JSON.stringify(narrowed.body));
     const few = F.off, part = await say(few, `How much did the Larkspur household give in ${yr}?`), partLife = await say(few, "How much has the Larkspur household given?"), whole = await say(few, `How much did the Mossgrove household give in ${yr}?`);
-    ok("§5 a person who can't see every member is told the answer covers only the people they can see, and nothing of the rest",
-      new RegExp(`^The Larkspur household gave \\$60 ${W}: Otto Larkspur \\$60\\. This covers only the people you can see\\.$`).test(part) && /\$60\b/.test(partLife) && /This covers only the people you can see\.$/.test(partLife) && !/Ines|\$40|\$120|\$20\b/.test(part + partLife) && !/can see/.test(whole), [part, partLife, whole]);
+    const noHome = await say(few, `How much did the Larkspurton household give in ${yr}?`), alone = await say(few, `How much did Otto Larkspur give in ${yr}?`);
+    ok("§5 a household is theirs only when everybody in it is: otherwise its name is answered as if there were none, and nothing says so",
+      !/household gave|household has given|can see|Ines|Pia|\$40|\$120|\$20\b/.test(part + partLife) && (part === alone || part === noHome.replace(/Larkspurton/g, "Larkspur")) && /couldn't find/.test(noHome), [part, partLife, noHome, alone]);
+    ok("§5 and one that is all theirs is answered whole", /^The Mossgrove household gave nothing/.test(whole) && !/can see/.test(whole), whole);
     await api("PUT", "/org/users/u_a17_off/access", F.tok, { sees: "everyone" });
     // One message with a word over and over held the whole server (GitHub's code scan, PR 1055): 26 of them took 25 seconds.
     const t0 = process.hrtime.bigint(), plain = await require("../server/atlas/householdAsk").asked(`How much did the Larkspur household give${" us".repeat(24)} to the roof?`, []);

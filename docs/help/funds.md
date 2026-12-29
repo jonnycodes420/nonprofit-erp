@@ -12,7 +12,7 @@ A fund is a pot of money with a purpose, such as General Operating or a scholars
 1. Open Finance, then Funds.
 2. Click "+ Add fund".
 3. Type the "Fund name" and a "Description".
-4. Under "Name donors see in a thank-you", type the words a donor should read, or leave it blank to use the fund name.
+4. Under "Name donors see", type the words a donor should read. Donors only ever read this name. Leave it blank and their letters and pages won't name the fund.
 5. Tick "Restricted fund (donor or grant restricted)" if the money may only be spent for one purpose.
 6. Click "Save".
 
@@ -21,7 +21,7 @@ A fund is a pot of money with a purpose, such as General Operating or a scholars
 2. Under "Fund Accounting", click "View txns →" on a fund to open its transactions, or "Edit" to change it.
 
 ## An example
-Margaret Chen gives $5,000 for the summer reading program. You add a fund named "Summer Reading", tick "Restricted fund (donor or grant restricted)", and under "Name donors see in a thank-you" type "our summer reading program". You pick that fund when you record her gift. Her thank-you names the program, and the Summer Reading card shows $5,000 in, marked Restricted.
+Margaret Chen gives $5,000 for the summer reading program. You add a fund named "Summer Reading", tick "Restricted fund (donor or grant restricted)", and under "Name donors see" type "our summer reading program". You pick that fund when you record her gift. Her thank-you names the program, and the Summer Reading card shows $5,000 in, marked Restricted.
 
 ## Remove a fund
 1. Under "Fund Accounting", click "More" on the fund's row, then "Remove".

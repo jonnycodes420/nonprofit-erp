@@ -22,8 +22,8 @@ async function orgFundNames(orgId) {
 // unique index (db.js); this is the half a partial index cannot express, and it
 // is the half that matters most — asking a husband and a wife separately for
 // the capital campaign is exactly the double-ask the rule exists to stop.
-async function openProposalConflict(orgId, donorId, fundId, excludeId) {
-  const [me] = await query("SELECT id, household_id FROM donors WHERE id=? AND org_id=?", [donorId, orgId]);
+async function openProposalConflict(orgId, donorId, fundId, excludeId, viewer = null) {
+  const [me] = await require("../auth/portfolio").asSeen(viewer, orgId, await query("SELECT id, household_id FROM donors WHERE id=? AND org_id=?", [donorId, orgId]));
   if (!me) return null;
   const P = await proposalMod();
   const rows = await query(

@@ -117,7 +117,7 @@ function failedCardCards(f) {
   return [card("card", "card:" + c.subId, [{ name: "stakes", n: Math.round(30 * rel(yearly, f.line)) }, { name: "time", n: c.dunningStep >= 2 ? 20 : 10 }], {
     eyebrow: "A monthly card failed",
     title: `${c.donorName}'s ${money(c.amount)} ${c.interval === "year" ? "yearly" : "monthly"} gift didn't go through`,
-    why: `${money(yearly)} a year rides on this card${c.dunningStep >= 2 ? `, and ${c.dunningStep} reminders have already gone` : ""}. A link lets them update it themselves.`,
+    why: `${money(yearly)} a year rides on this card${c.remindersSent >= 2 ? `, and ${c.remindersSent} reminders have already gone` : ""}. A link lets them update it themselves.`,
     donorId: c.donorId, donorName: c.donorName, subId: c.subId,
   })];
 }

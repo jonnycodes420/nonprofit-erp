@@ -175,18 +175,12 @@ async function logins({ ok, root, q, base }) {
   const api = async (method, p, token, body) => { const r = await fetch(base + p, { method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return { status: r.status, body: await r.json().catch(() => null) }; };
   const signIn = (email, password) => api("POST", "/auth/login", null, { email, password });
-  const look1 = async () => crypto.createHash("sha256").update(JSON.stringify([
+  // Not a request's own row (it alone has a status_code): this test's sign-ins are written down after their answer, so one can land between two looks.
+  const state = async () => crypto.createHash("sha256").update(JSON.stringify([
     await q(`SELECT id, password_hash, sessions_valid_after FROM users WHERE org_id = ANY($1) ORDER BY id`, [ORGS]),
     await q(`SELECT id, revoked_at FROM api_keys WHERE org_id = ANY($1) ORDER BY id`, [ORGS]), await q(`SELECT id, revoked_at FROM invites WHERE org_id = ANY($1) ORDER BY id`, [ORGS]),
     await q(`SELECT id, url FROM webhook_endpoints WHERE org_id = ANY($1) ORDER BY id`, [ORGS]),
-    await q(`SELECT id, revoked_at FROM user_sessions WHERE org_id = ANY($1) ORDER BY id`, [ORGS]), await q(`SELECT id FROM fin_audit_log WHERE org_id = ANY($1) ORDER BY id`, [ORGS])])).digest("hex");
-  // A request's own line in the record of changes is written a moment after its answer (a refused sign-in made just before "before" was
-  // read turned up in "after"). So it is read once it has stood still for a third of a second. A write by the script still shows.
-  const state = async () => {
-    let was = await look1();
-    for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 330)); const is = await look1(); if (is === was) break; was = is; }
-    return was;
-  };
+    await q(`SELECT id, revoked_at FROM user_sessions WHERE org_id = ANY($1) ORDER BY id`, [ORGS]), await q(`SELECT id FROM fin_audit_log WHERE org_id = ANY($1) AND status_code IS NULL ORDER BY id`, [ORGS])])).digest("hex");
   const [{ t0 }] = await q(`SELECT clock_timestamp() AS t0`);
   const creo = (await q(`SELECT u.password_hash, o.org_kind FROM users u JOIN orgs o ON o.id=u.org_id WHERE u.id='user_admin'`))[0];
   try {

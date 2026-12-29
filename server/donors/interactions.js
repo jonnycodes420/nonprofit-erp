@@ -200,7 +200,7 @@ async function briefShapeMod() { return import("../../shared/briefShape.js"); }
 // WHAT THE MODEL IS HANDED, AND NOTHING ELSE. Each row goes over as a line with
 // a `kind:id` reference, and Steward keeps the same reference set to validate the
 // citations against — so a cited row it never saw cannot survive.
-async function briefRowsFor(orgId, donorId) {
+async function briefRowsFor(orgId, donorId, viewer = null) {
   const P = await proposalMod();
   const V = await import("../../shared/vocabulary.js");
   const [org] = await query("SELECT * FROM orgs WHERE id=?", [orgId]);
@@ -257,7 +257,7 @@ async function briefRowsFor(orgId, donorId) {
   }
 
   // HOUSEHOLD AND RELATED PEOPLE.
-  if (donor.household_id) {
+  if (donor.household_id && await require("../auth/portfolio").ownHousehold(viewer, orgId, donor.household_id)) {   // FIX-232
     const [h] = await query("SELECT id, name FROM households WHERE id=? AND org_id=?", [donor.household_id, orgId]);
     if (h) {
       refs.add(`household:${h.id}`);
@@ -267,13 +267,21 @@ async function briefRowsFor(orgId, donorId) {
     }
   }
   // SOFT CREDITS (BUILD-98 Part 1) — gifts that were somebody else's money.
-  for (const sc of await query(
-    `SELECT sc.id, sc.role, g.id AS gift_id, g.amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS giver
+  const given = await query(
+    `SELECT sc.id, sc.role, d.id AS real, ROUND(sc.amount * 100)::int AS credit_cents, g.id AS gift_id, g.amount, g.date, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS giver
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
        JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} ORDER BY g.date DESC NULLS LAST LIMIT 6`, [orgId, donorId]).catch(() => [])) {
-    refs.add(`softcredit:${sc.id}`); facts.softCredits.push(sc);
+      WHERE sc.org_id=? AND sc.donor_id=? AND ${require("../../shared/numbers/giftCheck").CONFIRMED("g")} ORDER BY g.date DESC NULLS LAST LIMIT 6`, [orgId, donorId]).catch(() => []);
+  const hid = await require("./theirView").hiddenSet(viewer, orgId, given.map(sc => sc.real));   // FIX-232
+  for (const sc of given) {
+    refs.add(`softcredit:${sc.id}`);
+    if (hid.has(sc.real)) {
+      facts.softCredits.push({ id: sc.id, role: sc.role, date: sc.date, giver: null, amount: sc.credit_cents / 100 });
+      lines.push(`softcredit:${sc.id}: soft-credited ${money.formatCentsPlain(sc.credit_cents)} on ${sc.date} for a gift somebody else gave. This is recognition, not their own giving.`);
+      continue;
+    }
+    facts.softCredits.push(sc);
     lines.push(`softcredit:${sc.id}: soft-credited for ${money.formatCentsPlain(storedCentsOr0(sc.amount))} given by ${sc.giver} on ${sc.date}`
       + `${sc.role ? ` as ${sc.role}` : ""}. The money was ${sc.giver}'s; this is recognition, not their own giving.`);
   }
@@ -343,7 +351,7 @@ async function briefRowsFor(orgId, donorId) {
 // gathering — which is Steward's code, not a model's — is provable with no key
 // configured at all.
 app.get("/donors/:id/brief-rows", requireAuth, requireCrm, wrap(async (req, res) => {
-  const ctx = await briefRowsFor(req.user.orgId, req.params.id);
+  const ctx = await briefRowsFor(req.user.orgId, req.params.id, req.user);
   if (!ctx) return res.status(404).json({ error: "Donor not found" });
   res.json({
     donorId: ctx.donor.id, donorName: ctx.donor.name,
@@ -361,7 +369,7 @@ app.post("/donors/:id/brief", requireAuth, requireCrm, checkWriteAccess, wrap(as
   // with ANOTHER ORG's donor id got 503 instead of 404 — breaking "404 is the one
   // answer" for a cross-tenant read and telling the caller both that the route
   // exists and what Steward's key state is. Found by tenant-matrix §3.
-  const ctx = await briefRowsFor(orgId, req.params.id);
+  const ctx = await briefRowsFor(orgId, req.params.id, req.user);
   if (!ctx) return res.status(404).json({ error: "Donor not found" });
 
   const gate = await agentGate(orgId);
@@ -994,12 +1002,17 @@ app.post("/interactions/:id/chips", requireAuth, checkWriteAccess, wrap(async (r
     if (!name) return res.status(400).json({ error: "name is required" });
     let spouseId = null;
     if (req.body?.matchId) {
-      const [m] = await query("SELECT id, household_id FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL", [String(req.body.matchId), orgId]);
+      const [m] = await query("SELECT id, household_id FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL", [String(req.body.matchId), orgId]), limited = require("../auth/portfolio").isScoped(req.user);
       if (!m) return res.status(404).json({ error: "That person is not on file." });
-      if (m.household_id && i.household_id && m.household_id !== i.household_id)
+      if (!limited && m.household_id && i.household_id && m.household_id !== i.household_id)
         return res.status(400).json({ error: "That person is already in another household." });
       spouseId = m.id;
     }
+    // FIX-232: two people on file are put together as POST /households puts them, for staff who see only their own people
+    const limitedTo = await require("../auth/portfolio").apart(req.user, orgId, [i.donor_id, spouseId]);
+    const [other] = limitedTo && spouseId ? await query("SELECT household_id FROM donors WHERE id = ? AND org_id = ?", [spouseId, orgId]) : [];
+    if (limitedTo && spouseId && (limitedTo.size || (other && other.household_id && i.household_id && other.household_id !== i.household_id)))
+      return res.status(400).json({ error: `${i.donor_name} can't be grouped from your account. An admin can do it.` });
     const owner = await require("./keepMine").ownerOfNew(query, req);   // FIX-230: as + Add does
     await withTransaction(async client => {
       if (!spouseId) {

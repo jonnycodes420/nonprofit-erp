@@ -90,7 +90,7 @@ function clauseFor(d, word) {
   }
 }
 
-// The reading decisions: a date convention the user chose, and duplicate rows
+// The reading decisions: a date order the file's own dates settle (nobody is asked, so it never says she chose), and duplicate rows
 // they reviewed. Neither is a set-aside, so neither may ride the set-aside
 // tail — saying "set aside" about a fold would be a lie about where the money
 // went.
@@ -101,8 +101,8 @@ function readingSentences(decisions, word) {
     const first = String(dc.convention).toLowerCase().startsWith("dd") ? "day first" : "month first";
     const n = Number(dc.rows) || 0;
     out.push(n > 0
-      ? `Dates are read ${first}, as you chose, across ${fmtN(n)} ${plural(n, "row")}.`
-      : `Dates are read ${first}, as you chose.`);
+      ? `Dates are read ${first}, as the dates in the file show, across ${fmtN(n)} ${plural(n, "row")}.`
+      : `Dates are read ${first}, as the dates in the file show.`);
   }
   const dup = decisions.find(d => d && d.kind === "duplicates" && (Number(d.merged) || 0) > 0);
   if (dup) {

@@ -129,11 +129,33 @@ run(async () => {
     for (let i = 0; i < 40; i++) { last = [await page.locator('[data-testid="panel-tab-thanks"]').innerText(), (await card()).waiting, await page.locator("[data-thank-you]").count()]; if (/2 drafts/.test(last[0]) && last[1] === 3 && last[2] === 2) break; await page.waitForTimeout(200); }
     ok("Undo on Home: the tab, the card and the rows agree again", /2 drafts ready/.test(last[0]) && last[1] === 3 && last[2] === 2, last);
 
+    // FIX-209 (staging walk, 29 Dec): with no reload, Recent changes listed one press twice, once from the server and once from
+    // the tab, and the second Undo said "no longer marked sent". Red on main: 2 lines after each press.
+    for (const press of ["ty-mark-all", "ty-sent", "ty-skip"]) {
+      await q(`UPDATE thank_you_drafts SET opened_at=NOW() WHERE org_id=$1`, [ORG]);   // Mark all shows once every draft was read
+      await page.reload({ waitUntil: "networkidle", timeout: 60000 });
+      await page.locator('[data-testid="panel-tab-thanks"]').click();
+      if (press !== "ty-mark-all") await page.locator('[data-thank-you] [data-testid="ty-open"]').first().click({ timeout: 10000 });
+      await page.locator(`[data-testid="${press}"]`).first().click({ timeout: 10000 });
+      await page.locator('[data-testid="undo-toast-see-all"]').click({ timeout: 10000 });
+      const rows = page.locator('[data-testid="recent-change"]', { hasText: /thank-you|thanked/i });
+      await rows.first().waitFor({ timeout: 10000 }).catch(() => {}); await page.waitForTimeout(1200);
+      const lines = await rows.allInnerTexts();
+      ok(`${press}: Recent changes lists the press once, with its Undo`, lines.length === 1 && /Undo|Bring back/.test(lines[0]), lines);
+      await rows.first().locator("button", { hasText: /^(Undo|Bring back)/ }).click({ timeout: 10000 }).catch(() => {});
+      await page.waitForTimeout(800);
+      await page.reload({ waitUntil: "networkidle", timeout: 60000 });
+      await page.locator('[data-testid="panel-tab-thanks"]').click();
+      const n = await page.locator("[data-thank-you]").first().waitFor({ timeout: 10000 }).then(() => page.locator("[data-thank-you]").count(), () => 0);
+      ok(`${press}: that Undo puts both drafts back`, n === 2, n);
+    }
+
     // FIX-238: the letter named in the box is the letter that prints. Red on main: the box named her letter, and nothing was sent.
     const EV = `ev_${ORG}`;
     await q(`UPDATE donors SET address='7 Fixture Row', city='Lexington', state='KY', zip='40508' WHERE org_id=$1`, [ORG]);
     await q(`INSERT INTO events (id,org_id,name,event_type,date) VALUES ($1,$2,'Harvest Supper','gala',$3)`, [EV, ORG, dayOffset(-12)]);
     await q(`UPDATE gifts SET event_id=$1 WHERE org_id=$2 AND donor_id=$3`, [EV, ORG, b]);
     await require("../lib/fix238Checks").letterBox({ page, APP, tok, EV });
+    await require("../lib/fix236Names").unprintedUnticked({ page, APP, tok, ORG });   // FIX-236
   } finally { await browser.close(); }
 });
