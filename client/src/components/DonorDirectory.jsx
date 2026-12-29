@@ -943,8 +943,10 @@ function DirectoryView({updating=false,donors,loading,serverTotal,page,pageSize,
                 </span>),
                   };
                   special.room=special.room_to_give;
+                  const draws=new Map(Object.entries(special));   // a Map has only its own names: a column called "constructor" finds nothing
                   return visCols.map(k=>{
-                    if(special[k])return <div key={k} role={role("cell")} data-col={k} className={k==="stage"?"dir-col-stage":k==="owner"?"dir-col-owner":undefined} style={cellBox(k)}>{special[k]()}</div>;
+                    const draw=draws.get(k);
+                    if(typeof draw==="function")return <div key={k} role={role("cell")} data-col={k} className={k==="stage"?"dir-col-stage":k==="owner"?"dir-col-owner":undefined} style={cellBox(k)}>{draw()}</div>;
                     const f=fieldByKey[k];
                     const txt0=formatCell(f,d.cells?d.cells[k]:undefined);
                     const txt=typeof txt0==="string"?txt0.replace(/\s*\n+\s*/g," · "):txt0;   // ASKS-1: a two-line address on one row
