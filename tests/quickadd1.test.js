@@ -296,8 +296,36 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
     ok("§B8 choosing a person puts the cursor in Amount", (await at()) === "record-gift-amount", await at());
     // Jarvis, 29 Dec: Enter in From picked nobody, so the amount was typed into the name. Red: take onKeyDown off From.
     await tid("record-gift-who").fill(""); await tid("record-gift-who").focus();
-    await pg.keyboard.type("Jasper Quil"); await pg.keyboard.press("Enter"); await pg.waitForFunction(() => document.activeElement?.dataset.testid === "record-gift-amount", null, { timeout: 8000 }).catch(() => {});
-    ok("§B8 Enter in From picks the one match, pressed even before the matches are in, and the cursor is in Amount", (await at()) === "record-gift-amount" && (await tid("record-gift-who").inputValue()) === "Jasper Quillon", await at());
+    const inAmount = () => pg.waitForFunction(() => document.activeElement?.dataset.testid === "record-gift-amount", null, { timeout: 8000 }).catch(() => {});
+    const fromNow = async () => ({ who: await tid("record-gift-who").inputValue(), at: await at(), marked: await pg.locator('[data-testid="record-gift-match"][aria-selected="true"]').evaluateAll(els => els.map(e => e.dataset.person)) });
+    const typeFrom = async (text, settle = 1200) => { await tid("record-gift-who").fill(""); await tid("record-gift-who").focus(); await pg.keyboard.type(text); if (settle) await pg.waitForTimeout(settle); };
+    await pg.keyboard.type("Jasper Quillon"); await pg.keyboard.press("Enter"); await inAmount();
+    ok("§B8 Enter in From picks the person of exactly that name, pressed even before the matches are in, and the cursor is in Amount", (await at()) === "record-gift-amount" && (await tid("record-gift-who").inputValue()) === "Jasper Quillon", await at());
+    await typeFrom("Jasper Quil"); await pg.keyboard.press("Enter"); await inAmount();
+    ok("§B8 ...and part of a name picks the one match she can see", (await fromNow()).who === "Jasper Quillon" && (await at()) === "record-gift-amount", await fromNow());
+    // The review of PR 1127: Enter and Save put a gift on somebody else. Red: pick the one match whoever it is; let Save look
+    // the name up and take the first; take a repeated key; leave a waiting Enter to act on other words.
+    for (const [id, name, employer, gave] of [["d_qa1_joann", "Joann Leeds", null, 0], ["d_qa1_dana", "Dana Reyes", "Acme Foundation", 0], ["d_qa1_mary1", "Mary Smith", null, 500],
+      ["d_qa1_mary2", "Mary Smith", null, 0], ["d_qa1_zel1", "Zelda Abbot", null, 0], ["d_qa1_zel2", "Zelda Baker", null, 0], ["d_qa1_wes", "Wes Okafor", null, 0]])
+      await q(`INSERT INTO donors (id,org_id,name,email,employer,total_giving,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,$6,'system:test/quickadd1','QUICKADD-1 test')`, [id, ORG, name, id + "@else.example.org", employer, gave]);
+    const giftsOf = async id => (await q(`SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, id]))[0].n;
+    const said = async () => ((await tid("record-gift").innerText().catch(() => "")) || "").replace(/\s+/g, " ");
+    await typeFrom("Ann Lee", 0); await pg.keyboard.press("Enter"); await pg.waitForTimeout(1200); const ann = await fromNow();
+    await tid("record-gift-amount").fill("25"); await tid("record-gift-save-another").click(); await pg.waitForTimeout(1000);
+    ok("§B8 a new \"Ann Lee\" is not Joann Leeds: Enter only marks, and Save asks who it is", ann.who === "Ann Lee" && ann.at === "record-gift-who" && ann.marked.join() === "d_qa1_joann" && (await giftsOf("d_qa1_joann")) === 0 && /Joann Leeds is marked, not chosen/.test(await said()), { ann, said: await said() });
+    await typeFrom("Acme Foundation"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(400); const acme = await fromNow();
+    ok("§B8 ...nor is a new organization somebody who works there, even when she shows", acme.who === "Acme Foundation" && acme.at === "record-gift-who" && acme.marked.join() === "d_qa1_dana", acme);
+    await pg.keyboard.press("Enter"); await inAmount();
+    ok("§B8 ...and a second Enter picks whoever is marked", (await fromNow()).who === "Dana Reyes", await fromNow());
+    await typeFrom("Zelda"); await pg.keyboard.down("Enter"); await pg.keyboard.down("Enter"); await pg.keyboard.down("Enter"); await pg.keyboard.up("Enter"); await pg.waitForTimeout(400); const held = await fromNow();
+    ok("§B8 holding Enter down marks and goes no further", held.who === "Zelda" && held.marked.length === 1 && held.at === "record-gift-who", held);
+    await typeFrom("Wes Okafor"); await pg.keyboard.type("x"); await pg.keyboard.press("Enter"); await pg.keyboard.press("Backspace"); await pg.waitForTimeout(1200); const back = await fromNow();
+    ok("§B8 an Enter pressed on other words does nothing once she goes back to these", back.who === "Wes Okafor" && back.at === "record-gift-who" && !back.marked.length, back);
+    await typeFrom("Mary Smith"); await tid("record-gift-amount").fill("40"); await tid("record-gift-save-another").click(); await pg.waitForTimeout(1000);
+    ok("§B8 two people of one name and nobody chosen: Save asks which, and saves nothing", (await giftsOf("d_qa1_mary1")) + (await giftsOf("d_qa1_mary2")) === 0 && /more than one Mary Smith/.test(await said()), await said());
+    await typeFrom("Mary Smith"); await pg.keyboard.press("ArrowDown"); await pg.keyboard.press("ArrowDown"); const mary = await fromNow();
+    await tid("record-gift-amount").fill("40"); await tid("record-gift-save-another").click(); await tid("record-gift-saved").waitFor({ timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(300);
+    ok("§B8 ...and with the second one marked the gift is hers", mary.marked.join() === "d_qa1_mary2" && (await giftsOf("d_qa1_mary2")) === 1 && (await giftsOf("d_qa1_mary1")) === 0, { mary, first: await giftsOf("d_qa1_mary1"), second: await giftsOf("d_qa1_mary2"), said: await said() });
     await tid("record-gift-who").fill("qa1.example.org"); await tid("record-gift-match").nth(1).waitFor({ timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(500);
     await tid("record-gift-who").press("Enter"); await pg.waitForTimeout(200);
     const many = await pg.locator('[data-testid="record-gift-match"]').evaluateAll(els => els.map(e => [e.getAttribute("aria-selected"), e.querySelector("span").textContent]));
