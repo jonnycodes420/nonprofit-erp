@@ -945,8 +945,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
       for (const kind of Object.keys(unsure.current)) if (!asks.some(a => a.kind === kind)) {
         doing = unsure.current[kind];
         const row = await isIn(kind).catch(err => { throw Object.assign(err, { cantTell: true }); });
-        if (row) held.current[kind] = row;
-        delete unsure.current[kind];
+        if (row) { held.current[kind] = row; delete unsure.current[kind]; }   // not there yet can still be on its way: ask again next time
       }
       for (const ask of asks) {
         doing = ask;
@@ -961,7 +960,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
           // Refused after an answer was lost: the refusal is about this press, and the earlier one may have saved it, so ask too.
           if (noAnswer(err) || !(err?.status >= 500 || unsure.current[ask.kind])) throw err;
           row = await isIn(ask.kind).catch(() => { throw Object.assign(err, { cantTell: true }); });
-          if (!row) { delete held.current[ask.kind]; delete unsure.current[ask.kind]; throw err; }
+          if (!row) { delete held.current[ask.kind]; throw err; }
         }
         held.current[ask.kind] = row; delete unsure.current[ask.kind];
         kept.push(alreadySaved(ask, row));
@@ -974,11 +973,11 @@ export function AfterMeetingForm({ meeting, onDone }) {
     } catch (err) {
       const known = !!doing && !!held.current[doing.kind];   // it was already in: only the note is waiting
       if (!doing && noAnswer(err)) noteUnsure.current = true;
-      const cantTell = noteUnsure.current || (!known && (noAnswer(err) || !!err?.cantTell));
-      if (doing && !known && (noAnswer(err) || err?.cantTell)) unsure.current[doing.kind] = doing;
+      const cantTell = !known && (noAnswer(err) || !!err?.cantTell);   // about what it stopped at; the note's own lost answer is said apart
+      if (doing && cantTell) unsure.current[doing.kind] = doing;
       const from = doing ? asks.findIndex(a => a.kind === doing.kind) : asks.length;
       const waiting = (from < 0 ? [doing, ...asks] : asks.slice(from)).filter(a => !held.current[a.kind]);
-      setMsg(stoppedWords(err, { held: Object.values(held.current), waiting, kept, unsure: cantTell }));
+      setMsg(stoppedWords(err, { held: Object.values(held.current), waiting, kept, unsure: cantTell, noteUnsure: noteUnsure.current }));
     }
     setBusy(false);
   };

@@ -18,6 +18,8 @@
 //   · the note sparing only the gift's journey (moneyFrom without the pledges)          → M
 //   · the pledge and gift routes not asking meetingMoneyRefused                       → N, O
 //   · a refusal after a lost answer said as "not saved yet" (MeetingPanels.jsx)          → P, Q
+//   · a lost answer forgotten because one look found nothing                         → R
+//   · the note's lost answer spoken for the money (meetingSave.js stoppedWords)       → S, T
 //   · writeRows outside together() (server/pledges/pledgeWrite.js)                    → K
 "use strict";
 const { civilDay } = require("../clock");
@@ -254,8 +256,43 @@ async function run({ ORG, tok, login, api, q, ok, person, browser, APP }) {
     const c = await start("q242", "Quentin Larkmoor", GAVE, "Gift $500");
     await c.p.route("**/calendar/events/*/log", r => ++hit === 1 ? lose(r) : hit === 2 ? refused(r) : r.continue());
     const one = await press(c.p), two = await press(c.p), three = await press(c.p);
-    ok("§6 Q the same with the note", /so your note may or may not be in\. /.test(one) && two === "open: The $500 gift is saved. Steward could not check, so your note may or may not be in. Press Save again. Nothing is recorded twice."
+    ok("§6 Q the same with the note", /so your note may or may not be in\. /.test(one) && two === "open: The $500 gift is saved. Too many requests. Your note may or may not be in. Press Save again. Nothing is recorded twice."
       && three === "closed: Saved the $500 gift and your note." && await counts(c.donor) === GIFT, { one, two, three, counts: await counts(c.donor) });
+    return c;
+  };
+  CASES.R = async () => {
+    let hit = 0, late;
+    const c = await start("r242", "Rowena Castleton", GAVE, "Gift $500");
+    await c.p.route("**/donors/*/gifts", r => { if (r.request().method() !== "POST") return r.continue(); if (++hit > 1) return refused(r); late = r.request().postDataJSON(); return r.abort("connectionreset"); });
+    const one = await press(c.p), two = await press(c.p);   // looked for, and not there: it is still on its way
+    const g = await api("POST", `/donors/${c.donor}/gifts`, tok, late);
+    await chip(c.p, "Gift $500").locator("button").first().click();
+    const three = await press(c.p);
+    ok("§6 R a gift still on its way when Steward looks, then turned off: looked for again, and the last line says it is in", /may or may not be in/.test(one) && /are not saved yet/.test(two) && g.status === 201
+      && three === "closed: Saved the $500 gift and your note." && await counts(c.donor) === GIFT, { one, two, late: g.status, three, counts: await counts(c.donor) });
+    return c;
+  };
+  // The note's answer is lost, then she confirms the pledge, and it is refused: the money keeps its own reason, and the note is said apart.
+  const noteLost = async (key, name, how) => {
+    let hit = 0;
+    const c = await start(key, name, PLEDGED);
+    await c.p.route("**/calendar/events/*/log", r => ++hit === 1 ? how.log(r) : r.continue());
+    if (how.pledge) await c.p.route("**/donors/*/pledges", r => r.request().method() === "POST" ? how.pledge(r) : r.continue());
+    const one = await press(c.p);
+    await confirmIt(c.p, "Pledge $500");
+    return { c, one, two: await press(c.p) };
+  };
+  CASES.S = async () => {
+    const tooBig = r => r.fulfill({ status: 400, contentType: "application/json", headers: cors, body: JSON.stringify({ error: "This amount is more than Steward can record." }) });
+    const { c, one, two } = await noteLost("s242", "Sybilla Wrenfield", { log: r => r.abort("connectionreset"), pledge: tooBig });
+    ok("§6 S the note's answer is lost, and the pledge she then confirms is refused: she reads why, and the note is said apart", /your note may or may not be in/.test(one)
+      && two === "open: This amount is more than Steward can record. The $500 pledge is not saved yet, and your note may or may not be in. Press Save again, or turn off the pledge to save your note alone." && await counts(c.donor) === NONE, { one, two, counts: await counts(c.donor) });
+    return c;
+  };
+  CASES.T = async () => {
+    const { c, one, two } = await noteLost("t242", "Thaddeus Moorcroft", { log: lose });
+    ok("§6 T …and when her note was in all along, it is never called unsaved", /your note may or may not be in/.test(one)
+      && two === "open: This meeting already has a note, so the $500 pledge was not saved. Check Giving before you add it there. Your words are still here to copy." && await counts(c.donor) === "0 pledges 0, 0 payments, 0 gifts 0, 0 books, 1 notes", { one, two, counts: await counts(c.donor) });
     return c;
   };
   const only = Object.keys(CASES);
