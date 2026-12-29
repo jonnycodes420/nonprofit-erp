@@ -4,7 +4,7 @@
 //   hold.js check             ci.yml's tree-check: is `no-automerge` on PR_NUMBER now? Writes held=true|false to $GITHUB_OUTPUT.
 //                             Any doubt is false: everything runs.
 //   hold.js release --pr <n>  hold-off.yml, when the label comes off: if the latest run of the PR's head commit was a quick
-//                             one, run it again, whole. A run that tested everything is never run again, whatever it said:
+//                             one, or ended before it read the label, run it again, whole. A run that tested everything is never run again, whatever it said:
 //                             a red one stays red (SIGNAL-1), so taking a label off and on is not a second try.
 //
 // Needs gh, GH_TOKEN and GITHUB_REPOSITORY; `release` needs actions: write. It never merges, labels or comments.
@@ -12,7 +12,7 @@
 const { execFileSync } = require("child_process");
 const fs = require("fs");
 
-const LABEL = "no-automerge", QUICK_STEP = "On hold: quick checks only";
+const LABEL = "no-automerge", READ_STEP = "Is it on hold?", QUICK_STEP = "On hold: quick checks only";
 const labelled = pr => (pr.labels || []).some(l => l.name === LABEL);
 
 // What the newest run needs, from GitHub's own words for it: run whole | wait | stop, then run whole | nothing.
@@ -21,6 +21,9 @@ function next(run, jobs) {
   const tree = (jobs || []).find(j => j.name === "tree-check");
   const quick = !!tree && (tree.steps || []).some(s => s.name === QUICK_STEP && s.conclusion === "success");
   if (quick) return run.status === "completed" ? { do: "rerun", why: "its last run was the quick checks only" } : { do: "stop", why: "the quick run is still going" };
+  // tree-check ended before it read the label (29 Dec: its checkout hung until the job's ten-minute limit), so nothing was tested.
+  const unread = !!tree && tree.status === "completed" && !(tree.steps || []).some(s => s.name === READ_STEP && s.conclusion === "success") && !(jobs || []).some(j => /^shard \(\d+\)$/.test(j.name || ""));
+  if (unread) return run.status === "completed" ? { do: "rerun", why: "its last run ended before it read the label, and tested nothing" } : { do: "stop", why: "the run ended before it read the label" };
   if (run.status !== "completed" && tree && tree.status === "in_progress") return { do: "wait", why: "its run is reading the label now" };
   return { do: "nothing", why: run.status === "completed" || (tree && tree.status === "completed") ? "its run was not a quick one" : "its run hasn't started, and will read the label itself" };
 }
@@ -30,7 +33,7 @@ const json = p => JSON.parse(gh(p));
 const sleep = s => new Promise(r => setTimeout(r, s * 1000));
 
 async function release(n, repo) {
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 75; i++) {   // past tree-check's own ten minutes, inside the job's twenty
     const pr = json(`repos/${repo}/pulls/${n}`);
     if (pr.state !== "open") return "it is not open";
     if (labelled(pr)) return `${LABEL} is back on`;
@@ -43,7 +46,7 @@ async function release(n, repo) {
     if (d.do === "stop") try { gh("-X", "POST", `repos/${repo}/actions/runs/${run.id}/force-cancel`); } catch { /* it ended by itself, or is ending */ }
     await sleep(Number(process.env.HOLD_WAIT_S || 10));
   }
-  throw new Error("the quick run did not end in ten minutes; push again, or re-run all its jobs by hand");
+  throw new Error("the quick run did not end in twelve minutes; push again, or re-run all its jobs by hand");
 }
 
 async function main() {
@@ -60,4 +63,4 @@ async function main() {
   console.log(`#${n}: ${await release(n, repo)}`);
 }
 if (require.main === module) main().catch(e => { console.error(`::error::hold: ${e.message}`); process.exit(1); });
-module.exports = { next, QUICK_STEP, LABEL };
+module.exports = { next, READ_STEP, QUICK_STEP, LABEL };

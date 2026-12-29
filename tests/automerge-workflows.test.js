@@ -294,13 +294,16 @@ console.log("§7 HOLD-1: a PR on hold runs its quick checks only");
   ok(quiet.code === 0 && quiet.out === "held=false", "…and when GitHub doesn't answer, everything runs");
   // the hold comes off
   const runs = (status, conclusion = null) => JSON.stringify({ workflow_runs: [{ id: 5, run_number: 2, status, conclusion }, { id: 4, run_number: 1, status: "completed" }] });
-  const jobs = (quick, status = "completed") => JSON.stringify({ jobs: [{ name: "tree-check", status, steps: [{ name: HOLD.QUICK_STEP, conclusion: quick ? "success" : "skipped" }] }] });
+  const jobs = (quick, status = "completed") => JSON.stringify({ jobs: [{ name: "tree-check", status, steps: [{ name: HOLD.READ_STEP, conclusion: status === "completed" ? "success" : null }, { name: HOLD.QUICK_STEP, conclusion: quick ? "success" : "skipped" }] }] });
   const off = (r1, j1, r2 = r1, j2 = j1, who = pr()) => hold(["release", "--pr", "7"], { PR_JSON: who, RUNS1: r1, JOBS1: j1, RUNS2: r2, JOBS2: j2 }).posts.join();
   const done = runs("completed", "failure");
   ok(off(done, jobs(true)) === "rerun", "a quick run that has ended is run again, whole");
   ok(off(runs("in_progress"), jobs(true), done, jobs(true)) === "force-cancel,rerun", "…one still going is stopped first");
   ok(off(done, jobs(false)) === "" && off(runs("in_progress"), jobs(false)) === "", "a run that tested everything is never started again, red or still going: a label is not a second try");
   ok(off(runs("in_progress"), jobs(false, "in_progress"), runs("in_progress"), jobs(true)).startsWith("force-cancel"), "…one that is reading the label just then is asked again");
+  const cut = (...more) => JSON.stringify({ jobs: [{ name: "tree-check", status: "completed", conclusion: "cancelled", steps: [{ name: "Run actions/checkout@v4", conclusion: "cancelled" }, { name: HOLD.READ_STEP, conclusion: "skipped" }, { name: HOLD.QUICK_STEP, conclusion: "skipped" }] }, ...more] });
+  ok(tc.steps.some(s => s.name === HOLD.READ_STEP && /hold\.js check/.test(s.run)) && off(done, cut()) === "rerun" && off(runs("queued"), cut({ name: "test", status: "queued" }), done, cut()) === "force-cancel,rerun", "a run cut off before it read the label tested nothing, so it is started whole (29 Dec: the pull request would have waited for good)");
+  ok(off(done, cut({ name: "shard (1)", status: "completed", conclusion: "failure" })) === "", "…but never one that has a shard");
   ok(off(JSON.stringify({ workflow_runs: [] }), "") === "" && off(done, jobs(true), done, jobs(true), pr("no-automerge")) === "", "nothing is started with no run yet, or with the label back on");
   const src = read("hold-off.yml"), w = O.jobs.whole;
   ok(JSON.stringify(O.on.pull_request.types) === '["unlabeled"]' && /label\.name == 'no-automerge'/.test(w.if) && /head\.repo\.full_name == github\.repository/.test(w.if), "hold-off.yml runs when no-automerge comes off a PR of this repo");

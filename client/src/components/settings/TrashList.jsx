@@ -109,7 +109,7 @@ export function TrashList({ isAdmin, isReadOnly, onChanged }) {
               <div style={{ flex: "1 1 220px", minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 13.5, color: T.ink }}>{p.name}{p.email ? <span style={{ fontWeight: 400, color: T.ink3 }}> · {p.email}</span> : null}</div>
                 <div style={{ fontSize: 12.5, color: T.ink3 }}>
-                  {p.why} · by {p.deletedBy} · leaves on its own {dayOf(p.leavesOn)}
+                  {p.why} · by {p.deletedBy}{p.leavesOn ? ` · leaves on its own ${dayOf(p.leavesOn)}` : ""}
                 </div>
                 {p.comesBack && <div data-testid="trash-comes-back" style={{ fontSize: 12.5, color: T.ink }}>{`Restore brings back: ${p.comesBack}`}</div>}
               </div>

@@ -57,8 +57,8 @@ function splitNames(s) {
 }
 
 const usd = cents => {
-  const n = Number(cents || 0) / 100;
-  return "$" + n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  const c = Number(cents || 0), n = Math.abs(c) / 100;
+  return (c < 0 ? "-$" : "$") + n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 };
 const gifts = n => `${n.toLocaleString("en-US")} ${n === 1 ? "gift" : "gifts"}`;
 

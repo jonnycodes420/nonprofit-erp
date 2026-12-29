@@ -15,6 +15,7 @@ import { DATE_WINDOWS, dayWords } from "../../../shared/reportPanel.js";   // RE
 import { apiFetch } from "../api";
 import { useAnswerFor, useLiveRev } from "../lib/liveRead";
 import { T, Card } from "./shared";
+import { Figure } from "./Figure";   // FIX-211: the lines under a list, each opening its people
 import { errorMessage } from "../lib/domainError";
 import { cellText, centsOf, footCents, footCount, sortValue, nextSort, sortRows, splitHandlerRows } from "../lib/reportFormat";
 import { DonorLink, useUrlWriter } from "./RecordLink";
@@ -43,7 +44,7 @@ const SUMMED = new Set(["money", "count"]);
 // sticky: POLISH-1 Part 6. A long table scrolls inside its own frame with the
 // column headers and the first column held in place, so a number scrolled to
 // row 900, or scrolled sideways on a phone, still says whose and which year.
-export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true, footLabel = "Total", testid = "report-table", sticky = false, whole = false }) {
+export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true, footLabel = "Total", testid = "report-table", sticky = false, whole = false, closing = null }) {
   const isBlank = v => v === null || v === undefined || String(v).trim() === "";
   const cols = allCols.filter(c => !c.hideWhenEmpty || rows.some(r => !isBlank(c.value ? c.value(r) : r[c.key])));
   // FIX-14 Part 5: on Reports the sort is in the URL (?sort=-total is
@@ -72,7 +73,10 @@ export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true
   const sorted = useMemo(() => sortRows(rows, sort, valueOf), [rows, sort, colKey]);
   const raw = (c, r) => (c.value ? c.value(r) : r[c.key]);
   const summed = c => c.sum !== undefined ? c.sum : SUMMED.has(c.type);
-  const showFoot = foot && rows.length > 0 && cols.some(summed);
+  // FIX-211: `closing` (server/reports/topDonors.js) stands in for the Total row: the list's own sum first, then what it
+  // leaves out, then the period's total. Its words take the columns before the amount and wrap; the amount opens its people.
+  const closes = !!(closing && closing.length), at = closes ? cols.findIndex(c => c.type === "money") : -1;
+  const showFoot = !closes && foot && rows.length > 0 && cols.some(summed);
   const open = r => { const id = personOf && personOf(r); if (id && onOpen) onOpen(id); };
   const align = c => c.align || (["money", "count", "number", "pct", "price"].includes(c.type) ? "right" : "left");
   const th = { padding: "8px 10px", borderBottom: `2px solid ${T.bg3}`, fontSize: 10, fontWeight: 800, color: T.ink3, whiteSpace: "nowrap" };
@@ -140,6 +144,24 @@ export function ReportTable({ cols: allCols, rows, personOf, onOpen, foot = true
             return <td key={c.key} style={style}>{i === 0 ? footLabel : ""}</td>;
           })}
         </tr>
+      </tfoot>}
+      {closes && <tfoot data-testid="report-closing">
+        {closing.map((l, i) => {
+          const past = cols.slice(at + 1), beside = l.note && past.length > 0 && window.innerWidth > 700;   // on a phone the note goes under the words, where it can be read
+          const rule = l.strong ? `3px solid ${T.ink}` : i === 0 ? `2px solid ${T.bg3}` : `1px solid ${T.hair}`;
+          const base = { padding: "10px 10px", borderTop: rule, color: T.ink, verticalAlign: "top", fontWeight: l.strong || i === 0 ? 800 : 400 };
+          return <tr key={l.key} data-testid={`closing-${l.key}`}>
+            <td colSpan={at} style={{ ...base, lineHeight: 1.45 }}>
+              {l.label}
+              {l.note && !beside && <div style={{ fontSize: 12, fontWeight: 400, color: T.ink3, marginTop: 2 }}>{l.note}</div>}
+            </td>
+            <td style={{ ...base, textAlign: "right", whiteSpace: "nowrap", fontWeight: l.strong || i === 0 ? 800 : 600 }}>
+              <Figure variant="cell" kind="money" value={l.figure.value} label={l.label} source={l.figure.source} definition={l.figure.definition} />
+            </td>
+            {beside ? <td colSpan={past.length} style={{ ...base, fontWeight: 400, color: T.ink2 }}>{l.note}</td>
+              : past.map(c => <td key={c.key} style={{ ...base, textAlign: align(c) }}>{l.key === "listed" && summed(c) && c.type === "count" ? cellText(footCount(rows, r => raw(c, r)), "count") : ""}</td>)}
+          </tr>;
+        })}
       </tfoot>}
     </table>
   </div>;

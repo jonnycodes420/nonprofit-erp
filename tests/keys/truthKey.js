@@ -278,12 +278,6 @@ function computeKey(rows, opts = {}) {
     creditsBetween: (from, to) => { const a = credits.filter(g => g.d && g.d >= from && g.d <= to); return { cents: sumC(a), count: a.length }; },
     // TRUTH-2: hard money from..to given by people a list shows (not an erased record's)
     peopleMoneyBetween: (from, to) => sumC(hard.filter(g => g.d && g.d >= from && g.d <= to && counted.has(g.person))),
-    // of that, what belongs to a household whose every row from..to is money given back (a refund of an earlier gift)
-    refundOnlyBetween: (from, to) => {
-      const rows = hard.filter(g => g.d && g.d >= from && g.d <= to && counted.has(g.person));
-      const gave = new Set(rows.filter(g => g.c > 0).map(g => unitOf(g.person)));
-      return sumC(rows.filter(g => !gave.has(unitOf(g.person))));
-    },
     // every gift row dated from..to, whatever its type or sign: what a screen
     // shows if it sums rows without asking what they are (the known defects)
     rowsBetween: (from, to) => {
@@ -303,6 +297,6 @@ function computeKey(rows, opts = {}) {
 }
 
 // The key as JSON (no functions), for a committed file.
-const toJson = k => { const { unitOf, between, peopleMoneyBetween, refundOnlyBetween, giversBetween, creditsBetween, rowsBetween, depositRefOf, sumHard, ...rest } = k; return rest; };
+const toJson = k => { const { unitOf, between, peopleMoneyBetween, giversBetween, creditsBetween, rowsBetween, depositRefOf, sumHard, ...rest } = k; return rest; };
 
 module.exports = { computeKey, toJson, isCreditType, fiscalYear, addDays, monthsBack };

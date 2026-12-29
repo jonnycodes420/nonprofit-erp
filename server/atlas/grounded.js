@@ -46,8 +46,12 @@ async function periodFigures(query, orgId, ids, period, today) {
   }
   return out;
 }
-function periodSentence(people, period) {
+// FIX-211: a year named by its number and not over yet is said as far as it has gone.
+const soFar = (period, today) => (/^in \d{4}$/.test(period.words) && today && period.from <= today && period.to > today ? `${period.words} so far` : period.words);
+function periodSentence(people, period, today) {
   const one = p => {
+    // FIX-211: with no gift in the days and money taken off, an earlier gift was refunded. That is not giving.
+    if (!p.giftCount && p.cents < 0) return `${p.name} gave nothing ${soFar(period, today)}, and ${GT.usd(-p.cents)} went back for an earlier gift. Lifetime: ${GT.usd(p.lifetimeCents)}.`;
     if (!p.giftCount && !p.cents) return `${p.name} gave nothing ${period.words}. Lifetime: ${GT.usd(p.lifetimeCents)}.`;
     // ATLAS-17 item 3 (Cornelius Ambersmith: "$1,125 this fiscal year against $1,110 lifetime"): the total is
     // givingBetween's, refunds off, and the gifts listed under it now list the refund too, so they add up to it.
@@ -61,7 +65,7 @@ function periodSentence(people, period) {
 }
 async function periodAnswer(query, orgId, ids, period, today) {
   const people = await periodFigures(query, orgId, ids, period, today);
-  return { sentence: periodSentence(people, period), people, rows: people.flatMap(p => p.rows.map(r => ({ ...r, donorId: p.id }))),
+  return { sentence: periodSentence(people, period, today), people, rows: people.flatMap(p => p.rows.map(r => ({ ...r, donorId: p.id }))),
     period: { from: period.from, to: period.to, words: period.words },
     definition: "Money given in the window (hard credit, refunds off, gifts dated from its first day to its last, never past today), by the rule every report uses. Lifetime is the profile's figure." };
 }
@@ -277,5 +281,5 @@ function questionSteps(text, { today, org, A, D }) {
   return steps;
 }
 
-module.exports = { questionSteps, resolvePeriod, periodFigures, periodSentence, periodAnswer, claims, factsOf, groundedIn, groundedReply,
+module.exports = { questionSteps, resolvePeriod, periodFigures, periodSentence, soFar, periodAnswer, claims, factsOf, groundedIn, groundedReply,
   orgFactAsked, orgFactAnswer, splitQuestion, isPrediction, dayWords };

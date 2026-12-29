@@ -77,6 +77,7 @@ jobs:
       trusted: ${{ steps.t.outputs.trusted }}
       docs_only: ${{ steps.d.outputs.docs_only }}
       lane: ${{ steps.d.outputs.lane }}
+      class: ${{ steps.d.outputs.class }}
       product: ${{ steps.d.outputs.product }}
       lane_base: ${{ steps.d.outputs.base }}
       held: ${{ steps.h.outputs.held }}
@@ -115,8 +116,8 @@ jobs:
       #              (scripts/ci/lane-suites.js). A PR or queue run only; a push is never one.
       #   full       anything else: the battery, exactly as before.
       # On a PR and a queue run the base is the PR's (or the queue entry's); on a
-      # push it is the commit before the push, and a docs-only push whose tree was
-      # not tested runs the battery, as it always did.
+      # push it is the commit before the push, and a docs-only or marketing push whose
+      # tree the check below can't trust runs the battery (FASTLANE-2).
       - id: d
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
@@ -325,7 +326,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     needs: [tree-check]
-    if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.lane == 'marketing'
+    # FASTLANE-2: a marketing push to main that the tree check could not trust runs the battery, and this beside it.
+    if: needs.tree-check.outputs.skip != 'true' && (needs.tree-check.outputs.lane == 'marketing' || (github.event_name == 'push' && needs.tree-check.outputs.class == 'marketing'))
     services:
       postgres:
         image: postgres:16
@@ -861,6 +863,8 @@ jobs:
           echo "guards: ${{ needs.guards.result }} · semgrep: ${{ needs.semgrep.result }} · plan: ${{ needs.plan.result }} · shards: ${{ needs.shard.result }}"
           [ "${{ needs.guards.result }}" = "success" ] && [ "${{ needs.semgrep.result }}" = "success" ] && [ "${{ needs.plan.result }}" = "success" ] \
             || { echo "::error::the guards or the plan did not pass, so the battery is not green"; exit 1; }
+          # FASTLANE-2: skipped means this change has no marketing job to wait for. Any other answer but success is red.
+          case "${{ needs.marketing.result }}" in success|skipped) ;; *) echo "::error::the marketing job did not pass"; exit 1 ;; esac
       - uses: actions/download-artifact@v4
         if: needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
         with:
