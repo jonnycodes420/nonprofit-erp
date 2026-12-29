@@ -13,7 +13,9 @@ const { newId } = require("../shared/newId");
 async function thankedByLetter(orgId, d, { by, today, via }) {
   if (!inAmbientTransaction()) throw new Error("thankedByLetter: call it in the transaction that marks the draft sent");
   const ids = await TH.namedOf(query, orgId, d), interactionId = newId("int");   // FIX-70: every gift the letter names
-  const before = await query("SELECT id, acknowledgement_sent, acknowledgement_sent_at, thanked_at FROM gifts WHERE id = ANY(?) AND org_id=? ORDER BY id FOR UPDATE", [ids, orgId]);   // ACK-READ-OK: kept only so Undo can put each mark back
+  // The marks are kept only so Undo can put each back. FIX-156: and whether an old mark already thanked the gift, and when.
+  const before = await query(`SELECT g.id, g.acknowledgement_sent, g.acknowledgement_sent_at, g.thanked_at, /* ACK-READ-OK: kept for the Undo */
+         ${TH.THANKED("g")} AS thanked, ${TH.THANKED_AT("g")} AS thanked_day FROM gifts g WHERE g.id = ANY(?) AND g.org_id=? ORDER BY g.id FOR UPDATE`, [ids, orgId]);
   const previousGifts = Object.fromEntries(before.map(({ id, ...said }) => [id, said]));
   await run(
     `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,gift_id,metadata)

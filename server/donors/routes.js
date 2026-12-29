@@ -421,6 +421,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
             (SELECT ${require("../../shared/numbers/giftPerson").FUNDRAISER_NAME()} FROM peer_fundraisers pf WHERE pf.id = g.peer_fundraiser_id AND pf.org_id = g.org_id) AS peer_fundraiser_name,
             ${require("../../shared/numbers/scheduled").SCHEDULED("g")} AS scheduled,   -- TRUTH-6: dated after today, not counted yet
             ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked,   -- THANKS-1: the thank-you, never the receipt
+            ${require("../../shared/numbers/orgTime").orgDayTextSql(require("../../shared/numbers/thanks").TAX_LETTER_AT("g"), "g.org_id")} AS tax_letter_day,   -- FIX-156: the tax letter, its own fact, on the org's day
             ${require("../../shared/numbers/thanks").RECEIPT_JSON("g")} AS receipt,   -- THANKS-1: the receipt, its own fact
             -- LEDGER-1: who this gift is soft-credited to, so the row says "Soft credit to …"
             (SELECT COALESCE(json_agg(json_build_object('donorId', ${require("../../shared/numbers/giftPerson").PERSON_ID("sd")}, 'name', ${require("../../shared/numbers/giftPerson").PERSON_NAME("sd")}, 'amount', sc.amount) ORDER BY sd.name), '[]'::json)

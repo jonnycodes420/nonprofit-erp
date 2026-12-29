@@ -52,7 +52,7 @@ import { touchLine } from "../../../shared/touchKinds.js";
 import { taskRowOf } from "../lib/taskRow";   // FLOWS-6
 import { compareTasks } from "../../../shared/nextStep.js";   // EDIT-2: the one task order
 import { ANON_MARK } from "../../../shared/anonymousWords.js";   // SAFE-3 item 3
-import { thankState, receiptWords } from "../../../shared/thankState.js";   // FLOWS-14, THANKS-1
+import { thankState, receiptWords, taxLetterWords } from "../../../shared/thankState.js";   // FLOWS-14, THANKS-1
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
 export { relDay, meetingNoun, AddToRecord, MorningBrief } from "./MorningBrief";
@@ -531,7 +531,7 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
       body = !ts ? (g.refund_reason ? `A refund: ${g.refund_reason}.` : "A refund, not a gift.")
         : ts.key === "refunded" ? `${ts.words}.`
         : (ts.key === "thanked" ? `Thanked${g.acknowledged_via ? ` by ${g.acknowledged_via}` : ""}${g.acknowledged_by_name ? `, ${g.acknowledged_by_name}` : ""}.` : `${ts.words}.`)
-          + (receiptWords(g) ? ` ${receiptWords(g)}.` : "");   // THANKS-1: the receipt is its own fact
+          + [taxLetterWords(g), receiptWords(g)].filter(Boolean).map(w => ` ${w}.`).join("");   // THANKS-1, FIX-156: the tax letter and the receipt are their own facts
       { const tw = tributeLine(g.tribute_type, g.tribute_name); if (tw) body = `${tw}. ${body}`; }   // SAFE-2 item 2
       if (g.unconfirmed) body = "Amount not confirmed yet, so it is in no total.";   // FIX-70 item 5
       if (g.anonymous) body = `${ANON_MARK}. ${body}`;   // SAFE-3 item 3

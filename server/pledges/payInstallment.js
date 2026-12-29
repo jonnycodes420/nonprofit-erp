@@ -32,4 +32,8 @@ async function paidBy({ query }, orgId, giftId) {
   return i ? { installmentId: i.id, pledgeId: i.pledge_id } : null;
 }
 
-module.exports = { pay, paidBy };
+// Does this pledge still stand, and is it still this person's? One called off since, or moved to somebody else, isn't paid by the gift.
+const stands = async ({ query }, orgId, pledgeId, donorId) => (await query(
+  "SELECT 1 FROM pledges WHERE id=? AND org_id=? AND donor_id=? AND status IN ('open','fulfilled')", [pledgeId, orgId, donorId])).length > 0;
+
+module.exports = { pay, paidBy, stands };

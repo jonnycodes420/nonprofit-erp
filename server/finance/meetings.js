@@ -337,9 +337,8 @@ app.get("/calendar/to-log", requireAuth, wrap(async (req, res) => {
 async function ownMeeting(req, res) {
   const [c] = await query(`SELECT * FROM calendar_events WHERE id=? AND org_id=?`, [req.params.id, req.user.orgId]);
   if (!c) { res.status(404).json({ error: "not_found", sentence: "That meeting is not on this organization." }); return null; }
-  if (c.owner_user_id !== req.user.userId) {
-    const [me] = await query(`SELECT role FROM users WHERE id=? AND org_id=?`, [req.user.userId, req.user.orgId]);
-    if (!(me && me.role === "admin")) { res.status(403).json({ error: "not_yours", sentence: "Only the person whose calendar it is, or an admin, can log this meeting." }); return null; }
+  if (c.owner_user_id !== req.user.userId && !(await require("../auth/access").isAdminHere(req))) {   // FIX-172
+    res.status(403).json({ error: "not_yours", sentence: "Only the person whose calendar it is, or an admin, can log this meeting." }); return null;
   }
   return c;
 }

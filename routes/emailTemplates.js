@@ -201,7 +201,7 @@ async function templateRow(orgId, id) {
 const signLines = u => ({ name: "", title: "", photo: (u && u.sign_photo) || null });
 async function signerOf(orgId, who) {
   const [u] = who && who.id ? await query(`SELECT ${BK.SIGN_COLUMNS} FROM users WHERE id=? AND org_id=?`, [who.id, orgId]) : [];
-  return signLines(u || { name: who && who.name });
+  return signLines(u && { ...u, sign_photo: await require("../server/core/signedBy").photoHere(query, u.sign_photo, orgId) });   // FIX-172: only a photo of this organization's
 }
 async function me(req) {
   const [u] = await query(`SELECT ${BK.SIGN_COLUMNS}, email FROM users WHERE id=? AND org_id=?`, [req.user.userId, req.user.orgId]);

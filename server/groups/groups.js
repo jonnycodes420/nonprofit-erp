@@ -941,8 +941,9 @@ const BASELINE = "__baseline__";
 // takes a fresh starting line and fires on nobody. The old mark is not kept beside it: a server still running the code
 // before this one finds none, takes its own line and clears this mark with it, so the look after that is a first look again
 // and not two rules compared with each other. Change this word whenever what a report's rule means changes.
-const BASELINE_REPORT = "__baseline_2__";
-const baselineMark = g => (g.rules && (g.rules.report || g.rules.groupId) ? BASELINE_REPORT : BASELINE);   // or a group inside another, which can be one of those
+// FIX-156 changed it, and gave it to the two rules about thanks: a gift whose tax letter was marked sent waits for its thank-you again.
+const BASELINE_REPORT = "__baseline_3__";
+const baselineMark = g => (g.rules && (g.rules.report || g.rules.groupId || g.rules.awaitingThanks || g.rules.unthankedOver !== undefined) ? BASELINE_REPORT : BASELINE);   // or a group inside another, which can be one of those
 const hasBaseline = async g => (await query(`SELECT 1 FROM group_sweep_seen WHERE group_id=? AND donor_id=?`, [g.id, baselineMark(g)])).length > 0;
 async function baselineGroup(orgId, group, today = "") {
   const ids = await memberIds(orgId, group);
