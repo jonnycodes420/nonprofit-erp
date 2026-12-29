@@ -523,6 +523,15 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **A billing event Steward couldn't save is let go and answered 500**, so Stripe tells it again. Everything the webhook does has to be safe to do twice.
 - `/admin`'s Next charges leaves out a demo or fixture organization only when Stripe has nothing running for it.
 
+## FIX-214 · one organization, one Steward plan (2026-12-29)
+
+- **Anything that sells a subscription to an organization that exists takes its turn first** (`oneCheckout.js`'s `turn`, one per organization, held outside the database pool). Inside it: close every open Checkout page that sells, then ask `runningFor`, then open. In that order. Never close a `setup` page; it sells nothing. Never take a second turn inside one. Settings' door is `settingsSignup.js`.
+- **`runningFor` looks at the customer and at the organization's id in Stripe's metadata**, because a pair can sit on two customers. A new Steward subscription always carries `orgId` in its metadata.
+- When exactly one good subscription runs and Steward isn't holding it, `putOnFile` puts it on file with its plan. When Stripe can't be read, nothing opens and nothing changes.
+- **Somebody who owes a payment is never offered a plan.** `GET /billing/owed` gives the oldest open invoice and Stripe's page for it. The amount is what is left on it.
+- **Only a person pressing Cancel ever stops a subscription, and then all of them stop** (`cancelPlans.js`). The webhook, a job and Next charges never cancel, refund or change one. A second one is shown there by name and `secondPlan.js` alerts Jonathan. "Has been told" is written only when the alert was handed over.
+- Words on the red bar use tokens that don't flip in dark mode (`T.onFill`, `T.inkInverse`): its ground doesn't flip either.
+
 ## ONBOARD-6 · the January 1 card (2026-12-18)
 
 - **/ops → Onboarding's January 1 card is read, never set.** Six checks per org (`server/onboard/januaryChecks.js`), each from the function the real run uses: BILL-1's `nextCharges` for the charge, YEAREND-2's fields and `statementPlan` for statements, MIGRATE-1's `changedRows` (else ONBOARD-3's `data_in_at`) for data, `thankBacklog` from FIX-63's start day for thank-yous, `orgMaySendEmail` and the mail types for mail, sessions and invites for people. A check is green only when the real run would succeed; nothing to do in January is "none", never red.

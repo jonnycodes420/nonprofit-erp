@@ -23,6 +23,7 @@ const { agoWords } = require("../../../shared/numbers/ago");   // FIX-72 item 1:
 const { newId } = require("../../shared/newId");
 const PRICING = require("../../billing/pricing");
 const ORG = require("../../orgs/billingOrg");
+const ONE = require("../../billing/oneCheckout");   // FIX-214
 const PRICING_SHARED = require("../../../shared/pricing.js");
 
 const PLANT = process.env.TEST_MODE === "1" ? process.env.SALES3_PLANT || "" : "";
@@ -335,7 +336,18 @@ function startInstant(day, tz) {
 }
 
 // ── Billing: a subscription that starts on the start day, and not before ────
+// FIX-214: in the organization's turn, with every page she could still finish closed first (Settings', a link's, an order's).
 async function scheduleBilling(ctx, q, billing) {
+  if (!q.steward_org_id) return scheduleInTurn(ctx, q, billing);
+  const r = await ONE.turn(q.steward_org_id, () => scheduleInTurn(ctx, q, billing));
+  if (r && r.busy === true) {
+    const message = "Signed, but somebody at the organization is signing up right now, so billing isn't scheduled yet. Try again in a minute.";
+    await ctx.run(`UPDATE sales_quotes SET billing_error = ? WHERE id = ?`, [message, q.id]);
+    return { error: "billing", message };
+  }
+  return r;
+}
+async function scheduleInTurn(ctx, q, billing) {
   const fail = async message => { await ctx.run(`UPDATE sales_quotes SET billing_error = ? WHERE id = ?`, [message, q.id]); return { error: "billing", message }; };
   const b = (billing && billing()) || {};
   const stripe = b.billingStripe;
@@ -343,7 +355,11 @@ async function scheduleBilling(ctx, q, billing) {
   const col = b.billingCustomerColumn ? b.billingCustomerColumn() : "stripe_customer_id";
   const [o] = await ctx.query(`SELECT id, name, plan, timezone, stripe_subscription_id, subscription_status, ${col} AS customer FROM orgs WHERE id = ?`, [q.steward_org_id]);
   if (!o) return fail("Signed, but the linked Steward org no longer exists.");
-  const held = await ORG.runningFor(stripe, o, o.customer);   // FIX-175
+  let clear;
+  try { clear = await ONE.clearWay({ query: ctx.query, stripe }, o.id, o.customer); }
+  catch (e) { console.error(`[sales-quote] ${o.id}: a signup page couldn't be closed:`, e.message); return fail("Signed, but Stripe couldn't be read, so billing isn't scheduled yet. Try again in a minute."); }
+  if (!clear) return fail(`Signed, but ${o.name} just finished signing up another way, so nothing new was scheduled. Look at Next charges before trying again.`);
+  const held = await ORG.runningFor(stripe, o, o.customer);   // FIX-175, asked last
   if (held.state === "unread") return fail("Signed, but Stripe couldn't be read, so billing isn't scheduled yet. Try again in a minute.");
   if (held.state === "running")
     return fail(`Signed, but ${o.name} already has a Stripe subscription (${held.sub.status}). ${held.other ? "Steward isn't holding it: pick its plan again in Organizations" : "Change its price in Billing"}; nothing new was scheduled.`);

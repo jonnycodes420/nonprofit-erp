@@ -26,12 +26,12 @@ const routers = {
 function mount(ctx) {
 const {
   bcrypt, BILLING_PLAN_VALUES, billingCustomerColumn, billingStripe, closePlan, computeTrialEnd,
-  crypto, displayNameCase, ensureOrgLedger, firstChargeSentence, inviteeDisplayName, orgTzName,
+  crypto, displayNameCase, ensureOrgLedger, firstChargeSentence, inviteeDisplayName, opsAlert, orgTzName,
   planAmountUsd, planFromSubscription, provisionNewOrgWorkflows, publicAppUrl, query, resend, run,
   Sentry,
 } = ctx;
 let app = routers.r0;
-const newsDeps = { query, stripe: billingStripe };
+const newsDeps = { query, stripe: billingStripe, opsAlert };
 // FIX-175: the org, only while the subscription on file is still the one the event was compared with.
 const HELD = "id=? AND stripe_subscription_id IS NOT DISTINCT FROM ?";
 
@@ -207,6 +207,8 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
       // canceled/unpaid (→ downgrade + re-lock, mirrors .deleted).
       const news = orgId ? await newsFor(newsDeps, orgId, event) : null;
       if (news && news.untold) await markSubscriptionEnded(orgId, news.held);
+      // FIX-214: news of one Steward isn't holding. When another runs beside it, Jonathan is told; nothing is changed.
+      if (news && news.about === "another" && ORG.charging([obj]).length && !ORG.OVER.includes(obj.status)) require("../billing/secondPlan").check(newsDeps, orgId);
       if (news && news.about === "hers") {
         if (news.live) obj = news.live;   // FIX-175: news is read as Stripe has it now
         const s = obj.status;

@@ -68,7 +68,7 @@ async function onCheckoutCompleted(session, { payBy = null } = {}) {
     const subId = idOf(session.subscription);
     // FIX-175: one that ended before this was saved starts nothing, and never takes the place of one that runs. The order
     // stays signed with no card, so she can add one again.
-    const door = await NEWS.attaching({ query, stripe: billingStripe }, orgId, subId);
+    const door = await NEWS.attaching({ query, stripe: billingStripe, opsAlert: deps.opsAlert }, orgId, subId);
     if (!door.attach) return null;
     if (subId && billingStripe) {
       try { sub = await billingStripe.subscriptions.retrieve(subId, { expand: ["default_payment_method"] }); }

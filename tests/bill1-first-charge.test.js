@@ -16,6 +16,7 @@
 //   §9 FIX-175: news about an old subscription, or late news, doesn't change the one she has now
 //   §10 FIX-175: a billing event Steward couldn't save is asked for again, and is saved once
 //   §12 FIX-175: a Checkout told again, a failure told after the payment, two ways in finished, and one Steward doesn't hold
+//   §13 FIX-214: signing up twice, by any door; owing a payment; two running anyway; Cancel; Stripe not answering
 //   §11 FIX-175: a demo Stripe can't charge is off the list; one it can charge is on it, red
 //
 // THE PLANTED DEFECTS (server env BILL1_PLANT, TEST_MODE=1), each seen red:
@@ -55,6 +56,9 @@ const list = o => Object.values(o || {});
 let n = 0;
 const asked = [];
 let down = false;   // FIX-175: Stripe answers no question about a subscription
+// FIX-214: the unpaid invoices; what Stripe doesn't answer; how long it takes; the subscriptions it won't stop; and what she does in another tab as a page is closed.
+const bills = [], refused = new Set();
+let silent = null, slow = 0, expiring = null;
 function billing() {
   return http.createServer((req, res) => {
     let b = ""; req.on("data", c => b += c);
@@ -63,23 +67,35 @@ function billing() {
       asked.push({ method: req.method, path: p, form: f });
       res.setHeader("Content-Type", "application/json");
       const send = (o, code = 200) => { res.statusCode = code; res.end(JSON.stringify(o)); };
+      if (silent && silent.test(`${req.method} ${p}`)) return send({ error: { type: "api_error", message: "Stripe is down" } }, 500);
+      const page = l => send({ object: "list", has_more: false, data: l });
       const missing = () => send({ error: { type: "invalid_request_error", code: "resource_missing", message: "No such object" } }, 404);
       let m;
       if (req.method === "POST" && p === "/v1/checkout/sessions") {
         const id = `cs_test_bill1_${++n}`;
-        const s = { id, object: "checkout.session", status: "open", url: `https://checkout.stripe.test/${id}`, expires_at: Number(f.expires_at) || unix(testNow() + DAY), metadata: f.metadata || {}, customer: f.customer || null, asked: f,
+        const s = { id, object: "checkout.session", status: "open", url: `https://checkout.stripe.test/${id}`, expires_at: Number(f.expires_at) || unix(testNow() + DAY), mode: f.mode || null, metadata: f.metadata || {}, customer: f.customer || null, asked: f,
           line_items: { object: "list", data: list(f.line_items).map(l => ({ price: l.price ? prices.get(l.price) : { id: "price_inline", unit_amount: Number(l.price_data.unit_amount), recurring: l.price_data.recurring } })) } };
         sessions.set(id, s); return send(s);
       }
-      if ((m = p.match(/^\/v1\/checkout\/sessions\/([^/]+)\/expire$/))) { const s = sessions.get(m[1]); if (!s) return missing(); s.status = "expired"; s.url = null; return send(s); }
+      if ((m = p.match(/^\/v1\/checkout\/sessions\/([^/]+)\/expire$/))) { const s = sessions.get(m[1]); if (!s) return missing(); if (expiring) { const f = expiring; expiring = null; f(); } if (s.status !== "open") return send({ error: { type: "invalid_request_error", message: "Only Checkout Sessions with a status in [\"open\"] can be expired." } }, 400); s.status = "expired"; s.url = null; return send(s); }
+      if (p === "/v1/checkout/sessions") return page([...sessions.values()].filter(s => s.customer === u.searchParams.get("customer") && (!u.searchParams.get("status") || s.status === u.searchParams.get("status"))));
+      if (p === "/v1/invoices") return page(bills.filter(i => i.subscription === u.searchParams.get("subscription") && i.status === u.searchParams.get("status")));
       if ((m = p.match(/^\/v1\/checkout\/sessions\/([^/]+)$/))) return sessions.has(m[1]) ? send(sessions.get(m[1])) : missing();
       if ((m = p.match(/^\/v1\/prices\/([^/]+)$/))) return prices.has(m[1]) ? send(prices.get(m[1])) : missing();
       if (down && /^\/v1\/subscriptions/.test(p)) return send({ error: { type: "api_error", message: "Stripe is down" } }, 500);
       if (p === "/v1/subscriptions" && req.method === "POST") { const it = list(f.items)[0].price_data; return send(makeSub(`sub_bill1_check${++n}`, { customer: f.customer, cents: Number(it.unit_amount), interval: it.recurring.interval, trialEnd: Number(f.trial_end) * 1000, card: null, metadata: f.metadata || {} })); }
-      if (p === "/v1/subscriptions") return send({ object: "list", has_more: false, data: [...subs.values()].filter(s => (u.searchParams.get("status") === "all" || s.status !== "canceled") && (!u.searchParams.get("customer") || (s.customer.id || s.customer) === u.searchParams.get("customer"))) });
+      if (p === "/v1/subscriptions") return setTimeout(() => page([...subs.values()].filter(s => (u.searchParams.get("status") === "all" || s.status !== "canceled") && (!u.searchParams.get("customer") || (s.customer.id || s.customer) === u.searchParams.get("customer")))), slow);
+      if (req.method !== "GET" && (m = p.match(/^\/v1\/subscriptions\/([^/]+)$/)) && subs.has(m[1])) {   // FIX-214: Cancel, now or at the end of what was paid for
+        const s = subs.get(m[1]);
+        if (refused.has(s.id)) return send({ error: { type: "api_error", message: "Stripe wouldn't" } }, 500);
+        if (req.method === "DELETE") s.status = "canceled";
+        else if (f.cancel_at_period_end === "true") Object.assign(s, { cancel_at_period_end: true, cancel_at: s.items.data[0].current_period_end });
+        return send(s);
+      }
       if ((m = p.match(/^\/v1\/subscriptions\/([^/]+)$/))) return subs.has(m[1]) ? send(subs.get(m[1])) : missing();
       if (p === "/v1/invoiceitems") { items.set(f.subscription, (items.get(f.subscription) || 0) + Number(f.amount || 0)); return send({ id: `ii_bill1_${++n}`, object: "invoiceitem" }); }
       if (p === "/v1/invoices/create_preview") { const s = subs.get(f.subscription); if (!s) return missing(); return send({ object: "invoice", amount_due: s.items.data[0].price.unit_amount + (items.get(s.id) || 0) }); }
+      if ((m = p.match(/^\/v1\/customers\/([^/]+)$/))) return send({ id: m[1], object: "customer", deleted: false });
       if (p === "/v1/customers") return send({ id: `cus_bill1_${++n}`, object: "customer" });
       missing();
     });
@@ -142,7 +158,7 @@ async function wipe() {
   const tables = (await q(`SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.table_name);
   await q(`DELETE FROM hubspot_follow WHERE link_id IN (SELECT id FROM close_links WHERE contact_email LIKE 'bill1-%') OR link_id IN (SELECT id FROM start_links WHERE org_id = ANY($1))`, [ORGS]);
   await q(`DELETE FROM close_links WHERE contact_email LIKE 'bill1-%'`);
-  const newcomers = (await q(`SELECT id FROM orgs WHERE name LIKE 'Bill One N%'`)).map(r => r.id);   // the ones a close link made
+  const newcomers = (await q(`SELECT id FROM orgs WHERE name LIKE 'Bill One N%' OR id LIKE 'org_bill1_%'`)).map(r => r.id);   // the ones a close link made
   for (const org of [...ORGS, ...newcomers]) for (let pass = 0; pass < 4; pass++) {
     for (const t of tables) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [org]).catch(() => {});
     if (await q(`DELETE FROM orgs WHERE id=$1`, [org]).then(() => true).catch(() => false)) break;
@@ -546,9 +562,10 @@ const script = () => new Promise(r => execFile("node", ["scripts/ops/bill1-next-
   const again = await login("bill1-twice@example.org");
   const door12 = async () => (await billingOf(again)).accessState;
   for (const old of ["past_due", "unpaid", "paused"]) {
-    await fresh12(TWICE); subOf("sub_bill1_12old", old, TWICE);
+    // FIX-214: Steward opens no page while she owes one, so the page is one she had open from before.
+    await fresh12(TWICE); const co = await api("POST", "/billing/create-checkout", again, { plan: "r500_monthly" }); subOf("sub_bill1_12old", old, TWICE);
     await has(TWICE, "sub_bill1_12old", "past_due", { grace_until: new Date(testNow() - DAY), billing_failed_cents: 24900, billing_failed_at: new Date(testNow() - 9 * DAY) });
-    const was = await door12(), co = await api("POST", "/billing/create-checkout", again, { plan: "r500_monthly" }), id = `sub_bill1_12b_${old}`;
+    const was = await door12(), id = `sub_bill1_12b_${old}`;
     await complete(sessionOf(co.body.url).id, id); Object.assign(subs.get(id), { status: "active", trial_end: null });
     await fire(`evt_bill1_12b_${old}`, "invoice.payment_succeeded", invoice(`in_bill1_12b_${old}`, TWICE, id));
     const o = await orgRow(TWICE);
@@ -574,6 +591,189 @@ const script = () => new Promise(r => execFile("node", ["scripts/ops/bill1-next-
   await fresh12(TWICE); const ck = await orderFor(TWICE), byCheck = async () => { const t = String(ck.body.url).split("/start/")[1], pg = await pub("GET", `/public/start/${t}`); return pub("POST", `/public/start/${t}/sign`, { phone: "(859) 555-0142", name: "Odile Marchetti", title: "Director", boxes: { ...boxes, check: true }, sha256: ((pg.body || {}).order || {}).sha256, payBy: "check" }); };
   const k1 = await refuseOnce("orgs", "id", TWICE, byCheck), kn = runningNow(TWICE), k2 = await byCheck(), ko = await orgRow(TWICE);
   ok("an order by check whose first save failed uses the subscription it made", k1.status >= 500 && kn === 1 && k2.status === 200 && k2.body.completed === true && runningNow(TWICE) === 1 && !!ko.stripe_subscription_id && subs.has(ko.stripe_subscription_id), { k1: k1.status, kn, k2: k2.body.error || k2.status, n: runningNow(TWICE) });
+
+  // ── FIX-214 ──────────────────────────────────────────────────────────────
+  // Goes red on: Settings not asking Stripe; not closing the pages still open; not reading the organization in a
+  // subscription's metadata; anything but Cancel changing a subscription in Stripe.
+  console.log("\n— §13 · FIX-214: an organization can't sign up twice, and a second subscription is shown by name —");
+  const STAMP = require("crypto").randomBytes(4).toString("hex");   // an alert goes once an hour for an organization, and this suite can run twice in one
+  const HOURS = 3600000, from13 = asked.length, pressed13 = [];   // pressed13: what Cancel was allowed to change
+  const shut = { subscription_status: "canceled", trial_ends_at: new Date(testNow() - 40 * DAY).toISOString(), grace_until: new Date(testNow() - 10 * DAY).toISOString() };
+  const mk13 = async (key, name, extra = {}) => { const id = `org_bill1_${key}_${STAMP}`; ORGS.push(id); await mkOrg(id, name, extra); await mkUser("u_bill1_" + key, id, `bill1-${key}@example.org`, "admin"); return { id, tok: await login(`bill1-${key}@example.org`), cus: "cus_" + id }; };
+  const signup = (o, plan = "r500_monthly", tok = o.tok) => api("POST", "/billing/create-checkout", tok, { plan });
+  const pageOf = r => sessionOf((r.body || {}).url) || null, openPages = id => [...sessions.values()].filter(s => s.status === "open" && s.asked.mode === "subscription" && (s.metadata.orgId === id || s.customer === "cus_" + id)).length;
+  let done13 = 0;
+  // She finishes the page in her tab. Stripe refuses one that was closed.
+  const finish = async page => { if (!page || page.status !== "open") return null; const sid = `sub_bill1_13_${++done13}`, end = page.asked.subscription_data && page.asked.subscription_data.trial_end; await complete(page.id, sid); if (!end) Object.assign(subs.get(sid), { status: "active", trial_end: null }); subs.get(sid).items.data[0].current_period_end = unix(testNow() + 20 * DAY); return sid; };
+  const runs13 = id => [...subs.values()].filter(s => (s.metadata.orgId === id || s.customer.id === "cus_" + id) && !["canceled", "incomplete_expired"].includes(s.status));
+  const mailTo = name => mail.filter(m => String(m.subject || "").includes(`Two Steward subscriptions for ${name}`));
+  const within = async (f, ms = 3000) => { const t = performance.now(); while (performance.now() - t < ms) { if (f()) return true; await new Promise(r => setTimeout(r, 40)); } return !!f(); };
+  const SAID = "Your Steward plan is already running, so nothing new was set up and nothing was charged.";
+  const said = r => (r.body || {}).message;
+  const invoice13 = (sub, cents, at, extra = {}) => { const i = { id: `in_bill1_13_${++n}`, object: "invoice", status: "open", subscription: sub, created: unix(at), amount_remaining: cents, hosted_invoice_url: `https://invoice.stripe.test/${sub}/${n}`, ...extra }; bills.push(i); return i; };
+
+  // A · two tabs, one after the other.
+  const A = await mk13("tabs", "Pennyroyal Clinic", shut), a1 = await signup(A), a2 = await signup(A);
+  ok("two tabs on the same plan are handed the same Stripe page", a1.status === 200 && a2.status === 200 && a1.body.url === a2.body.url && openPages(A.id) === 1, { same: a1.body.url === a2.body.url, open: openPages(A.id) });
+  const a3 = await signup(A, "r500_yearly");
+  ok("…another plan opens its own page and the first can't be finished any more", a3.status === 200 && a3.body.url !== a1.body.url && openPages(A.id) === 1 && [...sessions.values()].filter(s => s.metadata.orgId === A.id && s.status === "expired").length === 1, openPages(A.id));
+  ok("a page lives two hours, and a card-saving page is never closed", (() => { const p = pageOf(a3); return !!p && Math.abs(Number(p.asked.expires_at) - unix(testNow()) - 7200) < 120; })() && await (async () => {
+    sessions.set("cs_test_bill1_setup", { id: "cs_test_bill1_setup", object: "checkout.session", status: "open", mode: "setup", customer: A.cus, metadata: {}, asked: { mode: "setup" }, url: "https://checkout.stripe.test/setup" });
+    await signup(A, "r500_monthly"); return sessions.get("cs_test_bill1_setup").status === "open"; })());
+  const aSub = await finish([...sessions.values()].find(s => s.metadata.orgId === A.id && s.status === "open" && s.asked.mode === "subscription"));
+  const a4 = await signup(A);
+  ok("she finished one: one subscription, and pressing again says it is running and opens nothing", !!aSub && runs13(A.id).length === 1 && a4.status === 409 && said(a4) === SAID && openPages(A.id) === 0, { n: runs13(A.id).length, a4: a4.body });
+  // A page she finished a second ago, before Steward or the list of subscriptions knows.
+  const B0 = await mk13("quick", "Quickthorn Trust", shut), q1 = pageOf(await signup(B0)); expiring = q1 && (() => { q1.status = "complete"; q1.url = null; q1.subscription = "sub_bill1_13q"; subOf("sub_bill1_13q", "active", "elsewhere", { metadata: {} }); });
+  const q2 = await signup(B0, "r500_yearly"); expiring = null;
+  ok("a page finished while the other is being closed: nothing new, and it says to reload", q2.status === 409 && said(q2) === "Your organization just finished signing up, so nothing new was set up. Reload the page in a minute." && openPages(B0.id) === 0, q2.body);
+  subs.delete("sub_bill1_13q");
+
+  // B · two staff at the same moment, with no Stripe customer yet.
+  const B = await mk13("staff2", "Bramble Food Bank", { ...shut, stripe_customer_id: null, stripe_customer_id_test: null });
+  await mkUser("u_bill1_staff2b", B.id, "bill1-staff2b@example.org", "admin"); const tokB2 = await login("bill1-staff2b@example.org"), cus0 = asked.filter(a => a.method === "POST" && a.path === "/v1/customers").length;
+  const bb = await Promise.all([signup(B), signup(B, "r500_yearly", tokB2), signup(B), signup(B, "r500_yearly", tokB2)]);
+  ok("two staff at the same moment: one Stripe customer, and one page that can be finished", asked.filter(a => a.method === "POST" && a.path === "/v1/customers").length - cus0 === 1 && openPages(B.id) === 1 && bb.every(r => r.status === 200), { st: bb.map(r => r.status), open: openPages(B.id) });
+  for (const r of bb) await finish([...sessions.values()].find(s => (r.body || {}).url && s.asked && `https://checkout.stripe.test/${s.id}` === r.body.url));
+  ok("…every tab finished as far as Stripe lets it: one subscription", runs13(B.id).length === 1, runs13(B.id).length);
+
+  // C · Settings' page open, and another door sells.
+  const soon = { subscription_status: "trialing", trial_ends_at: new Date(testNow() + 20 * DAY).toISOString() };
+  const signBy = async (url, payBy) => { const t = String(url || "").split("/start/")[1], pg = await pub("GET", `/public/start/${t}`); return pub("POST", `/public/start/${t}/sign`, { phone: "(859) 555-0142", name: "Odile Marchetti", title: "Director", boxes: { ...boxes, check: true }, sha256: ((pg.body || {}).order || {}).sha256, ...(payBy ? { payBy } : {}) }); };
+  for (const [key, name, how] of [["doorcard", "Cicely Library", "an order signed by card"], ["doorcheck", "Tansy Playhouse", "an order signed by check"], ["doorlink", "Yarrow Shelter", "a close link"]]) {
+    const o = await mk13(key, name, soon), page = pageOf(await signup(o));
+    let r;
+    if (key === "doorlink") r = await press(await closeFor(o.id)); else r = await signBy((await orderFor(o.id)).body.url, key === "doorcheck" ? "check" : "card");
+    const left = page && page.status; if (page && page.status === "open") await finish(page);
+    const other = sessionOf((r.body || {}).checkoutUrl); if (other) await finish(other);
+    ok(`Settings' page left open, then ${how}: that page is closed, and there is one subscription`, r.status === 200 && left === "expired" && runs13(o.id).length === 1, { r: r.body, left, n: runs13(o.id).length });
+    if (key === "doorcard") { const again = await signup(o); ok("…and Settings then refuses", again.status === 409 && said(again) === SAID, again.body); }
+  }
+  const C4 = await mk13("doorback", "Sedge Theatre", soon), c4o = await signBy((await orderFor(C4.id)).body.url, "card"), c4s = pageOf(await signup(C4));
+  ok("the other way round: signing up in Settings closes the order's page", c4o.status === 200 && !!c4s && [...sessions.values()].filter(s => s.status === "open" && (s.customer === C4.cus || s.metadata.orgId === C4.id)).length === 1, openPages(C4.id));
+  // The order's page is finished in the same second Settings' is being closed.
+  const C5 = await mk13("doorrace", "Alkanet Trust", soon), c5p = pageOf(await signup(C5)), c5o = await orderFor(C5.id);
+  expiring = c5p && (() => { c5p.status = "complete"; c5p.url = null; c5p.subscription = "sub_bill1_13r"; subOf("sub_bill1_13r", "active", C5.id); });
+  const c5r = await signBy(c5o.body.url, "check"); expiring = null;
+  ok("…and one she finished at that moment stops the order, by check too", c5r.status === 409 && c5r.body.error === "already_subscribed" && runs13(C5.id).length === 1, { r: c5r.body, n: runs13(C5.id).length });
+
+  // D · a subscription is running already, whatever Steward has on file.
+  const D1 = await mk13("older", "Lovage Center", { ...shut, stripe_subscription_id: "sub_bill1_13gone" }); subOf("sub_bill1_13gone", "canceled", D1.id);
+  subOf("sub_bill1_13older", "active", D1.id, { customer: "cus_bill1_somebodys", metadata: { orgId: D1.id, plan: "r500_monthly" } });   // on another Stripe customer
+  const d1 = await stripeSaw(() => signup(D1)), d1o = await orgRow(D1.id);
+  ok("the one on file ended and another runs, on another Stripe customer: that one is put on file and her account opens", d1.r.status === 409 && said(d1.r) === SAID + " Everything is open again." && d1o.stripe_subscription_id === "sub_bill1_13older" && d1o.stripe_customer_id_test === "cus_bill1_somebodys" && d1o.subscription_status === "active" && d1o.plan === "r500_monthly" && (await billingOf(D1.tok)).accessState === "full", { b: d1.r.body, sub: d1o.stripe_subscription_id });
+  ok("…and nothing in Stripe was changed", !d1.writes.some(w => /subscriptions|refund/.test(w)) && !d1.writes.includes("POST /v1/checkout/sessions"), d1.writes);
+  const D2 = await mk13("until", "Meadowsweet Fund", { ...shut, stripe_subscription_id: "sub_bill1_13until" }), dayEnd = new Date(testNow() + 19 * DAY);
+  subOf("sub_bill1_13until", "active", D2.id, { periodEnd: dayEnd }); Object.assign(subs.get("sub_bill1_13until"), { cancel_at_period_end: true, cancel_at: unix(dayEnd) });
+  const d2 = await signup(D2);
+  ok("it runs until the day she canceled for: the day is named, and nothing is opened", d2.status === 409 && said(d2) === `Your plan stays open until ${long(dayEnd)}, and you can start again after that. Nothing new was set up and nothing was charged.` && openPages(D2.id) === 0, d2.body);
+  const D3 = await mk13("half", "Comfrey House", shut); subOf("sub_bill1_13half", "incomplete", D3.id);
+  ok("one whose first payment never went in, with nothing open to pay, doesn't stop her", (await signup(D3)).status === 200);
+
+  // E · she owes a payment.
+  const failed13 = { subscription_status: "past_due", grace_until: new Date(testNow() - DAY).toISOString(), billing_failed_cents: 24900, plan: "r500_monthly" };
+  const E = await mk13("owes", "Sorrel Row", { ...failed13, stripe_subscription_id: "sub_bill1_13owes" }); subOf("sub_bill1_13owes", "past_due", E.id);
+  const e0 = await signup(E), dec1 = F.noonIn(`${thisYear}-12-01`, ZONE);
+  ok("a payment is waiting with no page to pay it: Manage billing is named", e0.status === 409 && !e0.body.payUrl && said(e0) === "Your Steward plan has a payment waiting, so nothing new was set up. Press Manage billing in Settings, or ask your Steward contact.", e0.body);
+  const bill = invoice13("sub_bill1_13owes", 24900, dec1), e1 = await signup(E), eo = await api("GET", "/billing/owed", E.tok);
+  ok("her card failed: she is sent to that payment, and no second plan is opened", e1.status === 409 && said(e1) === "You still have your plan. Pay the $249 that didn't go through, and everything opens again. A second plan isn't needed." && e1.body.payUrl === bill.hosted_invoice_url && e1.body.owed === "$249" && openPages(E.id) === 0, e1.body);
+  ok("…and the bar's button reads the same page", eo.status === 200 && eo.body.state === "owes" && eo.body.payUrl === bill.hosted_invoice_url, eo.body);
+  invoice13("sub_bill1_13owes", 24900, F.noonIn(`${thisYear + 1}-01-01`, ZONE)); const e2 = await signup(E);
+  ok("two unpaid: the oldest first, and the other is counted", said(e2) === "Pay the $249 from December 1 first. One more payment is waiting after it." && e2.body.payUrl === bill.hosted_invoice_url, e2.body);
+  const E2 = await mk13("owescheck", "Betony Hall", { ...failed13, stripe_subscription_id: "sub_bill1_13check" }); subOf("sub_bill1_13check", "past_due", E2.id, { card: null }).collection_method = "send_invoice"; invoice13("sub_bill1_13check", 149000, dec1);
+  ok("somebody who pays by check reads about an invoice, not a card", /^You still have your plan\. Your \$1,490 invoice is past due\./.test(said(await signup(E2)) || ""), 0);
+  ok("only an admin reads what is owed", (await api("GET", "/billing/owed", staff)).status === 403);
+
+  // F · Keep Steward in the last two days.
+  const free30 = new Date(testNow() + 30 * HOURS), F1 = await mk13("keep", "Valerian Arts", { subscription_status: "canceled", trial_ends_at: free30.toISOString(), grace_until: free30.toISOString(), plan: "r500_monthly", stripe_subscription_id: "sub_bill1_13keep" }); subOf("sub_bill1_13keep", "canceled", F1.id);
+  const fr = await api("POST", "/billing/create-checkout", F1.tok, { keep: true, plan: "r500_monthly" }), fp = pageOf(fr), fEnd = fp && Number(fp.asked.subscription_data.trial_end);
+  ok("30 hours of free time left: the first charge moves later by whole days, to 54 hours off", fr.status === 200 && fEnd === unix(free30) + 86400, { st: fr.status, h: fEnd && (fEnd - unix(testNow())) / 3600 });
+  if (fp) await finish(fp); const fo = await orgRow(F1.id);
+  ok("…and her row and Settings say that day", !!fo.trial_ends_at && unix(fo.trial_ends_at) === fEnd && ((await billingOf(F1.tok)).chargeLine || "").includes(long(new Date(fEnd * 1000))), { row: fo.trial_ends_at, line: (await billingOf(F1.tok)).chargeLine });
+
+  // G · two running anyway, on two Stripe customers.
+  const inTen13 = new Date(testNow() + 10 * DAY), G = await mk13("pair", "Hyssop Garden", { stripe_subscription_id: "sub_bill1_13p1", subscription_status: "trialing", plan: "r500_monthly", trial_ends_at: inTen13.toISOString(), billing_card_last4: "4242" });
+  subOf("sub_bill1_13p1", "trialing", G.id, { trialEnd: inTen13, periodEnd: inTen13 }); subOf("sub_bill1_13p2", "trialing", G.id, { customer: "cus_bill1_second", trialEnd: inTen13, periodEnd: inTen13, metadata: { orgId: G.id, plan: "r500_monthly" } });
+  subOf("sub_bill1_13p3", "incomplete", G.id);
+  const two13 = await stripeSaw(charges), all13 = two13.r.body.rows, at13 = all13.findIndex(r => r.orgId === G.id), pair = all13.filter(r => r.orgId === G.id);
+  ok("Next charges shows both by the organization's name, one under the other, both red", pair.length === 2 && all13[at13 + 1] === pair[1] && pair.every(r => r.orgName === "Hyssop Garden" && r.problems.length) && pair[0].problems.includes("Stripe has another subscription running for this organization, listed below.")
+    && pair[1].problems[0] === "A second subscription, so this organization can be charged twice. Ask them which to keep, then cancel the other in Stripe. Steward cancels nothing here." && pair[1].stripeUrl === "https://dashboard.stripe.com/test/subscriptions/sub_bill1_13p2", pair);
+  const T13 = NC.totalOn(pair, pair[0] && pair[0].on);
+  ok("…the total counts the organization once and the money twice, and reading it changes nothing in Stripe", T13.orgs === 1 && T13.willChargeCents === 49800 && / \$498 to 1 organization\./.test(T13.sentence) && two13.writes.every(w => /create_preview$/.test(w)), { T13, w: two13.writes });
+  await has(G.id, "sub_bill1_13p3", "canceled"); const g0 = await signup(G);
+  ok("she is refused, and Jonathan is told by name before the sentence says so", g0.status === 409 && said(g0) === "More than one Steward plan is running for your organization, so nothing new was set up. Your Steward contact has been told." && mailTo("Hyssop Garden").length === 1 && /running 2 subscriptions/.test(mailTo("Hyssop Garden")[0].html), { b: g0.body, m: mailTo("Hyssop Garden").length });
+  const none13 = (await charges()).body.rows.filter(r => r.orgId === G.id && r.subscriptionId);
+  ok("Steward holds neither: each is called a second one, and none is lost", none13.length === 2, none13.map(r => r.problems));
+  subs.delete("sub_bill1_13p3"); await has(G.id, "sub_bill1_13p1", "trialing", { plan: "r500_monthly", trial_ends_at: inTen13.toISOString() });
+  // January's card reads both rows.
+  const JAN = require("../server/onboard/january"), ask13 = (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () => "$" + ++i), args); };
+  const janRow = x => ({ orgId: G.id, orgName: "Hyssop Garden", on: "2027-01-01", state: "scheduled", tz: ZONE, amountCents: 24900, card: { onFile: true, last4: "4242" }, source: { kind: "none" }, problems: [], ...x });
+  const janOf = async rows => { const r = await JAN.run({ query: ask13, stripe: null, now: new Date("2026-12-28T15:00:00Z").getTime(), deps: { thanksSince: async () => new Date("2026-01-01T15:00:00Z"), nextCharges: { ...NC, nextCharges: async () => ({ rows, stripeRead: true, stripeError: null }) } } }); const o = r.orgs.find(x => x.orgId === G.id); return o ? o.checks.charge : {}; };
+  const j13 = await janOf([janRow(), janRow({ subscriptionId: "sub_bill1_13p2", problems: pair[1] ? pair[1].problems : [] })]);
+  ok("January's card is red when what is wrong is on the second row", j13.state === "red" && /A second subscription/.test(j13.sentence || JSON.stringify(j13)), j13);
+
+  // One runs and Steward holds none.
+  const H = await mk13("loose", "Orpine School", { subscription_status: "canceled", grace_until: shut.grace_until }); subOf("sub_bill1_13loose", "active", H.id, { metadata: { orgId: H.id, plan: "r500_monthly" } });
+  const loose = (await charges()).body.rows.filter(r => r.orgId === H.id);
+  ok("one runs and Steward isn't holding it: one red row that says how to hold it", loose.length === 1 && loose[0].orgName === "Orpine School" && loose[0].problems[0] === "Stripe is running this subscription and Steward isn't holding it. Pick this organization's plan again in Organizations, and Steward will hold it.", loose);
+
+  // The webhook meets a second one.
+  const W = await mk13("hook", "Rampion Trust", { stripe_subscription_id: "sub_bill1_13w1", subscription_status: "active", plan: "r500_monthly" }); subOf("sub_bill1_13w1", "active", W.id); subOf("sub_bill1_13w2", "active", W.id, { metadata: { orgId: W.id, plan: "r500_monthly" } });
+  const wh = await stripeSaw(async () => { const s = await fire("evt_bill1_13_w", "checkout.session.completed", { id: "cs_test_bill1_13w", object: "checkout.session", mode: "subscription", customer: W.cus, subscription: "sub_bill1_13w2", metadata: { orgId: W.id, plan: "r500_monthly" } }); await within(() => mailTo("Rampion Trust").length > 0); return s; });
+  ok("a second one Stripe tells Steward about: the first keeps its place, Jonathan is told once, by name, and nothing in Stripe is canceled, refunded or changed", wh.r === 200 && (await orgRow(W.id)).stripe_subscription_id === "sub_bill1_13w1" && mailTo("Rampion Trust").length === 1 && /Next charges/.test(mailTo("Rampion Trust")[0].html) && !wh.writes.some(w => /subscriptions|refund/.test(w)), { m: mailTo("Rampion Trust").length, w: wh.writes });
+
+  // An order's page finished after another door's subscription was put on file.
+  const V = await mk13("hookorder", "Tormentil Guild", soon), vPage = sessionOf((await signBy((await orderFor(V.id)).body.url, "card")).body.checkoutUrl); subOf("sub_bill1_13v1", "active", V.id); await has(V.id, "sub_bill1_13v1", "active", { plan: "r500_monthly" });
+  const vv = await stripeSaw(async () => { await finish(vPage); return within(() => mailTo("Tormentil Guild").length > 0); });
+  ok("…and the same when it comes from an order", !!vPage && vv.r && (await orgRow(V.id)).stripe_subscription_id === "sub_bill1_13v1" && mailTo("Tormentil Guild").length === 1 && !vv.writes.some(w => /subscriptions|refund/.test(w)), vv.writes);
+
+  // Cancel stops all of them.
+  const cancel = async o => { const r = await stripeSaw(() => api("POST", "/billing/cancel", o.tok, {})); pressed13.push(...r.writes); return r.r; };
+  const gc = await cancel(G), gr = await orgRow(G.id);
+  ok("Cancel in the free time stops both, on both Stripe customers, and nothing is ever charged", gc.status === 200 && gc.body.when === "now" && runs13(G.id).length === 0 && gr.subscription_status === "canceled" && unix(gr.grace_until) === unix(inTen13), { b: gc.body, n: runs13(G.id).length });
+  const lateDay = new Date(testNow() + 27 * DAY); subs.get("sub_bill1_13w2").items.data[0].current_period_end = unix(lateDay);
+  const wc = await cancel(W), wr = await orgRow(W.id), line = (await billingOf(W.tok)).chargeLine || "";
+  ok("Cancel after a charge stops every one at the end of what she paid for, and says the latest day", wc.status === 200 && wc.body.when === "period_end" && runs13(W.id).every(s => s.cancel_at_period_end) && wc.body.message === `Cancelled. You will not be charged again and you keep access until ${long(lateDay)}.` && line.includes(long(lateDay)), { b: wc.body, line });
+  const wn = (await charges()).body.rows.filter(r => r.orgId === W.id);
+  ok("…Next charges agrees: one row, nothing more to charge, nothing red", wn.length === 1 && wn[0].state === "canceling" && wn[0].problems.length === 0, wn.map(r => [r.state, r.problems]));
+  subs.get("sub_bill1_13w1").status = "canceled"; await fire("evt_bill1_13_wend", "customer.subscription.deleted", { ...subs.get("sub_bill1_13w1"), customer: W.cus });
+  ok("…and the shorter one ending doesn't close her account early", wr.stripe_subscription_id === "sub_bill1_13w2" && (await billingOf(W.tok)).accessState === "full", (await orgRow(W.id)).subscription_status);
+  const X = await mk13("halfway", "Dittany Works", { stripe_subscription_id: "sub_bill1_13x1", subscription_status: "active", plan: "r500_monthly" }); subOf("sub_bill1_13x1", "active", X.id); subOf("sub_bill1_13x2", "active", X.id);
+  refused.add("sub_bill1_13x2"); const xc = await cancel(X), xr = await orgRow(X.id);
+  ok("Stripe refuses one: she is told she can still be charged, Steward doesn't call it canceled, and Jonathan is told", xc.status === 400 && said(xc) === "One Steward plan was canceled and another couldn't be. You can still be charged. Try again in a minute, or ask your Steward contact." && xr.subscription_status === "active" && xr.billing_cancel_at === null && mailTo("Dittany Works").length === 1, { b: xc.body, s: xr.subscription_status, at: xr.billing_cancel_at });
+  refused.clear(); const xc2 = await cancel(X);
+  ok("…and pressing it again stops the rest", xc2.status === 200 && runs13(X.id).every(s => s.cancel_at_period_end), xc2.body);
+  // The link in the reminder email is the same function.
+  const Y = await mk13("mailed", "Costmary Fund", { stripe_subscription_id: "sub_bill1_13y1", subscription_status: "trialing", trial_ends_at: inTen13.toISOString(), plan: "r500_monthly" });
+  for (const s of ["sub_bill1_13y1", "sub_bill1_13y2"]) subOf(s, "trialing", Y.id, { trialEnd: inTen13, periodEnd: inTen13 });
+  const cp13 = Buffer.from(JSON.stringify({ cancelOrgId: Y.id, exp: testNow() + DAY })).toString("base64url"), link = cp13 + "." + require("crypto").createHmac("sha256", process.env.RECOVERY_SECRET || process.env.JWT_SECRET || "local-test-secret").update("cancel:" + cp13).digest("base64url");
+  const yg = await stripeSaw(() => fetch(`${BASE}/billing/cancel/${link}`)), yp = await stripeSaw(() => fetch(`${BASE}/billing/cancel/${link}`, { method: "POST" })); pressed13.push(...yp.writes);
+  ok("the emailed Cancel changes nothing when opened and stops both when pressed", yg.r.status === 200 && yg.writes.length === 0 && yp.r.status === 200 && runs13(Y.id).length === 0, { g: yg.r.status, p: yp.r.status, n: runs13(Y.id).length });
+
+  // Stripe doesn't answer, at each step it is asked.
+  const Z = await mk13("quiet", "Bistort Club", { ...shut, stripe_subscription_id: "sub_bill1_13z" }); subOf("sub_bill1_13z", "past_due", Z.id); invoice13("sub_bill1_13z", 24900, dec1);
+  const zWas = await orgRow(Z.id), quiet = [];
+  for (const [what, re] of [["the open pages", /^GET \/v1\/checkout\/sessions$/], ["the subscriptions", /^GET \/v1\/subscriptions$/], ["the unpaid invoices", /^GET \/v1\/invoices$/]]) {
+    silent = re; const s = await stripeSaw(() => signup(Z)); silent = null; quiet.push([what, s.r.status, said(s.r), s.writes.filter(w => !/customers/.test(w)).length]);
+  }
+  subs.get("sub_bill1_13z").status = "canceled"; silent = /^POST \/v1\/checkout\/sessions$/; const zs = await signup(Z); silent = null; quiet.push(["the new page", zs.status, said(zs), 0]);
+  subs.get("sub_bill1_13z").status = "active"; await has(Z.id, "sub_bill1_13z", "active"); silent = /^GET \/v1\/subscriptions$/; const zc = await cancel(Z); silent = null; quiet.push(["what Cancel stops", zc.status, said(zc), 0]);
+  ok("Stripe doesn't answer, at any step: no page, nothing changed, and it says so", quiet.every(x => x[1] === 503 && x[2] === UNREAD && x[3] === 0) && openPages(Z.id) === 0 && zWas.stripe_subscription_id === "sub_bill1_13z" && (await orgRow(Z.id)).subscription_status === "active" && subs.get("sub_bill1_13z").cancel_at_period_end === false, quiet);
+
+  // A turn never given back, and Stripe taking its time, while the rest of Steward goes on.
+  const { Client } = require("pg"), holder = new Client({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } }); await holder.connect();
+  const S = await mk13("stuck", "Avens House", shut), L = await mk13("slow", "Melilot Fund", soon);
+  await holder.query(`SELECT pg_advisory_lock(hashtext($1))`, [`steward-signup:${S.id}`]); slow = 9000;
+  const waiting = Promise.all([signup(S), signup(L)]); await new Promise(r => setTimeout(r, 600));
+  const t13 = performance.now(), donor = await api("POST", "/donors", L.tok, { name: "Ottoline Wren" }), gave = await api("POST", `/donors/${donor.body.id}/gifts`, L.tok, { amount: 40, date: orgToday({ timezone: ZONE }, new Date(testNow())), paymentMethod: "Check" }), took = Math.round(performance.now() - t13);
+  const [stuck, slowly] = await waiting; slow = 0;
+  ok("somebody else's turn never ends: she is told, and nothing was opened", stuck.status === 409 && said(stuck) === "Somebody at your organization is signing up right now. Nothing was charged. Try again in a minute." && openPages(S.id) === 0, stuck.body);
+  ok("while Stripe takes its time, a gift at the same organization saves at once", donor.status < 300 && gave.status < 300 && took < 4000 && slowly.status === 200, { d: donor.status, g: gave.status, took, s: slowly.status });
+  await holder.end(); ok("…and once it is given back she can sign up", (await signup(S)).status === 200);
+
+  const meddled = asked.slice(from13).filter(a => a.method !== "GET" && (/^\/v1\/refunds/.test(a.path) || /^\/v1\/subscriptions\/./.test(a.path))).map(a => `${a.method} ${a.path}`), allowed = [...pressed13];
+  const extra13 = meddled.filter(w => { const i = allowed.indexOf(w); if (i >= 0) allowed.splice(i, 1); return i < 0; });
+  ok("in all of this, only Cancel ever changed a subscription in Stripe, and nothing was refunded", extra13.length === 0, extra13);
   }
 
   console.log("\n— §11 · FIX-175: a demo Stripe can't charge —");

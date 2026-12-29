@@ -81,20 +81,30 @@ function mount(app, d) {
   }));
 
   app.post("/public/close/:token/checkout", limiter, wrap(async (req, res) => {
-    const row = await rowByToken(query, req.params.token);
-    if (!row) return res.status(404).json({ error: "not_found", message: "This link doesn't exist. Nothing was charged." });
+    const first = await rowByToken(query, req.params.token);
+    if (!first) return res.status(404).json({ error: "not_found", message: "This link doesn't exist. Nothing was charged." });
+    // FIX-214: an organization that exists takes its one turn, so two doors never open a page each. The link is read again
+    // inside it: a second tab can have opened its page while this one waited.
+    const failed = why => { console.error(`[close-page] ${first.id}: ${why}`); return res.status(503).json({ error: "checkout_unavailable", message: "The card page couldn't be opened just now. Nothing was charged. Try again in a minute, or tell your Steward contact." }); };
+    if (!first.target_org_id) return press(first, { res, failed });
+    const r = await ONE.turn(first.target_org_id, async () => press((await rowByToken(query, req.params.token)) || first, { res, failed })).catch(e => failed(e.message));
+    if (r && r.busy === true) return failed("somebody else's signup for this organization didn't end in time");
+  }));
+
+  async function press(row, { res, failed }) {
     const now = Date.now(), state = CT.closeState(row, now);
     if (state !== "open") { const r = pageBody(row, state, now); return res.status(state === "completed" ? 409 : r.status).json({ error: state, ...r.body }); }
     const t = CT.termsFromRow(row, now);
-    const failed = why => { console.error(`[close-page] ${row.id}: ${why}`); return res.status(503).json({ error: "checkout_unavailable", message: "The card page couldn't be opened just now. Nothing was charged. Try again in a minute, or tell your Steward contact." }); };
     if (!billingStripe || !t.fromRow) return failed(billingStripe ? "the link has no price of its own" : "no billing key");
-    if (row.target_org_id) {
-      const org = await ORG.orgById(query, row.target_org_id), held = await ORG.runningFor(billingStripe, org, org && org[d.billingCustomerColumn()]);   // FIX-175
-      if (held.state === "unread") return failed("Stripe couldn't say whether the organization's subscription is running");
-      if (held.state === "running") return res.status(409).json({ error: "already_subscribed", message: `${row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
-    }
     try {
-      if (row.target_org_id && !(await ONE.closeOthers({ query, stripe: billingStripe }, row.target_org_id, row.id))) return res.status(409).json({ error: "already_subscribed", message: `${row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
+      const has = () => res.status(409).json({ error: "already_subscribed", message: `${row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
+      if (row.target_org_id) {
+        const org = await ORG.orgById(query, row.target_org_id), customer = org && org[d.billingCustomerColumn()];
+        if (!(await ONE.clearWay({ query, stripe: billingStripe }, row.target_org_id, customer, { linkId: row.id, own: row.stripe_session_id }))) return has();
+        const held = await ORG.runningFor(billingStripe, org, customer);   // FIX-175, asked last
+        if (held.state === "unread") return failed("Stripe couldn't say whether the organization's subscription is running");
+        if (held.state === "running") return has();
+      }
       if (row.stripe_session_id) {
         const prev = await billingStripe.checkout.sessions.retrieve(row.stripe_session_id);
         if (prev.status === "complete") { const r = pageBody(row, "completed", now); return res.status(409).json({ error: "completed", ...r.body }); }
@@ -113,7 +123,7 @@ function mount(app, d) {
       const [won] = await query(`SELECT checkout_url FROM close_links WHERE id = ?`, [row.id]);
       return res.json({ checkoutUrl: won.checkout_url });
     } catch (e) { return failed(e.message); }
-  }));
+  }
 }
 
 module.exports = { mount, newToken, rowByToken, pageBody, GONE };

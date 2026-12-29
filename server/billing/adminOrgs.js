@@ -424,14 +424,15 @@ app.post("/admin/orgs/:id/change-plan", requireAuth, requireSuperAdmin, wrap(asy
   // nothing (there is no subscription) but told Settings, the band check and
   // `orgPlanTier` that the free period was over on the day it began.
   const [before] = await query(
-    `SELECT name, subscription_status, trial_ends_at, stripe_subscription_id, ${billingCustomerColumn()} AS customer FROM orgs WHERE id=?`, [req.params.id]);
+    `SELECT id, name, subscription_status, trial_ends_at, stripe_subscription_id, ${billingCustomerColumn()} AS customer FROM orgs WHERE id=?`, [req.params.id]);
   if (!before) return res.status(404).json({ error: "Org not found" });
   const trialRunning = before.subscription_status === "trialing"
     && before.trial_ends_at && new Date(before.trial_ends_at).getTime() > Date.now();
   let status = (plan === "trial" || trialRunning) ? "trialing" : "active";
 
   // FIX-175: with a subscription on file, the status is never this button's to say. Stripe is asked, and only read.
-  const held = await ORG.runningFor(billingStripe, before, before.customer);
+  // With no customer and no subscription on file there is nothing to ask about, and a plan can be granted while Stripe is away.
+  const held = await ORG.runningFor(billingStripe, before.customer || before.stripe_subscription_id ? before : null, before.customer);
   if (held.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: ORG.UNREAD });
   // Hers ended, or none is on file, and another runs for the same customer: Steward holds that one from here. Two or more
   // are charging her more than once, and which one to keep isn't Steward's to pick.
