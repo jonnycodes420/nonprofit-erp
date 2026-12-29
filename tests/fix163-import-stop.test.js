@@ -21,7 +21,8 @@
 //
 // Proven able to fail (2026-12-28): on main 20 of 41 are red, in every section from §1 to §8 and §10. What the rows said written
 // after each batch, as this build first did: §3, §4, §8, §9. Planted: the key taken out, §1, §3, §4 and §5 (and §0); the work
-// rows cleared before what they said is written, §4 and §5. A match's pledge and installment saved apart: §11, both.
+// rows cleared before what they said is written, §4 and §5. A match's pledge and installment saved apart: §11, both. A stopped gift
+// left as it is: 6 of §12. One that was finished looked at again: the last of §12.
 "use strict";
 const { spawn } = require("child_process");
 const path = require("path");
