@@ -88,6 +88,7 @@ function startBillingMock() {
           return send({ id: u.split("/")[3], object: "subscription", status: "trialing", trial_end: te ? Number(te) : null,
             default_payment_method: { id: "pm_ord1", card: { brand: "visa", last4: "4242" } } });
         }
+        if (req.method === "GET" && u === "/v1/subscriptions") return send({ object: "list", has_more: false, data: [] });   // FIX-175: asked before anything is sold
         if (req.method === "POST" && u === "/v1/invoiceitems") return send({ id: "ii_ord1_" + seen.length, object: "invoiceitem" });
         if (req.method === "POST" && u === "/v1/customers") return send({ id: "cus_ord1_new", object: "customer" });
         // PAYCHECK-1: a check order's subscription (invoiced, never charged), a footer on a customer, a Checkout closed.

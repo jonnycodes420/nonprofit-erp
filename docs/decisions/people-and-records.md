@@ -199,6 +199,10 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   names (named blank, a field is cleared) and leaves the rest, in one transaction with the event's row locked
   (`server/events/eventSave.js`). Several people work on one event at once, so a screen sends what she changed since
   she opened it (`client/src/lib/eventChanges.js`), never the row it read: that put a canceled event back on sale.
+- **Every public door of an event asks one question first (FIX-192).** Is its page still taking people? `ctx.eventPageOpen(event)`
+  (`server/events/pageOpen.js`) answers for the page, register, the waiting list, a ticket (the event page, `/give/<org>?event=` and
+  a direct post to `/donate`), a gift and an offered place. Archived takes nobody; past its last day takes gifts only. A new door
+  asks it too. The Stripe webhook never does: whoever was already paying keeps their gift and their place.
 - **A free ticket needs no payments; only what takes money waits for them (EVENTS-4).** A ticket may be $0 (a
   sponsorship may not). Registering for it, on the public page or by staff, goes through `registerForEvent` and writes
   the guest and no gift, pledge or receipt. The public page opens when payments are connected or the event has a

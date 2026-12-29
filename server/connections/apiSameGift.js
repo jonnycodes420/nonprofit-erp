@@ -165,7 +165,6 @@ async function write(orgId, key, g, donorId, { externalId = g.paymentId ? prefix
   }
   if (!w.gift) return { gift: null };
   await ctx.run("UPDATE gifts SET api_sent = ?::jsonb WHERE id = ? AND org_id = ?", [JSON.stringify({ personId: g.personId, cents: g.cents, date: g.date }), w.gift.id, orgId]);
-  await ctx.emitWebhook(orgId, "gift.created", { giftId: w.gift.id, personId: donorId, amount: storedCents(w.gift.amount) / 100, date: w.gift.date }).catch(() => {});
   return w;
 }
 

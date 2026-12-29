@@ -35,7 +35,7 @@ module.exports = {
       label: 'API key',
       type: 'password',
       required: true,
-      helpText: 'Made in Steward under Settings, API keys. Tick the permissions the Zap needs: reading gifts for the New Gift trigger, writing gifts to record them, and so on. The key is shown once, so copy it then. [How to make a Steward API key](https://stewardapp.dev/connections#api)',
+      helpText: 'Made in Steward under Settings, API keys. Tick the permissions the Zap needs: reading gifts for the New Gift trigger (and reading people, if you want the donor\'s name with it), writing gifts to record them, and so on. The key is shown once, so copy it then. [How to make a Steward API key](https://stewardapp.dev/connections#api)',
     },
   ],
   test: testAuth,

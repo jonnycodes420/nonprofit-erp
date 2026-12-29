@@ -1301,6 +1301,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   // FIX-154: `to` is who a way in chose (a group's page, Email these, Write to them again), for this
   // one email. With nobody named, a new campaign starts with all donors, whatever was opened before.
   const opening = useRef(0);
+  const inTimeBox = at => { if (!at) return ""; const d = new Date(at); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
   const openBuilder = (campaign = null, said = null, to = null) => {
     setTestState(null); setSegPreview(null); setOpenedSay(said); opening.current++;
     // NEVER A BLANK BOX. A new campaign starts at the six, not at a cursor —
@@ -1320,7 +1321,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
              ...(raw.includeNeverGiven === true ? { includeNeverGiven: true } : {}),   // FLOWS-15 item 1: her tick, kept
              ...(raw.asks ? { asks: raw.asks } : {}) },   // FIX-125: and her answer to "Does this email ask for money?"
       // EDITOR-1: an empty time stays empty; a scheduled one shows in this browser's own clock.
-      scheduledAt: campaign.scheduled_at ? (() => { const d = new Date(campaign.scheduled_at); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); })() : "",
+      scheduledAt: inTimeBox(campaign.scheduled_at),
       status: campaign.status || "draft", templateId: campaign.template_id || null, source: campaign });
     // EDITOR-1: a campaign's words are blocks. One written in the old plain
     // editor is converted here, on open, and saved as blocks only when she saves.
@@ -1441,8 +1442,14 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     if (!(await askSchedule({ segment: form.seg, donorOnlyCopy, asksForGift, at: form.scheduledAt }))) return;
     const mine = here(), payload = payloadOf(email, "scheduled", { scheduledAt: form.scheduledAt });
     try {
-      if (await saveCampaign(payload, form.scheduledAt) && still(mine)) setView("list");
-    } catch (e) { alert(errorMessage(e)); }
+      const sv = await saveCampaign(payload, form.scheduledAt);
+      if (!sv) return false;
+      if (sv.status === "scheduled") { if (still(mine)) setView("list"); return true; }
+      // FIX-134: a Schedule that didn't schedule never closes as if it had.
+      if (still(mine)) setForm(f => ({ ...f, status: sv.status }));
+      alert(`${still(mine) ? "This email" : payload.name} isn't scheduled. ${sv.status === "awaiting_approval" ? "It is still waiting for approval." : "It was saved as a draft."}`);
+      return true;
+    } catch (e) { alert(errorMessage(e)); return false; }
   };
 
   const sendNow = async (directId, email = null) => {
@@ -1471,7 +1478,10 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   const saveForSend = async (email) => {
     // FIX-135: the time is kept (a test is not a new time), and the word at the top is what the save made it.
     const gone = !editingId && form.scheduledAt && new Date(form.scheduledAt) <= new Date();   // a new campaign's past time is refused; a test isn't the place
-    const mine = here(), payload = payloadOf(email, "draft", { scheduledAt: (!gone && form.scheduledAt) || undefined });
+    // FIX-134: one that waits for approval still waits after a test. Asking for a draft took back the request.
+    // Nor does a test move the time that was asked for: the box is this browser's clock and the server reads the organization's.
+    const asked = form.source && form.scheduledAt === inTimeBox(form.source.scheduled_at) ? form.source.scheduled_at : form.scheduledAt;
+    const mine = here(), payload = payloadOf(email, form.status === "awaiting_approval" ? form.status : "draft", { scheduledAt: (!gone && asked) || undefined });
     const saved = await saveCampaign(payload, form.scheduledAt);
     if (!saved) return null;
     if (still(mine)) setForm(f => ({ ...f, status: saved.status || f.status }));
