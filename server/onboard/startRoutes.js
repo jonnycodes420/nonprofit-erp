@@ -180,7 +180,7 @@ function mount(ctx) {
     }
     if (sells && held.state === "running") {
       const own = (held.sub.metadata || {}).startLinkId === link.id, byCheck = (PAY.isWay(b.payBy) ? b.payBy : link.pay_by) === "check";
-      if (own && !byCheck) return res.status(409).json({ error: "already_done", message: "This order is signed and your plan is set up. Reload the page in a minute." });
+      if (own && !byCheck) return alreadyDone(res);
       if (!own) return planRuns(res, plannedOrg, kept);
     }
     if (link.order_json) {   // ORDER-1: the order is signed by ORDER.sign; the card step below is shared
@@ -208,12 +208,12 @@ function mount(ctx) {
       try {
         if (!billingStripe) throw Object.assign(new Error("Billing has no Stripe key on this server."), { code: "billing_unavailable" });
         if (sells && !(await onlyOne(fresh, held))) return planRuns(res, org, "Your signature is saved and nothing was charged.");
+        if (sells && !(await ownClosed(fresh))) return alreadyDone(res);
         const tz = await orgTzName(link.org_id);
-        session = await billingStripe.checkout.sessions.create(await checkoutParams({ link: fresh, org, token: req.params.token, tz }));
+        session = await openCard(fresh, { org, token: req.params.token, tz });
       } catch (err) {
         return CARD.failed({ run, opsAlert, req, res, link: fresh, orgName: org && org.name, err, body: signedBody });
       }
-      await run(`UPDATE start_links SET stripe_session_id=? WHERE id=?`, [session.id, link.id]);
       await CARD.cleared(run, link.id);
       return res.json({ ok: true, checkoutUrl: session.url, ...signedBody });
     }
@@ -251,11 +251,11 @@ function mount(ctx) {
     try {
       if (!billingStripe) throw Object.assign(new Error("Billing has no Stripe key on this server."), { code: "billing_unavailable" });
       if (sells && !(await onlyOne(fresh, held))) return planRuns(res, org, "Your signature is saved and nothing was charged.");
-      session = await billingStripe.checkout.sessions.create(await checkoutParams({ link: fresh, org, token: req.params.token, tz }));
+      if (sells && !(await ownClosed(fresh))) return alreadyDone(res);
+      session = await openCard(fresh, { org, token: req.params.token, tz });
     } catch (err) {
       return CARD.failed({ run, opsAlert, req, res, link: fresh, orgName: org && org.name, err });
     }
-    await run(`UPDATE start_links SET stripe_session_id=? WHERE id=?`, [session.id, link.id]);
     await CARD.cleared(run, link.id);
     const [sig] = await query(`SELECT price_cents, first_charge_at FROM start_signatures WHERE start_link_id=?`, [link.id]);
     res.json({ ok: true, checkoutUrl: session.url,
@@ -271,6 +271,20 @@ function mount(ctx) {
     if (held.state === "unread") throw new Error("Stripe couldn't be asked whether a subscription is running.");
     return ONE.closeOthers({ query, stripe: billingStripe }, link.org_id, link.id);
   }
+  // Her own last Checkout is closed before another opens, so a tab left open can't be finished too.
+  const ownClosed = async link => !link.stripe_session_id || ONE.closed(billingStripe, link.stripe_session_id);
+  // Opened and kept on her order. When another tab got there first, that tab's Checkout is the one, and this one is closed.
+  async function openCard(link, { org, token, tz }) {
+    const session = await billingStripe.checkout.sessions.create(await checkoutParams({ link, org, token, tz }));
+    const saved = await query(`UPDATE start_links SET stripe_session_id=? WHERE id=? AND status='signed' AND stripe_session_id IS NOT DISTINCT FROM ? RETURNING id`, [session.id, link.id, link.stripe_session_id]);
+    if (saved.length) return session;
+    await billingStripe.checkout.sessions.expire(session.id);
+    const [now] = await query(`SELECT stripe_session_id FROM start_links WHERE id=?`, [link.id]);
+    const theirs = await billingStripe.checkout.sessions.retrieve(now.stripe_session_id);
+    if (theirs.status !== "open" || !theirs.url) throw new Error("another tab opened the card page, and it has closed since");
+    return theirs;
+  }
+  const alreadyDone = res => res.status(409).json({ error: "already_done", message: "This order is signed and your plan is set up. Reload the page in a minute." });
   const planRuns = (res, org, kept) => res.status(409).json({ error: "already_subscribed", message: `${org.name} already has a Steward plan, so this order isn't needed. ${kept}` });
 
   // PAYCHECK-1: signed, paying by check. No card and no Checkout; the order is done.
@@ -283,7 +297,7 @@ function mount(ctx) {
       if (!link.order_json.subscribed && !(await onlyOne(link, held))) return planRuns(res, org, "Your signature is saved and nothing was charged.");
       const product = link.order_json.subscribed ? null
         : (await require("../billing/bandProduct").productFor(billingStripe, link.tier_id, { mode: require("../billing/stripeKeys").billingStripeMode() })).id;
-      const r = await CHECK.start({ ...ctx, customerFor }, { link, org, product });
+      const r = await CHECK.start({ ...ctx, customerFor }, { link, org, product, own: held.state === "running" && !link.order_json.subscribed ? held.sub : null });
       if (r.cardIn) {
         await run(`UPDATE start_links SET pay_by='card' WHERE id=?`, [link.id]);
         return res.status(409).json({ error: "card_already_in", message: "Your card was already added, so this order is paid by card. Reload the page." });

@@ -142,7 +142,8 @@ async function wipe() {
   const tables = (await q(`SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.table_name);
   await q(`DELETE FROM hubspot_follow WHERE link_id IN (SELECT id FROM close_links WHERE contact_email LIKE 'bill1-%') OR link_id IN (SELECT id FROM start_links WHERE org_id = ANY($1))`, [ORGS]);
   await q(`DELETE FROM close_links WHERE contact_email LIKE 'bill1-%'`);
-  for (const org of ORGS) for (let pass = 0; pass < 4; pass++) {
+  const newcomers = (await q(`SELECT id FROM orgs WHERE name LIKE 'Bill One N%'`)).map(r => r.id);   // the ones a close link made
+  for (const org of [...ORGS, ...newcomers]) for (let pass = 0; pass < 4; pass++) {
     for (const t of tables) await q(`DELETE FROM "${t}" WHERE org_id=$1`, [org]).catch(() => {});
     if (await q(`DELETE FROM orgs WHERE id=$1`, [org]).then(() => true).catch(() => false)) break;
   }
@@ -540,6 +541,39 @@ const script = () => new Promise(r => execFile("node", ["scripts/ops/bill1-next-
   subs.delete("sub_bill1_12runs2");
   const adopt = await pick(OTHER), oa = await orgRow(OTHER);
   ok("one other runs: Change plan puts it on file, and only reads Stripe", adopt.r.status === 200 && oa.stripe_subscription_id === "sub_bill1_12runs" && oa.subscription_status === "active" && adopt.writes.length === 0, { sub: oa.stripe_subscription_id, s: oa.subscription_status, w: adopt.writes });
+
+  // Read-only because her card failed, she subscribes again from the banner and pays. The old one never keeps its place then.
+  const again = await login("bill1-twice@example.org");
+  const door12 = async () => (await billingOf(again)).accessState;
+  for (const old of ["past_due", "unpaid", "paused"]) {
+    await fresh12(TWICE); subOf("sub_bill1_12old", old, TWICE);
+    await has(TWICE, "sub_bill1_12old", "past_due", { grace_until: new Date(testNow() - DAY), billing_failed_cents: 24900, billing_failed_at: new Date(testNow() - 9 * DAY) });
+    const was = await door12(), co = await api("POST", "/billing/create-checkout", again, { plan: "r500_monthly" }), id = `sub_bill1_12b_${old}`;
+    await complete(sessionOf(co.body.url).id, id); Object.assign(subs.get(id), { status: "active", trial_end: null });
+    await fire(`evt_bill1_12b_${old}`, "invoice.payment_succeeded", invoice(`in_bill1_12b_${old}`, TWICE, id));
+    const o = await orgRow(TWICE);
+    ok(`read-only with an old subscription that is ${old}, she subscribes again and pays: full access, on the new one`, was === "read_only" && await door12() === "full" && o.stripe_subscription_id === id && o.subscription_status === "active" && o.billing_failed_cents === null, { was, now: await door12(), s: o.subscription_status, sub: o.stripe_subscription_id });
+    subs.delete(id); subs.delete("sub_bill1_12old");
+  }
+  // The same by a close link raised before the card failed.
+  await fresh12(TWICE); const lb = await closeFor(TWICE), lbs = sessionOf((await press(lb)).body.checkoutUrl).id;
+  subOf("sub_bill1_12old", "past_due", TWICE); await has(TWICE, "sub_bill1_12old", "past_due", { grace_until: new Date(testNow() - DAY), billing_failed_cents: 24900 });
+  await complete(lbs, "sub_bill1_12lb"); const lbo = await orgRow(TWICE);
+  ok("…and by a close link finished: full access, nothing left of the failed payment", await door12() === "full" && lbo.stripe_subscription_id === "sub_bill1_12lb" && lbo.grace_until === null && lbo.billing_failed_cents === null, { a: await door12(), sub: lbo.stripe_subscription_id, g: lbo.grace_until });
+  subs.delete("sub_bill1_12old"); subs.delete("sub_bill1_12lb");
+
+  // One order's card step, pressed again and pressed at once; and an order that was replaced after she signed.
+  await fresh12(TWICE); const openOf = id => [...sessions.values()].filter(s => s.status === "open" && s.metadata.startLinkId === id).length;
+  const po = await orderFor(TWICE); await signIt(po.body.url); await signIt(po.body.url); const pl = await lastOrder(TWICE);
+  const inTurn = openOf(pl.id), at = await Promise.all([1, 2, 3].map(() => signIt(po.body.url)));
+  ok("an order's card step pressed again, and three times at once: one Checkout is open, and every tab gets it or can try again", inTurn === 1 && openOf(pl.id) === 1 && at.some(r => (r.body.checkoutUrl && sessionOf(r.body.checkoutUrl) || {}).status === "open") && at.every(r => r.status === 200 || r.status === 503), { inTurn, now: openOf(pl.id), at: at.map(r => [r.status, r.body.error]) });
+  const rep = await orderFor(TWICE, { replace: true }), rs = await signIt(rep.body.url);
+  ok("a signed order that was replaced: its Checkout is closed when the new one opens", rep.status === 201 && !!rs.body.checkoutUrl && openOf(pl.id) === 0, { rep: rep.status, left: openOf(pl.id) });
+
+  // An order by check whose first save failed, tried again after Stripe has forgotten the first request.
+  await fresh12(TWICE); const ck = await orderFor(TWICE), byCheck = async () => { const t = String(ck.body.url).split("/start/")[1], pg = await pub("GET", `/public/start/${t}`); return pub("POST", `/public/start/${t}/sign`, { phone: "(859) 555-0142", name: "Odile Marchetti", title: "Director", boxes: { ...boxes, check: true }, sha256: ((pg.body || {}).order || {}).sha256, payBy: "check" }); };
+  const k1 = await refuseOnce("orgs", "id", TWICE, byCheck), kn = runningNow(TWICE), k2 = await byCheck(), ko = await orgRow(TWICE);
+  ok("an order by check whose first save failed uses the subscription it made", k1.status >= 500 && kn === 1 && k2.status === 200 && k2.body.completed === true && runningNow(TWICE) === 1 && !!ko.stripe_subscription_id && subs.has(ko.stripe_subscription_id), { k1: k1.status, kn, k2: k2.body.error || k2.status, n: runningNow(TWICE) });
   }
 
   console.log("\n— §11 · FIX-175: a demo Stripe can't charge —");

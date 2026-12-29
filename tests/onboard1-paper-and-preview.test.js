@@ -43,6 +43,9 @@ function startBillingMock(port = BILLING_MOCK_PORT) {
         seen.push({ method: req.method, url: req.url, form: new URLSearchParams(b) });
         res.setHeader("Content-Type", "application/json");
         const send = o => res.end(JSON.stringify(o));
+        // FIX-175: her last Checkout is read and closed before another opens.
+        const made = req.url.match(/^\/v1\/checkout\/sessions\/(cs_test_onb1_\d+)(\/expire)?$/);
+        if (made) return send({ id: made[1], object: "checkout.session", status: made[2] ? "expired" : "open", url: made[2] ? null : "https://checkout.stripe.test/" + made[1] });
         if (req.method === "POST" && req.url.startsWith("/v1/checkout/sessions")) {
           const id = "cs_test_onb1_" + seen.length;
           return send({ id, object: "checkout.session", url: "https://checkout.stripe.test/" + id });
