@@ -40,8 +40,10 @@ async function factsOfGift(query, { orgId, tz, giftId, subscriptionId = null }) 
 }
 require("../core/paidFacts").register(factsOfGift);
 
-// Stripe can't be asked. Then a gift is this checkout's only when the address started no other within a day (FIX-271).
+// Stripe can't be asked. Then a gift is this checkout's only when the address started no other within a day (FIX-271), and never
+// for one that repeats: its charge comes with nothing on it that says which plan it began, so the page says it is going through.
 async function onlyCheckout(query, orgId, st) {
+  if (["monthly", "annual"].includes(st.frequency)) return false;
   const [other] = await query(
     `SELECT 1 AS x FROM gift_starts o WHERE o.org_id = ? AND LOWER(o.email) = LOWER(?) AND o.id <> ? AND o.checkout_session_id IS NOT NULL
         AND o.started_at BETWEEN ?::timestamptz - INTERVAL '1 day' AND ?::timestamptz + INTERVAL '1 day' LIMIT 1`, [orgId, st.email, st.id, st.started_at, st.started_at]);

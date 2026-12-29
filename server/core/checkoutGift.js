@@ -10,9 +10,10 @@
 //                                          and its first invoice does (docs.stripe.com/api/invoice-payment/object).
 //   giftOfSession(query, orgId, session)   the id of the gift that payment became; when Stripe names no payment, of the first
 //                                          gift of the plan the checkout started. Null while the gift isn't here yet.
-//   onlyGiftThatFits(query, orgId, start)  for when Stripe can't be asked: the one gift since a started gift, from its address,
-//                                          on its page, at the amount the donor chose. Two that fit are none: a wrong gift is
-//                                          worse than a short wait.
+//   onlyGiftThatFits(query, orgId, start)  for when Stripe can't be asked: the one gift since a one-time started gift, from its
+//                                          address, at the amount and on the page the donor chose. Never a gift the address got by
+//                                          paying for something else: a membership, a ticket, an auction item or a month of a plan.
+//                                          Two that fit are none: a wrong gift is worse than a short wait.
 "use strict";
 const { planOf } = require("./onlinePerson");
 const ASK = { expand: ["payment_intent", "invoice.payments"] };
@@ -51,14 +52,15 @@ async function giftOfSession(query, orgId, session) {
   return plan ? idOf((await query("SELECT id FROM gifts WHERE org_id = ? AND recurring_subscription_id = ? AND refund_of IS NULL ORDER BY created_at, id LIMIT 1", [orgId, plan.id]))[0]) : null;
 }
 
-// A repeating gift's first charge can be written before the checkout's own event, with no page (FIX-74 item 6).
+// What server/webhooks/stripe/gifts.js writes on an online payment that is a gift and nothing else; a ticket's, a membership's
+// and an auction item's say what they paid for. Reworded in one place only, a page waits instead of guessing (parity4-started §7).
+const PLAIN_GIFT = "Online payment via Stripe";
 async function onlyGiftThatFits(query, orgId, st) {
-  const page = st.giving_page_id || null, repeats = ["monthly", "annual"].includes(st.frequency);
   const could = await query(
     `SELECT g.id FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND LOWER(d.email) = LOWER(?) AND g.amount = ? AND g.stripe_payment_id IS NOT NULL AND g.refund_of IS NULL
-        AND (?::text IS NULL OR g.giving_page_id = ? OR (g.giving_page_id IS NULL AND ?::boolean))
-        AND g.created_at >= ?::timestamptz - INTERVAL '1 minute' LIMIT 2`, [orgId, st.email, st.amount, page, page, repeats, st.started_at]);
+        AND g.recurring_subscription_id IS NULL AND g.notes = ? AND g.giving_page_id IS NOT DISTINCT FROM ?
+        AND g.created_at >= ?::timestamptz - INTERVAL '1 minute' LIMIT 2`, [orgId, st.email, st.amount, PLAIN_GIFT, st.giving_page_id || null, st.started_at]);
   return could.length === 1 ? could[0].id : null;
 }
 module.exports = { sessionOf, paymentOf, giftOfSession, onlyGiftThatFits };

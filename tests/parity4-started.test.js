@@ -296,7 +296,24 @@ async function wipe() {
   await start("p4q1", "quin@p4gs.test", 80); await pay("p4q1", "quin@p4gs.test", 1500);
   await start("p4h80", "hana@p4gs.test", 80); await start("p4h90", "hana@p4gs.test", 90);
   await q(`INSERT INTO gift_duplicate_questions (id, org_id, door, external_key, amount_cents, occurred_at, sentence, candidate, status)
-    VALUES ('gdq_p4h80', $1, 'stripe', 'stripe:pi_p4h80', 8000, CURRENT_DATE, 'Is this the same gift?', $2::jsonb, 'open')`, [ORG, JSON.stringify({ donorEmail: "hana@p4gs.test", event: { data: { object: { metadata: { giving_page_id: "gp_p4gs" } } } } })]);
+    VALUES ('gdq_p4h80', $1, 'stripe', 'stripe:pi_p4h80', 8000, CURRENT_DATE, 'Is this the same gift?', $2::jsonb, 'open')`, [ORG, JSON.stringify({ donorEmail: "hana@p4gs.test", event: { data: { object: { metadata: { donor_email: "hana@p4gs.test", giving_page_id: "gp_p4gs" } } } } })]);
+  // …and the one gift from the address can be something else it paid for: a membership, or this month's charge of an older plan.
+  // Those start no gift, so nothing else shows them. Red before the review: each said "received", with that payment's reference.
+  const open1 = (n, amount, freq = "once") => q(`INSERT INTO gift_starts (id, org_id, checkout_session_id, amount, frequency, email, started_at, created_by, created_by_name)
+    VALUES ('gs_' || $1::text, $2, 'cs_' || $1::text, $3, $4, $1::text || '@p4gs.test', NOW() - INTERVAL '30 seconds', 'system:test', 'test')`, [n, ORG, amount, freq]);
+  const paysFor = (n, cents, md, more = {}) => fire({ id: "evt_" + n, type: "payment_intent.succeeded", account: ACCT, data: { object: { id: "pi_" + n, amount_received: cents, receipt_email: n + "@p4gs.test", metadata: { donor_name: "Una Birch", donor_email: n + "@p4gs.test", giving_page_id: "", ...md }, ...more } } });
+  await q(`INSERT INTO membership_levels (id, org_id, name, price, fmv, term, active, position) VALUES ('ml_p4gs', $1, 'Friend', 60, 0, '12_months', true, 1) ON CONFLICT DO NOTHING`, [ORG]);
+  await open1("p4mem", 60); await paysFor("p4mem", 6000, { membership_level_id: "ml_p4gs" });
+  for (const [n, freq] of [["p4ren", "once"], ["p4rem", "monthly"]]) {
+    await open1(n, 20, freq);
+    await q("INSERT INTO donors (id, org_id, name, email, created_by, created_by_name) VALUES ('d_' || $1::text, $2, 'Una Birch', $1::text || '@p4gs.test', 'system:test', 'test')", [n, ORG]);
+    await q(`INSERT INTO recurring_subscriptions (id, org_id, donor_id, amount, interval, status, stripe_subscription_id, stripe_customer_id, created_at) VALUES ('rs_' || $1::text, $2, 'd_' || $1::text, 20, 'month', 'active', 'sub_' || $1::text, 'cus_' || $1::text, NOW() - INTERVAL '60 days')`, [n, ORG]);
+    await fire({ id: "evt_" + n, type: "payment_intent.succeeded", account: ACCT, data: { object: { id: "pi_" + n, amount_received: 2000, receipt_email: null, customer: "cus_" + n, metadata: {} } } });
+  }
+  // The office is asked about a renewal: it is no more this checkout's than the gift would be.
+  await open1("p4req", 20);
+  await q(`INSERT INTO gift_duplicate_questions (id, org_id, door, external_key, amount_cents, occurred_at, sentence, candidate, status)
+    VALUES ('gdq_p4req', $1, 'stripe', 'stripe:pi_p4req', 2000, CURRENT_DATE, 'Is this the same gift?', $2::jsonb, 'open')`, [ORG, JSON.stringify({ donorEmail: "p4req@p4gs.test", event: { data: { object: { customer: "cus_p4req", metadata: {} } } } })]);
   await settle();
   s = await shows("p4n1", "$30.00", true, giftRef(await giftOf("p4n1")));
   ok("§7d Stripe can't be asked, one checkout from this address: its gift, with its reference", s.ok, s);
@@ -306,6 +323,12 @@ async function wipe() {
   ok("§7d Stripe can't be asked, and the only gift is another amount: it isn't this one", s.ok, s);
   s = await shows("p4h90", "$90.00", false);
   ok("§7d Stripe can't be asked, and the office is asked about the other checkout: this one is still going through", s.ok, s);
+  const theirs = (await q("SELECT stripe_payment_id AS p FROM gifts WHERE org_id=$1 AND stripe_payment_id = ANY($2) ORDER BY 1", [ORG, ["pi_p4mem", "pi_p4ren", "pi_p4rem"]])).map(r => r.p).join();
+  ok("§7d (the membership's and the two renewals' payments are on file)", theirs === "pi_p4mem,pi_p4rem,pi_p4ren", theirs);
+  for (const [n, dollars, what] of [["p4mem", "$60.00", "a membership of the same price"], ["p4ren", "$20.00", "a one-time gift, and an older monthly gift's renewal came"], ["p4rem", "$20.00", "a new monthly gift, and an older one's renewal came"], ["p4req", "$20.00", "the office is asked about a renewal"]]) {
+    s = await shows(n, dollars, false);
+    ok(`§7d Stripe can't be asked: ${what}: this one is still going through, with no reference and no next charge`, s.ok && !s.c.nextCharge, s);
+  }
   const fs = require("fs"), path = require("path"), csrc = f => fs.readFileSync(path.join(__dirname, "..", "client", "src", "pages", f), "utf8");
   ok("§7b the thank-you names Stripe's receipt only from the confirmation's answer, never from 'not monthly'",
     !/stripeReceipt:\s*!recurringBack/.test(csrc("Donate.jsx")) && /c\.stripeReceipt && !receiptComing/.test(csrc("GiftConfirmation.jsx")));

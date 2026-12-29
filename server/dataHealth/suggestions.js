@@ -87,23 +87,33 @@ const addressLine = a => [a.address, a.address2, [a.city, [a.state, a.zip].filte
 // A ZIP the record already holds somewhere else: typed at the end of the street
 // line or the city, or on another person at the same street, city and state.
 // FIX-271: five digits after "PO Box", "Unit", "County Road" and the like number the box, the unit or the road. "FL 33101" is
-// Florida, never a floor, and "18 Weir Road 04915" ends in its ZIP: a plain Road numbers nothing, a County Road does.
+// Florida, never a floor, and "18 Weir Road 04915" ends in its ZIP: a plain Road numbers nothing, a County Road does. Nobody
+// can list every word for a box, so a street line with no number, comma or state before the digits ("Casilla 11842") is not
+// believed either: typing a ZIP costs a moment, and a wrong one saved by "Accept all" has no Undo.
 const NUMBERED = new RegExp("(?:" + [
   String.raw`#`,
-  String.raw`\b(box|pob|drawer|caller|pmb|psc|cmr|msc|mail\s*stop)\.?`,
-  String.raw`\b(unit|suite|ste|apt|apartment|room|rm|floor|lot|space|spc|trailer|trlr|building|bldg|dept|no|num|number)\.?`,
-  String.raw`\b(route|rte|rt|highway|hwy|rr|hc|cr|sr|fm)\.?`,
-  String.raw`\b(county|co|state|rural|township|twp|forest|ranch|farm|farm\s+to\s+market|private|service)\.?\s+(road|rd)\.?`,
-  String.raw`^\s*(road|rd)\.?`,
+  String.raw`(?:box|\bbx)\.?`,                              // PO Box, POBOX, Mailbox, Lockbox
+  String.raw`\bp\.?\s?o\.?(?:\s?b)?\.?`,                    // PO, P.O., POB, P.O.B., P O B
+  String.raw`\b(bag|drawer|caller|pmb|psc|cmr|msc|mail\s?stop)\.?`,
+  String.raw`\b(unit|suite|ste|apt|apto|apartment|room|rm|floor|lot|space|spc|trailer|trlr|building|bldg|dept|no|num|number)\.?`,
+  String.raw`\b(office|ofc|slip|berth|studio|hangar|hngr|cabin|stall|locker|parcel|tract)\.?`,
+  String.raw`(?:^|,|\b(?:st|street|ave|avenue|rd|road|dr|drive|blvd|ln|lane|way|ct|court|pl|place|pkwy|hwy)\.?)\s?bay`,   // never Green Bay
+  String.raw`\b(route|rte|rt|highway|hwy|interstate|i|u\.?\s?s|rr|hc|cr|sr|fm|rm)\.?`,
+  String.raw`\b(county|co|state|rural|township|twp|forest|ranch|farm|(farm|ranch)[\s-]to[\s-]market|private|service|business)\.?\s(road|rd|loop|spur)\.?`,
+  String.raw`(?:^|,)\s?(?:\d+[a-z]?\s)?(road|rd|loop|spur)\.?`,
 ].join("|") + ")[\\s#.:-]*$", "i");
+const LONGEST = 120;   // only the end of a line is read, so a very long one costs nothing
+const tidy = s => String(s || "").replace(/\s+/g, " ").trim().slice(-LONGEST);
+const PLACED = s => /[\d,]/.test(s) || /\bgeneral delivery$/i.test(s) || DH.STATES.has((/(?:^|[\s.])([A-Za-z]{2})\.?$/.exec(s) || ["", ""])[1].toUpperCase());
+const IN_CITY = "1 City";   // what zipIn is told comes before a ZIP typed in the city's own box
 function zipIn(line, before) {
-  const m = String(line || "").match(/^(.*?)(\d{5}(?:-\d{4})?)\s*$/);
+  const m = tidy(line).match(/^(.*?)(\d{5}(?:-\d{4})?)$/), above = tidy(before);
   if (!m || /[^\s,.-]$/.test(m[1]) || /\d-$/.test(m[1])) return null;   // "#10450", "A10450", "12-10450": part of something else
-  const words = m[1].replace(/[\s,.-]+$/, "") || before;   // the digits alone on their line: what the line above ends in
-  return !words || NUMBERED.test(words) ? null : m[2];
+  const own = m[1].replace(/[\s.-]+$/, ""), words = own.replace(/[\s,.-]+$/, "") || above;   // the digits alone on their line: what the line above ends in
+  return !words || NUMBERED.test(words) || !(PLACED(own) || PLACED(above) || PLACED(words)) ? null : m[2];
 }
 function zipFor(d, zipsByPlace) {
-  const zip = zipIn(d.address2, d.address) || zipIn(d.city, "city") || zipIn(d.address, "");
+  const zip = zipIn(d.address2, d.address) || zipIn(d.city, IN_CITY) || zipIn(d.address, "");
   if (zip) return { zip, from: "typed into the address" };
   const z = zipsByPlace.get(placeKey(d));
   return z ? { zip: z.zip, from: `on ${z.name}, at the same address` } : null;

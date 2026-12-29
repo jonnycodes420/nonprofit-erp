@@ -131,7 +131,8 @@ const arrived = async (query, { orgId, paymentId }) => (paymentId ? await query(
   "SELECT amount_cents FROM gift_duplicate_questions WHERE org_id = ? AND door = 'stripe' AND external_key = ?", [orgId, keyOf(paymentId)]) : [])[0] || null;
 const arrivedLike = async (query, { orgId, email, givingPageId, since, amountCents }) => (await query(
   `SELECT amount_cents FROM gift_duplicate_questions WHERE org_id = ? AND door = 'stripe' AND LOWER(candidate->>'donorEmail') = LOWER(?)
-      AND candidate->'event'->'data'->'object'->'metadata'->>'giving_page_id' IS NOT DISTINCT FROM ? AND created_at >= ?::timestamptz - INTERVAL '1 minute' AND amount_cents = ?
+      AND candidate->'event'->'data'->'object'->'metadata'->>'donor_email' IS NOT NULL
+      AND NULLIF(candidate->'event'->'data'->'object'->'metadata'->>'giving_page_id', '') IS NOT DISTINCT FROM ? AND created_at >= ?::timestamptz - INTERVAL '1 minute' AND amount_cents = ?
     ORDER BY created_at LIMIT 1`, [orgId, email, givingPageId || null, since, amountCents]))[0] || null;
 
 module.exports = { mount, paidOn, ask, hold, attach, same, two, waiting, arrived, arrivedLike };

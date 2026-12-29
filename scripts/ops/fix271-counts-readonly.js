@@ -19,7 +19,7 @@ if (!process.env.DATABASE_URL) { console.error("Set DATABASE_URL."); process.exi
     const byOrg = new Map();
     const ends = (line, zip) => new RegExp(`${zip}(-\\d{4})?\\s*$`).test(String(line || ""));
     for (const r of zips) if ((ends(r.address, r.zip) && !zipIn(r.address, "")) || (ends(r.address2, r.zip) && !zipIn(r.address2, r.address))) byOrg.set(r.org_id, (byOrg.get(r.org_id) || 0) + 1);
-    for (const [org, n] of byOrg) console.log(`${org}  ${n} with a ZIP that is their own box, unit or road number`);
+    for (const [org, n] of byOrg) console.log(`${org}  ${n} with a ZIP that looks like their own box, unit or road number`);
     const { rows: names } = await c.query("SELECT org_id, count(*)::int AS n FROM donors WHERE deleted_at IS NULL AND name ~ '(^|\\s)[A-Z]\\.[a-z]\\.(\\s|$)' GROUP BY 1 ORDER BY 2 DESC");
     for (const r of names) console.log(`${r.org_id}  ${r.n} named like "J.r. Smith"`);
     console.log(`${[...byOrg.values()].reduce((a, b) => a + b, 0)} ZIPs and ${names.reduce((a, r) => a + r.n, 0)} names to look at.`);
