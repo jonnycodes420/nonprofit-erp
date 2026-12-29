@@ -184,6 +184,8 @@ async function reset() {
       && !vLost.balanced && F.footingFindings(vLost).join() === "Not everything in the file was saved: it has 1 person and 2 shifts, and 1 person and 1 shift were saved.", [vr.findings, vr.footing && vr.footing.rowsSentence, F.footingFindings(vLost)]);
     await api("POST", `/volunteer-hub/import/${vol.body.importId}/undo`, tok, {});
     for (const id of ["imp_import2h_four", "imp_import2h_one"]) await api("POST", `/imports/${id}/reverse`, tok, {});
+    const { import: gone = {} } = (await api("GET", "/imports/imp_import2h_one", tok)).body || {};
+    ok("§11 undone, its receipt still counts its own rows, never gift rows", !!gone.reversedAt && gone.footing === null && gone.peopleSentence === "1 row in the file = 1 history line + 0 set aside", [gone.reversedAt, gone.footing, gone.peopleSentence]);
 
     // ── §3 · flags only as confirmed ─────────────────────────────────────
     const flagged = await q(`SELECT id FROM donors WHERE org_id=$1 AND do_not_solicit IS TRUE`, [ORG]);
