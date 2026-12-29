@@ -1273,7 +1273,8 @@ jobs:
           SITE: ${{ steps.site.outputs.url }}
         run: |
           [ -z "$WITH_SITE" ] || [ -n "$SITE" ] || { echo "::error::The website isn't ready, so the server didn't move. Nothing changed."; exit 1; }
-          railway up --service nonprofit-erp --ci
+          # Prod's web service ("Steward") by its id, which a rename on Railway doesn't change.
+          railway up --service 799fdd60-1918-499c-84da-fd572d8abdef --ci
 
       # SCALE-1: the worker service gets the same build once it exists. Until
       # Jonathan creates it and sets the repo variable RAILWAY_WORKER_SERVICE
