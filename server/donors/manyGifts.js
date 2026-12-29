@@ -4,7 +4,7 @@
 // its refund, its delete) take turns on an advisory lock, `gift:<id>`. Two thousand of those in one transaction would
 // fill the database's lock table, so the group holds the ROWS instead, and the two kinds of door meet like this:
 //
-//   holdPeople / holdGifts   the group: the people first and then the gifts, each in id order (a merge goes the same
+//   holdPeople / holdGifts   the group: the people first, the pledges they pay, then the gifts, each in id order (a merge goes the same
 //                            way round), and every gift read again as it stands now
 //   beingChanged             the group leaves a gift whose own door is in the middle of its work
 //   giftNow                  the one-gift door, once it has its lock: waits for a group that holds the row, and reads
@@ -20,8 +20,18 @@ const uniq = ids => [...new Set((ids || []).filter(Boolean))].sort();
 
 const holdPeople = (query, orgId, ids) => query(
   `SELECT id, name, person_types, erased_at FROM donors WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR NO KEY UPDATE`, [orgId, uniq(ids)]);
-const holdGifts = (query, orgId, ids) => query(
-  `SELECT * FROM gifts WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE`, [orgId, uniq(ids)]);
+// The pledges they pay are held before them (server/core/giftsGone.js holdFirst).
+async function holdGifts(query, orgId, giftIds) {
+  const ids = uniq(giftIds);
+  if (!ids.length) return [];
+  const hold = pledges => require("../core/giftsGone").holdFirst(query, orgId, ids, { pledges });
+  const paying = uniq((await query("SELECT DISTINCT pledge_id FROM gifts WHERE org_id = ? AND id = ANY(?::text[]) AND pledge_id IS NOT NULL", [orgId, ids])).map(r => r.pledge_id));
+  await hold(paying);
+  const gifts = await query("SELECT * FROM gifts WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE", [orgId, ids]);
+  const late = uniq(gifts.map(g => g.pledge_id)).filter(id => !paying.includes(id));   // put on another pledge meanwhile
+  if (late.length) await hold(late);
+  return gifts;
+}
 const giftNow = async (query, orgId, id) => (await holdGifts(query, orgId, [id]))[0] || null;
 
 // The gifts with their people: { people: Map id -> person, gifts }.

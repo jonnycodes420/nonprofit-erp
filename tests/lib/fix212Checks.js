@@ -67,14 +67,31 @@ async function fix212({ ok, api, q, freshOrg, importJob, surfaces, R }) {
   const papers = async o => (await q("SELECT (SELECT COUNT(*) FROM receipts WHERE org_id=$1)::int + (SELECT COUNT(*) FROM thank_you_drafts WHERE org_id=$1)::int AS n", [o.id]))[0].n;
 
   // `second` is asked for while `first` is in the middle of writing that table, then both answers
-  const slowly = async (o, tab, on, first, second) => {
-    const t = `f212_${o.id}_${tab}`; await q(`CREATE OR REPLACE FUNCTION ${t}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM set_config('application_name', '${t}', true); PERFORM pg_sleep(2); RETURN NULL; END $f$`);
-    await q(`CREATE TRIGGER zz_${t} AFTER ${on} ON ${tab} FOR EACH ROW WHEN (NEW.org_id = '${o.id}') EXECUTE FUNCTION ${t}()`);
+  // row: only for this row. said: before any row is held, for the statement that reads like this, so nothing else may run beside it
+  const slowly = async (o, tab, on, first, second, { row = `NEW.org_id = '${o.id}'`, said = null } = {}) => {
+    const t = `f212_${o.id}_${tab}`; await q(`CREATE OR REPLACE FUNCTION ${t}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN ${said ? `IF current_query() NOT LIKE '${said}' THEN RETURN NULL; END IF;` : ""} PERFORM set_config('application_name', '${t}', true); PERFORM pg_sleep(2); RETURN NULL; END $f$`);
+    await q(`CREATE TRIGGER zz_${t} ${said ? `BEFORE ${on} ON ${tab} FOR EACH STATEMENT` : `AFTER ${on} ON ${tab} FOR EACH ROW WHEN (${row})`} EXECUTE FUNCTION ${t}()`);
     try {
       let met = false; const a = first(); for (let i = 0; i < 400 && !met; i++) { if ((await q(`SELECT 1 FROM pg_stat_activity WHERE application_name = $1 AND wait_event = 'PgSleep'`, [t])).length) met = true; else await new Promise(r => setTimeout(r, 25)); }
       if (!met) n(`${tab} was being written when the second came`, false);
       const b = second(); return [await a, await b];
     } finally { await q(`DROP TRIGGER zz_${t} ON ${tab}`); await q(`DROP FUNCTION ${t}()`); }
+  };
+  // a $100 pledge of Ann's, paid $40 by Ann and $40 by Bo, whose gift is the later one
+  const shared100 = async tag => {
+    const o = await org(tag, [["Ann Lark", A], ["Bo Lark", B]]), p = `pl_${o.id}`, ids = [];
+    await q("INSERT INTO pledges (id,org_id,donor_id,amount,status,due_date,created_by,created_by_name) VALUES ($1,$2,$3,100,'open',$4,'system:test','t')", [p, o.id, o.did("Ann Lark"), J1]);
+    for (const [w, date] of [["Ann Lark", D30], ["Bo Lark", D31]]) ids.push((await api("POST", `/donors/${o.did(w)}/gifts`, o.tok, { amount: 40, date, type: "cash", confirmDuplicate: true, saveAnyway: true })).body.gift.id);
+    await q("UPDATE gifts SET pledge_id=$1 WHERE id=ANY($2)", [p, ids]);
+    return { o, p, ids, save: (id, b) => () => api("PUT", `/gifts/${id}`, o.tok, b), status: async () => (await q("SELECT status FROM pledges WHERE id=$1", [p]))[0].status };
+  };
+  // run by itself, after the others
+  const alone = {
+    pledgeForm: async () => {
+      const { o, p, ids, save, status } = await shared100("pledgeform"); await save(ids[0], { amount: 60 })(); const was = await status();
+      const rs = await slowly(o, "pledges", "UPDATE", () => api("PUT", `/pledges/${p}`, o.tok, { notes: "a note" }), save(ids[0], { amount: 50 }), { said: "%fulfilled_at=COALESCE%" });
+      n("a pledge's own form saved while a gift on it gets smaller: it is open again", was === "fulfilled" && rs.every(r => r.status === 200) && (await status()) === "open", [was, rs.map(r => r.status), await status()]);
+    },
   };
   const cases = {
     // ── item 1: whose gift it is, in order
@@ -189,12 +206,16 @@ async function fix212({ ok, api, q, freshOrg, importJob, surfaces, R }) {
       await o.put(f("Note")); n("...and the file again adds nothing", (await o.gifts()) === `Ann 20 ${D31}`, await o.gifts());
     },
     onePledge: async () => {
-      const o = await org("onepledge", [["Ann Lark", A], ["Bo Lark", B]]), p = `pl_${o.id}`, ids = [];
-      await q("INSERT INTO pledges (id,org_id,donor_id,amount,status,due_date,created_by,created_by_name) VALUES ($1,$2,$3,100,'open',$4,'system:test','t')", [p, o.id, o.did("Ann Lark"), J1]);
-      for (const w of ["Ann Lark", "Bo Lark"]) ids.push((await api("POST", `/donors/${o.did(w)}/gifts`, o.tok, { amount: 40, date: D30, type: "cash", confirmDuplicate: true, saveAnyway: true })).body.gift.id);
-      await q("UPDATE gifts SET pledge_id=$1 WHERE id=ANY($2)", [p, ids]); const save = id => () => api("PUT", `/gifts/${id}`, o.tok, { amount: 50 });
-      const rs = await slowly(o, "interactions", "INSERT", save(ids[0]), save(ids[1])), [z] = await q("SELECT status FROM pledges WHERE id=$1", [p]);
-      n("two people's gifts on one pledge, corrected at the same moment: the pledge is paid", rs.every(r => r.status === 200) && z.status === "fulfilled", [rs.map(r => r.status), z]);
+      const { o, p, ids, save, status } = await shared100("onepledge");
+      const rs = await slowly(o, "interactions", "INSERT", save(ids[0], { amount: 50 }), save(ids[1], { amount: 50 }));
+      n("two people's gifts on one pledge, corrected at the same moment: the pledge is paid", rs.every(r => r.status === 200) && (await status(p)) === "fulfilled", [rs.map(r => r.status), await status(p)]);
+    },
+    // round 2: the pledge names the gift that finished it, so whoever writes the pledge needs that gift, and must not hold it from somebody waiting for the pledge
+    pledgeAndNote: async () => {
+      const { o, p, ids, save, status } = await shared100("pledgenote"), rs = await slowly(o, "gifts", "UPDATE", save(ids[1], { notes: "a note" }), save(ids[0], { amount: 60 }), { row: `NEW.id = '${ids[1]}'` });
+      n("a note saved on one gift while another finishes their pledge: both are saved", rs.every(r => r.status === 200) && (await status(p)) === "fulfilled", [rs.map(r => r.status), await status(p)]);
+      const del = await slowly(o, "gifts", "UPDATE", save(ids[1], { notes: "again" }), () => api("DELETE", `/gifts/${ids[0]}`, o.tok), { row: `NEW.id = '${ids[1]}'` });
+      n("...and one deleted meanwhile: the pledge is open again", del.every(r => r.status < 300) && (await status(p)) === "open", [del.map(r => r.status), await status(p)]);
     },
     nameMeanwhile: async () => {
       const o = await org("namemean"); await o.put(file(st("ch_a", NOON, 60, "jo@example.org")), ADD); const [d] = await q("SELECT id FROM donors WHERE org_id=$1", [o.id]);
@@ -217,7 +238,9 @@ async function fix212({ ok, api, q, freshOrg, importJob, surfaces, R }) {
     },
   };
   // each case is its own organization, so three run at once
-  const todo = Object.entries(cases).filter(([c]) => !process.env.F212_CASE || process.env.F212_CASE.split(",").includes(c));
-  await Promise.all([1, 2, 3].map(async () => { while (todo.length) { const [name, run] = todo.shift(); await run().catch(e => n(`${name} runs`, false, String(e.stack).slice(0, 900))); } }));
+  const wanted = l => Object.entries(l).filter(([c]) => !process.env.F212_CASE || process.env.F212_CASE.split(",").includes(c)), one = ([name, run]) => run().catch(e => n(`${name} runs`, false, String(e.stack).slice(0, 900)));
+  const todo = wanted(cases);
+  await Promise.all([1, 2, 3].map(async () => { while (todo.length) await one(todo.shift()); }));
+  for (const c of wanted(alone)) await one(c);
 }
 module.exports = { fix212, giftBooks };
