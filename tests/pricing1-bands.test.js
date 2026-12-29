@@ -117,7 +117,7 @@ async function dailyJob() {
 }
 
 async function wipeOrg(o) {
-  for (const t of ["interactions", "gifts", "donors", "users", "org_record_months", "platform_payments", "start_links", "org_price_terms"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o]).catch(() => {});
+  for (const t of ["interactions", "gifts", "donors", "invites", "users", "org_record_months", "platform_payments", "start_links", "org_price_terms"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [o]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [o]).catch(() => {});
 }
 async function reset() {
