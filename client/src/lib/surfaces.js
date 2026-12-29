@@ -109,6 +109,7 @@ export const SURFACES = [
   { name: "connections.word", file: "components/connections/flowParts.jsx", read: "Finance, Settings and setup: a connection's one state word", shows: ["gifts", "donors", "funds"] },
   { name: "connections.removed-gifts", file: "components/connections/RemovedGifts.jsx", read: "Stripe: the gifts of people deleted since", shows: ["gifts", "donors"] },
   { name: "connections.waiting", file: "components/connections/WaitingPayments.jsx", read: "A connection: the payments that haven't cleared or can't be read", shows: ["gifts", "donors"] },
+  { name: "connections.custom", file: "components/connections/CustomCard.jsx", read: "A company people connected: the messages that wait for an answer", shows: ["gifts", "donors", "funds"] },
   { name: "connections.quickbooks", file: "components/QboSync.jsx", read: "QuickBooks: the gifts waiting to be sent", shows: ["gifts"] },
   { name: "connections.xero", file: "components/XeroSync.jsx", read: "Xero: the gifts waiting to be sent", shows: ["gifts"] },
   { name: "finance.stripe-summary", file: "components/Finance.jsx", read: "Finance: Stripe's totals", shows: ["gifts", "deposits"] },

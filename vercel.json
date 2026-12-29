@@ -122,7 +122,7 @@
       ]
     },
     {
-      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/).*)",
+      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/|in/).*)",
       "headers": [
         {
           "key": "Content-Security-Policy",
@@ -131,7 +131,7 @@
       ]
     },
     {
-      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/).*)",
+      "source": "/((?!api/v1/|portal-api/|account-api/|network-api/|portal-assets/|person-photos/|grant-documents/|interaction-files/|unsubscribe$|v/|watch/|survey/|e/|event/|auction/|ticket/|you/|volunteer/|volunteer-with/|billing/cancel/|recurring/|in/).*)",
       "has": [
         {
           "type": "header",
@@ -148,6 +148,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/in/:address",
+      "destination": "https://nonprofit-erp-production.up.railway.app/in/:address"
+    },
     {
       "source": "/api/v1/:path*",
       "destination": "https://nonprofit-erp-production.up.railway.app/api/v1/:path*"

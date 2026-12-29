@@ -980,7 +980,7 @@ function firstNameOfDonor(name) {
 // donor, ranked by threadRank like everything else. The person-surface gate is
 // the same one - a sample, deceased, do-not-contact or non-person record never
 // gets one.
-async function openMissedRecurringThread(orgId, donorId, { amountCents, provider, expectedNext, interval = "month", day = null }) {
+async function openMissedRecurringThread(orgId, donorId, { amountCents, provider, sourceName = "", expectedNext, interval = "month", day = null }) {
   try {
     const [d] = await query(
       `SELECT id, name, assigned_to, assigned_to_name FROM donors
@@ -993,7 +993,7 @@ async function openMissedRecurringThread(orgId, donorId, { amountCents, provider
     const { sanitizeStepLabel } = await threadShapeMod();
     const { missedPhrase } = await givingSourcesMod();
     const label = sanitizeStepLabel(missedPhrase({
-      firstName: firstNameOfDonor(d.name), amountCents, provider, expectedNext, interval,
+      firstName: firstNameOfDonor(d.name), amountCents, provider, sourceName, expectedNext, interval,
     })) || "Check on their recurring gift";
     // Due TODAY. By the time this fires the payment is already five days past
     // the date it was expected; a +N-day default would be the product
@@ -1131,7 +1131,7 @@ async function sweepMissedRecurring(orgId, { today = null, sourceId = null } = {
     if (r.source_status === "disconnected") continue;
     if (!isMissed(r.expected_next, day)) continue;
     if (r.missed_for === r.expected_next) continue;    // already raised, exactly once
-    const thread = await openMissedRecurringThread(orgId, r.donor_id, {
+    const thread = await openMissedRecurringThread(orgId, r.donor_id, { sourceName: r.display_name,
       amountCents: Number(r.amount_cents), provider: r.provider,
       expectedNext: r.expected_next, interval: r.interval, day,
     });
@@ -1171,7 +1171,7 @@ async function raiseToldFailures(orgId, source, failures, day) {
     if (r.status === 'ended') continue;
     const key = r.expected_next || f.on || day;
     if (r.missed_for === key) continue;
-    const thread = await openMissedRecurringThread(orgId, r.donor_id, {
+    const thread = await openMissedRecurringThread(orgId, r.donor_id, { sourceName: source.display_name,
       amountCents: Number(r.amount_cents) || f.amountCents,
       provider: source.provider, expectedNext: key, interval: r.interval,
     });
@@ -1311,7 +1311,7 @@ async function ingestPosSale(orgId, sale, { sourceId = null, actorId = null, act
 async function sweepQuietConnections({ orgId = null, today = null, notify = true, live = false } = {}) {
   const C = await import("../../shared/connections.js");
   const { quietSentence } = require("../connections/status");   // HONEST-1: Home, the card and the task say it one way
-  const { providerLabel } = await givingSourcesMod();
+  const { sourceLabel, isCustom } = await givingSourcesMod(), CUSTOM = require("../connections/custom/waits"), { configOf } = require("../connections/setup");
   const out = { checked: 0, quiet: 0, recovered: 0, tasksOpened: 0, emailed: 0, orgs: [] };   // orgs: jobAudit (a writing job returns its orgs)
   // HONEST-1 item 2: the scheduled sweep reads live orgs only (SCALE-5's liveOrgs).
   const liveIds = live ? await require("../orgs/liveOrgs").liveOrgIds(query) : null;
@@ -1319,6 +1319,7 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
     `SELECT * FROM giving_sources WHERE status <> 'disconnected'${orgId ? " AND org_id=?" : ""}${liveIds ? " AND org_id = ANY(?::text[])" : ""}`,
     [...(orgId ? [orgId] : []), ...(liveIds ? [liveIds] : [])]);
   for (const s of sources) {
+    if (isCustom(s.provider) && (!configOf(s).onAt || configOf(s).paused)) continue;   // FIX-111: not on, so nothing is late
     out.checked++;
     const org = await orgTz(s.org_id);
     const day = today || orgToday(org);                            // ORG_TZ_SEAM_OK
@@ -1333,7 +1334,7 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
 
     // FIX-113: it answers, and what it sends can't be read. Its own incident, named for the day it started and told once: a
     // second payment tomorrow is the same change, and it is over when they can be read again.
-    const WAIT = require("../connections/waiting"), unread = a.status === "broken" ? null : WAIT.waitWords(await WAIT.rowsOf(query, s.org_id, [s]), providerLabel(s.provider) || s.display_name);
+    const WAIT = require("../connections/waiting"), unread = a.status === "broken" ? null : isCustom(s.provider) ? await CUSTOM.unreadOf(query, s.org_id, s) : WAIT.waitWords(await WAIT.rowsOf(query, s.org_id, [s]), sourceLabel(s));
     if (unread && unread.needsYou) Object.assign(a, { status: "unreadable", sentence: unread.unreadWords });
     if (a.status === "unreadable" && String(s.quiet_incident || "").startsWith("unreadable:")) continue;
     // MONEY CAME BACK. The incident is over; clear it so the next silence is
@@ -1354,7 +1355,7 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
     const incident = `${a.status}:${a.status === "unreadable" ? day : last || "never"}`;
     if (s.quiet_incident === incident) continue;
 
-    const label = providerLabel(s.provider) || s.display_name;
+    const label = sourceLabel(s);
     const line = a.status === "broken"
       ? `${label} stopped working. ${a.sentence}`
       : a.status === "unreadable" ? `Steward can't read ${label}'s gifts. ${a.sentence}`

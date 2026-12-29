@@ -867,6 +867,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
       [/^(twitter\.com|x\.com|www\.facebook\.com|www\.linkedin\.com|wa\.me|maps\.google\.com|www\.google\.com|calendar\.google\.com|mail\.google\.com|outlook\.office\.com|dashboard\.stripe\.com)$/, "a link a person presses; Steward sends nothing by itself"],
       [/^(stripe\.com|www\.anthropic\.com|developers\.google\.com|www\.openstreetmap\.org|unsplash\.com)$/, "a policy, license or credit a page links to"],
       [/^(afpglobal\.org|bigduck\.com|clairification\.com|momentivesoftware\.com|thenonprofittimes\.com|www\.sage\.com)$/, "a research source the site links to"],
+      [/^(docs\.every\.org|fundraiseup\.com|developers\.raisely\.com|prosupport\.gofundme\.com|help\.anedot\.com|funraise\.org|docs\.chuffed\.org|www\.idonate\.com)$/, "a giving company's own help page, kept beside its name as proof (shared/givingNames.js); Steward never opens it or sends it anything"],
       [/^(schema\.org|schemas\.openxmlformats\.org|www\.w3\.org|www\.sitemaps\.org|scripts\.sil\.org)$/, "a name inside a file format, never opened"],
       [/^(your-?org\.org|harborlight\.org|www\.harbor\.org|your-steward-host\.example\.org|steward\.example\.org|example\.org|steward\.local)$/, "an example address in a hint"],
     ];

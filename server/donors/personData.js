@@ -93,6 +93,8 @@ async function exportPerson(orgId, donorId) {
       flags: { do_not_contact: donor.do_not_contact, do_not_solicit: donor.do_not_solicit, do_not_mail: donor.do_not_mail, do_not_email: donor.do_not_email },
       emailSuppressions: donor.email ? await one(`SELECT email, reason, created_at FROM email_suppressions WHERE org_id=? AND lower(email)=lower(?)`, [orgId, donor.email]) : [],
     },
+    ...(await require("../erasure/alsoErase").gather({ orgId, donorId, name: donor.name, emails: [donor.email, donor.email2].filter(Boolean),   // FIX-111: what other products keep
+      rows: (sql, args) => one(sql.replace(/\$(\d+)/g, "?"), [...sql.matchAll(/\$(\d+)/g)].map(m => args[m[1] - 1])) })),
   };
   return out;
 }

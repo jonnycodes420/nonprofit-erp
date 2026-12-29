@@ -550,6 +550,7 @@ app.use((req, res, next) => {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 81
 app.use(require("../auth/routedPath").plainAddress);   // FIX-172: above everything that reads an address
+app.use(require("../webhooks/connectionIn").hide);   // FIX-111: a connection's private address, out of the path before anything writes it down
 app.use(require("../../db").requestLimits());   // LOAD-1: limits and cancel, above every route (server/shared/requestLimits.js)
 app.use(require("../perf/capacity").middleware);   // SCALE-3: request time for the capacity gauge (timing only)
 app.use(require("../perf/loopStalls").middleware);   // SPEED-7: the routes in flight when the event loop stalls (/health.loop)
@@ -693,7 +694,7 @@ __share({ backgroundTicksDisabled });
 // twice). Everything without a valid token (forms, login, Lost & Found, the
 // portal) keeps the per-IP limit, and the stricter per-route limiters below
 // still apply on top.
-const generalSkip = (req) => rateLimitDisabled() || req.path === "/health" || req.path === "/stripe/webhook" || req.path === "/billing/webhook" || req.path === "/resend/webhook";
+const generalSkip = (req) => rateLimitDisabled() || req.path === "/health" || req.path === "/stripe/webhook" || req.path === "/billing/webhook" || req.path === "/resend/webhook" || req.path.startsWith("/in/");
 // SPLIT-2 end
 __share({ generalSkip });
 // SPLIT-2 server.js piece 98

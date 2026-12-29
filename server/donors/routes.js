@@ -479,7 +479,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
       const r = rec[0];
       d.source_recurring = {
         phrase: recurringPhrase({ amountCents: Number(r.amount_cents), interval: r.interval, confidence: r.confidence },
-                                { provider: r.provider }),
+                                { provider: r.provider, sourceName: r.display_name }),
         amountCents: Number(r.amount_cents), interval: r.interval,
         confidence: r.confidence, confirmed: !!r.confirmed_at,
         sourceName: r.display_name, expectedNext: r.expected_next,

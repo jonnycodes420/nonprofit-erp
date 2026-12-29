@@ -290,6 +290,10 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
 - **Giving sources are read-only, provably.** Adapters get `readOnlyHttp`, not `fetch`; the only POST is
   in `READ_ONLY_EXCEPTIONS`; `sources/stripeSource.js` shares no code or SDK with Steward's Stripe. (BUILD-89S)
 - **A payment's day is the organization's day (FIX-204):** a reader gets the time zone and calls `toCivilDate(value, timezone)`; it never cuts a timestamp.
+- **A company people connect themselves (FIX-111) is a giving source like any other.** `server/connections/custom/` keeps each message and turns
+  it into rows by the fields a person chose; the read, "Same gift?", people, books and Zapier are `syncSource`'s. A message is data: it is never
+  guessed at, never changes a gift that is here, and waits for a person when it can't be read. No AI reads one. A name goes in
+  `shared/givingNames.js` with how it is known, and no screen calls a company supported until somebody saw a real gift arrive from it.
 - **Source de-duplication is provider plus the provider's id, namespaced** (`paypal:…`). Donor match is
   exact email, then the one person of that exact name with no email on file, else a new donor; fund is the
   source default or nothing. (BUILD-89S, CONNECT-2)
