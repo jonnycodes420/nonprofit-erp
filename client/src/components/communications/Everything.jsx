@@ -11,7 +11,7 @@ import { saveFile } from "../../lib/saveFile";
 import { T, Modal } from "../shared";
 import { Figure } from "../Figure";
 import { SkeletonPage } from "../Skeleton";
-import { displayDateTime } from "../../../../shared/displayDate.js";
+import { orgWhen } from "../../lib/orgClock";
 import { displayOrgDate } from "../../lib/orgDay";
 import { openTarget } from "../../lib/openTarget";
 import { askCampaign } from "../../lib/openCampaign";
@@ -55,7 +55,7 @@ function Line({ it }) {
     return figs.map((f, i) => <span key={i}>{i ? " · " : ""}<Num f={f} kind={f.measure === "money" ? "money" : "count"} label={f.label} k={`made.${it.kind}${i}`} /> {f.label}</span>);
   }
   if (it.source === "auto") return <>{it.line}{it.sent && it.sent.value > 0 ? <> <Num f={it.sent} label={`${it.title}, sent`} k="made.auto" /> sent.</> : null}</>;
-  if (it.source === "campaign" && it.status === "scheduled") return <>Goes to {it.people ? <><Num f={it.people} label={`Who ${it.title} goes to`} k="made.reach" /> people</> : segLabel(it.segment)} {displayDateTime(new Date(it.when))}</>;
+  if (it.source === "campaign" && it.status === "scheduled") return <>Goes to {it.people ? <><Num f={it.people} label={`Who ${it.title} goes to`} k="made.reach" /> people</> : segLabel(it.segment)} {orgWhen(it.when)}</>;
   if (it.source === "campaign" && it.status === "sent") return <>{it.people ? <><Num f={it.people} label={`Emails ${it.title} sent`} k="made.sent" /> sent</> : "Sent"}{it.openRate != null ? ` · ${it.openRate}% opened` : ""}{it.when ? ` · ${displayOrgDate(it.when)}` : ""}</>;
   if (it.source === "campaign") return `For ${segLabel(it.segment).charAt(0).toLowerCase() + segLabel(it.segment).slice(1)}. Nothing goes until you press Send.`;
   return <>{it.line}{it.savedAt ? ` Last changed ${displayOrgDate(it.savedAt)}.` : ""}</>;
@@ -252,7 +252,7 @@ export default function Everything({ brand, orgName, isReadOnly, isAdmin, onNavi
     const to = next.givePath ? rows.find(r => r.preview && next.givePath.replace(/\/$/, "").endsWith(r.preview.replace(/\/$/, ""))) : null;
     const it = items.find(i => i.campaignId === next.id);
     banner = <InkBanner action={it ? "Preview the email" : null} onAction={() => setPreview(it)}>
-      {plain(next.name)} goes to {next.people ? <><Num f={next.people} label={`Who ${next.name} goes to`} k="made.next" /> {next.people.value === 1 ? "person" : "people"}</> : "its list"} {displayDateTime(new Date(next.when))}.
+      {plain(next.name)} goes to {next.people ? <><Num f={next.people} label={`Who ${next.name} goes to`} k="made.next" /> {next.people.value === 1 ? "person" : "people"}</> : "its list"} {orgWhen(next.when)}.
       {to ? ` Its Give button points to ${plain(to.title)}, which is ${to.statusWords === "Live" ? "Live" : to.statusWords.charAt(0).toLowerCase() + to.statusWords.slice(1)}.` : ""}
     </InkBanner>;
   } else if (!giving) {
