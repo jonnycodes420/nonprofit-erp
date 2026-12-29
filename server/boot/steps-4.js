@@ -882,7 +882,7 @@ require("../../routes/mailTypes").mount({ query, run, uuid, requireAuth, require
 require("../../routes/search").mount({ query, requireAuth, wrap, VOLUNTEER_COORDINATOR: require("../auth/auth").VOLUNTEER_COORDINATOR });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 777
-require("../../routes/historyImport").mount({ query, run, runTx, withTransaction, requireAuth, checkWriteAccess, wrap, uuid,
+require("../../routes/historyImport").mount({ query, runTx, queryTx, withAdvisoryLock, withTransaction, requireAuth, checkWriteAccess, wrap, uuid,
   recomputeScoresForOrg, orgToday, orgTz });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 778

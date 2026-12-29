@@ -401,7 +401,7 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
   }).catch(e => {
     const out = abortIfLeaving(e);   // FLAKE-3: cut off by leaving the page is an AbortError
     // POOL-2 item 4: a read that never reached Steward (not one the page or its caller let go) says so on the page.
-    if (out && out.name !== "AbortError" && !(options.signal && options.signal.aborted) && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "unreachable")).catch(() => {});
+    if (out && out.name !== "AbortError" && !(options.signal && options.signal.aborted) && !options.quiet && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "unreachable")).catch(() => {});
     throw out;
   });
   portfolioAfter(res);   // ACCESS-2B

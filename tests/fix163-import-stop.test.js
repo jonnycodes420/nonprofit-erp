@@ -20,6 +20,7 @@
 //   §13 a file's older gifts, whose credits are written after the file is saved: stopped before any, and with 50 of 61 written
 //   §12 a gift that was in and not finished: its pledge payment, membership renewal, donor role, timeline line and audit row
 //   §14 to §19 FIX-237: a spreadsheet whose server stopped as it was saved, before, or during its last steps (lib/fix237Checks.js)
+//   §20 to §26 FIX-237: the same for a workbook, a notes file and an older gift file (lib/fix237bChecks.js)
 //
 // Proven able to fail (2026-12-28): on main 20 of 41 are red, in every section from §1 to §8 and §10. What the rows said written
 // after each batch, as this build first did: §3, §4, §8, §9. Planted: the key taken out, §1, §3, §4 and §5 (and §0); the work
@@ -127,8 +128,11 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
 
   try {
     const web = await boot("web", webPort);
-    await require("./lib/fix237Checks").fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until, settle, api, login, back, undoAndWait, assertSurfacesAgree });
+    const tools = { ok, same, q, one, org, boot, kill, freePort, until, settle, api, login, back, undoAndWait, assertSurfacesAgree };
+    if (process.env.FIX237 !== "2") await require("./lib/fix237Checks").fix237Checks(tools);
     if (process.env.FIX237 === "1") throw null;   // only this part
+    await require("./lib/fix237bChecks").fix237bChecks(tools);
+    if (process.env.FIX237 === "2") throw null;
 
     // What the two files leave when nothing stops them.
     let w = await worker();

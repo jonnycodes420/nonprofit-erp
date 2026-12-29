@@ -17,6 +17,9 @@ import { candidateLine } from "../lib/candidateLine";   // POLISH-7
 import { apiFetch } from "../api";
 import { T, Modal } from "./shared";
 import { errorMessage } from "../lib/domainError";
+import { newRunId } from "../../../shared/movePlan";
+import { ImportedBefore } from "./import/ImportedBefore";
+import { SavedAnyway, useSavedAnyway, answerLost } from "./import/SavedAnyway";   // FIX-237: an answer that never came
 import { analyzeCsvText, decodeSpreadsheetBytesDetailed } from "../../../shared/importShape";
 
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -90,6 +93,9 @@ export default function HistoryImport({ onClose, onDone }) {
   const [msg, setMsg] = useState("");
   const [result, setResult] = useState(null);
   const [undone, setUndone] = useState(null);
+  const [runId, setRunId] = useState(null);       // FIX-237: one per file, kept for every press, so a press that lands late is written once
+  const [again, setAgain] = useState(null);       // the earlier import of this same file she said yes over
+  const lost = useSavedAnyway();
 
   const runPreview = async (f, map, pk = picks) => {
     setBusy("preview"); setMsg("");
@@ -103,7 +109,7 @@ export default function HistoryImport({ onClose, onDone }) {
 
   const choose = async fl => {
     if (!fl) return;
-    setBusy("read"); setMsg(""); setPreview(null); setResult(null);
+    setBusy("read"); setMsg(""); setPreview(null); setResult(null); setRunId(newRunId()); setAgain(null); lost.clear();
     try {
       const opened = await openFile(fl);
       const f = { name: fl.name, ...opened };
@@ -113,13 +119,14 @@ export default function HistoryImport({ onClose, onDone }) {
   };
 
   const commit = async () => {
-    setBusy("commit"); setMsg("");
-    const importId = "imp_hist_" + Math.random().toString(36).slice(2, 12);
+    setBusy("commit"); setMsg(""); lost.clear();
+    const importId = runId;
     const createIdx = (preview.unmatched || []).filter(g => create[g.key]).flatMap(g => g.indexes);
     const confirmFlags = Object.keys(flags).filter(k => flags[k]).map(k => { const [donorId, flag] = k.split("|"); return { donorId, flag }; });
     try {
       const r = await apiFetch("/history-import/commit", { method: "POST",
-        body: JSON.stringify({ importId, fileName: file.name, headers: file.headers, rows: file.rows, mapping, picks, create: createIdx, confirmFlags }) });
+        body: JSON.stringify({ importId, fileName: file.name, headers: file.headers, rows: file.rows, mapping, picks, create: createIdx, confirmFlags, letters: [...file.attachments.keys()] }) });
+      if (r.alreadyIn) { lost.saved(); setBusy(""); return; }   // FIX-237: an earlier press of this same import is in
       // The attachments the zip carried go onto the lines that named them.
       let kept = 0, missing = 0;
       for (const a of r.attachments || []) {
@@ -133,7 +140,9 @@ export default function HistoryImport({ onClose, onDone }) {
       }
       setResult({ ...r, kept, missing });
       onDone && onDone();
-    } catch (e) { setMsg(e?.body?.sentence || errorMessage(e, "That did not save. Nothing was brought in.")); }
+    } catch (e) {
+      if (!answerLost(e) || !(await lost.ask(importId, e))) setMsg(e?.body?.sentence || errorMessage(e, "That did not save. Nothing was brought in."));
+    }
     setBusy("");
   };
 
@@ -144,14 +153,15 @@ export default function HistoryImport({ onClose, onDone }) {
     setBusy("");
   };
 
-  const c = preview?.counts;
+  const c = preview?.counts, saved = lost.state === "in", asked = preview?.importedBefore && again !== preview.importedBefore.importId;
   return (
     <Modal className="commit-screen" onClose={onClose} title="Bring your notes and history" width={860} ariaLabel="Bring your notes and history"
       subtitle="Notes, calls, meetings, open tasks and attached letters from your old system, each on the right person's timeline with its original date and author.">
       <div data-testid="history-import" style={{ display: "flex", flexDirection: "column", gap: 12, color: T.ink }}>
         {msg && <div role="alert" style={{ ...box, borderColor: T.gold500, fontSize: 13 }}>{msg}</div>}
 
-        {!result && (
+        {saved && <SavedAnyway state="in" what="notes" onDone={() => { onDone && onDone(); onClose(); }} />}
+        {!result && !saved && (
           <div style={box}>
             <div style={h3}>Your file</div>
             <div style={small}>A CSV or Excel export, or a zip of exports with the attached files inside it. Up to 25 MB a file. Bloomerang, DonorPerfect, Salesforce NPSP, Neon, Little Green Light, Raiser's Edge, Kindful, Givebutter, Zeffy or a plain spreadsheet.</div>
@@ -162,7 +172,7 @@ export default function HistoryImport({ onClose, onDone }) {
           </div>
         )}
 
-        {preview && !result && (preview.needsMapping ? null : (
+        {preview && !result && !saved && (preview.needsMapping ? null : (
           <>
             <div style={box} data-testid="history-summary">
               <div style={h3}>{preview.preset?.label || "A spreadsheet"}{preview.preset?.ambiguous ? " (or another system with the same columns)" : ""}</div>
@@ -275,16 +285,18 @@ export default function HistoryImport({ onClose, onDone }) {
               <button type="button" style={{ ...btn(false), marginTop: 8 }} onClick={() => runPreview(file, mapping)}>Read it again with these columns</button>
             </details>
 
+            {asked && <ImportedBefore q={preview.importedBefore} setAnswer={a => setAgain(a.importAgain)} onClose={onClose} disabled={!!busy} />}
+            <SavedAnyway state={lost.state} what="notes" />
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
               <button type="button" style={btn(false)} onClick={() => runPreview(file, mapping)} disabled={!!busy}>Check again</button>
-              <button type="button" data-commit data-testid="history-commit" style={btn(true)} onClick={commit} disabled={!!busy}>
+              <button type="button" data-commit data-testid="history-commit" style={btn(true)} onClick={commit} disabled={!!busy || !!asked}>
                 {busy === "commit" ? "Bringing it in…" : `Bring it in`}
               </button>
             </div>
           </>
         ))}
 
-        {preview?.needsMapping && !result && (
+        {preview?.needsMapping && !result && !saved && (
           <div style={box}><div style={{ fontSize: 13 }}>{preview.sentence}</div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(220px,1fr))", gap: 8, marginTop: 8 }}>
               {(preview.fields || []).map(f => (
