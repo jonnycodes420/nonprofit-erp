@@ -444,7 +444,10 @@ app.post("/imports", requireAuth, checkWriteAccess, wrap(async (req, res) => {
 // FIX-237 item 5: is this import in, still being written, or neither? The import screens ask when an answer never came. Reads only.
 app.get("/imports/:id/standing", requireAuth, wrap(async (req, res) => {
   if (!RS.RUN_ID.test(req.params.id)) return res.status(400).json({ error: "bad_import_id" });
-  res.json(await RS.standing(req.user.orgId, req.params.id));
+  const s = await RS.standing(req.user.orgId, req.params.id);
+  // Neither in nor being written: 404, the same words for another organization's import. `in: false` tells it from an address a server doesn't have.
+  if (!s.in && !s.running) return res.status(404).json({ error: "Not found", in: false });
+  res.json(s);
 }));
 
 // FIX-58 · WHO, BY NAME. The person who ran an import, by the name they go by

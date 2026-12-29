@@ -21,7 +21,7 @@ async function howItEnded(importId, live) {
   let heard = Date.now(), notIn = 0;
   while (live()) {
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), ONE_ASK_MS);
-    const r = await apiFetch(`/imports/${encodeURIComponent(importId)}/standing`, { signal: stop.signal, quiet: true }).catch(() => null);
+    const r = await apiFetch(`/imports/${encodeURIComponent(importId)}/standing`, { signal: stop.signal, quiet: true }).catch(e => (e && e.status === 404 && e.in === false ? e : null));
     clearTimeout(t);
     if (r) {
       heard = Date.now();
