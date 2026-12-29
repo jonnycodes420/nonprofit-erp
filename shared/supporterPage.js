@@ -39,7 +39,7 @@ export function dayWordsFull(civil) {
 
 export const money = cents => {
   const n = Number(cents || 0) / 100;
-  return "$" + n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+  return (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
 };
 
 // THE MEMBERSHIP SENTENCE. Level, status and the date, said once, in a
@@ -74,16 +74,32 @@ export function memberSinceSentence(joinedOn) {
 // with the one sentence that says what it counts, and a supporter's own page
 // is not an exception — it is the screen where being wrong is most expensive.
 export function givingSentence({ year }) {
-  return `Every gift you have given, newest first. The total is what was charged, not what was deductible; each receipt states the deductible part${year ? ` for ${year}` : ""}.`;
+  return `Every gift you have given, newest first. The total is what you gave, less anything refunded, not what was deductible; each receipt states the deductible part${year ? ` for ${year}` : ""}.`;
 }
 
-export function recurringSentence({ amountCents, interval, status, nextOn }) {
-  const amt = money(amountCents);
-  const per = interval === "year" ? "a year" : "a month";
-  if (status === "paused")   return `Your ${amt} ${per} gift is paused. Nothing is being charged.`;
-  if (status === "canceled") return `Your ${amt} ${per} gift is cancelled. Nothing more will be charged.`;
-  if (status === "past_due") return `Your ${amt} ${per} gift did not go through. Updating your card starts it again.`;
-  return nextOn ? `You give ${amt} ${per}. The next one is ${dayWords(nextOn)}.` : `You give ${amt} ${per}.`;
+// FIX-188: `standing` is recurringPlans.js donorStanding(). Only "charging" says the gift is running.
+export function recurringSentence({ amountCents, interval, standing, nextOn }) {
+  const per = { year: "a year", quarter: "every three months", week: "a week" }[interval] || "a month";
+  const gift = `${money(amountCents)} ${per}`;
+  if (standing === "charging") return nextOn ? `You give ${gift}. The next one is ${dayWords(nextOn)}.` : `You give ${gift}.`;
+  if (standing === "past due") return `Your ${gift} gift did not go through. Updating your card starts it again.`;
+  if (standing === "unpaid")   return `Your ${gift} gift did not go through.`;
+  if (standing === "paused")   return `Your ${gift} gift is paused. Nothing is being charged.`;
+  if (standing === "canceled") return `Your ${gift} gift is cancelled. Nothing more will be charged.`;
+  return `We can't tell from here if your ${gift} gift is still running. The organization can tell you.`;
+}
+
+// FIX-188 · THE ROWS UNDER THE TOTAL ADD UP TO IT. A total brought in from an old system has no gifts of its own, and
+// gifts on file from the days it covers are inside it already. So it is one last row: what is left of it once those
+// are listed. When they come to more than it, they can't add up: the row is the whole old
+// total, and the note says the total uses it in their place. Never "part of it": one gift alone can be more than it.
+// oldCents: the total brought in. insideCents: the listed gifts it already covers. Null when there is no row.
+export function earlierRow({ oldCents, insideCents = 0, through }) {
+  const left = oldCents - insideCents, when = dayWordsFull(through);
+  if (left === 0) return null;
+  const words = also => `${also ? "Also given" : "Given"}${when ? ` through ${when}` : ""}, from earlier records`;
+  if (left > 0) return { label: words(insideCents !== 0), cents: left, note: "" };
+  return { label: words(false), cents: oldCents, note: "This is the amount in the organization's earlier records for that time. The total uses it in place of the gifts listed above from that time." };
 }
 
 // WHICH SECTIONS RENDER. `counts` is what the person actually has; a section

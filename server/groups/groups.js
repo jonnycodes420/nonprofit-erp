@@ -286,14 +286,14 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   }
   if (q.gaveOver !== undefined) {
     // More than this many dollars in all, counting only the gifts the other
-    // giving rules point at: to the event named, inside the dates named.
+    // giving rules point at: to the event named, inside the dates named. FIX-211: refunds come off (personWhen.js LEFT);
+    // a refund's row names its gift, not the event, so the event is read from the gift.
     const n = Number(q.gaveOver);
     if (!Number.isFinite(n) || n < 0) return { badStatus: true };
     const scope = [], sargs = [];
-    if (q.gaveEvent) { scope.push("go.event_id = ?"); sargs.push(String(q.gaveEvent)); }
+    if (q.gaveEvent) { scope.push("COALESCE(go.event_id, (SELECT og.event_id FROM gifts og WHERE og.id = go.refund_of AND og.org_id = go.org_id)) = ?"); sargs.push(String(q.gaveEvent)); }
     if (q.gaveFrom || q.gaveTo) { scope.push("LEFT(go.date,10) >= ? AND LEFT(go.date,10) <= ?"); sargs.push(dateOr(q.gaveFrom, "1900-01-01"), dateOr(q.gaveTo, "2999-12-31")); }
-    // NUMBERS-4: gifts (shared/numbers/money.js GIFT): a credit row is not one.
-    where.push(`(SELECT COALESCE(SUM(go.amount), 0) FROM gifts go WHERE go.org_id = donors.org_id AND go.donor_id = donors.id AND ${require("../../shared/numbers/money").GIFT("go")}${scope.length ? " AND " + scope.join(" AND ") : ""}) > ?`);
+    where.push(`${require("../../shared/numbers/personWhen").LEFT("donors", scope.length ? " AND " + scope.join(" AND ") : "")} > ?`);
     params.push(...sargs, n);
   }
   if (q.giftOver !== undefined) {
@@ -936,15 +936,26 @@ async function groupsFor(orgId, donorId, groups) {
 // A sentinel row marks that a starting line was taken, so the first look at a
 // group records who is already in it and fires on nobody.
 const BASELINE = "__baseline__";
+// FIX-211: a group kept in step with a report has a mark of its own, because "did not give over $1,000" and "gave $500 to
+// $1,000" now read what is left after refunds, which lets people in who did nothing. With no such mark yet, the next look
+// takes a fresh starting line and fires on nobody. The old mark is not kept beside it: a server still running the code
+// before this one finds none, takes its own line and clears this mark with it, so the look after that is a first look again
+// and not two rules compared with each other. Change this word whenever what a report's rule means changes.
+const BASELINE_REPORT = "__baseline_2__";
+const baselineMark = g => (g.rules && (g.rules.report || g.rules.groupId) ? BASELINE_REPORT : BASELINE);   // or a group inside another, which can be one of those
+const hasBaseline = async g => (await query(`SELECT 1 FROM group_sweep_seen WHERE group_id=? AND donor_id=?`, [g.id, baselineMark(g)])).length > 0;
 async function baselineGroup(orgId, group, today = "") {
   const ids = await memberIds(orgId, group);
-  await query(`DELETE FROM group_sweep_seen WHERE org_id=? AND group_id=?`, [orgId, group.id]);
   // FIX-45: one statement for the whole starting line. One insert per member
   // was 1,238 round trips on a freshly seeded Harborlight, all inside the
   // first gift's request, which is how a check confirm took 30 seconds.
-  await query(`INSERT INTO group_sweep_seen (org_id, group_id, donor_id, seen_on)
+  // FIX-211: the old line goes in the same statement, so nobody looking at that moment finds an empty one and calls
+  // everybody new.
+  const line = [baselineMark(group), ...ids];
+  await query(`WITH gone AS (DELETE FROM group_sweep_seen WHERE org_id=? AND group_id=? AND NOT (donor_id = ANY(?::text[])))
+               INSERT INTO group_sweep_seen (org_id, group_id, donor_id, seen_on)
                SELECT ?, ?, x, ? FROM unnest(?::text[]) AS x
-               ON CONFLICT (group_id, donor_id) DO NOTHING`, [orgId, group.id, today || "", [BASELINE, ...ids]]);
+               ON CONFLICT (group_id, donor_id) DO NOTHING`, [orgId, group.id, line, orgId, group.id, today || "", line]);
   return ids.length;
 }
 // The groups by rule that an armed "joins a group" journey watches.
@@ -966,8 +977,7 @@ async function watchedDynamicGroups(orgId) {
 async function dynamicJoins(orgId, { donorId = null, today = "", fire } = {}) {
   let fired = 0;
   for (const g of await watchedDynamicGroups(orgId)) {
-    const [base] = await query(`SELECT 1 FROM group_sweep_seen WHERE group_id=? AND donor_id=?`, [g.id, BASELINE]);
-    if (!base) { await baselineGroup(orgId, g, today); continue; }
+    if (!(await hasBaseline(g))) { await baselineGroup(orgId, g, today); continue; }
     const seenRows = await query(`SELECT donor_id FROM group_sweep_seen WHERE group_id=?${donorId ? " AND donor_id=?" : ""}`,
       donorId ? [g.id, donorId] : [g.id]);
     const seen = new Set(seenRows.map(r => r.donor_id));
@@ -981,7 +991,7 @@ async function dynamicJoins(orgId, { donorId = null, today = "", fire } = {}) {
     }
     // Somebody who left is forgotten, so coming back in is a join again.
     for (const id of seen) {
-      if (id !== BASELINE && !nowSet.has(id)) await query(`DELETE FROM group_sweep_seen WHERE group_id=? AND donor_id=?`, [g.id, id]);
+      if (id !== baselineMark(g) && !nowSet.has(id)) await query(`DELETE FROM group_sweep_seen WHERE group_id=? AND donor_id=?`, [g.id, id]);
     }
   }
   return fired;
@@ -1036,7 +1046,7 @@ function totalFromRoleCounts(roleCounts, role) {
 
 module.exports = {
   directoryRoles, totalFromRoleCounts,
-  baselineGroup, dynamicJoins, watchedDynamicGroups,
+  baselineGroup, hasBaseline, dynamicJoins, watchedDynamicGroups,
   DONOR_SORTS, DONOR_SCORE_COLS, PEOPLE_ROLES, RULE_KEYS, KINDS, ACTIVE_RECURRING_STATUSES, eventGuestSql, volunteerSql, EVENT_GUEST_KINDS,
   STARTERS, starterList, starterByKey, starterGroup,
   buildDonorFilter, normalizeRules, rulesSentence, groupById, nameOf, listGroups, memberSql, memberIds, memberCounts, isMember, groupsFor, shapeGroup,

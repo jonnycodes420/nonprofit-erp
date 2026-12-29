@@ -269,6 +269,22 @@ const rowsSum = r => ((r && r.body && r.body.rows) || []).reduce((n, x) => n + c
       back2.status === 200 && (view.members || []).map(m => m.id).sort().join() === [a, b].sort().join() && stillOpen.n === 0, [back2.status, (view.members || []).map(m => m.name), stillOpen]);
   }
 
+  // ── §9 FIX-211 · a household with a refund of an earlier gift, and a soft credit on that gift ──
+  // Red on main: no lines under the list, so the household rows stop short of the period's total when a whole household
+  // only got money back, and the person with only a refund counts as one of a row's givers.
+  { const w = await person(t, "Wilhelmina Thornquist", "wil.t@hh1.test"), c = await person(t, "Casper Thornquist", "cas.t@hh1.test"), m = await person(t, "Marit Askeland", "marit@hh1.test"), n = await person(t, "Nils Askeland", "nils@hh1.test");
+    for (const [name, ids] of [["The Thornquist Household", [w, c]], ["The Askeland Household", [m, n]]]) { const h = await api("POST", "/households", t, { name, memberIds: ids, primaryDonorId: ids[0] }); if (h.status !== 201) throw new Error("household: " + JSON.stringify(h.body)); }
+    const given = async (id, amount, date) => { const g = (await gift(t, id, amount, date)).body; return g.id || (g.gift && g.gift.id); };
+    const back = async (id, amount) => { const r = await api("POST", `/gifts/${id}/refund`, t, { amount, date: thisYearDay, reason: "asked" }); if (r.status >= 300) throw new Error("refund: " + JSON.stringify(r.body)); };
+    const g1 = await given(w, 200, lastYearDay); await back(g1, 50); await given(c, 80, thisYearDay);
+    await q(`INSERT INTO gift_soft_credits (id,org_id,gift_id,donor_id,amount,created_by,created_by_name) VALUES ('gsc_hh1_f211',$1,$2,$3,200,'system:test','test')`, [ORG, g1, c]);
+    const g2 = await given(m, 90, lastYearDay); await back(g2, 30);
+    const qs = `from=${thisYearDay}&to=${thisYearDay}`, rep = (await api("GET", `/reports/top-donors?scope=period&view=household&limit=50&${qs}`, t)).body || {}, sum = (await api("GET", `/reports/giving-summary?${qs}`, t)).body || {};
+    const th = (rep.rows || []).find(x => x.name === "The Thornquist Household") || {}, lines = Object.fromEntries((rep.closing || []).map(l => [l.key, cents(l.figure.value)]));
+    ok("§9 a household's row is its people's money with the refund off ($80 less $50; the $200 soft credit on the refunded gift is in none of it), and nobody is counted as giving who only got money back", cents(th.total) === 3000 && Number(th.memberCount) === 1, th);
+    ok("§9 a household that only got money back is not listed, and the lines under the list end on the period's total", !(rep.rows || []).some(x => /Askeland/.test(x.name)) && lines.refunds === -3000 && lines.total === cents(sum.total) && (rep.rows || []).reduce((s, x) => s + cents(x.total), 0) + lines.refunds + (lines.returned || 0) === lines.total, [lines, sum.total]);
+  }
+
   // ── §7 the truth check, with a household row on the Top 100 ────────────────
   { const { assertSurfacesAgree } = require("./lib/surfacesAgree");
     const tr = await assertSurfacesAgree(ORG, { token: t, soft: true, label: "a household on the Top 100" });

@@ -1076,11 +1076,8 @@ async function readOnce(orgId, ctx) {
     if (topH && Array.isArray(topH.rows) && (topH.rows.length < 100 || g.units < 100)) {
       agree(`gave from ${yy}-01-01 to ${key.asOf}, a household once`, [["the key", g.units], ["Reports' top donors by household (rows)", topH.rows.length]]);
       agree(`gave from ${yy}-01-01 to ${key.asOf}, each person`, [["the key", g.people], ["Reports' top donors by household (members)", topH.rows.reduce((n, r) => n + Number(r.memberCount || 0), 0)]]);
-      // FIX-211 REPLACES THIS LINE. The report has no row for a household whose only money in those days went back (a refund
-      // of last year's gift), so its rows don't add up to the year. Whether that's right is FIX-211's to settle, and this
-      // doesn't say it is: it takes off exactly that money, counted from the key's own rows, and all the rest must foot.
-      agree(`given from ${yy}-01-01 to ${key.asOf}, by household`, [["the key (hard credit, by the people a list shows, less households with only a refund)", key.peopleMoneyBetween(`${yy}-01-01`, key.asOf) - key.refundOnlyBetween(`${yy}-01-01`, key.asOf)],
-        ["Reports' top donors by household (sum)", topH.rows.reduce((n, r) => n + cents(r.total), 0)]], money);
+      agree(`given from ${yy}-01-01 to ${key.asOf}, by household`, [["the key (hard credit, by the people a list shows)", key.peopleMoneyBetween(`${yy}-01-01`, key.asOf)],
+        ["Reports' top donors by household (its rows and the lines under them, FIX-211)", topH.rows.reduce((n, r) => n + cents(r.total), 0) + (topH.closing || []).filter(l => !["listed", "total"].includes(l.key)).reduce((n, l) => n + cents(l.figure.value), 0)]], money);
     }
   }
 
