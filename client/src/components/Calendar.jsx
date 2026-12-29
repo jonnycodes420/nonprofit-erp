@@ -30,6 +30,8 @@ import { entryKey } from "../lib/entryKey";   // FLOWS-4: one action, one key
 import { displayDay } from "../../../shared/displayDate.js";
 import { AddToRecord } from "./MeetingPanels";
 import { meetingNote, useMeetingZone } from "../lib/meetingTime";   // FIX-222
+import { orgClock } from "../lib/orgClock";
+import { knowsZone } from "../../../shared/orgClock.js";
 import { FinishSheet } from "./Tasks";
 import BeforeYourMeeting, { useBeforeMeeting } from "./BeforeYourMeeting";   // VOICE-3
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
@@ -149,7 +151,7 @@ export default function CalendarPage({ isReadOnly, onNavigate, isAdmin }) {
 
   // ── A MOVE: the item's own route, then Undo the same way ─────────────────
   const move = async (item, d) => {
-    const req = moveRequest(item, d);
+    const req = moveRequest(item, d, data && data.timezone);
     if (req.refused) { setNote(req.refused); return; }
     try {
       // FLOWS-4 (W-1109-Volunteers-18X): one drag is one action, with one key, so the meeting's note is written once.
@@ -246,7 +248,7 @@ export default function CalendarPage({ isReadOnly, onNavigate, isAdmin }) {
       </div>
       {narrow && !isReadOnly && <button type="button" data-testid="cal-add" aria-label="Add" onClick={() => setAdding({ date: anchor, time: null })}
         style={{ position: "fixed", right: 18, bottom: "calc(148px + env(safe-area-inset-bottom, 0px))", width: 52, height: 52, borderRadius: 99, background: T.greenDk, color: T.onFill, border: "none", fontSize: 28, lineHeight: 1, boxShadow: "0 6px 18px rgba(var(--t-shade,15,26,18),0.25)", zIndex: 260 }}>+</button>}
-      {card && <ItemCard card={card} today={today} onMove={move} isReadOnly={isReadOnly} onClose={() => setCard(null)} onNavigate={onNavigate} onChanged={m => { setCard(null); setNote(m || ""); load(); }}
+      {card && <ItemCard card={card} today={today} zone={data && data.timezone} onMove={move} isReadOnly={isReadOnly} onClose={() => setCard(null)} onNavigate={onNavigate} onChanged={m => { setCard(null); setNote(m || ""); load(); }}
         onEditShift={it => { setCard(null); setForm({ kind: "shift", item: it }); }} />}
       {adding && <AddMenu at={adding} onClose={() => setAdding(null)} onPick={kind => { setForm({ kind, date: adding.date, time: adding.time }); setAdding(null); }} />}
       {form && <AddForm form={form} calendar={push} onClose={() => setForm(null)} onSaved={m => { setForm(null); setNote(m || ""); load(); }} />}
@@ -304,7 +306,7 @@ function TimeGrid({ days, items, today, isReadOnly, onOpen, onAdd, onMove }) {
   const allDay = d => items.filter(i => (i.allDay || String(i.start).length === 10) && String(i.start).slice(0, 10) <= d && String(i.end || i.start).slice(0, 10) >= d);
   const timed = d => items.filter(i => !(i.allDay || String(i.start).length === 10) && String(i.start).slice(0, 10) === d);
   const top = s => Math.max(0, ((minsOf(s) - DAY_START * 60) / 60) * HOUR_PX);
-  const nowMins = now.getHours() * 60 + now.getMinutes();
+  const nowMins = minsOf(orgClock(now));   // FIX-222: the page's clock, not this computer's
   // POLISH-15 item 3: the drag's listeners are added on the press, and a drag is 6 px of travel (calendar/gridDrag.js).
   const { drag, begin, justDragged } = useGridDrag(d => {
     const { days, minutes } = dropOf(d, { colW: colW(), hourPx: HOUR_PX, snap: SNAP });
@@ -506,7 +508,7 @@ function UndatedRow({ u, today, isReadOnly, onSaved }) {
 }
 
 // ── THE CARD: essentials and one main action ───────────────────────────────
-function ItemCard({ card, today, onMove, isReadOnly, onClose, onNavigate, onChanged, onEditShift }) {
+function ItemCard({ card, today, zone, onMove, isReadOnly, onClose, onNavigate, onChanged, onEditShift }) {
   const it = card.item;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -564,6 +566,7 @@ function ItemCard({ card, today, onMove, isReadOnly, onClose, onNavigate, onChan
     onClose();
     await onMove(it, { days, minutes: (h2 * 60 + m2) - (h1 * 60 + m1) });
   };
+  const reschedNote = resched && resched.day && resched.time && knowsZone(zone) ? meetingNote(`${resched.day}T${resched.time}`, zone) : "";
   // SENDS-1 (W-1107-Fundraising-29): a task on the calendar can be deleted here, with Undo,
   // the same DELETE /tasks/:id the Tasks page uses (a next step is dismissed on its Thread).
   const del = async () => {
@@ -633,6 +636,7 @@ function ItemCard({ card, today, onMove, isReadOnly, onClose, onNavigate, onChan
           <DateInput aria-label="New day" value={resched.day} onChange={e => setResched({ ...resched, day: e.target.value })} style={chip} />
           <TimeInput hours aria-label="New time" value={resched.time} onChange={e => setResched({ ...resched, time: e.target.value })} style={chip} />
           <button type="button" data-testid="cal-card-reschedule-save" style={btn} onClick={reschedule}>Move it</button>
+          {reschedNote && <div data-testid="meeting-time-note" style={{ width: "100%", fontSize: 13, color: T.ink3, lineHeight: 1.45 }}>{reschedNote}</div>}
         </div>}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>{action}{cancelBtn}<button type="button" style={chip} onClick={onClose}>Close</button></div>
       </div>

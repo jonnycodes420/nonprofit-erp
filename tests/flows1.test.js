@@ -157,7 +157,7 @@ async function reset(org) {
   });
 
   // ── §2c the same meetings from computers on other clocks (FIX-222) ──
-  await require("./lib/fix222Meetings").meetingsOnTheOrgClock({ ORG, APP, ok, q, signedIn, leg });
+  await require("./lib/fix222Meetings").meetingsOnTheOrgClock({ ORG, APP, ok, q, api: (m, u, b) => api(m, u, tok, b), signedIn, leg });
 
   // ── §2b a task dragged to the next day ──
   await leg("§2b", async () => {

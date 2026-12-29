@@ -107,11 +107,12 @@ function BriefLines({ brief, first, columns = 2, onInk = false }) {
 // start goes back as the moment it was, so changing only the length never moves it.
 function TimeForm({ startsAt = null, endsAt = null, onSubmit, submitLabel, busy, extra }) {
   const { zone, sure } = useMeetingZone();
-  const [given] = useState(() => { const long = (new Date(endsAt) - new Date(startsAt)) / 60000;
-    return { at: startsAt || Date.now() + 7 * 864e5, long: startsAt && long > 0 ? long : 60 }; });
+  const [nextWeek] = useState(() => Date.now() + 7 * 864e5);
+  // What she hasn't changed follows the meeting: moved somewhere else while this is open, the boxes show it, so what is saved is what is shown.
+  const held = (new Date(endsAt) - new Date(startsAt)) / 60000, given = { at: startsAt || nextWeek, long: startsAt && held > 0 ? held : 60 };
   const [typed, setTyped] = useState({});   // only what she changed
   const [err, setErr] = useState("");
-  const saving = useRef(false);
+  const saving = useRef(false), [pressed, setPressed] = useState(false);   // it says Saving… from the press: the zone is waited for first
   const was = orgClock(given.at, zone), shownLong = Math.max(1, Math.round(given.long));
   const { date = was.slice(0, 10), time = was.slice(11), mins = shownLong } = typed;
   const sameStart = startsAt && `${date}T${time}` === was, sameLong = Number(mins) === shownLong;
@@ -121,12 +122,12 @@ function TimeForm({ startsAt = null, endsAt = null, onSubmit, submitLabel, busy,
     if (saving.current) return;
     const why = !date ? "Choose the day first." : !time ? "Choose the time first." : !(Number(mins) > 0) ? "Say how many minutes it is." : "";
     if (why) { setErr(why); return; }
-    saving.current = true; setErr("");
+    saving.current = true; setPressed(true); setErr("");
     try {
       await sure();
       await onSubmit({ ...(sameStart ? { startsAt } : { date, time, zone }), ...(sameStart && sameLong ? { endsAt } : { minutes: sameLong ? given.long : Number(mins) }) });
     } catch (x) { setErr(x?.sentence || errorMessage(x, "Nothing was saved.")); }
-    saving.current = false;
+    saving.current = false; setPressed(false);
   };
   const note = meetingNote(`${date}T${time}`, zone, sameStart ? Date.parse(startsAt) : undefined);
   return (
@@ -140,7 +141,7 @@ function TimeForm({ startsAt = null, endsAt = null, onSubmit, submitLabel, busy,
       {note && <div data-testid="meeting-time-note" style={{ width: "100%", fontSize: 13, lineHeight: 1.45 }}>{note}</div>}
       {extra}
       {err && <div role="alert" data-testid="meeting-time-why" style={{ width: "100%", fontSize: 13, lineHeight: 1.45 }}>{err}</div>}
-      <button type="submit" disabled={busy} style={{ ...btnPrimary, opacity: busy ? 0.6 : 1 }}>{busy ? "Saving…" : submitLabel}</button>
+      <button type="submit" disabled={busy || pressed} style={{ ...btnPrimary, opacity: busy || pressed ? 0.6 : 1 }}>{busy || pressed ? "Saving…" : submitLabel}</button>
     </form>
   );
 }

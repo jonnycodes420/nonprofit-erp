@@ -497,7 +497,7 @@ async function myCalendarConn(req, res, { provider = null } = {}) {
 const validInstant = v => { const t = Date.parse(String(v || "")); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
 // FIX-222 · WHEN A MEETING IS. A form sends the day, the time and the zone it was showing, and how long: the server makes
 // the moment (server/shared/clockAsked.js). A start nobody touched comes back as the moment it was, so changing only the
-// length never moves it. The drag, and a page open since before this, send both moments. Answers { startsAt, endsAt } or { refuse }.
+// length never moves it. Undo, and a page open since before this, send both moments. Answers { startsAt, endsAt } or { refuse }.
 const BAD_TIME = { error: "bad_time", sentence: "Choose a start and an end, with the end after the start." };
 async function whenAsked(orgId, { date, time, zone, minutes, startsAt, endsAt } = {}) {
   const onClock = date !== undefined || time !== undefined;
@@ -506,7 +506,7 @@ async function whenAsked(orgId, { date, time, zone, minutes, startsAt, endsAt } 
   if (refuse) return { refuse };
   if (!at) return { refuse: BAD_TIME };
   const start = new Date(at).toISOString();
-  const long = Number(minutes), end = minutes === undefined ? validInstant(endsAt) : validInstant(long > 0 && long <= 44640 ? new Date(Date.parse(start) + Math.round(long * 60000)).toISOString() : "");
+  const long = Number(minutes), end = minutes === undefined ? validInstant(endsAt) : validInstant(long > 0 && long <= 527040 ? new Date(Date.parse(start) + Math.round(long * 60000)).toISOString() : "");
   return end && end > start ? { startsAt: start, endsAt: end } : { refuse: BAD_TIME };
 }
 

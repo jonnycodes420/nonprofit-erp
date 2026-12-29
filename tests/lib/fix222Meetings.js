@@ -2,6 +2,7 @@
 // whatever clock the computer is on. The organization is on New York time; the browser is in Los Angeles, London and New York.
 // A suite that only runs in New York can't see this fault: put the browser's clock back in the forms and New York stays green.
 "use strict";
+const { testNow, civilDay } = require("../clock");
 const NY = "America/New_York";
 const wall = (at, tz = NY) => new Date(at).toLocaleString("sv-SE", { timeZone: tz }).slice(0, 16).replace(" ", "T");
 const CITIES = [
@@ -12,7 +13,7 @@ const CITIES = [
 const ZED = { who: "d_f222_zed", name: "Lysander Coppergate" };
 
 // signedIn(options) opens a signed-in browser context; leg(name, fn) runs a part and reports one that stops.
-async function meetingsOnTheOrgClock({ ORG, APP, ok, q, signedIn, leg }) {
+async function meetingsOnTheOrgClock({ ORG, APP, ok, q, api, signedIn, leg }) {
   const meetings = who => q(`SELECT id, starts_at, ends_at FROM calendar_events WHERE org_id=$1 AND $2 = ANY(person_ids) ORDER BY created_at`, [ORG, who]);
   const last = async who => (await meetings(who)).pop();
   const zone = tz => q(`UPDATE orgs SET timezone=$2 WHERE id=$1`, [ORG, tz]);
@@ -67,7 +68,7 @@ async function meetingsOnTheOrgClock({ ORG, APP, ok, q, signedIn, leg }) {
 
       // Move it. A meeting from a connected calendar can start on any second and last 50 minutes.
       await q(`DELETE FROM calendar_events WHERE org_id=$1 AND id=$2`, [ORG, m.id]);
-      const from = new Date(+require("../clock").testNow() + 3 * 864e5); from.setUTCHours(18, 5, 30, 0);
+      const from = new Date(+testNow() + 3 * 864e5); from.setUTCHours(18, 5, 30, 0);
       await q(`UPDATE calendar_events SET starts_at=$2, ends_at=$3 WHERE id=$1`, [v.id, from, new Date(+from + 50 * 60000)]);
       const move = async change => {
         await p.goto(`${APP}/donors/${c.who}`, { waitUntil: "domcontentloaded" });
@@ -137,6 +138,79 @@ async function meetingsOnTheOrgClock({ ORG, APP, ok, q, signedIn, leg }) {
       await T(p, "cal-quick-form").waitFor({ state: "detached", timeout: 15000 });
       ok("§2c ...and pressing again, once it can be read, books it", (await meetings(who)).length === n + 1);
     } finally { await zone(NY); await ctx.close(); }
+  });
+  // PR review, round 1. The Calendar's own Reschedule and its drag, over the two clock changes of a year still ahead.
+  const y = +civilDay().slice(0, 4) + 1, plus = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+  const sunday = (d, nth) => plus(d, (7 - new Date(d + "T12:00:00Z").getUTCDay()) % 7 + 7 * (nth - 1));
+  const spring = sunday(`${y}-03-01`, 2), autumn = sunday(`${y}-11-01`, 1), us = d => `${d.slice(5, 7)}/${d.slice(8)}/${d.slice(0, 4)}`;
+  const at9 = async (who, day, hour) => {   // a new person, so the meeting is their next step, booked at an hour UTC, and its row
+    await q(`INSERT INTO donors (id,org_id,name,email,kind,person_types,created_by,created_by_name) VALUES ($1,$2,$3,$4,'person','["donor"]'::jsonb,'system:test','test')`, [who, ORG, "Perpetua " + who.slice(7), `${who}@example.org`]);
+    const s = `${day}T${hour}:00:00.000Z`, r = await api("POST", `/donors/${who}/book-visit`, { startsAt: s, endsAt: new Date(Date.parse(s) + 3600e3).toISOString(), title: "Tea" });
+    if (r.status >= 300) throw new Error("booking: " + JSON.stringify(r.body));
+    return last(who);
+  };
+  const row = async id => (await q(`SELECT starts_at, ends_at FROM calendar_events WHERE id=$1`, [id]))[0];
+  const stepOf = async id => { const [s] = await q(`SELECT due_date::text AS d, due_time AS t FROM threads WHERE org_id=$1 AND calendar_event_id=$2`, [ORG, id]); return s ? `${s.d.slice(0, 10)}T${s.t}` : null; };
+  const onDay = async (p, day) => { await p.goto(`${APP}/app/calendar?day=${day}`, { waitUntil: "domcontentloaded" }); const b = p.locator('[data-testid="cal-item"][data-type="meeting"]').first(); await b.waitFor({ timeout: 30000 }); return b; };
+  const moved = p => p.waitForResponse(r => /\/move$/.test(r.url()) && r.request().method() === "POST", { timeout: 15000 });
+
+  await leg("§2c Reschedule over a clock change", async () => {
+    const ctx = await signedIn({ timezoneId: "America/Los_Angeles" }), p = await ctx.newPage();
+    const resched = async (day, to, time) => { await (await onDay(p, day)).click(); await T(p, "cal-card-reschedule").click(); await type(T(p, "cal-card"), "New day", us(to)); if (time) await type(T(p, "cal-card"), "New time", time); };
+    const go = async () => { const done = moved(p); await T(p, "cal-card-reschedule-save").click(); await done; };
+    try {
+      let m = await at9("d_f222_spring", plus(spring, -4), "14");
+      await resched(plus(spring, -4), plus(spring, 3));
+      ok("§2c Reschedule says whose clock its boxes are", await note(T(p, "cal-card")) === said("9:00 AM", "6:00 AM"), await note(T(p, "cal-card")));
+      await go(); let r = await row(m.id);
+      ok("§2c Reschedule to the week after the clocks change keeps 9 AM, its hour and its next step", wall(r.starts_at) === `${plus(spring, 3)}T09:00` && r.ends_at - r.starts_at === 3600e3 && await stepOf(m.id) === `${plus(spring, 3)}T09:00`, { at: wall(r.starts_at), step: await stepOf(m.id) });
+      const back = moved(p); await p.getByRole("button", { name: "Undo", exact: true }).first().click(); await back;
+      ok("§2c ...and Undo puts back the exact moments", +(await row(m.id)).starts_at === +m.starts_at && +(await row(m.id)).ends_at === +m.ends_at, await row(m.id));
+      await resched(plus(spring, -4), spring, "2:30 AM"); await go();
+      const no = await T(p, "cal-note").innerText({ timeout: 15000 });
+      ok("§2c ...a time the clocks skip is refused, and nothing moves", /^There is no 2:30 AM on March \d+, \d{4}, because the clocks change that night\./.test(no) && +(await row(m.id)).starts_at === +m.starts_at, no);
+      m = await at9("d_f222_autumn", plus(autumn, -11), "13");
+      await resched(plus(autumn, -11), plus(autumn, 3), "2:00 PM"); await go(); r = await row(m.id);
+      ok("§2c Reschedule over the autumn change, with 2 PM typed, is at 2 PM", wall(r.starts_at) === `${plus(autumn, 3)}T14:00` && await stepOf(m.id) === `${plus(autumn, 3)}T14:00`, { at: wall(r.starts_at), step: await stepOf(m.id) });
+    } finally { await ctx.close(); }
+  });
+  await leg("§2c a drag over a clock change", async () => {
+    const ctx = await signedIn({ timezoneId: "America/Los_Angeles", viewport: { width: 1440, height: 1000 } }), p = await ctx.newPage();
+    try {
+      const m = await at9("d_f222_drag", plus(spring, -1), "14"), b = await (await onDay(p, plus(spring, -1))).boundingBox(), w = (await T(p, "cal-col").first().boundingBox()).width;
+      const done = moved(p); await p.mouse.move(b.x + 20, b.y + 10); await p.mouse.down(); await p.mouse.move(b.x + 20 + w / 2, b.y + 10); await p.mouse.move(b.x + 20 + w, b.y + 10); await p.mouse.up(); await done;
+      const r = await row(m.id);
+      ok("§2c a drag from Saturday 9 AM to the Sunday the clocks change lands on 9 AM, for an hour", wall(r.starts_at) === `${spring}T09:00` && r.ends_at - r.starts_at === 3600e3, wall(r.starts_at));
+    } finally { await ctx.close(); }
+  });
+  await leg("§2c moved elsewhere while Move it is open", async () => {
+    const ctx = await signedIn({ timezoneId: NY }), p = await ctx.newPage();
+    try {
+      const who = "d_f222_open", day = plus(civilDay(), 4), m = await at9(who, day, "19");
+      await p.goto(`${APP}/donors/${who}`, { waitUntil: "domcontentloaded" });
+      const card = T(p, "dp-meeting-card"); await card.waitFor({ timeout: 30000 }); await card.getByRole("button", { name: "Move it" }).click(); await card.getByLabel("Minutes").waitFor();
+      const s = `${day}T21:00:00.000Z`; await api("POST", `/calendar/events/${m.id}/move`, { startsAt: s, endsAt: `${day}T22:00:00.000Z` });
+      // Her page reads again because she books another visit, and that Save says it is working from the press.
+      let let_go; const held = new Promise(z => { let_go = z; }), isOrg = u => /\/org$/.test(u.pathname);
+      await p.route(isOrg, async r => { await held; await r.continue(); });
+      await T(p, "dp-book-visit").first().click(); const f = T(p, "dp-book-form");
+      await type(f, "Day", us(plus(day, 60))); await type(f, "Time", "9:00 AM"); await f.getByRole("button", { name: "Add to my calendar" }).click();
+      ok("§2c Save says Saving… from the press, while it waits for the zone", await f.getByRole("button", { name: "Saving…" }).waitFor({ timeout: 3000 }).then(() => true, () => false));
+      const read = p.waitForResponse(r => /\/relationship/.test(r.url()), { timeout: 15000 }).catch(() => null); let_go(); await read; await p.waitForTimeout(500);
+      const box = await card.getByLabel("Time", { exact: true }).inputValue(); await card.getByLabel("Minutes").fill("90");
+      const done = moved(p); await card.locator("form").getByRole("button", { name: "Move it" }).click(); await done;
+      const r = await row(m.id), saved = wall(r.starts_at).slice(11), shown = new Date(`2000-01-01 ${box}`).toTimeString().slice(0, 5);
+      ok("§2c a meeting moved elsewhere while Move it is open: the box follows it, and the time saved is the time in the box", saved === shown && +r.starts_at === Date.parse(s) && r.ends_at - r.starts_at === 5400e3, { box, saved });
+    } finally { await ctx.close(); }
+  });
+  await leg("§2c the now line", async () => {
+    const ctx = await signedIn({ timezoneId: "America/Los_Angeles" }), p = await ctx.newPage();
+    try {
+      const at = new Date(`${civilDay()}T17:00:00Z`); await p.clock.setFixedTime(at);
+      await p.goto(`${APP}/app/calendar`, { waitUntil: "domcontentloaded" }); await T(p, "cal-now").waitFor({ timeout: 30000 });
+      const top = parseFloat(await T(p, "cal-now").evaluate(e => e.style.top)), want = (+wall(at).slice(11, 13) - 7) * 48;
+      ok("§2c the Calendar's now line is on the organization's clock", top === want, { top, want });
+    } finally { await ctx.close(); }
   });
 }
 module.exports = { meetingsOnTheOrgClock };
