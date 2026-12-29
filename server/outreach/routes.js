@@ -391,8 +391,8 @@ app.post("/campaigns/:id/test", requireAuth, checkWriteAccess, wrap(async (req, 
 // ── EMAIL-1 · WAITING FOR APPROVAL ────────────────────────────────────────
 // Somebody writes a campaign and asks an admin to approve it. While it waits
 // its status is `awaiting_approval`, which the scheduler never picks up (it
-// reads status='scheduled' only). FIX-135: whose yes schedules is campaignYes.js. Approving stamps who and when and makes it
-// `scheduled`; with no send time it waits as an approved draft. Undo is
+// reads status='scheduled' only). FIX-135: whose yes schedules is campaignYes.js. An admin's Schedule in the editor
+// schedules it too (FIX-134). Approving stamps who and when and makes it `scheduled`; with no send time it waits as an approved draft. Undo is
 // /unapprove, back to waiting.
 async function campaignForApproval(req, res) {
   const [c] = await query("SELECT * FROM campaigns WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
@@ -718,7 +718,7 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
   }
 
   // FIX-135 — A YES COVERS THE WORDS, WHO IT GOES TO, AND WHEN. A campaign that is waiting stays
-  // waiting whatever status the composer sends; one that was approved or scheduled waits again when
+  // waiting until an admin schedules it or makes it a draft; one that was approved or scheduled waits again when
   // somebody who is not an admin changes any of the three (campaignYes.js). An admin's own edit
   // needs nobody's yes. One lock and one UPDATE: the scheduler never meets half a save, and two
   // saves at once are each compared with what is really there.

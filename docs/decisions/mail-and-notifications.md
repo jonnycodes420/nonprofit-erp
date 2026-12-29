@@ -234,7 +234,9 @@ the morning email unless the person turned on its own reminder, so no step goes 
   address out rather than print "[org address]", and reports it missing.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.
-- **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. `statusFor` in
+- **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. An
+  admin who presses Schedule on one that waits for approval has said yes to it (FIX-134); anybody else's save leaves
+  it waiting, and so does a test. `statusFor` in
   `server/outreach/campaignYes.js` is the one place that answers `scheduled`; no route sets it on its own.
   A yes covers the words, who it goes to and when: anyone else's change to one of them sends it back to
   `awaiting_approval`, which the scheduler never picks up, with everything kept. A save that changes nothing, or
