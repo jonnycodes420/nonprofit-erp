@@ -126,7 +126,7 @@ export const NUMBER_CENSUS = [
     surface: "Donor profile",
     label: "Gifts with no date",
     computation: "figureSources donor-undated-gifts: COUNT of this donor's gifts rows whose date IS NULL (an import that gave no day); they are in Lifetime, the count and the average, and in no figure for a span of time",
-    sentence: "Gifts that came in with no date. They count in Lifetime, the gift count and the average, and in no figure for a span of time, because their year is not known.",
+    sentence: "Gifts that came in with no date. They count in Lifetime, the gift count and the average, and in no figure for a span of time, because their year is not known. One that came in the same file as an old total is already inside that total, so Lifetime doesn't add it again.",
     where: HOVER,
     testid: "dp-fig-undated",
   },

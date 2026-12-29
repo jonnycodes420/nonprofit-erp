@@ -26,6 +26,7 @@ import { useTaskBadge } from "./lib/taskBadge";
 import { useBootSlices } from "./lib/bootSlices";   // STALE-1
 import { noteDeckMoves } from "./lib/movesGate";   // MOPUP-3
 import { TopBar, MobileSearch, isApplePlatform } from "./components/TopBar";
+import SwitchOrgRow from "./components/SwitchOrgRow";   // FIX-172
 import { ShellLogo } from "./components/ShellLogo";   // LOGO-1
 import { useAtlasName } from "./lib/atlas";   // AGENT-5
 import { AtlasBell } from "./components/AtlasBell";
@@ -1280,6 +1281,7 @@ function AppShell() {
           <span className="mob-icon" style={{fontSize:16,width:28,textAlign:"center"}}>↺</span>
           <span style={{flex:1}}>Recent changes</span>
         </button>
+        <SwitchOrgRow user={auth?.user} onOpen={()=>setMoreOpen(false)}/>
         <button className="mobile-more-signout" onClick={()=>{logout();setMoreOpen(false);}}>
           <span className="mob-icon" style={{fontSize:18,width:28,textAlign:"center"}}>↩</span>
           Sign out

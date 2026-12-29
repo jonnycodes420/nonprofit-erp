@@ -455,6 +455,31 @@ async function withPinnedLock(key, fn, { wait = true, giveUpMs = 0 } = {}) {
   }
 }
 function pinnedClient() { const st = ambientTx.getStore(); return st && st.open && st.pinned ? st.client : null; }
+// FIX-192 · A FEW WRITES THAT BELONG TOGETHER, wherever the caller is. On a connection a job keeps (withPinnedLock) the
+// transaction is on THAT one, in one turn, so nothing else sent on it lands inside; asking for a second is how statement
+// runs froze (FIX-149). Already inside a transaction, it is that one's work. Otherwise withAmbientTransaction.
+async function inOneStep(fn) {
+  if (inAmbientTransaction()) return fn();
+  const kept = ambientTx.getStore();
+  if (!pinnedClient()) return withAmbientTransaction(fn);
+  const after = new Map();
+  const result = await kept.client.turn(async client => {
+    const st = { client, open: true, after };
+    try {
+      await client.query("BEGIN");
+      const made = await ambientTx.run(st, fn);
+      st.open = false;
+      await client.query("COMMIT");
+      return made;
+    } catch (e) {
+      st.open = false;
+      await client.query("ROLLBACK").catch(() => { kept.session.broken = true; });   // never handed on half way through one
+      throw LIMITS.translate(e);
+    }
+  });
+  for (const [key, later] of after) await afterCommit(key, later);   // FIX-233: saved, and the turn is over, so it can use the connection
+  return result;
+}
 // IMPORT-14: the ambient transaction's client, for a helper that takes one (personTrash.bringPeopleBack)
 const ambientClient = ambient;
-module.exports = { afterCommit, lockKept, copyRows, ambientClient, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };
+module.exports = { afterCommit, lockKept, copyRows, ambientClient, inOneStep, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };

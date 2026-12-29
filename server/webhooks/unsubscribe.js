@@ -42,13 +42,16 @@ function verifyUnsubscribeToken(token) {
 }
 
 // The address and the person, both or neither (FIX-146, markUnsubscribed.js). If it fails the page never says it is done.
-async function recordUnsubscribe(address, orgId, source) {
+// `also(client, out)`: written with it, in the same transaction. `after: false`: the caller runs the after-change step itself, once for
+// everybody it stopped (FIX-208, server/core/emailToolOptOuts.js).
+async function recordUnsubscribe(address, orgId, source, { also = null, after = true } = {}) {
   const email = address.toLowerCase(), from = source === "sequence" ? "sequence" : "campaign";
   // No organization on it: the address is stopped everywhere and nobody is marked.
   if (!orgId) return unsubscribed.saveEverywhere(email, from, (await query("SELECT id FROM donors WHERE email IS NOT NULL AND LOWER(email) = ?", [email])).map(d => d.id));
   const save = () => withTransaction(async client => {
     const out = await markUnsubscribed(client, orgId, email);
     await unsubscribed.save(client, orgId, email, from, out.ids, out.changed);
+    if (also) await also(client, out);
     return out;
   });
   let out;
@@ -56,7 +59,8 @@ async function recordUnsubscribe(address, orgId, source) {
     try { out = await save(); }
     catch (e) { if (e.code !== "40P01" || go >= 3) throw e; }   // a merge held the same two people the other way round
   }
-  await require("../effects/afterChange").afterChange(orgId, out.marked, { door: "person_flag", recalc: false }).catch(e => console.error("[unsubscribe] after change:", e.message));
+  if (after) await require("../effects/afterChange").afterChange(orgId, out.marked, { door: "person_flag", recalc: false }).catch(e => console.error("[unsubscribe] after change:", e.message));
+  return out;
 }
 // Published to the other route files, after the declaration it points at.
 sharedRecordUnsubscribe = recordUnsubscribe;

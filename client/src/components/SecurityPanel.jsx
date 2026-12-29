@@ -156,13 +156,13 @@ export function SecurityPanel({ isAdmin, part }) {
 
       {org && <div style={card}>
         <SectionLabel>The rules for your team</SectionLabel>
-        {st?.demo && !mine && <div style={{ ...small, color: T.ink, background: T.bg, borderLeft: "3px solid " + T.gold, borderRadius: 8, padding: "10px 12px" }}>{st.demoSentence}</div>}
+        {st?.orgDemo && !mine && <div style={{ ...small, color: T.ink, background: T.bg, borderLeft: "3px solid " + T.gold, borderRadius: 8, padding: "10px 12px" }}>{st.demoSentence}</div>}
         {!st && <div style={small}>{st === false ? "The rules could not be read just now. Reload the page to try again." : "Reading your team's rules…"}</div>}
         {/* Somebody who can't change the rules reads what they are. */}
         {!isAdmin && st && <div data-testid="security-rules-read" style={{ fontSize: 14, color: T.ink, lineHeight: 1.6 }}>
           {st.orgRequires ? "Two-factor is required for everyone on the team." : st.orgRequiresForAdmins ? "Two-factor is required for admins." : "Two-factor is not required."}
           {` People are signed out after ${idleWords(st.idleMinutes || 60)} with no activity. An admin can change these.`}</div>}
-        {isAdmin && st && !st.demo && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {isAdmin && st && !st.orgDemo && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: T.ink }}>
             <input type="checkbox" data-testid="require-mfa" checked={!!st.orgRequires} disabled={busy} onChange={e => setRule("requireMfa", e.target.checked)} />
             Require two-factor for everyone on the team
@@ -191,7 +191,7 @@ export function SecurityPanel({ isAdmin, part }) {
         </div>}
       </div>}
 
-      {org && isAdmin && !st?.demo && team && team.length > 1 && <div style={card}>
+      {org && isAdmin && !st?.orgDemo && team && team.length > 1 && <div style={card}>
         <SectionLabel>Your team</SectionLabel>
         {team.map(u => (
           <div key={u.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, padding: "9px 0", borderTop: "1px solid " + T.hair, flexWrap: "wrap" }}>

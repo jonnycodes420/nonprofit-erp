@@ -325,7 +325,7 @@ async function fixture() {
       if (name === "Page editor") {
         const ready = await pg.evaluate(() => (window.__stewardReady || {}).page || null);
         ok("FIX-68 the page editor says when it can be used (its goal bar is no wait)", ready === "giving-page-editor", ready);
-        ok("FIX-68 the giving page editor downloads no other kind of page's parts", !names.some(f => /^(VolunteerLook|MembershipLook|P2PLook|ShiftsPane|browser|DoorQr|PageHistoryPanel)-/.test(f)), names);
+        ok("FIX-68 the giving page editor downloads no other kind of page's parts", !names.some(f => /^(VolunteerPage|VolunteerLook|MembershipLook|P2PLook|ShiftsPane|browser|DoorQr|PageHistoryPanel)-/.test(f)), names);
       }
       if (name === "Giving page") {
         // FIX-74: the giving page is one file of its own build (give-*.js), so the page's code is found by its form, not a Donate- name.
