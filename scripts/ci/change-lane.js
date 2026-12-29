@@ -42,7 +42,8 @@
 //
 // On a push, a docs-only change still runs the battery when its tree was not already
 // tested (that is what main did before), so `lane` is `full` there and `class` is `docs`;
-// tree-already-passed.js reads `class`. LANES-1: a product push is the same, and no product-lane
+// tree-already-passed.js reads `class`. FASTLANE-2: a marketing push is the same (its own job runs
+// beside the battery). LANES-1: so is a product push, and no product-lane
 // run ever vouches for it: main runs the full battery whatever lane the PR took.
 "use strict";
 const fs = require("fs");
@@ -203,16 +204,17 @@ function fromEvent() {
     else { paths = changedPaths(`${before}..HEAD`); from = before; }
   } else cannot = `event ${ev || "(none)"} is not a pull request, a queue run or a push`;
   const c = cannot ? { lane: "full", why: `${cannot}, so the whole battery runs` } : classify(paths, gitCtx(from));
-  // A push that changed only docs and whose tree was not tested runs the battery, as before.
-  // LANES-1: and a push that changed one product always does.
+  // Every push takes the full lane. What makes a docs or marketing push quick is the tree check trusting its PR's run,
+  // which it does only when the commit under it passed; when it trusts nothing, the battery is what must run (FASTLANE-2).
+  // LANES-1: it never trusts a product lane's run.
   const product = productLane(c.lane);
-  const lane = ev === "push" && (c.lane === "docs" || product) ? "full" : c.lane;
+  const lane = ev === "push" ? "full" : c.lane;
   out("class", c.lane); out("lane", lane); out("product", productLane(lane) || ""); out("base", from || "");
   out("docs_only", lane === "docs" ? "true" : "false");
   const word = { docs: "Docs-only: the battery is skipped; the guards still run.",
     marketing: "Marketing lane: the guards and the marketing job run; the battery is skipped.",
     full: "Full battery." }[lane] || `Product lane \`${lane}\`: the guards, ${LANE_PRODUCTS[product]}'s suites, core-contract, tenant-isolation and smoke-walk on ${LANE_PRODUCTS[product]}'s screens run; main runs the whole battery after the merge.`;
-  say(`${word} ${c.why[0].toUpperCase()}${c.why.slice(1)}.${product && ev === "push" ? " (Main always runs the full battery, whatever lane the PR took.)" : lane !== c.lane ? " (A push to main runs the battery for docs when the tree check finds no run that tested this tree.)" : ""}`);
+  say(`${word} ${c.why[0].toUpperCase()}${c.why.slice(1)}.${product && ev === "push" ? " (Main always runs the full battery, whatever lane the PR took.)" : lane !== c.lane ? " (A push to main runs the battery for docs or the marketing site when the tree check finds no run it can trust for this tree.)" : ""}`);
 }
 
 async function sinceHealth(url) {

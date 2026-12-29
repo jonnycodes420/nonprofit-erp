@@ -97,7 +97,9 @@ ok("a pull request that changes one marketing file takes the marketing lane", o.
 o = run({ GITHUB_EVENT_NAME: "merge_group", BASE_SHA: base });
 ok("…and so does its merge-queue run", o.lane === "marketing", o);
 o = run({ GITHUB_EVENT_NAME: "push", BEFORE: base });
-ok("…and the push to main (class marketing, for the tree check)", o.lane === "marketing" && o.class === "marketing", o);
+// FASTLANE-2 · 6d02da62 landed on main at 6:33 AM ET on 29 Dec over ten merges whose own runs had not finished. The tree check
+// rightly trusted nothing, and the run took the marketing lane all the same: no shard ran, and `test` could go green on it.
+ok("a marketing push whose tree was not tested runs the battery (lane full, class marketing for the tree check)", o.lane === "full" && o.class === "marketing" && o.docs_only === "false", o);
 g("mv", "server/site/sitePartnerRoutes.js", "client/src/marketing/sitePartnerRoutes.js");
 g("commit", "-qm", "move a server file into the marketing folder");
 o = run({ GITHUB_EVENT_NAME: "pull_request", BASE_SHA: base });
@@ -169,7 +171,7 @@ const ifOf = blk => ((/^    if: (.*)$/m.exec(blk) || [])[1] || "");
 ok("tree-check classifies with change-lane.js and hands the class to the tree check",
   /node scripts\/ci\/change-lane\.js\n/.test(jobBlock("tree-check")) && /PUSH_CLASS: \$\{\{ steps\.d\.outputs\.class \}\}/.test(jobBlock("tree-check")) && /lane: \$\{\{ steps\.d\.outputs\.lane \}\}/.test(jobBlock("tree-check")));
 for (const j of ["plan", "shard"]) ok(`${j} skips on the marketing lane`, /needs\.tree-check\.outputs\.lane != 'marketing'/.test(ifOf(jobBlock(j))), ifOf(jobBlock(j)));
-ok("the marketing job runs only on the marketing lane", /needs\.tree-check\.outputs\.lane == 'marketing'/.test(ifOf(jobBlock("marketing"))) && /skip != 'true'/.test(ifOf(jobBlock("marketing"))));
+ok("the marketing job runs on the marketing lane, and beside the battery on a marketing push to main", ifOf(jobBlock("marketing")).includes("(needs.tree-check.outputs.lane == 'marketing' || (github.event_name == 'push' && needs.tree-check.outputs.class == 'marketing'))") && /skip != 'true'/.test(ifOf(jobBlock("marketing"))));
 const mj = jobBlock("marketing");
 ok("…builds the real way, runs onboard4 and opens the pages", /bash scripts\/ops\/build-local-dist\.sh/.test(mj) && /node tests\/onboard4\.test\.js/.test(mj) && /node scripts\/ci\/marketing-pages\.js/.test(mj));
 const comb = jobBlock("combine");
@@ -178,6 +180,7 @@ const gate = comb.slice(comb.indexOf("- name: The plan and guards ran"), comb.in
 const mBranch = gate.slice(gate.indexOf('if [ "$LANE" = "marketing" ]'), gate.indexOf("fi\n"));
 ok("on the marketing lane test needs guards, semgrep AND the marketing job to have passed",
   /needs\.guards\.result \}\}" = "success"/.test(mBranch) && /needs\.semgrep\.result \}\}" = "success"/.test(mBranch) && /needs\.marketing\.result \}\}" = "success"/.test(mBranch) && /exit 1/.test(mBranch), mBranch);
+ok("FASTLANE-2: beside the battery, a marketing job that ran and did not pass is red", /case "\$\{\{ needs\.marketing\.result \}\}" in success\|skipped\) ;; \*\) .*exit 1 ;; esac/.test(gate));
 const after = comb.slice(comb.indexOf("\n      - ", comb.indexOf("- name: The plan and guards ran") + 1)).split("\n      - ").filter(s => s.trim());
 ok("every step after the gate is skipped on the marketing lane (no shard to read)", after.length >= 8 && after.every(s => /if: .*needs\.tree-check\.outputs\.lane != 'marketing'/.test(s)), after.map(s => s.split("\n")[0]));
 const ds = jobBlock("deploy-staging");
