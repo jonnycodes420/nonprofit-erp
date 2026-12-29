@@ -715,6 +715,7 @@ function audienceClauses(audience = {}, alias = "d") {
   }
   return { sql: sql.length ? " AND " + sql.join(" AND ") : "", params };
 }
+require("./outbox").configure({ advanceCultivationPlan });   // FIX-242: outreach/handlers/journeys.js moves a waiting journey on
 return { AUTO_ACTOR, AUTO_WINDOW, JOURNEY_ACTOR, advanceCultivationPlan, audienceClauses, autoStepOn, journeyMod, journeyTemplateDraft, journeyTouchGap, maybeStartJourney, nextAutoSendDay, planMod };
 }
 

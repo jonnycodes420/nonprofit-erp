@@ -84,8 +84,8 @@ async function sendIfYes(id, now, onSending, version) {
   if ((await askConfirm(question(now))) !== true) return null;
   onSending(true);
   let changed;
-  try { return await apiFetch(`/campaigns/${id}/send`, { method: "POST", body: JSON.stringify({ expect: { who: now.who, count: now.count, version } }) }); }
-  catch (e) { if (e.error !== "audience_changed") throw e; changed = { who: e.who, count: e.count, segment: e.segment }; }
+  try { return await apiFetch(`/campaigns/${id}/send`, { method: "POST", body: JSON.stringify({ expect: { who: now.who, count: now.count, mark: now.mark, version } }) }); }
+  catch (e) { if (e.error !== "audience_changed") throw e; changed = { who: e.who, count: e.count, mark: e.mark, segment: e.segment }; }
   finally { onSending(false); }
   return sendIfYes(id, changed, onSending, version);
 }
