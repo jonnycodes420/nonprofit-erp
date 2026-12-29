@@ -23,6 +23,7 @@ import { ReportActions } from "./ReportActions";
 import { ScheduleButton } from "./ScheduleDialog";
 import { ReportFiles } from "./ReportFiles";
 import { askAndRemove, offerRemovalUndo } from "../../lib/removeThrough";
+import { offerUndo } from "../EditHistory";
 import { askConfirm } from "../ConfirmDialog";
 
 const FIRST_ROWS = 10;
@@ -246,7 +247,15 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
     const body = { name: name.trim(), shared, definition: def, question: S.sentenceText(cat, def, names).slice(0, 298) + "." };
     try {
       let id = savedId;
-      if (savedId && owner) await apiFetch(`/saved-reports/${encodeURIComponent(savedId)}`, { method: "PUT", body: JSON.stringify(body) });
+      if (savedId && owner) {
+        const path = `/saved-reports/${encodeURIComponent(savedId)}`, was = JSON.parse(base);
+        const r = await apiFetch(path, { method: "PUT", body: JSON.stringify(body) });
+        // FIX-181: a group keeps up with it, and an approved email goes to that group.
+        if (r.waits) offerUndo({ message: `The report ${body.name} changed. ${r.waits}`, undoAction: async () => {
+          const back = await apiFetch(path, { method: "PUT", body: JSON.stringify({ name: was.name, shared: was.shared, definition: was.def, question: S.sentenceText(cat, was.def, names).slice(0, 298) + "." }) });
+          setBase(JSON.stringify(was)); onSaved && onSaved(savedId); return back;
+        } }, "report");
+      }
       else id = (await apiFetch("/saved-reports", { method: "POST", body: JSON.stringify({ ...body, schedule: weekly ? "weekly" : null }) })).id;
       // A new report moves to its own address: the guard lets go first, so its own Save never asks
       // "Leave without saving?". An edit in place stays guarded; its new baseline makes it clean.

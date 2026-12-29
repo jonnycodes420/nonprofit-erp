@@ -335,7 +335,7 @@ export async function apiFetch(path, options = {}) {
       return v;
     }, e => { after(); throw e; });
   }
-  if (options.body || options.signal) return apiFetchNow(path, options);
+  if (options.body || options.signal || options.quiet) return apiFetchNow(path, options);
   const key = getToken() + " " + path;
   const hit = kept.get(key);
   if (hit && Date.now() - hit.at < SHARED_TTL_MS) return copy(hit.value);
@@ -401,7 +401,7 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
   }).catch(e => {
     const out = abortIfLeaving(e);   // FLAKE-3: cut off by leaving the page is an AbortError
     // POOL-2 item 4: a read that never reached Steward (not one the page or its caller let go) says so on the page.
-    if (out && out.name !== "AbortError" && !(options.signal && options.signal.aborted) && !options.quiet && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "unreachable")).catch(() => {});
+    if (out && out.name !== "AbortError" && !options.quiet && !(options.signal && options.signal.aborted) && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "unreachable")).catch(() => {});
     throw out;
   });
   portfolioAfter(res);   // ACCESS-2B
@@ -437,8 +437,9 @@ async function apiFetchNow(path, options = {}, busyTries = 0, meta = null, token
       const B = await import("./lib/busyRetry.js");
       if (B.isBusyAnswer(res.status, err) && B.retriesOnBusy(options.method)) { await B.waitBeforeRetry(); return apiFetchNow(path, options, 1, meta, tokenRetried); }
     }
+    // FIX-242: `quiet` is a read a form asks for itself: its own line says what happened, and the page stays.
     // POOL-2 item 4: busy again after its one retry: the page says "Steward is busy", never an empty list (lib/busyPage.js).
-    if (busyTries === 1 && res.status === 503 && err && err.code === "busy" && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "busy")).catch(() => {});
+    if (busyTries === 1 && res.status === 503 && err && err.code === "busy" && !options.quiet && retriesOnRead(options.method)) import("./lib/busyPage.js").then(m => m.noteBusy(path, "busy")).catch(() => {});
     // FLOWS-16 item 6: the route's sentence, never a bare code ("nothing_to_publish"). The code stays on e.error.
     const said = bodySentence(err);
     throw Object.assign(new Error(said), { status: res.status, ...err, message: said });

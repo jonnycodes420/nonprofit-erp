@@ -13,6 +13,7 @@
 const express = require("express");
 const { query } = require("../../db");
 const { THANKS_FOR } = require("./pageThankYou");
+const PEOPLE = require("./campaignPeople");   // FIX-181
 
 const routers = { r1: express.Router() };
 
@@ -174,11 +175,13 @@ function mount(ctx) {
   // Each campaign's numbers, every one its figure source's own: who it goes to (or went to), who gave and what.
   async function resultsFor(orgId, emails) {
     const out = {}, gone = c => !!c.sent_at || c.status === "sending";
-    const list = [...emails.filter(gone).slice(0, 40), ...emails.filter(c => !gone(c)).slice(0, 20)];
+    const list = [...emails.filter(gone).slice(0, 40), ...emails.filter(c => !gone(c)).filter((c, i) => i < 20 || c.status === "awaiting_approval")];   // every one that waits can be approved here
     for (let i = 0; i < list.length; i += 6) {
       await Promise.all(list.slice(i, i + 6).map(async c => {
         const p = { campaign: c.id };
-        if (!gone(c)) { out[c.id] = { people: await figure(orgId, { key: "campaign-audience", params: { campaign: c.id, part: "reach" } }) }; return; }
+        // FIX-181: with one that waits, the mark of who it goes to, read before the number: Approve gives it back.
+        const mark = c.status === "awaiting_approval" ? PEOPLE.markOf(await PEOPLE.says(query, orgId, c.segment)) : undefined;
+        if (!gone(c)) { out[c.id] = { mark, people: await figure(orgId, { key: "campaign-audience", params: { campaign: c.id, part: "reach" } }) }; return; }
         const [people, gave, raised] = await Promise.all([figure(orgId, { key: "emails-sent", params: p }),
           figure(orgId, { key: "appeal-why", params: { ...p, part: "donorsThis" } }), figure(orgId, { key: "appeal-why", params: { ...p, part: "this" } })]);
         out[c.id] = { people, gave, raised };
