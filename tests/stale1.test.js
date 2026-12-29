@@ -51,6 +51,7 @@ const optional = f => { try { return require(f); } catch { return null; } };
 // every write re-reads every live surface on screen, so a gift on Home adds exactly one read: GET /home/five.
 const MAX_EXTRA = Number(process.env.STALE1_MAX_EXTRA || 17);
 const WAIT = 12000;
+const tick = () => Math.round(performance.timeOrigin + performance.now());   // §8 counts milliseconds beside the page's own; no day is read from it
 
 async function freshOrg() {
   const all = (await q(`SELECT table_name AS t FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.t);
@@ -405,9 +406,9 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   await page.waitForTimeout(2500);
   const asked = [], askedAt = [];
   const API_HOST = new URL(process.env.BASE || "http://localhost:5601").host;
-  const onReq = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() !== "OPTIONS") { asked.push(r.method() + " " + u.pathname + u.search); askedAt.push(Date.now()); } };
+  const onReq = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() !== "OPTIONS") { asked.push(r.method() + " " + u.pathname + u.search); askedAt.push(tick()); } };
   page.on("request", onReq);
-  const giftAt = Date.now();
+  const giftAt = tick();
   const hooked = await page.evaluate(async ([api, donor, day]) => {
     if (!window.__stewardWrote) return false;
     const body = JSON.stringify({ amount: "25", date: day, type: "cash" });
@@ -437,8 +438,8 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   const round = async (people, { gapMs = 0, watchMs = 2500, route } = {}) => {
     await page.waitForTimeout(1500);   // the round before is over
     if (route) await page.route(route[0], route[1]);
-    const reads = [], from = Date.now(), bodies = [];
-    const on = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() === "GET") reads.push({ a: "GET " + u.pathname + u.search, at: Date.now() }); };
+    const reads = [], from = tick(), bodies = [];
+    const on = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() === "GET") reads.push({ a: "GET " + u.pathname + u.search, at: tick() }); };
     const onBody = async r => { if (new URL(r.url()).pathname === "/thank-yous") bodies.push(await r.text().catch(() => "")); };
     page.on("request", on); page.on("response", onBody);
     for (const who of people) {
