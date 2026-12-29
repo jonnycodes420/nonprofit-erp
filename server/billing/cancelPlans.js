@@ -10,9 +10,8 @@
 //   { ok: false, error, message, partial? }   something can still charge her, and her row doesn't say canceled
 "use strict";
 const ORG = require("../orgs/billingOrg");
-const ONE = require("./oneCheckout");
+const ONE = require("../orgs/oneTurn");
 const SECOND = require("./secondPlan");
-const { planFromSubscription } = require("./billingPlans");
 const { cancelDayOf, iso, periodEndOf } = require("./stripeDates");
 
 const PARTLY = "One Steward plan was canceled and another couldn't be. You can still be charged. Try again in a minute, or ask your Steward contact.";
@@ -42,7 +41,7 @@ async function cancelAll(d, orgId) {
   const out = await ONE.turn(orgId, () => inTurn(d, orgId));
   return out.busy ? { ok: false, error: "signup_busy", message: BUSY } : out;
 }
-async function inTurn({ query, run, billingStripe: stripe, billingCustomerColumn, opsAlert }, orgId) {
+async function inTurn({ query, run, billingStripe: stripe, billingCustomerColumn, planFromSubscription, opsAlert }, orgId) {
   const org = await ORG.orgById(query, orgId);
   if (!org) return { ok: false, error: "org_not_found" };
   const held = org.stripe_subscription_id || null, customer = org[billingCustomerColumn()] || null;

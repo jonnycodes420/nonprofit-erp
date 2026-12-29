@@ -9,12 +9,10 @@
 // afterwards, because undoing a second subscription is a refund.
 "use strict";
 const ORG = require("../orgs/billingOrg");
-const ONE = require("./oneCheckout");
+const ONE = require("../orgs/oneTurn");
 const SECOND = require("./secondPlan");
 const { cancelDayOf, iso, periodEndOf } = require("./stripeDates");
-const { formatChargeDate } = require("./closeLink");
 const { usd } = require("../../shared/numbers/orderFigures");
-const { planFromSubscription } = require("./billingPlans");
 
 const HOUR = 3600;
 const PAGE_LIVES = 2 * HOUR, STILL_GOOD = HOUR / 2;   // how long a page can be finished, and what must be left to hand it back
@@ -31,7 +29,8 @@ const SAID = {
   busy: "Somebody at your organization is signing up right now. Nothing was charged. Try again in a minute.",
   waiting: "Your Steward plan has a payment waiting, so nothing new was set up. Press Manage billing in Settings, or ask your Steward contact.",
 };
-const until = (day, tz) => `Your plan stays open until ${formatChargeDate(day, tz)}, and you can start again after that. Nothing new was set up and nothing was charged.`;
+// `day` already in words, in her own time zone.
+const until = day => `Your plan stays open until ${day}, and you can start again after that. Nothing new was set up and nothing was charged.`;
 const no = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } });
 const UNREAD = no(503, "stripe_unreachable", ORG.UNREAD);
 
@@ -48,8 +47,8 @@ function firstCharge(trialEndsAt, now = nowSec()) {
 // Its unpaid invoices, the oldest first, each with Stripe's own page.
 async function unpaid(stripe, sub) {
   const r = await stripe.invoices.list({ subscription: sub.id, status: "open", limit: 100 }, ORG.ASK);
-  return r.data.filter(i => Number(i.amount_remaining) > 0).sort((a, b) => a.created - b.created)
-    .map(i => ({ cents: Number(i.amount_remaining), at: iso(i.created), url: i.hosted_invoice_url || null }));
+  return r.data.filter(i => i.amount_remaining > 0).sort((a, b) => a.created - b.created)
+    .map(i => ({ cents: i.amount_remaining, at: iso(i.created), url: i.hosted_invoice_url || null }));
 }
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
 const dayOf = (at, tz) => { try { return new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: tz }); } catch { return new Date(at).toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "America/New_York" }); } };
@@ -82,13 +81,13 @@ async function whatRuns(stripe, org, customer) {
 
 // ── The refusals ────────────────────────────────────────────────────────────
 async function refusal(d, org, runs) {
-  const { query, run, billingStripe, billingCustomerColumn, opsAlert, getOrgAccessState, audit } = d;
+  const { query, run, billingStripe, billingCustomerColumn, opsAlert, getOrgAccessState, formatChargeDate, planFromSubscription, audit } = d;
   if (runs.state === "unread") return UNREAD;
   if (runs.state === "several") {
     const told = await SECOND.tell({ query, opsAlert }, org.id, SECOND.running(runs.count));
     return no(409, "several_running", SAID.several + (told ? SAID.told : SAID.ask));
   }
-  if (runs.state === "stops") return no(409, "runs_until", until(runs.day, org.timezone));
+  if (runs.state === "stops") return no(409, "runs_until", until(formatChargeDate(runs.day, org.timezone)));
   // Steward holds the one that runs from here, its plan and its card with it: when it's paid, that is what opens her account.
   const wasShut = ORG.ended(org) || getOrgAccessState(org) !== "full", hold = async () => {
     const full = await billingStripe.subscriptions.retrieve(runs.sub.id, { expand: ["default_payment_method", "customer.invoice_settings.default_payment_method"] }, ORG.ASK);
@@ -112,7 +111,7 @@ const sameTerms = (page, wanted) => { const m = page.metadata || {}; return !m.c
 
 //   o: { orgId, plan, params(org) → Checkout's params, customer() → her Stripe customer, made when she has none }
 async function open(d, o) {
-  const { query, billingStripe: stripe } = d;
+  const { query, billingStripe: stripe, closeOthers } = d;
   const answer = await ONE.turn(o.orgId, async () => {
     let customer, org, runs;
     try {
@@ -121,7 +120,7 @@ async function open(d, o) {
       org = await ORG.orgById(query, o.orgId);
       const params = await o.params(org);
       const pages = await ONE.closePages(stripe, customer, { keep: s => !!s.url && s.expires_at > nowSec() + STILL_GOOD && sameTerms(s, params.metadata) });
-      if (!pages.ok || !(await ONE.closeOthers({ query, stripe }, o.orgId, ""))) return no(409, "just_finished", SAID.finished);
+      if (!pages.ok || !(await closeOthers({ query, stripe }, o.orgId, ""))) return no(409, "just_finished", SAID.finished);
       runs = await whatRuns(stripe, org, customer);
       if (runs.state !== "none") {
         // The page she could have gone back to can't be finished either: it would be the second one.

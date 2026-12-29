@@ -20,9 +20,9 @@ const routers = {
 function mount(ctx) {
 const {
   applyAgreedBandMoves, billingConfigError, billingCustomerColumn, billingStripe, billingStripeMode,
-  checkRecordBand, closePlan, crypto, customerAgreement, displayNameCase, effectivePlanLimits,
+  checkRecordBand, closeOtherCheckouts, closePlan, crypto, customerAgreement, displayNameCase, effectivePlanLimits,
   firstChargeSentence, formatChargeDate, getOrgAccessState, opsAlert, orgPlanTier, orgTzName, otherBillingMode,
-  PLAN_LIMITS, PLAN_PRICE_ENV, PRICING, processTrialReminders, publicAppUrl, query, RECOVERY_SECRET,
+  planFromSubscription, PLAN_LIMITS, PLAN_PRICE_ENV, PRICING, processTrialReminders, publicAppUrl, query, RECOVERY_SECRET,
   requireAdmin, requireAuth, requireSuperAdmin, run, wrap,
 } = ctx;
 let app = routers.r0;
@@ -343,7 +343,7 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
     };
   };
   try {
-    const r = await SIGNUP.open({ query, run, billingStripe, billingCustomerColumn, opsAlert, getOrgAccessState, audit: req.audit && (s => req.audit.summary(s)) },
+    const r = await SIGNUP.open({ query, run, billingStripe, billingCustomerColumn, opsAlert, getOrgAccessState, formatChargeDate, planFromSubscription, closeOthers: closeOtherCheckouts, audit: req.audit && (s => req.audit.summary(s)) },
       { orgId: req.user.orgId, params, customer: () => ensureStripeCustomer(req.user.orgId, req.user.email) });
     res.status(r.status).json(r.body);
   } catch (err) {
@@ -519,7 +519,7 @@ function verifyCancelToken(token) {
 }
 
 // THE CANCEL, of every subscription running for her: cancelPlans.js (FIX-214).
-const cancelOrgSubscription = orgId => cancelAll({ query, run, billingStripe, billingCustomerColumn, opsAlert }, orgId);
+const cancelOrgSubscription = orgId => cancelAll({ query, run, billingStripe, billingCustomerColumn, planFromSubscription, opsAlert }, orgId);
 
 // POST /billing/cancel — the button in Settings → Billing. No phone call.
 app.post("/billing/cancel", requireAuth, requireAdmin, wrap(async (req, res) => {

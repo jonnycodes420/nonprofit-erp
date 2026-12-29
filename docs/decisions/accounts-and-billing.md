@@ -525,7 +525,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 
 ## FIX-214 · one organization, one Steward plan (2026-12-29)
 
-- **Anything that sells a subscription to an organization that exists takes its turn first** (`oneCheckout.js`'s `turn`, one per organization, held outside the database pool). Inside it: close every open Checkout page that sells, then ask `runningFor`, then open. In that order. Never close a `setup` page; it sells nothing. Never take a second turn inside one. Settings' door is `settingsSignup.js`.
+- **Anything that sells a subscription to an organization that exists takes its turn first** (`turn` in `server/orgs/oneTurn.js`, one per organization, held outside the database pool). Inside it: close every open Checkout page that sells, then ask `runningFor`, then open. In that order. Never close a `setup` page; it sells nothing. Never take a second turn inside one. Settings' door is `settingsSignup.js`.
 - **`runningFor` looks at the customer and at the organization's id in Stripe's metadata**, because a pair can sit on two customers. A new Steward subscription always carries `orgId` in its metadata.
 - When exactly one good subscription runs and Steward isn't holding it, `putOnFile` puts it on file with its plan. When Stripe can't be read, nothing opens and nothing changes.
 - **Somebody who owes a payment is never offered a plan.** `GET /billing/owed` gives the oldest open invoice and Stripe's page for it. The amount is what is left on it.

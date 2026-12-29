@@ -23,8 +23,8 @@ async function check({ query, stripe, opsAlert }, orgId, { atLeast = 0, body = n
     if (body) return await tell({ query, opsAlert }, orgId, body);
     const org = await ORG.orgById(query, orgId);
     if (!org || !stripe || !opsAlert) return false;
-    const column = require("./stripeKeys").billingStripeMode() === "test" ? "stripe_customer_id_test" : "stripe_customer_id";
-    const all = await ORG.runsFor(stripe, org, org[column]), n = Math.max(ORG.charging(all.subs).length, atLeast);
+    // Both of her customers: a test key only ever sees the test one, and a live key the live one.
+    const all = await ORG.runsFor(stripe, org, [org.stripe_customer_id, org.stripe_customer_id_test]), n = Math.max(ORG.charging(all.subs).length, atLeast);
     return n > 1 ? await tell({ query, opsAlert }, orgId, running(n)) : false;
   } catch (e) { console.error(`[billing] ${orgId} couldn't be checked for a second subscription:`, e && e.message); return false; }
 }

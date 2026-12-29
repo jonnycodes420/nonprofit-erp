@@ -42,7 +42,8 @@ const PAGES = 50;
 async function runsFor(stripe, org, customer) {
   const unread = { state: "unread", subs: [] }, id = (org && org.id) || null, on = (org && org.stripe_subscription_id) || null;
   if (!stripe) return unread;
-  const hers = s => s.id === on || (!!customer && D.idOf(s.customer) === customer) || (!!id && (s.metadata || {}).orgId === id);
+  const customers = [].concat(customer).filter(Boolean);
+  const hers = s => s.id === on || customers.includes(D.idOf(s.customer)) || (!!id && (s.metadata || {}).orgId === id);
   const subs = [];
   try {
     for (let page = 0, after = null; ; page++) {

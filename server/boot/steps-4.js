@@ -719,6 +719,7 @@ require("../../routes/webhooks").mount({
 // SPLIT-2 end
 // SPLIT-2 server.js piece 750
 require("../../routes/billing").mount({
+  planFromSubscription, closeOtherCheckouts: require("../billing/oneCheckout").closeOthers,   // FIX-214
   CLOSE_PLANS, PLAN_LIMITS, PLAN_PRICE_ENV, RECOVERY_SECRET, SYS_AUTO, bcrypt, billingConfigError,
   billingCustomerColumn, billingStripe, billingStripeMode, checkBillingPriceModes, checkPlanLimit,
   checkWebhookSubscriptions, checkoutSessionParams, closePlan, computeTrialEnd, crypto,
