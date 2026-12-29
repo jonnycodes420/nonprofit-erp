@@ -33,6 +33,22 @@ export function blockHasContent(w) {
   }
 }
 
+// FIX-299: does a donor see anything where this block is? Its own content above, and what the server filled in: a match or
+// a countdown only while its campaign runs, a list only with something in it. WidgetView draws nothing when this says no,
+// so a page can ask first and leave out an empty band.
+export function blockDraws(w, ctx) {
+  if (!blockHasContent(w)) return false;
+  switch (w.type) {
+    case "countdown": return !!w.sentence && w.state !== "ended";
+    case "matchchallenge": return !!(w.match && w.match.sentence) && w.match.state !== "ended";
+    case "recentgifts": return Array.isArray(w.gifts) && w.gifts.length > 0;
+    case "campaign": return !!w.campaign;
+    case "funds": return Array.isArray(w.funds) && w.funds.length > 0;
+    case "impact": return !!(ctx && ctx.me && ctx.me.impact && ctx.me.impact.length) || (Array.isArray(w.updates) && w.updates.length > 0);
+    default: return true;
+  }
+}
+
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
 // see tests/fix2-c-hex.test.js for why a public surface does).
 const PAL = {
@@ -80,7 +96,7 @@ function GoalBar({ goal }) {
 // ctx: { giveSlug, me | null, renderMyGiving() — supplied by the host page
 //        (live donor data on the portal, SAMPLE data in the editor) }
 export function WidgetView({ w, ctx }) {
-  if (!blockHasContent(w)) return null;
+  if (!blockDraws(w, ctx)) return null;
   switch (w.type) {
     case "hero":
       return (
@@ -147,12 +163,10 @@ export function WidgetView({ w, ctx }) {
               <a href={`/give/${ctx.giveSlug}?fund=${encodeURIComponent(f.id)}`} style={{ background: "var(--pt-button, var(--pt-primary))", color: "var(--pt-button-fg, "+PAL.white+")", textDecoration: "none", borderRadius: 8, padding: "8px 16px", fontSize: 13, fontWeight: 700, whiteSpace: "nowrap" }}>Give</a>
             </div>
           ))}
-          {!(w.funds || []).length && <div style={muted}>No funds selected yet.</div>}
         </div>
       );
     case "campaign": {
-      const c = w.campaign;
-      if (!c) return null;    // never fabricate — no content, no widget
+      const c = w.campaign;   // never fabricate: no content, no widget (blockDraws)
       return (
         <div style={{ ...cardStyle, padding: 0, overflow: "hidden" }}>
           {/* BUILD-65 Part 3 — non-destructive crop (or focal fallback) into a
@@ -175,9 +189,9 @@ export function WidgetView({ w, ctx }) {
     // Each renders NOTHING when the server had nothing true to hand it: the
     // `campaign` branch above's rule ("never fabricate — no content, no
     // widget"), applied to a deadline nobody set, a match nobody funded and a
-    // list with no gifts in it yet.
+    // list with no gifts in it yet. FIX-299: nor a match or a countdown whose
+    // campaign is over. blockDraws, above, says so for all three.
     case "countdown": {
-      if (!w.sentence) return null;
       return (
         <div style={{ ...cardStyle, textAlign: "center" }}>
           {w.heading ? <div style={{ ...h2, marginBottom: 6 }}>{w.heading}</div> : null}
@@ -187,11 +201,10 @@ export function WidgetView({ w, ctx }) {
     }
     case "matchchallenge": {
       const m = w.match;
-      if (!m) return null;           // nobody has entered one
       const pct = m.potCents > 0 ? Math.min(100, Math.round((m.claimedCents / m.potCents) * 100)) : 0;
       return (
         <div className="w-match" style={{ ...cardStyle }}>
-          <div style={{ ...h2, marginBottom: 6 }}>Your gift is doubled</div>
+          <div style={{ ...h2, marginBottom: 6 }}>{m.state === "met" ? "The match has been met" : "Gifts are being doubled"}</div>
           <p style={{ fontSize: 14, lineHeight: 1.7, margin: "0 0 10px", color: PAL.bodyDark }}>{m.sentence}</p>
           <div style={{ height: 10, background: PAL.wash, borderRadius: 5, overflow: "hidden" }}>
             <div style={{ width: `${Math.max(2, pct)}%`, height: "100%", background: "var(--pt-primary)" }} />
@@ -200,12 +213,12 @@ export function WidgetView({ w, ctx }) {
       );
     }
     case "recentgifts": {
-      const gifts = Array.isArray(w.gifts) ? w.gifts : [];
-      if (!gifts.length) return null;   // an empty list says nothing worth a card
+      const gifts = w.gifts;
+      const nobodyNamed = gifts.every(g => !g.amount && g.who === "Anonymous");   // FIX-299: a count, not eight lines of one word
       return (
         <div className="w-recentgifts" style={{ ...cardStyle }}>
           <div style={{ ...h2, marginBottom: 8 }}>{w.heading || "Recent gifts"}</div>
-          <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+          {nobodyNamed ? <p style={{ fontSize: 14, margin: 0, color: PAL.bodyDark }}>{gifts.length} recent {gifts.length === 1 ? "gift" : "gifts"}.</p> : <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
             {gifts.map((g, i) => (
               <li key={i} style={{ display: "flex", justifyContent: "space-between", gap: 10,
                                    fontSize: 14, padding: "6px 0", borderTop: i ? `1px solid ${PAL.wash}` : "none" }}>
@@ -216,7 +229,7 @@ export function WidgetView({ w, ctx }) {
                 {g.amount ? <span style={muted}>{g.amount}</span> : null}
               </li>
             ))}
-          </ul>
+          </ul>}
           <div style={{ ...muted, fontSize: 12, marginTop: 10, lineHeight: 1.5 }}>{w.definition}</div>
         </div>
       );
@@ -227,7 +240,6 @@ export function WidgetView({ w, ctx }) {
       // no matches, and the editor's sample donor, used to see nothing/sample
       // here even when the org had real published updates).
       const updates = (ctx.me?.impact?.length) ? ctx.me.impact : (w.updates || []);
-      if (!updates.length) return null;
       return (
         <div style={cardStyle}>
           <h2 style={h2}>{w.heading || "What your giving made possible"}</h2>

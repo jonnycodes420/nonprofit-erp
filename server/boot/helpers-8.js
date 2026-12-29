@@ -1093,10 +1093,15 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
             // (UTC put a gift given at 8 PM in New York on the night it began "before" it).
             [ctx.campaignId, org.id, await orgTzName(org.id)]);   // ORG_TZ_SEAM_OK
           const since = Math.round((Number(sum?.raised) || 0) * 100);
+          // FIX-299: a match is only for as long as its campaign runs, on the one rule for dates. Once that is over there is
+          // no sentence at all, so nothing that reads this can promise a donor a doubled gift.
+          const over = require("../../shared/numbers/endsOn").endsOn(ctx.campaignEndDate || null, { today: ctx.today || null }).state === "ended";
+          const state = over ? "ended" : since >= pot ? "met" : "open";
           r.match = {
+            state, endDate: ctx.campaignEndDate || null,
             potCents: pot, sponsor: c.match_sponsor || null,
             claimedCents: Math.min(pot, since), remainingCents: Math.max(0, pot - since),
-            sentence: CP.matchSentence({ matchCents: pot, raisedSinceMatchCents: since, sponsor: c.match_sponsor || "" }),
+            sentence: over ? null : CP.matchSentence({ matchCents: pot, raisedSinceMatchCents: since, sponsor: c.match_sponsor || "" }),
             definition: CP.MATCH_DEFINITION,
           };
         }
@@ -1135,7 +1140,7 @@ async function resolveWidgetsPublic(org, widgets, ctx = {}) {
         anonymous: row.anonymous === true,   // GIFTS-3
         date: row.date,
       }, { showAmounts }));
-      r.definition = CP.RECENT_GIFTS_DEFINITION;
+      r.definition = CP.recentGiftsDefinition(!ctx.campaignId);
     }
     if (w.type === "impact") {
       // Public view: ORG-WIDE published updates only (targeted updates need
