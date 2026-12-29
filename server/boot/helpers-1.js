@@ -238,7 +238,7 @@ function webhookSubHealth() {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 178
 
-async function ensureOrgLedger(orgId, { heal = false } = {}) {
+async function ensureOrgLedger(orgId, { heal = false, chartOnly = false } = {}) {
   const probe = async () => {
     const [contrib] = await query("SELECT id FROM accounts WHERE org_id = ? AND code = '4010' LIMIT 1", [orgId]);
     const [grant] = await query("SELECT id FROM accounts WHERE org_id = ? AND type = 'revenue' AND subtype = 'grants' ORDER BY code ASC LIMIT 1", [orgId]);
@@ -246,37 +246,63 @@ async function ensureOrgLedger(orgId, { heal = false } = {}) {
     const genFundId = await require("../../shared/numbers/defaultFund").defaultFundId(query, orgId);
     return { contribAcctId: contrib?.id || null, grantAcctId: grant?.id || contrib?.id || null, genFundId };
   };
+  // chartOnly: a workbook's import, before it reads the file. The funds the file names come first, so a General Operating isn't made ahead of them.
+  const complete = () => ids.contribAcctId && (ids.genFundId || chartOnly);
   let ids = await probe();
-  if (ids.contribAcctId && ids.genFundId) {
-    if (heal) await require("../../shared/numbers/defaultFund").ensureDefaultFund(query, run, orgId, ids.genFundId);   // a write path: stamp it once
+  if (complete()) {
+    if (heal && ids.genFundId) await require("../../shared/numbers/defaultFund").ensureDefaultFund(query, run, orgId, ids.genFundId);   // a write path: stamp it once
     return ids;
   }
 
-  // Missing pieces — provision under an advisory lock so two concurrent
-  // stamps (e.g. parallel webhook deliveries) can't double-build the chart.
-  await withAdvisoryLock("orgledger:" + orgId, async () => {
-    const existing = await query("SELECT id FROM accounts WHERE org_id = ? LIMIT 1", [orgId]);
-    if (!existing.length) {
-      await seedOrgData(orgId); // full standard chart + General Operating fund
-    } else {
-      // A partial chart (org built its own accounts): add only what's missing.
-      const partial = await probe();
-      if (!partial.contribAcctId) {
-        await run("INSERT INTO accounts (id, org_id, code, name, type, subtype) VALUES (?,?,?,?,?,?)",
-          [newId("acc"), orgId, "4010", "Individual Contributions", "revenue", "contributions"]);
-      }
-      if (!partial.genFundId) {
-        // FIX-43: five values for five columns. `VALUES (?,?,?,?,false)` with a
-        // fifth bound value threw on every org with accounts and no
-        // unrestricted fund, which is where "Undo all of setup" leaves one.
-        await run("INSERT INTO fin_funds (id, org_id, name, description, restricted) VALUES (?,?,?,?,?)",
-          [newId("ff"), orgId, "General Operating", "General unrestricted operating fund", false]);
-      }
+  // Missing pieces — provision under one lock so two concurrent stamps (e.g. parallel webhook deliveries) can't
+  // double-build the chart.
+  // FIX-226: ON ONE CONNECTION. Each caller kept a connection for the lock and asked for more to build with, so a few
+  // organizations' first gifts at once kept every connection, and other organizations' gifts were turned away or lost their
+  // line in the books. Now this process's callers stand in a line that keeps nothing (inLine); the one whose turn it is looks
+  // again, and only then takes the lock and does the work on that same connection (withPinnedLock).
+  const Q = require("../db/query"), key = "orgledger:" + orgId, WAIT = 15000;
+  const busy = () => Object.assign(new Error("Steward is busy, try again."), { code: "busy", status: 503 });
+  let made = false;
+  const build = async () => {
+    await seedOrgData(orgId, { fund: !chartOnly }); // full standard chart + General Operating fund; nothing where any account exists
+    // A partial chart (org built its own accounts, or its only unrestricted fund is retired): add only what's missing.
+    const partial = await probe();
+    if (!partial.contribAcctId) {
+      await run("INSERT INTO accounts (id, org_id, code, name, type, subtype) VALUES (?,?,?,?,?,?)",
+        [newId("acc"), orgId, "4010", "Individual Contributions", "revenue", "contributions"]);
     }
-  });
-  ids = await probe();
+    if (!partial.genFundId && !chartOnly) {
+      // FIX-43: five values for five columns. `VALUES (?,?,?,?,false)` with a
+      // fifth bound value threw on every org with accounts and no
+      // unrestricted fund, which is where "Undo all of setup" leaves one.
+      await run("INSERT INTO fin_funds (id, org_id, name, description, restricted) VALUES (?,?,?,?,?)",
+        [newId("ff"), orgId, "General Operating", "General unrestricted operating fund", false]);
+    }
+  };
+  const lookThenBuild = async () => {
+    ids = await probe();
+    if (complete()) return;   // somebody ahead built it
+    await build();
+    ids = await probe();
+    made = true;
+  };
+  if (Q.inAmbientTransaction()) {
+    // Already on a connection of its own, so it neither stands in line nor asks for another. The lock is the transaction's:
+    // nobody else can see this chart before it commits, so letting go sooner is how a second one gets built.
+    await query("SELECT pg_advisory_xact_lock(hashtext(?))", [key]);
+    await lookThenBuild();
+  } else {
+    const turn = await require("../shared/inLine").inLine(key, async () => {
+      ids = await probe();
+      if (complete()) return;
+      let late = true;
+      await Q.withPinnedLock(key, () => { late = false; return lookThenBuild(); }, { giveUpMs: WAIT }).catch(e => { throw late && !e.code ? busy() : e; });
+    }, { waitMs: WAIT });
+    if (!turn.ran) throw busy();
+  }
+  if (!complete()) throw busy();   // never go on without a fund
   if (heal && ids.genFundId) await require("../../shared/numbers/defaultFund").ensureDefaultFund(query, run, orgId, ids.genFundId);
-  if (heal) {
+  if (heal && made) {   // once for each chart built, not once for each gift that waited for it
     // Reaching here from a STAMP means an org existed without a usable ledger
     // — the provisioning gap W-3 found. The stamp still lands (self-healed),
     // but the gap is surfaced, never swallowed.

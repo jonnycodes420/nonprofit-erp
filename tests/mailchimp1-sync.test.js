@@ -30,8 +30,13 @@
 //   §9  FIX-159: somebody marked do not ask for money carries that tag there, put
 //       on at night too; it comes off only when the mark does, and only where
 //       Steward put it.
+//   §10 FIX-208: the stand-in pages as Mailchimp does. Everybody who stopped there is
+//       marked here however long the list, when it moves while it is read, and when a
+//       page fails; a list that wasn't read to its end says so, adds nobody and never
+//       looks read; it reaches the person, not only the address.
 //
-// HOW IT WOULD GO RED: let a 400 on one member escape `pushAudience` (§1 and
+// HOW IT WOULD GO RED: read one page, or take the overlap out of emailToolList.js
+// (§10); let a 400 on one member escape `pushAudience` (§1 and
 // §3 go red: the run 502s and the card is broken); drop the `demo-file` or
 // address check (§2); write a suppression for an unknown address (§4).
 // Proven able to fail: with pushAudience's per-address catch removed, §1, §3
@@ -43,7 +48,7 @@
 const http = require("http");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
-const { ok, summary, login, api, q, closeDb } = require("./helpers");
+const { BASE, ok, summary, login, api, q, closeDb } = require("./helpers");
 const { testNow } = require("./clock");
 
 process.env.STEWARD_CREDENTIAL_KEY = process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789";
@@ -56,7 +61,7 @@ const E = n => `${n}@${DOMAIN}`;
 const REFUSED = E("gina");                     // Mailchimp refuses this one
 const STRANGER = E("stranger");                // on the list, nobody in Steward
 
-const TABLES = ["email_tool_tags", "group_members", "audiences", "email_marketing_activity", "email_marketing_campaigns", "email_marketing_connections",
+const TABLES = ["org_mail_types", "donor_merges", "data_health_runs", "email_tool_tags", "group_members", "audiences", "email_marketing_activity", "email_marketing_campaigns", "email_marketing_connections",
                 "email_suppressions", "interactions", "gifts", "donors", "users"];
 
 // ── THE STAND-IN ───────────────────────────────────────────────────────────
@@ -77,13 +82,10 @@ function mock(req, res) {
       return send(401, { title: "API Key Invalid", status: 401, detail: "Your API key may be invalid, or you've attempted to access the wrong datacenter." });
     if (req.method === "GET" && path === `/lists/${AUD}/members`) {
       const status = url.searchParams.get("status");
-      if (status === "unsubscribed")
-        return send(200, { members: [
-          { email_address: E("marion"), status: "unsubscribed", last_changed: today },
-          { email_address: STRANGER, status: "unsubscribed", last_changed: today }] });
+      if (status || seen.holds) return page(status, url.searchParams, send, res);
       if (seen.refuseList && !status) return send(500, {});
       if (seen.onList && !status) await seen.onList();
-      const all = status ? [] : [...members.values()], from = Number(url.searchParams.get("offset") || 0);
+      const all = [...members.values()], from = Number(url.searchParams.get("offset") || 0);
       return send(200, { members: all.slice(from, from + 1000).map(m => ({ email_address: m.email, status: m.status || "subscribed", tags_count: m.tags.size, tags: [...m.tags].slice(0, 50).map((name, i) => ({ id: i, name })) })), total_items: all.length });
     }
     if (req.method === "GET" && path === "/campaigns")
@@ -117,6 +119,21 @@ function mock(req, res) {
     }
     send(404, { title: "Resource Not Found", status: 404, detail: path });
   });
+}
+
+// FIX-208: who has stopped there, a page at a time: `count` at most 1,000, `offset`, `total_items`, sorted when asked. `at(n, res)` answers
+// the nth page of a read instead of the stand-in; `after(n)` runs once the nth has gone. `holds`: the whole audience, for the preview.
+const stops = (names, status = "unsubscribed") => names.map((n, i) => ({ email_address: E(n), status, last_changed: new Date(Date.UTC(2026, 0, 5, 12) + i * 60000).toISOString() }));
+const two = () => [E("marion"), STRANGER].map(e => ({ email_address: e, status: "unsubscribed", last_changed: today }));
+const there10 = { unsubscribed: two(), cleaned: [], n: 0, at: null, after: null };
+function page(status, P, send, res) {
+  const n = ++there10.n;
+  if (there10.at && there10.at(n, { send, res, status }) === true) return;
+  let all = status ? there10[status] : seen.holds;
+  if (P.get("sort_field") === "last_changed") all = [...all].sort((a, b) => a.last_changed.localeCompare(b.last_changed) * (P.get("sort_dir") === "DESC" ? -1 : 1));
+  const from = Number(P.get("offset") || 0);
+  send(200, { members: all.slice(from, from + Math.min(1000, Number(P.get("count") || 10))), total_items: all.length });
+  if (there10.after) there10.after(n, all[from + 999] || null);
 }
 
 async function seal(token) {
@@ -161,6 +178,157 @@ const card = async tok => {
   const r = await api("GET", "/connections", tok);
   return (r.body.cards || []).find(c => c.id === "email:mailchimp");
 };
+
+// ── §10 · FIX-208, EVERYBODY WHO STOPPED THERE IS STOPPED HERE ─────────────
+async function wholeList() {
+  const id = n => `d_mc1_${n}`, all = (n, p = "f") => Array.from({ length: n }, (_, i) => `${p}${i + 1}`), other = "org_mc1other";
+  const add = async (names, more = {}) => { for (const n of names) await q(`INSERT INTO donors (id,org_id,name,email,email2,stage,total_giving,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'active',100,'system:test','test')`,
+    [more.id || id(n), more.org || ORG, `Test ${n}`, E(more.email || n), more.email2 ? E(more.email2) : null]); };
+  const fresh = async push => { await setup(push); Object.assign(there10, { unsubscribed: [], cleaned: [], n: 0, at: null, after: null }); seen.puts.length = 0; seen.holds = null; return login(ADMIN); };
+  const EM = require("../routes/email");
+  EM.mount({ isBlockedAddress: require("../server/mail/mailBlock").isBlockedAddress, orgMailGateCache: new Map(), query: (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () => "$" + (++i)), args); } });
+  // Campaigns are on for everyone here, so a refusal is the person's own mark and not the organization's switch.
+  const mail = async n => { await q("UPDATE orgs SET emails_enabled=true, onboarded_at=NOW() WHERE id=$1", [ORG]);
+    await q(`INSERT INTO org_mail_types (org_id,type_key,is_on,audience,set_at,created_by) VALUES ($1,'campaign',true,'everyone',NOW(),'system:test') ON CONFLICT DO NOTHING`, [ORG]); const d = await EM.donorMailDecision("campaign", E(n), ORG, null); return d.send ? "sent" : d.reason; };
+  // David stopped on the October letter, which every read here also brings in.
+  const marked = async col => new Set((await q(`SELECT id FROM donors WHERE org_id=$1 AND ${col} AND id <> 'd_mc1_david'`, [ORG])).map(r => r.id.slice(6)));
+  const lines = async n => (await q(`SELECT note, date::text AS date FROM interactions WHERE donor_id=$1 AND created_by='system:email-marketing/mailchimp'`, [id(n)]));
+  const lastRead = async () => { const [r] = await q(`SELECT last_synced_at::text AS t FROM email_marketing_connections WHERE id='emc_mc1'`); return r.t; };
+  const read = async tok => { there10.n = 0; const r = await api("POST", "/email-marketing/mailchimp/sync", tok); return { ...r.body, status: r.status }; };
+  const NOT_ALL = "Steward hasn't read all of Mailchimp's unsubscribes yet, so somebody who stopped there may still get email from Steward. It reads the whole list again on the next check.";
+  const conn = async tok => { const c = await card(tok); return `${c.status} | ${c.sentence}`; };
+  const partway = n => `Mailchimp stopped answering partway through its list of unsubscribes. The ${n} Steward had read are saved, and it reads the whole list again on the next check.`;
+
+  // Long: 2,500 unsubscribes and 2,100 addresses that stopped working. On file: the first, one past the first page, and the last.
+  let tok = await fresh(false);
+  await add(["f1", "f1500", "f2500", "x1", "x1500", "x2100", "calm"]);
+  there10.unsubscribed = stops(all(2500)); there10.cleaned = stops(all(2100, "x"), "cleaned");
+  await read(tok);
+  ok("§10 2,500 unsubscribes: the first, number 1,500 and the last are all marked, and nobody else", [...await marked("do_not_email")].sort().join() === "f1,f1500,f2500", [...await marked("do_not_email")].join());
+  ok("§10 2,100 addresses that stopped working: the same", [...await marked("email_unreachable")].sort().join() === "x1,x1500,x2100", [...await marked("email_unreachable")].join());
+  ok("§10 …and Steward's own mail refuses the last of each, and nobody else", await mail("f2500") === "unsubscribed" && await mail("x2100") !== "sent" && await mail("calm") === "sent", `${await mail("f2500")} | ${await mail("x2100")} | ${await mail("calm")}`);
+  ok("§10 …the line is dated the day it happened there", (await lines("f2500")).length === 1 && (await lines("f2500"))[0].note === "Unsubscribed in Mailchimp." && (await lines("f2500"))[0].date.slice(0, 10) === "2026-01-07" && (await lines("x2100"))[0].note === "Email stopped working in Mailchimp.", JSON.stringify([await lines("f2500"), await lines("x2100")]));
+  const again = await read(tok);
+  ok("§10 read twice: nothing is new, and there is no second line", again.sentence === "1 campaign read back." && (await lines("f1")).length === 1 && (await lines("x1")).length === 1, again.sentence);
+
+  // It moves while it is read. Five near the front sign up again: everybody behind them moves up five, across the page's edge.
+  const edge = [995, 996, 997, 998, 999, 1000, 1001, 1002, 1003, 1004, 1005, 1006].map(n => `f${n}`);
+  const leave = n => { there10.unsubscribed = there10.unsubscribed.slice(n); };
+  tok = await fresh(false); await add([...edge, "late"]); there10.unsubscribed = stops(all(2500));
+  there10.after = n => { if (n === 1) { leave(5); there10.unsubscribed = [...there10.unsubscribed, { email_address: E("late"), status: "unsubscribed", last_changed: new Date(Date.UTC(2026, 1, 1)).toISOString() }]; } };
+  await read(tok); let m = await marked("do_not_email");
+  ok("§10 somebody leaves the front of the list between two pages: nobody is skipped, and somebody who stops meanwhile is read", [...edge, "late"].every(n => m.has(n)), [...edge, "late"].filter(n => !m.has(n)).join());
+  tok = await fresh(true); await add([...edge, "calm"]); there10.unsubscribed = stops(all(2500)); there10.after = n => { if (n === 1) leave(300); };
+  const moved = await read(tok); m = await marked("do_not_email");
+  ok("§10 it moves further than that: the list is started again, and nobody is skipped", moved.ok === true && edge.every(n => m.has(n)) && !/hasn't read/.test(moved.sentence) && seen.puts.includes(E("calm")), `${edge.filter(n => !m.has(n)).join()} ${moved.sentence}`);
+  tok = await fresh(true); await add(["f1", "calm"]); there10.unsubscribed = stops(all(6000)); there10.after = () => leave(300);
+  const never = await read(tok);
+  ok("§10 it moves every time: it says so, adds nobody, and isn't read", never.ok === true && never.sentence.endsWith(`${NOT_ALL} It added nobody this time.`) && !/Nothing had changed/.test(never.sentence) && !seen.puts.length && await lastRead() === null && there10.n < 20, `${never.sentence} puts=${seen.puts.length} n=${there10.n}`);
+
+  // Everybody stopped in the same second, and the one each page ends with goes to the front: every try loses its place at page two.
+  tok = await fresh(true); await add(["f1", "f1500", "f2500", "calm"]); there10.unsubscribed = stops(all(2500)).map(r => ({ ...r, last_changed: today }));
+  there10.after = (n, last) => { if (last) there10.unsubscribed = [last, ...there10.unsubscribed.filter(r => r !== last)]; };
+  const ties = await read(tok); m = await marked("do_not_email");
+  ok("§10 a list that won't hold still is read to its end on the last try, everybody is saved, and it still isn't called read", ["f1", "f1500", "f2500"].every(n => m.has(n)) && ties.sentence.endsWith(`${NOT_ALL} It added nobody this time.`) && !seen.puts.length && await lastRead() === null, `${[...m].join()} ${ties.sentence}`);
+
+  // Adding is turned off, the tool disconnected, or another list chosen while the unsubscribes are read.
+  for (const [what, set] of [["adding turned off", "mapping = jsonb_set(mapping, '{push}', 'false')"], ["the tool disconnected", "status = 'disconnected'"], ["another list chosen", `mapping = jsonb_set(mapping, '{audienceId}', '"other"')`]]) {
+    tok = await fresh(true); await add(["f1", "calm"]); there10.unsubscribed = stops(all(3)); seen.tagCalls.length = 0;
+    there10.at = (n, r) => { if (n !== 1) return false; q(`UPDATE email_marketing_connections SET ${set} WHERE id='emc_mc1'`).then(() => r.send(200, { members: there10.unsubscribed, total_items: 3 })); return true; };
+    await read(tok);
+    ok(`§10 ${what} while the unsubscribes are read: nobody is sent and nobody is tagged`, !seen.puts.length && !seen.tagCalls.length && (await marked("do_not_email")).has("f1"), `${seen.puts.join()} ${seen.tagCalls.length}`);
+    if (what === "another list chosen") ok("§10 …and the list chosen isn't called read", await lastRead() === null, String(await lastRead()));
+  }
+
+  // 1,000 addresses that stopped working: a small group of people is held at a time, and their lines go in one statement.
+  tok = await fresh(false); there10.unsubscribed = []; there10.cleaned = stops(all(1000, "g"), "cleaned");
+  await q(`INSERT INTO donors (id,org_id,name,email,stage,total_giving,created_by,created_by_name) SELECT 'd_mc1_g'||n, $1, 'Test g'||n, 'g'||n||$2, 'active', 100, 'system:test', 'test' FROM generate_series(1,1000) n`, [ORG, `@${DOMAIN}`]);
+  await q("DROP SEQUENCE IF EXISTS f208_once"); await q("CREATE SEQUENCE f208_once");
+  await q(`CREATE OR REPLACE FUNCTION f208_dead() RETURNS TRIGGER AS $$ BEGIN IF nextval('f208_once') = 1 THEN RAISE EXCEPTION 'deadlock for the test' USING ERRCODE='40P01'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+  await q(`CREATE TRIGGER f208_dead BEFORE UPDATE OF email_unreachable ON donors FOR EACH ROW WHEN (OLD.id LIKE 'd_mc1_g%') EXECUTE FUNCTION f208_dead()`);
+  let gone; try { gone = await read(tok); } finally { await q("DROP TRIGGER f208_dead ON donors"); await q("DROP FUNCTION f208_dead()"); await q("DROP SEQUENCE f208_once"); }
+  const [held] = await q(`SELECT COALESCE(MAX(n),0)::int AS most, COALESCE(SUM(n),0)::int AS all FROM (SELECT COUNT(*) n FROM interactions WHERE org_id=$1 AND note LIKE 'Email stopped working%' GROUP BY xmin::text) t`, [ORG]);
+  const [st] = await q(`SELECT COUNT(DISTINCT xmin::text||'/'||cmin::text)::int AS n FROM interactions WHERE org_id=$1 AND note LIKE 'Email stopped working%'`, [ORG]);
+  ok("§10 1,000 dead addresses: never more than 100 people held at once, their lines in one statement each time, and a deadlock is tried again", (await marked("email_unreachable")).size === 1000 && held.all === 1000 && held.most <= 100 && st.n <= 20 && !/hasn't read/.test(gone.sentence), JSON.stringify([held, st, gone.sentence]));
+
+  // The second page fails. What was read is kept.
+  tok = await fresh(true); await add(["f1", "f1500", "calm"]); there10.unsubscribed = stops(all(2500)); await read(tok); const t0 = await lastRead();
+  await add(["f700", "f2000", "new1"]); seen.puts.length = 0; there10.at = (n, r) => (n === 2 ? (r.send(503, {}), true) : false);
+  const half = await read(tok); m = await marked("do_not_email");
+  ok("§10 the second page fails: the first page's people are marked", half.status === 502 && m.has("f700") && !m.has("f2000"), `${half.status} ${[...m].join()}`);
+  ok("§10 …nobody is added, and 'Last read' hasn't moved", !!t0 && !seen.puts.length && await lastRead() === t0, `${seen.puts.join()} ${t0} ${await lastRead()}`);
+  ok("§10 …it says how many, after the press and on the card, which reads broken", half.sentence === partway("1,000") && await conn(tok) === `broken | ${partway("1,000")}`, `${half.sentence} || ${await conn(tok)}`);
+  there10.at = null; const whole = await read(tok); m = await marked("do_not_email");
+  ok("§10 …and the next read finishes it, and the card stops saying it", whole.ok === true && m.has("f2000") && await lastRead() !== t0 && seen.puts.includes(E("new1")) && /^healthy/.test(await conn(tok)) && !/partway/.test(await conn(tok)), await conn(tok));
+  there10.cleaned = stops(all(1500, "x"), "cleaned"); there10.at = (n, r) => (r.status === "cleaned" && n === 5 ? (r.res.destroy(), true) : false);
+  const deadHalf = await read(tok);
+  ok("§10 it stops answering during the addresses that stopped working: it says that", deadHalf.sentence === "Mailchimp stopped answering partway through its list of addresses that stopped working. The 3,500 Steward had read are saved, and it reads the whole list again on the next check.", deadHalf.sentence);
+  there10.at = (n, r) => (r.res.destroy(), true); const silent = await read(tok);
+  ok("§10 no answer at all is said in plain words", silent.sentence === "Mailchimp didn't answer. Steward will try again on the next check.", silent.sentence);
+
+  // An answer that can't be read isn't "nobody unsubscribed".
+  for (const [what, answer] of [["cut off", r => { r.res.writeHead(200, { "Content-Type": "application/json" }); r.res.end('{"members":[{"email_address":"f1@'); }], ["with no list in it", r => r.send(200, { total_items: 0 })]]) {
+    tok = await fresh(true); await add(["f1", "f2", "f3"]); there10.unsubscribed = stops(all(3)); there10.at = (n, r) => (n === 1 ? (answer(r), true) : false);
+    const cut = await read(tok);
+    ok(`§10 an answer ${what}, with adding on: nobody is sent to Mailchimp, and the card says it failed`, cut.status === 502 && !seen.puts.length && await conn(tok) === "broken | Mailchimp's answer was cut off. Steward will try again on the next check.", `${seen.puts.join()} ${await conn(tok)}`);
+  }
+
+  // "Slow down" partway: nothing is broken, and the line stays until a whole read.
+  tok = await fresh(false); await add(["f1", "f1500"]); there10.unsubscribed = stops(all(2500));
+  there10.at = (n, r) => (n === 2 ? (r.res.setHeader("Retry-After", "600"), r.send(429, {}), true) : false);
+  const slow = await read(tok); m = await marked("do_not_email");
+  ok("§10 'slow down' partway: what was read is saved and it says the rest isn't", slow.ok === true && slow.sentence === `1 unsubscribe brought in, 1 record updated. ${NOT_ALL}` && m.has("f1") && !m.has("f1500") && await lastRead() === null, slow.sentence);
+  ok("§10 …the card is healthy and says it too", (await conn(tok)).startsWith("healthy") && (await conn(tok)).endsWith(NOT_ALL), await conn(tok));
+  there10.at = null; await read(tok);
+  ok("§10 …and a whole read clears it", !/hasn't read/.test(await conn(tok)) && (await marked("do_not_email")).has("f1500") && !!await lastRead(), await conn(tok));
+  // Somebody Steward couldn't save is the same to her as somebody it didn't read.
+  tok = await fresh(true); await add(["f1", "f2", "f3"]); there10.unsubscribed = stops(all(3));
+  await q(`CREATE OR REPLACE FUNCTION f208_refuse() RETURNS TRIGGER AS $$ BEGIN RAISE EXCEPTION 'refused for the test'; END $$ LANGUAGE plpgsql`);
+  await q(`CREATE TRIGGER f208_refuse BEFORE UPDATE ON donors FOR EACH ROW WHEN (OLD.id = '${id("f2")}') EXECUTE FUNCTION f208_refuse()`);
+  let unsaved; try { unsaved = await read(tok); } finally { await q("DROP TRIGGER f208_refuse ON donors"); await q("DROP FUNCTION f208_refuse()"); }
+  m = await marked("do_not_email");
+  ok("§10 one person can't be saved: the others are, nobody is added, and it isn't called read", m.has("f1") && !m.has("f2") && m.has("f3") && unsaved.sentence.endsWith(`${NOT_ALL} It added nobody this time.`) && !seen.puts.length && await lastRead() === null, unsaved.sentence);
+  await read(tok); ok("§10 …and the next read saves them", (await marked("do_not_email")).has("f2") && !!await lastRead());
+
+  // Who it reaches. Another organization has somebody at one of the addresses.
+  await q(`DELETE FROM donors WHERE org_id=$1`, [other]); await q(`DELETE FROM orgs WHERE id=$1`, [other]);
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,'MC1 Other','mc1-other',1,'active','team')`, [other]);
+  try {
+    const seven = async () => {
+      tok = await fresh(false); await add(["ada", "dee", "eli", "fay", "cal", "jo"]); await add(["ben"], { email: "home" }); await add(["bea"], { email: "home" });
+      await q(`UPDATE donors SET email2=$2 WHERE id=$1`, [id("eli"), E("eli-two")]);
+      await api("PUT", `/donors/${id("cal")}`, tok, { name: "Test cal", email: E("cal-new") }); await api("DELETE", `/donors/${id("dee")}`, tok);
+      await api("PUT", `/donors/${id("jo")}`, tok, { name: "Test jo", email: E("jo-new") });
+      await q(`INSERT INTO email_suppressions (id,org_id,email,reason,source) VALUES ('sup_mc1_fay',$1,$2,'unsubscribed','campaign')`, [ORG, E("fay")]);
+      await q(`DELETE FROM donors WHERE id='d_other_ada'`); await add(["ada"], { id: "d_other_ada", org: other });
+    };
+    const WHO = ["ada", "bea", "ben", "cal", "dee", "eli", "fay"], AT = ["ada", "home", "cal", "dee", "eli-two", "fay"];
+    const check = async how => {
+      m = await marked("do_not_email"); const count = []; for (const n of WHO) count.push((await lines(n)).length);
+      ok(`§10 ${how}: both people at a shared address, a new address since, the Trash, a second address, an address already stopped: all marked, one line each`, WHO.every(n => m.has(n)) && m.size === 7 && count.every(c => c === 1), `${[...m].join()} ${count.join()}`);
+      ok(`§10 ${how}: Cal isn't emailed at the new address`, await mail("cal-new") !== "sent", await mail("cal-new"));
+      const [o] = await q(`SELECT do_not_email AS d FROM donors WHERE id='d_other_ada'`); ok(`§10 ${how}: another organization's person at the same address isn't marked`, !o.d);
+      const st = await q(`SELECT 1 FROM email_suppressions WHERE org_id=$1 AND email=$2`, [ORG, STRANGER]); ok(`§10 ${how}: an address that is nobody's here is written nowhere`, st.length === 0);
+      ok(`§10 ${how}: an address that stopped working stays on whoever has it now, and doesn't follow Jo to the new one`, !(await marked("email_unreachable")).has("jo"));
+    };
+    await seven(); there10.unsubscribed = [...stops(AT), ...two().slice(1)]; there10.cleaned = stops(["jo"], "cleaned"); await read(tok); await check("the read"); await read(tok);
+    const twice = []; for (const n of WHO) twice.push((await lines(n)).length); ok("§10 the read, twice: still one line each", twice.every(c => c === 1), twice.join());
+    // Mailchimp's own message, for an account somebody set up by hand.
+    await seven(); await q(`UPDATE email_marketing_connections SET webhook_secret='mc1hooksecretAAAAAAAAAAAAAAAAAAA' WHERE org_id=$1`, [ORG]);
+    const hook = (type, e) => fetch(`${BASE}/mailchimp/webhook/mc1hooksecretAAAAAAAAAAAAAAAAAAA`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ type, "data[email]": e }).toString() });
+    for (const n of [...AT, "stranger", "ada"]) await hook("unsubscribe", E(n)); await hook("cleaned", E("jo")); await check("Mailchimp's own message");
+  } finally { await q(`DELETE FROM donors WHERE org_id=$1`, [other]); await q(`DELETE FROM orgs WHERE id=$1`, [other]); }
+
+  // The preview: everybody already there is counted, and no number is given for a list that wasn't read to its end.
+  tok = await fresh(true); for (const t of ["gifts", "donors"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]);
+  await q(`INSERT INTO donors (id,org_id,name,email,stage,total_giving,created_by,created_by_name) SELECT 'd_mc1_h'||n, $1, 'Test h'||n, 'h'||n||$2, 'active', 100, 'system:test', 'test' FROM generate_series(1,6000) n`, [ORG, `@${DOMAIN}`]);
+  seen.holds = stops(all(6000, "h"), "subscribed"); const look = async () => (await api("POST", "/email-marketing/mailchimp/preview", tok, { groups: { "builtin:everyone": "News" } })).body;
+  const p1 = await look();
+  ok("§10 the preview, all 6,000 there already: none is new", p1.newToTool === 0 && p1.alreadyThere === 6000 && p1.sentence === "6,000 people, 0 new to Mailchimp.", p1.sentence);
+  there10.n = 0; there10.at = (n, r) => (n === 3 ? (r.send(500, {}), true) : false); const p2 = await look(); there10.at = null;
+  ok("§10 …and when it can't read them all, it says so and gives no number", p2.total === 6000 && p2.newToTool === null && p2.alreadyThere === null && p2.sentence === "6,000 people. Steward couldn't read all of Mailchimp's list, so it can't say how many are new there.", JSON.stringify([p2.newToTool, p2.sentence]));
+  seen.holds = null;
+}
 
 (async () => {
   const srv = await new Promise((resolve, reject) => {
@@ -388,6 +556,7 @@ const card = async tok => {
     ok("§9 …and so it does when the group is deleted", has("sid") && has("tess"), `${tagsOf("sid")} | ${tagsOf("tess")}`);
     await map({ [news]: "News" }); await read();
     ok("§9 …a press takes it off them, and never off somebody marked", !has("sid") && !has("tess") && has("uri"), ["sid", "tess", "uri"].map(tagsOf).join(" | "));
+    await wholeList();
   } catch (e) {
     ok("suite ran without throwing", false, e.stack);
   } finally {

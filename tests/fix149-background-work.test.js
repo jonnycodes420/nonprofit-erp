@@ -5,6 +5,8 @@
 // suite's own database (the shard's server would run some of the jobs and hide a freeze):
 //   §1 told to run 6 jobs at once it runs 4, says so once, and /health says 4; 24 organizations' full rescorings finish
 //   §2 two organizations make their year-end statements at once: exactly one statement a person, for their own gifts
+//      FIX-192: a statement, the one it replaces and its line in the run are saved in one step, on the lane's one connection.
+//      PLANTED: take inOneStep out of statementIssue.js, and "nobody was ever between two statements" is red.
 //   §3 one organization makes its statements while 24 others are rescored
 //   §4 four organizations undo a history import at once: the imported gifts go, the others stay
 //   §5 the connection rule (server/jobs/connectionRule.js): no job above, nor the journey sweep, nor a lock inside a
@@ -82,8 +84,8 @@ const job = (name, orgId, key, payload, { priority = 5 } = {}) => q(
   `INSERT INTO job_queue (id,name,org_id,key,payload,status,priority,run_after,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'waiting',$6,NOW(),'system:test','fix149')`,
   [`job_f149_${++n}`, name, orgId, key, JSON.stringify(payload), priority]);
 const rescore = o => job("handler:scores", o, `scores:${o}`, { orgId: o, full: true, donorIds: [] });
-async function statements(o, people) {
-  const run = `yer_${o}`;
+async function statements(o, people, again = "") {
+  const run = `yer_${o}${again}`;
   await q(`INSERT INTO statement_runs (id,org_id,tax_year,include_hours,total,created_by,created_by_name) VALUES ($1,$2,2025,false,$3,'u_test','Test')`, [run, o, people]);
   await job("yearEndRun", o, `yearEndRun:${run}`, { orgId: o, runId: run }, { priority: 3 });
 }
@@ -151,11 +153,93 @@ async function oneEach(label, o, people) {
     await kill(worker);
 
     // ── §2 · two organizations' year-end statements at once ────────────────
+    // FIX-192: as each write COMMITS the database itself says whether it left a gap. Looking from outside can miss one.
+    await q(`CREATE TABLE f192_gap (what text, donor_id text)`);
+    await q(`CREATE FUNCTION f192_look() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF TG_OP = 'INSERT' AND NOT EXISTS (SELECT 1 FROM statement_run_items i WHERE i.receipt_id = NEW.id) THEN INSERT INTO f192_gap VALUES ('no run', NEW.donor_id); END IF;
+      IF TG_OP = 'UPDATE' AND NEW.voided_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.donor_id = NEW.donor_id AND r.tax_year = NEW.tax_year AND r.voided_at IS NULL) THEN INSERT INTO f192_gap VALUES ('none standing', NEW.donor_id); END IF;
+      RETURN NULL; END $$`);
+    await q(`CREATE CONSTRAINT TRIGGER f192_look AFTER INSERT OR UPDATE ON receipts DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f192_look()`);
+    const gaps = () => q(`SELECT what, COUNT(*)::int n FROM f192_gap GROUP BY 1 ORDER BY 1`);
     worker = await boot("worker");
     const [a, b] = [await org(PEOPLE), await org(PEOPLE)];
     await Promise.all([statements(a, PEOPLE), statements(b, PEOPLE)]);
     finished("§2 two organizations' statements finish side by side", await drained(["yearEndRun"]));
     await oneEach("§2 the first", a, PEOPLE); await oneEach("§2 the second", b, PEOPLE);
+    ok("§2 FIX-192 no statement was ever on file without the run that made it", !(await gaps()).length, await gaps());
+
+    // FIX-192 · run again after every gift changed: the old statement goes and the new one comes at the same instant. And
+    // one person's run line can't be saved: nothing of theirs changes, and the run names them.
+    await q(`UPDATE gifts SET amount = amount + 1 WHERE org_id = $1`, [a]);
+    const stuck = `${a}_7`, stood = await one(`SELECT id FROM receipts WHERE donor_id = $1 AND voided_at IS NULL`, [stuck]);
+    await q(`CREATE FUNCTION f192_refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF EXISTS (SELECT 1 FROM receipts r WHERE r.id = NEW.receipt_id AND r.donor_id = '${stuck}') THEN RAISE EXCEPTION 'the run line could not be saved'; END IF; RETURN NEW; END $$`);
+    await q(`CREATE TRIGGER f192_refuse BEFORE INSERT ON statement_run_items FOR EACH ROW EXECUTE FUNCTION f192_refuse()`);
+    await statements(a, PEOPLE, "_2");
+    finished("§2 FIX-192 the second run finishes", await drained(["yearEndRun"]));
+    ok("§2 FIX-192 nobody was ever between two statements, and none was without its run", !(await gaps()).length, await gaps());
+    const theirs = await q(`SELECT id, voided_at FROM receipts WHERE donor_id = $1`, [stuck]);
+    const second = await one(`SELECT result, failed FROM statement_runs WHERE id = $1`, [`yer_${a}_2`]);
+    ok("§2 FIX-192 a run line that can't be saved leaves that person's old statement standing and no new one, and the run names them",
+      theirs.length === 1 && theirs[0].id === stood.id && !theirs[0].voided_at && second.failed.length === 1 && second.failed[0].donorId === stuck, { theirs, failed: second.failed });
+    const rest = await one(`SELECT COUNT(*) FILTER (WHERE r.voided_at IS NULL AND r.amount = g.amount)::int now, COUNT(*) FILTER (WHERE r.voided_at IS NOT NULL)::int old,
+        (SELECT COUNT(*)::int FROM statement_run_items WHERE run_id = $2) AS lines FROM receipts r JOIN gifts g ON g.donor_id = r.donor_id WHERE r.org_id = $1 AND r.donor_id <> $3`, [a, `yer_${a}_2`, stuck]);
+    ok("§2 FIX-192 everybody else has the new one, counted by the run", rest.now === PEOPLE - 1 && rest.old === PEOPLE - 1 && rest.lines === PEOPLE - 1 && second.result.changed === PEOPLE - 1, { rest, result: second.result });
+    await q(`DROP TRIGGER f192_refuse ON statement_run_items`);
+
+    // By hand, from a profile: no run line, and the same instant.
+    await q(`DELETE FROM f192_gap`);
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_f192',$1,'f192@test.local',$2,'F192 Admin','admin')`, [a, require("bcryptjs").hashSync("loadtest1234", 4)]);
+    const ask = async (path, body, token) => { const r = await fetch(web.base + path, { method: "POST", headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => ({})) }; };
+    const { body: me } = await ask("/auth/login", { email: "f192@test.local", password: "loadtest1234" });
+    const hand = await ask(`/donors/${stuck}/year-end-statement`, { year: 2025 }, me.token);
+    const after = await one(`SELECT COUNT(*) FILTER (WHERE voided_at IS NULL)::int now, COUNT(*)::int n FROM receipts WHERE donor_id = $1`, [stuck]);
+    ok("§2 FIX-192 one made by hand takes the old one's place in one step, and still belongs to no run", hand.status < 300 && after.now === 1 && after.n === 2 && JSON.stringify(await gaps()) === JSON.stringify([{ what: "no run", n: 1 }]), { hand, after, gaps: await gaps() });
+    await q(`DROP TRIGGER f192_look ON receipts`);
+
+    // FIX-192 review · somebody is erased, or trashed, while their statement is being saved. Those writers take the person,
+    // then the receipts. Held here the way they hold it, so on the wrong order Postgres has to stop one of the two.
+    const [c1, house] = [await org(4), "hh_f192"];
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) SELECT 'u_f192c',$1,'f192c@test.local',password_hash,'F192 Admin','admin' FROM users WHERE id = 'u_f192'`, [c1]);
+    await q(`INSERT INTO households (id, org_id, name) VALUES ($1, $2, 'The Persons')`, [house, c1]);
+    await q(`UPDATE donors SET household_id = $1, address = '1 Elm St', city = 'Town', state = 'NY', zip = '10001' WHERE id = ANY($2)`, [house, [`${c1}_3`, `${c1}_4`]]);
+    const { body: her } = await ask("/auth/login", { email: "f192c@test.local", password: "loadtest1234" });
+    const waitingOn = () => one(`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ~ '(receipts|donors)'`);
+    for (const [how, who, path, gone] of [["erased", `${c1}_1`, `/donors/${c1}_1/year-end-statement`, "erased_at"], ["moved to the Trash", `${c1}_2`, `/donors/${c1}_2/year-end-statement`, "deleted_at"],
+      ["moved to the Trash out of a household", `${c1}_3`, `/households/${house}/year-end-statement`, "deleted_at"]]) {
+      const first = await ask(path, { year: 2025 }, her.token);
+      await q(`UPDATE gifts SET amount = amount + 1 WHERE donor_id = $1`, [who]);
+      const c = await db.connect();
+      let went = "fine", made;
+      try {
+        await c.query("BEGIN"); await c.query("SELECT id FROM donors WHERE id = $1 FOR UPDATE", [who]);
+        made = ask(path, { year: 2025 }, her.token);
+        await until(waitingOn, 30000);
+        await c.query("UPDATE receipts SET voided_at = NOW(), void_reason = 'gone' WHERE id = $1 AND voided_at IS NULL", [first.body.id]);
+        await c.query(`UPDATE donors SET ${gone} = NOW() WHERE id = $1`, [who]); await c.query("COMMIT");
+      } catch (e) { went = e.message; await c.query("ROLLBACK").catch(() => {}); } finally { c.release(); }
+      const got = await made, left = await one(`SELECT COUNT(*)::int n FROM receipts WHERE (donor_id = $1 OR household_id = $2) AND voided_at IS NULL`, [who, path.includes(house) ? house : ""]);
+      ok(`§2 FIX-192 somebody ${how} while their statement is saved: that goes through, no statement is made or left standing, and she reads why`,
+        first.status === 201 && went === "fine" && got.status >= 400 && got.status < 500 && /^(Erased\.|Their record|Somebody in this household)/.test(got.body.sentence || "") && left.n === 0, { first: first.status, went, got, left });
+    }
+
+    // FIX-192 review · a worker that froze wakes beside the one that took its run over, and every gift changes in between:
+    // the second leaves whoever the run already has. Both have read the run as empty when they are let go.
+    const two = await org(10), key2 = `yer_${two}`;
+    await q(`CREATE FUNCTION f192_change() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN UPDATE gifts SET amount = amount + 1 WHERE donor_id = NEW.donor_id; RETURN NULL; END $$`);
+    await q(`CREATE TRIGGER f192_change AFTER INSERT ON receipts FOR EACH ROW WHEN (NEW.org_id = '${two}') EXECUTE FUNCTION f192_change()`);
+    const h = await db.connect();
+    await h.query("BEGIN");
+    await q(`INSERT INTO statement_runs (id,org_id,tax_year,include_hours,total,created_by,created_by_name) VALUES ($1,$2,2025,false,10,'u_test','Test')`, [key2, two]);
+    await h.query("SELECT id FROM statement_runs WHERE id = $1 FOR UPDATE", [key2]);
+    for (const k of ["one", "two"]) await job("yearEndRun", two, `yearEndRun:${key2}:${k}`, { orgId: two, runId: key2 }, { priority: 3 });
+    await until(async () => (await q(`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'UPDATE statement_runs%'`)).length === 2);
+    await h.query("COMMIT"); h.release();
+    finished("§2 FIX-192 two workers' shares of one run finish", await drained(["yearEndRun"]));
+    const both = await one(`SELECT COUNT(*)::int made, COUNT(*) FILTER (WHERE r.voided_at IS NULL)::int now, COUNT(*) FILTER (WHERE NOT EXISTS (SELECT 1 FROM statement_run_items i WHERE i.receipt_id = r.id))::int no_run,
+        (SELECT jsonb_array_length(failed) FROM statement_runs WHERE id = $2) AS failed FROM receipts r WHERE r.org_id = $1`, [two, key2]);
+    ok("§2 FIX-192 ...and each person has one statement, the run's own, and nobody is called a failure", both.made === 10 && both.now === 10 && both.no_run === 0 && both.failed === 0, both);
+    await q(`DROP TRIGGER f192_change ON receipts`);
     logs.push(ruleLines(worker)); await kill(worker);
 
     // ── §3 · statements beside rescorings ──────────────────────────────────

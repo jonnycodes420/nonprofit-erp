@@ -71,11 +71,8 @@ async function householdsFromLinks(pool, orgId = null, pair = null) {
 
 // ── Blank org seeding (called from onboarding flow) ───────────────────────────
 // Seeds structural data only — no sample donors, grants, or financials.
-async function seedOrgData(orgId) {
-  // Skip if already seeded
-  const existing = await pool.query("SELECT id FROM accounts WHERE org_id = $1 LIMIT 1", [orgId]);
-  if (existing.rows.length > 0) return;
-
+// Called by ensureOrgLedger only (FIX-226): it holds the lock that keeps two callers from building two charts.
+async function seedOrgData(orgId, { fund = true } = {}) {
   // Standard nonprofit chart of accounts
   const chartOfAccounts = [
     ["1010", "Cash & Cash Equivalents",            "asset",     "current"],
@@ -106,24 +103,23 @@ async function seedOrgData(orgId) {
     ["7030", "Fundraising: Marketing",            "expense",   "fundraising"],
   ];
 
-  for (const [code, name, type, subtype] of chartOfAccounts) {
-    await pool.query(
-      `INSERT INTO accounts (id, org_id, code, name, type, subtype) VALUES ($1, $2, $3, $4, $5, $6)`,
-      [newId("acc"), orgId, code, name, type, subtype]
-    );
-  }
-
-  // Single General Operating fund. FIX-45: only when the org has no
-  // unrestricted fund yet. An org that made its funds before its chart (the
-  // ledger heal in ensureOrgLedger) got a SECOND "General Operating", and every
-  // lookup by name then chose between the two by row order: an import put its
-  // gifts in one and the old-report check counted the other (reconcile1-checks
-  // went red on CI whenever the physical order flipped).
-  await pool.query(
-    `INSERT INTO fin_funds (id, org_id, name, description, restricted)
-     SELECT $1, $2, $3, $4, $5 WHERE NOT EXISTS (SELECT 1 FROM fin_funds WHERE org_id = $2 AND restricted = false)`,
-    [newId("ff"), orgId, "General Operating", "General unrestricted operating fund", false]
-  );
+  // FIX-226: ONE STATEMENT, through query(), so it runs on the connection its caller keeps (ensureOrgLedger's lock) and a
+  // stop partway leaves no half chart. It was 28 statements sent to the pool itself, each asking for a connection of its own.
+  // It writes nothing where any account exists. FIX-45: and no General Operating where an unrestricted fund exists. An org
+  // that made its funds before its chart got a SECOND one, and every lookup by name then chose between the two by row order.
+  const col = i => chartOfAccounts.map(c => c[i]);
+  await require("./query").query(
+    `WITH chart AS (
+       INSERT INTO accounts (id, org_id, code, name, type, subtype)
+       SELECT c.id, ?, c.code, c.name, c.type, c.subtype
+         FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::text[]) AS c(id, code, name, type, subtype)
+        WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE org_id = ?)
+       RETURNING 1)
+     INSERT INTO fin_funds (id, org_id, name, description, restricted)
+     SELECT ?, ?, ?, ?, false
+      WHERE ? AND EXISTS (SELECT 1 FROM chart) AND NOT EXISTS (SELECT 1 FROM fin_funds WHERE org_id = ? AND restricted = false)`,
+    [orgId, chartOfAccounts.map(() => newId("acc")), col(0), col(1), col(2), col(3), orgId,
+     newId("ff"), orgId, "General Operating", "General unrestricted operating fund", fund, orgId]);
 }
 // SPLIT-2 end
 
