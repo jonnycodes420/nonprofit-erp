@@ -58,11 +58,11 @@ async function startJourneys(p, deps) {
     if (r && r.reason === "error") failed.push(`${trigger}: ${r.detail || "error"}`);
   };
   const count = Number(p.giftCount);
-  if (count === 1) await start("first_gift");
+  if (count === 1 && !p.planPutBack) await start("first_gift");
   await start("gift_over");
   if (count > 1 && (p.status === "lapsed" || p.stage === "lapsed")) await start("lapsed_return");
   if (count > 1) await start("next_gift");
-  if ((p.recurring === true || p.recurringSubscriptionId) && !p.priorRecurring) await start("first_recurring");
+  if ((p.recurring === true || p.recurringSubscriptionId) && !p.priorRecurring && !p.planPutBack) await start("first_recurring");
   if (p.appliedMembership) await start("membership_payment");
   return failed;
 }
