@@ -85,6 +85,7 @@ Read-only SQL (paste into a console or `psql "$DATABASE_URL" -f <file>`):
 | `ops/import-receipts-readonly.sql` | Every import receipt foots against its gifts, to the cent |
 | `ops/import5-pledges-from-import-day-readonly.sql` | Pledges that were due from the day of their import (IMPORT-5) |
 | `ops/types1-census-readonly.js` | Rows stored before TYPES-1 that break its type rules (a date that is text, a soft credit or pledge as a gift, a refund or payment pointing at nothing), and sheet imports whose refunds were set aside, per org. READ ONLY, no --apply |
+| `ops/fix97-unfinished-gifts-readonly.js` | Gifts saved and never finished: no ledger or timeline line, an open pledge they cover, no receipt, no ticket or membership, per org (FIX-97; `--org`). READ ONLY, no --apply |
 | `ops/list-vs-home-readonly.sql` | The Donors list and Home count the same people |
 | `ops/touch1-calls-that-were-notes-readonly.js` | Touches logged as a call whose words say a note, card, gift or text (TOUCH-1; `--org=`), for her to change in the app |
 | `ops/stale-deletions-readonly.sql` | People live again but still named by an open deletion record |

@@ -494,6 +494,9 @@ const PROD_READONLY = [
   // FIX-135: which campaigns are set to go that no admin may have said yes to. SELECT only, on a read-only session.
   "fix135-scheduled-without-admin-readonly",
   "fix85-suggestions-readonly",
+  // FIX-97: lists, by org, gifts saved and never finished (no ledger line, no timeline line, an open pledge, no receipt, no ticket
+  // or membership); counts, dollars and ids, one READ ONLY transaction, no --apply.
+  "fix97-unfinished-gifts-readonly",
   // FIX-167: counts, by org, people sent a sequence email twice or from another track; READ ONLY session, no --apply.
   "fix167-sequence-doubles-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
@@ -1288,6 +1291,9 @@ function runReadableTitlesGuard() {
       ok(CR.unruled(`q(${sql.replace("WHERE", 'WHERE ${GIFT("g")} AND')})`) === 0, `counts-rule passes ${what} read through the rule`);
     }
   }
+
+  // FIX-97 item 4: the list of gifts that were never finished finds one of each, leaves out every gift that owes nothing, and can't write.
+  { const H = require("./helpers"); try { await require("./lib/fix97Checks").unfinishedGifts({ ok, root, q: H.q }); } finally { await H.closeDb(); } }
 
   for (const run of [1, 2]) {
     let out = "", code = 0;
