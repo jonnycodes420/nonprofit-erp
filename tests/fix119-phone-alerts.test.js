@@ -81,7 +81,7 @@ const donor = (id, name, org = ORG, owner = null) => q(`INSERT INTO donors (id,o
 let n = 0;
 async function gift(donorId, amount, { org = ORG, by = U.mate, ago = 0, page = null } = {}) {
   const id = `g_f119_${++n}`;
-  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,type,date,created_at,created_by,created_by_name,giving_page_id) VALUES ($1,$2,$3,$4,'cash',to_char(NOW(),'YYYY-MM-DD'),NOW() - ($5 || ' minutes')::interval,$6,'Someone',$7)`, [id, org, donorId, amount, String(ago), by, page]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,type,date,created_at,created_by,created_by_name,giving_page_id) VALUES ($1,$2,$3,$4,'cash',to_char(NOW() AT TIME ZONE COALESCE((SELECT timezone FROM orgs WHERE id=$2),'UTC'),'YYYY-MM-DD'),NOW() - ($5 || ' minutes')::interval,$6,'Someone',$7)`, [id, org, donorId, amount, String(ago), by, page]);
   return id;
 }
 // A zone whose clock now reads `hour`, so the quiet hours are tested at any time of day, and never in the server's own zone.
