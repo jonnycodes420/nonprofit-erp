@@ -54,7 +54,9 @@ import LayerSettingsPane, { PageWordsField } from "../components/page-layers/Lay
 import { usePageLayers, layerAt, PICK_LAYER, withBlockIds } from "../components/page-layers/usePageLayers";
 import { pageCheck } from "../components/page-layers/pageCheck";
 import { paneNote } from "../components/email-builder/controls";
-import { useSettingsSave } from "../components/page-layers/useSettingsSave";   // FIX-165: a save sends what she changed
+import { useSettingsSave } from "../components/page-layers/useSettingsSave";   // FIX-165: a save sends what she changed,
+import { usePageVersion, STOPPED } from "../components/page-layers/usePageVersion";   // and the version it started from
+import PageNotices from "../components/page-layers/PageNotices";
 import { usePageUndo } from "../components/page-layers/usePageUndo";   // FIX-69 item 1: Undo and Redo, as the email editor has them
 import { PageFields, PageFacts, PAGE_DARK_CSS, lookIsDark, darkSentence, asSentence, pageAddress } from "../components/page-layers/PageFacts";   // FIX-69 item 1
 import PreviewAs from "../components/PreviewAs";   // FIX-69 item 1: the one Preview as
@@ -287,9 +289,16 @@ export default function PortalEditor() {
   const psRef = useRef(null);     // latest ps, updated synchronously on edit
   const dsSeq = useRef(0);        // GIVE-EDIT-1: settings race guard (mirrors editSeq)
   const dsTimer = useRef(null);
-  const dsRef = useRef(null), undoRef = useRef(null), showDs = useCallback(s => { dsRef.current = s; setDs(s); }, []);
-  const dsSaver = useSettingsSave({ url: apiBase + "/settings", ds: dsRef, show: showDs, undo: undoRef }), sendSettings = dsSaver.send;
+  const dsRef = useRef(null), newerRef = useRef(null), showDs = useCallback(s => { dsRef.current = s; setDs(s); }, []);
+  const V = usePageVersion({ base: apiBase, newer: newerRef }), { save: saveV } = V;
+  const dsSaver = useSettingsSave({ version: V, ds: dsRef, show: showDs }), sendSettings = dsSaver.send;
 
+  // A page as the server has it, onto the screen, and its version with it.
+  const showPage = d => {
+    const s0 = d.draftSettings || d.settings || null;
+    setMeta(d); setWidgets(withBlockIds(d.draft)); if (d.formPosition) setFormPosition(d.formPosition);
+    showDs(s0); dsSaver.knownIs(s0); V.opened(d);
+  };
   const applyPs = useCallback((next) => { psRef.current = next; setPs(next); }, []);
   // GIVE-3 — the giving page's own payload for the draft, from the same builder
   // as the public page; re-read after every save so the server's word (smart
@@ -310,8 +319,7 @@ export default function PortalEditor() {
 
   useEffect(() => {
     apiFetch(apiBase).then(d => {
-      setMeta(d); setWidgets(withBlockIds(d.draft)); if (d.formPosition) setFormPosition(d.formPosition);
-      const s0 = d.draftSettings || d.settings || null; showDs(s0); dsSaver.knownIs(s0);
+      showPage(d);
       // A volunteer page keeps the phone first.
       if (d.surface === "volunteer" || d.surface === "membership") setDevice("phone");
       // The preview draws the real programme (org content, never a person's data).
@@ -403,21 +411,21 @@ export default function PortalEditor() {
     saveTimer.current = setTimeout(async () => {
       setSaveState("saving"); setErr("");
       try {
-        const r = await apiFetch(apiBase + "/draft", { method: "PUT", body: JSON.stringify({ widgets: next, formPosition: pos ?? formPosition }) });
+        const r = await saveV("/draft", "PUT", () => ({ body: { widgets: next, formPosition: pos ?? formPosition } }));
         // Adopt the server's canonical draft (data-URI images became asset
         // paths) ONLY if nothing changed while the request was in flight.
         if (seq === editSeq.current) { setWidgets(keepTyped(next, r.draft)); setSaveState("saved"); loadPreview(); }   // INPUT-1
-      } catch (e) { setErr(errorMessage(e, "Could not save the draft.")); setSaveState("error"); }
+      } catch (e) { if (e !== STOPPED) setErr(errorMessage(e, "Could not save the draft.")); setSaveState("error"); }
     }, 1200);
-  }, [apiBase, formPosition, loadPreview]);
+  }, [saveV, formPosition, loadPreview]);
 
   // GIVE-EDIT-1 — the Details rail's draft, saved like the widgets: debounced,
   // and the server's answer adopted only if nothing changed in flight.
-  const saveSettingsNow = useCallback(async () => {
+  const saveSettingsNow = useCallback(async publishing => {
     const seq = ++dsSeq.current;
     setDsSave("saving");
     try {
-      const r = await sendSettings();
+      const r = await sendSettings(publishing);
       if (seq === dsSeq.current) {
         if (r && r.draftSettings && !dsTimer.current) showDs(keepTyped(dsRef.current, r.draftSettings));   // INPUT-1
         setMeta(m => m ? { ...m, draftSettings: r?.draftSettings || m.draftSettings } : m);
@@ -428,7 +436,7 @@ export default function PortalEditor() {
     } catch (e) {
       if (seq === dsSeq.current) {
         const errs = Array.isArray(e?.body?.errors) ? e.body.errors : Array.isArray(e?.data?.errors) ? e.data.errors : Array.isArray(e?.errors) ? e.errors : [];
-        setDsErrors(errs.length ? errs : [{ field: "", message: errorMessage(e, "Could not save the draft.") }]);
+        setDsErrors(e === STOPPED ? [] : errs.length ? errs : [{ field: "", message: errorMessage(e, "Could not save the draft.") }]);
         setDsSave("error");
       }
       return false;
@@ -448,7 +456,6 @@ export default function PortalEditor() {
     if (st.ds) { showDs(st.ds); scheduleSettingsSave(); }
   }, [scheduleSave, scheduleSettingsSave, showDs]);
   const pageUndo = usePageUndo({ get: undoGet, apply: undoApply, enabled: !!givingPageId });
-  undoRef.current = pageUndo;
   const setSetting = (k, v) => {
     pageUndo.record();
     const next = { ...(dsRef.current || {}), [k]: v };
@@ -468,13 +475,18 @@ export default function PortalEditor() {
     showDs(next); scheduleSettingsSave();
   };
   const reloadMeta = async () => {
-    const d = await apiFetch(apiBase);
-    setMeta(d); setWidgets(withBlockIds(d.draft));
-    if (d.formPosition) setFormPosition(d.formPosition);
-    const s0 = d.draftSettings || d.settings || null;
-    showDs(s0); dsSaver.knownIs(s0); setDsErrors([]);
-    loadPreview();
-    return d;
+    showPage(await apiFetch(apiBase)); setDsErrors([]); loadPreview();
+  };
+  // FIX-165: what is waiting to be saved is dropped, for an act that replaces it.
+  const dropWaiting = () => { clearTimeout(saveTimer.current); clearTimeout(dsTimer.current); dsTimer.current = null; editSeq.current++; dsSeq.current++; };
+  const allSaved = () => { setSaveState("saved"); setDsSave("idle"); setErr(""); };
+  const onRestored = async () => { dropWaiting(); await reloadMeta(); allSaved(); };
+  // The newer page, as if just opened. Her cursor comes out of the box first (the question gives it back), or her old words go in it.
+  newerRef.current = async () => {
+    await new Promise(go => setTimeout(go, 60));
+    if (document.activeElement) document.activeElement.blur();
+    dropWaiting(); setSelected(null); L.select(null);
+    try { await reloadMeta(); pageUndo.clear(); allSaved(); } catch (e) { setErr(errorMessage(e)); }
   };
 
   const update = (next) => { pageUndo.record(); setWidgets(next); scheduleSave(next); };
@@ -547,6 +559,7 @@ export default function PortalEditor() {
 
   const publish = async () => {
     if (publishing || !amountsOk()) return;   // FIX-70 item 4
+    if (V.isHeld()) { V.ask(true); return; }   // FIX-165
     if (meta && meta.status === "archived") { setErr(ARCHIVED_SENTENCE); return; }   // FIX-121: the server says the same
     // FLOWS-8 (W-1112-Fundraising-35): publishing a page that can't take gifts says so first.
     const noGifts = meta && meta.takesGifts === false;
@@ -569,34 +582,35 @@ export default function PortalEditor() {
         const next = { ...dsRef.current, design: { ...(dsRef.current.design || {}), layers: L.layers } };
         dsRef.current = next; setDs(next); layersToSave = true;
       }
-      // GIVE-EDIT-1 — a pending Details edit is saved first, so Publish
-      // publishes what is on screen.
-      if (dsTimer.current || layersToSave || dsSaver.saving()) { if (dsTimer.current) clearTimeout(dsTimer.current); dsTimer.current = null; if (!(await saveSettingsNow())) throw new Error("Fix the notes in Details, then publish."); }
+      // GIVE-EDIT-1 — a pending Details edit is saved first, so Publish publishes what is on screen.
+      if (dsTimer.current || layersToSave || dsSaver.saving() || V.isLost("/settings")) { if (dsTimer.current) clearTimeout(dsTimer.current); dsTimer.current = null; if (!(await saveSettingsNow(true))) throw V.isHeld() ? STOPPED : new Error("Fix the notes in Details, then publish."); }
       if (!isOrgForm && (widgets.length || Array.isArray(meta?.draft))) {
         const seq = ++editSeq.current;
-        const r = await apiFetch(apiBase + "/draft", { method: "PUT", body: JSON.stringify({ widgets, formPosition }) });
+        const r = await saveV("/draft", "PUT", () => ({ body: { widgets, formPosition } }), true);
         if (seq === editSeq.current) setWidgets(r.draft);
       }
-      await apiFetch(apiBase + "/publish", { method: "POST", body: "{}" });
+      await V.act("/publish", {}, true);
       await reloadMeta();
       setSaveState("saved"); setDsSave("idle");
-    } catch (e) { setErr(errorMessage(e, "Publish failed.")); }
+    } catch (e) { if (e === STOPPED) V.ask(true); else setErr(errorMessage(e, "Publish failed.")); }
     setPublishing(false);
   };
   const revert = async () => {
     if (!(await askConfirm({ title: "Discard the draft?", body: "The page goes back to the last published version.", yes: "Discard draft", danger: true }))) return;
     try {
-      if (dsTimer.current) { clearTimeout(dsTimer.current); dsTimer.current = null; }
-      await apiFetch(apiBase + "/revert", { method: "POST", body: "{}" });
-      await reloadMeta();
-      setSelected(null); setSaveState("saved"); setDsSave("idle");
-    } catch (e) { setErr(errorMessage(e, "Revert failed.")); }
+      dropWaiting();
+      await V.act("/revert"); await reloadMeta();
+      setSelected(null); allSaved();
+    } catch (e) { if (e !== STOPPED) setErr(errorMessage(e, "Revert failed.")); }
   };
   const applyStarter = async (key) => {
     try {
-      const r = await apiFetch(apiBase + "/starter", { method: "POST", body: JSON.stringify({ key }) });
-      setWidgets(r.draft); setSaveState("saved");
-    } catch (e) { setErr(errorMessage(e, "Could not apply the starter.")); }
+      if (dsTimer.current && !(await saveSettingsNow())) return;   // a starting point replaces the blocks, not the words in Details
+      dropWaiting();
+      const r = await V.act("/starter", { key });
+      setWidgets(r.draft); if (r.draftSettings) { showDs(r.draftSettings); dsSaver.knownIs(r.draftSettings); }
+      allSaved(); loadPreview();
+    } catch (e) { if (e !== STOPPED) setErr(errorMessage(e, "Could not apply the starter.")); }
   };
 
   // What the preview draws this instant: the server's payload with the fields
@@ -927,7 +941,10 @@ ${INLINE_CSS}`;
     </RailSection>
   );
 
-  const status = saveState === "saving" || dsSave === "saving" ? "Saving draft…" : saveState === "dirty" || dsSave === "dirty" ? "Unsaved edits…"
+  const stockPicker = stockOpen && LazyStockPicker && (
+    <Suspense fallback={null}><LazyStockPicker onClose={() => setStockOpen(null)} onPick={p => { const f = stockOpen.onPick; setStockOpen(null); f(p); }} /></Suspense>
+  );
+  const status = V.held ? "Not saved" : saveState === "saving" || dsSave === "saving" ? "Saving draft…" : saveState === "dirty" || dsSave === "dirty" ? "Unsaved edits…"
     : saveState === "error" || dsSave === "error" ? "Save failed" : meta?.publishedAt ? "Draft autosaves · publish when ready" : "Draft autosaves";
   if (layersOn) {
     // ── DONOR-2 · THE THREE-PART EDITOR ────────────────────────────────────
@@ -986,8 +1003,8 @@ ${INLINE_CSS}`;
       </div>
     );
     const right = historyOpen
-      ? <div style={{ padding: "16px 16px 40px", overflowY: "auto", height: "100%" }}><HistoryPanel apiBase={apiBase} onClose={() => setHistoryOpen(false)} onRestored={reloadMeta} /></div>
-      : <LayerSettingsPane node={L.node} pick={pick} page={pageSettings} check={check} onHide={id => L.hide(id, true)} onClear={() => selectLayer(null)} onBrand={() => { reloadMeta().catch(() => {}); }} />;
+      ? <div style={{ padding: "16px 16px 40px", overflowY: "auto", height: "100%" }}><HistoryPanel apiBase={apiBase} send={V.act} onClose={() => setHistoryOpen(false)} onRestored={onRestored} /></div>
+      : <LayerSettingsPane node={L.node} pick={pick} page={pageSettings} check={check} onHide={id => L.hide(id, true)} onClear={() => selectLayer(null)} onBrand={() => { if (V.held) loadPreview(); else reloadMeta().catch(() => {}); }} />;
     const blocked = !!(check && check.blocked);
     const lookKey = lookKeyNow;   // DONOR-4: Classic is drawn in the one form's look
     const lookLabel = LOOKS[lookKey].label;
@@ -1018,8 +1035,7 @@ ${PAGE_DARK_CSS}`}</style>
           ].filter(Boolean)}
           primary={{ label: publishing ? "Publishing…" : "Publish", onClick: publish, disabled: publishing || blocked, testid: "editor-publish",
             reason: blocked ? blockedSentence(check) : null }}
-          notice={<>{err ? <div style={{ background: E.terra100, color: E.terra, fontSize: 13, padding: "8px 16px" }}>{err}</div>
-              : null}
+          notice={<PageNotices err={err} held={V.held} onNewer={() => newerRef.current()} meta={meta}>
             {previewOnly && (surface === "give" || isBlockPage) ? <div data-testid="preview-looks" style={{ background: E.cream, color: E.ink, fontSize: 13, padding: "8px 16px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <span>See it as a donor would, in</span>
                 {NEW_LOOKS.map(k => <button key={k} type="button" data-testid={"preview-look-" + k} aria-pressed={(previewLook || lookKey) === k} onClick={() => setPreviewLook(k === lookKey ? "" : k)}
@@ -1031,10 +1047,7 @@ ${PAGE_DARK_CSS}`}</style>
               : null}
             {testNote ? <div data-testid="editor-test-note" style={{ background: E.cream, color: E.ink, fontSize: 13, padding: "8px 16px" }}>{testNote}</div>
               : null}
-            {meta && meta.takesGifts === false ? <div data-testid="editor-no-gifts" style={{ background: E.cream, color: E.ink, borderBottom: "2px solid " + E.gold, fontSize: 13, padding: "8px 16px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-                <span>{meta.notTakingWhy}</span>
-                <a href="/app/settings?section=connections" data-testid="editor-connect-stripe" style={{ color: E.greenText, fontWeight: 700 }}>Connect Stripe</a></div>
-            : null}</>}
+          </PageNotices>}
           left={previewOnly ? null : left} leftTitle="Layers"
           right={previewOnly ? null : right} rightTitle="Settings"
           onCanvasClick={() => selectLayer(null)}>
@@ -1056,11 +1069,7 @@ ${PAGE_DARK_CSS}`}</style>
           </div>)}
           </div>
         </StewardEditor>
-        {stockOpen && LazyStockPicker && (
-          <Suspense fallback={null}>
-            <LazyStockPicker onClose={() => setStockOpen(null)} onPick={p => { const f = stockOpen.onPick; setStockOpen(null); f(p); }} />
-          </Suspense>
-        )}
+        {stockPicker}
       </div>
     );
   }
@@ -1087,24 +1096,15 @@ ${PAGE_DARK_CSS}`}</style>
           (meta?.publishedAt || meta?.draftSettings) && { id: "revert", label: "Revert to published", onClick: revert },
         ]}
         primary={{ label: publishing ? "Publishing…" : "Publish", onClick: publish, disabled: publishing, testid: "editor-publish" }}
-        notice={err ? <div style={{ background: E.terra100, color: E.terra, fontSize: 13, padding: "8px 16px" }}>{err}</div>
-          // FLOWS-8 (W-1112-Fundraising-35): a page that can't take gifts says why, with the way to fix it.
-          : meta && meta.takesGifts === false ? <div data-testid="editor-no-gifts" style={{ background: E.cream, color: E.ink, borderBottom: "2px solid " + E.gold, fontSize: 13, padding: "8px 16px", display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-              <span>{meta.notTakingWhy}</span>
-              <a href="/app/settings?section=connections" data-testid="editor-connect-stripe" style={{ color: E.greenText, fontWeight: 700 }}>Connect Stripe</a></div>
-          : null}
+        notice={<PageNotices err={err} held={V.held} onNewer={() => newerRef.current()} meta={meta} />}
         left={<div data-testid={surface === "give" || surface === "orgform" ? "details-rail" : "editor-rail"}>{sections}</div>}
-        right={historyOpen && isPageEditor ? <div style={{ padding: "16px 16px 40px" }}><HistoryPanel apiBase={apiBase} onClose={() => setHistoryOpen(false)} onRestored={reloadMeta} /></div> : null}
+        right={historyOpen && isPageEditor ? <div style={{ padding: "16px 16px 40px" }}><HistoryPanel apiBase={apiBase} send={V.act} onClose={() => setHistoryOpen(false)} onRestored={onRestored} /></div> : null}
         rightTitle="History">
         <DeviceFrame device={device} narrow={narrow}
           label={device === "phone" ? (isVolunteer ? "Phone · 390px, how people arriving from a flyer or a text see it" : "Phone · 390px, how donors arriving from email see it") : null}>
           <div data-theme="light">{canvasInner}</div></DeviceFrame>
       </StewardEditor>
-      {stockOpen && LazyStockPicker && (
-        <Suspense fallback={null}>
-          <LazyStockPicker onClose={() => setStockOpen(null)} onPick={p => { const f = stockOpen.onPick; setStockOpen(null); f(p); }} />
-        </Suspense>
-      )}
+      {stockPicker}
     </div>
   );
 }

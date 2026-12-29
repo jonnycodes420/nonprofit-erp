@@ -426,6 +426,9 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
   const F165 = require("./lib/fix165Pages")({ ok, api, q, pub, tok, ORG });
   await q(`UPDATE orgs SET stripe_connected=true, stripe_charges_enabled=NULL, stripe_refusal=NULL, stripe_refused_at=NULL WHERE id=$1`, [ORG]);
   try { await F165.byServer(); } finally { await F165.cleanUp(); }
+  // §21 FIX-165 items 3 and 4 — a page saved or published from an older version of it is refused, and says who and what.
+  const F165C = require("./lib/fix165OlderPage")({ ok, api, q, pub, tok, ORG });
+  try { await F165C.byServer(); } finally { await F165C.cleanUp(); }
 
   // §12 — every card has the same four buttons (browser leg).
   const why = (() => {
@@ -525,6 +528,7 @@ const pub = slug => api("GET", `/org/${SLUG}/giving-page/${slug}/public`, null);
     };
     await q(`UPDATE orgs SET legal_name='Harbor Pages Trust Inc.', ein='84-2719305', receipt_address='14 Wharf Street, Salem, MA 01970' WHERE id=$1`, [ORG]);   // the tax line is true, so Publish is offered
     try { await F165.byScreen(open); } catch (e) { ok("§20 the walk finished", false, e.message); } finally { await F165.cleanUp(); }
+    try { await F165C.byScreen(open); } catch (e) { ok("§22 the walk finished", false, e.message); } finally { await F165C.cleanUp(); }   // §22: the same on the screens
     // §19 FIX-168 — saving one thing about an event never puts back another. Each screen is opened BEFORE somebody else's
     // save. On main: the note is never kept, a fixed word turns a canceled event back on, and a page taken down comes back.
     {
