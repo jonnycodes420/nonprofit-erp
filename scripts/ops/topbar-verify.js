@@ -28,7 +28,7 @@ const { chromium } = require("playwright");
 const BASE = process.env.BASE || "https://client-five-tau-13.vercel.app";
 const API = process.env.API || "https://nonprofit-erp-production.up.railway.app";
 const EMAIL = process.env.EMAIL || "admin@creoarts.org";
-const PASSWORD = process.env.PASSWORD || "demo1234";
+const PASSWORD = require("../lib/demoPassword").needPassword("PASSWORD");
 
 let pass = 0, fail = 0;
 const t = (name, ok, detail) => {

@@ -255,11 +255,13 @@ if (require.main === module) (async () => {
     smokeDetail = "skipped (STATUS_SKIP_SMOKE=1)";
   } else if (backendSha) {
     try {
-      const email = process.env.STATUS_SMOKE_EMAIL || "admin@creoarts.org";
-      const password = process.env.STATUS_SMOKE_PASSWORD || "demo1234";
-      const login = await fetch(`${BACKEND}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
-      const auth = login.ok ? await login.json() : null;
-      if (!auth?.token) { smokeOk = null; smokeDetail = `demo login failed (HTTP ${login.status}) — smoke unverifiable`; }
+      const email = process.env.STATUS_SMOKE_EMAIL || "director@harborlight.demo";
+      // FIX-250: the prod demo's private password, named as prod-ai-smoke.js names it. Without it this row says "skipped".
+      const password = process.env.STATUS_SMOKE_PASSWORD || process.env.PROD_AI_SMOKE_PASSWORD || process.env.DEMO_ADMIN_PASSWORD || "";
+      const login = password ? await fetch(`${BACKEND}/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) }) : null;
+      const auth = login && login.ok ? await login.json() : null;
+      if (!password) smokeDetail = "skipped: the demo password is not set (DEMO_ADMIN_PASSWORD, under railway run)";
+      else if (!auth?.token) { smokeOk = null; smokeDetail = `demo login failed (HTTP ${login.status}) — smoke unverifiable`; }
       else {
         const ex = await fetch(`${BACKEND}/donors/export/csv`, { headers: { Authorization: "Bearer " + auth.token } });
         const body = ex.ok ? await ex.text() : await ex.text().catch(() => "");

@@ -12,7 +12,7 @@ const BGS = ["paint", "glass", "meadow", "service"];
 const EVERY_MS = 5000;
 const still = () => typeof window !== "undefined" && !!window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-export default function LoginLook({ children, below }) {
+export default function LoginLook({ children }) {
   const [on, setOn] = useState(0);
   useEffect(() => {
     if (still()) return undefined;
@@ -28,7 +28,6 @@ export default function LoginLook({ children, below }) {
         <p className="sub">Everyone who believes in your work is right where you left them.</p>
         <div className="lgf">{children}</div>
         <p className="lgn">No account? <Link to="/book">Book a conversation</Link></p>
-        {below}
       </div>
     </main>
   </div>;

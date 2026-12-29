@@ -40,11 +40,12 @@
 // band, 2026-08-15 — restored from saved bytes). Prod is ALWAYS an explicit
 // BASE=, on every seed. Pinned by tests/demo-content.test.js.
 const guard = require("../lib/prodGuard");
+const { needPassword } = require("../lib/demoPassword");
 const BASE = guard.writerBase("http://localhost:5601"); // loopback default + --i-know-this-is-prod for remote (BUILD-55)
 const CREO_EMAIL = process.env.CREO_EMAIL || "admin@creoarts.org";
-const CREO_PASSWORD = process.env.CREO_PASSWORD || "demo1234";
+const CREO_PASSWORD = needPassword("CREO_PASSWORD");
 const DEMO2_EMAIL = process.env.DEMO2_EMAIL || "xjca2006+b50demo@gmail.example.com";
-const DEMO2_PASSWORD = process.env.DEMO2_PASSWORD || "harbor-demo-2026";
+const DEMO2_PASSWORD = needPassword("DEMO2_PASSWORD");
 const DONOR_EMAIL = "xjca2006@gmail.example.com";
 const DONOR_NAME = "Jonathan Atkinson";
 

@@ -12,7 +12,7 @@
 const guard = require("../lib/prodGuard");
 const BASE = guard.writerBase("http://localhost:5601"); // loopback default + --i-know-this-is-prod for remote (BUILD-55)
 const EMAIL = process.env.DEMO_EMAIL || "admin@creoarts.org";
-const PASSWORD = process.env.DEMO_PASSWORD || "demo1234";
+const PASSWORD = require("../lib/demoPassword").needPassword("DEMO_PASSWORD");
 const CAMPAIGN_NAME = process.env.CAMPAIGN_NAME || "Studio Expansion Capital Campaign";
 const DONOR_EMAIL = process.env.DONOR_EMAIL || "xjca2006+demo@gmail.example.com";
 const GIFT_AMOUNT = Number(process.env.GIFT_AMOUNT || 25000);
