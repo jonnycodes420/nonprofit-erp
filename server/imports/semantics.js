@@ -9,7 +9,7 @@ const DB = require("../../db"), { query, run } = DB;
 const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 const PEOPLE = require("../core/importPeople");   // FIX-95: what a file changes on people already here
 const OUTBOX = require("../shared/outbox");
-const RS = require("./runSaved");
+const RS = require("./runSaved"), WHO = require("./semanticsWho");
 const list = v => (Array.isArray(v) ? v : []);
 const PARTS = ["pledges", "inKind", "links", "reviewTwins", "merges"];
 const keyOf = b => RS.partKey(PARTS.map(k => list(b[k])));
@@ -36,7 +36,9 @@ async function apply(d, orgId, who, body, { late = false, held = false } = {}) {
     const s = r ? RS.parse(r.summary_json) : {}, key = keyOf(b), had = (s.semanticsWritten || {})[key];
     if (had) return { ok: true, ...had, merges: [] };
     if (!late) await saveFileStats(run, orgId, b.fileStats);
-    const out = await write(d, orgId, who, b, id, events);
+    const [f] = r ? await query("SELECT left_over FROM import_finish WHERE import_id=? AND org_id=?", [id, orgId]) : [], left = f ? RS.parse(f.left_over) : {};
+    const settled = left.settled && left.semantics && keyOf(left.semantics) === key ? left.settled : null;
+    const out = await write(d, orgId, who, b, id, events, settled);
     if (r) await run("UPDATE imports SET donors_merged=?, summary_json=? WHERE id=?", [out.counts.merges,
       RS.json({ ...s, semantics: out.counts, semanticsWritten: { ...(s.semanticsWritten || {}), [key]: { counts: out.counts, written: out.written } } }), id]);
     return out;
@@ -49,75 +51,15 @@ async function apply(d, orgId, who, body, { late = false, held = false } = {}) {
 // Has this run had these ones already?
 const has = (summary, body) => !!(summary.semanticsWritten || {})[keyOf(JSON.parse(RS.json(body)))];
 
-async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId, who, b, semRunId, events) {
+async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId, who, b, semRunId, events, settled) {
   const pledges = list(b.pledges), inKind = list(b.inKind), links = list(b.links), reviewTwins = list(b.reviewTwins), merges = list(b.merges);
   const counts = { pledges: 0, inKind: 0, links: 0, personsCreated: 0, twinsFlagged: 0, merges: 0, unresolved: [] };
   const mergeRows = [], pledgers = new Set();
   const wrotePledges = [], pledgesNotNew = [], wroteMerges = [], mergesHere = new Set();   // FIX-138: what this request wrote, and what it found already here
 
-  // BUILD-82 — a pledge/in-kind row from a workbook names its person by the
-  // SOURCE system's id; that outranks email and name (same order as the join).
-  // Normalisation is shared/importShape.js donorIdKey (4212 ≡ 004212 ≡ 4212.0),
-  // resolved in JS over one org-wide key load — never string surgery in SQL.
-  const { donorIdKey: extKey } = await import("../../shared/importShape.js");
-  let extIdMap = null;
-  const extIdLookup = async (externalId) => {
-    const xk = extKey(externalId);
-    if (!xk) return null;
-    if (!extIdMap) {
-      extIdMap = new Map();
-      const rows = await query(
-        "SELECT id, name, external_donor_id, external_donor_ids FROM donors WHERE org_id=? AND deleted_at IS NULL AND (external_donor_id IS NOT NULL OR external_donor_ids IS NOT NULL) ORDER BY created_at, id",
-        [orgId]);
-      for (const r of rows) {
-        const ids = [r.external_donor_id, ...(Array.isArray(r.external_donor_ids) ? r.external_donor_ids : [])];
-        for (const one of ids) { const k = extKey(one); if (k && !extIdMap.has(k)) extIdMap.set(k, { id: r.id, name: r.name }); }
-      }
-    }
-    return extIdMap.get(xk) || null;
-  };
-  const findDonor = async (email, name, externalId) => {
-    const byExt = await extIdLookup(externalId);
-    if (byExt) return byExt;
-    const em = String(email || "").trim().toLowerCase();
-    if (em && em.includes("@")) {
-      const r = await query("SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND LOWER(email)=?", [orgId, em]);
-      if (r.length === 1) return r[0];
-    }
-    const nm = String(name || "").trim();
-    if (!nm) return null;
-    const exact = await query("SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND LOWER(name)=LOWER(?)", [orgId, nm]);
-    if (exact.length === 1) return exact[0];
-    if (exact.length > 1) return null; // ambiguous — never mis-link
-    const parts = nm.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) {
-      const fuzzy = await query(
-        "SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND name ILIKE ? AND name ILIKE ? LIMIT 3",
-        [orgId, `%${parts[0]}%`, `%${parts[parts.length - 1]}%`]);
-      if (fuzzy.length === 1) return fuzzy[0];
-    }
-    return null;
-  };
-  // A LINK names a PERSON — resolution is name-first (the spouse on a soft
-  // credit shares the couple's email, so email-first would dissolve her into
-  // the base record) and DETERMINISTIC (exact name matches take the earliest
-  // record; a fuzzy both-token match only when unique) so a re-post never
-  // mints a second copy of the same person.
-  const findPersonByName = async (name) => {
-    const nm = String(name || "").trim();
-    if (!nm) return null;
-    const exact = await query(
-      "SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND LOWER(name)=LOWER(?) ORDER BY created_at, id LIMIT 1", [orgId, nm]);
-    if (exact.length) return exact[0];
-    const parts = nm.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) {
-      const fuzzy = await query(
-        "SELECT id, name FROM donors WHERE org_id=? AND deleted_at IS NULL AND name ILIKE ? AND name ILIKE ? ORDER BY created_at, id LIMIT 2",
-        [orgId, `%${parts[0]}%`, `%${parts[parts.length - 1]}%`]);
-      if (fuzzy.length === 1) return fuzzy[0];
-    }
-    return null;
-  };
+  // FIX-237: whose each row is was settled as the file was saved (semanticsWho.js). A screen from before this build settled nothing.
+  const F = await WHO.finders(query, orgId), at = settled ? await WHO.now(query, orgId, settled) : null;
+  const donorOf = async (kind, i, r) => (at ? at(settled[kind][i]) : F.findDonor(r.donorEmail, r.donorName, r.donorExternalId));
   // FIX-60: the run this history file is (the client mints it before the
   // gifts are written), so Undo import takes these pledges with its gifts.
   // FIX-95: and the people, links and in-kind lines this step writes, which carried no run at all.
@@ -136,9 +78,9 @@ async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId
     return r.length > 0;
   };
 
-  for (const p of pledges) {
-    const donor = await findDonor(p.donorEmail, p.donorName, p.donorExternalId);
-    if (!donor) { counts.unresolved.push({ kind: "pledge", name: p.donorName }); continue; }
+  for (const [i, p] of pledges.entries()) {
+    const donor = await donorOf("pledges", i, p);
+    if (!donor || donor.gone) { counts.unresolved.push(donor ? { kind: "pledge", reason: "gone" } : { kind: "pledge", name: p.donorName }); continue; }
     if (semRunId) await PEOPLE.snapshot(query, orgId, semRunId, [donor.id]);   // FIX-95: a pledge can move their stage
     const idem = `import:pledge:${p.externalId || `${p.donorName}:${p.amount}:${p.date || ""}`}`.slice(0, 200);
     // FIX-91: the due date the file gave. A sheet that gives only the day it was promised (dueStated, no dueDate) gave none,
@@ -183,7 +125,8 @@ async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId
       { afterChange: false });   // FIX-237: written with them, below
     if (!wrote.created) pledgesNotNew.push({ idem, donorId: donor.id, cents: amountCents, named: !!p.externalId });
     if (wrote.created) {
-      wrotePledges.push(wrote.id); pledgers.add(donor.id);
+      wrotePledges.push(wrote.id);
+      if (!donor.trashed) pledgers.add(donor.id);   // on somebody in the Trash it waits with them, like the pledges they had
       counts.pledges++;
       // NUMBERS-2: the linked payments decide the pledge's status (fulfilled,
       // surplus), the same as a payment recorded by hand.
@@ -192,9 +135,9 @@ async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId
     }
   }
 
-  for (const k of inKind) {
-    const donor = await findDonor(k.donorEmail, k.donorName);
-    if (!donor) { counts.unresolved.push({ kind: "in_kind", name: k.donorName }); continue; }
+  for (const [i, k] of inKind.entries()) {
+    const donor = await donorOf("inKind", i, { ...k, donorExternalId: null });
+    if (!donor || donor.gone) { counts.unresolved.push(donor ? { kind: "in_kind", reason: "gone" } : { kind: "in_kind", name: k.donorName }); continue; }
     const note = `In-kind gift${k.description ? `: ${k.description}` : ""}${k.fmv ? ` (fair market value $${Number(k.fmv).toLocaleString()})` : " (no value stated)"}`;
     const dupe = await query(
       "SELECT id FROM interactions WHERE org_id=? AND donor_id=? AND type='in_kind' AND note=? AND date IS NOT DISTINCT FROM ?",
@@ -206,16 +149,14 @@ async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId
     counts.inKind++;
   }
 
-  for (const l of links) {
-    let baseDonor = null;
-    if (l.type === "soft_credit" && l.baseGiftExternalId) {
-      const g = await query(
-        "SELECT donor_id FROM gifts WHERE org_id=? AND external_id=? LIMIT 1", [orgId, l.baseGiftExternalId]);
-      if (g.length) baseDonor = { id: g[0].donor_id };
-    }
-    if (!baseDonor && (l.corpName || l.corpKey)) baseDonor = await findDonor("", l.corpName);
+  for (const [i, l] of links.entries()) {
+    // A gift that was still on its way when the file was saved is found by its own ID, never by a name.
+    const baseDonor = at ? at(settled.links[i].base) || (l.type === "soft_credit" ? await F.giftsPerson(l.baseGiftExternalId) : null) : await WHO.baseOf(F, l);
     if (!baseDonor) { counts.unresolved.push({ kind: l.type, name: l.personName }); continue; }
-    let person = await findPersonByName(l.personName);
+    let person = (at && at(settled.links[i].person)) || await F.findPersonByName(l.personName);
+    // The Trash took this person's links with them, so a new one can't hang on them.
+    const away = [baseDonor, person].find(p => p && (p.gone || p.trashed));
+    if (away) { counts.unresolved.push({ kind: l.type, reason: away.gone ? "gone" : "trash" }); continue; }
     if (!person && l.personName) person = await createPerson(l.personName, "");
     if (!person) continue;
     if (person.id === baseDonor.id) {
@@ -238,9 +179,9 @@ async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId
     counts.links++;
   }
 
-  for (const t of reviewTwins) {
-    const donor = await findDonor("", t.name);
-    if (!donor) continue;
+  for (const [i, t] of reviewTwins.entries()) {
+    const donor = await donorOf("reviewTwins", i, { donorName: t.name });
+    if (!donor || donor.gone) continue;
     const r = await query("SELECT tags FROM donors WHERE id=?", [donor.id]);
     let tags = [];
     try { tags = Array.isArray(r[0]?.tags) ? r[0].tags : JSON.parse(r[0]?.tags || "[]"); } catch { tags = []; }
@@ -284,24 +225,13 @@ async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId
     const already = new Map((await query(
       "SELECT id, donor_id, surviving, folded FROM import_merges WHERE org_id=? AND undone_at IS NULL", [orgId]))
       .map(r => [foldKey(r.donor_id, r.surviving, typeof r.folded === "string" ? JSON.parse(r.folded) : r.folded), r.id]));
-    // …one read to resolve every surviving donor by name or email at once…
-    const wantEmails = [...new Set(usableMerges.map(m => String(m.survivingEmail || "").trim().toLowerCase()).filter(e => e.includes("@")))];
-    const wantNames = [...new Set(usableMerges.map(m => String(m.surviving || "").trim().toLowerCase()).filter(Boolean))];
-    const survRows = (wantEmails.length || wantNames.length) ? await query(
-      `SELECT id, LOWER(email) AS e, LOWER(name) AS n FROM donors
-        WHERE org_id=? AND deleted_at IS NULL AND (LOWER(email) = ANY(?) OR LOWER(name) = ANY(?))
-        ORDER BY created_at, id`, [orgId, wantEmails, wantNames]) : [];
-    const byEmail = new Map(), byName = new Map();
-    for (const r of survRows) {
-      if (r.e && !byEmail.has(r.e)) byEmail.set(r.e, r.id);
-      if (r.n && !byName.has(r.n)) byName.set(r.n, r.id);
-    }
+    // …one read to resolve every surviving donor by name or email at once (or who it was settled to be)…
+    const survivors = at ? m => { const p = at(settled.merges[merges.indexOf(m)]); return (p && p.id) || null; } : await WHO.whoSurvived(query, orgId, usableMerges);
     // …and one INSERT for all of them.
     const rows = [], params = [], tuples = [];
     for (const m of usableMerges) {
       const foldedJson = JSON.stringify(m.folded);
-      const donorId = byEmail.get(String(m.survivingEmail || "").trim().toLowerCase())
-        || byName.get(String(m.surviving || "").trim().toLowerCase()) || null;
+      const donorId = survivors(m);
       const prior = already.get(foldKey(donorId, m.surviving, JSON.parse(foldedJson)));
       if (prior && !mergesHere.has(prior)) { mergesHere.add(prior); mergeRows.push({ surviving: m.surviving, folded: m.folded, existing: true }); continue; }
       const id = importId("mrg_");
@@ -339,4 +269,24 @@ async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId
   return { ok: true, counts, written, merges: mergeRows };
 }
 
-module.exports = { apply, saveFileStats, has };
+// What the Imports list says about the rows that found no person to go on, by name where nobody has a record of that name. A soft
+// credit's link whose gift isn't in yet is left out: the credit itself is written with its gift.
+const WORDS = { pledge: ["pledge", "pledges"], in_kind: ["in-kind gift", "in-kind gifts"] };
+const WHY = { no_amount: () => "Steward couldn't read the amount", gone: one => (one ? "its person was deleted for good" : "their people were deleted for good"),
+  trash: one => (one ? "somebody on it is in the Trash" : "somebody on each is in the Trash"), nobody: one => `Steward couldn't tell whose ${one ? "it is" : "they are"}` };
+function notPlaced(summary) {
+  const groups = new Map();
+  for (const u of list((summary.semantics || {}).unresolved)) {
+    const kind = WORDS[u.kind] ? u.kind : "link", why = WHY[u.reason] ? u.reason : "nobody";
+    if (u.kind === "soft_credit" && why === "nobody") continue;
+    const k = `${kind} ${why}`; groups.set(k, [...(groups.get(k) || []), u]);
+  }
+  return [...groups].map(([k, us]) => {
+    const [kind, why] = k.split(" "), n = us.length, one = n === 1, [a, b] = WORDS[kind] || ["link between two people", "links between two people"];
+    const names = us.map(u => String(u.name || "").trim()).filter(Boolean), more = n - Math.min(3, names.length);
+    const said = names.length ? `: ${[...names.slice(0, 3), ...(more ? [`${more.toLocaleString("en-US")} more`] : [])].join(", ").replace(/, ([^,]*)$/, " and $1")}` : "";
+    return `${n.toLocaleString("en-US")} ${one ? a : b} in this file ${one ? "wasn't" : "weren't"} added, because ${WHY[why](one)}${said}.`;
+  });
+}
+
+module.exports = { apply, saveFileStats, has, notPlaced };

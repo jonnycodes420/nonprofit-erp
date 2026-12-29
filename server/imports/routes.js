@@ -340,7 +340,8 @@ function defaultImportName(sourceFilename) {
 const FUND_METHOD_FIX_AT = "2026-09-16T00:00:00.000Z";
 function importNotices(row, letters) {
   const out = [];
-  if (letters && letters.has(row.id)) out.push(RS.lettersSentence(letters.get(row.id)));   // FIX-237
+  if (letters && letters.has(row.id)) out.push(...letters.get(row.id));   // FIX-237
+  if (!row.reversed_at) out.push(...require("./semantics").notPlaced(RS.parse(row.summary_json)));   // FIX-237: a pledge with nobody to go on
   const at = row.committed_at ? new Date(row.committed_at).toISOString() : null;
   if (at && at < FUND_METHOD_FIX_AT)
     out.push("Funds and payment methods from this import were not stored. Re-import the file to fill them.");

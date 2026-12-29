@@ -3,6 +3,7 @@
 //   toldOnce(orgId, importId)              is the import's one audit entry written already?
 //   valuesWritten(newId, orgId, who, f)    one entry for the custom values a file wrote: on people, or on its gifts (BUILD-78 part 9)
 //   filesArrived(orgId, interactionIds)    the lines that have a file attached: id → when the last one came
+//   letterRefused(orgId, importId, line, name, why)  a file a notes file named, that Steward can't take: kept on its import, for the list
 //   engagement(orgId, donorIds)            how engaged these people are, for a notes file's before and after
 "use strict";
 const { query, run } = require("../db/query");
@@ -16,6 +17,10 @@ const valuesWritten = (id, orgId, who, { entity, detail }) => run(
 const filesArrived = async (orgId, ids) => new Map((await query(
   "SELECT interaction_id AS id, MAX(created_at) AS at FROM interaction_attachments WHERE org_id=? AND interaction_id = ANY(?::text[]) GROUP BY 1", [orgId, ids])).map(r => [r.id, new Date(r.at).getTime()]));
 
+let keep = null;   // the import run's own writer (server/imports/runSaved.js), which registers it here
+const onLetterRefused = fn => { keep = fn; };
+const letterRefused = (orgId, importId, interactionId, name, why) => (keep && importId ? keep(orgId, importId, interactionId, name, why) : null);
+
 async function engagement(orgId, donorIds) {
   const out = {};
   if (!donorIds.length) return out;
@@ -28,4 +33,4 @@ async function engagement(orgId, donorIds) {
   return out;
 }
 
-module.exports = { toldOnce, valuesWritten, filesArrived, engagement };
+module.exports = { toldOnce, valuesWritten, filesArrived, letterRefused, onLetterRefused, engagement };

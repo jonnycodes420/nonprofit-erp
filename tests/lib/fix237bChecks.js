@@ -7,7 +7,8 @@
 //
 // Proven able to fail: 48 of 67 are red on main, in every section. Planted, and red: no imports row in the file's transaction (§20 to §25);
 // the pledges not kept (§25); the import's id not looked at (§20, §22, §25); an import the finisher does though it was undone (§21); a
-// commit that lost its answer not asked about (§23); a completed row completed again (§22).
+// commit that lost its answer not asked about (§23); a completed row completed again (§22). The money review's, red before their fix:
+// a mark let go of too soon (§23), people looked up again by name when it is finished (§27), a refused letter called missing (§26).
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path");
 
@@ -88,10 +89,13 @@ async function fix237bChecks({ ok, same, q, one, org, boot, kill, freePort, unti
   }
   const SAVED = { workbook: "INSERT INTO donors", notes: "INSERT INTO interactions", older: "INSERT INTO gifts" }, KINDS = Object.keys(SAVED);
   const B = process.env.BASE;
-  const [stopped, undone, whole, part, never] = await Promise.all([
+  // A workbook with an in-kind gift and a link beside its pledge, all of them Filo Lee3's: what happens to them before Steward finishes it.
+  const more = (_, base, o, id) => post(base, o, "/donors/import-combined", { ...book(o), importId: id, run: about, semantics: { ...pledges(o), inKind: [{ donorName: "Filo Lee3", donorEmail: o.mail("f3"), description: "A piano", date: "2024-02-02" }], links: [{ type: "matching_gift", corpName: "Filo Lee3", personName: "Filo Lee4", dollars: 5, date: "2024-03-05" }] } });
+  const [stopped, undone, whole, part, never, moved] = await Promise.all([
     Promise.all(KINDS.map(k => stop(k, { after: SAVED[k] }))), Promise.all(KINDS.map(k => stop(k, { after: SAVED[k] }))),
     Promise.all(KINDS.map(async kind => { const o = await set(), id = `imp_f237bwhole${kind}ab`, r = await bring(kind, B, o, id); if (r.status !== 200) throw new Error("whole: " + said(r)); return { o, id, kind, r }; })),
     Promise.all([stop("workbook", { after: "INSERT INTO pledges" }), stop("workbook", { after: SAVED.workbook })]), stop("workbook", { before: SAVED.workbook }),
+    Promise.all(["merged", "renamed", "trashed", "gone"].map(async how => ({ ...(await stop("workbook", { after: SAVED.workbook }, more)), how }))),
   ]);
 
   // ── §20 · stopped just after it was saved: it is on the list, once ───
@@ -152,6 +156,18 @@ async function fix237bChecks({ ok, same, q, one, org, boot, kill, freePort, unti
     tripped.push({ o, id, kind });
   }
 
+  // A save nobody hears the end of: Steward says it doesn't know, and while Postgres is still at it, nobody is told it isn't in.
+  {
+    const o = await set(), id = "imp_f237bunknownabc";
+    await q(`CREATE CONSTRAINT TRIGGER f237b_slow_${o.id} AFTER INSERT ON donors DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.org_id='${o.id}' AND NEW.name='Filo Lee0') EXECUTE FUNCTION f237b_slow()`);
+    const { r, w } = await dying("web", "unknown", only({ cut: SAVED.workbook }, o), x => DOORS.workbook.first(x.base, o, id), { IMPORT_COMMIT_WAIT_MS: "300" });
+    await new Promise(go => setTimeout(go, 500));   // the request has let go of everything it held
+    await q("UPDATE import_in_flight SET beat_at = NOW() - INTERVAL '4 minutes' WHERE org_id=$1", [o.id]);
+    const mid = await standing(o, id), end = await until(async () => { const s = await standing(o, id); return s.in ? s : null; }, 15000, 200);
+    ok("§23 a save nobody has heard the end of: still running while it is, then in", r.status === 503 && r.body.error === "import_unknown" && mid.in === false && mid.running === true && !!end && (await left(o)).people === 8, [said(r), mid, end]);
+    await kill(w); tripped.push({ o, id, kind: "workbook" });
+  }
+
   // ── §24 · the same file opened again ───
   const wb = whole[0], nt = whole[1];
   const ask = async (o, file) => (await post(B, o, "/donors/import-combined", { donors: who(o).map((x, i) => ({ ...x, _line: i })), gifts: [], dryRun: true, matchPeople: true, identityResolved: true, file })).body?.importedBefore || null;
@@ -164,12 +180,21 @@ async function fix237bChecks({ ok, same, q, one, org, boot, kill, freePort, unti
   ok("§24 and the same with a notes file", !!nHit && nHit.importId === nt.id && /\(3 lines and 1 open task\)\. Import again anyway\?$/.test(nHit.text) && nMiss === null, [nHit, nMiss]);
 
   // ── a server that finds what was left, and dies as it writes the pledge; then one nobody stops ───
+  // ── §27 · whose it was, before Steward gets to it: merged, corrected with somebody new on the old email, in the Trash, deleted for good ───
+  for (const x of moved) {
+    const o = x.o, f3 = x.f3 = (await one("SELECT id FROM donors WHERE org_id=$1 AND name='Filo Lee3'", [o.id])).id, did = [];
+    if (x.how === "merged") did.push(await api("POST", "/donors/merge", o.tok, { primaryId: o.ben, secondaryId: f3 }));
+    if (x.how === "renamed") did.push(await api("PUT", `/donors/${f3}`, o.tok, { name: "Filo Lee3", email: o.mail("f3new") }), await api("POST", "/donors", o.tok, { name: "Filo Lee3", email: o.mail("f3") }));
+    if (x.how === "trashed" || x.how === "gone") did.push(await api("DELETE", `/donors/${f3}`, o.tok));
+    if (x.how === "gone") did.push(await api("POST", "/donors/purge-trash", o.tok, { confirm: "empty", olderThanDays: null }));
+    if (did.some(r => r.status >= 300)) throw new Error(`§27 ${x.how}: ${JSON.stringify(did.map(r => [r.status, (r.text || "").slice(0, 200)]))}`);
+  }
   await later();
   const died = await dying("worker", "worker", { after: "INSERT INTO pledges" }, () => null, { DISABLE_BACKGROUND_TICKS: "0" }).catch(e => ({ gone: false, e: e.message }));
   ok("§25 the server finishing a workbook was stopped as it wrote a pledge", !!died.gone, died);
   await later();
   const w = await boot("worker", await freePort(), { DISABLE_BACKGROUND_TICKS: "0" });
-  const all = [...stopped, ...part, parts, twice, old, ...tripped, ...cutOff, ...undone, ...whole];
+  const all = [...moved, ...stopped, ...part, parts, twice, old, ...tripped, ...cutOff, ...undone, ...whole];
   for (let i = 0; i < 12; i++) {
     if (await until(async () => !(await one("SELECT 1 FROM import_finish WHERE import_id = ANY($1)", [all.map(x => x.id)])), 8000, 200)) break;
     await later(); await q("UPDATE job_schedule SET next_run_at = NOW() WHERE name='finishImports'").catch(() => {});
@@ -179,7 +204,7 @@ async function fix237bChecks({ ok, same, q, one, org, boot, kill, freePort, unti
   // ── §25 · finished by Steward, each thing once, as if nobody had stopped it ───
   const want = Object.fromEntries(await Promise.all(whole.map(async x => [x.kind, { is: await left(x.o), figures: await figures(x.o) }])));
   ok("§25 the ones nobody stopped are whole, so the others are measured against something", want.workbook.is.pledges === 1 && want.workbook.is.gifts === 9 && want.workbook.is.merges === 1 && want.workbook.is.readouts === 1 && want.notes.is.lines === 3 && want.notes.is.tasks === 1 && want.older.is.gifts === 4, want);
-  for (const [what, x] of [...stopped.map(x => [NAMES[x.kind], x]), ["a workbook stopped once its pledge was in", part[0]], ["a workbook whose finishing was stopped too", part[1]], ...tripped.map(x => [`${NAMES[x.kind]} that threw`, x]), ...cutOff.map(x => [`${NAMES[x.kind]} whose answer was lost`, x]), ["one pressed twice", { ...twice, kind: "workbook" }]]) {
+  for (const [what, x] of [...stopped.map(x => [NAMES[x.kind], x]), ["a workbook stopped once its pledge was in", part[0]], ["a workbook whose finishing was stopped too", part[1]], ...tripped.map(x => [`${NAMES[x.kind]} ${/unknown/.test(x.id) ? "nobody heard the end of" : "that threw"}`, x]), ...cutOff.map(x => [`${NAMES[x.kind]} whose answer was lost`, x]), ["one pressed twice", { ...twice, kind: "workbook" }]]) {
     alike(`§25 ${what}: finished, it matches one nobody stopped, each thing once`, await left(x.o), want[x.kind].is);
     ok(`§25 ${what}: the list shows the same counts, and nothing is left to do`, JSON.stringify(await figures(x.o)) === JSON.stringify(want[x.kind].figures) && await waiting(x.id) === 0, [await figures(x.o), want[x.kind].figures, await waiting(x.id)]);
     await assertSurfacesAgree(x.o.id, { token: x.o.tok, q, label: what }).then(() => ok(`§25 ${what}: every screen agrees`, true), e => ok(`§25 ${what}: every screen agrees`, false, e.message.slice(0, 900)));
@@ -190,6 +215,21 @@ async function fix237bChecks({ ok, same, q, one, org, boot, kill, freePort, unti
     ok(`§25 ${NAMES[x.kind]}: finished by Steward, it still comes out whole`, u.status === 200 && now.gifts === 1 && now.people === 2 && now.pledges === 0 && now.lines === 0 && now.tasks === 0, [said(u), now]);
   }
 
+  // ── §27 · each on the person it was theirs when the file was saved, or named ───
+  for (const x of moved) {
+    const o = x.o, on = x.how === "merged" ? o.ben : x.how === "gone" ? null : x.f3, link = x.how === "merged" || x.how === "renamed";
+    const at = await one(`SELECT (SELECT string_agg(donor_id || ' ' || amount::float, ',') FROM pledges WHERE org_id=$1) AS pledge, (SELECT string_agg(donor_id, ',') FROM interactions WHERE org_id=$1 AND type='in_kind') AS kind,
+      (SELECT string_agg(donor_id_b, ',') FROM donor_relationships WHERE org_id=$1 AND relationship_type='matching_gift') AS link`, [o.id]);
+    ok(`§27 the pledger ${x.how} before Steward finished: the pledge, the in-kind gift and the link are that person's`, at.pledge === (on && `${on} 500`) && at.kind === on && at.link === (link ? on : null), [at, on]);
+    const l = (await listed(o))[0], says = JSON.stringify(l && l.notices), want27 = { trashed: ["1 link between two people in this file wasn't added, because somebody on it is in the Trash."],
+      gone: ["1 pledge in this file wasn't added, because its person was deleted for good.", "1 in-kind gift in this file wasn't added, because its person was deleted for good.", "1 link between two people in this file wasn't added, because its person was deleted for good."] }[x.how] || [];
+    ok(`§27 … ${x.how}: the Imports list says what wasn't added, and nothing else`, says === JSON.stringify(want27), says);
+    if (x.how === "gone") continue;   // the purge took their gift with them
+    if (x.how === "trashed") { const b = await api("POST", "/trash/people/restore", o.tok, { ids: [x.f3] }); ok("§27 … brought back from the Trash, the pledge comes back with them", b.status < 300 && JSON.stringify(((await api("GET", `/donors/${x.f3}/pledges`, o.tok)).body) || "").includes("500"), said(b)); }
+    const u = await undoAndWait(B, o.tok, x.id), now = await left(o);
+    ok(`§27 … ${x.how}: Undo takes them back`, u.status === 200 && now.pledges === 0 && now.lines === 0, [said(u), now]);
+  }
+
   // ── §26 · letters the browser never got to send ───
   const letters = async x => { await q("UPDATE imports SET committed_at = NOW() - INTERVAL '4 minutes' WHERE id=$1", [x.id]); return JSON.stringify((await listed(x.o))[0]?.notices || []); };
   const none = await letters(cutOff[1]);
@@ -197,6 +237,10 @@ async function fix237bChecks({ ok, same, q, one, org, boot, kill, freePort, unti
   const plain = { o: await set(), id: "imp_f237bnoletterabc" };
   await post(B, plain.o, "/history-import/commit", { importId: plain.id, fileName: "n.csv", headers, rows: lines(plain.o), create: [3], confirmFlags: [] });
   ok("§26 … and one that had none to send says nothing", !/letter/.test(await letters(plain)), await letters(plain));
+  const no = { o: await set(), id: "imp_f237brefusedabc" }, sentNotes = await DOORS.notes.first(B, no.o, no.id), at = (sentNotes.body.attachments || []);
+  const up = [await api("POST", `/interactions/${at[0].interactionId}/attachments`, no.o.tok, { file: "data:application/x-msdownload;base64,TVqQAAMAAAAE", fileName: "plan.exe" }), await api("POST", `/interactions/${at[1].interactionId}/attachments`, no.o.tok, { bytes: 12 * 1024 * 1024, fileName: "letter.pdf" })];
+  const why = await letters(no);
+  ok("§26 letters Steward can't take: the list says which and why, and never to undo the notes for them", up.every(r => r.status === 400) && /Steward couldn't attach plan\.exe\. Steward stores .+/.test(why) && why.includes("Steward couldn't attach letter.pdf. That file is 12.0 MB, over the 10 MB limit.") && !/Undo this import/.test(why), [up.map(r => r.status), why]);
   await kill(w);
 }
 

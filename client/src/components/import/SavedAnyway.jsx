@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
+import { useLive } from "../../lib/liveRead";
 import { isNetworkFailure } from "../../lib/domainError";
 import { tabHref } from "../../lib/appUrls";
 import { RecordLink } from "../RecordLink";
@@ -16,12 +17,14 @@ const EVERY_MS = 2000, NOT_IN_TIMES = 3, GIVE_UP_MS = 3 * 60 * 1000, ONE_ASK_MS 
 // Nobody told this screen how the import ended: no answer came, or the server failed partway. Every other error is an answer.
 export const answerLost = e => isNetworkFailure(e) || Number(e && e.status) >= 500;
 
+const standing = (importId, signal) => apiFetch(`/imports/${encodeURIComponent(importId)}/standing`, { signal, quiet: true });
+
 // Asks until it knows. Gives back "in", "undone", "not_in" or "unknown" (no answer for three minutes).
 async function howItEnded(importId, live) {
   let heard = Date.now(), notIn = 0;
   while (live()) {
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), ONE_ASK_MS);
-    const r = await apiFetch(`/imports/${encodeURIComponent(importId)}/standing`, { signal: stop.signal, quiet: true }).catch(e => (e && e.status === 404 && e.in === false ? e : null));
+    const r = await standing(importId, stop.signal).catch(e => (e && e.status === 404 && e.in === false ? e : null));
     clearTimeout(t);
     if (r) {
       heard = Date.now();
@@ -41,17 +44,23 @@ async function howItEnded(importId, live) {
 // no lost connection): the caller then shows that.
 export function useSavedAnyway() {
   const [state, setState] = useState(null);
-  const live = useRef(true);
+  const live = useRef(true), asked = useRef(null);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
   const land = how => { if (how && live.current) setState(how); };
+  // The answer stays on screen, so it moves with the import: one undone in another tab stops saying it is in.
+  useLive("imports.saved-anyway", ["import"], () => {
+    const id = asked.current;
+    if (id && state && state !== "asking") standing(id).then(r => { if (r.in && live.current && asked.current === id) setState(r.undone ? "undone" : "in"); }, () => {});
+  });
   const ask = async (importId, e) => {
+    asked.current = importId;
     setState("asking");
     const how = await howItEnded(importId, () => live.current);
     if (how === "not_in" && e && e.status === 500) { if (live.current) setState(null); return false; }
     land(how);
     return true;
   };
-  return { state, ask, clear: () => setState(null), saved: () => land("in") };
+  return { state, ask, clear: () => { asked.current = null; setState(null); }, saved: importId => { asked.current = importId; land("in"); } };
 }
 
 // what: "workbook" or "notes".

@@ -371,7 +371,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         setProgressText(`Linking ${fmtN(allItems.length)} gifts to your existing records…`);
         const giftRows = allItems.map(i => ({ donorExternalId: i.donorId, email: i.email || "", name: i.name || "", line: i.line, ...i.gift }));
         const res = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({ donors: [], gifts: giftRows, linkToExisting: true, importId: runId, run: runFacts() }) });
-        if (res.alreadyIn) { lost.saved(); setBuilding(false); return; }   // an earlier press of this same import is in
+        if (res.alreadyIn) { lost.saved(runId); setBuilding(false); return; }   // an earlier press of this same import is in
         setResult({ ...res, giftAlone: true });
         await recordRun(res, null, runId);
       } else {
@@ -394,7 +394,7 @@ export function WorkbookImport({ workbook, fileName, hasExistingDonors, onClose,
         const res = await apiFetch("/donors/import-combined", { method: "POST", body: JSON.stringify({
           donors, gifts: submission.gifts, identityResolved: true, importId: runId, run: runFacts(), semantics,
         })});
-        if (res.alreadyIn) { lost.saved(); setBuilding(false); setProgressText(""); setWriteStep(0); return; }
+        if (res.alreadyIn) { lost.saved(runId); setBuilding(false); setProgressText(""); setWriteStep(0); return; }
         setWriteStep(2);
         setProgressText("Step 2 of 3: routing pledges and merges…");
         // FIX-60: with the import's id, so Undo import takes these pledges with the gifts

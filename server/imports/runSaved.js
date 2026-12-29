@@ -18,6 +18,8 @@ const { newId } = require("../shared/newId");
 
 const BEAT_MS = 5000, LIVE = "interval '30 seconds'";
 const RUN_ID = /^imp_[A-Za-z0-9_-]{4,40}$/;
+// Is a mark's request still at it? Its server touched it just now, or its save hasn't ended: a COMMIT can lose its answer, or its server, and land later.
+const GOING = `(beat_at > NOW() - ${LIVE} OR CASE WHEN xid IS NOT NULL AND started_at > NOW() - interval '1 day' THEN txid_status(xid) = 'in progress' ELSE false END)`;
 const outside = (sql, args) => DB.queryOutside(sql, args);
 const parse = v => (typeof v === "string" ? JSON.parse(v) : v) || {};
 // What Postgres can keep: a cell can hold a NUL or half a character, and neither may fail a file that is otherwise fine.
@@ -37,6 +39,7 @@ function door(fn) {
     await DB.runOutside("INSERT INTO import_in_flight (id, org_id, import_id, beat_at) VALUES (?,?,?,NOW())", [mark, req.user.orgId, id]).catch(e => console.error("[import] mark:", e.message));
     const beat = setInterval(() => { DB.runOutside("UPDATE import_in_flight SET beat_at=NOW() WHERE id=?", [mark]).catch(() => {}); }, BEAT_MS);
     if (beat.unref) beat.unref();
+    req.importMark = mark;
     try { return await fn(req, res); }
     catch (e) {
       if (res.headersSent) throw e;
@@ -49,7 +52,7 @@ function door(fn) {
       return res.status(500).json({ error: "import_saved", importId: id, message: "Everything in your file was saved, so don't import it again. Steward is finishing the totals now. To see what came in, or undo it, open Settings, Imports." });
     } finally {
       clearInterval(beat);
-      DB.runOutside("DELETE FROM import_in_flight WHERE id=?", [mark]).catch(() => {});
+      if (!req.importUnknown) DB.runOutside("DELETE FROM import_in_flight WHERE id=?", [mark]).catch(() => {});
     }
   };
 }
@@ -58,13 +61,15 @@ function door(fn) {
 async function sure(req, withTransaction, fn) {
   let xid = null, out;
   try {
-    await withTransaction(async txc => { out = await fn(txc); xid = (await DB.queryTx(txc, "SELECT txid_current()::text AS x"))[0].x; });
+    await withTransaction(async txc => { out = await fn(txc); xid = (await DB.queryTx(txc, "SELECT txid_current()::text AS x"))[0].x;
+      if (req.importMark) await DB.runOutside("UPDATE import_in_flight SET xid=?::bigint WHERE id=?", [xid, req.importMark]).catch(e => console.error("[import] mark:", e.message)); });
   } catch (e) {
     if (!xid) throw e;
     const how = await FIN.howItEnded(xid);
     if (how === "aborted") throw e;
     if (!how) {
       console.error("[import] nobody knows yet how it ended:", e.message);
+      req.importUnknown = true;   // its mark stays, so nobody is told it isn't in while it may still land
       throw new Answered(503, { error: "import_unknown", message: "Steward lost its connection while saving. Before you import this again, look in Settings, Imports." });
     }
   }
@@ -161,7 +166,7 @@ const keyOr = k => (/^[a-f0-9]{32,64}$/.test(String(k || "")) ? String(k) : null
 async function saveLeft(q, orgId, importId, kind, left) {
   const [f] = await q("SELECT left_over FROM import_finish WHERE import_id=? AND org_id=? FOR UPDATE", [importId, orgId]);
   const was = f ? JSON.parse(f.left_over) : null;
-  const all = was ? { ...was, ...left, semantics: left.semantics || was.semantics || null, big: was.big || left.big,
+  const all = was ? { ...was, ...left, semantics: left.semantics || was.semantics || null, settled: left.semantics ? left.settled : was.settled || null, big: was.big || left.big,
     ...Object.fromEntries(["affected", "explicit", "dated", "fields"].map(k => [k, [...new Set([...(was[k] || []), ...(left[k] || [])])]])) } : left;
   await q(`INSERT INTO import_finish (import_id, org_id, kind, left_over, touched_at) VALUES (?,?,?,?,NOW())
            ON CONFLICT (import_id) DO UPDATE SET left_over=EXCLUDED.left_over, created_at=clock_timestamp(), touched_at=NOW(),
@@ -199,27 +204,35 @@ async function completeRun(orgId, importId, who, b = null) {
 async function standing(orgId, importId) {
   const [r] = await DB.query(`SELECT (SELECT reversed_at IS NOT NULL OR undo_state IS NOT NULL FROM imports WHERE id=? AND org_id=?) AS undone,
       (SELECT name FROM imports WHERE id=? AND org_id=?) AS name,
-      EXISTS (SELECT 1 FROM import_in_flight WHERE org_id=? AND import_id=? AND beat_at > NOW() - ${LIVE}) AS going`, [importId, orgId, importId, orgId, orgId, importId]);
+      EXISTS (SELECT 1 FROM import_in_flight WHERE org_id=? AND import_id=? AND ${GOING}) AS going`, [importId, orgId, importId, orgId, orgId, importId]);
   return { id: importId, in: r.undone !== null, undone: r.undone === true, running: r.going, name: r.name };
 }
-const going = async importId => (await outside(`SELECT 1 FROM import_in_flight WHERE import_id=? AND beat_at > NOW() - ${LIVE} LIMIT 1`, [importId])).length > 0;
+const going = async importId => (await outside(`SELECT 1 FROM import_in_flight WHERE import_id=? AND ${GOING} LIMIT 1`, [importId])).length > 0;
 
-// The letters a notes file named, which its browser sends one by one after the notes are in. For each run: how many never came. A run
-// whose letters may still be on their way says nothing yet.
+// The letters a notes file named, which its browser sends one by one after the notes are in. For each run: what the list
+// says about the ones that aren't here. One Steward couldn't take says why at once; the rest are only missed once they have had time to come.
 async function missingLetters(orgId, rows) {
   const out = new Map();
-  const asked = rows.filter(r => r.shape === "history" && !r.reversed_at).map(r => [r, parse(r.summary_json).letters]).filter(([, l]) => Array.isArray(l) && l.length);
+  const asked = rows.filter(r => r.shape === "history" && !r.reversed_at).map(r => { const s = parse(r.summary_json); return [r, s.letters, s.lettersRefused || {}]; }).filter(([, l]) => Array.isArray(l) && l.length);
   if (!asked.length) return out;
   const at = await require("../core/importRun").filesArrived(orgId, asked.flatMap(([, l]) => l)), [{ now }] = await DB.query("SELECT clock_timestamp() AS now");
-  for (const [r, l] of asked) {
+  for (const [r, l, no] of asked) {
     const here = l.filter(id => at.has(id)), last = Math.max(new Date(r.committed_at).getTime(), ...here.map(id => at.get(id)));
-    if (l.length > here.length && new Date(now).getTime() - last > 3 * 60 * 1000) out.set(r.id, l.length - here.length);
+    const refused = l.filter(id => no[id] && !at.has(id)).map(id => no[id]), gone = l.length - here.length - refused.length, more = refused.length - 3;
+    const lines = refused.slice(0, 3).map(f => `Steward couldn't attach ${f.name}. ${f.why}`);
+    if (more > 0) lines.push(`${more.toLocaleString("en-US")} more attached ${more === 1 ? "letter" : "letters"} couldn't be taken either.`);
+    if (gone > 0 && new Date(now).getTime() - last > 3 * 60 * 1000) lines.push(lettersSentence(gone));
+    if (lines.length) out.set(r.id, lines);
   }
   return out;
 }
+// Only a line whose import named a file for it. The bytes are gone, so why is kept here or nowhere.
+require("../core/importRun").onLetterRefused((orgId, importId, interactionId, name, why) => DB.run(
+  `UPDATE imports SET summary_json = jsonb_set(summary_json, '{lettersRefused}', COALESCE(summary_json->'lettersRefused', '{}'::jsonb) || jsonb_build_object(?::text, jsonb_build_object('name', ?::text, 'why', ?::text)))
+    WHERE id=? AND org_id=? AND shape='history' AND summary_json->'letters' @> to_jsonb(?::text)`, [interactionId, clean(name), why, importId, orgId, interactionId]));
 const lettersSentence = n => `${n.toLocaleString("en-US")} attached ${n === 1 ? "letter" : "letters"} didn't come in. Undo this import and bring the file in again.`;
 
 let deps = null;   // { uniqueImportName, userName }, from server/imports/routes.js
 const mount = d => { deps = d; };
 
-module.exports = { mount, door, sure, before, partKey, saveRun, saveLeft, did, completeRun, standing, going, missingLetters, lettersSentence, nameFor, sourceOf, actorNameOf, fileStem, keyOr, json, clean, parse, Answered, refuse, RUN_ID };
+module.exports = { mount, door, sure, before, partKey, saveRun, saveLeft, did, completeRun, standing, going, missingLetters, nameFor, sourceOf, actorNameOf, fileStem, keyOr, json, clean, parse, Answered, refuse, RUN_ID };

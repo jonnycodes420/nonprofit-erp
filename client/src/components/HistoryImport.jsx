@@ -23,6 +23,7 @@ import { SavedAnyway, useSavedAnyway, answerLost } from "./import/SavedAnyway"; 
 import { analyzeCsvText, decodeSpreadsheetBytesDetailed } from "../../../shared/importShape";
 
 const MAX_BYTES = 25 * 1024 * 1024;
+const LETTER_MAX = 10 * 1024 * 1024;   // server/donors/interactionFiles.js FILE_MAX_BYTES: a bigger one is only named, so its import can say why
 const DATA_EXT = /\.(csv|txt|xlsx|xls)$/i;
 const FIELD_LABELS = {
   externalId: "Old system's id", name: "Name", firstName: "First name", lastName: "Last name", email: "Email",
@@ -126,19 +127,19 @@ export default function HistoryImport({ onClose, onDone }) {
     try {
       const r = await apiFetch("/history-import/commit", { method: "POST",
         body: JSON.stringify({ importId, fileName: file.name, headers: file.headers, rows: file.rows, mapping, picks, create: createIdx, confirmFlags, letters: [...file.attachments.keys()] }) });
-      if (r.alreadyIn) { lost.saved(); setBusy(""); return; }   // FIX-237: an earlier press of this same import is in
+      if (r.alreadyIn) { lost.saved(importId); setBusy(""); return; }   // FIX-237: an earlier press of this same import is in
       // The attachments the zip carried go onto the lines that named them.
-      let kept = 0, missing = 0;
+      let kept = 0, missing = 0, refused = 0;
       for (const a of r.attachments || []) {
         const hit = file.attachments.get(String(a.fileName).toLowerCase());
         if (!hit) { missing++; continue; }
         try {
           await apiFetch(`/interactions/${encodeURIComponent(a.interactionId)}/attachments`, { method: "POST",
-            body: JSON.stringify({ file: await toDataUrl(hit.blob), fileName: hit.name }) });
+            body: JSON.stringify(hit.blob.size > LETTER_MAX ? { fileName: hit.name, bytes: hit.blob.size } : { file: await toDataUrl(hit.blob), fileName: hit.name }) });
           kept++;
-        } catch { missing++; }
+        } catch { refused++; }
       }
-      setResult({ ...r, kept, missing });
+      setResult({ ...r, kept, missing, refused });
       onDone && onDone();
     } catch (e) {
       if (!answerLost(e) || !(await lost.ask(importId, e))) setMsg(e?.body?.sentence || errorMessage(e, "That did not save. Nothing was brought in."));
@@ -317,8 +318,8 @@ export default function HistoryImport({ onClose, onDone }) {
           <div style={box} data-testid="history-result">
             <div style={{ fontSize: 15, fontWeight: 700 }}>{undone || result.sentence}</div>
             {!undone && <>
-              {(result.kept > 0 || result.missing > 0) && <div style={{ ...small, marginTop: 4 }}>
-                {result.kept} attached {result.kept === 1 ? "file was" : "files were"} kept on the person. {result.missing ? `${result.missing} named in the file were not in it, so the timeline says they were attached in your old system.` : ""}
+              {(result.kept > 0 || result.missing > 0 || result.refused > 0) && <div style={{ ...small, marginTop: 4 }}>
+                {result.kept} attached {result.kept === 1 ? "file was" : "files were"} kept on the person. {result.missing ? `${result.missing} named in the file were not in it, so the timeline says they were attached in your old system.` : ""}{result.refused ? ` ${result.refused} could not be attached. Settings, Imports says why.` : ""}
               </div>}
               <div style={{ ...small, marginTop: 6 }} data-testid="history-engagement">
                 Engagement for the people it touched, before and after: {Object.entries(result.engagement?.before || {}).map(([k, n]) => `${n} ${k === "no_history" ? "with no history yet" : k}`).join(", ") || "none"} → {Object.entries(result.engagement?.after || {}).map(([k, n]) => `${n} ${k === "no_history" ? "with no history yet" : k}`).join(", ")}.
