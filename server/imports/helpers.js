@@ -459,8 +459,7 @@ const DEPOSIT_REVERSE_HOURS = 24;
 const UNDO_NOT_YOURS = "Only an admin, or the person who ran this import, can undo it.";
 async function mayUndoImport(req, ranBy) {
   if (ranBy && ranBy === req.user.userId) return true;
-  const [me] = await query("SELECT role FROM users WHERE id=? AND org_id=?", [req.user.userId, req.user.orgId]);
-  return !!(me && me.role === "admin");
+  return require("../auth/access").isAdminHere(req);   // FIX-172
 }
 
 async function importGiftExtras(orgId, pending, who, cache = new Map()) {   // cache: names already looked up, kept by a caller that comes in batches
@@ -501,6 +500,12 @@ async function importGiftExtras(orgId, pending, who, cache = new Map()) {   // c
   }
   return out;
 }
+// What a "Same gift?" answer on a file's row asks of Imports (server/connections/sameGiftAnswers.js): is that import still in
+// place, and, for "Two gifts", the rest of what the row said (FIX-163).
+require("../connections/sameGiftAnswers").registerDoor("file", { stands: require("./runStands").runStands,
+  said: (x, o) => require("./rowFacts").onQuestion({ query, run, recalcPledgePayment: ctx.recalcPledgePayment, importGiftExtras }, o),
+  finish: (orgId, ev, how) => require("../money/finishGift").finish({ query, run, recalcPledgePayment: ctx.recalcPledgePayment, onPledgeSettled: ctx.onPledgeSettled,
+    applyGiftAsMembershipRenewal: ctx.applyGiftAsMembershipRenewal, giftFactsNow: ctx.giftFactsNow }, orgId, ev, how) });
 return { DEPOSIT_REVERSE_HOURS, IMPORT_RUN_ID_RE, IT, JQ, RECENT_WORK_ACTOR, UNDO_NOT_YOURS, buildAssigneeResolver, campaignIdResolver, duplicateGroupsFrom, importGiftExtras, importId, importLedger, importValueMapper, kickRecentWork, markImportInFlight, mayUndoImport, moveMod, normalizeName, queueRecentWork, recalcDonorSummaryBatch, recentJobs, uniqueImportName, withSavepoint, wrapImport, writeImportReadoutOnce };
 }
 

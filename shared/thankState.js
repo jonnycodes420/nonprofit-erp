@@ -11,7 +11,10 @@
 // a thank-you sent, marked or called), never `acknowledgement_sent`, which a
 // receipt sets. A receipt is its own fact (receiptWords): a gift with a receipt
 // and no thank-you reads "Receipt issued, not thanked yet".
+// FIX-156: so is a printed tax letter marked sent (taxLetterWords).
 // An ES module, read by the profile's Giving list and its timeline.
+
+import { displayDate } from "./displayDate.js";
 
 export const REFUNDED_WORDS = "Refunded, no thank-you needed";
 
@@ -28,4 +31,9 @@ export function receiptWords(g) {
   const r = g && g.receipt;
   if (!r || !r.number) return null;
   return `Receipt #${r.number} ${r.sent ? "sent" : "issued"}`;
+}
+
+// The gift's tax letter in words, or null: "Tax letter sent Dec 28, 2026". `tax_letter_day` is the server's, on the org's calendar.
+export function taxLetterWords(g) {
+  return g && g.tax_letter_day ? `Tax letter sent ${displayDate(g.tax_letter_day)}` : null;
 }

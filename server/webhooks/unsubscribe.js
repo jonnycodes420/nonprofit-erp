@@ -118,8 +118,7 @@ function unsubscribeHtml({ ok, email, orgName, token, done, staff, report }) {
   .card { background:#ffffff; border-radius:16px; padding:40px; max-width:440px; width:100%; box-shadow:0 2px 20px rgba(15,26,18,0.08); text-align:center; }
   h1 { font-family:'DM Serif Display',Georgia,serif; font-size:26px; font-weight:400; margin:0 0 12px; letter-spacing:-0.02em; }
   p { font-size:15px; color:#6b7c72; line-height:1.6; margin:0; }
-  .badge { width:48px; height:48px; background:#0f1a12; border-radius:12px; margin:0 auto 20px; display:flex; align-items:center; justify-content:center; }
-  .badge span { font-family:'DM Serif Display',Georgia,'Times New Roman',serif; font-size:28px; font-weight:400; color:#f0ede6; line-height:1; }
+  .logo { margin:0 0 20px; line-height:0; }
   form { margin:22px 0 0; }
   .go { font-family:'DM Sans',Helvetica,Arial,sans-serif; font-size:15px; font-weight:700; color:#ffffff;
         background:#0d5c3a; border:none; border-radius:10px; padding:12px 26px; cursor:pointer; }
@@ -128,7 +127,7 @@ function unsubscribeHtml({ ok, email, orgName, token, done, staff, report }) {
 <body>
   <div class="wrap">
     <div class="card">
-      <div class="badge"><span>S</span></div>
+      <div class="logo">${require("../shared/stewardLogo").mailLogo("white")}</div>
       ${message}
     </div>
   </div>

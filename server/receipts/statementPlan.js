@@ -33,12 +33,23 @@ function personReason(d) {
   if (d.deceased === true) return "deceased";
   return null;
 }
+// They gave this year and it came to nothing or less (FIX-211): was it these gifts that went back, or earlier ones? A
+// refund tied to no gift (a file's) is taken for this year's only when it is exactly what was left of them.
+function backReason(money) {
+  const gave = money.filter(g => cents(g.amount) > 0), ids = new Set(gave.map(g => g.id)), refunds = money.filter(g => cents(g.amount) < 0);
+  const back = pick => add(refunds, r => (pick(r) ? -cents(r.amount) : 0));
+  const left = add(gave, g => Math.max(0, cents(g.amount) - back(r => r.refund_of === g.id)));
+  const earlier = back(r => r.refund_of && !ids.has(r.refund_of)), loose = back(r => !r.refund_of);
+  if (left === 0 || (left === loose && !earlier)) return "refunded";
+  return earlier > add(gave, g => cents(g.amount)) ? "refunds_over" : "refunds_rest";
+}
 // Why nothing is left to state for someone who could have had one.
 function emptyReason(gifts, refunded) {
-  const money = gifts.filter(g => cents(g.amount) !== 0 && !offStatement(g));
+  const parentOff = g => g.refund_of && refunded.get(g.refund_of) && offStatement(refunded.get(g.refund_of).gift);   // no line either (statementTotals.js)
+  const money = gifts.filter(g => cents(g.amount) !== 0 && !offStatement(g) && !parentOff(g));
   if (money.some(g => cents(g.amount) < 0) && !money.some(g => cents(g.amount) > 0)) return "refunds_only";
-  if (money.length) return "refunded";
-  const why = new Set(gifts.map(g => offStatement(g) || (g.refund_of && refunded.get(g.refund_of) && offStatement(refunded.get(g.refund_of).gift))).filter(Boolean));
+  if (money.length) return backReason(money);
+  const why = new Set(gifts.map(g => offStatement(g) || parentOff(g)).filter(Boolean));
   if (why.has("lost_dispute")) return "lost_dispute";
   if (why.has("credit")) return "credits_only";
   return why.has("sample") ? "sample" : "zero";
@@ -51,6 +62,8 @@ const REASONS = {
   deceased: "Marked deceased. If the family asks for one, make it from their profile.",
   refunded: "Everything they gave this year was refunded, so nothing is left to state.",
   refunds_only: "Only a refund of an earlier year's gift this year, so nothing was given to state.",
+  refunds_over: "Refunds of earlier gifts came to more than they gave this year, so nothing is left to state.",
+  refunds_rest: "Refunds this year came to as much as they gave or more, so nothing is left to state.",
   lost_dispute: "Their only gift was lost to a card dispute, so the money went back.",
   credits_only: "Only soft or matching credits. Those are recognition, not money they gave.",
   sample: "Only sample gifts, which are not real.",
@@ -198,20 +211,28 @@ async function planHousehold(query, orgId, householdId, year, { today, asked = f
   const gifts = found.length ? await yearGifts(query, orgId, year, found.map(p => p.id)) : [];
   return householdEntry(hh, { found, gifts, refunded: await refundParents(query, orgId, year, gifts), today, asked, year });
 }
+// Who has gifts or refunds in the year and isn't on the household's statement, the primary first, each with why (FIX-211).
+// For staff, never the paper. Nobody erased or in Trash is named, as in every list.
+const notOnIt = (hh, leftOut) => leftOut.filter(x => x.name && !x.trashed && x.reason !== "erased")
+  .sort((a, b) => (b.donorId === hh.primary_donor_id) - (a.donorId === hh.primary_donor_id) || String(a.name).localeCompare(String(b.name)) || String(a.donorId).localeCompare(String(b.donorId)))
+  .map(x => ({ id: x.donorId, name: x.name, reason: x.reason, why: REASONS[x.reason], sentence: `${x.name} isn't on it. ${REASONS[x.reason]}` }));
 // The same from rows already read: `found` are its members, `gifts` theirs.
 function householdEntry(hh, { found, gifts, refunded, today, asked = false, year }) {
   const people = asked ? found.map(byHand) : found;
   const r = assemble({ people, gifts, refunded, households: new Map([[hh.id, hh]]), today });
   const bare = asked && r.leftOut.find(x => x.reason === "no_description");   // asked for by hand: nobody is dropped from it in silence
   if (bare) return { reason: bare.reason, sentence: `${bare.name}: ${REASONS.no_description}`, household: hh };
+  const notOn = notOnIt(hh, r.leftOut);
   const whole = r.entries.find(e => e.household);
-  if (whole) return { entry: whole, household: hh };
+  if (whole) return { entry: { ...whole, notOn }, household: hh };
   if (asked && r.entries.length) {
     const able = people.filter(p => r.entries.some(e => e.people[0].id === p.id))
       .sort((a, b) => (b.id === hh.primary_donor_id) - (a.id === hh.primary_donor_id) || String(a.name).localeCompare(String(b.name)));
     const group = able.map(d => { const mine = gifts.filter(g => g.donor_id === d.id); return { d, gifts: mine, ST: statementLines(mine, { year: true, refunded }) }; });
-    return { entry: entryOf(group, hh, today), household: hh };
+    return { entry: { ...entryOf(group, hh, today), notOn }, household: hh };
   }
+  if (notOn.length && !r.entries.length) return { reason: "no_gifts", notOn, household: hh,
+    sentence: `Nobody in ${hh.name} has anything to state for ${year}. ${notOn.map(x => `${x.name}: ${x.why}`).join(" ")}` };
   return { reason: r.entries.length ? "not_combined" : "no_gifts", sentence: `No gifts found for ${year} from anyone in ${hh.name}.`, household: hh };
 }
 
