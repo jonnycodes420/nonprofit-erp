@@ -1004,10 +1004,10 @@ app.post("/interactions/:id/chips", requireAuth, checkWriteAccess, wrap(async (r
         return res.status(400).json({ error: "That person is already in another household." });
       spouseId = m.id;
     }
-    // FIX-232: as POST /households says it for staff who see only their own people
+    // FIX-232: two people on file are put together as POST /households puts them, for staff who see only their own people
     const limitedTo = await require("../auth/portfolio").apart(req.user, orgId, [i.donor_id, spouseId]);
     const [other] = limitedTo && spouseId ? await query("SELECT household_id FROM donors WHERE id = ? AND org_id = ?", [spouseId, orgId]) : [];
-    if (limitedTo && (limitedTo.size || (other && other.household_id && i.household_id && other.household_id !== i.household_id)))
+    if (limitedTo && spouseId && (limitedTo.size || (other && other.household_id && i.household_id && other.household_id !== i.household_id)))
       return res.status(400).json({ error: `${i.donor_name} can't be grouped from your account. An admin can do it.` });
     const owner = await require("./keepMine").ownerOfNew(query, req);   // FIX-230: as + Add does
     await withTransaction(async client => {

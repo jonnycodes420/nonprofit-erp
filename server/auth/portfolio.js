@@ -64,12 +64,16 @@ function isScoped(user) {
 function visiblePeople(user, orgId) {
   if (!isScoped(user)) return null;
   const uid = String(user.userId || "");
-  if (!SAFE_ID.test(uid)) return { sql: () => "FALSE", args: [] };
+  if (!SAFE_ID.test(uid)) return { sql: () => "FALSE", few: () => "FALSE", args: [], orgId };
   return {
     sql: (a = "donors") =>
       `(${a}.assigned_to = ? OR ${a}.household_id IN (SELECT hh.id FROM households hh
           JOIN donors hp ON hp.id = hh.primary_donor_id AND hp.org_id = hh.org_id
          WHERE hh.org_id = ? AND hp.assigned_to = ?))`,   // the org as an argument: the households are read once, not once a person
+    // The same rule read a person at a time, for a handful of people. Same arguments.
+    few: (a = "donors") =>
+      `(${a}.assigned_to = ? OR EXISTS (SELECT 1 FROM households hh JOIN donors hp ON hp.id = hh.primary_donor_id AND hp.org_id = hh.org_id
+         WHERE hh.id = ${a}.household_id AND hh.org_id = ? AND hp.assigned_to = ?))`,
     args: [uid, String(orgId || ""), uid],
     userId: uid, orgId,
   };
@@ -95,7 +99,8 @@ async function hiddenOf(user, orgId, ids) {
   return rows.map(r => r.id);
 }
 // For another table's rows: true where the person a column names is one they may not see.
-const hiddenPersonSql = (v, idColumn, orgColumn) => `EXISTS (SELECT 1 FROM donors d WHERE d.id = ${idColumn} AND d.org_id = ${orgColumn} AND ${v.sql("d")} IS NOT TRUE)`;
+const hiddenPersonSql = (v, idColumn) => ({ sql: `(${idColumn} IS NOT NULL AND ${idColumn} IN (SELECT d.id FROM donors d WHERE d.org_id = ? AND ${v.sql("d")} IS NOT TRUE))`,
+  args: [String(v.orgId || ""), ...v.args] });   // the people are read once, not once a row
 async function mayOpen(req, donorId) {
   return !(await hiddenOf(req.user, req.user.orgId, [donorId])).length;
 }
@@ -111,7 +116,7 @@ function theirHouseholds(v, orgId, some = null) {
   const one = some ? [some] : [];
   return { sql: `SELECT hin.hid FROM (SELECT hx.household_id AS hid, hx.id AS pid FROM donors hx WHERE hx.org_id = ? AND hx.household_id IS NOT NULL${only("hx.household_id")}
            UNION ALL SELECT hy.id, hy.primary_donor_id FROM households hy WHERE hy.org_id = ?${only("hy.id")}) hin
-         JOIN donors hm ON hm.id = hin.pid AND hm.org_id = ? GROUP BY hin.hid HAVING bool_and(${v.sql("hm")} IS TRUE)`,
+         JOIN donors hm ON hm.id = hin.pid AND hm.org_id = ? GROUP BY hin.hid HAVING bool_and(${(some ? v.few : v.sql)("hm")} IS TRUE)`,
     args: [orgId, ...one, orgId, ...one, orgId, ...v.args] };
 }
 // " the household this column names is theirs", for a list; null for somebody who sees everyone.

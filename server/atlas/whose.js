@@ -46,7 +46,7 @@ async function linesSql(req, { named = true } = {}) {
   const user = req.user, v = P.visiblePeople(user, user.orgId), no = await RR.lacks(user);
   let sql = "";
   const args = [];
-  const memo = where => `EXISTS (SELECT 1 FROM voice_memos m WHERE m.id = atlas_actions.request_id AND m.org_id = atlas_actions.org_id AND ${where})`;
+  const memo = where => `COALESCE((SELECT ${where} FROM voice_memos m WHERE m.id = atlas_actions.request_id AND m.org_id = atlas_actions.org_id), false)`;
   if (no.length) { sql += ` AND NOT ${memo("COALESCE(string_to_array(m.read->'took'->>atlas_actions.id, ' ') && ?::text[], false)")}`; args.push(no); }
   if (no.includes("majorGifts")) {
     sql += ` AND NOT ((atlas_actions.kind = 'answer' OR (atlas_actions.kind = 'group_plan' AND atlas_actions.state = 'waiting'))
@@ -54,12 +54,14 @@ async function linesSql(req, { named = true } = {}) {
     args.push(String(user.userId), TOP100);
   }
   if (v) {
-    sql += ` AND ${MAKER} = ? AND NOT ${P.hiddenPersonSql(v, "atlas_actions.donor_id", "atlas_actions.org_id")}`;
-    args.push(String(user.userId), ...v.args);
+    const about = P.hiddenPersonSql(v, "atlas_actions.donor_id"), names = P.hiddenPersonSql(v, "n.p");
+    sql += ` AND ${MAKER} = ? AND NOT ${about.sql}`;
+    args.push(String(user.userId), ...about.args);
     if (named) {
-      sql += ` AND NOT EXISTS (SELECT 1 FROM voice_memos m CROSS JOIN LATERAL ${NAMED} n
-                WHERE m.id = atlas_actions.request_id AND m.org_id = atlas_actions.org_id AND ${P.hiddenPersonSql(v, "n.p", "m.org_id")})`;
-      args.push(...v.args);
+      // A line at a time, not a join: the bell reads its newest sixty and stops.
+      sql += ` AND COALESCE((SELECT false FROM voice_memos m CROSS JOIN LATERAL ${NAMED} n
+                WHERE m.id = atlas_actions.request_id AND m.org_id = atlas_actions.org_id AND ${names.sql} LIMIT 1), true)`;
+      args.push(...names.args);
     }
   }
   return { sql, args };

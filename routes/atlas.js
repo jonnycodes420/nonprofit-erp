@@ -1429,7 +1429,7 @@ app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res)
 app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const mine = await WH.linesSql(req);   // FIX-230: staff who see only their own people read their own lines
-  const recent = await query(`SELECT * FROM atlas_actions WHERE org_id=?${mine.sql} ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId, ...mine.args]);
+  const recent = await query(`SELECT * FROM (SELECT * FROM atlas_actions WHERE org_id=? ORDER BY created_at DESC, id DESC OFFSET 0) atlas_actions WHERE TRUE${mine.sql} ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId, ...mine.args]);   // newest first, asked line by line until there are sixty
   const waitingRows = await query(`SELECT * FROM atlas_actions WHERE org_id=? AND waits=true AND state='waiting'${mine.sql}`, [orgId, ...mine.args]);
   // ATLAS-15 item 2: the count and the list are one set: every waiting line is listed, however old.
   const seenIds = new Set(recent.map(r => r.id));
