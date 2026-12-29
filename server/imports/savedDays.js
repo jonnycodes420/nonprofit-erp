@@ -7,7 +7,7 @@
 //   · from an import without it: the day the row writes (`fileDay`, or `date` when they are one);
 //   · from no import (typed, or a connected company): either, because nothing says.
 // FIX-212: a gift whose day somebody put right since (server/donors/moveGift.js) carries the organization's day, whatever its import
-// saved. Its import lists it (summary_json.orgDayGifts), or its file would bring it in again.
+// saved. Its import lists it with the day its file wrote (summary_json.orgDayGifts, { gift: day }), or its file would bring it in again.
 "use strict";
 const day = d => (d ? String(d).slice(0, 10) : null);
 const ORG_DAYS = "organization";
@@ -22,27 +22,23 @@ async function orgDayImports(query, orgId, held) {
 // The gifts of these imports that carry the organization's day though their import saved the written one -> Set of ids
 async function putRight(query, orgId, held) {
   const ids = [...new Set(held.map(h => h.import_id).filter(Boolean))];
-  return new Set((ids.length ? await query("SELECT x.id FROM imports i CROSS JOIN LATERAL jsonb_array_elements_text(i.summary_json->'orgDayGifts') AS x(id) WHERE i.org_id = ? AND i.id = ANY(?::text[]) AND jsonb_typeof(i.summary_json->'orgDayGifts') = 'array'", [orgId, ids]) : []).map(r => r.id));
+  return new Set((ids.length ? await query("SELECT x.id FROM imports i CROSS JOIN LATERAL jsonb_object_keys(CASE WHEN jsonb_typeof(i.summary_json->'orgDayGifts') = 'object' THEN i.summary_json->'orgDayGifts' ELSE '{}'::jsonb END) AS x(id) WHERE i.org_id = ? AND i.id = ANY(?::text[])", [orgId, ids]) : []).map(r => r.id));
 }
-// gifts: rows of `gifts`. Those with no ID of their own, still on the day their file wrote.
-async function fileDayGifts(query, orgId, gifts) {
-  const list = gifts.filter(g => g.import_id && !g.external_id);
-  if (!list.length) return [];
-  const marked = await orgDayImports(query, orgId, list), right = await putRight(query, orgId, list);
-  return list.filter(g => !marked.has(g.import_id) && !right.has(g.id));
-}
-// Each import's list is written once however many of its gifts moved.
-async function nowOnItsDay(query, orgId, gifts) {
-  const by = new Map();
-  for (const g of await fileDayGifts(query, orgId, gifts)) by.has(g.import_id) ? by.get(g.import_id).push(g.id) : by.set(g.import_id, [g.id]);
-  for (const [id, ids] of [...by].sort()) await query(`UPDATE imports SET summary_json = COALESCE(summary_json, '{}'::jsonb) || jsonb_build_object('orgDayGifts', COALESCE(summary_json->'orgDayGifts', '[]'::jsonb) || ?::jsonb)
-      WHERE id = ? AND org_id = ? RETURNING id`, [JSON.stringify(ids), id, orgId]);
-}
-// An Undo put them back on the day their file wrote.
-async function onItsFilesDayAgain(query, orgId, gifts) {
-  const ids = gifts.map(g => g.id), imports = [...new Set(gifts.map(g => g.import_id).filter(Boolean))].sort();
-  for (const id of imports) await query(`UPDATE imports SET summary_json = summary_json || jsonb_build_object('orgDayGifts', COALESCE((SELECT jsonb_agg(x) FROM jsonb_array_elements_text(summary_json->'orgDayGifts') AS t(x) WHERE NOT x = ANY(?::text[])), '[]'::jsonb))
-      WHERE id = ? AND org_id = ? AND jsonb_typeof(summary_json->'orgDayGifts') = 'array' RETURNING id`, [ids, id, orgId]);
+// Saved gifts whose day changed: [{ gift, was, now }]. The first change keeps the day the file wrote beside the gift, and a gift
+// that goes back to that day, typed or by an Undo, is off the list again: its file finds it there. Each import's row is held to
+// the end of the transaction, so an import that moved many calls this last (moveGift.js tellImports).
+async function dayChanged(query, orgId, moved) {
+  const list = moved.filter(m => m.gift.import_id && !m.gift.external_id && day(m.was) !== day(m.now));
+  if (!list.length) return;
+  const marked = await orgDayImports(query, orgId, list.map(m => m.gift)), by = new Map();
+  for (const m of list) if (!marked.has(m.gift.import_id)) by.has(m.gift.import_id) ? by.get(m.gift.import_id).push(m) : by.set(m.gift.import_id, [m]);
+  for (const [id, ms] of [...by].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const [imp] = await query("SELECT summary_json->'orgDayGifts' AS days FROM imports WHERE id = ? AND org_id = ? FOR NO KEY UPDATE", [id, orgId]);
+    if (!imp) continue;
+    const days = { ...(imp.days || {}) };
+    for (const { gift, was, now } of ms) if (!(gift.id in days)) days[gift.id] = day(was); else if (days[gift.id] === day(now)) delete days[gift.id];
+    await query("UPDATE imports SET summary_json = COALESCE(summary_json, '{}'::jsonb) || jsonb_build_object('orgDayGifts', ?::jsonb) WHERE id = ? AND org_id = ? RETURNING id", [JSON.stringify(days), id, orgId]);
+  }
 }
 
 // held: [{ id, import_id }] -> (row, held) => the days of the row this gift may be saved on, its own first
@@ -73,5 +69,5 @@ function matchRows(rows, org, file) {
   return new Map([...slots.values()].flatMap(x => x.rows.map(r => [r, x.day])));
 }
 
-require("../core/savedGiftFacts").register({ days: { fileDayGifts, nowOnItsDay, onItsFilesDayAgain } });   // FIX-212: moving a gift tells its import
-module.exports = { ORG_DAYS, orgDayImports, putRight, fileDayGifts, nowOnItsDay, onItsFilesDayAgain, savedDays, matchRows };
+require("../core/savedGiftFacts").register({ days: { dayChanged } });   // FIX-212: moving a gift tells its import
+module.exports = { ORG_DAYS, orgDayImports, putRight, dayChanged, savedDays, matchRows };

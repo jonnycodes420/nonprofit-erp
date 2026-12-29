@@ -1369,7 +1369,8 @@ function pledgeDisplayStatus(paid, amount, storedStatus) {
 // SPLIT-2 server.js piece 310
 
 async function recalcPledgePayment(pledgeId, orgId) {
-  const rows = await query("SELECT * FROM pledges WHERE id=? AND org_id=?", [pledgeId, orgId]);
+  // FIX-212: held while its payments are added up, so of two corrected at the same moment the second counts the first.
+  const rows = await query("SELECT * FROM pledges WHERE id=? AND org_id=? FOR NO KEY UPDATE", [pledgeId, orgId]);
   if (!rows.length) return null;
   const p = rows[0];
   const paidRows = await query(

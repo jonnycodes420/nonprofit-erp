@@ -125,11 +125,13 @@ async function sayWhere(query, { orgId, u, matches }) {
   u.emailRows = null;
   if (!rows.length) return;
   const idOf = g => (matches.get(g.personKey).members.find(m => m.id) || {}).id || null, ids = [...new Set(rows.map(idOf).filter(Boolean))];
-  const name = await namesOf(query, orgId, ids);
-  const say = (l, where) => { const k = new Set(l.map(g => g.personKey)).size, w = many(l), mails = new Set(l.map(g => lc(g.onlyEmail))).size;
-    return `${l.length.toLocaleString("en-US")} ${w}, ${usd(l.reduce((c, g) => c + centsOf(g), 0))}, had an email and no name. ${n(k, "person", "people")} in ${where} ${k === 1 ? "has" : "have"} ${mails === 1 ? "that email" : "those emails"}, so the ${w} ${l.length === 1 ? "goes" : "go"} to them.`; };
-  const inSteward = rows.filter(idOf), inFile = rows.filter(g => !idOf(g));
-  u.emailRows = { count: rows.length, cents: rows.reduce((c, g) => c + centsOf(g), 0), sentence: [inSteward.length ? say(inSteward, "Steward") : "", inFile.length ? say(inFile, "this file") : ""].filter(Boolean).join(" "),
+  const name = await namesOf(query, orgId, ids), at = new Map((await WHO.living(query, orgId, ids)).map(d => [d.id, d]));
+  // where each was found: the person in Steward has the email; the file's own row does; or only the Stripe customer number is theirs
+  const foundBy = g => { const d = at.get(idOf(g)), e = lc(g.onlyEmail); return d && (d.e1 === e || d.e2 === e) ? "Steward" : g.byNumber || people.get(g.personKey).emailNamed ? "number" : "file"; };
+  const say = (l, by) => { if (!l.length) return ""; const k = new Set(l.map(g => idOf(g) || g.personKey)).size, w = many(l), mails = new Set(l.map(g => lc(g.onlyEmail))).size;
+    const has = by === "number" ? `the same Stripe customer ${k === 1 ? "number" : "numbers"}` : mails === 1 ? "that email" : "those emails", inSteward = l.filter(idOf).length, where = by === "Steward" || inSteward === l.length ? " in Steward" : inSteward ? "" : " in this file";
+    return `${l.length.toLocaleString("en-US")} ${w}, ${usd(l.reduce((c, g) => c + centsOf(g), 0))}, had an email and no name. ${n(k, "person", "people")}${where} ${k === 1 ? "has" : "have"} ${has}, so the ${w} ${l.length === 1 ? "goes" : "go"} to them.`; };
+  u.emailRows = { count: rows.length, cents: rows.reduce((c, g) => c + centsOf(g), 0), sentence: ["Steward", "file", "number"].map(by => say(rows.filter(g => foundBy(g) === by), by)).filter(Boolean).join(" "),
     rows: rows.slice(0, SHOW).map(g => ({ ...rowOf(g), donorId: idOf(g), who: name.get(idOf(g)) || people.get(g.personKey).name })), more: Math.max(0, rows.length - SHOW) };
 }
 
@@ -138,8 +140,8 @@ async function sayWhere(query, { orgId, u, matches }) {
 async function fillName({ query, run }, orgId, p, donor, first, filled) {
   const to = nameFor(p, donor, first);
   if (!to) return;
-  await WHO.nameThem({ query, run }, orgId, donor.id, { name: to, kind: p.kind === "organization" ? "organisation" : donor.kind, without: NEEDS_NAME });
-  filled.push({ donorId: donor.id, from: donor.name, to, kind: donor.kind });
+  const written = await WHO.nameThem({ query, run }, orgId, donor.id, { from: donor.name, name: to, kind: p.kind === "organization" ? "organisation" : donor.kind, without: NEEDS_NAME });
+  if (written) filled.push({ donorId: donor.id, from: donor.name, to, kind: donor.kind });
 }
 async function takeNamesBack(query, orgId, filled) {
   for (const x of filled || []) await WHO.unnameThem(query, orgId, x.donorId, { now: x.to, name: x.from, kind: x.kind, tag: NEEDS_NAME });

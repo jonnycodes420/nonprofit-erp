@@ -18,12 +18,13 @@ export function customerWords(t, cellOf, b) {
 
 // lists: every list of the reader's rows that says `personKey`
 export function joinNobody({ people, byId, byEmail, sharedInFile, lists, personGiftCents }) {
-  const to = new Map();
+  const to = new Map(), numbered = new Set();   // numbered: found by the customer number alone, their email is another
   for (const p of [...people.values()]) {
     if (!p.emailNamed) continue;
     const id = p.ids.map(x => byId.get(x.toLowerCase())).find(Boolean), names = id ? [] : sharedInFile(p.email);
     const key = id || (names.length < 2 ? byEmail.find(p.email, { name: "" }).key : null), on = key && people.get(key);
     if (!on) { if (names.length > 1) p.sharedBy = names; if (p.ids.length > 1) p.otherIds = p.ids.slice(1); delete p.ids; continue; }
+    if (id && String(on.email || "").toLowerCase() !== p.email && !sharedInFile(p.email).includes(on.name)) numbered.add(p.key);
     to.set(p.key, key); people.delete(p.key);
     if (!on.address && p.address) for (const f of ADDRESS) on[f] = p[f];
     for (const f of FIELDS) if (!on[f] && p[f]) on[f] = p[f];
@@ -34,5 +35,5 @@ export function joinNobody({ people, byId, byEmail, sharedInFile, lists, personG
     on.personNotes.push(...p.personNotes); on.lines.push(...p.lines);
     if (personGiftCents.has(p.key)) { personGiftCents.set(key, (personGiftCents.get(key) || 0) + personGiftCents.get(p.key)); personGiftCents.delete(p.key); }
   }
-  if (to.size) for (const list of lists) for (const x of list) if (to.has(x.personKey)) x.personKey = to.get(x.personKey);
+  if (to.size) for (const list of lists) for (const x of list) if (to.has(x.personKey)) { if (numbered.has(x.personKey)) x.byNumber = true; x.personKey = to.get(x.personKey); }
 }

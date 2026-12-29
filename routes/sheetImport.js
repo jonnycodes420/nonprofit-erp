@@ -1161,7 +1161,7 @@ async function writePlan({ req, body, importId, who, report }) {
     : summary.movedDays && summary.movedDays.count ? summary.movedDays.sentence : `Nothing new: every row in this file was already here.`;
   // IMPORT-13: the undo date, once, from the run's own commit time in the org's zone (the Imports list's one function)
   const undo = await undoOf(orgId, importId);
-  return { status: 201, touched: [...touched], filled, moved: moved.done.map(x => x.giftId), body: { importId, movedDays: summary.movedDays, emailRows: summary.emailRows, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
+  return { status: 201, touched: [...touched], filled, moved: moved.done.map(x => x.giftId), days: moved.days, body: { importId, movedDays: summary.movedDays, emailRows: summary.emailRows, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
     aside: u.aside.length, receipt: summary.receipt, fileTotal: summary.fileTotal, sentence, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
     undatedGifts: summary.undatedGiftIds.length, attendees: summary.attendees, eventName: evName || null,
     eventDateKnown: !!evDate, optOuts: u.counts.optOuts, doNotContact: u.counts.doNotContact,
@@ -1270,6 +1270,7 @@ async function runJob(req, body, importId, who) {
       if (r.status !== 201) { const e = new Error("refused"); e.refused = r; throw e; }
       left = { status: r.status, body: r.body, touched: r.touched, filled: r.filled, moved: r.moved };
       await saveAnswers(orgId, mapping, who);
+      await require("../server/donors/moveGift").tellImports(orgId, r.days || []);   // FIX-212: last, because it holds the earlier files' rows
       xid = await FIN.save(query, orgId, importId, left);
       await require("../server/db/query").lockKept();   // FIX-197: its lock dropped, so nothing is kept
     }));

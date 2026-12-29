@@ -33,7 +33,8 @@ const LINES_MOVE_TOO = " Change the fund lines with the amount.";
 
 // Inside the caller's transaction, after the gifts themselves are written. list: [{ before, after, fundId, amount, date }], the gift
 // as it was and as it is. `amount` and `date` say which of the two its books line takes; `fundId` moves its fund (undefined: stays).
-async function carry(orgId, list) {
+// `later`: a list the day changes wait on, for tellImports() at the end of a long import; without it they are told now.
+async function carry(orgId, list, later = null) {
   if (!list.length) return;
   const ids = list.map(x => x.after.id);
   for (const sql of SOFT_CREDIT_RESIZE_MANY) await run(sql, [ids, orgId]);   // NUMBERS-1: a soft credit follows the gift's new amount
@@ -41,11 +42,14 @@ async function carry(orgId, list) {
   await run(`UPDATE fin_transactions t SET amount = COALESCE(m.amount, t.amount), date = COALESCE(m.date, t.date), fund_id = COALESCE(m.fund, t.fund_id)
       FROM jsonb_to_recordset(?::jsonb) AS m(id text, amount numeric, date text, fund text) WHERE t.gift_id = m.id AND t.org_id = ?`,
     [JSON.stringify(list.map(x => ({ id: x.after.id, amount: x.amount ? x.after.amount : null, date: x.date ? x.after.date : null, fund: x.fundId || null }))), orgId]);
-  // A gift with no ID is known again by its day, so its import must say the organization's day is what it carries now.
-  await FACTS.days().nowOnItsDay(query, orgId, list.filter(x => day(x.before.date) !== day(x.after.date)).map(x => x.after));
+  const days = list.filter(x => day(x.before.date) !== day(x.after.date)).map(x => ({ gift: x.after, was: x.before.date, now: x.after.date }));
+  if (later) later.push(...days); else await tellImports(orgId, days);
 }
+// A gift with no ID is known again by its day, so the import it came from must say which day it carries now. That holds the import's
+// row, and everybody else who changes a day from that file waits for it: an import does this as its last write.
+const tellImports = (orgId, days) => FACTS.days().dayChanged(query, orgId, days);
 // F-5: the pledges these gifts pay. After the fund lines, as the hand edit always did.
-async function pledges(orgId, ids) { for (const id of new Set(ids.filter(Boolean))) await deps.recalcPledgePayment(id, orgId); }
+async function pledges(orgId, ids) { for (const id of [...new Set(ids.filter(Boolean))].sort()) await deps.recalcPledgePayment(id, orgId); }
 
 // A gift split over funds whose new amount its lines don't add up to -> the hand edit's sentence, or null.
 function splitRefusal(cents, lines) {
@@ -61,10 +65,11 @@ async function linesOf(orgId, ids) {
 
 // moves: [{ giftId, before: { cents, date }, after: { cents, date } }], what an import keeps on itself (summary_json.giftUpdates).
 // -> { done, kept }. done: the moves made, each with what else it changed, for Undo. kept: { move, who, cents, why } for a gift that is
-// no longer as the person saw it. `back`: the import's Undo, from `after` to `before`; one already back is done.
+// no longer as the person saw it. days: for tellImports(), which the import calls last. `back`: the import's Undo, from `after` to `before`; one already back is done.
 async function moveGifts(orgId, moves, { who, importId = null, back = false } = {}) {
-  const out = { done: [], kept: [] };
+  const out = { done: [], kept: [], days: [] };
   for (let i = 0; i < (moves || []).length; i += PART) await SIG.together(() => somePart(orgId, moves.slice(i, i + PART), { who, importId, back }, out));
+  if (back) await tellImports(orgId, out.days);
   return out;
 }
 async function somePart(orgId, moves, { who, importId, back }, out) {
@@ -93,18 +98,14 @@ async function somePart(orgId, moves, { who, importId, back }, out) {
       FROM jsonb_to_recordset(?::jsonb) AS m(id text, amount numeric, date text, scheduled text, dep text) WHERE g.id = m.id AND g.org_id = ? RETURNING g.*`,
     [JSON.stringify(go.map(x => ({ id: x.g.id, amount: x.to.cents / 100, date: day(x.to.date), scheduled: scheduledOn(x.to.date, today), dep: x.dep ? x.dep.now : null }))), orgId])).map(g => [g.id, g]));
   await GSIG.changedMany(orgId, "edited", go.map(x => [x.g, now.get(x.g.id)]), who);
-  const marked = back ? new Set() : new Set((await FACTS.days().fileDayGifts(query, orgId, go.map(x => x.g))).map(g => g.id));   // read before carry() says so
-  await carry(orgId, go.map(x => ({ before: x.g, after: now.get(x.g.id), amount: x.to.cents !== x.from.cents, date: day(x.to.date) !== day(x.from.date) })));
-  if (back) {
-    await MANY.creditsBack(query, orgId, go.flatMap(x => x.m.credits || []));
-    await FACTS.days().onItsFilesDayAgain(query, orgId, go.filter(x => x.m.fileDay).map(x => x.g));
-  }
+  await carry(orgId, go.map(x => ({ before: x.g, after: now.get(x.g.id), amount: x.to.cents !== x.from.cents, date: day(x.to.date) !== day(x.from.date) })), out.days);
+  if (back) await MANY.creditsBack(query, orgId, go.flatMap(x => x.m.credits || []));
   await pledges(orgId, go.map(x => x.g.pledge_id));
   if (back) await run("DELETE FROM interactions WHERE org_id=? AND donor_id = ANY(?::text[]) AND metadata->>'moved_by_import' = ? AND metadata->>'gift_id' = ANY(?::text[])", [orgId, [...new Set(go.map(x => x.g.donor_id))], importId, go.map(x => x.g.id)]);
   else await sayEdited(orgId, go, now, { who, importId, today });
   for (const { m, g, dep, to } of go) {
     const cut = credits.filter(c => c.gift_id === g.id && toCents(c.amount) > to.cents).map(c => ({ id: c.id, gift_id: g.id, amount: storedCents(c.amount) / 100, capped: to.cents / 100 }));
-    out.done.push(back ? m : { ...m, donorId: g.donor_id, ...(dep ? { dep } : {}), ...(cut.length ? { credits: cut } : {}), ...(marked.has(g.id) && day(m.before.date) !== day(m.after.date) ? { fileDay: true } : {}) });
+    out.done.push(back ? m : { ...m, donorId: g.donor_id, ...(dep ? { dep } : {}), ...(cut.length ? { credits: cut } : {}) });
   }
 }
 
@@ -128,4 +129,4 @@ async function redraft(orgId, giftIds) {
     .catch(e => console.error("[gift-moved] redraft:", e.message));
 }
 
-module.exports = { mount, carry, pledges, moveGifts, redraft, splitRefusal, linesOf };
+module.exports = { mount, carry, tellImports, pledges, moveGifts, redraft, splitRefusal, linesOf };

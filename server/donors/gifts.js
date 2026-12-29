@@ -441,6 +441,9 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
       const held = (await require("./manyGifts").holdWithPeople(query, req.user.orgId, [req.params.id])).gifts[0];
       if (!held) { refused = [404, { error: "Gift not found" }]; return []; }
       if (Number(held.quid_pro_quo_value || 0) !== Number(g.quid_pro_quo_value || 0)) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
+      // FIX-212: an import, or another tab, moved its amount or day since: this save would put the old one back unseen. A Save pressed twice says what is there already.
+      const now0 = [Math.round(held.amount * 100), String(held.date || "").slice(0, 10)].join(), was0 = [Math.round(g.amount * 100), String(g.date || "").slice(0, 10)].join(), to0 = [Math.round(newAmt * 100), String(newDate || "").slice(0, 10)].join();
+      if (now0 !== was0 && now0 !== to0) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
       if (thanked !== undefined && thanked !== null) await require("../../shared/numbers/thanks").moveOldLetter(run, req.user.orgId, req.params.id);   // FIX-156: the form always sends its box, and an edit is not an answer about the letter
       const [now] = await query(
       `UPDATE gifts SET amount=?,date=?,type=?,campaign=?,campaign_id=?,event_id=?,notes=?,fund_id=?,payment_method=?,
@@ -469,7 +472,7 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
     // NUMBERS-2: a fund cleared on the gift moves its ledger stamp to the general fund, where recordGift puts a gift with no
     // fund. MONEY-5 item 5: only a fund she CHANGED moves the stamp. An untouched save of a gift with no fund sends its
     // empty fund back, and that is not a choice of the default fund.
-    if (now) await MOVE.carry(req.user.orgId, [{ before: g, after: now, amount: true, date: true, fundId: fundMoved ? fund_id || generalFund : null }]);
+    if (now) await MOVE.carry(req.user.orgId, [{ before: held, after: now, amount: true, date: true, fundId: fundMoved ? fund_id || generalFund : null }]);
     // F-5: an amount edit on a pledge-linked payment changes the pledge's paid
     // total — recompute (may fulfill, may reopen; canceled never resurrected).
     if (linesOut !== undefined) await GFL.writeLines(run, req.user.orgId, req.params.id, linesOut, actor(req));

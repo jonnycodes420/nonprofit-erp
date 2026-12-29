@@ -66,6 +66,16 @@ async function fix212({ ok, api, q, freshOrg, importJob, surfaces, R }) {
   const line = u => (u.emailRows || {}).sentence || "", asides = u => (u.aside || []).map(a => a.reason).join(" / ");
   const papers = async o => (await q("SELECT (SELECT COUNT(*) FROM receipts WHERE org_id=$1)::int + (SELECT COUNT(*) FROM thank_you_drafts WHERE org_id=$1)::int AS n", [o.id]))[0].n;
 
+  // `second` is asked for while `first` is in the middle of writing that table, then both answers
+  const slowly = async (o, tab, on, first, second) => {
+    const t = `f212_${o.id}_${tab}`; await q(`CREATE OR REPLACE FUNCTION ${t}() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM set_config('application_name', '${t}', true); PERFORM pg_sleep(2); RETURN NULL; END $f$`);
+    await q(`CREATE TRIGGER zz_${t} AFTER ${on} ON ${tab} FOR EACH ROW WHEN (NEW.org_id = '${o.id}') EXECUTE FUNCTION ${t}()`);
+    try {
+      let met = false; const a = first(); for (let i = 0; i < 400 && !met; i++) { if ((await q(`SELECT 1 FROM pg_stat_activity WHERE application_name = $1 AND wait_event = 'PgSleep'`, [t])).length) met = true; else await new Promise(r => setTimeout(r, 25)); }
+      if (!met) n(`${tab} was being written when the second came`, false);
+      const b = second(); return [await a, await b];
+    } finally { await q(`DROP TRIGGER zz_${t} ON ${tab}`); await q(`DROP FUNCTION ${t}()`); }
+  };
   const cases = {
     // ── item 1: whose gift it is, in order
     known: async () => {
@@ -160,6 +170,43 @@ async function fix212({ ok, api, q, freshOrg, importJob, surfaces, R }) {
       const both = [BOX, box(`${EVE}:12`, 20, "E1"), box(`${EVE}:40`, 20, "E2")].join("\n") + "\n"; await o.put(both, { lateDays: "fix" });
       n("...both rows, both gifts: both move", (await o.gifts()) === `Ann 20 ${D31} | Ann 20 ${D31}`, await o.gifts());
       await o.put(both.replace("Comment", "Words")); n("...and the file again adds nothing, on the day they moved to", (await o.gifts()) === `Ann 20 ${D31} | Ann 20 ${D31}`, await o.gifts());
+    },
+    // ── the money review, round 1. Each was red before its fix
+    // a day that goes back to the file's, typed or by her form saved while the import moves the gift: its file finds it there
+    typedBack: async () => {
+      const o = await org("typedback"), f = w => [BOX.replace("Comment", w), box(`${EVE}:12`, 20, "E1")].join("\n") + "\n", one = async () => (await q("SELECT id FROM gifts WHERE org_id=$1", [o.id]))[0].id, day = async d => (await api("PUT", `/gifts/${await one()}`, o.tok, { date: d })).status;
+      await o.put(f("Comment")); await o.late(); await day(`${N}-01-02`); await day(J1); await o.put(f("Words"));
+      n("a day typed wrong and typed back, then the file again: one gift", (await o.gifts()) === `Ann 20 ${J1}`, await o.gifts());
+      await day(D31); await o.put(f("Say")); n("...typed right by hand, then the file: one gift", (await o.gifts()) === `Ann 20 ${D31}`, await o.gifts());
+      await day(J1); const r = await o.put(f("Note"), { lateDays: "fix" }), moved = await o.gifts(); await day(J1); await o.put(f("Text"));
+      n("...moved with the button and typed back, then the file: one gift", moved === `Ann 20 ${D31}` && r.done && (await o.gifts()) === `Ann 20 ${J1}`, [moved, await o.gifts()]);
+      await o.put(f("Line"), { lateDays: "fix" }); await o.undo(); await o.put(f("Last")); n("...moved and undone, then the file: one gift", (await o.gifts()) === `Ann 20 ${J1}`, await o.gifts());
+    },
+    formMeanwhile: async () => {
+      const o = await org("formmean"), f = w => [BOX.replace("Comment", w), box(`${EVE}:12`, 20, "E1")].join("\n") + "\n"; await o.put(f("Comment")); await o.late(); const [g] = await q("SELECT id FROM gifts WHERE org_id=$1", [o.id]);
+      const [r, ed] = await slowly(o, "gifts", "UPDATE", () => o.put(f("Words"), { lateDays: "fix" }), () => api("PUT", `/gifts/${g.id}`, o.tok, { amount: 20, date: J1, notes: "a note" }));
+      n("her form saved while the import moves the gift: she is told, and the gift is where the receipt says", ed.status === 409 && ed.body.error === "gift_changed" && (r.out.movedDays || {}).sentence === "1 gift is now on the right day." && (await o.gifts()) === `Ann 20 ${D31}`, [ed.status, ed.body, r.out.movedDays, await o.gifts()]);
+      await o.put(f("Note")); n("...and the file again adds nothing", (await o.gifts()) === `Ann 20 ${D31}`, await o.gifts());
+    },
+    onePledge: async () => {
+      const o = await org("onepledge", [["Ann Lark", A], ["Bo Lark", B]]), p = `pl_${o.id}`, ids = [];
+      await q("INSERT INTO pledges (id,org_id,donor_id,amount,status,due_date,created_by,created_by_name) VALUES ($1,$2,$3,100,'open',$4,'system:test','t')", [p, o.id, o.did("Ann Lark"), J1]);
+      for (const w of ["Ann Lark", "Bo Lark"]) ids.push((await api("POST", `/donors/${o.did(w)}/gifts`, o.tok, { amount: 40, date: D30, type: "cash", confirmDuplicate: true, saveAnyway: true })).body.gift.id);
+      await q("UPDATE gifts SET pledge_id=$1 WHERE id=ANY($2)", [p, ids]); const save = id => () => api("PUT", `/gifts/${id}`, o.tok, { amount: 50 });
+      const rs = await slowly(o, "interactions", "INSERT", save(ids[0]), save(ids[1])), [z] = await q("SELECT status FROM pledges WHERE id=$1", [p]);
+      n("two people's gifts on one pledge, corrected at the same moment: the pledge is paid", rs.every(r => r.status === 200) && z.status === "fulfilled", [rs.map(r => r.status), z]);
+    },
+    nameMeanwhile: async () => {
+      const o = await org("namemean"); await o.put(file(st("ch_a", NOON, 60, "jo@example.org")), ADD); const [d] = await q("SELECT id FROM donors WHERE org_id=$1", [o.id]);
+      const [r, ed] = await slowly(o, "import_person_changes", "INSERT", () => o.put(file(st("ch_b", NOON, 61, "jo@example.org", "Jo Moss"))), () => api("PUT", `/donors/${d.id}`, o.tok, { name: "Jordan M" }));
+      n("a name typed while the file is being written stays", r.done && ed.status === 200 && /^Jordan M\*?$/.test(await o.people()), [ed.status, r.done, await o.people()]);
+      await o.undo(r.id); n("...and after that file's Undo", /^Jordan M\*?$/.test(await o.people()), await o.people());
+    },
+    // the line says how each was found: a customer number is not an email
+    number: async () => {
+      const o = await org("number", [["Ann Lark", A], ["Di Lark", "di@example.test"]]); await q("UPDATE donors SET external_donor_id='cus_7' WHERE org_id=$1 AND name='Di Lark'", [o.id]);
+      const u = await o.see(file(st("ch_a", NOON, 250, A), st("ch_b", NOON, 60, "other@example.test", "", { cus: "cus_7" }), st("ch_c", NOON, 15, "old@example.test", "", { cus: "cus_9" }), st("ch_d", NOON, 16, "cy@example.test", "Cy Moss", { cus: "cus_9" })));
+      n("somebody found by the Stripe customer number is said to be", line(u) === "1 gift, $250.00, had an email and no name. 1 person in Steward has that email, so the gift goes to them. 2 gifts, $75.00, had an email and no name. 2 people have the same Stripe customer numbers, so the gifts go to them.", [line(u), (u.questions || []).map(x => x.id)]);
     },
     // ── item 6: the gift and its line in the books
     books: async () => {
