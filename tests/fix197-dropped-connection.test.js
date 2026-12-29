@@ -43,12 +43,18 @@ const wires = new Set(); let refuse = false;
 const pgAt = new URL(URL_);
 const wire = net.createServer(a => {
   if (refuse) return a.destroy();
-  const b = net.connect(Number(pgAt.port || 5432), pgAt.hostname), w = { a, b };
+  const b = net.connect(Number(pgAt.port || 5432), pgAt.hostname), w = { a, b, pid: null };
   wires.add(w); a.pipe(b); b.pipe(a);
+  let head = Buffer.alloc(0);   // which connection of Postgres's this is: it says so once, in its BackendKeyData message (the servers here connect without TLS)
+  const read = d => {
+    head = Buffer.concat([head, d]);
+    for (let i = 0; i + 9 <= head.length; i += 1 + head.readUInt32BE(i + 1)) if (head[i] === 75) { w.pid = head.readUInt32BE(i + 5); head = null; return void b.off("data", read); }
+  };
+  b.on("data", read);
   const end = () => { a.destroy(); b.destroy(); wires.delete(w); };
   for (const s of [a, b]) { s.on("close", end); s.on("error", end); }
 });
-const cut = port => { for (const w of wires) if (port === "all" || w.b.localPort === port) { w.a.destroy(); w.b.destroy(); } };
+const cut = pid => { for (const w of wires) if (pid === "all" || w.pid === pid) { w.a.destroy(); w.b.destroy(); } };
 const mail = [], refunds = [], open = new Set(); let mailMs = 20;
 const answer = (res, code, body) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
 const stand = fn => { const s = http.createServer((req, res) => { let b = ""; req.on("data", c => { b += c; }); req.on("end", () => fn(req, res, b)); });
@@ -63,8 +69,8 @@ const listen = s => new Promise(r => s.listen(0, "127.0.0.1", () => r(s.address(
 let ports;
 
 async function boot(role) {
-  const port = await freePort(), at = new URL(URL_); at.hostname = "127.0.0.1"; at.port = String(ports.wire);
-  const env = { ...process.env, DATABASE_URL: at.toString(), PORT: String(port), STEWARD_PROCESS: role, TEST_MODE: "1", DISABLE_RATE_LIMIT: "1",
+  const port = await freePort(), at = new URL(URL_); at.hostname = "127.0.0.1"; at.port = String(ports.wire); at.searchParams.delete("sslmode");
+  const env = { ...process.env, DATABASE_URL: at.toString(), DB_SSL: "disable", PORT: String(port), STEWARD_PROCESS: role, TEST_MODE: "1", DISABLE_RATE_LIMIT: "1",
     ...(role === "web" ? { WORKER: "off", DISABLE_BACKGROUND_TICKS: "1" } : { DB_POOL_MAX: "5", JOB_POLL_MS: "100" }), JWT_SECRET: process.env.JWT_SECRET || "local-test-secret",
     RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${ports.mail}`, DEMO_SMTP_FROM: "noreply@stewardapp.dev", STRIPE_SECRET_KEY: "sk_test_dummy",
     STRIPE_WEBHOOK_SECRET: SECRET, STRIPE_API_BASE: `http://localhost:${ports.stripe}`, SENTRY_DSN: "",
@@ -97,13 +103,13 @@ const pay = (o, id) => {
   const payload = JSON.stringify({ id: `evt_${id}`, object: "event", type: "payment_intent.succeeded", account: `acct_${o.id}`, created: secs(), data: { object: { id, object: "payment_intent", amount_received: 2500, latest_charge: `ch_${id}`, receipt_email: `${id}@drop.test`, metadata: { donor_name: `Giver ${id}` } } } });
   return fetch(`${web.base}/stripe/webhook`, { method: "POST", body: payload, signal: AbortSignal.timeout(30000), headers: { "Content-Type": "application/json", "stripe-signature": stripeLib.webhooks.generateTestHeaderString({ payload, secret: SECRET }) } }).then(r => r.status, () => 0);
 };
-const conns = (p, extra = "") => q(`SELECT pid, client_port FROM pg_stat_activity WHERE datname = current_database() AND application_name LIKE $1 ${extra}`, [`steward-${p.role}%`]);
+const conns = (p, extra = "") => q(`SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND application_name LIKE $1 ${extra}`, [`steward-${p.role}%`]);
 const end = pid => q("SELECT pg_terminate_backend($1)", [pid]);
 const keeperOf = key => until(async () => (await one(`SELECT pid FROM pg_locks WHERE locktype='advisory' AND granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
   AND classid = ((hashtext($1)::bigint >> 32) & 4294967295)::oid AND objid = (hashtext($1)::bigint & 4294967295)::oid`, [key]))?.pid);
 const slowGifts = async s => { await q(`CREATE FUNCTION f197_slow() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_sleep(${s}); RETURN NEW; END $$`); await q("CREATE TRIGGER f197_slow BEFORE INSERT ON gifts FOR EACH ROW WHEN (NEW.org_id LIKE 'org_f197_%') EXECUTE FUNCTION f197_slow()");
   return async () => { await q("DROP TRIGGER f197_slow ON gifts"); await q("DROP FUNCTION f197_slow()"); }; };
-const saving = () => until(() => one("SELECT pid, client_port FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'PgSleep' AND query ILIKE '%INSERT INTO gifts%' AND pid <> pg_backend_pid()"));
+const saving = () => until(() => one("SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND wait_event = 'PgSleep' AND query ILIKE '%INSERT INTO gifts%' AND pid <> pg_backend_pid()"));
 const said = p => p.log.split("\n").filter(l => /connection dropped/.test(l));
 
 async function unused() {
@@ -111,7 +117,7 @@ async function unused() {
   const o = await org(), first = [web, worker], was = first.map(p => said(p).length);
   await call(o, "GET", "/donors"); await sleep(300);
   const w = await until(async () => { const c = await conns(web, "AND state='idle'"); return c.length > 1 && c; }), k = await until(async () => (await conns(worker, "AND state='idle' AND query NOT LIKE 'LISTEN%'"))[0]);
-  await end(w[0].pid); cut(w[1].client_port); await end(k.pid); await sleep(700);
+  await end(w[0].pid); cut(w[1].pid); await end(k.pid); await sleep(700);
   ok("§1 unused connections drop, told and cut: the same web server and worker still answer", first.every(p => p.up()) && (await call(o, "GET", "/donors")).status === 200, { web: web.up(), worker: worker.up() });
   const h = first[0].up() ? await (await fetch(`${web.base}/health`)).json() : {};
   ok("§1 /health counts the web's two, with the time of the last", h.pool?.dropped?.count === 2 && !Number.isNaN(Date.parse(h.pool.dropped.lastAt)), h.pool?.dropped);
@@ -124,7 +130,7 @@ async function inUse() {
     const o = await org(), d = await person(o, how), was = web, undo = await slowGifts(2);
     const save = call(o, "POST", `/donors/${d}/gifts`, { amount: 50, date: civilDay(), idempotencyKey: `k_${how}` }), s = await saving();
     const beside = call(o, "GET", "/donors");
-    if (how === "told") await end(s.pid); else cut(s.client_port);
+    if (how === "told") await end(s.pid); else cut(s.pid);
     const [a, b] = await Promise.all([save, beside]); await undo(); await sleep(300);
     ok(`§2 a connection in use is ${how} to end during a save: that save fails, a page beside it opens, and the server is the same one`, a.status === 500 && b.status === 200 && was.up(), { save: a, beside: b.status, up: was.up() });
     if (!was.up()) continue;
@@ -153,13 +159,16 @@ async function campaigns() {
     const o = await org(), c = `camp_${o.id}`, p = from === "web" ? web : worker, was = p;
     const to = []; for (let i = 0; i < 12; i++) to.push(`${await person(o, i)}@drop.test`);
     const got = () => mail.filter(m => to.includes([].concat(m.to)[0]));
-    mailMs = 200;
+    mailMs = 400;
     await q(`INSERT INTO campaigns (id,org_id,name,subject,body,status,segment,scheduled_at,approved_at,approved_by,approved_by_name,created_by,created_by_name)
              VALUES ($1,$2,'Winter','Hello','<p>Our news.</p>',$3,'{}',NOW()-interval '1 minute',NOW(),$4,'Rae Dunn',$4,'Rae Dunn')`, [c, o.id, from === "web" ? "draft" : "scheduled", `u_${o.id}`]);
     if (from === "web") await call(o, "POST", `/campaigns/${c}/send`, {});
     else await q("INSERT INTO job_queue (id,name,key,payload,status,priority,run_after,created_by,created_by_name) VALUES ($1,'processScheduledCampaigns',$1,'{}','waiting',1,NOW(),'system:test','t')", [`job_${o.id}`]);
     await until(() => got().length >= 3);
-    const idle = (await conns(p, "AND state='idle' AND query NOT LIKE 'LISTEN%'"))[0]; if (idle) await end(idle.pid);
+    // One that nobody uses and that keeps no lock. The pool lends the newest first, so the one that has rested longest is still resting when it goes.
+    const idle = await until(async () => (await conns(p, `AND state='idle' AND query NOT LIKE 'LISTEN%' AND state_change < NOW() - interval '300 milliseconds'
+      AND pid NOT IN (SELECT pid FROM pg_locks WHERE locktype='advisory') ORDER BY state_change LIMIT 1`))[0], 3000);
+    if (idle) await end(idle.pid);
     await until(async () => !was.up() || (await one("SELECT status FROM campaigns WHERE id=$1", [c])).status === "sent", 15000);
     mailMs = 20;
     const by = {}; for (const m of got()) by[m.to] = (by[m.to] || 0) + 1;
@@ -203,18 +212,18 @@ async function here() {
   const lines = [], err = console.error; console.error = (...a) => lines.push(a.join(" "));
   const stop = []; const noted = e => stop.push(e.message); process.on("uncaughtException", noted);
   const Q = require("../server/db/query"), { pool } = require("../server/db/pool");
-  const mine = `application_name LIKE 'steward-%' AND datname = current_database() AND client_port = ANY($1)`;
-  const ports_ = () => pool._clients.map(c => c.connection?.stream?.localPort).filter(Boolean);
-  const drop = () => q(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE ${mine}`, [ports_()]);
+  const mine = `application_name LIKE 'steward-%' AND datname = current_database() AND pid = ANY($1)`;
+  const pids = () => pool._clients.map(c => c.processID).filter(Boolean);
+  const drop = () => q(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE ${mine}`, [pids()]);
   try {
-    let failed = 0;
+    let failed = 0; const dropped = () => require("../server/shared/connectionLost").stats().count, was = dropped();
     for (let r = 0; r < 25; r++) {
       const busy = [0, 1, 2, 3].map(() => Q.query("SELECT pg_sleep(1)").catch(() => {}));
-      await until(async () => (await one(`SELECT COUNT(*)::int n FROM pg_stat_activity WHERE ${mine} AND wait_event = 'PgSleep'`, [ports_()])).n === 4);
+      await until(async () => (await one(`SELECT COUNT(*)::int n FROM pg_stat_activity WHERE ${mine} AND wait_event = 'PgSleep'`, [pids()])).n === 4);
       const next = [0, 1, 2, 3].map(() => Q.query("SELECT 1").catch(() => { failed++; }));
       await drop(); await Promise.all([...busy, ...next]);
     }
-    ok("§6 the next in line never gets a connection that is ending: 100 dropped, and 0 of 100 waiting statements failed", failed === 0 && !stop.length, { failed, stop: stop[0] });
+    ok("§6 the next in line never gets a connection that is ending: 100 dropped, and 0 of 100 waiting statements failed", failed === 0 && dropped() - was === 100 && !stop.length, { failed, dropped: dropped() - was, stop: stop[0] });
     const t = performance.now(); await Promise.all(Array.from({ length: 30 }, () => Q.query("SELECT 1")));
     ok("§6 the pool is whole after a hundred drops: nothing waits, and thirty statements go through", pool.waitingCount === 0 && pool.totalCount <= 4 && pool.idleCount === pool.totalCount && performance.now() - t < 5000, { total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount });
     lines.length = 0;
