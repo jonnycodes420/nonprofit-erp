@@ -53,13 +53,22 @@ function needsTwoFactor(person, org, role) {
 // The same, for a door that holds only ids. Somebody or somewhere that isn't there can't come in.
 async function needsTwoFactorIn(userId, orgId, role) {
   const [[person], [org]] = await Promise.all([
-    query("SELECT mfa_enabled_at, mfa_must_setup, is_super_admin FROM users WHERE id=?", [userId]),
+    query("SELECT id, mfa_enabled_at, mfa_must_setup, is_super_admin FROM users WHERE id=?", [userId]),
     query("SELECT id, org_kind, require_mfa, require_admin_mfa FROM orgs WHERE id=?", [orgId])]);
   return person && org ? needsTwoFactor(person, org, role) : "reset";
 }
 const SETUP_URL = "/app/settings?section=preferences&subtab=signin";
-// The refusal a door gives. `then` is what to do once it is set up.
-function twoFactorRefusal(why, orgName, then) {
+// Is this account the shared demo login, which can't have two-factor? Their HOME organization says, never the one they are
+// working in. A super-admin's never is: they always need it.
+async function isSharedLogin(person) {
+  if (!person || person.is_super_admin) return false;
+  const [home] = await query("SELECT org_kind FROM orgs WHERE id=?", [person.org_id]);
+  return isDemoOrg(home);
+}
+// The refusal a door gives. `then` is what to do once it is set up; a shared demo login can't, so it gets no link.
+function twoFactorRefusal(why, orgName, then, shared) {
+  if (shared) return { error: "two_factor_required",
+    message: `${orgName} requires two-factor sign-in${why === "admins" ? " for admins" : ""}, and this is a shared demo login, which can't have it. Ask them to invite your own email address.` };
   const who = why === "super" ? "Super-admin accounts always use two-factor sign-in." : why === "reset" ? "Your two-factor sign-in was reset."
     : `${orgName} requires two-factor sign-in${why === "admins" ? " for admins" : ""}.`;
   return { error: "two_factor_required", message: `${who} ${then}`, setupUrl: SETUP_URL };
@@ -285,7 +294,7 @@ async function rememberDevice(user, req, deviceId) {
 
 module.exports = {
   LOCK_AFTER, LOCK_MINUTES, TRUST_DAYS, EMAIL_CODE_MINUTES, RECOVERY_COUNT, DEMO_SENTENCE,
-  isDemoOrg, orgRequires, needsTwoFactor, needsTwoFactorIn, twoFactorRefusal, ipPrefix, describeAgent,
+  isDemoOrg, orgRequires, needsTwoFactor, needsTwoFactorIn, isSharedLogin, twoFactorRefusal, ipPrefix, describeAgent,
   createSession, issueSession, sessionState, revokeSessions, IDLE_MIN, IDLE_MAX, IDLE_DEFAULT,
   rememberDevice, deviceLabel,
   makeRecoveryCodes, useRecoveryCode, recoveryLeft, looksLikeRecovery,

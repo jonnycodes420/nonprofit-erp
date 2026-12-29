@@ -37,6 +37,7 @@
 // FIX-172's: switching taken out of shared/ownAccount.cjs → §7; one role read from the home row → §8; the key sealed with the
 // organization they are in → §9; the question taken out of notifyUserOnce, or the owner's role not asked → §10.
 // needsTwoFactor (server/auth/twoFactor.js) not asked at any one door, reading the home role, or without its demo line → §12.
+// Setup that ends no other sign-in, or that asks the organization they are in whether the login is shared → §12.
 
 const PORT = Number(process.env.MATRIX_PORT || 5698);
 process.env.PORT = String(PORT);
@@ -435,6 +436,23 @@ async function twoFactorDoors() {
   const back = await login2(pmail("viewer", "staff")), tab2 = await inTab(back, id, B);
   ok("§12 …and so does a tab", tab2.status === 200, tab2.status);
 
+  // Setting it up ends every sign-in made without it, the one it was set up from included.
+  const OLD = ["viewer", "viewer"], oid = pid(...OLD), jwt = require("jsonwebtoken");
+  const [one, two] = [await login(pmail(...OLD), PW), await login(pmail(...OLD), PW)];
+  const sidOf = t => jwt.decode(t).sid;   // the phone alerts of each browser, by the sign-in they were turned on in
+  for (const [n, t] of [["one", one], ["two", two]]) await q(`INSERT INTO push_devices (id,org_id,user_id,endpoint_hash,device_sealed,vapid_id,name,kind,session_id,created_by,created_by_name) VALUES ($1,$2,$3,$1,'x','x','Mac','computer',$4,'system:test','test')`, ["pd_acc1_" + n, A, oid, sidOf(t)]);
+  await api("POST", "/me/mfa/setup", one, {});
+  const wrong = await api("POST", "/me/mfa/enable", one, { code: "000000" }), kept = await api("GET", "/me", two);
+  ok("§12 a wrong code at setup ends nobody's sign-in", wrong.status === 400 && kept.status === 200, [wrong.status, kept.status]);
+  const fresh = await setUp(one), olds = [];
+  for (const t of [one, two]) olds.push((await api("GET", "/me", t)).status, (await sw(t)).status, (await inTab(t, oid, B)).status);
+  ok("§12 setting it up ends every sign-in made without it", olds.every(s => s === 401), olds);
+  const atHome = await api("GET", "/me", fresh), phones = await q(`SELECT id, session_id FROM push_devices WHERE user_id=$1`, [oid]);
+  ok("§12 …this browser's phone alerts follow its new sign-in, and only those stay", phones.length === 1 && phones[0].id === "pd_acc1_one" && phones[0].session_id === sidOf(fresh), phones.map(p => p.id));
+  const across = await sw(fresh);
+  ok("§12 …and the new sign-in works at home and switches", atHome.status === 200 && across.status === 200 && across.body.org.id === B, [atHome.status, across.status]);
+  await q(`DELETE FROM push_devices WHERE user_id=$1`, [oid]);
+
   // Joining with an account they already have.
   const [xid, xmail] = ["u_acc1_x", "acc1-x@example.org"];
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Acc1 Joiner','staff')`, [xid, A, xmail, bcrypt.hashSync(PW, 4)]);
@@ -475,6 +493,22 @@ async function twoFactorDoors() {
   const d2 = await inTab(away, awayId, DEMO, "/me"), dj = await invited("acc1-newdemo@example.org", "admin", DEMO), d3 = await api("POST", "/auth/invite/accept", null, { token: dj.token, name: "Acc1 Nd", password: PW }), d1 = await sw(away, DEMO);
   ok("§12 a demo organization never asks for it", d1.status === 200 && d2.body.org && d2.body.org.id === DEMO && !!d3.body.token, [d1.status, d2.status, d3.status]);
   await rule(DEMO, false, false);
+
+  // Working in a demo organization doesn't make somebody's own account a shared one; an account that lives in one is.
+  await rule(B, true, false); await rule(A, true, false);
+  const inDemo = d1.body.token, homeward = await sw(inDemo, A), page = await api("GET", "/me/mfa", inDemo), own = await setUp(inDemo), homeNow = await sw(own, A);
+  ok("§12 somebody sent to set it up from a demo organization can, and then gets home", homeward.body.error === "two_factor_required" && page.body.demo === false && !!own && homeNow.status === 200 && homeNow.body.org.id === A, [homeward.status, page.body.demo, !!own, homeNow.status]);
+  const shared = d3.body.token, sharedInv = await invited("acc1-newdemo@example.org", "staff");
+  const SHARED = `${ORG_NAME[B]} requires two-factor sign-in, and this is a shared demo login, which can't have it. Ask them to invite your own email address.`;
+  const plainNo = r => r.status === 403 && r.body.error === "two_factor_required" && r.body.message === SHARED && !r.body.setupUrl && !r.body.token;
+  const sj = await api("POST", "/auth/invite/accept", shared, { token: sharedInv.token });
+  await q(`INSERT INTO org_memberships (id,user_id,org_id,role,created_by,created_by_name) VALUES ('mem_acc1_sh',$1,$2,'staff','system:test','test')`, [d3.body.user.id, B]);
+  const ss = await sw(shared);
+  await rule(B, false, false);
+  const sharedIn = await sw(shared), sSet = await api("POST", "/me/mfa/setup", sharedIn.body.token, {}), sPage = await api("GET", "/me/mfa", sharedIn.body.token);
+  ok("§12 a shared demo login is refused without a link that can't help", plainNo(sj) && plainNo(ss) && !(await sharedInv.spent()), [sj.status, sj.body.message, sj.body.setupUrl, ss.status, ss.body.message]);
+  ok("§12 …and can't set it up by standing somewhere else", sSet.status === 409 && sSet.body.error === "demo_org" && sPage.body.demo === true, [sSet.status, sPage.body.demo]);
+  await rule(A, false, false);
   const LEFT = ["acc1-x@example.org", "acc1-new@example.org", "acc1-newadmin@example.org", "acc1-newstaff@example.org", "acc1-newdemo@example.org"];
   await q(`DELETE FROM org_memberships WHERE user_id IN (SELECT id FROM users WHERE email = ANY($1))`, [LEFT]);
   await q(`DELETE FROM users WHERE email = ANY($1)`, [LEFT]).catch(() => {});

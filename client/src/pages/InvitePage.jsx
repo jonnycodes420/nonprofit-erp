@@ -190,7 +190,7 @@ export default function InvitePage() {
           {twoFactor && (
             <div role="alert" style={{ background: T.gold100, border: `1px solid ${T.gold}`, borderRadius: 8, padding: "10px 14px", fontSize: 13, color: T.ink, lineHeight: 1.5 }}>
               {twoFactor.message}
-              <a href={twoFactor.url} data-testid="invite-setup" style={{ display: "block", width: "fit-content", marginTop: 6, color: T.forest, fontWeight: 700 }}>Set up two-factor sign-in</a>
+              {twoFactor.url && <a href={twoFactor.url} data-testid="invite-setup" style={{ display: "block", width: "fit-content", marginTop: 6, color: T.forest, fontWeight: 700 }}>Set up two-factor sign-in</a>}
             </div>
           )}
           {formErr && (

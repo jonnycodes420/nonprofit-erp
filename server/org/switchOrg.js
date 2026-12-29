@@ -63,7 +63,7 @@ function mount(ctx) {
     const must = TF.needsTwoFactor(me, org, role);
     if (must) {
       if (req.audit) req.audit.skip("two_factor_required");
-      return res.status(403).json(TF.twoFactorRefusal(must, org.name, "Set it up, then switch again."));
+      return res.status(403).json(TF.twoFactorRefusal(must, org.name, "Set it up, then switch again.", await TF.isSharedLogin(me)));
     }
 
     const home = String(me.org_id) === String(org.id);

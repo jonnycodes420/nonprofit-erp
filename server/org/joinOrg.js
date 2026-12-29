@@ -37,7 +37,7 @@ async function joinWithInvite({ query, run, invite, user, req, res, signToken })
   const must = TF.needsTwoFactor(user, org, role);
   if (must) {
     if (req.audit) req.audit.skip("two_factor_required");
-    return { status: 403, body: TF.twoFactorRefusal(must, org.name, "Set it up, then open this invitation again.") };
+    return { status: 403, body: TF.twoFactorRefusal(must, org.name, "Set it up, then open this invitation again.", await TF.isSharedLogin(user)) };
   }
   if (away) {
     await run(
