@@ -216,6 +216,8 @@ export function YearEndPanel({ rc, donor, household, isReadOnly }) {
           </div>
           {note && <div role="status" data-testid="dp-year-end-note" style={{ fontSize: 12, color: T.ink, marginTop: 6 }}>{note}</div>}
         </div>)}
+      {/* FIX-211: outside the statement's own box, since the paper doesn't say it */}
+      {s && (s.notOn || []).map(x => <div key={x.id} data-testid="dp-year-end-not-on" style={{ fontSize: 12.5, color: T.ink, marginTop: 8, lineHeight: 1.5 }}>{x.sentence}</div>)}
     </div>
   );
 }

@@ -17,8 +17,16 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
 - **Main tests the newest waiting version (HOLD-1, Jonathan 28 Dec).** Before a main run takes its eight machines, it steps
   aside when a newer waiting run contains its commit and another main run still has shards to finish and none failed (`scripts/ci/newest-main.js`, in the plan
   job). It cancels only itself: a run that is testing, deploying or walking staging is never stopped, a hotfix never steps
-  aside, and whatever reaches staging is fully tested. When main goes red, look at every merge since the last green run: the
+  aside, and whatever reaches staging is fully tested. When main goes red, look at every merge since the newest version whose `test` job
+  passed (a run still walking staging isn't listed as green): the
   ones that stepped aside show as cancelled. Their own `test` runs on their pull requests still say what each one passed.
+  **One short line for main.** GitHub serves one workflow's jobs on one branch in the order they came, so main's versions wait
+  behind each other, not behind pull requests: on 29 Dec a deploy stood over an hour behind the first jobs of versions nobody
+  would test. After each merge `main-line.yml` keeps the oldest and the newest waiting version and stops the ones between. It
+  never stops one that has begun its plan, a hotfix, or one it can't read, and stops nothing once the newest has failed a job. One that has waited over
+  three hours may hang, so the next oldest is kept too. A new job in `ci.yml` that runs before the tests goes
+  in `BEFORE` in `newest-main.js`; until it does, no version that has it is stopped early.
+  When the newest is red, take the red suite and run only that one on the merges since the newest version whose `test` passed, halving each time.
 - **When main moved during a PR's run, the limits are checked again before the merge (FIX-129).** #940 and #934 each kept
   Donors under 520 KB and were 520.4 together; the only file they shared was a document. The last steps of `test` ask where
   main is. If it hasn't moved, that is all. If it has, `scripts/ci/late-check.js` puts today's main under the PR in the job's

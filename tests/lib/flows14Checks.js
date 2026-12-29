@@ -85,9 +85,8 @@ async function flows14Checks({ orgId, get, q, agree, diffs, skip, today, named =
                             AND g.thanked_at IS NULL AND g.amount > 0 AND g.refunded_in_full IS NOT TRUE
                             AND (g.scheduled_on IS NULL OR g.scheduled_on <= $3)   -- TRUTH-6 (IMPORT-11): a gift dated after today waits for no thanks until its day
                             AND g.date <= $3   -- NUMBERS-10: so does one dated after today with no scheduled_on
-                            -- THANKS-1: a receipt is not a thank-you. A mark with no receipt ever made for the gift is a thank-you from before the clock.
-                            AND NOT (COALESCE(g.acknowledgement_sent, false)
-                                     AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.org_id = g.org_id AND r.gift_id = g.id AND r.type = 'gift'))`, [orgId, since, today]);
+                            -- THANKS-1: a receipt is not a thank-you; FIX-156: nor is a tax letter. A mark with neither is a thank-you from before the clock.
+                            AND NOT ${require("./oldMark").oldMarkThanks("g")}`, [orgId, since, today]);
     const f = await get(`/figures/unthanked/rows?since=${since}&page=1&pageSize=1`).catch(() => null);
     if (f) agree(`Home's gifts not yet thanked, since ${since}`, [["gifts above $0, confirmed, not refunded in full, not thanked, not from an erased person", Number(k.n)], ["the figure", Number(f.value)]]);
     }
