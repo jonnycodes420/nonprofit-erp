@@ -28,10 +28,8 @@ async function rowsFor(orgId) {
                   CASE WHEN imported_import_id IS NOT NULL THEN LEFT(imported_first_gift_date::text, 10) END AS stated_first,
                   CASE WHEN imported_import_id IS NOT NULL THEN LEFT(imported_last_gift_date::text, 10) END AS stated_last
              FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(is_sample,false)=false
-            -- one order: a household's main person first, then who gave most (householdExport.js's rule). Its first person leads
-            -- the household's move, and with no order the database could put a different one first on the next read.
-            ORDER BY (id IN (SELECT primary_donor_id FROM households WHERE org_id=? AND primary_donor_id IS NOT NULL)) DESC, total_giving DESC NULLS LAST, id`, [orgId, orgId]),
-    query(`SELECT id, name FROM households WHERE org_id=?`, [orgId]),
+            ORDER BY total_giving DESC NULLS LAST, id`, [orgId]),   // one order; the household's main person is put first below
+    query(`SELECT id, name, primary_donor_id FROM households WHERE org_id=?`, [orgId]),
     // FIX-81 item 3: a gift is worth what is left of it after a refund (shared/numbers/refunds.js), in every ask and sum here
     query(`SELECT g.id, g.donor_id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS amount, g.date::text AS date, g.memo, g.notes, g.campaign, g.payment_method, g.gift_type, g.type,
                   ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked,   -- FIX-85: "thanked" is said only where it is on record
@@ -62,6 +60,10 @@ async function rowsFor(orgId) {
     query(`SELECT DISTINCT ON (kind, item_key) kind, item_key, state, until::text AS until FROM insight_outcomes WHERE org_id=? ORDER BY kind, item_key, created_at DESC`, [orgId]),
     query(`SELECT id, name FROM imports WHERE org_id=?`, [orgId]),
   ]);
+  // One order for a household's people: its main person, then who gave most (householdExport.js's rule). The first of them is
+  // the one its move starts with, and with no order the database could put a different one first on the next read.
+  const main = new Set(households.map(h => h.primary_donor_id).filter(Boolean));
+  people.sort((a, b) => main.has(b.id) - main.has(a.id));   // a stable sort: the rest keep the order they were read in
   const inst = new Map();
   for (const i of installments) (inst.get(i.pledge_id) || inst.set(i.pledge_id, []).get(i.pledge_id)).push(i);
   return {
