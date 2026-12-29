@@ -127,7 +127,8 @@ async function checkOrg(orgId, opts = {}) {
   const gifts = await query(
     `SELECT g.id, g.donor_id, g.type, g.amount::text AS amount, g.date, g.created_at, to_char(g.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.US') AS created_us, g.import_row, g.campaign_id, g.campaign, g.fund_id,
             COALESCE(g.cover_fee_amount, 0)::text AS cover, g.is_sample, g.dispute_status, g.deductible_amount::text AS deductible_amount,
-            g.refunded_in_full, g.scheduled_on, g.refund_of, g.amount_asked_at, g.amount_confirmed_at
+            g.refunded_in_full, g.scheduled_on, g.refund_of, g.amount_asked_at, g.amount_confirmed_at,
+            g.payment_method, g.notes, g.external_id, g.also_external_ids
        FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
       WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL`, [orgId]);   // FIX-66: an erased person's gifts are in no total
   const donors = await query(
