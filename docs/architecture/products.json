@@ -633,7 +633,6 @@
       "server/onboard/walkNewOrg.js",
       "server/onboard/walkOrder.js",
       "server/shared/chequeImage.js",
-      "server/shared/clockAsked.js",
       "server/shared/givingPagePayload.js",
       "shared/bookkeeping.js",
       "shared/starterWords.js",

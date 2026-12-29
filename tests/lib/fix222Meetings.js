@@ -67,7 +67,7 @@ async function meetingsOnTheOrgClock({ ORG, APP, ok, q, signedIn, leg }) {
 
       // Move it. A meeting from a connected calendar can start on any second and last 50 minutes.
       await q(`DELETE FROM calendar_events WHERE org_id=$1 AND id=$2`, [ORG, m.id]);
-      const from = new Date(Date.now() + 3 * 864e5); from.setUTCHours(18, 5, 30, 0);
+      const from = new Date(+require("../clock").testNow() + 3 * 864e5); from.setUTCHours(18, 5, 30, 0);
       await q(`UPDATE calendar_events SET starts_at=$2, ends_at=$3 WHERE id=$1`, [v.id, from, new Date(+from + 50 * 60000)]);
       const move = async change => {
         await p.goto(`${APP}/donors/${c.who}`, { waitUntil: "domcontentloaded" });
