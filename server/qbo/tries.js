@@ -22,6 +22,7 @@ const OUT = require("./outage");
 const { PERSON_NAME } = require("../../shared/numbers/giftPerson"), { TAKEN_BACK_SQL } = require("../../shared/numbers/refundFacts");
 const QS = () => require("./qboSync");
 const VENDOR = "quickbooks", STALE = "10 minutes", LOOK_FIRST_MS = 3600 * 1000, PAGE = 1000, PAGES = 5;
+const SET_ASIDE = "QuickBooks had a problem on its side finding or adding this person or item. Nothing was sent for this one, and Steward tries it again.";
 const CANT_TELL = "Steward can't tell whether this reached QuickBooks. Look there first.";
 const TABLE = { gift: "gift_bookkeeping_syncs", entry: "bookkeeping_entries" };
 
@@ -51,9 +52,23 @@ async function mark(rows, set, args) {
     }
   });
 }
-const done = (rows, qboId) => mark(rows, () => "status='synced', qbo_id=?, error=NULL, error_code=NULL, ask_customer=NULL, send_step=NULL, sent_body=NULL, synced_at=NOW()", () => [String(qboId)]);
-const refused = (rows, sentence, code) => mark(rows, () => "status='failed', error=?, error_code=?, send_step=NULL, sent_body=NULL, tried_at=NULL", () => [String(sentence).slice(0, 400), code]);
-const unknown = (rows, sentence, code = "outcome_unknown") => mark(rows, () => "status='failed', error=?, error_code=?, send_step='posted'", () => [String(sentence).slice(0, 400), code]);
+const done = (rows, qboId) => mark(rows, () => "status='synced', qbo_id=?, error=NULL, error_code=NULL, ask_customer=NULL, send_step=NULL, sent_body=NULL, trouble_since=NULL, synced_at=NOW()", () => [String(qboId)]);
+const refused = (rows, sentence, code) => mark(rows, () => "status='failed', error=?, error_code=?, send_step=NULL, sent_body=NULL, tried_at=NULL, trouble_since=NULL", () => [String(sentence).slice(0, 400), code]);
+const TROUBLE = ", trouble_since=COALESCE(trouble_since, NOW())";
+const unknown = (rows, sentence, code = "outcome_unknown", trouble = false) => mark(rows, () => `status='failed', error=?, error_code=?, send_step='posted'${trouble ? TROUBLE : ""}`, () => [String(sentence).slice(0, 400), code]);
+// QuickBooks failed on the customer or the item, so nothing about this entry left. True when that stops the run: it is then
+// as it was, and only remembers to go last. Otherwise it is set aside with its sentence, and the run goes on.
+async function before(ctx, claims, res, known) {
+  const stop = await OUT.stops(ctx, res, { key: res.at || claims[0].id, known });
+  if (!["trouble", "silent"].includes(OUT.stopOf(res)) || res.kind === "outage") { if (stop) await release(claims); return stop; }
+  await mark(claims, () => `status='failed', error=?, error_code=?, send_step=NULL, sent_body=NULL, tried_at=NULL${TROUBLE}`, () => (stop ? [null, null] : [SET_ASIDE, "unreachable"]));
+  if (!stop) ctx.trouble.claims.push(...claims);
+  return stop;
+}
+// It was an outage after all: these have nothing wrong with them.
+async function hush(claims) {
+  for (const c of claims) await query(`UPDATE ${TABLE[c.table]} SET error=NULL, error_code=NULL WHERE id=? AND status='failed' AND send_step IS NULL RETURNING id`, [c.id]);
+}
 
 // ── SENDING ───────────────────────────────────────────────────────────────
 // { state: "synced", id } | { state: "refused" | "unknown" | "notsent", res }
@@ -68,7 +83,7 @@ async function post(ctx, txn, bodyText, rid) {
 
 // A new entry. `claims`: [{ table, id, prior, customerId }], the row that holds the body first. The number and the entry are
 // on every row before anything leaves.
-async function sendNew(ctx, { txn, rid, body, claims, words = {} }) {
+async function sendNew(ctx, { txn, rid, body, claims, words = {}, known = false }) {
   const bodyText = JSON.stringify(body);
   await withTransaction(async tx => {
     for (const [i, c] of claims.entries()) {
@@ -78,11 +93,12 @@ async function sendNew(ctx, { txn, rid, body, claims, words = {} }) {
     }
   });
   const out = await post(ctx, txn, bodyText, rid);
+  if (["synced", "refused"].includes(out.state)) ctx.trouble = null;
   if (out.state === "synced") await done(claims, out.id);
   else if (out.state === "refused") await refused(claims, out.sentence = QS().plainError(out.res, words), QS().codeOf(out.res));
   else {
-    OUT.stops(ctx, out.res);
-    if (out.state === "unknown") await unknown(claims, out.sentence = QS().plainError(out.res, words));
+    out.trouble = !(await OUT.stops(ctx, out.res, { key: claims[0].id, known }));
+    if (out.state === "unknown") await unknown(claims, out.sentence = QS().plainError(out.res, words), undefined, OUT.stopOf(out.res) === "trouble");
     else {   // QuickBooks turned it away at the door, so the number was never used
       await mark(claims, () => "send_step='claimed'", () => []);
       await release(claims);
@@ -94,7 +110,7 @@ async function sendNew(ctx, { txn, rid, body, claims, words = {} }) {
 // ── OPEN TRIES ────────────────────────────────────────────────────────────
 // Every open try in the company connected now, oldest first: { rid, txn, rows, body, triedAt, legacy, gone, code, sig }.
 async function openTries({ orgId, realmId }) {
-  const cols = "s.status, s.request_id, s.txn_type, s.sent_body, s.sent_on, s.tried_at, s.updated_at, s.created_at, s.amount_cents, s.sent_lines, s.error, s.error_code, s.customer_id, s.send_step";
+  const cols = "s.status, s.request_id, s.txn_type, s.sent_body, s.sent_on, s.tried_at, s.updated_at, s.created_at, s.amount_cents, s.sent_lines, s.error, s.error_code, s.customer_id, s.send_step, s.trouble_since";
   const where = `s.org_id=? AND s.vendor='${VENDOR}' AND s.realm_id=? AND ${IDLE_SQL("s")} AND ${OPEN_SQL("s")}`;
   const rows = [...(await query(`SELECT s.id, s.gift_id AS key, ${cols}, COALESCE(${PERSON_NAME("d")}, 'A donor') AS name, LEFT(g.date, 10) AS day, (g.id IS NULL OR d.deleted_at IS NOT NULL) AS gone
       FROM gift_bookkeeping_syncs s ${BG.toGift("g", "s.gift_id", "s.org_id")} ${BG.toPerson("d", "g", "s.org_id")} WHERE ${where} ORDER BY s.id`, [orgId, realmId])).map(r => ({ ...r, table: "gift", what: "gift", ref: r.key })),
@@ -106,13 +122,13 @@ async function openTries({ orgId, realmId }) {
   return [...groups.values()].map(g => {
     const body = (g.find(r => r.sent_body) || {}).sent_body || null, first = g[0], txn = first.txn_type || "SalesReceipt";
     return { rid: first.request_id, txn, rows: g, bodyText: body, body: body ? JSON.parse(body) : null, triedAt: first.tried_at || first.created_at, lastAt: g.map(r => r.updated_at).sort((a, b) => new Date(b) - new Date(a))[0],
-      gone: txn !== "Deposit" && first.gone, code: first.error_code, sig: crypto.createHash("sha256").update(JSON.stringify(["open try", first.request_id || first.id])).digest("hex").slice(0, 24) };
+      gone: txn !== "Deposit" && first.gone, known: g.some(r => r.trouble_since), code: first.error_code, sig: crypto.createHash("sha256").update(JSON.stringify(["open try", first.request_id || first.id])).digest("hex").slice(0, 24) };
   }).sort((a, b) => new Date(a.triedAt) - new Date(b.triedAt));
 }
 const bodyCents = body => BG.total(body.Line, l => cents(l.Amount));
 
 // ── LOOKING FOR IT IN QUICKBOOKS ──────────────────────────────────────────
-// { found: id } | { none: true } | { cantTell: true } | { stop: true }
+// { found: id } | { none: true } | { cantTell: true } | { no: what QuickBooks answered instead }
 async function lookFor(ctx, t) {
   const S = QS(), first = t.rows[0], doc = S.docNumber(first.key);
   const ask = async (where, max = PAGES) => {
@@ -125,7 +141,7 @@ async function lookFor(ctx, t) {
     }
     return { no: { ok: false, kind: "fault" } };   // more entries that day than Steward will read
   };
-  const cant = no => (OUT.stops(ctx, no) ? { stop: true } : { cantTell: true });
+  const cant = no => (OUT.stopOf(no) ? { no } : { cantTell: true });
   if (t.txn === "Deposit") {
     if (!t.body) return { cantTell: true };
     const day = await ask(`TxnDate = '${t.body.TxnDate}'`);
@@ -185,7 +201,13 @@ async function finish(ctx, t) {
   }).catch(e => { if (e.taken) return 0; throw e; });
   if (!got) return all("already", "Being sent right now. Steward did not send it twice.");
   const keep = (sentence, code = "outcome_unknown") => unknown(t.rows, sentence, code);
-  const asItWas = () => keep(t.rows[0].error || S.plainError({ kind: "network" }), t.code || "outcome_unknown");
+  // No answer again, or trouble about this one: still open, and it goes last from now on, so it never holds the others up.
+  const stillOpen = async res => {
+    const why = OUT.stopOf(res), stop = await OUT.stops(ctx, res, { key: t.rid || t.rows[0].id, known: t.known });
+    const sentence = why === "trouble" && t.code !== "cant_tell" ? S.plainError(res) : t.rows[0].error || S.plainError({ kind: "network" });
+    await unknown(t.rows, sentence, t.code || "outcome_unknown", why === "trouble" || res.kind === "network");
+    return all("failed", sentence, () => ({ trouble: !stop }));
+  };
   const went = async id => {
     await done(t.rows, id);
     const total = t.body ? bodyCents(t.body) : null, link = S.txnLink(t.txn, id);
@@ -194,26 +216,26 @@ async function finish(ctx, t) {
   };
   if (!t.body || t.gone || Date.now() - new Date(t.triedAt).getTime() > LOOK_FIRST_MS) {
     const seen = await lookFor(ctx, t);
-    if (seen.stop) { await asItWas(); return all("failed", t.rows[0].error || S.plainError({ kind: "network" })); }
+    if (seen.no) return stillOpen(seen.no);
+    ctx.trouble = null;
     if (seen.found) return went(seen.found);
     if (seen.cantTell) { await keep(CANT_TELL, "cant_tell"); return all("failed", CANT_TELL); }
     if (t.gone || !t.body) {
       // It never arrived. A gift that is gone sends nothing; an older build's row keeps no entry to send again, so it goes as new.
-      await mark(t.rows, () => "status='failed', error=NULL, error_code=NULL, send_step=NULL, sent_body=NULL, tried_at=NULL", () => []);
+      await mark(t.rows, () => "status='failed', error=NULL, error_code=NULL, send_step=NULL, sent_body=NULL, tried_at=NULL, trouble_since=NULL", () => []);
       t.cleared = true;
       return [];
     }
   }
   const out = await post(ctx, t.txn, t.bodyText, t.rid);
+  if (["synced", "refused"].includes(out.state)) ctx.trouble = null;
   if (out.state === "synced") return went(out.id);
   if (out.state === "refused") {
     const sentence = S.plainError(out.res, { date: t.body.TxnDate, accountName: (t.rows[0].lines[0] || {}).accountName });
     await refused(t.rows, sentence, S.codeOf(out.res));
     return all("failed", sentence);
   }
-  OUT.stops(ctx, out.res);
-  await asItWas();
-  return all("failed", t.rows[0].error || S.plainError({ kind: "network" }));
+  return stillOpen(out.res);
 }
 
 // ── ON THE LIST A PERSON SEES ─────────────────────────────────────────────
@@ -232,6 +254,15 @@ function planRows(list) {
     if (off) rows.push({ giftId: null, name: "Processing fees", date: t.body.TxnDate, kind: "fee", cents: off, account: "Processing fees", class: null, deposit });
   }
   return { rows, sigs };
+}
+
+// Open tries whose gift, refund or sale isn't waiting any more (refunded in full, dated before the start day, deleted): they
+// have no row in Pending, so they get one of their own. `listed`: the ids that have one.
+async function unlisted(orgId, realmId, listed) {
+  return (await openTries({ orgId, realmId })).flatMap(t => t.rows).filter(r => !listed.has(r.ref)).map(r => {
+    const cents = (r.what === "refund" ? -1 : 1) * BG.whole(r.amount_cents);
+    return { id: r.ref, name: r.name, cents, amount: cents / 100, date: r.sent_on || r.day || null, problem: r.error || QS().plainError({ kind: "network" }), tried: true, source: require("./entryFigure").of(r.table === "gift" ? "open-gift" : "open-entry", r.id) };
+  });
 }
 
 // ── SKIPPED, AND PUT BACK ─────────────────────────────────────────────────
@@ -255,4 +286,4 @@ async function putBack(orgId, realmId, refs) {
   return out;
 }
 
-module.exports = { OPEN_SQL, FREE_SQL, IDLE_SQL, CANT_TELL, release, refused, sendNew, openTries, finish, planRows, skip, putBack };
+module.exports = { OPEN_SQL, FREE_SQL, IDLE_SQL, CANT_TELL, SET_ASIDE, release, before, hush, unlisted, refused, sendNew, openTries, finish, planRows, skip, putBack };

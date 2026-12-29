@@ -58,7 +58,9 @@ async function add(ctx, g, key) {
 // { ok: true, id } | { ok: false, ask, sentence } | what QuickBooks answered. `key`: this try at this entry.
 async function customerFor(ctx, g, key) {
   const known = await knownFor(ctx, g.donor_id);
-  if (known) return { ok: true, id: known.customer_id };
+  return known ? { ok: true, id: known.customer_id } : OUT.onceARun(ctx, `customer:${g.donor_id}`, () => lookOrAdd(ctx, g, key));
+}
+async function lookOrAdd(ctx, g, key) {
   const name = personName(g), take = async (c, how) => { await remember(ctx, g.donor_id, c, how); return { ok: true, id: String(c.Id) }; };
   let byEmail = [];
   if (g.donor_email) {

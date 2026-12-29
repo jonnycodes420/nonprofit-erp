@@ -8,7 +8,8 @@
 //     waited reads the row again and uses what the other one got, on this server or the other;
 //   · the new keys are saved only over the ones they were bought with. Somebody who connected again meanwhile keeps theirs;
 //   · a key the provider no longer takes is not the same as a provider that isn't answering. Only the first means "connect it
-//     again". `why` tells the caller which.
+//     again". An answer that is neither (Steward's own keys refused, a page nobody can read) says it couldn't be renewed.
+//     `why` tells the caller which.
 //
 // The claim is a time on the row, as the sync's own lock is: a server that stops while holding it lets go by itself.
 // Nothing here logs a key, or the provider's answer.
@@ -22,14 +23,18 @@ const WAIT_MS = 25000, LOOK_MS = 150;  // how long somebody waits for another's 
 const TABLES = { bookkeeping: "bookkeeping_connections", email: "email_marketing_connections", mailbox: "mailbox_connections", giving: "giving_sources" };
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
-// The provider says this key is no good. RFC 6749 calls it invalid_grant; Square answers with its own list of errors.
+// The provider says a person has to sign in again. RFC 6749 calls it invalid_grant; Microsoft and OpenID add names of their
+// own (a new two-step rule is interaction_required); Square answers with its own list of errors.
+const AGAIN = new Set(["invalid_grant", "interaction_required", "consent_required", "login_required", "access_denied", "unauthorized_client"]);
+const waitable = status => status >= 500 || status === 429 || status === 408;
 function keyRefused(status, body) {
-  if (status >= 500 || status === 429 || !body || typeof body !== "object") return false;
-  if (String(body.error || "").toLowerCase() === "invalid_grant") return true;
+  if (waitable(status) || !body || typeof body !== "object") return false;
+  if (AGAIN.has(String(body.error || "").toLowerCase())) return true;
+  if (status === 401 && !body.error) return true;   // Square, in either of its shapes
   return Array.isArray(body.errors) && body.errors.some(e => /^(ACCESS_TOKEN_REVOKED|ACCESS_TOKEN_EXPIRED|UNAUTHORIZED|INVALID_GRANT)$/i.test(String((e && e.code) || "")));
 }
 
-// { ok, fresh } or { ok: false, why: "refused" | "outage", status, retryAfter }
+// { ok, fresh } or { ok: false, why: "refused" | "unrenewed" | "outage", status, retryAfter }
 async function askProvider(O, providerKey, refreshToken) {
   const { values } = oauthEnv(providerKey, O.ENV_VARS);
   const spec = O.tokenRequest(providerKey, { refreshToken, clientId: values.clientId, clientSecret: values.clientSecret, apiBase: values.apiBase });
@@ -46,6 +51,7 @@ async function askProvider(O, providerKey, refreshToken) {
   if (fresh) return { ok: true, fresh };
   console.error(`[sign-in] ${providerKey} answered a renewal with ${r.status}`);
   if (keyRefused(r.status, body)) return { ok: false, why: "refused", status: r.status };
+  if (r.status >= 400 && !waitable(r.status)) return { ok: false, why: "unrenewed", status: r.status };
   return { ok: false, why: "outage", status: r.status, retryAfter: require("../org/apiCheck").retryAfterDate(r.headers.get("retry-after")) };
 }
 
@@ -53,6 +59,7 @@ async function askProvider(O, providerKey, refreshToken) {
  * A sign-in that works now: { ok: true, accessToken, refreshed }, or { ok: false, why }:
  *   "gone"        closed, or another company was connected in its place      "unreadable"  the stored keys don't open
  *   "no_key"      nothing to renew with        "refused"  the provider no longer takes the key: connect it again
+ *   "unrenewed"   it answered, and not with a new key or a reason that is the person's: connecting again is what's left to try
  *   "outage"      the provider isn't answering: wait and try again (`retryAfter` when it said how long)
  * `force`: the access key the provider just refused, or true when the caller only has the copy it read (`seen`). A sign-in
  * somebody else renewed since is used as it is.
@@ -86,7 +93,7 @@ async function signInNow({ query }, { kind, id, orgId, providerKey, force = fals
       await letGo();
       // Connected again, or renewed by a server that doesn't know this rule yet, while the old key was being refused.
       const [now] = await query(`SELECT credentials_sealed FROM ${table} WHERE id=? AND org_id=? AND status <> 'disconnected'`, [id, orgId]);
-      if (got.why === "refused" && now && now.credentials_sealed && now.credentials_sealed !== row.credentials_sealed && Date.now() < giveUp) continue;
+      if (got.why !== "outage" && now && now.credentials_sealed && now.credentials_sealed !== row.credentials_sealed && Date.now() < giveUp) continue;
       return got;
     }
     // The provider may have retired the old key already, so the new one is saved whatever it takes, before anybody uses it.

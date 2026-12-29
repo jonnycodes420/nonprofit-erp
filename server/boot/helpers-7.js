@@ -1251,7 +1251,8 @@ async function mailboxAccessToken(conn, orgId, providerKey) {
   if (got.why === "gone") return null;   // disconnected meanwhile
   if (got.why === "outage") throw APIC.providerError(providerKey, "mail", got.status == null ? null : got.status === 429 ? 429 : 503, null, got.retryAfter || null);
   await require("../core/mailboxDoors").markRefused({ query }, conn.id,
-    "That mailbox needs connecting again. Steward's permission was withdrawn or expired.").catch(() => {});
+    got.why === "unrenewed" ? "Steward couldn't renew its sign-in to that mailbox. Connect it again, and if this comes back, write to us."
+      : "That mailbox needs connecting again. Steward's permission was withdrawn or expired.").catch(() => {});
   return null;
 }
 // SPLIT-2 end

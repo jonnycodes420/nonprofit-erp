@@ -249,7 +249,7 @@ function pendingRowsSql(orgId, since, opts = {}) {
                  ROUND(COALESCE(g.processor_fee_amount, 0)::numeric * 100)::bigint AS fee_cents,
                  g.fund_id, f.name AS fund_name, g.campaign_id, c.name AS campaign_name,
                  ${NUMBERS.deposited.DEPOSIT_NAME("g")} AS deposit_ref, g.deposited_on, g.payment_method,
-                 s.status AS sync_status, s.error AS sync_error, s.error_code AS sync_error_code, s.ask_customer,
+                 s.status AS sync_status, s.error AS sync_error, s.error_code AS sync_error_code, s.ask_customer, s.trouble_since,
                  s.request_id AS sync_request_id, s.attempts AS sync_attempts, s.updated_at AS sync_updated_at
             FROM ${p.from} WHERE ${p.where}
            ORDER BY g.date ASC, g.id ASC`,
@@ -431,7 +431,9 @@ const safeName = (s, max = 100) => String(s || "").replace(/[:\t\r\n]+/g, " - ")
 // income account is that account, made once and remembered.
 async function itemFor(ctx, landing, tryKey) {
   const key = `${ctx.realmId}:${landing.accountId}`;
-  if (ctx.map.items[key]) return { ok: true, id: String(ctx.map.items[key]) };
+  return ctx.map.items[key] ? { ok: true, id: String(ctx.map.items[key]) } : OUT.onceARun(ctx, `item:${key}`, () => findItem(ctx, landing, tryKey, key));
+}
+async function findItem(ctx, landing, tryKey, key) {
   const base = safeName(`Steward ${landing.revenue ? "sales" : "gifts"} - ${landing.accountName || landing.accountId}`, 100);
   let found = null;
   for (const name of [base, safeName(`${base} (${landing.accountId})`, 100)]) {
@@ -620,8 +622,9 @@ async function syncSalesReceipt(ctx, g) {
   const cctx = { accountName: landing.accountName, className: landing.className, date: String(g.date).slice(0, 10) }, tryKey = `${g.id}:${claimed.attempts}`;
   // Before anything about this gift has left: an outage lets it go, a refusal says why, a question waits for a person.
   const before = async res => {
+    if (OUT.stopOf(res)) return await TRY.before(ctx, [claimed], res, !!g.trouble_since) ? null : { giftId: g.id, status: "failed", sentence: TRY.SET_ASIDE, trouble: true };
+    ctx.trouble = null;
     if (res.ask) { await markAsk([claimed], res); return { giftId: g.id, status: "asks", sentence: res.sentence }; }
-    if (OUT.stops(ctx, res)) { await TRY.release([claimed]); return null; }
     const sentence = plainError(res, cctx);
     await markFailed([claimed], sentence, codeOf(res));
     return { giftId: g.id, status: "failed", sentence };
@@ -635,11 +638,11 @@ async function syncSalesReceipt(ctx, g) {
     lines.push({ ...x, itemId: item.id });
   }
   const body = buildSalesReceipt(g, landing, { customerId: cust.id, itemId: lines[0].itemId, depositAccountId: ctx.map.depositAccount.id, lines });
-  const out = await TRY.sendNew(ctx, { txn: "SalesReceipt", rid: requestId(ctx.orgId, ctx.realmId, "sr", tryKey, body), body, claims: [{ ...claimed, customerId: cust.id }], words: cctx });
+  const out = await TRY.sendNew(ctx, { txn: "SalesReceipt", rid: requestId(ctx.orgId, ctx.realmId, "sr", tryKey, body), body, claims: [{ ...claimed, customerId: cust.id }], words: cctx, known: !!g.trouble_since });
   if (out.state === "notsent") return null;
   if (out.state !== "synced") {
     if (out.state === "refused") await forgetCustomer(ctx, g.donor_id, out.res);
-    return { giftId: g.id, status: "failed", sentence: out.sentence };
+    return { giftId: g.id, status: "failed", sentence: out.sentence, trouble: out.trouble };
   }
   return { giftId: g.id, status: "synced", qboId: out.id, link: txnLink("SalesReceipt", out.id), cents: BG.whole(g.cents),
            sentence: `Sent to QuickBooks as a sales receipt on ${GP.landsSentence(placed.items)}.` };
@@ -650,6 +653,10 @@ async function forgetCustomer(ctx, donorId, res) {
   if (/customer/i.test(JSON.stringify(res.fault || {})) && /2500|610/.test(codeOf(res)))
     await run(`DELETE FROM bookkeeping_customers WHERE org_id=? AND vendor=? AND realm_id=? AND donor_id=?`, [ctx.orgId, VENDOR, ctx.realmId, donorId]);
 }
+
+// A deposit an earlier run set aside: every row of it says so.
+const inTrouble = x => x.gifts.some(g => g.trouble_since) || x.refunds.some(r => r.known);
+const lastIf = (list, late) => [...list.filter(x => !late(x)), ...list.filter(late)];
 
 // ── ONE PAYOUT AS A DEPOSIT ───────────────────────────────────────────────
 async function syncPayout(ctx, payoutRef, { gifts, refunds: waiting = [] }) {
@@ -702,12 +709,16 @@ async function syncPayout(ctx, payoutRef, { gifts, refunds: waiting = [] }) {
     if (!c) return failAll("A refund in this payout was already sent by itself, so the deposit would count it twice. Enter this deposit in QuickBooks by hand, then press Skip.");
     withRefunds.push({ ...r, claim: c });
   }
-  const customerIds = {}, asks = [], tryKey = `${payoutRef}:${claimed.map(x => x.claim.attempts).join(".")}`;
+  const customerIds = {}, asks = [], known = inTrouble({ gifts, refunds: waiting }), tryKey = `${payoutRef}:${claimed.map(x => x.claim.attempts).join(".")}`;
   for (const x of claimed) {
     const cust = await CUST.customerFor(ctx, x.g, `${x.g.id}:${x.claim.attempts}`);
     if (cust.ok) { customerIds[x.g.id] = cust.id; continue; }
     if (cust.ask) { asks.push({ x, cust }); continue; }
-    if (OUT.stops(ctx, cust)) { await TRY.release(claims()); return out; }
+    if (OUT.stopOf(cust)) {
+      if (!await TRY.before(ctx, claims(), cust, known)) for (const id of ids) out.push({ giftId: id, status: "failed", sentence: TRY.SET_ASIDE, trouble: true });
+      return out;
+    }
+    ctx.trouble = null;
     return failAll(plainError(cust, words), codeOf(cust));
   }
   // FIX-296: a person in it has to be told apart first. That gift asks, and the rest of the deposit waits with it.
@@ -720,10 +731,10 @@ async function syncPayout(ctx, payoutRef, { gifts, refunds: waiting = [] }) {
   }
   const built = build(customerIds);
   if (!built.ok) return failAll(built.sentence);
-  const sent = await TRY.sendNew(ctx, { txn: "Deposit", rid: requestId(ctx.orgId, ctx.realmId, "dep", tryKey, built.body), body: built.body, words,
+  const sent = await TRY.sendNew(ctx, { txn: "Deposit", rid: requestId(ctx.orgId, ctx.realmId, "dep", tryKey, built.body), body: built.body, words, known,
     claims: [...claimed.map(x => ({ ...x.claim, customerId: customerIds[x.g.id] })), ...withRefunds.map(x => ({ ...x.claim, customerId: x.customerId || customerIds[x.giftId] }))] });
   if (sent.state === "notsent") return out;
-  if (sent.state !== "synced") { for (const id of ids) out.push({ giftId: id, status: "failed", sentence: sent.sentence }); return out; }
+  if (sent.state !== "synced") { for (const id of ids) out.push({ giftId: id, status: "failed", sentence: sent.sentence, trouble: sent.trouble }); return out; }
   const link = txnLink("Deposit", sent.id), sentence = `Sent to QuickBooks in the deposit for payout ${payoutRef}.`;
   // The deposit's own total is counted once, on its first gift.
   ids.forEach((id, i) => out.push({ giftId: id, status: "synced", qboId: sent.id, link, cents: i ? 0 : built.netCents, sentence }));
@@ -833,15 +844,20 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
       open = open.filter(t => t.rows.some(r => seen.get(r.ref) === t.sig));
     }
     if (asked) open = open.filter(t => t.rows.some(r => asked.includes(r.ref)));
-    for (const t of changed ? [] : open) {
-      if (ctx.stop) break;
-      if (runStart && t.lastAt && new Date(t.lastAt) >= runStart) continue;   // tried in this run already
+    // One that failed by itself before goes after everything else, unless it is what somebody asked for.
+    const late = asked || changed ? [] : open.filter(t => t.known);
+    const finishOne = async t => {
+      if (runStart && t.lastAt && new Date(t.lastAt) >= runStart) return;   // tried in this run already
       results.push(...await TRY.finish(ctx, t));
+    };
+    for (const t of changed ? [] : open.filter(x => !late.includes(x))) {
+      if (ctx.stop) break;
+      await finishOne(t);
       if (t.cleared && !t.gone) { for (const r of t.rows) inOpen.delete(r.ref); if (!shown) pending.push(...t.rows.filter(r => r.table === "gift").map(r => again.get(r.key)).filter(Boolean)); }
     }
     const told = new Set(results.map(r => r.giftId));
     pending = pending.filter(g => !told.has(g.id));
-    if (ctx.stop) pending = [];
+    pending = ctx.stop ? [] : lastIf(pending, g => g.trouble_since);
     if (!wanted && map.mode === "deposit") {
       const heldRefs = new Set(pending.filter(failedThisRun).map(g => g.deposit_ref).filter(Boolean));
       pending = pending.filter(g => !failedThisRun(g) && !(g.deposit_ref && heldRefs.has(g.deposit_ref)));
@@ -854,7 +870,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
         byRef.get(g.deposit_ref).push(g);
       }
       const take = new Set(); let n = 0;
-      for (const ref of order) { if (n >= cap) break; take.add(ref); n += byRef.get(ref).length; }
+      for (const ref of lastIf(order, r => byRef.get(r).some(g => g.trouble_since))) { if (n >= cap) break; take.add(ref); n += byRef.get(ref).length; }
       const waiting = continuing ? [] : pending.filter(g => !g.deposit_ref);
       remaining = order.filter(r => !take.has(r)).reduce((t, r) => t + byRef.get(r).length, 0);
       pending = [...pending.filter(g => g.deposit_ref && take.has(g.deposit_ref)), ...waiting];
@@ -909,7 +925,7 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
       for (const g of pool_) if (!g.deposit_ref)
         results.push({ giftId: g.id, status: "waiting", sentence: "Waiting for its payout: a deposit is made when the gift is matched to the payout it arrived in." });
       const { groups } = PO.groupsOf(pool_, ctx.money);
-      for (const [refKey, x] of groups) { if (ctx.stop) break; if (x.gifts.length) results.push(...await syncPayout(ctx, refKey, x)); }
+      for (const [refKey, x] of lastIf([...groups], y => inTrouble(y[1]))) { if (ctx.stop) break; if (x.gifts.length) results.push(...await syncPayout(ctx, refKey, x)); }
     } else {
       for (const g of pending) { if (ctx.stop) break; const r = await syncSalesReceipt(ctx, g); if (r) results.push(r); }
     }
@@ -927,21 +943,27 @@ async function syncGifts({ orgId, giftIds = null, all = false, shown = null, who
           results.push({ giftId: id, status: "already", sentence: "Nothing is waiting for this one: it went already, or it goes inside its payout's deposit." });
       }
       remaining = Math.max(0, extra.length - cap);
-      for (const x of extra.slice(0, cap)) {
+      for (const x of lastIf(extra, y => y.known).slice(0, cap)) {
         if (ctx.stop) break;
         const r = x.waits ? { giftId: x.id, status: "waiting", sentence: x.waits } : await EN.sendEntry(ctx, x, { itemFor, codeOf, markAsk });
         if (r) results.push(r);
       }
     }
+    if (remaining === 0) for (const t of late) { if (ctx.stop) break; await finishOne(t); }
+    if (remaining === 0) await OUT.settle(ctx);
     if (ctx.stop) remaining = 0;   // an older screen asks for the next batch while anything remains
   } catch (e) { threw = true; throw e; } finally {
     await PAUSE.afterRun({ run }, conn, { results, threw, stop: ctx.stop }).catch(e => console.error("[qbo-pause]", e.message));
     const sentNow = results.some(r => r.status === "synced");
     const kept = threw || !(ctx.stop || ctx.answered) ? undefined : await OUT.after(conn, ctx.stop, { sent: sentNow });
     if (kept) stopped = await OUT.stateOf(orgId, { ...conn, sync_stop: kept }, org);
-    // Gifts with something to fix. One that only waits for an answer isn't.
+    const waitingNow = pendingRowsSql(orgId, startDateOf(conn, map));
+    // Gifts with something to fix. One that only waits for an answer isn't, until QuickBooks has failed on it for a day,
+    // and nor is one that isn't on the screen any more.
     const [left] = await query(
-      `SELECT COUNT(*)::int AS n FROM gift_bookkeeping_syncs WHERE org_id=? AND vendor=? AND realm_id=? AND status='failed' AND error IS NOT NULL AND COALESCE(error_code, '') <> 'outcome_unknown'`, [orgId, VENDOR, ctx.realmId]);
+      `SELECT COUNT(*)::int AS n FROM gift_bookkeeping_syncs s WHERE s.org_id=? AND s.vendor=? AND s.realm_id=? AND s.status='failed' AND s.error IS NOT NULL
+          AND (CASE WHEN s.trouble_since IS NULL THEN COALESCE(s.error_code, '') <> 'outcome_unknown' ELSE s.trouble_since < NOW() - INTERVAL '1 day' END)
+          AND (${TRY.OPEN_SQL("s")} OR s.gift_id IN (SELECT x.id FROM (${waitingNow.sql}) x))`, [orgId, VENDOR, ctx.realmId, ...waitingNow.args]);
     const nFailed = Number(left && left.n) || 0;
     // FIX-296: a day without QuickBooks, or a sign-in it won't take, is the connection's to say, before any one gift.
     const problem = stopped && (stopped.long || stopped.why === "signin") ? stopped.sentence : nFailed ? `${nFailed} ${nFailed === 1 ? "gift is" : "gifts are"} waiting in Pending with a problem to fix.` : null;

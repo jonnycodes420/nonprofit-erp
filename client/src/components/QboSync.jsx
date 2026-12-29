@@ -321,7 +321,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
             <Figure variant="inline" figureKey="qbo-pending" value={p.total.value} kind="money" label={p.total.label}
               definition={p.total.definition} source={p.total.source} />
           </span>
-          {can && p.count + (p.refunds || []).length + ((p.sales || {}).rows || []).length > 0 && d.canSync !== false && <button type="button" data-testid="qbo-sync-all" disabled={!!busy || d.demo}
+          {can && p.count + (p.refunds || []).length + ((p.sales || {}).rows || []).length + (p.open || []).length > 0 && d.canSync !== false && <button type="button" data-testid="qbo-sync-all" disabled={!!busy || d.demo}
             style={{ ...btn(true), marginLeft: "auto" }} onClick={() => sync({ all: true })}>
             {p.count > (d.batchSize || 100) ? `Sync all ${p.count}` : "Sync all"}</button>}
         </div>
@@ -330,7 +330,7 @@ export default function QboSync({ connectionId = null, isReadOnly, isAdmin }) {
         {p.undated && p.undated.sentence && <div data-testid="qbo-pending-undated" style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>{p.undated.sentence}</div>}
         {can && p.count > 0 && d.canSync === false && d.mappingGaps && <div data-testid="qbo-sync-needs-mapping"
           style={{ fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 4 }}>Sync waits for the mapping. {d.mappingGaps.sentence}</div>}
-        {!p.rows.length && <div style={{ fontSize: 13, color: T.ink3, marginTop: 6 }}>No gift is waiting to send. Every gift since {displayDate(p.since)} is in QuickBooks or skipped.</div>}
+        {!p.rows.length && <div style={{ fontSize: 13, color: T.ink3, marginTop: 6 }}>No gift is waiting to send. Every gift since {displayDate(p.since)} is in QuickBooks or skipped{(p.open || []).length ? ", except what is below" : ""}.</div>}
         {p.rows.map(r => (
           <div key={r.giftId} data-testid="qbo-pending-row" style={{ ...row, alignItems: "flex-start" }}>
             <div style={{ flex: "1 1 220px", minWidth: 0 }}>

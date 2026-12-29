@@ -516,6 +516,8 @@ async function accessTokenFor(orgId, row, providerKey, { force = false } = {}) {
   if (got.why === "no_key") return refuse(409, "reauth_needed", `${label} needs signing in again: this connection has no refresh token.`);
   if (got.why === "refused") return refuse(409, "reauth_needed",
     `${label} no longer accepts Steward's sign-in. Connect it again, and nothing already sent is affected.`);
+  if (got.why === "unrenewed") return refuse(409, "reauth_needed",
+    `Steward couldn't renew its sign-in to ${label}. Connect it again, and if this comes back, write to us. Nothing already sent is affected.`);
   return refuse(503, "sign_in_unavailable", got.status === 429 ? `${label} asked Steward to slow down. Nothing is wrong with your connection, and Steward tries again by itself.`
     : `${label} isn't answering. Nothing is wrong with your connection, and Steward tries again by itself.`, { outage: true, slow: got.status === 429, retryAfter: got.retryAfter || null });
 }

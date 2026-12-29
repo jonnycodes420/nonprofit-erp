@@ -369,6 +369,8 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
   // QBO-2: what else is waiting, or needs a person, beside the gifts.
   const realm = c && c.realm_id ? String(c.realm_id) : "";
   const refunds = await EN.refundsWaiting(orgId, realm, since), sales = await EN.salesWaiting(orgId, realm, since, map), voided = await EN.voids(orgId, realm);
+  // FIX-296: a try nobody can tell about, for something that isn't waiting any more, still needs somebody to look.
+  const open = c ? await require("../qbo/tries").unlisted(orgId, realm, new Set([...rows, ...refunds, ...sales.rows].map(x => x.id))) : [];
   const totalCents = rows.reduce((t, r) => t + Number(r.cents), 0);
   // MOPUP-3: a split gift lands as its fund lines, each where its own fund maps.
   const GP = require("../qbo/giftParts");
@@ -406,7 +408,7 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
       source: FIG.ofRefund(x.key) })),
     sales: { count: sales.count, cents: sales.cents, sentence: sales.sentence, rows: sales.rows.slice(0, 50).map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: x.cents / 100, date: x.day, source: FIG.of("sale", x.key),
       problem: x.syncStatus === "failed" ? x.syncError : null, tried: x.syncStatus === "failed" && !!x.syncError, ask: askOf(x.ask) })) },
-    voided,
+    voided, open,
     notSent: "In-kind gifts and gifts of stock aren't sent: nothing reached the bank. Your bookkeeper enters those.",
     recent: recent.map(r => ({ giftId: r.gift_id, status: r.status, donorName: r.donor_name, date: String(r.date).slice(0, 10),
       amount: Number(r.amount), qboId: r.qbo_id, link: r.status === "synced" ? QS.txnLink(r.txn_type, r.qbo_id) : null,

@@ -9,6 +9,7 @@
 //                                    body is on the first row of a deposit only, and is let go once the answer is known.
 //                                    tried_at is the first time it went
 //   sent_on                          the day the entry carries in QuickBooks
+//   trouble_since                    since when QuickBooks has answered this one entry with trouble of its own, and not a reason
 //   ask_customer                     the QuickBooks customer a person has to say yes or no to (server/qbo/customers.js)
 // Additive only; no saved row is written here. An older build reads none of these.
 exports.run = async db => {
@@ -23,5 +24,6 @@ exports.run = async db => {
     await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS tried_at TIMESTAMPTZ`);
     await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS sent_on TEXT`);
     await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS ask_customer JSONB`);
+    await db.query(`ALTER TABLE ${t} ADD COLUMN IF NOT EXISTS trouble_since TIMESTAMPTZ`);
   }
 };

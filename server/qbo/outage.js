@@ -6,6 +6,9 @@
 //   slow     QuickBooks asked Steward to slow down. Nobody asks again for a minute, or for as long as it said
 //   silent   no answer, or trouble on its side or at its sign-in service
 //   signin   it no longer takes the sign-in. This one is a person's to fix, and counts toward the pause of three
+// Trouble on its side about ONE entry (a 500, an answer nobody can read) isn't an outage yet: QuickBooks can fail on the same
+// invoice for days and take every other. That entry is set aside, still open, and the run goes on. The next different entry
+// failing the same way is an outage. One set aside before goes last, and says nothing about the others.
 // A run can also stop because it lost its turn, or because somebody disconnected: nothing is kept about those.
 "use strict";
 const { query, run } = require("../../db");
@@ -21,16 +24,45 @@ function stopOf(res) {
   if (res.kind === "lost") return "lost";
   if (res.gone) return "gone";
   if (res.status === 429 || (res.kind === "outage" && res.slow) || /^0*3001$/.test(String(errorOf(res).code || ""))) return "slow";
-  if (["outage", "network", "server"].includes(res.kind)) return "silent";
+  if (res.kind === "server") return "trouble";
+  if (["outage", "network"].includes(res.kind)) return "silent";
   if (res.kind === "auth" || res.status === 401) return "signin";
   if (res.status === 403 && !/validation/i.test(String((res.fault || {}).type || "")) && String(errorOf(res).code) !== "6190") return "signin";
   return null;
 }
-// Notes it on the run. True when the run has to stop.
-function stops(ctx, res) {
-  const why = stopOf(res);
+// Notes it on the run. True when the run has to stop. `key` is what QuickBooks failed on (an entry, a customer, an item), and
+// `known` that it was set aside by an earlier run.
+async function stops(ctx, res, { key = null, known = false } = {}) {
+  let why = stopOf(res);
+  if (why === "trouble") {
+    const first = ctx.trouble;
+    if (first && first.key === key) return false;
+    ctx.trouble = { key, claims: [] };
+    if (!first || (known && await isThere(ctx))) return false;
+    await require("./tries").hush(first.claims);
+    why = "silent";
+  }
   if (why && !ctx.stop) ctx.stop = { why, at: new Date(), retryAfter: (res && res.retryAfter) || null };
   return !!why;
+}
+// Is anybody there? What this run already heard, or one small question.
+async function isThere(ctx) {
+  if (!ctx.answered) await stops(ctx, await require("./qboSync").qboQuery(ctx, "select Id from Customer maxresults 1"), { key: ctx.trouble && ctx.trouble.key });
+  return ctx.answered === true;
+}
+// The run is over, and the last thing it met was one entry's trouble. If nothing answers at all, it was an outage.
+async function settle(ctx) {
+  if (!ctx.trouble || ctx.stop || await isThere(ctx)) return;
+  await require("./tries").hush(ctx.trouble.claims);
+  if (!ctx.stop) ctx.stop = { why: "silent", at: new Date(), retryAfter: null };
+}
+// A customer or an item QuickBooks fails on is asked for once in a run, however many gifts need it.
+async function onceARun(ctx, key, ask) {
+  const bad = ctx.bad || (ctx.bad = new Map());
+  if (bad.has(key)) return bad.get(key);
+  const r = await ask();
+  if (!r.ok && stopOf(r) === "trouble") bad.set(key, Object.assign(r, { at: key }));
+  return r;
 }
 
 const parse = v => (typeof v === "string" ? JSON.parse(v) : v) || null;
@@ -82,4 +114,4 @@ async function stateOf(orgId, conn, org, now = new Date()) {
   if (!s) return null;
   return words(s, { waiting: await waitingOf(orgId, conn), autoSync: org.qbo_auto_sync === true, tz: org.timezone || "America/New_York", now });
 }
-module.exports = { stopOf, stops, keptOf, after, waitUntil, isLong, stateOf, words };
+module.exports = { stopOf, stops, settle, onceARun, keptOf, after, waitUntil, isLong, stateOf, words };

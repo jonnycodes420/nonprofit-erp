@@ -93,7 +93,8 @@ if (process.argv[2] === "run") {   // the run that gets killed: the hourly job's
     is("§1 two servers asking at the same instant renew it once, and all of them are answered", [both.map(r => r.status), Q.renewals], [[200, 200, 200, 200], 1]);
     await oldSignIn(); is("§1 the next old sign-in is renewed with the key it was given last", [(await on(worker, "POST", "/qbo/lists")).status, Q.renewals], [200, 2]);
     const again = /connect (it|quickbooks)? ?again|reconnect/i;
-    for (const [name, how, says] of [["a key QuickBooks no longer takes", { status: 400, body: { error: "invalid_grant" } }, true], ["a 503 from its sign-in service", { status: 503 }, false], ["a 429 from it", { status: 429 }, false], ["silence from it", "silence", false]]) {
+    for (const [name, how, says] of [["a key QuickBooks no longer takes", { status: 400, body: { error: "invalid_grant" } }, true], ["a rule that a person signs in again", { status: 400, body: { error: "interaction_required" } }, true],
+      ["a refusal in a list of its own", { status: 401, body: { errors: [{ code: "FORBIDDEN" }] } }, true], ["a refusal of Steward's own keys", { status: 401, body: { error: "invalid_client" } }, true], ["a 400 nobody can read", { status: 400 }, true], ["a 408 from it", { status: 408 }, false], ["a 503 from its sign-in service", { status: 503 }, false], ["a 429 from it", { status: 429 }, false], ["silence from it", "silence", false]]) {
       await five(); Q.signIn = how; const r = await sync(), card = (await api("GET", "/qbo", tok)).body, said = JSON.stringify([r, card.stopped || null, (await rows()).map(x => x.error)]);
       is(`§1 ${name} ${says ? "says connect it again" : "never does"}, and fails no gift`, [again.test(said), (await status()).failed || 0, there().length], [says, 0, 0]);
       if (!says) { Q.signIn = null; await sync().then(r2 => (r2.error === "wait" ? q("UPDATE bookkeeping_connections SET sync_stop=NULL WHERE org_id=$1", [ORG]).then(() => sync()) : r2)); is(`§1 after ${name}, the next run sends all five`, [await status(), there().length], [{ synced: 5 }, 5]); }
@@ -167,6 +168,51 @@ if (process.argv[2] === "run") {   // the run that gets killed: the hourly job's
     is("§4 pressing again inside the minute asks QuickBooks nothing, and pauses nothing", [Q.calls.length - calls, c4.sync_paused_at], [0, null]);
     Q.answer = {}; await q("UPDATE bookkeeping_connections SET sync_stop=jsonb_set(sync_stop,'{retryAt}',to_jsonb((NOW() - INTERVAL '1 second')::text)) WHERE org_id=$1", [ORG]).catch(() => {}); await sync();
     is("§4 the next run after that sends the other 28, once each", [there().length, new Set(Q.books.SalesReceipt.map(t => t.DocNumber)).size, await status()], [30, 30, { synced: 30 }]);
+
+    // ── §4 · ONE THAT QUICKBOOKS FAILS ON, AND NOTHING WRONG WITH THE REST ─────
+    const hourly = async n => { for (let i = 0; i < n; i++) { await later(); await q("UPDATE bookkeeping_connections SET sync_stop=NULL WHERE org_id=$1 AND sync_stop->>'why'='slow'", [ORG]); await sync(); } };
+    const says = async () => ((await api("GET", "/qbo", tok)).body.stopped || {}).sentence || null, listed = async () => (await api("GET", "/qbo/pending", tok)).body;
+    const own = { status: 500, body: { Fault: { type: "SystemFault", Error: [{ code: "10000", Message: "An application error has occurred while processing your request" }] } } };
+    for (const [name, bad] of [["a 500", own], ["a 400 with no reason", { status: 400, body: {} }]]) {
+      await start(); for (let i = 1; i <= 9; i++) await gift(`g296_t${i}`, i);
+      Q.answer.SalesReceipt = b => (/t2$/.test(b.DocNumber) ? bad : null); await sync();
+      const seen = [there().length, await says(), (await listed()).rows.map(r => [r.giftId, /problem on its side/.test(r.problem || "")])]; await sync(); const twice = await says(); await hourly(4);
+      is(`§4 ${name} on one gift of nine: the other eight go in the first run, that one is on the list with its reason, and nobody says QuickBooks isn't answering`,
+        [seen, twice, there().length, await says(), Q.calls.filter(c => c.kind === "SalesReceipt" && c.rid).length > 9], [[8, null, [["g296_t2", true]]], null, 8, null, true]);
+      Q.answer = {}; Q.numbers.forget(); await hourly(1);
+      is(`§4 …and when QuickBooks takes it, it goes once`, [there().length, new Set(Q.books.SalesReceipt.map(t => t.DocNumber)).size, await status()], [9, 9, { synced: 9 }]);
+    }
+    await start(); for (let i = 1; i <= 6; i++) await gift(`g296_u${i}`, i);
+    Q.answer.SalesReceipt = b => (/u[12]$/.test(b.DocNumber) ? own : null); await hourly(3);
+    is("§4 two of them, next to each other: the other four still go, and in the end only those two are left", [there().length, await says(), (await listed()).rows.map(r => r.giftId)], [4, null, ["g296_u1", "g296_u2"]]);
+    await start(); await gift("g296_v0", 1, { donor_id: "p296_bo", date: "2026-10-01" }); await gift("g296_v1", 2, { donor_id: "p296_bo", date: "2026-10-01" }); for (let i = 2; i <= 5; i++) await gift(`g296_v${i}`, i);
+    Q.answer.Customer = b => (/^Bo/.test(b.DisplayName) ? own : null); await sync();
+    is("§4 a customer it fails on: the four gifts of somebody else go, and the customer is asked for once in the run", [there().length, Q.calls.filter(c => c.kind === "Customer").length, (await listed()).rows.map(r => [r.giftId, /Nothing was sent/.test(r.problem || "")])], [4, 2, [["g296_v0", true], ["g296_v1", true]]]);
+    Q.answer = {}; await hourly(1); is("§4 …and theirs go when it is over", [there().length, await status()], [6, { synced: 6 }]);
+    await start(); await gift("g296_w1", 1, { fund_id: "f296_camp", date: "2026-10-01" }); for (let i = 2; i <= 5; i++) await gift(`g296_w${i}`, i);
+    Q.answer.Item = b => (b.IncomeAccountRef.value === CAMP ? own : null); await sync();
+    is("§4 an item it fails on holds only the gifts that need it", [there().length, await says()], [4, null]);
+    await start(deposits());
+    for (const n of [1, 2, 3]) { await gift(`g296_x${n}`, 10 * n, { deposit_ref: `po_x${n}`, deposited_on: "2026-10-12" }); }
+    Q.answer.Deposit = b => (/po_x1/.test(b.PrivateNote) ? own : null); await hourly(2);
+    is("§4 a deposit it fails on: the other two go", [there("Deposit").map(x => x[0]).sort(), await says()], [[2000, 3000], null]);
+    // Everything fails the same way: that is QuickBooks, not a gift.
+    await start(); for (let i = 1; i <= 8; i++) await gift(`g296_y${i}`, i); Q.answer = Object.fromEntries(["Customer", "Item", "SalesReceipt", "query"].map(k => [k, () => ({ status: 503 })])); await sync();
+    const down = await listed(), asked1 = Q.calls.length;
+    is("§4 QuickBooks is down for all of it: the run stops, says so, and no gift is marked as having a problem", [/isn't answering/.test(await says() || ""), down.count, down.rows.filter(r => r.problem).length, asked1 <= 3], [true, 8, 0, true]);
+    Q.answer = {}; await hourly(1); is("§4 …and the next run sends them all", [there().length, await status()], [8, { synced: 8 }]);
+    await start(); for (let i = 1; i <= 8; i++) await gift(`g296_z${i}`, i); Q.answer.SalesReceipt = () => ({ status: 503 }); await sync();
+    is("§4 it takes no entry at all: two are tried, and the run stops there", [Q.posts("SalesReceipt").length, /isn't answering/.test(await says() || "")], [2, true]);
+    Q.answer = {}; await hourly(1); is("§4 …and the next run sends them all, once each", [there().length, await status()], [8, { synced: 8 }]);
+    // An open try whose gift has left Pending, and QuickBooks can't say.
+    await start(); await gift("g296_lost", 100); Q.lose.SalesReceipt = 1; await sync(); await q("UPDATE gifts SET date='2026-08-01' WHERE id='g296_lost'");
+    Q.books.SalesReceipt.push({ ...Q.books.SalesReceipt[0], Id: "9001" }); await later({ forgot: true }); await sync();
+    const lost = await listed(), row1 = (lost.open || [])[0] || {};
+    is("§4 a gift that left Pending while nobody can tell whether it arrived has a row of its own", [lost.count, (lost.open || []).length, row1.cents, /Look there first/.test(row1.problem || "")], [0, 1, 10000, true]);
+    const opens = await api("GET", `/figures/qbo-entry/rows?of=open-gift&id=${encodeURIComponent(((row1.source || {}).params || {}).id)}`, tok);
+    await api("POST", "/qbo/skip", tok, { giftIds: ["g296_lost"] });
+    is("§4 …and Skip takes it off", [((await listed()).open || []).length, (await status()).skipped], [0, 1]);
+    ok("§4 …and its amount opens the row", opens.status !== 200 ? false : JSON.stringify(opens.body).includes("9001") === false && /100/.test(JSON.stringify(opens.body)), opens);
 
     // ── §5 · TWO PRESSES, AND DISCONNECT ───────────────────────────────────
     await start(); for (let i = 1; i <= 6; i++) await gift(`g296_p${i}`, i);

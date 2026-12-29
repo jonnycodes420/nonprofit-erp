@@ -14,7 +14,7 @@ const btn = { background: T.white, border: "1px solid " + T.bg3, borderRadius: 9
 const note = { fontSize: 12.5, color: T.brassText, lineHeight: 1.5, marginTop: 2 };
 
 export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, onDone, onAnswer }) {
-  const refunds = p.refunds || [], sales = p.sales || { rows: [] }, voided = p.voided || [];
+  const refunds = p.refunds || [], sales = p.sales || { rows: [] }, voided = p.voided || [], open = p.open || [];
   const line = (x, what, definition) => (
     <div key={x.id} data-testid="qbo-also-row" data-id={x.id} data-cents={Math.round(x.amount * 100)} style={row}>
       <div style={{ flex: "1 1 220px", minWidth: 0 }}>
@@ -32,6 +32,8 @@ export default function QboAlsoPending({ p, can, canSync, busy, onSync, onSkip, 
       </div>
     </div>);
   return (<>
+    {open.length > 0 && <div data-testid="qbo-open"><div style={h}>Tried, with no answer yet</div>
+      {open.map(x => line(x, "tried", "What Steward tried to send for this. It isn't waiting in Pending any more, and QuickBooks may have it."))}</div>}
     {refunds.length > 0 && <div data-testid="qbo-refunds"><div style={h}>Refunds to send</div>
       {refunds.map(x => line(x, "refund", "What was given back on a gift QuickBooks already has. It goes there once, as a refund."))}</div>}
     {(sales.rows.length > 0 || sales.sentence) && <div data-testid="qbo-sales"><div style={h}>Sales at the register</div>
