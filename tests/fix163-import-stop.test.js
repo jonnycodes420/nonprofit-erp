@@ -17,12 +17,14 @@
 //   §9 no stop: somebody credited in the first part of a long file, on a row of her own in the second, comes in whole
 //   §10 a gift deleted between the stop and the restart stays deleted
 //   §11 stopped inside a match, with its pledge saved and its installment not
+//   §13 a file's older gifts, whose credits are written after the file is saved: stopped before any, and with 50 of 61 written
 //   §12 a gift that was in and not finished: its pledge payment, membership renewal, donor role, timeline line and audit row
 //
 // Proven able to fail (2026-12-28): on main 20 of 41 are red, in every section from §1 to §8 and §10. What the rows said written
 // after each batch, as this build first did: §3, §4, §8, §9. Planted: the key taken out, §1, §3, §4 and §5 (and §0); the work
 // rows cleared before what they said is written, §4 and §5. A match's pledge and installment saved apart: §11, both. A stopped gift
-// left as it is: 6 of §12. One that was finished looked at again: the last of §12.
+// left as it is: 6 of §12. One that was finished looked at again: the last of §12. What an older gift's row said not finished by the job, or cleared before
+// it is written: §13.
 "use strict";
 const { spawn } = require("child_process");
 const path = require("path");
@@ -377,6 +379,63 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       ok("§12 nobody stops it: a pledge whose payment is given back, whole or in part, is open again", whole12.did.every(c => c < 300) && whole12.people.length === 3 && whole12.people.every(p => p.pledge?.[0][0] === "open"), whole12);
       same("§12 a gift refunded, or its person merged, between the stop and the restart ends the same", [stopped.did, money(stopped)], [whole12.did, money(whole12)]);
       ok("§12 …and nobody is thanked for finishing a pledge whose money went back", stopped.people.every(p => p.drafts === 0), stopped.people.map(p => [p.name, p.drafts]));
+    }
+
+    // ── §13 · a file's older gifts: saved with the file, their credits written after it ──
+    {
+      await kill(w);
+      const run = () => `imp_f163${++runs}older${testNow().toString(36)}ab`;
+      const send = (o, id, base = H.BASE) => fetch(`${base}/donors/import-combined`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + o.tok }, body: JSON.stringify({ importId: id, linkToExisting: true,
+        donors: Array.from({ length: 60 }, (_, i) => ({ name: `Person ${i}`, email: o.mail(`p${i}`) })), gifts: Array.from({ length: 61 }, (_, i) => ({ donorIndex: i % 60, amount: 100 + i / 100, date: back(60), softCredit: { name: i % 2 ? "Sol Spouse" : `Friend ${i}` },
+          ...(i % 3 ? {} : { tribute: { type: "in memory of", name: `Grandma ${i}`, notifyName: "The family" } }), ...(i % 4 ? {} : { matchEmployer: "Acme Works" }) })) }) }).then(async r => ({ status: r.status, body: await r.json() }), () => ({ status: "no answer" }));
+      const left = async o => (await one("SELECT COUNT(*)::int AS n FROM import_owed_credits WHERE org_id=$1", [o.id])).n;
+      const o = await org(), id = run(), sent = await send(o, id);
+      w = await worker(); await finished(id); await settle(o); await kill(w);
+      const whole13 = await facts(o);
+      same("§13 nobody stops it: the answer the screen gets is the count of what was written", sent.body.giftCredit, { softCredits: 61, tributes: 21, tributeNotices: 21, matches: 16, peopleCreated: 33, unresolved: [] });
+      ok("§13 …which is all there, with nothing owed, and none of it counted as a recent gift", whole13.gifts === 61 && whole13.credits === 61 && whole13.tributes === 21 && whole13.notices === 21 && whole13.matches === 16 && whole13.matched === 16
+        && whole13.job === "done 0/0 0 errors" && (await left(o)) === 0, { whole13, left: await left(o) });
+      for (const [batch, credits, what] of [[1, 0, "with the file saved and no credit written"], [2, 50, "with 50 credits written and 11 left"]]) {
+        const x = await org(), xid = run(), h = await hold(`import-owed:${xid}:${batch}`), doomed = await boot("web", await freePort());
+        const answer = send(x, xid, doomed.base);
+        const there = await until(async () => { const m = await facts(x); return m.gifts === 61 && m.credits === credits && (await left(x)) === 61 - credits; }, 60000, 25);
+        await sleep(300);   // held here, it goes no further
+        await kill(doomed); await h.release();
+        ok(`§13 it stopped ${what}`, there && (await answer).status === "no answer" && (await left(x)) === 61 - credits, { there, left: await left(x), mid: await facts(x) });
+        const p = await api("GET", `/imports/${xid}/progress`, x.tok);
+        ok("§13 …the screen counts no recent gifts", p.body.total === 0 || /\b0 recent gifts/.test(p.body.sentence || ""), p.body);
+        await q("UPDATE import_in_flight SET started_at = started_at - INTERVAL '11 minutes' WHERE org_id=$1", [x.id]);   // a request that went away counts as gone after ten minutes
+        w = await worker(); await finished(xid); await settle(x); await kill(w);
+        same(`§13 stopped ${what}, it ends as the file nobody stopped`, [await facts(x), await left(x)], [whole13, 0]);
+        const r = await assertSurfacesAgree(x.id, { token: x.tok, q, soft: true, label: "§13" });
+        ok("§13 …and every screen agrees on the money", r.ok, r.diffs.slice(0, 4));
+      }
+      {
+        // Undone after the stop: what was owed goes with the gifts, and nothing comes back for them.
+        const x = await org(), xid = run(), h = await hold(`import-owed:${xid}:1`), doomed = await boot("web", await freePort()), answer = send(x, xid, doomed.base);
+        await until(async () => (await left(x)) === 61, 60000, 25); await kill(doomed); await h.release(); await answer;
+        await q("UPDATE import_in_flight SET started_at = started_at - INTERVAL '11 minutes' WHERE org_id=$1", [x.id]);
+        await api("POST", "/imports", x.tok, { id: xid, name: "older.csv", sourceFilename: "older.csv", shape: "transaction", rowsIn: 61, giftsCreated: 61, donorsCreated: 60 });
+        const h2 = await hold(`import-owed:${xid}:1`);   // the job is about to write them as she presses Undo
+        w = await worker(); await until(async () => (await one("SELECT status FROM job_queue WHERE key=$1", [`importRecent:${xid}`]))?.status === "running", 30000, 25); await sleep(500);
+        const undo = undoAndWait(H.BASE, x.tok, xid); await until(async () => (await one("SELECT status FROM import_recent_jobs WHERE import_id=$1", [xid])).status === "cancelled", 30000, 25);
+        await h2.release(); const u = await undo; await settle(x);
+        const after = await facts(x);
+        ok("§13 undone after a stop: no gift, no credit, and nothing left owed", u.status === 200 && after.gifts === 0 && after.credits === 0 && after.matches === 0 && (await left(x)) === 0, { u: u.status, after, left: await left(x) });
+        await kill(w);
+      }
+      {
+        // One credit is refused as the request writes them: the job writes the rest, and lists that one.
+        await q(`CREATE FUNCTION f163_refuse() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW.amount = 100.05 THEN RAISE EXCEPTION 'planted: this credit is refused'; END IF; RETURN NEW; END $f$`);
+        await q("CREATE TRIGGER f163_refuse BEFORE INSERT ON gift_soft_credits FOR EACH ROW EXECUTE FUNCTION f163_refuse()");
+        const x = await org(), xid = run(), said = await send(x, xid);
+        w = await worker(); await finished(xid); await settle(x); await kill(w);
+        await q("DROP FUNCTION f163_refuse() CASCADE");
+        const p = await api("GET", `/imports/${xid}/progress`, x.tok);
+        ok("§13 the answer says a credit failed, as it did", said.status === 200 && /planted/.test((said.body.giftCredit || {}).error || ""), said.body.giftCredit);
+        same("§13 …only that credit is missing", [await facts(x), await left(x)], [{ ...whole13, credits: 60, credited: 60, job: "done 0/0 1 errors" }, 0]);
+        ok("§13 …and it is listed with the import's errors", p.body.errors.length === 1 && /planted/.test(p.body.errors[0].error) && p.body.errors[0].rows === `gift ${back(60)}` && p.body.errors[0].saved === true, p.body.errors);
+      }
     }
 
     // ── §10 · a gift she deletes while Steward is stopped stays deleted ────

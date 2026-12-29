@@ -46,6 +46,7 @@ async function cancelRecentWork(orgId, runId) {
     await new Promise(r => setTimeout(r, 100));
   }
   await run(`DELETE FROM import_recent_work WHERE import_id=? AND org_id=?`, [runId, orgId]);
+  await require("./owedCredits").forget(run, orgId, runId);   // FIX-163
 }
 
 // What the import screen shows while the work runs.

@@ -621,6 +621,9 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   timeline line, the pledge payment, the renewal, the audit row. `recordGift` takes the same steps (the pledge payment
   from `server/core/pledgePaid.js`), so a step added to one is in both. It is told by its `gift.recorded` event, which isn't `ready`, never by what is missing: a finished gift can
   rightly have paid no pledge. It reads the pledge as it is now, so one she closed stays closed. (FIX-163)
+- What an older gift's row credits, dedicates or matches (more than 30 days old, `server/imports/combined.js`) is saved in the
+  file's own transaction (`import_owed_credits`, `server/imports/owedCredits.js`), written after the response 50 at a time, and
+  cleared as each 50 is in. A restart finishes what is left. Undo forgets it. Nothing a file said is ever held only in memory. (FIX-163)
 - Undo now also removes the timeline lines an import's journeys wrote ("Journey started", each step), so a
   person the file created is removed rather than kept alive by them.
 
