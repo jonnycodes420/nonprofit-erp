@@ -28,7 +28,7 @@ async function breakable(tag) {
   const arm = path.join(os.tmpdir(), `f255-${process.pid}-${tag}`), port = await freePort(), dead = await freePort();
   const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, DATABASE_URL: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", DB_SSL: "disable",
     PORT: String(port), STEWARD_PROCESS: "web", TEST_MODE: "1", DISABLE_RATE_LIMIT: "1", DISABLE_BACKGROUND_TICKS: "1", JWT_SECRET: process.env.JWT_SECRET || "local-test-secret",
-    STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${dead}`, SENTRY_DSN: "",
+    STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789", RESEND_API_KEY: "re_dummy_local", FOUNDER_EMAIL: "ops@fleet.test", RESEND_BASE_URL: `http://localhost:${dead}`, SENTRY_DSN: "",
     KILL_AT_COMMIT: arm, NODE_OPTIONS: `-r ${path.join(__dirname, "killAtCommit.js")}` } });
   let log = ""; child.stdout.on("data", d => { log += d; }); child.stderr.on("data", d => { log += d; });
   const gone = new Promise(r => child.once("exit", r)), base = `http://localhost:${port}`;
@@ -39,7 +39,7 @@ async function breakable(tag) {
   }
   const post = async (p, body, tok) => { try { const r = await fetch(base + p, { method: "POST", headers: { "Content-Type": "application/json", ...(tok ? { Authorization: "Bearer " + tok } : {}) }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; } catch { return { status: "no answer", body: {} }; } };
   return { log: () => log, arm: a => fs.writeFileSync(arm, JSON.stringify(a)), died: async () => { await Promise.race([gone, sleep(10000)]); return child.signalCode === "SIGKILL"; }, fired: () => !fs.existsSync(arm),
-    press: async (o, body) => post("/deposits/commit", body, (await post("/auth/login", { email: `${o.id}@fleet.test`, password: PASSWORD })).body.token),
+    post, press: async (o, body) => post("/deposits/commit", body, (await post("/auth/login", { email: `${o.id}@fleet.test`, password: PASSWORD })).body.token),
     end: async () => { if (child.exitCode === null && !child.signalCode) child.kill("SIGKILL"); await gone; fs.rmSync(arm, { force: true }); } };
 }
 
@@ -193,7 +193,10 @@ async function fix255Checks() {
       const [{ lost }] = await q("SELECT COUNT(*)::int AS lost FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND g.import_id IS NOT NULL AND d.deleted_at IS NOT NULL", [o.id]);
       ok(`${what}: the colleague's change goes through`, theirs.status < 300, [theirs.status, said(theirs)]);
       ok(`${what}: no gift of the slip is on somebody who is gone`, lost === 0, lost);
-      if (fits) alike(`${what}: the slip is saved first, whole`, { status: r.status, ...await left(o) }, { status: 201, ...WHOLE, thanks: 4 });   // the merge folds one person's two thank-yous into one
+      // Thank-yous are left out of this one comparison: a draft is written after the save, for the person named when the gift was saved
+      // (outreach/handlers/thankYouDraft.js). Somebody merged away before that gets none, so 4 or 5 is only timing. On main too, for any
+      // typed gift; a build of its own.
+      if (fits) alike(`${what}: the slip is saved first, whole`, { status: r.status, ...await left(o), thanks: null }, { status: 201, ...WHOLE, thanks: null });
       else {
         ok(`${what}: she is told why, and to read the slip again`, r.status === 409 && said(r) === GONE, [r.status, said(r)]);
         const l = await left(o);
@@ -218,12 +221,29 @@ async function fix255Checks() {
     } finally { await w.end(); }
     alike("the look for this sheet's deposit fails: nothing is saved", await left(o), o.start);
   };
+  // Every failed deposit counts toward the alert for a burst of server errors (25 in ten minutes): 20 fail before the save, 5 inside it.
+  const burst = async () => {
+    const o = await set("burst"), w = await breakable("burst"), { token } = (await w.post("/auth/login", { email: `${o.id}@fleet.test`, password: PASSWORD })).body;
+    try {
+      await q("DELETE FROM ops_alert_marks WHERE hour_key LIKE '5xx_burst:%'");
+      const told = {};
+      for (let n = 0; n < 25; n++) {
+        const body = o.slip();
+        w.arm(n < 20 ? { only: body.depositId, fail: "SELECT \\* FROM imports WHERE id" } : { only: o.id, fail: "INSERT INTO imports" });
+        const r = await w.post("/deposits/commit", body, token); told[r.status] = (told[r.status] || 0) + 1;
+        if (n === 23) ok("24 failed deposits are not a burst yet", !/\[ops-alert\] 5xx_burst/.test(w.log()));
+      }
+      await sleep(300);
+      ok("the 25th failed deposit in ten minutes raises the alert", told[503] === 25 && /\[ops-alert\] 5xx_burst/.test(w.log()), [told, w.log().slice(-300)]);
+    } finally { await w.end(); }
+  };
+  if (only === "burst") return void await burst();
   if (only === "races") return void await Promise.all([early(), ...RACES.map(meanwhile)]);
   if (only === "again") return void await Promise.all([again(), atOnce()]);
   if (only) return void await Promise.all(PLACES.filter(p => p[0].startsWith(only)).map((p, i) => broken(p, i)));
   await Promise.all([again(), atOnce(),
     ...[["the answer to the save itself is lost", { cut: "INSERT INTO imports" }], ["starting what follows its gifts fails", { fail: "SET relayed_at = NOW.. WHERE id = ANY", only: "" }], ["the audit entry fails", { fail: "SELECT id, name, source_filename, donors_created" }]].map(late)]);
-  await Promise.all([early(), ...RACES.map(meanwhile)]);
+  await Promise.all([early(), burst(), ...RACES.map(meanwhile)]);
   for (let i = 0; i < PLACES.length; i += 5) await Promise.all(PLACES.slice(i, i + 5).map((p, k) => broken(p, i + k)));
 }
 module.exports = { fix255Checks };

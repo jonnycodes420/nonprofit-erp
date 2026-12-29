@@ -25,6 +25,7 @@ const {
   CF_ENTITIES, DEPOSIT_REVERSE_HOURS, IMPORT_GIFT_BATCH, IMPORT_RUN_ID_RE, IT, UNDO_NOT_YOURS, actor, aiGate,
   campaignIdResolver, checkWriteAccess, duplicateGroupsFrom, ensureOrgLedger, imageBytesMatchMime, importId,
   importLedger, importValueMapper, kickRecentWork, markImportInFlight, mayUndoImport, membersAmong, money, moveMod,
+  noteServerError,
   normalizeGiftDate, orgFiscalYearStart, orgToday, orgTz, query, queryTx, queueRecentWork,
   recalcDonorSummaryBatch, recalcPledgePayment, recordGift, requireAdmin, requireAuth, round2, run, runTx,
   storeChequeImage, toCents, toDollars, uniqueImportName, uuid, withSavepoint, withTransaction, wrap,
@@ -460,6 +461,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
   const at = { sure: false };   // sure: it is known that no deposit is in under this sheet's id
   try { return await recordSlip(req, res, at); } catch (e) {
     if (res.headersSent || (Number(e.status) >= 400 && Number(e.status) < 500)) throw e;
+    noteServerError();   // this answer never reaches wrap, which counts the others
     console.error("[deposit] a step outside the save failed org=%s rid=%s", req.user.orgId, req.id || "-", e);
     return res.status(503).json({ error: "deposit_not_saved", message: at.sure ? NOT_SAVED : NO_WORD });
   }
@@ -698,6 +700,7 @@ async function recordSlip(req, res, at) {
     // The commit was sent and its answer was lost: only the database knows how it ended, so it is asked.
     const ended = saved && saved.was ? "committed" : saved && saved.xid ? await require("./sheetFinish").howItEnded(saved.xid, 20000) : "aborted";
     if (ended !== "committed") {
+      noteServerError();
       console.error("[deposit] %s org=%s rid=%s", ended === "aborted" ? "not saved" : "no word on whether it was saved", orgId, req.id || "-", e);
       return res.headersSent ? undefined : res.status(503).json({ error: "deposit_not_saved", message: ended === "aborted" ? NOT_SAVED : NO_WORD });
     }
