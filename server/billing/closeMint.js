@@ -14,6 +14,7 @@
 const { newId } = require("../shared/newId");
 const ORG = require("../orgs/billingOrg");
 const ONE = require("./oneCheckout");
+const PRICING = require("./pricing");
 const { withTransaction, queryTx, runTx } = require("../db/query");
 
 // The close link of an organization that exists, still open.
@@ -140,6 +141,15 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
       message: `No Stripe price is configured for the ${plan.name} plan yet (${plan.env}).`,
     });
   }
+  // PRICING-1: a new organisation pays the band's setup fee at signing. PRICING-3: with no Stripe price set for
+  // it there is no link, never a link that says $0.
+  const setupFee = PRICING.setupFeeOf(PRICING.soldTierById(plan.tierId), process.env, !targetOrg);
+  if (setupFee.missing) {
+    return res.status(400).json({
+      error: "plan_not_configured",
+      message: `No Stripe price is configured for the ${plan.name} setup fee yet (${plan.setupEnv}), so no link was made.`,
+    });
+  }
   if (!billingStripe) return res.status(503).json({ error: "Stripe not configured" });
 
   // THE PRICE ON THE PAGE MUST BE THE PRICE IN STRIPE.
@@ -172,6 +182,20 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
                + `Create the price at the right amount and update ${plan.env} before closing anyone.`,
       });
     }
+    // PRICING-3: the setup fee the same way. The page says its amount, so Stripe has to charge that amount, once.
+    if (setupFee.priceId) {
+      const fee = await billingStripe.prices.retrieve(setupFee.priceId);
+      if (fee.unit_amount !== setupFee.usd * 100 || fee.currency !== "usd" || fee.recurring) {
+        const actual = fee.unit_amount != null ? `$${(fee.unit_amount / 100).toFixed(2)} ${String(fee.currency).toUpperCase()}` : "an unreadable amount";
+        const how = fee.recurring ? "recurring" : "once";
+        console.error(`[close-link] PRICE MISMATCH: ${plan.setupEnv} (${setupFee.priceId}) is ${actual}, ${how}, but the ${plan.name} setup fee is $${setupFee.usd}, once. No link was made.`);
+        return res.status(400).json({
+          error: "plan_price_mismatch",
+          message: `${plan.setupEnv} points at a Stripe price of ${actual}, ${how}, but the ${plan.name} setup fee is $${setupFee.usd}, once. `
+                 + `Point ${plan.setupEnv} at the right price before closing anyone.`,
+        });
+      }
+    }
   } catch (err) {
     if (handleBillingConfigError(err, res, { plan: plan.id, surface: "close-link price check" })) return out;   // PRICING-3: the plain answer, not a 500
     throw err;
@@ -186,8 +210,7 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
     // link has neither yet and Checkout mints them.
     customerId: targetOrg ? (targetOrg.billing_customer_id || null) : null,
     targetOrgId: targetOrg ? targetOrg.id : null,
-    // PRICING-1: a new organisation pays the band's setup fee at signing.
-    setupPriceId: !targetOrg && plan.setupEnv ? (process.env[plan.setupEnv] || null) : null,
+    setupPriceId: setupFee.priceId,
     // FIX-32: a NEW org's link lands her signed in. An existing org already
     // has its admin and her password, so that link still lands on sign-in.
     successUrl: targetOrg ? publicAppUrl() + "/login?welcome=1" : signinSuccessUrl(signin.key),
@@ -213,7 +236,7 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
        targetOrg ? null : signin.hash,
        hubspot ? String(hubspot.dealId) : null, hubspot ? hubspot.dealName || null : null,
        hubspot ? hubspot.ownerName || null : null, hubspot ? hubspot.pipelineId || null : null,
-       pageToken, require("./closeTerms").LINK_DAYS, planAmountUsd(plan) * 100, planInterval(plan), priceId, setupCents, setupCents ? process.env[plan.setupEnv] : null]
+       pageToken, require("./closeTerms").LINK_DAYS, planAmountUsd(plan) * 100, planInterval(plan), priceId, setupCents, setupCents ? setupFee.priceId : null]
     );
     // FIX-175: asked again with her row held, so links raised at the same moment are one link.
     const other = !targetOrg ? (await save(run), null) : await withTransaction(async client => {

@@ -264,10 +264,10 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
   // one the org signed up for, read from its close link, never a choice. (A
   // subscription that ended used to rewrite orgs.plan to 'core', so the org
   // row alone cannot be trusted for an org that cancelled before this fix.)
+  const [kept] = await query(
+    `SELECT o.plan, cl.plan AS link_plan FROM orgs o LEFT JOIN close_links cl ON cl.id = o.close_link_id WHERE o.id=?`,
+    [req.user.orgId]);
   if (req.body && req.body.keep === true) {
-    const [kept] = await query(
-      `SELECT o.plan, cl.plan AS link_plan FROM orgs o LEFT JOIN close_links cl ON cl.id = o.close_link_id WHERE o.id=?`,
-      [req.user.orgId]);
     plan = (kept && (kept.link_plan || kept.plan)) || plan;
   }
   // Live commercial model (BUILD-24). `founding` is the private $99 founding-
@@ -291,11 +291,14 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
     priceMap[`${t.id}_monthly`] = process.env[t.envMonthly];
     priceMap[`${t.id}_yearly`] = process.env[t.envYearly];
   }
-  // PRICING-3, the held bands: an org already on one may re-subscribe on it (FIX-32
-  // "Keep Steward"), but nobody new picks one; the picker shows only TIERS.
-  for (const t of PRICING.LEGACY_TIERS) {
-    priceMap[`${t.id}_monthly`] = process.env[t.envMonthly];
-    priceMap[`${t.id}_yearly`] = process.env[t.envYearly];
+  // PRICING-3, the held bands: sold only to an org whose own plan, or own close link, is that same plan
+  // (FIX-32 "Keep Steward", or the same plan again after it ended). A page left open across the change still
+  // offers them to anybody, so the refusal is here and says what to do.
+  const heldAsk = PRICING.heldBandOfPlan(plan);
+  if (heldAsk) {
+    if (!kept || (kept.plan !== plan && kept.link_plan !== plan))
+      return res.status(409).json({ error: "plan_not_sold", message: "Our plans changed. Reload this page to see them. Nothing was charged." });
+    priceMap[plan] = process.env[PRICING.priceEnvFor(heldAsk.band.id, heldAsk.interval)];
   }
   // Validation ordered BEFORE any Stripe API call so it's testable without keys.
   if (!(plan in priceMap)) return res.status(400).json({ error: "Invalid plan.", message: `Plan must be one of: ${Object.keys(priceMap).join(", ")}.` });
@@ -306,6 +309,11 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
   if (!priceId) return res.status(400).json({ error: "plan_not_configured", message: `No Stripe price is configured for the ${plan} plan yet.` });
 
   if (!billingStripe) return res.status(503).json({ error: "Stripe not configured" });
+  // PRICING-1: the one-time setup fee, once per org. An org that already paid it (or is on a custom price)
+  // never sees it again. PRICING-3: owed with no Stripe price set, the signup is refused, never sold without it.
+  const tierPicked = PRICING.tierById(String(plan).split("_")[0]);
+  const setupFee = org => PRICING.setupFeeOf(tierPicked, process.env, !org.setup_fee_paid_at && org.custom_price_cents == null);
+  const notReady = org => (setupFee(org).missing ? { status: 400, body: PRICING.SETUP_MISSING } : null);
   // What Checkout is opened with. settingsSignup.js asks for it inside the organization's turn, after her customer is known.
   const params = async org => {
     // BUILD-50 item 1: the Stripe subscription's trial_end MUST match what the app
@@ -327,11 +335,7 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
     // otherwise lose the thing it was promised on the day it grew.
     const isFounding = !!(org.founding_partner || org.plan === "founding");
 
-    // PRICING-1: the one-time setup fee, once per org. An org that already
-    // paid it (or is on a custom price) never sees it again.
-    const tierPicked = PRICING.tierById(String(plan).split("_")[0]);
-    const setupPriceId = tierPicked && process.env[tierPicked.envSetup];
-    const addSetup = !!(setupPriceId && !org.setup_fee_paid_at && org.custom_price_cents == null);
+    const setupPriceId = setupFee(org).priceId, addSetup = !!setupPriceId;
     if (isFounding) console.log(`[billing] ${org.id} is a founding partner — applying coupon ${PRICING.FOUNDING_COUPON.couponId} to ${plan}`);
     return {
       mode: "subscription",
@@ -345,7 +349,7 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
   };
   try {
     const r = await SIGNUP.open({ query, run, billingStripe, billingCustomerColumn, opsAlert, getOrgAccessState, formatChargeDate, planFromSubscription, closeOthers: billingFacts.closeOthers, linkedSubs: billingFacts.linkedSubs, audit: req.audit && (s => req.audit.summary(s)) },
-      { orgId: req.user.orgId, params, customer: () => ensureStripeCustomer(req.user.orgId, req.user.email) });
+      { orgId: req.user.orgId, params, notReady, customer: () => ensureStripeCustomer(req.user.orgId, req.user.email) });
     res.status(r.status).json(r.body);
   } catch (err) {
     // A test-key + live-price (or vice-versa) mismatch must never surface as a

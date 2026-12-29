@@ -18,5 +18,15 @@ variable is missing; it never charges another amount.
 Found on the way: a close link for a price id Stripe doesn't have answered "Internal server error". It now
 says so in words (`closeMint.js`).
 
+The money review (round 1) found what "never sold" had missed. `tierById` answers for held bands so old
+plans can be read, and two doors used it to sell or move: Settings' checkout sold r500 to anybody whose page
+was left open across the change, and a notice written before it could move an r10000 organization onto r2500.
+A missing setup fee variable meant no fee, silently, on Settings and on close links; now it refuses, and a
+close link compares the fee with Stripe as it does the plan's price. Sales plans saved at an old list price
+follow to the new one. pricing2 §9 runs all of it against a server with its settings wrong.
+
+Not changed, for FIX-293: a close link for an organization that already exists still carries no setup fee.
+Charging it safely means telling somebody new from a customer who came before the fee existed.
+
 Not changed: the Customer Agreement says a move up a band needs the owner's agreement and 30 days' notice;
 PRICING-2's code moves it at the renewal after an in-app notice. That difference is older than this build.

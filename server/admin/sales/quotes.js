@@ -71,7 +71,9 @@ function cleanPlans(v) {
   const nowSold = id => (tiers.has(id) ? id : tiers.has("b" + String(id).slice(1)) ? "b" + String(id).slice(1) : tierOr().id);   // PRICING-3: plans saved on r500 or r2500 quote b500 or b2500
   const one = p => {
     const name = String(p && p.name || "").trim().slice(0, 120);
-    const cents = Math.round(Number(p && p.listCents));
+    // PRICING-3: saved at the old band's own list price, it follows to the new band's. A price Jonathan typed himself stays.
+    const was = PRICING.isHeldBand(p && p.tier) ? PRICING.bandById(p.tier) : null, saved = Math.round(Number(p && p.listCents));
+    const cents = was && saved === was.monthlyUsd * 100 ? tierOr(nowSold(p.tier)).monthlyUsd * 100 : saved;
     if (!name || !Number.isFinite(cents) || cents < 0) return null;
     return { key: keyOf(p.key || name) || "plan", name, listCents: cents, ...(p.tier !== undefined ? { tier: nowSold(p.tier) } : {}),
       includes: (Array.isArray(p.includes) ? p.includes : String(p.includes || "").split("\n")).map(x => String(x).trim()).filter(Boolean).slice(0, 20) };
