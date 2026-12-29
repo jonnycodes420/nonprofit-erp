@@ -62,7 +62,7 @@
 .mk .dev-code button{font:600 14px var(--sans);color:var(--brass);background:none;border:0;padding:12px 20px;margin-right:-20px;min-height:44px;cursor:pointer}
 .mk .dev-code button:hover{color:var(--cream)}
 .mk .dev-code :focus-visible{outline-color:var(--brass);outline-offset:-4px}
-.mk .dev-code pre{margin:0;padding:18px 20px 19px;font-size:14px;line-height:22.4px;overflow-x:auto;white-space:pre;-webkit-text-size-adjust:100%}
+.mk .dev-code pre{margin:0;padding:18px 20px 19px;font-size:14px;line-height:22.4px;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
 .mk .dev-req{border-top:1px solid var(--line);padding-top:32px;margin-top:32px}
 .mk .dev-req h3{display:flex;align-items:baseline;gap:12px;font-size:18px;line-height:24px}
 .mk .dev-req h3 span{font:600 14px var(--sans);color:var(--emerald)}
