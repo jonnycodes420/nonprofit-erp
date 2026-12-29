@@ -1137,8 +1137,10 @@ app.post("/journeys/:id/apply", requireAuth, checkWriteAccess, wrap(async (req, 
 //             (a step opened by somebody's own press carries their name). A call somebody planned meanwhile is theirs, and stays.
 async function takeOutPlans(orgId, plans, { keepDone = null, between = null } = {}) {
   const planIds = plans.map(p => p.id), me = JOURNEY_ACTOR.id, donorOf = new Map(plans.map(p => [p.id, p.donor_id]));
-  const steps = await query(`SELECT id, plan_id, thread_id, status, label, due_date FROM cultivation_plan_steps WHERE org_id=? AND plan_id = ANY(?::text[])`, [orgId, planIds]);
-  const isDone = s => !!keepDone && (s.status === "done" || s.status === "skipped");
+  const steps = await query(`SELECT id, plan_id, thread_id, status, label, due_date, closed_by, skip_reason FROM cultivation_plan_steps WHERE org_id=? AND plan_id = ANY(?::text[])`, [orgId, planIds]);
+  // FIX-240: one that another journey replaced. The step it was on was closed by that, not by anybody, so it goes like an open one.
+  const replacedBy = new Map(plans.filter(p => p.replaced).map(p => [p.id, p.replaced_reason])), putAway = s => replacedBy.has(s.plan_id) && s.status === "skipped" && s.closed_by === me && s.skip_reason === replacedBy.get(s.plan_id);
+  const isDone = s => !!keepDone && !putAway(s) && (s.status === "done" || s.status === "skipped");
   const going = steps.filter(s => !isDone(s)), goingIds = going.map(s => s.id);
   const movedIds = (await query(`SELECT id FROM cultivation_plan_steps WHERE org_id=? AND moved_by_plan_id = ANY(?::text[])`, [orgId, planIds])).map(r => r.id);
   if (movedIds.length) await run(`DELETE FROM interactions WHERE org_id=? AND created_by=? AND metadata->>'via'='journey_spacing'
@@ -1147,6 +1149,13 @@ async function takeOutPlans(orgId, plans, { keepDone = null, between = null } = 
               WHERE org_id=? AND moved_by_plan_id = ANY(?::text[]) AND status='pending' AND moved_from IS NOT NULL`, [orgId, planIds]);
   const threadIds = going.filter(s => s.status === "open" && s.thread_id).map(s => s.thread_id);
   if (threadIds.length) await run(`DELETE FROM threads WHERE org_id=? AND id = ANY(?::text[]) AND closed_at IS NULL`, [orgId, threadIds]);
+  const awayIds = going.filter(s => putAway(s) && s.thread_id).map(s => s.thread_id);
+  if (awayIds.length) await run(`DELETE FROM threads WHERE org_id=? AND id = ANY(?::text[]) AND close_kind='dismissed' AND close_reason='handled_outside'`, [orgId, awayIds]);
+  // And it never runs again: undoing the one that replaced it wakes the one before it instead.
+  for (const p of plans) if (p.replaced) {
+    await require("../core/takeBack").part("replacedInstead")(run, orgId, p.id, p.replaced_plan_id);
+    for (const x of plans) if (x.replaced_plan_id === p.id) x.replaced_plan_id = p.replaced_plan_id;
+  }
   if (goingIds.length) {
     await run(`DELETE FROM milestone_drafts WHERE org_id=? AND milestone_key = ANY(?::text[]) AND status='pending_review'`, [orgId, goingIds.map(id => `journey-step:${id}`)]);
     await run(`DELETE FROM interactions WHERE org_id=? AND created_by=? AND metadata->>'step_id' = ANY(?::text[])`, [orgId, me, goingIds]);
@@ -1156,17 +1165,20 @@ async function takeOutPlans(orgId, plans, { keepDone = null, between = null } = 
   const lineIds = out.map(p => p.start_interaction_id).filter(Boolean);
   if (lineIds.length) await run(`DELETE FROM interactions WHERE org_id=? AND id = ANY(?::text[]) AND created_by=?`, [orgId, lineIds, me]);
   if (out.length) await run(`DELETE FROM cultivation_plans WHERE org_id=? AND id = ANY(?::text[])`, [orgId, out.map(p => p.id)]);
-  if (worked.size) await run(`UPDATE cultivation_plans SET status='abandoned', closed_at=NOW(), replaced_reason=?
-                               WHERE org_id=? AND id = ANY(?::text[]) AND status='active'`, [keepDone, orgId, [...worked]]);
+  if (worked.size) await run(`UPDATE cultivation_plans SET status='abandoned', closed_at=COALESCE(closed_at, NOW()), replaced_reason=?
+                               WHERE org_id=? AND id = ANY(?::text[]) AND (status='active' OR id = ANY(?::text[]))`, [keepDone, orgId, [...worked], [...replacedBy.keys()]]);
   // An exclusive journey these replaced runs again, unless they have started that same one afresh since. One whose own add was
   // undone meanwhile stays out, and the one it had replaced in turn is asked the same.
-  for (const p of plans) for (let id = p.replaced_plan_id, seen = new Set(); id && !seen.has(id);) {
+  for (const p of plans.filter(x => !x.replaced)) for (let id = p.replaced_plan_id, seen = new Set(); id && !seen.has(id);) {
     seen.add(id);
     const { changes } = await run(`UPDATE cultivation_plans r SET status='active', closed_at=NULL, replaced_reason=NULL
                 WHERE r.id=? AND r.org_id=? AND r.status='abandoned' AND ${ADD_SQL.notUndone}
                   AND NOT EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id=r.org_id AND x.donor_id=r.donor_id
                                     AND COALESCE(x.template_id,'')=COALESCE(r.template_id,'') AND x.status='active')`, [id, orgId]);
     if (changes) {
+      // Its task closed when it was replaced goes: the step opens a fresh one, and the old would stay behind, finished by nobody.
+      await run(`DELETE FROM threads WHERE org_id=? AND close_kind='dismissed' AND close_reason='handled_outside'
+                   AND id IN (SELECT s.thread_id FROM cultivation_plan_steps s WHERE s.plan_id=? AND s.org_id=? AND s.status='skipped' AND s.closed_by=?)`, [orgId, id, orgId, me]);
       await run(`UPDATE cultivation_plan_steps SET status='pending', closed_at=NULL, closed_by=NULL, closed_by_name=NULL, skip_reason=NULL, thread_id=NULL
                 WHERE plan_id=? AND org_id=? AND status='skipped' AND closed_by=?`, [id, orgId, me]);
       break;
@@ -1195,13 +1207,12 @@ app.post("/journeys/:id/apply/undo", requireAuth, checkWriteAccess, wrap(async (
   const [t] = await query("SELECT id, name FROM cultivation_templates WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!t) return res.status(404).json({ error: "Not found" });
   const want = Array.isArray(req.body && req.body.planIds) ? req.body.planIds.map(String).slice(0, 2000) : [];
-  const plans = want.length ? await query(
-    `SELECT * FROM cultivation_plans WHERE org_id=? AND template_id=? AND status='active' AND id = ANY(?::text[])`,
-    [orgId, t.id, want]) : [];
+  const inIt = p => p.template_id === t.id && (p.status === "active" || p.replaced), byId = require("../core/takeBack").part("plansById");
+  const plans = (await byId(orgId, want)).filter(inIt);
   if (!plans.length) return res.status(404).json({ error: "nothing_to_undo", sentence: "Those people are no longer in it, so there is nothing to undo." });
   // FIX-240: a person at a time, each whole, so one cut off partway is finished by the next press. A step somebody did stays done.
   for (const donorId of [...new Set(plans.map(p => p.donor_id))]) await withAmbientTransaction(() => withPersonLock("journey", orgId, donorId, async () => {
-    const theirs = plans.filter(p => p.donor_id === donorId).map(p => p.id), live = (await require("../core/takeBack").part("plansById")(orgId, theirs)).filter(p => p.status === "active");
+    const theirs = plans.filter(p => p.donor_id === donorId).map(p => p.id), live = (await byId(orgId, theirs)).filter(inIt);
     if (!live.length) return;
     await takeOutPlans(orgId, live, { keepDone: `Stopped by Undo by ${actor(req).name || "a person"}. Steps already done stay done.` });
     await run("UPDATE journey_sends SET status='skipped', reason='batch_undone', updated_at=NOW() WHERE org_id=? AND plan_id = ANY(?::text[]) AND status IN ('scheduled','failed')", [orgId, theirs]);

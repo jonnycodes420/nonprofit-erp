@@ -50,4 +50,5 @@ require("../majorGifts/takeBack");   // FIX-240: what an Undo asks before it tak
 require("../outreach/takeBack");
 require("../events/takeBack");
 require("../volunteers/takeBack");
+require("../groups/takeBack");
 require("../mail/sendPlan");   // FIX-161: whether an email about a canceled plan would go (server/core/planTold.js)

@@ -17,7 +17,7 @@ const { query, run } = require("../db/query");
 
 const CHANGED = "Somebody changed this since, so it stays as it is now.";
 // Why it stays, in a sentence of its own. It is thrown so that nothing after it is taken back.
-class Stays extends Error { constructor(reason) { super(reason); this.reason = reason; } }
+class Stays extends Error { constructor(reason, part = false) { super(reason); this.reason = reason; this.part = part; } }
 const stay = reason => { throw new Stays(reason); };
 const refusedWhy = r => {
   const b = (r && r.body) || {}, said = b.sentence || b.message || (typeof b.error === "string" && /\s/.test(b.error) ? b.error : "");
@@ -85,7 +85,7 @@ async function startedBy(c, donorId, keys) {
 // Out the way the journey's own page takes them out: the open step, its task, its drafts and its lines go, a journey it
 // replaced runs again, and a step somebody did stays done (POST /journeys/:id/apply/undo, server/outreach/journeys.js).
 async function takeOut(c, ids) {
-  const live = async () => (await T.part("plansById")(c.orgId, ids)).filter(p => { c.people.add(p.donor_id); return p.status === "active"; });
+  const live = async () => (await T.part("plansById")(c.orgId, ids)).filter(p => { c.people.add(p.donor_id); return p.status === "active" || p.replaced; });   // one replaced since would run again when that one is undone
   const by = new Map();
   for (const p of await live()) by.set(p.template_id, [...(by.get(p.template_id) || []), p.id]);
   for (const [journey, planIds] of by) {
@@ -101,13 +101,50 @@ async function withJourneys(c, donorId, keys, fn) {
   await fn();
   await takeOut(c, await startedBy(c, donorId, keys));
 }
+// ── GROUPS BY RULE ── A tag, a stage, a city or the Volunteer role can put somebody in a group that fills itself, and the hourly look
+// starts that group's journey later, when the action is long written down. So whatever the action was: the `group:` journeys of theirs
+// since then whose rule holds them now, and doesn't once it is taken back, come off too. Held by the rule for another reason, they stay.
+async function peopleOf(c) {
+  const ids = [];
+  for (const w of c.writes) {
+    const a = w.after_row || {};
+    if (w.entity_table === "donors") ids.push(w.entity_id);
+    else if (w.entity_table === "group_members") ids.push(String(w.entity_id).split(":")[1]);
+    else { const r = a.donor_id || a.person_id ? a : (await T.rowOf(w.entity_table, c.orgId, w.entity_id)) || {}; ids.push(r.donor_id || r.person_id); }
+  }
+  const them = [...new Set(ids.filter(Boolean))], now = await whoNow(query, c.orgId, them);
+  return [...new Set([...them, ...them.map(id => now.get(id)).filter(Boolean)])];
+}
+async function withRules(c, back) {
+  const w = c.writes[0], known = list((w.after_row || {}).ruled), holds = p => T.part("ruleHolds")(c.orgId, String(p.trigger_event).split(":")[1], p.donor_id), held = [];
+  for (const p of await T.part("startedPlans")(c.orgId, await peopleOf(c), [{ starts: "group:", from: c.from, to: null }])) if (known.includes(p.id) || await holds(p)) held.push(p);
+  if (held.some(p => !known.includes(p.id))) {   // written down first, so a press that was cut off after the change is finished by the next
+    w.after_row = { ...(w.after_row || {}), ruled: held.map(p => p.id) };
+    await run("UPDATE agent_writes SET after_row=? WHERE id=? AND org_id=?", [JSON.stringify(w.after_row), w.id, c.orgId]);
+  }
+  await back(c);
+  const out = [];
+  for (const p of held) if (await holds(p) === false) out.push(p);
+  if (!out.length) return;
+  c.plans.push(...out.map(p => p.id).filter(id => !c.plans.includes(id)));
+  try { await takeOut(c, out.map(p => p.id)); } catch (e) {
+    if (!(e instanceof Stays)) console.error("[atlas] undo: a journey by rule stayed:", e.message);
+    throw new Stays(`They are still in ${out[0].template_name || "the journey"}. Undo this again, or take them out on the journey's page.`, true);
+  }
+}
 const near = (key, w, more = {}) => ({ [more.starts ? "starts" : "key"]: key, to: after(w.created_at, NUDGE) });
 
 // ── THE VOLUNTEER ROLE ── goes when this gave it and nothing else on file needs it.
 async function roleOff(c, donorId, before, { notRecord = null, or = null } = {}) {
   const p = await T.rowOf("donors", c.orgId, donorId), now = list(p && p.person_types);
   if (!p || !now.includes("volunteer")) return;
-  if (await T.part("volunteerStill")(c.orgId, donorId, { notRecord })) { if (or) stay(or); return; }
+  if (await T.part("volunteerStill")(c.orgId, donorId, { notRecord })) {
+    if (or) stay(or);
+    // Another of Steward's own actions still needs it: the role goes with the last of them, whichever is undone last.
+    await run("UPDATE agent_writes SET after_row = COALESCE(after_row, '{}'::jsonb) || ?::jsonb WHERE org_id=? AND undone_at IS NULL AND entity_id = ANY(?::text[]) AND NOT (id = ANY(?::text[]))",
+      [JSON.stringify({ gaveRole: true, typesBefore: before }), c.orgId, await T.part("volunteerRows")(c.orgId, donorId), c.writes.map(w => w.id)]);
+    return;
+  }
   const was = before === null ? null : list(before), next = now.filter(t => t !== "volunteer");
   if (was && was.includes("other") && !next.includes("other") && !next.includes("donor")) next.push("other");
   await T.putBack("donors", c.orgId, donorId, { person_types: was === null && T.same(next, ["donor"]) ? null : JSON.stringify(was && T.same([...next].sort(), [...was].sort()) ? was : next) });
@@ -123,7 +160,7 @@ const WAYS = {
   log_note: { back: rows },
   log_conversation: { back: rows },
   set_next_step: { back: rows },
-  note_volunteer: { back: rows },
+  note_volunteer: { back: async c => { const [w] = c.writes, [who] = await peopleOf(c); await rows(c); if (who && roleGiven(w)) await roleOff(c, who, w.after_row.typesBefore ?? null); } },
 
   propose_merge: { back: async c => {
     const [w] = c.writes, { a, b } = w.after_row || {};
@@ -210,7 +247,8 @@ const WAYS = {
     const back = () => together(async () => {
       if (now && rec.before_row) await T.putBack("volunteer_records", c.orgId, rec.entity_id, rec.before_row);
       else if (now) await T.remove("volunteer_records", c.orgId, rec.entity_id);
-      if (role && !list((role.before_row || {}).person_types).includes("volunteer")) await roleOff(c, id, (role.before_row || {}).person_types ?? null);
+      const given = rec && roleGiven(rec);
+      if (role && (given || !list((role.before_row || {}).person_types).includes("volunteer"))) await roleOff(c, id, (given ? rec.after_row.typesBefore : (role.before_row || {}).person_types) ?? null);
     });
     if (id) await withJourneys(c, id, [near("new_volunteer", role)], back); else await back();
   } },
@@ -220,6 +258,8 @@ const WAYS = {
     if (s && new Date(s.created_at) < new Date(c.from)) return;   // on the shift before Steward was asked
     if (s && (s.checked_in_at || s.hours_shift_id || s.status === "completed")) stay("They have been checked in since, so they stay on this shift.");
     if (s && s.status === "no_show") stay("They have been marked as not coming since, so they stay on this shift.");
+    const wrote = w.after_row || {};
+    if (s && (!T.same(s.note, wrote.note) || ("role_id" in wrote && !T.same(s.role_id, wrote.role_id)))) stay(CHANGED);
     if (s && s.status !== "cancelled") {
       const r = must(await c.press("POST", `/volunteer-hub/signups/${encodeURIComponent(s.id)}/cancel`, {}));
       if (r.body.promoted && r.body.promoted.name) c.notes.push(`${r.body.promoted.name} came off the waiting list into the place.`);
@@ -300,4 +340,4 @@ async function guestOff(c, g, ev, id, keys) {
 // A row another part of Steward wrote on the same ledger (setting an organization up): its columns go back or the row goes.
 const OTHER = { back: rows };
 
-module.exports = { WAYS, OTHER, Stays, CHANGED, wordsOf, cameKeys };
+module.exports = { WAYS, OTHER, Stays, withRules, CHANGED, wordsOf, cameKeys };

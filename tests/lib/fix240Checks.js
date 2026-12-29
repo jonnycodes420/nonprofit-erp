@@ -7,6 +7,7 @@
 // §15 a gift marked thanked, alone, with a receipt or a tax letter since, thanked by somebody since.
 // §16 every action Steward can take: done, undone, nothing differs. Again with somebody's change in between: theirs stays.
 // §17 the same Undo through all three doors, and by somebody who may not do it.
+// §18 a group by rule, a journey replaced since, an email going right now, a note or a zip somebody put right, the role of two actions.
 // RED ON MAIN with nothing planted: §13 to §17. Planted here, one at a time:
 //   · the started journey not looked for                     (§13: the next morning's email goes)
 //   · keepDone left out of the way out of a journey          (§14: the step somebody did is gone)
@@ -374,5 +375,90 @@ module.exports = async function fix240({ ok, api, q, mail, atlasSaved }) {
       const u = await c.undo(line.id, t); await settle(c.id);
       check("may not by Undo either", !!t && u.status >= 400 && none(diff(was, await c.snap())), brief(u));
     }],
+  ]);
+
+  // ── §18 ──────────────────────────────────────────────────────────────────
+  console.log("\n§18 FIX-240: what the separate review found");
+  const hourly = async c => { await c.api("POST", "/journeys/run-sweep", {}); await settle(c.id); };
+  const ruled = async (c, rules) => {
+    await q("INSERT INTO audiences (id,org_id,name,kind,rules,segment,created_by,created_by_name) VALUES ($1,$2,'By rule','dynamic',$3,'{}','system:test','t')", [c.k("rg"), c.id, JSON.stringify(rules)]);
+    await c.mailJourney("joined_group", { groupId: c.k("rg") }); await hourly(c);
+  };
+  const inIt = async (c, key) => (await q("SELECT 1 FROM cultivation_plans WHERE org_id=$1 AND template_id=$2 AND status='active'", [c.id, c.k(key)])).length;
+  // Two rows of one action a tenth of a millisecond apart, their ids the other way round: a JavaScript Date can't tell which came first.
+  const oneMoment = c => q(`UPDATE agent_writes w SET created_at = date_trunc('milliseconds', (SELECT MIN(x.created_at) FROM agent_writes x WHERE x.run_id=w.run_id)) + CASE entity_table WHEN 'donors' THEN interval '100 microseconds' ELSE interval '200 microseconds' END,
+      id = CASE entity_table WHEN 'donors' THEN 'z' ELSE 'a' END || w.id WHERE org_id=$1 AND tool='make_volunteer'`, [c.id]);
+  const RULED = { mark_volunteer: [{ role: "volunteer" }, {}], set_stage: [{ stage: "solicit" }, { stage: "solicit" }], update_contact: [{ city: "Utica" }, { city: "Utica" }],
+    add_tag: [{ where: JSON.stringify({ join: "and", conditions: [{ field: "tags", op: "is", value: "Gardener" }] }) }, { tag: "Gardener" }] };
+  await all([
+    ...Object.entries(RULED).map(([tool, [rules, step]]) => [`§18 a group by rule, ${tool}`, async check => {
+      const c = await fresh(); await ruled(c, rules);
+      const before = await c.snap(), line = await act(c, { tool, donorId: c.ada, ...step }); await hourly(c);
+      const started = await inIt(c, "jm"), u = await c.undo(line.id); await settle(c.id);
+      const l = diff(before, await c.snap()), m = await c.morning();
+      check("the journey the hourly look started comes off, and nobody is emailed", started === 1 && u.status === 200 && none(l) && m.sent === 0 && m.mail === 0, { started, ...brief(u), l, m });
+    }]),
+    ["§18 a group by rule, and they are in it for another reason too", async check => {
+      const c = await fresh(); await ruled(c, { where: JSON.stringify({ join: "or", conditions: ["Gardener", "Friend"].map(value => ({ field: "tags", op: "is", value })) }) });
+      const line = await act(c, { tool: "add_tag", donorId: c.ada, tag: "Gardener" }); await hourly(c); await q("UPDATE donors SET tags='[\"Gardener\",\"Friend\"]' WHERE id=$1", [c.ada]);
+      const started = await inIt(c, "jm"), u = await c.undo(line.id); await settle(c.id);
+      check("the journey stays", started === 1 && u.status === 200 && await inIt(c, "jm") === 1, { started, ...brief(u) });
+    }],
+    ["§18 a group by rule, its email gone already", async check => {
+      const c = await fresh(); await ruled(c, { city: "Utica" });
+      const line = await act(c, { tool: "update_contact", donorId: c.ada, city: "Utica" }); await hourly(c); await c.morning(); await settle(c.id);
+      const u = await c.undo(line.id);
+      check("Undo names the email", u.status === 200 && /had already gone to Ada/.test(u.body.sentence || ""), brief(u));
+    }],
+    ...[["by hand", "start_journey"], ["by a group", "add_to_group"]].map(([how, tool]) => [`§18 replaced since by somebody's journey, started ${how}`, async check => {
+      const c = await fresh(); await c.group(); await c.journey("jo", "Older", "by_hand", null, { exclusive: true, priority: 2 }); await c.join("jo");
+      await c.mailJourney(tool === "start_journey" ? "by_hand" : "joined_group", tool === "start_journey" ? {} : { groupId: c.k("grp") });
+      await q("UPDATE cultivation_templates SET exclusive=true, priority=5 WHERE id=$1", [c.k("jm")]); await c.journey("jh", "Theirs", "by_hand", null, { exclusive: true, priority: 50 }); await settle(c.id);
+      const before = await c.snap(), line = await act(c, { tool, donorId: c.ada, ...(tool === "start_journey" ? { journeyId: c.k("jm") } : { groupId: c.k("grp") }) });
+      const j = await c.join("jh"); await settle(c.id); const u = await c.undo(line.id); await settle(c.id);
+      const mid = [await inIt(c, "jo"), await inIt(c, "jm"), await inIt(c, "jh")];
+      const x = await c.api("POST", `/journeys/${c.k("jh")}/apply/undo`, { planIds: j.body.planIds }); await settle(c.id);
+      const l = diff(before, await c.snap()), m = await c.morning();
+      check("stays off when theirs is undone too, and the one before it runs again", u.status === 200 && mid.join() === "0,0,1" && x.status === 200 && none(l) && m.sent === 0, { ...brief(u), mid, x: x.status, l, m });
+    }]),
+    ["§18 two of Steward's own, one journey replacing the other, undone newest first", async check => {
+      const c = await fresh(); await c.group(); await c.journey("ja", "Group calls", "joined_group", null, { when: { groupId: c.k("grp") }, exclusive: true, priority: 20 }); await c.journey("jb", "Hand calls", "by_hand", null, { exclusive: true, priority: 50 }); await settle(c.id);
+      const before = await c.snap(), one = await act(c, { tool: "add_to_group", donorId: c.ada, groupId: c.k("grp") }), two = await act(c, { tool: "start_journey", donorId: c.ada, journeyId: c.k("jb") }), u = await c.undo(two.id); await settle(c.id);
+      const back = await inIt(c, "ja"), v = await c.undo(one.id); await settle(c.id); const l = diff(before, await c.snap());
+      check("the first runs again, then nothing of either is left", back === 1 && u.status === 200 && v.status === 200 && none(l), { u: brief(u), v: brief(v), back, l });
+    }],
+    ["§18 an email on its way at that second", async check => {
+      const c = await fresh(); await c.group(); await c.mailJourney("joined_group", { groupId: c.k("grp") });
+      const line = await act(c, { tool: "add_to_group", donorId: c.ada, groupId: c.k("grp") }); await q("UPDATE journey_sends SET status='claimed', updated_at=NOW() WHERE org_id=$1", [c.id]);
+      const u = await c.undo(line.id);
+      check("Undo says it is going", u.status === 200 && (u.body.sentence || "").includes("An email is going to Ada right now, so it can't be taken back."), brief(u));
+    }],
+    ...[["a note", "UPDATE volunteer_signups SET note='Brings the van' WHERE org_id=$1"], ["another role", "UPDATE volunteer_signups SET role_id=(SELECT r.id FROM volunteer_slot_roles r WHERE r.org_id=$1 AND r.id IS DISTINCT FROM volunteer_signups.role_id LIMIT 1) WHERE org_id=$1"]].map(([what, sql]) => [`§18 a shift with ${what} since`, async check => {
+      const c = await fresh(); await CASES.sign_up_shift.setup(c); if (what !== "a note") await q("INSERT INTO volunteer_slot_roles (id,org_id,slot_id,name,needed) SELECT r||id, org_id, id, r, 1 FROM volunteer_slots, unnest(ARRAY['Driver','Greeter']) r WHERE org_id=$1", [c.id]);
+      const line = await act(c, { tool: "sign_up_shift", donorId: c.ada, ...CASES.sign_up_shift.step(c) }); await q(sql, [c.id]); const was = await c.snap(), u = await c.undo(line.id); await settle(c.id);
+      check("stays, and Undo says so", u.status === 409 && (u.body.sentence || "").includes(SINCE) && none(diff(was, await c.snap())), brief(u));
+    }]),
+    ["§18 a zip corrected since", async check => {
+      const c = await fresh(), line = await act(c, { tool: "update_contact", donorId: c.ada, zip: "2139" }); await q("UPDATE donors SET zip='02139' WHERE id=$1", [c.ada]);
+      const u = await c.undo(line.id), [d] = await q("SELECT zip FROM donors WHERE id=$1", [c.ada]);
+      check("stays, and Undo says so", u.status === 409 && d.zip === "02139", { ...brief(u), d });
+    }],
+    ["§18 the two rows of one action written in the same millisecond", async check => {
+      const c = await fresh(), before = await c.snap(), line = await act(c, { tool: "make_volunteer", donorId: c.ada }); await oneMoment(c); const u = await c.undo(line.id); await settle(c.id); const l = diff(before, await c.snap());
+      check("come off together, in the order they were written", u.status === 200 && none(l), { ...brief(u), l });
+    }],
+    ...[["log_hours", "sign_up_shift"], ["sign_up_shift", "log_hours"], ["make_volunteer", "log_hours"], ["log_hours", "make_volunteer"]].map(([one, two]) => [`§18 ${one}, then ${two}, undone oldest first`, async check => {
+      const c = await fresh(); for (const t of [one, two]) if (t !== "log_hours" && CASES[t].setup) await CASES[t].setup(c); await settle(c.id);
+      const step = t => ({ tool: t, donorId: c.ada, ...(typeof CASES[t].step === "function" ? CASES[t].step(c) : CASES[t].step) });
+      const before = await c.snap(), a = await act(c, step(one)), b = await act(c, step(two)); await oneMoment(c); const u = await c.undo(a.id), v = await c.undo(b.id); await settle(c.id);
+      const l = diff(before, await c.snap());
+      check("the Volunteer role goes with the last of them", u.status === 200 && v.status === 200 && none(l), { u: brief(u), v: brief(v), l });
+    }]),
+    ...["start_journey", "sign_up_shift", "register_event", "set_stage", "log_hours", "mark_attended"].map(tool => [`§18 ${tool}, a write that belongs to no run`, async check => {
+      const { c, before, line } = await start(tool, CASES[tool]), ws = await q("UPDATE agent_writes SET run_id=NULL WHERE run_id=$1 RETURNING id, created_at", [line.run]), said = [];
+      for (const w of ws.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))) said.push((await c.api("POST", `/agent/writes/${w.id}/undo`, {})).status);
+      await settle(c.id); const l = diff(before, await c.snap());
+      check("comes off, all of it", said.every(x => x === 200) && none(l), { said, l });
+    }]),
   ]);
 };

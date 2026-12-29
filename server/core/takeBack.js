@@ -36,14 +36,19 @@ async function putBack(t, orgId, id, cols) {
     [...names.map(c => (cols[c] && typeof cols[c] === "object" ? JSON.stringify(cols[c]) : cols[c])), id, orgId]);
 }
 
-// Two values as they are kept: a list written as text is the list, a number written as text is the number, a day is its day.
+// Two values as they are kept: a list written as text is the list, and a number written as text is the number beside a number.
+// Beside other text it is text: a zip of 2139 put right to 02139 is a change.
 function kept(v) {
   let x = plain(v);
   if (typeof x === "string" && /^[[{]/.test(x)) { try { x = JSON.parse(x); } catch { /* words that start so */ } }
-  if (typeof x === "string" && /^-?\d+(\.\d+)?$/.test(x)) x = Number(x);
   return x === undefined || x === "" ? null : x;
 }
-const same = (a, b) => JSON.stringify(kept(a)) === JSON.stringify(kept(b));
+function same(a, b) {
+  let x = kept(a), y = kept(b);
+  const num = v => (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v);
+  if (typeof x === "number") y = num(y); else if (typeof y === "number") x = num(x);
+  return JSON.stringify(x) === JSON.stringify(y);
+}
 // Has somebody worked with a row Steward made: its table's own answer (a next step closed, a line edited).
 const touched = async (t, orgId, row) => { load(); return TOUCHED[t] ? !!(await TOUCHED[t](row, orgId)) : false; };
 

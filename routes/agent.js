@@ -850,9 +850,9 @@ const AGENT_EXECUTORS = {
     if (on && ["confirmed", "waitlisted"].includes(on.status)) return { skipped: "already_on_shift" };
     const r = await AC.call(ctx, "POST", "/volunteer-hub/signups", { slotId, personId: donor.id, ...(step.roleId ? { roleId: step.roleId } : {}) });
     if (r.status >= 300) return { failed: refusal(r) };
-    const [su] = await query("SELECT id, status FROM volunteer_signups WHERE org_id=? AND slot_id=? AND person_id=? ORDER BY created_at DESC LIMIT 1", [ctx.orgId, slotId, donor.id]);
+    const [su] = await query("SELECT id, status, note, role_id FROM volunteer_signups WHERE org_id=? AND slot_id=? AND person_id=? ORDER BY created_at DESC LIMIT 1", [ctx.orgId, slotId, donor.id]);
     if (!su || !["confirmed", "waitlisted"].includes(su.status)) return { failed: "they are not on the shift when Steward looks" };
-    await agentWrite(ctx, { tool: "sign_up_shift", table: "volunteer_signups", entityId: su.id, before: null, after: { slot_id: slotId, status: su.status, person_id: donor.id, ...gaveRole(types) }, cites: step.citesRows });
+    await agentWrite(ctx, { tool: "sign_up_shift", table: "volunteer_signups", entityId: su.id, before: null, after: { slot_id: slotId, status: su.status, note: su.note, role_id: su.role_id, person_id: donor.id, ...gaveRole(types) }, cites: step.citesRows });
     return { donorId: donor.id, id: su.id, note: su.status === "waitlisted" ? "the shift was full, so they are on its waiting list" : null };
   },
 

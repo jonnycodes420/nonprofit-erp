@@ -14,8 +14,9 @@
 const GA = require("./groupAsk");
 const { storedCents } = require("../money/cents");
 const { namesOf, notesOnFile, linkOnFile } = require("../core/orgRow");
-const { WAYS, OTHER, Stays } = require("./undoWays");
+const { WAYS, OTHER, Stays, withRules } = require("./undoWays");
 const RECEIPT = "A gift with a receipt can't be removed until the receipt is voided, on the person's profile.";
+const ALONE_MS = 60000;   // a change with no run has no start of its own: what it did is no older than this before its row
 const LEASE_MINUTES = 5;   // a press that died part way stops blocking the next one after this
 const SHOWN = 5;
 
@@ -65,11 +66,11 @@ function openSentence(open, names = new Map()) {
 const lineStayed = ({ reason, own, part }) => (own ? `${part ? "Part of it came off, and the rest couldn't be undone." : "That couldn't be undone."} ${andStop(reason)}`
   : `That couldn't be undone, so it is still on file. ${reason ? andStop(reason) : "Remove it from the person's profile."}`);
 // Emails a journey had sent before it came off, by who they went to: [{ who, subject }] → a sentence, or null.
-function goneSentence(gone) {
-  const by = new Map();
+function goneSentence(all) {
+  const by = new Map(), gone = all.filter(g => !g.going), going = [...new Set(all.filter(g => g.going).map(g => g.who))];
   for (const g of gone) by.set(g.who, [...(by.get(g.who) || []), g.subject]);
-  return [...by].map(([who, s]) => (s.length === 1 ? `${s[0] ? `The email "${s[0]}"` : "An email"} had already gone to ${who}, so it can't be taken back.`
-    : `${s.length} emails had already gone to ${who}, so they can't be taken back.`)).join(" ") || null;
+  return [...[...by].map(([who, s]) => (s.length === 1 ? `${s[0] ? `The email "${s[0]}"` : "An email"} had already gone to ${who}, so it can't be taken back.`
+    : `${s.length} emails had already gone to ${who}, so they can't be taken back.`)), ...going.map(who => `An email is going to ${who} right now, so it can't be taken back.`)].join(" ") || null;
 }
 
 // What a gift or pledge is on file for now, or undefined when it is gone (null: there, but its amount does not read).
@@ -77,11 +78,11 @@ async function centsOnFile(query, table, id, orgId) { const [r] = await query(`S
 
 // ── TAKING STEWARD'S CHANGES BACK ──
 const jsonOf = v => { if (typeof v !== "string") return v || null; try { return JSON.parse(v); } catch { return null; } };
-// One action's rows belong together (a draft, its next step and its line). Its writes in the order they were made: a table that
+// One action's rows belong together (a draft, its next step and its line). Its writes come in the order they were made: a table that
 // comes again, or comes before the last one, is the next time the same action was done.
 function stepsOf(writes) {
   const steps = [], open = new Map();
-  for (const w of [...writes].sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || (a.id < b.id ? -1 : 1))) {
+  for (const w of writes) {
     const way = WAYS[w.tool] || OTHER, at = (way.step || []).indexOf(w.entity_table), key = `${w.run_id}|${w.tool}`, last = open.get(key);
     if (last && at > last.at || last && at >= 0 && at === last.at && w.entity_table === "interactions") { last.step.writes.push(w); last.at = at; continue; }
     const step = { tool: w.tool, way, writes: [w] };
@@ -93,13 +94,15 @@ function stepsOf(writes) {
 // → { undone: how many changes, stays: [{ tool, run, reason, own }], gone: [{ who, subject }], notes: [sentence] }
 async function takeBack({ query, run, orgId, who, press }, writes, { only = null } = {}) {
   const T = require("../core/takeBack"), out = { undone: 0, stays: [], gone: [], notes: [] }, people = new Set(), plans = new Set();
-  const all = writes.map(w => ({ ...w, before_row: jsonOf(w.before_row), after_row: jsonOf(w.after_row) }));
+  // In the order they were made as the database has it: two in one millisecond look the same to a JavaScript Date.
+  const order = new Map((await query("SELECT id FROM agent_writes WHERE org_id=? AND id = ANY(?::text[]) ORDER BY created_at, id", [orgId, writes.map(w => w.id)])).map((r, i) => [r.id, i]));
+  const all = [...writes].sort((a, b) => order.get(a.id) - order.get(b.id)).map(w => ({ ...w, before_row: jsonOf(w.before_row), after_row: jsonOf(w.after_row) }));
   const began = new Map((await query("SELECT id, started_at FROM agent_runs WHERE org_id=? AND id = ANY(?::text[])", [orgId, [...new Set(all.map(w => w.run_id))]])).map(r => [r.id, r.started_at]));
   for (const step of stepsOf(all).reverse()) {
     if (only && !step.writes.some(w => w.id === only)) continue;
-    const c = { orgId, press, writes: step.writes, from: began.get(step.writes[0].run_id) || step.writes[0].created_at, plans: [], notes: [], people };
+    const c = { orgId, press, writes: step.writes, from: began.get(step.writes[0].run_id) || new Date(new Date(step.writes[0].created_at).getTime() - ALONE_MS).toISOString(), plans: [], notes: [], people };
     try {
-      await step.way.back(c);
+      await withRules(c, step.way.back);
       for (const w of step.writes) await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=?, after_row=? WHERE id=? AND org_id=?",
         [who.id, who.name, JSON.stringify(only && w.id !== only ? { ...(w.after_row || {}), undoneWith: only } : w.after_row), w.id, orgId]);
       out.undone += step.writes.length;
@@ -107,11 +110,11 @@ async function takeBack({ query, run, orgId, who, press }, writes, { only = null
       out.notes.push(...c.notes);
     } catch (e) {
       if (!(e instanceof Stays)) console.error("[atlas] undo: a change stayed:", step.tool, e.message);
-      out.stays.push({ tool: step.tool, run: step.writes[0].run_id, reason: e instanceof Stays ? e.reason : null, own: e instanceof Stays });
+      out.stays.push({ tool: step.tool, run: step.writes[0].run_id, reason: e instanceof Stays ? e.reason : null, own: e instanceof Stays, part: !!e.part });
     }
   }
   const sent = await T.part("sentBy")(orgId, [...plans]), called = await T.calledOf(orgId, [...new Set(sent.map(s => s.donor_id))]);
-  out.gone = sent.map(s => ({ who: called.get(s.donor_id) || "them", subject: s.subject }));
+  out.gone = sent.map(s => ({ who: called.get(s.donor_id) || "them", subject: s.subject, going: s.going }));
   if (people.size && out.undone) require("../effects/afterChange").afterChangeSoon(orgId, [...people], { door: "logged_touch", recalc: false });
   return out;
 }
@@ -144,7 +147,7 @@ function make({ query, run, parse, actor, asHer, syncFromCards }) {
       const r = await takeBack({ query, run, orgId, who, press: (method, path, body) => asHer(req, method, path, body) }, writes);
       ({ undone, gone, notes } = r);
       const said = [...new Set(r.stays.filter(s => s.own).map(s => andStop(s.reason)))].join(" ");
-      if (said) stayed = { reason: said, own: true, part: undone > 0 || r.stays.some(s => !s.own) };
+      if (said) stayed = { reason: said, own: true, part: undone > 0 || r.stays.some(s => !s.own || s.part) };
       else if (r.stays.length) stayed = { reason: undone ? "Part of it came off. Remove the rest from the person's profile." : null };
     } else if (a.card_id && (a.kind === "gift" || a.kind === "pledge")) {   // ATLAS-21: a pledge's Undo removes the pledge it wrote
       const [m] = await query("SELECT cards FROM voice_memos WHERE id=? AND org_id=?", [a.request_id, orgId]);
