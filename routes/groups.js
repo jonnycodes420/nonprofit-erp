@@ -21,6 +21,8 @@ const { querySetwise } = require("../db");
 const DS = require("../server/donors/donorStatus");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const RS = require("../server/groups/reportSource");   // FLOWS-8: groups frozen from a report
+const ownRules = require("../server/core/ownRules");   // FIX-181: a change to a group is asked about by whatever uses it
+const told = (sentence, said) => (said ? `${sentence} ${said}` : sentence);
 
 const routers = { r0: express.Router() };
 const NAME_MAX = 60, DESC_MAX = 200;
@@ -165,16 +167,17 @@ app.patch("/groups/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =>
   const name = v.value.name !== undefined ? v.value.name : g.name;
   const description = v.value.description !== undefined ? v.value.description : g.description;
   const rules = g.kind === "dynamic" ? (v.value.rules !== undefined ? v.value.rules : g.rules) : null;
+  let said = null;
   try {
     // TIDY-1: a new name is somebody keeping it, so a group Atlas made stays past 30 days.
     const renamed = name !== g.name;
-    await run(`UPDATE audiences SET name=?, description=?, rules=?::jsonb, updated_at=NOW()${renamed ? ", renamed_at=NOW()" : ""} WHERE id=? AND org_id=?`,
-      [name, description || null, rules ? JSON.stringify(rules) : null, g.id, req.user.orgId]);
+    ({ said } = await ownRules.around("audiences", req, g.id, () => run(`UPDATE audiences SET name=?, description=?, rules=?::jsonb, updated_at=NOW()${renamed ? ", renamed_at=NOW()" : ""} WHERE id=? AND org_id=?`,
+      [name, description || null, rules ? JSON.stringify(rules) : null, g.id, req.user.orgId])));
   } catch (err) {
     if (err.code === "23505") return res.status(409).json({ error: "You already have a group or an audience called that." });
     throw err;
   }
-  res.json(await GR.groupById(req.user.orgId, g.id));
+  res.json({ ...await GR.groupById(req.user.orgId, g.id), ...(said ? { waits: said } : {}) });
 }));
 
 app.delete("/groups/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -272,6 +275,11 @@ async function ownDonorIds(orgId, raw) {
   return { ids: rows.map(r => r.id), missing: ids.length - rows.length };
 }
 
+// Into a hand-kept group: the ones who weren't in it already.
+const join = async (orgId, groupId, ids, a) => (await query(
+  `INSERT INTO group_members (org_id, group_id, donor_id, added_by, added_by_name) SELECT ?, ?, x, ?, ? FROM unnest(?::text[]) AS x
+   ON CONFLICT (group_id, donor_id) DO NOTHING RETURNING donor_id`, [orgId, groupId, a.id, a.name, ids])).map(r => r.donor_id);
+
 app.post("/groups/:id/members", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const g = await GR.groupById(orgId, req.params.id);
@@ -283,19 +291,12 @@ app.post("/groups/:id/members", requireAuth, checkWriteAccess, wrap(async (req, 
   const a = actor(req);
   const org = await orgTz(orgId);
   const today = orgTime.orgToday(org);   // ORG_TZ_SEAM_OK
-  let added = 0;
-  for (const id of ids) {
-    const ins = await query(
-      `INSERT INTO group_members (org_id, group_id, donor_id, added_by, added_by_name) VALUES (?,?,?,?,?)
-       ON CONFLICT (group_id, donor_id) DO NOTHING RETURNING donor_id`, [orgId, g.id, id, a.id, a.name]);
-    if (ins.length) {
-      added++;
-      // Joining a group can start a journey. Only a real join fires it.
-      await maybeStartJourneyFromServer(orgId, id, "joined_group", { groupId: g.id, today });
-    }
-  }
-  res.json({ added, already: ids.length - added,
-    sentence: `${added} ${added === 1 ? "person" : "people"} added to ${g.name}.` });
+  const { result: joined, said } = await ownRules.around("audiences", req, g.id, () => join(orgId, g.id, ids, a));
+  // Joining a group can start a journey. Only a real join fires it, once it is saved.
+  for (const id of joined) await maybeStartJourneyFromServer(orgId, id, "joined_group", { groupId: g.id, today });
+  const added = joined.length;
+  res.json({ added, already: ids.length - added, ...(said ? { waits: said } : {}),
+    sentence: told(`${added} ${added === 1 ? "person" : "people"} added to ${g.name}.`, said) });
 }));
 
 app.post("/groups/:id/members/remove", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -305,12 +306,10 @@ app.post("/groups/:id/members/remove", requireAuth, checkWriteAccess, wrap(async
   if (g.kind !== "static") return res.status(409).json({ error: "not_static",
     sentence: "This group is worked out by its rule, so people cannot be taken out by hand. Change the rule instead." });
   const { ids } = await ownDonorIds(orgId, (req.body || {}).donorIds);
-  let removed = 0;
-  for (const id of ids) {
-    const r = await run(`DELETE FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?`, [orgId, g.id, id]);
-    removed += r.changes || 0;
-  }
-  res.json({ removed, sentence: `${removed} ${removed === 1 ? "person" : "people"} taken out of ${g.name}.` });
+  const { result, said } = await ownRules.around("audiences", req, g.id, () =>
+    run(`DELETE FROM group_members WHERE org_id=? AND group_id=? AND donor_id = ANY(?::text[])`, [orgId, g.id, ids]));
+  const removed = result.changes || 0;
+  res.json({ removed, ...(said ? { waits: said } : {}), sentence: told(`${removed} ${removed === 1 ? "person" : "people"} taken out of ${g.name}.`, said) });
 }));
 
 // FLOWS-8 (W-1112-Volunteers-34X): a group frozen from a report becomes the
@@ -326,16 +325,15 @@ app.post("/groups/:id/refresh-from-report", requireAuth, checkWriteAccess, wrap(
   const d = RS.driftOf(await GR.memberIds(orgId, g), await RS.currentIds(orgId, g.sourceReport));
   const a = actor(req);
   const today = orgTime.orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
-  if (d.left.length) await run(`DELETE FROM group_members WHERE org_id=? AND group_id=? AND donor_id = ANY(?::text[])`, [orgId, g.id, d.left]);
-  let added = 0;
-  for (const id of d.joined) {
-    const ins = await query(`INSERT INTO group_members (org_id, group_id, donor_id, added_by, added_by_name) VALUES (?,?,?,?,?)
-       ON CONFLICT (group_id, donor_id) DO NOTHING RETURNING donor_id`, [orgId, g.id, id, a.id, a.name]);
-    if (ins.length) { added++; await maybeStartJourneyFromServer(orgId, id, "joined_group", { groupId: g.id, today }); }
-  }
-  await run(`UPDATE audiences SET source_at=? WHERE id=? AND org_id=?`, [today, g.id, orgId]);
-  res.json({ added, removed: d.left.length,
-    sentence: `${g.name} is ${rep.label} as it reads today: ${added} added, ${d.left.length} taken out.` });
+  const { result: joined, said } = await ownRules.around("audiences", req, g.id, async () => {
+    if (d.left.length) await run(`DELETE FROM group_members WHERE org_id=? AND group_id=? AND donor_id = ANY(?::text[])`, [orgId, g.id, d.left]);
+    const came = await join(orgId, g.id, d.joined, a);
+    await run(`UPDATE audiences SET source_at=? WHERE id=? AND org_id=?`, [today, g.id, orgId]);
+    return came;
+  });
+  for (const id of joined) await maybeStartJourneyFromServer(orgId, id, "joined_group", { groupId: g.id, today });
+  res.json({ added: joined.length, removed: d.left.length, ...(said ? { waits: said } : {}),
+    sentence: told(`${g.name} is ${rep.label} as it reads today: ${joined.length} added, ${d.left.length} taken out.`, said) });
 }));
 
 // GET /donors/:id/groups — for the small Groups control on the profile.

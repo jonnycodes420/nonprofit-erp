@@ -1338,6 +1338,7 @@
       "call_snoozes",
       "campaign_merges",
       "campaign_recipients",
+      "campaign_yes_people",
       "campaigns",
       "digest_sends",
       "email_comment_mentions",

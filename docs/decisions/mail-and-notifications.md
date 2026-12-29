@@ -245,6 +245,13 @@ the morning email unless the person turned on its own reminder, so no step goes 
   from the trash after its send time is a draft. The scheduled send claims each campaign at its own turn, only while
   still scheduled and due, and sends the row the claim gives back. While one is scheduled,
   waiting or going, taking it out and putting it back are an admin's. Core asks through `server/core/ownRules.js`.
+- **For a group, that yes covers the people the group had then (FIX-181).** `server/outreach/campaignPeople.js` keeps
+  it in `campaign_yes_people` and is the one place that compares. Anything that writes a group, its people, a saved
+  audience or a saved report goes through `ownRules.around(table, req, id, work)`, which sends the emails it
+  changes back to an admin and gives the sentence to show; the scheduled send checks again and mails the list it
+  checked. Every path that gives a yes calls `keepYes` in its own transaction. Fewer people, a new name and somebody
+  who comes to fit an unchanged rule keep the yes. Locks: the emails in id order, then the group. Removing a group
+  an email uses is an admin's, and the email becomes a draft. A retired or merged email is a draft.
 - **A journey step can start from a template (`draft: "template:<id>"`)**: it writes a review draft, never
   a send. Review and Agent drafts can start from a template the same way.
 - **A video thank-you is a draft, never a send.** Saving one writes a `milestone_drafts` row with a link

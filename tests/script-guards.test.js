@@ -497,6 +497,8 @@ const PROD_READONLY = [
   "fix82-fund-names-readonly",
   // FIX-135: which campaigns are set to go that no admin may have said yes to. SELECT only, on a read-only session.
   "fix135-scheduled-without-admin-readonly",
+  // FIX-181: how many scheduled emails go to a group, per organization; ids and counts, one READ ONLY transaction, no --apply.
+  "fix181-scheduled-to-groups-readonly",
   "fix85-suggestions-readonly",
   // FIX-180: counts, by org, IRA, fund and workplace gifts and the papers standing for people who have one; one READ ONLY transaction, no --apply.
   "fix180-count-readonly",

@@ -12,7 +12,7 @@
 function mount(ctx) {
 const {
   RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate,
-  deliverWebhooks, syncMailbox, syncCalendar, pushStewardDates, refreshMailboxSyncHealth, mailboxAccessToken,
+  campaignAudience, campaignPeople, deliverWebhooks, syncMailbox, syncCalendar, pushStewardDates, refreshMailboxSyncHealth, mailboxAccessToken,
   checkWebhookSubscriptions, getOrgAccessState, monthBounds, notifyExpiringCards, orgTime,
   processDunning, processGeocodeQueue, processGivingSources, processGrantMilestones, sweepQuietConnections,
   processMembershipRenewals, processNetworkGate, processPhotoQueue, processAuctionUnpaid, processUnansweredMail,
@@ -158,10 +158,10 @@ async function processScheduledCampaigns() {
       // FIX-45: a demo org's scheduled campaign is never picked (mailPolicy.orgSendsSql).
       // FIX-135: only which ones. Each is read again at its own turn: a long send ahead of it is time for somebody to change it.
       `SELECT c.id, c.org_id FROM campaigns c JOIN orgs o ON o.id = c.org_id
-        WHERE c.status='scheduled' AND c.scheduled_at IS NOT NULL AND c.scheduled_at <= NOW()
+        WHERE c.status='scheduled' AND c.scheduled_at IS NOT NULL AND c.scheduled_at <= NOW() AND c.retired_at IS NULL
           AND ${require("../server/mail/mailPolicy").orgSendsSql("o")}`, []
     );
-    const DUE = "status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= NOW()";
+    const DUE = "status='scheduled' AND scheduled_at IS NOT NULL AND scheduled_at <= NOW() AND retired_at IS NULL";
     for (const { id, org_id } of due) {
       try {
         // Moved, changed back to waiting, or gone since the list was read: not this run's any more.
@@ -198,6 +198,15 @@ async function processScheduledCampaigns() {
           console.error(`[campaign-scheduler] campaign ${id} back to draft: scheduled before its group could be read`);
           continue;
         }
+        // FIX-181: the group is asked once more. What it says and who is in it are one read, and the list mailed is that one.
+        let goes;
+        try { goes = await campaignPeople.atTheSend(campaign, campaignAudience); }
+        catch (e) { await letGo("scheduled"); throw e; }   // it could not be read: the next run tries again
+        if (goes.off) {
+          await campaignPeople.heldBack(campaign);
+          console.error(`[campaign-scheduler] campaign ${id} waits for approval: who gets it changed after it was approved`);
+          continue;
+        }
         let pre;
         try { pre = await require("../server/mail/emailCompose").campaignPreflight(campaign, org_id); }
         catch (e) { await letGo("scheduled"); throw e; }   // it could not be checked: the next run tries again
@@ -207,7 +216,7 @@ async function processScheduledCampaigns() {
           continue;
         }
         console.log(`[campaign-scheduler] sending scheduled campaign ${id} (was due ${campaign.scheduled_at})`);
-        await runCampaignSend(campaign, org);   // FIX-132: the count's own list, asked for there
+        await runCampaignSend(campaign, org, goes.aud);   // FIX-132: the count's own list
       } catch (e) { console.error("[campaign-scheduler]", id, e.message); }
     }
   } catch (e) { console.error("[campaign-scheduler]", e.message); }

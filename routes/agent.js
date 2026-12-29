@@ -737,7 +737,7 @@ const AGENT_EXECUTORS = {
     const [m] = await query("SELECT 1 AS y FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?", [ctx.orgId, gid, donor.id]);
     if (!m) return { failed: "they are not in the group when Steward looks" };
     await agentWrite(ctx, { tool: "add_to_group", table: "group_members", entityId: `${gid}:${donor.id}`, before: null, after: { group_id: gid, donor_id: donor.id }, cites: step.citesRows });
-    return { donorId: donor.id, id: gid };
+    return { donorId: donor.id, id: gid, note: r.body && r.body.waits };   // FIX-181: an approved email that waits again because of it
   },
 
   async remove_from_group(ctx, step) {
@@ -751,7 +751,7 @@ const AGENT_EXECUTORS = {
     const [m] = await query("SELECT 1 AS y FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?", [ctx.orgId, gid, donor.id]);
     if (m) return { failed: "they are still in the group when Steward looks" };
     await agentWrite(ctx, { tool: "remove_from_group", table: "group_members", entityId: `${gid}:${donor.id}`, before: had, after: { removed: true }, cites: step.citesRows });
-    return { donorId: donor.id, id: gid };
+    return { donorId: donor.id, id: gid, note: r.body && r.body.waits };
   },
 
   async add_to_household(ctx, step) {
