@@ -400,7 +400,7 @@ app.get("/qbo/pending", requireAuth, wrap(async (req, res) => {
     since, mode: map.mode, count: rows.length, shown: shown.length, undated,
     total: { value: totalCents / 100, cents: totalCents, kind: "money", label: "Waiting to go to QuickBooks",
       definition: `Every gift dated on or after ${since} that has not been sent to QuickBooks or skipped, less anything refunded on it. Real money only: never a sample, stock or in-kind, which never reach a bank.`,
-      source: { key: "qbo-pending", params: { since } } },
+      source: require("../../shared/numbers/attach").qboPending(since) },
     rows: shown,
     refunds: refunds.map(x => ({ id: x.id, name: x.name, cents: x.cents, amount: -x.cents / 100, date: x.day, problem: x.problem || (x.syncStatus === "failed" ? x.syncError : null), tried: x.syncStatus === "failed" && !!x.syncError,
       source: FIG.ofRefund(x.key) })),

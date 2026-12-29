@@ -72,7 +72,7 @@ function words(s, { waiting, autoSync, tz, now = new Date() }) {
   const parts = !waiting.count ? [{ text: `${head}${tail}` }] : [
     { text: `${head} ${waiting.count.toLocaleString("en-US")} ${one ? "gift" : "gifts"} (` },
     { text: formatCents(waiting.cents), figure: { value: waiting.cents / 100, cents: waiting.cents, kind: "money", label: "Waiting to go to QuickBooks",
-      definition: "Every gift dated on or after the start date that has not been sent to QuickBooks or skipped. Real money only.", source: { key: "qbo-pending", params: { since: waiting.since } } } },
+      definition: "Every gift dated on or after the start date that has not been sent to QuickBooks or skipped. Real money only.", source: require("../../shared/numbers/attach").qboPending(waiting.since) } },
     { text: `) ${one ? "is still waiting, and it wasn't sent twice" : "are still waiting, and none was sent twice"}.${tail}` }];
   return { why: s.why, at: s.at, since: s.since, retryAt: s.retryAt, long, waiting, parts, sentence: parts.map(p => p.text).join("") };
 }

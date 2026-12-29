@@ -45,7 +45,7 @@ async function qboFacts(query, orgId, org) {
     autoSync: org.qbo_auto_sync === true, ...waiting(rows), unsent, unsentSince: ALL, since,
     gapFunds: gaps.ok ? [] : gaps.funds, noDeposit: !gaps.ok && gaps.depositAccount === false,
     sentEver: ever.gifts > 0, lastSentAt: ever.lastAt,
-    figureSource: { key: "qbo-pending", params: { since } }, connected: !!c,
+    figureSource: require("../../shared/numbers/attach").qboPending(since), connected: !!c,
     signIn: await require("../qbo/morningCheck").needsSignIn(query, orgId, c) || ((require("../qbo/outage").keptOf(c) || {}).why === "signin"),   // FIX-93 item 6; FIX-296: or the last send was turned away
   };
 }
