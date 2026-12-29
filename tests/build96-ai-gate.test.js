@@ -169,13 +169,18 @@ const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcS
      /still photographs the cheques/.test(dh), true);
 
   const terms = read("client/src/pages/TermsPage.jsx");
-  ok("the agreement has a subprocessor table", /Service Providers \(Subprocessors\)/.test(terms), true);
-  ok("...naming Anthropic", /<strong>Anthropic<\/strong>/.test(terms), true);
-  ok("...with the brief's purpose wording, verbatim",
-     /reading amounts from check photographs an organization chooses to upload/.test(terms) &&
-     /drafting text from an organization&apos;s own records on its instruction/.test(terms), true);
+  // FIX-177: the Terms' table became the one list every page prints (shared/subprocessors.js), so what it said is checked there.
+  const SUB = await import(require("url").pathToFileURL(require("path").join(__dirname, "..", "shared", "subprocessors.js")).href);
+  const row = n => SUB.SUBPROCESSORS.find(s => s.name === n) || { what: "", why: "", when: "" };
+  ok("the agreement has a subprocessor section, and it points to the one list",
+     /Service Providers \(Subprocessors\)/.test(terms) && /to="\/subprocessors"[^>]*>stewardapp\.dev\/subprocessors</.test(terms), true);
+  ok("...which names Anthropic", !!row("Anthropic").what, true);
+  ok("...with check photographs, a donor's rows for a draft, and how to turn it off",
+     /a photo of a check/.test(row("Anthropic").what) && /donor's record rows for a brief or a draft/.test(row("Anthropic").what) && /Nothing is sent once your organization turns AI off/.test(row("Anthropic").why), true);
+  ok("...and never says AI is off until somebody turns it on, because it starts on",
+     row("Anthropic").when === "unless_off" && /until your organization turns AI off/.test(SUB.WHEN_WORDS.unless_off) && !/Off until you enable it/.test(terms), true);
   ok("...and Resend too — it has held donor names since BUILD-88c and was never named",
-     /<strong>Resend<\/strong>/.test(terms), true);
+     /donor's name, the amount and the date/.test(row("Resend").what), true);
 
   // A numbered agreement with two section 16s is a document nobody can cite.
   const nums = [...terms.matchAll(/<h2 style=\{S\.h2\}>(\d+)\./g)].map(m => parseInt(m[1], 10));

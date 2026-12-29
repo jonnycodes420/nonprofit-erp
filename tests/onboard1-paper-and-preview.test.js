@@ -43,6 +43,9 @@ function startBillingMock(port = BILLING_MOCK_PORT) {
         seen.push({ method: req.method, url: req.url, form: new URLSearchParams(b) });
         res.setHeader("Content-Type", "application/json");
         const send = o => res.end(JSON.stringify(o));
+        // FIX-175: her last Checkout is read and closed before another opens.
+        const made = req.url.match(/^\/v1\/checkout\/sessions\/(cs_test_onb1_\d+)(\/expire)?$/);
+        if (made) return send({ id: made[1], object: "checkout.session", status: made[2] ? "expired" : "open", url: made[2] ? null : "https://checkout.stripe.test/" + made[1] });
         if (req.method === "POST" && req.url.startsWith("/v1/checkout/sessions")) {
           const id = "cs_test_onb1_" + seen.length;
           return send({ id, object: "checkout.session", url: "https://checkout.stripe.test/" + id });
@@ -59,6 +62,7 @@ function startBillingMock(port = BILLING_MOCK_PORT) {
         if (req.method === "GET" && /^\/v1\/setup_intents\//.test(req.url)) {
           return send({ id: "seti_onb1", object: "setup_intent", payment_method: { id: "pm_2", card: { brand: "mastercard", last4: "5454" } } });
         }
+        if (req.method === "GET" && req.url.startsWith("/v1/subscriptions?")) return send({ object: "list", has_more: false, data: [] });   // FIX-175: asked before anything is sold
         if (req.method === "POST" && req.url.startsWith("/v1/customers")) return send({ id: "cus_onb1_new", object: "customer" });
         if (req.method === "GET" && req.url.startsWith("/v1/customers/")) return send({ id: req.url.split("/")[3].split("?")[0], object: "customer" });
         res.statusCode = 404; send({ error: { message: "mock: " + req.method + " " + req.url } });
