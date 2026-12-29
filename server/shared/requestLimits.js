@@ -340,6 +340,7 @@ async function align(client, ms, sc) {
 // FIX-234 · WORK THAT SETS A STATEMENT LIMIT OF ITS OWN ON A HELD CONNECTION ENDS WITH THIS, never with RESET. RESET means no
 // limit, while align() above believes the one it set is still there, so every later request with that limit ran without one.
 // If it can't be put back, the connection is marked as unknown (-1 is no scope's limit) and the next checkout sets its own.
+// Call it outside a transaction: one that rolls back undoes it, while Steward would believe the limit is there.
 async function putLimitBack(client) {
   const ms = client.__stewardLimit || 0;
   client.__stewardLimit = -1;

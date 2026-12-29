@@ -34,15 +34,18 @@ function limitsLeftOn(src, file = "") {
       sets.push({ what: (m[1] || m[2]).toLowerCase(), fn, line: n.loc.start.line });
   });
   const helpers = new Set(back.map(b => b.fn.id && b.fn.id.name).filter(Boolean));
-  // put back however the work ends: in a finally or a catch, or in a function handed out for later (ddlSession's release)
-  const atTheEnd = (up, fn) => {
-    const at = up.indexOf(fn);
-    return at >= 0 && up.slice(at + 1).some((n, i, a) => isFn(n) || n.type === "CatchClause" || (n.type === "TryStatement" && n.finalizer === a[i + 1]));
+  // put back however the work ends: in a finally, or in a release() handed out for later (ddlSession's), or in a catch AND where all
+  // goes well (lockAdvisory's). In a catch alone it stays on every time the work succeeds.
+  const inside = (up, fn) => up.slice(up.indexOf(fn) + 1);
+  const atTheEnd = (list, fn) => {
+    const mine = list.filter(x => x.up.includes(fn)).map(x => inside(x.up, fn)), inCatch = u => u.some(n => n.type === "CatchClause");
+    return mine.some(u => u.some((n, i, a) => (n.type === "Property" && n.key.name === "release" && isFn(n.value)) || (n.type === "TryStatement" && n.finalizer === a[i + 1] && !a.slice(0, i).some(isFn))))
+      || (mine.some(inCatch) && mine.some(u => !inCatch(u) && !u.some(isFn)));
   };
   for (const s of sets) {
     if ((OWNERS[file] || []).includes(s.fn.id && s.fn.id.name) && s.what === "statement_timeout") continue;
-    const ok = calls.some(c => (s.what === "statement_timeout" ? c.name === "putLimitBack" : helpers.has(c.name)) && atTheEnd(c.up, s.fn))
-      || (s.what === "lock_timeout" && back.some(b => atTheEnd(b.up, s.fn)));
+    const puts = calls.filter(c => (s.what === "statement_timeout" ? c.name === "putLimitBack" : helpers.has(c.name)));
+    const ok = atTheEnd(s.what === "lock_timeout" ? [...puts, ...back] : puts, s.fn);
     if (!ok) left.push(`${file}:${s.line} SET ${s.what}`);
   }
   return { sets: sets.length, left };
@@ -62,12 +65,16 @@ function source(ok) {
   }
   ok("§limits every time limit set in the server's code is put back by the function that set it", sets >= 12 && left.length === 0, { sets, left });
   const n = body => limitsLeftOn(`async function f(c) { ${body} }`).left.length;
-  ok("§limits PLANTED RED as it must be: a bare SET, a reset only when all goes well, and a RESET to no limit are each found",
+  ok("§limits PLANTED RED as it must be: a bare SET, a reset only when all goes well, only when it fails or only in a callback, and a RESET to no limit are each found",
     n(`await c.query("SET lock_timeout = '2s'"); await work(c);`) === 1
     && n("await c.query(`SET statement_timeout = ${ms}`); await work(c);") === 1
     && n(`await c.query("SET lock_timeout = '2s'"); await work(c); await c.query("RESET lock_timeout");`) === 1
     && n(`await c.query("SET statement_timeout = '9s'"); try { await work(c); } finally { await c.query("RESET statement_timeout"); }`) === 2
     && n(`await c.query("SET lock_timeout = '2s'"); try { await work(c); } finally { await c.query("RESET lock_timeout"); }`) === 0
+    && n(`await c.query("SET lock_timeout = '2s'"); try { await work(c); } catch (e) { await c.query("RESET lock_timeout"); throw e; }`) === 1
+    && n(`await c.query("SET statement_timeout = '9s'"); try { await work(c); } catch (e) { await putLimitBack(c); throw e; }`) === 1
+    && n(`await c.query("SET lock_timeout = '2s'"); await work(c); rows.map(() => c.query("RESET lock_timeout"));`) === 1
+    && n(`await c.query("SET lock_timeout = '2s'"); await work(c); rows.map(async () => { try { await x(); } finally { await c.query("RESET lock_timeout"); } });`) === 1
     && n(`await c.query("SET LOCAL lock_timeout = '2s'");`) === 0);
 }
 
