@@ -171,18 +171,36 @@ name so `/ops` shows it as Muse's latest staging walk.
 (`docs/needs-jonathan/STAGE-1.md` step 8).
 
 - **To re-seed only the demo, add `--demo-only`.** The walk org is not touched. A full rebuild tears the walk org down and puts
-  back what the walk needs (`scripts/ops/stagingWalkNeeds.js`): its Stripe test account, a gift dated last month and the page
-  "Winter Drive". `--walk-needs-only` puts those back without rebuilding anything. It also leaves two open "Same gift?"
+  back what the walk needs (`scripts/ops/stagingWalkNeeds.js`): its Stripe test account, a gift dated last month, the page
+  "Winter Drive", its practice campaign and its people (FIX-171). `--walk-needs-only` puts the first three back without rebuilding
+  anything; the walk puts the campaign and the people back itself. It also leaves two open "Same gift?"
   questions on the API keys card for the fleet to answer; `--open-questions-only` adds just those. The rebuild of 23 Dec lost all three, and
   the walk went red on two good merges.
 
-## The officer and the messy files (GATE-1)
+## The walk's people and the messy files (GATE-1, FIX-171)
 
-- **org_stagewalk has two people:** the walker (admin) and the officer (`officer@walk.staging.invalid`,
-  staff, without Major Gifts), whose password is `STAGING_WALK_OFFICER_PASSWORD` (staging web and the
-  GitHub secret, the same value, read the same way as the walker's and never printed). The staging walk
-  runs its role checks as her (step 8): the pipeline and the invoices refused, no Giving strength on the
-  people list, Home drawn clean. Until the variable is set the walk says SKIP for step 8, never PASS.
+- **The staging walk makes the people it checks as, after every merge** (FIX-171, `scripts/ops/stagingWalkPeople.js`; the
+  seed calls the same functions). Signed in as `ci-walker@`, it invites them through the app's own invitation. On Team:
+  **Walk Officer** (`officer@walk.staging.invalid`, staff, without Major Gifts) and **Walk Coordinator**
+  (`coordinator@walk.staging.invalid`, volunteer coordinator). Both sign in with the Walk Account's password. Nobody sets a
+  password for them, and `STAGING_WALK_OFFICER_PASSWORD` is read by nothing.
+- **Change them if a check needs it; the next merge puts them back.** Major Gifts goes off and "Sees" goes to everyone.
+  Somebody removed, or given another role, is followed by `officer-2@` or `coordinator-2@`, then `-3@`, because a removed
+  account can't be invited again. The walk's log says which address is in use. With all three used up the walk fails, and a
+  full rebuild starts again at the first.
+- **To look at screens as one of them, use a separate browser window** (a Chrome profile is best). Signing in replaces the
+  account you are in. **For a viewer,** switch to Harborlight, where the walker's seat only looks (FIX-92).
+- **Step 8 never skips the people.** With no staff person or no coordinator it fails. As staff: the pipeline and the
+  invoices refused, no Giving strength on the people list, the practice campaign opens and can't be deleted, a campaign they
+  ask to schedule stays a draft, Home drawn clean. As the coordinator: donors, people, pipeline, campaigns and invoices
+  refused, and a volunteer's window with no giving in it.
+- **"Practice campaign, never sent" is always scheduled, for 6 January 2099** (`scripts/ops/stagingWalkNeeds.js`). Its date,
+  the walk organization's donor mail and its automatic campaign emails (both off), and staging's own mail rule each keep it
+  from going. Never switch either on for it. Moved, waiting for approval, sent or deleted, it is put back on the next merge.
+- **A second organization to switch to is `org_stagefixtures`:** `walker@` is staff there, and Walk Coordinator is a
+  coordinator there once FIX-172 lets a coordinator hold two seats. Until then the walk names that seat as skipped. Trouble
+  there is said and never turns the walk red, because only the fleet needs it. Never use Harborlight for this.
+- **The walk organization signs an idle person out after 8 hours, not 1.**
 - **The fleet's messy files** are `tests/fleet/fixtures/messy/` (made-up people, each file's key in its
   README). The seed checks each reads in org_stagewalk without a question; the walk imports
   `14-amounts-as-text.csv` and undoes it after every merge (step 7).

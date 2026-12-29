@@ -11,10 +11,14 @@
 //   7. a messy import  GATE-1: the fleet's tests/fleet/fixtures/messy/14-amounts-as-text.csv ("$1,000.00",
 //                      "1k", "$ 75") through the one reader (/sheet-import), its receipt $3,575.50 in five
 //                      gifts (the file's key), then its Undo, and its people are gone
-//   8. the officer     GATE-1: the second walk person, staff without Major Gifts, signs in; the
-//                      server refuses her the pipeline (major_gifts_only) and the invoices (admin_only),
-//                      the people list carries no Giving strength, and Home draws for her clean.
-//                      Skipped, and said so, until STAGING_WALK_OFFICER_PASSWORD is set
+//   8. as staff, and   FIX-171: the walk makes both people itself, through the app's own invitation, with the Walk
+//      as a volunteer  Account's password (scripts/ops/stagingWalkPeople.js), so there is nothing to set and nothing to
+//      coordinator     skip: a person who can't be made or can't sign in fails the walk.
+//                      Staff, without Major Gifts: refused the pipeline (major_gifts_only) and the invoices
+//                      (admin_only), no Giving strength on the people list, a campaign they ask to schedule stays a
+//                      draft, the practice campaign opens for them and can't be deleted by them, Home draws clean.
+//                      The coordinator: refused people, gifts and campaigns (coordinator_scope), the volunteer list
+//                      opens, and a volunteer who gives is shown with no giving
 //   9. an order        (ORDER-5: the one-page form's boxes; 9b screenshots each customer screen to walk-shots/)
 //                      ORDER-3: a yearly quote and Send to sign (POST /staging/walk-order/start), she signs
 //                      on the order page with real clicks (a made-up person), the card step opens Stripe's
@@ -44,9 +48,7 @@ const API = (process.env.STAGING_API_URL || "").replace(/\/+$/, "");
 const APP = (process.env.STAGING_APP_URL || "").replace(/\/+$/, "");
 const EMAIL = process.env.STAGING_WALK_EMAIL || "walker@walk.staging.invalid";
 const PASSWORD = process.env.STAGING_WALK_PASSWORD || "";
-// GATE-1 item 7: the officer (staff, no Major Gifts), seeded by scripts/ops/staging-seed.js.
-const OFFICER_EMAIL = process.env.STAGING_WALK_OFFICER_EMAIL || "officer@walk.staging.invalid";
-const OFFICER_PASSWORD = process.env.STAGING_WALK_OFFICER_PASSWORD || "";
+const PEOPLE = require("../ops/stagingWalkPeople");   // FIX-171: the staff person and the volunteer coordinator
 const MESSY = path.join(__dirname, "..", "..", "tests", "fleet", "fixtures", "messy", "14-amounts-as-text.csv");
 const MESSY_KEY = { gifts: 5, cents: 357550, people: ["Alma Arnold", "Theo Bennett", "Priya Castillo", "Jonah Dawson", "Omar Ellison"] };
 const SHA = (process.env.WALK_SHA || process.env.GITHUB_SHA || "local").slice(0, 7);
@@ -205,8 +207,8 @@ async function main() {
     await membershipEmbedLeg(token, pw);   // MEMBERS-3: the membership levels framed on another site
   } finally { if (browser) await browser.close().catch(() => {}); }
 
-  // 8. GATE-1: the role checks, as the officer (staff without Major Gifts)
-  await officerChecks(pw);
+  // 8. FIX-171: the role checks, as staff (GATE-1) and as a volunteer coordinator
+  await roleChecks({ token, pw });
 }
 
 // 10. MEMBERS-3 · THE MEMBERSHIP PAGE ON ANOTHER SITE. An anonymous supporter, in a browser of their own.
@@ -448,43 +450,95 @@ async function orderLegNewOrg(token, page) {
   }
 }
 
-async function officerChecks(pw) {
-  if (!OFFICER_PASSWORD) { skip("8 the officer's role checks", "STAGING_WALK_OFFICER_PASSWORD is not set (docs/needs-jonathan/GATE-1.md)"); return; }
-  const login = await call("POST", "/auth/login", null, { email: OFFICER_EMAIL, password: OFFICER_PASSWORD });
-  const tok = login.body && login.body.token;
-  if (!step("8 the officer signs in", login.status === 200 && tok, `the officer could not sign in (${login.status})`)) return;
-  const me = login.body.user || {};
-  step("8 she is staff", me.role === "staff", `signed in as ${me.role}`);
+// 8. FIX-171. `token` is the walk's admin. The people, the practice campaign and the volunteer are put back first, so a
+// tester's change from the day before never reads as a fault. Nothing here prints an answer: only a status and an error's name.
+async function roleChecks({ token, pw, staff = PEOPLE.STAFF, coordinator = PEOPLE.COORDINATOR, second, walker }) {
+  const api = call, said = PEOPLE.said, admin = { api, token };
+  const practice = await require("../ops/stagingWalkNeeds").practiceCampaign(admin);
+  step("8 the practice campaign is scheduled for 2099", practice.ok, practice.why);
+  const s = await PEOPLE.ensurePerson({ ...admin, password: PASSWORD, who: staff });
+  if (step(`8 ${s.ok ? "the staff person signs in" : "there is no staff person on staging"}`, s.ok, s.why)) await staffChecks({ s, token, practice, pw });
+  const c = await PEOPLE.ensurePerson({ ...admin, password: PASSWORD, who: coordinator });
+  if (step(`8 ${c.ok ? "the volunteer coordinator signs in" : "there is no volunteer coordinator on staging"}`, c.ok, c.why)) await coordinatorChecks({ c, token });
+  for (const x of [s, c]) if (x.ok) console.log(`(${x.sentence})`);   // which address is in use
+  // For the fleet only, so trouble here is said and never turns the walk red.
+  const idle = await PEOPLE.longIdle(admin);
+  if (!idle.ok) skip("8 the 8 hour idle sign-out", idle.why);
+  const seats = await PEOPLE.secondSeats({ api, password: PASSWORD, coordinator: c.ok ? c : null, ...(second ? { second } : {}), ...(walker ? { walker } : {}) });
+  for (const l of seats.lines) console.log(`(${l})`);
+  for (const t of seats.trouble) skip(`8 ${t.name.replace(/^the /, "")}`, t.why);
+
+  async function coordinatorChecks({ c: { token: tok, user } }) {
+    step("8 they are a volunteer coordinator", user && user.role === "volunteer_coordinator", `signed in as ${user && user.role}`);
+    for (const [p, what] of [["/donors", "the donors"], ["/people", "the people list"], ["/pipeline", "the pipeline"], ["/campaigns", "the campaigns"], ["/billing/invoices", "the invoices"]]) {
+      const r = await call("GET", p, tok);
+      step(`8 the server refuses the coordinator ${what}`, r.status === 403 && r.body && r.body.error === "coordinator_scope", `it answered ${said(r)}`);
+    }
+    const v = await PEOPLE.practiceVolunteer(admin);
+    if (!step("8 there is a volunteer who also gives", v.ok, v.why)) return;
+    const list = await call("GET", "/volunteer-hub/roster", tok);
+    step("8 the volunteer list opens for the coordinator, with that volunteer in it", list.status === 200 && ((list.body && list.body.people) || []).some(p => p.id === v.id), `it answered ${said(list)}`);
+    const url = `/volunteer-hub/person/${encodeURIComponent(v.id)}`, mine = await call("GET", url, tok), theirs = await call("GET", url, token);
+    // The admin's answer is the control: without an amount there, "no amount" would prove nothing.
+    step("8 an admin sees that volunteer's giving", theirs.status === 200 && theirs.body && theirs.body.giving && Number(theirs.body.giving.total) > 0, `it answered ${said(theirs)}`);
+    step("8 the coordinator sees that volunteer and none of the giving", mine.status === 200 && mine.body && mine.body.id === v.id && !mine.body.giving && !/total_?giving|lifetime_?giving|last_?gift/i.test(JSON.stringify(mine.body)),
+      `it answered ${said(mine)}${mine.body && mine.body.giving ? ", giving included" : ""}`);
+  }
+}
+
+async function staffChecks({ s: { token: tok, user: me, org }, token, practice, pw }) {
+  const said = PEOPLE.said;
+  step("8 they are staff", me && me.role === "staff", `signed in as ${me && me.role}`);
   const pipe = await call("GET", "/pipeline", tok);
-  step("8 the server refuses her the pipeline", pipe.status === 403 && pipe.body && pipe.body.error === "major_gifts_only", `GET /pipeline answered ${pipe.status} ${JSON.stringify(pipe.body).slice(0, 100)}`);
+  step("8 the server refuses staff the pipeline", pipe.status === 403 && pipe.body && pipe.body.error === "major_gifts_only", `GET /pipeline answered ${said(pipe)}`);
   const inv = await call("GET", "/billing/invoices", tok);
-  step("8 and the invoices", inv.status === 403 && inv.body && inv.body.error === "admin_only", `GET /billing/invoices answered ${inv.status} ${JSON.stringify(inv.body).slice(0, 100)}`);
+  step("8 and the invoices", inv.status === 403 && inv.body && inv.body.error === "admin_only", `GET /billing/invoices answered ${said(inv)}`);
   const list = await call("GET", "/donors?limit=5", tok);
   const rows = Array.isArray(list.body) ? list.body : (list.body && (list.body.donors || list.body.rows)) || [];
-  step("8 the people list carries no Giving strength for her", list.status === 200 && rows.length > 0 && !/generosity/i.test(JSON.stringify(rows)),
+  step("8 the people list carries no Giving strength for staff", list.status === 200 && rows.length > 0 && !/generosity/i.test(JSON.stringify(rows)),
     `GET /donors answered ${list.status} with ${rows.length} people${/generosity/i.test(JSON.stringify(rows)) ? ", Giving strength included" : ""}`);
+  // FIX-135, at the API: only an admin schedules, and a campaign past its draft is an admin's to delete.
+  if (practice.ok) {
+    const url = `/campaigns/${encodeURIComponent(practice.id)}`, open = await call("GET", url, tok);
+    step("8 staff can open the practice campaign, and it says scheduled", open.status === 200 && open.body && open.body.status === "scheduled", `it answered ${said(open)}, ${open.body && open.body.status}`);
+    const del = await call("DELETE", url, tok);
+    step("8 staff can't delete it", del.status === 403, `it answered ${said(del)}`);
+  }
+  let made = null;
+  try {
+    made = await call("POST", "/campaigns", tok, { name: "News from the boardwalk", type: "newsletter", subject: "News from the boardwalk", body: "<p>The boardwalk is open.</p>",
+      segment: { mode: "all" }, scheduledAt: "2099-01-07T10:00", status: "scheduled" });
+    step("8 a campaign staff ask to schedule stays a draft", made.status === 201 && made.body && made.body.status === "draft", `it answered ${said(made)}, ${made.body && made.body.status}`);
+  } finally {   // the admin takes it away, so one that was wrongly scheduled goes too
+    if (made && made.body && made.body.id) { const gone = await call("DELETE", `/campaigns/${encodeURIComponent(made.body.id)}`, token); step("8 and the walk takes that draft away", gone.status === 200, `it answered ${said(gone)}`); }
+  }
   if (!pw) return;
   let browser = null;
   try {
     browser = await pw.chromium.launch();
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
     await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
-      [tok, JSON.stringify(me), JSON.stringify(login.body.org || {})]);
+      [tok, JSON.stringify(me), JSON.stringify(org || {})]);
     const page = await ctx.newPage(); const trouble = [];
     page.on("pageerror", e => trouble.push("threw: " + e.message.slice(0, 140)));
     page.on("console", m => { if (m.type() === "error" && !/React DevTools|\[SW\]/.test(m.text()) && !/\/ai\/stream|fonts\.googleapis|\/favicon/.test((m.location() || {}).url || "")) trouble.push("console: " + m.text().slice(0, 140)); });
     page.on("response", r => { if (r.status() >= 500 && r.url().startsWith(API)) trouble.push(`${r.status()} ${r.url().replace(API, "").slice(0, 90)}`); });
     const t = await screen(page, trouble, "/dashboard");
-    step("8 Home draws for her, with no error and no 5xx", t.length === 0, t.slice(0, 3).join("; "));
-  } catch (e) { step("8 Home draws for her", false, e.message.slice(0, 120)); }
+    step("8 Home draws for staff, with no error and no 5xx", t.length === 0, t.slice(0, 3).join("; "));
+  } catch (e) { step("8 Home draws for staff", false, e.message.slice(0, 120)); }
   finally { if (browser) await browser.close().catch(() => {}); }
 }
 
-// The one line a commit status carries (GitHub keeps 140 characters).
-function summaryLine(list) {
+// The one line a commit status carries (GitHub keeps 140 characters). FIX-171: who it checked as comes first, then anything
+// skipped, step 8's before the rest. The list of what passed used to come first, and it pushed a skip past the cut for weeks.
+function summaryLine(list, skipped = skips) {
   const failed = list.filter(s => !s.ok);
   if (!list.length) return "The walk did not run.";
-  if (!failed.length) return `All ${list.length} checks passed: sign in, Home, a profile, a gift, imports and their undo, a report, an order, a framed membership page${skips.length ? `; skipped: ${skips.map(x => x.name.replace(/^\d+ /, "")).join(", ")}` : list.some(s => /^8 /.test(s.name)) ? ", the officer's roles" : ""}.`.slice(0, 140);
+  if (!failed.length) {
+    const as = list.some(x => /^8 .*staff/.test(x.name)) ? ", as an admin and as staff" + (list.some(x => /^8 .*coordinator/.test(x.name)) ? ", and as a coordinator" : "") : "";
+    const left = [...skipped].sort((a, b) => /^8 /.test(b.name) - /^8 /.test(a.name)).map(x => x.name.replace(/^\d\S* /, ""));
+    return `All ${list.length} checks passed${as}.${left.length ? ` Skipped: ${left.join(", ")}.` : ""} Sign in, Home, a profile, a gift, imports and undo, a report, an order, memberships.`.slice(0, 140);
+  }
   return `${failed.length} of ${list.length} failed. First: ${failed[0].name}: ${failed[0].why}`.slice(0, 140);
 }
 
@@ -499,4 +553,4 @@ if (require.main === module) {
       process.exit(ok ? 0 : 1);
     });
 }
-module.exports = { summaryLine, csvGrid, membershipEmbedLeg, steps };
+module.exports = { summaryLine, csvGrid, membershipEmbedLeg, roleChecks, steps, skips };

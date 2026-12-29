@@ -8,9 +8,12 @@
 //   noGoalPage                   the page "Winter Drive", with no goal
 //   openQuestions   FIX-110: two "Same gift?" questions from another tool, for the fleet to answer (its own function: CI's walk
 //                   doesn't need them). Each is a gift typed in the walk org, sent again through the API with a new reference.
+//   practiceCampaign   FIX-171: one campaign, scheduled for 2099, for staff and the fleet to open. The walk itself asks for it
+//                      after every merge, so it is there again whatever a tester did to it.
 // staging-seed.js runs these on a rebuild, and `--walk-needs-only` runs them alone. Each is safe to repeat. A module, not a
 // command: it writes only through the query and the API it is handed. No key and no sign-in link is ever printed.
 "use strict";
+const { refusal, said, guarded } = require("./stagingWalkPeople");
 
 const NAME = "Staging walk (made-up people)", PAGE = "Winter Drive";
 const ready = a => !!a && a.charges_enabled === true && a.details_submitted === true;
@@ -84,4 +87,39 @@ async function openQuestions({ q, api, token, org }) {
   return n >= OPEN ? { ok: true, made, sentence: `${n} "Same gift?" questions from another tool are open.` } : { ok: false, made, sentence: `only ${n} "Same gift?" questions are open (last answer: ${last}).` };
 }
 
-module.exports = { openQuestions, NAME, PAGE, keepStripe, findAccount, connectStripe, lastMonth, lastMonthGift, noGoalPage, walkNeeds };
+// FIX-171 item 3. One campaign that is always scheduled and can never go. What keeps it from going, each enough alone: its
+// time is in 2099 and the sender takes only what is due; the walk organization's donor mail is off; so are its campaign
+// emails; and staging reaches no real inbox. So this never switches either on, never presses Send, and never touches a
+// campaign with another name. An admin's own save schedules it, so it carries an admin's yes (FIX-135).
+const PRACTICE = { name: "Practice campaign, never sent", type: "newsletter", subject: "News from the Pine Loop",
+  body: "<p>The Pine Loop is open again, and the new benches are in.</p>", segment: { mode: "all" }, scheduledAt: "2099-01-06T10:00", status: "scheduled", emailBlocks: null };
+const wallClock = (at, timeZone) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+  .formatToParts(new Date(at)).map(x => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`; };
+const parsed = v => { try { return typeof v === "string" ? JSON.parse(v) : v; } catch { return null; } };
+// The whole time, on the organization's own clock, and the words and the people too.
+const asLeft = (c, tz) => c.status === "scheduled" && !!c.scheduled_at && wallClock(c.scheduled_at, tz) === PRACTICE.scheduledAt
+  && c.subject === PRACTICE.subject && c.body === PRACTICE.body && !c.email_blocks && JSON.stringify(parsed(c.segment)) === JSON.stringify(PRACTICE.segment);
+
+const practiceCampaign = guarded(async ({ api, token }) => {
+  const no = await refusal({ api, token });
+  if (no) return { ok: false, why: no };
+  const me = await api("GET", "/me", token), tz = (me.body && me.body.org && me.body.org.timezone) || "America/New_York";
+  const list = await api("GET", "/campaigns", token);
+  if (list.status !== 200 || !Array.isArray(list.body)) return { ok: false, why: `the campaigns couldn't be read (${said(list)})` };
+  const open = list.body.filter(c => c.name === PRACTICE.name && ["draft", "scheduled", "awaiting_approval"].includes(c.status));
+  const there = open.find(c => asLeft(c, tz));
+  if (there) return { ok: true, made: false, id: there.id, sentence: `"${PRACTICE.name}" is scheduled for 2099.` };
+  let r = open.length ? await api("PUT", `/campaigns/${encodeURIComponent(open[0].id)}`, token, PRACTICE) : await api("POST", "/campaigns", token, PRACTICE);
+  const id = r.body && r.body.id;
+  // An admin's save of one that waits for approval leaves it waiting: the approval is its own step.
+  if (r.status === 200 && r.body && r.body.status === "awaiting_approval") {
+    const a = await api("POST", `/campaigns/${encodeURIComponent(id)}/approve`, token);
+    if (a.status !== 200) return { ok: false, why: `"${PRACTICE.name}" couldn't be approved (${said(a)})` };
+    r = await api("GET", `/campaigns/${encodeURIComponent(id)}`, token);
+  }
+  if (r.status !== 200 && r.status !== 201) return { ok: false, why: `"${PRACTICE.name}" couldn't be ${open.length ? "put back" : "made"} (${said(r)})` };
+  if (!asLeft(r.body, tz)) return { ok: false, why: `"${PRACTICE.name}" was saved and isn't scheduled for 2099 (it is ${r.body.status})` };
+  return { ok: true, made: true, id, sentence: `"${PRACTICE.name}" is ${open.length ? "put back" : "made"}, scheduled for 2099.` };
+});
+
+module.exports = { PRACTICE, practiceCampaign, openQuestions, NAME, PAGE, keepStripe, findAccount, connectStripe, lastMonth, lastMonthGift, noGoalPage, walkNeeds };

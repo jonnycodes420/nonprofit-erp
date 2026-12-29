@@ -13,6 +13,9 @@
 //   §6 mail on staging leaving the process, from any Resend client → the fake network sees a call
 //   §7 a live Stripe key booting on staging, or its value printed
 //   §8 a real name in the staging seed (scan against org_creo's people)
+//   §8c FIX-171: a walk that skips its checks as staff or as a volunteer coordinator, a second
+//       run that writes, a practice campaign that could go, a secret said, or any of it off
+//       staging (tests/lib/stagingPeopleChecks.js says each)
 //   §9 the staging frontend's config still pointing at prod's API
 //   §10 Roll back's target: the commit prod served before this one
 //   §11 STAGE-2 drift: STEWARD_ENV (or any must-have) missing on staging
@@ -304,6 +307,9 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
     const src = fs.readFileSync(path.join(ROOT, "scripts", "ops", "staging-seed.js"), "utf8"), stop = src.indexOf("if (demoOnly) {");
     ok("--demo-only returns before the walk org is torn down", stop > 0 && stop < src.indexOf("freshOrg(WALK") && src.slice(stop, stop + 300).includes("    return;"), stop);
   }
+
+  console.log("\n§8c · FIX-171: the walk makes its own staff person and coordinator, and can't skip them");
+  await require("./lib/stagingPeopleChecks")(ok);
 
   console.log("\n§9 · the staging frontend never calls prod's API");
   const { stagingConfig } = require("../scripts/ci/vercel-staging-config");
