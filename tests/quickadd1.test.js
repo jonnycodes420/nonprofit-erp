@@ -275,15 +275,16 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
     await tid("donors-record-gift").click({ timeout: 20000 });
     await tid("record-gift-who").fill("Kit Ravensworth");
     await tid("record-gift-new-person").click({ timeout: 10000 });
-    await pg.waitForTimeout(200); const npAt = await at();
+    await tid("record-gift-np-first").waitFor({ timeout: 10000 }).catch(() => {}); const npAt = await at();   // there as soon as the boxes are
     await tid("record-gift-np-email").fill("kit@qa1.example.org");
     await tid("record-gift-amount").fill("60");
     await tid("record-gift-campaign").fill("Spring Lantern Night");
     await tid("record-gift-campaign-create").click({ timeout: 10000 });
     await tid("record-gift-campaign-picked").waitFor({ timeout: 10000 }).catch(() => {});
     await shot("b4-new-person");
+    // Each save is waited for by what the screen shows once it's done: letters typed while it still runs go nowhere, and 1.5 s wasn't always enough.
     await tid("record-gift-save-another").click();
-    await pg.waitForTimeout(1500);
+    await tid("record-gift-saved").waitFor({ timeout: 15000 }).catch(() => {});
     const [kit] = await donorNamed("Kit Ravensworth");
     const kitGifts = kit ? await q(`SELECT g.*, c.name AS cname FROM gifts g LEFT JOIN campaigns c ON c.id=g.campaign_id WHERE g.org_id=$1 AND g.donor_id=$2`, [ORG, kit.id]) : [];
     ok("§B4 Record a gift → + New person saves the person and the gift together, with the campaign made inline",
@@ -361,7 +362,7 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
     await tid("record-gift-already-use").click().catch(() => {});
     await tid("record-gift-amount").fill("15");
     await tid("record-gift-save").click();
-    await pg.waitForTimeout(1500);
+    await tid("record-gift").waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
     const kitAll = kit ? await q(`SELECT COUNT(*)::int AS n FROM gifts WHERE org_id=$1 AND donor_id=$2`, [ORG, kit.id]) : [{ n: 0 }];
     ok("§B4 \"Use that record\" puts the gift on Kit, and no second Kit is added",
       kitAll[0].n === 2 && (await donorNamed("Kit Ravensworth")).length === 1, kitAll[0]);
@@ -400,7 +401,7 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
     await pg.locator('[data-testid="dp-add-gift-form"] input[placeholder="Amount ($)"]').first().fill("45");
     await shot("b6-carried");
     await tid("dp-add-gift-save").click();
-    await pg.waitForTimeout(1500);
+    await tid("dp-add-gift-form").waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
     const rowan = (await donorNamed("Rowan Tilby"))[0];
     const rg = rowan ? await q(`SELECT c.name AS cname, g.amount FROM gifts g LEFT JOIN campaigns c ON c.id=g.campaign_id WHERE g.org_id=$1 AND g.donor_id=$2`, [ORG, rowan.id]) : [];
     ok("§B6 Save and record a gift carries the last gift's campaign as \"Same as last\", and the gift saves with it",
