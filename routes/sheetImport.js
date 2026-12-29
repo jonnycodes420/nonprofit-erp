@@ -461,11 +461,11 @@ async function buildUnderstanding(req, body, opts = {}) {
   // IMPORT-8: the organization's own phone (its people's signature phones) is never copied onto a person
   const own = await OWN.forReading(query, orgId);   // FIX-116: and the dates it keeps itself are places a column can go
   const peopleHere = await SE.namesHere({ query }, { orgId, sheets: body.sheets });   // FIX-152: two rows naming two records are two people
-  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, ...own, peopleHere });
+  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, timezone: (tz || {}).timezone, ...own, peopleHere });
   let model = { used: false };
   if (body.useModel) {
     model = await modelOverrides(orgId, body.sheets, u, Rm);
-    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, ...own, peopleHere });
+    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, timezone: (tz || {}).timezone, ...own, peopleHere });
   }
   u.savedMapping = saved ? { id: saved.id, savedAt: saved.savedAt, columns: Object.keys(savedOv).length } : null;
   const privacy = await require("../server/shared/clientSafe").privacyFor(orgId).catch(() => ({ on: false, clientIds: new Set(), clientEmails: new Set() }));

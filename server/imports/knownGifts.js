@@ -23,6 +23,11 @@
 const toCents = v => Math.round(Number(v || 0) * 100);
 const fmt$ = c => (c < 0 ? "-$" : "$") + (Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const day = d => (d ? String(d).slice(0, 10) : null);
+// FIX-210: does a saved day belong to this row? Its own day, or the one the file writes, which is how older imports saved it.
+const onDay = (g, saved) => day(saved) === day(g.date) || (!!g.fileDay && day(saved) === g.fileDay);
+// A row that is a gift saved on the written day says that day from here on, as Steward does: nothing saved moves, and the check
+// page adds up. The day it was paid stays on it as `paidDay` (FIX-212 offers to put it right).
+function asSaved(g, saved) { if (g.fileDay && day(saved) === g.fileDay && g.fileDay !== day(g.date)) { g.paidDay = day(g.date); g.date = g.fileDay; } }
 const plural = (n, one, many) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 
 // A plan row moved to the set-aside list, with the counts the button and the receipt read.
@@ -52,13 +57,13 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
   const byExt = new Map(), byPay = new Map(held.filter(h => h.stripe_payment_id).map(h => [String(h.stripe_payment_id), h]));
   for (const h of held) for (const k of [...(h.also_external_ids || []), h.external_id]) if (k) byExt.set(String(k), h);
   // the ID as the file wrote it is this gift only when it is long enough to be nobody else's, or everything about the gift agrees
-  const rawHeld = g => { const h = g.fileGiftId && byExt.get(String(g.fileGiftId)); return h && (String(g.fileGiftId).length >= 12 || (idOf(g.personKey) === h.donor_id && toCents(h.amount) === g.cents && day(h.date) === day(g.date))) ? h : null; };
+  const rawHeld = g => { const h = g.fileGiftId && byExt.get(String(g.fileGiftId)); return h && (String(g.fileGiftId).length >= 12 || (idOf(g.personKey) === h.donor_id && toCents(h.amount) === g.cents && onDay(g, h.date))) ? h : null; };
   const { otherSponsor, sameSponsor } = require("../core/grantsHeld"), grantHeld = await otherSponsor(query, orgId, gifts);
   const changed = [], heldBy = new Map();
   for (const g of gifts) {
     const h = g.externalId && (byExt.get(String(g.externalId)) || rawHeld(g) || byPay.get(String(g.paymentId)) || grantHeld.get(g));
     if (!h) continue;
-    heldBy.set(g.rowId, h);
+    heldBy.set(g.rowId, h); asSaved(g, h.date);
     // a payment Steward took itself is kept up to date by Stripe: a refund there lowers the gift, so its amount isn't compared
     if (h.stripe_payment_id) { g.alreadyHere = true; out.alreadyHere++; continue; }
     if (h.sponsor) {   // FIX-112: this very grant, from the sponsor's name as it was typed before
@@ -121,10 +126,12 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
                                WHERE org_id=? AND donor_id = ANY(?::text[]) AND external_id IS NULL AND import_id IS NOT NULL AND amount > 0 AND date IS NOT NULL
                                GROUP BY 1, 2, 3`, [orgId, donors]);
     const hold = new Map(rows.map(r => [`${r.donor_id}|${toCents(r.amount)}|${day(r.date)}`, r.n]));
-    for (const g of noId) {
-      const k = `${idOf(g.personKey)}|${g.cents}|${day(g.date)}`;
+    // FIX-210: on its own day first, then on the day the file writes, where a gift of an earlier import may still stand
+    for (const on of ["date", "fileDay"]) for (const g of noId) {
+      if (g.alreadyHere || !g[on]) continue;
+      const k = `${idOf(g.personKey)}|${g.cents}|${day(g[on])}`;
       const left = hold.get(k) || 0;
-      if (left > 0) { g.alreadyHere = true; hold.set(k, left - 1); out.twinsHeld++; }
+      if (left > 0) { g.alreadyHere = true; asSaved(g, g[on]); hold.set(k, left - 1); out.twinsHeld++; }
     }
   }
   // ── 3. refunds the file could not match, against the org's own gifts
@@ -146,13 +153,13 @@ async function applyKnownGifts({ query }, { orgId, u, idOf, matches = null, answ
     for (const a of lone) {
       const want = -a.cents, pid = idOf(a.personKey);
       const ref = String(a.ref || "").trim().toLowerCase();
-      const mine = gs.filter(x => x.donor_id === pid && (left.get(x.id) || 0) >= want && (!a.date || !x.date || day(x.date) <= a.date));
+      const mine = gs.filter(x => x.donor_id === pid && (left.get(x.id) || 0) >= want && (!a.date || !x.date || day(x.date) <= a.date || (a.fileDay && day(x.date) <= a.fileDay)));
       const g = (ref && mine.find(x => x.external_id && String(x.external_id).toLowerCase() === ref)) || mine.filter(x => toCents(x.amount) === want).sort(later)[0] || mine.sort(later)[0];
       if (!g && !done.has("sheet:" + a.rowId)) continue;
       matched.push(a);
       const full = g ? left.get(g.id) === want : false;
       if (g) left.set(g.id, left.get(g.id) - want);
-      (u.refunds || (u.refunds = [])).push({ rowId: a.rowId, sheet: a.sheet, line: a.line, personKey: a.personKey, who: a.who, cents: a.cents, date: a.date || day(g && g.date), undated: !(a.date || (g && g.date)),
+      (u.refunds || (u.refunds = [])).push({ rowId: a.rowId, sheet: a.sheet, line: a.line, personKey: a.personKey, who: a.who, cents: a.cents, date: a.date || day(g && g.date), ...(a.fileDay ? { fileDay: a.fileDay } : {}), undated: !(a.date || (g && g.date)),
         method: null, methodOriginal: null, fund: null, campaign: null, externalId: null, note: g ? `Refund of the ${fmt$(toCents(g.amount))} gift of ${day(g.date) || "no date"}` : "Refund",
         frequency: "unknown", frequencyOriginal: null, flags: [], kind: "refund", refundOfGiftId: g ? g.id : null, refundOf: null, full, alreadyHere: !g });
       out.refundsMatched++;
@@ -208,8 +215,8 @@ async function refundsOfHeld(query, orgId, u, heldBy) {
     let total = before, unused = before, last = null;
     const write = (r, cents) => { r.full = false; r.rowId += `:${-r.cents}:${before}`; r.cents = -cents; r.refundOfGiftId = h.id; total += cents; last = r; };   // its own key: an earlier file may have written another refund under the same line
     for (const sameDay of [true, false]) for (const r of own) {
-      const i = known.has(r) ? -1 : here.findIndex(x => x.cents === -r.cents && (!sameDay || x.date === day(r.date)));
-      if (i >= 0) { unused -= here[i].cents; here.splice(i, 1); known.add(r); r.alreadyHere = true; }
+      const i = known.has(r) ? -1 : here.findIndex(x => x.cents === -r.cents && (!sameDay || onDay(r, x.date)));
+      if (i >= 0) { asSaved(r, here[i].date); unused -= here[i].cents; here.splice(i, 1); known.add(r); r.alreadyHere = true; }
     }
     for (const r of running) {
       const used = Math.min(unused, -r.cents), more = -r.cents - used;
@@ -314,4 +321,4 @@ async function undoGiftUpdates({ query }, orgId, updates) {
   return n;
 }
 
-module.exports = { applyKnownGifts, applyGiftUpdates, undoGiftUpdates, moveAside };
+module.exports = { applyKnownGifts, applyGiftUpdates, undoGiftUpdates, moveAside, onDay };
