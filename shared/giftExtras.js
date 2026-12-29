@@ -35,7 +35,8 @@ export const GIFT_EXTRA_HEADER_ROLES = [
   ["tributeName", ["honoree", "honoree name", "tribute", "tribute name", "tribute hon./mem. name", "in memory/honor of", "in honor of", "in memory of", "in honor/memory of", "tribute honoree"]],
   ["tributeLast", ["tribute last name", "honoree last name"]],
   ["tributeType", ["tribute type", "tribute dedication", "memory/honor", "honor/memory", "memory honor", "memory_honor"]],
-  ["anonymous", ["anonymous", "is anonymous", "anonymous gift", "anonymous type", "make donation anonymous"]],
+  ["anonymous", ["anonymous", "is anonymous", "anonymous gift", "anonymous type", "make donation anonymous",
+    "anonymous?", "anonymous donation", "anonymous donation?", "anonymous donor", "anonymous donor?"]],
   ["pledgeLink", ["plink", "pledge id", "pledge transaction number", "pledge number", "parent pledge id"]],
   ["giftLink", ["glink", "parent gift id", "linked gift id", "soft credit of gift",
     // FIX-76 item 4: a soft-credit row names the hard gift it credits by that gift's ID, however the export spells it

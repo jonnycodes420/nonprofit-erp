@@ -50,6 +50,7 @@ async function giftCounts(query, orgId, ids) {
 
 async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
   const split = {}, moved = {};
+  await require("./campaignPeople").turn((s, a) => queryTx(client, s, a), L.orgId);   // FIX-181: before the first lock
   for (const r of REFS) {
     let rows;
     await runTx(client, "SAVEPOINT cmp_ref");
@@ -74,7 +75,9 @@ async function mergeInTx(client, L, who, id, { queryTx, runTx }) {
                        VALUES (?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?)`,
     [id, L.orgId, L.keepId, JSON.stringify(L.mergeIds), JSON.stringify({ keep: { id: L.keep.id, name: L.keep.name }, merged: L.merged.map(c => ({ id: c.id, name: c.name })), split }),
      JSON.stringify(moved), who.id, who.name]);
-  return { moved };
+  // FIX-181: a retired email doesn't go out. It keeps its words, people and time, as a draft, and Undo leaves it one.
+  const stopped = await require("./campaignPeople").toDrafts((s, a) => queryTx(client, s, a), L.orgId, L.mergeIds);
+  return { moved, stopped };
 }
 
 async function undoInTx(client, orgId, m, who, { runTx }) {
@@ -102,10 +105,10 @@ async function mergeCampaigns({ query, withTransaction, queryTx, runTx }, orgId,
   const keep = rows.find(r => r.id === keepId), merged = rows.filter(r => ids.includes(r.id));
   if (!keep || merged.length !== ids.length) return { status: 404, body: { error: "not_found", sentence: "One of those campaigns is not one of yours, or was already merged." } };
   const id = newId("cmg");
-  const { moved } = await withTransaction(client => mergeInTx(client, { orgId, keep, merged, keepId, mergeIds: ids }, who, id, { queryTx, runTx }));
+  const { moved, stopped } = await withTransaction(client => mergeInTx(client, { orgId, keep, merged, keepId, mergeIds: ids }, who, id, { queryTx, runTx }));
   const giftsMoved = moved.gifts || 0;
   return { status: 200, body: { mergeId: id, keep: { id: keep.id, name: keep.name }, merged: merged.map(c => ({ id: c.id, name: c.name })), moved,
-    sentence: `Merged ${merged.map(c => `"${c.name}"`).join(", ")} into "${keep.name}". ${giftsMoved} ${giftsMoved === 1 ? "gift" : "gifts"} moved; the merged ${merged.length === 1 ? "campaign is" : "campaigns are"} retired, kept on past reports.`,
+    sentence: `Merged ${merged.map(c => `"${c.name}"`).join(", ")} into "${keep.name}". ${giftsMoved} ${giftsMoved === 1 ? "gift" : "gifts"} moved; the merged ${merged.length === 1 ? "campaign is" : "campaigns are"} retired, kept on past reports.${stopped.length ? ` ${stopped.map(c => c.name).join(", ")} ${stopped.length === 1 ? "was scheduled, so it" : "were scheduled, so they"} won't go out.` : ""}`,
     undo: { method: "POST", path: `/campaign-tidy/merge/${id}/undo` } } };
 }
 
