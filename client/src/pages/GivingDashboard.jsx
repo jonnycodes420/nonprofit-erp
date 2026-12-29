@@ -28,6 +28,7 @@
 // Feature-flagged: the server's /network/config gates this page; with
 // DONOR_ACCOUNTS_ENABLED off the page renders a quiet unavailable state.
 import React, { useEffect, useRef, useState } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { useNavigate } from "react-router-dom";
 import { resolvePairing, cardChrome } from "../lib/portalTheme";
 import { resolveAssetUrl } from "../lib/assetUrl";
@@ -186,9 +187,9 @@ function GivingStyles() {
 function Header({ onSignOut, flush, wide }) {
   return (
     <div style={{ background: G.ink, padding: "18px 0 16px", borderBottom: flush ? "none" : `3px solid ${G.brass}` }}>
-      <div className={wide ? "gd-landwrap" : "gd-headwrap"} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "baseline" }}>
-          <span style={{ fontFamily: SERIF, fontSize: 26, letterSpacing: "-0.02em", color: G.cream }}>Steward</span>
+      <div className={wide ? "gd-landwrap" : "gd-headwrap"} style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <div style={{ display: "flex", alignItems: "center" }}>
+          <StewardLogo on="dark" height={34} />
           <span style={{ fontSize: 12, letterSpacing: "0.02em", color: G.sage, marginLeft: 12, fontWeight: 600 }}>Your giving</span>
         </div>
         {onSignOut && (
@@ -603,7 +604,7 @@ function TakeoverHeader({ org, onSignOut }) {
   const quietLine = (
     <div style={{ maxWidth: 1060, margin: "0 auto", padding: "10px 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
       <span data-testid="steward-quiet-line" style={{ fontSize: 12, color: G.muted, fontFamily: SANS }}>
-        <span style={{ fontFamily: SERIF, fontSize: 13 }}>Steward</span> · your giving account
+        <StewardLogo height={20} style={{ marginRight: 8 }} /> Your giving account
       </span>
       {onSignOut && (
         <button onClick={onSignOut}

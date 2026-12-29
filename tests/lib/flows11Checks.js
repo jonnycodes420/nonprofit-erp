@@ -82,8 +82,9 @@ async function flows11Checks({ orgId, get, q, agree, diffs, skip, today }) {
                           WHERE h.org_id = $1 GROUP BY h.id HAVING COUNT(DISTINCT d.id) > 1 ORDER BY h.id LIMIT 4`, [orgId]);
     for (const h of hhs) {
       // The members added up are the ones above $0, as on the paper (YEAREND-1), each worked out here from their own rows.
-      const [k] = await q(`SELECT COALESCE(SUM(m.c) FILTER (WHERE m.c > 0), 0)::bigint AS c, COUNT(*) FILTER (WHERE m.kept AND m.c > 0)::int AS givers FROM (
-                           SELECT g.donor_id, SUM(ROUND(g.amount * 100)) AS c, BOOL_OR(${KEPT("g")}) AS kept
+      const [k] = await q(`SELECT COALESCE(SUM(m.c) FILTER (WHERE m.c > 0), 0)::bigint AS c, COUNT(*) FILTER (WHERE m.kept AND m.c > 0)::int AS givers,
+                                  COALESCE(ARRAY_AGG(m.donor_id) FILTER (WHERE m.c <= 0 AND m.any_money AND NOT m.gone), '{}') AS nothing FROM (
+                           SELECT g.donor_id, SUM(ROUND(g.amount * 100)) AS c, BOOL_OR(${KEPT("g")}) AS kept, BOOL_OR(g.amount <> 0) AS any_money, BOOL_OR(d.erased_at IS NOT NULL) AS gone
                              FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
                             WHERE g.org_id = $1 AND d.household_id = $2 AND d.deleted_at IS NULL AND g.is_sample IS NOT TRUE
                               AND g.date >= $3 AND g.date <= $4 AND COALESCE(g.dispute_status, '') <> 'lost'
@@ -94,6 +95,9 @@ async function flows11Checks({ orgId, get, q, agree, diffs, skip, today }) {
       agree(`the ${h.y} household statement for ${h.id}`, [["every member's gifts, added up (less a member with only a refund)", Number(k.c)], ["the household statement's total", p ? p.totalCents : -1]], $);
       const giving = p ? p.members.filter(m => m.lines > 0).length : 0;
       if (p && giving !== k.givers) diffs.push(`the ${h.y} household statement for ${h.id}: ${k.givers} members gave that year, the statement lists gifts from ${giving}`);
+      // FIX-211: whoever had money in the year and isn't on it is named beside it, with why.
+      const silent = p.members.length ? k.nothing.filter(id => !(p.notOn || []).some(x => x.id === id && x.why)) : [];
+      if (silent.length) diffs.push(`the ${h.y} household statement for ${h.id}: ${silent.join(", ")} had gifts or refunds that year, isn't on it, and nothing says so`);
     }
   }
 
