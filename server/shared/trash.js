@@ -22,8 +22,7 @@ const {
 // field that moved, so the previous version is never lost.
 async function mayEditLogged(req, row) {
   if (row && row.created_by && row.created_by === req.user.userId) return true;
-  const [u] = await query("SELECT role FROM users WHERE id=? AND org_id=?", [req.user.userId, req.user.orgId]);
-  return !!(u && u.role === "admin");
+  return require("../auth/access").isAdminHere(req);   // FIX-172
 }
 const NOT_YOURS = { error: "not_yours", sentence: "Only the person who logged this, or an admin, can change it." };
 

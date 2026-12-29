@@ -53,7 +53,7 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
 - **ACCESS-1 (2026-11-06). Roles are per org, and a viewer changes nothing.** The roles are staff,
   viewer, volunteer coordinator and admin (`shared/viewOnly.js` `ROLES`). A viewer is refused in
   `requireAuth` by method: every non-GET answers 403 `view_only` unless `shared/viewOnly.js` names it
-  (her own account, Ask/Why/help/report-run, Atlas's question, switch, invite accept). Widening that
+  (Ask/Why/help/report-run, Atlas's question) or it is on the own-account list below. Widening either
   list is a decision, and `tests/access1-roles.test.js` holds its own copy so it can't happen quietly.
   A viewer can't read Team, billing (except `/billing/status`) or connections; exports follow
   `orgs.viewer_exports_off`. A person's home org is `users.org_id`; every other org is an
@@ -63,6 +63,17 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   into a customer's org (any `org_kind` but demo, internal_test, fixture) gives a reason, and the
   audit row is that org's. An existing account joins another org signed in, never with a password
   typed on the invite page.
+- **Somebody's own account is one list (FIX-172).** `shared/ownAccount.cjs` names every route that is only about the
+  person signed in: switching, invitations, profile, password, two-factor, sessions, their own switches. The viewer's
+  rule, the volunteer coordinator's and the portfolio's all read it. It matches a whole path and a method, never a
+  prefix. A new `/me` route is added there, or `access1-roles` goes red.
+- **Rights are the ones held in the organization you are in (FIX-172).** Ask `isAdminHere(req)`, or `liveRoleIn` for
+  somebody else. A new read of `role` from the `users` row fails `access1-roles` §8 unless it is named there with a reason.
+  Two-factor belongs to the person: it stays on while any organization they are in requires it by the role they hold
+  there, its key is sealed with the HOME organization's id, and their profile is read by person, not by organization.
+- **A staff notice follows the role held now (FIX-172).** `access.js` `mayHearGiving` is asked in `notifyUserOnce`, before
+  anything is reserved, and again before a waiting notice is retried. Work that belongs to somebody whose role doesn't cover
+  it goes to `firstAdmin`, so it is never left with nobody.
 - **SECURE-2 (2026-10-29).** Sign-up and reset never say whether an address has an account: the
   same status, sentence and shape, the checkout link by email. Turning two-factor off takes an admin
   and emails the person. Each org has idle sign-out (15 to 480 minutes, default 60). A sign-in from

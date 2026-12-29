@@ -8,6 +8,8 @@
 // or OPTIONS is refused unless it is named below, so a write route added
 // tomorrow is refused tomorrow with nobody remembering to add it.
 
+import OWN from "./ownAccount.cjs";
+
 export const VIEWER = "viewer";
 export const VIEW_ONLY_ERROR = "view_only";
 export const VIEW_ONLY_TIP = "View-only access";
@@ -41,18 +43,14 @@ export function roleWord(role) {
 // What a viewer may still POST: their own account and session, and the
 // questions that are asked with a POST but change nothing (Ask, Why, the help
 // assistant, a report run, Atlas's question). Nothing here writes org data.
+// Their own account is shared/ownAccount.cjs, the same for every role (FIX-172).
 const MAY_POST_EXACT = new Set([
-  "/auth/logout",
-  "/auth/switch-org",
-  "/auth/invite/accept",   // joining another org, where her role is that org's
   "/ask", "/ask/preview", "/why/ask", "/help/ask",
   "/report-builder/run", "/report-builder/read",   // REPORTS-9: her sentence, read into filters
   "/atlas",
   "/donors/list-layout",   // her own columns on People, kept per person like the nav layout
 ]);
 const MAY_POST_PATTERNS = [
-  /^\/me\/(password|profile|notification-prefs|home-layout|nav-layout|appearance|mfa(\/[a-z-]+)?|sessions\/[^/]+\/sign-out|sessions\/sign-out-others)$/,
-  /^\/me\/phone-alerts(\/(devices(\/[^/]+)?|here|test))?$/,   // FIX-119: her own phone's alerts
   /^\/atlas\/[^/]+\/answer$/,   // her answer to Atlas's question; the steps it runs are read-only for a viewer
 ];
 
@@ -75,9 +73,9 @@ export function isWriteMethod(method) {
   return !(m === "GET" || m === "HEAD" || m === "OPTIONS");
 }
 
-export function viewerMayWrite(path) {
+export function viewerMayWrite(method, path) {
   const p = cleanPath(path);
-  return MAY_POST_EXACT.has(p) || MAY_POST_PATTERNS.some(re => re.test(p));
+  return OWN.isOwnAccount(method, p) || MAY_POST_EXACT.has(p) || MAY_POST_PATTERNS.some(re => re.test(p));
 }
 
 export function viewerHidden(path) {
@@ -102,7 +100,7 @@ export function viewerRefusal(method, path, { exportsOff = false } = {}) {
     return { status: 403, body: { error: VIEW_ONLY_ERROR, scope: "hidden", message: VIEWER_HIDDEN_SENTENCE } };
   }
   if (isWriteMethod(method)) {
-    if (viewerMayWrite(path)) return null;
+    if (viewerMayWrite(method, path)) return null;
     return { status: 403, body: { error: VIEW_ONLY_ERROR, message: VIEW_ONLY_SENTENCE } };
   }
   if (exportsOff && isExportPath(path)) {

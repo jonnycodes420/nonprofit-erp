@@ -29,10 +29,14 @@ const WHY = {
   fixture_org: "This is a demo or test organization, so the morning email never goes out from it. This is what it would say.",
 };
 
-async function todaysEmail(query, orgId, userId) {
+// FIX-172: the morning email is only ever made for a person's home organization, so that is the one shown and tested,
+// whichever they are working in. Steward's support sees nobody's.
+async function todaysEmail(query, user) {
+  const [u] = user.support ? [] : await query(`SELECT id, org_id, name, email, role, notify_thread_nudge, brief_sections, brief_hour, brief_days FROM users WHERE id=?`, [user.userId]);
+  if (!u) return null;
+  const orgId = u.org_id;
   const [org] = await query(`SELECT id, name, legal_name, timezone, receipt_address, thread_nudge_weekends, org_kind, home_photo FROM orgs WHERE id=?`, [orgId]);
-  const [u] = await query(`SELECT id, name, email, role, notify_thread_nudge, brief_sections, brief_hour, brief_days FROM users WHERE id=? AND org_id=?`, [userId, orgId]);
-  if (!org || !u) return null;
+  if (!org) return null;
   const today = S().orgToday(org);   // ORG_TZ_SEAM_OK: the morning tick's own day
   const p = await MT.composeToday(org, u, today);
   const b = S().briefSettings(u);
@@ -67,7 +71,7 @@ function mount(ctx) {
   const app = routers.r1;
 
   app.get("/me/morning-email", requireAuth, wrap(async (req, res) => {
-    const t = await todaysEmail(query, req.user.orgId, req.user.userId);
+    const t = await todaysEmail(query, req.user);
     if (!t) return res.status(404).json({ error: "Not found" });
     const used = await testsUsed(query, t.org.id, t.u.id, t.today);
     res.json({
@@ -81,7 +85,7 @@ function mount(ctx) {
   }));
 
   app.post("/me/morning-email/test", requireAuth, wrap(async (req, res) => {
-    const t = await todaysEmail(query, req.user.orgId, req.user.userId);
+    const t = await todaysEmail(query, req.user);
     if (!t) return res.status(404).json({ error: "Not found" });
     // Her own sign-in address, read from her row: never a body field, never anyone else.
     const to = t.u.email;

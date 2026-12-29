@@ -525,8 +525,7 @@ app.post("/volunteer-hub/import/:id/undo", requireAuth, checkWriteAccess, wrap(a
   if (!imp) return res.status(404).json({ error: "Not found", message: "There is no volunteer import by that id." });
   // INT-BUILD-1 0e — an admin, or the person who ran it. Nobody else.
   if (imp.actor_user_id !== req.user.userId) {
-    const [me] = await query("SELECT role FROM users WHERE id=? AND org_id=?", [req.user.userId, orgId]);
-    if (!(me && me.role === "admin"))
+    if (!(await require("../server/auth/access").isAdminHere(req)))   // FIX-172
       return res.status(403).json({ error: "not_yours", message: "Only an admin, or the person who ran this import, can undo it." });
   }
 
@@ -544,7 +543,8 @@ app.post("/volunteer-hub/import/:id/undo", requireAuth, checkWriteAccess, wrap(a
       [orgId, c.id, orgId, c.id, orgId, c.id]);
     if (Number(busy.gifts) || Number(busy.shifts) || Number(busy.signups)) {
       kept.push({ id: c.id, name: c.name,
-        reason: Number(busy.gifts) && req.user.role === COORD ? "they have something on their record that this file did not write" : Number(busy.gifts) ? "they have given since" : "they have hours or a shift that this file did not write" });
+        // FIX-172: a coordinator reads one reason for both, so it doesn't say which.
+        reason: req.user.role === COORD ? "they have something on their record now" : Number(busy.gifts) ? "they have given since" : "they have hours or a shift that this file did not write" });
       continue;
     }
     // Trashed, not hard-deleted: the same door every other person removal uses.

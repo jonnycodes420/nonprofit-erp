@@ -163,8 +163,7 @@ app.get("/donors/export/csv", requireAuth, wrap(async (req, res) => {
   // PROSPECT-1 — screening results are never in the default export. An admin
   // may add them with the checkbox that says what it adds (includeScreening=1).
   if (String(req.query.includeScreening || "") === "1") {
-    const [me] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
-    if (!me || me.role !== "admin") return res.status(403).json({ error: "Only an admin can include screening results in an export." });
+    if (!(await require("../auth/access").isAdminHere(req))) return res.status(403).json({ error: "Only an admin can include screening results in an export." });
     const PR = require("../wealth/prospect"), RT = await PR.rtg();
     const sc = await PR.latestScreening(req.user.orgId, donors.map(d => d.id));
     const s = d => sc.get(d.id) || {};
@@ -534,11 +533,11 @@ app.post("/donors/merge", requireAuth, checkWriteAccess, wrap(async (req, res) =
   const choices = Object.fromEntries(DH.MERGE_FIELDS.map(([f]) => [f, blank(primary[f]) && !blank(secondary[f]) ? "other" : "kept"]));
   const addrBlank = blank(primary.address) && blank(primary.city) && blank(primary.zip);
   for (const f of DH.ADDRESS_GROUP) choices[f] = addrBlank ? "other" : "kept";
-  const [u] = await query("SELECT name, role FROM users WHERE id=?", [req.user.userId]);
+  const [u] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]), admin = await require("../auth/access").isAdminHere(req);   // FIX-172
   let out;
   try {
     out = await require("../../routes/dataHealth").mergePeople(orgId, primaryId, secondaryId,
-      { choices, unseen: true, me: { id: req.user.userId, name: (u && u.name) || req.user.email || "", admin: !!u && u.role === "admin" } });   // FIX-63 item 4: a gift both hold is asked about on the compare screen
+      { choices, unseen: true, me: { id: req.user.userId, name: (u && u.name) || req.user.email || "", admin } });   // FIX-63 item 4: a gift both hold is asked about on the compare screen
   } catch (e) {
     if (e && e.sentence) return res.status(e.status || 409).json({ error: "merge_refused", sentence: e.sentence });
     throw e;

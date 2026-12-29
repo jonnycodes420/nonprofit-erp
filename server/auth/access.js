@@ -75,4 +75,18 @@ async function isAdminHere(req) {
   return await liveRoleIn(req.user.userId, req.user.orgId) === "admin";
 }
 
-module.exports = { viewOnly, membershipFor, liveRoleIn, isAdminHere, orgsFor, isCustomerOrg, viewerRefusalFor, NO_REASON_KINDS };
+// FIX-172: may this person be told about anybody's giving in this organization? Asked before a notice about a gift, or a task
+// that can name one, is sent to them or filed under them. Nobody without a live role there, and never a volunteer coordinator.
+async function mayHearGiving(userId, orgId) {
+  if (!userId || !orgId) return false;
+  const role = await liveRoleIn(userId, orgId);
+  return !!role && role !== require("./auth").VOLUNTEER_COORDINATOR;
+}
+
+// Who hears instead: the organization's first admin, or null.
+async function firstAdmin(orgId) {
+  const [a] = await query("SELECT id, name, email FROM users WHERE org_id = ? AND role = 'admin' AND deactivated_at IS NULL ORDER BY created_at ASC LIMIT 1", [String(orgId)]);
+  return a || null;
+}
+
+module.exports = { viewOnly, membershipFor, liveRoleIn, isAdminHere, mayHearGiving, firstAdmin, orgsFor, isCustomerOrg, viewerRefusalFor, NO_REASON_KINDS };
