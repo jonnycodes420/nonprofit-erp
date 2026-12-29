@@ -170,15 +170,31 @@ if [ -f "$STEWARD_DIST/index.html" ] && [ "${SHARD_PREVIEW:-1}" = "1" ]; then
   PREV_PID=$!
 fi
 
+# stop_server PID: ask, give it five seconds to finish what it is doing, ask again (server/shared/lifecycle.js: a second
+# signal ends it at once), and return when it has GONE. `wait` can't do this: the server was started inside $( ), so it is
+# not this shell's child and `wait` came straight back. On a slow machine the server was then still building its indexes,
+# the database could not be dropped, and the next run under the same name found it there (fix15-two-worktrees, main, 28 Dec).
+running() { case "$(ps -o stat= -p "$1" 2>/dev/null)" in ""|Z*) return 1;; esac; }
+stop_server() {
+  local i
+  kill "$1" 2>/dev/null || true
+  for i in $(seq 1 100); do
+    running "$1" || return 0
+    [ "$i" = 50 ] && { kill "$1" 2>/dev/null || true; }
+    sleep 0.1
+  done
+  kill -9 "$1" 2>/dev/null || true
+}
+
 cleanup() {
   # Quietly: a killed background job prints "Terminated" to the shell's own
   # stderr, which in a six-way parallel run is six lines of noise around the
   # one summary that matters.
-  [ -n "${SRV_PID:-}" ] && { kill "$SRV_PID" 2>/dev/null || true; }
+  [ -n "${SRV_PID:-}" ] && stop_server "$SRV_PID"
   [ -n "${PREV_PID:-}" ] && { kill "$PREV_PID" 2>/dev/null || true; }
-  wait "$SRV_PID" "$PREV_PID" 2>/dev/null || true
+  wait "$PREV_PID" 2>/dev/null || true
   if [ "$KEEP_DB" != "1" ] && [ "${SHARD_REUSE_DB:-0}" != "1" ]; then
-    dropdb -h localhost -p "$PGHOSTP" -U "$PGUSER_" --if-exists "$DBNAME" >/dev/null 2>&1 || true
+    dropdb -h localhost -p "$PGHOSTP" -U "$PGUSER_" --if-exists "$DBNAME" >/dev/null || say "could not drop $DBNAME; it is still there"
   fi
 }
 trap cleanup EXIT
