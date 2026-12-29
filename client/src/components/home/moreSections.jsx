@@ -41,7 +41,7 @@ export function monthlySection({ cPad, cardWrap, onNavigate, recurringHealth, sH
   );
 }
 
-export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyOpen, tyOpenDraft, tyReload, tyShowAll, beside = false }) {
+export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel, sHdr, sHdrPad, sLink, sSerif, setTyOpen, setTyShowAll, thankYous, tyAct, tyCopied, tyCopy, tyErr, tyFooter, tyMarkAll, tyMarking, tyOpen, tyOpenDraft, tyReload, tyShowAll, beside = false }) {
   // FIX-84: on Home's Thank-yous tab (beside), the gifts with no draft are already a line above, so the sentence leaves them out
   // FIX-92 item 4: said only while it is about the rows shown; between a click and the re-read it would count the row that left
   const backlogLine = thankYous && thankYous.backlog && (thankYous.backlog.inside === undefined || thankYous.backlog.inside === (thankYous.drafts || []).length) && (beside && thankYous.backlog.besideUndrafted !== undefined ? thankYous.backlog.besideUndrafted : thankYous.backlog.sentence);
@@ -108,8 +108,8 @@ export function thankYouSection({ TY_WORDS, cPad, cardWrap, onNavigate, onPanel,
           <button onClick={()=>setTyShowAll(v=>!v)} style={sLink}>{tyShowAll?"Show fewer":`and ${thankYous.drafts.length-6} more`}</button>
         )}
         {thankYous.allOpened&&(
-          <button onClick={tyMarkAll} data-testid="ty-mark-all"
-            style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 12px",color:T.ink3,fontSize:12,fontWeight:600,cursor:"pointer"}}>Mark all as sent</button>
+          <button onClick={tyMarkAll} disabled={tyMarking} title={tyMarking?"Marking them now":undefined} data-testid="ty-mark-all"
+            style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:8,padding:"6px 12px",color:T.ink3,fontSize:12,fontWeight:600,cursor:tyMarking?"default":"pointer"}}>{tyMarking?"Marking…":"Mark all as sent"}</button>
         )}
         {tyErr&&<span role="alert" style={{fontSize:12,color:T.terraText}}>{tyErr}</span>}
       </div>

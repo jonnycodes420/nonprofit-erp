@@ -9,7 +9,7 @@
 import { retryImport } from "../lib/lazyRetry";
 // AGENT-5: the Agent page's What changed. SWEEP-6: loaded when it is shown.
 const WhatChanged = lazy(() => retryImport(() => import("./WhatChanged")).then(m => ({ default: m.WhatChanged })));
-import { useEffect, useState, lazy, Suspense } from "react";
+import { useEffect, useRef, useState, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { apiFetch } from "../api";
 import { T, Modal } from "./shared";
@@ -42,6 +42,7 @@ export function RecentChangesPanel({ onClose }) {
   const [done, setDone] = useState({});
   const [asking, setAsking] = useState(null);   // UNDO-1: an Undo that needs her reason (Undo refund)
   const [why, setWhy] = useState("");
+  const pressed = useRef(new Map());   // FIX-209: rows she pressed Undo on here; the re-read an Undo sets off no longer lists them, and what it said must stay
 
   const [showChanged, setShowChanged] = useState(false);
   // AGENT-5: what Atlas did is in this list too, from its activity log, and
@@ -52,7 +53,8 @@ export function RecentChangesPanel({ onClose }) {
         undo: { path: `/atlas/actions/${x.id}/undo`, method: "POST", body: {} } }));
       const server = [...(r.rows || []).map(x => ({ ...x, from: "server" })), ...atlas];
       const tab = sessionOffers().map(o => ({ id: o.id, sentence: o.sentence, at: o.at, until: o.until, from: "tab", entry: o }));
-      setRows([...tab, ...server].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 50));
+      const now = [...tab, ...server], have = new Set(now.map(x => x.id));
+      setRows([...now, ...[...pressed.current.values()].filter(x => !have.has(x.id))].sort((a, b) => new Date(b.at) - new Date(a.at)).slice(0, 50));
       setErr("");
     })
     .catch(e => { setRows([]); setErr(errorMessage(e, "Recent changes did not load.")); });
@@ -63,7 +65,7 @@ export function RecentChangesPanel({ onClose }) {
     if (busy) return;
     if (row.ask === "reason" && asking !== row.id) { setAsking(row.id); setWhy(""); return; }
     if (row.ask === "reason" && !why.trim()) { setErr("Say why it is being undone."); return; }
-    setBusy(row.id); setErr("");
+    setBusy(row.id); setErr(""); pressed.current.set(row.id, row);
     try {
       let said = null;
       if (row.from === "tab") await row.entry.action();
@@ -76,7 +78,7 @@ export function RecentChangesPanel({ onClose }) {
       setAsking(null);
       setDone(d => ({ ...d, [row.id]: said || true }));
       announceUndone({ id: row.id });
-    } catch (e) { setErr(errorMessage(e, "That could not be put back. It may have changed since.")); }
+    } catch (e) { pressed.current.delete(row.id); setErr(errorMessage(e, "That could not be put back. It may have changed since.")); }
     setBusy(null);
   };
 

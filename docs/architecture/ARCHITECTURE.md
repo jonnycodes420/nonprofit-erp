@@ -66,8 +66,9 @@ Three patterns, each where it fits:
   a file; it does not edit the core.
 - **Events and a queue for background work**: anything slow, scheduled or retried (syncs,
   sweeps, big imports, digests) is a job on the queue (`jobQueue.js`), started by an event or a
-  schedule, never inside a request. An event is a row in `events_outbox`, written with the change
-  it follows, and each reaction to it is a handler (`server/<domain>/handlers/`, JOBS-1).
+  schedule, never inside a request. Adding people to a journey is one (`journeyBatch`, saved with the add; FIX-206): the
+  request works a few seconds on a short list, and the job finishes it, or starts it if the request died.
+  An event is a row in `events_outbox`, written with the change it follows, and each reaction to it is a handler (`server/<domain>/handlers/`, JOBS-1).
 
 ## One core, many faces
 
@@ -399,6 +400,7 @@ each one matches:
 | `gift-gate` | none (a hard rule, FIX-139) | `scripts/ci/giftGateRule.js`: in server code, a call to `findSameGifts(`, `askBeforeGift(`, `askAgain(` or `sameGift.ask(` with no `gate(` or `enter(` before it in the same function. An ask that writes nothing itself is listed there by file, with how many and why |
 | `schema-record` | none (a hard rule, FIX-100) | `scripts/ci/schema-changes.js`: the closed old script (`server/db/ddl/`) changed without a new pin and its reason, a file in `server/db/changes/` that main has was edited, renamed or deleted, a name or form its README doesn't allow, or a drop, rename, type change or `SET NOT NULL` with no `Safe because:` |
 | `stray-layout` | per file of server code outside `server/db/`, the lines that make a table or a column (FIX-100) | `CREATE TABLE`, or `ALTER TABLE` … `ADD COLUMN`, counted per file. A new one is a file in `server/db/changes/` |
+| `person-inserts` | per file of server code outside `server/core/newPerson.js`, the places that add a person (FIX-98) | `INSERT INTO donors`, in any case, quoted, with its schema, split over lines or built from two strings; comments are left out. The whole file is read, and it is counted per file. **Left out on purpose:** `scripts/` (seeds and repairs, which write their own rows), and a stored row put back whole (`jsonb_populate_record`), which is an undo and adds nobody new. It can't see a table name built at run time. A new door calls `newPeople` |
 | `big-images` | none (it is a hard rule, not a ratchet) | any committed image over 500 KB outside `client/src/assets/` and `assets/` |
 | `root-js` (`scripts/ci/root-ratchet.js`, HOUSE-1) | `root-js.json`: the allowed root files with their reasons, and the files still waiting to move | `git ls-files` with no `/`, ending `.js`; a file in neither list fails, and a file gone from the root must leave the list (`--update`, which never adds one) |
 

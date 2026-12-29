@@ -500,6 +500,32 @@ orgs for task changes when the job hands none.
 The **gaps** are rows other than tasks that carry no actor. They are listed for the build that next touches each job,
 and they are not fixed here: AUDIT-3's invariant is tasks.
 
+## FIX-206 · Adding a list to a journey finishes or says it stopped, and its Undo takes out everybody (2026-12-29)
+
+- **The mark is written as each person starts.** `cultivation_plans.batch_id` is in the INSERT that starts them
+  (`shared/journeyStart.js`), which adds nobody once the add is being undone. It is the only record of who an add started:
+  the next try, the numbers and Undo read it (`outreach/journeyAddPeople.js`). Never keep that list in memory.
+- **One person is all or nothing**: the new journey, its steps, its line and the end of the journey it replaces are one transaction.
+- **The add and its job are saved together** (`outreach/journeyBatch.js`). Up to 2,000 people the request works for five seconds;
+  the job takes the rest, or all of it 30 seconds after the press if the web server is gone. A stopping server hands the job back
+  between two people. The place reached is saved only where it is still the place that runner read.
+- **Stopped is worked out when read**: `running` with no job waiting or running. Nothing restarts it by itself. A person undoes it, or
+  adds the same people again. Somebody who fails twice is counted and passed over; three in a row send the add back to the queue.
+  Whoever carries the mark started, even if their first step couldn't open or another runner of the add started them: ask the mark
+  before counting anybody as not started.
+- **Undo goes by the mark**, 25 people to a transaction, and carries on after a cut-off. It says the whole number. It gives way to
+  whoever is saving one of those people, and tries again. Inside it `advanceCultivationPlan` uses `ambientClient()`: a second
+  connection would wait on the first for ever. Only inside a transaction (`inAmbientTransaction()`): a job that keeps one connection
+  has none open, and its name in the change log needs one.
+- **From the press on Undo nothing of that add's is mailed**, however far the Undo got: its waiting sends are skipped in the save that
+  sets `undo_started_at`, and scheduling, drafting and sending each ask `beingUndone` (`outreach/journeys.js`).
+- **One person never stops an Undo.** A group that fails is taken one at a time; whoever fails alone is passed over and named, and the
+  add stays open to press again.
+- **An Undo never puts somebody back into a journey whose own add was undone.** It goes on to the one that journey had replaced. And it
+  removes only what journeys opened: a call somebody planned while the add ran stays.
+- **The box makes the add's id before it sends** and looks it up when the answer is lost. The same id with another journey, other
+  people or another choice is refused (409).
+
 ## HONEST-13 · The Privacy tab says what goes to a model (2026-12-15)
 - A new kind of data sent to a model adds its line to `shared/aiDisclosure.js` in the same commit, and stays in step with
   `shared/subprocessors.js`. The card names Atlas, Anthropic and OpenAI, and links the one switch in Your Data.
