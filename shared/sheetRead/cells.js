@@ -5,6 +5,7 @@ import { normalizeDate } from "../importShape.js";
 import { countLabel } from "../countWords.js";
 import { serialToIso } from "../sheetCells.js";
 import { MONTHS, YES, NO } from "./words.js";
+import { withoutZone } from "./zoneWords.js";
 
 // ── small helpers ─────────────────────────────────────────────────────────
 const s = v => (v == null ? "" : String(v)).replace(/\s+/g, " ").trim();
@@ -20,8 +21,8 @@ function dateOf(v, ctx = {}) {
   if (v == null || v === "") return null;
   if (v instanceof Date) return isNaN(v) ? null : v.toISOString().slice(0, 10);
   if (typeof v === "number") return ctx.serials ? serialToIso(v) : null;
-  // IMPORT-5: an export's timestamp may name its zone ("2025-04-02 10:11:12 UTC")
-  const t = s(v).replace(/\s+(utc|gmt)$/i, "");
+  // IMPORT-5, FIX-210: an export's timestamp may name its zone ("2025-04-02 10:11:12 UTC", "…T10:11:12+00:00"); moments.js uses it
+  const t = withoutZone(s(v));
   if (/^\d{5}(\.\d+)?$/.test(t)) return ctx.serials ? serialToIso(Number(t)) : null;
   const md = t.match(/^([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?$/) || null;
   const dm = !md && t.match(/^(\d{1,2})\s+([A-Za-z]{3,9})\.?$/);
@@ -72,6 +73,6 @@ const STATE_RE = /^(A[LKZR]|C[AOT]|D[EC]|FL|GA|HI|I[DLNA]|K[SY]|LA|M[EDAINSOT]|N
 
 // read by the other parts; not one of sheetRead.js's exports
 export {
-  s, hnorm, isBlank, cents, fmt$, plural, dateOf, MONTH_YEAR_RE, FISCAL_RE, looksDate, yesNo, EMAIL_RE, PHONE_RE,
+  s, hnorm, isBlank, withoutZone, cents, fmt$, plural, dateOf, MONTH_YEAR_RE, FISCAL_RE, looksDate, yesNo, EMAIL_RE, PHONE_RE,
   ZIP_RE, STATE_RE,
 };
