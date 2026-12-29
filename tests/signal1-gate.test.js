@@ -178,8 +178,9 @@ const ok1 = n => ({ n, conclusion: "success", start: T(10, n), end: T(11, n) });
   const yaml = (() => { try { return require("js-yaml"); } catch { return require(path.join(ROOT, "client", "node_modules", "js-yaml")); } })();
   const ci = yaml.load(fs.readFileSync(path.join(ROOT, ".github", "workflows", "ci.yml"), "utf8"));
   const step = ci.jobs.combine.steps.find(s => /merge-report\.js/.test(s.run || ""));
-  ok(ci.jobs.combine.name === "test" && step && /--collect/.test(step.run) && /--history/.test(step.run) && /needs\.shard\.result/.test(JSON.stringify(step.env)) && /^always\(\)( && needs\.tree-check\.outputs\.lane != 'marketing')?$/.test(step.if || ""),
+  ok(ci.jobs.combine.name === "test" && step && /--collect/.test(step.run) && /--history/.test(step.run) && /needs\.shard\.result/.test(JSON.stringify(step.env)) && /^always\(\)( && needs\.tree-check\.outputs\.lane != 'marketing' && needs\.tree-check\.outputs\.held != 'true')?$/.test(step.if || ""),
     // FASTLANE-1: the merge report runs on every run but the marketing lane's, which has no shards
+    // HOLD-1: and a run on hold, which has none either and is always red (automerge-workflows §7)
     "the `test` job runs the merge report on every run, over every attempt, with the matrix's own result");
   // FIX-129 · the late check is part of `test`: red there is red, whatever the battery said
   const late = ci.jobs.combine.steps.filter(s => /late-check\.js/.test(s.run || ""));

@@ -71,7 +71,7 @@ function subscriptionIdOf(invoice) {
 
 // A Stripe charge -> the 89a contract row, or a drop with its reason.
 // Stripe speaks in MINOR UNITS already, so nothing is multiplied here.
-function mapCharge(ch) {
+function mapCharge(ch, { timezone } = {}) {
   const id = String(ch?.id || "").trim();
   if (!id) return { drop: "no_external_id" };
 
@@ -79,7 +79,7 @@ function mapCharge(ch) {
   if (!Number.isInteger(amount)) return { drop: "bad_amount", id };
   if (amount <= 0) return { drop: "not_money_in", id };
 
-  const when = toCivilDate(ch.created);
+  const when = toCivilDate(ch.created, timezone);
   if (!when) return { drop: "bad_date", id };
 
   const status = String(ch.status || "").toLowerCase();
@@ -122,7 +122,7 @@ function mapCharge(ch) {
 // FIX-113: what can still be said about a charge that isn't a gift yet. A charge without an amount in whole cents, or one
 // whose status nobody has seen, keeps its day.
 const BANK = /bank|ach|sepa|bacs|becs|acss/i;
-const factsOf = ch => ({ on: toCivilDate(ch.created), at: Number(ch.created) * 1000 || null, cents: Number.isInteger(ch.amount) && ch.amount > 0 ? ch.amount : null,
+const factsOf = (ch, timezone) => ({ on: toCivilDate(ch.created, timezone), at: Number(ch.created) * 1000 || null, cents: Number.isInteger(ch.amount) && ch.amount > 0 ? ch.amount : null,
   name: String(ch.billing_details?.name || ch.customer?.name || "").trim(), method: BANK.test(String(ch.payment_method_details?.type || "")) ? "bank" : null,
   over: ch.status === "failed" || ch.refunded === true });
 const listed = body => listOf(body, ["data"], "Stripe");
@@ -159,7 +159,7 @@ function chargesUrl({ base, since, until, startingAfter }) {
   return `${base}/v1/charges?${qs}`;
 }
 
-async function fetchRows({ credentials, since, until, cursor, http, today, backfill = false, env = process.env }) {
+async function fetchRows({ credentials, since, until, cursor, http, today, timezone, backfill = false, env = process.env }) {
   const key = credentials?.apiKey;
   if (!key) throw Object.assign(new Error("Stripe: no restricted key"), { code: "NO_CREDENTIALS" });
   const base = apiBase(env);
@@ -171,7 +171,7 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
   }), key);
 
   const data = listed(body), page = readPageOf();
-  for (const ch of await namePayers(data, { base, key, http })) page.add(mapCharge(ch), () => factsOf(ch));
+  for (const ch of await namePayers(data, { base, key, http })) page.add(mapCharge(ch, { timezone }), () => factsOf(ch, timezone));
   const notices = [];
   const n = dropNotice("Stripe", page.drops); if (n) notices.push(n);
   const more = !!body?.has_more && data.length > 0;
@@ -188,7 +188,7 @@ const namePayers = (list, { base, key, http }) => attachPeople(list, { http, kin
 
 // CONNECT-5 · WHAT WAS GIVEN BACK SINCE, whatever day the charge was. /v1/charges is read by the day of the charge,
 // so a refund of last month's gift never showed. "Charges and Refunds" is one permission on a restricted key.
-async function fetchRefunds({ credentials, since, cursor, http, backfill = false, env = process.env }) {
+async function fetchRefunds({ credentials, since, cursor, http, timezone, backfill = false, env = process.env }) {
   const qs = new URLSearchParams({ limit: String(PAGE_LIMIT) });
   const unix = Math.floor(Date.parse(`${backfill || !since ? HISTORY_START : since}T00:00:00Z`) / 1000);
   qs.set("created[gte]", String(unix));
@@ -196,7 +196,7 @@ async function fetchRefunds({ credentials, since, cursor, http, backfill = false
   const body = await get(http, `${apiBase(env)}/v1/refunds?${qs}`, credentials?.apiKey);
   const data = listed(body);
   const refunds = data.filter(r => r && r.id && r.charge && Number.isInteger(r.amount) && r.amount > 0 && !["failed", "canceled", "requires_action", "pending"].includes(String(r.status || "succeeded")))
-    .map(r => ({ paymentId: typeof r.charge === "string" ? r.charge : r.charge.id, refundId: String(r.id), amountCents: r.amount, occurredOn: toCivilDate(r.created) }));
+    .map(r => ({ paymentId: typeof r.charge === "string" ? r.charge : r.charge.id, refundId: String(r.id), amountCents: r.amount, occurredOn: toCivilDate(r.created, timezone) }));
   const more = !!body?.has_more && data.length > 0;
   return { refunds, cursor: more ? data[data.length - 1].id : null, done: !more };
 }

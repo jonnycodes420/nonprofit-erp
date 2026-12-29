@@ -21,6 +21,9 @@
 //       Every connection that exists is on it, and no screen or sign-in route offers one it says isn't proven.
 //   §12 STRIPE'S OWN PAYMENTS FILE, then its live connection: one gift and one refund each (tests/connect5/stripeFile.js).
 //
+//   §13 FIX-204: A GIFT'S DAY IS THE ORGANIZATION'S. Paid at 7:30 PM in New York on December 31, it is December 31's gift from
+//       every company, in the preview's words, in the gift, in its refund and in the books, on a first read and on a check.
+//
 // HOW IT GOES RED (run against main): see docs/history/CONNECT-5.md for the count per section.
 // Standard scratch stack (tests/README.md). Sends nothing; every provider is local.
 "use strict";
@@ -48,9 +51,9 @@ async function wipe(org) {
   }
   ok(`${org} is cleared away`, false, why);
 }
-async function fresh(tag) {
+async function fresh(tag, tz = "UTC") {
   const org = `org_c5_${tag}`; orgs.push(org); await wipe(org);
-  await q("INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,$2,$3,1,'active','team','UTC')", [org, `Every source ${tag}`, `every-source-${tag}`]);
+  await q("INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,$2,$3,1,'active','team',$4)", [org, `Every source ${tag}`, `every-source-${tag}`, tz]);
   await q("INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Rosa Admin','admin')", [`u_${org}`, org, `admin@${tag}.c5-fixture.org`, bcrypt.hashSync("loadtest1234", 4)]);
   await q("INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ($1,$2,'General',false)", [`ff_${org}`, org]);
   const tok = await login(`admin@${tag}.c5-fixture.org`);
@@ -150,6 +153,83 @@ async function everySource(key) {
   n("§5 every screen agrees on the money", r.ok, r.diffs.slice(0, 4));
   const d = sh.disconnect ? await api(sh.disconnect.method, sh.disconnect.path, o.tok, {}) : {};
   n("§5 Disconnect keeps every gift", d.status === 200 && (await o.gifts()).length === after, d.status);
+}
+
+// §13. The last December 31 that is over, at 7:30 PM in New York: 00:30 on January 1 in the company's own clock.
+async function eveningGifts(key) {
+  const P = PROVIDERS[key], n = (name, ...a) => ok(`${key}: §13 ${name}`, ...a), S = world[key];
+  const o = await fresh(`${key}_eve`, "America/New_York"), y = Number(back(3).slice(0, 4)), eve = `${y - 1}-12-31`, night = `${y}-01-01T00:30:00Z`;
+  const tonight = `${back(1)}T03:30:00Z`, day = back(2);   // 10:30 or 11:30 PM in New York, the evening before `back(1)`
+  S.deny = false;
+  S.list = [o.pay("eve", "Una", "Vale", 11100, night), o.pay("noon", "Wes", "Yarrow", 12200, `${eve}T17:00:00Z`), o.pay("lately", "Yan", "Abbot", 14400, back(20))];
+  const src = await o.connect(key), R = `/giving-sources/${src.id}`;
+  if (P.config) await api("PATCH", R, o.tok, { config: P.config });
+  const pv = (await api("POST", R + "/preview", o.tok, {})).body, months = JSON.stringify(pv);
+  n("the preview calls it that December's", !months.includes(`"${y}-01`) && !months.includes(`January ${y}`), months.slice(0, 500));
+  await api("POST", R + "/import", o.tok, { locationIds: pv.locationIds });
+  const dated = async id => (await o.gifts("g.external_id=$2", [`${key}:${key}_eve_${id}`]))[0]?.date;
+  n("a first read dates it December 31", (await dated("eve")) === eve && (await dated("noon")) === eve, { eve: await dated("eve"), noon: await dated("noon") });
+  S.list.push(o.pay("now", "Xia", "Zell", 13300, tonight));
+  Object.assign(S.list[2], { back: 14400, backId: `${key}_rf_lately`, backOn: tonight });
+  await api("POST", R + "/sync", o.tok, {});
+  n("an ordinary check dates an evening gift that evening", (await dated("now")) === day, { want: day, got: await dated("now") });
+  const rf = await o.gifts("g.refund_of IS NOT NULL");
+  // Zeffy never says when: its refund is dated the day a check found it (docs/decisions/recurring-and-stripe.md).
+  const gaveBack = key === "zeffy" ? dayOffset(0, testNow(), "America/New_York") : day;
+  n("money given back in the evening is given back that day", rf.length === 1 && rf[0].date === gaveBack, rf);
+  // A question asked before FIX-204 holds the next day. The next check puts it right, so "Two gifts" writes the right one.
+  await o.typed(`${key}q`, "Zoe", "Birch", 15500, day);
+  S.list.push(o.pay("asked", "Zoe", "Birch", 15500, tonight));
+  await api("POST", R + "/sync", o.tok, {});
+  const [ask] = await o.asks();
+  await q("UPDATE gift_duplicate_questions SET occurred_at=$2, candidate=jsonb_set(candidate, '{occurredAt}', to_jsonb($2::text)) WHERE org_id=$1", [o.org, back(1)]);
+  await api("POST", R + "/sync", o.tok, {});
+  if (ask) await api("POST", `/giving-sources/duplicates/${ask.id}/keep-both`, o.tok, {});
+  n("a question already waiting writes the right day", !!ask && (await dated("asked")) === day, { ask: !!ask, got: await dated("asked") });
+  // A gift read before FIX-204 keeps the day it has: a later check neither moves it nor brings it in again.
+  await q("UPDATE gifts SET date=$2 WHERE org_id=$1 AND external_id=$3", [o.org, back(1), `${key}:${key}_eve_now`]);
+  const held = (await o.gifts()).length;
+  await api("POST", R + "/sync", o.tok, {});
+  n("a gift already saved is not moved or doubled", (await dated("now")) === back(1) && (await o.gifts()).length === held && (await o.asks()).length === 0);
+}
+
+// §13, the day itself. No server: what a reader makes of what a company wrote.
+function theDay() {
+  const { toCivilDate: d } = require("../sources/field"), n = (name, got, want) => ok(`§13 ${name}`, got === want, { got, want });
+  const LA = "America/Los_Angeles", NY = "America/New_York", late = "2027-01-01T07:30:00Z";
+  n("11:30 PM in Los Angeles on December 31 is December 31", d(late, LA), "2026-12-31");
+  n("the same moment in unix seconds is the same day", d(Date.parse(late) / 1000, LA), "2026-12-31");
+  n("the morning of January 1 in Auckland is January 1, while it is still December 31 in UTC", d("2026-12-31T20:00:00Z", "Pacific/Auckland"), "2027-01-01");
+  n("a value that is only a day stays that day", d("2026-12-31", LA), "2026-12-31");
+  n("an offset on the value is read (PayPal)", d("2027-01-01T00:30:00+0000", NY), "2026-12-31");
+  n("a short offset is read too", d("2026-12-31 19:30:00-05", NY), "2026-12-31");
+  n("no zone handed in means New York", d("2027-01-01T00:30:00Z"), "2026-12-31");
+  n("a time nobody can read keeps the day beside it, so the gift still comes in", d("2026-12-31 07:30 PM", NY), "2026-12-31");
+  // A moment with no zone on it is UTC, wherever the server runs.
+  const was = process.env.TZ, got = [];
+  for (const tz of ["Asia/Tokyo", LA]) { process.env.TZ = tz; got.push(d("2027-01-01 00:30:00", NY)); }
+  if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+  n("the server's own zone decides nothing", got.join(), "2026-12-31,2026-12-31");
+  const { mapTransaction, mapStoppedPlan } = require("../sources/givebutter"), typed = on => mapTransaction({ id: "c1", amount: 25, status: "succeeded", created_at: on, first_name: "Ida" }, { timezone: NY }).row.occurredAt;
+  n("a check typed into Givebutter for December 31 (midnight, UTC) stays December 31", typed("2026-12-31T00:00:00Z"), "2026-12-31");
+  // The key is what stops one stopped plan being raised twice, so it keeps the day every plan already read has in it.
+  const plan = mapStoppedPlan({ id: "p1", status: "cancelled", amount: 25, updated_at: "2027-01-01T00:30:00Z", first_name: "Ida" }, { today: "2027-01-05", timezone: NY }).row;
+  n("a stopped plan is dated the evening it stopped", plan.occurredAt, "2026-12-31");
+  n("and its key keeps the day it always had", plan.externalId, "plan:p1:cancelled:2027-01-01");
+}
+
+// §13. East of UTC the organization's day starts first: a payment a look back found, dated the 2nd there, was the 1st in the company's clock.
+async function eastOfUtc() {
+  const o = await fresh("east", "Pacific/Auckland"), S = world.stripe; S.deny = false; S.list = [];
+  const src = await o.connect("stripe"), R = `/giving-sources/${src.id}`;
+  await api("POST", R + "/import", o.tok, {});
+  S.list.push(o.pay("early", "Kiri", "Ngata", 9900, `${back(31)}T20:00:00Z`));
+  await q("UPDATE giving_sources SET lookback_at=NULL WHERE id=$1", [src.id]);
+  await api("POST", R + "/sync", o.tok, {});
+  const [w] = await q("SELECT state, made_on::text AS on FROM source_waiting WHERE source_id=$1", [src.id]);
+  ok("§13 a look back dates it the organization's day", w && w.state === "found" && w.on === back(30), w);
+  const pv = (await api("POST", R + "/preview", o.tok, {})).body;
+  ok("§13 and the preview still shows it", pv.fresh && pv.fresh.count === 1 && pv.fresh.rows[0].on === back(30), JSON.stringify(pv).slice(0, 400));
 }
 
 // §6, §7: one synced gift, then a file and the form.
@@ -323,9 +403,12 @@ async function oneLastActivity() {
   const servers = [];
   for (const p of ports) { const s = http.createServer(handler(world, seen)); await new Promise((r, j) => s.once("error", j).listen(p, r)); servers.push(s); }
   const only = process.env.C5_PART || "";   // a local run of one part; CI sets nothing and runs every part
-  const part = async (name, f) => { if (only && name !== only) return; console.log(`\n── ${name} ──`); try { await f(); } catch (e) { ok(`${name}: ran to the end`, false, e.stack || e.message); } };
+  const part = async (name, f) => { if (only && name !== only && !(only === "in the evening" && name.endsWith(only))) return; console.log(`\n── ${name} ──`); try { await f(); } catch (e) { ok(`${name}: ran to the end`, false, e.stack || e.message); } };
   try {
     for (const key of Object.keys(PROVIDERS)) await part(key, () => everySource(key));
+    for (const key of Object.keys(PROVIDERS)) await part(`${key} in the evening`, () => eveningGifts(key));
+    await part("the day itself in the evening", async () => theDay());
+    await part("east of UTC in the evening", eastOfUtc);
     await part("a file and the form", otherDoors);
     await part("match them all", matchAll);
     await part("Steward's own giving pages", ownPages);
