@@ -116,6 +116,7 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
 
   // COMMS-2 — the one rule (statementTotals.js): never more deductible than was
   // given, so a partial refund cannot leave a receipt claiming the old figure.
+  const ELSEWHERE = require("../../shared/numbers/deductibleElsewhere");
   const _line = require("../receipts/statementTotals").statementLines([{ ...gift, is_sample: false, dispute_status: null }]).lines[0];
   // YEAREND-1: and once some of it went back, what was received still comes off what is left: a $500 seat with $190 of dinner
   // and $400 refunded is $100 given and $0 deductible (the stored deductible, $310, made the receipt say all $100 was).
@@ -170,6 +171,7 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
     quidProQuoValue: gift.quid_pro_quo_value != null ? parseFloat(gift.quid_pro_quo_value) : null,
     // RECEIPTS-1: property's value is the donor's to determine; the org's value stays on the gift.
     ...(nonCash ? { nonCash, amount: null, deductibleAmount: null, paymentMethod: "" } : {}),
+    ...(_line.elsewhere && !nonCash ? { elsewhereSentence: `${ELSEWHERE.say("This gift", _line.elsewhere)} ${ELSEWHERE.ASK}` } : {}),   // FIX-180
   };
   // HOME-3: the quid-pro-quo disclosure, in one sentence the receipt prints.
   // A row she marked Partly a gift in Review is stored at the gift part (the
@@ -179,7 +181,7 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   if (qpqCents > 0) {
     const fmtC = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const [partly] = await query("SELECT received FROM insight_reviews WHERE org_id=? AND gift_id=? AND decision='partly'", [org.id, gift.id]);
-    const said = `You received goods or services valued at ${fmtC(qpqCents)}; the deductible amount is ${fmtC(_line.deductibleCents)}.`;
+    const said = `You received goods or services valued at ${fmtC(qpqCents)}${_line.elsewhere ? "" : `; the deductible amount is ${fmtC(_line.deductibleCents)}`}.`;
     snapshot.goodsServicesSentence = partly
       ? `You paid ${fmtC(_line.amountCents + qpqCents)} in all, and ${snapshot.orgLegalName} provided in exchange: ${snapshot.quidProQuoDesc || "goods or services"}. ${said}`
       : said;

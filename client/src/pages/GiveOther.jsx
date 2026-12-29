@@ -147,6 +147,15 @@ export function TicketsPage({ orgSlug, eventId, th, BASE, card }) {
   }, [orgSlug, eventId]);
   if (err) return <div style={BASE}><div style={{ ...card, padding: 28, color: T.ink }}>{err}</div></div>;
   if (!data) return <div style={BASE}><div style={{ color: T.ink3, fontSize: 14 }}>Loading…</div></div>;
+  if (data.closed) return (
+    <div style={BASE}>
+      <div style={{ ...card, width: "100%", maxWidth: 520, padding: 28, display: "flex", flexDirection: "column", gap: 14 }} data-testid="tickets-closed">
+        <div style={{ fontSize: 13, color: T.ink3 }}>{data.orgName}</div>
+        <div style={{ fontSize: 26, color: T.ink, fontFamily: th.serif }}>{data.event.name}</div>
+        <div style={{ fontSize: 14, color: T.ink3 }}>{displayDate(data.event.date)||data.event.date}{data.event.location ? ` · ${data.event.location}` : ""}</div>
+        <div style={{ fontSize: 15, color: T.ink, lineHeight: 1.6 }}>{data.closed}</div>
+      </div>
+    </div>);
   const lvl = (data.levels || []).find(l => l.id === levelId);
   const total = lvl ? lvl.price * qty : 0, deductible = lvl ? lvl.deductible * qty : 0;
   const buy = async e => {

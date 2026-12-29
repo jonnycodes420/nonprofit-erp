@@ -235,6 +235,24 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
       // Sam's yes to the email exactly as Kit's save left it.
       await q(`UPDATE campaigns SET status='scheduled' WHERE id=$1`, [c.id]); await subject(o, "First and more"); await press(o, "campaign-save-draft"); const said = await box(o), now = await left();
       ok(`§7 ${L}: it stays scheduled with the words the admin saw, and she is told`, !!said && now.status === "scheduled" && now.subject === "First" && !!now.scheduled_at, { said, now }); }],
+    // FIX-134: an admin's Schedule on one that waits for approval.
+    ["an admin schedules one that waits", async L => {
+      const c = await make("Waits", { segment: GROUP, scheduledAt: AT }); await api("POST", `/campaigns/${c.id}/request-approval`, kit, {}); const o = await open(sams, c), word = await T(o, "campaign-builder").getByText("Waiting for approval").count();
+      await press(o, "campaign-schedule"); await press(o, "confirm-yes"); const went = await closed(o), says = await rowOf(o, c).getByText("It goes then. You can change it until it does.").waitFor({ timeout: 15000 }).then(() => true, () => false);
+      ok(`§7 ${L}: it is scheduled, and the list says so`, word > 0 && went && says && same(await row(c), { to: "group", status: "scheduled", time: true }) && !o.alerts.length, { word, went, says, row: await row(c), alerts: o.alerts }); }],
+    ["staff ask while an admin has it open", async L => {
+      const c = await make("Asked", { segment: GROUP, scheduledAt: AT }), o = await open(sams, c); await put(c, { segment: GROUP, scheduledAt: AT, asking: true }, kit); await api("POST", `/campaigns/${c.id}/request-approval`, kit, {}); await settled(c);
+      await T(o, "campaign-schedule-at").fill(AT); await press(o, "campaign-schedule"); await press(o, "confirm-yes"); const said = await box(o);
+      ok(`§7 ${L}: the admin's Schedule asks about it, and it still waits`, /^Kit Rowan changed this email while you had it open .*It is waiting for approval\. Your/.test(said) && (await row(c)).status === "awaiting_approval", { said, row: await row(c) }); }],
+    ["a test of one that waits", async L => {
+      const c = await make("Asked, tested", { segment: GROUP, scheduledAt: AT }); await api("POST", `/campaigns/${c.id}/request-approval`, kit, {}); const o = await open(wren, c), from = MAIL.length, at = async () => +(await q(`SELECT scheduled_at FROM campaigns WHERE id=$1`, [c.id]))[0].scheduled_at, was = await at();
+      await subject(o, "Better words"); await press(o, "send-me-a-test"); const told = await T(o, "test-result").waitFor({ timeout: 20000 }).then(() => true, () => false);
+      ok(`§7 ${L}: the test arrives, and it still waits with her words, for the time that was asked`, told && await at() === was && MAIL.slice(from).includes(admin.toLowerCase()) && same(await row(c), { status: "awaiting_approval", subject: "Better words", time: true }) && await T(o, "campaign-builder").getByText("Waiting for approval").count() > 0, { told, row: await row(c) }); }],
+    ...[["awaiting_approval", "It is still waiting for approval."], ["draft", "It was saved as a draft."]].map(([status, then]) => [`Schedule answered with ${status}`, async L => {
+      const c = await make("Unscheduled " + status), o = await open(sams, c);
+      await o.route(`**/campaigns/${c.id}`, async r => { if (r.request().method() !== "PUT") return r.continue(); const a = await r.fetch(); return r.fulfill({ response: a, json: { ...await a.json(), status } }); });
+      await T(o, "campaign-schedule-at").fill(AT); await press(o, "campaign-schedule"); await press(o, "confirm-yes"); await waitFor(async () => o.alerts.length, { timeout: 9000 }).catch(() => {});
+      ok(`§7 ${L}: the editor stays open and says it isn't scheduled`, o.alerts.join("|") === `This email isn't scheduled. ${then}` && await T(o, "campaign-builder").isVisible(), o.alerts); }]),
     ["her own test, then her own saves", async L => {
       const c = await make("Own"), o = await open(wren, c); await subject(o, "One"); await press(o, "send-me-a-test"); await subject(o, "Two"); await press(o, "campaign-save-draft"); const went = await closed(o);
       await edit(o, c); await subject(o, "Three"); await press(o, "campaign-save-draft");
