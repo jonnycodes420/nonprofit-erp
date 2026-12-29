@@ -3,8 +3,8 @@
 // The messages are donor data like the gifts made from them, so they go with a person's own export and with their erasure
 // (server/erasure/alsoErase.js; an organization's whole export and its deletion read every table by org_id already).
 //
-// WHOSE A PIECE OF A MESSAGE IS: the gift it became is theirs, or it says their email. Their name alone counts only while
-// the piece has become nobody's gift, so one of two people with the same name never takes the other's.
+// WHOSE A PIECE OF A MESSAGE IS: the gift it became is theirs. While it is nobody's gift, it says their whole email address
+// or their whole name (ann@ is not joann@). A piece that became another person's gift is never theirs.
 //
 // ERASED: a message that is dealt with and is only about them goes whole. Otherwise their piece keeps what the money needs
 // (the fields she matched: amount, day, payment ID, status, fund) and every other word in it goes. The gift stays, as ever.
@@ -16,6 +16,7 @@ const ALSO = require("../../erasure/alsoErase");
 const parse = v => (typeof v === "string" ? JSON.parse(v) : v);
 const like = s => `%${JSON.stringify(s).slice(1, -1).replace(/[\\%_]/g, "\\$&")}%`;
 const tidy = s => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+const addressesIn = s => (s.match(/[^\s<>()[\]{},;:"'|=?&/\\]+@[^\s<>()[\]{},;:"'|=?&/\\]+/g) || []).map(a => a.replace(/^\.+|\.+$/g, ""));   // whole ones: "Ann <ann@x.org>" holds one
 const MONEY_NEEDS = ["amount", "date", "paymentId", "fee", "net", "fund", "repeats", "status", "refund", "campaign"];
 
 // q(sql with $1.., args) -> rows. Every piece of a message that is this person's: { message, entries: [n], all, mapping }.
@@ -38,11 +39,11 @@ async function theirs(q, orgId, { donorId, name, emails }) {
     const list = F.entriesOf(body, mapping.list) || [{ entry: body, root: body }];
     const own = list.map((e, n) => {
       const whose = (lines.find(l => l.message_id === r.id && l.n === n) || {}).donor_id;
-      if (whose === donorId) return n;
+      if (whose) return whose === donorId ? n : null;
       const words = M.leavesOf(e.entry, [], [], Infinity).map(l => tidy(l.value));
-      if (mails.some(m => words.some(w => w.includes(m)))) return n;
+      if (words.some(w => addressesIn(w).some(a => mails.includes(a)))) return n;
       const said = tidy(mapping.donorName.map(p => F.pull(e, p)).filter(F.has).join(" "));
-      return !whose && full && (said === full || words.some(w => w.includes(full))) ? n : null;
+      return full && (said === full || words.includes(full)) ? n : null;
     }).filter(n => n !== null);
     if (own.length) out.push({ message: r, body, mapping, list, own });
   }

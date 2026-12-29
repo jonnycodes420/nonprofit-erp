@@ -64,14 +64,18 @@ function mount(app, { query, run, wrap, requireAuth, requireAdmin, checkWriteAcc
     const env = await DRAIN.envOf(orgId), live = env.funds.filter(f => !f.retired), bodies = messages.map(m => m.body).reverse();
     const mapping = F.complete(F.cleanMapping(raw, env.funds), bodies, live);
     const heard = field => { const seen = new Map(); if (mapping[field]) for (const m of messages) for (const e of F.entriesOf(m.body, mapping.list) || []) { const v = F.pull(e, mapping[field]); if (F.has(v)) seen.set(String(v).trim().toLowerCase(), String(v).trim().slice(0, 120)); } return [...seen].slice(0, 60).map(([key, value]) => ({ key, value })); };
-    const out = { mapping, statuses: heard("status").map(v => ({ ...v, answer: mapping.statuses[v.key] || null })), fundNames: heard("fund").map(v => ({ ...v, answer: mapping.funds[v.key] || null })), gift: null, missing: [], message: null };
+    const out = { mapping, statuses: heard("status").map(v => ({ ...v, answer: F.own(mapping.statuses, v.key) || null })), fundNames: heard("fund").map(v => ({ ...v, answer: F.own(mapping.funds, v.key) || null })), gift: null, missing: [], message: null };
     if (!messages.length) return out;
     const newest = messages[0], entries = DRAIN.readMessage(source.id, { ...newest, body: newest.body }, mapping, env), r = entries.find(e => e.state === "gift") || entries[0] || null;
     const choices = F.choicesOf(newest.body, mapping.list);
     out.message = { id: newest.id, on: OT.orgDayOf(newest.received_at, { timezone: env.timezone }), pasted: newest.pasted === true, gifts: entries.length, choices: choices.map(c => ({ path: c.path, label: M.pathText(c.path), value: c.value == null ? "" : String(c.value).slice(0, 200) })) };
-    out.missing = F.missingOf(mapping, r).map(m => ({ ...m, sentence: m.sentence || W_SAYS(m, source.display_name) }));
+    // Two gifts here under one payment ID would be taken for one.
+    const said = entries.filter(e => e.state === "gift" && e.paymentId).map(e => e.paymentId);
+    const twice = mapping.paymentId && new Set(said).size < said.length ? [{ field: "paymentId", reason: "same_id", sentence: "Two gifts in this message have the same payment ID, so Steward can't tell them apart. Choose a field that is different for each gift, or say there isn't one." }] : [];
+    out.missing = [...F.missingOf(mapping, r), ...twice].map(m => ({ ...m, sentence: m.sentence || W_SAYS(m, source.display_name) }));
     if (!r) return { ...out, other: "This message has no gifts in it." };
-    if (r.state === "gift" && !out.missing.length) {
+    if (r.state === "gift" && r.saysBack && !out.missing.length) out.other = `This message says “${r.saysBack.field}: ${r.saysBack.value}”, so Steward will ask you whether the money was given back.`;
+    else if (r.state === "gift" && !out.missing.length) {
       const { row } = r, person = await personOf(orgId, row), fund = env.funds.find(f => f.id === row.fundId), fallback = env.funds.find(f => f.id === source.default_fund_id);
       const ctx = DRAIN.ctx(), G = await import("../../shared/givingSources.js"), n = G.normalizeRow(row, { provider: source.provider });
       const [plan] = n.ok ? await ctx.planSourceRows(orgId, source, [n.row], { externalKey: G.externalKey, day: env.today, memo: ctx.newPlanMemo() }) : [];

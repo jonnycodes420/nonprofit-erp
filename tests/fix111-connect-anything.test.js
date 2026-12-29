@@ -10,6 +10,8 @@
 //   §7  One organization's address reaches only its own. A GET or a HEAD writes nothing. Bad bodies are refused.
 //   §8  Too many messages stop that address and no other. Pause, a new address, a signing secret, Disconnect.
 //   §9  A message left behind is swept up; its body goes after 90 days; a person erased is erased from it.
+//   §10 Messages that are easy to read wrong: a day that doesn't exist, two equal refunds, one payment ID on two gifts, a field
+//       that moved into cents, another country's money, a test, words that sound like "paid", ann@ and joann@, a flood of guesses.
 // Then every surface agrees on the money.
 //
 // HOW IT GOES RED: docs/history/FIX-111.md lists each planted defect and the check that caught it.
@@ -248,6 +250,106 @@ const FORM = { "Content-Type": "application/x-www-form-urlencoded" }, headersOf 
   ok("§9 somebody erased is erased from what the company sent", er.status === 200 && !JSON.stringify(await q("SELECT body FROM source_messages WHERE org_id=$1", [A.org])).includes(ivy.email), er);
   const [kept] = await q("SELECT body FROM source_messages WHERE source_id=$1 ORDER BY seq DESC LIMIT 1", [C.list.id]);
   ok("§9 and the other person in that message is left whole", kept.body.donations[0].email === pair.donations[0].email && kept.body.donations[1].name === "[erased]" && kept.body.donations[1].total === "25.00", kept);
+
+  console.log("\n§10 Messages that are easy to read wrong");
+  const D = await office("d"); let nCo = 0;
+  const g2 = (n, x = {}) => ({ payment_id: `P${n}`, amount: "60.00", date: back(6), name: `Dana Reed${n}`, email: `dana${n}@d.f111-fixture.org`, status: "paid", ...x });
+  const start = async (first, change) => { const c = await company(D, `Shape ${++nCo}`); await c.send(first); const r = await c.on(change); await drainQueue(); if (r.status !== 200) ok(`§10 (company ${nCo} is on)`, false, r.body.message); return c; };
+  const net = async (c, n) => (await q("SELECT COALESCE(SUM(ROUND(amount*100)),0)::int AS c FROM gifts WHERE org_id=$1 AND (external_id = $2 OR refund_of IN (SELECT id FROM gifts WHERE org_id=$1 AND external_id = $2))", [D.org, `${(await c.get()).provider}:P${n}`]))[0].c;
+  const why = async c => (await c.get()).waiting.map(w => w.reason), backWords = m => ({ ...m, statuses: { ...m.statuses, refunded: "given_back" }, refund: ["refund_amount"] });
+
+  let c = await start(g2(1));
+  await Promise.all([post(c.address, g2(2, { date: "2026-02-30" })), post(c.address, g2(3))]); await drainQueue();
+  await c.send(g2(4));
+  ok("§10 a day that doesn't exist waits, and holds nothing else up", await net(c, 3) === 6000 && await net(c, 4) === 6000 && await net(c, 2) === 0 && (await why(c)).join() === "bad_date", await why(c));
+  ok("§10 nothing is left unread behind it", (await q("SELECT COUNT(*)::int AS n FROM source_messages WHERE source_id=$1 AND state='new'", [c.id]))[0].n === 0);
+
+  c = await start(g2(5), backWords); await c.send(g2(6));
+  await c.send({ type: "refund", payment_id: "P5", amount: "60.00", date: back(1) }); await c.send({ type: "refund.created", payment_id: "P6", refunded_amount: "20.00" });
+  ok("§10 a notice of money given back in another shape is never passed over", (await why(c)).join() === "says_back,says_back" && await net(c, 5) === 6000 && await net(c, 6) === 6000, (await c.get()).waiting);
+  await c.settle("all"); ok("§10 \"All of it\"", await net(c, 5) === 0, await net(c, 5));
+  await c.settle("part"); ok("§10 or the $20 it says", await net(c, 6) === 4000, await net(c, 6));
+  await c.send(g2(7)); await c.send(g2(7, { refunded: true }));
+  ok("§10 a repeat that says refunded is asked about too", (await why(c)).join() === "says_back" && await net(c, 7) === 6000, await why(c)); await c.settle("keep");
+  await c.send(g2(8, { type: "refund" }));
+  ok("§10 a first message that says refund is never made a gift by itself", (await why(c)).join() === "says_back" && await net(c, 8) === 0, await why(c)); await c.settle("leave_out");
+  await c.send(g2(7, { refunded: false, attempt: 2 }));
+  ok("§10 one that says nothing new is still a repeat", !(await why(c)).length && await net(c, 7) === 6000, await why(c));
+
+  const r20 = x => g2(9, { status: "refunded", refund_amount: "20.00", ...x });
+  await c.send(g2(9)); await c.send(r20({ refund_id: "r1" }));
+  ok("§10 $20 of $60 back", await net(c, 9) === 4000, await net(c, 9));
+  await c.send(r20({ refund_id: "r2" }));
+  ok("§10 a second $20 the same day is asked about", (await why(c)).join() === "refund_more" && await net(c, 9) === 4000, await why(c));
+  await c.settle("more"); ok("§10 and leaves $20", await net(c, 9) === 2000, await net(c, 9));
+  await q("UPDATE source_messages SET received_at = received_at - INTERVAL '3 days' WHERE source_id=$1", [c.id]); await c.send(r20({ refund_id: "r2" }));
+  ok("§10 the very same notice again is not a third", !(await why(c)).length && await net(c, 9) === 2000, await why(c));
+
+  c = await start(g2(10, { date: back(40) }), backWords); await c.send(g2(10, { date: back(40), status: "refunded", refund_amount: "60.00" }));
+  ok("§10 a refund that only repeats the gift's day is dated the day it came", (await q("SELECT r.date::text AS on FROM gifts r JOIN gifts g ON g.id = r.refund_of WHERE g.org_id=$1 AND g.external_id LIKE '%:P10'", [D.org])).map(x => x.on.slice(0, 10)).join() === back(0));
+
+  const li = (n, x = {}) => ({ ref: `L${n}`, receipt_number: `RN${n}`, total: "25.00", paid_on: back(4), name: `Lee Quinn${n}`, email: `lee${n}@d.f111-fixture.org`, designation: "General", ...x });
+  c = await start({ donations: [li(1)] }, m => ({ ...m, paymentId: ["ref"] }));
+  await c.send({ donations: [li(2), li(3, { ref: "L2" })] });
+  ok("§10 two gifts in one message under one payment ID: one comes in, and the other is asked about", (await c.gifts()).length === 2 && (await why(c)).join() === "same_id", await why(c));
+  await c.settle("another"); await drainQueue();
+  ok("§10 \"A gift of its own\" is one", (await c.gifts()).length === 3 && !(await why(c)).length, { g: await c.gifts(), w: (await c.get()).waiting });
+  await c.send({ again: 1, donations: [li(2), li(3, { ref: "L2" })] });
+  ok("§10 and the same list in other words is none", (await c.gifts()).length === 3 && !(await why(c)).length, (await c.get()).waiting);
+  const same = await company(D, "Same ids"); await same.send({ donations: [li(20), li(21, { ref: "L20" })] });
+  const sameOn = await same.on(m => ({ ...m, paymentId: ["ref"] }));
+  ok("§10 the setup page says the ID isn't different for each gift", sameOn.status === 400 && /same payment ID/.test(sameOn.body.message), sameOn.body.message);
+  await c.send({ donations: [li(4), li(5, { designation: "Coats" })] }); const nl2 = (await c.gifts()).length;
+  const md = (await c.get()).mapping; await api("PUT", `${c.R}/fields`, D.tok, { mapping: { ...md, paymentId: ["receipt_number"] } }); await drainQueue();
+  ok("§10 a gift that is in is not brought in again when the fields change", (await c.gifts()).length === nl2 && (await why(c)).join() === "fund_new", (await c.gifts()).map(g => g.external_id));
+
+  c = await start(g2(11)); const cents = (n, k, v) => { const m = g2(n, { [k]: v }); delete m.amount; return m; };
+  await c.send(cents(12, "amount_cents", 6000));
+  let w0 = (await c.get()).waiting[0];
+  ok("§10 a field that moved into cents says the dollars on its button", w0.options[0].label === "Use amount_cents, $60.00", w0);
+  await c.settle("use_field"); ok("§10 and is cents", await net(c, 12) === 6000, await net(c, 12));
+  c = await start(g2(13)); await c.send(cents(14, "total", 6000)); await c.settle("use_field");
+  ok("§10 one that doesn't say is asked about", (await why(c)).join() === "unit" && await net(c, 14) === 0, await why(c));
+  await c.settle("unit", "cents"); ok("§10 and her answer is that field's alone", await net(c, 14) === 6000 && (await c.send(g2(15, { amount: "75" })), await net(c, 15)) === 7500, await net(c, 15));
+
+  c = await start({ donations: [li(30)] }, m => ({ ...m, paymentId: ["ref"] })); await c.send({ currency: "CAD", donations: [li(31)] });
+  const flatC = await start(g2(16)); let nc = 17; const cad = [{ mc_currency: "CAD" }, { payment_currency: "EUR" }, { amount_currency: "EUR" }, { currency_iso: "GBP" }, { donationCurrency: "CAD" }, { currency: { code: "CAD" } }, { amount: "75.00 cad" }];
+  for (const x of cad) await flatC.send(g2(nc++, x));
+  ok("§10 another country's money waits, whatever its field is called", (await c.gifts()).length === 1 && (await why(c)).join() === "currency" && (await flatC.gifts()).length === 1 && (await why(flatC)).every(r => r === "currency"), [await why(flatC), await flatC.gifts()]);
+  for (const x of [{ mc_currency: "USD" }, { currency: { code: "usd", exponent: 2 } }, { amount: "60.00 USD" }]) await flatC.send(g2(nc++, x));
+  ok("§10 and US dollars come in", (await flatC.gifts()).length === 4, (await flatC.get()).waiting);
+
+  const n0 = (await flatC.gifts()).length;
+  for (const x of [{ data: { object: { livemode: false } } }, { event: "test" }, { payment_mode: "test" }, { testDonation: true }, { isTestDonation: "true" }]) await flatC.send(g2(nc++, x));
+  ok("§10 a test is no gift, however it says so", (await flatC.gifts()).length === n0, (await flatC.gifts()).slice(n0));
+  await flatC.send(g2(nc++, { status: "constructor" }));
+  ok("§10 a word every program knows is still a word nobody has answered", (await why(flatC)).includes("status_new") && (await flatC.gifts()).length === n0, await why(flatC));
+
+  const FL = require("../server/connections/custom/fields"), guessed = {}; await FL.ready();
+  for (const s of ["refund_failed", "refund_pending", "Refund requested", "non-refundable", "chargeback_won", "payment not completed", "gift not received", "Paid", "payment.succeeded", "partially_refunded", "charge.refunded"]) guessed[s] = (await FL.suggest([g2(1, { status: s })])).statuses[s.toLowerCase()] || null;
+  ok("§10 a status is only guessed when every word of it is plain", JSON.stringify(Object.values(guessed)) === JSON.stringify([null, null, null, null, null, null, null, "paid", "paid", "given_back", "given_back"]), guessed);
+  const NYE = { timezone: TZ, today: "2027-01-02" }, on = v => FL.dayOf(v, null, NYE).day || FL.dayOf(v, null, NYE).reason;
+  const late = ["1/1/2027 4:30:00 AM UTC", "January 1, 2027 4:30 AM UTC", "Fri, 01 Jan 2027 04:30:00 GMT", "Fri Jan 01 2027 04:30:00 GMT+0000 (UTC)", "1/1/2027 4:30 AM +00:00", "2027-01-01T04:30:00Z", "2027-01-01 04:30:00 UTC", "20:12:59 Dec 31, 2026 PST", "12/31/2026 11:30 PM ET", "2026-12-31 23:30:00 EST", "12/31/2026 11:30 PM", "1798777800"];
+  ok("§10 a zone written beside the time is used, so an evening gift keeps its day", late.every(v => on(v) === "2026-12-31") && on("1/1/2027 3:00 AM XYZ") === "bad_date" && on("2/30/2026 3:00 AM UTC") === "bad_date" && on("2027-01-01T00:00:00Z") === "2027-01-01", late.map(v => [v, on(v)]));
+
+  c = await start(g2(60, { name: "Ann Lee", email: "ann@x.f111-fixture.org" }));
+  await c.send(g2(61, { name: "Joann Lee", email: "joann@x.f111-fixture.org" })); await c.send(g2(62, { name: "Joann Leeds", email: "joann@x.f111-fixture.org", status: "held" }));
+  const movedMail = g2(63, { name: "", contact_email: "ann@x.f111-fixture.org" }); delete movedMail.email; delete movedMail.name; await c.send(movedMail);
+  ok("§10 an email that moved is shown, and kept on no line of its own", /ann@x\.f111/.test(JSON.stringify((await c.get()).waiting)) && !/@x\.f111/.test(JSON.stringify(await q("SELECT detail, problem FROM source_message_gifts WHERE org_id=$1", [D.org]))), (await c.get()).waiting);
+  const [ann] = await q("SELECT id FROM donors WHERE org_id=$1 AND email='ann@x.f111-fixture.org'", [D.org]);
+  const annOwn = JSON.stringify((await api("GET", `/donors/${ann.id}/export-data`, D.tok)).body);
+  await api("POST", `/donors/${ann.id}/erase`, D.tok, { confirm: "ERASE", reason: "asked" }); await drainQueue();
+  const said2 = JSON.stringify(await q("SELECT body FROM source_messages WHERE org_id=$1", [D.org]));
+  ok("§10 ann@ is not joann@: neither her copy nor her erasure reaches them", /ann@x/.test(annOwn) && !/joann/i.test(annOwn) && (said2.match(/joann@x/g) || []).length === 2 && !/"ann@x/.test(said2), said2.slice(-900));
+
+  const ENF = { "x-test-enforce-limits": "1" }, wrongOne = () => post(`x/in/${crypto.randomBytes(32).toString("base64url")}`, {}, ENF).then(r => r.status);
+  const firstWrong = await Promise.all(Array.from({ length: 20 }, wrongOne)), nextWrong = await Promise.all(Array.from({ length: 40 }, wrongOne));
+  ok("§10 a caller who keeps guessing addresses is stopped", firstWrong.every(s => s === 404 || s === 429) && nextWrong.every(s => s === 429), [firstWrong.join(), nextWrong.join()]);
+  let flooding = true; const flood = Promise.all(Array.from({ length: 200 }, async () => { while (flooding) await wrongOne().catch(() => 0); }));
+  const realOnes = []; for (let i = 0; i < 15; i++) realOnes.push((await post(flatC.address, g2(200 + i), ENF)).status); flooding = false; await flood; await drainQueue();
+  ok("§10 and a real company's messages are taken all the while, from the same place", realOnes.every(s => s === 200), realOnes.join());
+  await assertSurfacesAgree(D.org, { token: D.tok, label: "after the hard ones" }).then(() => ok("§10 every surface agrees on that money too", true)).catch(e => ok("§10 every surface agrees on that money too", false, e.message));
+  await wipe(D.org);
 
   await assertSurfacesAgree(A.org, { token: A.tok, label: "after everything" }).then(() => ok("every surface agrees on the money", true)).catch(e => ok("every surface agrees on the money", false, e.message));
   await wipe(A.org); await wipe(B.org);

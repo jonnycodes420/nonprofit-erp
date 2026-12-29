@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../api";
 import { T } from "../shared";
 import { askConfirm } from "../ConfirmDialog";
+import { useLive } from "../../lib/liveRead";
 import { errorMessage } from "../../lib/domainError";
 import { displayDate } from "../../../../shared/displayDate";
 import { solid, quiet, field, words, SERIF, usd, many, customPath, post, rememberAddress, cameWords, CopyAddress, PasteSample, SeeMessage, SigningSecret } from "./customParts";
@@ -82,7 +83,7 @@ function Fields({ d, set, onSee }) {
       <h2 style={{ ...SERIF, fontSize: 24 }}>Match the fields</h2>
       <p style={{ ...grey, margin: "6px 0 14px" }}>Steward filled in what it could. Check each one against the message it received{d.message.on ? ` on ${day(d.message.on)}` : ""}. <button type="button" data-testid="custom-see" onClick={onSee} style={words}>See the message</button></p>
       {d.message.gifts > 1 && <p style={{ ...grey, margin: "0 0 12px", color: T.ink }}>This message holds {many(d.message.gifts, "gift")}. The first one is shown here, and the same fields read them all.</p>}
-      <Row id="amount" label="Amount" value={of(m.amount)} under={amountNeed && <><Need>{amountNeed.sentence}</Need>{amountNeed.reason === "unit" && <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}><Choice onClick={() => set({ unit: "dollars" })}>Dollars</Choice><Choice onClick={() => set({ unit: "cents" })}>Cents</Choice></div>}</>}>{pick("amount")}</Row>
+      <Row id="amount" label="Amount" value={of(m.amount)} under={amountNeed && <><Need>{amountNeed.sentence}</Need>{amountNeed.reason === "unit" && <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}><Choice onClick={() => set({ units: { ...m.units, [key(m.amount)]: "dollars" } })}>Dollars</Choice><Choice onClick={() => set({ units: { ...m.units, [key(m.amount)]: "cents" } })}>Cents</Choice></div>}</>}>{pick("amount")}</Row>
       <Row id="date" label="Date" value={of(m.date)} under={dateNeed && <><Need>{dateNeed.sentence}</Need>{dateNeed.reason === "date_order" && <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}><Choice onClick={() => set({ dateOrder: "mdy" })}>{day(dateNeed.detail.a)}</Choice><Choice onClick={() => set({ dateOrder: "dmy" })}>{day(dateNeed.detail.b)}</Choice></div>}</>}>{pick("date")}</Row>
       <Row id="paymentId" label="Payment ID" value={m.noPaymentId ? "Two messages that are exactly the same count as one gift." : of(m.paymentId)} under={idNeed && <Need>{idNeed.sentence}</Need>}>
         <select id="field-paymentId" data-testid="pick-paymentId" value={m.noPaymentId ? "none" : key(m.paymentId)} onChange={e => set(e.target.value === "none" ? { paymentId: null, noPaymentId: true } : { paymentId: path(e.target.value), noPaymentId: false })} style={field}>
@@ -173,6 +174,8 @@ export default function CustomSetup({ id, name, onHeading, onClose }) {
     catch (e) { if (mine === turn.current) setError(errorMessage(e, "Steward couldn't read the message by that choice.")); }
     if (mine === turn.current) setReading(false);
   };
+  // A gift, a person or a fund saved elsewhere changes what this page says. Fields she has chosen and not saved stay chosen.
+  useLive("connections.custom-setup", ["gift", "person", "fund"], () => { if (!busy) apiFetch(customPath(id)).then(r => newer(r)).catch(() => {}); });
   const leave = async () => {
     if (touched.current && !(await askConfirm({ title: "Leave without saving?", body: "The fields you chose here aren't saved yet.", yes: "Leave", no: "Stay" }))) return;
     onClose("");

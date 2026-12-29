@@ -7,7 +7,9 @@
 //   HISTORY   messages that came before she turned it on. Nothing starts from them. The first read is one import.
 //   LIVE      everything after that: gifts like PayPal's. One whose own day is over a month old starts nothing either.
 //   WAITING   a gift that can't be read, or that would change one that is here, writes nothing. The row says why, and is read
-//             again when she answers, when another message settles it, or when its gift arrives (a refund that came first).
+//             again when she answers, or when its gift arrives (a refund that came first). A message about a payment that is
+//             here is a repeat only when it says nothing new: with a field missing, or a word like refund, it waits too.
+//             What is settled is never read again, whatever she changes after.
 //
 // WHAT BECAME OF EACH ONE IS READ BACK, never assumed: after the read, by the payment's own key (settle). So a run that stopped
 // halfway, or two at once, end the same: the gift is there once, and the message says so.
@@ -15,6 +17,7 @@
 const crypto = require("crypto");
 const F = require("./fields");
 const { isCustom } = require("./store");
+const OT = require("../../../shared/numbers/orgTime.js");
 const sourceConfig = require("../setup").configOf;
 const SYS_SOURCE = { id: "system:giving-source", name: "Connected giving source" };   // what a check of any giving source writes as
 const { isOldHistory } = require("../../money/historyGifts");
@@ -73,15 +76,14 @@ async function onFile(orgId, provider, ids) {
   for (const q of await query("SELECT external_key AS k, status, amount_cents::float8 AS cents, candidate->'refund' AS refund FROM gift_duplicate_questions WHERE org_id=? AND external_key = ANY(?::text[])", [orgId, keys]))
     if (q.status === "open") out.set(id(q.k), { cents: q.cents, asked: true, refunded: Number((parse(q.refund) || {}).total) || 0 });
   for (const g of await query(
-    `SELECT x.k, g.id, ROUND(g.amount * 100)::float8 AS cents, g.stripe_payment_id IS NOT NULL AS stripe, g.source_refunds FROM unnest(?::text[]) AS x(k)
+    `SELECT x.k, g.id, ROUND(g.amount * 100)::float8 AS cents, g.date::text AS on, g.stripe_payment_id IS NOT NULL AS stripe, g.source_refunds FROM unnest(?::text[]) AS x(k)
        JOIN gifts g ON g.org_id=? AND g.external_id = x.k AND g.refund_of IS NULL
-     UNION ALL SELECT x.k, g.id, ROUND(g.amount * 100)::float8, g.stripe_payment_id IS NOT NULL, g.source_refunds FROM unnest(?::text[]) AS x(k)
+     UNION ALL SELECT x.k, g.id, ROUND(g.amount * 100)::float8, g.date::text, g.stripe_payment_id IS NOT NULL, g.source_refunds FROM unnest(?::text[]) AS x(k)
        JOIN gifts g ON g.org_id=? AND g.also_external_ids @> jsonb_build_array(x.k) AND g.refund_of IS NULL`, [keys, orgId, keys, orgId]))
-    out.set(id(g.k), { cents: g.cents, gift: g.id, stripe: g.stripe, refunded: Number((((parse(g.source_refunds) || {}).by || {})[provider] || {}).total) || 0 });
+    out.set(id(g.k), { cents: g.cents, gift: g.id, on: String(g.on).slice(0, 10), stripe: g.stripe, refunded: Number((((parse(g.source_refunds) || {}).by || {})[provider] || {}).total) || 0 });
   return out;
 }
 
-const REFUND_ASKS = ["refund_part", "refund_more"];
 // How much of a gift has now been given back in all, or the question to ask. `before`: what this connection has said so far.
 function refundTotal(e, gift, before, answer) {
   const say = e.refundCents, of = gift.cents;
@@ -91,46 +93,78 @@ function refundTotal(e, gift, before, answer) {
   if (answer === "part" || answer === "in_all") return { total: say };
   if (answer === "more") return before.cents + say > of ? { wait: ["refund_over", { cents: before.cents + say, of }] } : { total: before.cents + say };
   if (say === of) return { total: of };
-  if (before && before.cents) return say === before.said && (e.on || null) === before.on ? { total: before.cents } : { wait: ["refund_more", { cents: say, before: before.cents, of }] };
+  // The same message delivered again. Any other one about the same amount may be a second refund.
+  if (before && before.cents) return say === before.said && e.m.body_hash === before.hash && e.m.id !== before.message ? { total: before.cents } : { wait: ["refund_more", { cents: say, before: before.cents, of }] };
   return e.chosen || e.state === "gift" ? { total: say } : { wait: ["refund_part", { cents: say, of }] };
 }
 
+// Whether an earlier message already held this many gifts under one payment ID: then this one is that list again.
+async function twinsOf(orgId, sourceId, all) {
+  const twins = all.filter(e => e.sameId > 1);
+  if (!twins.length) return () => false;
+  const bases = new Map();   // every id a list like this one could have left behind, and whose it is
+  for (const e of twins) for (let k = 1; k <= e.sameId; k++) bases.set(k === 1 ? e.sent || e.paymentId : ownId(e.sent || e.paymentId, k), e.sent || e.paymentId);
+  const most = new Map(), per = new Map();
+  for (const g of await query("SELECT payment_id, message_id FROM source_message_gifts WHERE org_id=? AND source_id=? AND payment_id = ANY(?::text[]) AND NOT (message_id = ANY(?::text[])) AND state <> 'refunded'", [orgId, sourceId, [...bases.keys()], all.map(e => e.m.id)])) {
+    const id = bases.get(g.payment_id), k = `${g.message_id}\n${id}`;
+    per.set(k, (per.get(k) || 0) + 1); most.set(id, Math.max(most.get(id) || 0, per.get(k)));
+  }
+  return e => (most.get(e.sent || e.paymentId) || 0) >= e.sameId;
+}
+const ownId = (id, nth) => `${id}#${nth}`;
 // One page: what each message's gifts are to become. Runs inside the source's own lock.
 async function decide(orgId, source, messages, mapping, env, answers) {
-  const all = messages.flatMap(m => readMessage(source.id, m, mapping, env).map(e => ({ m, ...e, answer: answers.get(`${m.id}:${e.n}`) || null })));
-  const ids = [...new Set(all.map(e => e.paymentId).filter(Boolean))];
+  const settled = new Set((await query("SELECT message_id, n FROM source_message_gifts WHERE org_id=? AND message_id = ANY(?::text[]) AND state <> 'waiting'", [orgId, messages.map(m => m.id)])).map(r => `${r.message_id}:${r.n}`));
+  const all = messages.flatMap(m => {
+    const nth = new Map();
+    return readMessage(source.id, m, mapping, env).map(e => {
+      const id = e.paymentId, answer = answers.get(`${m.id}:${e.n}`) || null;
+      const counts = !!id && ["gift", "waiting"].includes(e.state);
+      if (counts) nth.set(id, (nth.get(id) || 0) + 1);
+      const x = { m, ...e, answer, sameId: counts ? nth.get(id) : 1 };
+      // The second gift under one payment ID in one message, once she has said it is a gift of its own.
+      if (x.sameId > 1 && answer && answer.do === "another" && x.row) { x.sent = id; x.paymentId = x.row.externalId = ownId(id, x.sameId); }
+      return x;
+    });
+  }).filter(e => !settled.has(`${e.m.id}:${e.n}`));
+  const ids = [...new Set(all.flatMap(e => [e.paymentId, e.sent, e.paymentId && e.sameId > 1 && ownId(e.sent || e.paymentId, e.sameId)]).filter(Boolean))];
   const here = await onFile(orgId, source.provider, ids);
   const gone = await require("../takenOut").takenOut(query, orgId, source.provider, all.filter(e => e.paymentId).map(e => ({ externalId: e.paymentId, amountCents: e.row ? e.row.amountCents : null })));
   // What this connection has already said about each payment: the message that made the gift, and what was given back.
   const facts = new Map(), backs = new Map();
   if (ids.length) for (const r of await query(
-    `SELECT g.payment_id, g.state, g.message_id, g.n, g.cents::float8 AS cents, g.made_on::text AS on, g.who, g.fund_id, g.refund_cents::float8 AS refund_cents, (g.detail->>'said')::float8 AS said FROM source_message_gifts g JOIN source_messages m ON m.id = g.message_id
+    `SELECT g.payment_id, g.state, g.message_id, g.n, g.cents::float8 AS cents, g.made_on::text AS on, g.who, g.fund_id, g.refund_cents::float8 AS refund_cents, (g.detail->>'said')::float8 AS said, m.body_hash FROM source_message_gifts g JOIN source_messages m ON m.id = g.message_id
       WHERE g.org_id=? AND g.source_id=? AND g.payment_id = ANY(?::text[]) AND g.state IN ('gift','asked','taken_out','refunded') ORDER BY m.seq, g.n`, [orgId, source.id, ids])) {
     const own = all.some(e => e.m.id === r.message_id && e.n === r.n);
     if (own) continue;
     if (r.state !== "refunded" && !facts.has(r.payment_id)) facts.set(r.payment_id, r);
-    if (r.refund_cents && r.refund_cents >= ((backs.get(r.payment_id) || {}).cents || 0)) backs.set(r.payment_id, { cents: r.refund_cents, said: r.said ?? r.refund_cents, on: r.on });
+    if (r.refund_cents && r.refund_cents >= ((backs.get(r.payment_id) || {}).cents || 0)) backs.set(r.payment_id, { cents: r.refund_cents, said: r.said ?? r.refund_cents, hash: r.body_hash, message: r.message_id });
   }
+  const knownTwin = await twinsOf(orgId, source.id, all);
   const rows = [], refunds = [];
   const hold = (e, reason, detail, problem = `${e.m.id}:${e.n}`) => Object.assign(e, { state: "waiting", reason, problem: `${reason}:${problem}`, detail });
+  // The day it says, when that is after the gift's own. A notice that only repeats the gift's day was given back the day it came.
+  const refundDay = e => {
+    const came = OT.orgDayOf(e.m.received_at, env), its = (facts.get(e.paymentId) || {}).on || (here.get(e.paymentId) || {}).on;
+    return e.on && e.on <= env.today && !(its && e.on <= its) ? e.on : came < env.today ? came : env.today;
+  };
   const giveBack = (e, gift) => {
-    const t = refundTotal(e, gift, backs.get(e.paymentId), (e.answer || {}).do);
+    const t = refundTotal(e, gift, backs.get(e.paymentId), e.saysBack && (e.answer || {}).do === "part" && backs.has(e.paymentId) ? null : (e.answer || {}).do);
     if (t.wait) { hold(e, t.wait[0], t.wait[1]); return false; }
     e.total = t.total;
-    backs.set(e.paymentId, { cents: Math.max(t.total, (backs.get(e.paymentId) || {}).cents || 0), said: e.refundCents || t.total, on: e.on || (e.row || {}).occurredAt || null });
-    if (!gift.stripe) refunds.push({ paymentId: e.paymentId, totalCents: t.total, occurredOn: e.on && e.on <= env.today ? e.on : env.today });
+    backs.set(e.paymentId, { cents: Math.max(t.total, (backs.get(e.paymentId) || {}).cents || 0), said: e.refundCents || t.total, hash: e.m.body_hash, message: e.m.id });
+    if (!gift.stripe) refunds.push({ paymentId: e.paymentId, totalCents: t.total, occurredOn: refundDay(e) });
     return true;
   };
   for (const e of all) {
     const did = (e.answer || {}).do, prior = facts.get(e.paymentId), gift = here.get(e.paymentId);
     if (did === "leave_out" || did === "keep") { Object.assign(e, { state: did === "keep" ? "kept" : "left_out" }); continue; }
     if (did === "given_back" && e.reason === "negative") Object.assign(e, { state: "refund", refundCents: Math.abs(e.about.cents), on: e.about.on });
-    // The payment came in by another message meanwhile, so this one has nothing left to settle.
-    if (e.state === "waiting" && prior && ["missing", "status_new", "bad_amount", "bad_date"].includes(e.reason) && !gone.has(e.paymentId)) {
-      if (prior && e.about && e.about.cents != null && e.about.cents !== prior.cents) hold(e, "changed", { was: prior.cents, now: e.about.cents, what: "amount" });
-      else if (e.reason !== "status_new") Object.assign(e, { state: "again", reason: null });
-      continue;
-    }
+    const own = e.saysBack ? e.saysBack.cents || (e.about || {}).cents || null : null;   // how much that word may be about
+    if (e.saysBack && ["all", "part", "more", "in_all"].includes(did)) Object.assign(e, { state: "refund", refundCents: did === "all" ? null : own, on: (e.about || {}).on || null });
+    // About a payment that is here, and it can't all be read: that may be news, so it is never taken for a repeat.
+    const back = () => hold(e, "says_back", { ...e.saysBack, cents: own, here: !!prior, of: prior ? prior.cents : e.row.amountCents });
+    if (e.state === "waiting" && prior && ["missing", "bad_amount", "bad_date"].includes(e.reason) && !gone.has(e.paymentId)) { if (e.saysBack) { back(); continue; } e.detail = { ...e.detail, here: true }; e.problem += ":here"; }
     if (e.state === "never" && prior && !gone.has(e.paymentId) && prior.cents) { hold(e, "changed", { was: prior.cents, what: "status" }); continue; }
     if (e.state === "refund") {
       if (gone.has(e.paymentId)) { e.state = "taken_out"; continue; }
@@ -140,6 +174,8 @@ async function decide(orgId, source, messages, mapping, env, answers) {
       continue;
     }
     if (e.state !== "gift") continue;
+    if (e.sameId > 1 && did !== "another") { if (knownTwin(e)) e.state = "again"; else hold(e, "same_id", {}); continue; }
+    if (e.saysBack && did !== "a_gift" && !gone.has(e.paymentId)) { back(); continue; }
     if (prior) {
       const other = prior.who && e.who[0] === prior.who[0] && prior.who !== e.who;
       const what = prior.cents !== e.row.amountCents ? "amount" : prior.on !== e.row.occurredAt ? "date" : other ? "who" : prior.fund_id && e.row.fundId && prior.fund_id !== e.row.fundId ? "fund" : null;
@@ -173,7 +209,20 @@ async function settle(orgId, source, all, who) {
   const rows = all.map(e => ({ m: e.m.id, n: e.n, p: e.paymentId || null, s: e.state, r: e.state === "waiting" ? e.reason : null, b: e.state === "waiting" ? e.problem : null,
     d: e.state === "waiting" ? e.detail || {} : e.giftId || e.isRefund ? { giftId: e.giftId || undefined, said: e.isRefund ? e.refundCents || e.total : undefined } : null,
     c: (e.row ? e.row.amountCents : (e.about || {}).cents) ?? null, o: (e.row || {}).occurredAt || e.on || (e.about || {}).on || null, w: e.who || null, f: (e.row || {}).fundId || null, t: e.isRefund && e.state !== "waiting" ? e.total : null }));
-  const messages = [...new Set(all.map(e => e.m.id))], waits = new Set(rows.filter(r => r.s === "waiting").map(r => r.m));
+  try { await write(orgId, source, rows, who); }
+  catch (e) {   // One the database refuses never holds up the rest: each on its own, and that one waits.
+    console.error(`[connection-in] org=${orgId} source=${source.id}: not settled together (${e.code || e.message})`);
+    for (const id of [...new Set(rows.map(r => r.m))]) {
+      try { await write(orgId, source, rows.filter(r => r.m === id), who); }
+      catch (one) { console.error(`[connection-in] org=${orgId} message=${id}: ${one.code || one.message}`); await setAside(orgId, source, id, who); }
+    }
+  }
+  return rows;
+}
+// A message Steward couldn't deal with. It is tried again by itself, and a person can end it.
+const setAside = (orgId, source, id, who) => write(orgId, source, [{ m: id, n: 0, p: null, s: "waiting", r: "not_saved", b: "not_saved", d: {}, c: null, o: null, w: null, f: null, t: null }], who);
+async function write(orgId, source, rows, who) {
+  const messages = [...new Set(rows.map(e => e.m))], waits = new Set(rows.filter(r => r.s === "waiting").map(r => r.m));
   await withTransaction(async client => {
     const tx = (sql, args) => { let i = 0; return client.query(sql.replace(/\?/g, () => `$${++i}`), args); };
     await tx(
@@ -185,11 +234,18 @@ async function settle(orgId, source, all, who) {
         outcome = (SELECT string_agg(DISTINCT g.state, ',' ORDER BY g.state) FROM source_message_gifts g WHERE g.message_id = source_messages.id)
        WHERE org_id=? AND id = ANY(?::text[]) AND state <> 'done'`, [[...waits], [...waits], orgId, messages]);
   });
-  return rows;
 }
 
 const isOn = source => !!source && source.status !== "disconnected" && !!sourceConfig(source).onAt;
 const isPaused = source => !!sourceConfig(source).paused;
+
+// Of these messages, those that can't even be looked at. Nothing is written.
+async function unreadable(orgId, sourceId, ids) {
+  const source = await ctx.loadGivingSource(orgId, sourceId), map = await mappingOf(orgId, sourceId), env = await envOf(orgId), bad = [];
+  for (const m of await query("SELECT id, body, body_hash, received_at FROM source_messages WHERE org_id=? AND source_id=? AND id = ANY(?::text[]) AND state <> 'done' AND blanked_at IS NULL ORDER BY seq", [orgId, sourceId, ids]))
+    try { await decide(orgId, source, [m], map.mapping, env, new Map()); } catch (e) { console.error(`[connection-in] org=${orgId} message=${m.id} can't be read: ${e.code || e.message}`); bad.push(m.id); }
+  return bad;
+}
 
 // One batch through the read. `history`: the messages that came before she turned it on.
 async function batch(orgId, sourceId, ids, { history, first, who }) {
@@ -198,14 +254,24 @@ async function batch(orgId, sourceId, ids, { history, first, who }) {
     const source = await ctx.loadGivingSource(orgId, sourceId), map = await mappingOf(orgId, sourceId);
     if (!isOn(source) || isPaused(source) || !map) return { rows: [], done: true };   // paused, or disconnected, while it waited its turn
     // Read again inside the source's lock: one that another run has dealt with meanwhile is left alone.
-    const messages = await query("SELECT id, body FROM source_messages WHERE org_id=? AND source_id=? AND id = ANY(?::text[]) AND state <> 'done' AND blanked_at IS NULL ORDER BY seq", [orgId, sourceId, ids]);
+    const messages = await query("SELECT id, body, body_hash, received_at FROM source_messages WHERE org_id=? AND source_id=? AND id = ANY(?::text[]) AND state <> 'done' AND blanked_at IS NULL ORDER BY seq", [orgId, sourceId, ids]);
     const answers = new Map((await query("SELECT message_id, n, answer FROM source_message_gifts WHERE org_id=? AND message_id = ANY(?::text[]) AND answer IS NOT NULL", [orgId, messages.map(m => m.id)])).map(a => [`${a.message_id}:${a.n}`, parse(a.answer)]));
     kept.all = messages.map(m => ({ m, none: true }));
     const env = await envOf(orgId), out = await decide(orgId, source, messages, map.mapping, env, answers);
     kept.entries = out.all; kept.empty = messages.filter(m => !out.all.some(e => e.m.id === m.id));
     return { rows: out.rows, refunds: out.refunds, done: true };
   } };
-  const r = await ctx.syncSource(orgId, sourceId, { adapter, reason: "message", actor: who, firstRead: first, startsNothing: history, quiet: !first });
+  const read = () => ctx.syncSource(orgId, sourceId, { adapter, reason: "message", actor: who, firstRead: first, startsNothing: history, quiet: !first });
+  let r = await read();
+  if (!r.ok && ids.length) {   // One message nobody can read never holds up the others: find it, set it aside, and read the rest.
+    const bad = await unreadable(orgId, sourceId, ids);
+    if (bad.length) {
+      const source = await ctx.loadGivingSource(orgId, sourceId);
+      for (const id of bad) await setAside(orgId, source, id, who);
+      ids = ids.filter(id => !bad.includes(id));
+      r = await read();
+    }
+  }
   if (!r.ok) throw Object.assign(new Error(`the messages were not read: ${r.error}`), { code: r.error });
   const source = await ctx.loadGivingSource(orgId, sourceId);
   if (kept.entries && kept.entries.length) await settle(orgId, source, kept.entries, who);
@@ -270,4 +336,4 @@ async function sweep() {
   return { orgs: [...new Set(blanked.map(b => b.org_id))], detail: `${owed} to read, ${blanked.length} blanked` };
 }
 
-module.exports = { configure, ctx: () => ctx, soon, drain, sweep, mappingOf, fundsOf, envOf, readMessage, isOn, isPaused, onFile, decide, KEEP_BODY_DAYS, REFUND_ASKS };
+module.exports = { configure, ctx: () => ctx, soon, drain, sweep, mappingOf, fundsOf, envOf, readMessage, isOn, isPaused, onFile, decide, KEEP_BODY_DAYS };

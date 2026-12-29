@@ -3,17 +3,20 @@
 // The address is a secret: whoever has it can send gifts to that one connection, and nothing else. So `hide` takes it out of
 // the request first of all, above everything that could write a path down (logs, the audit trail, Sentry, the timings).
 //
-//   POST   kept, then 200, before anything reads it. A wrong address is a plain 404, whatever it carries.
+//   POST   kept, then 200, before anything reads it. A wrong address is a plain 404, whatever it carries, and a caller
+//          with twenty of them waits. An address that is open is never made to wait for that.
 //   GET    and HEAD say the same words for every address, look nothing up and change nothing.
 //
 // What a message may do is server/connections/custom/: it is data, and becomes a gift only by what a person chose.
 const express = require("express");
 const S = require("../connections/custom/store");
+const { ipKeyGenerator } = require("../auth/rateLimitStore");
 
 const routers = {
   r0: express.Router(),
 };
 const ADDRESS = Symbol("connection address");
+const off = req => (process.env.TEST_MODE === "1" || process.env.DISABLE_RATE_LIMIT === "1") && !req.headers["x-test-enforce-limits"];
 
 function hide(req, res, next) {
   const m = /^\/in\/([^/?#]*)\/?(?:\?.*)?$/.exec(String(req.url || ""));
@@ -30,9 +33,10 @@ const said = (res, status, text) => res.status(status).type("text/plain").send(t
 app.get("/in/:address", (req, res) => said(res, 200, "This address takes gifts by message. Opening it saves nothing."));
 
 app.post("/in/:address", wrap(async (req, res, next) => {
-  let address;
-  try { address = await S.door.run(() => S.findAddress(query, req[ADDRESS])); }
+  let address, limited;
+  try { ({ address, limited } = await S.lookUp(query, req[ADDRESS], off(req) ? null : ipKeyGenerator(req.ip))); }
   catch (e) { if (e.code !== "BUSY") throw e; res.set("Retry-After", "60"); return said(res, 503, "Try again in a minute."); }
+  if (limited) { res.set("Retry-After", "900"); return said(res, 429, "Too many addresses that aren't there."); }
   if (!address) return said(res, 404, "Not found");
   if (address.stopped_at) return res.status(429).json({ error: "too_many" });
   const wrong = await new Promise(done => raw(req, res, done));

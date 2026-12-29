@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { T, Modal, fmtFull } from "../shared";
+import { useLiveRead } from "../../lib/liveRead";
 import { errorMessage } from "../../lib/domainError";
 import { displayDate } from "../../../../shared/displayDate";
 import { solid, quiet, field, words } from "./GivingNameBox";
@@ -64,8 +65,9 @@ export function PasteSample({ id, name, onClose, onDone }) {
 }
 
 export function SeeMessage({ id, messageId, name, onClose }) {
-  const [m, setM] = useState(null), [error, setError] = useState("");
-  useEffect(() => { let live = true; apiFetch(customPath(id, "/messages/" + encodeURIComponent(messageId))).then(r => live && setM(r)).catch(e => live && setError(errorMessage(e, "The message did not load."))); return () => { live = false; }; }, [id, messageId]);
+  // Somebody erased is erased from the message too, so it is read again when people or gifts change.
+  const { data: m, error: failed } = useLiveRead("connections.custom-message", ["person", "gift"], () => apiFetch(customPath(id, "/messages/" + encodeURIComponent(messageId))), [id, messageId]);
+  const error = failed && !m ? errorMessage(failed, "The message did not load.") : "";
   return (
     <Modal onClose={onClose} width={620} title={`A message from ${name}`} ariaLabel={`A message from ${name}`}>
       {error && <div role="alert" style={{ fontSize: 14, color: T.terraText }}>{error}</div>}

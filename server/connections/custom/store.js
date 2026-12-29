@@ -8,6 +8,9 @@
 // ONE ADDRESS CAN'T SLOW THE REST. LIMIT messages an hour, then that address alone stops until a person starts it again.
 // IN_TURN of its messages are saved at a time, and DOOR for all addresses together: the others wait here, in memory, holding
 // no database connection, and past WAITING the sender is told to try again.
+//
+// GUESSES CAN'T SHUT ANYBODY OUT. The addresses that are open are known in memory, so a real one never stands in line with
+// a wrong one: a wrong one is looked up through a door of its own, and a caller with WRONG of them waits a quarter hour.
 "use strict";
 const crypto = require("crypto");
 const { newId } = require("../../shared/newId");
@@ -55,6 +58,32 @@ const closeAddress = (run, orgId, sourceId) => run("UPDATE source_addresses SET 
 const findAddress = (query, token) => (TOKEN.test(String(token || "")) ? query(
   `SELECT a.id, a.org_id, a.source_id, a.signing_sealed, a.stopped_at FROM source_addresses a JOIN orgs o ON o.id = a.org_id
     WHERE a.token_hash=? AND a.closed_at IS NULL`, [hashToken(token)]).then(r => r[0] || null) : Promise.resolve(null));
+
+const WRONG = 20, WRONG_MS = 15 * 60 * 1000, KNOWN_MS = 30 * 1000;
+const guess = lane(1, 50), wrongs = new Map();
+let known = { at: 0, hashes: new Set() }, reading = null;
+// Every open address's hash, read again at most every half minute. An older list is still right about the ones in it that are open.
+async function openOnes(query) {
+  if (Date.now() - known.at < KNOWN_MS) return known.hashes;
+  reading = reading || query("SELECT token_hash FROM source_addresses WHERE closed_at IS NULL", [])
+    .then(rows => { known = { at: Date.now(), hashes: new Set(rows.map(r => r.token_hash)) }; }).finally(() => { reading = null; });
+  await reading;
+  return known.hashes;
+}
+// { address } (null: a wrong one) or { limited }. `caller` null: this caller isn't counted.
+async function lookUp(query, token, caller) {
+  if (!TOKEN.test(String(token || ""))) return { address: null };
+  if ((await openOnes(query)).has(hashToken(token))) return { address: await door.run(() => findAddress(query, token)) };
+  const now = Date.now(), had = wrongs.get(caller), w = had && had.until > now ? had : { n: 0, until: now + WRONG_MS };
+  if (caller && w.n >= WRONG) return { limited: true };
+  if (caller) {   // counted before it is looked up, so many at once are many
+    w.n++; wrongs.delete(caller); wrongs.set(caller, w);
+    if (wrongs.size > 20000) for (const k of wrongs.keys()) { if (wrongs.size <= 15000) break; wrongs.delete(k); }
+  }
+  const address = await guess.run(() => findAddress(query, token));   // made since the list was read, or wrong
+  if (address) { known.hashes.add(hashToken(token)); if (caller) w.n--; }
+  return { address };
+}
 
 // One more this hour, or stopped. One statement, so two at once are two.
 async function countOne(query, address) {
@@ -113,4 +142,4 @@ async function receive(ctx, { address, headers, raw }) {
   });
 }
 
-module.exports = { LIMIT, MAX_BYTES, PREFIX, SYS, isCustom, hashToken, makeAddress, closeAddress, findAddress, receive, keep, door, aad, secretBox, signedBy };
+module.exports = { LIMIT, MAX_BYTES, PREFIX, SYS, isCustom, hashToken, makeAddress, closeAddress, lookUp, receive, keep, aad, secretBox, signedBy };

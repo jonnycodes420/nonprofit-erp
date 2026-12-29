@@ -1,10 +1,11 @@
 // server/connections/custom/fields.js · FIX-111. WHICH FIELD IS WHICH: STEWARD'S FIRST GUESS, WHAT A PERSON CHOSE, AND ONE GIFT READ BY IT.
 //
 // A mapping is what a person saved (source_mappings.mapping). Paths are lists (message.js):
-//   { list, amount, unit: "dollars"|"cents"|null, date, dateOrder: "mdy"|"dmy"|null, paymentId, noPaymentId, donorName: [path, ...], email,
+//   { list, amount, units: { [path as JSON]: "dollars"|"cents" }, date, dateOrder: "mdy"|"dmy"|null, paymentId, noPaymentId, donorName: [path, ...], email,
 //     fee, net, fund, funds: { value: fundId|"none" }, repeats, status, statuses: { value: "paid"|"not_yet"|"given_back"|"never" },
 //     refund, campaign, notes: [path], instead: { field: [path, ...] } }
 //   list      each entry of this list is a gift ([] is a message that is itself a list). null: the message is one gift.
+//   units     dollars or cents, for one amount field. Never for another: a field that moved is asked about again.
 //   instead   where a field moved to, once she said so ("Use total.value"). The first place is still read first.
 //
 // NEVER A GUESS. An amount with no decimal point is asked about (75 could be 75 cents), a day that reads two ways is asked
@@ -14,11 +15,12 @@
 const { readAmount } = require("../../../shared/numbers/amount");
 const { toCivilDate } = require("../../../sources/field");
 const { addDays } = require("../../../shared/numbers/orgTime.js");
+const { orgToday } = require("../../../shared/numbers/orgTime.js");
 const { HIDDEN, ERASED, words, pathText, at, leavesOf } = require("./message");
 
 const FIELDS = ["amount", "date", "paymentId", "email", "fee", "net", "fund", "repeats", "status", "refund", "campaign"];
 const STATUS_ANSWERS = ["paid", "not_yet", "given_back", "never"];
-const BLANK = { list: null, amount: null, unit: null, date: null, dateOrder: null, paymentId: null, noPaymentId: false, donorName: [], email: null, fee: null, net: null,
+const BLANK = { list: null, amount: null, units: {}, date: null, dateOrder: null, paymentId: null, noPaymentId: false, donorName: [], email: null, fee: null, net: null,
   fund: null, funds: {}, repeats: null, status: null, statuses: {}, refund: null, campaign: null, notes: [], instead: {} };
 
 let shape = null;
@@ -26,12 +28,14 @@ const words2 = async () => (shape = shape || (await require("../../core/importWo
 
 // ── WHAT A VALUE LOOKS LIKE ────────────────────────────────────────────────
 const has = v => v !== undefined && v !== null && typeof v !== "object" && String(v).trim() !== "" && v !== HIDDEN && v !== ERASED;
-const FOREIGN = /[€£¥₹₩₽₺]|\b(?!USD\b|US\b|CR\b)[A-Z]{3}\b|\b[A-Z]{1,2}\$/;
+const own = (o, k) => (o && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);   // "constructor" is a word like any other
+const pathKey = p => JSON.stringify(p);
+const FOREIGN = /[€£¥₹₩₽₺]|\b(?!USD\b)[A-Z]{3}\b|\b(?!US\$)[A-Z]{1,2}\$/i;
 const decimals = s => /[.,]\d{1,2}\D*$/.test(String(s).trim());
 // { cents } | { ask: "unit" } | { reason }
 function moneyOf(value, unit) {
   const s = String(value).trim();
-  if (FOREIGN.test(s)) return { reason: "currency" };
+  if (FOREIGN.test(s) && /\d/.test(s)) return { reason: "currency" };
   const r = readAmount(s);
   if (r.cents == null || !Number.isSafeInteger(r.cents)) return { reason: "bad_amount" };
   if (r.cents === 0) return { cents: 0 };
@@ -39,22 +43,57 @@ function moneyOf(value, unit) {
   if (unit === "dollars" || decimals(s) || /\$/.test(s)) return { cents: r.cents };
   return { ask: "unit", cents: r.cents };
 }
+// What an amount field says about itself: a decimal point or a $ is dollars, a name with "cents" in it is cents. null: ask her.
+const saysUnit = (path, value) => (/\bcents\b/.test(nameOf(path)) ? "cents" : decimals(value) || /\$/.test(value) ? "dollars" : null);
+
 const SLASH = /^(\d{1,2})[/\-](\d{1,2})[/\-](\d{2}|\d{4})(?=$|[T ,])/;
+const real = day => { const t = Date.parse(`${day}T00:00:00Z`); return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === day; };   // there is no February 30
+// A zone somebody wrote: minutes from UTC, or a place whose clocks change. undefined: a word nobody can read.
+const MINUTES = { z: 0, utc: 0, gmt: 0, est: -300, edt: -240, cst: -360, cdt: -300, mst: -420, mdt: -360, pst: -480, pdt: -420, akst: -540, akdt: -480, hst: -600 };
+const PLACES = { et: "America/New_York", ct: "America/Chicago", mt: "America/Denver", pt: "America/Los_Angeles", eastern: "America/New_York", central: "America/Chicago", mountain: "America/Denver", pacific: "America/Los_Angeles" };
+function zoneMinutes(zone, wall) {
+  const z = zone.toLowerCase().replace(/ (standard |daylight )?time$/, ""), m = /^(?:utc|gmt)?\s*([+-])(\d{1,2}):?(\d{2})?$/.exec(z);
+  if (m) return (m[1] === "-" ? -1 : 1) * (+m[2] * 60 + +(m[3] || 0));
+  if (own(MINUTES, z) !== undefined) return MINUTES[z];
+  const place = own(PLACES, z);
+  if (!place) return undefined;
+  const off = at => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: place, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(new Date(at)).map(x => [x.type, +x.value])); return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - at) / 60000); };
+  return off(wall - off(wall) * 60000);
+}
+// "1/1/2027 4:30:00 AM UTC", "Fri, 01 Jan 2027 04:30:00 GMT", "20:12:59 Jan 13, 2027 PST": { date, time (ms of the day), zone }.
+function partsOf(s) {
+  const t = s.replace(/^(mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+/i, "").replace(/^(\d{1,2}:\d{2}(?::\d{2})?)\s+(.*\d{4})(?=$|\s)/, "$2 $1");
+  const m = /^(.*?)(?:,|\s+at|T(?=\d))?\s*(?<=[\sT,])(\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?\s*([ap]\.?m\.?)?\s*(.*)$/i.exec(t);
+  if (!m) return { date: t, time: null, zone: "" };
+  const inside = /^\(([^)]*)\)$/.exec(m[6].trim()), zone = inside ? inside[1].trim() : m[6].replace(/\([^)]*\)\s*$/, "").trim();
+  const hour = m[5] ? (+m[2] % 12) + (/^p/i.test(m[5]) ? 12 : 0) : +m[2];
+  return { date: m[1].trim(), time: hour > 24 || +m[3] > 59 ? NaN : (hour * 60 + +m[3]) * 60000, zone };
+}
 // { day } | { ask: "order", a, b } | { reason }
 function dayOf(value, order, { timezone, today }) {
   let s = String(value).trim();
+  const bad = { reason: "bad_date" }, iso = /^\d{4}-\d{2}-\d{2}/.exec(s);
   if (/^\d{12,13}$/.test(s)) s = String(Math.floor(Number(s) / 1000));                  // milliseconds
-  let day = /^\d{9,11}$/.test(s) || /^\d{4}-\d{2}-\d{2}/.test(s) ? toCivilDate(s, timezone, { midnightIsDay: true }) : null;
+  if (iso && !real(iso[0])) return bad;
+  const p = partsOf(s), named = !!p.zone && !/^(z|utc|gmt|[+-]\d{2}:?(\d{2})?)$/i.test(p.zone);
+  let day = /^\d{9,11}$/.test(s) || (iso && !named) ? toCivilDate(s, timezone, { midnightIsDay: true }) : null;
   if (!day) {
-    const m = SLASH.exec(s), rest = s.replace(/,?\s+\d{1,2}:\d{2}.*$/, "");
-    const read = dayFirst => shape.normalizeDate(rest, { dayFirst, currentYear: Number(today.slice(0, 4)) }).value;
+    const m = SLASH.exec(p.date);
+    // The day it says, and with a zone beside its time the organization's own day at that moment.
+    const read = dayFirst => {
+      const said = shape.normalizeDate(p.date, { dayFirst, currentYear: Number(today.slice(0, 4)) }).value;
+      if (!said || !real(said) || !p.zone) return Number.isNaN(p.time) ? null : said;
+      const wall = Date.parse(`${said}T00:00:00Z`) + p.time, off = zoneMinutes(p.zone, wall);
+      if (off === undefined || Number.isNaN(wall)) return null;
+      return !off && !p.time ? said : orgToday({ timezone }, new Date(wall - off * 60000));   // ORG_TZ_SEAM_OK
+    };
     if (m) {
       const [a, b] = [+m[1], +m[2]];
-      if (a <= 12 && b <= 12 && a !== b) { if (!order) return { ask: "order", a: read(false), b: read(true) }; day = read(order === "dmy"); }
+      if (a <= 12 && b <= 12 && a !== b) { if (!order) { const x = read(false), y = read(true); return x && y ? { ask: "order", a: x, b: y } : bad; } day = read(order === "dmy"); }
       else day = read(a > 12);
     } else day = read(false);
   }
-  if (!day || day < "1900-01-01" || day > addDays(today, 1) || Number.isNaN(Date.parse(day))) return { reason: "bad_date" };
+  if (!day || day < "1900-01-01" || day > addDays(today, 1) || !real(day)) return bad;
   return { day };
 }
 const isDay = v => { const d = dayOf(v, "mdy", { timezone: "UTC", today: "2099-12-31" }); return !!d.day && !/^\d{1,8}$/.test(String(v).trim()); };
@@ -145,36 +184,37 @@ const pull = (e, path) => (path[0] === "^" ? at(e.root, path.slice(1)) : at(e.en
 async function suggest(bodies, { funds = [] } = {}) {
   await words2();
   const body = bodies[bodies.length - 1], list = listIn(body), choices = choicesOf(body, list), d = detect(choices);
-  const m = { ...BLANK, funds: {}, statuses: {}, instead: {}, list, amount: d.amount, date: d.date, paymentId: d.paymentId, email: d.email, fee: d.fee, net: d.fee ? null : d.net, fund: d.fund, repeats: d.repeats, status: d.status, refund: d.refund, campaign: d.campaign,
+  const m = { ...BLANK, units: {}, funds: {}, statuses: {}, instead: {}, list, amount: d.amount, date: d.date, paymentId: d.paymentId, email: d.email, fee: d.fee, net: d.fee ? null : d.net, fund: d.fund, repeats: d.repeats, status: d.status, refund: d.refund, campaign: d.campaign,
     donorName: d.first || d.last ? [d.first, d.last].filter(Boolean) : d.name ? [d.name] : [] };
   // A bare "type" or "event" is a status only when what it says is one.
   if (m.status && !/\b(status|state)$/.test(nameOf(m.status)) && !statusGuess(pull({ entry: (entriesOf(body, list) || [{}])[0].entry, root: body }, m.status))) m.status = null;
   return complete(m, bodies, funds);
 }
 
+// Every word of it has to be one of these. "refund_failed", "non-refundable" and "payment not completed" hold a word that isn't, so they are hers to say.
 const PAID = /^(paid|succeeded|success|successful|completed|complete|processed|settled|captured|received|approved|confirmed|active|charged|donated)$/;
+const ABOUT = /^(donation|payment|charge|gift|transaction|order|contribution|invoice|intent|checkout|session|recurring|subscription|partial|partially|full|fully|is|was|has|been)$/;
+const BACK = /^(refund|refunds|refunded|chargeback|reversed)$/;
 function statusGuess(v) {
   if (!has(v)) return null;
-  const s = String(v).trim().toLowerCase(), last = words(s).pop() || "";
-  if (/refund|chargeback|reversed/.test(s)) return "given_back";
-  if (/^(pending|processing|authorized|in progress|in_progress|requires_action|initiated|on hold|on_hold)$/.test(s)) return null;   // hers to say
-  return PAID.test(s) || (/donation|payment|charge|gift/.test(s) && PAID.test(last)) ? "paid" : null;
+  const w = words(v), last = w[w.length - 1] || "";
+  if (w.some(x => BACK.test(x))) return w.every(x => BACK.test(x) || ABOUT.test(x) || /^(created|issued|succeeded|completed|complete|processed)$/.test(x)) ? "given_back" : null;
+  return PAID.test(last) && w.every(x => PAID.test(x) || ABOUT.test(x)) ? "paid" : null;
 }
 // The questions a sample answers by itself: a decimal point says dollars, a field called amount_cents says cents, 26/12 says the day comes first, a status it
 // knows, a fund of the very same name. What it can't tell stays open for her.
 function complete(m, bodies, funds) {
-  const out = { ...m, funds: { ...m.funds }, statuses: { ...m.statuses } };
+  const out = { ...m, units: { ...m.units }, funds: { ...m.funds }, statuses: { ...m.statuses } };
   const name = s => String(s).trim().toLowerCase();
   for (const body of bodies) for (const e of entriesOf(body, m.list) || []) {
     const money = m.amount && pull(e, m.amount);
-    if (!out.unit && has(money) && (decimals(money) || /\$/.test(money)) && moneyOf(money, null).cents) out.unit = "dollars";
-    if (!out.unit && has(money) && /\bcents\b/.test(nameOf(m.amount)) && moneyOf(money, "cents").cents) out.unit = "cents";   // "amount_cents" says so itself
+    if (has(money) && !own(out.units, pathKey(m.amount))) { const u = saysUnit(m.amount, money); if (u && moneyOf(money, u).cents) out.units[pathKey(m.amount)] = u; }
     const day = m.date && pull(e, m.date), s = has(day) && SLASH.exec(String(day).trim());
     if (!out.dateOrder && s) { if (+s[1] > 12 && +s[2] <= 12) out.dateOrder = "dmy"; else if (+s[2] > 12 && +s[1] <= 12) out.dateOrder = "mdy"; }
     const st = m.status && pull(e, m.status), guess = statusGuess(st);
-    if (guess && !out.statuses[name(st)]) out.statuses[name(st)] = guess;
+    if (guess && !own(out.statuses, name(st))) out.statuses[name(st)] = guess;
     const f = m.fund && pull(e, m.fund);
-    if (has(f) && !out.funds[name(f)]) { const hit = funds.filter(x => name(x.name) === name(f)); if (hit.length === 1) out.funds[name(f)] = hit[0].id; }
+    if (has(f) && !own(out.funds, name(f))) { const hit = funds.filter(x => name(x.name) === name(f)); if (hit.length === 1) out.funds[name(f)] = hit[0].id; }
   }
   return out;
 }
@@ -183,10 +223,9 @@ function complete(m, bodies, funds) {
 function cleanMapping(raw, funds) {
   const path = p => (Array.isArray(p) && p.length && p.length <= 14 && p.every(x => (typeof x === "string" && x.length <= 200) || (Number.isInteger(x) && x >= 0 && x < 1000)) ? p : null);
   const paths = (v, n) => (Array.isArray(v) ? v.map(path).filter(Boolean).slice(0, n) : []);
-  const r = raw && typeof raw === "object" ? raw : {}, m = { ...BLANK, funds: {}, statuses: {}, instead: {} };
+  const r = raw && typeof raw === "object" ? raw : {}, m = { ...BLANK, units: {}, funds: {}, statuses: {}, instead: {} };
   m.list = Array.isArray(r.list) && !r.list.length ? [] : path(r.list);
   for (const f of FIELDS) m[f] = path(r[f]);
-  m.unit = ["dollars", "cents"].includes(r.unit) ? r.unit : null;
   m.dateOrder = ["mdy", "dmy"].includes(r.dateOrder) ? r.dateOrder : null;
   m.noPaymentId = r.noPaymentId === true && !m.paymentId;
   m.donorName = paths(r.donorName, 3); m.notes = paths(r.notes, 12);
@@ -195,18 +234,50 @@ function cleanMapping(raw, funds) {
   for (const [k, v] of Object.entries(r.funds || {}).slice(0, 500)) if (v === "none" || live.has(v)) m.funds[String(k).trim().toLowerCase().slice(0, 300)] = v;
   for (const [k, v] of Object.entries(r.statuses || {}).slice(0, 200)) if (STATUS_ANSWERS.includes(v)) m.statuses[String(k).trim().toLowerCase().slice(0, 300)] = v;
   for (const [k, v] of Object.entries(r.instead || {})) if (FIELDS.includes(k)) m.instead[k] = paths(v, 10);
+  for (const [k, v] of Object.entries(r.units || {}).slice(0, 30)) if (["dollars", "cents"].includes(v) && [m.amount, ...(m.instead.amount || [])].some(p => p && pathKey(p) === k)) m.units[k] = v;
   return m;
 }
 
 // ── ONE GIFT, READ BY A MAPPING ────────────────────────────────────────────
-const TEST_NAMES = new Set(["test", "is test", "test mode", "testmode", "is test mode", "sandbox", "is sandbox"]), LIVE_NAMES = new Set(["livemode", "live mode", "live", "is live"]);
 const yes = v => /^(true|1|yes|y|test)$/i.test(String(v).trim()), no = v => /^(false|0|no|n)$/i.test(String(v).trim());
-// `test: true`, `livemode: false`, `mode: "test"`: on the gift, the message, or one level in.
-const isTest = e => [...leavesOf(e.entry), ...(e.root === e.entry ? [] : leavesOf(Array.isArray(e.root) ? {} : e.root).filter(l => !l.path.some(p => typeof p === "number")))].some(l => {
-  if (l.path.length > 2 || typeof l.path[l.path.length - 1] === "number") return false;
-  const n = nameOf(l.path);
-  return (TEST_NAMES.has(n) && yes(l.value)) || (LIVE_NAMES.has(n) && no(l.value)) || (/^(mode|environment|env)$/.test(n) && /^(test|sandbox)$/i.test(String(l.value).trim()));
+// What a message says around its list of gifts. Read once for a message, however many gifts it holds.
+const AROUND = new WeakMap();
+function around(e) {
+  if (e.root === e.entry || Array.isArray(e.root)) return [];
+  if (!AROUND.has(e.root)) AROUND.set(e.root, leavesOf(e.root).filter(l => !l.path.some(p => typeof p === "number")));
+  return AROUND.get(e.root);
+}
+// `test: true`, `isTestDonation: "true"`, `livemode: false`, `payment_mode: "test"`, `event: "test"`, however deep. A question a donor answered isn't one.
+const TEST_NAME = /^(is )?(test|sandbox)( ?(mode|donation|gift|payment|transaction|order|charge|event|webhook|message|data))?$/, LIVE_NAME = /^(is )?live( ?mode)?$/;
+const isTest = e => [...leavesOf(e.entry), ...around(e)].some(l => {
+  if (l.path.some(p => typeof p === "number") || /\b(custom|questions?|answers?|notes?|comments?)\b/.test(longName(l.path))) return false;
+  const n = nameOf(l.path), v = String(l.value).trim();
+  return (TEST_NAME.test(n) && yes(v)) || (LIVE_NAME.test(n) && no(v)) || (/\b(mode|environment|env)$/.test(n) && /^(test|sandbox)$/i.test(v))
+    || (/^((event|webhook) ?)?(event|type|action|topic|kind)$/.test(n) && /^(test|ping|(webhook|event)[ ._-]test|test[ ._-](event|webhook|message|donation|payment|gift))$/i.test(v));
 });
+// A currency anywhere in it that isn't the dollar: mc_currency, donationCurrency, currency.code, on the gift or around the list.
+const DOLLARS = /^(usd|us ?\$|\$|us|840|((us|u\.s\.|united states|american) )?dollars?)$/i;
+function otherMoney(e) {
+  return [...leavesOf(e.entry), ...around(e)].find(l => {
+    const n = longName(l.path), v = String(l.value).trim();
+    if (!has(l.value) || !/currency|\bccy\b/.test(n) || /\b(rate|exponent|decimals?|precision|digits|format|position|separator|conversion|fee|amount)$/.test(n)) return false;
+    return !DOLLARS.test(v) && !/\busd\b/i.test(v) && !/^(true|false)$/i.test(v) && (/\p{L}|\p{Sc}/u.test(v) || /^\d{3}$/.test(v));
+  }) || null;
+}
+// A word like "refund" in a field she hasn't matched: { label, value }. A gift is never made, or passed over as a repeat, on top of one.
+const BACK_WORD = /\b(refund|refunds|refunded|chargeback|chargebacks|reversed|reversal|disputed)\b/, NOTHING = /^(false|0+([.,]0+)?|no|n|none|null|n\/a|never|not\b.*|non\b.*|un\w+)$/i;
+function saysBack(e, m) {
+  const known = new Set([m.status, m.refund, ...((m.instead || {}).status || []), ...((m.instead || {}).refund || [])].filter(Boolean).map(pathKey));
+  const look = (l, path) => {
+    const v = String(l.value).trim(), n = longName(l.path);
+    if (!has(l.value) || known.has(pathKey(path)) || NOTHING.test(v.replace(/[_-]/g, " "))) return false;
+    if (BACK_WORD.test(n)) return !/\b(policy|url|link|href|window|terms|allowed|eligible|enabled|email|object|days)\b/.test(n);
+    return v.length <= 80 && /\b(type|event|status|state|action|topic|kind)$/.test(n) && BACK_WORD.test(words(v).join(" "));
+  };
+  const hits = [...leavesOf(e.entry).filter(x => look(x, x.path)), ...around(e).filter(x => look(x, ["^", ...x.path]))];
+  const centsOf = l => { const m = moneyOf(l.value, saysUnit(l.path, l.value)); return BACK_WORD.test(longName(l.path)) && !m.ask && m.cents > 0 ? m.cents : null; }, l = hits.find(centsOf) || hits[0];
+  return l ? { field: pathText(l.path), value: String(l.value).trim().slice(0, 60), cents: centsOf(l) } : null;
+}
 const wait = (reason, problem, detail = {}) => ({ state: "waiting", reason, problem: [reason, problem].filter(x => x != null).join(":").slice(0, 400), detail });
 
 // Where a missing field may have gone: the only spare one that reads as that kind of thing. Two, and nobody is offered either.
@@ -217,7 +288,10 @@ function movedTo(e, mapping, field, body) {
   if (!fits) return null;
   const leaves = Array.isArray(body) || e.entry === e.root ? leavesOf(e.entry) : [...leavesOf(e.entry), ...choicesOf(body, mapping.list).filter(l => l.path[0] === "^")];
   const hits = leaves.filter(l => has(l.value) && !taken.has(JSON.stringify(l.path)) && fits(l));
-  return hits.length === 1 ? { path: hits[0].path, to: pathText(hits[0].path), value: String(hits[0].value).slice(0, 80) } : null;
+  if (hits.length !== 1) return null;
+  const { path, value } = hits[0], money = field === "amount" ? moneyOf(value, saysUnit(path, value)) : null;
+  // Somebody's email is read off the message when it is shown, never kept beside it (waits.js listOf).
+  return { path, to: pathText(path), ...(field === "email" ? {} : { value: String(value).slice(0, 80) }), ...(money && !money.ask && money.cents ? { cents: money.cents } : {}) };
 }
 
 /**
@@ -226,25 +300,29 @@ function movedTo(e, mapping, field, body) {
  * The payment id is answered even when the rest can't be read, so a later message about the same payment can settle it.
  */
 function readGift(e, m, env, body) {
-  const get = f => { for (const p of [m[f], ...((m.instead || {})[f] || [])]) { if (!p) continue; const v = pull(e, p); if (has(v)) return v; } return undefined; };
+  const find = f => { for (const p of [m[f], ...((m.instead || {})[f] || [])]) { if (!p) continue; const v = pull(e, p); if (has(v)) return { v, p }; } return {}; };
+  const get = f => find(f).v;
   const missing = f => { const to = m[f] ? movedTo(e, m, f, body) : null; return wait("missing", `${f}:${to ? JSON.stringify(to.path) : ""}`, { field: f, was: m[f] ? pathText(m[f]) : null, ...(to || {}) }); };
   if (!e.entry || typeof e.entry !== "object") return wait("missing", "amount:", { field: "amount", was: pathText(m.amount) });
   if (isTest(e)) return { state: "test" };
 
   let paymentId = m.noPaymentId ? `noid-${env.hash}` : String(get("paymentId") ?? "").trim();
   if (paymentId.length > 200) paymentId = `long-${require("crypto").createHash("sha256").update(paymentId).digest("hex")}`;
-  const out = r => ({ ...r, paymentId: paymentId || null });
+  const out = r => ({ ...r, paymentId: paymentId || null, saysBack: r.state === "gift" ? r.saysBack : r.state === "waiting" ? saysBack(e, m) : null });
 
   let status = "paid";
   if (m.status) {
     const v = get("status");
     if (!has(v)) return out(missing("status"));
-    status = m.statuses[String(v).trim().toLowerCase()];
+    status = own(m.statuses, String(v).trim().toLowerCase());
   }
   if (status === "never" || status === "not_yet") return out({ state: status });
 
   // What else the message says, kept even on one that waits, so the card can name it.
-  const raw = get("amount"), money = has(raw) ? moneyOf(raw, m.unit) : null;
+  const { v: raw, p: rawAt } = find("amount"), unit = rawAt ? own(m.units, pathKey(rawAt)) || saysUnit(rawAt, raw) : null, money = has(raw) ? moneyOf(raw, unit) : null;
+  // A fee or a refund is in the amount's own unit, unless it says otherwise itself.
+  const beside = (v, p) => moneyOf(v, /\bcents\b/.test(nameOf(p)) ? "cents" : unit === "cents" && decimals(v) ? "dollars" : unit);
+  const askUnit = () => wait("unit", rawAt ? pathKey(rawAt) : null, { value: String(raw).slice(0, 60), path: rawAt || null });
   const when = get("date"), d = has(when) ? dayOf(when, m.dateOrder, env) : null;
   const name = m.donorName.map(p => pull(e, p)).filter(has).map(v => String(v).trim()).join(" ").replace(/\s+/g, " ").slice(0, 200);
   const email = shape.emailIdentity(get("email")) || "";
@@ -253,21 +331,21 @@ function readGift(e, m, env, body) {
   const hold = r => out({ ...r, about });
 
   if (!status) return hold(wait("status_new", String(get("status")).trim().toLowerCase(), { value: String(get("status")).trim().slice(0, 120) }));
-  const coin = [...leavesOf(e.entry)].find(l => /^(currency|currency code)$/.test(nameOf(l.path)) && has(l.value) && !/^(usd|us\$|\$|us dollars?|840)$/i.test(String(l.value).trim()));
+  const coin = otherMoney(e);
   if (coin) return hold(wait("currency", String(coin.value).trim().toUpperCase(), { value: String(coin.value).trim().slice(0, 12) }));
-  const back = get("refund"), b = has(back) ? moneyOf(back, m.unit) : null;
+  const back = get("refund"), b = has(back) ? beside(back, find("refund").p) : null;
 
   if (status === "given_back") {
     if (!paymentId || m.noPaymentId) return hold(m.noPaymentId ? wait("refund_no_id", null) : missing("paymentId"));
     const said = b && b.cents ? b : money;
     if (said && said.reason) return hold(wait(said.reason, String(b && b.cents ? back : raw).slice(0, 60), { value: String(b && b.cents ? back : raw).slice(0, 60) }));
-    if (said && said.ask) return hold(wait("unit", null, { value: String(raw).slice(0, 60) }));
+    if (said && said.ask) return hold(askUnit());
     return out({ state: "refund", refundCents: said && said.cents ? Math.abs(said.cents) : null, chosen: !!(b && b.cents), on: d && d.day ? d.day : null, about });
   }
 
   if (!money) return hold(missing("amount"));
   if (money.reason) return hold(wait(money.reason, money.reason === "currency" ? "" : null, { value: String(raw).slice(0, 60), field: "amount" }));
-  if (money.ask) return hold(wait("unit", null, { value: String(raw).slice(0, 60) }));
+  if (money.ask) return hold(askUnit());
   if (cents === 0) return out({ state: "never" });   // $0: a card check or a free ticket. No money, so nothing to wait for.
   if (cents < 0) return hold(wait("negative", null, { value: String(raw).slice(0, 60) }));
   if (!d) return hold(missing("date"));
@@ -278,14 +356,14 @@ function readGift(e, m, env, body) {
 
   let feeCents = 0;
   const f = get("fee"), n = get("net");
-  if (has(f)) { const x = moneyOf(f, m.unit); if (x.cents === undefined || x.ask || x.cents < 0) return hold(wait("fee", null, { value: String(f).slice(0, 60) })); feeCents = x.cents; }
-  else if (has(n)) { const x = moneyOf(n, m.unit); if (x.cents === undefined || x.ask) return hold(wait("fee", null, { value: String(n).slice(0, 60) })); feeCents = cents - x.cents; }
+  if (has(f)) { const x = beside(f, find("fee").p); if (x.cents === undefined || x.ask || x.cents < 0) return hold(wait("fee", null, { value: String(f).slice(0, 60) })); feeCents = x.cents; }
+  else if (has(n)) { const x = beside(n, find("net").p); if (x.cents === undefined || x.ask) return hold(wait("fee", null, { value: String(n).slice(0, 60) })); feeCents = cents - x.cents; }
   if (feeCents < 0 || feeCents > cents) return hold(wait("fee", null, { value: String(has(f) ? f : n).slice(0, 60) }));
 
   let fundId = null, fundSaid = false;
   const fv = m.fund ? get("fund") : undefined;
   if (has(fv)) {
-    const key = String(fv).trim().toLowerCase().slice(0, 300), to = m.funds[key], fund = env.funds.find(x => x.id === to && !x.retired);
+    const key = String(fv).trim().toLowerCase().slice(0, 300), to = own(m.funds, key), fund = env.funds.find(x => x.id === to && !x.retired);
     if (to !== "none" && !fund) return hold(wait("fund_new", key, { value: String(fv).trim().slice(0, 120) }));
     fundId = to === "none" ? null : to; fundSaid = true;
   }
@@ -296,7 +374,7 @@ function readGift(e, m, env, body) {
   const notes = m.notes.map(p => [pathText(p), pull(e, p)]).filter(([, v]) => has(v)).map(([k, v]) => `${k}: ${String(v).trim()}`);
   let refundCents = null;
   if (b) { if (b.cents === undefined || b.ask) return hold(wait(b.ask ? "unit" : "bad_amount", null, { value: String(back).slice(0, 60) })); refundCents = Math.abs(b.cents) || null; }
-  return out({ state: "gift", about, refundCents, repeats, campaign, fundSaid,
+  return out({ state: "gift", about, saysBack: refundCents ? null : saysBack(e, m), refundCents, repeats, campaign, fundSaid,
     row: { externalId: paymentId, occurredAt: d.day, amountCents: cents, feeCents, donorName: name, donorEmail: email, recurringRef, status: "completed", memo: notes.join(" · "), fundId } });
 }
 
@@ -312,4 +390,4 @@ function missingOf(m, result) {
 }
 const FIELD_OF = { unit: "amount", bad_amount: "amount", negative: "amount", currency: "amount", date_order: "date", bad_date: "date", status_new: "status", fund_new: "fund", fee: "fee", refund_no_id: "paymentId" };
 
-module.exports = { BLANK, FIELDS, STATUS_ANSWERS, ready: words2, suggest, complete, cleanMapping, entriesOf, choicesOf, pull, readGift, missingOf, has, moneyOf, dayOf };
+module.exports = { BLANK, FIELDS, STATUS_ANSWERS, ready: words2, suggest, complete, cleanMapping, entriesOf, choicesOf, pull, readGift, missingOf, has, own, pathKey, saysUnit, moneyOf, dayOf };
