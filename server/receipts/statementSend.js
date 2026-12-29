@@ -14,7 +14,7 @@ const JQ = require("../jobs/jobQueue");
 const SEND_PLAN = require("../mail/sendPlan");
 const CONFIRM_SCOPE = require("../mail/confirmScope");
 const PLAN = require("./statementPlan");
-const { contextFor, judge } = require("./statementOutOfDate");   // FIX-202: right, line by line
+const { contextFor, judge, earlierGone, stillHave } = require("./statementOutOfDate");   // FIX-202: right, line by line
 const { FACTS, RUN_STANDING } = require("./statementFacts");   // FIX-70: each paper's few facts, read once
 const { paperFieldsMissing, paperBlockSentence } = require("../../shared/receiptsReady.js");   // YEAREND-2: what the paper itself lacks
 
@@ -109,9 +109,10 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
   }
 
   // Why one that isn't right waits, what became of it, and what to do.
-  function notRight({ r, j }, on) {
+  function notRight({ r, j, earlier }, on) {
     const went = r.sent_at ? `It was emailed to ${r.sent_to || "them"} on ${day(on(r.sent_at))}.` : r.mailed_at ? `It was marked as mailed on ${day(on(r.mailed_at))}.` : null;
     if (j.nothingLeft && went) return [...j.why, went, "Tell them not to use it."].join(" ");
+    if (j.nothingLeft && earlier) return [...j.why, stillHave(earlier, on)].join(" ");
     const why = j.why || [j.hand ? "They're marked deceased now, so a run leaves them out. If the family asks for one, make it from their profile." : "Their gifts are on another statement now: their household's, or their own."];
     return [...why, went, j.whole || (j.right && j.hand) ? null : went ? "Make the statements again to get a corrected one." : "Make the statements again, then send."].filter(Boolean).join(" ");
   }
@@ -130,6 +131,7 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
       const same = !!j.right && !!e;
       who.push({ r, e, same, j, to: e && e.emailTo, name: snap(r).donorName, mailable: !!(e && e.mailable) });
     }
+    if (mail) { const had = await earlierGone(query, org.id, who.filter(w => w.j.nothingLeft && !w.r.sent_at && !w.r.mailed_at).map(w => w.r.id)); for (const w of who) w.earlier = had.get(w.r.id) || null; }
     const decisions = !mail ? new Map() : await donorMailDecisions("year_end", who.filter(w => w.to).map(w => ({ id: w.to.donorId, email: w.to.email })), org.id);
     for (const w of who) {
       const s = snap(w.r), d = w.to && (decisions.get ? decisions.get(w.to.donorId) : decisions[w.to.donorId]);

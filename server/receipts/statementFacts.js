@@ -24,13 +24,13 @@ const RUN_STANDING = `(SELECT run_id, org_id, entry_key, receipt_id, change FROM
 const keyOf = r => (r.type === "household_year_end" ? `h:${r.household_id}` : `d:${r.donor_id}`);
 // `old` is statementOutOfDate.js's list, the one answer to "is this paper still right?" (FIX-202). The rest is how it adds up:
 // `built` + `again` + `bad` + `none` is everyone who gets a statement today, and `again` + `left` + `hand` + `other` is `old`.
-async function built(query, orgId, year, plan, { today, day }) {
+async function built(query, orgId, year, plan, { today, day, lines }) {
   const want = new Set(plan.all.map(e => e.key)), right = new Set(), had = new Set();
   let gone = 0;
   const rows = await query(
     `SELECT r.id, r.type, r.donor_id, r.household_id, (r.sent_at IS NOT NULL OR r.mailed_at IS NOT NULL) AS gone, ${FACTS("r")} AS facts
        FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.type IN ('year_end','household_year_end') AND r.voided_at IS NULL`, [orgId, year]);
-  const old = rows.length ? await require("./statementOutOfDate").outOfDate(query, orgId, year, plan, { today, day }) : [], wrong = new Set(old.map(o => o.receiptId));
+  const old = rows.length ? await require("./statementOutOfDate").outOfDate(query, orgId, year, plan, { today, day, lines }) : [], wrong = new Set(old.map(o => o.receiptId));
   for (const r of rows) {
     const key = keyOf(r);
     if (!want.has(key)) continue;

@@ -38,9 +38,24 @@ function minus(a, b) {
 }
 const thing = l => (l.refund ? `${usd(Math.abs(l.cents))} refund` : `${usd(l.cents)} gift`);
 
+// Nearly every paper lists the same lines in the same order. Walked side by side, without building anything, so a year of
+// 9,000 is quick; anything else takes the long way below.
+const DAYS = new Map();
+function dayOf(d) { if (!d) return ""; const k = String(d); if (!DAYS.has(k)) { if (DAYS.size > 5000) DAYS.clear(); DAYS.set(k, say(k)); } return DAYS.get(k); }
+function inOrder(now, paper) {
+  const a = now.lines, b = paper.lines || [];
+  if (!b.length || a.length !== b.length || now.totalCents !== cents(paper.amount) || now.deductibleCents !== cents(paper.deductible_amount)) return false;
+  return a.every((l, i) => { const p = b[i];
+    if (l.kind === "property" || p.kind !== l.kind) return false;
+    return l.amountCents === cents(p.amount) && l.deductibleCents === cents(p.deductibleAmount) && (l.elsewhere || "") === (p.elsewhere || "") && (l.who || "") === (p.who || "") && dayOf(l.date) === (p.date || ""); });
+}
+
 // `now` is what the statement would list ({ lines, totalCents, deductibleCents }), `paper` { amount, deductible_amount, lines }.
 function whyNot(now, paper, year) {
-  const property = propertyKey(now.lines, say) !== propertyKey(paper.lines), PROPERTY = "What it says about a gift of property isn't what is on file now.";
+  if (inOrder(now, paper)) return [];
+  // Whose property it was goes by the same `who` as the money: a giver's new name isn't a change.
+  const owned = lines => (lines || []).map(l => ({ ...l, giver: l.who || "" }));
+  const property = propertyKey(owned(now.lines), say) !== propertyKey(owned(paper.lines)), PROPERTY = "What it says about a gift of property isn't what is on file now.";
   const total = now.totalCents !== cents(paper.amount), part = now.deductibleCents !== cents(paper.deductible_amount);
   const was = (paper.lines || []).filter(l => l.kind !== "property"), file = now.lines.filter(l => l.kind !== "property");
   // A paper from before lines said what they are (YEAREND-1) can only be asked for its totals, and whether it says why an
@@ -100,21 +115,31 @@ async function linesOf(query, orgId, ids) {
       FROM (SELECT id, snapshot::jsonb - 'orgLogo' AS s FROM receipts WHERE org_id = ? AND id = ANY(?::text[]) OFFSET 0) x`, [orgId, ids]);
   return new Map(rows.map(r => [r.id, r]));
 }
+// The same for a whole year, asked for before the plan is worked out so the two don't wait for each other: on 9,000 papers
+// with a logo each this is the slow part. One made in between isn't in it and is read on its own.
+function yearLines(query, orgId, year) {
+  const p = query(`SELECT id FROM receipts WHERE org_id = ? AND tax_year = ? AND type IN ('year_end','household_year_end') AND voided_at IS NULL`, [orgId, year]).then(rows => linesOf(query, orgId, rows.map(r => r.id)));
+  p.catch(() => {});   // whoever awaits it gets the error; a request that failed first doesn't leave it unhandled
+  return p;
+}
 const idsOn = r => (r.type === HOUSE && Array.isArray(r.memberIds) && r.memberIds.length ? r.memberIds : [r.donor_id]).filter(Boolean);
 
 // Everything judge() reads, for all of `papers` at once, and `papers` given their lines. `plan` is the year's (planYear);
 // without one (one paper, one click) only the people on the papers, and their households, are read.
-async function contextFor(query, orgId, year, papers, { plan = null, today }) {
-  const lines = await linesOf(query, orgId, papers.map(r => r.id));
+async function contextFor(query, orgId, year, papers, { plan = null, today, lines: early = null }) {
+  const lines = new Map(await early || []), rest = papers.map(r => r.id).filter(id => !lines.has(id));
+  for (const [id, x] of await linesOf(query, orgId, rest)) lines.set(id, x);
   for (const r of papers) { const x = lines.get(r.id) || {}; r.lines = Array.isArray(x.lines) ? x.lines : []; r.members = x.members; r.memberIds = x.ids; }
   const people = new Map((plan ? plan.people : []).map(d => [d.id, d])), hh = [...new Set(papers.map(r => r.household_id).filter(Boolean))];
   const missing = [...new Set(papers.flatMap(idsOn))].filter(id => !people.has(id));
   for (const d of await peopleById(query, orgId, PLAN.PERSON_COLS, missing, plan ? [] : hh)) people.set(d.id, d);
   const gifts = plan ? plan.gifts : await YEAR.yearGifts(query, orgId, year, [...people.keys()]);
   const households = new Map((await householdsById(query, orgId, hh)).map(h => [h.id, h]));
-  const giftsOf = new Map(), membersOf = new Map(), on = new Map();
-  for (const g of gifts) (giftsOf.get(g.donor_id) || giftsOf.set(g.donor_id, []).get(g.donor_id)).push(g);
-  for (const d of people.values()) if (d.household_id && giftsOf.has(d.id)) (membersOf.get(d.household_id) || membersOf.set(d.household_id, []).get(d.household_id)).push(d);
+  // Whose gifts are whose is only needed for a paper that doesn't match today's list, so it is worked out when first asked.
+  const on = new Map();
+  let gm = null, hm = null;
+  const giftsOf = id => { if (!gm) { gm = new Map(); for (const g of gifts) (gm.get(g.donor_id) || gm.set(g.donor_id, []).get(g.donor_id)).push(g); } return gm.get(id) || []; };
+  const membersOf = id => { if (!hm) { hm = new Map(); for (const d of people.values()) if (d.household_id && giftsOf(d.id).length) (hm.get(d.household_id) || hm.set(d.household_id, []).get(d.household_id)).push(d); } return hm.get(id) || []; };
   for (const e of plan ? plan.all : []) for (const p of e.people) on.set(p.id, e);
   return { year, today, plan, people, households, giftsOf, membersOf, on, want: new Map((plan ? plan.all : []).map(e => [e.key, e])),
     reason: new Map((plan ? plan.leftOutAll : []).map(x => [x.donorId, x.reason])), refunded: plan ? plan.refunded : await YEAR.refundParents(query, orgId, year, gifts) };
@@ -153,7 +178,7 @@ function withGivers(file, r, ctx) {
 function judge(r, ctx) {
   const { year, today, refunded } = ctx, house = r.type === HOUSE, ids = idsOn(r), ppl = ids.map(id => ctx.people.get(id)).filter(Boolean);
   if (!ppl.length || ppl.some(d => d.erased_at) || ppl.every(d => d.deleted_at)) return { skip: true };
-  const giftsOf = list => list.flatMap(d => ctx.giftsOf.get(d.id) || []);
+  const giftsOf = list => list.flatMap(d => ctx.giftsOf(d.id));
   const today1 = ctx.want.get(house ? `h:${r.household_id}` : `d:${r.donor_id}`);
   const check = now => { const w = house ? withGivers(now.lines, r, ctx) : { file: now.lines, paper: r.lines }; return whyNot({ ...now, lines: w.file }, { ...r, lines: w.paper }, year); };
   const dead = ppl.some(d => d.deceased === true), hand = !!ctx.plan && !runDoes(r, ctx);
@@ -162,7 +187,7 @@ function judge(r, ctx) {
   let own;
   if (!house) own = [PLAN.personEntry(ppl[0], { gifts: giftsOf(ppl), refunded, today })];
   else {
-    const hh = ctx.households.get(r.household_id), found = hh ? ctx.membersOf.get(hh.id) || [] : ppl;   // a household since taken apart: the people on the paper
+    const hh = ctx.households.get(r.household_id), found = hh ? ctx.membersOf(hh.id) : ppl;   // a household since taken apart: the people on the paper
     own = [true, false].map(asked => PLAN.householdEntry(hh || { id: r.household_id, name: r.name, primary_donor_id: r.donor_id }, { found, gifts: giftsOf(found), refunded, today, asked, year }));
   }
   const could = [today1, ...own.map(o => o.entry)].filter(Boolean), right = could.find(e => e !== today1 && !check(e).length);
@@ -171,13 +196,13 @@ function judge(r, ctx) {
   if (!e) {
     const no = (own.find(o => o.reason === "no_description" || o.reason === "no_name") || {});
     if (no.reason) return { why: [no.sentence], entry: null, hand: true, whole: true };
-    return { why: [`Nothing is left to state for ${year}.`, hand ? "A run leaves it on file, since it was made for the family of someone who has died." : "Making the statements again withdraws this one, and no new one is made."], entry: null, nothingLeft: true, hand, whole: true };
+    return { why: [`Nothing is left to state for ${year}.`, hand ? "A run leaves it on file, since it is for someone who has died." : "Making the statements again withdraws this one, and no new one is made."], entry: null, nothingLeft: true, hand, whole: true };
   }
   let why = check(e);
   if (house) {
     // Somebody on the paper who isn't on today's statement: their own gifts are still what is said of them, so a refund is a
     // refund and not a gift that isn't on file; and if they have something to state, that they aren't on it.
-    const off = ppl.filter(d => !d.deleted_at && !e.people.some(p => p.id === d.id)).map(d => ({ d, ST: statementLines(ctx.giftsOf.get(d.id) || [], { year: true, refunded }) }));
+    const off = ppl.filter(d => !d.deleted_at && !e.people.some(p => p.id === d.id)).map(d => ({ d, ST: statementLines(ctx.giftsOf(d.id), { year: true, refunded }) }));
     if (off.length) {
       const lines = [...e.lines, ...off.flatMap(x => x.ST.lines.map(l => ({ ...l, giver: x.d.name, giverId: x.d.id })))];
       const all = { lines, totalCents: YEAR.add(lines, l => l.amountCents), deductibleCents: YEAR.add(lines, l => l.deductibleCents) };
@@ -186,28 +211,53 @@ function judge(r, ctx) {
     }
   }
   if (why.length > SAID) why = [...why.slice(0, SAID - 1), `And ${(why.length - SAID + 1).toLocaleString("en-US")} more changes.`];
-  if (hand && dead) why.push("Make it again from their profile.");
+  if (hand && dead) why.push(house ? "Make the household's statement again from a member's profile." : "Make it again from their profile.");
   return { why, entry: e, hand, whole: hand && dead };
 }
+
+// Does this one paper say what `entry` says? For the run behind the list's button, which leaves a right one alone
+// (statementIssue.js). `r` carries its whole snapshot.
+async function saysNow(query, orgId, r, entry, year) {
+  const s = (typeof r.snapshot === "string" ? JSON.parse(r.snapshot || "{}") : r.snapshot) || {};
+  const paper = { type: r.type, amount: s.totalAmount, deductible_amount: s.totalDeductible, lines: Array.isArray(s.lineItems) ? s.lineItems : [], members: s.members, memberIds: s.memberIds };
+  if (r.type !== HOUSE) return !whyNot(entry, paper, year).length;
+  const people = new Map((await peopleById(query, orgId, "d.id", Array.isArray(s.memberIds) ? s.memberIds : [])).map(d => [d.id, d]));
+  const w = withGivers(entry.lines, paper, { people });
+  return !whyNot({ ...entry, lines: w.file }, { ...paper, lines: w.paper }, year).length;
+}
+
+// Of these statements that never went out, those whose donor has an earlier one that did: the one a run made this one in
+// place of, or one further back. Map id -> { how, on } (`on` null when that one can't be read any more).
+async function earlierGone(query, orgId, ids) {
+  if (!ids.length) return new Map();
+  const rows = await query(`WITH RECURSIVE back AS (
+        SELECT r.id AS of, r.id, r.replaces_id, NULL::timestamptz AS sent_at, NULL::timestamptz AS mailed_at, 0 AS n FROM receipts r WHERE r.org_id = ? AND r.id = ANY(?::text[])
+        UNION ALL SELECT b.of, p.id, p.replaces_id, p.sent_at, p.mailed_at, b.n + 1 FROM back b JOIN receipts p ON p.id = b.replaces_id AND p.org_id = ? WHERE b.sent_at IS NULL AND b.mailed_at IS NULL AND b.n < 50)
+      SELECT r.id, x.sent_at, x.mailed_at, COALESCE((r.facts ->> 'replacesSent') = 'true', false) AS told FROM receipts r
+        LEFT JOIN LATERAL (SELECT sent_at, mailed_at FROM back b WHERE b.of = r.id AND (b.sent_at IS NOT NULL OR b.mailed_at IS NOT NULL) LIMIT 1) x ON true
+       WHERE r.org_id = ? AND r.id = ANY(?::text[])`, [orgId, ids, orgId, orgId, ids]);
+  return new Map(rows.filter(x => x.sent_at || x.mailed_at || x.told).map(x => [x.id, { how: x.sent_at ? "emailed" : "marked as mailed", on: x.sent_at || x.mailed_at || null }]));
+}
+const stillHave = (g, day) => `They still have an earlier one${g.on ? `, ${g.how} on ${say(day(g.on))}` : ""}: tell them not to use it.`;
 
 // Every standing paper of the year that isn't right, the ones a donor already has first, then by name. One for somebody
 // today's list covers another way (their own, made by hand, beside a household's) is compared with their own gifts, so it
 // isn't called wrong for being separate. `day` writes an instant as the org's own civil day.
-async function outOfDate(query, orgId, year, plan, { today, day }) {
+async function outOfDate(query, orgId, year, plan, { today, day, lines }) {
   const { FACTS } = require("./statementFacts");
   const rows = await query(`SELECT r.id, r.type, r.donor_id, r.household_id, r.receipt_number, r.amount, r.deductible_amount, r.sent_at, r.sent_to, r.mailed_at, ${FACTS("r")} ->> 'donorName' AS name
       FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.type IN ('year_end','household_year_end') AND r.voided_at IS NULL ORDER BY r.created_at DESC, r.id`, [orgId, year]);
   if (!rows.length) return [];
-  const ctx = await contextFor(query, orgId, year, rows, { plan, today }), out = [];
-  for (const r of rows) {
-    const j = judge(r, ctx);
-    if (j.skip || j.right) continue;
+  const ctx = await contextFor(query, orgId, year, rows, { plan, today, lines }), out = [];
+  const wrong = rows.map(r => ({ r, j: judge(r, ctx) })).filter(x => !x.j.skip && !x.j.right);
+  const before = await earlierGone(query, orgId, wrong.filter(x => x.j.nothingLeft && !x.r.sent_at && !x.r.mailed_at).map(x => x.r.id));
+  for (const { r, j } of wrong) {
     const had = r.sent_at ? "emailed" : r.mailed_at ? "mailed" : null, key = r.type === HOUSE ? `h:${r.household_id}` : `d:${r.donor_id}`;
     out.push({ receiptId: r.id, donorId: r.donor_id, name: r.name || "A person on file", household: r.type === HOUSE, number: r.receipt_number,
-      why: j.nothingLeft && had ? [...j.why, "Tell them not to use it."] : j.why, nothingLeft: !!j.nothingLeft, hand: !!j.hand, key: ctx.want.has(key) ? key : null,
+      why: j.nothingLeft && had ? [...j.why, "Tell them not to use it."] : before.has(r.id) ? [...j.why, stillHave(before.get(r.id), day)] : j.why, nothingLeft: !!j.nothingLeft, hand: !!j.hand, key: ctx.want.has(key) ? key : null,
       saysCents: cents(r.amount), nowCents: j.entry ? j.entry.totalCents : j.nothingLeft ? 0 : null, had, hadOn: had ? say(day(r.sent_at || r.mailed_at)) : null });
   }
   return out.sort((a, b) => !!b.had - !!a.had || a.name.localeCompare(b.name) || a.receiptId.localeCompare(b.receiptId));
 }
 
-module.exports = { whyNot, contextFor, judge, nobodyLeft, outOfDate };
+module.exports = { whyNot, contextFor, judge, nobodyLeft, outOfDate, yearLines, saysNow, earlierGone, stillHave };

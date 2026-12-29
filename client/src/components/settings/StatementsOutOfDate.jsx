@@ -61,7 +61,7 @@ export function StatementsOutOfDate({ ready, onMake, cant, why, busy }) {
       </div>}
       {run > 0 && <>
         <button type="button" data-testid="out-of-date-make" disabled={cant} title={why} onClick={onMake} style={{ font: "inherit", fontSize: 12.5, fontWeight: 700, borderRadius: 8, padding: "9px 16px", marginTop: 14, cursor: cant ? "not-allowed" : "pointer", opacity: cant ? 0.6 : 1, background: T.green, color: T.onFill, border: "1px solid " + T.greenLine }}>{busy ? "Starting…" : "Make the statements again"}</button>
-        <div data-testid="out-of-date-says" style={{ ...small, marginTop: 8 }}>{makes}, for everyone, whatever is picked in the boxes below.{ready.built > 0 ? ` The ${num(ready.built)} that ${ready.built === 1 ? "is right stays as it is" : "are right stay as they are"}.` : ""} A new one says which statement it replaces, if that one went out. It sends nothing: email or print them after.</div>
+        <div data-testid="out-of-date-says" style={{ ...small, marginTop: 8 }}>{makes}, for everyone, whatever is picked in the boxes below.{ready.built > 0 ? ` The ${num(ready.built)} that ${ready.built === 1 ? "is right stays as it is" : "are right stay as they are"}. One that hasn't gone out picks up a new name or address.` : ""} A new one says which statement it replaces, if that one went out. It sends nothing: email or print them after.</div>
       </>}
     </div>
   );
