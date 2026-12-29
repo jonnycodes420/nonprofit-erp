@@ -178,13 +178,13 @@ const SECRET = { body: "the metadata secret", headers: { "content-type": "text/p
   console.log("\n§5 every place Steward fetches a typed address is on it");
   {
     const read = f => require("../scripts/lib/readSource").splitText(f);   // SPLIT-2: server.js is read whole
-    const site = read("server/onboard/setupSite.js"), setup = read("server/onboard/setup.js"), server = read("server.js");
+    const site = read("server/onboard/setupSite.js"), setup = read("server/onboard/setup.js"), server = read("server.js"), hooks = read("server/connections/webhooksOut.js");
     const fn = (src, name) => { const i = src.indexOf(`async function ${name}(`); return i < 0 ? "" : src.slice(i, src.indexOf("\n}\n", i)); };
     const callers = {
       "setupSite fetchText": fn(site, "fetchText"),
       "setup fetchLogo": fn(setup, "fetchLogo"),
       "photo queue fetchRemoteImage": fn(server, "fetchRemoteImage"),
-      "webhook deliveries": fn(server, "deliverDueWebhooks") || (() => { const i = server.indexOf("FROM webhook_deliveries d JOIN webhook_endpoints e"); return server.slice(i, i + 2500); })(),
+      "webhook deliveries": /deliverDueWebhooks\(/.test(hooks) && /await post\(d\.url/.test(hooks) ? hooks : "",   // FIX-109: their own file, read whole
     };
     const off = Object.entries(callers).filter(([, src]) => !src || !/safeFetch\(/.test(src) || /[^.\w]fetch\(/.test(src.replace(/safeFetch\(/g, "")));
     ok("§5 setup's pages, the logo, the photo queue and webhook deliveries all use safeFetch and no bare fetch", off.length === 0, off.map(([k]) => k));

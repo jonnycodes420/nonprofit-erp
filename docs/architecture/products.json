@@ -228,6 +228,7 @@
       "client/src/lib/copyFallback.js",
       "client/src/lib/cursorTo.js",
       "client/src/lib/dirtyGuard.js",
+      "client/src/lib/disconnect.js",
       "client/src/lib/domainError.js",
       "client/src/lib/downloadFile.js",
       "client/src/lib/downloadLater.js",

@@ -72,8 +72,16 @@ const PEOPLE_GET = {
   fields: [
     field("limit", `How many to send back, up to ${LIMITS.pageMax}. It's ${LIMITS.pageDefault} if you leave it out.`),
     field("offset", `How many to skip. For the second page of ${LIMITS.pageDefault}, send ${LIMITS.pageDefault}.`),
+    field("imported", "Send false to leave out sample people and anyone an imported file added."),
   ],
   example: example("Read one person", 200, { path: "/people/PERSON_ID" }),
+};
+
+// FIX-109. Never drawn in the approved picture; it is a request, so it is on the page.
+const STAGE_CHANGES_GET = {
+  method: "GET", paths: ["/stage-changes"], scope: "read:people",
+  text: "Each time somebody's stage changed, newest first, with `limit` and `offset` as above. Stages set for many people at once, or by an import, aren't here.",
+  asks: { path: "/stage-changes" },
 };
 
 const PEOPLE_POST = {
@@ -95,11 +103,11 @@ const PEOPLE_POST = {
 
 const GIFTS_GET = {
   method: "GET", paths: ["/gifts"], scope: "read:gifts",
-  text: "Every gift, newest first, with `limit` and `offset` as above. Amounts are in dollars.",
+  text: "Every gift, newest first, with `limit`, `offset` and `imported` as above. Amounts are in dollars. If the key can also Read people, each gift has `personName` and `personEmail`.",
   asks: { path: "/gifts" },
   answer: { status: 200, body: {
     data: [{ id: EXAMPLE_GIFT_ID, personId: EXAMPLE_PERSON_ID, amount: 50, date: "2026-12-01", type: "check", paymentMethod: null,
-      fund: "General Operating", campaign: null, sample: false, createdAt: "2026-12-27T23:13:37.547Z" }],
+      fund: "General Operating", campaign: null, anonymous: false, sample: false, createdAt: "2026-12-27T23:13:37.547Z" }],
     limit: LIMITS.pageDefault, offset: 0 } },
 };
 
@@ -142,7 +150,22 @@ const NOTES_POST = {
   example: example("Log a call", 201, { path: "/notes", body: { personId: EXAMPLE_PERSON_ID, type: "call", note: "Asked about the spring drive." } }),
 };
 
-export const REQUESTS = [ME, PEOPLE_GET, PEOPLE_POST, GIFTS_GET, GIFTS_POST, FUNDS_GET, NOTES_POST];
+// FIX-109 (approved picture 5). `sends` is a message as it arrives; tests/fix109-zapier.test.js holds its fields to a real one.
+const WEBHOOKS_POST = {
+  method: "POST", paths: ["/webhooks"], scope: "read:gifts",
+  text: "The address must start with https. Steward answers with an id and a secret, and shows the secret once. One key can have up to 25 addresses. To stop, send `DELETE /webhooks/` and the id.",
+  more: "If your address doesn't answer, Steward keeps trying for about a day, then pauses and tells your admin. Gifts recorded while it's paused wait, and are sent when the admin turns it back on in Connections. Gifts from an imported file aren't sent. The name and email come only if the key can also Read people.",
+  note: "Check the signature before you trust a message. Join **`t`**, a period and the body exactly as it came, sign that with your secret using HMAC-SHA256, and compare it with **`v1`**. Refuse anything more than five minutes old.",
+  example: example("Add an address", 201, { path: "/webhooks", body: { url: "https://example.org/steward", events: ["gift.created"] } }),
+  sends: { title: "Steward sends you", header: "steward-signature: t=1798413217,v1=5f1c…", body: {
+    id: "whd_71c0…", type: "gift.created", createdAt: "2026-12-27T23:13:37.551Z", organization: "org_…",
+    data: { giftId: EXAMPLE_GIFT_ID, personId: EXAMPLE_PERSON_ID, personName: "Ruth Alvarez", personEmail: "ruth@example.org", amount: 50, date: "2026-12-01", type: "check",
+      paymentMethod: null, fund: "General Operating", campaign: null, anonymous: false, createdAt: "2026-12-27T23:13:37.547Z" } } },
+};
+// Said in the words above, and not a block of its own.
+const WEBHOOKS_DELETE = { method: "DELETE", paths: ["/webhooks/:id"], scope: null };
+
+export const REQUESTS = [ME, PEOPLE_GET, STAGE_CHANGES_GET, PEOPLE_POST, GIFTS_GET, GIFTS_POST, FUNDS_GET, NOTES_POST, WEBHOOKS_POST, WEBHOOKS_DELETE];
 
 // ── Refusals ───────────────────────────────────────────────────────────────
 export const REFUSALS = [
@@ -178,10 +201,11 @@ export const SECTIONS = [
   { id: "what-a-key-can-do", title: "What a key can do", lede: "You choose these when you make the key. A key can't do anything you didn't tick.",
     permissions: PERMISSIONS,
     after: UNUSED_PERMISSIONS.length ? `You'll also see ${UNUSED_PERMISSIONS.map(k => SCOPES[k].label).join(" and ")} when you make a key. No request uses it yet.` : null },
-  { id: "people", title: "People", lede: "A person is anyone on file: a donor, a volunteer or an organization.", requests: [PEOPLE_GET, PEOPLE_POST] },
+  { id: "people", title: "People", lede: "A person is anyone on file: a donor, a volunteer or an organization.", requests: [PEOPLE_GET, PEOPLE_POST, STAGE_CHANGES_GET] },
   { id: "gifts", title: "Gifts", lede: "Recording a gift writes down money you already have. Steward never charges a card from here.", requests: [GIFTS_GET, GIFTS_POST] },
   { id: "funds", title: "Funds", requests: [FUNDS_GET] },
   { id: "notes", title: "Notes", requests: [NOTES_POST] },
+  { id: "webhooks", title: "Webhooks", lede: "Give Steward an address, and it tells you when a gift is recorded. You don't have to keep asking.", requests: [WEBHOOKS_POST] },
   { id: "refusals", title: "When a request is refused", lede: "Every refusal has a code your software can read and a sentence a person can.", refusals: REFUSALS, refusal: REFUSAL },
   { id: "limits", title: "How much, how often", paragraphs: [
     `Each key can make ${LIMITS.perMinute} requests in a minute, and ${LIMITS.perWindow} in ${LIMITS.windowMinutes} minutes. Past that, Steward answers 429 and says how long to wait.`,
