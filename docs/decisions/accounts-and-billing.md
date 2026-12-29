@@ -26,7 +26,9 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   closed; a person (or a record hanging off one) outside the portfolio in a path parameter is swapped for an id that
   can't exist, so the route answers exactly as it does for nobody; one in a write's body is a 404. A list adds
   `visibleSql` (the one predicate: owner, or the household's primary person's owner). Somebody nobody owns is outside every
-  portfolio, and `hiddenOf` is exactly everyone `visibleSql` leaves out (FIX-230). A new signed-in route needs a
+  portfolio, and `hiddenOf` is exactly everyone `visibleSql` leaves out (FIX-230). What was asked of Atlas belongs to whoever
+  asked it (`server/atlas/whose.js`; another product's records are stated the same way, `registerRecord`), and an edit to a
+  household by a portfolio user calls `keepMine`, so nobody unowned leaves their people by it. A new signed-in route needs a
   declaration or `tests/access2-portfolio.test.js` fails; a new list of people needs `visibleSql` before it is opened.
   The Campaign cabinet preset is Staff, only assigned, `can_export` and `can_wealth` false.
 - **ACCESS-2B (2026-11-11). The app asks a portfolio user's open routes and nothing else.** The list is the
