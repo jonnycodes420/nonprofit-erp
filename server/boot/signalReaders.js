@@ -17,6 +17,7 @@ require("../pledges/incomeKinds");
 require("../outreach/ownSteps");   // FIX-85: the step labels that are Steward's own words (server/insights/channel.js)
 require("../receipts/featureState");   // ATLAS-28: what each feature is doing now (server/core/featureStates.js)
 require("../mail/featureState");
+require("../mail/mailboxAccess");   // FIX-186: closing a mailbox whose owner has left (server/core/mailboxDoors.js)
 require("../imports/depositSlips");   // FIX-86: the bank slips still standing (server/core/deposits.js)
 require("../give/planFailure");   // FIX-86: a failed card's plan, and its task (server/core/cardFailed.js)
 require("../give/planMove");   // FIX-93: a plan's own rows, when it moves to a live person (server/core/onlinePerson.js)
