@@ -473,7 +473,7 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   a new step of `erasePerson` takes its `ids`, never the one id. It holds the `merge:<org>` lock that merge, Undo and Split hold.
   Undo and Split refuse once either side is erased, and a record merged away is erased through the one kept. A product's own table
   that holds a person registers with `server/erasure/alsoErase.js`. Whoever was marked do not email goes on the do-not-email list.
-- **Erasing a person takes their volunteer applications** (by person and by any of their addresses), their
+- **Erasing a person takes their volunteer applications** (theirs, or nobody's and sent from one of their addresses), their
   volunteer record and page sign-ups. An approved application whose person is gone shows a Delete; a live
   one's is refused. (VOL-3)
 - **A group signs up on a screen now.** Volunteers → Schedule → Groups. A group is a LABEL on a
