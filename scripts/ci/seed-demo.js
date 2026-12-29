@@ -56,7 +56,7 @@ const DB = process.env.DATABASE_URL || "postgres://steward@localhost:5544/stewar
 
 const ORG = "org_b72demo";
 const ADMIN_EMAIL = "director@harborlight.demo";
-const { SCRATCH_PASSWORD, demoPassword, isHosted, rotateDemoPassword } = require("../lib/demoPassword"); const { dbHost } = require("../lib/dbHost"); let ADMIN_PASSWORD = SCRATCH_PASSWORD; // SECURE-DEMO: set in main()
+const { SCRATCH_PASSWORD, demoPassword, isHosted, rotateDemoPassword } = require("../lib/demoPassword"); let ADMIN_PASSWORD = SCRATCH_PASSWORD; // SECURE-DEMO: set in main()
 // The only users this seed creates. Anyone else in the demo org is a real
 // account holder (FIX-3 C, finding 8), and the seed removes them.
 const SEEDED_USER_EMAILS = [ADMIN_EMAIL, "officer@harborlight.demo"];
@@ -312,7 +312,7 @@ async function main() {
     console.log(`[identity] database "${dbName}" is an allowlisted scratch target\n`);
   }
 
-  const isPublic = isHosted() || !guard.isLoopback(BASE) || !["localhost", "127.0.0.1"].includes(dbHost(DB));   // FIX-250: only a server and database on this machine keep the written-in one
+  const isPublic = isHosted({ ...process.env, DATABASE_URL: DB }) || !guard.isLoopback(BASE);   // FIX-250: only a server and database on this machine keep the written-in one
   ADMIN_PASSWORD = demoPassword({ isProdRun, isPublic, staging: health.env === "staging", refuse }); if (process.argv.includes("--password-only")) return rotateDemoPassword({ client, refuse, org: ORG, emails: SEEDED_USER_EMAILS, password: ADMIN_PASSWORD });
   const q = (sql, params = []) => client.query(sql, params).then(r => r.rows);
 

@@ -50,10 +50,15 @@ function written({ ok, root }) {
   ok(get({ env: {} }) === P.SCRATCH_PASSWORD, "a local copy and CI keep the written-in one");
 
   const boot = e => P.bootPassword ? P.bootPassword(e) : P.BOOT_PASSWORD;
-  const hosted = [{ RAILWAY_ENVIRONMENT_NAME: "staging" }, { RAILWAY_ENVIRONMENT: "production" }, { NODE_ENV: "production" }];
-  ok(hosted.every(e => boot(e) && boot(e) !== P.BOOT_PASSWORD && boot(e).length >= 32 && boot(e) !== boot(e)) && boot({}) === P.BOOT_PASSWORD
+  const here = "postgresql://steward@localhost:5544/x", away = "postgresql://steward@db.elsewhere.example:5432/x";
+  const hosted = [{ RAILWAY_ENVIRONMENT_NAME: "staging" }, { RAILWAY_ENVIRONMENT: "production" }, { NODE_ENV: "production" }, { STEWARD_ENV: "staging" }, { STEWARD_ENV: "production" }]
+    .map(e => ({ ...e, DATABASE_URL: here })).concat([{ DATABASE_URL: away }, { DATABASE_URL: `${here}?host=db.elsewhere.example` }, {}]);
+  ok(hosted.every(e => boot(e) && boot(e) !== P.BOOT_PASSWORD && boot(e).length >= 32 && boot(e) !== boot(e)) && boot({ DATABASE_URL: here }) === P.BOOT_PASSWORD
     && /hashSync\(require\("\.\.\/lib\/demoPassword"\)\.bootPassword\(\)/.test(read("scripts/seed/boot-fixture.js").toString()),
-    "the organization made at first start gets a random password on a hosted copy, a different one each time");
+    "the organization made at first start gets a random password unless the copy and its database are on this machine, a different one each time");
+  const jwt = require(path.join(root, "server/auth/auth.js")).jwtSecretProblem;
+  ok(jwt({ DATABASE_URL: here }) === null && [{ DATABASE_URL: away }, { DATABASE_URL: `${here}?host=db.elsewhere.example` }, { DATABASE_URL: here, NODE_ENV: "production" }].every(e => (jwt(e) || {}).fatal), "…and the session secret asks the same question");
+  ok(!!P.isRetired && P.isRetired(P.SCRATCH_PASSWORD) && !P.isRetired(PRIVATE) && get({ isPublic: true, env: { DEMO_ADMIN_PASSWORD: PRIVATE } }) === PRIVATE, "a retired public password is known by its fingerprint, and a private one is taken");
 }
 
 const run = (root, args, env = {}) => {
@@ -81,6 +86,76 @@ async function seeds({ ok, root, q, base }) {
   ok(JSON.parse(was).length >= 4 && await demo() === was, "…and it stopped before it deleted anything");
 }
 
+// The separate review's rounds: who holds a sign-in, whose it is, and what happens around the save.
+async function rounds({ ok, root, q, api, signIn, state, TAG, env, S, ORGS, HARBOR, rb, cr }) {
+  const { BOOT_PASSWORD, SCRATCH_PASSWORD } = require(path.join(root, HOME)), H = `u_${TAG}_h`, H2 = `u_${TAG}_h2`, SHARED = `${TAG}+b50demo@example.org`;
+  const url = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
+  const reset = async () => {
+    await q(`UPDATE users SET password_hash=$1, sessions_valid_after=NOW() - INTERVAL '1 day' WHERE id = ANY($2)`, [bcrypt.hashSync(SCRATCH_PASSWORD, 4), ["u_riverbend_demo", "u_meadowbrook_demo", H]]);
+    await q(`UPDATE users SET password_hash=$1, sessions_valid_after=NOW() - INTERVAL '1 day' WHERE id='user_admin'`, [bcrypt.hashSync(BOOT_PASSWORD, 4)]);
+  };
+  const line = (r, name) => r.out.split("\n").find(x => x.startsWith(name)) || "";
+  // The script beside a server that keeps answering, through a slow or a cut line to the database.
+  const beside = (args, port) => new Promise(done => {
+    const e = { ...process.env, ...env, DATABASE_URL: Object.assign(new URL(url), { hostname: "127.0.0.1", port: String(port) }).href };
+    const ch = require("child_process").spawn("node", args, { cwd: root, env: e }); let out = "";
+    ch.stdout.on("data", d => { out += d; }); ch.stderr.on("data", d => { out += d; }); ch.on("close", code => done({ code, out }));
+  });
+  const wire = (ms, cut) => new Promise(up => {
+    const net = require("net"), u = new URL(url), s = net.createServer(a => {
+      const z = net.connect(Number(u.port || 5432), u.hostname);
+      const pass = (x, y, down) => x.on("data", b => { if (down && cut && cut(b)) return a.destroy(); setTimeout(() => { if (!y.destroyed) y.write(b); }, ms); });
+      pass(a, z, false); pass(z, a, true);
+      for (const [x, y] of [[a, z], [z, a]]) { x.on("error", () => {}); x.on("close", () => setTimeout(() => y.destroy(), ms + 5)); }
+    });
+    s.listen(0, "127.0.0.1", () => up(s));
+  });
+
+  await reset(); await q(`UPDATE orgs SET org_kind='internal_test' WHERE id='org_creo'`);
+  const t = (await signIn(cr.email, BOOT_PASSWORD)).body.token, own = await api("POST", "/me/password", t, { current: BOOT_PASSWORD, next: "somebody-else-chose-1" });
+  ok(own.status === 200 && /needs changing/.test(line(run(root, [S], env), "CREO")), `a password somebody else gave CREO still needs changing (${own.status})`);
+  const hand = (await signIn(rb.email, SCRATCH_PASSWORD)).body.token, hook = await api("POST", "/webhooks", hand, { url: "https://example.org/f250-hand", events: ["gift.created"] });
+  await q(`INSERT INTO report_schedules (id,org_id,target,target_name,frequency,day,hour,recipients,enabled,created_by,created_by_name) VALUES ($1,$2,'board_pack','x','monthly',1,8,'["x@example.org"]'::jsonb,true,'system:test','Test')`, [`rs_${TAG}`, HARBOR]);
+  const one = run(root, [S, "--apply"], env);
+  ok(one.code === 0 && (await signIn(cr.email, "somebody-else-chose-1")).status === 401, `…and is closed by --apply (${one.code})`);
+  ok(hook.status === 201 && (await q(`SELECT 1 FROM webhook_endpoints WHERE url='https://example.org/f250-hand'`)).length === 0, `an address added by hand with the sign-in ends too (${hook.status})`);
+  const clear = run(root, [S], env).out;
+  ok(/1 scheduled report/.test(clear) && /Nothing to change with this script\. \d+ thing\(s\) above still need a look/.test(clear), "with nothing left to change, it still says what needs a look by hand");
+  await q(`INSERT INTO user_sessions (id,user_id,org_id,created_at,last_active_at) VALUES ($1,'u_riverbend_demo','org_riverbend_demo',NOW() - INTERVAL '1 hour',NOW())`, [`ses_${TAG}`]);
+  ok(/1 to change/.test(run(root, [S], env).out) && run(root, [S, "--apply"], env).code === 0 && (await q(`SELECT revoked_at FROM user_sessions WHERE id=$1`, [`ses_${TAG}`]))[0].revoked_at, "a browser still open from before the change is something left to do, and a second --apply ends it");
+
+  for (const [what, sql, back] of [["marked a customer", `UPDATE orgs SET org_kind='customer' WHERE id=$1`, `UPDATE orgs SET org_kind='demo' WHERE id=$1`],
+    ["with another name", `UPDATE orgs SET name='Another School' WHERE id=$1`, `UPDATE orgs SET name='Harbor Music School (Demo)' WHERE id=$1`],
+    ["without the shared sign-in", `UPDATE users SET email=replace(email,'+b50demo','+gone') WHERE org_id=$1`, `UPDATE users SET email=replace(email,'+gone','+b50demo') WHERE org_id=$1`]]) {
+    await reset(); await q(sql, [HARBOR]);
+    const s0 = await state(), r = run(root, [S, "--apply"], env);
+    ok(r.code === 1 && /REFUSED: .*Nothing was changed/.test(r.out) && await state() === s0, `an organization ${what} stops the whole run before any write (${r.code})`);
+    await q(back, [HARBOR]);
+  }
+
+  await reset(); await q(`UPDATE users SET role='staff' WHERE id=$1`, [H]);
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Second Admin','admin')`, [H2, HARBOR, `${TAG}.h2@example.org`, bcrypt.hashSync(PRIVATE + "-second", 4)]);
+  const staff = run(root, [S, "--apply"], env);
+  ok(staff.code === 0 && (await signIn(SHARED, SCRATCH_PASSWORD)).status === 401 && (await signIn(`${TAG}.h2@example.org`, PRIVATE + "-second")).status === 200, `the shared sign-in is the one closed, whatever its role, and another admin's stays (${staff.code})`);
+
+  // Signing in with the old password over and over while it runs, the database 40 ms away.
+  await reset();
+  let s = await wire(40), over = false; const tokens = [];
+  const going = beside([S, "--apply"], s.address().port).then(r => { over = true; return r; });
+  while (!over) { const r = await signIn(rb.email, SCRATCH_PASSWORD); if (r.status === 200) tokens.push(r.body.token); await new Promise(k => setTimeout(k, 60)); }
+  const slow = await going; s.close();
+  await new Promise(k => setTimeout(k, 1000));
+  let open = 0; for (const x of tokens) if ((await api("GET", "/donors", x)).status === 200) open++;
+  ok(slow.code === 0 && tokens.length >= 5 && open === 0, `none of the ${tokens.length} sign-ins made while it ran is open after it (${open})`);
+
+  // The database's answer to the save never arrives.
+  await reset(); s = await wire(0, b => b.includes(Buffer.from("COMMIT\0")));
+  const lost = await beside([S, "--apply"], s.address().port); s.close();
+  ok(lost.code === 1 && /It isn't known whether the change was saved/.test(lost.out) && !/nothing was changed/i.test(lost.out) && !/\n\s+at /.test(lost.out), `a line lost at the save is called unknown, never "nothing was changed" (${lost.code})`);
+  const wasSaved = (await signIn(SHARED, SCRATCH_PASSWORD)).status, then = run(root, [S, "--apply"], env);
+  ok(wasSaved === 401 && then.code === 0 && /Nothing to change/.test(run(root, [S], env).out), `…it had been saved, and the next run says so (${wasSaved})`);
+}
+
 // scripts/ops/demo-logins.js, on the seeded demo organizations. Everything it changes is put back.
 async function logins({ ok, root, q, base }) {
   const { BOOT_PASSWORD, SCRATCH_PASSWORD } = require(path.join(root, HOME));
@@ -95,11 +170,12 @@ async function logins({ ok, root, q, base }) {
     await q(`SELECT id, url FROM webhook_endpoints WHERE org_id = ANY($1) ORDER BY id`, [ORGS]),
     await q(`SELECT id, revoked_at FROM user_sessions WHERE org_id = ANY($1) ORDER BY id`, [ORGS]), await q(`SELECT id FROM fin_audit_log WHERE org_id = ANY($1) ORDER BY id`, [ORGS])])).digest("hex");
   const [{ t0 }] = await q(`SELECT clock_timestamp() AS t0`);
-  const creo = (await q(`SELECT password_hash FROM users WHERE id='user_admin'`))[0];
+  const creo = (await q(`SELECT u.password_hash, o.org_kind FROM users u JOIN orgs o ON o.id=u.org_id WHERE u.id='user_admin'`))[0];
   try {
     await q(`INSERT INTO orgs (id,name,onboarding_complete,emails_enabled,is_demo_org) VALUES ($1,'Harbor Music School (Demo)',1,false,true)`, [HARBOR]);
-    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Harbor Admin','admin')`, [`u_${TAG}_h`, HARBOR, `${TAG}.h@example.org`, bcrypt.hashSync(SCRATCH_PASSWORD, 4)]);
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Harbor Admin','admin')`, [`u_${TAG}_h`, HARBOR, `${TAG}+b50demo@example.org`, bcrypt.hashSync(SCRATCH_PASSWORD, 4)]);
     await q(`UPDATE users SET password_hash=$1 WHERE id='user_admin'`, [bcrypt.hashSync(BOOT_PASSWORD, 4)]);
+    await q(`UPDATE users SET password_hash=$1, sessions_valid_after=NOW() - INTERVAL '1 day' WHERE id IN ('u_riverbend_demo','u_meadowbrook_demo')`, [bcrypt.hashSync(SCRATCH_PASSWORD, 4)]);
     await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,'org_riverbend_demo',$2,$3,'Somebody Else','admin')`, [`u_${TAG}_o`, `${TAG}.o@example.org`, bcrypt.hashSync(PRIVATE + "-other", 4)]);
     const [rb] = await q(`SELECT email FROM users WHERE id='u_riverbend_demo'`), [cr] = await q(`SELECT email FROM users WHERE id='user_admin'`);
     const made = async (email, pw, tag) => {
@@ -117,13 +193,15 @@ async function logins({ ok, root, q, base }) {
     ok(look.code === 0 && /4 to change\. Nothing was changed/.test(look.out) && await state() === s0, `a look lists all four and changes nothing (${look.code})`);
     ok(run(root, [S, "--apply"]).code === 1 && await state() === s0, "without a private password it stops, and nothing changed");
 
-    // The fourth organization can't be saved: a lock this test holds, and a short wait for it.
+    // The fourth organization can't be saved: a lock this test holds on an invitation of its, and a short wait for it.
+    await q(`INSERT INTO invites (id,org_id,email,token,role,invited_by,expires_at) VALUES ($1,$2,$3,$1,'admin',$4,NOW() + INTERVAL '1 day')`, [`inv_${TAG}`, HARBOR, `${TAG}.inv@example.org`, `u_${TAG}_h`]);
+    const s2 = await state();
     const { Client } = require("pg"), url = process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest";
     const holder = new Client({ connectionString: url }); await holder.connect();
     try {
-      await holder.query("BEGIN"); await holder.query(`SELECT 1 FROM users WHERE id=$1 FOR UPDATE`, [`u_${TAG}_h`]);
+      await holder.query("BEGIN"); await holder.query(`SELECT 1 FROM invites WHERE id=$1 FOR UPDATE`, [`inv_${TAG}`]);
       const cut = run(root, [S, "--apply"], { ...env, PGOPTIONS: "-c lock_timeout=700ms" });
-      ok(cut.code === 1 && (cut.out.match(/new password/g) || []).length === 3 && /FAILED, nothing was changed/.test(cut.out) && await state() === s0, `a failure at the fourth leaves all four as they were (${cut.code})`);
+      ok(cut.code === 1 && (cut.out.match(/new password/g) || []).length === 3 && /FAILED, nothing was changed/.test(cut.out) && await state() === s2, `a failure at the fourth leaves all four as they were (${cut.code})`);
     } finally { await holder.query("ROLLBACK"); await holder.end(); }
 
     const did = run(root, [S, "--apply"], env);
@@ -134,14 +212,16 @@ async function logins({ ok, root, q, base }) {
     ok((await q(`SELECT 1 FROM webhook_endpoints WHERE id=$1`, [`whe_${TAG}`])).length === 0, "the address the key added ends with it");
     ok(await opens(theirs) === "200 200 200", "another person's browser, key and invitation in the same organization stay");
     await new Promise(r => setTimeout(r, 6500));   // sign-ins open again once the few seconds it closes them for have passed
-    ok((await signIn(rb.email, SCRATCH_PASSWORD)).status === 401 && (await signIn(cr.email, BOOT_PASSWORD)).status === 401 && (await signIn(`${TAG}.h@example.org`, SCRATCH_PASSWORD)).status === 401, "none of the old passwords signs in");
+    ok((await signIn(rb.email, SCRATCH_PASSWORD)).status === 401 && (await signIn(cr.email, BOOT_PASSWORD)).status === 401 && (await signIn(`${TAG}+b50demo@example.org`, SCRATCH_PASSWORD)).status === 401, "none of the old passwords signs in");
     const again = await signIn(rb.email, PRIVATE);
     ok(again.status === 200 && (await api("GET", "/donors", again.body.token)).status === 200 && (await signIn(cr.email, PRIVATE)).status === 401, "Riverbend opens with the private one, and CREO doesn't");
     ok((await q(`SELECT org_id FROM fin_audit_log WHERE user_id='system:demo-logins' AND action='demo sign-in closed' AND org_id = ANY($1) AND created_at >= $2`, [ORGS, t0])).length === 4, "one line in each organization's record of changes");
     const s1 = await state(), twice = run(root, [S, "--apply"], env);
     ok(twice.code === 0 && !/changing:/.test(twice.out) && await state() === s1 && /Nothing to change/.test(run(root, [S], env).out), "a second run changes nothing");
+    await rounds({ ok, root, q, api, signIn, state, TAG, env, S, ORGS, HARBOR, rb, cr });
   } finally {
     await q(`UPDATE users SET password_hash=$1 WHERE id='user_admin'`, [creo.password_hash]);
+    await q(`UPDATE orgs SET org_kind=$1 WHERE id='org_creo'`, [creo.org_kind]);
     const { teardownOrg } = require(path.join(root, "scripts", "ci", "seed-demo.js"));
     await teardownOrg(q, HARBOR, { exit: false });   // the re-seed that follows puts Riverbend and Meadowbrook back
   }

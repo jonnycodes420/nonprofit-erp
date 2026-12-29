@@ -17,7 +17,7 @@ const { routedPath } = require("./routedPath");   // FIX-172
 const PUBLIC_DEV_SECRETS = ["nonprofit_erp_secret_dev", "dev-secret", "local-test-secret", "survey-link-dev-secret"];
 const MIN_SECRET_LENGTH = 32;
 function jwtSecretProblem(env = process.env) {
-  const local = /@(localhost|127\.0\.0\.1)[:/]/.test(String(env.DATABASE_URL || "")) && env.NODE_ENV !== "production";
+  const local = require("../shared/localDatabase").databaseIsLocal(env.DATABASE_URL) && env.NODE_ENV !== "production";
   const s = env.JWT_SECRET || "";
   if (local) return null;
   if (!s) return { fatal: true, message: "JWT_SECRET is not set. Steward will not start without it." };
