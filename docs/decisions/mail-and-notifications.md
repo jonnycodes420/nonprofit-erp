@@ -630,11 +630,14 @@ place on the Thread, but while the gift waits for thanks its thank-you goes on a
 ### Route ordering note
 `POST /sequences/process` is declared BEFORE `GET /sequences/:id` routes to prevent Express matching "process" as an :id param
 
-- **A draft stores figure keys, never numbers (TRUTH-3).** `{{total_giving}}`, `{{giving_this_year}}`,
-  `{{last_gift_amount}}`, `{{gift_count}}` (`shared/numbers/draftRender.js`), filled from `draftFigures.js` on
-  every open, preview and send (`server/drafts/render.js`). A total in a stored draft's words is read as its key.
-  Header lines (the subject, the card's lifetime) use the same keys.
-
+- **A draft's total is read today (TRUTH-3), and nothing else in it is guessed at (FIX-279).** Keys `{{total_giving}}`,
+  `{{giving_this_year}}`, `{{last_gift_amount}}`, `{{gift_count}}` (`shared/numbers/draftRender.js`) are filled from
+  `draftFigures.js` on every open, preview and send (`server/drafts/render.js`). Only in Steward's own words, until
+  she saves or reviews the draft, is a plain figure read as the total, and only where the sentence says that figure is the
+  person's running total (`saysTotal`: a short list of sure forms, never a list of exceptions). A template's, a journey's, a sequence's and a person's
+  words are filled and never rewritten, and saving a draft changes no word of it.
+- **An amount Steward can't be sure of is a blank she fills (FIX-279):** `[gift amount]`, `[year total]`. A draft that holds one
+  isn't sent, and says why (`shared/numbers/oneDraft.js` `refusalOf`).
 
 ## A letter that thanks them for giving (FLOWS-12)
 - **A never-giver reads her first-gift version, or the preview says they won't.** `shared/pastGiving.js` finds the
