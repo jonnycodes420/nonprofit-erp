@@ -641,6 +641,18 @@ async function publicPagesUnderTheCsp(browser) {
 // PROFILE-3: the donor profile is the one exception, above 768: its main
 // column and its rail each scroll on their own and the page does not
 // (profileColumnsScroll below). At 390 it is one page again, and checked here.
+//
+// A red Page Down says two things about the two seconds after the key. WebKit gives a Page Down up for good when the page is shorter
+// than the screen for even one frame of its glide (shown in WebKitGTK, 29 Dec), so `shortest` is the page's least height, and
+// `shortest` no more than `screen` is a fault of the page that a person meets too. `frames` is how many it drew: next to none means the
+// machine never got to draw the scroll. Fundraising went red four times in WebKit at 1440 with neither known.
+const watchKey = () => {
+  const w = { frames: 0, gap: 0, shortest: document.documentElement.scrollHeight, at: performance.now() };
+  let on = true;
+  const see = t => { if (!on) return; w.frames++; w.gap = Math.max(w.gap, t - w.at); w.at = t; w.shortest = Math.min(w.shortest, document.documentElement.scrollHeight); requestAnimationFrame(see); };
+  requestAnimationFrame(see);
+  window.__keyWatch = () => { on = false; return { frames: w.frames, longestWait: Math.round(Math.max(w.gap, performance.now() - w.at)), shortest: w.shortest, screen: innerHeight }; };
+};
 async function everyPageScrolls(pw, auth) {
   const { q } = require("./helpers");
   const orgId = auth.org && auth.org.id;
@@ -703,11 +715,12 @@ async function everyPageScrolls(pw, auth) {
           // give it focus can land on a control, which then takes the key).
           await page.evaluate(() => { document.body.setAttribute("tabindex", "-1"); document.body.focus({ preventScroll: true });
             window.__pageDown = null; addEventListener("keydown", e => setTimeout(() => { window.__pageDown = { key: e.key, on: e.target.tagName, refused: e.defaultPrevented }; }), { once: true, capture: true }); });
+          await page.evaluate(watchKey);
           await page.keyboard.press("PageDown");
           const moved = await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 2000 }).then(() => true).catch(() => false);
           await page.evaluate(() => document.body.removeAttribute("tabindex"));
           // A red here says whether the key reached the page, and what the page was then (WebKit, Fundraising, 29 Dec: red once, cause not found).
-          ok(`${tag} — Page Down moves the page`, moved, moved ? undefined : await page.evaluate(() => ({ heard: window.__pageDown, focus: document.activeElement && document.activeElement.tagName, docH: document.documentElement.scrollHeight, y: window.scrollY, focused: document.hasFocus() })));
+          ok(`${tag} — Page Down moves the page`, moved, moved ? undefined : await page.evaluate(() => ({ heard: window.__pageDown, focus: document.activeElement && document.activeElement.tagName, docH: document.documentElement.scrollHeight, y: window.scrollY, focused: document.hasFocus(), ...window.__keyWatch() })));
           const last = await require("./lib/pageBottom")(page);
           ok(`${tag} — at the bottom, the last element is on screen`, last.bottom <= last.vh + 2, last);
         }
