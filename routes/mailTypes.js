@@ -320,7 +320,7 @@ async function sendHeld(req, heldId, donorId) {
     const confirm = await SEND_GATE.recordStaffConfirm({ orgId, to, what: b.what, by: who });
     out = await resend.emails.send({ ...payload, _stewardOrgId: orgId, _stewardKind: b.kind || "supporter",
       _stewardDonorId: forId, _stewardConfirm: confirm });
-  } catch (e) { out = { error: { message: e.message } }; }
+  } catch (e) { out = { error: e }; }   // FIX-190: whole, so "never asked" is told from "may have gone"
   if (out && out.error) {
     await giveBack();
     const off = out.error.name === "org_mail_off";

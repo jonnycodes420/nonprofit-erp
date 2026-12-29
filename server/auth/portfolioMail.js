@@ -23,7 +23,9 @@ async function forPortfolio(orgId, u, parts) {
   const hidden = new Set(await PF.hiddenOf(user, orgId, all.map(personOf).filter(Boolean)));
   const keep = list => (list || []).filter(x => !hidden.has(personOf(x)));
   const tasks = { ...parts.tasks };
-  for (const k of taskLists) tasks[k] = keep(parts.tasks[k]);
+  // FIX-232: a task is theirs by the one rule Tasks lists them with, a household's tasks included.
+  const notTheirs = new Set(await PF.hiddenTasks(user, orgId, taskLists.flatMap(k => parts.tasks[k]).map(t => t && t.id)));
+  for (const k of taskLists) tasks[k] = keep(parts.tasks[k]).filter(t => !(t && notTheirs.has(t.id)));
   return {
     scoped: true,
     threads: keep(parts.threads),

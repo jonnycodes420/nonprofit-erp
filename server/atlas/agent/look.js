@@ -237,7 +237,7 @@ async function person(input, ctx) {
   const held = t => (CS ? CS.holdHealth(String(t || "")).text : t);
   const [big, list, facts, life, hh, owed] = await Promise.all([
     largestGifts(ctx.query, ctx.orgId, one), require("../../donors/donorList").cellsFor(ctx.orgId, [d], ["last_contact"]),
-    require("../answers").personAnswer({ query: ctx.query, orgId: ctx.orgId, donorId: d.id, today: ctx.today, more: false }),
+    require("../answers").personAnswer({ query: ctx.query, orgId: ctx.orgId, donorId: d.id, today: ctx.today, more: false, viewer: ctx.req && ctx.req.user }),
     require("../../../shared/numbers/lifetime").lifetimeCents(ctx.query, ctx.orgId, one),
     d.household_id ? PEOPLE.othersInHousehold(ctx.query, ctx.orgId, { householdId: d.household_id, donorId: d.id }, ctx.req) : [],
     sourceFigure(ctx, "pledges-open", { donor: d.id }, "money", `Left on ${d.name}'s pledges`),   // Jarvis, 16 Dec: what is left on a pledge could not be answered

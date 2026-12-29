@@ -17,6 +17,7 @@ function register(app, { query, requireAuth, checkWriteAccess, wrap, actor, rese
     // YEAREND-1: a statement says why it can't go (a field, the address, the day, a newer one), and a household's goes to whoever has an email.
     if (require("../receipts/statementOut").isStatement(receipt)) {
       const out = await emailStatement(org, receipt, actor(req));
+      if (out.unsure) return res.status(409).json({ error: "unsure", sentence: `The email service didn't confirm the ${receipt.tax_year} statement, so it may have gone to ${out.to}. Ask them before you email it again.` });   // FIX-190
       if (!out.ok) return res.status(409).json({ error: "not_sent", sentence: `The ${receipt.tax_year} statement was not emailed. ${out.why}` });
       return res.json({ ok: true, sentTo: out.to, sentence: `The ${receipt.tax_year} statement was emailed to ${out.to}.` });
     }
@@ -26,6 +27,7 @@ function register(app, { query, requireAuth, checkWriteAccess, wrap, actor, rese
     if (!donor.email) return res.status(409).json({ error: "no_email", sentence: `${donor.name} has no email on file. Download it and send it another way.` });
     const told = {};
     const sent = await resendReceiptEmail(receipt, org, donor, actor(req), told);
+    if (told.unsure) return res.status(409).json({ error: "unsure", sentence: `The email service didn't confirm ${what}, so it may have gone to ${donor.email}. Ask them before you email it again.` });   // FIX-190
     if (!sent) return res.status(409).json({ error: "not_sent", sentence: `${what} was not emailed to ${donor.email}. ${require("../core/whyNotSent").whyNotSent(told).why} You can download it instead.` });
     res.json({ ok: true, sentTo: donor.email, sentence: `${what} was emailed to ${donor.email}.` });
   }));

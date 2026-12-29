@@ -49,15 +49,21 @@ export function savedWords({ held, nextStep, giftLeft, kept }) {
 }
 
 // It stopped. waiting: the money not in yet, the one it stopped at first (empty: it stopped at the note).
-export function stoppedWords(e, { held, waiting, kept, unsure }) {
+// unsure: nobody can say whether the thing it stopped at is in. noteUnsure: an earlier press lost the note's answer.
+export function stoppedWords(e, { held, waiting, kept, unsure, noteUnsure }) {
   const have = held.length ? `${cap(list(held.map(moneyWords)))} ${held.length > 1 ? "are" : "is"} saved.` : "";
+  const NOTE = "your note may or may not be in", money = waiting.map(moneyWords);
+  // What is not in: the money, and the note with it, unless nobody can say so of the note.
+  const notYet = `${cap(list(noteUnsure ? money : [...money, "your note"]))} ${waiting.length > (noteUnsure ? 1 : 0) ? "are" : "is"} not saved yet${noteUnsure ? `, and ${NOTE}` : ""}.`;
   let rest;
   if (!waiting.length && (e?.error === "already_logged" || e?.code === "already_logged"))
     rest = "This meeting already has a note, so yours was not added. Your words are still here to copy.";
+  else if (e?.code === "meeting_has_note" && noteUnsure)   // it may well be hers
+    rest = `This meeting already has a note, so ${list(money)} ${waiting.length > 1 ? "were" : "was"} not saved. Check Giving before you add ${waiting.length > 1 ? "them" : "it"} there. Your words are still here to copy.`;
   else if (e?.code === "meeting_has_note")
     rest = `This meeting already has a note, so ${held.length ? `${list([...waiting.map(moneyWords), "your note"])} were not` : "nothing was"} saved. Check Giving before you add ${waiting.length > 1 ? "them" : moneyWords(waiting[0])} there. Your words are still here to copy.`;
   else if (e?.code === "meeting_money_elsewhere")
-    rest = `A ${waiting[0].kind} from this meeting is already on another person's record, so ${list([...waiting.map(moneyWords), "your note"])} are not saved yet. Turn off the ${waiting[0].kind} to save the rest.`;
+    rest = `A ${waiting[0].kind} from this meeting is already on another person's record. ${notYet} Turn off the ${waiting[0].kind} to save the rest.`;
   else if (unsure) {
     const why = e?.code === "request_timeout" ? "Steward took too long to answer" : e?.status >= 500 ? "Steward is busy"
       : e?.status ? "Steward could not check" : "Steward lost the connection before it heard back";
@@ -66,7 +72,7 @@ export function stoppedWords(e, { held, waiting, kept, unsure }) {
     const why = isNetworkFailure(e) ? "Steward lost the connection."
       : e?.status >= 500 && !e.sentence && !e.code ? "Something went wrong in Steward." : String(e?.sentence || errorMessage(e, "That did not save.")).trim().replace(/, try again\.?$/i, ".").replace(/([^.?!])$/, "$1.");
     const off = waiting.length > 1 ? "what you confirmed" : waiting.length ? `the ${waiting[0].kind}` : "";
-    rest = `${why} ${cap(list([...waiting.map(moneyWords), "your note"]))} ${waiting.length ? "are" : "is"} not saved yet. Press Save again${off ? `, or turn off ${off} to save your note alone` : ""}.`;
+    rest = !waiting.length && noteUnsure ? `${why} ${cap(NOTE)}. Press Save again. Nothing is recorded twice.` : `${why} ${notYet} Press Save again${off ? `, or turn off ${off} to save your note alone` : ""}.`;
   }
   return [have, ...kept, rest].filter(Boolean).join(" ");
 }

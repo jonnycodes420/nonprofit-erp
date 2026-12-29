@@ -373,7 +373,7 @@ app.get("/donors/:id/move-suggestions", requireAuth, wrap(async (req, res) => {
   if (!rows.length) return res.status(404).json({ error: "Donor not found" });
   const _msToday = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
   // FIX-92 item 3: nobody whose gift is on its way "goes quiet"
-  const coming = (await require("../../shared/numbers/mayAsk").holdsFor(query, req.user.orgId, [rows[0].id], _msToday)).get(rows[0].id) === "coming";
+  const coming = (await require("../../shared/numbers/mayAsk").holdsFor(query, req.user.orgId, [rows[0].id], _msToday, await require("../auth/portfolio").apart(req.user, req.user.orgId, [rows[0].id]))).get(rows[0].id) === "coming";
   const keep = l => (coming ? l.filter(s => s.signal !== "going_quiet") : l);
   res.json({ suggestions: rows[0].deceased === true ? [] : keep(computeMoveSuggestions(rows[0], { today: _msToday, pledges: await require("../../shared/numbers/lapse").pledgesFor(query, req.user.orgId, rows[0].id, _msToday) })) });
 }));
@@ -421,7 +421,7 @@ app.post("/donors/:id/opportunities", requireAuth, requireCrm, checkWriteAccess,
   // NARROWS BUILD-15, which allowed several open asks on one prospect; the
   // narrowing is the brief's, and `tests/moves.test.js` was updated to match.
   const P99 = await proposalMod();
-  const clash = await openProposalConflict(req.user.orgId, req.params.id, null, null);
+  const clash = await openProposalConflict(req.user.orgId, req.params.id, null, null, req.user);
   if (clash) return res.status(409).json(clash);
   const id = newId("opp");
   await run(
@@ -586,7 +586,7 @@ app.get("/portfolio/:officerId", requireAuth, wrap(async (req, res) => {
     // open step on the person, the Thread's and their tasks, and the soonest due
     // today or later, else the most overdue. It was the Thread's step alone, so
     // a May step stood over a December task.
-    for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today))
+    for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today, req.user))
       nextStep.set(id, { label: n.label, type: n.type, due: n.due || null, time: n.time, overdue: !!n.overdue, kind: n.kind });
   }
 

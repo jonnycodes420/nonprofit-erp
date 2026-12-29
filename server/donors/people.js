@@ -76,6 +76,7 @@ app.get("/donors/:id/scores", requireAuth, wrap(async (req, res) => {
   const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
   const cl = await engagementMod.closenessNow(query, orgId, d.id, today, band0.key);
   const band = cl.key === band0.key ? band0 : { key: cl.key, label: W.CLOSENESS.find(c => c.key === cl.key).label };
+  const apart = await require("../auth/portfolio").apart(req.user, orgId, [d.id]);   // FIX-232
   res.json({
     donorId: d.id,
     engagement: row ? row.engagement : 0, generosity: row ? row.generosity : 0,
@@ -100,8 +101,8 @@ app.get("/donors/:id/scores", requireAuth, wrap(async (req, res) => {
     bands: W.BANDS,
     // PROSPECT-1 — screening results move the ask only for someone who may see them.
     // ONE-MOVE-1: the ask is the person's one move's (Home's); engagement's only when there is no move
-    suggestedAsk: (await require("../insights/personAsk").askFor(query, orgId, d.id, orgToday(await orgTz(orgId)), async () => engagementMod.suggestedAsk(query, orgId, d.id,   // ORG_TZ_SEAM_OK
-      (await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId)) ? { screening: (await require("../wealth/prospect").latestScreening(orgId, [d.id])).get(d.id) || null } : {}))).ask,
+    suggestedAsk: (await require("../insights/personAsk").askFor(query, orgId, d.id, orgToday(await orgTz(orgId)), async () => engagementMod.suggestedAsk(query, orgId, d.id, { apart, ...(   // ORG_TZ_SEAM_OK
+      (await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId)) ? { screening: (await require("../wealth/prospect").latestScreening(orgId, [d.id])).get(d.id) || null } : {}) }), apart)).ask,
   });
 }));
 
@@ -133,7 +134,7 @@ app.get("/donors/:id/fund-affinity", requireAuth, wrap(async (req, res) => {
   const MA = require("../../shared/numbers/mayAsk");
   const [who] = await query("SELECT deceased, do_not_contact, do_not_solicit FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
   const quiet = !!who && (who.deceased === true || who.do_not_contact === true);   // FIX-159: do not ask for money is a hold now, with its own words
-  const hold = (await MA.holdsFor(query, orgId, [req.params.id])).get(req.params.id) || null;
+  const hold = (await MA.holdsFor(query, orgId, [req.params.id], null, await require("../auth/portfolio").apart(req.user, orgId, [req.params.id]))).get(req.params.id) || null;
   res.json({
     ask: { may: !quiet && !hold, sentence: quiet || !hold ? null : MA.HOLD_WORDS[hold] },
     affinity: s.funds.map(f => ({ fundId: f.fundId, fundName: f.fundName, restricted: f.restricted, imported: !!f.imported,

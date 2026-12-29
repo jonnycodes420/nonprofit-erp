@@ -1417,6 +1417,10 @@ app.post("/recurring/:donorId/resend", requireAuth, wrap(async (req, res) => {
   const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: donor.email, what: "Failed-payment notice", by: actor(req) });
   const result = await sendDunningEmail(orgRows[0], donor, rs, { _stewardConfirm: confirm });
   if (result.refused) return res.status(400).json({ error: require("../core/whyNotSent").notSentSentence("The notice", { reason: result.refused }) });
+  if (result.unsure) {   // FIX-190: it may have gone, so nothing says it did or it didn't
+    await logRecoveryEvent(orgId, donor.id, rs.stripe_subscription_id, "dunning_unsure", null, { manual: true });
+    return res.status(502).json({ sent: false, error: require("../core/whyNotSent").notSentSentence("The notice", { error: result.error }) });
+  }
   if (!result.sent) return res.status(502).json({ sent: false, error: "The email provider rejected the send, nothing was recorded as sent. Try again shortly." });
   await logRecoveryEvent(orgId, donor.id, rs.stripe_subscription_id, "dunning_sent", null, { manual: true });
   res.json({ sent: true });
