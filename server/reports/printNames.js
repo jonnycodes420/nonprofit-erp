@@ -11,7 +11,7 @@
 // "Don't print" is never undone by anything but a person.
 //
 // NOBODY WHO GAVE ONLY ANONYMOUSLY IS PRINTED, whoever's line their name is in. A remembered name, a spouse on a record and
-// a name somebody types are each looked through for them (namesIn.js), and asked about. Another person can have the same
+// a name somebody types, and everybody Steward suggests, are each looked through for them (namesIn.js), and asked about. Another person can have the same
 // name, so she may print it anyway once she has been told: `told_person_ids`.
 "use strict";
 const crypto = require("crypto");
@@ -108,8 +108,9 @@ async function printNames(query, orgId, { from, to }) {
   ]);
   const findQuiet = finder(quietPeople.map(p => ({ ...p, org: isOrganization(p) }))), spouseRecord = new Map();
   for (const s of spouses) if (!byName.has(spouseRecord.get(s.name))) spouseRecord.set(s.name, s.id);
-  // Who in this name gave only anonymously. Somebody shown who has that very name gave by name, so it is theirs to print.
-  const quietIn = (printed, ids) => findQuiet(printed).filter(q => !ids.some(id => P.has(id) && hasName(P.get(id).name, q)));
+  // Who in this name gave only anonymously. It is theirs to print when somebody at this home has that very name and gave by
+  // name. Being at home beside a giver is not enough: that person may have given nothing, or only on another record.
+  const quietIn = (printed, ids) => findQuiet(printed).filter(q => !ids.some(id => byName.has(id) && P.has(id) && hasName(P.get(id).name, q)));
   const speaksFor = new Map();   // person -> the answers that still speak for them, newest first
   for (const a of answers) for (const id of a.speaks_for_person_ids) speaksFor.set(id, [...(speaksFor.get(id) || []), a]);
 
@@ -146,6 +147,8 @@ async function printNames(query, orgId, { from, to }) {
     // "June & Tom Farrow" beside Tom's own record: one line, the one that names them both
     const joint = shown.find(p => !p.said.isOrg && peopleIn(p.name).length > 1 && shown.some(x => x !== p && !x.said.isOrg && peopleIn(x.name).length === 1 && hasName(p.name, x)));
     if (joint) { say("joint", words.joint()); names.splice(0, names.length, ...names.filter(x => x === joint.said.name || !hasName(joint.said.name, { name: x }))); }
+    // Everybody suggested is looked through too, and left off when it is a name that gave only anonymously.
+    for (const x of [...names]) { const q = quietIn(x, shown.map(p => p.id)); if (q.length) { q.forEach(p => told.set(p.id, p)); names.splice(names.indexOf(x), 1); } }
     if (all.some(quiet) && shown.length === 1) say("anon", words.anon());
     why.sort((a, b) => ASK_GROUPS.findIndex(g => g.kind === a.kind) - ASK_GROUPS.findIndex(g => g.kind === b.kind));
 

@@ -262,6 +262,17 @@ async function seed() {
   ok("and with nobody credited it is asked about", kinds(find(d, "hand2")) === "fund" && find(d, "hand2").name === "Fidelity Charitable", find(d, "hand2"));
   ok("a fund's gift on somebody's own record with somebody else credited is asked about", kinds(find(d, "own")) === "fund" && !find(d, "other"), find(d, "own"));
   for (const [x, kind, name] of [["n1", "name", ""], ["n2", "notes", "Sadie Norwood"], ["n3", "name", ""], ["n4", "name", ""], ["j2", "joint", "June and Tom Fenn"], ["lou", "anon", "Lou Elkin"]]) ok(`asked (${kind}): ${x}, suggesting "${name}"`, find(d, x) && find(d, x).ask && kinds(find(d, x)) === kind && find(d, x).name === name, find(d, x));
+  // 13 a partner on the line who gave nothing by name, and a second record in that name that gave only anonymously
+  h = await H("h13a"); await person("adaw", "Ada Wexler", h); await person("bramw", "Bram Wexler", h); await gift("adaw", 100, "03-03"); await person("bramw2", "Bram Wexler");
+  h = await H("h13b"); await person("cy", "Cy Voss", h); await person("dot", "Dot Voss", h); await gift("cy", 100, "03-03"); await person("dot2", "Dot Voss");
+  h = await H("h13c"); await person("eve", "Eve Unger", h); await person("fox", "Fox Unger", h); await gift("eve", 10, "03-03"); await gift("fox", 10, "03-03"); await person("fox2", "Fox Unger"); await gift("fox2", 10, "03-03", { anonymous: true });
+  d = await get(); await say(find(d, "cy"), { printAs: "Cyrus and Dot Voss" }); ok("before the anonymous gifts, both couples print", prints(find(d, "adaw"), "Ada and Bram Wexler") && prints(find(await get(), "cy"), "Cyrus and Dot Voss"));
+  await gift("bramw2", 900, "04-04", { anonymous: true }); await gift("dot2", 50, "04-04", { anonymous: true }); d = await get();
+  ok("a partner who gave nothing, whose name gave only anonymously elsewhere: asked, suggesting the giver alone", find(d, "adaw").ask && find(d, "adaw").name === "Ada Wexler" && /Bram Wexler gave only anonymously/.test(said(find(d, "adaw"))), find(d, "adaw"));
+  ok("and a remembered name with theirs in it is asked about again", find(d, "cy").ask && find(d, "cy").name === "Cy Voss" && /Dot Voss gave only anonymously/.test(said(find(d, "cy"))) && !/Bram Wexler|Dot Voss/.test(copyOf(d)), find(d, "cy"));
+  ok("both gave by name, and one has an anonymous second record: printed with no question", prints(find(d, "eve"), "Eve and Fox Unger"), find(d, "eve"));
+  r = await onPage(find(d, "cy"), { printAs: "Cy and Dot Voss", told: [] }); ok("typing the name back in says who, unless she was told", /^Dot Voss gave only anonymously/.test(r.body.again), r.body);
+  await say(find(await get(), "adaw"), { printAs: "Ada and Bram Wexler" }); ok("told, and printed anyway, it holds", prints(find(await get(), "adaw"), "Ada and Bram Wexler"));
   // 6 "Don't print" and a merge, both ways round
   for (const [keep, gone] of [["a1", "a2"], ["b2", "b1"]]) {
     const k = keep[0]; h = await H("h8" + k); await person(k + "1", "Rex Tolliver", h); await person(k + "2", "Rex Tolliver", h); await gift(k + "1", 60, "03-03"); await gift(k + "2", 60, "03-03");
