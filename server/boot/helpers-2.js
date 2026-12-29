@@ -694,7 +694,7 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
     : (typeof org?.voice_samples === "string" ? JSON.parse(org.voice_samples || "[]") : []);
   const [fund] = fundRows;
   // POLISH-2: a donor reads the fund's public name, or "where it's needed
-  // most" for the org's general fund. Never the bookkeeping name of that one.
+  // most" for the org's general fund. FIX-236: never the bookkeeping name of any fund.
   const fundPublic = fund && String(fund.public_name || "").trim() || null;
   // The general fund is the org's oldest unrestricted fund, the same probe
   // ensureOrgLedger reads, but READ ONLY: drafting a letter never heals a
@@ -734,9 +734,9 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
   // FIX-45: the greeting reads the record's salutation or both names on it.
   const person = { salutation: d.salutation, spouseName: d.spouse_name, kind: d.kind };
   const draft = reason === "pledge_completed"
-    ? (() => { const t = draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic || fund?.name || null, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null });
+    ? (() => { const t = draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null });
                return { ...t, body: t.body.replace("Thank you for your gift of", "Thank you for finishing your pledge of") }; })()
-    : draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic || fund?.name || null, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null, ...facts });
+    : draftMod.thankYouDraft({ donorName: d.name, giftCents: cents, fundName: fundPublic, generalFund, orgName: org?.name, voice, person, date: thisGift?.date || null, ...facts });
   // ONE DRAFT PER GIFT. `replace` is for the one case where Steward has a
   // better thing to say about a gift it has already drafted (a final pledge
   // payment that COMPLETED the pledge) — and it never overwrites a letter she
@@ -754,7 +754,7 @@ async function queueThankYouDraft(orgId, { giftId, donorId, cents, fundId = null
       const dayGifts = await query(`SELECT ROUND(${require("../../shared/numbers/refunds").NET_AMOUNT("g")} * 100)::bigint AS cents, g.fund_id, g.date FROM gifts g
         WHERE g.org_id=? AND g.id = ANY(?) AND (g.id = ? OR ${require("../../shared/numbers/thanks").AWAITING("g")}) ORDER BY g.created_at, g.id`, [orgId, ids, giftId]);
       const oneFund = dayGifts.every(r => (r.fund_id || null) === (fundId || null));
-      const day = draftMod.thankYouDraft({ donorName: d.name, giftsCents: dayGifts.map(r => Number(r.cents)), giftCents: Number((dayGifts[0] || {}).cents) || cents, fundName: oneFund ? (fundPublic || fund?.name || null) : null, generalFund: oneFund && generalFund, orgName: org?.name, voice, person, date: dayGifts.every(r => r.date === thisGift.date) ? thisGift.date : null, ...facts, giftCountBefore: null, isFirstGift: null });
+      const day = draftMod.thankYouDraft({ donorName: d.name, giftsCents: dayGifts.map(r => Number(r.cents)), giftCents: Number((dayGifts[0] || {}).cents) || cents, fundName: oneFund ? fundPublic : null, generalFund: oneFund && generalFund, orgName: org?.name, voice, person, date: dayGifts.every(r => r.date === thisGift.date) ? thisGift.date : null, ...facts, giftCountBefore: null, isFirstGift: null });
       await query(`UPDATE thank_you_drafts SET body=?, also_gift_ids=? WHERE id=? AND org_id=? AND sent_at IS NULL AND skipped_at IS NULL`,
         [day.body, ids.filter(x => x !== open.gift_id), open.id, orgId]);
       return { id: open.id, voice: day.voice, folded: true };

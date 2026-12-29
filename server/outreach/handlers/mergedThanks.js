@@ -28,7 +28,7 @@ async function merged(client, { orgId, keptId, since }) {
   const [f] = named, oneFund = named.every(g => g.fundId === f.fundId), oneDay = named.every(g => g.day === f.day);
   const general = oneFund && !!f.fundId && !f.fundPublic && f.fundId === await require("../../../shared/numbers/defaultFund").defaultFundId(q, orgId);
   const D = await import("../../../shared/draftNote.js");
-  const draft = D.thankYouDraft({ donorName: f.person.name, giftsCents: named.map(g => g.cents), fundName: oneFund ? f.fundPublic || f.fund : null, generalFund: general,
+  const draft = D.thankYouDraft({ donorName: f.person.name, giftsCents: named.map(g => g.cents), fundName: oneFund ? f.fundPublic : null, generalFund: general,
     orgName: f.org.name, voice: D.voiceFrom(f.org.samples), person: f.person, date: oneDay ? f.day : null });
   const [keep, ...rest] = before;
   await runTx(client, "DELETE FROM thank_you_drafts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, rest.map(t => t.id)]);

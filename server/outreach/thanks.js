@@ -42,12 +42,13 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const since = await require("../../routes/crm").reportHooks.thanksSince(orgId);
   // FIX-103: ?draft=<id>, one letter in its window (ThankYouWindow.jsx): the list's own row by the list's own rule, without the counts.
   const only = req.query.draft ? String(req.query.draft).slice(0, 64) : null;
+  const DF = require("./draftFund");   // FIX-236
   const open = await query(
     `${only ? "" : `WITH ${TB_LIST.HELD_DRAFTS}   -- FIX-126: a whole organization's copies, found in one pass`}
      SELECT t.id, t.donor_id, g.id AS gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind, t.also_gift_ids,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
             ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds
-            f.name AS fund_name, f.public_name AS fund_public, g.fund_id,   -- FIX-70: these three sat inside the comment above, so no row named its fund
+            f.name AS fund_name, ${DF.COLUMNS("g", "f")}, g.fund_id,   -- FIX-70: these three sat inside the comment above, so no row named its fund
             -- NUMBERS-10 item 4: the day's other gifts this draft thanks for (ONE-MOVE-1), each by its amount.
             -- FIX-70: only the ones still waiting; a gift refunded to $0 or thanked another way is not named
             (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'fund_id', ag.fund_id, 'date', LEFT(ag.date, 10)) ORDER BY ag.created_at, ag.id)
@@ -72,10 +73,8 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
   const genFund = rows.length || (only && open.length) ? await require("../../shared/numbers/defaultFund").defaultFundId(query, orgId).catch(() => null) : null;
   const giftNow = r => {
     const also = Array.isArray(r.also_gifts) ? r.also_gifts : [];
-    const oneFund = also.every(a => a.fund_id === r.fund_id);
-    const pub = String(r.fund_public || "").trim() || null;
     return { cents: [r.amount, ...also.map(a => a.amount)].map(a => Math.round(Number(a) * 100)), date: r.gift_date && also.every(a => !a.date || a.date === String(r.gift_date).slice(0, 10)) ? String(r.gift_date).slice(0, 10) : null,   // FIX-63 item 4: a merged person's one draft can hold several days
-      fund: oneFund ? (pub || r.fund_name || null) : null, general: oneFund && !pub && !!genFund && r.fund_id === genFund };
+      ...DF.said(r, also.every(a => a.fund_id === r.fund_id), genFund) };
   };
   const voice = draftMod.voiceFrom(samples);
   // FIX-73 item 1: a person on file twice is said on their draft, with the way to merge; "your first gift" is said once

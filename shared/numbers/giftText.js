@@ -9,7 +9,7 @@
 // "your gifts of $A and $B", "making it $X") from the gift rows as they are now.
 //
 // Pure. `g` is { cents: [each gift's cents, in order], date: "YYYY-MM-DD" | null, fund: name | null,
-// general: true when the gift went to the org's general fund }.
+// general: true when the gift went to the org's general fund, known: [its campaign's and event's names] (FIX-236) }.
 "use strict";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -38,12 +38,31 @@ const MAKING = new RegExp(`(\\bmaking it )(${AMT})`, "g");
 const leadFor = (lead, n) => (n > 1 ? lead.replace(/gift of $/, "gifts of ") : lead.replace(/gifts of $/, "gift of "));
 const EACH_ONE = "Each one is a real help", IT_IS = "It is a real help";
 
+// FIX-236: A DONOR READS A FUND'S PUBLIC NAME OR NONE. Saved drafts hold the fund's own name, or one it had before. After the
+// gift's amount and day, " to <name>" is now the fund's public name, the general fund's words, or the gift's own campaign or event;
+// anything else is a name nobody chose for donors, and goes. A name can hold a full stop ("St. Anselm's"), so it ends where the
+// draft's next sentence starts (draftNote.js), and only failing that at the first full stop.
+const GENERAL_RE = GENERAL.replace(/[.']/g, m => "\\" + m);
+const NEXT = "(?=\\.(?:[ \\t]*(?:\\n|$)| (?:Giving every|Starting here|It is|It has been|That makes|A gift this|You have given|Each one|We are honored)))";
+const GIFT_AT = `(\\b(?:gifts? of |first gift, |pledge of |making it )(?:${LIST})(?:${DAY})?)`;
+const FUND_AT = [new RegExp(`${GIFT_AT}( to [^\\n]{1,200}?|${GENERAL_RE}|)${NEXT}`), new RegExp(`${GIFT_AT}( to [^.\\n]+?)(?=\\.)`)];
+function restateFund(text, g) {
+  if (text == null || !g || !Array.isArray(g.known)) return text;
+  const at = FUND_AT.find(r => r.test(text));
+  return !at ? text : String(text).replace(at, (m, gift, was) => {
+    if (g.fund) return `${gift} to ${g.fund}`;
+    if (was.startsWith(" to ") && g.known.includes(was.slice(4))) return m;
+    return gift + (g.general && was ? GENERAL : "");
+  });
+}
+
 function restateGift(text, g) {
   if (text == null || !g || !Array.isArray(g.cents) || !g.cents.length) return text;
+  text = restateFund(text, g);
   const amount = g.cents.length > 1 ? listWords(g.cents) : usd(g.cents[0]);
   const day = longDay(g.date);
   const fundPart = old => {
-    if (!old) return old;
+    if (!old || g.known) return old;   // FIX-236: restateFund has said it
     if (g.general) return GENERAL;
     if (g.fund) return ` to ${g.fund}`;
     return old;
@@ -81,4 +100,4 @@ function staleFigures(text, g) {
   return out;
 }
 
-module.exports = { restateFirst, saysFirst, restateGift, staleFigures, usd, longDay };
+module.exports = { restateFirst, saysFirst, restateGift, restateFund, staleFigures, usd, longDay };

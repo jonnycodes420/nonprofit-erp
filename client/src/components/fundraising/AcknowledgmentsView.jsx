@@ -22,6 +22,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const [preview, setPreview] = useState(null);
   const letters = useLetterChoice();   // FIX-238: the box, Preview and the PDF read one choice
   const [msg, setMsg] = useState("");
+  const [unprinted, setUnprinted] = useState(0);   // FIX-236: letters that weren't printed, whose gifts were unticked
   const [busy, setBusy] = useState(false);
   // FIX-71: after a change made elsewhere the list re-reads and keeps who she had ticked or unticked
   const reread = () => apiFetch("/acknowledgments/backlog").then(r => {
@@ -38,33 +39,42 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
   const ids = [...sel];
   // FIX-238: a preview belongs to the letter and the gifts it was asked for. Change either and it goes, and an answer
   // that lands after the change is dropped.
-  const askedFor = [letters.id, ...ids].join(" "), now = useRef(askedFor);
+  const choiceOf = list => [letters.id, ...[...list].sort()].join(" ");   // a re-read can put the same gifts in another order
+  const askedFor = choiceOf(ids), now = useRef(askedFor);
   now.current = askedFor;
-  useEffect(() => { setPreview(null); }, [askedFor]);
+  const settled = useRef(null);
+  useEffect(() => { if (askedFor !== settled.current) { setPreview(null); setUnprinted(0); } }, [askedFor]);
+  // FIX-236: "Mark as sent" marks what is ticked, so a gift whose letter wasn't printed is unticked. She can tick it again.
+  const settle = p => {
+    const out = new Set((p.skipped || []).flatMap(s => s.giftIds || [])), left = ids.filter(id => !out.has(id));
+    settled.current = choiceOf(left);
+    setPreview(p); setUnprinted((p.skipped || []).length); setSel(new Set(left));
+  };
   const body = () => JSON.stringify({ giftIds: ids, templateId: letters.id });
+  const look = () => apiFetch("/acknowledgments/letters/preview", { method: "POST", body: body() }).then(p => { if (now.current === askedFor) settle(p); });
   const download = async (path, name, labels) => {
     setBusy(true); setMsg("");
+    let some = false;
     await downloadFile(null, name, { request: () => apiWriteFile(path, { body: body() })   // FRESH-5: through api.js, so the write announces
-      .catch(e => { throw letters.gone(e) ? { sentence: LETTER_GONE } : e; }),
+      .catch(e => { some = !!e && e.error === "no_letters"; throw letters.gone(e) ? { sentence: LETTER_GONE } : e; }),
       words: (n, r) => {
         const skipped = Number(r.headers.get("X-Letters-Skipped") || 0);
+        some = skipped > 0;
         return `Downloaded ${n}, ready to print${labels ? "" : `, written with ${letters.name}`}.${skipped ? ` ${skipped} could not be printed. Check the list below for why.` : ""}`;
       }, say: r => setMsg(r.sentence) });
+    if (some && !labels) await look().catch(() => {});   // which ones, and why
     setBusy(false);
   };
   const doPreview = async () => {
     setBusy(true); setMsg("");
-    try {
-      const p = await apiFetch("/acknowledgments/letters/preview", { method: "POST", body: body() });
-      if (now.current === askedFor) setPreview(p);
-    } catch (e) { if (now.current === askedFor) setMsg(letters.gone(e) ? LETTER_GONE : errorMessage(e, "Could not preview the letters.")); }
+    try { await look(); } catch (e) { if (now.current === askedFor) setMsg(letters.gone(e) ? LETTER_GONE : errorMessage(e, "Could not preview the letters.")); }
     setBusy(false);
   };
   const mark = async () => {
     setBusy(true); setMsg("");
     try {
       const r = await apiFetch("/acknowledgments/mark", { method: "POST", body: JSON.stringify({ giftIds: ids, via: "letter" }) });
-      setMsg(`${r.marked} marked as thanked by letter.`); setPreview(null); load();
+      setMsg(`${r.marked} marked as thanked by letter.`); setPreview(null); setUnprinted(0); reread();   // FIX-236: what she unticked, or Steward did, stays unticked
     } catch (e) { setMsg(errorMessage(e, "Could not mark them.")); }
     setBusy(false);
   };
@@ -86,7 +96,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
           Days
           <input type="number" min={0} max={365} defaultValue={data.days} data-testid="ack-days" disabled={isReadOnly}
             onBlur={e => { const n = Number(e.target.value); if (Number.isInteger(n) && n !== data.days)
-              apiFetch("/acknowledgments/settings", { method: "PUT", body: JSON.stringify({ backlogDays: n }) }).then(load)
+              apiFetch("/acknowledgments/settings", { method: "PUT", body: JSON.stringify({ backlogDays: n }) }).then(reread)
                 .catch(err => setMsg(errorMessage(err, "Only an administrator can change this."))); }}
             style={{ width: 60, background: T.white, border: "1px solid " + T.bg3, borderRadius: 8, padding: "6px 8px", fontSize: 13, color: T.ink }} />
         </label>
@@ -127,6 +137,7 @@ export function AcknowledgmentsView({ isReadOnly, roTip, onNavigate }) {
           {preview.skipped?.length > 0 && (
             <div style={{ fontSize: 13, color: T.ink }}>
               Not printed: {preview.skipped.map(s => `${s.name} (${s.why})`).join("; ")}.
+              {unprinted > 0 && <div data-testid="ack-unticked" style={{ marginTop: 4 }}>{unprinted === 1 ? "1 letter wasn't printed, so its gifts aren't ticked." : `${unprinted} letters weren't printed, so their gifts aren't ticked.`}</div>}
             </div>
           )}
           {(preview.letters || []).slice(0, 3).map(l => (
