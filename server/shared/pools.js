@@ -4,6 +4,7 @@
 const { Pool } = require("pg");
 const LIMITS = require("./requestLimits");
 const { toQuery } = require("../db/sql");   // REDTEAM-2
+const { carry } = require("../db/orgScope");   // FIX-99
 
 // POOL-1 · ONE CONNECTION BUDGET PER PROCESS. Prod reaches its database
 // through Supabase's pooler in session mode, which holds a fixed number of
@@ -93,7 +94,9 @@ async function querySetwise(statement, params = []) {
   // takes the pinned connection, with nested loops off for that statement only.
   const pinned = require("../db/query").pinnedClient();
   if (pinned) return onPinned(pinned, dollarParams(text), values);
-  const sql = require("../db/orgScope").carry(dollarParams(text));   // FIX-99
+  return sendSet(carry(dollarParams(text)), text, values);   // FIX-99: what it is for, before it waits
+}
+async function sendSet(sql, text, values) {
   const client = await checkoutSet();
   try { return (await client.query(sql, values)).rows; }
   catch (e) { require("../db/missingColumn").note(e, text); throw LIMITS.translate(e); }   // FIX-128

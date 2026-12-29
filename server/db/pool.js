@@ -8,7 +8,7 @@ require("dotenv").config();
 // SPLIT-2 db.js piece 2
 const { Pool, Client } = require("pg");
 const CHANGE_ACTOR = require("./changeActor");   // FIX-71: a statement that changes a person names its actor
-const SCOPE = require("./orgScope");   // FIX-99: which organization a statement is for (it only watches)
+const { carry } = require("./orgScope");   // FIX-99: which organization a statement is for (it only watches)
 // SPLIT-2 end
 // SPLIT-2 db.js piece 3
 const { randomUUID: uuid } = require("crypto");
@@ -58,7 +58,7 @@ const pool = new Pool({
   verify: pools.asItself,   // FIX-99
 });
 const poolQuery = pool.query.bind(pool);
-pool.query = (q, ...rest) => poolQuery(SCOPE.carry(CHANGE_ACTOR.query(q)), ...rest);   // FIX-71: marked before it can wait for a connection (FIX-99: and what it is for)
+pool.query = (q, ...rest) => poolQuery(carry(CHANGE_ACTOR.query(q)), ...rest);   // FIX-71: marked before it can wait for a connection (FIX-99: and what it is for)
 // SPLIT-2 end
 // SPLIT-2 db.js piece 10
 // LOAD-1: every connection handed out below goes through LIMITS.checkout, so a web request's
@@ -76,7 +76,7 @@ async function once(p, text, params) {
   // REPORTS-SPEED-2: a report's statement first takes a place in the report
   // lane (server/shared/reportLane.js), so reports never hold more than a
   // third of the main pool between them.
-  const sql = SCOPE.carry(text);   // FIX-99: what it is for, and the line that asked, before it waits for anything
+  const sql = carry(text);   // FIX-99: what it is for, and the line that asked, before it waits for anything
   if (p === pool && LANE.inLane()) return LANE.run(() => onceNow(p, text, params, sql));
   return onceNow(p, text, params, sql);
 }
@@ -91,8 +91,8 @@ async function onceNow(p, text, params, sql = text) {
 // and the read itself is a fraction of that. SET LOCAL ends with the
 // transaction, so the connection goes back exactly as it came. In the report
 // lane like any other statement.
-async function onceNoJit(text, params) {
-  const sql = SCOPE.carry(text);   // FIX-99
+const onceNoJit = (text, params) => noJitNow(carry(text), params);   // FIX-99: what it is for, before it waits
+async function noJitNow(sql, params) {
   const run = async () => {
     const client = await LIMITS.checkout(pool);
     try {
