@@ -11,7 +11,7 @@ const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new r
 
 function mount(ctx) {
 const {
-  checkThemeImageDimensions, crypto, normalizeUploadImage, orgOwns, orgTime, orgToday, orgTz, parseCrop,
+  checkThemeImageDimensions, crypto, normalizeUploadImage, orgOwns, orgTime, orgToday, orgTz, parseCrop, parseVideoRef,
   pruneUnreferencedAssets, putThemeAsset, query, resolveWidgetsPublic, stripe, uploadImageError,
   validateStoryBlocks, widgetMod,
 } = ctx;

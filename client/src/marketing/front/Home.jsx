@@ -123,7 +123,7 @@ export default function FrontHome() {
     <section className="doors"><div className="wrap" data-rv>
       <span className="lbl">How we help</span>
       <div className="g">
-        <Link className="door" to="/how-we-help"><Pic k="valley" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "50% 20%" }} /><div><b>The CRM</b><small>Know who needs you today, and why.</small></div></Link>
+        <Link className="door" to="/crm"><Pic k="valley" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "50% 20%" }} /><div><b>The CRM</b><small>Know who needs you today, and why.</small></div></Link>
         <Link className="door" to="/how-we-help"><Pic k="barn" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "55% 45%" }} /><div><b>Stewardship</b><small>We move you in, and we never leave.</small></div></Link>
         <Link className="door" to="/how-we-help"><Pic k="ridge" sizes="(max-width: 860px) 90vw, 400px" style={{ objectPosition: "50% 35%" }} /><div><b>Executive Partner</b><small>A seasoned fundraiser in your corner.</small></div></Link>
       </div>

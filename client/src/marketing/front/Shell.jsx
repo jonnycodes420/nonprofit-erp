@@ -100,7 +100,7 @@ function Footer() {
       <nav aria-label="Pages">{TABS.map(([h, t]) => <Link key={h} to={h}>{t}</Link>)}<Link to={BOOK_HREF} data-front-book>Book a conversation</Link><Link to={LOGIN_HREF} data-front-login>Log in</Link></nav>
       <span>Wilmore, Kentucky. Photos from Unsplash.</span>
     </div>
-    <div className="legal"><span>{copyrightLine()}</span><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/security">Security</Link><Link to="/legal/accessibility">Accessibility</Link></div>
+    <div className="legal"><span>{copyrightLine()}</span><Link to="/crm">Steward CRM</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/security">Security</Link><Link to="/legal/accessibility">Accessibility</Link></div>
   </div></footer>;
 }
 

@@ -110,6 +110,8 @@ const MERGE_REFS = [
   ["qbo_read_lines", "donor_id"],
   // AUTO-1: an email a journey step sends on its own, waiting or sent.
   ["journey_sends", "donor_id"],
+  // FIX-200: how a name is printed goes with the person, then is asked again.
+  ["print_names", "person_ids"], ["print_names", "speaks_for_person_ids"], ["print_names", "told_person_ids"],
 ];
 // Pointers that are not a plain "column = person id".
 //   array   the column holds several people (a meeting with two donors): the
@@ -119,6 +121,7 @@ const MERGE_REFS = [
 const REF_SHAPE = {
   "calendar_events.person_ids": { array: true },
   "calendar_events.candidate_ids": { array: true },
+  "print_names.person_ids": { array: true }, "print_names.speaks_for_person_ids": { array: true }, "print_names.told_person_ids": { array: true },
   "agent_writes.entity_id": { where: "entity_table='donors'" },
   "custom_field_events.entity_id": { where: "entity='donor'" },
 };
@@ -815,6 +818,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
       [mergeId, orgId, keptId, mergedId, kept.name, other.name, JSON.stringify(keptJ), JSON.stringify(mergedJ),
        JSON.stringify(moved), JSON.stringify(setAside), JSON.stringify(pick), noteId, confidence, JSON.stringify(reasons || []), bulk, me.id, me.name,
        taken.removed.length || parts.words.length ? JSON.stringify({ removed: taken.removed, parts: parts.undo }) : null, back && JSON.stringify(back)]);
+    await require("../server/core/ownRules").ask("donors", "merged", (q, a) => queryTx(client, q, a), orgId, mergeId, keptId, mergedId);   // FIX-181
     await SIG.signal(keptId, "people.merged", { mergeId, date: today }, me, { orgId, sourceId: mergeId, on: client });
     return { mergeId, keptId, mergedId, ...(back ? { broughtBack: back.id } : {}), giftsRemoved: taken.removed.map(s => s.gift.id), giftWords: taken.words, partWords: parts.words, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
       setAside: setAside.map(s => ({ table: s.table, why: s.why })),
@@ -1006,6 +1010,7 @@ async function undoMergeIn(client, orgId, mergeId, me, { bothLive = false } = {}
         }
       }
       await runTx(client, "UPDATE donor_merges SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [me.id, me.name, m.id, orgId]);
+      await require("../server/core/ownRules").ask("donors", "unmerged", (q, a) => queryTx(client, q, a), orgId, m.id, m.kept_id);   // FIX-181
       await SIG.forget(orgId, "people.merged", m.id, { on: client });
       const t = bothLive ? null : await TRASH.putBack(require("../db"), client, orgId, m, me);   // FIX-137: the one who came from the Trash goes back there
       return { undone: true, keptId: m.kept_id, mergedId: m.merged_id, said: was.said, ...t, sentence: TRASH.undoSentence(t, was.marks) };

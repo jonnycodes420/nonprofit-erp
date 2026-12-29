@@ -92,6 +92,7 @@ async function exportPerson(orgId, donorId) {
     screeningResults: await one(`SELECT provider, screened_on, capacity_low_cents, capacity_high_cents, real_estate_low_cents, real_estate_high_cents,
                                    other_gifts, foundation_ties, business_affiliations, created_at FROM screening_results WHERE org_id=? AND donor_id=? ORDER BY screened_on`, [orgId, donorId]),
     relationships: await one(`SELECT id, donor_id_a, donor_id_b, relationship_type AS relationship, notes FROM donor_relationships WHERE org_id=? AND (donor_id_a=? OR donor_id_b=?)`, [orgId, donorId, donorId]),
+    printedInTheAnnualReport: await one(`SELECT print_as, off AS not_printed, created_at, created_by_name FROM print_names WHERE org_id=? AND ?=ANY(person_ids) ORDER BY created_at`, [orgId, donorId]),   // FIX-200
     optOuts: {
       flags: { do_not_contact: donor.do_not_contact, do_not_solicit: donor.do_not_solicit, do_not_mail: donor.do_not_mail, do_not_email: donor.do_not_email },
       emailSuppressions: donor.email ? await one(`SELECT email, reason, created_at FROM email_suppressions WHERE org_id=? AND lower(email)=lower(?)`, [orgId, donor.email]) : [],

@@ -489,6 +489,7 @@ async function purgePeople(orgId, asked, who = { id: "system:trash/auto-empty", 
       const r = await runTx(client, `DELETE FROM ${t} WHERE org_id=? AND ${whereAny(t, c)}`, [orgId, ids]);
       if (r.changes) children[t] = (children[t] || 0) + r.changes;
     }
+    await require("../reports/printNames").forget((sql, args) => client.query(sql, args), orgId, ids);   // FIX-200: how their name was printed
     // the trash's own copies go too, so no Undo or Recent change offers them back
     const tr = await runTx(client, "DELETE FROM deleted_records WHERE org_id=? AND table_name='donors' AND record_id = ANY(?)", [orgId, ids]);
     if (tr.changes) children.deleted_records = tr.changes;
