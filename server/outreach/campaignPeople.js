@@ -6,7 +6,7 @@
 //     people are no longer the ones approved waits for an admin again, unless an admin here made the change
 //   · the scheduled send (atTheSend()): the list it checks and the list it mails are one read
 //   · Approve and Send: the mark of what was on screen comes back with the press (markOf())
-// A CHANGE is a different rule, or anybody in a hand-kept group who wasn't there at the yes. Taking people out is not one,
+// A CHANGE is a different rule, or anybody in a hand-kept group, or picked one by one, who wasn't there at the yes. Taking people out is not one,
 // unless nobody is left. A new name is not one. A person whose own record comes to fit an unchanged rule is not one.
 // An email with nothing kept (scheduled before this) goes as it did; its next yes fills it in. Nobody guesses what was seen.
 //
@@ -43,7 +43,10 @@ function ruleOf(rules) {
   return r;
 }
 
-// { who, groups, reports, people, gone }. `people`: the ids in each hand-kept group. `gone`: what could not be read, which
+// The people picked one by one, in the email itself or in a saved audience, or null.
+const pickedIn = choice => (choice.mode !== "manual" ? null : (Array.isArray(choice.donorIds) ? choice.donorIds : []).filter(x => typeof x === "string"));
+
+// { who, groups, reports, people, gone }. `people`: the ids in each hand-kept group, and the ones `picked` in the email. `gone`: what could not be read, which
 // is never everybody and never "no change". `kept`: what this pass has read already, so each group is read once.
 // `hold`: a yes holds what it read until it is saved, so a change to it waits and then sees the yes.
 async function says(q, orgId, segment, { kept = new Map(), hold = false, people = true } = {}) {
@@ -52,6 +55,8 @@ async function says(q, orgId, segment, { kept = new Map(), hold = false, people 
   const share = hold ? " FOR SHARE" : "";
   if (who.unreadable !== undefined) out.gone.push("segment");
   if (who.mode === "audience" && !who.audienceId) out.gone.push("group");
+  const chosen = people && pickedIn(who);
+  if (chosen) out.people.picked = await READS.stillHere(q, orgId, chosen);
   const left = isGroup(who) ? [String(who.audienceId)] : [];
   while (left.length) {
     const id = left.shift();
@@ -59,7 +64,10 @@ async function says(q, orgId, segment, { kept = new Map(), hold = false, people 
     const row = await once("g" + id, async () => (await q(`SELECT id, kind, segment, rules FROM audiences WHERE id=? AND org_id=?${share}`, [id, orgId]))[0] || null);
     const rules = row && row.kind === "dynamic" ? json(row.rules) : null;
     if (!row || (row.kind && row.kind !== "static" && !(rules && typeof rules === "object"))) { out.gone.push(id); continue; }
-    if (!row.kind) { out.groups[id] = { choices: audienceOf(row.segment) }; if (out.groups[id].choices.unreadable !== undefined) out.gone.push(id); continue; }
+    if (!row.kind) { out.groups[id] = { choices: audienceOf(row.segment) }; if (out.groups[id].choices.unreadable !== undefined) out.gone.push(id);
+      const inIt = people && pickedIn(out.groups[id].choices);
+      if (inIt) out.people[id] = await once("p" + id, () => READS.stillHere(q, orgId, inIt));
+      continue; }
     if (row.kind === "static") {
       out.groups[id] = { byHand: true };
       if (people) out.people[id] = await once("p" + id, () => READS.byHand(q, orgId, id));

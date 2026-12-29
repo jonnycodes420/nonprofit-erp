@@ -225,6 +225,24 @@ async function server({ ok, api, q, wait, MAIL, mk, post, put, act, row, approve
     const c = await email("s25 " + col, g.id), n = (await api("GET", `/campaigns/${c.id}/who`, admin)).body.count; await q(`UPDATE donors SET ${col}=NULL WHERE id=$1`, [D("bo")]);
     ok(`§25 (${nth}: one was counted)`, n === 1, n); await held(`§25 ${nth}: only who was counted`, c);
     const d = await email("s25 both " + col, g.id); await q(`UPDATE donors SET ${col}=NOW() WHERE id=$1`, [D("bo")]); await q(`UPDATE donors SET ${col}=NULL WHERE id=$1`, [D("bo")]); await goes(`§25 ${nth}: everybody who was counted`, d.id, "ada,bo"); }
+  // The same for people picked one by one in the email.
+  const pick = (n, ...who) => approved(n, { segment: { mode: "manual", donorIds: who.map(D) }, scheduledAt: T }), set = (col, v, ...who) => q(`UPDATE donors SET ${col}=${v} WHERE id = ANY($1::text[])`, [who.map(D)]);
+  for (const [col, nth] of [["deleted_at", "one"], ["archived_at", "two"]]) {
+    await set(col, "NOW()", "bo"); const c = await pick("s25 pick " + col, "ada", "bo"), n = (await api("GET", `/campaigns/${c.id}/who`, admin)).body.count; await set(col, "NULL", "bo");
+    ok(`§25 (picked, ${nth}: one was counted)`, n === 1, n); await held(`§25 picked, ${nth}: only who was counted`, c);
+    const d = await pick("s25 pick both " + col, "ada", "bo"); await set(col, "NOW()", "bo"); await set(col, "NULL", "bo"); await goes(`§25 picked, ${nth}: everybody who was counted`, d.id, "ada,bo");
+    const e = await pick("s25 pick fewer " + col, "ada", "bo"); await set(col, "NOW()", "bo"); await goes(`§25 picked, ${nth}: fewer still goes`, e.id, "ada"); await set(col, "NULL", "bo");
+    const f = await pick("s25 pick none " + col, "bo"); await set(col, "NOW()", "bo"); await held(`§25 picked, ${nth}: nobody left`, f); await set(col, "NULL", "bo"); }
+  { await set("deleted_at", "NOW()", "bo"); const c = await pick("s25 pick again", "ada", "bo"); await set("deleted_at", "NULL", "bo");
+    await put(admin, c.id, mk("s25 pick again", { segment: { mode: "manual", donorIds: [D("ada"), D("bo")] }, scheduledAt: T, status: "scheduled" })); await goes("§25 picked: an admin saves again, and that is a yes to both", c.id, "ada,bo"); }
+  { await set("deleted_at", "NOW()", "bo"); const c = await post(staff, mk("s25 pick mark", { segment: { mode: "manual", donorIds: [D("ada"), D("bo")] }, scheduledAt: T })); await act(staff, c.id, "request-approval");
+    const { mark } = (await api("GET", `/campaigns/${c.id}/who`, admin)).body; await set("deleted_at", "NULL", "bo"); const no = await act(admin, c.id, "approve", { mark });
+    ok("§25 picked: Approve covers who was on screen", no.status === 409 && no.body.error === "audience_changed" && (await row(c.id)).status === "awaiting_approval", no.body); }
+  for (const undo of [false, true]) {   // one of the two picked is merged into the other
+    const twin = `pk${undo ? 2 : 1}`, kin = "kin" + twin; for (const who of [kin, twin]) await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,total_giving,gift_count,created_by,created_by_name) VALUES ($1,$2,'Pim Lark',$3,'active','["donor"]'::jsonb,0,0,'system:test','test')`, [D(who), ORG, `${who}-${run}@fix135.invalid`]);
+    const c = await pick("s25 pick " + twin, kin, twin), m = await api("POST", "/data-health/merge", admin, { keptId: D(kin), mergedId: D(twin) }); ok("§25 (picked: merged)", m.status === 201, m.body);
+    if (undo) { const u = await api("POST", `/data-health/merges/${m.body.mergeId}/undo`, admin, {}); ok("§25 (picked: split again)", u.status === 200, u.body); }
+    await goes(`§25 picked: two records of one person merged${undo ? ", and split again" : ""}`, c.id, undo ? `${kin},${twin}` : twin); }   // merged, the person kept has the other's address
   const READS = require("../../server/groups/groupReads"), hand = READS.byHand;
   { const g = await byHand("one read", ["ada"]), c = await post(staff, mk("s25 one read", { segment: seg(g.id), scheduledAt: T })); await act(staff, c.id, "request-approval"); const mark = (await api("GET", `/campaigns/${c.id}/who`, admin)).body.mark;
     let done = false; READS.byHand = async (...a) => { const r = await hand(...a); if (!done && a[2] === g.id) { done = true; await direct(g, "bo"); } return r; };

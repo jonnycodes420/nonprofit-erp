@@ -245,7 +245,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
   from the trash after its send time is a draft. The scheduled send claims each campaign at its own turn, only while
   still scheduled and due, and sends the row the claim gives back. While one is scheduled,
   waiting or going, taking it out and putting it back are an admin's. Core asks through `server/core/ownRules.js`.
-- **For a group, that yes covers the people the group had then (FIX-181).** `server/outreach/campaignPeople.js` keeps
+- **For a group, or people picked one by one, that yes covers the people it reached then (FIX-181).** `server/outreach/campaignPeople.js` keeps
   it in `campaign_yes_people` and is the one place that compares. Anything that writes a group, its people, a saved
   audience or a saved report goes through `ownRules.around(table, req, id, work)`, which sends the emails it
   changes back to an admin and gives the sentence to show; the scheduled send checks again and mails the list it
