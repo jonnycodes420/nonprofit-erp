@@ -14,8 +14,11 @@
 // record keeps (the ledger description, the receipt snapshot and its PDF, the
 // cheque photo).
 //
+// THE RECORDS MERGED INTO THEM ARE THE SAME PERSON, so they go too, and those merges stay done (FIX-241,
+// server/erasure/family.js). So do the survey answers they sent and the files on their notes.
+//
 // WHAT IS KEPT, AND SAID SO ON THE PRIVACY PAGE:
-//   · their address on the do-not-email list, if they asked not to be mailed,
+//   · their address on the do-not-email list, if they asked not to be mailed or were marked so,
 //     so they are never mailed again by accident
 //   · the audit history, which is append-only by design; it records that the
 //     erasure happened, and never what was erased
@@ -47,7 +50,7 @@ const DONOR_PII_NULL = ["file_name_as_written", "email", "email2", "phone", "mob
 // Rows that are about the person and nothing else: removed.
 // ERASE-3: tasks go before threads. A Thread step's delete takes its mirrored task with it (trg_thread_task_sync), and the
 // erasure record counts the tasks by what this delete took, so the same rows go and all of them are counted.
-const DELETE_BY_DONOR = ["interactions", "tasks", "threads", "thank_you_drafts", "milestone_drafts", "agent_drafts", "note_reminders",
+const DELETE_BY_DONOR = ["interaction_attachments", "interactions", "tasks", "threads", "thank_you_drafts", "milestone_drafts", "agent_drafts", "note_reminders",
   "moves", "custom_field_values", "donor_materials", "campaign_recipients", "email_marketing_activity",
   "tribute_notices", "opportunities", "planned_gifts", "portfolio_members", "care_plans", "donor_designations", "cultivation_plans", "reconnect_sends",
   "sequence_enrollments", "sequence_sends", "gift_duplicate_questions", "import_merges", "donor_account_links",
@@ -102,6 +105,7 @@ async function exportPerson(orgId, donorId) {
 async function erasePerson(orgId, donorId, who, opts = {}) {
   const RECORDS = require("../erasure/records");
   const ERASE = require("../erasure/storedAnswers");   // FIX-62
+  const FAMILY = require("../erasure/family");   // FIX-241
   const forgetInsights = async step => {
     await step(`DELETE FROM stored_insights WHERE org_id=$1`, [orgId]);
     await step(`DELETE FROM stored_insights_parts WHERE org_id=$1`, [orgId]);   // LOAD-2: the same answer, cut up by person
@@ -117,54 +121,56 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
         throw e;
       }
     };
-    const { rows: [d] } = await client.query(`SELECT id, email, email2, name, household_id FROM donors WHERE id=$1 AND org_id=$2 FOR UPDATE`, [donorId, orgId]);
-    if (!d) return null;
+    // FIX-241: everything below is for them and for every record merged into them.
+    const about = await FAMILY.take(client, orgId, donorId);
+    if (!about || about.mergedAway || about.already) return about;
+    const { ids, known, names, emails } = about;
     // FIX-161: a card that can still be charged is said first, and she chooses. The erasure never cancels the plan itself.
-    const left = await require("./trashHolds").planLeft((sql, args) => queryTx(client, sql, args), orgId, donorId);
+    const left = await require("./trashHolds").planLeft((sql, args) => queryTx(client, sql, args), orgId, ids);
     if (left && !opts.planStays) return { planLeft: left };
-    const emails = [d.email, d.email2].filter(Boolean).map(e => String(e).toLowerCase());
-    const before = await RECORDS.take(client, orgId, donorId);   // ERASE-3: what is about to go, counted before it does
+    const before = await RECORDS.take(client, orgId, ids);   // ERASE-3: what is about to go, counted before it does
+    const files = await FAMILY.filesOf(client, orgId, about);
+    await FAMILY.keepNo(client, orgId, about);   // whoever said no to email isn't written to once nobody is left to carry the mark
 
     // The money record: kept, with every copy of the name taken out.
-    await step(`UPDATE gifts SET notes=NULL, tribute_name=NULL, quid_pro_quo_desc=NULL, custom_fields='{}'::jsonb, cheque_asset_id=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
-    await step(`UPDATE gifts SET notes=NULL, custom_fields='{}'::jsonb WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
-    await step(`UPDATE fin_transactions SET description='Gift', vendor_donor=$3, notes=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId, ERASED_NAME]);
+    await step(`UPDATE gifts SET notes=NULL, tribute_name=NULL, quid_pro_quo_desc=NULL, custom_fields='{}'::jsonb, cheque_asset_id=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);
+    await step(`UPDATE gifts SET notes=NULL, custom_fields='{}'::jsonb WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);
+    await step(`UPDATE fin_transactions SET description='Gift', vendor_donor=$3, notes=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids, ERASED_NAME]);
     await step(`UPDATE receipts SET sent_to=NULL, pdf_data=NULL,
                   snapshot = CASE WHEN snapshot IS NULL THEN NULL ELSE jsonb_set(snapshot - 'donorAddress' - 'donorEmail' - 'customMessage', '{donorName}', to_jsonb($3::text)) END
-                WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId, ERASED_NAME]);
-    await require("../receipts/statementErase").eraseFromStatements({ client, step, orgId, donorId, name: d.name, household: d.household_id, erasedName: ERASED_NAME });   // YEAREND-1
-    await step(`UPDATE pledges SET notes=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
-    await require("../erasure/alsoErase").run({ step, orgId, donorId, name: d.name, emails });   // MIGRATE-1: names other products keep
-    await step(`UPDATE pos_sales SET buyer_name=NULL, buyer_email=NULL, buyer_phone=NULL WHERE org_id=$1 AND person_id=$2`, [orgId, donorId]);
-    await step(`UPDATE payment_recovery_events SET detail=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
-    await step(`UPDATE event_attendees SET name=$3, email=NULL, notes=NULL, dietary=NULL, recognition=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId, ERASED_NAME]);
-    await step(`UPDATE peer_fundraisers SET name=$3, email='', story=NULL, image_url=NULL WHERE org_id=$1 AND person_id=$2`, [orgId, donorId, ERASED_NAME]);
-    await step(`UPDATE volunteer_shifts SET note=NULL WHERE org_id=$1 AND person_id=$2`, [orgId, donorId]);
+                WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids, ERASED_NAME]);
+    for (const p of known) await require("../receipts/statementErase").eraseFromStatements({ client, step, orgId, donorId: p.id, name: p.name, household: p.household_id, erasedName: ERASED_NAME });   // YEAREND-1
+    await step(`UPDATE pledges SET notes=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);
+    for (const p of known) await require("../erasure/alsoErase").run({ step, orgId, donorId: p.id, name: p.name, emails });   // MIGRATE-1: names other products keep
+    await step(`UPDATE pos_sales SET buyer_name=NULL, buyer_email=NULL, buyer_phone=NULL WHERE org_id=$1 AND person_id = ANY($2::text[])`, [orgId, ids]);
+    await step(`UPDATE payment_recovery_events SET detail=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);
+    await step(`UPDATE event_attendees SET name=$3, email=NULL, notes=NULL, dietary=NULL, recognition=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids, ERASED_NAME]);
+    await step(`UPDATE peer_fundraisers SET name=$3, email='', story=NULL, image_url=NULL WHERE org_id=$1 AND person_id = ANY($2::text[])`, [orgId, ids, ERASED_NAME]);
+    await step(`UPDATE volunteer_shifts SET note=NULL WHERE org_id=$1 AND person_id = ANY($2::text[])`, [orgId, ids]);
 
     // Everything that is only about them: gone.
     const gone = {};   // ERASE-3: what each delete took, for the record
-    for (const t of DELETE_BY_DONOR) gone[t] = (await step(`DELETE FROM ${t} WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId])).rowCount || 0;
-    await step(`DELETE FROM donor_relationships WHERE org_id=$1 AND (donor_id_a=$2 OR donor_id_b=$2)`, [orgId, donorId]);
+    for (const t of DELETE_BY_DONOR) gone[t] = (await step(`DELETE FROM ${t} WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids])).rowCount || 0;
+    await step(`DELETE FROM donor_relationships WHERE org_id=$1 AND (donor_id_a = ANY($2::text[]) OR donor_id_b = ANY($2::text[]))`, [orgId, ids]);
     // FIX-65 item 1: their name, typed into somebody else's task, Thread step or activity line, and into the audit log
     // (through a redacted copy: the log itself is append-only), reads "an erased person". Done while the name is known.
-    await require("../erasure/eraseWords").takeOut(step, orgId, { name: d.name, emails, id: donorId });
+    await require("../erasure/eraseWords").takeOut(step, orgId, { names, emails, id: ids });
     // VOL-3 item 3: their volunteer record, what they sent from the volunteer page, and every
-    // application that is theirs (linked to them, or sent from one of their addresses) with its
+    // application that is theirs (linked to them, or to nobody and sent from one of their addresses) with its
     // answers. An erased person's name must not survive on the Applications list.
     for (const t of ["volunteer_notes", "volunteer_signups", "volunteer_group_members", "volunteer_credentials", "volunteer_magic_links", "supporter_links", "supporter_sessions",
                      "volunteer_records", "volunteer_page_signups"])
-      await step(`DELETE FROM ${t} WHERE org_id=$1 AND person_id=$2`, [orgId, donorId]);
-    await step(`DELETE FROM volunteer_applications WHERE org_id=$1 AND (person_id=$2 OR lower(email) = ANY($3::text[]))`, [orgId, donorId, emails]);
-    await step(`DELETE FROM agent_writes WHERE org_id=$1 AND entity_id=$2`, [orgId, donorId]);
-    // FIX-63: what a merge kept for its Undo (a gift's notes, the words of a thank-you draft).
-    await step(`UPDATE donor_merges SET gift_undo=NULL WHERE org_id=$1 AND (kept_id=$2 OR merged_id=$2)`, [orgId, donorId]);
+      await step(`DELETE FROM ${t} WHERE org_id=$1 AND person_id = ANY($2::text[])`, [orgId, ids]);
+    await step(`DELETE FROM volunteer_applications WHERE org_id=$1 AND (person_id = ANY($2::text[]) OR (person_id IS NULL AND lower(email) = ANY($3::text[])))`, [orgId, ids, emails]);
+    await step(`DELETE FROM agent_writes WHERE org_id=$1 AND entity_id = ANY($2::text[])`, [orgId, ids]);
+    await FAMILY.clear(client, orgId, ids, ERASED_NAME);   // what each merge kept for its Undo: the records as they were, a gift's notes
     // SAFE-7 item 5: a journey email still waiting to go is closed; one already sent keeps its row, without its words.
-    await step(`DELETE FROM journey_sends WHERE org_id=$1 AND donor_id=$2 AND sent_at IS NULL`, [orgId, donorId]);
-    await step(`UPDATE journey_sends SET subject=NULL, reason=NULL, error=NULL WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
+    await step(`DELETE FROM journey_sends WHERE org_id=$1 AND donor_id = ANY($2::text[]) AND sent_at IS NULL`, [orgId, ids]);
+    await step(`UPDATE journey_sends SET subject=NULL, reason=NULL, error=NULL WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);
     // Meetings: they leave every meeting; a meeting with nobody else in it goes.
-    await step(`UPDATE calendar_events SET person_ids=array_remove(person_ids,$2), title='Meeting', note=NULL, next_step=NULL, location=NULL
-                WHERE org_id=$1 AND $2=ANY(person_ids) AND cardinality(person_ids) > 1`, [orgId, donorId]);
-    await step(`DELETE FROM calendar_events WHERE org_id=$1 AND person_ids=ARRAY[$2]::text[]`, [orgId, donorId]);
+    await step(`UPDATE calendar_events SET person_ids=ARRAY(SELECT x FROM UNNEST(person_ids) WITH ORDINALITY AS u(x, i) WHERE x <> ALL($2::text[]) ORDER BY i), title='Meeting', note=NULL, next_step=NULL, location=NULL
+                WHERE org_id=$1 AND person_ids && $2::text[] AND NOT person_ids <@ $2::text[]`, [orgId, ids]);
+    await step(`DELETE FROM calendar_events WHERE org_id=$1 AND person_ids <> '{}' AND person_ids <@ $2::text[]`, [orgId, ids]);
     if (emails.length) {
       await step(`DELETE FROM inbound_email_unmatched WHERE org_id=$1 AND lower(from_email) = ANY($2)`, [orgId, emails]);
       await step(`DELETE FROM notification_failures WHERE org_id=$1 AND lower(recipient_email) = ANY($2)`, [orgId, emails]);
@@ -173,38 +179,41 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
       await step(`DELETE FROM gift_starts WHERE org_id=$1 AND lower(email) = ANY($2)`, [orgId, emails]);
       await step(`UPDATE stripe_unrecorded SET payer_name=NULL, payer_email=NULL WHERE org_id=$1 AND lower(payer_email) = ANY($2)`, [orgId, emails]);   // FIX-86
     }
-    if (d.photo_asset_id) await step(`DELETE FROM portal_assets WHERE org_id=$1 AND id=$2`, [orgId, d.photo_asset_id]);
 
     // The record itself: a name that says what happened, and nothing else.
     const sets = DONOR_PII_NULL.map((c, i) => `${c}=NULL`).join(", ");
-    await step(`UPDATE donors SET ${sets} WHERE org_id=$1 AND id=$2`, [orgId, donorId]);
-    await step(`UPDATE donors SET name=$3, tags='[]', custom_fields='{}'::jsonb, external_donor_ids=NULL, erased_at=NOW() WHERE org_id=$1 AND id=$2`,
-      [orgId, donorId, ERASED_NAME]);
+    await step(`UPDATE donors SET ${sets} WHERE org_id=$1 AND id = ANY($2::text[])`, [orgId, ids]);
+    await step(`UPDATE donors SET name=$3, tags='[]', custom_fields='{}'::jsonb, external_donor_ids=NULL, erased_at=NOW() WHERE org_id=$1 AND id = ANY($2::text[])`,
+      [orgId, ids, ERASED_NAME]);
+    const drop = await FAMILY.dropFiles(client, orgId, files);
     // SCALE-2: stored answers. A stored Home or Drift answer can carry the
     // name (the Drift list, the top donors); the writes above already make
     // every one of them unservable, and these take the bytes away too. Each
     // recomputes on its next read.
     // FIX-71 item 6: what History kept of their old details. After the last write to the record, so nothing follows it in.
-    await step(`DELETE FROM person_changes WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
-    await step(`DELETE FROM import_person_changes WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);   // FIX-95: and what an import saved of them
-    await step(`DELETE FROM donor_drift WHERE org_id=$1 AND donor_id=$2`, [orgId, donorId]);
+    await step(`DELETE FROM person_changes WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);
+    await step(`DELETE FROM import_person_changes WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);   // FIX-95: and what an import saved of them
+    await step(`DELETE FROM donor_drift WHERE org_id=$1 AND donor_id = ANY($2::text[])`, [orgId, ids]);
     // SIGNALS-1: their signals go, and the one that says a person was erased names nobody.
-    await require("../core/signals").erasePerson(client, orgId, donorId, who);
+    await require("../core/signals").erasePerson(client, orgId, ids, who);
     await step(`DELETE FROM org_summary WHERE org_key=$1`, [orgId]);
     // INSIGHTS-2: the org's stored Insights carry names too; the worker rebuilds them.
     await forgetInsights(step);
     await ERASE.noteErase(client, orgId);   // FIX-62: an answer being worked out now is not stored after this
     // ERASE-3: the one permanent record of it, in the same transaction: numbers, days and the staff member, never the person.
-    const record = await RECORDS.write(client, orgId, donorId, { who, asked: opts.asked, before: { ...RECORDS.counts(before, gone), plans_left: left ? left.plans.length || 1 : 0 } });
-    return { erased: true, rowsTouched: n, record, plansLeft: left ? left.plans.length || 1 : 0 };
+    const record = await RECORDS.write(client, orgId, donorId, { ids, who, asked: opts.asked, before: { ...RECORDS.counts(before, gone), plans_left: left ? left.plans.length || 1 : 0 } });
+    return { erased: true, rowsTouched: n, record, drop, plansLeft: left ? left.plans.length || 1 : 0 };
   });
-  if (out) await ERASE.sweep(withTransaction, orgId, forgetInsights);
+  if (!out || !out.erased) return out;
+  await ERASE.sweep(withTransaction, orgId, forgetInsights);
   // FIX-80 item 4: the org's Insights were just deleted, so Home's five is gone until they are built
   // again: the rebuild goes now, ahead of everything else for the org (never the deleted answer back).
   // The job is Insights' own (server/insights/store.js handles "handler:insights", key insights:<org>).
   const JQ = require("../jobs/jobQueue");
-  if (out) await JQ.enqueue({ name: "handler:insights", orgId, key: `insights:${orgId}`, payload: { orgId, asOf: null }, priority: JQ.PRIORITY.NOW, forward: true })
+  await JQ.enqueue({ name: "handler:insights", orgId, key: `insights:${orgId}`, payload: { orgId, asOf: null }, priority: JQ.PRIORITY.NOW, forward: true })
     .catch(e => console.error("[erase] insights rebuild:", e.message));
+  // The files themselves, wherever they are stored. One that can't be reached now goes on the worker's next daily pass.
+  if (out.drop) await require("../shared/assetStore").purgeExpiredAssets({ orgId }).catch(e => console.error("[erase] files:", e.message));
   return out;
 }
 
