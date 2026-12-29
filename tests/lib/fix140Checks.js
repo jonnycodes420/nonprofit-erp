@@ -15,10 +15,10 @@ const LIST = "/drift?all=1&includeMedium=1";
 async function keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw }) {
   console.log("\n§6 · a gift changed while Drift is being worked out");
   const TODAY = day(0);
-  const quiet = async id => {   // gave every three months, then stopped
+  const quiet = async (id, amount = 100) => {   // gave every three months, then stopped
     await q(`INSERT INTO donors (id,org_id,name,email,person_types,total_giving,gift_count) VALUES ($1,$2,$3,$4,'["donor"]'::jsonb,600,6)`, [id, ORG, `Kept ${id}`, `${id}@example.org`]);
-    for (let i = 0; i < 6; i++) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method) VALUES ($1,$2,$3,100,$4,'cash','Check')`,
-      [`g_${id}_${i}`, ORG, id, day(-200 - 90 * i)]);
+    for (let i = 0; i < 6; i++) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method) VALUES ($1,$2,$3,$5,$4,'cash','Check')`,
+      [`g_${id}_${i}`, ORG, id, day(-200 - 90 * i), amount]);
   };
   const gives = (id, run = q) => run(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method) VALUES ($1,$2,$3,100,$4,'cash','Check')`, [`g_${id}_new`, ORG, id, TODAY]);
   const forgetHome = () => q(`DELETE FROM org_summary WHERE org_key=$1`, [ORG]);
@@ -129,6 +129,18 @@ async function keptDriftFollowsGifts({ ok, q, tok, ORG, day, forgetStore, raw })
   await drainQueue({ orgId: ORG });
   const [rhythm] = await q(`SELECT drift_state FROM donor_rhythm WHERE org_id=$1 AND donor_id='k8'`, [ORG]);
   ok("§6 the gift form: the step after the gift does not store them as gone quiet", formStopped && posted === 201 && !!rhythm && rhythm.drift_state !== "drifting", { formStopped, posted, rhythm });
+
+  // Many people usually give the same amount, so the amount alone does not say who comes first. The donors table hands its
+  // rows back in whatever order they were last written, and the worker writes a person's record after a gift: the same people
+  // came back in another order (CI, 28 Dec), and Home, which shows only the first few, showed other people.
+  for (let i = 0; i < 12; i++) await quiet(`tie${i}`, 7000);   // more than Home shows, and above everybody else
+  const was = [await list(), (await forgetHome(), (await raw("/drift", tok)).body)];
+  const rows = JSON.parse(was[0]).list, tied = rows.filter(r => r.usualGift === rows[0].usualGift);
+  await q(`UPDATE donors SET name=name WHERE org_id=$1 AND id=$2`, [ORG, rows[0].donorId]);
+  const is = [await list(), (await forgetHome(), (await raw("/drift", tok)).body)];
+  ok("§6 people who usually give the same come in the same order after one of their records is written, on Drift and on Home",
+    tied.length > JSON.parse(was[1]).cap && is[0] === was[0] && is[1] === was[1],
+    { tied: tied.length, was: rows.slice(0, 6).map(r => r.donorName), is: JSON.parse(is[0]).list.slice(0, 6).map(r => r.donorName) });
 
   // An older answer, saved after a newer one for the same day, leaves the newer one where it is.
   await quiet("k9");

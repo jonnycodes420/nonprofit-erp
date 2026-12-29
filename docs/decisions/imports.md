@@ -602,6 +602,16 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   what was written. The readout is written by whichever of the job's end and `POST /imports` comes second
   (`readout_claimed`). This is the one place import work runs in the background; SCALE-1 moves it to a
   queue.
+- A recent gift is keyed by its work row (`import-work:<work id>`), and the row goes last, after everything it said is written.
+  Every gift of the file goes in first; then its credits, tributes, matches and custom fields, 50 rows at a time, each 50
+  cleared as they are written. Never write those before the last gift: a row can name a company's check further down, or a
+  person in the file's next part. The key says which row, never "same person, amount and day": two real gifts are two rows.
+  A gift somebody deleted stays deleted. "Two gifts" on a row from a file is keyed by its question
+  (`same-gift:<question id>`). (FIX-163)
+- A gift that was in when a restart came gets the rest of its own steps from `server/money/finishGift.js`: the donor role, the
+  timeline line, the pledge payment, the renewal, the audit row. `recordGift` takes the same steps (the pledge payment
+  from `server/core/pledgePaid.js`), so a step added to one is in both. It is told by its `gift.recorded` event, which isn't `ready`, never by what is missing: a finished gift can
+  rightly have paid no pledge. It reads the pledge as it is now, so one she closed stays closed. (FIX-163)
 - Undo now also removes the timeline lines an import's journeys wrote ("Journey started", each step), so a
   person the file created is removed rather than kept alive by them.
 

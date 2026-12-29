@@ -282,6 +282,7 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   never `cover_fee_amount`. (FIX attribution, BUILD-89S)
 - **Giving sources are read-only, provably.** Adapters get `readOnlyHttp`, not `fetch`; the only POST is
   in `READ_ONLY_EXCEPTIONS`; `sources/stripeSource.js` shares no code or SDK with Steward's Stripe. (BUILD-89S)
+- **A payment's day is the organization's day (FIX-204):** a reader gets the time zone and calls `toCivilDate(value, timezone)`; it never cuts a timestamp.
 - **Source de-duplication is provider plus the provider's id, namespaced** (`paypal:…`). Donor match is
   exact email, then the one person of that exact name with no email on file, else a new donor; fund is the
   source default or nothing. (BUILD-89S, CONNECT-2)

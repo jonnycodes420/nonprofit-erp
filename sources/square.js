@@ -101,7 +101,7 @@ function gateReason(p, config) {
   return null;
 }
 
-function mapPayment(p, { config } = {}) {
+function mapPayment(p, { config, timezone } = {}) {
   const id = String(firstOf(p, FIELD_MAP.externalId) ?? "").trim();
   if (!id) return { drop: "no_external_id" };
 
@@ -128,7 +128,7 @@ function mapPayment(p, { config } = {}) {
   const refundedCents = toCents(firstOf(p, FIELD_MAP.refunded), { unit: "cents" });
   if (refundedCents != null && refundedCents >= cents) status = "refunded";
 
-  const when = toCivilDate(firstOf(p, FIELD_MAP.occurredAt));
+  const when = toCivilDate(firstOf(p, FIELD_MAP.occurredAt), timezone);
   if (!when) return { drop: "bad_date", id };
 
   const first = firstOf(p, FIELD_MAP.donorFirst);
@@ -161,9 +161,9 @@ function mapPayment(p, { config } = {}) {
 }
 
 // FIX-113: what can still be said about a payment that isn't a gift yet, and where it was taken.
-function factsOf(p) {
+function factsOf(p, timezone) {
   const raw = String(firstOf(p, FIELD_MAP.status) ?? "").toUpperCase(), when = firstOf(p, FIELD_MAP.occurredAt), cents = toCents(firstOf(p, FIELD_MAP.amount), { unit: "cents" });
-  return { on: toCivilDate(when), at: instantOf(when), cents: cents > 0 ? cents : null, over: FAILED.includes(raw), locationId: String(firstOf(p, FIELD_MAP.locationId) ?? "") || null,
+  return { on: toCivilDate(when, timezone), at: instantOf(when), cents: cents > 0 ? cents : null, over: FAILED.includes(raw), locationId: String(firstOf(p, FIELD_MAP.locationId) ?? "") || null,
     name: String([firstOf(p, FIELD_MAP.donorFirst), firstOf(p, FIELD_MAP.donorLast)].filter(Boolean).join(" ") || firstOf(p, FIELD_MAP.donorName) || "").trim(),
     method: String(firstOf(p, FIELD_MAP.sourceType) ?? "").toUpperCase() === "BANK_ACCOUNT" ? "bank" : null };
 }
@@ -225,7 +225,7 @@ const attachCustomers = (list, { base, token, http }) => attachPeople(list, { ht
   read: async id => (await get(http, `${base}/customers/${encodeURIComponent(id)}`, token)).customer || null,
   attach: (p, customer) => ({ ...p, customer }) });
 
-async function fetchRows({ credentials, since, cursor, http, today, backfill, config, env = process.env }) {
+async function fetchRows({ credentials, since, cursor, http, today, timezone, backfill, config, env = process.env }) {
   const token = credentials?.accessToken;
   if (!token) throw Object.assign(new Error("Square: no access token"), { code: "NO_CREDENTIALS" });
   const base = String(env.SQUARE_API_BASE || BASE).replace(/\/$/, "");
@@ -248,7 +248,7 @@ async function fetchRows({ credentials, since, cursor, http, today, backfill, co
   const list = [...named, ...passing.filter(x => x.refused).map(x => x.p)];
 
   const page = readPageOf(), { drops } = page;
-  for (const p of list) page.add(mapPayment(p, { config }), () => factsOf(p));
+  for (const p of list) page.add(mapPayment(p, { config, timezone }), () => factsOf(p, timezone));
 
   const notices = [];
   // THE LOUD ONE. A Square account with no gate set imports nothing, and the
@@ -275,7 +275,7 @@ async function fetchRows({ credentials, since, cursor, http, today, backfill, co
 // CONNECT-5 · WHAT WAS GIVEN BACK SINCE, whatever day the payment was. /payments is read by the day of the payment, so
 // a refund of last month's gift never showed. GET /v2/refunds (PAYMENTS_READ, the scope the payments read already
 // uses) names its window and, like the payments, each chosen location in turn.
-async function fetchRefunds({ credentials, since, cursor, http, backfill = false, config, env = process.env }) {
+async function fetchRefunds({ credentials, since, cursor, http, timezone, backfill = false, config, env = process.env }) {
   const token = credentials?.accessToken, base = String(env.SQUARE_API_BASE || BASE).replace(/\/$/, "");
   const locations = await locationsToRead(config, { credentials, http, env });
   const cut = String(cursor || "").indexOf("~"), at = Math.max(0, cut < 0 ? 0 : locations.indexOf(String(cursor).slice(0, cut)));
@@ -284,7 +284,7 @@ async function fetchRefunds({ credentials, since, cursor, http, backfill = false
   if (cut >= 0 && String(cursor).slice(cut + 1)) params.set("cursor", String(cursor).slice(cut + 1));
   const body = await get(http, `${base}/refunds?${params}`, token);
   const refunds = listOf(body, ["refunds"], "Square", { blank: noneIn }).filter(r => r && r.id && r.payment_id && String(r.status || "COMPLETED").toUpperCase() === "COMPLETED")
-    .map(r => ({ paymentId: String(r.payment_id), refundId: String(r.id), amountCents: toCents(r.amount_money, { unit: "cents" }), occurredOn: toCivilDate(r.created_at) }));
+    .map(r => ({ paymentId: String(r.payment_id), refundId: String(r.id), amountCents: toCents(r.amount_money, { unit: "cents" }), occurredOn: toCivilDate(r.created_at, timezone) }));
   const more = nextCursor(body);
   const next = more ? `${locations[at]}~${more}` : at + 1 < locations.length ? `${locations[at + 1]}~` : null;
   return { refunds, cursor: next, done: !next };
