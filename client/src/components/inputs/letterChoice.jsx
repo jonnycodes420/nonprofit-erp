@@ -16,7 +16,7 @@ export function useLetterChoice() {
   const [d, setD] = useState(EMPTY);
   const asked = useRef(0), usualNext = useRef(false);
   // `to: "usual"` moves the box to the usual letter (she has just chosen one); `gone` empties it until she chooses.
-  const reload = useCallback(({ to = null, gone = null } = {}) => {
+  const reload = useCallback(({ to = null, gone = null, live = false } = {}) => {
     const mine = ++asked.current;
     if (to === "usual") usualNext.current = true;   // kept if a re-read for somebody else's change overtakes this one
     return apiFetch("/acknowledgments/templates").then(r => {
@@ -27,7 +27,7 @@ export function useLetterChoice() {
       if (!r.startId || !has(r.startId)) return setD({ ...EMPTY, state: "failed" });
       setD(was => {
         const kept = toUsual ? r.startId : has(was.id) && was.id !== gone ? was.id : null;
-        const waiting = !kept && (gone || was.state === "gone");
+        const waiting = !kept && (gone || was.state === "gone" || (live && was.id));   // deleted elsewhere: she chooses again, it never moves by itself
         return { list, startId: r.startId, id: kept || (waiting ? null : r.startId), state: waiting ? "gone" : "ready" };
       });
     }).catch(() => {
@@ -37,7 +37,7 @@ export function useLetterChoice() {
     });
   }, []);
   // A letter added, renamed, deleted or made the usual one, in another tab too: the list is read again, the choice stays.
-  useLive("letters.choice", ["org"], () => reload());
+  useLive("letters.choice", ["org"], () => reload({ live: true }));
   const t = d.list.find(x => x.id === d.id) || null;
   return {
     list: d.list, id: t ? t.id : null, name: t ? t.name : "", state: d.state, reload,

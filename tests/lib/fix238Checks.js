@@ -127,6 +127,19 @@ async function letterBox({ page, APP, tok, EV }) {
   const off = [await page.locator(T("ack-print")).isDisabled(), await page.locator(T("ack-preview")).isDisabled(), await page.locator(T("ack-labels")).isDisabled()];
   ok("FIX-238 a letter deleted meanwhile: it says so, nothing prints until she chooses, and labels still work", /That letter was deleted\. Choose another\./.test(await text(T("ack-view"))) && off.join() === "true,true,false" && (await shown("ack-template")) === "Choose a letter", { off, box: await shown("ack-template") });
 
+  // Changed in another tab while this one stays open: the list follows, and the choice doesn't move by itself.
+  const mine = await make(TAX), hers = await make(SPRING); await ackPage(); await page.selectOption(T("ack-template"), mine).catch(() => {});
+  const other = await page.context().newPage();
+  await other.goto(`${APP}/app/communications?subtab=letters`, { waitUntil: "domcontentloaded" });
+  const row = name => other.locator(T("letters-templates")).getByRole("button", { name });
+  await row(`Delete ${SPRING.name}`).click({ timeout: 20000 }).catch(() => {});
+  const gone = id => page.waitForFunction(([s, v]) => ![...document.querySelector(s).options].some(o => o.value === v), [T("ack-template"), id], { timeout: 8000 }).then(() => true, () => false);
+  const followed = await gone(hers), kept = await shown("ack-template");
+  await row(`Delete ${TAX.name}`).click({ timeout: 8000 }).catch(() => {});
+  const followed2 = await gone(mine);
+  ok("FIX-238 letters deleted in another tab leave the box here, and it asks again only when hers is the one deleted", followed && followed2 && kept === TAX.name && (await shown("ack-template")) === "Choose a letter" && await page.locator(T("ack-print")).isDisabled(), { followed, followed2, kept, box: await shown("ack-template") });
+  await other.close();
+
   // The letters can't be loaded, and an older server's answer.
   for (const [what, reply] of [["fail to load", { status: 500, body: "{}" }], ["come from an older server", { status: 200, contentType: "application/json", body: JSON.stringify({ templates: [{ id: "alt_x", name: TAX.name }] }) }]]) {
     await page.route(/\/acknowledgments\/templates$/, r => r.fulfill({ ...reply, headers: { "access-control-allow-origin": APP, "access-control-allow-credentials": "true" } }));

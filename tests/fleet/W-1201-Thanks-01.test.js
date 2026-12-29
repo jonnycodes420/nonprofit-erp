@@ -58,7 +58,7 @@ run(async () => {
   const lg = await api("POST", "/auth/login", null, { email: `${ORG}@fleet.test`, password: "loadtest1234" });
   const browser = await require(PW).chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+    const page = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage();
     await page.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
       [lg.body.token, JSON.stringify(lg.body.user), JSON.stringify(lg.body.org)]);
     const older = async () => ((await page.locator('[data-testid="ack-view"]').innerText({ timeout: 15000 }).catch(() => "")).split("\n").find(l => /arrived more than/.test(l)) || "").trim();
