@@ -15,6 +15,7 @@
 // is said only of the gifts it is true of.
 "use strict";
 const RD1 = require("./receiptDraw");
+const ELSEWHERE = require("../../shared/numbers/deductibleElsewhere");   // FIX-180: whose tax receipt it is, in words
 
 const GREEN = "#1a6b4a", INK = "#1a1a1a", INK3 = "#6b7280", BG = "#f5f5f0";
 const FOOT = 56;   // kept clear at the bottom of every page for the tax line
@@ -140,6 +141,7 @@ function lineNote(item) {
   else if (item.goodsValue > 0) bits.push(item.goodsTakenOff
     ? `You received ${item.goods} worth ${fmtD(item.goodsValue)}, which is not deductible`
     : `The gift part of a payment; you also received ${item.goods} worth ${fmtD(item.goodsValue)}, which is not in this amount`);
+  if (item.elsewhere) bits.push(ELSEWHERE.NOTE[item.elsewhere]);
   return bits.join(". ");
 }
 
@@ -201,7 +203,9 @@ function statementBody(doc, snapshot, y, { PW, room, para }) {
   if (money && differ) total(`Total given in ${snapshot.taxYear}`, snapshot.totalAmount, 11);
   if (money) total("Total tax-deductible contributions", snapshot.totalDeductible, 13);
   y += 2;
-  if (differ) y = para("The difference is the value of goods or services you received, shown beside each gift.", y, { color: INK3, after: 8 });
+  const other = ELSEWHERE.onPaper(snapshot);
+  if (other) { const words = [other.why, other.goodsPaper].filter(Boolean).join(" "); if (words) y = para(words, y, { color: INK3, after: 8 }); }
+  else if (differ) y = para("The difference is the value of goods or services you received, shown beside each gift.", y, { color: INK3, after: 8 });
   if (property) y = para(`${money ? "The totals are your gifts of money. " : ""}${snapshot.noValueSentence}`, y, { after: 8 });
   y = para(goodsSentence(items), y, { after: 16 });
   // COMMS-2 §3 — YOUR YEAR WITH US. Not money, and never part of a total:

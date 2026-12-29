@@ -5,6 +5,7 @@
 // the year, what was given, what is deductible when that differs, and the organization as it is on the statement.
 // The preview shows exactly this (routes/email.js receiptEmailParts builds both). Every word comes from the snapshot.
 "use strict";
+const ELSEWHERE = require("../../shared/numbers/deductibleElsewhere");
 
 const fmt = n => "$" + (Number(n) || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -19,7 +20,14 @@ function body(s, orgName, esc) {
   const p = [];
   p.push(`<p>Thank you for your giving to <strong>${esc(orgName)}</strong> in ${esc(s.taxYear)}. Your year-end giving statement is attached as a PDF.</p>`);
   const differ = Math.round(s.totalAmount * 100) !== Math.round(s.totalDeductible * 100);
-  if (money) p.push(`<p>In ${esc(s.taxYear)} ${s.household ? "your household" : "you"} gave <strong>${fmt(s.totalAmount)}</strong> in ${gifts} ${gifts === 1 ? "gift" : "gifts"}. ${differ
+  const gave = `<p>In ${esc(s.taxYear)} ${s.household ? "your household" : "you"} gave <strong>${fmt(s.totalAmount)}</strong> in ${gifts} ${gifts === 1 ? "gift" : "gifts"}.`;
+  const other = ELSEWHERE.onPaper(s);
+  if (money && other) {   // FIX-180: some of it is not ours to call deductible, and the difference is not goods or services
+    // (a refund of last year's IRA gift lowers what was given and nothing else, so "of it" would not add up)
+    const part = !differ ? " All of it is tax-deductible." : s.totalDeductible > 0 && s.totalDeductible < s.totalAmount ? ` <strong>${fmt(s.totalDeductible)}</strong> of it is tax-deductible.` : "";
+    p.push(`${gave}${part}${other.goods ? ` ${esc(other.goods)}` : ""}</p>`);
+    if (other.why) p.push(`<p>${esc(other.why)}</p>`);
+  } else if (money) p.push(`${gave} ${differ
     ? `<strong>${fmt(s.totalDeductible)}</strong> of it is tax-deductible: the rest is the value of goods or services you received, shown beside each gift.` : "All of it is tax-deductible."}</p>`);
   // YEAREND-1b: property is described on the statement, and neither the paper nor the email puts a value on it.
   if (property) p.push(`<p>${s.household ? "Your household" : "You"} ${money ? "also " : ""}gave property in ${esc(s.taxYear)}. The statement describes it. ${esc(s.noValueSentence)}</p>`);

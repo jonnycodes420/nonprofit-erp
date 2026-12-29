@@ -23,6 +23,7 @@ const { toCents } = require("../money/cents");
 const RECON = require("./statementRecon");
 
 const FACTS = require("./statementFacts");
+const ELSEWHERE = require("../../shared/numbers/deductibleElsewhere");
 const OS = require("../orgs/orgSummary");
 
 const LANES = 4;
@@ -113,6 +114,14 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     if (!got.entry) { res.status(got.reason === "not_found" ? 404 : got.reason === "erased" ? 410 : 409).json({ error: got.sentence, reason: got.reason, sentence: got.sentence }); return null; }
     return { org, year, entry: got.entry, snapshot: await issuer.previewOf(org, got.entry, year, { includeHours: req.query.hours === "1" }) };
   }
+  // What staff read after "gave $5,100.00 in 2026": how much is deductible, and (FIX-180) what isn't counted and why.
+  function deductibleWords(e) {
+    const t = ELSEWHERE.elsewhereTotals(e.lines, l => l.amountCents).map(x => `${RECON.usd(x.cents)} ${ELSEWHERE.CAME[x.kind]}`), list = t.length > 1 ? `${t.slice(0, -1).join(", ")} and ${t[t.length - 1]}` : t[0];
+    if (e.deductibleCents === e.totalCents) return ", all of it tax-deductible";
+    if (e.deductibleCents > e.totalCents) return `. ${RECON.usd(e.deductibleCents)} is tax-deductible: money sent back this year came off an earlier gift that wasn't counted`;
+    if (!t.length) return `, ${RECON.usd(e.deductibleCents)} of it tax-deductible`;
+    return e.deductibleCents > 0 ? `, ${RECON.usd(e.deductibleCents)} of it tax-deductible. ${list}, which isn't counted` : `. None of it is counted as tax-deductible: ${list}`;
+  }
   app.get("/receipts/year-end/preview", requireAuth, requireAdmin, wrap(async (req, res) => {
     const p = await preview(req, res);
     if (!p) return;
@@ -125,7 +134,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
       email: { to: e.emailTo ? e.emailTo.email : null, subject: mail.subject, html: mail.html },
       lines: s.lineItems, givenCents: e.totalCents, deductibleCents: e.deductibleCents, gifts: e.giftCount, holdUntil: e.holdUntil,
       missing, signatureMissing: R.signatureMissing(org),
-      sentence: !e.lines.some(l => l.kind !== "property") ? `${e.name} gave property in ${year}. The statement describes it and states no value. Nothing is saved or sent by looking.` : `${e.name} gave ${RECON.usd(e.totalCents)} in ${year}${e.deductibleCents !== e.totalCents ? `, ${RECON.usd(e.deductibleCents)} of it tax-deductible` : ", all of it tax-deductible"}${e.property ? ", and property, described with no value" : ""}. Nothing is saved or sent by looking.` });
+      sentence: !e.lines.some(l => l.kind !== "property") ? `${e.name} gave property in ${year}. The statement describes it and states no value. Nothing is saved or sent by looking.` : `${e.name} gave ${RECON.usd(e.totalCents)} in ${year}${deductibleWords(e)}${e.property ? ", and property, described with no value" : ""}. Nothing is saved or sent by looking.` });
   }));
   // The PDF is the paper as it would go, so it waits for the fields as every other door does (YEAREND-2). The preview on
   // the screen still opens and says which are missing.
