@@ -92,11 +92,9 @@ function CallsForm({ info, loadIds, onClose }) {
     try {
       const donorIds = await loadIds();
       const r = await apiFetch("/threads/plan", { method: "POST", body: JSON.stringify({ donorIds, label, due }) });
-      const threadIds = ((r.details && r.details.planned) || []).map(p => p.threadId).filter(Boolean);
-      offerUndo({ message: `Planned ${r.planned} ${r.planned === 1 ? "call" : "calls"}${r.skipped ? `; ${r.skipped} already had an open step and kept it` : ""}.`,
-        undoAction: () => apiFetch("/report-people/calls/undo", { method: "POST", body: JSON.stringify({ threadIds }) }) }, "calls");
-      onClose();
-    } catch (e) { setErr(errorMessage(e, "The calls were not planned.")); }
+      if (!r.undo) setErr(r.sentence);   // FIX-209: nobody new, so nothing to undo
+      else { offerUndo({ listed: true, message: r.sentence, undoAction: () => apiFetch(r.undo.path, { method: "POST", body: JSON.stringify(r.undo.body) }) }, "calls"); onClose(); }
+    } catch (e) { setErr(e && e.status >= 500 && !e.sentence ? "The calls were not planned." : errorMessage(e, "The calls were not planned.")); }
     setBusy(false);
   };
   return <div data-testid="ra-calls-form">
