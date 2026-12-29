@@ -16,6 +16,7 @@
 // meantime fold into that one retry.
 const express = require("express");
 const MP = require("../server/mail/mailboxPush");
+const MA = require("../server/mail/mailboxAccess");
 
 const RETRY_MS = Number(process.env.PUSH_RETRY_MS || 4000);
 const RETRY_TIMES = 8;
@@ -38,17 +39,20 @@ function router(getDeps) {
     const key = `${conn.id}:${what}`;
     if (waiting.has(key)) return;
     waiting.add(key);
-    const { syncMailbox, syncCalendar } = getDeps();
+    const { query, syncMailbox, syncCalendar } = getDeps();
     const once = () => what === "mail"
       ? syncMailbox(conn.user_id, conn.org_id, conn.provider, { trigger: "push" })
       : syncCalendar(conn.user_id, conn.org_id, conn.provider, { trigger: "push" });
     (async () => {
       try {
+        // FIX-186: its owner has left the team, so it is disconnected here and never read.
+        if ((await MA.closeLeft({ query }, { connectionId: conn.id })).length) return;
         for (let i = 0; i < RETRY_TIMES; i++) {
           const out = await once().catch(e => { console.error(`[push] ${what} read for ${conn.id}:`, e.message); return null; });
           if (!out || out.reason !== "running") break;
           await new Promise(res => setTimeout(res, RETRY_MS));
         }
+      } catch (e) { console.error(`[push] ${what} read for ${conn.id} not started:`, e.message);
       } finally { waiting.delete(key); }
     })();
   }
