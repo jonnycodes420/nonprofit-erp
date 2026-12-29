@@ -8,6 +8,7 @@
 "use strict";
 const crypto = require("crypto");
 const { ok, api, q, BASE } = require("../helpers");
+const { testNow } = require("../clock");
 const ACT = ["system:test/fix236", "FIX-236 test"];
 const INSIDE = /Zebra|Yak|Quokka|Ibex|St\. Wombat/, inside = t => (String(t).match(new RegExp(INSIDE, "g")) || []).join();
 const WHY = "the fund has no name for donors; add it under Finance, Funds";
@@ -135,7 +136,7 @@ async function onPages({ ORG, slug, tok, insert, person, page, portal, day }) {
     ok("FIX-236 and the portal agrees", !inside(me) && /Summer Camp/.test(me) === !!says, inside(me));
     const token = crypto.randomBytes(12).toString("hex");
     await insert("recurring_proposals", { id: `rp236_${k}`, org_id: ORG, donor_id: d, kind: "create", proposed_amount: 25, proposed_interval: "month", proposed_fund_id: F[k], token_hash: crypto.createHash("sha256").update(token).digest("hex"),
-      expires_at: new Date(Date.now() + 864e5), created_by: ACT[0], created_by_name: ACT[1] });
+      expires_at: new Date(testNow() + 864e5), created_by: ACT[0], created_by_name: ACT[1] });
     const h = await (await fetch(`${BASE}/recurring/proposal?token=${token}`)).text(), said = (/start a recurring gift of[\s\S]*?<\/p>/.exec(h) || [""])[0].replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
     ok(`FIX-236 the invitation to give monthly${says ? " names it" : " names no fund"}`, said === `start a recurring gift of $25/month${says ? `, supporting ${says}` : ""}.` && !inside(h), said);
   }

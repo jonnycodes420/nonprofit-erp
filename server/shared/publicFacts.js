@@ -32,6 +32,8 @@ async function saveOrgPageWords(orgId, { fullGiftLine, signer, clearLogo } = {})
 // a fund without one isn't offered on a page and isn't named to a donor anywhere (fin_funds.name is the books' word,
 // "4010 Gen Op Unrestr"). Every donor-facing read of a fund name goes through DONOR_FUND_NAME.
 const DONOR_FUND_NAME = (alias = "") => `NULLIF(TRIM(${alias ? alias + "." : ""}public_name), '')`;
+// The same, for the gift `g` (FIX-236).
+const GIFT_FUND_NAME = g => `(SELECT ${DONOR_FUND_NAME("pf")} FROM fin_funds pf WHERE pf.id = ${g}.fund_id AND pf.org_id = ${g}.org_id)`;
 // Every fund of the org with the name a donor reads ("" for one without a public name, so a form keeps its routing
 // but never shows it), for the form spec (shared/formConfig.js offers only the named ones).
 async function fundsForDonors(orgId, { retired = true } = {}) {
@@ -61,4 +63,4 @@ async function libraryPhotos(orgId, limit = 500) {
   return rows.map(r => ({ id: r.id, title: r.title || "", alt: r.alt || "", url: `/portal-assets/${r.asset_id}`, width: r.width, height: r.height }));
 }
 
-module.exports = { orgPayState, orgPageWords, saveOrgPageWords, fundNames, fundPublicName, DONOR_FUND_NAME, fundsForDonors, offeredFunds, libraryPhotos };
+module.exports = { orgPayState, orgPageWords, saveOrgPageWords, fundNames, fundPublicName, DONOR_FUND_NAME, GIFT_FUND_NAME, fundsForDonors, offeredFunds, libraryPhotos };

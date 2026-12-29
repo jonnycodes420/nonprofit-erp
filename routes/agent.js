@@ -2490,7 +2490,7 @@ app.get("/agent/waiting", requireAuth, wrap(async (req, res) => {
   const twins = await require("../shared/numbers/sameThanks").lookalikes(query, orgId, ty.map(t => t.donor_id));
   const GT = require("../shared/numbers/giftText");
   const earlier = await require("../shared/numbers/giftCount").giftsBefore(query, orgId, ty.filter(t => GT.saysFirst(t.body)).map(t => t.gift_id));
-  const bodies = await require("../server/outreach/draftFund").bodiesForDonors(query, orgId, ty);   // FIX-236: no fund's own name
+  const bodies = await require("../server/core/draftWords").bodiesForDonors(query, orgId, ty);   // FIX-236: no fund's own name
   const signer = ty.length ? await require("../server/core/signedBy").signerFor(query, orgId) : null;   // FIX-75 item 3
   for (const t of ty) items.push({ kind: "thank_you", id: t.id, createdAt: t.created_at, donorId: t.donor_id, sameAs: twins.get(t.donor_id) || null,
     signerMissing: !!signer && signer.missing,

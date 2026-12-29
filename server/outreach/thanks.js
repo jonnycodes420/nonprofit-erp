@@ -48,7 +48,7 @@ app.get("/thank-yous", requireAuth, wrap(async (req, res) => {
      SELECT t.id, t.donor_id, g.id AS gift_id, t.body, t.voice, t.opened_at, t.created_at, t.amount_note, t.amount_note_kind, t.also_gift_ids,
             d.name AS donor_name, d.email AS donor_email, d.salutation AS donor_salutation, d.spouse_name AS donor_spouse, d.kind AS donor_kind,
             ${NET("g")}::float AS amount, g.date AS gift_date,   -- MONEY-2 item 3: thanked for what is left after refunds
-            f.name AS fund_name, ${DF.COLUMNS("g", "f")}, g.fund_id,   -- FIX-70: these three sat inside the comment above, so no row named its fund
+            f.name AS fund_name, ${DF.COLUMNS("g")}, g.fund_id,   -- FIX-70: these three sat inside the comment above, so no row named its fund
             -- NUMBERS-10 item 4: the day's other gifts this draft thanks for (ONE-MOVE-1), each by its amount.
             -- FIX-70: only the ones still waiting; a gift refunded to $0 or thanked another way is not named
             (SELECT json_agg(json_build_object('id', ag.id, 'amount', ${NET("ag")}::float, 'fund_id', ag.fund_id, 'date', LEFT(ag.date, 10)) ORDER BY ag.created_at, ag.id)

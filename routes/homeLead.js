@@ -106,7 +106,7 @@ async function readFacts(req, nowMs) {
     const n = orgTime.daysBetween(day, today);
     return n <= 1 ? orgTime.agoWords(n) : `on ${day}`;
   };
-  const bodies = await require("../server/outreach/draftFund").bodiesForDonors(query, orgId, giftRows.filter(g => g.draft_id).map(g => ({ id: g.draft_id, body: g.draft })));   // FIX-236
+  const bodies = await require("../server/core/draftWords").bodiesForDonors(query, orgId, giftRows.filter(g => g.draft_id).map(g => ({ id: g.draft_id, body: g.draft })));   // FIX-236
   const gifts = giftRows.map(g => ({ giftId: g.id, donorId: g.donor_id, donorName: g.name, amount: num(g.amount),
     priorMax: num(g.prior_max), priorCount: num(g.prior_count), when: arrivedWords(g),
     draftId: g.draft_id || null, draft: g.draft ? String(bodies.get(g.draft_id)).slice(0, 220) : null }));

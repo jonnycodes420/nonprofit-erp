@@ -5,13 +5,12 @@
 // lead (routes/homeLead.js) all read it here.
 "use strict";
 const TB = require("../../shared/numbers/thankBacklog");
-const { DONOR_FUND_NAME } = require("../shared/publicFacts");
+const { GIFT_FUND_NAME } = require("../shared/publicFacts");
 const { restateFund } = require("../../shared/numbers/giftText");
 
-// SQL columns for gift `g` and its fund `f`.
-const COLUMNS = (g = "g", f = "f") => `${DONOR_FUND_NAME(f)} AS fund_public,
-            ARRAY(SELECT n FROM (SELECT ${g}.campaign AS n UNION SELECT kc.name FROM campaigns kc WHERE kc.id = ${g}.campaign_id AND kc.org_id = ${g}.org_id
-              UNION SELECT ke.name FROM events ke WHERE ke.id = ${g}.event_id AND ke.org_id = ${g}.org_id) k WHERE n <> '') AS known_names`;
+// SQL columns for the gift `g`.
+const COLUMNS = (g = "g") => `${GIFT_FUND_NAME(g)} AS fund_public,
+            ARRAY(SELECT n FROM (SELECT ${g}.campaign AS n UNION SELECT ${require("../core/campaignName").nameSql(g)} UNION SELECT ${require("../core/eventName").nameSql(g)}) k WHERE n <> '') AS known_names`;
 
 // `oneFund`: every gift the draft thanks for went to the one fund. `generalId`: the organization's general fund.
 const said = (r, oneFund, generalId) => ({
@@ -26,13 +25,14 @@ async function bodiesForDonors(query, orgId, drafts) {
   const [generalId, rows] = await Promise.all([
     require("../../shared/numbers/defaultFund").defaultFundId(query, orgId),
     query(
-      `SELECT t.id, g.fund_id, ${COLUMNS("g", "f")},
+      `SELECT t.id, g.fund_id, ${COLUMNS("g")},
               NOT EXISTS (SELECT 1 FROM ${TB.GIFTS_OF("t", "ag")} WHERE ag.fund_id IS DISTINCT FROM g.fund_id AND ${TB.WAITING("ag", "d", `'${TB.EVER}'`)}) AS one_fund
-         FROM thank_you_drafts t ${TB.OF_DRAFT("t", "g", "d")} LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = t.org_id
+         FROM thank_you_drafts t ${TB.OF_DRAFT("t", "g", "d")}
         WHERE t.org_id = ? AND t.id = ANY(?::text[])`, [orgId, drafts.map(d => d.id)]),
   ]);
   const by = new Map(rows.map(r => [r.id, said(r, r.one_fund, generalId)]));
   return new Map(drafts.map(d => [d.id, restateFund(d.body, by.get(d.id) || { known: [] })]));
 }
 
+require("../core/draftWords").register(bodiesForDonors);
 module.exports = { COLUMNS, said, bodiesForDonors };
