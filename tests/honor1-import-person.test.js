@@ -352,9 +352,10 @@ async function whoDied() {
       qd && qd.text === `${want.length} people are marked deceased in this file. Mark them deceased in Steward?` && qd.answer === "yes" && JSON.stringify(qd.rows.map(r => r.name).sort()) === JSON.stringify(asWritten)
         && new RegExp(` ${want.length} deceased`).test(u.button.importText) && (u.commsLines || []).some(l => l.kind === "deceased" && l.count === want.length), JSON.stringify([qd && qd.text, qd && qd.rows.map(r => r.name), u.button, u.commsLines]));
     // the box under the question: every row the file mentions a death on and nobody is marked for, the same rows that get a line on a timeline
+    // (FIX-152: Bob Shore, Mr. John Vale and Ben Birch are their own people and are marked, so none of them is in it)
     const box = u.deathsHeld || {}, boxed = (box.rows || []).map(r => `row ${r.line}: ${r.name}, "${r.words.join('", "')}"${r.why ? `. ${r.why}` : ""}`);
-    const WANT = [...UNSURE.map(([name, row]) => `row ${row}: ${name}, "${row === N + 2 ? "Died 2021" : NOTES[row - 2][0]}"`), `row ${N + 3}: Bob Shore, "Deceased: Yes". This row matched Alice Shore.`, `row ${N + 4}: Mr. John Vale, "Deceased: Yes". This row matched Mrs. John Vale.`,
-      `row ${N + 5}: Tom and Mary Reed, "Deceased: Yes". Two people share this row.`, `row ${N + 7}: Ben Birch, "Deceased: Yes". This row matched Ann Birch.`, `row ${N + 8}: Bob Poe, "Deceased: Yes". This row matched Robert Poe.`];
+    const WANT = [...UNSURE.map(([name, row]) => `row ${row}: ${name}, "${row === N + 2 ? "Died 2021" : NOTES[row - 2][0]}"`),
+      `row ${N + 5}: Tom and Mary Reed, "Deceased: Yes". Two people share this row.`, `row ${N + 8}: Bob Poe, "Deceased: Yes". This row matched Robert Poe.`];
     ok(`§5 ${label}: before the import, the box lists the ${WANT.length} rows that mark nobody, and nobody who is marked by another row`, box.count === WANT.length && box.text === `${WANT.length} rows mention a death, and nobody is marked for them.` && JSON.stringify(boxed) === JSON.stringify(WANT), [box.text, boxed]);
     ok(`§5 ${label}: "notes mention mail or email" counts no note about a death`, u.prefNotes === null, u.prefNotes);
     const c = await commit(tok, sheet("spring-gifts.csv", FILE), `imp_honor1_died_yes_${here}`), importId = c.importId || `imp_honor1_died_yes_${here}`;
