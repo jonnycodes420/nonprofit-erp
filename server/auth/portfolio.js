@@ -82,12 +82,14 @@ function visibleSql(req, alias = "donors") {
   return { sql: ` AND ${v.sql(alias)}`, args: v.args.slice(), scoped: true };
 }
 
-// Of these person ids (in this org), the ones the user may NOT see.
+// Of these person ids (in this org), the ones the user may NOT see: everyone the
+// predicate doesn't answer a plain yes for, so this and every list agree (FIX-230).
+// IS NOT TRUE, so a column left empty on the row is a no.
 async function hiddenOf(user, orgId, ids) {
   const v = visiblePeople(user, orgId);
   const list = [...new Set((ids || []).map(String).filter(Boolean))];
   if (!v || !list.length) return [];
-  const rows = await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND d.id = ANY(?) AND NOT ${v.sql("d")}`,
+  const rows = await query(`SELECT d.id FROM donors d WHERE d.org_id = ? AND d.id = ANY(?) AND ${v.sql("d")} IS NOT TRUE`,
     [orgId, list, ...v.args]);
   return rows.map(r => r.id);
 }

@@ -12,6 +12,8 @@
 //       it does about nobody at all (the route's own 404, or the body or role
 //       refusal that comes first), for every method. Never a success, never
 //       the data, and nothing that tells "hidden" from "not there".
+//       Asked three ways (FIX-230): about somebody a colleague owns, somebody
+//       nobody owns, and somebody a colleague owns who is in no household.
 //   §3  BODIES: every open write, on her own person's paths, with someone
 //       outside her portfolio in its body (every spelling at once, then each
 //       id-shaped body field the route reads, one at a time), answers 404, and
@@ -34,6 +36,7 @@
 //   - the gifts route's scope dropped (POST /donors/:id/gifts declared with no
 //     person parameter) → §2 red, naming it.
 //   - visibleSql left out of the Donors list filter → §4 and §5 red.
+//   - portfolio.hiddenOf answering for fewer people than the lists leave out → §2, §3 red (FIX-230).
 
 const PORT = Number(process.env.MATRIX_PORT || 5698);
 process.env.PORT = String(PORT);
@@ -67,15 +70,23 @@ const U = {
 };
 // Her people: two she owns, a household whose primary she owns, and its other
 // member (owned by nobody, hers through the household).
-const MINE = { a: "d_acc2_mine_a", b: "d_acc2_mine_b", head: "d_acc2_head", member: "d_acc2_member" };
+const MINE = { a: "d_acc2_mine_a", b: "d_acc2_mine_b", head: "d_acc2_head", member: "d_acc2_member",
+  mate: "d_acc2_mate" };   // FIX-230: hers, in a household whose main person nobody owns
 // Outside: owned by the admin, and owned by nobody.
 const HID = "d_acc2_hid", HID2 = "d_acc2_hid2";
-const HIDDEN_MARKS = ["zzquillon", "zzhiddennote", "zzhiddentask", "zzhiddenthread", "7319.47", "731947", "d_acc2_hid", "zzhidden2"];
+// FIX-230: owned by nobody, the main person of their own household; and owned by the admin, in no household.
+const LOOSE = "d_acc2_loose", AWAY = "d_acc2_away";
+const OUTSIDE = [HID, HID2, LOOSE, AWAY];
+const HIDDEN_MARKS = ["zzquillon", "zzhiddennote", "zzhiddentask", "zzhiddenthread", "7319.47", "731947", "d_acc2_hid", "zzhidden2",
+  "zzloose", "acc2_loose", "8429.53", "842953", "zzaway", "acc2_away", "6547.31", "654731"];
 const IDS = {
   own:    { donor: MINE.a, gift: "g_acc2_mine", interaction: "i_acc2_mine", pledge: "p_acc2_mine", task: "t_acc2_mine", household: "h_acc2_mine", relationship: "r_acc2_mine", thread: "th_acc2_mine" },
   nobody: { donor: "acc2_nobody_donor", gift: "acc2_nobody_gift", interaction: "acc2_nobody_note", pledge: "acc2_nobody_pledge", task: "acc2_nobody_task", household: "acc2_nobody_house", relationship: "acc2_nobody_rel", thread: "acc2_nobody_thread" },
   hidden: { donor: HID, gift: "g_acc2_hid", interaction: "i_acc2_hid", pledge: "p_acc2_hid", task: "t_acc2_hid", household: "h_acc2_hid", relationship: "r_acc2_cross", thread: "th_acc2_hid" },
+  loose:  { donor: LOOSE, gift: "g_acc2_loose", interaction: "i_acc2_loose", pledge: "p_acc2_loose", task: "t_acc2_loose", household: "h_acc2_other", relationship: "r_acc2_loose", thread: "th_acc2_other" },
+  away:   { donor: AWAY, gift: "g_acc2_away", interaction: "i_acc2_away", pledge: "p_acc2_away", task: "t_acc2_away", household: "h_acc2_hid", relationship: "r_acc2_away", thread: "th_acc2_away" },
 };
+const SIDES = { hidden: "owned by a colleague", loose: "owned by nobody", away: "owned by a colleague, in no household" };
 
 async function wipe() {
   const ids = Object.values(U).map(u => u[0]);
@@ -110,6 +121,11 @@ async function seed() {
   // and Atlas then rightly read "Quillon" here as that organization (atlas/otherOrg.js), red whenever the two shared a shard.
   await person(HID, "Zzorvalden Zzquillon", U.admin[0]);
   await person(HID2, "Wren Zzhidden2", null);
+  await person(MINE.mate, "Bettina Zzmate", U.port[0]);
+  await person(LOOSE, "Ottoline Zzloose", null);
+  await person(AWAY, "Casimir Zzaway", U.admin[0]);
+  await q(`INSERT INTO households (id,org_id,name,primary_donor_id) VALUES ('h_acc2_other',$1,'The Zzother household',$2)`, [ORG, LOOSE]);
+  await q(`UPDATE donors SET household_id='h_acc2_other' WHERE id = ANY($1)`, [[LOOSE, MINE.mate]]);
   await q(`INSERT INTO households (id,org_id,name,primary_donor_id) VALUES ('h_acc2_mine',$1,'The Zzhouse household',$2), ('h_acc2_hid',$1,'The Zzquillon household',$3)`, [ORG, MINE.head, HID]);
   await q(`UPDATE donors SET household_id='h_acc2_mine' WHERE id = ANY($1)`, [[MINE.head, MINE.member]]);
   await q(`UPDATE donors SET household_id='h_acc2_hid' WHERE id = ANY($1)`, [[HID, HID2]]);
@@ -123,6 +139,16 @@ async function seed() {
   await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,owner_id,owner_name) VALUES
     ('th_acc2_mine',$1,$2,'call','call mine about spring',$4,$4,$5,'Acc2 port'), ('th_acc2_hid',$1,$3,'call','zzhiddenthread call',$4,$4,$5,'Acc2 port')`, [ORG, MINE.a, HID, day, U.port[0]]);
   await q(`INSERT INTO donor_relationships (id,org_id,donor_id_a,donor_id_b,relationship_type) VALUES ('r_acc2_mine',$1,$2,$3,'friend'), ('r_acc2_cross',$1,$2,$4,'friend')`, [ORG, MINE.a, MINE.b, HID]);
+  // FIX-230: the same records on the other two, the task and the follow-up hers.
+  for (const [side, amount] of [["loose", 8429.53], ["away", 6547.31]]) {
+    const x = IDS[side];
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type) VALUES ($1,$2,$3,$4,$5,'cash')`, [x.gift, ORG, x.donor, amount, day]);
+    await q(`INSERT INTO interactions (id,org_id,donor_id,type,date,note) VALUES ($1,$2,$3,'note',$4,$5)`, [x.interaction, ORG, x.donor, day, `zz${side} note`]);
+    await q(`INSERT INTO tasks (id,org_id,donor_id,title,due,assigned_to) VALUES ($1,$2,$3,$4,$5,$6)`, [x.task, ORG, x.donor, `zz${side} call`, day, U.port[0]]);
+    await q(`INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status) VALUES ($1,$2,$3,9000,$4,'open')`, [x.pledge, ORG, x.donor, day]);
+    await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,owner_id,owner_name) VALUES ($1,$2,$3,'call',$4,$5,$5,$6,'Acc2 port')`, [x.thread, ORG, x.donor, `zz${side} thread`, day, U.port[0]]);
+    await q(`INSERT INTO donor_relationships (id,org_id,donor_id_a,donor_id_b,relationship_type) VALUES ($1,$2,$3,$4,'friend')`, [x.relationship, ORG, MINE.a, x.donor]);
+  }
 }
 
 // The hidden people's rows, so a refused write can be shown to have changed nothing.
@@ -131,10 +157,10 @@ async function hiddenPrint() {
       (SELECT md5(string_agg(row_to_json(d)::text, '|' ORDER BY d.id)) FROM (SELECT id,name,email,stage,status,assigned_to,household_id,deleted_at,archived_at,tags,notes FROM donors WHERE id = ANY($1)) d) AS people,
       (SELECT COUNT(*) FROM gifts WHERE donor_id = ANY($1))::int AS gifts,
       (SELECT COUNT(*) FROM interactions WHERE donor_id = ANY($1))::int AS notes,
-      (SELECT COUNT(*) FROM tasks WHERE donor_id = ANY($1))::int AS tasks,
-      (SELECT COUNT(*) FROM pledges WHERE donor_id = ANY($1))::int AS pledges,
+      (SELECT string_agg(t.id || ':' || COALESCE(t.done, 0) || ':' || t.title || ':' || (t.voided_at IS NULL), '|' ORDER BY t.id) FROM tasks t WHERE t.donor_id = ANY($1)) AS tasks,
+      (SELECT string_agg(p.id || ':' || p.amount || ':' || p.status, '|' ORDER BY p.id) FROM pledges p WHERE p.donor_id = ANY($1)) AS pledges,
       (SELECT COUNT(*) FROM donor_relationships WHERE donor_id_a = ANY($1) OR donor_id_b = ANY($1))::int AS rels,
-      (SELECT md5(string_agg(row_to_json(h)::text, '|' ORDER BY h.id)) FROM households h WHERE h.org_id = $2) AS households`, [[HID, HID2], ORG]);
+      (SELECT md5(string_agg(row_to_json(h)::text, '|' ORDER BY h.id)) FROM households h WHERE h.org_id = $2) AS households`, [OUTSIDE, ORG]);
   return r;
 }
 
@@ -215,50 +241,55 @@ const SKIP = new Set([
   // whose scope was dropped WRITES, and the answers differ.
   const SINK = { amount: 25, date: civilDay(), due: civilDay(), type: "note", note: "acc2 probe", title: "acc2 probe", name: "Acc2 Probe",
     stage: "cultivate", status: "active", text: "acc2 probe", kind: "note", tag: "acc2", relationshipType: "friend", interval: "month" };
-  const norm = t => String(t || "").replace(/d_acc2_hid|g_acc2_hid|i_acc2_hid|p_acc2_hid|t_acc2_hid|h_acc2_hid|r_acc2_cross|acc2_nobody_[a-z]+/g, "<id>")
+  const norm = t => String(t || "").replace(/(d|g|i|p|t|h|r|th)_acc2_(hid|cross|loose|away|other)|acc2_nobody_[a-z]+/g, "<id>")
     .replace(/"(at|now|created_at|updated_at|ms|took)":"?[^",}]*"?/g, "");
-  const notHidden = [];
-  let as404 = 0;
-  for (const r of paramRoutes) {
-    const body = WRITE.has(r.method) ? SINK : undefined;
-    const res = await api(r.method, fill(r, "hidden"), tok.port, body);
-    const nob = await api(r.method, fill(r, "nobody"), tok.port, body);
-    if (res.status === 404) as404++;
-    if (res.status !== nob.status || norm(res.text) !== norm(nob.text) || res.status < 300 || leaked(res.text).length)
-      notHidden.push(`${r.method} ${r.path} → ${res.status} (nobody: ${nob.status}) ${leaked(res.text).join(",")}`);
+  for (const [side, who] of Object.entries(SIDES)) {
+    const notHidden = [];
+    let as404 = 0;
+    for (const r of paramRoutes) {
+      const body = WRITE.has(r.method) ? SINK : undefined;
+      const res = await api(r.method, fill(r, side), tok.port, body);
+      const nob = await api(r.method, fill(r, "nobody"), tok.port, body);
+      if (res.status === 404) as404++;
+      if (res.status !== nob.status || norm(res.text) !== norm(nob.text) || res.status < 300 || leaked(res.text).length)
+        notHidden.push(`${r.method} ${r.path} → ${res.status} (nobody: ${nob.status}) ${leaked(res.text).join(",")}`);
+    }
+    ok(`§2 all ${paramRoutes.length} open person-linked routes answer about someone outside her portfolio (${who}) exactly as about nobody, never a success`, !notHidden.length, notHidden.slice(0, 40));
+    ok(`§2 and most are the route's own 404 (${as404} of ${paramRoutes.length}; the rest refuse the body or the role first, as for nobody)`, as404 > paramRoutes.length / 2, as404);
   }
-  ok(`§2 all ${paramRoutes.length} open person-linked routes answer about someone outside her portfolio exactly as about nobody, never a success`, !notHidden.length, notHidden.slice(0, 40));
-  ok(`§2 and most are the route's own 404 (${as404} of ${paramRoutes.length}; the rest refuse the body or the role first, as for nobody)`, as404 > paramRoutes.length / 2, as404);
   const after2 = await hiddenPrint();
   ok("§2 and nothing of theirs changed", JSON.stringify(before) === JSON.stringify(after2), { before, after: after2 });
 
   // ── §3 BODIES ─────────────────────────────────────────────────────────────
   const writes = open.filter(r => WRITE.has(r.method) && !SKIP.has(`${r.method} ${r.path}`));
-  const EVERY = { donor_id: HID, donorId: HID, donor_ids: [HID], donorIds: [HID], ids: [HID], personId: HID, person_id: HID,
-    household_id: "h_acc2_hid", householdId: "h_acc2_hid", relatedDonorId: HID, primaryDonorId: HID, memberIds: [HID2],
-    giftId: "g_acc2_hid", gift_id: "g_acc2_hid", pledgeId: "p_acc2_hid", interactionId: "i_acc2_hid", taskId: "t_acc2_hid" };
-  const allAtOnce = [], oneAtATime = [];
-  for (const r of writes) {
-    const path = fill(r, "own");
-    const res = await api(r.method, path, tok.port, EVERY);
-    if (res.status !== 404) allAtOnce.push(`${r.method} ${r.path} → ${res.status}`);
-    const fields = [...new Set([...((r.params && r.params.body) || []).filter(k => /(^|_)(id|ids)$|Id[s]?$/i.test(k)), "donorId"])];
-    for (const k of fields) {
-      const kind = bodyKind(k);
-      const id = kind ? IDS.hidden[kind] : HID;
-      const one = await api(r.method, path, tok.port, { [k]: /ids$/i.test(k) ? [id] : id });
-      if (kind && one.status !== 404) oneAtATime.push(`${r.method} ${r.path} {${k}} → ${one.status}`);
+  const every = x => ({ donor_id: x.donor, donorId: x.donor, donor_ids: [x.donor], donorIds: [x.donor], ids: [x.donor], personId: x.donor, person_id: x.donor,
+    household_id: x.household, householdId: x.household, relatedDonorId: x.donor, primaryDonorId: x.donor, memberIds: [x === IDS.hidden ? HID2 : x.donor],
+    giftId: x.gift, gift_id: x.gift, pledgeId: x.pledge, interactionId: x.interaction, taskId: x.task });
+  for (const [side, who] of Object.entries(SIDES)) {
+    const theirs = IDS[side], allAtOnce = [], oneAtATime = [];
+    for (const r of writes) {
+      const path = fill(r, "own");
+      const res = await api(r.method, path, tok.port, every(theirs));
+      if (res.status !== 404) allAtOnce.push(`${r.method} ${r.path} → ${res.status}`);
+      const fields = [...new Set([...((r.params && r.params.body) || []).filter(k => /(^|_)(id|ids)$|Id[s]?$/i.test(k)), "donorId"])];
+      for (const k of fields) {
+        const kind = bodyKind(k);
+        const id = kind ? theirs[kind] : theirs.donor;
+        const one = await api(r.method, path, tok.port, { [k]: /ids$/i.test(k) ? [id] : id });
+        if (kind && one.status !== 404) oneAtATime.push(`${r.method} ${r.path} {${k}} → ${one.status}`);
+      }
     }
+    ok(`§3 all ${writes.length} open writes answer 404 with someone outside her portfolio (${who}) in the body (every spelling at once)`, !allAtOnce.length, allAtOnce.slice(0, 40));
+    ok("§3 and with each person-shaped body field the route reads, one at a time (the others are judged by the rows below)", !oneAtATime.length, oneAtATime.slice(0, 40));
   }
-  ok(`§3 all ${writes.length} open writes answer 404 with someone outside her portfolio in the body (every spelling at once)`, !allAtOnce.length, allAtOnce.slice(0, 40));
-  ok("§3 and with each person-shaped body field the route reads, one at a time (the others are judged by the rows below)", !oneAtATime.length, oneAtATime.slice(0, 40));
   const after3 = await hiddenPrint();
   ok("§3 their rows are as they were", JSON.stringify(before) === JSON.stringify(after3), { before, after: after3 });
   const pointing = await q(`SELECT 'gift' AS t, id FROM gifts WHERE org_id=$1 AND (donor_id = ANY($2) OR soft_credit_donor_id = ANY($2)) AND id NOT LIKE 'g_acc2_%'
-                            UNION ALL SELECT 'rel', id FROM donor_relationships WHERE org_id=$1 AND id <> 'r_acc2_cross' AND (donor_id_a = ANY($2) OR donor_id_b = ANY($2))
-                            UNION ALL SELECT 'task', id FROM tasks WHERE org_id=$1 AND donor_id = ANY($2) AND id <> 't_acc2_hid'
-                            UNION ALL SELECT 'member', id FROM donors WHERE org_id=$1 AND household_id = 'h_acc2_hid' AND NOT (id = ANY($2))`, [ORG, [HID, HID2]])
-    .catch(async () => q(`SELECT 'gift' AS t, id FROM gifts WHERE org_id=$1 AND donor_id = ANY($2) AND id NOT LIKE 'g_acc2_%'`, [ORG, [HID, HID2]]));
+                            UNION ALL SELECT 'rel', id FROM donor_relationships WHERE org_id=$1 AND NOT (id = ANY($3)) AND (donor_id_a = ANY($2) OR donor_id_b = ANY($2))
+                            UNION ALL SELECT 'task', id FROM tasks WHERE org_id=$1 AND donor_id = ANY($2) AND NOT (id = ANY($4))
+                            UNION ALL SELECT 'member', id FROM donors WHERE org_id=$1 AND household_id IN ('h_acc2_hid', 'h_acc2_other') AND NOT (id = ANY($2)) AND id <> $5`,
+      [ORG, OUTSIDE, Object.keys(SIDES).map(k => IDS[k].relationship), Object.keys(SIDES).map(k => IDS[k].task), MINE.mate])
+    .catch(async () => q(`SELECT 'gift' AS t, id FROM gifts WHERE org_id=$1 AND donor_id = ANY($2) AND id NOT LIKE 'g_acc2_%'`, [ORG, OUTSIDE]));
   ok("§3 nothing of hers points at them afterwards", !pointing.length, pointing);
 
   // ── §4 LISTS ──────────────────────────────────────────────────────────────
@@ -283,11 +314,11 @@ const SKIP = new Set([
   const list = await api("GET", "/donors?limit=500&roleCounts=1", tok.port);
   const listIds = ((list.body && list.body.donors) || []).map(d => d.id).sort();
   ok("§5 her Donors list is her portfolio exactly (the household's member included)", JSON.stringify(listIds) === JSON.stringify(mineSet), listIds);
-  ok("§5 its total and Everyone count are hers", list.body && list.body.total === 4 && list.body.roleCounts && list.body.roleCounts.everyone === 4, list.body && { total: list.body.total, rc: list.body.roleCounts });
+  ok("§5 its total and Everyone count are hers", list.body && list.body.total === mineSet.length && list.body.roleCounts && list.body.roleCounts.everyone === mineSet.length, list.body && { total: list.body.total, rc: list.body.roleCounts });
   const sums = await fetch(`${process.env.BASE}/donors/summaries`, { headers: { Authorization: "Bearer " + tok.port } });
-  ok("§5 the shell's Everyone (X-Total-Count) is hers", sums.headers.get("x-total-count") === "4", sums.headers.get("x-total-count"));
+  ok("§5 the shell's Everyone (X-Total-Count) is hers", sums.headers.get("x-total-count") === String(mineSet.length), sums.headers.get("x-total-count"));
   const cnt = await api("GET", "/donors/counts", tok.port);
-  ok("§5 /donors/counts counts her people", cnt.body && cnt.body.total === 4, cnt.body);
+  ok("§5 /donors/counts counts her people", cnt.body && cnt.body.total === mineSet.length, cnt.body);
   const s1 = await api("GET", "/search?q=zz", tok.port);
   const found = ((s1.body && s1.body.results) || []).filter(x => x.kind === "person").map(x => x.id).sort();
   ok("§5 search (⌘K) finds her people and nobody else", JSON.stringify(found) === JSON.stringify(mineSet) && !leaked(s1.text).length, { found, leak: leaked(s1.text) });
@@ -299,7 +330,7 @@ const SKIP = new Set([
   ok("§5 and still offers one of hers", ((s4.body && s4.body.results) || []).some(x => x.id === MINE.a && x.close), s4.body);
   const ex = await api("GET", "/donors/export/csv", tok.port);
   const rows = String(ex.text || "").trim().split("\n").slice(1);
-  ok("§5 her export is her portfolio exactly", ex.status === 200 && rows.length === 4 && !leaked(ex.text).length, { status: ex.status, rows: rows.length });
+  ok("§5 her export is her portfolio exactly", ex.status === 200 && rows.length === mineSet.length && !leaked(ex.text).length, { status: ex.status, rows: rows.length });
   const exCab = await api("GET", "/donors/export/csv", tok.cab);
   ok("§5 the Campaign cabinet's export is off (403: a capability, not a person; ACCESS-3)", exCab.status === 403 && !leaked(exCab.text).length, exCab.status);
   const wsCab = await api("GET", `/donors/${MINE.a}`, tok.cab);
@@ -315,6 +346,17 @@ const SKIP = new Set([
   ok("§5 an admin is unaffected: everyone, theirs included", adm.body && adm.body.total >= 7 && (adm.body.donors || []).some(d => d.id === HID), adm.body && adm.body.total);
   const admOne = await api("GET", `/donors/${HID}`, tok.admin);
   ok("§5 and opens someone outside her portfolio", admOne.status === 200, admOne.status);
+  // FIX-230: nobody's people stay open to everyone who sees everyone, and somebody she adds is hers to open and change.
+  const sees = [];
+  for (const k of ["admin", "staff"]) for (const side of ["loose", "away"]) {
+    const x = IDS[side];
+    const got = [await api("GET", `/donors/${x.donor}`, tok[k]), await api("PUT", `/tasks/${x.task}`, tok[k], { title: `zz${side} call` }), await api("POST", `/donors/${x.donor}/interactions`, tok[k], { type: "call", note: "acc2 call by someone who sees everyone", date: civilDay() })];
+    if (got.some(g => g.status >= 300)) sees.push([k, side, got.map(g => g.status)]);
+  }
+  ok("§5 an admin and a staff member who sees everyone open and change someone nobody owns, and someone in no household", !sees.length, sees);
+  const madeId = made.body && made.body.id;
+  const hers = [await api("GET", `/donors/${madeId}`, tok.port), await api("POST", `/donors/${madeId}/gifts`, tok.port, { amount: 15, date: civilDay(), type: "cash" }), await api("GET", `/donors/${MINE.member}`, tok.port), await api("GET", `/donors/${MINE.mate}`, tok.port)];
+  ok("§5 she opens and changes the person she added, and opens her household's member nobody owns", hers.every(h => h.status < 300), hers.map(h => h.status));
   const st = await api("GET", "/donors?limit=500", tok.staff);
   ok("§5 a staff member who sees everyone is unaffected", st.body && st.body.total >= 7, st.body && st.body.total);
   const team = await api("GET", "/org/team", tok.admin);
@@ -355,6 +397,13 @@ const SKIP = new Set([
   const lines = ((at.body && at.body.request && at.body.request.lines) || []).map(x => `${x.kind}: ${x.line}`);
   ok("§6 Atlas asked about someone outside her portfolio can't find them", at.status < 300 && lines.length > 0 && lines.every(l => !/^(found|answer):/.test(l))
     && !lines.join(" ").includes("7,319") && !(at.text || "").includes(HID), { status: at.status, lines });
+  const at2 = [];
+  for (const [side, name] of [["loose", "Ottoline Zzloose"], ["away", "Casimir Zzaway"]]) {
+    const a = await api("POST", "/atlas", tok.port, { text: `Tell me about ${name}` });
+    const ls = ((a.body && a.body.request && a.body.request.lines) || []).map(x => `${x.kind}: ${x.line}`);
+    if (a.status >= 300 || !ls.length || ls.some(l => /^(found|answer):/.test(l)) || /8,429|6,547/.test(ls.join(" ")) || (a.text || "").includes(IDS[side].donor)) at2.push({ side, status: a.status, ls });
+  }
+  ok("§6 nor someone nobody owns, nor someone in no household", !at2.length, at2);
   const atMine = await api("POST", "/atlas", tok.port, { text: "Tell me about Marisol Zzmine" });
   const mineLines = ((atMine.body && atMine.body.request && atMine.body.request.lines) || []).map(x => `${x.kind}: ${x.line}`);
   ok("§6 and about her own, it answers", atMine.status < 300 && mineLines.some(l => /^answer:|^found:/.test(l)), mineLines);
