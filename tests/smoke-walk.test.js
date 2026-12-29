@@ -602,7 +602,7 @@ async function demoDoor(browser) {
 async function publicPagesUnderTheCsp(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
   const page = await ctx.newPage();
-  for (const p of ["/", "/pricing", "/security", "/login", "/book", "/give/harborlight", "/give/harborlight/harbor-run", "/portal/harborlight"]) {
+  for (const p of ["/", "/pricing", "/security", "/login", "/forgot-password", "/reset-password?token=x", "/book", "/give/harborlight", "/give/harborlight/harbor-run", "/portal/harborlight"]) {
     const errors = [];
     const onErr = e => errors.push(e.message.slice(0, 160));
     page.on("pageerror", onErr);
@@ -610,6 +610,14 @@ async function publicPagesUnderTheCsp(browser) {
     const drawn = await page.evaluate(() => (document.body.innerText || "").trim().length);
     page.off("pageerror", onErr);
     ok(`§csp ${p} draws and throws nothing`, drawn > 0 && errors.length === 0, { drawn, errors: errors.slice(0, 3) });
+  }
+  // FIX-178: on a phone the password pages fit. Red on main: the page slid 73 and 100 px, the boxes were 83 and 110 px wide.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const p of ["/forgot-password", "/reset-password?token=x"]) {
+    await page.goto(APP + p, { waitUntil: "networkidle", timeout: 45000 });
+    await page.locator("form input").first().waitFor({ timeout: 15000 });
+    const fit = await page.evaluate(() => ({ slide: document.documentElement.scrollWidth - innerWidth, box: Math.round(document.querySelector("form input").getBoundingClientRect().width) }));
+    ok(`§fix178 ${p} fits a phone: no sideways slide, and its first box is at least 250 wide`, fit.slide <= 0 && fit.box >= 250, fit);
   }
   await ctx.close();
 }
@@ -1641,6 +1649,7 @@ async function donorScreensSayNothingWrong(browser) {
     await look(`tab ${id}`);
     if (FR_PART_TABS[id]) ok(`tab ${id}: opens the Fundraising part "${FR_PART_TABS[id]}"`,
       await page.locator(`[data-fr-view="${FR_PART_TABS[id]}"]`).count() === 1, page.url());
+    if (id === "donors") await page.waitForSelector(".dir-donor-row", { timeout: 10000 }).catch(() => {});   // the list has arrived, as for the report below; none in 10 s is red
     if (id === "donors") await namesAreLinks("Donors", () => [...document.querySelectorAll(".dir-donor-row")].map(row => {
       const a = row.querySelector("a[href]"); return { href: a && a.getAttribute("href"), id: a && a.getAttribute("data-donor-link") };
     }));

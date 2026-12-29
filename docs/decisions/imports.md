@@ -329,7 +329,9 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   household; "Alex, Brad" in a First Name column too. Records already here never change at deploy: Data health's
   "Couples written with a comma" line proposes them (the typed form, or "Brad Hollins Alex" on an imported record),
   fixes them only on her click (`/data-health/couples/apply`: the record becomes the first person, the second is made
-  beside them, one new household, gifts stay put) and undoes the click whole (`name_fixes`).
+  beside them, one new household, gifts stay put) and undoes the click whole (`name_fixes`). **Both people keep every
+  "do not" the couple had** (FIX-179, `server/dataHealth/coupleSplit.js`), and a record marked deceased is never proposed: nobody
+  can say which of the two died.
 - **One person spelled two ways on two lists of one event is a question (FIX-59).** When an event's file brings in more
   than one list (a guest list and a seating chart), a name on a later list that `nearNames.nearDuplicate` reads as a
   spelling, a nickname or a couple's form of someone on an earlier list is one grouped question
@@ -608,6 +610,10 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   person in the file's next part. The key says which row, never "same person, amount and day": two real gifts are two rows.
   A gift somebody deleted stays deleted. "Two gifts" on a row from a file is keyed by its question
   (`same-gift:<question id>`). (FIX-163)
+- A gift that was in when a restart came gets the rest of its own steps from `server/money/finishGift.js`: the donor role, the
+  timeline line, the pledge payment, the renewal, the audit row. `recordGift` takes the same steps (the pledge payment
+  from `server/core/pledgePaid.js`), so a step added to one is in both. It is told by its `gift.recorded` event, which isn't `ready`, never by what is missing: a finished gift can
+  rightly have paid no pledge. It reads the pledge as it is now, so one she closed stays closed. (FIX-163)
 - Undo now also removes the timeline lines an import's journeys wrote ("Journey started", each step), so a
   person the file created is removed rather than kept alive by them.
 

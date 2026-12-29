@@ -312,8 +312,9 @@ const seatedTableOf = async (orgId, attId) => {
   const refunded = await gone("fay", "Fay Orchard", async r => {
     await q("UPDATE gifts SET stripe_payment_id='pi_f11_fay' WHERE id=$1", [r.giftId]);
     const body = JSON.stringify({ id: `evt_f11_${r.giftId}`, type: "charge.refunded", account: "acct_f11seat", data: { object: { id: "ch_f11_fay", payment_intent: "pi_f11_fay", amount: 100000, amount_refunded: 100000 } } });
-    const sig = require("stripe")("sk_test_x").webhooks.generateTestHeaderString({ payload: body, secret: process.env.STRIPE_WEBHOOK_SECRET || "whsec_test" });
-    await fetch(`${process.env.BASE}/stripe/webhook`, { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": sig }, body });
+    const sig = require("stripe")("sk_test_x").webhooks.generateTestHeaderString({ payload: body, secret: process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest" });
+    const told = await fetch(`${process.env.BASE}/stripe/webhook`, { method: "POST", headers: { "Content-Type": "application/json", "stripe-signature": sig }, body });
+    if (told.status !== 200) throw new Error(`the refund webhook was refused: ${told.status} ${await told.text()}`);
     for (let i = 0; i < 40 && (await q("SELECT 1 FROM gifts WHERE id=$1", [r.giftId])).length; i++) await new Promise(s => setTimeout(s, 100));
   });
   ok("§9 a full refund takes the gift away, and never brings the name back", refunded.ok && !(await q("SELECT 1 FROM gifts WHERE stripe_payment_id='pi_f11_fay'")).length, refunded.l);

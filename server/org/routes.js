@@ -930,6 +930,7 @@ app.delete("/users/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
         req.audit.entity("user", req.params.id);
         req.audit.before({ role: gone.role });
         req.audit.action("removed from the team"); req.audit.after({ removed: true });
+        if (gone.mailboxLine) req.audit.summary(gone.mailboxLine);
         return res.json({ removed: true, donorsUnassigned: null, openTasksUnassigned: null });
       }
     }
@@ -983,7 +984,9 @@ app.delete("/users/:id", requireAuth, requireAdmin, wrap(async (req, res) => {
   // TTL, same as a password reset).
   await run("UPDATE users SET deactivated_at=NOW(), sessions_valid_after=NOW() WHERE id=? AND org_id=?", [target.id, orgId]);
   await require("../auth/twoFactor").revokeSessions("user_id=?", [target.id], req.user.userId).catch(() => {});   // SEC-1
+  const mailboxLine = await require("../core/mailboxDoors").closeRemoved({ query }, { userId: target.id, orgId });   // FIX-186
   req.audit.action("removed from the team"); req.audit.after({ removed: true });
+  if (mailboxLine) req.audit.summary(mailboxLine);
   // Release operational attachments — assignment is portfolio/board membership
   // (BUILD-30), and a removed officer's donors go back to the Directory
   // unassigned rather than orbiting a ghost. Authorship (created_by) is
