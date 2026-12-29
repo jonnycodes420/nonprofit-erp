@@ -29,7 +29,7 @@ const side = g => `json_build_object('id', ${g}.id, 'donorId', ${g}.donor_id, 'a
     'fund', (SELECT f.name FROM fin_funds f WHERE f.id = ${g}.fund_id AND f.org_id = ${g}.org_id),
     'sourceId', ${g}.giving_source_id, 'stripe', ${g}.stripe_payment_id IS NOT NULL, 'file', ${g}.import_id IS NOT NULL,
     'paymentId', cardinality(${IDS(g)}) > 0, 'pledge', ${g}.pledge_id IS NOT NULL, 'thanked', ${THANKED(g)},
-    'counts', ${DUE(g)} AND NOT EXISTS (SELECT 1 FROM donors p WHERE p.id = ${g}.donor_id AND p.org_id = ${g}.org_id AND p.imported_total IS NOT NULL AND ${DAY(g)} <= LEFT(p.imported_through::text, 10)),
+    'counts', ${DUE(g)},
     'refund', EXISTS (SELECT 1 FROM gifts rf WHERE rf.refund_of = ${g}.id AND rf.org_id = ${g}.org_id))`;
 
 const stays = (g, by) => g.receipt ? "has a tax receipt" : g.refund ? "has a refund against it" : g.pledge ? "pays a pledge"
@@ -40,8 +40,10 @@ const weight = g => (g.receipt ? 32 : 0) + (g.refund ? 16 : 0) + (g.pledge ? 8 :
 
 // The gifts records `a` and `b` both hold: [{ cents, date, same, removeId, mayGo, why, gifts: [onA, onB] }], each gift in one
 // pair only. `removeId` is the copy that goes if it is one gift (null: neither may go, and `why` says so); `mayGo` every
-// copy this person may take off; `removeCents` what Lifetime drops by (nothing when the copy is not in it: a scheduled
-// gift, or one an imported total already covers, lifetime.js).
+// copy this person may take off; `removeCents` what Lifetime drops by (nothing for a scheduled gift, which is not money yet).
+// FIX-236: whichever copy goes. Each copy is in its own person's Lifetime once, as a row or inside their old total
+// (lifetime.js), so the two Lifetimes hold one gift twice and the merged person's must hold it once. This asked if the copy
+// taken off was the one listed after the old total, and a gift stayed counted twice when the copy inside the total went.
 // `about` and `sourceNames` are what Money knows of them (server/donors/mergeParts.js). `by`: { id, admin } of the person merging. Between two copies that weigh the same, the one not on `keptId` goes.
 async function sameGifts(query, orgId, a, b, { by = null, keptId = a, about, sourceNames } = {}) {
   if (!a || !b || a === b) return [];

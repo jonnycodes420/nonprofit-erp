@@ -48,7 +48,7 @@ const { IMPORTED_FIRST, FIRST_ON_FILE_AGG } = require("../../shared/numbers/firs
 // FEEL-1: an undated gift is after the import, unless it came in with the very
 // import that stated the total (imported_import_id): that file's own gifts are
 // inside the total it stated, dated or not, so dating them later moves nothing.
-const AFTER_IMPORT = (dd = "dd") => `(${dd}.imported_through IS NULL OR (g.date IS NULL AND (${dd}.imported_import_id IS NULL OR g.import_id IS DISTINCT FROM ${dd}.imported_import_id)) OR g.date > ${dd}.imported_through)`;
+const AFTER_IMPORT = (dd = "dd") => require("../../shared/numbers/lifetime").AFTER_IMPORT("g", dd);   // FIX-236: the one rule, not a copy
 
 // One person's figures, read beside them (`dd` is their row): the imported
 // columns plus one pass over their own gifts, through the (org, person) index.
@@ -61,7 +61,7 @@ const PERSON_X = (dd = "dd") => `(SELECT ${dd}.id AS donor_id, ${dd}.imported_to
                   FROM (SELECT
                        SUM(g.amount) FILTER (WHERE ${AFTER_IMPORT(dd)} AND ${MONEY("g")}) AS after_total,   -- TRUTH-6: a scheduled gift counts on its date
                        COUNT(g.id) FILTER (WHERE ${GIFT("g")} AND ${AFTER_IMPORT(dd)}) AS after_n,
-                       COUNT(g.id) FILTER (WHERE ${GIFT("g")} AND NOT ${AFTER_IMPORT(dd)}) AS before_n,
+                       COUNT(g.id) FILTER (WHERE ${GIFT("g")} AND ${AFTER_IMPORT(dd)} IS NOT TRUE) AS before_n,   -- never NOT: with no date the rule answers null
                        ${FIRST_ON_FILE_AGG("g")} AS row_first,
                        MAX(g.date) FILTER (WHERE ${GIFT("g")}) AS row_last,
                        -- NUMBERS-9 item 3: the last gift as it is now, less what was refunded on it (lastGift.js NET_OF)

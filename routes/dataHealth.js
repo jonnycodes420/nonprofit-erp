@@ -684,12 +684,15 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     const client = require("../db").countedClient(raw);   // SPEED-2: TEST_MODE counts each statement; prod: the same client
     const { kept: keptJ, merged: mergedJ, back } = await TRASH.lockPair(require("../db"), client, { orgId, keptId, mergedId, fromTrash });   // FIX-137
     if (!keptJ || !mergedJ) { const e = new MergeRefused("One of these people is no longer on file."); e.status = 404; throw e; }
-    const [keptCentsBefore, mergedCentsBefore] = await giftCentsTx(client, orgId, [keptId, mergedId]);   // SPEED-2: one statement for both
-    // IMPORT-14 item 5: the dialog's Lifetime is the profile's: the stored donors.total_giving (donorSummary.js,
+    // SPEED-2: one statement for both. FIX-236: and each one's Lifetime and gift count worked out now, not read off the record: a stored
+    // total that is behind (a scheduled gift whose day came overnight) would be folded into the new imported total for good.
+    const now = new Map((await queryTx(client, `SELECT d.id, s.total::text AS t, s.n, (SELECT COALESCE(SUM(round(g.amount*100)),0)::bigint FROM gifts g WHERE g.org_id=d.org_id AND g.donor_id=d.id) AS c
+        FROM donors d CROSS JOIN LATERAL ${require("../server/donors/donorSummary").SUMMARY_OF("d")} s WHERE d.org_id=? AND d.id = ANY(?)`, [orgId, [keptId, mergedId]])).map(r => [r.id, { cents: Number(r.c), life: cents(r.t), n: Number(r.n) || 0 }]));
+    const was = now.get(keptId), wasOther = now.get(mergedId);
+    // IMPORT-14 item 5: the dialog's Lifetime is the profile's: what donors.total_giving holds (donorSummary.js,
     // shared/numbers/lifetime.js's rule, scheduled gifts out per TRUTH-6), the figure the merge preview showed.
     // The raw row sums above stay the footing check: every row moves, scheduled or not. The fleet read
     // "Lifetime giving is now $1,055.25" off the raw sums, each donor's two scheduled December gifts in it.
-    const lifeBefore = new Map([[keptId, cents(keptJ.total_giving)], [mergedId, cents(mergedJ.total_giving)]]);
     const moved = [], setAside = [];
     const pick = choices && typeof choices === "object" ? { ...DH.defaultChoices(keptJ, mergedJ), ...choices } : DH.defaultChoices(keptJ, mergedJ);
     for (const k of Object.keys(pick)) if (pick[k] !== "kept" && pick[k] !== "other") pick[k] = "kept";
@@ -757,30 +760,32 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 
     // 4. The money foots, to the cent, or nothing happened.
     const keptCentsAfter = await giftCentsTx(client, orgId, keptId);
-    if (keptCentsAfter !== keptCentsBefore + mergedCentsBefore - taken.cents) {
-      throw new Error(`merge did not foot: ${keptCentsBefore} + ${mergedCentsBefore} - ${taken.cents} != ${keptCentsAfter}`);
+    if (keptCentsAfter !== was.cents + wasOther.cents - taken.cents) {
+      throw new Error(`merge did not foot: ${was.cents} + ${wasOther.cents} - ${taken.cents} != ${keptCentsAfter}`);
     }
     // NUMBERS-2: an imported total on either person is folded into one, so the
     // merged Lifetime is exactly the two Lifetimes added up. The covered days
     // end on the earlier of the two; the imported total is both Lifetimes less
     // the gifts now on file after that day (which the recompute adds back).
+    // FIX-236: which gifts those are is asked by the recompute's own rule (AFTER_IMPORT), with the new covered day already saved.
     if (kept.imported_total != null || other.imported_total != null) {
       const throughs = [kept, other].filter(x => x.imported_total != null && x.imported_through).map(x => String(x.imported_through).slice(0, 10)).sort();
       const through = throughs[0] || null;
+      await runTx(client, "UPDATE donors SET imported_through=? WHERE id=? AND org_id=?", [through, keptId, orgId]);
       const [aft] = (await queryTx(client,
         // NUMBERS-5: the recompute adds back only money rows (LIFETIME), so the
         // fold takes off only money rows; a credit row was never in a Lifetime.
-        `SELECT ${NMONEY.MONEY_SUM("g")}::text AS t, (COUNT(*) FILTER (WHERE ${NMONEY.GIFT("g")}))::int AS n FROM gifts g
-          WHERE org_id = $1 AND donor_id = $2 AND ($3::text IS NULL OR date IS NULL OR date > $3)`, [orgId, keptId, through]));
+        `SELECT ${NMONEY.MONEY_SUM("g")}::text AS t, (COUNT(*) FILTER (WHERE ${NMONEY.GIFT("g")}))::int AS n FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
+          WHERE g.org_id = $1 AND g.donor_id = $2 AND ${require("../shared/numbers/lifetime").AFTER_IMPORT("g", "d")}`, [orgId, keptId]));
       const firsts = [kept.imported_first_gift_date, other.imported_first_gift_date].filter(Boolean).sort();
       const lasts = [kept, other].filter(x => x.imported_last_gift_date).sort((a, b) => (a.imported_last_gift_date < b.imported_last_gift_date ? 1 : -1));
       const srcs = [...new Set([kept, other].filter(x => x.imported_total != null).map(x => x.imported_source || "your old system"))];
-      const n = (Number(kept.gift_count) || 0) + (Number(other.gift_count) || 0) - taken.lifeCount - (aft ? aft.n : 0);
+      const n = was.n + wasOther.n - taken.lifeCount - (aft ? aft.n : 0);
       await runTx(client,
         `UPDATE donors SET imported_total = $3, imported_gift_count = $4, imported_first_gift_date = $5, imported_last_gift_date = $6,
                 imported_last_gift_amount = $7, imported_through = $8, imported_source = $9,
                 imported_on = COALESCE(imported_on, $10) WHERE id = $1 AND org_id = $2`,
-        [keptId, orgId, (cents(kept.total_giving) + cents(other.total_giving) - taken.lifeCents - cents(aft ? aft.t : 0)) / 100, n > 0 ? n : null,
+        [keptId, orgId, (was.life + wasOther.life - taken.lifeCents - cents(aft ? aft.t : 0)) / 100, n > 0 ? n : null,
          firsts[0] || null, lasts[0] ? lasts[0].imported_last_gift_date : null, lasts[0] ? lasts[0].imported_last_gift_amount : null,
          through, srcs.join(" and "), other.imported_on || null]);
     }
@@ -789,6 +794,8 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
 
     const [lifeAfter] = await queryTx(client, "SELECT total_giving FROM donors WHERE id=? AND org_id=?", [keptId, orgId]);
     const keptLifetimeAfter = cents(lifeAfter && lifeAfter.total_giving);
+    // FIX-236: the two Lifetimes added up, less each copy taken off, or nothing happened.
+    if (keptLifetimeAfter !== was.life + wasOther.life - taken.lifeCents) throw new Error(`merge changed Lifetime: ${was.life} + ${wasOther.life} - ${taken.lifeCents} != ${keptLifetimeAfter}`);
     const after = await MG.merged(client, { orgId, keptId, since }), parts = { undo: { ...first.undo, ...after.undo }, words: [...first.words, ...after.words] };   // FIX-63 item 4: each product's part (one thank-you per person)
 
     // 5. One line on the kept person's timeline, and the record undo reads.
@@ -810,7 +817,7 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     await SIG.signal(keptId, "people.merged", { mergeId, date: today }, me, { orgId, sourceId: mergeId, on: client });
     return { mergeId, keptId, mergedId, ...(back ? { broughtBack: back.id } : {}), giftsRemoved: taken.removed.map(s => s.gift.id), giftWords: taken.words, partWords: parts.words, moved: moved.map(m => ({ table: m.table, column: m.column, rows: m.ids ? m.ids.length : m.keys.length })).filter(m => m.rows),
       setAside: setAside.map(s => ({ table: s.table, why: s.why })),
-      lifetime: { keptBeforeCents: lifeBefore.get(keptId) || 0, mergedBeforeCents: lifeBefore.get(mergedId) || 0, keptAfterCents: keptLifetimeAfter, removedCents: taken.lifeCents } };
+      lifetime: { keptBeforeCents: was.life, mergedBeforeCents: wasOther.life, keptAfterCents: keptLifetimeAfter, removedCents: taken.lifeCents } };
   }));
 }
 
