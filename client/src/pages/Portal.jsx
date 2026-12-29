@@ -238,12 +238,14 @@ function PortalFooter({ theme }) {
 function RequestLink({ slug, theme }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
+  const [demoSays, setDemoSays] = useState("");   // FIX-252: a demonstration organization sends no link, and the server's words say so
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
     if (!email.trim() || busy) return;
     setBusy(true);
-    await pfetch(`/${slug}/request-link`, { method: "POST", body: { email: email.trim() } });
+    const { body } = await pfetch(`/${slug}/request-link`, { method: "POST", body: { email: email.trim() } });
+    setDemoSays(body && body.demo ? body.message : "");
     setBusy(false); setSent(true);
   };
   return (
@@ -251,8 +253,7 @@ function RequestLink({ slug, theme }) {
       <h2 style={S.h2}>Your giving with {theme.displayName}</h2>
       {sent ? (
         <p style={{ fontSize: 15, lineHeight: 1.7 }}>
-          If we have this address on file, a sign-in link is on its way. It works once and expires in
-          15 minutes, check your inbox.
+          {demoSays || "If we have this address on file, a sign-in link is on its way. It works once and expires in 15 minutes, check your inbox."}
         </p>
       ) : (
         <form onSubmit={submit}>
