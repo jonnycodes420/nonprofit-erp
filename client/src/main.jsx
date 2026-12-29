@@ -110,6 +110,7 @@ function LaterBeacons() {
 }
 import { inSupport, leaveSupport } from "./lib/supportSession";   // FIX-57
 import { installStagingStrip, beaconsWanted } from "./lib/stagingStrip";   // STAGE-2; main-fix: no beacons on staging
+import { installSafariTabIcon } from "./lib/safariTabIcon";   // LOGO-1: no white rim in Safari's Dark mode
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
 // see tests/fix2-c-hex.test.js for why a public surface does).
@@ -139,6 +140,7 @@ installOrgBinding(API);
 installSignedOutTab(handleAuthFailure);   // SAFE-3 item 4: signing out in one tab signs out every tab
 installBackAfterSignOut();   // SAFE-8 item 5: Back after sign-out shows the sign-in page, never the page that was up
 installStagingStrip({ api: API });   // STAGE-2: the strip on staging only
+installSafariTabIcon();
 // HARDEN-1: only a click on a commit button commits (lib/commitGuard.js).
 installCommitGuard();
 installCopyFallback();
