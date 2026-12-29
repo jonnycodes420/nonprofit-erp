@@ -473,6 +473,7 @@
       "shared/photoMatch.js",
       "shared/placeholderCopy.js",
       "shared/populationWords.js",
+      "shared/promises.js",
       "shared/publicPage.js",
       "shared/receiptsReady.js",
       "shared/reportAsk.js",
@@ -635,7 +636,6 @@
       "shared/noCallDays.js",
       "shared/pricing.js",
       "shared/processingRates.js",
-      "shared/promises.js",
       "shared/publicTemplates.js",
       "shared/smartAmounts.js",
       "shared/sourcePresets.js"
