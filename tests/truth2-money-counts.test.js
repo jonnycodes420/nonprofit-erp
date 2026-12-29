@@ -135,6 +135,15 @@ const usd = v => "$" + Number(v || 0).toLocaleString("en-US", { minimumFractionD
   // The stale column was §1's shape; the rest of the file starts true again.
   for (const w of walk) await q(`UPDATE donors SET total_giving=$1 WHERE id=$2 AND org_id=$3`, [w.truth, w.id, ORG]);
 
+  // FIX-279: a gift may stand beside the total; a gift said to BE the total is still refused.
+  {
+    const { wrongTotals } = require("../server/drafts/figureCheck");
+    const F = { lifetimeCents: 36100, thisYearCents: 21100 }, wrong = s => wrongTotals(s, F).join(",");
+    ok("§1 the check at Send passes a gift beside the true total", wrong("Your gift of $150 brought your total giving to $361.") === "" && wrong("Your gift of $211 brings your total giving to $361.") === "", wrong("Your gift of $150 brought your total giving to $361."));
+    ok("§1 one gift said to be the total is refused, and named", wrong("Your giving has now reached $150.") === "$150" && wrong("Thanks to your gift of $361, your giving has now reached $150.") === "$150", wrong("Your giving has now reached $150."));
+    ok("§1 a total gone stale beside this year's gift is refused", wrong("Your gift of $211 brings your total giving to $300.") === "$300", wrong("Your gift of $211 brings your total giving to $300."));
+  }
+
   // ── §2 · ONE DONOR COUNT, ONE LYBUNT, ONE SYBUNT ────────────────────────
   // Odile gave last year and this year only a $0 row: no donor this year, on
   // LYBUNT everywhere alike (FIX-67: so not on SYBUNT). Hester gave years ago
