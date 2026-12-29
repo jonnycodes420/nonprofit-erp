@@ -92,6 +92,12 @@ async function fix212({ ok, api, q, freshOrg, importJob, surfaces, R }) {
       const rs = await slowly(o, "pledges", "UPDATE", () => api("PUT", `/pledges/${p}`, o.tok, { notes: "a note" }), save(ids[0], { amount: 50 }), { said: "%fulfilled_at=COALESCE%" });
       n("a pledge's own form saved while a gift on it gets smaller: it is open again", was === "fulfilled" && rs.every(r => r.status === 200) && (await status()) === "open", [was, rs.map(r => r.status), await status()]);
     },
+    undoMeanwhile: async () => {
+      const { o, p, ids, save, status } = await shared100("undomean"), r = await o.put(file(st("ch_u", `${Y}-12-31 17:00`, 10, A, "Ann Lark"))); await save(ids[1], { date: D30 })();
+      await q("UPDATE gifts SET pledge_id=$1 WHERE org_id=$2 AND import_id=$3", [p, o.id, r.id]);
+      const rs = await slowly(o, "interactions", "DELETE", () => api("POST", `/imports/${r.id}/reverse`, o.tok, {}), save(ids[0], { amount: 55 }), { said: "%gift_id = ANY%" });
+      n("an import undone while another gift on the same pledge is saved: both are done, and the pledge counts what is left", rs.every(x => x.status === 200) && (await status()) === "open" && (await o.gifts()) === `Ann 55 ${D30} | Bo 40 ${D30}`, [rs.map(x => x.status), await status(), await o.gifts()]);
+    },
   };
   const cases = {
     // ── item 1: whose gift it is, in order
@@ -216,6 +222,16 @@ async function fix212({ ok, api, q, freshOrg, importJob, surfaces, R }) {
       n("a note saved on one gift while another finishes their pledge: both are saved", rs.every(r => r.status === 200) && (await status(p)) === "fulfilled", [rs.map(r => r.status), await status(p)]);
       const del = await slowly(o, "gifts", "UPDATE", save(ids[1], { notes: "again" }), () => api("DELETE", `/gifts/${ids[0]}`, o.tok), { row: `NEW.id = '${ids[1]}'` });
       n("...and one deleted meanwhile: the pledge is open again", del.every(r => r.status < 300) && (await status(p)) === "open", [del.map(r => r.status), await status(p)]);
+    },
+    // round 3: merging two campaigns moves their gifts and their pledges, so it takes the pledges first as well, and so does its Undo
+    campaignMerge: async () => {
+      const { o, p, ids, save, status } = await shared100("campmerge"), C = w => `${w}_${o.id}`, on = async () => (await q("SELECT campaign_id FROM gifts WHERE org_id=$1 UNION SELECT campaign_id FROM pledges WHERE org_id=$1", [o.id])).map(r => r.campaign_id).join();
+      for (const w of ["keep", "spare"]) await q("INSERT INTO campaigns (id,org_id,name,goal_amount) VALUES ($1,$2,$3,100)", [C(w), o.id, `Spring ${w}`]);
+      for (const t of ["gifts", "pledges"]) await q(`UPDATE ${t} SET campaign_id=$1 WHERE org_id=$2`, [C("spare"), o.id]);
+      const row = { row: `NEW.id = '${ids[0]}'` }, rs = await slowly(o, "gifts", "UPDATE", () => api("POST", "/campaign-tidy/merge", o.tok, { keepId: C("keep"), mergeIds: [C("spare")] }), save(ids[0], { amount: 60 }), row);
+      n("two campaigns merged while a gift in one finishes its pledge: both are saved", rs.every(r => r.status === 200) && (await status()) === "fulfilled" && (await on()) === C("keep"), [rs.map(r => r.status), await status(), await on()]);
+      const back = await slowly(o, "gifts", "UPDATE", () => api("POST", `/campaign-tidy/merge/${(rs[0].body || {}).mergeId}/undo`, o.tok, {}), save(ids[0], { amount: 50 }), row);
+      n("...and undone while it gets smaller: the pledge is open again, on its own campaign", back.every(r => r.status === 200) && (await status()) === "open" && (await on()) === C("spare"), [back.map(r => r.status), await status(), await on()]);
     },
     nameMeanwhile: async () => {
       const o = await org("namemean"); await o.put(file(st("ch_a", NOON, 60, "jo@example.org")), ADD); const [d] = await q("SELECT id FROM donors WHERE org_id=$1", [o.id]);

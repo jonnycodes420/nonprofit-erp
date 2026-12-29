@@ -445,6 +445,9 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
       const now0 = [Math.round(held.amount * 100), String(held.date || "").slice(0, 10)].join(), was0 = [Math.round(g.amount * 100), String(g.date || "").slice(0, 10)].join(), to0 = [Math.round(newAmt * 100), String(newDate || "").slice(0, 10)].join();
       if (now0 !== was0 && now0 !== to0) { refused = [409, { error: "gift_changed", message: GIFT_CHANGED }]; return []; }
       if (thanked !== undefined && thanked !== null) await require("../../shared/numbers/thanks").moveOldLetter(run, req.user.orgId, req.params.id);   // FIX-156: the form always sends its box, and an edit is not an answer about the letter
+      // FIX-212: what she didn't send stays as it stands now, not as it was read: two campaigns merged meanwhile moved this gift
+      if (newCampaignId === g.campaign_id && newCampaign === g.campaign) { newCampaignId = held.campaign_id; newCampaign = held.campaign; }
+      if (eventIn === undefined) newEventId = held.event_id || null;
       const [now] = await query(
       `UPDATE gifts SET amount=?,date=?,type=?,campaign=?,campaign_id=?,event_id=?,notes=?,fund_id=?,payment_method=?,
               ${require("./giftThankedBox").THANKED_BOX_SET},   -- THANKS-1: the "Thanked" box is the thank-you clock
@@ -452,16 +455,16 @@ app.put("/gifts/:id", requireAuth, wrap(async (req, res) => {
               property_description=?, stock_shares=?, stock_ticker=?,   -- RECEIPTS-1
               appeal_id=?, giving_page_id=?, peer_fundraiser_id=?, anonymous=?   -- GIFTS-3
         WHERE id=? AND org_id=? RETURNING *`,
-      [newAmt, newDate, require("../money/giftTypeStored").storedGiftType(type||g.type, payment_method!==undefined?payment_method:g.payment_method), newCampaign, newCampaignId, newEventId,
-       notes!==undefined?notes:g.notes, fund_id!==undefined?fund_id:g.fund_id,
-       payment_method!==undefined?payment_method:g.payment_method,
+      [newAmt, newDate, require("../money/giftTypeStored").storedGiftType(type||held.type, payment_method!==undefined?payment_method:held.payment_method), newCampaign, newCampaignId, newEventId,
+       notes!==undefined?notes:held.notes, fund_id!==undefined?fund_id:held.fund_id,
+       payment_method!==undefined?payment_method:held.payment_method,
        ...require("./giftThankedBox").thankedBoxArgs(thanked, actor(req)),
        require("../../shared/numbers/scheduled").scheduledOn(newDate, orgToday(await orgTz(req.user.orgId))),   // ORG_TZ_SEAM_OK
-       ...RP1.propertyValues(RP1.propertyFields(req.body), g),
-       G.appealId !== undefined ? attr.appealId : (g.appeal_id || null),
-       attrSent && (G.givingPageId !== undefined || G.peerFundraiserId !== undefined) ? attr.givingPageId : (g.giving_page_id || null),
-       G.peerFundraiserId !== undefined || G.givingPageId !== undefined ? attr.peerFundraiserId : (g.peer_fundraiser_id || null),
-       G.anonymous !== undefined ? G.anonymous : g.anonymous === true,
+       ...RP1.propertyValues(RP1.propertyFields(req.body), held),
+       G.appealId !== undefined ? attr.appealId : (held.appeal_id || null),
+       attrSent && (G.givingPageId !== undefined || G.peerFundraiserId !== undefined) ? attr.givingPageId : (held.giving_page_id || null),
+       G.peerFundraiserId !== undefined || G.givingPageId !== undefined ? attr.peerFundraiserId : (held.peer_fundraiser_id || null),
+       G.anonymous !== undefined ? G.anonymous : held.anonymous === true,
        req.params.id, req.user.orgId]
     );
     if (now) await GSIG.changed(req.user.orgId, "edited", g, now, actor(req));   // SIGNALS-1: the edit and what it tells, one transaction
@@ -548,7 +551,7 @@ app.delete("/gifts/:id", requireAuth, wrap(async (req, res) => {
   await withTransaction(async (client) => {
     const _db = require("../../db"), _fx = require("../effects/writeEffects").onClient(client, _db.queryTx, _db.runTx);
     // FIX-209: marked Not a gift since it was read, it has its own Undo; a second one here would bring the money back twice
-    if (!(await require("./manyGifts").giftNow(_fx.query, req.user.orgId, req.params.id))) { gone = true; return; }
+    if (!(await require("./manyGifts").holdWithPeople(_fx.query, req.user.orgId, [req.params.id])).gifts[0]) { gone = true; return; }
     const snap = await GDU.snapshot(_fx, req.user.orgId, req.params.id);   // THANKS-1: before anything is detached
     // Voided receipts keep their frozen `snapshot`/`pdf_data` record — just
     // detach the gift reference so the FK doesn't block deletion (same

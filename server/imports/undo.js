@@ -239,6 +239,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
     const PAIRS = require("../donors/refundPairs");
     const gone = await require("../../db").withTransaction(async (client) => {
       const x = PAIRS.onClient(client);
+      await require("../donors/manyGifts").holdGifts((sql, args) => require("../../db").queryTx(client, sql, args), orgId, chunk);   // FIX-212: with the pledges they pay, first, as every door takes them
       await x("UPDATE pledge_installments SET paid_gift_id=NULL, paid_at=NULL WHERE org_id=$1 AND paid_gift_id = ANY($2::text[])", [orgId, chunk]);
       await GONE.letGo(x, orgId, chunk);   // FIX-64 item 5: a pledge one of these gifts kept points at it, and the undo stopped half way
       const refunds = await PAIRS.removeRefundsOf(x, orgId, chunk);
