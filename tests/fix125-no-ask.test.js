@@ -342,7 +342,16 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   // somebody already has (a pause, a lower amount, a new card) is about their own money and still arrives.
   console.log("\n§9 reconnect notes and proposed monthly gifts");
   const FOUR = { nora: ["Nora Vale", "do_not_solicit", "do not ask for money"], otis: ["Otis Penn", null, ""], cleo: ["Cleo Marsh", "do_not_contact", "do not contact"], dru: ["Dru Hale", "do_not_email", "unsubscribed"] };
-  const stripeFake = http.createServer((req, res) => { req.resume(); req.on("end", () => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify({ id: "sub_f125", object: "subscription", items: { data: [] } })); }); });
+  // It says how the plan stands, as Stripe does: Steward saves a pause only once Stripe shows it (FIX-199).
+  const held = new Set();
+  const stripeFake = http.createServer((req, res) => {
+    let b = ""; req.on("data", d => { b += d; }); req.on("end", () => {
+      const id = req.url.split("?")[0].split("/")[3];
+      if (/pause_collection/.test(decodeURIComponent(b))) held.add(id);
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(req.url.startsWith("/v1/invoices") ? { object: "list", data: [] } : { id, object: "subscription", status: "active", pause_collection: held.has(id) ? { behavior: "void" } : null, items: { data: [] } }));
+    });
+  });
   await new Promise(r => stripeFake.listen(STRIPE_MOCK_PORT, r));
   await q(`UPDATE orgs SET stripe_account_id=$2 WHERE id=$1`, [ORG, `acct_f125_${run}`]);
   for (const [k, [name, mark]] of Object.entries(FOUR)) {
