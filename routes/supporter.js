@@ -32,6 +32,12 @@
 const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { plans } = require("../server/core/runningPlans");   // FIX-199
+const { MONEY } = require("../shared/numbers/money");
+const { donorTotals } = require("../shared/numbers/donorTotals");
+const { IN_IMPORT } = require("../shared/numbers/lifetime");
+const { NEVER_STARTED, donorStanding } = require("../shared/numbers/recurringPlans");
+const PERSON = require("../server/core/personHas");
+const { DONOR_MAY_SEE } = require("../server/receipts/statementOut");
 
 const routers = {
   r0: express.Router(),
@@ -70,6 +76,7 @@ let app = routers.r0;
 const YOU_COOKIE = "steward_you";
 const LINK_MINUTES = 15;
 const SESSION_DAYS = 30;
+const ROWS_SHOWN = 12;   // FIX-188: the newest gifts; the rest open in place
 const sha256hex = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 const passSecret = () => process.env.JWT_SECRET || "";
 
@@ -162,20 +169,12 @@ async function whatTheyHave(orgId, personId, email) {
        FROM peer_fundraisers f JOIN giving_pages gp ON gp.id=f.giving_page_id
       WHERE f.org_id=? AND LOWER(f.email)=? AND f.status='active'
       ORDER BY f.created_at DESC`, [orgId, String(email).toLowerCase()]) : [];
-  const gifts = await query(
-    `SELECT g.id, g.amount::float AS amount, g.date, g.quid_pro_quo_value::float AS qpq,
-            f.name AS fund_name, r.id AS receipt_id, r.receipt_number
-       FROM gifts g
-       LEFT JOIN fin_funds f ON f.id=g.fund_id AND f.org_id=g.org_id
-       LEFT JOIN receipts r ON r.gift_id=g.id AND r.org_id=g.org_id AND r.voided_at IS NULL
-      WHERE g.org_id=? AND g.donor_id=? AND g.amount > 0
-      ORDER BY g.date DESC NULLS LAST, g.created_at DESC LIMIT 100`, [orgId, personId]);
-  const recurring = await query(
+  const [giving, recurring] = await Promise.all([whatTheyGave(orgId, personId), query(
     `SELECT id, amount::float AS amount, interval, status, current_period_end, stripe_subscription_id,
             membership_level_id
        FROM recurring_subscriptions
-      WHERE org_id=? AND donor_id=? AND status <> 'canceled'
-      ORDER BY created_at DESC`, [orgId, personId]);
+      WHERE org_id=? AND donor_id=? AND status <> 'canceled' AND status <> ALL(?::text[])
+      ORDER BY created_at DESC`, [orgId, personId, NEVER_STARTED])]);
   const vol = shifts.length || (await volunteerSummary(orgId, personId).catch(() => null))?.hundredths
     ? await volunteerSummary(orgId, personId).catch(() => null) : null;
   // PARITY-3 — shifts a volunteer can join from here: published, public,
@@ -199,7 +198,33 @@ async function whatTheyHave(orgId, personId, email) {
   const volNotes = isVol ? await query(
     `SELECT body, created_by_name, created_at FROM volunteer_notes
       WHERE org_id=? AND person_id=? AND visibility='volunteer' ORDER BY created_at DESC LIMIT 5`, [orgId, personId]).catch(() => []) : [];
-  return { today, membership, tickets, shifts, fundraisers, gifts, recurring, vol, openShifts, volNotes };
+  return { today, membership, tickets, shifts, fundraisers, giving, recurring, vol, openShifts, volNotes };
+}
+
+// FIX-188 · WHAT THEY GAVE. The total is the profile's Lifetime (donorTotals.js), and the rows are the gifts it counts:
+// refunds in, and nothing unconfirmed, credited to them for somebody else's gift, or dated after today. All of them, with
+// no limit, because the page says they add up. Which of them an old total
+// already covers is asked of the database, as the total asks it. A receipt is linked only where /receipt/:id.pdf would open it.
+async function whatTheyGave(orgId, personId) {
+  const [totals, person, rows, receipts] = await Promise.all([
+    orgTz(orgId).then(tz => donorTotals(query, { ...tz, id: orgId }, [personId])),
+    PERSON.row(orgId, personId),
+    query(
+      `SELECT g.id, ROUND(g.amount * 100)::bigint AS amount_cents, g.date, f.name AS fund_name, ${IN_IMPORT("g")} AS in_import
+         FROM gifts g LEFT JOIN fin_funds f ON f.id=g.fund_id AND f.org_id=g.org_id
+        WHERE g.org_id=? AND g.donor_id=? AND ${MONEY("g")}
+        ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [orgId, personId]),
+    query(
+      `SELECT id, gift_id FROM receipts
+        WHERE org_id=? AND donor_id=? AND gift_id IS NOT NULL AND voided_at IS NULL AND pdf_data IS NOT NULL AND ${DONOR_MAY_SEE("receipts")}
+        ORDER BY created_at`, [orgId, personId]),
+  ]);
+  const receiptOf = new Map(receipts.map(r => [r.gift_id, r.id]));
+  const gifts = rows.map(g => ({ ...g, cents: Number(g.amount_cents), receiptId: receiptOf.get(g.id) || null })).filter(g => g.cents);
+  const old = person && person.imported_total != null ? SP.earlierRow({
+    oldCents: Math.round(Number(person.imported_total) * 100), through: person.imported_through,
+    insideCents: gifts.filter(g => g.in_import).reduce((n, g) => n + g.cents, 0) }) : null;
+  return { totalCents: Math.round(totals.lifetime * 100), gifts, old };
 }
 
 // ── THE PAGE ─────────────────────────────────────────────────────────────
@@ -373,10 +398,10 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
   }
 
   // ── Your giving (the donor portal, folded in) ─────────────────────────
-  if (have.gifts.length || have.recurring.length) {
+  if (have.giving.gifts.length || have.giving.old || have.recurring.length) {
     const rec = have.recurring.map(r => {
       const nextOn = r.current_period_end ? require("../shared/numbers/orgTime").orgDayOf(new Date(r.current_period_end), org) : null;
-      const s = SP.recurringSentence({ amountCents: Math.round(Number(r.amount) * 100), interval: r.interval, status: r.status, nextOn });
+      const s = SP.recurringSentence({ amountCents: Math.round(Number(r.amount) * 100), interval: r.interval, standing: donorStanding(r.status), nextOn });
       return `<div class="card">
         <h2>Your regular gift</h2>
         <p class="muted">${esc(s)}</p>
@@ -384,16 +409,21 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
         <a class="btn quiet" href="/portal/${esc(org.org_slug)}">Change, pause or stop it</a>
       </div>`;
     }).join("");
-    const total = have.gifts.reduce((a, g) => a + Math.round(Number(g.amount) * 100), 0);
-    const rows = have.gifts.slice(0, 40).map(g => `<div class="row" style="border-top:1px solid #efece4;padding:9px 0">
-      <span>${esc(SP.dayWordsFull(g.date instanceof Date ? require("../shared/numbers/orgTime").civilOf(g.date) : g.date))}${g.fund_name ? ` · ${esc(g.fund_name)}` : ""}</span>
-      <span><strong>${esc(SP.money(Math.round(Number(g.amount) * 100)))}</strong>${g.receipt_id
-        ? ` · <a href="/you/${esc(org.org_slug)}/receipt/${esc(g.receipt_id)}.pdf">receipt</a>` : ""}</span>
-    </div>`).join("");
+    const { gifts, old, totalCents } = have.giving;
+    const line = 'class="row" style="border-top:1px solid #efece4;padding:9px 0;flex-wrap:nowrap"', sum = 'style="white-space:nowrap"';
+    const row = g => `<div ${line}>
+      <span>${esc(SP.dayWordsFull(g.date instanceof Date ? require("../shared/numbers/orgTime").civilOf(g.date) : g.date) || "No date")}${g.cents < 0 ? " · refunded to you" : ""}${g.fund_name ? ` · ${esc(g.fund_name)}` : ""}</span>
+      <span ${sum}><strong>${esc(SP.money(g.cents))}</strong>${g.receiptId
+        ? ` · <a style="color:inherit" href="/you/${esc(org.org_slug)}/receipt/${esc(g.receiptId)}.pdf">receipt</a>` : ""}</span>
+    </div>`;
+    const more = gifts.slice(ROWS_SHOWN);
+    const rows = gifts.slice(0, ROWS_SHOWN).map(row).join("")
+      + (more.length ? `<details><summary style="border-top:1px solid #efece4;padding:12px 0;cursor:pointer;font-weight:600">Show ${more.length.toLocaleString("en-US")} more</summary>${more.map(row).join("")}</details>` : "")
+      + (old ? `<div ${line}><span>${esc(old.label)}</span><span ${sum}><strong>${esc(SP.money(old.cents))}</strong></span></div>${old.note ? `<p class="small">${esc(old.note)}</p>` : ""}` : "");
     sections.push(`<h2 style="margin:22px 2px 10px">Your giving</h2>
       ${rec}
       <div class="card">
-        <div class="row"><h2>${esc(SP.money(total))} in all</h2></div>
+        <div class="row"><h2>${esc(SP.money(totalCents))} in all</h2></div>
         <p class="small">${esc(SP.givingSentence({}))}</p>
         ${rows}
       </div>`);
@@ -664,7 +694,7 @@ app.get("/you/:orgSlug/receipt/:receiptId.pdf", donateLimiter, wrap(async (req, 
   if (!sess) return res.status(404).send("Not found");
   const [r] = await query(
     `SELECT id, receipt_number, pdf_data FROM receipts
-      WHERE id=? AND org_id=? AND donor_id=? AND voided_at IS NULL AND ${require("../server/receipts/statementOut").DONOR_MAY_SEE("receipts")}`,
+      WHERE id=? AND org_id=? AND donor_id=? AND voided_at IS NULL AND ${DONOR_MAY_SEE("receipts")}`,
     [String(req.params.receiptId), org.id, sess.person.id]);
   if (!r || !r.pdf_data) return res.status(404).send("Not found");
   res.setHeader("Content-Type", "application/pdf");
