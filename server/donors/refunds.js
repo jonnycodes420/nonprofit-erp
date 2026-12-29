@@ -66,6 +66,10 @@ function mount(ctx) {
     if (!reason) return res.status(400).json({ error: "reason_required", sentence: "Say why it is being refunded." });
 
     const out = await withAdvisoryLock(`gift:${g.id}`, async () => {
+      // FIX-209: a decision in "Rows that may not be gifts" may have taken this gift, or part of it, since it was read
+      const now = await require("./manyGifts").giftNow(query, orgId, g.id);
+      if (!now) return { status: 404, body: { error: "Gift not found" } };
+      if (toC(now.amount) !== toC(g.amount)) return { status: 409, body: { error: "changed", sentence: "This gift's amount changed while you were refunding it. Open it again to see it as it is now." } };
       const already = await refundedCents(query, orgId, g.id);
       const left = toC(g.amount) - already;
       if (cents > left) return { status: 409, body: { error: "over_refund", leftCents: left,
