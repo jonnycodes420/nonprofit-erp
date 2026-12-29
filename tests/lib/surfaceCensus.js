@@ -81,6 +81,7 @@ const READS_ALLOWED = {
   "components/IdleGuard.jsx": "reads the session's idle limit once; it shows no org data",
   "components/PreviewAsMenu.jsx": "a type-ahead search: it reads again on every keystroke and keeps nothing, so no copy goes stale (FIX-69 moved it out of EmailEditor.jsx, which is on the baseline)",
   "components/page-layers/pageTest.js": "not a component: helpers for Send me a test, read at the press; the editor holds the answer through useLiveRead (PortalEditor editor.vol-thanks)",
+  "components/page-layers/usePageVersion.js": "not a component: the page editor's line of saves. It keeps no page, only the marks of the version hers started from, and the server refuses a save from an older one (server/give/pageVersion.js), which is how she hears of a change. PortalEditor holds the page, and a live re-read there would go over what she is typing (FIX-165)",
 };
 function argsAt(text, at) {
   let depth = 0;
