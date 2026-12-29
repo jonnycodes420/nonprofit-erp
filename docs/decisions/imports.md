@@ -815,3 +815,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **A time that names its zone, or stands under a UTC header, is the organization's day** (FIX-210, `shared/sheetRead/moments.js`). A cell with only a
   day keeps it. A row carries the day as written (`fileDay`), and matching by ID reads both. Without an ID, the import a saved gift
   came from says which day it saved (`summary_json.giftDays`, `server/imports/savedDays.js`). Never match on either day: two evenings in a row mix up.
+
+## FIX-236 · what an old total covers (29 Dec 2026)
+
+- **One rule, `lifetime.js` `AFTER_IMPORT`** (or `IN_IMPORT`), says which gifts an old system's total already holds. Never write it out again, and ask `IS NOT TRUE`, never `NOT`: with no date it answers null. The one copy by hand is `check-numbers.js`, on purpose.
