@@ -100,7 +100,7 @@ export function SyncHealth({ h, calendar, onRetry, busy }) {
 // on every profile is worse than none).
 export function InboxNudge({ firstName, onNavigate }) {
   const [d] = useMailbox();
-  if (!d || d.failed || d.connected) return null;
+  if (!d || d.failed || d.connected || d.archivedSentence) return null;
   const go = () => onNavigate && onNavigate("settings", { section: "connections", focus: "inbox" });
   return (
     <div data-testid="inbox-nudge" style={{ fontSize: 12.5, color: T.ink3, padding: "8px 2px", lineHeight: 1.5 }}>
@@ -152,6 +152,8 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
   const providers = d.providers || [];
   const mine = providers.filter(p => p.connected);
   const me = (d.team || []).find(t => t.you);
+  // FIX-195: an archived organization's mailboxes sleep. The card says so, and only Disconnect is left to press.
+  const asleep = !!d.archivedSentence;
 
   const connect = async key => {
     setBusy("connect:" + key); setMsg("");
@@ -194,15 +196,16 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
           <h3 style={{ margin: 0, fontFamily: MAIN.serif, fontWeight: 400, fontSize: 38, lineHeight: 1.12, color: T.ink }}>Let your inbox and calendar keep the record.</h3>
           <p style={{ margin: 0, fontSize: 17, fontWeight: 300, lineHeight: 1.6, color: T.ink3, maxWidth: 520 }}>Connect once. Every email and meeting with someone already in Steward lands on their profile by itself, replies included. Nobody forwards anything, nobody types up a lunch.</p>
           {d.demo && <div data-testid="inbox-demo-note" style={{ background: T.bg, borderLeft: "3px solid " + T.gold, borderRadius: 10, padding: "10px 14px", fontSize: 14, color: T.ink, lineHeight: 1.55, maxWidth: 520 }}>{d.demoSentence}</div>}
+          {asleep && <div data-testid="inbox-archived-note" style={{ background: T.bg, borderLeft: "3px solid " + T.gold, borderRadius: 10, padding: "10px 14px", fontSize: 14, color: T.ink, lineHeight: 1.55, maxWidth: 520 }}>{d.archivedSentence}</div>}
           <div style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 440, marginTop: 6 }}>
             {providers.map((p, i) => {
               const primary = i === 0;
-              const needsCalendar = p.connected && !p.calendarGranted && !p.example;
+              const needsCalendar = !asleep && p.connected && !p.calendarGranted && !p.example;
               return (
                 <div key={p.key} data-testid={`inbox-provider-${p.key}`} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                   {(!p.connected || p.lastError || needsCalendar) ? (
-                    <button type="button" data-testid={`inbox-connect-${p.key}`} onClick={() => connect(p.key)} disabled={isReadOnly || !!busy}
-                      style={{ ...MAIN.big, border: primary ? 0 : "1.5px solid " + T.ink, background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, opacity: isReadOnly || busy ? 0.7 : 1 }}>
+                    <button type="button" data-testid={`inbox-connect-${p.key}`} onClick={() => connect(p.key)} disabled={isReadOnly || asleep || !!busy}
+                      style={{ ...MAIN.big, border: primary ? 0 : "1.5px solid " + T.ink, background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, opacity: isReadOnly || asleep || busy ? 0.7 : 1 }}>
                       {primary ? ICON_MAIL : ICON_CAL}
                       <span style={{ flexGrow: 1 }}>{busy === "connect:" + p.key ? "Opening…" : needsCalendar ? `Add your ${p.key === "google" ? "Google Calendar" : "Outlook calendar"}` : p.lastError ? `Reconnect ${p.label}` : PROVIDER_BUTTON[p.key] || `Connect ${p.label}`}</span>
                       <span style={{ fontWeight: 400, fontSize: 14, opacity: primary ? 0.8 : 1, color: primary ? undefined : T.ink3 }}>About a minute</span>
@@ -212,8 +215,10 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
                       {primary ? ICON_MAIL : ICON_CAL}
                       <span style={{ flexGrow: 1, fontWeight: 600 }}>{p.label}{p.calendarGranted ? " and calendar" : ""}<span style={{ display: "block", fontWeight: 400, fontSize: 13, color: T.ink3 }}>{p.badge ? <span data-testid="inbox-badge" data-state={p.badge.state}>{p.badge.words}</span> : p.paused ? "Paused" : "Connected"} · {p.address} · {syncedPhrase(p.health ? p.health.lastMailReadAt : p.lastSyncedAt)}</span></span>
                       {!p.example && <span style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                        {!asleep && <>
                         <button type="button" data-testid={`inbox-read-now-${p.key}`} onClick={() => act(p.key, `/mailbox/${p.key}/sync`, {}, "sync")} disabled={!!busy} style={quiet}>{busy === "sync:" + p.key ? "Reading…" : "Read now"}</button>
                         <button type="button" onClick={() => act(p.key, `/mailbox/${p.key}/pause`, { paused: !p.paused }, "pause")} disabled={!!busy} style={quiet}>{p.paused ? "Turn back on" : "Pause"}</button>
+                        </>}
                         <button type="button" onClick={() => disconnect(p, false)} disabled={!!busy} style={quiet}>Disconnect</button>
                         <button type="button" onClick={() => disconnect(p, true)} disabled={!!busy} style={quiet}>Disconnect and remove</button>
                       </span>}
@@ -251,7 +256,7 @@ export function InboxConnectCard({ focused = false, isReadOnly = false, onNaviga
       </section>
 
       <section style={{ display: "flex", flexWrap: "wrap", gap: 24, alignItems: "flex-start" }}>
-        {connected && first && (
+        {connected && first && !asleep && (
           <div data-testid="inbox-first-sync" style={{ flex: "2 1 520px", minWidth: 0, background: T.inkFill, color: T.inkInverse, borderRadius: 20, padding: "36px 40px", display: "flex", flexDirection: "column", gap: 24 }} className="inbox-first-sync">
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
               <h3 style={{ margin: 0, fontFamily: MAIN.serif, fontWeight: 400, fontSize: 32 }}>You're connected{me?.name ? `, ${String(me.name).split(" ")[0]}` : ""}.</h3>
