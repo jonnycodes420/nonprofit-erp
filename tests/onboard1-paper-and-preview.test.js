@@ -56,7 +56,7 @@ function startBillingMock(port = BILLING_MOCK_PORT) {
         }
         if (req.method === "GET" && /^\/v1\/subscriptions\//.test(req.url)) {
           return send({ id: "sub_onb1", object: "subscription", status: "trialing", trial_start: Math.floor(testNow() / 1000), trial_end: TRIAL_END,
-            metadata: { plan: "r500_monthly" }, items: { data: [{ price: { id: "price_inline", unit_amount: 14900, recurring: { interval: "month" } } }] },
+            metadata: { plan: "b500_monthly" }, items: { data: [{ price: { id: "price_inline", unit_amount: 14900, recurring: { interval: "month" } } }] },
             default_payment_method: { id: "pm_1", card: { brand: "visa", last4: "4242" } } });
         }
         if (req.method === "GET" && /^\/v1\/setup_intents\//.test(req.url)) {
@@ -182,11 +182,11 @@ async function mkUser(id, org, email, role = "admin", superAdmin = false) {
   // ── §4 · STRIPE SAYS THE CARD WENT IN ─────────────────────────────────
   const wh = await fireBilling(`evt_onb1_${testNow()}`, "checkout.session.completed", {
     id: "cs_test_onb1_done", object: "checkout.session", mode: "subscription", customer: "cus_onb1_existing", subscription: "sub_onb1",
-    payment_status: "no_payment_required", metadata: { startLinkId: made.body.id, orgId: ORG_P, plan: "r500_monthly" } });
+    payment_status: "no_payment_required", metadata: { startLinkId: made.body.id, orgId: ORG_P, plan: "b500_monthly" } });
   const [org] = await q(`SELECT subscription_status, trial_ends_at, stripe_subscription_id, billing_card_last4, paper_done_at, signed_at, plan FROM orgs WHERE id=$1`, [ORG_P]);
   ok("§4 the org is trialing on the subscription, the trial ends on the fixed date (read off Stripe), the card is on file",
     wh.status === 200 && org.subscription_status === "trialing" && org.stripe_subscription_id === "sub_onb1"
-      && new Date(org.trial_ends_at).toISOString().slice(0, 10) === FIRST_CHARGE && org.billing_card_last4 === "4242" && org.plan === "r500_monthly", org);
+      && new Date(org.trial_ends_at).toISOString().slice(0, 10) === FIRST_CHARGE && org.billing_card_last4 === "4242" && org.plan === "b500_monthly", org);
   ok("§4 signature + card = Paper done", !!org.paper_done_at && !!org.signed_at);
   const charges = seen.filter(r => r.method === "POST" && /\/v1\/(invoices|payment_intents|charges)/.test(r.url));
   ok("§4 nothing was charged: Stripe was never asked for an invoice, a payment intent or a charge", charges.length === 0, charges.map(c => c.url));
@@ -206,12 +206,12 @@ async function mkUser(id, org, email, role = "admin", superAdmin = false) {
   const [lk] = await q(`SELECT tier_id FROM start_links WHERE id=$1`, [made.body.id]);
   const A = agr.body.agreement || {};
   ok("§4 HONEST-8 the agreement names the band the order was written for and the org's band today",
-    A.orderBand && A.orderBand.id === lk.tier_id && A.currentBand && A.currentBand.id === "r500" && A.bandsDiffer === (lk.tier_id !== "r500"), A);
-  await q(`UPDATE start_links SET tier_id='r2500' WHERE id=$1`, [made.body.id]);
+    A.orderBand && A.orderBand.id === lk.tier_id && A.currentBand && A.currentBand.id === "b500" && A.bandsDiffer === (lk.tier_id !== "b500"), A);
+  await q(`UPDATE start_links SET tier_id='b2500' WHERE id=$1`, [made.body.id]);
   const agr2 = (await api("GET", "/billing/agreement", admP)).body.agreement || {};
   ok("§4 HONEST-8 an order written for the next band says so in words, and that the org's records are in a different band",
-    agr2.orderBand && agr2.orderBand.words === "501 to 2,500 records: $399 a month, or $3,990 a year (ten months' price for twelve months, about $332.50 a month)" && agr2.bandsDiffer === true
-      && agr2.currentBand.words === "Up to 500 records: $249 a month, or $2,490 a year (ten months' price for twelve months, about $207.50 a month)", agr2);
+    agr2.orderBand && agr2.orderBand.words === "1,001 to 2,500 records: $399 a month, or $3,990 a year (ten months' price for twelve months, about $332.50 a month)" && agr2.bandsDiffer === true
+      && agr2.currentBand.words === "Up to 500 records: $149 a month, or $1,490 a year (ten months' price for twelve months, about $124.17 a month)", agr2);
   await q(`UPDATE start_links SET tier_id=$2 WHERE id=$1`, [made.body.id, lk.tier_id]);
   // HONEST-9 item 4 (fleet: "The Band section counts 71 records while the order paragraph says 138 records"): a contact
   // with no gift is a person and not a record. The order line counts what the Band section counts. Red on main: 2 and 1.
@@ -238,7 +238,7 @@ async function mkUser(id, org, email, role = "admin", superAdmin = false) {
     customer: "cus_onb1_new", setup_intent: "seti_onb1", metadata: { startLinkId: z.body.id, orgId: ORG_Z } });
   const [zo] = await q(`SELECT paper_done_at, billing_card_last4, stripe_subscription_id FROM orgs WHERE id=$1`, [ORG_Z]);
   ok("§5 the $0 org has its card saved and Paper done, and no subscription to charge", !!zo.paper_done_at && zo.billing_card_last4 === "5454" && !zo.stripe_subscription_id, zo);
-  const x = await api("POST", `/admin/orgs/${ORG_X}/start-links`, sup, { contactName: "Ada Moss", contactEmail: "ada@sycamore.example", band: "r2500", chargeMode: "thirty" });
+  const x = await api("POST", `/admin/orgs/${ORG_X}/start-links`, sup, { contactName: "Ada Moss", contactEmail: "ada@sycamore.example", band: "b2500", chargeMode: "thirty" });
   await q(`UPDATE start_links SET expires_at = NOW() - INTERVAL '1 minute' WHERE id=$1`, [x.body.id]);
   const xg = await pub("GET", `/public/start/${tokenOf(x.body.url)}`);
   const xs = await pub("POST", `/public/start/${tokenOf(x.body.url)}/sign`, { name: "Ada Moss", title: "Chair", agree: true, sha256: "x" });

@@ -81,7 +81,8 @@ function validateOrder(b = {}) {
   if (!signerName) return { ok: false, error: "signer_name_required", field: "signerName", message: "Who signs: their full name." };
   if (!EMAIL_RE.test(signerEmail)) return { ok: false, error: "signer_email_invalid", field: "signerEmail", message: "Who signs: a valid email." };
   const tier = PRICING.tierById(String(b.band || "")) || PRICING.TIERS[0];
-  if (!PRICING.TIERS.includes(tier)) return { ok: false, error: "invalid_band", field: "band", message: "Pick the size band (it sets the Stripe product)." };
+  // PRICING-3: an order or quote written on a held band keeps it through an edit; its price is the one typed.
+  if (!PRICING.TIERS.includes(tier) && !PRICING.LEGACY_TIERS.includes(tier)) return { ok: false, error: "invalid_band", field: "band", message: "Pick the size band (it sets the Stripe product)." };
   const order = { planName, planDetail, interval, priceCents, setupFeeCents, setupDetail, freeDays, note,
     signerName, signerTitle, signerEmail, tierId: tier.id };
   // SALES-6: an order made from a quote keeps the quote's day, list price and agreement through an edit.

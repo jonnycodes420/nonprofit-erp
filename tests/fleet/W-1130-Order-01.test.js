@@ -17,10 +17,10 @@ run(async () => {
   const mock = await F.startMock();
   const health = async () => ((await fetch(BASE + "/health").then(r => r.json())) || {}).billing || {};
   try {
-    mock.plant.amount = { price_test_r2500y: 99900 };
+    mock.plant.amount = { price_test_b2500y: 99900 };
     await api("GET", "/admin/billing-diagnostic", sup);
     const a = await health();
-    ok("a band price that isn't pricing.js's: /health billing is not ok and names it", a.ok === false && (a.missing || []).includes("STRIPE_PRICE_R2500_YEARLY"), a);
+    ok("a band price that isn't pricing.js's: /health billing is not ok and names it", a.ok === false && (a.missing || []).includes("STRIPE_PRICE_B2500_YEARLY"), a);
     const made = await F.makeOrder(sup, ORG, { signerName: "Petra Lindqvist", signerEmail: "petra@fleet.invalid" });
     ok("and an order is refused in the same sentence", made.made.status === 409 && made.made.body.message === a.sentence, made.made.body);
     mock.plant.amount = {}; mock.plant.revoked = true;

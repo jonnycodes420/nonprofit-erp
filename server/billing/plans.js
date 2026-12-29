@@ -114,7 +114,8 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
   // band. Over 10,000 records: "Your plan is set with Jonathan."
   const interval = price.interval;
   const nextBand = price.nextBand ? (PRICING.bandById(price.nextBand) || PRICING.QUOTE) : null;
-  const noticeBand = org.tier_notice_band ? (PRICING.bandById(org.tier_notice_band) || PRICING.QUOTE) : null;
+  const noticeBand = org.tier_notice_band && !price.held ?   // PRICING-3: a held band never moves
+    (PRICING.bandById(org.tier_notice_band) || PRICING.QUOTE) : null;
   // ORDER-3: Current Plan and Band from one function (shared/pricing.js planLine): on a signed order the
   // plan is the order's, with no band line and no band move.
   const line = PRICING.planLine({ plan, price });
@@ -136,7 +137,7 @@ app.get("/billing/status", requireAuth, wrap(async (req, res) => {
     freeUntil: price.freeUntil,
     toNextBand: price.toNextBand,
     // HONEST-7 item 2: the band she is in and the next one, said as rungs of one ladder (shared/pricing.js ladderWords).
-    bandLine: price.band ? PRICING.ladderWords(PRICING.bandById(price.band) || PRICING.QUOTE) : null,
+    bandLine: price.band && !price.held ? PRICING.ladderWords(PRICING.bandById(price.band) || PRICING.QUOTE) : null,
     nextBand: nextBand ? { id: nextBand.id, label: nextBand.label,
       monthlyUsd: nextBand.monthlyUsd != null ? nextBand.monthlyUsd : null,
       ladder: PRICING.ladderWords(nextBand),
@@ -290,7 +291,7 @@ app.post("/billing/create-checkout", requireAuth, requireAdmin, wrap(async (req,
     priceMap[`${t.id}_monthly`] = process.env[t.envMonthly];
     priceMap[`${t.id}_yearly`] = process.env[t.envYearly];
   }
-  // The GTM-1a t-bands: an org already on one may re-subscribe on it (FIX-32
+  // PRICING-3, the held bands: an org already on one may re-subscribe on it (FIX-32
   // "Keep Steward"), but nobody new picks one; the picker shows only TIERS.
   for (const t of PRICING.LEGACY_TIERS) {
     priceMap[`${t.id}_monthly`] = process.env[t.envMonthly];
@@ -410,14 +411,15 @@ app.get("/billing/donor-band", requireAuth, wrap(async (req, res) => {
   }
 
   const band = PRICING.tierById(String(org.plan || "").split("_")[0]);
-  const next = org.tier_notice_band ? PRICING.tierById(org.tier_notice_band) : null;
+  const moving = org.tier_notice_band && !PRICING.heldBandOfPlan(org.plan);   // PRICING-3: a held band never moves
+  const next = moving ? PRICING.tierById(org.tier_notice_band) : null;
   res.json({
     plan: org.plan,
     // FIX-4 6 — the plan has a NAME, and the donor count goes under it.
     planName: PRICING.planDisplayName(org.plan),
     band: band ? { id: band.id, name: band.name, label: band.band, maxRecords: band.maxRecords } : null,
     sentence: PRICING.RECORD_SENTENCE,
-    notice: org.tier_notice_band ? {
+    notice: moving ? {
       nextBand: org.tier_notice_band,
       nextBandName: next ? next.name : PRICING.TALK_TO_US.name,
       nextBandLabel: next ? next.band : PRICING.TALK_TO_US.band,

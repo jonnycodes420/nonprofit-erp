@@ -13,7 +13,7 @@
 // reads the subscription Steward created and every call that could move money.
 // Made-up fixtures only. Nothing is emailed by a quote. The suite sets its own clock.
 // PRICING-2: list prices are the bands' (shared/pricing.js): the bundle is 501 to 2,500, CRM alone up to 500.
-const BUNDLE_LIST = require("../shared/pricing.js").bandById("r2500").monthlyUsd, CRM_LIST = require("../shared/pricing.js").bandById("r500").monthlyUsd;
+const BUNDLE_LIST = require("../shared/pricing.js").bandById("b2500").monthlyUsd, CRM_LIST = require("../shared/pricing.js").bandById("b500").monthlyUsd;
 const http = require("http");
 const crypto = require("crypto");
 const bcrypt = require("bcryptjs");
@@ -95,7 +95,7 @@ const stageOf = async dealId => (await q(`SELECT s.name, d.value_cents FROM sale
   await q(`DELETE FROM users WHERE id = 'u_sales3_super'`);
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan) VALUES ($1,'Sales3 Home','sales3-home',1,'active','team')`, [HOME]);
   // The pilot: a beta org with no subscription yet (made-up).
-  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,'Quillfeather Animal Haven','sales3-pilot',1,'beta','r2500_monthly','America/New_York')`, [PILOT]);
+  await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,'Quillfeather Animal Haven','sales3-pilot',1,'beta','b2500_monthly','America/New_York')`, [PILOT]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES ('u_sales3_super',$1,$2,$3,'Close Super','admin',true)`, [HOME, SUPER, bcrypt.hashSync(PASS, 10)]);
   const sup = await login(SUPER);
   const mock = await billingMock();

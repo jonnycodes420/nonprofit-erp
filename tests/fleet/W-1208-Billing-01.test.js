@@ -14,7 +14,7 @@ const ROOT = path.join(__dirname, "..", "..");
 
 run(async () => {
   const P = await import(path.join(ROOT, "shared", "pricing.js"));
-  const band = P.bandForRecords(139);
+  const band = P.bandById("r500");   // PRICING-3: the band that order was written for, held at its price
   ok("the order's summary says the ten-for-twelve rule and the month it works out to",
     P.bandWords(band) === "Up to 500 records: $249 a month, or $2,490 a year (ten months' price for twelve months, about $207.50 a month)", P.bandWords(band));
   ok("the price itself is unchanged: $249 a month, $2,490 a year", band.monthlyUsd === 249 && P.annualUsd(band.monthlyUsd) === 2490, band);

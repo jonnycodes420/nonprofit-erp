@@ -24,14 +24,15 @@ const TIERS = P.BANDS.map(asTier);
 // Above the top band: no price, Jonathan sets it on /ops.
 const TALK_TO_US = { id: P.QUOTE.id, name: P.QUOTE.label, band: P.QUOTE.label, line: P.QUOTE.line, copy: P.QUOTE.line };
 
-// Earlier plans carry no amount and are never measured against a band.
-const LEGACY_TIERS = [];
+// PRICING-3: the bands no longer sold, for the orgs, orders and links already on them. Never in a picker.
+// Earlier plans (EARLIER_PLANS) carry no amount and are not here.
+const LEGACY_TIERS = P.HELD_BANDS.map(asTier);
 
 const INTERNAL_TEST = P.INTERNAL_TEST;
 const RECORD_SENTENCE = RECORDS.SENTENCE;
 
-const tierById = id => TIERS.find(t => t.id === id) || null;
-const legacyTierById = () => null;
+const legacyTierById = id => LEGACY_TIERS.find(t => t.id === id) || null;
+const tierById = id => TIERS.find(t => t.id === id) || legacyTierById(id);
 const publicTierIds = () => TIERS.map(t => t.id);
 
 // The band a count falls in; null above the top band (the caller shows
@@ -46,7 +47,7 @@ function priceIdFor(tierId, interval, env) {
   return name ? ((env || {})[name] || null) : null;
 }
 
-// `r2500_yearly` → the band. Also accepts a bare band id.
+// `b2500_yearly` → the band, held bands included. Also accepts a bare band id.
 function tierForPlanValue(plan) {
   const s = String(plan || "");
   if (!s) return null;

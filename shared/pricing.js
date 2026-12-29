@@ -29,15 +29,34 @@
 // (steward_<band>_monthly …) or its metadata (server/billing/bandProduct.js),
 // so a yearly or custom-priced order never reads a monthly price variable.
 export const BANDS = Object.freeze([
-  Object.freeze({ id: "r500",   maxRecords: 500,   monthlyUsd: 249, setupUsd: 250, label: "Up to 500 records",
-    envMonthly: "STRIPE_PRICE_R500_MONTHLY", envYearly: "STRIPE_PRICE_R500_YEARLY", envSetup: "STRIPE_PRICE_R500_SETUP",
-    envProduct: "STRIPE_PRODUCT_R500" }),
-  Object.freeze({ id: "r2500",  maxRecords: 2500,  monthlyUsd: 399, setupUsd: 500, label: "501 to 2,500 records",
-    envMonthly: "STRIPE_PRICE_R2500_MONTHLY", envYearly: "STRIPE_PRICE_R2500_YEARLY", envSetup: "STRIPE_PRICE_R2500_SETUP",
-    envProduct: "STRIPE_PRODUCT_R2500" }),
+  Object.freeze({ id: "b500", maxRecords: 500, monthlyUsd: 149, setupUsd: 75, label: "Up to 500 records",
+    envMonthly: "STRIPE_PRICE_B500_MONTHLY", envYearly: "STRIPE_PRICE_B500_YEARLY", envSetup: "STRIPE_PRICE_B500_SETUP",
+    envProduct: "STRIPE_PRODUCT_B500" }),
+  Object.freeze({ id: "b1000", maxRecords: 1000, monthlyUsd: 249, setupUsd: 250, label: "501 to 1,000 records",
+    envMonthly: "STRIPE_PRICE_B1000_MONTHLY", envYearly: "STRIPE_PRICE_B1000_YEARLY", envSetup: "STRIPE_PRICE_B1000_SETUP",
+    envProduct: "STRIPE_PRODUCT_B1000" }),
+  Object.freeze({ id: "b2500", maxRecords: 2500, monthlyUsd: 399, setupUsd: 500, label: "1,001 to 2,500 records",
+    envMonthly: "STRIPE_PRICE_B2500_MONTHLY", envYearly: "STRIPE_PRICE_B2500_YEARLY", envSetup: "STRIPE_PRICE_B2500_SETUP",
+    envProduct: "STRIPE_PRODUCT_B2500" }),
   Object.freeze({ id: "r10000", maxRecords: 10000, monthlyUsd: 529, setupUsd: 750, label: "2,501 to 10,000 records",
     envMonthly: "STRIPE_PRICE_R10000_MONTHLY", envYearly: "STRIPE_PRICE_R10000_YEARLY", envSetup: "STRIPE_PRICE_R10000_SETUP",
     envProduct: "STRIPE_PRODUCT_R10000" }),
+]);
+
+// ── HELD BANDS (PRICING-3) ─────────────────────────────────────────────────
+// The two bands sold until PRICING-3 (30 Dec 2026). Nobody new is sold one. An
+// org already on one keeps its price: the webhook knows its Stripe price by
+// the same variables as before, it is never measured against the bands above
+// and never moved, up or down. They have ids of their own, and the bands above
+// have new ones, because "r500 costs $249" and "up to 500 costs $149" are both
+// true at once. An order or a close link written on one still opens and pays.
+export const HELD_BANDS = Object.freeze([
+  Object.freeze({ id: "r500", minRecords: 0, maxRecords: 500, monthlyUsd: 249, setupUsd: 250, label: "Up to 500 records",
+    envMonthly: "STRIPE_PRICE_R500_MONTHLY", envYearly: "STRIPE_PRICE_R500_YEARLY", envSetup: "STRIPE_PRICE_R500_SETUP",
+    envProduct: "STRIPE_PRODUCT_R500" }),
+  Object.freeze({ id: "r2500", minRecords: 501, maxRecords: 2500, monthlyUsd: 399, setupUsd: 500, label: "501 to 2,500 records",
+    envMonthly: "STRIPE_PRICE_R2500_MONTHLY", envYearly: "STRIPE_PRICE_R2500_YEARLY", envSetup: "STRIPE_PRICE_R2500_SETUP",
+    envProduct: "STRIPE_PRODUCT_R2500" }),
 ]);
 
 // Ten months for twelve.
@@ -79,7 +98,7 @@ export function bandWords(band) {
 }
 
 // The two cadences, by the word a person reads and the word in a plan value
-// (`r2500_yearly`). "yearly" stays the plan-value word, so every existing
+// (`b2500_yearly`). "yearly" stays the plan-value word, so every existing
 // subscription's metadata still reads.
 export const INTERVALS = Object.freeze({ monthly: "Monthly", yearly: "Annual" });
 
@@ -113,7 +132,9 @@ export const FOUNDING_COUPON = Object.freeze({ couponId: "Gv9E1KkK", promotionCo
 
 // ── LOOKUPS ────────────────────────────────────────────────────────────────
 
-export const bandById = id => BANDS.find(b => b.id === id) || null;
+// By id, the bands on sale and the held ones: an order or a plan may name either.
+export const bandById = id => BANDS.find(b => b.id === id) || HELD_BANDS.find(b => b.id === id) || null;
+export const isHeldBand = id => HELD_BANDS.some(b => b.id === id);
 
 // The band a record count falls in, or QUOTE above the top band. Null only
 // for a count that is not a count.
@@ -123,12 +144,23 @@ export function bandForRecords(n) {
   return BANDS.find(b => count <= b.maxRecords) || QUOTE;
 }
 
-// A plan value (`r2500_yearly`) → { band, interval }, or null for any plan
-// that is not a current band plan (an earlier plan, the trial, internal).
-export function bandOfPlan(plan) {
+// A plan value (`b2500_yearly`) → { band, interval }, or null for any plan
+// that is not on a band on sale (a held band, an earlier plan, the trial,
+// internal). The band check and the renewal move read this one, so an org on
+// a held band is never measured and never moved.
+const planParts = plan => {
   const m = /^([a-z0-9]+)_(monthly|yearly)$/.exec(String(plan || ""));
   const band = m && bandById(m[1]);
   return band ? { band, interval: m[2] } : null;
+};
+export function bandOfPlan(plan) {
+  const on = planParts(plan);
+  return on && !isHeldBand(on.band.id) ? on : null;
+}
+// The same for a held band's plan (`r500_monthly`), null for any other.
+export function heldBandOfPlan(plan) {
+  const on = planParts(plan);
+  return on && isHeldBand(on.band.id) ? on : null;
 }
 
 export const isEarlierPlan = plan => EARLIER_PLANS.some(p => p.plan === String(plan || ""));
@@ -141,7 +173,7 @@ export function planDisplayName(plan) {
   const s = String(plan || "").trim();
   if (!s) return null;
   if (s === INTERNAL_TEST.id) return INTERNAL_TEST.name;
-  const on = bandOfPlan(s) || (bandById(s) ? { band: bandById(s) } : null);
+  const on = planParts(s) || (bandById(s) ? { band: bandById(s) } : null);
   if (on) return on.band.label;
   if (isEarlierPlan(s)) return EARLIER_PLAN_NAME;
   if (s === "trial") return "Trial";
@@ -151,7 +183,7 @@ export function planDisplayName(plan) {
 
 // The cadence under the name: "Monthly" or "Annual".
 export function planDisplayBand(plan) {
-  const on = bandOfPlan(plan);
+  const on = planParts(plan);
   return on ? INTERVALS[on.interval] : null;
 }
 
@@ -191,7 +223,7 @@ export function priceEnvFor(bandId, interval) {
 // earlier plan pays what Stripe bills; otherwise the band of its records.
 export function priceFor({ org = {}, records = 0, terms = [], today = null, order = null } = {}) {
   const fits = bandForRecords(records);
-  const onPlan = bandOfPlan(org.plan);
+  const onPlan = bandOfPlan(org.plan), held = heldBandOfPlan(org.plan);
   const interval = (onPlan && onPlan.interval) || (/_yearly$/.test(String(org.plan || "")) ? "yearly" : "monthly");
   const open = (terms || []).filter(t => t && !t.ended_at);
   const term = kind => open.find(t => t.kind === kind) || null;
@@ -229,6 +261,10 @@ export function priceFor({ org = {}, records = 0, terms = [], today = null, orde
   // A price agreed before PRICING-2 (the super-admin custom price, a signed
   // quote): a negotiated rate that has no reason row yet.
   if (org.custom_price_cents != null) return set("rate", Number(org.custom_price_cents), null);
+  if (quote && fits === QUOTE) return set("quote", quote.monthly_cents, quote.annual_cents);
+  // PRICING-3: a held band keeps the price it was sold at, whatever the record count, with no next band.
+  if (held) return { ...set("band", held.band.monthlyUsd * 100, annualUsd(held.band.monthlyUsd) * 100), held: true, quote: false,
+    band: held.band.id, bandLabel: held.band.label, setupUsd: setupWaived ? 0 : held.band.setupUsd, nextBand: null, nextBandLabel: null, toNextBand: null };
   if (fits === QUOTE) return quote ? set("quote", quote.monthly_cents, quote.annual_cents) : set("quote", null, null);
   if (isEarlierPlan(org.plan)) {
     const c = org.billing_mrr_cents == null ? null : Number(org.billing_mrr_cents);
@@ -255,7 +291,7 @@ export function planLine({ plan = null, price = null } = {}) {
   const p = price || {};
   if (p.source === "order") return { name: p.planName || planDisplayName(plan) || "Your signed order", cadence: INTERVALS[p.interval] || null, band: null, source: "order" };
   if (p.source === "quote") return { name: QUOTE.label, cadence: INTERVALS[p.interval] || null, band: null, source: "quote" };
-  if (p.source === "band" && bandOfPlan(plan) && p.bandLabel) return { name: p.bandLabel, cadence: INTERVALS[p.interval] || null, band: p.bandLabel, source: "band" };
+  if (p.source === "band" && (bandOfPlan(plan) || heldBandOfPlan(plan)) && p.bandLabel) return { name: p.bandLabel, cadence: INTERVALS[p.interval] || null, band: p.bandLabel, source: "band" };
   // source "plan": the name is the plan's own (the trial, an earlier plan), so it is not compared with the band.
   return { name: planDisplayName(plan), cadence: planDisplayBand(plan), band: p.bandLabel || null, source: "plan" };
 }

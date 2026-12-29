@@ -1,7 +1,7 @@
 // PRICING-2 · ONE PRICE, COMPUTED ONCE. It guards money: what each org is priced at, which
 // records set that price, and that Stripe, Billing and the public site all read one file.
 //
-//   §1  every band edge (500/501, 2,500/2,501, 10,000/10,001), counted by the server
+//   §1  every band edge (500/501, 1,000/1,001, 2,500/2,501, 10,000/10,001), counted by the server
 //   §2  a record is a gift in the last 24 months, on the org's own days: a gift exactly 24 months
 //       ago counts, one 24 months and a day ago does not, and an org whose day has already turned
 //       (Kiritimati, at noon New York) opens its window a day later
@@ -9,6 +9,8 @@
 //   §4  an /ops term beats the band (a negotiated rate, free until a date), and ending it puts the band back
 //   §5  a quote org (over 10,000 records) has no computed price, until Jonathan quotes one
 //   §6  Stripe's price for each band equals Billing's (scripts/ops/stripe-live-prices.js against a mock)
+//   §8  PRICING-3: an org on a band no longer sold (r500, r2500) keeps the price it was sold at, is never
+//       measured or moved, is offered to nobody new, and its Stripe price is still recognised at renewal
 //   §7  the public site's built pages and the landing copy carry no plan dollar amount
 //
 // WHAT WOULD MAKE THIS FAIL (each planted and watched go red before the green was trusted):
@@ -19,6 +21,7 @@
 //   · a quote org given the top band's price                                           → §5
 //   · one band's price changed in a COPY of shared/pricing.js: the script prices Stripe from the
 //     copy and Billing does not, and §6 goes red. The suite runs that plant itself, every run.
+//   · a held band treated as one on sale (bandOfPlan returning it), or its variables dropped from the webhook's map → §8
 //   · a plan figure on a marketing page                                                → §7
 "use strict";
 if (!require("./lib/pinnedStack").runPinnedOrContinue(__filename)) return;
@@ -37,8 +40,9 @@ const R = require("../shared/numbers/records");
 const ROOT = path.join(__dirname, "..");
 const CLIENT = path.join(ROOT, "client");
 const PW = "loadtest1234";
+const HELD = "org_p2_held", HELD_TOP = "org_p2_heldtop";
 const NY = "org_p2_ny", KIRI = "org_p2_kiri", BIG = "org_p2_big", TERMS = "org_p2_terms";
-const ORGS = [NY, KIRI, BIG, TERMS];
+const ORGS = [NY, KIRI, BIG, TERMS, HELD, HELD_TOP];
 const SUPER = "p2-super@t.local";
 
 // The org's civil today, in its own zone, on the run's clock.
@@ -60,7 +64,7 @@ async function wipe() {
   }
   await q(`DELETE FROM users WHERE email=$1`, [SUPER]).catch(() => {});
 }
-async function addOrg(id, tz, plan = "r500_monthly", status = "active") {
+async function addOrg(id, tz, plan = "b500_monthly", status = "active") {
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,$2,$3,1,$6,$4,$5)`,
     [id, "Pricing Two " + id.slice(7), id.replace(/_/g, "-"), plan, tz, status]);
 }
@@ -131,7 +135,9 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
   await addOrg(NY, "America/New_York");
   await addOrg(KIRI, "Pacific/Kiritimati");
   await addOrg(BIG, "America/New_York", "r10000_monthly");
-  await addOrg(TERMS, "America/New_York", "r2500_yearly", "trialing");   // before its plan starts, so the setup fee is still ahead
+  await addOrg(TERMS, "America/New_York", "b2500_yearly", "trialing");   // before its plan starts, so the setup fee is still ahead
+  await addOrg(HELD, "America/New_York", "r2500_monthly");
+  await addOrg(HELD_TOP, "America/New_York", "r500_yearly");
   const admin = id => `p2-admin-${id.slice(7)}@t.local`;
   for (const o of ORGS) await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Admin','admin')`, ["u_" + o, o, admin(o), hash]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role,is_super_admin) VALUES ('u_p2_super',$1,$2,$3,'Jonathan Test','admin',true)`, [NY, SUPER, hash]);
@@ -167,8 +173,8 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
   // ── §1 · EVERY BAND EDGE, COUNTED BY THE SERVER ───────────────────────────────────
   {
     const today = todayIn("America/New_York");
-    const pure = [[0, "r500"], [500, "r500"], [501, "r2500"], [2500, "r2500"], [2501, "r10000"], [10000, "r10000"], [10001, "quote"]];
-    ok("§1 shared/pricing.js puts every edge in its band (500/501, 2,500/2,501, 10,000/10,001)", pure.every(([n, b]) => P.bandForRecords(n).id === b),
+    const pure = [[0, "b500"], [500, "b500"], [501, "b1000"], [1000, "b1000"], [1001, "b2500"], [2500, "b2500"], [2501, "r10000"], [10000, "r10000"], [10001, "quote"]];
+    ok("§1 shared/pricing.js puts every edge in its band (500/501, 1,000/1,001, 2,500/2,501, 10,000/10,001)", pure.every(([n, b]) => P.bandForRecords(n).id === b),
       pure.map(([n]) => [n, P.bandForRecords(n).id]));
     // The server, counting real rows: BIG grows across each edge.
     let have = 0;
@@ -190,7 +196,7 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
     for (const t of ["donors", "gifts"]) await q(`ALTER TABLE ${t} SET (autovacuum_enabled = off)`);
     await q(`DELETE FROM pg_statistic WHERE starelid = 'gifts'::regclass`);
     await q(`UPDATE pg_class SET reltuples = -1, relpages = 0, relallvisible = 0 WHERE oid = 'gifts'::regclass`);
-    for (const [n, band] of [[500, "r500"], [501, "r2500"], [2500, "r2500"], [2501, "r10000"], [10000, "r10000"], [10001, "quote"]]) {
+    for (const [n, band] of [[500, "b500"], [501, "b1000"], [1000, "b1000"], [1001, "b2500"], [2500, "b2500"], [2501, "r10000"], [10000, "r10000"], [10001, "quote"]]) {
       const s = await growTo(n);
       if (n === 500) await q(`ANALYZE donors`);
       edges.push({ n, ...(s.http ? s : {}), records: s.records, band: s.band && s.band.id, want: band });
@@ -218,17 +224,17 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
     ok("§3 shared/pricing.js: every band's annual is ten times its monthly", P.ANNUAL_MONTHS === 10 && P.BANDS.every(b => P.bandPrice(b, "yearly").annualUsd === b.monthlyUsd * 10));
     const pub = (await api("GET", "/public/pricing")).body || {};
     ok("§3 the served list (what Billing and the close link read): annual is ten times monthly", P.BANDS.every(b => { const t = pub.tiers.find(x => x.id === b.id); return t && t.yearlyUsd === t.monthlyUsd * 10 && t.monthlyUsd === b.monthlyUsd; }), pub.tiers);
-    await addGivers(TERMS, "p2t_", 600, todayIn("America/New_York"));
+    await addGivers(TERMS, "p2t_", 1600, todayIn("America/New_York"));
     const s = await status(TERMS);
-    const r2500 = P.bandById("r2500");
-    ok("§3 an annual org in 501 to 2,500 is billed ten months for twelve, once a year, with that band's setup fee",
-      s.band.id === "r2500" && s.interval === "yearly" && s.intervalLabel === "Annual" && s.priceUsd === r2500.monthlyUsd * 10 && s.setupFee.usd === r2500.setupUsd && s.priceSource === "band", s);
-    ok("§3 …and Billing says how far it is from the next band", s.toNextBand === 2500 - 600 + 1 && s.nextBand.id === "r10000" && /more records would move you up to the next band\. Up to 10,000 records: \$529 a month\./.test(s.nextBand.sentence), s.nextBand);
+    const b2500 = P.bandById("b2500");
+    ok("§3 an annual org in 1,001 to 2,500 is billed ten months for twelve, once a year, with that band's setup fee",
+      s.band.id === "b2500" && s.interval === "yearly" && s.intervalLabel === "Annual" && s.priceUsd === b2500.monthlyUsd * 10 && s.setupFee.usd === b2500.setupUsd && s.priceSource === "band", s);
+    ok("§3 …and Billing says how far it is from the next band", s.toNextBand === 2500 - 1600 + 1 && s.nextBand.id === "r10000" && /more records would move you up to the next band\. Up to 10,000 records: \$529 a month\./.test(s.nextBand.sentence), s.nextBand);
     // HONEST-7 item 2: her own band as a rung of the same ladder as the next; and before the first charge, the date and
     // the amount (her annual price, and the setup fee the first charge carries). Red on main: neither field existed,
     // and an earlier plan read "Nothing billed".
     ok("§3 …and says her own band as a rung of the same ladder", s.bandLine === "Up to 2,500 records: $399 a month", s.bandLine);
-    const due = (r2500.monthlyUsd * 10 + r2500.setupUsd).toLocaleString("en-US");
+    const due = (b2500.monthlyUsd * 10 + b2500.setupUsd).toLocaleString("en-US");
     const chargeRe = new RegExp(`^Nothing charged yet\\. First charge [A-Z][a-z]+ \\d{1,2}, \\d{4}: \\$${due}, the setup fee included\\.$`);
     ok("§3 …and before the first charge: 'Nothing charged yet. First charge <date>: $X'",
       s.isTrial && Date.parse(s.trialEndsAt) > require("./clock").testNow() ? chargeRe.test(s.chargeLine || "") : /^Nothing charged yet/.test(s.chargeLine || "") || s.hasSubscription,
@@ -253,10 +259,10 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
     const back = await status(TERMS);
     const kept = await q(`SELECT COUNT(*)::int AS c FROM org_price_terms WHERE org_id=$1 AND ended_at IS NOT NULL AND ended_by='u_p2_super'`, [TERMS]);
     ok("§4 ending the terms puts the band's price back, and every ended term stays in the history with who ended it",
-      back.priceSource === "band" && back.priceUsd === P.bandById("r2500").monthlyUsd * 10 && kept[0].c === open.length, { back: back.priceSource, kept: kept[0].c });
+      back.priceSource === "band" && back.priceUsd === P.bandById("b2500").monthlyUsd * 10 && kept[0].c === open.length, { back: back.priceSource, kept: kept[0].c });
     const ops = (await api("GET", "/ops/pricing", sup)).body || {};
     const row = (ops.rows || []).find(r => r.id === TERMS);
-    ok("§4 /ops lists the org with its records, band and price (the same price Billing shows)", row && row.records === 600 && row.price.band === "r2500" && row.price.chargeUsd === back.priceUsd, row);
+    ok("§4 /ops lists the org with its records, band and price (the same price Billing shows)", row && row.records === 1600 && row.price.band === "b2500" && row.price.chargeUsd === back.priceUsd, row);
   }
 
   // ── §6 · STRIPE'S PRICE FOR EACH BAND EQUALS BILLING'S ────────────────────────────
@@ -271,7 +277,36 @@ const same = (a, b) => Object.keys(b).length === Object.keys(a).length && Object
     fs.writeFileSync(copy, fs.readFileSync(path.join(ROOT, "shared", "pricing.js"), "utf8").replace(/monthlyUsd: 399,/, "monthlyUsd: 409,"));
     const planted = await stripePricesFrom(copy);
     ok("§6 PROVED ABLE TO FAIL: a copy with one band price changed makes Stripe prices Billing does not show, and the check goes red",
-      planted.status === 0 && !same(planted.cents, want) && planted.cents.STRIPE_PRICE_R2500_MONTHLY === 40900, planted.cents);
+      planted.status === 0 && !same(planted.cents, want) && planted.cents.STRIPE_PRICE_B2500_MONTHLY === 40900, planted.cents);
+  }
+
+  // ── §8 · PRICING-3: A HELD BAND KEEPS ITS PRICE ───────────────────────────────────
+  {
+    await addGivers(HELD, "p2h_", 700, todayIn("America/New_York"));       // 700 people now cost $249 to somebody new
+    await addGivers(HELD_TOP, "p2ht_", 501, todayIn("America/New_York"));  // one past the band it bought
+    // A notice raised before this shipped must not be shown, and must not move anybody.
+    await q(`UPDATE orgs SET tier_notice_band='r2500', tier_notice_at=NOW(), tier_notice_effective_at=NOW(), stripe_subscription_id='sub_p2_heldtop' WHERE id=$1`, [HELD_TOP]);
+    const a = await status(HELD), b = await status(HELD_TOP);
+    ok("§8 700 records on the old 501 to 2,500 band: still $399 a month, no next band, no rung of today's ladder",
+      a.priceUsd === 399 && a.annualPriceUsd === 3990 && a.planLine.name === "501 to 2,500 records" && a.nextBand === null && a.bandLine === null && a.notice === null, a);
+    ok("§8 501 records on the old Up to 500 annual plan: still $2,490 a year, and an old notice is not shown",
+      b.priceUsd === 2490 && b.interval === "yearly" && b.planLine.name === "Up to 500 records" && b.nextBand === null && b.notice === null, b);
+    for (const o of [HELD, HELD_TOP]) {
+      const r = await api("GET", "/billing/donor-band?recount=1", tok[o]);
+      ok(`§8 ${o} is never measured against today's bands`, r.body.checked === false && r.body.reason === "no_band_on_this_plan", r.body);
+    }
+    const mv = await api("POST", "/billing/band/apply-now", tok[HELD_TOP], {});
+    const [row] = await q(`SELECT plan FROM orgs WHERE id=$1`, [HELD_TOP]);
+    ok("§8 …and never moved at a renewal", mv.status === 200 && mv.body.moved.length === 0 && row.plan === "r500_yearly", { mv: mv.body, row });
+    const BP = require("../server/billing/billingPlans");
+    const env = { STRIPE_PRICE_R500_MONTHLY: "price_old", STRIPE_PRICE_B500_MONTHLY: "price_new", STRIPE_PRICE_R2500_YEARLY: "price_old_y" };
+    ok("§8 the webhook tells the old price from the new one for the same size, and still knows the old annual",
+      BP.planForPriceId("price_old", env) === "r500_monthly" && BP.planForPriceId("price_new", env) === "b500_monthly" && BP.planForPriceId("price_old_y", env) === "r2500_yearly");
+    const pub = (await api("GET", "/public/pricing")).body || {};
+    const sold = await api("POST", "/admin/close-links", sup, { orgName: "Late Asker", contactEmail: "late@p2.test", plan: "r500_monthly" });
+    ok("§8 nobody new is sold one: not in the picker, and a close link on one is refused",
+      pub.tiers.map(t => t.id).join() === "b500,b1000,b2500,r10000" && sold.status === 400 && sold.body.error === "invalid_plan", { tiers: pub.tiers.map(t => t.id), sold: sold.body });
+    ok("§8 every band charges a setup fee, the smallest included", P.BANDS.map(x => x.setupUsd).join() === "75,250,500,750", P.BANDS.map(x => x.setupUsd));
   }
 
   // ── §7 · NO PLAN DOLLAR AMOUNT ON THE PUBLIC SITE ─────────────────────────────────

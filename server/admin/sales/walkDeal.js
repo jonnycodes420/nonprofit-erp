@@ -27,7 +27,7 @@ async function make(ctx, { orgId, orgName, tag, startOn, signer, who, bandId = n
                                 WHERE COALESCE(s.kind, 'open') = 'open' ORDER BY p.position, s.position LIMIT 1`, []);
   if (!stage) return { error: "no_pipeline", message: "Staging has no sales pipeline to make the walk's deal in. Open /ops → Sales once to make the default one." };
   const plans = (await Q.plansOf(query)).plans || [];
-  const plan = (bandId && plans.find(p => p.tier === bandId)) || plans.find(p => p.tier === "r2500") || plans[0];
+  const plan = (bandId && plans.find(p => p.tier === bandId)) || plans.find(p => p.tier === "b2500") || plans[0];
   if (!plan) return { error: "no_plan", message: "Sales settings have no plan to quote." };
   // FIX-68 item 8: names a person might write. The run's tag is in the signer's address, and every row is found by its id.
   const buyer = orgId ? orgName : madeUpOrg(tag);

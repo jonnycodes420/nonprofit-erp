@@ -109,6 +109,7 @@ function mount(ctx) {
       orgName: org.name, paperDoneAt: org.paper_done_at, dataInAt: org.data_in_at,
       customPriceUsd: org.custom_price_cents != null ? org.custom_price_cents / 100 : null,
       bands: PRICING.TIERS.map(t => ({ id: t.id, band: t.band, monthlyUsd: t.monthlyUsd })),
+      heldBands: PRICING.LEGACY_TIERS.map(t => ({ id: t.id, band: `${t.band} (no longer sold)` })),   // PRICING-3: shown only on an order written on one
       links: links.map(l => ({ ...l, state: SL.linkState(l) })),
       admin: admin || null, deal: deal || null, orderDefaults: require("./order").DEFAULTS,
     });
@@ -433,7 +434,7 @@ function mount(ctx) {
         const ob = s.tier_id ? (P.bandById(s.tier_id) || null) : null, cb = P.bandForRecords(s.records);
         return { orderBand: ob ? { id: ob.id, words: P.bandWords(ob) } : null,
           currentBand: cb ? { id: cb.id, words: P.bandWords(cb), records: s.records } : null,
-          bandsDiffer: !!(ob && cb && ob.id !== cb.id) };
+          bandsDiffer: !!(ob && cb && ob.id !== cb.id && !(P.isHeldBand(ob.id) && s.records >= ob.minRecords && s.records <= ob.maxRecords)) };
       })(),
     } });
   }));

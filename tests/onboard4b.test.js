@@ -57,7 +57,7 @@ async function mkUser(id, org, email, role, superAdmin = false, created = NOW - 
 const donor = (id, org, created) => q(`INSERT INTO donors (id,org_id,name,created_at,created_by,created_by_name) VALUES ($1,$2,$3,$4,'system:test','ONBOARD-4 fixture')`,
   [id, org, "Fixture " + id.slice(-4), at(created)]);
 const closeLink = (id, org, email, completed) => q(`INSERT INTO close_links (id,org_name,contact_email,plan,status,org_id,completed_at,created_at,created_by,created_by_name)
-  VALUES ($1,$2,$3,'r500_monthly',$4,$5,$6,$7,'system:test','ONBOARD-4 fixture')`, [id, "Fixture", email, completed ? "completed" : "open", org, completed ? at(completed) : null, at(completed || NOW - DAY)]);
+  VALUES ($1,$2,$3,'b500_monthly',$4,$5,$6,$7,'system:test','ONBOARD-4 fixture')`, [id, "Fixture", email, completed ? "completed" : "open", org, completed ? at(completed) : null, at(completed || NOW - DAY)]);
 const booking = (id, email, created, file) => q(`INSERT INTO sales_bookings (id,name,org_name,email,file_name,file_type,file_size,file_data,created_at,created_by,created_by_name)
   VALUES ($1,'Rowan Fixture','Fixture Booking Org',$2,$3,$4,$5,$6,$7,'system:test','ONBOARD-4 fixture')`,
   [id, email, file ? file.name : null, file ? "text/csv" : null, file ? file.bytes.length : null, file ? file.bytes : null, at(created)]);

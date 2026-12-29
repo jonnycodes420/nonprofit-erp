@@ -65,14 +65,14 @@ const baseEnv = extra => ({ STRIPE_BILLING_SECRET_KEY: "sk_test_dummy", ...F.ENV
     const c = client(mock.port);
     const good = await R.check({ stripe: c, env: baseEnv() });
     ok("§1 every band's three prices set, in Stripe, at pricing.js's amounts: billing is ready", good.ok === true && good.problems.length === 0 && R.refusal() === null, good);
-    const env1 = baseEnv(); delete env1.STRIPE_PRICE_R2500_YEARLY;
+    const env1 = baseEnv(); delete env1.STRIPE_PRICE_B2500_YEARLY;
     const missing = await R.check({ stripe: c, env: env1 });
     ok("§1 planted: one R* variable unset → not ok, and the sentence names it (the old check only read the ones that exist)",
-      missing.ok === false && missing.missing.includes("STRIPE_PRICE_R2500_YEARLY") && /STRIPE_PRICE_R2500_YEARLY is not set/.test(missing.sentence), missing);
-    mock.plant.amount = { price_test_r500m: 19900 };
+      missing.ok === false && missing.missing.includes("STRIPE_PRICE_B2500_YEARLY") && /STRIPE_PRICE_B2500_YEARLY is not set/.test(missing.sentence), missing);
+    mock.plant.amount = { price_test_b500m: 19900 };
     const amount = await R.check({ stripe: c, env: baseEnv() });
-    ok("§1 planted: a price whose amount differs from pricing.js → not ok: \"STRIPE_PRICE_R500_MONTHLY is $199 a month in Stripe, and pricing.js says $249 a month\"",
-      amount.ok === false && amount.sentence.includes("STRIPE_PRICE_R500_MONTHLY is $199 a month in Stripe, and pricing.js says $249 a month"), amount.sentence);
+    ok("§1 planted: a price whose amount differs from pricing.js → not ok: \"STRIPE_PRICE_B500_MONTHLY is $199 a month in Stripe, and pricing.js says $149 a month\"",
+      amount.ok === false && amount.sentence.includes("STRIPE_PRICE_B500_MONTHLY is $199 a month in Stripe, and pricing.js says $149 a month"), amount.sentence);
     const refusedHere = await require("../server/admin/sales/sendToSign").sendToSign({ query: () => { throw new Error("Send to sign read the database before refusing"); } }, "sde_none", { id: "u", name: "u" }).catch(e => ({ crashed: e.message }));
     ok("§1 Send to sign refuses with that one sentence, before it reads or writes anything", refusedHere.error === "billing_not_ready" && refusedHere.message === amount.sentence, refusedHere);
     reset(); mock.plant.revoked = true;
@@ -87,16 +87,16 @@ const baseEnv = extra => ({ STRIPE_BILLING_SECRET_KEY: "sk_test_dummy", ...F.ENV
     ok("§1 Stripe out of reach is \"unknown\" (ok null) and refuses nothing", away.ok === null && R.refusal() === null && /couldn't reach Stripe/.test(away.sentence), away);
 
     // The server: the same miss reaches /health, /ops and Send to sign.
-    mock.plant.amount = { price_test_r500m: 19900 };
+    mock.plant.amount = { price_test_b500m: 19900 };
     const diag = await recheck();
     const h = await health();
-    ok("§1 server: /health billing is not ok, with the missing name and the sentence", diag.status === 200 && h.ok === false && (h.missing || []).includes("STRIPE_PRICE_R500_MONTHLY")
-      && /pricing\.js says \$249 a month/.test(h.sentence || ""), { status: diag.status, h });
+    ok("§1 server: /health billing is not ok, with the missing name and the sentence", diag.status === 200 && h.ok === false && (h.missing || []).includes("STRIPE_PRICE_B500_MONTHLY")
+      && /pricing\.js says \$149 a month/.test(h.sentence || ""), { status: diag.status, h });
     const refused = await F.makeOrder(sup, ORGS.one, { signerName: "Imogen Vale", signerEmail: "imogen@juniper-ridge.example" });
     ok("§1 server: Send to sign (the order) refuses with the sentence naming what is wrong", refused.made.status === 409 && refused.made.body.error === "billing_not_ready"
       && refused.made.body.message === h.sentence, refused.made.body);
     const ship = await api("GET", "/ops/ship", sup);
-    if (ship.status === 200) ok("§1 server: /ops → Ship carries the not-ok line", ship.body.billing && ship.body.billing.ok === false && ship.body.billing.missing.includes("STRIPE_PRICE_R500_MONTHLY"), ship.body.billing);
+    if (ship.status === 200) ok("§1 server: /ops → Ship carries the not-ok line", ship.body.billing && ship.body.billing.ok === false && ship.body.billing.missing.includes("STRIPE_PRICE_B500_MONTHLY"), ship.body.billing);
     else console.log(`        (/ops/ship answered ${ship.status} on this server; its billing line is the same object as /health's)`);
     reset();
     await recheck();
@@ -104,17 +104,17 @@ const baseEnv = extra => ({ STRIPE_BILLING_SECRET_KEY: "sk_test_dummy", ...F.ENV
     ok("§1 server: fixed, re-checked: ok again, nothing missing", h2.ok === true && (h2.missing || []).length === 0, h2);
 
     // ── §2 · ITEM 2: A YEARLY ORDER NEVER DEPENDS ON A MONTHLY VARIABLE ───
-    const unset = { STRIPE_BILLING_SECRET_KEY: "sk_test_dummy", STRIPE_PRODUCT_R2500: "prod_only_product" };
+    const unset = { STRIPE_BILLING_SECRET_KEY: "sk_test_dummy", STRIPE_PRODUCT_B2500: "prod_only_product" };
     const exploding = { prices: { retrieve: () => { throw new Error("read a price variable"); }, list: () => { throw new Error("listed prices"); } } };
     BP.forget();
-    const byVar = await BP.productFor(exploding, "r2500", { env: unset, mode: "test" }).catch(e => ({ threw: e.message }));
+    const byVar = await BP.productFor(exploding, "b2500", { env: unset, mode: "test" }).catch(e => ({ threw: e.message }));
     ok("§2 every R* variable unset but the product's: the product is that variable, and no price is read", byVar.id === "prod_only_product", byVar);
     BP.forget();
-    const byKey = await BP.productFor(c, "r2500", { env: { STRIPE_BILLING_SECRET_KEY: "sk_test_dummy" }, mode: "test" }).catch(e => ({ threw: e.message }));
-    ok("§2 no variable at all: the product is found by its own lookup keys (steward_r2500_*)", byKey.id === F.PRODUCT && /lookup key/.test(byKey.via || ""), byKey);
+    const byKey = await BP.productFor(c, "b2500", { env: { STRIPE_BILLING_SECRET_KEY: "sk_test_dummy" }, mode: "test" }).catch(e => ({ threw: e.message }));
+    ok("§2 no variable at all: the product is found by its own lookup keys (steward_b2500_*)", byKey.id === F.PRODUCT && /lookup key/.test(byKey.via || ""), byKey);
     BP.forget();
     // Over HTTP: the band's prices are gone from Stripe; the yearly custom order still reaches Checkout.
-    mock.plant.missing = new Set(["price_test_r2500m", "price_test_r2500y", "price_test_r2500s"]);
+    mock.plant.missing = new Set(["price_test_b2500m", "price_test_b2500y", "price_test_b2500s"]);
     const o2 = await F.makeOrder(sup, ORGS.two, { signerName: "Wren Halloway", signerEmail: "wren@larkspur.example" });
     ok("§2 the yearly order is made ($1,788 a year, 501 to 2,500 records)", o2.made.status === 201 && !!o2.token, o2.made.body);
     const from2 = mock.seen.length;
@@ -123,11 +123,11 @@ const baseEnv = extra => ({ STRIPE_BILLING_SECRET_KEY: "sk_test_dummy", ...F.ENV
     ok("§2 she signs and reaches Checkout: interval year, the order's exact cents (178800), on the band's product", s2.r.status === 200 && !!s2.r.body.checkoutUrl && cs2
       && cs2.form.get("line_items[0][price_data][recurring][interval]") === "year" && cs2.form.get("line_items[0][price_data][unit_amount]") === "178800"
       && cs2.form.get("line_items[0][price_data][product]") === F.PRODUCT, { status: s2.r.status, body: s2.r.body, form: cs2 && Object.fromEntries(cs2.form) });
-    ok("§2 and no monthly price was read to get there", !mock.seen.slice(from2).some(x => x.method === "GET" && x.path === "/v1/prices/price_test_r2500m"), mock.seen.slice(from2).map(x => x.method + " " + x.path));
+    ok("§2 and no monthly price was read to get there", !mock.seen.slice(from2).some(x => x.method === "GET" && x.path === "/v1/prices/price_test_b2500m"), mock.seen.slice(from2).map(x => x.method + " " + x.path));
     reset();
 
     // ── item 5 · Billing says one band (assertSurfacesAgree, billingPlan) ──
-    await q(`UPDATE orgs SET plan='r2500_yearly' WHERE id=$1`, [ORGS.two]);   // as the card-on-file webhook leaves it
+    await q(`UPDATE orgs SET plan='b2500_yearly' WHERE id=$1`, [ORGS.two]);   // as the card-on-file webhook leaves it
     const admin2 = await login("ord3-larkspur-admin@example.org");
     const bill = (await api("GET", "/billing/status", admin2)).body || {};
     ok("item 5: Current Plan is the order's plan, with no Band line and no band move (0 records, on a 501 to 2,500 order)",

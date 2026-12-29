@@ -192,7 +192,7 @@ app.get("/admin/close-links", requireAuth, requireSuperAdmin, wrap(async (req, r
   // "Configured" is not "correct" — production proved that: every price id was
   // set and every AMOUNT was the retired one. So this reports what Stripe
   // actually holds, and whether it matches what the page would quote.
-  const plans = await Promise.all(CLOSE_PLANS.map(async p => {
+  const plans = await Promise.all(CLOSE_PLANS.filter(p => !p.legacy).map(async p => {   // PRICING-3: a held band is not offered
     const priceId = process.env[p.env] || null;
     // GTM-1a — the amount and the CADENCE both come off the plan now. A
     // yearly tier charges the yearly figure on a `year` interval, and

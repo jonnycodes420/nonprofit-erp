@@ -188,7 +188,7 @@ const stageOf = async id => ((await q(`SELECT s.name FROM sales_deals d JOIN sal
 
 const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Director", signerEmail: "marigold@alder-riding.example",
   planName: "Steward, everything included", interval: "month", price: "149", setupFee: "Waived", freeDays: "30",
-  note: "Founding pilot price. Your $149 is locked for as long as you stay with Steward.", band: "r500" };
+  note: "Founding pilot price. Your $149 is locked for as long as you stay with Steward.", band: "b500" };
 
 (async () => {
   console.log("ORDER-1: the order on the close link\n");
@@ -202,7 +202,7 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
   await q(`DELETE FROM users WHERE email = $1`, [ORD4_SIGNER]);
   await mkOrg(ORG_A, "Alder Creek Riding"); await mkOrg(ORG_B, "Birchwood Pantry"); await mkOrg(ORG_C, "Cedar Hollow Arts"); await mkOrg(ORG_D, "Dogwood Literacy");
   await mkOrg(ORG_E, "Elmstead Commons"); await q(`UPDATE orgs SET timezone='America/Chicago' WHERE id=$1`, [ORG_E]);   // §7: not New York
-  await q(`UPDATE orgs SET stripe_subscription_id='sub_ord1_paid', subscription_status='active', plan='r500_monthly' WHERE id=$1`, [ORG_D]);
+  await q(`UPDATE orgs SET stripe_subscription_id='sub_ord1_paid', subscription_status='active', plan='b500_monthly' WHERE id=$1`, [ORG_D]);
   await mkUser("u_ord1_super", ORG_A, SUPER, "admin", true);
   await mkUser("u_ord1_staff", ORG_A, STAFF, "staff");
   await mkUser("u_ord1_dadmin", ORG_D, "ord1-dogwood-admin@example.org", "admin");
@@ -351,18 +351,18 @@ const ORDER_A = { signerName: "Marigold Petrakis", signerTitle: "Development Dir
     && ![...csC.form.keys()].some(k => /add_invoice_items|setup/.test(k)), csC && Object.fromEntries(csC.form));
   const from5b = seen.length;
   const hook = await fireBilling("evt_ord1_c", "checkout.session.completed", { id: csC ? "cs_test_ord1_x" : "cs", object: "checkout.session", mode: "subscription",
-    customer: `cus_${ORG_C}`, subscription: "sub_ord1_cedar", metadata: { startLinkId: madeC.body.id, orgId: ORG_C, plan: "r500_yearly" } });
+    customer: `cus_${ORG_C}`, subscription: "sub_ord1_cedar", metadata: { startLinkId: madeC.body.id, orgId: ORG_C, plan: "b500_yearly" } });
   const ii = seen.slice(from5b).filter(r => r.url === "/v1/invoiceitems");
   ok("§5 the card went in: the $500 setup fee is an invoice item tied to the subscription (its first real invoice), once",
     hook === 200 && ii.length === 1 && ii[0].form.get("amount") === "50000" && ii[0].form.get("subscription") === "sub_ord1_cedar", ii.map(r => Object.fromEntries(r.form)));
   const [orgC] = await q(`SELECT subscription_status, trial_ends_at, paper_done_at, plan FROM orgs WHERE id=$1`, [ORG_C]);
   ok("§5 the org is trialing until the first charge, paper done, on the yearly plan, and nothing moved money", orgC.subscription_status === "trialing"
-    && Math.abs(new Date(orgC.trial_ends_at).getTime() - new Date(gC.first_charge_at).getTime()) < 1000 && orgC.paper_done_at && orgC.plan === "r500_yearly"
+    && Math.abs(new Date(orgC.trial_ends_at).getTime() - new Date(gC.first_charge_at).getTime()) < 1000 && orgC.paper_done_at && orgC.plan === "b500_yearly"
     && moneyMoves(from5).length === 0, { orgC, moves: moneyMoves(from5).map(r => r.url) });
   ok("§5 the deal moved to Signed, then Card on file", (await stageOf("sde_ord1_c")) === "Card on file"
     && (await q(`SELECT to_name FROM sales_stage_history WHERE deal_id='sde_ord1_c' ORDER BY created_at`)).map(r => r.to_name).join(">") === "Signed>Card on file");
   await fireBilling("evt_ord1_c2", "checkout.session.completed", { id: "cs_test_ord1_y", object: "checkout.session", mode: "subscription",
-    customer: `cus_${ORG_C}`, subscription: "sub_ord1_cedar", metadata: { startLinkId: madeC.body.id, orgId: ORG_C, plan: "r500_yearly" } });
+    customer: `cus_${ORG_C}`, subscription: "sub_ord1_cedar", metadata: { startLinkId: madeC.body.id, orgId: ORG_C, plan: "b500_yearly" } });
   // ORDER-5 item 5: the card is in, so the signature and the card both exist: ONE signed copy, to the signer and the
   // billing contact, even though Stripe delivered the event twice.
   const copies5 = sink.captured.filter(m => String(m.subject || "").endsWith(madeC.body.orderNumber) && (m.attachments || []).length);   // every copy for this order, from signing on

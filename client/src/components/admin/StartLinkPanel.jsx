@@ -11,6 +11,7 @@ import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always s
 import { T } from "../shared";
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../../lib/amountInput";
+import { BANDS } from "../../../../shared/pricing.js";
 
 const box = { background: T.white, border: `1px solid ${T.bg3}`, borderRadius: 12, padding: 18, maxWidth: 560, width: "100%", boxSizing: "border-box", maxHeight: "92vh", overflowY: "auto" };
 const inp = { padding: "8px 10px", border: `1px solid ${T.bg3}`, borderRadius: 8, fontSize: 13, fontFamily: "inherit", width: "100%", boxSizing: "border-box" };
@@ -25,7 +26,7 @@ const fromOrder = (o, d = {}) => ({
   signerName: o.signerName || "", signerTitle: o.signerTitle || "", signerEmail: o.signerEmail || "",
   planName: o.planName || d.planName || "", planDetail: o.planDetail || d.planDetail || "", interval: o.interval || "month",
   price: o.priceCents != null ? String(o.priceCents / 100) : "", setupFee: o.setupFeeCents ? String(o.setupFeeCents / 100) : "Waived",
-  setupDetail: o.setupDetail || d.setupDetail || "", freeDays: String(o.freeDays || 30), note: o.note || "", band: o.tierId || "r500",
+  setupDetail: o.setupDetail || d.setupDetail || "", freeDays: String(o.freeDays || 30), note: o.note || "", band: o.tierId || BANDS[0].id,
 });
 
 export default function StartLinkPanel({ org, onClose }) {
@@ -93,7 +94,7 @@ export default function StartLinkPanel({ org, onClose }) {
       <label style={lab}>What setup includes (one line)<input style={inp} value={f.setupDetail} onChange={set("setupDetail")} /></label>
       <label style={lab}>Note line on the order (optional)<input data-testid="sl-note" style={inp} value={f.note} onChange={set("note")} placeholder="Founding pilot price. Your price is locked for as long as you stay with Steward." /></label>
       <label style={lab}>Size band (sets the Stripe product only; the price above is what she pays)
-        <select style={inp} value={f.band} onChange={set("band")}>{(info ? info.bands : []).map(b => <option key={b.id} value={b.id}>{b.band}</option>)}</select>
+        <select style={inp} value={f.band} onChange={set("band")}>{(info ? [...info.bands, ...(info.heldBands || []).filter(b => b.id === f.band)] : []).map(b => <option key={b.id} value={b.id}>{b.band}</option>)}</select>
       </label>
     </>
   ) : null;

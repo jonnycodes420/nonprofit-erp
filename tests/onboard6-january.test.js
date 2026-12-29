@@ -95,8 +95,8 @@ const chk = (run, id, key) => ((orgIn(run, id) || { checks: {} }).checks[key]) |
   await mkOrg(HQ, "Onboard Six HQ");
   await q(`UPDATE orgs SET org_kind='internal_test' WHERE id=$1`, [HQ]);
   // Larkspur: $1,490 a year, a signed close link, its free time ending at noon on January 1, a card on file.
-  await q(`INSERT INTO close_links (id,org_name,contact_email,plan,status,price_cents,billing_every,created_at,created_by,created_by_name,target_org_id) VALUES ($1,'Larkspur Reading Room','onb6-lark@example.org','r500_yearly','completed',149000,'year',NOW(),'u_onb6_super','Super',$2)`, [CLOSE, LARK]);
-  await mkOrg(LARK, "Larkspur Reading Room", `plan='r500_yearly', close_link_id='${CLOSE}', stripe_subscription_id='${SUB}', subscription_status='trialing', trial_ends_at='${CHARGE_AT.toISOString()}', billing_card_last4='4242', data_in_at='${START}'`);
+  await q(`INSERT INTO close_links (id,org_name,contact_email,plan,status,price_cents,billing_every,created_at,created_by,created_by_name,target_org_id) VALUES ($1,'Larkspur Reading Room','onb6-lark@example.org','b500_yearly','completed',149000,'year',NOW(),'u_onb6_super','Super',$2)`, [CLOSE, LARK]);
+  await mkOrg(LARK, "Larkspur Reading Room", `plan='b500_yearly', close_link_id='${CLOSE}', stripe_subscription_id='${SUB}', subscription_status='trialing', trial_ends_at='${CHARGE_AT.toISOString()}', billing_card_last4='4242', data_in_at='${START}'`);
   await mkOrg(FERN, "Fernmoss Garden Trust");
   await mkUser("u_onb6_super", HQ, SUPER, "admin", true); await mkUser("u_onb6_staff", HQ, STAFF, "staff");
   await mkUser("u_onb6_lark", LARK, LARK_ADMIN, "admin"); await mkUser("u_onb6_fern", FERN, FERN_ADMIN, "admin");

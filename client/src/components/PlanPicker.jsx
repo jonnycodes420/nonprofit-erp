@@ -82,7 +82,7 @@ export default function PlanPicker({ open, onClose, onReopened }) {
             {said.payUrl && <a data-testid="plan-picker-pay" href={said.payUrl} style={{ background:T.greenMid,color:T.onFill,borderRadius:8,padding:"9px 18px",fontSize:13,fontWeight:700,textDecoration:"none",whiteSpace:"nowrap" }}>Pay {said.owed}</a>}
           </div>
         )}
-        <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(220px, 1fr))",gap:16 }}>
+        <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(190px, 1fr))",gap:16 }}>
           {tiers.map(tier => {
             const planId = `${tier.id}_${interval}`;
             return (

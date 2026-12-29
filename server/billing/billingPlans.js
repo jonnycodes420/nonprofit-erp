@@ -21,7 +21,7 @@ const PRICING = require("./pricing");
 // PRICING-2: the bands on sale (shared/pricing.js BANDS) and every plan sold
 // before them (EARLIER_PLANS), each with the env var that carries its price.
 const TIER_PLAN_IDS = [];
-for (const t of PRICING.TIERS) TIER_PLAN_IDS.push(`${t.id}_monthly`, `${t.id}_yearly`);
+for (const t of [...PRICING.TIERS, ...PRICING.LEGACY_TIERS]) TIER_PLAN_IDS.push(`${t.id}_monthly`, `${t.id}_yearly`);
 const BILLING_PLAN_VALUES = new Set([
   ...PRICING.EARLIER_PLANS.map(p => p.plan),
   PRICING.INTERNAL_TEST.id, ...TIER_PLAN_IDS,
@@ -33,7 +33,7 @@ function planForPriceId(priceId, env = process.env) {
   if (!priceId) return null;
   const entries = PRICING.EARLIER_PLANS.map(p => [env[p.env], p.plan]);
   entries.push([env[PRICING.INTERNAL_TEST.env], PRICING.INTERNAL_TEST.id]);
-  for (const t of PRICING.TIERS) {
+  for (const t of [...PRICING.TIERS, ...PRICING.LEGACY_TIERS]) {   // PRICING-3: a held band renews on its own price
     entries.push([env[t.envMonthly], `${t.id}_monthly`]);
     entries.push([env[t.envYearly], `${t.id}_yearly`]);
   }

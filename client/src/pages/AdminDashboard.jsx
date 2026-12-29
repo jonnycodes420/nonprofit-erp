@@ -990,7 +990,7 @@ function Organizations({ orgs, loading, onRefresh, onCloseOrg }) {
   const [extendOrgId, setExtendOrgId] = useState(null);
   const [extDays, setExtDays] = useState("14");
   const [changePlanOrgId, setChangePlanOrgId] = useState(null);
-  const [newPlan, setNewPlan] = useState("r500_monthly");   // PRICING-2
+  const [newPlan, setNewPlan] = useState("b500_monthly");   // PRICING-3
   const [dollarBusy, setDollarBusy] = useState(null);
   const [startLinkOrg, setStartLinkOrg] = useState(null);   // ONBOARD-1
   const [reconcileBusy, setReconcileBusy] = useState(null);

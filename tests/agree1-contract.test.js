@@ -49,7 +49,7 @@ const OLD_VERSION = "2026-10-21";
   ok("§1 the document names the version customerAgreement.js stores (bumped together)", CA.verifyVersion() && CA.VERSION !== OLD_VERSION, CA.VERSION);
   const planted = md.replace(/\| Up to 2,500 \| \$\d[\d,]* \| \$[\d,]+ \|/, "| Up to 2,500 | $299 | $2,990 |");
   const caught = T.differences(planted, P, R);
-  ok("§1 proven able to fail: the old $299 row, planted, is found", planted !== md && caught.some(d => /Up to 2,500" row says monthly 299; pricing\.js \(r2500\) says 399/.test(d)), caught);
+  ok("§1 proven able to fail: the old $299 row, planted, is found", planted !== md && caught.some(d => /Up to 2,500" row says monthly 299; pricing\.js \(b2500\) says 399/.test(d)), caught);
   const noWindow = md.replace(/ in the last 24\s+months\./, ".");
   ok("§1 proven able to fail: a record rule with no window is found", T.differences(noWindow, P, R).some(d => /record rule names no window/.test(d)));
 
@@ -65,14 +65,14 @@ const OLD_VERSION = "2026-10-21";
   const served = await F.pub("GET", "/public/agreement");
   ok("§2 /public/agreement serves the new version, its sha256 and the same table", served.status === 200 && served.body.version === CA.VERSION
     && served.body.sha256 === CA.agreement().sha256 && T.differences(served.body.markdown, P, R).length === 0, { v: served.body.version });
-  // A trial org at 400 records: Billing quotes the r500 band and the next band's "$399 a month".
-  await q(`UPDATE orgs SET plan='r500_monthly' WHERE id=$1`, [ORG]);
+  // A trial org at 400 records: Billing quotes the b500 band and the next band's "$399 a month".
+  await q(`UPDATE orgs SET plan='b500_monthly' WHERE id=$1`, [ORG]);
   const { assertSurfacesAgree } = require("./lib/surfacesAgree");
   const sa = await assertSurfacesAgree(ORG, { email: ADMIN, only: ["agreement"], opsGet, soft: true });
   const bill = (await api("GET", "/billing/status", await login(ADMIN))).body || {};
   ok("§2 Billing, /ops → Pricing and the Agreement agree (assertSurfacesAgree \"agreement\")", sa.ok, sa.diffs);
   ok("§2 …and the check read Billing's band and its next-band sentence, not nothing",
-    Object.keys(sa.facts).some(k => /r500 a month/.test(k)) && (!bill.nextBand || Object.keys(sa.facts).some(k => /next band/.test(k)))
+    Object.keys(sa.facts).some(k => /b500 a month/.test(k)) && (!bill.nextBand || Object.keys(sa.facts).some(k => /next band/.test(k)))
     && Object.keys(sa.facts).filter(k => /\/ops → Pricing/.test(k)).length === P.BANDS.length, Object.keys(sa.facts));
 
   // ── §3 · AN ORDER OPENED BEFORE THE NEW VERSION SIGNS ON IT ───────────

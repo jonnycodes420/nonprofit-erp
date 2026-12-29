@@ -20,7 +20,7 @@ run(async () => {
     const o = await F.makeOrder(sup, ORG, { signerName: "Saoirse Allard", signerEmail: "saoirse@fleet.invalid" });
     const s = await F.sign(o.token, "Saoirse Allard");
     ok("she signs the yearly order and reaches the card step", s.r.status === 200 && !!s.r.body.checkoutUrl, s.r.body);
-    await q(`UPDATE orgs SET plan='r2500_yearly' WHERE id=$1`, [ORG]);   // as the card-on-file webhook leaves it
+    await q(`UPDATE orgs SET plan='b2500_yearly' WHERE id=$1`, [ORG]);   // as the card-on-file webhook leaves it
     const b = (await api("GET", "/billing/status", tok)).body || {};
     ok("Current Plan is the order's plan, at the order's price", b.planLine && b.planLine.name === F.YEARLY.planName && b.priceWords === "$1,788 a year ($149/mo)", { planLine: b.planLine, words: b.priceWords });
     ok("no Band line says another band beside it", b.planLine && b.planLine.band === null, b.planLine);

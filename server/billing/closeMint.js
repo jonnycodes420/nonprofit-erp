@@ -173,7 +173,7 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
       });
     }
   } catch (err) {
-    if (handleBillingConfigError(err, res, { plan: plan.id, surface: "close-link price check" })) return;
+    if (handleBillingConfigError(err, res, { plan: plan.id, surface: "close-link price check" })) return out;   // PRICING-3: the plain answer, not a 500
     throw err;
   }
 

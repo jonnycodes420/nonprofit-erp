@@ -52,9 +52,11 @@ const tierPlans = (t, legacy) => {
     monthlyUsd: t.monthlyUsd, amountUsd: t.yearlyUsd, env: t.envYearly, ...(legacy ? { legacy: true } : {}),
   });
 };
-// PRICING-2: the three record bands are on sale; above them is a quote.
-const LEGACY_TIER_PLANS = [];
+// The record bands on sale; above them is a quote. PRICING-3: a held band's plans are known (a link already
+// sent on one still opens, on the terms it was sent with) and never sold: SELLABLE_CLOSE_PLANS leaves them out.
 for (const t of PRICING.TIERS) tierPlans(t, false);
+for (const t of PRICING.LEGACY_TIERS) tierPlans(t, true);
+const LEGACY_TIER_PLANS = TIER_CLOSE_PLANS.filter(p => p.legacy);
 
 // The $1 internal price. In this catalogue because the checkout machinery is
 // the same; NEVER in the list any public surface renders, and the only route
@@ -65,7 +67,7 @@ const INTERNAL_CLOSE_PLAN = {
   env: PRICING.INTERNAL_TEST.env, internal: true,
 };
 
-const CLOSE_PLANS = [...LEGACY_CLOSE_PLANS, ...LEGACY_TIER_PLANS, ...TIER_CLOSE_PLANS, INTERNAL_CLOSE_PLAN];
+const CLOSE_PLANS = [...LEGACY_CLOSE_PLANS, ...TIER_CLOSE_PLANS, INTERNAL_CLOSE_PLAN];
 
 // Every plan a close link may sell. The internal $1 price is NOT one of them:
 // a close link is a thing Jonathan hands to a customer, and the $1 price is
@@ -140,7 +142,7 @@ function validateCloseLink(body = {}) {
   // A close link may not name the internal $1 price, whoever is holding the
   // console. `closePlan` finds it (the checkout machinery needs to), and this
   // is where it is refused.
-  if (!plan || plan.internal) {
+  if (!plan || plan.internal || plan.legacy) {   // PRICING-3: nor a held band
     return { ok: false, error: "invalid_plan", message: `Plan must be one of: ${SELLABLE_CLOSE_PLANS.map(p => p.id).join(", ")}.` };
   }
   return { ok: true, orgName, contactEmail, plan };
@@ -159,7 +161,7 @@ function validateOrgClose(body = {}) {
   // A close link may not name the internal $1 price, whoever is holding the
   // console. `closePlan` finds it (the checkout machinery needs to), and this
   // is where it is refused.
-  if (!plan || plan.internal) {
+  if (!plan || plan.internal || plan.legacy) {   // PRICING-3: nor a held band
     return { ok: false, error: "invalid_plan", message: `Plan must be one of: ${SELLABLE_CLOSE_PLANS.map(p => p.id).join(", ")}.` };
   }
   return { ok: true, orgId, plan };
