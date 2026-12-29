@@ -2,11 +2,11 @@
 // FIX-163 · IMPORTS THAT HOLD MORE GIFTS THAN THEIR FILE BROUGHT IN, AND "TWO GIFTS" ANSWERED BEFORE THE FIX.
 //
 // Until FIX-163 a deploy or a crash while an import's recent gifts were still being saved could write some of them twice. For
-// each import this compares what its receipt says it brought in with the gifts that carry the import now, the deleted ones
-// that can still be put back included. "Two gifts" answers add a gift of their own, so they are allowed for:
+// each import this compares what its receipt says it brought in with the gifts that carry the import now, the ones in
+// the trash with their person included. "Two gifts" answers add a gift of their own, so they are allowed for:
 //   more than the file   more gifts even if every "Two gifts" answer added one
 //   maybe                more only if some of those answers, or of the rows still a question, were in the receipt's count
-// A gift erased for good isn't seen, so an import can hold a doubled gift and not be listed. Lost credits can't be counted: the
+// A gift somebody deleted isn't counted, so a double already removed by hand isn't listed. Lost credits can't be counted: the
 // rows that named them are gone.
 //
 // READ ONLY: the session is read-only before the first SELECT, and there is no --apply. It prints ids and counts. No names,

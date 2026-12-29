@@ -8,15 +8,18 @@
 // worker's work). Each stopped import is compared with the same file brought in by a worker nobody stopped:
 //   §1 no gift IDs: the worker dies as it writes gifts, twice over. Two equal gifts of one person on one day stay two
 //   §2 the same with gift IDs
-//   §3 stopped between two batches of 50, then undone
-//   §4 stopped with the gifts in and none of what their rows said; and with all of it in and the rows not yet cleared
+//   §3 stopped between two batches of 50 gifts, then undone
+//   §4 stopped with the gifts in and none of what their rows said; with all of it in and no row cleared; and with 50 cleared
 //   §5 one row's credit can't be written: the others are, and it is listed
 //   §6 a match whose pledge was made and not yet put on its gift
 //   §7 "Two gifts" pressed again after a stop, for a file with and without gift IDs and for the spreadsheet reader
+//   §8 no stop: a company's check more than a batch below the gift it matches pays the match
+//   §9 no stop: somebody credited in the first part of a long file, on a row of her own in the second, comes in whole
+//   §10 a gift deleted between the stop and the restart stays deleted
 //
-// Proven able to fail (2026-12-28): on main every section from §1 to §7 has reds, 17 of 34. Planted in the fix: the key taken
-// out, §1, §3, §4 and §5 (and §0); what the rows said written after the last gift, §3 to §5; the work rows cleared first, §3,
-// §4 and §6 (and §0).
+// Proven able to fail (2026-12-28): on main 20 of 41 are red, in every section from §1 to §8 and §10. What the rows said written
+// after each batch, as this build first did: §3, §4, §8, §9. Planted: the key taken out, §1, §3, §4 and §5 (and §0); the work
+// rows cleared before what they said is written, §4 and §5.
 "use strict";
 const { spawn } = require("child_process");
 const path = require("path");
@@ -107,6 +110,15 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
     FROM gifts WHERE org_id=$1`, [o.id]);
   const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringify(want), { got, want });
 
+  // A gift's work row put back, as a stop before it was cleared leaves it, and the job with it.
+  async function again(o, f, g, said) {
+    await q("INSERT INTO import_recent_work (id,org_id,import_id,seq,gift) VALUES ($1,$2,$3,1,$4)", [String(g.idempotency_key || "import-work:none").slice(12), o.id, f.run,
+      JSON.stringify({ donorId: g.donor_id, amount: g.amount, date: g.date, type: "cash", ...said })]);
+    await q("UPDATE import_recent_jobs SET status='running', finished_at=NULL, done=done-1 WHERE import_id=$1", [f.run]);
+    await q(`INSERT INTO job_queue (id,name,org_id,key,payload,status,priority,run_after,created_by,created_by_name) VALUES ($1,'importRecent',$2,$3,$4,'waiting',5,NOW(),'system:test','fix163')`,
+      [`job_${f.run}`, o.id, `importRecent:${f.run}`, JSON.stringify({ orgId: o.id, runId: f.run })]);
+  }
+
   try {
     const web = await boot("web", webPort);
 
@@ -142,7 +154,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       await until(async () => (await one("SELECT done FROM import_recent_jobs WHERE import_id=$1", [f.run])).done >= 50, 60000, 25);
       await kill(w); await h.release();
       const mid = await facts(o);
-      ok("§3 it stopped after the first 50, which are counted, credited and cleared", mid.gifts === 50 && mid.credits === 50 && mid.waiting === 11 && mid.job === "running 50/61 0 errors", mid);
+      ok("§3 it stopped after the first 50, which are counted, and no row is cleared before the last gift is in", mid.gifts === 50 && mid.credits === 0 && mid.waiting === 61 && mid.job === "running 50/61 0 errors", mid);
       w = await worker(); await finished(f.run); await settle(o);
       same("§3 the rest come in after the restart, and nothing twice", await facts(o), whole.big);
       const undone = async (x, fx) => {
@@ -170,6 +182,19 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       await kill(w);
     }
 
+    // Every gift is in, and what the first 50 rows said is written and cleared.
+    {
+      const o = await org(), f = await bring(o, 60, false), h = await hold(`import-cleared:${f.run}`);
+      w = await worker();
+      await until(async () => (await facts(o)).waiting === 11, 60000, 25);
+      await kill(w); await h.release();
+      const mid = await facts(o);
+      ok("§4 it stopped with 50 rows cleared and 11 left", mid.gifts === 61 && mid.credits === 50 && mid.waiting === 11 && mid.job === "running 61/61 0 errors", mid);
+      w = await worker(); await finished(f.run); await settle(o);
+      same("§4 stopped with 50 rows cleared and 11 left, it ends as the whole file does, each counted once", await facts(o), whole.big);
+      await kill(w);
+    }
+
     // ── §5 · one credit can't be written ───────────────────────────────────
     {
       await q(`CREATE FUNCTION f163_refuse() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW.amount = 100.05 THEN RAISE EXCEPTION 'planted: this credit is refused'; END IF; RETURN NEW; END $f$`);
@@ -186,15 +211,54 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       await finished(f2.run); await settle(o2);
       const was = await facts(o2), g = await one("SELECT id, donor_id, match_employer_id, match_pledge_id, idempotency_key, amount::float AS amount, date FROM gifts WHERE org_id=$1 AND match_pledge_id IS NOT NULL", [o2.id]);
       await q("UPDATE gifts SET match_employer_id=NULL, match_pledge_id=NULL WHERE id=$1", [g.id]);
-      await q("INSERT INTO import_recent_work (id,org_id,import_id,seq,gift) VALUES ($1,$2,$3,1,$4)", [String(g.idempotency_key || "import-work:none").slice(12), o2.id, f2.run,
-        JSON.stringify({ donorId: g.donor_id, amount: g.amount, date: g.date, type: "cash", customFields: { cf_color: "Blue" }, credit: { softCredit: { name: "Sol Spouse" }, tribute: { type: "in memory of", name: "Grandma 0", notifyName: "The family" }, matchEmployer: "Acme Works" } })]);
-      await q("UPDATE import_recent_jobs SET status='running', finished_at=NULL, done=done-1 WHERE import_id=$1", [f2.run]);
-      await q(`INSERT INTO job_queue (id,name,org_id,key,payload,status,priority,run_after,created_by,created_by_name) VALUES ($1,'importRecent',$2,$3,$4,'waiting',5,NOW(),'system:test','fix163')`,
-        [`job_${f2.run}`, o2.id, `importRecent:${f2.run}`, JSON.stringify({ orgId: o2.id, runId: f2.run })]);
+      await again(o2, f2, g, { customFields: { cf_color: "Blue" }, credit: { softCredit: { name: "Sol Spouse" }, tribute: { type: "in memory of", name: "Grandma 0", notifyName: "The family" }, matchEmployer: "Acme Works" } });
       await until(async () => (await facts(o2)).waiting === 0, 30000); await finished(f2.run); await settle(o2);
       same("§6 the match is put on its gift, and is still one match", await facts(o2), was);
       const g2 = await one("SELECT match_employer_id, match_pledge_id FROM gifts WHERE id=$1", [g.id]);
       ok("§6 …the same company and the same pledge", g2.match_employer_id === g.match_employer_id && g2.match_pledge_id === g.match_pledge_id, { g, g2 });
+    }
+
+    // ── §8, §9 · nothing stops, and the file is longer than one batch ───────
+    {
+      // A company's own check, in the same file as the gift it matches and more than 50 rows after it.
+      const o = await org(), run = `imp_f163${++runs}match${testNow().toString(36)}ab`;
+      const donors = [{ name: "Ann Giver", email: o.mail("ann") }, { name: "Acme Works", email: o.mail("acme"), kind: "organisation" }, ...Array.from({ length: 60 }, (_, i) => ({ name: `Row ${i}`, email: o.mail(`r${i}`) }))];
+      const gifts = [{ donorIndex: 0, amount: 500, date: back(6), matchEmployer: "Acme Works" }, ...Array.from({ length: 60 }, (_, i) => ({ donorIndex: i + 2, amount: 20 + i, date: back(4) })), { donorIndex: 1, amount: 500, date: back(2) }];
+      const sent = await api("POST", "/donors/import-combined", o.tok, { importId: run, linkToExisting: true, donors, gifts });
+      await finished(run); await settle(o);
+      const match = () => one(`SELECT p.status, c.type, c.pledge_id = p.id AS "paidBy", g.match_pledge_id = p.id AS "onGift" FROM pledges p JOIN gifts g ON g.id=p.matches_gift_id
+        LEFT JOIN gifts c ON c.org_id=p.org_id AND c.donor_id=p.donor_id WHERE p.org_id=$1`, [o.id]);
+      const paid = await match();
+      ok("§8 the company's check, 61 rows further down, pays the match", sent.body.recentQueued === 62 && paid?.status !== "open" && paid?.paidBy === true && paid?.onGift === true, paid);
+      // Stopped with the match on the gift and not yet marked paid.
+      await q("UPDATE pledges SET status='open' WHERE org_id=$1", [o.id]);
+      await again(o, { run }, await one("SELECT donor_id, idempotency_key, amount::float AS amount, date FROM gifts WHERE org_id=$1 AND match_pledge_id IS NOT NULL", [o.id]), { credit: { matchEmployer: "Acme Works" } });
+      await until(async () => (await facts(o)).waiting === 0, 30000); await finished(run); await settle(o);
+      same("§8 a match that was paid and not yet marked paid is marked", await match(), paid);
+    }
+    {
+      // The screen sends a long file in parts. Somebody credited in the first part has her own row in the second.
+      const o = await org(), run = `imp_f163${++runs}parts${testNow().toString(36)}ab`, h = await holdImport(run);
+      const send = (donors, gifts) => api("POST", "/donors/import-combined", o.tok, { importId: run, identityResolved: true, donors, gifts });
+      await send(Array.from({ length: 60 }, (_, i) => ({ name: `Row ${i}`, email: o.mail(`r${i}`) })), Array.from({ length: 60 }, (_, i) => ({ donorIndex: i, amount: 20 + i, date: back(4), softCredit: { name: "Sol Spouse" } })));
+      await until(async () => (await one("SELECT done FROM import_recent_jobs WHERE import_id=$1", [run])).done >= 50, 60000, 25);
+      await send([{ name: "Sol Spouse", email: o.mail("sol"), phone: "555-0142", address: "12 Elm St", city: "Troy" }], [{ donorIndex: 0, amount: 75, date: back(3) }]);
+      await h.release(); await finished(run); await settle(o);
+      const sol = await q(`SELECT email, phone, address, created_import_id AS file, (SELECT COUNT(*)::int FROM gift_soft_credits c WHERE c.donor_id=d.id) AS credits FROM donors d WHERE org_id=$1 AND name='Sol Spouse'`, [o.id]);
+      ok("§9 credited in part 1, on a row of part 2: one person, with everything her row said", sol.length === 1 && sol[0].email === o.mail("sol") && !!sol[0].phone && sol[0].address === "12 Elm St" && sol[0].file === run && sol[0].credits === 60, sol);
+      ok("§9 …and both parts are in, each gift counted once", (await facts(o)).job === "done 61/61 0 errors", (await facts(o)).job);
+    }
+
+    // ── §10 · a gift she deletes while Steward is stopped stays deleted ────
+    {
+      await kill(w);
+      const o = await org(), f = await bring(o, 20, false);
+      await dying();
+      const g = await one("SELECT id, idempotency_key FROM gifts WHERE org_id=$1 ORDER BY id LIMIT 1", [o.id]);
+      const del = await api("DELETE", `/gifts/${g.id}`, o.tok);
+      w = await worker(); await finished(f.run); await settle(o);
+      const after = await facts(o);
+      ok("§10 a gift deleted between the stop and the restart doesn't come back, and the rest are in", del.status === 200 && after.gifts === 20 && !(await one("SELECT 1 FROM gifts WHERE org_id=$1 AND idempotency_key=$2", [o.id, g.idempotency_key])) && after.job === "done 21/21 0 errors", { del: del.status, after });
     }
 
     // ── §7 · "Two gifts", stopped before the question is marked answered ───

@@ -929,11 +929,13 @@ async function writeGiftExtras(orgId, gift, extras, { actorId = null, actorName 
         result.matchAlreadyReceived = alreadyId;
       }
     } else {
-      const [existing] = await query("SELECT id FROM pledges WHERE matches_gift_id=? AND org_id=?", [gift.id, orgId]);
+      const [existing] = await query("SELECT id, donor_id FROM pledges WHERE matches_gift_id=? AND org_id=?", [gift.id, orgId]);
       result.matchPledgeId = existing?.id || null;
-      // FIX-163: the pledge was made and Steward stopped before it was put on the gift: finish it.
-      if (existing && (await query("UPDATE gifts SET match_employer_id=?, match_pledge_id=? WHERE id=? AND org_id=? AND match_pledge_id IS NULL RETURNING id", [m.employerId, existing.id, gift.id, orgId])).length)
+      // FIX-163: the pledge was made and Steward stopped before it was put on the gift, or before it was marked paid: finish both.
+      if (existing) {
+        await run("UPDATE gifts SET match_employer_id=?, match_pledge_id=? WHERE id=? AND org_id=? AND match_pledge_id IS NULL", [existing.donor_id, existing.id, gift.id, orgId]);
         await recalcPledgePayment(existing.id, orgId).catch(e => console.error("[match] recalc:", e.message));
+      }
     }
   }
   return result;
