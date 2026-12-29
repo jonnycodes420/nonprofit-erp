@@ -1420,11 +1420,12 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     } catch (e) { if (still(mine)) setApprovalNote(errorMessage(e)); else alert(errorMessage(e)); }
     return saved;
   };
-  const approveCampaign = async (c) => {
+  // FIX-181: `mark` came with the number of people on her screen. If somebody changed who gets it since, it isn't approved.
+  const approveCampaign = async (c, mark) => {
     try {
-      const r = await apiFetch(`/campaigns/${c.id}/approve`, { method: "POST", body: "{}" });
+      const r = await apiFetch(`/campaigns/${c.id}/approve`, { method: "POST", body: JSON.stringify({ mark }) });
       offerUndo({ message: r.sentence, undoAction: async () => { const x = await apiFetch(`/campaigns/${c.id}/unapprove`, { method: "POST", body: "{}" }); return x; } }, "approval");
-    } catch (e) { alert(errorMessage(e)); }
+    } catch (e) { alert(errorMessage(e)); if (e.error === "audience_changed") { setExpandedId(null); sendingRead.reload(); } }
   };
 
   const saveDraft = async (email) => {
