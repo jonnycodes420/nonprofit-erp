@@ -44,7 +44,7 @@ async function ledger(query, orgId, year, { plan, channels }) {
     if (want.has(key) && !met.has(key)) { met.add(key); continue; }
     const on = peopleOf(r);
     const off = aside({ ...r, memberIds: r.members }, now);
-    extra[!on.length || off === "erased" ? "erased" : off ? "trashed" : on.some(d => d.deceased) ? "deceased" : nothingLeft(r) ? "nothing" : "other"].push(r);
+    extra[!on.length || off === "erased" ? "erased" : off ? "trashed" : nothingLeft(r) ? "nothing" : on.some(d => d.deceased) ? "deceased" : "other"].push(r);
   }
   const unmade = plan.all.filter(e => !met.has(e.key));
   const rowsOf = list => list.slice(0, SHOWN).map(r => ({ donorId: r.donor_id, name: r.name || "A person on file" }));
@@ -54,7 +54,7 @@ async function ledger(query, orgId, year, { plan, channels }) {
   line("erased", extra.erased.length, `already sent or handed over to ${is(extra.erased.length, "a person", "people")} since erased. It stays as your record, with no name on it.`);
   line("trashed", extra.trashed.length, `for ${is(extra.trashed.length, "a person", "people")} now in the Trash. A run leaves ${is(extra.trashed.length, "it as it is", "them as they are")}.`, rowsOf(extra.trashed));
   line("deceased", extra.deceased.length, `for someone who has died. A run leaves ${is(extra.deceased.length, "it as it is", "them as they are")}.`, rowsOf(extra.deceased));
-  line("other", extra.other.length, `made by hand for someone today's list covers another way: on their household's, or on their own.`, rowsOf(extra.other));
+  line("other", extra.other.length, `for ${is(extra.other.length, "someone", "people")} today's list covers another way: on their household's, on another household's, or on their own.`, rowsOf(extra.other));
   line("nothing", extra.nothing.length, `for ${is(extra.nothing.length, "someone", "people")} with nothing left to state for ${year}. Making the statements again withdraws ${is(extra.nothing.length, "it", "them")}.`, rowsOf(extra.nothing));
 
   // ── every one ever made ──

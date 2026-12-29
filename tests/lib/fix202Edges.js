@@ -131,13 +131,14 @@ async function fix262(org, why, { ok, q, api, waitFor }) {
   await o.end();
 
   o = await org("h");   // somebody comes back, or gives, while a run is going (on the first statement it writes down)
-  for (const [k, n] of [["f2ha", "Ann Whitlow"], ["f2hb", "Bea Carrow"], ["f2hc", "Cal Dunmore"], ["f2hd", "Dee Fallow"]]) { await o.person(k, n); await o.gift(`${k}g`, k, 100, `${Y}-05-10`); }
-  await o.run(); await toTrash(o, ["f2hb"]); await o.refund("f2hcg", 100); await o.refund("f2hdg", 100);
-  await q(`CREATE OR REPLACE FUNCTION f262_mid() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW.org_id='${o.O}' THEN UPDATE donors SET deleted_at=NULL WHERE id='f2hb';
+  for (const [k, n] of [["f2ha", "Ann Whitlow"], ["f2hb", "Bea Carrow"], ["f2hc", "Cal Dunmore"], ["f2hd", "Dee Fallow"], ["f2he", "Eve Gann"]]) { await o.person(k, n); await o.gift(`${k}g`, k, 100, `${Y}-05-10`); }
+  await o.run(); await q(`DELETE FROM gifts WHERE id='f2heg'`); await toTrash(o, ["f2hb", "f2he"]); await o.refund("f2hcg", 100); await o.refund("f2hdg", 100);
+  await q(`CREATE OR REPLACE FUNCTION f262_mid() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW.org_id='${o.O}' THEN UPDATE donors SET deleted_at=NULL WHERE id IN ('f2hb','f2he');
     INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name) VALUES ('f2hcz','${o.O}','f2hc',30,'${Y}-06-10','cash','Check','system:test','test') ON CONFLICT DO NOTHING; END IF; RETURN NEW; END $f$`);
   await q(`CREATE TRIGGER f262_mid AFTER INSERT ON statement_run_items FOR EACH ROW EXECUTE FUNCTION f262_mid()`);
   let p; try { p = await press(o); } finally { await q(`DROP TRIGGER IF EXISTS f262_mid ON statement_run_items`); await q(`DROP FUNCTION IF EXISTS f262_mid()`); }
   ok("17w. brought back, or given a gift, while the run was going: theirs stays", JSON.stringify(p.gone) === JSON.stringify(["f2hd"]) && !!(await num(o, "f2hb")) && !!(await num(o, "f2hc")), p.gone);
+  ok("17w. brought back while it was going, with no gifts yet: the page didn't say theirs would go, so it stays", !!(await num(o, "f2he")) && p.r.left === 2, [p.r.left, p.gone]);
   await o.end();
 
   o = await org("i");   // households
@@ -154,6 +155,20 @@ async function fix262(org, why, { ok, q, api, waitFor }) {
   ok("17w. somebody who left with gifts of their own: said as out of date, and made again as theirs", why(h.r, "The one Household") !== "not named" && !/Nothing is left/.test(why(h.r, "The one Household")) && (await o.stand()).some(x => x.donor_id === "f2ionea" && x.type === "year_end"), h.r.outOfDate);
   ok("17w. both in the Trash: their household's stands, and nobody is told it is out of date", !named(h.r, "The three Household") && line(h.L, "trashed").n === 1 && line(h.L, "trashed").sentence === "for a person now in the Trash. A run leaves it as it is.", h.L.lines);
   ok("17w. and after it, nothing is left for a run to do", (await o.ready()).outOfDateTotal === 0, (await o.ready()).outOfDate);
+  await o.end();
+
+  o = await org("k");   // moved to another household, and somebody who has died with nothing left
+  await o.house("f2kold", "The Alder Household", "f2ka"); await o.house("f2knew", "The Birch Household", "f2ka"); await o.house("f2kfam", "The Cedar Household", "f2kc"); await o.house("f2kwas", "The Dogwood Household", "f2kd");
+  for (const [k, n, h] of [["f2ka", "Ada Alder", "f2kold"], ["f2kb", "Ben Alder", "f2kold"], ["f2kc", "Cy Cedar", "f2kfam"], ["f2kd", "Dot Dogwood", "f2kwas"], ["f2ke", "Ed Dogwood", "f2kwas"], ["f2kf", "Fay Elm", null]]) { await o.person(k, n, h ? { house: h, at: `${h} Lane` } : {}); await o.gift(`${k}g`, k, 100, `${Y}-03-10`); }
+  await o.run();
+  await q(`UPDATE donors SET household_id='f2knew' WHERE id IN ('f2ka','f2kb')`);                                                                   // a couple, together, with the same gifts
+  await q(`UPDATE donors SET household_id='f2kfam', address='f2kfam Lane' WHERE id='f2kd'`); await o.refund("f2keg", 100); await o.gift("f2kcz", "f2kc", 20, `${Y}-03-04`);   // one into another family's, which has a gift of its own
+  await q(`DELETE FROM gifts WHERE id='f2kfg'`); await q(`UPDATE donors SET deceased=true WHERE id='f2kf'`);
+  const K0 = await o.year(), k = await press(o), kWhy = n => why(k.r, n), papers = await o.stand();
+  ok("17w. a couple in another household now: their old one says where they are", kWhy("The Alder Household") === "Ada Alder is on the statement for The Birch Household now. Ben Alder is on the statement for The Birch Household now.", k.r.outOfDate);
+  ok("17w. in another family's household now: the old one never names that family's gifts", kWhy("The Dogwood Household").endsWith("Dot Dogwood is on the statement for The Cedar Household now.") && /\$100\.00 was refunded on/.test(kWhy("The Dogwood Household")) && !/\$20\.00/.test(kWhy("The Dogwood Household")), k.r.outOfDate);
+  ok("17w. and the run puts both right: each gift is on one statement", k.agrees && JSON.stringify(papers.map(x => { const s = typeof x.snapshot === "string" ? JSON.parse(x.snapshot) : x.snapshot; return s.donorName; }).sort()) === JSON.stringify(["The Birch Household", "The Cedar Household"]) && (await o.ready()).outOfDateTotal === 0, [papers.map(x => [x.donor_id, x.type]), (await o.ready()).outOfDate]);
+  ok("17w. somebody who died with nothing left: the year's list says it goes, as the page does, and it does", JSON.stringify(k.gone) === JSON.stringify(["f2kf"]) && line(K0, "nothing").n === 1 && !line(K0, "deceased").n && K0.foots && k.L.foots, [K0.lines, k.gone]);
   await o.end();
 
   o = await org("j");   // the books agree and the rows below cancel out
