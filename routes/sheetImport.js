@@ -1298,7 +1298,7 @@ async function runJob(req, body, importId, who) {
       const r = await writePlan({ req, body, importId, who, report });
       // a plan refused before writing leaves nothing to commit; throwing keeps that true
       if (r.status !== 201) { const e = new Error("refused"); e.refused = r; throw e; }
-      return r;
+      await require("../server/db/query").lockKept(); return r;   // FIX-197: its lock dropped, so nothing is kept
     }));
     // LIST-2: the tables the next screen reads, before she sees "done" (guarded, never blocks). FIX-126: and before the
     // import's own duplicate check just below, which read its new gifts as if the org had none.

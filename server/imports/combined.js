@@ -1067,6 +1067,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // A throw here rolls the whole import back (db.js withTransaction) and the
   // route answers 409 with the discrepancy named in dollars.
   ledger.assertBalanced();
+  await require("../db/query").lockKept();   // FIX-197: without its lock a second import may have read the org meanwhile, so nothing is kept
   }); // end withTransaction — nothing above has committed until here
   }); // end withAdvisoryLock(import:orgId)
 

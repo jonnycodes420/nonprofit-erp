@@ -274,6 +274,13 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
 - **A job that takes a lock works on the lock's own connection (FIX-149).** `withPinnedLock(key, fn, { wait, giveUpMs })` in
   `server/db/query.js`. In a job, a lock taken inside another shares its connection. Work done several at once inside one
   job counts together. In test mode a job past the rule says `[conn-rule]` in its log (`server/jobs/connectionRule.js`).
+- **A dropped database connection fails the work that was using it, and nothing else (FIX-197).** pg reports one as an "error"
+  event, on the pool or on the connection itself, and an event nobody listens for stops the process. So every pool in `server/` is made
+  inside `survive(new Pool(...), "name")`. The crash handler stays as it is: any other uncaught error still stops the process. Nothing is
+  tried again. The count since start is `/health` → `pool.dropped`, and `worker.pool.dropped`.
+- **A lock can go while its work carries on (FIX-197).** In a web request the lock and the work are on two connections. The database must
+  stop a second one (a unique key, or a row locked and read again); where it doesn't, call `await lockKept()` (`server/db/query.js`) just
+  before Stripe is asked or a transaction commits, and never after Stripe has acted: what it did is always recorded.
 - **`worker.js` is the worker service's start command; `WORKER=off` on the web says the same as
   `STEWARD_PROCESS=web`.** (JOBS-1)
 - **`STEWARD_PROCESS` decides the role:** unset runs the web and the jobs in one process (how prod

@@ -3,6 +3,7 @@
 // readSource("db.js"), which puts the pieces back in order.
 const { pool, LIMITS: PLAIN_LIMITS, once: plainOnce, onceNoJit } = require("./pool");
 const RULE = require("../jobs/connectionRule");
+const LOST = require("../shared/connectionLost");   // FIX-197
 const { limits: LIMITS, once } = RULE.counted(PLAIN_LIMITS, pool, plainOnce);   // FIX-149: a test counts what a job keeps; prod gets the same two
 const { toQuery } = require("./sql");   // REDTEAM-2
 const JOB_ACTOR = require("./jobActor");   // AUDIT-3: a background job's writes to tasks carry the job
@@ -281,7 +282,7 @@ async function withAdvisoryLock(key, fn, { giveUpMs = 0 } = {}) {
 }
 // Run fn while `client` keeps `key`; other locks a job takes inside fn go on the same connection (FIX-149, below).
 async function keepLock(client, key, fn) {
-  const s = sessionOn(serialized(client)), k = String(key);
+  const s = sessionOn(serialized(client), client), k = String(key);
   s.keys.add(k);   // the owner's own key: left work asking for it waits, as anybody else does
   try { return await lockSessions.run(s, () => LIMITS.holding(fn, client)); }   // PROFILE-SPEED-1
   finally {
@@ -359,7 +360,7 @@ function serialized(client) {
 async function withPinnedClient(fn) {
   const client = await LIMITS.checkout(pool);
   const one = serialized(client);
-  const st = { client: one, open: true, pinned: true, session: sessionOn(one) };
+  const st = { client: one, open: true, pinned: true, session: sessionOn(one, client) };
   try { return await ambientTx.run(st, () => LIMITS.holding(fn, client)); }
   catch (e) { throw LIMITS.translate(e); }
   finally { st.open = false; endSession(st.session, client); }
@@ -380,7 +381,19 @@ async function withPinnedClient(fn) {
 // Work left running when the owner ends (a fire-and-forget) keeps the connection until its own lock is let go.
 const lockSessions = new AsyncLocalStorage();
 const TAKEN = Symbol("lock taken");
-const sessionOn = client => ({ client, open: true, keys: new Set(), broken: false, free: null });
+function sessionOn(client, connection) {
+  const s = { client, open: true, keys: new Set(), broken: false, free: null, outer: lockSessions.getStore() };
+  LOST.keeps(connection, s.keys);   // FIX-197: so the log can say that a dropped connection kept a lock
+  return s;
+}
+// FIX-197 · IS THE LOCK STILL OURS? Work whose lock is on another connection carries on when that connection drops, and
+// somebody else can take the lock meanwhile. Where nothing in the database stops the second one, the work asks this just
+// before the step that can't be taken back. It asks each lock's own connection, and throws when one is gone.
+async function lockKept() {
+  for (let s = lockSessions.getStore(); s; s = s.outer) {
+    if (s.open && s.keys.size) await s.client.query("SELECT 1").catch(e => { throw new Error(`the lock this work kept is gone (${e.message}), so it stopped`); });
+  }
+}
 function endSession(s, client) {
   s.open = false;
   // After what was already asked on it, or that would run inside the next owner's transaction. One that could not let a
@@ -431,4 +444,4 @@ async function withPinnedLock(key, fn, { wait = true, giveUpMs = 0 } = {}) {
 function pinnedClient() { const st = ambientTx.getStore(); return st && st.open && st.pinned ? st.client : null; }
 // IMPORT-14: the ambient transaction's client, for a helper that takes one (personTrash.bringPeopleBack)
 const ambientClient = ambient;
-module.exports = { copyRows, ambientClient, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };
+module.exports = { lockKept, copyRows, ambientClient, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };

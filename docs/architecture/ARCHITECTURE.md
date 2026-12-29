@@ -257,6 +257,8 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
 - LOAD-1: a process may also open one connection to cancel an abandoned read (`requestLimits.cancelPool`), only while it cancels, closed after 10 s idle. Keep one spare per process under the pooler for it.
 - **Online gifts keep at most four of the web's ten, and what follows them three** (FIX-157, `server/shared/places.js`). Both keep one connection while they ask for another, and background work may start only while fewer than eight are in use, so together they stay under that and something can always finish. The two numbers are worked out from `DB_POOL_MAX` and `WEB_RESERVED_CONNECTIONS`. The rest wait in memory, holding nothing.
 - FIX-139: a process keeps its gift locks on one connection of their own (`server/shared/lockKeeper.js`), opened when a gift is being saved and closed after 10 s idle, so a gift waiting its turn never takes one from the pool. Keep one more spare per process: with both spares in use everywhere, 32 + 6 = 38 of 40.
+- **Every pool made in `server/` goes through `survive(pool, name)`** (FIX-197, `server/shared/connectionLost.js`), so a dropped connection fails only the work using it; `lockKeeper.js` listens for itself.
+- Work whose lock is on another connection carries on without it, so where nothing in the database stops a second one, it asks `lockKept()` just before the step that can't be taken back. Why: `docs/decisions/architecture.md`.
 
 ## Request limits (LOAD-1)
 
