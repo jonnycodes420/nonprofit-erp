@@ -27,7 +27,7 @@ run(async () => {
   ok("the ask list names the volunteer on file", said.includes(kept), (ask.body || {}).sentence);
   ok("the ask list leaves the erased record out", !said.includes(gone) && !/Erased person|Former donor \(erased\)/.test(said), (ask.body || {}).sentence);
 
-  const yr = civilPlusDays(0).slice(0, 4);
+  const yr = civilPlusDays(-3).slice(0, 4);   // the shifts' own year, so January 1 to 3 has them too
   const rep = await api("GET", `/volunteer-hub/report?from=${yr}-01-01&to=${civilPlusDays(0)}`, tok);
   const r = rep.body || {};
   const names = (r.byPerson || []).map(p => p.name);

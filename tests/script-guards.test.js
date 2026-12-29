@@ -655,6 +655,9 @@ const PROD_READONLY = [
   // FIX-139 — arch-check's gift-gate module: a pure SOURCE scan of server/ and routes/ for a door that asks "is this gift
   // already here?" outside the gate. No server, no database, no network, no writes.
   "giftGateRule",
+  // FIX-185 — arch-check's donor-send-names module: a pure SOURCE scan of server/, routes/ and shared/ for a donor email
+  // that doesn't say whose it is. No server, no database, no network, no writes.
+  "donorSendNames",
   // GATE-1 — every sentence in docs/INVARIANTS.md has a guard, and every fixed fleet ID has its test.
   // Reads docs/ and tests/ only. No server, no database, no network, no writes. Exit 1 on a finding.
   "invariants-check",

@@ -24,6 +24,12 @@
 // Planted (ATLAS-5 report): todayIn reading UTC instead of the org's zone
 // turns §1 red.
 "use strict";
+// NEWYEAR-1: its people gave and talked on dates earlier "this year", and on Jan 1 none of those has come. A day of its own, with a year behind it.
+// The built client calls the shard's own server; the browser leg sends those calls to this day's server instead.
+const PIN = require("./lib/pinnedStack");
+process.env.DIST_API = process.env.DIST_API || process.env.BASE || "";
+process.env.CORS_ORIGIN = process.env.CORS_ORIGIN || process.env.APP_URL || "http://localhost:4173";
+if (!PIN.runPinnedOrContinue(__filename, { at: () => PIN.nextCalendarNoon("11-17") })) return;
 
 const http = require("http");
 const path = require("path");
@@ -233,7 +239,7 @@ function expected(phrase, today) {
   ok("§8 the read goes to the smaller model", /haiku/.test(read.model || ""), CALLS);
 
   // §3 and the bell: a browser leg against the shard's server and this shard's dist.
-  await require("./atlas5/browser").leg({ ok, F, base: process.env.BASE_SHARD, q, api, tok });
+  await require("./atlas5/browser").leg({ ok, F, base: process.env.BASE_SHARD, distApi: process.env.DIST_API, q, api, tok });
 
   console.log("\n§9 nothing was sent");
   ok("§9 the mail sink is empty", MAIL.length === 0, MAIL.length);

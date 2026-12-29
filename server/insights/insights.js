@@ -1448,10 +1448,12 @@ function nextMoveFor(result, donorId) {
   result.cards.forEach((c, n) => {
     if (c.homeOnly || c.kind === "review") return;
     const it = c.items.find(i => i.ids.includes(donorId));
-    if (it) found.push({ c, it, n, onDeck: !!TAB_OF[c.kind] });
+    if (it) found.push({ c, it, n, onDeck: onDeck(c.kind) });
   });
   return pickMove(found);
 }
+// Whether a kind of card is a move on Home's deck. One that isn't (records to link) is a person's step only when nothing on it is.
+const onDeck = kind => !!TAB_OF[kind];
 // The one move among a person's card items (nextMoveFor's rule).
 function pickMove(found) {
   if (!found.length) return null;
@@ -1468,7 +1470,7 @@ function movesByPerson(result) {
     if (c.homeOnly || c.kind === "review") return;
     for (const it of c.items) for (const id of it.ids) {
       const l = found.get(id) || found.set(id, []).get(id);
-      if (!l.length || l[l.length - 1].n !== n) l.push({ c, it, n, onDeck: !!TAB_OF[c.kind] });   // the first item of a card that names them
+      if (!l.length || l[l.length - 1].n !== n) l.push({ c, it, n, onDeck: onDeck(c.kind) });   // the first item of a card that names them
     }
   });
   return new Map([...found].map(([id, l]) => [id, pickMove(l)]));
@@ -1476,5 +1478,5 @@ function movesByPerson(result) {
 
 module.exports = { movesByPerson, sameNamesApart,
   RUNG_LABEL, RUNG_SENTENCE, STATUS_LABEL, RANK_ORDER, OUTCOME_DAYS, GIFT_TYPES, GIFT_TYPE_LABEL,
-  computeInsights, ready, buildDeck, oneAsk, fitMove, CAME_DAYS, withDrift, withEventGuests, DECK_TABS, nextMoveFor, undatedNote, giftTypeOf, notAGift, readGift, rhythmOf, naturalCents, numbersIn, numbersOk, money, longDate,
+  computeInsights, ready, buildDeck, oneAsk, fitMove, CAME_DAYS, withDrift, withEventGuests, DECK_TABS, nextMoveFor, onDeck, undatedNote, giftTypeOf, notAGift, readGift, rhythmOf, naturalCents, numbersIn, numbersOk, money, longDate,
 };

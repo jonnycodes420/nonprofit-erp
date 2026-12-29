@@ -76,8 +76,11 @@ const DECLARATIONS = [
   D("GET", "/touch-batches/titles", "scoped"),   // FLOWS-20: a portfolio user is offered only titles they logged
   D(ANY, /^\/donors\/bulk-(tag|stage)$/, "param", { ids: "donor" }),
   D("POST", "/tasks/bulk", "param", { ids: "task" }),
-  // Atlas reads only their people (server/atlas portfolio filter).
-  D(ANY, /^\/atlas(\/|$)/, "scoped", { params: { id: null, key: null } }),
+  // Atlas reads only their people (server/atlas portfolio filter), and what was asked of it is theirs when they asked it.
+  D(ANY, /^\/atlas\/actions\/:id(\/|$)/, "scoped", { params: { id: "atlasaction" } }),
+  D(ANY, /^\/atlas\/fixes\/:id(\/|$)/, "scoped", { params: { id: "atlasfix" } }),
+  D(ANY, /^\/atlas\/:id(\/|$)/, "scoped", { params: { id: "atlasrequest" } }),
+  D(ANY, /^\/atlas(\/|$)/, "scoped", { params: { key: null } }),
 
   // ── CLOSED inside the person's routes: someone else's mail, merges, ─────
   // imports, wealth and the owner (an admin's job).

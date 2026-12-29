@@ -21,7 +21,7 @@
 const bcrypt = require("bcryptjs");
 
 const READY_MS = 2000;
-// The walk's org: 1,000 people; 3,600 gifts over six years is about 500 this year.
+// The walk's org: 1,000 people; 3,600 gifts over six years is about 600 a year.
 const WALK_ORG = { id: "org_perf4walk", slug: "perf4walk", name: "Larkspur Tide Mutual Aid", tier: "medium", n: 941,
   donors: 1000, gifts: 3600, interactions: 3000, tasks: 40, subs: 10, users: 2 };
 const BIG_ORG = { id: "org_perf4big", slug: "perf4big", name: "Copperfield Commons Trust", tier: "large", n: 942,
@@ -129,8 +129,9 @@ async function measurePages(browser, opts, { runs = 3, only = null } = {}) {
 async function checkSevenPages({ ok, browser, q, api, app, base, runs = 3 }) {
   const who = await seedOrg(q, WALK_ORG);
   const [{ d, g }] = await q(`SELECT (SELECT COUNT(*) FROM donors WHERE org_id=$1)::int d,
-     (SELECT COUNT(*) FROM gifts WHERE org_id=$1 AND date >= to_char(date_trunc('year', CURRENT_DATE), 'YYYY-MM-DD'))::int g`, [WALK_ORG.id]);
-  ok(`PERF-4: the walk-sized org has 1,000 people and about 500 gifts this year (${g})`, d === 1000 && g > 300 && g < 700, { d, g });
+     (SELECT COUNT(*) FROM gifts WHERE org_id=$1 AND date > to_char(CURRENT_DATE - 365, 'YYYY-MM-DD'))::int g`, [WALK_ORG.id]);
+  // Twelve months, not "this year": the seeder spreads its gifts back from today, so a new year holds none on Jan 1 and not 300 until July.
+  ok(`PERF-4: the walk-sized org has 1,000 people and about 600 gifts in the last twelve months (${g})`, d === 1000 && g > 300 && g < 700, { d, g });
   const opts = { app, base, api, ...who };
   const rows = await measurePages(browser, opts, { runs });
   for (const r of rows) {

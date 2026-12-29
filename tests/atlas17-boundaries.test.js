@@ -30,7 +30,8 @@ const ORG_NAME = "Atlas Seventeen Walk (test)", OTHER_NAME = "Quillmere Youth Co
 const PASSWORD = "loadtest1234";
 const ADMIN = "atlas17-admin@fixture.test", OFFICER = "atlas17-officer@fixture.test", OTHER_ADMIN = "atlas17-other@fixture.test";
 const usd = c => "$" + (Math.round(c) / 100).toLocaleString("en-US", { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
-const centsIn = s => { const m = /\$([\d,]+(?:\.\d{2})?)/.exec(String(s || "")); return m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : null; };
+// "Nothing was raised in January so far" is $0: on the 1st of a month the single question says it in words.
+const centsIn = s => { if (/^Nothing was raised in /.test(String(s || ""))) return 0; const m = /\$([\d,]+(?:\.\d{2})?)/.exec(String(s || "")); return m ? Math.round(Number(m[1].replace(/,/g, "")) * 100) : null; };
 const nIn = (s, re) => { const m = re.exec(String(s || "")); return m ? Number(m[1].replace(/,/g, "")) : null; };
 
 async function ask(tok, text, followsId) {

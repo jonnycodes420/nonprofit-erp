@@ -135,14 +135,15 @@ async function reset() {
   await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES
            ('d_v4_mc',$1,'Margaret Chen',$2,'active','["donor"]'::jsonb,${sys}),
            ('d_v4_tf',$1,'Tobias Fairweather','tobias@example.org','active','["donor"]'::jsonb,${sys})`, [ORG, DONOR_MAIL]);
+  const soFar = md => (`${year}-${md}` < today ? `${year}-${md}` : today);   // this year's, and never ahead of today
   const past = [[`${Number(year) - 1}-03-01`, 20000], [`${Number(year) - 2}-03-01`, 15000], [`${Number(year) - 3}-03-01`, 15000], [`${Number(year) - 4}-03-01`, 15000],
     [`${Number(year) - 5}-03-01`, 15000], [`${Number(year) - 6}-03-01`, 15000], [`${Number(year) - 7}-03-01`, 15000], [`${Number(year) - 8}-03-01`, 15000],
     [`${Number(year) - 9}-03-01`, 12500], [`${Number(year) - 10}-03-01`, 10000],
-    [`${year}-02-01`, 10000], [`${year}-05-01`, 15000], [`${year}-08-24`, 15000]];
+    [soFar("02-01"), 10000], [soFar("05-01"), 15000], [soFar("08-24"), 15000]];
   for (const [i, [d, a]] of past.entries())
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,acknowledgement_sent,created_by,created_by_name) VALUES ($1,$2,'d_v4_mc',$3,$4,'cash',true,${sys})`, [`g_v4_${i}`, ORG, a, d]);
   await q(`UPDATE donors SET total_giving=187500, gift_count=13, first_gift_date=$2, last_gift_amount=15000, last_gift_date=$3 WHERE id='d_v4_mc' AND org_id=$1`,
-    [ORG, `${Number(year) - 10}-03-01`, `${year}-08-24`]);
+    [ORG, `${Number(year) - 10}-03-01`, soFar("08-24")]);
   // Her coffee today, Sep 19's step, an open $25,000 ask, a journey, a group, an upcoming campaign.
   // The coffee is on NOW, by the run's clock: it began earlier today (never
   // before her midnight) and ends after now, so it is "upcoming" at any hour.

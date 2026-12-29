@@ -20,11 +20,11 @@
 // removing `E.org` from whereFor's parts turned §1 red with org B's rows counted.
 const { ok, summary, q, closeDb } = require("./helpers");
 const AQ = require("../server/ai/askQuery");
-const { civilDay } = require("./clock");
+const { civilDay, dayOffset } = require("./clock");
 
 const A = "org_ask4a", B = "org_ask4b";
 const today = civilDay();
-const yr = today.slice(0, 4);
+const ago = n => dayOffset(-n);   // days back, not "15 January this year": on Jan 1 that is still to come
 
 (async () => {
   for (const o of [A, B]) {
@@ -39,10 +39,10 @@ const yr = today.slice(0, 4);
   const Gs = [[A, "p1", 100], [A, "p2", 250], [B, "p1", 9999]];
   let i = 0;
   for (const [o, k, amt] of Gs) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,payment_method,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'Check','system:test','test')`,
-    [`g_${o}_${++i}`, o, `d_${o}_${k}`, amt, `${yr}-01-15`]);
+    [`g_${o}_${++i}`, o, `d_${o}_${k}`, amt, ago(90)]);
   for (const [o, k, , , vol] of P) {
-    await q(`INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by) VALUES ($1,$2,$3,'call',$4,'hello','system:test')`, [`i_${o}_${k}`, o, `d_${o}_${k}`, `${yr}-02-01`]);
-    if (vol) await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'usher','system:test','test')`, [`s_${o}_${k}`, o, `d_${o}_${k}`, `${yr}-03-01`, o === A ? 4 : 12]);
+    await q(`INSERT INTO interactions (id,org_id,donor_id,type,date,note,created_by) VALUES ($1,$2,$3,'call',$4,'hello','system:test')`, [`i_${o}_${k}`, o, `d_${o}_${k}`, ago(60)]);
+    if (vol) await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,role,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'usher','system:test','test')`, [`s_${o}_${k}`, o, `d_${o}_${k}`, ago(30), o === A ? 4 : 12]);
   }
   try {
     const runA = async raw => { const v = AQ.validateQuery(raw); if (!v.ok) throw new Error("refused " + v.refused); return AQ.runQuery(A, v.plan, today); };

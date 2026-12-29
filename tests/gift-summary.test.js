@@ -17,6 +17,8 @@
 //            the people changed since, never the whole org; a row for another day is not read; a planted wrong rank in
 //            the stored row goes red here and in the truth check (surfacesAgree roomStore).
 //   §ready   an org still pending its backfill is not read from the summary, and the backfill makes it ready.
+//   §limits  (FIX-234, tests/lib/fix234Checks.js) the time limits the count, the check and an import's tidying up set for
+//            themselves are gone from every connection afterwards, and a scan finds any other left on.
 // Fixture org only, fake people, nothing sends. Run: node tests/gift-summary.test.js (server on $BASE).
 "use strict";
 const bcrypt = require("bcryptjs");
@@ -366,6 +368,8 @@ const save = (tok, id, amount, date, extra = {}) => api("POST", `/donors/${id}/g
     const pend = await q(`SELECT 1 FROM gift_summary_pending WHERE org_id=$1`, [ORG]);
     const d = await driftOf(null);
     ok("§ready the backfill adds every person up and the org is ready", (await GS.ready(ORG)) === true && !pend.length && d.fix.length === 0 && d.rows.filter(r => r.stored).length >= 8, [pend.length, d.fix.slice(0, 3)]);
+    // ── §limits (FIX-234): the count and the check hand their connection back as it came ──
+    await require("./lib/fix234Checks").run({ ok, q, ORG });
     await pool.end().catch(() => {});
   }
 

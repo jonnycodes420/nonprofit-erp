@@ -791,14 +791,16 @@ async function main() {
   //   THREE people gave their very first gift to Harborlight through it.
   // Drawn from donors who ARE giving this year, so none of the eleven drifted
   // donors (the thesis: nothing this year) is quietly made to give.
+  // "This year's" is the last spring that is over: until June 1 the appeal has not run yet, and its gifts would be dated ahead.
+  const SY = TODAY > dateIn(YEAR, 5, 31) ? YEAR : YEAR - 1;
   const SPRING = { last: "camp_b72demo_spring_prev", now: "camp_b72demo_spring" };
   const springEight = [];   // the eleven not back yet: their touches are written after writeAll
   await q(`INSERT INTO campaigns (id,org_id,name,type,status,goal_amount,start_date,end_date)
            VALUES ($1,$2,$3,'appeal','completed',40000,$4,$5), ($6,$2,$7,'appeal','completed',45000,$8,$9)`,
-    [SPRING.last, ORG, `Spring Appeal ${YEAR - 1}`, dateIn(YEAR - 1, 3, 1), dateIn(YEAR - 1, 5, 31),
-     SPRING.now, `Spring Appeal ${YEAR}`, dateIn(YEAR, 3, 13), dateIn(YEAR, 5, 31)]);
+    [SPRING.last, ORG, `Spring Appeal ${SY - 1}`, dateIn(SY - 1, 3, 1), dateIn(SY - 1, 5, 31),
+     SPRING.now, `Spring Appeal ${SY}`, dateIn(SY, 3, 13), dateIn(SY, 5, 31)]);
   {
-    const givingNow = new Set(gifts.filter(g => String(g.date).startsWith(String(YEAR))).map(g => g.donorId));
+    const givingNow = new Set(gifts.filter(g => String(g.date).startsWith(String(SY))).map(g => g.donorId));
     const drifted = new Set(driftedIds);
     const pool = donors.filter(d => d.status === "mid" && givingNow.has(d.id) && !drifted.has(d.id)).slice(0, 30);
     const LAPSED = [2500, 2000, 1500, 1200, 1000, 1000, 800, 750, 600, 500, 400];   // eleven, nothing yet
@@ -807,27 +809,27 @@ async function main() {
     const REST = [800, 750, 700, 650, 600, 600, 500, 500, 500, 400, 400, 350, 300]; // seven more, six the same
     pool.forEach((d, i) => {
       if (i < 11) {
-        addGift(d.id, LAPSED[i], dateIn(YEAR - 1, 3, 20 + (i % 9)), { campaign: `Spring Appeal ${YEAR - 1}`, campaignId: SPRING.last });
+        addGift(d.id, LAPSED[i], dateIn(SY - 1, 3, 20 + (i % 9)), { campaign: `Spring Appeal ${SY - 1}`, campaignId: SPRING.last });
         springEight.push(d.id); return;
       }
       if (i < 13) {
-        addGift(d.id, LATE[i - 11], dateIn(YEAR - 1, 5, 22 + (i - 11) * 4), { campaign: `Spring Appeal ${YEAR - 1}`, campaignId: SPRING.last });
+        addGift(d.id, LATE[i - 11], dateIn(SY - 1, 5, 22 + (i - 11) * 4), { campaign: `Spring Appeal ${SY - 1}`, campaignId: SPRING.last });
         return;
       }
       if (i < 17) {
         const [was, now] = LESS[i - 13];
-        addGift(d.id, was, dateIn(YEAR - 1, 4, 2 + i), { campaign: `Spring Appeal ${YEAR - 1}`, campaignId: SPRING.last });
-        addGift(d.id, now, dateIn(YEAR, 4, 2 + i), { campaign: `Spring Appeal ${YEAR}`, campaignId: SPRING.now });
+        addGift(d.id, was, dateIn(SY - 1, 4, 2 + i), { campaign: `Spring Appeal ${SY - 1}`, campaignId: SPRING.last });
+        addGift(d.id, now, dateIn(SY, 4, 2 + i), { campaign: `Spring Appeal ${SY}`, campaignId: SPRING.now });
         return;
       }
       const k = i - 17, was = REST[k] || 250;
       const now = k < 7 ? Math.round(was * 1.5 / 50) * 50 : was;
-      addGift(d.id, was, dateIn(YEAR - 1, 4, 1 + (k % 27)), { campaign: `Spring Appeal ${YEAR - 1}`, campaignId: SPRING.last });
-      addGift(d.id, now, dateIn(YEAR, 4, 1 + (k % 27)), { campaign: `Spring Appeal ${YEAR}`, campaignId: SPRING.now });
+      addGift(d.id, was, dateIn(SY - 1, 4, 1 + (k % 27)), { campaign: `Spring Appeal ${SY - 1}`, campaignId: SPRING.last });
+      addGift(d.id, now, dateIn(SY, 4, 1 + (k % 27)), { campaign: `Spring Appeal ${SY}`, campaignId: SPRING.now });
     });
     [["Imogen Fairweather", 500], ["Ruth Okonkwo-Hale", 250], ["Calvin Ashdown", 150]].forEach(([name, amt], i) => {
       const id = addDonor(name, name.toLowerCase().replace(/[^a-z]+/g, ".") + "@example.demo", { status: "new", stage: "prospect" });
-      addGift(id, amt, dateIn(YEAR, 4, 10 + i * 3), { campaign: `Spring Appeal ${YEAR}`, campaignId: SPRING.now });
+      addGift(id, amt, dateIn(SY, 4, 10 + i * 3), { campaign: `Spring Appeal ${SY}`, campaignId: SPRING.now });
     });
   }
 
@@ -2996,12 +2998,15 @@ async function main() {
     // Every gift here already belongs to a campaign — there are no unattributed
     // ones in this window, which the first cut of this block assumed and which
     // its own assertion caught on the first run.
+    // In January and early February the window reaches into last year, whose
+    // annual fund is a name on the gift and not a campaign here, so those count
+    // too: on Jan 1 this year's own fund has a day of gifts and the seed refused.
     const autumn = await q(
       `SELECT id, donor_id FROM gifts
-        WHERE org_id = $1 AND campaign_id = 'camp_b72demo' AND amount BETWEEN 50 AND 2500
+        WHERE org_id = $1 AND (campaign_id = 'camp_b72demo' OR (campaign_id IS NULL AND date < $4)) AND amount BETWEEN 50 AND 2500
           AND date >= $2 AND date <= $3
         ORDER BY date DESC LIMIT 34`,
-      [ORG, orgTime.addDays(TODAY, -45), TODAY]);
+      [ORG, orgTime.addDays(TODAY, -45), TODAY, dateIn(YEAR, 1, 1)]);
     for (const [i, g] of autumn.entries()) {
       await q(`UPDATE gifts SET campaign_id = $1,
                  -- EVERY THIRD DONOR CHOSE TO BE NAMED, and the rest are
@@ -3627,8 +3632,13 @@ async function main() {
     const pick = (table, r) => { let acc = 0; for (const [t, w] of table) { acc += w; if (r < acc) return t; } return table[table.length - 1][0]; };
     const rows = [];
     let quietN = 0, withN = 0;
+    // NEWYEAR-1: a prospect promised "Some" or "Not yet known" gets a small donor's
+    // few emails on every date. Ingrid Solvang sits near rank 320, and from January
+    // she crossed it: a mid donor's calls made her "Strong".
+    const PR1 = require("../seed/prospect1-prospects");
+    const FEW = new Set(PR1.PEOPLE.filter(x => x[4] !== "strong").map(x => PR1.P + x[0]));
     people.forEach((p, rank) => {
-      const tier = rank < 80 ? "major" : rank < 320 ? "mid" : "small";
+      const tier = FEW.has(p.id) ? "small" : rank < 80 ? "major" : rank < 320 ? "mid" : "small";
       // A repeat giver is somebody the office has talked to; Drift reads
       // exactly these people, so its list carries the conversations.
       const regular = Number(p.gift_count) >= 2;

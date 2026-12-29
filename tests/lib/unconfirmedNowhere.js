@@ -148,6 +148,7 @@ async function ask({ api, ORG, s }) {
   const FS = require("../../server/figures");
   for (const key of Object.keys(FS.SOURCES || {}))
     paths.push(`/figures/${key}/rows?donor=${s.rex}&campaign=${ORG}_c&page=${ORG}_p&gpage=${ORG}_p&event=${ORG}_e&fundraiser=${ORG}_f&from=${s.year - 3}-01-01&to=${s.today}`);
+  paths.push(`/receipts/year-end/ready?year=${s.year}`);   // asked with no year early in January, it reads last year's
   const out = [];
   const lane = async () => { for (let p = paths.shift(); p; p = paths.shift()) { const r = await api("GET", p, s.tok).catch(() => null); if (r) out.push({ path: p, status: r.status, hits: isFile(r.body) ? bigNumbers(await inside(p, s.tok)) : typeof r.body === "object" ? bigNumbers(r.body) : bigNumbers(String(r.body || "").slice(0, 2e6)) }); } };
   await Promise.all(Array.from({ length: 6 }, lane));
