@@ -11,6 +11,8 @@ const express = require("express");
 const VP = require("../volunteers/volunteerPage");   // VOL-PAGE-1: a volunteer page is a giving_pages row of kind volunteer
 const MP = require("../memberships/membershipPage");  // PAGES-1: so is a membership page, of kind membership
 const GPE = require("./givingPageEdit");  // GIVE-EDIT-1: a page's own fields, drafted and published in the one editor
+const PD = require("./pageDraft");   // FIX-165: a change made in Settings is in the waiting draft too
+const { withAmbientTransaction } = require("../../db");
 const SPH = require("../shared/startPhotos");   // FIX-68: the photos a new page starts with
 const PL = require("./pageLive");   // SAFE-2 item 1: born a Draft; Publish refuses while Stripe can't take a gift
 const PROG = require("../../shared/numbers/pageProgress");   // FIX-70 item 6: a page's goal, raised and givers, once
@@ -229,9 +231,8 @@ app.get("/giving-page-templates", requireAuth, requireAdmin, wrap(async (req, re
 }));
 
 app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
-  const existingRows = await query("SELECT *, to_char(ends_on,'YYYY-MM-DD') AS ends_on_text FROM giving_pages WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
-  if (!existingRows.length) return res.status(404).json({ error: "Not found" });
-  const existing = existingRows[0];
+  const seen = await givingPageOr404(req.params.id, req.user.orgId);
+  if (!seen) return res.status(404).json({ error: "Not found" });
   const { title, goalAmount, story, imageUrl, fundId, slug, status, campaignId } = req.body;
   const validationErr = validateGivingPageFields(title, story, imageUrl, goalAmount);
   if (validationErr) return res.status(400).json({ error: validationErr });
@@ -257,48 +258,56 @@ app.put("/giving-pages/:id", requireAuth, requireAdmin, checkWriteAccess, wrap(a
   }
   // SAFE-2 item 1: making a giving page live (Draft or Archived to Active) is refused,
   // in one sentence, while Stripe can't take a gift for the org.
-  if (status === "active" && existing.status !== "active" && (existing.page_kind || "give") === "give") {
+  if (status === "active" && seen.status !== "active" && (seen.page_kind || "give") === "give") {
     const no = await PL.publishRefusal({ query, run, stripeChargesEnabled }, req.user.orgId);
     if (no) return res.status(409).json(no);
   }
-  let finalSlug = existing.slug;
-  if (slug !== undefined) {
-    const requestedSlug = slugifyGivingPage(slug || title || existing.title);
-    if (requestedSlug !== existing.slug) {
-      finalSlug = await uniqueGivingPageSlug(req.user.orgId, requestedSlug, existing.id);
+  // FIX-165: the save and what it puts into the waiting draft are one change, read and written with the row locked.
+  const found = await withAmbientTransaction(async () => {
+    const existing = await PD.lockedPage(query, req.params.id, req.user.orgId);
+    if (!existing) return false;
+    let finalSlug = existing.slug;
+    if (slug !== undefined) {
+      const requestedSlug = slugifyGivingPage(slug || title || existing.title);
+      if (requestedSlug !== existing.slug) {
+        finalSlug = await uniqueGivingPageSlug(req.user.orgId, requestedSlug, existing.id);
+      }
     }
-  }
-  await run(
-    // BUILD-103 — `p2p_enabled` is what makes this page a peer-to-peer
-    // campaign. A partial update that does not mention it leaves it exactly
-    // as it was: the archive toggle must not turn a live walk off.
-    // PARITY-2 Part 2: `p2p_requires_approval` and `ends_on` move the same
-    // way: only when the request names them.
-    `UPDATE giving_pages SET title=?, goal_amount=?, story=?, image_url=?, fund_id=?, slug=?, status=?, campaign_id=?, p2p_enabled=?,
-            p2p_requires_approval=?, ends_on=?::date, updated_at=NOW()
-     WHERE id=? AND org_id=?`,
-    [
-      title?.trim() || existing.title,
-      goalAmount !== undefined ? (goalAmount ? parseFloat(goalAmount) : null) : existing.goal_amount,
-      story !== undefined ? story : existing.story,
-      imageUrl !== undefined ? imageUrl : existing.image_url,
-      fundId !== undefined ? (fundId || null) : existing.fund_id,
-      finalSlug,
-      status && ["active", "archived", "draft"].includes(status) ? status : existing.status,   // POLISH-8: draft = unpublished
-      campaignId !== undefined ? (campaignId || null) : existing.campaign_id,
-      req.body.p2pEnabled !== undefined ? !!req.body.p2pEnabled : existing.p2p_enabled,
-      req.body.p2pRequiresApproval !== undefined ? !!req.body.p2pRequiresApproval : existing.p2p_requires_approval === true,
-      req.body.endsOn !== undefined ? endsOnValue : existing.ends_on_text,
-      req.params.id, req.user.orgId,
-    ]
-  );
-  // MONEY-5 item 2: peer-to-peer turned on for a page with no campaign and no gifts yet gets its campaign
-  // row. A page that already took gifts is left to scripts/ops/money5-p2p-campaigns.js (its gifts carry no
-  // campaign, so attaching one here would move its public bar).
-  if (req.body.p2pEnabled === true && existing.p2p_enabled !== true && !existing.campaign_id && campaignId === undefined) {
-    const [had] = await query(`SELECT 1 FROM gifts WHERE giving_page_id = ? AND org_id = ? LIMIT 1`, [req.params.id, req.user.orgId]);
-    if (!had) await require("./p2pCampaign").ensureP2pCampaign({ query, run, newId, actor: actor(req) }, req.user.orgId, req.params.id);
-  }
+    await run(
+      // BUILD-103 — `p2p_enabled` is what makes this page a peer-to-peer
+      // campaign. A partial update that does not mention it leaves it exactly
+      // as it was: the archive toggle must not turn a live walk off.
+      // PARITY-2 Part 2: `p2p_requires_approval` and `ends_on` move the same
+      // way: only when the request names them.
+      `UPDATE giving_pages SET title=?, goal_amount=?, story=?, image_url=?, fund_id=?, slug=?, status=?, campaign_id=?, p2p_enabled=?,
+              p2p_requires_approval=?, ends_on=?::date, updated_at=NOW()
+       WHERE id=? AND org_id=?`,
+      [
+        title?.trim() || existing.title,
+        goalAmount !== undefined ? (goalAmount ? parseFloat(goalAmount) : null) : existing.goal_amount,
+        story !== undefined ? story : existing.story,
+        imageUrl !== undefined ? imageUrl : existing.image_url,
+        fundId !== undefined ? (fundId || null) : existing.fund_id,
+        finalSlug,
+        status && ["active", "archived", "draft"].includes(status) ? status : existing.status,   // POLISH-8: draft = unpublished
+        campaignId !== undefined ? (campaignId || null) : existing.campaign_id,
+        req.body.p2pEnabled !== undefined ? !!req.body.p2pEnabled : existing.p2p_enabled,
+        req.body.p2pRequiresApproval !== undefined ? !!req.body.p2pRequiresApproval : existing.p2p_requires_approval === true,
+        req.body.endsOn !== undefined ? endsOnValue : existing.ends_on_text,
+        req.params.id, req.user.orgId,
+      ]
+    );
+    // MONEY-5 item 2: peer-to-peer turned on for a page with no campaign and no gifts yet gets its campaign
+    // row. A page that already took gifts is left to scripts/ops/money5-p2p-campaigns.js (its gifts carry no
+    // campaign, so attaching one here would move its public bar).
+    if (req.body.p2pEnabled === true && existing.p2p_enabled !== true && !existing.campaign_id && campaignId === undefined) {
+      const [had] = await query(`SELECT 1 FROM gifts WHERE giving_page_id = ? AND org_id = ? LIMIT 1`, [req.params.id, req.user.orgId]);
+      if (!had) await require("./p2pCampaign").ensureP2pCampaign({ query, run, newId, actor: actor(req) }, req.user.orgId, req.params.id);
+    }
+    await PD.carryLiveChange({ query, run }, existing, { steward: campaignId === undefined ? ["campaignId"] : [] });
+    return true;
+  });
+  if (!found) return res.status(404).json({ error: "Not found" });
   const rows = await query(
     `SELECT gp.*, ${PROG.PAGE_RAISED("gp")} AS raised_amount
      FROM giving_pages gp WHERE gp.id=?`,
@@ -770,13 +779,22 @@ app.put("/giving-pages/:id/form", requireAuth, requireAdmin, checkWriteAccess, w
   const pg = await givingPageOr404(req.params.id, req.user.orgId);
   if (!pg) return res.status(404).json({ error: "not_found" });
   const orgFundIds = await orgFundIdsFor(req.user.orgId);
-  const v = F.validateFormConfig(req.body && req.body.config, { orgFundIds });
+  // FIX-165: read and saved with the row locked. `change` names only the choices to change, on the form as it is saved
+  // now (Settings, Form options), so a screen opened a while ago can't put its old copy of the rest back.
+  const v = await withAmbientTransaction(async () => {
+    const was = await PD.lockedPage(query, pg.id, req.user.orgId);
+    if (!was) return null;
+    const had = F.normalizeFormConfig(was.form_config, { orgFundIds }), change = req.body && req.body.change;
+    const checked = F.validateFormConfig(change && typeof change === "object" && !Array.isArray(change) ? { ...had, ...change } : req.body && req.body.config, { orgFundIds });
+    if (!checked.ok) return checked;
+    await run("UPDATE giving_pages SET form_config=?, updated_at=NOW() WHERE id=? AND org_id=?", [JSON.stringify(checked.config), pg.id, req.user.orgId]);
+    await PD.carryFormChange(run, was, had, checked.config);
+    return checked;
+  });
+  if (!v) return res.status(404).json({ error: "not_found" });
   // EVERY BAD FIELD IS NAMED, not just the first — an editor that reports one
   // problem at a time makes somebody press save five times to learn five things.
   if (!v.ok) return res.status(400).json({ error: v.errors[0].message, code: "bad_form_config", errors: v.errors });
-
-  await run("UPDATE giving_pages SET form_config=?, updated_at=NOW() WHERE id=? AND org_id=?",
-    [JSON.stringify(v.config), pg.id, req.user.orgId]);
 
   // A CUSTOM QUESTION IS A CUSTOM FIELD ON THE PERSON, created here so an answer
   // is queryable in the report builder like any other field (Part 3 writes the
@@ -919,25 +937,39 @@ app.put("/giving-pages/:id/page/settings", requireAuth, requireAdmin, checkWrite
     patch.imageUrl = v.widget.image;
   }
   delete patch.imageData;
-  const base = GPE.currentSettings(pg, F, ids.orgFundIds);
-  const v = GPE.validateSettings(base, patch, F, ids);
-  if (!v.ok) return res.status(400).json({ error: v.errors[0].message, code: "bad_page_settings", errors: v.errors });
-  // GIFTS-3 item 4: she set the form (a frequency, the amounts, a choice), so the
-  // form she set is the page's form, even when its values happen to be Steward's
-  // defaults. Without this the preview and Publish kept a never-set-up page's old
-  // form (monthly first, an Annual button, the org's $10 to $500 ladder).
-  if (sent.formSet === true || base.formSet === true) v.settings.formSet = true;
-  // EDITOR-1: "stock" is believed only of a photo that IS one of Steward's.
-  if (v.settings.imageMeta && v.settings.imageMeta.stock && !(await require("../../routes/stockPhotos").isStockUrl(req.user.orgId, v.settings.imageUrl))) delete v.settings.imageMeta.stock;
-  if (v.settings.design) await designPhotos(pg, base.design || {}, v.settings);
-  await run(`UPDATE giving_pages SET draft_settings = ?, draft_updated_at = NOW(), updated_at = NOW() WHERE id = ? AND org_id = ?`,
-    [JSON.stringify(v.settings), pg.id, req.user.orgId]);
-  // FIX-41: a drafted cover is a pointer too, and its history says who saved
-  // it. Until now only Publish wrote a row, so a cover saved and then replaced
-  // before publishing left no trace of who had put it there.
-  if ((base.imageUrl || "") !== (v.settings.imageUrl || "")) {
-    await recordAssetPointerHistory(req.user.orgId, "giving_page.draft_image", pg.id, base.imageUrl || null, v.settings.imageUrl || null, req.user);
+  // A look's photos are chosen (and stored, maybe over the network) before the row is locked.
+  let photos;
+  if (patch.design && (patch.design.look !== undefined || patch.design.photos !== undefined)) {
+    const base = GPE.currentSettings(pg, F, ids.orgFundIds), first = GPE.validateSettings(base, patch, F, ids);
+    if (first.ok) { await designPhotos(pg, base.design || {}, first.settings); photos = first.settings.design.photos; }
   }
+  // FIX-165: merged onto the draft as it is now, with the row locked, so a fund saved in Settings meanwhile stays.
+  const v = await withAmbientTransaction(async () => {
+    const now = await PD.lockedPage(query, pg.id, req.user.orgId);
+    if (!now) return null;
+    const base = GPE.currentSettings(now, F, ids.orgFundIds);
+    const v = GPE.validateSettings(base, patch, F, ids);
+    if (!v.ok) return v;
+    // GIFTS-3 item 4: she set the form (a frequency, the amounts, a choice), so the
+    // form she set is the page's form, even when its values happen to be Steward's
+    // defaults. Without this the preview and Publish kept a never-set-up page's old
+    // form (monthly first, an Annual button, the org's $10 to $500 ladder).
+    if (sent.formSet === true || base.formSet === true) v.settings.formSet = true;
+    // EDITOR-1: "stock" is believed only of a photo that IS one of Steward's.
+    if (v.settings.imageMeta && v.settings.imageMeta.stock && !(await require("../../routes/stockPhotos").isStockUrl(req.user.orgId, v.settings.imageUrl))) delete v.settings.imageMeta.stock;
+    if (photos) v.settings.design.photos = photos;
+    await run(`UPDATE giving_pages SET draft_settings = ?, draft_updated_at = NOW(), updated_at = NOW() WHERE id = ? AND org_id = ?`,
+      [JSON.stringify(v.settings), pg.id, req.user.orgId]);
+    // FIX-41: a drafted cover is a pointer too, and its history says who saved
+    // it. Until now only Publish wrote a row, so a cover saved and then replaced
+    // before publishing left no trace of who had put it there.
+    if ((base.imageUrl || "") !== (v.settings.imageUrl || "")) {
+      await recordAssetPointerHistory(req.user.orgId, "giving_page.draft_image", pg.id, base.imageUrl || null, v.settings.imageUrl || null, req.user);
+    }
+    return v;
+  });
+  if (!v) return res.status(404).json({ error: "not_found" });
+  if (!v.ok) return res.status(400).json({ error: v.errors[0].message, code: "bad_page_settings", errors: v.errors });
   res.json({ ok: true, draftSettings: v.settings });
 }));
 
@@ -1045,12 +1077,13 @@ app.post("/giving-pages/:id/page/starter", requireAuth, requireAdmin, checkWrite
   if (st.design && surfaceOf(pg) === "give") {
     const F = await formConfigMod();
     const ids = await orgIdsFor(req.user.orgId);
-    const base = GPE.currentSettings(pg, F, ids.orgFundIds);
-    const sv = GPE.validateSettings(base, { design: st.design }, F, ids);
-    if (sv.ok) {
+    await withAmbientTransaction(async () => {   // FIX-165: onto the draft as it is now
+      const now = await PD.lockedPage(query, pg.id, req.user.orgId);
+      const sv = now ? GPE.validateSettings(GPE.currentSettings(now, F, ids.orgFundIds), { design: st.design }, F, ids) : { ok: false };
+      if (!sv.ok) return;
       await run(`UPDATE giving_pages SET draft_settings = ? WHERE id = ? AND org_id = ?`, [JSON.stringify(sv.settings), pg.id, req.user.orgId]);
       draftSettings = sv.settings;
-    }
+    });
   }
   res.json({ ok: true, draft: v.widgets, ...(draftSettings ? { draftSettings } : {}) });
 }));
@@ -1077,32 +1110,40 @@ app.post("/giving-pages/:id/page/publish", requireAuth, requireAdmin, checkWrite
   // DONOR-2: a page that would print an untrue line (the tax line with no EIN on file) is refused, as the editor's list says.
   const untrue = await require("./publishCheck").publishRefusalForLines(req.user.orgId, pg);
   if (untrue) return res.status(409).json(untrue);
-  await ensureBaselineVersion(req.user.orgId, pg, GPE.snapshotOf(pg));
-  if (goesLive) await run(`UPDATE giving_pages SET status = 'active', updated_at = NOW() WHERE id = ? AND org_id = ? AND status = 'draft'`, [pg.id, req.user.orgId]);
-  if (hasBlocks) {
-    await run(`UPDATE giving_pages SET published = draft, published_at = NOW(), updated_at = NOW()
-               WHERE id = ? AND org_id = ?`, [pg.id, req.user.orgId]);
-    await recordAssetPointerHistory(req.user.orgId, "giving_page.published", pg.id,
-      widgetPathsOrNull(pg.published), widgetPathsOrNull(pg.draft), req.user);
-  }
-  if (ds) {
-    const F = await formConfigMod();
-    const ids = await orgIdsFor(req.user.orgId);
-    const live = GPE.settingsOf(pg, F, ids.orgFundIds);
-    const next = GPE.currentSettings(pg, F, ids.orgFundIds);
-    // The form is written only when it changed, so a page that never had its
-    // form set up keeps the form it always had after a headline edit.
-    const formChanged = !GPE.sameJson(live.form, next.form) || ds.formSet === true;   // GIFTS-3: a form she set is written
-    await run(`UPDATE giving_pages SET title = ?, story = ?, image_url = ?, image_meta = ?::jsonb, show_goal = ?, goal_amount = ?, fund_id = ?, campaign_id = ?,
-                 form_config = CASE WHEN ? THEN ?::jsonb ELSE form_config END, design = ?::jsonb,
-                 draft_settings = NULL, published_at = NOW(), updated_at = NOW()
-               WHERE id = ? AND org_id = ?`,
-      [next.title, next.story, next.imageUrl, JSON.stringify(GPE.readImageMeta(next.imageMeta)), next.showGoal !== false, next.goalAmount, next.fundId, next.campaignId,
-       formChanged, JSON.stringify(next.form), JSON.stringify(ids.L.withLook(ids.D.normalizeDesign(next.design), next.design)), pg.id, req.user.orgId]);
-    if (live.imageUrl !== next.imageUrl) await recordAssetPointerHistory(req.user.orgId, "giving_page.image", pg.id, live.imageUrl || null, next.imageUrl || null, req.user);
-  }
-  const [after] = await query("SELECT * FROM giving_pages WHERE id = ? AND org_id = ?", [pg.id, req.user.orgId]);
-  const v = await addPageVersion(req.user.orgId, pg.id, GPE.snapshotOf(after), actor(req));
+  // FIX-165: what goes live is the draft as it is now, read and written with the row locked, so a fund saved in Settings
+  // while this was asking Stripe is published with it, not undone by it.
+  const v = await withAmbientTransaction(async () => {
+    const now = await PD.lockedPage(query, pg.id, req.user.orgId);
+    if (!now) return null;
+    await ensureBaselineVersion(req.user.orgId, now, GPE.snapshotOf(now));
+    if (goesLive) await run(`UPDATE giving_pages SET status = 'active', updated_at = NOW() WHERE id = ? AND org_id = ? AND status = 'draft'`, [pg.id, req.user.orgId]);
+    if (Array.isArray(now.draft) && now.draft.length > 0) {
+      await run(`UPDATE giving_pages SET published = draft, published_at = NOW(), updated_at = NOW()
+                 WHERE id = ? AND org_id = ?`, [pg.id, req.user.orgId]);
+      await recordAssetPointerHistory(req.user.orgId, "giving_page.published", pg.id,
+        widgetPathsOrNull(now.published), widgetPathsOrNull(now.draft), req.user);
+    }
+    const waiting = now.draft_settings && typeof now.draft_settings === "object" ? now.draft_settings : null;
+    if (waiting) {
+      const F = await formConfigMod();
+      const ids = await orgIdsFor(req.user.orgId);
+      const live = GPE.settingsOf(now, F, ids.orgFundIds);
+      const next = GPE.currentSettings(now, F, ids.orgFundIds);
+      // The form is written only when it changed, so a page that never had its
+      // form set up keeps the form it always had after a headline edit.
+      const formChanged = !GPE.sameJson(live.form, next.form) || waiting.formSet === true;   // GIFTS-3: a form she set is written
+      await run(`UPDATE giving_pages SET title = ?, story = ?, image_url = ?, image_meta = ?::jsonb, show_goal = ?, goal_amount = ?, fund_id = ?, campaign_id = ?,
+                   form_config = CASE WHEN ? THEN ?::jsonb ELSE form_config END, design = ?::jsonb,
+                   draft_settings = NULL, published_at = NOW(), updated_at = NOW()
+                 WHERE id = ? AND org_id = ?`,
+        [next.title, next.story, next.imageUrl, JSON.stringify(GPE.readImageMeta(next.imageMeta)), next.showGoal !== false, next.goalAmount, next.fundId, next.campaignId,
+         formChanged, JSON.stringify(next.form), JSON.stringify(ids.L.withLook(ids.D.normalizeDesign(next.design), next.design)), pg.id, req.user.orgId]);
+      if (live.imageUrl !== next.imageUrl) await recordAssetPointerHistory(req.user.orgId, "giving_page.image", pg.id, live.imageUrl || null, next.imageUrl || null, req.user);
+    }
+    const [after] = await query("SELECT * FROM giving_pages WHERE id = ? AND org_id = ?", [pg.id, req.user.orgId]);
+    return addPageVersion(req.user.orgId, pg.id, GPE.snapshotOf(after), actor(req));
+  });
+  if (!v) return res.status(404).json({ error: "not_found" });
   await pruneWidgetAssets(req.user.orgId);
   res.json({ ok: true, version: await versionPayload(req.user.orgId, pg.id, v.id) });
 }));

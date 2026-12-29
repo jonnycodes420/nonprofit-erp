@@ -4,8 +4,7 @@
 - /status: each card's sentence says what is measured and what "working" means. Under a card that dipped in the last
   14 days, up to four lines say why: "Dec 8: 0% of 1,456 checks found it working; 1,456 said: …", or "Nov 29 to Dec 6:
   checks were stored every day and none measured anything; they said: …". Stripe gift sync's line is one sentence. A
-  gift a person deleted is named ("… gift was removed by a person in Steward; the money is still in Stripe, so it is named
-  here and not counted as missing"), never counted as an unrecorded charge.
+  gift a person deleted is never counted as an unrecorded charge, and the page says nothing about it (FIX-176).
 - Settings → Billing (the signed order): "$249 a month, or $2,490 a year (ten months' price for twelve months, about
   $207.50 a month)".
 - Fundraising → Overview: "Live giving pages" has a "?" saying what it counts. Campaigns & pages: Live only on a published
@@ -27,8 +26,8 @@
    Other connection syncs names Nov 29 to Dec 6 as stored but measuring nothing. The sentence is one statement.
 2. **(Needs a write: org_stagewalk.)** Give $10 monthly on the walk page with Stripe's test card, then cancel the plan
    and delete the gift. Within the hour /health's reconciliation shows `removedByHand: 1` and `unrecordedCharges: 0`,
-   and /status's Stripe gift sync stays Working, naming the removal. **Off the path:** undo the delete (the toast, or the
-   gift's trash). The removal line goes and the gift is simply a gift again.
+   and /status's Stripe gift sync stays Working and says nothing about the removal (FIX-176). **Off the path:** undo the
+   delete (the toast, or the gift's trash). `removedByHand` is 0 and the gift is simply a gift again.
 3. **(Read only.)** Fundraising → Overview's Live giving pages equals the number of cards marked Live on Campaigns &
    pages. Hover its "?". (HONEST-10b drew that "?"; before it, the sentence was in the API only.)
 4. **(Read only.)** Recurring → "Change this month" → hover "?". New and Canceled count only plans whose person is still
