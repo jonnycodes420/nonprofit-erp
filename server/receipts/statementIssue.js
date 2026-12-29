@@ -143,12 +143,14 @@ function make(ctx) {
   }
 
   // Make one statement. `find(today)` reads the entry fresh, under the lock. Returns { receipt, created, change } or { skipped, sentence }.
-  function issue(org, key, find, year, { by, number = null, includeHours = false, keepSame = false, swap = false, shared = null, inRun = false, leaveRight = false } = {}) {
+  function issue(org, key, find, year, { by, number = null, includeHours = false, keepSame = false, swap = false, shared = null, inRun = false, leaveRight = false, runLine = null, inRunAlready = null } = {}) {
     // FIX-149: a run makes four at a time, so each keeps ONE connection, the lock's, and does its work on it. The same key
     // as a statement made by hand, so the two still take turns.
     const locked = inRun ? fn => require("../db/query").withPinnedLock(`year-end:${org.id}:${key}:${year}`, fn, { giveUpMs: 60000 })
       : fn => withPersonLock("year-end", org.id, `${key}:${year}`, fn);
     return locked(async () => {
+      // A worker that froze and woke goes on beside the one that took its run over. Under the lock: whoever the run has, it has.
+      if (inRunAlready && await inRunAlready()) return { skipped: "in_run" };
       const got = await find(await today(org.id));
       if (!got.entry) return { skipped: got.reason, sentence: got.sentence };
       const entry = got.entry;
@@ -167,15 +169,27 @@ function make(ctx) {
       const snapshot = await snapshotOf(org, entry, year, { number: receiptNumber, includeHours, replaces, replacesSent, shared });
       const pdf = await require("./receiptPdf").renderReceiptPdf(snapshot);
       // Drawn first, then swapped: a paper that can't be drawn leaves the one on file standing.
-      if (before.length) await run(`UPDATE receipts SET voided_at=NOW(), void_reason=? WHERE org_id=? AND id = ANY(?::text[]) AND voided_at IS NULL`,
-        [`Superseded by a newly generated statement (#${receiptNumber}).`, org.id, before.map(b => b.id)]);
-      const id = newId();
-      await run(`INSERT INTO receipts (id, org_id, donor_id, household_id, gift_id, type, tax_year, receipt_number, amount, deductible_amount, snapshot, pdf_data, replaces_id, created_by, created_by_name)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-        [id, org.id, entry.donorId, entry.household ? entry.household.id : null, null, entry.type, year, receiptNumber, snapshot.totalAmount, snapshot.totalDeductible,
-         JSON.stringify(snapshot), pdf.toString("base64"), before[0] ? before[0].id : null, by.id, by.name]);
+      // FIX-192: the old one goes, the new one comes and the run it belongs to is written down in one step. Saved apart, a
+      // stop between them left somebody with no statement, or one the page then said was made "from a profile", for good.
+      const id = newId(), change = before.length ? "changed" : "new";
+      // The people first, as an erasure, a merge and the Trash take them before their receipts: the other way round, each
+      // waits for the other. One of them gone since the gifts were read: nothing is made, and the old one is left to them.
+      const gone = await require("../db/query").inOneStep(async () => {
+        const left = await require("../core/peopleById").holdPeople(query, org.id, [entry.donorId, ...entry.people.map(p => p.id)]);
+        if (left) return left;
+        if (before.length) await run(`UPDATE receipts SET voided_at=NOW(), void_reason=? WHERE org_id=? AND id = ANY(?::text[]) AND voided_at IS NULL`,
+          [`Superseded by a newly generated statement (#${receiptNumber}).`, org.id, before.map(b => b.id)]);
+        await run(`INSERT INTO receipts (id, org_id, donor_id, household_id, gift_id, type, tax_year, receipt_number, amount, deductible_amount, snapshot, pdf_data, replaces_id, created_by, created_by_name)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+          [id, org.id, entry.donorId, entry.household ? entry.household.id : null, null, entry.type, year, receiptNumber, snapshot.totalAmount, snapshot.totalDeductible,
+           JSON.stringify(snapshot), pdf.toString("base64"), before[0] ? before[0].id : null, by.id, by.name]);
+        if (runLine) await runLine(id, change);
+        return null;
+      });
+      if (gone && entry.household) return { skipped: "changed", sentence: "Somebody in this household was erased, merged or moved to the Trash just now, so no statement was made. Make it again for the others." };
+      if (gone) return gone.erased ? { skipped: "erased", sentence: PLAN.REASONS.erased } : { skipped: "changed", sentence: "Their record was merged or moved to the Trash just now, so no statement was made." };
       const [receipt] = await query("SELECT * FROM receipts WHERE id = ?", [id]);
-      return { receipt, created: true, change: before.length ? "changed" : "new", entry, giftCount: entry.giftCount };
+      return { receipt, created: true, change, entry, giftCount: entry.giftCount };
     });
   }
 

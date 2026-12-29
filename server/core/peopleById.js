@@ -11,4 +11,12 @@ async function householdsById(query, orgId, ids) {
   return ids.length ? query("SELECT id, name, primary_donor_id FROM households WHERE org_id = ? AND id = ANY(?::text[])", [orgId, ids]) : [];
 }
 
-module.exports = { peopleById, householdsById };
+// FIX-192: inside a transaction, before a write about them: they stay as they are until it commits. In id order, and before
+// their receipts, as an erasure, a merge and the Trash take them. Says whether one of them has gone: null, or { erased }.
+async function holdPeople(query, orgId, ids) {
+  const want = [...new Set(ids)];
+  const held = await query("SELECT id, deleted_at, erased_at FROM donors WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR KEY SHARE", [orgId, want]);
+  return held.length === want.length && !held.some(d => d.deleted_at || d.erased_at) ? null : { erased: held.some(d => d.erased_at) };
+}
+
+module.exports = { peopleById, householdsById, holdPeople };
