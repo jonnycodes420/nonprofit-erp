@@ -11,6 +11,7 @@
 //   · settle() doing nothing                   §1, §2, §4
 //   · HERE() answering true                    §5, every door
 //   · the item's UPDATE after the gift not asked if it took     §1, a card landing between
+//   · §7, against the build before the review      9 checks red, then it stops at a card page that never opened
 "use strict";
 const { undoAndWait } = require("./undoWait");
 const { assertSurfacesAgree } = require("./surfacesAgree");
@@ -258,9 +259,65 @@ module.exports = async function fix231Checks({ ok, api, q, sessions, calls, stri
   await api("POST", `/auction-items/${ola.it}/winner`, tok, { donorId: pat, amount: "210" }); await api("POST", `/gifts/${og}/restore`, tok, {});
   ok("§5 its winner removed, another recorded, the old payment restored: the new winner still owes", gone.status === 200 && !(await view(ola.it)).paidGiftId && (await view(ola.it)).winner.name === "Pat Vane", [gone.body, (await view(ola.it)).winner]);
 
+  // ── §7 THE WINNER WAS REPLACED, AND A BANK SAID NO ────────────────────────
+  const next = async (it, name) => { const d = await O.person(tok, name, { email: `${name.split(" ")[0].toLowerCase()}@fix231.invalid` }); await settle(20);
+    const w = await api("POST", `/auction-items/${it}/winner`, tok, { donorId: d, amount: "210" }); if (w.status !== 200) throw new Error("no next winner: " + JSON.stringify(w.body)); return d; };
+  const remove = it => api("POST", `/removals/auction_winner/${it}`, tok, {});
+  const wait = async f => { for (let i = 0; i < 40; i++) { if (await f()) return true; await settle(100); } return false; };
+  const bo = await won("Skiff", "Bo Ash"), boPage = await openPage(bo.it), [boBid] = await q("SELECT id FROM auction_bids WHERE item_id=$1", [bo.it]);
+  const took = await remove(bo.it), cy = await next(bo.it, "Cy Dale");
+  ok("§7 a winner taken off: their open card page is closed", took.status === 200 && await wait(() => sessions.get(boPage.id).status === "expired"), [took.body, sessions.get(boPage.id)]);
+  const late = async () => { const [p] = await q("SELECT email FROM donors WHERE id=$1", [bo.d]);
+    await fire({ id: `evt_f231_bo_${Math.random()}`, type: "payment_intent.succeeded", account: ACCT, created: Math.floor(testNow() / 1000), data: { object: { id: "pi_f231_bo", object: "payment_intent", amount: 20000, amount_received: 20000, currency: "usd", receipt_email: p.email, metadata: { org_id: ORG, auction_item_id: bo.it, auction_bid_id: boBid.id, donor_name: "Bo Ash" } } } }); await settle(1200); };
+  for (const told of ["", ", told again"]) { await late(); v = await view(bo.it);
+    ok(`§7 a payment by the earlier winner${told}: no gift, one payment to refund, and the new winner still owes`, !v.paidGiftId && !v.cardArriving && v.winner.name === "Cy Dale" && v.flags.length === 1 && v.flags[0].stripe_payment_id === "pi_f231_bo" && !(await gifts(bo.d)).length, [v.paidGiftId, v.cardArriving, v.flags]); }
+  sessions.get(boPage.id).status = "complete"; await q("UPDATE auction_items SET checkout_session_id=$2 WHERE id=$1", [bo.it, boPage.id]);
+  r = await paid(bo.it);
+  ok("§7 …the earlier winner's finished page doesn't stand in the way of the new one's check", r.status === 200 && (await gifts(cy)).length === 1 && (await view(bo.it)).paidGiftId === r.body.giftId, r.body);
+  const undone = await api("POST", "/removals/undo", tok, { undoIds: took.body.undoIds });
+  ok("§7 …and once it's paid, the earlier winner can't be put back on it", undone.status === 403 && /has paid for this item/.test(undone.body.sentence) && (await view(bo.it)).winner.name === "Cy Dale", undone.body);
+
+  const una = await won("Dinghy", "Una Slow"); await openPage(una.it); stripe.slow = 900;
+  const pressing = paid(una.it); await settle(300); await remove(una.it); const vi = await next(una.it, "Vi Next"); r = await pressing; stripe.slow = 0;
+  ok("§7 the winner replaced while Stripe was being asked: nothing is recorded, and it says so", r.status === 409 && /^Una Slow isn't the winner of this item any more/.test(r.body.message) && !(await gifts(una.d)).length && !(await gifts(vi)).length && !(await view(una.it)).paidGiftId, r.body);
+  const wes = await won("Pier", "Wes Cole");
+  await q(`CREATE FUNCTION f231_stop() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_sleep(1.2); RETURN NEW; END $f$`);
+  await q(`CREATE TRIGGER f231_stop AFTER UPDATE OF paid_gift_id ON auction_items FOR EACH ROW WHEN (NEW.id = '${wes.it}') EXECUTE FUNCTION f231_stop()`);
+  const recording = paid(wes.it); await settle(600); const tooLate = await remove(wes.it); r = await recording;
+  await q("DROP TRIGGER f231_stop ON auction_items"); await q("DROP FUNCTION f231_stop()");
+  v = await view(wes.it);
+  ok("§7 the winner taken off while their check is being saved: the check stands, and so does the winner", r.status === 200 && tooLate.status === 409 && v.winner?.name === "Wes Cole" && v.paidGiftId === r.body.giftId, [r.body, tooLate.body]);
+
+  const zed = await won("Mooring", "Zed Hart"), bank = await openPage(zed.it), bs = sessions.get(bank.id);
+  bs.status = "complete"; bs.payment = { id: "pi_f231_bank", object: "payment_intent", status: "processing" };
+  r = await paid(zed.it); let tap = await openPage(zed.it);
+  ok("§7 a bank payment still clearing: no check is recorded, no second page opens, and both are told why", r.status === 409 && /the bank hasn't confirmed it yet/.test(r.body.message) && !(await gifts(zed.d)).length && !tap.id && /m=pay_clearing/.test(tap.to), [r.body, tap]);
+  bs.payment.status = "requires_payment_method"; tap = await openPage(zed.it);
+  ok("§7 …refused by the bank: they can pay again", !!tap.id, tap);
+  sessions.get(tap.id).status = "complete"; sessions.get(tap.id).payment = { id: "pi_f231_bank2", object: "payment_intent", status: "canceled" };
+  r = await paid(zed.it);
+  ok("§7 …and staff can record a check", r.status === 200 && (await gifts(zed.d)).length === 1, r.body);
+
+  // Put back out of turn, and a card that landed on an unanswered question.
+  const eve = await won("Rudder", "Eve Orr"), g1 = (await paid(eve.it)).body.giftId; await api("DELETE", `/gifts/${g1}`, tok);
+  const g2 = (await paid(eve.it, { method: "Cash" })).body.giftId; await api("DELETE", `/gifts/${g2}`, tok); await api("POST", `/gifts/${g1}/restore`, tok, {});
+  v = await view(eve.it); r = await paid(eve.it);
+  ok("§7 two payments undone and the first put back: it is asked about, and no other is taken without an answer", v.maybePaid.length === 1 && v.maybePaid[0].id === g1 && r.status === 409 && r.body.error === "is_it_this" && (await gifts(eve.d)).length === 1, [v.maybePaid, r.body]);
+  r = await paid(eve.it, { giftId: g1 }); const undo1 = await api("POST", r.body.undo.path, tok, r.body.undo.body); g = await gifts(eve.d);
+  ok("§7 …Yes marks it paid, and the Undo of that leaves the gift with what it was saved with", r.status === 200 && undo1.status === 200 && cents(g[0].v) === 4000 && cents(g[0].ded) === 16000 && g[0].event_id === ev.id && !(await view(eve.it)).paidGiftId, [r.body, undo1.body, g]);
+  await paid(eve.it, { giftId: g1 }); await api("POST", `/gifts/${g2}/restore`, tok, {}); v = await view(eve.it);
+  ok("§7 …a second one put back beside it is named on the row", v.paidGiftId === g1 && v.alsoOnFile.length === 1 && v.alsoOnFile[0].id === g2 && v.alsoOnFile[0].sure === true, v.alsoOnFile);
+  const lex = await won("Locker", "Lex Bray"); await card(lex, "lex"); await settle(1200);
+  const [cg] = await gifts(lex.d); await q("UPDATE receipts SET voided_at=NOW(), void_reason='test' WHERE gift_id=$1", [cg.id]); await api("DELETE", `/gifts/${cg.id}`, tok);
+  r = await paid(lex.it); await api("POST", `/gifts/${cg.id}/restore`, tok, {}); v = await view(lex.it);
+  ok("§7 a card's gift put back after a check was recorded: the check stays the payment, and the row names the card's", v.paidGiftId === r.body.giftId && v.alsoOnFile.map(x => [x.id, x.sure]).join() === `${cg.id},true`, v.alsoOnFile);
+  const dee = await won("Canvas", "Dee Fox"), dt = await type(dee.d); await card(dee, "dee"); await settle(1500); v = await view(dee.it);
+  ok("§7 a card paying while a gift on file was unanswered: the row still names that gift, and changes nothing about it", !!v.paidGiftId && v.paidGiftId !== dt && v.alsoOnFile.map(x => [x.id, x.sure]).join() === `${dt},false` && (await gifts(dee.d)).find(x => x.id === dt).v === null, v.alsoOnFile);
+  ok("§7 control: an item paid once names nothing", !(await view(ada.it)).alsoOnFile.length, (await view(ada.it)).alsoOnFile);
+
   // ── §6 EVERYTHING STILL FOOTS, AND NOTHING WAS SENT ───────────────────────
   const doubled = await q(`SELECT i.title, COUNT(*)::int AS n FROM auction_items i JOIN gifts g ON g.org_id=i.org_id AND g.quid_pro_quo_desc LIKE 'Auction item "'||i.title||'"%' WHERE i.org_id=$1 GROUP BY i.id, i.title HAVING COUNT(*) > 1`, [ORG]);
-  ok("§6 no item has two gifts, but the one whose first payment was restored after another came", doubled.length === 0 || (doubled.length === 1 && doubled[0].title === "Tiller"), doubled);
+  ok("§6 no item has two gifts, but the one whose first payment was restored after another came", doubled.every(x => ["Tiller", "Rudder", "Locker"].includes(x.title)), doubled);
   await assertSurfacesAgree(ORG, { token: tok, label: "after every payment" }).then(() => ok("§6 every place that shows a total agrees", true), e => ok("§6 every place that shows a total agrees", false, e.message.slice(0, 900)));
   // A refund through Stripe keeps the item paid, as before. After the check above: a full refund leaves its thank-you
   // step open, on main too, which is not this build's.

@@ -11,6 +11,6 @@ const ask = (product, name) => (...x) => {
   if (!P[product]) require("../boot/signalReaders");
   return P[product][name](...x);
 };
-const events = Object.fromEntries(["PAID_SQL", "itemPaid", "claim", "mark", "settle", "fits", "unpaidWinner", "saysWhatItBought", "valueOf", "notSent"].map(n => [n, ask("events", n)]));
+const events = Object.fromEntries(["PAID_SQL", "itemPaid", "cardPage", "winningBid", "claim", "mark", "settle", "fits", "unpaidWinner", "saysWhatItBought", "valueOf", "notSent"].map(n => [n, ask("events", n)]));
 
 module.exports = { answer, ...events, closeStep: ask("outreach", "closeStep"), setAside: ask("outreach", "setAside"), overstated: ask("money", "overstated"), statesValue: ask("money", "statesValue") };

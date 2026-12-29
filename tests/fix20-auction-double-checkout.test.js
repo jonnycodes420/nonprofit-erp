@@ -33,7 +33,7 @@ const stripeLib = new Stripe("sk_test_dummy");
 // A Stripe stand-in that knows three verbs on a checkout session.
 const sessions = new Map();   // id -> { status, metadata, unitAmount }
 const calls = [];
-const stripe = { down: false };   // FIX-231: Stripe can't be read
+const stripe = { down: false, slow: 0 };   // FIX-231: Stripe can't be read, or answers after so many ms
 let mock;
 function startStripeMock(port = STRIPE_MOCK_PORT) {
   return new Promise(resolve => {
@@ -53,7 +53,10 @@ function startStripeMock(port = STRIPE_MOCK_PORT) {
         if (req.method === "GET" && (m = /^\/v1\/checkout\/sessions\/([^/]+)$/.exec(path))) {
           calls.push({ verb: "retrieve", id: m[1] });
           const s = sessions.get(m[1]);
-          return res.end(JSON.stringify({ id: m[1], object: "checkout.session", status: s ? s.status : "expired" }));
+          // As Stripe answers: a finished page is paid unless `payment` (its payment intent) says otherwise.
+          const body = JSON.stringify({ id: m[1], object: "checkout.session", status: s ? s.status : "expired", metadata: s ? s.metadata : {},
+            payment_status: s && s.status === "complete" && !s.payment ? "paid" : "unpaid", payment_intent: s && s.payment ? (/payment_intent/.test(req.url) ? s.payment : s.payment.id) : null });
+          return void setTimeout(() => res.end(body), stripe.slow);
         }
         if (req.method === "POST" && path === "/v1/checkout/sessions") {
           const p = new URLSearchParams(b);

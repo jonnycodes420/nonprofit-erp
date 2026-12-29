@@ -609,9 +609,10 @@ const donateHandler = async (req, res) => {
       if (!cur || cur.paid_payment_id || cur.paid) return { refused: "This item has already been paid for." };
       if (cur.checkout_session_id) {
         try {
-          const prev = await stripe.checkout.sessions.retrieve(cur.checkout_session_id, {}, acct);
-          if (prev && prev.status === "complete") return { refused: "A payment for this item is already going through. If it does not show as paid in a few minutes, ask the organization." };
-          if (prev && prev.status === "open") await stripe.checkout.sessions.expire(cur.checkout_session_id, {}, acct);
+          // FIX-231: closes the earlier page if it is open. One a bank refused, or an earlier winner's, doesn't stand in the way.
+          const now = await require("../core/itemPaid").cardPage(stripe, { sessionId: cur.checkout_session_id, account: org.stripe_account_id, bidId: auctionWin.item.bid_id });
+          if (now === "paid") return { refused: "A payment for this item is already going through. If it does not show as paid in a few minutes, ask the organization." };
+          if (now === "clearing") return { refused: "Your bank payment for this item is on its way. It can take a few days to clear, so there is nothing more to do." };
         } catch (e) {
           console.error(`[auction] could not close the earlier checkout for ${itemId}:`, e.message);
           return { refused: "We could not check on an earlier payment for this item. Try again in a minute." };
@@ -975,7 +976,7 @@ app.post("/auction/pay/:token", donateLimiter, express.urlencoded({ extended: fa
       console.error("[auction] pay checkout refused:", payload && payload.error);
       // FIX-20 Part 1: the refusals a winner can act on, said on the pay page.
       const why = String(payload && payload.error || "");
-      return back(/already been paid/.test(why) ? "paid_already" : /already going through/.test(why) ? "pay_in_progress"
+      return back(/already been paid/.test(why) ? "paid_already" : /already going through/.test(why) ? "pay_in_progress" : /few days to clear/.test(why) ? "pay_clearing"
         : /just opened somewhere else/.test(why) ? "pay_open_elsewhere" : /Try again in a minute/.test(why) ? "pay_try_again" : "");
     },
   };

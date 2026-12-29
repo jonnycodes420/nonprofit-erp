@@ -29,7 +29,7 @@ import { dismissDrafts, DismissX } from "./DraftDismiss";   // HONEST-11 item 4:
 import DateTimeInput from "./inputs/DateTimeInput";   // FORMS-1 item 6: typed digits, not the browser's datetime-local
 import AmountInput from "./inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
-import AuctionPaidByHand, { WrongReceipt } from "./AuctionPaidByHand";   // FIX-231: a check or cash, and a gift already on file
+import AuctionPaidByHand, { WrongReceipt, AlsoOnFile } from "./AuctionPaidByHand";   // FIX-231: a check or cash, and a gift already on file
 
 const h = { fontSize: 11, fontWeight: 800, color: T.ink3, marginBottom: 8 };
 const btn = primary => ({ background: primary ? T.greenDk : T.white, border: primary ? "none" : "1px solid " + T.bg3,
@@ -289,6 +289,7 @@ function AuctionDetail({ id, donors, isReadOnly, onBack, onNavigate }) {
             {!it.paidGiftId && !it.cardArriving && <AuctionPaidByHand it={it} isReadOnly={isReadOnly} btn={btn} money={money} notThese={notThese}
               onNot={ids => setNotThese(x => [...new Set([...x, ...ids])])} onSaved={async m => { setMsg(m || ""); await load(); }} />}
             <WrongReceipt it={it} money={money} />
+            <AlsoOnFile it={it} money={money} />
           </div>))}
         {!d.canTakeCards && winners.length > 0 && <p style={{ fontSize: 12, color: T.ink3 }}>Connect Stripe in Settings so winners can pay online. Until then, record each payment here.</p>}
       </Card>

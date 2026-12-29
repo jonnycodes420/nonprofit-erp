@@ -99,3 +99,12 @@ export function WrongReceipt({ it, money }) {
     </span>
   );
 }
+
+// An item that is paid, and another gift from the same person: one saved for it too, or one that may have been.
+export function AlsoOnFile({ it, money }) {
+  return (it.paidGiftId ? it.alsoOnFile || [] : []).map(g => (
+    <span key={g.id} style={{ ...small, flex: "1 1 100%", color: T.ink }} data-testid={"auction-also-on-file-" + it.id}>
+      {it.winner.name} also has <RecordLink to={giftHref(it.winner.donorId, g.id)} style={{ textDecoration: "underline" }}>{said(g, money(g.cents / 100))}</RecordLink> on file, dated {displayDate(g.date)}. {g.sure
+        ? "It was saved for this item too, so check that both really came in." : "It may have been for this item too, so check they didn't pay twice."}
+    </span>));
+}

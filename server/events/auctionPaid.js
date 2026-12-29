@@ -53,20 +53,27 @@ const eventOf = async (orgId, auctionId) => (await query(`SELECT a.id, a.title, 
 const orgOf = async orgId => { const { org } = await orgRow(query, orgId); return { tz: orgTime.normalizeTimezone(org.timezone), account: org.stripe_account_id || null }; };
 const valueOf = st => Math.min(core().cents(st.fmv) || 0, core().cents(st.high_amount));
 
+// The bid that wins an item now, or null. Ask with the item held (FOR UPDATE), and it can't change until the caller is done.
+async function winningBid(orgId, itemId) {
+  const [it] = await query("SELECT auction_id FROM auction_items WHERE id = ? AND org_id = ?", [itemId, orgId]);
+  const st = it && await stateOf(orgId, it.auction_id, itemId);
+  return st && st.bid_id || null;
+}
+
 // ── A CARD PAYMENT TAKES THE ITEM ──────────────────────────────────────────
 // { mine, written, kept }: this payment has the item; the gift for it was already recorded; the payment that has it instead.
-async function claim(orgId, itemId, paymentId) {
-  const [cur] = await query(`SELECT i.paid_gift_id, i.paid_payment_id, ${PAID_SQL("i")} AS paid FROM auction_items i WHERE i.id = ? AND i.org_id = ?`, [itemId, orgId]);
-  // A check that was taken away since lets go of the item. It names the gift it read, so one recorded meanwhile is never let go.
-  if (cur && cur.paid_gift_id && !cur.paid && !cur.paid_payment_id) await run(
-    `UPDATE auction_items i SET paid_gift_id = NULL, paid_at = NULL WHERE i.id = ? AND i.org_id = ? AND i.paid_gift_id = ? AND i.paid_payment_id IS NULL AND NOT ${HERE("i")}`,
-    [itemId, orgId, cur.paid_gift_id]);
-  // FIX-20 Part 1: one UPDATE, so two payments arriving together are taken in turn and the second reads the first's mark.
-  const [got] = await query(
-    `UPDATE auction_items SET paid_payment_id = CASE WHEN paid_payment_id IS NULL AND paid_gift_id IS NULL THEN ? ELSE paid_payment_id END
-      WHERE id = ? AND org_id = ? RETURNING paid_payment_id, paid_gift_id`, [paymentId, itemId, orgId]);
-  if (!got) return { mine: true, written: null, kept: null };
-  return { mine: got.paid_payment_id === paymentId, written: got.paid_payment_id === paymentId ? got.paid_gift_id : null, kept: got.paid_payment_id || null };
+// `bidId` is the bid the payment was opened for. One that isn't the winning bid never takes the item: its winner was replaced.
+// The item is held throughout, so two payments arriving together are taken in turn and the second reads the first's mark (FIX-20).
+async function claim(orgId, itemId, paymentId, bidId) {
+  return SIG.together(async () => {
+    const [cur] = await query(`SELECT i.paid_gift_id, i.paid_payment_id, ${PAID_SQL("i")} AS paid FROM auction_items i WHERE i.id = ? AND i.org_id = ? FOR UPDATE OF i`, [itemId, orgId]);
+    if (!cur) return { mine: true, written: null, kept: null };
+    if (cur.paid_payment_id === paymentId && cur.paid_gift_id) return { mine: true, written: cur.paid_gift_id, kept: paymentId };
+    // Paid another way, or a card has it. A check that was taken away since doesn't count: it lets go of the item.
+    if (cur.paid || cur.paid_payment_id && cur.paid_payment_id !== paymentId || await winningBid(orgId, itemId) !== bidId) return { mine: false, written: null, kept: cur.paid_payment_id || null };
+    await run("UPDATE auction_items SET paid_payment_id = ?, paid_gift_id = NULL, paid_at = NULL WHERE id = ? AND org_id = ?", [paymentId, itemId, orgId]);
+    return { mine: true, written: null, kept: paymentId };
+  });
 }
 
 // ── THE GIFT THAT PAID ─────────────────────────────────────────────────────
@@ -99,36 +106,50 @@ async function settle(orgId, itemId, giftId, who) {
 }
 
 // ── A GIFT ALREADY ON FILE THAT COULD BE THE PAYMENT ───────────────────────
-// The same person, the same cents, on or after the day the item closed, money that came in, and nothing it already paid for.
-// Map(item id → [{ id, date, method, cents }]) for every item of `states` whose winner hasn't paid.
-async function fits(orgId, auction, states, tz) {
-  const open = states.filter(st => unpaidWinner(st) && st.bidder_donor_id), out = new Map();
-  if (!open.length) return out;
+// Two kinds, and nothing that already paid for an item:
+//   sure   saved for this winning bid, by a card or by Record, then taken away and put back
+//   not    the same person, the same cents, on or after the day the item closed, money that came in
+// Map(item id → [{ id, date, method, cents, sure }]) for the `states` given. `until(st)`: the last day looked at.
+async function onFile(orgId, auction, states, tz, until = () => null) {
+  const some = states.filter(st => st.bid_id && st.bidder_donor_id), out = new Map();
+  if (!some.length) return out;
   const day = st => orgTime.orgToday({ timezone: tz }, new Date(Math.min(Date.now(), new Date(auction.closes_at), st.closed_at ? new Date(st.closed_at) : Infinity)));   // ORG_TZ_SEAM_OK
   const taken = (org, gift) => `EXISTS (SELECT 1 FROM auction_items x WHERE x.org_id = ${org} AND (x.paid_gift_id = ${gift} OR x.in_kind_gift_id = ${gift}))`;
-  const rows = await PAYS.unspent(orgId, [...new Set(open.map(s => s.bidder_donor_id))], taken);
-  for (const st of open) {
-    const from = day(st), cents = core().cents(st.high_amount);
-    const mine = rows.filter(({ donor_id, amount, date }) => donor_id === st.bidder_donor_id && storedCentsOr0(amount) === cents && date >= from);
-    if (mine.length) out.set(st.id, mine.map(g => ({ id: g.id, date: g.date, method: g.method, cents })));
+  const people = [...new Set(some.map(s => s.bidder_donor_id))];
+  const [rows, own] = [await PAYS.unspent(orgId, people, taken), await PAYS.recordedForBids(orgId, some.map(s => s.bid_id), some.map(s => s.paid_payment_id).filter(Boolean), taken)];
+  for (const st of some) {
+    const from = day(st), to = until(st), cents = core().cents(st.high_amount);
+    const sure = own.filter(({ bid_id, stripe_payment_id }) => bid_id === st.bid_id || !!stripe_payment_id && stripe_payment_id === st.paid_payment_id);
+    const like = rows.filter(({ id, donor_id, amount, date }) => donor_id === st.bidder_donor_id && storedCentsOr0(amount) === cents && date >= from && (!to || date <= to) && !own.some(o => o.id === id));
+    const all = [...sure.map(g => ({ ...g, sure: true })), ...like];
+    if (all.length) out.set(st.id, all.map(g => ({ id: g.id, date: g.date, method: g.method, cents: storedCentsOr0(g.amount), sure: !!g.sure })));
   }
   return out;
 }
+// Asked about before a check is recorded, never decided: for every item whose winner hasn't paid. Only at the winning bid's amount.
+async function fits(orgId, auction, states, tz) {
+  const found = await onFile(orgId, auction, states.filter(unpaidWinner), tz), bid = new Map(states.map(s => [s.id, core().cents(s.high_amount)]));
+  return new Map([...found].map(([id, l]) => [id, l.filter(g => g.cents === bid.get(id))]).filter(([, l]) => l.length));
+}
+// Said beside an item that IS paid, because a person may have to act: another gift saved for it, or, when a card paid, one
+// already on file that nobody had answered about.
+async function alsoOnFile(orgId, auction, states, tz) {
+  const paid = states.filter(st => st.paid_gift_id), card = new Set(paid.filter(s => s.paid_by_card).map(s => s.id));
+  const found = await onFile(orgId, auction, paid, tz, st => orgTime.orgToday({ timezone: tz }, new Date(st.paid_at)));   // ORG_TZ_SEAM_OK
+  return new Map([...found].map(([id, l]) => [id, l.filter(g => g.sure || card.has(id))]).filter(([, l]) => l.length));
+}
 
 // ── A CHECK OR CASH ────────────────────────────────────────────────────────
-// Is a card being taken for this item right now? An open card page is closed first; one that finished has paid.
-// null: no card can pay from here on.
+// Is this winner's card or bank payment on its way? An open page is closed first (auctionCardPage.js). null: nothing is.
 async function cardInTheWay(st, sessionId, { stripe, account }) {
+  if (st.card_closed) return null;   // the card's own gift was taken away
   const name = st.bidder_name;
-  if (st.card_closed || !sessionId || !account) return null;   // the card's own gift was taken away, no page was opened, or no Stripe account to pay into
   try {
-    const s = await stripe.checkout.sessions.retrieve(sessionId, {}, { stripeAccount: account });
-    if (s.status === "complete") return no(409, "card_paid", `${name} just paid for this by card. Nothing was recorded here, so it isn't counted twice.`);
-    if (s.status === "open") await stripe.checkout.sessions.expire(sessionId, {}, { stripeAccount: account });
-    else if (s.status !== "expired") throw new Error(`a card page that is ${s.status}`);
+    const now = await require("./auctionCardPage").read(stripe, { sessionId, account, bidId: st.bid_id });
+    if (now === "paid") return no(409, "card_paid", `${name} just paid for this by card. Nothing was recorded here, so it isn't counted twice.`);
+    if (now === "clearing") return no(409, "bank_clearing", `${name} paid for this from a bank account, and the bank hasn't confirmed it yet. That can take a few days. Nothing was recorded here, so it isn't counted twice.`);
     return null;
   } catch (e) {
-    if (e && e.code === "resource_missing") return null;   // an answer: this account has no such page, so nobody can pay on it
     console.error(`[auction] could not check the card page for ${st.id}:`, e.message);
     return no(409, "card_unknown", `Steward couldn't check whether ${name} is paying by card right now, so nothing was recorded. Try again in a minute.`);
   }
@@ -166,16 +187,17 @@ async function record({ recordGift, stripe }, { orgId, itemId, who, method, chec
       await lockKept();   // FIX-197: never without the lock the card page waits for
       donorId = person.id;
       const out = await SIG.together(async () => {
-        let id = giftId, eventAdded = false;
+        let id = giftId, eventAdded = false, byCard = false;
         if (id) {
           const before = await PAYS.hold(orgId, id);
           if (!before || !((await fits(orgId, auction, [st], tz)).get(itemId) || []).some(g => g.id === id)) throw new Error("the gift changed while it was matched");
+          byCard = !!before.stripe_payment_id && before.stripe_payment_id === row.paid_payment_id;   // the item's own card gift, put back: there is no other way to say it paid
           await PAYS.saysWhatItBought(orgId, id, { value, desc });
           eventAdded = !!auction.event_id && !before.event_id;
           if (eventAdded) await PAYS.atEvent(orgId, id, auction.event_id);
           await require("../donors/giftSignals").changed(orgId, "edited", before, { ...before, event_id: before.event_id || auction.event_id }, who);
         } else {
-          const key = `auction-paid:${st.bid_id}${st.gone_gift_id ? `:${st.gone_gift_id}` : ""}`;   // one per winning bid; a payment taken away lets another in, and can still be restored
+          const key = PAYS.bidKey(st.bid_id, st.gone_gift_id);   // one per winning bid; a payment taken away lets another in, and can still be restored
           const w = await recordGift({ orgId, donorId: person.id, amount: cents / 100, date, type: "cash", paymentMethod: method, checkNumber: method === "Check" ? checkNumber : null,
             notes: `Auction: ${st.title}, ${auction.title}`, campaign: auction.event_name || "", eventId: auction.event_id || null,
             quidProQuoValue: value, quidProQuoDesc: desc, membershipRenewal: false, applyInstallment: false,
@@ -184,21 +206,24 @@ async function record({ recordGift, stripe }, { orgId, itemId, who, method, chec
           if (w.duplicate) throw new Error("a gift for this winning bid is already here");
           id = w.gift.id; later = w.start;
         }
-        // The item as it was read, or none of this is saved: a card payment may have taken it since.
+        // The item and its winner as they were read, or none of this is saved: a card may have paid since, or the winner been replaced.
+        await query("SELECT id FROM auction_items WHERE id = ? AND org_id = ? FOR UPDATE", [itemId, orgId]);
+        if (await winningBid(orgId, itemId) !== st.bid_id) throw Object.assign(new Error("the winner changed"), { winnerChanged: st.bidder_name });
         const took = await run(`UPDATE auction_items SET paid_gift_id = ?, paid_at = NOW(), checkout_session_id = NULL, updated_at = NOW()
             WHERE id = ? AND org_id = ? AND paid_gift_id IS NOT DISTINCT FROM ?::text AND paid_payment_id IS NOT DISTINCT FROM ?::text`, [id, itemId, orgId, row.paid_gift_id, row.paid_payment_id]);
         if (!took.changes) throw Object.assign(new Error("the item was paid another way"), { paidAnotherWay: true });
         const { setAside } = await settle(orgId, itemId, id, who);
-        return { id, setAside, eventAdded };
+        return { id, setAside, eventAdded, byCard };
       });
       const others = out.setAside && (await AC.itemStates(query, orgId, row.auction_id)).some(s => s.bidder_donor_id === st.bidder_donor_id && unpaidWinner(s) && !s.card_closed);
       const saved = giftId ? `${st.title} is marked paid with the gift ${st.bidder_name} already had on file. No gift was added.`
         : `${AC.fmtMoney(cents)} from ${st.bidder_name} is saved, and ${st.title} is marked paid.`;
       return { giftId: out.id, matched: !!giftId, setAside: out.setAside,
         sentence: saved + (others ? ` The email to ${st.bidder_name} asked for this too, so it was set aside. Prepare the winners' emails again.` : ""),
-        undo: giftId ? { path: `/auction-items/${itemId}/unmatch`, method: "POST", body: { giftId, eventAdded: out.eventAdded } } : { path: `/gifts/${out.id}`, method: "DELETE" } };
+        undo: out.byCard ? null : giftId ? { path: `/auction-items/${itemId}/unmatch`, method: "POST", body: { giftId, eventAdded: out.eventAdded } } : { path: `/gifts/${out.id}`, method: "DELETE" } };
     });
   }).catch(e => {
+    if (e && e.winnerChanged) return no(409, "winner_changed", `${e.winnerChanged} isn't the winner of this item any more, so nothing was recorded. Reload the page and look again.`);
     if (e && e.paidAnotherWay) return no(409, "card_paid", "This was just paid by card. Nothing was recorded here, so it isn't counted twice.");
     throw e;
   });
@@ -216,7 +241,7 @@ async function unmatch({ orgId, itemId, giftId, eventAdded = false, who }) {
     const receipt = await ITEM.statesValue(orgId, giftId);
     if (receipt) return no(409, "receipt_active", `Receipt ${receipt} already states what they received. Void the receipt first, then undo this.`);
     const drop = eventAdded === true && g.event_id === it.event_id;
-    await PAYS.boughtNothing(orgId, giftId, { dropEvent: drop });
+    if (!PAYS.recordedForABid(g)) await PAYS.boughtNothing(orgId, giftId, { dropEvent: drop });   // a gift recorded here was for the item from the start
     await require("../donors/giftSignals").changed(orgId, "edited", g, { ...g, event_id: drop ? null : g.event_id }, who);
     await run("UPDATE auction_items SET paid_gift_id = NULL, paid_at = NULL, updated_at = NOW() WHERE id = ? AND org_id = ?", [itemId, orgId]);
     return { ok: true, donorId: g.donor_id, sentence: `${it.title} is not paid yet again, and the gift is as it was.` };
@@ -241,6 +266,6 @@ async function notSent(orgId, drafts) {
   return out;
 }
 
-const PAID = { PAID_SQL, itemPaid, claim, mark, settle, fits, unpaidWinner, saysWhatItBought: PAYS.saysWhatItBought, valueOf, notSent };
+const PAID = { PAID_SQL, itemPaid, cardPage: (...a) => require("./auctionCardPage").read(...a), winningBid, claim, mark, settle, fits, unpaidWinner, saysWhatItBought: PAYS.saysWhatItBought, valueOf, notSent };
 ITEM.answer("events", PAID);   // for every other product
-module.exports = { ...PAID, STATE_COLS, record, unmatch };
+module.exports = { ...PAID, STATE_COLS, alsoOnFile, record, unmatch };

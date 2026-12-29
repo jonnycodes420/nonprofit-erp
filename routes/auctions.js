@@ -72,6 +72,7 @@ const MESSAGES = {
   link_bad: ["err", "That sign-in link has expired or was already used. Ask for a new one below."],
   signed_in: ["ok", "You are signed in on this device. Your bids and your bidder number are the same as on your other one."],
   paid_already: ["ok", "This item has already been paid for."],
+  pay_clearing: ["ok", "Your bank payment for this item is on its way. It can take a few days to clear, so there is nothing more to do."],
   pay_in_progress: ["err", "A payment for this item is already going through. If it does not show as paid in a few minutes, ask the organization."],
   pay_try_again: ["err", "We could not check on an earlier payment for this item. Try again in a minute."],
   pay_open_elsewhere: ["err", "A payment page for this item was just opened somewhere else. Finish it there, or try again in a minute."],   // FIX-205
@@ -86,6 +87,7 @@ const {
   run, runTx, storeAuctionPhoto, stripe, uuid, withTransaction, wrap, processAuctionUnpaid, requireAdmin, processUnansweredMail,
 } = ctx;
 const app = routers.r0;
+require("../server/events/auctionCardPage").rules(stripe);   // FIX-231: what taking a winner off, or putting one back, asks first
 
 // WIRE-1: the ops/test door onto the won-but-unpaid sweep, this org only (the
 // /memberships/run-sweep shape). The hourly tick runs it for every org.
@@ -318,6 +320,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
   const tz = await tzOf(orgId);
   const itemRows = await AC.itemStates(query, orgId, a.id);   // FIX-82: read once, for the items and for whether the auction is closed
   const maybe = await AP.fits(orgId, a, itemRows, tz);   // FIX-231: gifts on file that could be a winner's payment
+  const also = await AP.alsoOnFile(orgId, a, itemRows, tz);   // …and another gift for an item that is paid
   const receipts = await require("../server/core/itemPaid").overstated(orgId, itemRows.map(st => st.paid_gift_id).filter(Boolean));
   const items = itemRows.map(st => {
     const winner = st.closed && st.bid_id ? {
@@ -336,7 +339,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
       retired: !!st.retired_at, unassigned: !!st.unassigned_at && !st.bid_id,   // FIX-41
       closedWords: AC.closedWords(st),   // HONEST-8 item 6: a closed item's words read its bids
       inKindGiftId: st.in_kind_gift_id, paidGiftId: st.paid_gift_id, paidAt: st.paid_at,
-      cardArriving: !!st.card_arriving, maybePaid: maybe.get(st.id) || [], wrongReceipt: receipts.get(st.paid_gift_id) || null,   // FIX-231
+      cardArriving: !!st.card_arriving, maybePaid: maybe.get(st.id) || [], alsoOnFile: also.get(st.id) || [], wrongReceipt: receipts.get(st.paid_gift_id) || null,   // FIX-231
       deductibleOfWin: winner ? AC.dollars(AC.deductibleCents(AC.cents(st.high_amount), AC.cents(st.fmv))) : null,
     };
   });
@@ -363,7 +366,7 @@ app.get("/auctions/:id", requireAuth, wrap(async (req, res) => {
   const [org] = await query(`SELECT stripe_connected, stripe_account_id FROM orgs WHERE id=?`, [orgId]);
   res.json({
     refundFlags,
-    refundSentence: "A second payment arrived for an item that was already paid for. Steward recorded no gift for it. Refund this in Stripe; Steward does not refund on its own.",
+    refundSentence: "A payment arrived for an item that was already paid for, or whose winner had changed. Steward recorded no gift for it. Refund this in Stripe; Steward does not refund on its own.",
     auction: { ...a, opensLocal: localOf(a.opens_at, tz), closesLocal: localOf(a.closes_at, tz),
                opensWords: whenWords(a.opens_at, tz), closesWords: whenWords(a.closes_at, tz),
                closed: AC.auctionClosed(a, itemRows), notOpen: new Date(a.opens_at) > new Date(),   // FIX-82 item 4

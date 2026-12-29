@@ -383,11 +383,13 @@ async function giftEvents(event, res, atGate) {
             if (!evLevel && !memLevel && pi.metadata?.auction_item_id) {
               const [ai] = await query(`SELECT org_id, auction_id FROM auction_items WHERE id=? AND org_id=?`, [pi.metadata.auction_item_id, orgId]);
               if (ai) {
+                // FIX-231: taken first, and only for the bid it was opened for; from here on the winner can't be replaced.
+                const claim = await AP.claim(orgId, pi.metadata.auction_item_id, pi.id, pi.metadata.auction_bid_id);
                 const st = (await AC.itemStates(query, orgId, ai.auction_id)).find(x => x.id === pi.metadata.auction_item_id);
                 const [au] = await query(`SELECT a.title, e.name AS event_name, a.event_id FROM auctions a
                                             LEFT JOIN events e ON e.id=a.event_id AND e.org_id=a.org_id WHERE a.id=? AND a.org_id=?`, [ai.auction_id, orgId]);
                 if (st && au && st.bid_id === pi.metadata.auction_bid_id) auWin = { item: st, auction: au };
-                else console.error(`[auction] ${pi.id} names item ${pi.metadata.auction_item_id} whose winning bid is not ${pi.metadata.auction_bid_id}; recording the payment without the split`);
+                else console.error(`[auction] ${pi.id} names item ${pi.metadata.auction_item_id} whose winning bid is not ${pi.metadata.auction_bid_id}`);
                 // FIX-20 Part 1: ONE ITEM, ONE PAID WINNER. Two checkouts opened
                 // at the same moment can both be paid, and each arrives here
                 // with its own payment intent, so the gift's Stripe key cannot
@@ -398,8 +400,7 @@ async function giftEvents(event, res, atGate) {
                 // it a no-op. The losing payment records NO gift: it is flagged
                 // for a refund that a person makes in Stripe. Steward never
                 // refunds on its own.
-                // FIX-231: the claim is auctionPaid.js's, because a check or a file can have paid for it too.
-                const claim = await AP.claim(orgId, pi.metadata.auction_item_id, pi.id);
+                // FIX-231: the claim is auctionPaid.js's, because a check or a file can have paid for it too, or the winner be somebody else now.
                 if (claim.written && !matched) return res.json({ received: true, duplicate: true });   // recorded once already, and that gift was taken away since
                 if (!claim.mine) {
                   await run(
@@ -408,7 +409,7 @@ async function giftEvents(event, res, atGate) {
                      VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT (org_id, stripe_payment_id) DO NOTHING`,
                     [newId("arf"), orgId, ai.auction_id, pi.metadata.auction_item_id, pi.id, amount,
                      donorName || null, email || null, donorId, claim.kept, SYS_STRIPE.id, SYS_STRIPE.name]);
-                  console.error(`[auction] ${pi.id} paid for item ${pi.metadata.auction_item_id}, which another payment already paid; no gift recorded, flagged for a refund in Stripe`);
+                  console.error(`[auction] ${pi.id} paid for item ${pi.metadata.auction_item_id}, which another payment already paid or whose winner has changed; no gift recorded, flagged for a refund in Stripe`);
                   return res.json({ received: true, auctionAlreadyPaid: true });
                 }
               }
@@ -602,7 +603,7 @@ async function giftEvents(event, res, atGate) {
 // FIX-231: a payment told again whose gift is here: the item it won is marked paid by it, if that was cut off the first time.
 async function paidItsItem(orgId, pi) {
   const itemId = pi.metadata && pi.metadata.auction_item_id;
-  if (!itemId) return;
+  if (!itemId || await AP.winningBid(orgId, itemId) !== pi.metadata.auction_bid_id) return;   // somebody else's item now
   const [g] = await query(`SELECT g.id FROM gifts g JOIN auction_items i ON i.org_id = g.org_id AND i.id = ? AND i.paid_payment_id = g.stripe_payment_id AND i.paid_gift_id IS NULL
                             WHERE g.org_id = ? AND g.stripe_payment_id = ?`, [itemId, orgId, pi.id]);
   if (g) await AP.mark(orgId, itemId, g.id, SYS_STRIPE);
