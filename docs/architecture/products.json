@@ -406,6 +406,7 @@
       "shared/apiLimits.json",
       "shared/apiScopes.js",
       "shared/asksForGift.js",
+      "shared/askWords.js",
       "shared/birthday.js",
       "shared/boardPack.js",
       "shared/brandKit.js",
