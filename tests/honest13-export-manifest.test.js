@@ -41,7 +41,7 @@ run(async () => {
   const er = await api("POST", `/donors/${b}/erase`, tok, { confirm: "ERASE", confirmName: "Petra Lindqvist-Ames" });
   const x = await exported(tok), inZip = Object.keys(x.entries).sort().join();
   ok("setup: one person was erased", er.status === 200, er.body);
-  ok("§1 the list is the zip's entries, name for name, README.txt included", names(x.manifest) === inZip && /README\.txt/.test(inZip) && Object.keys(x.entries).length === 11, { listed: names(x.manifest), inZip });
+  ok("§1 the list is the zip's entries, name for name, README.txt included", names(x.manifest) === inZip && /README\.txt/.test(inZip) && x.entries["printed_names.csv"] !== undefined && Object.keys(x.entries).length === 12, { listed: names(x.manifest), inZip });
   const off = x.manifest.files.filter(f => (/\.csv$/.test(f.name) ? csvRecordCount(x.entries[f.name]) : null) !== f.rows);
   ok("§1 each count is that file's own records, a note of two lines counted once", x.manifest.files.length > 0 && !off.length
     && (x.manifest.files.find(f => f.name === "gifts.csv") || {}).rows === 2 && (x.manifest.files.find(f => f.name === "donors.csv") || {}).rows === 1, off);
