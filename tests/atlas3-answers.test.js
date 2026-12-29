@@ -21,6 +21,9 @@
 // Planted (ATLAS-3 report): Tell me more resetting the thread turns §3 red;
 // dropping the About note from the person answer turns §4 red.
 "use strict";
+// NEWYEAR-1: its people gave and talked on dates earlier "this year", and on Jan 1 none of those has come. A day of its own, with a year behind it.
+const PIN = require("./lib/pinnedStack");
+if (!PIN.runPinnedOrContinue(__filename, { at: () => PIN.nextCalendarNoon("11-17") })) return;
 
 const http = require("http");
 const fs = require("fs");

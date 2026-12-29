@@ -195,6 +195,9 @@ const donateHandler = async (req, res) => {
     [eventLevel] = await query("SELECT * FROM event_levels WHERE id=? AND org_id=? AND retired_at IS NULL", [eventLevelId, org.id]);
     if (eventLevel) [eventRow] = await query("SELECT * FROM events WHERE id=? AND org_id=? AND status <> 'cancelled'", [eventLevel.event_id, org.id]);
     if (!eventLevel || !eventRow) return res.status(400).json({ error: "This ticket is no longer available." });
+    // FIX-192: asked here too, because the tickets page (/give/<org>?event=) and a direct post never pass /e/:slug/checkout.
+    const door = await ctx.eventPageOpen(eventRow);
+    if (door.closed) return res.status(409).json({ error: door.words });
     // EVENTS-4: a free ticket is registered on the event page, never charged.
     if (require("../events/freeTickets").isFree(eventLevel)) return res.status(400).json({ error: "This ticket is free. Register for it on the event page." });
     // EVENTS-2 — A SEAT IS HELD WHILE SOMEBODY PAYS, and a hold counts against
@@ -614,6 +617,7 @@ const donateHandler = async (req, res) => {
           return { refused: "We could not check on an earlier payment for this item. Try again in a minute." };
         }
       }
+      await require("../db/query").lockKept();   // FIX-197: never two open checkouts for one item
       const s = await stripe.checkout.sessions.create(sessionParams, acct);
       await run(`UPDATE auction_items SET checkout_session_id=? WHERE id=? AND org_id=?`, [s.id, itemId, org.id]);
       return { session: s };
@@ -809,7 +813,7 @@ app.post("/gift-starts/:id/send", requireAuth, requireAdmin, checkWriteAccess, w
       // SEND-GATE-1: she wrote it and pressed Send; that press is the confirm for this one note.
       const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: r.email, what: subject, by: me });
       const { error } = await resend.emails.send({ ...(await donorSendOpts(orgId, r.email, "campaign")), to: r.email, subject, html, _stewardConfirm: confirm,
-        _stewardKind: "gift_unfinished" });   // SEND-GATE-2: named for what it is
+        _stewardKind: "gift_unfinished", _stewardDonorId: r.donor_id || null });   // SEND-GATE-2: named for what it is
       if (error) throw Object.assign(new Error(error.message), { name: error.name });
     } catch (e) {
       await run("UPDATE gift_starts SET note_sent_at=NULL, note_sent_by=NULL, note_sent_by_name=NULL WHERE id=? AND org_id=?", [r.id, orgId]);
@@ -860,6 +864,8 @@ app.post("/e/:slug/checkout", donateLimiter, express.urlencoded({ extended: fals
   const email = String(req.body?.email || "").trim().slice(0, 320);
   const parts = name.split(/\s+/);
   const back = msg => res.redirect(303, `/e/${encodeURIComponent(ev.public_slug)}?problem=${encodeURIComponent(String(msg).slice(0, 200))}`);
+  const door = await ctx.eventPageOpen(ev);   // FIX-192: before Stripe is asked for anything
+  if (door.closed) return back(door.words);
   if (!name || !email.includes("@")) return back("A name and an email, so they know who is coming and how to reach you.");
   // DONOR-2: a look's form names its ticket as q_<level id>; Classic's as levelId (server/events/ticketPick.js).
   const pick = require("../events/ticketPick").pickTicket(req.body);
@@ -915,6 +921,8 @@ app.post("/e/:slug/give", donateLimiter, express.urlencoded({ extended: false })
   const email = String(req.body?.email || "").trim().slice(0, 320);
   const parts = name.split(/\s+/);
   const back = msg => res.redirect(303, `/e/${encodeURIComponent(ev.public_slug)}?problem=${encodeURIComponent(String(msg).slice(0, 200))}`);
+  const door = await ctx.eventPageOpen(ev);   // FIX-192: a gift on an event that has happened still goes through
+  if (door.archived) return back(door.closedWords);
   if (!name || !email.includes("@")) return back("A name and an email, so your receipt reaches you.");
   const amount = String(req.body?.amount || "").trim();
   if (!(Number(amount) >= 1)) return back("An amount of at least one dollar.");

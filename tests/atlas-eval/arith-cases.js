@@ -21,7 +21,7 @@ module.exports = function arithCases(walk, { F, find, fig, usd }) {
   const money = ROWS.gifts.map(([id, donor, cents, date, type]) => ({ id, donor, cents, date, type })).filter(g => T.live.has(g.donor) && !credit.test(g.type) && g.date <= today);
   const gaveIn = (id, from, to) => money.filter(g => g.donor === id && g.date >= from && g.date <= to).reduce((n, g) => n + g.cents, 0);
   const people = [...T.live.values()].filter(d => !d.erased);
-  const fy = T.fy, cal = { from: `${today.slice(0, 4)}-01-01`, to: today };
+  const fy = T.fy, cal = { from: "2026-01-01", to: today < "2026-12-31" ? today : "2026-12-31" };
   // One person filed as several records (one name, one email) is one row, their records added up (ATLAS-24/26). The thresholds
   // below are ones where adding them up or not gives the same people (Ledger Recheck Two is four records of $1,030).
   const folded = new Map();

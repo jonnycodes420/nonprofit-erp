@@ -173,11 +173,13 @@ export function choiceLines(peopleList) {
     return { kind: k, count: who.length, columns: cols,
       sentence: `${who.length.toLocaleString("en-US")} ${COMMS_LINE[k]} (${cols.length === 1 ? "column" : "columns"} ${cols.map(h => `'${h}'`).join(", ")})` };
   }).filter(Boolean);
-  const prefNotePeople = peopleList.filter(p => p.prefNotes && p.prefNotes.length);
+  // FIX-144: a note about a death is in the question, or in the box under it (server/imports/personMarks.js), and never here as well.
+  const aboutMail = p => (p.prefNotes || []).filter(n => !noteFlagsOf(n.value).includes("deceased"));
+  const prefNotePeople = peopleList.filter(p => aboutMail(p).length);
   const prefNotes = prefNotePeople.length ? {
     count: prefNotePeople.length,
     sentence: `${plural(prefNotePeople.length, "note")} ${prefNotePeople.length === 1 ? "mentions" : "mention"} mail or email; nothing was changed`,
-    people: prefNotePeople.slice(0, 50).map(p => ({ name: p.name, email: p.email || null, ...p.prefNotes[0] })),
+    people: prefNotePeople.slice(0, 50).map(p => ({ name: p.name, email: p.email || null, ...aboutMail(p)[0] })),
   } : null;
   return { commsLines, prefNotes, prefNotePeople };
 }

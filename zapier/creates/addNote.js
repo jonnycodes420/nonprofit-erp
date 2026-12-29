@@ -4,7 +4,7 @@
 // the person must already exist in the org. Needs the key to carry the
 // write:notes scope.
 
-const { baseUrl, headers } = require('../lib/api');
+const { send } = require('../lib/api');
 
 const perform = async (z, bundle) => {
   const body = {
@@ -13,14 +13,7 @@ const perform = async (z, bundle) => {
     type: bundle.inputData.type || 'note',
     date: bundle.inputData.date || undefined,
   };
-  const response = await z.request({
-    method: 'POST',
-    url: `${baseUrl(bundle)}/api/v1/notes`,
-    headers: headers(bundle),
-    body,
-  });
-  response.throwForStatus();
-  const data = response.json.data || {};
+  const { data = {} } = await send(z, bundle, 'POST', '/notes', body);
   return { id: data.id, ...data };
 };
 

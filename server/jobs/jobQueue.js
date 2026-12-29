@@ -338,6 +338,8 @@ async function finish(job, err) {
     return;
   }
   const msg = String(err && err.message || err).slice(0, 500);
+  // FIX-206: a long run that stopped at a safe place because this process is stopping. The next worker carries on; no try is spent.
+  if (err && err.handBack) { await giveBack(job.id, job.locked_by, { error: msg, failed: false, tryBack: true }); return; }
   // POOL-1: a run that found the database's pooler full (EMAXCONNSESSION, or
   // Postgres's 53300) did not fail; it never started. It goes back after a
   // backoff with its try not counted, so it is never stopped as dead for it
@@ -526,7 +528,8 @@ let buildSha = null;
 // POOL-1: the heartbeat carries this process's connection budget (the
 // numbers only), so `npm run status` can add up the deploy's worst case.
 // SCALE-5: `listen` is the wake listener's own connection. FIX-149: `jobs` is how many jobs it really runs at once.
-const poolBudget = () => ({ max: POOL_MAX, setMax: require("../../db").SET_POOL_MAX, listen: wake ? 1 : 0, jobs: CONCURRENCY() });
+const poolBudget = () => ({ max: POOL_MAX, setMax: require("../../db").SET_POOL_MAX, listen: wake ? 1 : 0, jobs: CONCURRENCY(),
+  dropped: require("../shared/connectionLost").stats() });   // FIX-197
 // DEPLOY-1 · THE WORKER SAYS IT IS THERE. One row per process that runs jobs,
 // written every 30 s: its role, its build and the job types it can run. The
 // web's /health reads the newest (the worker has no public address), and
@@ -607,6 +610,7 @@ async function stop({ graceMs = 20000 } = {}) {
   return { handedBack };
 }
 const holding = () => held.size;
+const isStopping = () => stopping;   // FIX-206: a long run asks between two people, and hands itself back
 
 // ── What /health and the Admin console read ───────────────────────────────
 let health = { queue: { waiting: null, running: null, failedLastHour: null, oldestWaitingSeconds: null },
@@ -698,5 +702,5 @@ async function keyBusy(key) {
 
 const idle = () => ({ emptyPolls: idleStats.emptyPolls, timedPolls: idleStats.timedPolls, idleMs, listening: !!(wake && wake.state.listening), pollMaxMs: POLL_MAX_MS() });
 const lanes = () => ({ concurrency: CONCURRENCY(), shortLanes: SHORT_LANES(), longRunning, long: [...new Set([...longNames, ...seenLong])].sort() });
-module.exports = { PRIORITY, oldestWaitingMs, idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, retry, keyBusy,
+module.exports = { isStopping, PRIORITY, oldestWaitingMs, idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, retry, keyBusy,
   scheduleDue, claim, poke, reapStale, failUnhandled, giveBack, queueLevel, MAX_ATTEMPTS, WORKER_ID, STALE_MS, TIMEOUT_MS };

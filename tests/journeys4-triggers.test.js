@@ -47,7 +47,8 @@ const nap = ms => new Promise(r => setTimeout(r, ms));
 async function manyAtOnce(orgTables) {
   const { spawn } = require("child_process"), path = require("path"), net = require("net");
   const port = await new Promise(res => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
-  const base = `http://localhost:${port}`, hash = bcrypt.hashSync("loadtest1234", 4), run = Math.random().toString(36).slice(2, 9), made = [];
+  const base = `http://localhost:${port}`, hash = bcrypt.hashSync("loadtest1234", 4), run = "x" + Math.random().toString(36).slice(2, 8), made = [];
+  // `run` starts with x: it is inside every person's id after a "_", and the searches below look for "_q", "_k", "_r" and "_late".
   const env = { ...process.env, PORT: String(port), STEWARD_PROCESS: "web", TEST_MODE: "1", DISABLE_BACKGROUND_TICKS: "1", DISABLE_RATE_LIMIT: "1",
     JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: "http://localhost:9", SENTRY_DSN: "" };
   for (const k of ["DB_POOL_MAX", "WEB_RESERVED_CONNECTIONS", "CONNECTION_WAIT_MS", "HOLD_WAIT_MS", "REQUEST_STATEMENT_TIMEOUT_MS"]) delete env[k];   // the defaults
@@ -78,8 +79,19 @@ async function manyAtOnce(orgTables) {
   // (the thank-you for a gift just typed) that the step waits behind, one open Thread each.
   const withStep = async (os, like = "%") => (await q(`SELECT COUNT(DISTINCT p.donor_id)::int AS n FROM cultivation_plans p JOIN threads t ON t.donor_id = p.donor_id AND t.org_id = p.org_id AND t.closed_at IS NULL WHERE p.org_id = ANY($1) AND p.donor_id LIKE $2`, [os.map(o => o.id), like]))[0].n;
   const until = async (is, ms) => { for (const end = performance.now() + ms; performance.now() < end;) { if (await is()) return true; await nap(100); } return false; };
-  const locksLeft = async os => (await q(`SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND database = (SELECT oid FROM pg_database WHERE datname=current_database())
-    AND objid IN (SELECT hashtext('journey-sweep:'||o)::bigint & 4294967295 FROM unnest($1::text[]) o)`, [os.map(o => o.id)]))[0].n;
+  const locks = async os => (await q(`SELECT o, l.pid FROM unnest($1::text[]) o JOIN pg_locks l ON l.objid = (hashtext('journey-sweep:'||o)::bigint & 4294967295)::oid
+    WHERE l.locktype='advisory' AND l.granted AND l.database = (SELECT oid FROM pg_database WHERE datname=current_database())`, [os.map(o => o.id)])).map(r => r.o + " " + r.pid);
+  // Postgres doesn't say when a lock was taken. So each look keeps, for an organization whose people all have their step, the
+  // locks that were there at every look since: a lock left behind is always one of them, and a check that began later never is.
+  const lookFor = (os, each) => {
+    const kept = new Map();
+    return async () => {
+      const full = new Set((await q(`SELECT p.org_id AS o FROM cultivation_plans p JOIN threads t ON t.donor_id = p.donor_id AND t.org_id = p.org_id AND t.closed_at IS NULL WHERE p.org_id = ANY($1) GROUP BY 1 HAVING COUNT(DISTINCT p.donor_id) >= $2`, [os.map(o => o.id), each])).map(r => r.o));
+      const now = await locks(os);
+      for (const { id } of os) { const its = now.filter(l => l.startsWith(id + " ")); kept.set(id, kept.get(id)?.full ? { full: true, its: its.filter(l => kept.get(id).its.includes(l)) } : { full: full.has(id), its }); }
+      return { done: full.size === os.length, left: [...kept.values()].reduce((n, k) => n + k.its.length, 0) };
+    };
+  };
   async function rush(what, os, go, pagesToo = true) {
     await nap(2500);   // the checks their own set-up asked for
     for (const o of os) await due(o, 30);
@@ -87,9 +99,12 @@ async function manyAtOnce(orgTables) {
     const pages = (async () => { while (on) { const t = performance.now(); const r = await call("GET", "/journeys", tokens.reader).catch(() => ({ status: 0 })); slowest = Math.max(slowest, Math.round(performance.now() - t)); if (r.status !== 200) refused++; await nap(150); } })();
     const answers = await Promise.all(os.map(o => go(o).then(r => r.status, () => 0)));
     const want = os.length * 30;
-    await until(async () => await withStep(os) >= want, 25000);
-    on = false; await pages; await nap(300);
-    const n = { ...await started(os), step: await withStep(os) }, left = await locksLeft(os);
+    const look = lookFor(os, 30);
+    await until(async () => (await look()).done, 25000);
+    on = false; await pages;
+    for (let k = 0; k < 2; k++) { await nap(100); await look(); }
+    await nap(100);
+    const n = { ...await started(os), step: await withStep(os) }, { left } = await look();
     ok(`§6 ${os.length} organizations ${what} in the same instant: all ${want} people are started, once each, with their first step`, answers.every(s => s === 200) && n.n === want && n.people === want && n.step === want, { ...n, want, answers: [...new Set(answers)] });
     ok(`§6 … ${pagesToo ? "pages open while it runs, and " : ""}no check's lock is left`, (!pagesToo || (!refused && slowest < 3000)) && left === 0, { refused, slowest, left });
     return n.people === want && n.step === want;

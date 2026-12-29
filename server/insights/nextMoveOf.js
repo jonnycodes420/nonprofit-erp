@@ -26,7 +26,8 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
   }
   // ONE-MOVE-1 item 2: a move made from the household's giving says so on each member, and names only the living
   if (move && move.item && (move.item.ids || []).length > 1) {
-    const ids = (await query("SELECT id FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL AND erased_at IS NULL", [orgId, move.item.ids])).map(r => r.id);
+    const here = new Set((await query("SELECT id FROM donors WHERE org_id=? AND id = ANY(?) AND deleted_at IS NULL AND erased_at IS NULL", [orgId, move.item.ids])).map(r => r.id));
+    const ids = move.item.ids.filter(id => here.has(id));   // in the move's own order, never the one the database hands back, which can change between two reads
     if (!ids.includes(d.id)) move = null;
     else if (ids.length > 1) move = { ...move, household: { ids, sentence: "A household move: it comes from the giving of everyone in the household, not only this person's." } };
   }
@@ -38,7 +39,9 @@ async function nextMoveOf(query, orgId, donorId, asOf, opts = {}) {
     if (hold === "check" || hold === "thank" || move.kind === "thank" || !require("./thankFirst").allowed(move.kind, hold)) move = null;
   }
   // FIX-85: nothing stored, so what Home adds when it is read: Drift, and a guest who came and didn't give (requestMoves.js)
-  if (!move && d.deceased !== true && !quiet && hold !== "check" && hold !== "thank") {
+  // NEWYEAR-1: those are moves on Home's deck, and a move on the deck comes before a card that isn't (records to link),
+  // as insights.js pickMove says: Home named the drift while the profile named only the link.
+  if ((!move || !require("./insights").onDeck(move.kind)) && d.deceased !== true && !quiet && hold !== "check" && hold !== "thank") {
     const late = (await require("./requestMoves").requestMoves(query, orgId, [d.id], asOf, opts).catch(e => { console.error("[next move] today's moves:", e.message); return new Map(); })).get(d.id);
     if (late && require("./thankFirst").allowed(late.kind, hold)) move = late;
   }

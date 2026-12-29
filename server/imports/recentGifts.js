@@ -8,15 +8,19 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 
+const { storedCentsOr0, toDollars } = require("../money/cents");
 const { gate, SOURCE_WAIT_MS } = require("../connections/giftGate");   // FIX-139
 const { askAgain } = require("../connections/sameGiftFile");
 const { giftsByKey, deletedKeys } = require("../core/giftsByKey");   // FIX-163
+const STEPS = require("../money/finishGift");
 
 function mount(ctx) {
 const {
   IT, JQ, RECENT_WORK_ACTOR, importGiftExtras, kickRecentWork, orgToday, orgTz, query,
   recalcDonorSummaryBatch, recentJobs, recordGift, run, withAdvisoryLock, writeImportReadoutOnce,
+  applyGiftAsMembershipRenewal, giftFactsNow, onPledgeSettled, recalcPledgePayment,
 } = ctx;
+const finishing = { query, run, applyGiftAsMembershipRenewal, giftFactsNow, onPledgeSettled, recalcPledgePayment };   // FIX-163
 
 // Set-based recalc for MANY donors in ONE query — the import hang fix. The
 // per-donor recalcDonorSummary loop was ~2 round trips per donor; at 1,500+
@@ -83,6 +87,8 @@ async function importsIdle(orgId) {
 // and the job starts again from the work rows that are left. So every row stays until the end, in batches of 50:
 //   1. each gift, under a key made from its work row (keyOf). A row whose gift is in already isn't written again. Two real
 //      gifts of one amount, person and day are two work rows, so two keys: nothing here compares person, amount and day.
+//      One that was in and stopped before its last step (its pledge payment, its renewal: finishGift.js) gets the rest here,
+//      in its place among that person's gifts, so a pledge that was paid reads as paid again at once.
 //   2. only when no gift is left to write, what the rows said: her own fields, who else to credit, whose memory, which company
 //      matches. It can name a person or a company's check that is further down the file, or in the file's next part.
 //   3. in one statement with the end of each batch of 2, its rows are cleared and what went wrong with them is kept
@@ -98,6 +104,8 @@ JQ.handle("importRecent", async ({ orgId, runId }) => {
   finally { recentJobs.delete(runId); }
 });
 
+// FIX-138: a gift that wasn't saved says whose it is and how much. The id only: GET /imports/:id/progress reads the name as it is now.
+const whose = g => ({ rows: `recent gift ${g.date}`, donorId: g.donorId, amount: toDollars(storedCentsOr0(g.amount)) });
 // What the rows said about their gifts. mine: [{ giftId, g }]. One credit after another: two rows naming the same new person at
 // the same moment would make them twice.
 async function writeFacts(orgId, mine, failed, names) {
@@ -108,7 +116,7 @@ async function writeFacts(orgId, mine, failed, names) {
   if (!credits.length) return;
   try { await importGiftExtras(orgId, credits, RECENT_WORK_ACTOR, names); }
   catch {   // one of them can't be written: each on its own, so the rest still are
-    for (const x of credits) await importGiftExtras(orgId, [x], RECENT_WORK_ACTOR, names).catch(e => { console.error("[import-recent] credit:", e.message); failed(x.g, e.message); });
+    for (const x of credits) await importGiftExtras(orgId, [x], RECENT_WORK_ACTOR, names).catch(e => { console.error("[import-recent] credit:", e.message); failed(x.g, e.message, { saved: true }); });
   }
 }
 
@@ -129,17 +137,22 @@ async function runRecentWork(orgId, runId, job) {
   };
   const batchFrom = async seq => (await query(`SELECT id, seq, gift, created_at::text AS since FROM import_recent_work WHERE import_id=? AND org_id=? AND seq > ? ORDER BY seq LIMIT ${RECENT_BATCH}`, [runId, orgId, seq]))
     .map(r => ({ ...(typeof r.gift === "string" ? JSON.parse(r.gift) : r.gift), _workId: r.id, _since: r.since, _seq: Number(r.seq) }));
-  const failed = (g, e) => seen.set(g._workId, { rows: `recent gift ${g.date}`, error: e });
+  const failed = (g, e, more) => seen.set(g._workId, { ...whose(g), ...more, error: e });   // more: asked, or saved (the gift is in, its credit isn't)
   // 1. The gifts of one batch.
   const writeGifts = async list => {
     // The totals of the people these land on are brought up to date FIRST,
     // so recordGift's "is this their first gift" reads the file's older gifts.
     await recalcDonorSummaryBatch(list.map(g => g.donorId), orgId).catch(e => console.error("[import-recent] recalc:", e.message));
-    const already = await written(list);
+    const already = await written(list), owed = await STEPS.unfinished(query, orgId, runId, [...already.values()]);
     await forEachByDonor(list, async g => {
       if (job.cancelled || seen.has(g._workId)) return;
       seen.set(g._workId, null);
-      if (already.has(g._workId) || deleted.has(keyOf(g))) return;
+      if (already.has(g._workId)) {
+        const ev = owed.get(already.get(g._workId)), wrong = ev ? await STEPS.finish(finishing, orgId, ev).catch(e => [e.message]) : [];
+        if (wrong.length) failed(g, wrong.join(" "));
+        return;
+      }
+      if (deleted.has(keyOf(g))) return;
       try {
         const isNew = IT.treatAsNew(thanks, g.amount);
         // FIX-139: asked again and written in one turn at the gate. The import's lock is held already: import, then gate.
@@ -160,7 +173,7 @@ async function runRecentWork(orgId, runId, job) {
         });
         }, { waitMs: SOURCE_WAIT_MS });
         // JOBS-1: the draft is the gift's event's handler; GET /imports/:id/progress counts the drafts that exist.
-        if (w.asked) failed(g, `${w.asked} Steward asks before adding it.`);
+        if (w.asked) failed(g, `${w.asked} Steward asks before adding it.`, { asked: true });
       } catch (e) {
         console.error("[import-recent] gift:", e.message);
         failed(g, e.message);

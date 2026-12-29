@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { Hero, FaqS, FinalCta } from "../lib";
 import { API } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
-import { SUBPROCESSORS, WHEN_WORDS } from "../../../../shared/subprocessors.js";
+import { SUBPROCESSORS, WHEN_WORDS, SCREENING_NOTE } from "../../../../shared/subprocessors.js";
 
 // HONEST-4 item 1: a line with nothing real to measure (no live connection in a real org) shows no
 // status word and no percentage, the way HubSpot leaves a status blank. Its sentence says why.
@@ -80,7 +80,7 @@ export function Subprocessors() {
       lede="Every company that receives your organization's or your donors' information when you use Steward, what it gets and why. Built from Steward's own code." noCta />
     <section style={{ paddingTop: 0 }}><div className="wrap"><div className="cards">
       {SUBPROCESSORS.map(s => <div className="card" key={s.name}><h4>{s.name}</h4><p>{s.what}</p><p style={{ opacity: 0.8 }}>{s.why} {WHEN_WORDS[s.when]}.</p></div>)}
-    </div></div></section>
+    </div><p style={{ marginTop: 28 }}>{SCREENING_NOTE}</p></div></section>
     <FinalCta />
   </>;
 }

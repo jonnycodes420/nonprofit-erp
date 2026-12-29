@@ -53,12 +53,13 @@ const { DIST } = require("./lib/dist");
   ok("§3 \"signed up\" is said only when someone is, with how many", del2.status === 409 && /^1 person is signed up for this shift/.test(del2.body.message || ""), del2.body);
 
   // ── §6 Events this year ──────────────────────────────────────────────────
-  const y0 = `${f.today.slice(0, 4)}-01-01`, y1 = `${f.today.slice(0, 4)}-12-31`;
+  // the past event's year to the coming one's: the same year, except around New Year
+  const y0 = `${civilPlusDays(-90).slice(0, 4)}-01-01`, y1 = `${civilPlusDays(12).slice(0, 4)}-12-31`;
   const ev = (await api("GET", `/figures/events-year-events/rows?from=${y0}&to=${y1}`, tok)).body || {};
   const lab = id => ((ev.rows || []).find(r => r.id === id) || {}).detail;
   // FLOWS-9 (W-1113-Volunteers-06X): an archived event is not counted, so it is not a row here (the header says "1 archived").
   ok("§6 Events this year: the past one says Past, the one to come Upcoming, and the archived one is not counted",
-    lab(ids.events.past) === "Past" && lab(ids.events.archived) === undefined && (lab(ids.events.soon) === "Upcoming" || !String(civilPlusDays(12)).startsWith(f.today.slice(0, 4))),
+    lab(ids.events.past) === "Past" && lab(ids.events.archived) === undefined && lab(ids.events.soon) === "Upcoming",
     (ev.rows || []).map(r => [r.name, r.date, r.detail]));
 
   // ── §8 one thank-you per gift ────────────────────────────────────────────

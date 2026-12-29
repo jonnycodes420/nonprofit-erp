@@ -105,7 +105,7 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
   const dateWords = lastDay && lastDay !== day ? `${evDayWords(day)} to ${evDayWords(lastDay)}` : evDayWords(day);
   const times = EPG.timeRangeWords(e.start_time, e.end_time);
   const today = deps.orgToday(await deps.orgTz(e.org_id));   // ORG_TZ_SEAM_OK
-  const isOver = EPG.galleryShows({ date: day, endDate: lastDay, today });
+  const door = await require("./pageOpen").stateOf(e, today), isOver = door.over;   // FIX-192: archived or over, it sells nothing
   // FIX-69 item 4: the address, or "Address coming"; never a bare name with a map of nowhere.
   const ES = await import("../../shared/eventShape.js");
   const venue = ES.venueOf(e.location);
@@ -119,7 +119,7 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
   sec.hero = `<div class="ev-sec ev-title" data-layer="hero">${eyebrow ? `<div class="lk-eyebrow">${esc(eyebrow)}</div>` : ""}
     ${LH.headlineHtml(kit, e.name, { attrs: editable ? ` data-st-edit="name"` : "" })}</div>`;
   sec.when = `<div class="ev-sec ev-when" data-layer="when" data-testid="event-when">
-    <div><span class="lk-label">When</span><b>${esc(dateWords)}${times ? `, ${esc(times)}` : ""}</b>${isOver ? "" : `<br><a href="${slugPath}/calendar.ics" data-testid="event-ics">Add to my calendar</a>`}</div>
+    <div><span class="lk-label">When</span><b>${esc(dateWords)}${times ? `, ${esc(times)}` : ""}</b>${door.closed ? "" : `<br><a href="${slugPath}/calendar.ics" data-testid="event-ics">Add to my calendar</a>`}</div>
     <div data-testid="event-where"><span class="lk-label">Where</span>${venue.address
       ? `<b>${esc(venue.address)}</b><br><a href="${esc(venue.map)}" target="_blank" rel="noopener">Map and directions</a>`
       : `${venue.name ? `<b>${esc(venue.name)}</b><br>` : ""}<span data-testid="event-address-coming">${esc(ES.ADDRESS_COMING)}</span>`}</div></div>`;
@@ -178,8 +178,8 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
   const anyFree = ticketsLevels.some(l => facts.get(l.id).priceCents === 0 && l.kind === "ticket");
   const allFree = ticketsLevels.length > 0 && ticketsLevels.every(l => facts.get(l.id).priceCents === 0);
   const action = allFree ? "register" : "checkout";
-  sec.tickets = isOver
-    ? (ticketsLevels.length ? `<div class="ev-sec" data-layer="tickets"><p class="lk-small">This event has happened. Thank you to everybody who came.</p></div>` : "")
+  sec.tickets = door.closed
+    ? (door.archived || ticketsLevels.length ? `<div class="ev-sec" data-layer="tickets" data-testid="event-closed"><p class="lk-small">${door.words}</p></div>` : "")
     : ticketsLevels.length ? `<div class="ev-sec" data-layer="tickets" data-testid="event-tickets">
       <form id="ev-tickets" method="post" action="${slugPath}/${action}">
         <input class="lk-hp" name="website" tabindex="-1" autocomplete="off">
@@ -206,13 +206,13 @@ async function lookEventHtml(e, q, { editable = false, look, layers, example = "
   const pic = PIC.readPicture({ url: e.hero_image_url, ...(e.hero_meta || {}) });
   const photo = LH.photoHtml(e.hero_image_url, { cls: "ev-photo", alt: (e.hero_meta && e.hero_meta.alt) || e.name, width: 1600,
     focus: pic ? PIC.focusCss(pic) : "50% 50%", inert: editable, attrs: (editable ? ` data-st-photo="cover"` : "") + ` data-layer="hero" data-testid="look-hero"` });
-  const give = canTakeACard && kit.orgSlug ? `<a class="lk-pill" href="/give/${esc(kit.orgSlug)}">Give</a>` : "";
+  const give = canTakeACard && kit.orgSlug && !door.archived ? `<a class="lk-pill" href="/give/${esc(kit.orgSlug)}">Give</a>` : "";
   const body = `<div class="ev">${shown("hero") ? photo : ""}<div class="ev-side">
       <div class="lk-nav">${LH.markHtml(kit)}${give}</div>
       ${notes}
       ${order.map(id => sec[id] || "").join("")}
       ${gallery}
-      <p class="lk-small">${canTakeACard ? `Your card is taken by ${esc(kit.mark.name || "the organization")}'s own payment account. Steward never holds the money and never sees the card.`
+      <p class="lk-small">${door.archived ? "" : canTakeACard ? `Your card is taken by ${esc(kit.mark.name || "the organization")}'s own payment account. Steward never holds the money and never sees the card.`
         : isOver ? "" : `Registering here tells ${esc(kit.mark.name || "the organization")} you are coming. Nothing is charged on this page.`}</p>
     </div></div>
     ${shown("footer") ? LH.footerHtml(kit, { hideTax: hiddenPart("footer.tax") }) : ""}`;

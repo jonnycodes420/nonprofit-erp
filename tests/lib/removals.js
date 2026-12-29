@@ -20,19 +20,21 @@ const isRemoval = r => r.method !== "GET" && r.method !== "HEAD" && !OUTSIDE.tes
 
 // The work is a helper's: the table it writes.
 const VIA = {
+  "POST /recurring/subs/:subId/cancel": "recurring_subscriptions",   // server/give/planChanges.js (FIX-199)
   "POST /thank-yous/before/clear": "gifts", "POST /thank-yous/before/:id/restore": "gifts", "POST /thank-yous/:id/unsent": "gifts", "POST /thank-yous/batches/:id/unsend": "gifts",
   "POST /drafts/dismiss": "agent_drafts", "POST /drafts/restore": "agent_drafts",
   "POST /finance/funds/merge": "fund_merges", "POST /finance/funds/merge/:id/undo": "fund_merges",
   "POST /campaign-tidy/merge": "campaign_merges", "POST /campaign-tidy/merge/:id/undo": "campaign_merges",
   "POST /trash/people/restore": "donors", "POST /donors/bulk-delete": "donors", "POST /donors/purge-trash": "donors", "DELETE /donors/:id": "donors",
-  "POST /p2p-off/:op/undo": "peer_fundraisers", "POST /plans/:id/stop": "cultivation_plans", "POST /plans/:id/stop/undo": "cultivation_plans", "POST /refunds/:id/undo": "gifts", "POST /finance/imported-deposited/undo": "gifts",
+  "POST /p2p-off/:op/undo": "peer_fundraisers", "POST /plans/:id/stop": "cultivation_plans", "POST /plans/:id/stop/undo": "cultivation_plans", "POST /journeys/:id/apply/undo": "cultivation_plans", "POST /journeys/batches/:batchId/undo": "cultivation_plans", "POST /refunds/:id/undo": "gifts", "POST /finance/imported-deposited/undo": "gifts",
   "POST /memberships/:id/cancel": "memberships", "POST /memberships/:id/uncancel": "memberships",
   "POST /events/:id/archive": "events", "POST /events/:id/unarchive": "events", "DELETE /finance/transactions/:id": "fin_transactions",
   "POST /donors/:id/volunteer-status/undo": "volunteer_records", "POST /qbo/read/undo": "gifts", "POST /capture/:id/undo": "capture_items", "POST /setup/runs/:id/undo": "setup_runs",
   "POST /data-health/merge": "donors", "POST /data-health/merges/:id/undo": "donors", "POST /data-health/couples/undo": "name_fixes", "POST /data-health/names/undo": "name_fixes",
-  "POST /data-health/suggestions/undo": "name_fixes", "POST /insights/review/:giftId/undo": "insight_reviews",
+  "POST /data-health/suggestions/undo": "name_fixes", "POST /insights/review/:giftId/undo": "insight_reviews", "POST /insights/review-group/:batchId/undo": "insight_reviews",
   "POST /sheets/:id/remove": "stored_sheets", "POST /sheets/:id/restore": "stored_sheets", "POST /media/:id/remove": "media_items", "POST /media/:id/restore": "media_items",
   "POST /email-templates/:id/archive": "email_templates", "POST /email-templates/:id/restore": "email_templates", "DELETE /email-blocks/:id": "email_saved_blocks",
+  "DELETE /api-keys/:id": "api_keys", "DELETE /api/v1/webhooks/:id": "webhook_endpoints",   // FIX-109: server/connections/webhooksOut.js
   "DELETE /groups/:id": "audiences", "DELETE /audiences/:id": "audiences",
   // These undo or remove a row of any kind through its own route or table, which announces it.
   "POST /removals/undo": "donors", "POST /volunteer-hub/removals/undo": "volunteer_shifts", "POST /agent/writes/:id/undo": "donors", "POST /atlas/fixes/:id/undo": "donors",

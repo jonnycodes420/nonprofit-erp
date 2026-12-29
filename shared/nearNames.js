@@ -24,7 +24,7 @@ export const NICK_GROUPS = [
   "william bill billy will willy liam", "robert bob bobby rob robbie bert", "richard dick rick ricky rich richie",
   "james jim jimmy jamie", "john jack johnny jon", "joseph joe joey", "thomas tom tommy", "charles charlie chuck chas",
   "edward ed eddie ted teddy ned", "michael mike mikey mick", "elizabeth liz lizzie beth betsy betty eliza libby",
-  "margaret maggie meg peggy marge margie greta", "katherine catherine kate katie kathy cathy kat kitty",
+  "margaret maggie meg peggy peg marge margie greta", "katherine catherine kate katie kathy cathy kat kitty",
   "henrietta hattie hetty etta", "patricia pat patty trish", "susan sue susie suzanne", "deborah debra deb debbie",
   "jennifer jen jenny", "christopher chris kit", "christine christina chris tina", "daniel dan danny",
   "david dave davey", "anthony tony", "nicholas nick nicky", "alexander alex al sandy", "alexandra alex sandra sandy",

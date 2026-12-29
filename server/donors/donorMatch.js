@@ -312,7 +312,7 @@ async function jointFor(orgId, names, person, q = query) {
 // Only for reads that happen inside one request; a write never goes through it.
 async function orgSnapshot(orgId, q = query) {
   const rows = await q(
-    `SELECT d.id, d.name, d.email, d.phone, d.address, d.zip, d.household_id, d.spouse_name, d.is_client,
+    `SELECT d.id, d.name, d.email, d.phone, d.address, d.zip, d.household_id, d.spouse_name, d.is_client, d.salutation, d.middle_name, d.suffix, d.created_import_id, d.file_name_as_written,
             d.external_donor_id, d.external_donor_ids, COALESCE(h.name,'') AS hh_name
        FROM donors d LEFT JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id
       WHERE d.org_id=? AND d.deleted_at IS NULL

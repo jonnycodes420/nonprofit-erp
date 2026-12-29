@@ -9,6 +9,16 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   `merge_group` event, `Tell an ejected PR which suite`), so it would work the day a rule is added. Main doesn't require a PR
   to be up to date, so builds don't merge main in to stay current; only for a real conflict. The squash is an ordinary push
   to main: `deploy-staging` runs once per merge SHA and STAGE-3's overnight hold applies.
+- **A PR on hold runs its quick checks only (HOLD-1).** With `no-automerge` on it, `tree-check`, the guards and semgrep run,
+  the plan and the shards don't, and `test` is red and says "On hold, not tested". It is red, not skipped, because GitHub reads a
+  skipped required check as passed. Taking the label off runs that same run again, whole (`hold-off.yml`, `scripts/ci/hold.js`);
+  a run that tested everything is never run again that way, so a label is not a second try. The label is read when `tree-check`
+  starts. So a held PR's last step takes about an hour when GitHub is busy: take the label off as soon as the hold is over.
+- **Main tests the newest waiting version (HOLD-1, Jonathan 28 Dec).** Before a main run takes its eight machines, it steps
+  aside when a newer waiting run contains its commit and another main run still has shards to finish and none failed (`scripts/ci/newest-main.js`, in the plan
+  job). It cancels only itself: a run that is testing, deploying or walking staging is never stopped, a hotfix never steps
+  aside, and whatever reaches staging is fully tested. When main goes red, look at every merge since the last green run: the
+  ones that stepped aside show as cancelled. Their own `test` runs on their pull requests still say what each one passed.
 - **When main moved during a PR's run, the limits are checked again before the merge (FIX-129).** #940 and #934 each kept
   Donors under 520 KB and were 520.4 together; the only file they shared was a document. The last steps of `test` ask where
   main is. If it hasn't moved, that is all. If it has, `scripts/ci/late-check.js` puts today's main under the PR in the job's
@@ -210,6 +220,8 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   changed statement each go red. `readSource` reads the pieces of `routes/crm.js` in crm.js's own order
   (`splitOrder.json` "routes/crm.js"), wherever they now live, so a suite that reads server.js's source sees
   the text it always did.
+  In CI the ref is the main the run was built on (the merge commit's first parent), never the newest main:
+  a later merge would otherwise turn runs already waiting red (#977, 28 Dec).
 
 - **A race is replayed, not waited for.** `raceHold.at(name)` (`server/shared/raceHold.js`, TEST_MODE
   only) stops a write at a named point; the suite holds `test-hold:<name>` from its own session

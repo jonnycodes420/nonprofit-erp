@@ -180,34 +180,21 @@ app.post("/thank-yous/:id/sent", requireAuth, checkWriteAccess, wrap(async (req,
   // record is a person, and BUILD-87 F.3.7's rule is that a row reads as one.
   const [me] = await query("SELECT name FROM users WHERE id=? AND org_id=?", [req.user.userId, orgId]);
   const actorName = (me && me.name) || act.name;
-  const intId = newId("int");
-  // COMMS-3: what the gift said before, so Undo puts back only what this changed (thankYouUnsend.js).
-  const [prevGift] = await query("SELECT acknowledgement_sent, acknowledgement_sent_at, thanked_at FROM gifts WHERE id=? AND org_id=?", [d.gift_id, orgId]);   // ACK-READ-OK: kept only so Undo can put the mark back exactly as it was
-  // ONE-MOVE-1: a draft for one day's gifts thanks every one; Undo puts each back (previousGifts)
-  const dayIds = await require("../../shared/numbers/thanks").namedOf(query, orgId, d);   // FIX-70: the gifts the letter names
-  const previousGifts = Object.fromEntries((await query("SELECT id, acknowledgement_sent, acknowledgement_sent_at, thanked_at FROM gifts WHERE id = ANY(?) AND org_id=?", [dayIds, orgId]))   // ACK-READ-OK: kept only so Undo can put each mark back
-    .map(g => [g.id, { acknowledgement_sent: g.acknowledgement_sent, acknowledgement_sent_at: g.acknowledgement_sent_at, thanked_at: g.thanked_at }]));   // ACK-READ-OK: kept only so Undo can put each mark back
-  await run(
-    `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,gift_id,metadata)
-     VALUES (?,?,?,?,?,?,?,?,?,?)`,
-    [intId, orgId, d.donor_id, "stewardship", "Thank-you sent.", today, act.id, actorName, d.gift_id,
-     JSON.stringify({ via: "thank_you_queue", draftId: d.id, previousGift: prevGift || null, previousGifts })]);
-  // SAFE-3 item 5: one batch, so Recent changes offers Undo after the toast
-  await run("UPDATE thank_you_drafts SET sent_at=NOW(), opened_at=COALESCE(opened_at,NOW()), sent_batch_id=?, sent_by=? WHERE id=? AND org_id=?", [newId("tyb"), req.user.userId, d.id, orgId]);
+  // FIX-209: the draft, its line, the gifts' mark and what they close, saved together (thankYouSent.js). SAFE-3 item 5:
+  // one batch, so Recent changes offers Undo after the toast. The thread it closes closes as an OUTCOME (giftCloses.js).
+  const done = await markSent(orgId, d.id, { by: { id: act.id, userId: req.user.userId, name: actorName }, batchId: newId("tyb"), today, via: "thank_you_queue" });
+  if (!done) return res.json({ ok: true, alreadySent: true });
   if (req.audit) {
     const [dn] = await query("SELECT name FROM donors WHERE id=? AND org_id=?", [d.donor_id, orgId]);
     req.audit.summary(TYB.auditWords(1, dn && dn.name), { count: 1 });
   }
-  // The thread cycle: a thank-you thread this closes closes as an OUTCOME (FIX-70: giftCloses.js, with the gift's task).
-  let closed = { threads: [] };
-  await GSIG.thanked(orgId, dayIds, { id: act.id, name: actorName }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [dayIds, orgId]),
-    { interactionId: intId, onClosed: c => { closed = c; } });
-  res.json({ ok: true, interactionId: intId, threadClosed: closed.threads[0] || null });
+  res.json({ ok: true, interactionId: done.interactionId, threadClosed: done.closed.threads[0] || null });
 }));
 
 // COMMS-3 item 1: Undo on "I sent it" (server/outreach/thankYouUnsend.js).
 require("../thanks/giftCloses");   // FIX-70: loaded at boot, for its hourly job
 const TYB = require("./thankYouBatch");   // SAFE-3 item 5
+const markSent = require("./thankYouSent").makeMarkSent({ query });   // FIX-209: one thank-you, whole
 const unsendThankYou = require("./thankYouUnsend").makeUnsend({ query, run });
 app.post("/thank-yous/:id/unsent", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const r = await unsendThankYou(req.user.orgId, req.params.id, { who: actor(req) });
@@ -275,24 +262,20 @@ app.post("/thank-yous/mark-all-sent", requireAuth, checkWriteAccess, wrap(async 
   const actorNameAll = (meAll && meAll.name) || act.name;
   let marked = 0;
   const batchId = newId("tyb");   // SAFE-3 item 5: the whole Mark all is one batch, undone as one
-  for (const d of open) {
-    const [full] = await query("SELECT donor_id, gift_id, also_gift_ids FROM thank_you_drafts WHERE id=?", [d.id]);
-    const fullIds = await require("../../shared/numbers/thanks").namedOf(query, orgId, full), intId = newId("int");
-    // SAFE-3 item 5: what each gift said before, so the batch's Undo puts back only what this changed
-    const previousGifts = Object.fromEntries((await query("SELECT id, acknowledgement_sent, acknowledgement_sent_at, thanked_at FROM gifts WHERE id = ANY(?) AND org_id=?", [fullIds, orgId]))   // ACK-READ-OK: kept only so Undo can put each mark back
-      .map(g => [g.id, { acknowledgement_sent: g.acknowledgement_sent, acknowledgement_sent_at: g.acknowledgement_sent_at, thanked_at: g.thanked_at }]));   // ACK-READ-OK: kept only so Undo can put each mark back
-    await run(
-      `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,gift_id,metadata)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      [intId, orgId, full.donor_id, "stewardship", "Thank-you sent.", today, act.id, actorNameAll,
-       full.gift_id, JSON.stringify({ via: "thank_you_queue_all", draftId: d.id, previousGifts })]);
-    await GSIG.thanked(orgId, fullIds, { id: act.id, name: actorNameAll }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [fullIds, orgId]), { interactionId: intId });   // ONE-MOVE-1: the day's gifts
-    marked++;
+  const by = { id: act.id, userId: req.user.userId, name: actorNameAll };
+  const undo = { method: "POST", path: `/thank-yous/batches/${encodeURIComponent(batchId)}/unsend` };
+  const note = () => { if (req.audit && marked) req.audit.summary(TYB.auditWords(marked), { count: marked }); };   // SAFE-3 item 5: "Marked 39 thank-yous sent", one row
+  // FIX-209: each thank-you is saved whole, its draft first, so a stop leaves whole ones and two presses share the list.
+  try {
+    for (const d of open) if (await markSent(orgId, d.id, { by, batchId, today, via: "thank_you_queue_all", ready: true })) marked++;
+  } catch (e) {
+    if (!marked) throw e;
+    console.error("[thank-yous] mark all stopped after %d of %d:", marked, open.length, e.message);
+    note();
+    return res.status(500).json({ error: "stopped_partway", marked, batchId, undo, sentence: TYB.stoppedSentence(marked) });
   }
-  await run("UPDATE thank_you_drafts SET sent_at=NOW(), sent_batch_id=?, sent_by=? WHERE org_id=? AND id = ANY(?) AND sent_at IS NULL AND skipped_at IS NULL", [batchId, req.user.userId, orgId, open.map(d => d.id)]);
-  if (req.audit) req.audit.summary(TYB.auditWords(marked), { count: marked });   // SAFE-3 item 5: "Marked 39 thank-yous sent", one row
-  res.json({ marked, batchId, sentence: TYB.batchSentence(marked),
-    undo: { method: "POST", path: `/thank-yous/batches/${encodeURIComponent(batchId)}/unsend` } });
+  note();
+  res.json({ marked, batchId, sentence: TYB.batchSentence(marked), undo });
 }));
 app = routers.r1;
 
@@ -506,7 +489,7 @@ app.get("/milestone-drafts", requireAuth, wrap(async (req, res) => {
     `SELECT md.*, d.name AS donor_name, d.email AS donor_email, ${require("../../shared/numbers/lifetime").LIFETIME("d")} AS donor_total_giving
      FROM milestone_drafts md
      JOIN donors d ON d.id = md.donor_id AND d.org_id = md.org_id
-     WHERE d.erased_at IS NULL AND md.org_id = ? AND md.status = ?${status === "pending_review" ? ` AND ${ONE.LISTED("md", "milestone_drafts")}   -- FIX-70: one of each, and none thanking for nothing` : ""}
+     WHERE d.erased_at IS NULL AND md.org_id = ? AND md.status = ?${status === "pending_review" ? ` AND d.deleted_at IS NULL AND ${ONE.LISTED("md", "milestone_drafts")}   -- FIX-70: one of each, and none thanking for nothing` : ""}
      ORDER BY md.created_at DESC`,
     [req.user.orgId, status]
   );

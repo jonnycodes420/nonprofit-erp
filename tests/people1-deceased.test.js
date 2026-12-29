@@ -31,7 +31,7 @@ const path = require("path");
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, mailTypesOn } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
-const { testNow } = require("./clock");
+const { testNow, dayOffset } = require("./clock");
 
 const PASSWORD = "loadtest1234";
 const ORG = "org_people1_deceased";
@@ -124,7 +124,7 @@ const MAIL_KINDS = (() => {
   ok("§1 Mark as deceased answers", mk.status === 200 && mk.body && mk.body.deceased === true, mk);
   const mk2 = await api("POST", `/donors/${P("mae")}/deceased`, tok, {});
   ok("§1 a date of death is optional", mk2.status === 200, mk2);
-  const fut = await api("POST", `/donors/${P("ruth")}/deceased`, tok, { diedOn: "2027-01-01" });
+  const fut = await api("POST", `/donors/${P("ruth")}/deceased`, tok, { diedOn: dayOffset(2) });
   ok("§1 a date after today is refused, and Ruth is not marked", fut.status === 400 && !(await q(`SELECT deceased FROM donors WHERE id=$1`, [P("ruth")]))[0].deceased, fut.body);
 
   ok("§1 Harold is off Re-engage", !(await onReengage(tok, "harold")), null);

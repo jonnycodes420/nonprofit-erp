@@ -6,6 +6,7 @@ import { readDoNot } from "../doNotWords.js";
 import { parseBirthday } from "../birthday.js";
 import { normalizeName } from "./headers.js";
 import { isDueHeader, isPledgedOnHeader, pledgedOnLine } from "../pledgeDates.js";
+import { whoAtEmail, atOneEmail } from "../sheetRead/oneEmail.js";   // FIX-152
 import { normalizeEmail, emailIdentity, matchNameKey, matchNamesCompatible, surelySamePerson } from "./cells.js";
 import { wealthScoreOf, wealthScreenOf, parseBoolFlag } from "./flags.js";
 import { detectNoteMarkers, noteSaysDonorDied, resolveDonorIdentity } from "./people.js";
@@ -35,14 +36,14 @@ export function linkWorkbookGifts(donors = [], giftItems = [], opts = {}) {
       if (idk && !byId.has(idk)) byId.set(idk, i);
     }
     const em = String(d.email || "").toLowerCase().trim();
-    if (em && !byEmail.has(em)) byEmail.set(em, i);
+    if (em) { if (!byEmail.has(em)) byEmail.set(em, []); byEmail.get(em).push({ names: [nameAt(d)], i }); }
     const nk = matchNameKey(d.name || "");
     if (nk.key && !byName.has(nk.key)) byName.set(nk.key, i);
   });
   const outDonors = donors.slice();
   const gifts = [];
   const refusedOrphans = [];
-  const minimalByKey = new Map();
+  const minimalByKey = new Map(), madeAt = new Map();   // madeAt: the people made from gift rows, by email
   let matchedById = 0, matchedByEmail = 0, matchedByName = 0, newDonors = 0, skippedNoGift = 0;
   for (const item of giftItems) {
     if (!item || !item.gift) { skippedNoGift++; continue; }
@@ -50,15 +51,28 @@ export function linkWorkbookGifts(donors = [], giftItems = [], opts = {}) {
     const idk = donorIdKey(item.donorId);
     if (idk !== "" && byId.has(idk)) { di = byId.get(idk); matchedById++; }
     if (di === undefined) {
-      const em = String(item.email || "").toLowerCase().trim();
-      if (em && byEmail.has(em)) { di = byEmail.get(em); matchedByEmail++; }
+      // FIX-152: the person at the email the row's name fits. A close name is theirs too: this screen asks nothing
+      const em = String(item.email || "").toLowerCase().trim(), at = byEmail.get(em), w = at && whoAtEmail(at, item.name || "");
+      if (w && w.who) { di = w.who.i; matchedByEmail++; }
+      else if (w && w.is === "nobody") {
+        refusedOrphans.push({ sheet: item.sheet || "", line: item.line || null, id: item.donorId || "",
+          dollars: item.gift.amount, reason: `only an email, and ${at.length} people in this file share it: ${at.map(x => donors[x.i].name).join(" and ")}` });
+        continue;
+      }
     }
     if (di === undefined) {
-      const nk = matchNameKey(item.name || "");
-      if (nk.key && byName.has(nk.key)) { di = byName.get(nk.key); matchedByName++; }
+      const nk = matchNameKey(item.name || ""), em = String(item.email || "").toLowerCase().trim(), i = nk.key ? byName.get(nk.key) : undefined;
+      // ruled out at the email ("Mr. John Vale" beside "Mrs. John Vale") is never let back in by the name
+      if (i !== undefined && !(em && String(donors[i].email || "").toLowerCase().trim() === em)) { di = i; matchedByName++; }
     }
     if (di === undefined) {
-      const minKey = String(item.email || "").toLowerCase().trim() || matchNameKey(item.name || "").key;
+      const em = String(item.email || "").toLowerCase().trim(), alone = em && madeAt.get(em) ? whoAtEmail(madeAt.get(em), item.name || "") : null;
+      const minKey = alone && alone.who ? alone.who.key : em ? `${em}|${gifts.length}` : matchNameKey(item.name || "").key;
+      if (alone && alone.is === "nobody") {
+        refusedOrphans.push({ sheet: item.sheet || "", line: item.line || null, id: item.donorId || "",
+          dollars: item.gift.amount, reason: `only an email, and ${madeAt.get(em).length} people in this file share it: ${madeAt.get(em).map(x => x.names[0]).join(" and ")}` });
+        continue;
+      }
       if (!minKey) {
         refusedOrphans.push({ sheet: item.sheet || "", line: item.line || null, id: item.donorId || "",
           dollars: item.gift.amount, reason: "no matching donor — the id matches nothing on any sheet and the row carries no name or email" });
@@ -71,6 +85,7 @@ export function linkWorkbookGifts(donors = [], giftItems = [], opts = {}) {
         if (!md.name) { md.name = `Unnamed donor (${item.sheet || "gifts"} line ${item.line || "?"})`; md.tags = ["needs-name"]; }
         outDonors.push(md);
         minimalByKey.set(minKey, di);
+        if (em) madeAt.set(em, [...(madeAt.get(em) || []), { names: [item.name || ""], key: minKey }]);
         newDonors++;
       }
     }
@@ -88,6 +103,10 @@ export function linkWorkbookGifts(donors = [], giftItems = [], opts = {}) {
 // are one person twice. Never name-only across distinct IDs. Returns the
 // surviving donor list, an index map (original → surviving), and the review
 // list with every fold's reason — the UNDO surface.
+// a person's name here, its title, middle name and suffix from columns of their own beside it; and FIX-152's rule that Mr. and Mrs. are two
+const nameAt = d => ({ name: d.name || "", title: d.salutation, middle: d.middleName, suffix: d.suffix });
+// (Mr. and Mrs. as the names are written: a Title column that contradicts itself beside one full name is far more often one person typed twice)
+const twoAt = (a, b) => atOneEmail({ ...nameAt(a), title: null }, { ...nameAt(b), title: null }) === "different";
 const NO_MARKS = ["doNotContact", "doNotSolicit", "doNotMail", "doNotEmail"];
 export function resolveDonorSheetDuplicates(donors = []) {
   const parent = donors.map((_, i) => i);
@@ -107,14 +126,14 @@ export function resolveDonorSheetDuplicates(donors = []) {
     const em = emailIdentity(d.email);
     if (em) {
       const list = byEmail.get(em) || [];
-      const hit = list.find(e => !mk.key || !e.mk.key || matchNamesCompatible(e.mk, mk));
+      const hit = list.find(e => !mk.key || !e.mk.key || (matchNamesCompatible(e.mk, mk) && !twoAt(donors[e.i], d)));   // FIX-152: Mr. and Mrs. are two
       if (hit) union(hit.i, i, `same email ${em}`);
       else { list.push({ i, mk }); byEmail.set(em, list); }
     }
     for (const p of [phoneKey(d.phone), phoneKey(d.mobile)]) {
       if (!p) continue;
       const list = byPhone.get(p) || [];
-      const hit = list.find(e => mk.key && e.mk.key && matchNamesCompatible(e.mk, mk));
+      const hit = list.find(e => mk.key && e.mk.key && matchNamesCompatible(e.mk, mk) && !twoAt(donors[e.i], d));
       if (hit) union(hit.i, i, `same phone …${p.slice(-4)} and a compatible name`);
       else { list.push({ i, mk }); byPhone.set(p, list); }
     }

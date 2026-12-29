@@ -79,7 +79,8 @@ async function buildFlows6Org(run = require("crypto").randomBytes(4).toString("h
   // the same day of the year, three years running, the last a month and a year ago. Counted
   // as -1125/-760/-395 days, the first fell in another month on the 30th (2023-11-01 against
   // two October 31sts), which reads as a Q4 giver due in December, not a month late.
-  const tobinLast = civilPlusDays(-395);
+  // 398 days, not 395: on the 31st, 395 days back is the 1st of THIS month a year ago, a December giver not due until Dec 31.
+  const tobinLast = civilPlusDays(-398);
   const yearsBefore = k => { const d = `${Number(tobinLast.slice(0, 4)) - k}${tobinLast.slice(4)}`; return d.endsWith("-02-29") ? d.replace(/29$/, "28") : d; };
   for (const d of [yearsBefore(2), yearsBefore(1), tobinLast]) await gift(ids.tobin, 1000, d);
   await P("fund", "Harborview Fund", { kind: "organization", personTypes: ["organization"] });

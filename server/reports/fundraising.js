@@ -56,7 +56,7 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
   const pInstitutional = query(
     `SELECT id, name, kind, funder_type, donor_type, total_giving, last_gift_date, gift_count FROM donors
       WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND kind = 'organisation' AND COALESCE(gift_count,0) > 0
-      ORDER BY total_giving DESC NULLS LAST LIMIT 50`, [orgId]);
+      ORDER BY total_giving DESC NULLS LAST, name, id LIMIT 50`, [orgId]);
   const pImportHealth = importHealth(orgId);
   // BUILD-79 Part 6 — "1,111 giving patterns checked" was once said about an
   // org with ZERO gifts; zero patterns were checked. The chip's honest count.
@@ -76,10 +76,14 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
   // same gifts as of yesterday). Home says who, so a 7 becoming an 8 is a
   // name, not a mystery.
   const isHigh = a => a.state === "drifting" && a.confidence === "high";
+  // DRIFT-ORDER-1: the largest usual gift first, then by name. The database hands people back in any order, and Home names
+  // only the first two of these, so without this the same morning could name different people on two visits.
+  const inOrder = (x, y) => (y.usualGift || 0) - (x.usualGift || 0)
+    || String(x.donorName || "").localeCompare(String(y.donorName || "")) || (x.donorId < y.donorId ? -1 : 1);
   const sinceYesterday = {
-    crossed: [...map.values()].filter(a => isHigh(a) && a.wasDriftingHigh === false)
+    crossed: [...map.values()].filter(a => isHigh(a) && a.wasDriftingHigh === false).sort(inOrder)
       .map(a => ({ donorId: a.donorId, donorName: a.donorName, reason: a.reason || null })),
-    left: [...map.values()].filter(a => a.wasDriftingHigh === true && !isHigh(a))
+    left: [...map.values()].filter(a => a.wasDriftingHigh === true && !isHigh(a)).sort(inOrder)
       .map(a => ({ donorId: a.donorId, donorName: a.donorName, now: a.state === "lapsed" ? "lapsed" : "back on pattern" })),
   };
 
@@ -126,8 +130,8 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
   const surfaced = (includeMedium ? drifting : high)
     .filter(a => !a.handled)
     .sort(byEngagement
-      ? (x, y) => ((engMap.get(y.donorId) || {}).engagement || 0) - ((engMap.get(x.donorId) || {}).engagement || 0) || (y.usualGift || 0) - (x.usualGift || 0)
-      : (x, y) => (y.usualGift || 0) - (x.usualGift || 0));
+      ? (x, y) => ((engMap.get(y.donorId) || {}).engagement || 0) - ((engMap.get(x.donorId) || {}).engagement || 0) || inOrder(x, y)
+      : inOrder);
   const cap = driftEngine.DRIFT.HOME_LIST_CAP;
   // FIX-33 · "Meeting set for 16 Oct" on a drifting row, so nobody calls her twice.
   const meetingSet = await require("../donors/meetingEffects").meetingSetFor(orgId, drifting.map(a => a.donorId)).catch(() => new Map());

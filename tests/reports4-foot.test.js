@@ -28,6 +28,9 @@
 //     spouse is counted and "household total leaves out a deleted spouse" fails.
 //
 //   BASE=http://localhost:5601 node tests/reports4-foot.test.js
+// gifts, events and years here are dated through this year, much of it ahead on January 1
+const PIN = require("./lib/pinnedStack");
+if (!PIN.runPinnedOrContinue(__filename, { at: () => PIN.nextCalendarNoon("11-17") })) return;
 const bcrypt = require("bcryptjs");
 const { ok, summary, q, closeDb, login, api } = require("./helpers");
 const FS = require("../server/figures");

@@ -40,6 +40,8 @@ function register(app, ctx) {
       // The old one steps aside first (one active receipt per gift), and comes back if nothing was made.
       await run("UPDATE receipts SET voided_at = NOW(), void_reason = ? WHERE id = ? AND org_id = ? AND voided_at IS NULL", [note, old.id, orgId]);
       const out = await issueGiftReceipt(gift, org, donor, { send: false, by, manual: true, receiptNumber: number });
+      // FIX-209: the gift changed in between, so neither the old receipt nor one made now would be true
+      if (out.skipped === "gift_removed" || out.skipped === "gift_changed") return refuse(`Receipt #${old.receipt_number} is void: ${out.skipped === "gift_removed" ? "its gift was removed or marked not a gift just now, so no new one was made." : "its gift changed just now. Look at the gift again, then make its receipt."}`);
       if (!out.receipt || !out.created) {
         await run("UPDATE receipts SET voided_at = NULL, void_reason = NULL WHERE id = ? AND org_id = ?", [old.id, orgId]);
         return refuse(`Receipt #${old.receipt_number} was left as it was: this gift can't be receipted now (${String(out.skipped || "unknown").replace(/_/g, " ")}).`);

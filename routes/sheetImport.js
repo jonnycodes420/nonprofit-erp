@@ -50,7 +50,7 @@ const PW = require("../server/pledges/pledgeWrite");   // FIX-60: the one writer
 // when it says "none".
 const DM = require("../server/donors/donorMatch");
 const PM = require("../server/shared/personMatch");
-const OWN = require("../server/imports/ownFields"), FIELD_USE = require("../server/donors/customFieldUse"), ME = require("../server/imports/matchEvidence"), PEOPLE = require("../server/core/importPeople");   // FIX-95: what a file changes on people already here
+const OWN = require("../server/imports/ownFields"), FIELD_USE = require("../server/donors/customFieldUse"), ME = require("../server/imports/matchEvidence"), SE = require("../server/imports/sameEmail"), AW = require("../server/core/asWritten"), PEOPLE = require("../server/core/importPeople");   // FIX-95: what a file changes on people already here
 
 // FIX-55 · THE FILE IS SENT ONCE. The first preview keeps the cells it read
 // under their fingerprint (`fileKey`), for this org, for half an hour; a re-read
@@ -158,46 +158,6 @@ async function orgPeopleIndex(orgId) {
   };
 }
 
-// FIX-54 · SOMEONE YOU DELETED STAYS DELETED. The matcher reads only the
-// people still here, so a file naming a person she deleted made them again as
-// "new". Every name the matcher calls new is asked of the people she deleted
-// (by the old system's ID, the email, then the exact name); a record that
-// matches one is not imported, and the preview says so with a Bring them back
-// she has to press. A record merged into another is not a deletion.
-// INTEGRITY-3: nor is a person an undo put in the trash because the undone
-// file created them (their trash row says __created). An undo used to delete
-// them outright, so a file imported again never met them; it still doesn't,
-// and the same file imports again as it always did.
-async function deletedPeopleIndex(orgId) {
-  const rows = await query(
-    `SELECT d.id, d.name, LOWER(TRIM(COALESCE(d.name,''))) AS lname, LOWER(TRIM(COALESCE(d.email,''))) AS email,
-            LOWER(COALESCE(d.external_donor_id,'')) AS ext, d.external_donor_ids AS exts
-       FROM donors d
-      WHERE d.org_id=? AND d.deleted_at IS NOT NULL AND d.staged_import_id IS NULL
-        AND NOT EXISTS (SELECT 1 FROM donor_merges m WHERE m.org_id=d.org_id AND m.merged_id=d.id AND m.undone_at IS NULL)
-        AND NOT EXISTS (SELECT 1 FROM deleted_records r WHERE r.org_id=d.org_id AND r.table_name='donors' AND r.record_id=d.id
-                          AND r.restored_at IS NULL AND (r.row_data ->> '__created') = 'true')`, [orgId]);
-  const byExt = new Map(), byEmail = new Map(), byName = new Map();
-  for (const r of rows) {
-    let more = r.exts;
-    if (typeof more === "string") { try { more = JSON.parse(more); } catch { more = []; } }
-    for (const x of [r.ext, ...(Array.isArray(more) ? more : [])]) { const k = String(x || "").toLowerCase(); if (k && !byExt.has(k)) byExt.set(k, r); }
-    if (r.email && !byEmail.has(r.email)) byEmail.set(r.email, r);
-    if (r.lname && !byName.has(r.lname)) byName.set(r.lname, r);
-  }
-  return {
-    find({ externalId, email, name }) {
-      const ext = externalId && byExt.get(String(externalId).toLowerCase());
-      if (ext) return { id: ext.id, name: ext.name, by: "the ID in your file" };
-      const em = email && byEmail.get(String(email).trim().toLowerCase());
-      if (em) return { id: em.id, name: em.name, by: "email" };
-      const nm = name && byName.get(String(name).trim().toLowerCase());
-      if (nm) return { id: nm.id, name: nm.name, by: "the same name" };
-      return null;
-    },
-  };
-}
-
 // Who each record in the file is in this org: matched, new, or a question.
 async function matchPeople(orgId, u, answers, privacy, opts = {}) {
   const out = new Map();
@@ -206,15 +166,16 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
   const picks = (answers && answers.people) || {};
   const deletedPicks = (answers && answers.deletedPeople) || {};
   const idx = await orgPeopleIndex(orgId);
-  const gone = await deletedPeopleIndex(orgId);
+  const gone = await require("../server/core/deletedPeople").deletedPeopleIndex(query, orgId);   // FIX-54
   // FIX-55: the matcher's reads come from the org read once (DM.orgSnapshot);
   // the preview of a 650-name file was 38 seconds of one-at-a-time questions
   const snap = await DM.orgSnapshot(orgId);
   const sq = DM.snapshotQuery(snap);
+  const shared = await SE.place({ query }, { orgId, u, snap, answers, idFor: idx.idFor });   // FIX-152: at one email, the names decide
   const living = id => { const d = id && snap.byId(id); return d ? { id: d.id, name: d.name, isClient: d.is_client === true } : null; };
   for (const p of u.people) {
     const names = p.people.length ? p.people.map(x => x.name) : [p.name];
-    const members = [];
+    const members = [], at = shared.of(p), left = at ? DM.snapshotQuery(at.snap) : sq;   // `left`: without the records at the email whose names don't fit
     for (const nm of names) {
       const pick = picks[`${p.key}|${nm}`];
       if (pick && pick !== "new") {
@@ -228,7 +189,9 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
         if (d) { members.push({ name: nm, status: "matched", id: d.id, by: "the ID in your file", isClient: d.is_client === true }); continue; }
       }
       if (!idx.mightMatch(p.email, nm)) { members.push({ name: nm, status: "new", id: null }); continue; }
-      const m = await DM.matchDonor(orgId, { email: p.email, name: nm, line1: p.address, postal: p.zip }, sq);
+      const here = at && at.member(nm);
+      if (here) { members.push(here); continue; }
+      const m = await DM.matchDonor(orgId, { email: p.email, name: nm, line1: p.address, postal: p.zip }, left);
       // IMPORT-14: a name match needs evidence when the emails disagree; a question carries its group
       const v = ME.judge(m, p, nm, snap);
       const vg = v && (v.status === "ambiguous" || v.optional) ? ME.groupPick(v, answers) : null;
@@ -241,7 +204,7 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
       else {
         // A one-word name ("Arnold") is weak to CHECK-2 by design; the record
         // with exactly that name, when there is only one, is still that record.
-        const exact = await PM.findPersonId(orgId, { email: p.email, name: nm }, sq);
+        const exact = await PM.findPersonId(orgId, { email: p.email, name: nm }, left);
         if (exact) {
           const d = living(exact);
           members.push({ name: nm, status: "matched", id: exact, by: "the same name", isClient: !!(d && d.isClient) });
@@ -262,18 +225,19 @@ async function matchPeople(orgId, u, answers, privacy, opts = {}) {
       if (nameOnly && deletedPicks[`${p.key}|${x.name}`] === "different") { members[i] = { ...x, deletedAsked: hit.id }; continue; }
       members[i] = { name: x.name, status: "deleted", id: null, deletedId: hit.id, deletedName: hit.name, by: hit.by, nameOnly };
     }
-    // IMPORT-14: someone an undo of their own file put in the trash comes back, by the ID or the email;
-    // after FIX-54, so a person she deleted by hand stays her decision
-    if (undone.size) for (const [i, x] of members.entries()) {
-      if (i !== 0 || x.status !== "new" || x.by === "you") continue;
-      const hit = undone.find({ externalId: p.externalId, email: p.email });
-      if (!hit) continue;
-      members[i] = { name: x.name, status: "matched", id: hit.id, by: `${hit.by}, back from the trash`, fromTrash: true };
-      comeBack.push(hit.id);
-    }
-    // CLIENT-SAFE-1: a person marked as a client is never made a donor here.
-    const client = privacy.on && (members.some(x => x.isClient || (x.id && privacy.clientIds.has(x.id))) || (p.email && privacy.clientEmails.has(p.email)));
-    out.set(p.key, { members, client });
+    out.set(p.key, { members, nobody: !!(at && at.nobody) });
+  }
+  // IMPORT-14: someone an undo of their own file put in the trash comes back, by the ID, or the email and a name that fits it;
+  // after FIX-54, so a person she deleted by hand stays her decision
+  for (const [p, hit] of await undone.place(u.people.filter(p => { const [x] = out.get(p.key).members; return x.status === "new" && x.by !== "you"; }))) {
+    const { members } = out.get(p.key);
+    members[0] = { name: members[0].name, status: "matched", id: hit.id, by: `${hit.by}, back from the trash`, fromTrash: true };
+    comeBack.push(hit.id);
+  }
+  // CLIENT-SAFE-1: a person marked as a client is never made a donor here.
+  for (const p of u.people) {
+    const o = out.get(p.key);
+    o.client = privacy.on && (o.members.some(x => x.isClient || (x.id && privacy.clientIds.has(x.id))) || (p.email && privacy.clientEmails.has(p.email)));
   }
   out.snap = snap;   // IMPORT-14: the matched list names the record each match went to
   out.fromTrash = comeBack;
@@ -496,11 +460,12 @@ async function buildUnderstanding(req, body, opts = {}) {
   const savedOv = saved ? saved.overrides : {};
   // IMPORT-8: the organization's own phone (its people's signature phones) is never copied onto a person
   const own = await OWN.forReading(query, orgId);   // FIX-116: and the dates it keeps itself are places a column can go
-  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, ...own });
+  const peopleHere = await SE.namesHere({ query }, { orgId, sheets: body.sheets });   // FIX-152: two rows naming two records are two people
+  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, timezone: (tz || {}).timezone, ...own, peopleHere });
   let model = { used: false };
   if (body.useModel) {
     model = await modelOverrides(orgId, body.sheets, u, Rm);
-    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, ...own });
+    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, timezone: (tz || {}).timezone, ...own, peopleHere });
   }
   u.savedMapping = saved ? { id: saved.id, savedAt: saved.savedAt, columns: Object.keys(savedOv).length } : null;
   const privacy = await require("../server/shared/clientSafe").privacyFor(orgId).catch(() => ({ on: false, clientIds: new Set(), clientEmails: new Set() }));
@@ -515,6 +480,7 @@ async function buildUnderstanding(req, body, opts = {}) {
         ...(x.askGroup ? { optional: true, default: x.suggested } : {}),
         text: g === "otherEmail"
           ? `${x.name} on row ${row}${p.email ? ` (${p.email})` : ""} has the same name as ${x.candidates[0].name}${x.candidates[0].email ? ` (${x.candidates[0].email})` : ""} in Steward. The same person?`
+          : g === "sameEmail" ? `Is ${x.asked} on row ${row} the same person as ${x.candidates[0].name}, already in Steward? They have the same email.`
           : `Your records have more than one ${x.name}. Which one is on row ${row}?`,
         options: [...x.candidates.map(c => ({ key: c.id, label: `${c.name}${c.email ? ", " + c.email : ""}` })), { key: "new", label: "Someone new" }] });
     }
@@ -581,9 +547,11 @@ async function buildUnderstanding(req, body, opts = {}) {
   // IMPORT-13: what the org already holds (a gift ID resent, twins, a refund's gift) decides what this file adds
   await MARKS.placeDeaths({ query }, { orgId, u, matches, answers: body.answers || {}, fileName: body.fileName });   // FIX-144: once it is known who is already here
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
+  const setAsideFor = await SE.heldElsewhere({ query }, { orgId, u, idOf, matches });   // FIX-152: a gift an earlier import put on somebody else at the email
   await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, matches, answers: body.answers || {}, timeZone: (tz || {}).timezone });
   await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
   await require("../server/imports/softCreditsHeld").placeHeldSoftCredits({ query }, { orgId, u, idOf });   // HONOR-1: a soft credit finds its gift in Steward
+  SE.nobodyEmpty(u, setAsideFor, matches);   // FIX-152
   const softOnly = require("../server/imports/softCreditLines").softCreditLines({ u, matches });   // FIX-66 item 3: a line under its gift, not a new person
   // TRUST-3 item 5: the deposit question asks about the gifts that will be written, read after every step that
   // holds gifts back (someone deleted, a gift Steward already has), and is not asked when none are left.
@@ -605,6 +573,7 @@ async function buildUnderstanding(req, body, opts = {}) {
     sentence: `${personsNow.toLocaleString("en-US")} ${personsNow === 1 ? "person" : "people"}: ${newPeople.toLocaleString("en-US")} new, ${matchedPeople.toLocaleString("en-US")} already in Steward`
       + (waitingPeople ? `, ${waitingPeople.toLocaleString("en-US")} waiting on your answer` : "") };
   // IMPORT-14: no row is matched without being shown; the questions come in groups, each with one answer for all
+  u.sharedEmails = await SE.sharedLine(u, matches);   // FIX-152
   u.matchedList = ME.matchedList(u, matches, matches.snap);
   u.questionGroups = ME.questionGroups(u.questions);
   const nBack = (matches.fromTrash || []).length;
@@ -859,7 +828,7 @@ async function writePlan({ req, body, importId, who, report }) {
         !!(p.addressBad && p.address), p.addressBad && p.address ? badWhy(p.addressBad, body.fileName) : null, p.addressBad && p.address ? new Date().toISOString() : null,
         p.aboutThem || null,
         // IMPORT-12: a person exported twice under two IDs answers to both (TRANS-1 reads every id)
-        i === 0 && p.otherIds && p.otherIds.length ? JSON.stringify([p.externalId, ...p.otherIds].filter(Boolean)) : null]);
+        i === 0 && p.otherIds && p.otherIds.length ? JSON.stringify([p.externalId, ...p.otherIds].filter(Boolean)) : null, AW.forNew(p, x)]);
       ids.push(id);
     }
     personId.set(p.key, ids[0]);
@@ -868,9 +837,9 @@ async function writePlan({ req, body, importId, who, report }) {
   }
   const DCOLS = ["id", "org_id", "name", "email", "phone", "address", "address2", "city", "state", "zip", "country", "external_donor_id", "kind", "spouse_name",
     "stage", "status", "tags", "person_types", "do_not_email", "do_not_contact", "do_not_solicit", "do_not_mail", "do_not_call", "deceased", "created_by", "created_by_name", "created_import_id",
-    "phone_unreachable", "phone_unreachable_reason", "address_unmailable", "address_unmailable_reason", "address_unmailable_at", "about_them", "external_donor_ids"];
+    "phone_unreachable", "phone_unreachable_reason", "address_unmailable", "address_unmailable_reason", "address_unmailable_at", "about_them", "external_donor_ids", "file_name_as_written"];
   for (let k = 0; k < newRows.length; k += JOB_BATCH) {
-    await insertRows(`INSERT INTO donors (${DCOLS.join(",")})`, DCOLS, newRows.slice(k, k + JOB_BATCH), { person_types: "::jsonb", external_donor_ids: "::jsonb" });
+    await insertRows(`INSERT INTO donors (${DCOLS.join(",")})`, DCOLS, newRows.slice(k, k + JOB_BATCH), { person_types: "::jsonb", external_donor_ids: "::jsonb", file_name_as_written: "::jsonb" });
     done = Math.min(k + JOB_BATCH, newRows.length);
     await report(`Writing people ${done.toLocaleString("en-US")} of ${memberCount.toLocaleString("en-US")}`, done, total, true);
   }
@@ -1174,6 +1143,7 @@ async function writePlan({ req, body, importId, who, report }) {
   const hereBefore = await require("../server/onboard/alreadyHeld").alreadyHeld(query, { orgId, importId, u, personId, dupLines });   // FIX-61
   summary.verifyFile = require("../server/onboard/sheetVerify").fileFacts({ u, personId, dupLines, duplicateCents, pledgeCents, installmentCents, already: hereBefore });   // ONBOARD-1
   summary.files = require("../server/imports/migrations/keepRows").cleanFiles(req.body && req.body.files);   // MIGRATE-1: each file's SHA-256, worked out where the file was opened
+  summary.giftDays = require("../server/imports/savedDays").ORG_DAYS;   // FIX-210: this import saved the organization's day
   summary.fromSystem = (u.knownShape && u.knownShape.system) || null;
   await require("../server/imports/migrations/keepRows").keepFileRows({ query, run }, { orgId, importId, u, personId, giftIdByRow, dupLines });
   await run(`INSERT INTO imports (id, org_id, name, source_filename, shape, started_at, rows_in, gifts_created, donors_created,
@@ -1298,7 +1268,7 @@ async function runJob(req, body, importId, who) {
       const r = await writePlan({ req, body, importId, who, report });
       // a plan refused before writing leaves nothing to commit; throwing keeps that true
       if (r.status !== 201) { const e = new Error("refused"); e.refused = r; throw e; }
-      return r;
+      await require("../server/db/query").lockKept(); return r;   // FIX-197: its lock dropped, so nothing is kept
     }));
     // LIST-2: the tables the next screen reads, before she sees "done" (guarded, never blocks). FIX-126: and before the
     // import's own duplicate check just below, which read its new gifts as if the org had none.

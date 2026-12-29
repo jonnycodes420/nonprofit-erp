@@ -73,13 +73,15 @@ async function flows11Checks({ orgId, get, q, agree, diffs, skip, today }) {
   // FIX-61: a member whose only gift that year was refunded in full gave nothing (shared/numbers/donorCount.js), and the
   // statement rightly leaves them out. This key counted them, so it went red whenever one of the four households it
   // reads (random ids) had such a member: 8 of 927 in import-systems' files.
+  // The same for a member whose only row that year is a refund of an earlier year's gift (statementPlan.js refunds_only):
+  // they gave nothing to state, so their minus is on nobody's statement. On Jan 1 that can be a household's whole year.
+  // FIX-211: and the same for any member whose year comes to nothing or less. Everybody else's rows still add up.
   if (on("householdStatement")) {
     const hhs = await q(`SELECT h.id, LEFT(MAX(g.date), 4) AS y FROM households h JOIN donors d ON d.household_id = h.id AND d.org_id = h.org_id AND d.deleted_at IS NULL
                            JOIN gifts g ON g.donor_id = d.id AND g.org_id = h.org_id AND g.date IS NOT NULL
                           WHERE h.org_id = $1 GROUP BY h.id HAVING COUNT(DISTINCT d.id) > 1 ORDER BY h.id LIMIT 4`, [orgId]);
     for (const h of hhs) {
-      // FIX-211: a member whose year comes to nothing or less has nothing to state and isn't on the paper (YEAREND-1), so the
-      // members added up are the ones above $0, each worked out here from their own rows.
+      // The members added up are the ones above $0, as on the paper (YEAREND-1), each worked out here from their own rows.
       const [k] = await q(`SELECT COALESCE(SUM(m.c) FILTER (WHERE m.c > 0), 0)::bigint AS c, COUNT(*) FILTER (WHERE m.kept AND m.c > 0)::int AS givers FROM (
                            SELECT g.donor_id, SUM(ROUND(g.amount * 100)) AS c, BOOL_OR(${KEPT("g")}) AS kept
                              FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
@@ -89,7 +91,7 @@ async function flows11Checks({ orgId, get, q, agree, diffs, skip, today }) {
                           [orgId, h.id, `${h.y}-01-01`, `${h.y}-12-31`]);
       const p = await get(`/households/${h.id}/year-end-statement/preview?year=${h.y}`).catch(() => null);
       if (!p || !Array.isArray(p.members)) { diffs.push(`the ${h.y} household statement for ${h.id}: there is no one statement for the household (${JSON.stringify(p).slice(0, 120)})`); continue; }
-      agree(`the ${h.y} household statement for ${h.id}`, [["every member's gifts, added up", Number(k.c)], ["the household statement's total", p ? p.totalCents : -1]], $);
+      agree(`the ${h.y} household statement for ${h.id}`, [["every member's gifts, added up (less a member with only a refund)", Number(k.c)], ["the household statement's total", p ? p.totalCents : -1]], $);
       const giving = p ? p.members.filter(m => m.lines > 0).length : 0;
       if (p && giving !== k.givers) diffs.push(`the ${h.y} household statement for ${h.id}: ${k.givers} members gave that year, the statement lists gifts from ${giving}`);
     }

@@ -184,8 +184,11 @@ const PEOPLE = [
   ok("§4 the list is Home's moves, in Home's order (no new ranking)", fsIds.length > 1 && fsIds.length <= 10
     && kickIds.every((id, i) => fsIds[i] === id), { fsIds, kickIds });
   ok("§4 each person carries the reason line Home wrote", fs.body.people.every(p => typeof p.why === "string" && p.why.length > 10), fs.body.people.map(p => p.why));
-  ok("§4 the deadline is December 31 when the fiscal year ends later", fs.body.deadline.day === `${Y}-12-31`, fs.body.deadline);
   const FSM = require("../server/onboard/firstSession");
+  // This organization's fiscal year starts in July: from January to June its end, June 30, is the sooner of the two.
+  ok("§4 the deadline is December 31 or the fiscal year's end, whichever is sooner today", fs.body.deadline.day === (today.slice(5) < "07-01" ? `${Y}-06-30` : `${Y}-12-31`), fs.body.deadline);
+  const later = FSM.deadline({ fiscal_year_start_month: 7 }, "2026-11-18");
+  ok("§4 the deadline is December 31 when the fiscal year ends later", later.day === "2026-12-31" && later.why === "December 31", later);
   const dl = FSM.deadline({ fiscal_year_start_month: 12 }, "2026-11-18");
   ok("§4 the deadline is the fiscal year's end when that is sooner (a year ending November 30)", dl.day === "2026-11-30" && /fiscal year/.test(dl.why), dl);
   ok("§4 Stripe and QuickBooks show their real state: not connected", fs.body.connections.stripe.state === "none" && fs.body.connections.quickbooks.state === "none");

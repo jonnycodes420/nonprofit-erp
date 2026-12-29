@@ -1,6 +1,7 @@
 // server/donors/giftSignals.js · SIGNALS-1. WHAT A CHANGE TO A GIFT TELLS CORE, FOR EVERY DOOR THAT CHANGES ONE.
 //
 //   changed(orgId, what, before, after, who, { on })   gift.changed: edited, deleted, restored, confirmed, refund undone
+//   changedMany(orgId, what, [[before, after]], who)   the same for many gifts, in one statement
 //   thanked(orgId, giftIds, who, write, opts)          the "Thanked" stamp, its thanks.sent and the thank-you task and
 //                                                      step it closes (FIX-70, server/thanks/giftCloses.js), saved together
 //   unthanked(orgId, giftIds, who)                     the stamp was taken back: what it closed is open again
@@ -18,13 +19,19 @@ const STATES = ["amount", "date", "type", "campaign", "campaign_id", "event_id",
 const said = (g, k) => (k === "amount" ? cents(g) : k === "anonymous" ? g[k] === true : String(g[k] ?? ""));
 const moved = (a, b) => STATES.some(k => said(a, k) !== said(b, k));
 
-async function changed(orgId, what, before, after, who, { on = null } = {}) {
+function changeOf(what, before, after) {
   const g = after || before;
   if (!g || !g.donor_id) return null;
   if (what === "edited" && !moved(before, after)) return null;
   const was = what === "edited" ? { wasCents: cents(before), wasGiftDate: civil(before) } : {};
-  return SIG.signal(g.donor_id, "gift.changed", { what, cents: cents(g), giftDate: civil(g), ...was }, who,
-    { orgId, sourceId: g.id, key: `${g.id}:${newId("chg")}`, importId: g.import_id || null, on });
+  return { personId: g.donor_id, kind: "gift.changed", facts: { what, cents: cents(g), giftDate: civil(g), ...was },
+    sourceId: g.id, key: `${g.id}:${newId("chg")}`, importId: g.import_id || null };
+}
+// `list`: [[before, after], ...], told in one statement (FIX-209: a group's decision changes up to 2,000).
+const changedMany = (orgId, what, list, who, { on = null } = {}) => SIG.signalMany(orgId, list.map(([b, a]) => changeOf(what, b, a)), who, { on });
+async function changed(orgId, what, before, after, who, opts = {}) {
+  const [w] = await changedMany(orgId, what, [[before, after]], who, opts);
+  return w ? w.id : null;
 }
 // The same for a promise to give: its amount, its day or its standing.
 async function pledgeChanged(orgId, before, after, who) {
@@ -45,4 +52,4 @@ const unthanked = (orgId, giftIds, who) => closes().reopen(orgId, giftIds, who);
 let CLOSES = null;
 const onThanks = impl => { CLOSES = impl; };
 const closes = () => { if (!CLOSES) require("../boot/signalReaders"); return CLOSES; };
-module.exports = { changed, pledgeChanged, thanked, unthanked, onThanks };
+module.exports = { changed, changedMany, pledgeChanged, thanked, unthanked, onThanks };

@@ -50,16 +50,18 @@ async function asksFor(query, orgId, donorIds, asOf, { result = null, ...opts } 
   // FIX-85: Drift and an event's guests are moves Home makes when it is read; a person with no stored move may have one of those
   const late = await require("./requestMoves").requestMoves(query, orgId, donorIds.filter(id => !moved.has(id)), asOf, opts).catch(e => { console.error("[person ask] today's moves:", e.message); return new Map(); });
   const today = (id, hold) => { const m = late.get(id); return m && TF.allowed(m.kind, hold) ? m : null; };
+  // NEWYEAR-1: a stored card that is no move on Home's deck (records to link) gives way to one of today's that is, as nextMoveOf does
+  const stored = (id, hold) => { const m = got.result.moveOf(id); return m && !require("./insights").onDeck(m.kind) ? today(id, hold) || m : m; };
   for (const id of donorIds) {
     const hold = held.get(id);
     if (hold) { 
-      const hm = moved.has(id) ? null : got.result.moveOf(id), stands = hm && (hold === "wait" || hold === "asked" || hold === "coming" || isMarked(hold)) && TF.allowed(hm.kind, hold) ? hm : hold === "check" || hold === "thank" ? null : today(id, hold);   // a pledge still collects, the impact note still stands
+      const hm = moved.has(id) ? null : stored(id, hold), stands = hm && (hold === "wait" || hold === "asked" || hold === "coming" || isMarked(hold)) && TF.allowed(hm.kind, hold) ? hm : hold === "check" || hold === "thank" ? null : today(id, hold);   // a pledge still collects, the impact note still stands
       const a = askOfMove(stands);
       out.set(id, { move: stands, ask: a ? (isMarked(hold) && !a.noAsk ? { ...a, collect: true } : a) : noAskYet(hold), hold });   // FIX-159: `collect`: a pledge already made, never called an ask
       continue;
     }
     if (moved.has(id)) continue;
-    const m = got.result.moveOf(id) || today(id, null);
+    const m = stored(id, null) || today(id, null);
     if (m && m.kind === "thank") continue;   // thanked since the answer was stored
     if (m) out.set(id, { move: m, ask: askOfMove(m) });
   }
