@@ -207,12 +207,18 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
   ok("STAGING_ENABLED true and the lane job died: prod does NOT deploy", !lost.railway && !lost.vercel, lost);
   const down = { railway: runs(jr.cond, { staging: "true", lane: "hotfix", live: "" }), vercel: runs(jv.cond, { staging: "true", lane: "hotfix", live: "" }) };
   ok("FIX-158: a hotfix's website never goes out unless its server is live", down.railway && !down.vercel && !runs(jv.cond, { staging: "", lane: "", live: "" }), down);
-  for (const line of ["railway up --service nonprofit-erp --ci", "node scripts/ci/deploy-turnstile.js --job deploy-railway --live-health https://nonprofit-erp-production.up.railway.app/health",
+  for (const line of ["railway up --service 799fdd60-1918-499c-84da-fd572d8abdef --ci", "node scripts/ci/deploy-turnstile.js --job deploy-railway --live-health https://nonprofit-erp-production.up.railway.app/health",
     "Verify prod is healthy at this commit", "node scripts/ci/prod-ai-smoke.js"])
     ok(`deploy-railway still runs "${line.slice(0, 60)}"`, jr.block.includes(line));
   ok("deploy-railway builds the website before the server moves, and deploy-vercel shows that build and no other",
-    jr.block.indexOf(`site-release.js build --for hotfix --sha "$GITHUB_SHA"`) > 0 && jr.block.indexOf("site-release.js build") < jr.block.indexOf("railway up --service nonprofit-erp --ci")
+    jr.block.indexOf(`site-release.js build --for hotfix --sha "$GITHUB_SHA"`) > 0 && jr.block.indexOf("site-release.js build") < jr.block.indexOf("railway up --service 799fdd60-1918-499c-84da-fd572d8abdef --ci")
     && jv.block.includes(`site-release.js promote --for hotfix --site "$SITE" --sha "$GITHUB_SHA"`) && !/site-release\.js build/.test(jv.block));
+  // Railway renamed prod's web service on 28 Dec 2026 and every deploy that named it would have stopped. A name can change; the id can't.
+  const wfDir = path.join(ROOT, ".github", "workflows"), prodWeb = require("../scripts/ci/railway-drift").PROD_WEB_ID;
+  const wfText = Object.fromEntries(fs.readdirSync(wfDir).filter(f => /\.ya?ml$/.test(f)).map(f => [f, fs.readFileSync(path.join(wfDir, f), "utf8").replace(/^\s*#.*$/gm, "")]));
+  const typed = Object.entries(wfText).flatMap(([f, t]) => [...t.matchAll(/(?:--service[ =]|\bSERVICE:\s*)["']?([^\s"']+)/g)].map(m => ({ f, name: m[1] }))).filter(x => !x.name.startsWith("$"));
+  ok("every workflow that names a Railway service outright names prod's web by its id (ship, hotfix, error digest)",
+    typed.length === 3 && typed.every(x => x.name === prodWeb) && ["ci.yml", "error-digest.yml", "ship.yml"].every(f => typed.some(x => x.f === f)), typed);
   ok("the walk writes the staging/walk status Ship reads", jw.block.includes("context=staging/walk") && js.block.includes("context=staging/walk"));
   const ship = fs.readFileSync(path.join(ROOT, ".github", "workflows", "ship.yml"), "utf8");
   ok("ship.yml checks staging serves the commit and its walk passed before it deploys",
@@ -305,6 +311,9 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
     ok("--demo-only returns before the walk org is torn down", stop > 0 && stop < src.indexOf("freshOrg(WALK") && src.slice(stop, stop + 300).includes("    return;"), stop);
   }
 
+  console.log("\n§8d · the staging seed writes only to that server's own database, not one with the same name");
+  await require("./lib/stagingSeedDatabase")(ok);
+
   console.log("\n§9 · the staging frontend never calls prod's API");
   const { stagingConfig } = require("../scripts/ci/vercel-staging-config");
   const cfg = stagingConfig(fs.readFileSync(path.join(ROOT, "vercel.json"), "utf8"), "https://web-staging.up.railway.app");
@@ -343,9 +352,9 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
     const STG_WORKER = names("DATABASE_URL", "JWT_SECRET", "STRIPE_SECRET_KEY", "RESEND_API_KEY", "CORS_ORIGIN", "STEWARD_ENV", "STEWARD_PROCESS");
     const envOf = (name, svcs) => ({
       name,
-      serviceInstances: { edges: svcs.map(x => ({ node: { serviceId: name + x.n, serviceName: x.n, buildCommand: x.build ?? null, startCommand: x.start ?? null } })) },
+      serviceInstances: { edges: svcs.map(x => ({ node: { serviceId: x.id || name + x.n, serviceName: x.n, buildCommand: x.build ?? null, startCommand: x.start ?? null } })) },
       // The fake answers with a value on every variable, as if Railway leaked one: none may reach the output.
-      variables: { edges: [...svcs.flatMap(x => x.vars.map(v => ({ node: { name: v, serviceId: name + x.n, value: SECRET } }))),
+      variables: { edges: [...svcs.flatMap(x => x.vars.map(v => ({ node: { name: v, serviceId: x.id || name + x.n, value: SECRET } }))),
         { node: { name: "ORPHAN_SHARED", serviceId: null, value: SECRET } }] },
     });
     let world, healthEnv, seen = [];
@@ -365,7 +374,7 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
     await new Promise(r => fake.listen(0, "127.0.0.1", r));
     const port = fake.address().port;
     const fresh = () => ({
-      prod: envOf("production", [{ n: "nonprofit-erp", start: "node server.js", vars: [...PROD_WEB] }, { n: "steward-worker", start: "node worker.js", vars: [...PROD_WORKER] }]),
+      prod: envOf("production", [{ id: D.PROD_WEB_ID, n: "Steward", start: "node server.js", vars: [...PROD_WEB] }, { n: "steward-worker", start: "node worker.js", vars: [...PROD_WORKER] }]),
       staging: envOf("staging", [{ n: "web", start: "node server.js", vars: [...STG_WEB] }, { n: "worker", start: "node server.js", vars: [...STG_WORKER] }]),
     });
     const run = async (mutate, extra = {}) => {
@@ -382,6 +391,13 @@ function runs(cond, { staging, lane, vercel = "true", live = "true" }) {
       const clean = await run();
       outs.push(clean);
       ok("staging matching prod (less the allowlist), worker on node server.js + STEWARD_PROCESS: no drift", clean.code === 0 && /No drift/.test(clean.out), clean.out);
+      const renamed = await run(w => { w.prod.serviceInstances.edges[0].node.serviceName = "Some new name"; w.prod.variables.edges.push({ node: { name: "NEW_ON_PROD", serviceId: D.PROD_WEB_ID } }); });
+      outs.push(renamed);
+      ok("prod's web is found by its id under any name, still compared, and called what Railway calls it now",
+        renamed.code === 1 && /web \(prod Some new name ↔ staging web\): prod has NEW_ON_PROD, staging does not/.test(renamed.out) && !/no service/.test(renamed.out), renamed.out);
+      const gone = await run(w => { const n = w.prod.serviceInstances.edges[0].node; n.serviceId = "another-service"; n.serviceName = "nonprofit-erp"; });
+      outs.push(gone);
+      ok("another service wearing the old name isn't prod's web: it says which id is missing", gone.code === 1 && /web .*prod has no service with the id 799fdd60-/.test(gone.out), gone.out);
       const noEnv = await run(w => { dropVar(w, "web", "STEWARD_ENV"); dropVar(w, "worker", "STEWARD_ENV"); });
       outs.push(noEnv);
       ok("STEWARD_ENV missing on staging fails, on web and worker", noEnv.code === 1 && /web .*staging must have STEWARD_ENV/.test(noEnv.out) && /worker .*staging must have STEWARD_ENV/.test(noEnv.out), noEnv.out);

@@ -95,6 +95,36 @@ async function main() {
   const old = await row("old", { mode: "group", audienceId: made.body.groupId });
   await q(`UPDATE campaigns SET subject='Spring news', email_blocks=$2::jsonb WHERE id=$1`, [mailing.id, JSON.stringify(NEWS)]);
 
+  // FIX-192 item 4: a group made from a report is named in words, however long the report's name and however many that day.
+  // GOES RED: on main the second mailing with this name answers 500. Planted: the finished name cut at 60.
+  console.log("\n§4b a report's group is named in words (FIX-192)");
+  {
+    const LONG = "Everybody who gave to the spring appeal and hasn't given again since then";
+    const spec = label => ({ kind: "builder", label, def: { entity: "people", columns: ["name"] } });
+    const make = async (door, label, body = {}) => { const r = await api("POST", `/report-people/${door}`, tok, { spec: spec(label), ...body }); return { ...r, g: r.body && r.body.groupId ? (await q(`SELECT name, description FROM audiences WHERE id=$1`, [r.body.groupId]))[0] : null }; };
+    const say = (await import("../shared/displayDate.js")).displayDate, days = [0, 1, -1].map(n => say(civilPlusDays(n)));   // the organization's day may be the one beside the machine's
+    const named = (got, lead, tail = "") => got.g && days.some(d => got.g.name === `${lead}, ${d}${tail}`);
+    ok("§4b (the report's name is over 70 letters)", LONG.length > 70, LONG.length);
+    const m1 = await make("mailing", LONG), m2 = await make("mailing", LONG);
+    ok("§4b a mailing: the report's name cut at a whole word, and the whole day", m1.status === 201 && named(m1, "Mailing: Everybody who gave to the spring"), m1);
+    ok("§4b a second one the same day ends (2)", m2.status === 201 && named(m2, "Mailing: Everybody who gave to the spring", " (2)"), m2);
+    ok("§4b the description says the day in words", days.some(d => m1.g.description === `The 5 people on ${LONG} on ${d}, for a mailing draft.`), m1.g);
+    ok("§4b the draft carries the group's name", seg((await q(`SELECT segment FROM campaigns WHERE id=$1`, [m2.body.campaignId]))[0]).audienceName === m2.g.name);
+    const g1 = await make("group", LONG, { keep: "fixed" }), g2 = await make("group", LONG, { keep: "in_step" });
+    ok("§4b a group, fixed or kept in step: the same", g1.status === 201 && named(g1, "Everybody who gave to the spring appeal") && named(g2, "Everybody who gave to the spring appeal", " (2)") && days.some(d => g1.g.description === `The 5 people on ${LONG} on ${d}.`), { g1, g2 });
+    const none = await make("mailing", "  "), old = await make("group", undefined, { keep: "fixed" });
+    ok("§4b a report with no name is an Unnamed report", named(none, "Mailing: Unnamed report") && named(old, "Unnamed report"), { none, old });
+    const w1 = await make("group", "Z".repeat(80), { keep: "fixed" });
+    ok("§4b one very long word is cut, never the day", days.some(d => new RegExp(`^Z{30,}, ${d}$`).test(w1.g && w1.g.name)) && w1.g.name.length <= 60, w1);
+    const own = [await make("group", LONG, { keep: "fixed", name: "Board calls" }), await make("group", LONG, { keep: "fixed", name: "board calls" })];
+    ok("§4b a name she typed is kept, and used twice ends (2)", own[0].g.name === "Board calls" && own[1].g.name === "board calls (2)", own.map(o => o.g || o));
+    const four = await Promise.all([1, 2, 3, 4].map(() => make("mailing", "At once")));
+    ok("§4b four at the same moment: four groups, numbered, none refused", four.every(r => r.status === 201) && [...new Set(four.map(r => (/\((\d)\)$/.exec(r.g.name) || [0, "1"])[1]))].sort().join("") === "1234", four.map(r => r.g || r));
+    ok("§4b no group's name is over 60 letters", (await q(`SELECT name FROM audiences WHERE org_id=$1 AND LENGTH(name) > 60`, [ORG])).length === 0);
+    const mine = [m1, m2, g1, g2, none, old, w1, ...own, ...four].map(r => r.body.groupId);
+    await q(`DELETE FROM campaigns WHERE org_id=$1 AND segment::jsonb->>'audienceId' = ANY($2::text[])`, [ORG, mine]); await q(`DELETE FROM group_members WHERE group_id = ANY($1::text[])`, [mine]); await q(`DELETE FROM audiences WHERE id = ANY($1::text[])`, [mine]);
+  }
+
   const count = async segment => (await api("POST", "/campaigns/segment-preview", tok, { segment })).body.count;
   console.log("\n§5 who is nobody");
   ok("§5 a group kind with no group", await count({ mode: "group" }) === 0);

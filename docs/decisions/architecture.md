@@ -680,7 +680,7 @@ Diagnostic tooling added after manually deleting test-user rows in Supabase's Ta
 - `GET /donors/:id/custom-fields` — returns fields + values joined (LEFT JOIN) for a donor
 - `POST /donors/:id/custom-fields` — upsert a value for a field on a donor (ON CONFLICT DO UPDATE)
 - Settings.jsx: Custom Fields section between Team Members and Account Actions. Field manager with add/edit/delete. Dropdown type shows option builder.
-- DonorProfile (Donors.jsx): Custom Fields section shown only when org has custom fields (cfData.length > 0). Inline edit per field with appropriate input type.
+- DonorProfile (Donors.jsx): Custom Fields section shown only when org has custom fields (cfData.length > 0). Inline edit per field with appropriate input type. A screen shows a value with `showCustomValue` ("Feb 7, 2027"); a file writes it with `renderCustomValue` (2027-02-07). Never swap them. (FIX-196)
 
 ## Org_id scoping (security)
 - All donor/grant/task/volunteer/board endpoints use AND org_id = ? on SELECT, UPDATE, DELETE

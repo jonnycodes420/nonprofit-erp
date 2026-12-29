@@ -6,6 +6,7 @@ import { offerUndo } from "../EditHistory";
 import { removeOne } from "../RemoveMenu";
 import { MailTypeSwitches } from "../MailTypes";
 import { editPageHref } from "../../lib/appUrls";
+import { bringBackAsDraft } from "../../lib/pagePublish";   // FIX-121: an archived page never comes back live
 import { QrCodeBlock, EmbedCodeBlock } from "../ShareBlocks";
 import MembershipSetup from "../MembershipSetup";   // MEMBERS-3
 import { fmtDollars } from "./TaxReceiptsManager";
@@ -328,6 +329,12 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
     setSaving(false);
   }
 
+  // FIX-121: an archived giving page comes back as a draft here too, with Fundraising's own step, sentence and Undo.
+  async function bringBack(p){
+    try{ await bringBackAsDraft(p,r=>setPages(prev=>prev.map(x=>x.id===p.id?{...x,...r}:x))); }
+    catch(e){alert(errorMessage(e, "It could not be brought back. Try again."));}
+  }
+
   async function toggleArchive(p){
     const nextStatus=p.status==="active"?"archived":"active";
     try{
@@ -454,8 +461,8 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
         const fundraisersOpen=fundraisersOpenId===p.id;
         return(
           <div key={p.id} style={{padding:"14px 0",borderBottom:i<pages.length-1||shareOpen||fundraisersOpen?"1px solid "+T.bg3:"none"}}>
-            <div style={{display:"flex",alignItems:"center",gap:12}}>
-              <div style={{flex:1,minWidth:0}}>
+            <div style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+              <div style={{flex:"1 1 220px",minWidth:0}}>
                 <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
                   <span style={{fontSize:14,fontWeight:700,color:T.ink}}>{p.title}</span>
                   <span style={{fontSize:10,fontWeight:700,padding:"2px 8px",borderRadius:99,background:meta.bg,color:meta.color,border:"1px solid "+meta.border}}>{isVol?(p.status==="active"?(p.published_at?"Published":"Not published yet"):"Unpublished"):meta.label}</span>
@@ -480,7 +487,7 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
                   </div>
                 )}
               </div>
-              <div style={{display:"flex",gap:6,flexShrink:0}}>
+              <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
                 <button onClick={()=>setShareOpenId(shareOpen?null:p.id)} aria-pressed={shareOpen}
                   style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:T.ink2,cursor:"pointer",...activeMark(shareOpen,"bottom")}}>
                   Share {shareOpen?"▲":"▼"}
@@ -493,9 +500,9 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
                   {!isVol&&<button onClick={()=>openEdit(p)} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:T.ink2,cursor:"pointer"}}>Edit</button>}
                   {isVol&&<button data-testid="volunteer-page-link" onClick={()=>setVolLink(volLink&&volLink.id===p.id?null:{id:p.id,title:p.title,slug:p.slug})} disabled={isReadOnly} style={{background:T.bg,border:"1px solid "+T.bg3,borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:T.ink2,cursor:"pointer"}}>Title and link</button>}
                   <a data-testid="edit-in-editor" href={editPageHref(`page=${encodeURIComponent(p.id)}`)} style={{background:T.gold500,border:"none",borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:700,color:T.onBrass,cursor:"pointer",textDecoration:"none"}}>Edit in editor</a>
-                  <button onClick={()=>toggleArchive(p)} disabled={isReadOnly}
+                  <button data-testid="page-status-step" onClick={()=>!isVol&&p.status==="archived"?bringBack(p):toggleArchive(p)} disabled={isReadOnly}
                     style={{background:p.status==="active"?T.terra100:T.wash,border:"1px solid "+(p.status==="active"?T.terra200:T.greenLine),borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:p.status==="active"?T.terraText:T.greenText,cursor:isReadOnly?"not-allowed":"pointer",opacity:isReadOnly?0.6:1}}>
-                    {isVol?(p.status==="active"?"Unpublish":"Publish again"):(p.status==="active"?"Archive":"Reactivate")}
+                    {isVol?(p.status==="active"?"Unpublish":"Publish again"):(p.status==="active"?"Archive":p.status==="archived"?"Bring back as a draft":"Publish")}
                   </button>
                   <button onClick={()=>deletePage(p)} data-testid="page-remove" data-kind={p.page_kind==="volunteer"?"volunteer_page":"giving_page"}
                     style={{background:"transparent",border:"1px solid "+T.bg3,borderRadius:6,padding:"5px 10px",fontSize:11,fontWeight:600,color:T.ink2,cursor:"pointer"}}>
@@ -643,8 +650,8 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
 
             {editing&&(
               <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,color:T.ink,cursor:"pointer",marginBottom:20,marginTop:-4}}>
-                <input type="checkbox" checked={form.status==="archived"} onChange={e=>setForm(f=>({...f,status:e.target.checked?"archived":"active"}))} style={{width:16,height:16,cursor:"pointer"}}/>
-                Archived (hidden from the public link)
+                <input type="checkbox" checked={form.status==="archived"} onChange={e=>setForm(f=>({...f,status:e.target.checked?"archived":editing.status==="archived"?"draft":editing.status}))} style={{width:16,height:16,cursor:"pointer"}}/>
+                {editing.status==="archived"?"Archived. Untick it and the page comes back as a draft.":"Archived (hidden from the public link)"}
               </label>
             )}
 
