@@ -658,6 +658,7 @@ const LOOPBACK_CAPTURES = [
 
 // Out of scope for BASE/DB guarding, each for a stated reason.
 const EXEMPT = {
+  "brand-images": "LOGO-1 — draws the link-preview image and the LinkedIn cover from the logo file and writes only client/public/og-image and linkedin-cover (.svg, .png). No BASE, no DB, no network",
   "photo-cuts": "PHOTO-1 — cuts Steward's own photos (assets/landscapes, assets/stock) into the sizes screens ask for and writes only repo files (assets/home-photos, assets/landscapes/mail, assets/stock/cuts, server/shared/photoCuts.json); --check writes nothing. No BASE, no DB, no network",
   "org-names": "ORG-1 — a pure SOURCE scan (app code) for a line that names one organization by id or slug. Reads only; no BASE, no DB, no network, no writes",
   "erased-name": "ERASE-2 — a pure SOURCE scan (server, routes, shared) for an erased person's stored name, or a query that names a person on a gift, hours or work row without asking if they were erased. No BASE, no DB, no network, no writes",
