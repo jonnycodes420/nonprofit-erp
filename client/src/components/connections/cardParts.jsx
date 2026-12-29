@@ -77,7 +77,8 @@ export function CardFacts({ shape, canPress, onAnswer, onChanged }) {
     setBusy(true); setSaid("");
     try {
       let last = null;
-      for (const c of d.calls || [d]) last = await apiFetch(c.path, { method: c.method, ...(c.body || c.method === "POST" ? { body: JSON.stringify(c.body || {}) } : {}) });
+      for (const c of d.calls || [d]) last = await apiFetch(c.path, { method: c.method, ...(c.body || c.method === "POST" ? { body: JSON.stringify(c.body || {}) } : {}) })
+        .catch(e => { if (c.method === "DELETE" && e && e.status === 404) return null; throw e; });   // FIX-109: gone already (a Zap turned off meanwhile) is what she asked for
       setSaid((last && last.sentence) || `Disconnected. ${d.keeps}`);
       onChanged && onChanged();
     } catch (e) { setSaid(errorMessage(e, "That did not disconnect. Try again in a minute.")); }

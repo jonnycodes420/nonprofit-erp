@@ -1111,6 +1111,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   const loadInbound = () => apiFetch("/settings/inbound-email").then(setInbound).catch(() => setInbound({ enabled: false }));
   const loadKeys = () => apiFetch("/api-keys").then(r => setKeys(r.keys || [])).catch(() => setKeys(null));
   const loadHooks = () => apiFetch("/webhooks").then(setHooks).catch(() => setHooks(null));
+  useLive("connections.tools", ["org"], () => { if (isAdmin) { loadKeys(); loadHooks(); } });   // FIX-109: a key revoked in the panel takes its webhook addresses along
   useEffect(() => {
     apiFetch("/connections").then(setD).catch(e => { setD({ cards: [] }); setMsg(errorMessage(e, "Connections did not load.")); });
     loadInbound();

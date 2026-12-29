@@ -11,6 +11,7 @@
 // only ever granted by somebody ticking it.
 import { displayDate } from "../../../shared/displayDate";
 import { useState, useEffect } from "react";
+import { useLive } from "../lib/liveRead";
 import { apiFetch } from "../api";
 import { T, SectionLabel } from "./shared";
 import { errorMessage } from "../lib/domainError";
@@ -29,6 +30,7 @@ export function ApiKeysPanel({ isReadOnly }) {
     load();
     apiFetch("/api-keys/scopes").then(r => { setScopes(r.scopes || []); setPicked(r.defaults || []); }).catch(() => {});
   }, []);
+  useLive("connections.keys", ["org"], load);   // FIX-109: Disconnect on the card above revokes them too
   const toggle = k => setPicked(p => (p.includes(k) ? p.filter(x => x !== k) : [...p, k]));
   const make = async () => {
     setMsg("");
