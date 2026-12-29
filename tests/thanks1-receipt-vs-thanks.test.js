@@ -254,6 +254,9 @@ const timeline = async donor => (await one(`SELECT COUNT(*)::int AS n FROM inter
   // close each other at every door (tests/lib/fix70ThanksChecks.js)
   await require("./lib/fix70ThanksChecks").thanks70({ ok, api, q, ORG, tok, TODAY, dayOffset, ACT });
 
+  // §19 to §25: FIX-156, a tax letter is not a thank-you, on every screen and in every kind of old row (tests/lib/fix156Checks.js)
+  await require("./lib/fix156Checks").taxLetters({ ok, api, q, TODAY, ACT, login, bcrypt });
+
   await closeDb();
   summary();
 })().catch(async e => { console.error(e); await closeDb().catch(() => {}); process.exit(1); });

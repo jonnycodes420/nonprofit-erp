@@ -13,6 +13,7 @@
 "use strict";
 const { GIFT } = require("./money");
 const { DUE } = require("./scheduled");
+const { IN_IMPORT } = require("./lifetime");
 const { storedCentsOr0 } = require("../../server/money/cents");
 
 const { THANKED } = require("./thanks");
@@ -29,7 +30,7 @@ const side = g => `json_build_object('id', ${g}.id, 'donorId', ${g}.donor_id, 'a
     'fund', (SELECT f.name FROM fin_funds f WHERE f.id = ${g}.fund_id AND f.org_id = ${g}.org_id),
     'sourceId', ${g}.giving_source_id, 'stripe', ${g}.stripe_payment_id IS NOT NULL, 'file', ${g}.import_id IS NOT NULL,
     'paymentId', cardinality(${IDS(g)}) > 0, 'pledge', ${g}.pledge_id IS NOT NULL, 'thanked', ${THANKED(g)},
-    'counts', ${DUE(g)} AND NOT EXISTS (SELECT 1 FROM donors p WHERE p.id = ${g}.donor_id AND p.org_id = ${g}.org_id AND p.imported_total IS NOT NULL AND ${DAY(g)} <= LEFT(p.imported_through::text, 10)),
+    'counts', ${DUE(g)}, 'inside', ${IN_IMPORT(g)}, 'oldTotal', (SELECT COALESCE(p.imported_total, 0) FROM donors p WHERE p.id = ${g}.donor_id AND p.org_id = ${g}.org_id),
     'refund', EXISTS (SELECT 1 FROM gifts rf WHERE rf.refund_of = ${g}.id AND rf.org_id = ${g}.org_id))`;
 
 const stays = (g, by) => g.receipt ? "has a tax receipt" : g.refund ? "has a refund against it" : g.pledge ? "pays a pledge"
@@ -38,31 +39,54 @@ const whyBoth = ([p, q]) => p.stays === "not yours" || q.stays === "not yours" ?
   : p.stays === q.stays ? `Each one ${p.stays}, so both stay.` : `One ${p.stays} and the other ${q.stays}, so both stay.`;
 const weight = g => (g.receipt ? 32 : 0) + (g.refund ? 16 : 0) + (g.pledge ? 8 : 0) + (g.paymentId ? 4 : 0) + (g.thanked ? 2 : 0);
 
+// FIX-236 · WHAT LIFETIME DROPS BY WHEN A COPY GOES (each gift's `takes`, in cents). Each copy is in its own person's Lifetime,
+// as a row or inside their old total (lifetime.js IN_IMPORT), so the two Lifetimes hold one gift twice and the merged person's
+// must hold it once, whichever copy goes. An old total holds only what fits in it: a $5,000 gift dated inside the days of a $100
+// total was never in it, so nothing comes off and the other copy's $5,000 stays. Each copy inside uses up that much of the
+// total, pair by pair. A scheduled gift is not money yet, so it takes nothing.
+function lifetimeDrops(pairs) {
+  const left = new Map();   // person -> cents of their old total not yet used up
+  for (const pair of pairs) {
+    for (const g of pair) {
+      if (!left.has(g.donorId)) left.set(g.donorId, storedCentsOr0(g.oldTotal));
+      g.held = g.counts && (!g.inside || left.get(g.donorId) >= g.cents);
+      if (g.held && g.inside) left.set(g.donorId, left.get(g.donorId) - g.cents);
+    }
+    const twice = pair.every(g => g.held), listed = pair.filter(g => !g.inside);
+    // One copy inside and one listed: the listed one's cents, whichever goes. The old system's own figure stands.
+    for (const g of pair) g.takes = !twice ? 0 : listed.length === 1 ? listed[0].cents : g.cents;
+  }
+}
+
 // The gifts records `a` and `b` both hold: [{ cents, date, same, removeId, mayGo, why, gifts: [onA, onB] }], each gift in one
 // pair only. `removeId` is the copy that goes if it is one gift (null: neither may go, and `why` says so); `mayGo` every
-// copy this person may take off; `removeCents` what Lifetime drops by (nothing when the copy is not in it: a scheduled
-// gift, or one an imported total already covers, lifetime.js).
+// copy this person may take off; `removeCents` what Lifetime drops by (lifetimeDrops, above).
 // `about` and `sourceNames` are what Money knows of them (server/donors/mergeParts.js). `by`: { id, admin } of the person merging. Between two copies that weigh the same, the one not on `keptId` goes.
+// The order is the same whichever record is `a`, so "Keep the other record instead" never changes the pairs or what each takes off (FIX-236).
 async function sameGifts(query, orgId, a, b, { by = null, keptId = a, about, sourceNames } = {}) {
   if (!a || !b || a === b) return [];
   const rows = await query(
     `SELECT ${side("ga")} AS x, ${side("gb")} AS y, ${SAME_MONEY("ga", "gb")} AS same
        FROM gifts ga JOIN gifts gb ON gb.org_id = ga.org_id AND gb.donor_id = ? AND ${GIFT("gb")} AND (${ALIKE("ga", "gb")} OR ${ONE_ID("ga", "gb")})
       WHERE ga.org_id = ? AND ga.donor_id = ? AND ${GIFT("ga")}
-      ORDER BY 3 DESC, ${DAY("ga")}, ga.amount DESC, ga.created_at, ga.id, gb.created_at, gb.id`, [b, orgId, a]);
+      ORDER BY 3 DESC, LEAST(${DAY("ga")}, ${DAY("gb")}), GREATEST(ga.amount, gb.amount) DESC, LEAST(ga.id, gb.id), GREATEST(ga.id, gb.id)`, [b, orgId, a]);
   if (!rows.length) return [];
   const facts = await about(query, orgId, [...new Set(rows.flatMap(r => [r.x.id, r.y.id]))]);
   const names = rows.some(r => r.x.sourceId || r.y.sourceId) ? await sourceNames(query, orgId) : {};
-  const used = new Set(), out = [];
+  const used = new Set(), out = [], found = [];
   for (const r of rows) {
     if (used.has(r.x.id) || used.has(r.y.id)) continue;
     used.add(r.x.id).add(r.y.id);
     const pair = [r.x, r.y].map(x => ({ ...x, ...facts[x.id], source: names[x.sourceId] || null })).map(g => ({ ...g, cents: storedCentsOr0(g.amount), stays: stays(g, by) }));
+    found.push({ pair, same: r.same === true });
+  }
+  lifetimeDrops(found.map(f => f.pair));
+  for (const { pair, same } of found) {
     const free = pair.filter(g => !g.stays).sort((p, q) => weight(p) - weight(q) || Number(p.donorId === keptId) - Number(q.donorId === keptId));
     const goes = free[0] || null;
-    out.push({ cents: pair[0].cents, date: pair[0].date, same: r.same === true, removeId: goes ? goes.id : null,
-      removeCents: goes && goes.counts ? goes.cents : 0, mayGo: free.map(g => g.id), why: goes ? null : whyBoth(pair),
-      gifts: pair.map(g => ({ id: g.id, donorId: g.donorId, cents: g.cents, counts: g.counts, date: g.date, fund: g.fund || null, from: cameFrom(g) })) });
+    out.push({ cents: pair[0].cents, date: pair[0].date, same, removeId: goes ? goes.id : null,
+      removeCents: goes ? goes.takes : 0, mayGo: free.map(g => g.id), why: goes ? null : whyBoth(pair),
+      gifts: pair.map(g => ({ id: g.id, donorId: g.donorId, cents: g.cents, counts: g.counts, takes: g.takes, date: g.date, fund: g.fund || null, from: cameFrom(g) })) });
   }
   return out;
 }

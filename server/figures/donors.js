@@ -129,13 +129,12 @@ module.exports = [
     label: "Lifetime giving",
     measure: () => "sum",
     params: { donor: "id:required" },
-    sentence: () => "Every gift this person has ever given, added up to the cent. A refund is a gift with a negative amount and comes off the total, exactly as it does everywhere else in Steward. A fee the donor chose to cover is part of the gift. Soft and matching credits are not gifts and are shown as Soft credit instead. A total brought in from an old system is one row of its own, with its source and the last day it covers; gifts in Steward dated on or before that day are already inside it, so they are not added again.",
+    sentence: () => "Every gift this person has ever given, added up to the cent. A refund is a gift with a negative amount and comes off the total, exactly as it does everywhere else in Steward. A fee the donor chose to cover is part of the gift. Soft and matching credits are not gifts and are shown as Soft credit instead. A total brought in from an old system is one row of its own, with its source and the last day it covers; gifts in Steward dated on or before that day, and gifts with no date that came in the same file as the total, are already inside it, so they are not added again.",
     js: async (orgId, p) => {
       const d = await require("../core/personHas").live(orgId, p.donor);
       if (!d) return [];
       const through = d.imported_total != null && d.imported_through ? String(d.imported_through).slice(0, 10) : null;
-      const rows = await query(`${DONOR_GIFT_SELECT} AND ${COUNTS_ROW("g")}${through ? " AND (g.date IS NULL OR g.date > ?)" : ""} ORDER BY g.date DESC NULLS LAST, g.id DESC`,
-        through ? [orgId, p.donor, through] : [orgId, p.donor]);
+      const rows = await query(`${DONOR_GIFT_SELECT} AND ${COUNTS_ROW("g")} AND ${require("../../shared/numbers/lifetime").AFTER_IMPORT("g", "d")} ORDER BY g.date DESC NULLS LAST, g.id DESC`, [orgId, p.donor]);
       if (d.imported_total == null) return rows;
       const n = Number(d.imported_gift_count) || 0;
       return [...rows, {
@@ -457,7 +456,7 @@ module.exports = [
     label: "Gifts with no date",
     measure: () => "sum",
     params: { donor: "id:required" },
-    sentence: () => "This person's gifts that came in with no date. They count in Lifetime, the gift count and the average, and in no figure for a span of time, because their year is not known.",
+    sentence: () => "This person's gifts that came in with no date. They count in Lifetime, the gift count and the average, and in no figure for a span of time, because their year is not known. One that came in the same file as an old total is already inside that total, so Lifetime doesn't add it again.",
     sql: (orgId, p) => ({
       sql: `${DONOR_GIFT_SELECT} AND ${NOT_CREDIT("g")} AND g.date IS NULL`,
       args: [orgId, p.donor], order: "id",

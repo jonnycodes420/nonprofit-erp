@@ -10,11 +10,11 @@
 //     system on an unknown day stays that way),
 //     and the acknowledgment mark is set with it, as the thank-you paths do;
 //   · un-ticked: the thank-you clears, with how it was given, and the acknowledgment mark goes back to
-//     what the receipts say (shared/numbers/thanks.js UNTHANK_SET's rule).
+//     what the receipts and tax letters say (shared/numbers/thanks.js UNTHANK_SET's rule).
 "use strict";
-const { HAS_RECEIPT, LEGACY, DAY_UNKNOWN } = require("../../shared/numbers/thanks");
+const { WRITTEN, LEGACY, DAY_UNKNOWN } = require("../../shared/numbers/thanks");
 
-const R = HAS_RECEIPT("gifts");
+const R = WRITTEN("gifts");
 
 // SET fragment for `UPDATE gifts`; its placeholders come from thankedBoxArgs, in order.
 const THANKED_BOX_SET =

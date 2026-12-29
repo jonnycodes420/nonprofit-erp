@@ -12,7 +12,7 @@ import { fmtFull } from "../lib/money";
 import { resolvePairing, cardChrome, THEME_DEFAULTS } from "../lib/portalTheme";
 import { errorMessage } from "../lib/domainError";
 // BUILD-95 §5B — the ONE widget renderer, shared with the portal.
-import { PageRenderer } from "../components/PortalWidgets";
+import { PageRenderer, PoweredBySteward } from "../components/PortalWidgets";
 // BUILD-102 (Steward Give) Part 2 — the three-step form, rendered ONLY for a
 // giving page whose form somebody configured. An unconfigured page renders
 // byte-for-byte what it always did (the BUILD-95 §5B rule), which is what makes
@@ -1270,7 +1270,7 @@ export default function Donate({ preview = null }) {
           {/* POLISH-4: said once; where the trust panel says Stripe, this line does not */}
           {/* SAFE-2 item 1: only when Stripe can take the card (org.facts.stripe, server/give/pageLive.js) */}
           {org.facts && org.facts.stripe && <span className="give-stripe-line">Payments are processed securely by Stripe. {org.name} never stores your card details.</span>}
-          {th.poweredBy && <><br />Powered by Steward</>}
+          {th.poweredBy && <><br /><PoweredBySteward /></>}
         </div>
       </form>
     </>

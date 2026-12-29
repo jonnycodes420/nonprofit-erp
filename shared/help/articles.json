@@ -1654,6 +1654,7 @@
      "Open the person's record. You need to be an admin.",
      "Click \"More ▾\", then \"Erase this person\".",
      "Read what will happen.",
+     "If their card can still be charged for a recurring plan, the box says so. Erasing doesn't stop a plan. Cancel the plan first, or tick \"Erase anyway and leave the plan running\".",
      "Under \"Who asked for this?\", pick who asked and how: the person by email, phone, letter or in person, a family member, or someone acting for them.",
      "Type ERASE in capitals in the box.",
      "Click \"Erase for good\", or \"Cancel\"."

@@ -35,11 +35,14 @@ const CT = require("../../server/money/creditTotals");   // FIX-51: the census l
 
 const CREDIT = new Set(FS.BOOKKEEPER_EXCLUDED_TYPES);
 const c = v => money.toCents(String(v ?? "0")) ?? 0;
+// IMPORT-4, FEEL-1: gift `g` is already inside person `d`'s imported total, which covers to `through`. With no date, only one from
+// the very import that stated the total is. Written out by hand, never read from the app (shared/numbers/lifetime.js), or it could not catch it.
+const insideOld = (g, d, through) => (g.date == null ? !!d.imported_import_id && g.import_id === d.imported_import_id : day(g.date) <= through);
 const day = v => (v instanceof Date ? `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}-${String(v.getDate()).padStart(2, "0")}` : v == null ? null : String(v).slice(0, 10));
 
 // THE RULES. `words` is the rule; `screens` is where a broken one would show.
 const RULES = {
-  "donor-lifetime": { words: "A person's Lifetime equals their imported total (if any) plus their gifts dated after the last day it covers, refunds taken off, at the full amount paid (a fee they covered included). A gift dated on or before that day is inside the imported total and is never counted twice. Soft and matching credit rows are not in it.",
+  "donor-lifetime": { words: "A person's Lifetime equals their imported total (if any) plus their gifts dated after the last day it covers, refunds taken off, at the full amount paid (a fee they covered included). A gift dated on or before that day, or with no date and from the same import as the total, is inside the imported total and is never counted twice. Soft and matching credit rows are not in it.",
     screens: "profile header, rail, donor list, Ask, the Lifetime drawer" },
   "donor-count-average": { words: "Average gift is the counted gifts (refunds taken off; soft and matching credit rows are not gifts) over how many gifts above zero there are, to the cent.",
     screens: "profile header Average gift, 'of N gifts'" },
@@ -125,7 +128,7 @@ async function checkOrg(orgId, opts = {}) {
 
   // The gift rows, once. Everything below is worked out from these.
   const gifts = await query(
-    `SELECT g.id, g.donor_id, g.type, g.amount::text AS amount, g.date, g.created_at, to_char(g.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.US') AS created_us, g.import_row, g.campaign_id, g.campaign, g.fund_id,
+    `SELECT g.id, g.donor_id, g.type, g.amount::text AS amount, g.date, g.created_at, to_char(g.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.US') AS created_us, g.import_row, g.import_id, g.campaign_id, g.campaign, g.fund_id,
             COALESCE(g.cover_fee_amount, 0)::text AS cover, g.is_sample, g.dispute_status, g.deductible_amount::text AS deductible_amount,
             g.refunded_in_full, g.scheduled_on, g.refund_of, g.amount_asked_at, g.amount_confirmed_at,
             g.payment_method, g.notes, g.external_id, g.also_external_ids
@@ -134,7 +137,7 @@ async function checkOrg(orgId, opts = {}) {
   const donors = await query(
     `SELECT id, total_giving::text AS total_giving, gift_count, first_gift_date, last_gift_date, last_gift_amount::text AS last_gift_amount,
             created_import_id, household_id, imported_total::text AS imported_total, imported_gift_count,
-            imported_first_gift_date, imported_last_gift_date, imported_last_gift_amount::text AS imported_last_gift_amount, imported_through
+            imported_first_gift_date, imported_last_gift_date, imported_last_gift_amount::text AS imported_last_gift_amount, imported_through, imported_import_id
        FROM donors d WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL${opts.appWrittenOnly ? APP_WRITTEN : ""}`, [orgId]);
   const byDonor = new Map();
   for (const g of gifts) { if (!byDonor.has(g.donor_id)) byDonor.set(g.donor_id, []); byDonor.get(g.donor_id).push(g); }
@@ -160,7 +163,7 @@ async function checkOrg(orgId, opts = {}) {
     // day it covers are added to it, gifts on or before it are inside it.
     const imp = d.imported_total != null;
     const through = imp ? day(d.imported_through) : null;
-    const after = imp && through ? cash.filter(g => !day(g.date) || day(g.date) > through) : cash;   // IMPORT-4: an undated gift is never inside the period
+    const after = imp && through ? cash.filter(g => !insideOld(g, d, through)) : cash;
     const lifetime = (imp ? c(d.imported_total) : 0) + after.reduce((s, g) => s + c(g.amount), 0);
     // NUMBERS-6 · the stored totals and the Last gift read the app's one gift rule
     // (shared/numbers/money.js GIFT, written out here): a gift refunded in full stays
@@ -265,7 +268,7 @@ async function checkOrg(orgId, opts = {}) {
   households = [...new Set(donors.map(d => d.household_id).filter(Boolean))];
   const lifeOf = new Map(donors.map(d => {
     const through = d.imported_total != null ? day(d.imported_through) : null;
-    const it = (byDonor.get(d.id) || []).filter(due).filter(g => (!through || !day(g.date) || day(g.date) > through) && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
+    const it = (byDonor.get(d.id) || []).filter(due).filter(g => (!through || !insideOld(g, d, through)) && !CREDIT.has(String(g.type || "").trim().toLowerCase())).reduce((s, g) => s + c(g.amount), 0);
     return [d.id, (d.imported_total != null ? c(d.imported_total) : 0) + it];
   }));
   for (const h of households) {

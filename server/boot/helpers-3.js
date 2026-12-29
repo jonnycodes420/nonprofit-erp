@@ -87,7 +87,7 @@ function issueGiftReceipt(gift, org, donor, opts = {}) {
   return require("../shared/personLock").withPersonLock("receipt", org.id, gift.id,
     () => issueGiftReceiptNow(gift, org, donor, opts));
 }
-async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUTO, manual = false, receiptNumber: reissueAs = null } = {}) {
+async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUTO, manual = false, receiptNumber: reissueAs = null, replaces = null } = {}) {
   if (!org.receipts_enabled) return { skipped: "receipts_disabled" };
   if (gift.is_sample) return { skipped: "sample_gift" };
   if (!(Number(gift.amount) > 0)) return { skipped: "zero_gift" };   // PLEDGES-3: a $0 gift can't carry a receipt
@@ -107,7 +107,8 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   // the DB's own partial-unique index (receipts_active_gift_uk) as a
   // second line of defense against a race between this check and the
   // INSERT below.
-  const existing = await query("SELECT * FROM receipts WHERE gift_id=? AND voided_at IS NULL AND type='gift'", [gift.id]);
+  // FIX-205: `replaces` ({ id, letGo(newNumber) }) is the receipt this one takes over from: letGo voids it as this one is saved, in the same transaction.
+  const existing = (await query("SELECT * FROM receipts WHERE gift_id=? AND voided_at IS NULL AND type='gift'", [gift.id])).filter(r => !replaces || r.id !== replaces.id);
   if (existing.length) return { skipped: "already_issued", receipt: existing[0] };
   // RECEIPTS-1: a gift of property is described, never valued, and cannot be receipted undescribed.
   const RP1 = require("../receipts/receiptParts");
@@ -211,6 +212,7 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
     const late = await movedOn();
     if (late) return late;
     await run(`UPDATE gifts g SET ${TH.KEEP_OLD_THANKS_SET} WHERE g.id=? AND g.org_id=? AND ${TH.OLD_THANKS_TO_KEEP("g")}`, [gift.id, org.id]);
+    if (replaces) await replaces.letGo(receiptNumber);
     await run(
       `INSERT INTO receipts (id, org_id, donor_id, gift_id, type, receipt_number, amount, deductible_amount, snapshot, pdf_data, created_by, created_by_name)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,

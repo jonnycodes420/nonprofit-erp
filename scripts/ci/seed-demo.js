@@ -3579,6 +3579,7 @@ async function main() {
     const cutoff = orgTime.addDays(TODAY, -30);
     const r = await q(`UPDATE gifts g SET acknowledgement_sent = true,
                               acknowledgement_sent_at = (LEFT(g.date,10)::date + 4)::timestamptz,
+                              thanked_at = (LEFT(g.date,10)::date + 4)::timestamptz,   -- FIX-156: a thank-you, so it says so; the mark alone reads as a tax letter
                               acknowledged_via = 'letter', acknowledged_by = 'u_b72demo', acknowledged_by_name = 'Dana Reyes'
                         WHERE g.org_id = $1 AND g.amount > 0 AND LEFT(g.date,10) < $2
                           AND COALESCE(g.acknowledgement_sent,false) = false AND g.id <> $3
