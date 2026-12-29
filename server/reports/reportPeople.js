@@ -20,6 +20,9 @@
 "use strict";
 const express = require("express");
 const { newId } = require("../shared/newId");
+const { groupName, ownName, savedOnce } = require("./groupName");   // FIX-192
+const inWords = async day => (await import("../../shared/displayDate.js")).displayDate(day);
+const labelOf = (label, none) => String(label || "").trim().slice(0, 80) || none;
 
 const routers = { r1: express.Router() };
 const PEOPLE_TABS = new Set(["lybunt", "sybunt", "top-donors", "three-year", "solicitations"]);
@@ -31,7 +34,7 @@ const CALLS_MAX = 200;   // POST /threads/plan's own cap (BULK_PLAN_MAX)
 let api = null;
 
 function mount(ctx) {
-  const { actor, checkWriteAccess, computeDriftForDonors, computeRetentionRate, figureSources, orgTime, orgToday, orgTz,
+  const { actor, checkWriteAccess, computeDriftForDonors, computeRetentionRate, figureSources, orgToday, orgTz,
     query, reportHooks, requireAuth, run, runSaved, savedReportFor, wrap } = ctx;
   const deps = { computeRetentionRate, computeDriftForDonors };
   const app = routers.r1;
@@ -48,18 +51,18 @@ function mount(ctx) {
       const q = {};
       const src = typeof s.query === "string" ? Object.fromEntries(new URLSearchParams(s.query)) : (s.query || {});
       for (const [k, v] of Object.entries(src)) if (TAB_QUERY.has(k) && /^[\w:.-]{0,40}$/.test(String(v))) q[k] = String(v);
-      return { kind: "tab", key, query: q, label: String(s.label || key).slice(0, 80), by: s.by ? String(s.by) : null };
+      return { kind: "tab", key, query: q, label: labelOf(s.label, key), by: s.by ? String(s.by) : null };
     }
     if (s.kind === "builder") {
       // The builder's results before they are saved: its definition, checked by the builder itself when it runs.
       const def = s.def && typeof s.def === "object" ? s.def : null;
       if (!def || JSON.stringify(def).length > 3000) return null;
-      return { kind: "builder", def, label: String(s.label || "This report").slice(0, 80), by: s.by ? String(s.by) : null };
+      return { kind: "builder", def, label: labelOf(s.label, "Unnamed report"), by: s.by ? String(s.by) : null };
     }
     if (s.kind === "saved") {
       const id = String(s.id || "");
       if (!/^(std:[a-z0-9-]+|[A-Za-z0-9_-]{1,64})$/.test(id)) return null;
-      return { kind: "saved", id, label: String(s.label || id).slice(0, 80), by: s.by ? String(s.by) : null };
+      return { kind: "saved", id, label: labelOf(s.label, "Unnamed report"), by: s.by ? String(s.by) : null };
     }
     return null;
   }
@@ -154,16 +157,14 @@ function mount(ctx) {
     const p = await resolve(req.user.orgId, spec, req.user.userId);
     if (p.cannot) return res.status(400).json({ error: p.cannot });
     const orgId = req.user.orgId, a = actor(req);
-    const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
-    let name = String((req.body && req.body.name) || `${spec.label}, ${today}`).trim().slice(0, 60);
+    const day = await inWords(orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
     const id = newId("grp");
     const insert = n => run(`INSERT INTO audiences (id, org_id, name, description, segment, kind, rules, created_by, created_by_name)
         VALUES (?,?,?,?,?::jsonb,?,?::jsonb,?,?)`,
-      [id, orgId, n, keep === "in_step" ? `Kept in step with the report ${spec.label}.` : `The ${p.ids.length} people on ${spec.label} on ${today}.`,
+      [id, orgId, n, keep === "in_step" ? `Kept in step with the report ${spec.label}.` : `The ${p.ids.length} people on ${spec.label} on ${day}.`,
        JSON.stringify({ mode: "group" }), keep === "in_step" ? "dynamic" : "static",
        keep === "in_step" ? JSON.stringify({ report: JSON.stringify({ ...spec, by: req.user.userId }) }) : null, a.id, a.name]);
-    try { await insert(name); }
-    catch (e) { if (e.code !== "23505") throw e; name = `${name.slice(0, 47)} ${orgTime.addDays(today, 0)} ${id.slice(-4)}`; await insert(name); }
+    const name = await savedOnce(ownName(req.body && req.body.name) || groupName("", spec.label, day), insert);
     if (keep === "fixed" && p.ids.length) {
       await run(`INSERT INTO group_members (org_id, group_id, donor_id, added_by, added_by_name)
                  SELECT ?, ?, x, ?, ? FROM unnest(?::text[]) AS x ON CONFLICT (group_id, donor_id) DO NOTHING`, [orgId, id, a.id, a.name, p.ids]);
@@ -199,11 +200,10 @@ function mount(ctx) {
     const skipped = [dnc ? `${dnc} marked do not contact` : null, died ? `${died} marked deceased` : null].filter(Boolean).join(" and ");
     { const no = new Set(off.map(r => r.id)); p.ids = p.ids.filter(id => !no.has(id)); }
     if (!p.ids.length) return res.status(400).json({ error: "nobody_to_write_to", sentence: `Nobody on this report can be written to: ${skipped}.` });
-    const today = orgToday(await orgTz(orgId));   // ORG_TZ_SEAM_OK
+    const day = await inWords(orgToday(await orgTz(orgId)));   // ORG_TZ_SEAM_OK
     const groupId = newId("grp"), campaignId = newId("cmp");
-    const gname = `Mailing: ${spec.label}, ${today} ${groupId.slice(-4)}`.slice(0, 60);
-    await run(`INSERT INTO audiences (id, org_id, name, description, segment, kind, created_by, created_by_name) VALUES (?,?,?,?,?::jsonb,'static',?,?)`,
-      [groupId, orgId, gname, `The ${p.ids.length} people on ${spec.label} on ${today}, for a mailing draft.`, JSON.stringify({ mode: "group" }), a.id, a.name]);
+    const gname = await savedOnce(groupName("Mailing: ", spec.label, day), n => run(`INSERT INTO audiences (id, org_id, name, description, segment, kind, created_by, created_by_name) VALUES (?,?,?,?,?::jsonb,'static',?,?)`,
+      [groupId, orgId, n, `The ${p.ids.length} people on ${spec.label} on ${day}, for a mailing draft.`, JSON.stringify({ mode: "group" }), a.id, a.name]));
     await run(`INSERT INTO group_members (org_id, group_id, donor_id, added_by, added_by_name)
                SELECT ?, ?, x, ?, ? FROM unnest(?::text[]) AS x ON CONFLICT (group_id, donor_id) DO NOTHING`, [orgId, groupId, a.id, a.name, p.ids]);
     await run(`INSERT INTO campaigns (id, org_id, name, type, subject, body, status, segment, recipient_count, open_count, created_by, created_by_name)

@@ -124,6 +124,16 @@ export function recognitionLine({ donorName, levelName, recognition }) {
   return `${donorName} · ${levelName}`;
 }
 
+// FIX-184: the same line for a sponsor who asked to be anonymous. A level's own words keep their shape when they say
+// where the name goes; words typed without {{name}} may hold a name Steward can't see, so the level is said instead.
+// `level` is the row's level: gone, or a ticket (a seat bought after the sponsorship), it says only "Sponsor".
+export function anonymousLine(level) {
+  const { kind, name, recognition } = level || {};
+  const sponsor = kind === "sponsor";
+  return recognitionLine({ donorName: "Anonymous", levelName: (sponsor && name) || "Sponsor",
+    recognition: sponsor && /\{\{\s*name\s*\}\}/.test(recognition || "") ? recognition : null });
+}
+
 // Tables: a short label a person types ("Table 4", "Head table"). Normalised
 // so "table 4" and "Table 4" are the same table on the seating list.
 export function tableLabel(raw) {

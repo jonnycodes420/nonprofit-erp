@@ -43,9 +43,10 @@ function EventDetail({ event, orgSlug, donors, isReadOnly, onBack, onChanged }) 
   const [wait, setWait] = useState(null);
   // FIX-41: guests ticked for Remove selected.
   const [picked, setPicked] = useState(() => new Set());
+  const [listFailed, setListFailed] = useState(false);   // FIX-184
   const load = () => {
     apiFetch(`/events/${event.id}/levels`).then(r => { setLevels(r.levels || []); setReg(x => ({ ...x, levelId: x.levelId || (r.levels || []).find(l => !l.retired)?.id || "" })); }).catch(() => {});
-    apiFetch(`/events/${event.id}/guests`).then(setGuests).catch(e => setMsg(errorMessage(e, "Could not load the guest list.")));
+    apiFetch(`/events/${event.id}/guests`).then(g => { setGuests(g); setListFailed(false); }).catch(e => { setMsg(errorMessage(e, "Could not load the guest list.")); setListFailed(true); });
     apiFetch(`/events/${event.id}/waitlist`).then(setWait).catch(() => setWait(null));
   };
   const offer = async w => {
@@ -165,7 +166,12 @@ function EventDetail({ event, orgSlug, donors, isReadOnly, onBack, onChanged }) 
             </div>))}
       </Card>
 
-      {guests?.recognition?.length > 0 && <Card style={{ padding: "16px 18px" }} data-testid="event-recognition">
+      {/* FIX-184: a list that couldn't be read says so. An older one may name a sponsor who is anonymous now. */}
+      {listFailed && <Card style={{ padding: "16px 18px" }} data-testid="event-recognition-failed">
+        <div style={h}>For the program</div>
+        <div role="status" style={{ fontSize: 14, color: T.ink }}>This list couldn't load. Reload the page to try again.</div>
+      </Card>}
+      {!listFailed && guests?.recognition?.length > 0 && <Card style={{ padding: "16px 18px" }} data-testid="event-recognition">
         <div style={h}>For the program</div>
         {guests.recognition.map((r, i) => <div key={i} style={{ fontSize: 14, color: T.ink, padding: "3px 0" }}>{r}</div>)}
       </Card>}

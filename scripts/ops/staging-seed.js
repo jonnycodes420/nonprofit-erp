@@ -27,6 +27,9 @@
 //
 // SAFETY: it writes only where /health says env "staging" (prodGuard --staging),
 // and refuses prod by construction: prod's /health says "production".
+// And only to that server's OWN database, not another of the same name (prodGuard.assertSameDatabase).
+// That uses one of the 20 sign-ins an address may try in 15 minutes, and a server in TEST_MODE or with
+// DISABLE_RATE_LIMIT keeps no count of them, so it is refused.
 //
 // Run it (no secret is copied anywhere; Railway injects the variables):
 //   railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging
@@ -122,6 +125,11 @@ async function main() {
   if (health.env !== "staging") { console.error(`REFUSED: ${BASE}/health says env "${health.env}". Only staging is rebuilt.`); process.exit(1); }
   const client = new Client({ connectionString: DB, ssl: /localhost|127\.0\.0\.1/.test(DB) ? false : { rejectUnauthorized: false } });
   await client.connect();
+  // Before any write, whichever flag was given: this is that server's own database, not one with the same name.
+  const q = (sql, p = []) => client.query(sql, p).then(r => r.rows);
+  const [{ current_database: dbName }] = await q("SELECT current_database()");
+  if (dbName !== health.database) { console.error(`REFUSED: ${BASE} serves database "${health.database}" but this connection is to "${dbName}".`); process.exit(1); }
+  await guard.assertSameDatabase(BASE, q);
   // CI's own walk account in the walk org: the same password, its own rate-limit allowance. Idempotent.
   const ensureCiWalker = async q => {
     await q(`DELETE FROM users WHERE lower(email) = lower($1) AND org_id <> $2`, [CI_WALK_EMAIL, WALK]);
@@ -154,9 +162,6 @@ async function main() {
     console.log(`[staging] ${WALK}: the CI walk account ${CI_WALK_EMAIL} is in place (nothing else changed).`);
     return;
   }
-  const q = (sql, p = []) => client.query(sql, p).then(r => r.rows);
-  const [{ current_database: dbName }] = await q("SELECT current_database()");
-  if (dbName !== health.database) { console.error(`REFUSED: ${BASE} serves database "${health.database}" but this connection is to "${dbName}".`); process.exit(1); }
   const seat = async () => { const r = await require("./stagingWalkerSeat").seatWalker(q); console[r.ok ? "log" : "error"](`[staging] ${DEMO}: ${r.sentence}`); return r.ok; };
   if (argv.includes("--walker-seat-only")) {   // FIX-92 item 1
     const ok = await seat();
