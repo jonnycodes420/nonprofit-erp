@@ -120,8 +120,14 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   or marked as mailed (`server/receipts/statementOut.js`).
 - **"Made" means every one is built (FIX-70, `server/receipts/statementFacts.js`).** `built()` counts who gets a statement today
   and has one that still says what is on file, with its legal fields; `builtSentence()` is the one sentence for it ("Making
-  them: 419 of 862 so far", "850 of 862 made"). Home, the statements screen and Help say the same thing. Making is still her
-  click, and still a job.
+  them: 419 of 862 so far", "850 of 862 are right. 12 are out of date."). Home, the statements screen and Help say the same
+  thing. Making is still her click, and still a job.
+- **A statement is right only when every line on it is (FIX-202, `server/receipts/statementOutOfDate.js`).** Day, amount,
+  deductible part, the reason it isn't counted, and on a household's who gave. Two totals that agree are not enough: a gift
+  moved from March to June leaves them alone. `judge()` is the one answer; the count, the list, the review, the send list,
+  the print file and "Email it" all ask it. A new name or address isn't a reason. A paper from before lines said what they
+  are is asked only for its totals. The page names each one that is out of date, why, and whether the donor already has it.
+  Nothing is made again or sent until a person presses.
 - **A list never opens the papers (FIX-70).** It reads `receipts.facts` (name, members, legal fields, property lines), which a
   trigger keeps whenever a snapshot is written, so an erasure changes both. Read it with `FACTS(r)`. A run's statements come a
   page at a time (`/runs/:id/statements`). The year's count and runs are stored answers (`OS.cached`, `stale: false`).
@@ -149,7 +155,9 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   either. A gift receipt after a partial refund uses the same rule.
 - **A re-run changes only what changed (YEAREND-1).** A paper is replaced when the giver's lines, name, address or the
   org's printed details differ; the rest keep their number. The new one says it replaces the earlier number only if the
-  earlier one was sent or mailed. A run for everyone withdraws an unsent paper for somebody with nothing left to state.
+  earlier one was sent or mailed; `replaces_id` links them either way. A run for everyone withdraws the paper of somebody with
+  nothing left to state, one that already went out too, and the year's sum then names who still has it (FIX-202). The out of date
+  list's button goes further: a right one that has gone out stays even when the org's address or a name is new.
 - **A run makes four statements at a time, each on one connection (FIX-149).** Its lock and its work share it (`withPinnedLock`),
   under the same key as a statement made by hand, so the two still take turns and nobody gets two.
 - **The run stands beside the books (YEAREND-1).** `statementRecon.js`: the statements' sum, all giving dated in the year

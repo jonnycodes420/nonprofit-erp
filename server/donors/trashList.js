@@ -12,7 +12,9 @@
 //                                    the one door back (personTrash.bringPeopleBack),
 //                                    which also puts back the links their delete took.
 //   · the trashAutoEmpty job         people leave on their own 30 days after
-//                                    they went in (the same purge as Empty trash).
+//                                    they went in (the same purge as Empty trash),
+//                                except anybody whose card can still be charged
+//                                for a plan (trashHolds.js).
 // Someone merged into another record is not in the trash: the merge's own Undo
 // holds them. An erased shell is not a person and is never listed.
 //
@@ -76,7 +78,7 @@ app.get("/trash/people", requireAuth, requireAdmin, wrap(async (req, res) => {
   const [[{ n }], all, page] = await Promise.all([
     query(`SELECT COUNT(*)::int AS n FROM donors WHERE ${where}`, args),
     require("../../shared/numbers/trash").trashCount(query, orgId),   // INTEGRITY-3: the breakdown reads this too
-    query(`SELECT donors.id, donors.name, donors.email, donors.deleted_at, ${LEAVES_ON("donors")} AS leaves_on FROM donors
+    query(`SELECT donors.id, donors.name, donors.email, donors.deleted_at, GREATEST(${LEAVES_ON("donors")}, NOW()) AS leaves_on FROM donors
             WHERE ${where} ORDER BY donors.deleted_at DESC, donors.name, donors.id LIMIT ? OFFSET ?`, [...args, limit, offset])]);
   const ids = page.map(d => d.id);
   const [held, stones] = ids.length ? await Promise.all([
@@ -87,24 +89,22 @@ app.get("/trash/people", requireAuth, requireAdmin, wrap(async (req, res) => {
   const giftsOf = new Map(held.map(h => [h.donor_id, h.gifts])), stoneOf = new Map(stones.map(x => [x.record_id, x]));
   const rows = page.map(d => ({ ...d, gifts: giftsOf.get(d.id) || 0, ...(stoneOf.get(d.id) || { trash_id: null, created_by: null, created_by_name: null, row_data: null }) }));
   const tz = await orgTzName(orgId);
+  const stay = await require("./trashHolds").whoStays(query, orgId);   // FIX-161: whoever's card can still be charged, in the whole Trash
   const back = await require("./restoreWords").comesBack(query, orgId, rows, tz);   // IMPORT-14
   const importIds = [...new Set(rows.map(r => { const x = r.row_data ? (typeof r.row_data === "string" ? JSON.parse(r.row_data) : r.row_data) : {}; return (x.__why && x.__why.importId) || x.__importUndo; }).filter(Boolean))];
   const files = new Map(importIds.length ? (await query(`SELECT id, COALESCE(NULLIF(source_filename, ''), name) AS file_name FROM imports WHERE org_id = ? AND id = ANY(?)`, [orgId, importIds])).filter(f => f.file_name).map(f => [f.id, f.file_name]) : []);
   // who deleted them: the user's name now, by id (a renamed user reads by their new name)
   const userIds = [...new Set(rows.map(r => r.created_by).filter(x => x && !String(x).startsWith("system:")))];
   const users = new Map(userIds.length ? (await query(`SELECT id, name FROM users WHERE org_id = ? AND id = ANY(?)`, [orgId, userIds])).map(u => [u.id, u.name]) : []);
-  // SAFE-EDIT-1 item 6: the sentence states the rule the rows' dates follow. Someone who was in
-  // the trash before it began emptying itself leaves 30 days after that day, not after their delete
-  // (the fleet read "30 days" over rows dated 36 days out), so the sentence says so when any are left.
-  const [{ early }] = await query(`SELECT COUNT(*)::int AS early FROM donors d WHERE d.org_id = ? AND ${IN_TRASH("d")} AND d.deleted_at < '${AUTO_EMPTY_FROM}'::timestamptz`, [orgId]);
-  const fromDay = dayOf(AUTO_EMPTY_FROM, "UTC"), firstOut = dayOf(new Date(Date.parse(AUTO_EMPTY_FROM) + KEEP_DAYS * 864e5).toISOString(), "UTC");
+  // SAFE-EDIT-1 item 6: the sentence states the rule the rows' dates follow. (It also named the day everybody who was already here
+  // when the trash began emptying itself would leave. That day, 9 Dec 2026, has gone by: whoever is still here stays for a plan.)
   res.json({
     total: n, inTrash: all, limit, offset, keepDays: KEEP_DAYS,
     sentence: `${all.toLocaleString("en-US")} ${all === 1 ? "person is" : "people are"} in the trash. Each one leaves on their own ${KEEP_DAYS} days after they went in`
-      + (early ? `, and anyone who was already here on ${fromDay}, when the trash began emptying itself, leaves on ${firstOut}` : "")
+      + (stay.size ? ", except anybody whose card can still be charged" : "")   // FIX-161
       + `; Restore brings each one back with what stayed with them in the trash, and each row says what that is.`,   // IMPORT-14
     people: rows.map((r, i) => ({
-      id: r.id, name: r.name, email: r.email || null, gifts: r.gifts, deletedAt: r.deleted_at, leavesOn: r.leaves_on,
+      id: r.id, name: r.name, email: r.email || null, gifts: r.gifts, deletedAt: r.deleted_at, leavesOn: stay.has(r.id) ? null : r.leaves_on,   // FIX-161: no day for somebody who won't leave on it
       deletedBy: users.get(r.created_by) || r.created_by_name || "Steward",
       why: whySentence(r, tz, files),
       comesBack: back[i].sentence, giftsRemoved: back[i].removed ? back[i].removed.n : 0,   // IMPORT-14: what Restore gives back, counted
@@ -156,19 +156,20 @@ function purgeRows(ids, summary) {
 
 // The 30-day clear-out. Every org, the people whose day has come, through the
 // same purge as Empty trash; one audit row per org, as a system actor.
-async function autoEmpty({ now = null } = {}) {
+async function autoEmpty({ now = null, orgId = null } = {}) {   // orgId: one organization's only (a test's)
   const { query } = require("../../db");
   const at = now ? "?::timestamptz" : "NOW()";
   const due = await query(`SELECT d.org_id, array_agg(d.id) AS ids FROM donors d
-                            WHERE ${IN_TRASH("d")} AND ${LEAVES_ON("d")} <= ${at} GROUP BY d.org_id`, now ? [now] : []);
+                            WHERE ${IN_TRASH("d")} AND ${LEAVES_ON("d")} <= ${at}${orgId ? " AND d.org_id = ?" : ""} GROUP BY d.org_id`, [now, orgId].filter(Boolean));
   const R = require("./records");
   let purged = 0;
   for (const o of due) {
     const out = await R.purgePeople(o.org_id, o.ids);
+    if (!out.purged) continue;   // FIX-161: everybody due stays for a plan. Nobody went, so nothing is logged, however often this runs
     purged += out.purged;
     const summary = `The trash cleared ${out.purged} ${out.purged === 1 ? "person" : "people"} deleted more than ${KEEP_DAYS} days ago`;
     // INTEGRITY-3: one row per person, as Empty trash writes
-    await require("../../middleware/auditTrail").insertAuditRows(purgeRows(o.ids, summary).map((r, k) => ({
+    await require("../../middleware/auditTrail").insertAuditRows(purgeRows(out.ids, summary).map((r, k) => ({
       orgId: o.org_id, actorId: "system:trash/auto-empty", actorName: "Steward (trash)", actorKind: "system",
       action: r.action, entityType: r.entityType, entityId: r.entityId, entityLabel: r.label || null,
       changes: k === 0 ? { count: out.purged } : { state: { before: "trash", after: "deleted for good" } }, before: r.before || null, after: r.after || null,
