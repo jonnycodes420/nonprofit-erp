@@ -43,7 +43,7 @@ const { BASE, ok, summary, q, closeDb, drainQueue } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");   // HARDEN-1
 async function surfacesAgree(label, orgId, token) {
   const r = await assertSurfacesAgree(orgId, { token, soft: true, label });
-  ok(`every surface agrees ${label} (${r.ms}ms)`, r.ok, r.diffs.length);
+  ok(`every surface agrees ${label} (${r.ms}ms)`, r.ok, r.diffs.slice(0, 6));
   for (const d of r.diffs) console.log("        " + d);
 }
 
@@ -158,7 +158,7 @@ async function wipe(c0) {
   try {
     await c.query("SET session_replication_role = replica");
     const tables = [...new Set(MERGE_REFS.map(([t]) => t)), "donor_merges", "data_health_dismissals", "data_health_runs",
-      "ncoa_batches", "audiences", "custom_fields", "donors"];
+      "ncoa_batches", "audiences", "custom_fields", "donor_gift_summary", "donors"];   // the triggers that keep the summary are off in here
     for (const t of tables) await c.query(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
     await c.query("SET session_replication_role = origin");
   } finally { if (!c0) c.release(); }

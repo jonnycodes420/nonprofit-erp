@@ -10,9 +10,10 @@
 //                 that person. A person's hours letters are one kind whatever wrote them; a milestone is its own key.
 //   emptyWords    the same test on the words as they will be read (after the figure keys are filled, drafts/render.js)
 //   refusalOf     why a draft asked for by id does not go, in one sentence, or null (`listed` is LISTED, read with the row)
-// Only Steward's own drafts: words a person typed (a task's email, a message) are theirs. The table is milestone_drafts,
+// Zero and "newer" are asked only of Steward's own drafts: words a person typed (a task's email, a message) are theirs. The table is milestone_drafts,
 // which the reader names (`table`): this file is the rule alone.
 "use strict";
+const { blankIn } = require("./draftRender");
 
 // "0 hours", "0.0 volunteer hours", "$0", "$0.00"; never "10 hours", "1.0 hours", "$0.50" or "$10"
 const EMPTY = "(^|[^0-9.,])0(\\.0+){0,1} (volunteer ){0,1}hours{0,1}([^a-z]|$)|\\$0(\\.0{1,2}){0,1}($|[^0-9.,]|[.,]($|[^0-9]))";
@@ -31,7 +32,10 @@ const LISTED = (md, table) => `(NOT ${NAMES_NOTHING(md)} AND NOT EXISTS (
        AND (nw.status = 'pending_review' OR (${KIND(md)} = 'hours' AND nw.status IN ('sent', 'dismissed')))
        AND ${KIND("nw")} = ${KIND(md)} AND (nw.created_at, nw.id) > (${md}.created_at, ${md}.id) AND NOT ${NAMES_NOTHING("nw")}))`;
 
+// FIX-279: whoever wrote it, a draft with an amount Steward can't be sure of waits for her to type it.
 function refusalOf(draft, listed) {
+  const blank = draft && blankIn(draft);
+  if (blank) return `Steward can't be sure of an amount in this email. Choose Edit, type it where it says ${blank}, then save. Nothing was sent.`;
   if (!draft || !isOurs(draft)) return null;
   if (emptyWords(draft)) return "This draft thanks for nothing: the amount or the hours it names are zero. Nothing was sent.";
   return listed === false ? "A newer thank-you for this person took this one's place, so this one is not sent." : null;

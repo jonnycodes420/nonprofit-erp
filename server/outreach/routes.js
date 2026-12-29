@@ -10,11 +10,13 @@
 const express = require("express");
 const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { clockAsked } = require("../shared/clockAsked");   // FIX-222: the one reader of a picked time
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
 const VER = require("./campaignVersion");   // FIX-164: which version of the email a save started from
 const YES = require("./campaignYes");   // FIX-135: whose yes sends a campaign
 const PEOPLE = require("./campaignPeople");   // FIX-181: and who that yes covers
+const UNFILLED = require("../../shared/numbers/unfilled");   // FIX-277: what counts as a field nobody filled
 
 const routers = {
   r0: express.Router(),
@@ -25,7 +27,7 @@ function mount(ctx) {
 const {
   DS, GR, PT_READY, UNDO_SECONDS, actor, brandEmailHeaderHtml, bulkSendAddressGate, campaignAudience,
   checkWriteAccess, displayNameCase, donorFacingOrgName, escapeHtml, filterBySegment, mailPolicy,
-  orgSendingIdentity, orgTime, orgToday, orgTz, orgTzName, pruneCampaignAssets, query,
+  orgSendingIdentity, orgToday, orgTz, orgTzName, pruneCampaignAssets, query,
   recordAssetPointerHistory, requireAdmin, requireAuth, resend,
   resolveOrgBrandTheme, resolveSegmentSpec, run, runCampaignSend, trashRow, unsubscribeEmailFooterHtml, uuid,
   wrap, queryTx, runTx, withTransaction,
@@ -302,6 +304,7 @@ app.post("/campaigns/:id/take-template", requireAuth, checkWriteAccess, wrap(asy
   const t = await emailCompose.templateFor(orgId, c.template_id);
   if (!t) return res.status(404).json({ error: "template_not_found" });
   const blocks = emailCompose.toArray(t.blocks);
+  if (c.status === "scheduled" && await refusedUnfilled(res, { ...c, email_blocks: blocks, subject: t.subject, preheader: t.preheader }, orgId, { typedOnly: true })) return;
   const admin = await YES.isAdminHere(req);
   // FIX-135: read and written under one lock, so the yes is asked about the campaign as it stands.
   const took = await withTransaction(async client => {
@@ -447,14 +450,16 @@ app.post("/campaigns/:id/request-approval", requireAuth, checkWriteAccess, wrap(
 app.post("/campaigns/:id/withdraw-approval", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const c = await campaignForApproval(req, res); if (!c) return;
   if (c.status !== "awaiting_approval") return res.status(400).json({ error: "not_waiting", message: "That campaign is not waiting for approval." });
-  const back = YES.statusFor({ act: "withdraw", admin: await YES.isAdminHere(req), was: c, wants: req.body && req.body.status, at: c.retired_at ? null : c.scheduled_at }).status;
+  const asked = YES.statusFor({ act: "withdraw", admin: await YES.isAdminHere(req), was: c, wants: req.body && req.body.status, at: c.retired_at ? null : c.scheduled_at }).status;
+  const { unfilled } = asked === "scheduled" ? await emailCompose.campaignPreflight(c, req.user.orgId) : { unfilled: [] };   // FIX-277
+  const back = unfilled.length ? "draft" : asked;
   await withTransaction(async client => {
     await PEOPLE.turn(inside(client), req.user.orgId);
     const [row] = await queryTx(client, "UPDATE campaigns SET status=?, updated_at=NOW() WHERE id=? AND org_id=? AND status='awaiting_approval' RETURNING *",
       [back, c.id, req.user.orgId]);
     if (back === "scheduled") await PEOPLE.keepYes(inside(client), req.user.orgId, row);
   });
-  res.json({ ok: true, status: back, sentence: back === "draft" ? "Back to a draft." : "Back to scheduled." });
+  res.json({ ok: true, status: back, sentence: unfilled.length ? `Back to a draft, not scheduled: ${UNFILLED.wouldReach(unfilled)}` : back === "draft" ? "Back to a draft." : "Back to scheduled." });
 }));
 
 app.post("/campaigns/:id/approve", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
@@ -585,22 +590,9 @@ async function campaignBlocksFrom(raw) {
   const v = B.validateEmailBlocks(raw, PW.typesForSurface("email"));
   return v.ok ? { ok: true, blocks: v.blocks } : { ok: false, sentence: v.error };
 }
-// FIX-222 · THE TIME A SAVE ASKS FOR, read once. Text is a clock's text: the zone the screen was showing when it says one
-// (`scheduledZone`), else the organization's. A moment (a Z or an offset) is honoured as sent: it is what the editor sends
-// for a time nobody touched. Answers { at }, or { refuse } for a time that can't be kept, and then nothing is saved.
-async function timeAsked(orgId, { scheduledAt, scheduledZone }) {
-  const raw = scheduledAt ? String(scheduledAt).trim() : "";
-  if (!raw) return { at: null };
-  const no = (error, sentence) => ({ refuse: { error, sentence } }), unread = () => no("time_unreadable", "Steward couldn't read that time. Pick it again.");
-  if (/[Zz]$|[+-]\d{2}:?\d{2}$/.test(raw)) { const at = new Date(raw); return isNaN(at) ? unread() : { at }; }
-  const tz = orgTime.isValidTimezone(scheduledZone) ? scheduledZone : await orgTzName(orgId);      // ORG_TZ_SEAM_OK
-  const at = orgTime.localToInstant(raw, tz), local = raw.slice(0, 16).replace(" ", "T");
-  const day = new Date(local + "Z");
-  if (!at || isNaN(day) || !/^[1-9]/.test(local) || day.toISOString().slice(0, 16) !== local) return unread();   // February 31, or a year half typed
-  // Turned back into text it isn't what was asked for: the hour the clocks skip in spring.
-  const { clockIn, noSuchTime } = await import("../../shared/orgClock.js");
-  return clockIn(tz, at) === local ? { at } : no("no_such_time", noSuchTime(local));
-}
+// FIX-222 · THE TIME A SAVE ASKS FOR, read once: the one reader of a picked time (server/shared/clockAsked.js), on the zone the
+// screen was showing (`scheduledZone`), else the organization's.
+const timeAsked = (orgId, { scheduledAt, scheduledZone }) => clockAsked(scheduledAt, scheduledZone, () => orgTzName(orgId));   // ORG_TZ_SEAM_OK
 // A time to send that has already gone is refused, never taken as "now".
 const GONE = { error: "schedule_in_past", sentence: "That time has already gone. Pick a time from now on, or leave it empty and send it yourself." };
 
@@ -618,7 +610,7 @@ app.get("/campaigns", requireAuth, wrap(async (req, res) => {
        WHERE cr.campaign_id = ? ORDER BY cr.created_at DESC`,
       [c.id]
     );
-    return { ...c, recipients: CD.withWhy(c, recipients) };
+    return { ...c, ...(await missedNote(c)), recipients: CD.withWhy(c, recipients) };
   }));
   // SECURE-2: each one says what it actually did (campaignDelivery.js).
   res.json(await CD.withDelivery(req.user.orgId, result));
@@ -679,7 +671,7 @@ app.get("/campaigns/:id", requireAuth, wrap(async (req, res) => {
     [rows[0].id]
   );
   const CD = require("../mail/campaignDelivery"), [delivered] = await CD.withDelivery(req.user.orgId, [rows[0]]);
-  res.json({ ...delivered, version: await VER.versionOf(rows[0]), recipients: CD.withWhy(rows[0], recipients) });
+  res.json({ ...delivered, version: await VER.versionOf(rows[0]), ...(await missedNote(rows[0])), recipients: CD.withWhy(rows[0], recipients) });
 }));
 
 // FIX-154 item 4: who the saved email goes to and how many emails that is, for the box before Send (whoGetsIt.js).
@@ -690,6 +682,21 @@ app.get("/campaigns/:id/who", requireAuth, wrap(async (req, res) => {
   if (aud.orgGate.reason === "org_gate_unreadable") return res.status(503).json({ error: "who_unreadable", message: "Steward couldn't read who gets this." });   // not "nobody"
   res.json(await require("./whoGetsIt").whoGetsIt(campaign, req.user.orgId, aud, said));
 }));
+
+// FIX-277: why a draft whose time has gone didn't go, on its row and when it is opened. A read that fails says nothing.
+async function missedNote(c) {
+  const missedTime = await emailCompose.missedTime(c).catch(e => { console.error("[campaigns] missed time:", e.message); return null; });
+  return missedTime ? { missedTime } : {};
+}
+
+// FIX-277: words with a field nobody filled can't be given a time. Any draft can still be saved.
+// `typedOnly`: a starter's own blanks ("[The event]") still come with its words, as before; Send and the scheduler hold those.
+async function refusedUnfilled(res, words, orgId, { typedOnly = false } = {}) {
+  const pre = await emailCompose.campaignPreflight(words, orgId);
+  if (!(typedOnly ? pre.unfilled.filter(raw => UNFILLED.unfilledIn(raw).length) : pre.unfilled).length) return false;
+  res.status(400).json({ error: "email_not_ready", message: pre.message, sentence: pre.message, problems: pre.problems });
+  return true;
+}
 
 app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { name, type, subject, body, segment } = req.body;
@@ -711,6 +718,7 @@ app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
 
   // FIX-135: only an admin's save schedules. Anyone else's new campaign is a draft that keeps its time.
   const admin = await YES.isAdminHere(req), { status } = YES.statusFor({ act: "create", admin, wants: req.body.status, at });
+  if (status === "scheduled" && await refusedUnfilled(res, { name, subject, body, email_blocks: blocks, preheader: req.body.preheader }, req.user.orgId)) return;
   const id = newId("cmp");
   await withTransaction(async client => {
     if (admin) await PEOPLE.turn(inside(client), req.user.orgId);
@@ -752,6 +760,9 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
     code = await require("../mail/emailTogether").codeGuard(req, emailCompose.toArray(existing[0].email_blocks), v.blocks);   // BUILDER-3 item 5
     newBlocks = v.blocks;
   }
+
+  if (at && status === "scheduled" && await refusedUnfilled(res, { name, subject, body, email_blocks: req.body.emailBlocks === null ? null : newBlocks || existing[0].email_blocks,
+    preheader: typeof req.body.preheader === "string" ? req.body.preheader : existing[0].preheader }, req.user.orgId)) return;
 
   // FIX-135 — A YES COVERS THE WORDS, WHO IT GOES TO, AND WHEN. A campaign that is waiting stays
   // waiting until an admin schedules it or makes it a draft; one that was approved or scheduled waits again when
@@ -798,7 +809,7 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
   if (saved.retired) return res.status(409).json(RETIRED);
   if (saved.code) return res.status(saved.code.status).json({ error: saved.code.error, sentence: saved.code.sentence });
   await markStarterReviewed(req, req.body.starterKey, body, req.params.id).catch(e => console.error("[campaigns] starter review:", e.message));
-  res.json(await VER.withVersion(saved.row));
+  res.json({ ...await VER.withVersion(saved.row), ...(await missedNote(saved.row)) });
 }));
 
 // HONEST-10 item 6 (fleet: "The orphaned mailing draft ... has no delete path"). Anyone who can write can start a mailing

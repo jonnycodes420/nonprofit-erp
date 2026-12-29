@@ -741,21 +741,27 @@ app.get("/donors/:id/export-data", requireAuth, requireAdmin, wrap(async (req, r
   res.setHeader("Content-Disposition", `attachment; filename="person-${req.params.id}.json"`);
   res.send(JSON.stringify(data, null, 2));
 }));
-// FIX-161: what the Erase box says first about a card that can still be charged. A read.
+// What the Erase box says first: a card that can still be charged (FIX-161), and the records merged into theirs (FIX-241). A read.
+const MERGED_AWAY = { error: "merged_away", message: "This record was merged into another one. Erase that one instead." };
 app.get("/donors/:id/erase-check", requireAuth, requireAdmin, wrap(async (req, res) => {
-  const [d] = await query("SELECT id FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+  const orgId = req.user.orgId, [d] = await query("SELECT id FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!d) return res.status(404).json({ error: "Not found" });
-  const H = require("./trashHolds"), left = await H.planLeft(query, req.user.orgId, d.id);
-  const settle = left && (await require("./cancelHeld").forCancel(req.user.orgId, new Map([[d.id, left]]), donorMailDecision)).get(d.id);
-  res.json({ sentence: left ? H.eraseSentence(left) : null, plans: [], ...settle });
+  const FAMILY = require("../erasure/family"), H = require("./trashHolds");
+  if (await FAMILY.mergedAway(query, orgId, d.id)) return res.status(409).json(MERGED_AWAY);
+  const under = await FAMILY.under(query, orgId, d.id);
+  const left = await H.planLeft(query, orgId, [d.id, ...under.map(r => r.id)]), on = (left && left.on) || d.id;
+  const settle = left && (await require("./cancelHeld").forCancel(orgId, new Map([[on, left]]), donorMailDecision)).get(on);
+  res.json({ sentence: left ? H.eraseSentence(left) : null, plans: [], ...settle, merged: FAMILY.said(under, await orgTzName(orgId)) });
 }));
 // FIX-161: Cancel the plan, for somebody whose record names a plan Steward holds no row of: read from Stripe now, so there is
 // one to ask about. It cancels nothing. As with the cancel itself, the organization's own billing never stands in the way.
 app.post("/donors/:id/find-plan", requireAuth, requireAdmin, wrap(async (req, res) => {
-  const orgId = req.user.orgId, [d] = await query("SELECT id, stripe_subscription_id FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
-  if (!d) return res.status(404).json({ error: "Not found" });
-  const left = await require("./trashHolds").planLeft(query, orgId, d.id);
+  const orgId = req.user.orgId, [asked] = await query("SELECT id FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  if (!asked) return res.status(404).json({ error: "Not found" });
+  const ids = [asked.id, ...(await require("../erasure/family").under(query, orgId, asked.id)).map(r => r.id)];
+  const left = await require("./trashHolds").planLeft(query, orgId, ids);
   if (!left || left.plans.length) return res.json({ again: true });   // settled, or found, since her page was read
+  const [d] = await query("SELECT id, stripe_subscription_id FROM donors WHERE id=? AND org_id=?", [left.on, orgId]);
   const r = await require("./cancelHeld").find(orgId, d, { stripe, who: actor(req) });
   if (r.refused) return res.status(r.status).json({ error: "plan_not_found", message: r.refused });
   res.json(r);
@@ -773,6 +779,8 @@ app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(
   const who = { ...actor(req), role: req.user.support ? "support" : req.user.role };
   const out = await PD.erasePerson(req.user.orgId, req.params.id, who, { asked, planStays: req.body?.planStays === true });
   if (!out) return res.status(404).json({ error: "Not found" });
+  if (out.already) return res.status(409).json({ error: "already_erased", message: "This person was already erased." });
+  if (out.mergedAway) return res.status(409).json(MERGED_AWAY);
   if (out.planLeft) return res.status(409).json({ error: "active_plan", message: require("./trashHolds").eraseSentence(out.planLeft) });
   const rec = out.record || {};
   res.json({ ok: true, record: rec.number || null,
