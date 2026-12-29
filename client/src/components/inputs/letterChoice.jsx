@@ -6,6 +6,7 @@
 // never moves off a letter by itself while that letter exists.
 import { useCallback, useRef, useState } from "react";
 import { apiFetch } from "../../api";
+import { useLive } from "../../lib/liveRead";
 import { T } from "../shared";
 
 const EMPTY = { list: [], startId: null, id: null, state: "loading" };
@@ -13,22 +14,30 @@ export const LETTER_GONE = "That letter was deleted. Choose another.";
 
 export function useLetterChoice() {
   const [d, setD] = useState(EMPTY);
-  const asked = useRef(0);
+  const asked = useRef(0), usualNext = useRef(false);
   // `to: "usual"` moves the box to the usual letter (she has just chosen one); `gone` empties it until she chooses.
   const reload = useCallback(({ to = null, gone = null } = {}) => {
     const mine = ++asked.current;
+    if (to === "usual") usualNext.current = true;   // kept if a re-read for somebody else's change overtakes this one
     return apiFetch("/acknowledgments/templates").then(r => {
       if (mine !== asked.current) return;
+      const toUsual = usualNext.current; usualNext.current = false;
       const list = r.templates || [], has = id => list.some(t => t.id === id);
       // An answer without startId is an older server's, and its list can leave out the letter that would print.
       if (!r.startId || !has(r.startId)) return setD({ ...EMPTY, state: "failed" });
       setD(was => {
-        const kept = to === "usual" ? r.startId : has(was.id) && was.id !== gone ? was.id : null;
+        const kept = toUsual ? r.startId : has(was.id) && was.id !== gone ? was.id : null;
         const waiting = !kept && (gone || was.state === "gone");
         return { list, startId: r.startId, id: kept || (waiting ? null : r.startId), state: waiting ? "gone" : "ready" };
       });
-    }).catch(() => { if (mine === asked.current) setD({ ...EMPTY, state: "failed" }); });
+    }).catch(() => {
+      if (mine !== asked.current) return;
+      usualNext.current = false;
+      setD(was => was.state === "ready" ? was : { ...EMPTY, state: "failed" });   // a re-read that fails keeps the choice she made; the server refuses a deleted letter
+    });
   }, []);
+  // A letter added, renamed, deleted or made the usual one, in another tab too: the list is read again, the choice stays.
+  useLive("letters.choice", ["org"], () => reload());
   const t = d.list.find(x => x.id === d.id) || null;
   return {
     list: d.list, id: t ? t.id : null, name: t ? t.name : "", state: d.state, reload,
