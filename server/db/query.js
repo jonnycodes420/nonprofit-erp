@@ -53,13 +53,13 @@ const noteTrip = () => { const st = tripCount.getStore(); if (st) st.n++; };
 // SPLIT-2 db.js piece 22
 async function withAmbientTransaction(fn) {
   const client = await LIMITS.checkout(pool);
-  const st = { client, open: true };
+  const st = { client, open: true, after: new Map() };
+  let result;
   try {
     await client.query("BEGIN");
-    const result = await ambientTx.run(st, () => LIMITS.holding(fn, client));   // PROFILE-SPEED-1: what it asks for besides is nested (requestLimits)
+    result = await ambientTx.run(st, () => LIMITS.holding(fn, client));   // PROFILE-SPEED-1: what it asks for besides is nested (requestLimits)
     st.open = false;
     await client.query("COMMIT");
-    return result;
   } catch (e) {
     st.open = false;
     await client.query("ROLLBACK").catch(() => {});
@@ -68,8 +68,21 @@ async function withAmbientTransaction(fn) {
     st.open = false;
     LIMITS.release(client);
   }
+  for (const [key, later] of st.after) await afterCommit(key, later);   // FIX-233: saved, and the connection is back
+  return result;
 }
 // SPLIT-2 end
+// FIX-233 · WHAT OTHERS WOULD WAIT FOR IS WRITTEN AFTER THE COMMIT. A row many writers share (an organization's one waiting
+// job of a name) that a long transaction writes is held until it ends, and everybody else who asks for it waits: a file being
+// imported held up every gift typed meanwhile. afterCommit(key, fn) runs fn once the ambient transaction has committed, once a
+// key however often it is asked, and not at all when it is rolled back. With no transaction it runs now. What is saved is
+// saved: fn's error is logged, never thrown. So fn must be something that is safe to lose if the process stops first (a
+// refresh a read or a sweep makes good), never a gift's own work, which stays in the transaction. In a transaction inside
+// another it waits for the outer one, whose rows it might otherwise wait for itself.
+async function afterCommit(key, fn) {
+  if (inAmbientTransaction()) { ambientTx.getStore().after.set(key, fn); return; }
+  try { await fn(); } catch (e) { console.error(`[after-commit] ${key}:`, e && e.message); }
+}
 // SPLIT-2 db.js piece 23
 // IMPORT-7: the progress and job writes outside the transaction cross the network too
 async function queryOutside(sql, params = []) {
@@ -444,4 +457,4 @@ async function withPinnedLock(key, fn, { wait = true, giveUpMs = 0 } = {}) {
 function pinnedClient() { const st = ambientTx.getStore(); return st && st.open && st.pinned ? st.client : null; }
 // IMPORT-14: the ambient transaction's client, for a helper that takes one (personTrash.bringPeopleBack)
 const ambientClient = ambient;
-module.exports = { lockKept, copyRows, ambientClient, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };
+module.exports = { afterCommit, lockKept, copyRows, ambientClient, withPinnedClient, withPinnedLock, pinnedClient, queryNoJit, inAmbientTransaction, lockAdvisory, unlockAdvisory, countedClient, countRoundTrips, withAmbientTransaction, queryOutside, runOutside, query, run, withClient, onThePool, withTransaction, withAdvisoryLock, withTryAdvisoryLock, queryTx, runTx };
