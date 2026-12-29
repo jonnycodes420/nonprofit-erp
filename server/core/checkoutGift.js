@@ -14,6 +14,7 @@
 //                                          on its page, at the amount the donor chose. Two that fit are none: a wrong gift is
 //                                          worse than a short wait.
 "use strict";
+const { planOf } = require("./onlinePerson");
 const ASK = { expand: ["payment_intent", "invoice.payments"] };
 const TEN_SECONDS = 10000, KEEP = 500;
 const seen = new Map();   // `${account} ${session id}` -> session
@@ -45,10 +46,9 @@ async function sessionOf(stripe, sessionId, account) {
 
 async function giftOfSession(query, orgId, session) {
   const paymentId = paymentOf(session), planId = idOf(session && session.subscription);
-  const [g] = paymentId ? await query("SELECT id FROM gifts WHERE org_id = ? AND stripe_payment_id = ? AND refund_of IS NULL LIMIT 1", [orgId, paymentId])
-    : planId ? await query(`SELECT g.id FROM gifts g JOIN recurring_subscriptions rs ON rs.id = g.recurring_subscription_id AND rs.org_id = g.org_id
-                             WHERE g.org_id = ? AND rs.stripe_subscription_id = ? AND g.refund_of IS NULL ORDER BY g.created_at, g.id LIMIT 1`, [orgId, planId]) : [];
-  return g ? g.id : null;
+  if (paymentId) return idOf((await query("SELECT id FROM gifts WHERE org_id = ? AND stripe_payment_id = ? AND refund_of IS NULL LIMIT 1", [orgId, paymentId]))[0]);
+  const plan = planId ? await planOf(orgId, planId) : null;
+  return plan ? idOf((await query("SELECT id FROM gifts WHERE org_id = ? AND recurring_subscription_id = ? AND refund_of IS NULL ORDER BY created_at, id LIMIT 1", [orgId, plan.id]))[0]) : null;
 }
 
 // A repeating gift's first charge can be written before the checkout's own event, with no page (FIX-74 item 6).
