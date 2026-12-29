@@ -892,6 +892,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
   const [msg, setMsg] = useState("");
   const held = useRef({});      // FIX-242: the money that is in, by kind, as the server holds it
   const unsure = useRef({});    // and the money whose answer never came, by kind, as it was asked
+  const noteUnsure = useRef(false);   // the same for the note
   const msgRef = useRef(null);
   useEffect(() => { if (msg) msgRef.current?.scrollIntoView({ block: "nearest" }); }, [msg]);   // it can sit below the edge of the box
   const timer = useRef(null);
@@ -944,8 +945,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
       for (const kind of Object.keys(unsure.current)) if (!asks.some(a => a.kind === kind)) {
         doing = unsure.current[kind];
         const row = await isIn(kind).catch(err => { throw Object.assign(err, { cantTell: true }); });
-        if (row) held.current[kind] = row;
-        delete unsure.current[kind];
+        if (row) { held.current[kind] = row; delete unsure.current[kind]; }   // not there yet can still be on its way: ask again next time
       }
       for (const ask of asks) {
         doing = ask;
@@ -957,7 +957,8 @@ export function AfterMeetingForm({ meeting, onDone }) {
           if (ask.kind === "gift" && !r.duplicate) track("gift_recorded", { via: "meeting" });
         } catch (err) {
           // Refused, or nobody answered: said as it is. Failed on the way: it can have failed just after it was saved, so ask.
-          if (noAnswer(err) || !(err?.status >= 500)) throw err;
+          // Refused after an answer was lost: the refusal is about this press, and the earlier one may have saved it, so ask too.
+          if (noAnswer(err) || !(err?.status >= 500 || unsure.current[ask.kind])) throw err;
           row = await isIn(ask.kind).catch(() => { throw Object.assign(err, { cantTell: true }); });
           if (!row) { delete held.current[ask.kind]; throw err; }
         }
@@ -971,11 +972,12 @@ export function AfterMeetingForm({ meeting, onDone }) {
       onDone && onDone(savedWords({ held: Object.values(held.current), nextStep: !!(person && next.trim()), giftLeft, kept }));
     } catch (err) {
       const known = !!doing && !!held.current[doing.kind];   // it was already in: only the note is waiting
-      const cantTell = !known && (noAnswer(err) || !!err?.cantTell);
+      if (!doing && noAnswer(err)) noteUnsure.current = true;
+      const cantTell = !known && (noAnswer(err) || !!err?.cantTell);   // about what it stopped at; the note's own lost answer is said apart
       if (doing && cantTell) unsure.current[doing.kind] = doing;
       const from = doing ? asks.findIndex(a => a.kind === doing.kind) : asks.length;
       const waiting = (from < 0 ? [doing, ...asks] : asks.slice(from)).filter(a => !held.current[a.kind]);
-      setMsg(stoppedWords(err, { held: Object.values(held.current), waiting, kept, unsure: cantTell }));
+      setMsg(stoppedWords(err, { held: Object.values(held.current), waiting, kept, unsure: cantTell, noteUnsure: noteUnsure.current }));
     }
     setBusy(false);
   };
