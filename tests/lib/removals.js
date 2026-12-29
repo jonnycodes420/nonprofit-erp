@@ -20,6 +20,7 @@ const isRemoval = r => r.method !== "GET" && r.method !== "HEAD" && !OUTSIDE.tes
 
 // The work is a helper's: the table it writes.
 const VIA = {
+  "POST /recurring/subs/:subId/cancel": "recurring_subscriptions",   // server/give/planChanges.js (FIX-199)
   "POST /thank-yous/before/clear": "gifts", "POST /thank-yous/before/:id/restore": "gifts", "POST /thank-yous/:id/unsent": "gifts", "POST /thank-yous/batches/:id/unsend": "gifts",
   "POST /drafts/dismiss": "agent_drafts", "POST /drafts/restore": "agent_drafts",
   "POST /finance/funds/merge": "fund_merges", "POST /finance/funds/merge/:id/undo": "fund_merges",
