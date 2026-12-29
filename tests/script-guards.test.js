@@ -526,6 +526,8 @@ const PROD_READONLY = [
   "fix91-pledge-due-readonly",
   // ATLAS-21: Atlas yeses near a no on the same card, cards that wrote twice, undone lines whose record stayed; ids only, READ ONLY, no --apply.
   "atlas21-negative-writes-readonly",
+  // FIX-152: lists, by record id, people an import joined because they shared an email; no names, READ ONLY session, no --apply.
+  "fix152-joined-readonly",
   // HONOR-1: counts, by org, people an imported note calls deceased or do not contact who are not flagged, soft credits set aside, undone imports with no gift ID record; READ ONLY, no --apply.
   "honor1-census-readonly",
   // MONEY-1: counts, by org, gifts stored as a whole dollar whose receipt, note or Atlas sentence shows cents, and imports whose file had cents; READ ONLY, no --apply.

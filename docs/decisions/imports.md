@@ -170,7 +170,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   `tests/fixtures/import/messy/make.cjs` computes each key from the rows it writes. (IMPORT-3, after BUILD-77)
 
 - **An import reads in layers and loses nothing (IMPORT-4).** `understand()` in `shared/sheetRead/plan.js` builds
-  People (sheets that list the same people merge: a shared ID first, then email, then the exact name with no
+  People (sheets that list the same people merge: a shared ID first, then email when the names fit, then the exact name with no
   contact detail that disagrees), Roles (donor, pledger, event guest, prospect, volunteer, board, staff, else a
   contact; a person with no gift is never a donor), Money, Engagement (invited, RSVP, attended, table, party size,
   logistics; opted out, do not contact, do not mail, do not call, each with its source) and Everything else.
