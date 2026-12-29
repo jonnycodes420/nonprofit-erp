@@ -199,14 +199,11 @@ async function sendPortalMutationEmail(org, { id, email }, subject, bodyText) {
 // ── §6.3 drift wire — cancel/pause → the org hears about it in minutes ─────
 async function portalDriftAlert(org, donor, sub, action, detail) {
   try {
-    const officers = await query(
-      `SELECT id, name, email FROM users WHERE org_id = ? AND id = ?`, [org.id, donor.assigned_to || ""]);
-    let officer = officers[0];
-    if (!officer) {
-      const admins = await query(
-        `SELECT id, name, email FROM users WHERE org_id = ? AND role = 'admin' ORDER BY created_at ASC LIMIT 1`, [org.id]);
-      officer = admins[0];
-    }
+    // FIX-172: an owner who may not hear about giving counts as none, so the task and the email reach an admin who can act.
+    const A = require("../auth/access");
+    const [own] = await A.mayHearGiving(donor.assigned_to, org.id)
+      ? await query(`SELECT id, name, email FROM users WHERE org_id = ? AND id = ?`, [org.id, donor.assigned_to]) : [];
+    const officer = own || await A.firstAdmin(org.id);
     if (!officer) return;
     const verb = action === "recurring_cancel" ? "canceled" : "paused";
     const amt = sub.amount != null ? `$${Number(sub.amount).toLocaleString()}/${sub.interval || "month"}` : "a recurring gift";

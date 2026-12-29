@@ -459,8 +459,7 @@ const DEPOSIT_REVERSE_HOURS = 24;
 const UNDO_NOT_YOURS = "Only an admin, or the person who ran this import, can undo it.";
 async function mayUndoImport(req, ranBy) {
   if (ranBy && ranBy === req.user.userId) return true;
-  const [me] = await query("SELECT role FROM users WHERE id=? AND org_id=?", [req.user.userId, req.user.orgId]);
-  return !!(me && me.role === "admin");
+  return require("../auth/access").isAdminHere(req);   // FIX-172
 }
 
 async function importGiftExtras(orgId, pending, who, cache = new Map()) {   // cache: names already looked up, kept by a caller that comes in batches

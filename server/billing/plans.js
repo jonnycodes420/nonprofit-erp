@@ -576,7 +576,7 @@ function cancelPageHtml({ state, orgName, sentence, token, periodEnd }) {
 <meta name="viewport" content="width=device-width,initial-scale=1"/><title>Steward</title></head>
 <body style="margin:0;background:#f0ede6;font-family:'Jost',Helvetica,Arial,sans-serif;">
 <div style="max-width:520px;margin:0 auto;padding:56px 20px;">
-  <div style="text-align:center;margin-bottom:24px;font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</div>
+  <div style="text-align:center;margin-bottom:24px;">${require("../shared/stewardLogo").mailLogo()}</div>
   <div style="background:#fff;border-radius:16px;padding:36px 32px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">${inner}</div>
 </div></body></html>`);
   if (state === "invalid") {

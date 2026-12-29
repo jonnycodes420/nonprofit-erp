@@ -14,8 +14,8 @@
 //   POST /letters/giving/preview                  who gets a letter, each letter, who is left out and why
 //   POST /letters/giving/pdf                      one PDF, a page a letter (sends nothing, marks nothing)
 //   POST /letters/giving/docx                     the same letters as one Word file
-//   POST /letters/giving/mark                     "Mark these as sent": an acknowledgment on each gift,
-//                                                 and "thanked" only when she says it was the thank-you
+//   POST /letters/giving/mark                     "Mark these as sent": a tax letter on each gift (its own fact,
+//                                                 FIX-156), or "thanked" when she says it was the thank-you
 //
 // The people are every gift to the event or campaign dated in the range that
 // is money (shared/numbers/givingBetween.js IN_SPAN, money.js GIFT: above zero,
@@ -225,9 +225,11 @@ function mount(ctx) {
   app.post("/letters/giving/pdf", requireAuth, wrap((req, res) => sendFile(req, res, "pdf")));
   app.post("/letters/giving/docx", requireAuth, wrap((req, res) => sendFile(req, res, "docx")));
 
-  // "Mark these as sent": its own press. Every gift in a printed letter gets
-  // its acknowledgment (who, when, by letter), first stamp kept. It is a
-  // thank-you only when she says so (THANKS-1): a tax letter is not one.
+  // "Mark these as sent": its own press. It is a thank-you only when she says
+  // so (THANKS-1), and then it says who thanked, when and how, first stamp kept.
+  // FIX-156: otherwise it is a tax letter, its own fact: when it was marked sent
+  // and by whom, first press kept. The acknowledgment mark stands, because a
+  // written one exists; who thanked and how stay empty, because nobody has.
   app.post("/letters/giving/mark", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     const r = await lettersFor(req);
     if (refuse(res, r)) return;
@@ -240,13 +242,13 @@ function mount(ctx) {
     const who = u?.name || actor(req).name;
     const mark = () => query(
       `UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()),
-                        ${thankYou ? "thanked_at=COALESCE(thanked_at, NOW())," : ""}
+                        thanked_at=COALESCE(thanked_at, NOW()),
                         acknowledged_by=COALESCE(acknowledged_by, ?), acknowledged_by_name=COALESCE(acknowledged_by_name, ?),
                         acknowledged_via=COALESCE(acknowledged_via, 'letter')
         WHERE org_id=? AND id = ANY(?) RETURNING id`, [actor(req).id, who, req.user.orgId, ids]);
-    const rows = thankYou ? await require("../donors/giftSignals").thanked(req.user.orgId, ids, { id: actor(req).id, name: who }, mark, { drafts: true }) : await mark();   // SIGNALS-1
+    const rows = thankYou ? await require("../donors/giftSignals").thanked(req.user.orgId, ids, { id: actor(req).id, name: who }, mark, { drafts: true }) : await require("../donors/taxLetter").marked(req.user.orgId, ids, { id: actor(req).id, name: who });   // SIGNALS-1
     res.json({ marked: rows.length, thankYou,
-      sentence: `${rows.length} ${rows.length === 1 ? "gift" : "gifts"} now show a letter was sent${thankYou ? " and the gift was thanked" : ""}.` });
+      sentence: `${rows.length} ${rows.length === 1 ? "gift now shows" : "gifts now show"} a letter was sent${thankYou ? " and the gift was thanked" : ""}.` });
   }));
 }
 

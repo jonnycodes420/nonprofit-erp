@@ -17,6 +17,6 @@ export const isViewer = () => currentRole() === VIEWER;
 
 // For apiFetch: an Error to throw instead of sending, or null.
 export function viewOnlyRefusal(method, path) {
-  if (!isViewer() || !isWriteMethod(method) || viewerMayWrite(path)) return null;
+  if (!isViewer() || !isWriteMethod(method) || viewerMayWrite(method, path)) return null;
   return Object.assign(new Error(VIEW_ONLY_SENTENCE), { status: 403, error: VIEW_ONLY_ERROR, message: VIEW_ONLY_SENTENCE, viewOnly: true });
 }
