@@ -521,8 +521,8 @@ app.get("/recurring/unlinked", requireAuth, wrap(async (req, res) => {
     `SELECT d.id, d.name, d.email,
             d.imported_sustainer_amount::float AS amount,
             d.imported_sustainer_last_gift AS last_gift,
-            (SELECT MIN(g.date) FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id) AS first_gift,
-            (SELECT COUNT(*)::int FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id AND g.amount>0) AS gift_count,
+            (SELECT MIN(g.date) FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id AND ${require("../../shared/numbers/money").GIFT("g")}) AS first_gift,
+            (SELECT COUNT(*)::int FROM gifts g WHERE g.donor_id=d.id AND g.org_id=d.org_id AND ${require("../../shared/numbers/money").GIFT("g")}) AS gift_count,
             rc.sent_at, rc.reconnected_at
        FROM donors d
        LEFT JOIN reconnect_sends rc ON rc.org_id=d.org_id AND rc.donor_id=d.id

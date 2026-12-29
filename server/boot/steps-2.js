@@ -359,6 +359,8 @@ require("../jobs/jobQueue").handle("orgSummaryRefresh", (payload) => ORG_SUMMARY
 require("../jobs/jobQueue").define("refreshStoredDrift", { everyMs: 15 * 60 * 1000, firstMs: 10 * 60 * 1000, long: true, run: () => refreshStoredDrift() });   // SCALE-4: long
 // FIX-199: a change to a monthly gift whose answer never came, and a pause whose day has come.
 require("../jobs/jobQueue").define("settlePlanChanges", { everyMs: 2 * 60 * 1000, firstMs: 90 * 1000, run: () => require("../give/planChanges").settleDue() });
+// FIX-261: the rhythms a gift given back in full had set, put right once per organization, as history (then it finds nothing).
+require("../jobs/jobQueue").define("rhythmsAfterRefunds", { everyMs: 10 * 60 * 1000, firstMs: 20 * 1000, long: true, run: () => require("../effects/returnedGifts").putAllRight() });
 // FIX-140: one org, as soon as the nightly gift-summary check has written its rows again (server/money/giftSummary.js check).
 require("../jobs/jobQueue").handle("refreshOrgDrift", (payload) => refreshStoredDrift({ orgId: payload.orgId }), { long: true });
 // SPLIT-2 end

@@ -1352,7 +1352,8 @@ async function fireWorkflows(orgId, trigger, ctx) {
 async function processWorkflowSweeps(onlyOrgId = null) {
   // FIX-49 · a recipe switched on since the last pass becomes its journey
   // first, so a converted recipe never fires again from here.
-  await require("../mail/workflowsToJourneys").convertWorkflows(onlyOrgId).catch(e => console.error("[workflows-to-journeys]", e.message));
+  const WORKFLOWS = require("../mail/workflowsToJourneys");
+  await WORKFLOWS.convertWorkflows(onlyOrgId).catch(e => console.error("[workflows-to-journeys]", e.message));
   const orgRows = onlyOrgId
     ? await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_lapsed' AND enabled=true AND org_id=?", [onlyOrgId])
     : await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_lapsed' AND enabled=true AND org_id = ANY(?::text[])", [await require("../orgs/liveOrgs").liveOrgIds(query)]);   // SCALE-5: live orgs only
@@ -1403,7 +1404,7 @@ async function processWorkflowSweeps(onlyOrgId = null) {
     : await query("SELECT DISTINCT org_id FROM workflows WHERE trigger='donor_drifting' AND enabled=true");
   for (const { org_id: orgId } of driftOrgRows) {
     try {
-      const { map } = await computeDriftForDonors(orgId);
+      const { map } = await computeDriftForDonors(orgId), spell = await WORKFLOWS.quietSpells(orgId);   // FIX-261
       let fired = 0;
       for (const a of map.values()) {
         if (fired >= 200) break;   // same per-sweep cap as the lapse sweep
@@ -1411,7 +1412,7 @@ async function processWorkflowSweeps(onlyOrgId = null) {
         if (!a.driftStartDate || !a.donorCreatedDate) continue;
         if (orgTime.compareCivil(a.driftStartDate, a.donorCreatedDate) < 0) continue; // drifted before we ever knew them — history, not an event
         await fireWorkflows(orgId, "donor_drifting", {
-          dedupKey: `drift:${a.donorId}:${a.lastGiftDate}`,
+          dedupKey: spell(a),
           donorId: a.donorId, entityType: "donor", entityId: a.donorId,
           reason: a.reason,
         });

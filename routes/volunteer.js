@@ -852,7 +852,7 @@ async function volunteerList(req) {
             ${VSTATUS.STATUS_SQL("donors")} AS vstatus,
             ${require("../shared/numbers/nextShift").NEXT_SHIFT_SQL("donors")} AS next_shift,   -- FLOWS-10 item 6: the waiting list counts
             (SELECT string_agg(qx.name, ', ' ORDER BY qx.kind, lower(qx.name)) FROM volunteer_qualifications qx WHERE qx.org_id=donors.org_id AND qx.person_id=donors.id) AS quals,
-            (SELECT COUNT(*) FROM gifts gx WHERE gx.org_id=donors.org_id AND gx.donor_id=donors.id AND gx.amount > 0)::int AS gift_count
+            (SELECT COUNT(*) FROM gifts gx WHERE gx.org_id=donors.org_id AND gx.donor_id=donors.id AND ${require("../shared/numbers/money").GIFT("gx")})::int AS gift_count
        FROM donors WHERE ${f.whereSql} ORDER BY lower(donors.name), donors.id LIMIT 2000`,
     [hFrom, hTo, today, ...f.params]);
   return { hFrom, hTo, today, coord, rules,

@@ -977,7 +977,10 @@ async function watchedDynamicGroups(orgId) {
 // `fire(donorId, groupId)` is called once for each person who is newly in.
 async function dynamicJoins(orgId, { donorId = null, today = "", fire } = {}) {
   let fired = 0;
-  for (const g of await watchedDynamicGroups(orgId)) {
+  const watched = await watchedDynamicGroups(orgId);
+  // FIX-261: a rhythm the old rule stored is put right first, as history, so nobody it moves is taken for somebody who just joined.
+  if (watched.length) await require("../effects/returnedGifts").putRight(orgId);
+  for (const g of watched) {
     if (!(await hasBaseline(g))) { await baselineGroup(orgId, g, today); continue; }
     const seenRows = await query(`SELECT donor_id FROM group_sweep_seen WHERE group_id=?${donorId ? " AND donor_id=?" : ""}`,
       donorId ? [g.id, donorId] : [g.id]);

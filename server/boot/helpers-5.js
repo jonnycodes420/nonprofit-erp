@@ -974,7 +974,7 @@ async function driftGiftAnswers(orgId, today, ids, refusedById, { store = true }
   if (!need.length) return out;
   const seen = await require("../erasure/storedAnswers").mark(query);   // FIX-140: before any gift is read
   // The old computation, unchanged, for the people with no current answer.
-  const giftAgg = await query(KEPT.GIFTS_READ, [today, orgId, need]);
+  const giftAgg = await query(KEPT.GIFTS_READ, KEPT.GIFTS_ARGS(today, orgId, need));
   const giftsByDonor = new Map(giftAgg.map(r => [r.donor_id, r]));
   const keep = [];
   let since = 0;
@@ -1047,7 +1047,7 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
   const onPledge = new Set(pledgeRows.map(r => r.donor_id));
   // INSIGHTS-1: a person with an undated gift is never called gone quiet; we
   // can't see when they last gave. Their card asks for the date instead.
-  const undatedGift = new Set((await query(`SELECT DISTINCT donor_id FROM gifts WHERE org_id = ? AND amount > 0 AND (date IS NULL OR date = '')${donorIds ? " AND donor_id = ANY(?)" : ""}`,
+  const undatedGift = new Set((await query(`SELECT DISTINCT donor_id FROM gifts WHERE org_id = ? AND ${require("../../shared/numbers/money").GAVE("gifts")} AND (date IS NULL OR date = '')${donorIds ? " AND donor_id = ANY(?)" : ""}`,
     [orgId, ...idParams])).map(r => r.donor_id));
   const lastContact = new Map(contactRows.map(r => [r.donor_id, String(r.last_contact).slice(0, 10)]));
   const handledCutoff = orgTime.addDays(today, -driftEngine.DRIFT.HANDLED_SNOOZE_DAYS);

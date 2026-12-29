@@ -43,21 +43,31 @@ const ANY_UNUSABLE = `SELECT 1 FROM donor_drift s JOIN donors d ON d.id = s.dono
       WHERE s.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL AND ${require("./isDonor").IS_DONOR("d")}
         AND (s.computed_for = ? AND ${SAW_LAST_CHANGE("s", "t")}) IS NOT TRUE LIMIT 1`;
 
-// The gifts an answer is worked out from. Placeholders: the day, the org, the people.
+// The gifts an answer is worked out from. GIFTS_ARGS fills its placeholders: the day, the org and the people, for the gifts and
+// for what was given back of them.
+// FIX-261: the days somebody GAVE (money.js GAVE). A refund row, a gift given back in full and a credit row are none, and a gift
+// given back in part counts at what is left. The refunds are read once, grouped, and only those of these people's gifts:
+// netAmount.js asks per gift, five times the time at 30,000 people.
 // EVERY gift column read here must be in WATCHED, ROOM_ONLY or DRIFT_ONLY (server/db/ddl/builds/2026-12-20-speed6.js), or
 // changing it alone doesn't move the mark and an old answer is believed. tests/lib/fix140Checks.js reads this text and checks.
+// (Not on those lists: `id`, which never changes, and a refund's `refund_of`. A refund is a gift row of the same person, so
+// writing, changing or deleting one moves the mark, and only a file sets refund_of afterwards, before anybody can see the row.)
 // SCALE-1: json_agg, not array_agg (the driver's native JSON.parse); and "d.org_id = g.org_id" is the tenant rule that
 // lets the planner probe this org's donors.
 const GIFTS_READ = `SELECT g.donor_id,
                   json_agg(g.date::text ORDER BY g.date) AS dates,
-                  json_agg(g.amount ORDER BY g.date) AS amounts,
+                  json_agg(g.amount + COALESCE(b.back, 0) ORDER BY g.date) AS amounts,
                   json_agg(${require("./giftCheck").UNCONFIRMED("g")} ORDER BY g.date) AS unconfirmed,
                   bool_or((g.notes ~* 'pledge (payment|installment)' OR g.pledge_id IS NOT NULL)
                           AND g.date::date >= ?::date - INTERVAL '730 days') AS pledge_recent
              FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
-            WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.id = ANY(?)
+             LEFT JOIN (SELECT rf.refund_of, SUM(rf.amount) AS back FROM gifts rf
+                         WHERE rf.org_id = ? AND rf.refund_of IN (SELECT g2.id FROM gifts g2 WHERE g2.org_id = ? AND g2.donor_id = ANY(?))
+                         GROUP BY rf.refund_of) b ON b.refund_of = g.id
+            WHERE g.org_id = ? AND d.deleted_at IS NULL AND d.id = ANY(?) AND ${require("./money").GAVE("g")}
               AND g.date ~ '^\\d{4}-\\d{2}-\\d{2}'   -- LIST-1: a gift with no date has no place in a rhythm (and ''::date 500'd the list)
             GROUP BY g.donor_id`;
+const GIFTS_ARGS = (today, orgId, ids) => [today, orgId, orgId, ids, orgId, ids];
 
 // The save, in three statements that are never in one transaction (FIX-147). An import is one long transaction, and it deletes
 // the kept answer of everyone it writes a gift for. One statement that wrote everybody locked some people and then waited for
@@ -86,4 +96,4 @@ const KEEP_NEW = `INSERT INTO donor_drift (org_id, donor_id, assessment, yesterd
       SELECT v.*, NOW(), NOW() FROM (${ROWS}) v ORDER BY v.donor_id
       ON CONFLICT (org_id, donor_id) DO NOTHING`;
 
-module.exports = { SAW_LAST_CHANGE, NOT_OLDER, KEPT_READ, ANY_UNUSABLE, GIFTS_READ, HAVE, KEEP_OVER, KEEP_NEW };
+module.exports = { SAW_LAST_CHANGE, NOT_OLDER, KEPT_READ, ANY_UNUSABLE, GIFTS_READ, GIFTS_ARGS, HAVE, KEEP_OVER, KEEP_NEW };
