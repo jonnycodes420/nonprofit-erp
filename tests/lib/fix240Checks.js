@@ -364,6 +364,11 @@ module.exports = async function fix240({ ok, api, q, mail, atlasSaved }) {
       const u = await press(c, line);
       check("says why it stays", /A stop can be undone for 10 minutes\. Start the journey again instead\./.test(u.body.sentence || ""), brief(u));
     }]),
+    ["§17 an agent write that belongs to no run", async check => {
+      const { c, line } = await start("add_to_group", CASES.add_to_group), [w] = await q("UPDATE agent_writes SET run_id=NULL WHERE run_id=$1 RETURNING id, entity_id", [line.run]), [g, d] = w.entity_id.split(":");
+      const u = await c.api("POST", `/agent/writes/${w.id}/undo`, {}), still = await q("SELECT 1 FROM group_members WHERE group_id=$1 AND donor_id=$2", [g, d]);
+      check("comes off too, and is never said to when it didn't", u.status === 200 && !still.length, { ...brief(u), still: still.length });
+    }],
     ["§17 a colleague who may not change an owner", async check => {
       const { c, line } = await start("set_owner", CASES.set_owner), t = await require("../helpers").login(`staff.${c.id}@fleet.test`, O.PASSWORD), was = await c.snap();
       const u = await c.undo(line.id, t); await settle(c.id);

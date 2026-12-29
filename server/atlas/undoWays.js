@@ -179,7 +179,7 @@ const WAYS = {
     const [w] = c.writes, [gid, then] = String(w.entity_id).split(":"), id = (await whoNow(query, c.orgId, [then])).get(then) || then;
     const m = await T.memberOf(c.orgId, gid, id);
     if (m && m.added_at && new Date(m.added_at) > new Date(w.created_at)) stay(CHANGED);   // taken off and put back on by somebody
-    const theirs = m && m.added_at && new Date(m.added_at) < new Date(c.from);   // merged into a record that was in the group already
+    const theirs = id !== then && m && m.added_at && new Date(m.added_at) < new Date(c.from);   // merged into a record that was in the group already
     if (m && !theirs && await T.part("groupKind")(c.orgId, gid) === "dynamic") stay("This group is worked out by its rule now, so nobody can be taken out of it by hand.");
     await withJourneys(c, then, [near(`group:${gid}:`, w, { starts: true })], async () => {
       if (m && !theirs) must(await c.press("POST", `/groups/${encodeURIComponent(gid)}/members/remove`, { donorIds: [id] }));

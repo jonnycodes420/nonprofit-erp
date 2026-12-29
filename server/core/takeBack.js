@@ -61,7 +61,8 @@ const household = async (orgId, id) => (await query("SELECT id, primary_donor_id
 // What to call each of them in a sentence: a person by their first name, an organization by all of it.
 const calledOf = async (orgId, ids) => new Map((ids.length ? await query("SELECT id, name, kind FROM donors WHERE org_id=? AND id = ANY(?::text[])", [orgId, ids]) : [])
   .map(d => [d.id, isOrganization(d) ? d.name : String(d.name || "").trim().split(/\s+/)[0] || "them"]));
-const now = async () => (await query("SELECT NOW() AS at"))[0].at;
+// To the microsecond, as the database keeps it: a Date is cut to the millisecond, and a line written in that same one would be after it.
+const now = async () => (await query("SELECT to_jsonb(NOW()) #>> '{}' AS at"))[0].at;
 
 wire({ touched: {
   interactions: async (r, orgId) => !!r.edited_at || part("closesOn")(orgId, r.id),   // edited, or a next step was finished on it since

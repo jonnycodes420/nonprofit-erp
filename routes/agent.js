@@ -2326,7 +2326,7 @@ app.post("/agent/writes/:id/undo", requireAuth, checkWriteAccess, wrap(async (re
   const age = Date.now() - new Date(w.created_at).getTime();
   if (age > A.UNDO_DAYS * 86400000)
     return res.status(409).json({ error: "outside_undo_window", days: A.UNDO_DAYS });
-  const UN = require("../server/atlas/undo"), run_ = await query("SELECT * FROM agent_writes WHERE org_id=? AND run_id=? AND undone_at IS NULL", [req.user.orgId, w.run_id]);
+  const UN = require("../server/atlas/undo"), run_ = await query("SELECT * FROM agent_writes WHERE org_id=? AND (run_id=? OR id=?) AND undone_at IS NULL", [req.user.orgId, w.run_id, w.id]);
   const r = await UN.takeBack({ query, run, orgId: req.user.orgId, who: actor(req), press: (method, path, body) => AC.asHer(req, method, path, body) }, run_, { only: w.id });
   if (r.stays.length) return res.status(409).json({ error: "not_undone", sentence: UN.lineStayed(r.stays[0]) });
   const sentence = UN.doneSentence(r);
