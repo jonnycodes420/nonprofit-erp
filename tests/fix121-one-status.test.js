@@ -12,17 +12,24 @@
 //            An auction item and its winner, and an ask and a volunteer role, stay two.
 //   §back    all three kinds of page: archived is closed, back as a draft is still closed, Publish opens it. A viewer
 //            and a staff member are refused.
+//   §settings (browser) Settings, Giving pages says the same: an archived page's button and its Edit window both bring
+//            it back as a draft, Undo archives it again, and Publish is the step that opens it.
 //
 // Red on main (a33a6b3): §status read "active" with the money still in the total, §rename logged "created" with no old
 // name, §filter offered "campaign" and "campaigns", §back answered Publish on an archived
 // volunteer or membership page with "ok" and left it closed, and did the same once it was a draft.
+// Red on main (5612963d8): §settings offered "Reactivate", and one press put the page straight back online.
 "use strict";
 const bcrypt = require("bcryptjs");
 const h = require("./helpers");
 const { landed } = require("./lib/auditLanded");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
 const { testNow, civilDay } = require("./clock");
-const { ok, api, q, login, closeDb, summary } = h;
+const { ok, api, q, login, closeDb, summary, browserLegOrSkip } = h;
+const fs = require("fs"), path = require("path");
+const { DIST } = require("./lib/dist");
+const APP = process.env.APP_URL || "http://localhost:4173";
+const PLAY = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward-qa"), "node_modules", "playwright");
 
 const ORG = "org_fix121", SLUG = "fix121-lantern", PW = "loadtest1234";
 const mail = r => `${r}@fix121.local`;
@@ -162,6 +169,51 @@ async function main() {
     const p1 = await publish(tok);
     ok(`§back ${kind}: Publish opens it`, p1.status === 200 && (await open()), p1.body);
   }
+  await settingsLeg(tok);
+}
+
+// ── §settings ──────────────────────────────────────────────────────────────
+async function settingsLeg(tok) {
+  let chromium = null; try { ({ chromium } = require(PLAY)); } catch { /* said below */ }
+  const why = !chromium ? "(playwright is not installed at " + PLAY + ")" : !fs.existsSync(path.join(DIST, "index.html")) && !fs.existsSync(path.join(DIST, "app.html")) ? "(no client dist at " + DIST + ")" : null;
+  if (browserLegOrSkip(why, "(browser leg)")) return;
+  const title = "Boots for the boardwalk";
+  const made = (await api("POST", "/giving-pages", tok, { title })).body;
+  const set = s => api("PUT", `/giving-pages/${made.id}`, tok, { status: s });
+  const saved = async () => (await q("SELECT status FROM giving_pages WHERE id=$1", [made.id]))[0].status;
+  const open = async () => (await api("GET", `/org/${SLUG}/giving-page/${made.slug}/public`, null)).status === 200;
+  await api("POST", `/giving-pages/${made.id}/page/publish`, tok, {});
+  await set("archived");
+  const lg = (await api("POST", "/auth/login", null, { email: mail("admin"), password: PW })).body;
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); }, [lg.token, JSON.stringify(lg.user), JSON.stringify(lg.org)]);
+    const visit = () => page.goto(APP + "/app/settings?section=giving", { waitUntil: "networkidle", timeout: 60000 });
+    const step = page.locator('[data-testid="page-status-step"]'), words = () => mine().innerText({ timeout: 20000 });
+    const mine = () => page.locator("div").filter({ has: page.getByText(title, { exact: true }) }).filter({ has: step }).last().locator('[data-testid="page-status-step"]');
+    const press = async () => { const put = page.waitForResponse(r => r.request().method() === "PUT" && r.url().includes(made.id), { timeout: 20000 }); await mine().click(); await put; };
+    const says = w => mine().filter({ hasText: w }).waitFor({ timeout: 10000 }).then(() => true, () => false);
+    await visit();
+    const first = await words();
+    await press();
+    ok("§settings an archived page comes back as a draft, closed to the public until Publish", first === "Bring back as a draft" && (await saved()) === "draft" && !(await open()) && await says("Publish"), [first, await saved(), await open()]);
+    await page.getByRole("button", { name: "Undo" }).first().click({ timeout: 10000 }).catch(() => {});
+    ok("§settings Undo archives it again", await says("Bring back as a draft") && (await saved()) === "archived", await saved());
+    // the Edit window's own box follows the same rule
+    await page.locator("div").filter({ has: page.getByText(title, { exact: true }) }).filter({ has: step }).last().getByRole("button", { name: "Edit", exact: true }).click();
+    const box = page.locator("label", { hasText: "Archived" }).locator("input");
+    await box.uncheck({ timeout: 10000 });
+    const put = page.waitForResponse(r => r.request().method() === "PUT" && r.url().includes(made.id), { timeout: 20000 });
+    await page.getByRole("button", { name: /^Save/ }).last().click();
+    await put;
+    ok("§settings unticking Archived in the Edit window brings it back as a draft too", (await saved()) === "draft" && !(await open()), [await saved(), await open()]);
+    await visit();
+    await press();
+    ok("§settings Publish opens it", (await saved()) === "active" && (await open()) && await says("Archive"), [await saved(), await open()]);
+    const off = await page.evaluate(() => [...document.querySelectorAll('[data-testid="page-remove"],[data-testid="page-status-step"]')].filter(b => b.getBoundingClientRect().right > innerWidth).length);
+    ok("§settings on a phone every button is inside the screen", off === 0, off);
+  } finally { await browser.close(); }
 }
 
 main().catch(e => { console.error(e); ok("the suite ran to the end", false, e.message); })

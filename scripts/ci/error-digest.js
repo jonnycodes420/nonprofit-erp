@@ -252,7 +252,7 @@ if (require.main === module) {
   const day = arg("--day") || yesterday;
   const outDir = arg("--out") || path.join(__dirname, "..", "..", "docs", "errors");
   const d = digest(parseEvents(text, { day }));
-  const page = render(day, d, { source: arg("--source") || "railway logs, production service nonprofit-erp" });
+  const page = render(day, d, { source: arg("--source") || "railway logs, production web service" });
   if (process.argv.includes("--print")) { process.stdout.write(page); process.exit(0); }
   fs.mkdirSync(outDir, { recursive: true });
   const file = path.join(outDir, `${day}.md`);

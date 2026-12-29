@@ -327,7 +327,7 @@ export function ReportMaker({ start = null, savedId = null, meta = null, onBack,
                 </div>
               </div>)}
         </Card>
-        {out && rows.length > 0 && <div className="r9-actions" style={{ marginTop: 16 }}><ReportActions spec={{ kind: "builder", def, label: name.trim() || "This report" }} /></div>}
+        {out && rows.length > 0 && <div className="r9-actions" style={{ marginTop: 16 }}><ReportActions spec={{ kind: "builder", def, label: name.trim() || "Unnamed report" }} /></div>}
       </div>
 
       <section className="r9-card r9-keep" aria-label="Keep this report" style={{ padding: "18px 18px" }}>

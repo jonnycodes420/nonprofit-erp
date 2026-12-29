@@ -20,10 +20,10 @@ export const archivedPages = pages => (pages || []).filter(p => p.status === "ar
 // was published before straight back online. Publish is the one step that makes it public (server/give/pages.js).
 export const ARCHIVED_SENTENCE = "This page is archived. Bring it back as a draft first.";
 export async function bringBackAsDraft(p, onChanged) {
-  await setStatus(p, "draft");
-  onChanged && onChanged();
+  const now = await setStatus(p, "draft");
+  onChanged && onChanged(now);
   offerUndo({ message: `${p.title} is back as a draft. Nobody can open it until you publish it.`,
-    undoAction: async () => { const r = await setStatus(p, "archived"); onChanged && onChanged(); return r; } }, "Brought back");
+    undoAction: async () => { const r = await setStatus(p, "archived"); onChanged && onChanged(r); return r; } }, "Brought back");
 }
 export const pageCardCount = (pages, hasForm) => listedPages(pages).length + (hasForm ? 1 : 0);
 
