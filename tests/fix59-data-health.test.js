@@ -480,9 +480,9 @@ async function main() {
     const off = places.map(([, want], i) => [i, want, (saved.find(r => r.id === D("zip" + i)) || {}).zip || null]).filter(([, a, b]) => a !== b);
     ok("§10 FIX-271: Accept all saves the real ones and leaves every PO box alone", allZip.status === 201 && allZip.body.accepted.length === places.filter(p => p[1]).length && !off.length, [allZip.body.sentence, off]);
 
-    const t0 = Date.now(), { zipIn } = require("../server/dataHealth/suggestions"), pad = " ".repeat(100000);
+    const t0 = performance.now(), { zipIn } = require("../server/dataHealth/suggestions"), pad = " ".repeat(100000);
     const slow = [`12 Oak St box${pad}11842`, `box${pad}x 40509`, `box${".".repeat(100000)}11842`].map(a => zipIn(a, ""));
-    ok("§10 FIX-271: a very long address is read in a moment, and its box number still isn't a ZIP", Date.now() - t0 < 1000 && slow[0] === null && slow[2] === null, [Date.now() - t0, slow]);
+    ok("§10 FIX-271: a very long address is read in a moment, and its box number still isn't a ZIP", performance.now() - t0 < 1000 && slow[0] === null && slow[2] === null, [performance.now() - t0, slow]);
 
     // …and initials, degrees and curly apostrophes keep their capitals. Red on main: "J.r. Smith", "John Doe M.d.".
     const names = { "J.R. SMITH": "J.R. Smith", "j.r. smith": "J.R. Smith", "T.J. MCBRIDE": "T.J. McBride", "JOHN DOE M.D.": "John Doe M.D.", "MARY SMITH, PH.D.": "Mary Smith, Ph.D.", "MARY SMITH PHD": "Mary Smith PhD",
