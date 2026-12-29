@@ -1,6 +1,5 @@
 ## 8 · Prod super-admin — needs your login
 
-- **The demo admin password.** The step is in `FIX-250.md`, in this folder.
 - **Delete three QA throwaway orgs** left by cold-run signup tests, via
   `DELETE /admin/orgs/:id` or the admin org-delete screen: `org_bcc72f98`
   (empty shell), `org_7b58bbe1` (6 imported donors), `org_72b0f60c` (6 donors,
