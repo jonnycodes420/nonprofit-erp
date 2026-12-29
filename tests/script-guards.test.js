@@ -527,6 +527,8 @@ const PROD_READONLY = [
   "fix235-paused-plans-readonly",
   // FIX-214: SELECT inside a read-only session, and Stripe's lists only. Ids, amounts and dates; no --apply exists.
   "fix214-second-subscriptions-readonly",
+  // FIX-236: people whose Lifetime showed too high, and past merges to look at; organization ids and counts, in one READ ONLY transaction.
+  "fix236-old-totals-readonly",
   // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix113-missed-payments-readonly",
   // FIX-205: counts, by org, refunds that may be written down twice; counts and (with --ids) gift ids, one READ ONLY transaction, no --apply.

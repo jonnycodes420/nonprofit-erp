@@ -16,6 +16,7 @@ const { FIRST_DATE } = require("./firstGift");
 const { LAST_DATE } = require("./lastGift");
 const { IN_SPAN } = require("./givingBetween");
 const FY = require("./fiscalYear");
+const { storedCentsOr0 } = require("../../server/money/cents");
 
 const num = v => Number(v) || 0;
 
@@ -77,5 +78,9 @@ const recomputeStoredTotals = (run, orgId, ids) => summary().recomputeSummaries(
 const recomputeOrgStoredTotals = (run, orgId) => run(summary().DONOR_SUMMARY_UPDATE(""), [orgId]);
 // Read only: the people whose stored totals differ from what they should be.
 const storedTotalsDiff = (run, orgId) => run(summary().DONOR_SUMMARY_DIFF(""), [orgId]);
+// Read only: what those totals would be if they were written this minute: Map id -> { cents, n }. A stored one can be behind (a
+// scheduled gift whose day came overnight), and a merge that read it would have folded it into the new old total for good. (FIX-236)
+const totalsNow = async (run, orgId, ids) => new Map((await run(`SELECT d.id, s.total::text AS t, s.n FROM donors d CROSS JOIN LATERAL ${summary().SUMMARY_OF("d")} s
+    WHERE d.org_id=? AND d.id = ANY(?)`, [orgId, ids])).map(r => [r.id, { cents: storedCentsOr0(r.t), n: Number(r.n) || 0 }]));
 
-module.exports = { donorTotals, totalsByOrg, recomputeStoredTotals, recomputeOrgStoredTotals, storedTotalsDiff };
+module.exports = { totalsNow, donorTotals, totalsByOrg, recomputeStoredTotals, recomputeOrgStoredTotals, storedTotalsDiff };
