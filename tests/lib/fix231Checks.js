@@ -25,7 +25,7 @@ module.exports = async function fix231Checks({ ok, api, q, sessions, calls, stri
   await q(`INSERT INTO accounts (id,org_id,code,name,type) VALUES ('acc_fix231',$1,'4010','Contributions','revenue')`, [ORG]);
   await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('ff_fix231',$1,'General',false)`, [ORG]);
   const today = (await q("SELECT TO_CHAR(NOW() AT TIME ZONE 'America/New_York','YYYY-MM-DD') AS d"))[0].d, plus = n => new Date(Date.parse(today) + n * 864e5).toISOString().slice(0, 10);
-  const text = h => h.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const text = h => h.split("</style>").pop().replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
   const cents = v => Math.round(Number(v) * 100);
 
   const ev = (await api("POST", "/events", tok, { name: "Harbor Gala", date: today, eventType: "gala" })).body;
