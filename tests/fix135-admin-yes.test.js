@@ -17,10 +17,12 @@
 //   §12 /removals: a scheduled or waiting campaign goes out and comes back only for an admin here
 //   §13 a rename from Fundraising   §14 an odd list of people is a change
 //   §15 a report's old mailing draft (FIX-154), scheduled while the screens said nobody gets it, goes back to a draft
+//   §16 FIX-134: an admin's Schedule on one that waits schedules it, staff's doesn't, and a test of it leaves it waiting
 //   §10 one place says "scheduled", and the read-only list finds the ones from before
 //
 // HOW IT GOES RED: on main §1, §2, §6 and §9 mail people nobody said yes to. Planted: statusFor's "create"
-// scheduling whoever asks (§1, §7), and changed() not reading the segment (§2).
+// scheduling whoever asks (§1, §7), and changed() not reading the segment (§2). §16: a save of a waiting one that an admin
+// asks to schedule stays waiting (main before FIX-134), and the same line letting staff through it.
 "use strict";
 
 const http = require("http");
@@ -366,6 +368,47 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   const yes15 = await act(admin, old15.id, "approve"), k15 = await kind(old15.id);
   ok("§15 approved now, it is saved as the group it is", yes15.status === 200 && k15.mode === "audience" && k15.audienceId === g15, [yes15.body, k15]);
   await goes("§15 …to the report's people", old15.id, "bo,cy");
+
+  // ── §16 (FIX-134) ──────────────────────────────────────────────────────────
+  console.log("\n§16 an admin's Schedule is a yes for one that waits, and nobody else's is");
+  const waiting = async (name, x = {}) => { const c = await post(staff, mk(name, { scheduledAt: T, ...x })); const r = await act(staff, c.id, "request-approval"); return { ...c, version: (await api("GET", `/campaigns/${c.id}`, admin)).body.version, was: r.body.status }; };
+  for (const [who, tok] of [["an admin", admin], ["staff at home and an admin here", adminHere], ["a support session with changes allowed", support]]) {
+    const c = await waiting(`waited, ${who}`), r = await api("PUT", `/campaigns/${c.id}`, tok, mk(`waited, ${who}`, { scheduledAt: T, status: "scheduled", version: c.version }));
+    ok(`§16 ${who} schedules one that waits, and the answer says so`, c.was === "awaiting_approval" && r.status === 200 && r.body.status === "scheduled", [c.was, r.status, r.body.status]);
+    await goes(`§16 …${who}`, c.id, "ada", `waited, ${who}`);
+  }
+  const moved16 = await waiting("waited, moved"); await put(admin, moved16.id, mk("waited, moved", { scheduledAt: T2, status: "scheduled", segment: to("bo", "cy") }));
+  ok("§16 at the admin's new time", (await row(moved16.id)).scheduled_at.toISOString().slice(0, 16) + "Z" === T2);
+  await goes("§16 …to the admin's people", moved16.id, "bo,cy", "waited, moved");
+  for (const [who, tok] of [["staff", staff], ["a member", member], ["an admin elsewhere, staff here", staffHere]]) for (const x of [{}, { scheduledAt: T2 }]) {
+    const c = await waiting(`asked by ${who}`); await put(tok, c.id, mk(`asked by ${who}`, { scheduledAt: T, status: "scheduled", ...x }));
+    await waits(`§16 ${who} saves one that waits as scheduled${x.scheduledAt ? ", at another time" : ""}`, c.id);
+  }
+  const under = await post(staff, mk("asked under her", { scheduledAt: T })); await act(staff, under.id, "request-approval");
+  const late16 = await api("PUT", `/campaigns/${under.id}`, admin, mk("asked under her", { scheduledAt: T, status: "scheduled", version: under.version }));
+  ok("§16 staff ask while an admin has it open: the admin's Schedule is refused, and says it waits", late16.status === 409 && late16.body.error === "changed_elsewhere" && late16.body.changed.join() === "status" && late16.body.campaign.status === "awaiting_approval", [late16.status, late16.body.changed]);
+  await waits("§16 …and", under.id);
+  // Send me a test saves it on the way, as waiting. What an admin asks for that isn't a schedule or a draft leaves it waiting.
+  for (const x of [{}, { subject: "The admin's words" }]) {
+    const c = await waiting(`tested ${x.subject || "as it was"}`), from = MAIL.length;
+    await put(admin, c.id, mk(c.name, { scheduledAt: T, status: "awaiting_approval", version: c.version, ...x }));
+    const t16 = await act(admin, c.id, "test"), got = MAIL.slice(from);
+    ok(`§16 a test of one that waits arrives, ${x.subject ? "with an admin's new words" : "unchanged"}`, t16.body.sent === true && got.length === 1 && got[0].to === mail("wren") && got[0].subject === `[Test] ${x.subject || c.name}`, [t16.body, got]);
+    await waits("§16 …and", c.id);
+  }
+  const bare = await waiting("no time", { scheduledAt: undefined }); await put(admin, bare.id, mk("no time", { status: "scheduled" }));
+  ok("§16 Schedule with no time schedules nothing", (await row(bare.id)).status === "awaiting_approval" && !(await row(bare.id)).scheduled_at);
+  for (const status of ["draft", undefined]) { const c = await waiting(`back to a draft ${status}`); await put(admin, c.id, mk(c.name, { scheduledAt: T, status })); ok(`§16 an admin's Save draft (${status || "not said"}) is a draft`, (await row(c.id)).status === "draft"); }
+  for (const [who, tok] of [["staff", staff], ["an admin", admin]]) {
+    const c = await waiting(`renamed by ${who}`, { emailBlocks: SAYS }); await rename(tok, c.id, "Its new name");
+    ok(`§16 (a new name from Fundraising, by ${who}, is saved)`, (await row(c.id)).name === "Its new name");
+    await waits(`§16 a new name from Fundraising, by ${who}`, c.id);
+    const d = await waiting(`template by ${who}`); await q(`UPDATE campaigns SET template_id=$2 WHERE id=$1`, [d.id, tpl]);
+    const r = await act(tok, d.id, "take-template"); ok(`§16 (${who} take the template's words)`, r.body.changed === true, r.body);
+    ok(`§16 …and it still waits`, (await row(d.id)).status === "awaiting_approval", (await row(d.id)).status);
+  }
+  const again16 = await waiting("scheduled, then changed"); await put(admin, again16.id, mk(again16.name, { scheduledAt: T, status: "scheduled" })); await put(staff, again16.id, mk(again16.name, { subject: "Staff's", scheduledAt: T, status: "scheduled" }));
+  await waits("§16 staff change it after that yes", again16.id);
 
   // ── §10 ────────────────────────────────────────────────────────────────────
   console.log("\n§10 one place says scheduled");
