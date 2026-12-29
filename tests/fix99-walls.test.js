@@ -41,6 +41,7 @@ const FIXTURE = { key: KEY, portal: PORTAL, cookie: "steward_portal", sql: [
   `INSERT INTO users (id, org_id, email, password_hash, name, role) VALUES ('u_fix99b', '${B}', 'b@fix99.test', 'x', 'Bea', 'admin')`,
   `INSERT INTO users (id, org_id, email, password_hash, name, role, deactivated_at) VALUES ('u_fix99gone', '${B}', 'gone@fix99.test', 'x', 'Gus', 'staff', NOW())`,
   ...[["a", A], ["b", B]].map(([k, o]) => `INSERT INTO mailbox_connections (id, user_id, org_id, provider, address, status, credentials_sealed) VALUES ('mc_fix99${k}', 'u_fix99${k}', '${o}', 'google', '${k}@fix99.test', 'active', 'v1.not-real')`),
+  ...[['google', A], ['microsoft', B]].map(([p, o]) => `INSERT INTO mailbox_connections (id, user_id, org_id, provider, address, status, credentials_sealed) VALUES ('mc_fix99gone_${p}', 'u_fix99gone', '${o}', '${p}', 'gone@fix99.test', 'active', 'v1.not-real')`),
   `INSERT INTO org_memberships (id, user_id, org_id, role, created_by) VALUES ('m_fix99', 'u_fix99a', '${B}', 'admin', 'u_fix99a')`,
   `INSERT INTO support_sessions (id, org_id, user_id, support_name, created_by, expires_at) VALUES ('sup_fix99', '${B}', 'u_fix99boss', 'Steward support (Bo)', 'u_fix99boss', NOW() + INTERVAL '1 hour')`,
   `INSERT INTO donors (id, org_id, name, email, status, stage, total_giving, gift_count, tags) VALUES ('d_fix99a', '${A}', '${SECRET}', 'one@fix99.test', 'new', 'prospect', 0, 0, '[]'), ('d_fix99b', '${B}', '${SECRET}', 'two@fix99.test', 'new', 'prospect', 0, 0, '[]')`,
@@ -105,6 +106,7 @@ async function child(mode, more = {}) {
     const p = s.onPurpose;
     ok("§4 a read that crosses on purpose is no crossing: the mailbox check, with two live organizations", p.mailboxes.r.join() === [A, B].join() && p.mailboxes.more === 0, p.mailboxes);
     ok("§4 nor inviting somebody with a login elsewhere", p.invite.r.error === "already_user" && p.invite.more === 0, p.invite);
+    ok("§4 nor closing the mailboxes of somebody removed, in both of their organizations", p.closed.r.join() === [A, B].join() && p.closed.more === 0, p.closed);
     ok("§4 nor switching organization, listing hers, or working in her second", [p.switchTo, p.myOrgs, p.donorsInSecond].every(x => x.r === 200 && x.more === 0), p);
     ok("§4 her first organization's logins, and its donors joined to them, are crossings while she is in her second", s.firstOrg.logins === 1 && s.firstOrg.joined === 1, s.firstOrg);
 
