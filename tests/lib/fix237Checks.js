@@ -67,14 +67,23 @@ async function fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until
   const alike = (what, got, want, but = []) => { const off = Object.keys(want).filter(k => !but.includes(k) && JSON.stringify(got[k]) !== JSON.stringify(want[k])).map(k => [k, got[k], want[k]]); ok(what, !off.length, off); };
   const job = async (o, id) => (await api("GET", `/sheet-import/jobs/${id}`, o.tok)).body;
 
-  // Brought in by a server that dies where `arm` says.
+  // Brought in by a server that dies where `arm` says. A server checks an organization's journeys 1.2 seconds after any save, so on a
+  // slow machine this one was starting the reminder just as it was stopped: the step was open, its timeline line not written yet, and
+  // nothing writes it later (10 lines, not 11; that fault is FIX-258's). Only "begun" is about a stop there, so for the others the test
+  // keeps the organization's journey check (outreach/journeyTurn.js) until the server is gone.
   async function stop(kind, tag, arm, go = (base, o, f, id) => send(base, o, { ...f, background: true }, id)) {
     const o = await set(), id = `imp_f237${tag}abcdef`, f = await file(o, kind), at = path.join(os.tmpdir(), `f237-${process.pid}-${tag}`);
     fs.writeFileSync(at, JSON.stringify(arm));
     const w = await boot("web", await freePort(), { KILL_AT_COMMIT: at, NODE_OPTIONS: `-r ${path.join(__dirname, "killAtCommit.js")}` });
-    await go(w.base, o, f, id);
-    const gone = await until(() => w.child.signalCode === "SIGKILL", 60000);
-    await kill(w); fs.rmSync(at, { force: true });
+    const c = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL, ssl: false }); await c.connect();
+    let gone;
+    try {
+      if (tag !== "begun") await c.query("SELECT pg_advisory_lock(hashtext($1))", [`journey-sweep:${o.id}`]);
+      await go(w.base, o, f, id);
+      gone = await until(() => w.child.signalCode === "SIGKILL", 60000);
+      await kill(w);
+    } finally { await c.end(); }
+    fs.rmSync(at, { force: true });
     if (!gone) throw new Error(`${tag}: the server was never stopped: ${w.log().slice(-600)}`);
     return { o, id, f, kind, just: await left(o, id) };
   }
