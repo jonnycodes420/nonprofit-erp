@@ -45,6 +45,7 @@ import { SentForYou, MoreOfSending } from "./communications/SentForYou";
 import { InkBanner } from "./publicPages/ppParts";
 import { SkeletonPage } from "./Skeleton";   // FIX-74 item 1
 import { takeCampaign } from "../lib/openCampaign";
+import { useApprove } from "./communications/useApprove";
 import { SegmentPicker, segLabel, asGroup } from "./communications/SegmentPicker";   // CAMPAIGN-2: moved out whole
 import { askSchedule, askAndSend } from "./communications/whoGetsIt";   // FIX-154: the box before it goes
 import { useCampaignSave, readToOpen } from "./communications/useCampaignSave";   // FIX-164: one save, and it names its version
@@ -1334,20 +1335,19 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   };
 
   // FIX-164: from a list, it opens as it is saved now. A press on another one while this is read wins.
-  const openSaved = async c => {
+  const openSaved = async (c, gone) => {
     if (!c || !c.id) return openBuilder(c);
-    const mine = ++opening.current, now = await readToOpen(signal => apiFetch(`/campaigns/${c.id}`, { signal }), m => alert(m));
+    const mine = ++opening.current, now = await readToOpen(signal => apiFetch(`/campaigns/${c.id}`, { signal }), m => alert(m), gone);
     if (now && opening.current === mine) showBuilder(now, null, null);
   };
 
   // COMMS-4: "Edit" on a campaign's card on Everything opens it here, once the list is in.
   const [asked, setAsked] = useState(() => takeCampaign());
   useEffect(() => {
-    if (!asked || !campaignsRead.data) return;
-    const c = campaigns.find(x => x.id === asked);
+    if (!asked) return;
     setAsked(null);
-    if (c) openSaved(c);
-  }, [asked, campaignsRead.data]);   // eslint-disable-line react-hooks/exhaustive-deps
+    openSaved({ id: asked }, "That campaign isn't here any more.");   // FIX-134: read by itself, so one the list hasn't yet opens too
+  }, [asked]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // One of the six, opened as a campaign. The words arrive already written and
   // already in the org's name; what is left is the part that is hers.
@@ -1420,13 +1420,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     } catch (e) { if (still(mine)) setApprovalNote(errorMessage(e)); else alert(errorMessage(e)); }
     return saved;
   };
-  // FIX-181: `mark` came with the number of people on her screen. If somebody changed who gets it since, it isn't approved.
-  const approveCampaign = async (c, mark) => {
-    try {
-      const r = await apiFetch(`/campaigns/${c.id}/approve`, { method: "POST", body: JSON.stringify({ mark }) });
-      offerUndo({ message: r.sentence, undoAction: async () => { const x = await apiFetch(`/campaigns/${c.id}/unapprove`, { method: "POST", body: "{}" }); return x; } }, "approval");
-    } catch (e) { alert(errorMessage(e)); if (e.error === "audience_changed") { setExpandedId(null); sendingRead.reload(); } }
-  };
+  // FIX-134: Approve, in the list and in the editor.
+  const { approveCampaign, approveHere } = useApprove({ editingId, here, still, save: saveCampaign, elsewhere, form, payloadOf, donorOnlyCopy, asksForGift,
+    onDone: () => setView("list"), onStale: () => { setExpandedId(null); sendingRead.reload(); loadCampaigns(); } });
 
   const saveDraft = async (email) => {
     if (!form.name.trim()) return alert("Campaign name is required.");
@@ -1637,7 +1633,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
             </div>
           )}
         </>}
-        onBack={() => setView("list")} onSaveDraft={saveDraft} onSend={email => sendNow(null, email)} onSchedule={scheduleIt}
+        onBack={() => setView("list")} onSaveDraft={saveDraft} onSend={email => sendNow(null, email)} onSchedule={scheduleIt} onApprove={approveHere} me={auth?.user?.id}
         onRequestApproval={requestApproval} onTest={sendTest} onDuplicate={duplicateToEdit} />
     );
   }

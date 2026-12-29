@@ -2,14 +2,15 @@
 // The number is the send's own (GET /campaigns/:id/who, or segment-preview while she writes), never counted here. When it
 // can't be read she is told, and nothing goes.
 import { apiFetch } from "../../api";
-import { orgClock, orgZone } from "../../lib/orgClock";
-import { clockLong, zoneWords } from "../../../../shared/orgClock.js";
+import { orgClock, orgZone, otherClock } from "../../lib/orgClock";
+import { clockLong, clockSoon, zoneWords } from "../../../../shared/orgClock.js";
 import { stageName } from "../shared";
 import { askConfirm } from "../ConfirmDialog";
 import { asGroup, segLabel, tierName } from "./SegmentPicker";
 
 export const CANT_READ = "Steward couldn't read who gets this, so nothing was sent. Try again in a moment.";
 export const CANT_READ_SCHEDULE = "Steward couldn't read who gets this, so it isn't scheduled. Try again in a moment.";
+export const CANT_READ_APPROVE = "Steward couldn't read who gets this, so it isn't approved. Try again in a moment.";
 
 const people = n => `${n.toLocaleString("en-US")} ${n === 1 ? "person" : "people"}`;
 const lower = s => s.charAt(0).toLowerCase() + s.slice(1);
@@ -28,8 +29,10 @@ function wide(seg) {
 export const whoWords = seg => wide(seg) || some(seg);
 
 // The people of a narrower email: "It goes to ...".
-function some(seg, count) {
+// `theirs`: she is approving it, and somebody else may have picked them.
+function some(seg, count, theirs = false) {
   const picked = new Set(seg.donorIds || []).size;
+  if (theirs && seg.mode === "manual") return `${count < picked ? `${count.toLocaleString("en-US")} of the ` : ""}${people(picked)} picked by name`;
   if (seg.mode === "manual") return count == null || count >= picked ? (picked === 1 ? "the person you picked" : `the ${picked.toLocaleString("en-US")} people you picked`)
     : `${count.toLocaleString("en-US")} of the ${picked.toLocaleString("en-US")} people you picked`;
   if (seg.mode === "audience") return seg.audienceName ? `the group ${seg.audienceName}` : "a group";
@@ -43,11 +46,14 @@ function some(seg, count) {
 // organization's (FIX-222).
 export const whenWords = (at, zone = orgZone()) => `${clockLong(/T\d\d:\d\d$/.test(at) ? at : orgClock(at, zone))} ${zoneWords(zone)}`;
 
-// The box, for askConfirm. `at` is the time box when she is scheduling.
-export function question({ segment, count, at = null, zone }) {
+// The box, for askConfirm. `at` is the time box when she is scheduling. FIX-134: `approve` is her yes to an email that waits
+// for one, at `at`, or within five minutes when that has `passed`.
+export function question({ segment, count, at = null, zone, approve = false, passed = false }) {
   const seg = asGroup(segment);
   if (!(count > 0)) return { title: "Nobody can get this yet", body: "Open it to choose who it goes to.", yes: false, no: "Close" };
-  const all = wide(seg), n = people(count), when = at ? `, on ${whenWords(at, zone)}` : "", last = at ? "You can change it until then." : "Once it goes, it can't be taken back.";
+  const all = wide(seg), n = people(count), when = passed ? ", within five minutes" : at ? `, on ${whenWords(at, zone)}` : "", last = at && !passed ? "You can change it until then." : "Once it goes, it can't be taken back.";
+  if (approve) return { title: `Approve this for ${all || n}?`, yes: `Approve for ${n}`,
+    body: (all ? `${n} ${count === 1 ? "gets" : "get"} it${when}. It isn't limited to a group. ${last}` : `It goes to ${some(seg, count, true)}${when}. ${last}`).replace(/(\d) ([AP]M)/g, "$1\u00a0$2") };
   return {
     title: all ? (at ? `Schedule this for ${all}?` : `Send this to ${all}?`) : at ? `Schedule this for ${n}?` : `Send this to ${n}?`,
     body: all ? `${n} ${count === 1 ? "gets" : "get"} it${when}. It isn't limited to a group. ${last}` : `It goes to ${some(seg, count)}${when}. ${last}`,
@@ -60,7 +66,7 @@ export function question({ segment, count, at = null, zone }) {
 async function countNow(body) {
   const r = await apiFetch("/campaigns/segment-preview", { method: "POST", body: JSON.stringify(body) });
   if (!r || !r.audience || ["unreadable", "org_gate_unreadable"].includes(r.orgReason)) throw new Error("who_unreadable");
-  return r.audience.sendable;
+  return body.mark ? { count: r.audience.sendable, mark: r.mark, segment: body.segment } : r.audience.sendable;
 }
 
 // Before anything is saved: does she want it to go to these people at this time?
@@ -68,6 +74,29 @@ export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at, zon
   let count;
   try { count = await countNow({ segment, donorOnlyCopy, asksForGift }); } catch { window.alert(CANT_READ_SCHEDULE); return false; }
   return (await askConfirm(question({ segment, count, at, zone }))) === true;
+}
+
+// ── FIX-134 · APPROVE ───────────────────────────────────────────────────────
+// The one box both Approve buttons ask, and the mark of who it showed, for the yes to give back (campaignPeople.js). Answers
+// { mark }, or null when she said no or nobody can be read. An email with no time goes nowhere from a yes, so it isn't asked.
+// `changed`: what is on her screen when she has changed it; the saved email is asked about otherwise.
+export async function askApprove({ id, at, passed, zone, changed }) {
+  let now;
+  try { now = changed ? await countNow({ ...changed, mark: true }) : await apiFetch(`/campaigns/${id}/who`); if (!Number.isInteger(now.count) || !now.mark) throw new Error("who_unreadable"); }
+  catch { window.alert(CANT_READ_APPROVE); return null; }
+  return !at || (await askConfirm(question({ ...now, at, zone, passed, approve: true }))) === true ? { mark: now.mark } : null;
+}
+
+// The line under the editor's toolbar, for an admin on an email that waits. `held` is why Approve can't be pressed.
+export function approveLine({ row, me, at, zone, passed, held, edited }) {
+  const who = row.approval_asked_by && row.approval_asked_by === me ? "You" : row.approval_asked_by_name, why = row.approval_asked_why;
+  const first = why === "people" ? (who ? `${who} changed who gets this after an admin said yes.` : "Who gets this changed after an admin said yes.")
+    : !who ? "" : why === "changed" ? `${who} changed this after an admin said yes.` : who === "You" ? "You asked for this to be approved." : `${who} asked you to approve this.`;
+  const when = at && !passed ? `${clockSoon(at, orgClock(Date.now(), zone))}${otherClock(Date.now(), zone) ? ` ${zoneWords(zone)}` : ""}` : "";
+  const then = held || (!at ? `It has no send time. ${edited ? "Your changes are saved when you approve it. Then" : "Once you approve it,"} you can send it or pick a time.`
+    : passed ? `Its send time has passed. ${edited ? "Your changes are saved when you approve it, and" : "If you approve it,"} it goes out within five minutes.`
+    : `${edited ? "Your changes are saved when you approve it, and" : "If you approve it,"} it goes out ${when}.`);
+  return [first, then].filter(Boolean).join(" ");
 }
 
 // Ask, then send what the box said. `readWho` is the screen's own read of GET /campaigns/:id/who, made at the press. Resolves the send's answer, or null when she said no or nobody can be read.

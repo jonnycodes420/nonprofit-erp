@@ -37,10 +37,10 @@ import { previewAsParam } from "../lib/previewAs";   // GIFTS-2: Preview as your
 import CampaignTurnOn from "./CampaignTurnOn";   // COMMS-1: where Campaign emails are turned on
 import { pastGivingFlag, audienceNeverGivenSentence, openClaims, leftOutSentence, includedSentence, INCLUDE_LABEL } from "../../../shared/pastGiving.js";   // FLOWS-12 item 1, FLOWS-15 item 1
 import { readAsk, answerFor } from "../../../shared/asksForGift.js";   // FIX-125
-import { leaveWords } from "./communications/whoGetsIt";   // FIX-154
+import { leaveWords, approveLine } from "./communications/whoGetsIt";   // FIX-154
 import AskBox from "./email-builder/AskBox";
 import { subjectWarning } from "../lib/lengthWords";   // INPUT-1
-import { badTime, boxNote, earliest } from "./communications/timeBox";   // FIX-222: the box is the organization's clock
+import { approveTime, badTime, boxNote, boxZone, earliest } from "./communications/timeBox";   // FIX-222: the box is the organization's clock
 import { useSendsFrom, whoOfAudience } from "./email-builder/EmailPanel";   // DONOR-3 item 2
 
 const NOTE_BOX = { background: T.gold50, border: "1px solid " + T.gold300, borderRadius: 8, padding: "10px 12px", fontSize: 12.5, color: T.ink, lineHeight: 1.5 };
@@ -87,7 +87,7 @@ export function AudienceLine({ audience, testid = "audience-line" }) {
 
 export default function CampaignEditor({
   isAdmin, isReadOnly, readOnlySent, campaignId, statusBadge, title, form, setForm, initialBlocks, blockTypes, mergeFields, segPreview, onDonorOnlyCopy, onAsksForGift, audiencePicker,
-  openedSay, onTimeBox, sending, testState, sendingIdentity, approvalNote, notReviewed, onBack, onSaveDraft, onSend, onSchedule, onRequestApproval, onTest, onDuplicate,
+  openedSay, onTimeBox, sending, testState, sendingIdentity, approvalNote, notReviewed, onBack, onSaveDraft, onSend, onSchedule, onRequestApproval, onApprove, me, onTest, onDuplicate,
 }) {
   const narrow = useNarrow();
   // FIX-222: the words under the time box say whose zone it is, so it is asked again when she comes back to this tab or to the box.
@@ -150,10 +150,13 @@ export default function CampaignEditor({
   // DONOR-3 item 4: a receipt line that can't be true holds Send, and Send says why in its own words.
   const receiptHold = (preview.checks || []).find(c => c.key === "receipt" && c.state === "block");
   const sendReason = aud == null ? "Counting who it goes to…" : (receiptHold ? receiptHold.sentence : aud.blocked || (blockers.length ? "Fix what the checks list before this can go." : null));
+  // FIX-134: an email that waits for an admin's yes. Approve is held by what holds Schedule, but not by a time that has passed.
+  const toApprove = isAdmin && !readOnlySent && form.status === "awaiting_approval", yesTime = approveTime(form), yesHeld = yesTime.bad || sendReason;
   const primary = readOnlySent ? { label: "Duplicate to edit", onClick: onDuplicate, testid: "duplicate-to-edit", disabled: isReadOnly }
     : !isAdmin ? (form.status === "awaiting_approval"
         ? { label: "Waiting for approval", disabled: true, reason: "Waiting for an admin to approve it.", onClick: () => {} }
         : { label: "Ask an admin to approve", onClick: () => saving(() => onRequestApproval(email())), testid: "campaign-request-approval" })
+    : toApprove ? { label: "Approve", onClick: () => saving(() => onApprove(email(), snap() !== saved)), disabled: isReadOnly || !!yesHeld, reason: yesHeld, said: !isReadOnly, testid: "campaign-editor-approve" }
     : scheduleOn
       ? { label: "Schedule", onClick: () => saving(() => onSchedule(email())), disabled: !!sendReason || !!timeBad, reason: timeBad || sendReason, testid: "campaign-schedule" }
       : { label: sending ? "Sending…" : aud == null ? "Counting…" : `Send to ${aud.wouldReach.toLocaleString()}`, onClick: () => saving(() => onSend(email())), disabled: sending || !!sendReason || !aud || aud.sendable === 0, reason: sendReason, testid: "campaign-send" };
@@ -245,7 +248,8 @@ export default function CampaignEditor({
   // The line under the toolbar. FIX-135: staff who open a scheduled campaign are told what a save does.
   const bar = (testid, words) => <div data-testid={testid} style={{ background: T.gold50, color: T.ink, fontSize: 13, padding: "8px 16px", borderBottom: "1px solid " + T.gold300 }}>{words}</div>;
   const notice = readOnlySent ? bar("campaign-read-only", <>This campaign has gone out, so it can&rsquo;t change. Duplicate it to send something like it.</>)
-    : !isAdmin && !isReadOnly && form.status === "scheduled" ? bar("campaign-scheduled-note", "This campaign is scheduled. If you save a change, it waits until an admin approves it.") : null;
+    : !isAdmin && !isReadOnly && form.status === "scheduled" ? bar("campaign-scheduled-note", "This campaign is scheduled. If you save a change, it waits until an admin approves it.")
+    : toApprove && !isReadOnly ? bar("campaign-approve-note", approveLine({ row: form.source || {}, me, at: form.scheduledAt, zone: boxZone(form), passed: yesTime.passed, held: yesHeld || (aud.sendable ? "" : "Nobody can get this yet."), edited: snap() !== saved })) : null;
   return (
     <div data-testid="campaign-builder" className="fullscreen-takeover no-caps" style={shellStyle(shellTop)}>
       <StewardEditor kind="campaign" testid="steward-editor" layout="builder" back={{ onClick: goBack, label: "Back" }}

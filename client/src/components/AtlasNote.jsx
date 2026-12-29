@@ -35,8 +35,8 @@ const lower = s => { const t = String(s || ""); return VERB.test(t) ? t.charAt(0
 const draftOf = n => (n && n.kind === "draft" && n.waits && n.link && n.link.draftId ? String(n.link.draftId) : null);
 // ATLAS-5 (W-1108-Atlas-08X): every other waiting line can be let go. A
 // proposal is discarded (nothing written), a tap is its card's No, an
-// unanswered question is closed.
-export const letGoPath = n => (!n || !n.waits || draftOf(n) ? null : n.kind === "question" ? `/atlas/${encodeURIComponent(n.requestId)}/dismiss-question`
+// unanswered question is closed. FIX-134: an email that waits for approval has no Dismiss: it would go on waiting, unseen.
+export const letGoPath = n => (!n || !n.waits || n.kind === "campaign" || draftOf(n) ? null : n.kind === "question" ? `/atlas/${encodeURIComponent(n.requestId)}/dismiss-question`
   : n.kind === "mention" ? `/email-comment-mentions/${encodeURIComponent(n.mentionId)}/dismiss` : `/atlas/actions/${encodeURIComponent(n.id)}/dismiss`);   // BUILDER-3: a mention is let go too
 export const DISMISS_SAYS = { proposal: "Discard this proposal (nothing is saved)", question: "Dismiss this question", held_back: "Discard this detail", mention: "Dismiss this mention" };
 

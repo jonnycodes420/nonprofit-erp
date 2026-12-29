@@ -38,6 +38,7 @@ require("../give/planStart");   // FIX-87: a canceled plan closes its welcome (s
 require("../thanks/welcomeClose");
 require("../majorGifts/autoMoves");   // FIX-95: what an import's undo asks of the moves and the unsubscribes (server/core/importPeople.js)
 require("../outreach/askedToStop");
+require("../outreach/bellWaiting");   // FIX-134: the emails that wait for an admin's yes (server/core/bellWaiting.js)
 require("../outreach/unsubscribeRows");   // FIX-146: the stopped address and the sequences (server/core/unsubscribed.js)
 require("../volunteers/stillOne");
 require("../majorGifts/dateReminders");   // FIX-116: the rows of a journey that starts from an own date (server/core/ownDates.js)

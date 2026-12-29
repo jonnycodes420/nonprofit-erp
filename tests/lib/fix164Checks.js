@@ -237,11 +237,11 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
       // Sam's yes to the email exactly as Kit's save left it.
       await q(`UPDATE campaigns SET status='scheduled' WHERE id=$1`, [c.id]); await subject(o, "First and more"); await press(o, "campaign-save-draft"); const said = await box(o), now = await left();
       ok(`§7 ${L}: it stays scheduled with the words the admin saw, and she is told`, !!said && now.status === "scheduled" && now.subject === "First" && !!now.scheduled_at, { said, now }); }],
-    // FIX-134: an admin's Schedule on one that waits for approval.
-    ["an admin schedules one that waits", async L => {
+    // FIX-134: an admin on one that waits for approval has Approve where Schedule was (the server's own Schedule: fix135 §16).
+    ["an admin approves one that waits", async L => {
       const c = await make("Waits", { segment: GROUP, scheduledAt: AT }); await api("POST", `/campaigns/${c.id}/request-approval`, kit, {}); const o = await open(sams, c), word = await T(o, "campaign-builder").getByText("Waiting for approval").count();
-      await press(o, "campaign-schedule"); await press(o, "confirm-yes"); const went = await closed(o), says = await rowOf(o, c).getByText("It goes then. You can change it until it does.").waitFor({ timeout: 15000 }).then(() => true, () => false);
-      ok(`§7 ${L}: it is scheduled, and the list says so`, word > 0 && went && says && same(await row(c), { to: "group", status: "scheduled", time: true }) && !o.alerts.length, { word, went, says, row: await row(c), alerts: o.alerts }); }],
+      const old = await T(o, "campaign-schedule").count() + await T(o, "campaign-send").count(); await press(o, "campaign-editor-approve"); await press(o, "confirm-yes"); const went = await closed(o), says = await rowOf(o, c).getByText("It goes then. You can change it until it does.").waitFor({ timeout: 15000 }).then(() => true, () => false);
+      ok(`§7 ${L}: no Schedule or Send there, it is scheduled, and the list says so`, word > 0 && old === 0 && went && says && same(await row(c), { to: "group", status: "scheduled", time: true }) && !o.alerts.length, { word, old, went, says, row: await row(c), alerts: o.alerts }); }],
     ["staff ask while an admin has it open", async L => {
       const c = await make("Asked", { segment: GROUP, scheduledAt: AT }), o = await open(sams, c); await put(c, { segment: GROUP, scheduledAt: AT, asking: true }, kit); await api("POST", `/campaigns/${c.id}/request-approval`, kit, {}); await settled(c);
       await T(o, "campaign-schedule-at").fill(AT); await press(o, "campaign-schedule"); await press(o, "confirm-yes"); const said = await box(o);

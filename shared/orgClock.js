@@ -15,6 +15,13 @@ export function clockIn(tz, instant) {
 export const clockTime = local => { const [h, m] = String(local).slice(11, 16).split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`; };
 export const clockLong = local => `${displayDateLong(local)} at ${clockTime(local)}`;
 export const clockShort = local => `${displayDate(local)}, ${clockTime(local)}`;
+// "December 30 at 9:00 AM", "today at 5:00 PM", and the year only when it isn't this one. `now` is the same clock's text.
+// "9:00" and "AM" stay on one line.
+export function clockSoon(local, now) {
+  const at = clockTime(local).replace(" ", "\u00a0");
+  if (local.slice(0, 10) === now.slice(0, 10)) return `today at ${at}`;
+  return `${local.slice(0, 4) === now.slice(0, 4) ? displayDateLong(local).replace(/, \d{4}$/, "") : displayDateLong(local)} at ${at}`;
+}
 export const knowsZone = tz => { try { clockIn(tz, 0); return true; } catch { return false; } };
 // "Eastern Time": the zone as a person says it, the same all year. A browser too old to know it says the zone's own name.
 export function zoneWords(tz) {
