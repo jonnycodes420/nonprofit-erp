@@ -74,6 +74,9 @@ run(async () => {
     const r = await api(m, p, tok, b);
     ok(`§1 ${label}: 410 with the one sentence`, r.status === 410 && REFUSAL.test(r.body && r.body.sentence || ""), { status: r.status, body: JSON.stringify(r.body).slice(0, 200) });
   }
+  // FIX-172: the check reads an address as the router does.
+  const SAME = [["PATCH", `/Donors/${d}/contact`, { email: "back@fleet.invalid" }], ["POST", `/DONORS/${d}/interactions/`, { type: "note", note: "probe", date: today }]];
+  for (const [m, p, b] of SAME) { const r = await api(m, p, tok, b); ok("§1 the same request, its address written another way: 410", r.status === 410 && REFUSAL.test(r.body && r.body.sentence || ""), r.status); }
   const after = (await q(`SELECT
       (SELECT COUNT(*)::int FROM interactions WHERE org_id=$1 AND donor_id=$2) AS ints,
       (SELECT COUNT(*)::int FROM tasks WHERE org_id=$1 AND donor_id=$2) AS tasks,

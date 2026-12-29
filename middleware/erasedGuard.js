@@ -28,37 +28,38 @@
 "use strict";
 
 const ER = require("../server/erasure/erased");
+const { routedPath } = require("../server/auth/routedPath");   // FIX-172: the router's own reading, so every list below ignores capitals
 
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 // The path segments that name a person. The first capture is the person's id.
 const PATH_PERSON = [
-  /^\/donors\/([^/]+)(?:\/|$)/,
-  /^\/people\/([^/]+)\//,
-  /^\/drift\/([^/]+)\//,
-  /^\/pipeline\/([^/]+)\/move$/,
-  /^\/funders\/([^/]+)(?:\/|$)/,
-  /^\/recurring\/([^/]+)\/resend$/,
-  /^\/sequences\/tracked\/[^/]+\/enroll\/([^/]+)$/,
-  /^\/top100\/members\/([^/]+)(?:\/|$)/,
-  /^\/custom-fields\/kept-raw\/([^/]+)$/,
+  /^\/donors\/([^/]+)(?:\/|$)/i,
+  /^\/people\/([^/]+)\//i,
+  /^\/drift\/([^/]+)\//i,
+  /^\/pipeline\/([^/]+)\/move$/i,
+  /^\/funders\/([^/]+)(?:\/|$)/i,
+  /^\/recurring\/([^/]+)\/resend$/i,
+  /^\/sequences\/tracked\/[^/]+\/enroll\/([^/]+)$/i,
+  /^\/top100\/members\/([^/]+)(?:\/|$)/i,
+  /^\/custom-fields\/kept-raw\/([^/]+)$/i,
 ];
 
 // Left open: [method or "*", path]. Every line says why in the header above.
 const OPEN = [
-  ["POST", /^\/donors\/[^/]+\/erase$/],
-  ["DELETE", /^\/donors\/[^/]+$/],
-  ["*", /^\/donors\/[^/]+\/(restore|purge|undelete)$/],
-  ["*", /^\/donors\/(bulk-delete|purge-trash|restore|bulk-restore)$/],
-  ["*", /^\/trash(\/|$)/],
-  ["POST", /^\/atlas(\/|$)/],
-  ["POST", /^\/(ask|why\/ask)$/],
-  ["POST", /^\/report-builder\/run$/],
+  ["POST", /^\/donors\/[^/]+\/erase$/i],
+  ["DELETE", /^\/donors\/[^/]+$/i],
+  ["*", /^\/donors\/[^/]+\/(restore|purge|undelete)$/i],
+  ["*", /^\/donors\/(bulk-delete|purge-trash|restore|bulk-restore)$/i],
+  ["*", /^\/trash(\/|$)/i],
+  ["POST", /^\/atlas(\/|$)/i],
+  ["POST", /^\/(ask|why\/ask)$/i],
+  ["POST", /^\/report-builder\/run$/i],
 ];
 // The books: a money row edited by its own id. The body is not read for a person (the row's person is fixed).
-const BOOKS = /^\/(gifts|pledges|receipts|refunds|finance|fin|ledger|deposits|transactions|recurring-gifts|subscriptions)(\/|$)/;
+const BOOKS = /^\/(gifts|pledges|receipts|refunds|finance|fin|ledger|deposits|transactions|recurring-gifts|subscriptions)(\/|$)/i;
 // A route that describes the person: answered with the erasure alone.
-const DESCRIBE = /^\/donors\/[^/]+\/(brief|prospect-brief|call-script|score|next-move|suggest|suggestions)$/;
+const DESCRIBE = /^\/donors\/[^/]+\/(brief|prospect-brief|call-script|score|next-move|suggest|suggestions)$/i;
 
 const BODY_ONE = ["donor_id", "donorId", "person_id", "personId", "relatedDonorId"];
 const BODY_MANY = ["ids", "donor_ids", "donorIds", "person_ids", "personIds", "people", "donors"]   // `ids` of anything else is nobody's id;
@@ -83,7 +84,7 @@ function erasedGuard() {
   return async (req, res, next) => {
     try {
       if (!WRITE.has(req.method)) return next();
-      const path = req.path;
+      const path = routedPath(req);
       if (isOpen(req.method, path)) return next();
       const ids = personIdsOf(req.method, path, req.body);
       if (!ids.length) return next();

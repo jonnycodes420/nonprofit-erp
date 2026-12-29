@@ -553,6 +553,11 @@ async function agentLeg(H) {
     ok("J11 the webhook took the completion", wh === 200, wh);
     const forged = await api("POST", "/public/checkout-signin", null, { sessionId: body11.sessionId, key: body11.key + "x" });
     ok("J11 a wrong key is refused", forged.status === 410 && !forged.body.token, forged);
+    const only11 = on => q(`UPDATE orgs SET require_mfa=$2 WHERE id=(SELECT org_id FROM close_links WHERE lower(contact_email)=lower($1) ORDER BY created_at DESC LIMIT 1)`, [SIGNUP_EMAIL, on]);
+    await only11(true);
+    const ruled = await api("POST", "/public/checkout-signin", null, body11);
+    await only11(false);
+    ok("J11 an organization that requires two-factor signs in at the front door", ruled.status === 410 && !ruled.body.token, ruled.status);
     const si = await api("POST", "/public/checkout-signin", null, body11);
     ok("J11 the key is traded for a session on the new org", si.status === 200 && si.body.token && si.body.user && si.body.user.email === SIGNUP_EMAIL, si.status + " " + JSON.stringify(si.body).slice(0, 200));
     ok("J11 the new org lands on onboarding (not yet onboarded)", si.body.org && Number(si.body.org.onboarding_complete) === 0, si.body.org);
