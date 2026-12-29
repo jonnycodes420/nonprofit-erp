@@ -337,7 +337,10 @@ async function sequencesGoOnce(pw) {
   const sd = await q(`SELECT donor_id, subject FROM milestone_drafts WHERE org_id=$1 AND source='sequence' ORDER BY donor_id`, [ORG]);
   ok("§1 each due sequence step (the builder's and the older one) becomes a draft too", sd.length === 2 && sd[0].donor_id === "d_s1_c" && /^Welcome/.test(sd[0].subject) && sd[1].donor_id === "d_s1_d", sd);
   const sdBody = (await q(`SELECT body FROM milestone_drafts WHERE org_id=$1 AND source='sequence' AND donor_id='d_s1_d'`, [ORG]))[0]?.body || "";
-  ok("§1 the draft keeps its figure as a key, never a stored number (TRUTH-3)", /\{\{total_giving\}\}/.test(sdBody) && !/totals \$/.test(sdBody), sdBody);
+  // FIX-279: TRUTH-3 asked for a key here, which rewrote her words. The step sends "$1,300" when email is on, so its draft says that too.
+  ok("§1 the draft holds the step's own words, figure and all, as the email would have (FIX-279)", sdBody === "A note from all of us. Your giving totals $1,300 so far.", sdBody);
+  const sdSeen = ((await api("GET", "/milestone-drafts", tok)).body || []).find(d => d.donor_id === "d_s1_d") || {};
+  ok("§1 and that is what Drafts to review shows", sdSeen.body === sdBody, sdSeen.body);
   const en = await q(`SELECT id, status FROM sequence_enrollments WHERE org_id=$1 ORDER BY id`, [ORG]);
   ok("§1 no enrollment is closed as unsubscribed: the person did nothing", en.every(e => e.status !== "unsubscribed" && e.status !== "stopped"), en);
   await api("POST", "/sequences/tracked/run", tok, { now: at });
