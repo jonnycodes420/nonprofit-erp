@@ -536,21 +536,21 @@ async function provisionOrgFromCloseLink(session) {
   // FIX-175: the org, its admin and the link's row are saved together or not at all. Stripe tells an event that failed
   // again, and half an org would have become a second one, or an account nobody could finish.
   const already = await withTransaction(async client => {
-    const tx = (sql, args) => runTx(client, sql, args);
+    const run = (sql, args) => runTx(client, sql, args);
     const made = await CLOSE.orgMadeBy((sql, args) => queryTx(client, sql, args), closeLinkId);
     if (made) return made;
-    await tx(
+    await run(
       `INSERT INTO orgs (id, name, onboarding_complete, org_slug, plan, subscription_status,
                          signed_at, trial_ends_at, stripe_subscription_id, close_link_id, ${billingCustomerColumn()}, emails_enabled, staff_mail_enabled)
        VALUES (?,?,0,?,?,'trialing',?,?,?,?,?,false,false)`,
       [orgId, link.org_name, orgSlug, plan.id, signedAt.toISOString(), trialEndsAt.toISOString(), subId, closeLinkId, customerId]
     );
-    await tx(
+    await run(
       "INSERT INTO users (id, org_id, email, password_hash, name, role) VALUES (?,?,?,?,?,?)",
       [userId, orgId, email, hash, inviteeDisplayName(email), "admin"]
     );
-    await require("../connections/alertReach").newOrgAlertDefaults(tx, userId);   // HONEST-3 item 2
-    await tx(
+    await require("../connections/alertReach").newOrgAlertDefaults(run, userId);   // HONEST-3 item 2
+    await run(
       `UPDATE close_links SET status='completed', org_id=?, stripe_customer_id=?, stripe_subscription_id=?, completed_at=NOW() WHERE id=?`,
       [orgId, customerId, subId, closeLinkId]
     );
