@@ -422,20 +422,29 @@ app.post("/admin/orgs/:id/change-plan", requireAuth, requireSuperAdmin, wrap(asy
   // nothing (there is no subscription) but told Settings, the band check and
   // `orgPlanTier` that the free period was over on the day it began.
   const [before] = await query(
-    "SELECT name, subscription_status, trial_ends_at, stripe_subscription_id FROM orgs WHERE id=?", [req.params.id]);
+    `SELECT name, subscription_status, trial_ends_at, stripe_subscription_id, ${billingCustomerColumn()} AS customer FROM orgs WHERE id=?`, [req.params.id]);
   if (!before) return res.status(404).json({ error: "Org not found" });
   const trialRunning = before.subscription_status === "trialing"
     && before.trial_ends_at && new Date(before.trial_ends_at).getTime() > Date.now();
   let status = (plan === "trial" || trialRunning) ? "trialing" : "active";
 
   // FIX-175: with a subscription on file, the status is never this button's to say. Stripe is asked, and only read.
-  const held = await ORG.subscriptionNow(billingStripe, before);
+  const held = await ORG.runningFor(billingStripe, before, before.customer);
   if (held.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: ORG.UNREAD });
-  if (held.state === "running") status = ["active", "trialing"].includes(held.sub.status) ? held.sub.status : "past_due";
+  // Hers ended, or none is on file, and another runs for the same customer: Steward holds that one from here. Two or more
+  // are charging her more than once, and which one to keep isn't Steward's to pick.
+  if (held.count > 1) return res.status(409).json({ error: "several_running", message: `Stripe has ${held.count} running subscriptions for ${before.name}, so nothing was changed. Cancel the extra ones in Stripe, then pick the plan again.` });
+  if (held.state === "running") status = ORG.standing(held.sub);
 
   const sets = ["plan=?", "subscription_status=?"], params = [plan, status];
   // It ended: what is granted is a plan with no subscription behind it, so nothing of the old one stays.
   if (held.state === "ended") sets.push("stripe_subscription_id=NULL", "billing_cancel_at=NULL", "billing_failed_cents=NULL", "billing_failed_at=NULL", "billing_next_attempt_at=NULL", "grace_until=NULL");
+  if (held.other) {
+    const D = require("./stripeDates");
+    sets.push("stripe_subscription_id=?", "billing_cancel_at=?", "current_period_end=COALESCE(?, current_period_end)", "trial_ends_at=COALESCE(?, trial_ends_at)");
+    params.push(held.sub.id, D.cancelDayOf(held.sub), D.periodEndOf(held.sub), D.iso(held.sub.trial_end));
+    if (status !== "past_due") sets.push("billing_failed_cents=NULL", "billing_failed_at=NULL", "billing_next_attempt_at=NULL", "grace_until=NULL");
+  }
   // Newly past due here: the same seven days a failed payment gives.
   if (status === "past_due" && before.subscription_status !== "past_due") sets.push("grace_until=NOW() + INTERVAL '7 days'");
   // The founding discount is a COUPON that follows the org across bands
@@ -446,6 +455,7 @@ app.post("/admin/orgs/:id/change-plan", requireAuth, requireSuperAdmin, wrap(asy
   const done = await run(`UPDATE orgs SET ${sets.join(", ")} WHERE id=? AND stripe_subscription_id IS NOT DISTINCT FROM ?`, params);
   if (!done.changes) return res.status(409).json({ error: "changed_meanwhile", message: `${before.name}'s subscription changed a moment ago, so nothing was changed here. Reload and try again.` });
   if (held.state === "ended" && req.audit) req.audit.summary(`Plan set to ${plan} for ${before.name}. Its ended Stripe subscription, ${before.stripe_subscription_id}, was taken off.`);
+  if (held.other && req.audit) req.audit.summary(`Plan set to ${plan} for ${before.name}. Stripe's running subscription, ${held.sub.id}, is on file${before.stripe_subscription_id ? ` in place of ${before.stripe_subscription_id}, which ended` : ""}.`);
   const orgs = await query("SELECT * FROM orgs WHERE id=?", [req.params.id]);
   res.json(orgs[0]);
 }));

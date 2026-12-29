@@ -30,6 +30,29 @@ async function subscriptionNow(stripe, org) {
   }
 }
 
+
+// CAN SHE BE SOLD A SUBSCRIPTION? The one on file, then every other one on her Stripe customer: she can have ended the one
+// Steward holds while another goes on charging. `other` is that one, which Steward isn't holding (`count` of them).
+async function runningFor(stripe, org, customer) {
+  const held = await subscriptionNow(stripe, org);
+  if (held.state === "running" || held.state === "unread" || !stripe || !customer) return held;
+  try {
+    const all = await stripe.subscriptions.list({ customer, status: "all", limit: 100 }, { timeout: 10000, maxNetworkRetries: 1 });
+    const runs = all.data.filter(s => !OVER.includes(s.status));
+    return runs.length ? { state: "running", sub: runs[0], other: true, count: runs.length } : held;
+  } catch (e) {
+    if (e && e.code === "resource_missing" && !/exists in live mode/i.test(e.message || "")) return held;
+    console.error(`[billing] the subscriptions of ${customer} couldn't be read:`, e && e.message);
+    return { state: "unread", sub: null };
+  }
+}
+// What a door on /admin says when the one that runs isn't the one Steward holds.
+const notHeld = name => `Stripe has a running subscription for ${name} that Steward isn't holding, so nothing was made. Pick its plan again in Organizations, and Steward will hold that one.`;
+// How a running subscription stands, in the words Steward keeps.
+const standing = sub => (["active", "trialing"].includes(sub.status) ? sub.status : "past_due");
+// Her row, held until the transaction ends, so two people can't both find that she has no open link.
+const hold = async (tx, id) => { await tx(`SELECT id FROM orgs WHERE id = ? FOR UPDATE`, [id]); };
+
 async function orgsById(query, ids) {
   const want = [...new Set((ids || []).filter(Boolean))];
   if (!want.length) return new Map();
@@ -59,4 +82,4 @@ const saveSetting = (run, key, value, who) =>
   run(`INSERT INTO admin_settings (key, value, updated_at, updated_by) VALUES (?, ?::jsonb, NOW(), ?)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW(), updated_by = EXCLUDED.updated_by`, [key, JSON.stringify(value), who]);
 
-module.exports = { ended, OVER, UNREAD, subscriptionNow, orgsById, orgById, withSubscription, orgByContact, personName, markSignedBy, setting, saveSetting };
+module.exports = { ended, OVER, UNREAD, subscriptionNow, runningFor, notHeld, standing, hold, orgsById, orgById, withSubscription, orgByContact, personName, markSignedBy, setting, saveSetting };

@@ -14,7 +14,7 @@ const CLOSE = require("../billing/closeDone");   // BILL-1: the one door to clos
 const FOOTER = require("../../shared/billing/invoiceFooter");   // PAYCHECK-1: the check line on her invoices
 const { CHECK_LINE } = require("../../shared/billing/payByCheck");
 const ORG = require("../orgs/billingOrg");
-const { newsFor } = require("../billing/subscriptionNews");   // FIX-175
+const { newsFor, attaching, kept } = require("../billing/subscriptionNews");   // FIX-175
 const { withTransaction, queryTx, runTx } = require("../db/query");
 const ORG_KIND = require("../orgs/orgKind");   // ADMIN-CLEAN: real subscription amounts
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -115,11 +115,13 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
         // she was promised on the very screen she was promised it.
         let status = "active";
         let trialEnd = null;
-        let subMrrCents = null, over = false;
-        if (obj.subscription) {
+        let subMrrCents = null, cancelDay = null;
+        // FIX-175: told again after that subscription ended, or while a different one runs, this Checkout starts nothing.
+        const door = await attaching(newsDeps, orgId, STRIPE_DATES.idOf(obj.subscription)), sub = door.sub;
+        if (sub) {
           try {
-            const sub = await billingStripe.subscriptions.retrieve(obj.subscription);
-            over = ORG.OVER.includes(sub.status);
+            status = ORG.standing(sub);
+            cancelDay = STRIPE_DATES.cancelDayOf(sub);
             subMrrCents = ORG_KIND.monthlyCentsFromSubscription(sub);
             periodEnd = STRIPE_DATES.periodEndOf(sub);
             if (sub.status === "trialing") {
@@ -128,18 +130,18 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
             }
           } catch {}
         }
-        // FIX-175: told again after that subscription ended, this Checkout starts nothing.
-        if (!over) await run(
+        if (door.attach) kept(await run(
           `UPDATE orgs SET plan=?, subscription_status=?, stripe_subscription_id=?, current_period_end=?,
-                  trial_ends_at=COALESCE(?, trial_ends_at), grace_until=NULL, billing_cancel_at=NULL WHERE id=?`,
-          [plan, status, obj.subscription || null, periodEnd, trialEnd, orgId]
-        );
-        if (subMrrCents != null && !over) await recordBillingMrr(orgId, subMrrCents);
+                  trial_ends_at=COALESCE(?, trial_ends_at),
+                  grace_until=${status === "past_due" ? "COALESCE(grace_until, NOW() + INTERVAL '7 days')" : "NULL"}, billing_cancel_at=? WHERE ${HELD}`,
+          [plan, status, STRIPE_DATES.idOf(obj.subscription), periodEnd, trialEnd, cancelDay, orgId, door.held]
+        ), orgId);
+        if (subMrrCents != null && door.attach) await recordBillingMrr(orgId, subMrrCents);
         // BILL-1: a close link for an org that already exists carries its orgId, so it lands here, and its row used to
         // stay "Waiting" after she signed. The row and the card are brought up to date; no email is added.
-        if (obj.metadata?.closeLinkId) {
+        if (obj.metadata?.closeLinkId && (door.attach || door.why === "over")) {
           await CLOSE.markSigned({ run, billingCustomerColumn }, obj, orgId);
-          if (obj.subscription && !over) await refreshBillingCard(orgId, STRIPE_DATES.idOf(obj.subscription));
+          if (obj.subscription && door.attach) await refreshBillingCard(orgId, STRIPE_DATES.idOf(obj.subscription));
         }
       }
       // PRICING-1 · THE SETUP FEE, ONCE. Checkout charged it on the first
@@ -177,6 +179,7 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
         // FIX-175: a payment that was made is always recorded. It makes the org active only when it is for the
         // subscription she has now, and that one is running.
         const news = await newsFor(newsDeps, orgId, event);
+        if (news.untold) await markSubscriptionEnded(orgId, news.held);
         const status = news.live ? news.live.status : "active";
         const periodEnd = news.live ? STRIPE_DATES.periodEndOf(news.live) : STRIPE_DATES.invoicePeriod(obj).end;
         if (news.about === "hers" && ["active", "trialing"].includes(status)) await run(
@@ -189,6 +192,7 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
       }
     } else if (event.type === "invoice.payment_failed") {
       const news = orgId ? await newsFor(newsDeps, orgId, event) : null;
+      if (news && news.untold) await markSubscriptionEnded(orgId, news.held);
       if (news && news.about === "hers" && !(news.live && ["active", "trialing"].includes(news.live.status))) {
         // BILL-1: what is owed and when Stripe tries again, so Billing can say what happens next.
         await run(
@@ -202,11 +206,12 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
       // Stripe statuses we care about: active/trialing (→ active), past_due,
       // canceled/unpaid (→ downgrade + re-lock, mirrors .deleted).
       const news = orgId ? await newsFor(newsDeps, orgId, event) : null;
+      if (news && news.untold) await markSubscriptionEnded(orgId, news.held);
       if (news && news.about === "hers") {
-        if (news.live) obj = news.live;   // FIX-175: late news is read as Stripe has it now
+        if (news.live) obj = news.live;   // FIX-175: news is read as Stripe has it now
         const s = obj.status;
         const periodEnd = STRIPE_DATES.periodEndOf(obj);
-        await run(`UPDATE orgs SET billing_cancel_at=? WHERE ${HELD}`, [obj.cancel_at_period_end ? STRIPE_DATES.iso(obj.cancel_at) || periodEnd : STRIPE_DATES.iso(obj.cancel_at), orgId, news.held]);   // BILL-1
+        await run(`UPDATE orgs SET billing_cancel_at=? WHERE ${HELD}`, [STRIPE_DATES.cancelDayOf(obj), orgId, news.held]);   // BILL-1
         if (s === "active" || s === "trialing") {
           // Derive from the live price so a Customer-Portal plan switch
           // (Core ↔ Team) flips the tier even though metadata.plan is stale.
@@ -477,12 +482,9 @@ async function provisionOrgFromCloseLink(session) {
   // than recomputing it, so Stripe and Steward cannot disagree about the one
   // date the contract names; trialEnd.js defines the same arithmetic and
   // tests/trial-end.test.js pins it.
-  let sub = null;
-  if (session.subscription && billingStripe) {
-    const subId = typeof session.subscription === "string" ? session.subscription : session.subscription.id;
-    try { sub = await billingStripe.subscriptions.retrieve(subId); }
-    catch (e) { console.error("[close-link] could not retrieve subscription:", e.message); }
-  }
+  // FIX-175: one that ended before this was saved starts nothing, and never takes the place of one that runs.
+  const door = await attaching(newsDeps, attachToOrgId, STRIPE_DATES.idOf(session.subscription)), sub = door.sub;
+  if (!door.attach) return null;
   const signedAt = sub?.trial_start ? new Date(sub.trial_start * 1000) : new Date();
   const trialEndsAt = sub?.trial_end ? new Date(sub.trial_end * 1000) : computeTrialEnd(signedAt);
 
@@ -502,12 +504,12 @@ async function provisionOrgFromCloseLink(session) {
       if (process.env.SENTRY_DSN) Sentry.captureMessage(`close-link ${closeLinkId}: target org vanished`, "error");
       return null;
     }
-    await run(
+    kept(await run(
       `UPDATE orgs SET plan=?, subscription_status='trialing', signed_at=?, trial_ends_at=?,
                        stripe_subscription_id=?, close_link_id=?, ${billingCustomerColumn()}=?
-        WHERE id=?`,
-      [plan.id, signedAt.toISOString(), trialEndsAt.toISOString(), subId, closeLinkId, customerId, attachToOrgId]
-    );
+        WHERE ${HELD}`,
+      [plan.id, signedAt.toISOString(), trialEndsAt.toISOString(), subId, closeLinkId, customerId, attachToOrgId, door.held]
+    ), attachToOrgId);
     await run(
       `UPDATE close_links SET status='completed', org_id=?, stripe_customer_id=?, stripe_subscription_id=?, completed_at=NOW() WHERE id=?`,
       [attachToOrgId, customerId, subId, closeLinkId]

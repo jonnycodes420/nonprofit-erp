@@ -26,6 +26,7 @@ const PRICING = require("../billing/pricing");
 const ORDER = require("./orderRoutes");   // ORDER-1
 const LT = require("./linkTruth");   // BILL-1
 const ORG = require("../orgs/billingOrg");
+const ONE = require("../billing/oneCheckout");
 const CHECK = require("./checkStep");   // PAYCHECK-1
 const PAY = require("../../shared/billing/payByCheck");
 const { withFooter } = require("../../shared/billing/invoiceFooter");
@@ -59,8 +60,9 @@ function mount(ctx) {
   app.post("/admin/orgs/:id/start-links", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
     const org = await orgFor(req.params.id);
     if (!org) return res.status(404).json({ error: "no_such_org", message: "That organization does not exist." });
-    const held = await ORG.subscriptionNow(billingStripe, org);   // FIX-175: Stripe's answer, not the status on file
+    const held = await ORG.runningFor(billingStripe, org, org.billing_customer_id);   // FIX-175: Stripe's answer, not the status on file
     if (held.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: ORG.UNREAD });
+    if (held.other) return res.status(409).json({ error: "already_subscribed", message: ORG.notHeld(org.name) });
     const subscribed = held.state === "running";
     // ORDER-1 item 5: an org already paying signs its order too; signing it makes no second subscription.
     if (subscribed && (req.body || {}).order) return ORDER.create(req, res, org, await whoName(req), { subscribed: true });
@@ -166,11 +168,20 @@ function mount(ctx) {
     const b = req.body || {};
     // FIX-175: an order made as already paying asks for no card. If that subscription has ended since, signing it would
     // set up a plan nothing ever charges, so it isn't signed.
+    // And any other order asks for a card or an invoice, so it is refused while a subscription runs: a second one would
+    // charge her twice. Her own check order's subscription isn't a second one: that is the same order, tried again.
+    const kept = link.signed_at ? "Your signature is saved and nothing was charged." : "Nothing was signed and nothing was charged.";
+    const sells = link.order_json && link.order_json.subscribed ? false : link.price_cents > 0;
+    const plannedOrg = await orgOf(link.org_id);
+    const held = billingStripe && (sells || (link.order_json && link.order_json.subscribed)) ? await ORG.runningFor(billingStripe, plannedOrg, plannedOrg.billing_customer_id) : { state: "none" };
     if (link.order_json && link.order_json.subscribed) {
-      const held = await ORG.subscriptionNow(billingStripe, await orgOf(link.org_id));
-      const kept = link.signed_at ? "Your signature is saved and nothing was charged." : "Nothing was signed and nothing was charged.";
-      if (held.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: `This order couldn't be checked just now. ${kept} Try again in a minute.` });
-      if (held.state !== "running") return res.status(409).json({ error: "plan_ended", message: `This order was written for a Steward plan that has since ended, so it can't be used. ${kept} Ask your Steward contact for a new order.` });
+      if (held.state === "unread" || !billingStripe) return res.status(503).json({ error: "stripe_unreachable", message: `This order couldn't be checked just now. ${kept} Try again in a minute.` });
+      if (held.state !== "running" || held.other) return res.status(409).json({ error: "plan_ended", message: `This order was written for a Steward plan that has since ended, so it can't be used. ${kept} Ask your Steward contact for a new order.` });
+    }
+    if (sells && held.state === "running") {
+      const own = (held.sub.metadata || {}).startLinkId === link.id, byCheck = (PAY.isWay(b.payBy) ? b.payBy : link.pay_by) === "check";
+      if (own && !byCheck) return res.status(409).json({ error: "already_done", message: "This order is signed and your plan is set up. Reload the page in a minute." });
+      if (!own) return planRuns(res, plannedOrg, kept);
     }
     if (link.order_json) {   // ORDER-1: the order is signed by ORDER.sign; the card step below is shared
       if (state === "open") {
@@ -180,7 +191,7 @@ function mount(ctx) {
       // PAYCHECK-1: she can still choose another way after signing (a card page she couldn't finish, a check instead).
       else if (PAY.isWay(b.payBy)) await run(`UPDATE start_links SET pay_by=? WHERE id=? AND status='signed'`, [b.payBy, link.id]);
       const [fresh] = await query(`SELECT * FROM start_links WHERE id=?`, [link.id]);
-      if (fresh.pay_by === "check") return payByCheck(req, res, fresh);
+      if (fresh.pay_by === "check") return payByCheck(req, res, fresh, held);
       if (fresh.order_json.subscribed) {   // already paying: the card on file stays; no Checkout, no second subscription
         await run(`UPDATE start_links SET status='completed', completed_at=COALESCE(completed_at, NOW()) WHERE id=? AND status='signed'`, [link.id]);
         await require("./startComplete").stampPaperDone(link.org_id);
@@ -196,6 +207,7 @@ function mount(ctx) {
       let session;
       try {
         if (!billingStripe) throw Object.assign(new Error("Billing has no Stripe key on this server."), { code: "billing_unavailable" });
+        if (sells && !(await onlyOne(fresh, held))) return planRuns(res, org, "Your signature is saved and nothing was charged.");
         const tz = await orgTzName(link.org_id);
         session = await billingStripe.checkout.sessions.create(await checkoutParams({ link: fresh, org, token: req.params.token, tz }));
       } catch (err) {
@@ -238,6 +250,7 @@ function mount(ctx) {
     let session;
     try {
       if (!billingStripe) throw Object.assign(new Error("Billing has no Stripe key on this server."), { code: "billing_unavailable" });
+      if (sells && !(await onlyOne(fresh, held))) return planRuns(res, org, "Your signature is saved and nothing was charged.");
       session = await billingStripe.checkout.sessions.create(await checkoutParams({ link: fresh, org, token: req.params.token, tz }));
     } catch (err) {
       return CARD.failed({ run, opsAlert, req, res, link: fresh, orgName: org && org.name, err });
@@ -252,13 +265,22 @@ function mount(ctx) {
   // The org as both payment steps need it: its Stripe customer, and (PAYCHECK-1) the subscription a check moves to invoices.
   async function orgOf(id) { return (await query(`SELECT id, name, stripe_subscription_id, ${billingCustomerColumn()} AS billing_customer_id FROM orgs WHERE id=?`, [id]))[0]; }
 
+  // FIX-175: before a Checkout or a check subscription is made. False when she has a plan by another way in; throws when
+  // Stripe can't say, which is the card step's failure: her signature stays and she can try again.
+  async function onlyOne(link, held) {
+    if (held.state === "unread") throw new Error("Stripe couldn't be asked whether a subscription is running.");
+    return ONE.closeOthers({ query, stripe: billingStripe }, link.org_id, link.id);
+  }
+  const planRuns = (res, org, kept) => res.status(409).json({ error: "already_subscribed", message: `${org.name} already has a Steward plan, so this order isn't needed. ${kept}` });
+
   // PAYCHECK-1: signed, paying by check. No card and no Checkout; the order is done.
-  async function payByCheck(req, res, link) {
+  async function payByCheck(req, res, link, held) {
     const org = await orgOf(link.org_id);
     const sig = await ORDER.signatureOf(link.id);
     const body = { payBy: "check", confirmation: ORDER.confirmation(sig, "check") };
     try {
       if (!billingStripe) throw Object.assign(new Error("Billing has no Stripe key on this server."), { code: "billing_unavailable" });
+      if (!link.order_json.subscribed && !(await onlyOne(link, held))) return planRuns(res, org, "Your signature is saved and nothing was charged.");
       const product = link.order_json.subscribed ? null
         : (await require("../billing/bandProduct").productFor(billingStripe, link.tier_id, { mode: require("../billing/stripeKeys").billingStripeMode() })).id;
       const r = await CHECK.start({ ...ctx, customerFor }, { link, org, product });

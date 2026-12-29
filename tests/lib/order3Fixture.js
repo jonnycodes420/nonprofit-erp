@@ -54,6 +54,7 @@ function startMock(port = BILLING_MOCK_PORT) {
         if (plant.checkoutFail) return send({ error: { type: "api_error", message: "mock: Stripe could not be reached" } }, 500);
         return send({ id: "cs_test_ord3_" + seen.length, object: "checkout.session", url: "https://checkout.stripe.test/ord3/" + seen.length });
       }
+      if (req.method === "GET" && u.pathname === "/v1/subscriptions") return send({ object: "list", has_more: false, data: [] });   // FIX-175: asked before anything is sold
       if (req.method === "POST" && u.pathname === "/v1/customers") return send({ id: "cus_ord3_new", object: "customer" });
       return send({ error: { message: "mock: " + req.method + " " + req.url } }, 404);
     });

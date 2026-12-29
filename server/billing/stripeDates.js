@@ -21,6 +21,8 @@ function invoicePeriod(inv) {
 }
 // The subscription an invoice is for, or null for one that is for none. Newer API versions keep it under `parent`.
 const invoiceSubscription = inv => idOf(inv && inv.subscription) || idOf(inv && inv.parent && inv.parent.subscription_details && inv.parent.subscription_details.subscription);
+// The day she cancelled for, or null while it goes on.
+const cancelDayOf = sub => iso(sub && sub.cancel_at) || (sub && sub.cancel_at_period_end ? periodEndOf(sub) : null);
 // The card Stripe would charge: the subscription's own, else the customer's default. Null when there is none.
 function cardOf(sub) {
   const cus = sub && typeof sub.customer === "object" ? sub.customer : null;
@@ -31,4 +33,4 @@ function cardOf(sub) {
 // A count of cents Stripe or Steward stored as a whole number (pg hands a BIGINT back as text). null stays null.
 const wholeCents = v => (v == null || v === "" ? null : Math.round(+v));
 
-module.exports = { wholeCents, iso, idOf, periodEndOf, invoicePeriod, invoiceSubscription, cardOf };
+module.exports = { wholeCents, iso, idOf, periodEndOf, invoicePeriod, invoiceSubscription, cancelDayOf, cardOf };
