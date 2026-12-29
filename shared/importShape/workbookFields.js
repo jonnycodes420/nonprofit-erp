@@ -4,6 +4,7 @@
 import { normalizeHeader } from "./headers.js";
 import { validateMappingChoice } from "./columns.js";
 import { detectExclusionColumn } from "../customFieldShape.js";
+import { DO_NOT_HEADERS } from "../doNotWords.js";
 
 // ── Part 4.2 — THE STANDARD LIST IS COMPLETE. One entry per standard field,
 // with the header vocabulary that auto-maps to it. Aliases match the WHOLE
@@ -48,10 +49,10 @@ export const STANDARD_DONOR_FIELDS = [
   { key: "aboutThem",  label: "About them",   aliases: ["about them", "about"] },   // DATES-1
   // The flag family (BUILD-58/BUILD-80) — detectExclusionColumn routes these;
   // they are here so the DROPDOWN shows them as standard targets too.
-  { key: "doNotMail",    label: "Do not mail",    aliases: ["do not mail", "dnm", "no mail"], flag: true },
-  { key: "doNotSolicit", label: "Do not solicit", aliases: ["do not solicit", "dns", "no solicit", "no appeals"], flag: true },
-  { key: "doNotEmail",   label: "Do not email",   aliases: ["do not email", "no email"], flag: true },
-  { key: "doNotContact", label: "Do not contact", aliases: ["do not contact", "dnc", "no contact"], flag: true },
+  { key: "doNotMail",    label: "Do not mail",    aliases: DO_NOT_HEADERS.doNotMail.map(normHdr), flag: true },
+  { key: "doNotSolicit", label: "Do not solicit", aliases: DO_NOT_HEADERS.doNotSolicit.map(normHdr), flag: true },
+  { key: "doNotEmail",   label: "Do not email",   aliases: DO_NOT_HEADERS.doNotEmail.map(normHdr), flag: true },
+  { key: "doNotContact", label: "Do not contact", aliases: DO_NOT_HEADERS.doNotContact.map(normHdr), flag: true },
   { key: "deceased",     label: "Deceased",       aliases: ["deceased", "is deceased", "deceased?"], flag: true },
   { key: "deceasedDate", label: "Date of death",  aliases: ["date of death", "deceased date"], flag: true },
   { key: "status",     label: "Status",       aliases: ["status", "donor status"] },

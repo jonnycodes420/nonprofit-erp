@@ -852,7 +852,7 @@ async function writePlan({ req, body, importId, who, report }) {
       const spouse = p.people[i] && p.people[i].spouse ? p.people[i].spouse : (i === 0 && p.spouseName ? p.spouseName : null);
       newRows.push([id, orgId, x.name || p.name, i === 0 ? p.email : null, i === 0 ? p.phone : null, p.address, p.address2, p.city, p.state, p.zip, p.country || null,
         i === 0 ? p.externalId : null, p.kind === "organization" ? "organisation" : (p.kind === "anonymous" ? "anonymous" : "person"), spouse,
-        stageForRoles(p.roles), "active", JSON.stringify(p.tags || []), JSON.stringify(p.personTypes || ["other"]), !!(c.optOut || c.doNotEmail), !!c.doNotContact, !!c.doNotMail,
+        stageForRoles(p.roles), "active", JSON.stringify(p.tags || []), JSON.stringify(p.personTypes || ["other"]), !!(c.optOut || c.doNotEmail), !!c.doNotContact, !!c.doNotSolicit, !!c.doNotMail,
         !!c.doNotCall, !!c.deceased, who.id, who.name, importId,
         // IMPORT-5 (7d): a note on the row said the phone is wrong, or the mail came back
         !!(p.phoneBad && (i === 0 ? p.phone : null)), p.phoneBad && i === 0 && p.phone ? badWhy(p.phoneBad, body.fileName) : null,
@@ -867,7 +867,7 @@ async function writePlan({ req, body, importId, who, report }) {
     ids.forEach(id => touched.add(id));
   }
   const DCOLS = ["id", "org_id", "name", "email", "phone", "address", "address2", "city", "state", "zip", "country", "external_donor_id", "kind", "spouse_name",
-    "stage", "status", "tags", "person_types", "do_not_email", "do_not_contact", "do_not_mail", "do_not_call", "deceased", "created_by", "created_by_name", "created_import_id",
+    "stage", "status", "tags", "person_types", "do_not_email", "do_not_contact", "do_not_solicit", "do_not_mail", "do_not_call", "deceased", "created_by", "created_by_name", "created_import_id",
     "phone_unreachable", "phone_unreachable_reason", "address_unmailable", "address_unmailable_reason", "address_unmailable_at", "about_them", "external_donor_ids"];
   for (let k = 0; k < newRows.length; k += JOB_BATCH) {
     await insertRows(`INSERT INTO donors (${DCOLS.join(",")})`, DCOLS, newRows.slice(k, k + JOB_BATCH), { person_types: "::jsonb", external_donor_ids: "::jsonb" });
@@ -915,7 +915,7 @@ async function writePlan({ req, body, importId, who, report }) {
   // read each of them twice); only a person the file changes is written.
   const beforeOf = new Map(), matchedList = [...matchedIds];
   for (let k = 0; k < matchedList.length; k += JOB_BATCH) for (const r of await query(`SELECT id, tags, email, phone, address, address2, city, state, zip, external_donor_id, person_types, about_them,
-        do_not_email, do_not_contact, do_not_mail, do_not_call, deceased, phone_unreachable, phone_unreachable_reason, address_unmailable, address_unmailable_reason, address_unmailable_at
+        do_not_email, do_not_contact, do_not_solicit, do_not_mail, do_not_call, deceased, phone_unreachable, phone_unreachable_reason, address_unmailable, address_unmailable_reason, address_unmailable_at
         FROM donors WHERE org_id=? AND id = ANY(?)`, [orgId, matchedList.slice(k, k + JOB_BATCH)])) beforeOf.set(r.id, r);
   await PEOPLE.snapshot(run, orgId, importId, matchedList);
   const saidAgain = [];
@@ -947,7 +947,7 @@ async function writePlan({ req, body, importId, who, report }) {
         external_donor_id: before.external_donor_id || (first ? p.externalId : null) || null,
         about_them: before.about_them || (first ? p.aboutThem : null) || null,
         person_types: nextTypes, do_not_email: before.do_not_email || !!(c.optOut || c.doNotEmail), do_not_contact: before.do_not_contact || !!c.doNotContact,
-        do_not_mail: before.do_not_mail || !!c.doNotMail, do_not_call: before.do_not_call || !!c.doNotCall, deceased: before.deceased || !!c.deceased,
+        do_not_solicit: before.do_not_solicit || !!c.doNotSolicit, do_not_mail: before.do_not_mail || !!c.doNotMail, do_not_call: before.do_not_call || !!c.doNotCall, deceased: before.deceased || !!c.deceased,
         phone_unreachable: before.phone_unreachable ?? null, phone_unreachable_reason: before.phone_unreachable_reason ?? null,
         address_unmailable: before.address_unmailable ?? null, address_unmailable_reason: before.address_unmailable_reason ?? null, address_unmailable_at: before.address_unmailable_at ?? null,
       };
@@ -963,11 +963,11 @@ async function writePlan({ req, body, importId, who, report }) {
       const changed = Object.keys(after).filter(k => JSON.stringify(after[k] ?? null) !== JSON.stringify(before[k] ?? null));
       if (!changed.length) continue;
       await run(`UPDATE donors SET email=?, phone=?, address=?, address2=?, city=?, state=?, zip=?, external_donor_id=?, about_them=?, person_types=?::jsonb,
-                                   do_not_email=?, do_not_contact=?, do_not_mail=?, do_not_call=?, deceased=?,
+                                   do_not_email=?, do_not_contact=?, do_not_solicit=?, do_not_mail=?, do_not_call=?, deceased=?,
                                    phone_unreachable=?, phone_unreachable_reason=?, address_unmailable=?, address_unmailable_reason=?, address_unmailable_at=?, updated_at=NOW()
                   WHERE id=? AND org_id=?`,
         [after.email, after.phone, after.address, after.address2, after.city, after.state, after.zip, after.external_donor_id, after.about_them, JSON.stringify(after.person_types),
-         after.do_not_email, after.do_not_contact, after.do_not_mail, after.do_not_call, after.deceased,
+         after.do_not_email, after.do_not_contact, after.do_not_solicit, after.do_not_mail, after.do_not_call, after.deceased,
          after.phone_unreachable, after.phone_unreachable_reason, after.address_unmailable, after.address_unmailable_reason, after.address_unmailable_at, id, orgId]);
       beforeOf.set(id, { ...before, ...after });
     }
