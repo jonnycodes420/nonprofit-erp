@@ -28,10 +28,11 @@ function softByHeader(role, type) {
   return !!(typeCol && SOFT_TYPE_HDR_RE.test(String(typeCol.header || "").trim()) && /^soft\b/i.test(String(type || "").trim()));
 }
 import {
-  RESTRICTION_CODES, MAILING_REMOVE_RE, SHARED_PHONE_MAX, countLines, demotePeopleSheetAmounts, mergedLinesOf,
+  MAILING_REMOVE_RE, SHARED_PHONE_MAX, countLines, demotePeopleSheetAmounts, mergedLinesOf,
   partnersAndHouseholds, spouseQuestion, choiceLines, amountChecks, notePreferences, personFields, peopleSheetGiftsOf,
   dateColumnLines,
 } from "../sheetReadLines.js";
+import { DO_NOT_HEADERS, marksNamed, readDoNot, unreadMarksOf } from "../doNotWords.js";
 import {
   ROLE_LABELS, SHEET_ROLES, OPT_OUT_WORDS, EVENT_WORD_RE, ENGAGE_ROLES, COMMS_ROLES, NOTES_HDR_RE, SHEET_FIGURE_RE,
   NUMERIC_TOTAL_RE, STATUS_PAID, STATUS_PLEDGE, STATUS_ASIDE, TYPE_GIFT, TYPE_ASIDE, GIFT_CATEGORY_HDR,
@@ -362,6 +363,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
   const merged = [];   // IMPORT-5 (7c): rows read into a person already on the list
   const occ = new Map(), rowCk = rowChecks(answers), idOnce = GR.giftIdOnce(), emailOnlyUsed = []; let amountColumnCents = 0;   // HONOR-1: the file's own Amount column, every row
   const sourceFile = s(fileName) || "your file";
+  const unreadMarks = [];   // FIX-153: the cells of a do-not column nobody could read, each with its row
   const personGiftCents = new Map();   // for "Gave at dinner" checks
   const keptHeaders = new Map();       // header → { header, sheet, count }
   for (const t of usable) {
@@ -562,10 +564,12 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
           if (at.attended || at.rsvp) person.roles.add("guest");
         }
         const src = (c, v) => ({ header: c.header, value: v, sheet: tt.sheet, file: sourceFile });
-        for (const r of COMMS_ROLES) {
-          const c = role(r); if (!c) continue;
+        for (const c of tt.cols.filter(c => COMMS_ROLES.has(c.role))) {   // FIX-153: every column that names a choice, two of the same included
+          const r = c.role;
           const raw0 = s(cellOf(tt, bb, c)); if (!raw0) continue;
           const raw = c.values && c.values[raw0.toLowerCase()] ? c.values[raw0.toLowerCase()] : raw0;   // IMPORT-12: a system's own words
+          // FIX-153: "DNC" in a mailing-list or opt-out column is still that no
+          if (r === "mailingList" || r === "optOut") for (const k of marksNamed(raw)) if (k === "doNotContact" || k === "doNotSolicit") person.comms[k] = person.comms[k] || { ...src(c, raw), line: bb.line };
           if (r === "mailingList") {
             // IMPORT-8: the choice column's own cell ("Unsubscribed", "please remove
             // me"), never a note elsewhere on the row
@@ -574,13 +578,18 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
             continue;
           }
           if (r === "commRestrictions") {
-            for (const [k, re] of RESTRICTION_CODES) if (re.test(raw)) person.comms[k] = person.comms[k] || src(c, raw);
+            for (const k of marksNamed(raw)) person.comms[k] = person.comms[k] || { ...src(c, raw), line: bb.line };
             continue;
           }
           if (r === "optOut") { if (truthy(raw) === true || OPT_OUT_WORDS.test(raw)) person.comms.optOut = person.comms.optOut || src(c, raw); continue; }
+          if (r in DO_NOT_HEADERS) {   // FIX-153: a yes, or the cell's own words ("DNC"); one that is neither is shown to her
+            const read = readDoNot(r, raw, truthy(raw) === true);
+            for (const k of read.marks) person.comms[k] = person.comms[k] || { ...src(c, raw), line: bb.line };
+            if (read.unread) unreadMarks.push({ sheet: tt.sheet, line: bb.line, name: person.name, header: c.header, value: raw.slice(0, 120) });
+            continue;
+          }
           if (truthy(raw) !== true) continue;
           if (r === "deceased") keepDeath(person, named, { ...src(c, raw), line: bb.line });   // FIX-144: every row's own yes, with whom it names
-          else person.comms[r] = person.comms[r] || src(c, raw);
         }
         // IMPORT-8: a note that reads like a preference is listed, nothing set
         notePreferences(person, tt.cols.filter(c => !COMMS_ROLES.has(c.role)).map(c => ({ header: c.header, role: c.role, value: s(cellOf(tt, bb, c)) })), tt.sheet, bb.line, note => keepDeath(person, named, { ...note, file: sourceFile, fromNote: true }));
@@ -1066,7 +1075,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
         reason: c.disposition === "skipped" ? c.skipReason : c.reason, disposition: c.disposition, links: !!c.links, sample: c.profile.sample })),
       refused: t.refused })),
     dateLines: dateColumnLines(tables, new Set(pledges.map(p => p.sheet))),   // FIX-89 item 4
-    ownCreditRows, refused, amountColumnCents: giftTables.length ? amountColumnCents : null, emailOnlyNoAmount: [...aside.filter(a => a.emailOnly), ...emailOnlyUsed].filter(r => r.cents == null).length, people: peopleList, gifts, pledges, aside, refunds, softCredits: soft.credits, totals, flags, notes, questions, help, nearMisses, totalOfChecks, totalChecks, checkLine: checkHeadline(usable.reduce((a, t) => a + (t.readCount || 0), 0), totalChecks), peopleSheetGifts, merged, rowAccount, rowLedger, rowFacts, commsLines, prefNotes, mergedLines, countLines: null, householdGroups: [...householdGroups].map(([k, g]) => ({ key: k, ...g })), householdLine,
+    ownCreditRows, refused, amountColumnCents: giftTables.length ? amountColumnCents : null, emailOnlyNoAmount: [...aside.filter(a => a.emailOnly), ...emailOnlyUsed].filter(r => r.cents == null).length, people: peopleList, gifts, pledges, aside, refunds, softCredits: soft.credits, totals, flags, notes, questions, help, nearMisses, totalOfChecks, totalChecks, checkLine: checkHeadline(usable.reduce((a, t) => a + (t.readCount || 0), 0), totalChecks), peopleSheetGifts, merged, rowAccount, rowLedger, rowFacts, commsLines, unreadMarks: unreadMarksOf(unreadMarks), prefNotes, mergedLines, countLines: null, householdGroups: [...householdGroups].map(([k, g]) => ({ key: k, ...g })), householdLine,
     nearDuplicates: nearDupes, noteRows, namesCleaned, giftsDeposited: answers.giftsDeposited === "no" ? "no" : "yes",
     addressExample: (() => { const p = peopleList.find(x => x.addressFrom); return p ? { from: p.addressFrom, address: p.address, address2: p.address2, city: p.city, state: p.state, zip: p.zip } : null; })(),
     columns: columnList, columnAccount, keptHeaders: [...keptHeaders.values()], notesSheets, figureChecks, sheetKindRefused,
@@ -1093,7 +1102,7 @@ export function understand({ sheets = [], fileName = "", today, overrides = {}, 
       invited: att.filter(p => p.attendance.invited).reduce((a, p) => a + members(p), 0),
       rsvp: att.filter(p => p.attendance.rsvp === true).reduce((a, p) => a + members(p), 0),
       attended: att.filter(p => p.attendance.attended).reduce((a, p) => a + members(p), 0),
-      optOuts: comm("optOut"), doNotContact: comm("doNotContact"), doNotMail: comm("doNotMail"), doNotCall: comm("doNotCall"),
+      optOuts: comm("optOut"), doNotContact: comm("doNotContact"), doNotSolicit: comm("doNotSolicit"), doNotMail: comm("doNotMail"), doNotCall: comm("doNotCall"),
       doNotEmail: comm("doNotEmail"), deceased: comm("deceased"), optIns: comm("optIn"), prefNotes: prefNotePeople.length,
       kept: keptHeaders.size, nearMisses: nearMisses.length, merged: merged.length,
       nearDuplicates: nearDupes.length, nearDuplicatesSame: nearDupes.filter(x => x.answer === "same").length, noteRows: noteRows.length, namesCleaned: namesCleaned.length,
@@ -1127,7 +1136,7 @@ function personTypesFor(roles) {
   return out.length ? out : ["other"];
 }
 // yes / x / a date → true; no → false; anything else → null
-function truthy(v) {
+export function truthy(v) {
   if (v == null || v === "") return null;
   const yn = yesNo(v);
   if (yn === true || yn === false) return yn;
