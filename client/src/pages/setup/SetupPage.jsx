@@ -9,6 +9,7 @@
 // comes back to the same step on any device. Each step's done-state is read
 // from what really happened; Continue on Funds and How you talk confirms them.
 import { useCallback, useEffect, useRef, useState } from "react";
+import StewardLogo from "../../components/StewardLogo.jsx";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../../api";
 import { BOOKING_URL } from "../../marketing/booking/config";
@@ -146,7 +147,7 @@ function Shell({ org, children }) {
   return <div style={{ minHeight: "100vh", background: C.cream, color: C.ink, fontFamily: "var(--font-sans)", fontSize: 15, lineHeight: 1.55 }}>
     <style>{PAGE_CSS}</style>
     <header style={{ background: C.inkFill, color: C.onFill, padding: "16px 24px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-      <a href="/app/dashboard" style={{ fontFamily: SERIF, fontSize: 22, color: C.onFill, textDecoration: "none" }}>Steward</a>
+      <a href="/app/dashboard" aria-label="Steward home"><StewardLogo on="dark" height={34} /></a>
       <span style={{ marginLeft: "auto", fontSize: 13, opacity: 0.8 }}>{org ? `Setting up ${org} · saved as you go` : "Saved as you go"}</span>
     </header>
     <main className="setup-wrap">{children}</main>

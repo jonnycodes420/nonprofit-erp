@@ -2,6 +2,7 @@
 // The price, how often it is billed and the day of the first charge, exactly as agreed, then Stripe's card page. A link
 // that can't be used says so, and that nothing was charged. Opening this page changes nothing.
 import { useEffect, useState } from "react";
+import StewardLogo from "../components/StewardLogo.jsx";
 import { useParams } from "react-router-dom";
 import { apiFetch } from "../api";
 
@@ -13,7 +14,7 @@ function Shell({ children }) {
   return (
     <main style={{ minHeight: "100vh", background: C.cream, fontFamily: "var(--font-sans)", color: C.ink }}>
       <div style={{ maxWidth: 560, margin: "0 auto", padding: "28px 16px 64px" }}>
-        <div style={{ fontFamily: SERIF, fontSize: 21, marginBottom: 20 }}>Steward</div>
+        <StewardLogo height={36} style={{ marginBottom: 20 }} />
         {children}
       </div>
     </main>

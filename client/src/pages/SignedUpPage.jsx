@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import StewardLogo from "../components/StewardLogo.jsx";
 import { T } from "../components/shared";
 
 // FIX-32 · WHERE CHECKOUT LANDS. She has just paid; she is signed in here and
@@ -76,7 +77,7 @@ export default function SignedUpPage() {
   return (
     <div data-type-app="" style={{ minHeight: "100vh", fontFamily: "var(--font-sans)", background: T.bg || T.bg, display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <div data-testid="signed-up" style={{ background: T.white || "#fff", borderRadius: 16, padding: "36px 32px", maxWidth: 460, width: "100%", textAlign: "center", color: T.ink }}>
-        <div style={{ fontFamily: "var(--font-serif)", fontSize: 26, marginBottom: 18 }}>Steward</div>
+        <StewardLogo height={42} style={{ margin: "0 auto 18px" }} />
         {state.phase === "waiting" && (
           <>
             <h1 style={{ fontSize: 20, margin: "0 0 8px" }}>Setting up {name}...</h1>

@@ -11,6 +11,7 @@
 // screen (SpreadsheetImport) with that very file, for its questions, receipt
 // and Undo. Start imports nothing and does only the steps left ticked.
 import { useState, useEffect, useRef, useCallback } from "react";
+import StewardLogo from "../components/StewardLogo.jsx";
 import { useNavigate } from "react-router-dom";
 import { useFirstPassword, Welcome, PasswordLine } from "./setup/FirstPassword";   // ORDER-5 item 1
 import { apiFetch } from "../api";
@@ -410,7 +411,7 @@ export default function SetupPage() {
   return (
     <div data-type-app="" style={page}>
       <div style={col}>
-        <div style={{ fontFamily: "var(--font-serif)", fontSize: 22, color: T.ink, marginBottom: 22 }}>Steward</div>
+        <StewardLogo height={36} style={{ marginBottom: 22 }} />
         {fp.state === "line" && <PasswordLine data={fp.data} onDone={fp.reload} />}
         {note && <div role="status" style={{ ...card, fontSize: 14 }}>{note}</div>}
         {body}

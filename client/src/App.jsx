@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef, lazy, Suspense, Fragment } from "react";
+import StewardLogo from "./components/StewardLogo.jsx";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { tabHref, parseAppUrl } from "./lib/appUrls";
 import { fromPublicPages } from "./lib/fromPublicPages";   // COMMS-4
@@ -661,11 +662,7 @@ function AppShell() {
   if(loading) return <div style={{...BASE,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:16}}>
     <GlobalStyles/>
     <AppFonts/>
-    {/* Splash mark = the OG badge: Emerald badge + Cream serif S (was the retired
-        off-brand green #0d5c3a badge with a white S). Spinner accent = Emerald. */}
-    <div style={{width:40,height:40,background:T.greenDk,borderRadius:14,display:"flex",alignItems:"center",justifyContent:"center"}}>
-      <span style={{fontFamily:"var(--font-serif)",fontSize:24,fontWeight:400,color:T.inkInverse,lineHeight:1}}>S</span>
-    </div>
+    <StewardLogo house height={44}/>
     <div style={{display:"flex",alignItems:"center",gap:10,color:T.ink3,fontSize:13}}><span style={{display:"inline-block",width:14,height:14,border:"2px solid "+T.bg3,borderTopColor:T.greenLine,borderRadius:"50%",animation:"sp 0.7s linear infinite"}}/>Loading your workspace…</div>
   </div>;
 
@@ -678,14 +675,14 @@ function AppShell() {
   if(leavingForLogin()) return <div style={{...BASE,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:12}}>
     <GlobalStyles/>
     <AppFonts/>
-    <div style={{fontFamily:"var(--font-serif)",fontSize:24,fontWeight:400,color:T.ink,letterSpacing:"-0.02em",opacity:0.85}}>Steward</div>
+    <StewardLogo height={40}/>
     <div style={{fontSize:13,color:T.ink3}}>Taking you to the login page.</div>
   </div>;
 
   if(loadErr||!data) return <div style={{...BASE,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:12}}>
     <GlobalStyles/>
     <AppFonts/>
-    <div style={{fontFamily:"var(--font-serif)",fontSize:24,fontWeight:400,color:T.ink,letterSpacing:"-0.02em",opacity:0.85}}>Steward</div>
+    <StewardLogo height={40}/>
     <div style={{fontSize:15,fontWeight:700,color:T.terraText}}>{loadLimited?"One moment":"Failed to connect"}</div>
     <div style={{fontSize:13,color:T.ink3,maxWidth:300,textAlign:"center"}}>{loadErr||"Could not load your workspace. Check your connection and try again."}</div>
     <button onClick={()=>window.location.reload()} style={{marginTop:4,background:T.green,border:"none",borderRadius:10,padding:"9px 20px",color:T.onFill,fontSize:13,fontWeight:700,cursor:"pointer"}}>Retry</button>
@@ -966,7 +963,7 @@ function AppShell() {
     {/* Header — mobile only (display:none here; GlobalStyles' 768px block restores it) */}
     <div className="app-header" style={{borderBottom:"1px solid "+T.bgElevated,padding:"0 24px",display:"none",alignItems:"center",justifyContent:"space-between",background:T.shell,position:"sticky",top:0,zIndex:100,height:52,width:"100%",boxSizing:"border-box"}}>
       <div style={{display:"flex",alignItems:"center",gap:12}}>
-        <span style={{fontSize:20,fontWeight:400,color:T.wordmark,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em"}}>Steward</span>
+        <StewardLogo on="dark" height={32}/>
       </div>
       <div style={{display:"flex",gap:8,alignItems:"center"}}>
         {/* FIX-26: the same search as the desktop bar, behind an icon. */}

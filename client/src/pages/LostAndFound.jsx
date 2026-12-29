@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import StewardLogo from "../components/StewardLogo.jsx";
 import { Link } from "react-router-dom";
 import { API } from "../api";
 import { saveFile, sayOnScreen } from "../lib/saveFile";   // HOUSE-2: it always says what happened
@@ -60,7 +61,7 @@ export default function LostAndFound() {
         justifyContent: "space-between", gap: 12, padding: "0 32px", height: 56,
         background: GROUND, borderBottom: `1px solid ${EDGE}` }}>
         <Link to="/" style={{ textDecoration: "none", flexShrink: 0 }}>
-          <span style={{ fontSize: 20, color: INK, fontFamily: SERIF, letterSpacing: "-0.02em" }}>Steward</span>
+          <StewardLogo height={34} />
         </Link>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexShrink: 0 }}>
           <Link to="/pricing" className="lf-hide-sm" style={{ fontSize: 13, color: GREY, textDecoration: "none" }}>Pricing</Link>

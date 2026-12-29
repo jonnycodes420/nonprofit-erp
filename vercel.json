@@ -7,6 +7,26 @@
   "outputDirectory": "client/dist",
   "redirects": [
     {
+      "source": "/android-chrome-192x192.png",
+      "destination": "/icon-192.png",
+      "permanent": true
+    },
+    {
+      "source": "/android-chrome-512x512.png",
+      "destination": "/icon-512.png",
+      "permanent": true
+    },
+    {
+      "source": "/favicon-16x16.png",
+      "destination": "/favicon-16.png",
+      "permanent": true
+    },
+    {
+      "source": "/favicon-32x32.png",
+      "destination": "/favicon-32.png",
+      "permanent": true
+    },
+    {
       "source": "/help/undo-a-refund",
       "destination": "/help/refunds-and-chargebacks",
       "permanent": true

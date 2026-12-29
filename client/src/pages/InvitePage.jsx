@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import StewardLogo from "../components/StewardLogo.jsx";
 import { useParams, Link } from "react-router-dom";
 import { roleWord } from "../../../shared/viewOnly.js";   // ACCESS-1
 const signedInAsInvitee = email => { try { return String((JSON.parse(localStorage.getItem("npe_user") || "null") || {}).email || "").toLowerCase() === String(email || "").toLowerCase(); } catch { return false; } };
@@ -33,7 +34,7 @@ function Shell({ children }) {
     <div style={{ minHeight: "100vh", background: T.cream, display: "flex", flexDirection: "column", fontFamily: "var(--font-sans)" }}>
       <nav style={{ padding: "20px 32px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <Link to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center" }}>
-          <span style={{ fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 21, color: T.ink, letterSpacing: "-0.02em" }}>Steward</span>
+          <StewardLogo height={36} />
         </Link>
         <Link to="/login" style={{ fontSize: 14, color: T.ink2, textDecoration: "none" }}>
           Have an account? <span style={{ color: T.forest, fontWeight: 600 }}>Sign in</span>

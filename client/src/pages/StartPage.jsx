@@ -6,6 +6,7 @@
 // The text on screen is exactly the text the server hashed: the page sends
 // that hash back with the signature, and the server refuses a mismatch.
 import { useState, useEffect } from "react";
+import StewardLogo from "../components/StewardLogo.jsx";
 import { useParams } from "react-router-dom";
 import { apiFetch } from "../api";
 import OrderView from "./order/OrderView";   // ORDER-1: a link that carries an order
@@ -76,7 +77,7 @@ export default function StartPage() {
   const page = children => (
     <div style={{ minHeight: "100vh", background: C.cream, fontFamily: "var(--font-sans)", color: C.ink }}>
       <div style={{ maxWidth: 720, margin: "0 auto", padding: "28px 16px 64px" }}>
-        <div style={{ fontFamily: SERIF, fontSize: 21, marginBottom: 20 }}>Steward</div>
+        <StewardLogo height={36} style={{ marginBottom: 20 }} />
         {children}
       </div>
     </div>

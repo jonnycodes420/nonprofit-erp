@@ -2,21 +2,22 @@
 // pages, the footer and the booking path come from here and nowhere else. Every page of the
 // marketing site (the five front-door pages and the older ones that left the nav) renders inside it.
 //
-//   Nav     the wordmark; Who we are, How we help, The Steward way, with a gold underline that
+//   Nav     the logo; Who we are, How we help, The Steward way, with a gold underline that
 //           slides to the current tab; then Book a conversation and, at the far right, Log in.
 //           (Talk with us is not a tab: the button already goes to /book.) Transparent over a
 //           hero, a dark blurred bar once you scroll. Below 900px a Menu sheet.
 //   Fade    every page change covers the page in plain ink (about 0.36s in), changes the page
-//           under it, then clears (about 0.26s out). No photos, no wordmark, no first-visit
+//           under it, then clears (about 0.26s out). No photos, no logo, no first-visit
 //           moment (LANDING-7). Sections rise and fade in as they enter the viewport.
 //   Magnet  every Book a conversation button and the gold See open times button lean a few
 //           pixels toward the cursor and glow gold, on devices that hover (data-mag).
-//   Footer  the wordmark, the three tabs, Book a conversation and Log in, "Wilmore, Kentucky.
+//   Footer  the logo, the three tabs, Book a conversation and Log in, "Wilmore, Kentucky.
 //           Photos from Unsplash."
 //
 // prefers-reduced-motion turns all of it off (front.css, and reduce() below). No inline script:
 // the site's CSP allows only hashed ones, so all of this is React.
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import StewardLogo from "../../components/StewardLogo.jsx";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { copyrightLine } from "../../../../shared/legalEntity.js";
 
@@ -31,8 +32,6 @@ export const reduce = () => typeof window !== "undefined" && !!window.matchMedia
 // The current page tells the shell whether it opens on a photo (the nav stays clear over it).
 const ShellCtx = createContext({ front: false });
 export const useShell = () => useContext(ShellCtx);
-
-export const Wordmark = ({ className = "", ...rest }) => <span className={"sf mark " + className} {...rest}>Steward</span>;
 
 function Nav({ front, solidAt }) {
   const { pathname } = useLocation();
@@ -75,7 +74,7 @@ function Nav({ front, solidAt }) {
 
   return <>
     <header className={"fd nav" + (solid ? " solid" : "")} data-front-nav><div className="wrap">
-      <Link className="home" to="/" aria-label="Steward home"><Wordmark /></Link>
+      <Link className="home" to="/" aria-label="Steward home"><StewardLogo on="dark" height={48} alt="" style={{ height: undefined }} /></Link>
       <nav className="tabs" ref={tabs} aria-label="Pages"><span className="uline" ref={line} aria-hidden="true" />
         {TABS.map(([h, t]) => <Link key={h} to={h} className={cur && cur[0] === h ? "act" : undefined} aria-current={cur && cur[0] === h ? "page" : undefined}>{t}</Link>)}
       </nav>
@@ -96,7 +95,7 @@ function Nav({ front, solidAt }) {
 
 function Footer() {
   return <footer className="fd foot" data-front-footer><div className="wrap">
-    <p className="big sf mark" aria-hidden="true">Steward</p>
+    <StewardLogo on="dark" height={96} alt="" style={{ width: undefined, height: undefined }} className="big" />
     <div className="r">
       <nav aria-label="Pages">{TABS.map(([h, t]) => <Link key={h} to={h}>{t}</Link>)}<Link to={BOOK_HREF} data-front-book>Book a conversation</Link><Link to={LOGIN_HREF} data-front-login>Log in</Link></nav>
       <span>Wilmore, Kentucky. Photos from Unsplash.</span>
@@ -136,8 +135,8 @@ function useMotion(pathname) {
   }, [pathname]);
 }
 
-// The fade: a click on any same-site link inside the shell covers the page in ink with the
-// wordmark, changes the page under it, then uncovers. Modified clicks, new tabs, other sites,
+// The fade: a click on any same-site link inside the shell covers the page in ink,
+// changes the page under it, then uncovers. Modified clicks, new tabs, other sites,
 // downloads and #anchors on the same page are left alone.
 // A page change may mount a new shell (the router can swap the whole page), so the "covered"
 // state that spans the change lives here, outside any one shell.

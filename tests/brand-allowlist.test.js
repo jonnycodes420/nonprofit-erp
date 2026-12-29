@@ -257,7 +257,19 @@ const isBlue = h => { const [H, S, l] = hsl(h); return H > 175 && H < 330 && S >
   ok(`FIX-88: no pale green in ${seen.length} files a person reads: the app, the public site, donor pages, emails and PDFs`, seen.some(p => p.startsWith("client/src/marketing/")) && pale.length === 0, pale.slice(0, 25));
   const tone = /const TAG_TONE = \{[\s\S]*?\n\};/.exec(read1("client/src/components/ProfileStatus.jsx"));
   ok("FIX-88: a profile's tags are ink on cream or white", !!tone && !/green/.test(tone[0]) && (tone[0].match(/color: T\.ink\b/g) || []).length === 3, tone && tone[0]);
-  ok("FIX-88: the Steward name over a photo is still, and cream", /\.fd \.mark\{color:var\(--cream\)\}/.test(read1("client/src/marketing/front/front.css")));
+  // LOGO-1 (takes FIX-88's line about the name over a photo): the logo is one drawing in one colour, from its own files, and
+  // nothing draws the old S badge or types the name in a font as a logo. Plant to see red: put <span style={{fontFamily:SERIF}}>Steward</span>
+  // back on ClosePage.jsx, or a second fill in client/public/brand/steward-logo-on-dark.svg.
+  const fillsOf = p => [...new Set([...read1(p).matchAll(/fill="([^"]+)"/g)].map(m => m[1].toLowerCase()))].join();
+  const LOGOS = { "brand/steward-logo.svg": "#0f1a12", "brand/steward-house.svg": "#0f1a12", "brand/steward-logo-on-dark.svg": "#f0ede6", "brand/steward-house-on-dark.svg": "#f0ede6", "favicon.svg": "#0d5c3a,#f0ede6" };
+  const wrongInk = Object.entries(LOGOS).filter(([p, fill]) => fillsOf("client/public/" + p) !== fill).map(([p]) => p);
+  ok("LOGO-1: the logo is one colour: cream on dark and over a photo, ink on light", !wrongInk.length, wrongInk);
+// A sentence, an email's sign-off (<p>) and the dictionary word "steward" on Who we are are words, not logos.
+  const typedLogo = seen.filter(p => /(font-?[fF]amily|SERIF|font-?[sS]ize|class(Name)?=)[^>]*>\s*(S|Steward)\s*<\/(span|div|a|td|text|Link)>|<p className="[^"]*\bmark\b[^>]*>\s*Steward/.test(read1(p)));
+  ok("LOGO-1: no page, email or picture types the name in a font as a logo, or draws the old S badge", !typedLogo.length, typedLogo);
+  ok("LOGO-1: the old badge's files are gone, and the site's Nav, Footer and sign-in draw the logo on dark",
+    ["android-chrome-192x192.png", "android-chrome-512x512.png", "favicon-16x16.png", "favicon-32x32.png"].every(p => !fs.existsSync(path.join(REPO, "client/public", p)))
+    && (read1("client/src/marketing/front/Shell.jsx").match(/<StewardLogo on="dark"/g) || []).length === 2 && /<StewardLogo on="dark"/.test(read1("client/src/marketing/front/LoginLook.jsx")));
 }
 
 // index.html carries only the documented body bg + brand ink

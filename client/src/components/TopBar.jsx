@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import StewardLogo from "./StewardLogo.jsx";
 import { apiFetch } from "../api";
 import { T, firstNameOf } from "./shared";
 import { openRecentChanges } from "../lib/openRecentChanges";
@@ -163,11 +164,11 @@ export function TopBar({ auth, logout, onNavigate, screen, places }) {
 
   return <div className="app-topbar" style={{height:52,background:T.shell,borderBottom:"1px solid "+T.bgElevated,display:"flex",alignItems:"center",gap:14,padding:"0 20px 0 0",position:"fixed",top:"var(--steward-strip-h, 0px)",left:0,right:0,zIndex:250,boxSizing:"border-box"}}>
 
-    {/* Wordmark — over the 240px sidebar rail zone (20px inset matches the
-        old sidebar wordmark), links to Home */}
+    {/* The logo — over the 240px sidebar rail zone (20px inset matches the
+        old sidebar name), links to Home */}
     <button data-testid="topbar-wordmark" onClick={()=>onNavigate("dashboard")} title="Steward: Home"
       style={{width:240,flexShrink:0,textAlign:"left",padding:"0 20px",background:"transparent",border:"none",cursor:"pointer",boxSizing:"border-box"}}>
-      <span style={{fontSize:21,fontWeight:400,color:T.wordmark,fontFamily:"var(--font-serif)",letterSpacing:"-0.02em"}}>Steward</span>
+      <StewardLogo on="dark" height={34}/>
     </button>
 
     {/* Global search */}

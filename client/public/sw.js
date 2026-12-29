@@ -1,8 +1,9 @@
 // Bumped v2→v3 (BUILD-21 Part 2): the activate handler deletes every cache name
 // != CACHE_NAME, so bumping forces a one-time purge of any stale precache on
 // each client's next load — belt-and-suspenders against a poisoned bundle
+// LOGO-1 v5→v6: the old badge leaves every browser that kept it.
 // (the SW is already network-first, and Vite content-hashes JS/CSS).
-const CACHE_NAME = 'steward-v5';
+const CACHE_NAME = 'steward-v6';
 const STATIC_ASSETS = ['/', '/index.html', '/offline.html'];
 
 self.addEventListener('install', event => {
@@ -68,7 +69,7 @@ self.addEventListener('push', event => {
   try { alert = event.data.json(); } catch { /* unreadable: still shown */ }
   event.waitUntil(self.registration.showNotification(alert.title || 'Steward', {
     body: alert.body || 'Tap to open Steward.',
-    icon: '/android-chrome-192x192.png',
+    icon: '/icon-192.png',
     data: { url: alert.url || '/dashboard' },
   }));
 });

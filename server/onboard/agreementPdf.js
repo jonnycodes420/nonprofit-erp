@@ -12,6 +12,7 @@ function render(sig) {
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
     const INK = "#0F1A12", GREY = "#5a554f";
+    require("../shared/stewardLogo").drawLogo(doc);
     // Paragraphs, not hard-wrapped lines: the template wraps at 80 columns.
     // SALES-6: the paper signature block is not drawn blank; it is drawn filled in, below.
     const B = require("./agreementBlock");

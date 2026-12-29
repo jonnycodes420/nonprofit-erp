@@ -7,6 +7,7 @@
 // SALES-6: a quote whose deal can be ordered offers one step, "Open your order": the same terms as an
 // order (read, sign, card on file, book setup). The POST is hers; the link itself writes nothing.
 import { useEffect, useState } from "react";
+import StewardLogo from "../components/StewardLogo.jsx";
 import { useParams } from "react-router-dom";
 import { API } from "../api";
 
@@ -63,7 +64,7 @@ export default function QuotePage() {
 
   return <main style={{ minHeight: "100vh", background: CREAM, color: INK, fontFamily: "var(--font-sans)", padding: "40px 16px", boxSizing: "border-box" }} data-quote-page="1">
     <div style={{ maxWidth: 680, margin: "0 auto" }}>
-      <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: -0.3, marginBottom: 18 }}>Steward</div>
+      <StewardLogo height={36} style={{ marginBottom: 18 }} />
       <section style={{ background: WHITE, borderRadius: 14, padding: "22px 22px 26px", border: `1px solid ${INK}14` }}>
         {!q ? <p>Loading…</p>
           : q.gone ? <p data-quote-gone="1">{q.message || "This quote link isn't working. Ask your Steward contact for a new one."}</p>

@@ -4,6 +4,7 @@
 // the version on screen is the version (and sha256) an order she signs records. Headings, paragraphs, bold runs
 // and the price table, as the markdown has them; nothing is added or dropped. A GET; it writes nothing.
 import { useEffect, useState } from "react";
+import StewardLogo from "../components/StewardLogo.jsx";
 import { apiFetch } from "../api";
 import { T } from "../components/shared";
 
@@ -48,7 +49,7 @@ export default function AgreementPage() {
   }, []);
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.ink, fontFamily: "var(--font-sans)", fontSize: 15.5, lineHeight: 1.6 }}>
-      <div style={{ background: T.inkFill, color: T.onFill, padding: "16px 24px", fontFamily: SERIF, fontSize: 22 }}>Steward</div>
+      <div style={{ background: T.inkFill, color: T.onFill, padding: "14px 24px" }}><StewardLogo on="dark" height={34} /></div>
       <main style={{ maxWidth: 760, margin: "0 auto", padding: "28px 16px 64px" }}>
         {err ? <p role="alert" data-testid="agreement-error">{err}</p> : !doc ? <p>Opening the Customer Agreement…</p> : (
           <article data-testid="agreement" data-version={doc.version} style={{ background: T.white, borderRadius: 12, padding: "28px 24px" }}>

@@ -869,7 +869,7 @@ function trialReminderEmailHtml({ orgName, sentence, cardBrand, cardLast4, cance
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0ede6;padding:40px 16px;">
     <tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
       <tr><td style="padding-bottom:24px;text-align:center;">
-        <span style="font-family:Georgia,'Times New Roman',serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</span>
+        ${require("../server/shared/stewardLogo").logoImg()}
       </td></tr>
       <tr><td style="background:#ffffff;border-radius:16px;padding:40px 40px 36px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">
         <h1 style="margin:0 0 14px;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;line-height:1.25;">A week before your first ${byCheck ? "invoice" : "charge"}</h1>
@@ -888,11 +888,11 @@ function trialReminderEmailHtml({ orgName, sentence, cardBrand, cardLast4, cance
 </body></html>`;
 }
 
-// Minimal consumer-branded email shell (serif wordmark, no org header — these
-// are Steward's emails, not an org's). No emoji, wordmark not glyph.
+// Minimal consumer-branded email shell (the logo, no org header — these
+// are Steward's emails, not an org's). No emoji.
 function consumerEmailHtml(bodyHtml) {
   return `<div style="background:#0f1a12;padding:16px 22px;border-radius:12px 12px 0 0;">
-      <span style="color:#f0ede6;font-family:Georgia,'Times New Roman',serif;font-size:18px;font-weight:400;letter-spacing:-0.02em;">Steward</span>
+      ${require("../server/shared/stewardLogo").logoImg({ width: 132, onDark: true, style: "vertical-align:middle;" })}
       <span style="color:#c9beac;font-family:Helvetica,Arial,sans-serif;font-size:12px;margin-left:10px;">Your Giving</span>
     </div>
     <div style="font-family:Georgia,'Times New Roman',serif;max-width:520px;margin:0 auto;padding:24px;color:#0f1a12;">${bodyHtml}</div>`;

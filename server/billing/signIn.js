@@ -273,9 +273,9 @@ app.post("/auth/forgot-password", passwordResetLimiter, wrap(async (req, res) =>
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0ede6;padding:40px 16px;">
     <tr><td align="center">
       <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
-        <!-- Header: serif Steward wordmark (no glyph; Georgia stack for email) -->
+        <!-- Header: the logo -->
         <tr><td style="padding-bottom:24px;text-align:center;">
-          <span style="font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</span>
+          ${require("../shared/stewardLogo").logoImg()}
         </td></tr>
         <!-- Card -->
         <tr><td style="background:#ffffff;border-radius:16px;padding:40px 40px 36px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">

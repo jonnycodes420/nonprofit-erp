@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import StewardLogo from "../components/StewardLogo.jsx";
 import { daysAgo as orgDaysAgo } from "../lib/orgToday"; import { agoLabel } from "../lib/ago";   // FIX-72 item 1: the one relative day
 import { roleWord } from "../../../shared/viewOnly.js";
 import { GoingOut } from "../components/MailTypes";   // SEND-GATE-2: read-only, for any org
@@ -1920,12 +1921,7 @@ export default function AdminDashboard() {
       <div style={{ width: 220, flexShrink: 0, background: A.sidebar, borderRight: `1px solid ${A.border}`, display: "flex", flexDirection: "column" }}>
         {/* Logo area */}
         <div style={{ padding: "20px 16px 16px", borderBottom: `1px solid ${A.border}` }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-            <div style={{ width: 28, height: 28, background: A.green, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
-              <span style={{ color: A.sidebar, fontSize: 13, fontWeight: 800, letterSpacing: "-0.02em" }}>S</span>
-            </div>
-            <span style={{ fontSize: 15, fontWeight: 700, color: A.ink, letterSpacing: "-0.01em" }}>Steward</span>
-          </div>
+          <StewardLogo height={36} style={{ marginBottom: 6 }} />
           <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: "0.1em", textTransform: "uppercase", color: A.muted }}>Admin Console</div>
         </div>
 
