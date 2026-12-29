@@ -39,7 +39,7 @@
 // if PayPal adds a T-code tomorrow that nobody here has heard of, the money
 // still goes the right way.
 
-const { readPageOf, instantOf, listOf } = require("./field.js");   // FIX-113
+const { readPageOf, instantOf, listOf, toCivilDate } = require("./field.js");   // FIX-113
 
 const LIVE_BASE = "https://api-m.paypal.com";
 const SANDBOX_BASE = "https://api-m.sandbox.paypal.com";
@@ -137,7 +137,7 @@ async function listTransactions({ base, token, http, start, end, page }) {
 
 // A PayPal transaction_details entry -> the 89a contract row, or a DROP with
 // the reason named so the run summary can say what happened to it.
-function mapTransaction(t) {
+function mapTransaction(t, { timezone } = {}) {
   const info = t?.transaction_info || {};
   const payer = t?.payer_info || {};
   const id = String(info.transaction_id || "").trim();
@@ -156,7 +156,7 @@ function mapTransaction(t) {
     const of = String(info.paypal_reference_id || "").trim();
     if (why !== "refund_line" || !of || gross === 0 || String(info.transaction_status || "S").toUpperCase() !== "S") return { drop: why, id };
     return { drop: why, id, refund: { paymentId: of, refundId: id, amountCents: Math.abs(Math.round(gross * 100)),
-      occurredOn: String(info.transaction_initiation_date || info.transaction_updated_date || "").slice(0, 10) } };
+      occurredOn: toCivilDate(info.transaction_initiation_date || info.transaction_updated_date, timezone) } };
   }
 
   // Pending is not received money. It is not dropped as an error either: the
@@ -198,7 +198,7 @@ function mapTransaction(t) {
   return {
     row: {
       externalId: id,
-      occurredAt: String(info.transaction_initiation_date || info.transaction_updated_date || "").slice(0, 10),
+      occurredAt: toCivilDate(info.transaction_initiation_date || info.transaction_updated_date, timezone),
       amountCents: Math.round(gross * 100),
       feeCents,
       currency: info.transaction_amount?.currency_code || "USD",
@@ -212,16 +212,16 @@ function mapTransaction(t) {
 }
 
 // FIX-113: what can still be said about a payment that isn't a gift yet. PayPal never says it was a bank payment.
-function factsOf(t) {
+function factsOf(t, timezone) {
   const info = t?.transaction_info || {}, name = t?.payer_info?.payer_name || {}, when = info.transaction_initiation_date || info.transaction_updated_date;
-  const on = String(when || "").slice(0, 10), gross = Number(info.transaction_amount?.value), status = String(info.transaction_status || "").toUpperCase();
-  return { on: /^\d{4}-\d{2}-\d{2}$/.test(on) ? on : null, at: instantOf(when), cents: gross > 0 ? Math.round(gross * 100) : null, over: status === "D" || status === "V",
+  const gross = Number(info.transaction_amount?.value), status = String(info.transaction_status || "").toUpperCase();
+  return { on: toCivilDate(when, timezone), at: instantOf(when), cents: gross > 0 ? Math.round(gross * 100) : null, over: status === "D" || status === "V",
     name: String(name.alternate_full_name || [name.given_name, name.surname].filter(Boolean).join(" ") || t?.shipping_info?.name || "").trim() };
 }
 
 // A window's worth of rows, one page at a time. Returns the mapped rows, the
 // drop tally, and whether more pages of THIS window remain.
-async function readPage({ base, token, http, start, end, page, notices }) {
+async function readPage({ base, token, http, start, end, page, notices, timezone }) {
   const res = await listTransactions({ base, token, http, start, end, page });
   if (res.status === 429) throw Object.assign(new Error("PayPal rate limited the request (429)"), { status: 429 });
   if (!res.ok) {
@@ -266,7 +266,7 @@ async function readPage({ base, token, http, start, end, page, notices }) {
   }
   const details = listOf(res.body, ["transaction_details"], "PayPal", { blank: b => Number(b.total_items) === 0 });
   const read = readPageOf();
-  for (const t of details) read.add(mapTransaction(t), () => factsOf(t));
+  for (const t of details) read.add(mapTransaction(t, { timezone }), () => factsOf(t, timezone));
   const totalPages = Number(res.body?.total_pages) || 0;
   return { ...read, morePages: page < totalPages, rangeRefused: false };
 }
@@ -284,7 +284,7 @@ function dropNotice(drops) {
 //
 // The cursor is JSON: { end, page } for a backfill walking BACKWARDS in 31-day
 // windows, or { start, page } for an ordinary read walking FORWARDS in them.
-async function fetchRows({ credentials, since, until, cursor, http, today, backfill = false, env = process.env }) {
+async function fetchRows({ credentials, since, until, cursor, http, today, timezone, backfill = false, env = process.env }) {
   const base = apiBase(credentials, env);
   const token = await accessToken({ credentials, http, env });
   const notices = [];
@@ -302,7 +302,7 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
     const start = state?.start || since || addDays(last, -WINDOW_DAYS + 1);
     const full = addDays(start, WINDOW_DAYS - 1), end = full < last ? full : last;
     const page = state?.page || FIRST_PAGE;
-    const out = await readPage({ base, token, http, start, end, page, notices });
+    const out = await readPage({ base, token, http, start, end, page, notices, timezone });
     const n = dropNotice(out.drops); if (n) notices.push(n);
     const next = out.morePages ? { start, page: page + 1 } : end < last ? { start: addDays(end, 1), page: FIRST_PAGE } : null;
     return { ...out, cursor: next ? JSON.stringify(next) : null, done: !next, notices };
@@ -315,7 +315,7 @@ async function fetchRows({ credentials, since, until, cursor, http, today, backf
   const edge = addDays(until || today, -HISTORY_DAYS);
   const back = addDays(end, -WINDOW_DAYS + 1), start = back > edge ? back : edge;
 
-  const out = await readPage({ base, token, http, start, end, page, notices });
+  const out = await readPage({ base, token, http, start, end, page, notices, timezone });
   const n = dropNotice(out.drops); if (n) notices.push(n);
 
   if (out.rangeRefused) {
