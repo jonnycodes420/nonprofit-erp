@@ -17,7 +17,9 @@ async function eraseFromStatements({ step, orgId, donorId, name, household, eras
     // One from before this build has no memberIds: then the name on its lines says whether they are on it.
     const on = Array.isArray(s.memberIds) ? s.memberIds.includes(donorId) : r.donor_id === donorId || (s.members || []).some(m => m.name === name);
     if (!on) continue;
-    const swap = v => (v === name ? erasedName : v);
+    const at = Array.isArray(s.memberIds) && s.memberIds.length === (s.members || []).length ? s.memberIds.indexOf(donorId) : -1;   // the two lists are written in one order
+    const theirs = at >= 0 ? s.members[at].name : null;
+    const swap = v => (v && (v === name || v === theirs) ? erasedName : v);
     const clean = { ...s, donorName: "A household", members: (s.members || []).map(m => ({ ...m, name: swap(m.name) })), lineItems: (s.lineItems || []).map(l => (l.giver ? { ...l, giver: swap(l.giver) } : l)) };
     delete clean.customMessage; delete clean.donorAddress; delete clean.donorEmail;
     await step(`UPDATE receipts SET snapshot=$3::jsonb, pdf_data=NULL, sent_to=NULL, voided_at=COALESCE(voided_at, NOW()),

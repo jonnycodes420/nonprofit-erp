@@ -20,11 +20,12 @@ const MIN_NAME = 3;   // a stored name shorter than this would match inside ordi
 // Postgres ARE: \m and \M are the start and end of a word. Everything a name could hold that means something in a regex
 // is escaped.
 const esc = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function pattern({ name, emails = [] } = {}) {
-  const parts = [];
-  const n = String(name || "").trim().replace(/\s+/g, " ");
+// `names`: every name they went by, when records merged into them are erased with them (FIX-241). One pass over the rows does all.
+const called = ({ name, names }) => [...new Set((names || [name]).map(n => String(n || "").trim().replace(/\s+/g, " ")))].filter(n => n.length >= MIN_NAME && !/^erased person$/i.test(n));
+function pattern(who = {}) {
+  const parts = [], { emails = [] } = who;
   // a word boundary only where the name starts or ends with a letter or digit ("O'Neil (Jr.)" ends in a bracket)
-  if (n.length >= MIN_NAME && !/^erased person$/i.test(n)) parts.push(`${/^\w/.test(n) ? "\\m" : ""}${esc(n).replace(/ /g, "\\s+")}${/\w$/.test(n) ? "\\M" : ""}`);
+  for (const n of called(who)) parts.push(`${/^\w/.test(n) ? "\\m" : ""}${esc(n).replace(/ /g, "\\s+")}${/\w$/.test(n) ? "\\M" : ""}`);
   for (const e of emails) if (e && String(e).includes("@")) parts.push(esc(String(e).trim()));
   return parts.length ? `(${parts.join("|")})` : null;
 }
@@ -32,9 +33,10 @@ function pattern({ name, emails = [] } = {}) {
 // What a row has to hold before the pattern is tried on it: the name's longest word and each address, lowercased. A
 // plain substring test over the row's words is a third of the regex's cost, and the regex then runs on almost nothing
 // (an org of 30,000 donors with a million audit rows: about three seconds, inside the erasure).
-function needles({ name, emails = [] } = {}) {
-  const words = String(name || "").trim().toLowerCase().split(/\s+/).filter(w => w.length >= MIN_NAME).sort((a, b) => b.length - a.length);
-  const out = [...(words.length && !/^erased person$/i.test(String(name).trim()) ? [words[0]] : []), ...emails.filter(e => e && String(e).includes("@")).map(e => String(e).trim().toLowerCase())];
+function needles(who = {}) {
+  const { emails = [] } = who;
+  const longest = n => n.toLowerCase().split(" ").filter(w => w.length >= MIN_NAME).sort((a, b) => b.length - a.length)[0];
+  const out = [...new Set(called(who).map(longest).filter(Boolean)), ...emails.filter(e => e && String(e).includes("@")).map(e => String(e).trim().toLowerCase())];
   return out;
 }
 // SQL true when any needle ($3, text[]) is in the row's words. `exprs` are the row's text expressions.
@@ -82,7 +84,7 @@ const ABOUT = "COALESCE(a.after_fields->>'donor_id', a.before_fields->>'donor_id
 function privateOff(step, orgId, donorId) {
   const off = c => `${c} = CASE WHEN jsonb_typeof(r.${c}) = 'object' THEN r.${c} - $3::text[] ELSE r.${c} END`;   // a stored JSON null is a scalar
   return step(`UPDATE fin_audit_redactions r SET ${off("changes")}, ${off("before_fields")}, ${off("after_fields")}
-      FROM fin_audit_log a WHERE a.id = r.audit_id AND r.org_id = $1 AND a.org_id = $1 AND (a.entity_id = $2 OR ${ABOUT} = $2)`, [orgId, donorId, PRIVATE_KEYS]);
+      FROM fin_audit_log a WHERE a.id = r.audit_id AND r.org_id = $1 AND a.org_id = $1 AND (a.entity_id = ANY($2::text[]) OR ${ABOUT} = ANY($2::text[]))`, [orgId, [].concat(donorId), PRIVATE_KEYS]);
 }
 
 // The log stays as it was written. A copy already made (an earlier erasure named in the same row) is redacted again;

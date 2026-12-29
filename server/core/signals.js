@@ -129,8 +129,8 @@ function statement(orgId, s, actor, { from, n }) {
 
 // ── Core's own rules ────────────────────────────────────────────────────────
 // Erased: nothing of theirs is left, and what is written names no one, not even by the id of the record that remains.
-async function erasePerson(on, orgId, personId, actor) {
-  await queryTx(on, "DELETE FROM person_signals WHERE org_id = $1 AND person_id = $2", [orgId, personId]);
+async function erasePerson(on, orgId, ids, actor) {   // `ids`: them, and the records merged into them
+  await queryTx(on, "DELETE FROM person_signals WHERE org_id = $1 AND person_id = ANY($2::text[])", [orgId, [].concat(ids)]);
   const r = rowOf(orgId, { kind: "person.erased", facts: {}, key: newId("er") }, actor);
   await queryTx(on, `INSERT INTO person_signals (${COLS}) VALUES ($1,$2,NULL,$3,'{}'::jsonb,$4,NULL,$5,NULL,$6,$7)`,
     [r.id, orgId, r.kind, r.occurred_at, r.idem_key, r.created_by, r.created_by_name]);
