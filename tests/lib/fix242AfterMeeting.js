@@ -15,6 +15,8 @@
 //   · the claim without `AND logged_at IS NULL` (server/outreach/meetingNote.js)        → J
 //   · chips confirmed by their place in the list (chipId answering the index)         → E
 //   · the note closing every contact step (answerSteps without the gift)              → L
+//   · the note sparing only the gift's journey (moneyFrom without the pledges)          → M
+//   · the pledge and gift routes not asking meetingMoneyRefused                       → N, O
 //   · writeRows outside together() (server/pledges/pledgeWrite.js)                    → K
 "use strict";
 const { civilDay } = require("../clock");
@@ -86,6 +88,41 @@ async function run({ ORG, tok, login, api, q, ok, person, browser, APP }) {
     thanks("l3", "Rosamund Tilbury", { older: true }).then(async r => ["an older step in its way is answered by the meeting, and then the thank-you opens", r, `Older follow-up: outcome; ${T}: open`]),
   ]);
   for (const [what, r, want] of cases) { const got = await until(() => steps(r.m.donor), want); ok(`§6 L ${what}`, r.codes === "201,200" && got === want, { codes: r.codes, got, want }); }
+
+  // A pledge's thank-you is a journey's step ("They make a pledge"), opened a moment after the pledge. The note never answers it either.
+  const pledgeIn = (m, d = m.donor) => api("POST", `/donors/${d}/pledges`, tok, { amount: 500, dueDate: day(), idempotencyKey: `meeting:${m.ev}:${d}:pledge` });
+  const jy = await api("POST", "/journeys", tok, { name: "Pledge thanks 242", trigger: "pledge_made", enabled: true, steps: [{ label: "Thank them for the pledge", type: "thank", offsetDays: 0 }, { label: "Follow up", type: "follow_up", offsetDays: 20 }] });
+  const P = "Thank them for the pledge";
+  const promised = async (key, name, { older, typed }) => {
+    const m = await meet(key, name);
+    if (older) await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,created_by,created_by_name,created_at)
+                        VALUES ($1,$2,$3,'follow_up','Older follow-up','2026-01-05','2026-01-02','system:test','test',NOW()-INTERVAL '3 days')`, [`th_${m.donor}`, ORG, m.donor]);
+    const g = await pledgeIn(m);
+    const started = await until(async () => String((await q(`SELECT COUNT(*)::int n FROM cultivation_plans WHERE org_id=$1 AND donor_id=$2`, [ORG, m.donor]))[0].n), "1");
+    await until(() => steps(m.donor), older ? "Older follow-up: open" : `${P}: open`);
+    const l = await log(m, { note: "Good talk.", ...(typed ? { nextStep: "Send photos", nextStepDate: "2027-01-05" } : {}) });
+    const plan = async () => (await q(`SELECT s.status FROM cultivation_plan_steps s JOIN cultivation_plans c ON c.id=s.plan_id WHERE c.org_id=$1 AND c.donor_id=$2 ORDER BY s.seq LIMIT 1`, [ORG, m.donor]))[0]?.status;
+    return { m, plan, codes: [g.status, l.status, started].join() };
+  };
+  const vows = await Promise.all([
+    promised("m1", "Septimus Garland", {}).then(r => ["with no next step it stays open", r, `${P}: open`, "open"]),
+    promised("m2", "Tamsin Okonjo", { typed: true }).then(r => ["a next step she typed takes its place, and it waits its turn", r, `${P}: dismissed; Send photos: open`, "pending"]),
+    promised("m3", "Ulric Penrose", { older: true }).then(r => ["an older step in its way is answered by the meeting, and then it opens at once", r, `Older follow-up: outcome; ${P}: open`, "open"]),
+  ]);
+  for (const [what, r, want, turn] of vows) { const got = await until(() => steps(r.m.donor), want), plan = await r.plan(); ok(`§6 M a pledge's own thank-you: ${what}`, r.codes === "201,200,1" && got === want && plan === turn, { codes: r.codes, got, want, plan, turn }); }
+  await q(`UPDATE cultivation_plans SET status='abandoned' WHERE org_id=$1 AND donor_id = ANY($2)`, [ORG, vows.map(v => v[1].m.donor)]);
+  const off = await api("PATCH", `/journeys/${(jy.body.journey || jy.body).id}`, tok, { enabled: false });
+  ok("§6 M (the journey is put away)", jy.status < 300 && off.status < 300, { on: jy.status, off: off.status, body: off.body });
+
+  // The money goes before the note, so the note's refusal can't stop it: a meeting already written up takes no more money.
+  const pair = await meet("n1", "Verity Saltonstall"), ben = await person("n2", "Wilfred Saltonstall");
+  await q(`UPDATE calendar_events SET person_ids = person_ids || $2::text WHERE id=$1`, [pair.ev, ben]);
+  const n1 = await pledgeIn(pair), early = await pledgeIn(pair, ben), noted = await log(pair, { note: "They pledged $500." });
+  const late = await pledgeIn(pair, ben), lateGift = await api("POST", `/donors/${ben}/gifts`, tok, { amount: 500, date: day(), idempotencyKey: `meeting:${pair.ev}:${ben}:gift`, askIfOnFile: true }), again = await pledgeIn(pair);
+  ok("§6 N a couple on one meeting, saved from both profiles: one pledge, before the note and after it, and a retry is still answered",
+    [n1, early, noted, late, lateGift, again].map(r => r.status).join() === "201,409,200,409,409,200" && early.body.code === "meeting_money_elsewhere" && late.body.code === "meeting_has_note" && lateGift.body.code === "meeting_has_note"
+      && again.body.id === n1.body.id && await counts(pair.donor) === PLEDGE && await counts(ben) === "0 pledges 0, 0 payments, 0 gifts 0, 0 books, 1 notes",
+    { said: [n1, early, noted, late, lateGift, again].map(r => [r.status, r.body.code]), one: await counts(pair.donor), two: await counts(ben) });
 
   if (!browser) return;
   // ── the form, in the app ───────────────────────────────────────────────
@@ -187,6 +224,15 @@ async function run({ ORG, tok, login, api, q, ok, person, browser, APP }) {
       ok("§6 H \"It's the same, don't save\": the profile says the gift was not recorded, and there is one", line === "Saved your note. The gift was not recorded." && await counts(c.donor) === GIFT, { line, counts: await counts(c.donor) });
       return c;
     },
+  };
+  CASES.O = async () => {
+    const c = await start("o242", "Oswin Thackeray", PLEDGED, "Pledge $500");
+    await log(c, { note: "Told to Steward." });   // written up another way while the form was open, with its pledge
+    await api("POST", `/donors/${c.donor}/pledges`, tok, { amount: 500, dueDate: day() });
+    const one = await press(c.p);
+    ok("§6 O the meeting was written up another way, with its pledge, while the form was open: nothing is saved twice, and she is told", one === "open: This meeting already has a note, so nothing was saved. Check Giving before you add the $500 pledge there. Your words are still here to copy."
+      && await counts(c.donor) === PLEDGE, { one, counts: await counts(c.donor) });
+    return c;
   };
   const only = Object.keys(CASES);
   for (let i = 0; i < only.length; i += 4) await Promise.all(only.slice(i, i + 4).map(async name => {

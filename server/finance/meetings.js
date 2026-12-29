@@ -377,6 +377,7 @@ app.post("/calendar/events/:id/suggest", requireAuth, wrap(async (req, res) => {
 // a contact step. It never touches giving, drift, LYBUNT or SYBUNT; a pledge
 // or gift she confirmed is recorded by the page through the ordinary gift and
 // pledge routes, before this, so the meeting asks until all of it is in (FIX-242).
+require("../shared/outbox").configure(require("../outreach/meetingMoney"));   // FIX-242: the pledge and gift routes ask it
 app.post("/calendar/events/:id/log", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const c = await ownMeeting(req, res); if (!c) return;
   const note = String(req.body?.note || "").trim().slice(0, 8000);

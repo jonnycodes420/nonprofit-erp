@@ -54,6 +54,10 @@ export function stoppedWords(e, { held, waiting, kept, unsure }) {
   let rest;
   if (!waiting.length && (e?.error === "already_logged" || e?.code === "already_logged"))
     rest = "This meeting already has a note, so yours was not added. Your words are still here to copy.";
+  else if (e?.code === "meeting_has_note")
+    rest = `This meeting already has a note, so ${held.length ? `${list([...waiting.map(moneyWords), "your note"])} were not` : "nothing was"} saved. Check Giving before you add ${waiting.length > 1 ? "them" : moneyWords(waiting[0])} there. Your words are still here to copy.`;
+  else if (e?.code === "meeting_money_elsewhere")
+    rest = `A ${waiting[0].kind} from this meeting is already on another person's record, so ${list([...waiting.map(moneyWords), "your note"])} are not saved yet. Turn off the ${waiting[0].kind} to save the rest.`;
   else if (unsure) {
     const why = e?.code === "request_timeout" ? "Steward took too long to answer" : e?.status >= 500 ? "Steward is busy"
       : e?.status ? "Steward could not check" : "Steward lost the connection before it heard back";

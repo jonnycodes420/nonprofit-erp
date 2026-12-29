@@ -14,7 +14,7 @@
 //     no next step typed   what opened since the gift stays open; if another step was in the gift's way, its thank-you is
 //                          opened now that the way is clear (R.tellAgain, handlers/journeys.js);
 //     a next step typed    hers is the open step. The thank-you is dismissed, never "done"; a journey's step waits its turn.
-//   This is what the record said when the note went first.
+//   This is what the record said when the note went first. A pledge's own journey ("They make a pledge") is spared the same way.
 "use strict";
 const { query, run, withAmbientTransaction } = require("../db/query");
 const { newId } = require("../shared/newId");
@@ -24,26 +24,33 @@ const R = require("../core/meetingRecord");
 
 // Every journey write takes the person's turn, so this one does too, and before it holds any row.
 const inTurn = (orgId, ids, fn) => ids.length ? withPersonLock("journey", orgId, ids[0], () => inTurn(orgId, ids.slice(1), fn)) : fn();
-const journeysSince = (orgId, donorId, gift) => gift ? OUTBOX.dep("journeyStepsSince")(orgId, donorId, gift.at) : [];
+const journeysSince = (orgId, donorId, money) => money ? OUTBOX.dep("journeyStepsSince")(orgId, donorId, money.at) : [];
 
-// Close the contact steps the meeting answers: the ones that were open before the gift. One statement: the gift's step
+// What this meeting brought in, by person: when its first pledge or gift was saved, and the gift's id if there is one.
+async function moneyFrom(orgId, eventId, people) {
+  const gifts = await R.giftsFrom(orgId, eventId, people), pledges = await OUTBOX.dep("pledgesFromMeeting")(orgId, eventId, people);
+  return new Map(people.filter(d => gifts.has(d) || pledges.has(d)).map(d => [d,
+    { at: [gifts.get(d)?.at, pledges.get(d)?.at].filter(Boolean).sort()[0], giftId: gifts.get(d)?.id || null }]));
+}
+
+// Close the contact steps the meeting answers: the ones that were open before the money. One statement: the gift's step
 // opens a moment after the gift answers, so a look and then a close can miss it.
-async function answerSteps(orgId, donorId, date, intId, gift) {
+async function answerSteps(orgId, donorId, date, intId, money) {
   const { CONTACT_STEP_TYPES } = await import("../../shared/mailboxLog.js");
-  const spared = (await journeysSince(orgId, donorId, gift)).map(s => s.threadId);
+  const spared = (await journeysSince(orgId, donorId, money)).map(s => s.threadId);
   await run(
     `UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=?
       WHERE org_id=? AND donor_id=? AND closed_at IS NULL AND next_step_type = ANY(?) AND opened_on <= ?
         AND (?::timestamptz IS NULL OR created_at < ?::timestamptz) AND NOT (id = ANY(?::text[]))`,
-    [intId, orgId, donorId, CONTACT_STEP_TYPES, date, gift ? gift.at : null, gift ? gift.at : null, spared]);
+    [intId, orgId, donorId, CONTACT_STEP_TYPES, date, money ? money.at : null, money ? money.at : null, spared]);
 }
 
-// What this gift opened by itself gives way to the step she typed.
-async function makeWay(orgId, donorId, gift) {
-  const journey = await journeysSince(orgId, donorId, gift);
+// What the money opened by itself gives way to the step she typed.
+async function makeWay(orgId, donorId, money) {
+  const journey = await journeysSince(orgId, donorId, money);
   const gone = await query(
     `UPDATE threads SET closed_at=NOW(), close_kind='dismissed', close_reason='next_step_typed'
-      WHERE org_id=? AND donor_id=? AND closed_at IS NULL AND (opening_gift_id = ? OR id = ANY(?::text[])) RETURNING id`, [orgId, donorId, gift.id, journey.map(s => s.threadId)]);
+      WHERE org_id=? AND donor_id=? AND closed_at IS NULL AND (opening_gift_id = ? OR id = ANY(?::text[])) RETURNING id`, [orgId, donorId, money.giftId, journey.map(s => s.threadId)]);
   for (const { id } of gone) {
     for (const s of journey) if (s.threadId === id) await OUTBOX.dep("journeyStepWaits")(orgId, s.stepId);
     await run(`UPDATE tasks SET voided_at=NOW(), voided_reason='next_step_typed', updated_at=NOW() WHERE org_id=? AND thread_id=? AND voided_at IS NULL`, [orgId, id]);
@@ -51,14 +58,14 @@ async function makeWay(orgId, donorId, gift) {
 }
 
 // The next step she typed becomes the open one. Somebody's own open step stays, as it always has.
-async function openTyped(orgId, donorId, step, gift) {
-  for (let tries = 0; tries < 3; tries++) {   // the gift's step can open between the two statements: then go round again
-    if (gift) await makeWay(orgId, donorId, gift);
+async function openTyped(orgId, donorId, step, money) {
+  for (let tries = 0; tries < 3; tries++) {   // the money's step can open between the two statements: then go round again
+    if (money) await makeWay(orgId, donorId, money);
     const put = await query(
       `INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,opening_interaction_id,owner_id,owner_name,created_by,created_by_name)
        VALUES (?,?,?,'follow_up',?,?,?,?,?,?,?,?) ON CONFLICT (org_id, donor_id) WHERE closed_at IS NULL DO NOTHING RETURNING id`,
       [newId("th"), orgId, donorId, step.label, step.due, step.today, step.interactionId, step.who.id, step.userName, step.who.id, step.who.name]);
-    if (put.length || !gift) return;
+    if (put.length || !money) return;
   }
 }
 
@@ -67,8 +74,8 @@ async function openTyped(orgId, donorId, step, gift) {
 async function saveMeetingNote(orgId, m) {
   const c = m.event;
   const people = [...new Set(c.person_ids || [])];
-  const given = [...(await R.giftsFrom(orgId, c.id, people)).keys()].sort();
-  const again = [];
+  const given = [...(await moneyFrom(orgId, c.id, people)).keys()].sort();
+  const again = [], onward = [];
   const firstId = newId("int");
   const saved = await withAmbientTransaction(() => inTurn(orgId, given, async () => {
     await R.holdPeople(orgId, people);
@@ -76,27 +83,31 @@ async function saveMeetingNote(orgId, m) {
       `UPDATE calendar_events SET note=?, next_step=?, logged_at=NOW(), logged_by=?, interaction_id=?, updated_at=NOW()
         WHERE id=? AND org_id=? AND logged_at IS NULL RETURNING id`, [m.note || null, m.nextStep, m.who.id, firstId, c.id, orgId]);
     if (!mine.length) return false;
-    const gifts = await R.giftsFrom(orgId, c.id, people);
+    const brought = await moneyFrom(orgId, c.id, people);
     for (const [i, donorId] of people.entries()) {
       const intId = i === 0 ? firstId : newId("int");
       await R.writeLine(orgId, donorId, { id: intId, text: [c.title, m.note].filter(Boolean).join("\n\n"), date: m.date, who: m.who, userName: m.userName,
         meta: { calendar_event_id: c.id, provider: c.provider, location: c.location || null,
                 minutes: Math.round((new Date(c.ends_at) - new Date(c.starts_at)) / 60000), next_step: m.nextStep,
                 attendees: m.attendees, staff: m.userName, ...m.card } });
-      await answerSteps(orgId, donorId, m.date, intId, gifts.get(donorId));
+      await answerSteps(orgId, donorId, m.date, intId, brought.get(donorId));
     }
     // FIX-33 Part 3: the prep and after tasks are done and the meeting step is answered.
     await require("../donors/meetingEffects").meetingLogged(c.id, firstId);
     for (const donorId of people) {
-      const gift = gifts.get(donorId);
+      const money = brought.get(donorId);
       // A next step with a date becomes the person's open step.
-      if (m.nextStep && m.nextStepDate) await openTyped(orgId, donorId, { label: m.nextStep, due: m.nextStepDate, today: m.today, interactionId: firstId, who: m.who, userName: m.userName }, gift);
-      else if (gift) { const id = await R.tellAgain(orgId, donorId, gift.id, m.who); if (id) again.push(id); }
+      if (m.nextStep && m.nextStepDate) await openTyped(orgId, donorId, { label: m.nextStep, due: m.nextStepDate, today: m.today, interactionId: firstId, who: m.who, userName: m.userName }, money);
+      else if (money?.giftId) { const id = await R.tellAgain(orgId, donorId, money.giftId, m.who); if (id) again.push(id); }
+      else if (money) onward.push(donorId);
     }
     return true;
   }));
   if (!saved) return null;
   for (const id of again) OUTBOX.relaySoon(id);
+  // A pledge's journey that found an older step in its way takes its turn now. Saved already: the hourly check is behind it.
+  for (const donorId of onward) await OUTBOX.dep("advanceCultivationPlan")(orgId, donorId, { actorId: "system:journey", actorName: "Steward (journey)" })
+    .catch(e => console.error("[meeting-note] journey:", e.message));
   return firstId;
 }
 

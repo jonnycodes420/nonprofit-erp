@@ -181,6 +181,8 @@ async function writePledges(items, opts = {}) {
   return out;
 }
 
+require("../shared/outbox").configure(require("./meetingPledges"));   // FIX-242: outreach/meetingNote.js and meetingMoney.js ask it
+
 const writePledge = async (item, opts) => (await writePledges([item], opts))[0];
 
 module.exports = { writePledge, writePledges, planInstallments, applyPayments };

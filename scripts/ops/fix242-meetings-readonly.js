@@ -21,7 +21,7 @@ if (!process.env.DATABASE_URL) { console.error("Set DATABASE_URL."); process.exi
       SELECT a.org_id, a.id AS meeting, a.day::text, a.amount::text, a.person_ids[1] AS person FROM a
        WHERE a.amount > 0
          AND NOT EXISTS (SELECT 1 FROM pledges p WHERE p.org_id=a.org_id AND p.donor_id=ANY(a.person_ids) AND p.amount=a.amount AND p.created_at >= a.day - 1)
-         AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=a.org_id AND g.donor_id=ANY(a.person_ids) AND g.amount=a.amount AND LEFT(g.date::text,10)::date >= a.day - 1)
+         AND NOT EXISTS (SELECT 1 FROM gifts g WHERE g.org_id=a.org_id AND g.donor_id=ANY(a.person_ids) AND g.amount=a.amount AND NULLIF(LEFT(g.date::text,10),'')::date >= a.day - 1)
        ORDER BY a.org_id, a.day`);
     for (const r of rows) console.log([r.org_id, r.meeting, r.day, "$" + r.amount, r.person].join("  "));
     const { rows: [n] } = await c.query("SELECT count(*)::int AS n FROM pledges p WHERE status='open' AND COALESCE(is_match,false)=false AND NOT EXISTS (SELECT 1 FROM pledge_installments i WHERE i.pledge_id=p.id)");
