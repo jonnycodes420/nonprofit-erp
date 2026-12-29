@@ -327,7 +327,7 @@ async function sendCloseWelcomeEmail({ userId, email, orgName, plan, trialEndsAt
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0ede6;padding:40px 16px;">
     <tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
       <tr><td style="padding-bottom:24px;text-align:center;">
-        <span style="font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</span>
+        ${require("../shared/stewardLogo").mailLogo()}
       </td></tr>
       <tr><td style="background:#ffffff;border-radius:16px;padding:40px 40px 36px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">
         <h1 style="font-family:'Besley',Georgia,serif;margin:0 0 12px;font-size:26px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;line-height:1.2;">${displayNameCase(orgName)} is set up</h1>
@@ -376,7 +376,7 @@ async function sendExistingOrgCloseEmail({ email, orgName, plan, trialEndsAt, tz
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f0ede6;padding:40px 16px;">
     <tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;">
       <tr><td style="padding-bottom:24px;text-align:center;">
-        <span style="font-family:'Besley',Georgia,serif;font-size:24px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;">Steward</span>
+        ${require("../shared/stewardLogo").mailLogo()}
       </td></tr>
       <tr><td style="background:#ffffff;border-radius:16px;padding:40px 40px 36px;box-shadow:0 2px 20px rgba(15,26,18,0.08);">
         <h1 style="font-family:'Besley',Georgia,serif;margin:0 0 12px;font-size:26px;font-weight:700;color:#0f1a12;letter-spacing:-0.02em;line-height:1.2;">${displayNameCase(orgName)} is on ${plan.tierName || plan.name}</h1>\n        ${plan.band ? `<p style="margin:0 0 12px;font-size:14px;color:#5A554F;">${plan.band}</p>` : ""}

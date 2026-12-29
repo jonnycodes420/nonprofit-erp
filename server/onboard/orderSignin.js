@@ -95,7 +95,7 @@ async function sendSetPassword({ run, resend, publicAppUrl }, link, user) {
   if (!resend || !process.env.RESEND_API_KEY) return false;
   try {
     const { error } = await resend.emails.send({ from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev", to: user.email, subject: "Set your Steward password",
-      html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0F1A12;line-height:1.7"><p>You signed ${String(link.org_name || "your organization").replace(/[<>&"]/g, "")}'s Steward order. Set your password to sign in. This link works for one hour.</p>`
+      html: `<div style="font-family:'Jost',Helvetica,Arial,sans-serif;font-size:15px;color:#0F1A12;line-height:1.7">${require("../shared/stewardLogo").mailLogoLine()}<p>You signed ${String(link.org_name || "your organization").replace(/[<>&"]/g, "")}'s Steward order. Set your password to sign in. This link works for one hour.</p>`
         + `<p><a href="${url}" style="color:#0D5C3A">Set your password</a></p></div>`,
       _stewardKind: "password_reset", _stewardOrgId: link.org_id });
     if (error) console.error("[order-signin] the set-your-password email was not accepted:", error.message);

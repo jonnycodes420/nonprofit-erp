@@ -5,6 +5,7 @@
 // org is ready, one password field (8 characters or more, show/hide), and the order she signed. "Skip for now"
 // is allowed once; after it, /setup carries a brass line with the same field until she sets one.
 import { useCallback, useEffect, useState } from "react";
+import { StewardLogo } from "../../components/StewardLogo";   // LOGO-1
 import { apiFetch } from "../../api";
 import { downloadFile } from "../../lib/downloadFile";   // HOUSE-2: it always says what happened
 import { T } from "../../components/shared";
@@ -61,7 +62,7 @@ export function Welcome({ data, onDone }) {
   const row = (k, v) => <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "10px 0", borderTop: "1px solid " + T.bg3, fontSize: 14, flexWrap: "wrap" }}><span style={{ color: T.ink3 }}>{k}</span><span style={{ fontWeight: 600, textAlign: "right" }}>{v}</span></div>;
   return (
     <div style={{ minHeight: "100vh", background: T.bg, color: T.ink, fontFamily: "var(--font-sans)", fontSize: 15, lineHeight: 1.55 }} data-testid="first-password-welcome">
-      <div style={{ background: T.inkFill, color: T.onFill, padding: "16px 24px", fontFamily: SERIF, fontSize: 22 }}>Steward</div>
+      <div style={{ background: T.inkFill, padding: "16px 24px" }}><StewardLogo on="dark" height={30} /></div>
       <main style={{ maxWidth: 560, margin: "0 auto", padding: "32px 16px 64px" }}>
         <h1 style={{ fontFamily: SERIF, fontWeight: 400, fontSize: 32, margin: "0 0 8px", lineHeight: 1.15 }}>Welcome to Steward{w.firstName ? `, ${w.firstName}` : ""}.</h1>
         <p style={{ color: T.ink3, margin: "0 0 22px" }}>{w.orgName || "Your organization"}'s account is ready.{o && o.firstChargeOn ? ` Your plan starts ${o.firstChargeOn}, and until then everything is free to use.` : ""}</p>
