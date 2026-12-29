@@ -105,7 +105,7 @@ app.get("/finance/month-close", requireAuth, wrap(async (req, res) => {
     await one("receipted", "Every gift is receipted",
       `SELECT COUNT(*)::int n FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
         WHERE g.org_id=? AND d.deleted_at IS NULL AND g.date >= ? AND g.date <= ? AND ${NUM.giftCount.COUNTED("g")}
-          AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.gift_id = g.id AND r.org_id = g.org_id)`,
+          AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.gift_id = g.id AND r.org_id = g.org_id AND r.type = 'gift' AND r.voided_at IS NULL)`,
       [orgId, from, to],
       n => n === 0,
       n => n ? `${n} ${n === 1 ? "gift has" : "gifts have"} no receipt on the record.`
