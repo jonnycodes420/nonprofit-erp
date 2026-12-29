@@ -1,0 +1,265 @@
+// tests/lib/fix289Checks.js · FIX-289, part 1. A "finish your gift" note opens a form that can take the gift, and one
+// unfinished gift is one record. Used by parity4-started (payment pages that close) and declined-gift (declined cards).
+//
+// The gifts are started through the real door (POST /donate) against a stand-in Stripe that keeps what it was handed, so
+// every message fired back carries exactly the marks the form put on the payment page.
+"use strict";
+const http = require("http");
+const Stripe = require("stripe");
+const { ok, q, api, BASE, STRIPE_MOCK_PORT } = require("../helpers");
+const { testNow } = require("../clock");
+
+const SECRET = process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest";
+const signer = new Stripe("sk_test_dummy");
+const wait = (ms = 300) => new Promise(r => setTimeout(r, ms));
+const nowSec = () => Math.floor(testNow() / 1000);
+
+// The stand-in: opens payment pages, and says which page a payment belongs to unless `down` is set.
+function standIn(tag) {
+  const pages = {}, st = { pages, down: false, n: 0 };
+  return new Promise(resolve => {
+    const srv = http.createServer((req, res) => {
+      let b = ""; req.on("data", c => b += c); req.on("end", () => {
+        res.setHeader("Content-Type", "application/json");
+        const u = new URL(req.url, "http://x"), say = o => res.end(JSON.stringify(o));
+        if (u.pathname !== "/v1/checkout/sessions") return say({ ok: true });
+        if (req.method === "POST") {
+          const p = new URLSearchParams(b), id = `cs_${tag}_${++st.n}`, metadata = {};
+          for (const [k, v] of p) { const m = k.match(/^metadata\[(.+)\]$/); if (m) metadata[m[1]] = v; }
+          pages[id] = { id, object: "checkout.session", mode: p.get("mode"), status: "open", created: nowSec(), amount_total: Number(p.get("line_items[0][price_data][unit_amount]")),
+            customer_email: p.get("customer_email"), payment_intent: "pi_" + id, metadata, url: "http://pay.invalid/" + id };
+          return say(pages[id]);
+        }
+        if (st.down) { res.statusCode = 400; return say({ error: { type: "invalid_request_error", message: "no answer" } }); }
+        say({ object: "list", data: Object.values(pages).filter(x => x.payment_intent === u.searchParams.get("payment_intent")), has_more: false });
+      });
+    });
+    srv.on("error", () => resolve(null));
+    srv.listen(STRIPE_MOCK_PORT, () => { st.close = () => new Promise(r => { srv.closeAllConnections(); srv.close(r); }); resolve(st); });
+  });
+}
+
+function kit({ org, slug, acct, tok, stripe }) {
+  let ev = 0;
+  const tell = async (type, object, id = `evt_f289_${slug}_${++ev}`) => {
+    const payload = JSON.stringify({ id, object: "event", type, account: acct, created: nowSec(), data: { object } });
+    const r = await fetch(BASE + "/stripe/webhook", { method: "POST", body: payload,
+      headers: { "Content-Type": "application/json", "stripe-signature": signer.webhooks.generateTestHeaderString({ payload, secret: SECRET }) } });
+    await wait();
+    return r.status;
+  };
+  const give = async (email, amount, x = {}) => {
+    const r = await fetch(`${BASE}/donate/${slug}`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ amount, frequency: "once", firstName: "Wren", lastName: "Alder", email, ...x }) });
+    const d = await r.json();
+    if (!d.url) throw new Error("the gift could not start: " + JSON.stringify(d));
+    return stripe.pages[d.url.split("/").pop()];
+  };
+  const closes = p => tell("checkout.session.expired", { ...p, status: "expired" });
+  const declines = (p, id) => tell("payment_intent.payment_failed", { id: p.payment_intent, object: "payment_intent", amount: p.amount_total, created: p.created, receipt_email: p.customer_email,
+    metadata: p.mode === "payment" ? p.metadata : {}, last_payment_error: { code: "card_declined", decline_code: "generic_decline", message: "Your card was declined." } }, id);
+  const pays = (p, email = p.customer_email) => tell("checkout.session.completed", { ...p, status: "complete", payment_status: "paid", customer_email: email });
+  const rows = email => q("SELECT * FROM gift_starts WHERE org_id=$1 AND LOWER(email)=LOWER($2) ORDER BY started_at, id", [org, email]);
+  const draft = async id => (await api("GET", `/gift-starts/${id}/draft`, tok)).body;
+  const pathOf = async id => { const l = (await draft(id)).link; return l ? new URL(l).pathname : l; };
+  const listed = async email => ((await api("GET", "/gift-starts", tok)).body.rows || []).filter(r => r.email === email && r.status === "open");
+  const page = (id, x = {}) => q(`INSERT INTO giving_pages (id, org_id, title, slug, status, page_kind) VALUES ($1,$2,$3,$4,$5,$6)`,
+    [id, x.org || org, x.title || "Spring page", x.slug || "spring", x.status || "active", x.kind || "give"]);
+  const start = (id, email, x = {}) => q(`INSERT INTO gift_starts (id, org_id, giving_page_id, form_name, form_path, amount, frequency, email, started_at, expired_at, created_by, created_by_name)
+    VALUES ($1,$2,$3,$4,$5,40,'once',$6,NOW() - INTERVAL '2 days',NOW() - INTERVAL '1 day','system:test','test')`, [id, org, x.page || null, x.name || null, x.path || null, email]);
+  return { tell, give, closes, declines, pays, rows, draft, pathOf, listed, page, start };
+}
+// A payment page as Stripe describes it when Steward kept no record of its own.
+const loosePage = (org, id, email, x = {}) => ({ id, object: "checkout.session", mode: "payment", created: nowSec(), amount_total: 4000, customer_email: email, payment_intent: "pi_" + id,
+  metadata: { org_id: org, donor_email: email, donor_name: "Wren Alder", frequency: "once", ...x } });
+
+async function closedPages({ org, slug, acct, tok }) {
+  const S = await standIn("p4f289");
+  ok("§9 the stand-in Stripe is up", !!S, STRIPE_MOCK_PORT);
+  if (!S) return;
+  const K = kit({ org, slug, acct, tok, stripe: S }), at = n => `${n}@f289.test`, own = `/give/${slug}`;
+  await K.page("gp_f289");
+
+  // The link of a record Steward wrote from Stripe's message.
+  await K.closes(loosePage(org, "cs_f289_page", at("page"), { giving_page_id: "gp_f289" }));
+  await K.closes(loosePage(org, "cs_f289_own", at("own")));
+  const [a] = await K.rows(at("page")), [b] = await K.rows(at("own"));
+  ok("§9 a payment page that closed with no record of its own: the note links to its giving page", !!a && await K.pathOf(a.id) === `${own}/spring`, a && await K.draft(a.id));
+  ok("§9 ...and with no page, to the organization's own form, never the bare site", !!b && await K.pathOf(b.id) === own, b && await K.draft(b.id));
+  const [la] = await K.listed(at("page"));
+  ok("§9 the list says which page it was", !!la && la.form === "Spring page", la);
+  await K.start("gs_f289_old", at("old"), { page: "gp_f289" });
+  const [lo] = await K.listed(at("old"));
+  ok("§9 a record from before this says it too, and links there", !!lo && lo.form === "Spring page" && await K.pathOf("gs_f289_old") === `${own}/spring`, lo);
+
+  // Two tries sent from one open page.
+  const tab = { startToken: "tok_f289_one", givingPageId: "gp_f289" };
+  const p1 = await K.give(at("two"), 40, tab), p2 = await K.give(at("two"), 75, tab);
+  await K.closes(p1);
+  let two = await K.rows(at("two"));
+  ok("§9 the first of two payment pages closes: still one record, and it isn't \"page closed\" while the newer one is open", two.length === 1 && !two[0].expired_at && (await K.listed(at("two"))).length === 0, two);
+  await K.closes(p2);
+  two = await K.listed(at("two"));
+  ok("§9 both closed: one gift on the list, at the amount she came back to ($75)", two.length === 1 && two[0].amount === 75 && two[0].expired, two);
+  const p3 = await K.give(at("two"), 60, tab);
+  two = await K.rows(at("two"));
+  ok("§9 she tries again from that page: it is open again, not \"page closed\"", two.length === 1 && !two[0].expired_at && two[0].checkout_session_id === p3.id, two);
+  // A page opened before this shipped carries no mark: the old way stays.
+  await K.closes({ ...p1, id: "cs_f289_before", metadata: { ...p1.metadata, gift_start_id: undefined } });
+  ok("§9 a payment page opened before this shipped is still written down when it closes", (await K.rows(at("two"))).length === 2);
+
+  // The page changes after the start.
+  const s4 = await K.give(at("moved"), 40, { startToken: "tok_f289_moved", givingPageId: "gp_f289" });
+  await K.closes(s4);
+  const [mv] = await K.rows(at("moved"));
+  await q("UPDATE giving_pages SET slug='spring-2' WHERE id='gp_f289'");
+  ok("§9 the page's web address changed: the note links to the new one", await K.pathOf(mv.id) === `${own}/spring-2`, await K.pathOf(mv.id));
+  await q("INSERT INTO peer_fundraisers (id, org_id, giving_page_id, name, email, slug, status) VALUES ('pf_f289',$1,'gp_f289','Ola Finch','ola@f289.test','ola','active')", [org]);
+  await K.start("gs_f289_friend", at("friend"), { page: "gp_f289", path: `${own}/spring/ola` });
+  await K.closes(loosePage(org, "cs_f289_friend", at("friend2"), { giving_page_id: "gp_f289", peer_fundraiser_id: "pf_f289" }));
+  const [f2] = await K.rows(at("friend2"));
+  ok("§9 started on a friend's page: the friend's page, at the campaign's new address", await K.pathOf("gs_f289_friend") === `${own}/spring-2/ola` && !!f2 && await K.pathOf(f2.id) === `${own}/spring-2/ola`,
+    [await K.pathOf("gs_f289_friend"), f2 && await K.pathOf(f2.id)]);
+  await q("UPDATE peer_fundraisers SET status='archived' WHERE id='pf_f289'");
+  ok("§9 the friend's page was taken down: the campaign's page", await K.pathOf("gs_f289_friend") === `${own}/spring-2`);
+  const shut = [];
+  for (const st of ["archived", "draft"]) { await q("UPDATE giving_pages SET status=$1 WHERE id='gp_f289'", [st]); shut.push(await K.pathOf(mv.id), await K.pathOf("gs_f289_friend")); }
+  ok("§9 the page was archived, or put back to draft: the organization's own form", shut.every(p => p === own), shut);
+  await q("UPDATE giving_pages SET status='active' WHERE id='gp_f289'");
+  await K.page("gp_f289_vol", { slug: "helpers", kind: "volunteer" });
+  await q("INSERT INTO orgs (id, name, org_slug) VALUES ('org_f289_other','Other Org','f289-other') ON CONFLICT DO NOTHING");
+  await K.page("gp_f289_other", { org: "org_f289_other", slug: "theirs" });
+  await K.start("gs_f289_vol", at("vol"), { page: "gp_f289_vol", path: `${own}/helpers` });
+  await K.start("gs_f289_other", at("other"), { page: "gp_f289_other", path: "/give/f289-other/theirs" });
+  ok("§9 a volunteer page, or another organization's page, is never linked", await K.pathOf("gs_f289_vol") === own && await K.pathOf("gs_f289_other") === own, [await K.pathOf("gs_f289_vol"), await K.pathOf("gs_f289_other")]);
+
+  // An event's page.
+  await q("INSERT INTO events (id, org_id, name, event_type, date, status, public_slug) VALUES ('ev_f289',$1,'Pond Supper','gala','2099-05-01','planning','f289-supper')", [org]);
+  await K.closes(loosePage(org, "cs_f289_event", at("event"), { event_gift_id: "ev_f289" }));
+  await K.start("gs_f289_event", at("event2"), { name: "Event page", path: "/e/f289-supper" });
+  const [e1] = await K.rows(at("event"));
+  const v = [e1 && await K.pathOf(e1.id), await K.pathOf("gs_f289_event")];
+  ok("§9 started from an event: the organization's own form (an event's page has no gift form), and the list says which event", v.every(p => p === own) && (await K.listed(at("event")))[0].form === "Pond Supper" && e1.form_path === "/e/f289-supper", v);
+
+  // One note a form.
+  await K.start("gs_f289_n1", at("noted")); await K.start("gs_f289_n2", at("noted"), { path: own });
+  await q("INSERT INTO donors (id, org_id, name, email, created_by, created_by_name) VALUES ('d_f289_n',$1,'Nora Quill',$2,'system:test','test')", [org, at("noted")]);
+  const no = [];
+  for (const [sent, other] of [["gs_f289_n1", "gs_f289_n2"], ["gs_f289_n2", "gs_f289_n1"]]) {
+    await q("UPDATE gift_starts SET note_sent_at = CASE WHEN id=$1 THEN NOW() END WHERE id IN ($1,$2)", [sent, other]);
+    await q("DELETE FROM tasks WHERE donor_id='d_f289_n'");
+    await api("POST", "/gift-starts/sweep", tok, {});
+    const said = await K.draft(other), send = await api("POST", `/gift-starts/${other}/send`, tok, { subject: "x", body: "y" });
+    no.push([/one at most/.test(said.refused || ""), send.status, (await K.listed(at("noted"))).every(r => r.noted), (await q("SELECT 1 FROM tasks WHERE donor_id='d_f289_n'")).length]);
+  }
+  ok("§9 a record with no address and one with the organization's own form are the same form: one note, no second step", no.every(r => r[0] && r[1] === 409 && r[2] && r[3] === 0), no);
+
+  // Erased while the payment page was open.
+  const s5 = await K.give(at("gone"), 40, { startToken: "tok_f289_gone", givingPageId: "gp_f289" });
+  await q("INSERT INTO donors (id, org_id, name, email, created_by, created_by_name) VALUES ('d_f289_gone',$1,'Tam Birch',$2,'system:test','test')", [org, at("gone")]);
+  const er = await api("POST", "/donors/d_f289_gone/erase", tok, { confirm: "ERASE" });
+  await K.closes(s5);
+  ok("§9 somebody erased while their payment page was open: when it closes, nothing about them is written", er.status === 200 && (await K.rows(at("gone"))).length === 0, [er.status, await K.rows(at("gone"))]);
+
+  // A monthly gift staff proposed.
+  await q("INSERT INTO donors (id, org_id, name, email, created_by, created_by_name) VALUES ('d_f289_p',$1,'Ivo Reed',$2,'system:test','test')", [org, at("prop")]);
+  const propose = id => q("INSERT INTO recurring_proposals (id, org_id, donor_id, kind, proposed_amount, proposed_interval, token_hash, status, expires_at) VALUES ($1,$2,'d_f289_p','create',25,'month',$1,'pending',NOW() + INTERVAL '5 days')", [id, org]);
+  await propose("rp_f289");
+  const asked = (id, p = "rp_f289") => ({ ...loosePage(org, id, at("prop"), { proposal_id: p, frequency: "monthly", donor_name: undefined }), mode: "subscription", amount_total: 2500 });
+  await K.closes(asked("cs_f289_p1")); await K.closes(asked("cs_f289_p2")); await K.closes(asked("cs_f289_p1"));
+  const pr = await K.rows(at("prop"));
+  ok("§9 a proposed monthly gift left at Stripe, opened twice: one record, linked to the organization's own form", pr.length === 1 && await K.pathOf(pr[0].id) === own, pr);
+  await propose("rp_f289_done"); await q("UPDATE recurring_proposals SET status='completed' WHERE id='rp_f289_done'");
+  await K.closes(asked("cs_f289_p3", "rp_f289_done"));
+  ok("§9 ...and one they finished on another payment page isn't written as unfinished", (await K.rows(at("prop"))).length === 1);
+  await propose("rp_f289_2");
+  await api("POST", "/donors/d_f289_p/erase", tok, { confirm: "ERASE" });
+  await K.closes(asked("cs_f289_p4", "rp_f289_2"));
+  ok("§9 ...and somebody erased since isn't written back", (await K.rows(at("prop"))).length === 0, await K.rows(at("prop")));
+
+  // Stripe takes 50 marks on a payment. The longest form there is.
+  const Q = [1, 2, 3, 4, 5].map(i => ({ key: "k" + i, label: "Question " + i, type: "text" }));
+  await q("UPDATE giving_pages SET form_config=$1 WHERE id='gp_f289'", [JSON.stringify({ showTribute: true, showEmployerMatch: true, questions: Q })]);
+  const long = await K.give(at("long"), 40, { startToken: "tok_f289_long", givingPageId: "gp_f289", coverFees: true, showNamePublicly: true, variant: "a", tributeType: "honor", tributeName: "Mae", notifyName: "Jo", notifyEmail: "jo@f289.test",
+    employer: "Finch Co", answers: Object.fromEntries(Q.map(x => [x.key, "yes"])), utm: { utm_source: "a", utm_medium: "b", utm_campaign: "c", utm_term: "d", utm_content: "e" } });
+  const keys = Object.keys(long.metadata);
+  ok("§9 the longest form still fits Stripe's 50 marks, the record's own among them", keys.length <= 50 && keys.includes("gift_start_id") && keys.includes("q_k5") && keys.includes("tribute_name") && keys.includes("employer") && keys.includes("utm_campaign"), [keys.length, keys.slice(-16)]);
+
+  // An organization with no address: no link, and no sentence about one.
+  await q("UPDATE orgs SET org_slug=NULL WHERE id=$1", [org]);
+  const none = await K.draft("gs_f289_vol");
+  await q("UPDATE orgs SET org_slug=$2 WHERE id=$1", [org, slug]);
+  ok("§9 an organization with no address: the draft leaves the link and its sentence out", none.link === null && !/http|Here's the link/.test(none.body) && /didn't go through\.\n\nIf you meant/.test(none.body), none);
+
+  await S.close();
+  await q("DELETE FROM giving_pages WHERE org_id='org_f289_other'"); await q("DELETE FROM orgs WHERE id='org_f289_other'");
+}
+
+async function declinedPages({ org, slug, acct, tok }) {
+  const S = await standIn("m3f289");
+  ok("FIX-289: the stand-in Stripe is up", !!S, STRIPE_MOCK_PORT);
+  if (!S) return;
+  const K = kit({ org, slug, acct, tok, stripe: S }), at = n => `${n}@f289d.test`;
+  await q("UPDATE orgs SET stripe_connected=true WHERE id=$1", [org]);
+  const [{ run0 }] = await q("SELECT NOW() AS run0");   // audit rows are append-only: count only this run's
+  await K.page("gp_f289d");
+  const tab = k => ({ startToken: "tok_f289d_" + k, givingPageId: "gp_f289d" });
+  const steps = email => q("SELECT k.* FROM tasks k JOIN donors d ON d.id=k.donor_id WHERE k.org_id=$1 AND LOWER(d.email)=LOWER($2) AND k.title LIKE 'Their card was declined%'", [org, email]);
+  const plans = email => q("SELECT r.* FROM recurring_subscriptions r JOIN donors d ON d.id=r.donor_id WHERE r.org_id=$1 AND LOWER(d.email)=LOWER($2) ORDER BY r.stripe_subscription_id", [org, email]);
+  const people = email => q("SELECT id FROM donors WHERE org_id=$1 AND LOWER(email)=LOWER($2)", [org, email]);
+
+  // Two tries from one open page, the first one's card declined.
+  const a1 = await K.give(at("first"), 40, tab("a")); await K.give(at("first"), 75, tab("a"));
+  await K.declines(a1);
+  const a = await K.rows(at("first"));
+  ok("FIX-289: a decline on the first of two payment pages marks the donor's own record, with one step", a.length === 1 && !!a[0].declined_at && a[0].payment_intent_id === a1.payment_intent && (await steps(at("first"))).length === 1
+    && (await K.listed(at("first"))).length === 1, a);
+  ok("FIX-289: ...and its note links to the page", await K.pathOf(a[0].id) === `/give/${slug}/spring`);
+
+  // Stripe doesn't say which page it was.
+  const b1 = await K.give(at("silent"), 40, tab("b"));
+  S.down = true; await K.declines(b1); S.down = false; await K.closes(b1);
+  const b = await K.rows(at("silent"));
+  ok("FIX-289: declined while Stripe can't say which payment page: the donor's own record, once", b.length === 1 && !!b[0].declined_at && !!b[0].expired_at, b);
+
+  // A one-tap gift: nothing was started on a form.
+  await K.tell("payment_intent.payment_failed", { id: "pi_f289d_tap", object: "payment_intent", amount: 5000, created: nowSec(), receipt_email: at("tap"),
+    metadata: { donor_email: at("tap"), donor_name: "Ola Finch", fund_id: "", frequency: "once", giving_page_id: "", peer_fundraiser_id: "", org_id: org, utm_medium: "express" }, last_payment_error: { code: "card_declined" } });
+  const [t] = await K.rows(at("tap"));
+  ok("FIX-289: a one-tap gift declined: the note links to the organization's own form", !!t && await K.pathOf(t.id) === `/give/${slug}`, t && await K.draft(t.id));
+
+  // Monthly, declined on both pages: one record, one step, one plan that never started.
+  const m = { ...tab("m"), frequency: "monthly" }, m1 = await K.give(at("month"), 15, m), m2 = await K.give(at("month"), 20, m);
+  await K.declines(m2, "evt_f289d_m2"); await K.declines(m1, "evt_f289d_m1"); await K.declines(m2, "evt_f289d_m2");
+  const mr = await K.rows(at("month")), mp = await plans(at("month")), live = mp.filter(p => p.status === "incomplete");
+  ok("FIX-289: a monthly gift declined on both payment pages: one record, one step, one plan that never started", mr.length === 1 && (await steps(at("month"))).length === 1 && live.length === 1 && mr[0].declined_plan_id === live[0].id,
+    [mr, mp.map(p => [p.id, p.status])]);
+  const audits = await q("SELECT id FROM fin_audit_log WHERE org_id=$1 AND action='declined' AND created_at >= $3 AND changes::text LIKE '%' || $2 || '%'", [org, m2.payment_intent, run0]);
+  ok("FIX-289: ...and Stripe saying one of them again writes nothing twice", audits.length === 1, audits);
+  const both = { ...tab("w"), frequency: "monthly" }, w1 = await K.give(at("both"), 15, both), w2 = await K.give(at("both"), 20, both);
+  await Promise.all([K.declines(w1, "evt_f289d_w1"), K.declines(w2, "evt_f289d_w2")]);
+  const wp = (await plans(at("both"))).filter(p => p.status === "incomplete"), [w] = await K.rows(at("both"));
+  ok("FIX-289: ...and both declines told at the same moment leave one plan that never started", wp.length === 1 && w.declined_plan_id === wp[0].id, wp.map(p => [p.id, p.stripe_subscription_id]));
+
+  // They pay on the first page, from another address, after a second page was opened and declined.
+  const c1 = await K.give(at("pays"), 40, tab("c")), c2 = await K.give(at("pays"), 40, tab("c"));
+  await K.declines(c2);
+  await K.pays(c1, "work@f289d.test");
+  const c = await K.rows(at("pays")), cs = await steps(at("pays"));
+  ok("FIX-289: paid on the first page after a second was declined: finished, off the list, and the step is done", c.length === 1 && c[0].closed_reason === "gave" && (await K.listed(at("pays"))).length === 0 && cs.length === 1 && cs[0].done === 1 && cs[0].outcome === "gave", [c, cs]);
+
+  // They paid on the second page; Stripe tells us of the first page's decline afterwards.
+  const d1 = await K.give(at("late"), 40, tab("d")), d2 = await K.give(at("late"), 40, tab("d"));
+  await K.pays(d2, "home@f289d.test"); await K.declines(d1); await K.closes(d1);
+  const d = await K.rows(at("late"));
+  ok("FIX-289: a gift that came in isn't put back on the list by an older page's decline", d.length === 1 && d[0].closed_reason === "gave" && (await K.listed(at("late"))).length === 0 && (await steps(at("late"))).length === 0, d);
+
+  // Erased while the payment page was open, then the card is declined.
+  const g1 = await K.give(at("gone"), 40, tab("g"));
+  await q("INSERT INTO donors (id, org_id, name, email, created_by, created_by_name) VALUES ('d_f289d_gone',$1,'Tam Birch',$2,'system:test','test')", [org, at("gone")]);
+  const er = await api("POST", "/donors/d_f289d_gone/erase", tok, { confirm: "ERASE" });
+  await K.declines(g1);
+  ok("FIX-289: somebody erased while their payment page was open isn't written back by a decline", er.status === 200 && (await K.rows(at("gone"))).length === 0 && (await people(at("gone"))).length === 0, [er.status, await people(at("gone"))]);
+  await S.close();
+}
+module.exports = { closedPages, declinedPages };

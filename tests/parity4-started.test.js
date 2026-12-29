@@ -326,6 +326,9 @@ async function wipe() {
     await browser.close();
   }
 
+  // §9 FIX-289: where the note's link goes, and one unfinished gift is one record. Red on main: 21 of these.
+  await require("./lib/fix289Checks").closedPages({ org: ORG, slug: "p4gs", acct: ACCT, tok });
+
   await wipe();
   if (sink) sink.close();
   await closeDb();
