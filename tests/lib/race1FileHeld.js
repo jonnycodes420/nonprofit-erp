@@ -18,6 +18,7 @@ const bcrypt = require("bcryptjs");
 const { hold, waiters, until } = require("./raceHold");
 const { drainQueue } = require("./drainQueue");
 const { assertSurfacesAgree } = require("./surfacesAgree");
+const { testNow } = require("../clock");
 const stripeLib = require("stripe")("sk_test_dummy");
 
 const ORG = "org_race1w", OTHER = "org_race1x", ORGS = [ORG, OTHER];
@@ -54,7 +55,7 @@ module.exports = async function fileHeld({ ok, q, login, BASE, civilToday }) {
     const idOf = r => (r.body.gift || r.body).id;
     const edited = idOf(await type(ORG, 1, 30, "edit")), refunded = idOf(await type(ORG, 2, 50, "refund"));
     const online = () => {
-      const payload = JSON.stringify({ id: "evt_race1w", object: "event", type: "payment_intent.succeeded", account: `acct_${ORG}`, created: Math.floor(Date.now() / 1000),   // ORG_TZ_SEAM_OK: Stripe's own clock, not a day
+      const payload = JSON.stringify({ id: "evt_race1w", object: "event", type: "payment_intent.succeeded", account: `acct_${ORG}`, created: Math.floor(testNow() / 1000),
         data: { object: { id: "pi_race1w", object: "payment_intent", receipt_email: `held3@${ORG}.test`, amount_received: 3300, latest_charge: null, metadata: { donor_name: "Dot Online" } } } });
       return call("POST", "/stripe/webhook", null, payload, { "stripe-signature": stripeLib.webhooks.generateTestHeaderString({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET || "whsec_localtest" }) });
     };
@@ -94,6 +95,7 @@ module.exports = async function fileHeld({ ok, q, login, BASE, civilToday }) {
       during = { typed: await books(`d_${ORG}_0`), edited: await books(`d_${ORG}_1`), refunded: await books(`d_${ORG}_2`), online: await books(`d_${ORG}_3`), other: await books(`d_${OTHER}_0`), start: await startOf("gs_race1w_in") };
       stillHeld = !fileOver;
     } finally { looking = false; await look; }
+    const [{ letGo }] = await q("SELECT clock_timestamp()::text AS \"letGo\"");
     await held.release();
     const one = (rows, amount) => rows.length === 1 && rows[0].amount === amount && rows[0].total === amount && rows[0].lines === 1 && rows[0].booked === amount && rows[0].timeline === 1;
     ok("§6a while a file is still being written, nobody else waits for it", stillHeld && waited.size === 0, { stillHeld, waited: [...waited] });
@@ -105,7 +107,7 @@ module.exports = async function fileHeld({ ok, q, login, BASE, civilToday }) {
     const filed = await saving;
     await quiet();
     const [inFile] = await q("SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE relayed)::int AS relayed FROM (SELECT EXISTS (SELECT 1 FROM events_outbox e WHERE e.org_id=g.org_id AND e.payload->>'giftId'=g.id AND e.relayed_at IS NOT NULL) AS relayed FROM gifts g WHERE g.org_id=$1 AND g.import_id IS NOT NULL) x", [ORG]);
-    const [after] = await q(`SELECT COUNT(*)::int AS n FROM job_queue j, sheet_import_jobs s, imports i WHERE s.org_id=$1 AND i.id=s.id AND j.org_id=$1 AND j.name=$2 AND j.status='done' AND j.created_at > i.created_at`, [ORG, REFRESH]);
+    const [after] = await q(`SELECT COUNT(*)::int AS n FROM job_queue WHERE org_id=$1 AND name=$2 AND status='done' AND created_at > $3::timestamptz`, [ORG, REFRESH, letGo]);
     ok("§6a let go, the whole file is in, each gift with what follows it", filed.status === 201 && inFile.n === 150 && inFile.relayed === 150, { filed: filed.status, inFile });
     ok("§6a and only then are the stored reports refreshed and the online gift one of them had started finished", after.n >= 1 && during.start === null && (await startOf("gs_race1w_in")) === "gave", { after, during: during.start, now: await startOf("gs_race1w_in") });
 
