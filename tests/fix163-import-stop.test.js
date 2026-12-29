@@ -36,7 +36,7 @@ const ADMIN_URL = process.env.DATABASE_URL || "postgresql://steward@localhost:55
 const URL_ = ADMIN_URL.replace(/\/[^/?]+(\?|$)/, `/${DB}$1`);
 const freePort = () => new Promise(res => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const admin = async sql => { const c = new Client({ connectionString: ADMIN_URL, ssl: false }); await c.connect(); try { await c.query(sql); } finally { await c.end(); } };
+const admin = async sql => { const c = new Client({ connectionString: ADMIN_URL, ssl: false }); await c.connect(); try { return await c.query(sql); } finally { await c.end(); } };
 const kids = [];
 
 async function boot(role, port, extra = {}) {
@@ -396,7 +396,9 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
   } catch (e) { ok("the suite ran to its end", false, e.stack); }
   for (const p of kids) await kill(p);
   await db.end().catch(() => {}); await H.closeDb();
-  await require("../server/db/pool").pool.end().catch(() => {});   // the truth check opens the app's own pool here, and dropping the database under it ends this process
+  await require("../server/db/pool").pool.end().catch(() => {});   // the truth check opens the app's own pool here
+  // end() answers before its connections are closed, and dropping the database under one of them ends this process.
+  for (let i = 0; i < 100 && (await admin(`SELECT 1 FROM pg_stat_activity WHERE datname='${DB}'`)).rows.length; i++) await sleep(50);
   await admin(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(e => console.error("drop", e.message));
   summary();
 })();
