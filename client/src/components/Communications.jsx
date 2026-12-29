@@ -1422,7 +1422,7 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   };
   const readWho = id => apiFetch(`/campaigns/${id}/who`);   // who the saved email goes to now, asked at the press
   // FIX-134: Approve, in the list and in the editor.
-  const { approveCampaign, approveHere } = useApprove({ readWho, editingId, here, still, save: saveCampaign, elsewhere, form, payloadOf, donorOnlyCopy, asksForGift,
+  const { approveCampaign, approveHere } = useApprove({ readWho, openRow: view === "list" ? campaigns.find(c => c.id === expandedId) : null, editingId, here, still, save: saveCampaign, elsewhere, form, payloadOf, donorOnlyCopy, asksForGift,
     onDone: () => setView("list"), onStale: () => { setExpandedId(null); sendingRead.reload(); loadCampaigns(); } });
 
   const saveDraft = async (email) => {

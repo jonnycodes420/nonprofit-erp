@@ -472,7 +472,7 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
     for (const m of src.matchAll(/UPDATE campaigns SET[^`]*?(?=WHERE|`|")|INSERT INTO campaigns[^`]*/g)) {
       if (!/\bstatus\b/.test(m[0])) continue;
       if (/['"]scheduled['"]/.test(m[0])) says.push(f);
-      if (/\bstatus\s*=\s*\?/.test(m[0]) || /^INSERT/.test(m[0])) asks.push(f);
+      if (/\bstatus\s*=\s*(\?|\$\{)/.test(m[0]) || /^INSERT/.test(m[0])) asks.push(f);
     }
   }
   ok("§10 no statement writes 'scheduled' itself", !says.length, says);

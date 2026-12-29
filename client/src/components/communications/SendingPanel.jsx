@@ -305,7 +305,7 @@ export default function SendingPanel({ x, results }) {
                   return (
                     <div key={c.id} data-testid="camp-row" data-status={c.status} style={{ borderTop: "1px solid " + T.hair }}>
                       <div {...interactive(() => setExpandedId(isOpen ? null : c.id), { row: true, className: "fx39-row", href: tabHref("communications", { subtab: "campaigns", campaignId: c.id }) })} aria-expanded={isOpen}>
-                        <div className="fx39-cell fx39-pic"><EmailPicture path={`/communications/picture/campaign/${encodeURIComponent(c.id)}`} ratio="4 / 3" label={`${c.name}, as it arrives`} /></div>
+                        <div className="fx39-cell fx39-pic"><EmailPicture path={`/communications/picture/campaign/${encodeURIComponent(c.id)}${c.version ? `?v=${encodeURIComponent(c.version)}` : ""}`} ratio="4 / 3" label={`${c.name}, as it arrives`} /></div>
                         <div className="fx39-cell fx39-name">
                           <RecordLink to={tabHref("communications", { subtab: "campaigns", campaignId: c.id })} data-record-link="email-campaign"
                             onOpen={() => setExpandedId(isOpen ? null : c.id)}
