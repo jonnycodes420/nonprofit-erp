@@ -28,9 +28,11 @@ async function placeDeaths({ query }, { orgId, u, matches, answers, fileName }) 
   const said = u.people.filter(p => (p.deaths || []).length);
   const idOf = p => { const m = matches.get(p.key); return m && m.members.length === 1 ? m.members[0].id || null : null; };
   const here = await namesOf(query, orgId, said.map(idOf).filter(Boolean));
+  // FIX-152: the old system's ID, or her own answer, says who it is, so a title nobody kept doesn't matter
+  const sure = p => ["you", "the ID in your file"].includes(matches.get(p.key).members[0].by), recordOf = p => { const d = here.get(idOf(p)); return d ? (sure(p) ? { ...d, titleUnknown: false } : d) : null; };
   const { personFlagQuestions } = await import("../../shared/importPersonFlags.js");
   const { choiceLines } = await import("../../shared/sheetReadLines.js");
-  const [question] = personFlagQuestions(u.people, answers, String(fileName || "").trim() || "your file", { only: "deceased", here: p => here.get(idOf(p)) || null });
+  const [question] = personFlagQuestions(u.people, answers, String(fileName || "").trim() || "your file", { only: "deceased", here: recordOf });
   swap(u.questions, q => q.id === QUESTION, question, q => q.kind === "personFlag");
   if (u.counts) u.counts.deceased = u.people.filter(p => p.comms.deceased).length;
   if (u.commsLines) swap(u.commsLines, l => l.kind === "deceased", choiceLines(u.people).commsLines.find(l => l.kind === "deceased"), l => l.kind === "optIn");

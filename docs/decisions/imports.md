@@ -170,7 +170,7 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   `tests/fixtures/import/messy/make.cjs` computes each key from the rows it writes. (IMPORT-3, after BUILD-77)
 
 - **An import reads in layers and loses nothing (IMPORT-4).** `understand()` in `shared/sheetRead/plan.js` builds
-  People (sheets that list the same people merge: a shared ID first, then email, then the exact name with no
+  People (sheets that list the same people merge: a shared ID first, then email when the names fit, then the exact name with no
   contact detail that disagrees), Roles (donor, pledger, event guest, prospect, volunteer, board, staff, else a
   contact; a person with no gift is never a donor), Money, Engagement (invited, RSVP, attended, table, party size,
   logistics; opted out, do not contact, do not mail, do not call, each with its source) and Everything else.
@@ -329,7 +329,9 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   household; "Alex, Brad" in a First Name column too. Records already here never change at deploy: Data health's
   "Couples written with a comma" line proposes them (the typed form, or "Brad Hollins Alex" on an imported record),
   fixes them only on her click (`/data-health/couples/apply`: the record becomes the first person, the second is made
-  beside them, one new household, gifts stay put) and undoes the click whole (`name_fixes`).
+  beside them, one new household, gifts stay put) and undoes the click whole (`name_fixes`). **Both people keep every
+  "do not" the couple had** (FIX-179, `server/dataHealth/coupleSplit.js`), and a record marked deceased is never proposed: nobody
+  can say which of the two died.
 - **One person spelled two ways on two lists of one event is a question (FIX-59).** When an event's file brings in more
   than one list (a guest list and a seating chart), a name on a later list that `nearNames.nearDuplicate` reads as a
   spelling, a nickname or a couple's form of someone on an earlier list is one grouped question

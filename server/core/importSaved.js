@@ -21,10 +21,10 @@ async function chargedNow(x, orgId, ids) {
         OR EXISTS (SELECT 1 FROM ${PLANS()} p WHERE p.org_id = d.org_id AND p.donor_id = d.id AND p.source = 'card' AND p.standing <> 'ended'))`, [orgId, ids])).map(r => r.id));
 }
 
-// Every part of a person's name that can say a row is somebody else's: id -> { name, salutation, middleName, suffix }. FIX-144 asks too.
+// Every part of a person's name that can say a row is somebody else's, the title their file wrote included (FIX-152): id -> { name, salutation, middleName, suffix }. FIX-144 asks too.
 async function namesOf(x, orgId, ids) {
   if (!ids.length) return new Map();
-  return new Map((await x("SELECT id, name, salutation, middle_name, suffix FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, [...new Set(ids)]])).map(r => [r.id, { ...r, middleName: r.middle_name }]));
+  return new Map((await x("SELECT id, name, salutation, middle_name, suffix, created_import_id, file_name_as_written FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, [...new Set(ids)]])).map(r => [r.id, require("./asWritten").seen(r)]));
 }
 
 // `rows`: the file's people. `idOf(i)`: the person row i is. `matched`: the ones who were already here.
