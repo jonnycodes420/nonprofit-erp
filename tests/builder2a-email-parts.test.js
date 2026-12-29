@@ -54,7 +54,9 @@ const PW = path.join(process.env.PLAYWRIGHT_DIR || (process.env.HOME + "/steward
 // 074b88cae8712a865da68caae7583281a5e5191c82b2b82f497b3d870e5b75d3.
 // FIX-69 item 3 changed three starters on purpose: volunteer_thank_you, impact_report and grant_funder_update
 // lost their [brackets] for finished words (impact_report's quote became a closing line). Main was cc92ec55….
-const STARTERS_ON_MAIN = "5b2944c2b753b702697d36f69a94da30737cf4053f465d859f640802135d8d84";
+// FIX-192 item 5: only the list of things to fix changed, on purpose: a block is named as Layers names it ("Block 2 (Opening)", not
+// "(hero)"). html and text compared with main (f9d326ca) over all 52 renders: not one byte differs. Main was 5b2944c2….
+const STARTERS_ON_MAIN = "13b9726c40d0b920ef2483e93d4198352ee20af13529d52cda28c0ca7da2cae3";
 
 async function wipe(org) {
   const tables = (await q(`SELECT table_name FROM information_schema.columns WHERE table_schema='public' AND column_name='org_id' AND table_name <> 'orgs'`)).map(r => r.table_name);
@@ -194,6 +196,41 @@ const NEW_BLOCKS = {
     ok("§4 a width wins over a height (one sets the size, never both)", both.style.width === 300 && both.style.height === undefined, both.style);
     const boxIn = EB.validateEmailBlocks([{ type: "box", children: [{ type: "box", children: [] }] }], TYPES);
     ok("§4 a Box inside a Box is refused", !boxIn.ok && /cannot hold another box/.test(boxIn.error), boxIn.error);
+    ok("§4 a Header or a Footer inside a Box is refused by the name Layers gives it", ["header", "footer"].map(t => EB.validateEmailBlocks([{ type: "box", children: [{ type: t }] }], TYPES).error).join(" ")
+      === "Block 1: the Header cannot go inside a box. Block 1: the Footer cannot go inside a box.");
+    // FIX-192 item 5: the list of things to fix names a block as the Layers list does, never by the code's own word.
+    // GOES RED: `Block 2 (richtext)` from main; planted, print w.type in drawBox alone.
+    {
+      const LY = await import("../shared/emailLayers.js");
+      const HOLE = "[Fill me]", para = { type: "richtext", blocks: [{ type: "p", text: HOLE }] };
+      const EVERY = { header: { type: "header" }, richtext: para, hero: { type: "hero", heading: HOLE }, quote: { type: "quote", text: HOLE }, button: { type: "button", action: "give", label: HOLE },
+        stats: { type: "stats", items: [{ value: "1", label: HOLE }] }, image: { type: "image" }, photos2: { type: "photos2", images: [{}, {}] }, columns: { type: "columns", columns: [] }, video: { type: "video" },
+        event: { type: "event" }, givingpage: { type: "givingpage" }, giftsummary: { type: "giftsummary", heading: HOLE }, signature: { type: "signature" }, code: { type: "code", html: "" }, social: { type: "social" },
+        divider: { type: "divider" }, box: { type: "box", children: [para] }, footer: { type: "footer", text: HOLE } };
+      ok("§4 FIX-192: every kind of block an email takes is tried here", TYPES.every(t => EVERY[t]), TYPES.filter(t => !EVERY[t]));
+      const kinds = Object.keys(EVERY).filter(t => t !== "box"), NEVER_WRONG = ["header", "divider"];   // these two have nothing to fill in
+      const inside = kinds.filter(t => t !== "header" && t !== "footer");
+      const list = [...kinds.map(t => EVERY[t]), { ...para }, { type: "box", children: [...inside.map(t => EVERY[t]), { type: "header" }, { type: "footer" }, { type: "box", children: [] }] }];
+      const noLinks = { blocks: list, brand: { ...BRAND, socialLinks: {} }, fields: FIELDS, links: LINKS };
+      const got = EB.renderEmail({ ...noLinks, mode: "preview" }).problems;
+      const layer = LY.flatLayers(LY.layerTree(list)).filter(n => n.kind === "block");
+      const wrong = [];
+      kinds.concat("richtext again", "box").forEach((t, i) => {
+        const lines = got.filter(x => x.startsWith(`Block ${i + 1} `)), want = `Block ${i + 1} (${layer.find(n => n.index === i).name})`;
+        if ((!lines.length && !NEVER_WRONG.includes(t)) || lines.some(x => !x.startsWith(want))) wrong.push({ t, want, lines });
+      });
+      ok("§4 FIX-192: each kind of block is called what Layers calls it", !wrong.length, wrong);
+      ok("§4 FIX-192: the first words are the Letter, later ones Text", got.some(x => x.startsWith("Block 2 (Letter): fill in [Fill me]")) && got.some(x => x.startsWith(`Block ${kinds.length + 1} (Text): fill in [Fill me]`)), got);
+      const boxAt = `Block ${list.length} (Box), part `;
+      const parts = inside.filter(t => !NEVER_WRONG.includes(t)).map(t => [t, `${boxAt}${inside.indexOf(t) + 1} (${LY.blockLayerName(EVERY[t]).name})`]);
+      ok("§4 FIX-192: and so is each part of a Box", parts.every(([, w]) => got.some(x => x.startsWith(w))), { parts, got: got.filter(x => x.startsWith(boxAt)) });
+      ok("§4 FIX-192: what can't go inside a Box is said in the same names", ["the Header cannot go inside a box.", "the Footer cannot go inside a box.", "a box cannot hold another box."].every((w, k) => got.includes(`${boxAt}${inside.length + k + 1}: ${w}`)), got);
+      const code = Object.keys(EVERY).filter(t => !["header", "footer", "image", "button", "quote", "event", "video", "columns", "code", "box", "social", "signature", "stats"].includes(t));   // those are also plain words
+      const names = got.flatMap(x => [...x.matchAll(/^Block \d+ \((.*?)\)(?:, part \d+ \((.*?)\))?/g)].flatMap(m => [m[1], m[2]])).filter(Boolean);
+      ok("§4 FIX-192: no line has the code's own word for a block", names.length > 20 && !names.some(n => EVERY[n]) && !got.some(x => new RegExp(`\\b(${code.join("|")})\\b`).test(x)), got);
+      let refused = null; try { EB.renderEmail({ ...noLinks, blocks: [EVERY.header, para], mode: "send" }); } catch (e) { refused = e; }
+      ok("§4 FIX-192: a refused send says the same", refused && refused.code === "EMAIL_NOT_READY" && /: Block 2 \(Letter\): fill in \[Fill me\]/.test(refused.message), refused && refused.message);
+    }
     const many = EB.validateEmailBlocks([{ type: "box", children: Array.from({ length: 39 }, () => ({ type: "divider" })) }, { type: "divider" }], TYPES);
     ok("§4 a Box's children count toward MAX_BLOCKS", !many.ok && /at most 40 blocks/.test(many.error), many.error);
     ok("§4 an id is kept, never added", JSON.stringify(EB.validateEmailBlocks([{ type: "divider", id: "blk_1" }, { type: "divider" }], TYPES).blocks) === '[{"id":"blk_1","type":"divider"},{"type":"divider"}]');
