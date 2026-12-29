@@ -537,9 +537,10 @@ async function checkPlanLimit(org, dimension) {
     current = Number(rows[0]?.c) || 0;
   }
   const isTrial = (org.subscription_status || "trialing") === "trialing";
-  // A SOFT PLAN HAS NO LIMIT TO REACH. FIX-293: this gave back the band's own size, and the three doors that add people compare
-  // the count with `limit` themselves, so an org over its band was refused from its first paid day. "No limit" is 999999999.
-  if (!isTrial && SOFT_BAND_PLANS.has(org.plan)) return { allowed: true, current, limit: 999999999, isTrial: false, soft: true };
+  // A SOFT PLAN HAS NO RECORD LIMIT TO REACH. FIX-293: this gave back the band's own size, and the three doors that add people
+  // compare the count with `limit` themselves, so an org over its band was refused from its first paid day. "No limit" is
+  // 999999999. Seats keep their own number: portal is a soft plan with three.
+  if (!isTrial && SOFT_BAND_PLANS.has(org.plan)) return { allowed: true, current, limit: dimension === "records" ? 999999999 : limit, isTrial: false, soft: true };
   return { allowed: current < limit, current, limit, isTrial };
 }
 // SPLIT-2 end

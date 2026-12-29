@@ -283,6 +283,11 @@ const orgRow = async id => (await q(`SELECT plan, subscription_status, trial_end
   await q(`UPDATE orgs SET plan='seed' WHERE id=$1`, [ORG]);
   const many = await api("POST", "/donors/import", admin, { donors: Array.from({ length: 600 }, (_, i) => ({ name: `Too Many ${i}` })) });
   ok("…while the old Seed plan keeps its limit of 1,000", many.status === 403 && many.body.error === "record_limit" && many.body.limit === 1000, many.body);
+  // Seats keep their own number: the free portal plan has three (its two here and one more), and a fourth is refused.
+  await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_p1_third',$1,'p1-third@t.local',$2,'Third','staff')`, [ORG, hash]);
+  await q(`UPDATE orgs SET plan='portal' WHERE id=$1`, [ORG]);
+  const seat = await api("POST", "/auth/invite", admin, { email: "p1-fourth@t.local", role: "staff" });
+  ok("…and the portal plan's three seats still hold", seat.status === 403 && seat.body.error === "seat_limit" && seat.body.limit === 3, seat);
   await q(`UPDATE orgs SET plan=$2 WHERE id=$1`, [ORG, planWas]);
   await q(`UPDATE orgs SET tier_notice_band=$2, tier_notice_at=NOW(), tier_notice_effective_at=$3 WHERE id=$1`, [ORG, to, new Date(renewAt).toISOString()]);
   // The planted yes shows the rule is the yes and the order, not a mover that never runs.

@@ -228,7 +228,7 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   Portal for it. (BUILD-31)
 - **Keep plan bands soft for core/team/founding and every tier plan (`SOFT_BAND_PLANS`).** A band is a
   conversation and thirty days' notice, never a door. If bands are ever enforced, count ACTIVE donors,
-  not every record. (BUILD-24) `checkPlanLimit` answers "no limit" for them, because the doors compare the count. (FIX-293)
+  not every record. (BUILD-24) `checkPlanLimit` answers "no limit" on records for them, because the doors compare the count; seats keep their number. (FIX-293)
 - **One plan, everything included: no route, panel or tab is gated on a tier.** `orgPlanTier` returns
   `"team"` (the full CRM) for every org except `plan='portal'`, and `requireCrm` refuses only the Portal
   tier (403 `crm_not_included`). There is no `requirePlan`, no `plan_required`, no `LockedFeature`, no
