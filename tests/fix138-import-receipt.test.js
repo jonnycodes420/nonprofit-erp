@@ -201,6 +201,10 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
   ok("§3 Bob is deceased and only Alice is here, at the same address: he is somebody new with both marks and his gift, and she has none of them", bobs.length === 1 && marksOf(bobs[0]) === "deceased,do_not_email" && whose.length === 1 && whose[0].donor_id === bobs[0].id && marksOf(await person(alice)) === "" && marksOf(await person(fam)) === "", [bobs.map(marksOf), whose, marksOf(await person(alice)), marksOf(await person(fam))]);
   ok("§3 ...and the end of the import doesn't say Tom's was saved: it names the one record to check", r.at("excluded").ok === false && r.at("excluded").toCheck === 1 && r.at("excluded").written === 1 && JSON.stringify((r.c.written.notMarked || []).map(x => [x.inFile, x.here])) === JSON.stringify([["Tom Reed", "The Reed Family"]]), [r.at("excluded"), r.c.written.notMarked]);
   const { importLeadSentence, decisionsFromSubmission } = await import("../shared/importSentence.js");
+  for (const [convention, order] of [["mdy", "month first"], ["dmy", "day first"]]) {   // nobody is asked: the dates in the file settle it
+    const said = importLeadSentence({ decisions: decisionsFromSubmission({ conventions: [{ convention, slashCells: 3, monthFirstEvidence: 1, dayFirstEvidence: 1 }] }, {}), totals: {} });
+    ok(`§3 dates read ${order} are said to follow the file, never "as you chose"`, said.includes(`Dates are read ${order}, as the dates in the file show, across 3 rows.`) && !/you chose/.test(said), said);
+  }
   ok("§3 ...and the sentence at the top counts Bob, who was marked, and not Tom", /^Your file marks 1 row as deceased and 1 row as do not email\./.test(importLeadSentence({ decisions: decisionsFromSubmission(r.sub, r.c), totals: {} })), importLeadSentence({ decisions: decisionsFromSubmission(r.sub, r.c), totals: {} }));
 
   o = await org(); await add(o, "Ada Seven", "ada7@example.com", { do_not_email: true });

@@ -49,7 +49,7 @@ function askHold(person, today) {
   if (asked != null && now != null && now >= asked && now - asked < SECOND_ASK_DAYS) return "asked";
   return null;
 }
-const isMarked = hold => hold === "marked" || hold === "marked_home";
+const isMarked = hold => hold === "marked" || hold === "marked_home" || hold === "quiet";
 const mayAsk = (person, today) => askHold(person, today) === null;
 
 // Why nobody is asking, in one sentence, for the places that would have shown an amount.
@@ -59,12 +59,13 @@ const HOLD_WORDS = {
   coming: "No ask yet: a gift of theirs is on its way. Let it arrive, and thank them for it, before asking for more.",
   marked: "No ask: they are marked do not ask for money.",
   marked_home: "No ask: someone in their household is marked do not ask for money.",
+  quiet: "No ask is suggested for them right now.",   // FIX-232
   wait: `No ask yet: their first gift is under ${SECOND_ASK_DAYS} days old. Show them what it did first.`,
   asked: `No new ask yet: an ask is already on record in the last ${SECOND_ASK_DAYS} days. Follow up on that one before suggesting another.`,
 };
 // The step for somebody marked, wherever a step is suggested, and why nothing asks.
 const MARKED_STEP = "share some news or thank them";
-const markedWhy = hold => (hold === "marked_home" ? "Someone in their household is marked do not ask for money, so Steward suggests no ask." : "They are marked do not ask for money, so Steward suggests no ask.");
+const markedWhy = hold => (hold === "quiet" ? HOLD_WORDS.quiet : hold === "marked_home" ? "Someone in their household is marked do not ask for money, so Steward suggests no ask." : "They are marked do not ask for money, so Steward suggests no ask.");
 // The impact note's reason, said on the move and on the profile's Next line.
 // FIX-85: it doesn't say "thanked": a gift from before the org started with Steward waits for no thanks and may have none on record.
 const NOTE_WHY = `Their first gift is under ${SECOND_ASK_DAYS} days old. One short note on what it did keeps them close; the ask for a second gift comes after ${SECOND_ASK_DAYS} days.`;
@@ -113,13 +114,24 @@ async function comingGifts(query, orgId) {
 // donorId -> "check" | "thank" | "coming" | "marked" | "marked_home" | "wait" | "asked", for the people held today (a person who may be asked is not in the map).
 // `since` is the day the org started with Steward (reportHooks.thanksSince): an imported gift from before it
 // is history and waits for no thanks. A deceased member's gifts hold nobody.
-async function heldFor(query, orgId, donorIds, today, since) {
+// FIX-232: `apart` is a Set of people read on their own, not with their household, because whoever is looking may not see
+// everybody in it (server/auth/portfolio.js). Their own reasons are said as ever. When only the household holds the ask it
+// stays held as "quiet", which names no reason.
+async function heldFor(query, orgId, donorIds, today, since, apart = null) {
+  const home = await heldAs(query, orgId, donorIds, today, since, false);
+  const ids = apart ? [...home.keys()].filter(id => apart.has(id)) : [];
+  if (!ids.length) return home;
+  const own = await heldAs(query, orgId, ids, today, since, true);
+  for (const id of ids) { const h = own.get(id); home.set(id, h && (h !== "asked" || home.get(id) === "asked") ? h : "quiet"); }
+  return home;
+}
+async function heldAs(query, orgId, donorIds, today, since, alone) {
   const ids = [...new Set((donorIds || []).filter(Boolean).map(String))];
   const out = new Map();
   if (!ids.length) return out;
   const { COUNTED } = require("./giftCount"), { UNCONFIRMED } = require("./giftCheck");
   const rows = await query(
-    `WITH asked AS (SELECT id, NULLIF(household_id, '') AS hh FROM donors WHERE org_id = ? AND id = ANY(?::text[])),
+    `WITH asked AS (SELECT id, ${alone ? "NULL::text" : "NULLIF(household_id, '')"} AS hh FROM donors WHERE org_id = ? AND id = ANY(?::text[])),
           unit AS (SELECT a.id AS asked_id, d.id, d.deceased, d.imported_import_id, d.imported_total, d.do_not_solicit
                      FROM asked a JOIN donors d ON d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL
                       AND (d.id = a.id OR (a.hh IS NOT NULL AND d.household_id = a.hh)))
@@ -155,17 +167,17 @@ async function dayOf(query, orgId) {
 }
 
 // donorId -> why they are held (askHold above)
-async function holdsFor(query, orgId, donorIds, today = null) {
+async function holdsFor(query, orgId, donorIds, today = null, apart = null) {
   const ids = [...new Set((donorIds || []).filter(Boolean))];
   if (!ids.length) return new Map();
   const [since, day] = await Promise.all([sinceOf(query, orgId), today || dayOf(query, orgId)]);
-  return heldFor(query, orgId, ids, day, since);
+  return heldFor(query, orgId, ids, day, since, apart);
 }
 
 // donorId -> { hold, since, gifts: [{ id, donorId, giver, greet, cents, date }] }: the same people, with the gifts that wait
 // (the household's, newest first) for the words of the thank-you.
-async function owedFor(query, orgId, donorIds, today = null) {
-  const held = await holdsFor(query, orgId, donorIds, today);
+async function owedFor(query, orgId, donorIds, today = null, apart = null) {
+  const held = await holdsFor(query, orgId, donorIds, today, apart);
   const since = await sinceOf(query, orgId);
   const out = new Map([...held].map(([id, hold]) => [id, { hold, since, gifts: [] }]));   // gifts: only for "thank"
   const ids = [...held].filter(([, h]) => h === "thank").map(([id]) => id);
@@ -179,7 +191,7 @@ async function owedFor(query, orgId, donorIds, today = null) {
        JOIN gifts g ON g.donor_id = d.id AND g.org_id = d.org_id
       WHERE a.org_id = ? AND a.id = ANY(?::text[]) AND d.erased_at IS NULL AND ${OWED("g", "d")}
       ORDER BY g.date DESC, g.created_at DESC, g.id DESC`, [orgId, ids, since, orgId]);
-  for (const r of rows) out.get(r.asked_id).gifts.push({ id: r.id, donorId: r.donor_id, giver: r.name, cents: r.cents, date: r.date,
+  for (const r of rows) if (r.donor_id === r.asked_id || !(apart && apart.has(r.asked_id))) out.get(r.asked_id).gifts.push({ id: r.id, donorId: r.donor_id, giver: r.name, cents: r.cents, date: r.date,
     greet: G.greetingLine({ name: r.name, kind: r.kind, salutation: r.salutation, contactName: r.contact_name, spouseName: r.spouse_name }, { word: "Hi", punct: "" }) });
   for (const [id, o] of out) if (o.hold === "thank" && !o.gifts.length) out.delete(id);
   return out;

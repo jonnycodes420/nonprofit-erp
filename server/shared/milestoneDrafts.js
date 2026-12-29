@@ -14,6 +14,7 @@ const ONE = require("../../shared/numbers/oneDraft");   // FIX-70 item 3
 const DRAFT_RENDERER = require("../drafts/render");   // TRUTH-3: every send re-renders
 const HELD = require("./heldGiftAsk");   // FIX-169: who this is written to, now
 const DRAFT_ASKS = require("./draftAsks");   // FIX-159: Steward's own draft that asks, for somebody marked do not ask
+const WNS = require("../core/whyNotSent");   // FIX-190: "it may have gone" in the words every send uses
 
 function mount(ctx) {
 const {
@@ -82,7 +83,7 @@ async function sendMilestoneDraft(req, stored, opts = {}) {
         ...(await donorSendOpts(req.user.orgId, donor.email, "sequence")),
         to: donor.email, subject: draft.subject, html: bodyHtml, _stewardConfirm: confirm, _stewardDonorId: donor.id,
       });
-      if (sendErr) return { status: 502, error: `Send failed: ${sendErr.message}` };
+      if (sendErr) return { status: 502, error: WNS.mayHaveGone(sendErr) ? WNS.notSentSentence("The email", { error: sendErr }) : `Send failed: ${sendErr.message}` };   // FIX-190
     } catch (e) {
       return { status: 502, error: `Send failed: ${e.message}` };
     }

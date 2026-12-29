@@ -833,6 +833,7 @@ async function person(orgId, { donor, intent = "ask", campaign, user } = {}, dep
       owner, room: room && room.word !== "none" ? room.word : null,
       reasons: reasons.map(r => ({ label: r.label, phrase: r.phrase })),
     },
+    ...((room && (room.word === "strong" || room.word === "some")) || (ask && ask.screening) ? { took: ["majorGifts"] } : {}),   // FIX-232: this answer used Room to give or a screening file
     reasons, who: [{ donorId: d.id, name, cents: toC(last.amount), reason: `Last gave ${fmt(toC(last.amount))} ${whenPhrase(H, last.date, t)}.` }],
     step, alsoSteps, cantSee,
   };

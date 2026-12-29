@@ -477,7 +477,7 @@ app.post("/org/:orgSlug/giving-page/:pageSlug/fundraisers", donateLimiter, wrap(
   // works and the page still exists; the screen says what would have arrived
   // and where, rather than showing a failed send or nothing at all.
   const demoNote = await demoMailNote(org.id, { what: "the link to their fundraiser dashboard", to: cleanEmail });
-  res.status(201).json({ id, slug, publicUrl, emailSent, ...(why ? { emailWhy: why.off || why.reason === "no_provider" ? "off" : why.again ? "service" : "address" } : {}), teamId, pending,
+  res.status(201).json({ id, slug, publicUrl, emailSent, ...(why ? { emailWhy: why.off || why.reason === "no_provider" ? "off" : why.reason === "unsure" ? "unsure" : why.again ? "service" : "address" } : {}), teamId, pending,
     ...(pending ? { pendingSentence: `${displayNameCase(org.name)} looks at every new page before it goes live. Yours is waiting for them now, and the link to manage it is in your email.` } : {}),
     ...(demoNote ? { demoNote } : {}) });
 }));

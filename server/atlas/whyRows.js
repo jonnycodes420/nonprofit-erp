@@ -142,10 +142,10 @@ function followUp(text) {
   return null;
 }
 // The last answer a request saved (why, list, person, figure), newest line last.
-async function lastAnswer(query, orgId, requestId, parse) {
+async function lastAnswer(query, orgId, requestId, parse, viewer) {
   if (!requestId) return null;
-  const [m] = await query("SELECT read FROM voice_memos WHERE id=? AND org_id=?", [String(requestId), orgId]);
-  const answers = Object.values(((m && parse(m.read)) || {}).answers || {});
+  const [m] = await query("SELECT id, read, donor_ids FROM voice_memos WHERE id=? AND org_id=?", [String(requestId), orgId]);
+  const answers = m ? (await require("./whose").keptFor(viewer, orgId, m, parse)).answers : [];
   return answers.length ? answers[answers.length - 1] : null;
 }
 // The line and the answer to draw again. `prior`: lastAnswer's.

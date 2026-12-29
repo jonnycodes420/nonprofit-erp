@@ -92,7 +92,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
       ? " OR regexp_replace(COALESCE(phone,''), '\\D', '', 'g') LIKE ? OR regexp_replace(COALESCE(mobile,''), '\\D', '', 'g') LIKE ?" : "";
     // LIST-2: the one person rule (server/donors/personMatch.js): household and
     // linked organization names too, case and accents folded.
-    const pm = require("../donors/personMatch").personMatchSql(require("../donors/personMatch").foldedPattern(search), orgId);
+    const pm = require("../donors/personMatch").personMatchSql(require("../donors/personMatch").foldedPattern(search), orgId, opts.visible);
     where.push(`(${pm.sql}${phone})`);
     params.push(...pm.args);
     if (phone) params.push("%" + digits + "%", "%" + digits + "%");
@@ -114,9 +114,13 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   }
   // Household filter: `household=<id>` scopes to one household's members;
   // `household=any` / `household=none` filter by membership presence.
-  if (household === "none")      { where.push("household_id IS NULL"); }
-  else if (household === "any")  { where.push("household_id IS NOT NULL"); }
-  else if (household)            { where.push("household_id = ?"); params.push(String(household)); }
+  // FIX-232: for a portfolio user, a household that isn't theirs is no household (server/auth/portfolio.js).
+  if (household) {
+    const hh = opts.visible && opts.visible.household ? opts.visible.household("donors.household_id") : { sql: "household_id IS NOT NULL", args: [] };
+    const one = household !== "none" && household !== "any";
+    where.push(`${household === "none" ? "NOT " : ""}(${hh.sql})${one ? " AND household_id = ?" : ""}`);
+    params.push(...hh.args, ...(one ? [String(household)] : []));
+  }
   const statusTags = [q.level, levelAsStatus, q.lifecycle, q.retained === "1" ? "retained" : null, q.lapsing === "1" ? "lapsing" : null].filter(Boolean).map(String);
   if (statusTags.length) {
     const cuts = await DS.cutsFor(orgId);
@@ -264,7 +268,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
   }
   // LIST-1: the list's own filter, any field, joined by and or or (donorList.js).
   if (q.where) {
-    const c = await require("../donors/donorList").compileWhere(orgId, q.where, { depth: (opts.depth || 0) + 1 });
+    const c = await require("../donors/donorList").compileWhere(orgId, q.where, { depth: (opts.depth || 0) + 1, visible: opts.visible });
     if (c.error) return { badStatus: true, badFilter: c.error };
     if ((opts.depth || 0) >= 3) return { badStatus: true, badFilter: "A filter inside a group inside a filter is as deep as it goes." };
     if (c.sql) { where.push(c.sql); params.push(...c.args); }
@@ -533,7 +537,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
     if (depth >= 3) return { badStatus: true };
     const inner = await groupById(orgId, q.groupId);
     if (!inner) return { badStatus: true };
-    const m = await memberSql(orgId, inner, depth + 1);
+    const m = await memberSql(orgId, inner, depth + 1, opts.visible);
     where.push(`id IN (${m.sql})`);
     params.push(...m.args);
   }
@@ -819,7 +823,7 @@ async function listGroups(orgId) {
 // group page, a figure source, a campaign, a journey's audience. A rule the
 // filter refuses selects nobody, never everybody.
 const NOBODY = { sql: "SELECT NULL::text AS id WHERE false", args: [] };
-async function memberSql(orgId, group, depth = 0) {
+async function memberSql(orgId, group, depth = 0, visible = null) {   // `visible`: whose list this is read for (FIX-232)
   if (!group) return NOBODY;
   if (group.kind === "static") {
     return {
@@ -835,7 +839,7 @@ async function memberSql(orgId, group, depth = 0) {
     const ids = await require("../reports/reportPeople").idsForRule(orgId, group.rules.report);
     return { sql: `SELECT donors.id FROM donors WHERE donors.org_id = ? AND donors.deleted_at IS NULL AND donors.erased_at IS NULL AND donors.archived_at IS NULL AND donors.id = ANY(?::text[])`, args: [orgId, ids] };
   }
-  const f = await buildDonorFilter(orgId, group.rules || {}, { depth, hideArchived: true });
+  const f = await buildDonorFilter(orgId, group.rules || {}, { depth, hideArchived: true, visible });
   if (f.badRole || f.badStatus) return NOBODY;
   return { sql: `SELECT donors.id FROM donors WHERE ${f.whereSql}`, args: f.params };
 }

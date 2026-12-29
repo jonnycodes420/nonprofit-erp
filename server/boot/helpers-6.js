@@ -10,7 +10,7 @@ var __dirname = require("path").join(__dirname, "..", "..");   // server.js's fo
 const __boot = require("./share");
 const __share = __boot.share;
 const SENDS_OFF = require("../outreach/sendsOff");   // SENDS-1: Off means nothing goes out
-let BILLING_WEBHOOK_EVENTS, CARD_CHECK_BUDGET, CARD_RECHECK_DAYS, DONATION_WEBHOOK_EVENTS, DONOR_EMAIL_ORG, DUNNING_SCHEDULE_DAYS, ItemRefs, MAX_NOTIFY_ATTEMPTS, RECONCILE_WINDOW_HOURS, SEQ, SEQ_RATE_PER_SECOND, SEQ_PLACES, SEQ_READY, SEQ_TICK_BUDGET, Sentry, WORKFLOW_RECIPES, asJson, bulkSendAddressGate, cardPeriod, computeAtRiskCandidates, computeDriftForDonors, computeMilestoneCandidates, displayNameCase, donorMailDecision, donorOnly, donorSendOpts, ensureAtRiskSequence, ensureMilestoneSequences, escHtmlWf, fmtMoneyPlain, greetFor, logRecoveryEvent, mailPolicy, newId, notifyFailedPending, openSustainerLapseThread, openingLine, orgMaySendEmail, orgTime, orgToday, orgTz, publicAppUrl, query, reconcileAccountsWithStripe, reconciliation, resend, run, sendCardExpiringEmail, sendDunningEmail, sendGiftAlertEmail, sendRawEmail, solicitableSql, stripe, sysWorkflow, unsubscribeEmailFooterHtml, userWantsEmail, webhookEventDiff, webhookSubStatus;
+let BILLING_WEBHOOK_EVENTS, CARD_CHECK_BUDGET, CARD_RECHECK_DAYS, DONATION_WEBHOOK_EVENTS, DONOR_EMAIL_ORG, DUNNING_SCHEDULE_DAYS, ItemRefs, MAX_NOTIFY_ATTEMPTS, RECONCILE_WINDOW_HOURS, SEQ, SEQ_RATE_PER_SECOND, SEQ_PLACES, SEQ_READY, SEQ_TICK_BUDGET, Sentry, WORKFLOW_RECIPES, asJson, bulkSendAddressGate, cardPeriod, computeAtRiskCandidates, computeDriftForDonors, computeMilestoneCandidates, displayNameCase, donorMailDecision, donorOnly, donorSendOpts, ensureAtRiskSequence, ensureMilestoneSequences, escHtmlWf, fmtMoneyPlain, greetFor, logRecoveryEvent, mailPolicy, newId, notifyFailedPending, openSustainerLapseThread, openingLine, orgMaySendEmail, orgTime, orgToday, orgTz, publicAppUrl, query, reconcileAccountsWithStripe, reconciliation, resend, run, sendCardExpiringEmail, sendDunningEmail, sendGiftAlertEmail, sendRawEmail, solicitableSql, stripe, sysWorkflow, unsubscribeEmailFooterHtml, userWantsEmail, webhookEventDiff, webhookSubStatus, mailRefusal;
 __boot.register(c => {
   if ("BILLING_WEBHOOK_EVENTS" in c) BILLING_WEBHOOK_EVENTS = c.BILLING_WEBHOOK_EVENTS;
   if ("CARD_CHECK_BUDGET" in c) CARD_CHECK_BUDGET = c.CARD_CHECK_BUDGET;
@@ -44,6 +44,7 @@ __boot.register(c => {
   if ("fmtMoneyPlain" in c) fmtMoneyPlain = c.fmtMoneyPlain;
   if ("greetFor" in c) greetFor = c.greetFor;
   if ("logRecoveryEvent" in c) logRecoveryEvent = c.logRecoveryEvent;
+  if ("mailRefusal" in c) mailRefusal = c.mailRefusal;
   if ("mailPolicy" in c) mailPolicy = c.mailPolicy;
   if ("newId" in c) newId = c.newId;
   if ("notifyFailedPending" in c) notifyFailedPending = c.notifyFailedPending;
@@ -305,18 +306,18 @@ async function sendStaffWrittenEmail(orgId, donor, subjectTpl, bodyTpl, source) 
   const html = (body.text.includes("<") ? body.text
     : `<p>${body.text.replace(/\n\n+/g, "</p><p>").replace(/\n/g, "<br>")}</p>`)
     + await unsubscribeEmailFooterHtml(donor.email, orgId, source);
-  let delivered = true, errText = null, asked = false, unsure = false;   // unsure (FIX-167): the mail company never answered, so it may have gone
+  let delivered = true, errText = null, asked = false, unsure = false, mayHaveGone = false;   // unsure (FIX-167): the mail company never answered, so it may have gone. mayHaveGone (FIX-190): the same, but a 500 is an answer
   if (process.env.RESEND_API_KEY) {
     delivered = false;
     try {
       const opts = { ...(await donorSendOpts(orgId, donor.email, source)), to: donor.email, subject: subj.text, html, _stewardDonorId: donor.id || null };
       asked = true;
       const { error: sendErr } = await resend.emails.send(opts);
-      if (sendErr) { errText = sendErr.message || String(sendErr); unsure = SEQ_PLACES.noAnswer(sendErr); }
+      if (sendErr) { errText = sendErr.message || String(sendErr); unsure = SEQ_PLACES.noAnswer(sendErr); mayHaveGone = mailRefusal.mayHaveGone(sendErr); }
       else delivered = true;
-    } catch (e) { errText = e.message; unsure = asked && SEQ_PLACES.noAnswer(e); }
+    } catch (e) { errText = e.message; unsure = asked && SEQ_PLACES.noAnswer(e); mayHaveGone = asked && mailRefusal.mayHaveGone(e); }
   }
-  return { delivered, errText, unsure, subject: subj.text, missing: [...new Set([...(subj.missing || []), ...(body.missing || [])])] };
+  return { delivered, errText, unsure, mayHaveGone, subject: subj.text, missing: [...new Set([...(subj.missing || []), ...(body.missing || [])])] };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 544
@@ -525,11 +526,14 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
     picked.push(...rows.map(r => ({ orgId: r.org_id, subscriptionId: r.id })));
     for (const rs of rows) {
       try {
-        const orgRows = await query(
-          "SELECT id, name, recurring_dunning_enabled, recurring_dunning_subject, recurring_dunning_body FROM orgs WHERE id=?",
-          [rs.org_id]
-        );
-        const org = orgRows[0];
+        const [org] = await query("SELECT id, name, recurring_dunning_enabled, recurring_dunning_subject, recurring_dunning_body FROM orgs WHERE id=?", [rs.org_id]);
+        const step = Number(rs.dunning_step) || 0;
+        const say = (type, detail) => logRecoveryEvent(rs.org_id, rs.donor_id, rs.stripe_subscription_id, type, null, detail)
+          .catch(e => console.error(`[dunning] ${rs.id} ${type} not logged:`, e.message));   // the place is saved, so a missing line sends nothing again
+        // Four emails over a fortnight did not reach them, so someone calls. FIX-190: once, by a later pass if Steward stopped.
+        const handOver = (steps, mine) => require("../core/runningPlans").plans().handOver(rs, steps, { mine, say, open: () => openSustainerLapseThread(rs.org_id, rs.donor_id, {
+            amount: rs.amount != null ? parseFloat(rs.amount) : null, interval: rs.interval, reason: "dunning_exhausted" }) });
+        if (step >= DUNNING_SCHEDULE_DAYS.length) { await handOver(step); continue; }
         if (!org || !rs.donor_email) continue;
         // Org turned this off — leave the cadence/step where it is (so it
         // picks back up correctly if re-enabled) but don't send.
@@ -538,40 +542,39 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
         if (!(await require("../core/runningPlans").plans().stillDue(rs.org_id, rs.id))) continue;   // FIX-199: stopped, paused or paid since the list was read
 
         // W-4 log honesty: dunning_sent is logged ONLY after a real delivery.
-        // A permanent policy refusal (deceased) logs dunning_skipped and
-        // advances the cadence (retrying is pointless); a provider failure
-        // logs nothing and leaves next_dunning_at alone so the next tick
-        // retries — the absence of a row is the truth.
-        const dunningResult = await sendDunningEmail(org, { name: rs.donor_name, email: rs.donor_email }, rs);
-        if (dunningResult.refused === "in_trash") continue;   // FIX-169: moved there since the list was read
-        if (dunningResult.sent) {
-          await logRecoveryEvent(rs.org_id, rs.donor_id, rs.stripe_subscription_id, "dunning_sent", null, { step: rs.dunning_step });
-        } else if (dunningResult.refused) {
-          await logRecoveryEvent(rs.org_id, rs.donor_id, rs.stripe_subscription_id, "dunning_skipped", null, { step: rs.dunning_step, reason: dunningResult.refused });
-        } else {
-          console.error(`[dunning] delivery failed for sub ${rs.id} — will retry next tick`);
-          continue;
-        }
-
-        const nextStep = rs.dunning_step + 1;
+        // A permanent policy refusal (deceased) logs dunning_skipped and advances the cadence (retrying is pointless); a provider
+        // failure logs nothing and puts next_dunning_at back so the next tick retries — the absence of a row is the truth. One it
+        // never confirmed logs dunning_unsure (FIX-190).
+        // FIX-190: the place moves on in one write before the mail service is asked, and only while the card is still failing.
+        // So a save that fails afterwards, a stop, or a second worker can't send it twice. A clear no puts the place back.
+        const nextStep = step + 1;
         const nextDelayDays = DUNNING_SCHEDULE_DAYS[nextStep];
         // FIX-169: its day counted from the failure, and never sooner after this one than the days between the two, so
         // somebody brought back after weeks isn't sent them all in one morning (dueAfter, as the builder's sequences).
         const nextDunningAt = nextDelayDays != null
-          ? SEQ_PLACES.dueAfter(rs.first_failed_at, { delay_days: nextDelayDays }, { delay_days: DUNNING_SCHEDULE_DAYS[rs.dunning_step] }, new Date())
-          : null; // exhausted the cadence — Stripe's own retries continue, but WE stop emailing
-        const still = await query(   // FIX-199: stopped, paused or paid while the email was going out stays that way
-          `UPDATE recurring_subscriptions SET status='recovering', dunning_step=?, next_dunning_at=?, updated_at=NOW() WHERE id=? AND status IN ('past_due','recovering') RETURNING id`,
-          [nextStep, nextDunningAt, rs.id]
-        );
-        if (!still.length) continue;
-        // …and the automation handing the donor to a human is the whole point:
-        // four emails over a fortnight did not reach them, so someone calls.
-        if (nextDunningAt === null) {
-          await logRecoveryEvent(rs.org_id, rs.donor_id, rs.stripe_subscription_id, "dunning_exhausted", null, { steps: nextStep });
-          await openSustainerLapseThread(rs.org_id, rs.donor_id, {
-            amount: rs.amount != null ? parseFloat(rs.amount) : null, interval: rs.interval, reason: "dunning_exhausted" });
+          ? SEQ_PLACES.dueAfter(rs.first_failed_at, { delay_days: nextDelayDays }, { delay_days: DUNNING_SCHEDULE_DAYS[step] }, new Date())
+          : new Date(Date.now() + 3600000).toISOString(); // exhausted the cadence — Stripe's own retries continue, but WE stop emailing; handOver takes this away
+        // FIX-199: stopped, paused, paid or being changed since stays that way, on the way out and on the way back.
+        const move = async (status, to, at, from, and = "") => (await run(`UPDATE recurring_subscriptions SET status=?, dunning_step=?, next_dunning_at=?, updated_at=NOW()
+             WHERE id=? AND status IN ('past_due','recovering') AND COALESCE(dunning_step,0)=?${and}`, [status, to, at, rs.id, from])).changes > 0;
+        const take = () => move("recovering", nextStep, nextDunningAt, step, ` AND next_dunning_at <= NOW() AND pending_change IS NULL
+             AND ${require("../core/orgOpen").orgOpenSql("org_id")}`);
+        let took = false;
+        const dunningResult = await sendDunningEmail(org, { name: rs.donor_name, email: rs.donor_email }, rs, {}, async () => (took = await take()));
+        if (dunningResult.taken) continue;
+        if (dunningResult.refused === "in_trash") continue;   // FIX-169: moved there since the list was read
+        if (dunningResult.sent) await say("dunning_sent", { step });
+        else if (dunningResult.refused) {
+          if (!took && !await take()) continue;
+          await say("dunning_skipped", { step, reason: dunningResult.refused });
+        } else if (dunningResult.unsure) {   // counted, never said to have gone, and never sent again by itself
+          await say("dunning_unsure", { step, reason: mailRefusal.reasonText(dunningResult.error) });
+        } else {
+          await move(rs.status, step, rs.next_dunning_at, nextStep);
+          console.error(`[dunning] delivery failed for sub ${rs.id} — will retry next tick`);
+          continue;
         }
+        if (nextDelayDays == null) await handOver(nextStep, true);
       } catch (e) { console.error("[dunning] subscription", rs.id, e.message); }
     }
   } catch (e) { console.error("[dunning] processDunning:", e.message); }
@@ -676,17 +679,22 @@ async function notifyExpiringCards(org, { send = true, today = new Date() } = {}
     if (rs.card_expiry_notified_for === period) { out.skipped.push({ id: rs.id, reason: "already_notified" }); continue; }
     if (!rs.donor_email) { out.skipped.push({ id: rs.id, reason: "no_email" }); continue; }
     if (!send) { out.notified.push({ id: rs.id, donorId: rs.donor_id, period, last4: rs.card_last4 }); continue; }
-    const r = await sendCardExpiringEmail(org, { name: rs.donor_name, email: rs.donor_email }, rs);
+    // FIX-190: stamped before the mail service is asked, and taken off again when it clearly didn't take it.
+    const stamp = async (to, from, and = "") => (await run(`UPDATE recurring_subscriptions SET card_expiry_notified_for=?, updated_at=NOW()
+         WHERE id=? AND card_expiry_notified_for IS NOT DISTINCT FROM ?${and}`, [to, rs.id, from])).changes > 0;
+    const take = () => stamp(period, rs.card_expiry_notified_for, ` AND ${require("../core/orgOpen").orgOpenSql("org_id")}`);
+    const r = await sendCardExpiringEmail(org, { name: rs.donor_name, email: rs.donor_email }, rs, take);
+    if (r.taken) { out.skipped.push({ id: rs.id, reason: "already_notified" }); continue; }
+    if (r.unsure) { out.skipped.push({ id: rs.id, reason: "may_have_gone" }); continue; }
     if (r.sent) {
-      // Stamped only after a REAL delivery, the W-4 rule: a provider failure
-      // leaves the stamp off so the next tick tries again.
-      await run(`UPDATE recurring_subscriptions SET card_expiry_notified_for=?, updated_at=NOW() WHERE id=?`, [period, rs.id]);
-      await logRecoveryEvent(org.id, rs.donor_id, rs.stripe_subscription_id, "card_expiring_notice", null, { period, last4: rs.card_last4 });
+      await logRecoveryEvent(org.id, rs.donor_id, rs.stripe_subscription_id, "card_expiring_notice", null, { period, last4: rs.card_last4 })
+        .catch(e => console.error(`[card-expiry] ${rs.id} not logged:`, e.message));
       out.notified.push({ id: rs.id, donorId: rs.donor_id, period, last4: rs.card_last4 });
     } else if (r.refused) {
-      await run(`UPDATE recurring_subscriptions SET card_expiry_notified_for=?, updated_at=NOW() WHERE id=?`, [period, rs.id]);
+      await take();
       out.skipped.push({ id: rs.id, reason: r.refused });
     } else {
+      await stamp(rs.card_expiry_notified_for, period);
       out.skipped.push({ id: rs.id, reason: "delivery_failed" });
     }
   }
@@ -759,7 +767,8 @@ async function notifyUserOnce({ org, userId, email, eventKey, channel, prefKind,
      RETURNING id`,
     [id, org.id, eventKey, userId, channel || null]);
   if (!reserved.length) return { sent: false, reason: "duplicate" };
-  const ok = await sendGiftAlertEmail(org, email, subject, bodyHtml);
+  const told = {}, ok = await sendGiftAlertEmail(org, email, subject, bodyHtml, told);
+  if (told.unsure) return { sent: false, reason: "unsure" };   // FIX-190: it may have gone, so the row stays and it isn't queued to go again
   if (!ok) {
     // Release the dedup reservation and durably queue the send for retry. Best
     // effort: if the release/queue itself fails we still don't crash the caller
@@ -789,12 +798,13 @@ async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverrid
     const gate = await orgMaySendEmail(orgId, mailPolicy.CATEGORY.DONOR);
     if (!gate.send) { console.log(`[mail-policy] ${kind} not sent for org ${orgId} (${gate.reason})`); told.reason = gate.reason; return false; }
   }
-  const tag = orgId ? { orgId, kind, confirm, donorId } : null;
+  const tag = { orgId, kind, confirm, donorId };
   const ok = await sendRawEmail(toEmail, subject, html, fromOverride, tag);
   if (ok) return true;
+  if (tag.unsure) { told.error = tag.unsure; return false; }   // FIX-190: it may have gone, so it isn't queued to go again
   // SEND-GATE-1: a person whose automatic emails are off is an answer, not an
   // outage. The message waits on their profile, never in this retry queue.
-  if (tag && tag.refused) { told.error = { name: tag.refused, message: tag.refusedWhy || "" }; return false; }
+  if (orgId && tag.refused) { told.error = { name: tag.refused, message: tag.refusedWhy || "" }; return false; }
   told.retrying = true;
   try {
     await run(
@@ -810,7 +820,7 @@ async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverrid
 // SPLIT-2 end
 // SPLIT-2 server.js piece 566
 async function refreshNotifyFailedCount() {
-  try { notifyFailedPending = Number((await query(`SELECT COUNT(*) c FROM notification_failures`))[0]?.c || 0); __share({ notifyFailedPending }); }
+  try { notifyFailedPending = Number((await query(`SELECT COUNT(*) c FROM notification_failures WHERE COALESCE(last_error, '') NOT LIKE 'unsure:%'`   /* FIX-190: one that may have gone is waiting for nothing */))[0]?.c || 0); __share({ notifyFailedPending }); }
   catch { /* table not ready yet — leave the last known value */ }
 }
 // SPLIT-2 end
@@ -818,16 +828,23 @@ async function refreshNotifyFailedCount() {
 async function retryFailedNotifications({ force = false } = {}) {
   const due = await query(
     `SELECT * FROM notification_failures
-       WHERE attempts < ? AND (? OR next_retry_at <= NOW())
+       WHERE attempts < ? AND (? OR next_retry_at <= NOW()) AND COALESCE(last_error, '') NOT LIKE 'unsure:%'   -- FIX-190: it may have gone
        ORDER BY next_retry_at ASC LIMIT 100`,
     [MAX_NOTIFY_ATTEMPTS, force]);
   let delivered = 0, stillFailing = 0;
+  // FIX-190: taken for this try by its number of tries, and marked as may have gone until the answer is in. So a second worker
+  // leaves it, and one Steward stopped on isn't sent again by itself.
+  const take = async f => (await run(`UPDATE notification_failures SET attempts=attempts+1, last_error=? WHERE id=? AND attempts=?`, [mailRefusal.CUT_OFF, f.id, f.attempts])).changes > 0;
+  const mayHaveGone = f => run(`UPDATE notification_failures SET last_error=? WHERE id=?`, [mailRefusal.UNSURE + "the email service didn't confirm it", f.id]);
   for (const f of due) {
     // Donor-account lifecycle rows: resend the stored html raw (no org
     // context, no staff dedup reservation) — see DONOR_EMAIL_ORG above.
     if (f.org_id === DONOR_EMAIL_ORG) {
       const km = String(f.event_key || "").match(/^([^@:]+)@([^:]+):(?:\d+:(.+))?/);
-      const okD = await sendRawEmail(f.recipient_email, f.subject, f.body_html, null, km ? { orgId: km[2], kind: km[1], donorId: km[3] || null } : null);
+      const tag = km ? { orgId: km[2], kind: km[1], donorId: km[3] || null } : {};
+      if (!await take(f)) continue;
+      const okD = await sendRawEmail(f.recipient_email, f.subject, f.body_html, null, tag);
+      if (tag.unsure) { await mayHaveGone(f); stillFailing++; continue; }
       if (okD) { await run(`DELETE FROM notification_failures WHERE id=?`, [f.id]); delivered++; }
       else {
         const attemptsD = (f.attempts || 1) + 1;
@@ -852,7 +869,9 @@ async function retryFailedNotifications({ force = false } = {}) {
       if (r.sent) delivered++; else if (r.reason === "send_failed") stillFailing++;
       continue;
     }
-    const ok = await sendGiftAlertEmail(org, f.recipient_email, f.subject, f.body_html);
+    if (!await take(f)) continue;
+    const told = {}, ok = await sendGiftAlertEmail(org, f.recipient_email, f.subject, f.body_html, told);
+    if (told.unsure) { await mayHaveGone(f); stillFailing++; continue; }
     if (ok) {
       // re-reserve the dedup row (so a later same-event trigger still dedups),
       // then clear the failure. The re-reserve is best-effort — the ON CONFLICT

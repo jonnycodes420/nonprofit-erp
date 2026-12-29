@@ -67,8 +67,10 @@ function nextAnniversary(diedOn, today) {
 }
 
 // The people they share a life with: a spouse or partner link, else the others in their household.
-async function partnersOf(query, orgId, donorId) {
-  return query(
+// FIX-232: `viewer`: only the people that person may see, and a household's others only when the household is theirs.
+async function partnersOf(query, orgId, donorId, viewer = null) {
+  const PF = require("../auth/portfolio"), hid = new Set();
+  const rows = await query(
     `SELECT p.id, p.name, 0 AS rank FROM donor_relationships r
        JOIN donors p ON p.org_id = r.org_id AND p.id = CASE WHEN r.donor_id_a = ? THEN r.donor_id_b ELSE r.donor_id_a END
       WHERE r.org_id = ? AND (r.donor_id_a = ? OR r.donor_id_b = ?) AND r.relationship_type IN ('spouse', 'partner') AND p.deleted_at IS NULL
@@ -77,6 +79,10 @@ async function partnersOf(query, orgId, donorId) {
       WHERE me.org_id = ? AND me.id = ? AND me.household_id IS NOT NULL AND p.deleted_at IS NULL AND p.deceased IS NOT TRUE
      ORDER BY rank, name`,
     [donorId, orgId, donorId, donorId, orgId, donorId]);
+  if (!PF.isScoped(viewer) || !rows.length) return rows;
+  for (const id of await PF.hiddenOf(viewer, orgId, rows.map(p => p.id))) hid.add(id);
+  const alone = (await PF.apart(viewer, orgId, [donorId])).has(donorId);
+  return rows.filter(p => !hid.has(p.id) && !(alone && Number(p.rank) === 1));
 }
 
 let C = null;
@@ -91,7 +97,7 @@ function mount(ctx) {
     const orgId = req.user.orgId;
     if (!(await orgOwns("donors", req.params.id, orgId))) return res.status(404).json({ error: "Donor not found" });
     const [d] = await query(`SELECT id, name, deceased, deceased_date, deceased_note, deceased_remind FROM donors WHERE id = ? AND org_id = ?`, [req.params.id, orgId]);
-    const partners = await partnersOf(query, orgId, d.id);
+    const partners = await partnersOf(query, orgId, d.id, req.user);
     res.json({ deceased: d.deceased === true, diedOn: d.deceased_date || null, diedWords: diedWords(d.deceased_date),
       note: d.deceased_note || null, remind: d.deceased_remind === true,
       banner: d.deceased === true ? bannerText(d.deceased_date) : null,
@@ -122,7 +128,7 @@ async function markDeceased(orgId, donorId, body, who, req = null) {
     return { status: 400, body: { error: "future_date", sentence: "The date of death can't be after today." } };
   const note = String(body.note || "").trim().slice(0, 2000) || null;
   const remind = body.remind === true;
-  const partners = await partnersOf(query, orgId, donorId);
+  const partners = await partnersOf(query, orgId, donorId, req && req.user);
   if (req && req.audit) req.audit.before({ deceased: false, deceased_date: d.deceased_date || null });
 
   const result = await withTransaction(async client => {
