@@ -4,6 +4,7 @@
 // HOW IT GOES RED: on main all of §26 and §28, and the 409s of §29. Planted, each seen red: the bell asking users.role who is
 // an admin (§26: somebody who is an admin elsewhere), and Approve without its version check (§29).
 "use strict";
+const { testNow } = require("../clock");
 
 async function server({ ok, api, q, MAIL, mk, post, put, act, row, approved, due, wait, jobs, ORG, HOME, D, T, tpl, run, tokens }) {
   const { admin, staff, member, staffHere, adminHere, homeAdmin } = tokens;
@@ -26,7 +27,7 @@ async function server({ ok, api, q, MAIL, mk, post, put, act, row, approved, due
     const was = JSON.stringify([await row(c.id), await q(`SELECT id, bell_seen_at FROM users WHERE org_id=$1 ORDER BY id`, [ORG])]);
     await bell(admin); await bell(admin);
     ok("§26 reading the bell changes no row", JSON.stringify([await row(c.id), await q(`SELECT id, bell_seen_at FROM users WHERE org_id=$1 ORDER BY id`, [ORG])]) === was);
-    await api("POST", "/me/bell-seen", admin, { at: new Date().toISOString() });
+    await api("POST", "/me/bell-seen", admin, { at: new Date(testNow()).toISOString() });
     ok("§26 opening the panel doesn't clear it", !!(await lineOf(admin, c.id)) && (await bell(admin)).waiting === a.waiting);
     const [user] = await q(`SELECT id, org_id, role FROM users WHERE id=$1`, ["wren" + run]), db = require("../../db");
     const phone = await require("../../server/core/bell").bellNotices(db.query, { userId: user.id, orgId: ORG, role: "admin" });
