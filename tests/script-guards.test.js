@@ -521,6 +521,8 @@ const PROD_READONLY = [
   "fix199-stopped-plans-readonly",
   // FIX-235: asks Stripe about each paused or running plan, and lists the paused ones it still tries, the ones only it calls paused, and card changes that may have charged one; plan ids only, READ ONLY session, Stripe only read, no --apply.
   "fix235-paused-plans-readonly",
+  // FIX-236: people whose Lifetime showed too high, and past merges to look at; organization ids and counts, in one READ ONLY transaction.
+  "fix236-old-totals-readonly",
   // FIX-113: re-reads 180 days from every connected giving source and counts payments Steward doesn't hold; provider ids, counts and dollars, READ ONLY session, no --apply.
   "fix113-missed-payments-readonly",
   // FIX-204: reads every connected giving source's payments again and counts gifts saved a day out; provider ids, counts and dollars, READ ONLY session, no --apply.
