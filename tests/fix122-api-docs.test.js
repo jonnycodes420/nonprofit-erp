@@ -43,7 +43,7 @@ function serverRoutes() {
     const end = src.indexOf("\n}));", m.index);
     const text = src.slice(m.index, end < 0 ? undefined : end);
     return [m[1].toUpperCase() + " " + m[2], {
-      scope: (m[3].match(/requireScope\("([^"]+)"\)/) || [])[1] || null,
+      scope: (m[3].match(/requireScope\("([^"]+)"[,)]/) || [])[1] || null,
       body: [...new Set([...text.matchAll(/req\.body\?\.(\w+)/g)].map(x => x[1]))].sort(),
       paged: /apiPage\(/.test(text),
     }];
