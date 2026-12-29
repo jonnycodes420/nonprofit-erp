@@ -2,6 +2,8 @@
 // The number is the send's own (GET /campaigns/:id/who, or segment-preview while she writes), never counted here. When it
 // can't be read she is told, and nothing goes.
 import { apiFetch } from "../../api";
+import { orgClock, orgZone } from "../../lib/orgClock";
+import { clockLong, zoneWords } from "../../../../shared/orgClock.js";
 import { stageName } from "../shared";
 import { askConfirm } from "../ConfirmDialog";
 import { asGroup, segLabel, tierName } from "./SegmentPicker";
@@ -37,15 +39,15 @@ function some(seg, count) {
   return lower(segLabel(seg));   // volunteers with an email, staff and board with an email, major donors, lapsing or lapsed donors
 }
 
-// "January 5, 2027 at 9:00 AM", as the time box shows it.
-export const whenWords = at => { const d = new Date(at);
-  return `${d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })} at ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`; };
+// "January 5, 2027 at 9:00 AM Eastern Time": the time box's own text on the clock it is showing, or a saved moment on the
+// organization's (FIX-222).
+export const whenWords = (at, zone = orgZone()) => `${clockLong(/T\d\d:\d\d$/.test(at) ? at : orgClock(at, zone))} ${zoneWords(zone)}`;
 
 // The box, for askConfirm. `at` is the time box when she is scheduling.
-export function question({ segment, count, at = null }) {
+export function question({ segment, count, at = null, zone }) {
   const seg = asGroup(segment);
   if (!(count > 0)) return { title: "Nobody can get this yet", body: "Open it to choose who it goes to.", yes: false, no: "Close" };
-  const all = wide(seg), n = people(count), when = at ? `, on ${whenWords(at)}` : "", last = at ? "You can change it until then." : "Once it goes, it can't be taken back.";
+  const all = wide(seg), n = people(count), when = at ? `, on ${whenWords(at, zone)}` : "", last = at ? "You can change it until then." : "Once it goes, it can't be taken back.";
   return {
     title: all ? (at ? `Schedule this for ${all}?` : `Send this to ${all}?`) : at ? `Schedule this for ${n}?` : `Send this to ${n}?`,
     body: all ? `${n} ${count === 1 ? "gets" : "get"} it${when}. It isn't limited to a group. ${last}` : `It goes to ${some(seg, count)}${when}. ${last}`,
@@ -62,10 +64,10 @@ async function countNow(body) {
 }
 
 // Before anything is saved: does she want it to go to these people at this time?
-export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at }) {
+export async function askSchedule({ segment, donorOnlyCopy, asksForGift, at, zone }) {
   let count;
   try { count = await countNow({ segment, donorOnlyCopy, asksForGift }); } catch { window.alert(CANT_READ_SCHEDULE); return false; }
-  return (await askConfirm(question({ segment, count, at }))) === true;
+  return (await askConfirm(question({ segment, count, at, zone }))) === true;
 }
 
 // Ask, then send what the box said. `readWho` is the screen's own read of GET /campaigns/:id/who, made at the press. Resolves the send's answer, or null when she said no or nobody can be read.
