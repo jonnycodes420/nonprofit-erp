@@ -19,10 +19,10 @@ const SCRATCH_PASSWORD = "demo-harbor-2026";
 const BOOT_PASSWORD = "demo1234";
 
 // Retired, but in the repo's history, so as public as the two above. By fingerprint, so none is written back.
-const RETIRED = ["0ead2060b65992dca4769af601a1b3a35ef38cfad2c2c465bb160ea764157c5d", "2fd8e2a0c6145ad48bf51c79c1e347cff67f3b2229b74b0610cd24e8c9be03fd",
-  "1d1e6e3c490bd548f691376b18d36b92725b0bc0fec7189b9670f9d13e1657ac", "68cc03d67dce8f159d7f116a409863b476a33db11da2514ffbae66f592153a42",
-  "47214cf04fa1f914646a7a056fc760efcf7e5db13d9b033b0a03b011e11cf8bc"];
-const isRetired = s => RETIRED.includes(crypto.createHash("sha256").update(s).digest("hex"));
+const RETIRED = ["9a6f617cc2538f81f8d80712c094eac66ec2f8c742f9dc802507fb2d67e8e56f", "463e9f0ed67606ebc4d4f5252de11bedd7d0a280ced4002f838ac14d39ff35f2",
+  "9309976260a9bd043addf9d3b815c0aae8b4123d5f2f5b588802d854f98787e1", "e35d8eac170e15cdc3f41c440ed285ddb049ba21a1557ff70ae20024ca18b9e7",
+  "bf890b5a813a337b12e5ae26f9e64383c4be12746c7c39cc399830937c1d6c88"];
+const isRetired = s => RETIRED.includes(crypto.scryptSync(s, "steward-retired", 32).toString("hex"));
 
 // Anybody but this machine can reach it: it says it is hosted, or its database is somewhere else.
 const isHosted = (env = process.env) => !!(env.RAILWAY_ENVIRONMENT_NAME || env.RAILWAY_ENVIRONMENT || env.NODE_ENV === "production"
