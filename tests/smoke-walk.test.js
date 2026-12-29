@@ -645,7 +645,7 @@ async function publicPagesUnderTheCsp(browser) {
 // A red Page Down says two things about the two seconds after the key. WebKit gives a Page Down up for good when the page is shorter
 // than the screen for even one frame of its glide (shown in WebKitGTK, 29 Dec), so `shortest` is the page's least height, and
 // `shortest` no more than `screen` is a fault of the page that a person meets too. `frames` is how many it drew: next to none means the
-// machine never got to draw the scroll. Fundraising went red four times in WebKit at 1440 with neither known.
+// machine never got to draw the scroll. Fundraising went red three times in WebKit at 1440 with neither known.
 const watchKey = () => {
   const w = { frames: 0, gap: 0, shortest: document.documentElement.scrollHeight, at: performance.now() };
   let on = true;
