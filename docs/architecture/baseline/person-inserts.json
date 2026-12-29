@@ -3,7 +3,6 @@
   "what": "an INSERT INTO donors outside server/core/newPerson.js, the one place that adds a person",
   "counts": {
     "routes/auctions.js": 1,
-    "routes/dataHealth.js": 1,
     "routes/grantSystem.js": 2,
     "routes/sheetImport.js": 1,
     "routes/volunteer.js": 4,
@@ -11,6 +10,7 @@
     "server/boot/helpers-1.js": 1,
     "server/boot/helpers-3.js": 1,
     "server/core/onlinePerson.js": 1,
+    "server/dataHealth/coupleSplit.js": 1,
     "server/donors/addPerson.js": 1,
     "server/donors/interactions.js": 1,
     "server/events/freeTickets.js": 1,
