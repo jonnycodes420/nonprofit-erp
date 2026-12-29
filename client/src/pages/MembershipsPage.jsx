@@ -17,7 +17,7 @@
 // them down as `th`); nothing here is Steward's.
 
 import { useState, useEffect, lazy, Suspense } from "react";
-import { PoweredBySteward } from "../components/PortalWidgets";   // LOGO-1
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { FontSheet } from "../lib/publicFonts";   // FIX-74 item 4
 import { API } from "../lib/apiBase";   // SPLIT-6
 import { T } from "./publicTheme";
@@ -250,7 +250,7 @@ export default function MembershipsPage({ orgSlug, th, BASE, card, portalBase, s
         <div style={{ textAlign: "center", fontSize: 11, color: T.ink3, lineHeight: 1.6, marginTop: 24 }}>
           {th.footerText ? <>{th.footerText}<br /></> : null}
           Payments are processed securely by Stripe. {data.orgName} never stores your card details.
-          {th.poweredBy && <><br /><PoweredBySteward /></>}
+          {th.poweredBy && <><br /><span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Powered by <StewardLogo height={18} /></span></>}
         </div>
       </div>
     </div>
