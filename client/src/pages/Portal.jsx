@@ -16,7 +16,7 @@ import { useParams, useLocation, useNavigate } from "react-router-dom";
 import { fmtFull, fmtDay } from "../lib/money";
 import { resolvePairing, resolveCardStyle } from "../lib/portalTheme";
 import { resolveAssetUrl } from "../lib/assetUrl";
-import { PageRenderer } from "../components/PortalWidgets";
+import { PageRenderer, PoweredBySteward } from "../components/PortalWidgets";
 import PortalBanner, { PORTAL_HEADER_RATIO, PORTAL_CAMPAIGN_HERO_RATIO, PORTAL_IMPACT_PHOTO_RATIO, bannerImgStyle, bannerSrcSet } from "../components/PortalBanner";
 import { portalScaleVars } from "../lib/portalScale";
 import DateInput from "../components/inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
@@ -230,7 +230,7 @@ function PortalFooter({ theme }) {
       {theme.footerText && <div style={{ marginBottom: 6 }}>{theme.footerText}</div>}
       {theme.einLine && <div style={{ marginBottom: 6 }}>{theme.einLine}</div>}
       {theme.contactEmail && <div style={{ marginBottom: 6 }}>Questions? <a href={`mailto:${theme.contactEmail}`} style={{ color: "var(--pt-button, var(--pt-primary))" }}>{theme.contactEmail}</a></div>}
-      {theme.poweredBy && <div style={{ marginTop: 10, fontSize: 12 }}>Powered by Steward</div>}
+      {theme.poweredBy && <div style={{ marginTop: 10, fontSize: 12 }}><PoweredBySteward /></div>}
     </footer>
   );
 }

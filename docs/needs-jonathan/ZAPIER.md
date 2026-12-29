@@ -5,8 +5,8 @@ public audience, CRM category, version 1.0.0. `zapier-platform validate` has no
 failures. What is left cannot be done from the CLI.
 
 1. **Upload the logo.** Zapier wants a square PNG of at least 256x256 and the
-   CLI cannot upload one. `client/public/android-chrome-512x512.png` is exactly
-   right: 512x512, the cream S on ink. Developer Platform → the Steward
+   CLI cannot upload one. `client/public/icon-512.png` is exactly
+   right: 512x512, the house from the new logo (LOGO-1). Developer Platform → the Steward
    integration → Manage → Branding.
 
 2. **Say who gets the test invite.** The link below adds somebody to version

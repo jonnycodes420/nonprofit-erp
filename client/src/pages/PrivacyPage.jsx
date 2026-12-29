@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { LEGAL_ENTITY_NAME, LEGAL_ENTITY_STATE, LEGAL_ENTITY_ADDRESS_LINE } from "../../../shared/legalEntity";
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
@@ -21,7 +22,7 @@ function Nav() {
   return (
     <nav style={{ background: PAL.ink, padding: "16px 32px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: "var(--steward-strip-h, 0px)", zIndex: 10 }}>
       <Link to="/" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>
-        <span style={{ fontSize: 20, fontWeight: 400, color: PAL.cream, fontFamily: "var(--font-serif)", letterSpacing: "-0.02em" }}>Steward</span>
+        <StewardLogo on="dark" height={30} />
       </Link>
       <Link to="/" style={{ fontSize: 13, color: "rgba(240,237,230,0.7)", textDecoration: "none" }}>← Back to home</Link>
     </nav>

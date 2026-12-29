@@ -784,6 +784,7 @@ app.get("/legal/dpa.pdf", wrap(async (req, res) => {
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="steward-data-processing-agreement.pdf"`);
   doc.pipe(res);
+  require("../shared/stewardLogo").pdfLogo(doc, { x: 56, y: 44 });
   doc.font("Times-Bold").fontSize(20).text("Data Processing Agreement");
   doc.moveDown(0.3).font("Helvetica").fontSize(10).fillColor("#5a554f").text(`Steward · ${D.DPA_VERSION}${dpaPublished() ? "" : " · " + D.DPA_DRAFT_LABEL}`);
   doc.fillColor("#0f1a12").moveDown(1);

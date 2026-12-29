@@ -11,8 +11,8 @@ export const SITE_ORIGIN = "https://www.stewardapp.dev";
 // The day the marketing copy last changed, for pages without a date of their
 // own. Articles carry their frontmatter date and glossary pages theirs.
 export const SITE_UPDATED = "2026-10-03";
-export const OG_IMAGE = SITE_ORIGIN + "/og-image.png";
-const LOGO = SITE_ORIGIN + "/android-chrome-512x512.png";
+export const OG_IMAGE = SITE_ORIGIN + "/og-image.png?v=house";
+const LOGO = SITE_ORIGIN + "/icon-512.png";
 
 export const urlOf = path => SITE_ORIGIN + (path === "/" ? "/" : path);
 

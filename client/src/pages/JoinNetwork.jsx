@@ -5,6 +5,7 @@
 // Feature-flagged via /network/config (NETWORK_SIGNUP_ENABLED); renders a
 // quiet unavailable state when off.
 import React, { useEffect, useState } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { T } from "./publicTheme";
 
 const NETWORK_BASE = import.meta.env.VITE_NETWORK_API
@@ -13,7 +14,6 @@ const NETWORK_BASE = import.meta.env.VITE_NETWORK_API
 const S = {
   page: { minHeight: "100vh", background: T.bg, color: T.ink, fontFamily: "var(--font-sans)" },
   wrap: { maxWidth: 560, margin: "0 auto", padding: "36px 20px 60px" },
-  wordmark: { fontFamily: "var(--font-serif)", fontSize: 24, letterSpacing: "-0.02em" },
   card: { background: T.white, borderRadius: 12, padding: "24px 26px", margin: "16px 0", border: `1px solid ${T.bg2}` },
   h1: { fontFamily: "var(--font-serif)", fontSize: 26, margin: "14px 0 6px" },
   label: { fontSize: 12, textTransform: "uppercase", letterSpacing: "0.07em", color: T.ink3, margin: "12px 0 4px" },
@@ -54,15 +54,15 @@ export default function JoinNetwork() {
       } else setErr(body?.error === "email_in_use" ? body.message : (body?.error || "Something went wrong."));
     } finally { setBusy(false); }
   };
-  if (!flags) return <div data-type-app="" style={S.page}><div style={S.wrap}><span style={S.wordmark}>Steward</span><p style={S.muted}>Loading…</p></div></div>;
+  if (!flags) return <div data-type-app="" style={S.page}><div style={S.wrap}><StewardLogo height={32} /><p style={S.muted}>Loading…</p></div></div>;
   if (!flags.networkSignup) {
-    return <div data-type-app="" style={S.page}><div style={S.wrap}><span style={S.wordmark}>Steward</span>
+    return <div data-type-app="" style={S.page}><div style={S.wrap}><StewardLogo height={32} />
       <div style={S.card}><p style={S.muted}>This page isn't available.</p></div></div></div>;
   }
   return (
     <div data-type-app="" style={S.page}>
       <div style={S.wrap}>
-        <span style={S.wordmark}>Steward</span>
+        <StewardLogo height={32} />
         <h1 style={S.h1}>Give your donors a portal.</h1>
         <p style={S.muted}>
           A white-label donor portal: giving history, receipts, recurring

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { Link } from "react-router-dom";
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
@@ -61,7 +62,7 @@ export default function ForgotPasswordPage() {
       {/* Left panel */}
       <div style={{ width: "40%", minWidth: 260, display: "flex", flexDirection: "column", padding: "48px 40px", flexShrink: 0 }}>
         <Link to="/" style={{ display: "flex", alignItems: "center", textDecoration: "none", marginBottom: "auto" }}>
-          <span style={{ fontSize: 22, fontWeight: 400, color: PAL.cream, fontFamily: "var(--font-serif)", letterSpacing: "-0.02em" }}>Steward</span>
+          <StewardLogo on="dark" height={34} />
         </Link>
 
         <div style={{ marginBottom: 48 }}>

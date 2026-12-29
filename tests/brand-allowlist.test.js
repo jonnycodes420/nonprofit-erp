@@ -346,5 +346,16 @@ ok("HUB-1: the photo header is drawn on Home only, never on a hub", !heroElsewhe
 ok("SC status colors reference T tokens", /export const SC = \{ major:T\.green\w+/.test(shared));
 ok("TIER_COLOR references T tokens", /export const TIER_COLOR = \{Micro:T\.ink3/.test(shared));
 
+// LOGO-1: the logo is Jonathan's own files. The old S badge is gone, by file and by name, and nobody types the name in a
+// typeface where the logo belongs. Plant to see red: copy any PNG to client/public/android-chrome-192x192.png, or put
+// <span>Steward</span> back in TopBar.jsx.
+const OLD_ICONS = ["favicon-16x16.png", "favicon-32x32.png", "android-chrome-192x192.png", "android-chrome-512x512.png"];
+const shells = ["index.html", "give.html", "giving.html", "public/offline.html", "public/site.webmanifest", "public/sw.js"].map(f => [f, read(f)]);
+const oldIcons = [...OLD_ICONS.filter(f => fs.existsSync(path.join(ROOT, "public", f))),
+  ...shells.filter(([, s]) => OLD_ICONS.some(f => s.includes(f))).map(([f]) => f)];
+ok("LOGO-1: no old S badge file, and nothing asks for one", !oldIcons.length, oldIcons);
+const typed = [...files.map(rel => [rel, read("src/" + rel)]), ...shells].filter(([, s]) => />\s*(S|Steward)<\/(span|div|b|strong|p|a|h1|td)>/.test(s)).map(([f]) => f);
+ok("LOGO-1: Steward's name is the logo, never typed in its place", !typed.length, typed);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
