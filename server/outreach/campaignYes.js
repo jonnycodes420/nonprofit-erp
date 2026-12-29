@@ -16,8 +16,9 @@
 "use strict";
 
 const { isAdminHere } = require("../auth/access");
+const { sql } = require("../db/sql");
 const EDITABLE = ["draft", "scheduled", "awaiting_approval"];
-const YES_GONE = ", approved_at=NULL, approved_by=NULL, approved_by_name=NULL";
+const YES_GONE = sql`, approved_at=NULL, approved_by=NULL, approved_by_name=NULL`;
 
 const parsed = v => { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch { return v; } };
 // The same thing said in another key order is the same thing (jsonb keeps its own order).
@@ -87,16 +88,16 @@ function statusFor({ act, admin, was = null, wants = null, at = null, changed: i
 }
 
 // ── WHO MADE IT WAIT (FIX-134) ──────────────────────────────────────────────
-// What a write adds to its UPDATE when it leaves an email waiting: who, when, and why. Every write that can do that asks here.
+// What a write adds to its UPDATE when it leaves an email waiting, as a Sql: who, when, and why. Every write that can do that asks here.
 //   by      { id, name }, or null when nobody knows
 //   press   somebody pressed Ask an admin to approve
 //   people  who gets it changed, not the email itself (campaignPeople.js)
 // One that waits already keeps who asked, and when, unless it waited over a change and now somebody asks. Approving leaves
 // all of it, so an approval taken back brings the same line back. One that waited before this was kept says nothing.
 function asked({ was, status, by, press = false, people = false }) {
-  if (status !== "awaiting_approval" || (was.status === status && !(press && was.approval_asked_why !== "asked"))) return { set: "", args: [] };
+  if (status !== "awaiting_approval" || (was.status === status && !(press && was.approval_asked_why !== "asked"))) return sql.empty;
   const why = press ? "asked" : people ? "people" : was.status === "scheduled" || was.approved_at ? "changed" : "asked";
-  return { set: ", approval_asked_at=NOW(), approval_asked_by=?, approval_asked_by_name=?, approval_asked_why=?", args: [(by && by.id) || null, (by && by.name) || null, why] };
+  return sql`, approval_asked_at=NOW(), approval_asked_by=${(by && by.id) || null}, approval_asked_by_name=${(by && by.name) || null}, approval_asked_why=${why}`;
 }
 
 // Back from the trash after its time passed, a scheduled campaign would go at the next tick, to
@@ -122,7 +123,7 @@ async function renaming(queryTx, runTx, client, id, orgId, name, admin, by) {
   if (!was || !EDITABLE.includes(was.status) || !changed(was, { ...was, name })) return;
   const next = statusFor({ act: "save", admin, was, wants: was.status, at: was.scheduled_at, changed: true });
   const ask = asked({ was, status: next.status, by });
-  await runTx(client, `UPDATE campaigns SET status=?${next.yesGone ? YES_GONE : ""}${ask.set} WHERE id=? AND org_id=?`, [next.status, ...ask.args, id, orgId]);
+  await runTx(client, sql`UPDATE campaigns SET status=${next.status}${next.yesGone ? YES_GONE : sql.empty}${ask} WHERE id=${id} AND org_id=${orgId}`);
 }
 
 require("../core/ownRules").register("campaigns", { back: restoredLate, backMany: lateMany, mayMove, renaming });

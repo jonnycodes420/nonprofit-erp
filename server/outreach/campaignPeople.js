@@ -20,6 +20,7 @@
 const crypto = require("crypto");
 const { query, queryTx, withAmbientTransaction } = require("../../db");
 const { isAdminHere } = require("../auth/access");
+const { sql } = require("../db/sql");
 const YES = require("./campaignYes");
 const READS = require("../groups/groupReads");
 
@@ -121,7 +122,7 @@ async function keepYes(q, orgId, row, said = null) {
 
 // `by`: whose change it was, when that is known (FIX-134: the admins are told).
 const waitAgain = (q, orgId, id, from, by = null) => { const ask = YES.asked({ was: { status: from }, status: "awaiting_approval", by, people: true });
-  return q(`UPDATE campaigns SET status='awaiting_approval', updated_at=NOW()${YES_GONE}${ask.set} WHERE id=? AND org_id=? AND status=? RETURNING id, name`, [...ask.args, id, orgId, from]); };
+  return q(sql`UPDATE campaigns SET status='awaiting_approval', updated_at=NOW()${YES_GONE}${ask} WHERE id=${id} AND org_id=${orgId} AND status=${from} RETURNING id, name`); };
 
 // ── SOMEBODY CHANGES A GROUP, A SAVED AUDIENCE OR A SAVED REPORT ───────────
 // Only an email that goes to a group can change this way, so an organization with none pays one small read.

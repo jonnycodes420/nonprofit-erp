@@ -13,6 +13,7 @@ const { newId } = require("../shared/newId");   // IDS-1: every new row id is pr
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
 const VER = require("./campaignVersion");   // FIX-164: which version of the email a save started from
+const { sql } = require("../db/sql");
 const YES = require("./campaignYes");   // FIX-135: whose yes sends a campaign
 const PEOPLE = require("./campaignPeople");   // FIX-181: and who that yes covers
 
@@ -314,8 +315,8 @@ app.post("/campaigns/:id/take-template", requireAuth, checkWriteAccess, wrap(asy
     if (!YES.changed(now, after)) { if (admin) await PEOPLE.keepYes(inside(client), orgId, now); return { row: now, changed: false }; }
     const next = YES.statusFor({ act: "save", admin, was: now, wants: now.status, at: now.scheduled_at, changed: true });
     const ask = YES.asked({ was: now, status: next.status, by: actor(req) });
-    const [row] = await queryTx(client, `UPDATE campaigns SET email_blocks=?::jsonb, subject=?, preheader=?, status=?, updated_at=NOW()${next.yesGone ? YES_GONE : ""}${ask.set} WHERE id=? AND org_id=? RETURNING *`,
-      [JSON.stringify(blocks), after.subject, after.preheader, next.status, ...ask.args, c.id, orgId]);
+    const [row] = await queryTx(client, sql`UPDATE campaigns SET email_blocks=${JSON.stringify(blocks)}::jsonb, subject=${after.subject}, preheader=${after.preheader}, status=${next.status},
+      updated_at=NOW()${next.yesGone ? YES_GONE : sql.empty}${ask} WHERE id=${c.id} AND org_id=${orgId} RETURNING *`);
     if (admin) await PEOPLE.keepYes(inside(client), orgId, row);
     return { row, changed: true };
   });
@@ -434,8 +435,8 @@ app.post("/campaigns/:id/request-approval", requireAuth, checkWriteAccess, wrap(
     if (!now) return {};
     const ask = YES.asked({ was: now, status: "awaiting_approval", by: actor(req), press: true });
     await runTx(client,
-      `UPDATE campaigns SET status='awaiting_approval', approved_at=NULL, approved_by=NULL, approved_by_name=NULL, updated_at=NOW()${ask.set}
-        WHERE id=? AND org_id=? AND status IN ('draft','scheduled','awaiting_approval')`, [...ask.args, c.id, req.user.orgId]);
+      sql`UPDATE campaigns SET status='awaiting_approval', updated_at=NOW()${YES_GONE}${ask}
+        WHERE id=${c.id} AND org_id=${req.user.orgId} AND status IN ('draft','scheduled','awaiting_approval')`);
     return {};
   });
   if (asked.deleted) return VER.refuseDeleted(req, res);
@@ -804,10 +805,10 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
     if (was.retired_at && status === "scheduled" && next.status !== "draft") return { retired: true };
     if (code) return { code };
     const [row] = await queryTx(client,
-      `UPDATE campaigns SET name=?,type=?,subject=?,body=?,segment=?,status=?,scheduled_at=?,email_blocks=?::jsonb,template_id=?,preheader=?,updated_at=NOW()${next.yesGone ? YES_GONE : ""}${ask.set}
-       WHERE id=? AND org_id=? RETURNING *`,
-      [after.name, after.type, after.subject, after.body, after.segment, next.status, at,
-       after.email_blocks == null ? null : JSON.stringify(after.email_blocks), after.template_id, after.preheader, ...ask.args, req.params.id, req.user.orgId]);
+      sql`UPDATE campaigns SET name=${after.name},type=${after.type},subject=${after.subject},body=${after.body},segment=${after.segment},status=${next.status},scheduled_at=${at},
+         email_blocks=${after.email_blocks == null ? null : JSON.stringify(after.email_blocks)}::jsonb,template_id=${after.template_id},preheader=${after.preheader},
+         updated_at=NOW()${next.yesGone ? YES_GONE : sql.empty}${ask}
+       WHERE id=${req.params.id} AND org_id=${req.user.orgId} RETURNING *`);
     if (admin) await PEOPLE.keepYes(inside(client), req.user.orgId, row);
     return { row };   // as this save left it: read after the lock, it could be somebody else's, and carry their version
   });
