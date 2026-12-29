@@ -351,6 +351,13 @@ async function whoDied() {
     ok(`§5 ${label}: the question, the button and the line name the same ${want.length}, and nobody a relative's note or somebody else's row names`,
       qd && qd.text === `${want.length} people are marked deceased in this file. Mark them deceased in Steward?` && qd.answer === "yes" && JSON.stringify(qd.rows.map(r => r.name).sort()) === JSON.stringify(asWritten)
         && new RegExp(` ${want.length} deceased`).test(u.button.importText) && (u.commsLines || []).some(l => l.kind === "deceased" && l.count === want.length), JSON.stringify([qd && qd.text, qd && qd.rows.map(r => r.name), u.button, u.commsLines]));
+    // the box under the question: every row the file mentions a death on and nobody is marked for, the same rows that get a line on a timeline
+    // (FIX-152: Bob Shore, Mr. John Vale and Ben Birch are their own people and are marked, so none of them is in it)
+    const box = u.deathsHeld || {}, boxed = (box.rows || []).map(r => `row ${r.line}: ${r.name}, "${r.words.join('", "')}"${r.why ? `. ${r.why}` : ""}`);
+    const WANT = [...UNSURE.map(([name, row]) => `row ${row}: ${name}, "${row === N + 2 ? "Died 2021" : NOTES[row - 2][0]}"`),
+      `row ${N + 5}: Tom and Mary Reed, "Deceased: Yes". Two people share this row.`, `row ${N + 8}: Bob Poe, "Deceased: Yes". This row matched Robert Poe.`];
+    ok(`§5 ${label}: before the import, the box lists the ${WANT.length} rows that mark nobody, and nobody who is marked by another row`, box.count === WANT.length && box.text === `${WANT.length} rows mention a death, and nobody is marked for them.` && JSON.stringify(boxed) === JSON.stringify(WANT), [box.text, boxed]);
+    ok(`§5 ${label}: "notes mention mail or email" counts no note about a death`, u.prefNotes === null, u.prefNotes);
     const c = await commit(tok, sheet("spring-gifts.csv", FILE), `imp_honor1_died_yes_${here}`), importId = c.importId || `imp_honor1_died_yes_${here}`;
     ok(`§5 ${label}: only the people the file says died are marked`, JSON.stringify(await marked()) === JSON.stringify(want), await marked());
     const couples = (await q(`SELECT split_part(email,'@',1) || ': ' || string_agg(name || CASE WHEN deceased THEN ' (died)' ELSE '' END, ', ' ORDER BY name) AS t FROM donors
@@ -375,6 +382,17 @@ async function whoDied() {
     ok(`§5 ${label}: Undo takes the marks, the lines and the people it made, and leaves who was here`,
       (await marked()).length === 0 && (await lines("Check this record%")).length === 0 && (await lines("Marked deceased%")).length === 0 && left.length === seed.length, [await marked(), left.length, seed.length]);
     await agree(ORG, tok, `§5 ${label}, after the undo`);
+  }
+  {
+    const ORG = "org_honor1_died_box", tok = await freshOrg(ORG, "Honor One Box"), read = async rows => (await api("POST", "/sheet-import/understand", tok, sheet("box.csv", ["Name,Email,Amount,Date,Deceased,Notes", ...rows].join("\n")))).body;
+    await q(`INSERT INTO donors (id, org_id, name, email, deceased, created_by, created_by_name) VALUES ('d_honor1_box',$1,'Cora Lyle','cora@honor1.test',true,'system:test','test')`, [ORG]);
+    const one = await read(["Ada Marlowe,ada@honor1.test,10,2026-03-01,,Husband passed away in 2021", "Cora Lyle,cora@honor1.test,10,2026-03-01,,Tom passed away in 2021", "Max Orr,max@honor1.test,10,2026-03-01,,Please do not email"]);
+    ok("§5 one row, said for one; somebody already marked deceased in Steward isn't in the box; and a note about email is still counted", one.deathsHeld && one.deathsHeld.count === 1 && one.deathsHeld.text === "1 row mentions a death, and nobody is marked for it." && one.deathsHeld.rows[0].name === "Ada Marlowe"
+      && one.prefNotes && one.prefNotes.count === 1 && one.prefNotes.sentence === "1 note mentions mail or email; nothing was changed", [one.deathsHeld, one.prefNotes]);
+    const many = await read(Array.from({ length: 62 }, (_, i) => `Fay${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${"xyz"[Math.floor(i / 26)]} Marlowe,f${i}@honor1.test,10,2026-03-01,,Husband passed away in 2021`));
+    ok("§5 62 rows are counted, and 50 are listed", many.deathsHeld && many.deathsHeld.count === 62 && many.deathsHeld.rows.length === 50, many.deathsHeld && [many.deathsHeld.count, many.deathsHeld.rows.length]);
+    const none = await read(["Ada Marlowe,ada@honor1.test,10,2026-03-01,,Liked the tour", "Bo Fox,bo@honor1.test,10,2026-03-01,,Passed away last spring"]);
+    ok("§5 no box when every death in the file is asked about", none.deathsHeld === null && none.questions.some(x => x.id === "personFlag:deceased"), none.deathsHeld);
   }
   // the two scripts a person runs by hand (docs/needs-jonathan): the repair's dry run, and the count of marks already made by mistake
   const ORG = "org_honor1_died_old";

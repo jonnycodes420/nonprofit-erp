@@ -35,7 +35,7 @@ import { bucketOf as wordBucket, BUCKETS, BUCKET_WORDS, ZAPIER, EXAMPLE_LABEL } 
 import { WaitingPayments } from "./connections/WaitingPayments";   // FIX-113
 import { RemovedGifts } from "./connections/RemovedGifts";   // FIX-93 item 4
 import { useSquareFirst } from "./connections/SquareFirst";   // FIX-64 item 3
-import { CardFacts, LastChecks, apiDoorBadge, mailboxShape, bccShape, keysShape, hooksShape } from "./connections/cardParts";   // CONNECT-5 item 6
+import { CardFacts, LastChecks, apiDoorBadge, mailboxShape, bccShape, keysShape, hooksShape, isZap } from "./connections/cardParts";   // CONNECT-5 item 6
 import { SameGiftList } from "./settings/SourceFirstRead";
 import { useStatementUpload, lastFileLine } from "./connections/statementUpload";   // POLISH-15 item 5
 
@@ -1111,6 +1111,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   const loadInbound = () => apiFetch("/settings/inbound-email").then(setInbound).catch(() => setInbound({ enabled: false }));
   const loadKeys = () => apiFetch("/api-keys").then(r => setKeys(r.keys || [])).catch(() => setKeys(null));
   const loadHooks = () => apiFetch("/webhooks").then(setHooks).catch(() => setHooks(null));
+  useLive("connections.tools", ["org"], () => { if (isAdmin) { loadKeys(); loadHooks(); } });   // FIX-109: a key revoked in the panel takes its webhook addresses along
   useEffect(() => {
     apiFetch("/connections").then(setD).catch(e => { setD({ cards: [] }); setMsg(errorMessage(e, "Connections did not load.")); });
     loadInbound();
@@ -1308,7 +1309,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
       status: hst, reason: paused ? paused.sentence : "", synced: lastHook ? sinceWord(lastHook).replace(/^synced/, "last delivered") : "",
       button: { kind: hst === "attention" ? "fix" : hst === "connected" ? "manage" : "connect", label: hst === "attention" ? "Fix" : hst === "connected" ? "Manage" : "Connect",
         opens: true, onClick: () => toggle("webhooks"), detail: hookDetail } });
-    const zap = eps.filter(e => /zapier\.com/i.test(e.url || ""));
+    const zap = eps.filter(isZap);
     cards.push({ key: "zapier", section: "api", icon: "zapier", name: "Zapier",
       // HONEST-5 item 4: Zapier's one true line (shared/connectionWords.js), the help article's and the public page's.
       line: ZAPIER.line, ...hooksShape(zap, { zap: true }),
@@ -1321,7 +1322,7 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
             <ol style={{ margin: 0, paddingLeft: 20 }}>
               {ZAPIER.steps.map(x => <li key={x}>{x}</li>)}
             </ol>
-            <div style={{ marginTop: 8 }}><a href="/developers" style={{ color: T.ink, fontWeight: 700 }}>About API keys</a></div>
+            <div style={{ marginTop: 8 }}><a href="/developers" style={{ color: T.ink, fontWeight: 700 }}>About API keys and webhooks</a></div>
           </div>) }, ...waits("zapier") });
   }
 

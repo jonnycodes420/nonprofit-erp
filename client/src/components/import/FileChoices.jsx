@@ -51,6 +51,22 @@ export function UnreadMarks({ list }) {
   );
 }
 
+// FIX-144: the rows that mention a death and mark nobody. Nothing to press, and it never holds up the import.
+export function DeathsHeld({ list }) {
+  if (!list) return null;
+  return (
+    <div data-testid="sheet-deaths-held" style={{ background: T.white, border: "1px solid " + T.gold500, borderRadius: 10, padding: "12px 14px" }}>
+      <div style={{ fontSize: 13, fontWeight: 800, color: T.ink, margin: "0 0 6px" }}>{list.text}</div>
+      <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>{list.hint}</div>
+      <details style={{ marginTop: 6, fontSize: 12, color: T.ink }}>
+        <summary style={{ cursor: "pointer" }}>{list.count === 1 ? "See the row" : `See the ${list.count.toLocaleString("en-US")} rows`}</summary>
+        {list.rows.map((r, i) => <div key={i} data-testid="sheet-deaths-held-row" style={{ marginTop: 4 }}>{rowWords({}, { ...r, note: r.words.join('", "') })}{r.why ? `. ${r.why}` : ""}</div>)}
+        {list.count > list.rows.length && <div>{`and ${(list.count - list.rows.length).toLocaleString("en-US")} more`}</div>}
+      </details>
+    </div>
+  );
+}
+
 export function FileChoices({ questions = [], answers = {}, setAnswer, disabled }) {
   const qs = questions.filter(q => FILE_CHOICE_IDS.includes(q.id) || q.kind === "personFlag");
   if (!qs.length) return null;

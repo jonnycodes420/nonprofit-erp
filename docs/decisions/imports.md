@@ -3,6 +3,8 @@
 Read this when you touch file import (CSV, xlsx, workbooks), shape detection, the column mapper, money or date parsing, dedupe on import, exclusions, or export files.
 
 ## Rules
+- **The importer's own words decide what a donor is told about tax (FIX-180).** The keys `benevity:` and `grant:` (also as `file:benevity:`, on a typed gift answered "Same gift"), the type `daf` or
+  `ira`, and the note "Method in your file: ..." are read by `shared/numbers/deductibleElsewhere.js`. Change one there too.
 - **A date Steward can't read is set aside by name (FIX-89),** even when it is the file's only date; a blank stays undated. A
   second date column that isn't used is said on the check page.
 - **The verification sheet is worked out from the file's own rows (MIGRATE-1).** `import_file_rows` holds every money row
@@ -360,6 +362,8 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
   makes no second person the household already holds.
 
 - **An import foots in rows AND dollars, once (MONEY-4).** `server/imports/footing.js` is the one footing: "File $X = imported $Y + set aside $Z (future-dated …; matches deleted people …)". The receipt's lines, its findings and the Imports list's flag all read it, so they cannot disagree; never a stored "reconciled".
+- **A file with no gifts foots in what it brings (FIX-138).** Notes: rows = history lines + open tasks + set aside. Volunteers: the people and
+  shifts read are the ones saved or already here. `noGiftRows` in `footing.js`; it still warns when something wasn't saved, never by silence.
 - **A gift sheet keyed by the people sheet's ID is gifts, with or without a name column (IMPORT-11).** A table of amounts
   with no name whose ID column holds a people table's IDs is that list's gifts (`shared/sheetWorkbook.js`), read by
   the one reader (`wantsAdaptiveReading` sends it there, never to the workbook screen). The preview says "60 people
@@ -426,6 +430,9 @@ Read this when you touch file import (CSV, xlsx, workbooks), shape detection, th
     `shown = written + here + waiting` (`shared/workbookReceipt.js`), and anything else is a difference. "Written" is read
     back by the ids the request wrote, the queue of this month's gifts included (`server/core/importSaved.js`), never by
     who was new or by an organization's totals. A gift whose ID is on file is "here" only when it is the same person's.
+    `workbookEnd` in that file decides everything the last screen says, and the screen only draws it. "Not finished" is only for a
+    line that doesn't add up; a line with a gift waiting or a person to check has no check mark. A gift from this month that fails
+    after the answer is named there, with its amount; its job keeps the donor's id and never the name.
   · **A mark in the file is kept on somebody already here (FIX-138).** Deceased, the four "do not" marks and the monthly
     giver mark are added on every import screen and never taken off by a No or a blank. "Deceased" goes on only when it is
     surely one person (`surelySamePerson`: title, middle initial and Jr. included), because two people can share an email; the
@@ -730,7 +737,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   and marked nobody is a line on the timeline: "Check this record. From your import of …, row 4: …". So is every note with a death
   in it that the rule turned down; only a plain no ("Deceased: 0") is left out. First and Last name a row when both are there, never a
   Preferred Name, a Household Name or a spouse's columns. Title "Mr. & Mrs." is a row for two people; a Salutation isn't. Never write
-  a second rule for who died.
+  a second rule for who died. She sees the same rows before the import, in a box with nothing to press (`deathsHeld`, `personMarks.js`).
 - **A cell that names a "do not" counts, whatever words it uses (FIX-153).** `shared/doNotWords.js` is the one list: the headers of
   each mark, read by the everyday screen and the workbook screen both, and the words a cell uses ("DNC", "No mail please"). In a
   do-not column a yes, an x or a date sets the column's mark, and a cell that names a "do not" sets the column's mark and the one it
