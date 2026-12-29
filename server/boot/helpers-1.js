@@ -850,7 +850,7 @@ async function writeGiftExtras(orgId, gift, extras, { actorId = null, actorName 
   const result = { softCredits: 0, tributeNotice: null, matchPledgeId: null };
   if (!gift || !extras) return result;
   if (Array.isArray(extras.softCredits)) {
-    await run("DELETE FROM gift_soft_credits WHERE gift_id=? AND org_id=?", [gift.id, orgId]);
+    await run("DELETE FROM gift_soft_credits WHERE gift_id=? AND org_id=? AND NOT (donor_id = ANY(?::text[]))", [gift.id, orgId, extras.keepCredits || []]);   // FIX-232
     for (const s of extras.softCredits) {
       await run(`INSERT INTO gift_soft_credits (id,org_id,gift_id,donor_id,amount,pct,role,created_by,created_by_name)
                  VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (gift_id, donor_id) DO NOTHING`,

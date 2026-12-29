@@ -49,7 +49,7 @@ async function groundTruth(i, ctx) {
   const deps = { get: ctx.get, query: ctx.query, orgId: ctx.orgId };
   let out;
   if (GT.answers(st)) out = await GT.run(st, deps);
-  else await require("../rowsSteps").run(st, { ...deps, log: async a => { out = { ...a }; return "truth"; }, save: async (_id, answer) => { out.answer = answer; }, parse: x => x, role: ctx.req.user.role }).catch(() => { out = GT.refusal(st.truth); });
+  else await require("../rowsSteps").run(st, { ...deps, log: async a => { out = { ...a }; return "truth"; }, save: async (_id, answer) => { out.answer = answer; }, parse: x => x, role: ctx.req.user.role, viewer: ctx.req.user }).catch(() => { out = GT.refusal(st.truth); });
   if (!out || !out.line || out.failed || /^I couldn't read that/.test(out.line)) return { result: { could_not_read: (out && out.failed && out.line) || GT.refusal(st.truth).line, say: "Say that plainly, with no number for it." } };
   const a = out.answer || {}, hidden = ctx.privacy && ctx.privacy.on ? ctx.privacy.clientIds : new Set();   // CLIENT-SAFE-1
   if (i.topic === "thank_first" && (a.people || []).some(p => hidden.has(p.donorId))) return err("Someone waiting is kept private as a client. Acknowledgments lists them.");

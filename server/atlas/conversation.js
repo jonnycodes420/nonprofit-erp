@@ -26,6 +26,7 @@
 "use strict";
 const express = require("express");
 
+const WH = require("./whose");
 const routers = { r0: express.Router() };
 const app = routers.r0;
 const KEEP_DAYS = 7;
@@ -41,10 +42,13 @@ async function conversationIds(query, orgId, userId, parse, user = {}) {
        AND created_at >= COALESCE((SELECT s.created_at FROM user_sessions s WHERE s.id = ? AND s.user_id = ?), to_timestamp(?))
      ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId, userId, user.sid || null, userId, iat]);
   if (!rows.length || atlasOf(parse, rows[0]).threadEnd) return [];
+  // FIX-232: only the requests she may read now, by the rule every other reader of one asks. When the latest isn't one, it starts empty.
+  const open = id => WH.requestOpen({ user: { ...user, orgId, userId } }, id);
+  if (!(await open(rows[0].id))) return [];
   const byId = new Map(rows.map(r => [r.id, r]));
   const out = [];
   for (let cur = rows[0]; cur && out.length < MAX;) {
-    out.unshift(cur.id);
+    if (cur === rows[0] || await open(cur.id)) out.unshift(cur.id);
     const f = atlasOf(parse, cur).follows;
     cur = f ? byId.get(f) : null;
     if (cur && atlasOf(parse, cur).threadEnd) break;   // an earlier conversation, ended
@@ -56,7 +60,7 @@ async function conversationIds(query, orgId, userId, parse, user = {}) {
 function mount({ query, run, wrap, requireAuth, checkWriteAccess, requestOut, parse }) {
   app.get("/atlas/conversation", requireAuth, wrap(async (req, res) => {
     const ids = await conversationIds(query, req.user.orgId, req.user.userId, parse, req.user);
-    const requests = (await Promise.all(ids.map(id => requestOut(req.user.orgId, id)))).filter(Boolean);
+    const requests = (await Promise.all(ids.map(id => requestOut(req.user.orgId, id, req)))).filter(Boolean);
     res.json({ requests, keptDays: KEEP_DAYS });
   }));
   app.post("/atlas/conversation/start-over", requireAuth, checkWriteAccess, wrap(async (req, res) => {

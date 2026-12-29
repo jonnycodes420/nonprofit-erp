@@ -269,7 +269,7 @@ function closenessCondition(key, today, alias = "") {
 }
 
 // Everything the profile's tag row needs for one person.
-async function statusFor(orgId, donorId, { today = null, cuts = null } = {}) {
+async function statusFor(orgId, donorId, { today = null, cuts = null, viewer = null } = {}) {
   today = today || await todayFor(orgId);
   cuts = cuts || await cutsFor(orgId);
   const { sql, args } = statusSql(orgId, today, cuts, { donorId });
@@ -282,11 +282,11 @@ async function statusFor(orgId, donorId, { today = null, cuts = null } = {}) {
   if (row.lapsing) keys.push("lapsing");
   if (row.pledge_overdue) keys.push("pledge_overdue");
   // INTEGRITY-1: Current only through a linked person says who (server/donors/currentThrough.js)
-  const through = await require("./currentThrough").currentThrough(query, orgId, donorId, row, today);
+  const through = await require("./currentThrough").currentThrough(query, orgId, donorId, row, today, viewer);
   const tags = keys.map(k => ({
     key: k, label: tagLabel(k), kind: LEVELS[k] ? "level" : LIFECYCLES[k] ? "lifecycle" : k,
     sentence: k === "current" && row.pledge_held ? PLEDGE_HELD_SENTENCE : k === "current" && through ? through.sentence : tagSentence(k, cuts),
-    ...(k === "current" && through ? { through: { name: through.name, how: through.how } } : {}),
+    ...(k === "current" && through && through.name ? { through: { name: through.name, how: through.how } } : {}),
     source: { key: "donors-by-status", params: { tag: k, today } },
   }));
   return { today, cuts, row, tags };
