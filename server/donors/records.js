@@ -22,7 +22,7 @@ routers.r1.use(require("./trashList").routers.r1);
 function mount(ctx) {
 require("./trashList").mount(ctx);
 const {
-  NOT_YOURS, OU, RESTORABLE, UNDO_SECONDS, UNKNOWN_ROLE, UNKNOWN_STATUS, actor, auditDescribe, auditQuery,
+  NOT_YOURS, OU, RESTORABLE, UNDO_SECONDS, UNKNOWN_ROLE, UNKNOWN_STATUS, actor, auditDescribe, donorMailDecision, stripe, auditQuery,
   auditShape, buildDonorListFilter, cfShape, checkWriteAccess, inviteeDisplayName, livePlanSentence,
   livePlansFor, trashPlanSentence, loadCfDefs, markDonorsForGeocoding, mayEditLogged, orgOwns, orgToday, orgTz, orgTzName, query,
   queryTx, requireAdmin, requireAuth, requireCrm, run, runTx, toCsv, uuid, withTransaction, wrap,
@@ -741,6 +741,25 @@ app.get("/donors/:id/export-data", requireAuth, requireAdmin, wrap(async (req, r
   res.setHeader("Content-Disposition", `attachment; filename="person-${req.params.id}.json"`);
   res.send(JSON.stringify(data, null, 2));
 }));
+// FIX-161: what the Erase box says first about a card that can still be charged. A read.
+app.get("/donors/:id/erase-check", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const [d] = await query("SELECT id FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+  if (!d) return res.status(404).json({ error: "Not found" });
+  const H = require("./trashHolds"), left = await H.planLeft(query, req.user.orgId, d.id);
+  const settle = left && (await require("./cancelHeld").forCancel(req.user.orgId, new Map([[d.id, left]]), donorMailDecision)).get(d.id);
+  res.json({ sentence: left ? H.eraseSentence(left) : null, plans: [], ...settle });
+}));
+// FIX-161: Cancel the plan, for somebody whose record names a plan Steward holds no row of: read from Stripe now, so there is
+// one to ask about. It cancels nothing. As with the cancel itself, the organization's own billing never stands in the way.
+app.post("/donors/:id/find-plan", requireAuth, requireAdmin, wrap(async (req, res) => {
+  const orgId = req.user.orgId, [d] = await query("SELECT id, stripe_subscription_id FROM donors WHERE id=? AND org_id=?", [req.params.id, orgId]);
+  if (!d) return res.status(404).json({ error: "Not found" });
+  const left = await require("./trashHolds").planLeft(query, orgId, d.id);
+  if (!left || left.plans.length) return res.json({ again: true });   // settled, or found, since her page was read
+  const r = await require("./cancelHeld").find(orgId, d, { stripe, who: actor(req) });
+  if (r.refused) return res.status(r.status).json({ error: "plan_not_found", message: r.refused });
+  res.json(r);
+}));
 app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(async (req, res) => {
   const PD = require("./personData");
   if (req.body?.confirm !== "ERASE") return res.status(400).json({ error: "confirm_required", message: "Type ERASE to confirm. This cannot be undone." });
@@ -752,11 +771,12 @@ app.post("/donors/:id/erase", requireAuth, requireAdmin, checkWriteAccess, wrap(
   const asked = req.body?.asked == null || req.body.asked === "" ? "not_recorded" : String(req.body.asked);
   if (!RECORDS.ASKED_KEYS.includes(asked)) return res.status(400).json({ error: "asked_unknown", message: "Pick who asked from the list.", choices: RECORDS.ASKED });
   const who = { ...actor(req), role: req.user.support ? "support" : req.user.role };
-  const out = await PD.erasePerson(req.user.orgId, req.params.id, who, { asked });
+  const out = await PD.erasePerson(req.user.orgId, req.params.id, who, { asked, planStays: req.body?.planStays === true });
   if (!out) return res.status(404).json({ error: "Not found" });
+  if (out.planLeft) return res.status(409).json({ error: "active_plan", message: require("./trashHolds").eraseSentence(out.planLeft) });
   const rec = out.record || {};
   res.json({ ok: true, record: rec.number || null,
-    sentence: `Erased. Their gifts are kept on the books as anonymous gifts, on Finance's erased line and in no total. Nothing else about them is left.${rec.number ? ` The record of it is ${rec.number}, in Settings, Privacy.` : ""}` });
+    sentence: `Erased. Their gifts are kept on the books as anonymous gifts, on Finance's erased line and in no total. ${out.plansLeft ? `Their recurring ${out.plansLeft === 1 ? "plan runs" : "plans run"} on, with no name on ${out.plansLeft === 1 ? "it" : "them"}. ` : ""}Nothing else about them is left.${rec.number ? ` The record of it is ${rec.number}, in Settings, Privacy.` : ""}` });
 }));
 }
 

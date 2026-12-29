@@ -59,7 +59,7 @@ async function trashRows(query, orgId, ids) {
 }
 
 function mount(ctx) {
-const { query, requireAuth, requireAdmin, checkWriteAccess, wrap, orgTzName } = ctx;
+const { query, requireAuth, requireAdmin, checkWriteAccess, donorMailDecision, wrap, orgTzName } = ctx;
 const app = routers.r1;
 
 app.get("/trash/people", requireAuth, requireAdmin, wrap(async (req, res) => {
@@ -90,6 +90,7 @@ app.get("/trash/people", requireAuth, requireAdmin, wrap(async (req, res) => {
   const rows = page.map(d => ({ ...d, gifts: giftsOf.get(d.id) || 0, ...(stoneOf.get(d.id) || { trash_id: null, created_by: null, created_by_name: null, row_data: null }) }));
   const tz = await orgTzName(orgId);
   const stay = await require("./trashHolds").whoStays(query, orgId);   // FIX-161: whoever's card can still be charged, in the whole Trash
+  const settle = await require("./cancelHeld").forCancel(orgId, new Map([...stay].filter(([id]) => ids.includes(id))), donorMailDecision);
   const back = await require("./restoreWords").comesBack(query, orgId, rows, tz);   // IMPORT-14
   const importIds = [...new Set(rows.map(r => { const x = r.row_data ? (typeof r.row_data === "string" ? JSON.parse(r.row_data) : r.row_data) : {}; return (x.__why && x.__why.importId) || x.__importUndo; }).filter(Boolean))];
   const files = new Map(importIds.length ? (await query(`SELECT id, COALESCE(NULLIF(source_filename, ''), name) AS file_name FROM imports WHERE org_id = ? AND id = ANY(?)`, [orgId, importIds])).filter(f => f.file_name).map(f => [f.id, f.file_name]) : []);
@@ -104,7 +105,9 @@ app.get("/trash/people", requireAuth, requireAdmin, wrap(async (req, res) => {
       + (stay.size ? ", except anybody whose card can still be charged" : "")   // FIX-161
       + `; Restore brings each one back with what stayed with them in the trash, and each row says what that is.`,   // IMPORT-14
     people: rows.map((r, i) => ({
-      id: r.id, name: r.name, email: r.email || null, gifts: r.gifts, deletedAt: r.deleted_at, leavesOn: stay.has(r.id) ? null : r.leaves_on,   // FIX-161: no day for somebody who won't leave on it
+      id: r.id, name: r.name, email: r.email || null, gifts: r.gifts, deletedAt: r.deleted_at, 
+      stays: stay.has(r.id) ? { sentence: require("./trashHolds").rowSentence(stay.get(r.id)), ...settle.get(r.id) } : null,
+      leavesOn: stay.has(r.id) ? null : r.leaves_on,   // FIX-161: no day for somebody who won't leave on it
       deletedBy: users.get(r.created_by) || r.created_by_name || "Steward",
       why: whySentence(r, tz, files),
       comesBack: back[i].sentence, giftsRemoved: back[i].removed ? back[i].removed.n : 0,   // IMPORT-14: what Restore gives back, counted

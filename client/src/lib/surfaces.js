@@ -214,6 +214,7 @@ export const SURFACES = [
   { name: "settings.board-pack", file: "components/settings/BoardPackRecipientsCard.jsx", read: "Settings: who the board pack goes to", shows: ["orgs"] },
   { name: "reports.board-pack", file: "components/SavedDashboards.jsx", read: "Reports → Board pack: its schedule and who it goes to", shows: ["orgs", "saved_dashboards"] },
   { name: "trash.list", file: "components/settings/TrashList.jsx", read: "Settings → Trash: the rows", shows: ["donors", "deleted_records"] },
+  { name: "profile.erase-plan", file: "components/profile/ProfileDialogs.jsx", read: "Erase, on a profile: the plan that can still charge their card", shows: ["donors", "gifts"] },   // FIX-161
   { name: "trash.count", file: "components/settings/TrashLink.jsx", read: "Settings: Trash (n)", shows: ["donors"] },
   // SALES-5: /ops → Sales. Each reads the customer's one price (server/admin/sales/customerPrice.js).
   { name: "sales.pipeline", file: "pages/ops/sales/PipelineView.jsx", read: "Pipeline board: column counts and monthly totals, each card's price", shows: ["sales_deals", "sales_quotes", "orgs"] },

@@ -23,7 +23,7 @@
 // Everything runs in ONE transaction. A table that does not exist on an older
 // database is skipped; any other failure undoes the whole erasure.
 "use strict";
-const { query, withTransaction } = require("../../db");
+const { query, withTransaction, queryTx } = require("../../db");
 const SEALED_MAIL = require("../mail/sealedMail");
 
 const ERASED_NAME = require("../../shared/numbers/giftPerson").STORED_ERASED_NAME;
@@ -119,6 +119,9 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
     };
     const { rows: [d] } = await client.query(`SELECT id, email, email2, name, household_id FROM donors WHERE id=$1 AND org_id=$2 FOR UPDATE`, [donorId, orgId]);
     if (!d) return null;
+    // FIX-161: a card that can still be charged is said first, and she chooses. The erasure never cancels the plan itself.
+    const left = await require("./trashHolds").planLeft((sql, args) => queryTx(client, sql, args), orgId, donorId);
+    if (left && !opts.planStays) return { planLeft: left };
     const emails = [d.email, d.email2].filter(Boolean).map(e => String(e).toLowerCase());
     const before = await RECORDS.take(client, orgId, donorId);   // ERASE-3: what is about to go, counted before it does
 
@@ -192,8 +195,8 @@ async function erasePerson(orgId, donorId, who, opts = {}) {
     await forgetInsights(step);
     await ERASE.noteErase(client, orgId);   // FIX-62: an answer being worked out now is not stored after this
     // ERASE-3: the one permanent record of it, in the same transaction: numbers, days and the staff member, never the person.
-    const record = await RECORDS.write(client, orgId, donorId, { who, asked: opts.asked, before: RECORDS.counts(before, gone) });
-    return { erased: true, rowsTouched: n, record };
+    const record = await RECORDS.write(client, orgId, donorId, { who, asked: opts.asked, before: { ...RECORDS.counts(before, gone), plans_left: left ? left.plans.length || 1 : 0 } });
+    return { erased: true, rowsTouched: n, record, plansLeft: left ? left.plans.length || 1 : 0 };
   });
   if (out) await ERASE.sweep(withTransaction, orgId, forgetInsights);
   // FIX-80 item 4: the org's Insights were just deleted, so Home's five is gone until they are built
