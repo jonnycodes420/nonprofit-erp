@@ -521,6 +521,8 @@ const PROD_READONLY = [
   "fix162-orphan-accounts-readonly",
   // FIX-199: asks Stripe about each plan Steward calls canceled and counts the ones it could still charge; plan ids only, READ ONLY session, Stripe only read, no --apply.
   "fix199-stopped-plans-readonly",
+  // FIX-226: lists, by org, who has no whole chart of accounts or no general fund; ids, kinds and counts, one READ ONLY transaction, no --apply.
+  "fix226-charts-readonly",
   // FIX-235: asks Stripe about each paused or running plan, and lists the paused ones it still tries, the ones only it calls paused, and card changes that may have charged one; plan ids only, READ ONLY session, Stripe only read, no --apply.
   "fix235-paused-plans-readonly",
   // FIX-214: SELECT inside a read-only session, and Stripe's lists only. Ids, amounts and dates; no --apply exists.
