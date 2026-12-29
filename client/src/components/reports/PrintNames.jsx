@@ -25,7 +25,7 @@ const LINE = { padding: "12px 0", borderBottom: "1px solid " + T.hair };
 const NAME = { background: "none", border: "none", padding: 0, font: "inherit", color: T.ink, textDecoration: "underline", cursor: "pointer" };
 const serif = (size, more) => ({ fontFamily: "var(--font-serif)", fontSize: size, color: T.ink, lineHeight: 1.25, ...more });
 const names = n => count(n, "name", "names");
-const about = r => ({ people: r.people.map(p => p.id), basis: r.basis });
+const about = r => ({ people: r.people.map(p => p.id), basis: r.basis, told: r.told });
 const onFile = r => r.people.map(p => p.name).join(" and ");
 const GROUP_PAGE = 25, LEVEL_PAGE = 600;
 
@@ -43,8 +43,9 @@ export function PrintNames({ year: startYear, yearMode, onYearMode, onOpenPerson
     if (bad) { setProblem(bad); return bad; }
     dismissUndo(); setBusy(true); setProblem("");   // FIX-65: a second answer takes the first one's Undo down
     try {
-      const { ids } = await apiFetch("/reports/annual-names/answer", { method: "POST", body: JSON.stringify({ answers }) });
+      const { ids, again } = await apiFetch("/reports/annual-names/answer", { method: "POST", body: JSON.stringify({ answers, year: d.year, yearMode: d.yearMode }) });
       await reload();
+      if (again) { setProblem(again); return ""; }
       offerUndo({ message: sentence, undoAction: async () => { const u = await apiFetch("/reports/annual-names/undo", { method: "POST", body: JSON.stringify({ ids }) }); await reload(); return u; } }, "printed name");
       return "";
     } catch (e) { const said = errorMessage(e, "That wasn't saved. Try again."); setProblem(said); reload(); return said; }

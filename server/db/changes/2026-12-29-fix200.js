@@ -2,7 +2,9 @@
 //
 // print_names, one row per answer:
 //   person_ids          everybody the answer was about. A merge moves them, an erasure takes the row
-//   settled_person_ids  those of them somebody has answered for again since; this row no longer speaks for them
+//   speaks_for          those of them it still answers for: somebody answered again since leaves it. A merge moves these too, so
+//                       an old "don't print" for the record that went away still speaks for the one that stayed
+//   told_ids            people who gave only anonymously whose name she was told is in this one, and printed anyway (a namesake)
 //   print_as, off       the name to print, or "don't print"
 //   based_on            a fingerprint of what she was looking at: who was shown, their names, who has died and why it was asked
 //   settled_rows        the older answers this one took over from, so its Undo hands them back
@@ -11,7 +13,8 @@ exports.run = async db => {
     id TEXT PRIMARY KEY,
     org_id TEXT NOT NULL,
     person_ids TEXT[] NOT NULL,
-    settled_person_ids TEXT[] NOT NULL DEFAULT '{}',
+    speaks_for TEXT[] NOT NULL DEFAULT '{}',
+    told_ids TEXT[] NOT NULL DEFAULT '{}',
     print_as TEXT,
     off BOOLEAN NOT NULL DEFAULT FALSE,
     based_on TEXT NOT NULL DEFAULT '',

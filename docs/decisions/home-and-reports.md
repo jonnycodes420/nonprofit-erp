@@ -993,4 +993,5 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
   gifts given by name alone. Paper can't be taken back, so a doubtful name is asked about and stays out of the list, the copy and the file until a
   person answers. An answer (`print_names`) is found by person, never by household, and holds only while who is shown, their names, who has died
   and the reasons for asking are the same; "Don't print" is never undone by anything but a person. Neither the copy nor the file is ever handed an
-  amount. Top donors is a staff list and may name people who gave anonymously, so never print from it.
+  amount. A remembered or typed name is looked through for anybody who gave only anonymously (`server/reports/namesIn.js`), and an anonymous gift
+  hides its giver before anybody confirms the money. Top donors is a staff list and may name people who gave anonymously, so never print from it.

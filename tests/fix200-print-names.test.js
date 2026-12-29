@@ -8,6 +8,7 @@
 //   §3 the amounts agree with Top donors, and open their gifts
 //   §4 answers: kept, changed, parted, merged, undone, erased
 //   §7 who may see and change it, and another organization
+//   §8 the ways around the anonymous rule, and around "Don't print", that the first review found
 //
 // HOW IT WOULD GO RED (each planted and seen red, 2026-12-29): drop the anonymous rule in givenByName.js; place somebody by
 // everything they gave; find an answer by household; count a giving fund's gift for the fund and the donor both.
@@ -91,7 +92,7 @@ async function seed() {
   const find = (d, x) => (d.rows || []).find(r => r.people.some(p => p.id === id(x)));
   const kinds = r => (r ? r.why.map(w => w.kind).join() : "not listed");
   const said = r => (r ? r.why.map(w => w.words).join(" ") : "");
-  const say = (r, x, tok = T.admin) => api("POST", `${AT}/answer`, tok, { answers: [{ people: r.people.map(p => p.id), basis: r.basis, ...x }] });
+  const say = (r, x, tok = T.admin) => api("POST", `${AT}/answer`, tok, { answers: [{ people: r.people.map(p => p.id), basis: r.basis, told: r.told, ...x }] });
   const undo = (ids, tok = T.admin) => api("POST", `${AT}/undo`, tok, { ids });
   const PN = await import("../shared/printNames.js");
   const copyOf = d => PN.copyText(PN.placed(d.rows, d.levels).sections, d.left.anonymous > 0);
@@ -223,6 +224,59 @@ async function seed() {
   r = await say(mine, { printAs: "Taken Over" }, T.other);
   ok("and can't answer for ours, or undo us", r.status === 409 && (await undo(rowsLeft.map(x => x.id), T.other)).status === 409 && !(await q("SELECT 1 FROM print_names WHERE print_as = 'Taken Over'")).length);
   ok("nothing here touched a gift or a record", JSON.stringify((await get()).rows.map(x => x.cents).slice(0, 3)).length > 0 && (await q("SELECT count(*)::int n FROM audit_log WHERE org_id = $1 AND (details::text ILIKE '%Quimby Family%')", [O]).catch(() => [{ n: 0 }]))[0].n === 0);
+
+  // ── §8 the first review: ways around the rules above ──
+  const H = async h => { await insert("households", { id: id(h), name: h }); return { household_id: id(h) }; };
+  const merge = (keep, gone) => api("POST", "/data-health/merge", T.admin, { keptId: id(keep), mergedId: id(gone) });
+  const onPage = (r, x) => api("POST", `${AT}/answer`, T.admin, { year: Y, yearMode: "calendar", answers: [{ people: r.people.map(p => p.id), basis: r.basis, told: r.told, ...x }] });
+  // 1 a Donorbox file
+  const SR = await import("../shared/sheetRead.js"), head = "Name,Donor First Name,Donor Last Name,Donor Email,Make Donation Anonymous,Campaign,Amount,Converted Amount,Processing Fee,Platform Fee,Total Fee,Net Amount,Fee Covered,Currency,Donation Date,Donation Type,Recurring Donation,Designation,Comment";
+  const box = v => SR.understand({ sheets: [{ name: "S", grid: SR.gridFromText(`${head}\nInes Calder,Ines,Calder,ines@example.com,${v},Wells,50,50,1,0,1,49,false,USD,2025-04-02 10:11:12 UTC,stripe,false,Wells,\n`) }], fileName: "f.csv", today: "2026-01-05", timezone: "America/New_York", answers: {} }).gifts[0];
+  ok("a Donorbox file's \"Make Donation Anonymous\" marks the gift, and a no doesn't", box("yes").extras.anonymous === true && !box("no").extras.anonymous, [box("yes"), box("no")]);
+  await person("ines", "Ines Calder"); await gift("ines", 50, "04-02", { type: "card", notes: "Make Donation Anonymous: yes. Recurring Donation: false" });
+  await person("noah", "Noah Calder"); await gift("noah", 50, "04-02", { type: "card", notes: "Make Donation Anonymous: no. Recurring Donation: false" });
+  // 2 three at home   3 a spouse with a record of their own   4 an anonymous gift that isn't counted
+  let h = await H("hz"); await person("z1", "Ivy Zell", h); await person("z2", "Jon Zell", h); await person("z3", "Kai Zell", h); await gift("z1", 50, "03-03"); await gift("z2", 50, "03-03");
+  await person("hope", "Hope Verran", { spouse_name: "Mark" }); await person("mark", "Mark Verran"); await gift("hope", 100, "03-03"); await gift("mark", 5, `${Y - 1}-03-03`);
+  h = await H("hd"); await person("ora", "Ora Dune", h); await person("pim", "Pim Dune", h); await gift("ora", 100, "03-03"); await gift("pim", 90000, "03-03", { anonymous: true, amount_asked_at: `${Y}-03-03` });
+  // 5 giving funds typed by hand   7 names holding more than a name   8 a joint record   9 a foundation's anonymous gift
+  await person("hand", "Schwab Charitable"); await person("nan", "Nan Orr"); await credit(await gift("hand", 700, "03-03", { type: "daf" }), "nan", 700); await person("hand2", "Fidelity Charitable"); await gift("hand2", 71, "03-03", { type: "daf" });
+  await person("own", "Rue Talbot"); await person("other", "Sol Umber"); await credit(await gift("own", 72, "03-03", { type: "daf" }), "other", 72);
+  for (const [x, name] of [["n1", "Mary Jones (Anonymous)"], ["n2", "Sadie (send with Tess's) Norwood"], ["n3", "Cash Donor"], ["n4", "Vera Lunt - ANONYMOUS"]]) { await person(x, name); await gift(x, 11, "03-03"); }
+  h = await H("hj"); await person("j2", "June & Tom Fenn", h); await person("tom", "Tom Fenn", h); await gift("j2", 100, "03-03");
+  h = await H("he"); await person("lou", "Lou Elkin", h); await person("mae", "Mae Elkin", h); await person("ef", "Elkin Family Foundation", { kind: "organisation" }); await gift("lou", 100, "03-03"); await credit(await gift("ef", 5000, "03-03", { anonymous: true }), "mae", 5000);
+  d = await get();
+  ok("a gift imported before that, with the yes only in its note: not listed. With a no: listed", !find(d, "ines") && prints(find(d, "noah"), "Noah Calder"), find(d, "ines"));
+  await say(find(d, "z1"), { printAs: "Ivy, Jon and Kai Zell" }); await say(find(d, "hope"), { printAs: "Hope and Mark Verran" });
+  ok("both answers hold while nobody is anonymous", prints(find(await get(), "z1"), "Ivy, Jon and Kai Zell") && prints(find(await get(), "hope"), "Hope and Mark Verran"));
+  await gift("z3", 500, "04-04", { anonymous: true }); await gift("mark", 900, "04-04", { anonymous: true }); d = await get();
+  ok("a third at home gives only anonymously: the remembered name with theirs in it is asked about", find(d, "z1").ask && find(d, "z1").name === "Ivy and Jon Zell", find(d, "z1"));
+  ok("so is one with a spouse whose own record gave only anonymously, and nothing suggests them", find(d, "hope").ask && find(d, "hope").name === "Hope Verran" && !/no record of their own/.test(said(find(d, "hope"))) && /Mark Verran gave only anonymously in the year\./.test(said(find(d, "hope"))), find(d, "hope"));
+  ok("no copy names Kai or Mark", !/Kai Zell|Mark Verran/.test(copyOf(d)));
+  await say(find(d, "hope"), { printAs: "Hope and Mark Verran" });
+  ok("a namesake: told, and printed anyway, it holds", prints(find(await get(), "hope"), "Hope and Mark Verran"));
+  r = await onPage(find(d, "noah"), { printAs: "Noah Calder and Mark Verran" });
+  ok("a typed name holding somebody who gave only anonymously is asked about, and says who", /^Mark Verran gave only anonymously/.test(r.body.again) && find(await get(), "noah").ask, r.body);
+  ok("an anonymous gift nobody has confirmed hides its giver beside a spouse", find(d, "ora").ask && find(d, "ora").name === "Ora Dune" && !find(d, "pim"), find(d, "ora"));
+  ok("a giving fund typed by hand: its donor is listed, not the fund", prints(find(d, "nan"), "Nan Orr") && !find(d, "hand"), [find(d, "nan"), find(d, "hand")]);
+  ok("and with nobody credited it is asked about", kinds(find(d, "hand2")) === "fund" && find(d, "hand2").name === "Fidelity Charitable", find(d, "hand2"));
+  ok("a fund's gift on somebody's own record with somebody else credited is asked about", kinds(find(d, "own")) === "fund" && !find(d, "other"), find(d, "own"));
+  for (const [x, kind, name] of [["n1", "name", ""], ["n2", "notes", "Sadie Norwood"], ["n3", "name", ""], ["n4", "name", ""], ["j2", "joint", "June and Tom Fenn"], ["lou", "anon", "Lou Elkin"]]) ok(`asked (${kind}): ${x}, suggesting "${name}"`, find(d, x) && find(d, x).ask && kinds(find(d, x)) === kind && find(d, x).name === name, find(d, x));
+  // 6 "Don't print" and a merge, both ways round
+  for (const [keep, gone] of [["a1", "a2"], ["b2", "b1"]]) {
+    const k = keep[0]; h = await H("h8" + k); await person(k + "1", "Rex Tolliver", h); await person(k + "2", "Rex Tolliver", h); await gift(k + "1", 60, "03-03"); await gift(k + "2", 60, "03-03");
+    await say(find(await get(), k + "1"), { off: true }); await q("UPDATE donors SET household_id = NULL WHERE id = ANY($1)", [[id(k + "1"), id(k + "2")]]);
+    await say(find(await get(), k + "1"), { printAs: "Rex Tolliver" }); r = await merge(keep, gone); d = await get();
+    ok(`"Don't print", parted, one answered, merged into ${keep}: asked, never simply printed`, r.status < 300 && find(d, keep).ask && /not to print this name/.test(said(find(d, keep))), find(d, keep));
+  }
+  // 10 erasing   11 an older page
+  await person("ann", "Ann Lee"); await person("joann", "Joann Leeson"); await person("bea", "Bea Quill"); await person("max", "Max Quill"); for (const x of ["ann", "joann", "bea", "max"]) await gift(x, 10, "03-03");
+  d = await get(); await say(find(d, "joann"), { printAs: "Joann Leeson and family" }); await say(find(d, "max"), { printAs: "Bea and Max Quill" });
+  for (const x of ["ann", "bea"]) await api("POST", `/donors/${id(x)}/erase`, T.admin, { confirm: "ERASE" });
+  const kept = (await q("SELECT print_as FROM print_names WHERE org_id = $1", [O])).map(x => x.print_as);
+  ok("erasing Ann Lee leaves Joann Leeson's name, and erasing Bea Quill takes \"Bea and Max Quill\"", kept.includes("Joann Leeson and family") && !kept.includes("Bea and Max Quill"), kept);
+  d = await get(); const older = find(d, "max"); await q("UPDATE donors SET deceased = true WHERE id = $1", [id("max")]); r = await onPage(older, { printAs: "Maxwell Quill" });
+  ok("an answer from an older page is refused in words, and not kept", r.status === 409 && r.body.sentence === "Something changed since. Look again." && !(await q("SELECT 1 FROM print_names WHERE print_as = 'Maxwell Quill'")).length, r.body);
 
   await clear(); await closeDb(); summary();
 })().catch(e => { console.error(e); process.exit(1); });

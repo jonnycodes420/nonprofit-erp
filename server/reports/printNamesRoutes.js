@@ -26,12 +26,12 @@ const { actor, checkWriteAccess, orgForYears, parseReportParams, query, reportCu
 const app = routers.r1;
 
 // The year asked for, or the last one that has ended; with nobody in that one, the one that is running.
-async function listFor(req) {
+async function listFor(req, asked = req.query) {
   const org = await orgForYears(req.user.orgId);   // ORG_TZ_SEAM_OK
-  const params = q => { try { return parseReportParams({ ...q, yearMode: req.query.yearMode }, org); } catch (e) { throw Object.assign(e, { sentence: "Steward can't read that year. Pick one from the list." }); } };
+  const params = q => { try { return parseReportParams({ ...q, yearMode: asked.yearMode }, org); } catch (e) { throw Object.assign(e, { sentence: "Steward can't read that year. Pick one from the list." }); } };
   const read = async year => { const p = params({ year }); return { p, list: await PN.printNames(query, req.user.orgId, p) }; };
   const current = params({});
-  if (req.query.year !== undefined) return { current, ...(await read(req.query.year)) };
+  if (asked.year !== undefined) return { current, ...(await read(asked.year)) };
   const ended = await read(current.year - 1);
   if (ended.list.rows.length) return { current, ...ended };
   const running = await read(current.year);
@@ -87,9 +87,12 @@ app.get("/reports/annual-names.csv", LANE.middleware, requireAuth, said(async (r
 }));
 
 app.post("/reports/annual-names/answer", requireAuth, checkWriteAccess, said(async (req, res) => {
-  const answers = (req.body || {}).answers, ids = await PN.answer(D, req.user.orgId, actor(req), answers);
+  const { answers, year, yearMode } = req.body || {};
+  // The page says which year she was looking at, so an answer about something that changed since is refused in words. Without
+  // a year it is saved as given: what it was based on decides whether it holds, and one that doesn't is only asked again.
+  const again = year === undefined ? "" : PN.lookAgain((await listFor(req, { year, yearMode })).list, answers), ids = await PN.answer(D, req.user.orgId, actor(req), answers);
   if (req.audit) req.audit.summary(`Chose how ${ids.length === 1 ? "a name prints" : `${ids.length} names print`} in the annual report`, { count: ids.length, entityType: "print_names" });
-  res.json({ ids });
+  res.json({ ids, again });
 }));
 
 app.post("/reports/annual-names/undo", requireAuth, checkWriteAccess, said(async (req, res) => {
