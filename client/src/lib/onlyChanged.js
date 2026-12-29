@@ -31,9 +31,8 @@ export function settingsToSend(was, now) {
   return out;
 }
 
-// The server's answer to a save, laid into the settings on her screen (or a step Undo keeps): whatever she left as the
-// server last had it (`was`) becomes what the server has now, and whatever she has changed since stays hers. So a fund
-// chosen in Settings while this editor was open shows here, and the next save doesn't send the old one back.
+// The server's answer to a save, laid into the settings on her screen whatever she left as the
+// server last had it (`was`) becomes what the server has now, and whatever she has changed since stays hers.
 export function catchUp(mine, was, answer) {
   if (!mine || !answer) return mine;
   const out = { ...mine };
@@ -42,15 +41,5 @@ export function catchUp(mine, was, answer) {
     if ((k === "form" || k === "design") && part(answer[k]) && part(w) && part(mine[k])) out[k] = catchUp(mine[k], w, answer[k]);
     else if (same(mine[k], w)) out[k] = answer[k];
   }
-  return out;
-}
-// The parts of that answer this save didn't send: what somebody changed elsewhere. Undo's kept steps take only these, or
-// undoing her own change would find it already in the step before it. A look brings its own photos and words, so a step
-// keeps its design as it was.
-export function notSent(answer, sent) {
-  const { design, ...out } = answer || {};   // eslint-disable-line no-unused-vars
-  for (const k of Object.keys(sent)) if (k !== "form") delete out[k];
-  if (sent.imageData) { delete out.imageUrl; delete out.imageMeta; }
-  if (part(out.form)) out.form = Object.fromEntries(Object.entries(out.form).filter(([k]) => !(k in (sent.form || {}))));
   return out;
 }
