@@ -70,6 +70,8 @@ const RULES = {
     screens: "Reports by fund, Finance funds" },
   "report-year": { words: "The year's giving in Reports equals the sum of the year's gifts from people who are neither deleted nor erased.",
     screens: "Reports, board pack, Home this year" },
+  "given-by-name": { words: "What the annual report's names gave last year adds up to that year's gifts given by name, each gift once, less what was refunded from them since.",
+    screens: "Reports, Names for the annual report" },   // FIX-200
   "statement": { words: "A year-end statement's total equals that person's real gifts dated in the year; soft and matching credit rows are not on it.",
     screens: "year-end statements, receipts" },
   "removed": { words: "A deleted gift or person counts nowhere: no ledger stamp, soft credit or pledge payment points at a gift that is gone, and a deleted person's gifts are in no total.",
@@ -428,6 +430,19 @@ async function checkOrg(orgId, opts = {}) {
     const ft = await FS.footCheck(orgId, { key: "gifts", params: { from: yearStart, to: today } }, {});
     if (ft && !ft.foots) add("foots", { source: "gifts", year: today.slice(0, 4) });
   }
+  {   // FIX-200: refunds that name no gift are left out of both sides
+    const last = String(Number(today.slice(0, 4)) - 1), { givenByName } = require("../../shared/numbers/givenByName"), { ANON_IN_NOTE_SQL } = require("../../shared/numbers/anonymousGifts");
+    const [w] = await query(`SELECT COALESCE(SUM(x.amt), 0) AS want FROM (
+        SELECT g.amount + COALESCE((SELECT SUM(r.amount) FROM gifts r WHERE r.org_id = g.org_id AND r.refund_of = g.id), 0) AS amt
+          FROM gifts g JOIN donors d ON d.id = g.donor_id
+         WHERE g.org_id = ? AND g.amount > 0 AND g.date >= ? AND g.date <= ? AND g.is_sample IS NOT TRUE AND d.is_sample IS NOT TRUE AND (g.amount_asked_at IS NULL OR g.amount_confirmed_at IS NOT NULL)
+           AND d.deleted_at IS NULL AND d.erased_at IS NULL AND g.anonymous IS NOT TRUE AND NOT ${ANON_IN_NOTE_SQL("g")} AND COALESCE(d.kind, '') <> 'anonymous'
+           AND LOWER(TRIM(COALESCE(g.type, ''))) <> ALL(?::text[])
+           AND NOT EXISTS (SELECT 1 FROM gift_soft_credits sc JOIN donors a ON a.id = sc.donor_id WHERE sc.gift_id = g.id AND a.kind = 'anonymous')) x`, [orgId, `${last}-01-01`, `${last}-12-31`, [...CREDIT]]);
+    const { gave } = await givenByName(query, orgId, { from: `${last}-01-01`, to: `${last}-12-31` });
+    const shown = [...gave.values()].flatMap(p => p.rows).filter(r => !r.loose).reduce((s, r) => s + c(r.amount), 0);
+    if (shown !== c(w.want)) add("given-by-name", { shown, gifts: c(w.want), year: last });
+  }
   {
     const last = String(Number(today.slice(0, 4)) - 1);
     for (const [donorId, gs] of byDonor) {
@@ -469,7 +484,7 @@ const UNIT = { "donor-lifetime": "donors where Lifetime disagrees", "donor-count
   "donor-first-largest-last": "donors where First, Largest or Last gift disagrees", "donor-this-year": "donors where This year disagrees",
   "donor-stored": "stored donor totals that disagree", household: "households that disagree", "soft-credit": "soft credits that break the rule",
   campaign: "campaign totals that disagree", "campaign-window": "campaigns counting gifts outside their dates", "goal-rollup": "goal roll-ups that disagree",
-  fund: "fund totals that disagree", "report-year": "year totals that disagree", statement: "statements that disagree",
+  fund: "fund totals that disagree", "given-by-name": "years where the names to print hold more or less than was given by name", "report-year": "year totals that disagree", statement: "statements that disagree",
   removed: "rows pointing at removed gifts", foots: "figures that do not foot",
   "donor-since": "people whose imported history is missing from Donor since or the lifecycle tags",
   lapse: "people whose lapsed or lapsing tag disagrees", "giving-level": "people whose giving level disagrees",
