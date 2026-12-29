@@ -118,8 +118,8 @@ app.get("/org-form/page/preview", requireAuth, requireAdmin, wrap(async (req, re
 app.get("/org/:orgSlug/event/:eventId/public", wrap(async (req, res) => {
   const [org] = await query("SELECT id, name FROM orgs WHERE org_slug=?", [req.params.orgSlug]);
   if (!org) return res.status(404).json({ error: "Not found" });
-  const [ev] = await query("SELECT id, name, date, location, description FROM events WHERE id=? AND org_id=? AND status <> 'cancelled' AND is_sample IS NOT TRUE", [req.params.eventId, org.id]);
-  if (!ev) return res.status(404).json({ error: "Not found" });
+  const [ev] = await query("SELECT id, org_id, name, date, end_date, archived_at, location, description FROM events WHERE id=? AND org_id=? AND status <> 'cancelled' AND is_sample IS NOT TRUE", [req.params.eventId, org.id]);
+  if (!ev || (await ctx.eventPageOpen(ev)).closed) return res.status(404).json({ error: "Not found" });   // FIX-192: an archived or past event sells nothing here either
   const levels = await query("SELECT * FROM event_levels WHERE event_id=? AND org_id=? AND retired_at IS NULL ORDER BY kind DESC, position, price", [ev.id, org.id]);
   const out = [];
   for (const l of levels) out.push(eventLevelPayload(l, await levelTaken(l.id)));
