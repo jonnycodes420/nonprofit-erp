@@ -11,7 +11,9 @@
 // saved with nobody to tell drops the unsent notice to the family.
 "use strict";
 const { query, run } = require("../../db");
-const { timelineLine, lineMoney } = require("./timelineLine");
+const { inAmbientTransaction } = require("../db/query");
+const TL = require("./timelineLine");
+const { lineMoney } = require("./timelineLine");
 const { storedGiftType } = require("../money/giftTypeStored");
 const { methodValue } = require("../../shared/giftMethods.js");
 
@@ -54,7 +56,8 @@ function changedWords(before, after) {
   return [...out];
 }
 
-// After an edit: the timeline line, or the audit skip when nothing changed.
+// After an edit: the timeline line, or the audit skip when nothing changed. FIX-212: in the edit's own transaction where there is
+// one, so a line that can't be written fails the edit, never half of it.
 async function recordEdit(req, before, after) {
   const TW = await import("../../shared/tributeWords.js");
   const words = changedWords(before, after);
@@ -66,7 +69,7 @@ async function recordEdit(req, before, after) {
   const g = after.g;
   const what = [words.length ? `${words.join(", ")} changed` : "", trib].filter(Boolean).join(". ");
   const day = String(g.date || "").slice(0, 10);
-  await timelineLine({ orgId: g.org_id, donorId: g.donor_id, date: null, actorId: (req.user && req.user.userId) || "system:gift-edit", actorName: null,
+  await (inAmbientTransaction() ? TL.writeTimelineLine : TL.timelineLine)({ orgId: g.org_id, donorId: g.donor_id, date: null, actorId: (req.user && req.user.userId) || "system:gift-edit", actorName: null,
     note: `Gift edited: the ${lineMoney(g.amount)} gift${day ? ` of ${day}` : ""}. ${what.charAt(0).toUpperCase() + what.slice(1)}.`,
     metadata: { via: "gift_edit", gift_id: g.id, changed: words, tribute: trib || null } });
   return { changed: true, words, tribute: trib };

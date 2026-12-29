@@ -346,7 +346,7 @@ async function writeDraft(orgId, { firstName, opening, words, month, thanks, mee
   // FLOWS-10 item 5 / FLOWS-18 (W-1113-Donors-26): the template names one real fact from their record
   // and opens with the About note's detail (shared/draftAbout.js draftTemplate).
   const template = DA.draftTemplate({ firstName, fullName, opening, fact, thanks, meet, month, aboutThem, voice });
-  if (!gate.ok) return template;
+  if (!gate.ok || !firstName) return template;   // FIX-212: with no name to use, the template that opens "Hello,"
   try {
     const prompt = AT_.buildDraftPrompt({ firstName, words, month, aboutThem, facts, signoff: voice.signoff || "" });
     const args = { model: ATLAS_MODEL(), max_tokens: 400, thinking: { type: "disabled" }, system: prompt.system, messages: prompt.messages,
@@ -594,7 +594,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
     drafts.set(st, (async () => {
       const AM = require("./atlasMore");   // FLOWS-10 item 5: the facts Call script reads, About note first
       const [{ gift, line }, [ab], G, fx] = await Promise.all([require("../server/atlas/draftGift").forDraft({ query, orgId, donorId: st.donorId, words: st.words, amountFromWords: AT_.amountFromWords, given: st.gift, name: nm(st.donorId), pending: steps.some(x => ["gift", "pledge"].includes(x.kind) && x.donorId === st.donorId) }), query("SELECT about_them FROM donors WHERE id=? AND org_id=?", [st.donorId, orgId]), import("../shared/greeting.js"), AM.facts(orgId, st.donorId).catch(() => null)]), plain = !!(gift && gift.plain); st.giftLine = line;   // FIX-84 item 1: the gift a thank-you is about, or a plain note
-      return writeDraft(orgId, { fullName: nm(st.donorId), aboutThem: (ab && ab.about_them) || "", facts: [gift && gift.line, ...(fx ? AM.factLines(fx).filter(l => !/^What the team wrote about them/.test(l)) : [])].filter(Boolean), gift, fact: gift ? gift.fact : AM.oneFact(fx), firstName: first(nm(st.donorId)), opening: G.greetingLine({ name: nm(st.donorId) }), words: plain ? require("../server/atlas/draftGift").PLAIN_WORDS : st.words, month: when ? AT_.monthWord(when.date) : "",
+      return writeDraft(orgId, { fullName: nm(st.donorId), aboutThem: (ab && ab.about_them) || "", facts: [gift && gift.line, ...(fx ? AM.factLines(fx).filter(l => !/^What the team wrote about them/.test(l)) : [])].filter(Boolean), gift, fact: gift ? gift.fact : AM.oneFact(fx), firstName: require("../shared/spokenName.cjs").spokenFirst(nm(st.donorId)), opening: G.greetingLine({ name: nm(st.donorId) }), words: plain ? require("../server/atlas/draftGift").PLAIN_WORDS : st.words, month: when ? AT_.monthWord(when.date) : "",
         thanks: !plain && /\bthank/i.test(st.words), meet: /\bmeet|meeting|lunch|coffee|visit|sit down\b/i.test(st.words), onWords, ctx: req.atlasCtx || (req.atlasCtx = {}) });
     })().finally(() => { me.done = true; showNext(); }));
     drafts.get(st).catch(() => {});   // awaited at its step; never an unhandled rejection before then

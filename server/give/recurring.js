@@ -889,7 +889,7 @@ app.get("/recurring/proposal", donateLimiter, wrap(async (req, res) => {
     }));
   }
   const orgName = await donorFacingOrgName(p.org_id, p.org_name).catch(() => displayNameCase(p.org_name));   // POLISH-9
-  const firstName = String(p.donor_name || "").split(" ")[0] || "there";
+  const firstName = require("../../shared/spokenName.cjs").spokenFirst(p.donor_name) || "there";
   let sub = null;
   if (p.subscription_id) {
     const subRows = await query("SELECT amount, interval FROM recurring_subscriptions WHERE id=?", [p.subscription_id]);

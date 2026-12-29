@@ -288,10 +288,15 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const heldSc = (sj.giftExtras && sj.giftExtras.heldSoftCreditIds) || [];
   if (heldSc.length) removed.softCredits = (await query("DELETE FROM gift_soft_credits WHERE org_id=? AND id = ANY(?::text[]) RETURNING id", [orgId, heldSc])).length;
   // IMPORT-13: a gift her "Update to the file's amount" edited takes its amount and date back
+  // FIX-212: by the one step that moves a saved gift (server/donors/moveGift.js), so its books line and all that repeats it go back too
+  let giftsKept = [];
   if ((sj.giftUpdates || []).length) {
-    removed.giftsRestored = await require("./knownGifts").undoGiftUpdates({ query }, orgId, sj.giftUpdates);
-    await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [...new Set(sj.giftUpdates.map(x => x.donorId))]);
+    const MOVE = require("../donors/moveGift"), put = await MOVE.moveGifts(orgId, sj.giftUpdates, { who, importId: id, back: true });
+    removed.giftsRestored = put.done.length; giftsKept = put.kept.filter(x => x.why !== "gone");
+    alsoRecompute(put.done.map(x => x.donorId));
+    await MOVE.redraft(orgId, put.done.map(x => x.giftId));
   }
+  await require("./namelessRows").takeNamesBack(query, orgId, sj.namesFilled);
   // FIX-95: what the file changed on people who were already here goes back, whatever kind of file it was, unless somebody
   // changed it since (server/core/importPeople.js). FIX-71 item 3: a batch of people to a statement; one or two statements
   // a person was free on a laptop and 72 minutes for 100,000 rows on the hosted database.
@@ -440,7 +445,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const kept = await PEOPLE.look(query, orgId, changed), older = await PEOPLE.olderNote(query, orgId, imp);
   const marksOff = await PEOPLE.marksOff(query, orgId, changed);   // FIX-138: people already here whose marks it took off
   const marksSaid = marksOff ? ` The marks it put on ${marksOff === 1 ? "1 person who was" : `${marksOff.toLocaleString("en-US")} people who were`} already here are off.` : "";
-  const keptSaid = [PEOPLE.sentences(kept).result, older].filter(Boolean).map(s => " " + s).join("");
+  const keptSaid = [PEOPLE.sentences(kept).result, older].filter(Boolean).map(s => " " + s).join("") + require("./lateDays").keptSaid(giftsKept);
   await step("finishing");
   // FLAKE-2 (import7 §4): the import is marked undone in the SAME statement
   // that writes its sentence. reversed_at used to be written here, before the
@@ -475,7 +480,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const backSaid = removed.backToTrash ? `${n(removed.backToTrash, "person", "people")} it brought back from the trash ${removed.backToTrash === 1 ? "is" : "are"} back in the trash` : "";
   const what = (money ? ` ${money} removed${ppl ? `; ${ppl}${pplTo}` : ""}` : ppl ? ` ${ppl}${pplTo}` : backSaid ? "" : " Nothing it wrote was left to remove")
     + (backSaid ? `${money || ppl ? ";" : ""} ${backSaid}` : "");   // IMPORT-9
-  const offSaid = removed.offDeposit ? `${n(removed.offDeposit, "gift", "gifts")} already on file ${removed.offDeposit === 1 ? "is" : "are"} back under Not yet on a deposit` : "";   // FIX-86
+  const already = (k, back) => (k ? `${n(k, "gift", "gifts")} already on file ${k === 1 ? "is" : "are"} back ${back}` : "");
+  const offSaid = [already(removed.giftsRestored, removed.giftsRestored === 1 ? "as it was" : "as they were"), already(removed.offDeposit, "under Not yet on a deposit")].filter(Boolean).join("; ");   // FIX-212, FIX-86
   const onlyMarks = !!marksOff && !money && !ppl && !backSaid && !offSaid && !removed.journeys && !movedSaid;   // FIX-138: a file whose marks were all it wrote
   const list = (xs, k) => xs.slice(0, k).map(x => `${x.name} (${x.why})`).join("; ") + (xs.length > k ? `; and ${(xs.length - k).toLocaleString("en-US")} more` : "");
   // IMPORT-13: a partial undo says so first, naming who she kept and why ("Undone, except 1 person you kept: Leah (a note was added Nov 27).")

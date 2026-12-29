@@ -101,7 +101,7 @@ export function mapColumns(table, opts = {}) {
     if (!role && /\b(\d|three|two|five)\s*(yr|year)s?\b.*total|total.*\b(\d|three)\s*(yr|year)/i.test(h)) role = "pledgeTotal";
     if (!role && /\bamount\b|\bgift\b.*\$|donation/i.test(h) && p.money >= 0.8) role = "amount";
     if (!role && DATE_HDR_WORD.test(h) && contentFits("date", p)) role = "date";   // TYPES-1
-    if (!role && /\bname\b/.test(h) && !/\b(user|campaign|fund|event|opportunity|appeal|page|file|company|employer|team|product|item)\b/.test(h) && p.money < 0.5) role = "name";
+    if (!role && /\bname\b/.test(h) && !/\b(user|campaign|fund|event|opportunity|appeal|page|file|company|employer|team|product|item|form)\b/.test(h) && p.money < 0.5) role = "name";
     if (!role && /\be-?mail\b/.test(h) && p.email >= 0.6) role = "email";
     if (role === "status" && p.yesno >= 0.8 && p.status < 0.6) role = "paid";
     if (role === "date" && !contentFits("date", p) && p.yesno >= 0.8) role = "paid";

@@ -60,7 +60,7 @@ function videoBytesMatchMime(buffer, mime) {
 
 function newToken() { return crypto.randomBytes(32).toString("base64url"); }
 function videoUrl(token) { return `${publicAppUrl()}/v/${token}`; }
-const firstName = name => String(name || "").trim().split(/\s+/)[0] || "there";
+const firstName = name => require("../shared/spokenName.cjs").spokenFirst(name) || "there";
 
 function mount(ctx) {
 const {

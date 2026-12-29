@@ -46,4 +46,6 @@ require("../volunteers/since");   // FIX-128: when somebody first signed up to v
 require("../majorGifts/stageMoves");   // FIX-109: the moves, for the list of stage changes another tool reads (server/core/stageChanges.js)
 require("../outreach/campaignName");   // FIX-109: what a gift's campaign is called now (server/core/campaignName.js)
 require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)
+require("../receipts/giftPapers");   // FIX-212: what went out for a gift, and the day its import saved (server/core/savedGiftFacts.js)
+require("../imports/savedDays");
 require("../mail/sendPlan");   // FIX-161: whether an email about a canceled plan would go (server/core/planTold.js)

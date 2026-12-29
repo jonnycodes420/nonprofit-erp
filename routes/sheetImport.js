@@ -458,6 +458,7 @@ async function saveMapping(orgId, m, who) {
 }
 FIN.mount({ undoOf, finishJob: (id, status, payload, opts) => finishJob(id, status, payload, null, opts) });
 
+const LATE = require("../server/imports/lateDays");
 const READ = require("../server/imports/readFile");   // FIX-71: a big file never holds the server
 async function buildUnderstanding(req, body, opts = {}) {
   const orgId = req.user.orgId;
@@ -471,15 +472,17 @@ async function buildUnderstanding(req, body, opts = {}) {
   // IMPORT-8: the organization's own phone (its people's signature phones) is never copied onto a person
   const own = await OWN.forReading(query, orgId);   // FIX-116: and the dates it keeps itself are places a column can go
   const peopleHere = await SE.namesHere({ query }, { orgId, sheets: body.sheets });   // FIX-152: two rows naming two records are two people
-  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, timezone: (tz || {}).timezone, ...own, peopleHere });
+  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, timezone: (tz || {}).timezone, ...own, peopleHere, holdNameless: true });
   let model = { used: false };
   if (body.useModel) {
     model = await modelOverrides(orgId, body.sheets, u, Rm);
-    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, timezone: (tz || {}).timezone, ...own, peopleHere });
+    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, timezone: (tz || {}).timezone, ...own, peopleHere, holdNameless: true });
   }
   u.savedMapping = saved ? { id: saved.id, savedAt: saved.savedAt, columns: Object.keys(savedOv).length } : null;
   const privacy = await require("../server/shared/clientSafe").privacyFor(orgId).catch(() => ({ on: false, clientIds: new Set(), clientEmails: new Set() }));
   const matches = await matchPeople(orgId, u, body.answers, privacy, opts);
+  const NAMELESS = require("../server/imports/namelessRows");   // FIX-212: whose a gift is with an email and no name
+  await NAMELESS.place(query, { orgId, u, matches, answers: body.answers || {}, privacy });
   // who-questions: two people of one name in this org
   for (const p of u.people) {
     const m = matches.get(p.key);
@@ -559,6 +562,8 @@ async function buildUnderstanding(req, body, opts = {}) {
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
   const setAsideFor = await SE.heldElsewhere({ query }, { orgId, u, idOf, matches });   // FIX-152: a gift an earlier import put on somebody else at the email
   await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, matches, answers: body.answers || {}, timeZone: (tz || {}).timezone });
+  await NAMELESS.sayWhere(query, { orgId, u, matches });
+  await LATE.ask({ query }, { orgId, u, answers: body.answers || {}, privacy });   // FIX-212: gifts already here, a day late
   await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
   await require("../server/imports/softCreditsHeld").placeHeldSoftCredits({ query }, { orgId, u, idOf });   // HONOR-1: a soft credit finds its gift in Steward
   SE.nobodyEmpty(u, setAsideFor, matches);   // FIX-152
@@ -607,6 +612,7 @@ async function buildUnderstanding(req, body, opts = {}) {
   u.noAmount = LL.noAmountLine(u);   // SAFE-3 item 2
   u.ready = u.questions.filter(q => !q.optional).length === 0;
   const button = Rm.importButtonSentence(u, { matched: matchedPeople, waiting: waitingPeople });
+  for (const k of ["text", "importText"]) if (button[k]) button[k] += LATE.buttonWords(u);
   if (u.refused) { u.ready = false; button.text = u.refused.sentence; }   // HONOR-1: not people or gifts, said in one sentence
   else if (!u.ready) button.text = `Answer ${u.questions.filter(q => !q.optional).length === 1 ? "1 question" : u.questions.filter(q => !q.optional).length + " questions"} first`;
   return { u, matches, model, orgDonors, newPeople, matchedPeople, events, today, button };
@@ -883,17 +889,17 @@ async function writePlan({ req, body, importId, who, report }) {
   // database keeps what it changed, for Undo (FIX-95). FIX-71: everyone is read at once (a second file over 30,000 people
   // read each of them twice); only a person the file changes is written.
   const beforeOf = new Map(), matchedList = [...matchedIds];
-  for (let k = 0; k < matchedList.length; k += JOB_BATCH) for (const r of await query(`SELECT id, tags, email, phone, address, address2, city, state, zip, external_donor_id, person_types, about_them,
+  for (let k = 0; k < matchedList.length; k += JOB_BATCH) for (const r of await query(`SELECT id, name, kind, tags, email, phone, address, address2, city, state, zip, external_donor_id, person_types, about_them,
         do_not_email, do_not_contact, do_not_solicit, do_not_mail, do_not_call, deceased, phone_unreachable, phone_unreachable_reason, address_unmailable, address_unmailable_reason, address_unmailable_at
         FROM donors WHERE org_id=? AND id = ANY(?)`, [orgId, matchedList.slice(k, k + JOB_BATCH)])) beforeOf.set(r.id, r);
   await PEOPLE.snapshot(run, orgId, importId, matchedList);
-  const saidAgain = [];
+  const saidAgain = [], namesFilled = summary.namesFilled = [];
   for (const p of u.people) {
     const ids = personIds.get(p.key) || [];
     const c = p.comms || {};
     for (const id of ids.filter(d => matchedIds.has(d))) {
       // IMPORT-8: the file's tags are added (Undo takes back only these)
-      if (id === ids[0] && (p.tags || []).length) {
+      if (id === ids[0] && (p.tags || []).length && !p.emailNamed) {
         const tg = beforeOf.get(id);
         let have = []; try { have = JSON.parse((tg && tg.tags) || "[]"); } catch { have = []; }
         const add = p.tags.filter(x => !have.some(y => String(y).toLowerCase() === x.toLowerCase()));
@@ -902,19 +908,19 @@ async function writePlan({ req, body, importId, who, report }) {
       const before = beforeOf.get(id);
       if (!before) continue;
       for (const [k, col] of FLAG_COLUMNS) if (before[col]) flagsHeld.add(`${id}|${k}`);   // HONOR-1: a flag already on gets no second timeline line
-      const first = id === ids[0];
+      const first = id === ids[0], mine = first && !p.emailNamed;   // FIX-212: a row with an email and no name changes nothing on anybody's record
       const types = Array.isArray(before.person_types) ? before.person_types : [];
       const addTypes = (p.personTypes || []).filter(t => t !== "other" && !types.includes(t));
       const nextTypes = addTypes.length ? [...types.filter(t => t !== "other"), ...addTypes] : types;
       // IMPORT-5: the address is one block. A person with no address takes the
       // file's whole; a person with one keeps theirs (no city from another address).
-      const takeAddr = !String(before.address || "").trim();
+      const takeAddr = !p.emailNamed && !String(before.address || "").trim();
       const after = {
-        email: before.email || (first ? p.email : null) || null, phone: before.phone || (first ? p.phone : null) || null,
+        email: before.email || (mine ? p.email : null) || null, phone: before.phone || (mine ? p.phone : null) || null,
         address: takeAddr ? p.address || null : before.address, address2: takeAddr ? p.address2 || null : before.address2 || null,
         city: takeAddr ? p.city || null : before.city || null, state: takeAddr ? p.state || null : before.state || null, zip: takeAddr ? p.zip || null : before.zip || null,
-        external_donor_id: before.external_donor_id || (first ? p.externalId : null) || null,
-        about_them: before.about_them || (first ? p.aboutThem : null) || null,
+        external_donor_id: before.external_donor_id || (mine ? p.externalId : null) || null,
+        about_them: before.about_them || (mine ? p.aboutThem : null) || null,
         person_types: nextTypes, do_not_email: before.do_not_email || !!(c.optOut || c.doNotEmail), do_not_contact: before.do_not_contact || !!c.doNotContact,
         do_not_solicit: before.do_not_solicit || !!c.doNotSolicit, do_not_mail: before.do_not_mail || !!c.doNotMail, do_not_call: before.do_not_call || !!c.doNotCall, deceased: before.deceased || !!c.deceased,
         phone_unreachable: before.phone_unreachable ?? null, phone_unreachable_reason: before.phone_unreachable_reason ?? null,
@@ -929,6 +935,7 @@ async function writePlan({ req, body, importId, who, report }) {
         after.address_unmailable = true; after.address_unmailable_reason = badWhy(p.addressBad, body.fileName); after.address_unmailable_at = new Date().toISOString();
       }
       saidAgain.push({ id, flags: PEOPLE.flagsHeld(c) });
+      await require("../server/imports/namelessRows").fillName({ query, run }, orgId, p, before, first, namesFilled);   // FIX-212
       const changed = Object.keys(after).filter(k => JSON.stringify(after[k] ?? null) !== JSON.stringify(before[k] ?? null));
       if (!changed.length) continue;
       await run(`UPDATE donors SET email=?, phone=?, address=?, address2=?, city=?, state=?, zip=?, external_donor_id=?, about_them=?, person_types=?::jsonb,
@@ -1056,8 +1063,9 @@ async function writePlan({ req, body, importId, who, report }) {
   }
   summary.giftIdsKept = await require("../server/imports/giftIdLedger").recordWritten(query, orgId, importId, who, u.knownShape ? u.knownShape.name || u.knownShape.system || "sheet" : "sheet");   // HONOR-1: every gift ID, kept past an undo
   // IMPORT-13: her "Update to the file's amount", the one gift edited, its before kept for Undo
-  summary.giftUpdates = await require("../server/imports/knownGifts").applyGiftUpdates({ query }, { orgId, u });
-  if (summary.giftUpdates.length) await require("../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [...new Set(summary.giftUpdates.map(x => x.donorId))]);
+  const moved = await require("../server/donors/moveGift").moveGifts(orgId, u.giftUpdates || [], { who, importId });   // FIX-212
+  summary.giftUpdates = moved.done; summary.movedDays = LATE.done(u, moved); summary.emailRows = u.emailRows;
+  for (const x of moved.done) touched.add(x.donorId);
   // IMPORT-12: refunds onto their gifts, soft credits, tributes, anonymous, pledge payments (server/imports/giftExtrasWrite.js)
   summary.giftExtras = await require("../server/imports/giftExtrasWrite").writeGiftExtras({ query, run, recalcPledgePayment },
     { orgId, who, u, giftIdByRow, pledgeIdByRow, personId });
@@ -1150,10 +1158,10 @@ async function writePlan({ req, body, importId, who, report }) {
   if (pledgesCreated) parts.push(`${pledgesCreated.toLocaleString("en-US")} ${pledgesCreated === 1 ? "pledge" : "pledges"} (${Rm.pledgeMoneyWords({ dueThisYearCents: pledgeDueMade, openCents: pledgeOpenMade, years: pledgeYearsMade, undatedCents: pledgeUndatedMade }, money)})`);
   if (donorsCreated) parts.push(`${donorsCreated.toLocaleString("en-US")} new ${donorsCreated === 1 ? "person" : "people"}`);
   const sentence = parts.length ? `Imported ${parts.join(", ")}.` + (duplicates ? ` ${duplicates} ${receipt.two ? "gifts were" : duplicates === 1 ? "row was" : "rows were"} already here.` : "")
-    : `Nothing new: every row in this file was already here.`;
+    : summary.movedDays && summary.movedDays.count ? summary.movedDays.sentence : `Nothing new: every row in this file was already here.`;
   // IMPORT-13: the undo date, once, from the run's own commit time in the org's zone (the Imports list's one function)
   const undo = await undoOf(orgId, importId);
-  return { status: 201, touched: [...touched], filled, body: { importId, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
+  return { status: 201, touched: [...touched], filled, moved: moved.done.map(x => x.giftId), body: { importId, movedDays: summary.movedDays, emailRows: summary.emailRows, eventId, staged, undo, giftsCreated, giftCents, pledgesCreated, pledgeCents, donorsCreated, duplicates,
     aside: u.aside.length, receipt: summary.receipt, fileTotal: summary.fileTotal, sentence, headline: summary.headline, totals: u.totals, totalsSentence: u.totalsSentence,
     undatedGifts: summary.undatedGiftIds.length, attendees: summary.attendees, eventName: evName || null,
     eventDateKnown: !!evDate, optOuts: u.counts.optOuts, doNotContact: u.counts.doNotContact,
@@ -1260,7 +1268,7 @@ async function runJob(req, body, importId, who) {
       const r = await writePlan({ req, body, importId, who, report });
       // a plan refused before writing leaves nothing to commit; throwing keeps that true
       if (r.status !== 201) { const e = new Error("refused"); e.refused = r; throw e; }
-      left = { status: r.status, body: r.body, touched: r.touched, filled: r.filled };
+      left = { status: r.status, body: r.body, touched: r.touched, filled: r.filled, moved: r.moved };
       await saveAnswers(orgId, mapping, who);
       xid = await FIN.save(query, orgId, importId, left);
       await require("../server/db/query").lockKept();   // FIX-197: its lock dropped, so nothing is kept
