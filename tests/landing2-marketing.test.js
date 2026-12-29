@@ -827,7 +827,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const vite = await (await import(require("url").pathToFileURL(path.join(ROOT, "client", "node_modules", "vite", "dist", "node", "index.js")).href))
       .createServer({ root: path.join(ROOT, "client"), configFile: false, logLevel: "error", appType: "custom", server: { middlewareMode: true, hmr: false, ws: false }, optimizeDeps: { noDiscovery: true }, esbuild: { jsx: "automatic" } });
     const React = creq("react"), { renderToString } = creq("react-dom/server"), { MemoryRouter } = creq("react-router-dom");
-    const words = html => html.replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/\s+/g, " ").trim();
+    const words = html => html.replace(/<(script|style)[\s\S]*?<\/\1>/g, " ").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&gt;/g, ">").replace(/&lt;/g, "<").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
     const draw = async (file, name = "default") => { const m = await vite.ssrLoadModule("/src/" + file); return m[name] ? words(renderToString(React.createElement(MemoryRouter, null, React.createElement(m[name])))) : ""; };
     const page = { "/privacy": await draw("pages/PrivacyPage.jsx"), "/terms": await draw("pages/TermsPage.jsx"), "/subprocessors": await draw("marketing/pages/trust.jsx", "Subprocessors"),
       "/security": await draw("marketing/pages/why.jsx", "Security"), "/legal/accessibility": await draw("marketing/pages/resources.jsx", "LegalAccessibility") };
