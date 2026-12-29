@@ -211,6 +211,7 @@ async function docxText(buf) {
   ok("§2 a letter marked as the thank-you closes that gift's thank-you task; as a receipt it does not", ty.status === 200 && asReceipt === 0 && (await doneNow()) === 1, { asReceipt, ty: ty.body, now: await doneNow() });
 
   await require("./lib/fix238Checks").letterThatPrints({ tok, ORG, EV, gifts: [G.ada, G.gwen1], download, pdfPages, docxText });   // FIX-238
+  await require("./lib/fix236Names").inWords({ tok, ORG, person, gift, download, pdfPages, docxText, day: IN2 });   // FIX-236: no fund's own name in anything a donor reads
 
   await closeDb();
   summary();

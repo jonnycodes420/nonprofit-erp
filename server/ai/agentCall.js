@@ -64,7 +64,7 @@ async function asHer(req, method, path, body, { signal } = {}) {
     headers: { "content-type": "application/json", authorization: req.headers.authorization || "" },
     body: body === undefined ? undefined : JSON.stringify(body) });
   let out = null; try { out = await r.json(); } catch { out = null; }
-  return { status: r.status, body: out };
+  return { status: r.status, body: out, needs: require("../auth/roleRules").alsoTook(req, r.headers) };   // FIX-232: what the page behind it is for
 }
 
 module.exports = { sign, verify, call, asHer, MAX_AGE_MS };

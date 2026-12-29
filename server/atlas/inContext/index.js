@@ -37,7 +37,7 @@ function getAs(req) {
   return async path => {
     const r = await fetch(`http://127.0.0.1:${process.env.PORT || 3001}${path}`, { headers: { authorization: req.headers.authorization || "" } });
     let body = null; try { body = await r.json(); } catch { body = null; }
-    return { status: r.status, body };
+    return { status: r.status, body, needs: require("../../auth/roleRules").alsoTook(req, r.headers) };
   };
 }
 

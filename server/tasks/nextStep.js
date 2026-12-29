@@ -15,7 +15,7 @@ let _rule = null;
 const rule = async () => _rule || (_rule = await import("../../shared/nextStep.js"));
 
 // → Map donorId → { kind: "thread"|"touch"|"task", id, taskId, type, label, due, time, overdue }
-async function nextStepsFor(query, orgId, donorIds, today) {
+async function nextStepsFor(query, orgId, donorIds, today, viewer = null) {   // FIX-232: `viewer`: only the tasks that are theirs
   const ids = [...new Set((donorIds || []).filter(Boolean))];
   const byDonor = new Map();
   if (!ids.length) return new Map();
@@ -25,13 +25,14 @@ async function nextStepsFor(query, orgId, donorIds, today) {
        FROM threads WHERE org_id = ? AND donor_id = ANY(?::text[]) AND closed_at IS NULL`, [orgId, ids])))
     add(t.donor_id, { kind: "thread", id: t.id, taskId: null, type: t.next_step_type || null, label: t.next_step_label,
       due: String(t.due_date || "").slice(0, 10), time: t.due_time || null });
+  const theirs = require("../auth/portfolio").taskSql(viewer, orgId, "k");
   for (const k of await query(
     `SELECT k.id, k.donor_id, k.title, k.type, k.touch_type, k.care_plan_id, k.due, k.due_time
        FROM tasks k
       WHERE k.org_id = ? AND k.donor_id = ANY(?::text[]) AND COALESCE(k.done, 0) = 0 AND k.voided_at IS NULL
         AND COALESCE(k.link_kind, '') <> 'next_step'
         AND NOT EXISTS (SELECT 1 FROM grant_milestones m JOIN threads th ON th.id = m.thread_id AND th.closed_at IS NULL
-                         WHERE m.id = k.milestone_id AND m.org_id = k.org_id AND k.link_kind = 'deadline')`, [orgId, ids]))
+                         WHERE m.id = k.milestone_id AND m.org_id = k.org_id AND k.link_kind = 'deadline')${theirs ? ` AND ${theirs.sql}` : ""}`, [orgId, ids, ...(theirs ? theirs.args : [])]))
     add(k.donor_id, { kind: k.care_plan_id ? "touch" : "task", id: k.id, taskId: k.id, type: k.care_plan_id ? k.touch_type : (k.type || "task"),
       label: k.title, due: String(k.due || "").slice(0, 10), time: k.due_time || null });
   const { pickNextStep } = await rule();
