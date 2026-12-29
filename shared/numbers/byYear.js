@@ -28,6 +28,7 @@ const { FIRST_DATE, FIRST_ON_FILE_AGG, EARLIER, IMPORTED_FIRST } = require("./fi
 const { IS_CREDIT } = require("../../server/money/creditTypes");
 const { COUNTED } = require("./giftCount");   // TRUTH-3: one rule for counting a gift
 const { GIVER_ROW } = require("./donorCount");   // NUMBERS-11 item 3: a gift refunded in full makes nobody a donor, as the Annual report counts
+const { LAST_DAY } = require("./notGivers");   // FIX-211: the last gift kept, never a refund's day
 
 const PERSON_YEARS_MAX = 40;   // a longer history than this is very rare; older gifts get one row
 const ORG_YEARS = 10;
@@ -206,7 +207,7 @@ function donorKindsSql(orgId, spans) {
            CASE WHEN ${EARLIER("fa.first", IMPORTED_FIRST("d"))} >= p.f THEN 'new'
                 WHEN pv.donor_id IS NOT NULL THEN 'retained'
                 ELSE 'reactivated' END AS kind
-      FROM (SELECT y.k, y.f, y.pf, y.pt, g.donor_id, g.org_id, MAX(g.date) AS date, ROUND(SUM(g.amount)::numeric, 2) AS amount
+      FROM (SELECT y.k, y.f, y.pf, y.pt, g.donor_id, g.org_id, ${LAST_DAY("g")} AS date, ROUND(SUM(g.amount)::numeric, 2) AS amount
               FROM unnest(?::text[], ?::text[], ?::text[], ?::text[], ?::text[]) AS y(k, f, t, pf, pt)
               JOIN gifts g ON g.org_id = ? AND g.date >= y.f AND g.date <= y.t AND ${MONEY("g")}
              GROUP BY y.k, y.f, y.pf, y.pt, g.donor_id, g.org_id
