@@ -238,8 +238,8 @@ let _cancelPool = null;
 function cancelPool(Pool, options) {
   // One connection, opened only when a read is abandoned and closed after 10 s
   // idle, so the budget (ARCHITECTURE.md) gains at most one, briefly.
-  return _cancelPool || (_cancelPool = new Pool({ ...options, max: 1, idleTimeoutMillis: 10000, allowExitOnIdle: true })
-    .on("error", err => console.error("[db] cancel connection dropped:", err.message)));
+  return _cancelPool || (_cancelPool = require("./connectionLost").survive(
+    new Pool({ ...options, max: 1, idleTimeoutMillis: 10000, allowExitOnIdle: true }), "cancel"));
 }
 
 // The scope's close: cancel what is running, refuse what is waiting.
