@@ -276,6 +276,9 @@ async function seed() {
   ok("both gave by name, and one has an anonymous second record: printed with no question", prints(find(d, "eve"), "Eve and Fox Unger"), find(d, "eve"));
   r = await onPage(find(d, "cy"), { printAs: "Cy and Dot Voss", told: [] }); ok("typing the name back in says who, unless she was told", /^Dot Voss gave only anonymously/.test(r.body.again), r.body);
   await say(find(await get(), "adaw"), { printAs: "Ada and Bram Wexler" }); ok("told, and printed anyway, it holds", prints(find(await get(), "adaw"), "Ada and Bram Wexler"));
+  // 15 the giver has died, and the partner left at home is the one left off
+  h = await H("h15"); await person("gus", "Gus Amory", { ...h, deceased: true }); await person("liv", "Liv Amory", h); await person("liv2", "Liv Amory"); await gift("gus", 100, "03-03"); await gift("liv2", 50, "03-03", { anonymous: true });
+  d = await get(); ok("a giver who died, whose partner's name can't be suggested: asked with the giver's own name, never an empty one", find(d, "gus").ask && find(d, "gus").name === "Gus Amory", find(d, "gus"));
   // 6 "Don't print" and a merge, both ways round
   for (const [keep, gone] of [["a1", "a2"], ["b2", "b1"]]) {
     const k = keep[0]; h = await H("h8" + k); await person(k + "1", "Rex Tolliver", h); await person(k + "2", "Rex Tolliver", h); await gift(k + "1", 60, "03-03"); await gift(k + "2", 60, "03-03");

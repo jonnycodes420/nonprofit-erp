@@ -149,6 +149,7 @@ async function printNames(query, orgId, { from, to }) {
     if (joint) { say("joint", words.joint()); names.splice(0, names.length, ...names.filter(x => x === joint.said.name || !hasName(joint.said.name, { name: x }))); }
     // Everybody suggested is looked through too, and left off when it is a name that gave only anonymously.
     for (const x of [...names]) { const q = quietIn(x, shown.map(p => p.id)); if (q.length) { q.forEach(p => told.set(p.id, p)); names.splice(names.indexOf(x), 1); } }
+    if (!names.length) names.push(...shown.filter(p => ids.includes(p.id)).map(p => p.said.name));   // a giver who died, and nobody else to suggest
     if (all.some(quiet) && shown.length === 1) say("anon", words.anon());
     why.sort((a, b) => ASK_GROUPS.findIndex(g => g.kind === a.kind) - ASK_GROUPS.findIndex(g => g.kind === b.kind));
 
