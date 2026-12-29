@@ -255,13 +255,14 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
     // ── §11 · the stop lands inside a match: its pledge is saved and its installment isn't ──
     await kill(w);
     // The worker is killed while the first `write` on `table` waits: what it had saved before stays, and that write is gone.
-    async function stoppedAt(write, table, start) {
+    // A caller that needs the other lanes further along than that says so with `ready`; on a busy machine no fixed wait is enough.
+    async function stoppedAt(write, table, start, ready) {
       const h = await hold("f163-write"), lock = "hashtext('test-hold:f163-write')";
       const waiting = `SELECT pid FROM pg_locks WHERE locktype='advisory' AND NOT granted AND objid::text::bigint = (${lock}::bigint & 4294967295) AND database = (SELECT oid FROM pg_database WHERE datname=current_database())`;
       await q(`CREATE FUNCTION f163_wait() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN PERFORM pg_advisory_xact_lock(${lock}); RETURN NEW; END $f$`);
       await q(`CREATE TRIGGER f163_wait BEFORE ${write} ON ${table} FOR EACH ROW EXECUTE FUNCTION f163_wait()`);
       await start();
-      const doomed = await worker(), there = await until(async () => (await q(waiting)).length > 0, 60000, 25);
+      const doomed = await worker(), there = await until(async () => (await q(waiting)).length > 0, 60000, 25) && (!ready || await until(ready, 60000, 25));
       await sleep(300);   // the other lanes get as far as they can
       await kill(doomed);
       await q(`SELECT pg_terminate_backend(pid) FROM (${waiting}) x`);
@@ -312,6 +313,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
         (SELECT jsonb_agg(jsonb_build_array(t.close_kind, t.closing_interaction_id IS NOT NULL)) FROM threads t WHERE t.donor_id=d.id) AS step,
         (SELECT COUNT(*)::int FROM thank_you_drafts y WHERE y.donor_id=d.id) AS drafts
       FROM donors d WHERE d.org_id=$1 AND d.deleted_at IS NULL ORDER BY d.name`, [o.id]);
+    const fiveIn = o => async () => (await one("SELECT COUNT(DISTINCT donor_id)::int AS n FROM gifts WHERE org_id=$1 AND amount>0", [o.id])).n === 5;
     const eachStep = [
       ["as each gift was saved", async o => { await o.send(); let codes = []; while ((await facts(o)).gifts < 5 && codes.length < 6) codes.push(await dying()); return codes.length > 0 && codes.every(c => c === 86); }],
       ["with an installment paid and its pledge still open", o => stoppedAt("UPDATE", "pledges", o.send)],
@@ -338,7 +340,8 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
 
     {
       // What a person did while Steward was stopped stands, and a gift that was finished isn't looked at again.
-      const x = await doers(); await stoppedAt("INSERT", "interactions", x.send);   // all five in, and none past its totals
+      const x = await doers();
+      ok("§12 it stopped with all five gifts in, and none past its totals", await stoppedAt("INSERT", "interactions", x.send, fiveIn(x)));
       await q("UPDATE pledges SET status='cancelled' WHERE org_id=$1 AND donor_id LIKE 'paul%'", [x.id]);
       const h = await hold(`import-facts:${x.run}`);
       w = await worker(); await until(async () => (await q("SELECT 1 FROM events_outbox WHERE org_id=$1 AND type='gift.recorded' AND NOT ready", [x.id])).length === 0, 60000, 25);
@@ -365,7 +368,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
         await q("INSERT INTO pledges (id,org_id,donor_id,amount,due_date,status,created_by,created_by_name) VALUES ($1,$2,$3,25,$4,'open','system:test','test')", [`pl_vera_${x.id}`, x.id, `vera_${x.id}`, back(9)]);
         await q("INSERT INTO pledge_installments (id,org_id,pledge_id,seq,due_date,amount) VALUES ($1,$2,$3,1,$4,25)", [`pi_vera_${x.id}`, x.id, `pl_vera_${x.id}`, back(9)]);
         let did_;
-        if (stop) { await stoppedAt("INSERT", "interactions", x.send); did_ = await act(); }
+        if (stop) { ok("§12 it stopped with all five gifts in", await stoppedAt("INSERT", "interactions", x.send, fiveIn(x))); did_ = await act(); }
         else { await x.send(); w = await worker(); await finished(x.run); await settle(x); await kill(w); did_ = await act(); }
         w = await worker(); await finished(x.run); await settle(x); await kill(w);
         return { did: did_, people: (await did(x)).filter(r => r.name !== "Mo Member" && r.name !== "Nell New") };
