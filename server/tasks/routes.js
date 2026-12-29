@@ -452,72 +452,8 @@ app.post("/tasks/:id/snooze", requireAuth, checkWriteAccess, wrap(async (req, re
   res.json({ ...(await readTask(orgId, t.id)), previousDue: t.due || "" });
 }));
 
-// TASKS-2 — Bulk: reassign, move a day, mark done, or delete, many at once.
-// A next step or a grant deadline changes through its own record (FIX-31);
-// one that cannot is SKIPPED and named, never half-done. The answer carries
-// what each row was before, so the screen's Undo can put every one back.
-app.post("/tasks/bulk", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const orgId = req.user.orgId;
-  const b = req.body || {};
-  const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(String))].slice(0, 200) : [];
-  const action = String(b.action || "");
-  if (!ids.length || !["reassign", "move", "done", "undone", "delete", "restore"].includes(action))
-    return res.status(400).json({ error: "bad_bulk", sentence: "Pick some tasks and one thing to do to them." });
-  const rows = await query(`SELECT id, title, due, done, recur, assigned_to, assigned_to_name, link_kind, thread_id FROM tasks WHERE org_id=? AND id = ANY(?::text[])`, [orgId, ids]);   // REDTEAM-2: one bound array
-  let owner = null;
-  if (action === "reassign") {
-    const { ok, user: u } = await OU.orgUser(orgId, b.assignedTo);
-    if (!ok || !b.assignedTo) return OU.refuse(res, "assignedTo");
-    owner = u;
-  }
-  if (action === "move" && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.due || ""))) return res.status(400).json({ error: "bad_due_date", sentence: "The date must be a day." });
-  const before = [], changed = [], skipped = [], undoIds = [];
-  for (const t of rows) {
-    const prior = { id: t.id, due: t.due || "", done: t.done, assignedTo: t.assigned_to || null };
-    if (action === "reassign") {
-      await run("UPDATE tasks SET assigned_to=?, assigned_to_name=?, reassign_note=?, updated_at=NOW() WHERE id=? AND org_id=?",
-        [owner.id, owner.name || "", String(b.note || "").slice(0, 500) || null, t.id, orgId]);
-      if (t.link_kind === "next_step" && t.thread_id)
-        await run("UPDATE threads SET owner_id=?, owner_name=? WHERE id=? AND org_id=? AND closed_at IS NULL", [owner.id, owner.name, t.thread_id, orgId]);
-    } else if (action === "move") {
-      const linked = await linkedTaskChange(req, t.id, { due: b.due });
-      if (linked && linked.refused) { skipped.push({ id: t.id, title: t.title, sentence: linked.refused.sentence }); continue; }
-      if (!linked) await run("UPDATE tasks SET due=?, updated_at=NOW() WHERE id=? AND org_id=?", [b.due, t.id, orgId]);
-    } else if (action === "done" || action === "undone") {
-      const done = action === "done" ? 1 : 0;
-      if (t.done === done) continue;
-      const linked = await linkedTaskChange(req, t.id, { done });
-      if (linked && linked.refused) { skipped.push({ id: t.id, title: t.title, sentence: linked.refused.sentence }); continue; }
-      if (!linked) await run(`UPDATE tasks SET done=?, completed_at=${done ? "NOW()" : "NULL"}, completed_by_name=?, closed_reason=${done ? "closed_reason" : "NULL"}, updated_at=NOW() WHERE id=? AND org_id=?`,
-        [done, done ? actor(req).name : null, t.id, orgId]);
-      if (done) await REPEAT.afterDone({ query, run }, orgId, t, (await taskDays(orgId)).today); else await REPEAT.afterUndone({ run }, orgId, t); await TPAIR.onTick({ query, run }, { orgId, taskId: t.id, done, who: actor(req) });   // FLOWS-1; MONEY-3 item 6
-    } else if (action === "delete") {
-      if (t.link_kind === "next_step" || t.link_kind === "deadline") {
-        skipped.push({ id: t.id, title: t.title, sentence: t.link_kind === "deadline" ? "A grant deadline goes when it is taken off the grant." : "A next step goes when it is dismissed on the Thread." });
-        continue;
-      }
-      const undoId = await trashRow("tasks", t.id, req);
-      if (undoId) undoIds.push(undoId);
-    } else if (action === "restore") {
-      // Undo of a reassign or a move: each row back as it was.
-      const want = (Array.isArray(b.before) ? b.before : []).find(x => x && x.id === t.id);
-      if (!want) continue;
-      if (want.assignedTo !== undefined && want.assignedTo !== t.assigned_to) {
-        const [u] = want.assignedTo ? await query("SELECT id, name FROM users WHERE id=? AND org_id=?", [want.assignedTo, orgId]) : [null];
-        await run("UPDATE tasks SET assigned_to=?, assigned_to_name=?, updated_at=NOW() WHERE id=? AND org_id=?", [u ? u.id : null, u ? u.name : null, t.id, orgId]);
-        if (t.link_kind === "next_step" && t.thread_id && u)
-          await run("UPDATE threads SET owner_id=?, owner_name=? WHERE id=? AND org_id=? AND closed_at IS NULL", [u.id, u.name, t.thread_id, orgId]);
-      }
-      if (want.due !== undefined && String(want.due) !== String(t.due || "")) {
-        const linked = await linkedTaskChange(req, t.id, { due: want.due });
-        if (!linked && /^(\d{4}-\d{2}-\d{2})?$/.test(String(want.due))) await run("UPDATE tasks SET due=?, updated_at=NOW() WHERE id=? AND org_id=?", [want.due, t.id, orgId]);
-      }
-    }
-    before.push(prior); changed.push(t.id);
-  }
-  if (req.audit) req.audit.after({ action, changed, skipped: skipped.map(x => x.id) });
-  res.json({ action, changed, skipped, before, undoIds, undoSeconds: UNDO_SECONDS });
-}));
+// TASKS-2 — Bulk: reassign, move a day, mark done, or delete, many at once, with its Undo saved first (FIX-209, ./bulk.js).
+app.post("/tasks/bulk", requireAuth, checkWriteAccess, require("./bulk").handler({ query, run, wrap, actor, OU, trashRow, linkedTaskChange, taskDays, UNDO_SECONDS }));
 
 app.put("/tasks/:id", requireAuth, checkWriteAccess, require("../forms/refuse").taskDue, wrap(async (req, res) => {
   const { title, due, priority, type, done, donorId, assignedTo } = req.body;
@@ -1283,59 +1219,8 @@ app.post("/donors/:id/threads", requireAuth, checkWriteAccess, wrap(async (req, 
   res.status(201).json({ thread });
 }));
 
-// POST /threads/plan — the same act, for a selection. "Call these twenty
-// lapsed donors" in one request. A donor who ALREADY has an open thread is
-// SKIPPED and REPORTED, never overwritten: the whole point of the one-open
-// rule is that a commitment already made outranks a plan being drawn up.
-const BULK_PLAN_MAX = 200;
-app.post("/threads/plan", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { orgId, userId } = req.user;
-  const ids = Array.isArray(req.body?.donorIds) ? req.body.donorIds.map(String).filter(Boolean) : [];
-  if (!ids.length) return res.status(400).json({ error: "donorIds must be a non-empty array" });
-  if (ids.length > BULK_PLAN_MAX) return res.status(400).json({ error: `At most ${BULK_PLAN_MAX} donors at a time` });
-
-  const shape = await threadShapeMod();
-  const label = shape.sanitizeStepLabel(req.body?.label);
-  if (!label) return res.status(400).json({ error: "A next step needs a label, say what you are going to do." });
-  const due = String(req.body?.due || "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return res.status(400).json({ error: "due must be a date (YYYY-MM-DD)" });
-
-  const org = await orgTz(orgId);
-  const today = orgToday(org);                          // ORG_TZ_SEAM_OK
-  const userRow = await query("SELECT name FROM users WHERE id=?", [userId]);
-  const userName = userRow[0]?.name || "";
-
-  // Org-scoped up front: an id from another org is not found, never planted.
-  // REDTEAM-2: the ids as one bound array, not a placeholder list built into the text.
-  const donors = await query(
-    `SELECT id, name, assigned_to, assigned_to_name FROM donors
-      WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND id = ANY(?::text[])`, [orgId, ids]);
-  const byId = new Map(donors.map(d => [d.id, d]));
-  const openAlready = new Set((await query(
-    `SELECT donor_id FROM threads WHERE org_id = ? AND closed_at IS NULL AND donor_id = ANY(?::text[])`,
-    [orgId, ids])).map(r => r.donor_id));
-
-  const planned = [], skipped = [];
-  for (const id of ids) {
-    const d = byId.get(id);
-    if (!d) { skipped.push({ donorId: id, reason: "not_found" }); continue; }
-    if (openAlready.has(id)) { skipped.push({ donorId: id, donorName: d.name, reason: "already_open" }); continue; }
-    try {
-      const t = await withTransaction(client => openThreadTx(client, {
-        orgId, donorId: id, step: { type: shape.nextStepTypeForLabel(label), label, due, time: null },
-        openedOn: today, ownerId: d.assigned_to || userId,
-        ownerName: d.assigned_to ? d.assigned_to_name : userName,
-        actorId: userId, actorName: userName,
-      }));
-      planned.push({ donorId: id, donorName: d.name, threadId: t?.id || null });
-    } catch (e) {
-      // The partial unique index is the arbiter under a race — a loser is a
-      // skip with a reason, never a 500 and never a second open thread.
-      skipped.push({ donorId: id, donorName: d.name, reason: "already_open" });
-    }
-  }
-  res.status(201).json({ planned: planned.length, skipped: skipped.length, details: { planned, skipped } });
-}));
+// POST /threads/plan — the same act, for a selection: every step and its Undo, or nothing (FIX-209, ./planMany.js).
+app.post("/threads/plan", requireAuth, checkWriteAccess, wrap(require("./planMany").handler({ OU, queryTx, runTx, withTransaction, actor, orgToday, orgTz, openThreadTx, threadShapeMod })));
 
 app.get("/threads/health", requireAuth, wrap(async (req, res) => {
   const days = /^\d+$/.test(String(req.query.days || "")) ? Math.min(365, parseInt(req.query.days, 10)) : 30;

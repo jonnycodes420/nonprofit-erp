@@ -167,6 +167,9 @@ const orgDay = (n = 0) => {
     ok("SAFE-5 …and on edit; a sound task saves", t.status === 201 && ed.status === 400, { t: t.status, ed: ed.status });
   }
 
+  // §8 FIX-209 (tests/lib/fix209BulkChecks.js): planning calls and changing many tasks, stopped partway, keep their Undo.
+  await require("./lib/fix209BulkChecks").tasks({ ok, api, q, login, bcrypt });
+
   await reset();
   await closeDb();
   summary();

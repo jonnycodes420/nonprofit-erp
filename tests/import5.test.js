@@ -130,8 +130,9 @@ async function dinner() {
   const inst = await q(`SELECT p.id, p.due_date AS pdue, p.installment_count AS k, i.seq, i.due_date FROM pledges p JOIN pledge_installments i ON i.pledge_id=p.id
                          WHERE p.org_id=$1 AND p.import_id=$2 ORDER BY p.id, i.seq`, [ORG, j1.importId]);
   const pledgeIds = [...new Set(inst.map(r => r.id))];
-  ok("§1 no pledge and no installment is due on the day of the import", pledgeIds.length === 43 && inst.every(r => r.due_date !== today && r.pdue !== today) && inst.every(r => r.due_date),
-     JSON.stringify({ n: pledgeIds.length, today, onToday: inst.filter(r => r.due_date === today).length }));
+  // the event's day is fixed, so its due dates are too. Asked as "not today", this went red on the one day today IS Dec 31.
+  ok("§1 every pledge and installment is due on a Dec 31 counted from the event, never the day of the import", pledgeIds.length === 43 && inst.every(r => r.due_date === `${2025 + r.seq}-12-31` && r.pdue === `${2025 + r.k}-12-31`),
+     JSON.stringify({ n: pledgeIds.length, today, dues: [...new Set(inst.map(r => `${r.k}#${r.seq} ${r.due_date} pledge ${r.pdue}`))], onToday: inst.filter(r => r.due_date === today).length }));
   const byP = new Map();
   for (const r of inst) (byP.get(r.id) || byP.set(r.id, []).get(r.id)).push(r.due_date);
   const threes = [...byP.values()].filter(d => d.length === 3);

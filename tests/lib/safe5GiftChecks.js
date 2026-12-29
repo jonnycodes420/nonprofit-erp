@@ -110,9 +110,11 @@ async function safe5Gifts({ ok, api, q, freshOrg, surfaces }) {
   // a $20 typed five days after the same $20 from a file or by hand was written without a question.
   const near = await person("Tamsin Nearby"), five = require("../clock").dayOffset(-5), nine = require("../clock").dayOffset(-9);
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,stripe_payment_id) VALUES ('g_f73_s',$1,$2,20,$3,'online','pi_f73_s')`, [ORG, near, five]);
+  // a day in another year is said with its year, as it is on January 1 to 5
+  const said = d => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: d.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric", timeZone: "UTC" });
   const ask = (amount, date, key, extra = {}) => gift(near, amount, date, { askIfOnFile: true, idempotencyKey: key, ...extra });
   const s1 = await ask("20", today, "f73-1"), s2 = await ask("20", today, "f73-2", { confirmOnFile: true });
-  ok("§FIX-73 a $20 typed five days after the same $20 from Stripe asks and names Stripe", s1.status === 409 && /^A \$20 gift from Stripe on [A-Z][a-z]{2} \d{1,2} already exists\. Same gift\?$/.test(s1.body.sentence || "") && s2.status === 201, [s1.status, s1.body, s2.status]);
+  ok("§FIX-73 a $20 typed five days after the same $20 from Stripe asks and names Stripe", s1.status === 409 && (s1.body.sentence || "") === `A $20 gift from Stripe on ${said(five)} already exists. Same gift?` && s2.status === 201, [s1.status, s1.body, s2.status]);
   await gift(near, "35", five, { payment_method: "Check" }); await gift(near, "45", nine, { payment_method: "Check" });
   const h1 = await ask("35", today, "f73-3"), far = await ask("45", today, "f73-4");
   ok("§FIX-73 … so does one entered by hand five days before; nine days before does not", h1.status === 409 && /entered by hand, dated /.test(h1.body.sentence || "") && far.status === 201, [h1.status, h1.body, far.status, far.body]);

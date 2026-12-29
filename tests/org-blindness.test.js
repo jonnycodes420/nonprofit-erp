@@ -17,7 +17,7 @@
 const bcrypt = require("bcryptjs");
 const http = require("http");
 const { BASE, ok, summary, api, q, closeDb, SINK_PORT, leaks, waitFor } = require("./helpers");
-const { civilYear } = require("./clock");
+const { civilDay, civilYear } = require("./clock");
 
 const ORG_A = "org_ob_a", SLUG_A = "blind-a";
 const ORG_B = "org_ob_b", SLUG_B = "blind-b";
@@ -27,6 +27,7 @@ const B_MARKERS = ["org_ob_b", "blind-b", "Blind Probe Org B", "d_obB", "777.77"
 // dashboard-side state and must be as invisible to the org as the account.
 const ACCOUNT_MARKERS = ["donor_account", "wren-alias@ob46.test", "dof_", "donor_org_follows"];
 const THIS_YEAR = String(civilYear());
+const day = md => { const d = `${THIS_YEAR}-${md}`, today = civilDay(); return d < today ? d : today; };   // this year's, and never ahead of today
 
 let mail = [];
 function startSink(port = SINK_PORT) {
@@ -80,12 +81,12 @@ async function fixture() {
   await q(`INSERT INTO portal_settings (org_id,enabled,network_listed) VALUES ($1,true,true)`, [ORG_B]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_ob_a',$1,'ob-a@test.local',$2,'A Admin','admin')`, [ORG_A, hash]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ('u_ob_b',$1,'ob-b@test.local',$2,'B Admin','admin')`, [ORG_B, hash]);
-  await q(`INSERT INTO donors (id,org_id,name,email,total_giving,gift_count,last_gift_date,status,stage) VALUES ('d_obA_w',$1,'Wren Walker','wren@ob46.test',420,2,'${THIS_YEAR}-05-01','mid','steward')`, [ORG_A]);
-  await q(`INSERT INTO donors (id,org_id,name,email,total_giving,gift_count,last_gift_date,status,stage) VALUES ('d_obB_w',$1,'Wren Walker','wren-alias@ob46.test',777.77,1,'${THIS_YEAR}-06-01','major','steward')`, [ORG_B]);
+  await q(`INSERT INTO donors (id,org_id,name,email,total_giving,gift_count,last_gift_date,status,stage) VALUES ('d_obA_w',$1,'Wren Walker','wren@ob46.test',420,2,'${day("05-01")}','mid','steward')`, [ORG_A]);
+  await q(`INSERT INTO donors (id,org_id,name,email,total_giving,gift_count,last_gift_date,status,stage) VALUES ('d_obB_w',$1,'Wren Walker','wren-alias@ob46.test',777.77,1,'${day("06-01")}','major','steward')`, [ORG_B]);
   await q(`INSERT INTO fin_funds (id,org_id,name,restricted) VALUES ('fund_obB',$1,'B-Secret-Fund',true)`, [ORG_B]);
-  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,campaign) VALUES ('g_obA_1',$1,'d_obA_w',300,'${THIS_YEAR}-03-01','cash','')`, [ORG_A]);
-  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,campaign) VALUES ('g_obA_2',$1,'d_obA_w',120,'${THIS_YEAR}-05-01','cash','')`, [ORG_A]);
-  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,campaign,fund_id) VALUES ('g_obB_1',$1,'d_obB_w',777.77,'${THIS_YEAR}-06-01','cash','','fund_obB')`, [ORG_B]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,campaign) VALUES ('g_obA_1',$1,'d_obA_w',300,'${day("03-01")}','cash','')`, [ORG_A]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,campaign) VALUES ('g_obA_2',$1,'d_obA_w',120,'${day("05-01")}','cash','')`, [ORG_A]);
+  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,campaign,fund_id) VALUES ('g_obB_1',$1,'d_obB_w',777.77,'${day("06-01")}','cash','','fund_obB')`, [ORG_B]);
   await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status) VALUES ('rs_obB',$1,'d_obB_w','sub_obB',77,'month','active')`, [ORG_B]);
 }
 
@@ -231,7 +232,7 @@ async function captureBattery(tokenA) {
     // An Org-A donor now has a gift AND an active recurring arrangement.
     await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status)
              VALUES ('rs_ob61',$1,'d_obA_w','sub_ob61',30,'month','active') ON CONFLICT (id) DO NOTHING`, [ORG_A]);
-    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,campaign) VALUES ('g_ob61',$1,'d_obA_w',30,'${THIS_YEAR}-08-01','cash','') ON CONFLICT (id) DO NOTHING`, [ORG_A]);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,campaign) VALUES ('g_ob61',$1,'d_obA_w',30,'${day("08-01")}','cash','') ON CONFLICT (id) DO NOTHING`, [ORG_A]);
     const afterGive = await raw("GET", `/org/${SLUG_A}/public`);
     ok("the anonymous give page is BYTE-IDENTICAL before/after the donor gives (donor-blind)", beforeGive.text === afterGive.text);
 

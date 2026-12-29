@@ -56,6 +56,7 @@ async function takeJourney(step) {
   const j = journeys.find(x => x.presetKey === step.preset && !x.archivedAt);
   if (!j) return step.fallback ? takePlan(step.fallback) : "There is no journey of that kind set up yet.";
   const r = await apiFetch(`/journeys/${j.id}/apply`, { method: "POST", body: JSON.stringify({ donorIds: step.donorIds }) });
+  if (r.job) return `${r.sentence} ${j.name}'s page in Journeys shows how far it has got. Nothing was sent.`;   // FIX-206
   return `${j.name} started for ${r.started === 1 ? "one person" : `${r.started} people`}${r.skipped ? `; ${r.skipped} already had a journey running` : ""}. Each step lands on the Thread the day it is due. Nothing was sent.`;
 }
 

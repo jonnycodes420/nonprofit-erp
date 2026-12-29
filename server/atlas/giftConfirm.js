@@ -136,7 +136,8 @@ function mount(app, { query, run, wrap, requireAuth, checkWriteAccess, parse, ac
     if (a.state !== "waiting") return res.status(409).json({ error: "not_waiting", sentence: a.state === "done" ? `This ${a.kind === "pledge" ? "pledge" : "gift"} is already recorded, so there is nothing to confirm.` : "This suggestion isn't waiting any more." });
     const s = await sheet(ctx, req.user.orgId, a, await today(req.user.orgId));
     if (!s) return res.status(400).json({ error: "not_a_gift", sentence: "Only a gift or a pledge is confirmed this way." });
-    const { twins } = await lookAlikes(ctx, req.user.orgId, await query("SELECT * FROM atlas_actions WHERE org_id=? AND kind='gift' AND waits=true AND state='waiting'", [req.user.orgId]));
+    const mine = require("./whose").linesSql(req);   // FIX-230
+    const { twins } = await lookAlikes(ctx, req.user.orgId, await query(`SELECT * FROM atlas_actions WHERE org_id=? AND kind='gift' AND waits=true AND state='waiting'${mine.sql}`, [req.user.orgId, ...mine.args]));
     res.json({ sheet: { ...s, alike: twins.get(a.id) || [] } });
   }));
   // "They're two gifts": the later suggestion stands on its own from now on.

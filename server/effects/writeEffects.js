@@ -176,6 +176,20 @@ async function finish(db, orgId, parentKind, parentId, who, reason = null) {
     [who.id, who.name || null, reason, orgId, parentKind, String(parentId)]);
 }
 
+// FIX-209: a bulk press saves what each row said (`undo.saved`) with its header, before the first row changes; its Undo reads
+// that and never what the browser held. `lock` inside a transaction. Answers { saved, undone } or null.
+async function savedOf(db, orgId, parentKind, parentId, { lock = false, by = null } = {}) {
+  const [h] = await db.query(`SELECT undo, undone_at FROM write_effects WHERE org_id = ? AND parent_kind = ? AND parent_id = ? AND kind = 'write'${by ? " AND created_by = ?" : ""}${lock ? " FOR UPDATE" : ""}`,
+    [orgId, parentKind, String(parentId), ...(by ? [by.id] : [])]);
+  return h ? { saved: ((typeof h.undo === "string" ? JSON.parse(h.undo) : h.undo) || {}).saved || {}, undone: !!h.undone_at } : null;
+}
+// One more row for `undo.saved.before`, just before it changes; and the sentence once the press is over.
+const saveBefore = (db, orgId, parentKind, parentId, row) => db.run(
+  `UPDATE write_effects SET undo = jsonb_set(undo, '{saved,before}', (undo #> '{saved,before}') || ?::jsonb) WHERE org_id = ? AND parent_kind = ? AND parent_id = ? AND kind = 'write'`,
+  [JSON.stringify([row]), orgId, parentKind, String(parentId)]);
+const say = (db, orgId, parentKind, parentId, sentence) => db.run(
+  "UPDATE write_effects SET sentence = ? WHERE org_id = ? AND parent_kind = ? AND parent_id = ? AND kind = 'write'", [String(sentence).slice(0, 400), orgId, parentKind, String(parentId)]);
+
 // Recent changes: this person's writes with an Undo, last 30 days.
 async function recentRows(query, orgId, userId) {
   const rows = await query(
@@ -201,4 +215,4 @@ function keptSentence(results) {
   return kept.map(r => `${(WORD[r.kind] || "One change").replace(/^./, c => c.toUpperCase())} stayed as it is: ${r.why}.`).join(" ");
 }
 
-module.exports = { begin, record, recordMany, standing, parentsOf, undone, reverse, finish, recentRows, keptSentence, onClient, pick, RESTORABLE, KINDS, UNDO_DAYS };
+module.exports = { begin, record, recordMany, standing, parentsOf, undone, reverse, finish, savedOf, saveBefore, say, recentRows, keptSentence, onClient, pick, RESTORABLE, KINDS, UNDO_DAYS };

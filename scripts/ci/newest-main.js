@@ -42,7 +42,7 @@ const say = line => { console.log(line); if (process.env.GITHUB_STEP_SUMMARY) fs
 async function main() {
   const { GITHUB_REPOSITORY: repo, GITHUB_RUN_ID: id, GITHUB_SHA: sha } = process.env, api = `repos/${repo}`;
   const me = json(`${api}/actions/runs/${id}`);
-  const runs = json(`${api}/actions/workflows/${me.workflow_id}/runs?branch=main&event=push&per_page=30`).workflow_runs;
+  const runs = json(`${api}/actions/workflows/${me.workflow_id}/runs?branch=main&event=push&per_page=100`).workflow_runs;
   for (const r of runs) {
     if (r.id === me.id || r.status === "completed") continue;
     r.jobs = json(`${api}/actions/runs/${r.id}/jobs?filter=latest&per_page=100`).jobs;

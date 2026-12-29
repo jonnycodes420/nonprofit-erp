@@ -809,3 +809,6 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   the difference is written. The gift is refunded in full on the total, and a refund waits when its gift waits.
 - **Fees are said, never kept.** Imports have no place for them, and the gift is the whole amount.
 - **A bank statement is refused in one sentence** (`BANK_STATEMENT`), whatever its columns are called by the person.
+- **A time that names its zone, or stands under a UTC header, is the organization's day** (FIX-210, `shared/sheetRead/moments.js`). A cell with only a
+  day keeps it. A row carries the day as written (`fileDay`), and matching by ID reads both. Without an ID, the import a saved gift
+  came from says which day it saved (`summary_json.giftDays`, `server/imports/savedDays.js`). Never match on either day: two evenings in a row mix up.

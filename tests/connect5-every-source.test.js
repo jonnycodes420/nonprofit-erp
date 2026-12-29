@@ -454,7 +454,7 @@ async function oneLastActivity() {
     await part("Steward's own giving pages", ownPages);
     await part("one card, one last activity", oneLastActivity);
     await part("which connections are offered", async () => require("./connect5/onTheList")({ ok, api, o: await fresh("list") }));
-    await part("a Stripe file and its connection", async () => require("./connect5/stripeFile")({ ok, api, o: await fresh("sfile"), S: world.stripe, back, assertSurfacesAgree }));
+    await part("a Stripe file and its connection", async () => require("./connect5/stripeFile")({ ok, api, o: await fresh("sfile"), evening: () => fresh("sfileny", "America/New_York"), S: world.stripe, back, assertSurfacesAgree }));
     if (!only) ok("Steward only ever read from a provider", seen.length > 0 && seen.every(s => s.method === "GET" || s.token));
   } finally {
     for (const s of servers) await new Promise(r => s.close(r));

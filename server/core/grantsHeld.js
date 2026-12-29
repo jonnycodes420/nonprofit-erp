@@ -17,7 +17,7 @@ async function otherSponsor(query, orgId, gifts) {
                              WHERE g.org_id=? AND g.refund_of IS NULL AND g.external_id LIKE 'grant:%' AND regexp_replace(g.external_id, '^grant:[^:]*:', '') = ANY(?::text[])`,
     [orgId, [...new Set(mine.map(g => String(g.fileGiftId)))]]);
   for (const g of mine) {
-    const same = held.filter(h => String(h.external_id).replace(PREFIX, "") === String(g.fileGiftId) && centsOf(h) === g.cents && day(h.date) === day(g.date));
+    const same = held.filter(h => String(h.external_id).replace(PREFIX, "") === String(g.fileGiftId) && centsOf(h) === g.cents && (day(h.date) === day(g.date) || (!!g.fileDay && day(h.date) === g.fileDay)));   // FIX-210: or the day the file writes
     const h = same.find(x => sameSponsor(x.sponsor, g.who)) || same[0];
     if (h) out.set(g, h);
   }
