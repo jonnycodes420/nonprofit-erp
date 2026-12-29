@@ -163,7 +163,7 @@ function statementBody(doc, snapshot, y, { PW, room, para }) {
     doc.font("Helvetica-Bold").fontSize(9).fillColor(INK).text(`Tax Year ${snapshot.taxYear} Giving Summary, continued`, 50, at);
     return heads(at + 18);
   };
-  if (snapshot.replaces) y = para(snapshot.replaces, y, { after: 12 });
+  if (snapshot.replaces && snapshot.replacesSent !== false) y = para(snapshot.replaces, y, { after: 12 });
   doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text(`Tax Year ${snapshot.taxYear} Giving Summary`, 50, y); y += 18;
   y = heads(y);
   items.forEach((item, i) => {
