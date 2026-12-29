@@ -109,6 +109,19 @@ module.exports = async ({ ok, api, BASE, fresh, back, assertSurfacesAgree }) => 
     same(`§15 …with the same people, and a note to the family waiting once (${when})`, [await names(b), await q("SELECT honouree_name, notify_name, status FROM tribute_notices WHERE org_id=$1", [b.org])], [await names(a), await q("SELECT honouree_name, notify_name, status FROM tribute_notices WHERE org_id=$1", [a.org])]);
   }
 
+  // ── several answered at the same moment, each naming the same new people; and one answered while an import has the turn
+  const t = await fresh("said_t"); await field(t); const six = [...Array(6).keys()];
+  for (const i of six) await t.typed(`t${i}`, `Tam${i}`, "Giver", 21100 + i * 100, back(60));
+  await api("POST", "/donors/import-combined", t.tok, { importId: "imp_c5saidtogether", linkToExisting: true, donors: six.map(i => ({ name: `Tam${i} Giver`, email: t.mail(`Tam${i}`) })),
+    gifts: six.map(i => ({ donorIndex: i, amount: 211 + i, date: back(60), type: "cash", softCredit: { name: "Sol Spouse" }, matchEmployer: "Bright Mill Co" })) });
+  const waits = await t.asks(), turn = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL, ssl: false });
+  await turn.connect(); await turn.query("SELECT pg_advisory_lock(hashtext($1))", [`import:${t.org}`]);
+  const early = await api("POST", `/giving-sources/duplicates/${waits[0].id}/keep-both`, t.tok, {}), then = [(await held(t)).length, (await t.asks()).length];
+  await turn.end();
+  ok("§15 while an import has the turn, a row that names people waits, then says Steward is busy, with nothing written", waits.length === 6 && early.status === 503 && /busy/.test(early.body.error || "") && then.join() === "0,6", { waits: waits.length, early: [early.status, early.body], then });
+  const atOnce = await Promise.all(waits.map(x => api("POST", `/giving-sources/duplicates/${x.id}/keep-both`, t.tok, {}))), made = await q("SELECT name, COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND name IN ('Sol Spouse','Bright Mill Co') GROUP BY 1 ORDER BY 1", [t.org]);
+  ok("§15 six answered at the same moment make one of each new person and company", atOnce.every(r => r.status === 200) && made.map(x => x.name + x.n).join() === "Bright Mill Co1,Sol Spouse1" && (await held(t)).every(g => (g.credited || []).some(c => c[0] === "Sol Spouse")), { atOnce: atOnce.map(r => r.status), made });
+
   // ── who was to be credited has been merged, or is in the Trash, or turned out to be the giver
   const m = await fresh("said_who"); await field(m);
   const gone = (id, name, sql) => q(`UPDATE donors SET ${sql} WHERE org_id=$1 AND id=$2`, [m.org, id]);

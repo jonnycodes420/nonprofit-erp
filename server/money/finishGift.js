@@ -41,12 +41,12 @@ async function toldOnce(run, { orgId, giftId, donorId, note, date, actorId, acto
 
 // Of these gifts of one import, the ones recordGift never finished: gift id -> its event. Found by the import (its index:
 // server/db/fix80Indexes.js), never by the person: two records may have been merged since. An event is kept a week after it
-// is relayed, and a gift whose event is gone is left as it is.
+// is relayed, and a gift whose event is gone is left as it is. importId null: one gift whose import was undone.
 async function unfinished(query, orgId, importId, giftIds) {
   if (!giftIds.length) return new Map();
   const rows = await query(
     `SELECT e.id, e.payload->>'giftId' AS "giftId", e.payload->>'door' AS door, e.payload->>'source' AS source, e.relayed_at IS NOT NULL AS relayed FROM events_outbox e
-      WHERE e.org_id = ? AND e.payload->>'importId' = ? AND e.type = 'gift.recorded' AND NOT e.ready AND e.payload->>'giftId' = ANY(?::text[])`, [orgId, importId, giftIds]);
+      WHERE e.org_id = ? AND ${importId ? "e.payload->>'importId' = ? AND " : ""}e.type = 'gift.recorded' AND NOT e.ready AND e.payload->>'giftId' = ANY(?::text[])`, importId ? [orgId, importId, giftIds] : [orgId, giftIds]);
   return new Map(rows.map(r => [r.giftId, r]));
 }
 

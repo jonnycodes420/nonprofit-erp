@@ -504,7 +504,9 @@ async function importGiftExtras(orgId, pending, who, cache = new Map()) {   // c
 // What a "Same gift?" answer on a file's row asks of Imports (server/connections/sameGiftAnswers.js): is that import still in
 // place, and, for "Two gifts", the rest of what the row said (FIX-163).
 require("../connections/sameGiftAnswers").registerDoor("file", { stands: require("./runStands").runStands,
-  said: (x, o) => require("./rowFacts").onQuestion({ query, run, recalcPledgePayment: ctx.recalcPledgePayment, importGiftExtras }, o) });
+  said: (x, o) => require("./rowFacts").onQuestion({ query, run, recalcPledgePayment: ctx.recalcPledgePayment, importGiftExtras }, o),
+  finish: (orgId, ev) => require("../money/finishGift").finish({ query, run, recalcPledgePayment: ctx.recalcPledgePayment, onPledgeSettled: ctx.onPledgeSettled,
+    applyGiftAsMembershipRenewal: ctx.applyGiftAsMembershipRenewal, giftFactsNow: ctx.giftFactsNow }, orgId, ev) });
 return { DEPOSIT_REVERSE_HOURS, IMPORT_RUN_ID_RE, IT, JQ, RECENT_WORK_ACTOR, UNDO_NOT_YOURS, buildAssigneeResolver, campaignIdResolver, duplicateGroupsFrom, importGiftExtras, importId, importLedger, importValueMapper, kickRecentWork, markImportInFlight, mayUndoImport, moveMod, normalizeName, queueRecentWork, recalcDonorSummaryBatch, recentJobs, uniqueImportName, withSavepoint, wrapImport, writeImportReadoutOnce };
 }
 

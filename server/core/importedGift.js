@@ -2,7 +2,7 @@
 //
 //   answers(run, orgId, list)                 the answers to her own questions: [{ giftId, customFields }]
 //   deposited(query, orgId, { importId, giftId })  "Were these already deposited?" Yes: an import's gifts, or one of them → how many
-//   giftsNow(query, orgId, ids)               those still here: id → { id, donor_id, pledge_id, event_id, date, amount }
+//   giftsNow(query, orgId, ids)               those still here: id → { id, donor_id, pledge_id, event_id, import_id, date, amount }
 "use strict";
 
 const answers = (run, orgId, list) => (!list.length ? null
@@ -19,6 +19,6 @@ const deposited = async (query, orgId, { importId = null, giftId = null }) => (a
     RETURNING id`, [orgId, giftId || importId])).length;
 
 const giftsNow = async (query, orgId, ids) => new Map((ids.length
-  ? await query("SELECT id, donor_id, pledge_id, event_id, date, amount FROM gifts WHERE org_id=? AND id = ANY(?::text[])", [orgId, ids]) : []).map(g => [g.id, g]));
+  ? await query("SELECT id, donor_id, pledge_id, event_id, import_id, date, amount FROM gifts WHERE org_id=? AND id = ANY(?::text[])", [orgId, ids]) : []).map(g => [g.id, g]));
 
 module.exports = { answers, deposited, giftsNow };

@@ -14,6 +14,7 @@ const { askAgain } = require("../connections/sameGiftFile");
 const { giftsByKey, deletedKeys } = require("../core/giftsByKey");   // FIX-163
 const STEPS = require("../money/finishGift");
 const OWED = require("./owedCredits");
+const { namesSince } = require("./rowFacts");
 
 function mount(ctx) {
 const {
@@ -132,7 +133,10 @@ async function olderCredits(orgId, runId, job) {
   await importsIdle(orgId);
   const names = new Map(), wrong = [];
   const failed = (g, e, more) => wrong.push({ ...whose(g), rows: `gift ${g.date}`, ...more, error: e });
-  await OWED.writeAll({ query, run, withAdvisoryLock }, { orgId, importId: runId, ids, write: list => writeFacts(orgId, list, failed, names), stopped: () => undone(runId, job) });
+  await OWED.writeAll({ query, run, withAdvisoryLock }, { orgId, importId: runId, ids, write: async list => {
+    await namesSince(query, orgId, list.map(x => x.g.credit), list[0].since, names);   // somebody merged while Steward was stopped is the record that was kept
+    await writeFacts(orgId, list, failed, names);
+  }, stopped: () => undone(runId, job) });
   if (wrong.length) await run("UPDATE import_recent_jobs SET errors = errors || ?::jsonb WHERE import_id=? AND org_id=?", [JSON.stringify(wrong.slice(0, MAX_ERRORS)), runId, orgId]);
 }
 
@@ -206,6 +210,8 @@ async function runRecentWork(orgId, runId, job) {
     await require("../shared/raceHold").at(`import-facts:${runId}`);
     // A gift that was here before by its own ID has no key of ours: nothing is added to it.
     const ours = await written(list);
+    const credits = list.map(g => g.credit).filter(Boolean);
+    if (credits.length) await namesSince(query, orgId, credits, list[0]._since, names);
     await writeFacts(orgId, list.filter(g => ours.has(g._workId)).map(g => ({ giftId: ours.get(g._workId), g })), failed, names);
     await require("../shared/raceHold").at(`import-rows:${runId}`);
     const kept = list.map(g => seen.get(g._workId)).filter(Boolean).slice(0, MAX_ERRORS - errorsKept); errorsKept += kept.length;

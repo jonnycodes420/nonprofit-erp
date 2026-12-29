@@ -301,7 +301,8 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
 - *"Two gifts" writes what the import would have written.* The question keeps all its row said, and `server/imports/rowFacts.js` writes it
   with the import's own writers: credits, tribute, match, pledge, custom fields, deposited, auction item. A new thing a file can say about
   a gift is added to both `sameGiftFile.js` and there. Who and what it names are read as they are now: a merged person is the
-  record kept, one in the Trash is credited nothing, a pledge must still stand. (FIX-163)
+  record kept, one in the Trash is credited nothing, a pledge must still stand. An answer that can make a person, a company or an
+  auction holds the import's lock (import, then gate), or two answers at once make it twice. (FIX-163)
 - **A door asks and writes inside one gate (FIX-139, `server/connections/giftGate.js`).** The gate is the organization and the
   amount, held until the gift's row is in (`recordGift`'s `onSaved`), not for the totals and books after it: never while Steward reads from Stripe or another company, sends an email or
   makes a receipt. Lock order: **import, then gate, then person.** A giving source takes the import lock first, one gift at a time,

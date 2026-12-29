@@ -31,9 +31,9 @@ async function writeAll({ query, run, withAdvisoryLock }, { orgId, importId, ids
     if (await stopped()) return;
     const batch = ids.slice(i, i + BATCH);
     await withAdvisoryLock(`import:${orgId}`, async () => {
-      const rows = await query("SELECT gift_id, credit FROM import_owed_credits WHERE org_id=? AND id = ANY(?::text[]) ORDER BY created_at, seq", [orgId, batch]);
+      const rows = await query("SELECT gift_id, credit, created_at::text AS since FROM import_owed_credits WHERE org_id=? AND id = ANY(?::text[]) ORDER BY created_at, seq", [orgId, batch]);
       const gifts = await giftsNow(query, orgId, rows.map(r => r.gift_id));   // one deleted since is owed nothing
-      const list = rows.filter(r => gifts.has(r.gift_id)).map(r => { const g = gifts.get(r.gift_id); return { giftId: g.id, g: { credit: typeof r.credit === "string" ? JSON.parse(r.credit) : r.credit, date: g.date, donorId: g.donor_id, amount: g.amount } }; });
+      const list = rows.filter(r => gifts.has(r.gift_id)).map(r => { const g = gifts.get(r.gift_id); return { giftId: g.id, since: r.since, g: { credit: typeof r.credit === "string" ? JSON.parse(r.credit) : r.credit, date: g.date, donorId: g.donor_id, amount: g.amount } }; });
       if (list.length) await write(list);
       await run("DELETE FROM import_owed_credits WHERE org_id=? AND id = ANY(?::text[])", [orgId, batch]);
     });
