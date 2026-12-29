@@ -8,9 +8,12 @@ import { WIDGETS } from "../../../shared/pageWidgets";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../components/Uploader";
 import PhotoField from "../components/PhotoField";
-import { PortalBannerCrop, PORTAL_WIDGET_IMAGE_RATIO } from "../components/PortalBanner";
+import { PORTAL_WIDGET_IMAGE_RATIO } from "../components/PortalBanner";
 import MediaPicker from "../components/MediaPicker";
 import { T } from "../theme/tokens.js";
+import { later } from "../lib/lazyRetry";
+
+export const PortalBannerCrop = later(() => import("../components/PortalBannerCrop"));   // FIX-165: loads when there is a photo to crop
 export { useStaffLook } from "../theme/theme";
 
 const WIDGET_META = Object.fromEntries(WIDGETS.map(w => [w.key, { label: w.label, hint: w.hint }]));

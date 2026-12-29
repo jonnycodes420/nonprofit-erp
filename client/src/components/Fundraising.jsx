@@ -17,7 +17,7 @@ import { QrCodeBlock, EmbedCodeBlock } from "./ShareBlocks";
 import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "./Uploader";
 import { textToStory, storyToText } from "../lib/storyBlocks";
 import { resolveAssetUrl } from "../lib/assetUrl";
-import { PortalBannerCrop, PORTAL_CAMPAIGN_HERO_RATIO } from "./PortalBanner";
+import PortalBannerCrop, { PORTAL_CAMPAIGN_HERO_RATIO } from "./PortalBannerCrop";
 import { errorMessage } from "../lib/domainError";
 import { FR_SECTIONS as ALL_FR_SECTIONS, resolveFr } from "../lib/fundraisingSections";
 import { useMajorGiftsSections } from "../lib/majorGifts";   // ACCESS-4

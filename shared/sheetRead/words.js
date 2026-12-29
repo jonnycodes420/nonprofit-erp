@@ -3,6 +3,7 @@
 // SPLIT-5: moved VERBATIM from shared/sheetRead.js, which stays as the index. Nothing in it changed.
 import { AUCTION_HEADER_ROLES, AUCTION_ROLE_LABELS } from "../auctionSheet.js";
 import { EUROPEAN_HEADER_ROLES } from "../localeCells.js";
+import { DO_NOT_HEADERS } from "../doNotWords.js";
 import { GIFT_EXTRA_HEADER_ROLES, GIFT_EXTRA_ROLE_LABELS } from "../giftExtras.js";
 
 // ── vocabularies (declared before every reader, the TDZ rule) ─────────────
@@ -23,7 +24,7 @@ const ROLE_LABELS = {
   tags: "Tags", aboutThem: "About them", spouse: "Spouse or partner", householdName: "Household",
   // CONNECT-1: who brought them in, matched by name or email to someone already in Steward, never a new person.
   introducedBy: "Introduced by", guestOf: "Guest of",
-  doNotContact: "Do not contact", commRestrictions: "Communication restrictions", deceased: "Deceased", volunteer: "Volunteer (yes or x)", board: "Board member",
+  doNotContact: "Do not contact", doNotSolicit: "Do not ask for money", commRestrictions: "Communication restrictions", deceased: "Deceased", volunteer: "Volunteer (yes or x)", board: "Board member",
   staff: "Staff", keep: "Keep as a custom field", totalOf: "A total of another sheet", ignore: "Leave out",
   ...AUCTION_ROLE_LABELS,   // ASKS-1: an auction sheet's item and its fair market value
   ...GIFT_EXTRA_ROLE_LABELS,   // IMPORT-12: soft credits, tributes, anonymous, pledge links, refunds
@@ -78,10 +79,7 @@ const HEADER_ROLES = [
   // Bloomerang and Neon "Email Opt-Out", DonorPerfect NOMAIL / NO_EMAIL).
   ["optOut", ["unsubscribed", "opt out", "opted out", "opt-out", "unsubscribe", "email opt out", "email opt-out", "email optout", "emailoptout",
     "hasoptedoutofemail", "has opted out of email", "opted out of email", "email opted out", "email unsubscribed", "unsubscribed from email", "global unsubscribe"]],
-  ["doNotEmail", ["do not email", "no email", "dne", "do not e-mail", "donotemail", "no e-mail", "no emails", "do not email?", "email: do not", "no email please"]],
-  ["doNotMail", ["do not mail", "no mail", "dnm", "no mailings", "nomail", "donotmail", "do not mail?", "no postal mail", "no physical mail"]],
-  ["doNotCall", ["do not call", "no calls", "no phone calls", "donotcall", "do not phone", "do not call?", "no phone"]],
-  ["doNotContact", ["do not contact", "dnc", "no contact", "do not solicit", "donotcontact", "npsp do not contact c", "do not contact?", "do not solicit?", "donotsolicit", "no solicitation", "nosolicit"]],
+  ...Object.entries(DO_NOT_HEADERS),   // FIX-153: do not email, mail, call, contact and solicit, one list for both screens
   ["commRestrictions", ["communication restrictions", "communication restriction", "contact restrictions", "solicitation restrictions"]],
   ["deceased", ["deceased", "is deceased", "passed away", "died"]],
   // IMPORT-8 · FIELDS LAND WHERE THEY BELONG: tags are Steward tags, About
@@ -114,7 +112,9 @@ const EVENT_WORD_RE = /\b(dinner|gala|lunch|luncheon|breakfast|auction|benefit|b
 const PERSON_ROLES = new Set(["name", "first", "last", "lastFirst", "org", "email", "phone", "address", "address2", "city", "state", "zip", "country", "externalId",
   "tags", "aboutThem", "spouse", "householdName", "introducedBy", "guestOf"]);
 export const ENGAGE_ROLES = new Set(["invited", "rsvp", "attended", "table", "partySize", "logistics"]);
-export const COMMS_ROLES = new Set(["mailingList", "optOut", "doNotEmail", "doNotMail", "doNotCall", "doNotContact", "deceased", "commRestrictions"]);
+export const COMMS_ROLES = new Set(["mailingList", "optOut", "doNotEmail", "doNotMail", "doNotCall", "doNotContact", "doNotSolicit", "deceased", "commRestrictions"]);
+// FIX-153: two columns can say the same no ("DNC" and "Do Not Contact"). Both are read; neither is let go for the other.
+export const SAID_TWICE_ROLES = new Set([...Object.keys(DO_NOT_HEADERS), "optOut", "commRestrictions"]);
 export const ROLE_FLAG_ROLES = new Set(["volunteer", "board", "staff"]);
 const HEADER_INDEX = new Map();
 for (const [role, list] of HEADER_ROLES) for (const h of list) if (!HEADER_INDEX.has(h)) HEADER_INDEX.set(h, role);
