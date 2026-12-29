@@ -1181,7 +1181,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   useEffect(() => { if (onFull) onFull(view !== "list" || !!tplOpen); }, [view, tplOpen]);   // eslint-disable-line react-hooks/exhaustive-deps
   const [form, setForm]               = useState(BLANK);
   // FIX-164: the id and the version of the email that is open, and the one save every button uses.
-  const { editingId, opens, save: saveCampaign, elsewhere, version: openVersion } = useCampaignSave({ onNewer: c => openBuilder(c), onCopied: () => setView("list"), say: m => alert(m) });
+  const viewNow = useRef(view); viewNow.current = view;   // FIX-164: asked by an answer that comes late
+  useEffect(() => () => { viewNow.current = null; }, []);
+  const { editingId, opens, here, still, save: saveCampaign, elsewhere } = useCampaignSave({ inEditor: () => viewNow.current === "builder", onNewer: c => openBuilder(c), onCopied: () => setView("list"), say: m => alert(m) });
   const [sending, setSending]         = useState(false);
   // EDITOR-1: the blocks a builder session opens on, and its key, so each
   // campaign opened is a fresh editor.
@@ -1401,17 +1403,19 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   // its Undo.
   const requestApproval = async (email) => {
     if (!form.name.trim()) return alert("Campaign name is required.");
-    let saved = false;   // FIX-154: this, Send and a test answer true once the campaign is saved, for the editor's "unsaved changes"
+    const mine = here(); let saved = false;   // FIX-154: this, Send and a test answer true once the campaign is saved, for the editor's "unsaved changes"
     try {
-      const payload = payloadOf(email, "draft", { scheduledAt: form.scheduledAt || undefined });
+      const payload = payloadOf(email, "draft", { scheduledAt: form.scheduledAt || undefined, asking: true });
       const sv = await saveCampaign(payload, form.scheduledAt);
       if (!sv) return false;
       const id = sv.id;
       saved = true;
-      const r = await apiFetch(`/campaigns/${id}/request-approval`, { method: "POST", body: "{}" });
+      const r = await apiFetch(`/campaigns/${id}/request-approval`, { method: "POST", body: JSON.stringify({ version: sv.version }) })
+        .catch(async e => { if (!isElsewhere(e)) throw e; await elsewhere(e, payload, form.scheduledAt, mine); });
+      if (!r) return false;
       offerUndo({ message: r.sentence, undoAction: async () => { const x = await apiFetch(`/campaigns/${id}/withdraw-approval`, { method: "POST", body: "{}" }); return x; } }, "approval request");
-      setView("list");
-    } catch (e) { setApprovalNote(errorMessage(e)); }
+      if (still(mine)) setView("list");
+    } catch (e) { if (still(mine)) setApprovalNote(errorMessage(e)); else alert(errorMessage(e)); }
     return saved;
   };
   const approveCampaign = async (c) => {
@@ -1423,9 +1427,9 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
 
   const saveDraft = async (email) => {
     if (!form.name.trim()) return alert("Campaign name is required.");
-    const payload = payloadOf(email, "draft", { scheduledAt: form.scheduledAt || undefined });   // FIX-135: a draft keeps its time
+    const mine = here(), payload = payloadOf(email, "draft", { scheduledAt: form.scheduledAt || undefined });   // FIX-135: a draft keeps its time
     try {
-      if (await saveCampaign(payload, form.scheduledAt)) setView("list");
+      if (await saveCampaign(payload, form.scheduledAt) && still(mine)) setView("list");
     } catch (e) { alert(errorMessage(e)); }
   };
 
@@ -1435,30 +1439,30 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
     if (!form.name.trim()) return alert("Campaign name is required.");
     // FIX-154: asked before anything is saved, so Cancel leaves the campaign as it was.
     if (!(await askSchedule({ segment: form.seg, donorOnlyCopy, asksForGift, at: form.scheduledAt }))) return;
-    const payload = payloadOf(email, "scheduled", { scheduledAt: form.scheduledAt });
+    const mine = here(), payload = payloadOf(email, "scheduled", { scheduledAt: form.scheduledAt });
     try {
-      if (await saveCampaign(payload, form.scheduledAt)) setView("list");
+      if (await saveCampaign(payload, form.scheduledAt) && still(mine)) setView("list");
     } catch (e) { alert(errorMessage(e)); }
   };
 
   const sendNow = async (directId, email = null) => {
-    let id = directId;
+    const mine = here(); let id = directId, version;
     if (!id) {
       if (!form.name.trim()) return alert("Campaign name is required.");
       const payload = payloadOf(email, "draft");
       try {
         const sv = await saveCampaign(payload, form.scheduledAt);
-        if (!sv) return;
-        id = sv.id;
+        if (!sv || !still(mine)) return;   // she went on to something else: nothing asks her to send this one there
+        id = sv.id; version = sv.version;
       } catch (e) { alert(errorMessage(e)); return; }
     }
     setSendResult(null);
     try {
-      const r = await askAndSend(id, () => apiFetch(`/campaigns/${id}/who`), setSending, directId ? undefined : openVersion());   // FIX-154: the box says who and how many, and the send holds to it
+      const r = await askAndSend(id, () => apiFetch(`/campaigns/${id}/who`), setSending, version);   // FIX-154: the box says who and how many, and the send holds to it
       if (!r) return true;
       track("campaign_sent", { via: "communications", recipients: Number(r.sent ?? r.queued ?? r.recipients) || 0 });
-      setSendResult(r); setView("list");
-    } catch (e) { if (email && isElsewhere(e)) await elsewhere(e, payloadOf(email, "draft"), form.scheduledAt); else alert(errorMessage(e)); }
+      setSendResult(r); if (!directId && still(mine)) setView("list");
+    } catch (e) { if (!email || !isElsewhere(e)) alert(errorMessage(e)); else { await elsewhere(e, payloadOf(email, "draft"), form.scheduledAt, mine); return false; } }   // hers isn't saved, so leaving asks
     return true;
   };
 
@@ -1467,10 +1471,10 @@ export function Communications({ data, isReadOnly, initialNav, onInitialNavConsu
   const saveForSend = async (email) => {
     // FIX-135: the time is kept (a test is not a new time), and the word at the top is what the save made it.
     const gone = !editingId && form.scheduledAt && new Date(form.scheduledAt) <= new Date();   // a new campaign's past time is refused; a test isn't the place
-    const payload = payloadOf(email, "draft", { scheduledAt: (!gone && form.scheduledAt) || undefined });
+    const mine = here(), payload = payloadOf(email, "draft", { scheduledAt: (!gone && form.scheduledAt) || undefined });
     const saved = await saveCampaign(payload, form.scheduledAt);
     if (!saved) return null;
-    setForm(f => ({ ...f, status: saved.status || f.status }));
+    if (still(mine)) setForm(f => ({ ...f, status: saved.status || f.status }));
     return saved.id;
   };
 

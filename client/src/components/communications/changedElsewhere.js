@@ -40,7 +40,14 @@ function savedWords(by, today = new Date()) {
   return `${by.me ? "You" : by.name ? by.name.trim().split(/\s+/)[0] : "Somebody"} saved it ${day}at ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.`;
 }
 
-export function elsewhereQuestion(e) {
+// `name`: she has gone on from that email, so the box says which one it is about, and offers only to keep her words.
+export function elsewhereQuestion(e, name = null) {
+  if (name) {
+    const by = e.by || {}, on = { yes: "Save a copy", no: "Close" }, keep = "You can keep it as a new draft.";
+    if (e.error === "campaign_deleted") return { title: `${name} was deleted while you had it open`, body: `Your version isn't saved. ${keep}`, ...on };
+    if (e.error === "campaign_gone") return { title: `${name} has already gone out`, body: `People were sent the saved version, not yours. You can keep yours as a new draft.`, ...on };
+    return { title: by.me ? `You saved a newer version of ${name}` : `${by.name || "Somebody"} changed ${name} while you had it open`, body: `${[savedWords(by), whatChanged(e)].filter(Boolean).join(" ")}\n\nYour version isn't saved. ${keep}`.trim(), ...on };
+  }
   const draft = { yes: "Save as a draft", no: "Keep editing" };
   if (e.error === "campaign_deleted") return { title: "This email was deleted while you had it open", body: "Your version isn't saved. You can keep it as a new draft.", ...draft };
   if (e.error === "campaign_gone") return { title: "This email has already gone out", body: "People were sent the saved version, not the one on your screen. You can keep yours as a new draft.", ...draft };
@@ -53,7 +60,7 @@ export function elsewhereQuestion(e) {
 }
 
 // "copy", "newer", or null: she keeps editing.
-export async function askElsewhere(e) {
-  const a = await askConfirm(elsewhereQuestion(e));
+export async function askElsewhere(e, name) {
+  const a = await askConfirm(elsewhereQuestion(e, name));
   return a === true ? "copy" : a === "alt" ? "newer" : null;
 }

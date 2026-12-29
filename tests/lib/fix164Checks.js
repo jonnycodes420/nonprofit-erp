@@ -70,6 +70,25 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
     await api("POST", `/campaigns/${w.id}/unapprove`, sam, {});
     ok("§7 …and one taken back", (await put(w, { scheduledAt: AT, subject: "late", version: given }, kit)).status === 409 && (await row(w)).status === "awaiting_approval"); }
 
+  { // Found by the review. Kit's older email says the same as the one Sam scheduled, so its save is a repeat; asking isn't.
+    const c = await make("Same words", { scheduledAt: AT }), yes = { scheduledAt: AT, status: "scheduled" }, ask = (x, t = kit) => api("POST", `/campaigns/${c.id}/request-approval`, t, x);
+    const won = await put(c, { ...yes, version: c.version }), again = await put(c, { ...yes, version: c.version });
+    const no = await put(c, { scheduledAt: AT, asking: true, version: c.version }, kit);
+    ok("§7 asking for approval from before it was scheduled is refused, and a Schedule sent again is a success", won.status === 200 && again.status === 200 && no.status === 409 && no.body.wasStatus === "draft" && no.body.changed.join() === "status" && (await row(c)).status === "scheduled", { again: again.status, no: no.status });
+    const between = await ask({ version: c.version });
+    ok("§7 …and so is one asked with a yes given after its save", between.status === 409 && between.body.error === "changed_elsewhere" && (await row(c)).status === "scheduled", between.status);
+    const v = (await read(c)).version, on = await ask({ version: v }), twice = await ask({ version: v });
+    ok("§7 …and the version that is saved is asked about, once or twice", on.status === 200 && twice.status === 200 && (await row(c)).status === "awaiting_approval", { on: on.status, twice: twice.status }); }
+
+  { const code = html => [NEWS[0], NEWS[1], { type: "code", html }, NEWS[2]], c = await make("Code", { emailBlocks: code("<p>Hers</p>") });
+    const copy = (html, copyOf, t = kit) => api("POST", "/campaigns", t, email("Copy of Code", { emailBlocks: code(html), copyOf }));
+    const kitOther = `u_kit2_${run}`, theirOrg = (await q(`SELECT org_id FROM users WHERE id LIKE 'u_org_fix154b_%' AND id LIKE $1`, [`%${run}`]))[0].org_id;
+    await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Lou Penn','staff')`, [kitOther, theirOrg, mail("lou"), bcrypt.hashSync(PW, 4)]);
+    const lou = await login(mail("lou"), PW), got = { kept: (await copy("<p>Hers</p>", c.id)).status, none: (await copy("<p>Hers</p>")).status, fresh: (await copy("<p>New</p>", c.id)).status, theirs: (await copy("<p>Hers</p>", c.id, lou)).status };
+    await api("DELETE", `/campaigns/${c.id}`, sam); got.deleted = (await copy("<p>Hers</p>", c.id)).status; got.freshDeleted = (await copy("<p>New</p>", c.id)).status;
+    ok("§7 staff keep a copy of an email with an admin's code in it, deleted or not, and bring in no other code", JSON.stringify(got) === JSON.stringify({ kept: 201, none: 403, fresh: 403, theirs: 403, deleted: 201, freshDeleted: 403 }), got);
+    await q(`DELETE FROM campaigns WHERE name='Copy of Code' AND org_id=$1`, [ORG]); }
+
   // ── the browser ────────────────────────────────────────────────────────────
   if (!b) return;
   const wren = (await b.signedIn(admin)).ctx, sams = (await b.signedIn(mail("sam"))).ctx, kits = (await b.signedIn(mail("kit"))).ctx;
@@ -186,6 +205,33 @@ module.exports = async function fix164({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, o
       const c = await make("Under", { segment: { mode: "manual", donorIds: [D("eli")] } }), o = await open(wren, c); await press(o, "campaign-send"); await o.locator(".modal-sheet-inner", { hasText: "Send this to" }).waitFor({ timeout: 20000 });
       await put(c, { subject: "Changed", segment: { mode: "manual", donorIds: [D("eli")] } }); await press(o, "confirm-yes"); const said = await box(o); await o.waitForTimeout(800);
       ok(`§7 ${L}: nothing goes, and she is told`, /The subject changed\./.test(said) && (await row(c)).status === "draft" && !MAIL.slice(sentFrom).some(t => t.startsWith("eli-")), said); }],
+    ["the box refused under Send, then Back", async L => {
+      const c = await make("Leaving", { segment: GROUP }), o = await open(wren, c); await subject(o, "Mine"); await press(o, "campaign-send"); await o.locator(".modal-sheet-inner", { hasText: "Send this to" }).waitFor({ timeout: 20000 });
+      await put(c, { subject: "Sam's", segment: GROUP }); await press(o, "confirm-yes"); if (await box(o)) await press(o, "confirm-no");
+      await T(o, "campaign-builder").getByRole("button", { name: "Back", exact: true }).first().click();
+      ok(`§7 ${L}: she is asked before her words go`, await o.locator(".modal-sheet-inner", { hasText: "Leave this campaign?" }).waitFor({ timeout: 8000 }).then(() => true, () => false)); }],
+    ...["confirm-no", "confirm-yes"].map((pick, i) => [`a slow save refused once she is in another email, ${i ? "Save a copy" : "Close"}`, async L => {
+      const c = await make("Slow " + i), d = await make("Next " + i), o = await open(wren, c); await put(c, { subject: "Sam's" });
+      let go; const held = new Promise(r => { go = r; }); await o.route(`**/campaigns/${c.id}`, async r => { if (r.request().method() === "PUT") await held; await r.continue(); });
+      await subject(o, "Mine"); await press(o, "campaign-save-draft"); await T(o, "campaign-builder").getByRole("button", { name: "Back", exact: true }).first().click(); await press(o, "confirm-yes"); await closed(o);
+      await edit(o, d); await subject(o, "Typed next"); go(); const said = await box(o); if (said) await press(o, pick);
+      if (i) await waitFor(async () => (await q(`SELECT 1 FROM campaigns WHERE org_id=$1 AND name='Copy of Slow 1'`, [ORG])).length, { timeout: 10000 }).catch(() => {});
+      await o.waitForTimeout(600); const kept = await T(o, "email-subject").inputValue({ timeout: 3000 }).catch(() => "gone");
+      ok(`§7 ${L}: it names the first one, and the second is as she left it`, said.includes(`Sam Ortiz changed Slow ${i} while you had it open`) && !/Open the newer one/.test(said) && kept === "Typed next", { said, kept }); }]),
+    ["a slow save that lands once she is in another email", async L => {
+      const c = await make("Slowly"), d = await make("After"), o = await open(wren, c);
+      let go; const held = new Promise(r => { go = r; }); await o.route(`**/campaigns/${c.id}`, async r => { if (r.request().method() === "PUT") await held; await r.continue(); });
+      await subject(o, "Mine"); await press(o, "campaign-save-draft"); await T(o, "campaign-builder").getByRole("button", { name: "Back", exact: true }).first().click(); await press(o, "confirm-yes"); await closed(o);
+      await edit(o, d); await subject(o, "Typed next"); go(); await waitFor(async () => (await row(c)).subject === "Mine", { timeout: 10000 }).catch(() => {}); await o.waitForTimeout(800);
+      const kept = await T(o, "email-subject").inputValue({ timeout: 3000 }).catch(() => "gone"); ok(`§7 ${L}: the second is as she left it`, kept === "Typed next" && (await row(c)).subject === "Mine", kept); }],
+    ["staff ask over an admin's yes to the same email", async L => {
+      const c = await make("Same again"), o = await open(kits, c); await api("POST", `/campaigns/${c.id}/request-approval`, tok, {}); await api("POST", `/campaigns/${c.id}/approve`, sam, {});
+      await press(o, "campaign-request-approval"); const said = await box(o); const [n] = await q(`SELECT status, approved_at FROM campaigns WHERE id=$1`, [c.id]);
+      ok(`§7 ${L}: the yes stays, and she is told`, n.status === "draft" && !!n.approved_at && /It is approved\./.test(said), { said, n }); }],
+    ["her own save whose answer was lost", async L => {
+      const c = await make("Lost"), o = await open(wren, c); let n = 0; await o.route(`**/campaigns/${c.id}`, async r => { if (r.request().method() === "PUT" && !n++) { await r.fetch(); return r.abort(); } return r.continue(); });
+      await subject(o, "First"); await press(o, "campaign-save-draft"); await waitFor(async () => o.alerts.length, { timeout: 9000 }).catch(() => {}); await subject(o, "First and more"); await press(o, "campaign-save-draft");
+      ok(`§7 ${L}: her next save works, and nothing asks`, await closed(o) && (await row(c)).subject === "First and more", await row(c)); }],
     ["her own test, then her own saves", async L => {
       const c = await make("Own"), o = await open(wren, c); await subject(o, "One"); await press(o, "send-me-a-test"); await subject(o, "Two"); await press(o, "campaign-save-draft"); const went = await closed(o);
       await edit(o, c); await subject(o, "Three"); await press(o, "campaign-save-draft");

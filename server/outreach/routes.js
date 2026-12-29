@@ -401,7 +401,11 @@ async function campaignForApproval(req, res) {
 }
 
 app.post("/campaigns/:id/request-approval", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const c = await campaignForApproval(req, res); if (!c) return;
+  // FIX-164: from the editor it names the version its save left, so a save or a yes landing in between isn't put back to waiting.
+  const version = VER.sentVersion(req.body && req.body.version);
+  const [c] = await query("SELECT * FROM campaigns WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+  if (!c) return version ? VER.refuseDeleted(req, res) : res.status(404).json({ error: "Campaign not found" });
+  if (version && VER.hasGone(c)) return VER.refuseGone(req, res);
   // FIX-135: the editor saves first, and saving a change to a scheduled one already sends it back
   // to waiting. Asking then is the same ask, never a refusal.
   if (!EDITABLE.includes(c.status)) {
@@ -409,9 +413,21 @@ app.post("/campaigns/:id/request-approval", requireAuth, checkWriteAccess, wrap(
   }
   const pre = await emailCompose.campaignPreflight(c, req.user.orgId);
   if (!pre.ok) return res.status(400).json({ error: "email_not_ready", message: pre.message, problems: pre.problems });
-  await run(
-    `UPDATE campaigns SET status='awaiting_approval', approved_at=NULL, approved_by=NULL, approved_by_name=NULL, updated_at=NOW()
-      WHERE id=? AND org_id=? AND status IN ('draft','scheduled','awaiting_approval')`, [c.id, req.user.orgId]);
+  const asked = await withTransaction(async client => {
+    const [now] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [c.id, req.user.orgId]);
+    if (version) {
+      if (!now) return { deleted: true };
+      if (VER.hasGone(now)) return { gone: true };
+      if (!VER.sameAsk(version, await VER.versionOf(now), now)) return { newer: now };
+    }
+    await runTx(client,
+      `UPDATE campaigns SET status='awaiting_approval', approved_at=NULL, approved_by=NULL, approved_by_name=NULL, updated_at=NOW()
+        WHERE id=? AND org_id=? AND status IN ('draft','scheduled','awaiting_approval')`, [c.id, req.user.orgId]);
+    return {};
+  });
+  if (asked.deleted) return VER.refuseDeleted(req, res);
+  if (asked.gone) return VER.refuseGone(req, res);
+  if (asked.newer) return VER.refuseOlder(req, res, { query, now: asked.newer, version });
   req.audit.entity("campaign", c.id, c.name);
   req.audit.action("asked for approval");
   res.json({ ok: true, status: "awaiting_approval", previousStatus: c.status,
@@ -653,7 +669,9 @@ app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     if (!v.ok) return res.status(400).json({ error: "invalid_blocks", sentence: v.sentence });
     // BUILDER-3 item 5: a Code block is admins' only (a copy of a template's code is not new code).
     const tplBlocks = req.body.templateId ? ((await query("SELECT blocks FROM email_templates WHERE id=? AND org_id=?", [String(req.body.templateId), req.user.orgId]))[0] || {}).blocks : null;
-    const refused = await require("../mail/emailTogether").codeGuard(req, tplBlocks || [], v.blocks);
+    // FIX-164: nor is the code of the email this is a copy of, which may be deleted by now or have gone.
+    const from = req.body.copyOf ? await VER.blocksOf(query, req.user.orgId, String(req.body.copyOf)) : null;
+    const refused = await require("../mail/emailTogether").codeGuard(req, tplBlocks || from || [], v.blocks);
     if (refused) return res.status(refused.status).json({ error: refused.error, sentence: refused.sentence });
     blocks = v.blocks;
   }
@@ -723,6 +741,8 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
     // a success: a save sent again after a lost answer has nothing to ask her.
     if (version) {
       const now = await VER.versionOf(was);
+      // Asking an admin to approve is no repeat of a yes given since she opened it: it would take that yes away.
+      if (req.body.asking === true && VER.yesSince(version, now)) return { newer: was };
       if (version !== now && await VER.versionOf({ ...after, status: next.status, approved_at: next.yesGone ? null : was.approved_at }) !== now) return { newer: was };
     }
     if (code) return { code };

@@ -11,6 +11,7 @@
 const crypto = require("crypto");
 const { audienceOf, plain } = require("./campaignYes");
 const { lastChange } = require("../core/lastChange");
+const { lastTrashed } = require("../core/lastTrashed");
 
 const parsed = v => { if (typeof v !== "string") return v; try { return JSON.parse(v); } catch { return v; } };
 const mark = v => crypto.createHash("sha256").update(JSON.stringify(plain(v === undefined ? null : v))).digest("hex").slice(0, 12);
@@ -40,6 +41,11 @@ async function marksOf(c) {
   };
 }
 const versionOf = async c => join(await marksOf(c));
+const part = (version, name) => String(version).split(".")[PARTS.indexOf(name)];
+// An admin said yes to it after `version`: it is scheduled or approved now, and wasn't then.
+const yesSince = (version, now) => (part(now, "status") === "scheduled" && part(version, "status") !== "scheduled") || (part(now, "approved") === "yes" && part(version, "approved") !== "yes");
+// The email she is asking about: the same version, or the same ask already made (its answer was lost).
+const sameAsk = (version, now, c) => version === now || (c.status === "awaiting_approval" && PARTS.every(p => ["status", "approved"].includes(p) || part(version, p) === part(now, p)));
 const withVersion = async c => ({ ...c, version: await versionOf(c) });
 
 // ── WHO SAVED THE ONE SHE HASN'T SEEN ───────────────────────────────────────
@@ -51,6 +57,13 @@ function touchedTheEmail(r) {
   return r.request_method === "POST" || IN_THE_EMAIL.some(k => k in moved);
 }
 const whoChanged = (query, c, userId) => lastChange(query, { orgId: c.org_id, id: c.id, updatedAt: c.updated_at, userId, touches: touchedTheEmail });
+
+// The blocks of a campaign of this organization, as they are saved or as they were when it was deleted.
+async function blocksOf(query, orgId, id) {
+  const [c] = await query("SELECT email_blocks FROM campaigns WHERE id=? AND org_id=?", [id, orgId]);
+  const b = parsed((c || await lastTrashed(query, { orgId, table: "campaigns", id }) || {}).email_blocks);
+  return Array.isArray(b) ? b : null;
+}
 
 // ── THE THREE REFUSALS ──────────────────────────────────────────────────────
 // Each writes nothing, and says nothing in History. Answers the request.
@@ -81,4 +94,4 @@ async function refuseOlder(req, res, { query, now, version }) {
 
 const sentVersion = v => (typeof v === "string" && v ? v : null);   // none: a page opened before this shipped, as before
 
-module.exports = { versionOf, withVersion, sentVersion, hasGone, refuseDeleted, refuseGone, refuseOlder };
+module.exports = { versionOf, withVersion, sentVersion, yesSince, sameAsk, blocksOf, hasGone, refuseDeleted, refuseGone, refuseOlder };
