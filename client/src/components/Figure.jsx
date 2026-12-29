@@ -92,9 +92,18 @@ export function Figure({ value, kind = "count", label, definition, source, blank
     "data-cents": kind === "money" && !isBlank ? String(centsOf(value)) : undefined,
     "data-value": isBlank ? "" : String(value),
   };
+  const text = isBlank ? "None yet"   // SWEEP-5: a blank figure says so in words; its reason stays under it
+    : kind === "money" ? (cents ? fmtCents(shown) : whole ? fmtTotal(shown) : fmtFull(shown))   // FUNDRAISING-2: `whole` drops cents on a big total
+    : kind === "percent" ? `${shown}%`
+    : kind === "date" ? displayDate(shown)   // FLOWS-15 item 3: a date answer reads as a date, never a number
+    : ago ? agoLabel(shown)   // FIX-72: days since something, in words: "Today", "Yesterday", "3 days ago"
+    : Number(shown).toLocaleString("en-US") + suffix;
+  data["data-shown"] = text;   // FIX-60: the words drawn, for the units check
   const act = () => { if (openable) setOpen(true); };
   const onKey = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); act(); } };
-  const aria = `${label || "Figure"}. ${definition || ""} Opens the rows behind it.`.trim();
+  // FIX-298: the name starts with what is drawn, from the same words that are drawn, so the two can't differ.
+  const aria = [`${label || "Figure"}, ${words || text}`, variant === "tile" && isBlank ? blankShort || blank : "", definition, openable ? "Opens the rows behind it" : ""]
+    .filter(Boolean).map(x => (/[.?!]$/.test(String(x).trim()) ? String(x).trim() : String(x).trim() + ".")).join(" ");
   const panel = open && (
     <Suspense fallback={null}><MetricBreakdownPanel open onClose={() => setOpen(false)} title={label} explanation={definition}
       source={source} figure={{ value, kind, blank }} zIndex={panelZ || undefined} onSelectDonor={openPerson ? row => { setOpen(false); openPerson(row.donorId); } : undefined} /></Suspense>
@@ -106,20 +115,12 @@ export function Figure({ value, kind = "count", label, definition, source, blank
         <circle cx={cx} cy={cy} r={r} fill={color || T.greenText} stroke={T.bgCard} strokeWidth={2}
           role="button" tabIndex={0} aria-label={aria} onClick={act} onKeyDown={onKey}
           style={{ cursor: openable ? "pointer" : "default" }} {...data}>
-          <title>{label}</title>
+          <title>{`${label || "Figure"}, ${text}`}</title>
         </circle>
         {panel}
       </g>
     );
   }
-
-  const text = isBlank ? "None yet"   // SWEEP-5: a blank figure says so in words; its reason stays under it
-    : kind === "money" ? (cents ? fmtCents(shown) : whole ? fmtTotal(shown) : fmtFull(shown))   // FUNDRAISING-2: `whole` drops cents on a big total
-    : kind === "percent" ? `${shown}%`
-    : kind === "date" ? displayDate(shown)   // FLOWS-15 item 3: a date answer reads as a date, never a number
-    : ago ? agoLabel(shown)   // FIX-72: days since something, in words: "Today", "Yesterday", "3 days ago"
-    : Number(shown).toLocaleString("en-US") + suffix;
-  data["data-shown"] = text;   // FIX-60: the words drawn, for the units check
 
   if (variant === "inline" || variant === "cell") {
     return (
