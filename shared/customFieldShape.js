@@ -14,6 +14,7 @@
 
 import { normalizeDate, normalizeMoney } from "./importShape.js";
 import { countLabel } from "./countWords.js";
+import { doNotHeader } from "./doNotWords.js";
 
 export const CF_TYPES = ["text", "long_text", "number", "money", "date", "select", "multi_select", "checkbox"];
 
@@ -171,16 +172,7 @@ const EXCLUSION_HDR_PROBES = [
   [/^deceased('s)? date\??$/, "deceasedDate"],
   [/^date (of )?deceased\??$/, "deceasedDate"],
   [/^date of death\??$/, "deceasedDate"],
-  [/^(do ?not ?solicit|no solicitation|dns)\??$/, "doNotSolicit"],
-  [/^(do ?not ?contact|no (further )?contact|dnc)\??$/, "doNotContact"],
-  [/^(do ?not ?mail|no mail(ings?)?)\??$/, "doNotMail"],
-  [/^(do ?not ?e ?-?mail|no e ?-?mail)\??$/, "doNotEmail"],
   [/^opt(ed)?[ -]?out\??$/, "doNotSolicit"],
-  // the smart-apostrophe family — normalizeHeaderText folds ’ to ' first
-  [/^don't solicit\??$/, "doNotSolicit"],
-  [/^don't contact\??$/, "doNotContact"],
-  [/^don't mail\??$/, "doNotMail"],
-  [/^don't e ?-?mail\??$/, "doNotEmail"],
 ];
 
 // classifyExclusionHeader(header) → 'deceased' | 'deceasedDate' |
@@ -196,7 +188,9 @@ export function classifyExclusionHeader(header) {
   const h = normalizeHeaderText(header);
   if (!h) return null;
   for (const [re, flag] of EXCLUSION_HDR_PROBES) if (re.test(h)) return flag;
-  return null;
+  // FIX-153: each do-not mark's headers are one list, the everyday import screen's too. This screen has no do-not-call mark.
+  const mark = doNotHeader(header);
+  return mark === "doNotCall" ? null : mark;
 }
 
 // detectExclusionColumn(header, values) → null, or

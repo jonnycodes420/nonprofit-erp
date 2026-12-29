@@ -176,7 +176,7 @@
     "anonymous": 0,
     "splits": 224,
     "deceased": 56,
-    "doNotContact": 103,
+    "doNotContact": 0,
     "noEmail": 183,
     "twoEmails": 831,
     "byFund": {
@@ -297,7 +297,8 @@
         "dnc": false,
         "noEmail": false
       }
-    ]
+    ],
+    "doNotSolicit": 103
   },
   "donorperfect": {
     "system": "DonorPerfect",
