@@ -91,6 +91,8 @@ Read this when you touch memberships, levels, renewals or member benefits.
 - **Every query on the page is scoped by (org_id, person_id) from the SESSION**, never from the
   URL or a form field. `tests/members2-isolation.test.js` plants the three ways that could
   break. (MEMBERS-2)
+- **What it says they gave is the profile's Lifetime (`donorTotals.js`), and its rows are every gift that counts, refunds in, with no limit.**
+  An old system's total is one last row. A plan reads as running only when `recurringPlans.js donorStanding()` says it is charging. (FIX-188)
 - **The link comes back in a response ONLY under TEST_MODE.** A staff member who could read a
   token could open somebody else's page, so "Send their page link" returns a sentence and
   nothing else. (MEMBERS-2)

@@ -13,9 +13,10 @@
 //   §6 twenty changes at once
 //   §7 a pause whose day has come, and a change nobody finished
 //   §8 what its money review found: an answer that comes too late, an invoice still to be put away, an old failure, a fee, money during a stop
+//   §9 FIX-235: a donor's new card, against every state a gift can be in, every answer Stripe can give, and a Stop or a Pause at the same moment
 //
 // HOW IT GOES RED: on main §1 to §5 do (docs/history/FIX-199.md has the counts). Planted: the second read inside the lock taken
-// out (§4); Stripe's refusal swallowed (§2); cancel_at_period_end put back (§1).
+// out (§4); Stripe's refusal swallowed (§2); cancel_at_period_end put back (§1). §9: docs/history/FIX-235.md has what was planted.
 "use strict";
 
 const http = require("http");
@@ -37,6 +38,7 @@ const only = (process.env.F199_ONLY || "").split(",").filter(Boolean), runs = n 
 
 // ── the stand-in Stripe ──
 const subs = new Map(), invoices = new Map(), asked = [], answered = new Map();
+const setups = new Map(), charges = [], gates = new Set();   // FIX-235. gates: each is asked about every request, and may hold it, drop it ("drop"), do it and say nothing ("lose"), do it and stop half way through the answer ("half"), or answer it itself ([status, body])
 const how = { write: "ok", read: "ok", slow: 0, hold: null };   // write: ok | no | lost-done | lost-not | busy | broken (both: nothing done yet) | noplan (invoices yes, the plan no). read: ok | down | after (down once a change was sent)
 const err = (st, code, message) => [st, { error: { type: st >= 500 ? "api_error" : "invalid_request_error", code, message } }];
 const shown = s => ({ ...s, latest_invoice: s.latest_invoice || null });
@@ -47,12 +49,18 @@ function write(method, path, b) {
     if (!s || (method === "DELETE" && s.status === "canceled")) return err(404, "resource_missing", "No such subscription");
     if (s.status === "canceled") return err(400, "x", "A canceled subscription can only update its cancellation_details and metadata.");
     if (method === "DELETE") { s.status = "canceled"; for (const i of invoices.values()) if (i.subscription === s.id && ["open", "draft"].includes(i.status)) i.auto_advance = false; return [200, shown(s)]; }
+    if (b.has("default_payment_method")) s.default_payment_method = b.get("default_payment_method");
     if (b.has("cancel_at_period_end")) s.cancel_at_period_end = b.get("cancel_at_period_end") === "true";
     if (b.get("pause_collection") === "") s.pause_collection = null;
     if (b.has("pause_collection[behavior]")) s.pause_collection = { behavior: b.get("pause_collection[behavior]"), resumes_at: Number(b.get("pause_collection[resumes_at]")) || null };
     if (b.has("items[0][price_data][unit_amount]")) s.items.data[0].price = { currency: "usd", unit_amount: Number(b.get("items[0][price_data][unit_amount]")),
       recurring: { interval: b.get("items[0][price_data][recurring][interval]"), interval_count: Number(b.get("items[0][price_data][recurring][interval_count]")) || 1 } };
     return [200, shown(s)];
+  }
+  if ((m = /^\/v1\/invoices\/([^/?]+)\/pay$/.exec(path))) {
+    const i = invoices.get(m[1]), s = subs.get(i.subscription), pm = s.default_payment_method; if (i.status !== "open") return err(400, "x", "Invoice is " + i.status);
+    if (/declined/.test(pm)) return [402, { error: { type: "card_error", code: "card_declined", message: "Your card was declined." } }];
+    i.status = "paid"; if (s.status === "past_due") s.status = "active"; charges.push({ sub: s.id, pm, at: secs() }); return [200, i];
   }
   if ((m = /^\/v1\/invoices\/([^/?]+)(\/void)?$/.exec(path))) {
     const i = invoices.get(m[1]); if (!i) return err(404, "resource_missing", "No such invoice");
@@ -65,7 +73,12 @@ function write(method, path, b) {
 }
 const mock = http.createServer((rq, rs) => { let raw = ""; rq.on("data", c => { raw += c; }); rq.on("end", async () => {
   const u = new URL(rq.url, "http://x"), say = ([st, o]) => { rs.writeHead(st, { "Content-Type": "application/json" }); rs.end(JSON.stringify(o)); };
+  let gate = null; for (const g of [...gates]) gate = (await g(rq.method, u.pathname)) || gate;
+  if (gate === "drop") return rs.destroy();
+  if (gate === "half") { if (/\/pay$/.test(u.pathname)) write(rq.method, u.pathname, new URLSearchParams(raw)); rs.writeHead(200, { "Content-Type": "application/json", "Content-Length": "900" }); return rs.write('{"id":"x_1",'); }
+  if (Array.isArray(gate)) return say(gate);
   if (rq.method === "GET") {
+    const si = /^\/v1\/setup_intents\/([^/]+)$/.exec(u.pathname); if (si) return say([200, setups.get(si[1])]);
     const s = /^\/v1\/subscriptions\/([^/]+)$/.exec(u.pathname), i = /^\/v1\/invoices\/([^/]+)$/.exec(u.pathname), of = (s && s[1]) || u.searchParams.get("subscription");
     const down = how.read === "down" || (how.read === "after" && asked.some(a => a.path.includes(of))), c = /^\/v1\/customers\/([^/]+)$/.exec(u.pathname);
     if ((s || i) && down) return rs.destroy();
@@ -86,7 +99,7 @@ const mock = http.createServer((rq, rs) => { let raw = ""; rq.on("data", c => { 
   if (how.write === "noplan" && /subscriptions/.test(u.pathname)) return say(err(400, "x", "Stripe said no"));
   const a = key && answered.has(key) ? answered.get(key) : write(rq.method, u.pathname, b);
   if (key) answered.set(key, a);
-  if (about && how.write === "lost-done") return rs.destroy();
+  if (gate === "lose" || (about && how.write === "lost-done")) return rs.destroy();
   say(a);
 }); });
 
@@ -392,6 +405,142 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     invoices.get(`in_ms_${T}`).status = "paid"; await wait(1100); const paidAt = secs(); await wait(1100);
     const e1 = await invoiceEvent("ms", "payment_succeeded", { paidAt, id: "evt_ms" + T }); await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); const e2 = await invoiceEvent("ms", "payment_succeeded", { paidAt, id: "evt_ms" + T }); await wait(300);
     ok("§8 money taken while a stop waited: no \"all set\" email, and staff get the task", e1 === 500 && e2 === 200 && (await row("ms")).status === "canceled" && !mailTo("ms").some(m => /all set/.test(m.subject)) && (await tasks("ms")).filter(x => /arrived after/.test(x)).length === 1, [e1, e2, (await row("ms")).status, mailTo("ms"), await tasks("ms")]);
+  }
+
+  // ═══ §9 ═══  FIX-235
+  if (runs(9)) {
+    let nc = 0;
+    // The donor saves a new card on Stripe's page, and Stripe tells Steward.
+    const newCard = (k, x = {}) => { const id = x.si || `seti_${k}_${T}_${++nc}`; setups.set(id, { id, object: "setup_intent", metadata: { subscription_id: S(k), org_id: ORG, ...(x.proposal ? { proposal_id: x.proposal } : {}) }, payment_method: x.pm || "pm_new_" + k });
+      return fire("checkout.session.completed", { id: "cs_" + id, object: "checkout.session", mode: "setup", setup_intent: id, metadata: {} }, x); };
+    const took = k => charges.filter(c => c.sub === S(k)), saved = async k => (await q("SELECT COUNT(*)::int n FROM payment_recovery_events WHERE subscription_id=$1 AND type='card_updated'", [S(k)]))[0].n;
+    const told = async k => { for (const c of took(k)) { await paid(k); await invoiceEvent(k, "payment_succeeded", { paidAt: c.at }); } await wait(300); };   // Stripe tells of what it took
+    const holdAt = (m, re) => { let go, at; const seen = new Promise(z => { at = z; }), open = new Promise(z => { go = z; }); const g = async (mm, p) => { if (mm === m && re.test(p)) { at(); await open; } }; gates.add(g);
+      return { seen: Promise.race([seen, wait(3000)]), go: () => { go(); gates.delete(g); } }; };
+    const INV = k => `in_${k}_${T}`;
+    // What is on file against what was charged: `want` is { n, at: Steward's status, card: the new one in Stripe, says: "card updated" lines, answer }
+    async function is(k, answer, want) {
+      await told(k); const r = await row(k), s = subs.get(S(k)), g = (await q("SELECT COUNT(*)::int n FROM gifts WHERE donor_id=$1", [D(k)]))[0].n, set = mailTo(k).filter(m => /all set/.test(m.subject)).length;
+      const got = { n: took(k).length, at: r.status, card: s.default_payment_method === "pm_new_" + k, says: await saved(k), answer: [].concat(answer).join() }, w = { ...want, answer: [].concat(want.answer || 200).join() }, bad = [];
+      for (const f of Object.keys(got)) if (got[f] !== w[f]) bad.push(`${f} ${got[f]}, not ${w[f]}`);
+      if (g !== got.n) bad.push(`${g} gifts saved for ${got.n} payments`);
+      if (set !== (want.n && r.status === "recovered" ? 1 : 0)) bad.push(`${set} "all set" emails`);
+      return bad.length ? [`${k}: ${bad.join("; ")}`] : [];
+    }
+    const NO = { n: 0, card: false, says: 0 }, KEPT = { n: 0, card: true, says: 1 };
+
+    // running
+    await plan("vlate", "past_due"); await plan("vfine", "active"); await plan("vdec", "past_due"); await plan("vtwin", "past_due");
+    const bad1 = [...await is("vlate", await newCard("vlate"), { ...KEPT, n: 1, at: "recovered" }), ...await is("vfine", await newCard("vfine"), { ...KEPT, at: "active" }),
+      ...await is("vdec", await newCard("vdec", { pm: "pm_declined" }), { ...KEPT, card: false, at: "past_due" }),
+      ...await is("vtwin", await Promise.all([1, 2].map(() => newCard("vtwin", { id: "evt_vtwin" + T, si: "seti_vtwin" + T }))), { ...KEPT, n: 1, at: "recovered", answer: [200, 200] })];
+    ok("§9 a running gift: the late payment is tried once on the new card, even told twice at once, and nothing is charged when nothing is owed or the card is declined", !bad1.length, bad1);
+
+    // stopped
+    await plan("vhalt", "past_due"); await portal("vhalt", "cancel"); invoices.get(INV("vhalt")).status = "open";
+    await plan("vearly", "past_due"); await q("UPDATE recurring_subscriptions SET status='canceled', canceled_at=NOW()-interval '2 days', next_dunning_at=NULL WHERE id=$1", [R("vearly")]); subs.get(S("vearly")).cancel_at_period_end = true;
+    await plan("vgone", "past_due"); subs.get(S("vgone")).status = "canceled";
+    await plan("vend", "past_due"); subs.get(S("vend")).cancel_at_period_end = true;
+    const endAt = k => subs.get(S(k)).items.data[0].current_period_end;   // Stripe's newer way to say "ends at the end of its period" is a day, and a day further on is a gift still running
+    await plan("vendat", "past_due"); subs.get(S("vendat")).cancel_at = endAt("vendat"); await plan("vfar", "past_due"); subs.get(S("vfar")).cancel_at = endAt("vfar") + 90 * DAY;
+    const bad2 = [...await is("vendat", await newCard("vendat"), { ...KEPT, at: "past_due" }), ...await is("vfar", await newCard("vfar"), { ...KEPT, n: 1, at: "recovered" }), ...await is("vhalt", await newCard("vhalt"), { ...NO, at: "canceled" }), ...await is("vearly", await newCard("vearly"), { ...NO, at: "canceled" }), ...await is("vgone", await newCard("vgone"), { ...NO, at: "past_due" }),
+      ...await is("vend", await newCard("vend"), { ...KEPT, at: "past_due" })];
+    ok("§9 a stopped gift with an unpaid invoice still open: no card is saved and nothing is charged. One ending in Stripe by itself isn't charged either", !bad2.length, bad2);
+
+    // paused, here or in Stripe
+    const past = new Date(testNow() - 3600e3).toISOString();
+    await plan("vheld", "paused"); bill("vheld", "open"); await plan("vpage", "past_due"); subs.get(S("vpage")).pause_collection = { behavior: "void", resumes_at: null }; await plan("vnewp", "past_due"); subs.get(S("vnewp")).status = "paused";
+    await plan("vday", "paused", { resumeAt: past }); bill("vday", "open"); subs.get(S("vday")).pause_collection = null;
+    const bad3 = [...await is("vheld", await newCard("vheld"), { ...KEPT, at: "paused" }), ...await is("vpage", await newCard("vpage"), { ...KEPT, at: "past_due" }), ...await is("vnewp", await newCard("vnewp"), { ...KEPT, at: "past_due" }),
+      ...await is("vday", await newCard("vday"), { ...KEPT, at: "paused" })];
+    ok("§9 a paused gift, in Steward or in either of Stripe's two ways: the card is kept for when it starts again, and nothing is charged", !bad3.length, bad3);
+    if (PC) { await plan("vnday", "paused", { resumeAt: past }); subs.get(S("vnday")).status = "paused"; subs.get(S("vnday")).pause_collection = null; await PC.settleDue({ orgId: ORG });
+      ok("§9 a gift Stripe calls paused is still paused when its day has come", (await row("vnday")).status === "paused", (await row("vnday")).status); }
+
+    // a stop or a pause whose answer hasn't come
+    const bad4 = [];
+    for (const [k, act, at] of [["vwstop", "cancel", "canceled"], ["vwpause", "pause", "paused"]]) {
+      await plan(k, "past_due"); if (act === "pause") invoices.get(INV(k)).status = "paid"; how.write = "busy"; const w = await portal(k, act); how.write = "ok"; invoices.get(INV(k)).status = "open";
+      const x = { id: `evt_${k}${T}`, si: `seti_${k}${T}` }, a = await newCard(k, x); bad4.push(...await is(k, [w.status, a], { ...NO, at: "past_due", answer: [503, 500] }));
+      if (act === "cancel") subs.get(S(k)).status = "canceled"; else subs.get(S(k)).pause_collection = { behavior: "void", resumes_at: null };
+      if (PC) await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); if (invoices.get(INV(k)).status === "void") invoices.get(INV(k)).status = "open";
+      bad4.push(...await is(k, await newCard(k, x), act === "cancel" ? { ...NO, at } : { ...KEPT, at }));
+    }
+    ok("§9 a stop or a pause still waiting for Stripe's answer: nothing is saved or charged, the message is asked for again, and once it is settled nothing is charged either", !bad4.length, bad4);
+
+    // at the same moment
+    const bad5 = [];
+    for (const [k, act, at] of [["vastop", "cancel", "canceled"], ["vapause", "pause", "paused"]]) {   // the money is being asked for when it is pressed
+      await plan(k, "past_due"); const h = holdAt("POST", new RegExp(INV(k) + "/pay$")), c = newCard(k); await h.seen; const p = portal(k, act); await wait(400); const early = (await row(k)).status; h.go(); const [a, b] = await Promise.all([c, p]);
+      bad5.push(...await is(k, [a, b.status, early], { ...KEPT, n: 1, at, answer: [200, 200, "past_due"] }), ...(await agree(k)).map(x => `${k}: ${x}`));
+    }
+    ok("§9 Stop or Pause pressed while the payment is being asked for: that one payment is taken, once, and then the gift is stopped or paused", !bad5.length, bad5);
+    const bad6 = [];
+    for (const [k, act, at, m, re] of [["vbstop", "cancel", "canceled", "DELETE", new RegExp(S("vbstop"))], ["vbpause", "pause", "paused", "POST", new RegExp(INV("vbpause") + "/void$")]]) {
+      await plan(k, "past_due"); const h = holdAt(m, re), p = portal(k, act); await h.seen; const c = newCard(k); await wait(700); h.go(); const [b, a] = await Promise.all([p, c]);
+      bad6.push(...await is(k, [a, b.status], { ...(act === "cancel" ? NO : KEPT), at, answer: [200, 200] }), ...(await agree(k)).map(x => `${k}: ${x}`));
+    }
+    ok("§9 Stop or Pause pressed first: it wins, and nothing is charged", !bad6.length, bad6);
+
+    // Stripe can't say, at each question before the payment
+    const bad7 = [], down = [500, { error: { type: "api_error", message: "Stripe broke" } }], full = [429, { error: { type: "invalid_request_error", code: "rate_limit", message: "Too many requests" } }];
+    for (const [k, m, re, answer] of [["vqsetup", "GET", /setup_intents/, "drop"], ["vqplan", "GET", new RegExp(S("vqplan") + "$"), "drop"], ["vqsave", "POST", new RegExp(S("vqsave") + "$"), "drop"], ["vqsavb", "POST", new RegExp(S("vqsavb") + "$"), down], ["vqowed", "GET", new RegExp(INV("vqowed") + "$"), "drop"],
+      ["vqbusy", "POST", new RegExp(INV("vqbusy") + "/pay$"), full]]) {
+      await plan(k, "past_due"); const g = (mm, p) => (mm === m && re.test(p) ? answer : undefined), x = { id: `evt_${k}${T}`, si: `seti_${k}${T}` }; gates.add(g); const a = await newCard(k, x); gates.delete(g);
+      const then = [took(k).length, await saved(k)].join(); bad7.push(...await is(k, [a, then, await newCard(k, x), await newCard(k, x)], { ...KEPT, n: 1, at: "recovered", answer: [500, "0,0", 200, 200] }));
+    }
+    ok("§9 Stripe can't say how the gift is, whether the card was saved or what is owed: nothing is charged and the message is asked for again. Told again, the payment is tried, once", !bad7.length, bad7);
+
+    // the payment itself is never answered
+    const bad8 = [], hit = new Map(), asks = k => hit.get(k) || 0;
+    for (const [k, answer, n] of [["vpdone", "lose", 1], ["vpnot", "drop", 0], ["vpbroke", down, 0]]) {
+      await plan(k, "past_due"); const g = (m, p) => (m === "POST" && p === `/v1/invoices/${INV(k)}/pay` ? (hit.set(k, asks(k) + 1), answer) : undefined), x = { id: `evt_${k}${T}`, si: `seti_${k}${T}` };
+      gates.add(g); const a = await newCard(k, x), was = asks(k), b = await newCard(k, x); gates.delete(g);
+      bad8.push(...await is(k, [a, b], { ...KEPT, n, at: n ? "recovered" : "past_due", answer: [200, 200] }), ...(!was || asks(k) !== was ? [`${k}: asked ${was} times, then ${asks(k)}`] : []));
+    }
+    ok("§9 the payment is never answered: it may have been taken, so it isn't asked for a second time", !bad8.length, bad8);
+
+    // two cards, a proposal, and somebody else's plan
+    await plan("vtwo", "past_due"); const t0 = secs(); await Promise.all([newCard("vtwo", { pm: "pm_first", at: t0 - 5 }), newCard("vtwo", { at: t0 })]); const two = await is("vtwo", 200, { ...KEPT, n: 1, at: "recovered", says: await saved("vtwo") });
+    await plan("vold", "active"); await newCard("vold", { at: t0 }); const old = await is("vold", await newCard("vold", { pm: "pm_first", at: t0 - 60 }), { ...KEPT, at: "active" });
+    ok("§9 two different cards at once: one payment, and the newer card stays, also when the older one is told later", !two.length && !old.length, [two, old]);
+    await plan("vprop", "past_due"); await q(`INSERT INTO recurring_proposals (id,org_id,donor_id,subscription_id,kind,token_hash,expires_at,created_by,created_by_name) VALUES ($1,$2,$3,$4,'card_update',$1,NOW()+interval '7 days',${SYS})`, ["rp_v" + T, ORG, D("vprop"), R("vprop")]);
+    const pr = await is("vprop", await newCard("vprop", { proposal: "rp_v" + T }), { ...KEPT, n: 1, at: "recovered" }), [ps] = await q("SELECT status FROM recurring_proposals WHERE id=$1", ["rp_v" + T]);
+    ok("§9 a card asked for in a proposal: the same, and the proposal is done", !pr.length && ps.status === "completed", [pr, ps]);
+
+    // an answer that starts and never finishes
+    const badH = [];
+    await Promise.all([["vhplan", "GET", `/v1/subscriptions/${S("vhplan")}`, 0], ["vhpay", "POST", `/v1/invoices/${INV("vhpay")}/pay`, 1]].map(async ([k, m, path, n]) => {
+      await plan(k, "past_due"); let first = true, at; const seen = new Promise(z => { at = z; }), g = (mm, p) => { if (first && mm === m && p === path) { first = false; at(); return "half"; } }; gates.add(g);
+      const c = newCard(k); await Promise.race([seen, wait(3000)]); const t = performance.now(), b = await portal(k, "cancel"), ms = Math.round(performance.now() - t), a = await Promise.race([c, wait(3000).then(() => "nothing")]); gates.delete(g);
+      if (b.status !== 200) badH.push(`${k}: Stop answered ${b.status} after ${ms} ms`);
+      badH.push(...await is(k, a, { ...(n ? KEPT : NO), n, at: "canceled", answer: n ? 200 : 500 }));
+    }));
+    ok("§9 Stripe's answer starts and never finishes, for the plan and for the payment: the gift is let go, Stop goes through, and at most the payment already asked for is taken", !badH.length, badH);
+
+    // a Stripe that takes 20 seconds
+    const slow = [["vsplan", "GET", new RegExp(S("vsplan") + "$")], ["vssave", "POST", new RegExp(S("vssave") + "$")], ["vspay", "POST", new RegExp(INV("vspay") + "/pay$")]], bad9 = [];
+    await Promise.all(slow.map(async ([k, m, re]) => {
+      await plan(k, "past_due"); let first = true, at; const seen = new Promise(z => { at = z; }); const g = async (mm, p) => { if (first && mm === m && re.test(p)) { first = false; at(); if (k === "vspay") invoices.get(INV(k)).processing = true; await wait(20000); } }; gates.add(g);
+      const c = newCard(k); await Promise.race([seen, wait(3000)]); const t = performance.now(), b = await portal(k, "cancel"), ms = Math.round(performance.now() - t), a = await c; await wait(Math.max(0, 21500 - (performance.now() - t))); gates.delete(g);
+      const n = k === "vspay" ? 1 : 0; if (n) { invoices.get(INV(k)).processing = false; if (PC) await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); }
+      if (b.status !== 200 || ms >= 20000) bad9.push(`${k}: Stop answered ${b.status} after ${ms} ms: ${b.body.message || ""}`);
+      bad9.push(...await is(k, a, { ...(n ? KEPT : NO), n, at: "canceled", answer: n ? 200 : 500 }), ...(await agree(k)).map(x => `${k}: ${x}`));
+    }));
+    ok("§9 a Stripe that takes 20 seconds while the donor presses Stop: Stop goes through before the donor is told to wait, and at most the payment already asked for is taken", !bad9.length, bad9);
+    ok("§9 every card saved and every payment asked for carried a key made from its message", asked.filter(r => /\/pay$/.test(r.path) || /default_payment_method/.test(r.body)).every(r => /^card:evt_/.test(r.key || "")));
+
+    // the read-only count of what may already have happened
+    await plan("vktry", "paused"); bill("vktry", "open"); await plan("vkheld", "paused"); bill("vkheld", "open", { auto_advance: false }); await plan("vkapart", "past_due"); subs.get(S("vkapart")).pause_collection = { behavior: "void", resumes_at: null };
+    for (const [k, kinds, giftAt] of [["vkpast", ["paused"], 1], ["vkrun", ["paused", "resumed"], 1], ["vknone", ["paused"], 0]]) {
+      await plan(k, "paused");
+      for (const [i, kind] of kinds.entries()) await q("INSERT INTO recurring_change_log (id,org_id,subscription_id,donor_id,kind,actor,created_at) VALUES ($1,$2,$3,$4,$5,'donor',NOW()-make_interval(mins => $6))", [`rcl_${k}${i}${T}`, ORG, R(k), D(k), kind, 300 - i * 60]);
+      await q("INSERT INTO payment_recovery_events (id,org_id,donor_id,subscription_id,type,stripe_event_id,detail,created_at) VALUES ($1,$2,$3,$4,'card_updated',$1,'{}'::jsonb,NOW()-interval '2 hours')", ["pre_" + k + T, ORG, D(k), S(k)]);
+      if (giftAt) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,recurring_subscription_id,created_at,created_by,created_by_name) VALUES ($1,$2,$3,25,CURRENT_DATE::text,'online',$4,NOW()-interval '119 minutes',${SYS})`, ["g_" + k + T, ORG, D(k), R(k)]);
+    }
+    const said = await new Promise(z => require("child_process").execFile(process.execPath, [require("path").join(__dirname, "../scripts/ops/fix235-paused-plans-readonly.js")], { env: process.env }, (e, out, er) => z(out + er)));
+    const listed = n => (said.split(new RegExp(`^${n}\\. `, "m"))[1] || "").split(/^\d\. /m)[0], has = (n, k) => listed(n).includes(R(k));
+    ok("§9 the count lists a paused gift still being tried, one that Stripe has paused and Steward hasn't, and a card change that may have charged a paused one, and nothing else of these", has(1, "vktry") && !has(1, "vkheld") && has(2, "vkapart") && !has(2, "vlate") && has(3, "vkpast") && !has(3, "vkrun") && !has(3, "vknone") && !/\$|@/.test(said), said);
   }
 
   sink.close(); mock.close(); await closeDb(); summary();

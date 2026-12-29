@@ -5,8 +5,7 @@
 // somewhere else, never a second copy:
 //   gave         bunt.js gaveBetween: the half of LYBUNT ("gave last year" AND NOT "gave this year" IS
 //                buntSql("lybunt"), the rule reportBuntList runs)
-//   gaveOver     the Donors list's gaveOver (groups.js): more than the amount in all, counting gifts
-//                (money.js GIFT) in the window
+//   gaveOver     the Donors list's gaveOver (groups.js): more than the amount in all in the window, refunds taken off (LEFT)
 //   gaveToFund   fundLines.js FUND_HIT: a gift's fund lines, or the gift itself when it has none
 //   schedule     recurringPlans.js PLANS, running: the plans the Recurring headline counts
 //   gaveBetweenAmounts   REPORTS-9: gaveOver's own sum, from a low end to a high end with BOTH ends in it
@@ -20,7 +19,7 @@
 // Every builder returns { sql, args } with `?` placeholders over person alias `a`, in order; the report
 // builder binds them as $n. A window is { from, to } civil days, or null for ever.
 "use strict";
-const { GIFT, MONEY_SUM } = require("./money");
+const { GIFT, MONEY, MONEY_SUM } = require("./money");
 const { gaveBetween } = require("./bunt");
 const { FUND_HIT, GIFT_FUND_ROWS } = require("./fundLines");
 const { PLANS } = require("./recurringPlans");
@@ -33,16 +32,21 @@ function gave(a, w) {
   return { sql: gaveBetween(a), args: [w.from, w.to] };
 }
 
+// FIX-211: what person `a` gave less what went back, over the gift rows `go` that `scope` keeps: $300 given and $100 refunded
+// is $200. It is the money in the dates, as every total is, and never more than the gifts in them that were kept: a gift
+// refunded in full after the dates ended is not somebody's giving, so it can't bring them into a group either.
+const LEFT = (a, scope = "") => `(SELECT LEAST(COALESCE(SUM(go.amount), 0), COALESCE(SUM(go.amount) FILTER (WHERE ${GIFT("go")}), 0)) FROM gifts go WHERE go.org_id = ${a}.org_id AND go.donor_id = ${a}.id AND ${MONEY("go")}${scope})`;
+
 function gaveOver(a, w, dollars) {
   const s = span("go", w);
-  return { sql: `(SELECT COALESCE(SUM(go.amount), 0) FROM gifts go WHERE go.org_id = ${a}.org_id AND go.donor_id = ${a}.id AND ${GIFT("go")}${s.sql}) > ?`,
+  return { sql: `${LEFT(a, s.sql)} > ?`,
     args: [...s.args, dollars] };
 }
 
 // low and high in dollars, either null (no end there). Someone who gave nothing did not give between anything.
 function gaveBetweenAmounts(a, w, low, high) {
   const s = span("go", w);
-  const sum = `(SELECT COALESCE(SUM(go.amount), 0) FROM gifts go WHERE go.org_id = ${a}.org_id AND go.donor_id = ${a}.id AND ${GIFT("go")}${s.sql})`;
+  const sum = LEFT(a, s.sql);
   const from = low != null && low > 0 ? low : null;
   if (from != null && high != null) return { sql: `(${sum} BETWEEN ? AND ?)`, args: [...s.args, from, high] };
   if (from != null) return { sql: `(${sum} >= ?)`, args: [...s.args, from] };
@@ -90,4 +94,4 @@ function GIVEN(a, w) {
 
 const givesOnSchedule = a => ({ sql: `EXISTS (SELECT 1 FROM ${PLANS()} sp WHERE sp.org_id = ${a}.org_id AND sp.donor_id = ${a}.id AND sp.running)`, args: [] });
 
-module.exports = { gave, gaveOver, gaveBetweenAmounts, gaveToFund, gaveBy, givesOnSchedule, givesMonthly, mailable, GIVEN, peoplePerChoice };
+module.exports = { LEFT, gave, gaveOver, gaveBetweenAmounts, gaveToFund, gaveBy, givesOnSchedule, givesMonthly, mailable, GIVEN, peoplePerChoice };

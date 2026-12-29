@@ -215,6 +215,27 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     ok(top.people_count === stopped.length && top.largest.every(p => stopped.includes(p.id)), "the reason worth the most first, with its people", top);
   }
   {
+    // FIX-211 item 3: somebody whose only row in a stretch is a refund of an earlier gift gave nothing in it. Ida gave before
+    // both stretches and got $100 back today; Otto gave last year and got $50 back today. Red on main: Ida "came back" and
+    // Otto "gave both years, less this year".
+    const old = FX.add(prev.from, -30), who = [["d_ag_ida", "Ida Renfro", 500, old, -100], ["d_ag_otto", "Otto Renfro", 300, prev.from, -50]];
+    for (const [id, name, amount, date, back] of who) {
+      await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,created_by,created_by_name) VALUES ($1,$2,$3,$4,'active','["donor"]'::jsonb,'system:test','test')`, [id, FX.ORG, name, `${id}@example.org`]);
+      await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'Cash',NULL,'system:test','test'),($6,$2,$3,$7,$8,'refund',$1,'system:test','test')`, [`g_${id}`, FX.ORG, id, amount, date, `g_${id}_back`, back, w.today]);
+    }
+    const c2 = await ctxFor(tok, { id: "u_agent_admin", name: "Maren Holloway", role: "admin" });
+    const r = (await runTool("reasons", { topic: "giving_change" }, c2)).result, line = require("../server/atlas/agent/why").sentenceOf(c2.why);
+    const group = async kind => (await api("GET", `/figures/giving-moves/rows?${new URLSearchParams({ ...[...c2.figures.by.values()].find(f => f.source && f.source.key === "giving-moves").source.params, kind, pageSize: 100 })}`, tok)).body.rows || [];
+    const back = await group("refunded"), stopped = await group("stopped"), less = await group("less"), came = await group("back");
+    ok(same(back.map(x => x.name), ["Ida Renfro"]) && Number(back[0].amount) === -100 && back[0].detail === "-$100.00 this time, $0.00 before", "somebody with only a refund in either stretch is in a group of their own, with a minus before the dollar sign", back);
+    ok(stopped.some(x => x.name === "Otto Renfro" && Number(x.amount) === -350) && !less.concat(came).some(x => /Renfro/.test(x.name)), "somebody who gave last year and only got money back this year gave nothing yet this year", { less, came });
+    ok(line.includes("Gave in neither, and earlier gifts were refunded, 1 person, -$100"), "and the answer names that group, its people and its amount", line);
+    const cents = [...c2.figures.by.values()].filter(f => f.source && f.source.key === "giving-moves").map(f => f.cents);
+    ok(cents.reduce((x, y) => x + y, 0) === T.raised(cur) - T.raised(stretch) - 45000, "and the groups still add up to the whole difference, to the cent", [r.figures, cents]);
+    await q("DELETE FROM gifts WHERE org_id=$1 AND donor_id = ANY($2::text[])", [FX.ORG, who.map(x => x[0])]); await q("DELETE FROM donors WHERE org_id=$1 AND id = ANY($2::text[])", [FX.ORG, who.map(x => x[0])]);
+    ok(!r.reasons_worth_the_most_first.some(x => x.people_count === 0) && !line.includes("came back, 0"), "a group nobody is in is not said", line);
+  }
+  {
     // FIX-91 item 1: whoever asks Atlas who to call gets Home's five, in Home's order, without anybody marked do not call.
     let h; for (let i = 0; i < 40; i++) { h = (await cx.get("/home/five")).body; if (!h.preparing) break; await new Promise(s => setTimeout(s, 1000)); }   // the worker works the deck out once
     const five = h.open.map(f => f.donorId), no = new Set((await q("SELECT id FROM donors WHERE org_id=$1 AND (do_not_call IS TRUE OR do_not_contact IS TRUE)", [FX.ORG])).map(x => x.id));
@@ -343,6 +364,9 @@ const JONATHAN = "Find me five donors who gave over $5,000, who I haven't contac
     const then = await ask(tok, "When did Theodora Swale last give?", [person("d_ag_ts"), () => reply({ sentence: "Here is Theodora Swale.", person_ids: ["d_ag_ts"] })]);
     ok(await holds(await ask(tok, "Why is she giving less?", [person("d_ag_ts"), story(["d_ag_ts"])], { followsId: then.req.id }), "d_ag_ts"), "\"she\" is who the conversation is about");
 
+    // FIX-211 item 5: how much a household gave is code's own answer with AI on as well, every member in it, never one of them.
+    const pair = w.people.filter(p => /Whitlock/.test(p.name)), whole = pair.reduce((n, p) => n + T.gave(p, cur), 0), hh = await ask(tok, "How much did the Whitlock household give this fiscal year?", [person(mw), story([mw])]);
+    ok(pair.length === 2 && hh.calls.length === 0 && hh.req.ai === "on" && hh.line.startsWith(`The Whitlocks gave ${usd(whole)} in `) && pair.filter(p => T.gave(p, cur)).every(p => hh.line.includes(`${p.name} ${usd(T.gave(p, cur))}`)), "a household's giving, with AI on: the whole household's, and no model is asked", [hh.line, hh.calls.length, whole]);
     const g = await ask(tok, "Why did we get the $11,000 gift?", [story()]);
     ok(await holds(g, "d_ag_jc"), "one gift, named by its amount: whose it is and what changed", told(g));
     await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,created_by,created_by_name) VALUES ('g_ag_rf',$1,'d_ag_ra',-400,$2,'Cash','g_d_ag_ra_1','system:test','test')`, [FX.ORG, w.today]);
