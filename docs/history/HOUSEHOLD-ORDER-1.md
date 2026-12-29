@@ -13,3 +13,11 @@ Two reads had no order, so the database chose one each time:
 
 §1a of the suite makes each of the two people the main one in turn, so an order left to the database
 is wrong in two of its four cases whichever way it falls.
+
+## Also here: `journeys4-triggers` §6, red about one run in eighteen
+
+The late check of this PR met it (35 people started where 5 were expected). The test names its
+organizations with random letters and then finds people by "_q" and "_k" in their ids. When the random
+letters began with q or k, the search matched everybody in the organization. The name now starts with
+x. With the name forced to start with q the suite fails as CI did; with the fix it passes, also when
+q is the next letter.
