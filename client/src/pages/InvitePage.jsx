@@ -66,6 +66,7 @@ export default function InvitePage() {
   const [confirm, setConfirm] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [formErr, setFormErr] = useState("");
+  const [twoFactor, setTwoFactor] = useState(null);   // FIX-172: { message, url? } when the organization requires two-factor sign-in
 
   useEffect(() => {
     fetch(`${API}/auth/invite/${token}`)
@@ -79,7 +80,7 @@ export default function InvitePage() {
 
   async function handleAccept(e) {
     e.preventDefault();
-    setFormErr("");
+    setFormErr(""); setTwoFactor(null);
     // ACCESS-1: an address that already has an account joins signed in as it.
     const existing = !!(invite && invite.existingAccount);
     if (!existing && !name.trim()) return setFormErr("Please enter your name.");
@@ -94,6 +95,8 @@ export default function InvitePage() {
         body: JSON.stringify(existing ? { token } : { token, name: name.trim(), password }),
       });
       const data = await r.json();
+      if (data.error === "two_factor_required") { setTwoFactor({ message: data.message, url: data.setupUrl }); setSubmitting(false); return; }
+      if (r.ok && data.twoFactorRequired) { setTwoFactor({ message: data.message }); setStatus("accepted"); return; }   // the account is made; no session until it is set up
       if (!r.ok) { setFormErr(data.message || data.error || "Something went wrong."); setSubmitting(false); return; }
 
       localStorage.setItem("npe_token", data.token);
@@ -142,7 +145,10 @@ export default function InvitePage() {
         <div style={{ ...cardStyle, textAlign: "center" }}>
           <div style={{ width: 48, height: 48, background: T.gold100, border: `1px solid ${T.gold}`, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px", fontSize: 22, color: T.forest }}>✓</div>
           <div style={{ fontFamily: "var(--font-serif)", fontSize: 24, fontWeight: 400, color: T.ink, marginBottom: 8 }}>Welcome aboard</div>
-          <div style={{ fontSize: 14, color: T.ink3 }}>Taking you to your workspace…</div>
+          {twoFactor ? <>
+            <div style={{ fontSize: 14, color: T.ink3, lineHeight: 1.55 }}>{twoFactor.message}</div>
+            <Link to="/login" data-testid="invite-sign-in" style={{ display: "block", marginTop: 18, background: T.gold, borderRadius: 10, padding: "13px 20px", color: T.ink, fontSize: 15, fontWeight: 700, textDecoration: "none" }}>Sign in</Link>
+          </> : <div style={{ fontSize: 14, color: T.ink3 }}>Taking you to your workspace…</div>}
         </div>
       </Shell>
     );
@@ -181,6 +187,12 @@ export default function InvitePage() {
             <input style={inputStyle} type="password" placeholder="Repeat password" value={confirm} onChange={e => setConfirm(e.target.value)} />
           </Field>}
 
+          {twoFactor && (
+            <div role="alert" style={{ background: T.gold100, border: `1px solid ${T.gold}`, borderRadius: 8, padding: "10px 14px", fontSize: 13, color: T.ink, lineHeight: 1.5 }}>
+              {twoFactor.message}
+              {twoFactor.url && <a href={twoFactor.url} data-testid="invite-setup" style={{ display: "block", width: "fit-content", marginTop: 6, color: T.forest, fontWeight: 700 }}>Set up two-factor sign-in</a>}
+            </div>
+          )}
           {formErr && (
             <div style={{ background: T.terra100, border: `1px solid ${T.terra200}`, borderRadius: 8, padding: "10px 14px", fontSize: 13, color: T.red }}>
               {formErr}

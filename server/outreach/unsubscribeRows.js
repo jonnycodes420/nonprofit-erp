@@ -1,7 +1,7 @@
 // server/outreach/unsubscribeRows.js · FIX-146. THE ROWS AN UNSUBSCRIBE WRITES HERE (server/core/unsubscribed.js asks).
 // Loaded by server/boot/signalReaders.js.
 "use strict";
-const { runTx, withTransaction } = require("../../db");
+const { query, runTx, withTransaction } = require("../../db");
 const { newId } = require("../shared/newId");
 
 require("../core/unsubscribed").wire({
@@ -18,6 +18,8 @@ require("../core/unsubscribed").wire({
     await runTx(client, "INSERT INTO email_suppressions (id, org_id, email, reason, source) VALUES (?,?,?,?,?)", [newId("sup"), null, email, "unsubscribed", from]);
     await runTx(client, "UPDATE sequence_enrollments SET status='unsubscribed', completed_at=NOW() WHERE status='active' AND donor_id = ANY(?)", [donorIds]);
   }),
+  stopped: async (orgId, emails) => new Set((emails.length ? await query(`SELECT DISTINCT LOWER(email) AS e FROM email_suppressions
+      WHERE (org_id=? OR org_id IS NULL) AND LOWER(email) = ANY(?::text[]) AND source NOT LIKE 'import:%'`, [orgId, emails]) : []).map(r => r.e)),
   since: async (q, orgId, emails, when) => (emails.length ? await q(`SELECT DISTINCT LOWER(TRIM(email)) AS e FROM email_suppressions
       WHERE org_id=? AND LOWER(email) = ANY(?::text[]) AND reason='unsubscribed' AND source NOT LIKE 'import:%' AND created_at > ?`, [orgId, emails, when]) : []).map(r => r.e),
 });

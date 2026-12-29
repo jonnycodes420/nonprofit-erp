@@ -18,7 +18,9 @@ const GROUPS = {
   addresses: ["client/src/lib/appUrls.js", "client/src/lib/fromPublicPages.js", "client/src/lib/tabRegistry.js"],   // every staff page and the page editor load all three
   words: ["shared/vocabulary.js", "client/src/lib/orgPhoto.js"],   // Home loads both
   beacons: ["client/src/lib/vercelBeacons.jsx", "client/node_modules/@vercel/analytics/dist/react/index.mjs", "client/node_modules/@vercel/speed-insights/dist/react/index.mjs"],   // never loaded apart
-  pictures: ["client/src/components/Uploader.jsx", "client/src/components/PhotoField.jsx", "client/src/components/MediaPicker.jsx"],
+  pictures: ["client/src/components/Uploader.jsx", "client/src/components/PhotoField.jsx", "client/src/components/MediaPicker.jsx",
+    "client/src/lib/imageResize.js"],   // only the first two read it
+  publicLook: ["client/src/pages/publicTheme.js", "client/src/lib/publicFonts.js", "client/src/lib/givePrefetch.js"],   // every page a donor sees, and the page editor that previews it
   givingPages: ["client/src/lib/pagePublish.js", "client/src/lib/storyBlocks.js", "client/src/lib/onlyChanged.js"],   // FIX-165: the page editor loads all three; Fundraising the first two, Settings the last (0.5 KB more for each)
 };
 const ROOT = new URL("../../", import.meta.url).pathname;

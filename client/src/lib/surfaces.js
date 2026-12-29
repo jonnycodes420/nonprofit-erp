@@ -45,6 +45,7 @@ export const SURFACES = [
   { name: "finance.deposits-open", file: "components/finance/DepositParts.jsx", read: "Record a deposit: the gifts not yet on one", shows: ["gifts", "deposit_marks", "imports"] },
   { name: "finance.deposits", file: "components/finance/DepositParts.jsx", read: "Deposits, in Finance and Fundraising: each deposit and its gifts", shows: ["imports", "gifts", "deposit_marks"] },
   { name: "fundraising.acknowledgments", file: "components/fundraising/AcknowledgmentsView.jsx", read: "Acknowledgments: the gifts waiting for a thank-you", shows: ["gifts", "donors"] },
+  { name: "letters.choice", file: "components/inputs/letterChoice.jsx", read: "The letter box on Acknowledgments and on Communications, Letters: which letters there are and which is the usual one", shows: ["ack_letter_templates"] },
   { name: "fundraising.thank-clock", file: "components/fundraising/ThankClock.jsx", read: "The last 30 days' gifts, thanked or waiting, and the time to a thank-you", shows: ["gifts", "thank_you_drafts"] },
   { name: "campaign.how-did-it-do", file: "components/HowDidItDo.jsx", read: "How a campaign did, beside another", shows: ["gifts", "campaigns"] },
   { name: "insights.worked", file: "components/Insights.jsx", read: "Insights: what worked", shows: ["gifts", "insight_outcomes"] },

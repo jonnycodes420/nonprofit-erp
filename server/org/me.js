@@ -30,7 +30,7 @@ async function mfaKeptBy(u, hereId) {
   const mine = [];
   for (const m of await A.orgsFor(u.id)) {
     const o = await orgOf(m.id);
-    if (o && !TF.isDemoOrg(o) && (o.require_mfa || (m.role === "admin" && o.require_admin_mfa))) mine.push({ id: m.id, here: String(m.id) === String(hereId) });
+    if (TF.orgRequires(o, m.role)) mine.push({ id: m.id, here: String(m.id) === String(hereId) });
   }
   return mine.find(m => m.here) || mine[0] || null;
 }
@@ -49,21 +49,20 @@ let app = routers.r1;
 
 app.get("/me/mfa", requireAuth, wrap(async (req, res) => {
   const u = await meRow(req.user.userId);
-  const o = await orgOf(req.user.orgId), kept = u ? await mfaKeptBy(u, req.user.orgId) : null;
+  const o = await orgOf(req.user.orgId), kept = u ? await mfaKeptBy(u, req.user.orgId) : null, shared = await TF.isSharedLogin(u);
   res.json({ enabled: !!(u && u.mfa_enabled_at), enabledAt: u ? u.mfa_enabled_at : null, method: u?.mfa_method || (u?.mfa_enabled_at ? "totp" : null),
     recoveryCodesLeft: u?.mfa_enabled_at ? await TF.recoveryLeft(u.id) : 0,
     orgRequires: !!(o && o.require_mfa), orgRequiresForAdmins: !!(o && o.require_admin_mfa),
     idleMinutes: (o && o.idle_minutes) || TF.IDLE_DEFAULT,
     allowStaffLargeExports: !!(o && o.allow_staff_large_exports),   // SECURE-2 item 8
-    mustKeep: !!kept, keptByAnother: !!(kept && !kept.super && !kept.here), demo: TF.isDemoOrg(o), demoSentence: TF.isDemoOrg(o) ? TF.DEMO_SENTENCE : null });
+    mustKeep: !!kept, keptByAnother: !!(kept && !kept.super && !kept.here), demo: shared, orgDemo: TF.isDemoOrg(o), demoSentence: shared || TF.isDemoOrg(o) ? TF.DEMO_SENTENCE : null });   // FIX-172: `demo` is their own login, `orgDemo` the organization they are in
 }));
 
 // Start setup. Authenticator: a new secret, sealed as PENDING, with its QR
 // code. Email: a code to the sign-in address. Never on a shared demo login.
 app.post("/me/mfa/setup", requireAuth, wrap(async (req, res) => {
-  const o = await orgOf(req.user.orgId);
-  if (TF.isDemoOrg(o)) return res.status(409).json({ error: "demo_org", message: TF.DEMO_SENTENCE });
   const u = await meRow(req.user.userId);
+  if (await TF.isSharedLogin(u)) return res.status(409).json({ error: "demo_org", message: TF.DEMO_SENTENCE });
   if (req.body?.method === "email") {
     const r = await TF.sendEmailCode(u, resend, "turn on two-factor");
     if (!r.sent && r.reason === "too_soon") return res.status(429).json({ error: "too_soon", message: "A code was sent a moment ago. Check your inbox, or try again in a minute." });
@@ -90,8 +89,7 @@ app.post("/me/mfa/setup", requireAuth, wrap(async (req, res) => {
 // session: a setup-only session becomes a real one here, and nowhere else.
 app.post("/me/mfa/enable", requireAuth, wrap(async (req, res) => {
   const u = await meRow(req.user.userId);
-  const o = await orgOf(req.user.orgId);
-  if (TF.isDemoOrg(o)) return res.status(409).json({ error: "demo_org", message: TF.DEMO_SENTENCE });
+  if (await TF.isSharedLogin(u)) return res.status(409).json({ error: "demo_org", message: TF.DEMO_SENTENCE });
   if (!u) return res.status(400).json({ error: "Start setup first." });
   if (req.body?.method === "email") {
     if (!(await TF.useEmailCode(u, req.body.code))) return res.status(400).json({ error: "mfa_invalid", message: "That code did not match, or it has expired." });
@@ -109,7 +107,14 @@ app.post("/me/mfa/enable", requireAuth, wrap(async (req, res) => {
   const isSuperAdmin = !!u.is_super_admin;
   // FIX-172: they stay in the organization they are in, with the role they hold there.
   const role = await A.liveRoleIn(u.id, req.user.orgId);
-  const { token } = await issueHere(u, req);
+  // Every sign-in made without a code ends, the one it was set up from included; this browser goes on with a new one, and its
+  // phone alerts move to it. The cut-off is moved first, 2 seconds back, so the new sign-in outlives it.
+  await run(`UPDATE users SET sessions_valid_after=NOW() - INTERVAL '2 seconds' WHERE id=?`, [u.id]);
+  const { token, sid } = await issueHere(u, req), D = require("../core/phone/devices");
+  await TF.revokeSessions("user_id=? AND id <> ?", [u.id, sid], u.id);
+  if (req.user.sid) await D.move(query, req.user.sid, sid);
+  await D.keepOnly(query, u.id, sid);
+  require("../auth/sessionCache").sessionCache.evict(u.id);
   const [org] = await query(`SELECT * FROM orgs WHERE id=?`, [req.user.orgId]);
   res.json({ enabled: true, token, recoveryCodes,
     recoverySentence: "Keep these somewhere safe. Each works once, instead of a code, if you lose your phone. They will not be shown again.",
@@ -179,7 +184,7 @@ app.post("/me/sessions/:id/sign-out", requireAuth, wrap(async (req, res) => {
 // Everywhere else. The cut-off moves too, which also ends any token from
 // before sessions were rows; this browser gets a fresh token for its session.
 app.post("/me/sessions/sign-out-others", requireAuth, wrap(async (req, res) => {
-  if (TF.isDemoOrg(await orgOf(req.user.orgId))) return res.status(409).json({ error: "demo_org", message: "The shared demo login is used by many people at once, so it cannot sign others out or change its password. In your own account this works as described." });
+  if (await TF.isSharedLogin(await meRow(req.user.userId))) return res.status(409).json({ error: "demo_org", message: "The shared demo login is used by many people at once, so it cannot sign others out or change its password. In your own account this works as described." });
   const u = await meRow(req.user.userId);
   const n = await TF.revokeSessions("user_id=? AND id <> ?", [u.id, req.user.sid || ""], u.id);
   await run(`UPDATE users SET sessions_valid_after=NOW() - INTERVAL '2 seconds' WHERE id=?`, [u.id]);
@@ -194,7 +199,7 @@ app.post("/me/sessions/sign-out-others", requireAuth, wrap(async (req, res) => {
 
 // CHANGE YOUR PASSWORD, signed in. Every other session ends; this one stays.
 app.post("/me/password", requireAuth, wrap(async (req, res) => {
-  if (TF.isDemoOrg(await orgOf(req.user.orgId))) return res.status(409).json({ error: "demo_org", message: "The shared demo login is used by many people at once, so it cannot sign others out or change its password. In your own account this works as described." });
+  if (await TF.isSharedLogin(await meRow(req.user.userId))) return res.status(409).json({ error: "demo_org", message: "The shared demo login is used by many people at once, so it cannot sign others out or change its password. In your own account this works as described." });
   const u = await meRow(req.user.userId);
   const cur = String(req.body?.current || ""), next = String(req.body?.next || "");
   if (!u || !bcrypt.compareSync(cur, u.password_hash)) return res.status(400).json({ error: "wrong_password", message: "Your current password did not match." });
