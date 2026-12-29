@@ -125,16 +125,16 @@ app.get("/search", requireAuth, wrap(async (req, res) => {
   // LIST-2: the one person rule (server/donors/personMatch.js): name, email,
   // phone, contact person, household and linked organization, accents folded.
   const vis = require("../server/auth/portfolio").visibleSql(req);   // FIX-232: a household or an organization that isn't theirs finds nobody
-  const match = PM.personMatchSql(fp, orgId, vis), reason = PM.personMatchReasonSql(fp, vis);
+  const MATCH = vis.scoped ? PM.PERSON_MATCH_THEIRS_SQL : PM.PERSON_MATCH_SQL, REASON = vis.scoped ? PM.PERSON_MATCH_REASON_THEIRS_SQL : PM.PERSON_MATCH_REASON_SQL;
   T.people = `SELECT id, name, email, phone, kind, person_types, total_giving, gift_count, imported_total, contact_name,
-              ${reason.sql} AS match_reason, ${PM.NAME_RANK_SQL} AS name_rank
+              ${REASON} AS match_reason, ${PM.NAME_RANK_SQL} AS name_rank
          FROM donors
         WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL
-          AND (${match.sql}
+          AND (${MATCH}
                ${digits.length >= 4 && !amt?.explicit ? "OR regexp_replace(COALESCE(phone,''), '\\D', '', 'g') LIKE ? OR regexp_replace(COALESCE(mobile,''), '\\D', '', 'g') LIKE ?" : ""})
         ORDER BY ${PM.RANK_ORDER_SQL}
         LIMIT ${Math.max(L, WHOLE_WORD_MAX + 1)}`;   // FLOWS-4: the exact name first, then starts-with, then contains, ties by recent activity (personMatch.js)
-  A.people = [...reason.args, ...PM.rankArgs(q), orgId, ...match.args, ...(digits.length >= 4 && !amt?.explicit ? ["%" + digits + "%", "%" + digits + "%"] : []),
+  A.people = [...PM.personMatchReasonSql(fp, vis).args, ...PM.rankArgs(q), orgId, ...PM.personMatchSql(fp, orgId, vis).args, ...(digits.length >= 4 && !amt?.explicit ? ["%" + digits + "%", "%" + digits + "%"] : []),
         ...PM.rankArgs(q)];
   // "Rafael gift": the person, opened on their gifts.
   if (read.personGifts) {

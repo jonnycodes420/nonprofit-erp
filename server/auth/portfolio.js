@@ -63,20 +63,20 @@ function isScoped(user) {
 // { sql(alias), args } — a WHERE fragment over a donors row and its arguments.
 function visiblePeople(user, orgId) {
   if (!isScoped(user)) return null;
-  const uid = String(user.userId || "");
-  if (!SAFE_ID.test(uid)) return { sql: () => "FALSE", few: () => "FALSE", args: [], orgId };
-  return {
-    sql: (a = "donors") =>
-      `(${a}.assigned_to = ? OR ${a}.household_id IN (SELECT hh.id FROM households hh
+  const id = String(user.userId || ""), uid = SAFE_ID.test(id) ? id : NO_USER;
+  return { sql: THEIRS, few: THEIRS_FEW, args: [uid, String(orgId || ""), uid], userId: uid, orgId };
+}
+// The rule's text. REDTEAM-2: it is the same for everybody; only the arguments say who is asking.
+const NO_USER = "!nobody";   // no account has this id, so an id that isn't one owns nobody
+function THEIRS(a = "donors") {
+  return `(${a}.assigned_to = ? OR ${a}.household_id IN (SELECT hh.id FROM households hh
           JOIN donors hp ON hp.id = hh.primary_donor_id AND hp.org_id = hh.org_id
-         WHERE hh.org_id = ? AND hp.assigned_to = ?))`,   // the org as an argument: the households are read once, not once a person
-    // The same rule read a person at a time, for a handful of people. Same arguments.
-    few: (a = "donors") =>
-      `(${a}.assigned_to = ? OR EXISTS (SELECT 1 FROM households hh JOIN donors hp ON hp.id = hh.primary_donor_id AND hp.org_id = hh.org_id
-         WHERE hh.id = ${a}.household_id AND hh.org_id = ? AND hp.assigned_to = ?))`,
-    args: [uid, String(orgId || ""), uid],
-    userId: uid, orgId,
-  };
+         WHERE hh.org_id = ? AND hp.assigned_to = ?))`;   // the org as an argument: the households are read once, not once a person
+}
+// The same rule read a person at a time, for a handful of people. Same arguments.
+function THEIRS_FEW(a = "donors") {
+  return `(${a}.assigned_to = ? OR EXISTS (SELECT 1 FROM households hh JOIN donors hp ON hp.id = hh.primary_donor_id AND hp.org_id = hh.org_id
+         WHERE hh.id = ${a}.household_id AND hh.org_id = ? AND hp.assigned_to = ?))`;
 }
 
 // The fragment for one query: " AND (…)" and its args, or empty for everyone.
@@ -123,8 +123,10 @@ function theirHouseholds(v, orgId, some = null) {
 function householdSql(user, orgId, column) {
   const v = visiblePeople(user, orgId);
   if (!v) return null;
-  const t = theirHouseholds(v, String(orgId || ""));
-  return { sql: `(${column} IS NOT NULL AND ${column} IN (${t.sql}))`, args: t.args };
+  return { sql: HOUSEHOLD_THEIRS(column), args: theirHouseholds(v, String(orgId || "")).args };
+}
+function HOUSEHOLD_THEIRS(column) {
+  return `(${column} IS NOT NULL AND ${column} IN (${theirHouseholds({ sql: THEIRS, few: THEIRS_FEW, args: [] }, "").sql}))`;
 }
 // Of these household ids, the ones that are theirs, in one read.
 async function ownHouseholds(user, orgId, ids) {
@@ -335,4 +337,4 @@ function isOpenPath(app, user, method, realPath) {
   return !hit[2] || openFor((user && user.portfolio) || {}, method, hit[1]);
 }
 
-module.exports = { flagFor, openRoutes, isOpenPath, toPattern, accessFor, isScoped, visiblePeople, visibleSql, hiddenPersonSql, registerRecord, registerOpen, recordOpen, hiddenOf, householdSql, ownHouseholds, ownHousehold, apart, asSeen, taskSql, taskIdSql, hiddenTasks, mayOpen, recordHidden, bodyRefs, gate, NOT_FOUND, RECORD_PEOPLE };
+module.exports = { THEIRS, HOUSEHOLD_THEIRS, flagFor, openRoutes, isOpenPath, toPattern, accessFor, isScoped, visiblePeople, visibleSql, hiddenPersonSql, registerRecord, registerOpen, recordOpen, hiddenOf, householdSql, ownHouseholds, ownHousehold, apart, asSeen, taskSql, taskIdSql, hiddenTasks, mayOpen, recordHidden, bodyRefs, gate, NOT_FOUND, RECORD_PEOPLE };

@@ -106,16 +106,16 @@ const matchSql = (home, org) => {
                  WHERE pmr.org_id = ? AND lower(COALESCE(pmo.kind,'')) IN ('organization','organisation') AND ${bareSql("pmo.name")} LIKE ? ${E}${org}))`;
 };
 const PERSON_MATCH_SQL = matchSql("", "");
-// The two conditions for whoever is looking: `vis` is portfolio.visibleSql(req). An organization is read as `pmo`.
+const PF = require("../auth/portfolio"), HOME_THEIRS = ` AND ${PF.HOUSEHOLD_THEIRS("pmh.id")}`, ORG_THEIRS = ` AND ${PF.THEIRS("pmo")}`;
+const PERSON_MATCH_THEIRS_SQL = matchSql(HOME_THEIRS, ORG_THEIRS);   // the same, for who sees only their own people: a constant too
+// What those two conditions take, for whoever is looking: `vis` is portfolio.visibleSql(req). An organization is read as `pmo`.
 function seenBy(vis) {
-  if (!vis || !vis.scoped) return null;
-  const home = vis.household("pmh.id"), org = vis.of("pmo");
-  return { home: ` AND ${home.sql}`, homeArgs: home.args, org: org.sql, orgArgs: org.args };
+  return vis && vis.scoped ? { homeArgs: vis.household("pmh.id").args, orgArgs: vis.of("pmo").args } : null;
 }
 function personMatchSql(p, orgId, vis = null) {
   if (!orgId) throw new Error("personMatchSql: whose people?");   // households and organizations are read for this org only
   const b = barePattern(typedOf(p)), s = seenBy(vis);
-  return { sql: s ? matchSql(s.home, s.org) : PERSON_MATCH_SQL,
+  return { sql: s ? PERSON_MATCH_THEIRS_SQL : PERSON_MATCH_SQL,
     args: [wordsOfPattern(p).map(w => `%${w}%`), b, ...nameWordArgs(p), p, p, b, b, p, p, orgId, b, ...(s ? s.homeArgs : []), orgId, b, ...(s ? s.orgArgs : [])] };
 }
 
@@ -146,10 +146,10 @@ const reasonSql = (home, org) => {
         'phone')
     END)`;
 };
-const PERSON_MATCH_REASON_SQL = reasonSql("", "");   // REDTEAM-2: a constant, as PERSON_MATCH_SQL
+const PERSON_MATCH_REASON_SQL = reasonSql("", ""), PERSON_MATCH_REASON_THEIRS_SQL = reasonSql(HOME_THEIRS, ORG_THEIRS);   // REDTEAM-2: constants, as PERSON_MATCH_SQL
 function personMatchReasonSql(p, vis = null) {
   const b = barePattern(typedOf(p)), s = seenBy(vis);
-  return { sql: s ? reasonSql(s.home, s.org) : PERSON_MATCH_REASON_SQL,
+  return { sql: s ? PERSON_MATCH_REASON_THEIRS_SQL : PERSON_MATCH_REASON_SQL,
     args: [b, ...nameWordArgs(p), p, p, b, b, p, p, b, ...(s ? s.homeArgs : []), b, ...(s ? s.orgArgs : [])] };
 }
 
@@ -211,4 +211,4 @@ function withoutNameTag(q) {
   return m ? m[1].trim() : s;
 }
 
-module.exports = { MARKS, NAME_HOLDS, nameHoldsArgs, withoutNameTag, FOLD, fold, foldedPattern, nameWordsOf, NAME_RANK_SQL, WHOLE_WORD_TIER, personMatchSql, personMatchReasonSql, PERSON_MATCH_SQL, PERSON_MATCH_REASON_SQL, matchReasonWords, RANK_ORDER_SQL, rankArgs };
+module.exports = { MARKS, NAME_HOLDS, nameHoldsArgs, withoutNameTag, FOLD, fold, foldedPattern, nameWordsOf, NAME_RANK_SQL, WHOLE_WORD_TIER, personMatchSql, personMatchReasonSql, PERSON_MATCH_SQL, PERSON_MATCH_THEIRS_SQL, PERSON_MATCH_REASON_SQL, PERSON_MATCH_REASON_THEIRS_SQL, matchReasonWords, RANK_ORDER_SQL, rankArgs };
