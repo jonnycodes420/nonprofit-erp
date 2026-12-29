@@ -158,4 +158,5 @@ const PLAN_REQUIRED = { error: "send_list_required",
 // FIX-151: would this email go if it were sent now? The send gate's own decision, for a sentence said before a press.
 const wouldGo = async ({ orgId, kind, to }) => (await require("./sendGate").decide({ _stewardOrgId: orgId, _stewardKind: kind, to })).send === true;
 
+require("../core/planTold").onSend({ wouldGo });   // FIX-161
 module.exports = { wouldGo, routers, mount, register, fingerprint, sentenceOf, PLAN_MINUTES, PLAN_REQUIRED, KINDS };

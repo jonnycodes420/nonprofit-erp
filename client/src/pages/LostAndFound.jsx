@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { Link } from "react-router-dom";
 import { API } from "../api";
 import { saveFile, sayOnScreen } from "../lib/saveFile";   // HOUSE-2: it always says what happened
@@ -60,7 +61,7 @@ export default function LostAndFound() {
         justifyContent: "space-between", gap: 12, padding: "0 32px", height: 56,
         background: GROUND, borderBottom: `1px solid ${EDGE}` }}>
         <Link to="/" style={{ textDecoration: "none", flexShrink: 0 }}>
-          <span style={{ fontSize: 20, color: INK, fontFamily: SERIF, letterSpacing: "-0.02em" }}>Steward</span>
+          <StewardLogo height={30} />
         </Link>
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexShrink: 0 }}>
           <Link to="/pricing" className="lf-hide-sm" style={{ fontSize: 13, color: GREY, textDecoration: "none" }}>Pricing</Link>
@@ -552,6 +553,12 @@ const INP = { width: "100%", boxSizing: "border-box", border: "1px solid #2d4a35
   color: CREAM, borderRadius: 10, padding: "13px 12px", fontSize: 16, fontFamily: "inherit", minHeight: 48 };
 
 // ── THE PDF, GENERATED IN THE BROWSER ────────────────────────────────────
+const loadLogo = () => new Promise(done => {
+  const img = new Image();
+  img.onload = () => done(img); img.onerror = () => done(null);
+  img.src = "/brand/steward-logo-on-ink.png";
+});
+
 // jsPDF, loaded on demand so the 300KB does not sit in the bundle for
 // everybody who only reads the page. The file is built from the audit that
 // is already in memory: nothing is fetched, and nothing is posted.
@@ -572,6 +579,8 @@ async function downloadPdf(result, orgName) {
   };
 
   doc.setFillColor(15, 26, 18); doc.rect(0, 0, W, 86, "F");
+  const logo = await loadLogo();   // LOGO-1: Steward's logo on the band; the report stands without it
+  if (logo) doc.addImage(logo, "PNG", W - M - 120, 14, 120, 32);
   doc.setFont("times", "normal"); doc.setFontSize(26); doc.setTextColor(240, 237, 230);
   doc.text("Lost & Found", M, 46);
   doc.setFont("helvetica", "normal"); doc.setFontSize(11); doc.setTextColor(201, 168, 76);
