@@ -47,7 +47,7 @@ const crypto = require("crypto");
 const { spawn } = require("child_process");
 const bcrypt = require("bcryptjs");
 const { ok, summary, q, closeDb } = require("./helpers");
-const { testNow } = require("./clock");
+const { testNow, dayOffset } = require("./clock");
 
 const ORG = "org_push1";
 const PW = bcrypt.hashSync("loadtest1234", 10);
@@ -579,7 +579,7 @@ const logged = id => q(`SELECT COUNT(*)::int AS n FROM interactions WHERE org_id
     ok("§9 archived while Google finishes a sign-in: nothing is stored, and it isn't called connected", finished.status === 409 && finished.body.sentence === CONNECTS
       && hasG.credentials_sealed === hadG.credentials_sealed, JSON.stringify([finished.status, finished.body.sentence]));
     await restore(); await settle();
-    const soon = new Date(testNow() + 5 * 864e5).toISOString().slice(0, 10);
+    const soon = dayOffset(5);
     for (let i = 0; i < 4; i++) await q(`INSERT INTO tasks (id,org_id,title,due,assigned_to,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'system:test','test')`, ["tk_push1_" + i, ORG, "Step " + i, soon, UID]);
     S.slowDates = 600; mark = S.calls.length;
     const adding = call("PUT", "/calendar/push-dates", ann, { enabled: true });
