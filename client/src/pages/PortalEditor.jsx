@@ -24,7 +24,7 @@ import { resolvePairing, resolveCardStyle, TYPE_PAIRINGS, CARD_STYLES } from "..
 import { textToStory, storyToText } from "../lib/storyBlocks";
 import { resolveAssetUrl } from "../lib/assetUrl";
 import Uploader, { IMAGE_ACCEPT, IMAGE_ACCEPT_LABEL, IMAGE_MAX_BYTES } from "../components/Uploader";
-import { PortalBannerCrop, PORTAL_HEADER_RATIO, PORTAL_WIDGET_IMAGE_RATIO } from "../components/PortalBanner";
+import { PORTAL_HEADER_RATIO } from "../components/PortalBanner";
 import { errorMessage } from "../lib/domainError";
 import { NOT_LIVE_SENTENCE, ARCHIVED_SENTENCE } from "../lib/pagePublish";   // SAFE-2 item 1, FIX-121
 import { askConfirm } from "../components/ConfirmDialog";
@@ -44,7 +44,7 @@ const PageThemeRail = later(() => import("../components/PageThemeRail"));   // F
 const HistoryPanel = later(() => import("../components/PageHistoryPanel"));   // and only while History is open
 import { keepTyped } from "../lib/keepTyped";   // INPUT-1: an autosave never eats a space she is typing
 import { LOOKS, NEW_LOOKS, renderLook } from "../../../shared/looks.js";   // DONOR-4: the four looks, and Classic drawn as the one form
-import WidgetOptions, { E, btnQuiet, inp, lbl, useStaffLook } from "./PortalEditorBlockOptions";   // PAGES-1: split out (file size)   // PAGES-1: moved to its own module (file size)        // PAGES-1: the page's own theme
+import WidgetOptions, { PortalBannerCrop, E, btnQuiet, inp, lbl, useStaffLook } from "./PortalEditorBlockOptions";   // PAGES-1: split out (file size)   // PAGES-1: moved to its own module (file size)        // PAGES-1: the page's own theme
 import { pageVarsFor, PAGE_BUTTON_CSS } from "./VolunteerPage";   // PAGES-1: the same theme CSS as the public page
 import { draftForm } from "../lib/previewForm";   // GIFTS-3 item 4: the preview draws the draft's form
 import { impactPlaceholder, repeatedImpact } from "../../../shared/impactLines.js";   // FLOWS-13 item 5: each amount its own line
@@ -54,6 +54,7 @@ import LayerSettingsPane, { PageWordsField } from "../components/page-layers/Lay
 import { usePageLayers, layerAt, PICK_LAYER, withBlockIds } from "../components/page-layers/usePageLayers";
 import { pageCheck } from "../components/page-layers/pageCheck";
 import { paneNote } from "../components/email-builder/controls";
+import { useSettingsSave } from "../components/page-layers/useSettingsSave";   // FIX-165: a save sends what she changed
 import { usePageUndo } from "../components/page-layers/usePageUndo";   // FIX-69 item 1: Undo and Redo, as the email editor has them
 import { PageFields, PageFacts, PAGE_DARK_CSS, lookIsDark, darkSentence, asSentence, pageAddress } from "../components/page-layers/PageFacts";   // FIX-69 item 1
 import PreviewAs from "../components/PreviewAs";   // FIX-69 item 1: the one Preview as
@@ -286,7 +287,8 @@ export default function PortalEditor() {
   const psRef = useRef(null);     // latest ps, updated synchronously on edit
   const dsSeq = useRef(0);        // GIVE-EDIT-1: settings race guard (mirrors editSeq)
   const dsTimer = useRef(null);
-  const dsRef = useRef(null);
+  const dsRef = useRef(null), undoRef = useRef(null), showDs = useCallback(s => { dsRef.current = s; setDs(s); }, []);
+  const dsSaver = useSettingsSave({ url: apiBase + "/settings", ds: dsRef, show: showDs, undo: undoRef }), sendSettings = dsSaver.send;
 
   const applyPs = useCallback((next) => { psRef.current = next; setPs(next); }, []);
   // GIVE-3 — the giving page's own payload for the draft, from the same builder
@@ -309,8 +311,7 @@ export default function PortalEditor() {
   useEffect(() => {
     apiFetch(apiBase).then(d => {
       setMeta(d); setWidgets(withBlockIds(d.draft)); if (d.formPosition) setFormPosition(d.formPosition);
-      const s0 = d.draftSettings || d.settings || null;
-      dsRef.current = s0; setDs(s0);
+      const s0 = d.draftSettings || d.settings || null; showDs(s0); dsSaver.knownIs(s0);
       // A volunteer page keeps the phone first.
       if (d.surface === "volunteer" || d.surface === "membership") setDevice("phone");
       // The preview draws the real programme (org content, never a person's data).
@@ -412,15 +413,13 @@ export default function PortalEditor() {
 
   // GIVE-EDIT-1 — the Details rail's draft, saved like the widgets: debounced,
   // and the server's answer adopted only if nothing changed in flight.
-  const saveSettingsNow = useCallback(async (next) => {
+  const saveSettingsNow = useCallback(async () => {
     const seq = ++dsSeq.current;
     setDsSave("saving");
-    const { imageData, ...rest } = next || {};
-    const body = { settings: imageData ? { ...rest, imageData } : rest };
     try {
-      const r = await apiFetch(apiBase + "/settings", { method: "PUT", body: JSON.stringify(body) });
+      const r = await sendSettings();
       if (seq === dsSeq.current) {
-        if (r && r.draftSettings) { const kept = keepTyped(next, r.draftSettings); dsRef.current = kept; setDs(kept); }   // INPUT-1
+        if (r && r.draftSettings && !dsTimer.current) showDs(keepTyped(dsRef.current, r.draftSettings));   // INPUT-1
         setMeta(m => m ? { ...m, draftSettings: r?.draftSettings || m.draftSettings } : m);
         setDsErrors([]); setDsSave("saved");
         loadPreview();
@@ -434,11 +433,11 @@ export default function PortalEditor() {
       }
       return false;
     }
-  }, [apiBase, loadPreview]);
-  const scheduleSettingsSave = useCallback((next) => {
+  }, [sendSettings, showDs, loadPreview]);
+  const scheduleSettingsSave = useCallback(() => {
     setDsSave("dirty");
     if (dsTimer.current) clearTimeout(dsTimer.current);
-    dsTimer.current = setTimeout(() => { dsTimer.current = null; saveSettingsNow(next); }, 900);
+    dsTimer.current = setTimeout(() => { dsTimer.current = null; saveSettingsNow(); }, 900);
   }, [saveSettingsNow]);
   // FIX-69 item 1: every change to the blocks or the settings is one step Undo can take back.
   const widgetsNow = useRef(widgets);
@@ -446,33 +445,34 @@ export default function PortalEditor() {
   const undoGet = useCallback(() => ({ widgets: widgetsNow.current, ds: dsRef.current }), []);
   const undoApply = useCallback(st => {
     if (Array.isArray(st.widgets)) { setWidgets(st.widgets); scheduleSave(st.widgets); }
-    if (st.ds) { dsRef.current = st.ds; setDs(st.ds); scheduleSettingsSave(st.ds); }
-  }, [scheduleSave, scheduleSettingsSave]);
+    if (st.ds) { showDs(st.ds); scheduleSettingsSave(); }
+  }, [scheduleSave, scheduleSettingsSave, showDs]);
   const pageUndo = usePageUndo({ get: undoGet, apply: undoApply, enabled: !!givingPageId });
+  undoRef.current = pageUndo;
   const setSetting = (k, v) => {
     pageUndo.record();
     const next = { ...(dsRef.current || {}), [k]: v };
     if (v === undefined) delete next[k];
-    dsRef.current = next; setDs(next); scheduleSettingsSave(next);
+    showDs(next); scheduleSettingsSave();
   };
   // FIX-41: the cover is two settings saved together (its path and its words/focus).
   const setSettings = (patch) => {
     pageUndo.record();
     const next = { ...(dsRef.current || {}), ...patch };
-    dsRef.current = next; setDs(next); scheduleSettingsSave(next);
+    showDs(next); scheduleSettingsSave();
   };
   const setFormSetting = (patch) => {
     pageUndo.record();
     const cur = dsRef.current || {};
     const next = { ...cur, form: { ...(cur.form || {}), ...patch }, formSet: true };   // GIFTS-3: she set the form
-    dsRef.current = next; setDs(next); scheduleSettingsSave(next);
+    showDs(next); scheduleSettingsSave();
   };
   const reloadMeta = async () => {
     const d = await apiFetch(apiBase);
     setMeta(d); setWidgets(withBlockIds(d.draft));
     if (d.formPosition) setFormPosition(d.formPosition);
     const s0 = d.draftSettings || d.settings || null;
-    dsRef.current = s0; setDs(s0); setDsErrors([]);
+    showDs(s0); dsSaver.knownIs(s0); setDsErrors([]);
     loadPreview();
     return d;
   };
@@ -571,7 +571,7 @@ export default function PortalEditor() {
       }
       // GIVE-EDIT-1 — a pending Details edit is saved first, so Publish
       // publishes what is on screen.
-      if (dsTimer.current || layersToSave) { if (dsTimer.current) clearTimeout(dsTimer.current); dsTimer.current = null; if (!(await saveSettingsNow(dsRef.current))) throw new Error("Fix the notes in Details, then publish."); }
+      if (dsTimer.current || layersToSave || dsSaver.saving()) { if (dsTimer.current) clearTimeout(dsTimer.current); dsTimer.current = null; if (!(await saveSettingsNow())) throw new Error("Fix the notes in Details, then publish."); }
       if (!isOrgForm && (widgets.length || Array.isArray(meta?.draft))) {
         const seq = ++editSeq.current;
         const r = await apiFetch(apiBase + "/draft", { method: "PUT", body: JSON.stringify({ widgets, formPosition }) });
