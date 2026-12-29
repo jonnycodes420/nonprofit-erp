@@ -4,19 +4,21 @@
 // same recordGift function the app uses, so funds, rollups, receipts and
 // thank-you follow-ups behave exactly as they would inside Steward.
 //
-// IDEMPOTENT BY A KEY THE CALLER CHOOSES: the idempotencyKey input is sent
-// through, and when it is left blank the action makes one up per Zap run, so
-// a retry after a timeout never records the same gift twice. Needs the key to
-// carry the write:gifts scope.
+// ONE REFERENCE, ONE GIFT. The reference is required and it is never made up
+// here: a random one was new on every run, so a step that ran twice recorded two
+// gifts. A gift that looks like one Steward already has stops the run
+// (lib/api.js) and waits for a person. Needs the write:gifts permission.
 
-const { randomUUID } = require('crypto');
-const { baseUrl, headers } = require('../lib/api');
+const { send } = require('../lib/api');
 
 const perform = async (z, bundle) => {
-  const idempotencyKey = (bundle.inputData.idempotencyKey || '').trim() || randomUUID();
+  const idempotencyKey = String(bundle.inputData.idempotencyKey == null ? '' : bundle.inputData.idempotencyKey).trim();
+  if (!idempotencyKey) {
+    throw new z.errors.Error('This gift needs a reference, so it is never recorded twice. Map the ID of the payment or row that started this Zap.', 'MissingReference', 400);
+  }
   const body = {
     personId: bundle.inputData.personId,
-    amount: Number(bundle.inputData.amount),
+    amount: bundle.inputData.amount,   // as it came: Steward reads it, and says so when it can't
     date: bundle.inputData.date,
     type: bundle.inputData.type || 'cash',
     campaign: bundle.inputData.campaign || '',
@@ -25,15 +27,8 @@ const perform = async (z, bundle) => {
     paymentMethod: bundle.inputData.paymentMethod || null,
     idempotencyKey,
   };
-  const response = await z.request({
-    method: 'POST',
-    url: `${baseUrl(bundle)}/api/v1/gifts`,
-    headers: headers(bundle),
-    body,
-  });
-  response.throwForStatus();
-  const data = response.json.data || {};
-  return { id: data.id, duplicate: !!response.json.duplicate, idempotencyKey, ...data };
+  const { data = {}, duplicate } = await send(z, bundle, 'POST', '/gifts', body);
+  return { id: data.id, duplicate: !!duplicate, idempotencyKey, ...data };
 };
 
 module.exports = {
@@ -41,7 +36,7 @@ module.exports = {
   noun: 'Gift',
   display: {
     label: 'Record Gift',
-    description: 'Records a gift for a person in Steward. It travels the same path as a gift typed into the app, so totals and receipts stay right.',
+    description: 'Writes down a gift that has already happened, on a person\'s record in Steward. It does not take a payment.',
   },
   operation: {
     perform,
@@ -54,8 +49,7 @@ module.exports = {
       { key: 'amount', label: 'Amount', type: 'number', required: true, helpText: 'Dollars and cents, for example 250.00.' },
       {
         key: 'date', label: 'Gift Date', type: 'string', required: true,
-        helpText: 'As YYYY-MM-DD. Defaults to today.',
-        default: new Date().toISOString().slice(0, 10),
+        helpText: 'The day the gift was made, as YYYY-MM-DD. Map it from the step that started this Zap.',
       },
       { key: 'type', label: 'Type', type: 'string', required: false, default: 'cash', helpText: 'cash, check, card, stock, and so on.' },
       { key: 'campaign', label: 'Campaign', type: 'string', required: false },
@@ -67,8 +61,8 @@ module.exports = {
       { key: 'paymentMethod', label: 'Payment Method', type: 'string', required: false },
       { key: 'notes', label: 'Notes', type: 'text', required: false },
       {
-        key: 'idempotencyKey', label: 'Idempotency Key', type: 'string', required: false,
-        helpText: 'Your own reference for this gift, for example an order ID from the other app. Left blank, one is made up per Zap run, so a retry never records the gift twice.',
+        key: 'idempotencyKey', label: 'Reference', type: 'string', required: true,
+        helpText: 'Map the ID of the payment or row that started this Zap. Steward uses it to record the gift once, even if this step runs again.',
       },
     ],
     sample: {

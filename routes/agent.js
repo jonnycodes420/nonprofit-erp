@@ -2571,17 +2571,12 @@ async function approveWaitingItem(req, kind, id) {
     const [d] = await query("SELECT * FROM thank_you_drafts WHERE id=? AND org_id=?", [id, orgId]);
     if (!d) return { status: 404, body: { error: "Not found" } };
     if (d.sent_at) return { status: 200, body: { ok: true, alreadyDone: true, sentence: "That thank-you was already marked as sent." } };
-    const intId = newId("int");
-    await run(
-      `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,gift_id,metadata)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      [intId, orgId, d.donor_id, "stewardship", "Thank-you sent.", today, who.id, actorName, d.gift_id,
-       JSON.stringify({ via: "approval_queue", draftId: d.id })]);
-    await run("UPDATE thank_you_drafts SET sent_at=NOW(), opened_at=COALESCE(opened_at,NOW()) WHERE id=? AND org_id=?", [d.id, orgId]);
-    // FIX-70: every gift the letter names is thanked (it thanked only the first), and its task and step close (giftCloses.js)
-    const named = await TH_RULE.namedOf(query, orgId, d);
-    await GSIG.thanked(orgId, named, { id: who.id, name: actorName }, () => run("UPDATE gifts SET acknowledgement_sent=true, acknowledgement_sent_at=COALESCE(acknowledgement_sent_at, NOW()), thanked_at=COALESCE(thanked_at, NOW()) WHERE id = ANY(?) AND org_id=?", [named, orgId]),
-      { interactionId: intId });
+    // FIX-209: the draft, its line, every gift the letter names (FIX-70) and what they close, or none of it; two presses mark it once.
+    const done = await require("../server/core/signals").together(async () => {
+      const [sent] = await query("UPDATE thank_you_drafts SET sent_at=NOW(), opened_at=COALESCE(opened_at,NOW()) WHERE id=? AND org_id=? AND sent_at IS NULL RETURNING *", [d.id, orgId]);
+      return sent ? require("../server/donors/thankedByLetter").thankedByLetter(orgId, sent, { by: { id: who.id, name: actorName }, today, via: "approval_queue" }) : null;
+    });
+    if (!done) return { status: 200, body: { ok: true, alreadyDone: true, sentence: "That thank-you was already marked as sent." } };
     return { status: 200, body: { ok: true, sentence: "Marked as sent, and logged on their record in your name." } };
   }
 

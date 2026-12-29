@@ -23,10 +23,12 @@ const routers = {
 // (existingByName) is new: a row with no email and no ID, or one whose only
 // namesake here has no email, is that person when exactly one person in the
 // org has the name (on 4 Nov a 6,424-row workbook would have duplicated 1,701).
+const { nameOf } = require("../core/asWritten"), { foldedNames } = require("../core/atOneEmail");
+const nameInFile = d => ({ name: d.name, title: d.salutation, middle: d.middleName, suffix: d.suffix });
 async function loadExistingPeople(q, orgId) {
   const { donorIdKey } = await import("../../shared/importShape.js");
   const existingEmailRows = await q(
-    "SELECT id, name, LOWER(email) AS e, external_donor_id FROM donors WHERE org_id=? AND email IS NOT NULL AND email != '' AND deleted_at IS NULL ORDER BY created_at, id",
+    "SELECT id, name, salutation, middle_name, suffix, file_name_as_written, LOWER(email) AS e, external_donor_id FROM donors WHERE org_id=? AND email IS NOT NULL AND email != '' AND deleted_at IS NULL ORDER BY created_at, id",
     [orgId]
   );
   const existingByEmail = new Map();
@@ -37,11 +39,14 @@ async function loadExistingPeople(q, orgId) {
   // part exists to stop, one run later. When the caller has already resolved
   // identity, an existing donor is claimed by email AND a compatible name
   // (the ONE name-matching seam, shared/importShape.js).
+  // FIX-152: at one email the names decide (shared/sheetRead/oneEmail.js), against the name as their file wrote it.
   const { matchNameKey, matchNamesCompatible } = await import("../../shared/importShape.js");
-  const existingHouseholds = new Map();   // email → [{ id, mk }]
+  const { whoAtEmail } = await import("../../shared/sheetRead/oneEmail.js");
+  const existingHouseholds = new Map();   // email → [{ id, mk, names }]
+  const merged = await foldedNames(q, orgId, existingEmailRows.map(r => r.id)), namesOf = r => [nameOf(r), ...(merged.get(r.id) || [])];
   for (const r of existingEmailRows) {
     if (!existingHouseholds.has(r.e)) existingHouseholds.set(r.e, []);
-    existingHouseholds.get(r.e).push({ id: r.id, mk: matchNameKey(r.name), extKey: donorIdKey(r.external_donor_id) });
+    existingHouseholds.get(r.e).push({ id: r.id, mk: matchNameKey(r.name), names: namesOf(r), extKey: donorIdKey(r.external_donor_id) });
   }
   // ── TRANS-1 Part 4 — THE OLD SYSTEM'S OWN ID MATCHES FIRST ──────────────
   // An import used to match a person by email and nothing else, while
@@ -64,7 +69,7 @@ async function loadExistingPeople(q, orgId) {
       if (k && !existingByExtId.has(k)) existingByExtId.set(k, r.id);
     }
   }
-  const existingMatch = (emailLower, name, extKey) => {
+  const existingMatch = (emailLower, d, extKey) => {
     const list = existingHouseholds.get(emailLower);
     if (!list || !list.length) return undefined;
     // FIX-33: two DIFFERENT ids from the old system are two records there.
@@ -73,14 +78,9 @@ async function loadExistingPeople(q, orgId) {
     // they fell in the same 500-donor chunk: "Sam Sanchez" (D20001) was folded
     // into "Samantha Sanchez" (D10610) only because chunk one had committed
     // her first. The pair stays two records and waits in Data health.
-    if (list.length === 1) {
-      const only = list[0];
-      if (extKey && only.extKey && only.extKey !== extKey && !matchNamesCompatible(only.mk, matchNameKey(name))) return undefined;
-      return only.id;
-    }
-    const mk = matchNameKey(name);
-    const hit = list.find(x => matchNamesCompatible(x.mk, mk));
-    return hit ? hit.id : undefined;   // a name nobody at that address answers to is a NEW member of the household
+    const { who } = whoAtEmail(list, nameInFile(d));
+    if (!who || (extKey && who.extKey && who.extKey !== extKey && !matchNamesCompatible(who.mk, matchNameKey(d.name)))) return undefined;
+    return who.id;   // a name nobody at that address answers to is a NEW member of the household
   };
   const existingByName = new Map();   // name key → [{ id, hasEmail, extKey }]
   for (const r of await q("SELECT id, name, email, external_donor_id FROM donors WHERE org_id=? AND deleted_at IS NULL", [orgId])) {
@@ -98,7 +98,7 @@ function existingFor(E, d, { identityResolved, donorIdKey }) {
   if (extKey && E.existingByExtId.has(extKey)) return { id: E.existingByExtId.get(extKey), how: "externalId" };
   const emailLower = String(d.email || "").toLowerCase().trim();
   if (emailLower) {
-    const id = identityResolved ? E.existingMatch(emailLower, d.name, extKey) : E.existingByEmail.get(emailLower);
+    const id = identityResolved ? E.existingMatch(emailLower, d, extKey) : E.existingByEmail.get(emailLower);
     if (id) return { id, how: "email" };
   }
   const nk = (E.matchNameKey(d.name) || {}).key;
@@ -144,22 +144,24 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // (4212 ≡ "004212" ≡ "4212.0" ≡ " 4212 ") — the client and this resolver
   // read the same seam via dynamic import so there is exactly one.
   const { donorIdKey } = await import("../../shared/importShape.js");
+  const { whoAtEmail } = await import("../../shared/sheetRead/oneEmail.js");
   const buildExistingResolver = async (q) => {
     const rows = await q(
-      `SELECT id, external_donor_id, external_donor_ids, LOWER(email) AS e, LOWER(name) AS n
-         FROM donors WHERE org_id=? AND deleted_at IS NULL`, [req.user.orgId]);
-    const byExt = new Map(), byEmail = new Map(), byName = new Map();
+      `SELECT id, name, salutation, middle_name, suffix, file_name_as_written, external_donor_id, external_donor_ids, LOWER(email) AS e, LOWER(name) AS n
+         FROM donors WHERE org_id=? AND deleted_at IS NULL ORDER BY created_at, id`, [req.user.orgId]);
+    const byExt = new Map(), byEmail = new Map(), byName = new Map(), merged = await foldedNames(q, req.user.orgId, rows.filter(r => r.e).map(r => r.id));
     for (const r of rows) {
       const ids = [r.external_donor_id, ...(Array.isArray(r.external_donor_ids) ? r.external_donor_ids : [])];
       for (const one of ids) { const k = donorIdKey(one); if (k && !byExt.has(k)) byExt.set(k, r.id); }
-      if (r.e && !byEmail.has(r.e)) byEmail.set(r.e, r.id);
+      if (r.e) { if (!byEmail.has(r.e)) byEmail.set(r.e, []); byEmail.get(r.e).push({ id: r.id, names: [nameOf(r), ...(merged.get(r.id) || [])] }); }
       if (r.n && !byName.has(r.n)) byName.set(r.n, r.id);
     }
     return (g) => {
       const k = donorIdKey(g.donorExternalId);
       if (k && byExt.has(k)) return byExt.get(k);
       const em = String(g.email || "").toLowerCase().trim();
-      if (em && byEmail.has(em)) return byEmail.get(em);
+      const at = em && byEmail.has(em) ? whoAtEmail(byEmail.get(em), g.name || "") : null;   // FIX-152
+      if (at && (at.who || at.is === "nobody")) return at.who ? at.who.id : null;
       const nm = String(g.name || "").toLowerCase().trim();
       if (nm && byName.has(nm)) return byName.get(nm);
       return null;
@@ -463,7 +465,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
       // 2. Already on file, or already claimed earlier in THIS file → route this
       // row's gifts to that donor. `duplicates` still counts donors not
       // created, so the existing summary sentence stays true.
-      const priorId = (identityResolved ? existingMatch(emailLower, d.name, extKey) : existingByEmail.get(emailLower))
+      const priorId = (identityResolved ? existingMatch(emailLower, d, extKey) : existingByEmail.get(emailLower))
         || (identityResolved ? undefined : seenEmails.get(emailLower));
       if (priorId) { claimMatch(idx, d, priorId, "email"); return; }
     }
@@ -1067,6 +1069,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // A throw here rolls the whole import back (db.js withTransaction) and the
   // route answers 409 with the discrepancy named in dollars.
   ledger.assertBalanced();
+  await require("../db/query").lockKept();   // FIX-197: without its lock a second import may have read the org meanwhile, so nothing is kept
   }); // end withTransaction — nothing above has committed until here
   }); // end withAdvisoryLock(import:orgId)
 

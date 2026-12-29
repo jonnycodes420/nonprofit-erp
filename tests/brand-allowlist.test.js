@@ -354,6 +354,9 @@ const shells = ["index.html", "give.html", "giving.html", "public/offline.html",
 const oldIcons = [...OLD_ICONS.filter(f => fs.existsSync(path.join(ROOT, "public", f))),
   ...shells.filter(([, s]) => OLD_ICONS.some(f => s.includes(f))).map(([f]) => f)];
 ok("LOGO-1: no old S badge file, and nothing asks for one", !oldIcons.length, oldIcons);
+const oneInk = [["brand/steward-logo.svg", "#0f1a12"], ["brand/steward-logo-on-dark.svg", "#f0ede6"]]
+  .filter(([f, ink]) => [...new Set([...read("public/" + f).matchAll(/fill="(#[^"]+)"/g)].map(m => m[1].toLowerCase()))].join() !== ink).map(([f]) => f);
+ok("LOGO-1: the logo is one colour, ink on light and cream on dark", !oneInk.length, oneInk);
 const typed = [...files.map(rel => [rel, read("src/" + rel)]), ...shells].filter(([, s]) => />\s*(S|Steward)<\/(span|div|b|strong|p|a|h1|td)>/.test(s)).map(([f]) => f);
 ok("LOGO-1: Steward's name is the logo, never typed in its place", !typed.length, typed);
 

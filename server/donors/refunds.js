@@ -19,6 +19,7 @@
 //   POST /refunds/:id/undo    { reason }   UNDO-1, server/donors/refundUndo.js
 "use strict";
 const express = require("express");
+const { lockKept } = require("../db/query");
 const routers = { r1: express.Router() };
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -66,6 +67,10 @@ function mount(ctx) {
     if (!reason) return res.status(400).json({ error: "reason_required", sentence: "Say why it is being refunded." });
 
     const out = await withAdvisoryLock(`gift:${g.id}`, async () => {
+      // FIX-209: a decision in "Rows that may not be gifts" may have taken this gift, or part of it, since it was read
+      const now = await require("./manyGifts").giftNow(query, orgId, g.id);
+      if (!now) return { status: 404, body: { error: "Gift not found" } };
+      if (toC(now.amount) !== toC(g.amount)) return { status: 409, body: { error: "changed", sentence: "This gift's amount changed while you were refunding it. Open it again to see it as it is now." } };
       const already = await refundedCents(query, orgId, g.id);
       const left = toC(g.amount) - already;
       if (cents > left) return { status: 409, body: { error: "over_refund", leftCents: left,
@@ -79,13 +84,15 @@ function mount(ctx) {
         }
         const [org] = await query("SELECT stripe_account_id FROM orgs WHERE id=?", [orgId]);
         if (!ctx.stripe || !org || !org.stripe_account_id) return { status: 409, body: { error: "stripe_not_connected", sentence: "Stripe is not connected, so the card can't be refunded from here. Refund it in Stripe; Steward records it when Stripe says so." } };
+        await require("../shared/raceHold").at(`refund:${g.id}`);
+        await lockKept();   // FIX-197: before the card, and never after it: a refund Stripe has made is always recorded
         try {
           await ctx.stripe.refunds.create({ payment_intent: g.stripe_payment_id, amount: cents, metadata: { steward_gift_id: g.id, reason: reason.slice(0, 200) } },
             { stripeAccount: org.stripe_account_id, idempotencyKey: `steward-refund:${g.id}:${already}:${cents}` });
         } catch (e) {
           return { status: 502, body: { error: "stripe_refused", sentence: `Stripe did not make the refund: ${e.message}. Nothing was recorded.` } };
         }
-      }
+      } else await lockKept();
       const who = actor(req);
       const { refundId, voided, reissued, netC, words } = await require("./refundCore").writeRefund(ctx, { orgId, g, cents, left, day, reason, who });
       if (req.audit) { req.audit.entity("gift", g.id, g.donor_name || null); req.audit.action("refunded");

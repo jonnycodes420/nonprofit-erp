@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { Link, useNavigate } from "react-router-dom";
+import "./passwordPages.css";
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
 // see tests/fix2-c-hex.test.js for why a public surface does).
@@ -12,7 +13,6 @@ const PAL = {
   ink: "#0f1a12",
   sageGrey: "#6b7c72",
   cream: "#f0ede6",
-  pineMuted: "#3d5245",
   white: "#ffffff",
   mist: "#f0ede6",
   emerald: "#0d5c3a",
@@ -83,31 +83,31 @@ export default function ResetPasswordPage() {
   const ERR = { fontSize: 12, color: PAL.terracotta, marginTop: 4 };
 
   return (
-    <div data-type-app="" style={{ minHeight: "100vh", background: PAL.ink, display: "flex", fontFamily: "var(--font-sans)" }}>
+    <div data-type-app="" className="pwp" style={{ background: PAL.ink }}>
 
       {/* Left panel */}
-      <div style={{ width: "40%", minWidth: 260, display: "flex", flexDirection: "column", padding: "48px 40px", flexShrink: 0 }}>
-        <Link to="/" style={{ display: "flex", alignItems: "center", textDecoration: "none", marginBottom: "auto" }}>
+      <div className="pwp-side">
+        <Link to="/" className="pwp-home">
           <StewardLogo on="dark" height={34} />
         </Link>
 
-        <div style={{ marginBottom: 48 }}>
+        <div className="pwp-words">
           <div style={{ fontSize: 30, fontWeight: 400, color: PAL.cream, fontFamily: "var(--font-serif)", lineHeight: 1.25, marginBottom: 12 }}>
-            Set a new<br/>password.
+            Set a new <br/>password.
           </div>
           <div style={{ fontSize: 14, color: "rgba(240,237,230,0.7)", lineHeight: 1.6 }}>
             Choose something strong and memorable.
           </div>
         </div>
 
-        <div style={{ fontSize: 12, color: PAL.pineMuted }}>
-          <Link to="/login" style={{ color: "rgba(240,237,230,0.7)", textDecoration: "none", fontWeight: 600 }}>← Back to login</Link>
+        <div className="pwp-foot" style={{ fontSize: 14, color: "rgba(240,237,230,0.7)" }}>
+          <Link to="/login" style={{ color: PAL.cream, textDecoration: "none", fontWeight: 600 }}>← Back to login</Link>
         </div>
       </div>
 
       {/* Right panel */}
-      <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: "40px 40px 40px 0" }}>
-        <div style={{ width: "100%", maxWidth: 440, background: PAL.white, borderRadius: 20, padding: "36px 40px", boxShadow: "0 24px 64px rgba(0,0,0,0.3)" }}>
+      <div className="pwp-card">
+        <div className="pwp-box" style={{ background: PAL.white }}>
           {success ? (
             <div style={{ textAlign: "center", padding: "8px 0" }}>
               <div style={{ width: 48, height: 48, background: PAL.mist, border: "2px solid "+PAL.emerald+"33", borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}>

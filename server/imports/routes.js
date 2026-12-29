@@ -860,7 +860,9 @@ app.get("/imports/:id/progress", requireAuth, wrap(async (req, res) => {
   const [ro] = recentJobStatus(j) === "done" ? await query(
     `SELECT id, headline FROM readouts WHERE org_id=? AND source_kind='import' AND source_id=? AND removed_at IS NULL ORDER BY created_at DESC LIMIT 1`,
     [orgId, req.params.id]) : [];
-  const errors = typeof j.errors === "string" ? JSON.parse(j.errors) : (j.errors || []);
+  const kept = typeof j.errors === "string" ? JSON.parse(j.errors) : (j.errors || []);
+  const names = await require("../core/importSaved").namesOf(query, orgId, kept.map(e => e.donorId).filter(Boolean));   // FIX-138: the finish screen says whose gift wasn't saved
+  const errors = kept.map(e => (e.donorId ? { ...e, name: (names.get(e.donorId) || {}).name || null } : e));
   // JOBS-1: a gift's thank-you draft is its event's handler, written a moment
   // after the gift, so the count is the drafts that exist for this run's gifts,
   // read now, not a tally taken as each gift was written.

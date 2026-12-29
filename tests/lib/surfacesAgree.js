@@ -92,7 +92,7 @@ const H = require("../helpers");
 const orgTime = require("../../shared/numbers/orgTime");
 const { computeKey, isCreditType } = require("../keys/truthKey");
 const { orgRows } = require("../keys/fromDb");
-const { testNow } = require("../clock");
+const { testNow, civilDay } = require("../clock");
 
 const cents = v => Math.round(Number(v || 0) * 100);
 // PIPE-1: what Home's door should say for a gap of `gapCents` (this year less
@@ -102,8 +102,10 @@ const { wholeDollarCents } = require("../../shared/numbers/wholeDollars");
 const doorKeyCents = (gapCents, shown = "") => (/\./.test(String(shown)) ? gapCents : wholeDollarCents(gapCents));
 const money = c => `$${(c / 100).toFixed(2)}`;
 // "$63,984" / "$2,887,186.01" / "1,208" → a number (dollars or a count)
-const num = s => Number(String(s).replace(/[$,]/g, ""));
-const MONEY_RE = /\$([\d,]+(?:\.\d{1,2})?)/;
+const num = s => Number(String(s).replace(/[$,]/g, "").replace("\u2212", "-"));
+// The first money a sentence says, signed: "-$20" is minus twenty. On Jan 1 a refund can be the year's only money, and
+// a reader that dropped the minus said Atlas's right "-$20" was $20 (it turns main red each New Year's Eve, 7 PM in New York).
+const MONEY_RE = /([-\u2212]?\$[\d,]+(?:\.\d{1,2})?)/;
 
 // A zip from the export, read with the zlib Node already has: the central
 // directory names each file, its local header says where the bytes start.
@@ -156,7 +158,7 @@ function* leaves(v, path = "") {
 }
 
 const TOKENS = new Map();   // orgId|email -> token, so repeated checks sign in once
-async function assertSurfacesAgree(orgId, ctx = {}) {
+async function readOnce(orgId, ctx) {
   const t0 = testNow();
   const q = ctx.q || H.q;
   const label = ctx.label || ctx.step || "";
@@ -935,7 +937,8 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
   // Every live person with an address, as one hand-picked list. The database,
   // read here by the rule itself (SEND-GATE-2 for Campaign emails: on, and
   // Everyone but Never, or Only donors I choose and Always include; never the
-  // deceased, do not contact, unsubscribed, bounced, suppressed, sample or a
+  // person who died (the living at that address are still written to: FIX-132,
+  // proven by real sends in fix132-one-per-address §1 and §3), do not contact, unsubscribed, bounced, suppressed, sample or a
   // blocked address), must say the number the builder shows.
   if (!skip.has("campaignReach")) {
     const people = await q(`SELECT d.id FROM donors d WHERE d.org_id = $1 AND d.deleted_at IS NULL AND COALESCE(btrim(d.email), '') <> '' ORDER BY d.id LIMIT 3000`, [orgId]);
@@ -943,19 +946,20 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       const ids = people.map(r => r.id);
       const per = await q(
         `WITH e AS (
-           SELECT LOWER(d.email) AS e, bool_or(d.deceased) AS dec, bool_or(d.do_not_contact) AS dnc, bool_or(d.do_not_email) AS dne,
+           SELECT LOWER(d.email) AS e, bool_or(d.do_not_contact) AS dnc, bool_or(d.do_not_email) AS dne,
                   bool_or(d.email_unreachable) AS bounced, bool_or(d.is_sample) AS sample, bool_or(d.auto_email) AS always_,
                   bool_or(d.auto_email_never) AS never_, array_agg(d.id) AS ids
              FROM donors d WHERE d.org_id = $1 AND d.deleted_at IS NULL AND LOWER(d.email) IN (SELECT LOWER(email) FROM donors WHERE id = ANY($2::text[]))
             GROUP BY LOWER(d.email))
          SELECT d.id, LOWER(d.email) AS email,
-                NOT (e.dec OR e.dnc OR e.dne OR e.bounced OR e.sample OR e.never_)
+                NOT (d.deceased IS TRUE OR e.dnc OR e.dne OR e.bounced OR e.sample OR e.never_)
                 AND NOT EXISTS (SELECT 1 FROM email_suppressions s WHERE LOWER(s.email) = e.e AND (s.org_id IS NULL OR s.org_id = $1))
                 AND NOT EXISTS (SELECT 1 FROM mail_skips k WHERE k.org_id = $1 AND k.type_key = 'campaign' AND k.until > NOW() AND k.donor_id = ANY(e.ids))
                 AND COALESCE((SELECT t.is_on AND (t.audience IS DISTINCT FROM 'chosen' OR e.always_) FROM org_mail_types t WHERE t.org_id = $1 AND t.type_key = 'campaign'), false) AS reach
            FROM donors d JOIN e ON e.e = LOWER(d.email) WHERE d.id = ANY($2::text[])`, [orgId, ids]);
       const { isBlockedAddress } = require("../../server/mail/mailBlock");
-      const truth = per.filter(r => r.reach && !isBlockedAddress(r.email)).length;
+      // one email an address (FIX-132): a couple who share one are one send, not two
+      const truth = new Set(per.filter(r => r.reach && !isBlockedAddress(r.email)).map(r => r.email)).size;
       const pv = await H.api("POST", "/campaigns/segment-preview", token, { segment: { mode: "manual", donorIds: ids } }).then(r => r.body).catch(() => null);
       const shown = pv && pv.audience ? pv.audience.wouldReach : undefined;
       agree("people a campaign to everyone with an address would reach", [["the database, by the send's rule", truth], ["the campaign builder's count", shown]], String);
@@ -1073,7 +1077,7 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
       agree(`gave from ${yy}-01-01 to ${key.asOf}, a household once`, [["the key", g.units], ["Reports' top donors by household (rows)", topH.rows.length]]);
       agree(`gave from ${yy}-01-01 to ${key.asOf}, each person`, [["the key", g.people], ["Reports' top donors by household (members)", topH.rows.reduce((n, r) => n + Number(r.memberCount || 0), 0)]]);
       agree(`given from ${yy}-01-01 to ${key.asOf}, by household`, [["the key (hard credit, by the people a list shows)", key.peopleMoneyBetween(`${yy}-01-01`, key.asOf)],
-        ["Reports' top donors by household (sum)", topH.rows.reduce((n, r) => n + cents(r.total), 0)]], money);
+        ["Reports' top donors by household (its rows and the lines under them, FIX-211)", topH.rows.reduce((n, r) => n + cents(r.total), 0) + (topH.closing || []).filter(l => !["listed", "total"].includes(l.key)).reduce((n, l) => n + cents(l.figure.value), 0)]], money);
     }
   }
 
@@ -1467,6 +1471,20 @@ async function assertSurfacesAgree(orgId, ctx = {}) {
     throw e;
   }
   return out;
+}
+
+// The whole check, once. It takes up to 45 seconds, reads today's date at its start and asks some screens at its end, so a run
+// over midnight compared two days ("the key says 68 days, the header says 69 days": import4-layers and real-shaped, 29 Dec).
+// When the day changed while it was reading AND it found something, it is read again, once, all on the new day. A real
+// disagreement is still there the second time, and fails as before.
+async function assertSurfacesAgree(orgId, ctx = {}) {
+  const [org] = await (ctx.q || H.q)(`SELECT timezone FROM orgs WHERE id = $1`, [orgId]);
+  const days = () => [orgTime.orgToday(org || {}, new Date(testNow())), civilDay(testNow(), "UTC")].join();
+  const began = days();
+  const out = await readOnce(orgId, ctx).catch(e => { if (e.diffs && days() !== began) return null; throw e; });
+  if (out && (out.ok || days() === began)) return out;
+  console.log(`        the day changed while the surfaces were read (${orgId}); reading them once more`);
+  return readOnce(orgId, ctx);
 }
 
 module.exports = { doorKeyCents, assertSurfacesAgree };

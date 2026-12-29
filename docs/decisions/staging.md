@@ -108,7 +108,8 @@ run on staging.
   `deploy-staging` for the LATEST held merge only (`pickRelease`): it marks that commit
   `staging/deploy` "Released …" first, so its hold step deploys, then the walk runs as usual.
   Older held merges are marked "Released with <sha>" and never deployed on their own. A newer
-  merge already in its own deploy-staging is left to deploy itself.
+  merge already in its own deploy-staging is left to deploy itself. It reads main's runs back to staging's own
+  commit, up to 100: runs that stepped aside (HOLD-1) can put dozens between a held merge and the newest one.
 - **By hand**: Actions → deploy-staging-release → Run workflow with `force: true` releases now,
   inside the window too (Jonathan, rare). The hotfix lane is untouched: prod's jobs never ask the hold.
 - **/ops's Ship card** lists the held merges under "Staging deploy held until 3:15 AM", read

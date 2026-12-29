@@ -4,7 +4,7 @@
 // for an admin; a save with a time on it asked nobody, so staff could schedule one themselves, and
 // a campaign an admin had scheduled could be given new words, new people and a new time.
 //
-//   1. Only an admin schedules: they schedule it, or they approve one that has a time.
+//   1. Only an admin schedules: they schedule it, one that waits for approval too, or they approve one that has a time.
 //   2. A yes covers the words, who it goes to, and when. Anyone else's change to one of them waits again.
 //   3. A new name alone, or a save that changed nothing, keeps the yes.
 //   4. An admin's own edit needs nobody's yes.
@@ -78,7 +78,11 @@ function statusFor({ act, admin, was = null, wants = null, at = null, changed: i
   if (act === "approve") return admin ? to(at ? "scheduled" : "draft") : to(was.status);
   if (act === "withdraw") return to(admin && at && wants === "scheduled" ? "scheduled" : "draft");
   // a save
-  if (was.status === "awaiting_approval") return to(admin && (wants || "draft") === "draft" ? "draft" : "awaiting_approval");
+  // FIX-134: an admin who presses Schedule on one that waits has said yes to it. Anybody else's save leaves it waiting.
+  if (was.status === "awaiting_approval") {
+    if (admin && (wants || "draft") === "draft") return to("draft");
+    return to(admin && at && wants === "scheduled" ? "scheduled" : "awaiting_approval");
+  }
   if (admin) return to(at && wants === "scheduled" ? "scheduled" : "draft");
   const saidYes = was.status === "scheduled" || !!was.approved_at;
   if (saidYes && isChanged) return to("awaiting_approval", true);

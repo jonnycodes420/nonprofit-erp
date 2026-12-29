@@ -12,6 +12,16 @@
 // email, exactly what it wrote before).
 "use strict";
 const { newId } = require("../shared/newId");
+const ORG = require("../orgs/billingOrg");
+const { withTransaction, queryTx, runTx } = require("../db/query");
+
+// The close link of an organization that exists, still open.
+const openLink = async (q, orgId) => (await q(
+  `SELECT id, plan, created_at FROM close_links
+    WHERE target_org_id=? AND status='open' AND replaced_by IS NULL AND expired_at IS NULL
+      AND COALESCE(expires_at, created_at + INTERVAL '24 hours') > NOW() ORDER BY created_at DESC LIMIT 1`, [orgId]))[0] || null;
+const linkOpen = (res, org, link) => res.status(409).json({ error: "close_link_open", existingLinkId: link.id,
+  message: `${org.name} already has an open close link on ${link.plan}. Use that link, or let it be walked, before raising another.` });
 
 let D = null;
 function configure(deps) { D = deps; }
@@ -64,10 +74,13 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
     // Already paying is not a thing to do twice. A second live subscription on
     // the same org bills the customer twice and neither side notices until an
     // invoice lands, so this refuses and names the plan they are already on.
-    if (targetOrg.stripe_subscription_id) {
+    // FIX-175: Stripe says whether it runs, so an org whose subscription ended can be closed again.
+    const held = await ORG.runningFor(billingStripe, targetOrg, targetOrg.billing_customer_id);
+    if (held.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: ORG.UNREAD });
+    if (held.state === "running") {
       return res.status(409).json({
         error: "already_subscribed",
-        message: `${targetOrg.name} already has a Stripe subscription (${targetOrg.plan || "unknown plan"}). `
+        message: held.other ? ORG.notHeld(targetOrg.name) : `${targetOrg.name} already has a Stripe subscription (${targetOrg.plan || "unknown plan"}). `
                + `Cancel it from Settings, Billing before closing them again.`,
       });
     }
@@ -77,18 +90,8 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
     // the first goes on billing the customer with nothing in Steward pointing
     // at it. The already_subscribed check above cannot see this one, because
     // neither link has been walked yet.
-    const openAlready = await query(
-      `SELECT id, plan, created_at FROM close_links
-        WHERE target_org_id=? AND status='open' AND replaced_by IS NULL AND expired_at IS NULL
-          AND COALESCE(expires_at, created_at + INTERVAL '24 hours') > NOW() ORDER BY created_at DESC LIMIT 1`, [v.orgId]);
-    if (openAlready.length) {
-      return res.status(409).json({
-        error: "close_link_open",
-        message: `${targetOrg.name} already has an open close link on ${openAlready[0].plan}. `
-               + `Use that link, or let it be walked, before raising another.`,
-        existingLinkId: openAlready[0].id,
-      });
-    }
+    const openAlready = await openLink(query, v.orgId);
+    if (openAlready) return linkOpen(res, targetOrg, openAlready);
 
     // The link goes to a person, and for an existing org that person is its
     // admin. Read it rather than let it be typed: an address typed here that
@@ -196,7 +199,7 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
 
   try {
     const session = await billingStripe.checkout.sessions.create(params);
-    await run(
+    const save = write => write(
       `INSERT INTO close_links (id, org_name, contact_email, plan, stripe_session_id, checkout_url, created_by, created_by_name, target_org_id, signin_key_hash,
                                 hubspot_deal_id, hubspot_deal_name, hubspot_owner_name, hubspot_pipeline_id,
                                 page_token, expires_at, price_cents, billing_every, stripe_price_id, setup_cents, setup_price_id, session_at)
@@ -207,6 +210,18 @@ async function mintCloseLink({ body, actor, hubspot = null }) {
        hubspot ? hubspot.ownerName || null : null, hubspot ? hubspot.pipelineId || null : null,
        pageToken, require("./closeTerms").LINK_DAYS, planAmountUsd(plan) * 100, planInterval(plan), priceId, setupCents, setupCents ? process.env[plan.setupEnv] : null]
     );
+    // FIX-175: asked again with her row held, so links raised at the same moment are one link.
+    const other = !targetOrg ? (await save(run), null) : await withTransaction(async client => {
+      const tx = (sql, args) => queryTx(client, sql, args);
+      await ORG.hold(tx, targetOrg.id);
+      const open = await openLink(tx, targetOrg.id);
+      if (!open) await save((sql, args) => runTx(client, sql, args));
+      return open;
+    });
+    if (other) {
+      await billingStripe.checkout.sessions.expire(session.id).catch(e => console.error(`[close-link] the unused Checkout ${session.id} was not closed:`, e.message));
+      return linkOpen(res, targetOrg, other);
+    }
     console.log(`[close-link] ${closeLinkId} created for ${orgName} (${contactEmail}) on ${plan.id} by ${actor.name}`
       + (targetOrg ? ` - EXISTING org ${targetOrg.id}` : ""));
     res.status(201).json({

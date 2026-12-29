@@ -29,6 +29,7 @@ const { newId } = require("../server/shared/newId");   // IDS-1: every new row i
 const AN = require("../server/atlas/answers");   // ATLAS-3: lists, people, an unrecorded gift, a link
 const PG = require("../server/atlas/progress");   // ATLAS-3: the status line, one step at a time
 const DS = require("../server/atlas/draftStream");   // SPEED-3: a draft's words as they are written
+const HA = require("../server/atlas/householdAsk");   // FIX-211: a household is asked about, a household answers
 const GT = require("../server/atlas/givingTotal");   // TRUTH-3: amounts and counts in code, each person resolved
 const GR = require("../server/atlas/grounded");   // ATLAS-6: periods, org facts, compound questions, and no ungrounded figure
 const WT = require("../server/atlas/waiting");   // ATLAS-5: every waiting item can be let go
@@ -138,7 +139,7 @@ async function resolvePerson(orgId, said, all) {
   const opts = list => ({ state: list.length === 1 ? "matched" : list.length ? "choices" : "none", id: list.length === 1 ? list[0].id : null, options: list });
   if (fam) {
     const last = fam;
-    const kin = parsed.filter(x => x.n.last === last || x.n.last === last + "s").map(x => x.p);
+    const kin = parsed.filter(x => x.n.last === last || x.n.last === last + "s" || SN.familyOf(x.p.name) === last).map(x => x.p);
     const hh = new Set(kin.map(p => p.household_id).filter(Boolean));
     if (hh.size === 1 && kin.every(p => p.household_id)) {
       const h = kin[0];
@@ -238,6 +239,7 @@ const ER = require("../server/erasure/erased");   // SAFE-7 item 3: an erased pe
 const { NOT_ERASED } = require("../shared/numbers/pickable");   // SAFE-7 item 4: no name finds an erased person
 // SAFE-7 item 3: a question about the person on screen (no other name in it): brief me, tell me about, her, them, this person.
 const ERASED_ASK = /\b(brief|tell me|about (her|him|them)|who is|what do (i|we) know|next (move|step)|draft|write|email|call|text|thank|invite|ask (her|him|them)|her|him|them|their|she|he|they|this (person|donor|record))\b/i;
+const WH = require("../server/atlas/whose");   // FIX-230: whose requests, lines and fixes these are
 const CT = require("../server/atlas/cardToken");   // ATLAS-21 item 1: Not now is a hard no
 function actionOut(r) {
   return { id: r.id, requestId: r.request_id, kind: r.kind, state: r.state, line: r.line, donorId: r.donor_id, place: r.place, placeId: r.place_id,
@@ -259,7 +261,7 @@ async function requestOut(orgId, id) {
   const asks = m.status === "needs_answers" ? (await require("../server/atlas/erasedQuestions").questionsWithoutErased(query, orgId, [m])).get(m.id) : [];   // SAFE-8: no erased person is a choice
   return { id: m.id, text: m.text, status: m.status, ai: m.ai, questions: asks,
     lines, waiting, spoke: m.status === "needs_answers" ? (read.atlas && read.atlas.spoke) || "" : (read.atlas && read.atlas.spoke) || RS.spokeOver(AT_.spokeFor(lines, waiting), lines),   // ATLAS-8: never "found" over a can't   // MONEY-3: "Here's what I found." over an answer
-    timings: read.atlas && read.atlas.timings, undoneAt: m.undone_at, follows: (read.atlas && read.atlas.follows) || null,   // ATLAS-3: the request this one followed
+    timings: read.atlas && read.atlas.timings, undoneAt: lines.some(l => l.undoable) ? null : m.undone_at, follows: (read.atlas && read.atlas.follows) || null,   // ATLAS-3: the request this one followed
     proposal: read.atlas && read.atlas.proposal ? read.atlas.proposal : null,   // SENDS-1: what Save will write, or what it wrote
     fixes: await IC.forRequest({ query }, orgId, id),   // ATLAS-14: each card, and what Approve or Undo did
     groupPlan: GA.publicPlan(read.atlas && read.atlas.groupPlan),   // ATLAS-7: the one confirm, and what Do it did
@@ -384,7 +386,7 @@ async function resolveAll(orgId, steps, { today, onPage, talkedAbout = null, ans
   const all = await (allP || people(orgId));   // SPEED-3: POST /atlas reads them beside the model
   // FLOWS-16 item 3: "him" is the person the conversation was about, before the page's record.
   let lastWho = talkedAbout ? talkedAbout.name : onPage ? onPage.name : "";
-  const whoCache = new Map();
+  const whoCache = new Map(), everyone = req && require("../server/auth/portfolio").isScoped(req.user) ? () => people(orgId) : null;   // FIX-211: a household's members past the ones she sees
   const questions = [];
   const ask = (q) => { if (!questions.some(x => x.id === q.id)) questions.push(q); };
   for (const [i, st] of steps.entries()) {
@@ -400,7 +402,8 @@ async function resolveAll(orgId, steps, { today, onPage, talkedAbout = null, ans
     if (st.kind === "giving_total") {
       st.donorIds = []; st.missing = [];
       for (const who of st.whos || []) {
-        const key = String(who).toLowerCase();
+        const key = String(who).toLowerCase(), home = await HA.householdOf(who, st.words, all, everyone);
+        if (home) { st.donorIds.push(...home.memberIds); st.partSeen = st.partSeen || home.hidden; if (st.whos.length === 1) st.home = home; else st.together = true; continue; }
         const said20 = talkedAbout && key === String(talkedAbout.name || "").toLowerCase() ? { state: "matched", id: talkedAbout.id } : null;   // ATLAS-20 item 4: "they" is that record
         if (!whoCache.has(key)) whoCache.set(key, said20 || (onPage && (key === onPage.name.toLowerCase() || key === first(onPage.name).toLowerCase()) ? { state: "matched", id: onPage.id } : await resolvePerson(orgId, who, all)));
         const r = whoCache.get(key), qid = `p:${key}`;
@@ -493,9 +496,9 @@ async function runStep(req, m, insId, step) {
   return { runId: out.runId, outcome: o.outcome, reason: o.reason, entityId: o.entityId || null, ok: o.outcome === A.OUTCOME_DONE || o.outcome === A.OUTCOME_WAITING };
 }
 
+const CARDS = require("../server/atlas/cards");   // FIX-198: one card a write
 async function addCard(orgId, memoId, card) {
-  const [m] = await query("SELECT cards FROM voice_memos WHERE id=? AND org_id=?", [memoId, orgId]);
-  await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify([...(j(m.cards) || []), card]), memoId, orgId]);
+  await CARDS.appendCards(run, orgId, memoId, [card]);
   return card;
 }
 
@@ -758,8 +761,8 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
           const miss6 = (st.missing || []).length ? ` I couldn't find ${st.missing.join(" or ")} in Steward.` : "";
           const first6 = pa.people[0] ? pa.people[0].name.split(/\s+/)[0] : "they";
           const fy6 = pa.people.reduce((x, p) => x + p.cents, 0);
-          const line6 = st.predict ? `I can't predict next year's giving, but ${fy6 > 0 ? `${first6} gave ${GT.usd(fy6)} ${st.period.words}` : `${first6} hasn't given anything ${st.period.words}`}.` : pa.sentence + miss6;
-          const aid6 = await log({ kind: "answer", state: "done", line: line6, ...(pa.people.length === 1 ? person(pa.people[0].id, { section: "giving" }) : {}) });
+          const line6 = st.home ? HA.periodLine(st.home, pa.people, GR.soFar(st.period, today), { predict: st.predict }) : st.predict ? `I can't predict next year's giving, but ${fy6 > 0 ? `${first6} gave ${GT.usd(fy6)} ${st.period.words}` : `${first6} hasn't given anything ${st.period.words}`}.` : pa.sentence + miss6 + (st.partSeen ? HA.ONLY_SEEN : "");
+          const aid6 = await log({ kind: "answer", state: "done", line: line6, ...(pa.people.length === 1 || st.home ? person(st.home ? st.home.primaryId : pa.people[0].id, { section: "giving" }) : {}) });
           await saveAnswer(orgId, m.id, aid6, { type: "giving", period: pa.period, rows: pa.rows, definition: pa.definition });
           break;
         }
@@ -767,8 +770,8 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         const ppl = await GT.figuresFor(query, orgId, st.donorIds || []);
         const miss = (st.missing || []).length ? ` I couldn't find ${st.missing.join(" or ")} in Steward, so ${st.missing.length === 1 ? "that name is" : "those names are"} not in it.` : "";
         const ans = ppl.length ? GT.answerFor(ppl, { together: !!st.together || /\btogether|combined|between them\b/i.test(st.words || "") }) : null;
-        const aidT = await log({ kind: "answer", state: "done", line: ans ? ans.sentence + miss : `I couldn't find ${(st.whos || []).join(" or ") || "them"} in Steward.`,
-          ...(ppl.length === 1 ? person(ppl[0].id, { section: "giving" }) : {}) });
+        const aidT = await log({ kind: "answer", state: "done", line: ans ? (st.home ? HA.lifetimeLine(st.home, ppl) : ans.sentence + (st.partSeen ? HA.ONLY_SEEN : "")) + miss : `I couldn't find ${(st.whos || []).join(" or ") || "them"} in Steward.`,
+          ...(ppl.length === 1 || st.home ? person(st.home ? st.home.primaryId : ppl[0].id, { section: "giving" }) : {}) });
         if (ppl.length) await saveAnswer(orgId, m.id, aidT, { type: "giving_total", donorIds: ppl.map(p => p.id), totalCents: ans.totalCents });   // ATLAS-11 item 3: Tell me more goes on from it
         break;
       }
@@ -801,7 +804,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         if (!st.otherId) { await log({ kind: "not_found", state: "refused", line: st.target ? AT_.REFUSE.not_found(st.target) : "Who should I link them to? Say both names." }); break; }
         const r = await asHer(req, "POST", `/donors/${id}/relationships`, { relatedDonorId: st.otherId, relationshipType: st.relation });
         const ok2 = r.status === 201 || r.status === 409;
-        await log({ kind: "linked", state: ok2 ? "done" : "failed", donorId: id, place: "person", placeId: id, link: { tab: "donor", donorId: id },
+        await log({ kind: "linked", state: ok2 ? "done" : "failed", donorId: id, place: "person", placeId: id, link: { tab: "donor", donorId: id, ...(r.status === 201 ? { relationshipId: r.body.id } : {}) },
           line: r.status === 201 ? `Linked ${nm(id)} and ${nm(st.otherId)} (${AN.LINK_WORD[st.relation]}).` : r.status === 409 ? `${nm(id)} and ${nm(st.otherId)} are already linked.`
             : `I couldn't link ${first(nm(id))} and ${first(nm(st.otherId))}: ${(r.body && r.body.error) || "it did not go through"}.` });
         break;
@@ -872,11 +875,7 @@ async function execute(req, m, steps, { today, ai, prior = null }) {
         break;
       }
       case "undo": {
-        const [prev] = await query(`SELECT id FROM voice_memos WHERE org_id=? AND created_by=? AND id<>? AND source LIKE 'atlas%' AND undone_at IS NULL AND status='done' ORDER BY created_at DESC LIMIT 1`,
-          [orgId, actor(req).id, m.id]);
-        if (!prev) { await log({ kind: "undo", state: "refused", line: "There's nothing of mine to undo." }); break; }
-        const u = await undoRequest(req, prev.id);
-        await log({ kind: "undo", state: "done", line: `Undid ${u.undone} ${u.undone === 1 ? "change" : "changes"} from "${String(u.text).slice(0, 60)}".` });
+        await log({ kind: "undo", ...await UNDO.undoLast(req, m.id) });   // FIX-198: the button's own door, and its sentence
         break;
       }
       default:
@@ -951,7 +950,7 @@ async function saveProposal(req, m, items) {
 // ── THE DOOR ────────────────────────────────────────────────────────────────
 require("../server/atlas/conversation").mount({ query, run, wrap, requireAuth, checkWriteAccess, requestOut, parse: j });   // ATLAS-11 item 4
 GC.mount(app, { query, run, wrap, requireAuth, checkWriteAccess, parse: j, actionRow: (o, id) => actionRow(o, id), today: o => atlasToday(o), settle: (o, a) => settleWaiting(o, [a]),   // ATLAS-15 item 2
-  setSeparate: (o, a) => run(`UPDATE voice_memos SET cards = (SELECT jsonb_agg(CASE WHEN c->>'id' = ? THEN c || '{"separate":true}'::jsonb ELSE c END) FROM jsonb_array_elements(cards) c) WHERE id=? AND org_id=?`, [a.card_id, a.request_id, o]) });
+  setSeparate: (o, a) => CARDS.patchCard(run, o, a.request_id, a.card_id, { separate: true }) });
 app.get("/atlas/status", requireAuth, wrap(async (req, res) => {
   const AT_ = await AT();
   const gate = await agentGate(req.user.orgId);
@@ -1021,7 +1020,7 @@ app.post("/atlas", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   // ATLAS-12: "and the Gala?" after a goal answer (goalAsk.followUp); a brief by any wording, on any name on file (briefAsk). ATLAS-17: another org named (otherOrg.js).
   const other = erasedLine || pageNo || t100Off || inCtx || group ? null : (top && (top.step || (!top.text && { kind: "cant_know", line: top.line, words: text }))) || await require("../server/atlas/groundTruth").readAll(asked, { query, orgId, orgName: (org || {}).name }) || await require("../server/atlas/otherOrg").read(text, { query, orgId, all: await all.catch(() => []) }) || require("../server/atlas/whatsNew").read(text, await all.catch(() => []), onPage || talkedAbout) || require("../server/atlas/firstReaders").read(asked, { prior, all: await all.catch(() => []) });   // ATLAS-27: typed sums before another org's name ("Fundraising shows $X"), then the erased line, which one, budget, a brief
   // AGENT-6: a question is answered by looking (server/atlas/agent); null leaves everything below as it was.
-  const looked = erasedLine || pageNo || t100Off || (inCtx && !AG.mayLook(ic, asked)) || group || other ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
+  const looked = erasedLine || pageNo || t100Off || (inCtx && !AG.mayLook(ic, asked)) || group || other || await HA.asked(text, await all.catch(() => [])) ? null : await AG.answer(req, asked, agentLends(req, { today, tz, prior, onPage }));
   req.atlasLookFailed = !!(looked && looked.failed); req.atlasLate = !!(looked && looked.late);
   if (looked && looked.memoId) { PG.lap(req, "agent"); return res.status(201).json({ request: await requestOut(orgId, looked.memoId) }); }
   if (req.atlasBudget) req.atlasCtx.gate = BD.gateFor(req);   // FIX-63: the day's AI budget is spent, so no model is asked
@@ -1301,9 +1300,7 @@ async function settleWaiting(orgId, rows) {
     const a = rows.find(r => r.id === id);
     memos.add(a.request_id);
     if (s.cardDecided) continue;
-    const [m] = await query("SELECT cards FROM voice_memos WHERE id=? AND org_id=?", [a.request_id, orgId]);
-    const cards = (j(m && m.cards) || []).map(c => (c.id === a.card_id && c.state === "waiting" ? { ...c, ...s.patch } : c));
-    await run("UPDATE voice_memos SET cards=? WHERE id=? AND org_id=?", [JSON.stringify(cards), a.request_id, orgId]);
+    await CARDS.patchCard(run, orgId, a.request_id, a.card_id, s.patch || {}, "waiting");
     await run(`UPDATE atlas_actions SET state=?, waits=false, undoable=?, line=COALESCE(?, line), updated_at=NOW() WHERE id=? AND org_id=? AND state='waiting'`,
       [s.state || "done", s.undoable === true, s.line || null, id, orgId]);
   }
@@ -1394,62 +1391,39 @@ app.post("/atlas/actions/:id/dismiss", requireAuth, checkWriteAccess, wrap(async
 }));
 
 // ── UNDO: ONE LINE, OR THE WHOLE REQUEST ────────────────────────────────────
-async function undoAction(req, a) {
-  const orgId = req.user.orgId;
-  const who = actor(req);
-  let undone = 0;
-  if (GA.GROUP_KINDS.has(a.kind)) {   // ATLAS-7: a group plan's own actions
-    undone += await GA.undoLine({ query, orgId, asHer: (method, path, body) => asHer(req, method, path, body) }, a);
-  } else if (a.run_id) {
-    const writes = await query("SELECT * FROM agent_writes WHERE org_id=? AND run_id=? AND undone_at IS NULL ORDER BY created_at DESC, id DESC", [orgId, a.run_id]);
-    for (const w of writes) {
-      const r = await engine().agentUndoWrite(w, orgId);
-      if (r.ok) { undone++; await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [who.id, who.name, w.id, orgId]); }
-    }
-  } else if (a.card_id && (a.kind === "gift" || a.kind === "pledge")) {   // ATLAS-21: a pledge's Undo removes the pledge it wrote
-    const [m] = await query("SELECT cards FROM voice_memos WHERE id=? AND org_id=?", [a.request_id, orgId]);
-    const c = (j(m.cards) || []).find(x => x.id === a.card_id);
-    const path = c && (a.kind === "gift" ? c.giftId && `/gifts/${c.giftId}` : c.pledgeId && `/pledges/${c.pledgeId}`);
-    if (path) { const d = await asHer(req, "DELETE", path); if (d.status < 300) undone++; else return -1; }
-  }
-  await run("UPDATE atlas_actions SET state='undone', undoable=false, undone_at=NOW(), updated_at=NOW() WHERE id=? AND org_id=?", [a.id, orgId]);
-  return undone;
-}
-async function undoRequest(req, requestId) {
-  const orgId = req.user.orgId;
-  const [m] = await query("SELECT id, text FROM voice_memos WHERE id=? AND org_id=?", [requestId, orgId]);
-  const rows = await query("SELECT * FROM atlas_actions WHERE org_id=? AND request_id=? AND state='done' AND undoable=true ORDER BY created_at DESC", [orgId, requestId]);
-  let undone = 0;
-  for (const a of rows) undone += (await undoAction(req, a)) > 0 ? 1 : 0;
-  await run("UPDATE atlas_actions SET state='discarded', waits=false WHERE org_id=? AND request_id=? AND state='waiting'", [orgId, requestId]);
-  await run("UPDATE voice_memos SET undone_at=NOW(), undone_by=?, undone_by_name=?, status='undone' WHERE id=? AND org_id=?", [actor(req).id, actor(req).name, requestId, orgId]);
-  return { undone, text: m ? m.text : "" };
-}
+// FIX-198: server/atlas/undo.js takes it back and says what stayed.
+const UN = require("../server/atlas/undo"), UNDO = UN.make({ query, run, parse: j, actor, asHer, engine, syncFromCards });
 app.post("/atlas/actions/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const A = await AS();
   const a = await actionRow(orgId, req.params.id);
   if (!a) return res.status(404).json({ error: "Not found" });
   if (a.state !== "done" || a.undoable !== true) return res.status(409).json({ error: "not_undoable", sentence: "That one can't be undone." });
-  if (Date.now() - new Date(a.created_at).getTime() > A.UNDO_DAYS * 86400000) return res.status(409).json({ error: "outside_undo_window" });
-  if ((await undoAction(req, a)) < 0) return res.status(409).json({ error: "not_undone", sentence: "That couldn't be undone, so it is still on file. Remove it from the person's profile." });   // ATLAS-21: never "Undone" over a write that stayed
+  if (Date.now() - new Date(a.created_at).getTime() > A.UNDO_DAYS * 86400000) return res.status(409).json({ error: "outside_undo_window", sentence: `It has been more than ${A.UNDO_DAYS} days, so this can't be undone here.` });
+  const u = await UNDO.oneAtATime(orgId, a.request_id, async () => { const now = await actionRow(orgId, a.id); return now.state === "done" ? UNDO.undoAction(req, now) : {}; });
+  if (u.busy) return res.status(409).json(UN.BUSY);
+  if (u.value.stayed) return res.status(409).json({ error: "not_undone", sentence: UN.lineStayed(u.value.stayed.reason) });   // ATLAS-21: never "Undone" over a write that stayed
   res.json({ ok: true, request: await requestOut(orgId, a.request_id), action: actionOut(await actionRow(orgId, a.id)) });
 }));
 app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const [m] = await query("SELECT id, undone_at FROM voice_memos WHERE id=? AND org_id=? AND source LIKE 'atlas%'", [req.params.id, orgId]);
+  const memo = async () => (await query("SELECT id, undone_at FROM voice_memos WHERE id=? AND org_id=? AND source LIKE 'atlas%'", [req.params.id, orgId]))[0];
+  const m = await memo();
   if (!m) return res.status(404).json({ error: "Not found" });
-  if (m.undone_at) return res.status(409).json({ error: "already_undone" });
-  const u = await undoRequest(req, m.id);
-  res.json({ ok: true, undone: u.undone, request: await requestOut(orgId, m.id) });
+  const u = await UNDO.oneAtATime(orgId, m.id, async () => ((await UNDO.isUndone(orgId, await memo())) ? null : UNDO.undoRequest(req, m.id)));
+  const request = await requestOut(orgId, m.id);
+  if (u.busy) return res.status(409).json({ ...UN.BUSY, request });
+  if (!u.value) return res.status(409).json({ error: "already_undone", sentence: "This was already undone.", request });
+  res.json({ ok: true, undone: u.value.undone, stayed: u.value.stayed, ...(u.value.sentence ? { sentence: u.value.sentence } : {}), request });
 }));
 
 // ── THE BELL AND THE NOTES ──────────────────────────────────────────────────
 // The bell: everything, newest first. Its number is what waits on a person plus what is new to her (FIX-118).
 app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const recent = await query(`SELECT * FROM atlas_actions WHERE org_id=? ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId]);
-  const waitingRows = await query(`SELECT * FROM atlas_actions WHERE org_id=? AND waits=true AND state='waiting'`, [orgId]);
+  const mine = WH.linesSql(req);   // FIX-230: staff who see only their own people read their own lines
+  const recent = await query(`SELECT * FROM atlas_actions WHERE org_id=?${mine.sql} ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId, ...mine.args]);
+  const waitingRows = await query(`SELECT * FROM atlas_actions WHERE org_id=? AND waits=true AND state='waiting'${mine.sql}`, [orgId, ...mine.args]);
   // ATLAS-15 item 2: the count and the list are one set: every waiting line is listed, however old.
   const seenIds = new Set(recent.map(r => r.id));
   await require("../server/atlas/erasedQuestions").dropErasedLines(query, orgId, recent, waitingRows);   // SAFE-8 item 2: no line about an erased person
@@ -1482,6 +1456,7 @@ app.get("/atlas/notes", requireAuth, wrap(async (req, res) => {
   else if (place === "communications") { where += " AND place='communications'"; }
   else if (place === "home") { where += " AND waits=true AND state='waiting'"; }
   else { where += " AND place=?"; params.push(place); if (pid) { where += " AND place_id=?"; params.push(pid); } }
+  const mine = WH.linesSql(req); where += mine.sql; params.push(...mine.args);
   const rows = await require("../server/core/personHas").read("atlas.actions", orgId, place === "person" ? pid : null, () => query(`SELECT * FROM atlas_actions WHERE ${where} AND (seen_at IS NULL OR (waits=true AND state='waiting')) ORDER BY created_at DESC LIMIT 20`, params));
   const settled = await settledElsewhere(orgId, rows);
   const shown = rows.map(r => asSettled(r, settled.get(r.id)))
@@ -1492,7 +1467,8 @@ app.get("/atlas/notes", requireAuth, wrap(async (req, res) => {
 }));
 app.post("/atlas/notes/seen", requireAuth, wrap(async (req, res) => {
   const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(String).slice(0, 50);
-  if (ids.length) await run("UPDATE atlas_actions SET seen_at=COALESCE(seen_at, NOW()) WHERE org_id=? AND id = ANY(?::text[])", [req.user.orgId, ids]);
+  const mine = WH.linesSql(req);
+  if (ids.length) await run(`UPDATE atlas_actions SET seen_at=COALESCE(seen_at, NOW()) WHERE org_id=? AND id = ANY(?::text[])${mine.sql}`, [req.user.orgId, ids, ...mine.args]);
   res.json({ ok: true });
 }));
 }

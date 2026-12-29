@@ -355,11 +355,14 @@ function RecurringCard({ slug, sub, theme, onChanged }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [said, setSaid] = useState("");   // FIX-199: the first day of a new amount
   const act = async (path, body) => {
-    setBusy(true); setErr("");
-    const r = await pfetch(`/${slug}/recurring/${sub.id}/${path}`, { method: "POST", body: body || {} });
+    setBusy(true); setErr(""); setSaid("");
+    // FIX-199: what this page showed goes with the press, so a gift that changed meanwhile isn't changed again by an old page
+    const r = await pfetch(`/${slug}/recurring/${sub.id}/${path}`, { method: "POST", body: { ...body, seen: { status: sub.status, amount: sub.amount } } });
     setBusy(false);
-    if (r.status === 200) { setMode(null); onChanged(); }
+    if (r.status === 200) { setMode(null); setSaid((r.body && r.body.message) || ""); onChanged(); }
+    else if (r.status === 409) { setMode(null); setErr((r.body && r.body.message) || "That didn't go through, please try again."); onChanged(); }
     else setErr((r.body && r.body.message) || "That didn't go through, please try again.");
     return r;
   };
@@ -393,6 +396,7 @@ function RecurringCard({ slug, sub, theme, onChanged }) {
           <button style={S.btnQuiet} onClick={async () => {
             const r = await pfetch(`/${slug}/recurring/${sub.id}/update-card`, { method: "POST", body: {} });
             if (r.status === 200 && r.body?.url) window.location.href = r.body.url;
+            else { setErr((r.body && r.body.message) || "That didn't go through, please try again."); if (r.status === 409) onChanged(); }
           }}>Update payment method</button>
           <button style={{ ...S.btnQuiet, color: PAL.terra700, borderColor: PAL.terra200 }} onClick={() => setMode(mode === "cancel" ? null : "cancel")}>Cancel</button>
         </div>
@@ -434,7 +438,8 @@ function RecurringCard({ slug, sub, theme, onChanged }) {
           </div>
         </div>
       )}
-      {err && <div style={{ marginTop: 10, color: PAL.terra700, fontSize: 14 }}>{err}</div>}
+      {said && <div role="status" style={{ ...S.muted, marginTop: 10 }}>{said}</div>}
+      {err && <div role="alert" style={{ marginTop: 10, color: PAL.terra700, fontSize: 14 }}>{err}</div>}
     </div>
   );
 }

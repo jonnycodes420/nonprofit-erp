@@ -66,8 +66,9 @@ Three patterns, each where it fits:
   a file; it does not edit the core.
 - **Events and a queue for background work**: anything slow, scheduled or retried (syncs,
   sweeps, big imports, digests) is a job on the queue (`jobQueue.js`), started by an event or a
-  schedule, never inside a request. An event is a row in `events_outbox`, written with the change
-  it follows, and each reaction to it is a handler (`server/<domain>/handlers/`, JOBS-1).
+  schedule, never inside a request. Adding people to a journey is one (`journeyBatch`, saved with the add; FIX-206): the
+  request works a few seconds on a short list, and the job finishes it, or starts it if the request died.
+  An event is a row in `events_outbox`, written with the change it follows, and each reaction to it is a handler (`server/<domain>/handlers/`, JOBS-1).
 
 ## One core, many faces
 
@@ -148,6 +149,7 @@ rather than writing a second.
 | An event's guests (invited, came, gave, ...) | `shared/numbers/events.js` `eventFigures()`: parties (a household once), people beside them; `numbers.eventStory()` for the page's story |
 | Suggested ask | `shared/numbers/ask.js` (NUMBERS-4): one rule for the profile (`engagement.suggestedAsk`) and every Insights card, through `shared/smartAmounts.suggestedAskCents`, rounded by `naturalAskCents`; a rising donor steps up only when Room to give is known (`roomKnown`, NUMBERS-5) |
 | People and households | `shared/numbers/households.js` (NUMBERS-4): `PERSON` (not deleted, not sample), `counts()` (people, households with a live person, giving units on EVENTS-3's `PARTY`) |
+| What a list of who gave leaves out of the period's total (FIX-211) | `shared/numbers/notGivers.js` (one person or household on one line), put under the list by `server/reports/topDonors.js` `closing`; the source `not-givers`. "Gave more than", refunds taken off: `personWhen.js` `LEFT` |
 | A household's money as one row (HOUSEHOLD-1) | `shared/numbers/householdGiving.js`: `householdMoney` (each person's Lifetime added, their gifts in a span, the latest last gift, the higher Wealth Score), `byYear`, `UNIT_LIFETIME` (a list sorted by giving unit), `addresseeOf`; the sources `household-giving` and `household-span`. Counts over a list's own filter: `households.countsWhere` |
 | Net and fee | `shared/giftFooting.js` |
 | A channel partner's payout (SALES-1) | `shared/numbers/partnerPayout.js`: `termOf`, `owedByMonth` (percent of ONBOARD-2's MRR or a flat amount, within the term's months and cap) |
@@ -257,7 +259,9 @@ to grow by at most 50 lines in a build (so a fix can land while the split is sti
 - LOAD-1: a process may also open one connection to cancel an abandoned read (`requestLimits.cancelPool`), only while it cancels, closed after 10 s idle. Keep one spare per process under the pooler for it.
 - **Online gifts keep at most four of the web's ten, and what follows them three** (FIX-157, `server/shared/places.js`). Both keep one connection while they ask for another, and background work may start only while fewer than eight are in use, so together they stay under that and something can always finish. The two numbers are worked out from `DB_POOL_MAX` and `WEB_RESERVED_CONNECTIONS`. The rest wait in memory, holding nothing.
 - **In the web process, new background work stops at eight, work that already holds a connection at nine, and the tenth is a page's. Work that needs two or more takes a turn first** (FIX-166, `server/shared/requestLimits.js`; journey checks: `server/outreach/journeyTurn.js`). So one connection is always moving between the holders. A holder that has waited a minute gives up and is said in the log (`[conn-hold]`); `/health` → `pool.limits.gaveUp` should always read zero.
-- FIX-139: a process keeps its gift locks on one connection of their own (`server/shared/lockKeeper.js`), opened when a gift is being saved and closed after 10 s idle, so a gift waiting its turn never takes one from the pool. Keep one more spare per process: with both spares in use everywhere, 32 + 6 = 38 of 40.
+- FIX-139: a process keeps its gift locks on one connection of their own (`server/shared/lockKeeper.js`), opened when a gift is being saved (or a monthly gift changed, FIX-199) and closed after 10 s idle, so a gift waiting its turn never takes one from the pool. Keep one more spare per process: with both spares in use everywhere, 32 + 6 = 38 of 40.
+- **Every pool made in `server/` goes through `survive(pool, name)`** (FIX-197, `server/shared/connectionLost.js`), so a dropped connection fails only the work using it; `lockKeeper.js` listens for itself.
+- Work whose lock is on another connection carries on without it, so where nothing in the database stops a second one, it asks `lockKept()` just before the step that can't be taken back. Why: `docs/decisions/architecture.md`.
 
 ## Request limits (LOAD-1)
 
@@ -395,8 +399,10 @@ each one matches:
 | `figure-census` | none (a hard rule, HOUSE-2) | a module in `shared/numbers/` or `server/numbers/` with no line in `shared/numberCensus.js` `FIGURE_MODULES`, or a line whose module is gone |
 | `cross-product` | per file and target, the crossings between products (PRODUCTS-1), keyed `<file> > <table>` or `<file> > <product> modules` | `scripts/ci/products.js`, from `products.json`: a relative `require` or `import` of a file in another product (Core may be imported; the files in `wiring` only mount), or `FROM`, `JOIN`, `INTO`, `UPDATE`, `USING` or `TABLE` before another product's table in server code. `server/db/` is the schema's home and is not counted. It can't see a table name built at run time, a function handed over in `ctx` or `deps`, or a screen calling another product's route. `node scripts/ci/products.js --list <file>` lists them |
 | `gift-gate` | none (a hard rule, FIX-139) | `scripts/ci/giftGateRule.js`: in server code, a call to `findSameGifts(`, `askBeforeGift(`, `askAgain(` or `sameGift.ask(` with no `gate(` or `enter(` before it in the same function. An ask that writes nothing itself is listed there by file, with how many and why |
+| `donor-send-names` | per file, the donor emails that don't say whose they are (FIX-185) | `scripts/ci/donorSendNames.js`: a message that spreads `donorSendOpts(` (or a const holding it) with no `_stewardDonorId` of its own, or one written as nothing. It can't tell the right person's id from the wrong one's, and a send that never calls `donorSendOpts` is not seen |
 | `schema-record` | none (a hard rule, FIX-100) | `scripts/ci/schema-changes.js`: the closed old script (`server/db/ddl/`) changed without a new pin and its reason, a file in `server/db/changes/` that main has was edited, renamed or deleted, a name or form its README doesn't allow, or a drop, rename, type change or `SET NOT NULL` with no `Safe because:` |
 | `stray-layout` | per file of server code outside `server/db/`, the lines that make a table or a column (FIX-100) | `CREATE TABLE`, or `ALTER TABLE` … `ADD COLUMN`, counted per file. A new one is a file in `server/db/changes/` |
+| `person-inserts` | per file of server code outside `server/core/newPerson.js`, the places that add a person (FIX-98) | `INSERT INTO donors`, in any case, quoted, with its schema, split over lines or built from two strings; comments are left out. The whole file is read, and it is counted per file. **Left out on purpose:** `scripts/` (seeds and repairs, which write their own rows), and a stored row put back whole (`jsonb_populate_record`), which is an undo and adds nobody new. It can't see a table name built at run time. A new door calls `newPeople` |
 | `big-images` | none (it is a hard rule, not a ratchet) | any committed image over 500 KB outside `client/src/assets/` and `assets/` |
 | `root-js` (`scripts/ci/root-ratchet.js`, HOUSE-1) | `root-js.json`: the allowed root files with their reasons, and the files still waiting to move | `git ls-files` with no `/`, ending `.js`; a file in neither list fails, and a file gone from the root must leave the list (`--update`, which never adds one) |
 

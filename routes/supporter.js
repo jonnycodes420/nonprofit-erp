@@ -31,6 +31,13 @@
 // going to be one.
 const express = require("express");
 const { newId } = require("../server/shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { plans } = require("../server/core/runningPlans");   // FIX-199
+const { MONEY } = require("../shared/numbers/money");
+const { donorTotals } = require("../shared/numbers/donorTotals");
+const { IN_IMPORT } = require("../shared/numbers/lifetime");
+const { NEVER_STARTED, donorStanding } = require("../shared/numbers/recurringPlans");
+const PERSON = require("../server/core/personHas");
+const { DONOR_MAY_SEE } = require("../server/receipts/statementOut");
 
 const routers = {
   r0: express.Router(),
@@ -40,7 +47,7 @@ function mount(ctx) {
 const {
   actor, checkWriteAccess, crypto, demoMailNote, donateLimiter, donorFacingOrgName, orgSendingIdentity,
   orgToday, orgTz, publicAppUrl, query, requireAuth, resolveOrgBrandTheme, resend, run,
-  sendDonorLifecycleEmail, stripe, testMode, uuid, volunteerSummary, withAdvisoryLock, wrap,
+  sendDonorLifecycleEmail, testMode, uuid, volunteerSummary, wrap,
   brandEmailHeaderHtml, fromWithDisplayName, writeAuditLog, volunteerSignUp,
 } = ctx;
 
@@ -57,12 +64,19 @@ const READY = Promise.all([
 
 const { renderMemberCardPdf } = require("../server/memberships/memberCard");
 
+// What the page says after a press (FIX-199: never "Saved" when Stripe didn't agree).
+const SAID = {
+  1: "Saved. Thank you.",
+  no: "That was not saved. Your membership still renews itself. Try again in a few minutes.",
+  wait: "We can't tell yet if that was saved. The payment company didn't answer. There is no need to press again. Open this page again in a few minutes and it will say.",
+};
 let app = routers.r0;
 
 // ── The one cookie, the one hash, the one link life ───────────────────────
 const YOU_COOKIE = "steward_you";
 const LINK_MINUTES = 15;
 const SESSION_DAYS = 30;
+const ROWS_SHOWN = 12;   // FIX-188: the newest gifts; the rest open in place
 const sha256hex = s => crypto.createHash("sha256").update(String(s)).digest("hex");
 const passSecret = () => process.env.JWT_SECRET || "";
 
@@ -155,20 +169,12 @@ async function whatTheyHave(orgId, personId, email) {
        FROM peer_fundraisers f JOIN giving_pages gp ON gp.id=f.giving_page_id
       WHERE f.org_id=? AND LOWER(f.email)=? AND f.status='active'
       ORDER BY f.created_at DESC`, [orgId, String(email).toLowerCase()]) : [];
-  const gifts = await query(
-    `SELECT g.id, g.amount::float AS amount, g.date, g.quid_pro_quo_value::float AS qpq,
-            f.name AS fund_name, r.id AS receipt_id, r.receipt_number
-       FROM gifts g
-       LEFT JOIN fin_funds f ON f.id=g.fund_id AND f.org_id=g.org_id
-       LEFT JOIN receipts r ON r.gift_id=g.id AND r.org_id=g.org_id AND r.voided_at IS NULL
-      WHERE g.org_id=? AND g.donor_id=? AND g.amount > 0
-      ORDER BY g.date DESC NULLS LAST, g.created_at DESC LIMIT 100`, [orgId, personId]);
-  const recurring = await query(
+  const [giving, recurring] = await Promise.all([whatTheyGave(orgId, personId), query(
     `SELECT id, amount::float AS amount, interval, status, current_period_end, stripe_subscription_id,
             membership_level_id
        FROM recurring_subscriptions
-      WHERE org_id=? AND donor_id=? AND status <> 'canceled'
-      ORDER BY created_at DESC`, [orgId, personId]);
+      WHERE org_id=? AND donor_id=? AND status <> 'canceled' AND status <> ALL(?::text[])
+      ORDER BY created_at DESC`, [orgId, personId, NEVER_STARTED])]);
   const vol = shifts.length || (await volunteerSummary(orgId, personId).catch(() => null))?.hundredths
     ? await volunteerSummary(orgId, personId).catch(() => null) : null;
   // PARITY-3 — shifts a volunteer can join from here: published, public,
@@ -192,7 +198,33 @@ async function whatTheyHave(orgId, personId, email) {
   const volNotes = isVol ? await query(
     `SELECT body, created_by_name, created_at FROM volunteer_notes
       WHERE org_id=? AND person_id=? AND visibility='volunteer' ORDER BY created_at DESC LIMIT 5`, [orgId, personId]).catch(() => []) : [];
-  return { today, membership, tickets, shifts, fundraisers, gifts, recurring, vol, openShifts, volNotes };
+  return { today, membership, tickets, shifts, fundraisers, giving, recurring, vol, openShifts, volNotes };
+}
+
+// FIX-188 · WHAT THEY GAVE. The total is the profile's Lifetime (donorTotals.js), and the rows are the gifts it counts:
+// refunds in, and nothing unconfirmed, credited to them for somebody else's gift, or dated after today. All of them, with
+// no limit, because the page says they add up. Which of them an old total
+// already covers is asked of the database, as the total asks it. A receipt is linked only where /receipt/:id.pdf would open it.
+async function whatTheyGave(orgId, personId) {
+  const [totals, person, rows, receipts] = await Promise.all([
+    orgTz(orgId).then(tz => donorTotals(query, { ...tz, id: orgId }, [personId])),
+    PERSON.row(orgId, personId),
+    query(
+      `SELECT g.id, ROUND(g.amount * 100)::bigint AS amount_cents, g.date, f.name AS fund_name, ${IN_IMPORT("g")} AS in_import
+         FROM gifts g LEFT JOIN fin_funds f ON f.id=g.fund_id AND f.org_id=g.org_id
+        WHERE g.org_id=? AND g.donor_id=? AND ${MONEY("g")}
+        ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [orgId, personId]),
+    query(
+      `SELECT id, gift_id FROM receipts
+        WHERE org_id=? AND donor_id=? AND gift_id IS NOT NULL AND voided_at IS NULL AND pdf_data IS NOT NULL AND ${DONOR_MAY_SEE("receipts")}
+        ORDER BY created_at`, [orgId, personId]),
+  ]);
+  const receiptOf = new Map(receipts.map(r => [r.gift_id, r.id]));
+  const gifts = rows.map(g => ({ ...g, cents: Number(g.amount_cents), receiptId: receiptOf.get(g.id) || null })).filter(g => g.cents);
+  const old = person && person.imported_total != null ? SP.earlierRow({
+    oldCents: Math.round(Number(person.imported_total) * 100), through: person.imported_through,
+    insideCents: gifts.filter(g => g.in_import).reduce((n, g) => n + g.cents, 0) }) : null;
+  return { totalCents: Math.round(totals.lifetime * 100), gifts, old };
 }
 
 // ── THE PAGE ─────────────────────────────────────────────────────────────
@@ -366,10 +398,10 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
   }
 
   // ── Your giving (the donor portal, folded in) ─────────────────────────
-  if (have.gifts.length || have.recurring.length) {
+  if (have.giving.gifts.length || have.giving.old || have.recurring.length) {
     const rec = have.recurring.map(r => {
       const nextOn = r.current_period_end ? require("../shared/numbers/orgTime").orgDayOf(new Date(r.current_period_end), org) : null;
-      const s = SP.recurringSentence({ amountCents: Math.round(Number(r.amount) * 100), interval: r.interval, status: r.status, nextOn });
+      const s = SP.recurringSentence({ amountCents: Math.round(Number(r.amount) * 100), interval: r.interval, standing: donorStanding(r.status), nextOn });
       return `<div class="card">
         <h2>Your regular gift</h2>
         <p class="muted">${esc(s)}</p>
@@ -377,23 +409,28 @@ app.get("/you/:orgSlug", donateLimiter, wrap(async (req, res) => {
         <a class="btn quiet" href="/portal/${esc(org.org_slug)}">Change, pause or stop it</a>
       </div>`;
     }).join("");
-    const total = have.gifts.reduce((a, g) => a + Math.round(Number(g.amount) * 100), 0);
-    const rows = have.gifts.slice(0, 40).map(g => `<div class="row" style="border-top:1px solid #efece4;padding:9px 0">
-      <span>${esc(SP.dayWordsFull(g.date instanceof Date ? require("../shared/numbers/orgTime").civilOf(g.date) : g.date))}${g.fund_name ? ` · ${esc(g.fund_name)}` : ""}</span>
-      <span><strong>${esc(SP.money(Math.round(Number(g.amount) * 100)))}</strong>${g.receipt_id
-        ? ` · <a href="/you/${esc(org.org_slug)}/receipt/${esc(g.receipt_id)}.pdf">receipt</a>` : ""}</span>
-    </div>`).join("");
+    const { gifts, old, totalCents } = have.giving;
+    const line = 'class="row" style="border-top:1px solid #efece4;padding:9px 0;flex-wrap:nowrap"', sum = 'style="white-space:nowrap"';
+    const row = g => `<div ${line}>
+      <span>${esc(SP.dayWordsFull(g.date instanceof Date ? require("../shared/numbers/orgTime").civilOf(g.date) : g.date) || "No date")}${g.cents < 0 ? " · refunded to you" : ""}${g.fund_name ? ` · ${esc(g.fund_name)}` : ""}</span>
+      <span ${sum}><strong>${esc(SP.money(g.cents))}</strong>${g.receiptId
+        ? ` · <a style="color:inherit" href="/you/${esc(org.org_slug)}/receipt/${esc(g.receiptId)}.pdf">receipt</a>` : ""}</span>
+    </div>`;
+    const more = gifts.slice(ROWS_SHOWN);
+    const rows = gifts.slice(0, ROWS_SHOWN).map(row).join("")
+      + (more.length ? `<details><summary style="border-top:1px solid #efece4;padding:12px 0;cursor:pointer;font-weight:600">Show ${more.length.toLocaleString("en-US")} more</summary>${more.map(row).join("")}</details>` : "")
+      + (old ? `<div ${line}><span>${esc(old.label)}</span><span ${sum}><strong>${esc(SP.money(old.cents))}</strong></span></div>${old.note ? `<p class="small">${esc(old.note)}</p>` : ""}` : "");
     sections.push(`<h2 style="margin:22px 2px 10px">Your giving</h2>
       ${rec}
       <div class="card">
-        <div class="row"><h2>${esc(SP.money(total))} in all</h2></div>
+        <div class="row"><h2>${esc(SP.money(totalCents))} in all</h2></div>
         <p class="small">${esc(SP.givingSentence({}))}</p>
         ${rows}
       </div>`);
   }
 
   const body = `
-    ${req.query.saved === "1" ? `<div class="ok">Saved. Thank you.</div>` : ""}
+    ${SAID[req.query.saved] ? `<div class="ok" role="status">${esc(SAID[req.query.saved])}</div>` : ""}
     <div class="card">
       <h1>Hello, ${esc(first)}.</h1>
       <p class="muted">Everything you have with ${esc(brand.displayName || "us")}, in one place. Nothing here needs a password.</p>
@@ -464,7 +501,7 @@ async function issueAndSend(org, person, { who }) {
   const told = {};   // FIX-90 item 2: why it did not go
   const sent = await sendDonorLifecycleEmail("your_page_link", person.email,
     `Your page at ${brand.displayName || org.name}`,
-    html, null, org.id, null, told);   // FIX-65: the org's sender, by sendRawEmail
+    html, null, org.id, null, told, person.id);   // FIX-65: the org's sender, by sendRawEmail
   if (sent) await run(`UPDATE donors SET your_page_sent_at=NOW() WHERE id=? AND org_id=?`, [person.id, org.id]).catch(() => {});
   return { link, sent, told };
 }
@@ -657,7 +694,7 @@ app.get("/you/:orgSlug/receipt/:receiptId.pdf", donateLimiter, wrap(async (req, 
   if (!sess) return res.status(404).send("Not found");
   const [r] = await query(
     `SELECT id, receipt_number, pdf_data FROM receipts
-      WHERE id=? AND org_id=? AND donor_id=? AND voided_at IS NULL AND ${require("../server/receipts/statementOut").DONOR_MAY_SEE("receipts")}`,
+      WHERE id=? AND org_id=? AND donor_id=? AND voided_at IS NULL AND ${DONOR_MAY_SEE("receipts")}`,
     [String(req.params.receiptId), org.id, sess.person.id]);
   if (!r || !r.pdf_data) return res.status(404).send("Not found");
   res.setHeader("Content-Type", "application/pdf");
@@ -666,9 +703,9 @@ app.get("/you/:orgSlug/receipt/:receiptId.pdf", donateLimiter, wrap(async (req, 
 }));
 
 // ── Automatic renewal, off ───────────────────────────────────────────────
-// Turning it off stops the NEXT charge and touches nothing else: the term
-// already paid for runs to its end. It is the existing recurring cancel
-// (cancel_at_period_end), not a new one.
+// Turning it off stops the plan and touches nothing else: the term
+// already paid for runs to its end. FIX-199: it is the same stop every other
+// screen presses (server/give/planChanges.js), and the page says what became of it.
 app.post("/you/:orgSlug/auto-renew", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
   await READY;
   const org = await orgBySlug(req.params.orgSlug);
@@ -680,19 +717,16 @@ app.post("/you/:orgSlug/auto-renew", donateLimiter, express.urlencoded({ extende
     `SELECT id, auto_renew_subscription_id FROM memberships
       WHERE org_id=? AND donor_id=? AND status IN ('active','grace') LIMIT 1`, [org.id, sess.person.id]);
   if (m && m.auto_renew_subscription_id) {
-    await withAdvisoryLock(`you-autorenew:${m.id}`, async () => {
-      const [sub] = await query(`SELECT id, stripe_subscription_id FROM recurring_subscriptions
-                                  WHERE id=? AND org_id=? AND donor_id=?`,
-        [m.auto_renew_subscription_id, org.id, sess.person.id]);
-      if (!sub) return;
-      if (stripe && org.stripe_account_id) {
-        await stripe.subscriptions.update(sub.stripe_subscription_id, { cancel_at_period_end: true },
-          { stripeAccount: org.stripe_account_id }).catch(e => console.error("[you] auto-renew off:", e.message));
-      }
-      await run(`UPDATE recurring_subscriptions SET status='canceled', canceled_at=NOW(), next_dunning_at=NULL, updated_at=NOW() WHERE id=?`, [sub.id]);
-      await require("../server/donors/planHistory").ended(org.id, sub.id);   // FIX-87
-      await run(`UPDATE memberships SET auto_renew_subscription_id=NULL, updated_at=NOW() WHERE id=?`, [m.id]);
-    });
+    const plan = { id: m.auto_renew_subscription_id, orgId: org.id };
+    const [sub] = await query(`SELECT id, status, amount, interval FROM recurring_subscriptions WHERE id=? AND org_id=? AND donor_id=?`, [plan.id, org.id, sess.person.id]);
+    req.audit?.org(org.id); req.audit?.actor({ kind: "donor", id: sess.person.id, name: sess.person.name });
+    const PLANS = plans();
+    const r = sub && await PLANS.change(plan, { action: "stop", door: "you", seen: sub, from: [...PLANS.RUNNING, ...PLANS.LATE, "paused"], cannot: { error: "not_cancelable", message: "" },
+      note: p => `Turned off automatic renewal on their page: their ${PLANS.each(PLANS.centsOf(p), p.interval)} gift is canceled`, lineBy: { id: "system:your-page", name: "Your page" } },
+    { kind: "donor", id: sess.person.id, name: sess.person.name });
+    if (!r || !r.ok) return res.redirect(303, `/you/${encodeURIComponent(org.org_slug)}?saved=${r && r.why === "wait" ? "wait" : "no"}`);
+    // A plan that had already ended lets go of the membership too.
+    if (r.already) await run(`UPDATE memberships SET auto_renew_subscription_id=NULL, updated_at=NOW() WHERE id=? AND org_id=?`, [m.id, org.id]);
   }
   res.redirect(303, `/you/${encodeURIComponent(org.org_slug)}?saved=1`);
 }));

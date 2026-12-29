@@ -183,6 +183,7 @@ const AUDIENCE_WORDS = {
   unsubscribed: n => `${n === 1 ? "has" : "have"} unsubscribed`, unsubscribe: n => `${n === 1 ? "has" : "have"} unsubscribed`,
   bounced: n => `${n === 1 ? "has an address that bounced" : "have addresses that bounced"}`,
   do_not_ask: () => "marked do not ask for money",   // FIX-125
+  in_trash: () => "in the Trash", nobody_found: () => "no longer in Steward",   // FIX-169
   complained: n => `marked a past email as spam`, blocked_address: () => "on the list Steward never mails",
   sample_donor: () => "sample records, not real people",
   no_first_gift_version: n => `${n === 1 ? "has" : "have"} never given and wait for a first-gift version`,   // FLOWS-15 item 1
@@ -391,8 +392,8 @@ app.post("/campaigns/:id/test", requireAuth, checkWriteAccess, wrap(async (req, 
 // ── EMAIL-1 · WAITING FOR APPROVAL ────────────────────────────────────────
 // Somebody writes a campaign and asks an admin to approve it. While it waits
 // its status is `awaiting_approval`, which the scheduler never picks up (it
-// reads status='scheduled' only). FIX-135: whose yes schedules is campaignYes.js. Approving stamps who and when and makes it
-// `scheduled`; with no send time it waits as an approved draft. Undo is
+// reads status='scheduled' only). FIX-135: whose yes schedules is campaignYes.js. An admin's Schedule in the editor
+// schedules it too (FIX-134). Approving stamps who and when and makes it `scheduled`; with no send time it waits as an approved draft. Undo is
 // /unapprove, back to waiting.
 async function campaignForApproval(req, res) {
   const [c] = await query("SELECT * FROM campaigns WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
@@ -556,20 +557,24 @@ async function campaignBlocksFrom(raw) {
   const v = B.validateEmailBlocks(raw, PW.typesForSurface("email"));
   return v.ok ? { ok: true, blocks: v.blocks } : { ok: false, sentence: v.error };
 }
+// FIX-222 · THE TIME A SAVE ASKS FOR, read once. Text is a clock's text: the zone the screen was showing when it says one
+// (`scheduledZone`), else the organization's. A moment (a Z or an offset) is honoured as sent: it is what the editor sends
+// for a time nobody touched. Answers { at }, or { refuse } for a time that can't be kept, and then nothing is saved.
+async function timeAsked(orgId, { scheduledAt, scheduledZone }) {
+  const raw = scheduledAt ? String(scheduledAt).trim() : "";
+  if (!raw) return { at: null };
+  const no = (error, sentence) => ({ refuse: { error, sentence } }), unread = () => no("time_unreadable", "Steward couldn't read that time. Pick it again.");
+  if (/[Zz]$|[+-]\d{2}:?\d{2}$/.test(raw)) { const at = new Date(raw); return isNaN(at) ? unread() : { at }; }
+  const tz = orgTime.isValidTimezone(scheduledZone) ? scheduledZone : await orgTzName(orgId);      // ORG_TZ_SEAM_OK
+  const at = orgTime.localToInstant(raw, tz), local = raw.slice(0, 16).replace(" ", "T");
+  const day = new Date(local + "Z");
+  if (!at || isNaN(day) || !/^[1-9]/.test(local) || day.toISOString().slice(0, 16) !== local) return unread();   // February 31, or a year half typed
+  // Turned back into text it isn't what was asked for: the hour the clocks skip in spring.
+  const { clockIn, noSuchTime } = await import("../../shared/orgClock.js");
+  return clockIn(tz, at) === local ? { at } : no("no_such_time", noSuchTime(local));
+}
 // A time to send that has already gone is refused, never taken as "now".
-async function pastSchedule(orgId, raw) {
-  if (!raw) return false;
-  const at = await scheduledInstant(orgId, raw);
-  return !at || at.getTime() <= Date.now();
-}
-async function scheduledInstant(orgId, raw) {
-  if (!raw) return null;
-  // An explicit instant (a Z or an offset) is already unambiguous — honoured
-  // as sent, so an API caller can still be exact.
-  if (/[Zz]$|[+-]\d{2}:?\d{2}$/.test(String(raw).trim())) return new Date(raw);
-  const tz = await orgTzName(orgId);
-  return orgTime.localToInstant(raw, tz) || null;      // ORG_TZ_SEAM_OK
-}
+const GONE = { error: "schedule_in_past", sentence: "That time has already gone. Pick a time from now on, or leave it empty and send it yourself." };
 
 app.get("/campaigns", requireAuth, wrap(async (req, res) => {
   const campaigns = await query(
@@ -659,10 +664,10 @@ app.get("/campaigns/:id/who", requireAuth, wrap(async (req, res) => {
 }));
 
 app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { name, type, subject, body, segment, scheduledAt } = req.body;
+  const { name, type, subject, body, segment } = req.body;
   if (!name) return res.status(400).json({ error: "Name required" });
-  if (scheduledAt && await pastSchedule(req.user.orgId, scheduledAt))
-    return res.status(400).json({ error: "schedule_in_past", sentence: "That time has already gone. Pick a time from now on, or leave it empty and send it yourself." });
+  const { at, refuse } = await timeAsked(req.user.orgId, req.body);
+  if (refuse || (at && at <= new Date())) return res.status(400).json(refuse || GONE);
   let blocks = null;
   if (req.body.emailBlocks !== undefined && req.body.emailBlocks !== null) {
     const v = await campaignBlocksFrom(req.body.emailBlocks);
@@ -677,7 +682,6 @@ app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   }
 
   // FIX-135: only an admin's save schedules. Anyone else's new campaign is a draft that keeps its time.
-  const at = await scheduledInstant(req.user.orgId, scheduledAt);
   const { status } = YES.statusFor({ act: "create", admin: await YES.isAdminHere(req), wants: req.body.status, at });
   const id = newId("cmp");
   await run(
@@ -694,7 +698,7 @@ app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
 }));
 
 app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { name, type, subject, body, segment, status, scheduledAt } = req.body;
+  const { name, type, subject, body, segment, status } = req.body;
   if (!name) return res.status(400).json({ error: "Name required" });
 
   const existing = await query(
@@ -707,8 +711,8 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
   if (version && VER.hasGone(existing[0])) return VER.refuseGone(req, res);
   if (!EDITABLE.includes(existing[0].status))
     return res.status(400).json({ error: "Only draft, scheduled or waiting campaigns can be edited" });
-  if (scheduledAt && status === "scheduled" && await pastSchedule(req.user.orgId, scheduledAt))
-    return res.status(400).json({ error: "schedule_in_past", sentence: "That time has already gone. Pick a time from now on, or leave it empty and send it yourself." });
+  const { at, refuse } = await timeAsked(req.user.orgId, req.body);
+  if (refuse || (at && status === "scheduled" && at <= new Date())) return res.status(400).json(refuse || GONE);
   let newBlocks = null, code = null;
   if (Array.isArray(req.body.emailBlocks)) {
     const v = await campaignBlocksFrom(req.body.emailBlocks);
@@ -718,12 +722,11 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
   }
 
   // FIX-135 — A YES COVERS THE WORDS, WHO IT GOES TO, AND WHEN. A campaign that is waiting stays
-  // waiting whatever status the composer sends; one that was approved or scheduled waits again when
+  // waiting until an admin schedules it or makes it a draft; one that was approved or scheduled waits again when
   // somebody who is not an admin changes any of the three (campaignYes.js). An admin's own edit
   // needs nobody's yes. One lock and one UPDATE: the scheduler never meets half a save, and two
   // saves at once are each compared with what is really there.
   const admin = await YES.isAdminHere(req);
-  const at = await scheduledInstant(req.user.orgId, scheduledAt);
   const saved = await withTransaction(async client => {
     const [was] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [req.params.id, req.user.orgId]);
     if (!was) return { deleted: true };

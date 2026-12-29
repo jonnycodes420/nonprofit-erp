@@ -458,10 +458,13 @@ if (!backgroundTicksDisabled()) {
 const MAILBOX_SYNC_INTERVAL_MS = Number(process.env.MAILBOX_TICK_MS) > 0 && process.env.TEST_MODE === "1" ? Number(process.env.MAILBOX_TICK_MS) : 5 * 60 * 1000;
 const MAILBOX_SYNC_PARALLEL = 4;
 const MP = require("../server/mail/mailboxPush");
+const MA = require("../server/core/mailboxDoors");   // FIX-186, FIX-195: nothing is read for somebody who has left the team, or for an archived organization
 // A TEST_MODE tick can be held to one org, so push1-instant never reads
 // another suite's leftover connections in a shared shard database.
 const tickOrg = () => (process.env.TEST_MODE === "1" && process.env.MAILBOX_TICK_ORG) || null;
-async function readWithPush(conn, rows, what) {
+// `fresh`: its instant updates were started a moment ago (connected, turned back on, or its organization brought back), so
+// what came before them is read now, whenever the last read was, and nothing was missed. FIX-195
+async function readWithPush(conn, rows, what, fresh = false) {
   const state = MP.pushState(conn, rows, what);
   if (!state.configured) {
     return what === "mail" ? syncMailbox(conn.user_id, conn.org_id, conn.provider) : syncCalendar(conn.user_id, conn.org_id, conn.provider);
@@ -469,29 +472,39 @@ async function readWithPush(conn, rows, what) {
   const [last] = await query(`SELECT MAX(finished_at) AS t FROM mailbox_sync_runs WHERE user_id=? AND provider=? AND kind=? AND ok`,
     [conn.user_id, conn.provider, what]);
   const prevOk = last && last.t;
-  if (!MP.readDue(state, prevOk)) return { skipped: "push_on" };
+  if (!fresh && !MP.readDue(state, prevOk)) return { skipped: "push_on" };
   const out = what === "mail" ? await syncMailbox(conn.user_id, conn.org_id, conn.provider) : await syncCalendar(conn.user_id, conn.org_id, conn.provider);
-  if (out && MP.missedNotice(state, out.gatedChange, prevOk)) {
+  if (out && !fresh && MP.missedNotice(state, out.gatedChange, prevOk)) {
     console.error(`[push] ${conn.provider} ${what} for ${conn.id}: the safety read found a change no notice announced; instant updates paused`);
     await MP.pauseRows({ run }, state.rowIds, "stopped");
   }
   return out;
 }
 async function syncOneConnection(conn) {
+  if (!(await MA.mayRead({ query }, conn.id))) return;
+  let made = [];
   if (MP.config().base) {
-    await MP.ensurePush(conn, { query, run, token: () => mailboxAccessToken(conn, conn.org_id, conn.provider) })
-      .catch(e => console.error("[push] keeping channels:", e.message));
+    made = await MP.ensurePush(conn, { query, run, token: () => mailboxAccessToken(conn, conn.org_id, conn.provider) })
+      .catch(e => { console.error("[push] keeping channels:", e.message); return []; });
   }
   const rows = await query(`SELECT * FROM mailbox_push WHERE connection_id=?`, [conn.id]).catch(() => []);
-  await readWithPush(conn, rows, "mail").catch(e => console.error("[mailbox-sync]", e.message));
-  await readWithPush(conn, rows, "calendar").catch(e => console.error("[calendar-sync]", e.message));
-  await pushStewardDates(conn.user_id, conn.org_id, conn.provider).catch(e => console.error("[calendar-push]", e.message));
+  const fresh = what => made.some(d => d.ok && d.verb === "start" && MP.whatOf(d.kind) === what);
+  // Asked again before each part, because the one before it can take minutes and the next may renew the access first.
+  for (const [label, part] of [
+    ["mailbox-sync", () => readWithPush(conn, rows, "mail", fresh("mail"))],
+    ["calendar-sync", () => readWithPush(conn, rows, "calendar", fresh("calendar"))],
+    ["calendar-push", () => pushStewardDates(conn.user_id, conn.org_id, conn.provider)],
+  ]) {
+    if (!(await MA.stillOpen({ query }, conn.id))) return;
+    await part().catch(e => console.error(`[${label}]`, e.message));
+  }
 }
 async function syncAllGmail() {
-  // A channel whose connection was disconnected or paused is forgotten: its
-  // notices already read nothing, and the provider lets it lapse.
+  await MA.closeLeft({ query }, { orgId: tickOrg() });
+  // A channel whose connection was disconnected or paused, or whose organization
+  // is archived, is forgotten: its notices already read nothing, and the provider lets it lapse.
   await run(`DELETE FROM mailbox_push p USING mailbox_connections m
-              WHERE m.id = p.connection_id AND (m.status <> 'active' OR m.paused IS TRUE)`).catch(() => {});
+              WHERE m.id = p.connection_id AND (m.status <> 'active' OR m.paused IS TRUE OR NOT ${MA.AWAKE})`).catch(() => {});
   const connections = await query(
     `SELECT * FROM mailbox_connections
       WHERE status='active' AND paused IS NOT TRUE AND credentials_sealed IS NOT NULL
@@ -507,8 +520,10 @@ async function syncAllGmail() {
 // SCALE-1: the queue's five-minute mailbox job. One round id for all of them,
 // which is what /health's tick figure is measured over.
 async function fanOutMailboxes() {
+  // FIX-186: every organization's, live or not, and paused or refused ones too, which no read below would reach.
+  await MA.closeLeft({ query }).catch(e => console.error("[mailbox] closing after a removal:", e.message));
   await run(`DELETE FROM mailbox_push p USING mailbox_connections m
-              WHERE m.id = p.connection_id AND (m.status <> 'active' OR m.paused IS TRUE)`).catch(() => {});
+              WHERE m.id = p.connection_id AND (m.status <> 'active' OR m.paused IS TRUE OR NOT ${MA.AWAKE})`).catch(() => {});
   // SCALE-5: mailboxes of live orgs only (server/orgs/liveOrgs.js).
   const conns = await query(
     `SELECT id, org_id FROM mailbox_connections
@@ -560,13 +575,20 @@ Q.handle("mailboxSyncHealth", () => refreshMailboxSyncHealth({ log: true }));
 // request: a 25,000-donor mailbox is a minute of searching, and the connect
 // page answers at once. The read writes its progress as it goes; the card
 // stops showing it when this job is done, however it ended.
+// FIX-195: its organization was just restored, so it is read now. Only the reads, which never run twice at once
+// (syncMailbox and syncCalendar each hold their own lock); instant updates and Steward's dates are the next five-minute job's.
+Q.handle("mailboxWake", async ({ connectionId, userId, orgId, provider }) => {
+  if (!(await MA.mayRead({ query }, connectionId))) return;
+  await syncMailbox(userId, orgId, provider).catch(e => console.error("[mailbox-wake]", e.message));
+  if (await MA.stillOpen({ query }, connectionId)) await syncCalendar(userId, orgId, provider).catch(e => console.error("[mailbox-wake]", e.message));
+});
 Q.handle("mailboxFirstRead", async ({ connectionId }) => {
   const [conn] = await query(`SELECT * FROM mailbox_connections WHERE id=? AND status='active'`, [connectionId]);
-  if (!conn) return;
+  if (!conn || !(await MA.mayRead({ query }, connectionId))) return;
   try {
     await syncMailbox(conn.user_id, conn.org_id, conn.provider, { trigger: "connect" });
     await run(`UPDATE mailbox_connections SET read_progress=NULL WHERE id=?`, [conn.id]);
-    if (conn.calendar_granted) await syncCalendar(conn.user_id, conn.org_id, conn.provider, { trigger: "connect" });
+    if (conn.calendar_granted && await MA.stillOpen({ query }, conn.id)) await syncCalendar(conn.user_id, conn.org_id, conn.provider, { trigger: "connect" });
   } finally {
     await run(`UPDATE mailbox_connections SET read_progress=NULL WHERE id=?`, [conn.id]).catch(() => {});
   }

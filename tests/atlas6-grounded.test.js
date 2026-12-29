@@ -58,6 +58,9 @@
 //
 // Standard scratch stack (tests/README.md), TEST_MODE. The stand-in model is
 // in this process, on loopback; nothing leaves the machine. Sends nothing.
+// NEWYEAR-1: its people gave and talked on dates earlier "this year", and on Jan 1 none of those has come. A day of its own, with a year behind it.
+const PIN = require("./lib/pinnedStack");
+if (!PIN.runPinnedOrContinue(__filename, { at: () => PIN.nextCalendarNoon("11-17") })) return;
 const http = require("http");
 const net = require("net");
 const path = require("path");
@@ -548,7 +551,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const yPrev = Number(today.slice(0, 4)) - 1;
   const lap13 = line13(await ask10(`How many donors lapsed in ${yPrev}?`)).line || "";
   const rep13b = (await api("GET", `/reports/lybunt?year=${yPrev}&yearMode=calendar`, tok9)).body;
-  const lapN = /(Nobody|[\d,]+) (?:person is |people are )?(?:is )?LYBUNT/.exec(lap13);
+  // a digit first: "[\d,]+" also took the comma of "counts it, is LYBUNT" for a count, once somebody had lapsed
+  const lapN = /(Nobody|\d[\d,]*) (?:person is |people are )?(?:is )?LYBUNT/.exec(lap13);
   const lapR13 = (((await ask10(`How many donors lapsed in ${yPrev}?`)).lines || []).find(l => l.answer && l.answer.type === "list") || {}).answer || {};
   ok(`§11 item 1 (staging re-check): in calendar years the list's own line never says "fiscal year"`, !lapR13.reason || !/fiscal/i.test(lapR13.reason), lapR13.reason);
   ok(`§11 item 1: "lapsed in ${yPrev}" is LYBUNT for calendar year ${yPrev} (the report's count for that year), never today's rolling list`,

@@ -71,7 +71,9 @@ async function handle(event, res) {
     console.error("Webhook processing error:", err);
     // FIX-157: a payment that could not be saved is asked for again: Stripe tells it for up to three days. One that was saved
     // before the error answers "duplicate" next time. The other kinds have not been checked for running twice, so they answer 200.
-    if (event.type === "payment_intent.succeeded") return res.headersSent ? undefined : res.status(500).end();
+    // FIX-199: and so does one that wrote nothing because Stripe couldn't say whether a plan is still paused (tellAgain).
+    // FIX-235: and a changed card, when Stripe couldn't say how the gift is before the late payment was asked for.
+    if (event.type === "payment_intent.succeeded" || err.tellAgain) return res.headersSent ? undefined : res.status(500).end();
   }
 
   res.json({ received: true });

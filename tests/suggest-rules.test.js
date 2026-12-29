@@ -45,6 +45,8 @@ const { driftFn } = require("../scripts/ops/fix85-suggestions-readonly");
   await person("askedlong", quiet(500), phone);                          // …and one from 100 days ago holds nothing
   await person("proposed", quiet(400), phone);                           // 2, a proposal at Asked
   await person("bigdrift", [[290, 900, true], [165, 100, true]], phone);   // 3 and 7
+  await person("linked", [[290, 900, true], [165, 100, true]], { ...phone, address: "9 Spring St" });   // NEWYEAR-1: drifting, with a record to link
+  await person("kin", [[20, 100, true]], { ...phone, address: "9 Spring St" });
   await person("nophone", quiet(2000));                                  // 4
   await person("callable", quiet(2000), phone);                          // …and one who can be called still is
   await person("noway", quiet(2000), { email: null });                   // 4
@@ -83,6 +85,8 @@ const { driftFn } = require("../scripts/ops/fix85-suggestions-readonly");
   ok("§2 do not contact and deceased: nothing on Home, no line, no ask", ["private", "late"].every(k => !of(k, "home").length && !of(k, "line").length && !of(k, "ask").length), seen("private") + seen("late"));
   ok("§2 a running monthly giver is thanked for it, never asked back", !of("monthly", "home").length && /every month/.test(of("monthly", "line")[0].text), seen("monthly"));
   ok("§2 Drift's move is the profile's too, with the one rule's amount", ["home", "profile", "line"].every(s => kind("bigdrift", s) === "drift" && of("bigdrift", s)[0].askCents === facts.get(P.bigdrift).ownCents) && facts.get(P.bigdrift).ownCents === 100000, seen("bigdrift"));
+  // NEWYEAR-1. RED before it: Home said drift, the profile and the line only "link these records" (the demo's Theresa Abernathy, from January 1).
+  ok("§2 …and it comes before linking two records at one address, everywhere", ["home", "profile", "line"].every(s => kind("linked", s) === "drift" && of("linked", s)[0].askCents === facts.get(P.linked).ownCents) && kind("kin", "profile") === "impact_note", seen("linked") + seen("kin"));
   ok("§2 a guest who came and didn't give is thanked for coming, in both places", kind("guest") === "came_no_gift" && kind("guest", "profile") === "came_no_gift", seen("guest"));
 
   // §3 one wrong suggestion each. The base is a real one of that person's, so only the thing named is wrong.

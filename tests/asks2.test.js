@@ -19,6 +19,7 @@
 //   §1 the step applied to the rounded-up rung (rungAbove(toFriendlyCents(anchor))): $50,000 → $75,000
 //   §2 the label hard-coded "Create tasks for Nov 1"
 //   §3 reviewGroup.rowsOf without the groupKey check: the ticket row is decided too
+//   §5 FIX-209: against origin/main, and the plants listed in tests/lib/fix209Checks.js
 //   §4 FIX-66 item 4: against origin/main (no shared/numbers/nextMove.js, no move on a proposal, no twelve-month floor)
 "use strict";
 const bcrypt = require("bcryptjs");
@@ -216,6 +217,9 @@ const query = (sql, args = []) => { let i = 0; return q(sql.replace(/\?/g, () =>
   await q(`UPDATE gifts SET thanked_at=NOW() WHERE org_id=$1 AND donor_id=$2`, [ORG, marla]);
   const row2 = ((((await api("GET", "/proposals", tok)).body || {}).proposals) || []).find(p => p.donorId === marla) || {};
   ok("§4 once thanked, the card's move is no longer thank; the below-floor sentence stays", row2.move && !row2.move.askHeld && /below their last twelve months/.test(row2.move.line || ""), row2);
+
+  // ── §5 FIX-209: a group's decision and its Undo are saved whole or not at all ──────────────────────────────────
+  await require("./lib/fix209Checks")({ ok, api, q, login, bcrypt, PW, run });
 
   await closeDb();
   summary();

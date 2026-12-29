@@ -6,6 +6,7 @@
 // pieces back in N order, which is figureSources.js as it was. The lines
 // outside the pieces only wire the files together.
 "use strict";
+const { LAST_DAY } = require("../../shared/numbers/notGivers");   // FIX-211: the last gift kept, never a refund's day
 const { money, NMONEY, FIRST_GIFT_IN, RETENTION_WORDS, retentionOf, cohortRows, retentionBlank } = require("./engine");
 // Each piece is [its place in the original order, its sources].
 module.exports = [
@@ -27,7 +28,7 @@ module.exports = [
     sql: (orgId, p) => ({
       // NUMBERS-5: the people are those with a gift in the window (money above
       // zero); their amount is the window's money, a refund taken off.
-      sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, MAX(LEFT(g.date,10)) AS date, ROUND(${NMONEY.MONEY_SUM("g")}::numeric, 2) AS amount,
+      sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, LEFT(${LAST_DAY("g")},10) AS date, ROUND(${NMONEY.MONEY_SUM("g")}::numeric, 2) AS amount,
                    'Given in the earlier window' AS detail
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE g.org_id = ? AND ${NMONEY.LIVE("d")} AND ${NMONEY.MONEY("g")} AND LEFT(g.date,10) >= ? AND LEFT(g.date,10) <= ?
@@ -43,7 +44,7 @@ module.exports = [
     params: { from1: "date:required", to1: "date:required", from0: "date:required", to0: "date:required", measure: "measure", firstYear: "bool" },
     sentence: (p, dd) => `Everyone with a gift dated ${dd(p.from1)} to ${dd(p.to1)} who gave again ${dd(p.from0)} to ${dd(p.to0)}. The amount is what they gave in the later window.`,
     sql: (orgId, p) => ({
-      sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, MAX(LEFT(g.date,10)) AS date, ROUND(${NMONEY.MONEY_SUM("g")}::numeric, 2) AS amount,
+      sql: `SELECT d.id, 'person' AS type, d.id AS donor_id, d.name, LEFT(${LAST_DAY("g")},10) AS date, ROUND(${NMONEY.MONEY_SUM("g")}::numeric, 2) AS amount,
                    'Given in the later window' AS detail
               FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
              WHERE g.org_id = ? AND ${NMONEY.LIVE("d")} AND ${NMONEY.MONEY("g")} AND LEFT(g.date,10) >= ? AND LEFT(g.date,10) <= ?

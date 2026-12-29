@@ -238,8 +238,8 @@ let _cancelPool = null;
 function cancelPool(Pool, options) {
   // One connection, opened only when a read is abandoned and closed after 10 s
   // idle, so the budget (ARCHITECTURE.md) gains at most one, briefly.
-  return _cancelPool || (_cancelPool = new Pool({ ...options, max: 1, idleTimeoutMillis: 10000, allowExitOnIdle: true })
-    .on("error", err => console.error("[db] cancel connection dropped:", err.message)));
+  return _cancelPool || (_cancelPool = require("./connectionLost").survive(
+    new Pool({ ...options, max: 1, idleTimeoutMillis: 10000, allowExitOnIdle: true }), "cancel"));
 }
 
 // The scope's close: cancel what is running, refuse what is waiting.
@@ -337,6 +337,16 @@ async function align(client, ms, sc) {
   }
   return client;
 }
+// FIX-234 · WORK THAT SETS A STATEMENT LIMIT OF ITS OWN ON A HELD CONNECTION ENDS WITH THIS, never with RESET. RESET means no
+// limit, while align() above believes the one it set is still there, so every later request with that limit ran without one.
+// If it can't be put back, the connection is marked as unknown (-1 is no scope's limit) and the next checkout sets its own.
+// Call it outside a transaction: one that rolls back undoes it, while Steward would believe the limit is there.
+async function putLimitBack(client) {
+  const ms = client.__stewardLimit || 0;
+  client.__stewardLimit = -1;
+  try { await client.query(`SET statement_timeout = ${Number(ms) | 0}`); client.__stewardLimit = ms; }
+  catch (e) { console.warn("[db] a time limit could not be put back; the next work on this connection sets its own:", e.message); }
+}
 function release(client, err) {
   HOLD.gave(client);
   gaveWeb(client);
@@ -424,5 +434,5 @@ function memoFor() { const sc = live(); return sc && sc.memo ? sc.memo : null; }
 
 // TEST_MODE harnesses read the peaks for a window of their own.
 function resetPeaks() { counters.heldMs = 0; counters.perRequestPeak = 0; counters.personPeak = 0; counters.poolPeak = 0; counters.webPeak = webOut.size; counters.capWaits = 0; counters.overCap = 0; }
-module.exports = { sharePlaces, peopleSharing: () => people.size, memoize, memoFor, holding, keeping, outside, alsoWrites, resetPeaks, answerError, cancelWith, DEFAULT_MS, NAMED, LONGER, limitFor, TOO_LONG, WAIT_MS, BUSY, RESERVE, HOLD_WAIT_MS, middleware, checkout, release, translate, guard, useLimit, shared,
+module.exports = { putLimitBack, sharePlaces, peopleSharing: () => people.size, memoize, memoFor, holding, keeping, outside, alsoWrites, resetPeaks, answerError, cancelWith, DEFAULT_MS, NAMED, LONGER, limitFor, TOO_LONG, WAIT_MS, BUSY, RESERVE, HOLD_WAIT_MS, middleware, checkout, release, translate, guard, useLimit, shared,
   cancelPool, live, stats: () => ({ ...counters }), isCancel };

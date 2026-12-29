@@ -12,6 +12,7 @@ const { storedCentsOr0 } = require("../money/cents");   // IMPORT-11: a stored a
 const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many faces (the portal's numbers are the profile's)
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const SEND_PLAN = require("../mail/sendPlan"); const DECLINED = require("./declinedGift");   // SENDS-2: more than one person needs the list she saw   // MONEY-3 item 1: DECLINED, a plan whose first card payment was declined
+const PLANS = require("./planChanges");   // FIX-199: every change to a running plan, one at a time
 
 const routers = {
   r1: express.Router(),
@@ -25,7 +26,7 @@ const {
   logRecurringChange, notifyExpiringCards, orgTime, orgToday, orgTz, processDunning, publicAppUrl, query,
   ratesMod, RECOVERY_SECRET, refreshCardsOnFile, requireAdmin, requireAuth, resend, run,
   sendDonorLifecycleEmail, sendDunningEmail, signReconnectToken, stripe, sustainerFileFacts, toCents,
-  withAdvisoryLock, wrap,
+  wrap,
 } = ctx;
 
 function verifyRecoveryToken(token) {
@@ -78,7 +79,7 @@ async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUr
     const { error: sendErr } = await resend.emails.send({
       ...(await donorSendOpts(org.id, donor.email, "campaign")), // BUILD-88c C.1
       to: donor.email, subject: `${subject} · ${orgName}`, html,
-      _stewardKind: ask ? "recurring_proposal" : "recurring_change", _stewardWhat: ask ? "Recurring gift proposal" : "Recurring gift notice",   // SEND-GATE-2: its own switch
+      _stewardKind: ask ? "recurring_proposal" : "recurring_change", _stewardWhat: ask ? "Recurring gift proposal" : "Recurring gift notice", _stewardDonorId: donor.id || null,   // SEND-GATE-2: its own switch
     });
     if (sendErr) { console.error("[recurring] donor notification error:", sendErr.message); told.error = sendErr; return false; }
     return true;
@@ -111,6 +112,7 @@ const PROPOSAL_KIND_LABELS = {
   card_update: "update the card on your recurring gift",
 };
 let app = routers.r1;
+PLANS.mount({ stripe, ensureRecurringGiftProduct, donorFacingOrgName });
 
 // Ops/test hook — same bar as /recurring/process-dunning. {dryRun} composes
 // without sending or stamping; {today} pins the month so the window is
@@ -155,6 +157,7 @@ app.get("/recurring/update-card", wrap(async (req, res) => {
   );
   const rs = rsRows[0];
   if (!rs) return res.status(404).send("This subscription could not be found.");
+  if (rs.status === "canceled") return res.status(409).send(PLANS.STOPPED_CARD);
 
   const frontendUrl = publicAppUrl();
 
@@ -186,14 +189,14 @@ const monthlyEq = (amount, interval) => {
 
 // Loads an org-owned subscription + its donor, or responds 404 (foreign /
 // unknown ids are indistinguishable — standard org-scoping discipline).
-async function staffOwnedSub(req, res) {
-  const rows = await query(
+const STAFF_SUB =
     `SELECT rs.*, d.name AS donor_name, d.email AS donor_email,
             (d.deleted_at IS NOT NULL) AS in_trash, (d.erased_at IS NOT NULL) AS erased, d.auto_email_never, d.deceased, d.email_unreachable, d.is_sample
        FROM recurring_subscriptions rs
        JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id
-      WHERE rs.id = ? AND rs.org_id = ?`,
-    [req.params.subId, req.user.orgId]);
+      WHERE rs.id = ? AND rs.org_id = ?`;
+async function staffOwnedSub(req, res) {
+  const rows = await query(STAFF_SUB, [req.params.subId, req.user.orgId]);
   if (!rows.length) { res.status(404).json({ error: "not_found" }); return null; } if (DECLINED.planNeverStarted(rows[0])) { res.status(409).json({ error: "never_started", message: DECLINED.NEVER_STARTED }); return null; }   // MONEY-3 item 1: a declined plan never started
   return rows[0];
 }
@@ -634,14 +637,29 @@ app.post("/recurring/unlinked/send-reconnect", requireAuth, requireAdmin, checkW
 // asking to stop must never be blocked by the org's own billing state, and
 // cancel can never take more money.
 
+// FIX-199: each asks planChanges.js, which holds the one lock, reads the plan again, asks Stripe and saves. `seen` is the
+// plan as her page showed it: when somebody changed it meanwhile, nothing she pressed is done and she is told who and what.
+const staffSays = {
+  pause: (org, amt, t) => ["Your recurring gift is paused", `${org} has paused your ${amt} recurring gift${t.data.resumeOn ? `; it will resume automatically on ${t.data.resumeOn}` : ""}. No charges will occur while it's paused.`],
+  resume: (org, amt) => ["Your recurring gift has resumed", `${org} has resumed your ${amt} recurring gift. Your next charge will occur on the normal schedule.`],
+  stop: (org, amt) => ["Your recurring gift is canceled", `${org} has canceled your ${amt} recurring gift. You won't be charged again. Thank you for everything you've given.`],
+};
+const planAmount = s => `$${Number(s.amount).toLocaleString()}/${s.interval || "month"}`;
+PLANS.door("staff", async t => {
+  const org = await staffRecurringOrg(t.orgId), [sub] = await query(STAFF_SUB, [t.plan.id, t.orgId]);
+  const OR = require("../donors/offlineRoster");
+  if (!sub || (t.action === "stop" && OR.offFile(sub) && !OR.mayTell(sub))) return false;   // FIX-151: as the confirm said
+  return sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name }, ...staffSays[t.action](displayNameCase(org.name), planAmount(t.plan), t));
+});
+async function staffChange(req, res, sub, want) {
+  const r = await PLANS.change({ id: sub.id, orgId: req.user.orgId }, { door: "staff", seen: PLANS.seenIn(req.body, sub), ...want }, { kind: "staff", id: req.user.userId, name: await staffActorName(req) });
+  if (!r.ok) return res.status(r.status).json({ error: r.error, message: r.message });
+  res.json({ ok: true, status: r.plan.status, ...(want.action === "pause" ? { resumeAt: want.resumeAt ? want.resumeAt.toISOString() : null } : {}), ...(r.already ? { already: true } : { donorNotified: r.told }) });
+}
+
 app.post("/recurring/subs/:subId/pause", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const sub = await staffOwnedSub(req, res);
   if (!sub) return;
-  if (!["active", "recovered"].includes(sub.status)) {
-    return res.status(409).json({ error: "not_pausable", message: "Only an active subscription can be paused." });
-  }
-  const org = await staffRecurringOrg(req.user.orgId);
-  if (!stripe || !org?.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
   let resumeAt = null;
   if (req.body?.resumeAt) {
     resumeAt = orgTime.chosenDayInstant(req.body.resumeAt, await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
@@ -650,71 +668,19 @@ app.post("/recurring/subs/:subId/pause", requireAuth, checkWriteAccess, wrap(asy
     }
   }
   const resumeOn = resumeAt ? orgTime.orgDayOf(resumeAt, await orgTz(req.user.orgId)) : null;   // ORG_TZ_SEAM_OK
-  const actorName = await staffActorName(req);
-  await withAdvisoryLock(`portal-sub:${sub.id}`, async () => {
-    await stripe.subscriptions.update(sub.stripe_subscription_id, {
-      pause_collection: { behavior: "void", ...(resumeAt ? { resumes_at: Math.floor(resumeAt.getTime() / 1000) } : {}) },
-    }, { stripeAccount: org.stripe_account_id });
-    await run(
-      `UPDATE recurring_subscriptions SET status='paused', paused_at=NOW(), resume_at=?, next_dunning_at=NULL, updated_at=NOW() WHERE id=?`,
-      [resumeAt ? resumeAt.toISOString() : null, sub.id]);
-    await logRecurringChange(org.id, sub.id, sub.donor_id, "paused",
-      { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "staff", actorName });
-    await noteRecurringAction(org.id, sub.donor_id,
-      `Paused their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? ` until ${resumeOn}` : ""}`, actorName);
-    const donorNotified = await sendRecurringDonorEmail(org, { email: sub.donor_email, name: sub.donor_name },
-      "Your recurring gift is paused",
-      `${displayNameCase(org.name)} has paused your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? `; it will resume automatically on ${resumeOn}` : ""}. No charges will occur while it's paused.`);
-    res.json({ ok: true, status: "paused", resumeAt: resumeAt ? resumeAt.toISOString() : null, donorNotified });
-  });
+  await staffChange(req, res, sub, { action: "pause", resumeAt, from: PLANS.RUNNING, cannot: { error: "not_pausable", message: "Only an active subscription can be paused." },
+    data: { resumeOn }, note: r => `Paused their ${planAmount(r)} recurring gift${resumeOn ? ` until ${resumeOn}` : ""}` });
 }));
 
 app.post("/recurring/subs/:subId/resume", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const sub = await staffOwnedSub(req, res);
-  if (!sub) return;
-  if (sub.status !== "paused") {
-    return res.status(409).json({ error: "not_paused", message: "Only a paused subscription can be resumed." });
-  }
-  const org = await staffRecurringOrg(req.user.orgId);
-  if (!stripe || !org?.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
-  const actorName = await staffActorName(req);
-  await withAdvisoryLock(`portal-sub:${sub.id}`, async () => {
-    await stripe.subscriptions.update(sub.stripe_subscription_id, { pause_collection: "" }, { stripeAccount: org.stripe_account_id });
-    await run(`UPDATE recurring_subscriptions SET status='active', paused_at=NULL, resume_at=NULL, updated_at=NOW() WHERE id=?`, [sub.id]);
-    await logRecurringChange(org.id, sub.id, sub.donor_id, "resumed",
-      { newAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "staff", actorName });
-    await noteRecurringAction(org.id, sub.donor_id,
-      `Resumed their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift`, actorName);
-    const donorNotified = await sendRecurringDonorEmail(org, { email: sub.donor_email, name: sub.donor_name },
-      "Your recurring gift has resumed",
-      `${displayNameCase(org.name)} has resumed your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift. Your next charge will occur on the normal schedule.`);
-    res.json({ ok: true, status: "active", donorNotified });
-  });
+  if (sub) await staffChange(req, res, sub, { action: "resume", from: ["paused"], cannot: { error: "not_paused", message: "Only a paused subscription can be resumed." }, note: r => `Resumed their ${planAmount(r)} recurring gift` });
 }));
 
 app.post("/recurring/subs/:subId/cancel", requireAuth, wrap(async (req, res) => {
   const sub = await staffOwnedSub(req, res);
-  if (!sub) return;
-  if (sub.status === "canceled") return res.status(409).json({ error: "already_canceled" });
-  const org = await staffRecurringOrg(req.user.orgId);
-  if (!stripe || !org?.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
-  const actorName = await staffActorName(req);
-  await withAdvisoryLock(`portal-sub:${sub.id}`, async () => {
-    await stripe.subscriptions.update(sub.stripe_subscription_id, { cancel_at_period_end: true }, { stripeAccount: org.stripe_account_id });
-    await run(
-      `UPDATE recurring_subscriptions SET status='canceled', canceled_at=NOW(), next_dunning_at=NULL, updated_at=NOW() WHERE id=?`,
-      [sub.id]);
-    await run(`UPDATE donors SET stripe_subscription_status='canceled', updated_at=NOW() WHERE id=? AND org_id=?`, [sub.donor_id, org.id]).catch(() => {});
-    await logRecurringChange(org.id, sub.id, sub.donor_id, "canceled_voluntary",
-      { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "staff", actorName });
-    await noteRecurringAction(org.id, sub.donor_id,
-      `Canceled their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift ${sub.erased ? "after they were erased" : sub.in_trash ? "while they were in the Trash" : "at their request"}`, actorName);
-    const OR = require("../donors/offlineRoster"), donorNotified = !(OR.offFile(sub) && !OR.mayTell(sub)) &&   // FIX-151: as the confirm said
-      await sendRecurringDonorEmail(org, { email: sub.donor_email, name: sub.donor_name },
-      "Your recurring gift is canceled",
-      `${displayNameCase(org.name)} has canceled your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift. You won't be charged again. Thank you for everything you've given.`);
-    res.json({ ok: true, status: "canceled", donorNotified });
-  });
+  if (sub) await staffChange(req, res, sub, { action: "stop", from: [...PLANS.RUNNING, ...PLANS.LATE, "paused"], cannot: { error: "not_cancelable", message: "This gift can't be canceled in its current state." },
+    note: r => `Canceled their ${planAmount(r)} recurring gift ${sub.erased ? "after they were erased" : sub.in_trash ? "while they were in the Trash" : "at their request"}` });
 }));
 
 app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -738,7 +704,7 @@ app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async
     { oldAmount: parseFloat(sub.amount) || null, newAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "staff", actorName });
   await noteRecurringAction(orgId, sub.donor_id,
     fundId ? `Changed their recurring gift's designation to ${fundName}` : "Cleared their recurring gift's fund designation", actorName);
-  const donorNotified = await sendRecurringDonorEmail(org, { email: sub.donor_email, name: sub.donor_name },
+  const donorNotified = await sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name },
     "Your recurring gift's designation changed",
     fundId
       ? `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift to ${orgPublic} now supports ${fundPublic}. Future charges will be designated there.`
@@ -765,6 +731,8 @@ app.post("/recurring/proposals", requireAuth, checkWriteAccess, wrap(async (req,
     if (!subRows.length) return res.status(404).json({ error: "subscription_not_found" });
     sub = subRows[0];
     if (sub.status === "canceled") return res.status(409).json({ error: "canceled" });
+    if (["amount", "frequency"].includes(kind) && (sub.membership_level_id || await require("../donors/planLines").term().named(orgId, sub.id)))   // FIX-199
+      return res.status(409).json({ error: "membership_plan", message: PLANS.MEMBERSHIP_PRICE });
   }
 
   const psRows = await query("SELECT min_recurring_cents FROM portal_settings WHERE org_id=?", [orgId]).catch(() => []);
@@ -1008,6 +976,7 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
     const subRows = await query("SELECT * FROM recurring_subscriptions WHERE id=? AND org_id=?", [p.subscription_id, p.org_id]);
     const rs = subRows[0];
     if (!rs) return res.status(404).send(proposalPageHtml({ orgName, title: "Subscription not found", bodyHtml: "<p>This subscription no longer exists.</p>" }));
+    if (rs.status === "canceled") return res.status(409).send(proposalPageHtml({ orgName, title: "This gift has stopped", bodyHtml: `<p>${PLANS.STOPPED_CARD}</p>` }));
     const session = await stripe.checkout.sessions.create({
       mode: "setup",
       payment_method_types: ["card"],
@@ -1019,9 +988,7 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
     return res.redirect(303, session.url);
   }
 
-  // amount / frequency — Stripe-FIRST reprice (the mutation fails if Stripe
-  // does; we never claim a schedule changed while Stripe keeps charging the
-  // old one), serialized per sub like every other subscription mutation.
+  // amount / frequency: planChanges.js asks Stripe first and saves only what Stripe did (FIX-199).
   const subRows = await query("SELECT * FROM recurring_subscriptions WHERE id=? AND org_id=?", [p.subscription_id, p.org_id]);
   const rs = subRows[0];
   if (!rs || !["active", "recovered", "paused", "past_due", "recovering"].includes(rs.status)) {
@@ -1029,50 +996,30 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
   }
   const newInterval = p.kind === "frequency" ? p.proposed_interval : (rs.interval === "year" ? "year" : "month");
   const newCents = p.kind === "amount" ? toCents(p.proposed_amount) : (storedCentsOr0(rs.amount));   // BUILD-73: the money seam
-  await withAdvisoryLock(`portal-sub:${rs.id}`, async () => {
-    const stripeSub = await stripe.subscriptions.retrieve(rs.stripe_subscription_id, {}, { stripeAccount: p.stripe_account_id });
-    const item = stripeSub.items?.data?.[0];
-    if (!item) throw new Error("subscription has no items");
-    // BUILD-57 §2a (real-Stripe finding): subscription updates take price_data
-    // with an existing PRODUCT id — product_data is Checkout-only sugar and
-    // real Stripe rejects it (the mock accepted anything). The item's own
-    // price already carries the product.
-    const productId = await ensureRecurringGiftProduct(p.stripe_account_id, orgName);
-    await stripe.subscriptions.update(rs.stripe_subscription_id, {
-      items: [{ id: item.id, price_data: {
-        currency: item.price?.currency || "usd",
-        product: productId,
-        recurring: { interval: newInterval },
-        unit_amount: newCents,
-      } }],
-      proration_behavior: "none",
-    }, { stripeAccount: p.stripe_account_id });
-    const oldAmt = parseFloat(rs.amount) || 0;
-    const newAmt = newCents / 100;
-    await run("UPDATE recurring_subscriptions SET amount=?, interval=?, updated_at=NOW() WHERE id=?", [newAmt, newInterval, rs.id]);
-    await run(`UPDATE recurring_proposals SET status='completed', completed_at=NOW(), updated_at=NOW() WHERE id=?`, [p.id]);
-    if (p.kind === "amount" && Math.abs(newAmt - oldAmt) >= 0.005) {
-      await logRecurringChange(p.org_id, rs.id, rs.donor_id, newAmt > oldAmt ? "amount_up" : "amount_down",
-        { oldAmount: oldAmt, newAmount: newAmt, interval: newInterval, actor: "donor" });
-    }
-    await noteRecurringAction(p.org_id, rs.donor_id,
-      p.kind === "amount"
-        ? `Completed the proposed change: recurring gift is now $${newAmt.toLocaleString()}/${newInterval} (was $${oldAmt.toLocaleString()})`
-        : `Completed the proposed change: recurring gift now repeats ${newInterval === "year" ? "yearly" : "monthly"}`,
-      p.donor_name || "Donor");
-    await sendRecurringDonorEmail({ id: p.org_id, name: p.org_name, org_slug: p.org_slug }, { email: p.donor_email, name: p.donor_name },
-      "Your recurring gift changed",
-      p.kind === "amount"
-        ? `Your recurring gift to ${orgName} is now $${newAmt.toLocaleString()}/${newInterval} (was $${oldAmt.toLocaleString()}). The new amount takes effect on your next scheduled charge.`
-        : `Your recurring gift to ${orgName} now repeats ${newInterval === "year" ? "yearly" : "monthly"}.`);
-    res.send(proposalPageHtml({
-      orgName, title: "Done: thank you",
-      bodyHtml: p.kind === "amount"
-        ? `<p>Your recurring gift is now <strong>$${newAmt.toLocaleString()}/${newInterval}</strong>. The new amount takes effect on your next scheduled charge.</p>`
-        : `<p>Your recurring gift now repeats <strong>${newInterval === "year" ? "yearly" : "monthly"}</strong>.</p>`,
-    }));
-  });
+  const from = [...PLANS.RUNNING, ...PLANS.LATE, "paused"], CANT = "The subscription is no longer in a state that can be changed. Ask the organization for help.";
+  const r = await PLANS.change({ id: rs.id, orgId: p.org_id }, {
+    action: "amount", door: "proposal", cents: newCents, interval: p.kind === "frequency" ? newInterval : null, seen: rs, from, cannot: { error: "not_editable", message: CANT },
+    note: was => p.kind === "amount"
+      ? `Completed the proposed change: recurring gift is now $${(newCents / 100).toLocaleString()}/${newInterval} (was $${(parseFloat(was.amount) || 0).toLocaleString()})`
+      : `Completed the proposed change: recurring gift now repeats ${newInterval === "year" ? "yearly" : "monthly"}`,
+    lineBy: { id: "system:recurring-proposal", name: p.donor_name || "Donor" }, proposalId: p.id, data: { email: p.donor_email, name: p.donor_name, kind: p.kind },
+  }, { kind: "donor", id: rs.donor_id, name: p.donor_name || "Donor" });
+  if (!r.ok) return res.status(r.status).send(proposalPageHtml({ orgName, title: r.why === "wait" ? "We can't tell yet if that was saved" : "This gift can't be changed right now", bodyHtml: `<p>${escHtmlWf(r.message)}</p>` }));
+  const newAmt = newCents / 100;
+  res.send(proposalPageHtml({
+    orgName, title: "Done: thank you",
+    bodyHtml: p.kind === "amount"
+      ? `<p>Your recurring gift is now <strong>$${newAmt.toLocaleString()}/${newInterval}</strong>. The new amount takes effect on your next scheduled charge.</p>`
+      : `<p>Your recurring gift now repeats <strong>${newInterval === "year" ? "yearly" : "monthly"}</strong>.</p>`,
+  }));
 }));
+PLANS.door("proposal", async t => {
+  const org = await staffRecurringOrg(t.orgId), orgName = await donorFacingOrgName(t.orgId, org.name), { interval } = t.plan;
+  return sendRecurringDonorEmail(org, { id: t.donorId, email: t.data.email, name: t.data.name }, "Your recurring gift changed",
+    t.data.kind === "amount"
+      ? `Your recurring gift to ${orgName} is now ${planAmount(t.plan)} (was $${(t.was.cents / 100).toLocaleString()}). The new amount takes effect on your next scheduled charge.`
+      : `Your recurring gift to ${orgName} now repeats ${interval === "year" ? "yearly" : "monthly"}.`);
+});
 
 app.get("/recurring/health", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -1471,7 +1418,7 @@ app.post("/recurring/:donorId/resend", requireAuth, wrap(async (req, res) => {
   // SEND-GATE-1: she pressed Resend; that press is the confirm for this one notice.
   const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: donor.email, what: "Failed-payment notice", by: actor(req) });
   const result = await sendDunningEmail(orgRows[0], donor, rs, { _stewardConfirm: confirm });
-  if (result.refused) return res.status(400).json({ error: `Cannot send, ${result.refused === "deceased" ? "this donor is marked deceased" : result.refused}.` });
+  if (result.refused) return res.status(400).json({ error: require("../core/whyNotSent").notSentSentence("The notice", { reason: result.refused }) });
   if (!result.sent) return res.status(502).json({ sent: false, error: "The email provider rejected the send, nothing was recorded as sent. Try again shortly." });
   await logRecoveryEvent(orgId, donor.id, rs.stripe_subscription_id, "dunning_sent", null, { manual: true });
   res.json({ sent: true });

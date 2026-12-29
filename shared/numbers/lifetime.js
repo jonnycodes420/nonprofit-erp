@@ -16,6 +16,10 @@ const { MONEY } = require("./money");
 // (donorSummary.js has the same rule): dating it later never moves Lifetime.
 const AFTER_IMPORT = (g = "g", d = "d") => `(${d}.imported_through IS NULL OR (${g}.date IS NULL AND (${d}.imported_import_id IS NULL OR ${g}.import_id IS DISTINCT FROM ${d}.imported_import_id)) OR ${g}.date > ${d}.imported_through)`;
 
+// SQL: gift `g` is one its person's imported total already covers. For rows listed under a Lifetime (Your page, FIX-188).
+// IS NOT TRUE, never NOT: with no date the rule answers null, and a sum leaves that gift out too.
+const IN_IMPORT = (g = "g") => `EXISTS (SELECT 1 FROM donors ip WHERE ip.id = ${g}.donor_id AND ip.org_id = ${g}.org_id AND ${AFTER_IMPORT(g, "ip")} IS NOT TRUE)`;
+
 // SQL: person `d`'s lifetime giving, in dollars (numeric).
 const LIFETIME = (d = "d") => `(COALESCE(${d}.imported_total, 0) + COALESCE((SELECT SUM(lg.amount) FROM gifts lg
     WHERE lg.org_id = ${d}.org_id AND lg.donor_id = ${d}.id AND ${MONEY("lg")} AND ${AFTER_IMPORT("lg", d)}), 0))`;
@@ -50,4 +54,4 @@ const sinceImportCents = (gifts, personOf) => (gifts || []).filter(g => afterImp
 // ATLAS-14: "how much have these 12 given": each person's stored Lifetime (the Donors list's column), added.
 const addedLifetimeCents = rows => (rows || []).reduce((n, r) => n + (Number(r.cents) || 0), 0);
 
-module.exports = { LIFETIME, LIFETIME_SET, LIFETIME_JOINED, AFTER_IMPORT, lifetimeCents, afterImport, sinceImportCents, addedLifetimeCents };
+module.exports = { LIFETIME, LIFETIME_SET, LIFETIME_JOINED, AFTER_IMPORT, IN_IMPORT, lifetimeCents, afterImport, sinceImportCents, addedLifetimeCents };

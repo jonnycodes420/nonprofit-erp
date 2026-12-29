@@ -91,13 +91,15 @@ Read this when you touch memberships, levels, renewals or member benefits.
 - **Every query on the page is scoped by (org_id, person_id) from the SESSION**, never from the
   URL or a form field. `tests/members2-isolation.test.js` plants the three ways that could
   break. (MEMBERS-2)
+- **What it says they gave is the profile's Lifetime (`donorTotals.js`), and its rows are every gift that counts, refunds in, with no limit.**
+  An old system's total is one last row. A plan reads as running only when `recurringPlans.js donorStanding()` says it is charging. (FIX-188)
 - **The link comes back in a response ONLY under TEST_MODE.** A staff member who could read a
   token could open somebody else's page, so "Send their page link" returns a sentence and
   nothing else. (MEMBERS-2)
 - **Renewing prices from the level through the existing `?membership=` path, and a recurring
   change goes to the donor portal's own routes.** There is no second money path on this page.
-  Turning auto-renew off is the existing `cancel_at_period_end`; the term already paid for runs
-  to its end. (MEMBERS-2)
+  Turning auto-renew off is the one stop (`planChanges.js`); the term already paid for runs to its end. Stopping the plan
+  at any door clears `auto_renew_subscription_id`, and a membership's plan is never repriced. (MEMBERS-2, FIX-199)
 - **One QR format for every door (`shared/passCode.js`): `STW1.<kind>.<org>.<id>.<exp>.<sig>`,
   HMAC over `JWT_SECRET`.** A member card and an event ticket are the same string with a
   different `kind`, so there is one scanner. A code from another org is refused by the org

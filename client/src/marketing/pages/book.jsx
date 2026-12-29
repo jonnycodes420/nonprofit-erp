@@ -28,7 +28,7 @@ import { BOOKING_URL } from "../booking/config";
 import { Pic } from "../front/pics";
 
 export const BOOK_FALLBACK = "That did not go through. Please email jonathan@stewardapp.dev and he will set up a time with you.";
-const USING = ["Spreadsheets", "Salesforce", "Bloomerang", "Nothing yet", "Something else"];
+const USING = ["Spreadsheets", "Salesforce", "Bloomerang", "DonorPerfect", "Neon", "Something else", "Nothing yet"];
 const FINE = "You'll get a calendar invite and a reminder. Nothing else.";
 
 // "Book Tue, Dec 1 at 10:30 AM"
@@ -45,7 +45,7 @@ function TimesFailed({ href, words, onRetry }) {
 }
 
 function Card({ code, partner }) {
-  const [f, setF] = useState({ name: "", email: "", orgName: "", currentSystem: USING[0], website: "" });
+  const [f, setF] = useState({ name: "", email: "", orgName: "", currentSystem: "", website: "" });
   const [t, setT] = useState(null);
   const [page, setPage] = useState(0);
   const [dayI, setDayI] = useState(0);
@@ -130,7 +130,7 @@ function Card({ code, partner }) {
       <label htmlFor="book-name">Your name<input id="book-name" required name="name" autoComplete="name" placeholder="Your name" value={f.name} onChange={set("name")} /></label>
       <label htmlFor="book-email">Work email<input id="book-email" type="email" required name="email" autoComplete="email" placeholder="you@yourorg.org" value={f.email} onChange={set("email")} /></label>
       <label htmlFor="book-org">Organization<input id="book-org" required name="organization" autoComplete="organization" placeholder="Your organization" value={f.orgName} onChange={set("orgName")} /></label>
-      <label htmlFor="book-system">Using today<select id="book-system" name="currentSystem" value={f.currentSystem} onChange={set("currentSystem")}>{USING.map(u => <option key={u}>{u}</option>)}</select></label>
+      <label htmlFor="book-system">Using today<select id="book-system" name="currentSystem" value={f.currentSystem} onChange={set("currentSystem")}><option value="">Choose one</option>{USING.map(u => <option key={u}>{u}</option>)}</select></label>
     </div>
     <label htmlFor="book-website" aria-hidden="true" style={{ position: "absolute", left: -10000, width: 1, height: 1, overflow: "hidden" }}>Website<input id="book-website" tabIndex={-1} autoComplete="off" name="website" value={f.website} onChange={set("website")} /></label>
     {t && t.source !== "calendly" && <TimesFailed href={prefilled(t.link || BOOKING_URL, who)} words={t.words} onRetry={t.retry === false ? null : retry} />}

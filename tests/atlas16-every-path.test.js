@@ -46,6 +46,9 @@
 // table alone is §3's 0 rows; CF.guard returning null (routes/atlas.js) is §2's ATLAS-19 lines; sameName.collapse
 // passing rows through is §7's item 2. Sends nothing; the stand-in listens on loopback.
 "use strict";
+// NEWYEAR-1: its people gave and talked on dates earlier "this year", and on Jan 1 none of those has come. A day of its own, with a year behind it.
+const PIN = require("./lib/pinnedStack");
+if (!PIN.runPinnedOrContinue(__filename, { at: () => PIN.nextCalendarNoon("11-17") })) return;
 const http = require("http");
 const net = require("net");
 const path = require("path");

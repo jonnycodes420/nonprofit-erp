@@ -328,10 +328,11 @@ AFTER.configure({ query, run, GR, orgToday, orgTz, scheduleScores, computeDriftF
 // SPLIT-2 server.js piece 196
 // JOBS-1 — what the handlers call, handed over once; then the handlers, one file each.
 OUTBOX.configure({ query, queueThankYouDraft, enrollInSequences, maybeStartJourneyFromServer, recomputeScoresForOrg, openGiftThread,
+  tellGift: require("../connections/webhooksOut").tellGift,   // FIX-109: a new gift, to the tools that asked
   afterChangeNow: AFTER.afterChangeNow, orgToday, orgTz });   // INPUT-1: giftDay.js reads the org's day
 // SPLIT-2 end
 // SPLIT-2 server.js piece 197
-for (const h of ["outreach/handlers/thankYouDraft", "outreach/handlers/giftRemoved", "outreach/handlers/giftConfirmed", "outreach/handlers/mergedThanks", "receipts/mergedGifts", "memberships/trashTerm", "outreach/handlers/reviewedOut", "outreach/handlers/sequences", "outreach/handlers/journeys",
+for (const h of ["outreach/handlers/thankYouDraft", "outreach/handlers/giftRemoved", "outreach/handlers/giftConfirmed", "outreach/handlers/mergedThanks", "receipts/mergedGifts", "memberships/trashTerm", "outreach/handlers/reviewedOut", "outreach/handlers/sequences", "outreach/handlers/journeys", "outreach/handlers/giftWebhooks",
                  "give/handlers/giftStarts", "donors/handlers/afterChange", "donors/handlers/scores", "insights/store",
                  "reports/storedRefresh"]) require(`../${h}`);   // SPEED-4: the stored reports, at once after a change
 // SPLIT-2 end
@@ -356,6 +357,8 @@ require("../jobs/jobQueue").handle("orgSummaryRefresh", (payload) => ORG_SUMMARY
 // in practice it works an org out once, soon after the org's day turns, in the worker, and the first look at Drifting
 // that day (1.9 s at 30,000 people, on the request) reads stored answers instead.
 require("../jobs/jobQueue").define("refreshStoredDrift", { everyMs: 15 * 60 * 1000, firstMs: 10 * 60 * 1000, long: true, run: () => refreshStoredDrift() });   // SCALE-4: long
+// FIX-199: a change to a monthly gift whose answer never came, and a pause whose day has come.
+require("../jobs/jobQueue").define("settlePlanChanges", { everyMs: 2 * 60 * 1000, firstMs: 90 * 1000, run: () => require("../give/planChanges").settleDue() });
 // FIX-140: one org, as soon as the nightly gift-summary check has written its rows again (server/money/giftSummary.js check).
 require("../jobs/jobQueue").handle("refreshOrgDrift", (payload) => refreshStoredDrift({ orgId: payload.orgId }), { long: true });
 // SPLIT-2 end

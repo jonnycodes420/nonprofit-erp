@@ -14,11 +14,13 @@ const JQ = require("../jobs/jobQueue");
 const SEND_PLAN = require("../mail/sendPlan");
 const CONFIRM_SCOPE = require("../mail/confirmScope");
 const PLAN = require("./statementPlan");
-const { FACTS, RUN_STANDING, matches } = require("./statementFacts");   // FIX-70: each paper's few facts, read once
+const { contextFor, judge, earlierGone, stillHave } = require("./statementOutOfDate");   // FIX-202: right, line by line
+const { FACTS, RUN_STANDING } = require("./statementFacts");   // FIX-70: each paper's few facts, read once
 const { paperFieldsMissing, paperBlockSentence } = require("../../shared/receiptsReady.js");   // YEAREND-2: what the paper itself lacks
 
 const PACE_MS = () => Math.max(0, Number(process.env.YEAR_END_SEND_PACE_MS ?? 150));
 const MAX = 20000;
+const STALE = "This statement is out of date. Make it again, then send it.";
 const GONE = "Steward stopped while this one was being sent, so it may have gone. Ask them, or email it from their profile.";
 
 // Why an address can't be mailed, in her words. Anything not listed says the plain thing.
@@ -74,6 +76,11 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     return { ok: true, to: d.email };
   }
 
+  // FIX-180: does this paper still say what is on file? The list has always asked; "Email it" sent whatever was made.
+  async function current(org, r) {
+    return judge(r, await contextFor(query, org.id, Number(r.tax_year), [r], { today: await issuer.today(org.id) })).right === true;
+  }
+
   // One statement, one click. { ok, to } or { ok: false, why }.
   async function emailOne(org, receipt, by) {
     const not = await refusal(org);
@@ -82,6 +89,7 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     const d = r && await recipientOf(r);
     const no = r ? await stopped(org, r, d) : "That statement is not on file.";
     if (no) return { ok: false, why: no };
+    if (!await current(org, r)) return { ok: false, why: STALE };
     return deliver(org, r, d, by, `Year-end statement for ${r.tax_year}`);
   }
 
@@ -100,6 +108,15 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     return { rows, total: t.n };
   }
 
+  // Why one that isn't right waits, what became of it, and what to do.
+  function notRight({ r, j, earlier }, on) {
+    const went = r.sent_at ? `It was emailed to ${r.sent_to || "them"} on ${day(on(r.sent_at))}.` : r.mailed_at ? `It was marked as mailed on ${day(on(r.mailed_at))}.` : null;
+    if (j.nothingLeft && went) return [...j.why, went, "Tell them not to use it."].join(" ");
+    if (j.nothingLeft && earlier) return [...j.why, stillHave(earlier, on)].join(" ");
+    const why = j.why || [j.hand ? "They're marked deceased now, so a run leaves them out. If the family asks for one, make it from their profile." : "Their gifts are on another statement now: their household's, or their own."];
+    return [...why, went, j.whole || (j.right && j.hand) ? null : went ? "Make the statements again to get a corrected one." : "Make the statements again, then send."].filter(Boolean).join(" ");
+  }
+
   // Every statement in the run, sorted by how it can go out. One read of the year's gifts; one of the people's mail flags.
   // `plan` is the year's plan when the caller has it already. `mail` false leaves out who may be emailed (canEmail, why):
   // the year's one sum asks only what still stands.
@@ -107,23 +124,22 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     const rows = await standing(org.id, runRow.id);
     const today = await issuer.today(org.id);
     const now = plan || await PLAN.planYear(query, org.id, runRow.tax_year, { today });
-    const byKey = new Map();
-    for (const e of now.all) byKey.set(e.household ? `h:${e.household.id}` : `d:${e.people[0].id}`, e);
-    const who = [], on = await issuer.dayIn(org.id);
+    const who = [], on = await issuer.dayIn(org.id), ctx = await contextFor(query, org.id, Number(runRow.tax_year), rows, { plan: now, today });
     for (const r of rows) {
-      const e = byKey.get(r.entry_key) || null;
-      // The same people, the same two totals, the same property described: the paper still says what is on file.
-      const same = matches(e, r, snap(r), day);
-      who.push({ r, e, same, to: e && e.emailTo, name: snap(r).donorName, mailable: !!(e && e.mailable) });
+      const e = ctx.want.get(r.entry_key) || null, j = judge(r, ctx);
+      // Right, and today's list has these people on another statement, or leaves them out: it waits as it always has.
+      const same = !!j.right && !!e;
+      who.push({ r, e, same, j, to: e && e.emailTo, name: snap(r).donorName, mailable: !!(e && e.mailable) });
     }
+    if (mail) { const had = await earlierGone(query, org.id, who.filter(w => w.j.nothingLeft && !w.r.sent_at && !w.r.mailed_at).map(w => w.r.id)); for (const w of who) w.earlier = had.get(w.r.id) || null; }
     const decisions = !mail ? new Map() : await donorMailDecisions("year_end", who.filter(w => w.to).map(w => ({ id: w.to.donorId, email: w.to.email })), org.id);
     for (const w of who) {
       const s = snap(w.r), d = w.to && (decisions.get ? decisions.get(w.to.donorId) : decisions[w.to.donorId]);
       w.bad = paperBlockSentence(paperFieldsMissing(s)) || null;
       w.held = s.holdUntil && s.holdUntil > today ? s.holdUntil : null;
-      w.why = w.r.sent_at ? `Already emailed to ${w.r.sent_to || "them"} on ${day(on(w.r.sent_at))}.`
+      w.why = !w.same && !w.bad ? notRight(w, on)
+        : w.r.sent_at ? `Already emailed to ${w.r.sent_to || "them"} on ${day(on(w.r.sent_at))}.`
         : w.bad ? w.bad
-        : !w.same ? "Their gifts changed since this statement was made. Make the statements again, then send."
         : w.held ? `It has a gift dated ${day(w.held)}, so it can go out from that day.`
         : w.r.send_claim ? GONE
         : !w.r.has_pdf ? "Its PDF is no longer on file."

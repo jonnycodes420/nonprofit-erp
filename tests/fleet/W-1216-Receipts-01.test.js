@@ -80,5 +80,5 @@ run(async () => {
     ok("pressing it makes no run", (await runs()) === n && (await stored()) === kept, { rows: [n, await runs()], stored: [kept, await stored()] });
     await page.locator("#receipt-ein").fill(EIN);
     ok("put back, the button is live again", await make.isEnabled());
-  });
+  }, Y);
 });

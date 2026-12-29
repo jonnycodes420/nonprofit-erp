@@ -40,9 +40,9 @@ async function frontend(app) {
   return srv;
 }
 
-async function leg({ ok, F, base, api, tok }) {
+async function leg({ ok, F, base, distApi = base, api, tok }) {
   console.log("\n§3/§4 in the browser");
-  const why = ready(base);
+  const why = ready(distApi);
   if (browserLegOrSkip(why, "(browser leg)")) return;
   const APP = process.env.APP_URL || "http://localhost:4173";
   const srv = await frontend(APP);
@@ -53,6 +53,8 @@ async function leg({ ok, F, base, api, tok }) {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
     await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
       [a.token, JSON.stringify(a.user), JSON.stringify(a.org)]);
+    // NEWYEAR-1: on a day of its own the suite's server is not the one the client was built against.
+    if (distApi !== base) await ctx.route(u => u.origin === new URL(distApi).origin, r => r.continue({ url: r.request().url().replace(new URL(distApi).origin, new URL(base).origin) }));
     const page = await ctx.newPage();
     const errs = []; page.on("pageerror", e => errs.push(e.message));
     // An open "Which Walter?" to find in the bell.

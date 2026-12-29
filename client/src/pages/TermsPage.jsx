@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { LEGAL_ENTITY_NAME, LEGAL_ENTITY_STATE, LEGAL_ENTITY_ADDRESS_LINE } from "../../../shared/legalEntity";
 import TERMS from "../../../shared/terms.json";
+import { BREACH_PROMISE } from "../../../shared/promises.js";
 
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
@@ -47,22 +48,12 @@ const S = {
   page: { background: GROUND, minHeight: "100vh", fontFamily: "var(--font-sans)" },
   body: { maxWidth: 720, margin: "0 auto", padding: "56px 32px 80px" },
   h1: { fontFamily: "var(--font-serif)", fontSize: 40, fontWeight: 400, color: INK, letterSpacing: "-0.02em", lineHeight: 1.15, margin: "0 0 8px" },
-  meta: { fontSize: 13, color: "rgba(240,237,230,0.7)", marginBottom: 48 },
+  meta: { fontSize: 13, color: BODY, marginBottom: 48 },
   h2: { fontFamily: "var(--font-serif)", fontSize: 22, fontWeight: 400, color: INK, letterSpacing: "-0.01em", margin: "40px 0 12px", paddingTop: 8, borderTop: "1px solid " + RULE },
   p: { fontSize: 15, color: BODY, lineHeight: 1.75, margin: "0 0 16px" },
   li: { fontSize: 15, color: BODY, lineHeight: 1.75, marginBottom: 6 },
   ul: { paddingLeft: 20, margin: "0 0 16px" },
   a: { color: PAL.emerald, textDecoration: "none" },
-  // BUILD-96 Part 3 — the subprocessor table. `tableWrap` is not decoration:
-  // this table has four columns on a 720px page and a phone is narrower than
-  // its narrowest useful width, so it scrolls INSIDE its own box rather than
-  // pushing the whole agreement sideways.
-  tableWrap: { overflowX: "auto", margin: "0 0 16px", WebkitOverflowScrolling: "touch" },
-  table: { borderCollapse: "collapse", width: "100%", minWidth: 560, fontSize: 13.5, color: BODY },
-  th: { textAlign: "left", verticalAlign: "top", padding: "8px 12px 8px 0", borderBottom: "1px solid " + RULE,
-        fontWeight: 700, color: INK, lineHeight: 1.5 },
-  td: { textAlign: "left", verticalAlign: "top", padding: "10px 12px 10px 0", borderBottom: "1px solid " + RULE,
-        lineHeight: 1.6 },
 };
 
 export default function TermsPage() {
@@ -71,7 +62,7 @@ export default function TermsPage() {
       <Nav />
       <div style={S.body}>
         <h1 style={S.h1}>Terms of Service</h1>
-        <p style={S.meta}>Last updated: {LAST_UPDATED}</p>
+        <p style={S.meta}>Last updated: {LAST_UPDATED}<br />Takes effect: {TERMS.effective}. Until then, <Link to="/terms/previous" style={S.a}>the version of {TERMS.previousUpdated}</Link> applies.</p>
 
         {/* THE PARTY DEFINITION. This agreement named no counterparty at all
             until 2026-09-12 — "we" was an undefined term through fifteen
@@ -103,7 +94,7 @@ export default function TermsPage() {
         <p style={S.p}>You must be at least 18 years old to use the Service. Accounts may not be shared between organizations.</p>
 
         <h2 style={S.h2}>4. Payment and Billing</h2>
-        <p style={S.p}><strong>One Plan.</strong> There is one plan, and everything is included: the CRM, Fundraising, Volunteers and the Agent. There is no per-user charge, no platform fee on gifts, and no long contract. Monthly plans are month to month, with no term and no minimum. A yearly plan is paid once a year, in advance, for the year ahead.</p>
+        <p style={S.p}><strong>One Plan.</strong> There is one plan, and everything is included: the CRM, Fundraising, Volunteers and Steward's built-in helper. There is no per-user charge, no platform fee on gifts, and no long contract. Monthly plans are month to month, with no term and no minimum. A yearly plan is paid once a year, in advance, for the year ahead.</p>
         <p style={S.p}><strong>Your Price.</strong> Your price depends on the size of your donor file. Your monthly or yearly price and the one-time setup fee are set out in the quote or order you sign with Steward, and are shown again at checkout and in Settings &rarr; Billing. Prices are in USD.</p>
         <p style={S.p}><strong>Setup Fee.</strong> The one-time setup fee covers moving your data in and setting Steward up with you. If you sign an order, the fee is added to your first subscription charge, and nothing is charged the day you sign. If you sign up on a checkout page without an order, the fee is charged that day. Either way, the page you sign shows the amount and the day it is charged. It is charged once, and it is not refunded once setup has started.</p>
         <p style={S.p}><strong>First Charge.</strong> Your monthly or yearly price starts on the first-charge date shown on your order or checkout page, and again in Settings &rarr; Billing. Unless your order names a different date, it is thirty days after you sign. You may cancel at any time before that date and no subscription charge is made. Nothing that happens before that date, importing your data, importing it again, or rescheduling onboarding, changes it.</p>
@@ -136,7 +127,7 @@ export default function TermsPage() {
         <h2 style={S.h2}>7. Privacy and Data Security</h2>
         <p style={S.p}>Our collection and use of personal information is governed by our <Link to="/privacy" style={S.a}>Privacy Policy</Link>, which is incorporated into these Terms by reference.</p>
         <p style={S.p}>We implement industry-standard security measures including encrypted data transmission (TLS), encrypted storage, and access controls. However, no system is completely secure, and we cannot guarantee absolute security.</p>
-        <p style={S.p}>In the event of a data breach affecting your organization's data, we will notify you as required by applicable law.</p>
+        <p style={S.p}>{BREACH_PROMISE}</p>
 
         <h2 style={S.h2}>8. Intellectual Property</h2>
         <p style={S.p}>The Service, including its software, design, logos, and content, is owned by Steward and protected by copyright, trademark, and other intellectual property laws. These Terms do not grant you any rights in our intellectual property.</p>
@@ -175,61 +166,9 @@ export default function TermsPage() {
         <p style={S.p}><strong>Donor accounts</strong> are personal, free, and optional. You agree to register only email addresses you control. You may delete your account at any time; deletion removes your account and its links but does not alter any nonprofit's own records of its donors. Each nonprofit sees only its own relationship with you, we never share your giving at one organization with another.</p>
         <p style={S.p}><strong>Nonprofit network signup (Portal tier):</strong> by applying you represent that the information you provide, organization name, EIN, website, contact email, is truthful and that you are authorized to act for the organization. Listings are granted only after EIN verification against the IRS tax-exempt list, completed Stripe onboarding (donations settle only into your organization's own Stripe account, Steward never holds funds), and human review. We may decline, hold, or remove a listing at any time, and listings are automatically suspended if an EIN leaves the IRS list or a Stripe account is disconnected or restricted. Content you publish to donor-facing surfaces (impact updates, branding) must be truthful and yours to publish. The Portal tier covers the donor portal, gift recording, receipts, and impact updates; it does not include the Steward CRM.</p>
 
-        {/* BUILD-96 Part 3 — THE SUBPROCESSOR TABLE.
-            There was no such table until now, which was the gap: Resend has
-            held every donor's name and gift amount since BUILD-88c and the
-            agreement never named it. Cheque reading is what forced it — a
-            photograph of a cheque is the most sensitive thing the product
-            handles — so the table names all of them, not only the new one.
-            INTERIM, same attorney pass pending as sections 14 and 15. */}
+        {/* FIX-177: the table that was here is gone. Every page reads one list, shared/subprocessors.js. */}
         <h2 style={S.h2}>16. Service Providers (Subprocessors)</h2>
-        <p style={S.p}>Steward uses the following third parties to run the Service. Each sees only what the table says, uses it only to provide its part of the Service, and is bound not to use it for anything else. We will give notice within the Service before adding a subprocessor that receives donor data.</p>
-        <div style={S.tableWrap}>
-        <table style={S.table}>
-          <thead>
-            <tr><th style={S.th}>Provider</th><th style={S.th}>Purpose</th><th style={S.th}>What it receives</th><th style={S.th}>Location</th></tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td style={S.td}><strong>Resend</strong></td>
-              <td style={S.td}>sending email on your behalf, appeals, receipts, statements, reminders, sequences</td>
-              <td style={S.td}>the recipient&apos;s email address, the subject and the message body, which for a receipt includes a donor&apos;s name, gift amount and date</td>
-              <td style={S.td}>United States</td>
-            </tr>
-            <tr>
-              <td style={S.td}><strong>Anthropic</strong></td>
-              <td style={S.td}>reading amounts from check photographs an organization chooses to upload, and drafting text from an organization&apos;s own records on its instruction</td>
-              <td style={S.td}>the check photograph alone (no donor record, and no name lookup outside your organization), or the instruction, your vocabulary and the rows Steward selected for it. Images and records are <strong>not retained by the provider for training</strong>. Off until you enable it, and switchable off per organization in Settings</td>
-              <td style={S.td}>United States</td>
-            </tr>
-            <tr>
-              <td style={S.td}><strong>Supabase</strong></td>
-              <td style={S.td}>hosting the Service&apos;s database</td>
-              <td style={S.td}>every record you store in Steward: people, gifts, notes, users and settings, encrypted in transit and at rest</td>
-              <td style={S.td}>United States</td>
-            </tr>
-            <tr>
-              <td style={S.td}><strong>Railway</strong></td>
-              <td style={S.td}>running the Service, and storing the files you upload</td>
-              <td style={S.td}>everything Steward processes while it runs, its application logs, and uploaded files (photos, check images, logos, grant documents), encrypted in transit and at rest</td>
-              <td style={S.td}>United States</td>
-            </tr>
-            <tr>
-              <td style={S.td}><strong>Stripe</strong></td>
-              <td style={S.td}>your own giving account, and separately Steward&apos;s own subscription billing</td>
-              <td style={S.td}>for giving, what a donor enters at checkout, Steward never holds the funds; for billing, your organization&apos;s own payment details</td>
-              <td style={S.td}>United States</td>
-            </tr>
-            <tr>
-              <td style={S.td}><strong>The giving sources you connect</strong></td>
-              <td style={S.td}>reading completed gifts from accounts you already hold (PayPal, Zeffy, Givebutter, Square)</td>
-              <td style={S.td}>nothing. Steward only reads; see section 14</td>
-              <td style={S.td}>per provider</td>
-            </tr>
-          </tbody>
-        </table>
-        </div>
-        <p style={S.p}>Providers that receive nothing are listed so the table is the whole answer rather than the convenient part of it.</p>
+        <p style={S.p}>The companies that help run the Service, what each one receives and why are listed at <Link to="/subprocessors" style={S.a}>stewardapp.dev/subprocessors</Link>. We will give notice within the Service before adding one that receives donor data.</p>
 
         <h2 style={S.h2}>17. Contact</h2>
         <p style={S.p}>For questions about these Terms, contact us at <a href="mailto:legal@stewardapp.dev" style={S.a}>legal@stewardapp.dev</a>.</p>

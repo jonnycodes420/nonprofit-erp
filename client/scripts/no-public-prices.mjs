@@ -6,7 +6,7 @@
 // reads what the public actually gets:
 //   · every prerendered marketing page (dist/<path>/index.html), head and body;
 //   · the marketing site's own code (dist-prerender/prerender.mjs, every page and data module);
-//   · the public app pages' chunks: Lost & Found, Terms, Privacy, Log in.
+//   · the public app pages' chunks: Lost & Found, Terms, Privacy, their earlier versions, Log in.
 // and fails on:
 //   · a monthly or annual price from shared/pricing.js (PRICING-2, the one price file), as "$249" or "$2,490",
 //     with price words beside it ("/mo", "a year", "plan", "billed"); the same figure as a donor amount is not a price;
@@ -72,7 +72,7 @@ async function main() {
   files.push(path.join(CLIENT, "dist-prerender", "prerender.mjs"));
   const assets = path.join(DIST, "assets");
   for (const f of fs.existsSync(assets) ? fs.readdirSync(assets) : []) {
-    if (/^(LostAndFound|TermsPage|PrivacyPage|LoginPage|siteBundle)-[\w-]+\.js$/.test(f)) files.push(path.join(assets, f));
+    if (/^(LostAndFound|TermsPage|PrivacyPage|PreviousPolicies|LoginPage|siteBundle)-[\w-]+\.js$/.test(f)) files.push(path.join(assets, f));
   }
   const hits = files.flatMap(f => findPrices(fs.readFileSync(f, "utf8"), rules, path.relative(CLIENT, f)));
   if (hits.length) {

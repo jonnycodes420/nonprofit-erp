@@ -12,6 +12,7 @@ import { displayDate } from "../../../shared/displayDate.js";
 import { countLabel } from "../../../shared/countWords.js";
 import { displayOrgDate } from "../lib/orgDay";
 import { KeptHeads, keptSentence } from "./merge/KeptHeads";   // FLOWS-2
+import { movingWords } from "./merge/movingWords";   // FIX-192
 import { SameGifts, oneGiftIds, lifetimeAfter, goingFrom } from "./merge/SameGifts";   // FIX-63 item 4
 import { CompareGroup } from "./merge/CompareGroup";
 import { SuggestionQueue } from "./dataHealth/SuggestionQueue";   // DATA-1: the queue of suggestions
@@ -40,21 +41,6 @@ const chip = conf => ({
 });
 const rowStyle = { display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", padding: "12px 0", borderTop: "1px solid " + T.hair };
 const show = v => (v === null || v === undefined || v === "" ? null : String(v));
-// What a merge moves, in the words staff use. Scores are recomputed from
-// gifts and touches, so they are not worth a word here.
-const HIDDEN_TABLES = new Set(["donor_scores", "group_sweep_seen", "portal_audit_log"]);
-const TABLE_WORDS = {
-  gifts: ["gift", "gifts"], interactions: ["note or conversation", "notes and conversations"], pledges: ["pledge", "pledges"],
-  tasks: ["task", "tasks"], threads: ["next step", "next steps"], receipts: ["receipt", "receipts"],
-  gift_soft_credits: ["soft credit", "soft credits"], memberships: ["membership", "memberships"],
-  recurring_subscriptions: ["recurring gift", "recurring gifts"], group_members: ["group", "groups"],
-  volunteer_shifts: ["volunteer shift", "volunteer shifts"], event_attendees: ["event registration", "event registrations"],
-  survey_responses: ["survey answer", "survey answers"], interaction_attachments: ["file", "files"],
-  sequence_enrollments: ["journey", "journeys"], auction_bidders: ["auction bidder record", "auction bidder records"],
-  // POLISH-4: the rest of what a hand merge moves, named.
-  donor_relationships: ["link to someone", "links to people"], email_messages: ["email", "emails"], email_sends: ["email sent", "emails sent"],
-  campaign_recipients: ["campaign email", "campaign emails"], planned_gifts: ["planned gift", "planned gifts"], donor_materials: ["file", "files"],
-};
 const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const PAGE = 50;   // SWEEP-2: review lists come a page at a time
 // FIX-59: when Data health last ran, and what made it run.
@@ -333,8 +319,7 @@ export function CompareModal({ pair, onClose, onMerged, undoWhere = "below", ste
     const m = { ...(d.moving[otherId] || {}) }, gone = goingFrom(d.sameGifts, two, otherId === pair.b ? 1 : 0);
     if (m["gifts.donor_id"]) { m["gifts.donor_id"] -= gone; if (m["gifts.donor_id"] <= 0) delete m["gifts.donor_id"]; }
     const total = Object.values(m).reduce((a, b) => a + b, 0);
-    const names = Object.entries(m).filter(([k]) => !HIDDEN_TABLES.has(k.split(".")[0]))
-      .map(([k, n]) => { const [one, many] = TABLE_WORDS[k.split(".")[0]] || ["linked record", "linked records"]; return plural(n, one, many); });
+    const names = movingWords(m);
     // POLISH-5: only rows she can't see (scores, logs) is not "Moves to the kept record: ."
     return names.length ? `Moves to the kept record: ${names.join(", ")}.` : "Nothing else points at the other record.";
   }, [d, otherId, two, pair.b]);
@@ -378,7 +363,7 @@ export function CompareModal({ pair, onClose, onMerged, undoWhere = "below", ste
         <button style={linkBtn} onClick={swap}>Keep the other record instead</button>
       </div>
       <KeptHeads kept={K} other={O} lifetimeCents={d.lifetimeCents} />
-      <div data-testid="merge-sentence" style={{ fontSize: 13, color: T.ink, marginBottom: 10 }}>{keptSentence(resultingName(), keptId, O)} In each row below, the value on the left is the kept record's.</div>
+      <div data-testid="merge-sentence" style={{ fontSize: 13, color: T.ink, marginBottom: 10 }}>{keptSentence(resultingName())} In each row below, the value on the left is the kept record's.</div>
       {d.crossHousehold && <div style={{ background: T.gold100, border: "1px solid " + T.gold300, borderRadius: 8, padding: "8px 12px", fontSize: 13, color: T.ink, marginBottom: 10 }}>These two are in different households. Check that they are one person before you merge.</div>}
       {/* ATLAS-24 item 5, FIX-63 item 4: a gift both records hold is asked about, and Lifetime is the answer's. */}
       <SameGifts list={d.sameGifts} two={two} onAnswer={(i, v) => setTwo(x => ({ ...x, [i]: v }))} />
@@ -404,7 +389,7 @@ function MergesPanel({ onDone, isReadOnly }) {
   useLive("data-health.merges", ["person"], load);
   const [err, setErr] = useState(null);
   const undo = async m => {
-    try { await apiFetch(`/data-health/merges/${m.id}/undo`, { method: "POST", body: "{}" }); load(); onDone(`Undone. ${m.kept_name} and ${m.merged_name} are two records again, with everything back where it was.`); }
+    try { const r = await apiFetch(`/data-health/merges/${m.id}/undo`, { method: "POST", body: "{}" }); load(); onDone(r.sentence); }
     catch (e) { setErr(e.sentence || e.message); }
   };
   const live = (rows || []).filter(m => !m.undone_at);

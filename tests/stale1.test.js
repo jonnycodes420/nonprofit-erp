@@ -323,7 +323,7 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
     const rows0 = await page.locator('[data-testid="vol-shift-row"]').count();
     const HOURS = () => Number(((document.querySelector('[data-testid="volunteers-hub"]') || {}).textContent || "").match(/(\d+(?:\.\d+)?) hours? given/)?.[1] || NaN);
     const h0 = await page.evaluate(HOURS);
-    await atlasDid(() => api("POST", `/donors/${P("tomas")}/volunteer-hours`, tok, { date: civilPlusDays(-2), hours: 2, role: "Shelving" }));
+    await atlasDid(() => api("POST", `/donors/${P("tomas")}/volunteer-hours`, tok, { date: today, hours: 2, role: "Shelving" }));
     const rows = await until(([n]) => document.querySelectorAll('[data-testid="vol-shift-row"]').length === n + 1, [rows0]);
     await check("§2a Atlas logs hours: Recent shifts shows them", rows, { before: rows0, after: await page.locator('[data-testid="vol-shift-row"]').count() });
     const head = await until(([n]) => Number(((document.querySelector('[data-testid="volunteers-hub"]') || {}).textContent || "").match(/(\d+(?:\.\d+)?) hours? given/)?.[1] || NaN) === n + 2, [h0]);

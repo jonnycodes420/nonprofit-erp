@@ -25,6 +25,7 @@
 //      sentence; refused for a read-only org.
 //   §6 A DATE THE ORGANIZATION KEEPS ITSELF (FIX-116). The window, the date
 //      moving, every year, a file and its undo: tests/dates1/fieldDate.js.
+//   §7 AN ADD THAT STOPS PARTWAY, AND ITS UNDO (FIX-206): tests/dates1/addStops.js.
 //   §5 NOTHING SENDS. A mail sink is bound for the whole suite and sees no
 //      request.
 //
@@ -294,6 +295,15 @@ const plansOf = (org, tpl) => q(`SELECT id, donor_id, status, trigger_key, batch
        captured.length === before, JSON.stringify(captured.slice(before)).slice(0, 300));
     sink.close();
   } else ok("§5 the mail sink is bound", false, "SINK_PORT was taken");
+
+  // ── §7 AN ADD THAT STOPS PARTWAY, AND ITS UNDO (FIX-206) ─────────────────
+  await section("§7", () => new Promise((done, no) => {
+    const child = require("child_process").fork(require("path").join(__dirname, "dates1", "addStops.js"), [], { env: process.env });
+    let seen = 0;
+    child.on("message", m => { seen++; ok(m.name, m.cond, m.extra); });
+    child.once("error", no);
+    child.once("exit", code => (code === 0 && seen > 1 ? done() : no(new Error(`addStops.js stopped with ${code} after ${seen} checks`))));
+  }));
 
   await wipe(NY); await wipe(LA); for (const o of more) await wipe(o);
   await closeDb();
