@@ -14,6 +14,11 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   skipped required check as passed. Taking the label off runs that same run again, whole (`hold-off.yml`, `scripts/ci/hold.js`);
   a run that tested everything is never run again that way, so a label is not a second try. The label is read when `tree-check`
   starts. So a held PR's last step takes about an hour when GitHub is busy: take the label off as soon as the hold is over.
+- **Main tests the newest waiting version (HOLD-1, Jonathan 28 Dec).** Before a main run takes its eight machines, it steps
+  aside when a newer waiting run contains its commit and another main run is testing (`scripts/ci/newest-main.js`, in the plan
+  job). It cancels only itself: a run that is testing, deploying or walking staging is never stopped, a hotfix never steps
+  aside, and whatever reaches staging is fully tested. When main goes red, look at every merge since the last green run: the
+  ones that stepped aside show as cancelled. Their own `test` runs on their pull requests still say what each one passed.
 - **When main moved during a PR's run, the limits are checked again before the merge (FIX-129).** #940 and #934 each kept
   Donors under 520 KB and were 520.4 together; the only file they shared was a document. The last steps of `test` ask where
   main is. If it hasn't moved, that is all. If it has, `scripts/ci/late-check.js` puts today's main under the PR in the job's

@@ -43,9 +43,10 @@ run-name: ${{ github.event_name == 'workflow_dispatch' && format('Battery on its
 # CI-SPEED-1 · A NEW PUSH TO A PR CANCELS THAT PR'S STALE RUN. On 10 Nov asks-1
 # had four runs going at once, each spending six shards on a commit already
 # replaced. On a pull_request the group is the PR's branch and the old run is
-# cancelled. A push to main is NEVER cancelled and never queued behind another
-# (a queued run in a group is itself cancelled by the next arrival), so on main
-# the group is the run's own id: every main run stands alone, as before. A
+# cancelled. A push to main is NEVER cancelled by another and never queued behind
+# one (a queued run in a group is itself cancelled by the next arrival), so on main
+# the group is the run's own id: every main run stands alone, as before. (HOLD-1:
+# one may step aside for a newer one, by itself, before it tests: the plan job.) A
 # merge_group run (PIPE-1) stands alone too: the queue cancels its own runs.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.head_ref || github.ref) || format('ci-main-{0}', github.run_id) }}
@@ -443,6 +444,10 @@ jobs:
     timeout-minutes: 10
     needs: [tree-check]
     if: needs.tree-check.outputs.skip != 'true' && needs.tree-check.outputs.docs_only != 'true' && needs.tree-check.outputs.lane != 'marketing' && needs.tree-check.outputs.held != 'true'
+    permissions:
+      contents: read
+      actions: write        # HOLD-1: a main run stops itself
+      pull-requests: read   # …unless its PR is a hotfix
     env:
       SHARDS: "8"
       SHARD_LANES: "2"                                        # CI-SPEED-2: two suites at once on each shard's machine (the shard job's too)
@@ -452,6 +457,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: "${{ needs.tree-check.outputs.product != '' && '0' || '1' }}" }   # a lane's plan reads the diff
+      # HOLD-1 · MAIN TESTS THE NEWEST WAITING VERSION. A push to main whose commit a newer waiting run contains steps aside
+      # here, before it takes eight machines, while another main run is testing. It stops only itself, and only here: a run
+      # that is testing, deploying or walking staging is past this step. Any doubt and it tests (scripts/ci/newest-main.js).
+      - name: Is a newer version of main waiting?
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        timeout-minutes: 5
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_ENABLED: ${{ vars.STAGING_ENABLED }}
+        run: node scripts/ci/newest-main.js
       # The newest timings this ref can see: this PR's own last run, else
       # main's (a PR's cache is visible to that PR only; main's to everyone).
       # The key never matches exactly, so restore-keys picks the newest.
