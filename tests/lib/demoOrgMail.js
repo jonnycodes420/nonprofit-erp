@@ -112,6 +112,45 @@ async function demoOrgMail({ ok, api, q, BASE, uniq, settle, state, sentTo, dmTo
     const [{ invite_id }] = await q("SELECT invite_id FROM setup_invites WHERE id=$1", [rid]);
     await api("POST", `/org/invites/${invite_id}/resend`, realTok, {});
     ok("§9c …and says it was sent once Resend has emailed it", (await setupLine(realTok, rid)).sentence === "Invitation sent to Max." && sentTo(max) === 1, { n: sentTo(max) });
+
+    // ── the donor page's own form, when the request failed: it says so, and says the same for an address on file and one that isn't
+    const net = global.fetch;   // the form is pressed with a stand-in fetch, so the real one is kept here
+    const press = require("./portalAsk").form(BASE), ghost = `f252-ghost-${uniq()}@example.org`, BUTTON = "Email me a sign-in link";
+    const go = (to, headers = {}) => (url, opts) => net(`${BASE}/portal/${to}/request-link`, { ...opts, headers: { ...opts.headers, ...headers } });
+    const both = async how => {
+      const out = [];
+      for (const email of [lee, ghost]) {
+        let got = null;
+        const shows = await press(email, async (url, opts) => { const r = await how(email)(url, opts); got = [r.status, await r.clone().text()]; return r; });
+        out.push({ got, says: shows.says, asksAgain: shows.form && shows.email === email && shows.button === BUTTON && !shows.off });
+      }
+      return out;
+    };
+    const failed = ([a, b], status, says) => (a.got ? a.got[0] : 0) === status && a.says === says && a.asksAgain && JSON.stringify(a) === JSON.stringify(b);
+    const limits = email => ({ "x-test-enforce-limits": "1", "x-test-limit-bucket": "f252-" + email });
+    for (const email of [lee, ghost]) for (let i = 0; i < 6; i++) await go(rslug, limits(email))("", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+    const busy = await both(email => go(rslug, limits(email)));
+    ok("§9c the donor page says to wait after too many tries, whoever asks", failed(busy, 429, "Too many tries from here. Wait 15 minutes, then ask again."), busy);
+    const broken = await both(() => go(rslug + "%00"));   // a page address the database refuses: a real 500, before any address is looked up
+    ok("§9c …says a server error did not go through, whoever asks", failed(broken, 500, "That did not go through. Please try again in a minute."), broken);
+    const lost = await both(() => async () => { throw new TypeError("Failed to fetch"); });
+    ok("§9c …and a lost connection, with the button on again", failed(lost, 0, "That did not go through. Please try again in a minute."), lost);
+    await q("UPDATE portal_settings SET enabled=false WHERE org_id=$1", [realOrg]);
+    const shut = await both(() => go(rslug));
+    await q("UPDATE portal_settings SET enabled=true WHERE org_id=$1", [realOrg]);
+    ok("§9c …and a donor page that is switched off", failed(shut, 404, "This organization's donor page is switched off. Please contact them directly."), shut);
+    // The email itself failing comes after the lookup, so the page must not say so. It is counted with the other failed account mail.
+    await settle(1200);
+    const waiting = async email => (await q("SELECT COUNT(*)::int n FROM notification_failures WHERE recipient_email=$1 AND event_key LIKE 'magic_link:%'", [email]))[0].n;
+    const had = await waiting(lee);
+    state.mode = "fail";
+    const quiet = await both(() => go(rslug));
+    await settle(1500);
+    state.mode = "ok";
+    ok("§9c …but not that the email itself failed, which would tell a stranger who is on file; that is counted on Steward's side",
+      quiet[0].got[0] === 200 && /^If we have this address on file, a sign-in link is on its way/.test(quiet[0].says) && JSON.stringify(quiet[0]) === JSON.stringify(quiet[1])
+      && await waiting(lee) === had + 1 && await waiting(ghost) === 0, { quiet, had, now: await waiting(lee) });
+    await q("DELETE FROM notification_failures WHERE recipient_email=$1", [lee]);
   } finally { state.mode = "ok"; }
 
   // ── what the two setup screens say (StepsTeam.jsx, WelcomePage.jsx)

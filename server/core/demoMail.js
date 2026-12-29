@@ -4,8 +4,8 @@
 "use strict";
 const { isDemoOrg, isInternalEmail } = require("../orgs/orgKind");
 
-// A closed list: mail whose words nobody in the organization can change. Any other kind, one added later included, goes
-// only to Steward's own people. An address that isn't plainly one address, or no address at all, is a no.
+// A closed list: sign-in and test mail in Steward's own words. Any other kind, one added later included, goes only
+// to Steward's own people. An address that isn't plainly one address, or no address at all, is a no.
 const OPEN_KINDS = new Set(["password_reset", "two_factor", "mail_test"]);
 const ONE_ADDRESS = /^(?:[^<>@,;]*<([^\s<>@,;"]+@[^\s<>@,;"]+)>|([^\s<>@,;"]+@[^\s<>@,;"]+))$/;
 
