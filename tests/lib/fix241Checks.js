@@ -13,6 +13,7 @@
 "use strict";
 const crypto = require("crypto");
 const { Client } = require("pg");
+const { testNow } = require("../clock");
 const { until } = require("./raceHold");
 const { hoursLink } = require("../../server/volunteers/hoursLink");
 const SL = require("../../server/mail/surveyLinks");
@@ -218,7 +219,7 @@ async function checks({ ok, api, q, tok, ORG, slug, BASE, findAnywhere, totals }
   ok("an erased person's hours page, own page and video open for nobody", now.hours === 404 && !now.you && now.video === 404, now);
   const wrote = await page("POST", "/volunteer/log", { token: hours, date: "2026-02-02", hours: "2" });
   ok("and no hours can be logged from their link", wrote.status === 404 && (await q("SELECT 1 FROM volunteer_shifts WHERE org_id=$1 AND person_id=$2", [ORG, vol])).length === 0, wrote.status);
-  const tap = await raw("POST", `/express/${slug}/charge`, { session: signed({ donorId: vol, orgId: ORG, k: "express", exp: Math.floor(Date.now() / 1000) + 600 }), amount: 25 });
+  const tap = await raw("POST", `/express/${slug}/charge`, { session: signed({ donorId: vol, orgId: ORG, k: "express", exp: Math.floor(testNow() / 1000) + 600 }), amount: 25 });
   ok("a card they saved can't be charged from an old one-tap window", tap.status >= 400 && tap.status !== 401, [tap.status, tap.text.slice(0, 200)]);
 }
 
