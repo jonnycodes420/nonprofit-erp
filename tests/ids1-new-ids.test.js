@@ -14,7 +14,7 @@
 //    widget with an 8-hex id keeps it.
 // §4 The arch-check's short-ids rule goes red on a planted uuid().slice(0, 8).
 // §5 HOUSE-2: the arch-check's one-gift-rule, silent-download and census rules each go red on the defect planted for it
-//    (PRODUCTS-1: and cross-product).
+//    (PRODUCTS-1: and cross-product; FIX-185: and donor-send-names).
 
 "use strict";
 
@@ -168,6 +168,12 @@ async function reset() {
       { "client/src/components/Hush.jsx": "export const get = () => downloadFile(\"/x.csv\", \"x.csv\", { say: () => {} });\n" });
     red5("a figure module the census doesn't list turns figure-census red and names it", "figure-census", ["shared/numbers/orphan.js"],
       { "shared/numbers/orphan.js": "module.exports = { ORPHAN: () => 1 };\n", "shared/numberCensus.js": "export const FIGURE_MODULES = {\n};\n" });
+    // FIX-185: a donor email that names nobody; one that names its person, in either form, is fine.
+    const SEND = named => `const go = async (d, html) => { const i = await donorSendOpts(d.org_id, d.email); await resend.emails.send({ ...i, to: d.email, html${named} }); await resend.emails.send({ ...(await donorSendOpts(d.org_id, d.email)), to: d.email, html${named} }); };\n`;
+    red5("donor emails that name nobody turn donor-send-names red and name the file", "donor-send-names", ["routes/nobody.js: 2 donor email(s)"], { "routes/nobody.js": SEND("") });
+    red5("so does an id written as nothing", "donor-send-names", ["routes/nobody.js: 2 donor email(s)"], { "routes/nobody.js": SEND(", _stewardDonorId: null") });
+    const says = plant(SEND(", _stewardDonorId: d.id || null"));
+    ok("§5 …and emails that name their person pass", says.code === 0 && /✓ donor-send-names/.test(says.out), says.out);
     // PRODUCTS-1: Money reading Programs' hours table, and Money importing Programs' module, each go red; through Core is fine.
     const MAP = JSON.stringify({ folders: { "server/receipts/": "money", "server/volunteers/": "programs", "server/donors/": "core", "routes/": "core", "docs/": "core" },
       files: {}, tables: { core: ["donors"], programs: ["volunteer_shifts"] }, wiring: {}, movesTo: {}, becomes: [], signals: [] });
