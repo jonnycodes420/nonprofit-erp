@@ -11,7 +11,8 @@ export const SHAPES = [
     signals: ["make donation anonymous", "converted amount", "processing fee", "platform fee", "net amount", "donor first name", "recurring donation"],
     columns: {
       "donor first name": "first", "donor last name": "last", "donor email": "email", "donation date": "date", "amount": "amount",
-      "donation type": "method", "designation": "fund", "campaign": "campaign", "comment": "note", "recurring donation": "giftNote", "make donation anonymous": "giftNote",
+      "donation type": "method", "designation": "fund", "campaign": "campaign", "comment": "note", "recurring donation": "giftNote",
+      "make donation anonymous": "anonymous",   // FIX-200: it was only a note, and the donor who asked not to be named was named
       "receipt id": "giftNote", "receipt number": "giftNote",   // FIX-112: the number on the receipt the donor holds
       "name": { role: "ignore", reason: "the same person as Donor First Name and Donor Last Name, which Steward reads" },
       "converted amount": { role: "ignore", reason: "the amount in another currency; Amount is the gift" },

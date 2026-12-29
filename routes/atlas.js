@@ -1403,7 +1403,8 @@ app.post("/atlas/actions/:id/undo", requireAuth, checkWriteAccess, wrap(async (r
   const u = await UNDO.oneAtATime(orgId, a.request_id, async () => { const now = await actionRow(orgId, a.id); return now.state === "done" ? UNDO.undoAction(req, now) : {}; });
   if (u.busy) return res.status(409).json(UN.BUSY);
   if (u.value.stayed) return res.status(409).json({ error: "not_undone", sentence: UN.lineStayed(u.value.stayed.reason) });   // ATLAS-21: never "Undone" over a write that stayed
-  res.json({ ok: true, request: await requestOut(orgId, a.request_id), action: actionOut(await actionRow(orgId, a.id)) });
+  const waits = (u.value.waits || []).join(" ");   // FIX-181
+  res.json({ ok: true, ...(waits ? { sentence: waits, waits } : {}), request: await requestOut(orgId, a.request_id), action: actionOut(await actionRow(orgId, a.id)) });
 }));
 app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
@@ -1414,7 +1415,7 @@ app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res)
   const request = await requestOut(orgId, m.id);
   if (u.busy) return res.status(409).json({ ...UN.BUSY, request });
   if (!u.value) return res.status(409).json({ error: "already_undone", sentence: "This was already undone.", request });
-  res.json({ ok: true, undone: u.value.undone, stayed: u.value.stayed, ...(u.value.sentence ? { sentence: u.value.sentence } : {}), request });
+  res.json({ ok: true, undone: u.value.undone, stayed: u.value.stayed, ...(u.value.sentence ? { sentence: u.value.sentence } : {}), ...(u.value.waits.length ? { waits: u.value.waits.join(" ") } : {}), request });
 }));
 
 // ── THE BELL AND THE NOTES ──────────────────────────────────────────────────
