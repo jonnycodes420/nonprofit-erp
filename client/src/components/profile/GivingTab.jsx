@@ -278,7 +278,7 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                                 <div style={{display:"flex",flexDirection:"column",gap:4}}>
                   {softCredit.giftSoftCredits.slice(0,8).map(sc=>(
                     <div key={sc.id} style={{display:"flex",gap:8,fontSize:12,color:T.ink}}>
-                      <span style={{fontWeight:700}}>{sc.giverName}</span>
+                      <span style={{fontWeight:700}}>{sc.giverName||"Somebody else's gift"}</span>
                       <span style={{color:T.ink3}}>{displayDate(sc.date)}</span>
                       <span style={{marginLeft:"auto"}}>{fmtFull(sc.amount)}</span>
                     </div>))}

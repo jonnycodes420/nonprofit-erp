@@ -32,7 +32,7 @@ function when(d, today) {
 const SHOW = 3;   // of each kind; the line says how many more
 
 // [{ kind, id, line, link }] for one person, what is open first.
-async function openItems(query, orgId, donorId, { today = null, first = "They", show = SHOW } = {}) {   // ATLAS-10: "Tell me more" shows every one
+async function openItems(query, orgId, donorId, { today = null, first = "They", show = SHOW, viewer = null } = {}) {   // ATLAS-10: "Tell me more" shows every one
   const P = require("../../shared/proposalShape.js");
   const stageWord = Object.fromEntries(P.PROPOSAL_STAGES.map(s => [s.key, s.label]));
   const [o] = await query("SELECT timezone FROM orgs WHERE id=?", [orgId]).catch(() => []);
@@ -63,14 +63,16 @@ async function openItems(query, orgId, donorId, { today = null, first = "They", 
   // does, that the thank-you comes first (shared/numbers/mayAsk.js, the rule Home, Major Gifts and the profile read).
   if (!asks.length) out.push({ kind: "open_ask", line: `No open ask on ${first}'s record.`, link: { tab: "donor", donorId, section: "giving" } });
   const MA = require("../../shared/numbers/mayAsk");
-  const hold = (await MA.holdsFor(query, orgId, [donorId], day).catch(e => { console.error("[atlas] brief hold:", e.message); return new Map(); })).get(donorId);
+  const hold = (await MA.holdsFor(query, orgId, [donorId], day, await require("../auth/portfolio").apart(viewer, orgId, [donorId])).catch(e => { console.error("[atlas] brief hold:", e.message); return new Map(); })).get(donorId);
   if (unthanked.length) out.push({ kind: "unthanked", line: `${unthanked.length.toLocaleString("en-US")} ${unthanked.length === 1 ? "gift is" : "gifts are"} not yet thanked.`, link: { tab: "donor", donorId, section: "giving" } });
   // FIX-86 item 1: "every gift" is never said while one of theirs from before Steward waits in the list
   const TBK = require("../../shared/numbers/thankBacklog"), old = since ? await TBK.beforeFor(query, orgId, donorId, since).catch(e => { console.error("[atlas] brief older thanks:", e.message); return null; }) : null;
   if (old && old.before.n) out.push({ kind: "unthanked", line: TBK.beforeWords(old), link: { tab: "donor", donorId, section: "giving" } });
   else if (!unthanked.length) out.push({ kind: "unthanked", line: "Every gift is thanked.", link: { tab: "donor", donorId, section: "giving" } });
   // HOLD_WORDS opens "No ask yet:", which briefWhole reads as a fragment: the same words, as whole sentences.
-  if (hold && MA.HOLD_WORDS[hold]) out.push({ kind: "thank_first", line: `${hold === "thank" ? "Thank them first, and hold any ask." : MA.isMarked(hold) ? "Don't ask for money." : "Hold any ask for now."} ${hold === "marked" ? `${first} is marked do not ask for money.` : MA.HOLD_WORDS[hold].replace(/^No ask(?: yet)?:\s*/, "").replace(/^./, c => c.toUpperCase())}`,
+  // FIX-232: held with nothing of their own to say: the profile's two sentences
+  if (hold === "quiet") out.push({ kind: "thank_first", line: `Nothing is due now. When you are next in touch, ${MA.MARKED_STEP}. ${MA.HOLD_WORDS.quiet}`, link: { tab: "donor", donorId, section: "giving" } });
+  else if (hold && MA.HOLD_WORDS[hold]) out.push({ kind: "thank_first", line: `${hold === "thank" ? "Thank them first, and hold any ask." : MA.isMarked(hold) ? "Don't ask for money." : "Hold any ask for now."} ${hold === "marked" ? `${first} is marked do not ask for money.` : MA.HOLD_WORDS[hold].replace(/^No ask(?: yet)?:\s*/, "").replace(/^./, c => c.toUpperCase())}`,
     fallback: hold === "thank" ? "Thank them first, and hold any ask until the thank-you is done." : MA.isMarked(hold) ? "Don't ask for money." : "Hold any ask for now.", link: { tab: "donor", donorId, section: "giving" } });
   for (const g of unthanked.slice(0, SHOW))
     out.push({ kind: "unthanked", id: g.id, line: `Not yet thanked: ${usd(cents(g.amount))} on ${dayWords(g.date)}.`, link: { tab: "donor", donorId, section: "giving" } });

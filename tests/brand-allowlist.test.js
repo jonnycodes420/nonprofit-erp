@@ -360,5 +360,20 @@ ok("LOGO-1: the logo is one colour, ink on light and cream on dark", !oneInk.len
 const typed = [...files.map(rel => [rel, read("src/" + rel)]), ...shells].filter(([, s]) => />\s*(S|Steward)<\/(span|div|b|strong|p|a|h1|td)>/.test(s)).map(([f]) => f);
 ok("LOGO-1: Steward's name is the logo, never typed in its place", !typed.length, typed);
 
+// Safari in Dark mode puts a white plate behind the green tab icon. There, and nowhere else, the page asks for the cream one.
+// Plant to see red: take installSafariTabIcon() out of main.jsx, or its Dark mode line out of lib/safariTabIcon.js.
+const iconAsked = (vendor, userAgent, dark) => {
+  const links = [0, 1, 2].map(i => ({ href: "/green-" + i, gone: false, setAttribute() {}, remove() { this.gone = true; } }));
+  const src = read("src/lib/safariTabIcon.js").replace(/export /g, "");
+  new Function("win", src + "\ninstallSafariTabIcon(win);")({ navigator: { vendor, userAgent }, matchMedia: () => ({ matches: dark }), document: { querySelectorAll: () => links } });
+  return links.filter(l => !l.gone).map(l => l.href).join();
+};
+const GREEN = "/green-0,/green-1,/green-2", CREAM = "/favicon-safari-dark.png";
+const asked = { safariDark: iconAsked("Apple Computer, Inc.", "Version/26.0 Safari/605.1.15", true), safariLight: iconAsked("Apple Computer, Inc.", "Version/26.0 Safari/605.1.15", false),
+  chromeDark: iconAsked("Google Inc.", "Chrome/143.0 Safari/537.36", true), firefoxDark: iconAsked("", "Firefox/145.0", true) };
+ok("LOGO-1: Safari in Dark mode asks for the cream tab icon, and every other tab keeps the green one",
+  asked.safariDark === CREAM && [asked.safariLight, asked.chromeDark, asked.firefoxDark].every(x => x === GREEN) && fs.existsSync(path.join(ROOT, "public", CREAM))
+  && ["src/main.jsx", "src/giveMain.jsx"].every(f => /^installSafariTabIcon\(\);/m.test(read(f))), asked);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

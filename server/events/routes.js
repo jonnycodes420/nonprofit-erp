@@ -873,8 +873,9 @@ app.post("/events/:id/waitlist/:wid/offer", requireAuth, checkWriteAccess, wrap(
     </div>`;
   // FIX-15 Part 3: the provider's answer decides the sentence (a refused
   // offer is queued for retry by the lifecycle helper).
+  const told = {};   // FIX-190: `told.error` when it isn't queued to go again
   const offerSent = await sendDonorLifecycleEmail("event_waitlist_offer", w.email, `A place has come free at ${event.name}`,
-    html, null, orgId).catch(e => { console.error("[event] waitlist offer:", e.message); return false; });
+    html, null, orgId, null, told).catch(e => { console.error("[event] waitlist offer:", e.message); return false; });
   // FIX-7 Part 6.2 — the demonstration org sends no ticket email; the screen
   // says what would have gone out and to whom rather than implying it did.
   const demoNote = await demoMailNote(orgId, { what: "the offer of a place, with the event's link", to: w.email });
@@ -882,6 +883,7 @@ app.post("/events/:id/waitlist/:wid/offer", requireAuth, checkWriteAccess, wrap(
     sent: !demoNote && !!offerSent,
     sentence: demoNote || (offerSent
       ? `Offered to ${w.name}. Nothing is held and nothing is charged: they still have to buy the ticket.`
+      : told.error || told.reason ? `Marked as offered to ${w.name}. ${require("../core/whyNotSent").notSentSentence("The email", told)}`
       : `Marked as offered to ${w.name}, but the email provider did not take the message just now. Steward will try again in a few minutes.`) });
 }));
 

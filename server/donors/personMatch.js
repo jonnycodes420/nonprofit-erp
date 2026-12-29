@@ -92,21 +92,31 @@ const ON_LINE = `(${plainBare(RECORD_LINE)} LIKE ALL (?::text[]) OR octet_length
 // Phone digits are matched by the callers, which already do it their way.
 // REDTEAM-2: the text is a constant (it never depends on what was typed);
 // only the arguments do. A caller composing SQL uses PERSON_MATCH_SQL.
-const PERSON_MATCH_SQL = (() => {
+// FIX-232: for a portfolio user a household or an organization finds somebody only when it is theirs too: `home` and `org`
+// are that condition (server/auth/portfolio.js), and nothing for everyone else.
+const matchSql = (home, org) => {
   const E = "ESCAPE '\\'";
   return `((${ON_LINE} AND (${bareSql("donors.name")} LIKE ? ${E} OR ${NAME_WORDS_MATCH}
        OR ${["email", "email2"].map(c => `${FOLD(`donors.${c}`)} LIKE ? ${E}`).join(" OR ")}
        OR ${["contact_name", "employer"].map(c => `${bareSql(`donors.${c}`)} LIKE ? ${E}`).join(" OR ")}
        OR lower(COALESCE(donors.phone,'')) LIKE ? ${E} OR lower(COALESCE(donors.mobile,'')) LIKE ? ${E}))
-     OR donors.household_id IN (SELECT pmh.id FROM households pmh WHERE pmh.org_id = ? AND ${bareSql("pmh.name")} LIKE ? ${E})
+     OR donors.household_id IN (SELECT pmh.id FROM households pmh WHERE pmh.org_id = ? AND ${bareSql("pmh.name")} LIKE ? ${E}${home})
      OR donors.id IN (SELECT unnest(ARRAY[pmr.donor_id_a, pmr.donor_id_b]) FROM donor_relationships pmr
                   JOIN donors pmo ON pmo.org_id = pmr.org_id AND pmo.deleted_at IS NULL AND pmo.id IN (pmr.donor_id_a, pmr.donor_id_b)
-                 WHERE pmr.org_id = ? AND lower(COALESCE(pmo.kind,'')) IN ('organization','organisation') AND ${bareSql("pmo.name")} LIKE ? ${E}))`;
-})();
-function personMatchSql(p, orgId) {
+                 WHERE pmr.org_id = ? AND lower(COALESCE(pmo.kind,'')) IN ('organization','organisation') AND ${bareSql("pmo.name")} LIKE ? ${E}${org}))`;
+};
+const PERSON_MATCH_SQL = matchSql("", "");
+const PF = require("../auth/portfolio"), HOME_THEIRS = ` AND ${PF.HOUSEHOLD_THEIRS("pmh.id")}`, ORG_THEIRS = ` AND ${PF.THEIRS("pmo")}`;
+const PERSON_MATCH_THEIRS_SQL = matchSql(HOME_THEIRS, ORG_THEIRS);   // the same, for who sees only their own people: a constant too
+// What those two conditions take, for whoever is looking: `vis` is portfolio.visibleSql(req). An organization is read as `pmo`.
+function seenBy(vis) {
+  return vis && vis.scoped ? { homeArgs: vis.household("pmh.id").args, orgArgs: vis.of("pmo").args } : null;
+}
+function personMatchSql(p, orgId, vis = null) {
   if (!orgId) throw new Error("personMatchSql: whose people?");   // households and organizations are read for this org only
-  const b = barePattern(typedOf(p));
-  return { sql: PERSON_MATCH_SQL, args: [wordsOfPattern(p).map(w => `%${w}%`), b, ...nameWordArgs(p), p, p, b, b, p, p, orgId, b, orgId, b] };
+  const b = barePattern(typedOf(p)), s = seenBy(vis);
+  return { sql: s ? PERSON_MATCH_THEIRS_SQL : PERSON_MATCH_SQL,
+    args: [wordsOfPattern(p).map(w => `%${w}%`), b, ...nameWordArgs(p), p, p, b, b, p, p, orgId, b, ...(s ? s.homeArgs : []), orgId, b, ...(s ? s.orgArgs : [])] };
 }
 
 // WALKB-1 · A RESULT SAYS WHY IT MATCHED. A search for "Marlowe" found seven
@@ -115,7 +125,7 @@ function personMatchSql(p, orgId) {
 // that matched, in the same order the rule above reads, as "field\tvalue"
 // ("name", "email\tmarlowe@…", "household\tThe Marlowe Hart household").
 // `donors` is unaliased, as above. Arguments: p, repeated per branch.
-const PERSON_MATCH_REASON_SQL = (() => {   // REDTEAM-2: a constant, as PERSON_MATCH_SQL
+const reasonSql = (home, org) => {
   const E = "ESCAPE '\\'";
   return `(CASE
       WHEN ${bareSql("donors.name")} LIKE ? ${E} OR ${NAME_WORDS_MATCH} THEN 'name'
@@ -127,18 +137,20 @@ const PERSON_MATCH_REASON_SQL = (() => {   // REDTEAM-2: a constant, as PERSON_M
       WHEN lower(COALESCE(donors.mobile,'')) LIKE ? ${E} THEN 'phone' || chr(9) || donors.mobile
       ELSE COALESCE(
         (SELECT 'household' || chr(9) || pmh.name FROM households pmh
-          WHERE pmh.org_id = donors.org_id AND pmh.id = donors.household_id AND ${bareSql("pmh.name")} LIKE ? ${E} LIMIT 1),
+          WHERE pmh.org_id = donors.org_id AND pmh.id = donors.household_id AND ${bareSql("pmh.name")} LIKE ? ${E}${home} LIMIT 1),
         (SELECT 'organization' || chr(9) || pmo.name FROM donor_relationships pmr
            JOIN donors pmo ON pmo.org_id = pmr.org_id AND pmo.deleted_at IS NULL
             AND pmo.id = CASE WHEN pmr.donor_id_a = donors.id THEN pmr.donor_id_b ELSE pmr.donor_id_a END
           WHERE pmr.org_id = donors.org_id AND (pmr.donor_id_a = donors.id OR pmr.donor_id_b = donors.id)
-            AND lower(COALESCE(pmo.kind,'')) IN ('organization','organisation') AND ${bareSql("pmo.name")} LIKE ? ${E} LIMIT 1),
+            AND lower(COALESCE(pmo.kind,'')) IN ('organization','organisation') AND ${bareSql("pmo.name")} LIKE ? ${E}${org} LIMIT 1),
         'phone')
     END)`;
-})();
-function personMatchReasonSql(p) {
-  const b = barePattern(typedOf(p));
-  return { sql: PERSON_MATCH_REASON_SQL, args: [b, ...nameWordArgs(p), p, p, b, b, p, p, b, b] };
+};
+const PERSON_MATCH_REASON_SQL = reasonSql("", ""), PERSON_MATCH_REASON_THEIRS_SQL = reasonSql(HOME_THEIRS, ORG_THEIRS);   // REDTEAM-2: constants, as PERSON_MATCH_SQL
+function personMatchReasonSql(p, vis = null) {
+  const b = barePattern(typedOf(p)), s = seenBy(vis);
+  return { sql: s ? PERSON_MATCH_REASON_THEIRS_SQL : PERSON_MATCH_REASON_SQL,
+    args: [b, ...nameWordArgs(p), p, p, b, b, p, p, b, ...(s ? s.homeArgs : []), b, ...(s ? s.orgArgs : [])] };
 }
 
 // FLOWS-4 (W-1109-Volunteers-27) · THE ORDER A PERSON SEARCH ANSWERS IN.
@@ -199,4 +211,4 @@ function withoutNameTag(q) {
   return m ? m[1].trim() : s;
 }
 
-module.exports = { MARKS, NAME_HOLDS, nameHoldsArgs, withoutNameTag, FOLD, fold, foldedPattern, nameWordsOf, NAME_RANK_SQL, WHOLE_WORD_TIER, personMatchSql, personMatchReasonSql, PERSON_MATCH_SQL, PERSON_MATCH_REASON_SQL, matchReasonWords, RANK_ORDER_SQL, rankArgs };
+module.exports = { MARKS, NAME_HOLDS, nameHoldsArgs, withoutNameTag, FOLD, fold, foldedPattern, nameWordsOf, NAME_RANK_SQL, WHOLE_WORD_TIER, personMatchSql, personMatchReasonSql, PERSON_MATCH_SQL, PERSON_MATCH_THEIRS_SQL, PERSON_MATCH_REASON_SQL, PERSON_MATCH_REASON_THEIRS_SQL, matchReasonWords, RANK_ORDER_SQL, rankArgs };
