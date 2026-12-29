@@ -49,7 +49,7 @@ const AND_MAKING = ", and for making it $";
 const DRAFT_NEXT = /^\.(?: (?:Giving every|Starting here|It is|It has been|That makes|That is \d|A gift this|You have given|Each one|We are honored)|[ \t]*(?:\n|$))/;   // draftNote.js's sentences, or the line's end
 const OPENS = /^(?:It|That|This|These|Those|You|Your|We|Our|I|The|They|Their|A|An|Each|Giving|Starting|Thanks?|And|But|With|In|On|My|He|She|What|When|Because|Every)\b/;
 const BEFORE_A_NAME = /(?:^|\s)(?:St|Ste|Mt|Ft|Dr|Mr|Mrs|Ms|Fr|Rev)$/;
-// Where the name at the start of `s` ends. Its own full stops stay inside it: "St. Anselm's", or capitals up to the next full stop.
+// Where the name at the start of `s` ends. Its own full stops stay inside it: "St. Anselm's", or capitals up to a full stop that a draft's own sentence follows.
 function nameEnd(s, names) {
   for (const n of names) if (n && s.startsWith(n) && /^(?:[.,;!?\n]|$| [a-z])/.test(s.slice(n.length))) return n.length;
   const line = s.slice(0, 300).split("\n")[0];
@@ -60,7 +60,8 @@ function nameEnd(s, names) {
     if (line[i] !== "." || !/^(?: |$)/.test(rest)) continue;
     const next = rest.trimStart();
     if (!next || OPENS.test(next) || DRAFT_NEXT.test(line.slice(i))) return i;
-    if (!BEFORE_A_NAME.test(line.slice(0, i)) && !/^(?:(?:[A-Z0-9][\w'’&-]*|of|the|and|for|&)(?: |(?=\.)))+\./.test(next)) return i;
+    const run = /^(?:(?:[A-Z0-9][\w'’&-]*|of|the|and|for|&)(?: |(?=\.)))+(?=\.)/.exec(next);   // "Merry Christmas." is hers, unless a draft's sentence follows
+    if (!BEFORE_A_NAME.test(line.slice(0, i)) && !(run && DRAFT_NEXT.test(next.slice(run[0].length)))) return i;
   }
   return line.length;
 }
