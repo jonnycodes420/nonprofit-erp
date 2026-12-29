@@ -130,20 +130,21 @@ function mount(ctx) {
       <p style="font-size:12px;color:#6b6560;margin-top:24px"><a href="${unsubUrl}" style="color:#6b6560">Stop getting ${escapeHtml(a.title)}</a></p>
     </div>`;
   }
-  // TRUE only when the provider accepted it (FIX-15 Part 3's honest "sent").
-  async function sendOne(org, to, subject, html, a, unsubUrl) {
+  // TRUE only when the provider accepted it (FIX-15 Part 3's honest "sent"). FIX-190: `told.unsure` when it may have gone.
+  async function sendOne(org, to, subject, html, a, unsubUrl, told = {}) {
     if (isBlockedAddress(to)) return false;
     const from = process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev";
     if (!process.env.RESEND_API_KEY) return true;   // email not configured: nothing to deliver
+    const head = await brandEmailHeaderHtml(org.id, { staff: true }), { mayHaveGone } = require("../core/whyNotSent");
     try {
       const { error } = await resend.emails.send({
-        from, to, subject, html: (await brandEmailHeaderHtml(org.id, { staff: true })) + html, _stewardOrgId: org.id, _stewardKind: KIND,
+        from, to, subject, html: head + html, _stewardOrgId: org.id, _stewardKind: KIND,
         headers: { "List-Unsubscribe": `<${unsubUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
         attachments: [{ filename: a.filename, content: a.pdf.toString("base64") }],
       });
-      if (error) { console.error("[report-schedule] email error:", error.message); return false; }
+      if (error) { console.error("[report-schedule] email error:", error.message); told.unsure = mayHaveGone(error); return false; }
       return true;
-    } catch (e) { console.error("[report-schedule] email threw:", e.message); return false; }
+    } catch (e) { console.error("[report-schedule] email threw:", e.message); told.unsure = mayHaveGone(e); return false; }
   }
 
   // ── ONE SCHEDULE, ONE PERIOD ──────────────────────────────────────────────
@@ -175,12 +176,15 @@ function mount(ctx) {
     const sentTo = [];
     for (const e of go) {
       const url = unsubscribeUrl(e, org.id, s.id);
-      if (await sendOne(org, e, `${a.title} · ${a.period}`, emailHtml(org.name, a, s, url), a, url)) sentTo.push(e);
+      const told = {};
+      if (await sendOne(org, e, `${a.title} · ${a.period}`, emailHtml(org.name, a, s, url), a, url, told)) sentTo.push(e);
+      else if (told.unsure) held.push({ email: e, reason: "the email service didn't confirm it, so it may have gone", unsure: true });
       else held.push({ email: e, reason: "the mail provider did not accept it" });
     }
-    if (!sentTo.length) return release("nothing was accepted");
+    const maybe = held.some(h => h.unsure);   // FIX-190: it may have gone, so the period stays taken and it isn't sent again by itself
+    if (!sentTo.length && !maybe) return release("nothing was accepted");
     await run(`UPDATE report_schedule_sends SET sent_to=?::jsonb, held=?::jsonb WHERE id=?`, [JSON.stringify(sentTo), JSON.stringify(held), reserved[0].id]);
-    await run(`UPDATE report_schedules SET last_sent_at=NOW() WHERE id=?`, [s.id]);
+    if (sentTo.length) await run(`UPDATE report_schedules SET last_sent_at=NOW() WHERE id=?`, [s.id]);
     return { id: s.id, sent: sentTo.length, sentTo, held, periodKey };
   }
 

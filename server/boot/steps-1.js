@@ -190,7 +190,7 @@ const resend = new Proxy(_rawResend, {
           const v = Reflect.get(eTarget, eProp, eReceiver);
           return typeof v === "function" ? v.bind(eTarget) : v;
         }
-        return async function send(opts) {
+        const door = async (opts, at) => {
           // THE PERMANENT BLOCK (mailBlock.js). Checked HERE because every send
           // in this file passes through here, including ones written later.
           // Refused as an ERROR, not a throw: callers already treat a provider
@@ -233,7 +233,11 @@ const resend = new Proxy(_rawResend, {
             for (const k of Object.keys(opts || {})) if (!k.startsWith("_steward")) wire[k] = opts[k];
             let out, thrown = null;
             try {
+              at.asked = true;
               out = await eTarget.send(wire);
+              // FIX-190: a yes with no confirmation number is not a send anybody can stand behind.
+              if (!out || (!out.error && !(out.data && out.data.id))) out = { data: null, error: { ...require("../core/whyNotSent").NO_ID } };
+              else if (out.error && typeof out.error === "object" && out.headers && !out.error.statusCode) out = { ...out, error: { ...out.error, answered: true } };   // a no with no status in it is still an answer
             } catch (e) { thrown = e; }
             // The log must never break a send, and never swallow a provider
             // failure the caller is already handling. FIX-51: awaited (it never
@@ -253,6 +257,12 @@ const resend = new Proxy(_rawResend, {
             return out;
           }
           return deliver();
+        };
+        // FIX-190: an error from before the mail service was asked says so, so nobody is told the email may have gone.
+        return async function send(opts) {
+          const at = { asked: false };
+          try { return await door(opts, at); }
+          catch (e) { if (!at.asked && e && typeof e === "object") e.notAsked = true; throw e; }
         };
       },
     });

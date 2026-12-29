@@ -1011,7 +1011,7 @@ async function resendReceiptEmail(receipt, org, donor, by, told = {}) {   // FIX
   const pdfBuffer = Buffer.from(receipt.pdf_data, "base64");
   const filename = `receipt-${receipt.receipt_number}.pdf`;
   const extra = by ? { _stewardConfirm: await SEND_GATE.recordStaffConfirm({ orgId: org.id, to: donor.email, what: "Receipt", by }) } : {};
-  const sent = await sendReceiptEmail(org, donor, receipt.snapshot, pdfBuffer, filename, extra);
+  const sent = await sendReceiptEmail(org, donor, receipt.snapshot, pdfBuffer, filename, extra, told);
   if (sent) await run("UPDATE receipts SET sent_to=?, sent_at=NOW() WHERE id=?", [donor.email, receipt.id]);
   return sent;
 }
@@ -1381,6 +1381,7 @@ app.post("/pledges/:id/resend", requireAuth, wrap(async (req, res) => {
   const confirm = await SEND_GATE.recordStaffConfirm({ orgId: req.user.orgId, to: p.donor_email, what: "Pledge reminder", by: actor(req) });
   const { sent, refused, error: mailErr } = await sendPledgeReminderEmail(orgRows[0], { name: p.donor_name, email: p.donor_email }, p, { _stewardConfirm: confirm });
   if (!sent) return res.status(502).json({ sent: false, error: WNS.notSentSentence("The reminder", { reason: refused, error: mailErr }) });
+  await PW.reminderConfirmed(run, p.id, req.user.orgId);   // FIX-190
   res.json({ sent: true });
 }));
 
