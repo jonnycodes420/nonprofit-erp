@@ -905,7 +905,7 @@
    {
     "h": "What you see",
     "p": [
-     "Two cards: \"Let Donors Cover Processing Costs\" and \"Giving Pages\". Your pages are listed with \"Edit\" and \"Archive\". Archived pages can be restored with \"Reactivate\". Fundraising lists the same pages with links to open and copy. There, Giving pages & forms lists archived pages under \"Show archived\", and \"Bring back as a draft\" returns one without opening it to anyone until you publish it.",
+     "Two cards: \"Let Donors Cover Processing Costs\" and \"Giving Pages\". Your pages are listed with \"Edit\" and \"Archive\". \"Bring back as a draft\" returns an archived page without opening it to anyone, and \"Publish\" puts it back online. Volunteer and membership pages have \"Unpublish\" and \"Publish again\" instead. Fundraising lists the same pages with links to open and copy. There, Giving pages & forms lists archived pages under \"Show archived\", with the same \"Bring back as a draft\".",
      "You need Stripe connected for a page to take card gifts. See Connect Stripe."
     ]
    },

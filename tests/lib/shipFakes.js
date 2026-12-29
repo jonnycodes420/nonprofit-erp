@@ -39,7 +39,8 @@ if (require.main !== module) {
     npm() { if (a.join(" ") !== "install -g @railway/cli") unknown(`npm ${a.join(" ")}`); },
     railway() {
       if (a[0] === "--version") return;
-      const part = { "nonprofit-erp": "web", web: "web", "steward-worker": "worker", worker: "worker" }[opt("--service")];
+      // Prod's web by its id only: its name changed once (nonprofit-erp to Steward, 28 Dec 2026) and may again.
+      const part = { "799fdd60-1918-499c-84da-fd572d8abdef": "web", web: "web", "steward-worker": "worker", worker: "worker" }[opt("--service")];
       if (a[0] !== "up" || !part || !a.includes("--ci")) unknown(`railway ${a.join(" ")}`);
       const sha = fs.readFileSync(".build-sha", "utf8"), stray = fs.existsSync("vercel.staging.json");
       const failed = change(s => { s.ups.push(part); if (stray) s.unknown.push("vercel.staging.json was uploaded to Railway"); if (s.mode[`${part}Fails`]) return true; s[part] = sha; return s.mode[`${part}SaysNo`]; });

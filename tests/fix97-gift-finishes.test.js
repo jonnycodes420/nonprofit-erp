@@ -169,38 +169,34 @@ async function refuse(donorId, times, table = "fin_transactions") {
   const leftover = await q("SELECT id FROM fin_transactions WHERE gift_id=$1", [gone.id]);
   ok("§3 deleted while its line is still owed: no line is left behind", !!gone.id && deleted.status === 200 && (await kept(goneD)).gifts === 0 && leftover.length === 0, { gone, st: deleted.status, k: await kept(goneD), leftover });
 
-  // §4 ─ the connection goes after Postgres saved the gift and before Steward heard. A wire between the two is cut there.
+  // §4 ─ the connection goes after Postgres saved the gift and before Steward heard. A wire between the two is cut there:
+  // from the moment the gift's INSERT goes down it, no answer comes back up (the wire is told by what it carries, never by its port).
   const lost = await donor("Lost Lou"), wires = new Set();
   const target = new URL(DB_URL), pg = [Number(target.port) || 5432, target.hostname];
   const wire = net.createServer(a => {
     const b = net.connect(...pg);
     const w = { a, b }; wires.add(w);
-    a.on("data", x => b.write(x)); b.on("data", x => { if (!w.deaf) a.write(x); });
+    a.on("data", x => { if (x.includes("INSERT INTO gifts")) w.deaf = true; b.write(x); }); b.on("data", x => { if (!w.deaf) a.write(x); });
     const end = () => { a.destroy(); b.destroy(); wires.delete(w); };
     for (const s of [a, b]) { s.on("close", end); s.on("error", end); }
   });
   await new Promise(res => wire.listen(0, "127.0.0.1", res));
   target.hostname = "127.0.0.1"; target.port = String(wire.address().port);
-  await q(`CREATE FUNCTION f97_slow_${RUN}() RETURNS trigger AS $$ BEGIN IF NEW.donor_id = '${lost}' THEN PERFORM pg_sleep(2); END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
-  await q(`CREATE TRIGGER f97_slow_${RUN} BEFORE INSERT ON gifts FOR EACH ROW EXECUTE FUNCTION f97_slow_${RUN}()`);
   for (const [k, n] of [["with a key", 1], ["without one", 2]]) {
     const body = { amount: 62 + n, date: TODAY, ...(n === 1 ? { idempotencyKey: `f97-${RUN}-lost` } : {}) };
     const far = await boot({ DATABASE_URL: target.toString(), STEWARD_PROCESS: "web" });   // a server each: today one stops when its connection drops
     const saving = post(far.base, `/donors/${lost}/gifts`, tok, body);
-    const busy = await waitFor(async () => (await q("SELECT client_port FROM pg_stat_activity WHERE state='active' AND wait_event='PgSleep' AND query LIKE '%INSERT INTO gifts%'"))[0], { timeout: 30000, interval: 20 });
-    const w = [...wires].find(x => busy && x.b.localPort === busy.client_port);
-    if (w) w.deaf = true;
     await waitFor(async () => (await kept(lost)).gifts === n, { timeout: 20000, interval: 20 });
-    if (w) { w.a.destroy(); w.b.destroy(); }
+    const cut = [...wires].filter(w => w.deaf);
+    for (const w of cut) { w.a.destroy(); w.b.destroy(); }
     const said = await saving;
-    ok(`§4 ${k}: nobody is told it was saved`, said.status === "no answer" || said.status >= 500, said);
+    ok(`§4 ${k}: nobody is told it was saved`, cut.length === 1 && (said.status === "no answer" || said.status >= 500), { cut: cut.length, said });
     ok(`§4 ${k}: there is one gift, with one line of each`, is(await kept(lost), n, n, n), await kept(lost));
   }
   const { refused } = require("../server/money/giftSave"), say = (code, message = "x") => Object.assign(new Error(message), code ? { code } : {});
   const again = ["P0001", "22P02", "23503", "23514", "42703", "40P01"], blind = ["57014", "57P01", "08006", "40003", "ECONNRESET", "EPIPE", "ETIMEDOUT", null];
   ok("§4 a gift is saved a second time only when Postgres itself refused it, never after a lost connection or a timeout",
     typeof refused === "function" && again.every(c => refused(say(c))) && !blind.some(c => refused(say(c))), again.concat(blind));
-  await q(`DROP TRIGGER f97_slow_${RUN} ON gifts`); await q(`DROP FUNCTION f97_slow_${RUN}`);
   r = await api("POST", `/donors/${lost}/gifts`, tok, { amount: 63, date: TODAY, idempotencyKey: `f97-${RUN}-lost` });
   ok("§4 pressing Save again after it: still those two", r.body && r.body.duplicate === true && is(await kept(lost), 2, 2, 2), { st: r.status, k: await kept(lost) });
   wire.close();
