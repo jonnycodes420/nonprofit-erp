@@ -335,6 +335,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/householdGiving.js": "a household's money as one row",
   "shared/numbers/households.js": "people and households, counted once",
   "shared/numbers/importLanded.js": "what one file brought each person",
+  "shared/numbers/lateGifts.js": "the recent gifts an import could not save, or held to ask about, once their turn came (FIX-138)",
   "shared/numbers/isDonor.js": "who is a donor in a list or a filter",
   "shared/numbers/isOrganization.js": "who is an organization",
   "shared/numbers/journeyCounts.js": "who is in a journey, and where",
