@@ -128,7 +128,8 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
 
   try {
     const web = await boot("web", webPort);
-    const tools = { ok, same, q, one, org, boot, kill, freePort, until, settle, api, login, back, undoAndWait, assertSurfacesAgree };
+    const tools = { ok, same, q, one, org, boot, kill, freePort, until, settle, api, login, back, undoAndWait, assertSurfacesAgree,
+      said: re => kids.flatMap(k => k.log().split("\n").filter(l => re.test(l) && /fail|error|not written/i.test(l))).slice(-20).map(l => l.slice(0, 300)) };
     if (process.env.FIX237 !== "2") await require("./lib/fix237Checks").fix237Checks(tools);
     if (process.env.FIX237 === "1") throw null;   // only this part
     await require("./lib/fix237bChecks").fix237bChecks(tools);
