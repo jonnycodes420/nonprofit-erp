@@ -52,7 +52,7 @@ async function waysToGive(orgId, orgSlug) {
   const today = orgToday(o || {});
   const events = await query(
     `SELECT name, public_slug, to_char(date, 'YYYY-MM-DD') AS date FROM events
-      WHERE org_id = ? AND public_slug IS NOT NULL AND status <> 'cancelled'
+      WHERE org_id = ? AND public_slug IS NOT NULL AND status <> 'cancelled' AND archived_at IS NULL
         AND is_sample IS NOT TRUE AND date >= ?::date
       ORDER BY date ASC LIMIT ?`, [orgId, today, MAX_EVENTS]);
   for (const e of events) {

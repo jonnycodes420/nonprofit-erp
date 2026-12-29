@@ -66,7 +66,7 @@ export default function EventRemoveButton({ event, onArchived, onDeleted }) {
       setBusy(false);
       return;
     }
-    if (!(await askConfirm({ title: `Archive ${event.name}?`, body: `${now.sentence} It leaves the Events list; Archived shows it, and you can bring it back.`, yes: "Archive the event" }))) return;
+    if (!(await askConfirm({ title: `Archive ${event.name}?`, body: `${now.sentence} It leaves the Events list; Archived shows it, and you can bring it back.${event.public_slug ? " Its public page stays up, but nobody can buy, register or give there." : ""}`, yes: "Archive the event" }))) return;
     setBusy(true);
     try { const r = await apiFetch(`/events/${encodeURIComponent(id)}/archive`, { method: "POST", body: "{}" }); setMsg(r.message || ""); onArchived && onArchived(r.archivedAt || true); }
     catch (e) { setMsg(errorMessage(e, "The event was not archived.")); }
