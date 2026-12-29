@@ -279,6 +279,7 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
     renew: async k => { await fire(charge(k, `cus_${k}`, 1500)); await settle(); return { gift: (await giftsOf(k))[0], plan: await planOf(`sub_${k}`) }; } });
 
   await require("./lib/fix161Checks").comesBack({ ok, q, ORG, ACCT, STRIPE_HAS, fire, stripeWrites: () => STRIPE_WRITES, mail, settle });
+  await require("./lib/fix161Checks").comesBackWhole({ ok, q, ORG, STRIPE_HAS, fire, stripeWrites: () => STRIPE_WRITES, settle });
   await require("./lib/fix161Checks").said({ ok, api, q, tok, ORG, stripeWrites: () => STRIPE_WRITES });
   await require("./lib/fix161Checks").settles({ ok, api, q, tok, ORG, STRIPE_HAS, stripeWrites: () => STRIPE_WRITES, mail, settle });
 

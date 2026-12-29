@@ -130,7 +130,7 @@ async function giftEvents(event, res, atGate) {
       // recurring plumbing proved a path real Stripe never takes. When the
       // email is absent, resolve the DONOR through the invoice's
       // subscription → recurring_subscriptions row instead.
-      let subResolvedDonorId = null, resolvedPlan = null;   // FIX-93: the plan it was read from
+      let subResolvedDonorId = null, resolvedPlan = null, known = null;   // FIX-93: the plan it was read from. FIX-161: the record that names it
       let unanswered = null;   // FIX-157: a lookup that failed, which is not the same as nobody
       let invoiceSub;   // the subscription behind the charge's invoice, once Stripe has said
       if (!email && accountId && (pi.invoice || pi.customer)) {
@@ -164,6 +164,14 @@ async function giftEvents(event, res, atGate) {
               subResolvedDonorId = own.live ? own.live.id : null;
               if (!own.live) { email = own.email || undefined; donorName = own.name || donorName; }
             }
+            // FIX-161: no plan here, but somebody's record names it or its customer: it is theirs, by their own address and with
+            // their marks, whichever of the charge's two messages comes first (server/core/planBack.js).
+            const isKnown = async by => {
+              known = await PB.knownBy(orgRow0[0].id, by);
+              if (known && known.live) subResolvedDonorId = known.live.id;
+              else if (known && known.email) { email = known.email; donorName = known.name || donorName; }
+            };
+            if (!resolvedPlan) await isKnown({ subscriptionId: invoiceSub || null, customerId: pi.customer || null });
             // BUILD-62 — the live-charge-that-left-no-trace fix. The two
             // lookups above both need a recurring_subscriptions row, and that
             // row is written by checkout.session.completed — a DIFFERENT
@@ -179,8 +187,11 @@ async function giftEvents(event, res, atGate) {
             // does not read {stripeAccount} from the params position.)
             if (!subResolvedDonorId && !email && pi.customer) {
               try {
-                const cust = await stripe.customers.retrieve(pi.customer, {}, { stripeAccount: accountId });
-                if (cust && !cust.deleted && cust.email) {
+                const cust = await stripe.customers.retrieve(pi.customer, { expand: ["subscriptions"] }, { stripeAccount: accountId });
+                // FIX-161: a record may name the plan and not its customer. Stripe says which plan this customer has.
+                const has = ((cust && cust.subscriptions && cust.subscriptions.data) || []).map(s => s.id);
+                if (!known && !resolvedPlan && has.length === 1) await isKnown({ subscriptionId: has[0] });
+                if (!subResolvedDonorId && !email && cust && !cust.deleted && cust.email) {
                   email = cust.email;
                   if (!donorName) donorName = cust.name || cust.email;
                 }
@@ -201,8 +212,11 @@ async function giftEvents(event, res, atGate) {
           const matched = event.answered && event.answered.giftId ? event.answered : null;
           // FIX-93: a payment told again is the gift it already is, before anybody is looked for: its person may be in the Trash
           // since, and a second telling is not a reason to make another one.
-          if (!matched && pi.id && (await query("SELECT 1 AS y FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2 LIMIT 1", [orgId, pi.id])).length)
+          const [had] = !matched && pi.id ? await query("SELECT id, donor_id, recurring_subscription_id AS plan FROM gifts WHERE org_id=$1 AND stripe_payment_id=$2 LIMIT 1", [orgId, pi.id]) : [];
+          if (had) {
+            if (!had.plan) await lateToItsPlan({ orgId, giftId: had.id, donorId: had.donor_id, invoiceSub, pi });
             return res.json({ received: true, duplicate: true });
+          }
           const { feeAmount, feeSource, methodLabel } = await chargeFacts(pi, accountId);
           if (pi.invoice && invoiceSub === undefined) {
             try { invoiceSub = invoiceSubscriptionId(await stripe.invoices.retrieve(pi.invoice, {}, { stripeAccount: accountId })) || null; }
@@ -226,7 +240,8 @@ async function giftEvents(event, res, atGate) {
           // same-email concurrent creates; everything else stays parallel.
           // FIX-93: the lock, and the one answer to whose money this is, are server/core/onlinePerson.js. Live people only.
           const donorRow = matched ? await query("SELECT id FROM donors WHERE id=$1 AND org_id=$2", [matched.donorId, orgId])
-            : [resolvedPlan ? await OP.planPerson(orgId, resolvedPlan, { email, name: donorName, who: SYS_STRIPE }) : await OP.personFor(orgId, { email, name: donorName, who: SYS_STRIPE })];
+            : [resolvedPlan ? await OP.planPerson(orgId, resolvedPlan, { email, name: donorName, who: SYS_STRIPE })
+              : known && known.live ? known.live : await OP.personFor(orgId, { email, name: donorName, ownId: known && known.trashed ? known.id : null, who: SYS_STRIPE })];
           if (donorRow.length) {
             const donorId = donorRow[0].id;
             // BUILD-46 §1.2 — a gift under an email a verified donor account
@@ -278,10 +293,11 @@ async function giftEvents(event, res, atGate) {
                   // gift↔subscription LINK the bar is any single non-canceled
                   // sub; for ATTRIBUTION it stays "one distinct attribution"
                   // (2+ subs with different attributions attribute nothing).
+                  // FIX-161: never a plan whose Stripe customer is known and is another one: this charge isn't that plan's.
                   const rows = await query(
                     `SELECT id, donor_id, campaign_id, giving_page_id, cover_fee_amount, fund_id FROM recurring_subscriptions
-                      WHERE org_id=$1 AND donor_id=$2 AND status <> 'canceled'`,
-                    [orgId, donorId]
+                      WHERE org_id=$1 AND donor_id=$2 AND status <> 'canceled' AND ($3::text IS NULL OR stripe_customer_id IS NULL OR stripe_customer_id = $3)`,
+                    [orgId, donorId, pi.customer || null]
                   );
                   if (rows.length === 1) rsRow = rows[0];
                   else if (!campaignId && !givingPageId && !fundId) {
@@ -452,8 +468,9 @@ async function giftEvents(event, res, atGate) {
               return res.json({ received: true, duplicate: true });
             }
             // FIX-161: a lost plan may have been put back while this was being saved.
-            if (!recurringSubDbId && (invoiceSub || pi.customer)) await PB.tieLate({ orgId, giftId, subscriptionId: invoiceSub || null, customerId: pi.customer || null })
-              .catch(e => console.error("[stripe] tying a gift to its plan:", e.message));
+            // An error doesn't stop the rest: it is thrown at the end, so Stripe tells the payment again and `had`, above, ties it.
+            let untied = null;
+            if (!recurringSubDbId) await lateToItsPlan({ orgId, giftId, donorId, invoiceSub, pi }).catch(e => { untied = e; });
             // PARITY-2 Part 3: a gift given from an event's public page with
             // no ticket belongs to that event. The id is our own metadata, and
             // it is re-checked against THIS org before it is written.
@@ -575,10 +592,19 @@ async function giftEvents(event, res, atGate) {
 
             // BUILD-81 — a live one-time gift opens a thread: recordGift's
             // `thread` above, opened by the gift's journeys handler (JOBS-1).
+            if (untied) throw untied;
           }
         }
       }
     }
+}
+
+// FIX-161: a gift saved with no plan, whose plan was put back meanwhile. It is tied to it, and pays for the membership that
+// plan renews: no welcome, because nobody just joined.
+async function lateToItsPlan({ orgId, giftId, donorId, invoiceSub, pi }) {
+  if (!invoiceSub && !pi.customer) return;
+  const plan = await PB.tieLate({ orgId, giftId, subscriptionId: invoiceSub || null, customerId: pi.customer || null });
+  if (plan && plan.membership_level_id && await PB.wasPutBack(orgId, plan.id)) await attachOnlineMembership({ orgId, donorId, levelId: plan.membership_level_id, giftId, welcome: false });
 }
 
 // ── BUILD-102 (Steward Give) Part 3 — WHAT THE FORM ASKED, APPLIED ─────────

@@ -59,7 +59,7 @@ function verifyRecoveryToken(token) {
 // by tests/fix125-no-ask.test.js §9.
 async function sendRecurringDonorEmail(org, donor, subject, bodyText, { actionUrl = null, actionLabel = null, told = {}, ask = false } = {}) {   // FIX-90 item 2: `told` carries why it did not go. FIX-159: `ask`, a proposal for more money, which every mark stops
   if (!process.env.RESEND_API_KEY) return true;
-  if (!donor?.email) return true;
+  if (!donor?.email) return false;   // FIX-161: nobody was emailed, so nobody is told they were
   // W-4: TRANSACTIONAL via the one policy — the suppression list, prefs, and
   // do_not_contact never block it (the unsuppressible rule, unchanged); only
   // the policy's hard block (deceased) refuses.

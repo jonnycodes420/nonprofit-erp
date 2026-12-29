@@ -4,6 +4,7 @@
 //              every state, one whose plan is only on their own record, one with none and a sample; what each screen says about it;
 //              and four people something happens to between the list being read and the delete.
 //   comesBack  item 4: a renewal of a plan with no row, told in both orders, twice, at once, and when Stripe can't be read.
+//   comesBackWhole   what review round 1 found: no welcome, the fee, another plan, a save that fails, a membership, a change in between, the marks.
 //   settles    items 5 and 6: Cancel the plan, a plan at a time, and one only their record names.
 //   said       items 5 and 6: the sentences, word for word, and an erasure refused, ticked and canceled first.
 //
@@ -194,6 +195,97 @@ async function comesBack({ ok, q, ORG, STRIPE_HAS, fire, stripeWrites, mail, set
   ok("FIX-161 putting a plan back asked Stripe for nothing but reads, and welcomed nobody", stripeWrites().length === asked && !mail.slice(sent).some(m => /welcome|thank you for (joining|starting)/i.test(m)), { w: stripeWrites().slice(asked) });
 }
 
+// ── Review round 1 of item 4: what the plan that comes back brings with it, and what an error or a change in between leaves.
+async function comesBackWhole({ ok, q, ORG, STRIPE_HAS, fire, stripeWrites, settle }) {
+  const asked = stripeWrites().length;
+  const holds = (k, { sub = {}, cents = 1500, email = `${k}@fix161.test` } = {}) => {
+    STRIPE_HAS[`sub_${k}`] = { id: `sub_${k}`, object: "subscription", status: "active", cancel_at_period_end: false, customer: `cus_${k}`, start_date: 1730462400, items: { data: [] }, ...sub, metadata: { org_id: ORG, ...(sub.metadata || {}) } };
+    STRIPE_HAS[`cus_${k}`] = { id: `cus_${k}`, object: "customer", email, name: `Giver ${k}` };
+    STRIPE_HAS[`in_${k}`] = { id: `in_${k}`, object: "invoice", payments: { data: [{ payment: { type: "payment_intent", payment_intent: `pi_${k}` } }] } };
+    return { k, cents, email };
+  };
+  const invoice = ({ k, cents, email }, again = "") => fire({ id: `evt_in_${k}${again}`, type: "invoice.payment_succeeded", data: { object: { id: `in_${k}`, object: "invoice", billing_reason: "subscription_cycle",
+    parent: { subscription_details: { subscription: `sub_${k}` } }, customer: `cus_${k}`, customer_email: email, customer_name: `Giver ${k}`, amount_due: cents, amount_paid: cents, lines: { data: [{ period: { end: 1893456000 }, plan: { interval: "month" } }] } } } });
+  const payment = ({ k, cents }, again = "") => fire({ id: `evt_pi_${k}${again}`, type: "payment_intent.succeeded", data: { object: { id: `pi_${k}`, object: "payment_intent", metadata: {}, amount_received: cents, customer: `cus_${k}` } } });
+  const both = async (x, first) => { const r = first === "payment" ? [await payment(x), await invoice(x)] : [await invoice(x), await payment(x)]; await settle(200); return r; };
+  const plan = async k => (await q("SELECT s.*, s.cover_fee_amount::float AS cover FROM recurring_subscriptions s WHERE s.stripe_subscription_id = $1", [`sub_${k}`]))[0] || {};
+  const gift = async k => (await q("SELECT g.*, g.cover_fee_amount::float AS cover, d.email, d.do_not_email, d.do_not_solicit FROM gifts g JOIN donors d ON d.id = g.donor_id WHERE g.org_id = $1 AND g.stripe_payment_id = $2", [ORG, `pi_${k}`]))[0] || {};
+  const linesOf = async k => (await q("SELECT 1 FROM interactions WHERE org_id = $1 AND metadata->>'line_key' = $2", [ORG, `plan_back:sub_${k}`])).length;
+  const member = async k => (await q("SELECT COUNT(*)::int AS n FROM memberships m WHERE m.org_id = $1 AND m.gift_id = $2", [ORG, (await gift(k)).id]))[0].n;
+
+  // 1. Nobody is welcomed: not as somebody new, and not as a new monthly giver. Somebody new still is.
+  for (const t of ["first_gift", "first_recurring"]) await q(`INSERT INTO cultivation_templates (id,org_id,name,steps,trigger_key,journey_enabled,ever_enabled) VALUES ($2,$1,$2,'[{"type":"thank","label":"Welcome","offsetDays":0}]',$3,true,true) ON CONFLICT DO NOTHING`, [ORG, `ct161_${t}`, t]);
+  await both(holds("162win"), "invoice"); const fresh = holds("162wnew"); await q("INSERT INTO donors (id,org_id,name,email,status,stage,total_giving,gift_count) VALUES ('d162_new',$1,'New Giver','162wnew@fix161.test','active','identified',0,0)", [ORG]);
+  await q("INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,stripe_customer_id,amount,interval,status) VALUES ('rs162_new',$1,'d162_new','sub_162wnew','cus_162wnew',15,'month','active')", [ORG]); await payment(fresh);
+  const started = async k => (await q("SELECT COUNT(*)::int AS n FROM cultivation_plans c JOIN gifts g ON g.donor_id = c.donor_id WHERE g.org_id = $1 AND g.stripe_payment_id = $2", [ORG, `pi_${k}`]))[0].n;
+  for (let i = 0; i < 40 && !(await started("162wnew")); i++) await settle(100);
+  await settle(300);
+  const W = { back: await started("162win"), fresh: await started("162wnew") };
+  ok("FIX-161 a plan put back starts no journey for a first gift or a new monthly giver; somebody new still gets theirs", W.back === 0 && W.fresh > 0, W);
+  await q("UPDATE cultivation_templates SET journey_enabled = false WHERE org_id = $1 AND id LIKE 'ct161\\_first%'", [ORG]);
+
+  // 2. The fee they covered: only while they still pay the first amount with its fee on top.
+  const { grossUpCents, orgRates } = await import("../../shared/processingRates.js"), [org] = await q("SELECT * FROM orgs WHERE id = $1", [ORG]);
+  const md = { cover_fees: "true", base_amount_cents: "2500" }, whole = grossUpCents(2500, orgRates(org).card);
+  await both(holds("162fee", { sub: { metadata: md }, cents: whole }), "invoice"); await both(holds("162up", { sub: { metadata: md }, cents: 5000 }), "invoice");
+  const C = { same: (await plan("162fee")).cover, raised: (await plan("162up")).cover, gift: (await gift("162up")).cover };
+  ok("FIX-161 the fee they covered comes back while the amount is the first one, and a raised gift has none", Math.round(C.same * 100) === whole - 2500 && !C.raised && !C.gift, C);
+
+  // 3. Somebody with another running plan, the payment told first.
+  await q("INSERT INTO donors (id,org_id,name,email,status,stage,total_giving,gift_count) VALUES ('d162_two',$1,'Two Plans','162b@fix161.test','active','identified',0,0)", [ORG]);
+  await q("INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,stripe_customer_id,amount,interval,status,campaign_id) VALUES ('rs162_a',$1,'d162_two','sub_162a','cus_162a',15,'month','active','c161_mine')", [ORG]);
+  await both(holds("162b"), "payment");
+  const G = await gift("162b"), B = await plan("162b");
+  ok("FIX-161 a gift for the lost plan is never left on their other plan, or under its campaign", !!B.id && G.donor_id === "d162_two" && G.recurring_subscription_id === B.id && G.campaign_id === null, { G, B });
+
+  // 4. One save fails, once. The message is asked for again, and the second telling leaves nothing undone.
+  const failing = async (table, when, k) => {
+    await q(`CREATE SEQUENCE IF NOT EXISTS fail161_seq`); await q(`ALTER SEQUENCE fail161_seq RESTART`);
+    await q(`CREATE OR REPLACE FUNCTION fail161() RETURNS trigger AS $f$ BEGIN IF nextval('fail161_seq') = 1 THEN RAISE EXCEPTION 'busy, once'; END IF; RETURN NEW; END $f$ LANGUAGE plpgsql`);
+    await q(`CREATE TRIGGER fail161 BEFORE ${when} FOR EACH ROW WHEN (${k}) EXECUTE FUNCTION fail161()`.replace("ON T", `ON ${table}`));
+    return () => q(`DROP TRIGGER fail161 ON ${table}`);
+  };
+  const D = {};
+  for (const [k, first, table, when, cond] of [["162f1", "invoice", "recurring_subscriptions", "INSERT ON T", "NEW.stripe_subscription_id = 'sub_162f1'"],
+    ["162f2", "invoice", "interactions", "INSERT ON T", "NEW.metadata->>'line_key' = 'plan_back:sub_162f2'"],
+    ["162f3", "payment", "gifts", "UPDATE OF recurring_subscription_id ON T", "NEW.stripe_payment_id = 'pi_162f3'"]]) {
+    const x = holds(k), off = await failing(table, when, cond);
+    if (first === "payment") await payment(x);
+    const one = await invoice(x); await off(); const two = await invoice(x); if (first !== "payment") await payment(x);
+    await settle(200); const p = await plan(k), g = await gift(k), [d] = await q("SELECT stripe_subscription_id AS s FROM donors WHERE id = $1", [p.donor_id]);
+    D[k] = { one, two, plan: !!p.id, tied: !!p.id && g.recurring_subscription_id === p.id, own: !!d && d.s === `sub_${k}`, lines: await linesOf(k) };
+  }
+  ok("FIX-161 when a save fails the message is asked for again, and the second telling finishes the plan, the gift, the record and the line", Object.values(D).every(r => r.one === 500 && r.two === 200 && r.plan && r.tied && r.own && r.lines === 1), D);
+  // The payment's own side: the plan came back while its gift was being saved, and tying them fails.
+  const late = holds("162f4"), hold = await require(path.join(ROOT, "server/db/pool")).pool.connect(), off = await failing("gifts", "UPDATE OF recurring_subscription_id ON T", "NEW.stripe_payment_id = 'pi_162f4'");
+  await hold.query("BEGIN"); await hold.query("LOCK TABLE gifts IN SHARE MODE");   // the gift has looked for its plan, and waits to be saved
+  const paying = payment(late); for (let i = 0; i < 100 && !(await q("SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query ILIKE '%INTO gifts%'")).length; i++) await settle(50);
+  const inv = await invoice(late); await hold.query("COMMIT"); hold.release();
+  const p1 = await paying; await off(); const p2 = await payment(late); await settle(200);
+  const L = { inv, p1, p2, plan: (await plan("162f4")).id, gift: await gift("162f4"), n: (await q("SELECT COUNT(*)::int AS n FROM gifts WHERE stripe_payment_id = 'pi_162f4'"))[0].n };
+  ok("FIX-161 and so is a payment whose gift couldn't be put on its plan; it is still one gift", L.inv === 200 && L.p1 === 500 && L.p2 === 200 && L.n === 1 && !!L.plan && L.gift.recurring_subscription_id === L.plan, L);
+
+  // 5. A membership's plan, the payment told first: its gift was saved before anything said it was for one.
+  await both(holds("162mem", { sub: { metadata: { membership_level_id: "ml161" } } }), "payment");
+  ok("FIX-161 a membership's plan put back after its payment was saved makes the membership", (await member("162mem")) === 1 && (await gift("162mem")).recurring_subscription_id === (await plan("162mem")).id, { n: await member("162mem") });
+
+  // 6. Stripe changes its mind between the first read and the row.
+  const turns = (k, then) => { const x = holds(k), at = STRIPE_HAS[`sub_${k}`]; let n = 0; Object.defineProperty(STRIPE_HAS, `sub_${k}`, { configurable: true, enumerable: true, get: () => (n++ ? { ...at, ...then } : at) }); return x; };
+  await both(turns("162end", { status: "canceled" }), "invoice"); await both(turns("162pau", { pause_collection: { behavior: "void" } }), "invoice"); await both(holds("162pa2", { sub: { status: "paused" } }), "invoice");
+  const R = { end: (await plan("162end")).status, pau: (await plan("162pau")).status, pa2: (await plan("162pa2")).status };
+  ok("FIX-161 a plan that ended or was paused in Stripe while it was being put back isn't left running", R.end === "canceled" && R.pau === "paused" && R.pa2 === "paused", R);
+
+  // 7. The record in the Trash has another address than Stripe, in every order.
+  const M = {};
+  for (const [k, order] of [["162m1", "payment"], ["162m2", "invoice"], ["162m3", "at once"], ["162m4", "payment"]]) {
+    await q("INSERT INTO donors (id,org_id,name,email,status,stage,total_giving,gift_count,do_not_email,do_not_solicit,stripe_subscription_id,stripe_customer_id,stripe_subscription_status,deleted_at) VALUES ($2,$1,'Bin Giver',$3,'active','steward',0,0,true,true,$4,$5,'active',NOW())", [ORG, `d_${k}`, `old${k}@fix161.test`, `sub_${k}`, k === "162m4" ? null : `cus_${k}`]);   // the last one's record names the plan and not its customer: Stripe says whose it is
+    const x = holds(k); STRIPE_HAS[`cus_${k}`].subscriptions = { data: [{ id: `sub_${k}` }] }; if (order === "at once") { await Promise.all([payment(x), invoice(x)]); await settle(300); } else await both(x, order);
+    const g = await gift(k), p = await plan(k); M[k] = { ok: g.email === `old${k}@fix161.test` && g.do_not_email === true && g.do_not_solicit === true && g.donor_id === p.donor_id && g.recurring_subscription_id === p.id && g.donor_id !== `d_${k}`, g: g.donor_id, p: p.donor_id, email: g.email };
+  }
+  ok("FIX-161 whichever is told first, whoever the record in the Trash names keeps their own address and their do-not marks", Object.values(M).every(m => m.ok), M);
+  ok("FIX-161 and none of it asked Stripe for anything but reads", stripeWrites().length === asked, stripeWrites().slice(asked));
+}
+
 // ── Items 5 and 6: what the Trash row says, and what erasing says first.
 async function said({ ok, api, q, tok, ORG, stripeWrites }) {
   const id = k => `d161w_${k}`;
@@ -242,20 +334,25 @@ async function settles({ ok, api, q, tok, ORG, STRIPE_HAS, stripeWrites, mail, s
   ok("FIX-161 and the email goes exactly when the confirm said so", c1.body.donorNotified === true && told("one") === 1 && c3.body.donorNotified === false && told("gone") === 0, { c1: c1.body, c3: c3.body, one: told("one"), gone: told("gone") });
 
   const has = (k, sub) => { STRIPE_HAS[`sub_161c${k}`] = { id: `sub_161c${k}`, object: "subscription", status: "active", customer: `cus_161c${k}`, start_date: 1730462400, metadata: { org_id: ORG }, items: { data: [{ current_period_end: 1800000000, price: { unit_amount: 2500, recurring: { interval: "month" } } }] }, ...sub }; };
-  const own = { found: {}, pause: { pause_collection: { behavior: "void" } }, late: { status: "past_due" }, over: { status: "canceled" }, last: { cancel_at_period_end: true }, them: { metadata: { org_id: "org_161other" } } };
+  const own = { found: {}, pause: { pause_collection: { behavior: "void" } }, late: { status: "past_due" }, stop: { status: "paused" }, first: { status: "incomplete" }, over: { status: "canceled" }, last: { cancel_at_period_end: true }, them: { metadata: { org_id: "org_161other" } } };
   for (const [k, sub] of Object.entries(own)) { await add(k, [], `sub_161c${k}`); has(k, sub); }
   await add("none", [], "sub_161cnone"); STRIPE_HAS.sub_161cnone = { error: { status: 404, type: "invalid_request_error", code: "resource_missing", message: "No such subscription" } };
   await add("down", [], "sub_161cdown"); STRIPE_HAS.sub_161cdown = { error: { status: 400, type: "api_error", message: "not now" } };
   const asked = stripeWrites().length, sent = mail.length, F = {}; for (const k of [...Object.keys(own), "none", "down"]) F[k] = await find(k);
   const again = await find("found"), d = await rows(), saved = Object.fromEntries((await q("SELECT donor_id, status, amount::float AS amount FROM recurring_subscriptions WHERE donor_id LIKE 'd161c_%'")).map(r => [r.donor_id.slice(6), r]));
   const lines = await q("SELECT donor_id, note, created_by FROM interactions WHERE org_id = $1 AND metadata->>'line_key' LIKE 'plan_back:sub_161c%'", [ORG]);
-  ok("FIX-161 a plan only their record names is read from Stripe, and its row is put back on that same record, once, as Stripe has it", F.found.status === 200 && F.found.body.plan.amount === 25 && F.found.body.plan.status === "active" && F.pause.body.plan.status === "paused" && F.late.body.plan.status === "past_due"
-    && again.body.again === true && saved.found.amount === 25 && d.found.stays.plans.length === 1 && lines.length === 3 && lines.every(l => /^Gives \$25 a month\. Steward had lost track of this plan, so it was put back\.$/.test(l.note) && !/^system:/.test(l.created_by)), { F: F.found, again: again.body, saved, lines });
+  ok("FIX-161 a plan only their record names is read from Stripe, and its row is put back on that same record, once, as Stripe has it", F.found.status === 200 && F.found.body.plan.amount === 25 && F.found.body.plan.status === "active" && F.pause.body.plan.status === "paused" && F.late.body.plan.status === "past_due" && F.stop.body.plan.status === "paused" && F.first.body.plan.status === "past_due"
+    && again.body.again === true && saved.found.amount === 25 && d.found.stays.plans.length === 1 && lines.length === 5 && lines.every(l => /^Gives \$25 a month\. Steward had lost track of this plan, so it was put back\.$/.test(l.note) && !/^system:/.test(l.created_by)), { F: F.found, again: again.body, saved, lines });
   ok("FIX-161 one that ended, or is in its last paid month, holds nobody any more, and makes no row", ["over", "last"].every(k => F[k].status === 200 && /nothing to cancel/.test(F[k].body.settled) && d[k].stays === null && !saved[k]), { over: F.over, last: F.last });
   ok("FIX-161 another organization's, one Stripe doesn't have, and no answer: nothing is settled and they stay", F.them.status === 409 && F.none.status === 409 && F.down.status === 502 && ["them", "none", "down"].every(k => !!d[k].stays && !saved[k]), { them: F.them, none: F.none, down: F.down });
   ok("FIX-161 and looking for it only read Stripe and wrote to nobody", stripeWrites().length === asked && mail.length === sent, stripeWrites().slice(asked));
+  await add("noaddr", [[15, "active"]]); await q("UPDATE donors SET email = NULL WHERE id = $1", [id("noaddr")]);
+  const n = await cancel((await rows()).noaddr.stays.plans[0]);
+  await q("INSERT INTO donors (id,org_id,name,status,stage,total_giving,gift_count) VALUES ($1,$2,'No Address','active','identified',0,0)", [id("noaddr2"), ORG]); await q("INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,stripe_customer_id,amount,interval,status) VALUES ('rs161c_na',$1,$2,'sub_161cna','cus_161cna',15,'month','active')", [ORG, id("noaddr2")]);
+  const n2 = await cancel({ id: "rs161c_na", status: "active", amount: 15 });
+  ok("FIX-161 somebody with no address was not emailed, and it doesn't say they were, on file or in the Trash", [n, n2].every(r => r.status === 200 && r.body.donorNotified === false), { n: n.body, n2: n2.body });
   const e = await cancel(F.found.body.plan); await settle(200);
   ok("FIX-161 found, it is canceled like any other", e.status === 200 && (await rows()).found.stays === null, e.body);
 }
 
-module.exports = { stays, comesBack, said, settles };
+module.exports = { stays, comesBack, comesBackWhole, said, settles };

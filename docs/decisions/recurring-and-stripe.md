@@ -15,8 +15,10 @@ Read this when you touch Stripe Connect, the donation webhook, recurring gifts, 
   of deleting a person for good asks `server/donors/trashHolds.js` first. Steward never cancels the plan to make room.
 - **A renewal of a plan Steward has no row of puts the plan back (FIX-161, `server/core/planBack.js`).** Only when Stripe's own copy
   names this organization, it is running, and it will charge again. Never two rows for one Stripe subscription. Never make the
-  gift and the plan wait for each other: each writes its own, then looks. An error with `tellAgain` answers 500, so Stripe tells it
-  again; it is only for a read of Stripe that failed before anything could be decided.
+  gift and the plan wait for each other: each writes its own, then looks. Any error in it carries `tellAgain` and answers 500, so
+  Stripe tells it again, and one told again finishes what the first left undone, so every step in it is safe to do twice. Nobody
+  is welcomed for it: ask `wasPutBack` in anything new that greets a first gift, a monthly giver or a member.
+- **A charge is never guessed onto a plan whose Stripe customer is known and is another one (FIX-161).** Each plan has its own.
 - **"Nothing has moved" is a claim about all of time (FIX-89).** It reads `everMoved.js`. A new kind of row that comes through
   a connection calls `markMoved` where it is written.
 - **Never make a money-recording webhook depend on the order of sibling events.** On a new subscription
