@@ -20,4 +20,4 @@ function render(file, name, props) {
 }
 // The words, tags gone and entities read.
 const textOf = html => String(html).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
-module.exports = { render, textOf };
+module.exports = { part, render, textOf };

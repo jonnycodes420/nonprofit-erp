@@ -141,7 +141,11 @@ function baseOf(root) {
     const sha = (e.pull_request && e.pull_request.base.sha) || (e.merge_group && e.merge_group.base_sha) || (/^0+$/.test(e.before || "0") ? null : e.before);
     // A run started by hand or by the clock is of a commit already on main: there is nothing to compare it with.
     if (!sha) return e.pull_request || e.merge_group || e.before ? { error: "CI did not say which commit this change is built on" } : { none: true };
-    if (tryGit(root, ["cat-file", "-t", sha]) !== "commit") tryGit(root, ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", sha]);
+    // Two suites run at once in CI, and git refuses a fetch while another holds the checkout's lock, so this asks for up to ten seconds.
+    for (let i = 0; i < 10 && tryGit(root, ["cat-file", "-t", sha]) !== "commit"; i++) {
+      if (i) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+      tryGit(root, ["fetch", "--quiet", "--no-tags", "--depth=1", "origin", sha]);
+    }
     return tryGit(root, ["cat-file", "-t", sha]) === "commit" ? { sha } : { error: `the commit this change is built on (${sha.slice(0, 7)}) could not be fetched` };
   }
   const sha = tryGit(root, ["merge-base", "HEAD", "origin/main"]);
@@ -158,7 +162,7 @@ function check(root, base = null) {
   return problems(root, b.sha ? filesAt(root, b.sha) : {});
 }
 
-module.exports = { check, problems, TAKES_AWAY };
+module.exports = { check, problems, baseOf, TAKES_AWAY };
 if (require.main === module) {
   const arg = n => { const i = process.argv.indexOf("--" + n); return i > 0 ? process.argv[i + 1] : null; };
   const out = check(path.resolve(arg("root") || path.join(__dirname, "..", "..")), arg("base"));

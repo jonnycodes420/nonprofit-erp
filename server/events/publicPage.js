@@ -272,6 +272,8 @@ app.post("/e/:slug/waitlist", donateLimiter, express.urlencoded({ extended: fals
   await EV_PUBLIC_READY;
   const e = await publicEvent(req.params.slug);
   if (!e) return res.status(404).send("Not found");
+  const door = await ctx.eventPageOpen(e);   // FIX-192
+  if (door.closed) return res.redirect(303, `/e/${encodeURIComponent(e.public_slug)}?problem=${encodeURIComponent(door.words)}`);
   const done = () => res.redirect(303, `/e/${encodeURIComponent(e.public_slug)}?waitlisted=1`);
   if (String(req.body?.website || "").trim()) return done();
   const name = String(req.body?.name || "").trim().slice(0, 200);
@@ -304,6 +306,8 @@ app.post("/e/:slug/register", donateLimiter, express.urlencoded({ extended: fals
   const brand = await resolveOrgBrandTheme(e.org_id).catch(() => null) || { band: "#0d5c3a", bandFg: "#fff", displayName: "" };
   const esc = PPG.escapeHtml;
   const back = `<p><a class="btn quiet" href="/e/${esc(e.public_slug)}">Back</a></p>`;
+  const door = await ctx.eventPageOpen(e);   // FIX-192
+  if (door.closed) return res.status(409).send(evPage({ title: e.name, brand, body: `<div class="card"><div class="err">${esc(door.words)}</div>${back}</div>` }));
   // The honeypot: a field no person sees and every simple bot fills in.
   if (String(req.body?.website || "").trim()) return res.send(evPage({ title: "Thank you", brand, body: `<div class="card"><h1>Thank you.</h1></div>` }));
 
