@@ -259,10 +259,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
   const CL = require("./cardLine");   // HONEST-4 item 4: the card, and who last updated it
   const cardUpd = await CL.latestUpdates(query, orgId, orgTime.orgTzSql("payment_recovery_events.org_id"));
   // FIX-151: what Cancel says beforehand for somebody in the Trash or erased: their own marks, then the two gates the send itself asks.
-  const OR = require("../donors/offlineRoster"), told = new Set();
-  await Promise.all(subs.filter(s => s.status !== "canceled" && OR.offFile(s) && OR.mayTell(s)).map(async s => {
-    if ((await donorMailDecision("recurring_change", s.donor_email, orgId, { donorId: s.donor_id })).send && await SEND_PLAN.wouldGo({ orgId, kind: "recurring_change", to: s.donor_email })) told.add(s.id);
-  }));
+  const OR = require("../donors/offlineRoster"), TOLD = require("../core/planTold"), told = await TOLD.whoIsTold(orgId, subs.filter(s => s.status !== "canceled" && TOLD.offFile(s)), donorMailDecision);
   const rows = subs.map(s => {
     const pending = pendingBySub[s.id] || null;
     // Display precedence: canceled > past due > paused > pending donor
@@ -285,7 +282,7 @@ app.get("/recurring/roster", requireAuth, wrap(async (req, res) => {
       pausedAt: s.paused_at, resumeAt: s.resume_at, canceledAt: s.canceled_at,
       pendingProposal: pending ? { id: pending.id, kind: pending.kind, expiresAt: pending.expires_at, resendCount: pending.resend_count } : null,
       cardLine: CL.cardLineOf(s, s.stripe_subscription_id ? cardUpd[s.stripe_subscription_id] : null), ...OR.trashNote(s.in_trash, s.donor_name, { canCharge: !["canceled", "cancelled"].includes(s.status), paused: s.status === "paused", erased: s.erased }),
-      ...(OR.offFile(s) ? { canTell: told.has(s.id), deceased: s.deceased === true } : {}),
+      ...(TOLD.offFile(s) ? { canTell: told.has(s.id), deceased: s.deceased === true } : {}),
     };
   });
   const invitations = proposals.filter(p => !p.subscription_id).map(p => ({
@@ -647,8 +644,8 @@ const staffSays = {
 const planAmount = s => `$${Number(s.amount).toLocaleString()}/${s.interval || "month"}`;
 PLANS.door("staff", async t => {
   const org = await staffRecurringOrg(t.orgId), [sub] = await query(STAFF_SUB, [t.plan.id, t.orgId]);
-  const OR = require("../donors/offlineRoster");
-  if (!sub || (t.action === "stop" && OR.offFile(sub) && !OR.mayTell(sub))) return false;   // FIX-151: as the confirm said
+  const TOLD = require("../core/planTold");
+  if (!sub || (t.action === "stop" && TOLD.offFile(sub) && !TOLD.mayTell(sub))) return false;   // FIX-151: as the confirm said
   return sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name }, ...staffSays[t.action](displayNameCase(org.name), planAmount(t.plan), t));
 });
 async function staffChange(req, res, sub, want) {

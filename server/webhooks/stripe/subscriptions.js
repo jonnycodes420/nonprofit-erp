@@ -160,7 +160,13 @@ async function subscriptionEvents(event, res) {
       const inv = event.data.object;
       const invSubId = invoiceSubscriptionId(inv);
       if (invSubId && !(await recoveryEventAlreadyProcessed(event.id))) {
-        const planRows = await query("SELECT * FROM recurring_subscriptions WHERE stripe_subscription_id=?", [invSubId]);
+        let planRows = await query("SELECT * FROM recurring_subscriptions WHERE stripe_subscription_id=?", [invSubId]);
+        // FIX-161: a renewal was paid for a plan Steward holds no row of. A first charge's row is checkout's.
+        if (!planRows.length && inv.billing_reason === "subscription_cycle") {
+          const [org] = event.account ? await query("SELECT id FROM orgs WHERE stripe_account_id=?", [event.account]) : [];
+          const back = org && await require("../../core/planBack").putBack({ orgId: org.id, account: event.account, subscriptionId: invSubId, inv, interval: invoiceLineInterval(inv), stripe, who: SYS_STRIPE });
+          if (back) planRows = [back];
+        }
         if (planRows.length && plans().asking(planRows[0]) && planRows[0].pending_change.action === "stop") throw tellAgain("a stop of this plan is being answered");
         // FIX-199: money for a plan somebody stopped. The gift is payment_intent.succeeded's; the plan stays stopped, and staff
         // hear of a payment made after the stop. One made before it, told late, is only a gift.

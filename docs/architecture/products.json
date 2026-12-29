@@ -198,6 +198,7 @@
       "client/src/components/publicPages/ppParts.jsx",
       "client/src/components/shared.jsx",
       "client/src/components/touchIcons.jsx",
+      "client/src/lib/cancelPlan.js",
       "client/src/lib/addADate.js",
       "client/src/lib/ago.js",
       "client/src/lib/askProse.js",

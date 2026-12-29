@@ -10,6 +10,7 @@
 const AC = require("../../events/auctionCore");   // PARITY-2 Part 4: who won, and the split
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
+const PB = require("../../core/planBack");   // FIX-161
 const { afterGifts } = require("../../shared/places");   // FIX-157: the receipt and the gift alert take turns
 const { saidNobody } = require("./reads");
 const { atTheGate } = require("../../connections/giftGate");   // FIX-139
@@ -450,6 +451,9 @@ async function giftEvents(event, res, atGate) {
               console.log(`[stripe] payment_intent.succeeded ${pi.id} already recorded — skipping duplicate (race-safe)`);
               return res.json({ received: true, duplicate: true });
             }
+            // FIX-161: a lost plan may have been put back while this was being saved.
+            if (!recurringSubDbId && (invoiceSub || pi.customer)) await PB.tieLate({ orgId, giftId, subscriptionId: invoiceSub || null, customerId: pi.customer || null })
+              .catch(e => console.error("[stripe] tying a gift to its plan:", e.message));
             // PARITY-2 Part 3: a gift given from an event's public page with
             // no ticket belongs to that event. The id is our own metadata, and
             // it is re-checked against THIS org before it is written.
@@ -515,7 +519,7 @@ async function giftEvents(event, res, atGate) {
               }
             }
             if (memLevel) {
-              await attachOnlineMembership({ orgId, donorId, levelId: memLevel.id, giftId })
+              await attachOnlineMembership({ orgId, donorId, levelId: memLevel.id, giftId, welcome: !(await PB.wasPutBack(orgId, recurringSubDbId)) })
                 .catch(e => console.error("[membership] webhook attach:", e.message));
             }
             // Stage promotion is a decision ABOUT the gift, not the gift.
