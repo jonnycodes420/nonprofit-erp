@@ -318,7 +318,7 @@ async function legacyCampaignBody(body, donor, orgName, year, { text = false } =
   // FIX-277: what is filled, the greeting included, is what the check before a send fills.
   const values = { first_name: firstName, last_name: lastName, donor_name: e(donor.name), org_name: e(displayNameCase(orgName)),
     gift_amount: giftAmount, last_gift_amount: giftAmount, total_giving: totalGiving, year };   // FLOWS-18: last_gift_amount is the starters' name for the same gift
-  return (await require("../outreach/plainFields").plainFiller(e(GREET.greetingName(donor)), f => values[f]))(words);
+  return (await require("../mail/plainFields").plainFiller(e(GREET.greetingName(donor)), f => values[f]))(words);
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 439

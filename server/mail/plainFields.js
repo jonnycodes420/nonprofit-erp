@@ -1,4 +1,4 @@
-// server/outreach/plainFields.js · FIX-277. THE FIELDS A PLAIN CAMPAIGN FILLS.
+// server/mail/plainFields.js · FIX-277. THE FIELDS A PLAIN CAMPAIGN FILLS.
 //
 // The send (legacyCampaignBody) and the check before it (emailCompose.plainPreflight) both fill with this one list, so a
 // field the send fills is never refused, and one it doesn't fill is never missed. Two steps, in this order: the name after
