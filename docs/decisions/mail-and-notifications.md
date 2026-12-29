@@ -253,6 +253,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **A yes covers the email that was on her screen (FIX-134).** Both Approve buttons send the `version` she read (FIX-164) and the `mark` of who
   the box named (FIX-181); `POST /campaigns/:id/approve` compares both under the row's lock and approves nothing when either is different.
   A call that names neither works as before, for a tab opened earlier.
+  In the list that is the version from when she opened the row, not from the list's latest read of itself. A box left open past the send
+  time asks again.
 - **For a group, or people picked one by one, that yes covers the people it reached then (FIX-181).** `server/outreach/campaignPeople.js` keeps
   it in `campaign_yes_people` and is the one place that compares. Anything that writes a group, its people, a saved
   audience or a saved report goes through `ownRules.around(table, req, id, work)`, which sends the emails it
