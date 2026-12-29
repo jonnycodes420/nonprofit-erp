@@ -155,6 +155,21 @@ async function wipe() {
   const close6 = (await api("GET", "/finance/month-close", tok)).body || {};
   const cFrom = close6.from || (close6.month && close6.month.from), cTo = close6.to || (close6.month && close6.month.to);
   ok(`§6 last month is the org's last month (${lm.from} to ${lm.to}), on the month close`, cFrom === lm.from && cTo === lm.to, { cFrom, cTo });
+  // FIX-184: "Every gift is receipted" counts a gift receipt that still stands. Red on main (5612963): the
+  // voided one counted, and it said "Every gift this month carries a receipt." with a tick.
+  await q(`INSERT INTO donors (id, org_id, name, created_by, created_by_name) VALUES ('d_p4gs_void', $1, 'Vera Void', 'system:test', 'test')`, [ORG]);
+  await q(`INSERT INTO gifts (id, org_id, donor_id, amount, date, type, created_by, created_by_name) VALUES ('g_p4gs_void', $1, 'd_p4gs_void', 50, '2026-02-10', 'cash', 'system:test', 'test')`, [ORG]);
+  const receiptRow = (id, type, voided) => q(`INSERT INTO receipts (id, org_id, donor_id, gift_id, type, receipt_number, amount, deductible_amount, snapshot, tax_year, voided_at)
+    VALUES ($1::text, $2, 'd_p4gs_void', 'g_p4gs_void', $3, $1::text, 50, 50, '{}', 2026, CASE WHEN $4 THEN NOW() END)`, [id, ORG, type, voided]);
+  const feb = async () => { const b = (await api("GET", "/finance/month-close?month=2026-02", tok)).body || {}, i = (b.items || []).find(x => x.key === "receipted") || {}; return { done: i.done, sentence: i.sentence, open: (b.items || []).filter(x => !x.done).length }; };
+  const r0 = await feb();
+  ok("§6b a gift with no receipt is counted", r0.done === false && r0.sentence === "1 gift has no receipt on the record.", r0);
+  await receiptRow("R-P4GS-1", "gift", true);
+  const r1 = await feb();
+  ok("§6b a voided receipt is no receipt: the gift is still counted", r1.done === false && r1.sentence === "1 gift has no receipt on the record." && r1.open === r0.open, r1);
+  await receiptRow("R-P4GS-1-R1", "gift", false);
+  const r2 = await feb();
+  ok("§6b voided and issued again, the gift is receipted, and one thing fewer is open", r2.done === true && r2.sentence === "Every gift this month carries a receipt." && r2.open === r0.open - 1, r2);
   // The clock change (1 Nov 2026, 2 AM EDT → 1 AM EST): 1 Nov is a 25-hour
   // day from 04:00Z to 05:00Z on 2 Nov. A fixed -4h would put the 23:30 EST
   // start on 2 Nov, and a fixed -5h would put the 23:30 EDT start on 1 Nov.

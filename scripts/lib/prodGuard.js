@@ -71,6 +71,24 @@ function assertServerIdentity(base, opts = {}) {
   return health;
 }
 
+// THE SAME NAME IS NOT THE SAME DATABASE. Two databases can share a name, so a script that is handed a server and a database
+// apart proves they belong together before it writes: it asks the SERVER to try a sign-in nobody has, and looks for that
+// attempt, by its random word, in the DATABASE it is connected to. Nothing is written through `q`. Call it only once the
+// server is known to be staging. `q(sql, params)` → rows. A server in TEST_MODE or with DISABLE_RATE_LIMIT keeps no sign-in counts, so it is refused.
+async function assertSameDatabase(base, q, opts = {}) {
+  const word = "same-database-" + require("crypto").randomBytes(12).toString("hex");
+  const refuse = why => {
+    if (opts.noExit) { const e = new Error("wrong_database"); e.code = "wrong_database"; e.why = why; throw e; }
+    console.error(`\nREFUSED: ${why} Nothing was written.\n`);
+    process.exit(1);
+  };
+  const r = await fetch(String(base).replace(/\/+$/, "") + "/auth/login", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: `${word}@walk.staging.invalid`, password: word }), signal: AbortSignal.timeout(15000) }).catch(() => null);
+  if (!r || r.status !== 401) return refuse(`${base} didn't answer the test sign-in as expected (${r ? r.status : "no answer"}), so this database can't be told to be its own.${r && r.status === 429 ? " Wait 15 minutes and run it again." : ""}`);
+  const rows = await q(`SELECT 1 FROM rate_limit_hits WHERE key LIKE $1`, [`%${word}%`]).catch(() => []);
+  if (!rows.length) return refuse(`this connection is not to the database ${base} uses, even if it has the same name. (Or that server has its sign-in limits off, by TEST_MODE or DISABLE_RATE_LIMIT, and then it can't be told.)`);
+}
+
 // Resolve BASE for a WRITING script. `def` must itself be loopback — a writer
 // script can never ship a prod default again.
 function writerBase(def, opts = {}) {
@@ -161,4 +179,4 @@ function writerDbUrl(opts = {}) {
   return url;
 }
 
-module.exports = { writerBase, writerDbUrl, logOverwrite, isLoopback, isRemote, assertServerIdentity, CONFIRM_FLAG, STAGING_FLAG };
+module.exports = { writerBase, writerDbUrl, logOverwrite, isLoopback, isRemote, assertServerIdentity, assertSameDatabase, CONFIRM_FLAG, STAGING_FLAG };

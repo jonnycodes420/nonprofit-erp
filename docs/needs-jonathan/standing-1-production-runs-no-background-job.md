@@ -14,5 +14,5 @@ tell, and I cannot read either value).
 
 **Do this:** follow `MANUAL-STEPS.md` §12 → "Restoring, once the fix is live and
 verified" — read the backup value, set `RESEND_API_KEY` back to it, then
-`railway variables --service nonprofit-erp --set "DISABLE_BACKGROUND_TICKS=0"`,
+`railway variables --service 799fdd60-1918-499c-84da-fd572d8abdef --set "DISABLE_BACKGROUND_TICKS=0"`,
 then confirm `/health` is ok and the boot log no longer says ticks disabled.

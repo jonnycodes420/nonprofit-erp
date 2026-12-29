@@ -303,7 +303,8 @@ async function main() {
     console.log(`*** This drops and recreates ONLY the Harborlight demo org (${ORG}) — fiction, no real donors. ***`);
     console.log(`*** Every DELETE and INSERT below is pinned to org_id='${ORG}'. Nothing else is touched. ***\n`);
   } else if (health.env === "staging" && process.argv.includes(guard.STAGING_FLAG) && !guard.isLoopback(BASE)) {
-    // STAGE-1: the staging copy (writerBase checked its /health says staging).
+    // STAGE-1: the staging copy (writerBase checked its /health says staging), and this is its own database.
+    await guard.assertSameDatabase(BASE, (sql, p) => client.query(sql, p).then(r => r.rows));
     console.log(`[identity] ${BASE} is STAGING (database "${dbName}"): the demo is rebuilt there for Muse's walks.\n`);
   } else if (!ALLOWED_DB.test(dbName)) {
     refuse(`"${dbName}" is not an allowlisted scratch database (${ALLOWED_DB}) and not the guarded prod path. Failing closed.`);

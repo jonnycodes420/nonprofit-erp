@@ -170,6 +170,12 @@ name so `/ops` shows it as Muse's latest staging walk.
 `BASE=<staging API> railway run --environment staging --service web -- node scripts/ops/staging-seed.js --staging`
 (`docs/needs-jonathan/STAGE-1.md` step 8).
 
+- **The same name is not the same database.** Before any write, `staging-seed.js` (every flag), `seed-demo.js --staging` and
+  `staging-trash-tidy.js --apply` prove the database they hold is the one that server uses (`assertSameDatabase` in
+  `scripts/lib/prodGuard.js`): the server is asked to try a made-up sign-in, and its count must turn up in this database. It
+  uses one of the 20 sign-ins an address may try in 15 minutes. A server with its sign-in limits off (`TEST_MODE`,
+  `DISABLE_RATE_LIMIT`) can't be told, so it is refused. A new script that writes to staging's database calls it too.
+
 - **To re-seed only the demo, add `--demo-only`.** The walk org is not touched. A full rebuild tears the walk org down and puts
   back what the walk needs (`scripts/ops/stagingWalkNeeds.js`): its Stripe test account, a gift dated last month and the page
   "Winter Drive". `--walk-needs-only` puts those back without rebuilding anything. It also leaves two open "Same gift?"
