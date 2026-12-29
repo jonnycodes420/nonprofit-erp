@@ -13,6 +13,7 @@ const NUMBERS = require("../../shared/numbers");   // NUMBERS-3: one core, many 
 const { newId, randomHex } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const SEND_PLAN = require("../mail/sendPlan"); const DECLINED = require("./declinedGift");   // SENDS-2: more than one person needs the list she saw   // MONEY-3 item 1: DECLINED, a plan whose first card payment was declined
 const PLANS = require("./planChanges");   // FIX-199: every change to a running plan, one at a time
+const CARD = require("./cardChange");   // FIX-235: what the donor is told after a card change
 
 const routers = {
   r1: express.Router(),
@@ -157,7 +158,7 @@ app.get("/recurring/update-card", wrap(async (req, res) => {
   );
   const rs = rsRows[0];
   if (!rs) return res.status(404).send("This subscription could not be found.");
-  if (rs.status === "canceled") return res.status(409).send(PLANS.STOPPED_CARD);
+  if (rs.status === "canceled" || await CARD.endedThere(stripe, rs, org.stripe_account_id)) return res.status(409).send(PLANS.STOPPED_CARD);
 
   const frontendUrl = publicAppUrl();
 
@@ -166,7 +167,7 @@ app.get("/recurring/update-card", wrap(async (req, res) => {
     payment_method_types: ["card"],
     ...(rs.stripe_customer_id ? { customer: rs.stripe_customer_id } : {}),
     setup_intent_data: { metadata: { subscription_id: rs.stripe_subscription_id, org_id: org.id } },
-    success_url: `${frontendUrl}/give/${org.org_slug}?card_updated=true`,
+    success_url: `${frontendUrl}/give/${org.org_slug}?${CARD.SAVED}`,
     cancel_url: `${frontendUrl}/give/${org.org_slug}`,
   }, { stripeAccount: org.stripe_account_id });
 
@@ -973,13 +974,13 @@ app.post("/recurring/proposal/confirm", donateLimiter, express.urlencoded({ exte
     const subRows = await query("SELECT * FROM recurring_subscriptions WHERE id=? AND org_id=?", [p.subscription_id, p.org_id]);
     const rs = subRows[0];
     if (!rs) return res.status(404).send(proposalPageHtml({ orgName, title: "Subscription not found", bodyHtml: "<p>This subscription no longer exists.</p>" }));
-    if (rs.status === "canceled") return res.status(409).send(proposalPageHtml({ orgName, title: "This gift has stopped", bodyHtml: `<p>${PLANS.STOPPED_CARD}</p>` }));
+    if (rs.status === "canceled" || await CARD.endedThere(stripe, rs, p.stripe_account_id)) return res.status(409).send(proposalPageHtml({ orgName, title: "This gift has stopped", bodyHtml: `<p>${PLANS.STOPPED_CARD}</p>` }));
     const session = await stripe.checkout.sessions.create({
       mode: "setup",
       payment_method_types: ["card"],
       ...(rs.stripe_customer_id ? { customer: rs.stripe_customer_id } : {}),
       setup_intent_data: { metadata: { subscription_id: rs.stripe_subscription_id, org_id: p.org_id, proposal_id: p.id } },
-      success_url: `${publicAppUrl()}/give/${p.org_slug}?card_updated=true`,
+      success_url: `${publicAppUrl()}/give/${p.org_slug}?${CARD.SAVED}`,
       cancel_url: `${publicAppUrl()}/give/${p.org_slug}`,
     }, { stripeAccount: p.stripe_account_id });
     return res.redirect(303, session.url);

@@ -88,11 +88,12 @@ async function opsAlert(kind, subject, body) {
   if (!marked.length) return { skipped: "already_alerted_this_hour" };
   console.error(`[ops-alert] ${kind}: ${subject}`);
   try {
-    await _rawResend.emails.send({
+    const { error } = await _rawResend.emails.send({
       from: process.env.DEMO_SMTP_FROM || "noreply@stewardapp.dev",
       to, subject: `[Steward] ${subject}`,
       html: `<p>${String(body).replace(/[<>&]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c])).replace(/\n/g, "<br>")}</p>`,
-    });
+    }) || {};
+    if (error) return { failed: String(error.message || error) };   // FIX-214: Resend answers a refusal, it doesn't throw one
     return { sent: true };
   } catch (e) { return { failed: String(e && e.message || e) }; }
 }

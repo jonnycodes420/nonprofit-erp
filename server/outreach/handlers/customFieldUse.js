@@ -4,7 +4,7 @@
 const { query, queryTx, runTx } = require("../../../db");
 
 function mount(ctx) {
-  const { fieldDates, orgToday, orgTz } = ctx;
+  const { fieldDates, firstSteps, orgToday, orgTz } = ctx;
   const today = async orgId => orgToday(await orgTz(orgId));      // ORG_TZ_SEAM_OK
   const isDate = f => f && f.entity === "donor" && f.type === "date";
 
@@ -34,6 +34,12 @@ function mount(ctx) {
       if (said.length) fieldDates.runFieldDates(orgId, t).catch(e => console.error("[journey] after an import:", e.message));
       return said;
     },
+    importSays: async (orgId, donorIds) => fieldDates.importNotice(orgId, donorIds, await today(orgId)),
+    importStarts: (orgId, donorIds) => require("../journeyTurn").journeyTurn(orgId, async () => {
+      const t = await today(orgId);
+      await fieldDates.runFieldDates(orgId, t);
+      await firstSteps(orgId, t, { only: donorIds });   // somebody whose journey was started, and whose server stopped before the first step
+    }),
   });
 }
 

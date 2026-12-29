@@ -13,7 +13,7 @@ const guard = require("../lib/prodGuard");
 const BASE = guard.writerBase("http://localhost:5601");
 
 const EMAIL = process.env.DEMO_EMAIL || "admin@creoarts.org";
-const PASSWORD = process.env.DEMO_PASSWORD || "demo1234";
+const PASSWORD = require("../lib/demoPassword").needPassword("DEMO_PASSWORD");
 
 // Heart of Africa's words. The fiscal year stays July (7) — nothing in the
 // brief says otherwise, and changing it would move every "this year" figure.

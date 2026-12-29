@@ -648,6 +648,7 @@ const donateHandler = async (req, res) => {
 let app = routers.r1;
 app.post("/donate/:orgSlug", donateLimiter, wrap(donateHandler));
 require("./confirmation").mount(app, { query, wrap, donateLimiter, stripe });   // HONEST-9 item 1: amount, org and reference
+require("./cardChange").mount(app, { wrap, donateLimiter, stripe });   // FIX-235: how a gift stands after a card change
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  PARITY-4 Part 2 · GIFTS STARTED BUT NOT FINISHED

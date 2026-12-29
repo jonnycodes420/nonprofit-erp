@@ -449,5 +449,7 @@ async function newCard({ orgId, sub, acct, paymentMethod, event, seenBefore, wri
   } finally { letGoOfLock(); }
 }
 
-module.exports = { mount, door, change, newCard, again, unsure, seenIn, settleDue, startedAgain, endedInStripe, stoppedByChoice, amountSetSince, changedSince, noAnswer, LIMITS, stillDue, handOver, lateEmailsSent, stillPaused, read, asking, priceOf, centsOf, each, RUNNING, LATE, pausedThere, endsSoon, STOPPED_CARD, MEMBERSHIP_PRICE, SYSTEM };
+module.exports = { mount, door, change, newCard, again, unsure, seenIn, settleDue, startedAgain, endedInStripe, stoppedByChoice, amountSetSince, changedSince, noAnswer, LIMITS, stillDue, stillPaused, read, asking, priceOf, centsOf, each, RUNNING, LATE, ENDED, pausedThere, endsSoon, STOPPED_CARD, MEMBERSHIP_PRICE, SYSTEM };
 require("../core/runningPlans").onPlans(module.exports);
+// On a line of its own, so it doesn't clash with every build that shares another name above.
+Object.assign(module.exports, { handOver, lateEmailsSent });   // FIX-190

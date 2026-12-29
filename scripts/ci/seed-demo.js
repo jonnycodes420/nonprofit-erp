@@ -56,7 +56,7 @@ const DB = process.env.DATABASE_URL || "postgres://steward@localhost:5544/stewar
 
 const ORG = "org_b72demo";
 const ADMIN_EMAIL = "director@harborlight.demo";
-const { SCRATCH_PASSWORD, demoPassword, rotateDemoPassword } = require("../lib/demoPassword"); let ADMIN_PASSWORD = SCRATCH_PASSWORD; // SECURE-DEMO: set in main()
+const { SCRATCH_PASSWORD, demoPassword, isHosted, rotateDemoPassword } = require("../lib/demoPassword"); let ADMIN_PASSWORD = SCRATCH_PASSWORD; // SECURE-DEMO: set in main()
 // The only users this seed creates. Anyone else in the demo org is a real
 // account holder (FIX-3 C, finding 8), and the seed removes them.
 const SEEDED_USER_EMAILS = [ADMIN_EMAIL, "officer@harborlight.demo"];
@@ -312,7 +312,8 @@ async function main() {
     console.log(`[identity] database "${dbName}" is an allowlisted scratch target\n`);
   }
 
-  ADMIN_PASSWORD = demoPassword({ isProdRun, refuse }); if (process.argv.includes("--password-only")) return rotateDemoPassword({ client, refuse, org: ORG, emails: SEEDED_USER_EMAILS, password: ADMIN_PASSWORD });
+  const isPublic = isHosted({ ...process.env, DATABASE_URL: DB }) || !guard.isLoopback(BASE);   // FIX-250: only a server and database on this machine keep the written-in one
+  ADMIN_PASSWORD = demoPassword({ isProdRun, isPublic, staging: health.env === "staging", refuse }); if (process.argv.includes("--password-only")) return rotateDemoPassword({ client, refuse, org: ORG, emails: SEEDED_USER_EMAILS, password: ADMIN_PASSWORD });
   const q = (sql, params = []) => client.query(sql, params).then(r => r.rows);
 
   // ── FIX-3 C, finding 8 — a real person in the demo is named and removed
@@ -3781,11 +3782,11 @@ async function main() {
   await require("../seed/fix41-media").seedFix41Media(q, ORG); await require("../seed/donor1-looks").seedDonor1Looks(q, ORG);   // FIX-41: auction, page and volunteer-page photos; DONOR-1: an Evening page and a Morning page
   await require("../seed/reconcile1-mismatch").seedReconcile1(q, ORG, { TODAY, dAdd });   // RECONCILE-1: the 2024 DonorPerfect file differs from Steward by a known amount, for two reasons
   await require("../seed/capture1-inbox").seedCapture1(q, ORG);   // CAPTURE-1: six cards in To confirm (a batch of checks with its slip, a pledge form, a DAF letter, an address change done for you) + a month of gift-to-thank-you times
-  await require("../seed/onboard1-setup").seedOnboard1(q, { teardownOrg, TZ });   // ONBOARD-1: a second demo org, Riverbend Food Pantry, before setup
+  await require("../seed/onboard1-setup").seedOnboard1(q, { teardownOrg, password: ADMIN_PASSWORD, TZ });   // ONBOARD-1: a second demo org, Riverbend Food Pantry, before setup
   await require("../seed/voice1-memos").seedVoice1(q, ORG, { TODAY, dAdd });   // VOICE-1: three memos from the last week, what each filed, and the two cards still waiting
   await require("../seed/home2-days").seedHome2(q, ORG, { TODAY, TZ, orgTime, draftMod: await import("../../shared/draftNote.js") });   // HOME-2: what leads Home today (the lunch, the $7,500 gift, Priya's coffee)
   await require("../seed/fix108-finished").seedFinished(q, ORG, { TODAY, TZ, orgTime, defaultFundSql: DEFAULT_FUND_SQL("$1") });   // FIX-108: the last 30 days' gifts, all but five of them thanked, receipted and on the books
-  await require("../seed/clientsafe1-meadowbrook").seedClientSafe1(q, { teardownOrg, TZ, TODAY });   // CLIENT-SAFE-1: a third demo org, Meadowbrook Riding Center, in privacy mode
+  await require("../seed/clientsafe1-meadowbrook").seedClientSafe1(q, { teardownOrg, password: ADMIN_PASSWORD, TZ, TODAY });   // CLIENT-SAFE-1: a third demo org, Meadowbrook Riding Center, in privacy mode
 
   // NUMBERS-1 · EVERY NUMBER ON THE DEMO ADDS UP. Gift dates and owners move
   // after the rollup near the top ran, so the totals kept on each person are
@@ -3866,7 +3867,7 @@ async function main() {
   console.log(`  raised in ${YEAR}: $${Math.round(thisYear.d).toLocaleString()}`);
   console.log(`  the eleven drifted mid-level donors: ${driftedIds.length}`);
   console.log(`  timezone: ${TZ} · today here: ${TODAY}`);
-  const shown = process.env.DEMO_ADMIN_PASSWORD ? "(the DEMO_ADMIN_PASSWORD you set)" : ADMIN_PASSWORD; console.log(`\n  sign in:  ${ADMIN_EMAIL} / ${shown}\n  officer:  officer@harborlight.demo / ${shown}\n`);
+  const shown = ADMIN_PASSWORD === SCRATCH_PASSWORD ? ADMIN_PASSWORD : "(the private password that is set)"; console.log(`\n  sign in:  ${ADMIN_EMAIL} / ${shown}\n  officer:  officer@harborlight.demo / ${shown}\n`);
 
   await client.end();
 }

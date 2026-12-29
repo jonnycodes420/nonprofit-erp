@@ -144,10 +144,10 @@ run on staging.
 
 ## For Muse: signing in to staging
 
-Staging is `https://staging.stewardapp.dev`. Sign in as the Harborlight director,
-`director@harborlight.demo`, password `demo-harbor-2026` (the officer is
-`officer@harborlight.demo`, the same password). Those are the demo's own accounts, the same as on
-prod's demo, and every person in that org is made up. Walk Harborlight only: the CI walk
+Staging is `https://staging.stewardapp.dev`. Sign in as the walker and switch to Harborlight Youth Collective from the
+menu under the organization's name ("The fleet: one sign-in, both orgs", below). Nobody signs in to Harborlight to walk it,
+and no password is written here: staging's demo organizations take theirs from staging's own private setting (FIX-250).
+Every person in Harborlight is made up. Walk Harborlight only: the CI walk
 writes to its own org after each merge, so Harborlight's numbers stay where the last rebuild
 left them (the seed prints them, and `SHAPE` and `DRIFTED` in `scripts/ci/seed-demo.js` say
 what they should be). `/health` on the staging API says which commit you are walking. Mail
