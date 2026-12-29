@@ -45,11 +45,17 @@ const ymd = s => String(s || "").slice(0, 10);
 const monthWords = ym => `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
 const dayWords = (d, year = true) => `${MONTHS[Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}${year ? `, ${d.slice(0, 4)}` : ""}`;
 const rangeWords = (a, b) => (a.slice(0, 4) === b.slice(0, 4) ? `${dayWords(a, false)} to ${dayWords(b)}` : `${dayWords(a)} to ${dayWords(b)}`);
-const money = v => "$" + (Math.round(Number(v || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+// FIX-211: the minus goes before the dollar sign, "-$40", as everywhere on screen.
+const money = (v, dp = 0) => `${Math.round(Number(v || 0) * 100) < 0 ? "-" : ""}$` + Math.abs(Math.round(Number(v || 0) * 100) / 100).toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: 2 });
 const plural = (n, one, many) => `${Number(n).toLocaleString("en-US")} ${n === 1 ? one : (many || one + "s")}`;
 const shiftYear = (d, n) => `${Number(d.slice(0, 4)) + n}${d.slice(4)}`;
 const monthEnd = ym => { const [y, m] = ym.split("-").map(Number); return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`; };
 const fig = (value, kind, label, source, definition) => ({ fig: { value, kind, label, source, definition: definition || null } });
+// FIX-211: a fiscal year by the years its dates are in ("FY 2026", "FY 2026–27"), as the screen's own chips say it. The
+// report's `year` is the year picker's number, one more than the year itself when the year starts in January.
+let FP = null;
+const FP_READY = import("../../shared/fiscalPeriod.js").then(m => { FP = m; });
+const fyName = (year, f) => FP.fyLabelFromEnd(year, f.fiscalStartMonth);
 // The sentence as plain words, for the PDF and anything else that cannot click.
 const plainWords = parts => (parts || []).map(p => (typeof p === "string" ? p
   : p.fig.kind === "money" ? money(p.fig.abs ? Math.abs(p.fig.value) : p.fig.value) : Number(p.fig.value).toLocaleString("en-US"))).join("");
@@ -79,10 +85,11 @@ function mount(ctx) {
   };
 
   async function orgFacts(req) {
-    const [o] = await query("SELECT name, logo_data FROM orgs WHERE id=?", [req.user.orgId]);
+    const [o] = await query("SELECT name, logo_data, vocabulary_json FROM orgs WHERE id=?", [req.user.orgId]);
     const [u] = await query("SELECT name FROM users WHERE id=?", [req.user.userId]);
     const today = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
-    return { orgName: (o && o.name) || "", logo: o ? o.logo_data : null, madeBy: (u && u.name) || "", today };
+    return { orgName: (o && o.name) || "", logo: o ? o.logo_data : null, madeBy: (u && u.name) || "", today,
+      fiscalStartMonth: require("../../shared/numbers/orgTime").orgFiscalStartMonth(o || {}) };
   }
 
   // ── THE SIX REPORTS WITH A SENTENCE OF THEIR OWN ───────────────────────────
@@ -115,7 +122,7 @@ function mount(ctx) {
       }));
       const running = d.to >= f.today;
       const yearWords = running && d.from <= f.today ? "this year"
-        : d.yearMode === "fiscal" && d.year ? `in fiscal year ${d.year}` : d.yearMode === "calendar" && d.year ? `in ${d.year}` : `from ${rangeWords(d.from, to)}`;
+        : d.yearMode === "fiscal" && d.year ? `in ${fyName(d.year, f)}` : d.yearMode === "calendar" && d.year ? `in ${d.year}` : `from ${rangeWords(d.from, to)}`;
       const parts = [];
       if (!d.giftCount) parts.push(`No gifts are dated ${rangeWords(d.from, to)} yet.`);
       else {
@@ -279,6 +286,7 @@ function mount(ctx) {
 
   // ── THE MODEL ──────────────────────────────────────────────────────────────
   async function modelFor(req) {
+    await FP_READY;
     const id = String(req.query.id || "");
     const qs = screenQs(req);
     const f = await orgFacts(req);
@@ -289,11 +297,12 @@ function mount(ctx) {
     const title = builder ? d.report.name : TITLES[id] || id;
     const from = d.from || (d.currentPeriod && d.currentPeriod.from) || null, to = d.to || (d.currentPeriod && d.currentPeriod.to) || null;
     const yearMode = d.yearMode || req.query.yearMode, year = d.year || Number(req.query.year) || null;
-    const fyWords = yearMode === "fiscal" && year ? `FY${year}` : yearMode === "calendar" && year ? String(year) : "";
+    const fyWords = yearMode === "fiscal" && year ? fyName(year, f) : yearMode === "calendar" && year ? String(year) : "";
     const toDay = to && to > f.today ? f.today : to;
     // In words, as the screen says it: never 2026-12-23 (REPORTS-8, what Jonathan saw).
-    const fileWords = from && to ? `${fyWords || rangeWords(from, toDay)}${to >= f.today && fyWords ? " to date" : ""}` : `as of ${dayWords(f.today)}`;
-    const periodWords = from && to ? `${fyWords ? (yearMode === "fiscal" ? `Fiscal year ${year}` : `Calendar year ${year}`) + (to >= f.today ? " to date" : "") + " · " : ""}${rangeWords(from, toDay)}`
+    // A download's name is a header, which can't carry the dash in "FY 2026–27".
+    const fileWords = from && to ? `${fyWords.replace(/[\u2012-\u2015]/g, "-") || rangeWords(from, toDay)}${to >= f.today && fyWords ? " to date" : ""}` : `as of ${dayWords(f.today)}`;
+    const periodWords = from && to ? `${fyWords ? (yearMode === "fiscal" ? fyWords : `Calendar year ${year}`) + (to >= f.today ? " to date" : "") + " · " : ""}${rangeWords(from, toDay)}`
       : `As of ${dayWords(f.today)}`;
     const m = { id, title, ...f, madeOnLabel: dayWords(f.today), periodWords, fileWords, inBuilder: builder,
       question: builder ? d.report.question || null : null, answer: null, next: null, chart: null, table: null, behind: null };
@@ -317,10 +326,14 @@ function mount(ctx) {
     const { headers, rows } = csv;
     const last = rows[rows.length - 1];
     const hasTotal = last && /^total$/i.test(String(last[0]));
-    const body = hasTotal ? rows.slice(0, -1) : rows;
-    const columns = headers.map((h, i) => ({ key: "c" + i, label: h, type: typeOf(h, body.map(r => r[i])) }));
+    // FIX-211: the lines that close a list to its period's total (topDonors.js) are the CSV's last rows; here they are lines
+    // of words with an amount in the column they name.
+    const closing = d.closing || [], at = closing.length ? headers.indexOf("Total") : -1;
+    const body = hasTotal ? rows.slice(0, -1) : rows.slice(0, rows.length - closing.length);
+    const columns = headers.map((h, i) => ({ key: "c" + i, label: h, type: i === at ? "money" : typeOf(h, body.map(r => r[i])) }));
     const obj = r => Object.fromEntries(r.map((v, i) => ["c" + i, v]));
-    return { table: { columns, rows: body.map(obj), total: hasTotal ? { ...obj(last), c0: "Total" } : null }, behind: null };
+    return { table: { columns, rows: body.map(obj), total: hasTotal ? { ...obj(last), c0: "Total" } : null,
+      closing: closing.map(l => ({ label: l.label, value: l.figure.value, strong: !!l.strong, note: l.note || "", at })) }, behind: null };
   }
   const typeOf = (h, vals) => {
     const seen = vals.filter(v => v !== null && v !== undefined && v !== "");
@@ -375,7 +388,7 @@ function mount(ctx) {
       title: m.title, question: m.question, orgName: m.orgName, logo: m.logo, producedOnLabel: m.madeOnLabel, periodWords: m.periodWords,
       answer: m.answer ? plainWords(m.answer) : null, next: m.next ? plainWords(m.next.parts) : null, chart: m.chart,
       columns: t.columns.map(c => ({ ...c, label: c.label || (c.key === "label" ? "" : c.label) })),
-      rows: t.rows, totalRow: t.total || null, totals: t.summary || t.total ? { count: null, sums: [] } : undefined,
+      rows: t.rows, totalRow: t.total || null, closing: t.closing || [], totals: t.summary || t.total ? { count: null, sums: [] } : undefined,
       definitions: (m.behind && m.behind.columns ? m.behind.columns : t.columns).filter(c => c.definition).map(c => ({ label: c.label, definition: c.definition })),
     }, pdfCell, { steward: true });
     res.setHeader("Content-Type", "application/pdf");
@@ -386,7 +399,7 @@ function mount(ctx) {
   const pdfCell = (v, type, row) => {
     const t = type === "mixed" ? row && row.type : type;
     if (v === null || v === undefined || v === "") return "";
-    if (t === "money") return "$" + Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (t === "money") return money(v, 2);
     if (t === "count") return Number(v).toLocaleString("en-US");
     if (t === "month") return /^\d{4}-\d{2}$/.test(String(v)) ? monthWords(String(v)) : String(v);
     if (t === "date") return /^\d{4}-\d{2}-\d{2}/.test(String(v)) ? dayWords(ymd(v)) : String(v);
@@ -453,7 +466,14 @@ async function writeXlsx(m, behind) {
     summary.push(t.columns.map(c => textCell(c.label, headFor(c))));
     for (const r of t.rows) summary.push(t.columns.map(c => valueCell(r[c.key], c.type)));
     if (t.total) summary.push(t.columns.map((c, i) => (i === 0 ? textCell(t.total[c.key], FOOT) : valueCell(t.total[c.key], c.type === "month" ? "text" : c.type, FOOT))));
+    // FIX-211: the words beside their amount, the note under the last of them.
+    for (const l of t.closing || []) {
+      const look = l.strong ? FOOT : {};
+      summary.push(t.columns.map((c, i) => (i === l.at - 1 ? textCell(l.label, { ...look, wrap: true }) : i === l.at ? valueCell(l.value, "money", { ...look, alignVertical: "top" }) : textCell("", look))));
+      if (l.note) summary.push(t.columns.map((c, i) => textCell(i === l.at - 1 ? l.note : "", { textColor: GREY })));
+    }
     summaryCols = widths(t.columns, [...t.rows, ...(t.total ? [t.total] : [])]);
+    if ((t.closing || []).length) summaryCols[t.closing[0].at - 1] = { width: 48 };
   }
   summary.push([], [textCell(behind ? `Every row ties to the "${behind.sheet}" sheet. Made by Steward · stewardapp.dev` : "Made by Steward · stewardapp.dev", { textColor: GREY })]);
   const sheets = [{ sheet: "Summary", data: summary, columns: summaryCols, stickyRowsCount: t.summary ? 4 : 5, showGridLines: false }];

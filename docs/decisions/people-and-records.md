@@ -438,7 +438,8 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   `donors.volunteer_import_id`), and the undo deletes by that id alone: a "remove everything from
   the last five minutes" undo would take the shift a coordinator logged by hand while it ran. A
   person the import merely MATCHED has no stamp and is never removed. A person it created but who
-  has given, or has a shift it did not write, is KEPT and named with the reason. (VOL-2)
+  has given, or has a shift it did not write, is KEPT and named with the reason. (VOL-2) A volunteer
+  coordinator reads one reason for every kept person: "they have something on their record now". (FIX-172)
 - **Nobody who arrives through Volunteers is a donor.** Add and import both write
   `person_types ["volunteer"]`, no gift, no donor tag. The record says donor when they give and
   not before, and the screens say so in words. (VOL-2)

@@ -87,8 +87,7 @@ app.put("/membership-levels/:id", requireAuth, checkWriteAccess, wrap(async (req
   const policyChanged = L.priceCents !== mbCents(l.price) || L.fmvCents !== mbCents(l.fmv) || L.term !== l.term
     || L.scope !== l.scope || active !== (l.active !== false);
   if (policyChanged) {
-    const [u] = await query(`SELECT role FROM users WHERE id=?`, [req.user.userId]);
-    if (!u || u.role !== "admin") return res.status(403).json({ error: "Only an admin changes a level's price, value, term or whether it is for sale." });
+    if (!(await require("../auth/access").isAdminHere(req))) return res.status(403).json({ error: "Only an admin changes a level's price, value, term or whether it is for sale." });
   }
   await run(`UPDATE membership_levels SET name=?, price=?, fmv=?, term=?, scope=?, benefits=?::jsonb, active=?, description=?, hidden=?
               WHERE id=? AND org_id=?`,

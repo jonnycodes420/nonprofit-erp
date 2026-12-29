@@ -137,6 +137,10 @@ Read this when you touch the stack, env vars, project layout, `server.js`/`db.js
   while the request's own is believed to be there). `tests/gift-summary.test.js` §limits scans for it.
 - **FIX-166: long work a request waits for, but could finish without, runs outside it** (`requestLimits.outside`), or the
   request's three-second limit stops it half way. Say what it writes first (`alsoWrites`), so her screens still re-read.
+- **FIX-233 (2026-12-29): a row everybody shares isn't written inside a long transaction.** A job with one waiting row for the whole
+  organization, asked for inside an import, makes every other gift wait until the file is in. Ask through
+  `afterCommit(key, fn)` (`server/db/query.js`): once the transaction has committed, never when it is rolled back, at once when
+  there is none. Only for work that is safe to lose; a gift's own jobs stay in the transaction. `outbox.onRelayed` listeners get this already.
 - **SCALE-6 (2026-11-20): every write in `client/src` announces what it changed.**
   `scripts/ci/write-announce-scan.mjs` reads every `apiFetch(path, { method: POST|PUT|PATCH|DELETE })`
   and asks `kindsOfWrite` what it announces. A write that announces nothing ("other") re-reads no

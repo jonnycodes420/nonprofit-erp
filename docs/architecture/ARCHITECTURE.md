@@ -94,7 +94,7 @@ a card or a column is a courtesy, never the guard.
   coordinator (VOL-1), the viewer (ACCESS-1), the portfolio (ACCESS-2) and the Team table's rules
   (`server/auth/roleRules.js`: billing is an admin's; the Major Gifts page and Giving strength need
   the Major gifts tick). A rule matches the route's pattern, never the typed URL, so a route added
-  tomorrow is under it tomorrow.
+  tomorrow is under it tomorrow. Somebody's own account is one list for all of them (`shared/ownAccount.cjs`, FIX-172).
 - **What the table says is what the server does.** `shared/roleCan.js` is the Team table's words.
   A change to who sees what changes the rule and the words in the same commit.
 - **A read that rides on every page** (the plan line, the band notice) is cut down for those who may
@@ -149,6 +149,7 @@ rather than writing a second.
 | An event's guests (invited, came, gave, ...) | `shared/numbers/events.js` `eventFigures()`: parties (a household once), people beside them; `numbers.eventStory()` for the page's story |
 | Suggested ask | `shared/numbers/ask.js` (NUMBERS-4): one rule for the profile (`engagement.suggestedAsk`) and every Insights card, through `shared/smartAmounts.suggestedAskCents`, rounded by `naturalAskCents`; a rising donor steps up only when Room to give is known (`roomKnown`, NUMBERS-5) |
 | People and households | `shared/numbers/households.js` (NUMBERS-4): `PERSON` (not deleted, not sample), `counts()` (people, households with a live person, giving units on EVENTS-3's `PARTY`) |
+| What a list of who gave leaves out of the period's total (FIX-211) | `shared/numbers/notGivers.js` (one person or household on one line), put under the list by `server/reports/topDonors.js` `closing`; the source `not-givers`. "Gave more than", refunds taken off: `personWhen.js` `LEFT` |
 | A household's money as one row (HOUSEHOLD-1) | `shared/numbers/householdGiving.js`: `householdMoney` (each person's Lifetime added, their gifts in a span, the latest last gift, the higher Wealth Score), `byYear`, `UNIT_LIFETIME` (a list sorted by giving unit), `addresseeOf`; the sources `household-giving` and `household-span`. Counts over a list's own filter: `households.countsWhere` |
 | Net and fee | `shared/giftFooting.js` |
 | A channel partner's payout (SALES-1) | `shared/numbers/partnerPayout.js`: `termOf`, `owedByMonth` (percent of ONBOARD-2's MRR or a flat amount, within the term's months and cap) |

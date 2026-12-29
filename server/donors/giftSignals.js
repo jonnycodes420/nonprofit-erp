@@ -12,6 +12,7 @@ const SIG = require("../core/signals");
 const { civilOf } = require("../../shared/numbers/orgTime");
 const { newId } = require("../shared/newId");
 const { storedCents } = require("../money/cents");
+const { moveOldLetter } = require("../../shared/numbers/thanks");
 
 const cents = g => (g ? storedCents(g.amount) : null);
 const civil = g => (g && /^\d{4}-\d{2}-\d{2}/.test(String(g.date || "")) ? String(g.date).slice(0, 10) : null);
@@ -40,6 +41,7 @@ async function pledgeChanged(orgId, before, after, who) {
   return SIG.signal(before.donor_id, "pledge.made", { what: "changed", cents: c, dueDate: due }, who, { orgId, sourceId: before.id, key: `${before.id}:${newId("chg")}` });
 }
 const thanked = (orgId, giftIds, who, write, opts = {}) => SIG.together(async () => {
+  await moveOldLetter(require("../db/query").run, orgId, giftIds);   // FIX-156: a tax letter's mark never says who thanked
   const out = await write();
   await SIG.tell(orgId, "thanks.sent", giftIds, who);
   const closed = await closes().close(orgId, giftIds, who, opts);

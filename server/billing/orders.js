@@ -109,7 +109,7 @@ app.post("/public/checkout-signin", registerLimiter, wrap(async (req, res) => {
   res.json({
     token,
     user: { id: user.id, email: user.email, name: user.name, role: user.role, isSuperAdmin: false, mfaEnabled: false },
-    org: { ...org, onboarding_complete: org.onboarding_complete ?? 0 },
+    org: { ...require("../org/orgForBrowser").orgForBrowser(org, user.role), onboarding_complete: org.onboarding_complete ?? 0 },
   });
 }));
 
