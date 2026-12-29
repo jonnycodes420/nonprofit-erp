@@ -1361,10 +1361,11 @@ export function ConnectionsPage({ isReadOnly, isAdmin = true, onNavigate, focus 
   const connectByName = k => { const c = cards.find(x => x.key === k); if (c && c.button) { c.button.onClick(); if (c.button.opens) showCard(k); } };
   const openByName = k => { if (open !== k) toggle(k); showCard(k); };
   const setUpByName = async name => {
-    const at = r => { const c = (r.cards || []).find(x => x.id === at.id); return { id: at.id, key: c ? c.provider : "", name: c ? c.label : name }; };
-    try { const r = await apiFetch("/giving-sources/custom", { method: "POST", body: JSON.stringify({ name }) }); at.id = r.id; (await import("./connections/customParts")).rememberAddress(r.id, r.address); }
-    catch (e) { if (!(e.body && e.body.error === "already_there")) throw e; at.id = e.body.id; }
-    const now = await apiFetch("/connections"); setD(now); return at(now);
+    let id = "";
+    try { const r = await apiFetch("/giving-sources/custom", { method: "POST", body: JSON.stringify({ name }) }); id = r.id; (await import("./connections/customParts")).rememberAddress(r.id, r.address); }
+    catch (e) { if (!(e.body && e.body.error === "already_there")) throw e; id = e.body.id; }
+    const now = await apiFetch("/connections"), c = (now.cards || []).find(x => x.id === id); setD(now);
+    return { id, key: c ? c.provider : "", name: c ? c.label : name };
   };
   const sumBtn = (on) => ({ background: "none", border: "none", padding: 0, font: "inherit", fontWeight: 700, cursor: "pointer",
     textDecoration: "underline", textUnderlineOffset: 3, color: on ? T.brassText : T.ink });

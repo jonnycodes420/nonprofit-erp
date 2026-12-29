@@ -63,8 +63,8 @@ function mount(app, { query, run, wrap, requireAuth, requireAdmin, checkWriteAcc
   async function look(orgId, source, messages, raw) {
     const env = await DRAIN.envOf(orgId), live = env.funds.filter(f => !f.retired), bodies = messages.map(m => m.body).reverse();
     const mapping = F.complete(F.cleanMapping(raw, env.funds), bodies, live);
-    const said = field => { const seen = new Map(); if (mapping[field]) for (const m of messages) for (const e of F.entriesOf(m.body, mapping.list) || []) { const v = F.pull(e, mapping[field]); if (F.has(v)) seen.set(String(v).trim().toLowerCase(), String(v).trim().slice(0, 120)); } return [...seen].slice(0, 60).map(([key, value]) => ({ key, value })); };
-    const out = { mapping, statuses: said("status").map(v => ({ ...v, answer: mapping.statuses[v.key] || null })), fundNames: said("fund").map(v => ({ ...v, answer: mapping.funds[v.key] || null })), gift: null, missing: [], message: null };
+    const heard = field => { const seen = new Map(); if (mapping[field]) for (const m of messages) for (const e of F.entriesOf(m.body, mapping.list) || []) { const v = F.pull(e, mapping[field]); if (F.has(v)) seen.set(String(v).trim().toLowerCase(), String(v).trim().slice(0, 120)); } return [...seen].slice(0, 60).map(([key, value]) => ({ key, value })); };
+    const out = { mapping, statuses: heard("status").map(v => ({ ...v, answer: mapping.statuses[v.key] || null })), fundNames: heard("fund").map(v => ({ ...v, answer: mapping.funds[v.key] || null })), gift: null, missing: [], message: null };
     if (!messages.length) return out;
     const newest = messages[0], entries = DRAIN.readMessage(source.id, { ...newest, body: newest.body }, mapping, env), r = entries.find(e => e.state === "gift") || entries[0] || null;
     const choices = F.choicesOf(newest.body, mapping.list);
