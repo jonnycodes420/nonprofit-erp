@@ -407,6 +407,7 @@ the morning email unless the person turned on its own reminder, so no step goes 
   One rule says so, `mayHaveGone` in `server/core/whyNotSent.js`; a 500 is an answer, so it is a no. (Campaigns and the builder's
   sequences also count a 500 as unsure: `noAnswer`.) The saved reason starts `unsure:`, the failed-card log says `dunning_unsure`,
   and the words are "The email service didn't confirm it. X may have gone". A test sink must answer with an `id`.
+  A count of steps is not a count of emails: a sentence that says how many went counts the ones the log says were sent.
 - **`orgSendsSql` leaves out archived organizations as well as demo ones (FIX-190).** Their places wait for Restore, which carries on
   from the same one. A campaign that came due goes back to a draft. Receipts, links somebody asked for and the trial reminder go.
 - **A scheduled report to named people is staff mail with its own Unsubscribe (REPORTS-6).** Kind `report_schedule`; its

@@ -348,6 +348,22 @@ const changedSince = async (orgId, id, seconds) => (await query("SELECT 1 AS x F
 // Is a late-card email still due? Asked as each one goes: not when it was stopped, paused or paid since, or is being changed now.
 const stillDue = async (orgId, id) => (await query("SELECT 1 AS x FROM recurring_subscriptions WHERE id = ? AND org_id = ? AND status IN ('past_due','recovering') AND next_dunning_at <= NOW() AND pending_change IS NULL", [id, orgId])).length > 0;
 
+// The late-card emails are over and somebody should call (FIX-190). The last email leaves a time an hour on, and this takes it
+// away at the end, so when Steward stops partway a later pass does it, sending nothing. Before that hour the last email may
+// still be going out somewhere, so only the pass that sent it (`mine`) comes in. Rows from before this have no time, so nothing
+// opens for them. FIX-199: not when it was stopped, paused or paid meanwhile, or is being changed now (then an hour later).
+async function handOver(row, steps, { mine = false, say, open }) {
+  const LATE_ROW = "id = ? AND org_id = ? AND status IN ('past_due','recovering') AND dunning_step = ? AND next_dunning_at IS NOT NULL", at = [row.id, row.org_id, steps];
+  if (!(await run(`UPDATE recurring_subscriptions SET next_dunning_at = NOW() + INTERVAL '1 hour' WHERE ${LATE_ROW}${mine ? "" : " AND next_dunning_at <= NOW() AND pending_change IS NULL"}`, at)).changes) return;
+  const [said] = await query("SELECT 1 AS x FROM payment_recovery_events WHERE org_id = ? AND subscription_id = ? AND type = 'dunning_exhausted' AND created_at >= ? LIMIT 1", [row.org_id, row.stripe_subscription_id, row.first_failed_at]);
+  if (!said) await say("dunning_exhausted", { steps });
+  await open();
+  await run(`UPDATE recurring_subscriptions SET next_dunning_at = NULL WHERE ${LATE_ROW}`, at);
+}
+// How many late-card emails really went for this failure: not one the mail service never confirmed (FIX-190).
+const lateEmailsSent = async (orgId, id) => Number((await query(`SELECT COUNT(*)::int AS n FROM payment_recovery_events e JOIN recurring_subscriptions s ON s.org_id = e.org_id AND s.stripe_subscription_id = e.subscription_id
+   WHERE s.id = ? AND s.org_id = ? AND e.type = 'dunning_sent' AND e.created_at >= s.first_failed_at`, [id, orgId]))[0].n);
+
 // The job, every two minutes. A change that has waited, an invoice still to be put away, and a pause whose day has come.
 async function settleDue({ orgId = null, olderThanMs = SETTLE_AFTER_MS } = {}) {
   if (!stripe) return { orgs: [] };
@@ -427,5 +443,5 @@ async function newCard({ orgId, sub, acct, paymentMethod, event, seenBefore, wri
   } finally { letGoOfLock(); }
 }
 
-module.exports = { mount, door, change, newCard, again, unsure, seenIn, settleDue, startedAgain, endedInStripe, stoppedByChoice, amountSetSince, changedSince, noAnswer, LIMITS, stillDue, stillPaused, read, asking, priceOf, centsOf, each, RUNNING, LATE, STOPPED_CARD, MEMBERSHIP_PRICE, SYSTEM };
+module.exports = { mount, door, change, newCard, again, unsure, seenIn, settleDue, startedAgain, endedInStripe, stoppedByChoice, amountSetSince, changedSince, noAnswer, LIMITS, stillDue, handOver, lateEmailsSent, stillPaused, read, asking, priceOf, centsOf, each, RUNNING, LATE, STOPPED_CARD, MEMBERSHIP_PRICE, SYSTEM };
 require("../core/runningPlans").onPlans(module.exports);

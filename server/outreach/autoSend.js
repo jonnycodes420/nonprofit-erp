@@ -166,7 +166,7 @@ async function processJourneyAutoSends({ orgId = null, now = new Date(), limit =
           continue;
         }
         // THE CLAIM, before the provider. A second tick finds it taken.
-        const claim = await run(`UPDATE journey_sends SET status='claimed', attempts=attempts+1, updated_at=NOW() WHERE id=? AND status IN ('scheduled','failed') AND NOT ${beingUndone("journey_sends.plan_id")}`, [send.id]);
+        const claim = await run(`UPDATE journey_sends SET status='claimed', attempts=attempts+1, updated_at=NOW() WHERE id=? AND status IN ('scheduled','failed') AND NOT ${beingUndone("journey_sends.plan_id")} AND ${require("../core/orgOpen").orgOpenSql("journey_sends.org_id")}`, [send.id]);
         if (!claim || !claim.changes) continue;
         const words = await emailCompose.templateTextFor(oid, t, donor);
         const r = await sendStaffWrittenEmail(oid, donor, words.subject || step.label, words.body, "sequence");

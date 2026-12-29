@@ -531,6 +531,13 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
           [rs.org_id]
         );
         const org = orgRows[0];
+        const step = Number(rs.dunning_step) || 0;
+        const say = (type, detail) => logRecoveryEvent(rs.org_id, rs.donor_id, rs.stripe_subscription_id, type, null, detail)
+          .catch(e => console.error(`[dunning] ${rs.id} ${type} not logged:`, e.message));   // the place is saved, so a missing line sends nothing again
+        // Four emails over a fortnight did not reach them, so someone calls. FIX-190: once, by a later pass if Steward stopped.
+        const handOver = (steps, mine) => require("../core/runningPlans").plans().handOver(rs, steps, { mine, say, open: () => openSustainerLapseThread(rs.org_id, rs.donor_id, {
+            amount: rs.amount != null ? parseFloat(rs.amount) : null, interval: rs.interval, reason: "dunning_exhausted" }) });
+        if (step >= DUNNING_SCHEDULE_DAYS.length) { await handOver(step); continue; }
         if (!org || !rs.donor_email) continue;
         // Org turned this off — leave the cadence/step where it is (so it
         // picks back up correctly if re-enabled) but don't send.
@@ -546,20 +553,18 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
         // logs dunning_unsure (FIX-190).
         // FIX-190: the place moves on in one write before the mail service is asked, and only while the card is still failing.
         // So a save that fails afterwards, a stop, or a second worker can't send it twice. A clear no puts the place back.
-        const step = Number(rs.dunning_step) || 0, nextStep = step + 1;
+        const nextStep = step + 1;
         const nextDelayDays = DUNNING_SCHEDULE_DAYS[nextStep];
         // FIX-169: its day counted from the failure, and never sooner after this one than the days between the two, so
         // somebody brought back after weeks isn't sent them all in one morning (dueAfter, as the builder's sequences).
         const nextDunningAt = nextDelayDays != null
           ? SEQ_PLACES.dueAfter(rs.first_failed_at, { delay_days: nextDelayDays }, { delay_days: DUNNING_SCHEDULE_DAYS[step] }, new Date())
-          : null; // exhausted the cadence — Stripe's own retries continue, but WE stop emailing
+          : new Date(Date.now() + 3600000).toISOString(); // exhausted the cadence — Stripe's own retries continue, but WE stop emailing; handOver takes this away
         // FIX-199: stopped, paused, paid or being changed since stays that way, on the way out and on the way back.
         const move = async (status, to, at, from, and = "") => (await run(`UPDATE recurring_subscriptions SET status=?, dunning_step=?, next_dunning_at=?, updated_at=NOW()
              WHERE id=? AND status IN ('past_due','recovering') AND COALESCE(dunning_step,0)=?${and}`, [status, to, at, rs.id, from])).changes > 0;
         const take = () => move("recovering", nextStep, nextDunningAt, step, ` AND next_dunning_at <= NOW() AND pending_change IS NULL
-             AND NOT EXISTS (SELECT 1 FROM orgs o WHERE o.id=recurring_subscriptions.org_id AND o.archived_at IS NOT NULL)`);
-        const say = (type, detail) => logRecoveryEvent(rs.org_id, rs.donor_id, rs.stripe_subscription_id, type, null, detail)
-          .catch(e => console.error(`[dunning] ${rs.id} ${type} not logged:`, e.message));   // the place is saved, so a missing line sends nothing again
+             AND ${require("../core/orgOpen").orgOpenSql("org_id")}`);
         let took = false;
         const dunningResult = await sendDunningEmail(org, { name: rs.donor_name, email: rs.donor_email }, rs, {}, async () => (took = await take()));
         if (dunningResult.taken) continue;
@@ -575,14 +580,7 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
           console.error(`[dunning] delivery failed for sub ${rs.id} — will retry next tick`);
           continue;
         }
-        // …and the automation handing the donor to a human is the whole point:
-        // four emails over a fortnight did not reach them, so someone calls.
-        // FIX-199: not when it was stopped, paused or paid while that last email was going out.
-        if (nextDunningAt === null && (await query(`SELECT 1 AS x FROM recurring_subscriptions WHERE id=? AND status IN ('past_due','recovering')`, [rs.id])).length) {
-          await say("dunning_exhausted", { steps: nextStep });
-          await openSustainerLapseThread(rs.org_id, rs.donor_id, {
-            amount: rs.amount != null ? parseFloat(rs.amount) : null, interval: rs.interval, reason: "dunning_exhausted" });
-        }
+        if (nextDelayDays == null) await handOver(nextStep, true);
       } catch (e) { console.error("[dunning] subscription", rs.id, e.message); }
     }
   } catch (e) { console.error("[dunning] processDunning:", e.message); }
@@ -690,7 +688,7 @@ async function notifyExpiringCards(org, { send = true, today = new Date() } = {}
     // FIX-190: stamped before the mail service is asked, and taken off again when it clearly didn't take it.
     const stamp = async (to, from, and = "") => (await run(`UPDATE recurring_subscriptions SET card_expiry_notified_for=?, updated_at=NOW()
          WHERE id=? AND card_expiry_notified_for IS NOT DISTINCT FROM ?${and}`, [to, rs.id, from])).changes > 0;
-    const take = () => stamp(period, rs.card_expiry_notified_for, " AND NOT EXISTS (SELECT 1 FROM orgs o WHERE o.id=recurring_subscriptions.org_id AND o.archived_at IS NOT NULL)");
+    const take = () => stamp(period, rs.card_expiry_notified_for, ` AND ${require("../core/orgOpen").orgOpenSql("org_id")}`);
     const r = await sendCardExpiringEmail(org, { name: rs.donor_name, email: rs.donor_email }, rs, take);
     if (r.taken) { out.skipped.push({ id: rs.id, reason: "already_notified" }); continue; }
     if (r.unsure) { out.skipped.push({ id: rs.id, reason: "may_have_gone" }); continue; }
@@ -824,7 +822,7 @@ async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverrid
 // SPLIT-2 end
 // SPLIT-2 server.js piece 566
 async function refreshNotifyFailedCount() {
-  try { notifyFailedPending = Number((await query(`SELECT COUNT(*) c FROM notification_failures`))[0]?.c || 0); __share({ notifyFailedPending }); }
+  try { notifyFailedPending = Number((await query(`SELECT COUNT(*) c FROM notification_failures WHERE COALESCE(last_error, '') NOT LIKE 'unsure:%'`   /* FIX-190: one that may have gone is waiting for nothing */))[0]?.c || 0); __share({ notifyFailedPending }); }
   catch { /* table not ready yet — leave the last known value */ }
 }
 // SPLIT-2 end

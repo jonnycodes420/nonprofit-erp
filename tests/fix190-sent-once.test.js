@@ -7,12 +7,15 @@
 //      retry list) against each thing that can go wrong: how many reach the sink, and what Steward's own records then say
 //   §2 an organization brought back: one email, from the same place, and its campaign is a draft
 //   §3 a pledge paid, or a card that goes through, while the pass is running
+//   §5 the first review's findings: a stop during the fourth failed-card email, Home and the pledge's line counting one
+//      nobody confirmed, an organization archived partway through a pass, the trial reminder, the health count
 //   §4 a person presses: what they read, on a pledge and on a year-end statement, and Send all doesn't send it again
 //
 // HOW IT GOES RED: on main, 40 of these fail (three sends where a save fails, two where nothing answers, a yes with no
 // number logged as sent, every kind sent for an archived organization). Planted, each red: `archived_at` taken out of
 // orgSendsSql (§1, 3 fail: the money emails look again in their own claim); the pledge's place saved after the send
-// again (§1 to §3, 8 fail); a yes with no number let through the door in steps-1.js (§1 and §4).
+// again (§1 to §3, 8 fail); a yes with no number let through the door in steps-1.js (§1 and §4);
+// no hour left after the fourth failed-card email (§5). Nine of §5 fail on the version the first review read.
 "use strict";
 
 const http = require("http");
@@ -170,6 +173,79 @@ const sentTo = (e, from = 0) => MAIL.slice(from).filter(t => t.includes(e)).leng
     const [s] = await q(`SELECT status, dunning_step AS s, next_dunning_at AS n FROM recurring_subscriptions WHERE org_id=$1`, [c.o]);
     ok(`§3 a card that goes through while the email is on its way stays active (the service ${{ ok: "says yes", no: "says no", drop: "never answers" }[how]})`, sentTo(c.p.e, c.from) >= 1 && s.status === "active" && Number(s.s) === 0 && s.n === null, s);
   }
+
+  // ── §5 what the first review found ─────────────────────────────────────────
+  console.log("\n§5 the fourth failed-card email, and the call after it");
+  const fourth = async () => { const c = await start("failed-card email"); await q(`UPDATE recurring_subscriptions SET dunning_step=3 WHERE org_id=$1`, [c.o]); return c; };
+  const steps4 = async o => { const [r] = await q(`SELECT dunning_step AS s, next_dunning_at AS n FROM recurring_subscriptions WHERE org_id=$1`, [o]);
+    return { step: Number(r.s), next: inDays(r.n), said: (await lines("payment_recovery_events", o)).split(" ").filter(x => x === "dunning_exhausted").length, calls: (await q(`SELECT id FROM threads WHERE org_id=$1`, [o])).length }; };
+  const hour = o => q(`UPDATE recurring_subscriptions SET next_dunning_at=next_dunning_at-INTERVAL '61 minutes' WHERE org_id=$1`, [o]);
+  for (const how of ["ok", "drop"]) {
+    const c = await fourth(); mode = how; await passes(c, 3); const r = await steps4(c.o);
+    ok(`§5 the fourth email (${how === "ok" ? "confirmed" : "no answer"}): one email, one call to make, and nothing more is due`, sentTo(c.p.e, c.from) === 1 && r.step === 4 && r.next === "never" && r.said === 1 && r.calls === 1, { sent: sentTo(c.p.e, c.from), r });
+  }
+  { // Steward stops with the fourth email in hand: the pass never comes back from the mail service.
+    const c = await fourth(); let stopped; const inHand = new Promise(r => { stopped = r; });
+    onMail = to => to.includes(c.p.e) ? (stopped(), new Promise(() => {})) : null;
+    C.processDunning(); await inHand; onMail = null;
+    await C.processDunning(); const early = await steps4(c.o);
+    ok("§5 while the fourth may still be going out on another worker, no call is opened", early.calls === 0 && early.said === 0 && early.step === 4, early);
+    await hour(c.o); await Promise.all([C.processDunning(), C.processDunning()]); await C.processDunning(); const late = await steps4(c.o);
+    ok("§5 a stop during the fourth email: a later pass opens the call, once, and sends nothing", late.calls === 1 && late.said === 1 && late.next === "never" && sentTo(c.p.e, c.from) === 1, late);
+    const old = await fourth(); await q(`UPDATE recurring_subscriptions SET dunning_step=4, next_dunning_at=NULL WHERE org_id=$1`, [old.o]); await C.processDunning(); const o4 = await steps4(old.o);
+    ok("§5 a plan that finished its four emails before this has no call opened by it", o4.calls === 0 && o4.said === 0 && sentTo(old.p.e, old.from) === 0, o4);
+    const paidUp = await fourth(); await q(`UPDATE recurring_subscriptions SET dunning_step=4, status='recovered' WHERE org_id=$1`, [paidUp.o]); await C.processDunning();
+    ok("§5 nor one whose card went through", (await steps4(paidUp.o)).calls === 0, await steps4(paidUp.o));
+    const no = await fourth(); mode = "no"; await passes(no, 1); const r = await steps4(no.o);
+    ok("§5 a clear no to the fourth: its place is back, and no call yet", r.step === 3 && r.calls === 0 && r.said === 0, r);
+  }
+  console.log("\n§5 only an email that went is counted as gone");
+  for (const how of ["drop", "ok"]) {
+    const c = await start("failed-card email"); mode = how; await C.processDunning(); await q(`UPDATE recurring_subscriptions SET next_dunning_at=NOW()-INTERVAL '1 minute' WHERE org_id=$1`, [c.o]); await C.processDunning(); mode = "ok";
+    const lead = JSON.stringify((await api("GET", "/home/lead", await staff(c.o))).body);
+    ok(`§5 Home, after two failed-card emails ${how === "ok" ? "that went: says 2 have gone" : "nobody confirmed: doesn't say any went"}`, sentTo(c.p.e, c.from) === 2 && /failed/i.test(lead) && /2 reminders have already gone/.test(lead) === (how === "ok"), lead.slice(0, 600));
+  }
+  { const c = await start("late-pledge reminder"), CAVEAT = /1 of 4 reminders sent; the email service didn't confirm the last one/;
+    const row = async () => (await q(`SELECT * FROM pledges WHERE org_id=$1`, [c.o]))[0], due = () => q(`UPDATE pledges SET next_reminder_at=NOW()-INTERVAL '1 minute' WHERE org_id=$1`, [c.o]);
+    const line = async () => { const r = await api("GET", `/donors/${c.p.id}/pledges`, await staff(c.o)); return JSON.stringify(r.body); };
+    mode = "drop"; await C.processPledgeReminders(); mode = "ok";
+    await q(`UPDATE orgs SET pledge_reminder_enabled=false WHERE id=$1`, [c.o]); const off = await line();
+    ok("§5 the pledge's line keeps \"didn't confirm\" with reminders turned off", CAVEAT.test(off) && /off/.test(off), off.slice(0, 700)); await q(`UPDATE orgs SET pledge_reminder_enabled=true WHERE id=$1`, [c.o]);
+    await due(); mode = "no"; await C.processPledgeReminders(); mode = "ok"; const no = await line();
+    ok("§5 and after a clear no to the next one", CAVEAT.test(no) && Number((await row()).reminder_step) === 1, no.slice(0, 700));
+    await due(); await C.processPledgeReminders(); const yes = await line();
+    ok("§5 and it goes once one is confirmed", /2 of 4 reminders sent/.test(yes) && !/didn't confirm/.test(yes) && !(await row()).reminder_error, yes.slice(0, 700)); }
+
+  console.log("\n§5 archived partway through a pass");
+  for (const name of ["Earlier sequence", "builder's sequence"]) {
+    const c = await start(name), p2 = await person(c.o, "2");
+    await q(`INSERT INTO sequence_enrollments (id,sequence_id,org_id,donor_id,current_step,status,next_send_at,track_key,enrolled_at) SELECT id||'2',sequence_id,org_id,$2,0,'active',next_send_at,track_key,enrolled_at FROM sequence_enrollments WHERE org_id=$1`, [c.o, p2.id]);
+    onMail = () => archive(c.o); await c.j.pass(c.o); onMail = null; const mid = sentTo(c.p.e, c.from) + sentTo(p2.e, c.from);
+    ok(`§5 ${name}: the next person gets nothing, and their place waits`, mid === 1 && (await q(`SELECT 1 FROM sequence_enrollments WHERE org_id=$1 AND status='active' AND current_step=0`, [c.o])).length === 1, mid);
+  }
+
+  { const c = await start("journey step"), p2 = await person(c.o, "2"), o = c.o;
+    await q(`INSERT INTO cultivation_plans (id,org_id,donor_id,template_id,template_name,applied_on,status,created_by,created_by_name) SELECT id||'2',org_id,$2,template_id,template_name,applied_on,status,created_by,created_by_name FROM cultivation_plans WHERE org_id=$1`, [o, p2.id]);
+    await q(`INSERT INTO cultivation_plan_steps (id,plan_id,org_id,seq,step_type,label,due_date,status) SELECT id||'2',plan_id||'2',org_id,seq,step_type,label,due_date,status FROM cultivation_plan_steps WHERE org_id=$1`, [o]);
+    await q(`INSERT INTO journey_sends (id,org_id,template_id,plan_id,step_id,seq,donor_id,email_template_id,auto_step_id,send_on,status,created_by,created_by_name) SELECT id||'2',org_id,template_id,plan_id||'2',step_id||'2',seq,$2,email_template_id,auto_step_id,send_on,status,created_by,created_by_name FROM journey_sends WHERE org_id=$1`, [o, p2.id]);
+    onMail = () => archive(o); await c.j.pass(o); onMail = null; const mid = sentTo(c.p.e, c.from) + sentTo(p2.e, c.from);
+    const left = (await q(`SELECT status FROM journey_sends WHERE org_id=$1 ORDER BY 1`, [o])).map(r => r.status).join(" ");
+    ok("§5 journey step: the next person gets nothing, and their step waits", mid === 1 && left === "scheduled sent", { mid, left }); }
+
+  console.log("\n§5 the trial reminder, and the health count");
+  { const trial = async () => { await quiet(); const o = await org(); await staff(o); await q(`UPDATE orgs SET subscription_status='trialing', trial_ends_at=$2, trial_reminder_sent_at=NULL, stripe_subscription_id='sub_trial_'||id, custom_price_cents=4900 WHERE id=$1`, [o, at(1)]); return o; };
+    const stamped = async o => !!(await q(`SELECT trial_reminder_sent_at AS t FROM orgs WHERE id=$1`, [o]))[0].t;
+    const o = await trial();
+    mode = "drop"; const r = await C.processTrialReminders().catch(e => ({ e: e.message })); mode = "ok";
+    ok("§5 a trial reminder nobody confirmed isn't sent again, and isn't said to be sent", (await stamped(o)) && !(r.sent || []).some(x => x.id === o) && (r.skipped || []).some(x => x.id === o && x.reason === "may_have_gone"), r);
+    const o2 = await trial(), words = C.trialReminderEmailHtml, SHARE = require("../server/boot/share").share, from = MAIL.length;
+    SHARE({ trialReminderEmailHtml: () => { throw new Error("made to fail"); } }); await C.processTrialReminders(); SHARE({ trialReminderEmailHtml: words }); const early = await stamped(o2);
+    const r2 = await C.processTrialReminders();
+    ok("§5 one that couldn't be written isn't counted as gone: the next pass warns them", !early && (r2.sent || []).some(x => x.id === o2) && MAIL.length === from + 1 && await stamped(o2), { early, r2 });
+    await C.refreshNotifyFailedCount(); const base = C.notifyFailedPending;
+    await q(`INSERT INTO notification_failures (id,org_id,event_key,recipient_user_id,recipient_email,channel,subject,body_html,attempts,last_error,next_retry_at) VALUES ($1,$2,'x','donor','x@f190-fixture.org','donor_event_ticket','T','<p>T</p>',1,'unsure: no answer',NOW())`, ["nfh_" + run, o]);
+    await C.refreshNotifyFailedCount();
+    ok("§5 one that may have gone isn't counted as waiting on /health", C.notifyFailedPending === base, { base, after: C.notifyFailedPending }); }
 
   // ── §4 a person presses ────────────────────────────────────────────────────
   console.log("\n§4 a person presses");

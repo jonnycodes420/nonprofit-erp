@@ -9,6 +9,7 @@
 const { query, run, queryTx, runTx, withTransaction } = require("../../db");
 const PERSON = require("../core/enrolledPerson");
 const { noAnswer } = require("./onePerAddress");
+const { orgOpenSql } = require("../core/orgOpen");   // FIX-190
 const { giftCountAt } = require("../../shared/numbers/giftCount");
 
 const NO_TRACK = "The emails in this sequence have no track. Open it, check each email's track and save.";
@@ -125,7 +126,7 @@ const noError = enr => run("UPDATE sequence_enrollments SET last_error = NULL, l
 // An Earlier sequence keeps no row for each send, so the person's place is what is taken: a second worker with the same list leaves
 // it, and a run that dies is tried again in a day.
 const takePlace = async enr => (await run(`UPDATE sequence_enrollments SET next_send_at = NOW() + INTERVAL '1 day'
-   WHERE id = ? AND status = 'active' AND current_step = ? AND next_send_at <= NOW()`, [enr.id, enr.current_step])).changes > 0;
+   WHERE id = ? AND status = 'active' AND current_step = ? AND next_send_at <= NOW() AND ${orgOpenSql("sequence_enrollments.org_id")}`, [enr.id, enr.current_step])).changes > 0;
 
 // THE CLAIM, before the mail company is asked. One worker gets the row; a refused email's own row is taken again. Only while the
 // person is still on that email and it is still due, so a worker with an older list can't take one that was just refused.
@@ -134,7 +135,7 @@ async function takeEmail(id, orgId, enr, step) {
   const [mine] = await query(
     `INSERT INTO sequence_sends (id, org_id, sequence_id, donor_id, step_order, status, subject, attempts)
      SELECT ?::text, ?::text, ?::text, ?::text, ?::int, 'claimed', ?::text, 1
-      WHERE EXISTS (SELECT 1 FROM sequence_enrollments WHERE id = ? AND status = 'active' AND current_step = ? AND next_send_at <= NOW())
+      WHERE EXISTS (SELECT 1 FROM sequence_enrollments WHERE id = ? AND status = 'active' AND current_step = ? AND next_send_at <= NOW() AND ${orgOpenSql("sequence_enrollments.org_id")})
      ON CONFLICT (sequence_id, donor_id, step_order) DO UPDATE
        SET status = 'claimed', attempts = sequence_sends.attempts + 1, claimed_at = NOW(), subject = EXCLUDED.subject
        WHERE sequence_sends.status = 'failed' AND NOT ${MAY_HAVE_GONE.replace(/\b(status|error)\b/g, "sequence_sends.$1")}
