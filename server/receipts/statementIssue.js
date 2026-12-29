@@ -143,12 +143,14 @@ function make(ctx) {
   }
 
   // Make one statement. `find(today)` reads the entry fresh, under the lock. Returns { receipt, created, change } or { skipped, sentence }.
-  function issue(org, key, find, year, { by, number = null, includeHours = false, keepSame = false, swap = false, shared = null, inRun = false, leaveRight = false, runLine = null } = {}) {
+  function issue(org, key, find, year, { by, number = null, includeHours = false, keepSame = false, swap = false, shared = null, inRun = false, leaveRight = false, runLine = null, inRunAlready = null } = {}) {
     // FIX-149: a run makes four at a time, so each keeps ONE connection, the lock's, and does its work on it. The same key
     // as a statement made by hand, so the two still take turns.
     const locked = inRun ? fn => require("../db/query").withPinnedLock(`year-end:${org.id}:${key}:${year}`, fn, { giveUpMs: 60000 })
       : fn => withPersonLock("year-end", org.id, `${key}:${year}`, fn);
     return locked(async () => {
+      // A worker that froze and woke goes on beside the one that took its run over. Under the lock: whoever the run has, it has.
+      if (inRunAlready && await inRunAlready()) return { skipped: "in_run" };
       const got = await find(await today(org.id));
       if (!got.entry) return { skipped: got.reason, sentence: got.sentence };
       const entry = got.entry;
@@ -170,7 +172,12 @@ function make(ctx) {
       // FIX-192: the old one goes, the new one comes and the run it belongs to is written down in one step. Saved apart, a
       // stop between them left somebody with no statement, or one the page then said was made "from a profile", for good.
       const id = newId(), change = before.length ? "changed" : "new";
-      await require("../db/query").inOneStep(async () => {
+      // The people first, as an erasure, a merge and the Trash take them before their receipts: the other way round, each
+      // waits for the other. One of them gone since the gifts were read: nothing is made, and the old one is left to them.
+      const people = [...new Set([entry.donorId, ...entry.people.map(p => p.id)])];
+      const gone = await require("../db/query").inOneStep(async () => {
+        const held = await query("SELECT id, deleted_at, erased_at FROM donors WHERE org_id = ? AND id = ANY(?::text[]) ORDER BY id FOR KEY SHARE", [org.id, people]);
+        if (held.length < people.length || held.some(d => d.deleted_at || d.erased_at)) return { erased: held.some(d => d.erased_at) };
         if (before.length) await run(`UPDATE receipts SET voided_at=NOW(), void_reason=? WHERE org_id=? AND id = ANY(?::text[]) AND voided_at IS NULL`,
           [`Superseded by a newly generated statement (#${receiptNumber}).`, org.id, before.map(b => b.id)]);
         await run(`INSERT INTO receipts (id, org_id, donor_id, household_id, gift_id, type, tax_year, receipt_number, amount, deductible_amount, snapshot, pdf_data, replaces_id, created_by, created_by_name)
@@ -178,7 +185,10 @@ function make(ctx) {
           [id, org.id, entry.donorId, entry.household ? entry.household.id : null, null, entry.type, year, receiptNumber, snapshot.totalAmount, snapshot.totalDeductible,
            JSON.stringify(snapshot), pdf.toString("base64"), before[0] ? before[0].id : null, by.id, by.name]);
         if (runLine) await runLine(id, change);
+        return null;
       });
+      if (gone && entry.household) return { skipped: "changed", sentence: "Somebody in this household was erased, merged or moved to the Trash just now, so no statement was made. Make it again for the others." };
+      if (gone) return gone.erased ? { skipped: "erased", sentence: PLAN.REASONS.erased } : { skipped: "changed", sentence: "Their record was merged or moved to the Trash just now, so no statement was made." };
       const [receipt] = await query("SELECT * FROM receipts WHERE id = ?", [id]);
       return { receipt, created: true, change, entry, giftCount: entry.giftCount };
     });
