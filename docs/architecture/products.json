@@ -184,6 +184,8 @@
       "client/src/components/SupportAccessCard.jsx",
       "client/src/components/SupportBanner.jsx",
       "client/src/components/TopBar.jsx",
+      "client/src/components/ShellLogo.jsx",
+      "client/src/components/StewardLogo.jsx",
       "client/src/components/GlobalSearch.jsx",
       "client/src/components/Uploader.jsx",
       "client/src/components/WhatsNewPanel.jsx",
