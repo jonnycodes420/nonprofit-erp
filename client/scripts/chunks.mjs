@@ -16,9 +16,6 @@ const GROUPS = {
   figure: ["client/src/components/Figure.jsx", "client/src/components/HelpLine.jsx"],   // FIX-102: Home's five and Donors' Team, which both draw figures
   pictures: ["client/src/components/Uploader.jsx", "client/src/components/PhotoField.jsx", "client/src/components/MediaPicker.jsx"],
   givingPages: ["client/src/lib/pagePublish.js", "client/src/lib/storyBlocks.js", "client/src/lib/onlyChanged.js"],   // FIX-165: the page editor loads all three; Fundraising the first two, Settings the last (0.5 KB more for each)
-  // FIX-152: the import screens compare names. Without this line Rollup puts what that reads in with customFieldShape.js, which Donors loads first (18 KB more).
-  importNames: ["shared/sheetRead/oneEmail.js", "shared/sheetRead/deaths.js", "shared/sheetRead/names.js", "shared/sheetRead/words.js", "shared/nearNames.js", "shared/givenNames.js",
-    "shared/giftExtras.js", "shared/auctionSheet.js", "shared/sheetCells.js", "shared/sheetRead/cells.js"],
 };
 const ROOT = new URL("../../", import.meta.url).pathname;
 const gone = Object.values(GROUPS).flat().filter(f => !existsSync(ROOT + f));

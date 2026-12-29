@@ -43,6 +43,9 @@ export default defineConfig({
     // served bytes. Same SPA bundle either way; the vercel.json rewrite
     // "/giving" → "/giving.html" (before the SPA catch-all) serves it.
     rollupOptions: {
+      // FIX-152: the name comparing only defines functions. Unless Rollup is told so, shared/importShape.js brings it and all it reads to every page that
+      // touches an import helper (Donors' first load, 18 KB more). It still loads with the import screens, which call it.
+      treeshake: { moduleSideEffects: id => !id.endsWith("/shared/sheetRead/oneEmail.js") },
       output: { manualChunks: chunkOf, onlyExplicitManualChunks: true },   // APPEAR-1: scripts/chunks.mjs
       input: {
         main: new URL("./index.html", import.meta.url).pathname,
