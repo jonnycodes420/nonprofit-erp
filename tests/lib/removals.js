@@ -37,6 +37,7 @@ const VIA = {
   "DELETE /api-keys/:id": "api_keys", "DELETE /api/v1/webhooks/:id": "webhook_endpoints",   // FIX-109: server/connections/webhooksOut.js
   "DELETE /groups/:id": "audiences", "DELETE /audiences/:id": "audiences",
   // These undo or remove a row of any kind through its own route or table, which announces it.
+  "POST /reports/annual-names/undo": "print_names",   // FIX-200
   "POST /removals/undo": "donors", "POST /volunteer-hub/removals/undo": "volunteer_shifts", "POST /agent/writes/:id/undo": "donors", "POST /atlas/fixes/:id/undo": "donors",
   "POST /atlas/actions/:id/dismiss": "voice_memos",   // the card's own No (routes/voice.js), or the proposal's discard (server/atlas/waiting.js)
   "POST /atlas/actions/:id/undo": "donors", "POST /atlas/:id/undo": "donors", "POST /agent/waiting/:kind/:id/skip": "agent_drafts",
