@@ -23,6 +23,11 @@ const ADD_SQL = {
   mark: "UPDATE cultivation_plans SET batch_id=? WHERE org_id=? AND id = ANY(?::text[]) AND batch_id IS NULL",
   onTheList: "cultivation_plans p ON p.org_id = b.org_id AND p.donor_id = w.donor_id AND p.template_id = b.template_id",
   stepOpened: "EXISTS (SELECT 1 FROM cultivation_plan_steps s WHERE s.plan_id = p.id AND s.status <> 'pending')",
+  // This journey (a plan's id) came from an add somebody has pressed Undo on. From that press nothing of the add's is scheduled, drafted
+  // or sent, whether or not the Undo has reached this person yet (autoSend.js, server/shared/journeyStart.js).
+  beingUndone: planId => `EXISTS (SELECT 1 FROM cultivation_plans bp JOIN journey_batches jb ON jb.id = bp.batch_id AND jb.org_id = bp.org_id WHERE bp.id = ${planId} AND jb.undo_started_at IS NOT NULL)`,
+  // Journey r is not from an add that was undone or is being undone, and that add can't be until this save is done.
+  notUndone: "(r.batch_id IS NULL OR EXISTS (SELECT 1 FROM journey_batches jb WHERE jb.id = r.batch_id AND jb.org_id = r.org_id AND jb.undo_started_at IS NULL AND jb.undone_at IS NULL FOR SHARE))",
   journey: "SELECT * FROM cultivation_templates WHERE id=? AND org_id=? AND archived_at IS NULL",
 };
 
@@ -1126,10 +1131,11 @@ app.post("/journeys/:id/apply", requireAuth, checkWriteAccess, wrap(async (req, 
 // Steps of other journeys that moved to make room go back to their dates, and what the start wrote comes off the timeline.
 //   keepDone  the reason to close with: a journey somebody has done a step of is closed, and that step stays done. Without it, all of it goes.
 //   between   [from, to]: SENDS-1 (W-1107-Fundraising-29), the backstop for a journey Thread opened for them while the add ran that
-//             no step points to any more.
+//             no step points to any more. A journey's own: Steward opened it, or it says what a step going now says, for that day
+//             (a step opened by somebody's own press carries their name). A call somebody planned meanwhile is theirs, and stays.
 async function takeOutPlans(orgId, plans, { keepDone = null, between = null } = {}) {
-  const planIds = plans.map(p => p.id), me = JOURNEY_ACTOR.id;
-  const steps = await query(`SELECT id, plan_id, thread_id, status FROM cultivation_plan_steps WHERE org_id=? AND plan_id = ANY(?::text[])`, [orgId, planIds]);
+  const planIds = plans.map(p => p.id), me = JOURNEY_ACTOR.id, donorOf = new Map(plans.map(p => [p.id, p.donor_id]));
+  const steps = await query(`SELECT id, plan_id, thread_id, status, label, due_date FROM cultivation_plan_steps WHERE org_id=? AND plan_id = ANY(?::text[])`, [orgId, planIds]);
   const isDone = s => !!keepDone && (s.status === "done" || s.status === "skipped");
   const going = steps.filter(s => !isDone(s)), goingIds = going.map(s => s.id);
   const movedIds = (await query(`SELECT id FROM cultivation_plan_steps WHERE org_id=? AND moved_by_plan_id = ANY(?::text[])`, [orgId, planIds])).map(r => r.id);
@@ -1150,20 +1156,30 @@ async function takeOutPlans(orgId, plans, { keepDone = null, between = null } = 
   if (out.length) await run(`DELETE FROM cultivation_plans WHERE org_id=? AND id = ANY(?::text[])`, [orgId, out.map(p => p.id)]);
   if (worked.size) await run(`UPDATE cultivation_plans SET status='abandoned', closed_at=NOW(), replaced_reason=?
                                WHERE org_id=? AND id = ANY(?::text[]) AND status='active'`, [keepDone, orgId, [...worked]]);
-  // An exclusive journey these replaced runs again, unless they have started that same one afresh since.
-  for (const p of plans.filter(x => x.replaced_plan_id)) {
-    const { changes } = await run(`UPDATE cultivation_plans SET status='active', closed_at=NULL, replaced_reason=NULL
-                WHERE id=? AND org_id=? AND status='abandoned'
-                  AND NOT EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id=cultivation_plans.org_id AND x.donor_id=cultivation_plans.donor_id
-                                    AND COALESCE(x.template_id,'')=COALESCE(cultivation_plans.template_id,'') AND x.status='active')`, [p.replaced_plan_id, orgId]);
-    if (changes) await run(`UPDATE cultivation_plan_steps SET status='pending', closed_at=NULL, closed_by=NULL, closed_by_name=NULL, skip_reason=NULL, thread_id=NULL
-                WHERE plan_id=? AND org_id=? AND status='skipped' AND closed_by=?`, [p.replaced_plan_id, orgId, me]);
+  // An exclusive journey these replaced runs again, unless they have started that same one afresh since. One whose own add was
+  // undone meanwhile stays out, and the one it had replaced in turn is asked the same.
+  for (const p of plans) for (let id = p.replaced_plan_id, seen = new Set(); id && !seen.has(id);) {
+    seen.add(id);
+    const { changes } = await run(`UPDATE cultivation_plans r SET status='active', closed_at=NULL, replaced_reason=NULL
+                WHERE r.id=? AND r.org_id=? AND r.status='abandoned' AND ${ADD_SQL.notUndone}
+                  AND NOT EXISTS (SELECT 1 FROM cultivation_plans x WHERE x.org_id=r.org_id AND x.donor_id=r.donor_id
+                                    AND COALESCE(x.template_id,'')=COALESCE(r.template_id,'') AND x.status='active')`, [id, orgId]);
+    if (changes) {
+      await run(`UPDATE cultivation_plan_steps SET status='pending', closed_at=NULL, closed_by=NULL, closed_by_name=NULL, skip_reason=NULL, thread_id=NULL
+                WHERE plan_id=? AND org_id=? AND status='skipped' AND closed_by=?`, [id, orgId, me]);
+      break;
+    }
+    const [next] = await query(`UPDATE cultivation_plans r SET replaced_reason='Stopped when the batch that started it was undone.'
+                WHERE r.id=? AND r.org_id=? AND r.status='abandoned' AND NOT ${ADD_SQL.notUndone} RETURNING r.replaced_plan_id`, [id, orgId]);
+    id = next && next.replaced_plan_id;
   }
   if (between) await run(`DELETE FROM threads t WHERE t.org_id=? AND t.donor_id = ANY(?::text[]) AND t.closed_at IS NULL
                AND t.opening_interaction_id IS NULL AND t.opening_gift_id IS NULL
                AND t.created_at >= ? AND t.created_at <= ?::timestamptz + INTERVAL '10 seconds'
+               AND (starts_with(t.created_by, 'system:journey') OR EXISTS (SELECT 1 FROM jsonb_to_recordset(?::jsonb) AS g(donor text, label text, due text)
+                      WHERE g.donor = t.donor_id AND g.label = t.next_step_label AND g.due = t.due_date::text))
                AND NOT EXISTS (SELECT 1 FROM cultivation_plan_steps s WHERE s.org_id = t.org_id AND s.thread_id = t.id)`,
-    [orgId, [...new Set(plans.map(p => p.donor_id))], ...between]);
+    [orgId, [...new Set(plans.map(p => p.donor_id))], ...between, JSON.stringify(going.map(s => ({ donor: donorOf.get(s.plan_id), label: s.label, due: s.due_date })))]);
 }
 
 // JOURNEYS-3 · UNDO AN APPLY. Takes the plans that apply made back out: their

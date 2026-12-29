@@ -80,11 +80,23 @@ function make(ctx) {
     const at = { done: Number(b.done) || 0, started: Number(b.started) || 0, skipped: Number(b.skipped) || 0, skips: { ...(b.skip_counts || {}) } };
     let from = at.done;
     // Saved only where it is still what this runner read. Otherwise another is on the same people, and this one stops.
+    // Somebody this one passed over can have been started meanwhile by another runner of the same add (they left the journey that
+    // kept them out). The mark says so, so with the add held they are counted as started. Once saved, nobody starts them for it.
+    let passed = [];
     const save = async p => {
       if (p.done === from) return true;
-      const { changes } = await run(`UPDATE journey_batches SET done=?, started=?, skipped=?, skip_counts=?::jsonb, error=NULL
+      const { changes } = await DBQ.withAmbientTransaction(async () => {
+        const mine = passed.filter(x => x.place < p.done);
+        passed = passed.filter(x => x.place >= p.done);
+        if (mine.length) {
+          await query("SELECT 1 FROM journey_batches WHERE id=? AND org_id=? FOR UPDATE", [id, orgId]);
+          const got = new Set((await query(`SELECT p.donor_id FROM ${WHO.mine} AND p.donor_id = ANY(?::text[])`, [orgId, id, mine.map(x => x.donorId)])).map(x => x.donor_id));
+          for (const x of mine) if (got.has(x.donorId)) for (const c of new Set([p, at])) { c.started++; c.skipped--; if (!--c.skips[x.reason]) delete c.skips[x.reason]; }
+        }
+        return run(`UPDATE journey_batches SET done=?, started=?, skipped=?, skip_counts=?::jsonb, error=NULL
                                       WHERE id=? AND org_id=? AND status='running' AND undone_at IS NULL AND undo_started_at IS NULL AND done=?`,
-        [p.done, p.started, p.skipped, JSON.stringify(p.skips), id, orgId, from]);
+          [p.done, p.started, p.skipped, JSON.stringify(p.skips), id, orgId, from]);
+      });
       from = p.done;
       return changes > 0;
     };
@@ -93,18 +105,23 @@ function make(ctx) {
     while (at.done < ids.length) {
       if (Date.now() > deadline || stopping()) return (await save(good)) ? { more: true } : { taken: true };
       const donorId = ids[at.done];
-      const go = () => maybeStartJourney(orgId, donorId, "by_hand", { forceJourneyId: b.template_id, joinOthers: b.join_others !== false, batchId: id, alreadyMine: () => startedBy(orgId, id, donorId) });
-      let r;
+      const go = () => maybeStartJourney(orgId, donorId, "by_hand", { forceJourneyId: b.template_id, joinOthers: b.join_others !== false, batchId: id, batchPlace: at.done, alreadyMine: () => startedBy(orgId, id, donorId) });
+      let r, clean = true;
       try { r = await go().catch(go); }   // once more, for a moment's trouble
       catch (e) {
+        clean = false;
         console.error(`[journey-add] ${id}: one person could not start: ${e.message}`);
+        // Their start can be saved and only their first step not opened. Then they are in the journey, and started; the hourly
+        // check opens the step (server/outreach/firstSteps.js).
+        const inIt = await startedBy(orgId, id, donorId).catch(() => null);
+        if (inIt) r = { started: true, planId: inIt.id, journeyId: inIt.template_id, name: inIt.template_name };
         if (++failing >= IN_A_ROW) { await save(good); throw e; }   // they are tried again with the rest, and not counted now
       }
       at.done++;
       if (r && r.started) at.started++;
-      else { at.skipped++; const k = (r && r.reason) || "could_not_start"; at.skips[k] = (at.skips[k] || 0) + 1; }
+      else { at.skipped++; const k = (r && r.reason) || "could_not_start"; at.skips[k] = (at.skips[k] || 0) + 1; passed.push({ donorId, place: at.done - 1, reason: k }); }
       each(donorId, r || { started: false, reason: "could_not_start" });
-      if (r) { failing = 0; good = copy(); }
+      if (clean) { failing = 0; good = copy(); }
       if (good.done - from >= GROUP && !(await save(good))) return { taken: true };
     }
     if (!(await save(at))) return { taken: true };
@@ -230,17 +247,37 @@ function make(ctx) {
   }
   // Somebody else is saving one of them (a lock not given in time, or the two of them waiting on each other).
   const busy = e => e && ["55P03", "40P01"].includes(e.code);
-  async function takeOutAll(orgId, b, who) {
-    let until = Date.now() + UNDO_TRY_MS;
+  async function takeOutThese(orgId, b, donorIds, who) {
+    const until = Date.now() + UNDO_TRY_MS;
     for (;;) {
-      const next = (await query(`SELECT DISTINCT p.donor_id FROM ${WHO.mine} AND p.status='active' ORDER BY p.donor_id LIMIT ?`, [orgId, b.id, GROUP])).map(r => r.donor_id);
-      if (!next.length) return;
-      try { await DBQ.withAmbientTransaction(() => takeOutGroup(orgId, b, next, who)); until = Date.now() + UNDO_TRY_MS; }
+      try { return await DBQ.withAmbientTransaction(() => takeOutGroup(orgId, b, donorIds, who)); }
       catch (e) {
         if (!busy(e) || Date.now() > until) throw e;
         await new Promise(r => setTimeout(r, 200));
       }
     }
+  }
+  // A group that fails for any other reason is taken one person at a time. Whoever fails alone is passed over, never the whole
+  // Undo: they are left out of the next ask, and still in the journey for the next press.
+  async function takeOutAll(orgId, b, who) {
+    const passed = [];
+    for (;;) {
+      const next = (await query(`SELECT DISTINCT p.donor_id FROM ${WHO.mine} AND p.status='active' AND NOT (p.donor_id = ANY(?::text[])) ORDER BY p.donor_id LIMIT ?`, [orgId, b.id, passed, GROUP])).map(r => r.donor_id);
+      if (!next.length) return passed.length;
+      try { await takeOutThese(orgId, b, next, who); continue; }
+      catch (e) { if (busy(e)) throw e; }
+      for (const donorId of next) {
+        try { await takeOutThese(orgId, b, [donorId], who); }
+        catch (e) { if (busy(e)) throw e; passed.push(donorId); console.error(`[journey-add] undo ${b.id}: one person could not be taken out: ${e.message}`); }
+      }
+    }
+  }
+  // Who an Undo had to pass over, by name while they are few enough to read.
+  async function passedOver(orgId, b) {
+    const names = await require("../core/personNames").names(query, orgId, (await query(`SELECT p.donor_id FROM ${WHO.mine} AND p.status='active'`, [orgId, b.id])).map(r => r.donor_id));
+    const n = names.length, who = n > 3 ? ppl(n) : n === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[n - 1]}`;
+    const out = Number(b.undone_people) || 0;
+    return `Undo took out ${num(out)} of ${ppl(out + n)}. ${who} ${n === 1 ? "is" : "are"} still in ${b.template_name}, because taking them out failed. Press Undo again to try again.`;
   }
   async function undo(req, res) {
     const orgId = req.user.orgId, id = req.params.batchId, who = actor(req);
@@ -253,16 +290,27 @@ function make(ctx) {
     await markStrays(orgId, id);
     // From here this add starts nobody else (journeyStart.js asks, in the statement that starts them). finished_at of one that
     // stopped is when it last started somebody, so a Thread she opens herself afterwards is never taken for its own.
-    await run(`UPDATE journey_batches SET undo_started_at = COALESCE(undo_started_at, NOW()),
-                 finished_at = COALESCE(finished_at, (SELECT MAX(p.created_at) FROM ${WHO.mine}), created_at)
-                WHERE id=? AND org_id=?`, [orgId, id, id, orgId]);
+    // And from here nothing of its is mailed, even to somebody this Undo is cut off before it reaches: what is waiting to send is
+    // skipped in the same save, and what would schedule, draft or send another asks first (beingUndone in journeys.js).
+    await DBQ.withAmbientTransaction(async () => {
+      await run(`UPDATE journey_batches SET undo_started_at = COALESCE(undo_started_at, NOW()),
+                   finished_at = COALESCE(finished_at, (SELECT MAX(p.created_at) FROM ${WHO.mine}), created_at)
+                  WHERE id=? AND org_id=?`, [orgId, id, id, orgId]);
+      await run(`UPDATE journey_sends SET status='skipped', reason='batch_undone', updated_at=NOW()
+                  WHERE org_id=? AND plan_id IN (SELECT p.id FROM ${WHO.mine}) AND status IN ('scheduled','failed')`, [orgId, orgId, id]);
+    });
     b = await batch(orgId, id);
-    try { await takeOutAll(orgId, b, who); }
+    let left = 0;
+    try { left = await takeOutAll(orgId, b, who); }
     catch (e) {
       console.error(`[journey-add] undo ${id}: ${e.message}`);
       b = await batch(orgId, id);
       const out = Number(b.undone_people) || 0;
       return res.status(503).json({ error: "undo_stopped", undone: out, sentence: `Undo stopped after taking out ${num(out)} of ${ppl(out + await stillIn(orgId, id))}. Press Undo again to finish.` });
+    }
+    if (left && await stillIn(orgId, id)) {
+      b = await batch(orgId, id);
+      return res.status(503).json({ error: "undo_unfinished", undone: Number(b.undone_people) || 0, sentence: await passedOver(orgId, b) });
     }
     await run(`UPDATE journey_batches SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=? AND undone_at IS NULL`, [who.id, who.name, id, orgId]);
     const n = Number((await batch(orgId, id)).undone_people) || 0;

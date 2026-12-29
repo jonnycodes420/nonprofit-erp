@@ -19,9 +19,11 @@ const JP = require("./journeyPaused");
 // FIX-116 — a journey that starts from a date the organization keeps itself.
 const FDS = require("./fieldDateStart");
 const DBQ = require("../db/query");
-// FIX-206 · SQL: the add that is starting them ($id, $id, $org; null: no add) is still going and has not been undone, and can't be
-// until this start is saved. So an Undo either finds this person or keeps them from starting.
-const NOT_UNDONE = `(?::text IS NULL OR EXISTS (SELECT 1 FROM journey_batches jb WHERE jb.id=?::text AND jb.org_id=?::text AND jb.status='running' AND jb.undone_at IS NULL AND jb.undo_started_at IS NULL FOR SHARE))`;
+// FIX-206 · SQL: the add that is starting them ($id, $id, $org, their place on its list; null: no add) is still going, has not been undone
+// and has not counted them yet, and can't until this start is saved. So an Undo either finds this person or keeps them from starting.
+const NOT_UNDONE = `(?::text IS NULL OR EXISTS (SELECT 1 FROM journey_batches jb WHERE jb.id=?::text AND jb.org_id=?::text AND jb.status='running' AND jb.undone_at IS NULL AND jb.undo_started_at IS NULL AND jb.done <= ?::int FOR SHARE))`;
+// FIX-206 · SQL: this journey (a plan's id) came from an add somebody has pressed Undo on (server/outreach/journeys.js).
+const beingUndone = planId => require("../outreach/journeys").ADD_SQL.beingUndone(planId);
 
 function mount(ctx) {
 const {
@@ -294,7 +296,7 @@ async function startOneJourney(orgId, donor, winner, triggerKey, eventKey, opts 
      // FLOWS-11: the gift that started it, so deleting that gift stops it (server/donors/giftThanks.js).
      opts.forceJourneyId ? null : (opts.giftId || null), opts.fieldDate ? JSON.stringify(opts.fieldDate) : null,
      // FIX-206: the add that started them, in the same statement, so there is never one without the other.
-     opts.batchId || null, orgId, donor.id, winner.id, donor.id, orgId, opts.batchId || null, opts.batchId || null, orgId]);
+     opts.batchId || null, orgId, donor.id, winner.id, donor.id, orgId, opts.batchId || null, opts.batchId || null, orgId, opts.batchPlace || 0]);
   } catch (e) {
     // A unique index: a concurrent fire of the same event, or the same journey, won.
     if (e.code === "23505") return { started: false, reason: "already_enrolled_for_event", eventKey };
@@ -538,8 +540,8 @@ async function advanceCultivationPlanNow(orgId, donorId, { actorId, actorName, t
   // opened, the moment FLAKE-2's lost step needed (tests/race1-concurrency).
   await raceHold.at(`journey-open:${donorId}:${plan.template_id}`);
   // FIX-206: inside a caller's transaction (an Undo's group) the step opens on that connection. A second one would wait on the
-  // first for ever.
-  const here = DBQ.ambientClient();
+  // first for ever. Only a transaction: a job that keeps one connection has none open, and its name in the change log needs one.
+  const here = DBQ.inAmbientTransaction() ? DBQ.ambientClient() : null;
   const opened = await (here ? f => f(here) : withTransaction)(async client => openThreadTx(client, {
     orgId, donorId,
     step: { type: step.step_type, label: step.label, due: step.due_date },
@@ -577,6 +579,7 @@ async function journeyStepOpened(orgId, donorId, plan, step) {
 async function journeyTemplateDraft(orgId, donorId, step) {
   const tid = String(step.draft_kind || "").startsWith("template:") ? String(step.draft_kind).slice(9) : null;
   if (!tid) return null;
+  if ((await query(`SELECT 1 WHERE ${beingUndone("?::text")}`, [step.plan_id])).length) return null;   // FIX-206
   const t = await emailCompose.templateFor(orgId, tid);
   if (!t) return null;
   const [donor] = await query("SELECT * FROM donors WHERE id=? AND org_id=? AND deleted_at IS NULL", [donorId, orgId]);
@@ -641,8 +644,9 @@ async function scheduleAutoSend(orgId, donorId, plan, step) {
   const id = newId("jsend");
   const r = await run(
     `INSERT INTO journey_sends (id,org_id,template_id,plan_id,step_id,seq,donor_id,email_template_id,auto_step_id,send_on,status,created_by,created_by_name)
-     VALUES (?,?,?,?,?,?,?,?,?,?,'scheduled',?,?) ON CONFLICT (step_id) DO NOTHING`,
-    [id, orgId, plan.template_id, plan.id, step.id, idx, donorId, tid, on.id, nextAutoSendDay(today, step.due_date), AUTO_ACTOR.id, AUTO_ACTOR.name]);
+     SELECT ?::text,?::text,?::text,?::text,?::text,?::int,?::text,?::text,?::text,?::text,'scheduled',?::text,?::text WHERE NOT ${beingUndone("?::text")}
+     ON CONFLICT (step_id) DO NOTHING`,
+    [id, orgId, plan.template_id, plan.id, step.id, idx, donorId, tid, on.id, nextAutoSendDay(today, step.due_date), AUTO_ACTOR.id, AUTO_ACTOR.name, plan.id]);
   return !!(r && r.changes);
 }
 

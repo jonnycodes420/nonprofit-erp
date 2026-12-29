@@ -4,7 +4,8 @@
 // Part of tests/dates1.test.js, in a process of its own: it kills web servers and workers, on a database nobody else uses.
 //   §1 the web server dies inside a group, the worker that takes over dies inside another, and the next one finishes: everybody
 //      is counted as started, Undo leaves nobody, and the next automatic email run mails the one person added by hand and nobody else
-//   §2 the request and the job on one add at the same moment: nobody is counted twice, and nobody left out
+//   §2 the request and the job on one add at the same moment: nobody is counted twice, and nobody left out, even when somebody one
+//      of them passed over can start by the time the other gets there
 //   §3 one person who always fails is one line; everybody after the 60th failing is "It stopped partway", with both numbers opening
 //   §4 stopped between ending a journey and starting the one that replaces it: the old one is still running
 //   §5 an Undo stopped partway, for people in two journeys: pressed again it says the whole number, and everybody has their other step
@@ -13,6 +14,13 @@
 //   §8 an add an older version left stuck: Undo finds the people it never marked, and leaves the one it can't be sure of
 //   §9 a worker told to stop hands the add back between two people, and it costs no try
 //   §10 how long: 40 people, and with FIX206_BIG=1 also 2,000 and 20,000
+// From its separate review (docs/history/FIX-206.md):
+//   §11 an Undo cut off, and nobody presses again: nothing of that add's is mailed, scheduled or drafted
+//   §12 somebody whose first step can't open did start, and is counted as started; three in a row still stop the add
+//   §13 one person who can't be taken out: everybody else is, and the answer names who is left
+//   §14 undoing a second add never puts people back into a journey whose own add was undone
+//   §15 a call somebody planned while the add ran is theirs, and Undo leaves it
+//   §16 the hourly check's rows in the change log carry its own name
 //
 // Proven able to fail (2026-12-29): against main 4a8627b, see docs/history/FIX-206.md for the counts and the planted faults.
 "use strict";
@@ -120,9 +128,10 @@ async function kill(p, signal = "SIGKILL") { if (p && p.child.exitCode === null 
   const failFor = async (name, cond) => q(`CREATE OR REPLACE FUNCTION f206_${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF ${cond} THEN RAISE EXCEPTION 'a made-up fault'; END IF; RETURN NEW; END $$`)
     .then(() => q(`CREATE TRIGGER f206_${name} BEFORE INSERT ON cultivation_plans FOR EACH ROW EXECUTE FUNCTION f206_${name}()`));
   const dropFail = name => q(`DROP TRIGGER IF EXISTS f206_${name} ON cultivation_plans`);
-  const section = async (name, fn) => { try { await fn(); } catch (e) { ok(`FIX-206 ${name} ran to the end`, false, String(e && e.stack || e).slice(0, 500)); } for (const h of holds.splice(0)) await h.release().catch(() => {}); };
+  const only = (process.env.FIX206_ONLY || "").split(",").filter(Boolean);   // a few sections by hand: FIX206_ONLY=§11,§13
+  const section = async (name, fn) => { if (only.length && !only.includes(name.split(" ")[0])) return; try { await fn(); } catch (e) { ok(`FIX-206 ${name} ran to the end`, false, String(e && e.stack || e).slice(0, 500)); } for (const h of holds.splice(0)) await h.release().catch(() => {}); };
   const fig = async (o, source, id) => (await call(web, "GET", `/figures/${source}/rows?batch=${id}`, o.tok)).body;
-  let worker = null;
+  let worker = only.length ? await boot("worker") : null;   // §1 leaves one running for the sections after it
 
   // ── §1 ────────────────────────────────────────────────────────────────────
   await section("§1", async () => {
@@ -175,6 +184,18 @@ async function kill(p, signal = "SIGKILL") { if (p && p.child.exitCode === null 
     ok("FIX-206 §2 the request and the job were on it together", both);
     ok("FIX-206 §2 60 people started, counted once each", r.status === "done" && r.started === 60 && r.skipped === 0 && r.done === 60 && (await inIt(o, j)) === 60, r);
     ok("FIX-206 §2 each has one line on the timeline", (await one("SELECT COUNT(*)::int AS n FROM interactions WHERE org_id=$1 AND note LIKE 'Journey started: Both at once%'", [o.id])).n === 60);
+  });
+
+  await section("§2b", async () => {
+    const o = await org(), ids = await people(o, 30), j = await journey(o, "Changed its mind"), h = await hold(`journey-open:${ids[10]}:${j}`);
+    const by = await call(web, "POST", `/journeys/${j}/apply`, o.tok, { donorIds: [ids[2]] });
+    const press = call(web, "POST", `/journeys/${j}/batch`, o.tok, { donorIds: ids });
+    await held(h);   // the request has passed the third person as already in it; now they are taken out, and the job, behind it, starts them
+    await call(web, "POST", `/journeys/${j}/apply/undo`, o.tok, { planIds: by.body.planIds });
+    await until(async () => (await inIt(o, j)) === 11, 5000);
+    await h.release(); await press;
+    const r = await settled(o, (await batchOf(o, j)).id), m = (await one("SELECT COUNT(*)::int AS n FROM cultivation_plans WHERE batch_id=$1", [r.batchId])).n;
+    ok("FIX-206 §2 somebody one of them passed over and the other started is counted as started", r.started === m && r.started + r.skipped === 30 && r.lines.reduce((n, l) => n + l.count, 0) === r.skipped, { started: r.started, marks: m, lines: r.lines });
   });
 
   // ── §3 ────────────────────────────────────────────────────────────────────
@@ -340,6 +361,118 @@ async function kill(p, signal = "SIGKILL") { if (p && p.child.exitCode === null 
     const u = await undo(web, o, a.body.batchId);
     ok(`FIX-206 §10 ${size.toLocaleString("en-US")} people: added in ${took} s (${a.status}), taken out in ${Math.round((performance.now() - t) / 100) / 10} s, nobody left`,
       r.status === "done" && r.started === size && u.body.undone === size && (await inIt(o, j)) === 0, { r, u: u.body });
+  });
+
+  // ── §11 ───────────────────────────────────────────────────────────────────
+  await section("§11", async () => {
+    const o = await org(), ids = await people(o, 60), [hand] = await people(o, 1, "z");
+    await H.mailTypesOn(o.id);
+    const tid = (await call(web, "POST", "/email-templates", o.tok, { starterKey: "first_gift_welcome" })).body.template.id;
+    await call(web, "PUT", `/email-templates/${tid}`, o.tok, { subject: "Thank you, {{first_name}}", publish: true });
+    const note = { type: "send", label: "Send the note", offsetDays: 0, draft: `template:${tid}` };
+    const j = await journey(o, "Two notes", { steps: [note, { ...note, label: "Send the second" }] }), first = await journey(o, "First one", { steps: [{ type: "follow_up", label: "Call them", offsetDays: 20 }] });
+    for (const i of [0, 1]) await call(web, "POST", `/journeys/${j}/steps/${i}/auto`, o.tok, { on: true, confirm: true });
+    await settled(o, (await call(web, "POST", `/journeys/${first}/batch`, o.tok, { donorIds: ids })).body.batchId);
+    const id = (await call(web, "POST", `/journeys/${j}/batch`, o.tok, { donorIds: ids })).body.batchId; await settled(o, id);
+    await call(web, "POST", `/journeys/${j}/apply`, o.tok, { donorIds: [hand] });
+    const web2 = await boot("web"), h = await hold(`journey-open:${ids[39]}:${first}`), press = undo(web2, o, id).catch(() => null);
+    await held(h); await kill(web2); await press; await h.release();
+    await until(async () => (await one("SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND state='idle in transaction'")).n === 0, 5000);
+    // One of those still in finishes the first step by hand: the second opens, and is neither scheduled nor written for review.
+    const step = await one("SELECT s.id, s.thread_id FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id=s.plan_id WHERE p.batch_id=$1 AND p.donor_id=$2 AND s.status='open'", [id, ids[59]]);
+    await q("UPDATE cultivation_plan_steps SET status='done', closed_at=NOW() WHERE id=$1", [step.id]);
+    await q("DELETE FROM threads WHERE id=$1", [step.thread_id]);
+    await q("UPDATE cultivation_plan_steps SET status='pending', thread_id=NULL WHERE org_id=$1 AND status='open' AND plan_id IN (SELECT id FROM cultivation_plans WHERE donor_id=$2)", [o.id, ids[59]]);
+    await call(web, "POST", `/journeys/${await journey(o, "Nudge", { steps: [{ type: "follow_up", label: "Look in", offsetDays: 90 }] })}/apply`, o.tok, { donorIds: [ids[59]] });
+    const opened = await one("SELECT s.id, s.status FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id=s.plan_id WHERE p.batch_id=$1 AND p.donor_id=$2 AND s.seq=2", [id, ids[59]]);
+    ok("FIX-206 §11 setup: the second email's step opened for somebody still waiting to come out", opened.status === "open", opened);
+    ok("FIX-206 §11 it is neither waiting to send nor written as a draft", !(await q("SELECT 1 FROM journey_sends WHERE step_id=$1 AND status IN ('scheduled','failed')", [opened.id])).length
+      && !(await q("SELECT 1 FROM milestone_drafts WHERE org_id=$1 AND milestone_key=$2", [o.id, `journey-step:${opened.id}`])).length);
+    // And one an older server scheduled in the same moment: the sender itself refuses it.
+    await q("UPDATE journey_sends SET status='scheduled', reason=NULL WHERE org_id=$1 AND donor_id=$2", [o.id, ids[58]]);
+    let day = addDays(civilDay(), 1); while ([0, 6].includes(new Date(day + "T12:00:00Z").getUTCDay())) day = addDays(day, 1);
+    const before = mailed.length;
+    await call(web, "POST", "/journey-sends/run", o.tok, { now: `${day}T09:30:00Z`, cap: 500 });
+    const got = mailed.slice(before);
+    ok("FIX-206 §11 an Undo cut off partway, and nobody presses again: the next morning's run mails the person added by hand and none of the 35 still in",
+      (await inIt(o, j)) >= 35 && got.length === 1 && got[0].includes(hand), { in: await inIt(o, j), got: got.length, first: got.slice(0, 3) });
+    const u = await undo(web, o, id);
+    ok("FIX-206 §11 pressed again, all 60 are out", u.body.undone === 60 && (await inIt(o, j)) <= 1, u.body);
+  });
+
+  // ── §12 ───────────────────────────────────────────────────────────────────
+  const failThreads = async cond => { await q(`CREATE OR REPLACE FUNCTION f206_t() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF ${cond} THEN RAISE EXCEPTION 'a made-up fault'; END IF; RETURN NEW; END $$`);
+    await q("DROP TRIGGER IF EXISTS f206_t ON threads"); await q("CREATE TRIGGER f206_t BEFORE INSERT ON threads FOR EACH ROW EXECUTE FUNCTION f206_t()"); };
+  await section("§12", async () => {
+    const o = await org(), ids = await people(o, 60), j = await journey(o, "Step fails"), k = await journey(o, "Steps fail");
+    await failThreads(`NEW.donor_id = '${ids[4]}'`);
+    const a = (await call(web, "POST", `/journeys/${j}/batch`, o.tok, { donorIds: ids.slice(0, 10) })).body.batchId, r = await settled(o, a);
+    ok("FIX-206 §12 somebody whose start is saved and whose first step can't open is counted as started", r.status === "done" && r.started === 10 && r.skipped === 0 && r.lines.length === 0 && (await inIt(o, j)) === 10, r);
+    await failThreads(`NEW.donor_id >= '${ids[30]}'`);
+    await call(web, "POST", `/journeys/${k}/batch`, o.tok, { donorIds: ids.slice(10) });
+    const b = (await batchOf(o, k)).id, rb = await settled(o, b);
+    ok("FIX-206 §12 three in a row still stop the add, and those three are counted as started", rb.status === "stopped" && rb.started === 23 && /27 people weren't reached/.test(rb.sentence) && (await inIt(o, k)) === 23, rb);
+    await q("DROP TRIGGER f206_t ON threads");
+  });
+
+  // ── §13 ───────────────────────────────────────────────────────────────────
+  await section("§13", async () => {
+    const o = await org(), ids = await people(o, 60);
+    const first = await journey(o, "First one", { steps: [{ type: "follow_up", label: "Call them", offsetDays: 20 }] }), sec = await journey(o, "Second one", { steps: [{ type: "thank", label: "Write to them", offsetDays: 1 }] });
+    await settled(o, (await call(web, "POST", `/journeys/${first}/batch`, o.tok, { donorIds: ids })).body.batchId);
+    const b = (await call(web, "POST", `/journeys/${sec}/batch`, o.tok, { donorIds: ids })).body.batchId; await settled(o, b);
+    await failThreads(`NEW.donor_id = '${ids[4]}'`);
+    const u = await undo(web, o, b);
+    ok("FIX-206 §13 one person who can't be taken out: the other 59 are, and it says who is left", u.status === 503 && u.body.undone === 59 && (await inIt(o, sec)) === 1
+      && u.body.sentence === `Undo took out 59 of 60 people. Person ${ids[4]} is still in Second one, because taking them out failed. Press Undo again to try again.`, { u: u.body, left: await inIt(o, sec) });
+    ok("FIX-206 §13 the add stays open to press again", (await read(o, b)).canUndo === true);
+    await failThreads(`NEW.donor_id < '${ids[0]}'`);
+    const v = await undo(web, o, b);
+    ok("FIX-206 §13 pressed once that person can be saved, it says all 60", v.status === 200 && v.body.sentence === "60 people were taken out of Second one." && (await inIt(o, sec)) === 0, v.body);
+    await q("DROP TRIGGER f206_t ON threads");
+  });
+
+  // ── §14 ───────────────────────────────────────────────────────────────────
+  await section("§14", async () => {
+    const o = await org(), ids = await people(o, 10), [A, B, D] = [await journey(o, "Aone", { exclusive: true, priority: 5 }), await journey(o, "Btwo", { exclusive: true, priority: 10 }), await journey(o, "Dthree", { exclusive: true, priority: 90 })];
+    const add = async j => { const id = (await call(web, "POST", `/journeys/${j}/batch`, o.tok, { donorIds: ids })).body.batchId; await settled(o, id); return id; };
+    const a = await add(A), b = await add(B), d = await add(D);
+    await undo(web, o, b); await undo(web, o, d);
+    const now = [await inIt(o, A), await inIt(o, B), await inIt(o, D)];
+    ok("FIX-206 §14 undoing a second add doesn't put people back into a journey whose own add was undone: they go back to the one before it", now.join() === "10,0,0", now);
+    ok("FIX-206 §14 the one left out says why, not that a journey that is gone replaced it",
+      (await q("SELECT DISTINCT replaced_reason FROM cultivation_plans WHERE org_id=$1 AND template_id=$2", [o.id, B])).map(x => x.replaced_reason).join() === "Stopped when the batch that started it was undone.");
+    ok("FIX-206 §14 each has that journey's step open", (await one("SELECT COUNT(*)::int AS n FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id=s.plan_id JOIN threads t ON t.id=s.thread_id AND t.closed_at IS NULL WHERE p.template_id=$1 AND p.status='active' AND s.status='open'", [A])).n === 10);
+    ok("FIX-206 §14 and that one's Undo takes them out", (await undo(web, o, a)).body.undone === 10 && (await one("SELECT COUNT(*)::int AS n FROM cultivation_plans WHERE org_id=$1 AND status='active'", [o.id])).n === 0);
+  });
+
+  // ── §15 ───────────────────────────────────────────────────────────────────
+  await section("§15", async () => {
+    const o = await org(), ids = await people(o, 20), j = await journey(o, "Slow add"), h = await hold(`journey-open:${ids[5]}:${j}`);
+    const press = call(web, "POST", `/journeys/${j}/batch`, o.tok, { donorIds: ids }); await held(h);
+    const t = await call(web, "POST", "/threads/plan", o.tok, { donorIds: [ids[15]], label: "Call about the gala", due: addDays(civilDay(), 2) });
+    await h.release(); await press; const id = (await batchOf(o, j)).id; await settled(o, id);
+    // Somebody else's Thread that a journey step let go of is still the add's to clear, whoever's press opened it.
+    const s = await one("SELECT s.id, s.thread_id FROM cultivation_plan_steps s JOIN cultivation_plans p ON p.id=s.plan_id WHERE p.batch_id=$1 AND p.donor_id=$2 AND s.status='open'", [id, ids[2]]);
+    await q("UPDATE cultivation_plan_steps SET thread_id=NULL WHERE id=$1", [s.id]); await q("UPDATE threads SET created_by=$2 WHERE id=$1", [s.thread_id, `u_${o.id}`]);
+    const u = await undo(web, o, id), left = await q("SELECT donor_id, next_step_label FROM threads WHERE org_id=$1 AND closed_at IS NULL", [o.id]);
+    ok("FIX-206 §15 a call somebody planned while the add ran is still there after Undo, and nothing of the add's is", t.status < 300 && u.body.undone === 20 && left.length === 1 && left[0].donor_id === ids[15] && left[0].next_step_label === "Call about the gala", { t: t.body, u: u.body, left });
+  });
+
+  // ── §16 ───────────────────────────────────────────────────────────────────
+  await section("§16", async () => {
+    const o = await org(), ids = await people(o, 3), j = await journey(o, "Every year"), [, m, d] = civilDay().split("-").map(Number);
+    await q("UPDATE cultivation_templates SET trigger_key='yearly_date', trigger_filters=$2::jsonb WHERE id=$1", [j, JSON.stringify({ month: m, day: d })]);
+    await q("UPDATE orgs SET run_background_work=TRUE WHERE id=$1", [o.id]);
+    const w = await boot("worker", { DISABLE_BACKGROUND_TICKS: "" });
+    await until(async () => (await q("SELECT 1 FROM job_schedule WHERE name='runJourneySweep'")).length, 10000);
+    await q("UPDATE job_schedule SET next_run_at=NOW() WHERE name='runJourneySweep'");
+    await until(async () => (await one("SELECT COUNT(*)::int AS n FROM cultivation_plan_steps WHERE org_id=$1 AND status='open'", [o.id])).n === ids.length, 25000);
+    const rows = async () => q("SELECT user_id, action, entity_type FROM fin_audit_log WHERE org_id=$1 AND actor_kind='system'", [o.id]);
+    await until(async () => (await rows()).some(x => /ran/i.test(x.action)), 5000);
+    const log = await rows();
+    ok("FIX-206 §16 the hourly check's own rows still carry its name", log.length > 0 && log.every(x => x.user_id === "system:job:runJourneySweep") && log.some(x => /ran/i.test(x.action)), log);
+    await kill(w);
   });
 
   await db.end(); await H.closeDb();
