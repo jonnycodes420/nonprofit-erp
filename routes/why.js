@@ -21,6 +21,7 @@ const ER = require("../server/erasure/erased");   // SAFE-7 item 3: an erased pe
 const { NOT_ERASED } = require("../shared/numbers/pickable");   // SAFE-7 item 4: no name finds an erased person
 const AW = require("../server/ai/appealWhy");
 const P = require("../server/wealth/prospect");
+const RR = require("../server/auth/roleRules");
 const GR = require("../server/groups/groups");
 const FS = require("../server/figures");
 const lapseRule = require("../shared/numbers/lapseRule");   // FIX-51: the one lapse rule
@@ -257,6 +258,7 @@ async function showMe(req, res, typed, preset = null) {
   if (asking && rows.length) {
     const E = require("../server/insights/engagement");
     maySee = await P.canSee(req.user.userId, req.user.orgId);
+    if (maySee) RR.took(req, "majorGifts");
     const ids = rows.map(r => r.id);
     const screens = maySee ? await P.latestScreening(orgId, ids) : new Map();
     const [askList, rtg] = await Promise.all([
@@ -331,6 +333,7 @@ async function whyAskHandler(req, res) {
     return res.json({ answered: false, sentence: Sx.CANT_ANSWER, question: { text: typed } });
   }
   a.key = key;
+  if (key === "more") RR.took(req, "majorGifts");
   await logQuestion(req.user.orgId, logged, key, true);
   const params = { q: key, ...(campaign ? { campaign } : {}), ...(donor ? { donor } : {}), ...(key === "call" ? { user: req.user.userId } : {}) };
   const G = await guide();
@@ -564,6 +567,7 @@ async function runQueryPlan(req, plan, typed, source) {
   if (AQ.usesWealth(plan) && !(await require("../server/wealth/access").maySee(req.user.userId, req.user.orgId))) {
     return { answered: false, refused: true, kind: "answer", sentence: require("../server/wealth/access").REFUSAL.sentence, question: { text: typed }, followUps: [] };
   }
+  if (AQ.usesWealth(plan)) RR.took(req, "wealth");
   const today = orgToday(await orgTz(req.user.orgId));
   // ATLAS-24 item 2: a count in a screen family is the screen's (server/atlas/askBridge.js), in the box as in Atlas.
   const br = await require("../server/atlas/askBridge").answer(req, plan, typed, { query, today }).catch(e => { console.error("[ask] bridge:", e.message); return null; });
@@ -640,6 +644,7 @@ async function personAnswer(req, res, { donor, intent, campaign, typed }) {
   const a = await WHY.answer(orgId, "person", { donor, intent, campaign, user: req.user.userId }, { computeDriftForDonors });
   if (!a) return res.status(404).json({ error: "Donor not found" });
   a.key = "person";
+  if (a.took) RR.took(req, ...a.took);
   const generic = { ask: "What should I ask this person for?", next: "What's the next step with this person?", changed: "Why did this person's giving change?" }[a.intent];
   await logQuestion(orgId, typed || generic, "person", true);
   const qText = typed || generic.replace("this person", a.donor.name);

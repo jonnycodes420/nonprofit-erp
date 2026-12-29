@@ -747,7 +747,8 @@ async function runSavedReportScheduleForOrg(org, { weekKey, force = false } = {}
       <table style="border-collapse:collapse">${head ? `<tr>${head}</tr>` : ""}${body}</table>
       ${out.totals.count > 20 ? `<p style="font-size:12px;color:#5a554f">and ${out.totals.count - 20} more.</p>` : ""}
       <p><a href="${link}">Open the report in Steward</a></p></div>`;
-    const ok = await sendGiftAlertEmail(org, owner.email, `${r.name}: your weekly report`, html);
+    const told = {}, ok = await sendGiftAlertEmail(org, owner.email, `${r.name}: your weekly report`, html, told);
+    if (told.unsure) { skipped++; continue; }   // FIX-190: it may have gone, so this week stays taken and nothing says it went
     if (!ok) { await run("DELETE FROM saved_report_sends WHERE id=?", [reserved[0].id]); skipped++; continue; }
     await run("UPDATE saved_reports SET last_sent_at=NOW() WHERE id=?", [r.id]);
     sent++;

@@ -1,10 +1,11 @@
 // server/atlas/agent/lend.js · AGENT-6. WHAT routes/atlas.js LENDS THE AGENT, as one object, so the route keeps one line.
 "use strict";
 const { conversationIds } = require("../conversation");
-const IS = require("../inContext/screen");
+const IS = require("../inContext/screen"), RR = require("../../auth/roleRules");
 
 function lend(req, { today, prior, onPage }, d) {
   const orgId = req.user.orgId;
+  if (prior && prior.took.length) RR.took(req, ...prior.took);   // FIX-232: it reads the conversation, so it takes what that took
   return {
     query: d.query, run: d.run, newId: d.newId, actor: d.actor, parse: d.parse, today, onPage, figureDeps: d.figureDeps, gate: req.atlasCtx.gate, client: d.anthropicFor,
     follows: prior ? prior.id : null, screen: IS.clean(req.body && req.body.screen),

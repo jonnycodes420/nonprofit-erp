@@ -704,9 +704,7 @@ app.put("/recurring/subs/:subId/fund", requireAuth, checkWriteAccess, wrap(async
     fundId ? `Changed their recurring gift's designation to ${fundName}` : "Cleared their recurring gift's fund designation", actorName);
   const donorNotified = await sendRecurringDonorEmail(org, { id: sub.donor_id, email: sub.donor_email, name: sub.donor_name },
     "Your recurring gift's designation changed",
-    fundId
-      ? `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift to ${orgPublic} now supports ${fundPublic}. Future charges will be designated there.`
-      : `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift to ${orgPublic} is no longer designated to a specific fund; it will support the organization's general work.`);
+    require("./fundChanged").fundChangedWords({ amount: sub.amount, interval: sub.interval, org: orgPublic, fundId, fundPublic }));
   res.json({ ok: true, fundId, fundName, donorNotified });
 }));
 
@@ -869,7 +867,7 @@ async function loadLiveProposal(token) {
   const rows = await query(
     `SELECT p.*, d.name AS donor_name, d.email AS donor_email,
             o.name AS org_name, o.org_slug, o.stripe_account_id,
-            f.name AS fund_name
+            ${require("../shared/publicFacts").DONOR_FUND_NAME("f")} AS fund_name   -- FIX-236: the donor reads this page
        FROM recurring_proposals p
        JOIN donors d ON d.id = p.donor_id AND d.org_id = p.org_id
        JOIN orgs o ON o.id = p.org_id
@@ -1417,6 +1415,10 @@ app.post("/recurring/:donorId/resend", requireAuth, wrap(async (req, res) => {
   const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: donor.email, what: "Failed-payment notice", by: actor(req) });
   const result = await sendDunningEmail(orgRows[0], donor, rs, { _stewardConfirm: confirm });
   if (result.refused) return res.status(400).json({ error: require("../core/whyNotSent").notSentSentence("The notice", { reason: result.refused }) });
+  if (result.unsure) {   // FIX-190: it may have gone, so nothing says it did or it didn't
+    await logRecoveryEvent(orgId, donor.id, rs.stripe_subscription_id, "dunning_unsure", null, { manual: true });
+    return res.status(502).json({ sent: false, error: require("../core/whyNotSent").notSentSentence("The notice", { error: result.error }) });
+  }
   if (!result.sent) return res.status(502).json({ sent: false, error: "The email provider rejected the send, nothing was recorded as sent. Try again shortly." });
   await logRecoveryEvent(orgId, donor.id, rs.stripe_subscription_id, "dunning_sent", null, { manual: true });
   res.json({ sent: true });

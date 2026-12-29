@@ -150,7 +150,7 @@ export function letterFields({ donor, gifts, org, today = "" }) {
       : list.length > 2 ? `${list.length} dates between ${formatLetterDate(list[0].date)} and ${formatLetterDate(list[list.length - 1].date)}` : "",
     gift_word: list.length > 1 ? "gifts" : "gift",
     gift_list: list.map(g => `${formatLetterDate(g.date) || "No date"}  ${formatCents(toCents(g.amount))}${g.fund ? `  (${g.fund})` : ""}`).join("\n"),
-    fund: funds.length === 1 ? funds[0] : "",
+    fund: funds.length === 1 && list.every(g => g.fund) ? funds[0] : "",   // FIX-236: only when every gift went to it
     tribute,
     org_name: org.name || "",
     signer: org.signer || "",

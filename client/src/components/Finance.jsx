@@ -119,9 +119,9 @@ function FundModal({ fund, onSave, onClose }) {
           <input value={form.description} onChange={set("description")} placeholder="Purpose of this fund" style={inp}/>
         </div>
         <div>
-          <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>Name donors see in a thank-you</div>
+          <div style={{ fontSize:11, color:T.ink3, marginBottom:4 }}>Name donors see</div>
           <input value={form.public_name} onChange={set("public_name")} placeholder="e.g. our new training boat" style={inp}/>
-          <div style={{ fontSize:11, color:T.ink3, marginTop:4, lineHeight:1.45 }}>Leave it blank to use the fund name. Gifts to your general fund say &ldquo;where it&rsquo;s needed most.&rdquo;</div>
+          <div style={{ fontSize:11, color:T.ink3, marginTop:4, lineHeight:1.45 }}>Donors only ever read this name. Leave it blank and their letters and pages won&rsquo;t name the fund. A thank-you for your general fund says &ldquo;where it&rsquo;s needed most.&rdquo;</div>
         </div>
         <label style={{ display:"flex", alignItems:"center", gap:8, fontSize:13, color:T.ink, cursor:"pointer" }}>
           <input type="checkbox" checked={form.restricted} onChange={e => setForm(p => ({ ...p, restricted: e.target.checked }))}/>

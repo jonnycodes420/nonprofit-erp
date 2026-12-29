@@ -9,7 +9,7 @@
 // "your gifts of $A and $B", "making it $X") from the gift rows as they are now.
 //
 // Pure. `g` is { cents: [each gift's cents, in order], date: "YYYY-MM-DD" | null, fund: name | null,
-// general: true when the gift went to the org's general fund }.
+// general: true when the gift went to the org's general fund, known: [its campaign's and event's names] (FIX-236) }.
 "use strict";
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -26,7 +26,8 @@ const longDay = d => {
   return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}` : null;
 };
 
-const AMT = String.raw`\$\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\$\d+(?:\.\d{1,2})?`;
+// FIX-236: one way to read an amount. With two ("$5" as either half), a list of them doubled the work with each one.
+const AMT = String.raw`\$(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?(?!\d|,\d|\.\d)`;
 const LIST = `(?:${AMT})(?:(?:, | and )(?:${AMT}))*`;
 const DAY = String.raw` on (?:${MONTHS.join("|")}) \d{1,2}, \d{4}`;
 const GENERAL = ", which will go where it's needed most";
@@ -38,12 +39,64 @@ const MAKING = new RegExp(`(\\bmaking it )(${AMT})`, "g");
 const leadFor = (lead, n) => (n > 1 ? lead.replace(/gift of $/, "gifts of ") : lead.replace(/gifts of $/, "gift of "));
 const EACH_ONE = "Each one is a real help", IT_IS = "It is a real help";
 
+// FIX-236: A DONOR READS A FUND'S PUBLIC NAME OR NONE. Saved drafts hold the fund's own name, or one it had before. Wherever a draft
+// says a gift went " to <name>", that is now the fund's public name, the general fund's words, or the gift's own campaign or event;
+// anything else is a name nobody chose for donors, and goes. `g.names`: every name the organization's funds have, longest first.
+// Only the name goes: the sentence after it is never read past (nameEnd), and a person's own words that aren't a place a gift went
+// ("your gifts of $500 to date") stay as they are.
+const GIFT_SAID = new RegExp(`\\b(?:gifts? of |first gift, |pledge of |making it )(?:${LIST})(?:${DAY})?|\\byour (?:first )?gift(?=(?: to |, which will go)[^\\n]{1,300}?, and for making it \\$)`, "g");
+const AND_MAKING = ", and for making it $";
+const DRAFT_NEXT = /^\.(?: (?:Giving every|Starting here|It is|It has been|That makes|That is \d|A gift this|You have given|Each one|We are honored)|[ \t]*(?:\n|$))/;   // draftNote.js's sentences, or the line's end
+const OPENS = /^(?:It|That|This|These|Those|You|Your|We|Our|I|The|They|Their|A|An|Each|Giving|Starting|Thanks?|And|But|With|In|On|My|He|She|What|When|Because|Every)\b/;
+const BEFORE_A_NAME = /(?:^|\s)(?:St|Ste|Mt|Ft|Dr|Mr|Mrs|Ms|Fr|Rev)$/;
+// Where the name at the start of `s` ends. Its own full stops stay inside it: "St. Anselm's", or capitals up to a full stop that a draft's own sentence follows.
+function nameEnd(s, names) {
+  for (const n of names) if (n && s.startsWith(n) && /^(?:[.,;!?\n]|$| [a-z])/.test(s.slice(n.length))) return n.length;
+  const line = s.slice(0, 300).split("\n")[0];
+  for (let i = 0; i < line.length; i++) {
+    const rest = line.slice(i + 1);
+    if (/[;!?]/.test(line[i])) return i;
+    if (line[i] === "," && /^ [a-z]/.test(rest) && !DRAFT_NEXT.test(line.slice(Math.max(i, line.indexOf(".", i))))) return i;
+    if (line[i] !== "." || !/^(?: |$)/.test(rest)) continue;
+    const next = rest.trimStart();
+    if (!next || OPENS.test(next) || DRAFT_NEXT.test(line.slice(i))) return i;
+    const run = /^(?:(?:[A-Z0-9][\w'’&-]*|of|the|and|for|&)(?: |(?=\.)))+(?=\.)/.exec(next);   // "Merry Christmas." is hers, unless a draft's sentence follows
+    if (!BEFORE_A_NAME.test(line.slice(0, i)) && !(run && DRAFT_NEXT.test(next.slice(run[0].length)))) return i;
+  }
+  return line.length;
+}
+function restateFund(text, g) {
+  if (text == null || !g || !Array.isArray(g.known)) return text;
+  const t = String(text), names = [...(g.names || []), ...g.known, g.fund].filter(Boolean).sort((a, b) => b.length - a.length);
+  let out = "", at = 0, named = false, place = -1;   // `place`: where a draft that names no fund says the one it has now
+  for (const m of t.matchAll(GIFT_SAID)) {
+    const end = m.index + m[0].length;
+    if (end <= at) continue;
+    const s = t.slice(end, end + 400), making = /gift$/.test(m[0]) ? s.indexOf(AND_MAKING) : -1;
+    out += t.slice(at, end); at = end;
+    let was = "";
+    if (s.startsWith(GENERAL)) was = GENERAL;
+    else if (s.startsWith(" to ")) {
+      const name = s.slice(4), n = making > 0 ? making - 4 : nameEnd(name, names), said = name.slice(0, n);
+      if (making > 0 || names.includes(said) || /^(?:[^a-z]|(?:our|the|my|an?|his|her|their|this) )/.test(said) || (/^\. /.test(name.slice(n)) && DRAFT_NEXT.test(name.slice(n)))) was = ` to ${said}`;
+    }
+    if (!was) { if (place < 0 && DRAFT_NEXT.test(s)) place = out.length; continue; }
+    at += was.length;
+    if (g.fund) { out += ` to ${g.fund}`; named = true; }
+    else if (was !== GENERAL && g.known.includes(was.slice(4))) out += was;
+    else if (g.general) out += GENERAL;
+  }
+  out += t.slice(at);
+  return g.fund && !named && place >= 0 ? `${out.slice(0, place)} to ${g.fund}${out.slice(place)}` : out;
+}
+
 function restateGift(text, g) {
   if (text == null || !g || !Array.isArray(g.cents) || !g.cents.length) return text;
+  text = restateFund(text, g);
   const amount = g.cents.length > 1 ? listWords(g.cents) : usd(g.cents[0]);
   const day = longDay(g.date);
   const fundPart = old => {
-    if (!old) return old;
+    if (!old || g.known) return old;   // FIX-236: restateFund has said it
     if (g.general) return GENERAL;
     if (g.fund) return ` to ${g.fund}`;
     return old;
@@ -81,4 +134,4 @@ function staleFigures(text, g) {
   return out;
 }
 
-module.exports = { restateFirst, saysFirst, restateGift, staleFigures, usd, longDay };
+module.exports = { restateFirst, saysFirst, restateGift, restateFund, staleFigures, usd, longDay };

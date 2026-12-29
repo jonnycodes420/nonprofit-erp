@@ -10,12 +10,12 @@
 // and is no longer drawn as late. A read only: nothing here writes.
 "use strict";
 
-async function rhythmForUnit(query, orgId, donorId, rhythm, today) {
+async function rhythmForUnit(query, orgId, donorId, rhythm, today, viewer = null) {
   if (!rhythm || !(rhythm.dueNow || rhythm.late)) return rhythm;
   const DS = require("./donorStatus");
   const { row } = await DS.statusFor(orgId, donorId, { today });
-  const through = await require("./currentThrough").currentThrough(query, orgId, donorId, row, today);
-  if (!through) return rhythm;
+  const through = await require("./currentThrough").currentThrough(query, orgId, donorId, row, today, viewer);
+  if (!through || !through.name) return rhythm;   // FIX-232: a link that isn't theirs is no link: their own giving, as it is
   return {
     ...rhythm,
     sentence: `Their own giving: ${rhythm.dueNow ? "due now" : "late"}. Current through ${through.name}.`,

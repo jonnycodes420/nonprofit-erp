@@ -349,17 +349,20 @@ async function runBoardPackScheduleForOrg(org, { today, force = false } = {}) {
     [newId("bpk"), org.id, s.id, periodKey, pack.period.label, to.length]);
   if (!reserved.length) return { sent: 0, skipped: 1, reason: "already sent for this period" };
   const pdf = await renderBoardPackPdf(pack);
-  let sent = 0;
+  let sent = 0, unsure = 0;   // FIX-190: `unsure` may have gone, so the period stays taken; it is never counted as sent
   for (const addr of to) {
-    if (await sendBoardPackEmail(org, addr, `${pack.title} · ${pack.period.label}`, boardPackEmailHtml(pack), pdf, boardPackFilename(pack))) sent++;
+    const told = {};
+    if (await sendBoardPackEmail(org, addr, `${pack.title} · ${pack.period.label}`, boardPackEmailHtml(pack), pdf, boardPackFilename(pack), told)) sent++;
+    else if (WNS.mayHaveGone(told.error)) unsure++;
   }
-  if (!sent) {
+  if (!sent && !unsure) {
     await run("DELETE FROM board_pack_sends WHERE id=?", [reserved[0].id]);
     return { sent: 0, skipped: to.length, reason: "nothing was accepted" };
   }
   await run("UPDATE board_pack_sends SET recipients=? WHERE id=?", [sent, reserved[0].id]);
+  if (!sent) return { sent: 0, unsure, skipped: to.length, periodKey, reason: "it may have gone: the email service didn't confirm it" };
   await run("UPDATE board_pack_schedules SET last_sent_at=NOW() WHERE id=?", [s.id]);
-  return { sent, skipped: to.length - sent, periodKey, period: pack.period.label };
+  return { sent, ...(unsure ? { unsure } : {}), skipped: to.length - sent, periodKey, period: pack.period.label };
 }
 
 // Ops/test hook: drive the exact scheduled path for the caller's org.

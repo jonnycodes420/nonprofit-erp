@@ -25,7 +25,7 @@ async function answer(req, plan, typed, { query, today }) {
   for (const s of [].concat(st)) {
     let ans = null;
     await RS.run(s, { log: async a => { if (a && a.line) lines.push(String(a.line)); return "ask-bridge"; }, save: async (id, x) => { ans = x; },
-      get, query, orgId: req.user.orgId, parse: x => (typeof x === "string" ? JSON.parse(x) : x), role: req.user.role });
+      get, query, orgId: req.user.orgId, parse: x => (typeof x === "string" ? JSON.parse(x) : x), role: req.user.role, viewer: req.user });
     if (ans && Array.isArray(ans.people)) people = people.concat(ans.people);
   }
   if (!lines.length || /^I couldn't read/.test(lines[0])) return null;

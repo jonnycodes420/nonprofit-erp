@@ -1133,12 +1133,12 @@ app.post("/volunteer-hub/magic-link", requireAuth, checkWriteAccess, wrap(async 
       html: `<p>Here is your volunteer page. It shows the shifts you are signed up for, and you can cancel or log hours from it.</p>
              <p><a href="${url}">Open my volunteer page</a></p>
              <p style="font-size:13px;color:#5a554f">The link works for ${VOL_LINK_DAYS} days.</p>`,
-    }).catch(e => ({ error: { message: e.message } }));
+    }).catch(e => ({ error: e }));
     if (!out || out.error) {
       const why = (out && out.error && out.error.message) || "no answer";
       console.error("[volunteer] magic link mail:", why);
-      return res.json({ url, sent: false, providerError: why,
-        message: `Here is the link. The email to ${p.email} did not go: the email provider said "${why}". Copy the link and send it yourself.` });
+      const maybe = !out || require("../server/core/whyNotSent").mayHaveGone(out.error);   // FIX-190
+      return res.json({ url, sent: false, providerError: why, message: maybe ? `Here is the link. The email service didn't confirm the email to ${p.email}, so it may have gone. Ask them, or copy the link and send it yourself.` : `Here is the link. The email to ${p.email} did not go: the email provider said "${why}". Copy the link and send it yourself.` });
     }
     return res.json({ url, sent: true, message: `Sent to ${p.email}.` });
   }

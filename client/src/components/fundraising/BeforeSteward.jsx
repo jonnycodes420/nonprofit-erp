@@ -25,7 +25,7 @@ export function BeforeSteward({ before, rows, children, startOpen = false, onCha
     try {
       const r = await apiFetch("/thank-yous/before/clear", { method: "POST" });
       if (onChanged) onChanged();
-      if (r.undo) offerUndo({ message: r.sentence, undoAction: async () => { const y = await apiFetch(r.undo.path, { method: "POST" }); if (onChanged) onChanged(); return y; } }, "thank-you");
+      if (r.undo) offerUndo({ listed: true, message: r.sentence, undoAction: async () => { const y = await apiFetch(r.undo.path, { method: "POST" }); if (onChanged) onChanged(); return y; } }, "thank-you");
     } catch (e) { setErr(errorMessage(e, "Those drafts were not cleared.")); }
     setBusy(false);
   };
