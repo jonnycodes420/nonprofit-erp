@@ -25,12 +25,29 @@ function unfilledIn(text, { square = false } = {}) {
 // "<<First Name>>" typed as HTML is not a tag, so it stays.
 const ENTITY = { nbsp: " ", lt: "<", gt: ">", quot: "\"", apos: "'", rsquo: "’", lsquo: "‘", laquo: "«", raquo: "»", lbrace: "{", lcub: "{", rbrace: "}", rcub: "}", amp: "&" };
 const letter = n => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " ");
+const LINES = new Set("p div br hr h1 h2 h3 h4 h5 h6 ul ol li table tbody tr td th blockquote".split(" "));
+const PIECE = /<!--|<(style|script)\b|(?<!<)<\/?([a-z][a-z0-9]*)[^<>]*>|&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi;
+const CLOSES = { comment: /-->/g, style: /<\/style\s*>/gi, script: /<\/script\s*>/gi };
+// Read once, left to right, so nothing taken out can make a tag of what is around it. For searching: never put on a page.
+// A comment or a style sheet that is never closed is read as words: better to find too much than to miss a field.
 function wordsOfHtml(html) {
-  return String(html == null ? "" : html)
-    .replace(/<!--[\s\S]*?-->/g, " ").replace(/<(style|script)\b[\s\S]*?<\/\1\s*>/gi, " ")
-    .replace(/(?<!<)<\/?(?:p|div|br|hr|h[1-6]|ul|ol|li|table|tbody|tr|td|th|blockquote)\b[^<>]*>/gi, "\n")
-    .replace(/(?<!<)<\/?[a-z][^<>]*>/gi, "")
-    .replace(/&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi, (all, d, x, name) => (d ? letter(Number(d)) : x ? letter(parseInt(x, 16)) : ENTITY[name.toLowerCase()] || all));
+  const text = String(html == null ? "" : html), piece = new RegExp(PIECE), open = new Set();
+  let out = "", at = 0, m;
+  while ((m = piece.exec(text))) {
+    const [all, sheet, tag, dec, hex, name] = m;
+    let end = m.index + all.length, words;
+    if (all === "<!--" || sheet) {
+      const kind = sheet ? sheet.toLowerCase() : "comment", close = CLOSES[kind];
+      close.lastIndex = end;
+      const shut = open.has(kind) ? null : close.exec(text);
+      if (shut) { end = shut.index + shut[0].length; words = " "; } else { open.add(kind); words = all; }
+    } else if (tag) words = LINES.has(tag.toLowerCase()) ? "\n" : "";
+    else if (dec || hex) words = letter(dec ? Number(dec) : parseInt(hex, 16));
+    else words = ENTITY[name.toLowerCase()] || all;
+    out += text.slice(at, m.index) + words;
+    at = piece.lastIndex = end;
+  }
+  return out + text.slice(at);
 }
 
 const andList = a => (a.length < 2 ? a.join("") : `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}`);

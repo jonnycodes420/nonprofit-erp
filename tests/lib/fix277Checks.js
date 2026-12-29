@@ -21,7 +21,7 @@ async function pure({ ok }) {
   const HTML = [
     ["<p>Dear {first name},</p>", ["{first name}"]], ["<p>Dear {first <b>name</b>},</p>", ["{first name}"]], ["<p>Dear {first&nbsp;name},</p>", ["{first name}"]],
     ["<p>Dear &lt;&lt;First Name&gt;&gt;,</p>", ["<<First Name>>"]], ["<p>Dear <<First Name>>,</p>", ["<<First Name>>"]], ["<p>Dear &#123;first name&#x7D;,</p>", ["{first name}"]],
-    ["<style>p{color} .a{b}</style><!--[if mso]>{x}<![endif]--><p style=\"--a:{b}\">Hi</p>", []], ["<p>{one</p><p>two}</p>", []], ["<p>Dear {{first_name}},</p>", []],
+    ["<style>p{color} .a{b}</style><!--[if mso]>{x}<![endif]--><p style=\"--a:{b}\">Hi</p>", []], ["<p>{one</p><p>two}</p>", []], ["<!-- <b>Dear {first name}", ["{first name}"]], ["<style>{a}</style><!-- {b} --><p>{first name}", ["{first name}"]], ["<p>Dear {{first_name}},</p>", []],
   ];
   for (const [h, want] of HTML) ok(`§9 an email is read as a person reads it: ${h}`, same(u.unfilledIn(u.wordsOfHtml(h)), want), u.unfilledIn(u.wordsOfHtml(h)));
   // MUST NEVER HAPPEN: one of Steward's own starters is held.
