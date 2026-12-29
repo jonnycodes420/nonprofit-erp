@@ -31,6 +31,7 @@ function corroboration(p, rec) {
 const emailsDisagree = (p, rec) => !!(lc(p.email) && rec && lc(rec.email) && lc(p.email) !== lc(rec.email));
 
 const GROUPS = {
+  sameEmail: "Same email as someone in Steward, but a different name",
   sameName: "More than one person in Steward has this name",
   otherEmail: "Same name as someone in Steward, but a different email",
 };

@@ -206,7 +206,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       w = await worker(); await finished(f.run); await settle(o);
       const p = await api("GET", `/imports/${f.run}/progress`, o.tok), after = await facts(o);
       same("§5 one row's credit fails: only that credit is missing", after, { ...whole.plain, credits: whole.plain.credits - 1, credited: whole.plain.credited - 1, job: whole.plain.job.replace("0 errors", "1 errors") });
-      ok("§5 …and it is listed with the import's errors", p.body.errors.length === 1 && /planted/.test(p.body.errors[0].error) && p.body.errors[0].rows === `recent gift ${back(3)}`, p.body.errors);
+      ok("§5 …and it is listed with the import's errors", p.body.errors.length === 1 && /planted/.test(p.body.errors[0].error) && p.body.errors[0].rows === `recent gift ${back(3)}` && p.body.errors[0].saved === true, p.body.errors);
       await q("DROP FUNCTION f163_refuse() CASCADE");
 
       // ── §6 · a match's pledge was made, and the stop came before it was put on the gift ──

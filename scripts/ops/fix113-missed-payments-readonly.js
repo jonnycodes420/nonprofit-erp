@@ -25,13 +25,13 @@ const DB_URL = process.env.DATABASE_URL;
 if (!DB_URL || !process.env.STEWARD_CREDENTIAL_KEY) { console.error("Set DATABASE_URL and STEWARD_CREDENTIAL_KEY."); process.exit(1); }
 const DAYS = 180, MAX_PAGES = 200, SHOWN = 50;
 
-async function readAll(source, day, openBag, normalizeRow) {
-  const use = sources.getAdapter(source.provider), since = addDays(day, -DAYS), http = sources.readOnlyHttp(source.provider);
+async function readAll(source, org, openBag, normalizeRow) {
+  const day = orgToday(org), use = sources.getAdapter(source.provider), since = addDays(day, -DAYS), http = sources.readOnlyHttp(source.provider);
   const credentials = source.credentials_sealed ? await openBag(source.credentials_sealed, { aad: source.org_id }) : {};
   const good = new Map(), odd = new Map();
   let cursor = null, page = 0, done = false;
   while (!done && page++ < MAX_PAGES) {
-    const out = await use.fetchRows({ credentials, since, until: day, cursor, http, today: day, backfill: false, config: configOf(source) });
+    const out = await use.fetchRows({ credentials, since, until: day, cursor, http, today: day, timezone: org.timezone, backfill: false, config: configOf(source) });
     for (const raw of out.rows || []) { const n = normalizeRow(raw, { provider: source.provider }); if (n.ok && n.row.status !== "failed" && n.row.amountCents > 0 && n.row.occurredAt >= since) good.set(String(n.row.externalId), n.row.amountCents); }
     for (const w of out.waiting || []) if (w.externalId) odd.set(String(w.externalId), w.reason);
     for (const id of out.over || []) odd.set(String(id), "failed");
@@ -54,7 +54,7 @@ async function main() {
       const at = `${s.org_id}  ${s.provider}`;
       if (firstReadOf(s).needed || !sources.getAdapter(s.provider)) { console.log(`${at}: its history hasn't been imported yet, so nothing is missing`); continue; }
       let read;
-      try { read = await readAll(s, orgToday(s.timezone), openBag, normalizeRow); }
+      try { read = await readAll(s, { timezone: s.timezone }, openBag, normalizeRow); }
       catch (e) { all.unread++; console.log(`${at}: couldn't be read (${e.status || e.code || "error"}). Open its card and press Check now, then run this again.`); continue; }
       const ids = [...read.good.keys(), ...read.odd.keys()], keys = ids.map(id => `${s.provider}:${id}`);
       const gifts = new Set((await c.query(`SELECT external_id AS k FROM gifts WHERE org_id=$1 AND external_id = ANY($2::text[])

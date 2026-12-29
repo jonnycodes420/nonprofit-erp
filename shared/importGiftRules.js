@@ -30,6 +30,8 @@ export const unreadableDateReason = words => `a date Steward couldn't read ("${s
 export const EMAIL_ONLY_REASON = (email, shift = null) => shift
   ? `only an email (${email}), no name: this row has ${shift.cells} cells where the header has ${shift.header}, so its columns read shifted (look for a comma inside a name or address that is not in quotes)`
   : `only an email (${email}), no name`;
+// FIX-152: two people in the file share the email, so a row with nothing else could be either's
+export const EMAIL_SHARED_REASON = names => `only an email, and ${names.length} people in this file share it: ${names.length < 3 ? names.join(" and ") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`}`;
 export const REFUND_UNMATCHED = cents => `a refund with no gift to match (${fmt$(cents)})`;
 
 // One per understand() call: the first line each gift ID was on. The same ID on
@@ -39,14 +41,14 @@ export const REFUND_UNMATCHED = cents => `a refund with no gift to match (${fmt$
 export function giftIdOnce() {
   const seen = new Map();
   return {
-    check({ giftId, key = giftId, sheet, line, cents, date, who, fund = "" }) {
+    check({ giftId, key = giftId, sheet, line, cents, date, who, email = "", fund = "" }) {
       const id = s(giftId);
       if (!id) return null;
       const k = s(key).toLowerCase();   // FIX-112: two sponsors can number a grant alike, so the key says whose it is
       const first = seen.get(k);
-      if (!first) { seen.set(k, { sheet, line, cents, date, who, fund: s(fund).toLowerCase() }); return null; }
+      if (!first) { seen.set(k, { sheet, line, cents, date, who, email, fund: s(fund).toLowerCase() }); return null; }
       // a $100 split $50 / $50 across two funds is two lines of one ID with the same amount: the fund tells them apart
-      if (first.cents !== cents || String(first.date || "") !== String(date || "") || first.who !== who || first.fund !== s(fund).toLowerCase()) return { split: true };
+      if (first.cents !== cents || String(first.date || "") !== String(date || "") || (first.who !== who && !(email && first.email === email)) || first.fund !== s(fund).toLowerCase()) return { split: true };
       const where = first.sheet === sheet ? `row ${first.line}` : `${first.sheet} row ${first.line}`;
       return { reason: `gift ID ${id} is already on ${where} of this file, so it is one gift`, repeatOf: first.line, repeatId: id };
     },
