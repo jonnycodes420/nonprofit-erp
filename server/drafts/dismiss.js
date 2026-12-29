@@ -32,7 +32,6 @@ function parse(body) {
   return out;
 }
 const flat = by => KINDS.flatMap(k => by[k].map(id => ({ kind: k, id })));
-const j = v => { if (v == null || typeof v !== "string") return v; try { return JSON.parse(v); } catch { return null; } };
 
 async function archive({ query, run }, orgId, by, who) {
   const done = { milestone: [], agent: [], thank_you: [] };
@@ -75,15 +74,10 @@ async function restore({ query, run }, orgId, by) {
         await run(`UPDATE atlas_actions SET state = 'waiting', waits = true, updated_at = NOW() WHERE id = ? AND org_id = ?`, [a.id, orgId]);
         // A card the line settled as discarded waits again too.
         if (!a.request_id || !a.card_id) continue;
-        const [m] = await query("SELECT cards FROM voice_memos WHERE id = ? AND org_id = ?", [a.request_id, orgId]);
-        const cards = j(m && m.cards);
-        if (!Array.isArray(cards)) continue;
-        let changed = false;
-        const next = cards.map(c => {
-          if (c.id !== a.card_id || c.state !== "discarded") return c;
-          changed = true; const { by: _by, ...rest } = c; return { ...rest, state: "waiting" };
-        });
-        if (changed) await run("UPDATE voice_memos SET cards = ? WHERE id = ? AND org_id = ?", [JSON.stringify(next), a.request_id, orgId]);
+        // Only that card, in one statement (FIX-198): the list written back whole could undo another tab's answer on the next one.
+        await run(`UPDATE voice_memos SET cards = (SELECT jsonb_agg(CASE WHEN c.v->>'id' = ? AND c.v->>'state' = 'discarded' THEN (c.v - 'by') || '{"state":"waiting"}'::jsonb ELSE c.v END ORDER BY c.n)
+                                                     FROM jsonb_array_elements(cards) WITH ORDINALITY AS c(v, n))
+                    WHERE id = ? AND org_id = ? AND jsonb_typeof(cards) = 'array' AND jsonb_array_length(cards) > 0`, [a.card_id, a.request_id, orgId]);
       }
     }
   }

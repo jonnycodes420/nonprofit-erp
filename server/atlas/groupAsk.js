@@ -325,25 +325,29 @@ async function runPlan({ req, query, run, asHer, log, startJourney, memoId }) {
 const GROUP_KINDS = new Set(["group_list", "group_journey_new", "group_journey"]);
 // One line's Undo. The whole request's Undo runs them newest first: the
 // enrollments, then the journey (archived only when nobody is in it), then the list.
+// FIX-198: { undone, stayed: null | { reason } }. A 404 is somebody already out, never one that stayed.
+const kept = (undone, reason) => ({ undone, stayed: reason ? { reason } : null });
 async function undoLine({ query, asHer, orgId }, a) {
   const [x] = await query("SELECT read FROM voice_memos WHERE id=? AND org_id=?", [a.request_id, orgId]);
   const ran = (((j(x && x.read) || {}).atlas || {}).groupPlan || {}).ran || {};
   if (a.kind === "group_journey" && ran.journeyId && (ran.planIds || []).length) {
     const res = await asHer("POST", `/journeys/${encodeURIComponent(ran.journeyId)}/apply/undo`, { planIds: ran.planIds });
-    return res.status < 300 ? Number(res.body && res.body.undone) || 0 : 0;
+    if (res.status < 300) return kept(Number(res.body && res.body.undone) || 0);
+    return kept(0, res.status === 404 ? null : "Take them out of it in Journeys.");
   }
   if (a.kind === "group_journey_new" && ran.journeyMade) {
     const [n] = await query("SELECT COUNT(*)::int AS n FROM cultivation_plans WHERE org_id=? AND template_id=?", [orgId, ran.journeyMade]);
-    if (Number(n && n.n) > 0) return 0;   // somebody else is in it: it stays
+    if (Number(n && n.n) > 0) return kept(0, "A journey with people in it stays. You can archive it in Journeys.");
     const res = await asHer("DELETE", `/journeys/${encodeURIComponent(ran.journeyMade)}`);
-    return res.status < 300 ? 1 : 0;
+    if (res.status < 300) return kept(1);
+    return kept(0, res.status === 404 ? null : res.status === 403 ? "Only an admin can remove a journey." : "You can archive it in Journeys.");
   }
   if (a.kind === "group_list" && (ran.listAdded || []).length) {
-    let n = 0;
-    for (const id of ran.listAdded) { const res = await asHer("DELETE", `/top100/members/${encodeURIComponent(id)}`); if (res.status < 300) n++; }
-    return n;
+    let n = 0, left = 0;
+    for (const id of ran.listAdded) { const res = await asHer("DELETE", `/top100/members/${encodeURIComponent(id)}`); if (res.status < 300) n++; else if (res.status !== 404) left++; }
+    return kept(n, left ? `${left} of them ${left === 1 ? "is" : "are"} still on it. Take ${left === 1 ? "them" : "those"} off in the Top 100.` : null);
   }
-  return 0;
+  return kept(0);
 }
 
 // Words that name a group of people, not one person ("every donor who gave over 1000").
