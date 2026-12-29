@@ -192,10 +192,12 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
 
   o = await org(); const alice = await add(o, "Alice Shore", "shared@example.com"), fam = await add(o, "The Reed Family", "reed@example.com");
   r = await imp(o, { People: [["Name", "Email", "Status", "Do Not Email"], ["Bob Shore", "shared@example.com", "Deceased", "Yes"], ["Tom Reed", "reed@example.com", "Deceased", ""]], Gifts: G(["Bob Shore", "shared@example.com", 10, "2024-03-01"]) });
-  ok("§3 Bob is deceased and only Alice is here, at the same address: she isn't marked deceased, and the no to email is kept", marksOf(await person(alice)) === "do_not_email" && marksOf(await person(fam)) === "", [marksOf(await person(alice)), marksOf(await person(fam))]);
-  ok("§3 ...and the end of the import doesn't say it was saved: it names both people to check", r.at("excluded").ok === false && r.at("excluded").toCheck === 2 && JSON.stringify((r.c.written.notMarked || []).map(x => [x.inFile, x.here])) === JSON.stringify([["Bob Shore", "Alice Shore"], ["Tom Reed", "The Reed Family"]]), [r.at("excluded"), r.c.written.notMarked]);
+  // FIX-152: Bob at Alice's address is his own person, with both of his marks and his own gift
+  const bobs = await q("SELECT * FROM donors WHERE org_id=$1 AND name='Bob Shore' AND deleted_at IS NULL", [o.id]), whose = await q("SELECT donor_id FROM gifts WHERE org_id=$1", [o.id]);
+  ok("§3 Bob is deceased and only Alice is here, at the same address: he is somebody new with both marks and his gift, and she has none of them", bobs.length === 1 && marksOf(bobs[0]) === "deceased,do_not_email" && whose.length === 1 && whose[0].donor_id === bobs[0].id && marksOf(await person(alice)) === "" && marksOf(await person(fam)) === "", [bobs.map(marksOf), whose, marksOf(await person(alice)), marksOf(await person(fam))]);
+  ok("§3 ...and the end of the import doesn't say Tom's was saved: it names the one record to check", r.at("excluded").ok === false && r.at("excluded").toCheck === 1 && r.at("excluded").written === 1 && JSON.stringify((r.c.written.notMarked || []).map(x => [x.inFile, x.here])) === JSON.stringify([["Tom Reed", "The Reed Family"]]), [r.at("excluded"), r.c.written.notMarked]);
   const { importLeadSentence, decisionsFromSubmission } = await import("../shared/importSentence.js");
-  ok("§3 ...and the sentence at the top doesn't say anybody was marked deceased", !/deceased/.test(importLeadSentence({ decisions: decisionsFromSubmission(r.sub, r.c), totals: {} })), importLeadSentence({ decisions: decisionsFromSubmission(r.sub, r.c), totals: {} }));
+  ok("§3 ...and the sentence at the top counts Bob, who was marked, and not Tom", /^Your file marks 1 row as deceased and 1 row as do not email\./.test(importLeadSentence({ decisions: decisionsFromSubmission(r.sub, r.c), totals: {} })), importLeadSentence({ decisions: decisionsFromSubmission(r.sub, r.c), totals: {} }));
 
   o = await org(); await add(o, "Ada Seven", "ada7@example.com", { do_not_email: true });
   await q("UPDATE donors SET deleted_at=NOW() WHERE org_id=$1", [o.id]);
@@ -217,10 +219,17 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
   r = await imp(o, { People: [["Name", "Email", "Status"], ...inFile.map((name, i) => [name, name.startsWith("Robert") ? "rcp@example.com" : `p${i}@example.com`, "Deceased"])], Gifts: G(["Mr. John Shore", "p0@example.com", 10, "2024-03-01"]) });
   const died = []; for (const name of here) if ((await person(theirs[name])).deceased) died.push(name);
   ok("§4 another title, another middle initial or another suffix is another person: only the four that fit are marked deceased", died.join() === "Ms. Ivy Dale,John C. Vale,Dr. Kit Lowe,Mr. Max Orr", died);
-  ok("§4 ...and the others are named to check", (r.c.written.notMarked || []).map(x => x.here).filter(x => theirs[x]).sort().join() === here.filter(x => !died.includes(x) && (x !== "Robert A. Poe" || r.c.written.donorsHere === 10)).sort().join() && r.at("excluded").ok === false, r.c.written.notMarked);
+  // FIX-152: another title or suffix at the same email is somebody new, with their own mark. A middle initial is a close name,
+  // which still joins, and "Hal Moss" beside "Mrs. Hal Moss" doesn't say who died, so those are still named to check.
+  const newOnes = (await q("SELECT name, deceased FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND id <> ALL($2::text[]) ORDER BY name", [o.id, Object.values(theirs)])).map(d => `${d.name}${d.deceased ? " (died)" : ""}`);
+  const poe = newOnes.filter(x => x === "Robert C. Poe (died)");   // no email on the one here: joined by name and named to check, or his own person
+  ok("§4 ...Mr. John Shore, Mr. Lark and Lee Hart Jr. are three new people at those addresses, each marked", newOnes.filter(x => !poe.includes(x)).join() === "Lee Hart Jr. (died),Mr. John Shore (died),Mr. Lark (died)", newOnes);
+  ok("§4 ...and the others are named to check", (r.c.written.notMarked || []).map(x => x.here).sort().join() === ["John B. Reed", "Mrs. Hal Moss", ...(poe.length ? [] : ["Robert A. Poe"])].sort().join() && r.at("excluded").ok === false, r.c.written.notMarked);
   o = await org(); const [mia, joe] = [await add(o, "Sam Reed", "sam@example.com", { middle_name: "Beth" }), await add(o, "Pat Shore", "pat@example.com", { salutation: "Mrs." })];
   r = await imp(o, { People: [["First Name", "Last Name", "Middle Name", "Title", "Email", "Status"], ["Sam", "Reed", "Adam", "", "sam@example.com", "Deceased"], ["Pat", "Shore", "", "Mr.", "pat@example.com", "Deceased"]], Gifts: G(OLD) });
-  ok("§4 ...also when the title and the middle name have columns of their own", marksOf(await person(mia)) === "" && marksOf(await person(joe)) === "" && r.at("excluded").toCheck === 2, [await person(mia), await person(joe)].map(marksOf));
+  // FIX-152: Pat's record says Mrs. and the row says Mr., so he is somebody new; Sam's middle name is a close name, held and to check
+  const pats = await q("SELECT id, deceased FROM donors WHERE org_id=$1 AND name='Pat Shore' AND id<>$2 AND deleted_at IS NULL", [o.id, joe]);
+  ok("§4 ...also when the title and the middle name have columns of their own", marksOf(await person(mia)) === "" && marksOf(await person(joe)) === "" && r.at("excluded").toCheck === 1 && pats.length === 1 && pats[0].deceased === true, [[await person(mia), await person(joe)].map(marksOf), pats, r.at("excluded")]);
 
   const LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").map(c => (c < "a" ? "z" + c.toLowerCase() : c));
   const NOTES = [["Husband passed away in 2021", ""], ["Has included us in a bequest", ""], ["Her mother died last spring, sent a card", ""], ["Gives in memory of his deceased wife", ""], ["Not deceased, moved to Ohio", ""], ["Passed away 2022", "deceased"], ["Deceased. Bequest received in 2023", "deceased,do_not_solicit"], ["Husband died, do not contact", "do_not_contact"],
@@ -241,8 +250,9 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
   r = await imp(o, { People: [["Constituent ID", "Name", "Email", "Status", "No Solicit"], ["W1", "Ada Seven", "ada7@example.com", "Active", ""], ["W2", "Ada Seven", "ada7@example.com", "Active", "Yes"], ["W3", "Ben Eight", "ben8@example.com", "Active", ""], ["W4", "Ben Eight", "ben8@example.com", "Deceased", ""],
     ["W5", "Mrs. Cy Nine", "cy9@example.com", "Active", ""], ["W6", "Mr. Cy Nine", "cy9@example.com", "Deceased", "Yes"]], Gifts: G(OLD) });
   const folded = [a4, b4, c4]; for (const i in folded) folded[i] = marksOf(await person(folded[i]));
-  ok("§4 two rows for one person: the second row's mark is kept, and a husband's death isn't put on his wife", folded.join("|") === "do_not_solicit|deceased|do_not_solicit", folded);
-  ok("§4 ...the line counts them, and the one it couldn't place is to check", r.at("excluded").shown === 3 && r.at("excluded").written === 3 && r.at("excluded").toCheck === 1 && r.at("excluded").ok === false, r.at("excluded"));
+  const mrCy = await q("SELECT * FROM donors WHERE org_id=$1 AND LOWER(email)='cy9@example.com' AND id<>$2 AND deleted_at IS NULL", [o.id, c4]);   // FIX-152: he is his own person
+  ok("§4 two rows for one person: the second row's mark is kept, and neither of a husband's marks is put on his wife", folded.join("|") === "do_not_solicit|deceased|" && mrCy.length === 1 && marksOf(mrCy[0]) === "deceased,do_not_solicit", [folded, mrCy.map(marksOf)]);
+  ok("§4 ...the line counts the three of them, and there is nobody left to check", r.at("excluded").shown === 3 && r.at("excluded").written === 3 && r.at("excluded").toCheck === 0 && r.at("excluded").ok === true, r.at("excluded"));
 
   const { detectExclusionColumn } = await import("../shared/customFieldShape.js"), KEYS = ["deceased", "doNotContact", "doNotSolicit", "doNotMail", "doNotEmail"], unread = [];
   for (const [h, v] of [["Do Not Contact", "Yes"], ["DNC", "x"], ["No Contact", "Y"], ["Opted Out", "Yes"], ["Don\u2019t Mail", "Yes"], ["No Mailings", "Yes"], ["No E-mail", "Yes"], ["Do Not Solicit", "Yes"], ["Is Deceased", "Yes"], ["Date of Death", "2020-02-03"], ["Date of Death", 2019], ["Deceased Date", "May 2019"], ["Flag", "Do not contact"], ["Flag", "Do not e-mail"]]) {

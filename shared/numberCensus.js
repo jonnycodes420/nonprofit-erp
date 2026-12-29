@@ -396,6 +396,7 @@ export const FIGURE_MODULES = {
   "shared/numbers/finishedGifts.js": "which of the last 30 days' gifts are finished (thanked, receipted, on the books), and what the rest still need",
   "shared/numbers/suggestFacts.js": "each person's facts for the check of what Steward suggests, read apart from the engine",
   "shared/numbers/statementYear.js": "a calendar year's gift rows for year-end statements",
+  "shared/numbers/sumOf.js": "one cents column of a file's rows, added up, for what an import sets aside (FIX-152)",
   "shared/numbers/stewardStart.js": "the day the org started with Steward",
   "shared/numbers/tags.js": "major, and every giving-level tag",
   "shared/numbers/mayAsk.js": "who may be asked today, and who is thanked or told what a first gift did first",
