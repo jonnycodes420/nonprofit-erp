@@ -19,7 +19,12 @@ const { IN_TRASH } = require("../core/whyNotSent");   // FIX-169
 function mount(ctx) {
   const { query, sendMilestoneDraft } = ctx;
 
-  const read = (orgId, ids) => ids.length ? query(
+  // FIX-279: each row carries the organization's name, so refusalOf judges a total beside it as the screen does.
+  const read = async (orgId, ids) => {
+    const [rows, { org }] = await Promise.all([rowsOf(orgId, ids), require("../core/orgRow").orgRow(query, orgId)]);
+    return rows.map(r => ({ ...r, org_name: org.name }));
+  };
+  const rowsOf = (orgId, ids) => ids.length ? query(
     `SELECT md.*, d.name AS donor_name, d.email AS donor_email, d.deleted_at AS donor_deleted_at, ${ONE.LISTED("md", "milestone_drafts")} AS listed
        FROM milestone_drafts md JOIN donors d ON d.erased_at IS NULL AND d.id = md.donor_id AND d.org_id = md.org_id
       WHERE md.org_id = ? AND md.id = ANY(?) ORDER BY md.created_at, md.id`, [orgId, ids]) : Promise.resolve([]);
