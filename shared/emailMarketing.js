@@ -41,8 +41,9 @@ export const PROVIDERS = {
     // Mailchimp's token never expires and it has no refresh token, so a
     // connection only breaks when the org revokes Steward in Mailchimp.
     tokenExpires: false,
-    // Unsubscribe and cleaned events, pushed. That is why an unsubscribe in
-    // Mailchimp reaches Steward the same day rather than at the next pull.
+    // Mailchimp can send unsubscribe and cleaned events as they happen, but
+    // nothing in Steward gives it the address to send to, so the daily read is
+    // how an unsubscribe there reaches Steward (FIX-208).
     webhooks: true,
     webhookEvents: ["unsubscribe", "cleaned"],
     // Mailchimp verifies nothing itself: the secret is IN the webhook URL, and
@@ -231,7 +232,7 @@ export function validTagName(t) {
  * that tells them whether they are about to change their bill.
  *
  * @param {object[]} people each {id, email, deceased, doNotContact, optedOut, emailUnreachable, isSample, memberOf}
- * @param {object} opts {mapping, knownEmails} — knownEmails is the set already in the tool
+ * @param {object} opts {mapping, knownEmails} — knownEmails is the set already in the tool, or null when it couldn't all be read (FIX-208)
  */
 export function previewCounts(people, { mapping = {}, knownEmails = [] } = {}) {
   const known = new Set((knownEmails || []).map(e => String(e || "").trim().toLowerCase()).filter(Boolean));
@@ -242,14 +243,14 @@ export function previewCounts(people, { mapping = {}, knownEmails = [] } = {}) {
     if (!d.push) { excluded[d.reason] = (excluded[d.reason] || 0) + 1; continue; }
     push.push({ id: p.id, email: String(p.email).trim().toLowerCase(), tags: tagsFor(p.memberOf, mapping) });
   }
-  const newToTool = push.filter(p => !known.has(p.email)).length;
+  const newToTool = knownEmails === null ? null : push.filter(p => !known.has(p.email)).length;
   const excludedList = EXCLUSION_KEYS
     .filter(k => excluded[k])
     .map(k => ({ ...EXCLUSIONS[k], count: excluded[k] }));
   return {
     total: push.length,
     newToTool,
-    alreadyThere: push.length - newToTool,
+    alreadyThere: newToTool === null ? null : push.length - newToTool,
     excluded: excludedList,
     excludedTotal: excludedList.reduce((a, e) => a + e.count, 0),
     people: push,
@@ -262,6 +263,7 @@ export function previewSentence(counts, providerKey) {
   const c = counts || { total: 0, newToTool: 0 };
   const people = `${c.total.toLocaleString()} ${c.total === 1 ? "person" : "people"}`;
   if (!c.total) return `Nobody to send. Every person on file is held back for a reason listed below.`;
+  if (c.newToTool === null) return `${people}. Steward couldn't read all of ${label}'s list, so it can't say how many are new there.`;
   return `${people}, ${c.newToTool.toLocaleString()} new to ${label}.`;
 }
 
@@ -435,9 +437,28 @@ export function partWaySentence({ provider, slow, went, of, atATime }) {
     + `${went ? Number(went).toLocaleString() : "None"} of ${people(of)} went. The rest go on the next read.`;
 }
 
-/** The tool's list of unsubscribes was longer than one read takes, so Steward can't tell who asked to stop there. */
-export const cutShortSentence = provider =>
-  `${providerLabel(provider)} has more unsubscribes than Steward can read at once, so it added nobody this time.`;
+// ── FIX-208 · A LIST OF UNSUBSCRIBES THAT WASN'T READ TO ITS END ──────────────────────────────────────────────────────
+// `dead`: the unsubscribes were all read, and it was the addresses that stopped working that weren't.
+
+/** The tool asked for a pause, or its list kept changing: nothing is broken, and the card says this until a read gets to the end. */
+export function unreadSentence({ provider, adding = false, dead = false }) {
+  const label = providerLabel(provider);
+  return (dead ? `Steward hasn't read every address that stopped working in ${label} yet, so it may still email one.`
+    : `Steward hasn't read all of ${label}'s unsubscribes yet, so somebody who stopped there may still get email from Steward.`)
+    + ` It reads the whole list again on the next check.${adding ? " It added nobody this time." : ""}`;
+}
+
+/** The tool failed. `sentence` is what it said, `read` how many people had come and `saved` whether all of them are saved here. */
+export function stoppedPartwaySentence({ provider, status, sentence, read = 0, saved = true, dead = false }) {
+  const label = providerLabel(provider), n = Number(read).toLocaleString(), one = Number(read) === 1;
+  // No answer at all has no status, and its own words are a programmer's.
+  const said = status === undefined ? `${label} didn't answer. Steward will try again on the next check.` : sentence;
+  if (!read) return said;
+  // A refusal needs something from her, so it keeps its own words: reconnect, or choose another list.
+  if (status !== undefined && status < 500) return `${said}${saved ? ` The ${n} Steward had read ${one ? "is" : "are"} saved.` : ""}`;
+  const where = dead ? `partway through its list of addresses that stopped working` : `partway through its list of unsubscribes`;
+  return `${label} stopped answering ${where}. ${saved ? `The ${n} Steward had read ${one ? "is" : "are"} saved, and it reads` : "Steward reads"} the whole list again on the next check.`;
+}
 
 export const badTagSentence = tag => `A Constant Contact tag can't contain < or >. Change "${tag}" and save again.`;
 
@@ -496,4 +517,5 @@ export default {
   moreRestrictive, RESTRICTIVE_SENTENCE, optOutFromStatus, STATUSES,
   activitySentence, giftsNearSend, campaignRow, GIFT_WINDOW_DAYS, GIFT_WINDOW_SENTENCE,
   syncSentence, validateMapping, addressProblem, refusalReason, refusedSentence, partWaySentence, tagSentences, badTagSentence,
+  unreadSentence, stoppedPartwaySentence,
 };
