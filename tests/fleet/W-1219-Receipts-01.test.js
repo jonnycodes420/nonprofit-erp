@@ -7,6 +7,7 @@
 // under 3 seconds, and "Made" may be said only when every statement is built.
 // Red on main: the runs read is past 3 s (a 503 at 10 s on a slower machine), and ready has no `built`.
 "use strict";
+const { Client } = require("pg");
 const { api, q, ok } = require("../helpers");
 const { freshOrg, person, give, run } = require("./lib/org");
 const { makeRun } = require("../lib/yearend2Org");
@@ -54,11 +55,35 @@ run(async () => {
   await q(`INSERT INTO receipts (id,org_id,donor_id,type,tax_year,receipt_number,amount,deductible_amount,snapshot,pdf_data,created_by,created_by_name)
     SELECT 'r_w1219_'||i,$1,'d_w1219_'||i,'year_end',$3::int,$3::int||'-W'||i,20+i%9,20+i%9,jsonb_build_object('type','year_end','orgLegalName','Fleet Harbor Trust, Incorporated','orgEin','00-4821935','orgAddress','18 Ferry Landing','donorName','Giver '||i,'orgLogo',repeat(md5(i::text),150),'lineItems',(SELECT jsonb_agg(jsonb_build_object('date',mon||' 3, '||$3::int,'kind','gift','amount',(20+i%9)/4.0,'paymentMethod','Check','deductibleAmount',(20+i%9)/4.0) ORDER BY n) FROM unnest(ARRAY['February','March','April','May']) WITH ORDINALITY t(mon,n))),'x',${by} FROM generate_series(1,$2::int) i`, [ORG, N, Y]);
   await q(`INSERT INTO statement_run_items (run_id,org_id,entry_key,receipt_id,change) SELECT 'yer_w1219big',$1,'d:d_w1219_'||i,'r_w1219_'||i,'new' FROM generate_series(1,$2::int) i`, [ORG, N]);
+  // As the database is just after so many rows arrive: it still believes the tables are nearly empty, and plans for that.
+  await q("DELETE FROM pg_statistic WHERE starelid IN ('gifts'::regclass,'donors'::regclass,'receipts'::regclass,'statement_run_items'::regclass)");
+  await q("UPDATE pg_class SET reltuples=1, relpages=GREATEST(relpages, pg_relation_size(oid)/8192) WHERE oid IN ('gifts'::regclass,'donors'::regclass,'receipts'::regclass,'statement_run_items'::regclass)");
   const a = await get(`/receipts/year-end/ready?year=${Y}`), b = await get(`/receipts/year-end/runs?year=${Y}`), c = await get("/receipts/year-end/runs/yer_w1219big");
   ok(`the screen's three reads each open in under ${LIMIT} ms`, [a, b, c].every(x => x.status === 200 && x.ms < LIMIT), [a, b, c].map(x => [x.status, x.ms]));
+  await q("ANALYZE gifts, donors, receipts, statement_run_items");
   ok("the year's sum still foots", b.body.ledger && b.body.ledger.foots && b.body.ledger.runs.yer_w1219big.made === N, b.body.ledger && b.body.ledger.runs);
   const again = await get(`/receipts/year-end/ready?year=${Y}`), p2 = await get("/receipts/year-end/runs/yer_w1219big/statements?page=2&size=25"), who = await get("/receipts/year-end/runs/yer_w1219big/statements?q=Giver%208999");
   ok("a second visit reads the same answer", JSON.stringify(again.body) === JSON.stringify(a.body), { a: a.body, again: again.body });
   ok("the review carries a page of statements, not all of them", c.body.statements === N && c.body.rows.length === 100, { n: c.body.statements, rows: (c.body.rows || []).length });
   ok("and the rest come by page or by name", p2.body.total === N && p2.body.rows.length === 25 && who.body.total === 1 && who.body.rows[0].name === "Giver 8999", { p2: p2.body.total, who: who.body });
+
+  // ── a gift saved while the review is being read ──
+  // Held on a table read between two of its sums, a gift is saved, and it goes on. The gap that makes is not a real one.
+  await q(`INSERT INTO households (id,org_id,name,primary_donor_id) VALUES ('h_w1219',$1,'The Giver 9000 household','d_w1219_9000')`, [ORG]);
+  await q(`UPDATE donors SET household_id='h_w1219' WHERE id IN ('d_w1219_9000','d_w1219_8999')`);   // so the plan reads households
+  for (const [table, when] of [["households", "after the plan read the year's gifts"], ["fin_transactions", "between the books and the year's total"]]) {
+    const hold = new Client({ connectionString: process.env.DATABASE_URL, ssl: process.env.DB_SSL === "disable" ? false : { rejectUnauthorized: false } });
+    await hold.connect();
+    try {
+      await hold.query("BEGIN"); await hold.query(`LOCK TABLE ${table} IN ACCESS EXCLUSIVE MODE`);
+      const page = get("/receipts/year-end/runs/yer_w1219big");
+      let held = false;
+      for (let i = 0; i < 80 && !held; i++) { await new Promise(r => setTimeout(r, 50)); held = (await q(`SELECT 1 FROM pg_locks WHERE relation = $1::regclass AND NOT granted`, [table])).length > 0; }
+      await new Promise(r => setTimeout(r, 400));   // anything asked for beside it has its answer
+      await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,'d_w1219_8000',25,$3,'cash',${by})`, [`g_w1219_${table}`, ORG, `${Y}-05-05`]);
+      await hold.query("COMMIT");
+      const r = await page, lines = (r.body.books && r.body.books.lines) || [];
+      ok(`a gift saved ${when}: the review never says "Don't send until it is"`, held && r.status === 200 && lines.length > 0 && !/Not explained/.test(r.text) && !lines.some(l => l.key === "credit"), { held, status: r.status, lines: lines.map(l => [l.key, l.cents]) });
+    } finally { await hold.end(); }
+  }
 });
