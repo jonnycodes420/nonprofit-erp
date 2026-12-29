@@ -29,24 +29,23 @@ const T = h => "Steward · " + plain(h);
 // A search snippet: the whole sentence when it fits, else cut at a word.
 const clip = (s, n = 158) => s.length <= n ? s : s.slice(0, s.lastIndexOf(" ", n - 1)).replace(/[,;:]$/, "") + "…";
 
-export const HOME_TITLE = "Steward · Steward your relationships, resources and time";
+export const HOME_TITLE = "Steward · Donor CRM and stewardship for small nonprofits";
 // A page that opens with a pillar is titled "<page> · <the pillar>".
 const P = (name, n) => name + " · " + PILLAR[n].t.replace(/\.$/, "");
 
 export const ROUTES = [
   // LANDING-6: the front door. Home, then the four tabs: Who we are, How we help, The Steward way
   // and Talk with us (/book). Every other page left the nav and stays here, live and in the sitemap.
-  { path: "/", page: "home", title: HOME_TITLE,
+  { path: "/", page: "home", title: HOME_TITLE, lastmod: "2026-12-29",
     description: "Steward serves the nonprofits that serve others, with a donor CRM, stewardship and an Executive Partner, so your mission can thrive and no relationship falls through the cracks." },
-  { path: "/how-we-help", page: "howWeHelp", title: "Steward · How we help · We come alongside you",
+  { path: "/how-we-help", page: "howWeHelp", lastmod: "2026-12-29", title: "Steward · How we help · We come alongside you",
     description: "A state-of-the-art CRM with a managed, white-glove migration, plus an Executive Partner: a seasoned fundraiser working from your real numbers, shaped around what your community needs to thrive." },
   { path: "/steward-way", page: "stewardWay", title: "Steward · The Steward way · We listen first",
     description: "How we coach and how we teach: an assessment, the process, a growth plan of your own, and walking it with you. Best practices and design thinking for nonprofits." },
 
-  { path: "/platform", page: "platform", title: T("One calm place for the whole office."), description: "Donors, gifts, events, volunteers, email and month end, on one record that watches itself. Steward tells you who needs you each morning, and every number opens to the people behind it." },
-  { path: "/crm", page: "crm", title: P("Steward CRM", 1), description: PILLAR[1].short + " When you ask why, it shows the reasons in dollars." },
+  // SEARCH-1: /crm is the address people reach by searching "steward crm", so it stays and says so. /platform and /agent redirect to it.
+  { path: "/crm", page: "crm", title: "Steward CRM · The donor CRM for small nonprofits", description: "Steward CRM is a donor CRM for small nonprofits. It keeps every gift and conversation on one record, notices who has gone quiet and tells you who to call.", lastmod: "2026-12-29" },
   { path: "/volunteer", page: "volunteer", title: P("Steward Volunteer", 3), description: "Donors, volunteers and gala guests are not separate people. Steward keeps one story per person, every gift, every hour, every conversation." },
-  { path: "/agent", page: "agent", title: P("Steward Agent", 2), description: PILLAR[2].short + " The relationship stays yours." },
   { path: "/connections", page: "connections", title: P("Steward Connections", 5), description: "Steward connects to the tools you already use, your payments and your email, and quietly watches them, so nothing slips through the cracks between systems." },
   // FIX-122: how to build on Steward. Its words and examples are shared/apiDocs.js, held to the server by tests/fix122-api-docs.test.js.
   { path: "/developers", page: "developers", title: T("Build on Steward."), description: "How to add people, record gifts and read them back from your own form, script or tool, with examples you can copy.", lastmod: "2026-12-27" },
