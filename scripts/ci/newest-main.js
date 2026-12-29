@@ -48,7 +48,14 @@ function decide({ me, runs, lane, staging }) {
 const BEFORE = /^(tree-check|lane|playwright-cache|guards|semgrep|drift\b.*|plan \(.*\))$/;
 const HUNG_H = 3;
 const failed = jobs => !Array.isArray(jobs) || jobs.some(j => j.status === "completed" && !["success", "skipped"].includes(j.conclusion));
-const waiting = jobs => Array.isArray(jobs) && jobs.every(j => BEFORE.test(j.name || "") && !(/^plan /.test(j.name) && j.status !== "queued"));
+// Once tree-check ends, GitHub also lists the two jobs this version will not run, as skipped. They count as waiting only beside a
+// plan that is still queued: a version whose tree had passed skips its plan and more, and is about to deploy.
+const NOT_FOR_IT = /^(marketing|timings)$/;
+const waiting = jobs => {
+  if (!Array.isArray(jobs)) return false;
+  const plan = j => /^plan /.test(j.name || ""), queued = jobs.some(j => plan(j) && j.status === "queued");
+  return jobs.every(j => (plan(j) ? j.status === "queued" : BEFORE.test(j.name || "")) || (queued && NOT_FOR_IT.test(j.name || "") && j.conclusion === "skipped"));
+};
 // Pure. runs: main's unfinished push runs, each with `jobs`, `lane` and `contained` (the newest one's commit contains its commit).
 function between({ runs, staging, now = Date.now() }) {
   if (!staging) return [];
