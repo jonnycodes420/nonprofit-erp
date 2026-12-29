@@ -8,8 +8,9 @@ import { looksMoney, hasCurrencyMark, serialToIso } from "../sheetCells.js";
 import { currencyWord, CURRENCY_HEADER_RE } from "../localeCells.js";
 import {
   ROLE_LABELS, TOTAL_OF_RE, VOLUNTEER_HDR, HEADER_INDEX, IGNORED_HEADERS, NUMERIC_TOTAL_RE, STATUS_PAID, STATUS_PLEDGE,
-  STATUS_ASIDE, METHOD_MAP, RECURRING_RE, ONCE_RE, MULTIYEAR_RE, ANNUAL_RE, QUARTERLY_RE, DATE_HDR_WORD,
+  STATUS_ASIDE, METHOD_MAP, RECURRING_RE, ONCE_RE, MULTIYEAR_RE, ANNUAL_RE, QUARTERLY_RE, DATE_HDR_WORD, SAID_TWICE_ROLES,
 } from "./words.js";
+import { doNotHeader } from "../doNotWords.js";
 import { s, hnorm, isBlank, looksDate, yesNo, EMAIL_RE, PHONE_RE, ZIP_RE, STATE_RE } from "./cells.js";
 import { isOrgName } from "./names.js";
 import { dataRows } from "./tables.js";
@@ -64,9 +65,13 @@ function contentFits(role, p) {
     case "paid": return p.yesno >= 0.8;
     case "status": return p.status >= 0.6 || p.yesno >= 0.8;
     case "invited": case "rsvp": case "attended": case "volunteer": case "board": case "staff":
-    case "doNotEmail": case "doNotMail": case "doNotCall": case "doNotContact": case "deceased":
+    case "deceased":
       return p.yesno >= 0.6 || p.date >= 0.6 || p.distinct <= 4;
     case "partySize": return p.smallCount >= 0.9 && p.currency < 0.2;
+    // FIX-153: the header decides. A cell that is neither a yes nor a no is shown to her, never a reason to lose the column;
+    // only a column that is mostly money is refused (Excel's own day numbers and a 1 look like money, and are a date and a yes)
+    case "doNotEmail": case "doNotMail": case "doNotCall": case "doNotContact": case "doNotSolicit":
+      return p.money < 0.5 || p.yesno >= 0.5 || p.dateLoose >= 0.5;
     case "optOut": case "mailingList": case "commRestrictions": return p.money < 0.5;
     case "first": case "last": case "name": case "lastFirst": return p.money < 0.5 && p.email < 0.5;
     default: return true;
@@ -88,7 +93,7 @@ export function mapColumns(table, opts = {}) {
     if (!h && labelsOnly(table, c)) { col.role = "ignore"; col.reason = "section labels and totals, not a column"; col.by = "rule"; cols.push(col); continue; }
     // FIX-116: a date the organization keeps itself ("Pledge visit") goes to that field, never to the gifts' date.
     if (!HEADER_INDEX.has(h) && (opts.ownDates || []).some(l => hnorm(l) === h) && contentFits("date", p)) { col.role = "keep"; col.by = "header"; col.reason = `your own date, "${header[c]}"`; cols.push(col); continue; }
-    let role = HEADER_INDEX.get(h) || null;
+    let role = HEADER_INDEX.get(h) || doNotHeader(header[c]) || null;
     // "Donor #", "Member ID": a person's number. "Locker #" is not (IMPORT-4).
     if (!role && /^((donor|constituent|member|account|contact|supporter|person|record|customer|household|guest|attendee|gift|transaction|receipt)\s*)?(id|number|no|#)$/.test(h) && p.money < 1.01)
       role = /^(gift|transaction|receipt)/.test(h) || taken.has("externalId") ? "giftId" : "externalId";
@@ -121,7 +126,7 @@ export function mapColumns(table, opts = {}) {
     // IMPORT-4: a total of another sheet, and a volunteer sheet's own columns
     if (!role && !col.mismatch && TOTAL_OF_RE.test(h) && p.money >= 0.8) { role = "totalOf"; col.by = "header"; col.reason = `the header "${header[c]}"`; }
     if (!role && !col.mismatch && VOLUNTEER_HDR.has(h)) { role = "keep"; col.volunteerSignal = true; col.by = "header"; col.reason = `the header "${header[c]}" is about volunteering`; }
-    if (role && taken.has(role) && !["note", "logistics", "keep", "totalOf"].includes(role)) {
+    if (role && taken.has(role) && !["note", "logistics", "keep", "totalOf"].includes(role) && !SAID_TWICE_ROLES.has(role)) {
       col.duplicateOf = role; col.role = null;
     } else if (role) { col.role = role; taken.add(role); }
     cols.push(col);
@@ -158,7 +163,7 @@ function applyShape(table, cols, shape) {
     placed.push([col, spec]);
   }
   for (const [col, spec] of placed) {
-    if (!MULTI_ROLES.has(spec.role)) for (const o of cols) if (o !== col && o.role === spec.role && !placed.some(([p]) => p === o)) { o.role = null; o.by = null; o.reason = ""; }
+    if (!MULTI_ROLES.has(spec.role) && !SAID_TWICE_ROLES.has(spec.role)) for (const o of cols) if (o !== col && o.role === spec.role && !placed.some(([p]) => p === o)) { o.role = null; o.by = null; o.reason = ""; }
     col.role = spec.role; col.by = "shape"; col.mismatch = null; col.duplicateOf = null;
     col.reason = spec.reason || `${shape.system}'s "${col.header}" column`;
     if (spec.values) col.values = spec.values;
@@ -182,7 +187,7 @@ export function applyOverrides(cols, overrides = {}) {
       continue;
     }
     // the role moves: whoever held it lets go
-    if (!["ignore", "note", "giftNote", "keep", "logistics", "totalOf"].includes(role)) for (const o of next) if (o !== col && o.role === role) { o.role = null; o.duplicateOf = role; }
+    if (!["ignore", "note", "giftNote", "keep", "logistics", "totalOf"].includes(role) && !SAID_TWICE_ROLES.has(role)) for (const o of next) if (o !== col && o.role === role) { o.role = null; o.duplicateOf = role; }
     col.role = role; col.by = "person"; col.reason = "you chose it"; col.mismatch = null; col.duplicateOf = null;
   }
   return { cols: next, refused };

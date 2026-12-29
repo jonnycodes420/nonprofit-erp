@@ -1,5 +1,5 @@
 // IMPORT-13 · FOUR CHOICES A MESSY MIGRATION ASKS, EACH ONCE FOR THE FILE.
-// HONOR-1: and one per flag the file carries about people (deceased, do not contact, do not mail,
+// HONOR-1: and one per flag the file carries about people (deceased, do not contact, do not ask for money, do not mail,
 // do not email), from a column or a note, ticked by default (shared/importPersonFlags.js).
 // Dates Steward couldn't read, people with only an email, gifts changed since
 // the last import, and notes that read like a flag. Each lists its rows; the
@@ -33,6 +33,22 @@ function TypedAnswer({ q, value, setAnswer, disabled }) {
       style={{ flex: "1 1 220px", minWidth: 0, font: "inherit", fontSize: 13, padding: "7px 10px", border: "1px solid " + T.bg3, borderRadius: 8, background: T.bgCard, color: T.ink }} />
     <button type="button" data-testid={`sheet-choice-${q.id}-save`} disabled={disabled || !text.trim()} title={text.trim() ? undefined : "Type the organization's name first"} onClick={send} style={btn(!!text.trim(), false)}>Use this name</button>
   </>);
+}
+
+// FIX-153: the cells of a do-not column Steward couldn't read. Nothing to press: she fixes the file, or leaves it.
+export function UnreadMarks({ list }) {
+  if (!list) return null;
+  return (
+    <div data-testid="sheet-unread-marks" style={{ background: T.white, border: "1px solid " + T.gold500, borderRadius: 10, padding: "12px 14px" }}>
+      <div style={{ fontSize: 13, fontWeight: 800, color: T.ink, margin: "0 0 6px" }}>{list.text}</div>
+      <div style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5 }}>{list.hint}</div>
+      <details style={{ marginTop: 6, fontSize: 12, color: T.ink }}>
+        <summary style={{ cursor: "pointer" }}>{list.count === 1 ? "See the row" : `See the ${list.count.toLocaleString("en-US")} rows`}</summary>
+        {list.rows.map((r, i) => <div key={i} data-testid="sheet-unread-marks-row">{rowWords({}, { ...r, note: `${r.header}: ${r.value}` })}</div>)}
+        {list.count > list.rows.length && <div>{`and ${(list.count - list.rows.length).toLocaleString("en-US")} more`}</div>}
+      </details>
+    </div>
+  );
 }
 
 export function FileChoices({ questions = [], answers = {}, setAnswer, disabled }) {
