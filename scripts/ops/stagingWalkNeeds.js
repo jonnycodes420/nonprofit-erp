@@ -5,12 +5,16 @@
 // once, so the rebuild of 23 Dec 2026 lost them and turned the walk red on two good merges.
 //   keepStripe / connectStripe   the org's Stripe TEST account: the id it had, or the one Stripe lists under NAME
 //   lastMonthGift                one gift dated in last month, when there is none
+//   oldTestCharges               on a full rebuild only: the account's last three days of test charges, whose gifts the rebuild
+//                                wiped, are marked "Not a gift", so /status and Finance don't call them missing (FIX-176)
 //   noGoalPage                   the page "Winter Drive", with no goal
 //   openQuestions   FIX-110: two "Same gift?" questions from another tool, for the fleet to answer (its own function: CI's walk
 //                   doesn't need them). Each is a gift typed in the walk org, sent again through the API with a new reference.
 // staging-seed.js runs these on a rebuild, and `--walk-needs-only` runs them alone. Each is safe to repeat. A module, not a
 // command: it writes only through the query and the API it is handed. No key and no sign-in link is ever printed.
 "use strict";
+const { newId } = require("../../server/shared/newId");
+const { orgDayOf } = require("../../shared/numbers/orgTime");
 
 const NAME = "Staging walk (made-up people)", PAGE = "Winter Drive";
 const ready = a => !!a && a.charges_enabled === true && a.details_submitted === true;
@@ -27,12 +31,36 @@ async function findAccount(stripe, kept) {
   return null;
 }
 
-async function connectStripe({ q, org, kept, key = process.env.STRIPE_SECRET_KEY || "", stripe = null }) {
+async function connectStripe({ q, org, kept, key = process.env.STRIPE_SECRET_KEY || "", stripe = null, rebuilt = false }) {
   if (!/^(sk|rk)_test_/.test(key)) return { ok: false, sentence: "STRIPE_SECRET_KEY isn't a Stripe test key here, so card payments were left alone." };
-  const id = await findAccount(stripe || new (require("stripe"))(key), kept);
+  const client = stripe || new (require("stripe"))(key);
+  const id = await findAccount(client, kept);
   if (!id) return { ok: false, sentence: `Stripe has no finished test account named "${NAME}". A person connects one: Settings → Connections → Stripe, as the walk account.` };
   await q(`UPDATE orgs SET stripe_account_id = $2, stripe_connected = TRUE, stripe_connected_at = COALESCE(stripe_connected_at, NOW()) WHERE id = $1`, [org, id]);
-  return { ok: true, id, sentence: "card payments are on, through its Stripe test account." };
+  // The walk itself doesn't need this one, so a failure is said and the rebuild goes on.
+  const old = !rebuilt ? "" : await oldTestCharges({ q, org, id, stripe: client }).then(n => ` ${n} test ${n === 1 ? "charge" : "charges"} from before the rebuild marked as not a gift.`,
+    e => ` Its test charges from before the rebuild were not marked (${e.message}), so /status may call them missing for up to three days.`);
+  return { ok: true, id, sentence: `card payments are on, through its Stripe test account.${old}` };
+}
+
+// FIX-176 item 4. A rebuild keeps the Stripe test account and wipes the gifts its charges were, so the hourly check
+// (server/boot/helpers-6.js, 72 hours back) called them lost. Each succeeded one with no gift is answered as a person
+// answers it in Finance. Only after a rebuild: at any other time a charge with no gift is a real finding.
+const SEED = { id: "system:staging-seed", name: "Steward (staging rebuild)" };
+async function oldTestCharges({ q, org, id, stripe, now = Date.now() }) {
+  const [o] = await q(`SELECT timezone FROM orgs WHERE id = $1`, [org]);
+  let n = 0;
+  for await (const ch of stripe.charges.list({ limit: 100, created: { gte: Math.floor(now / 1000) - 72 * 3600 } }, { stripeAccount: id })) {
+    const cents = (ch.amount || 0) - (ch.amount_refunded || 0);
+    if (ch.status !== "succeeded" || !ch.payment_intent || cents <= 0) continue;
+    if ((await q(`SELECT 1 FROM gifts WHERE org_id = $1 AND stripe_payment_id = $2 LIMIT 1`, [org, ch.payment_intent])).length) continue;
+    n += (await q(`INSERT INTO stripe_unrecorded (id, org_id, payment_intent, charge_id, cents, charged_on, status, answered_at, answered_by, answered_by_name, created_by, created_by_name)
+        VALUES ($1,$2,$3,$4,$5,$6,'not_a_gift',NOW(),$7,$8,$7,$8)
+        ON CONFLICT (org_id, payment_intent) DO UPDATE SET status = 'not_a_gift', answered_at = NOW(), answered_by = EXCLUDED.answered_by, answered_by_name = EXCLUDED.answered_by_name, payer_name = NULL, payer_email = NULL
+          WHERE stripe_unrecorded.status = 'open' RETURNING id`,
+      [newId("sun"), org, ch.payment_intent, ch.id, cents, orgDayOf(new Date(ch.created * 1000).toISOString(), o || {}), SEED.id, SEED.name])).length;
+  }
+  return n;
 }
 
 // "2027-01" → "2026-12". The day is read the way Atlas's check reads it (atlas-consistency.js dates()).
@@ -53,8 +81,8 @@ async function noGoalPage({ q, api, token, org }) {
 }
 
 // All three, each said in one line. { ok, lines }
-async function walkNeeds({ q, api, token, org, kept = null, now, stripe, key }) {
-  const all = [await connectStripe({ q, org, kept, stripe, ...(key ? { key } : {}) }), await lastMonthGift({ q, api, token, org, now }), await noGoalPage({ q, api, token, org })];
+async function walkNeeds({ q, api, token, org, kept = null, now, stripe, key, rebuilt = false }) {
+  const all = [await connectStripe({ q, org, kept, stripe, rebuilt, ...(key ? { key } : {}) }), await lastMonthGift({ q, api, token, org, now }), await noGoalPage({ q, api, token, org })];
   return { ok: all.every(x => x.ok), lines: all.map(x => x.sentence) };
 }
 
@@ -84,4 +112,4 @@ async function openQuestions({ q, api, token, org }) {
   return n >= OPEN ? { ok: true, made, sentence: `${n} "Same gift?" questions from another tool are open.` } : { ok: false, made, sentence: `only ${n} "Same gift?" questions are open (last answer: ${last}).` };
 }
 
-module.exports = { openQuestions, NAME, PAGE, keepStripe, findAccount, connectStripe, lastMonth, lastMonthGift, noGoalPage, walkNeeds };
+module.exports = { openQuestions, NAME, PAGE, keepStripe, findAccount, connectStripe, oldTestCharges, lastMonth, lastMonthGift, noGoalPage, walkNeeds };
