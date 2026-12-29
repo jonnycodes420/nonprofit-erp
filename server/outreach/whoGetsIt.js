@@ -17,17 +17,19 @@ async function namedSegment(campaign, orgId) {
   return isGroup ? { mode: "audience", audienceId: raw.audienceId, audienceName: await require("../groups/groups").nameOf(orgId, raw.audienceId) } : raw;
 }
 
-// { count, who, segment }. `who` stands for the choice of people by its meaning, so the same choice saved again is the
+// { count, who, mark, segment }. `mark` stands for what the group says all the way down (campaignPeople.js, FIX-181), so one
+// person swapped for another is not the same. `who` stands for the choice of people by its meaning, so the same choice saved again is the
 // same. `segment` is what the box names.
-async function whoGetsIt(campaign, orgId, aud) {
+async function whoGetsIt(campaign, orgId, aud, said) {
   return {
     count: await require("./onePerAddress").toSend(campaign.id, aud),
     who: crypto.createHash("sha256").update(JSON.stringify(plain(audienceOf(campaign.segment)))).digest("hex").slice(0, 24),
+    mark: require("./campaignPeople").markOf(said),
     segment: await namedSegment(campaign, orgId),
   };
 }
 
 // Is what the box said still so? A press that says nothing (another caller, an older page) is let through as before.
-const stillSo = (expect, now) => expect == null || (typeof expect === "object" && expect.who === now.who && expect.count === now.count);
+const stillSo = (expect, now) => expect == null || (typeof expect === "object" && expect.who === now.who && expect.count === now.count && (!expect.mark || expect.mark === now.mark));
 
 module.exports = { whoGetsIt, namedSegment, stillSo };
