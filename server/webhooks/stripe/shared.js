@@ -58,7 +58,7 @@ async function recoveryEventAlreadyProcessed(stripeEventId) {
 // second finds the gift already carries its membership and does nothing. A
 // person who already holds a membership is RENEWED (from the old expiry);
 // anyone else joins.
-async function attachOnlineMembership({ orgId, donorId, levelId, giftId }) {
+async function attachOnlineMembership({ orgId, donorId, levelId, giftId, welcome = true }) {   // FIX-161: no welcome for a plan that was only put back
   await MB_READY;
   if (!giftId || !levelId) return null;
   const [level] = await query(`SELECT * FROM membership_levels WHERE id=? AND org_id=?`, [levelId, orgId]);
@@ -82,7 +82,7 @@ async function attachOnlineMembership({ orgId, donorId, levelId, giftId }) {
     return { membershipId: r.membership.id, startJourneys: r.startJourneys };
   });
   // Somebody new: their welcome starts once the lock is let go, in the line the receipts wait in.
-  if (out.startJourneys) afterGifts(out.startJourneys).catch(e => console.error("[membership] journeys:", e.message));
+  if (out.startJourneys && welcome) afterGifts(out.startJourneys).catch(e => console.error("[membership] journeys:", e.message));
   return { membershipId: out.membershipId, ...(out.duplicate ? { duplicate: true } : {}) };
 }
 return {

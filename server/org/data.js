@@ -20,7 +20,7 @@ const routers = {
 function mount(ctx) {
 const {
   cfShape, crypto, loadCfDefs, orgTime, orgToday, orgTz, query, requireAdmin, requireAuth, run, sampleDataMod,
-  seedOrgData, toCsv, wrap,
+  ensureOrgLedger, toCsv, wrap,
 } = ctx;
 let app = routers.r1;
 
@@ -338,7 +338,7 @@ app.post("/org/load-sample-data", requireAuth, wrap(async (req, res) => {
   let onboarded = false;
   const [o] = await query("SELECT onboarding_complete FROM orgs WHERE id=?", [orgId]);
   if (o && !Number(o.onboarding_complete)) {
-    await seedOrgData(orgId);
+    await ensureOrgLedger(orgId);   // FIX-226: the one door to a chart
     await run("UPDATE orgs SET onboarding_complete = 1 WHERE id = ?", [orgId]);
     onboarded = true;
   }

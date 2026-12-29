@@ -160,7 +160,7 @@ run(async () => {
   ok("§5 undone: none of the file's signals are left, and everything else stays", back.status < 300 && left5.length === 0 && (await of(ana)).length === before5 - 2, [back.status, left5]);
 
   // §6
-  const er = await api("POST", `/donors/${ana}/erase`, tok, { confirm: "ERASE" });
+  const er = await api("POST", `/donors/${ana}/erase`, tok, { confirm: "ERASE", planStays: true });
   await wait(600);
   const gone = await q(`SELECT * FROM person_signals WHERE org_id=$1 AND (person_id=$2 OR facts::text LIKE '%'||$2||'%')`, [ORG, ana]);
   const said = await q(`SELECT * FROM person_signals WHERE org_id=$1 AND kind='person.erased'`, [ORG]);

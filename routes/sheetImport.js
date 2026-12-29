@@ -32,7 +32,7 @@ const MAPPING_MODEL = "claude-haiku-4-5-20251001";
 
 function mount(ctx) {
 const { query, run, requireAuth, checkWriteAccess, wrap, uuid, actor, recordGift, recordGifts, recalcPledgePayment,
-        withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, getOrgAccessState } = ctx;
+        withAdvisoryLock, aiGate, anthropicFor, recordAiFallback, getOrgAccessState, ensureOrgLedger } = ctx;
 const app = routers.r0;
 // IMPORT-6 · A READ-ONLY ORG CAN'T START AN IMPORT. The preview and the write
 // both say so plainly (1 Nov: a beta org's trial had ended and the dialog
@@ -1250,6 +1250,9 @@ async function runJob(req, body, importId, who) {
   const orgId = req.user.orgId, report = progress(importId), rest = FIN.keepTouched(importId);
   let left = null, xid = null;
   try {
+    // FIX-226: a missing chart of accounts is written before the transaction. Inside, nobody could see it until the whole file was in, and a
+    // gift typed meanwhile would wait for it. The chart only: the file may name the funds. If it can't be had now, the first gift inside asks again.
+    await ensureOrgLedger(orgId, { heal: true, chartOnly: true }).catch(e => console.error("[sheet-import] chart of accounts:", e.message));
     const mapping = await mappingOf(body);
     await withAdvisoryLock("import:" + orgId, () => DB.withAmbientTransaction(async () => {
       // TYPES-1: this door types every row before it writes, so its transaction is held to the type rules at the database
