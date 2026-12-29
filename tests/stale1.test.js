@@ -403,10 +403,11 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   await page.evaluate(() => localStorage.setItem("steward_test_hooks", "1"));
   await open(`/dashboard`);
   await page.waitForTimeout(2500);
-  const asked = [];
+  const asked = [], askedAt = [];
   const API_HOST = new URL(process.env.BASE || "http://localhost:5601").host;
-  const onReq = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() !== "OPTIONS") asked.push(r.method() + " " + u.pathname + u.search); };
+  const onReq = r => { const u = new URL(r.url()); if (u.host === API_HOST && r.method() !== "OPTIONS") { asked.push(r.method() + " " + u.pathname + u.search); askedAt.push(Date.now()); } };
   page.on("request", onReq);
+  const giftAt = Date.now();
   const hooked = await page.evaluate(async ([api, donor, day]) => {
     if (!window.__stewardWrote) return false;
     const body = JSON.stringify({ amount: "25", date: day, type: "cash" });
@@ -418,7 +419,13 @@ const money = s => Number(String(s || "").replace(/[^0-9.]/g, "")) || 0;
   page.off("request", onReq);
   const extra = asked.filter(a => !/^POST \/donors\/[^/]+\/gifts$/.test(a));
   ok("§8 the gift went in through the page", hooked, { hooked });
-  ok(`§8 one gift on Home makes at most ${MAX_EXTRA} more requests (it made ${extra.length})`, hooked && extra.length <= MAX_EXTRA, extra);
+  // Over the cap once on GitHub (20, PR 1097) with nothing saying why. A red leads with what set each round of reads off:
+  // every announcement in those five seconds (ms after the gift, from where, which kinds), then what was read twice, then all.
+  const told = await page.evaluate(from => (window.__stewardChanges || []).filter(c => c.at >= from).map(c => `${c.at - from}ms ${c.source}${c.path ? " " + c.path : ""}: ${c.kinds.join(",")}`), giftAt);
+  const reads = asked.map((a, i) => ({ a, ms: askedAt[i] - giftAt })).filter(r => extra.includes(r.a));
+  const twice = reads.filter((r, i) => reads.findIndex(x => x.a === r.a) < i).map(r => `${r.ms}ms ${r.a}`);
+  if (process.env.STALE1_SAY) console.log(JSON.stringify({ told, twice, reads: reads.map(r => `${r.ms}ms ${r.a}`) }, null, 1));
+  ok(`§8 one gift on Home makes at most ${MAX_EXTRA} more requests (it made ${extra.length})`, hooked && extra.length <= MAX_EXTRA, { told, twice, extra });
   // FRESH-4: the gift's own announcement (the bell's read in the same round may announce the worker's after it)
   const counted = await page.evaluate(() => (window.__stewardChanges || []).filter(c => c.source === "write").slice(-1)[0]);
   ok("§8 …announced as a gift, a person and the totals", !!counted && ["gift", "person", "totals"].every(k => counted.kinds.includes(k)), counted);
