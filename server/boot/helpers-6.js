@@ -535,6 +535,8 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
         // picks back up correctly if re-enabled) but don't send.
         if (org.recurring_dunning_enabled === false) continue;
 
+        if (!(await require("../core/runningPlans").plans().stillDue(rs.org_id, rs.id))) continue;   // FIX-199: stopped, paused or paid since the list was read
+
         // W-4 log honesty: dunning_sent is logged ONLY after a real delivery.
         // A permanent policy refusal (deceased) logs dunning_skipped and
         // advances the cadence (retrying is pointless); a provider failure
@@ -558,10 +560,11 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
         const nextDunningAt = nextDelayDays != null
           ? SEQ_PLACES.dueAfter(rs.first_failed_at, { delay_days: nextDelayDays }, { delay_days: DUNNING_SCHEDULE_DAYS[rs.dunning_step] }, new Date())
           : null; // exhausted the cadence — Stripe's own retries continue, but WE stop emailing
-        await run(
-          `UPDATE recurring_subscriptions SET status='recovering', dunning_step=?, next_dunning_at=?, updated_at=NOW() WHERE id=?`,
+        const still = await query(   // FIX-199: stopped, paused or paid while the email was going out stays that way
+          `UPDATE recurring_subscriptions SET status='recovering', dunning_step=?, next_dunning_at=?, updated_at=NOW() WHERE id=? AND status IN ('past_due','recovering') RETURNING id`,
           [nextStep, nextDunningAt, rs.id]
         );
+        if (!still.length) continue;
         // …and the automation handing the donor to a human is the whole point:
         // four emails over a fortnight did not reach them, so someone calls.
         if (nextDunningAt === null) {

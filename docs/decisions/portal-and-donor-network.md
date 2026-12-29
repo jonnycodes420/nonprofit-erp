@@ -26,7 +26,7 @@ Read this when you touch the donor portal, white-label surfaces, /giving, the di
 - **Compute every portal and `/account` figure as a live sum over the same `gifts` rows the CRM reads.**
   Store no rollups, and show no streaks, percentages, tiers or badges. (BUILD-45, BUILD-46)
 - **Portal recurring changes:** amount is server-repriced minor units with floor `min_recurring_cents`,
-  `proration_behavior:none`. Pause is `pause_collection` void, cancel is `cancel_at_period_end`, and a
+  `proration_behavior:none`. Pause is `pause_collection` void, cancel ends it now (`planChanges.js`, FIX-199), and a
   card update reuses the setup-Checkout. (BUILD-45)
 - **Wire a portal cancel or pause to the officer:** an email via `notifyUserOnce`, a due-today task, and
   the day-view bucket. (BUILD-45)

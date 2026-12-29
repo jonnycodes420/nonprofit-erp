@@ -96,8 +96,8 @@ Read this when you touch memberships, levels, renewals or member benefits.
   nothing else. (MEMBERS-2)
 - **Renewing prices from the level through the existing `?membership=` path, and a recurring
   change goes to the donor portal's own routes.** There is no second money path on this page.
-  Turning auto-renew off is the existing `cancel_at_period_end`; the term already paid for runs
-  to its end. (MEMBERS-2)
+  Turning auto-renew off is the one stop (`planChanges.js`); the term already paid for runs to its end. Stopping the plan
+  at any door clears `auto_renew_subscription_id`, and a membership's plan is never repriced. (MEMBERS-2, FIX-199)
 - **One QR format for every door (`shared/passCode.js`): `STW1.<kind>.<org>.<id>.<exp>.<sig>`,
   HMAC over `JWT_SECRET`.** A member card and an event ticket are the same string with a
   different `kind`, so there is one scanner. A code from another org is refused by the org

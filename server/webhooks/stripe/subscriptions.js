@@ -10,6 +10,7 @@
 const TL = require("../../donors/timelineLine");   // WIRE-1 rule 2: every act lands on the timeline
 const FAILED = require("../../core/cardFailed");   // FIX-86 item 6: a failed card is a task
 const OP = require("../../core/onlinePerson");   // FIX-93: the live person this money belongs to
+const { plans } = require("../../core/runningPlans");   // FIX-199: a plan somebody stopped or paused stays that way
 const { newId } = require("../../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 const { afterGifts } = require("../../shared/places");   // FIX-157: no email is waited for in the line of online gifts
 
@@ -17,12 +18,41 @@ function mount(ctx) {
 const {
   donorFacingOrgName, donorFromAddress, donorMailDecision, donorSendOpts, DUNNING_SCHEDULE_DAYS,
   fireWorkflows, invoiceLineInterval, invoiceSubMetadata, invoiceSubscriptionId, logRecoveryEvent,
-  logRecurringChange, openSustainerLapseThread, orgToday, orgTz, portalTimeline, query,
+  logRecurringChange, openSustainerLapseThread, orgToday, orgTz, query,
   recoveryEventAlreadyProcessed, resend, run, SYS_STRIPE, unsubscribeEmailFooterHtml,
 } = ctx;
 const stripe = require("./reads").quickReads(ctx.stripe);   // FIX-157: ten seconds for an answer
 // invoice.payment_failed, invoice.payment_succeeded, customer.subscription.updated,
 // payment_method.automatically_updated, customer.subscription.deleted.
+// FIX-199: Stripe couldn't be asked whether a plan is still paused, or a change to it is still being answered. Nothing has been
+// written, so this message is asked for again (index.js answers 500).
+const tellAgain = why => Object.assign(new Error(`asked for again: ${why}`), { tellAgain: true });
+// A failed charge that changes nothing: the plan was stopped, or it is paused and the invoice is from before, or Stripe still
+// has it paused. One whose pause is over starts again first, and then it is a failure like any other.
+async function notAFailure(rs, inv, event) {
+  if (rs.status === "canceled") return true;
+  if (plans().asking(rs) && ["stop", "pause"].includes(rs.pending_change.action)) throw tellAgain("a change to this plan is being answered");
+  if (rs.status === "paused") {
+    if (inv.created && rs.paused_at && inv.created * 1000 < new Date(rs.paused_at).getTime()) return true;
+    if (!(await pauseIsOver(rs, event))) return true;
+  }
+  return settledSince(rs, inv, event);
+}
+// The invoice was voided (a pause does that) or paid before this message arrived. No answer: a plan nobody paused or restarted
+// since is taken at the message's word, as always; for another one the message is asked for again.
+async function settledSince(rs, inv, event) {
+  try { return ["void", "paid"].includes((await stripe.invoices.retrieve(inv.id, {}, { stripeAccount: event.account })).status); }
+  catch (e) {
+    if (plans().noAnswer(e) && await plans().changedSince(rs.org_id, rs.id, inv.created || 0)) throw tellAgain("Stripe didn't say whether this invoice is still owed");
+    return false;
+  }
+}
+async function pauseIsOver(rs, event) {
+  const paused = await plans().stillPaused(rs, event.account, stripe);
+  if (paused === null) throw tellAgain("Stripe didn't say whether this plan is still paused");
+  if (!paused) await plans().startedAgain(rs.org_id, rs.id, SYS_STRIPE);
+  return !paused;
+}
 async function subscriptionEvents(event, res) {
 
     // ── Recurring gift recovery: failed-payment detection & dunning ────────
@@ -35,7 +65,8 @@ async function subscriptionEvents(event, res) {
     if (event.type === "invoice.payment_failed") {
       const inv = event.data.object;
       const invSubId = invoiceSubscriptionId(inv);
-      if (invSubId && !(await recoveryEventAlreadyProcessed(event.id))) {
+      const [held] = invSubId ? await query("SELECT * FROM recurring_subscriptions WHERE stripe_subscription_id=?", [invSubId]) : [];
+      if (invSubId && !(await recoveryEventAlreadyProcessed(event.id)) && !(held && await notAFailure(held, inv, event))) {
         let subMeta = invoiceSubMetadata(inv);
         if (!subMeta) {
           try {
@@ -66,18 +97,18 @@ async function subscriptionEvents(event, res) {
               actorId: "system:webhooks/stripe", actorName: "Stripe (online plan)",
               key: `recurring_started:${invSubId}`, metadata: { via: "recurring", stripe_subscription_id: invSubId } });
           } else if (isNewCycle) {
-            // Previously active/recovered/canceled — this is a genuinely new
-            // failure cycle, so restart the dunning cadence from day 0.
+            // Previously active or recovered — a genuinely new failure cycle, so restart the dunning cadence from day 0.
+            // FIX-199: never a stopped plan, or one paused while this was read. The plan keeps its own amount and interval.
             await run(
               `UPDATE recurring_subscriptions SET
                  status='past_due', failure_count = failure_count + 1,
                  first_failed_at = NOW(), last_failed_at = NOW(),
-                 recovered_at = NULL, canceled_at = NULL,
+                 recovered_at = NULL,
                  dunning_step = 0, next_dunning_at = NOW(),
-                 amount = COALESCE(?, amount), interval = COALESCE(?, interval),
+                 amount = COALESCE(amount, ?), interval = COALESCE(interval, ?),
                  stripe_customer_id = COALESCE(?, stripe_customer_id),
                  updated_at = NOW()
-               WHERE stripe_subscription_id=?`,
+               WHERE stripe_subscription_id=? AND status NOT IN ('canceled','paused')`,
               [amount, interval, inv.customer || null, invSubId]
             );
           } else {
@@ -88,10 +119,10 @@ async function subscriptionEvents(event, res) {
             await run(
               `UPDATE recurring_subscriptions SET
                  failure_count = failure_count + 1, last_failed_at = NOW(),
-                 amount = COALESCE(?, amount), interval = COALESCE(?, interval),
+                 amount = COALESCE(amount, ?), interval = COALESCE(interval, ?),
                  stripe_customer_id = COALESCE(?, stripe_customer_id),
                  updated_at = NOW()
-               WHERE stripe_subscription_id=?`,
+               WHERE stripe_subscription_id=? AND status NOT IN ('canceled','paused')`,
               [amount, interval, inv.customer || null, invSubId]
             );
           }
@@ -130,6 +161,17 @@ async function subscriptionEvents(event, res) {
       const invSubId = invoiceSubscriptionId(inv);
       if (invSubId && !(await recoveryEventAlreadyProcessed(event.id))) {
         const planRows = await query("SELECT * FROM recurring_subscriptions WHERE stripe_subscription_id=?", [invSubId]);
+        if (planRows.length && plans().asking(planRows[0]) && planRows[0].pending_change.action === "stop") throw tellAgain("a stop of this plan is being answered");
+        // FIX-199: money for a plan somebody stopped. The gift is payment_intent.succeeded's; the plan stays stopped, and staff
+        // hear of a payment made after the stop. One made before it, told late, is only a gift.
+        if (planRows.length && planRows[0].status === "canceled") {
+          const plan = planRows[0], paidAt = inv.status_transitions?.paid_at || event.created;
+          if (inv.amount_paid > 0 && plan.canceled_at && paidAt >= Math.floor(new Date(plan.canceled_at).getTime() / 1000) && await plans().stoppedByChoice(plan.org_id, plan.id))
+            await FAILED.paidAfterStop(plan.org_id, { key: inv.id, donorId: plan.donor_id, dollars: inv.amount_paid / 100 });
+          return;
+        }
+        const waiting = planRows.length && planRows[0].status === "paused" && !plans().asking(planRows[0]);
+        if (waiting && await pauseIsOver(planRows[0], event)) planRows[0].status = "active";
         // FIX-93 review: a canceled plan of somebody she can't see stays as it ended. The payment itself is payment_intent.succeeded's.
         const existingRows = planRows.length && await OP.over(planRows[0].org_id, planRows[0]) ? [] : planRows;
         // BUILD-57 §2a (real-Stripe finding): customer.subscription.updated
@@ -144,19 +186,6 @@ async function subscriptionEvents(event, res) {
         if (existingRows.length && paidThrough) {
           await run("UPDATE recurring_subscriptions SET current_period_end=to_timestamp(?), updated_at=NOW() WHERE id=?",
             [paidThrough, existingRows[0].id]).catch(() => {});
-        }
-        // BUILD-45 R-3: a PAUSED schedule that charges again means Stripe's
-        // pause_collection auto-resume (resumes_at) fired — flip it active and
-        // clear the pause bookkeeping. Not a "recovery" (no failure cycle).
-        if (existingRows.length && existingRows[0].status === "paused") {
-          const rsP = existingRows[0];
-          await run(
-            `UPDATE recurring_subscriptions SET status='active', paused_at=NULL, resume_at=NULL, updated_at=NOW() WHERE id=?`,
-            [rsP.id]);
-          await run("UPDATE donors SET stripe_subscription_status='active' WHERE id=? AND org_id=?", [rsP.donor_id, rsP.org_id]).catch(() => {});
-          await portalTimeline(rsP.org_id, rsP.donor_id, "Portal: paused recurring gift auto-resumed on schedule", "recurring_autoresume").catch(() => {});
-          await logRecurringChange(rsP.org_id, rsP.id, rsP.donor_id, "resumed",
-            { newAmount: rsP.amount != null ? parseFloat(rsP.amount) : null, interval: rsP.interval, actor: "system" });
         }
         if (existingRows.length && ["past_due", "recovering"].includes(existingRows[0].status)) {
           const rs = existingRows[0];
@@ -199,8 +228,10 @@ async function subscriptionEvents(event, res) {
       const sub = event.data.object;
       if (!(await recoveryEventAlreadyProcessed(event.id))) {
         const existingRows = await query("SELECT * FROM recurring_subscriptions WHERE stripe_subscription_id=?", [sub.id]);
-        if (existingRows.length) {
-          const rs = existingRows[0];
+        if (existingRows.length && existingRows[0].status !== "canceled") {   // FIX-199: a stopped plan is never changed by a late message
+          const rs = existingRows[0], pending = plans().asking(rs) ? rs.pending_change.action : null;
+          // A pause whose day has come. Stripe is asked, because a message can be older than the pause; no answer waits for the job.
+          if (rs.status === "paused" && !pending && !sub.pause_collection && await plans().stillPaused(rs, event.account, stripe) === false) await plans().startedAgain(rs.org_id, rs.id, SYS_STRIPE);
           // Stripe's subscription.status is the source of truth for whether
           // billing itself thinks things are healthy; our own status also
           // tracks the dunning lifecycle (recovering/recovered), which Stripe
@@ -209,7 +240,7 @@ async function subscriptionEvents(event, res) {
           // email) — this is a safety net for the rare case Stripe's own
           // retry resolves things without that event landing first, so it
           // only updates bookkeeping/logs, never re-sends the thank-you.
-          if (sub.status === "active" && ["past_due", "recovering"].includes(rs.status)) {
+          if (sub.status === "active" && ["past_due", "recovering"].includes(rs.status) && !["stop", "pause"].includes(pending)) {   // FIX-199: voiding its invoice for a pause isn't a card that worked
             // BUILD-63 Part 3 — COMPARE-AND-SWAP (see the twin in
             // invoice.payment_succeeded). These two DIFFERENT events both fire on
             // a recovery; the atomic conditional flip lets exactly one win, so
@@ -244,8 +275,13 @@ async function subscriptionEvents(event, res) {
               } catch (e) { console.error("[recovery] safety-net thank-you failed:", e.message); }
             }
           }
-          const amount = sub.items?.data?.[0]?.price?.unit_amount != null ? sub.items.data[0].price.unit_amount / 100
+          let amount = sub.items?.data?.[0]?.price?.unit_amount != null ? sub.items.data[0].price.unit_amount / 100
             : sub.items?.data?.[0]?.pricing?.unit_amount != null ? sub.items.data[0].pricing.unit_amount / 100 : null;
+          // FIX-199: while a new amount is being answered, or when a person set one at or after this message, Stripe's word now counts.
+          if (amount != null && (pending === "amount" || (rs.amount != null && Math.abs(amount - parseFloat(rs.amount)) >= 0.005 && await plans().amountSetSince(rs.org_id, rs.id, event.created - 5)))) {
+            const now = pending ? null : await plans().read(sub.id, event.account, stripe).then(plans().priceOf, () => null);
+            amount = now && now.price.unit_amount != null ? now.price.unit_amount / 100 : null;
+          }
           if (amount != null) {
             // BUILD-57 — an amount that actually MOVED here changed outside
             // Steward's own paths (those sync rs.amount before this event
@@ -316,32 +352,20 @@ async function subscriptionEvents(event, res) {
         const existingRows = await query("SELECT * FROM recurring_subscriptions WHERE stripe_subscription_id=?", [sub.id]);
         if (existingRows.length) {
           const rs = existingRows[0];
-          await run(
-            `UPDATE recurring_subscriptions SET status='canceled', canceled_at=NOW(), next_dunning_at=NULL, updated_at=NOW() WHERE id=?`,
-            [rs.id]
-          );
-          await run("UPDATE donors SET stripe_subscription_status='canceled' WHERE id=? AND org_id=?", [rs.donor_id, rs.org_id]);
+          // FIX-199: a stop saved here, or still being answered, is its own loss and keeps its own day. Told first or told
+          // twice, the end of a plan is one loss.
+          const ended = await plans().endedInStripe(rs.org_id, rs.id, { ...SYS_STRIPE, kind: "system" });
           await logRecoveryEvent(rs.org_id, rs.donor_id, sub.id, "subscription_canceled", event.id, {});
-          // BUILD-57 — the churn SPLIT, decided where the context lives:
-          // a subscription that died while past_due/recovering was lost to a
-          // failed card (involuntary — a technical problem); one deleted from
-          // 'active'/'paused' was a choice made outside Steward (voluntary).
-          // A row already 'canceled' was logged by the portal/staff cancel
-          // path that initiated it — logging again would double-count churn.
-          if (rs.status !== "canceled") {
-            const churnKind = ["past_due", "recovering"].includes(rs.status)
-              ? "canceled_involuntary" : "canceled_voluntary";
-            await logRecurringChange(rs.org_id, rs.id, rs.donor_id, churnKind,
-              { oldAmount: rs.amount != null ? parseFloat(rs.amount) : null, interval: rs.interval, actor: "system" });
-            // An INVOLUNTARY loss gets a human too. This is the second caller
-            // and it is not redundant: an org with recurring_dunning_enabled
-            // off never runs a cadence to exhaust, so without this branch its
-            // failed sustainers would die with nobody told. One open thread per
-            // donor means the two callers can never stack.
-            if (churnKind === "canceled_involuntary") {
-              await openSustainerLapseThread(rs.org_id, rs.donor_id, {
-                amount: rs.amount != null ? parseFloat(rs.amount) : null, interval: rs.interval, reason: "canceled_involuntary" });
-            }
+          // BUILD-57 — the churn SPLIT: a subscription that died while past_due/recovering was lost to a failed card
+          // (involuntary); one deleted from 'active'/'paused' was a choice made outside Steward (voluntary).
+          // An INVOLUNTARY loss gets a human too. This is the second caller
+          // and it is not redundant: an org with recurring_dunning_enabled
+          // off never runs a cadence to exhaust, so without this branch its
+          // failed sustainers would die with nobody told. One open thread per
+          // donor means the two callers can never stack.
+          if (ended && ended.kind === "canceled_involuntary") {
+            await openSustainerLapseThread(rs.org_id, rs.donor_id, {
+              amount: rs.amount != null ? parseFloat(rs.amount) : null, interval: rs.interval, reason: "canceled_involuntary" });
           }
         } else if (event.account) {
           // No health record ever existed (subscription never failed a
