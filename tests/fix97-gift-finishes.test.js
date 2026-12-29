@@ -170,13 +170,13 @@ async function refuse(donorId, times, table = "fin_transactions") {
   ok("§3 deleted while its line is still owed: no line is left behind", !!gone.id && deleted.status === 200 && (await kept(goneD)).gifts === 0 && leftover.length === 0, { gone, st: deleted.status, k: await kept(goneD), leftover });
 
   // §4 ─ the connection goes after Postgres saved the gift and before Steward heard. A wire between the two is cut there:
-  // from the moment the gift's INSERT goes down it, no answer comes back up (the wire is told by what it carries, never by its port).
+  // from the moment this person's gift goes down it, no answer comes back up (the wire is told by what it carries, never by its port).
   const lost = await donor("Lost Lou"), wires = new Set();
   const target = new URL(DB_URL), pg = [Number(target.port) || 5432, target.hostname];
   const wire = net.createServer(a => {
     const b = net.connect(...pg);
     const w = { a, b }; wires.add(w);
-    a.on("data", x => { if (x.includes("INSERT INTO gifts")) w.deaf = true; b.write(x); }); b.on("data", x => { if (!w.deaf) a.write(x); });
+    a.on("data", x => { if (x.includes("INSERT INTO gifts") && x.includes(lost)) w.deaf = true; b.write(x); }); b.on("data", x => { if (!w.deaf) a.write(x); });
     const end = () => { a.destroy(); b.destroy(); wires.delete(w); };
     for (const s of [a, b]) { s.on("close", end); s.on("error", end); }
   });
@@ -184,7 +184,7 @@ async function refuse(donorId, times, table = "fin_transactions") {
   target.hostname = "127.0.0.1"; target.port = String(wire.address().port);
   for (const [k, n] of [["with a key", 1], ["without one", 2]]) {
     const body = { amount: 62 + n, date: TODAY, ...(n === 1 ? { idempotencyKey: `f97-${RUN}-lost` } : {}) };
-    const far = await boot({ DATABASE_URL: target.toString(), STEWARD_PROCESS: "web" });   // a server each: today one stops when its connection drops
+    const far = await boot({ DATABASE_URL: target.toString(), DB_SSL: "disable", STEWARD_PROCESS: "web" });   // a server each: today one stops when its connection drops
     const saving = post(far.base, `/donors/${lost}/gifts`, tok, body);
     await waitFor(async () => (await kept(lost)).gifts === n, { timeout: 20000, interval: 20 });
     const cut = [...wires].filter(w => w.deaf);
