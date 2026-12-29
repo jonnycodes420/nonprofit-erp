@@ -64,6 +64,7 @@ let PRICES = {
   ...Object.fromEntries(require("../server/billing/pricing").TIERS.flatMap(t => [
     [`price_test_${t.id}m`, { unit_amount: t.monthlyUsd * 100, currency: "usd", recurring: { interval: "month", interval_count: 1 } }],
     [`price_test_${t.id}y`, { unit_amount: t.yearlyUsd * 100, currency: "usd", recurring: { interval: "year", interval_count: 1 } }],
+    [`price_test_${t.id}s`, { unit_amount: t.setupUsd * 100, currency: "usd", recurring: null }],   // PRICING-3: a new link asks Stripe for the fee too
   ])),
 };
 function startBillingMock(port = BILLING_MOCK_PORT) {
