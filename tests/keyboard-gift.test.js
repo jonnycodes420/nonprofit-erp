@@ -82,6 +82,8 @@ const nameless = page => page.evaluate(() => [...document.querySelectorAll("inpu
   await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,25,to_char(CURRENT_DATE,'YYYY-MM-DD'),'recurring','system:test','Test')`, ["g_" + T, ORG, DON]);
   await q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,stripe_customer_id,amount,interval,status) VALUES ($1,$2,$3,$4,$5,25,'month','active')`,
     ["rs_" + T, ORG, DON, "sub_" + T, "cus_" + T]);
+  await q(`INSERT INTO giving_pages (id,org_id,slug,title,story,status,form_config,created_by,created_by_name) VALUES ($1,$2,'steps','In three steps','A page.','active',$3,'system:test','Test')`,
+    ["gps_" + T, ORG, JSON.stringify({ amountsCents: [2500, 5000, 20000], allowOther: true, offerMonthly: true, defaultFrequency: "once" })]);
   const cookie = crypto.randomBytes(24).toString("hex");
   await q(`INSERT INTO portal_sessions (id,org_id,email,token_hash,expires_at) VALUES ($1,$2,$3,$4,NOW()+INTERVAL '1 day')`, ["psn_" + T, ORG, WHO, crypto.createHash("sha256").update(cookie).digest("hex")]);
 
@@ -125,6 +127,28 @@ const nameless = page => page.evaluate(() => [...document.querySelectorAll("inpu
   await gift("typed then emptied, monthly", { often: M, pick: m50, type: "37", empty: true, cents: 5000, every: "month" });
   await gift("typed then emptied, with the card fee", { often: O, pick: o50, type: "8", empty: true, fee: true, cents: 5000 });
 
+  // A 0 left in the box is not beside a button that says $50.
+  let z = await open(`/give/${SLUG}`);
+  await tabTo(z, h => /^Custom .*amount in dollars$/.test(h.name)); await z.keyboard.type("0");
+  await z.getByRole("button", { name: m50 }).press("Enter");
+  ok("§1 picking an amount empties a 0 out of the other box", await z.locator("form input[data-amount-input]").inputValue() === "" && await z.getByRole("button", { name: /^Give \$50 / }).count() === 1);
+  await z.close();
+
+  // The three steps: Enter pressed twice on each Continue never answers a question nobody has read.
+  const twice = async pg => { await pg.keyboard.press("Enter"); await pg.waitForTimeout(150); await pg.keyboard.press("Enter"); await pg.waitForTimeout(200); };
+  z = await open(`/embed/gps_${T}`); let steps = seen.length;
+  await tabTo(z, named(/^\$200$/)); await z.keyboard.press("Enter"); await tabTo(z, named(/^Continue$/)); await twice(z);
+  ok("§1 three steps, Enter twice: the question is still there, and the cursor is on its words", /^Could this be /.test(await z.evaluate(() => document.activeElement.innerText)) && await z.locator(".give-upsell").count() === 1, await here(z));
+  await tabTo(z, named(/^No, give \$200 once$/)); await z.keyboard.press("Enter"); await z.waitForTimeout(100);
+  ok("§1 three steps: then the cursor is in the first name box", (await here(z)).name === "First name", await here(z));
+  await z.keyboard.type("Kay"); await tabTo(z, named(/^Last name$/)); await z.keyboard.type("Board"); await tabTo(z, named(/^Email/)); await z.keyboard.type(`kay.steps.${T}@kgift-fixture.org`);
+  await tabTo(z, named(/^Continue$/)); await twice(z);
+  ok("§1 three steps, Enter twice: nothing was sent, and the cursor is on the amount", seen.length === steps && /^\$200/.test(await z.evaluate(() => document.activeElement.innerText)), await here(z));
+  await tabTo(z, named(/^Give \$200$/)); await z.keyboard.press("Enter");
+  for (let i = 0; i < 60 && seen.length === steps; i++) await z.waitForTimeout(100);
+  ok("§1 three steps: Stripe is asked for $200, once", seen.length === steps + 1 && seen[steps].cents === 20000 && !seen[steps].every, seen.slice(steps));
+  await z.close();
+
   // ═══ §2 and §3 ═══
   console.log("\n— §2, §3 · every control has a name, and a wrong entry is said —");
   // Press `button` with the boxes as they are; the words, where the cursor is, and what that box points at.
@@ -145,7 +169,11 @@ const nameless = page => page.evaluate(() => [...document.querySelectorAll("inpu
   await wrong("the giving form, no name", p, GIVE, /^First name$/, /name/i);
   await p.keyboard.type("Kay"); await tabTo(p, named(/^Last name$/)); await p.keyboard.type("Board"); await tabTo(p, named(/^Email address$/)); await p.keyboard.type("kay@");
   await wrong("the giving form, not an email", p, GIVE, /^Email address$/, /email/i);
-  ok("§3 and no gift was started by a wrong entry", seen.length === 6, seen.length);
+  for (const odd of ["kay@board.com,", "kay@board.com.", "<kay@board.com>", "kay@board..com"]) {
+    await p.locator("form input[type=email]").last().fill(odd);
+    await wrong(`the giving form, ${odd}`, p, GIVE, /^Email address$/, /email/i);
+  }
+  ok("§3 and no gift was started by a wrong entry", seen.length === steps + 1, seen.length);
   await p.close();
 
   p = await open(`/give/${SLUG}/evening`);

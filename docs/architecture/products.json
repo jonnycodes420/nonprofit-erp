@@ -244,6 +244,7 @@
       "client/src/lib/focusRing.js",
       "client/src/lib/formDirty.js",
       "client/src/lib/formDraft.js",
+      "client/src/lib/formFault.js",
       "client/src/lib/formLeave.js",
       "client/src/lib/fromPublicPages.js",
       "client/src/lib/fundChoice.js",

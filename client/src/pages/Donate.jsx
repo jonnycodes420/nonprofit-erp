@@ -442,6 +442,8 @@ export default function Donate({ preview = null }) {
   const [reconnectToken, setReconnectToken] = useState(null);   // BUILD-77 Part 6 — stitches the new subscription to the imported donor
   const [preset, setPreset] = useState(null);   // the selected ladder amount (null until org loads)
   const [customAmt, setCustomAmt] = useState("");
+  const [cleared, setCleared] = useState(0);   // a new box each time it is emptied for the donor: a typed 0 would stay in the old one
+  const clearCustom = () => { setCustomAmt(""); setCleared(n => n + 1); };
   const [fundId, setFundId] = useState("");
   const [coverFees, setCoverFees] = useFeeBox(org?.coverFeesStartChecked);   // HOTFIX-FEE: the org's setting, unchecked by default
   // BUILD-103 — a donor's own choice about their first name reaching the
@@ -697,7 +699,7 @@ export default function Donate({ preview = null }) {
         const { frequency: f, amount } = d.arrangement;
         const ladder = f === "monthly" ? (org.theme?.monthlyAmounts || MONTHLY_FALLBACK) : (org.theme?.onetimeAmounts || ONETIME_FALLBACK);
         setFrequency(f);
-        if (ladder.includes(amount)) { setPreset(amount); setCustomAmt(""); }
+        if (ladder.includes(amount)) { setPreset(amount); clearCustom(); }
         else { setCustomAmt(String(amount)); setPreset(null); }
         setReturning(true);
       })
@@ -711,7 +713,7 @@ export default function Donate({ preview = null }) {
     const ladder = f === "monthly" ? th.monthlyAmounts : th.onetimeAmounts;
     setFrequency(f);
     setPreset(ladder[defaultTierIndex(ladder)]);
-    setCustomAmt("");
+    clearCustom();
   }
 
   // GIVE-2 §5 — this org's own gross-up, from the rate the public payload
@@ -1158,9 +1160,9 @@ export default function Donate({ preview = null }) {
           </div>
           {/* FIX-85: as many to a row as fit, so the fifth amount wraps on a phone and never leaves the card */}
           <div role="group" aria-labelledby="give-amount" style={{ display: "grid", gridTemplateColumns: `repeat(auto-fit, minmax(${activeLadder.length > 4 ? 76 : 64}px, 1fr))`, gap: 8, marginBottom: 12 }}>
-            {activeLadder.map(p => ladderBtn(p, !isCustom && preset === p, () => { setPreset(p); setCustomAmt(""); }))}
+            {activeLadder.map(p => ladderBtn(p, !isCustom && preset === p, () => { setPreset(p); clearCustom(); }))}
           </div>
-          <AmountInput placeholder={frequency === "monthly" ? "Custom monthly amount ($)" : "Custom amount ($)"}
+          <AmountInput key={cleared} placeholder={frequency === "monthly" ? "Custom monthly amount ($)" : "Custom amount ($)"}
             value={customAmt}
             aria-label={frequency === "monthly" ? "Custom monthly amount in dollars" : "Custom amount in dollars"} {...fault.box("amount", "inputRef")}
             onChange={e => setCustomAmt(e.target.value)}

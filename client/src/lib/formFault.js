@@ -40,4 +40,9 @@ export function useTabTitle(title) {
 // ref={focusHere}: words that replace the button just pressed take the cursor as they are drawn, once.
 export const focusHere = el => { if (el) el.focus(); };
 
-export const isEmail = v => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(v || "").trim());
+// These forms say their own refusals (noValidate), so the browser's email check is asked here: "kay@board.com," is not an address.
+export const isEmail = v => {
+  const s = String(v || "").trim(), box = document.createElement("input");
+  box.type = "email"; box.value = s;
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s) && !box.validity.typeMismatch;
+};

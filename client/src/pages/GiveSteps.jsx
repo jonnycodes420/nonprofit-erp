@@ -156,7 +156,9 @@ export default function GiveSteps({
   const [employer, setEmployer] = useState("");
   const [answers, setAnswers] = useState({});
   const fault = useFault(submitErr);
-  // FIX-298: a step's own button goes away when it is pressed, so the cursor moves to the next step's first control.
+  // FIX-298: a step's own button goes away when it is pressed, so the cursor moves with it: to the first name box, or to the step's WORDS.
+  // Never to a control that acts: a second Enter on Continue answered "Yes, make it monthly" for a donor who had not seen it.
+  //
   const bodyRef = useRef(null), moved = useRef(false), otherOpened = useRef(false);
   const go = n => { moved.current = true; setStep(n); };
   // THE UPSELL IS ASKED ONCE. `asked` is what makes that true within a render
@@ -175,7 +177,7 @@ export default function GiveSteps({
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
-    const el = bodyRef.current && bodyRef.current.querySelector("input,select,button");
+    const el = bodyRef.current && (bodyRef.current.querySelector(step === 1 ? "input" : "[data-step-words]") || bodyRef.current);
     if (el) el.focus();
   }, [step, upsellOpen]);
 
@@ -351,7 +353,7 @@ export default function GiveSteps({
         <div style={{ fontFamily: th.serif, fontSize: 22, lineHeight: 1.25, marginBottom: 14 }}>{spec.headline}</div>
       ) : null}
 
-      <div ref={bodyRef}>
+      <div ref={bodyRef} tabIndex={-1} role="group" aria-label={stepLabel[step]}>
       {/* ── STEP 1 · THE GIFT ───────────────────────────────────────────── */}
       {step === 0 && !upsellOpen ? (
         <>
@@ -483,7 +485,7 @@ export default function GiveSteps({
       {/* ── THE UPSELL, ASKED ONCE ──────────────────────────────────────── */}
       {upsellOpen ? (
         <div className="give-upsell">
-          <div style={{ fontFamily: th.serif, fontSize: 21, lineHeight: 1.3, marginBottom: 8 }}>
+          <div data-step-words="" tabIndex={-1} style={{ fontFamily: th.serif, fontSize: 21, lineHeight: 1.3, marginBottom: 8 }}>
             Could this be {fmtCents(upsell.monthlyCents)} a month instead?
           </div>
           <div style={{ fontSize: 14, color: MUTED, marginBottom: 16 }}>
@@ -550,7 +552,7 @@ export default function GiveSteps({
       {/* ── STEP 3 · PAYMENT ───────────────────────────────────────────── */}
       {step === 2 ? (
         <>
-          <div className="give-summary" style={{ fontSize: 15, marginBottom: 6 }}>
+          <div className="give-summary" data-step-words="" tabIndex={-1} style={{ fontSize: 15, marginBottom: 6 }}>
             <strong>{fmtCents(chargedCents)}</strong>{frequency === "monthly" ? " every month" : frequency === "annual" ? " every year" : ""}
             {spec.designation.mode === "fixed" && spec.designation.fundName ? ` to ${spec.designation.fundName}` : ""}
             {spec.designation.mode === "choice" && fundId
