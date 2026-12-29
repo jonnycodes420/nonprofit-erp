@@ -52,7 +52,7 @@ function card() {
 
 function kit({ ok, q, base, st, secret }) {
   let n = 0;
-  const tag = Math.random().toString(36).slice(2, 8), one = async (s, p) => (await q(s, p))[0];
+  const tag = require("crypto").randomBytes(3).toString("hex"), one = async (s, p) => (await q(s, p))[0];
   const call = (o, method, url, body) => fetch(base() + url, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${o.token}` }, body: body && JSON.stringify(body) }).then(async r => ({ status: r.status, body: await r.json().catch(() => ({})) }));
   const K = { ok, q, one, st, call, until, sleep };
   K.org = async () => {
