@@ -24,7 +24,7 @@ const ORG_WORDS = new Set([
   "org_id", "org_key", "org_name", "org_address", "org_slug", "org_kind", "org_tags", "org_changes", "org_summary", "org_mail_types",
   // error codes and reasons
   "org_not_found", "org_required", "org_id_required", "org_name_required", "org_changed", "org_added", "org_off",
-  "org_wait", "org_emails_disabled", "org_mail_off", "org_gate_unreadable",
+  "org_wait", "org_emails_disabled", "org_mail_off", "org_gate_unreadable", "org_archived",
   // where a value came from
   "org_default", "org_distribution", "org_form", "org_list", "org_samples",
 ]);
