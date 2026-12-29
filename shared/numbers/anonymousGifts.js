@@ -10,6 +10,9 @@
 // SQL: gift row `g` of person `d` is an anonymous gift, or the refund of one.
 const ANON_GIFT_SQL = (g = "g", d = "d") =>
   `(${g}.anonymous IS TRUE OR COALESCE(${d}.kind, '') = 'anonymous' OR EXISTS (SELECT 1 FROM gifts ag WHERE ag.id = ${g}.refund_of AND ag.org_id = ${g}.org_id AND ag.anonymous IS TRUE))`;
+// FIX-200 · SQL: the importer kept an "anonymous" column in this gift's note, and it says yes: "Make Donation Anonymous: yes".
+// Donorbox files were read that way until this build, so the gifts are on file with no mark. Asked before a name is printed.
+const ANON_IN_NOTE_SQL = (g = "g") => `(COALESCE(${g}.notes, '') ~* '(^|[.;\n]\\s*)[^.:;\n]*\\manonymous[^.:;\n]*:\\s*(y|yes|true|t|1|x)\\s*([.;\n]|$)')`;
 const ANON_SENTENCE = "marked anonymous, or given with no name";
 
 // FIX-184: for a list that prints names. `known`: which of these gifts are still on file. `marked`: these gifts, and every
@@ -20,4 +23,4 @@ async function markedAnonymous(query, orgId, { giftIds, donorIds }) {
   return { known: new Set(rows.map(r => r.id)), marked: rows.filter(r => r.anonymous === true) };
 }
 
-module.exports = { ANON_GIFT_SQL, ANON_SENTENCE, markedAnonymous };
+module.exports = { ANON_GIFT_SQL, ANON_IN_NOTE_SQL, ANON_SENTENCE, markedAnonymous };

@@ -74,6 +74,7 @@ const RULES = [
   [/^\/report-schedules\b|^\/your-dashboard\b/, []],
   // FIX-66 item 6: a saved report or dashboard (the server says "report" from the table it wrote).
   [/^\/saved-(reports|dashboards)\b/, ["report"]],
+  [/^\/reports\/annual-names\/(answer|undo)$/, ["report"]], [/^\/reports\/annual-names\/levels$/, ["org", "report"]],   // FIX-200
   [/^\/donor-relationships?\b/, ["person", "totals", "pledge"]],
   [/^\/gift-attribution\b/, ["gift", "person", "totals"]],
   // LETTERS-1: "Mark these as sent" stamps each printed gift's acknowledgment (and its thank-you when she says so).

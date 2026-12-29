@@ -486,7 +486,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
 
   // SAFE-8 item 4: an erased person is no row of any file; their gifts, pledges and receipts are anonymous gifts
   // (shared/numbers/giftPerson.js), and the README says how many people were left out.
-  const [donors, gifts, interactions, grants, pledges, plannedGifts, recurring, givingPages, peerFundraisers, receipts, [erasedOut]] = await Promise.all([
+  const [donors, gifts, interactions, grants, pledges, plannedGifts, recurring, givingPages, peerFundraisers, receipts, [erasedOut], printed] = await Promise.all([
     query(`SELECT * FROM donors WHERE org_id=? AND deleted_at IS NULL AND ${ERASED.NOT_ERASED("")} ORDER BY name`, [orgId]),
     query(`SELECT g.*, ${GIFT_PERSON.PERSON_NAME("d")} AS donor_name, ${GIFT_PERSON.PERSON_FIELD("d", "d.email")} AS donor_email,
              f.name AS fund_name, COALESCE(c.name, g.campaign) AS campaign_name,
@@ -526,6 +526,7 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
            FROM receipts r LEFT JOIN donors d ON d.id=r.donor_id LEFT JOIN gifts g ON g.id=r.gift_id
            WHERE r.org_id=? ORDER BY r.created_at DESC`, [orgId]),
     query(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NOT NULL`, [orgId]),
+    require("../reports/printNames").printedNames(query, orgId),   // FIX-200
   ]);
 
   const joinTags = t => { try { return (Array.isArray(t) ? t : JSON.parse(t || "[]")).join("|"); } catch { return String(t || ""); } };
@@ -590,6 +591,10 @@ app.get("/org/export/csv", requireAuth, requireAdmin, wrap(async (req, res) => {
       ["Sent to", "sent_to"], ["Sent at", "sent_at"], ["Voided at", "voided_at"], ["Void reason", "void_reason"],
       ["Created", "created_at"],
     ], receipts),
+    // FIX-200: how somebody chose to print each name in the annual report
+    "printed_names.csv": toCsv([
+      ["Names on file", "names"], ["Printed as", "print_as"], ["Not printed", r => (r.off ? "Yes" : "")], ["Chosen by", "created_by_name"], ["Chosen on", "created_at"],
+    ], printed),
   };
 
   // HONEST-13 item 5: every file goes in through zip.add, and everything said about the files is read back from it.

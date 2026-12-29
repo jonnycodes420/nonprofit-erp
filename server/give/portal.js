@@ -26,7 +26,7 @@ const {
   escapeHtml, escHtmlWf, foldEmail, fromWithDisplayName,
   matchImpactUpdates, notifyUserOnce, orgSendingIdentity, orgTime, orgToday, orgTz, parseCrop,
   parsePortalCookies, PORTAL_COOKIE, portalCardTheme, portalLinkEmailLimiter, portalLinkIpLimiter,
-  portalMutationLimiter, publicAppUrl, query, ratesMod, RECOVERY_SECRET, resend,
+  portalMutationLimiter, portalTimeline, publicAppUrl, query, ratesMod, RECOVERY_SECRET, resend,
   resolvePortalPagePublic, run, sendDonorLifecycleEmail, setPortalCookie, sha256hex, smartAmountsMod, stripe,
   toCents, toDollars, wrap,
 } = ctx;
