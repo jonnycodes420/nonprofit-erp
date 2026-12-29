@@ -8,7 +8,6 @@ import { useEffect, useRef, useState } from "react";
 import { T } from "../shared";
 import { apiFetch } from "../../api";
 import { isNetworkFailure } from "../../lib/domainError";
-import { told } from "../../lib/stewardTold";
 import { tabHref } from "../../lib/appUrls";
 import { RecordLink } from "../RecordLink";
 
@@ -44,7 +43,7 @@ export function useSavedAnyway() {
   const [state, setState] = useState(null);
   const live = useRef(true);
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
-  const land = how => { if (how && live.current) { setState(how); if (how === "in") told({ import: "saved" }); } };
+  const land = how => { if (how && live.current) setState(how); };
   const ask = async (importId, e) => {
     setState("asking");
     const how = await howItEnded(importId, () => live.current);

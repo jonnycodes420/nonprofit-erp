@@ -101,8 +101,7 @@ async function sourceOf(v) {   // TRANS-1: a word that isn't one of the systems 
   return s && (await import("../../shared/movePlan.js")).moveTile(s) ? s : null;
 }
 async function actorNameOf(q, orgId, who) {
-  const [me] = who.id ? await q("SELECT name FROM users WHERE id=? AND org_id=?", [who.id, orgId]) : [];
-  return (me && me.name) || who.name || null;
+  return (who.id && await deps.userName(q, orgId, who.id)) || who.name || null;
 }
 
 // The run's figures, from the write's own ledger: the same ones the screen sends with POST /imports.
@@ -211,8 +210,7 @@ async function missingLetters(orgId, rows) {
   const out = new Map();
   const asked = rows.filter(r => r.shape === "history" && !r.reversed_at).map(r => [r, parse(r.summary_json).letters]).filter(([, l]) => Array.isArray(l) && l.length);
   if (!asked.length) return out;
-  const got = await DB.query("SELECT interaction_id AS id, MAX(created_at) AS at FROM interaction_attachments WHERE org_id=? AND interaction_id = ANY(?::text[]) GROUP BY 1", [orgId, asked.flatMap(([, l]) => l)]);
-  const at = new Map(got.map(g => [g.id, new Date(g.at).getTime()])), [{ now }] = await DB.query("SELECT clock_timestamp() AS now");
+  const at = await require("../core/importRun").filesArrived(orgId, asked.flatMap(([, l]) => l)), [{ now }] = await DB.query("SELECT clock_timestamp() AS now");
   for (const [r, l] of asked) {
     const here = l.filter(id => at.has(id)), last = Math.max(new Date(r.committed_at).getTime(), ...here.map(id => at.get(id)));
     if (l.length > here.length && new Date(now).getTime() - last > 3 * 60 * 1000) out.set(r.id, l.length - here.length);
@@ -221,7 +219,7 @@ async function missingLetters(orgId, rows) {
 }
 const lettersSentence = n => `${n.toLocaleString("en-US")} attached ${n === 1 ? "letter" : "letters"} didn't come in. Undo this import and bring the file in again.`;
 
-let deps = null;   // { uniqueImportName }, from server/imports/routes.js
+let deps = null;   // { uniqueImportName, userName }, from server/imports/routes.js
 const mount = d => { deps = d; };
 
 module.exports = { mount, door, sure, before, partKey, saveRun, saveLeft, did, completeRun, standing, going, missingLetters, lettersSentence, nameFor, sourceOf, actorNameOf, fileStem, keyOr, json, clean, parse, Answered, refuse, RUN_ID };

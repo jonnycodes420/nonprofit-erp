@@ -8,6 +8,7 @@
 const DB = require("../../db");
 const FIN = require("./sheetFinish");
 const RS = require("./runSaved");
+const CORE = require("../core/importRun");
 const outside = (sql, args) => DB.queryOutside(sql, args);
 
 let deps = null;   // from server/imports/routes.js: { importId, parseMoneyOrThrow, recalcPledgePayment, markDonorsForGeocoding, kickRecentWork, writeImportReadoutOnce, recomputeScoresForOrg, orgTz, orgToday }
@@ -32,7 +33,7 @@ const STEPS = {
   people: ({ orgId, left }) => require("../effects/afterChange").afterChange(orgId, left.touched, { door: "history_import", history: true, recalc: false }),
   scores: async ({ orgId, importId, left }) => { await deps.recomputeScoresForOrg(orgId); await saveEngagement(orgId, importId, { before: left.before, after: await spread(orgId, left.touched) }); },
   complete: ({ orgId, importId, who }) => RS.completeRun(orgId, importId, who),
-  onboarded: ({ orgId, importId }) => require("../mail/onboarded").stampOnboardedFromImport(DB.query, orgId, importId),
+  onboarded: ({ orgId, importId }) => deps.stampOnboardedFromImport(DB.query, orgId, importId),
   due: ({ orgId, importId }) => require("../onboard/totals").markDue(DB.query, orgId, importId),
   readout: ({ orgId, importId }) => deps.writeImportReadoutOnce(orgId, importId),
   audit: ({ orgId, importId }) => FIN.once(importId, "audit", async () => {
@@ -44,29 +45,17 @@ const FILE = ["tables", "totals", "recent", "stages", "geocode", "fields", "sema
 const NOTES = ["people", "scores", "complete", "audit"];
 const stepsOf = kind => (kind === "history" ? NOTES : FILE);
 
-const hasAudit = async (orgId, id) => (await DB.query("SELECT 1 FROM fin_audit_log WHERE org_id=? AND action='imported' AND entity_id=? LIMIT 1", [orgId, id])).length > 0;
+const hasAudit = CORE.toldOnce;
 
 // BUILD-78 Part 9: one entry for the custom values a file wrote on people, and one for its gifts. fields: JSON of { entity, detail }.
 async function writeFieldEvents(orgId, who, fields) {
   for (const f of fields || []) {
     const { entity, detail } = JSON.parse(f);
-    await DB.run("INSERT INTO custom_field_events (id,org_id,entity,field_id,entity_id,event,detail,created_by,created_by_name) VALUES (?,?,?,NULL,NULL,'values_written',?,?,?)",
-      [deps.importId("cfe_"), orgId, entity, RS.json(detail), who.id, who.name]);
+    await CORE.valuesWritten(deps.importId("cfe_"), orgId, who, { entity, detail: RS.json(detail) });
   }
 }
 
-// How engaged the people a notes file touched are, for its receipt's before and after.
-async function spread(orgId, touched) {
-  const out = {};
-  if (!touched.length) return out;
-  const rows = await DB.query(
-    `SELECT COALESCE(s.band, 'none') AS band,
-            EXISTS (SELECT 1 FROM interactions i WHERE i.org_id=? AND i.donor_id=d.id AND i.type NOT IN ('gift','payment','email_open')) AS has_history
-       FROM donors d LEFT JOIN donor_scores s ON s.donor_id=d.id AND s.org_id=d.org_id
-      WHERE d.org_id=? AND d.id = ANY(?)`, [orgId, orgId, touched]);
-  for (const x of rows) { const k = x.has_history ? x.band : "no_history"; out[k] = (out[k] || 0) + 1; }
-  return out;
-}
+const spread = CORE.engagement;   // how engaged the people a notes file touched are, for its receipt's before and after
 const saveEngagement = (orgId, id, engagement) => DB.run("UPDATE imports SET summary_json = summary_json || ?::jsonb WHERE id=? AND org_id=?", [JSON.stringify({ engagement }), id, orgId]);
 
 async function take(names, x) {

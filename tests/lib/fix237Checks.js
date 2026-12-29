@@ -169,6 +169,13 @@ async function fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until
   const NO = /rolled back|Nothing was (written|loaded)|Not imported/;
   const lost = { o: await set(), id: "imp_f237lostabcdef" }, lostLoad = { o: await set(), kind: "people" }, lf = await file(lost.o, "gifts"), pf = await file(lostLoad.o, "people");
   await q("UPDATE onboard_concierge_jobs SET id='ocj_f237_was' WHERE id='ocj_f237'");
+  // …and a different file with the same new people waits in line meanwhile: they are the same people when its turn comes.
+  const line = await set(), l1 = await file(line, "people"), l2 = { fileName: "more.csv", sheets: [{ name: "Sheet1", grid: [["Name", "Email", "City"], ...people(line).map(([name, mail]) => [name, mail, "Troy"])] }] };
+  const inLine = (await lose(line, {}, async base => {
+    const p = send(base, line, l1, "imp_f237line1abcd"); await until(() => !fs.existsSync(path.join(os.tmpdir(), `f237-${process.pid}-${line.id}`)), 60000, 50);
+    const next = await send(process.env.BASE, line, l2, "imp_f237line2abcd"); return [await p, next];
+  })).r, once2 = await one("SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND deleted_at IS NULL", [line.id]);
+  ok("§18 …and a file waiting in line for it adds nobody twice", inLine.every(r => r.status === 201) && once2.n === 8, [inLine.map(r => JSON.stringify(r).slice(0, 250)), once2]);
   const [a, b] = [await lose(lost.o, {}, base => send(base, lost.o, lf, lost.id)), await lose(lostLoad.o, { IMPORT_COMMIT_WAIT_MS: "500" }, async base => {
     let r; await sentIn(base, lostLoad.o, pf, null, x => { r = x; }); return r; })];
   const inNow = await left(lost.o, lost.id);

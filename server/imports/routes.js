@@ -28,8 +28,10 @@ const {
 } = ctx;
 let PT = null;
 PT_READY.then(m => { PT = m; });
-const SAVED_DEPS = { importId, parseMoneyOrThrow, recalcPledgePayment, markDonorsForGeocoding, kickRecentWork, writeImportReadoutOnce, recomputeScoresForOrg, orgTz, orgToday };
-RS.mount({ uniqueImportName }); RF.mount(SAVED_DEPS);
+const SAVED_DEPS = { importId, parseMoneyOrThrow, recalcPledgePayment, markDonorsForGeocoding, kickRecentWork, writeImportReadoutOnce, recomputeScoresForOrg, orgTz, orgToday,
+  stampOnboardedFromImport: (...a) => require("../mail/onboarded").stampOnboardedFromImport(...a) };
+const userName = async (q, orgId, id) => ((await q("SELECT name FROM users WHERE id=? AND org_id=?", [id, orgId]))[0] || {}).name || null;
+RS.mount({ uniqueImportName, userName }); RF.mount(SAVED_DEPS);
 // What the screen is told: a job is still running until its finish has been
 // written (see above).
 const recentJobStatus = j => (j.status === "done" && !j.finished_at ? "running" : j.status);
@@ -417,7 +419,7 @@ app.post("/imports", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   }
   await require("./importAudit").importCommitted(req, orgId, id);   // FIX-77 item 6: this request's row is the import's one entry
   // MAIL-1: her first real donor file is what turns Steward's mail on for the org.
-  await require("../mail/onboarded").stampOnboardedFromImport(query, orgId, id)
+  await SAVED_DEPS.stampOnboardedFromImport(query, orgId, id)
     .catch(e => console.error("[mail-1] onboarded stamp:", e.message));
   // LIVE-1 · "WHAT THIS TOLD US". Written from the rows this run wrote (its
   // gifts carry the run id, its new people carry it too), and from what the
