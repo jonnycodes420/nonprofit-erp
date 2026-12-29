@@ -1330,11 +1330,11 @@ app.get("/note-reminders", requireAuth, wrap(async (req, res) => {
     [req.user.orgId, status]
   );
   // TRUTH-3: talking points are filled from the person's figures today, like every draft.
-  const R = require("../drafts/render"), read = R.figureReader(req.user.orgId);
+  const R = require("../core/draftText"), read = R.figureReader(req.user.orgId);
   const out = [];
   for (const r of rows) {
     const pts = typeof r.talking_points === "string" ? JSON.parse(r.talking_points) : r.talking_points;
-    out.push({ ...r, talking_points: status === "pending" ? await R.renderPoints(req.user.orgId, r.donor_id, pts, read) : pts });
+    out.push({ ...r, talking_points: status === "pending" ? await R.renderPoints(req.user.orgId, r.donor_id, pts, r.words_rule, read) : pts });
   }
   res.json(out);
 }));
@@ -1348,11 +1348,13 @@ app.post("/note-reminders/:id/send", requireAuth, wrap(async (req, res) => {
   );
   if (!rows.length) return res.status(404).json({ error: "Not found or already handled" });
   const reminder = rows[0];
-  const points = typeof reminder.talking_points === "string" ? JSON.parse(reminder.talking_points) : reminder.talking_points;
+  // FIX-279: the points as she read them, on the record and kept with the reminder.
+  const points = await require("../core/draftText").renderPoints(req.user.orgId, reminder.donor_id,
+    typeof reminder.talking_points === "string" ? JSON.parse(reminder.talking_points) : reminder.talking_points, reminder.words_rule);
 
   await run(
-    "UPDATE note_reminders SET status='sent', sent_at=NOW(), sent_by=? WHERE id=?",
-    [req.user.userId, reminder.id]
+    "UPDATE note_reminders SET status='sent', sent_at=NOW(), sent_by=?, talking_points=? WHERE id=?",
+    [req.user.userId, JSON.stringify(points), reminder.id]
   );
   const today = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK (FIX-14 Part 2b)
   await run(

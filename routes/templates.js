@@ -133,8 +133,13 @@ async function factsFor(org, donorId, signer = null, kind = null) {
   const [vh] = await query(`SELECT COALESCE(SUM(ROUND(hours*100)),0)::int AS hh FROM volunteer_shifts WHERE org_id=? AND person_id=? AND LEFT(date,4)=? AND ${require("../shared/numbers/served").SERVED(null, orgTime.orgToday(org))}`, [org.id, d.id, year]);
   const c = v => money.toCents(String(v ?? "0")) ?? 0;
   const k = kitOf(org);
+  // FIX-279: a DRAFT says which gift and which total, not how much: filled each time it is read (server/core/draftText.js). A
+  // preview and a printed letter say the amounts. The year's total and a monthly amount have no key: the fiscal year's is another.
+  const K = require("../shared/numbers/draftRender"), gk = x => (x ? K.giftKey(x.id) : "");
+  const keys = { gift_amount: gk(pick), first_gift_amount: gk(facts.first), last_gift_amount: gk(facts.last), largest_gift_amount: gk(facts.largest),
+    lifetime_total: money.toCents(tot.life) > 0 ? "{{total_giving}}" : "" };
   return {
-    donor: { id: d.id, name: d.name, email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
+    keys, donor: { id: d.id, name: d.name, email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
     values: {
       first_name: (await import("../shared/greeting.js")).firstNames(d) || "", full_name: d.name || "",
       greeting: (await import("../shared/greeting.js")).greetingName(d) || "",
@@ -215,7 +220,8 @@ async function usable(req, res) {
   // FIX-57: the org's address is the org's to add, not a fact about the donor.
   if (missing.includes("org_address")) { res.status(409).json({ error: "missing_fields", missing, sentence: "Add your mailing address in Settings (Brand kit, Address) first. A receipt never goes out without it." }); return null; }
   if (missing.length) { res.status(409).json({ error: "missing_fields", missing, sentence: `${f.donor.name} has nothing on file for: ${missing.map(m => m.replace(/_/g, " ")).join(", ")}. Choose another template or fill those in first.` }); return null; }
-  return { t, org, f, subject: s.text, body: b.text };
+  const keyed = { ...f.values, ...f.keys };
+  return { t, org, f, subject: s.text, body: b.text, draft: { subject: B.renderTemplate(t.subject, keyed).text, body: B.renderTemplate(t.body, keyed).text } };
 }
 
 // AN EMAIL becomes a draft for a person to read and send.
@@ -238,9 +244,9 @@ app.post("/templates/:kind/draft", requireAuth, checkWriteAccess, wrap(async (re
   }
   const who = actor(req), id = newId("md");
   if (held) await run("UPDATE milestone_drafts SET status='dismissed' WHERE id=? AND org_id=? AND status='pending_review'", [held.id, orgId]);
-  await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-             VALUES (?,?,?,?,?,?,'pending_review','template',?,?)`,
-    [id, orgId, u.f.donor.id, `template:${u.t.kind}:${Date.now()}`, u.subject, u.body, who.id, who.name]);
+  await run(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,words_rule,created_by,created_by_name)
+             VALUES (?,?,?,?,?,?,'pending_review','template',?,?,?)`,
+    [id, orgId, u.f.donor.id, `template:${u.t.kind}:${Date.now()}`, u.draft.subject, u.draft.body, require("../shared/numbers/draftRender").WORDS_RULE, who.id, who.name]);
   res.status(201).json({ draftId: id, replaced: held ? held.id : null,
     sentence: `${held ? "The new draft replaces the earlier one. " : ""}A draft to ${u.f.donor.name} is waiting in Drafts to review. Nothing has been sent.` });
 }));

@@ -589,11 +589,11 @@ async function journeyTemplateDraft(orgId, donorId, step) {
   const key = `journey-step:${step.id}`;
   const id = newId("md");
   await run(
-    `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,template_id,created_by,created_by_name)
-     SELECT ?::text,?::text,?::text,?::text,?::text,?::text,'pending_review','journey',?::text,?::text,?::text
+    `INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,template_id,words_rule,created_by,created_by_name)
+     SELECT ?::text,?::text,?::text,?::text,?::text,?::text,'pending_review','journey',?::text,?::int,?::text,?::text
       WHERE NOT EXISTS (SELECT 1 FROM milestone_drafts WHERE org_id=?::text AND milestone_key=?::text)
      ON CONFLICT DO NOTHING`,   // RACE-1: milestone_drafts_journey_step_once (server/db/race1Indexes.js)
-    [id, orgId, donorId, key, words.subject || step.label || t.name, words.body, t.id,
+    [id, orgId, donorId, key, words.subject || step.label || t.name, words.body, t.id, require("../../shared/numbers/draftRender").WORDS_RULE,
      JOURNEY_ACTOR.id, JOURNEY_ACTOR.name, orgId, key]);
   // SENDS-3 item 6: a step undone and opened again gets back the draft its undo archived.
   await run(`UPDATE milestone_drafts SET status='pending_review', archived_at=NULL, archived_by=NULL, archived_by_name=NULL

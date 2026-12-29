@@ -35,10 +35,10 @@ async function master(orgId, org = undefined) {
 async function sequenceStepDraft({ orgId, enrollmentId, donorId, stepOrder, subject, body }) {
   const key = `sequence-step:${enrollmentId}:${stepOrder}`;
   const r = await run(
-    `INSERT INTO milestone_drafts (id,org_id,donor_id,sequence_enrollment_id,milestone_key,subject,body,status,source,created_by,created_by_name)
-     SELECT ?::text,?::text,?::text,?::text,?::text,?::text,?::text,'pending_review','sequence',?::text,?::text
+    `INSERT INTO milestone_drafts (id,org_id,donor_id,sequence_enrollment_id,milestone_key,subject,body,status,source,words_rule,created_by,created_by_name)
+     SELECT ?::text,?::text,?::text,?::text,?::text,?::text,?::text,'pending_review','sequence',?::int,?::text,?::text
       WHERE NOT EXISTS (SELECT 1 FROM milestone_drafts WHERE org_id=?::text AND milestone_key=?::text)`,
-    [newId("md"), orgId, donorId, enrollmentId, key, DRAFT_KEYS.templatize(subject || ""), DRAFT_KEYS.templatize(body || ""), DRAFT_ACTOR.id, DRAFT_ACTOR.name, orgId, key]);
+    [newId("md"), orgId, donorId, enrollmentId, key, subject || "", body || "", DRAFT_KEYS.WORDS_RULE, DRAFT_ACTOR.id, DRAFT_ACTOR.name, orgId, key]);
   return !!(r && r.changes);
 }
 

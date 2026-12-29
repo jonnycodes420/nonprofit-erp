@@ -8,7 +8,7 @@
 // HOW IT GOES RED: keyTotal replacing every figure in the sentence, or read for a template's draft; blankLost returning its words.
 "use strict";
 const http = require("http");
-const { ok, api, q, SINK_PORT, waitFor } = require("../helpers");
+const { ok, api, q, BASE, SINK_PORT, waitFor } = require("../helpers");
 const R = require("../../shared/numbers/draftRender");
 
 const T = "{{total_giving}}";
@@ -70,10 +70,10 @@ function theWords() {
   { const t0 = performance.now(); for (const w of ["your giving ", "Your giving to ", "Total Gifts ", `${T} so far `]) { const long = w.repeat(700) + "$150 so far"; own(long); lost(long); }
     ok("FIX-279 a very long draft is read at once", performance.now() - t0 < 1000, performance.now() - t0); }
   ok("FIX-279 a year-end draft's lost amount is the year's", lost(`Attached: ${T} in all.`, true) === "Attached: [year total] in all.", lost(`Attached: ${T} in all.`, true));
-  ok("FIX-279 saving words changes none of them", ["Your gift of $211 brings your total giving to $361.", "Attached: $211 in all."].every(s => R.templatize(s) === s));
 }
 
-async function drafts({ tok, ORG, RUN, today }) {
+// `part` 2 runs last in truth3: its gifts would move that file's own "usual large gift".
+async function drafts({ tok, ORG, RUN, today, part = 1 }) {
   const sent = [];
   const sink = http.createServer((req, res) => { let b = ""; req.on("data", c => { b += c; }); req.on("end", () => { try { sent.push(JSON.parse(b)); } catch { /* not mail */ } res.setHeader("content-type", "application/json"); res.end('{"id":"re_x"}'); }); });
   await new Promise(r => sink.listen(SINK_PORT, r));
@@ -81,9 +81,9 @@ async function drafts({ tok, ORG, RUN, today }) {
     const lastYear = `${Number(today.slice(0, 4)) - 1}-05-02`;
     let n = 0;
     const person = async (first = 150, latest = 211) => {
-      const email = `f279-${RUN}-${++n}@example.org`;
-      const r = await api("POST", "/donors", tok, { name: `Fable Person${n}`, email });
-      for (const [amount, date] of [[first, lastYear], [latest, today]]) await api("POST", `/donors/${r.body.id}/gifts`, tok, { amount, date });
+      const email = `f279-${RUN}-${part}-${++n}@example.org`;
+      const r = await api("POST", "/donors", tok, { name: `Fable Person${part}${n}`, email });
+      for (const [amount, date] of [[first, lastYear], [latest, today]]) if (amount) await api("POST", `/donors/${r.body.id}/gifts`, tok, { amount, date });
       return { id: r.body.id, email };
     };
     const listed = async id => ((await api("GET", "/milestone-drafts", tok)).body || []).find(d => d.id === id) || {};
@@ -96,7 +96,7 @@ async function drafts({ tok, ORG, RUN, today }) {
       return { words: plain(to1().pop().html) };
     };
     const store = async (who, body, extra = {}) => {
-      const id = `md_279_${RUN}_${++n}`;
+      const id = `md_279_${RUN}_${part}_${++n}`;
       await q(`INSERT INTO milestone_drafts (id,org_id,donor_id,milestone_key,subject,body,status,source,template_id,reviewed_at) VALUES ($1,$2,$3,$4,'Thank you',$5,'pending_review',$6,$7,CASE WHEN $8::boolean THEN NULL ELSE NOW() END)`,
         [id, ORG, who.id, extra.key || `threshold_${n}`, body, extra.source || null, extra.templateId || null, !!extra.unread]);
       return id;
@@ -110,6 +110,7 @@ async function drafts({ tok, ORG, RUN, today }) {
       return { preview: p.body.body, id: r.body.draftId };
     };
 
+    if (part === 2) return await part2({ tok, ORG, RUN, today, person, listed, plain, send, store, make });
     // ── From a template: the two the fault reached ──
     const says = { thanks_renewal: ["Your gift of $211 means you have now given $361", "gift of $211", "gift of $200"], year_end: ["$211 in all", "$211 in all", "$200 in all"] };
     for (const [kind, [right, amount, other]] of Object.entries(says)) {
@@ -213,4 +214,160 @@ async function drafts({ tok, ORG, RUN, today }) {
   } finally { await new Promise(r => sink.close(r)); }
 }
 
-module.exports = { theWords, drafts };
+// ── Part two: whoever writes a figure says what it is ──
+// The rule alone. HOW IT GOES RED: keepKeys putting a key back by its figure only; keysAtWrite taking a figure for its size.
+function theKeys() {
+  const G = { ...F, giftAmount: id => ({ g1: 211, g2: 150 }[id] ?? null) }, at = R.keysAtWrite || (x => x), keep = R.keepKeys || ((a, b, typed) => typed);
+  for (const [s, want] of [["Your gift of $211 brings your total giving to $361.", `Your gift of $211 brings your total giving to ${T}.`], ["You have now given $361.", `You have now given ${T}.`],
+    ["You have now given $360.", "You have now given $360."], ["Your $361 in May was your largest so far.", "Your $361 in May was your largest so far."], ["Just crossed $361 in total lifetime giving.", "Just crossed $361 in total lifetime giving."],
+    ["So far this year you have given $211.", "So far this year you have given {{giving_this_year}}."], ["Last year you gave $361 in total.", "Last year you gave $361 in total."], ["We raised $361 in all.", "We raised $361 in all."],
+    ...NOT_HERS.map(s => s.replace("$150", "$361")).map(s => [s, s])])
+    ok(`FIX-279 as it is written, only the total that is the total becomes a key: ${s}`, at(s, F) === want, at(s, F));
+  ok("FIX-279 a gift's key says what that gift is now, and one that is gone is a blank", R.fill("{{gift:g1}} and {{gift:g9}}", G) === "$211 and [gift amount]", R.fill("{{gift:g1}} and {{gift:g9}}", G));
+  const letter = `Dear Fable,\n\nYour gift of {{gift:g1}} means you have now given ${T} to St. Mary's, and every year of it has counted.\n\nWith thanks,\nWren`;
+  const shown = R.fill(letter, G), edit = (from, to) => keep(letter, G, shown.replace(from, () => to));
+  for (const [what, got, want] of [["nothing", keep(letter, G, shown), letter], ["the greeting", edit("Dear Fable", "Hello Fable"), letter.replace("Dear", "Hello")],
+    ["Windows line ends", keep(letter, G, shown.replace(/\n/g, "\r\n")), letter.replace(/\n/g, "\r\n")],
+    ["the gift", edit("$211", "$200"), letter.replace("{{gift:g1}}", "$200")], ["the total", edit("$361", "$400"), letter.replace(T, "$400")],
+    ["the sentence", edit(/Your gift .*counted\./, "Last year you gave $361 in total, $211 of it in May."), shown.replace(/Your gift .*counted\./, "Last year you gave $361 in total, $211 of it in May.")],
+    ["the two amounts, swapped", edit("$211 means you have now given $361", "$361 means you have now given $211"), shown.replace("$211 means you have now given $361", "$361 means you have now given $211")]])
+    ok(`FIX-279 she changes ${what}, and what she typed is what is kept`, got === want, got);
+  const same = "Your gift of {{gift:g2}} brings you to {{total_giving}} in all.", S = { ...G, lifetime: 150 };
+  ok("FIX-279 a first gift, where both amounts are the same: each key goes back to its own place", keep(same, S, "Your gift of $150 brings you to $150 in all.") === same);
+  ok("FIX-279 and turned around in her words, neither is guessed at", keep(same, S, "You are at $150 in all, with your gift of $150.") === "You are at $150 in all, with your gift of $150.");
+  ok("FIX-279 one of two sentences alike taken out: neither is guessed at", keep("That is {{gift:g1}}. That is {{gift:g1}}.", G, "That is $211.") === "That is $211.");
+}
+
+// The real routes.
+async function part2({ tok, ORG, RUN, today, person, listed, plain, send, store, make }) {
+  const amountOf = async (who, c) => (await q("SELECT id FROM gifts WHERE org_id=$1 AND donor_id=$2 AND amount=$3 AND refund_of IS NULL", [ORG, who.id, c]))[0].id;
+  const give = (who, amount) => api("POST", `/donors/${who.id}/gifts`, tok, { amount, date: today });
+  const both = (gift, total) => `Your gift of $${gift} means you have now given $${total}`;
+  const has = (d, w) => String(d.body).includes(w), raw = async id => (await q("SELECT * FROM milestone_drafts WHERE id=$1", [id]))[0];
+  const a = await person(), d = await make("thanks_renewal", a), g = await amountOf(a, 211);
+  ok("FIX-279 a template's draft saves which gift it is and that it is the total, and no amount", (await raw(d.id)).body.includes(`gift of {{gift:${g}}} means you have now given ${T}`), (await raw(d.id)).body);
+  await give(a, 90);
+  ok("FIX-279 another gift moves the total and not the gift", has(await listed(d.id), both(211, 451)), (await listed(d.id)).body);
+  await api("PUT", `/gifts/${g}`, tok, { amount: 212 });
+  ok("FIX-279 a corrected gift moves the gift", has(await listed(d.id), both(212, 452)), (await listed(d.id)).body);
+  const hello = String((await listed(d.id)).body).replace("Dear", "Hello"), put = await api("PUT", `/milestone-drafts/${d.id}`, tok, { subject: "Thank you", body: hello });
+  await give(a, 8);
+  ok("FIX-279 she changes the greeting and saves, and the total still moves with the next gift", put.body.body === hello && has(await listed(d.id), both(212, 460)) && has(await listed(d.id), "Hello"), (await listed(d.id)).body);
+  // The signer changes after the draft was made: the screen and the email say the same one.
+  const [org] = await q("SELECT receipt_signature_name AS n, receipt_signature_title AS t FROM orgs WHERE id=$1", [ORG]);
+  await q("UPDATE orgs SET receipt_signature_name='Wren Halloway', receipt_signature_title='Director' WHERE id=$1", [ORG]);
+  const seen = await listed(d.id), plan = await api("POST", "/send-plans", tok, { kind: "milestone_reviewed", ids: [d.id] }), out = await send(d.id, a.email);
+  await q("UPDATE orgs SET receipt_signature_name=$2, receipt_signature_title=$3 WHERE id=$1", [ORG, org.n, org.t]);
+  ok("FIX-279 the list, the send plan and the email are one, down to the signature", has(seen, "Wren Halloway") && plan.body.count === 1 && !!out.words && out.words.startsWith(plain(seen.body)), { seen: seen.body, plan: plan.body, out });
+  const went = (await api("GET", `/emails/journey/${d.id}/as-sent`, tok)).body || {};
+  await give(a, 5);
+  const later = (await api("GET", `/emails/journey/${d.id}/as-sent`, tok)).body || {};
+  ok("FIX-279 Emails sent shows the words that went, then and after another gift", went.body === seen.body && later.body === seen.body, { went: went.body, seen: seen.body });
+
+  // A first gift: the two amounts are the same until there is a second.
+  { const b = await person(150, 0), e = await make("thanks_renewal", b), first = await listed(e.id);
+    await api("PUT", `/milestone-drafts/${e.id}`, tok, { subject: "Thank you", body: String(first.body).replace("Dear", "Hello") });
+    await give(b, 60);
+    ok("FIX-279 a first gift, then a second: the gift stays and the total moves", has(first, both(150, 150)) && has(await listed(e.id), both(150, 210)), (await listed(e.id)).body);
+    await api("PUT", `/milestone-drafts/${e.id}`, tok, { subject: "Thank you", body: "Dear Fable, last year you gave $210 in total, with your gift of $150." });
+    await give(b, 7);
+    const mine = await listed(e.id), o = await send(e.id, b.email);
+    ok("FIX-279 a sentence she rewrote keeps the amounts she typed, whatever comes in after", mine.body === "Dear Fable, last year you gave $210 in total, with your gift of $150." && !!o.words && o.words.includes(mine.body), { mine: mine.body, o }); }
+
+  // Part of the gift given back, then the gift itself gone, and somebody else's gift.
+  { const b = await person(), e = await make("thanks_renewal", b), id = await amountOf(b, 211);
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,created_by,created_by_name) VALUES ($1,$2,$3,-11,$4,'gift',$5,'system:test','test')`, [`g_279r_${RUN}`, ORG, b.id, today, id]);
+    ok("FIX-279 after a partial refund the gift is what is left of it", has(await listed(e.id), "Your gift of $200 means"), (await listed(e.id)).body);
+    const p = await api("POST", "/templates/thanks_renewal/preview", tok, { donorId: b.id });
+    ok("FIX-279 and the template's preview says the same", String(p.body.body).includes("Your gift of $200 means"), p.body.body);
+    await q("DELETE FROM gifts WHERE refund_of=$1", [id]); await q("DELETE FROM gifts WHERE id=$1", [id]);
+    const gone = await listed(e.id), no = await send(e.id, b.email), pl = await api("POST", "/send-plans", tok, { kind: "milestone_reviewed", ids: [e.id] });
+    ok("FIX-279 a gift that is gone is a blank on the screen, and neither Send nor Send all reviewed lets it go", has(gone, "Your gift of [gift amount] means") && no.refused === BLANK("gift amount") && !pl.body.count, { gone: gone.body, no, pl: pl.body });
+    const other = await amountOf(b, 150), s = await store(a, `Dear Fable, your gift of {{gift:${other}}} came.`, { source: "template" });
+    ok("FIX-279 another person's gift is never read into this one's email", has(await listed(s), "your gift of [gift amount] came"), (await listed(s)).body); }
+
+  // Started from a template, and put back: no key reaches the screen, and what was there comes back as it was.
+  { const b = await person(), e = await make("thanks_renewal", b), before = await listed(e.id), tpl = (await api("POST", "/email-templates", tok, { starterKey: "first_gift_welcome" })).body.template;
+    const f = await api("POST", `/milestone-drafts/${e.id}/from-template`, tok, { templateId: tpl.id }), r = await api("POST", `/milestone-drafts/${e.id}/restore`, tok, (f.body || {}).previous);
+    ok("FIX-279 starting from a template and Undo both answer with the words filled in", f.status === 200 && !/\{\{/.test(f.body.draft.body) && (r.body.draft || {}).body === before.body, { f: f.body, r: r.body });
+    await give(b, 3);
+    ok("FIX-279 and after Undo the total still moves", has(await listed(e.id), both(211, 364)), (await listed(e.id)).body); }
+
+  // Marked reviewed as she read it: a draft from before, whose old total Steward read again, stays as it was on her screen.
+  { const b = await person(), id = await store(b, "Dear Fable, your giving has now reached $90.", { unread: true }), read = await listed(id);
+    await api("POST", `/milestone-drafts/${id}/reviewed`, tok, {});
+    const o = await send(id, b.email);
+    ok("FIX-279 marked reviewed, a draft goes as she read it", /reached \$361\./.test(read.body) && !!o.words && o.words.includes("reached $361."), { read: read.body, o }); }
+
+  // A marked draft is filled and never guessed at, here and by the script.
+  { const id = await store(a, "Dear Fable, your giving has now reached $90.", { unread: true });
+    await q("UPDATE milestone_drafts SET words_rule=1 WHERE id=$1", [id]).catch(() => {});
+    ok("FIX-279 a draft marked as written by today's rule is never read again", has(await listed(id), "reached $90."), (await listed(id)).body);
+    const { Pool } = require("pg"), pool = new Pool({ connectionString: process.env.DATABASE_URL }), c = await pool.connect();
+    try { const L = await require("../../scripts/ops/truth3-rerender-drafts").scan(c, ORG); ok("FIX-279 nor by the script", !JSON.stringify(L).includes(id), L.length); } finally { c.release(); await pool.end(); }
+    await q("UPDATE milestone_drafts SET status='dismissed' WHERE id=$1", [id]); }
+
+  // The printed letter, and the send gate.
+  { const res = await fetch(`${BASE}/templates/thanks_renewal/letter.pdf`, { method: "POST", headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" }, body: JSON.stringify({ donorId: (await person()).id }) });
+    const pdf = Buffer.from(await res.arrayBuffer()).toString("latin1"), text = [...pdf.matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)].map(m => { try { return require("zlib").inflateSync(Buffer.from(m[1], "latin1")).toString("latin1"); } catch { return ""; } })
+      .join("\n").replace(/\[([^\]]*)\] TJ/g, (_, r) => [...r.matchAll(/<([0-9a-f]*)>/g)].map(h => Buffer.from(h[1], "hex").toString("latin1")).join("") + " ").replace(/\s+/g, " ");
+    ok("FIX-279 the printed letter says both amounts, and no curly bracket", text.includes("$211") && text.includes("$361") && !/\{\{|\}\}/.test(text), text.slice(0, 500));
+    const { placeholdersIn } = await import("../../shared/brandKit.js");
+    ok("FIX-279 a gift's key nobody filled is held by the send gate", placeholdersIn(`Your gift of {{gift:${g}}} came.`).length === 1); }
+
+  // What else shows a waiting draft: Home, the volunteers' list, what was dismissed, and a note's line on the record.
+  { const b = await person(), v = await store(b, "Dear Fable, you have now given {{total_giving}}.\n\nWarmly,\nOwner", { source: "volunteer_message" });
+    const hub = (((await api("GET", "/volunteer-hub/drafts", tok)).body || {}).drafts || []).find(x => x.id === v) || {}, o = await send(v, b.email);
+    ok("FIX-279 a volunteer's email reads on their list as it goes out", /now given \$361/.test(hub.body) && !!o.words && o.words.startsWith(plain(hub.body)), { hub: hub.body, o });
+    const e = await store(b, "Dear Fable, thank you.", {}); await q("UPDATE milestone_drafts SET subject='You have given {{total_giving}}' WHERE id=$1", [e]);
+    const home = JSON.stringify((await api("GET", "/dashboard/today", tok)).body || {});
+    await api("POST", "/drafts/dismiss", tok, { drafts: [{ kind: "milestone", id: e }] });
+    const n = `nr_279b_${RUN}`; await q(`INSERT INTO note_reminders (id,org_id,donor_id,milestone_key,talking_points,status) VALUES ($1,$2,$3,'threshold_10000',$4,'pending')`, [n, ORG, b.id, JSON.stringify([`Just crossed $250 in total lifetime giving (${T} total).`])]);
+    const notes = JSON.stringify((await api("GET", "/note-reminders", tok)).body); await api("POST", `/note-reminders/${n}/send`, tok, {});
+    const line = (await q("SELECT metadata FROM interactions WHERE org_id=$1 AND donor_id=$2 AND note='Personal note sent'", [ORG, b.id]))[0];
+    const spots = { home, notes, line: JSON.stringify(line), sentNote: JSON.stringify((await api("GET", "/note-reminders?status=sent", tok)).body), gone: JSON.stringify((await api("GET", "/drafts/dismissed", tok)).body) };
+    ok("FIX-279 nowhere shows a key", !Object.values(spots).some(s => /\{\{/.test(s)) && /\$361 total/.test(spots.line), Object.fromEntries(Object.entries(spots).map(([k, s]) => [k, (s.match(/.{60}\{\{.{40}/) || [s.slice(0, 120)])[0]]))); }
+}
+
+// What the real writers save, with a stand-in for the AI (fix125-no-ask boots the server in its own process and lends it one).
+// `aiSays(words)` sets its next words; `atlas(name)` drafts and saves an email to that person. HOW IT GOES RED: helpers-5 or
+// routes/agent.js saving the AI's words with no key, or with one for the gift.
+async function writers({ tok, ORG, run, today, aiSays, atlas, C }) {
+  const sys = "'system:test','test'", id = `d_f279_${run}`, name = "Gil Thorne";
+  await q(`INSERT INTO donors (id,org_id,name,email,stage,person_types,first_gift_date,notes,created_by,created_by_name) VALUES ($1,$2,$3,$4,'active','["donor"]'::jsonb,'2020-03-01','Likes {{total_giving}} jokes',${sys})`, [id, ORG, name, `gil-${run}@fix279.invalid`]);
+  const gift = (k, amount, date) => q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,$4,$5,'gift',${sys})`, [`g_279w_${run}_${k}`, ORG, id, amount, date]);
+  await gift("a", 150, `${Number(today.slice(0, 4)) - 1}-05-02`); await gift("b", 211, today);
+  const on = `${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][+today.slice(5, 7) - 1]} ${+today.slice(8, 10)}`;
+  const words = `Dear Gil,\n\nThank you for your gift of $211 on ${on}. It brings your total giving to $361. It is already at work.\n\nWith gratitude,`, keyed = words.replace("$361", T);
+  const made = {}, latest = async (table, k) => (await q(`SELECT * FROM ${table} WHERE org_id=$1 AND donor_id=$2${k ? " AND milestone_key=$3" : ""} ORDER BY created_at DESC LIMIT 1`, k ? [ORG, id, k] : [ORG, id]))[0] || {};
+  const moment = async (trigger, key, meta) => {
+    const s = `sq_279_${run}_${trigger}`;
+    await q(`INSERT INTO sequences (id,org_id,name,trigger,status) VALUES ($1,$2,$1,$3,'active') ON CONFLICT DO NOTHING`, [s, ORG, trigger]);
+    await q(`INSERT INTO sequence_steps (id,sequence_id,step_order,subject,body,delay_days) VALUES ($1,$2,1,'x','x',0) ON CONFLICT DO NOTHING`, [`${s}_1`, s]);
+    await q("DELETE FROM sequence_enrollments WHERE sequence_id=$1 AND donor_id=$2", [s, id]);   // one place each
+    await q(`INSERT INTO sequence_enrollments (id,org_id,sequence_id,donor_id,status,current_step,next_send_at,metadata) VALUES ($1,$2,$3,$4,'active',0,NOW() - INTERVAL '1 hour',$5)`, [`en_279_${run}_${key}`, ORG, s, id, JSON.stringify({ milestone_key: key, ...meta })]);
+    await C.processSequences({ orgId: ORG });
+    return latest(key === "threshold_10000" ? "note_reminders" : "milestone_drafts", key);
+  };
+  aiSays(words);
+  made.milestone = await moment("milestone", "threshold_250", { threshold: 250 });
+  made.checkin = await moment("at_risk", "at_risk", {});
+  aiSays("Dear Gil,\n\nYou have now given $9,999.\n\nWarmly,");   // a total that isn't his: Steward's own sentence instead
+  made.fixed = await moment("milestone", "threshold_300", { threshold: 300 });
+  made.note = await moment("milestone", "threshold_10000", { threshold: 10000 });
+  aiSays(words); await atlas(name); made.atlas = await latest("agent_drafts");
+  for (const k of ["milestone", "checkin"]) ok(`FIX-279 ${k}: the AI's total is saved as the total, and the gift beside it as it was said`, String(made[k].body).trim() === keyed && made[k].words_rule === 1, made[k].body);
+  // Atlas swaps an AI email that states figures for Steward's own sentence, which names one gift and no total.
+  ok("FIX-279 an email Atlas drafts is saved with the gift as it was said, marked", /gift of \$211 on /.test(String(made.atlas.body)) && !/\{\{/.test(made.atlas.body) && made.atlas.words_rule === 1, made.atlas.body);
+  ok("FIX-279 Steward's own sentence saves its total as the total", String(made.fixed.body).includes(`has now reached ${T}, and`) && made.fixed.words_rule === 1, made.fixed.body);
+  const pts = [].concat(made.note.talking_points || []);
+  ok("FIX-279 so does a note's first point", /\(\{\{total_giving\}\} total\)/.test(pts[0]) && made.note.words_rule === 1, pts);
+  await gift("c", 90, today);
+  const list = (await api("GET", "/milestone-drafts", tok)).body, mine = ((await api("GET", "/agent/drafts", tok)).body || {}).drafts || [], notes = (await api("GET", "/note-reminders", tok)).body;
+  const waiting = mine.find(d => d.id === made.atlas.id) || {}, seen = [(list.find(d => d.id === made.milestone.id) || {}).body, waiting.body];
+  ok("FIX-279 after another gift the email says the new total, and each the gift it was written for", String(seen[0]).includes(`your gift of $211 on ${on}. It brings your total giving to $451.`) && String(seen[1]).includes("your gift of $211 on "), seen);
+  const np = (notes.find(r => r.id === made.note.id) || {}).talking_points || [];
+  ok("FIX-279 and the note's points do, with the quote from the file left as it is", /\(\$451 total\)/.test(np[0]) && String(np[1]).includes("Likes {{total_giving}} jokes"), np);
+}
+
+module.exports = { theWords, theKeys, drafts, writers };

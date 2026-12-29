@@ -14,6 +14,8 @@
 //      finds it, --apply stores keys, and a second run finds nothing
 //   §1b FIX-279: a draft states the gift it thanks for beside the total, and
 //      what she reads is what goes out (tests/lib/fix279Checks.js)
+//   §9 FIX-279 part two: a corrected or a later gift, her edits, Undo, the
+//      letter, Emails sent, and every screen that shows a waiting draft
 //   §2 Atlas: two people summed in code; the right gift count; an ambiguous
 //      name asks "Which Walter?" with each lifetime and never merges (no
 //      model is called: the question is answered in code)
@@ -146,6 +148,7 @@ const tryRequire = rel => { try { return require(path.join("..", rel)); } catch 
 
   // ── §1b · FIX-279: THE GIFT IT THANKS FOR, AND WHAT SHE READS IS WHAT GOES OUT ──
   require("./lib/fix279Checks").theWords();
+  require("./lib/fix279Checks").theKeys();
   await require("./lib/fix279Checks").drafts({ tok, ORG, RUN, today });
 
   // ── §2 · ATLAS: AMOUNTS AND COUNTS IN CODE ──────────────────────────────
@@ -319,6 +322,9 @@ const tryRequire = rel => { try { return require(path.join("..", rel)); } catch 
     const after = (await api("GET", "/receipts?status=voided", tok)).body || {};
     ok("§8 Void keeps its note and the list shows it", v.status === 200 && (after.receipts || []).some(r => r.id === `rc_t3_${RUN}` && r.void_reason === "Issued to the wrong household"), String(JSON.stringify(after.receipts)).slice(0, 300));
   }
+
+  // ── §9 · FIX-279, part two: a gift's own amount, her edits, and one way to fill a draft ──
+  await require("./lib/fix279Checks").drafts({ tok, ORG, RUN, today, part: 2 });
 
   await closeDb();
   summary();

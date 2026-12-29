@@ -1559,7 +1559,6 @@
     "client/src/components/StockPhotoPicker.jsx": "core",
     "routes/stockPhotos.js": "core",
     "client/src/components/DraftDismiss.jsx": "core",
-    "server/drafts/render.js": "core",
     "client/src/components/ShareBlocks.jsx": "core",
     "client/src/components/TellStewardOpen.jsx": "core",
     "client/src/lib/stewardTold.js": "core",
