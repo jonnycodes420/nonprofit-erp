@@ -37,6 +37,7 @@ const VIA = {
   "DELETE /groups/:id": "audiences", "DELETE /audiences/:id": "audiences",
   // These undo or remove a row of any kind through its own route or table, which announces it.
   "POST /removals/undo": "donors", "POST /volunteer-hub/removals/undo": "volunteer_shifts", "POST /agent/writes/:id/undo": "donors", "POST /atlas/fixes/:id/undo": "donors",
+  "POST /atlas/actions/:id/dismiss": "voice_memos",   // the card's own No (routes/voice.js), or the proposal's discard (server/atlas/waiting.js)
   "POST /atlas/actions/:id/undo": "donors", "POST /atlas/:id/undo": "donors", "POST /agent/waiting/:kind/:id/skip": "agent_drafts",
 };
 // Moves no figure any screen shows.

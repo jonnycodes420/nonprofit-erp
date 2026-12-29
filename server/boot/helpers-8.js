@@ -490,14 +490,37 @@ async function renewMembership({ orgId, membershipId, levelId = null, paymentMet
     const start = MB.renewalStart({ oldExpires: cur.expires_on, today, lapsed: !continuing });
     const expires = MB.expiryFor({ term: level.term, startsOn: start });
     const id = newId("mb");
-    if (continuing) await run(`UPDATE memberships SET status='renewed', status_changed_on=?, updated_at=NOW() WHERE id=? AND org_id=?`, [today, old.id, orgId]);
+    const fmv = mbCents(level.fmv) / 100;
+    const qpqDesc = MB.quidProQuoDescription({ levelName: level.name, benefits: level.benefits || [] });
+    // The renewal thread closes as an OUTCOME, on the payment's own timeline
+    // line — the honest close (threads_close_honest), because the thing the
+    // thread asked for happened.
+    const closeThread = async giftId => {
+      if (!old.renewal_thread_id || !giftId) return;
+      const [line] = await query(`SELECT id FROM interactions WHERE org_id=? AND gift_id=? ORDER BY created_at LIMIT 1`, [orgId, giftId]);
+      if (line) await run(`UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=?
+                            WHERE id=? AND org_id=? AND closed_at IS NULL`, [line.id, old.renewal_thread_id, orgId]);
+    };
+    // FIX-163: the old term ends and the new one starts together, or neither does. Steward stopping between the two left somebody
+    // who had just paid with no current membership. A payment that is already in is part of it. The staff Renew button's isn't: that
+    // payment is saved after this, and a stop between them leaves the new term with no payment (FIX-97's third PR).
     try {
-      await run(`INSERT INTO memberships (id,org_id,donor_id,household_id,level_id,joined_on,starts_on,expires_on,status,payment_method,source,renewed_from,created_by,created_by_name)
-                 VALUES (?,?,?,?,?,?,?,?,'active',?,?,?,?,?)`,
-        [id, orgId, old.donor_id, old.household_id, level.id, continuing ? old.joined_on : start, start, expires,
-         paymentMethod, source, old.id, who.id, who.name]);
+      await require("../core/signals").together(async () => {
+        if (continuing) await run(`UPDATE memberships SET status='renewed', status_changed_on=?, updated_at=NOW() WHERE id=? AND org_id=?`, [today, old.id, orgId]);
+        await run(`INSERT INTO memberships (id,org_id,donor_id,household_id,level_id,joined_on,starts_on,expires_on,status,payment_method,source,renewed_from,gift_id,created_by,created_by_name)
+                   VALUES (?,?,?,?,?,?,?,?,'active',?,?,?,?,?,?)`,
+          [id, orgId, old.donor_id, old.household_id, level.id, continuing ? old.joined_on : start, start, expires,
+           paymentMethod, source, old.id, existingGiftId, who.id, who.name]);
+        // A payment that arrived through another door and was recognised as
+        // this renewal. It bought the same benefits a renewal buys, so it
+        // carries the same split — and says so on the timeline.
+        if (existingGiftId) {
+          await run(`UPDATE gifts SET quid_pro_quo_value=?, quid_pro_quo_desc=?, deductible_amount=GREATEST(0, amount - ?)
+                      WHERE id=? AND org_id=?`, [fmv, qpqDesc, fmv, existingGiftId, orgId]);
+          await closeThread(existingGiftId);
+        }
+      });
     } catch (e) {
-      if (continuing) await run(`UPDATE memberships SET status=?, updated_at=NOW() WHERE id=? AND org_id=?`, [cur.status, old.id, orgId]);
       if (e.code === "23505") throw Object.assign(new Error("This person already holds a current membership. Renew that one."), { status: 409, code: "membership_current" });
       throw e;
     }
@@ -505,17 +528,9 @@ async function renewMembership({ orgId, membershipId, levelId = null, paymentMet
       await run(`DELETE FROM memberships WHERE id=? AND org_id=?`, [id, orgId]).catch(() => {});
       if (continuing) await run(`UPDATE memberships SET status=?, updated_at=NOW() WHERE id=? AND org_id=?`, [cur.status, old.id, orgId]).catch(() => {});
     };
-    const fmv = mbCents(level.fmv) / 100;
-    const qpqDesc = MB.quidProQuoDescription({ levelName: level.name, benefits: level.benefits || [] });
     let giftId = existingGiftId;
     try {
-      if (existingGiftId) {
-        // A payment that arrived through another door and was recognised as
-        // this renewal. It bought the same benefits a renewal buys, so it
-        // carries the same split — and says so on the timeline.
-        await run(`UPDATE gifts SET quid_pro_quo_value=?, quid_pro_quo_desc=?, deductible_amount=GREATEST(0, amount - ?)
-                    WHERE id=? AND org_id=?`, [fmv, qpqDesc, fmv, existingGiftId, orgId]);
-      } else {
+      if (!existingGiftId) {
         const written = await recordGift({
           orgId, donorId: old.donor_id, amount: mbCents(level.price) / 100, date: today, type: "cash",
           notes: `${level.name} membership renewal`, paymentMethod, idempotencyKey: idemKey, conflict: idemKey ? "idempotency" : null,
@@ -528,14 +543,9 @@ async function renewMembership({ orgId, membershipId, levelId = null, paymentMet
                                    : written.gift.id;
       }
     } catch (e) { await undo(); throw e; }
-    await run(`UPDATE memberships SET gift_id=?, updated_at=NOW() WHERE id=? AND org_id=?`, [giftId, id, orgId]);
-    // The renewal thread closes as an OUTCOME, on the payment's own timeline
-    // line — the honest close (threads_close_honest), because the thing the
-    // thread asked for happened.
-    if (old.renewal_thread_id && giftId) {
-      const [line] = await query(`SELECT id FROM interactions WHERE org_id=? AND gift_id=? ORDER BY created_at LIMIT 1`, [orgId, giftId]);
-      if (line) await run(`UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=?
-                            WHERE id=? AND org_id=? AND closed_at IS NULL`, [line.id, old.renewal_thread_id, orgId]);
+    if (!existingGiftId) {
+      await run(`UPDATE memberships SET gift_id=?, updated_at=NOW() WHERE id=? AND org_id=?`, [giftId, id, orgId]);
+      await closeThread(giftId);
     }
     const [m] = await query(`SELECT * FROM memberships WHERE id=?`, [id]);
     return { membership: m, giftId, startsOn: start, expiresOn: expires,
