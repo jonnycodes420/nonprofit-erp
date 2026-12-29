@@ -30,6 +30,7 @@
 //       gift shows the campaign as "Same as last"
 //   §B5 the deposit sheet: six new names, line 1's campaign and fundraiser
 //       carried down as "Same as last"; all six gifts carry them; Everyone +6
+//   §B8 FIX-192: after each save, pick and refusal the cursor is where the next thing is typed
 //   §B6 the next Save and record a gift starts from the last gift's campaign
 //
 // Planted defect (QUICKADD-1 report): the client drops `person` from the
@@ -253,11 +254,28 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
     ok("§B3 Save and add another keeps the form, empty, with \"Added Jasper Quillon. Open\"",
       (await donorNamed("Jasper Quillon")).length === 1 && nameNow === "" && /Added Jasper Quillon\.\s*Open/.test(toast), { toast, nameNow });
 
+    // §B8 · FIX-192: what she types next lands where it belongs. RED on main: Save switches its own button off, which
+    // drops the cursor on the page, and the letters go nowhere. PLANTED: take the cursorTo call out of any one of them.
+    const at = () => pg.evaluate(() => (document.activeElement && document.activeElement.getAttribute("data-testid")) || document.activeElement.tagName);
+    await pg.keyboard.type("Mira");
+    ok("§B8 after Save and add another, the next letters typed are in Full name", (await tid("add-name").inputValue().catch(() => "gone")) === "Mira", await at());
+    await tid("add-name").fill("");
+    await tid("add-save-another").click();
+    ok("§B8 ...and Save with no name puts the cursor in Full name", (await at()) === "add-name", await at());
+    await pg.route("**/donors", r => (r.request().method() === "POST" ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"no"}' }) : r.continue()));
+    await tid("add-name").fill("Mira Notsaved"); await tid("add-save-another").click();
+    await tid("add-donor-error").waitFor({ timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(300);
+    ok("§B8 ...and a save that failed leaves her on the button she pressed, the name still typed", (await at()) === "add-save-another" && (await tid("add-name").inputValue()) === "Mira Notsaved", await at());
+    await pg.unroute("**/donors");
+    await pg.keyboard.press("Enter"); await tid("add-toast").getByText("Mira Notsaved").waitFor({ timeout: 10000 }).catch(() => {});
+    ok("§B8 ...where Enter tries again, and it saves once", (await donorNamed("Mira Notsaved")).length === 1, await at());
+
     // §B4 · + New person inside Record a gift
     await open("/donors");
     await tid("donors-record-gift").click({ timeout: 20000 });
     await tid("record-gift-who").fill("Kit Ravensworth");
     await tid("record-gift-new-person").click({ timeout: 10000 });
+    await pg.waitForTimeout(200); const npAt = await at();
     await tid("record-gift-np-email").fill("kit@qa1.example.org");
     await tid("record-gift-amount").fill("60");
     await tid("record-gift-campaign").fill("Spring Lantern Night");
@@ -271,6 +289,16 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
     ok("§B4 Record a gift → + New person saves the person and the gift together, with the campaign made inline",
       !!kit && kit.email === "kit@qa1.example.org" && kitGifts.length === 1 && Number(kitGifts[0].amount) === 60 && kitGifts[0].cname === "Spring Lantern Night",
       { kit: !!kit, gifts: kitGifts.length, c: kitGifts[0] && kitGifts[0].cname, err: await tid("record-gift").innerText().catch(() => "") });
+    ok("§B8 + New person had put the cursor in First name", npAt === "record-gift-np-first", npAt);
+    await pg.keyboard.type("Jasper Qui");
+    ok("§B8 after Save and add another, the next letters typed are in From", (await tid("record-gift-who").inputValue().catch(() => "gone")) === "Jasper Qui", await at());
+    await tid("record-gift-matches").getByText("Jasper Quillon").first().click({ timeout: 10000 }); await pg.waitForTimeout(200);
+    ok("§B8 choosing a person puts the cursor in Amount", (await at()) === "record-gift-amount", await at());
+    await pg.route("**/donors/*/gifts", r => (r.request().method() === "POST" ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"no"}' }) : r.continue()));
+    await pg.keyboard.type("25"); await tid("record-gift-save-another").click();
+    await tid("record-gift").getByRole("alert").first().waitFor({ timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(300);
+    ok("§B8 a gift that did not save leaves her on the button she pressed, the form as it was", (await at()) === "record-gift-save-another" && (await tid("record-gift-who").inputValue()) === "Jasper Quillon", await at());
+    await pg.unroute("**/donors/*/gifts"); await tid("record-gift-who").fill(""); await tid("record-gift-amount").fill("");
     const sticky = ((await tid("record-gift-campaign-same").innerText().catch(() => "")) || "").replace(/\s+/g, " ");
     await shot("b4-sticky");
     ok("§B4 the next gift shows the campaign as \"Same as last\"", /Same as last/.test(sticky) && /Spring Lantern Night/.test(sticky), sticky);

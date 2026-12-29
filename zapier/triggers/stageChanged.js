@@ -1,34 +1,23 @@
 // triggers/stageChanged.js - "Stage Changed": somebody moved along the pipeline.
 //
-// There is no server-side "recently updated" feed for people, and webhook
-// subscriptions can only be made by a logged-in admin, so this polls
-// GET /api/v1/people and deduplicates on person-plus-stage: when a person's
-// stage changes, the combination is new and the Zap fires once for it.
-//
-// LIMIT, HONESTLY STATED: the people list is newest-first by when the record
-// was added, so a stage change on a record far down the list is only seen
-// when the trigger pages deep enough to reach it. Stage changes on recently
-// added people are caught reliably. Needs the read:people scope.
+// Polls GET /api/v1/stage-changes, newest first. Each change has its own id, so
+// one change runs the Zap once, however long the person has been on file, and
+// somebody who moves back and forward runs it each time. A change an import
+// made is not on the list. Neither are stages set for many people at once or
+// on the person's edit form, because Steward keeps no history of those. Needs
+// the read:people permission.
 
-const { baseUrl, headers } = require('../lib/api');
+const { readNewest } = require('../lib/api');
 
 const perform = async (z, bundle) => {
-  const response = await z.request({
-    url: `${baseUrl(bundle)}/api/v1/people`,
-    headers: headers(bundle),
-    params: { limit: 100 },
-  });
-  response.throwForStatus();
-  return (response.json.data || []).map(p => ({
-    // Person plus stage, so the same person changing stage fires again.
-    id: `${p.id}::${p.stage || 'none'}`,
-    personId: p.id,
-    name: p.name,
-    email: p.email,
-    stage: p.stage,
-    lifetimeGiving: p.lifetimeGiving,
-    giftCount: p.giftCount,
-    lastGiftDate: p.lastGiftDate,
+  const changes = await readNewest(z, bundle, '/stage-changes', { when: c => c.changedAt });
+  return changes.map(c => ({
+    id: c.id,
+    personId: c.personId,
+    name: c.name,
+    fromStage: c.fromStage,
+    stage: c.stage,
+    changedAt: c.changedAt,
   }));
 };
 
@@ -37,29 +26,26 @@ module.exports = {
   noun: 'Stage Change',
   display: {
     label: 'Stage Changed',
-    description: 'Triggers when a person moves to a new stage in Steward, for example from prospect to donor. Watches recently added records.',
+    description: 'Triggers when a person moves to a new stage in Steward, for example from prospect to cultivate. Changes made to many people at once are left out.',
   },
   operation: {
     perform,
     type: 'polling',
     sample: {
-      id: 'd_abc123::donor',
+      id: 'mv_abc123',
       personId: 'd_abc123',
       name: 'Margaret Chen',
-      email: 'margaret@example.org',
-      stage: 'donor',
-      lifetimeGiving: 250,
-      giftCount: 1,
-      lastGiftDate: '2026-10-01',
+      fromStage: 'prospect',
+      stage: 'cultivate',
+      changedAt: '2026-10-01T14:02:00.000Z',
     },
     outputFields: [
+      { key: 'id', label: 'Change ID' },
       { key: 'personId', label: 'Person ID' },
       { key: 'name', label: 'Name' },
-      { key: 'email', label: 'Email' },
+      { key: 'fromStage', label: 'Previous Stage' },
       { key: 'stage', label: 'New Stage' },
-      { key: 'lifetimeGiving', type: 'number', label: 'Lifetime Giving' },
-      { key: 'giftCount', type: 'integer', label: 'Gift Count' },
-      { key: 'lastGiftDate', type: 'datetime', label: 'Last Gift Date' },
+      { key: 'changedAt', type: 'datetime', label: 'Changed At' },
     ],
   },
 };
