@@ -346,6 +346,8 @@ app.post("/admin/orgs/:id/archive", requireAuth, requireSuperAdmin, wrap(async (
 app.post("/admin/orgs/:id/unarchive", requireAuth, requireSuperAdmin, wrap(async (req, res) => {
   const r = await run("UPDATE orgs SET archived_at=NULL, archived_by=NULL WHERE id=?", [req.params.id]);
   if (!r.changes) return res.status(404).json({ error: "Org not found" });
+  // FIX-195: its mailboxes slept. If this fails it is still brought back, and the five-minute job reads them.
+  await require("../core/mailboxDoors").wake({ query }, req.params.id).catch(e => console.error("[mailbox] waking after a restore:", e.message));
   res.json({ ok: true, archived: false });
 }));
 

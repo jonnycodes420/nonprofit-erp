@@ -319,8 +319,9 @@ const countLike = async (orgId, needle) => {
   let jobs = 0;
   const startJob = async (name, org, connectionId) => {
     const id = `job_int4_${++jobs}`;
+    const [box] = await q(`SELECT user_id, provider FROM mailbox_connections WHERE id=$1`, [connectionId]);
     await q(`INSERT INTO job_queue (id,name,org_id,key,payload,status,priority,run_after,created_by,created_by_name)
-             VALUES ($1,$2,$3,$1,$4::jsonb,'waiting',2,NOW(),'system:test','test')`, [id, name, org, JSON.stringify({ connectionId })]);
+             VALUES ($1,$2,$3,$1,$4::jsonb,'waiting',2,NOW(),'system:test','test')`, [id, name, org, JSON.stringify({ connectionId, userId: box.user_id, orgId: org, provider: box.provider })]);
     return id;
   };
   const jobDone = async id => {
@@ -376,7 +377,7 @@ const countLike = async (orgId, needle) => {
 
   // Left behind from before this rule: still marked connected, owner gone. Each way of reading closes it and stores nothing.
   mail("int4_after");
-  for (const [what, name] of [["the scheduled read", "mailboxSync"], ["a first read", "mailboxFirstRead"]]) {
+  for (const [what, name] of [["the scheduled read", "mailboxSync"], ["a first read", "mailboxFirstRead"], ["the read after a restore", "mailboxWake"]]) {
     await connect("mbx_kim", A, KIM, "google");
     const asked = PROVIDER.asked;
     await runJob(name, A, "mbx_kim");
@@ -384,7 +385,7 @@ const countLike = async (orgId, needle) => {
     ok(`§9 …and disconnects it, token gone`, closed(await box("mbx_kim")), JSON.stringify(await box("mbx_kim")).slice(0, 60));
   }
   const inA = await closeLines(A);
-  ok("§9 …with a history line from system:mailbox-close that holds no address", inA.length === 2 && inA.every(l => !l.words.includes("@") && !/tok_|v1\./.test(l.words)), JSON.stringify(inA));
+  ok("§9 …with a history line from system:mailbox-close that holds no address", inA.length === 3 && inA.every(l => !l.words.includes("@") && !/tok_|v1\./.test(l.words)), JSON.stringify(inA));
 
   // An instant notice. Dana's own is the control: the same notice stores her meeting.
   const start = new Date(testNow() + 864e5).toISOString(), end = new Date(testNow() + 9e7).toISOString();
