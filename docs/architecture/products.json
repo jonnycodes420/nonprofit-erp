@@ -344,6 +344,7 @@
       "client/src/pages/OpsPage.jsx",
       "client/src/pages/FleetReportPage.jsx",
       "client/src/pages/OrgBrandHeader.jsx",
+      "client/src/pages/PreviousPolicies.jsx",
       "client/src/pages/PrivacyPage.jsx",
       "client/src/pages/ResetPasswordPage.jsx",
       "client/src/pages/passwordPages.css",
@@ -634,6 +635,7 @@
       "shared/noCallDays.js",
       "shared/pricing.js",
       "shared/processingRates.js",
+      "shared/promises.js",
       "shared/publicTemplates.js",
       "shared/smartAmounts.js",
       "shared/sourcePresets.js"

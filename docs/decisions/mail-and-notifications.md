@@ -493,9 +493,14 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 `mailBlock.js` holds addresses Steward must never email, from any org, for any reason: **`hello@pilot-equine.example`**. It is checked at **the Resend client proxy** in server.js (every send in that file passes through it, including ones written later; a blocked send returns a provider-style error, is logged to `email_log` as `blocked`, and never reaches Resend), in **`donorMailDecision`** (first, above the org switch), in **`opsAlert`** (the one raw-client send) and in **routes/migc.js** (its own client). `tests/mail-block.test.js` (19) plants an invite and a donor receipt to the address, asserts nothing reaches the sink while a control invite does, and pins the entry by name; it is proven able to fail with the proxy check planted off, and its receipt leg proves the donor gate independently. **Remove an address only on Jonathan's word, and in both files.**
 
 ## Gmail integration
+**Steward reads a connected mailbox and never sends from one.** Sending was taken out on 30 Sep 2026: the `gmail.send`
+scope, the `POST /gmail/send` route and the "Send Email" button that called it are gone, and the tokens moved out of the
+plain-text table into `mailbox_connections`, sealed. Why, and the rules that replaced it: `docs/history/INT-4.md`. The
+privacy policy says so in section 6 (FIX-177), so bringing sending back changes that page and Google's review. Write
+"does not send", never "can't": an account connected before that day may still hold the old permission at Google.
 
 ### Tables
-- `gmail_connections` — id, org_id, user_id (UNIQUE), email, access_token, refresh_token, token_expiry, last_synced_at, history_id, status (`active`|`disconnected`)
+- `mailbox_connections` — one row per person and provider (Google, Microsoft), tokens in `credentials_sealed`. The old `gmail_connections` table keeps its rows with the token columns emptied (`server/db/ddl/part1.js`)
 - `interactions.metadata JSONB` — added column; Gmail interactions store `{ gmail_message_id, from, to, subject, direction: 'inbound'|'outbound' }`
 - `gmail_sync_exclusions` — id, org_id, gmail_message_id, created_at, UNIQUE(org_id, gmail_message_id). Written by `DELETE /interactions/:id` when the deleted row was Gmail-synced; checked by `syncGmail` (loaded into a Set per org at sync start, before the per-message dedup query) so a staff-deleted email interaction never resyncs — without it, deletion would only last until the next 15-min pass
 
@@ -510,8 +515,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - Token refresh: `oauth2Client.on('tokens')` persists new tokens; a dead connection is detected two ways, both set `status='disconnected'`: a genuine 401 from the Gmail API, OR `invalid_grant` (message === "invalid_grant", HTTP 400 — thrown by google-auth-library when the refresh token itself has been revoked/expired at the token-refresh step, *before* any Gmail API call happens). `invalid_grant` is NOT a 401 and was previously falling through uncaught, retrying forever every 15 min — both are now caught in the same `catch` in `syncGmail`'s `gmail.users.messages.list` call
 - Interaction note format: `"Subject: X\n\nsnippet"` — parsed by TouchpointTimeline into subject + snippet display
 
-### Send route
-- `POST /gmail/send` (requireAuth) — body: `{donorId, to, subject, body}`. Builds RFC 2822 message, sends via gmail.users.messages.send, retries once on 401. Logs `type='email'` interaction with `direction:'outbound'` in metadata.
+### The thread route
 - `GET /gmail/thread/:donorId` (requireAuth) — returns last 20 email interactions for AI context. Response: `[{id, date, created_at, subject, snippet, direction, note}]`
 
 ### Env vars required
@@ -526,7 +530,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - Settings Integrations section calls `POST /gmail/auth-url` then redirects; reads `?gmailConnected` on return
 - `TouchpointTimeline` (its own file) parses email note format and shows direction badge (Received=green, Sent=blue), ✉ icon, "via Gmail" label when `metadata.gmail_message_id` exists
 - Dashboard activity feed shows "Email — [subject]" for Gmail-synced messages
-- `DonorProfile` (Donors.jsx): fetches `GET /gmail/status` on mount; "✉ Send Email" button opens inline compose panel. `draftWithAI` fetches thread + streams AI; `sendEmail` replaces {{tokens}} and calls `POST /gmail/send`.
+- `DonorProfile` has no send button for a mailbox: an email is written in her own mail program, and the sync logs it.
 - `getAI` in Donors component: fetches thread for "email"/"outreach" types and prepends to prompt
 - `adaptData` in api.js includes `metadata` in interactions so direction badges render from DB data
 
