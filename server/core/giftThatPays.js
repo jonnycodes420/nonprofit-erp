@@ -31,7 +31,9 @@ const boughtNothing = (orgId, giftId, { dropEvent }) => run(
   `UPDATE gifts SET quid_pro_quo_value = NULL, quid_pro_quo_desc = NULL, deductible_amount = NULL, event_id = CASE WHEN ? THEN NULL ELSE event_id END WHERE id = ? AND org_id = ?`, [dropEvent, giftId, orgId]);
 // The event it was for, when it names none.
 const atEvent = (orgId, giftId, eventId) => run("UPDATE gifts SET event_id = ? WHERE id = ? AND org_id = ? AND event_id IS NULL", [eventId, giftId, orgId]);
+// What is deductible on these gifts now, for those that say.
+const stillDeductible = (orgId, giftIds) => query("SELECT id, amount, deductible_amount FROM gifts WHERE org_id = ? AND id = ANY(?::text[]) AND deductible_amount IS NOT NULL", [orgId, giftIds]);
 // Its line on the timeline.
 const lineOf = async (orgId, giftId) => ((await query("SELECT id FROM interactions WHERE org_id = ? AND gift_id = ? ORDER BY created_at, id LIMIT 1", [orgId, giftId]))[0] || {}).id || null;
 
-module.exports = { HERE, HERE_BY_ANOTHER_WAY, TAKEN_BACK, unspent, hold, saysWhatItBought, boughtNothing, atEvent, lineOf };
+module.exports = { HERE, HERE_BY_ANOTHER_WAY, TAKEN_BACK, unspent, hold, saysWhatItBought, boughtNothing, atEvent, stillDeductible, lineOf };
