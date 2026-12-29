@@ -152,6 +152,27 @@ module.exports = async function signIns({ ok, api, q }) {
       await untrigger();
       ok("§3 a first password from a sign-in that a reset by email has ended: refused, and hers is the password", r.held && r.a.status === 200 && r.b.status === 401 && (await opens(p, HERS)), { a: r.a.status, b: r.b.status });
     }
+    // Somebody signing in with the password at the same moment: whichever is first, that sign-in doesn't outlast it.
+    const byPassword = p => api("POST", "/auth/login", null, { email: p.email, password: PW });
+    for (const [name, o] of Object.entries({ ...ends, "a reset by email": owner["a reset by email"] })) for (const inFirst of [true, false]) {
+      const p = await person(), me = await signIn(p), other = await signIn(p), prep = o.prep ? await o.prep(name === "a reset by email" ? p : me) : null;
+      if (inFirst) await stopAt("user_sessions", "fix286_new", `INSERT ON {t} FOR EACH ROW WHEN (NEW.user_id = '${p.id}')`);
+      else await stopAt("user_sessions", "fix286_end", `UPDATE ON {t} FOR EACH ROW WHEN (NEW.id = '${sidOf(other)}' AND NEW.revoked_at IS NOT NULL)`);
+      const end = () => o.go(me, p, prep), r = inFirst ? await inOrder(() => byPassword(p), end) : await inOrder(end, () => byPassword(p));
+      await untrigger();
+      const [came, ended] = inFirst ? [r.a, r.b] : [r.b, r.a], after = { held: r.held, ended: ended.status, came: came.status, works: await alive(came.body.token) };
+      ok(`§3 ${name}, a password sign-in ${inFirst ? "begun just before" : "sent while it is being saved"}: that sign-in doesn't work afterwards`, r.held && ended.status < 300 && after.works !== 200 && (inFirst || came.status >= 400), after);
+      if (o.keeps) ok(`§3 ${name}, a password sign-in ${inFirst ? "begun just before" : "sent while it is being saved"}: the browser that pressed it stays signed in`, (await alive(ended.body.token || me)) === 200, after);
+    }
+    {
+      const p = await person({ alone: true });
+      await q(`UPDATE users SET mfa_must_setup=true WHERE id=$1`, [p.id]);
+      const mine = await signIn(p), secret = (await api("POST", "/me/mfa/setup", mine, {})).body.secret;
+      await stopAt("user_sessions", "fix286_new", `INSERT ON {t} FOR EACH ROW WHEN (NEW.user_id = '${p.id}')`);
+      const r = await inOrder(() => ends["two-factor turned on"].go(mine, p, secret), () => byPassword(p));
+      await untrigger();
+      ok("§3 …nor one that would only open the two-factor set-up, while two-factor is being turned on", r.held && r.a.status === 200 && r.b.status === 401 && !r.b.body.token, { a: r.a.status, b: r.b.status });
+    }
     // The other way round: the change was first, and the link still has the last word.
     {
       const p = await person(), other = await signIn(p), t = await link(p);

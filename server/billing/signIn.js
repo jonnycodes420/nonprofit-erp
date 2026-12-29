@@ -68,7 +68,7 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
     req.audit.action(verb);
     if (Object.keys(extra).length) req.auditLegacyChanges = { ...(req.auditLegacyChanges || {}), ...extra };
   };
-  let trustToken = null;
+  let trustToken = null, trustThis = false;
   const must = TF.needsTwoFactor(user, org, user.role);   // FIX-172: the one question, asked by every door
   if (user.mfa_enabled_at) {
     const trusted = await TF.isTrusted(user, req.body.trustToken);
@@ -103,20 +103,27 @@ app.post("/auth/login", loginIpLimiter, loginAccountLimiter, wrap(async (req, re
         await TF.mailUser(user, resend, "A recovery code was used on your Steward account",
           `Someone signed in to your Steward account with one of your recovery codes. ${left} ${left === 1 ? "code is" : "codes are"} left. If it was not you, change your password and make new codes in Settings, Your preferences, Sign-in.`);
       }
-      if (req.body.trustBrowser === true) trustToken = await TF.trustBrowser(user, req);
+      trustThis = req.body.trustBrowser === true;
     }
   } else if (must) {
     // Two-factor is required here and this person has not set it up (or an
     // owner reset it). The session opens ONLY the setup routes (auth.js), so
     // no donor data is reachable until it is done.
-    const setupToken = signToken({ userId: user.id, orgId: user.org_id, email: user.email, role: user.role, isSuperAdmin, mfaSetup: true });
+    const setupToken = await TF.whileUnchanged(user, () => signToken({ userId: user.id, orgId: user.org_id, email: user.email, role: user.role, isSuperAdmin, mfaSetup: true }));
+    if (!setupToken) return res.status(401).json(TF.SIGN_IN_AGAIN);
     return res.json({ mfaSetupRequired: true, token: setupToken,
       message: must === "super" ? "Super-admin accounts always use two-factor. Set it up to continue."
         : must === "reset" ? "Your two-factor was reset by an owner. Set it up again to continue."
         : "Your organization requires two-factor sign-in. Set it up to continue." });
   }
 
-  const { token } = await TF.issueSession(user, req, signToken);
+  // FIX-286: only while the account is as it was when the password was checked.
+  const made = await TF.whileUnchanged(user, async () => {
+    if (trustThis) trustToken = await TF.trustBrowser(user, req);
+    return TF.issueSession(user, req, signToken);
+  });
+  if (!made) return res.status(401).json(TF.SIGN_IN_AGAIN);
+  const { token } = made;
   // SECURE-2 item 7: a browser this person has not signed in from before
   // gets them one short email (sign-in mail: always on, only to themselves,
   // never on the shared demo login). The answer does not wait for it.

@@ -178,6 +178,14 @@ async function signInState(from) {
 // Whatever a sign-in changes about its person's sign-ins (a password, two-factor, a support session, a further organization) is
 // written in here: only while that sign-in stands. Null when it doesn't, and nothing is written.
 const whileSignedIn = (from, fn) => inTurn(from.userId, async () => ((await signInState(from)) === "on" ? fn() : null));
+// A sign-in made from outside (a password, a one-time key): `user` is the row it was checked against, and it is made only while
+// what ends sign-ins has not touched that row since. Null when it has, and nothing is made.
+const whileUnchanged = (user, fn) => inTurn(user.id, async () => {
+  const [now] = await query("SELECT sessions_valid_after, password_hash, mfa_enabled_at FROM users WHERE id=? AND deactivated_at IS NULL", [user.id]);
+  const at = t => (t ? new Date(t).getTime() : 0);
+  return now && now.password_hash === user.password_hash && at(now.mfa_enabled_at) === at(user.mfa_enabled_at) && at(now.sessions_valid_after) === at(user.sessions_valid_after) ? fn() : null;
+});
+const SIGN_IN_AGAIN = { error: "sign_in_again", message: "Something about this sign-in changed a moment ago. Please sign in again." };
 // The old sign-in ends and the new one is made, as one step. Null when the old one had already ended: nothing is made.
 const moveSession = (from, user, req, signToken) => whileSignedIn(from, async () => {
   if (from.sid && !(await revokeSessions("id=?", [from.sid], MOVED))) return null;
@@ -343,7 +351,7 @@ async function rememberDevice(user, req, deviceId) {
 module.exports = {
   LOCK_AFTER, LOCK_MINUTES, TRUST_DAYS, EMAIL_CODE_MINUTES, RECOVERY_COUNT, DEMO_SENTENCE,
   isDemoOrg, orgRequires, needsTwoFactor, needsTwoFactorIn, isSharedLogin, twoFactorRefusal, ipPrefix, describeAgent,
-  createSession, issueSession, sessionState, revokeSessions, SIGNED_OUT, inTurn, signInState, whileSignedIn, moveSession, endSessions, IDLE_MIN, IDLE_MAX, IDLE_DEFAULT,
+  createSession, issueSession, sessionState, revokeSessions, SIGNED_OUT, SIGN_IN_AGAIN, inTurn, signInState, whileSignedIn, whileUnchanged, moveSession, endSessions, IDLE_MIN, IDLE_MAX, IDLE_DEFAULT,
   rememberDevice, deviceLabel,
   makeRecoveryCodes, useRecoveryCode, recoveryLeft, looksLikeRecovery,
   sendEmailCode, useEmailCode, trustBrowser, isTrusted,
