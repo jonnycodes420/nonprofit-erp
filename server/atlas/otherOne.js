@@ -15,14 +15,14 @@ function read(text, prior) {
   return { kind: "which_one", follows: prior ? prior.id : null, words: String(text).trim() };
 }
 
-async function run(st, { get, query, orgId, parse }) {
+async function run(st, { get, query, orgId, parse, viewer }) {
   const seen = [];
   if (st.follows) {
     const [m] = await query("SELECT id, read, donor_ids FROM voice_memos WHERE id=? AND org_id=?", [st.follows, orgId]);
     if (m) {
-      const r = parse(m.read) || {};
-      for (const a of Object.values(r.answers || {})) for (const p of (a && a.people) || []) if (p && p.donorId) seen.push(p.donorId);
-      for (const id of parse(m.donor_ids) || []) seen.push(id);
+      const kept = await require("./whose").keptFor(viewer, orgId, m, parse);
+      for (const a of kept.answers) for (const p of (a && a.people) || []) if (p && p.donorId) seen.push(p.donorId);
+      for (const id of kept.ids) seen.push(id);
     }
   }
   // Each name read from the person's own record (GET /donors/:id), the first three: never a person erased or in the trash.

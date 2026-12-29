@@ -79,7 +79,7 @@ app.get("/donors/pick", requireAuth, wrap(async (req, res) => {
     const NAMED = require("../server/donors/personMatch");   // FIX-87: "OBrien" finds "O'Brien" in a picker too
     if (m === "person") {
       const PM = require("../server/donors/personMatch");
-      const pat = PM.foldedPattern(req.query.q), pm = PM.personMatchSql(pat, req.user.orgId);
+      const pat = PM.foldedPattern(req.query.q), pm = PM.personMatchSql(pat, req.user.orgId, vis);
       where.push(pm.sql); args.push(...pm.args);
       personOrder = { sql: `ORDER BY (${PM.FOLD("donors.name")} LIKE ? ESCAPE '\\') DESC, total_giving DESC, id`, args: [pat] };
     } else if (m === "name") { where.push(NAMED.NAME_HOLDS("name")); args.push(...NAMED.nameHoldsArgs(q)); }

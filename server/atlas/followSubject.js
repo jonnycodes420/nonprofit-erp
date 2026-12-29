@@ -36,9 +36,9 @@ function read(text, prior) {
 }
 
 // "The first 5 of that list" from the list answer it follows (or the newest list in the conversation).
-async function runHead(st, { query, orgId, parse }) {
+async function runHead(st, { query, orgId, parse, viewer }) {
   const LB = require("./listBack");
-  const found = await LB.latestWithPeople(query, orgId, st.follows, parse);
+  const found = await LB.latestWithPeople(query, orgId, st.follows, parse, viewer);
   const ans = found && found.answer;
   if (!ans || !Array.isArray(ans.people) || !ans.people.length) return { line: "My last answer had no list of people, so there is nothing to take the first of. Ask for the ranking, like \"Who are our top 5 donors this year?\"" };
   const total = Number(ans.count) || (ans.ids || []).length || ans.people.length;

@@ -1181,7 +1181,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
   const d = [await require("../core/personHas").live(req.user.orgId, req.params.id)].filter(Boolean);
   if (!d.length) return res.status(404).json({ error: "Donor not found" });
   const hardCredit = parseFloat(d[0].total_giving) || 0;
-  const householdId = d[0].household_id || null;
+  const householdId = [...(await require("../auth/portfolio").ownHouseholds(req.user, req.user.orgId, [d[0].household_id]))][0] || null;   // FIX-232
   let householdCombined = hardCredit, softCredit = 0;
   if (householdId) {
     const agg = await query(
@@ -1207,7 +1207,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
   // LYBUNT or their retention, and every one of those reads `gifts` alone.
   const scRows = await require("../core/personHas").read("core.credits", req.user.orgId, req.params.id, () => query(
     `SELECT sc.id, sc.amount, sc.pct, sc.role, g.id AS gift_id, g.date, g.amount AS gift_amount,
-            ${require("../../shared/numbers/giftPerson").PERSON_ID("dg", "dg.id")} AS giver_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("dg")} AS giver_name,
+            ${require("../../shared/numbers/giftPerson").PERSON_ID("dg", "dg.id")} AS giver_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("dg")} AS giver_name, dg.id AS real,
             gp.id AS page_id, gp.title AS page_title
        FROM gift_soft_credits sc
        JOIN gifts g ON g.id = sc.gift_id AND g.org_id = sc.org_id
@@ -1233,6 +1233,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
   const raisedFor = scAgg.filter(r => r.role === "peer_fundraiser" && r.page_id)
     .sort((a, b) => (String(b.newest) > String(a.newest) ? 1 : -1))
     .map(r => ({ pageId: r.page_id, pageTitle: r.page_title, amountCents: Number(r.cents), giftCount: r.n }));
+  const hid = await require("./theirView").hiddenSet(req.user, req.user.orgId, scRows.map(r => r.real));   // FIX-232
   res.json({ donorId: d[0].id, householdId, hardCredit, softCredit, householdCombined, householdSources,
     giftSoftCredit: giftSoftCents / 100,
     ownGiving: credit.hardCents / 100,
@@ -1240,7 +1241,7 @@ app.get("/donors/:id/soft-credit", requireAuth, wrap(async (req, res) => {
     raisedFor,
     raisedForSentence: "Money other people gave through their fundraiser page. It is recognition, not their own giving, and it changes nothing about their record.",
     giftSoftCredits: scRows.map(r => ({ id: r.id, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role,
-      giftId: r.gift_id, date: r.date, giftAmount: Number(r.gift_amount), giverId: r.giver_id, giverName: r.giver_name,
+      ...(hid.has(r.real) ? { giftId: null, date: r.date, giftAmount: null, giverId: null, giverName: null } : { giftId: r.gift_id, date: r.date, giftAmount: Number(r.gift_amount), giverId: r.giver_id, giverName: r.giver_name }),
       pageId: r.page_id || null, pageTitle: r.page_title || null })) });
 }));
 // ── BUILD-98 Part 1 — a gift's soft credits, tribute and match ─────────────
@@ -1249,7 +1250,7 @@ app.get("/gifts/:id/extras", requireAuth, wrap(async (req, res) => {
   const [g] = await query("SELECT id, donor_id, amount, tribute_type, tribute_donor_id, tribute_name, match_employer_id, match_pledge_id FROM gifts WHERE id=? AND org_id=?", [req.params.id, orgId]);
   if (!g) return res.status(404).json({ error: "Gift not found" });
   const [soft, notice, match] = await Promise.all([
-    query(`SELECT ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, sc.amount, sc.pct, sc.role, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name FROM gift_soft_credits sc
+    query(`SELECT ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, sc.amount, sc.pct, sc.role, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS name, d.id AS real FROM gift_soft_credits sc
              JOIN donors d ON d.id = sc.donor_id AND d.org_id = sc.org_id
             WHERE sc.gift_id=? AND sc.org_id=? ORDER BY name`, [g.id, orgId]),
     query("SELECT id, status, notify_name, notify_email, notify_address, body FROM tribute_notices WHERE gift_id=? AND org_id=?", [g.id, orgId]),
@@ -1259,11 +1260,12 @@ app.get("/gifts/:id/extras", requireAuth, wrap(async (req, res) => {
          LEFT JOIN ${require("../../shared/numbers/pledges").PAID_BY_PLEDGE} pp ON pp.pledge_id = p.id
         WHERE p.id=? AND p.org_id=?`, [orgId, g.match_pledge_id, orgId]) : [],
   ]);
+  const hid = await require("./theirView").hiddenSet(req.user, orgId, [...soft.map(r => r.real), g.tribute_donor_id, g.match_employer_id]);   // FIX-232
   res.json({
-    softCredits: soft.map(r => ({ donorId: r.donor_id, name: r.name, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role })),
-    tribute: g.tribute_type ? { type: g.tribute_type, donorId: g.tribute_donor_id, name: g.tribute_name } : null,
+    softCredits: soft.filter(r => !hid.has(r.real)).map(r => ({ donorId: r.donor_id, name: r.name, amount: Number(r.amount), pct: r.pct == null ? null : Number(r.pct), role: r.role })),
+    tribute: g.tribute_type ? { type: g.tribute_type, donorId: hid.has(g.tribute_donor_id) ? null : g.tribute_donor_id, name: g.tribute_name } : null,
     tributeNotice: notice[0] || null,
-    match: match[0] ? { pledgeId: match[0].id, employerId: g.match_employer_id, employerName: match[0].employer_name,
+    match: match[0] && !hid.has(g.match_employer_id) ? { pledgeId: match[0].id, employerId: g.match_employer_id, employerName: match[0].employer_name,
       expected: Number(match[0].amount), received: Number(match[0].paid), status: match[0].status, dueDate: match[0].due_date } : null,
   });
 }));
@@ -1283,6 +1285,11 @@ app.put("/gifts/:id/extras", requireAuth, checkWriteAccess, wrap(async (req, res
   if (!Array.isArray(req.body?.softCredits)) delete extras.softCredits;   // absent means "leave them"
   // SAFE-2 item 2: `tribute: null` takes the tribute off; nobody to tell drops the unsent notice.
   if (req.body && req.body.tribute === null) delete extras.tribute;
+  // FIX-232: a credit or a tribute's person that this account isn't shown is not in what it sends back, so it stays as it was.
+  const credited = (await query("SELECT donor_id FROM gift_soft_credits WHERE gift_id=? AND org_id=?", [g.id, orgId])).map(r => r.donor_id);
+  const hid = await require("./theirView").hiddenSet(req.user, orgId, [...credited, g.tribute_donor_id]);
+  if (extras.softCredits) extras.keepCredits = credited.filter(id => hid.has(id));
+  if (extras.tribute && !extras.tribute.donorId && hid.has(g.tribute_donor_id) && extras.tribute.name === g.tribute_name) extras.tribute.donorId = g.tribute_donor_id;
   const before = await GE.snapshot(orgId, g.id);
   const result = await writeGiftExtras(orgId, g, extras, { actorId: actor(req).id, actorName: actor(req).name });
   await GE.settleTribute(orgId, g.id, req.body, extras);

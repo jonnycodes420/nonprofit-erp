@@ -44,7 +44,7 @@ import { RefLink } from "./Linked";
 import { refLabel } from "../../../shared/itemLinks.js";
 import { PROFILE_ANCHOR } from "../lib/profileAnchor";   // SIGNALS-1
 import { giftTypeLabel } from "../../../shared/giftWords.js";   // FEEL-1
-import { tributeLine, honoreeLine } from "../../../shared/tributeWords.js";   // SAFE-2 item 2
+import { tributeLine, honoreeLine, honoreeQuiet } from "../../../shared/tributeWords.js";   // SAFE-2 item 2
 import DateInput from "./inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import TimeInput from "./inputs/TimeInput";   // POLISH-15 item 3
 import { TouchIcon } from "./touchIcons";   // TOUCH-1
@@ -517,11 +517,11 @@ export function RelationshipTimeline({ rel, donor, gifts = [], pledges = [], int
       }
       if (g.credit) {   // FIX-87 item 6: someone else's gift, soft-credited to this person
         title = `Soft credit of ${fmtFull(g.amount_cents / 100)}`;
-        body = `${g.anonymous ? "Someone" : g.giver_name} gave ${fmtFull(g.gift_cents / 100)}. It is recognition: their own giving does not include it.`;
+        body = g.gift_cents == null ? "For a gift somebody else gave. It is recognition: their own giving does not include it." : `${g.anonymous ? "Someone" : g.giver_name} gave ${fmtFull(g.gift_cents / 100)}. It is recognition: their own giving does not include it.`;
         return { title, body, meta, by, type };
       }
       if (g.honoree) {   // SAFE-2 item 2: a gift given in this person's honor or memory, by someone else
-        title = honoreeLine(g.tribute_type, g.anonymous ? "Someone" : g.giver_name, fmtFull(g.amount_cents / 100));
+        title = g.amount_cents == null ? honoreeQuiet(g.tribute_type) : honoreeLine(g.tribute_type, g.anonymous ? "Someone" : g.giver_name, fmtFull(g.amount_cents / 100));
         body = "Their own giving does not include it.";
         return { title, body, meta, by, type };
       }

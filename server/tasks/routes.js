@@ -145,13 +145,10 @@ const TASK_JOINS = `LEFT JOIN donors d ON d.id = t.donor_id AND d.org_id = t.org
 // own rule (composeThreads), so Home's Thread and Home's numbers agree.
 async function taskScope(req) {
   const base = await taskScopeOrg(req);
-  // ACCESS-2: a portfolio user's tasks are about their people, or about no
-  // person and theirs (server/auth/portfolio.js visibleSql).
-  const vis = require("../auth/portfolio").visibleSql(req);
-  if (base.refused || !vis.scoped) return base;
-  return { sql: `${base.sql} AND ((t.donor_id IS NULL AND t.assigned_to = ?)
-      OR t.donor_id IN (SELECT donors.id FROM donors WHERE donors.org_id = t.org_id${vis.sql}))`,
-    params: [...base.params, req.user.userId, ...vis.args] };
+  // ACCESS-2, FIX-232: which tasks a portfolio user has is one rule, the door's too (server/auth/portfolio.js taskSql).
+  const theirs = require("../auth/portfolio").taskSql(req.user, req.user.orgId);
+  if (base.refused || !theirs) return base;
+  return { sql: `${base.sql} AND ${theirs.sql}`, params: [...base.params, ...theirs.args] };
 }
 async function taskScopeOrg(req) {
   const { orgId, userId } = req.user;
@@ -757,11 +754,12 @@ app.delete("/tasks/:id", requireAuth, wrap(async (req, res) => {
 // arrives. `donorId` asks for one donor's thread and bypasses scope and cap —
 // a donor record shows its own thread whoever owns it.
 const GIFT_START_NEXT = "Send the drafted note, or dismiss it";   // JOURNEYS-5
-async function composeThreads(orgId, { donorId = null, scope = "mine", userId = null, isAdmin = false, cap = null, visible = null } = {}) {
+async function composeThreads(orgId, { donorId = null, scope = "mine", userId = null, isAdmin = false, cap = null, visible = null, viewer = null } = {}) {
   // ACCESS-2B: for someone who sees only their own people, the Thread is about
   // them only (server/auth/portfolio.js visibleSql over `d`); "" for everyone else.
   const vis = visible && visible.sql ? visible : { sql: "", args: [] };
   const DDth = await import("../../shared/displayDate.js");   // CHECK-2: a line Steward wrote reads "Fri, Oct 23"
+  const PFth = require("../auth/portfolio"), theirs = PFth.taskSql(viewer, orgId, "k");   // FIX-232: only the tasks that are theirs
   const org = await orgTz(orgId);
   const today = orgToday(org);                         // ORG_TZ_SEAM_OK
   const rank = await threadRankMod();
@@ -816,11 +814,11 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
         AND NOT EXISTS (SELECT 1 FROM grant_milestones m JOIN threads th ON th.id = m.thread_id AND th.closed_at IS NULL
                          WHERE m.id = k.milestone_id AND m.org_id = k.org_id AND k.link_kind = 'deadline')
         ${donorId ? "AND k.donor_id = ?" : ""}
-        ${effScope === "all" || !userId ? "" : "AND (k.assigned_to = ? OR (k.assigned_to IS NULL AND d.assigned_to = ?))"}${vis.sql}
+        ${effScope === "all" || !userId ? "" : "AND (k.assigned_to = ? OR (k.assigned_to IS NULL AND d.assigned_to = ?))"}${vis.sql}${theirs ? ` AND ${theirs.sql}` : ""}
       ORDER BY k.due ASC, k.id ASC`,
     [...(donorId
       ? (effScope === "all" || !userId ? [orgId, donorId] : [orgId, donorId, userId, userId])
-      : (effScope === "all" || !userId ? [orgId] : [orgId, userId, userId])), ...vis.args]);
+      : (effScope === "all" || !userId ? [orgId] : [orgId, userId, userId])), ...vis.args, ...(theirs ? theirs.args : [])]);
 
   // ── The rank signals, read in BATCHES ────────────────────────────────────
   // Four queries for the whole list, never one per row (the BUILD-15 board
@@ -926,7 +924,8 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
     // out from this donor's own gifts (engagement.js; never wealth data).
     if (t.next_step_type === "check_in_ask" || /\bask\b/i.test(String(t.next_step_label || ""))) {
       // ONE-MOVE-1: the person's one move's ask (Home's), engagement's only when there is no move
-      const pa = await require("../insights/personAsk").askFor(query, orgId, t.donor_id, today, () => engagementMod.suggestedAsk(query, orgId, t.donor_id)).catch(() => null);
+      const apart = await PFth.apart(viewer, orgId, [t.donor_id]);
+      const pa = await require("../insights/personAsk").askFor(query, orgId, t.donor_id, today, () => engagementMod.suggestedAsk(query, orgId, t.donor_id, { apart }), apart).catch(() => null);
       list[list.length - 1].suggestedAsk = pa && pa.ask && !pa.ask.noAsk ? pa.ask : null;
     }
   }
@@ -1004,7 +1003,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
     }
   }
   // Rank + band + cap in the ONE place that decides it.
-  const forRank = await require("../majorGifts/top100Lead").annotate(query, orgId, shownList.map(t => ({ ...t, ...t.signals })), today);   // TOP100-1: Top 100 touches lead
+  const forRank = await require("../majorGifts/top100Lead").annotate(query, orgId, shownList.map(t => ({ ...t, ...t.signals })), today, viewer);   // TOP100-1: Top 100 touches lead
   const q = rank.buildQueue(forRank, today, { cap: donorId ? 0 : (cap == null ? rank.QUEUE_CAP : cap) });
   let ranked = q.list.map(r => {
     const { signals, ...rest } = r;
@@ -1111,6 +1110,7 @@ app.get("/threads", requireAuth, wrap(async (req, res) => {
     userId: req.user.userId,
     isAdmin: req.user.role === "admin",
     visible: require("../auth/portfolio").visibleSql(req, "d"),   // ACCESS-2B: their people only
+    viewer: req.user,
   }) });
 }));
 

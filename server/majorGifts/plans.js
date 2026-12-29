@@ -211,7 +211,7 @@ app.post("/donors/:id/proposals", requireAuth, requireCrm, checkWriteAccess, wra
   if (!officerId) { officerId = req.user.userId; officerName = (await query("SELECT name FROM users WHERE id=?", [req.user.userId]))[0]?.name || ""; }
 
   if (P.isOpenStage(stage)) {
-    const clash = await openProposalConflict(orgId, donor.id, fund.fundId, null);
+    const clash = await openProposalConflict(orgId, donor.id, fund.fundId, null, req.user);
     if (clash) return res.status(409).json(clash);
   }
 
@@ -238,7 +238,7 @@ app.post("/donors/:id/proposals", requireAuth, requireCrm, checkWriteAccess, wra
      actor(req).id, actor(req).name,
      orgId, donor.id, fund.fundId || "", P.isOpenStage(stage) ? P.OPEN_STAGE_KEYS : []]);
   if (!ins.length) {
-    const clash = await openProposalConflict(orgId, donor.id, fund.fundId, null);
+    const clash = await openProposalConflict(orgId, donor.id, fund.fundId, null, req.user);
     return res.status(409).json(clash || { code: "proposal_already_open", error: "There is already an open proposal for that fund." });
   }
   await logProposalLine(orgId, donor.id, req, `Proposal opened: ${P.sanitizePurpose(req.body.purpose !== undefined ? req.body.purpose : req.body.name)} · ${money.formatCentsPlain(askCents)}, ${P.stageLabel(stage)}`);
@@ -319,7 +319,7 @@ app.put("/proposals/:id", requireAuth, requireCrm, checkWriteAccess, wrap(async 
   // one-open-per-fund rule. Staying put does not — that would refuse a row
   // because of itself.
   if (P.isOpenStage(toStage)) {
-    const clash = await openProposalConflict(orgId, existing.donor_id, fundId, existing.id);
+    const clash = await openProposalConflict(orgId, existing.donor_id, fundId, existing.id, req.user);
     if (clash) return res.status(409).json(clash);
   }
 

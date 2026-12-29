@@ -25,7 +25,7 @@ function read(text, { beforeModel = false } = {}) {
 
 const clip = s => String(s || "").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, "");
 
-async function run(st, { get, query = null, orgId = null }) {
+async function run(st, { get, query = null, orgId = null, viewer = null }) {
   const [five, threads] = await Promise.all([get("/home/five"), get("/threads?scope=mine")]);
   const items = [], seen = new Set();
   const fiveOpen = five.status < 300 && five.body && Array.isArray(five.body.open) ? five.body.open : [];
@@ -48,7 +48,7 @@ async function run(st, { get, query = null, orgId = null }) {
   // waits for a thank-you, or whose gift's amount nobody confirmed, that comes first.
   if (query && orgId && items.length) {
     const NM = require("../../shared/numbers/nextMove");
-    const held = await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, items.map(i => i.donorId)).catch(e => { console.error("[atlas] today holds:", e.message); return new Map(); });
+    const held = await require("../../shared/numbers/mayAsk").holdsFor(query, orgId, items.map(i => i.donorId), null, await require("../auth/portfolio").apart(viewer, orgId, items.map(i => i.donorId))).catch(e => { console.error("[atlas] today holds:", e.message); return new Map(); });
     for (const i of items) {
       const h = held.get(i.donorId) || null;
       if (h && !NM.stepLeads(h, i.step)) i.step = clip(h === "check" ? NM.CHECK_LINE : NM.THANK_LINE);

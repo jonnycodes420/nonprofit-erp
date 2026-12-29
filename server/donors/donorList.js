@@ -357,7 +357,7 @@ async function yearWindow(orgId) {
 }
 
 // One condition to { sql, args } | { rules } | { error }.
-async function compileOne(orgId, c, fields) {
+async function compileOne(orgId, c, fields, visible = null) {
   const f = fields.get(c.field);
   if (!f || !f.filter) return bad(`Steward can't filter by "${c.field}".`);
   if (!f.filter.some(o => o.op === c.op)) return bad(`${f.label} can't be matched by "${c.op}".`);
@@ -391,7 +391,10 @@ async function compileOne(orgId, c, fields) {
       return { rules: { zip: c.op === "starts" ? `${s}*` : s } };
     }
     case "kind": return sel() ? { rules: { kind: sel() } } : needSel();
-    case "household": return bool(c.op, "household_id IS NOT NULL");
+    case "household": {   // FIX-232: for a portfolio user, only a household that is theirs (server/auth/portfolio.js)
+      const hh = visible && visible.household ? visible.household("donors.household_id") : null, r = bool(c.op, hh ? hh.sql : "household_id IS NOT NULL");
+      return r && hh ? { ...r, args: hh.args } : r;
+    }
     case "stage": return sel() ? { rules: { stage: sel() } } : needSel();
     case "owner":
       if (!sel()) return needSel();
@@ -517,13 +520,13 @@ async function compileWhere(orgId, raw, opts = {}) {
   const fields = new Map((await fieldsFor(orgId)).map(f => [f.key, f]));
   const GR = require("../groups/groups");
   const viaRules = async rules => {
-    const r = await GR.buildDonorFilter(orgId, rules, { depth: opts.depth || 0 });
+    const r = await GR.buildDonorFilter(orgId, rules, { depth: opts.depth || 0, visible: opts.visible });
     if (r.badStatus || r.badRole) return bad(r.badFilter || "One of those choices isn't one Steward knows.");
     return { sql: `(${r.whereSql})`, args: r.params };
   };
   const parts = [], args = [];
   for (const c of p.where.conditions) {
-    let r = await compileOne(orgId, c, fields);
+    let r = await compileOne(orgId, c, fields, opts.visible);
     if (!r) return bad(`${(fields.get(c.field) || {}).label || c.field} can't be matched that way.`);
     if (r.error) return r;
     if (r.rules) r = await viaRules(r.rules);
@@ -589,7 +592,7 @@ async function cellsFor(orgId, rows, columns) {
     .then(r => put(r, "membership", x => [x.level, x.status === "grace" ? "in grace" : x.status].filter(Boolean).join(", "))).catch(() => {}));
   if (want.has("household")) reads.push(query(
     `SELECT d.id, h.name AS v FROM donors d JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id
-      WHERE d.org_id = ? AND d.id = ANY(?)`, [orgId, ids]).then(r => put(r, "household")).catch(() => {}));
+      WHERE d.org_id = ? AND d.id = ANY(?)`, [orgId, rows.filter(d => d.household_id).map(d => d.id)]).then(r => put(r, "household")).catch(() => {}));
   if (want.has("last_contact")) reads.push(query(
     `SELECT ix.donor_id AS id, MAX(LEFT(ix.date,10)) AS v FROM interactions ix
       WHERE ix.org_id = ? AND ix.donor_id = ANY(?) AND ${require("../../shared/numbers/contacted").IS_CONTACT("ix")} GROUP BY ix.donor_id`, [orgId, ids])

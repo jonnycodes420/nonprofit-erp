@@ -71,7 +71,7 @@ const { query, wrap, requireAuth, agentGate } = ctx;
 const app = routers.r0;
 shared.facts = (...a) => facts(...a); shared.factLines = f => factLines(f);   // FLOWS-10 item 5: Atlas's draft reads the facts Call script reads
 
-async function facts(orgId, donorId) {
+async function facts(orgId, donorId, viewer = null) {
   // TRUTH-3: lifetime, the gift count and the last gift by the profile's rules (shared/numbers), never the stored rollup.
   const [d] = await query(`SELECT d.id, d.name, d.about_them, ROUND(${require("../shared/numbers/lifetime").LIFETIME("d")}, 2) AS total_giving, ${require("../shared/numbers/giftCount").GIFT_COUNT("d")} AS gift_count,
                                     (SELECT lg.amount FROM gifts lg WHERE lg.org_id = d.org_id AND lg.donor_id = d.id AND ${require("../shared/numbers/money").GIFT("lg")} AND lg.date IS NOT NULL ORDER BY ${require("../shared/numbers/lastGift").LAST_GIFT_ORDER.replace(/\bg\./g, "lg.")} LIMIT 1) AS last_gift_amount,
@@ -83,11 +83,11 @@ async function facts(orgId, donorId) {
   const { OPEN_STAGE_KEYS } = await import("../shared/proposalShape.js");
   const [ask] = await query(`SELECT name, target_amount FROM opportunities WHERE org_id=? AND donor_id=? AND proposal_stage = ANY(?::text[]) ORDER BY expected_close NULLS LAST LIMIT 1`, [orgId, donorId, OPEN_STAGE_KEYS]).catch(() => []);
   // HONEST-15: while a gift of theirs waits for a thank-you, the call is the thank-you: no script raises an ask.
-  const held = (await require("../shared/numbers/mayAsk").holdsFor(query, orgId, [donorId])).get(donorId) || null, hold = held === "asked" ? null : held;   // FIX-85: a call after an ask talks about that ask
+  const held = (await require("../shared/numbers/mayAsk").holdsFor(query, orgId, [donorId], null, await require("../server/auth/portfolio").apart(viewer, orgId, [donorId]))).get(donorId) || null, hold = held === "asked" ? null : held;   // FIX-85: a call after an ask talks about that ask
   return { d, conv: conv || null, task: task || null, ask: hold ? null : ask || null, hold, first: String(d.name).split(/\s+/)[0] };
 }
 
-const MARKED = { marked: "They are marked do not ask for money", marked_home: "Someone in their household is marked do not ask for money" };   // FIX-159
+const MARKED = { marked: "They are marked do not ask for money", marked_home: "Someone in their household is marked do not ask for money", quiet: "No ask is suggested for them right now" };   // FIX-159
 // The script from the facts alone: the answer with AI off, and the one shown
 // when a model script names a figure the record does not have.
 function templateScript(f, caller = { name: "", title: "" }) {
@@ -126,7 +126,7 @@ function factLines(f) {
 
 app.post("/donors/:id/call-script", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const f = await facts(orgId, String(req.params.id));
+  const f = await facts(orgId, String(req.params.id), req.user);
   if (!f) return res.status(404).json({ error: "Donor not found" });
   if (f.d.deceased || f.d.do_not_contact) return res.status(409).json({ error: "no_call", sentence: `${f.d.name} is marked ${f.d.deceased ? "as deceased" : "do not contact"}, so there is no call script.` });
   const caller = await callerFor(query, req);

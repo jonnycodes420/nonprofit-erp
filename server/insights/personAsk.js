@@ -39,19 +39,21 @@ async function changedSince(query, orgId, donorIds, since) {
 
 // donorId -> the ask (or null), for several people, from one read of the org's Insights.
 // `result`: an answer already in hand (suggestCheck.js computes one and stores nothing), read in place of the stored one.
-async function asksFor(query, orgId, donorIds, asOf, { result = null, ...opts } = {}) {
+async function asksFor(query, orgId, donorIds, asOf, { result = null, apart = null, ...opts } = {}) {
   const out = new Map();
   const got = result ? { result: require("./peopleParts").fromWhole(result, donorIds) } : await D.insightsForPeople(orgId, asOf, donorIds).catch(() => ({ preparing: true }));
-  const holds = require("../../shared/numbers/mayAsk").holdsFor(query, orgId, donorIds, asOf);
+  const holds = require("../../shared/numbers/mayAsk").holdsFor(query, orgId, donorIds, asOf, apart);
   if (got.preparing || !got.result) { for (const [id, hold] of await holds) out.set(id, { move: null, ask: noAskYet(hold), hold }); return { preparing: true, asks: out }; }
   const moved = got.stale ? await changedSince(query, orgId, donorIds, got.builtFrom || got.builtAt).catch(() => new Set(donorIds)) : new Set();
   // HONEST-15: somebody who may not be asked today has no ask here, whatever the stored answer says; the screen says why.
   const held = await holds;
   // FIX-85: Drift and an event's guests are moves Home makes when it is read; a person with no stored move may have one of those
   const late = await require("./requestMoves").requestMoves(query, orgId, donorIds.filter(id => !moved.has(id)), asOf, opts).catch(e => { console.error("[person ask] today's moves:", e.message); return new Map(); });
-  const today = (id, hold) => { const m = late.get(id); return m && TF.allowed(m.kind, hold) ? m : null; };
+  // FIX-232: somebody read on their own has only the moves that are theirs alone
+  const alone = (id, m) => (m && apart && apart.has(id) && ((m.item && m.item.ids) || []).some(x => x !== id) ? null : m);
+  const today = (id, hold) => { const m = alone(id, late.get(id)); return m && TF.allowed(m.kind, hold) ? m : null; };
   // NEWYEAR-1: a stored card that is no move on Home's deck (records to link) gives way to one of today's that is, as nextMoveOf does
-  const stored = (id, hold) => { const m = got.result.moveOf(id); return m && !require("./insights").onDeck(m.kind) ? today(id, hold) || m : m; };
+  const stored = (id, hold) => { const m = alone(id, got.result.moveOf(id)); return m && !require("./insights").onDeck(m.kind) ? today(id, hold) || m : m; };
   for (const id of donorIds) {
     const hold = held.get(id);
     if (hold) { 
@@ -69,8 +71,8 @@ async function asksFor(query, orgId, donorIds, asOf, { result = null, ...opts } 
 }
 
 // One person: the move's ask, else engagement's (the same call the screens made before).
-async function askFor(query, orgId, donorId, asOf, fallback) {
-  const { asks } = await asksFor(query, orgId, [donorId], asOf);
+async function askFor(query, orgId, donorId, asOf, fallback, apart = null) {
+  const { asks } = await asksFor(query, orgId, [donorId], asOf, { apart });
   const hit = asks.get(donorId);
   if (hit) return { ...hit, fromMove: true };
   return { move: null, ask: fallback ? await fallback() : null, fromMove: false };

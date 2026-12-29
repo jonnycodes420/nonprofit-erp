@@ -286,6 +286,7 @@ async function requireAuth(req, res, next) {
         return res.status(refusal.status).json(refusal.body);
       }
       RR.shapeAnswers(req, res);
+      RR.doorTook(req);   // FIX-232: what this answer took to read, said on it
     }
     next();
   } catch (err) {

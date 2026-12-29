@@ -56,9 +56,10 @@ function countsOf(rows) {
 
 // HOUSEHOLD-1: the same three counts over a list's own WHERE on `donors` (the
 // Donors list's filter, LIST-6's one engine), for "N households, M people".
-async function countsWhere(query, whereSql, params) {
-  const [r] = await query(`SELECT COUNT(*)::int AS people, COUNT(DISTINCT donors.household_id)::int AS households,
-         COUNT(DISTINCT ${UNIT("donors")})::int AS units FROM donors WHERE ${whereSql} AND ${PERSON("donors")}`, params);
+// `home`: which household a person counts under for whoever is looking (server/donors/householdList.js); their own by default.
+async function countsWhere(query, whereSql, params, home = { sql: "donors.household_id", args: [] }) {
+  const [r] = await query(`SELECT COUNT(*)::int AS people, COUNT(DISTINCT x.household_id)::int AS households, COUNT(DISTINCT ${UNIT("x")})::int AS units
+         FROM (SELECT donors.id, ${home.sql} AS household_id FROM donors WHERE ${whereSql} AND ${PERSON("donors")}) x`, [...home.args, ...params]);
   return { people: r ? Number(r.people) : 0, households: r ? Number(r.households) : 0, units: r ? Number(r.units) : 0 };
 }
 

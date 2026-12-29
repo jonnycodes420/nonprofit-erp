@@ -259,10 +259,13 @@ app.get("/donors/:id/relationship", requireAuth, wrap(async (req, res) => {
   // WIRE-1: AN EMPLOYER SEES THE GIFTS IT MATCHED. The employee's gift names
   // the employer (gifts.match_employer_id); on the employer's record each one
   // is a timeline line labelled as matched, opening the employee.
-  const matchedGifts = await require("../core/personHas").read("core.matches", orgId, donorId, () => query(
-    `SELECT g.id, g.amount::float AS amount, LEFT(g.date::text,10) AS date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, g.match_pledge_id
+  const TV = require("../donors/theirView");
+  const matchedRows = await require("../core/personHas").read("core.matches", orgId, donorId, () => query(
+    `SELECT g.id, g.amount::float AS amount, LEFT(g.date::text,10) AS date, ${require("../../shared/numbers/giftPerson").PERSON_ID("d")} AS donor_id, ${require("../../shared/numbers/giftPerson").PERSON_NAME("d")} AS donor_name, g.match_pledge_id, d.id AS real
        FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id AND d.deleted_at IS NULL
       WHERE g.org_id=? AND g.match_employer_id=? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 200`, [orgId, donorId])).catch(() => []);
+  const hid = await TV.hiddenSet(req.user, orgId, matchedRows.map(g => g.real));   // FIX-232
+  const matchedGifts = matchedRows.filter(g => !hid.has(g.real)).map(({ real, ...g }) => g);
   res.json({
     today, upcoming, past, meetings, nextMeeting, brief, rhythm, thisYear, matchedGifts, signals,
     emailThreads: [...threads.values()],

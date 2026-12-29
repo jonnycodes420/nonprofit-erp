@@ -66,9 +66,10 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
   // WALKB-1 · A SEARCH SAYS WHY EACH PERSON MATCHED, NAMES FIRST
   // (server/donors/personMatch.js personMatchReasonSql).
   const searchQ = String(req.query.search || "").trim();
+  const PF = require("../auth/portfolio"), visible = PF.visibleSql(req);   // FIX-232: a household that isn't theirs is no household here
   if (searchQ) {
     const PM = require("./personMatch");
-    const why = PM.personMatchReasonSql(PM.foldedPattern(searchQ));
+    const why = PM.personMatchReasonSql(PM.foldedPattern(searchQ), visible);
     selectCols = `${selectCols}, ${why.sql} AS match_reason`;
     selectArgs = [...selectArgs, ...why.args];
     // the ORDER BY's argument goes after the WHERE's (orderArgs, below)
@@ -120,14 +121,14 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
   const counted = GR.totalFromRoleCounts(roleCounts, role);
   // HOUSEHOLD-1 item 2: "Show households together" pages by giving unit (server/donors/householdList.js).
   const HL = req.query.households === "1" ? require("./householdList") : null;
-  const units = HL ? await HL.unitPage(query, { selectCols, selectArgs, whereSql, params, orderBy, orderArgs }, { sort: req.query.sort, dir: req.query.dir, limit, offset }) : null;
-  const unitRows = HL ? HL.memberWhere({ whereSql, params }, units) : null;
+  const units = HL ? await HL.unitPage(query, { visible, selectCols, selectArgs, whereSql, params, orderBy, orderArgs }, { sort: req.query.sort, dir: req.query.dir, limit, offset }) : null;
+  const unitRows = HL ? HL.memberWhere({ visible, whereSql, params }, units) : null;
   // LOAD-2: how many there are is asked first (a few ms): it says which way of ordering by Lifetime is the cheaper read.
   const [cnt] = await Promise.all([
     counted != null ? [{ c: counted }] :
     query(`SELECT COUNT(*) AS c FROM donors WHERE ${whereSql}`, params),
   ]);
-  const donors = await query(...require("./listPage").pageSql(HL ? { selectCols, selectArgs, ...unitRows, orderBy, orderArgs, limit: 500, offset: 0 } : { selectCols, selectArgs, whereSql, params, orderBy, orderArgs, limit, offset, orgId: req.user.orgId, total: Number(cnt[0].c), roomJson, summary: await require("../money/giftSummary").ready(req.user.orgId) }));
+  const donors = await PF.asSeen(req.user, req.user.orgId, await query(...require("./listPage").pageSql(HL ? { selectCols, selectArgs, ...unitRows, orderBy, orderArgs, limit: 500, offset: 0 } : { selectCols, selectArgs, whereSql, params, orderBy, orderArgs, limit, offset, orgId: req.user.orgId, total: Number(cnt[0].c), roomJson, summary: await require("../money/giftSummary").ready(req.user.orgId) })));
   await require("./ownerName").withLiveOwnerNames(query, donors);   // INTEGRITY-1: one owner field
   lap("page");
   // Touchpoints + drift only for the page's donors — not the org-wide GROUP BY
@@ -169,7 +170,7 @@ app.get("/donors", requireAuth, wrap(async (req, res) => {
     console.warn(`[donors-list] slow read ${Date.now() - t0}ms org=${req.user.orgId} ${steps.map(([n, ms]) => `${n}=${ms}`).join(" ")} pool=${ps.total}/${ps.max} waiting=${ps.waiting} waitingAtDrift=${waitingAtDrift}`);
   }
   const hh = HL ? { units: await HL.unitsOut(query, req.user.orgId, units, out, id => donorPhotoUrl(req.user.orgId, id), await orgTz(req.user.orgId)),   // ORG_TZ_SEAM_OK
-    unitCounts: await HL.counts(query, { whereSql, params }), unitSentence: HL.SENTENCE } : {};
+    unitCounts: await HL.counts(query, { visible, whereSql, params }), unitSentence: HL.SENTENCE } : {};
   res.json({ donors: out, total: parseInt(cnt[0].c, 10), ...hh, ...(roleCounts ? { roleCounts, role: role === "donor" ? "donors" : role === "contact" ? "contacts" : "everyone" } : {}) });
 }));
 
@@ -402,11 +403,11 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
   if (!rows.length) return res.status(404).json({ error: "Donor not found" });
 
   // TRUTH-5: the profile's count is the Directory's (giftCount.js), never the stored rollup.
-  const { gift_count_live, ...d } = rows[0];
+  const { gift_count_live, ...d } = (await require("../auth/portfolio").asSeen(req.user, req.user.orgId, rows))[0], TV = require("./theirView");   // FIX-232
   d.gift_count = Number(gift_count_live) || 0;
   d.tags = DTAGS.visibleTags(d.tags);
   // SECURE-3: the timeline is the one reader that opens a synced email's body.
-  d.interactions = SEALED_MAIL.openInteractions(await query("SELECT * FROM interactions WHERE donor_id = ? AND org_id = ? ORDER BY date DESC NULLS LAST", [d.id, req.user.orgId]));
+  d.interactions = SEALED_MAIL.openInteractions(await TV.lines(req.user, req.user.orgId, await query("SELECT * FROM interactions WHERE donor_id = ? AND org_id = ? ORDER BY date DESC NULLS LAST", [d.id, req.user.orgId])));
   // FIX-11 Part 1 — the gift carries its fund's NAME, not just its id. The
   // timeline line reads "$100,000.00 · General Operating · ACH", and a screen
   // that only had `fund_id` had to either print an id at a fundraiser or load
@@ -434,6 +435,7 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
        FROM gifts g LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
        LEFT JOIN events ev ON ev.id = g.event_id AND ev.org_id = g.org_id
       WHERE g.donor_id = ? AND g.org_id = ? ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [d.id, req.user.orgId]);
+  d.gifts = await TV.gifts(req.user, req.user.orgId, d.gifts);
   // TRUTH-6: a scheduled gift says so, "Scheduled, Dec 15", where its amount is.
   { const SC = require("../../shared/numbers/scheduled"); const t = orgToday(await orgTz(req.user.orgId));   // ORG_TZ_SEAM_OK
     for (const g of d.gifts) if (g.scheduled) g.scheduled_label = SC.scheduledLabel(g.scheduled_on, t); }
@@ -454,8 +456,8 @@ app.get("/donors/:id", requireAuth, wrap(async (req, res) => {
       const stripe = o ? !!o.stripe_payment_id : !!(await query("SELECT stripe_payment_id FROM gifts WHERE id = ? AND org_id = ?", [g.refund_of, req.user.orgId]))[0]?.stripe_payment_id;
       g.undo_refund = US.refundUndoState({ stripe, day: g.date ? String(g.date).slice(0, 10) : null, at: recorded.get(g.id) || g.created_at });
     } }
-  d.honored_by = await require("./giftEdit").honoredBy(req.user.orgId, d.id);   // SAFE-2 item 2: gifts given in their honor or memory
-  d.credited_to = await require("./giftEdit").creditedTo(req.user.orgId, d.id);   // FIX-87 item 6: gifts soft-credited to them
+  d.honored_by = await require("./giftEdit").honoredBy(req.user.orgId, d.id, req.user);   // SAFE-2 item 2: gifts given in their honor or memory
+  d.credited_to = await require("./giftEdit").creditedTo(req.user.orgId, d.id, req.user);   // FIX-87 item 6: gifts soft-credited to them
   d.matching_gift = lookupMatchingGift(d.employer);
   // BUILD-76 — the donor record shows the drift reason inline; same
   // computation as the list and every badge.

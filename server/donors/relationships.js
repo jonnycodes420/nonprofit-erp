@@ -218,7 +218,9 @@ app.get("/households/:id", requireAuth, wrap(async (req, res) => {
   res.json(view);
 }));
 
-async function validateHouseholdMembers(memberIds, primaryDonorId, orgId, allowHouseholdId) {
+async function validateHouseholdMembers(memberIds, primaryDonorId, orgId, allowHouseholdId, viewer = null) {
+  // FIX-232: one sentence for staff who see only their own people, whatever the reason somebody can't be grouped.
+  const no = (m, error) => ({ status: 400, error: require("../auth/portfolio").isScoped(viewer) ? `${m.name} can't be grouped from your account. An admin can do it.` : error });
   const ids = Array.isArray(memberIds) ? [...new Set(memberIds.filter(Boolean))] : [];
   if (ids.length < 2) return { status: 400, error: "A household needs at least two members." };
   const members = await query(
@@ -226,20 +228,21 @@ async function validateHouseholdMembers(memberIds, primaryDonorId, orgId, allowH
     [ids, orgId]);
   if (members.length !== ids.length) return { status: 404, error: "One or more donors not found in this organization." };
   // FLOWS-12 item 5: an erased person joins no household (shared/numbers/pickable.js).
-  if (members.some(m => !require("../../shared/numbers/pickable").pickable(m))) return { status: 400, error: "An erased person can't be part of a household. Their record keeps only their gifts." };
+  const erased = members.find(m => !require("../../shared/numbers/pickable").pickable(m));
+  if (erased) return no(erased, "An erased person can't be part of a household. Their record keeps only their gifts.");
   const foreign = members.find(m => m.household_id && m.household_id !== allowHouseholdId);
-  if (foreign) return { status: 400, error: "A donor is already in another household." };
+  if (foreign) return no(foreign, "A donor is already in another household.");
   // BUILD-97 Part 2 — a household is people. Checked on the MEMBER LIST rather
   // than at either route, so the create path and the edit path cannot disagree.
   const orgMember = members.find(m => m.kind === "organisation" || m.kind === "anonymous");
-  if (orgMember) return { status: 400, error: PERSON_ONLY_SENTENCE("be part of a household", orgMember.name) };
+  if (orgMember) return no(orgMember, PERSON_ONLY_SENTENCE("be part of a household", orgMember.name));
   const primary = primaryDonorId && ids.includes(primaryDonorId) ? primaryDonorId : ids[0];
   return { ids, primary };
 }
 
 app.post("/households", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const { name, memberIds, primaryDonorId, jointAcknowledgment } = req.body;
-  const v = await validateHouseholdMembers(memberIds, primaryDonorId, req.user.orgId, null);
+  const v = await validateHouseholdMembers(memberIds, primaryDonorId, req.user.orgId, null, req.user);
   if (v.error) return res.status(v.status).json({ error: v.error });
   // Default name: "The {primary's last name} Household"
   let hhName = (name && String(name).trim()) || "";
@@ -268,7 +271,7 @@ app.put("/households/:id", requireAuth, checkWriteAccess, wrap(async (req, res) 
   const { name, memberIds, primaryDonorId, jointAcknowledgment } = req.body;
   let ids = null, primary = hh[0].primary_donor_id;
   if (memberIds !== undefined) {
-    const v = await validateHouseholdMembers(memberIds, primaryDonorId, req.user.orgId, req.params.id);
+    const v = await validateHouseholdMembers(memberIds, primaryDonorId, req.user.orgId, req.params.id, req.user);
     if (v.error) return res.status(v.status).json({ error: v.error });
     ids = v.ids; primary = v.primary;
   } else if (primaryDonorId) {
