@@ -221,6 +221,7 @@ const countMoneyParse = f => read(f).split("\n").filter(l => !isCommentLine(l) &
 const ERASED_NAME = require("./erased-name");   // ERASE-2
 const UNWIRED = require("./unwired-controls");   // GUARD-1
 const RAW_AMOUNT = require("./rawAmountInput");
+const DONOR_SEND = require("./donorSendNames");   // FIX-185
 const GIFT_GATE = require("./giftGateRule");
 // ATLAS-15 item 1: a count Atlas states is the screen's own function (server/atlas/screenCount.js calls the route the
 // screen calls). A SQL COUNT( written in server/atlas/ is a second count of something a screen already counts, so the
@@ -478,6 +479,12 @@ const CHECKS = {
     hard: true,
     measure: files => Object.fromEntries(files.filter(GIFT_GATE.isDoor).map(f => [f, GIFT_GATE.outside(f, read(f)).length]).filter(([, n]) => n > 0)),
     worse: (key, now) => `${key}: ${now} ask(s) outside the gate; ask and write inside server/connections/giftGate.js, or a second door writes the same gift in between. node scripts/ci/giftGateRule.js ${key} lists them`,
+  },
+  // FIX-185: a mail decision made by address lets one person's marks answer for another at the same address. Only goes down.
+  "donor-send-names": {
+    what: "an email built from donorSendOpts( that doesn't say whose it is (_stewardDonorId)",
+    measure: files => Object.fromEntries(files.filter(DONOR_SEND.isScope).map(f => [f, DONOR_SEND.unnamed(read(f)).length]).filter(([, n]) => n > 0)),
+    worse: (key, now, base) => now > (base || 0) ? `${key}: ${now} donor email(s) that name nobody (baseline ${base || 0}); put _stewardDonorId: <the person's id> in the message, so their own marks decide and not those of somebody at the same address. node scripts/ci/donorSendNames.js ${key} lists them` : null,
   },
   "schema-record": {
     what: "a database change that ran and was edited, one that takes something away, or an edit to the closed server/db/ddl/ (a hard rule: server/db/changes/README.md)",
