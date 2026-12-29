@@ -452,6 +452,38 @@ async function main() {
     ok("§10 a name's History lists the Accept and its Undo, each from Data health", nacc.status === 201 && nund.status === 200 && fromDH.length === 2, [nacc.status, nund.status, (fhist.rows || []).map(r => r.from)]);
     const s3 = await sug();
     ok("§10 an accepted suggestion leaves the queue, and the count follows", s3.total === (s3.rows || []).length && s3.total === s2.total - ((all.body && all.body.accepted) || []).length - 1, [s3.total, s2.total]);
+
+    // FIX-271 item 3: a box, unit or road number is never offered as a ZIP. Red on main: "Add the ZIP 11842, typed into the
+    // address" for PO Box 11842, and Accept all saved it with no Undo. The ones below with a ZIP were right and stay right.
+    const LEX = { city: "Lexington", state: "KY" }, TYPE = "Type the ZIP: Steward has no ZIP for this street on file.";
+    const places = [
+      ...["PO Box 11842", "P.O. Box 11842", "Box 11842", "12 Oak St, PMB 20114", "12 Oak St, Unit 10450", "12 Oak St, Suite 10450", "12 Oak St, #10450", "12 Oak St Apt. 10450", "County Road 10250",
+        "9 Rural Route 10250", "State Hwy 10250", "PO Box 11842-1842", "PO Box No. 11842", "PO Box # 11842", "POB 11842", "PO Drawer 11842", "12 Oak St, Unit-10450", "11842"].map(address => [{ address, ...LEX }, null]),
+      [{ address: "PSC 473 Box 11842", city: "FPO", state: "AP" }, null],
+      [{ address: "12 Oak St", address2: "PO Box 11842", ...LEX }, null], [{ address: "14 Oak St", address2: "Unit 10450", ...LEX }, null], [{ address: "PO Box", address2: "11842", ...LEX }, null],
+      [{ address: "12 Oak St, Lexington, KY 40509", ...LEX }, "40509"], [{ address: "16 Oak St 40509", ...LEX }, "40509"], [{ address: "18 Oak St", address2: "40509", ...LEX }, "40509"],
+      [{ address: "20 Oak St", city: "Lexington KY 40509" }, "40509"], [{ address: "22 Oak St", city: "Lexington 40509-1234", state: "KY" }, "40509-1234"], [{ address: "PO Box 77 40509", ...LEX }, "40509"],
+      [{ address: "PO Box 11842, Lexington, KY 40512", ...LEX }, "40512"], [{ address: "12 Oak St, Lexington, Kentucky 40509", ...LEX }, "40509"],
+      [{ address: "9 Palm Way, Miami, FL 33101", city: "Miami", state: "FL" }, "33101"], [{ address: "44 Weir Road 04915", city: "Belfast", state: "ME" }, "04915"], [{ address: "5 Elm St, Lexington, KY-40509", ...LEX }, "40509"],
+    ];
+    for (const [i, [p]] of places.entries()) { await add("zip" + i, `Willa Place${i}`, p); if (p.address2) await q("UPDATE donors SET address2=$2 WHERE id=$1", [D("zip" + i), p.address2]); }
+    const zips = (await sug("?kind=address_no_zip")).rows || [];
+    const wrongZip = places.map(([p, want], i) => { const r = zips.find(x => x.donorId === D("zip" + i)) || {}; return { typed: [p.address, p.address2, p.city].filter(Boolean).join(" / "), want, got: r.proposal ? r.proposal.zip : null, fix: r.fix, seen: !!r.key }; })
+      .filter(r => !r.seen || (r.want ? r.got !== r.want : r.got || r.fix !== TYPE));
+    ok("§10 FIX-271: a box, unit or road number is not offered as a ZIP, and a real one still is", !wrongZip.length, wrongZip);
+    const allZip = await api("POST", "/data-health/suggestions/accept", tokD, { kind: "address_no_zip", all: true });
+    const saved = await q("SELECT id, zip FROM donors WHERE org_id=$1 AND id = ANY($2)", [ORG_D, places.map((_, i) => D("zip" + i))]);
+    const off = places.map(([, want], i) => [i, want, (saved.find(r => r.id === D("zip" + i)) || {}).zip || null]).filter(([, a, b]) => a !== b);
+    ok("§10 FIX-271: Accept all saves the real ones and leaves every PO box alone", allZip.status === 201 && allZip.body.accepted.length === places.filter(p => p[1]).length && !off.length, [allZip.body.sentence, off]);
+
+    // …and initials, degrees and curly apostrophes keep their capitals. Red on main: "J.r. Smith", "John Doe M.d.".
+    const names = { "J.R. SMITH": "J.R. Smith", "j.r. smith": "J.R. Smith", "T.J. MCBRIDE": "T.J. McBride", "JOHN DOE M.D.": "John Doe M.D.", "MARY SMITH, PH.D.": "Mary Smith, Ph.D.", "MARY SMITH PHD": "Mary Smith PhD",
+      "MARY SMITH, PHD": "Mary Smith, PhD", "BOB/SUE LEE": "Bob/Sue Lee", "ST.JOHN SMYTHE": "St.John Smythe", "D’ANGELO RUIZ": "D’Angelo Ruiz", "(BOB) LEE": "(Bob) Lee", "MARY-ANN O'NEILL": "Mary-Ann O'Neill", "ANN MCBRIDE": "Ann McBride", "JOSÉ NUÑEZ": "José Nuñez", "J. R. SMITH": "J. R. Smith",
+      "TOM D'ANGELO-REY JR.": "Tom D'Angelo-Rey Jr.", "ROSE'S HOUSE": "Rose's House", "ALAN PIKE III": "Alan Pike III" };
+    for (const [i, n] of Object.keys(names).entries()) await add("nm" + i, n, { address: `${i + 1} Larch Ln`, city: "Camden", state: "ME", zip: "04843" });
+    const nrows = (await sug("?kind=name_case")).rows || [];
+    const wrongName = Object.entries(names).map(([n, want], i) => [n, want, ((nrows.find(r => r.donorId === D("nm" + i)) || {}).proposal || {}).name]).filter(([, a, b]) => a !== b);
+    ok("§10 FIX-271: initials, degrees, brackets and curly apostrophes keep their capitals, and the names that were right stay right", !wrongName.length, wrongName);
   }
 
   await closeDb();

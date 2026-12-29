@@ -126,9 +126,12 @@ const waiting = async (query, orgId, paymentId) =>
   (await query("SELECT 1 AS x FROM gift_duplicate_questions WHERE org_id=? AND external_key=? AND door='stripe' AND status='open'", [orgId, keyOf(paymentId)])).length > 0;
 
 // The donor's own page after they give (server/give/confirmation.js): this payment came, whatever the office answers.
-const arrived = async (query, { orgId, email, givingPageId, since }) => (await query(
+// FIX-271: by the payment itself. By address, page and amount only when Stripe can't say which payment it was.
+const arrived = async (query, { orgId, paymentId }) => (paymentId ? await query(
+  "SELECT amount_cents FROM gift_duplicate_questions WHERE org_id = ? AND door = 'stripe' AND external_key = ?", [orgId, keyOf(paymentId)]) : [])[0] || null;
+const arrivedLike = async (query, { orgId, email, givingPageId, since, amountCents }) => (await query(
   `SELECT amount_cents FROM gift_duplicate_questions WHERE org_id = ? AND door = 'stripe' AND LOWER(candidate->>'donorEmail') = LOWER(?)
-      AND candidate->'event'->'data'->'object'->'metadata'->>'giving_page_id' IS NOT DISTINCT FROM ? AND created_at >= ?::timestamptz - INTERVAL '1 minute'
-    ORDER BY created_at LIMIT 1`, [orgId, email, givingPageId || null, since]))[0] || null;
+      AND candidate->'event'->'data'->'object'->'metadata'->>'giving_page_id' IS NOT DISTINCT FROM ? AND created_at >= ?::timestamptz - INTERVAL '1 minute' AND amount_cents = ?
+    ORDER BY created_at LIMIT 1`, [orgId, email, givingPageId || null, since, amountCents]))[0] || null;
 
-module.exports = { mount, paidOn, ask, hold, attach, same, two, waiting, arrived };
+module.exports = { mount, paidOn, ask, hold, attach, same, two, waiting, arrived, arrivedLike };
