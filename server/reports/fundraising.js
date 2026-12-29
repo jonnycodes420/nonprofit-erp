@@ -56,7 +56,7 @@ app.get("/drift", requireAuth, OS.cached("drift"), wrap(async (req, res) => {
   const pInstitutional = query(
     `SELECT id, name, kind, funder_type, donor_type, total_giving, last_gift_date, gift_count FROM donors
       WHERE org_id = ? AND deleted_at IS NULL AND erased_at IS NULL AND kind = 'organisation' AND COALESCE(gift_count,0) > 0
-      ORDER BY total_giving DESC NULLS LAST LIMIT 50`, [orgId]);
+      ORDER BY total_giving DESC NULLS LAST, name, id LIMIT 50`, [orgId]);
   const pImportHealth = importHealth(orgId);
   // BUILD-79 Part 6 — "1,111 giving patterns checked" was once said about an
   // org with ZERO gifts; zero patterns were checked. The chip's honest count.

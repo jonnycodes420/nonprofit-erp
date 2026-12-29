@@ -11,7 +11,7 @@ One of these has to come first. Pick one; then do SCALE-3's replica steps.
 
 ## Option A · A smaller pool per web replica (free)
 
-Railway, project nonprofit-erp, production, service `nonprofit-erp` (web):
+Railway, project nonprofit-erp, production, service `Steward` (web):
 1. Variables: set `DB_POOL_MAX=6`. That's 6 + 2 = 8 per replica: 2 × 8 × 2 + 6 = **38 of 40**.
 2. Deploy, and check the Capacity card's budget line reads `1 × 8 × 2 + 6 = 22`.
 3. Then SCALE-3's steps: `WEB_REPLICAS=2` and Settings → Deploy → Replicas 2.
@@ -24,7 +24,7 @@ To undo: remove `DB_POOL_MAX` (back to 10) and Replicas 1.
 Supabase, project for prod:
 1. Settings → Compute and Disk: Micro → **Small** ($15 a month instead of $10; 90 Postgres connections instead of 60).
 2. Database → Settings → Connection pooling → **Pool Size 70** (58 for a two-replica deploy, plus one spare per process for a cancel, LOAD-1, plus room for Supabase's own).
-3. Railway, service `nonprofit-erp` (web), Variables: `POOLER_SIZE=70`, so `npm run status` and the card read the new size.
+3. Railway, service `Steward` (web), Variables: `POOLER_SIZE=70`, so `npm run status` and the card read the new size.
 4. Then SCALE-3's steps (Replicas 2, `WEB_REPLICAS=2`).
 
 Cost: +$5 a month (Supabase compute, as listed on supabase.com/pricing on 16 Nov 2026). Keeps 5 connections per request.
