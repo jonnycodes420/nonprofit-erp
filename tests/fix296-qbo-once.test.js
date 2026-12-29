@@ -26,9 +26,9 @@ if (process.argv[2] === "run") {   // the run that gets killed: the hourly job's
   require(path.join(ROOT, "server/qbo/qboSync")).syncGifts({ orgId: ORG, all: true, who: { id: "system:qbo/auto-sync", name: "Steward (QuickBooks auto-sync)" }, tokenFor: null })
     .then(() => process.exit(0), e => { console.error(e); process.exit(1); });
 } else (async () => {
-  const bcrypt = require("bcryptjs"), { Client } = require("pg"), Q = require("./lib/pretendQuickBooks").pretend();
+  const { testNow } = require("./clock"), bcrypt = require("bcryptjs"), { Client } = require("pg"), Q = require("./lib/pretendQuickBooks").pretend();
   const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => r(p)); }); });
-  const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (fn, ms = 20000) => { for (const end = Date.now() + ms; Date.now() < end; await wait(60)) if (await fn()) return true; return false; };
+  const wait = ms => new Promise(r => setTimeout(r, ms)), until = async (fn, ms = 20000) => { for (const end = testNow() + ms; testNow() < end; await wait(60)) if (await fn()) return true; return false; };
   const soon = (p, ms = 20000) => Promise.race([p.then(() => true), wait(ms).then(() => false)]);
   const books = await Q.listen(), web = await freePort(), worker = await freePort();
   process.env.BASE = `http://localhost:${web}`;

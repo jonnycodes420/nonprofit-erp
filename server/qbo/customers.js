@@ -14,6 +14,7 @@
 "use strict";
 const { query, run } = require("../../db");
 const { newId } = require("../shared/newId");
+const BG = require("../../shared/numbers/booksGifts"), { peopleById } = require("../core/peopleById");
 const OUT = require("./outage");
 const QS = () => require("./qboSync");
 const VENDOR = "quickbooks", MOST_NAMES = 9;
@@ -33,8 +34,8 @@ async function remember(ctx, donorId, found, how) {
     [newId("bkcu"), ctx.orgId, VENDOR, ctx.realmId, donorId, String(found.Id), found.DisplayName || null, how, ctx.who.id, ctx.who.name]);
 }
 const knownFor = async (ctx, donorId) => (await query("SELECT customer_id FROM bookkeeping_customers WHERE org_id=? AND vendor=? AND realm_id=? AND donor_id=?", [ctx.orgId, VENDOR, ctx.realmId, donorId]))[0] || null;
-const usedByAnother = async (ctx, donorId, customerId) => (await query(`SELECT 1 AS yes FROM bookkeeping_customers b JOIN donors d ON d.org_id = b.org_id AND d.id = b.donor_id
-   WHERE b.org_id=? AND b.vendor=? AND b.realm_id=? AND b.customer_id=? AND b.donor_id <> ? LIMIT 1`, [ctx.orgId, VENDOR, ctx.realmId, String(customerId), donorId])).length > 0;
+const usedByAnother = async (ctx, donorId, customerId) => (await query(`SELECT 1 AS yes FROM bookkeeping_customers b ${BG.toPerson("d", "b", "b.org_id")}
+   WHERE d.id IS NOT NULL AND b.org_id=? AND b.vendor=? AND b.realm_id=? AND b.customer_id=? AND b.donor_id <> ? LIMIT 1`, [ctx.orgId, VENDOR, ctx.realmId, String(customerId), donorId])).length > 0;
 const find = (ctx, field, value) => QS().qboQuery(ctx, `select Id, DisplayName, PrimaryEmailAddr from Customer where ${field} = '${QS().qstr(value)}'`);
 
 // Adds them under the first of these names nobody there has. `key` makes the request number this one try's own.
@@ -93,8 +94,8 @@ async function answer(ctx, { ref, customerId, same }) {
   const [row] = await query(`SELECT s.ask_customer FROM ${t} s WHERE s.org_id=? AND s.vendor=? AND s.realm_id=? AND ${key}=? AND s.status='failed' AND s.error_code='ask_customer'`, [ctx.orgId, VENDOR, ctx.realmId, ref]);
   const q = row && (typeof row.ask_customer === "string" ? JSON.parse(row.ask_customer) : row.ask_customer);
   if (!q || q.customerId !== String(customerId)) return { ok: false, status: 409, sentence: "That question was already answered, or it changed. Look at the list again." };
-  const [d] = await query("SELECT id, name, email FROM donors WHERE org_id=? AND id=? AND deleted_at IS NULL AND erased_at IS NULL", [ctx.orgId, q.donorId]);
-  if (!d) return { ok: false, status: 409, sentence: "That person isn't in Steward any more, so there is nobody to match." };
+  const [d] = await peopleById(query, ctx.orgId, "d.id, d.name, d.email, d.deleted_at, d.erased_at", [q.donorId]);
+  if (!d || d.deleted_at || d.erased_at) return { ok: false, status: 409, sentence: "That person isn't in Steward any more, so there is nobody to match." };
   let name = q.customerName;
   if (!(await knownFor(ctx, d.id))) {
     if (same) await remember(ctx, d.id, { Id: q.customerId, DisplayName: q.customerName }, "person");

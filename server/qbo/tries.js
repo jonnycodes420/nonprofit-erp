@@ -16,6 +16,8 @@
 "use strict";
 const crypto = require("crypto");
 const { query, withTransaction, queryTx } = require("../../db");
+const BG = require("../../shared/numbers/booksGifts");
+const { storedCents: cents } = require("../money/cents");
 const OUT = require("./outage");
 const { PERSON_NAME } = require("../../shared/numbers/giftPerson"), { TAKEN_BACK_SQL } = require("../../shared/numbers/refundFacts");
 const QS = () => require("./qboSync");
@@ -95,7 +97,7 @@ async function openTries({ orgId, realmId }) {
   const cols = "s.status, s.request_id, s.txn_type, s.sent_body, s.sent_on, s.tried_at, s.updated_at, s.created_at, s.amount_cents, s.sent_lines, s.error, s.error_code, s.customer_id, s.send_step";
   const where = `s.org_id=? AND s.vendor='${VENDOR}' AND s.realm_id=? AND ${IDLE_SQL("s")} AND ${OPEN_SQL("s")}`;
   const rows = [...(await query(`SELECT s.id, s.gift_id AS key, ${cols}, COALESCE(${PERSON_NAME("d")}, 'A donor') AS name, LEFT(g.date, 10) AS day, (g.id IS NULL OR d.deleted_at IS NOT NULL) AS gone
-      FROM gift_bookkeeping_syncs s LEFT JOIN gifts g ON g.org_id = s.org_id AND g.id = s.gift_id LEFT JOIN donors d ON d.org_id = g.org_id AND d.id = g.donor_id WHERE ${where} ORDER BY s.id`, [orgId, realmId])).map(r => ({ ...r, table: "gift", what: "gift", ref: r.key })),
+      FROM gift_bookkeeping_syncs s ${BG.toGift("g", "s.gift_id", "s.org_id")} ${BG.toPerson("d", "g", "s.org_id")} WHERE ${where} ORDER BY s.id`, [orgId, realmId])).map(r => ({ ...r, table: "gift", what: "gift", ref: r.key })),
     ...(await query(`SELECT s.id, s.kind, s.source_key AS key, ${cols}, COALESCE((SELECT customer_name FROM bookkeeping_customers b WHERE b.org_id = s.org_id AND b.vendor = s.vendor AND b.realm_id = s.realm_id AND b.customer_id = s.customer_id LIMIT 1), 'A donor') AS name, NULL AS day,
         (CASE WHEN s.kind = 'refund' THEN ${TAKEN_BACK_SQL("s")} ELSE NOT EXISTS (SELECT 1 FROM pos_sales p WHERE p.org_id = s.org_id AND p.id = s.source_key) END) AS gone
       FROM bookkeeping_entries s WHERE ${where} ORDER BY s.id`, [orgId, realmId])).map(r => ({ ...r, table: "entry", what: r.kind, ref: `${r.kind}:${r.key}` }))];
@@ -107,8 +109,7 @@ async function openTries({ orgId, realmId }) {
       gone: txn !== "Deposit" && first.gone, code: first.error_code, sig: crypto.createHash("sha256").update(JSON.stringify(["open try", first.request_id || first.id])).digest("hex").slice(0, 24) };
   }).sort((a, b) => new Date(a.triedAt) - new Date(b.triedAt));
 }
-const cents = n => Math.round((Number(n) || 0) * 100);
-const bodyCents = body => body.Line.reduce((t, l) => t + cents(l.Amount), 0);
+const bodyCents = body => BG.total(body.Line, l => cents(l.Amount));
 
 // ── LOOKING FOR IT IN QUICKBOOKS ──────────────────────────────────────────
 // { found: id } | { none: true } | { cantTell: true } | { stop: true }
@@ -137,7 +138,7 @@ async function lookFor(ctx, t) {
   if (by.list.length > 1) return { cantTell: true };
   if (by.list.length === 1) {
     // An older build's row kept the amount and not the entry: another amount there isn't one Steward can vouch for.
-    if ((!t.body && cents(by.list[0].TotalAmt) !== Number(first.amount_cents)) || await sharesNumber(ctx, first, doc)) return { cantTell: true };
+    if ((!t.body && cents(by.list[0].TotalAmt) !== BG.whole(first.amount_cents)) || await sharesNumber(ctx, first, doc)) return { cantTell: true };
     return { found: by.list[0].Id };
   }
   if (!t.body) return { none: true };
@@ -159,12 +160,12 @@ async function notOthers(ctx, t, list) {
 // QuickBooks keeps 21 characters of an id. Another gift, sale or refund with the same 21 makes the number no proof.
 async function sharesNumber(ctx, row, doc) {
   const own = row.key.replace(/^\w+:/, ""), it = like(doc);
-  const [r] = await query(`SELECT (SELECT COUNT(*) FROM gifts WHERE org_id=? AND id LIKE ? AND id <> ?)::int
-      + (SELECT COUNT(*) FROM pos_sales WHERE org_id=? AND id LIKE ? AND id <> ?)::int
-      + (SELECT COUNT(*) FROM gift_bookkeeping_syncs WHERE org_id=? AND gift_id LIKE ? AND gift_id <> ?)::int
-      + (SELECT COUNT(*) FROM bookkeeping_entries WHERE org_id=? AND regexp_replace(source_key, '^\\w+:', '') LIKE ? AND regexp_replace(source_key, '^\\w+:', '') <> ?)::int AS n`,
+  const [r] = await query(`SELECT (EXISTS (${BG.LIKE_ID})
+      OR EXISTS (SELECT 1 FROM pos_sales WHERE org_id=? AND id LIKE ? AND id <> ?)
+      OR EXISTS (SELECT 1 FROM gift_bookkeeping_syncs WHERE org_id=? AND gift_id LIKE ? AND gift_id <> ?)
+      OR EXISTS (SELECT 1 FROM bookkeeping_entries WHERE org_id=? AND regexp_replace(source_key, '^\\w+:', '') LIKE ? AND regexp_replace(source_key, '^\\w+:', '') <> ?)) AS shared`,
     [1, 2, 3, 4].flatMap(() => [ctx.orgId, it, own]));
-  return r.n > 0;
+  return r.shared === true;
 }
 const like = s => `${s.replace(/[\\%_]/g, "\\$&")}%`;
 
@@ -189,7 +190,7 @@ async function finish(ctx, t) {
     await done(t.rows, id);
     const total = t.body ? bodyCents(t.body) : null, link = S.txnLink(t.txn, id);
     return all("synced", t.txn === "Deposit" ? "In QuickBooks, in the deposit it was first sent in." : "In QuickBooks, exactly as it was first sent.",
-      (r, i) => ({ qboId: String(id), link, cents: t.txn === "Deposit" ? (i ? 0 : total) : (r.what === "refund" ? -1 : 1) * Number(r.amount_cents) }));
+      (r, i) => ({ qboId: String(id), link, cents: t.txn === "Deposit" ? (i ? 0 : total) : (r.what === "refund" ? -1 : 1) * BG.whole(r.amount_cents) }));
   };
   if (!t.body || t.gone || Date.now() - new Date(t.triedAt).getTime() > LOOK_FIRST_MS) {
     const seen = await lookFor(ctx, t);
@@ -223,11 +224,11 @@ function planRows(list) {
     const deposit = t.txn === "Deposit" ? String((t.body || {}).PrivateNote || "").replace(/^Steward payout /, "") || "a payout" : null, start = rows.length;
     for (const r of t.rows) {
       const lines = r.lines.length ? r.lines : [{ cents: r.amount_cents, accountId: "QuickBooks" }];
-      for (const l of lines) if (Number(l.cents) > 0) rows.push({ giftId: r.table === "gift" ? r.key : null, name: r.name, date: String((t.body || {}).TxnDate || r.sent_on || r.day || ""), kind: r.what === "gift" && l.revenue ? "sale" : r.what,
-        cents: (r.what === "refund" ? -1 : 1) * Number(l.cents), account: l.accountName || l.accountId, class: l.className || null, deposit });
+      for (const l of lines) if (BG.whole(l.cents) > 0) rows.push({ giftId: r.table === "gift" ? r.key : null, name: r.name, date: String((t.body || {}).TxnDate || r.sent_on || r.day || ""), kind: r.what === "gift" && l.revenue ? "sale" : r.what,
+        cents: (r.what === "refund" ? -1 : 1) * BG.whole(l.cents), account: l.accountName || l.accountId, class: l.className || null, deposit });
       if (r.table === "gift" || !deposit) sigs.set(r.ref, t.sig);
     }
-    const off = t.body && deposit ? bodyCents(t.body) - rows.slice(start).reduce((n, r) => n + r.cents, 0) : 0;
+    const off = t.body && deposit ? bodyCents(t.body) - BG.total(rows.slice(start)) : 0;
     if (off) rows.push({ giftId: null, name: "Processing fees", date: t.body.TxnDate, kind: "fee", cents: off, account: "Processing fees", class: null, deposit });
   }
   return { rows, sigs };

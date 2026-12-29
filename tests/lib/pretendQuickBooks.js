@@ -46,7 +46,7 @@ function pretend() {
         return say(200, { access_token: s.access, refresh_token: s.refresh, expires_in: 3600, token_type: "bearer" });
       }
       const kind = KINDS[u.pathname.split("/").pop()], rid = u.searchParams.get("requestid"), realm = (u.pathname.match(/company\/([^/]+)/) || [])[1];
-      s.calls.push({ method: req.method, kind: req.method === "POST" ? kind : null, rid, realm, at: Date.now(), query: u.searchParams.get("query") });
+      s.calls.push({ method: req.method, kind: req.method === "POST" ? kind : null, rid, realm, query: u.searchParams.get("query") });
       if (req.headers.authorization && req.headers.authorization !== `Bearer ${s.access}`) return say(401, {});
       if (req.method !== "POST") {
         const text = u.searchParams.get("query") || "", odd = s.answer.query && s.answer.query(text);
