@@ -111,7 +111,7 @@ const MERGE_REFS = [
   // AUTO-1: an email a journey step sends on its own, waiting or sent.
   ["journey_sends", "donor_id"],
   // FIX-200: how a name is printed goes with the person, then is asked again.
-  ["print_names", "person_ids"], ["print_names", "speaks_for"], ["print_names", "told_ids"],
+  ["print_names", "person_ids"], ["print_names", "speaks_for_person_ids"], ["print_names", "told_person_ids"],
 ];
 // Pointers that are not a plain "column = person id".
 //   array   the column holds several people (a meeting with two donors): the
@@ -121,7 +121,7 @@ const MERGE_REFS = [
 const REF_SHAPE = {
   "calendar_events.person_ids": { array: true },
   "calendar_events.candidate_ids": { array: true },
-  "print_names.person_ids": { array: true }, "print_names.speaks_for": { array: true }, "print_names.told_ids": { array: true },
+  "print_names.person_ids": { array: true }, "print_names.speaks_for_person_ids": { array: true }, "print_names.told_person_ids": { array: true },
   "agent_writes.entity_id": { where: "entity_table='donors'" },
   "custom_field_events.entity_id": { where: "entity='donor'" },
 };

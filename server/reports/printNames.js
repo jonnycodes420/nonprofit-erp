@@ -6,13 +6,13 @@
 //
 // AN ANSWER (print_names) is found by person, never by household: a couple who part are two people the old answer was about,
 // and both are asked. It holds only while everything it was based on is the same (`basisOf`): who is shown, their names on
-// file, who has died, and the reasons for asking. Each person has one answer that speaks for them (`speaks_for`); answering
+// file, who has died, and the reasons for asking. Each person has one answer that speaks for them (`speaks_for_person_ids`); answering
 // again takes them off the older one. Two answers that speak for one home (a merge, a marriage) are a question too, so
 // "Don't print" is never undone by anything but a person.
 //
 // NOBODY WHO GAVE ONLY ANONYMOUSLY IS PRINTED, whoever's line their name is in. A remembered name, a spouse on a record and
 // a name somebody types are each looked through for them (namesIn.js), and asked about. Another person can have the same
-// name, so she may print it anyway once she has been told: `told_ids`.
+// name, so she may print it anyway once she has been told: `told_person_ids`.
 "use strict";
 const crypto = require("crypto");
 const { givenByName, firstDayByName, isFund } = require("../../shared/numbers/givenByName");
@@ -96,7 +96,7 @@ async function printNames(query, orgId, { from, to }) {
     query(`SELECT d.id, d.name, d.kind, d.deceased, d.spouse_name, d.is_client, h.primary_donor_id FROM donors d
              LEFT JOIN households h ON h.id = d.household_id AND h.org_id = d.org_id
             WHERE d.org_id = ? AND ${PERSON("d")} AND d.id = ANY(?::text[])`, [orgId, everybody]),
-    query("SELECT id, person_ids, speaks_for, told_ids, print_as, off, based_on FROM print_names WHERE org_id = ? ORDER BY created_at DESC, id DESC", [orgId]),
+    query("SELECT id, person_ids, speaks_for_person_ids, told_person_ids, print_as, off, based_on FROM print_names WHERE org_id = ? ORDER BY created_at DESC, id DESC", [orgId]),
   ]);
   const P = new Map(people.map(p => [p.id, { ...p, said: namesOf(DN, p) }]));
   // Everybody who gave this year and only anonymously, and the records that have the name a spouse box holds.
@@ -111,7 +111,7 @@ async function printNames(query, orgId, { from, to }) {
   // Who in this name gave only anonymously. Somebody shown who has that very name gave by name, so it is theirs to print.
   const quietIn = (printed, ids) => findQuiet(printed).filter(q => !ids.some(id => P.has(id) && hasName(P.get(id).name, q)));
   const speaksFor = new Map();   // person -> the answers that still speak for them, newest first
-  for (const a of answers) for (const id of a.speaks_for) speaksFor.set(id, [...(speaksFor.get(id) || []), a]);
+  for (const a of answers) for (const id of a.speaks_for_person_ids) speaksFor.set(id, [...(speaksFor.get(id) || []), a]);
 
   const rows = [];
   for (const [home, gaveHere] of listed) {
@@ -154,12 +154,12 @@ async function printNames(query, orgId, { from, to }) {
     const said = [...new Set(shown.flatMap(p => speaksFor.get(p.id) || []))];
     const shownIds = shown.map(p => p.id), old = said.find(a => a.off) || said[0];
     if (old && !old.off) quietIn(old.print_as, shownIds).forEach(p => told.set(p.id, p));
-    const holds = said.length === 1 && old.based_on === basis && (old.off || !quietIn(old.print_as, shownIds).some(p => !old.told_ids.includes(p.id))) ? old : null;
+    const holds = said.length === 1 && old.based_on === basis && (old.off || !quietIn(old.print_as, shownIds).some(p => !old.told_person_ids.includes(p.id))) ? old : null;
     if (told.size) why.push({ kind: "anon", words: words.quiet([...told.values()]) });
     if (said.length && !holds) why.unshift({ kind: "changed", words: words.changed(old) });
     const name = holds && !holds.off ? holds.print_as : suggested;
     rows.push({ id: shown[0].id, name, cents: given.homeCents(ids[0]), gifts: new Set(ids.flatMap(id => gave.get(id).rows.filter(r => !r.refund).map(r => r.id))).size,
-      people: shown.map(p => ({ id: p.id, name: p.name })), basis, told: holds ? holds.told_ids : [...told.keys()], ask: why.length > 0 && !holds, off: !!(holds && holds.off), why: holds ? [] : why.map(({ kind, words: w }) => ({ kind, words: w })),
+      people: shown.map(p => ({ id: p.id, name: p.name })), basis, told: holds ? holds.told_person_ids : [...told.keys()], ask: why.length > 0 && !holds, off: !!(holds && holds.off), why: holds ? [] : why.map(({ kind, words: w }) => ({ kind, words: w })),
       via: [...new Set(ids.flatMap(id => [...gave.get(id).via]))], anonToo: ids.some(id => gave.get(id).anonToo),
       filed: filedUnder(name || shown[0].name, shown.every(p => p.said.isOrg)) });
   }
@@ -206,10 +206,10 @@ async function answer(D, orgId, who, answers) {
     if (known.length !== all.length) throw REFUSE(409, "Somebody here is no longer in your records. Reload the page and look again.");
     const ids = [];
     for (const a of clean) {
-      const older = await D.queryTx(client, `UPDATE print_names SET speaks_for = ARRAY(SELECT x FROM unnest(speaks_for) x WHERE x <> ALL(?::text[]))
-          WHERE org_id = ? AND speaks_for && ?::text[] RETURNING id`, [a.people, orgId, a.people]);
+      const older = await D.queryTx(client, `UPDATE print_names SET speaks_for_person_ids = ARRAY(SELECT x FROM unnest(speaks_for_person_ids) x WHERE x <> ALL(?::text[]))
+          WHERE org_id = ? AND speaks_for_person_ids && ?::text[] RETURNING id`, [a.people, orgId, a.people]);
       const id = newId("pn");
-      await D.runTx(client, `INSERT INTO print_names (id, org_id, person_ids, speaks_for, told_ids, print_as, off, based_on, settled_rows, created_by, created_by_name) VALUES (?, ?, ?::text[], ?::text[], ?::text[], ?, ?, ?, ?::text[], ?, ?)`,
+      await D.runTx(client, `INSERT INTO print_names (id, org_id, person_ids, speaks_for_person_ids, told_person_ids, print_as, off, based_on, settled_rows, created_by, created_by_name) VALUES (?, ?, ?::text[], ?::text[], ?::text[], ?, ?, ?, ?::text[], ?, ?)`,
         [id, orgId, a.people, a.people, a.told, a.printAs, a.off, a.basis, older.map(r => r.id), who.id, who.name]);
       ids.push(id);
     }
@@ -223,10 +223,10 @@ async function undoAnswers(D, orgId, ids) {
   if (!asked.length || asked.length > ANSWERS_MAX) throw REFUSE(400, `Send 1 to ${ANSWERS_MAX} answers at a time.`);
   return D.withTransaction(async client => {
     await oneAtATime(client, D, orgId);
-    const rows = await D.queryTx(client, "SELECT id, person_ids, speaks_for, settled_rows FROM print_names WHERE org_id = ? AND id = ANY(?::text[])", [orgId, asked]);
-    if (rows.length !== asked.length || rows.some(r => r.speaks_for.length < r.person_ids.length)) throw REFUSE(409, "That name has been answered again since. Reload the page to see it.");
+    const rows = await D.queryTx(client, "SELECT id, person_ids, speaks_for_person_ids, settled_rows FROM print_names WHERE org_id = ? AND id = ANY(?::text[])", [orgId, asked]);
+    if (rows.length !== asked.length || rows.some(r => r.speaks_for_person_ids.length < r.person_ids.length)) throw REFUSE(409, "That name has been answered again since. Reload the page to see it.");
     for (const r of rows) {
-      await D.runTx(client, "UPDATE print_names SET speaks_for = ARRAY(SELECT DISTINCT x FROM unnest(person_ids) x WHERE x = ANY(speaks_for) OR x = ANY(?::text[])) WHERE org_id = ? AND id = ANY(?::text[])", [r.person_ids, orgId, r.settled_rows]);
+      await D.runTx(client, "UPDATE print_names SET speaks_for_person_ids = ARRAY(SELECT DISTINCT x FROM unnest(person_ids) x WHERE x = ANY(speaks_for_person_ids) OR x = ANY(?::text[])) WHERE org_id = ? AND id = ANY(?::text[])", [r.person_ids, orgId, r.settled_rows]);
       await D.runTx(client, "DELETE FROM print_names WHERE org_id = ? AND id = ?", [orgId, r.id]);
     }
     return rows.length;
@@ -239,8 +239,8 @@ async function undoAnswers(D, orgId, ids) {
 const FORGET = [
   "DELETE FROM print_names WHERE org_id = $1 AND person_ids && $2::text[] AND (NOT off OR person_ids <@ $2::text[])",
   `UPDATE print_names SET person_ids = ARRAY(SELECT p FROM unnest(person_ids) p WHERE p <> ALL($2::text[])),
-          speaks_for = ARRAY(SELECT p FROM unnest(speaks_for) p WHERE p <> ALL($2::text[])), based_on = '' WHERE org_id = $1 AND person_ids && $2::text[]`,
-  "UPDATE print_names SET told_ids = ARRAY(SELECT p FROM unnest(told_ids) p WHERE p <> ALL($2::text[])) WHERE org_id = $1 AND told_ids && $2::text[]",
+          speaks_for_person_ids = ARRAY(SELECT p FROM unnest(speaks_for_person_ids) p WHERE p <> ALL($2::text[])), based_on = '' WHERE org_id = $1 AND person_ids && $2::text[]`,
+  "UPDATE print_names SET told_person_ids = ARRAY(SELECT p FROM unnest(told_person_ids) p WHERE p <> ALL($2::text[])) WHERE org_id = $1 AND told_person_ids && $2::text[]",
 ];
 async function forget(step, orgId, ids) { for (const sql of FORGET) await step(sql, [orgId, ids]); }
 // And a name somebody typed for another person's line that has theirs in it.
@@ -255,7 +255,7 @@ require("../erasure/alsoErase").on("print-names", async ({ step, orgId, donorId,
 // The answers that still speak for somebody, for the organization's own export. Nobody in the Trash.
 const printedNames = (query, orgId) => query(`SELECT p.print_as, p.off, p.created_by_name, p.created_at,
          (SELECT string_agg(d.name, ' and ' ORDER BY d.name) FROM donors d WHERE d.org_id = p.org_id AND d.id = ANY(p.person_ids)) AS names
-    FROM print_names p WHERE p.org_id = ? AND cardinality(p.speaks_for) > 0
+    FROM print_names p WHERE p.org_id = ? AND cardinality(p.speaks_for_person_ids) > 0
      AND NOT EXISTS (SELECT 1 FROM unnest(p.person_ids) x WHERE NOT EXISTS (SELECT 1 FROM donors d WHERE d.org_id = p.org_id AND d.id = x AND d.deleted_at IS NULL AND d.erased_at IS NULL))
    ORDER BY names, p.id`, [orgId]);
 
