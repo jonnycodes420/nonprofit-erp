@@ -317,6 +317,7 @@
       "client/src/lib/shipWatch.js",
       "client/src/lib/signOutClear.js",
       "client/src/lib/signedOutTab.js",
+      "client/src/lib/safariTabIcon.js",
       "client/src/lib/stagingStrip.js",
       "client/src/lib/stickyGift.js",
       "client/src/lib/stickyRail.js",
