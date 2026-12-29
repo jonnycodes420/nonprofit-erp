@@ -5,7 +5,7 @@
 // copy and their words are shared/printNames.js, so the screen, Copy and the file are one list. Nothing here sends anything,
 // and no amount is ever copied. The server sends the first names of each part and how many there are in all; Show more asks for
 // the next ones. What Copy puts on the clipboard comes from the server whole, so it never depends on what is on screen.
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../api";
 import { T, Modal } from "../shared";
 import { Figure, FigureContext } from "../Figure";
@@ -16,7 +16,7 @@ import { downloadFile } from "../../lib/downloadFile";
 import { errorMessage } from "../../lib/domainError";
 import { isViewer } from "../../lib/viewOnly";
 import { displayDateLong } from "../../../../shared/displayDate";
-import { ASK_GROUPS, ANONYMOUS_LINE, placed, withAnonymous, count, nameProblem, readLevels } from "../../../../shared/printNames.js";
+import { ASK_GROUPS, ANONYMOUS_LINE, placed, withAnonymous, count, nameProblem, readLevels, asShown, openAsFar } from "../../../../shared/printNames.js";
 
 const BTN = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "10px 18px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" };
 const CHIP = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" };
@@ -34,9 +34,16 @@ export function PrintNames({ year: startYear, yearMode, onYearMode, onOpenPerson
   const [open, setOpen] = useState(null), [levelsOpen, setLevelsOpen] = useState(false);
   const [anonymousLine, setAnonymousLine] = useState(true), [copied, setCopied] = useState(null), [problem, setProblem] = useState(""), [busy, setBusy] = useState(false);
   const qs = `${year ? `year=${year}&` : ""}yearMode=${yearMode}`;
-  const { data: d, error, reload } = useLiveRead("reports.print-names", ["gift", "person", "totals", "fund", "report", "org"], () => apiFetch(`/reports/annual-names?${qs}`), [qs]);
+  const opened = useRef({ of: qs, parts: {} });   // how many names of each part she has opened with Show more: an answer doesn't close them
+  const readPart = (y, mode) => async (part, skip) => (await apiFetch(`/reports/annual-names?year=${y}&yearMode=${mode}&part=${encodeURIComponent(part)}&skip=${skip}`)).rows;
+  const read = async () => {
+    if (opened.current.of !== qs) opened.current = { of: qs, parts: {} };
+    const parts = opened.current.parts, fresh = await apiFetch(`/reports/annual-names?${qs}`);
+    return openAsFar(fresh, parts, readPart(fresh.year, fresh.yearMode)).catch(() => fresh);
+  };
+  const { data: d, error, reload } = useLiveRead("reports.print-names", ["gift", "person", "totals", "fund", "report", "org"], read, [qs]);
   const canChange = !isViewer();
-  const [more, setMore] = useState({ of: null, rows: [] });   // names asked for since this answer; a fresh answer starts again
+  const [more, setMore] = useState({ of: null, rows: [] });   // names asked for since this answer; a fresh answer has read them itself
 
   // Every answer goes through here: it says what will happen, and offers Undo.
   const answer = async (answers, sentence) => {
@@ -85,7 +92,7 @@ export function PrintNames({ year: startYear, yearMode, onYearMode, onOpenPerson
   const text = withAnonymous(d.text, sayAnonymous);
   const showMore = async (part, skip) => {
     setBusy(true); setProblem("");
-    try { const got = await apiFetch(`/reports/annual-names?year=${d.year}&yearMode=${d.yearMode}&part=${encodeURIComponent(part)}&skip=${skip}`); setMore(m => ({ of: d, rows: [...(m.of === d ? m.rows : []), ...got.rows] })); }
+    try { const got = await readPart(d.year, d.yearMode)(part, skip); opened.current.parts[part] = skip + got.length; setMore(m => ({ of: d, rows: [...(m.of === d ? m.rows : []), ...got] })); }
     catch (e) { setProblem(errorMessage(e, "Those names didn't load. Try again.")); }
     finally { setBusy(false); }
   };
@@ -155,11 +162,12 @@ const wontPrint = r => `${r.name || onFile(r)} won't print.`;
 function AskGroup({ g, last, canChange, busy, onAnswer, onMore }) {
   const [typed, setTyped] = useState({});
   const rows = g.rows, key = r => `${r.id}:${r.basis}`, nameOf = r => typed[key(r)] ?? r.name;
+  const some = asShown(rows, g.total);
   const print = list => onAnswer(list.map(r => ({ ...about(r), printAs: nameOf(r).trim() })), list.length === 1 ? willPrint(nameOf(list[0]).trim()) : `${names(list.length)} will print as shown.`);
   return <div data-testid="pn-group" data-kind={g.kind} style={{ padding: "14px 22px 6px", borderBottom: last ? "none" : "1px solid " + T.hair }}>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, minHeight: 34 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: T.ink2 }}>{g.title}</div>
-      {canChange && g.all && rows.length > 1 && <button type="button" style={CHIP} disabled={busy} onClick={() => print(rows)}>Print {rows.length < g.total ? "these" : "all"} {rows.length} as shown</button>}
+      {canChange && g.all && rows.length > 1 && <button type="button" style={CHIP} disabled={busy} onClick={() => print(some.rows)}>{some.label}</button>}
     </div>
     {rows.map(r => <div key={key(r)} data-testid="pn-ask-row" style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "center", padding: "10px 0" }}>
       <div style={{ flex: "1 1 300px", fontSize: 13.5, color: T.ink2, lineHeight: 1.45, overflowWrap: "anywhere" }}>{r.name ? null : <strong style={{ color: T.ink }}>{onFile(r)}. </strong>}{r.why.map(w => w.words).join(" ")}</div>

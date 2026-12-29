@@ -176,7 +176,6 @@ async function printNames(query, orgId, { from, to }) {
 
 // ── What somebody answers ───────────────────────────────────────────────────
 const REFUSE = (status, sentence) => Object.assign(new Error(sentence), { status, sentence });
-const ANSWERS_MAX = 500;
 const toldOf = a => [...new Set((Array.isArray(a && a.told) ? a.told : []).map(String))].slice(0, 100);
 
 // Asked just before saving, with the list as it stands: is every answer still about what she was looking at? `again` is
@@ -195,7 +194,7 @@ const oneAtATime = (client, D, orgId) => D.queryTx(client, "SELECT pg_advisory_x
 // answers: [{ people: [ids], basis, told, printAs } | { people, basis, off: true }]. Each is what she saw: the people and the basis
 // come back as the list gave them, so an answer to something that changed meanwhile is asked again, never applied to it.
 async function answer(D, orgId, who, answers) {
-  const { nameProblem } = await import("../../shared/printNames.js");
+  const { nameProblem, ANSWERS_MAX } = await import("../../shared/printNames.js");
   if (!Array.isArray(answers) || !answers.length || answers.length > ANSWERS_MAX) throw REFUSE(400, `Send 1 to ${ANSWERS_MAX} names at a time.`);
   const clean = answers.map(a => {
     const people = [...new Set(Array.isArray(a && a.people) ? a.people.map(String) : [])].sort(), off = !!a && a.off === true, printAs = off ? null : squeeze(a && a.printAs);
@@ -223,6 +222,7 @@ async function answer(D, orgId, who, answers) {
 
 // Undo: the answers just given go, and whoever they were about is spoken for by what was there before.
 async function undoAnswers(D, orgId, ids) {
+  const { ANSWERS_MAX } = await import("../../shared/printNames.js");
   const asked = [...new Set(Array.isArray(ids) ? ids.map(String) : [])];
   if (!asked.length || asked.length > ANSWERS_MAX) throw REFUSE(400, `Send 1 to ${ANSWERS_MAX} answers at a time.`);
   return D.withTransaction(async client => {

@@ -21,6 +21,8 @@ export const ANONYMOUS_LINE = "And our anonymous donors";
 export const LEVELS_MAX = 20;
 // No answer holds more names than this (tests/security.test.js holds every list to it). The counts are always of the whole list.
 export const ROWS_MAX = 500, ASK_FIRST = 25, OFF_FIRST = 50;
+// Nor does one save, or one Undo, take more than this.
+export const ANSWERS_MAX = 500;
 
 const n = x => Number(x).toLocaleString("en-US");
 export const count = (x, one, many) => `${n(x)} ${x === 1 ? one : many}`;
@@ -53,6 +55,21 @@ function partsOf(rows, levels) {
 }
 // The next names of one part, after the ones the screen has.
 export const morePart = (rows, levels, part, skip) => (partsOf(rows, levels).parts.get(part) || []).slice(skip, skip + ROWS_MAX);
+// A fresh answer has only the first names of each part again. This reads on, so every part she had opened with Show more is
+// open as far as it was. opened: { part: how many names were showing }; readPart(part, skip) answers the next ones.
+export async function openAsFar(d, opened, readPart) {
+  const more = await Promise.all(Object.entries(opened).map(async ([part, want]) => {
+    const first = (partsOf(d.rows, d.levels).parts.get(part) || []).length, got = [];
+    while (first + got.length < want) { const next = await readPart(part, first + got.length); if (!next.length) break; got.push(...next); }
+    return got.slice(0, Math.max(0, want - first));
+  }));
+  return { ...d, rows: [...new Map([...d.rows, ...more.flat()].map(r => [r.id, r])).values()] };
+}
+// The one button that answers a whole group: the names it sends, and what it says.
+export function asShown(rows, total) {
+  const list = rows.slice(0, ANSWERS_MAX);
+  return { rows: list, label: `Print ${list.length < rows.length ? "the first" : list.length < total ? "these" : "all"} ${list.length} as shown` };
+}
 // The first names of every part, never more than ROWS_MAX together, and how many there are of each in all. What the
 // questions leave is shared between the levels: a short level shows whole, and the long ones split the rest.
 export function firstPage(rows, levels) {

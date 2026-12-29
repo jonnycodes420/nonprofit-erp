@@ -317,5 +317,17 @@ async function seed() {
   ok("the numbers beside the levels are of the whole list", lc.length === 2 && C.sections.every(s => lc.find(x => x.fromCents === s.fromCents).count === s.count), [lc, C.sections]);
   r = await api("GET", `${AT}?${YEAR}&part=nothing&skip=-4`, T.admin); ok("a part that isn't there answers nothing", r.status === 200 && r.body.rows.length === 0, r.body);
 
+  // 16 and 17: one save takes 500 names, and a long group is answered 500 at a time without closing
+  await q(`INSERT INTO donors (id, org_id, name, created_by, created_by_name) SELECT '${id("cap")}' || g, $1, 'SHOUT ' || translate(g::text, '0123456789', 'abcdefghij') || 'x', 'system:test', 'Test' FROM generate_series(1, 700) g`, [O]);
+  await q(`INSERT INTO gifts (id, org_id, donor_id, amount, date, type, created_by, created_by_name) SELECT '${id("capg")}' || g, $1, '${id("cap")}' || g, 25, $2, 'check', 'system:test', 'Test' FROM generate_series(1, 700) g`, [O, `${Y}-03-03`]);
+  const readPart = async (part, skip) => (await api("GET", `${AT}?${YEAR}&part=${encodeURIComponent(part)}&skip=${skip}`, T.admin)).body.rows;
+  const caps = x => x.rows.filter(w => w.ask && w.why[0].kind === "case");
+  d = await PN.openAsFar(await get(), { "ask:case": 525 }, readPart); const total16 = d.counts.ask.case, button = PN.asShown(caps(d), total16);
+  ok("a group opened to 525 names is read back as far as it was open", caps(d).length === 525 && total16 > 700, [caps(d).length, total16]);
+  r = await api("POST", `${AT}/answer`, T.admin, { answers: button.rows.map(w => ({ people: w.people.map(p => p.id), basis: w.basis, told: w.told, printAs: w.name })), year: d.year, yearMode: d.yearMode });
+  ok("the button on it is saved, and says how many it sends", r.status === 200 && r.body.ids.length === 500 && button.label === "Print the first 500 as shown", [r.status, r.body.sentence, button.label]);
+  d = await PN.openAsFar(await get(), { "ask:case": 525 }, readPart); ok("what is left of the group stays open", d.counts.ask.case === total16 - 500 && caps(d).length === total16 - 500, [d.counts.ask.case, caps(d).length]);
+  r = await api("POST", `${AT}/undo`, T.admin, { ids: r.body.ids }); ok("and Undo takes all 500 back", r.status === 200 && (await get()).counts.ask.case === total16, r.body);
+
   await clear(); await closeDb(); summary();
 })().catch(e => { console.error(e); process.exit(1); });
