@@ -13,6 +13,7 @@
 //      one result (see the sections below).
 //   §4 ONE GIFT, TWO DOORS (FIX-139). Two places bring in one gift at the same moment: one gift and one question
 //      (tests/lib/race1Gifts.js).
+//   §5 MANY ORGANIZATIONS' FIRST GIFTS AT ONCE (FIX-226), on a server of its own (tests/lib/race1FirstGifts.js).
 //
 // HOW IT WOULD GO RED: take the per-person lock off the journey start
 // (server/shared/journeyStart.js, maybeStartJourney → maybeStartJourneyNow
@@ -264,6 +265,8 @@ async function laterWorkWaits() {
 
 (async () => {
   const twoDoors = () => require("./lib/race1Gifts")({ ok, q, api, login, BASE, civilToday, civilPlusDays, STRIPE_MOCK_PORT });
+  const firstGifts = () => require("./lib/race1FirstGifts")({ ok, q, BASE, civilToday });
+  if (process.env.RACE1_PART === "first") { await firstGifts(); await closeDb(); return summary(); }   // a local run of §5
   if (process.env.RACE1_PART === "gifts") { await twoDoors(); await closeDb(); return summary(); }   // a local run of §4; CI runs every part
   const fileHeld = () => require("./lib/race1FileHeld")({ ok, q, login, BASE, civilToday });
   if (process.env.RACE1_PART === "file") { await fileHeld(); await closeDb(); return summary(); }   // a local run of §6
@@ -277,6 +280,7 @@ async function laterWorkWaits() {
   await receipts(tok);
   await gifts(tok);
   await twoDoors();
+  await firstGifts();
   await fileHeld();
   await locksLetGo(tok);   // last: it closes the pool
   console.log(`race1: ${((performance.now() - t0) / 1000).toFixed(1)} s`);

@@ -72,7 +72,9 @@ async function handle(event, res) {
     // FIX-157: a payment that could not be saved is asked for again: Stripe tells it for up to three days. One that was saved
     // before the error answers "duplicate" next time. The other kinds have not been checked for running twice, so they answer 200.
     // FIX-199: and so does one that wrote nothing because Stripe couldn't say whether a plan is still paused (tellAgain).
+    // FIX-205: and a refund that could not be written down. One already on file writes nothing the next time.
     // FIX-235: and a changed card, when Stripe couldn't say how the gift is before the late payment was asked for.
+    // FIX-161: and a paid renewal of a plan Steward lost, when any step of putting it back failed (server/core/planBack.js).
     if (event.type === "payment_intent.succeeded" || err.tellAgain) return res.headersSent ? undefined : res.status(500).end();
   }
 

@@ -16,7 +16,7 @@ const { afterGifts } = require("../../shared/places");   // FIX-157: no email is
 
 function mount(ctx) {
 const {
-  donorFacingOrgName, donorFromAddress, donorMailDecision, donorSendOpts, DUNNING_SCHEDULE_DAYS,
+  attachOnlineMembership, donorFacingOrgName, donorFromAddress, donorMailDecision, donorSendOpts, DUNNING_SCHEDULE_DAYS,
   fireWorkflows, invoiceLineInterval, invoiceSubMetadata, invoiceSubscriptionId, logRecoveryEvent,
   logRecurringChange, openSustainerLapseThread, orgToday, orgTz, query,
   recoveryEventAlreadyProcessed, resend, run, SYS_STRIPE, unsubscribeEmailFooterHtml,
@@ -160,7 +160,18 @@ async function subscriptionEvents(event, res) {
       const inv = event.data.object;
       const invSubId = invoiceSubscriptionId(inv);
       if (invSubId && !(await recoveryEventAlreadyProcessed(event.id))) {
-        const planRows = await query("SELECT * FROM recurring_subscriptions WHERE stripe_subscription_id=?", [invSubId]);
+        let planRows = await query("SELECT * FROM recurring_subscriptions WHERE stripe_subscription_id=?", [invSubId]);
+        // FIX-161: a renewal was paid for a plan Steward holds no row of. A first charge's row is checkout's.
+        // One put back in the last days is asked about again: this may be the charge that did it, told again.
+        const PB = require("../../core/planBack");
+        if (inv.billing_reason === "subscription_cycle" && (!planRows.length || await PB.unfinished(planRows[0]))) {
+          const [org] = event.account ? await query("SELECT id FROM orgs WHERE stripe_account_id=?", [event.account]) : [];
+          const back = org && await PB.putBack({ orgId: org.id, account: event.account, subscriptionId: invSubId, inv, interval: invoiceLineInterval(inv), stripe, who: SYS_STRIPE });
+          if (back) planRows = [back.plan];
+          // Its gift was saved before the plan was back, so the membership it pays for is made here. Nobody is welcomed for it.
+          if (back && back.gift && back.plan.membership_level_id) await attachOnlineMembership({ orgId: org.id, donorId: back.gift.donor_id, levelId: back.plan.membership_level_id, giftId: back.gift.id, welcome: false })
+            .catch(e => { throw Object.assign(e, { tellAgain: true }); });
+        }
         if (planRows.length && plans().asking(planRows[0]) && planRows[0].pending_change.action === "stop") throw tellAgain("a stop of this plan is being answered");
         // FIX-199: money for a plan somebody stopped. The gift is payment_intent.succeeded's; the plan stays stopped, and staff
         // hear of a payment made after the stop. One made before it, told late, is only a gift.

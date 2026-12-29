@@ -634,6 +634,10 @@ const NEWS = frame(words("Hello {{first_name}},", "Three short things from the l
   for (let i = 0; i < 40 && !/500/.test(JSON.stringify(col)); i++) { await wait(250); col = ((await api("GET", `/donors/${D("vera")}/status`, tok)).body || {}).next || {}; }
   const tab13 = ((await api("GET", `/donors/${D("vera")}/scores`, tok)).body || {}).suggestedAsk || {};
   ok("§13 a pledge already made is collected from somebody marked, and isn't called an ask", / Collect \$500: the pledge as promised\.$/.test(col.text || "") && !/ask:/i.test(col.text) && tab13.collect === true, { text: col.text, tab13 });
+  // The staging walk: the profile's Next move put "Ask: " in front of it.
+  const { saysOwnStep } = await import("../shared/askWords.js"), card13 = require("fs").readFileSync(require("path").join(__dirname, "../client/src/components/Insights.jsx"), "utf8");
+  ok("§13 …nor on the Next move card, which adds \"Ask:\" only to words that don't say their own step", saysOwnStep("Collect $500: the pledge as promised.") && saysOwnStep("Ask $20,000") && !saysOwnStep("$250 this spring")
+    && (card13.match(/saysOwnStep\((?:how|m)\.ask\.words\)/g) || []).length === 4 && !/\^Ask/.test(card13), {});
   const brief13 = (await require("../server/atlas/briefOpen").openItems(require("../db").query, ORG, D("vera"), { first: "Vera" })).find(l => l.kind === "thank_first");
   ok("§13 her brief says why there is no ask", !!brief13 && brief13.line === "Don't ask for money. Vera is marked do not ask for money.", brief13);
   const askOf = async k => (await require("../server/insights/engagement").suggestedAsk(require("../db").query, ORG, D(k))) || {};
