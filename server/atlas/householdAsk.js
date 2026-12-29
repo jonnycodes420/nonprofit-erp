@@ -31,10 +31,11 @@ async function householdOf(who, words, all, everyone = null) {
 
 // Is this one question, whole, about one household's giving? Then code answers it, with AI on or off: a model that looks up
 // people one at a time could give one member's figure for all of them. Anything more in her words is left to it.
-const REST = /^(?:\s*,?\s*(?:so far|in total|altogether|together|to us|us|lifetime|overall|(?:in|during|for) \d{4}|(?:in |during |for )?(?:this|last) (?:calendar |fiscal )?year|(?:this|last) (?:month|quarter)))*\s*[?.!]*$/i;
+const WHEN = /\b(?:so far|in total|altogether|together|to us|us|lifetime|overall|(?:in|during|for) \d{4}|(?:(?:in|during|for) )?(?:this|last) (?:(?:calendar|fiscal) )?year|(?:this|last) (?:month|quarter))\b/gi;
+const nothingMore = rest => /^[\s,?.!]*$/.test(rest.replace(WHEN, " "));   // each phrase taken out once: a pattern that repeats them could hang on a long message
 async function asked(text, all) {
   const gq = GT.parseGivingQuestion(text), m = /\b(?:give|given|gave|donated?|contributed?)\b(.*)$/i.exec(String(text || "").trim());
-  return !!(gq && gq.names.length === 1 && !gq.count && m && REST.test(m[1]) && await householdOf(gq.names[0], text, all));
+  return !!(gq && gq.names.length === 1 && !gq.count && m && nothingMore(m[1]) && await householdOf(gq.names[0], text, all));
 }
 
 const list = xs => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);

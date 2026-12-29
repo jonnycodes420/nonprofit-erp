@@ -285,6 +285,10 @@ async function seed() {
     ok("§5 a person who can't see every member is told the answer covers only the people they can see, and nothing of the rest",
       new RegExp(`^The Larkspur household gave \\$60 ${W}: Otto Larkspur \\$60\\. This covers only the people you can see\\.$`).test(part) && /\$60\b/.test(partLife) && /This covers only the people you can see\.$/.test(partLife) && !/Ines|\$40|\$120|\$20\b/.test(part + partLife) && !/can see/.test(whole), [part, partLife, whole]);
     await api("PUT", "/org/users/u_a17_off/access", F.tok, { sees: "everyone" });
+    // One message with a word over and over held the whole server (GitHub's code scan, PR 1055): 26 of them took 25 seconds.
+    const t0 = process.hrtime.bigint(), plain = await require("../server/atlas/householdAsk").asked(`How much did the Larkspur household give${" us".repeat(24)} to the roof?`, []);
+    const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+    ok("§5 a message that repeats a word is read at once", plain === false && ms < 500, `${Math.round(ms)} ms`);
   }
 
   await closeDb();
