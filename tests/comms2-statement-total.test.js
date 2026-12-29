@@ -70,6 +70,7 @@ async function clear() {
 }
 
 (async () => {
+  if (process.env.FIX202) { await require("./lib/fix202Checks").fix202Checks({ ok, q, api, login, waitFor, PW, pdfRuns }); await closeDb(); return summary(); }
   await clear();
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone,legal_name,ein,receipts_enabled,receipt_address)
            VALUES ($1,'Statement test org','cm2t',1,'active','team','America/New_York','Statement Test Org Inc.','00-5193820',true,$2)`, [ORG, ORG_ADDR]);
@@ -240,6 +241,8 @@ async function clear() {
        && JSON.stringify(hs(hhOn).lineItems) === JSON.stringify(hs(hhOff).lineItems), { on: hs(hhOn).totalDeductible, off: hs(hhOff).totalDeductible });
 
   await require("./lib/yearend1Checks").yearEndChecks({ ok, q, api, login, pdfRuns, PW, BASE, SINK_PORT, waitFor, mailTypesOn });   // YEAREND-1: §8 to §16
+
+  await require("./lib/fix202Checks").fix202Checks({ ok, q, api, login, waitFor, PW, pdfRuns });   // §17, FIX-202
 
   await clear();
   await closeDb();

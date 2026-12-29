@@ -128,9 +128,8 @@ function make(ctx) {
   async function replacing(orgId, before, year) {
     let named = null;
     for (const b of before) { named = await lastGone(orgId, b); if (named) break; }
-    const old = named || before[0] || null;
-    return { replacesSent: !!named, replaces: old
-      ? `This statement replaces our earlier ${year} statement #${old.receipt_number}, issued ${orgTime.formatCivil((await dayIn(orgId))(old.created_at))}. Please use this one.` : null };
+    return { replacesSent: !!named, replaces: named   // FIX-202: one that never went out isn't mentioned: the donor has no earlier paper
+      ? `This statement replaces our earlier ${year} statement #${named.receipt_number}, issued ${orgTime.formatCivil((await dayIn(orgId))(named.created_at))}. Please use this one.` : null };
   }
 
   // The statement as it would be made now, drawn from the same snapshot, stored nowhere.

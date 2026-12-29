@@ -35,7 +35,7 @@ run(async () => {
   ok("and her statement says the hours", /4\.5 hours/.test(paper.snapshot.hoursGiven && paper.snapshot.hoursGiven.sentence), paper.snapshot.hoursGiven);
   await give(tok, fern, { amount: 5, date: today });
   r = await ready();
-  ok("a gift since: 1 of 2 made, never \"Made.\"", r.built === 1 && /^1 of 2 made\./.test(r.builtSentence), r);
+  ok("a gift since: 1 of 2 are right and the other is named (FIX-202), never \"Made.\"", r.built === 1 && r.builtSentence === "1 of 2 are right. 1 is out of date. Make the statements again to put it right." && r.outOfDateTotal === 1 && r.outOfDate[0].name === "Fern Calloway", r);
   await q(`INSERT INTO statement_runs (id,org_id,tax_year,total,done,status,created_by,created_by_name) VALUES ('yer_w1219go',$1,$2,2,1,'running','system:test','test')`, [ORG, Y]);
   await q(`INSERT INTO job_queue (id,name,org_id,key,status,payload,created_by,created_by_name) VALUES ('job_w1219go','yearEndRun',$1,'yearEndRun:yer_w1219go','running','{}','system:test','test')`, [ORG]);
   r = await ready();

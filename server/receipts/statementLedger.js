@@ -19,9 +19,9 @@ const SHOWN = 200;
 // Why a statement was voided, from the note its void always keeps.
 const VOIDED = r => (/^Superseded by|Reissued as|replaced by/i.test(r.void_reason || "") ? "replaced" : /^Withdrawn by/i.test(r.void_reason || "") ? "withdrawn" : "voided");
 
-async function ledger(query, orgId, year, { plan, channels }) {
+async function ledger(query, orgId, year, { plan, channels, out }) {
   const papers = await query(
-    `SELECT r.id, r.type, r.donor_id, r.household_id, r.void_reason, r.voided_at IS NOT NULL AS voided, r.created_at, ${FACTS("r")} AS facts
+    `SELECT r.id, r.type, r.donor_id, r.household_id, r.void_reason, (r.sent_at IS NOT NULL OR r.mailed_at IS NOT NULL) AS went, r.voided_at IS NOT NULL AS voided, r.created_at, ${FACTS("r")} AS facts
        FROM receipts r WHERE r.org_id = ? AND r.tax_year = ? AND r.type IN ('year_end','household_year_end') ORDER BY r.created_at DESC, r.id`, [orgId, year]);
   for (const r of papers) { r.name = (r.facts || {}).donorName; r.members = (r.facts || {}).memberIds; }
   const runs = await query(`SELECT r.id, r.status, r.created_at, r.filter IS NOT NULL AS filtered, COUNT(i.*)::int AS items FROM statement_runs r LEFT JOIN statement_run_items i ON i.run_id = r.id
@@ -34,12 +34,12 @@ async function ledger(query, orgId, year, { plan, channels }) {
   const peopleOf = r => (r.type === "household_year_end" && Array.isArray(r.members) ? r.members : [r.donor_id]).map(id => who.get(id)).filter(Boolean);
 
   // ── who gets one today -> what stands ──
-  const standing = papers.filter(r => !r.voided), want = new Map(plan.all.map(e => [e.key, e])), met = new Set(), extra = { erased: [], trashed: [], deceased: [], other: [] };
+  const standing = papers.filter(r => !r.voided), want = new Map(plan.all.map(e => [e.key, e])), met = new Set(), extra = { erased: [], trashed: [], deceased: [], nothing: [], other: [] }, left = new Set((out || []).filter(o => o.nothingLeft).map(o => o.receiptId));
   for (const r of standing) {
     const key = r.type === "household_year_end" ? `h:${r.household_id}` : `d:${r.donor_id}`;
     if (want.has(key) && !met.has(key)) { met.add(key); continue; }
     const on = peopleOf(r);
-    extra[!on.length || on.some(d => d.erased) ? "erased" : on.some(d => d.trashed) ? "trashed" : on.some(d => d.deceased) ? "deceased" : "other"].push(r);
+    extra[!on.length || on.some(d => d.erased) ? "erased" : on.some(d => d.trashed) ? "trashed" : on.some(d => d.deceased) ? "deceased" : left.has(r.id) ? "nothing" : "other"].push(r);
   }
   const unmade = plan.all.filter(e => !met.has(e.key));
   const rowsOf = list => list.slice(0, SHOWN).map(r => ({ donorId: r.donor_id, name: r.name || "A person on file" }));
@@ -49,16 +49,20 @@ async function ledger(query, orgId, year, { plan, channels }) {
   line("erased", extra.erased.length, `already sent or handed over to ${is(extra.erased.length, "a person", "people")} since erased. It stays as your record, with no name on it.`);
   line("trashed", extra.trashed.length, `for ${is(extra.trashed.length, "a person", "people")} now in the Trash.`, rowsOf(extra.trashed));
   line("deceased", extra.deceased.length, `made by hand for the family of someone who has died. A run never makes ${is(extra.deceased.length, "it", "them")}.`, rowsOf(extra.deceased));
-  line("other", extra.other.length, `made by hand for someone today's list covers another way: on their household's, on their own, or with nothing left to state.`, rowsOf(extra.other));
+  line("other", extra.other.length, `made by hand for someone today's list covers another way: on their household's, or on their own.`, rowsOf(extra.other));
+  line("nothing", extra.nothing.length, `for ${is(extra.nothing.length, "someone", "people")} with nothing left to state for ${year}. Making the statements again withdraws ${is(extra.nothing.length, "it", "them")}.`, rowsOf(extra.nothing));
 
   // ── every one ever made ──
   const gone = { replaced: [], withdrawn: [], voided: [] };
   for (const r of papers) if (r.voided) gone[VOIDED(r)].push(r);
-  const made = [];
-  const m = (key, n, sentence) => { if (n || key === "standing") made.push({ key, n, sentence }); };
+  // FIX-202: one withdrawn after it went out is still with the donor. Someone erased since is a count, never a name.
+  const took = gone.withdrawn.filter(r => r.went && peopleOf(r).length && !peopleOf(r).some(d => d.erased)), holds = new Set(standing.flatMap(r => (r.type === "household_year_end" && Array.isArray(r.members) ? r.members : [r.donor_id])));
+  const since = took.filter(r => holds.has(r.donor_id)), none = took.filter(r => !holds.has(r.donor_id)), made = [];
+  const m = (key, n, sentence, rows = [], named = n) => { if (n || key === "standing") made.push({ key, n, sentence, rows, named }); };
   m("standing", standing.length, "standing today.");
   m("replaced", gone.replaced.length, `reissued: a newer statement took ${is(gone.replaced.length, "its", "their")} place.`);
-  m("withdrawn", gone.withdrawn.length, "withdrawn by a run, because nothing was left to state.");
+  m("withdrawn", gone.withdrawn.length, `withdrawn by a run, because nothing was left to state.${none.length ? ` ${num(none.length)} of them had already gone out, and no new one was made: tell ${is(none.length, "that person", "those people")} not to use it.` : ""}`
+    + `${since.length ? ` ${num(since.length)} of them had already gone out, and a new one has been made since: tell ${is(since.length, "that person", "those people")} to use the new one.` : ""}`, rowsOf([...none, ...since]), took.length);
   m("voided", gone.voided.length, "voided: the person was erased, or someone here voided it.");
 
   // ── which run made each ──
