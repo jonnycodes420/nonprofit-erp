@@ -1,0 +1,3 @@
+# FIX-97 · needs Jonathan
+
+- Run the read-only list on prod once, when this has merged and been read by the reviewer (it doesn't need Ship): `railway run --environment production --service Steward -- sh -c 'DATABASE_URL="${DATABASE_PUBLIC_URL:-$DATABASE_URL}" node scripts/ops/fix97-unfinished-gifts-readonly.js'`. It lists, by organization, gifts that were saved and never finished: counts, dollars and ids, no names, and it changes nothing. Run it before FIX-62's `--apply`, which still waits: that one writes the missing rows, and some gifts with no ledger line were taken out on purpose, which only a person can say.

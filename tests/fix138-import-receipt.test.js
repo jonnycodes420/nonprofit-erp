@@ -325,6 +325,8 @@ const one = (o, email) => q("SELECT * FROM donors WHERE org_id=$1 AND lower(emai
   r = await imp(o, { People: P(ADA), Gifts: G(OLD, ["Ada Seven", "ada7@example.com", 40, RECENT]) });
   const after = W.workbookEnd(r.sub, r.c, r.sem, lost.map(e => ({ ...e, amount: 40 }))), gone = after.checks.find(x => x.key === "gifts"), cash = after.checks.find(x => x.key === "cash");
   ok("§6 ...and the screen says so, counts one gift, and has no check mark on it", after.late === "1 recent gift couldn't be saved: Ada Marlowe, $40.00." && after.gifts === 1 && after.dollars === 10 && gone.differs && !gone.ok && cash.differs && after.totals.balanced === false && !/accounted for/.test(leadOf(r.sub, r.c, r.sem, after)), [after.late, gone, cash, leadOf(r.sub, r.c, r.sem, after)]);
+  const creditOnly = W.workbookEnd(r.sub, r.c, r.sem, [{ saved: true, donorId: "x", amount: 40, name: "Ada Seven", error: "credit" }]), clean = W.workbookEnd(r.sub, r.c, r.sem, []);
+  ok("§6 ...a gift that is in, whose credit alone couldn't be written, is not called unsaved", creditOnly.late === null && JSON.stringify(creditOnly) === JSON.stringify(clean), creditOnly);
   const askedLate = W.workbookEnd(r.sub, r.c, r.sem, [{ asked: true, donorId: "x", amount: 40, name: "Ada Seven" }]), waits = askedLate.checks.find(x => x.key === "gifts");
   ok("§6 ...and one Steward asks about by then is waiting, not lost", askedLate.late === null && /^1 gift looks like one already in Steward/.test(askedLate.waiting) && waits.waiting === 1 && waits.written === 1 && !waits.differs, [askedLate.waiting, waits]);
   const seven = W.workbookEnd(r.sub, r.c, r.sem, Array.from({ length: 7 }, (_, i) => ({ amount: 1000 + i, name: i ? `Ada ${i}` : null }))).late;
