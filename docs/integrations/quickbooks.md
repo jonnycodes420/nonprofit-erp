@@ -92,11 +92,13 @@ pressing Sync on that one gift still lists it. Auto-sync has no list: it is the 
   before anything new is made from that gift. One more than an hour old is looked
   for in QuickBooks first. If it can't be told, nothing goes and a person looks.
   `tests/parity2-qbo-sync.test.js` and `tests/fix296-qbo-once.test.js` guard it.
-- **An outage is about no gift.** A 429, a 5xx or silence stops the run; what
+- **An outage is about no gift.** A 429, silence, or a 5xx on two different
+  entries in a row stops the run; a 5xx on one sets that one aside. What
   waits stays waiting, nothing is marked failed, and the panel says when Steward
   tries again (`server/qbo/outage.js`). It doesn't count toward the pause of three.
 - **The sign-in is renewed once**, whichever server asks (`server/shared/renewSignIn.js`).
-  Only a key Intuit no longer takes says "Connect it again".
+  "Connect it again" is said when Intuit answers and won't renew it, never when
+  it is down, busy or silent.
 - **No default account.** A gift whose campaign and fund have no account stays
   in Pending and says which mapping is missing. A mapped campaign wins over the
   gift's fund; class follows the same order.
