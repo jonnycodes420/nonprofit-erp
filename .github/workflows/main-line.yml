@@ -1,0 +1,34 @@
+# CI-PIN-2404: pinned to ubuntu-24.04, for the reason at the top of ci.yml.
+# HOLD-1 · ONE SHORT LINE FOR MAIN. After each merge, the versions of main still waiting between the oldest and the newest step
+# out, so the deploy and the tests that matter don't stand behind them (scripts/ci/newest-main.js, "THE LINE"). It is its own
+# workflow because GitHub serves it apart from ci.yml's line. It tests nothing and deploys nothing, and if it fails or never
+# runs, every version is tested as before.
+name: Main line
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: write   # stop a version of main that is still waiting
+
+concurrency:
+  group: main-line
+  cancel-in-progress: false
+
+jobs:
+  clear:
+    if: vars.STAGING_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Keep the oldest and the newest waiting version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STAGING_ENABLED: ${{ vars.STAGING_ENABLED }}
+        run: node scripts/ci/newest-main.js clear
