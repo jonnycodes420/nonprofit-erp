@@ -78,6 +78,7 @@ async function onePage(browser, { app, base, api, email, password, url, log: opt
     if (!sessionStorage.getItem("perf4_in")) { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); sessionStorage.setItem("perf4_in", "1"); }
   }, [login.body.token, JSON.stringify(login.body.user), JSON.stringify(login.body.org)]);
   const page = await ctx.newPage();
+  const open = require("./openPage").watch(page, { app, base });
   const errors = [], fail5xx = [];
   page.on("pageerror", e => errors.push(String(e.message || e)));
   page.on("response", r => { if (r.status() >= 500 && r.url().startsWith(base) && !/\/ai\/stream/.test(r.url())) fail5xx.push(r.url()); });
@@ -93,11 +94,8 @@ async function onePage(browser, { app, base, api, email, password, url, log: opt
     await page.waitForFunction(() => !!window.__stewardReady, null, { timeout: 30000 }).catch(() => {});
     return page.evaluate(() => window.__stewardReady || null);
   };
-  // A page that never starts says which one and what was still open (CI, 28 Dec: "Timeout 60000ms", and nothing to go on).
-  const open = new Set();
-  page.on("request", r => open.add(r)); page.on("requestfinished", r => open.delete(r)); page.on("requestfailed", r => open.delete(r));
-  const go = visit => page.goto(app + url, { waitUntil: "commit", timeout: 60000 }).catch(e => {
-    throw new Error(`${url}, ${visit} visit: ${String(e.message).split("\n")[0]} Still open: ${[...open].map(r => `${r.method()} ${r.url().split("?")[0]}`).slice(0, 12).join(", ") || "nothing"}`); });
+  // A page that never starts says which one and what was still open (tests/lib/openPage.js).
+  const go = visit => open(url, { waitUntil: "commit", timeout: 60000 }, `${visit} visit`);
   await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
   await go("cold");
   const cold = await read();

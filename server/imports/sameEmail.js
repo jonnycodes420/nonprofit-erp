@@ -10,7 +10,7 @@
 "use strict";
 
 const AW = require("../core/asWritten"), AT = require("../core/atOneEmail"), { sumOf } = require("../../shared/numbers/sumOf"), ME = require("./matchEvidence");
-const { moveAside } = require("./knownGifts");
+const { moveAside, onDay } = require("./knownGifts");
 const ONE = () => import("../../shared/sheetRead/oneEmail.js");
 const lc = v => String(v || "").trim().toLowerCase();
 
@@ -120,7 +120,7 @@ async function heldElsewhere({ query }, { orgId, u, idOf, matches }) {
   const look = (g, h) => { const d = h && h.donor_id !== idOf(g.personKey) && at.byId(h.donor_id); if (d) on.set(g, d); };
   for (const g of gifts) {
     const h = byId.get(String(g.externalId)) || byId.get(String(g.fileGiftId));   // a gift ID with another amount or day is "changed since your last import" (knownGifts.js)
-    look(g, g.externalId ? h && h.cents === String(g.cents) && (h.day || null) === (g.date || null) && h : byKey.get(keyOf(g)));
+    look(g, g.externalId ? h && h.cents === String(g.cents) && onDay(g, h.day) && h : byKey.get(keyOf(g)));
   }
   for (const p of pledges) look(p, byKey.get(keyOf(p) + ":pledge"));
   if (on.size) took(setAside(u, gifts.filter(g => on.has(g)), pledges.filter(p => on.has(p)), g => `already in Steward from an earlier import, on ${on.get(g).name}'s record`));
