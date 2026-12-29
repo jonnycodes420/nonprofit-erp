@@ -34,7 +34,7 @@ const M = require("../../middleware/auditTrail");
 const TL = require("../donors/timelineLine");
 const { orgToday, formatCivil } = require("../../shared/numbers/orgTime");
 const AC = require("../effects/afterChange");
-const { startOf, proposalToken } = require("./startOf");   // FIX-289
+const { startOf, proposalToken, giftLock, SAME_GIVER } = require("./startOf");   // FIX-289
 
 const ACTOR = { id: "system:stripe-webhook", name: "Stripe (online)" };
 
@@ -72,6 +72,7 @@ async function checkoutOf(stripe, pi, account) {
   return {
     sessionId: session ? session.id : null,
     mode: session ? session.mode : "payment",
+    unpaid: !!session && session.status === "complete" && session.payment_status !== "paid",   // paid by bank: the page completes first, and can be refused days later
     md: { ...own, ...((session && session.metadata) || {}) },
     email: (session && (session.customer_email || (session.customer_details || {}).email)) || null,
   };
@@ -104,22 +105,24 @@ async function recordDeclinedAttempt(event, deps = {}) {
   const interval = /annual|year/i.test(frequency) ? "year" : "month";
   const reason = reasonWords(pi.last_payment_error);
 
-  // One at a time for each gift, not each payment: two payment pages of one gift can be declined at the same moment (FIX-289).
-  return withAdvisoryLock(`declined:${org.id}:${md.gift_start_id || md.proposal_id || pi.id}`, async () => {
+  return withAdvisoryLock(giftLock(org.id, md, pi.id), async () => {
     // The attempt: the form's own start (by session), else one already marked for this PI, else a new one.
     // FIX-289: or the one the payment page itself names, when the record holds a newer page or Stripe can't say which page.
     const its = await startOf(org.id, { sessionId: co.sessionId, paymentIntentId: pi.id, md });
     let start = its.start;
     if (its.over) return { skipped: its.over };   // erased since, or a proposed gift finished on another page: nobody is written back
-    if (its.older && start.closed_reason === "gave") return { skipped: "gave_already", startId: start.id };   // they paid on another page of this gift
+    // They gave: an older page's decline, or one from before they paid that Stripe tells late, changes nothing. A bank payment
+    // refused after its page completed is no gift after all, so that one is recorded, whatever this record was told before.
+    const gave = !!start && start.closed_reason === "gave", refused = gave && co.unpaid;
+    if (gave && !refused && start.decline_event_id !== event.id && (its.older || event.created * 1000 <= new Date(start.closed_at).getTime())) return { skipped: "gave_already", startId: start.id };
     if (start && start.decline_event_id === event.id) return { repeat: true, startId: start.id };   // the same event, redelivered
-    if (start && start.declined_at && start.payment_intent_id === pi.id) {
+    if (start && !refused && start.declined_at && start.payment_intent_id === pi.id) {
       // Another declined try on the same Checkout: count it, nothing new for a person to do.
       await run("UPDATE gift_starts SET decline_count = decline_count + 1, decline_event_id=?, decline_reason=? WHERE id=?", [event.id, reason, start.id]);
       return { again: true, startId: start.id };
     }
     // This payment was already counted on this record, and another page's decline came after it: Stripe is saying it again.
-    if (start && start.declined_at && await TL.lineFor(org.id, start.donor_id, `declined:${pi.id}`))
+    if (start && !refused && start.declined_at && await TL.lineFor(org.id, start.donor_id, `declined:${pi.id}`))
       return { repeat: true, startId: start.id };
     const person = await personFor(org.id, email, name);
     const today = orgToday(org);
@@ -128,23 +131,26 @@ async function recordDeclinedAttempt(event, deps = {}) {
       const id = newId("gs"), form = await require("./finishLink").formOf(org.id, md);
       await run(`INSERT INTO gift_starts (id, org_id, start_token, checkout_session_id, giving_page_id, form_name, form_path, amount, frequency, email, first_name, last_name,
                                           started_at, created_by, created_by_name)
-                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,to_timestamp(?),?,?)`,
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,to_timestamp(?),?,?)
+                 ON CONFLICT (org_id, start_token) WHERE start_token IS NOT NULL DO NOTHING`,   // its other page closed at this moment and wrote it (pageClosed.js)
         [id, org.id, proposalToken(md), co.sessionId, md.giving_page_id || null, form.name, form.path, amount, frequency, email, first || null, rest.join(" ") || null,
          pi.created || Math.floor(Date.now() / 1000), ACTOR.id, ACTOR.name]);
-      [start] = await query("SELECT * FROM gift_starts WHERE id=?", [id]);
+      [start] = await query("SELECT * FROM gift_starts WHERE org_id=? AND (id=? OR start_token=?)", [org.id, id, proposalToken(md)]);
     }
     let planId = null;
     if (recurring) {
-      planId = newId("rsub");
-      await run(`INSERT INTO recurring_subscriptions (id, org_id, donor_id, stripe_subscription_id, stripe_customer_id, amount, interval,
+      [{ id: planId }] = await query(`INSERT INTO recurring_subscriptions (id, org_id, donor_id, stripe_subscription_id, stripe_customer_id, amount, interval,
                                                       status, failure_count, first_failed_at, last_failed_at, fund_id)
-                 VALUES (?,?,?,?,?,?,?,'incomplete',1,NOW(),NOW(),?) ON CONFLICT (stripe_subscription_id) DO NOTHING`,
-        [planId, org.id, person.id, `declined_${pi.id}`, pi.customer || null, amount, interval, md.fund_id || null]);
+                 VALUES (?,?,?,?,?,?,?,'incomplete',1,NOW(),NOW(),?) ON CONFLICT (stripe_subscription_id)
+                 DO UPDATE SET status='incomplete', canceled_at=NULL, last_failed_at=NOW(), updated_at=NOW() RETURNING id`,   // the same payment, declined, then paid by bank and refused
+        [newId("rsub"), org.id, person.id, `declined_${pi.id}`, pi.customer || null, amount, interval, md.fund_id || null]);
     }
     // FIX-289: one gift, one plan that never started. An earlier page's is over once this one takes its place on the record.
-    if (start.declined_plan_id) await endNeverStarted(org.id, start.declined_plan_id);
+    if (start.declined_plan_id && start.declined_plan_id !== planId) await endNeverStarted(org.id, start.declined_plan_id);
     await SIG.together(async () => { await run(`UPDATE gift_starts SET declined_at=NOW(), decline_reason=?, decline_count=1, decline_event_id=?, payment_intent_id=?,
-                                      donor_id=?, declined_plan_id=?, closed_at = CASE WHEN closed_gift_id IS NULL THEN NULL ELSE closed_at END WHERE id=?`,
+                                      donor_id=?, declined_plan_id=?, closed_at = CASE WHEN closed_gift_id IS NULL THEN NULL ELSE closed_at END,
+                                      closed_reason = CASE WHEN closed_gift_id IS NULL THEN NULL ELSE closed_reason END,
+                                      gave_after_decline_at = CASE WHEN closed_gift_id IS NULL THEN NULL ELSE gave_after_decline_at END WHERE id=?`,
       [reason, event.id, pi.id, person.id, planId, start.id]);
       await SIG.tell(org.id, "recurring.failed", start.id, ACTOR, { key: event.id }); });   // Stripe telling it again is the same one
 
@@ -155,7 +161,7 @@ async function recordDeclinedAttempt(event, deps = {}) {
                                   created_by, created_by_name, gift_start_id)
                VALUES (?,?,?,?,'high','call',0,?,?,?,?,NOW(),?,?,?)
                ON CONFLICT (org_id, gift_start_id) WHERE gift_start_id IS NOT NULL
-               DO UPDATE SET title=EXCLUDED.title, priority='high', type='call', notes=EXCLUDED.notes, done=0, voided_at=NULL, voided_reason=NULL, updated_at=NOW()`,
+               DO UPDATE SET title=EXCLUDED.title, priority='high', type='call', notes=EXCLUDED.notes, done=0, completed_at=NULL, completed_by_name=NULL, outcome=NULL, voided_at=NULL, voided_reason=NULL, updated_at=NOW()`,
       [taskId, org.id, `Their card was declined on ${dateWords}. Reach out?`, today, person.id,
        (owner && owner.assigned_to) || null, (owner && owner.assigned_to_name) || null,
        `${usd(amount)}${recurring ? ` ${TL.intervalWords(interval)}` : ""} online gift, not taken: ${reason}. Stripe told the donor their card was declined. Steward has not emailed them.`,
@@ -163,7 +169,7 @@ async function recordDeclinedAttempt(event, deps = {}) {
 
     const what = `${usd(amount)}${recurring ? ` ${TL.intervalWords(interval)}` : ""} gift`;
     await TL.timelineLine({ orgId: org.id, donorId: person.id, note: `Tried to give ${what} online; ${reason}. No gift was taken.`,
-      actorId: ACTOR.id, actorName: ACTOR.name, key: `declined:${pi.id}`, metadata: { via: "stripe", payment_intent: pi.id, gift_start_id: start.id } });
+      actorId: ACTOR.id, actorName: ACTOR.name, key: `declined:${pi.id}${refused ? ":refused" : ""}`, metadata: { via: "stripe", payment_intent: pi.id, gift_start_id: start.id } });
     try {
       await M.insertAuditRow({
         orgId: org.id, actorId: ACTOR.id, actorName: ACTOR.name, actorKind: "system",
@@ -195,24 +201,26 @@ async function gaveAfterDecline(event) {
     if (!org) return { changed: 0 };
     const orgId = org.id, md = o.metadata || {};
     // FIX-289: or paid on an older payment page of the same gift, which names the record itself.
-    const its = [sessionId || "", paymentIntentId || "", md.gift_start_id || "", proposalToken(md) || ""];
-    // FIX-70 item 6: the donor finished this very checkout, so its start leaves "Started, not finished" now, whatever
-    // address they paid with. closed_gift_id stays empty until the gift is written (handlers/giftStarts.js).
-    await run(`UPDATE gift_starts s SET closed_at = NOW(), closed_reason = 'gave',
-                      payment_intent_id = COALESCE(s.payment_intent_id, CASE WHEN EXISTS (SELECT 1 FROM gift_starts o WHERE o.org_id = s.org_id AND o.payment_intent_id = ?) THEN NULL ELSE ? END)
-                WHERE s.org_id = ? AND s.closed_at IS NULL AND (s.checkout_session_id = ? OR s.payment_intent_id = ? OR s.id = ? OR s.start_token = ?)`,
-      [paymentIntentId, paymentIntentId, orgId, ...its]);
-    const starts = await query(
-      `UPDATE gift_starts SET gave_after_decline_at = NOW()
-        WHERE org_id=? AND declined_at IS NOT NULL AND gave_after_decline_at IS NULL
-          AND (checkout_session_id = ? OR payment_intent_id = ? OR id = ? OR start_token = ?) RETURNING id, declined_plan_id`,
-      [orgId, ...its]);
-    for (const s of starts) {
-      await run(`UPDATE tasks SET done=1, completed_at=NOW(), completed_by_name=?, outcome='gave', updated_at=NOW()
-                  WHERE org_id=? AND gift_start_id=? AND done=0 AND voided_at IS NULL`, ["They gave after all", orgId, s.id]);
-      if (s.declined_plan_id) await endNeverStarted(orgId, s.declined_plan_id);
-    }
-    return { changed: starts.length };
+    const its = [sessionId || "", paymentIntentId || "", md.gift_start_id || "", md.donor_email || "", proposalToken(md) || ""];
+    return await withAdvisoryLock(giftLock(orgId, md, paymentIntentId || sessionId), async () => {
+      // FIX-70 item 6: the donor finished this very checkout, so its start leaves "Started, not finished" now, whatever
+      // address they paid with. closed_gift_id stays empty until the gift is written (handlers/giftStarts.js).
+      await run(`UPDATE gift_starts s SET closed_at = NOW(), closed_reason = 'gave',
+                        payment_intent_id = COALESCE(s.payment_intent_id, CASE WHEN EXISTS (SELECT 1 FROM gift_starts o WHERE o.org_id = s.org_id AND o.payment_intent_id = ?) THEN NULL ELSE ? END)
+                  WHERE s.org_id = ? AND s.closed_at IS NULL AND (s.checkout_session_id = ? OR s.payment_intent_id = ? OR (s.id = ? AND ${SAME_GIVER}) OR s.start_token = ?)`,
+        [paymentIntentId, paymentIntentId, orgId, ...its]);
+      const starts = await query(
+        `UPDATE gift_starts SET gave_after_decline_at = NOW()
+          WHERE org_id=? AND declined_at IS NOT NULL AND gave_after_decline_at IS NULL
+            AND (checkout_session_id = ? OR payment_intent_id = ? OR (id = ? AND ${SAME_GIVER}) OR start_token = ?) RETURNING id, declined_plan_id`,
+        [orgId, ...its]);
+      for (const s of starts) {
+        await run(`UPDATE tasks SET done=1, completed_at=NOW(), completed_by_name=?, outcome='gave', updated_at=NOW()
+                    WHERE org_id=? AND gift_start_id=? AND done=0 AND voided_at IS NULL`, ["They gave after all", orgId, s.id]);
+        if (s.declined_plan_id) await endNeverStarted(orgId, s.declined_plan_id);
+      }
+      return { changed: starts.length };
+    });
   } catch (e) { console.error("[declined] gave after:", e.message); return { changed: 0, error: e.message }; }
 }
 

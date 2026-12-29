@@ -5,7 +5,7 @@
 // address. A page whose record holds a newer one, or was erased, writes nothing (startOf.js).
 "use strict";
 const { query, run } = require("../db/query");
-const { startOf, proposalToken } = require("./startOf");
+const { startOf, proposalToken, SAME_GIVER } = require("./startOf");
 const { formOf } = require("./finishLink");
 const { newId } = require("../shared/newId");   // IDS-1
 
@@ -15,8 +15,8 @@ const isGift = md => !md.event_level_id && !md.membership_level_id && !md.auctio
 async function pageClosed(orgId, session, who) {
   const md = session.metadata || {};
   const email = String(md.donor_email || session.customer_email || (session.customer_details || {}).email || "").trim();
-  const marked = await run("UPDATE gift_starts SET expired_at=COALESCE(expired_at, NOW()) WHERE org_id=? AND (checkout_session_id=? OR (id=? AND checkout_session_id IS NULL))",
-    [orgId, session.id, md.gift_start_id || ""]);
+  const marked = await run("UPDATE gift_starts SET expired_at=COALESCE(expired_at, NOW()) WHERE org_id=? AND (checkout_session_id=? OR (id=? AND " + SAME_GIVER + " AND checkout_session_id IS NULL))",
+    [orgId, session.id, md.gift_start_id || "", md.donor_email || ""]);
   if (marked.changes || !isGift(md) || !email) return;
   const its = await startOf(orgId, { sessionId: session.id, md });
   if (its.start || its.over) return;

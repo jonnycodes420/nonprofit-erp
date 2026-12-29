@@ -41,8 +41,8 @@ function standIn(tag) {
 
 function kit({ org, slug, acct, tok, stripe }) {
   let ev = 0;
-  const tell = async (type, object, id = `evt_f289_${slug}_${++ev}`) => {
-    const payload = JSON.stringify({ id, object: "event", type, account: acct, created: nowSec(), data: { object } });
+  const tell = async (type, object, id = `evt_f289_${slug}_${++ev}`, ago = 0) => {
+    const payload = JSON.stringify({ id, object: "event", type, account: acct, created: nowSec() - ago, data: { object } });
     const r = await fetch(BASE + "/stripe/webhook", { method: "POST", body: payload,
       headers: { "Content-Type": "application/json", "stripe-signature": signer.webhooks.generateTestHeaderString({ payload, secret: SECRET }) } });
     await wait();
@@ -56,9 +56,13 @@ function kit({ org, slug, acct, tok, stripe }) {
     return stripe.pages[d.url.split("/").pop()];
   };
   const closes = p => tell("checkout.session.expired", { ...p, status: "expired" });
-  const declines = (p, id) => tell("payment_intent.payment_failed", { id: p.payment_intent, object: "payment_intent", amount: p.amount_total, created: p.created, receipt_email: p.customer_email,
-    metadata: p.mode === "payment" ? p.metadata : {}, last_payment_error: { code: "card_declined", decline_code: "generic_decline", message: "Your card was declined." } }, id);
-  const pays = (p, email = p.customer_email) => tell("checkout.session.completed", { ...p, status: "complete", payment_status: "paid", customer_email: email });
+  const declines = (p, id, ago) => tell("payment_intent.payment_failed", { id: p.payment_intent, object: "payment_intent", amount: p.amount_total, created: p.created, receipt_email: p.customer_email,
+    metadata: p.mode === "payment" ? p.metadata : {}, last_payment_error: { code: "card_declined", decline_code: "generic_decline", message: "Your card was declined." } }, id, ago);
+  // `by`: "paid", or "unpaid" for a payment by bank, which completes the page and can be refused days later.
+  const pays = (p, email = p.customer_email, by = "paid") => {
+    Object.assign(stripe.pages[p.id], { status: "complete", payment_status: by });
+    return tell("checkout.session.completed", { ...p, status: "complete", payment_status: by, customer_email: email });
+  };
   const rows = email => q("SELECT * FROM gift_starts WHERE org_id=$1 AND LOWER(email)=LOWER($2) ORDER BY started_at, id", [org, email]);
   const draft = async id => (await api("GET", `/gift-starts/${id}/draft`, tok)).body;
   const pathOf = async id => { const l = (await draft(id)).link; return l ? new URL(l).pathname : l; };
@@ -260,6 +264,64 @@ async function declinedPages({ org, slug, acct, tok }) {
   const er = await api("POST", "/donors/d_f289d_gone/erase", tok, { confirm: "ERASE" });
   await K.declines(g1);
   ok("FIX-289: somebody erased while their payment page was open isn't written back by a decline", er.status === 200 && (await K.rows(at("gone"))).length === 0 && (await people(at("gone"))).length === 0, [er.status, await people(at("gone"))]);
+
+  // A payment by bank on the first page completes, and is refused days later.
+  const h1 = await K.give(at("bank"), 40, tab("h")), h2 = await K.give(at("bank"), 75, tab("h"));
+  await K.declines(h2); await K.pays(h1, undefined, "unpaid"); await K.declines(h1);
+  const hs = await steps(at("bank"));
+  ok("FIX-289: a bank payment refused after its page completed is unfinished again, with an open step", (await K.listed(at("bank"))).length === 1 && hs.length === 1 && hs[0].done === 0 && hs[0].outcome === null && hs[0].completed_at === null, hs);
+  await K.pays(h2);
+  ok("FIX-289: ...and paying after that finishes it", (await K.listed(at("bank"))).length === 0 && (await steps(at("bank")))[0].done === 1);
+  // The same page: the card is declined, then they pay by bank, then the bank refuses.
+  const h3 = await K.give(at("bank2"), 40, { ...tab("h3"), frequency: "monthly" });
+  await K.declines(h3); await K.pays(h3, undefined, "unpaid"); await K.declines(h3);
+  const [hr] = await K.rows(at("bank2")), hl = (await plans(at("bank2"))).filter(p => p.status === "incomplete");
+  ok("FIX-289: declined, paid by bank and refused, all on one payment page: unfinished, with an open step and one plan that never started", (await K.listed(at("bank2"))).length === 1 && (await steps(at("bank2"))).filter(k => k.done === 0).length === 1 && hl.length === 1 && hr.declined_plan_id === hl[0].id, [hr, hl]);
+
+  // One open page, two people: he starts $40, she types her own address and starts $75.
+  const i1 = await K.give(at("him"), 40, tab("i")), i2 = await K.give(at("her"), 75, tab("i"));
+  await K.declines(i1);
+  let him = await K.rows(at("him")), her = await K.rows(at("her"));
+  ok("FIX-289: two people on one open page: his declined card is his own record, and hers isn't touched", him.length === 1 && Number(him[0].amount) === 40 && !!him[0].declined_at && her.length === 1 && !her[0].declined_at, [him, her]);
+  ok("FIX-289: ...the note in his step is to him, about $40", him.length === 1 && (await K.draft(him[0].id)).to === at("him") && /\$40 /.test((await K.draft(him[0].id)).body) && (await steps(at("him")))[0].gift_start_id === him[0].id);
+  await K.pays(i2);
+  ok("FIX-289: ...and when she pays, his is still unfinished", (await K.listed(at("him"))).length === 1 && (await steps(at("him")))[0].done === 0);
+  const j1 = await K.give(at("him2"), 40, tab("j")), j2 = await K.give(at("her2"), 75, tab("j"));
+  await K.pays(j1); await K.closes(j2);
+  ok("FIX-289: ...and when he pays, hers is still unfinished", (await K.listed(at("her2"))).length === 1, await K.rows(at("her2")));
+
+  // Paid on the first page; the second page's earlier decline is told late.
+  const k1 = await K.give(at("told"), 40, { ...tab("k"), frequency: "monthly" }), k2 = await K.give(at("told"), 75, { ...tab("k"), frequency: "monthly" });
+  await K.pays(k1); await K.declines(k2, undefined, 60);
+  ok("FIX-289: a decline from before they paid, told afterwards, puts nothing back", (await K.listed(at("told"))).length === 0 && (await steps(at("told"))).length === 0 && (await plans(at("told"))).every(p => p.status !== "incomplete"), await K.rows(at("told")));
+  // The same card declined and then paid on one page, the decline told last.
+  const l1 = await K.give(at("told2"), 40, tab("l"));
+  await K.pays(l1, "elsewhere@f289d.test"); await K.declines(l1, undefined, 60);
+  ok("FIX-289: ...on one payment page too", (await K.listed(at("told2"))).length === 0 && (await steps(at("told2"))).length === 0, await K.rows(at("told2")));
+
+  // At one moment. A trigger holds one save open, so each pair meets every time.
+  const hold = async (table, when) => { await q(`CREATE OR REPLACE FUNCTION f289_hold() RETURNS trigger AS $$ BEGIN IF NEW.org_id = '${org}' AND ${when} THEN PERFORM pg_sleep(1.2); END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+    await q(`CREATE TRIGGER f289_hold BEFORE INSERT ON ${table} FOR EACH ROW EXECUTE FUNCTION f289_hold()`); };
+  const free = async table => { await q(`DROP TRIGGER IF EXISTS f289_hold ON ${table}`); await q("DROP FUNCTION IF EXISTS f289_hold()"); };
+  try {
+    const n1 = await K.give(at("race"), 40, { ...tab("n"), frequency: "monthly" }), n2 = await K.give(at("race"), 75, { ...tab("n"), frequency: "monthly" });
+    await hold("recurring_subscriptions", "NEW.status = 'incomplete'");
+    const no = K.declines(n2); await wait(400); await Promise.all([no, K.pays(n1)]);
+    await free("recurring_subscriptions");
+    ok("FIX-289: paid on one page while the other's decline is being saved: finished, no open step, no plan that never started", (await K.listed(at("race"))).length === 0 && (await steps(at("race"))).every(k => k.done === 1) && (await plans(at("race"))).every(p => p.status !== "incomplete"),
+      [await K.rows(at("race")), await plans(at("race"))]);
+
+    await q("INSERT INTO donors (id, org_id, name, email, created_by, created_by_name) VALUES ('d_f289d_prop',$1,'Ivo Reed',$2,'system:test','test')", [org, at("prop")]);
+    await q("DELETE FROM recurring_proposals WHERE id='rp_f289d'");
+    await q("INSERT INTO recurring_proposals (id,org_id,donor_id,kind,proposed_amount,proposed_interval,token_hash,status,expires_at) VALUES ('rp_f289d',$1,'d_f289d_prop','create',25,'month','rp_f289d','pending',NOW()+INTERVAL '5 days')", [org]);
+    const prop = id => S.pages[id] = { ...loosePage(org, id, at("prop"), { proposal_id: "rp_f289d", frequency: "monthly" }), mode: "subscription", amount_total: 2500, payment_intent: "pi_" + id };
+    const o1 = prop("cs_f289d_p1"), o2 = prop("cs_f289d_p2");
+    await hold("gift_starts", "NEW.declined_at IS NULL AND NEW.expired_at IS NULL");
+    const po = K.declines(o2); await wait(400); await Promise.all([po, K.closes(o1)]);
+    await free("gift_starts");
+    const pr = await K.rows(at("prop"));
+    ok("FIX-289: a proposed gift's card declined as its other page closes: one record, declined, with its step", pr.length === 1 && !!pr[0].declined_at && (await steps(at("prop"))).length === 1, pr);
+  } finally { await free("recurring_subscriptions"); await q("DROP TRIGGER IF EXISTS f289_hold ON gift_starts"); }
   await S.close();
 }
 module.exports = { closedPages, declinedPages };
