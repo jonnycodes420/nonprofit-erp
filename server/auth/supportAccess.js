@@ -60,7 +60,7 @@ async function liveSupportSession(sid, userId) {
 function readOnlyRefusal(req, support) {
   if (!support || support.writable) return null;
   if (!MUTATING.has(String(req.method).toUpperCase())) return null;
-  const path = String(req.originalUrl || "").split("?")[0];
+  const path = require("./routedPath").routedPath(req);
   if (SUPPORT_ALWAYS.has(path)) return null;
   return { error: "support_read_only", message: SUPPORT_READ_ONLY };
 }

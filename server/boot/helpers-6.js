@@ -740,9 +740,13 @@ function workflowConditionsPass(conditions, config, ctx) {
 // send is queued in notification_failures for retry on the 5-min tick. Before
 // this, a provider outage lost the alert permanently AND any re-trigger of the
 // same event deduped to nothing.
+// FIX-172: the notices that can name a gift, by the switch that turns them on and by the channel a waiting one is stored under.
+const GIVING_PREFS = new Set(["portfolio_gifts", "task_assignments"]), GIVING_CHANNELS = new Set(["gift", "task_assignment", "portal_drift"]);
 async function notifyUserOnce({ org, userId, email, eventKey, channel, prefKind, subject, bodyHtml }) {
   if (!org || !userId || !email || !eventKey) return { sent: false, reason: "no_recipient" };
   if (prefKind && !(await userWantsEmail(userId, prefKind))) return { sent: false, reason: "opted_out" };
+  // FIX-172: asked before anything is reserved, so an admin's copy of the same notice still goes.
+  if (GIVING_PREFS.has(prefKind) && !(await require("../auth/access").mayHearGiving(userId, org.id))) return { sent: false, reason: "not_theirs_to_hear" };
   // MAIL-1: staff mail waits for onboarding. Asked before anything is reserved
   // or queued, so a refusal leaves no retry behind it.
   const gate = await orgMaySendEmail(org.id, mailPolicy.CATEGORY.STAFF);
@@ -837,6 +841,17 @@ async function retryFailedNotifications({ force = false } = {}) {
     const orgRows = await query("SELECT id, name FROM orgs WHERE id=?", [f.org_id]);
     if (!orgRows.length) { await run(`DELETE FROM notification_failures WHERE id=?`, [f.id]).catch(() => {}); continue; }
     const org = orgRows[0];
+    // FIX-172: it was written for the role they had then. Asked again, and if it isn't theirs to hear now it goes to the first
+    // admin, once, unless that admin has it already or turned these off. Another person's task is nobody else's email.
+    if (GIVING_CHANNELS.has(f.channel) && !(await require("../auth/access").mayHearGiving(f.recipient_user_id, f.org_id))) {
+      await run(`DELETE FROM notification_failures WHERE id=?`, [f.id]);
+      const a = f.channel === "task_assignment" ? null : await require("../auth/access").firstAdmin(f.org_id);
+      const [waits] = a ? await query("SELECT id FROM notification_failures WHERE org_id=? AND event_key=? AND recipient_user_id=?", [f.org_id, f.event_key, a.id]) : [];
+      if (!a || waits) continue;
+      const r = await notifyUserOnce({ org, userId: a.id, email: a.email, eventKey: f.event_key, channel: f.channel, prefKind: "portfolio_gifts", subject: f.subject, bodyHtml: f.body_html });
+      if (r.sent) delivered++; else if (r.reason === "send_failed") stillFailing++;
+      continue;
+    }
     const ok = await sendGiftAlertEmail(org, f.recipient_email, f.subject, f.body_html);
     if (ok) {
       // re-reserve the dedup row (so a later same-event trigger still dedups),
@@ -1123,11 +1138,12 @@ async function runWorkflowAction(action, { org, donor, ctx, config, recipeKey })
       // alert is exactly the failure mode this recipe exists to prevent. The
       // fallback is recorded in the run summary (assignedFallback) so the run
       // log tells the truth about who was actually alerted.
-      let owner = isOwner && donor?.assigned_to ? { id: donor.assigned_to, name: donor.assigned_to_name || "" } : null;
+      // FIX-172: an owner who may not hear about giving can't open the task either, so it counts as no owner.
+      let owner = isOwner && donor?.assigned_to && await require("../auth/access").mayHearGiving(donor.assigned_to, org.id) ? { id: donor.assigned_to, name: donor.assigned_to_name || "" } : null;
       let assignedFallback = false;
       if (isOwner && !owner) {
-        const admins = await query("SELECT id, name FROM users WHERE org_id=? AND role='admin' ORDER BY created_at ASC LIMIT 1", [org.id]);
-        if (admins.length) { owner = { id: admins[0].id, name: admins[0].name || "" }; assignedFallback = true; }
+        const admin = await require("../auth/access").firstAdmin(org.id);
+        if (admin) { owner = { id: admin.id, name: admin.name || "" }; assignedFallback = true; }
       }
       // BUILD-76 Part 7 (D.3 §2) — the default owner-alert title carries the
       // donor's context: lifetime and last gift, so the officer can pick up
@@ -1173,14 +1189,14 @@ async function runWorkflowAction(action, { org, donor, ctx, config, recipeKey })
       const seen = new Set();
       const push = u => { if (u && u.id && !seen.has(u.id)) { seen.add(u.id); recipients.push(u); } };
       let owner = null;
-      if (wantOwner && donor?.assigned_to) {
+      if (wantOwner && donor?.assigned_to && await require("../auth/access").mayHearGiving(donor.assigned_to, org.id)) {   // FIX-172
         const or = await query("SELECT id, name, email FROM users WHERE id=? AND org_id=?", [donor.assigned_to, org.id]);
         if (or.length) { owner = or[0]; push(or[0]); }
       }
       if (wantEd) {
         const admins = await query("SELECT id, name, email FROM users WHERE org_id=? AND role='admin' ORDER BY created_at ASC", [org.id]);
         admins.forEach(push);
-      }
+      } else if (!owner) push(await require("../auth/access").firstAdmin(org.id));   // FIX-172: "the owner" and there is none who may hear it
       // The task lands with whoever should own the thank-you: the assigned
       // officer if there is one, else the first admin (the ED).
       const taskOwner = owner || recipients[0] || null;
