@@ -12,6 +12,7 @@
 //      transaction saves nothing, and the log line says when a lock went and never whose
 //   §7 every pool in server/ survives a drop, with one planted that doesn't
 //   §8 an ordinary uncaught error still stops the server
+//   §9 FIX-205: a refund whose lock dropped is still written down once, and an auction item keeps one open payment page
 //
 // Proven able to fail: docs/history/FIX-197.md says which check goes red for each part taken out.
 const { spawn } = require("child_process");
@@ -60,7 +61,9 @@ const answer = (res, code, body) => { res.writeHead(code, { "Content-Type": "app
 const stand = fn => { const s = http.createServer((req, res) => { let b = ""; req.on("data", c => { b += c; }); req.on("end", () => fn(req, res, b)); });
   s.on("connection", c => { open.add(c); c.on("close", () => open.delete(c)); }); return s; };
 const mailSink = stand(async (req, res, b) => { await sleep(mailMs); try { mail.push(JSON.parse(b)); } catch { /* not a send */ } answer(res, 200, { id: `em_${mail.length}` }); });
+let card = null;   // FIX-205's own stand-in, while §9 runs
 const stripeStub = stand((req, res, b) => {
+  if (card) return card.answer(req, res, b);
   if (req.method === "POST" && req.url === "/v1/refunds") { refunds.push(b); return answer(res, 200, { id: `re_${refunds.length}`, object: "refund", status: "succeeded" }); }
   if (req.url.startsWith("/v1/charges/")) return answer(res, 200, { id: "ch", object: "charge", payment_method_details: { type: "card" }, balance_transaction: { id: "txn", object: "balance_transaction", fee: 103 } });
   answer(res, 404, { error: { type: "invalid_request_error", code: "resource_missing", message: "No such object" } });
@@ -263,6 +266,12 @@ async function workersCount() {
   const n = said(worker).length, d = n > 0 && await until(async () => { const x = (await (await fetch(`${web.base}/health`)).json()).worker?.pool?.dropped; return x?.count === n && x; }, 60000);
   ok("§1 /health counts the worker's too, as many as its log says", !!d && !Number.isNaN(Date.parse(d.lastAt)), { logged: n, d });
 }
+// §9: the lock drops while a refund or an auction payment is under way (tests/lib/fix205RefundChecks.js dropped).
+async function refundsOnce() {
+  await bothUp();
+  const RC = require("./lib/fix205RefundChecks"); card = RC.card();
+  try { await RC.dropped({ ok, q, db, st: card, base: () => web.base, secret: SECRET, drop: async key => { const pid = await keeperOf(key); if (pid) await end(pid); return !!pid; } }); } finally { card = null; }
+}
 async function realBug() {
   await bothUp();
   const gone = new Promise(r => web.child.once("exit", r)); web.child.kill("SIGUSR2");
@@ -277,7 +286,7 @@ async function realBug() {
     ports = { wire: await listen(wire), mail: await listen(mailSink), stripe: await listen(stripeStub) };
     const only = process.env.F197_ONLY;   // one part, while looking at a failure
     everyPool();
-    for (const part of [unused, inUse, allGone, campaigns, lockGone, here, workersCount, realBug])
+    for (const part of [unused, inUse, allGone, campaigns, lockGone, here, workersCount, refundsOnce, realBug])
       if (!only || only.split(",").includes(part.name)) await part().catch(e => ok(`${part.name} ran to the end: ${e.message}`, false, String(e.stack).split("\n").slice(1, 4)));
   } catch (e) { ok(`ran to the end: ${e.message}`, false); }
   finally {

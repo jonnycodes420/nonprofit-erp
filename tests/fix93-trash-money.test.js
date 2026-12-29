@@ -26,14 +26,17 @@ const CUSTOMERS = { cus_new: "gone@fix93.test", cus_both: "both@fix93.test", cus
 const json = (port, answer) => new Promise(done => {
   const srv = http.createServer((req, res) => {
     let b = ""; req.on("data", c => b += c);
-    req.on("end", () => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(answer(req, b))); });
+    req.on("end", () => { const a = answer(req, b); if (a.error) res.statusCode = a.error.status || 400; res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(a)); });
   });
   srv.on("error", () => done(null)); srv.listen(port, () => done(srv));
 });
 const STRIPE_WRITES = [];   // FIX-161: what was asked of Stripe that isn't a read
+const STRIPE_HAS = {};   // FIX-161: what Stripe holds under an id, when a check says so; { error } answers with one
 const ENDED = new Set();
 const stripeSays = req => {
   if (req.method !== "GET") STRIPE_WRITES.push(`${req.method} ${req.url}`);
+  const held = STRIPE_HAS[(req.url.match(/^\/v1\/[a-z_]+\/([^/?]+)/) || [])[1]];
+  if (held) return held;
   const cu = req.url.match(/^\/v1\/customers\/([^/?]+)/);
   if (cu) return { id: cu[1], object: "customer", email: CUSTOMERS[cu[1]] || null, name: "Card Holder" };
   const inv = req.url.match(/^\/v1\/invoices\/in_([^/?]+)/);
@@ -97,7 +100,7 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
   await q("DELETE FROM recurring_subscriptions WHERE id = 'rs93'");
   await toTrash("d93_gone"); await toTrash("d93_plan");
   await planRow();
-  const er = await api("POST", "/donors/d93_er/erase", tok, { confirm: "ERASE" });
+  const er = await api("POST", "/donors/d93_er/erase", tok, { confirm: "ERASE", planStays: true });
   ok("fixture: a person was erased", er.status === 200 && (await q("SELECT erased_at FROM donors WHERE id = 'd93_er'"))[0].erased_at, er.body);
   const goneBefore = await asTheyLie("d93_gone"), planBefore = await asTheyLie("d93_plan"), erBefore = await asTheyLie("d93_er");
 
@@ -274,6 +277,11 @@ const person = (id, name, email, more = "") => q(`INSERT INTO donors (id,org_id,
   // ── FIX-161: emptying the Trash, by hand or after 30 days, never loses a plan that can still charge a card
   await require("./lib/fix161Checks").stays({ ok, api, q, tok, ORG, landed, stripeWrites: () => STRIPE_WRITES, mail,
     renew: async k => { await fire(charge(k, `cus_${k}`, 1500)); await settle(); return { gift: (await giftsOf(k))[0], plan: await planOf(`sub_${k}`) }; } });
+
+  await require("./lib/fix161Checks").comesBack({ ok, q, ORG, ACCT, STRIPE_HAS, fire, stripeWrites: () => STRIPE_WRITES, mail, settle });
+  await require("./lib/fix161Checks").comesBackWhole({ ok, q, ORG, STRIPE_HAS, fire, stripeWrites: () => STRIPE_WRITES, settle });
+  await require("./lib/fix161Checks").said({ ok, api, q, tok, ORG, stripeWrites: () => STRIPE_WRITES });
+  await require("./lib/fix161Checks").settles({ ok, api, q, tok, ORG, STRIPE_HAS, stripeWrites: () => STRIPE_WRITES, mail, settle });
 
   if (stripe) stripe.close(); if (sink) sink.close();
   await closeDb(); summary();

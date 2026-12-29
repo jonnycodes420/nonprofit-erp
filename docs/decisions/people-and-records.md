@@ -720,6 +720,11 @@ Backend, Whisper transcription, and extraction logic are fully built and functio
   paused, or a Stripe subscription only their own record names. Never a sample. `purgePeople` decides, in its own transaction with
   the people locked, and skips anybody restored since the list was read; the count, the sentences, the audit rows and the clear-out
   read the `ids` and `stay` it answers, never the list they asked with. A clear-out that takes nobody writes no audit row.
+- **Erasing somebody whose card can still be charged is refused until a person says so** (FIX-161): `erasePerson` asks under its own
+  lock and answers `{ planLeft }`, the route 409 `active_plan`, unless `planStays` is exactly true. Never blocked outright. The record
+  counts the plans left running (`plans_left`). The words are `trashHolds.eraseSentence`.
+- **Cancel the plan is one confirm and one route** (FIX-161, `client/src/lib/cancelPlan.js`): Recurring, the Trash and the Erase box.
+  Add no second cancel. Whether they are emailed is `planTold.whoIsTold`, said before and kept to after.
 - **A new online person whose email is on somebody in the Trash** (FIX-93): their page and Home ask "Someone with this email
   is in Trash. Bring them back and merge?" (`server/donors/trashTwin.js`). An admin's yes opens
   the Merge screen, and they stay in the Trash until Merge (FIX-137, `server/dataHealth/mergeFromTrash.js`): the pair and the merge
