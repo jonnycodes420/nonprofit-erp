@@ -1,6 +1,9 @@
 // server/reports/printNamesRoutes.js · FIX-200. THE ADDRESSES OF "NAMES FOR THE ANNUAL REPORT".
 //
-//   GET  /reports/annual-names          the list for a year, what to look at first, and what this person may do with it
+//   GET  /reports/annual-names          the list for a year, what to look at first, and what this person may do with it: the first
+//                                       names of each part and how many there are in all, never more than 500 names in one answer
+//        ?part=level:50000&skip=100     the next names of one part
+//   GET  /reports/annual-names/level-counts?from=500000,100000   how many names each level would hold, while she types them
 //   GET  /reports/annual-names.csv      Level and Name, two columns. Never an amount
 //   POST /reports/annual-names/answer   how names print, or that they don't
 //   POST /reports/annual-names/undo     the answers just given, taken back
@@ -68,11 +71,19 @@ const said = fn => wrap(async (req, res) => {
 });
 
 app.get("/reports/annual-names", LANE.middleware, requireAuth, said(async (req, res) => {
-  const { placed } = await import("../../shared/printNames.js");
+  const { placed, copyText, firstPage, morePart } = await import("../../shared/printNames.js");
   const { current, p, list } = await listFor(req);
-  const years = await yearsTo(req.user.orgId, current), n = printing(placed(list.rows, list.levels));
+  if (req.query.part !== undefined) return res.json({ rows: morePart(list.rows, list.levels, String(req.query.part), Math.max(0, parseInt(req.query.skip, 10) || 0)) });
+  const years = await yearsTo(req.user.orgId, current), whole = placed(list.rows, list.levels), cantTakeAway = await takeAway(req, printing(whole)), page = firstPage(list.rows, list.levels);
   res.json({ year: p.year, yearMode: p.yearMode, label: (years.find(y => y.year === p.year) || { label: String(p.year) }).label, from: p.from, to: p.to, today: p.today, running: p.to >= p.today,
-    years, levels: list.levels, rows: list.rows, left: { anonymous: list.anonymousOnly.length, refunded: list.refunded.length }, cantTakeAway: await takeAway(req, n) });
+    years, levels: list.levels, ...page, left: { anonymous: list.anonymousOnly.length, refunded: list.refunded.length }, cantTakeAway, text: cantTakeAway ? "" : copyText(whole.sections, false) });
+}));
+
+app.get("/reports/annual-names/level-counts", LANE.middleware, requireAuth, said(async (req, res) => {
+  const { placed, LEVELS_MAX } = await import("../../shared/printNames.js"), { list } = await listFor(req);
+  const from = [...new Set(String(req.query.from || "").split(",").filter(x => /^\d{1,12}$/.test(x)).map(Number))].slice(0, LEVELS_MAX);
+  const { sections } = placed(list.rows, from.map(c => ({ name: String(c), fromCents: c })));
+  res.json({ counts: from.map(c => ({ fromCents: c, count: (sections.find(s => s.fromCents === c) || { rows: [] }).rows.length })) });
 }));
 
 // A viewer whose organization has turned exports off never reaches this (viewOnly.js isExportPath).

@@ -8,6 +8,7 @@
 //   §3 the amounts agree with Top donors, and open their gifts
 //   §4 answers: kept, changed, parted, merged, undone, erased
 //   §7 who may see and change it, and another organization
+//   §9 a long list: never more than 500 names in an answer, and the counts, the copy and the file still whole
 //   §8 the ways around the anonymous rule, and around "Don't print", that the first review found
 //
 // HOW IT WOULD GO RED (each planted and seen red, 2026-12-29): drop the anonymous rule in givenByName.js; place somebody by
@@ -294,6 +295,27 @@ async function seed() {
   ok("erasing Ann Lee leaves Joann Leeson's name, and erasing Bea Quill takes \"Bea and Max Quill\"", kept.includes("Joann Leeson and family") && !kept.includes("Bea and Max Quill"), kept);
   d = await get(); const older = find(d, "max"); await q("UPDATE donors SET deceased = true WHERE id = $1", [id("max")]); r = await onPage(older, { printAs: "Maxwell Quill" });
   ok("an answer from an older page is refused in words, and not kept", r.status === 409 && r.body.sentence === "Something changed since. Look again." && !(await q("SELECT 1 FROM print_names WHERE print_as = 'Maxwell Quill'")).length, r.body);
+
+  // ── §9 a long list comes in parts ──
+  await api("POST", `${AT}/levels`, T.admin, { levels: [{ name: "Patrons", from: "500" }, { name: "Friends", from: "20" }] });
+  await q(`INSERT INTO donors (id, org_id, name, created_by, created_by_name) SELECT '${id("big")}' || g, $1, CASE WHEN g <= 60 THEN 'LOUD ' ELSE 'Long ' END || translate(g::text, '0123456789', 'abcdefghij') || 'x', 'system:test', 'Test' FROM generate_series(1, 1300) g`, [O]);
+  await q(`INSERT INTO gifts (id, org_id, donor_id, amount, date, type, created_by, created_by_name) SELECT '${id("bigg")}' || g, $1, '${id("big")}' || g, CASE WHEN g > 1250 THEN 600 ELSE 25 END, $2, 'check', 'system:test', 'Test' FROM generate_series(1, 1300) g`, [O, `${Y}-03-03`]);
+  d = await get(); const C = d.counts, all = new Map(d.rows.map(x => [x.id, x]));
+  ok("a list of over 1,300 names answers with 500 at most", d.rows.length <= 500 && C.ready > 1200, [d.rows.length, C.ready]);
+  let twice = 0; const inPart = { off: x => x.off, ...Object.fromEntries(Object.keys(C.ask).map(k => [`ask:${k}`, x => x.ask && x.why[0].kind === k])), ...Object.fromEntries(C.sections.map((s, i) => [s.part, x => !x.ask && !x.off && x.cents >= s.fromCents && (!i || x.cents < C.sections[i - 1].fromCents)])) };
+  const total = { off: C.off, ...Object.fromEntries(Object.entries(C.ask).map(([k, v]) => [`ask:${k}`, v])), ...Object.fromEntries(C.sections.map(s => [s.part, s.count])) }, short = [];
+  for (const part of Object.keys(total)) {
+    let have = d.rows.filter(inPart[part]).length;
+    for (let i = 0; i < 5 && have < total[part]; i++) { const p = (await api("GET", `${AT}?${YEAR}&part=${encodeURIComponent(part)}&skip=${have}`, T.admin)).body.rows; if (!p.length || p.length > 500) break; for (const x of p) { if (all.has(x.id)) twice++; all.set(x.id, x); } have += p.length; }
+    if (have !== total[part]) short.push([part, have, total[part]]);
+  }
+  ok("asking for more of each part brings every name once, and as many as the counts say", !short.length && !twice && C.ask.case >= 60, [short, twice]);
+  const whole = PN.copyText(PN.placed([...all.values()], d.levels).sections, false).split("\n").sort().join("\n");
+  ok("Copy holds every name that prints, not only the ones on screen", d.text.split("\n").sort().join("\n") === whole && d.text.split("\n").filter(x => /^Long /.test(x)).length === 1240, d.text.length);
+  ok("and the file holds the same names", (await csv(T.admin, "")).text.trim().split("\r\n").length - 1 === C.ready);
+  const lc = (await api("GET", `${AT}/level-counts?${YEAR}&from=2000,50000,abc`, T.admin)).body.counts;
+  ok("the numbers beside the levels are of the whole list", lc.length === 2 && C.sections.every(s => lc.find(x => x.fromCents === s.fromCents).count === s.count), [lc, C.sections]);
+  r = await api("GET", `${AT}?${YEAR}&part=nothing&skip=-4`, T.admin); ok("a part that isn't there answers nothing", r.status === 200 && r.body.rows.length === 0, r.body);
 
   await clear(); await closeDb(); summary();
 })().catch(e => { console.error(e); process.exit(1); });

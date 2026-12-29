@@ -19,6 +19,8 @@ export const ASK_GROUPS = [
 ];
 export const ANONYMOUS_LINE = "And our anonymous donors";
 export const LEVELS_MAX = 20;
+// No answer holds more names than this (tests/security.test.js holds every list to it). The counts are always of the whole list.
+export const ROWS_MAX = 500, ASK_FIRST = 25, OFF_FIRST = 50;
 
 const n = x => Number(x).toLocaleString("en-US");
 export const count = (x, one, many) => `${n(x)} ${x === 1 ? one : many}`;
@@ -42,11 +44,37 @@ function rangeWords(level, above) {
   return level.fromCents > 0 ? (top === usd(level.fromCents) ? top : `${usd(level.fromCents)} to ${top}`) : `Under ${usd(above.fromCents)}`;
 }
 
+// The list in the parts the screen shows: "ask:<kind>", "off", and "level:<cents>" ("level:" with no levels).
+const levelPart = s => `level:${s.fromCents ?? ""}`;
+function partsOf(rows, levels) {
+  const { sections, below } = placed(rows, levels), ask = rows.filter(r => r.ask);
+  return { sections, below, parts: new Map([
+    ...ASK_GROUPS.map(g => [`ask:${g.kind}`, ask.filter(r => r.why[0].kind === g.kind)]), ["off", rows.filter(r => r.off)], ...sections.map(s => [levelPart(s), s.rows])]) };
+}
+// The next names of one part, after the ones the screen has.
+export const morePart = (rows, levels, part, skip) => (partsOf(rows, levels).parts.get(part) || []).slice(skip, skip + ROWS_MAX);
+// The first names of every part, never more than ROWS_MAX together, and how many there are of each in all. What the
+// questions leave is shared between the levels: a short level shows whole, and the long ones split the rest.
+export function firstPage(rows, levels) {
+  const { sections, below, parts } = partsOf(rows, levels), take = new Set();
+  for (const [part, of] of parts) if (!part.startsWith("level:")) of.slice(0, part === "off" ? OFF_FIRST : ASK_FIRST).forEach(r => take.add(r));
+  let room = ROWS_MAX - take.size;
+  [...sections].sort((a, b) => a.rows.length - b.rows.length).forEach((s, i, all) => {
+    const some = s.rows.slice(0, Math.floor(room / (all.length - i)));
+    some.forEach(r => take.add(r)); room -= some.length;
+  });
+  below.slice(0, room).forEach(r => take.add(r));
+  return { rows: rows.filter(r => take.has(r)), counts: {
+    ready: sections.reduce((m, s) => m + s.rows.length, 0), ask: Object.fromEntries(ASK_GROUPS.map(g => [g.kind, parts.get(`ask:${g.kind}`).length])),
+    off: parts.get("off").length, below: below.length, sections: sections.map(s => ({ part: levelPart(s), name: s.name, range: s.range, fromCents: s.fromCents, count: s.rows.length })) } };
+}
+
 // What Copy puts on the clipboard: the level's name, then one name a line. Names only.
 export function copyText(sections, anonymousLine) {
   const parts = sections.map(s => [s.name, ...s.rows.map(r => r.name)].filter(Boolean).join("\n"));
-  return [...parts, anonymousLine ? ANONYMOUS_LINE : ""].filter(Boolean).join("\n\n");
+  return withAnonymous(parts.join("\n\n"), anonymousLine);
 }
+export const withAnonymous = (text, on) => [text, on ? ANONYMOUS_LINE : ""].filter(Boolean).join("\n\n");
 // The same, as the CSV's rows: [level, name].
 export function csvRows(sections, anonymousLine) {
   return [["Level", "Name"], ...sections.flatMap(s => s.rows.map(r => [s.name, r.name])), ...(anonymousLine ? [["", ANONYMOUS_LINE]] : [])];

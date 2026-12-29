@@ -73,6 +73,7 @@ export const SURFACES = [
   { name: "reports.open", file: "components/reports/ReportAnswer.jsx", read: "An open report: its answer sentence, chart and next step", shows: ["gifts", "donors", "pledges", "saved_reports"] },
   { name: "reports.builder", file: "components/reports/ReportMaker.jsx", read: "The builder: a saved report's rules and name", shows: ["saved_reports"] },
   { name: "reports.print-names", file: "components/reports/PrintNames.jsx", read: "Names for the annual report: who is listed, what to look at, and how each name prints", shows: ["gifts", "donors", "households", "print_names"] },   // FIX-200
+  { name: "reports.print-levels", file: "components/reports/PrintNames.jsx", read: "Giving levels for printed lists: how many names each would hold", shows: ["gifts", "donors", "households", "print_names"] },   // FIX-200
   { name: "reports.run", file: "components/ReportBuilder.jsx", read: "A saved report on screen: its rows and totals", shows: ["gifts", "donors", "saved_reports"] },
   { name: "surveys.results", file: "components/Surveys.jsx", read: "A survey's answers and counts", shows: ["survey_responses"] },
   { name: "volunteers.counts", file: "components/VolunteerList.jsx", read: "Volunteers: the counts card", shows: ["volunteer_records", "donors"] },

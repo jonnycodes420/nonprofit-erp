@@ -3,8 +3,9 @@
 // The names to print for a year, couples together and anonymous donors never named: what to look at first, the list as it
 // prints, and who isn't on it. The server says who is listed and what to ask (server/reports/printNames.js); the levels, the
 // copy and their words are shared/printNames.js, so the screen, Copy and the file are one list. Nothing here sends anything,
-// and no amount is ever copied.
-import { useContext, useState } from "react";
+// and no amount is ever copied. The server sends the first names of each part and how many there are in all; Show more asks for
+// the next ones. What Copy puts on the clipboard comes from the server whole, so it never depends on what is on screen.
+import { useContext, useEffect, useState } from "react";
 import { apiFetch } from "../../api";
 import { T, Modal } from "../shared";
 import { Figure, FigureContext } from "../Figure";
@@ -15,7 +16,7 @@ import { downloadFile } from "../../lib/downloadFile";
 import { errorMessage } from "../../lib/domainError";
 import { isViewer } from "../../lib/viewOnly";
 import { displayDateLong } from "../../../../shared/displayDate";
-import { ASK_GROUPS, ANONYMOUS_LINE, placed, copyText, count, nameProblem, readLevels } from "../../../../shared/printNames.js";
+import { ASK_GROUPS, ANONYMOUS_LINE, placed, withAnonymous, count, nameProblem, readLevels } from "../../../../shared/printNames.js";
 
 const BTN = { background: T.greenDk, color: T.onFill, border: "none", borderRadius: 8, padding: "10px 18px", fontSize: 13.5, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" };
 const CHIP = { background: T.white, color: T.ink, border: "1px solid " + T.bg3, borderRadius: 8, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" };
@@ -27,7 +28,6 @@ const serif = (size, more) => ({ fontFamily: "var(--font-serif)", fontSize: size
 const names = n => count(n, "name", "names");
 const about = r => ({ people: r.people.map(p => p.id), basis: r.basis, told: r.told });
 const onFile = r => r.people.map(p => p.name).join(" and ");
-const GROUP_PAGE = 25, LEVEL_PAGE = 600;
 
 export function PrintNames({ year: startYear, yearMode, onYearMode, onOpenPerson }) {
   const [year, setYear] = useState(startYear || null);   // null: the server picks
@@ -36,6 +36,7 @@ export function PrintNames({ year: startYear, yearMode, onYearMode, onOpenPerson
   const qs = `${year ? `year=${year}&` : ""}yearMode=${yearMode}`;
   const { data: d, error, reload } = useLiveRead("reports.print-names", ["gift", "person", "totals", "fund", "report", "org"], () => apiFetch(`/reports/annual-names?${qs}`), [qs]);
   const canChange = !isViewer();
+  const [more, setMore] = useState({ of: null, rows: [] });   // names asked for since this answer; a fresh answer starts again
 
   // Every answer goes through here: it says what will happen, and offers Undo.
   const answer = async (answers, sentence) => {
@@ -77,10 +78,17 @@ export function PrintNames({ year: startYear, yearMode, onYearMode, onOpenPerson
     </div> : <div style={{ fontSize: 13.5, color: T.ink3, padding: "20px 0" }}>Reading the year's names…</div>}
   </div>;
 
-  const ask = d.rows.filter(r => r.ask), off = d.rows.filter(r => r.off);
-  const { sections, below } = placed(d.rows, d.levels);
-  const ready = sections.reduce((n, s) => n + s.rows.length, 0), sayAnonymous = anonymousLine && d.left.anonymous > 0;
-  const text = copyText(sections, sayAnonymous);
+  const extra = more.of === d ? more.rows : [], had = new Set(d.rows.map(r => r.id)), rows = [...d.rows, ...extra.filter(r => !had.has(r.id))];
+  const ask = rows.filter(r => r.ask), off = rows.filter(r => r.off), C = d.counts, needs = Object.values(C.ask).reduce((a, b) => a + b, 0);
+  const here = placed(rows, d.levels).sections, sections = C.sections.map(s => ({ ...s, rows: (here.find(h => h.fromCents === s.fromCents) || { rows: [] }).rows }));
+  const ready = C.ready, sayAnonymous = anonymousLine && d.left.anonymous > 0;
+  const text = withAnonymous(d.text, sayAnonymous);
+  const showMore = async (part, skip) => {
+    setBusy(true); setProblem("");
+    try { const got = await apiFetch(`/reports/annual-names?year=${d.year}&yearMode=${d.yearMode}&part=${encodeURIComponent(part)}&skip=${skip}`); setMore(m => ({ of: d, rows: [...(m.of === d ? m.rows : []), ...got.rows] })); }
+    catch (e) { setProblem(errorMessage(e, "Those names didn't load. Try again.")); }
+    finally { setBusy(false); }
+  };
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); setCopied({ text }); setProblem(""); }
     catch { setCopied(null); setProblem("Couldn't copy. Download the list instead."); }
@@ -94,8 +102,8 @@ export function PrintNames({ year: startYear, yearMode, onYearMode, onOpenPerson
       <div style={{ fontSize: 13.5, color: T.ink2, marginTop: 6 }}>Pick another year, or bring in your gifts.</div></div>
       : <div style={{ ...PAGE, padding: "20px 24px", display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ flex: "1 1 320px" }}>
-          <div data-testid="pn-ready" style={serif(22)}>{count(ready, "name is", "names are")} ready to print{ask.length ? `, and ${ask.length.toLocaleString("en-US")} ${ask.length === 1 ? "needs" : "need"} a look` : ""}.</div>
-          <div style={{ fontSize: 13, color: T.ink3, marginTop: 5, lineHeight: 1.5 }}>{[ask.length ? "The ones that need a look stay out of the copy until you answer." : "",
+          <div data-testid="pn-ready" style={serif(22)}>{count(ready, "name is", "names are")} ready to print{needs ? `, and ${needs.toLocaleString("en-US")} ${needs === 1 ? "needs" : "need"} a look` : ""}.</div>
+          <div style={{ fontSize: 13, color: T.ink3, marginTop: 5, lineHeight: 1.5 }}>{[needs ? "The ones that need a look stay out of the copy until you answer." : "",
             d.running ? `The year isn't over: this counts gifts received through ${displayDateLong(d.today)}.` : ""].filter(Boolean).join(" ")}</div>
           {d.cantTakeAway && ready > 0 && <div data-testid="pn-cant-take" style={{ fontSize: 13, color: T.ink2, marginTop: 5, lineHeight: 1.5 }}>{d.cantTakeAway}</div>}
         </div>
@@ -110,8 +118,8 @@ export function PrintNames({ year: startYear, yearMode, onYearMode, onOpenPerson
       <h2 style={serif(20, { margin: "0 0 2px", fontWeight: 600 })}>Look at these first</h2>
       <div style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>{canChange ? "Answer once. Steward remembers it for next year's report." : "These wait for somebody who can change them."}</div>
       <div style={{ ...PAGE, borderLeft: "4px solid " + T.gold500 }}>
-        {ASK_GROUPS.map(g => ({ ...g, rows: ask.filter(r => r.why[0].kind === g.kind) })).filter(g => g.rows.length).map((g, i, all) =>
-          <AskGroup key={`${d.year}-${g.kind}`} g={g} last={i === all.length - 1} canChange={canChange} busy={busy} onAnswer={answer} />)}
+        {ASK_GROUPS.map(g => ({ ...g, total: C.ask[g.kind], rows: ask.filter(r => r.why[0].kind === g.kind) })).filter(g => g.rows.length).map((g, i, all) =>
+          <AskGroup key={`${d.year}-${g.kind}`} g={g} last={i === all.length - 1} canChange={canChange} busy={busy} onAnswer={answer} onMore={showMore} />)}
       </div>
     </section>}
 
@@ -119,7 +127,7 @@ export function PrintNames({ year: startYear, yearMode, onYearMode, onOpenPerson
       <h2 style={serif(20, { margin: "0 0 2px", fontWeight: 600 })}>The list, as it prints</h2>
       <div style={{ fontSize: 13, color: T.ink3, marginBottom: 12 }}>By last name. Choose a name to see their giving{canChange ? " or change how it's printed" : ""}.</div>
       <div data-testid="pn-page" style={{ ...PAGE, padding: "10px clamp(18px, 3vw, 32px) 28px" }}>
-        {sections.map(s => <Section key={`${d.year}-${s.name}`} s={s} onOpen={setOpen} />)}
+        {sections.map(s => <Section key={`${d.year}-${s.name}`} s={s} busy={busy} onOpen={setOpen} onMore={showMore} />)}
         {sayAnonymous && <div style={serif(15, { fontStyle: "italic", marginTop: 24 })}>{ANONYMOUS_LINE}</div>}
       </div>
     </section>}
@@ -131,27 +139,27 @@ export function PrintNames({ year: startYear, yearMode, onYearMode, onOpenPerson
           {d.rows.length > 0 && <label style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6, fontSize: 13.5 }}>
             <input type="checkbox" checked={anonymousLine} onChange={e => setAnonymousLine(e.target.checked)} style={{ accentColor: T.greenDk, width: 16, height: 16, flex: "none" }} />End the list with "{ANONYMOUS_LINE}"</label>}</div>}
         {d.left.refunded > 0 && <div style={LINE}>{left("refunded", d.left.refunded)}<strong> had everything refunded.</strong></div>}
-        {below.length > 0 && <div style={LINE}>{left("below", below.length)}<strong> gave less than your lowest level.</strong> Lower it to include them.</div>}
-        {off.length > 0 && <Off rows={off} onOpen={setOpen} />}
+        {C.below > 0 && <div style={LINE}>{left("below", C.below)}<strong> gave less than your lowest level.</strong> Lower it to include them.</div>}
+        {off.length > 0 && <Off rows={off} total={C.off} busy={busy} onOpen={setOpen} onMore={showMore} />}
         <div style={{ padding: "12px 0" }}>Pledges not paid yet, scheduled gifts, people in the Trash and sample data aren't counted.</div>
       </div>
     </section>
     {open && <OneName r={open} d={d} canChange={canChange} busy={busy} onClose={() => setOpen(null)} onAnswer={answer} onOpenPerson={onOpenPerson} />}
-    {levelsOpen && <Levels rows={d.rows} start={d.levels} onClose={() => setLevelsOpen(false)} onSaved={() => { setLevelsOpen(false); reload(); }} />}
+    {levelsOpen && <Levels d={d} start={d.levels} onClose={() => setLevelsOpen(false)} onSaved={() => { setLevelsOpen(false); reload(); }} />}
   </div>;
 }
 
 const willPrint = name => `"${name}" will print.`;
 const wontPrint = r => `${r.name || onFile(r)} won't print.`;
 
-function AskGroup({ g, last, canChange, busy, onAnswer }) {
-  const [typed, setTyped] = useState({}), [n, setN] = useState(GROUP_PAGE);
-  const rows = g.rows.slice(0, n), key = r => `${r.id}:${r.basis}`, nameOf = r => typed[key(r)] ?? r.name;
+function AskGroup({ g, last, canChange, busy, onAnswer, onMore }) {
+  const [typed, setTyped] = useState({});
+  const rows = g.rows, key = r => `${r.id}:${r.basis}`, nameOf = r => typed[key(r)] ?? r.name;
   const print = list => onAnswer(list.map(r => ({ ...about(r), printAs: nameOf(r).trim() })), list.length === 1 ? willPrint(nameOf(list[0]).trim()) : `${names(list.length)} will print as shown.`);
   return <div data-testid="pn-group" data-kind={g.kind} style={{ padding: "14px 22px 6px", borderBottom: last ? "none" : "1px solid " + T.hair }}>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, minHeight: 34 }}>
       <div style={{ fontSize: 13, fontWeight: 700, color: T.ink2 }}>{g.title}</div>
-      {canChange && g.all && rows.length > 1 && <button type="button" style={CHIP} disabled={busy} onClick={() => print(rows)}>Print {rows.length < g.rows.length ? "these" : "all"} {rows.length} as shown</button>}
+      {canChange && g.all && rows.length > 1 && <button type="button" style={CHIP} disabled={busy} onClick={() => print(rows)}>Print {rows.length < g.total ? "these" : "all"} {rows.length} as shown</button>}
     </div>
     {rows.map(r => <div key={key(r)} data-testid="pn-ask-row" style={{ display: "flex", flexWrap: "wrap", gap: "8px 16px", alignItems: "center", padding: "10px 0" }}>
       <div style={{ flex: "1 1 300px", fontSize: 13.5, color: T.ink2, lineHeight: 1.45, overflowWrap: "anywhere" }}>{r.name ? null : <strong style={{ color: T.ink }}>{onFile(r)}. </strong>}{r.why.map(w => w.words).join(" ")}</div>
@@ -161,28 +169,26 @@ function AskGroup({ g, last, canChange, busy, onAnswer }) {
         <button type="button" disabled={busy} style={CHIP} onClick={() => onAnswer([{ ...about(r), off: true }], wontPrint(r))}>Don't print</button>
       </div> : <div style={{ flex: "1 1 280px", fontSize: 14, color: T.ink }}>{r.name}</div>}
     </div>)}
-    {g.rows.length > n && <button type="button" style={{ ...CHIP, margin: "6px 0 12px" }} onClick={() => setN(n + GROUP_PAGE)}>Show more ({(g.rows.length - n).toLocaleString("en-US")} left)</button>}
+    {g.total > rows.length && <button type="button" disabled={busy} style={{ ...CHIP, margin: "6px 0 12px" }} onClick={() => onMore(`ask:${g.kind}`, rows.length)}>Show more ({(g.total - rows.length).toLocaleString("en-US")} left)</button>}
   </div>;
 }
 
-function Section({ s, onOpen }) {
-  const [n, setN] = useState(LEVEL_PAGE);
+function Section({ s, busy, onOpen, onMore }) {
   return <div data-testid="pn-section" style={{ marginTop: 22 }}>
     {s.name && <div style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px", alignItems: "baseline", borderBottom: "1px solid " + T.gold500, paddingBottom: 6, marginBottom: 10 }}>
-      <span style={serif(19, { fontWeight: 600, overflowWrap: "anywhere" })}>{s.name}</span><span style={{ fontSize: 12.5, color: T.ink3 }}>{s.range} · {names(s.rows.length)}</span></div>}
+      <span style={serif(19, { fontWeight: 600, overflowWrap: "anywhere" })}>{s.name}</span><span style={{ fontSize: 12.5, color: T.ink3 }}>{s.range} · {names(s.count)}</span></div>}
     <div style={{ columnWidth: 250, columnGap: 28 }}>
-      {s.rows.slice(0, n).map(r => <button key={r.id} type="button" data-testid="pn-name" onClick={() => onOpen(r)}
+      {s.rows.map(r => <button key={r.id} type="button" data-testid="pn-name" onClick={() => onOpen(r)}
         style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none", padding: "5px 0", fontSize: 15, color: T.ink, cursor: "pointer", breakInside: "avoid", overflowWrap: "anywhere", fontFamily: "var(--font-sans)" }}>{r.name}</button>)}
     </div>
-    {s.rows.length > n && <button type="button" style={{ ...CHIP, marginTop: 10 }} onClick={() => setN(n + LEVEL_PAGE)}>Show more ({(s.rows.length - n).toLocaleString("en-US")} left)</button>}
+    {s.count > s.rows.length && <button type="button" data-testid="pn-more" disabled={busy} style={{ ...CHIP, marginTop: 10 }} onClick={() => onMore(s.part, s.rows.length)}>Show more ({(s.count - s.rows.length).toLocaleString("en-US")} left)</button>}
   </div>;
 }
 
-function Off({ rows, onOpen }) {
-  const [all, setAll] = useState(false), shown = all ? rows : rows.slice(0, 50);
-  return <div data-testid="pn-off" style={LINE}><strong>{rows.length.toLocaleString("en-US")} you chose not to print:</strong>
-    {shown.map((r, i) => <span key={r.id}>{i ? ", " : " "}<button type="button" style={NAME} onClick={() => onOpen(r)}>{r.name || onFile(r)}</button></span>)}
-    {shown.length < rows.length && <> <button type="button" style={NAME} onClick={() => setAll(true)}>Show all</button></>}</div>;
+function Off({ rows, total, busy, onOpen, onMore }) {
+  return <div data-testid="pn-off" style={LINE}><strong>{total.toLocaleString("en-US")} you chose not to print:</strong>
+    {rows.map((r, i) => <span key={r.id}>{i ? ", " : " "}<button type="button" style={NAME} onClick={() => onOpen(r)}>{r.name || onFile(r)}</button></span>)}
+    {rows.length < total && <> <button type="button" disabled={busy} style={NAME} onClick={() => onMore("off", rows.length)}>Show more</button></>}</div>;
 }
 
 function OneName({ r, d, canChange, busy, onClose, onAnswer, onOpenPerson }) {
@@ -211,15 +217,18 @@ const dollars = c => (c % 100 ? (c / 100).toFixed(2) : String(c / 100));
 let lineNo = 0;
 const line = (name = "", from = "") => ({ key: ++lineNo, name, from });
 
-function Levels({ rows, start, onClose, onSaved }) {
+function Levels({ d, start, onClose, onSaved }) {
   const [L, setL] = useState(() => (start.length ? start.map(l => line(l.name, dollars(l.fromCents))) : [line()]));
   const [problem, setProblem] = useState(""), [busy, setBusy] = useState(false), [touched, setTouched] = useState(false);
   const change = next => { setL(next); setTouched(true); setProblem(""); };
   const set = (key, k, v) => change(L.map(l => (l.key === key ? { ...l, [k]: v } : l)));
-  // The counts beside the boxes are the list behind them, placed by what is typed so far.
+  // The counts beside the boxes are of the whole list, placed by what is typed so far.
   const cents = l => (String(l.from).trim() ? typedCents(l.from) : null), whole = L.filter(l => l.name.trim() && cents(l) != null && cents(l) >= 0);
-  const { sections } = placed(rows, whole.map(l => ({ name: l.name.trim(), fromCents: cents(l) })));
-  const inIt = l => (sections.find(s => s.fromCents === cents(l) && s.name === l.name.trim()) || { rows: [] }).rows.length;
+  const typedNow = [...new Set(whole.map(cents))].sort((a, b) => a - b).join(), [asked, setAsked] = useState(typedNow);
+  useEffect(() => { const t = setTimeout(() => setAsked(typedNow), 250); return () => clearTimeout(t); }, [typedNow]);
+  const { data: counted } = useLiveRead("reports.print-levels", ["gift", "person", "totals", "fund", "report", "org"],
+    () => (asked ? apiFetch(`/reports/annual-names/level-counts?year=${d.year}&yearMode=${d.yearMode}&from=${asked}`) : { counts: [] }), [asked, d.year, d.yearMode]);
+  const inIt = l => { const c = asked === typedNow && counted && counted.counts.find(x => x.fromCents === cents(l)); return c ? names(c.count) : ""; };
   const save = async e => {
     e.preventDefault();
     const levels = L.map(({ name, from }) => ({ name, from: String(from) })), read = readLevels(levels, typedCents);
@@ -236,7 +245,7 @@ function Levels({ rows, start, onClose, onSaved }) {
         <input aria-label="Name of the level" placeholder="Name of the level" value={l.name} maxLength={80} onChange={e => set(l.key, "name", e.target.value)} style={{ ...FIELD, flex: "1 1 180px", width: "auto" }} />
         <span style={{ fontSize: 13, color: T.ink2 }}>from $</span>
         <AmountInput aria-label="Lowest amount" value={l.from} onChange={e => set(l.key, "from", e.target.value)} style={{ ...FIELD, width: 92 }} />
-        <span data-testid="pn-level-count" style={{ fontSize: 13, color: T.ink3, width: 70 }}>{whole.includes(l) ? names(inIt(l)) : ""}</span>
+        <span data-testid="pn-level-count" style={{ fontSize: 13, color: T.ink3, width: 70 }}>{whole.includes(l) ? inIt(l) : ""}</span>
         <button type="button" aria-label={`Remove ${l.name || "level"}`} style={{ ...CHIP, padding: "8px 11px" }} onClick={() => change(L.filter(x => x.key !== l.key))}>Remove</button>
       </div>)}
       <button type="button" style={CHIP} onClick={() => change([...L, line()])}>Add a level</button>
