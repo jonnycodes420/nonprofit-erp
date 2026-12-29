@@ -27,23 +27,23 @@ function figureOf(a) {
   return null;
 }
 
-async function figuresBack(query, orgId, requestId, parse, want = 2) {
+async function figuresBack(query, orgId, requestId, parse, viewer, want = 2) {
   const out = [];
   let id = requestId ? String(requestId) : null;
   for (let back = 0; id && back < 12 && out.length < want; back++) {
-    const [m] = await query(`SELECT id, read FROM voice_memos WHERE id=? AND org_id=? AND source LIKE 'atlas%' AND created_at > NOW() - INTERVAL '7 days'`, [id, orgId]);
+    const [m] = await query(`SELECT id, read, donor_ids FROM voice_memos WHERE id=? AND org_id=? AND source LIKE 'atlas%' AND created_at > NOW() - INTERVAL '7 days'`, [id, orgId]);
     if (!m) break;
     const read = parse(m.read) || {};
     const at = read.atlas || {};
-    for (const a of Object.values(read.answers || {}).reverse()) { const f = figureOf(a); if (f && out.length < want) out.push(f); }
+    for (const a of (await require("./whose").keptFor(viewer, orgId, m, parse)).answers.reverse()) { const f = figureOf(a); if (f && out.length < want) out.push(f); }
     if (at.threadEnd) break;
     id = at.follows || null;
   }
   return out;
 }
 
-async function run(st, { query, orgId, parse }) {
-  const [b, a] = await figuresBack(query, orgId, st.follows, parse);   // newest first: b is the later question
+async function run(st, { query, orgId, parse, viewer }) {
+  const [b, a] = await figuresBack(query, orgId, st.follows, parse, viewer);   // newest first: b is the later question
   if (!a || !b) return { line: "I need two figures in this conversation to compare. Ask each one (\"How much did we raise in October?\", then \"And in November?\"), then ask me which was better." };
   const d = b.cents - a.cents;
   if (!d) return { line: `They were the same: ${usd(b.cents)} ${b.words} and ${usd(a.cents)} ${a.words}.` };

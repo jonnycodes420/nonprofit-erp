@@ -51,8 +51,10 @@ app.get("/figures/:source/rows", requireAuth, wrap(async (req, res) => {
   if (String(req.params.source) === "why" && params.q === "more" && !(await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId))) {
     return res.status(403).json({ error: "major_gifts_only" });
   }
+  if (String(req.params.source) === "why" && params.q === "more") require("../auth/roleRules").took(req, "majorGifts");
   // WEALTH-1: a figure whose question names the Wealth Score opens only for someone who may see it.
-  if (require("../wealth/access").names(params) && !(await require("../wealth/access").maySee(req.user.userId, req.user.orgId))) return res.status(403).json(require("../wealth/access").REFUSAL);
+  const WA = require("../wealth/access");
+  if (WA.names(params)) { if (!(await WA.maySee(req.user.userId, req.user.orgId))) return res.status(403).json(WA.REFUSAL); require("../auth/roleRules").took(req, "wealth"); }
   try {
     const out = await figureSources.figure(req.user.orgId, { key: String(req.params.source), params },
       { computeRetentionRate, computeDriftForDonors }, { page, pageSize });
@@ -75,7 +77,9 @@ async function figureRowsFor(req, res) {
   if (String(req.params.source) === "why" && params.q === "more" && !(await require("../wealth/prospect").canSee(req.user.userId, req.user.orgId))) {
     res.status(403).json({ error: "major_gifts_only" }); return null;
   }
-  if (require("../wealth/access").names(params) && !(await require("../wealth/access").maySee(req.user.userId, req.user.orgId))) { res.status(403).json(require("../wealth/access").REFUSAL); return null; }   // WEALTH-1
+  if (String(req.params.source) === "why" && params.q === "more") require("../auth/roleRules").took(req, "majorGifts");
+  const WA = require("../wealth/access");   // WEALTH-1
+  if (WA.names(params)) { if (!(await WA.maySee(req.user.userId, req.user.orgId))) { res.status(403).json(WA.REFUSAL); return null; } require("../auth/roleRules").took(req, "wealth"); }
   try {
     const rows = await figureSources.allRows(req.user.orgId, { key: String(req.params.source), params },
       { computeRetentionRate, computeDriftForDonors });
@@ -205,10 +209,11 @@ app.put("/saved-reports/:id", requireAuth, checkWriteAccess, wrap(async (req, re
   const v = RB.validateDefinition(def, { customDefs: await rbCustomDefs(req.user.orgId) });
   if (!v.ok) return res.status(400).json({ error: v.errors.join(" ") });
   const schedule = req.body && "schedule" in req.body ? (RB.SCHEDULES.includes(req.body.schedule) ? req.body.schedule : null) : r.schedule;
-  await run(`UPDATE saved_reports SET name=?, question=?, definition=?, shared=?, schedule=?, updated_at=NOW() WHERE id=? AND org_id=?`,
+  // FIX-181: a group can keep up with this report, and an approved email can go to that group.
+  const { said } = await require("../core/ownRules").around("saved_reports", req, r.id, () => run(`UPDATE saved_reports SET name=?, question=?, definition=?, shared=?, schedule=?, updated_at=NOW() WHERE id=? AND org_id=?`,
     [String(req.body?.name ?? r.name).trim().slice(0, 120) || r.name, req.body?.question ?? r.question, JSON.stringify(def),
-     typeof req.body?.shared === "boolean" ? req.body.shared : r.shared, schedule, r.id, req.user.orgId]);
-  res.json({ ok: true });
+     typeof req.body?.shared === "boolean" ? req.body.shared : r.shared, schedule, r.id, req.user.orgId]));
+  res.json({ ok: true, ...(said ? { waits: said } : {}) });
 }));
 
 // SAFE-5 item 5: Delete goes through the one Remove (removal.js kind saved_report): the confirm's words, the

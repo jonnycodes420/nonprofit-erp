@@ -23,7 +23,7 @@
 // controls in Reports.jsx (REPORT_DEFS); tests/fix2-b-reports.test.js holds
 // the two lists equal.
 export const TAB_IDS = ["giving-summary", "by-group", "lybunt", "sybunt", "retention", "top-donors",
-  "week-in-review", "three-year", "annual", "solicitations", "bookkeeper", "year-over-year"];
+  "week-in-review", "three-year", "annual", "annual-names", "solicitations", "bookkeeper", "year-over-year"];
 
 // A standard report that IS one of the reports above (the same handler, the
 // same computation) is not listed twice: its id lands on the richer one.
@@ -86,7 +86,7 @@ export const REPORT_TABS = [
   { id: START_TAB, label: "Start here",
     items: ["giving-summary", "lybunt", "std:first-time", "std:monthly-givers", "std:by-fund", "std:pledges-outstanding", "std:top-50", "std:grant-deadlines-90"] },
   { id: "big-picture", label: "The big picture",
-    items: ["giving-summary", "year-over-year", "three-year", "annual", "std:by-month", "retention", "week-in-review"] },
+    items: ["giving-summary", "year-over-year", "three-year", "annual", "annual-names", "std:by-month", "retention", "week-in-review"] },
   { id: "donors", label: "Donors",
     items: ["lybunt", "sybunt", "std:lapsed-24", "top-donors", "std:first-time", "std:monthly-givers", "std:donors-by-wealth"] },
   { id: "money", label: "Money in",
@@ -110,6 +110,7 @@ export const TAB_QUESTIONS = {
   "week-in-review": "What happened last week: gifts, asks, moves and tasks?",
   "three-year": "How did each donor give over the last three years?",
   annual: "The year on one page.",
+  "annual-names": "Whose names do we print, and how?",   // FIX-200
   solicitations: "Who was asked, by whom, and what came of it?",
   bookkeeper: "Every gift, ready for the books.",
   "year-over-year": "How does each year compare with the one before?",

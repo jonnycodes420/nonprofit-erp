@@ -26,7 +26,7 @@ const {
   escapeHtml, escHtmlWf, foldEmail, fromWithDisplayName,
   matchImpactUpdates, notifyUserOnce, orgSendingIdentity, orgTime, orgToday, orgTz, parseCrop,
   parsePortalCookies, PORTAL_COOKIE, portalCardTheme, portalLinkEmailLimiter, portalLinkIpLimiter,
-  portalMutationLimiter, publicAppUrl, query, ratesMod, RECOVERY_SECRET, resend,
+  portalMutationLimiter, portalTimeline, publicAppUrl, query, ratesMod, RECOVERY_SECRET, resend,
   resolvePortalPagePublic, run, sendDonorLifecycleEmail, setPortalCookie, sha256hex, smartAmountsMod, stripe,
   toCents, toDollars, wrap,
 } = ctx;
@@ -700,12 +700,11 @@ app.get("/portal/:orgSlug/me", requirePortalSession, wrap(async (req, res) => {
     null,
     query(
       `SELECT g.id, g.date, g.amount, g.type, COALESCE(c.donor_facing_name, c.name, g.campaign) AS campaign,
-              ${require("../shared/publicFacts").DONOR_FUND_NAME("f")} AS fund, g.stripe_payment_id IS NOT NULL AS online,   -- FIX-82 item 3
+              ${require("../shared/publicFacts").GIFT_FUND_NAME("g")} AS fund, g.stripe_payment_id IS NOT NULL AS online,   -- FIX-82 item 3, FIX-236
               g.recurring_subscription_id IS NOT NULL AS recurring,
               r.id AS receipt_id, r.receipt_number
        FROM gifts g
        LEFT JOIN campaigns c ON c.id = g.campaign_id AND c.org_id = g.org_id
-       LEFT JOIN fin_funds f ON f.id = g.fund_id AND f.org_id = g.org_id
        LEFT JOIN receipts r ON r.gift_id = g.id AND r.org_id = g.org_id AND r.voided_at IS NULL AND r.type = 'gift'
        WHERE g.org_id = ? AND g.donor_id = ANY(?) AND ${NUMBERS.money.MONEY("g")}
        ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC LIMIT 500`,

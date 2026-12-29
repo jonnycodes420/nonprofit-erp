@@ -699,6 +699,7 @@ async function recordGift(o) {
   // this gift landed. Then the event is ready and is relayed onto the queue.
   // MONEY-2 item 2: the gift's audit row when no filed request will write one (a webhook, a worker), and its posting.
   await require("../money/giftAudit").afterGift(query, { orgId, giftId, donorId: o.donorId, amount, date, door: o.door || o.source || null, actorId, actorName, posted, reference: o.stripePaymentId || o.externalId || null });
+  if (o.fundLines) await require("../donors/giftFundLines").writeLines(run, orgId, giftId, o.fundLines, { id: actorId, name: actorName });   // FIX-236: before the event, or the thank-you is written as if all of it went to the largest part
   // FIX-45/57: a caller a person is waiting on (To confirm) passes
   // `deferTriggers`, and the relay waits for its start(), after the answer.
   await OUTBOX.markReady(ev.id, {
@@ -850,7 +851,7 @@ async function writeGiftExtras(orgId, gift, extras, { actorId = null, actorName 
   const result = { softCredits: 0, tributeNotice: null, matchPledgeId: null };
   if (!gift || !extras) return result;
   if (Array.isArray(extras.softCredits)) {
-    await run("DELETE FROM gift_soft_credits WHERE gift_id=? AND org_id=?", [gift.id, orgId]);
+    await run("DELETE FROM gift_soft_credits WHERE gift_id=? AND org_id=? AND NOT (donor_id = ANY(?::text[]))", [gift.id, orgId, extras.keepCredits || []]);   // FIX-232
     for (const s of extras.softCredits) {
       await run(`INSERT INTO gift_soft_credits (id,org_id,gift_id,donor_id,amount,pct,role,created_by,created_by_name)
                  VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (gift_id, donor_id) DO NOTHING`,

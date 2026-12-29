@@ -58,6 +58,7 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
   transactional exception; adding another needs the same deliberate human decision. (BUILD-75)
 - **Refuse an unknown merge field at save, naming every bad token.** A field with no value for a donor
   is named and that letter is left out with the reason; never printed blank (`shared/ackLetter.js`). (BUILD-98)
+- **Letters name a fund only by its public name,** and a gift split between funds by none (`GIFT_FUND_NAME`). A letter that needs `{{fund}}` and has none isn't printed and says where to add it; a line of `{{gift_list}}` drops its brackets. (FIX-236)
 - **An acknowledgment letter's amount is the gift rows summed in integer cents,** one letter per donor
   listing every gift in the batch. Year-end statements are pinned to foot the same way. (BUILD-98)
 - **Printing changes nothing; marking is its own press.** `POST /acknowledgments/mark` stamps

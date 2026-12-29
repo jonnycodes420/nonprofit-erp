@@ -27,6 +27,7 @@ module.exports = function sourceModules({ FigureParamError, query }) {
     require("../atlas/weekSources")(),   // ATLAS-17 item 6: what changed this week, people added and imports
     require("../core/bellSources")({ query }),   // FIX-118: the gifts and refunds past the 40 the bell lists
     require("../outreach/journeyAddSources")(),   // FIX-206: who an add to a journey started before it stopped, and who it didn't reach
+    require("./printNamesSources")({ FigureParamError, query }),   // FIX-200: the gifts behind a printed name, and who isn't on the list
     require("../core/phone/sources")({ query }),   // FIX-119: the gifts that would have rung her phone
   );
 };

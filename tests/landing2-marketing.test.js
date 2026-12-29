@@ -203,7 +203,7 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     ok("every route's page has a component", ROUTES.every(r => new RegExp("\\b" + r.page + ":").test(pageKeys)), ROUTES.filter(r => !new RegExp("\\b" + r.page + ":").test(pageKeys)).map(r => r.page));
     ok("route paths are unique, and every route has a title and a description",
       new Set(ROUTES.map(r => r.path)).size === ROUTES.length && ROUTES.every(r => r.title && r.description && r.description.length > 30));
-    const brief = ["/", "/platform", "/crm", "/volunteer", "/agent", "/connections", "/onboarding", "/features", "/why", "/leadership", "/move", "/move/spreadsheet", "/move/crm", "/for", "/security", "/about", "/partners", "/contact", "/book", "/resources", "/guides", "/templates", "/articles", "/articles/state-of-retention", "/glossary", "/faq", "/help", "/whats-new", "/tools", "/tools/retention", "/tools/lapsed-cost", "/tools/thermometer", "/tools/lost-and-found", "/privacy", "/legal/accessibility"];
+    const brief = ["/", "/crm", "/volunteer", "/connections", "/onboarding", "/features", "/why", "/leadership", "/move", "/move/spreadsheet", "/move/crm", "/for", "/security", "/about", "/partners", "/contact", "/book", "/resources", "/guides", "/templates", "/articles", "/articles/state-of-retention", "/glossary", "/faq", "/help", "/whats-new", "/tools", "/tools/retention", "/tools/lapsed-cost", "/tools/thermometer", "/tools/lost-and-found", "/privacy", "/legal/accessibility"];
     ok("every page the brief names is routed", brief.every(p => known.has(p)), brief.filter(p => !known.has(p)));
     // HONEST-1 item 6: the draft at /legal/privacy lacked the Google Limited Use
     // disclosure, so Google verification read the wrong page. Every Privacy link is
@@ -219,6 +219,9 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     const termsLinks = [...ALL.matchAll(/(?:href|to)=\{?["'`]([^"'`]*)["'`]\}?[^>]*>\s*Terms(?: of Service)?\s*</g)].map(m => m[1]);
     ok("every Terms link in the marketing source goes to /terms (" + termsLinks.length + " found)",
       termsLinks.length > 0 && termsLinks.every(h => h === "/terms"), termsLinks);
+    // SEARCH-1: the two old pages beside /crm are gone, and their addresses move for good to the page that says Steward CRM.
+    ok("/platform and /agent are not pages, and redirect to /crm for good, at the edge and in the app", ["/platform", "/agent"].every(p => !ROUTES.some(r => r.path === p)
+      && vjR.some(r => r.source === p && r.destination === "/crm" && r.permanent) && new RegExp(`path="${p}"\\s+element=\\{<Navigate to="/crm"`).test(fs.readFileSync(path.join(ROOT, "client", "src", "main.jsx"), "utf8"))));
     ok("/legal/terms is not a marketing page and redirects to /terms (edge and app)",
       !ROUTES.some(r => r.path === "/legal/terms") && vjR.some(r => r.source === "/legal/terms" && r.destination === "/terms" && r.permanent)
       && /path="\/legal\/terms"\s+element=\{<Navigate to="\/terms"/.test(fs.readFileSync(path.join(ROOT, "client", "src", "main.jsx"), "utf8")));
@@ -614,6 +617,9 @@ const SERVED_TEXT = { "shared/help/articles.json": fs.readFileSync(path.join(ROO
     ok("the lapsed donor tool asks what last year's lapsed donors give", lapT.some(t => /What did last year's lapsed donors give\?/.test(t)));
     const th = thermometerMath || (() => ({}));
     ok("the goal bar refuses a number under zero, and still reads a real one", !!th(50000, -50).problem && !!th(-1, 5).problem && th(50000, 25000).pct === 50 && !th(50000, 25000).problem, [th(50000, -50), th(-1, 5)]);
+    // SEARCH-1: RED ON MAIN, whose h1 never named the product and which told Google nothing about the software.
+    const crm = seo.assemblePage(base, ROUTES.find(r => r.path === "/crm"), render("/crm"), {});
+    ok("/crm says Steward CRM in its title, its h1 and its page data, in the front door's look", /<title>Steward CRM/.test(crm) && /^Steward CRM/.test(seo.h1s(crm)[0]) && /"@type":"SoftwareApplication"[^}]*"name":"Steward CRM"/.test(crm) && /<main id="top"><div class="fd">/.test(crm), seo.h1s(crm));
     ok("every marketing route prerenders exactly one h1", bad.h1.length === 0, bad.h1);
     ok("every page's head has one title, a description of 40 characters or more and its own canonical", bad.head.length === 0, bad.head);
     ok("every prerendered page carries its h1 text in the HTML, no JavaScript needed", bad.body.length === 0, bad.body);

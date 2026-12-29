@@ -527,7 +527,7 @@ export function BoardPackPanel({ onNavigate, onOpenSettings }) {
       {sch && sch.sends && sch.sends.length > 0 && <div style={{ marginTop: 16, paddingTop: 12, borderTop: `1px solid ${T.hair}` }}>
         <Eyebrow>Already sent</Eyebrow>
         {sch.sends.map((s, i) => <div key={i} style={{ fontSize: 12.5, color: T.ink2, padding: "4px 0" }}>
-          {s.periodLabel || s.periodKey} · {s.recipients} {s.recipients === 1 ? "recipient" : "recipients"}
+          {s.periodLabel || s.periodKey} · {s.recipients === 0 ? "The email service didn't confirm it, so it may have gone."   /* FIX-190 */ : <>{s.recipients} {s.recipients === 1 ? "recipient" : "recipients"}</>}
         </div>)}
       </div>}
       {msg && <div style={{ fontSize: 12.5, color: T.greenText, marginTop: 10, fontWeight: 700 }}>{msg}</div>}

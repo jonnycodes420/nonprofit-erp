@@ -132,7 +132,7 @@ app.get("/donors/export/csv", requireAuth, wrap(async (req, res) => {
   const listed = (await query(`SELECT donors.*${selectCols}, ${require("../../shared/numbers/giftCount").DONOR_GIFT_COUNT("donors")} AS gift_count_live FROM donors WHERE ${whereSql} ORDER BY ${orderBy}`, [...selectArgs, ...params]))
     .map(({ gift_count_live, ...d }) => ({ ...d, gift_count: Number(gift_count_live) || 0 }));
   // HOUSEHOLD-1 item 4: both people of a household, the Household and Addressee columns, each person's own preferences.
-  const HX = await require("./householdExport").shape(query, req.user.orgId, listed, req.query || {});
+  const HX = await require("./householdExport").shape(query, req.user.orgId, listed, req.query || {}, req.user);
   const donors = HX.rows;
   if (await require("../auth/exportGuard").largeExportRefused(req, res, donors.length)) return;   // SECURE-2 item 8
   
@@ -489,6 +489,7 @@ async function purgePeople(orgId, asked, who = { id: "system:trash/auto-empty", 
       const r = await runTx(client, `DELETE FROM ${t} WHERE org_id=? AND ${whereAny(t, c)}`, [orgId, ids]);
       if (r.changes) children[t] = (children[t] || 0) + r.changes;
     }
+    await require("../reports/printNames").forget((sql, args) => client.query(sql, args), orgId, ids);   // FIX-200: how their name was printed
     // the trash's own copies go too, so no Undo or Recent change offers them back
     const tr = await runTx(client, "DELETE FROM deleted_records WHERE org_id=? AND table_name='donors' AND record_id = ANY(?)", [orgId, ids]);
     if (tr.changes) children.deleted_records = tr.changes;

@@ -68,12 +68,15 @@ async function donorOf(orgId, id) {
 }
 
 // ── The rows: one per place (a person, or HOUSEHOLD-1 a household), the columns of her sheet
-async function listRows(orgId, listId, today, visible) {
+async function listRows(orgId, listId, today, visible, viewer = null) {
   const S = await shapeMod();
   const v = visible && visible.sql ? visible : { sql: "", args: [] };   // ACCESS-2: only their assigned rows
   const org = await orgTz(orgId);
   const span = FY.fiscalYearToDate(org);
-  const places = await HH.placesOf(query, orgId, listId);
+  const all = await HH.placesOf(query, orgId, listId), PF = require("../auth/portfolio");
+  // FIX-232: a household's place shows to somebody the household is for (server/auth/portfolio.js).
+  const theirs = await PF.ownHouseholds(viewer, orgId, all.map(pl => pl.household_id));
+  const places = all.filter(pl => !pl.household_id || theirs.has(pl.household_id));
   const households = await HH.householdsOf(query, orgId, places, span);
   // Each place's person: the person, or the household's lead person.
   const personOf = pl => pl.household_id ? (households.get(pl.household_id) || {}).lead || null : pl.donor_id;
@@ -106,11 +109,11 @@ async function listRows(orgId, listId, today, visible) {
     for (const [id, lc] of await require("../donors/meetings").lastContactsFor(orgId, [...new Set([...ids, ...hhPeople])])) lastConv.set(id, lc);
     // EDIT-2: the next step is the one rule (server/tasks/nextStep.js): the
     // soonest open step due today or later, else the most overdue.
-    for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today)) next.set(id, n);
+    for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today, viewer)) next.set(id, n);
   }
   // FIX-66 item 4: each row carries the person's one next move (shared/numbers/nextMove.js): thank first holds the ask.
   const NM = require("../../shared/numbers/nextMove");
-  const moveReads = await NM.readsFor(query, orgId, people.map(x => x.p.id), today);
+  const moveReads = await NM.readsFor(query, orgId, people.map(x => x.p.id), today, await PF.apart(viewer, orgId, ids));
   return people.map(({ pl, p }) => {
     const ts = touches.get(p.id) || [];
     const nm = moveReads.has(p.id) ? NM.nextMove({ ...moveReads.get(p.id), proposalCents: p.ask_cents }) : null;   // nextMove rounds it
@@ -189,7 +192,7 @@ app.get("/top100", requireAuth, mg, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const list = await listOf(orgId, null);
   const today = await todayOf(orgId);
-  const rows = list ? await listRows(orgId, list.id, today, require("../auth/portfolio").visibleSql(req, "d")) : [];
+  const rows = list ? await listRows(orgId, list.id, today, require("../auth/portfolio").visibleSql(req, "d"), req.user) : [];
   res.json({ list: list || { id: null, name: "Top 100" }, today, count: rows.length, households: rows.filter(r => r.kind === "household").length,
     rows: shape(rows, req.query || {}), owners: await owners(orgId), templates: await templatesOf(orgId),
     sentences: {
@@ -234,7 +237,7 @@ app.get("/top100/export.csv", requireAuth, mg, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const list = await listOf(orgId, null);
   const today = await todayOf(orgId);
-  const rows = shape(list ? await listRows(orgId, list.id, today, require("../auth/portfolio").visibleSql(req, "d")) : [], req.query || {});
+  const rows = shape(list ? await listRows(orgId, list.id, today, require("../auth/portfolio").visibleSql(req, "d"), req.user) : [], req.query || {});
   const money = c => c == null ? "" : (c / 100).toFixed(2);
   // HOUSEHOLD-1: People and This year go at the end, so every column a sheet already reads keeps its place.
   const head = ["Rank", "Name", "Wealth Score", "Lifetime", "Last gift date", "Last gift amount", "Owner", "Stage", "Goal", "Ask amount", "Ask by", "Next step", "Next step date", "Last contact", "Plan health", "This year", "People"];

@@ -205,7 +205,7 @@ export function Dashboard({data,setData,onNavigate,isReadOnly=false,surface="hom
     setTyErr(""); setTyMarking(true);
     try{ const j=await apiFetch("/thank-yous/mark-all-sent",{method:"POST"}); await loadThankYous();
       // SAFE-3 item 5: one Undo for the whole batch, here and in Recent changes after the toast
-      if(j&&j.undo&&j.marked) offerUndo({message:`${j.sentence} Steward sent nothing.`,undoAction:async()=>{ const y=await apiFetch(j.undo.path,{method:"POST"}); await loadThankYous(); if(loadThreads)loadThreads(); return y; }},"thank-you"); }
+      if(j&&j.undo&&j.marked) offerUndo({listed:true,message:`${j.sentence} Steward sent nothing.`,undoAction:async()=>{ const y=await apiFetch(j.undo.path,{method:"POST"}); await loadThankYous(); if(loadThreads)loadThreads(); return y; }},"thank-you"); }
     // FIX-209: some may be marked already, each with its Undo in Recent changes, so the list is read again and says what's left
     catch(e){ const lost=isNetworkFailure(e); await loadThankYous(); if(loadThreads)loadThreads();
       setTyErr(lost?"Steward lost the connection. The list shows what's left, and Recent changes has Undo.":e&&e.sentence?e.sentence:e&&e.status>=500?"Those could not be marked sent.":errorMessage(e,"Those could not be marked sent.")); }

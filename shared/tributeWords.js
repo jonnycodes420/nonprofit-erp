@@ -27,6 +27,9 @@ export function honoreeLine(type, giverName, money) {
   return `${String(giverName || "Someone").trim()} gave ${money} ${word}`;
 }
 
+// FIX-232: the same line when the account reading it isn't shown who gave: no name and no amount.
+export const honoreeQuiet = type => `A gift was given ${tributeKind(type) === "memory" ? "in their memory" : "in their honor"}.`;
+
 // What an edit did to a tribute, in one sentence, or "" when nothing changed.
 // before / after: { type, name, tell } (tell = who to tell, or "").
 export function tributeChange(before, after) {
