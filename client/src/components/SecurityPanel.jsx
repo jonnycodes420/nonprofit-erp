@@ -150,7 +150,7 @@ export function SecurityPanel({ isAdmin, part }) {
           <div style={{ ...small, marginTop: 10 }}>To make new recovery codes{st.mustKeep ? "" : ", or to turn two-factor off"}, enter a current code.</div>
           {codeBox("A current code", newCodes, "Make new recovery codes")}
           {!st.mustKeep && <button type="button" onClick={off} disabled={busy || !code} style={{ ...btn, marginTop: 8 }}>Turn two-factor off</button>}
-          {st.mustKeep && <div style={{ ...small, marginTop: 6 }}>It stays on: {st.orgRequires || st.orgRequiresForAdmins ? "your organization requires it." : "super-admin accounts always use it."}</div>}
+          {st.mustKeep && <div style={{ ...small, marginTop: 6 }}>It stays on: {st.orgRequires || st.orgRequiresForAdmins ? "your organization requires it." : st.keptByAnother ? "another organization you belong to requires it." : "super-admin accounts always use it."}</div>}
         </>}
       </div>}
 

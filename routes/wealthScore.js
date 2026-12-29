@@ -38,12 +38,12 @@ const mayOr403 = wrap(async (req, res, next) => {
 // One middleware matched by path (not a second registration of each route, so
 // the route inventory still holds each route once).
 const GUARDED = [
-  ["GET", /^\/donors(\/ids|\/export\/csv)?\/?$/],
-  ["POST", /^\/donors\/list-views\/?$/],
-  ["PUT", /^\/donors\/list-layout(\/org)?\/?$/],
+  ["GET", /^\/donors(\/ids|\/export\/csv)?\/?$/i],
+  ["POST", /^\/donors\/list-views\/?$/i],
+  ["PUT", /^\/donors\/list-layout(\/org)?\/?$/i],
   // Group rules can use it (groups.js `where`); making or changing such a group is hers to do only if she may see it.
-  ["POST", /^\/groups\/?$/],
-  ["PATCH", /^\/groups\/[^/]+\/?$/],
+  ["POST", /^\/groups\/?$/i],
+  ["PATCH", /^\/groups\/[^/]+\/?$/i],
 ];
 const namesField = req => {
   const q = req.query || {};

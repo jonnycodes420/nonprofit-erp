@@ -1029,7 +1029,7 @@ async function writePlan({ req, body, importId, who, report }) {
     }
     giftArgs.push(args); giftOf.push(g);
   }
-  summary.sameGiftAsked = await require("../server/connections/sameGiftFile").writePlan({ run }, { orgId, u, importId, who, argsOf });   // CONNECT-5
+  summary.sameGiftAsked = await require("../server/connections/sameGiftFile").writePlan({ run }, { orgId, u, importId, who, argsOf, personId, pledgeIdByRow, deposited: (a.giftsDeposited || "yes") !== "no" });   // CONNECT-5
   const auctionWritten = [];   // ASKS-1
   let refundsMade = 0, refundCentsMade = 0;   // IMPORT-13: refunds are written with the gifts and said apart from them
   const giftIdByRow = new Map();   // IMPORT-12: the plan's row → the gift written for it
@@ -1064,20 +1064,8 @@ async function writePlan({ req, body, importId, who, report }) {
   // ASKS-1: the items the auction gifts bought, placed in the event's auction
   if (auctionWritten.length) summary.auction = await require("../server/events/auctionImport").placeAuctionItems(
     { query, run, newId, randomHex: require("../server/shared/newId").randomHex }, orgId, { eventId, importId, who, written: auctionWritten });
-  // FIX-59 · ALREADY DEPOSITED. Yes (the default) marks the run's received
-  // gifts deposited on their own dates (deposited_on only, as Finance's "They
-  // were already deposited" does: QuickBooks' deposit mode groups by
-  // deposit_ref, so a marker there would post a made-up deposit), and Finance
-  // never lists them as Not yet on a deposit. Stock and in-kind never reached a
-  // bank and are not marked. Undo removes the gifts, and the marks go with them.
-  if ((a.giftsDeposited || "yes") !== "no") {
-    const dep = await query(`UPDATE gifts SET deposited_on = date::text
-                              WHERE org_id=? AND import_id=? AND deposited_on IS NULL AND date IS NOT NULL AND COALESCE(is_sample,false) = false
-                                AND LOWER(TRIM(COALESCE(type,''))) NOT IN ('stock','in kind','in-kind','in_kind','securities')
-                                AND LOWER(TRIM(COALESCE(payment_method,''))) NOT IN ('stock','in-kind','in kind')
-                              RETURNING id`, [orgId, importId]);
-    summary.giftsDeposited = dep.length;
-  } else summary.giftsDeposited = 0;
+  // FIX-59 · ALREADY DEPOSITED. Yes (the default) marks the run's received gifts deposited on their own dates (server/core/importedGift.js).
+  summary.giftsDeposited = (a.giftsDeposited || "yes") !== "no" ? await require("../server/core/importedGift").deposited(query, orgId, { importId }) : 0;
   // "Reccuring": a monthly giver for her to confirm, never a subscription
   for (const f of u.flags) {
     const id = personId.get(f.personKey);

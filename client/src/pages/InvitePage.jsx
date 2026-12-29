@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { StewardLogo } from "../components/StewardLogo";   // LOGO-1
 import { useParams, Link } from "react-router-dom";
 import { roleWord } from "../../../shared/viewOnly.js";   // ACCESS-1
 const signedInAsInvitee = email => { try { return String((JSON.parse(localStorage.getItem("npe_user") || "null") || {}).email || "").toLowerCase() === String(email || "").toLowerCase(); } catch { return false; } };
@@ -6,7 +7,7 @@ const signedInAsInvitee = email => { try { return String((JSON.parse(localStorag
 const API = import.meta.env.VITE_API_URL || "https://nonprofit-erp-production.up.railway.app";
 
 // Brand tokens (BUILD-12 palette). The invite page follows the SAME PUBLIC auth
-// convention as sign-in/reset (BUILD-36 B1): cream page, serif wordmark +
+// convention as sign-in/reset (BUILD-36 B1): cream page, the logo +
 // headline, GOLD primary action with INK text (never white-on-gold), forest
 // links, terracotta errors. It used to be a near-black navy card with the
 // retired green button — a different product than the front door. Tokens only;
@@ -33,7 +34,7 @@ function Shell({ children }) {
     <div style={{ minHeight: "100vh", background: T.cream, display: "flex", flexDirection: "column", fontFamily: "var(--font-sans)" }}>
       <nav style={{ padding: "20px 32px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <Link to="/" style={{ textDecoration: "none", display: "flex", alignItems: "center" }}>
-          <span style={{ fontFamily: "var(--font-serif)", fontWeight: 400, fontSize: 21, color: T.ink, letterSpacing: "-0.02em" }}>Steward</span>
+          <StewardLogo height={32} />
         </Link>
         <Link to="/login" style={{ fontSize: 14, color: T.ink2, textDecoration: "none" }}>
           Have an account? <span style={{ color: T.forest, fontWeight: 600 }}>Sign in</span>

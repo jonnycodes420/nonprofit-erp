@@ -147,7 +147,7 @@ function cookieWriteRefusal(req, res, payload) {
   try { res.setHeader("X-Steward-CSRF", csrfFor(payload)); } catch { /* headers sent */ }
   const m = req.method;
   if (m === "GET" || m === "HEAD" || m === "OPTIONS") return null;
-  const path = String(req.originalUrl || "").split("?")[0];
+  const path = require("./routedPath").routedPath(req);
   if (CSRF_EXEMPT.has(path)) return null;
   if (!req.headers["x-steward-org"]) {
     return { error: "csrf_header_missing", message: "This change didn't come from a Steward page. Reload the page and try again." };

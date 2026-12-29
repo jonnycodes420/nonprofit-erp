@@ -27,6 +27,14 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // "Staging walk (made-up people)" is also said "Staging walk"; a name with a note in brackets is matched without it.
 const variants = name => { const n = clean(name); const core = n.replace(/\s*\([^)]*\)\s*$/, "").trim(); return [...new Set([n, core])].filter(v => v.length >= 4); };
 
+// FIX-172: a person's own signature photo, when it is from this organization's media library, else null. Somebody in two
+// organizations has one signature, and a photo picked in one is never shown in the other.
+async function photoHere(query, path, orgId) {
+  if (!path) return null;
+  const [m] = await query("SELECT id FROM media_items WHERE asset_id=? AND org_id=? LIMIT 1", [String(path).split("/").pop(), orgId]);
+  return m ? path : null;
+}
+
 // The org's signer and names, read once. `query` takes ? placeholders.
 async function signerFor(query, orgId) {
   const [o] = await query(`SELECT name, legal_name, receipt_signature_name, receipt_signature_title, brand_signature_extra,
@@ -88,4 +96,4 @@ async function signatureText(query, orgId) {
 // The phones the staff sign with. A spreadsheet's reader never copies one onto a person (IMPORT-8).
 const signPhones = async (query, orgId) => (await query("SELECT sign_phone FROM users WHERE org_id=? AND sign_phone IS NOT NULL AND sign_phone <> ''", [orgId])).map(r => r.sign_phone);
 
-module.exports = { signPhones, signerFor, restate, signBlocks, signatureText, NO_SIGNER, SIGNOFF };
+module.exports = { photoHere, signPhones, signerFor, restate, signBlocks, signatureText, NO_SIGNER, SIGNOFF };

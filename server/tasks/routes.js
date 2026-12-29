@@ -1278,7 +1278,7 @@ app.get("/digests/preview", requireAuth, wrap(async (req, res) => {
   const org = orgRows[0];
   if (!org) return res.status(404).json({ error: "Org not found" });
   const tier = orgPlanTier(org);
-  const [me] = await query("SELECT id, name, role FROM users WHERE id=?", [req.user.userId]);
+  const [me] = await query("SELECT id, name FROM users WHERE id=?", [req.user.userId]);
   // Preview the most-recently-completed period (what actually gets emailed),
   // matching the tick — offset -1.
   if (type === "monthly") {
@@ -1290,7 +1290,7 @@ app.get("/digests/preview", requireAuth, wrap(async (req, res) => {
     return res.json({ type, window: mo, report, locked: tier !== "team" });
   }
   const wk = weekBounds(-1, await orgTz(org.id));   // ORG_TZ_SEAM_OK
-  const isOfficerScope = tier === "team" && me.role !== "admin";
+  const isOfficerScope = tier === "team" && !(await require("../auth/access").isAdminHere(req));
   const sections = await composeWeekInReview(org.id, wk, isOfficerScope ? me.id : null);
   const teamRollup = isOfficerScope ? (await composeWeekInReview(org.id, wk, null)).totals : null;
   res.json({ type, window: wk, scope: isOfficerScope ? "officer" : "org", tier, sections, teamRollup });
