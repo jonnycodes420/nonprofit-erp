@@ -8,6 +8,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 
+const { storedCentsOr0, toDollars } = require("../money/cents");
 const { gate, SOURCE_WAIT_MS } = require("../connections/giftGate");   // FIX-139
 const { askAgain } = require("../connections/sameGiftFile");
 const { giftsByKey, deletedKeys } = require("../core/giftsByKey");   // FIX-163
@@ -103,6 +104,8 @@ JQ.handle("importRecent", async ({ orgId, runId }) => {
   finally { recentJobs.delete(runId); }
 });
 
+// FIX-138: a gift that wasn't saved says whose it is and how much. The id only: GET /imports/:id/progress reads the name as it is now.
+const whose = g => ({ rows: `recent gift ${g.date}`, donorId: g.donorId, amount: toDollars(storedCentsOr0(g.amount)) });
 // What the rows said about their gifts. mine: [{ giftId, g }]. One credit after another: two rows naming the same new person at
 // the same moment would make them twice.
 async function writeFacts(orgId, mine, failed, names) {
@@ -113,7 +116,7 @@ async function writeFacts(orgId, mine, failed, names) {
   if (!credits.length) return;
   try { await importGiftExtras(orgId, credits, RECENT_WORK_ACTOR, names); }
   catch {   // one of them can't be written: each on its own, so the rest still are
-    for (const x of credits) await importGiftExtras(orgId, [x], RECENT_WORK_ACTOR, names).catch(e => { console.error("[import-recent] credit:", e.message); failed(x.g, e.message); });
+    for (const x of credits) await importGiftExtras(orgId, [x], RECENT_WORK_ACTOR, names).catch(e => { console.error("[import-recent] credit:", e.message); failed(x.g, e.message, { saved: true }); });
   }
 }
 
@@ -134,7 +137,7 @@ async function runRecentWork(orgId, runId, job) {
   };
   const batchFrom = async seq => (await query(`SELECT id, seq, gift, created_at::text AS since FROM import_recent_work WHERE import_id=? AND org_id=? AND seq > ? ORDER BY seq LIMIT ${RECENT_BATCH}`, [runId, orgId, seq]))
     .map(r => ({ ...(typeof r.gift === "string" ? JSON.parse(r.gift) : r.gift), _workId: r.id, _since: r.since, _seq: Number(r.seq) }));
-  const failed = (g, e) => seen.set(g._workId, { rows: `recent gift ${g.date}`, error: e });
+  const failed = (g, e, more) => seen.set(g._workId, { ...whose(g), ...more, error: e });   // more: asked, or saved (the gift is in, its credit isn't)
   // 1. The gifts of one batch.
   const writeGifts = async list => {
     // The totals of the people these land on are brought up to date FIRST,
@@ -170,7 +173,7 @@ async function runRecentWork(orgId, runId, job) {
         });
         }, { waitMs: SOURCE_WAIT_MS });
         // JOBS-1: the draft is the gift's event's handler; GET /imports/:id/progress counts the drafts that exist.
-        if (w.asked) failed(g, `${w.asked} Steward asks before adding it.`);
+        if (w.asked) failed(g, `${w.asked} Steward asks before adding it.`, { asked: true });
       } catch (e) {
         console.error("[import-recent] gift:", e.message);
         failed(g, e.message);

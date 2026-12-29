@@ -122,6 +122,19 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   const _back = Number(rf && rf.c) || 0;
   if (_back > 0) _line.deductibleCents = require("../../shared/numbers/deductible").netDeductibleCents({ ...gift, amount: (_line.amountCents + _back) / 100 }, _back);
   const deductibleAmount = toDollars(_line.deductibleCents);
+  // FIX-209: the gift may have been marked Partly or Not a gift, edited, refunded or deleted since the caller read it. A door
+  // that takes no gift lock waits for whoever holds the row, then reads it again: here, before a number is taken, and once more
+  // with the receipt itself. `gift.amount` is what is left after refunds by now, so that is what is compared.
+  const movedOn = async () => {
+    const now = await require("../donors/manyGifts").giftNow(query, org.id, gift.id);
+    if (!now) return "gift_removed";
+    const [back] = await query(require("../../shared/numbers/refunds").REFUNDED_CENTS_SQL, [org.id, gift.id]);
+    const cents = v => Math.round(Number(v || 0) * 100);
+    return cents(now.amount) - Number(back.c) === cents(gift.amount)
+      && (gift.quid_pro_quo_value === undefined || cents(now.quid_pro_quo_value) === cents(gift.quid_pro_quo_value)) ? null : "gift_changed";
+  };
+  const early = await movedOn();
+  if (early) return { skipped: early };
   const receiptNumber = reissueAs || await allocateReceiptNumber(org.id);   // RECEIPTS-1: a reissue keeps its number, with a suffix
   // BUILD-64: the receipt's brand surface (band color + logo) comes from the
   // SAME resolver as the portal/give page — frozen into the snapshot at issue
@@ -191,12 +204,21 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   const id = newId("rcpt");
   // FIX-108: a gift thanked only by an old system's mark stays thanked once it has a receipt (shared/numbers/thanks.js).
   const TH = require("../../shared/numbers/thanks");
-  await run(`UPDATE gifts g SET ${TH.KEEP_OLD_THANKS_SET} WHERE g.id=? AND g.org_id=? AND ${TH.OLD_THANKS_TO_KEEP("g")}`, [gift.id, org.id]);
-  await run(
-    `INSERT INTO receipts (id, org_id, donor_id, gift_id, type, receipt_number, amount, deductible_amount, snapshot, pdf_data, created_by, created_by_name)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [id, org.id, donor.id, gift.id, "gift", receiptNumber, parseFloat(gift.amount), deductibleAmount, JSON.stringify(snapshot), pdfBuffer.toString("base64"), by.id, by.name]
-  );
+  const save = async () => {
+    await query("SELECT 1 FROM donors WHERE id = ? AND org_id = ? FOR KEY SHARE", [donor.id, org.id]);   // the person, then the gift: everybody's order
+    const late = await movedOn();
+    if (late) return late;
+    await run(`UPDATE gifts g SET ${TH.KEEP_OLD_THANKS_SET} WHERE g.id=? AND g.org_id=? AND ${TH.OLD_THANKS_TO_KEEP("g")}`, [gift.id, org.id]);
+    await run(
+      `INSERT INTO receipts (id, org_id, donor_id, gift_id, type, receipt_number, amount, deductible_amount, snapshot, pdf_data, created_by, created_by_name)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, org.id, donor.id, gift.id, "gift", receiptNumber, parseFloat(gift.amount), deductibleAmount, JSON.stringify(snapshot), pdfBuffer.toString("base64"), by.id, by.name]
+    );
+    return null;
+  };
+  const Q = require("../db/query");   // one transaction, so the gift read again is the gift the receipt is saved for
+  const moved = Q.inAmbientTransaction() ? await save() : await Q.withAmbientTransaction(save);
+  if (moved) return { skipped: moved };
 
   let emailSent = false;
   if (send && donor.email) {

@@ -144,15 +144,17 @@ const KEEP_IMPORTED_TOTAL = `
 // amount is never more than the gift, and a gift at or below zero credits
 // nobody. Found by the random test: a 100% credit on a gift split to $16.43
 // still said $100.50. `$1` is the gift, `$2` the org. Two statements, in order.
-const SOFT_CREDIT_RESIZE = [
+const softCreditResize = which => [
   `DELETE FROM gift_soft_credits sc USING gifts g
-    WHERE g.id = sc.gift_id AND g.org_id = sc.org_id AND sc.gift_id = $1 AND sc.org_id = $2
+    WHERE g.id = sc.gift_id AND g.org_id = sc.org_id AND ${which} AND sc.org_id = $2
       AND (g.amount <= 0 OR (sc.pct IS NOT NULL AND ROUND(g.amount * sc.pct / 100, 2) <= 0))`,
   `UPDATE gift_soft_credits sc
       SET amount = CASE WHEN sc.pct IS NOT NULL THEN ROUND(g.amount * sc.pct / 100, 2) ELSE LEAST(sc.amount, g.amount) END
      FROM gifts g
-    WHERE g.id = sc.gift_id AND g.org_id = sc.org_id AND sc.gift_id = $1 AND sc.org_id = $2`,
+    WHERE g.id = sc.gift_id AND g.org_id = sc.org_id AND ${which} AND sc.org_id = $2`,
 ];
+const SOFT_CREDIT_RESIZE = softCreditResize("sc.gift_id = $1");
+const SOFT_CREDIT_RESIZE_MANY = softCreditResize("sc.gift_id = ANY($1::text[])");   // FIX-209: `$1` is a list of gifts
 
 // NUMBERS-4 · MANY PEOPLE, IN BATCHES. The scoped recompute and the kept
 // total are read for a set of people. Right after an import that set is a
@@ -199,4 +201,4 @@ function recomputeSummaries(run, orgId, ids) {
 }
 const keepImportedTotalsFor = (run, orgId, ids, words, today, importId = null) => inBatches(ids, part => run(KEEP_IMPORTED_TOTAL, [orgId, part, words, today, importId || null]));
 
-module.exports = { SUMMARY_OF, BATCH, recomputeSummaries, keepImportedTotalsFor, DONOR_SUMMARY_UPDATE, DONOR_SUMMARY_DIFF, KEEP_IMPORTED_TOTAL, LAST_GIFT_ORDER, SOFT_CREDIT_RESIZE, IMPORTED_FIRST };
+module.exports = { SUMMARY_OF, BATCH, recomputeSummaries, keepImportedTotalsFor, DONOR_SUMMARY_UPDATE, DONOR_SUMMARY_DIFF, KEEP_IMPORTED_TOTAL, LAST_GIFT_ORDER, SOFT_CREDIT_RESIZE, SOFT_CREDIT_RESIZE_MANY, IMPORTED_FIRST };

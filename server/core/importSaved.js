@@ -2,6 +2,7 @@
 //
 // server/imports/combined.js calls both, for one request.
 //   · keepMarks: a mark the file carries is added to a person it matched, and never taken off: a blank or a No says nothing.
+//   · alreadyDeceased: which of these people are marked already, for a file's rows that mention a death (personMarks.js).
 //   · readBack: the "written" side of the receipt (shared/workbookReceipt.js), counted from the database after the commit by the
 //     ids this request wrote. It used to count the people the import created, so a gift for somebody already here, or one from
 //     this month that is still in the queue, read as a loss.
@@ -21,10 +22,10 @@ async function chargedNow(x, orgId, ids) {
         OR EXISTS (SELECT 1 FROM ${PLANS()} p WHERE p.org_id = d.org_id AND p.donor_id = d.id AND p.source = 'card' AND p.standing <> 'ended'))`, [orgId, ids])).map(r => r.id));
 }
 
-// Every part of a person's name that can say a row is somebody else's: id -> { name, salutation, middleName, suffix }. FIX-144 asks too.
+// Every part of a person's name that can say a row is somebody else's, the title their file wrote included (FIX-152): id -> { name, salutation, middleName, suffix }. FIX-144 asks too.
 async function namesOf(x, orgId, ids) {
   if (!ids.length) return new Map();
-  return new Map((await x("SELECT id, name, salutation, middle_name, suffix FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, [...new Set(ids)]])).map(r => [r.id, { ...r, middleName: r.middle_name }]));
+  return new Map((await x("SELECT id, name, salutation, middle_name, suffix, created_import_id, file_name_as_written FROM donors WHERE org_id=? AND id = ANY(?)", [orgId, [...new Set(ids)]])).map(r => [r.id, require("./asWritten").seen(r)]));
 }
 
 // `rows`: the file's people. `idOf(i)`: the person row i is. `matched`: the ones who were already here.
@@ -79,4 +80,10 @@ async function readBack(query, orgId, { rows, idOf, matched, notMarked }) {
   return { ...out, notMarked: notMarked.map(({ row, ...n }) => n) };
 }
 
-module.exports = { keepMarks, readBack, namesOf };
+// Of these people, the ones already marked deceased.
+async function alreadyDeceased(x, orgId, ids) {
+  if (!ids.length) return new Set();
+  return new Set((await x("SELECT id FROM donors WHERE org_id=? AND id = ANY(?) AND deceased = true", [orgId, ids])).map(r => r.id));
+}
+
+module.exports = { keepMarks, readBack, namesOf, alreadyDeceased };
