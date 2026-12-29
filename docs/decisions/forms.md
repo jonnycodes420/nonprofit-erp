@@ -17,6 +17,8 @@ Read this when you touch giving pages, the giving-page builder, widgets, peer-to
 - **Only Publish puts a page back online (FIX-121).** An archived page of any kind comes back as a Draft (`PUT` status
   `draft`), and `POST /giving-pages/:id/page/publish` refuses it while it is archived. Never set `active` to bring one back.
   Fundraising lists archived pages under Show archived; the tab's count is still the cards above it.
+  Settings > Giving pages follows it for a giving page: its button and the Edit window's Archived box both go through
+  `bringBackAsDraft` or `draft`. Volunteer and membership rows there keep Unpublish and Publish again, which say what they do.
 - **Every email editor is the builder layout** (BUILDER-1, Jonathan 24 Nov, mockup D). This changes EDITOR-1's
   "left rail of folding sections, right rail only when needed" for email: templates, one-person emails, starters,
   journey templates and campaigns open in `StewardEditor` with `layout="builder"` (one shell, a second layout; never
