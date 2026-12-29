@@ -78,6 +78,7 @@ function startBillingMock(port = BILLING_MOCK_PORT) {
           sessions.push({ id, form, raw: b });
           return res.end(JSON.stringify({ id, object: "checkout.session", url: "https://checkout.stripe.test/" + id }));
         }
+        if (req.method === "GET" && /^\/v1\/(subscriptions|checkout\/sessions)\?/.test(req.url)) return res.end(JSON.stringify({ object: "list", has_more: false, data: [] }));   // FIX-214: asked before a page opens
         const sub = req.url.match(/^\/v1\/subscriptions\/([^/?]+)/);
         if (req.method === "GET" && sub) return res.end(JSON.stringify(SUB));
         const price = req.url.match(/^\/v1\/prices\/([^/?]+)/);
@@ -380,6 +381,7 @@ async function reset() {
 
   // "Keep Steward": a new Checkout on the plan from her close link, on her own
   // customer, with the trial ending on the date she was first promised.
+  SUB.status = "canceled";   // FIX-214: Settings asks Stripe, and Stripe ended it above
   const before8 = sessions.length;
   r = await api("POST", "/billing/create-checkout", ed, { keep: true, plan: "anything-the-client-says" });
   const keep = sessions[before8];

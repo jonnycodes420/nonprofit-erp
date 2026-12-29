@@ -116,6 +116,7 @@ async function load(ctx, jobId, who, user) {
   const SHEET = require("../../routes/sheetImport");
   if (!SHEET.INTERNAL.commit) return { error: "not_ready", message: "The importer is not ready yet. Try again in a minute." };
   const out = await SHEET.INTERNAL.commit(job.org_id, user, { sheets, fileName: job.file_name, answers: {}, overrides: {}, useModel: false }, who);
+  if (out && out.status === "running") return { error: "still_loading", message: "This file is still being saved, and Steward can't say yet whether it is in. Press Load again in a few minutes. Nothing is loaded twice." };   // FIX-237
   if (!out || out.status !== "done") {
     const msg = (out && (out.sentence || (out.result && out.result.message))) || "The import did not run.";
     await ctx.run(`UPDATE onboard_concierge_jobs SET load_error = ? WHERE id = ?`, [String(msg).slice(0, 500), jobId]);

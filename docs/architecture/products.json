@@ -394,6 +394,9 @@
       "server/billing/plans.js",
       "server/billing/signIn.js",
       "server/billing/stripeDates.js",
+      "server/billing/cancelPlans.js",
+      "server/billing/secondPlan.js",
+      "server/billing/settingsSignup.js",
       "server/billing/subscriptionNews.js",
       "server/events/ticketPick.js",
       "server/finance/connectionSeams.js",
@@ -1477,6 +1480,7 @@
     "imports": [
       "import_field_mappings",
       "import_file_rows",
+      "import_finish",
       "import_gift_ids",
       "import_in_flight",
       "import_merges",

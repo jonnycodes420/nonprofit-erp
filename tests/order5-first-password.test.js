@@ -38,6 +38,7 @@ function startMock() {
           sessions.set(id, { id, object: "checkout.session", status: "open", metadata, success_url: f.get("success_url") });
           return send({ id, object: "checkout.session", url: "https://checkout.stripe.test/order5" });
         }
+        if (req.method === "GET" && ["/v1/subscriptions", "/v1/checkout/sessions"].includes(u)) return send({ object: "list", has_more: false, data: [] });   // FIX-214: asked before a page opens
         if (req.method === "GET" && /^\/v1\/checkout\/sessions\//.test(u) && sessions.has(u.split("/")[4])) return send(sessions.get(u.split("/")[4]));
         if (req.method === "GET" && /^\/v1\/prices/.test(u)) return send({ object: "list", data: [], id: "price_x", product: F.PRODUCT, unit_amount: 100, currency: "usd", recurring: { interval: "month" } });
         if (req.method === "GET" && u === "/v1/products/search") return send({ object: "search_result", data: [{ id: F.PRODUCT, object: "product" }] });

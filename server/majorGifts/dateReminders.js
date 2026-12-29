@@ -58,14 +58,14 @@ const putDraftsAway = (run, orgId, stepIds, actor) => run(
   [actor.id, actor.name, orgId, stepIds.map(id => `journey-step:${id}`)]);
 
 // FIX-166: who was started in the last two days and never had a step opened, whatever started them (server/outreach/firstSteps.js
-// says why, and why only then). `paused` is Outreach's own test of a template: a paused journey's people wait.
-const neverOpened = async (query, orgId, paused) => (await query(
+// says why, and why only then). `only`: these people, however lately they were started (FIX-237, an import's last step). `paused` is Outreach's own test of a template: a paused journey's people wait.
+const neverOpened = async (query, orgId, paused, only = null) => (await query(
   `SELECT DISTINCT p.donor_id FROM cultivation_plans p
     WHERE p.org_id = ? AND p.status = 'active' AND p.created_by = 'system:journey'
-      AND p.created_at BETWEEN NOW() - INTERVAL '2 days' AND NOW() - INTERVAL '1 minute'
+      AND p.created_at BETWEEN NOW() - INTERVAL '2 days' AND NOW() - ${only ? "INTERVAL '0'" : "INTERVAL '1 minute'"}${only ? " AND p.donor_id = ANY(?::text[])" : ""}
       AND EXISTS (SELECT 1 FROM cultivation_plan_steps s WHERE s.plan_id = p.id)
       AND NOT EXISTS (SELECT 1 FROM cultivation_plan_steps s WHERE s.plan_id = p.id AND s.status <> 'pending')
-      AND NOT EXISTS (SELECT 1 FROM cultivation_templates t WHERE t.id = p.template_id AND ${paused})`, [orgId])).map(r => r.donor_id);
+      AND NOT EXISTS (SELECT 1 FROM cultivation_templates t WHERE t.id = p.template_id AND ${paused})`, only ? [orgId, only] : [orgId])).map(r => r.donor_id);
 
 const ROWS = { asItIs, heldFor, holding, letGo, neverOpened, orgsRunning, plansBeside, putDraftsAway, running, sayWhy, skipSteps, stepsOf, templateRow, turnOff, using };
 require("../core/ownDates").wire(ROWS);

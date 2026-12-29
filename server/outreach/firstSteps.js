@@ -9,9 +9,9 @@
 "use strict";
 
 function make({ query, advanceCultivationPlan }) {
-  return async function firstSteps(orgId, today) {
+  return async function firstSteps(orgId, today, { only = null } = {}) {
     const { journeys, STILL_HERE } = require("../core/ownDates");
-    const ids = await journeys().neverOpened(query, orgId, require("../shared/journeyPaused").PAUSED("t"));
+    const ids = await journeys().neverOpened(query, orgId, require("../shared/journeyPaused").PAUSED("t"), only);
     if (!ids.length) return 0;
     const waiting = new Set((await query("SELECT donor_id FROM threads WHERE org_id=? AND donor_id = ANY(?::text[]) AND closed_at IS NULL", [orgId, ids])).map(r => r.donor_id));
     const stuck = ids.filter(id => !waiting.has(id));

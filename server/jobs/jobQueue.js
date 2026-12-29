@@ -674,6 +674,9 @@ function queueLevel(oldestWaitingSeconds, stuckRunning = 0) {
   return "ok";
 }
 
+// The keys of one job's stopped runs: a sweep that queues work leaves those for a person to retry. (FIX-237)
+const deadKeys = async name => (await query("SELECT DISTINCT key FROM job_queue WHERE name = ? AND status = 'dead' AND key IS NOT NULL", [name])).map(r => r.key);
+
 async function deadJobs(limit = 100) {
   return query(
     `SELECT j.id, j.name, j.org_id, o.name AS org_name, j.attempts, j.last_error, j.failed_at, j.created_at
@@ -702,5 +705,5 @@ async function keyBusy(key) {
 
 const idle = () => ({ emptyPolls: idleStats.emptyPolls, timedPolls: idleStats.timedPolls, idleMs, listening: !!(wake && wake.state.listening), pollMaxMs: POLL_MAX_MS() });
 const lanes = () => ({ concurrency: CONCURRENCY(), shortLanes: SHORT_LANES(), longRunning, long: [...new Set([...longNames, ...seenLong])].sort() });
-module.exports = { isStopping, PRIORITY, oldestWaitingMs, idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, retry, keyBusy,
+module.exports = { isStopping, PRIORITY, oldestWaitingMs, idle, beatHeld, claimNext, lanes, isLong, define, handle, enqueue, start, stop, holding, startLocal, role, runsJobs, refreshHealth, healthNow, deadJobs, deadKeys, retry, keyBusy,
   scheduleDue, claim, poke, reapStale, failUnhandled, giveBack, queueLevel, MAX_ATTEMPTS, WORKER_ID, STALE_MS, TIMEOUT_MS };

@@ -26,12 +26,12 @@ const routers = {
 function mount(ctx) {
 const {
   bcrypt, BILLING_PLAN_VALUES, billingCustomerColumn, billingStripe, closePlan, computeTrialEnd,
-  crypto, displayNameCase, ensureOrgLedger, firstChargeSentence, inviteeDisplayName, orgTzName,
+  crypto, displayNameCase, ensureOrgLedger, firstChargeSentence, inviteeDisplayName, opsAlert, orgTzName,
   planAmountUsd, planFromSubscription, provisionNewOrgWorkflows, publicAppUrl, query, resend, run,
   Sentry,
 } = ctx;
 let app = routers.r0;
-const newsDeps = { query, stripe: billingStripe };
+const newsDeps = { query, stripe: billingStripe, opsAlert };
 // FIX-175: the org, only while the subscription on file is still the one the event was compared with.
 const HELD = "id=? AND stripe_subscription_id IS NOT DISTINCT FROM ?";
 
@@ -207,6 +207,8 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
       // canceled/unpaid (→ downgrade + re-lock, mirrors .deleted).
       const news = orgId ? await newsFor(newsDeps, orgId, event) : null;
       if (news && news.untold) await markSubscriptionEnded(orgId, news.held);
+      // FIX-214: news of one Steward isn't holding. When another runs beside it, Jonathan is told; nothing is changed.
+      if (news && news.about === "another" && ORG.charging([obj]).length && !ORG.OVER.includes(obj.status)) require("../billing/secondPlan").check(newsDeps, orgId);
       if (news && news.about === "hers") {
         if (news.live) obj = news.live;   // FIX-175: news is read as Stripe has it now
         const s = obj.status;
@@ -462,18 +464,25 @@ async function provisionOrgFromCloseLink(session) {
   // and creates nothing. The clash check below is skipped for it on purpose:
   // the contact email is that org's own admin, so of course it has an account,
   // and that is the whole reason this path exists.
-  const attachToOrgId = link.target_org_id || null;
+  let attachToOrgId = link.target_org_id || null, late = false;
 
   // A pre-existing account with this address means a NEW-org close link is
   // pointed at somebody who already has one. Do NOT half-provision and do NOT
   // move a user between organisations: leave the link OPEN and say so loudly,
   // so it is resolved by a human rather than by a guess.
   if (!attachToOrgId) {
-    const clash = await query("SELECT id, org_id FROM users WHERE lower(email) = lower(btrim(?))", [email]);
+    // FIX-214: her account was made after the page was opened. What she bought is that organization's, so it lands there by
+    // the same path as a link written for one, and the page's key never signs anybody in to it.
+    const hers = await ORG.orgByContact(query, email);
+    if (hers) { attachToOrgId = hers.id; late = true; await CLOSE.letNobodyIn(run, closeLinkId); }
+    const clash = hers ? [] : await query("SELECT id, org_id FROM users WHERE lower(email) = lower(btrim(?))", [email]);
     if (clash.length) {
       console.error(`[close-link] CRITICAL: ${closeLinkId} completed but ${email} already belongs to org ${clash[0].org_id}. ` +
         `No org created. Cancel the Stripe subscription or repoint the link by hand.`);
       if (process.env.SENTRY_DSN) Sentry.captureMessage(`close-link ${closeLinkId}: contact email already has an account`, "error");
+      const gone = await ORG.removedContact(query, email);
+      opsAlert(`close_link_nobody:${closeLinkId}`, `A Steward subscription that belongs to nobody${gone ? ` (${gone.name})` : ""}`, `Somebody finished a close link whose email address belongs to a removed user${gone ? ` of ${gone.name}` : ""}. Stripe is running subscription ${STRIPE_DATES.idOf(session.subscription)} and no organization in Steward has it. Nothing was changed. Cancel it in Stripe, or restore the user and raise the link again.`)
+        .catch(e => console.error("[close-link] the alert wasn't sent:", e.message));
       return null;
     }
   }
@@ -484,7 +493,12 @@ async function provisionOrgFromCloseLink(session) {
   // tests/trial-end.test.js pins it.
   // FIX-175: one that ended before this was saved starts nothing, and never takes the place of one that runs.
   const door = await attaching(newsDeps, attachToOrgId, STRIPE_DATES.idOf(session.subscription)), sub = door.sub;
-  if (!door.attach) return null;
+  if (!door.attach) {
+    // Another plan runs there, and attaching() has told Jonathan by name. The link's row says whose this one is, so Next
+    // charges lists it under that organization and Cancel there stops it too.
+    if (late && door.why === "other") await CLOSE.markStray(run, session, attachToOrgId);
+    return null;
+  }
   const signedAt = sub?.trial_start ? new Date(sub.trial_start * 1000) : new Date();
   const trialEndsAt = sub?.trial_end ? new Date(sub.trial_end * 1000) : computeTrialEnd(signedAt);
 
@@ -512,10 +526,11 @@ async function provisionOrgFromCloseLink(session) {
       [plan.id, standing, signedAt.toISOString(), trialEndsAt.toISOString(), STRIPE_DATES.cancelDayOf(sub), subId, closeLinkId, customerId, attachToOrgId, door.held]
     ), attachToOrgId);
     await run(
-      `UPDATE close_links SET status='completed', org_id=?, stripe_customer_id=?, stripe_subscription_id=?, completed_at=NOW() WHERE id=?`,
-      [attachToOrgId, customerId, subId, closeLinkId]
+      `UPDATE close_links SET status='completed', org_id=?, target_org_id=COALESCE(target_org_id, ?), stripe_customer_id=?, stripe_subscription_id=?, completed_at=NOW() WHERE id=?`,
+      [attachToOrgId, attachToOrgId, customerId, subId, closeLinkId]
     );
     await refreshBillingCard(attachToOrgId, subId).catch(() => {});
+    if (late) require("../billing/secondPlan").check(newsDeps, attachToOrgId);   // one running that Steward wasn't holding
 
     const tzExisting = await orgTzName(attachToOrgId);
     const mailExisting = await sendExistingOrgCloseEmail({
