@@ -403,7 +403,7 @@ async function lockOn(s, key, fn, { wait = true, giveUpMs = 0 } = {}) {
       let got = false;
       try {
         got = (await s.client.query("SELECT pg_try_advisory_lock(hashtext($1)) AS ok", [k])).rows[0].ok === true;
-        if (got) return await fn();
+        if (got) return await LIMITS.keeping(fn);   // FIX-166: left work keeps the connection while it has its lock
       } finally {
         if (got) await s.client.query("SELECT pg_advisory_unlock(hashtext($1))", [k]).catch(() => { s.broken = true; });
         s.keys.delete(k);

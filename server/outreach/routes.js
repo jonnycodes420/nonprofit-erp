@@ -12,6 +12,7 @@ const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch"); 
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
+const VER = require("./campaignVersion");   // FIX-164: which version of the email a save started from
 const YES = require("./campaignYes");   // FIX-135: whose yes sends a campaign
 
 const routers = {
@@ -302,15 +303,14 @@ app.post("/campaigns/:id/take-template", requireAuth, checkWriteAccess, wrap(asy
     const [now] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [c.id, orgId]);
     if (!now || !EDITABLE.includes(now.status)) return "gone";
     const after = { ...now, email_blocks: blocks, subject: t.subject || "", preheader: t.preheader || "" };
-    if (!YES.changed(now, after)) return "same";
+    if (!YES.changed(now, after)) return { row: now, changed: false };
     const next = YES.statusFor({ act: "save", admin, was: now, wants: now.status, at: now.scheduled_at, changed: true });
-    await runTx(client, `UPDATE campaigns SET email_blocks=?::jsonb, subject=?, preheader=?, status=?, updated_at=NOW()${next.yesGone ? YES_GONE : ""} WHERE id=? AND org_id=?`,
+    const [row] = await queryTx(client, `UPDATE campaigns SET email_blocks=?::jsonb, subject=?, preheader=?, status=?, updated_at=NOW()${next.yesGone ? YES_GONE : ""} WHERE id=? AND org_id=? RETURNING *`,
       [JSON.stringify(blocks), after.subject, after.preheader, next.status, c.id, orgId]);
-    return "changed";
+    return { row, changed: true };
   });
   if (took === "gone") return res.status(409).json({ error: "already_sent", sentence: "This campaign has gone, so its words stay as they were sent." });
-  const [row] = await query("SELECT * FROM campaigns WHERE id=?", [c.id]);
-  res.json({ campaign: row, changed: took === "changed" });
+  res.json({ campaign: await VER.withVersion(took.row), changed: took.changed });
 }));
 
 // SEND ME A TEST — one copy, to the person pressing the button, under whatever
@@ -401,7 +401,11 @@ async function campaignForApproval(req, res) {
 }
 
 app.post("/campaigns/:id/request-approval", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const c = await campaignForApproval(req, res); if (!c) return;
+  // FIX-164: from the editor it names the version its save left, so a save or a yes landing in between isn't put back to waiting.
+  const version = VER.sentVersion(req.body && req.body.version);
+  const [c] = await query("SELECT * FROM campaigns WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+  if (!c) return version ? VER.refuseDeleted(req, res) : res.status(404).json({ error: "Campaign not found" });
+  if (version && VER.hasGone(c)) return VER.refuseGone(req, res);
   // FIX-135: the editor saves first, and saving a change to a scheduled one already sends it back
   // to waiting. Asking then is the same ask, never a refusal.
   if (!EDITABLE.includes(c.status)) {
@@ -409,9 +413,21 @@ app.post("/campaigns/:id/request-approval", requireAuth, checkWriteAccess, wrap(
   }
   const pre = await emailCompose.campaignPreflight(c, req.user.orgId);
   if (!pre.ok) return res.status(400).json({ error: "email_not_ready", message: pre.message, problems: pre.problems });
-  await run(
-    `UPDATE campaigns SET status='awaiting_approval', approved_at=NULL, approved_by=NULL, approved_by_name=NULL, updated_at=NOW()
-      WHERE id=? AND org_id=? AND status IN ('draft','scheduled','awaiting_approval')`, [c.id, req.user.orgId]);
+  const asked = await withTransaction(async client => {
+    const [now] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [c.id, req.user.orgId]);
+    if (version) {
+      if (!now) return { deleted: true };
+      if (VER.hasGone(now)) return { gone: true };
+      if (!VER.sameAsk(version, await VER.versionOf(now), now)) return { newer: now };
+    }
+    await runTx(client,
+      `UPDATE campaigns SET status='awaiting_approval', approved_at=NULL, approved_by=NULL, approved_by_name=NULL, updated_at=NOW()
+        WHERE id=? AND org_id=? AND status IN ('draft','scheduled','awaiting_approval')`, [c.id, req.user.orgId]);
+    return {};
+  });
+  if (asked.deleted) return VER.refuseDeleted(req, res);
+  if (asked.gone) return VER.refuseGone(req, res);
+  if (asked.newer) return VER.refuseOlder(req, res, { query, now: asked.newer, version });
   req.audit.entity("campaign", c.id, c.name);
   req.audit.action("asked for approval");
   res.json({ ok: true, status: "awaiting_approval", previousStatus: c.status,
@@ -630,7 +646,7 @@ app.get("/campaigns/:id", requireAuth, wrap(async (req, res) => {
     [rows[0].id]
   );
   const CD = require("../mail/campaignDelivery"), [delivered] = await CD.withDelivery(req.user.orgId, [rows[0]]);
-  res.json({ ...delivered, recipients: CD.withWhy(rows[0], recipients) });
+  res.json({ ...delivered, version: await VER.versionOf(rows[0]), recipients: CD.withWhy(rows[0], recipients) });
 }));
 
 // FIX-154 item 4: who the saved email goes to and how many emails that is, for the box before Send (whoGetsIt.js).
@@ -653,7 +669,9 @@ app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     if (!v.ok) return res.status(400).json({ error: "invalid_blocks", sentence: v.sentence });
     // BUILDER-3 item 5: a Code block is admins' only (a copy of a template's code is not new code).
     const tplBlocks = req.body.templateId ? ((await query("SELECT blocks FROM email_templates WHERE id=? AND org_id=?", [String(req.body.templateId), req.user.orgId]))[0] || {}).blocks : null;
-    const refused = await require("../mail/emailTogether").codeGuard(req, tplBlocks || [], v.blocks);
+    // FIX-164: nor is the code of the email this is a copy of, which may be deleted by now or have gone.
+    const from = req.body.copyOf ? await VER.blocksOf(query, req.user.orgId, String(req.body.copyOf)) : null;
+    const refused = await require("../mail/emailTogether").codeGuard(req, tplBlocks || from || [], v.blocks);
     if (refused) return res.status(refused.status).json({ error: refused.error, sentence: refused.sentence });
     blocks = v.blocks;
   }
@@ -672,7 +690,7 @@ app.post("/campaigns", requireAuth, checkWriteAccess, wrap(async (req, res) => {
     [JSON.stringify(blocks), String(req.body.preheader || "").slice(0, 300), id, req.user.orgId]);
   await markStarterReviewed(req, req.body.starterKey, body, id).catch(e => console.error("[campaigns] starter review:", e.message));
   const rows = await query("SELECT * FROM campaigns WHERE id = ?", [id]);
-  res.status(201).json(rows[0]);
+  res.status(201).json(await VER.withVersion(rows[0]));
 }));
 
 app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -683,17 +701,19 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
     "SELECT * FROM campaigns WHERE id = ? AND org_id = ?",
     [req.params.id, req.user.orgId]
   );
-  if (!existing.length) return res.status(404).json({ error: "Campaign not found" });
+  // FIX-164 — A SAVE NAMES THE VERSION IT STARTED FROM, and a newer one is never written over.
+  const version = VER.sentVersion(req.body.version);
+  if (!existing.length) return version ? VER.refuseDeleted(req, res) : res.status(404).json({ error: "Campaign not found" });
+  if (version && VER.hasGone(existing[0])) return VER.refuseGone(req, res);
   if (!EDITABLE.includes(existing[0].status))
     return res.status(400).json({ error: "Only draft, scheduled or waiting campaigns can be edited" });
   if (scheduledAt && status === "scheduled" && await pastSchedule(req.user.orgId, scheduledAt))
     return res.status(400).json({ error: "schedule_in_past", sentence: "That time has already gone. Pick a time from now on, or leave it empty and send it yourself." });
-  let newBlocks = null;
+  let newBlocks = null, code = null;
   if (Array.isArray(req.body.emailBlocks)) {
     const v = await campaignBlocksFrom(req.body.emailBlocks);
     if (!v.ok) return res.status(400).json({ error: "invalid_blocks", sentence: v.sentence });
-    const refused = await require("../mail/emailTogether").codeGuard(req, emailCompose.toArray(existing[0].email_blocks), v.blocks);   // BUILDER-3 item 5
-    if (refused) return res.status(refused.status).json({ error: refused.error, sentence: refused.sentence });
+    code = await require("../mail/emailTogether").codeGuard(req, emailCompose.toArray(existing[0].email_blocks), v.blocks);   // BUILDER-3 item 5
     newBlocks = v.blocks;
   }
 
@@ -706,7 +726,8 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
   const at = await scheduledInstant(req.user.orgId, scheduledAt);
   const saved = await withTransaction(async client => {
     const [was] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [req.params.id, req.user.orgId]);
-    if (!was || !EDITABLE.includes(was.status)) return false;
+    if (!was) return { deleted: true };
+    if (!EDITABLE.includes(was.status)) return { notNow: was };
     // A template campaign's words are its blocks. `emailBlocks: null` lets it go
     // and the campaign becomes an ordinary one whose words are `body`; a preheader
     // edit rides along. EDITOR-1: the editor's blocks are the campaign's own copy.
@@ -716,17 +737,29 @@ app.put("/campaigns/:id", requireAuth, checkWriteAccess, wrap(async (req, res) =
       preheader: typeof req.body.preheader === "string" ? req.body.preheader.slice(0, 300) : was.preheader };
     const resaved = newBlocks && was.email_blocks ? (await campaignBlocksFrom(was.email_blocks)).blocks : null;
     const next = YES.statusFor({ act: "save", admin, was, wants: status, at, changed: YES.changed(was, after, { bodyIsCopy: !!newBlocks, resaved }) });
-    await runTx(client,
+    // FIX-164: asked under the lock, so of two saves from one version only the first is written. What is saved already is
+    // a success: a save sent again after a lost answer has nothing to ask her.
+    if (version) {
+      const now = await VER.versionOf(was);
+      // Asking an admin to approve is no repeat of a yes given since she opened it: it would take that yes away.
+      if (req.body.asking === true && VER.yesSince(version, now)) return { newer: was };
+      if (version !== now && await VER.versionOf({ ...after, status: next.status, approved_at: next.yesGone ? null : was.approved_at }) !== now) return { newer: was };
+    }
+    if (code) return { code };
+    const [row] = await queryTx(client,
       `UPDATE campaigns SET name=?,type=?,subject=?,body=?,segment=?,status=?,scheduled_at=?,email_blocks=?::jsonb,template_id=?,preheader=?,updated_at=NOW()${next.yesGone ? YES_GONE : ""}
-       WHERE id=? AND org_id=?`,
+       WHERE id=? AND org_id=? RETURNING *`,
       [after.name, after.type, after.subject, after.body, after.segment, next.status, at,
        after.email_blocks == null ? null : JSON.stringify(after.email_blocks), after.template_id, after.preheader, req.params.id, req.user.orgId]);
-    return true;
+    return { row };   // as this save left it: read after the lock, it could be somebody else's, and carry their version
   });
-  if (!saved) return res.status(400).json({ error: "Only draft, scheduled or waiting campaigns can be edited" });
+  if (saved.deleted) return version ? VER.refuseDeleted(req, res) : res.status(404).json({ error: "Campaign not found" });
+  if (saved.notNow && version && VER.hasGone(saved.notNow)) return VER.refuseGone(req, res);
+  if (saved.notNow) return res.status(400).json({ error: "Only draft, scheduled or waiting campaigns can be edited" });
+  if (saved.newer) return VER.refuseOlder(req, res, { query, now: saved.newer, version });
+  if (saved.code) return res.status(saved.code.status).json({ error: saved.code.error, sentence: saved.code.sentence });
   await markStarterReviewed(req, req.body.starterKey, body, req.params.id).catch(e => console.error("[campaigns] starter review:", e.message));
-  const rows = await query("SELECT * FROM campaigns WHERE id = ?", [req.params.id]);
-  res.json(rows[0]);
+  res.json(await VER.withVersion(saved.row));
 }));
 
 // HONEST-10 item 6 (fleet: "The orphaned mailing draft ... has no delete path"). Anyone who can write can start a mailing
@@ -1037,8 +1070,12 @@ app.post("/campaigns/:id/send", requireAuth, requireAdmin, checkWriteAccess, wra
     "SELECT * FROM campaigns WHERE id = ? AND org_id = ?",
     [req.params.id, req.user.orgId]
   );
-  if (!campaigns.length) return res.status(404).json({ error: "Campaign not found" });
+  // FIX-164: from the editor, the press carries the version on her screen beside who and how many.
+  const version = VER.sentVersion(req.body && req.body.expect && req.body.expect.version);
+  if (!campaigns.length) return version ? VER.refuseDeleted(req, res) : res.status(404).json({ error: "Campaign not found" });
   const campaign = campaigns[0];
+  if (version && VER.hasGone(campaign)) return VER.refuseGone(req, res);
+  if (version && version !== await VER.versionOf(campaign)) return VER.refuseOlder(req, res, { query, now: campaign, version });
   if (campaign.status === "sent") return res.status(400).json({ error: "Campaign already sent" });
   // BUILD-94 Part 4 — NO ADDRESS, NO SEND. Before the recipients are resolved,
   // before anything is marked sending: nothing in bulk leaves without one.
@@ -1073,11 +1110,20 @@ app.post("/campaigns/:id/send", requireAuth, requireAdmin, checkWriteAccess, wra
   // twice. One UPDATE now decides which press sends; the other is told it is
   // already going. A send stuck in 'sending' for 15 minutes (the server died
   // mid-loop) may be pressed again, as before.
-  const claimed = await query(
-    `UPDATE campaigns SET status='sending', updated_at=NOW()
-      WHERE id=? AND org_id=? AND status IS DISTINCT FROM 'sent'
-        AND (status IS DISTINCT FROM 'sending' OR updated_at < NOW() - interval '15 minutes')
-      RETURNING id`, [campaign.id, req.user.orgId]);
+  // FIX-164: what goes is the campaign read above. A save landing since then would be marked sent with words nobody was
+  // sent, so with a version the row is asked once more under its lock.
+  const { claimed, newer } = await withTransaction(async client => {
+    if (version) {
+      const [now] = await queryTx(client, "SELECT * FROM campaigns WHERE id=? AND org_id=? FOR UPDATE", [campaign.id, req.user.orgId]);
+      if (now && !VER.hasGone(now) && version !== await VER.versionOf(now)) return { newer: now };
+    }
+    return { claimed: await queryTx(client,
+      `UPDATE campaigns SET status='sending', updated_at=NOW()
+        WHERE id=? AND org_id=? AND status IS DISTINCT FROM 'sent'
+          AND (status IS DISTINCT FROM 'sending' OR updated_at < NOW() - interval '15 minutes')
+        RETURNING id`, [campaign.id, req.user.orgId]) };
+  });
+  if (newer) return VER.refuseOlder(req, res, { query, now: newer, version });
   if (!claimed.length) {
     req.audit && req.audit.skip && req.audit.skip("a second press of Send changes nothing");
     return res.status(409).json({ error: "already_sending", message: "This campaign is already going out. Nothing was sent twice." });
