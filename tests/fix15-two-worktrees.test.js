@@ -50,6 +50,9 @@ function childEnv(tag) {
     // workflow, or this file run alone) the two never overlapped: 30 of 30 red. tests/battery-lock.test.js holds the lock.
     BATTERY_LOCK: "0",
   });
+  // B's servers are slow to stop. shard.sh must wait for them to be gone, or their databases can't be dropped and the next
+  // run under this name finds them there (main, 28 Dec: red twice, the second time on the first one's leftovers).
+  if (tag === B) env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} -r ${path.join(__dirname, "lib/slowStop.js")}`;
   if (PLANT_SAME_PREFIX) env.SHARD_DB_PREFIX = "steward_fx15same_shard_";
   return env;
 }

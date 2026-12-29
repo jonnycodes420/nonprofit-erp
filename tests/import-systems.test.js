@@ -98,6 +98,7 @@ const held = org => one(`SELECT
     (SELECT COUNT(*)::int FROM gifts WHERE org_id=$1 AND anonymous) AS anonymous,
     (SELECT COUNT(*)::int FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND deceased) AS deceased,
     (SELECT COUNT(*)::int FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND do_not_contact) AS dnc,
+    (SELECT COUNT(*)::int FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND do_not_solicit) AS dns,
     (SELECT COUNT(*)::int FROM donors WHERE org_id=$1 AND deleted_at IS NULL AND do_not_email) AS no_email,
     (SELECT COALESCE(SUM(ROUND(total_giving*100)),0)::bigint FROM donors WHERE org_id=$1 AND deleted_at IS NULL) AS lifetime_cents,
     (SELECT COUNT(*)::int FROM donors WHERE org_id=$1 AND jsonb_array_length(COALESCE(external_donor_ids,'[]'::jsonb)) > 1) AS two_ids`, [org]);
@@ -131,6 +132,8 @@ async function apiLeg(k) {
   if (key.tributes) ok(`§1 ${k}: tributes keep their honoree`, h.tributes === key.tributes, h.tributes);
   if (key.deceased) ok(`§1 ${k}: ${key.deceased} deceased kept`, h.deceased === key.deceased, h.deceased);
   if (key.doNotContact) ok(`§1 ${k}: ${key.doNotContact} do-not-contact kept`, h.dnc >= key.doNotContact, h.dnc);
+  // FIX-153: Bloomerang's file says "Do Not Solicit": exactly those people are do not ask for money, and none of them do not contact
+  if (key.doNotSolicit) ok(`§1 ${k}: ${key.doNotSolicit} do-not-ask kept, and nobody do-not-contact`, h.dns === key.doNotSolicit && h.dnc === 0, [h.dns, h.dnc]);
   if (key.noEmail) ok(`§1 ${k}: ${key.noEmail} opted out of email kept`, h.no_email >= key.noEmail, h.no_email);
   // a deceased person is never drafted to, and an opted-out person never mailed: the campaign audience leaves them out
   const reach = await api("POST", "/campaigns/segment-preview", O.token, { segment: {} });
