@@ -26,6 +26,7 @@ export function useCampaignSave({ inEditor, onNewer, onCopied, say }) {
     setEditingId(row ? row.id : null);
   };
 
+  // `copyTime` is the time box as a save sends it (timeBox.js, FIX-222), for "Save a copy".
   // Saves wait for each other: a second press starts from what the first one saved. Resolves the campaign as saved, or
   // null when she was told a newer one is there. Any other refusal is thrown, as before.
   const save = async (payload, copyTime) => {
@@ -51,9 +52,9 @@ export function useCampaignSave({ inEditor, onNewer, onCopied, say }) {
     // Hers, whole and always a draft, whichever button she pressed. A time that has gone since is left out: the email
     // that went may be the very one she had scheduled.
     const copy = { ...payload, status: "draft", name: "Copy of " + payload.name, asking: undefined, copyOf: from };
-    const make = scheduledAt => apiFetch("/campaigns", { method: "POST", body: JSON.stringify({ ...copy, scheduledAt }) });
+    const make = time => apiFetch("/campaigns", { method: "POST", body: JSON.stringify({ ...copy, scheduledAt: undefined, scheduledZone: undefined, ...time }) });
     try {
-      const c = await make(copyTime || undefined).catch(x => { if (x.error === "schedule_in_past") return make(undefined); throw x; });
+      const c = await make(copyTime).catch(x => { if (["schedule_in_past", "no_such_time", "time_unreadable"].includes(x.error)) return make({}); throw x; });
       offerUndo({ message: `Saved yours as ${c.name}. It is a draft.`, undoAction: () => apiFetch(`/campaigns/${c.id}`, { method: "DELETE" }) }, "campaign");
       if (still(mine)) onCopied();
     } catch (x) { say(errorMessage(x)); }

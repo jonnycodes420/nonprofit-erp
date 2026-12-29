@@ -15,6 +15,7 @@
 //   §6 the box before Send and Schedule names who gets it and how many, and the emails that go are that many. A cancelled
 //      Schedule changes nothing; if who gets it changes while the box is open, or can't be read, nothing goes
 //   §7 FIX-164: an older tab never puts back an old email (tests/lib/fix164Checks.js)
+//   §8 FIX-222: a send time is the organization's on a computer in New York, Los Angeles and London (same file)
 //
 // HOW IT GOES RED: on main §1 sends a group's email to all five, §2 sends a new email to the group, §3 loses the
 // choice with no question, §4 reaches nobody, §6 asks "everyone on the list" and Schedule asks nothing. Planted: the people taken out of the request that creates the draft (§1).
@@ -315,12 +316,12 @@ async function main() {
     { const id = await row("later", { mode: "all" }), before = await status(id), at = "2031-01-05T09:00";
       const set = async () => { await listOf(id); await T("edit-in-editor").first().click(); await T("campaign-schedule-at").waitFor(); await T("campaign-schedule-at").fill(at); await T("campaign-schedule").click(); return box(); };
       let got = await set();
-      ok("§6 Schedule asks, with the people and the time", says(got, "Schedule this for all donors?", "5 people get it, on January 5, 2031 at 9:00 AM. It isn't limited to a group. You can change it until then.", "Schedule for 5 people"), got);
+      ok("§6 Schedule asks, with the people and the time", says(got, "Schedule this for all donors?", "5 people get it, on January 5, 2031 at 9:00 AM Eastern Time. It isn't limited to a group. You can change it until then.", "Schedule for 5 people"), got);
       await T("confirm-no").click(); await p.waitForTimeout(600);
       ok("§6 Cancel leaves the campaign as it was", JSON.stringify(await status(id)) === JSON.stringify(before), await status(id));
       await T("segment-mode-audience").click(); await T("segment-group").locator(`option[value="${gid}"]`).waitFor({ state: "attached" }); await T("segment-group").selectOption(gid); await reach(2);
       await T("campaign-schedule").click(); got = await box();
-      ok("§6 for a group, it names the group", says(got, "Schedule this for 2 people?", "It goes to the group Board circle, on January 5, 2031 at 9:00 AM. You can change it until then.", "Schedule for 2 people"), got);
+      ok("§6 for a group, it names the group", says(got, "Schedule this for 2 people?", "It goes to the group Board circle, on January 5, 2031 at 9:00 AM Eastern Time. You can change it until then.", "Schedule for 2 people"), got);
       await T("confirm-no").click();
       await back(); await p.waitForTimeout(500);
       ok("§6 Back says who the saved draft still goes to", /Your changes aren't saved\. The saved draft still goes to all donors with email\./.test(await dialog()), await dialog());
