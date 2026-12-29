@@ -14,6 +14,9 @@ async function foldedNames(query, orgId, ids) {
       SELECT id, merged_name FROM m WHERE merged_name IS NOT NULL`, [orgId, ids, orgId])) out.set(r.id, [...(out.get(r.id) || []), r.merged_name]);
   return out;
 }
+// Everybody here at any of these emails, oldest first, with what nameOf (asWritten.js) reads
+const peopleAt = (query, orgId, emails) => (emails.length ? query(`SELECT id, name, salutation, middle_name, suffix, file_name_as_written, email FROM donors
+    WHERE org_id=? AND deleted_at IS NULL AND staged_import_id IS NULL AND LOWER(TRIM(email)) = ANY(?::text[]) ORDER BY created_at ASC NULLS LAST, id`, [orgId, emails]) : []);
 // The gifts Steward already has under a file row's key or gift ID, and whose they are. cents is text.
 const giftsHeld = (query, orgId, keys, ids) => (keys.length ? query(`SELECT g.idempotency_key AS k, g.external_id AS ext, g.donor_id, ROUND(g.amount*100)::bigint::text AS cents, LEFT(g.date::text, 10) AS day
      FROM gifts g JOIN donors d ON d.id=g.donor_id AND d.org_id=g.org_id
@@ -25,4 +28,4 @@ async function pledgesHeld(query, orgId, keys) {
   return pledged(query, orgId, keys);
 }
 
-module.exports = { register, foldedNames, giftsHeld, pledgesHeld };
+module.exports = { register, peopleAt, foldedNames, giftsHeld, pledgesHeld };

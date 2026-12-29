@@ -460,11 +460,12 @@ async function buildUnderstanding(req, body, opts = {}) {
   const savedOv = saved ? saved.overrides : {};
   // IMPORT-8: the organization's own phone (its people's signature phones) is never copied onto a person
   const own = await OWN.forReading(query, orgId);   // FIX-116: and the dates it keeps itself are places a column can go
-  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, ...own });
+  const peopleHere = await SE.namesHere({ query }, { orgId, sheets: body.sheets });   // FIX-152: two rows naming two records are two people
+  let u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...body.overrides }, answers: body.answers, ...own, peopleHere });
   let model = { used: false };
   if (body.useModel) {
     model = await modelOverrides(orgId, body.sheets, u, Rm);
-    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, ...own });
+    if (model.used) u = await READ.readFile({ sheets: body.sheets, fileName: body.fileName, today, overrides: { ...savedOv, ...model.overrides, ...body.overrides }, answers: body.answers, ...own, peopleHere });
   }
   u.savedMapping = saved ? { id: saved.id, savedAt: saved.savedAt, columns: Object.keys(savedOv).length } : null;
   const privacy = await require("../server/shared/clientSafe").privacyFor(orgId).catch(() => ({ on: false, clientIds: new Set(), clientEmails: new Set() }));
@@ -546,10 +547,11 @@ async function buildUnderstanding(req, body, opts = {}) {
   // IMPORT-13: what the org already holds (a gift ID resent, twins, a refund's gift) decides what this file adds
   await MARKS.placeDeaths({ query }, { orgId, u, matches, answers: body.answers || {}, fileName: body.fileName });   // FIX-144: once it is known who is already here
   const idOf = key => { const m = matches.get(key); const x = m && m.members.find(y => y.status === "matched"); return x ? x.id : null; };
-  await SE.heldElsewhere({ query }, { orgId, u, idOf, matches });   // FIX-152: a gift an earlier import put on somebody else at the email
+  const setAsideFor = await SE.heldElsewhere({ query }, { orgId, u, idOf, matches });   // FIX-152: a gift an earlier import put on somebody else at the email
   await require("../server/imports/knownGifts").applyKnownGifts({ query }, { orgId, u, idOf, matches, answers: body.answers || {}, timeZone: (tz || {}).timezone });
   await require("../server/connections/sameGiftFile").askInPlan({ query, moveAside: require("../server/imports/knownGifts").moveAside }, { orgId, u, idOf, day: today });   // CONNECT-5: a gift already here from a source, Stripe or a hand is asked about
   await require("../server/imports/softCreditsHeld").placeHeldSoftCredits({ query }, { orgId, u, idOf });   // HONOR-1: a soft credit finds its gift in Steward
+  SE.nobodyEmpty(u, setAsideFor, matches);   // FIX-152
   const softOnly = require("../server/imports/softCreditLines").softCreditLines({ u, matches });   // FIX-66 item 3: a line under its gift, not a new person
   // TRUST-3 item 5: the deposit question asks about the gifts that will be written, read after every step that
   // holds gifts back (someone deleted, a gift Steward already has), and is not asked when none are left.

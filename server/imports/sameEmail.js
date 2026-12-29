@@ -14,6 +14,17 @@ const { moveAside } = require("./knownGifts");
 const ONE = () => import("../../shared/sheetRead/oneEmail.js");
 const lc = v => String(v || "").trim().toLowerCase();
 
+// The names of everybody already here at the file's emails, for the reader (oneEmail.js emailsOfFile): [[email, [names, ...]], ...]
+const EMAILISH = /^[^\s@]+@[^\s@]+$/, MANY = 50;
+async function namesHere({ query }, { orgId, sheets }) {
+  const mails = new Set();
+  for (const s of sheets || []) for (const r of (s && s.grid) || []) for (const v of r || []) if (typeof v === "string" && v.includes("@")) { const e = lc(v); if (EMAILISH.test(e)) mails.add(e); }
+  const rows = await AT.peopleAt(query, orgId, [...mails]), at = new Map();
+  for (const d of rows) { const e = lc(d.email); if (!at.has(e)) at.set(e, []); at.get(e).push(d); }
+  const folded = await AT.foldedNames(query, orgId, rows.map(d => d.id));
+  // an email on more records than that is an office's, and names nobody
+  return [...at].filter(([, l]) => l.length <= MANY).map(([e, l]) => [e, l.map(d => [AW.nameOf(d), ...(folded.get(d.id) || [])])]);
+}
 // the names a file has for one person at their email, a whole name before an initial
 const namesIn = p => (p.writtenNames && p.writtenNames.length ? p.writtenNames : [p.written || { name: p.name }]);
 
@@ -59,9 +70,9 @@ async function place({ query }, { orgId, u, snap, answers, idFor }) {
   return { of: p => answer.get(p.key) || null };
 }
 
-// Take rows out of the plan with their reason, then anybody left with nothing at all. A no, a death, a place on a guest list or a row
-// on a sheet of people is still theirs: they come in for that, and their gift stays where it is.
-function setAside(u, gifts, pledges, reason, matches) {
+// Take rows out of the plan with their reason -> whose they were. nobodyEmpty then takes out anybody left with nothing at all: a no, a death, a place on a guest list or a row
+// on a sheet of people is still theirs, so they come in for that, and their gift stays where it is.
+function setAside(u, gifts, pledges, reason) {
   const paid = u.gifts.filter(g => g.kind === "installment" && pledges.some(p => p.sheet === g.sheet && p.line === g.line)), c = u.counts || (u.counts = {});
   const sub = (k, n) => { if (typeof c[k] === "number") c[k] = Math.max(0, c[k] - n); };
   moveAside(u, gifts, g => ({ reason: reason(g) }));
@@ -73,7 +84,14 @@ function setAside(u, gifts, pledges, reason, matches) {
     c.aside = (c.aside || 0) + pledges.length;
     for (const p of pledges) { const a = { sheet: p.sheet, line: p.line, ...(p.part ? { part: p.part } : {}), who: p.who, cents: p.pledgeCents, reason: reason(p) }; u.aside.push(a); (L.setAside || (L.setAside = [])).push(a); }
   }
-  const keys = new Set([...gifts, ...pledges].map(g => g.personKey)), lists = new Set((u.tables || []).filter(t => t.kind === "people").map(t => t.sheet));
+  return new Set([...gifts, ...pledges].map(g => g.personKey));
+}
+// Nobody is made to hold nothing: anybody whose rows were set aside above, once every later step has taken out what it takes out
+// (knownGifts.js: a refund of a gift that is on somebody else's record).
+function nobodyEmpty(u, keys, matches) {
+  if (!keys || !keys.size) return;
+  const c = u.counts || (u.counts = {}), sub = (k, n) => { if (typeof c[k] === "number") c[k] = Math.max(0, c[k] - n); };
+  const lists = new Set((u.tables || []).filter(t => t.kind === "people").map(t => t.sheet));
   const busy = new Set([...u.gifts, ...u.pledges, ...(u.refunds || []), ...(u.softCredits || [])].flatMap(g => [g.personKey, g.donorKey, g.giverKey]));
   const gone = u.people.filter(p => keys.has(p.key) && !busy.has(p.key) && !matches.get(p.key).members.some(m => m.id) && !p.attendance && !(p.deaths || []).length
     && !Object.keys(p.comms || {}).some(k => k !== "optIn") && !p.lines.some(l => lists.has(l.slice(0, l.lastIndexOf(":")))));
@@ -85,25 +103,28 @@ function setAside(u, gifts, pledges, reason, matches) {
   u.people = u.people.filter(p => !off.has(p));
 }
 
+// -> the keys of the people whose rows it set aside
 async function heldElsewhere({ query }, { orgId, u, idOf, matches }) {
   const { whoAtEmail, asWritten } = await ONE(), mail = new Map(u.people.filter(p => p.email).map(p => [p.key, p.email]));
   // only an email, and two people in Steward have it
   const nobodys = new Set(u.people.filter(p => matches.get(p.key).nobody).map(p => p.key)), at = matches.snap;
-  if (nobodys.size) setAside(u, u.gifts.filter(g => g.kind !== "installment" && nobodys.has(g.personKey)), u.pledges.filter(g => nobodys.has(g.personKey)),
-    g => { const l = asWritten(at.byEmail(mail.get(g.personKey), 1e6).map(AW.nameOf)); return `only an email, and ${l.length} people in Steward share it: ${list(l)}`; }, matches);
+  const theirs = new Set(), took = l => { for (const k of l) theirs.add(k); };
+  if (nobodys.size) took(setAside(u, u.gifts.filter(g => g.kind !== "installment" && nobodys.has(g.personKey)), u.pledges.filter(g => nobodys.has(g.personKey)),
+    g => { const l = asWritten(at.byEmail(mail.get(g.personKey), 1e6).map(AW.nameOf)); return `only an email, and ${l.length} people in Steward share it: ${list(l)}`; }));
   const gifts = u.gifts.filter(g => g.kind === "gift" && mail.has(g.personKey)), pledges = u.pledges.filter(g => mail.has(g.personKey));
-  if (!gifts.length && !pledges.length) return;
+  if (!gifts.length && !pledges.length) return theirs;
   const keyOf = g => `sheet:${g.rowId}`, ids = gifts.flatMap(g => [g.externalId, g.fileGiftId]).filter(Boolean).map(String);
   const held = await AT.giftsHeld(query, orgId, gifts.map(keyOf), ids), promised = await AT.pledgesHeld(query, orgId, pledges.map(p => keyOf(p) + ":pledge"));
   const byKey = new Map([...held, ...promised].filter(h => h.k).map(h => [h.k, h])), byId = new Map(held.filter(h => h.ext).map(h => [String(h.ext), h]));
-  const on = new Map();   // the row -> the record its gift is on, when that is somebody else at the same email
-  const look = (g, h) => { const d = h && h.donor_id !== idOf(g.personKey) && at.byId(h.donor_id); if (d && lc(d.email) === mail.get(g.personKey)) on.set(g, d); };
+  const on = new Map();   // the row -> the record its gift is on, when that is somebody else. Its key has the row's own name and email in it, so whoever has it now, it is this row's
+  const look = (g, h) => { const d = h && h.donor_id !== idOf(g.personKey) && at.byId(h.donor_id); if (d) on.set(g, d); };
   for (const g of gifts) {
     const h = byId.get(String(g.externalId)) || byId.get(String(g.fileGiftId));   // a gift ID with another amount or day is "changed since your last import" (knownGifts.js)
     look(g, g.externalId ? h && h.cents === String(g.cents) && (h.day || null) === (g.date || null) && h : byKey.get(keyOf(g)));
   }
   for (const p of pledges) look(p, byKey.get(keyOf(p) + ":pledge"));
-  if (on.size) setAside(u, gifts.filter(g => on.has(g)), pledges.filter(p => on.has(p)), g => `already in Steward from an earlier import, on ${on.get(g).name}'s record`, matches);
+  if (on.size) took(setAside(u, gifts.filter(g => on.has(g)), pledges.filter(p => on.has(p)), g => `already in Steward from an earlier import, on ${on.get(g).name}'s record`));
+  return theirs;
 }
 
 const list = l => (l.length < 3 ? l.join(" and ") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`);
@@ -125,4 +146,4 @@ async function sharedLine(u, matches) {
   return rows.length ? { count: rows.length, rows, sentence: rows.length === 1 ? rows[0].sentence : `${rows.length.toLocaleString("en-US")} emails are shared by people with different names. Each person keeps their own record and gifts.` } : null;
 }
 
-module.exports = { place, heldElsewhere, sharedLine, namesIn };
+module.exports = { place, namesHere, heldElsewhere, nobodyEmpty, sharedLine, namesIn };

@@ -2,8 +2,8 @@
 // Run by tests/honor1-import-person.test.js as §7 (what it guards and how it goes red are in that file's header). Made-up people only.
 "use strict";
 const SAME = [["Robert Poe", "Bob Poe"], ["Cora Lane", "C. Lane"], ["Cora Quill", "Cora M. Quill"], ["Cora Finch", "Finch, Cora"], ["Xi Chen", "Chen Xi"], ["Cora Marl", "Cora"], ["Cora Teal", "Cora Teal-Reed"],
-  ["Cora Wade", "Cora Wdae"], ["Pat Shore", "Pat and Sam Shore"], ["Pat Dunn", "The Dunn Family"], ["Peg Orr", "Margaret Orr"], ["José Núñez-Fox", "Jose Nunez Fox"], ["Mary-Ann O'Neil", "Mary Ann ONeil"], ["Dr. Ann Lark", "Ann Lark"], ["Mr. Hal Voss", "Hal Voss"]];
-const ASK = [["Cora Lane", "Cora Reed"], ["Dana Crane", "Dina Crane"], ["Mary Beth Hale", "Beth Hale"], ["Mrs. John Vale", "John Vale"], ["John Hart Jr.", "John Hart"], ["John A. Reed", "John B. Reed"]];
+  ["Cora Wade", "Cora Wdae"], ["Pat Shore", "Pat and Sam Shore"], ["Pat Dunn", "The Dunn Family"], ["Peg Orr", "Margaret Orr"], ["José Núñez-Fox", "Jose Nunez Fox"], ["Mary-Ann O'Neil", "Mary Ann ONeil"], ["Dr. Ann Lark", "Ann Lark"], ["Mr. Hal Voss", "Hal Voss"], ["Ann-Marie Fox", "Annmarie Fox"], ["John Shore and family", "John Shore"]];
+const ASK = [["Cora Lane", "Cora Reed"], ["Dana Crane", "Dina Crane"], ["Mary Beth Hale", "Beth Hale"], ["Mrs. John Vale", "John Vale"], ["John Hart Jr.", "John Hart"], ["John A. Reed", "John B. Reed"], ["Ann Lorne", "Anne Lorne"]];
 const TWO = [["Cora Lane", "Dmitri Moss"], ["Hugh Pell", "Edith Pell"], ["John Shore Jr.", "John Shore Sr."], ["Mr. John Birch", "Mrs. John Birch"], ["Cora Oakes", "Oakes Bakery LLC"], ["Mrs. Pemberwick", "Mr. Pemberwick"], ["Pat and Sam Frost", "Dmitri Vance"]];
 const ALL = [...SAME.map(p => ["same", ...p]), ...ASK.map(p => ["ask", ...p]), ...TWO.map(p => ["two", ...p])];
 const D = "2026-03-01", S = "pair@honor1.test";
@@ -249,6 +249,84 @@ module.exports = async function sharedEmails({ ok, q, api, freshOrg, commit, und
     // put back as it was, so every stored total in the organization still adds up
     for (const [p, had] of [[dmitri, 45], [him, 70]]) { await q(`UPDATE donors SET deleted_at=NULL WHERE id=$1`, [p.id]); await q(`UPDATE gifts SET donor_id=$1 WHERE org_id=$2 AND amount=$3`, [p.id, ORG, had]); }
     ok("§7 ...and neither prints a name or an email", ![exact, floor].some(t => /Cora|Dmitri|Birch|Crane|@honor1|@/.test(t)), exact);
+  });
+
+  // ── the next file: who is already here decides before the file's own rows are joined to each other
+  part(async () => {
+    const ORG = "org_honor1_next", tok = await freshOrg(ORG, "Honor One Next File"), wrong = [];
+    const TWOS = [["Ivy Sandoval", "Ivy Prentiss"], ["Eric Vale", "Erica Vale"], ["Pat Shore", "Patrick Shore"], ["Moss, Ivy", "Reed, Ivy", "Ivy Moss", "Ivy Reed"]], rows = [HEAD];
+    for (const [i, [a, b, x = a, y = b]] of TWOS.entries()) { await add(ORG, `d_h1n_a${i}`, x, mail(i)); await add(ORG, `d_h1n_b${i}`, y, mail(i));
+      const l = [[a, mail(i), 100 + i, D, "", ""], [b, mail(i), 200 + i, D, "Yes", ""]]; rows.push(...(i % 2 ? l.reverse() : l)); }
+    const u = await read(tok, file(rows));
+    ok("§7 two people already here as two records are never asked about or joined, however close their names", !ask(u, "sameEmail") && !u.questions.some(x => x.group === "sameEmail") && u.peopleLine.new === 0 && u.peopleLine.matched === TWOS.length * 2, [u.peopleLine, u.questions.map(x => x.text)]);
+    await commit(tok, file(rows), "imp_honor1_next");
+    for (const [i] of TWOS.entries()) { const [p, o] = [`a${i}`, `b${i}`].map(k => `d_h1n_${k}`), l = await at(ORG, mail(i)), f = id => { const z = l.find(x => x.id === id); return z && `${z.gifts}|${z.marks}`; };
+      if (l.length !== 2 || f(p) !== `${100 + i}|` || f(o) !== `${200 + i}|no`) wrong.push(say(l)); }
+    ok("§7 ...and each gift and each mark is on the record its row names", wrong.length === 0, wrong);
+    await agree(ORG, tok, "§7 the next file");
+  });
+  // ── she merged them in Data health: every name of a merged record is that one person
+  part(async () => {
+    const ORG = "org_honor1_merged", tok = await freshOrg(ORG, "Honor One Merged"), H = HEAD.slice(0, 4), pairs = [["Cora Lane", "Dmitri Moss"], ["Ann Lorne", "Anne Lorne"]];
+    for (const [i, [a, b]] of pairs.entries()) {
+      const [x, y] = [`d_h1m_a${i}`, `d_h1m_b${i}`]; await add(ORG, x, a, mail(i)); await add(ORG, y, b, mail(i));
+      const m = await api("POST", "/donors/merge", tok, { primaryId: x, secondaryId: y }); if (m.status > 201) throw new Error("merge " + m.status + JSON.stringify(m.body));
+    }
+    for (const [n, flip] of [[1, false], [2, true]]) {
+      const F = [H, ...pairs.flatMap(([a, b], i) => { const l = [[a, mail(i), n * 100 + i, `2026-0${n + 2}-01`], [b, mail(i), n * 100 + 50 + i, `2026-0${n + 2}-01`]]; return flip ? l.reverse() : l; })];
+      const u = await read(tok, file(F, `m${n}.csv`)); await commit(tok, file(F, `m${n}.csv`), `imp_honor1_merged_${n}`);
+      ok(`§7 merged by hand, file ${n}: both names are that one record, nobody is asked about or made again`, u.peopleLine.new === 0 && !ask(u, "sameEmail"), [u.peopleLine, u.questions.map(x => x.text)]);
+    }
+    const l = [say(await at(ORG, mail(0))), say(await at(ORG, mail(1)))];
+    ok("§7 ...and all their gifts are on it", JSON.stringify(l) === JSON.stringify(["Cora Lane|100+150+200+250||", "Ann Lorne|101+151+201+251||"]), l);
+    const ID = [["Donor ID", ...H], ["8", "Dmitri Moss", mail(0), 32, "2026-06-01"], ["7", "Cora Lane", mail(0), 33, "2026-06-01"]], w = await read(tok, file(ID, "ids.csv"));
+    ok("§7 ...with an ID each that Steward has never seen, too", w.peopleLine.new === 0, w.peopleLine);
+    await agree(ORG, tok, "§7 merged by hand");
+  });
+  // ── a couple on one line, then a line for each of them
+  part(async () => {
+    const ORG = "org_honor1_couple", tok = await freshOrg(ORG, "Honor One Couple"), H = HEAD.slice(0, 5), wrong = [];
+    const L = (i, w) => ({ both: [`Pat and Sam Shore${i}`, mail(i), 21, D, ""], pat: [`Pat Shore${i}`, mail(i), 23, D, ""], sam: [`Sam Shore${i}`, mail(i), 22, D, "Yes"] })[w].map(x => (typeof x === "string" ? x.replace(/Shore\d/, `Shore${"abcd"[i]}`) : x));
+    const orders = [["both", "pat", "sam"], ["both", "sam", "pat"], ["pat", "sam", "both"], ["sam", "pat", "both"]], F = [H, ...orders.flatMap((o, i) => o.map(w => L(i, w)))];
+    const u = await read(tok, file(F)); await commit(tok, file(F), "imp_honor1_couple");
+    for (const [i, o] of orders.entries()) {
+      const l = await q(`SELECT d.name, d.do_not_contact AS no FROM donors d WHERE d.org_id=$1 AND d.deleted_at IS NULL AND d.name LIKE $2`, [ORG, `%Shore${"abcd"[i]}`]), sam = l.filter(x => /^Sam/.test(x.name)), pat = l.filter(x => /^Pat/.test(x.name));
+      if (sam.length !== 1 || pat.length !== 1 || !sam[0].no) wrong.push(`${o}: ${JSON.stringify(l)}`);
+    }
+    ok("§7 a couple's row and a row for each of them: each is made once, in any order, and the one who said no has it", wrong.length === 0, wrong);
+    ok("§7 ...and nothing says they are three", !(u.sharedEmails && u.sharedEmails.rows.some(r => /three/.test(r.sentence))), u.sharedEmails);
+    await agree(ORG, tok, "§7 couple");
+  });
+  // ── one email on thousands of rows with no name
+  part(async () => {
+    const { understand } = await import("../../shared/sheetRead.js"), rows = [HEAD.slice(0, 4), ["Cora Lane", "office@honor1.test", "21", D]];
+    for (let i = 0; i < 4000; i++) rows.push(["", "office@honor1.test", String((i % 90) + 1), D]);
+    const t = Date.now(), u = understand({ sheets: [{ name: "Sheet1", grid: rows }], fileName: "office.csv", today: D, answers: {} }), ms = Date.now() - t;
+    ok("§7 4,000 rows with only one email between them are read in a few seconds, not a minute", ms < 6000 && u.gifts.length === 4001, [ms, u.gifts.length]);
+  });
+  // ── his gift is on her record, and her email has changed since; and a refund of it in the same file
+  for (const ids of [false, true]) part(async () => {
+    const ORG = `org_honor1_moved_${ids}`, tok = await freshOrg(ORG, "Honor One Moved"), H = [...HEAD.slice(0, 4), ...(ids ? ["Gift ID"] : [])], x = id => (ids ? [id] : []);
+    const F = [H, ["Cora Lane", S, 21, D, ...x("GM-1")], ["Dmitri Moss", S, 22, D, ...x("GM-2")], ...(ids ? [["Dmitri Moss", S, -22, "2026-03-05", "GM-3"]] : [])];
+    await commit(tok, file(F), `imp_honor1_moved_${ids}`);
+    const id = async n => (await one(`SELECT id FROM donors WHERE org_id=$1 AND name=$2`, [ORG, n])).id, [cora, his] = [await id("Cora Lane"), await id("Dmitri Moss")];
+    await q(`UPDATE gifts SET donor_id=$1 WHERE org_id=$2 AND ABS(amount)=22`, [cora, ORG]);
+    for (const t of ["interactions", "donor_drift", "donor_gift_stats"]) await q(`DELETE FROM ${t} WHERE donor_id=$1`, [his]).catch(() => {});
+    await q(`DELETE FROM donors WHERE id=$1`, [his]);
+    if (!ids) await q(`UPDATE donors SET email='new@honor1.test' WHERE id=$1`, [cora]);
+    const u = await read(tok, file(F)), people = async () => (await one(`SELECT COUNT(*)::int AS n FROM donors WHERE org_id=$1 AND deleted_at IS NULL`, [ORG])).n, was = await people();
+    ok(ids ? "§7 his gift and its refund are both on her record: neither row makes him an empty record" : "§7 his gift is on her record and her email has changed since: the row is set aside, and the button promises nothing",
+      u.peopleLine.new === 0 && !u.counts.gifts && (u.aside || []).some(a => a.line === 3 && a.reason === "already in Steward from an earlier import, on Cora Lane's record"), [u.peopleLine, u.button, u.counts.gifts, u.aside]);
+    await api("POST", "/sheet-import/commit", tok, { ...file(F, undefined, { importAgain: `imp_honor1_moved_${ids}` }), importId: `imp_honor1_moved_again_${ids}` });
+    ok("§7 ...and nobody is made", (await people()) === was, [was, await people()]);
+  });
+  // ── a soft credit names him, at her email
+  part(async () => {
+    const ORG = "org_honor1_credit", tok = await freshOrg(ORG, "Honor One Credit");
+    const F = [["Donor Name", "Donor Email", "Amount", "Date", "Soft Credit Name", "Soft Credit Email"], ["Cora Lane", S, 100, D, "", ""], ["Bo Reed", "bo@honor1.test", 9, D, "Dmitri Moss", S]];
+    await commit(tok, file(F), "imp_honor1_credit");
+    const l = await q(`SELECT d.name FROM gift_soft_credits c JOIN donors d ON d.id=c.donor_id WHERE c.org_id=$1`, [ORG]);
+    ok("§7 a soft credit at a shared email goes to the person it names", l.length === 1 && l[0].name === "Dmitri Moss", l);
   });
   await Promise.all([0, 1].map(async () => { while (parts.length) await parts.shift()(); }));
 };
