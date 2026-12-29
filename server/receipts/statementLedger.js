@@ -11,7 +11,7 @@
 "use strict";
 const PEOPLE = require("../../shared/numbers/statementPeople");
 const { FACTS } = require("./statementFacts");
-const { nobodyLeft, earlierGone } = require("./statementOutOfDate");
+const { asOf, aside, nobodyLeft, earlierGone } = require("./statementOutOfDate");
 
 const num = n => Number(n || 0).toLocaleString("en-US");
 const is = (n, one, many) => (n === 1 ? one : many);
@@ -37,13 +37,14 @@ async function ledger(query, orgId, year, { plan, channels }) {
   // ── who gets one today -> what stands ──
   const standing = papers.filter(r => !r.voided), want = new Map(plan.all.map(e => [e.key, e])), met = new Set(), extra = { erased: [], trashed: [], deceased: [], nothing: [], other: [] };
   // Nobody on it has anything left to state: the run's own rule, which needs none of the paper's lines (FIX-202).
-  const now = { reason: new Map(plan.leftOutAll.map(x => [x.donorId, x.reason])), on: new Set(plan.all.flatMap(e => e.people.map(p => p.id))), want };
+  const now = asOf(plan, who);
   const nothingLeft = r => nobodyLeft({ ...r, memberIds: r.members }, now);
   for (const r of standing) {
     const key = r.type === "household_year_end" ? `h:${r.household_id}` : `d:${r.donor_id}`;
     if (want.has(key) && !met.has(key)) { met.add(key); continue; }
     const on = peopleOf(r);
-    extra[!on.length || on.some(d => d.erased) ? "erased" : on.some(d => d.trashed) ? "trashed" : on.some(d => d.deceased) ? "deceased" : nothingLeft(r) ? "nothing" : "other"].push(r);
+    const off = aside({ ...r, memberIds: r.members }, now);
+    extra[!on.length || off === "erased" ? "erased" : off ? "trashed" : on.some(d => d.deceased) ? "deceased" : nothingLeft(r) ? "nothing" : "other"].push(r);
   }
   const unmade = plan.all.filter(e => !met.has(e.key));
   const rowsOf = list => list.slice(0, SHOWN).map(r => ({ donorId: r.donor_id, name: r.name || "A person on file" }));
@@ -51,7 +52,7 @@ async function ledger(query, orgId, year, { plan, channels }) {
   line("unmade", -unmade.length, `${is(unmade.length, "person or household has", "people or households have")} none yet. They gave, or their gifts changed, since the last run for everyone.`,
     unmade.slice(0, SHOWN).map(e => ({ donorId: e.people[0].id, name: e.name })));
   line("erased", extra.erased.length, `already sent or handed over to ${is(extra.erased.length, "a person", "people")} since erased. It stays as your record, with no name on it.`);
-  line("trashed", extra.trashed.length, `for ${is(extra.trashed.length, "a person", "people")} now in the Trash.`, rowsOf(extra.trashed));
+  line("trashed", extra.trashed.length, `for ${is(extra.trashed.length, "a person", "people")} now in the Trash. A run leaves ${is(extra.trashed.length, "it as it is", "them as they are")}.`, rowsOf(extra.trashed));
   line("deceased", extra.deceased.length, `for someone who has died. A run leaves ${is(extra.deceased.length, "it as it is", "them as they are")}.`, rowsOf(extra.deceased));
   line("other", extra.other.length, `made by hand for someone today's list covers another way: on their household's, or on their own.`, rowsOf(extra.other));
   line("nothing", extra.nothing.length, `for ${is(extra.nothing.length, "someone", "people")} with nothing left to state for ${year}. Making the statements again withdraws ${is(extra.nothing.length, "it", "them")}.`, rowsOf(extra.nothing));

@@ -322,6 +322,7 @@ export default function YearEndStatements({ isReadOnly, onFill, stamp = 0, unsav
           <button type="button" data-testid="year-end-dry" disabled={!!busy} title={busy ? "One moment." : undefined} onClick={see} style={btn("plain", !!busy)}>{busy === "see" ? "Checking…" : "See who gets one"}</button>
           <button type="button" data-testid="year-end-make" disabled={cant} onClick={() => make(false)} title={cantWhy} style={btn("go", cant)}>{busy === "make" || making ? "Making them…" : "Make the statements"}</button>
         </div>
+        {!filtered && !making && ready.statements > 0 && ready.left > 0 && <div data-testid="year-end-withdraws" style={{ ...small, marginTop: 8, color: T.ink, fontWeight: 600 }}>{ready.left === 1 ? `This also withdraws 1 statement, for someone with nothing left to state for ${ready.year}. It is named in the list above.` : `This also withdraws ${num(ready.left)} statements, for people with nothing left to state for ${ready.year}. They are named in the list above.`}</div>}
         {dry && (
           <div data-testid="year-end-dry-result" style={{ ...panel, marginTop: 12 }}>
             <strong>{num(dry.donorCount)}</strong> {dry.donorCount === 1 ? "statement" : "statements"}, {usd(dry.totalCents)} in all.{dry.noEmail > 0 && ` ${num(dry.noEmail)} with no email on file, so ${dry.noEmail === 1 ? "it is" : "they are"} made to print.`}

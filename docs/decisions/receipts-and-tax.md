@@ -159,7 +159,8 @@ Read this when you touch receipts, acknowledgments, letters, year-end statements
 - **A re-run changes only what changed (YEAREND-1).** A paper is replaced when the giver's lines, name, address or the
   org's printed details differ; the rest keep their number. The new one says it replaces the earlier number only if the
   earlier one was sent or mailed; `replaces_id` links them either way. A run for everyone withdraws the paper of somebody with
-  nothing left to state, one that already went out too, and the year's sum then names who still has it (FIX-202). The out of date
+  nothing left to state, one that already went out too, and the year's sum then names who still has it (FIX-202), but not when everybody on it is in the Trash: that one is left as it is, and is right
+  again when they come back. `nobodyLeft()` in `statementOutOfDate.js` is the one answer for the page's count and the run (FIX-262). The out of date
   list's button goes further: a right one that has gone out stays even when the org's address or a name is new.
 - **A run makes four statements at a time, each on one connection (FIX-149).** Its lock and its work share it (`withPinnedLock`),
   under the same key as a statement made by hand, so the two still take turns and nobody gets two.

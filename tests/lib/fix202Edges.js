@@ -1,4 +1,4 @@
-// tests/lib/fix202Edges.js · FIX-202, the money review's cases (round 1). Part of §17 of tests/comms2-statement-total.test.js.
+// tests/lib/fix202Edges.js · FIX-202, the money review's cases (round 1), and FIX-262's (17w, 17x). Part of §17 of tests/comms2-statement-total.test.js.
 // Each is its own small organization: what the page, the send list, the review and the year's sum say has to be the same thing.
 "use strict";
 const Y = 2025;
@@ -88,6 +88,81 @@ async function fix202Edges({ ok, q, api, login, waitFor, PW }) {
   ok("17v. a household's says which button puts it right", why(r, "The Six Household") === `A $20.00 gift dated June 10, ${Y} isn't on it. Make the household's statement again from a member's profile.`, r.outOfDate);
   await api("POST", "/households/f2h6/year-end-statement", o.tok, { year: Y });
   ok("17v. and that button does", why(await o.ready(), "The Six Household") === "not named");
+  await o.end();
+
+  await fix262(org, why, { ok, q, api, waitFor });
+}
+
+// ── FIX-262: a run withdraws only what the page said it would, and never a paper because its person is in the Trash ──
+async function fix262(org, why, { ok, q, api, waitFor }) {
+  const T = require("../../server/donors/personTrash"), who = { id: "system:test", name: "test" };
+  const toTrash = (o, ids) => T.trashPeople(o.O, ids, who, { why: { kind: "import_undo", importId: "x" } }), back = (o, ids) => T.bringPeopleBack(o.O, ids);
+  // Press it, and compare what the page said with what went, paper by paper.
+  const press = async (o, b = { again: true }) => {
+    const r = await o.ready(), was = await q(`SELECT id, donor_id FROM receipts WHERE org_id=$1 AND voided_at IS NULL`, [o.O]), v = await o.run(b);
+    const gone = (await q(`SELECT id, donor_id FROM receipts WHERE org_id=$1 AND void_reason LIKE 'Withdrawn by%'`, [o.O])).filter(x => was.some(w => w.id === x.id));
+    const said = (r.outOfDate || []).filter(x => x.nothingLeft && !x.hand).map(x => x.receiptId).sort();
+    return { r, v, gone: gone.map(x => x.donor_id).sort(), agrees: r.left === gone.length && JSON.stringify(said) === JSON.stringify(gone.map(x => x.id).sort()), L: await o.year() };
+  };
+  const line = (L, key) => (L.lines.find(l => l.key === key) || { sentence: "" }), named = (r, n) => (r.outOfDate || []).some(x => x.name === n), num = async (o, d) => ((await o.stand()).find(x => x.donor_id === d) || {}).n;
+
+  let o = await org("g");   // people in the Trash with their gifts, and two a file brought in and took back
+  for (const [k, n, c] of [["f2ga", "Ann Whitlow", 100], ["f2gb", "Bea Carrow", 250], ["f2gc", "Cal Dunmore", 80], ["f2ge", "Eli Garland", 40]]) { await o.person(k, n); await o.gift(`${k}g`, k, c, `${Y}-05-10`); }
+  const file = rows => ({ fileName: "autumn.csv", sheets: [{ name: "Sheet1", grid: [["Name", "Email", "Gift Amount", "Gift Date"], ...rows] }], answers: {} });
+  const GUS = ["Gus Ives", "gus@f262.invalid", "500", `${Y}-06-01`], HOPE = ["Hope Jarrow", "hope@f262.invalid", "300", `${Y}-06-02`];
+  const bring = async (f, gifts) => { const u = (await api("POST", "/sheet-import/understand", o.tok, f)).body, im = await api("POST", "/sheet-import/commit", o.tok, { ...f, fileKey: u.fileKey });
+    await waitFor(async () => (await q(`SELECT COUNT(*)::int n FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND d.name = ANY($2) AND d.deleted_at IS NULL`, [o.O, ["Gus Ives", "Hope Jarrow"]]))[0].n === gifts, { timeout: 30000 }); return im.body; };
+  const im = await bring(file([GUS, HOPE]), 2), idOf = async n => (await q(`SELECT id FROM donors WHERE org_id=$1 AND name=$2`, [o.O, n]))[0].id;
+  await o.run(); const gus = await idOf("Gus Ives"), hope = await idOf("Hope Jarrow"); await o.emailed("f2gb"); await o.emailed(gus);
+  const nGus = await num(o, gus), nBea = await num(o, "f2gb"), nCal = await num(o, "f2gc");
+  await api("POST", `/imports/${im.importId}/reverse`, o.tok, {}); await waitFor(async () => (await q(`SELECT COUNT(*)::int n FROM donors WHERE org_id=$1 AND deleted_at IS NOT NULL`, [o.O]))[0].n === 2, { timeout: 30000 });
+  await toTrash(o, ["f2gb", "f2gc"]); await o.refund("f2geg", 40);
+  const L0 = await o.year(), p1 = await press(o, {});
+  ok("17w. a run withdraws the one the page counted, and nobody's in the Trash", p1.agrees && JSON.stringify(p1.gone) === JSON.stringify(["f2ge"]) && p1.r.left === 1, { said: p1.r.left, gone: p1.gone });
+  ok("17w. the year's list says a run leaves those in the Trash, before and after, and it does", [L0, p1.L].every(L => L.foots && line(L, "trashed").n === 4 && line(L, "trashed").sentence === "for people now in the Trash. A run leaves them as they are.") && line(L0, "nothing").n === 1 && !line(p1.L, "nothing").n, [L0.lines, p1.L.lines]);
+  ok("17w. nobody is told not to use a statement that is right", !/not to use it/.test((p1.L.made.find(m => m.key === "withdrawn") || {}).sentence), p1.L.made);
+  await back(o, ["f2gb", "f2gc"]); await api("PUT", "/gifts/f2gcg", o.tok, { amount: 90, date: `${Y}-05-10` });
+  const p2 = await press(o);
+  ok("17w. back from the Trash: the same statement is right, and one whose gift changed is named and made again", !named(p2.r, "Bea Carrow") && why(p2.r, "Cal Dunmore").startsWith("It lists a $80.00 gift on ") && p2.agrees && !p2.gone.length && await num(o, "f2gb") === nBea && ![undefined, nCal].includes(await num(o, "f2gc")), [p2.r.outOfDate, p2.gone]);
+  await back(o, [hope]); await bring(file([GUS]), 1);
+  const p3 = await press(o);
+  ok("17w. their file brought in again: the statement they have is right", !named(p3.r, "Gus Ives") && await num(o, await idOf("Gus Ives")) === nGus, p3.r.outOfDate);
+  ok("17w. back without her gifts: hers is named and counted, then withdrawn", why(p3.r, "Hope Jarrow").startsWith("Nothing is left to state") && p3.r.left === 1 && p3.agrees && p3.gone[0] === hope, [p3.r.outOfDate, p3.gone]);
+  await o.end();
+
+  o = await org("h");   // somebody comes back, or gives, while a run is going (on the first statement it writes down)
+  for (const [k, n] of [["f2ha", "Ann Whitlow"], ["f2hb", "Bea Carrow"], ["f2hc", "Cal Dunmore"], ["f2hd", "Dee Fallow"]]) { await o.person(k, n); await o.gift(`${k}g`, k, 100, `${Y}-05-10`); }
+  await o.run(); await toTrash(o, ["f2hb"]); await o.refund("f2hcg", 100); await o.refund("f2hdg", 100);
+  await q(`CREATE OR REPLACE FUNCTION f262_mid() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF NEW.org_id='${o.O}' THEN UPDATE donors SET deleted_at=NULL WHERE id='f2hb';
+    INSERT INTO gifts (id,org_id,donor_id,amount,date,type,payment_method,created_by,created_by_name) VALUES ('f2hcz','${o.O}','f2hc',30,'${Y}-06-10','cash','Check','system:test','test') ON CONFLICT DO NOTHING; END IF; RETURN NEW; END $f$`);
+  await q(`CREATE TRIGGER f262_mid AFTER INSERT ON statement_run_items FOR EACH ROW EXECUTE FUNCTION f262_mid()`);
+  let p; try { p = await press(o); } finally { await q(`DROP TRIGGER IF EXISTS f262_mid ON statement_run_items`); await q(`DROP FUNCTION IF EXISTS f262_mid()`); }
+  ok("17w. brought back, or given a gift, while the run was going: theirs stays", JSON.stringify(p.gone) === JSON.stringify(["f2hd"]) && !!(await num(o, "f2hb")) && !!(await num(o, "f2hc")), p.gone);
+  await o.end();
+
+  o = await org("i");   // households
+  const pair = async (k, first, second) => { await o.house(`f2i${k}`, `The ${k} Household`, `f2i${k}a`); for (const [x, n] of [["a", first], ["b", second]]) { await o.person(`f2i${k}${x}`, n, { house: `f2i${k}`, at: `${k} Lane` }); await o.gift(`f2i${k}${x}g`, `f2i${k}${x}`, 100, `${Y}-03-10`); } };
+  await pair("one", "Ada One", "Ben One"); await pair("two", "Ada Two", "Ben Two"); await pair("three", "Ada Three", "Ben Three"); await pair("four", "Ada Four", "Ben Four"); await pair("five", "Ada Five", "Ben Five"); await pair("six", "Ada Six", "Ben Six");
+  await o.run();
+  await q(`UPDATE donors SET household_id=NULL, address='9 Elsewhere' WHERE id='f2ionea'`); await o.refund("f2ionebg", 100);                     // one left, with gifts of their own; the other has nothing
+  for (const x of ["a", "b"]) for (const h of ["two", "five"]) await o.refund(`f2i${h}${x}g`, 100);                                               // nobody on the paper has anything left ...
+  await o.person("f2itwoc", "Cy Two", { house: "f2itwo", at: "two Lane" }); await o.gift("f2itwocg", "f2itwoc", 70, `${Y}-04-10`);                // ... and somebody new in the household does,
+  await o.person("f2ifivec", "Cy Five", { house: "f2ifive", at: "five Lane" }); await o.gift("f2ifivecg", "f2ifivec", 70, `${Y}-04-10`, "A piano"); await q(`UPDATE gifts SET property_description=NULL WHERE id='f2ifivecg'`);   // or gave property nobody described
+  await toTrash(o, ["f2ithreea", "f2ithreeb", "f2ifourb", "f2isixb"]); await o.refund("f2ifourag", 100);   // both in the Trash; one there and the other with nothing left; one there and the other with gifts
+  const h = await press(o);
+  ok("17w. households: what the page said is what the run withdrew", h.agrees && JSON.stringify(h.gone) === JSON.stringify(["f2ifivea", "f2ifoura", "f2itwoa"]) && h.L.foots, { said: (h.r.outOfDate || []).map(x => [x.name, x.why.join(" "), x.hand]), gone: h.gone });
+  ok("17w. somebody who left with gifts of their own: said as out of date, and made again as theirs", why(h.r, "The one Household") !== "not named" && !/Nothing is left/.test(why(h.r, "The one Household")) && (await o.stand()).some(x => x.donor_id === "f2ionea" && x.type === "year_end"), h.r.outOfDate);
+  ok("17w. both in the Trash: their household's stands, and nobody is told it is out of date", !named(h.r, "The three Household") && line(h.L, "trashed").n === 1 && line(h.L, "trashed").sentence === "for a person now in the Trash. A run leaves it as it is.", h.L.lines);
+  ok("17w. and after it, nothing is left for a run to do", (await o.ready()).outOfDateTotal === 0, (await o.ready()).outOfDate);
+  await o.end();
+
+  o = await org("j");   // the books agree and the rows below cancel out
+  await o.person("f2ja", "Ann Whitlow"); await o.person("f2jb", "Eli Garland"); await o.gift("f2jag", "f2ja", 100, `${Y}-03-01`); await o.gift("f2jbg", "f2jb", 40, `${Y}-03-02`); await o.refund("f2jbg", 40);
+  const b = (await o.run()).books;
+  ok("17x. when they match and the rows cancel out, it says so", b.sentence === `The statements add up to $100.00, exactly all the giving dated in ${Y}. These are counted in one and not the other, and they cancel out:` && b.footSentence === "Together they cancel out." && b.differenceCents === 0 && b.lines.length === 1 && b.lines[0].cents === 0, b);
+  await o.gift("f2jbh", "f2jb", 5, `${Y}-03-03`); await o.gift("f2jbi", "f2jb", -9, `${Y}-03-04`);
+  const b2 = (await o.review((await o.ready()).lastRun.id)).books;
+  ok("17x. a real difference is still said as one", b2.differenceCents === -400 && /The difference, -\$4\.00, is:$/.test(b2.sentence) && /^The whole difference\. /.test(b2.footSentence), b2);
   await o.end();
 }
 module.exports = { fix202Edges };

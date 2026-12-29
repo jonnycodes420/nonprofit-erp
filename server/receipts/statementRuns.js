@@ -28,6 +28,7 @@ const FACTS = require("./statementFacts");
 const OLD = require("./statementOutOfDate");
 const ELSEWHERE = require("../../shared/numbers/deductibleElsewhere");
 const OS = require("../orgs/orgSummary");
+const { peopleById } = require("../core/peopleById");
 
 const LANES = 4;
 // FIX-70 item 1: the year's count and the year's runs are kept once worked out (orgSummary.js), until one of the tables
@@ -246,7 +247,7 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
       }
     };
     await Promise.all(Array.from({ length: LANES }, lane));
-    const withdrawn = R.filter ? 0 : await withdraw(orgId, year, runId, p);
+    const withdrawn = R.filter ? 0 : await withdraw(orgId, year, runId, p, today);
     const made = await YEAR.runTotals(query, runId);
     await finish("done", { failed, done, result: { ...made, withdrawn } });
     return { statements: made.statements, failed: failed.length };
@@ -255,14 +256,17 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
   // After a run for everyone: a statement still standing for someone who has nothing left to state (the gift was refunded,
   // moved or deleted since) is voided, with the reason. One made by hand for a family stays.
   async function toWithdraw(orgId, year, p, runId = "") {
-    const ctx = { reason: new Map(p.leftOutAll.map(x => [x.donorId, x.reason])), want: new Set(p.all.map(e => e.key)), on: new Set(p.all.flatMap(e => e.people.map(x => x.id))) };
     const rows = await query(`SELECT r.id, r.donor_id, r.household_id, r.type, ${FACTS.FACTS("r")} -> 'memberIds' AS "memberIds" FROM receipts r
         WHERE r.org_id = ? AND r.tax_year = ? AND r.voided_at IS NULL AND r.type IN ('year_end','household_year_end')
           AND NOT EXISTS (SELECT 1 FROM statement_run_items i WHERE i.run_id = ? AND i.receipt_id = r.id)`, [orgId, year, runId]);
-    return rows.filter(r => OLD.nobodyLeft(r, ctx));   // a household today's list still has is its own failure, already named
+    const people = new Map((await peopleById(query, orgId, "d.id, d.erased_at, d.deleted_at", [...new Set(rows.flatMap(r => [...OLD.idsOn(r), r.donor_id]).filter(Boolean))])).map(d => [d.id, d])), now = OLD.asOf(p, people);
+    return rows.filter(r => OLD.nobodyLeft(r, now));   // a household today's list still has is its own failure, already named
   }
-  async function withdraw(orgId, year, runId, p) {
-    const go = await toWithdraw(orgId, year, p, runId);
+  // A run of thousands takes minutes. FIX-262: what it was going to withdraw is asked again of the books as they are now, so
+  // somebody brought back from the Trash, or given a gift, since it started keeps theirs.
+  async function withdraw(orgId, year, runId, p, today) {
+    let go = await toWithdraw(orgId, year, p, runId);
+    if (go.length) { const still = new Set((await toWithdraw(orgId, year, await PLAN.planYear(query, orgId, year, { today }), runId)).map(r => r.id)); go = go.filter(r => still.has(r.id)); }
     if (go.length) await run("UPDATE receipts SET voided_at = NOW(), void_reason = ? WHERE org_id = ? AND id = ANY(?::text[]) AND voided_at IS NULL",
       [`Withdrawn by the ${year} year-end run: there is nothing left to state for ${year}.`, orgId, go.map(r => r.id)]);
     return go.length;
