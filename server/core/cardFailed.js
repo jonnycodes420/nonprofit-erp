@@ -32,6 +32,15 @@ async function paidAfterAll(orgId, planId) {
   } catch (e) { console.error("[card failed] close:", e.message); }
 }
 
+// FIX-199: its unpaid invoice was called off for a pause Stripe then refused. Nothing went through, and nothing is failing.
+async function letGo(orgId, planId) {
+  try {
+    load();
+    const plan = await PLAN({ orgId, planId });
+    if (plan) await TASK.calledOff(orgId, plan);
+  } catch (e) { console.error("[card failed] called off:", e.message); }
+}
+
 // FIX-199: money came for a plan somebody had stopped. One task a payment. A person in the Trash or erased isn't named.
 async function paidAfterStop(orgId, { key, donorId, dollars }) {
   try {
@@ -42,4 +51,4 @@ async function paidAfterStop(orgId, { key, donorId, dollars }) {
   } catch (e) { console.error("[card failed] paid after a stop:", e.message); }
 }
 
-module.exports = { failed, paidAfterAll, paidAfterStop, onPlan, onTask };
+module.exports = { failed, paidAfterAll, letGo, paidAfterStop, onPlan, onTask };

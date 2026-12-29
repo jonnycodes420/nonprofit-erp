@@ -32,9 +32,20 @@ const tellAgain = why => Object.assign(new Error(`asked for again: ${why}`), { t
 async function notAFailure(rs, inv, event) {
   if (rs.status === "canceled") return true;
   if (plans().asking(rs) && ["stop", "pause"].includes(rs.pending_change.action)) throw tellAgain("a change to this plan is being answered");
-  if (rs.status !== "paused") return false;
-  if (inv.created && rs.paused_at && inv.created * 1000 < new Date(rs.paused_at).getTime()) return true;
-  return !(await pauseIsOver(rs, event));
+  if (rs.status === "paused") {
+    if (inv.created && rs.paused_at && inv.created * 1000 < new Date(rs.paused_at).getTime()) return true;
+    if (!(await pauseIsOver(rs, event))) return true;
+  }
+  return settledSince(rs, inv, event);
+}
+// The invoice was voided (a pause does that) or paid before this message arrived. No answer: a plan nobody paused or restarted
+// since is taken at the message's word, as always; for another one the message is asked for again.
+async function settledSince(rs, inv, event) {
+  try { return ["void", "paid"].includes((await stripe.invoices.retrieve(inv.id, {}, { stripeAccount: event.account })).status); }
+  catch (e) {
+    if (plans().noAnswer(e) && await plans().changedSince(rs.org_id, rs.id, inv.created || 0)) throw tellAgain("Stripe didn't say whether this invoice is still owed");
+    return false;
+  }
 }
 async function pauseIsOver(rs, event) {
   const paused = await plans().stillPaused(rs, event.account, stripe);
@@ -150,6 +161,7 @@ async function subscriptionEvents(event, res) {
       const invSubId = invoiceSubscriptionId(inv);
       if (invSubId && !(await recoveryEventAlreadyProcessed(event.id))) {
         const planRows = await query("SELECT * FROM recurring_subscriptions WHERE stripe_subscription_id=?", [invSubId]);
+        if (planRows.length && plans().asking(planRows[0]) && planRows[0].pending_change.action === "stop") throw tellAgain("a stop of this plan is being answered");
         // FIX-199: money for a plan somebody stopped. The gift is payment_intent.succeeded's; the plan stays stopped, and staff
         // hear of a payment made after the stop. One made before it, told late, is only a gift.
         if (planRows.length && planRows[0].status === "canceled") {

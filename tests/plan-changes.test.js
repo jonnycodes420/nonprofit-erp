@@ -12,6 +12,7 @@
 //   §5 a membership's plan, the fee somebody covered, the plan's own interval, today's draft invoice, the card link
 //   §6 twenty changes at once
 //   §7 a pause whose day has come, and a change nobody finished
+//   §8 what its money review found: an answer that comes too late, an invoice still to be put away, an old failure, a fee, money during a stop
 //
 // HOW IT GOES RED: on main §1 to §5 do (docs/history/FIX-199.md has the counts). Planted: the second read inside the lock taken
 // out (§4); Stripe's refusal swallowed (§2); cancel_at_period_end put back (§1).
@@ -36,7 +37,7 @@ const only = (process.env.F199_ONLY || "").split(",").filter(Boolean), runs = n 
 
 // ── the stand-in Stripe ──
 const subs = new Map(), invoices = new Map(), asked = [], answered = new Map();
-const how = { write: "ok", read: "ok", slow: 0, hold: null };   // write: ok | no | lost-done | lost-not. read: ok | down | after (down once a change was sent)
+const how = { write: "ok", read: "ok", slow: 0, hold: null };   // write: ok | no | lost-done | lost-not | busy | broken (both: nothing done yet) | noplan (invoices yes, the plan no). read: ok | down | after (down once a change was sent)
 const err = (st, code, message) => [st, { error: { type: st >= 500 ? "api_error" : "invalid_request_error", code, message } }];
 const shown = s => ({ ...s, latest_invoice: s.latest_invoice || null });
 function write(method, path, b) {
@@ -80,6 +81,9 @@ const mock = http.createServer((rq, rs) => { let raw = ""; rq.on("data", c => { 
   if (about && how.hold) await how.hold;
   if (about && how.write === "no") return say(err(400, "x", "Stripe said no"));
   if (about && how.write === "lost-not") return rs.destroy();
+  if (about && how.write === "busy") return say([409, { error: { type: "invalid_request_error", code: "idempotency_key_in_use", message: "There is currently another in-progress request using this Idempotent Key" } }]);
+  if (about && how.write === "broken") return say(err(500, "x", "Stripe broke"));
+  if (how.write === "noplan" && /subscriptions/.test(u.pathname)) return say(err(400, "x", "Stripe said no"));
   const a = key && answered.has(key) ? answered.get(key) : write(rq.method, u.pathname, b);
   if (key) answered.set(key, a);
   if (about && how.write === "lost-done") return rs.destroy();
@@ -337,6 +341,57 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     how.read = "down"; await plan("d4", "paused", { resumeAt: past }); await PC.settleDue({ orgId: ORG }); how.read = "ok"; ok("§7 Stripe can't be asked: nothing changes", (await row("d4")).status === "paused");
     await plan("vo", "past_due"); invoices.get(`in_vo_${T}`).processing = true; const r = await portal("vo", "cancel"), open = (await row("vo")).pending_change; invoices.get(`in_vo_${T}`).processing = false; await PC.settleDue({ orgId: ORG, olderThanMs: 0 });
     ok("§7 a stop whose last invoice couldn't be voided is a stop, and the job voids it later", r.status === 200 && open && open.action === "clean" && invoices.get(`in_vo_${T}`).status === "void" && !(await row("vo")).pending_change, open);
+  }
+
+  // ═══ §8 ═══
+  if (runs(8) && PC) {
+    const does = { pause: s => { s.pause_collection = { behavior: "void", resumes_at: null }; }, cancel: s => { s.status = "canceled"; } };
+    const late = async (k, at, act, set) => { await plan(k, at); Object.assign(how, set); const r = await portal(k, act); const second = await portal(k, act); Object.assign(how, { write: "ok", read: "ok", slow: 0 });
+      const held = (await row(k)).pending_change; does[act](subs.get(S(k))); await tellSub(k, act === "cancel" ? "deleted" : "updated"); await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); await wait(300);
+      const a = await agree(k), g = (await logs(k)).map(x => x.kind).join(), m = mailTo(k).length, t = await tasks(k);
+      return r.status === 503 && second.status === 503 && /no need to press again/.test(r.body.message || "") && held && held.action !== "clean" && !a.length && g === (act === "cancel" ? "canceled_voluntary" : "paused") && m === 1 && !t.some(x => /card failed/.test(x)) ? null : { k, r, second, held, a, g, m, t }; };
+    const bad = [];
+    for (const write of ["busy", "broken"]) for (const [act, at] of [["pause", "active"], ["cancel", "past_due"]]) bad.push(await late("la" + write + act, at, act, { write }));
+    const askMs = PC.LIMITS && PC.LIMITS.askMs; if (askMs) PC.LIMITS.askMs = 300;
+    for (const [act, at] of [["pause", "active"], ["cancel", "past_due"]]) bad.push(await late("laslow" + act, at, act, { write: "lost-not", slow: 700 }));
+    if (askMs) PC.LIMITS.askMs = askMs;
+    ok("§8 Stripe does it only after Steward gave up waiting: \"can't tell yet\", at the first press and the second, and then it is saved, once, with its email", !bad.filter(Boolean).length, bad.filter(Boolean));
+    await plan("nv", "active"); how.write = "busy"; await portal("nv", "pause"); how.write = "ok"; await PC.settleDue({ orgId: ORG, olderThanMs: 0 });
+    ok("§8 and when Stripe never does it, the job lets it go", (await row("nv")).status === "active" && !(await agree("nv")).length && !(await logs("nv")).length, await agree("nv"));
+
+    // an invoice of a paused gift that is still to be put away outlives whatever is pressed next
+    const wrong = [];
+    for (const [n, press, by] of [["amount", k => portal(k, "amount", { amountCents: 4000 }), "no"], ["resume", k => portal(k, "resume"), "no"], ["later", k => portal(k, "amount", { amountCents: 4000 }), "busy"], ["saved", k => portal(k, "amount", { amountCents: 4000 }), "lost"]]) {
+      const k = "cl" + n; await plan(k, "paused"); const inv = bill(k, "open"); invoices.get(inv).processing = true;
+      await q("UPDATE recurring_subscriptions SET pending_change=$2::jsonb WHERE id=$1", [R(k), JSON.stringify({ action: "clean", key: "chg_x" + k, tries: 1, at: new Date(testNow()).toISOString() })]);
+      Object.assign(how, by === "lost" ? { write: "lost-done", read: "after" } : { write: by }); const r = await press(k); Object.assign(how, { write: "ok", read: "ok" });
+      if (by !== "no") { invoices.get(inv).processing = true; await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); }
+      const kept = (await row(k)).pending_change; invoices.get(inv).processing = false; await PC.settleDue({ orgId: ORG, olderThanMs: 0 });
+      if (!kept || kept.action !== "clean" || invoices.get(inv).status !== "void" || (await agree(k)).length) wrong.push({ n, r, kept, inv: invoices.get(inv).status, a: await agree(k) });
+    }
+    ok("§8 a paused gift's unpaid invoice is still put away after another press was refused, or settled later", !wrong.length, wrong);
+
+    // an old failure
+    const made = secs() - 60; await plan("of", "past_due"); await portal("of", "pause"); await portal("of", "resume");
+    how.read = "down"; const c1 = await invoiceEvent("of", "payment_failed", { made, id: "evt_of" + T }); how.read = "ok"; const c2 = await invoiceEvent("of", "payment_failed", { made, id: "evt_of" + T }); await wait(200);
+    ok("§8 the failure of an invoice that was voided since is no failure: asked for again while Stripe can't say, then nothing", c1 === 500 && c2 === 200 && (await row("of")).status === "active" && !(await tasks("of")).some(x => /declined/.test(x)) && !mailTo("of").some(m => !/paused|resumed/.test(m.subject)), [c1, c2, (await row("of")).status, await tasks("of")]);
+    await plan("op", "active"); bill("op", "paid"); await invoiceEvent("op", "payment_failed", { made }); const stays = (await row("op")).status; bill("op", "open", { n: "2" }); await invoiceEvent("op", "payment_failed", { n: "2" });
+    ok("§8 a failure told after the same invoice was paid changes nothing, and one still open is a failure", stays === "active" && (await row("op")).status === "past_due", [stays, (await row("op")).status]);
+
+    // the covered fee
+    await plan("fq", "active", { amount: 26, cover: 1 }); const f = await proposal("fq", "frequency", { interval: "year" }), fr = await row("fq");
+    ok("§8 monthly to yearly keeps the part that covers the fee", f.status === 200 && fr.interval === "year" && Number(fr.amount) === 26 && Number(fr.cover_fee_amount) === 1, [f.status, fr.interval, fr.cover_fee_amount]);
+
+    // refused after its invoice was voided
+    await plan("rv", "active"); await invoiceEvent("rv", "payment_failed"); bill("rv", "open"); const had = (await q("SELECT id FROM tasks WHERE donor_id=$1 AND COALESCE(done,0)=0", [D("rv")])).length;
+    how.write = "noplan"; const v = await portal("rv", "pause"); how.write = "ok"; await wait(200); const [who] = await q("SELECT stripe_subscription_status AS s FROM donors WHERE id=$1", [D("rv")]);
+    ok("§8 a pause refused after its unpaid invoice was voided: the gift runs, the person isn't late, and the card's task is closed", had === 1 && /won't be tried again/.test(v.body.message || "") && (await row("rv")).status === "active" && who.s === "active" && !(await q("SELECT id FROM tasks WHERE donor_id=$1 AND COALESCE(done,0)=0", [D("rv")])).length, [had, v, (await row("rv")).status, who]);
+
+    // money while a stop waits for its answer
+    await plan("ms", "past_due"); Object.assign(how, { write: "lost-done", read: "after" }); await portal("ms", "cancel"); Object.assign(how, { write: "ok", read: "ok" });
+    invoices.get(`in_ms_${T}`).status = "paid"; await wait(1100); const paidAt = secs(); await wait(1100);
+    const e1 = await invoiceEvent("ms", "payment_succeeded", { paidAt, id: "evt_ms" + T }); await PC.settleDue({ orgId: ORG, olderThanMs: 0 }); const e2 = await invoiceEvent("ms", "payment_succeeded", { paidAt, id: "evt_ms" + T }); await wait(300);
+    ok("§8 money taken while a stop waited: no \"all set\" email, and staff get the task", e1 === 500 && e2 === 200 && (await row("ms")).status === "canceled" && !mailTo("ms").some(m => /all set/.test(m.subject)) && (await tasks("ms")).filter(x => /arrived after/.test(x)).length === 1, [e1, e2, (await row("ms")).status, mailTo("ms"), await tasks("ms")]);
   }
 
   sink.close(); mock.close(); await closeDb(); summary();
