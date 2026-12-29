@@ -22,7 +22,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../api";
 import { orgTodayCivil } from "../lib/orgToday";   // MOPUP-1: pre-filled dates are the org's day
 import { T, Modal, fmtFull } from "./shared";
-import { errorMessage, rethrowProgrammerError } from "../lib/domainError";
+import { errorMessage, isNetworkFailure, rethrowProgrammerError } from "../lib/domainError";
 import { countLabel, plural } from "../../../shared/countWords.js";
 import EventField from "./gifts/EventField";   // GIFTS-1: each line's gift can belong to an event
 import DepositLineExtras, { carriedAttribution, attributionBody } from "./gifts/DepositLineExtras";   // QUICKADD-1
@@ -41,6 +41,10 @@ const STATE_META = {
   on_file:          { label: "On file",    colour: T.ink3,     note: "" },   // SAFE-4 item 4; FIX-86: the line says whether this deposit takes it
 };
 const cents = c => fmtFull((Number(c) || 0) / 100);
+// FIX-255: this sheet's own id, sent on every press of Record, so the same slip is never recorded twice. A new one only once its
+// deposit has been undone: until then, a slip that is read again or changed is still this sheet's slip.
+const newSlipId = () => "imp_" + Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, "0")).join("");
+const LOST = "Steward lost the connection before it heard back. Press Record again. If this deposit is already in, it won't be recorded twice.";
 
 export function DepositSheetModal({ onClose, onRecorded, today }) {
   const [paste, setPaste] = useState("");
@@ -53,6 +57,9 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
   const [done, setDone] = useState(null);
   const [undone, setUndone] = useState("");   // FIX-86 item 5
   const fileRef = useRef(null);
+  const slipId = useRef(null);
+  if (!slipId.current) slipId.current = newSlipId();
+  const wasUndone = useRef(false);   // told that this id's deposit was undone, so reading the slip again starts a new one
 
   const askPlan = async (nextResolutions = resolutions) => {
     if (!amountsOk(slipTotal)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
@@ -212,13 +219,15 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
         ...attributionBody(carried[line]), person: linePeople[line] || undefined }));
       // SAFE-6 item 3: through the one handler (lib/farOutside.js sendAsking); "Go back" records nothing.
       const r = await sendAsking(a => apiFetch("/deposits/commit", { method: "POST", body: JSON.stringify({
-        paste, depositDate, slipTotal, resolutions, lines, confirmFarOutsideLines: a.confirmFarOutsideLines }) }), askConfirm);
+        paste, depositDate, slipTotal, resolutions, lines, depositId: slipId.current,
+        confirmFarOutsideLines: a.confirmFarOutsideLines, confirmSecondDeposit: a.confirmSecondDeposit }) }), askConfirm);
       if (!r) { setBusy(false); return; }
       setDone(r);
       if (onRecorded) onRecorded(r);
     } catch (e) {
       rethrowProgrammerError(e);
-      setErr(errorMessage(e, "Steward could not record that deposit."));
+      if (e.code === "deposit_undone") wasUndone.current = true;
+      setErr(isNetworkFailure(e) ? LOST : errorMessage(e, "Steward could not record that deposit."));
     }
     setBusy(false);
   };
@@ -236,7 +245,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
             {cents(done.depositCents)} deposited, in {countLabel(done.depositGifts, "gift")}.
           </div>
           <div data-testid="deposit-done" style={{ fontSize: 13.5, color: T.ink3, lineHeight: 1.6, marginBottom: 16 }}>
-            {done.fromFile ? <>{done.depositGifts === 1 ? "That gift is" : "Those gifts are"} on this deposit now, and off Not yet on a deposit.</> : <>
+            {done.already ? <>This slip was already recorded, so nothing was written a second time.</> : done.fromFile ? <>{done.depositGifts === 1 ? "That gift is" : "Those gifts are"} on this deposit now, and off Not yet on a deposit.</> : <>
             {done.donorsCreated > 0 && <>{done.donorsCreated} new {done.donorsCreated === 1 ? "person" : "people"} added. </>}
             {done.payments > 0 && <>{countLabel(done.payments, "line")} recorded as {done.payments === 1 ? "a payment" : "payments"}, out of every giving total. </>}
             {done.installmentsApplied > 0 && <>{countLabel(done.installmentsApplied, "pledge installment")} applied. </>}
@@ -266,7 +275,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
           <button onClick={onClose} style={{ background: T.greenDk, border: "none", borderRadius: 9, padding: "10px 18px", color: T.onFill, fontSize: 13.5, fontWeight: 700, cursor: "pointer" }}>Done</button>
           <UndoDeposit undo={done.undo || { path: `/imports/${encodeURIComponent(done.id)}/reverse` }} cents={done.depositCents} gifts={done.depositGifts}
-            onUndone={s => { setDone(null); setPlan(null); setUndone(s); if (onRecorded) onRecorded(null); }} />
+            onUndone={s => { slipId.current = newSlipId(); setDone(null); setPlan(null); setUndone(s); if (onRecorded) onRecorded(null); }} />
           </div>
         </div>
       </Modal>
@@ -342,7 +351,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
             </div>
           </div>
           {err && <div role="alert" style={{ fontSize: 12.5, color: T.terraText, marginBottom: 10 }}>{err}</div>}
-          <button onClick={() => askPlan()} disabled={busy || !paste.trim()} data-testid="deposit-read"
+          <button onClick={() => { if (wasUndone.current) { slipId.current = newSlipId(); wasUndone.current = false; } askPlan(); }} disabled={busy || !paste.trim()} data-testid="deposit-read"
             style={{ background: busy || !paste.trim() ? T.bg2 : T.greenDk, border: "none", borderRadius: 9, padding: "10px 18px", color: T.onFill, fontSize: 13.5, fontWeight: 700, cursor: busy || !paste.trim() ? "not-allowed" : "pointer", opacity: busy || !paste.trim() ? 0.6 : 1 }}>
             {busy ? "Reading…" : "Read the slip"}
           </button>
