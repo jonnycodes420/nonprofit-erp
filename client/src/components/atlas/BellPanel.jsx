@@ -5,6 +5,7 @@
 // times are the server's (server/atlas/bellPanel.js), so the list and the number on the bell are one set. The heading and
 // the foot stay put and the list scrolls between them. Loaded the first time the bell is opened (AtlasBell.jsx).
 import { lazy, Suspense, useEffect, useState } from "react";
+import { tabUser } from "../../lib/tabSelf";   // FIX-286
 import { createPortal } from "react-dom";
 import { Gift, CreditCard, FileDown, Undo2, Mic, CircleAlert } from "lucide-react";
 import { T } from "../shared";
@@ -59,7 +60,7 @@ const both = names => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and 
 // FIX-119: the gifts behind an alert whose size is under the bell's (server/core/phone/sources.js).
 const phoneRows = ({ cents, mine }) => {
   try {
-    const me = JSON.parse(localStorage.getItem("npe_user")).id;
+    const me = tabUser().id;
     return { title: `Gifts of $${(cents / 100).toLocaleString("en-US")} or more${mine ? " from people assigned to you" : ""}`, link: { source: { key: "phone-gifts", params: { size: String(cents), but: me, ...(mine ? { owner: me } : {}) } } } };
   } catch { return null; }
 };

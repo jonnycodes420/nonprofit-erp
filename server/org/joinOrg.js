@@ -54,8 +54,11 @@ async function joinWithInvite({ query, run, invite, user, req, res, signToken })
     req.audit.entity("user", user.id, user.email);
     req.audit.action("joined the team");
   }
-  const { token } = await TF.issueSession(
-    { id: user.id, org_id: invite.org_id, email: user.email, role, is_super_admin: user.is_super_admin === true }, req, signToken);
+  // FIX-286: only while the sign-in they came with stands. They have joined either way, and sign in again to open it.
+  const made = await TF.whileSignedIn(me, () => TF.issueSession(
+    { id: user.id, org_id: invite.org_id, email: user.email, role, is_super_admin: user.is_super_admin === true }, req, signToken));
+  if (!made) return { status: 401, body: TF.SIGNED_OUT };
+  const { token } = made;
   return { status: 201, body: { token, user: { id: user.id, email: user.email, name: user.name, role, portfolio: await require("../auth/portfolio").flagFor(user.id, invite.org_id) }, org: { ...require("./orgForBrowser").orgForBrowser(org, role), onboarding_complete: org.onboarding_complete ?? 1 } } };
 }
 
@@ -82,7 +85,7 @@ async function removeMembership({ query, run, orgId, userId, by }) {
   const done = await query(
     `UPDATE org_memberships SET revoked_at = NOW() WHERE org_id = ? AND user_id = ? AND revoked_at IS NULL RETURNING role`, [orgId, userId]);
   if (!done.length) return null;
-  await require("../auth/twoFactor").revokeSessions("user_id=? AND org_id=?", [userId, orgId], by).catch(() => {});
+  await require("../auth/twoFactor").endSessions(userId, { orgId, by }).catch(e => console.error("[sign-ins] ending a member's sign-ins here failed; their membership is over all the same:", e.message));
   const mailboxLine = await require("../core/mailboxDoors").closeRemoved({ query }, { userId, orgId });   // FIX-186
   await run("UPDATE donors SET assigned_to=NULL, assigned_to_name=NULL WHERE org_id=? AND assigned_to=?", [orgId, userId]);
   return { ...done[0], mailboxLine };

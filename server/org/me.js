@@ -37,6 +37,23 @@ async function mfaKeptBy(u, hereId) {
 const keptSentence = k => (k.super ? "Super-admin accounts always use two-factor." : k.here ? "Your organization requires two-factor sign-in." : "Another organization you belong to requires two-factor sign-in.");
 // A fresh sign-in for the organization they are in, with the role they hold there (FIX-172).
 const issueHere = async (u, req) => TF.issueSession({ ...u, org_id: req.user.orgId, role: await A.liveRoleIn(u.id, req.user.orgId) }, req, signToken);
+const D = require("../core/phone/devices");
+// FIX-286: she ends her other sign-ins, and this browser goes on. One step: `n` ended, and its own sign-in ({ token, sid }).
+// A sign-in this browser moved to another organization is still this browser's: it gets a new one here. One that was ended
+// stays ended.
+// `fresh`: a new one in any case, because the one she holds was made without a code.
+const goOnAlone = (u, req, { fresh = false } = {}) => TF.inTurn(u.id, async () => {
+  const sid = req.user.sid || "", state = await TF.signInState(req.user);
+  const ended = await TF.endSessions(u.id, { keep: fresh ? "" : sid, by: u.id });
+  const n = Math.max(0, ended - (sid && state === "moved" ? 1 : 0));   // the one it moved to was this browser's own
+  await run(`UPDATE users SET sessions_valid_after=NOW() - INTERVAL '2 seconds' WHERE id=?`, [u.id]);
+  if (state === "ended") return { n, ended: true };
+  if (sid && state === "on" && !fresh) return { n, sid, token: signToken({ userId: u.id, orgId: req.user.orgId || u.org_id, email: u.email, role: req.user.role || u.role, isSuperAdmin: !!u.is_super_admin, sid }) };
+  const made = await issueHere(u, req);
+  if (sid) await D.move(query, sid, made.sid);
+  return { n, ...made };
+});
+const signedOut = (req, res) => { req.audit.skip("session_revoked"); return res.status(401).json(TF.SIGNED_OUT); };
 // One check for "is this a current code of yours", whatever the method.
 async function currentCodeOk(u, code) {
   const c = String(code || "").trim();
@@ -91,6 +108,7 @@ app.post("/me/mfa/enable", requireAuth, wrap(async (req, res) => {
   const u = await meRow(req.user.userId);
   if (await TF.isSharedLogin(u)) return res.status(409).json({ error: "demo_org", message: TF.DEMO_SENTENCE });
   if (!u) return res.status(400).json({ error: "Start setup first." });
+  if ((await TF.signInState(req.user)) !== "on") return signedOut(req, res);   // before a code is used
   if (req.body?.method === "email") {
     if (!(await TF.useEmailCode(u, req.body.code))) return res.status(400).json({ error: "mfa_invalid", message: "That code did not match, or it has expired." });
     await run(`UPDATE users SET mfa_method='email', mfa_secret_sealed=NULL, mfa_pending_sealed=NULL, mfa_enabled_at=NOW(), mfa_must_setup=false WHERE id=?`, [u.id]);
@@ -108,11 +126,8 @@ app.post("/me/mfa/enable", requireAuth, wrap(async (req, res) => {
   // FIX-172: they stay in the organization they are in, with the role they hold there.
   const role = await A.liveRoleIn(u.id, req.user.orgId);
   // Every sign-in made without a code ends, the one it was set up from included; this browser goes on with a new one, and its
-  // phone alerts move to it. The cut-off is moved first, 2 seconds back, so the new sign-in outlives it.
-  await run(`UPDATE users SET sessions_valid_after=NOW() - INTERVAL '2 seconds' WHERE id=?`, [u.id]);
-  const { token, sid } = await issueHere(u, req), D = require("../core/phone/devices");
-  await TF.revokeSessions("user_id=? AND id <> ?", [u.id, sid], u.id);
-  if (req.user.sid) await D.move(query, req.user.sid, sid);
+  // phone alerts move to it (goOnAlone).
+  const { token, sid } = await goOnAlone(u, req, { fresh: true });
   await D.keepOnly(query, u.id, sid);
   require("../auth/sessionCache").sessionCache.evict(u.id);
   const [org] = await query(`SELECT * FROM orgs WHERE id=?`, [req.user.orgId]);
@@ -186,13 +201,11 @@ app.post("/me/sessions/:id/sign-out", requireAuth, wrap(async (req, res) => {
 app.post("/me/sessions/sign-out-others", requireAuth, wrap(async (req, res) => {
   if (await TF.isSharedLogin(await meRow(req.user.userId))) return res.status(409).json({ error: "demo_org", message: "The shared demo login is used by many people at once, so it cannot sign others out or change its password. In your own account this works as described." });
   const u = await meRow(req.user.userId);
-  const n = await TF.revokeSessions("user_id=? AND id <> ?", [u.id, req.user.sid || ""], u.id);
-  await run(`UPDATE users SET sessions_valid_after=NOW() - INTERVAL '2 seconds' WHERE id=?`, [u.id]);
-  await require("../core/phone/devices").keepOnly(query, u.id, req.user.sid);   // FIX-119: this browser's alerts stay, every other's end
+  if ((await TF.signInState(req.user)) !== "on") return signedOut(req, res);
+  const { n, token, sid, ended } = await goOnAlone(u, req);
+  await D.keepOnly(query, u.id, sid);   // FIX-119: this browser's alerts stay, every other's end
   require("../auth/sessionCache").sessionCache.evict(u.id);
-  let token = null;
-  if (req.user.sid) { token = signToken({ userId: u.id, orgId: req.user.orgId || u.org_id, email: u.email, role: req.user.role || u.role, isSuperAdmin: !!u.is_super_admin, sid: req.user.sid }); }
-  else token = (await issueHere(u, req)).token;
+  if (ended) return signedOut(req, res);
   req.audit.action("signed out everywhere else"); req.audit.entity("user", u.id, u.email);
   res.json({ ok: true, ended: n, token });
 }));
@@ -204,13 +217,11 @@ app.post("/me/password", requireAuth, wrap(async (req, res) => {
   const cur = String(req.body?.current || ""), next = String(req.body?.next || "");
   if (!u || !bcrypt.compareSync(cur, u.password_hash)) return res.status(400).json({ error: "wrong_password", message: "Your current password did not match." });
   if (next.length < 8) return res.status(400).json({ error: "Your new password needs at least 8 characters." });
+  if ((await TF.signInState(req.user)) !== "on") return signedOut(req, res);   // before anything is changed
   await run(`UPDATE users SET password_hash=?, first_password_due=false WHERE id=?`, [bcrypt.hashSync(next, 12), u.id]);   // ORDER-5
-  const n = await TF.revokeSessions("user_id=? AND id <> ?", [u.id, req.user.sid || ""], u.id);
-  await run(`UPDATE users SET sessions_valid_after=NOW() - INTERVAL '2 seconds' WHERE id=?`, [u.id]);
-  await require("../core/phone/devices").keepOnly(query, u.id, req.user.sid);   // FIX-119: this browser's alerts stay, every other's end
+  const { n, token, sid } = await goOnAlone(u, req);   // no token when this one has ended: the password is changed, and the next click asks for it
+  await D.keepOnly(query, u.id, sid);   // FIX-119: this browser's alerts stay, every other's end
   require("../auth/sessionCache").sessionCache.evict(u.id);
-  const token = req.user.sid ? signToken({ userId: u.id, orgId: req.user.orgId || u.org_id, email: u.email, role: req.user.role || u.role, isSuperAdmin: !!u.is_super_admin, sid: req.user.sid })
-    : (await issueHere(u, req)).token;
   req.audit.action("password changed"); req.audit.entity("user", u.id, u.email);
   res.json({ ok: true, ended: n, token, sentence: n ? `Password changed. ${n} other ${n === 1 ? "session was" : "sessions were"} signed out.` : "Password changed." });
 }));

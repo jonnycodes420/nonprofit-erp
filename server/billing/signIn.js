@@ -32,7 +32,7 @@ async function invalidateUserSessions(userId) {
   await run("UPDATE users SET sessions_valid_after = NOW() WHERE id = ?", [userId]);
   sessionCache.evict(userId);
   // SEC-1 — and the rows, so the session list says what is true.
-  await require("../auth/twoFactor").revokeSessions("user_id=?", [userId], "system:sessions-invalidated").catch(() => {});
+  await require("../auth/twoFactor").endSessions(userId, { by: "system:sessions-invalidated" }).catch(e => console.error("[sign-ins] ending a person's sign-ins failed; the cut-off above still ends the ones from before it:", e.message));
 }
 
 // ── Auth ───────────────────────────────────────────────────────────────────

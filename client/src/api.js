@@ -1,4 +1,5 @@
 import { errorMessage, isProgrammerError } from "./lib/domainError";
+import { tabUser } from "./lib/tabSelf";   // FIX-286
 import { setOrgTimezone } from "./lib/orgToday";
 import { saveDrafts } from "./lib/idleDraft";
 import { clearSignedIn } from "./lib/signOutClear";   // SAFE-8 item 5
@@ -301,7 +302,7 @@ export async function apiFetch(path, options = {}) {
   // ACCESS-1: a viewer's write never leaves the browser; it is answered here
   // with the server's own sentence (the server refuses it too).
   // Loaded only for a viewer's write, so Home's first download doesn't carry it.
-  if (method !== "GET" && /"role":"viewer"/.test(localStorage.getItem("npe_user") || "")) {
+  if (method !== "GET" && tabUser().role === "viewer") {
     const viewOnly = (await import("./lib/viewOnly.js")).viewOnlyRefusal(method, path);
     if (viewOnly) throw viewOnly;
   }

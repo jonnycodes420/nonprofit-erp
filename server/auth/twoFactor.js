@@ -20,6 +20,7 @@
 "use strict";
 const crypto = require("crypto");
 const { query, run } = require("../../db");
+const { inOneStep, afterCommit } = require("../db/query");
 const { isBlockedAddress } = require("../mail/mailBlock");
 
 const LOCK_AFTER = 5;
@@ -144,9 +145,46 @@ async function sessionState(sid, userId) {
 async function revokeSessions(where, args, by) {
   const rows = await query(
     `UPDATE user_sessions SET revoked_at=NOW(), revoked_by=? WHERE revoked_at IS NULL AND ${where} RETURNING id`, [by || null, ...args]);
-  for (const r of rows) alive.delete(r.id);
+  // Forgotten once it is saved, never before.
+  for (const r of rows) await afterCommit("sign-in ended:" + r.id, () => { alive.delete(r.id); });
   return rows.length;
 }
+
+// ── A SIGN-IN IS MOVED OR ENDED HERE, AND NOWHERE ELSE (FIX-286) ───────────
+// Whatever ends all of a person's sign-ins, or makes a new one out of one they have, takes turns by person, as one step.
+// A new door asks one of these. revokeSessions above is for one browser's own sign-in, by its id.
+const MOVED = "system:switch-org";
+const SIGNED_OUT = { error: "session_revoked", message: "This session was signed out. Please sign in again." };
+const inTurn = (userId, fn) => inOneStep(async () => {
+  await query("SELECT pg_advisory_xact_lock(hashtext(?))", ["sign-ins:" + userId]);
+  return fn();
+});
+// Where the sign-in a request came with (req.user) stands NOW, never from the 30 seconds kept above: "on", "moved" (another
+// tab of its browser switched organization with it) or "ended". One with no row (setup only) is judged by its time, as auth.js does.
+async function signInState(from) {
+  if (from.sid) {
+    const [s] = await query("SELECT user_id, revoked_at, revoked_by FROM user_sessions WHERE id=?", [from.sid]);
+    if (!s || s.user_id !== from.userId) return "ended";
+    return !s.revoked_at ? "on" : s.revoked_by === MOVED ? "moved" : "ended";
+  }
+  const [u] = await query("SELECT sessions_valid_after FROM users WHERE id=? AND deactivated_at IS NULL", [from.userId]);
+  return u && !(typeof from.iat === "number" && from.iat < Math.floor(new Date(u.sessions_valid_after).getTime() / 1000) - 1) ? "on" : "ended";
+}
+// Something opened out of a sign-in (a support session, a further organization): only while that sign-in stands. Null when not.
+const whileSignedIn = (from, fn) => inTurn(from.userId, async () => ((await signInState(from)) === "on" ? fn() : null));
+// The old sign-in ends and the new one is made, as one step. Null when the old one had already ended: nothing is made.
+const moveSession = (from, user, req, signToken) => whileSignedIn(from, async () => {
+  if (from.sid && !(await revokeSessions("id=?", [from.sid], MOVED))) return null;
+  return issueSession(user, req, signToken);
+});
+// Every sign-in of a person's ends, Steward's support sessions they opened with them; `keep` is the browser that goes on.
+// With `orgId`, only the ones in that organization: they left it, and are still signed in elsewhere.
+const endSessions = (userId, { keep = "", orgId = null, by } = {}) => inTurn(userId, async () => {
+  if (orgId) return revokeSessions("user_id=? AND org_id=?", [userId, orgId], by);
+  const n = await revokeSessions("user_id=? AND id <> ?", [userId, keep || ""], by);
+  await run("UPDATE support_sessions SET ended_at=NOW() WHERE user_id=? AND ended_at IS NULL", [userId]);
+  return n;
+});
 
 // ── RECOVERY CODES ─────────────────────────────────────────────────────────
 // Ten codes like "k7m2-9qx4". Shown once; only the hash is kept.
@@ -295,7 +333,7 @@ async function rememberDevice(user, req, deviceId) {
 module.exports = {
   LOCK_AFTER, LOCK_MINUTES, TRUST_DAYS, EMAIL_CODE_MINUTES, RECOVERY_COUNT, DEMO_SENTENCE,
   isDemoOrg, orgRequires, needsTwoFactor, needsTwoFactorIn, isSharedLogin, twoFactorRefusal, ipPrefix, describeAgent,
-  createSession, issueSession, sessionState, revokeSessions, IDLE_MIN, IDLE_MAX, IDLE_DEFAULT,
+  createSession, issueSession, sessionState, revokeSessions, SIGNED_OUT, inTurn, signInState, whileSignedIn, moveSession, endSessions, IDLE_MIN, IDLE_MAX, IDLE_DEFAULT,
   rememberDevice, deviceLabel,
   makeRecoveryCodes, useRecoveryCode, recoveryLeft, looksLikeRecovery,
   sendEmailCode, useEmailCode, trustBrowser, isTrusted,
