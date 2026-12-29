@@ -178,9 +178,9 @@ async function finish(db, orgId, parentKind, parentId, who, reason = null) {
 
 // FIX-209: a bulk press saves what each row said (`undo.saved`) with its header, before the first row changes; its Undo reads
 // that and never what the browser held. `lock` inside a transaction. Answers { saved, undone } or null.
-async function savedOf(db, orgId, parentKind, parentId, { lock = false } = {}) {
-  const [h] = await db.query(`SELECT undo, undone_at FROM write_effects WHERE org_id = ? AND parent_kind = ? AND parent_id = ? AND kind = 'write'${lock ? " FOR UPDATE" : ""}`,
-    [orgId, parentKind, String(parentId)]);
+async function savedOf(db, orgId, parentKind, parentId, { lock = false, by = null } = {}) {
+  const [h] = await db.query(`SELECT undo, undone_at FROM write_effects WHERE org_id = ? AND parent_kind = ? AND parent_id = ? AND kind = 'write'${by ? " AND created_by = ?" : ""}${lock ? " FOR UPDATE" : ""}`,
+    [orgId, parentKind, String(parentId), ...(by ? [by.id] : [])]);
   return h ? { saved: ((typeof h.undo === "string" ? JSON.parse(h.undo) : h.undo) || {}).saved || {}, undone: !!h.undone_at } : null;
 }
 // One more row for `undo.saved.before`, just before it changes; and the sentence once the press is over.

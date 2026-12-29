@@ -42,7 +42,7 @@ function handler({ query, run, wrap, actor, OU, trashRow, linkedTaskChange, task
   // Each task is read as it is NOW. Pressing again after a stop carries on: one already back is passed over.
   async function putBack(req, batchId) {
     const orgId = req.user.orgId;
-    const h = await WE.savedOf(db, orgId, KIND, batchId);
+    const h = await WE.savedOf(db, orgId, KIND, batchId, { by: actor(req) });
     if (!h) return { status: 404, body: { error: "not_found", sentence: "That change is no longer in Recent changes." } };
     if (h.undone) return { status: 409, body: { error: "already_undone", sentence: "Those tasks were already put back." } };
     const { of, set, before } = h.saved;

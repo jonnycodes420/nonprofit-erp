@@ -104,13 +104,18 @@ async function thanks(t) {
       // Steward's own approval of a thank-you writes the same three things: two at once mark it once
       const ap = await Promise.all([1, 2].map(() => api("POST", `/agent/waiting/thank_you/${d.id}/approve`, tok, {})));
       ok("§16 approving one twice at once marks it once", ap.every(r => r.status === 200) && ap.filter(r => r.body.alreadyDone).length === 1 && (await look()) === whole(1), { ap: ap.map(r => [r.status, r.body]), l: await look() });
+      // …and what Steward's approval wrote is taken back whole by either way back
+      const nt = await api("POST", `/gifts/${d.gift_id}/not-thanked`, tok, {}), b1 = await look();
+      await api("POST", `/agent/waiting/thank_you/${d.id}/approve`, tok, {});
+      const us = await api("POST", `/thank-yous/${d.id}/unsent`, tok, {}), b2 = await look();
+      ok("§16 a thank-you approved through Steward comes back whole, by Mark not thanked and by Undo", nt.status === 200 && b1 === whole(0) && us.status === 200 && b2 === whole(0), { b1, us: us.status, b2 });
     } finally { await stopTask(false); await q(`DROP FUNCTION IF EXISTS ${single}()`); }
 
     // a batch marked over a long time: its hour counts from its last one, as Recent changes says
     const slow = await all();
     await q(`UPDATE thank_you_drafts SET sent_at = sent_at - interval '70 minutes' WHERE org_id=$1 AND sent_batch_id IS NOT NULL AND id IN (SELECT id FROM thank_you_drafts WHERE org_id=$1 AND sent_batch_id=$2 ORDER BY id LIMIT 5)`, [o.ORG, slow.body.batchId]);
     const [row] = await recent("thank_you_sent"), ub = await press(row);
-    ok("§16 an Undo Recent changes still offers puts back the whole batch, its first ones too", ub.status === 200 && ub.body.back === slow.body.marked && slow.body.marked === N - 1, { ub: ub.body, m: slow.body.marked });
+    ok("§16 an Undo Recent changes still offers puts back the whole batch, its first ones too", ub.status === 200 && ub.body.back === slow.body.marked && slow.body.marked === N, { ub: ub.body, m: slow.body.marked });
   } finally { await o.gone(); }
 }
 
@@ -151,6 +156,15 @@ async function tasks(t) {
     const mine = await api("POST", "/threads/plan", otto, { donorIds: ids.slice(0, 3), label: "Call", due: D }), theirs = await plan(ids.slice(5, 7));
     const wrong = await api("POST", "/report-people/calls/undo", otto, { threadIds: theirs.body.details.planned.map(p => p.threadId) }), right = await api("POST", mine.body.undo.path, otto, mine.body.undo.body);
     ok("§8 somebody who sees only their own people can undo their plan, and nobody else's", mine.status === 201 && right.status === 200 && right.body.removed === 3 && !(wrong.body.removed > 0) && (await calls()) === 2, { mine: mine.status, wrong: wrong.body, right: right.body });
+    // …nor by naming an admin's saved press: calls and tasks, with an id of their own beside it
+    const aids = ids.slice(5, 7).map(x => `tk_a_${x}`);
+    await q(`INSERT INTO tasks (id,org_id,title,due,priority,type,done,donor_id,created_by,created_by_name) SELECT 'tk_a_'||id, org_id, 'Check in', '2027-01-15', 'medium', 'donor', 0, id, 'system:test', 'Fixture' FROM donors WHERE id = ANY($1)`, [ids.slice(0, 7)]);
+    const am = await api("POST", "/tasks/bulk", tok, { ids: aids, action: "move", due: D });
+    const sc = await api("POST", theirs.body.undo.path, otto, theirs.body.undo.body), st0 = await api("POST", "/tasks/bulk", otto, { ids: [`tk_a_${ids[0]}`], action: "restore", batchId: am.body.undo.body.batchId });
+    const still = await one(`SELECT COUNT(*)::int n FROM tasks WHERE org_id=$1 AND due=$2 AND id = ANY($3)`, D, aids), c2 = await calls();
+    const ac = await api("POST", theirs.body.undo.path, tok, theirs.body.undo.body), at0 = await api("POST", am.body.undo.path, tok, am.body.undo.body);
+    ok("§8 …and an admin's saved press is the admin's to undo: somebody else changes nothing, and the admin's own Undo still works", sc.status === 404 && st0.status === 404 && still === 2 && c2 === 2 && ac.body.removed === 2 && at0.status === 200 && at0.body.changed.length === 2, { sc: [sc.status, sc.body], st0: [st0.status, st0.body], still, c2, ac: ac.body, at0: at0.body });
+    await q(`DELETE FROM tasks WHERE id LIKE 'tk_a_%' AND org_id=$1`, [o.ORG]);
     await q(`UPDATE users SET sees='everyone' WHERE id=$1`, [o.U + "2"]);
 
     // a next step's own task moves and comes back through the step; one already done keeps its day and is never said to have moved

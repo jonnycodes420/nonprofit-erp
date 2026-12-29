@@ -186,7 +186,7 @@ function mount(ctx) {
     // FIX-209: the steps and their line in Recent changes (tasks/planMany.js) go together. With the line, only a step that
     // still says what the press said goes; a tab opened before FIX-209 sends the ids alone.
     const r = await withAmbientTransaction(async () => {
-      const h = batchId ? await WE.savedOf({ query, run }, orgId, "calls", batchId, { lock: true }) : null;
+      const h = batchId ? await WE.savedOf({ query, run }, orgId, "calls", batchId, { lock: true, by: actor(req) }) : null;
       if (batchId && !h) return { status: 404, body: { error: "not_found", sentence: "That plan is no longer in Recent changes." } };
       if (h && h.undone) return { status: 409, body: { error: "already_undone", sentence: "Those were already taken back." } };
       const said = h && h.saved, ids = said ? said.threadIds : threadIds;

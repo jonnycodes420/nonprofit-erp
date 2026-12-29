@@ -28,7 +28,7 @@ function makeUnsend({ query, run }) {
     if (!anyAge && Date.now() - new Date(d.sent_at).getTime() > UNDO_WINDOW_MINUTES * 60000)
       return { status: 409, body: { error: "too_late", sentence: "This was marked sent over an hour ago, so it stays sent. The timeline keeps the record." } };
     const [int] = await query(
-      `SELECT id, metadata FROM interactions WHERE org_id=? AND donor_id=? AND metadata->>'draftId' = ? AND metadata->>'via' IN ('thank_you_queue', 'thank_you_queue_all')
+      `SELECT id, metadata FROM interactions WHERE org_id=? AND donor_id=? AND metadata->>'draftId' = ? AND metadata->>'via' IN ('thank_you_queue', 'thank_you_queue_all', 'approval_queue')
         ORDER BY created_at DESC LIMIT 1`, [orgId, d.donor_id, d.id]);
     const meta = int ? (typeof int.metadata === "string" ? JSON.parse(int.metadata || "{}") : (int.metadata || {})) : {};
     const prev = meta.previousGift || null;
@@ -39,7 +39,7 @@ function makeUnsend({ query, run }) {
         if (!busy) await run("UPDATE threads SET closed_at=NULL, close_kind=NULL, close_reason=NULL, closing_interaction_id=NULL WHERE id=? AND org_id=?", [th.id, orgId]);
         else await run("UPDATE threads SET close_kind='dismissed', close_reason=COALESCE(close_reason, 'done'), closing_interaction_id=NULL WHERE id=? AND org_id=?", [th.id, orgId]);   // FIX-70: an outcome names its line, and the line goes
       }
-      await run("DELETE FROM interactions WHERE id=? AND org_id=? AND metadata->>'via' IN ('thank_you_queue', 'thank_you_queue_all')", [int.id, orgId]);
+      await run("DELETE FROM interactions WHERE id=? AND org_id=? AND metadata->>'via' IN ('thank_you_queue', 'thank_you_queue_all', 'approval_queue')", [int.id, orgId]);
     }
     // Only what this send set goes back: a gift acknowledged before it stays acknowledged.
     // ONE-MOVE-1: a draft for one day's gifts put each one's mark back (previousGifts)
