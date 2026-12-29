@@ -11,7 +11,7 @@
 // (§3.2 thin-data honesty), and no cancel friction (R-4: visible button, one
 // confirmation, optional skippable reason).
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useParams, useLocation, useNavigate } from "react-router-dom";
 import { fmtFull, fmtDay } from "../lib/money";
 import { resolvePairing, resolveCardStyle } from "../lib/portalTheme";
@@ -22,6 +22,7 @@ import { portalScaleVars } from "../lib/portalScale";
 import DateInput from "../components/inputs/LazyDateInput";   // POLISH-6: the one date box, loaded when first shown
 import AmountInput from "../components/inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../lib/amountInput";
+import { useFault, useTabTitle, focusHere, isEmail } from "../lib/formFault";   // FIX-298
 
 // FIX-2 C — this surface's colours, named once (it keeps its own palette;
 // see tests/fix2-c-hex.test.js for why a public surface does).
@@ -81,7 +82,7 @@ const S = {
   card: { background: PAL.white, border: "var(--pt-card-border, 1px solid "+PAL.hair+")", borderRadius: "var(--pt-card-radius, 14px)", boxShadow: "var(--pt-card-shadow, none)", padding: "var(--pt-sp-5, 24px)", marginBottom: "var(--pt-sp-4, 16px)" },
   h2: { fontFamily: "var(--pt-serif, 'DM Serif Display',Georgia,serif)", fontWeight: 400, fontSize: "var(--pt-fs-h2, 22px)", lineHeight: "var(--pt-lh-display, 1.15)", margin: "0 0 var(--pt-sp-3, 12px)" },
   label: { fontSize: "var(--pt-fs-micro, 12px)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: PAL.muted, marginBottom: "var(--pt-sp-2, 8px)" },
-  input: { width: "100%", boxSizing: "border-box", padding: "var(--pt-sp-3, 12px) var(--pt-sp-4, 16px)", fontSize: "var(--pt-fs-body, 15px)", border: "1px solid "+PAL.quietEdge, borderRadius: 10, outline: "none", fontFamily: "inherit" },
+  input: { width: "100%", boxSizing: "border-box", padding: "var(--pt-sp-3, 12px) var(--pt-sp-4, 16px)", fontSize: "var(--pt-fs-body, 15px)", border: "1px solid "+PAL.quietEdge, borderRadius: 10, fontFamily: "inherit" },
   btn: { background: "var(--pt-button, var(--pt-primary))", color: "var(--pt-button-fg, var(--pt-primary-fg))", border: "none", borderRadius: 10, padding: "var(--pt-sp-3, 12px) var(--pt-sp-5, 24px)", fontSize: "var(--pt-fs-body, 15px)", fontWeight: 700, cursor: "pointer", fontFamily: "inherit" },
   btnQuiet: { background: "transparent", color: PAL.body, border: "1px solid "+PAL.quietEdge, borderRadius: 10, padding: "var(--pt-sp-3, 12px) var(--pt-sp-4, 16px)", fontSize: "var(--pt-fs-body, 15px)", fontWeight: 700, cursor: "pointer", fontFamily: "inherit" },
   muted: { fontSize: "var(--pt-fs-small, 13px)", color: PAL.muted, lineHeight: "var(--pt-lh-body, 1.55)" },
@@ -239,9 +240,11 @@ function RequestLink({ slug, theme }) {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const fault = useFault();
   const submit = async (e) => {
     e.preventDefault();
-    if (!email.trim() || busy) return;
+    if (busy) return;
+    if (!isEmail(email)) { fault.say("Please type the email address you give with.", "email"); return; }
     setBusy(true);
     await pfetch(`/${slug}/request-link`, { method: "POST", body: { email: email.trim() } });
     setBusy(false); setSent(true);
@@ -250,18 +253,19 @@ function RequestLink({ slug, theme }) {
     <div style={S.card}>
       <h2 style={S.h2}>Your giving with {theme.displayName}</h2>
       {sent ? (
-        <p style={{ fontSize: 15, lineHeight: 1.7 }}>
+        <p role="status" tabIndex={-1} ref={focusHere} style={{ fontSize: 15, lineHeight: 1.7 }}>
           If we have this address on file, a sign-in link is on its way. It works once and expires in
           15 minutes, check your inbox.
         </p>
       ) : (
-        <form onSubmit={submit}>
+        <form onSubmit={submit} noValidate>
           <p style={{ ...S.muted, marginTop: 0 }}>
             Enter the email address you use for giving and we'll send you a secure sign-in link, this page signs you in by email, with no password to remember.
           </p>
-          <div style={S.label}>Email address</div>
-          <input style={S.input} type="email" value={email} onChange={e => setEmail(e.target.value)}
+          <label htmlFor="pt-email" style={{ ...S.label, display: "block" }}>Email address</label>
+          <input id="pt-email" {...fault.box("email")} style={S.input} type="email" value={email} onChange={e => setEmail(e.target.value)}
             autoComplete="email" placeholder="you@example.org" />
+          {fault.words && <div {...fault.alert} style={{ marginTop: 10, color: PAL.terra700, fontSize: 14 }}>{fault.words}</div>}
           <button type="submit" style={{ ...S.btn, marginTop: 14 }} disabled={busy}>
             {busy ? "Sending…" : "Email me a sign-in link"}
           </button>
@@ -297,7 +301,7 @@ function Verify({ slug, onVerified }) {
       {err ? (
         <>
           <h2 style={S.h2}>Link expired</h2>
-          <p style={S.muted}>{err}</p>
+          <p role="alert" style={S.muted}>{err}</p>
           <button style={{ ...S.btn, marginTop: 10 }} onClick={() => navigate(`/portal/${slug}`, { replace: true })}>Request a new link</button>
         </>
       ) : <p style={S.muted}>Signing you in…</p>}
@@ -312,7 +316,7 @@ function YearBars({ byYear, gifts }) {
     <div>
       {byYear.map(y => (
         <div key={y.year} style={{ marginBottom: 14 }}>
-          <div role="button" tabIndex={0} onClick={() => setOpenYear(openYear === y.year ? null : y.year)}
+          <div role="button" tabIndex={0} aria-expanded={openYear === y.year} onClick={() => setOpenYear(openYear === y.year ? null : y.year)}
             onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenYear(openYear === y.year ? null : y.year); } }}
             style={{ display: "flex", alignItems: "center", gap: 12, cursor: "pointer" }}>
             <div style={{ width: 44, fontSize: 13, fontWeight: 700 }}>{y.year}</div>
@@ -348,22 +352,30 @@ function YearBars({ byYear, gifts }) {
   );
 }
 
+// What was done, when the server has nothing to add to it.
+const DONE = { amount: "Your new amount is saved.", pause: "Your gift is paused.", resume: "Your gift is on again.", cancel: "Your gift is canceled." };
+
 function RecurringCard({ slug, sub, theme, onChanged }) {
   const [mode, setMode] = useState(null); // null | amount | pause | cancel
   const [amount, setAmount] = useState("");
   const [resumeDate, setResumeDate] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const [said, setSaid] = useState("");   // FIX-199: the first day of a new amount
+  const fault = useFault();   // FIX-298: what went wrong, or right (FIX-199: the first day of a new amount), said and given the cursor
+  // Opening a panel puts the cursor in its first box; closing it puts the cursor back on its button. Neither changes the gift.
+  // The date box arrives a moment late and takes the cursor itself (autoFocus), so the cursor never lands on "Pause my gift".
+  const panel = useRef(null), btns = useRef({});
+  useEffect(() => { const el = mode && mode !== "pause" && panel.current && panel.current.querySelector("input,button"); if (el) el.focus(); }, [mode]);
+  const close = () => { const b = btns.current[mode]; setMode(null); if (b) b.focus(); };
+  const opens = k => ({ ref: el => { btns.current[k] = el; }, "aria-expanded": mode === k, onClick: () => { fault.say(""); if (mode === k) close(); else setMode(k); } });
   const act = async (path, body) => {
-    setBusy(true); setErr(""); setSaid("");
+    setBusy(true); fault.say("");
     // FIX-199: what this page showed goes with the press, so a gift that changed meanwhile isn't changed again by an old page
     const r = await pfetch(`/${slug}/recurring/${sub.id}/${path}`, { method: "POST", body: { ...body, seen: { status: sub.status, amount: sub.amount } } });
     setBusy(false);
-    if (r.status === 200) { setMode(null); setSaid((r.body && r.body.message) || ""); onChanged(); }
-    else if (r.status === 409) { setMode(null); setErr((r.body && r.body.message) || "That didn't go through, please try again."); onChanged(); }
-    else setErr((r.body && r.body.message) || "That didn't go through, please try again.");
+    if (r.status === 200) { setMode(null); fault.tell((r.body && r.body.message) || DONE[path]); onChanged(); }
+    else if (r.status === 409) { setMode(null); fault.say((r.body && r.body.message) || "That didn't go through, please try again."); onChanged(); }
+    else fault.say((r.body && r.body.message) || "That didn't go through, please try again.", r.body && /^bad_(amount|resume_date)$/.test(r.body.error) ? path : undefined);
     return r;
   };
   const statusLabel = { active: "Active", paused: "Paused", past_due: "Payment issue", recovering: "Payment issue", recovered: "Active", canceled: "Canceled" }[sub.status] || sub.status;
@@ -389,27 +401,27 @@ function RecurringCard({ slug, sub, theme, onChanged }) {
       )}
       {sub.status !== "canceled" && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
-          {sub.status !== "paused" && <button style={S.btnQuiet} onClick={() => setMode(mode === "amount" ? null : "amount")}>Change amount</button>}
+          {sub.status !== "paused" && <button style={S.btnQuiet} {...opens("amount")}>Change amount</button>}
           {sub.status === "paused"
             ? <button style={S.btnQuiet} onClick={() => act("resume")} disabled={busy}>Resume giving</button>
-            : <button style={S.btnQuiet} onClick={() => setMode(mode === "pause" ? null : "pause")}>Pause</button>}
+            : <button style={S.btnQuiet} {...opens("pause")}>Pause</button>}
           <button style={S.btnQuiet} onClick={async () => {
             const r = await pfetch(`/${slug}/recurring/${sub.id}/update-card`, { method: "POST", body: {} });
             if (r.status === 200 && r.body?.url) window.location.href = r.body.url;
-            else { setErr((r.body && r.body.message) || "That didn't go through, please try again."); if (r.status === 409) onChanged(); }
+            else { fault.say((r.body && r.body.message) || "That didn't go through, please try again."); if (r.status === 409) onChanged(); }
           }}>Update payment method</button>
-          <button style={{ ...S.btnQuiet, color: PAL.terra700, borderColor: PAL.terra200 }} onClick={() => setMode(mode === "cancel" ? null : "cancel")}>Cancel</button>
+          <button style={{ ...S.btnQuiet, color: PAL.terra700, borderColor: PAL.terra200 }} {...opens("cancel")}>Cancel</button>
         </div>
       )}
       {mode === "amount" && (
-        <div style={{ marginTop: 12 }}>
+        <div ref={panel} style={{ marginTop: 12 }}>
           <div style={S.label}>New amount (per {sub.interval === "year" ? "year" : "month"})</div>
           <div style={{ display: "flex", gap: 8 }}>
-            <AmountInput style={{ ...S.input, maxWidth: 140 }} value={amount} onChange={e => setAmount(e.target.value)} placeholder={`${sub.amount}`} />
+            <AmountInput aria-label="New amount in dollars" {...fault.box("amount", "inputRef")} style={{ ...S.input, maxWidth: 140 }} value={amount} onChange={e => setAmount(e.target.value)} placeholder={`${sub.amount}`} />
             <button style={S.btn} disabled={busy} onClick={() => {
               if (!amountsOk(amount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount
               const dollars = parseFloat(String(amount).replace(/[$,]/g, ""));
-              if (!isFinite(dollars) || dollars <= 0) { setErr("Enter a valid amount."); return; }
+              if (!isFinite(dollars) || dollars <= 0) { fault.say("Enter a valid amount.", "amount"); return; }
               act("amount", { amountCents: Math.round(dollars * 100) });
             }}>{busy ? "Saving…" : "Save"}</button>
           </div>
@@ -417,29 +429,29 @@ function RecurringCard({ slug, sub, theme, onChanged }) {
         </div>
       )}
       {mode === "pause" && (
-        <div style={{ marginTop: 12 }}>
-          <div style={S.label}>Resume automatically on (optional)</div>
+        <div ref={panel} style={{ marginTop: 12 }}>
+          <label htmlFor={"pt-resume-" + sub.id} style={{ ...S.label, display: "block" }}>Resume automatically on (optional)</label>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <DateInput style={{ ...S.input, maxWidth: 180 }} value={resumeDate} onChange={e => setResumeDate(e.target.value)} />
+            <DateInput id={"pt-resume-" + sub.id} autoFocus {...fault.box("pause", "inputRef")} style={{ ...S.input, maxWidth: 180 }} value={resumeDate} onChange={e => setResumeDate(e.target.value)} />
             <button style={S.btn} disabled={busy} onClick={() => act("pause", resumeDate ? { resumeDate } : {})}>{busy ? "Pausing…" : "Pause my gift"}</button>
           </div>
           <div style={{ ...S.muted, marginTop: 6 }}>No charges while paused. Resume anytime.</div>
         </div>
       )}
       {mode === "cancel" && (
-        <div style={{ marginTop: 12 }}>
+        <div ref={panel} style={{ marginTop: 12 }}>
           <div style={{ fontSize: 14, marginBottom: 8 }}>Cancel this recurring gift? You won't be charged again.</div>
-          <div style={S.label}>Anything you'd like to share? (optional)</div>
-          <input style={S.input} value={reason} onChange={e => setReason(e.target.value)} placeholder="Entirely optional" />
+          <label htmlFor={"pt-why-" + sub.id} style={{ ...S.label, display: "block" }}>Anything you'd like to share? (optional)</label>
+          <input id={"pt-why-" + sub.id} style={S.input} value={reason} onChange={e => setReason(e.target.value)} placeholder="Entirely optional" />
           <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
             <button style={{ ...S.btn, background: PAL.terra700, color: PAL.white }} disabled={busy}
               onClick={() => act("cancel", reason.trim() ? { reason: reason.trim() } : {})}>{busy ? "Canceling…" : "Yes, cancel my gift"}</button>
-            <button style={S.btnQuiet} onClick={() => setMode(null)}>Keep giving</button>
+            <button style={S.btnQuiet} onClick={close}>Keep giving</button>
           </div>
         </div>
       )}
-      {said && <div role="status" style={{ ...S.muted, marginTop: 10 }}>{said}</div>}
-      {err && <div role="alert" style={{ marginTop: 10, color: PAL.terra700, fontSize: 14 }}>{err}</div>}
+      {fault.told && <div {...fault.status} style={{ ...S.muted, marginTop: 10 }}>{fault.told}</div>}
+      {fault.words && <div {...fault.alert} style={{ marginTop: 10, color: PAL.terra700, fontSize: 14 }}>{fault.words}</div>}
     </div>
   );
 }
@@ -705,6 +717,8 @@ export default function Portal() {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orgSlug]);
+
+  useTabTitle(theme && theme.displayName && `Your giving to ${theme.displayName}`);
 
   if (notFound) return (
     <div style={S.page}><PortalStyles /><div className="pt-wrap" style={{ paddingTop: 80, textAlign: "center" }}>

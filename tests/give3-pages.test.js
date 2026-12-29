@@ -102,7 +102,7 @@ async function fire(evt) {
 }
 
 async function reset() {
-  const CHILD = ["grants", "giving_page_versions", "gift_starts", "gift_soft_credits", "p2p_teams", "peer_fundraisers", "form_events", "giving_pages",
+  const CHILD = ["grants", "giving_page_versions", "gift_starts", "gift_soft_credits", "p2p_teams", "peer_fundraisers", "form_events", "giving_pages", "events",
     "receipts", "fin_audit_log", "fin_transactions", "ledger_post_batches", "gifts", "interactions", "tasks", "threads", "portal_settings", "asset_pointer_history", "portal_assets"];
   for (const t of CHILD) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "campaigns", "fin_funds", "accounts", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
@@ -676,6 +676,24 @@ async function reset() {
         ok(`§10 the editor's preview: the box starts ${word}`, await eb.count() === 1 && (await eb.isChecked()) === start);
         await ed.close();
       }
+
+      // FIX-298 · an event page's Give button can be read, in every look and with the org's own button color, a hard one
+      // included. A plain link's color won over the button's, so its words were drawn in the page's ink on the button.
+      // Red on main at f6e7b04; planted: take `.lk a.lk-pill` back out of server/public/lookHtml.js.
+      await q(`INSERT INTO events (id,org_id,name,event_type,date,status,public_slug,created_by,created_by_name)
+               VALUES ('ev_give3',$1,'Lantern Night','gala',CURRENT_DATE + 30,'upcoming','give3-lantern-night','system:test','Test')`, [ORG]);
+      const PT = await import("../shared/pageTheme.js");
+      for (const own of [null, "#0D5C3A", "#FFFF00"]) {
+        await q(`UPDATE portal_settings SET button_color=$2 WHERE org_id=$1`, [ORG, own]);
+        for (const k of ["evening", "morning", "editorial", "bold"]) {
+          await q(`UPDATE events SET look=$2 WHERE id=$1`, ["ev_give3", k]);
+          const p = await ctx.newPage(); await p.goto(`${BASE}/e/give3-lantern-night`, { waitUntil: "domcontentloaded" });
+          const c = await p.evaluate(() => { const e = document.querySelector(".lk-nav a.lk-pill"); if (!e) return null; const s = getComputedStyle(e); return [s.color, s.backgroundColor].map(v => "#" + v.match(/\d+/g).slice(0, 3).map(n => (+n).toString(16).padStart(2, "0")).join("")); });
+          ok(`§10 an event page in ${k}, ${own ? "button " + own : "the look's own colors"}: Give reads at 4.5 to 1 or better`, !!c && PT.contrastRatio(c[0], c[1]) >= 4.5, c && [c, PT.contrastRatio(c[0], c[1])]);
+          await p.close();
+        }
+      }
+      await q(`UPDATE portal_settings SET button_color=NULL WHERE org_id=$1`, [ORG]);
       await browser.close();
     }
   }

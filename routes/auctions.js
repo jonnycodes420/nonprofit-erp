@@ -739,7 +739,7 @@ app.get("/auction/:slug", donateLimiter, wrap(async (req, res) => {
       <h2>Register to bid</h2>
       <p class="small">Your name, email and phone, so ${esc(brand.displayName || "the organization")} can reach you if you win. Nothing is charged until you win and choose to pay.</p>
       <form method="post" action="${self}/register">
-        <input class="hp" name="website" tabindex="-1" autocomplete="off">
+        <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
         <label>Your name<input name="name" required autocomplete="name"></label>
         <label>Email<input name="email" type="email" required autocomplete="email"></label>
         <label>Phone<input name="phone" type="tel" required autocomplete="tel"></label>

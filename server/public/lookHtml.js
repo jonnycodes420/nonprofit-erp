@@ -123,6 +123,7 @@ html,body{margin:0}
 .lk-nav{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 0}
 .lk-pill{display:inline-block;background:var(--lk-act);color:var(--lk-act-text);padding:10px 18px;border-radius:10px;font-weight:600;font-size:.9rem;text-decoration:none;white-space:nowrap}
 .lk-btn{display:inline-block;background:var(--lk-act);color:var(--lk-act-text);border:none;border-radius:12px;padding:1rem 1.6rem;font-size:1.05rem;font-weight:700;text-align:center;text-decoration:none;cursor:pointer;line-height:1.3;min-height:48px;font-family:inherit}
+.lk a.lk-btn,.lk a.lk-pill{color:var(--lk-act-text)}
 .lk-btn.lk-block{display:block;width:100%}
 .lk-ph{position:relative;overflow:hidden;background:linear-gradient(150deg,var(--lk-surf) 0%,var(--lk-bg) 55%,var(--lk-line) 130%)}
 .lk-ph > img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
