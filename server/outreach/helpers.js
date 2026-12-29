@@ -8,6 +8,7 @@
 // modules hand back. A relative require() or import() reads from this folder.
 // Tests read it through readSource("server.js") (scripts/lib/readSource.js).
 const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
+const LIMITS = require("../shared/requestLimits");
 const { orgTzSql, orgDayWindowSql, orgDateOfSql } = require("../../shared/numbers/orgTime");
 // CLOCK-1: a timestamp inside "the last w days" is tested against the ORG's
 // midnights, and a timestamp read as a day is the org's day of it.
@@ -16,9 +17,10 @@ const DAY_OF = (col, org) => orgDateOfSql(col, orgTzSql(org));
 
 function mount(ctx) {
 const {
-  GR, birthdayMod, journeyMod, maybeStartJourney, orgToday, orgTz, query,
+  GR, advanceCultivationPlan, birthdayMod, journeyMod, maybeStartJourney, orgToday, orgTz, query,
 } = ctx;
 const fieldDates = require("./fieldDates").make(ctx);   // FIX-116
+const firstSteps = require("./firstSteps").make({ query, advanceCultivationPlan });   // FIX-166
 
 // ── PARITY-1 Part D · THE MORNING LOOK ─────────────────────────────────────
 // Two triggers have no moment of their own to fire from: somebody drifting
@@ -51,7 +53,8 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
       // and a replaced exclusive journey's step kept the Thread (journeys3, CI
       // 6 Nov). The second sweep now waits, then finds them enrolled.
       // FIX-149: on one connection with its work; each person's own lock goes on it too.
-      await require("../db/query").withPinnedLock(`journey-sweep:${orgId}`, async () => {
+      // FIX-166: its turn, and the lock (journeyTurn.js).
+      await require("./journeyTurn").journeyTurn(orgId, async () => {
       const org = await orgTz(orgId);
       const today = at ? orgToday(org, at) : orgToday(org);   // ORG_TZ_SEAM_OK
       fired += await GR.dynamicJoins(orgId, { today,
@@ -109,10 +112,17 @@ async function runJourneySweep(onlyOrgId = null, { at } = {}) {
       fired += await fieldDates.runFieldDates(orgId, today);
       // JOURNEYS-3 — memberships, monthly gifts, cards, hours, grants, pages.
       fired += await runLifecycleTriggers(orgId, today);
+      await firstSteps(orgId, today);
       });
     } catch (e) { console.error(`[journey] sweep ${orgId}:`, e.message); }
   }
   return fired;
+}
+// FIX-166: somebody may be waiting for it (a journey just turned on), but it is not her request's: that request's limits stopped
+// it half way. What it may write is said for her screens first, because they are told by the request's own statements.
+function sweepOutsideRequest(...a) {
+  LIMITS.alsoWrites(["cultivation_plans", "cultivation_plan_steps", "threads", "interactions"]);
+  return LIMITS.outside(() => runJourneySweep(...a));
 }
 // ── JOURNEYS-3 · THE MOMENTS A SMALL TEAM MISSES ───────────────────────────
 // One definition per trigger of who it touches now, and the event each one is
@@ -411,7 +421,7 @@ async function runLifecycleTriggers(orgId, today) {
   return fired;
 }
 require("./handlers/customFieldUse").mount({ fieldDates, orgToday, orgTz });   // FIX-116: Settings asks before a date a journey uses is archived
-return { fieldDates, lifecycleRows, runJourneySweep, runLifecycleTriggers };
+return { fieldDates, firstSteps, lifecycleRows, runJourneySweep: sweepOutsideRequest, runLifecycleTriggers };
 }
 
 module.exports = { mount };

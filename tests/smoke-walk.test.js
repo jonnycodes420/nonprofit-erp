@@ -1641,6 +1641,7 @@ async function donorScreensSayNothingWrong(browser) {
     await look(`tab ${id}`);
     if (FR_PART_TABS[id]) ok(`tab ${id}: opens the Fundraising part "${FR_PART_TABS[id]}"`,
       await page.locator(`[data-fr-view="${FR_PART_TABS[id]}"]`).count() === 1, page.url());
+    if (id === "donors") await page.waitForSelector(".dir-donor-row", { timeout: 10000 }).catch(() => {});   // the list has arrived, as for the report below; none in 10 s is red
     if (id === "donors") await namesAreLinks("Donors", () => [...document.querySelectorAll(".dir-donor-row")].map(row => {
       const a = row.querySelector("a[href]"); return { href: a && a.getAttribute("href"), id: a && a.getAttribute("data-donor-link") };
     }));

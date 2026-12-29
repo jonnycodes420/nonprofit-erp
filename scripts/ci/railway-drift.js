@@ -17,7 +17,8 @@
 // through staging web's public /health (`env: "staging"`, which is
 // STEWARD_ENV as the running server read it).
 //
-// Compared, web↔web (nonprofit-erp↔web) and worker↔worker (steward-worker↔worker):
+// Compared, web↔web and worker↔worker (steward-worker↔worker). Prod's web is found by its
+// id, because its name changes (nonprofit-erp until 28 Dec 2026, then Steward):
 //   · build command and start command. Prod's worker runs `node worker.js`;
 //     staging's runs `node server.js` with STEWARD_PROCESS=worker. Those are equal.
 //   · variable NAMES: any name prod has that staging lacks fails, unless it
@@ -32,8 +33,10 @@ const fs = require("fs");
 const path = require("path");
 
 const RAILWAY_API = "https://backboard.railway.com/graphql/v2";
+// The same id ship.yml, ci.yml and error-digest.yml give the Railway CLI.
+const PROD_WEB_ID = "799fdd60-1918-499c-84da-fd572d8abdef";
 const PAIRS = [
-  { role: "web", prod: "nonprofit-erp", staging: "web" },
+  { role: "web", prodId: PROD_WEB_ID, staging: "web" },
   { role: "worker", prod: "steward-worker", staging: "worker" },
 ];
 const MUST_HAVE = {
@@ -70,7 +73,7 @@ const Q_ENV = `query ($id: String!) { environment(id: $id) { name
   serviceInstances(first: 100) { edges { node { serviceId serviceName buildCommand startCommand } } }
   variables(first: 1000) { edges { node { name serviceId } } } } }`;
 
-// One environment's services: { [serviceName]: { build, start, names:Set } }.
+// One environment's services: { [serviceName]: { name, id, build, start, names:Set } }.
 // Variables are names only; Railway's Variable type carries no value.
 async function readEnvironment(url, token) {
   const t = await gql(url, token, Q_TOKEN);
@@ -81,7 +84,7 @@ async function readEnvironment(url, token) {
   if (!env) { const e = new Error("the environment could not be read"); e.unreadable = true; throw e; }
   const out = {};
   for (const { node: s } of (env.serviceInstances && env.serviceInstances.edges) || [])
-    out[s.serviceName] = { id: s.serviceId, build: s.buildCommand ?? null, start: s.startCommand ?? null, names: new Set() };
+    out[s.serviceName] = { name: s.serviceName, id: s.serviceId, build: s.buildCommand ?? null, start: s.startCommand ?? null, names: new Set() };
   const byId = Object.fromEntries(Object.values(out).map(s => [s.id, s]));
   for (const { node: v } of (env.variables && env.variables.edges) || [])
     if (v && v.serviceId && byId[v.serviceId]) byId[v.serviceId].names.add(String(v.name));   // shared, unreferenced: not in the service
@@ -116,9 +119,10 @@ function sameStart(role, prod, staging) {
 function compare(prod, staging, allow) {
   const problems = [];
   for (const pair of PAIRS) {
-    const p = prod.services[pair.prod], s = staging.services[pair.staging];
-    const tag = `${pair.role} (prod ${pair.prod} ↔ staging ${pair.staging})`;
-    if (!p) { problems.push(`${tag}: prod has no service named ${pair.prod}`); continue; }
+    const p = pair.prodId ? Object.values(prod.services).find(x => x.id === pair.prodId) : prod.services[pair.prod];
+    const s = staging.services[pair.staging];
+    const tag = `${pair.role} (prod ${p ? p.name : pair.prod || pair.prodId} ↔ staging ${pair.staging})`;
+    if (!p) { problems.push(`${tag}: prod has no service ${pair.prodId ? `with the id ${pair.prodId}` : `named ${pair.prod}`}`); continue; }
     if (!s) { problems.push(`${tag}: staging has no service named ${pair.staging}`); continue; }
     if (norm(p.build) !== norm(s.build))
       problems.push(`${tag}: build command differs: prod ${p.build ? `"${norm(p.build)}"` : "(none)"}, staging ${s.build ? `"${norm(s.build)}"` : "(none)"}`);
@@ -170,4 +174,4 @@ async function main(env = process.env, log = console.log) {
 if (require.main === module) {
   main().then(code => process.exit(code), e => { console.error(`railway-drift crashed: ${e.message}`); process.exit(2); });
 }
-module.exports = { compare, readEnvironment, loadAllow, sameStart, effectiveStart, main, PAIRS, MUST_HAVE };
+module.exports = { compare, readEnvironment, loadAllow, sameStart, effectiveStart, main, PROD_WEB_ID, PAIRS, MUST_HAVE };

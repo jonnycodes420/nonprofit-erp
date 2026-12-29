@@ -32,6 +32,7 @@ function firstOf(obj, paths) {
   return undefined;
 }
 
+const { orgToday } = require("../shared/numbers/orgTime");
 const AMOUNT_READER = require("../shared/numbers/amount");   // MONEY-1: the one amount reader
 
 // Money, in integer CENTS, or null when the value cannot be read as money.
@@ -51,14 +52,25 @@ function toCents(v, { unit = "major" } = {}) {
 // A civil date from whatever the provider sends: an ISO string, or a unix
 // timestamp in seconds (Stripe, Givebutter). Returns null rather than a
 // plausible-looking wrong day.
-function toCivilDate(v) {
+// FIX-204 · THE DAY IS THE ORGANIZATION'S. Every provider sends the moment, in UTC, and the first ten letters of it are
+// London's day: a gift paid at 7:30 PM in New York on December 31 came in as January 1. A value that names only a day is
+// that day. A moment with no zone written on it is UTC (Givebutter's own words). No zone given: normalizeTimezone's default.
+// A time that can't be read keeps the day written beside it, so the gift still comes in.
+// `midnightIsDay`: exactly 00:00:00 UTC is a day somebody typed, not a moment (Givebutter's checks and cash).
+function toCivilDate(v, timezone, { midnightIsDay = false } = {}) {
   if (v == null) return null;
+  const org = { timezone };
   if (typeof v === "number" || /^\d{9,11}$/.test(String(v))) {
     const d = new Date(Number(v) * 1000);
-    return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+    return Number.isNaN(d.getTime()) ? null : orgToday(org, d);
   }
-  const s = String(v).slice(0, 10);
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : null;
+  const s = String(v).trim(), day = s.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  if (!/^[T ]\d{2}:\d{2}/.test(s.slice(10))) return day;
+  const time = s.slice(11).replace(/ ?(UTC|GMT)$/i, "Z").replace(/ ?([+-]\d{2}):?(\d{2})?$/, (_, h, m) => `${h}:${m || "00"}`);
+  const d = new Date(`${day}T${time}${/(Z|[+-]\d{2}:\d{2})$/i.test(time) ? "" : "Z"}`);
+  if (Number.isNaN(d.getTime())) return day;
+  return midnightIsDay && d.getTime() % 86400000 === 0 ? day : orgToday(org, d);
 }
 
 // "3 bank transfer, 1 pending" — the run summary's own words for what was

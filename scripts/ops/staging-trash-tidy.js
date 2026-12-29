@@ -20,7 +20,8 @@
 //   2. STEWARD_ENV must be "staging" (NODE_ENV alone cannot tell staging from
 //      prod: both run "production"), and NODE_ENV=production without it is refused;
 //   3. the database: the API at BASE (RAILWAY_PUBLIC_DOMAIN) must say /health
-//      env "staging" and serve the very database this connection opened.
+//      env "staging" and serve the very database this connection opened (its name, and
+//      before --apply deletes anything, prodGuard.assertSameDatabase).
 // Without --apply it writes nothing (a dry run, the default).
 //
 // Run (from the checkout linked to Railway; the secret is never printed):
@@ -65,6 +66,7 @@ async function main() {
   const q = (sql, p = []) => client.query(sql, p).then(r => r.rows);
   const [{ current_database: dbName }] = await q("SELECT current_database()");
   if (dbName !== health.database) { await client.end(); refuse(`${BASE} serves database "${health.database}" but this connection is to "${dbName}".`); }
+  if (apply) await guard.assertSameDatabase(BASE, q);   // the same name is not the same database; asked only before a delete
 
   const { IN_TRASH } = require("../../shared/numbers/trash");
   const people = await q(`
