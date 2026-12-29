@@ -438,7 +438,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
   const restaged = await PEOPLE.stagesBack(DB, orgId, id, today);
   await require("../core/suggestStage").suggestStages(run, orgId, recompute, today, { again: true }).catch(e => console.error("[imports] undo, suggested stage:", e.message));
   const kept = await PEOPLE.look(query, orgId, changed), older = await PEOPLE.olderNote(query, orgId, imp);
-  const marksOff = await PEOPLE.marksOff(query, orgId, changed);   // FIX-138: people already here whose marks it took off. No words of its own yet; it only never says nothing was touched
+  const marksOff = await PEOPLE.marksOff(query, orgId, changed);   // FIX-138: people already here whose marks it took off
+  const marksSaid = marksOff ? ` The marks it put on ${marksOff === 1 ? "1 person who was" : `${marksOff.toLocaleString("en-US")} people who were`} already here are off.` : "";
   const keptSaid = [PEOPLE.sentences(kept).result, older].filter(Boolean).map(s => " " + s).join("");
   await step("finishing");
   // FLAKE-2 (import7 §4): the import is marked undone in the SAME statement
@@ -459,7 +460,7 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       sentence: `Undone. ${removed.interactions.toLocaleString()} history ${removed.interactions === 1 ? "line" : "lines"}, ${removed.tasks} ${removed.tasks === 1 ? "task" : "tasks"}`
         + " removed"
         + (removed.people ? `; ${removed.people} ${removed.people === 1 ? "person" : "people"} this file created ${removed.people === 1 ? "is" : "are"} in the trash, restorable for 30 days` : "")   // INTEGRITY-3
-        + "." + (keptSaid || " Nothing else was touched.") });
+        + "." + marksSaid + (keptSaid || " Nothing else was touched.") });
   }
   // LIVE-1 — the people it touched are recomputed by the one after-change step.
   await require("../effects/afterChange").afterChange(orgId, [...new Set([...recompute, ...restaged])], { door: "csv_import", history: true });
@@ -491,8 +492,8 @@ async function undoImport(orgId, imp, who, { deadline = null, onProgress = null,
       // INTEGRITY-2: a record that was here before the import is named apart; it never moves
       + ((a => a.length ? ` ${n(a.length, "person", "people")} stayed because they have activity since the import${named(a)}.` : "")(stayed.filter(p => p.movable !== false)))
       + ((h => h.length ? ` ${n(h.length, "record", "records")} stayed because ${h.length === 1 ? "it was" : "they were"} here before the import${named(h)}.` : "")(stayed.filter(p => p.movable === false)))
-      + keptSaid   // FIX-95: what somebody changed since, and stays
-      + ` Nothing was sent.${stayed.length || keptSaid || marksOff ? "" : " Nothing else was touched."}` });
+      + marksSaid + keptSaid   // FIX-95: what somebody changed since, and stays
+      + ` Nothing was sent.${stayed.length || keptSaid ? "" : " Nothing else was touched."}` });
 }
 }
 

@@ -888,6 +888,9 @@ The system behind the pivot's staff-facing retention engine (see "Strategic pivo
 - **A button never names a day gone.** A card action's date is computed from the day the answer is built for (`server/insights/taskSpread.js`); after its day, tasks are due from today, spread like ATLAS-7's first calls.
 - **Insights' stored answer carries the engine's version** (`insightsData.js` ENGINE). Bump it when `computeInsights` says something different for the same rows, or the day's answer built on the old code stays "fresh" after a deploy.
 - **Look-alike "may not be gifts" rows are decided as a group, never automatically.** The group is the reason plus the memo's pattern (`shared/numbers/notGiftGroups.js`); a group click does exactly the row's own decision (`server/insights/reviewDecide.js`) to rows it re-checks are in the group, previews the change live, and has one Undo.
+- **A group's decision is one transaction, its Undo header included (FIX-209).** `decideMany`/`undoMany` in `reviewDecide.js`: up to 2,000 rows in a
+  fixed number of statements, and one row is the same function. Nothing that belongs to the decision (totals, roles, `writeEffects.begin`) is
+  written after it; only `afterChange` is. A row that can't go is left with a sentence, never a throw in the middle.
 
 ## POLISH-14 · all time, so far, and a backlog at real size (2026-11-27)
 

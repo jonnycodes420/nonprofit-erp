@@ -128,6 +128,9 @@ function poolReport(webPool, workerPool, poolerSize = POOLER_SIZE()) {
       : ` · raise the pooler's Pool Size, or lower DB_POOL_MAX on the web and the worker`;
     detail += level === "red" ? " (a deploy can run out of connections)" : "";
   }
+  // FIX-197: connections that dropped since each process started, said only when there are any. It never changes the colour.
+  const drops = [["web", webPool.dropped], ["worker", workerPool.dropped]].filter(([, d]) => d && d.count > 0);
+  if (drops.length) detail += ` · dropped connections since start: ${drops.map(([w, d]) => `${w} ${d.count} (last ${d.lastAt})`).join(", ")}`;
   return { level, detail, worst, poolerSize };
 }
 // LOAD-1 · the last nightly load run (.github/workflows/load-nightly.yml):

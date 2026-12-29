@@ -12,11 +12,13 @@ require("../volunteers/signals");
 require("../grants/signals");
 require("../outreach/signals");
 require("../thanks/giftCloses");   // FIX-70: what a thanked gift closes (server/donors/giftSignals.js onThanks)
+require("../pledges/heldByKey");   // FIX-152: the pledges an earlier import wrote (server/core/atOneEmail.js)
 require("../events/incomeKinds");   // QBO-2: what a gift bought (server/core/incomeKinds.js)
 require("../pledges/incomeKinds");
 require("../outreach/ownSteps");   // FIX-85: the step labels that are Steward's own words (server/insights/channel.js)
 require("../receipts/featureState");   // ATLAS-28: what each feature is doing now (server/core/featureStates.js)
 require("../mail/featureState");
+require("../mail/mailboxAccess");   // FIX-186: closing a mailbox whose owner has left (server/core/mailboxDoors.js)
 require("../imports/depositSlips");   // FIX-86: the bank slips still standing (server/core/deposits.js)
 require("../give/planFailure");   // FIX-86: a failed card's plan, and its task (server/core/cardFailed.js)
 require("../give/planMove");   // FIX-93: a plan's own rows, when it moves to a live person (server/core/onlinePerson.js)
@@ -36,4 +38,6 @@ require("../volunteers/stillOne");
 require("../majorGifts/dateReminders");   // FIX-116: the rows of a journey that starts from an own date (server/core/ownDates.js)
 require("../majorGifts/draftedSteps");   // FIX-167: the sequence steps that became a draft (server/core/enrolledPerson.js)
 require("../volunteers/since");   // FIX-128: when somebody first signed up to volunteer (server/core/volunteerSince.js)
+require("../majorGifts/stageMoves");   // FIX-109: the moves, for the list of stage changes another tool reads (server/core/stageChanges.js)
+require("../outreach/campaignName");   // FIX-109: what a gift's campaign is called now (server/core/campaignName.js)
 require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)

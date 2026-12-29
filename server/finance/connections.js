@@ -580,12 +580,8 @@ app.post("/oauth/:provider/disconnect", requireAuth, requireAdminUnlessMailbox, 
   // them, never another colleague's.
   if (kind === "mailbox") {
     const purge = req.body && req.body.removeLogged === true;
-    const r = await run(
-      `UPDATE mailbox_connections SET status='disconnected', credentials_sealed=NULL, token_expires_at=NULL,
-              paused=false, updated_at=NOW()
-        WHERE org_id=? AND provider=? AND user_id=? AND status <> 'disconnected'`,
-      [req.user.orgId, key, req.user.userId]);
-    if (r && r.changes === 0) return res.status(404).json({ error: "not_connected" });
+    const closed = await require("../core/mailboxDoors").closeOwn({ query }, { orgId: req.user.orgId, userId: req.user.userId, provider: key });
+    if (!closed.length) return res.status(404).json({ error: "not_connected" });
     let removed = 0;
     if (purge) {
       const d = await run(

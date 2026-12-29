@@ -592,7 +592,7 @@ async function startSyncRun(conn, kind, trigger) {
 // SPLIT-2 server.js piece 620
 async function finishSyncRun(runId, { ok, found = null, logged = null, error = null }) {
   await run(`UPDATE mailbox_sync_runs SET finished_at=NOW(), ok=?, found=?, logged=?, error=? WHERE id=?`,
-    [!!ok, found, logged, error ? String(error).slice(0, 300) : null, runId]).catch(() => {});
+    [ok == null ? null : !!ok, found, logged, error ? String(error).slice(0, 300) : null, runId]).catch(() => {});
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 621
@@ -634,6 +634,7 @@ async function syncMailboxLocked(conn, userId, orgId, providerKey, trigger) {
     await refreshMailboxSyncHealth().catch(() => {});
     return out;
   } catch (e) {
+    if (await require("../core/mailboxDoors").leftWhile({ query }, conn.id, e)) { await finishSyncRun(runId, { ok: null }); return { logged: 0, reason: "not_connected" }; }   // FIX-186
     const sentence = syncErrorSentence(providerKey, "mail", e);
     await noteRetryAfter(conn, e);
     console.error(`[mailbox] ${providerKey} sync for ${conn.id} failed:`, e.message);
@@ -680,6 +681,8 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
   const ML = await import("../../shared/mailboxLog.js");
   const token = await mailboxAccessToken(conn, orgId, providerKey);
   if (!token) throw Object.assign(new Error("token refused"), { code: "token_refused" });
+  const still = require("../core/mailboxDoors").watch({ query }, conn.id);   // FIX-186: throws once its owner has left
+  await still();
   let historyId = null;
   // PUSH-1 · true only when the incremental check itself (history id, delta
   // link) said something changed: the tick uses it to notice a push that
@@ -700,7 +703,7 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
   // a link older than 6 hours means the full read below, as before.
   let graphLinks = null;
   if (providerKey === "microsoft") {
-    const [inbox, sent] = [await graphDeltaGate(conn, "inbox", token), await graphDeltaGate(conn, "sent", token)];
+    const [inbox, sent] = [await graphDeltaGate(conn, "inbox", token, still), await graphDeltaGate(conn, "sent", token, still)];
     graphLinks = { inbox, sent };
     gatedChange = (inbox.gated && !inbox.unchanged) || (sent.gated && !sent.unchanged);
     if (inbox.unchanged && sent.unchanged) {
@@ -750,7 +753,7 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
     lastPct = pct; lastAt = Date.now();
     await run(`UPDATE mailbox_connections SET read_progress=? WHERE id=?`, [pct, conn.id]).catch(() => {});
   };
-  const fetched = await fetchMailboxMessages(providerKey, token, [...donorsByEmail.keys()], { onProgress, clients: privacy.clientEmails });
+  const fetched = await fetchMailboxMessages(providerKey, token, [...donorsByEmail.keys()], { onProgress, clients: privacy.clientEmails, still });
   // Every request the provider refused, and none it answered: that is a
   // failed read, said so, never "nothing new".
   if (fetched.asked && fetched.refused === fetched.asked)
@@ -779,6 +782,7 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
     const seen = await query(
       `SELECT id FROM interactions WHERE org_id=? AND metadata->>'message_id'=? LIMIT 1`, [orgId, String(m.id)]);
     if (seen.length) continue;
+    await still(true);   // FIX-186
 
     // CLIENT-SAFE-1: health sentences are replaced before anything is
     // written; with AI off only the date, direction, people and subject stay.
@@ -825,7 +829,7 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
       ownerAddress: conn.address, staffEmails, note, body: decision.body, sealAttachments: true, attachmentCount: m.attachmentCount,
       message: { id: String(m.id), from: m.from, to: m.to, cc: m.cc, subject: decision.subject,
                  sentOn: decision.date, receivedAt: m.receivedAt },
-      loadAttachments: () => fetchMailboxAttachments(providerKey, token, m),
+      loadAttachments: async () => { await still(true); return fetchMailboxAttachments(providerKey, token, m); },
     }).catch(e => console.error("[mailbox] grant routing:", e.message));
 
     // CAPTURE-1 · A PLEDGE FORM OR A DAF LETTER FROM A PERSON STEWARD KNOWS
@@ -835,7 +839,7 @@ async function syncMailboxRun(conn, userId, orgId, providerKey, { progress = fal
     await require("../money/capture").fromMailboxMessage(orgId, {
       donorIds: decision.donorIds, direction: decision.direction, attachmentCount: decision.attachmentCount,
       provider: providerKey, messageId: String(m.id), receivedAt: m.receivedAt, actorId, actorName: staffName,
-      loadAttachments: () => fetchMailboxAttachments(providerKey, token, m),
+      loadAttachments: async () => { await still(true); return fetchMailboxAttachments(providerKey, token, m); },
     }).catch(e => console.error("[mailbox] capture:", e.message));
   }
 
@@ -877,6 +881,7 @@ async function syncCalendarLocked(conn, userId, orgId, providerKey, trigger) {
     await run(`UPDATE mailbox_connections SET calendar_error=NULL WHERE id=?`, [conn.id]).catch(() => {});
     return out;
   } catch (e) {
+    if (await require("../core/mailboxDoors").leftWhile({ query }, conn.id, e)) { await finishSyncRun(runId, { ok: null }); return { kept: 0, reason: "not_connected" }; }   // FIX-186
     const sentence = syncErrorSentence(providerKey, "calendar", e);
     await noteRetryAfter(conn, e);
     console.error(`[calendar] ${providerKey} sync for ${conn.id} failed:`, e.message);
@@ -893,10 +898,12 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
   const ME = require("../donors/meetingEffects");
   const token = await mailboxAccessToken(conn, orgId, providerKey);
   if (!token) throw Object.assign(new Error("token refused"), { code: "token_refused" });
+  const still = require("../core/mailboxDoors").watch({ query }, conn.id);   // FIX-186: throws once its owner has left
+  await still();
   const readStartedAt = new Date();
   // PUSH-1 · Google's sync token first; the FIX-34 "updated since" question
   // when there is none yet.
-  const gGate = providerKey === "google" ? await googleCalendarGate(conn, token) : null;
+  const gGate = providerKey === "google" ? await googleCalendarGate(conn, token, still) : null;
   let gatedChange = !!(gGate && gGate.gated && gGate.changed);
   if (gGate && gGate.unchanged) {
     await run(`UPDATE mailbox_connections SET calendar_synced_at=NOW(), gcal_sync_token=COALESCE(?, gcal_sync_token) WHERE id=?`, [gGate.syncToken || null, conn.id]);
@@ -905,7 +912,7 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
   // FIX-34 · OUTLOOK CALENDAR THROUGH calendarView/delta, the same way.
   let calLinks = null;
   if (providerKey === "microsoft") {
-    const g = await graphDeltaGate(conn, "calendar", token);
+    const g = await graphDeltaGate(conn, "calendar", token, still);
     calLinks = { calendar: g };
     gatedChange = !!(g.gated && !g.unchanged);
     if (g.unchanged) {
@@ -932,7 +939,7 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
   const from = new Date(Date.now() - CL.WINDOW_PAST_DAYS * 864e5).toISOString();
   const to = new Date(Date.now() + CL.WINDOW_AHEAD_DAYS * 864e5).toISOString();
   // The provider refused: fetchCalendarEvents throws, what is stored is left alone, and the run says why.
-  const events = await fetchCalendarEvents(providerKey, token, from, to);
+  const events = await fetchCalendarEvents(providerKey, token, from, to, { still });
 
   const actorId = `system:calendar/${providerKey}/${userId}`;
   const ctx = { paused: false, neverLog, excludedIds, mailboxAddress: conn.address, staffEmails, donorsByEmail, ownerUserId: userId,
@@ -942,6 +949,7 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
   for (const ev of events) {
     const d = CL.classifyCalendarEvent(ev, ctx);
     if (d.action !== "store") continue;
+    await still(true);   // FIX-186: and stopping here skips the step below, which would take what it hadn't reached for cancelled
     const r = d.row;
     seen.add(String(ev.id));
     // A person a human linked (or a visit booked in Steward) stays linked:
@@ -973,6 +981,7 @@ async function syncCalendarRun(conn, userId, orgId, providerKey) {
   // donor taken off it) leaves Steward too, UNLESS she already wrote down how
   // it went: her note is hers and outlives the invite. What it changed on the
   // record comes off first, so the step and the tasks follow the calendar.
+  await still(true);
   const gone = await query(
     `SELECT id FROM calendar_events WHERE org_id=? AND owner_user_id=? AND provider=? AND logged_at IS NULL
         AND starts_at BETWEEN ? AND ? AND NOT (provider_event_id = ANY(?))`,
@@ -1002,6 +1011,7 @@ async function pushStewardDates(userId, orgId, providerKey, { trigger = "tick" }
     await finishSyncRun(runId, { ok: true, logged: out.pushed || 0 });
     return out;
   } catch (e) {
+    if (await require("../core/mailboxDoors").leftWhile({ query }, conn.id, e)) { await finishSyncRun(runId, { ok: null }); return { pushed: 0, reason: "not_connected" }; }   // FIX-186
     const sentence = syncErrorSentence(providerKey, "calendar", e);
     await finishSyncRun(runId, { ok: false, error: sentence });
     return { pushed: 0, error: sentence };
@@ -1027,8 +1037,13 @@ async function pushStewardDatesRun(conn, userId, orgId, providerKey) {
   const google = providerKey === "google";
   const base = google ? `${process.env.GOOGLE_CALENDAR_API_BASE || "https://www.googleapis.com"}/calendar/v3/calendars/primary/events`
     : `${process.env.GRAPH_API_BASE || "https://graph.microsoft.com"}/v1.0/me/events`;
-  const call = (method, url, body) => fetch(url, { method, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-    ...(body ? { body: JSON.stringify(body) } : {}) }).catch(() => null);
+  // FIX-186: asked before every entry added, changed or taken off. It is their own calendar, and they may have left.
+  const still = require("../core/mailboxDoors").watch({ query }, conn.id);
+  const call = async (method, url, body) => {
+    await still(true);
+    return fetch(url, { method, headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      ...(body ? { body: JSON.stringify(body) } : {}) }).catch(() => null);
+  };
   const entry = (it, day) => {
     const next = orgTime.addDays(day, 1);
     const note = `From Steward: ${it.detail || "a dated item"}. Change it in Steward and it changes here.`;
@@ -1073,13 +1088,14 @@ async function pushStewardDatesRun(conn, userId, orgId, providerKey) {
 // The provider is asked for the window, with the description masked out.
 // Returns null when the provider refuses, so a revoked calendar never reads
 // as "she has no meetings" and wipes what is stored.
-async function fetchCalendarEvents(providerKey, token, from, to) {
+async function fetchCalendarEvents(providerKey, token, from, to, { still = async () => {} } = {}) {
   const CL = await import("../../shared/calendarLog.js");
   const out = [];
   try {
     if (providerKey === "google") {
       let pageToken = "";
       for (let i = 0; i < 5; i++) {
+        await still();
         const q = new URLSearchParams({ timeMin: from, timeMax: to, singleEvents: "true", orderBy: "startTime",
           maxResults: "250", fields: CL.GOOGLE_EVENT_FIELDS, ...(pageToken ? { pageToken } : {}) });
         const r = await providerFetch(`${process.env.GOOGLE_CALENDAR_API_BASE || "https://www.googleapis.com"}/calendar/v3/calendars/primary/events?${q}`,
@@ -1094,6 +1110,7 @@ async function fetchCalendarEvents(providerKey, token, from, to) {
       let url = `${process.env.GRAPH_API_BASE || "https://graph.microsoft.com"}/v1.0/me/calendarView?` + new URLSearchParams({
         startDateTime: from, endDateTime: to, $select: CL.GRAPH_EVENT_SELECT, $top: "250" });
       for (let i = 0; i < 5 && url; i++) {
+        await still();
         const r = await providerFetch(url, { headers: { Authorization: "Bearer " + token, Prefer: 'outlook.timezone="UTC"' } });
         if (!r.ok) { console.error(`[calendar] microsoft answered ${r.status}`); throw await calRefusal(r, "microsoft"); }
         const body = await r.json();
@@ -1116,9 +1133,10 @@ async function calRefusal(r, providerKey) {
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 648
-async function graphDeltaWalk(url, token, pages, what = "mail") {
+async function graphDeltaWalk(url, token, pages, what, still) {
   let changed = 0;
   for (let i = 0; i < pages && url; i++) {
+    await still();
     const r = await providerFetch(url, { headers: { Authorization: "Bearer " + token, Prefer: "odata.maxpagesize=50" } }).catch(() => null);
     if (!r) return null;
     if (!r.ok) {
@@ -1136,15 +1154,15 @@ async function graphDeltaWalk(url, token, pages, what = "mail") {
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 649
-async function graphDeltaGate(conn, key, token) {
+async function graphDeltaGate(conn, key, token, still) {
   const stored = (conn.graph_delta || {})[key];
   if (stored && stored.link && Date.now() - new Date(stored.at).getTime() < GRAPH_DELTA_FULL_MS) {
     const what = key === "calendar" ? "calendar" : "mail";
-    const w = await graphDeltaWalk(stored.link, token, 20, what);
+    const w = await graphDeltaWalk(stored.link, token, 20, what, still);
     if (w) return { unchanged: w.changed === 0, gated: true, link: w.link, at: stored.at };
   }
   // No usable link: make one now (before the full read, so nothing that lands during it is missed).
-  const fresh = await graphDeltaWalk(graphDeltaStart(key), token, 40, key === "calendar" ? "calendar" : "mail");
+  const fresh = await graphDeltaWalk(graphDeltaStart(key), token, 40, key === "calendar" ? "calendar" : "mail", still);
   return { unchanged: false, link: fresh ? fresh.link : null, at: new Date().toISOString() };
 }
 // SPLIT-2 end
@@ -1181,10 +1199,11 @@ async function calendarUnchanged(conn, providerKey, token) {
 // read and stored is still decided by the window read below. An expired
 // token (410) is made again. The token is saved only after a read finishes,
 // and is taken BEFORE it, so nothing that lands during the read is skipped.
-async function gcalTokenWalk(params, token, pages) {
+async function gcalTokenWalk(params, token, pages, still) {
   const base = `${process.env.GOOGLE_CALENDAR_API_BASE || "https://www.googleapis.com"}/calendar/v3/calendars/primary/events?`;
   let pageToken = "", changed = 0;
   for (let i = 0; i < pages; i++) {
+    await still();
     const q = new URLSearchParams({ ...params, singleEvents: "false", maxResults: "2500",
       fields: "kind,nextPageToken,nextSyncToken,items(id)", ...(pageToken ? { pageToken } : {}) });
     const r = await providerFetch(base + q, { headers: { Authorization: "Bearer " + token } }).catch(() => null);
@@ -1201,14 +1220,14 @@ async function gcalTokenWalk(params, token, pages) {
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 653
-async function googleCalendarGate(conn, token) {
+async function googleCalendarGate(conn, token, still) {
   const recent = conn.calendar_read_from && Date.now() - new Date(conn.calendar_read_from).getTime() <= CAL_FULL_EVERY_MS;
   if (conn.gcal_sync_token) {
-    const w = await gcalTokenWalk({ syncToken: conn.gcal_sync_token }, token, 10);
+    const w = await gcalTokenWalk({ syncToken: conn.gcal_sync_token }, token, 10, still);
     if (w) return { unchanged: !!recent && w.changed === 0, gated: true, changed: w.changed > 0, syncToken: w.syncToken };
   }
   if (await calendarUnchanged(conn, "google", token)) return { unchanged: true, gated: false };
-  const made = await gcalTokenWalk({}, token, 20);
+  const made = await gcalTokenWalk({}, token, 20, still);
   return { unchanged: false, gated: false, syncToken: made ? made.syncToken : null };
 }
 // SPLIT-2 end
@@ -1244,19 +1263,19 @@ async function mailboxAccessToken(conn, orgId, providerKey) {
     const { sealBag } = await import("../../shared/secretBox.js");
     const sealed = sealBag({ accessToken: fresh.accessToken,
       refreshToken: fresh.refreshToken || bag.refreshToken, scope: fresh.scope || null }, { aad: orgId });
-    await run(`UPDATE mailbox_connections SET credentials_sealed=?, token_expires_at=?, updated_at=NOW() WHERE id=?`,
-      [sealed, fresh.expiresInSeconds ? new Date(Date.now() + fresh.expiresInSeconds * 1000).toISOString() : null, conn.id]);
-    return fresh.accessToken;
+    const kept = await require("../core/mailboxDoors").keepToken({ query }, conn.id, sealed,
+      fresh.expiresInSeconds ? new Date(Date.now() + fresh.expiresInSeconds * 1000).toISOString() : null);
+    return kept ? fresh.accessToken : null;   // FIX-186: it was disconnected meanwhile
   } catch (e) {
     console.error(`[mailbox] ${providerKey} token for ${conn.id}:`, e.message);
-    await run(`UPDATE mailbox_connections SET status='error', last_error=?, last_error_at=NOW() WHERE id=?`,
-      ["That mailbox needs connecting again. Steward's permission was withdrawn or expired.", conn.id]).catch(() => {});
+    await require("../core/mailboxDoors").markRefused({ query }, conn.id,
+      "That mailbox needs connecting again. Steward's permission was withdrawn or expired.").catch(() => {});
     return null;
   }
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 657
-async function fetchMailboxMessages(providerKey, token, donorEmails, { onProgress = null, clients = null } = {}) {
+async function fetchMailboxMessages(providerKey, token, donorEmails, { onProgress = null, clients = null, still = async () => {} } = {}) {
   const out = [];
   const seen = new Set();
   const CHUNK = 15, CAP = 120;
@@ -1265,6 +1284,7 @@ async function fetchMailboxMessages(providerKey, token, donorEmails, { onProgres
   // One request, counted: a refusal is a number the caller can act on, not a
   // null that reads as an empty mailbox.
   const ask = async (url, { soft = false } = {}) => {
+    await still();   // FIX-186: outside the try, so an owner who has left is never counted as a refusal
     asked++;
     try {
       const r = await providerFetch(url, auth);

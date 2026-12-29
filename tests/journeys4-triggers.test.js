@@ -47,7 +47,8 @@ const nap = ms => new Promise(r => setTimeout(r, ms));
 async function manyAtOnce(orgTables) {
   const { spawn } = require("child_process"), path = require("path"), net = require("net");
   const port = await new Promise(res => { const s = net.createServer(); s.listen(0, () => { const p = s.address().port; s.close(() => res(p)); }); });
-  const base = `http://localhost:${port}`, hash = bcrypt.hashSync("loadtest1234", 4), run = Math.random().toString(36).slice(2, 9), made = [];
+  const base = `http://localhost:${port}`, hash = bcrypt.hashSync("loadtest1234", 4), run = "x" + Math.random().toString(36).slice(2, 8), made = [];
+  // `run` starts with x: it is inside every person's id after a "_", and the searches below look for "_q", "_k", "_r" and "_late".
   const env = { ...process.env, PORT: String(port), STEWARD_PROCESS: "web", TEST_MODE: "1", DISABLE_BACKGROUND_TICKS: "1", DISABLE_RATE_LIMIT: "1",
     JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: "http://localhost:9", SENTRY_DSN: "" };
   for (const k of ["DB_POOL_MAX", "WEB_RESERVED_CONNECTIONS", "CONNECTION_WAIT_MS", "HOLD_WAIT_MS", "REQUEST_STATEMENT_TIMEOUT_MS"]) delete env[k];   // the defaults

@@ -18,13 +18,18 @@
 //      already in Steward, by email even when the file spells the name another way; no $0 contact is made, the email
 //      is no custom field on the giver; Undo's header counts the credits and Undo removes them.
 //   §5 who died (FIX-144): a note about a husband, a mother or a past board chair marks nobody; a row marks only the person it
-//      names, never a wife found by a shared email, and a row for two people marks neither. The question, the button and the
+//      names, never a wife found by a shared email (FIX-152: her husband is his own person, with his own mark), and a row for two people marks neither. The question, the button and the
 //      database agree; each row it wasn't sure about is a line on the person's timeline, and Undo takes marks, lines and people;
 //      the send gate still lets the widow's mail go; the repair and the count of old mistakes read notes by the same rule.
 //   §6 what a "do not" column means (FIX-153): each header and cell of the brief's table sets exactly the mark it names, on somebody new
 //      and somebody already here, and the question, the button, the database and the workbook screen agree; two columns are both read; a
 //      cell nobody could read is listed with its row; Undo and "Leave them as they are"; an appeal leaves the do-not-ask person out and a
 //      newsletter reaches them; her own answer for the column stands; the script for earlier imports only adds.
+//   §7 two people who share an email (FIX-152; the checks are in tests/lib/sharedEmailChecks.js): the names decide. One person's names join,
+//      a close pair is asked about with Same person suggested, and anybody else is their own person, with their own gift, mark and phone, in both
+//      row orders, against Steward, and on the workbook screen. The screen, the button and the database count the same people. A gift an
+//      older import put on somebody else's record stays there and its row says so. "Mrs. John" and "Mr. John" stay two across files, because the
+//      name is kept as written; somebody imported before that is never marked by a "Mr." row. The read-only list prints no name.
 //   Each step ends on the truth check (assertSurfacesAgree).
 //
 // HOW IT GOES RED (each planted and seen red, 1 Dec):
@@ -42,12 +47,18 @@
 //      shared/sheetRead/words.js: the second column marks nobody.
 //      The review of f2d48d26 (28 Dec): headers with a small ending, "DNS, not DNC", "Do not mail and email", "Yes please", and the
 //      people on the script's list A whose kept field says do not contact. Run against f2d48d26, 4 checks fail.
+//   §7 (FIX-152, 29 Dec) run against origin/main: 28 of its checks are red. Four faults planted on the fix, each seen red:
+//      (a) in shared/sheetRead/oneEmail.js make atOneEmail answer "same" for any two names: everybody at an email is one person;
+//      (b) in server/imports/sameEmail.js place, take the oldest record at the email: his gift lands on her;
+//      (c) in shared/sheetRead/plan.js drop who.name from the gift's key (sig): every key an older import made changes, so every old file would come in twice;
+//      (d) in routes/sheetImport.js save null for file_name_as_written: the next file's "Mr. John, Deceased" meets Mrs. John.
 //   §3 drop the ID record on undo: in server/imports/giftIdLedger.js markUndone, DELETE the import's rows instead
 //      (the $999 file asks nothing).
 "use strict";
 const bcrypt = require("bcryptjs");
 const { ok, summary, login, api, q, closeDb, mailTypesOn } = require("./helpers");
 const { assertSurfacesAgree } = require("./lib/surfacesAgree");
+const sharedEmails = require("./lib/sharedEmailChecks");
 
 const PASSWORD = "honorone12345";
 const grid = text => text.trim().split("\n").map(l => l.split(","));
@@ -306,9 +317,11 @@ async function whoDied() {
   // a note about a death that may not be hers is on her timeline; a plain no ("Deceased: 0") isn't
   const N = NOTES.length, UNSURE = [...NOTES.map((n, i) => [who(i), i + 2, `Notes: ${n[0]}`, n[1]]).filter(x => !x[3] && x[2] !== "Notes: Deceased: 0"), ["Hope Lane", N + 2, "Spouse Notes: Died 2021"]]
     .map(([name, row, said]) => [name, row, `${name}, "${said}". Steward couldn't be sure the note is about them`]);
-  const CHECK = [...UNSURE, ["Alice Shore", N + 3, 'Bob Shore, "Deceased: Yes". That row matched Alice Shore'], ["Mrs. John Vale", N + 4, 'Mr. John Vale, "Deceased: Yes". That row matched Mrs. John Vale'],
+  // FIX-152: Bob Shore, Mr. John Vale and Ben Birch are their own people now, so no line is about them. Bob Poe at Robert
+  // Poe's email is a close name that still joins, so this rule still has a row to hold back.
+  const CHECK = [...UNSURE,
     ["Tom Reed", N + 5, 'Tom and Mary Reed, "Deceased: Yes". Two people share that row'], ["Mary Reed", N + 5, 'Tom and Mary Reed, "Deceased: Yes". Two people share that row'],
-    ["Ann Birch", N + 7, 'Ben Birch, "Deceased: Yes". That row matched Ann Birch'], ["Robert Poe", N + 8, 'Bob Poe, "Deceased: Yes". That row matched Robert Poe']]
+    ["Robert Poe", N + 8, 'Bob Poe, "Deceased: Yes". That row matched Robert Poe']]
     .map(([name, row, said]) => `${name} | Check this record. From your import of spring-gifts.csv, row ${row}: ${said}, so nobody was marked deceased.`).sort();
   for (const here of [false, true]) {
     const ORG = `org_honor1_died_${here ? "here" : "new"}`, tok = await freshOrg(ORG, "Honor One Died"), label = here ? "everybody already here" : "the notes on new people";
@@ -316,10 +329,11 @@ async function whoDied() {
     for (const [i, [name, email]] of seed.entries()) await q(`INSERT INTO donors (id, org_id, name, email, created_by, created_by_name) VALUES ($1,$2,$3,$4,$5,'Hollis Tester')`, [`d_${ORG}_${i}`, ORG, name, email, `u_${ORG}`]);
     const marked = async () => (await q(`SELECT name FROM donors WHERE org_id=$1 AND deceased AND deleted_at IS NULL ORDER BY name`, [ORG])).map(r => r.name);
     // Tess is named on the second of two rows that share her email, so the first row's name alone would miss her
-    const want = [...DIED, "Ivy Oak", "Tess Marsh"].sort();
-    // a Title column's "Mrs." beside a record with no title is still her; "Mrs. John Vale" written in the name is not John Vale
-    const titled = (await api("POST", "/sheet-import/understand", tok, sheet("titled.csv", "Title,First Name,Last Name,Email,Deceased\nMrs.,Alice,Shore,shore@honor1.test,Yes\nMr.,John,Vale,vale@honor1.test,Yes"))).body.questions.find(x => x.id === "personFlag:deceased");
-    ok(`§5 ${label}: a Title column keeps a real death on the right person`, titled && JSON.stringify(titled.rows.map(r => r.name)) === '["Alice Shore"]', JSON.stringify(titled));
+    // FIX-152: the file writes "Mr. John Vale", and his own record says John Vale (titles are taken off names)
+    const asWritten = [...DIED, "Ivy Oak", "Tess Marsh", "Bob Shore", "Mr. John Vale", "Ben Birch"].sort(), want = asWritten.map(n => n.replace("Mr. ", "")).sort();
+    // a Title column's "Mrs." beside a record with no title is still her; a "Mr." at Mrs. John Vale's email is somebody new, her record isn't in it
+    const titledFile = await api("POST", "/sheet-import/understand", tok, sheet("titled.csv", "Title,First Name,Last Name,Email,Deceased\nMrs.,Alice,Shore,shore@honor1.test,Yes\nMr.,John,Vale,vale@honor1.test,Yes")), titled = titledFile.body.questions.find(x => x.id === "personFlag:deceased");
+    ok(`§5 ${label}: a Title column keeps a real death on the right person`, titled && JSON.stringify(titled.rows.map(r => r.name)) === '["Alice Shore","John Vale"]' && titledFile.body.newPeople === 1, JSON.stringify([titled, titledFile.body.newPeople]));
     await q(`UPDATE donors SET salutation='Mrs. Shaw' WHERE org_id=$1 AND name='Olive Shaw'`, [ORG]);
     for (const [what, head, row, name] of [["a spouse's First and Last beside hers", "First Name,Last Name,Spouse First Name,Spouse Last Name", "Alice,Shore,Bob,Shore", "Alice Shore"],
       ["a partner's First and Last beside hers", "First Name,Last Name,Partner First Name,Partner Last Name", "Alice,Shore,Bob,Shore", "Alice Shore"],
@@ -335,10 +349,21 @@ async function whoDied() {
     await undo(tok, no.importId || `imp_honor1_died_no_${here}`);
     const u = (await api("POST", "/sheet-import/understand", tok, sheet("spring-gifts.csv", FILE))).body, qd = (u.questions || []).find(x => x.id === "personFlag:deceased");
     ok(`§5 ${label}: the question, the button and the line name the same ${want.length}, and nobody a relative's note or somebody else's row names`,
-      qd && qd.text === `${want.length} people are marked deceased in this file. Mark them deceased in Steward?` && qd.answer === "yes" && JSON.stringify(qd.rows.map(r => r.name).sort()) === JSON.stringify(want)
+      qd && qd.text === `${want.length} people are marked deceased in this file. Mark them deceased in Steward?` && qd.answer === "yes" && JSON.stringify(qd.rows.map(r => r.name).sort()) === JSON.stringify(asWritten)
         && new RegExp(` ${want.length} deceased`).test(u.button.importText) && (u.commsLines || []).some(l => l.kind === "deceased" && l.count === want.length), JSON.stringify([qd && qd.text, qd && qd.rows.map(r => r.name), u.button, u.commsLines]));
+    // the box under the question: every row the file mentions a death on and nobody is marked for, the same rows that get a line on a timeline
+    // (FIX-152: Bob Shore, Mr. John Vale and Ben Birch are their own people and are marked, so none of them is in it)
+    const box = u.deathsHeld || {}, boxed = (box.rows || []).map(r => `row ${r.line}: ${r.name}, "${r.words.join('", "')}"${r.why ? `. ${r.why}` : ""}`);
+    const WANT = [...UNSURE.map(([name, row]) => `row ${row}: ${name}, "${row === N + 2 ? "Died 2021" : NOTES[row - 2][0]}"`),
+      `row ${N + 5}: Tom and Mary Reed, "Deceased: Yes". Two people share this row.`, `row ${N + 8}: Bob Poe, "Deceased: Yes". This row matched Robert Poe.`];
+    ok(`§5 ${label}: before the import, the box lists the ${WANT.length} rows that mark nobody, and nobody who is marked by another row`, box.count === WANT.length && box.text === `${WANT.length} rows mention a death, and nobody is marked for them.` && JSON.stringify(boxed) === JSON.stringify(WANT), [box.text, boxed]);
+    ok(`§5 ${label}: "notes mention mail or email" counts no note about a death`, u.prefNotes === null, u.prefNotes);
     const c = await commit(tok, sheet("spring-gifts.csv", FILE), `imp_honor1_died_yes_${here}`), importId = c.importId || `imp_honor1_died_yes_${here}`;
     ok(`§5 ${label}: only the people the file says died are marked`, JSON.stringify(await marked()) === JSON.stringify(want), await marked());
+    const couples = (await q(`SELECT split_part(email,'@',1) || ': ' || string_agg(name || CASE WHEN deceased THEN ' (died)' ELSE '' END, ', ' ORDER BY name) AS t FROM donors
+      WHERE org_id=$1 AND deleted_at IS NULL AND email IN ('shore@honor1.test','vale@honor1.test','birch@honor1.test','poe@honor1.test') GROUP BY email ORDER BY 1`, [ORG])).map(r => r.t);
+    ok(`§5 ${label}: each of two people at one email has their own record and only their own mark, and Bob Poe is still Robert Poe`,
+      JSON.stringify(couples) === JSON.stringify(["birch: Ann Birch, Ben Birch (died)", "poe: Robert Poe", "shore: Alice Shore, Bob Shore (died)", "vale: John Vale (died), Mrs. John Vale"]), couples);
     const lines = async like => (await q(`SELECT d.name || ' | ' || i.note AS t FROM interactions i JOIN donors d ON d.id=i.donor_id WHERE i.org_id=$1 AND i.note LIKE $2 ORDER BY 1`, [ORG, like])).map(r => r.t).sort();
     const checks = await lines("Check this record%");
     ok(`§5 ${label}: each row it wasn't sure about is on that person's timeline, both of a couple`, JSON.stringify(checks) === JSON.stringify(CHECK), checks);
@@ -357,6 +382,17 @@ async function whoDied() {
     ok(`§5 ${label}: Undo takes the marks, the lines and the people it made, and leaves who was here`,
       (await marked()).length === 0 && (await lines("Check this record%")).length === 0 && (await lines("Marked deceased%")).length === 0 && left.length === seed.length, [await marked(), left.length, seed.length]);
     await agree(ORG, tok, `§5 ${label}, after the undo`);
+  }
+  {
+    const ORG = "org_honor1_died_box", tok = await freshOrg(ORG, "Honor One Box"), read = async rows => (await api("POST", "/sheet-import/understand", tok, sheet("box.csv", ["Name,Email,Amount,Date,Deceased,Notes", ...rows].join("\n")))).body;
+    await q(`INSERT INTO donors (id, org_id, name, email, deceased, created_by, created_by_name) VALUES ('d_honor1_box',$1,'Cora Lyle','cora@honor1.test',true,'system:test','test')`, [ORG]);
+    const one = await read(["Ada Marlowe,ada@honor1.test,10,2026-03-01,,Husband passed away in 2021", "Cora Lyle,cora@honor1.test,10,2026-03-01,,Tom passed away in 2021", "Max Orr,max@honor1.test,10,2026-03-01,,Please do not email"]);
+    ok("§5 one row, said for one; somebody already marked deceased in Steward isn't in the box; and a note about email is still counted", one.deathsHeld && one.deathsHeld.count === 1 && one.deathsHeld.text === "1 row mentions a death, and nobody is marked for it." && one.deathsHeld.rows[0].name === "Ada Marlowe"
+      && one.prefNotes && one.prefNotes.count === 1 && one.prefNotes.sentence === "1 note mentions mail or email; nothing was changed", [one.deathsHeld, one.prefNotes]);
+    const many = await read(Array.from({ length: 62 }, (_, i) => `Fay${"abcdefghijklmnopqrstuvwxyz"[i % 26]}${"xyz"[Math.floor(i / 26)]} Marlowe,f${i}@honor1.test,10,2026-03-01,,Husband passed away in 2021`));
+    ok("§5 62 rows are counted, and 50 are listed", many.deathsHeld && many.deathsHeld.count === 62 && many.deathsHeld.rows.length === 50, many.deathsHeld && [many.deathsHeld.count, many.deathsHeld.rows.length]);
+    const none = await read(["Ada Marlowe,ada@honor1.test,10,2026-03-01,,Liked the tour", "Bo Fox,bo@honor1.test,10,2026-03-01,,Passed away last spring"]);
+    ok("§5 no box when every death in the file is asked about", none.deathsHeld === null && none.questions.some(x => x.id === "personFlag:deceased"), none.deathsHeld);
   }
   // the two scripts a person runs by hand (docs/needs-jonathan): the repair's dry run, and the count of marks already made by mistake
   const ORG = "org_honor1_died_old";
@@ -564,7 +600,8 @@ async function doNots() {
 }
 
 (async () => {
-  for (const [name, fn] of [["§1", flags], ["§2", softCredits], ["§3", giftIds], ["§4", softCreditEmails], ["§5", whoDied], ["§6", doNots]]) {
+  for (const [name, fn] of [["§1", flags], ["§2", softCredits], ["§3", giftIds], ["§4", softCreditEmails], ["§5", whoDied], ["§6", doNots], ["§7", () => sharedEmails({ ok, q, api, freshOrg, commit, undo, agree, one })]]) {
+    if (process.env.ONLY && !process.env.ONLY.split(",").includes(name)) continue;
     try { await fn(); } catch (e) { ok(`${name} ran to the end`, false, String(e.stack || e).slice(0, 600)); }
   }
   await closeDb();

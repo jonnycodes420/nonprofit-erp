@@ -14,11 +14,12 @@ const JQ = require("../jobs/jobQueue");
 const SEND_PLAN = require("../mail/sendPlan");
 const CONFIRM_SCOPE = require("../mail/confirmScope");
 const PLAN = require("./statementPlan");
-const { FACTS, RUN_STANDING, matches } = require("./statementFacts");   // FIX-70: each paper's few facts, read once
+const { FACTS, RUN_STANDING, matches, elsewhereKey, otherwise } = require("./statementFacts");   // FIX-70: each paper's few facts, read once
 const { paperFieldsMissing, paperBlockSentence } = require("../../shared/receiptsReady.js");   // YEAREND-2: what the paper itself lacks
 
 const PACE_MS = () => Math.max(0, Number(process.env.YEAR_END_SEND_PACE_MS ?? 150));
 const MAX = 20000;
+const STALE = "This statement is out of date. Make it again, then send it.";
 const GONE = "Steward stopped while this one was being sent, so it may have gone. Ask them, or email it from their profile.";
 
 // Why an address can't be mailed, in her words. Anything not listed says the plain thing.
@@ -74,6 +75,16 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     return { ok: true, to: d.email };
   }
 
+  // FIX-180: does this paper still say what is on file? The list has always asked; "Email it" sent whatever was made. A
+  // household's is right when it matches either way one is made: by a run, or from the household's own button.
+  async function current(org, r) {
+    const s = snap(r), today = await issuer.today(org.id), year = Number(r.tax_year);
+    const right = got => !!got.entry && matches(got.entry, r, s, day) && elsewhereKey(got.entry.lines, day) === elsewhereKey(s.lineItems);
+    if (r.type !== "household_year_end") return right(await PLAN.planPerson(query, org.id, r.donor_id, year, { today }));
+    for (const asked of [true, false]) if (right(await PLAN.planHousehold(query, org.id, r.household_id, year, { today, asked }))) return true;
+    return false;
+  }
+
   // One statement, one click. { ok, to } or { ok: false, why }.
   async function emailOne(org, receipt, by) {
     const not = await refusal(org);
@@ -82,6 +93,7 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     const d = r && await recipientOf(r);
     const no = r ? await stopped(org, r, d) : "That statement is not on file.";
     if (no) return { ok: false, why: no };
+    if (!await current(org, r)) return { ok: false, why: STALE };
     return deliver(org, r, d, by, `Year-end statement for ${r.tax_year}`);
   }
 
@@ -109,11 +121,11 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
     const now = plan || await PLAN.planYear(query, org.id, runRow.tax_year, { today });
     const byKey = new Map();
     for (const e of now.all) byKey.set(e.household ? `h:${e.household.id}` : `d:${e.people[0].id}`, e);
-    const who = [], on = await issuer.dayIn(org.id);
+    const who = [], on = await issuer.dayIn(org.id), wrong = await otherwise(query, org.id, rows.map(r => ({ id: r.id, e: byKey.get(r.entry_key) })), day);
     for (const r of rows) {
       const e = byKey.get(r.entry_key) || null;
-      // The same people, the same two totals, the same property described: the paper still says what is on file.
-      const same = matches(e, r, snap(r), day);
+      // The same people, the same two totals, the same property described, the same reason for what isn't counted: the paper still says what is on file.
+      const same = matches(e, r, snap(r), day) && !wrong.has(r.id);
       who.push({ r, e, same, to: e && e.emailTo, name: snap(r).donorName, mailable: !!(e && e.mailable) });
     }
     const decisions = !mail ? new Map() : await donorMailDecisions("year_end", who.filter(w => w.to).map(w => ({ id: w.to.donorId, email: w.to.email })), org.id);

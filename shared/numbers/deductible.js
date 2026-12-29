@@ -11,13 +11,18 @@
 //   less the fair market value of what was received (quid_pro_quo_value), never below $0 and never
 //   above the gift. A refund row (amount at or below $0) comes off as it is.
 //   Across gifts it is that, summed, in integer cents.
+//   FIX-180: a gift whose tax receipt is somebody else's to give (deductibleElsewhere.js: an IRA, a donor-advised fund, a
+//   workplace giving program) counts $0, whatever is stored on it. What was received for it is still worked out without
+//   that rule, so "not counted" is never printed as "you received goods worth $5,000".
 "use strict";
 const M = require("../../server/money/cents");
+const { deductibleElsewhere } = require("./deductibleElsewhere");
 
 const cents = v => (v == null || v === "" ? null : (M.toCents(String(v)) ?? Math.round(Number(v) * 100)));
 
-// One gift: { amount, deductible_amount | deductible, quid_pro_quo_value | qpqValue }. Integer cents.
-function giftDeductibleCents(g) {
+// One gift less what was received for it, whoever's receipt it is: { amount, deductible_amount | deductible,
+// quid_pro_quo_value | qpqValue }. Integer cents.
+function lessReceivedCents(g) {
   const amt = cents(g && g.amount) || 0;
   if (amt <= 0) return amt;
   const stored = cents(g.deductible_amount !== undefined ? g.deductible_amount : g.deductible);
@@ -25,8 +30,16 @@ function giftDeductibleCents(g) {
   const fmv = cents(g.quid_pro_quo_value !== undefined ? g.quid_pro_quo_value : g.qpqValue) || 0;
   return Math.max(0, amt - fmv);
 }
-// What was received for one gift (fair market value), in cents: the gift less its deductible part.
-const giftFmvCents = g => { const amt = cents(g && g.amount) || 0; return amt > 0 ? amt - giftDeductibleCents(g) : 0; };
+// What is deductible here. The row must carry the columns deductibleElsewhere reads, or this throws.
+const giftDeductibleCents = g => (deductibleElsewhere(g) ? 0 : lessReceivedCents(g));
+// What was received for one gift (fair market value), in cents: the gift less its deductible part. On a gift counted
+// elsewhere a stored deductible of $0 can mean "not ours to claim", so only a value somebody recorded is one received.
+const giftFmvCents = g => {
+  const amt = cents(g && g.amount) || 0;
+  if (amt <= 0) return 0;
+  if (deductibleElsewhere(g) && !((cents(g.quid_pro_quo_value !== undefined ? g.quid_pro_quo_value : g.qpqValue) || 0) > 0)) return 0;
+  return amt - lessReceivedCents(g);
+};
 
 // YEAREND-1 · WHAT IS STILL DEDUCTIBLE ONCE SOME OF A GIFT WENT BACK. The dinner was eaten either way, so a refund comes
 // off the gift first and the fair market value still comes off what is left: a $500 seat with $190 of dinner, $400
@@ -34,7 +47,7 @@ const giftFmvCents = g => { const amt = cents(g && g.amount) || 0; return amt > 
 // `refundedCents` is every refund of the gift so far (>= 0). Never below $0.
 function netDeductibleCents(g, refundedCents = 0) {
   const amt = cents(g && g.amount) || 0;
-  if (amt <= 0) return 0;
+  if (amt <= 0 || deductibleElsewhere(g)) return 0;
   return Math.max(0, amt - Math.max(0, Math.round(Number(refundedCents) || 0)) - giftFmvCents(g));
 }
 

@@ -193,6 +193,10 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   names (named blank, a field is cleared) and leaves the rest, in one transaction with the event's row locked
   (`server/events/eventSave.js`). Several people work on one event at once, so a screen sends what she changed since
   she opened it (`client/src/lib/eventChanges.js`), never the row it read: that put a canceled event back on sale.
+- **Every public door of an event asks one question first (FIX-192).** Is its page still taking people? `ctx.eventPageOpen(event)`
+  (`server/events/pageOpen.js`) answers for the page, register, the waiting list, a ticket (the event page, `/give/<org>?event=` and
+  a direct post to `/donate`), a gift and an offered place. Archived takes nobody; past its last day takes gifts only. A new door
+  asks it too. The Stripe webhook never does: whoever was already paying keeps their gift and their place.
 - **A free ticket needs no payments; only what takes money waits for them (EVENTS-4).** A ticket may be $0 (a
   sponsorship may not). Registering for it, on the public page or by staff, goes through `registerForEvent` and writes
   the guest and no gift, pledge or receipt. The public page opens when payments are connected or the event has a
@@ -310,6 +314,12 @@ Read this when you touch the person record: donors, organisations, non-donors, h
 - **A mailing address is edited where the person is edited.** The Edit form and + Add carry Street address and
   Apt, suite above City; `PUT /donors/:id` touches `address`/`address2` only when the request carries them, and
   a change is kept in `donor_address_history`. Every field in those forms has a visible label. (ADDRESS-1)
+- **Splitting a couple gives both people every "do not" the couple had** (FIX-179, `server/dataHealth/coupleSplit.js`). The marks
+  come from `NOS` in `mergeMarks.js`, the merge's own list, so a new mark is added there once; they go in with the INSERT. An
+  unsubscribe by link counts, one from before FIX-146 too. Email, phone, gifts, notes, tags, groups, owner, board and pipeline stay
+  with the first person. The records are read and held inside the save, so a second click makes nobody. Any later path that adds the
+  second person keeps this. **Undo of a name fix leaves alone a record where anything was added or changed since** (`nameFixUndo.js`,
+  which reads `MERGE_REFS`); a table Steward fills by itself about everybody goes in its `BY_ITSELF`, with the reason. Couples split before it: `scripts/ops/fix179-split-couples.js`.
 - **A merge keeps every "do not" either record had, and Undo and Cancel never lose one** (FIX-137, `server/dataHealth/mergeMarks.js`).
   Never wins over Always, with who set it and when. A wrong-number mark stays with its number and a returned letter with its
   address; the other record's bounce comes across only with its email, and the kept record's own bounce stays (FIX-136). A new true-or-false column on `donors` is named there or `clean1-merge` fails. Undo puts both records

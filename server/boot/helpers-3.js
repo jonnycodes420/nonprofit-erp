@@ -116,12 +116,26 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
 
   // COMMS-2 — the one rule (statementTotals.js): never more deductible than was
   // given, so a partial refund cannot leave a receipt claiming the old figure.
+  const ELSEWHERE = require("../../shared/numbers/deductibleElsewhere");
   const _line = require("../receipts/statementTotals").statementLines([{ ...gift, is_sample: false, dispute_status: null }]).lines[0];
   // YEAREND-1: and once some of it went back, what was received still comes off what is left: a $500 seat with $190 of dinner
   // and $400 refunded is $100 given and $0 deductible (the stored deductible, $310, made the receipt say all $100 was).
   const _back = Number(rf && rf.c) || 0;
   if (_back > 0) _line.deductibleCents = require("../../shared/numbers/deductible").netDeductibleCents({ ...gift, amount: (_line.amountCents + _back) / 100 }, _back);
   const deductibleAmount = toDollars(_line.deductibleCents);
+  // FIX-209: the gift may have been marked Partly or Not a gift, edited, refunded or deleted since the caller read it. A door
+  // that takes no gift lock waits for whoever holds the row, then reads it again: here, before a number is taken, and once more
+  // with the receipt itself. `gift.amount` is what is left after refunds by now, so that is what is compared.
+  const movedOn = async () => {
+    const now = await require("../donors/manyGifts").giftNow(query, org.id, gift.id);
+    if (!now) return "gift_removed";
+    const [back] = await query(require("../../shared/numbers/refunds").REFUNDED_CENTS_SQL, [org.id, gift.id]);
+    const cents = v => Math.round(Number(v || 0) * 100);
+    return cents(now.amount) - Number(back.c) === cents(gift.amount)
+      && (gift.quid_pro_quo_value === undefined || cents(now.quid_pro_quo_value) === cents(gift.quid_pro_quo_value)) ? null : "gift_changed";
+  };
+  const early = await movedOn();
+  if (early) return { skipped: early };
   const receiptNumber = reissueAs || await allocateReceiptNumber(org.id);   // RECEIPTS-1: a reissue keeps its number, with a suffix
   // BUILD-64: the receipt's brand surface (band color + logo) comes from the
   // SAME resolver as the portal/give page — frozen into the snapshot at issue
@@ -157,6 +171,7 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
     quidProQuoValue: gift.quid_pro_quo_value != null ? parseFloat(gift.quid_pro_quo_value) : null,
     // RECEIPTS-1: property's value is the donor's to determine; the org's value stays on the gift.
     ...(nonCash ? { nonCash, amount: null, deductibleAmount: null, paymentMethod: "" } : {}),
+    ...(_line.elsewhere && !nonCash ? { elsewhereSentence: `${ELSEWHERE.say("This gift", _line.elsewhere)} ${ELSEWHERE.ASK}` } : {}),   // FIX-180
   };
   // HOME-3: the quid-pro-quo disclosure, in one sentence the receipt prints.
   // A row she marked Partly a gift in Review is stored at the gift part (the
@@ -166,7 +181,7 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   if (qpqCents > 0) {
     const fmtC = c => "$" + (c / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const [partly] = await query("SELECT received FROM insight_reviews WHERE org_id=? AND gift_id=? AND decision='partly'", [org.id, gift.id]);
-    const said = `You received goods or services valued at ${fmtC(qpqCents)}; the deductible amount is ${fmtC(_line.deductibleCents)}.`;
+    const said = `You received goods or services valued at ${fmtC(qpqCents)}${_line.elsewhere ? "" : `; the deductible amount is ${fmtC(_line.deductibleCents)}`}.`;
     snapshot.goodsServicesSentence = partly
       ? `You paid ${fmtC(_line.amountCents + qpqCents)} in all, and ${snapshot.orgLegalName} provided in exchange: ${snapshot.quidProQuoDesc || "goods or services"}. ${said}`
       : said;
@@ -191,12 +206,21 @@ async function issueGiftReceiptNow(gift, org, donor, { send = true, by = SYS_AUT
   const id = newId("rcpt");
   // FIX-108: a gift thanked only by an old system's mark stays thanked once it has a receipt (shared/numbers/thanks.js).
   const TH = require("../../shared/numbers/thanks");
-  await run(`UPDATE gifts g SET ${TH.KEEP_OLD_THANKS_SET} WHERE g.id=? AND g.org_id=? AND ${TH.OLD_THANKS_TO_KEEP("g")}`, [gift.id, org.id]);
-  await run(
-    `INSERT INTO receipts (id, org_id, donor_id, gift_id, type, receipt_number, amount, deductible_amount, snapshot, pdf_data, created_by, created_by_name)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [id, org.id, donor.id, gift.id, "gift", receiptNumber, parseFloat(gift.amount), deductibleAmount, JSON.stringify(snapshot), pdfBuffer.toString("base64"), by.id, by.name]
-  );
+  const save = async () => {
+    await query("SELECT 1 FROM donors WHERE id = ? AND org_id = ? FOR KEY SHARE", [donor.id, org.id]);   // the person, then the gift: everybody's order
+    const late = await movedOn();
+    if (late) return late;
+    await run(`UPDATE gifts g SET ${TH.KEEP_OLD_THANKS_SET} WHERE g.id=? AND g.org_id=? AND ${TH.OLD_THANKS_TO_KEEP("g")}`, [gift.id, org.id]);
+    await run(
+      `INSERT INTO receipts (id, org_id, donor_id, gift_id, type, receipt_number, amount, deductible_amount, snapshot, pdf_data, created_by, created_by_name)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [id, org.id, donor.id, gift.id, "gift", receiptNumber, parseFloat(gift.amount), deductibleAmount, JSON.stringify(snapshot), pdfBuffer.toString("base64"), by.id, by.name]
+    );
+    return null;
+  };
+  const Q = require("../db/query");   // one transaction, so the gift read again is the gift the receipt is saved for
+  const moved = Q.inAmbientTransaction() ? await save() : await Q.withAmbientTransaction(save);
+  if (moved) return { skipped: moved };
 
   let emailSent = false;
   if (send && donor.email) {

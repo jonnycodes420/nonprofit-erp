@@ -18,6 +18,7 @@ const routers = {
   r1: express.Router(),
 };
 
+const { lockKept } = require("../db/query");
 function mount(ctx) {
 const {
   brandEmailHeaderHtml, buildCardUpdateUrl, clearPortalCookie, crypto, displayNameCase, donateLimiter,
@@ -944,6 +945,7 @@ app.post("/portal/:orgSlug/recurring/:subId/pause", portalMutationLimiter, requi
       return res.status(409).json({ error: "not_pausable", message: "This gift can't be paused in its current state." });
     }
     if (!stripe || !org.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
+    await lockKept();   // FIX-197
     await stripe.subscriptions.update(sub.stripe_subscription_id, {
       pause_collection: { behavior: "void", ...(resumeAt ? { resumes_at: Math.floor(resumeAt.getTime() / 1000) } : {}) },
     }, { stripeAccount: org.stripe_account_id });
@@ -971,6 +973,7 @@ app.post("/portal/:orgSlug/recurring/:subId/resume", portalMutationLimiter, requ
     const [cur] = await query(`SELECT status FROM recurring_subscriptions WHERE id = ?`, [sub.id]);
     if (!cur || cur.status !== "paused") return res.status(409).json({ error: "not_paused" });
     if (!stripe || !org.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
+    await lockKept();   // FIX-197
     await stripe.subscriptions.update(sub.stripe_subscription_id, { pause_collection: "" }, { stripeAccount: org.stripe_account_id });
     await run(`UPDATE recurring_subscriptions SET status='active', paused_at=NULL, resume_at=NULL, updated_at=NOW() WHERE id=?`, [sub.id]);
     await portalAudit(org.id, donor.id, email, "recurring_resume", req, { subId: sub.id });
@@ -1010,6 +1013,7 @@ app.post("/portal/:orgSlug/recurring/:subId/amount", portalMutationLimiter, requ
     // real Stripe rejects it (the local mock accepted anything, so this
     // donor-facing reprice had never actually worked against real Stripe).
     const productId = await ensureRecurringGiftProduct(org.stripe_account_id, await donorFacingOrgName(org.id, org.name));   // POLISH-9
+    await lockKept();   // FIX-197
     await stripe.subscriptions.update(sub.stripe_subscription_id, {
       items: [{ id: item.id, price_data: {
         currency: item.price?.currency || "usd",
@@ -1046,6 +1050,7 @@ app.post("/portal/:orgSlug/recurring/:subId/cancel", portalMutationLimiter, requ
     const [cur] = await query(`SELECT status FROM recurring_subscriptions WHERE id = ?`, [sub.id]);
     if (!cur || cur.status === "canceled") return res.status(409).json({ error: "already_canceled" });
     if (!stripe || !org.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
+    await lockKept();   // FIX-197
     await stripe.subscriptions.update(sub.stripe_subscription_id, { cancel_at_period_end: true }, { stripeAccount: org.stripe_account_id });
     await run(
       `UPDATE recurring_subscriptions SET status='canceled', canceled_at=NOW(), next_dunning_at=NULL, updated_at=NOW() WHERE id=?`,

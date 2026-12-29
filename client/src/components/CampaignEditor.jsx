@@ -153,7 +153,7 @@ export default function CampaignEditor({
         ? { label: "Waiting for approval", disabled: true, reason: "Waiting for an admin to approve it.", onClick: () => {} }
         : { label: "Ask an admin to approve", onClick: () => saving(() => onRequestApproval(email())), testid: "campaign-request-approval" })
     : scheduleOn
-      ? { label: "Schedule", onClick: () => onSchedule(email()), disabled: !!sendReason || pastTime, reason: pastTime ? "That time has already gone. Pick a time from now on." : sendReason, testid: "campaign-schedule" }
+      ? { label: "Schedule", onClick: () => saving(() => onSchedule(email())), disabled: !!sendReason || pastTime, reason: pastTime ? "That time has already gone. Pick a time from now on." : sendReason, testid: "campaign-schedule" }
       : { label: sending ? "Sending…" : aud == null ? "Counting…" : `Send to ${aud.wouldReach.toLocaleString()}`, onClick: () => saving(() => onSend(email())), disabled: sending || !!sendReason || !aud || aud.sendable === 0, reason: sendReason, testid: "campaign-send" };
   const foot = blocks.find(x => x.type === "footer");
   const sendsFrom = useSendsFrom(sendingIdentity && sendingIdentity.sentence ? sendingIdentity.sentence : null);   // DONOR-3
@@ -230,7 +230,7 @@ export default function CampaignEditor({
   useEffect(() => { if (segGroupName) setSavedSeg(s => (s && s.audienceId === segGroup && !s.audienceName ? { ...s, audienceName: segGroupName } : s)); }, [segGroup, segGroupName]);
   // FIX-154: the menu and closing the tab ask too. No draft of the changes is kept, and the question says so.
   useDirtyGuard(!locked && snap() !== saved, true);
-  // A test, a Send she answers No to and an approval request save it on the way: what is saved is nothing to ask about.
+  // A test, a Send she answers No to, an approval request and a Schedule that was not taken save it on the way: what is saved is nothing to ask about.
   const saving = async go => { const now = snap(), seg = form.seg; if (await go() === true) { setSaved(now); setSavedSeg(seg); } };
   const goBack = async () => {
     if (readOnlySent || snap() === saved || await askConfirm({ title: "Leave this campaign?", body: leaveWords({ saved: savedSeg, segment: form.seg, isSaved: !!campaignId, draft: form.status !== "scheduled" }), yes: "Leave" })) onBack();

@@ -32,7 +32,8 @@ const usd = c => "$" + (c / 100).toFixed(2);
     await pool.query("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY");
     const { rows } = await pool.query(
       `SELECT g.org_id, g.donor_id, LEFT(g.acknowledgement_sent_at::text, 10) AS day, g.id, g.date,
-              g.amount::text AS amount, g.deductible_amount::text AS deductible_amount, g.quid_pro_quo_value::text AS quid_pro_quo_value
+              g.amount::text AS amount, g.deductible_amount::text AS deductible_amount, g.quid_pro_quo_value::text AS quid_pro_quo_value,
+              g.type, g.payment_method, g.notes, g.external_id, g.also_external_ids
          FROM gifts g
         WHERE g.acknowledged_via = 'letter' AND g.acknowledgement_sent_at IS NOT NULL AND g.amount > 0
           AND COALESCE(g.is_sample, false) = false AND ($1::text IS NULL OR g.org_id = $1)
