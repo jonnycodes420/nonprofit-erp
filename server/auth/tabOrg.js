@@ -20,6 +20,7 @@
 //   - reach an org she isn't in: no live membership, no change (and the 409);
 //   - touch a support session (it is in the org it was opened for, FIX-57) or a
 //     setup-only session (two-step sign-in not yet set up);
+//   - go round an organization's two-factor rule (FIX-172): without it, no change (and the 409);
 //   - apply without the user header: an older client, an API key or a webhook
 //     names no tab, so it is answered exactly as before.
 // switchOrg.js's audit and support-access rules are unchanged.
@@ -37,9 +38,9 @@ async function tabOrgFor(req, payload, info, tokenOrgId) {
   if (payload.supportSid || payload.mfaSetup) return null;
   if (who !== String(payload.userId)) return null;
   if (page === String(tokenOrgId)) return null;
-  if (String(info.org_id) === page) return { orgId: info.org_id, role: info.role };
-  const m = await require("./access").membershipFor(payload.userId, page);
-  return m ? { orgId: m.org_id, role: m.role } : null;
+  const there = String(info.org_id) === page ? info : await require("./access").membershipFor(payload.userId, page);
+  if (!there || await require("./twoFactor").needsTwoFactorIn(payload.userId, there.org_id, there.role)) return null;
+  return { orgId: there.org_id, role: there.role };
 }
 
 module.exports = { tabOrgFor, ORG_HEADER, USER_HEADER };

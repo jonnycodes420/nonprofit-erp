@@ -17,7 +17,7 @@
 
 const BASE = require("../lib/prodGuard").writerBase("http://localhost:5601"); // loopback default + --i-know-this-is-prod for remote (BUILD-55)
 const EMAIL = process.env.DEMO_EMAIL || "admin@creoarts.org";
-const PASSWORD = process.env.DEMO_PASSWORD || "demo1234";
+const PASSWORD = require("../lib/demoPassword").needPassword("DEMO_PASSWORD");
 const IS_LOCAL = /localhost|127\.0\.0\.1/.test(BASE);
 
 // Impact photos are REAL photographs committed in scripts/demo-assets/

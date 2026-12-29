@@ -19,6 +19,7 @@
 //   §11 stopped inside a match, with its pledge saved and its installment not
 //   §13 a file's older gifts, whose credits are written after the file is saved: stopped before any, and with 50 of 61 written
 //   §12 a gift that was in and not finished: its pledge payment, membership renewal, donor role, timeline line and audit row
+//   §14 to §19 FIX-237: a spreadsheet whose server stopped as it was saved, before, or during its last steps (lib/fix237Checks.js)
 //
 // Proven able to fail (2026-12-28): on main 20 of 41 are red, in every section from §1 to §8 and §10. What the rows said written
 // after each batch, as this build first did: §3, §4, §8, §9. Planted: the key taken out, §1, §3, §4 and §5 (and §0); the work
@@ -46,7 +47,7 @@ async function boot(role, port, extra = {}) {
   const child = spawn(process.execPath, ["server.js"], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env,
     DATABASE_URL: URL_, PORT: String(port), STEWARD_PROCESS: role, TEST_MODE: "1", DISABLE_RATE_LIMIT: "1", DISABLE_BACKGROUND_TICKS: "1",
     JOB_POLL_MS: "50", JOB_BACKOFF_MS: "50", JOB_STALE_MS: "1000", OUTBOX_STALE_MS: "500", OUTBOX_SWEEP_MS: "250", IMPORT_BATCH_PAUSE_MS: "0", SCORE_DEBOUNCE_MS: "300", SCORE_IMPORT_DEBOUNCE_MS: "300",
-    JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${dead}`,
+    JWT_SECRET: process.env.JWT_SECRET || "local-test-secret", STEWARD_CREDENTIAL_KEY: process.env.STEWARD_CREDENTIAL_KEY || "local-scratch-credential-key-0123456789", RESEND_API_KEY: "re_dummy_local", RESEND_BASE_URL: `http://localhost:${dead}`,
     STRIPE_API_BASE: `http://localhost:${dead}`, STRIPE_BILLING_API_BASE: `http://localhost:${dead}`, SENTRY_DSN: "", ...extra } });
   let log = "";
   child.stdout.on("data", d => { log += d; }); child.stderr.on("data", d => { log += d; });
@@ -81,10 +82,10 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
 
   let n = 0;
   async function org() {
-    const id = `org_f163_${++n}`, em = `admin@f163-${n}.example`;
+    const me = ++n, id = `org_f163_${me}`, em = `admin@f163-${me}.example`;
     await q("INSERT INTO orgs (id,name,org_slug,onboarding_complete,subscription_status,plan,timezone) VALUES ($1,$1,$2,1,'active','team','UTC')", [id, id.replace(/_/g, "-")]);
     await q("INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Rosa Admin','admin')", [`u_${id}`, id, em, bcrypt.hashSync("loadtest1234", 4)]);
-    return { id, tok: await login(em), mail: k => `${k}@f163-${n}.example` };
+    return { id, tok: await login(em), mail: k => `${k}@f163-${me}.example` };
   }
   // `count` people with a gift from this week each, and one of them the same gift again: every row says who else to credit, some
   // whose memory it is in and who to tell, some which company matches it, and each has an answer to a question of her own.
@@ -126,6 +127,8 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
 
   try {
     const web = await boot("web", webPort);
+    await require("./lib/fix237Checks").fix237Checks({ ok, same, q, one, org, boot, kill, freePort, until, settle, api, login, back, undoAndWait, assertSurfacesAgree });
+    if (process.env.FIX237 === "1") throw null;   // only this part
 
     // What the two files leave when nothing stops them.
     let w = await worker();
@@ -497,7 +500,7 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       same(`§7 ${what}: …paid onto the pledge an answer nobody stopped pays, and one line on the timeline`, rest, { pledges: what === "the spreadsheet reader" ? "211 open 0, 844 open 211" : "211 fulfilled 211", lines: 1, finished: true });
       ok(`§7 ${what}: …and the answer names the second gift`, again.status === 200 && !!again.body.giftId && (await one("SELECT COUNT(*)::int AS n FROM gifts WHERE id=$1 AND org_id=$2", [again.body.giftId, o.id])).n === 1, again);
     }
-  } catch (e) { ok("the suite ran to its end", false, e.stack); }
+  } catch (e) { if (e) ok("the suite ran to its end", false, e.stack); }
   for (const p of kids) await kill(p);
   await db.end().catch(() => {}); await H.closeDb();
   await require("../server/db/pool").pool.end().catch(() => {});   // the truth check opens the app's own pool here
