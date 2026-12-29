@@ -17,6 +17,7 @@
 // Pure: no DB, no clock. The reader (sheetRead.js) calls `extrasOf` per gift
 // row and `settleRefunds` once; the commit (routes/sheetImport.js) writes them.
 "use strict";
+import { ANON_YES } from "./anonymousWords.js";
 
 const s = v => (v == null ? "" : String(v)).replace(/\s+/g, " ").trim();
 
@@ -24,6 +25,18 @@ const s = v => (v == null ? "" : String(v)).replace(/\s+/g, " ").trim();
 // it stays beside it, `fileDay`: gifts from before this build are saved on it (server/imports/knownGifts.js).
 export const writtenDay = x => (x.fileDay && x.fileDay !== x.date ? { fileDay: x.fileDay } : {});
 const firstDay = x => (x.fileDay && x.fileDay < x.date ? x.fileDay : x.date), lastDay = x => (x.fileDay && x.fileDay > x.date ? x.fileDay : x.date);
+
+// FIX-257: HOW A FILE SAYS A GIFT IS ANONYMOUS, in one place. The heading is still matched whole, once a closing "?" or
+// "(Y/N)" is off it (anonymousHeading). "Not Anonymous" and "Show Name" say the opposite, and are never on this list.
+// Notes from before are read by the same yes words (shared/numbers/anonymousGifts.js).
+const ANON_HEADINGS = ["anonymous", "is anonymous", "isanonymous", "anonymous gift", "anonymous type", "anonymous donation", "anonymous donor", "anonymous contribution",
+  "anonymous giving", "anonymous flag", "anonymous to public", "anonymously", "anonymity", "gift is anonymous", "donation is anonymous", "donor is anonymous",
+  "make donation anonymous", "make gift anonymous", "make anonymous", "make this gift anonymous", "make this donation anonymous", "make my gift anonymous", "make my donation anonymous",
+  "give anonymously", "gave anonymously", "given anonymously", "donate anonymously", "donated anonymously", "list anonymously", "listed anonymously", "list as anonymous",
+  "listed as anonymous", "display as anonymous", "show as anonymous", "appear as anonymous", "keep anonymous", "keep gift anonymous", "stay anonymous", "remain anonymous",
+  "wants to be anonymous", "donor wants to be anonymous", "wishes to remain anonymous", "donor wishes to remain anonymous", "hide name", "hide my name", "hide donor name"];
+const ANON_SET = new Set(ANON_HEADINGS);
+export const anonymousHeading = h => ANON_SET.has(s(h).toLowerCase().replace(/_+/g, " ").replace(/(\s*(\?|\((y|yes)\s*\/\s*(n|no)\)))+$/, "").replace(/\s+/g, " ").trim());
 
 // The roles a column may take, by its whole header (the imports rule: matched
 // whole, never by substring). Each system's own spelling is here.
@@ -35,8 +48,7 @@ export const GIFT_EXTRA_HEADER_ROLES = [
   ["tributeName", ["honoree", "honoree name", "tribute", "tribute name", "tribute hon./mem. name", "in memory/honor of", "in honor of", "in memory of", "in honor/memory of", "tribute honoree"]],
   ["tributeLast", ["tribute last name", "honoree last name"]],
   ["tributeType", ["tribute type", "tribute dedication", "memory/honor", "honor/memory", "memory honor", "memory_honor"]],
-  ["anonymous", ["anonymous", "is anonymous", "anonymous gift", "anonymous type", "make donation anonymous",
-    "anonymous?", "anonymous donation", "anonymous donation?", "anonymous donor", "anonymous donor?"]],
+  ["anonymous", ANON_HEADINGS],
   ["pledgeLink", ["plink", "pledge id", "pledge transaction number", "pledge number", "parent pledge id"]],
   ["giftLink", ["glink", "parent gift id", "linked gift id", "soft credit of gift",
     // FIX-76 item 4: a soft-credit row names the hard gift it credits by that gift's ID, however the export spells it
@@ -56,9 +68,16 @@ export const GIFT_EXTRA_ROLE_LABELS = {
 };
 export const GIFT_EXTRA_ROLES = new Set(Object.keys(GIFT_EXTRA_ROLE_LABELS));
 
-const YES = /^(y|yes|true|t|1|x|anonymous|anonymous to public|fully anonymous)$/i;
+const YES = new RegExp(`^(${ANON_YES.join("|")})$`, "i");
 const NO = /^(n|no|false|f|0|not anonymous|none)$/i;
 const yes = v => YES.test(s(v));
+
+// FIX-257: a row's anonymous cells (a file can have two such columns). One clear yes marks the gift. A cell that is neither a
+// yes nor a no marks nothing and is kept in words, under its own heading. `said`: the yes in words, for a promise, which has no mark.
+export function anonymousCells(cells) {
+  const at = c => `${s(c.header) || "Anonymous"}: ${s(c.value)}`, filled = cells.filter(c => s(c.value));
+  return { yes: filled.some(c => yes(c.value)), said: filled.filter(c => yes(c.value)).map(at), unclear: filled.filter(c => !yes(c.value) && !NO.test(s(c.value))).map(at) };
+}
 
 // "In Memory Of", "Memorial", "M", "IMO" → memory (the word every reader asks for: tributeWords.js tributeKind); "In Honor Of", "Honor", "H", "IHO" → honor.
 // `head`: with no type on the row, a column called "In Memory Of" says it (FIX-92: it was read as an honor).

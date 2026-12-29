@@ -10,9 +10,12 @@
 //   §7 who may see and change it, and another organization
 //   §9 a long list: never more than 500 names in an answer, and the counts, the copy and the file still whole
 //   §8 the ways around the anonymous rule, and around "Don't print", that the first review found
+//   §10 FIX-257: gifts imported before their file's heading was known are marked by a script a person runs, once, and
+//       unticking Anonymous afterwards works here too
 //
 // HOW IT WOULD GO RED (each planted and seen red, 2026-12-29): drop the anonymous rule in givenByName.js; place somebody by
 // everything they gave; find an answer by household; count a giving fund's gift for the fund and the donor both.
+// §10 (planted 2026-12-29): drop `import_id IS NOT NULL` from the script; drop the "not" words from the note's reading.
 "use strict";
 const { BASE, api, ok, summary, q, login, closeDb } = require("./helpers");
 const { testNow, civilDay } = require("./clock");
@@ -328,6 +331,51 @@ async function seed() {
   ok("the button on it is saved, and says how many it sends", r.status === 200 && r.body.ids.length === 500 && button.label === "Print the first 500 as shown", [r.status, r.body.sentence, button.label]);
   d = await PN.openAsFar(await get(), { "ask:case": 525 }, readPart); ok("what is left of the group stays open", d.counts.ask.case === total16 - 500 && caps(d).length === total16 - 500, [d.counts.ask.case, caps(d).length]);
   r = await api("POST", `${AT}/undo`, T.admin, { ids: r.body.ids }); ok("and Undo takes all 500 back", r.status === 200 && (await get()).counts.ask.case === total16, r.body);
+
+  // ── §10 FIX-257: gifts already imported, marked once by a person's script, and unticked ──
+  {
+    const { execFileSync } = require("child_process"), path = require("path");
+    const script = (...a) => execFileSync(process.execPath, [path.join(__dirname, "../scripts/ops/fix257-mark-anonymous.js"), `--org=${O2}`, ...a], { env: { ...process.env, BASE }, encoding: "utf8" });
+    const NOTES = { a: ["Recurring Donation: No. Make Donation Anonymous: Yes", true], b: ["Is Anonymous?: true", true], c: ["Anonymous Flag: 1; Method: card", true], h: ["Hide Name: yes", true],
+      d: ["Make Donation Anonymous: No", false], e: ["Not Anonymous: Yes", false], f: ["Spoke of an anonymous donor. Thanks: yes", false], i: ["Donor is not anonymous: yes", false], j: ["Anonymous Gift Count: 1", false],
+      g: ["typed by hand, Anonymous: yes", false, null] };
+    const NAME = { a: "Ansel", b: "Bridie", c: "Corin", d: "Dorit", e: "Edwin", f: "Freya", g: "Gideon", h: "Hester", i: "Ilse", j: "Jonas" };
+    const them = k => `${NAME[k]} Fennimore`, gid = k => id("n_" + k);
+    for (const [k, [notes, , imp]] of Object.entries(NOTES)) {
+      await person("n_" + k, them(k), { org_id: O2 });
+      await insert("gifts", { id: gid(k), org_id: O2, donor_id: id("n_" + k), amount: 50, date: `${Y}-05-05`, type: "check", notes, import_id: imp === null ? null : "imp_f257" });
+    }
+    await insert("gifts", { id: gid("a2"), org_id: O2, donor_id: id("n_a"), amount: 25, date: `${Y}-06-05`, type: "check", notes: "Make Donation Anonymous: Yes", import_id: "imp_f257" });
+    await person("n_z", "Zelda Fennimore", { org_id: O2, erased_at: `${Y}-12-01` }); await insert("gifts", { id: gid("z"), org_id: O2, donor_id: id("n_z"), amount: 5, date: `${Y}-05-05`, type: "check", notes: "Anonymous: yes", import_id: "imp_f257" });
+    const marked = async () => (await q("SELECT id FROM gifts WHERE org_id = $1 AND anonymous ORDER BY id", [O2])).map(r => r.id.replace(id("n_"), "")).join();
+    const lines = () => q("SELECT donor_id, note, metadata, type, created_by FROM interactions WHERE org_id = $1 AND created_by = 'system:fix257' ORDER BY donor_id", [O2]);
+    const printed = async k => { const x = await get(Y, T.other); return x.rows.some(p => p.people.some(y => y.id === id("n_" + k))); };
+    const untick = async g => { const x = await api("PUT", `/gifts/${g}`, T.other, { anonymous: false }); if (x.status !== 200) throw new Error(x.text); };
+
+    ok("before: the names already keep them quiet, and \"Not Anonymous: Yes\" hides nobody", !(await printed("a")) && !(await printed("h")) && (await printed("e")) && (await printed("f")) && (await printed("d")));
+    ok("a note that could be read two ways hides its giver", !(await printed("i")));
+    let said = script();
+    ok("the dry run counts and changes nothing", /5 gifts from 4 people/.test(said) && /2 gifts have notes that could be read two ways/.test(said) && (await marked()) === "" && !(await lines()).length, said);
+    ok("and prints no name and no note", !/Fennimore|Donation|Recurring/.test(said), said);
+    said = script("--apply");
+    ok("it marks exactly the gifts whose file said yes", (await marked()) === "a,a2,b,c,h", { said, marked: await marked() });
+    let L = await lines();
+    ok("one line on each person's timeline, with the gift ids", L.length === 4 && L[0].note === "2 gifts marked anonymous, as the file they came from said." && L[0].metadata.gift_ids.length === 2 && L[1].note === "1 gift marked anonymous, as the file it came from said.", L);
+    ok("the profile's gift row says so", (await api("GET", `/donors/${id("n_a")}`, T.other)).text.includes('"anonymous":true'));
+    // she unticks one, then somebody runs it again
+    await untick(gid("b")); await untick(gid("a2"));
+    said = script("--apply");
+    ok("a second run changes nothing, and what she unticked stays unticked", /applied: 0 gifts/.test(said) && (await marked()) === "a,c,h" && (await lines()).length === 4, { said, marked: await marked() });
+    ok("unticked, the annual report prints her", await printed("b"));
+    const row = (await get(Y, T.other)).rows.find(p => p.people.some(y => y.id === id("n_a")));
+    ok("one unticked and one still anonymous: only the $25 given by name counts", row && row.cents === 2500, row);
+    const check = await require("../scripts/ci/check-numbers").checkOrg(O2, {});
+    ok("and the daily number check agrees", !check.problems.some(p => p.rule === "given-by-name"), check.problems);
+    // ticked and unticked by hand, before the script ever ran on it
+    await insert("gifts", { id: gid("k"), org_id: O2, donor_id: id("n_d"), amount: 15, date: `${Y}-07-05`, type: "check", notes: "Is Anonymous?: Yes", import_id: "imp_f257" });
+    await api("PUT", `/gifts/${gid("k")}`, T.other, { anonymous: true }); await untick(gid("k")); script("--apply");
+    ok("a gift she had already unticked by hand is left as she put it", (await marked()) === "a,c,h", await marked());
+  }
 
   await clear(); await closeDb(); summary();
 })().catch(e => { console.error(e); process.exit(1); });

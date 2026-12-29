@@ -16,3 +16,7 @@ export const ANON_ROW = "Anonymous gift: public lists say Anonymous";
 export const ANON_PROMISE = "Public pages and donor lists say Anonymous. Staff still see who gave, and the thank-you is a private letter by name.";
 // The thank-you draft's sentence to the donor.
 export const ANON_DRAFT = "You asked that this gift be anonymous, so we won't name you anywhere public. This thank-you is just between us.";
+
+// FIX-257: the words that say yes in a file's anonymous column, read by the importer (shared/giftExtras.js) and by whoever reads
+// a note an older import left (shared/numbers/anonymousGifts.js).
+export const ANON_YES = ["y", "yes", "true", "t", "1", "x", "anonymous", "anonymous to public", "fully anonymous"];

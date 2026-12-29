@@ -6,13 +6,30 @@
 // net. A gift kept after its giver was erased is shown without a name (giftPerson.js) but the giver didn't ask to be
 // anonymous, so it isn't one of these.
 "use strict";
+const { ANON_YES } = require("../anonymousWords.js");
 
 // SQL: gift row `g` of person `d` is an anonymous gift, or the refund of one.
 const ANON_GIFT_SQL = (g = "g", d = "d") =>
   `(${g}.anonymous IS TRUE OR COALESCE(${d}.kind, '') = 'anonymous' OR EXISTS (SELECT 1 FROM gifts ag WHERE ag.id = ${g}.refund_of AND ag.org_id = ${g}.org_id AND ag.anonymous IS TRUE))`;
-// FIX-200 · SQL: the importer kept an "anonymous" column in this gift's note, and it says yes: "Make Donation Anonymous: yes".
-// Donorbox files were read that way until this build, so the gifts are on file with no mark. Asked before a name is printed.
-const ANON_IN_NOTE_SQL = (g = "g") => `(COALESCE(${g}.notes, '') ~* '(^|[.;\n]\\s*)[^.:;\n]*\\manonymous[^.:;\n]*:\\s*(y|yes|true|t|1|x)\\s*([.;\n]|$)')`;
+// FIX-200, FIX-257 · AN "ANONYMOUS" COLUMN AN IMPORT KEPT IN THE GIFT'S NOTE, "Make Donation Anonymous: Yes". Files were read that
+// way before their heading was known, so those gifts are on file with no mark. One place reads such a note, for two askers:
+//   NOTE_SAYS_ANON_SQL    the heading and the yes are plain. scripts/ops/fix257-mark-anonymous.js marks these gifts
+//   ANON_IN_NOTE_SQL      before a name is printed: those, and a note that could be read two ways, which hides the giver and marks
+//                         nothing. "Not Anonymous: Yes" is in neither. Not asked again once the script has marked the gift, or
+//                         somebody has changed Anonymous on it by hand (SETTLED): from then on the gift's own mark is the answer
+// Written with § for a question mark, which the query helper would read as a parameter.
+const NOT_ANON = String.raw`\s*(not|non|no longer|never)\M`;
+const TWO_WAYS = String.raw`[^.:;¶]*\m(not|non|no|never|don|doesn|didn|isn|wasn|won|cannot|without|unless|except|if|formerly|previously|count|number|amount|total|reason)\M`;
+const SAYS = String.raw`([^.:;¶]*\m(anonymous|anonymity)[^.:;¶]*|\s*hide (my |donor )§name\s*[§]*\s*)`;
+// asked first, because it is quick and most notes have no such column
+const MAYBE = g => `COALESCE(${g}.notes, '') ~* '(anonym|hide )[^.:;\n]*:\\s*[ytx1af]'`;
+const noteSays = (g, but, end) => `(${MAYBE(g)} AND COALESCE(${g}.notes, '') ~* replace(replace('(^|[.;¶]\\s*)(§!${but})${SAYS}:\\s*(${ANON_YES.join("|")})\\s*${end}', '¶', chr(10)), '§', chr(63)))`;
+const NOTE_SAYS_ANON_SQL = (g = "g") => noteSays(g, TWO_WAYS, String.raw`(;|¶|[.](\s|$)|$)`);
+const MARKED_BY = "system:fix257";
+const SETTLED = g => `EXISTS (SELECT 1 FROM interactions sl WHERE sl.org_id = ${g}.org_id AND sl.donor_id = ${g}.donor_id
+  AND ((sl.created_by = '${MARKED_BY}' AND jsonb_exists(sl.metadata -> 'gift_ids', ${g}.id))
+    OR (sl.metadata ->> 'via' = 'gift_edit' AND sl.metadata ->> 'gift_id' = ${g}.id AND jsonb_exists(sl.metadata -> 'changed', 'anonymous'))))`;
+const ANON_IN_NOTE_SQL = (g = "g") => `(${noteSays(g, NOT_ANON, "([.;¶]|$)")} AND NOT ${SETTLED(g)})`;
 const ANON_SENTENCE = "marked anonymous, or given with no name";
 
 // FIX-184: for a list that prints names. `known`: which of these gifts are still on file. `marked`: these gifts, and every
@@ -23,4 +40,4 @@ async function markedAnonymous(query, orgId, { giftIds, donorIds }) {
   return { known: new Set(rows.map(r => r.id)), marked: rows.filter(r => r.anonymous === true) };
 }
 
-module.exports = { ANON_GIFT_SQL, ANON_IN_NOTE_SQL, ANON_SENTENCE, markedAnonymous };
+module.exports = { ANON_GIFT_SQL, ANON_IN_NOTE_SQL, NOTE_SAYS_ANON_SQL, SETTLED, MARKED_BY, ANON_SENTENCE, markedAnonymous };

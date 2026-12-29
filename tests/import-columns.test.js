@@ -168,6 +168,32 @@ const uniq = () => Math.random().toString(36).slice(2, 8);
     ok("buildBothPayload builds gift items through the accounted ledger builder", /buildGiftItemsFromLedger/.test(donorsSrc), null);
   }
 
+  // ── §8 FIX-257: a gift a file calls anonymous is marked, however the heading is worded ──
+  // Goes red: match only the ten headings from before (16 of these headings fail), or match "anonymous" anywhere in a heading.
+  console.log("\n§8 headings that say a gift is anonymous");
+  {
+    const R = await import("../shared/sheetRead.js");
+    const read = (head, cells, rows = [["Ann Lark", "a@example.test"], ["Bo Moss", "b@example.test"]]) => R.understand({ fileName: "g.csv", today: "2026-06-01", answers: {},
+      sheets: [{ name: "S", grid: R.gridFromText([`Name,Email,Date,Amount,${head}`, ...rows.map((r, i) => `${r},2026-03-0${i + 2},50,${cells[i]}`)].join("\n")) }] });
+    const marks = u => u.gifts.map(g => !!(g.extras && g.extras.anonymous)).join();
+    for (const h of ["Anonymous", "Is Anonymous?", "Make Donation Anonymous", "Anonymous Flag", "Give Anonymously", "Donated Anonymously", "Donor Wants To Be Anonymous", "Remain Anonymous", "Anonymity",
+      "Gift Is Anonymous", "Keep Anonymous", "Anonymous (Y/N)", "Display As Anonymous", "Anonymous Gift?", "Anonymous Contribution", "Listed Anonymously", "Hide Name", "is_anonymous", "Hide Donor Name? (yes/no)"]) {
+      const u = read(h, ["Yes", "No"]);
+      ok(`"${h}": a yes marks the gift, a no doesn't, and neither is left in the note`, marks(u) === "true,false" && u.gifts.every(g => !g.note), u.gifts.map(g => [g.extras, g.note]));
+    }
+    for (const h of ["Not Anonymous", "Show Name", "Anonymous Donor Count", "Non-anonymous"]) ok(`"${h}": never marks a gift`, marks(read(h, ["Yes", "Yes"])) === "false,false");
+    const maybe = read("Anonymous Flag", ["Ask her first", "Yes"]);
+    ok("a cell that is neither a yes nor a no marks nothing, and stays in the note", marks(maybe) === "false,true" && maybe.gifts[0].note === "Anonymous Flag: Ask her first" && !maybe.gifts[1].note, maybe.gifts.map(g => g.note));
+    const two = read("Anonymous,Hide Name", ["No,Yes", "No,No"]);
+    ok("two such columns: one yes is enough", marks(two) === "true,false", two.gifts.map(g => [g.extras, g.note]));
+    const same = read("Is Anonymous?", ["Yes", "No"], [["Ann Lark", "a@example.test"], ["Ann Lark", "a@example.test"]]);
+    ok("one person's two gifts: only the one that says so", marks(same) === "true,false", same.gifts.map(g => g.extras));
+    const people = R.understand({ fileName: "p.csv", today: "2026-06-01", answers: {}, sheets: [{ name: "S", grid: R.gridFromText("Name,Email,Phone,Is Anonymous?\nAnn Lark,a@example.test,555-201-3344,Yes\nBo Moss,b@example.test,555-201-3345,No") }] });
+    ok("a list of people has no gift to mark: the column is kept under its own name, never let go", people.people[0].kept["Is Anonymous?"] === "Yes", people.people[0].kept);
+    const pledge = R.understand({ fileName: "g.csv", today: "2026-06-01", answers: {}, sheets: [{ name: "S", grid: R.gridFromText("Name,Email,Date,Amount,Paid,Is Anonymous?\nAnn Lark,a@example.test,2026-09-02,50,No,Yes\nBo Moss,b@example.test,2026-03-02,50,Yes,No") }] });
+    ok("a promise has no mark, so its note keeps the words", pledge.pledges.length === 1 && /Is Anonymous\?: Yes/.test(pledge.pledges[0].note), pledge.pledges);
+  }
+
   await closeDb();
   summary();
 })().catch(e => { console.error(e); process.exit(1); });
