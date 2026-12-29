@@ -614,6 +614,7 @@ const donateHandler = async (req, res) => {
           return { refused: "We could not check on an earlier payment for this item. Try again in a minute." };
         }
       }
+      await require("../db/query").lockKept();   // FIX-197: never two open checkouts for one item
       const s = await stripe.checkout.sessions.create(sessionParams, acct);
       await run(`UPDATE auction_items SET checkout_session_id=? WHERE id=? AND org_id=?`, [s.id, itemId, org.id]);
       return { session: s };
@@ -809,7 +810,7 @@ app.post("/gift-starts/:id/send", requireAuth, requireAdmin, checkWriteAccess, w
       // SEND-GATE-1: she wrote it and pressed Send; that press is the confirm for this one note.
       const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: r.email, what: subject, by: me });
       const { error } = await resend.emails.send({ ...(await donorSendOpts(orgId, r.email, "campaign")), to: r.email, subject, html, _stewardConfirm: confirm,
-        _stewardKind: "gift_unfinished" });   // SEND-GATE-2: named for what it is
+        _stewardKind: "gift_unfinished", _stewardDonorId: r.donor_id || null });   // SEND-GATE-2: named for what it is
       if (error) throw Object.assign(new Error(error.message), { name: error.name });
     } catch (e) {
       await run("UPDATE gift_starts SET note_sent_at=NULL, note_sent_by=NULL, note_sent_by_name=NULL WHERE id=? AND org_id=?", [r.id, orgId]);

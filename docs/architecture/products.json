@@ -346,6 +346,7 @@
       "client/src/pages/OrgBrandHeader.jsx",
       "client/src/pages/PrivacyPage.jsx",
       "client/src/pages/ResetPasswordPage.jsx",
+      "client/src/pages/passwordPages.css",
       "client/src/pages/SetupPage.jsx",
       "client/src/pages/SignedUpPage.jsx",
       "client/src/pages/TermsPage.jsx",
