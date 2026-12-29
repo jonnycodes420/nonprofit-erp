@@ -72,6 +72,12 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   somebody else. A new read of `role` from the `users` row fails `access1-roles` §8 unless it is named there with a reason.
   Two-factor belongs to the person: it stays on while any organization they are in requires it by the role they hold
   there, its key is sealed with the HOME organization's id, and their profile is read by person, not by organization.
+- **An organization's two-factor rule is asked at every door (FIX-172).** `needsTwoFactor(person, org, role)` in
+  `server/auth/twoFactor.js`, or `needsTwoFactorIn` with ids, by the role held in THAT organization. Whatever issues a session
+  or lets a request into an organization asks it first; a new door does too. `orgRequires` is the rule alone. A demo
+  organization never asks, and somebody already working there stays until their next sign-in or switch.
+  Setting two-factor up ends every sign-in made without it. `isSharedLogin` says whether an account is the shared demo
+  login, by its home organization, never by the one they are in.
 - **A rule that decides by address asks `server/auth/routedPath.js` (FIX-172).** One reading, the router's own, for every
   gate; nothing in `server/auth` reads `req.originalUrl`. A list that allows is exact; a list that refuses ignores capitals.
 - **A staff notice follows the role held now (FIX-172).** `access.js` `mayHearGiving` is asked in `notifyUserOnce`, before
