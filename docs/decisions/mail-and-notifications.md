@@ -232,6 +232,8 @@ the morning email unless the person turned on its own reminder, so no step goes 
   email whose words still carry a merge placeholder (`brandKit.placeholdersIn`: "[org address]", a `{{field}}`,
   "Dear ,"), reason `placeholder`. Both show on Going out's Held list. `renderTemplate` leaves an empty org
   address out rather than print "[org address]", and reports it missing.
+- **What counts as an unfilled field is decided in `shared/numbers/unfilled.js` and nowhere else (FIX-277).** A campaign with
+  one can't be sent, scheduled or approved, and a sequence with one can't be saved or turned on; nobody is mailed first.
 - **Video in email is a picture.** The video block is its thumbnail with a play button, linking to the
   org's own video page `GET /watch/:orgSlug/:provider/:videoId`; no inbox plays video.
 - **A campaign goes out only on an admin's yes (FIX-135).** They sent it, scheduled it or approved it. An
