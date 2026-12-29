@@ -9,7 +9,7 @@ const DB = require("../../db"), { query, run } = DB;
 const PW = require("../pledges/pledgeWrite");   // FIX-60: the one writer of a pledge and its installments
 const PEOPLE = require("../core/importPeople");   // FIX-95: what a file changes on people already here
 const OUTBOX = require("../shared/outbox");
-const RS = require("./runSaved"), WHO = require("./semanticsWho");
+const RS = require("./runSaved"), WHO = require("../core/rowPeople");
 const list = v => (Array.isArray(v) ? v : []);
 const PARTS = ["pledges", "inKind", "links", "reviewTwins", "merges"];
 const keyOf = b => RS.partKey(PARTS.map(k => list(b[k])));
@@ -48,6 +48,14 @@ async function apply(d, orgId, who, body, { late = false, held = false } = {}) {
   return out;
 }
 
+const giftOwner = (q, orgId) => async externalId => {
+  const [g] = externalId ? await q("SELECT donor_id FROM gifts WHERE org_id=? AND external_id=? LIMIT 1", [orgId, externalId]) : [];
+  return g ? { id: g.donor_id } : null;
+};
+// Whose each row is, in the file's own transaction (q): kept with the rows for whoever writes them.
+const extKeyOf = async () => (await import("../../shared/importShape.js")).donorIdKey;
+const settle = async (q, orgId, body) => WHO.settle(q, orgId, JSON.parse(RS.json(body)), { giftsPerson: giftOwner(q, orgId), extKey: await extKeyOf() });
+
 // Has this run had these ones already?
 const has = (summary, body) => !!(summary.semanticsWritten || {})[keyOf(JSON.parse(RS.json(body)))];
 
@@ -57,8 +65,8 @@ async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId
   const mergeRows = [], pledgers = new Set();
   const wrotePledges = [], pledgesNotNew = [], wroteMerges = [], mergesHere = new Set();   // FIX-138: what this request wrote, and what it found already here
 
-  // FIX-237: whose each row is was settled as the file was saved (semanticsWho.js). A screen from before this build settled nothing.
-  const F = await WHO.finders(query, orgId), at = settled ? await WHO.now(query, orgId, settled) : null;
+  // FIX-237: whose each row is was settled as the file was saved (server/core/rowPeople.js). A screen from before this build settled nothing.
+  const giftsPerson = giftOwner(query, orgId), F = await WHO.finders(query, orgId, await extKeyOf()), at = settled ? await WHO.now(query, orgId, settled) : null;
   const donorOf = async (kind, i, r) => (at ? at(settled[kind][i]) : F.findDonor(r.donorEmail, r.donorName, r.donorExternalId));
   // FIX-60: the run this history file is (the client mints it before the
   // gifts are written), so Undo import takes these pledges with its gifts.
@@ -151,7 +159,7 @@ async function write({ importId, parseMoneyOrThrow, recalcPledgePayment }, orgId
 
   for (const [i, l] of links.entries()) {
     // A gift that was still on its way when the file was saved is found by its own ID, never by a name.
-    const baseDonor = at ? at(settled.links[i].base) || (l.type === "soft_credit" ? await F.giftsPerson(l.baseGiftExternalId) : null) : await WHO.baseOf(F, l);
+    const baseDonor = at ? at(settled.links[i].base) || (l.type === "soft_credit" ? await giftsPerson(l.baseGiftExternalId) : null) : await WHO.baseOf(F, l, giftsPerson);
     if (!baseDonor) { counts.unresolved.push({ kind: l.type, name: l.personName }); continue; }
     let person = (at && at(settled.links[i].person)) || await F.findPersonByName(l.personName);
     // The Trash took this person's links with them, so a new one can't hang on them.
@@ -289,4 +297,4 @@ function notPlaced(summary) {
   });
 }
 
-module.exports = { apply, saveFileStats, has, notPlaced };
+module.exports = { apply, saveFileStats, settle, has, notPlaced };

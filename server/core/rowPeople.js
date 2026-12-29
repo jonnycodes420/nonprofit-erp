@@ -1,20 +1,20 @@
-// server/imports/semanticsWho.js · FIX-237. WHOSE A WORKBOOK'S PLEDGE IS, SETTLED WHILE THE FILE IS BEING SAVED.
+// server/core/rowPeople.js · FIX-237. WHOSE A WORKBOOK'S PLEDGE IS, SETTLED WHILE THE FILE IS BEING SAVED.
 //
 // A pledge, an in-kind gift, a link or a fold names its person the way the file did: an outside ID, an email, a name. Whoever
 // writes it later must not look those up again: by then the person can have been merged, had their email corrected, or gone to
 // the Trash, and somebody new can have the old email. So settle() finds each one's person in the file's own transaction and keeps
-// their id beside the rows (import_finish.left_over.settled), and now() says where that id is today.
+// their id beside the rows (import_finish.left_over.settled), and now() says where that id is today. From
+// server/imports/semantics.js: giftsPerson says whose gift an outside gift ID is, and extKey when two outside IDs are one.
 "use strict";
-const { placeNow } = require("../core/whoNow");
+const { placeNow } = require("./whoNow");
 const list = v => (Array.isArray(v) ? v : []);
 const emailOf = v => { const e = String(v || "").trim().toLowerCase(); return e.includes("@") ? e : ""; };
 const nameOf = v => String(v || "").trim();
 
 // How a row's person is found. q: the caller's own transaction. preload() reads everybody a big file names in two statements.
-async function finders(q, orgId) {
+async function finders(q, orgId, extKey) {
   // BUILD-82: a row from a workbook names its person by the SOURCE system's id; that outranks email and name (same order as the
-  // join). Normalisation is shared/importShape.js donorIdKey (4212 ≡ 004212 ≡ 4212.0), resolved in JS over one org-wide key load.
-  const { donorIdKey: extKey } = await import("../../shared/importShape.js");
+  // join). extKey is shared/importShape.js donorIdKey (4212 ≡ 004212 ≡ 4212.0), resolved in JS over one org-wide key load.
   let extIdMap = null, emails = null, names = null;
   const extIdLookup = async externalId => {
     const xk = extKey(externalId);
@@ -69,23 +69,19 @@ async function finders(q, orgId) {
     emails = await read("email", [...new Set(es.map(emailOf).filter(Boolean))]);
     names = await read("name", [...new Set(ns.map(nameOf).filter(Boolean))]);
   };
-  const giftsPerson = async externalId => {
-    const [g] = externalId ? await q("SELECT donor_id FROM gifts WHERE org_id=? AND external_id=? LIMIT 1", [orgId, externalId]) : [];
-    return g ? { id: g.donor_id } : null;
-  };
-  return { findDonor, findPersonByName, giftsPerson, preload };
+  return { findDonor, findPersonByName, preload };
 }
 
 // Every row's person, by id, in the order the rows came. Null: nobody in Steward was that person when the file was saved.
-async function settle(q, orgId, b) {
+async function settle(q, orgId, b, { giftsPerson, extKey }) {
   const pledges = list(b.pledges), inKind = list(b.inKind), links = list(b.links), reviewTwins = list(b.reviewTwins), merges = list(b.merges);
-  const F = await finders(q, orgId), id = async p => { const d = await p; return d ? d.id : null; };
+  const F = await finders(q, orgId, extKey), id = async p => { const d = await p; return d ? d.id : null; };
   await F.preload([...pledges.map(p => p.donorEmail), ...inKind.map(k => k.donorEmail), ...merges.map(m => m && m.survivingEmail)],
     [...pledges.map(p => p.donorName), ...inKind.map(k => k.donorName), ...links.flatMap(l => [l.corpName, l.personName]), ...reviewTwins.map(t => t.name), ...merges.map(m => m && m.surviving)]);
   const out = { pledges: [], inKind: [], links: [], reviewTwins: [], merges: [] };
   for (const p of pledges) out.pledges.push(await id(F.findDonor(p.donorEmail, p.donorName, p.donorExternalId)));
   for (const k of inKind) out.inKind.push(await id(F.findDonor(k.donorEmail, k.donorName)));
-  for (const l of links) out.links.push({ base: await id(baseOf(F, l)), person: await id(F.findPersonByName(l.personName)) });
+  for (const l of links) out.links.push({ base: await id(baseOf(F, l, giftsPerson)), person: await id(F.findPersonByName(l.personName)) });
   for (const t of reviewTwins) out.reviewTwins.push(await id(F.findDonor("", t.name)));
   const survivors = await whoSurvived(q, orgId, merges);
   for (const m of merges) out.merges.push(survivors(m));
@@ -93,8 +89,8 @@ async function settle(q, orgId, b) {
 }
 
 // Whose gift a link hangs on: the gift it names, or the company.
-async function baseOf(F, l) {
-  const g = l.type === "soft_credit" ? await F.giftsPerson(l.baseGiftExternalId) : null;
+async function baseOf(F, l, giftsPerson) {
+  const g = l.type === "soft_credit" ? await giftsPerson(l.baseGiftExternalId) : null;
   return g || (l.corpName || l.corpKey ? F.findDonor("", l.corpName) : null);
 }
 

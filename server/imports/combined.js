@@ -12,7 +12,7 @@ const express = require("express");
 const { storedGiftType } = require("../money/giftTypeStored");   // FIX-130: a check in a file is not typed cash
 const lapseRule = require("../../shared/numbers/lapseRule");   // FIX-49: the one lapse rule
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
-const RS = require("./runSaved"), SEM = require("./semantics"), SEM_WHO = require("./semanticsWho");   // FIX-237: the run is saved with its file
+const RS = require("./runSaved"), SEM = require("./semantics");   // FIX-237: the run is saved with its file
 
 const routers = {
   r1: express.Router(),
@@ -405,7 +405,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(RS
     detail: { via: "import", source: `import of ${req.body.sourceFileName || "a file"}`, rows: m.size, keys: [...new Set([...m.values()].flatMap(v => Object.keys(v)))] } }));
   const leftOver = async q => ({ affected: affectedAtSave(), explicit: explicitStageIds, stages: "except", big: created >= IMPORT_ANALYZE_AT, dated: datedPeople(), fields: fieldEvents(),
     semantics: req.body.semantics && typeof req.body.semantics === "object" ? { ...req.body.semantics, fileStats: undefined } : null,
-    settled: req.body.semantics && typeof req.body.semantics === "object" ? await SEM_WHO.settle(q, orgId, req.body.semantics) : null });
+    settled: req.body.semantics && typeof req.body.semantics === "object" ? await SEM.settle(q, orgId, req.body.semantics) : null });
   await withAdvisoryLock(`import:${orgId}`, async () => {
   const prior = await RS.before(orgId, runId, { whole: !!req.body.run, part });
   await RS.sure(req, withTransaction, async (txc) => {

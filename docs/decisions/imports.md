@@ -636,7 +636,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
   `server/imports/runSaved.js`: `door`, `before`, `sure`, `saveRun`). A new way in does the same, and never leaves it to the browser. What the
   browser would still have asked for goes in `import_finish`, and `runFinish.js` does what it didn't. (FIX-237)
 - **A step taken after the file is saved never looks a person up by name or email again.** Their id is settled in the file's transaction
-  (`semanticsWho.js` `settle`), and `now` follows a merge. What can't be placed is said on the Imports list (`semantics.js` `notPlaced`). (FIX-237)
+  (`server/core/rowPeople.js` `settle`), and `now` follows a merge. What can't be placed is said on the Imports list (`semantics.js` `notPlaced`). (FIX-237)
 - **An import's id is made once for each preview and sent with every press.** The same id again is answered from what is saved. After a
   lost connection the screen asks `/imports/:id/standing`; it never guesses. (FIX-237)
 - Undo now also removes the timeline lines an import's journeys wrote ("Journey started", each step), so a
