@@ -10,6 +10,7 @@
 const express = require("express");
 const { CAMPAIGN_GIFT_MATCH, NOT_DELETED } = require("../money/campaignMatch");   // NUMBERS-1: which gifts count toward a campaign
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
+const { clockAsked } = require("../shared/clockAsked");   // FIX-222: the one reader of a picked time
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
 const VER = require("./campaignVersion");   // FIX-164: which version of the email a save started from
@@ -25,7 +26,7 @@ function mount(ctx) {
 const {
   DS, GR, PT_READY, UNDO_SECONDS, actor, brandEmailHeaderHtml, bulkSendAddressGate, campaignAudience,
   checkWriteAccess, displayNameCase, donorFacingOrgName, escapeHtml, filterBySegment, mailPolicy,
-  orgSendingIdentity, orgTime, orgToday, orgTz, orgTzName, pruneCampaignAssets, query,
+  orgSendingIdentity, orgToday, orgTz, orgTzName, pruneCampaignAssets, query,
   recordAssetPointerHistory, requireAdmin, requireAuth, resend,
   resolveOrgBrandTheme, resolveSegmentSpec, run, runCampaignSend, trashRow, unsubscribeEmailFooterHtml, uuid,
   wrap, queryTx, runTx, withTransaction,
@@ -585,22 +586,9 @@ async function campaignBlocksFrom(raw) {
   const v = B.validateEmailBlocks(raw, PW.typesForSurface("email"));
   return v.ok ? { ok: true, blocks: v.blocks } : { ok: false, sentence: v.error };
 }
-// FIX-222 · THE TIME A SAVE ASKS FOR, read once. Text is a clock's text: the zone the screen was showing when it says one
-// (`scheduledZone`), else the organization's. A moment (a Z or an offset) is honoured as sent: it is what the editor sends
-// for a time nobody touched. Answers { at }, or { refuse } for a time that can't be kept, and then nothing is saved.
-async function timeAsked(orgId, { scheduledAt, scheduledZone }) {
-  const raw = scheduledAt ? String(scheduledAt).trim() : "";
-  if (!raw) return { at: null };
-  const no = (error, sentence) => ({ refuse: { error, sentence } }), unread = () => no("time_unreadable", "Steward couldn't read that time. Pick it again.");
-  if (/[Zz]$|[+-]\d{2}:?\d{2}$/.test(raw)) { const at = new Date(raw); return isNaN(at) ? unread() : { at }; }
-  const tz = orgTime.isValidTimezone(scheduledZone) ? scheduledZone : await orgTzName(orgId);      // ORG_TZ_SEAM_OK
-  const at = orgTime.localToInstant(raw, tz), local = raw.slice(0, 16).replace(" ", "T");
-  const day = new Date(local + "Z");
-  if (!at || isNaN(day) || !/^[1-9]/.test(local) || day.toISOString().slice(0, 16) !== local) return unread();   // February 31, or a year half typed
-  // Turned back into text it isn't what was asked for: the hour the clocks skip in spring.
-  const { clockIn, noSuchTime } = await import("../../shared/orgClock.js");
-  return clockIn(tz, at) === local ? { at } : no("no_such_time", noSuchTime(local));
-}
+// FIX-222 · THE TIME A SAVE ASKS FOR, read once: the one reader of a picked time (server/shared/clockAsked.js), on the zone the
+// screen was showing (`scheduledZone`), else the organization's.
+const timeAsked = (orgId, { scheduledAt, scheduledZone }) => clockAsked(scheduledAt, scheduledZone, () => orgTzName(orgId));   // ORG_TZ_SEAM_OK
 // A time to send that has already gone is refused, never taken as "now".
 const GONE = { error: "schedule_in_past", sentence: "That time has already gone. Pick a time from now on, or leave it empty and send it yourself." };
 
