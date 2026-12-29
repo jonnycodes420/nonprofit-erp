@@ -135,6 +135,10 @@ async function planPerson(orgId, plan, { email = null, name = null, to = null, w
   });
 }
 
+// FIX-161: a plan put back on somebody (server/core/planBack.js) is on their own record too, as one started online is.
+const nowGives = (orgId, id, { subscriptionId, customerId = null }) =>
+  run("UPDATE donors SET stripe_subscription_id = ?, stripe_customer_id = COALESCE(?, stripe_customer_id), stripe_subscription_status = 'active', updated_at = NOW() WHERE id = ? AND org_id = ?", [subscriptionId, customerId, id, orgId]);
+
 // The gifts already on the other record stay there, and that record isn't touched.
 async function movePlan(orgId, planId, fromId, toId, { trashed, who }) {
   const moved = await plans().move(orgId, planId, fromId, toId, (c, p) =>
@@ -173,4 +177,4 @@ async function termToContinue(orgId, { donorId, giftId }) {
   return TERM ? TERM(query, { orgId, people: rows.map(r => r.id) }) : null;
 }
 
-module.exports = { onPlan, onTerm, termToContinue, liveByEmail, insertPerson, personFor, planOf, planOwner, planPerson, over, SYS };
+module.exports = { onPlan, onTerm, termToContinue, liveByEmail, insertPerson, personFor, planOf, planOwner, planPerson, nowGives, over, SYS };
