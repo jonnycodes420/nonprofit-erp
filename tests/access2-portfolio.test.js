@@ -26,6 +26,11 @@
 //       land; an admin and a staff member who sees everyone are unaffected.
 //   §6  ATLAS: asked about someone outside, it can't find them; asked about
 //       her own, it answers. The control: an admin's Atlas finds the other.
+//       Requests, their lines and their fixes are in §2 and §4 too: hers are the
+//       ones she made, about people she sees (FIX-230).
+//   §8  HER EDITS KEEP HER PEOPLE (FIX-230): the spouse suggested on a note comes
+//       from her people, one she adds is hers, and nobody without an owner
+//       leaves her people through her own change to a household.
 //   §7  THE APP'S LIST (ACCESS-2B): GET /me/portfolio-routes, which the app
 //       reads so it asks nothing closed, agrees with the live gate on every
 //       param-less read, first match deciding as in Express; a bundle answers
@@ -78,20 +83,21 @@ const HID = "d_acc2_hid", HID2 = "d_acc2_hid2";
 const LOOSE = "d_acc2_loose", AWAY = "d_acc2_away";
 const OUTSIDE = [HID, HID2, LOOSE, AWAY];
 const HIDDEN_MARKS = ["zzquillon", "zzhiddennote", "zzhiddentask", "zzhiddenthread", "7319.47", "731947", "d_acc2_hid", "zzhidden2",
-  "zzloose", "acc2_loose", "8429.53", "842953", "zzaway", "acc2_away", "6547.31", "654731"];
+  "zzloose", "acc2_loose", "8429.53", "842953", "zzaway", "acc2_away", "6547.31", "654731", "zzhiddenask", "zzcolleague", "acc2_coll"];
 const IDS = {
-  own:    { donor: MINE.a, gift: "g_acc2_mine", interaction: "i_acc2_mine", pledge: "p_acc2_mine", task: "t_acc2_mine", household: "h_acc2_mine", relationship: "r_acc2_mine", thread: "th_acc2_mine" },
-  nobody: { donor: "acc2_nobody_donor", gift: "acc2_nobody_gift", interaction: "acc2_nobody_note", pledge: "acc2_nobody_pledge", task: "acc2_nobody_task", household: "acc2_nobody_house", relationship: "acc2_nobody_rel", thread: "acc2_nobody_thread" },
-  hidden: { donor: HID, gift: "g_acc2_hid", interaction: "i_acc2_hid", pledge: "p_acc2_hid", task: "t_acc2_hid", household: "h_acc2_hid", relationship: "r_acc2_cross", thread: "th_acc2_hid" },
-  loose:  { donor: LOOSE, gift: "g_acc2_loose", interaction: "i_acc2_loose", pledge: "p_acc2_loose", task: "t_acc2_loose", household: "h_acc2_other", relationship: "r_acc2_loose", thread: "th_acc2_other" },
-  away:   { donor: AWAY, gift: "g_acc2_away", interaction: "i_acc2_away", pledge: "p_acc2_away", task: "t_acc2_away", household: "h_acc2_hid", relationship: "r_acc2_away", thread: "th_acc2_away" },
+  own:    { donor: MINE.a, gift: "g_acc2_mine", interaction: "i_acc2_mine", pledge: "p_acc2_mine", task: "t_acc2_mine", household: "h_acc2_mine", relationship: "r_acc2_mine", thread: "th_acc2_mine", request: "vm_acc2_mine", action: "aa_acc2_mine", fix: "af_acc2_mine" },
+  nobody: { donor: "acc2_nobody_donor", gift: "acc2_nobody_gift", interaction: "acc2_nobody_note", pledge: "acc2_nobody_pledge", task: "acc2_nobody_task", household: "acc2_nobody_house", relationship: "acc2_nobody_rel", thread: "acc2_nobody_thread", request: "acc2_nobody_request", action: "acc2_nobody_action", fix: "acc2_nobody_fix" },
+  hidden: { donor: HID, gift: "g_acc2_hid", interaction: "i_acc2_hid", pledge: "p_acc2_hid", task: "t_acc2_hid", household: "h_acc2_hid", relationship: "r_acc2_cross", thread: "th_acc2_hid", request: "vm_acc2_hid", action: "aa_acc2_hid", fix: "af_acc2_hid" },
+  loose:  { donor: LOOSE, gift: "g_acc2_loose", interaction: "i_acc2_loose", pledge: "p_acc2_loose", task: "t_acc2_loose", household: "h_acc2_other", relationship: "r_acc2_loose", thread: "th_acc2_loose", request: "vm_acc2_loose", action: "aa_acc2_loose", fix: "af_acc2_loose" },
+  away:   { donor: AWAY, gift: "g_acc2_away", interaction: "i_acc2_away", pledge: "p_acc2_away", task: "t_acc2_away", household: "h_acc2_hid", relationship: "r_acc2_away", thread: "th_acc2_away", request: "vm_acc2_away", action: "aa_acc2_away", fix: "af_acc2_away" },
 };
+const COLLEAGUES = { request: "vm_acc2_coll", action: "aa_acc2_coll", fix: "af_acc2_coll" };
 const SIDES = { hidden: "owned by a colleague", loose: "owned by nobody", away: "owned by a colleague, in no household" };
 
 async function wipe() {
   const ids = Object.values(U).map(u => u[0]);
   await q(`DELETE FROM user_sessions WHERE user_id = ANY($1)`, [ids]).catch(() => {});
-  for (const t of ["atlas_actions", "voice_memos", "agent_actions", "donor_relationships", "pledge_installments", "pledges", "interactions", "tasks", "gifts", "threads"])
+  for (const t of ["atlas_fixes", "atlas_actions", "voice_memos", "agent_actions", "donor_relationships", "pledge_installments", "pledges", "interactions", "tasks", "gifts", "threads"])
     await q(`DELETE FROM ${t} WHERE org_id = $1`, [ORG]).catch(() => {});
   await q(`UPDATE donors SET household_id = NULL WHERE org_id = $1`, [ORG]).catch(() => {});
   await q(`DELETE FROM households WHERE org_id = $1`, [ORG]).catch(() => {});
@@ -149,6 +155,18 @@ async function seed() {
     await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,owner_id,owner_name) VALUES ($1,$2,$3,'call',$4,$5,$5,$6,'Acc2 port')`, [x.thread, ORG, x.donor, `zz${side} thread`, day, U.port[0]]);
     await q(`INSERT INTO donor_relationships (id,org_id,donor_id_a,donor_id_b,relationship_type) VALUES ($1,$2,$3,$4,'friend')`, [x.relationship, ORG, MINE.a, x.donor]);
   }
+  // FIX-230: what was asked of Atlas. Hers about her person, a colleague's about each outsider and about her person,
+  // and (loose) one of her own about somebody who isn't hers any more.
+  const asked = async ({ request, action, fix }, by, donorId, line) => {
+    await q(`INSERT INTO voice_memos (id,org_id,text,source,status,donor_ids,read,created_by,created_by_name) VALUES ($1,$2,$3,'atlas','done',$4,'{"atlas":{}}',$5,'test')`, [request, ORG, line, JSON.stringify([donorId]), by]);
+    await q(`INSERT INTO atlas_actions (id,org_id,request_id,kind,state,line,donor_id,place,waits,undoable,actor_id,created_by,created_by_name) VALUES ($1,$2,$3,'task','waiting',$4,$5,'tasks',true,false,'system:atlas',$6,'test')`, [action, ORG, request, line, donorId, by]);
+    await q(`INSERT INTO atlas_fixes (id,org_id,request_id,kind,card,plan,state,created_by,created_by_name) VALUES ($1,$2,$3,'edit',$4,'[]','proposed',$5,'test')`, [fix, ORG, request, JSON.stringify({ title: line, after: { tab: "donor", donorId } }), by]);
+  };
+  await asked(IDS.own, U.port[0], MINE.a, "asked by me about mine");
+  await asked(IDS.hidden, U.admin[0], HID, "zzhiddenask about them");
+  await asked(IDS.loose, U.port[0], LOOSE, "zzloose ask");
+  await asked(IDS.away, U.admin[0], AWAY, "zzaway ask");
+  await asked(COLLEAGUES, U.admin[0], MINE.b, "zzcolleague ask about one of hers");
 }
 
 // The hidden people's rows, so a refused write can be shown to have changed nothing.
@@ -160,7 +178,11 @@ async function hiddenPrint() {
       (SELECT string_agg(t.id || ':' || COALESCE(t.done, 0) || ':' || t.title || ':' || (t.voided_at IS NULL), '|' ORDER BY t.id) FROM tasks t WHERE t.donor_id = ANY($1)) AS tasks,
       (SELECT string_agg(p.id || ':' || p.amount || ':' || p.status, '|' ORDER BY p.id) FROM pledges p WHERE p.donor_id = ANY($1)) AS pledges,
       (SELECT COUNT(*) FROM donor_relationships WHERE donor_id_a = ANY($1) OR donor_id_b = ANY($1))::int AS rels,
-      (SELECT md5(string_agg(row_to_json(h)::text, '|' ORDER BY h.id)) FROM households h WHERE h.org_id = $2) AS households`, [OUTSIDE, ORG]);
+      (SELECT md5(string_agg(row_to_json(h)::text, '|' ORDER BY h.id)) FROM households h WHERE h.org_id = $2) AS households,
+      (SELECT string_agg(a.id || ':' || a.state || ':' || (a.seen_at IS NULL), '|' ORDER BY a.id) FROM atlas_actions a WHERE a.org_id = $2 AND a.id = ANY($3)) AS atlas_lines,
+      (SELECT string_agg(m.id || ':' || m.status || ':' || (m.undone_at IS NULL), '|' ORDER BY m.id) FROM voice_memos m WHERE m.org_id = $2 AND m.id = ANY($4)) AS atlas_requests,
+      (SELECT string_agg(f.id || ':' || f.state, '|' ORDER BY f.id) FROM atlas_fixes f WHERE f.org_id = $2 AND f.id = ANY($5)) AS atlas_fixes`,
+  [OUTSIDE, ORG, ...["action", "request", "fix"].map(k => [COLLEAGUES[k], ...Object.keys(SIDES).map(x => IDS[x][k])])]);
   return r;
 }
 
@@ -174,6 +196,7 @@ function kindOf(path, name) {
   if (/^gift/i.test(name)) return "gift";
   if (/^household/i.test(name)) return "household";
   const segs = String(path).split("/"), i = segs.indexOf(":" + name);
+  if (name === "id" && segs[1] === "atlas") return { atlas: "request", actions: "action", fixes: "fix" }[segs[i - 1]] || null;
   return name === "id" && i > 0 ? SEG[segs[i - 1]] || null : null;
 }
 // An Express path with its params filled from one side's ids.
@@ -188,7 +211,7 @@ const personParams = route => (String(route.path).match(/:(\w+)/g) || []).map(s 
 // gate's list): a person, a household, or a record hanging off a person.
 const bodyKind = k => /household/i.test(k) ? "household" : /gift/i.test(k) ? "gift" : /pledge/i.test(k) ? "pledge"
   : /interaction/i.test(k) ? "interaction" : /^task/i.test(k) ? "task"
-  : /donor|person|people|member|related|attendee|recipient|^ids$|primary|secondary|kept|merged/i.test(k) ? "donor" : null;
+  : /donor|person|people|member|related|attendee|recipient|match|^ids$|primary|secondary|kept|merged/i.test(k) ? "donor" : null;
 const leaked = text => HIDDEN_MARKS.filter(m => String(text || "").toLowerCase().includes(m));
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 // Routes that end a session, or run far too long to probe in a loop; each named with its reason.
@@ -233,6 +256,21 @@ const SKIP = new Set([
   ok("§1 the check fails on a made-up route nobody declared", R.declarationFor("GET", "/zz-new-surface/:personRef") === null);
   ok("§1 and on an open route whose parameter says nothing", R.paramKind("/donors/:id/zz/:thing", "thing", R.declarationFor("GET", "/donors/:id/zz/:thing")) === undefined);
 
+  // The control for the Atlas rows: hers opens, and the bell and a page's notes hold hers alone, counted alone.
+  const bell0 = await api("GET", "/atlas/activity", tok.port), notes0 = await api("GET", "/atlas/notes?place=tasks", tok.port), own0 = await api("GET", `/atlas/${IDS.own.request}`, tok.port);
+  const idsIn = t => [...new Set(String(t || "").match(/aa_acc2_[a-z]+/g) || [])].sort().join(",");
+  ok("§4 the bell and a page's notes show her own lines about her own people, and the bell counts only those",
+    idsIn(bell0.text) === IDS.own.action && bell0.body.waiting === 1 && idsIn(notes0.text) === IDS.own.action, { bell: idsIn(bell0.text), waiting: bell0.body && bell0.body.waiting, notes: idsIn(notes0.text) });
+  const bellA = await api("GET", "/atlas/activity", tok.admin), bellS = await api("GET", "/atlas/activity", tok.staff);
+  ok("§4 an admin's bell, and that of staff who see everyone, are as they were", [bellA, bellS].every(b => b.body && b.body.waiting === 5 && b.text.includes(IDS.hidden.action) && b.text.includes(IDS.own.action)), [bellA, bellS].map(b => b.body && b.body.waiting));
+  ok("§6 her own request opens", own0.status === 200 && own0.text.includes(IDS.own.action), own0.status);
+  const about = [];
+  for (const [m, path] of [["GET", `/atlas/${COLLEAGUES.request}`], ["POST", `/atlas/${COLLEAGUES.request}/undo`], ["POST", `/atlas/${COLLEAGUES.request}/discard`], ["POST", `/atlas/actions/${COLLEAGUES.action}/dismiss`], ["POST", `/atlas/fixes/${COLLEAGUES.fix}/discard`]]) {
+    const r = await api(m, path, tok.port, m === "POST" ? {} : undefined);
+    if (r.status !== 404) about.push(`${m} ${path} → ${r.status}`);
+  }
+  ok("§6 a colleague's request is a 404 to her, even about one of her people", !about.length, about);
+
   // ── §2 THE MATRIX ─────────────────────────────────────────────────────────
   const before = await hiddenPrint();
   const paramRoutes = open.filter(r => personParams(r).length && !SKIP.has(`${r.method} ${r.path}`));
@@ -241,7 +279,7 @@ const SKIP = new Set([
   // whose scope was dropped WRITES, and the answers differ.
   const SINK = { amount: 25, date: civilDay(), due: civilDay(), type: "note", note: "acc2 probe", title: "acc2 probe", name: "Acc2 Probe",
     stage: "cultivate", status: "active", text: "acc2 probe", kind: "note", tag: "acc2", relationshipType: "friend", interval: "month" };
-  const norm = t => String(t || "").replace(/(d|g|i|p|t|h|r|th)_acc2_(hid|cross|loose|away|other)|acc2_nobody_[a-z]+/g, "<id>")
+  const norm = t => String(t || "").replace(/(d|g|i|p|t|h|r|th|vm|aa|af)_acc2_(hid|cross|loose|away|other)|acc2_nobody_[a-z]+/g, "<id>")
     .replace(/"(at|now|created_at|updated_at|ms|took)":"?[^",}]*"?/g, "");
   for (const [side, who] of Object.entries(SIDES)) {
     const notHidden = [];
@@ -260,11 +298,15 @@ const SKIP = new Set([
   const after2 = await hiddenPrint();
   ok("§2 and nothing of theirs changed", JSON.stringify(before) === JSON.stringify(after2), { before, after: after2 });
 
+  const seenAll = await api("POST", "/atlas/notes/seen", tok.port, { ids: [COLLEAGUES.action, IDS.hidden.action, IDS.own.action] });
+  const seenRows = await q(`SELECT id FROM atlas_actions WHERE org_id=$1 AND seen_at IS NOT NULL`, [ORG]);
+  ok("§2 marking notes seen marks only hers", seenAll.status === 200 && seenRows.length === 1 && seenRows[0].id === IDS.own.action, seenRows);
+
   // ── §3 BODIES ─────────────────────────────────────────────────────────────
   const writes = open.filter(r => WRITE.has(r.method) && !SKIP.has(`${r.method} ${r.path}`));
   const every = x => ({ donor_id: x.donor, donorId: x.donor, donor_ids: [x.donor], donorIds: [x.donor], ids: [x.donor], personId: x.donor, person_id: x.donor,
     household_id: x.household, householdId: x.household, relatedDonorId: x.donor, primaryDonorId: x.donor, memberIds: [x === IDS.hidden ? HID2 : x.donor],
-    giftId: x.gift, gift_id: x.gift, pledgeId: x.pledge, interactionId: x.interaction, taskId: x.task });
+    giftId: x.gift, gift_id: x.gift, pledgeId: x.pledge, interactionId: x.interaction, taskId: x.task, matchId: x.donor });
   for (const [side, who] of Object.entries(SIDES)) {
     const theirs = IDS[side], allAtOnce = [], oneAtATime = [];
     for (const r of writes) {
@@ -391,6 +433,61 @@ const SKIP = new Set([
   ok("§7 the Thread is hers: her person's follow-up, not the one on someone outside", th.status === 200 && thNames.includes(MINE.a) && !leaked(th.text).length, { status: th.status, thNames, leak: leaked(th.text) });
   const login2 = await fetch(`${process.env.BASE}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: U.port[1], password: PW }) }).then(r => r.json()).catch(() => null);
   ok("§7 her sign-in answer says she sees only her people (the app's first reads keep to her routes)", login2 && login2.user && login2.user.portfolio === true, login2 && login2.user);
+
+  // ── §8 HER EDITS KEEP HER PEOPLE (FIX-230) ────────────────────────────────
+  const noteOn = async (donorId, name) => {
+    const n = await api("POST", `/donors/${donorId}/interactions`, tok.port, { type: "call", note: `Lovely call. His wife ${name} joined us.`, date: civilDay() });
+    return n.body && (n.body.id || (n.body.interaction && n.body.interaction.id));
+  };
+  const spouseOf = async (donorId, name) => ((await api("POST", `/interactions/${await noteOn(donorId, name)}/suggest`, tok.port, {})).body.suggestions || []).find(c => c.kind === "spouse");
+  const asNobody = await spouseOf(MINE.b, "Zelda Zznobody"), told = [];
+  for (const name of ["Zzorvalden Zzquillon", "Ottoline Zzloose", "Casimir Zzaway"]) {
+    const c = await spouseOf(MINE.b, name);
+    if (!c || c.matchId || !asNobody || JSON.stringify(c).split(name).join("X") !== JSON.stringify(asNobody).split("Zelda Zznobody").join("X")) told.push({ name, c });
+  }
+  ok("§8 a spouse on a note who is outside her people reads exactly as somebody new", !told.length, { asNobody, told });
+  const inHers = await spouseOf(MINE.b, "Marisol Zzmine");
+  ok("§8 and one of her people is still offered", inHers && inHers.matchId === MINE.a, inHers);
+  const yes = [];
+  for (const side of Object.keys(SIDES)) {
+    const r = await api("POST", `/interactions/${await noteOn(MINE.b, "Somebody")}/chips`, tok.port, { kind: "spouse", answer: "yes", name: "Somebody Zzelse", matchId: IDS[side].donor });
+    const open1 = await api("GET", `/donors/${IDS[side].donor}`, tok.port);
+    if (r.status !== 404 || open1.status !== 404) yes.push([side, r.status, open1.status]);
+  }
+  ok("§8 saying yes to somebody outside her people is a 404, and they stay closed", !yes.length, yes);
+  const wed = await api("POST", `/interactions/${await noteOn(MINE.mate, "Freshly Zzwed")}/chips`, tok.port, { kind: "spouse", answer: "yes", name: "Freshly Zzwed" });
+  const [w] = await q(`SELECT id, assigned_to, assigned_to_name, household_id FROM donors WHERE org_id=$1 AND name='Freshly Zzwed'`, [ORG]);
+  const wOpen = w ? await api("GET", `/donors/${w.id}`, tok.port) : { status: 0 };
+  ok("§8 a spouse she adds is hers and opens, whoever leads the household", wed.status === 200 && w.assigned_to === U.port[0] && !!w.assigned_to_name && w.household_id === "h_acc2_other" && wOpen.status === 200, [wed.status, w, wOpen.status]);
+  const wedA = await api("POST", `/interactions/${await noteOn(MINE.a, "Another Zzwed")}/chips`, tok.admin, { kind: "spouse", answer: "yes", name: "Another Zzwed" });
+  const [wa] = await q(`SELECT id, assigned_to FROM donors WHERE org_id=$1 AND name='Another Zzwed'`, [ORG]);
+  ok("§8 one an admin adds has no owner, as before", wedA.status === 200 && wa && wa.assigned_to === null, [wedA.status, wa]);
+
+  const H = "/households/h_acc2_mine", mineAgain = async () => {
+    await q(`INSERT INTO households (id,org_id,name,primary_donor_id,created_by) VALUES ('h_acc2_mine',$1,'The Zzhouse household',$2,$3) ON CONFLICT (id) DO UPDATE SET primary_donor_id=$2, created_by=$3`, [ORG, MINE.head, U.port[0]]);
+    await q(`UPDATE donors SET household_id = CASE WHEN id = ANY($2) THEN 'h_acc2_mine' END, assigned_to = CASE WHEN id = $3 THEN NULL WHEN id = $5 THEN $6 ELSE $4 END WHERE org_id=$1 AND id = ANY($2)`,
+      [ORG, [MINE.head, MINE.b, MINE.member, HID2], MINE.member, U.port[0], HID2, U.admin[0]]);
+  };
+  const ownerOf = async id => (await q(`SELECT assigned_to FROM donors WHERE id=$1`, [id]))[0].assigned_to;
+  const opens = async id => (await api("GET", `/donors/${id}`, tok.port)).status;
+  await mineAgain();   // her household: two of hers, one nobody owns, and one a colleague owns
+  const out1 = await api("PUT", H, tok.port, { memberIds: [MINE.head, MINE.b, HID2] });
+  const o1 = [out1.status, await opens(MINE.member), await ownerOf(MINE.member)];
+  const back1 = await api("PUT", H, tok.port, { memberIds: [MINE.head, MINE.b, HID2, MINE.member] });
+  ok("§8 a member nobody owns, taken out of her household, is still hers and can be put back", o1[0] === 200 && o1[1] === 200 && o1[2] === U.port[0] && back1.status === 200, [...o1, back1.status, back1.body]);
+  await mineAgain();
+  const lead = await api("PUT", H, tok.port, { primaryDonorId: MINE.member });
+  const l1 = [lead.status, (await api("GET", H, tok.port)).status, await opens(MINE.member), (await api("PUT", H, tok.port, { primaryDonorId: MINE.head })).status];
+  ok("§8 a member nobody owns can lead her household and step down again", l1.every(x => x === 200), l1);
+  await mineAgain();
+  const out2 = await api("PUT", H, tok.port, { memberIds: [MINE.head, MINE.b, MINE.member] });
+  ok("§8 a colleague's person taken out stays the colleague's", out2.status === 200 && await ownerOf(HID2) === U.admin[0] && await opens(HID2) === 404 && await ownerOf(MINE.member) === null, [out2.status, await ownerOf(HID2)]);
+  await mineAgain();
+  const outA = await api("PUT", H, tok.admin, { memberIds: [MINE.head, MINE.b, HID2] });
+  ok("§8 an admin's change gives nobody an owner", outA.status === 200 && await ownerOf(MINE.member) === null, outA.status);
+  await mineAgain();
+  const del = await api("DELETE", H, tok.port);
+  ok("§8 removing her household leaves its member nobody owned with her", del.status === 200 && await opens(MINE.member) === 200, [del.status, await ownerOf(MINE.member)]);
 
   // ── §6 ATLAS ──────────────────────────────────────────────────────────────
   const at = await api("POST", "/atlas", tok.port, { text: "Tell me about Zzorvalden Zzquillon" });

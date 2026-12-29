@@ -238,6 +238,7 @@ const ER = require("../server/erasure/erased");   // SAFE-7 item 3: an erased pe
 const { NOT_ERASED } = require("../shared/numbers/pickable");   // SAFE-7 item 4: no name finds an erased person
 // SAFE-7 item 3: a question about the person on screen (no other name in it): brief me, tell me about, her, them, this person.
 const ERASED_ASK = /\b(brief|tell me|about (her|him|them)|who is|what do (i|we) know|next (move|step)|draft|write|email|call|text|thank|invite|ask (her|him|them)|her|him|them|their|she|he|they|this (person|donor|record))\b/i;
+const WH = require("../server/atlas/whose");   // FIX-230: whose requests, lines and fixes these are
 const CT = require("../server/atlas/cardToken");   // ATLAS-21 item 1: Not now is a hard no
 function actionOut(r) {
   return { id: r.id, requestId: r.request_id, kind: r.kind, state: r.state, line: r.line, donorId: r.donor_id, place: r.place, placeId: r.place_id,
@@ -1418,8 +1419,9 @@ app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res)
 // The bell: everything, newest first. Its number is what waits on a person plus what is new to her (FIX-118).
 app.get("/atlas/activity", requireAuth, wrap(async (req, res) => {
   const orgId = req.user.orgId;
-  const recent = await query(`SELECT * FROM atlas_actions WHERE org_id=? ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId]);
-  const waitingRows = await query(`SELECT * FROM atlas_actions WHERE org_id=? AND waits=true AND state='waiting'`, [orgId]);
+  const mine = WH.linesSql(req);   // FIX-230: staff who see only their own people read their own lines
+  const recent = await query(`SELECT * FROM atlas_actions WHERE org_id=?${mine.sql} ORDER BY created_at DESC, id DESC LIMIT 60`, [orgId, ...mine.args]);
+  const waitingRows = await query(`SELECT * FROM atlas_actions WHERE org_id=? AND waits=true AND state='waiting'${mine.sql}`, [orgId, ...mine.args]);
   // ATLAS-15 item 2: the count and the list are one set: every waiting line is listed, however old.
   const seenIds = new Set(recent.map(r => r.id));
   await require("../server/atlas/erasedQuestions").dropErasedLines(query, orgId, recent, waitingRows);   // SAFE-8 item 2: no line about an erased person
@@ -1452,6 +1454,7 @@ app.get("/atlas/notes", requireAuth, wrap(async (req, res) => {
   else if (place === "communications") { where += " AND place='communications'"; }
   else if (place === "home") { where += " AND waits=true AND state='waiting'"; }
   else { where += " AND place=?"; params.push(place); if (pid) { where += " AND place_id=?"; params.push(pid); } }
+  const mine = WH.linesSql(req); where += mine.sql; params.push(...mine.args);
   const rows = await require("../server/core/personHas").read("atlas.actions", orgId, place === "person" ? pid : null, () => query(`SELECT * FROM atlas_actions WHERE ${where} AND (seen_at IS NULL OR (waits=true AND state='waiting')) ORDER BY created_at DESC LIMIT 20`, params));
   const settled = await settledElsewhere(orgId, rows);
   const shown = rows.map(r => asSettled(r, settled.get(r.id)))
@@ -1462,7 +1465,8 @@ app.get("/atlas/notes", requireAuth, wrap(async (req, res) => {
 }));
 app.post("/atlas/notes/seen", requireAuth, wrap(async (req, res) => {
   const ids = (Array.isArray(req.body && req.body.ids) ? req.body.ids : []).map(String).slice(0, 50);
-  if (ids.length) await run("UPDATE atlas_actions SET seen_at=COALESCE(seen_at, NOW()) WHERE org_id=? AND id = ANY(?::text[])", [req.user.orgId, ids]);
+  const mine = WH.linesSql(req);
+  if (ids.length) await run(`UPDATE atlas_actions SET seen_at=COALESCE(seen_at, NOW()) WHERE org_id=? AND id = ANY(?::text[])${mine.sql}`, [req.user.orgId, ids, ...mine.args]);
   res.json({ ok: true });
 }));
 }
