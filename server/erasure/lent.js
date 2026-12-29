@@ -109,9 +109,11 @@ async function takeBack(q, orgId, ids) {
     for (const r of await q(`SELECT c.import_id, c.before, c.after FROM donor_merges m JOIN import_person_changes c ON c.org_id = m.org_id AND c.donor_id = m.kept_id AND ${during("c")} WHERE m.id = ? AND m.org_id = ?`, [m.id, orgId]))
       await q("UPDATE import_person_changes SET before = ?::jsonb, after = ?::jsonb WHERE org_id = ? AND import_id = ? AND donor_id = ?",
         [JSON.stringify(clean(r.before, lent, own)), JSON.stringify(clean(r.after, lent, own)), orgId, r.import_id, m.kept_id]);
-    // A merge made then kept a copy of them as they stood. One that took them into a third person passed it on.
+    // A merge made then kept a copy of them as they stood. One that took them into a third person passed it on. No minute's grace
+    // here: a merge made straight after the Undo is of the living people alone. And whatever a merge that stands set aside for its
+    // own Undo stays, because those rows are the living people's.
     const next = await q(`SELECT n.id, n.kept_id, n.merged_id, n.kept_name, n.merged_name, n.kept_before, n.merged_before, n.choices, n.reasons FROM donor_merges m
-         JOIN donor_merges n ON n.org_id = m.org_id AND n.id <> m.id AND m.kept_id IN (n.kept_id, n.merged_id) AND ${during("n")}
+         JOIN donor_merges n ON n.org_id = m.org_id AND n.id <> m.id AND m.kept_id IN (n.kept_id, n.merged_id) AND n.created_at >= m.created_at AND (m.undone_at IS NULL OR n.created_at < m.undone_at)
        WHERE m.id = ? AND m.org_id = ? ORDER BY n.created_at`, [m.id, orgId]);
     for (const n of next) {
       if (seen.has(`${m.id} ${n.id}`)) continue;
@@ -119,7 +121,7 @@ async function takeBack(q, orgId, ids) {
       const away = n.merged_id === m.kept_id, side = away ? "merged" : "kept";
       if (away) steps.push({ merge: n, lent: given(lent, n.kept_before || {}, n.choices) });
       const why = JSON.stringify(n.reasons || []).toLowerCase(), told = [...lent.plain].some(([k, s]) => TELLS.has(k) && [...s].some(x => why.includes(low(x))));
-      await q(`UPDATE donor_merges SET ${side}_name = ?, ${side}_before = ?::jsonb, reasons = ${told ? "NULL" : "reasons"}${away ? ", set_aside = '[]'::jsonb, gift_undo = NULL" : ""} WHERE id = ? AND org_id = ?`,
+      await q(`UPDATE donor_merges SET ${side}_name = ?, ${side}_before = ?::jsonb, reasons = ${told ? "NULL" : "reasons"}${away ? ", set_aside = CASE WHEN undone_at IS NULL THEN set_aside ELSE '[]'::jsonb END, gift_undo = CASE WHEN undone_at IS NULL THEN gift_undo END" : ""} WHERE id = ? AND org_id = ?`,
         [without("name", n[`${side}_name`], lent, own), JSON.stringify(copyOf(n[`${side}_before`], lent, own)), n.id, orgId]);
     }
   }

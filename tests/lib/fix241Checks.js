@@ -165,6 +165,22 @@ async function checks({ ok, api, q, tok, ORG, slug, BASE, findAnywhere, totals }
   const late = await api("POST", `/data-health/merges/${l3}/undo`, tok, {});
   ok("undoing the other merge later brings nothing of theirs back", late.status === 200 && held(JSON.stringify([await liveNow(), await lent()])).length === 0, [late.status, held(await liveNow()), held(await lent())]);
 
+  // The wrong merge undone and the right one made straight after: that one is between two living people, and its Undo puts everything back.
+  const slip = await mk("Hesper Quillgate", "hesper@fx241.invalid", { phone: "555-0195" }), right = await mk("Alban Trewick", "alban@fx241.invalid"), twin = await mk("A. Trewick", "alban2@fx241.invalid"), giver = await mk("Dorcas Penhale", "dorcas@fx241.invalid");
+  await api("POST", `/donors/${giver}/gifts`, tok, { amount: 40, date: "2025-03-03", fundId: "fnd_t2_gen" });
+  const shared = (await q("SELECT id FROM gifts WHERE org_id=$1 AND donor_id=$2", [ORG, giver]))[0].id;
+  for (const [id, who] of [["sc_fx1", right], ["sc_fx2", twin]]) await q("INSERT INTO gift_soft_credits (id, org_id, gift_id, donor_id, amount, created_by) VALUES ($1,$2,$3,$4,40,'system:test')", [id, ORG, shared, who]);
+  const credits = async () => JSON.stringify(await q("SELECT id, donor_id, amount::text FROM gift_soft_credits WHERE org_id=$1 AND gift_id=$2 ORDER BY id", [ORG, shared]));
+  const two2 = async () => JSON.stringify(await q("SELECT to_jsonb(d.*) - 'updated_at' AS d FROM donors d WHERE id = ANY($1) ORDER BY id", [[right, twin]]));
+  const creditsWas = await credits(), twoWas = await two2();
+  await api("POST", `/data-health/merges/${await merge(right, slip)}/undo`, tok, {});
+  const next = await merge(twin, right), copy = async () => JSON.stringify(await q("SELECT set_aside, gift_undo, kept_before, merged_before FROM donor_merges WHERE id=$1", [next])), copyWas = await copy();
+  ok("setup: the right merge set a credit aside", (await q("SELECT jsonb_array_length(set_aside) AS n FROM donor_merges WHERE id=$1", [next]))[0].n === 1);
+  await erase(slip);
+  ok("a merge made just after the undone one keeps everything its own Undo needs", await copy() === copyWas, await copy());
+  const righted = await api("POST", `/data-health/merges/${next}/undo`, tok, {});
+  ok("and undoing it puts both people and both soft credits back", righted.status === 200 && await credits() === creditsWas && await two2() === twoWas, [righted.status, creditsWas, await credits()]);
+
   // ── words ────────────────────────────────────────────────────────────────
   const full = await mk("Marigold Ellisander", "marigold@fx241.invalid"), short = await mk("Marigold", "m2@fx241.invalid"), namesake = await mk("Marigold Thornquist", "mt@fx241.invalid");
   await merge(full, short, { name: "kept" });
