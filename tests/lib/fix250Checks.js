@@ -124,6 +124,17 @@ async function rounds({ ok, root, q, api, signIn, state, TAG, env, S, ORGS, HARB
   await q(`INSERT INTO user_sessions (id,user_id,org_id,created_at,last_active_at) VALUES ($1,'u_riverbend_demo','org_riverbend_demo',NOW() - INTERVAL '1 hour',NOW())`, [`ses_${TAG}`]);
   ok(/1 to change/.test(run(root, [S], env).out) && run(root, [S, "--apply"], env).code === 0 && (await q(`SELECT revoked_at FROM user_sessions WHERE id=$1`, [`ses_${TAG}`]))[0].revoked_at, "a browser still open from before the change is something left to do, and a second --apply ends it");
 
+  // A copy from before a key could add an address: the script sees the table without api_key_id, through a view. The suite's own table isn't touched.
+  await reset(); await q(`INSERT INTO webhook_endpoints (id,org_id,url,events,secret,created_by,created_by_name) VALUES ($1,'org_riverbend_demo','https://example.org/f250-old','[]'::jsonb,'x','u_riverbend_demo','Test')`, [`whe_${TAG}_old`]);
+  await q(`CREATE SCHEMA ${TAG}`);
+  try {
+    const cols = (await q(`SELECT string_agg(quote_ident(column_name), ',') AS c FROM information_schema.columns WHERE table_schema='public' AND table_name='webhook_endpoints' AND column_name<>'api_key_id'`))[0].c;
+    await q(`CREATE VIEW ${TAG}.webhook_endpoints AS SELECT ${cols} FROM public.webhook_endpoints`);
+    const older = { ...env, PGOPTIONS: `-c search_path=${TAG},public` }, seen = run(root, [S], older), closed = run(root, [S, "--apply"], older);
+    ok(seen.code === 0 && /4 to change/.test(seen.out) && closed.code === 0 && (await q(`SELECT 1 FROM webhook_endpoints WHERE id=$1`, [`whe_${TAG}_old`])).length === 0
+      && (await signIn(rb.email, SCRATCH_PASSWORD)).status === 401, `it looks and applies on a copy whose addresses don't say which key added them (${seen.code}, ${closed.code})`);
+  } finally { await q(`DROP SCHEMA ${TAG} CASCADE`); }
+
   for (const [what, sql, back] of [["marked a customer", `UPDATE orgs SET org_kind='customer' WHERE id=$1`, `UPDATE orgs SET org_kind='demo' WHERE id=$1`],
     ["with another name", `UPDATE orgs SET name='Another School' WHERE id=$1`, `UPDATE orgs SET name='Harbor Music School (Demo)' WHERE id=$1`],
     ["without the shared sign-in", `UPDATE users SET email=replace(email,'+b50demo','+gone') WHERE org_id=$1`, `UPDATE users SET email=replace(email,'+gone','+b50demo') WHERE org_id=$1`]]) {

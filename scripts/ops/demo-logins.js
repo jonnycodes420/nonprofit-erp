@@ -34,9 +34,10 @@ const LOGINS = [
   { org: "org_creo", names: ["CREO Arts (Demo)", "CREO Arts"], by: "id = $2", who: "user_admin", to: "nobody" },
   { org: "org_b6e8feee", names: ["Harbor Music School (Demo)"], by: "strpos(lower(email), $2) > 0", who: "+b50demo@", to: "nobody" },
 ];
-// An address is this sign-in's when it added it by hand, or a key of its did.
-const MINE = `((w.created_by=$2 OR w.api_key_id IN (SELECT id FROM api_keys WHERE org_id=$1 AND created_by=$2)) IS TRUE)`;
-const BY_HAND = [
+// An address is this sign-in's when it added it by hand, or a key of its did. A copy from before a key could add one has no
+// api_key_id column, and there only the first half is asked.
+const mineSql = keysAdd => `((w.created_by=$2${keysAdd ? " OR w.api_key_id IN (SELECT id FROM api_keys WHERE org_id=$1 AND created_by=$2)" : ""}) IS TRUE)`;
+const byHandSql = MINE => [
   ["other person(s) who can sign in", `(SELECT COUNT(*) FROM users WHERE org_id=$1 AND id<>$2 AND deactivated_at IS NULL)
                                      + (SELECT COUNT(*) FROM org_memberships WHERE org_id=$1 AND user_id<>$2 AND revoked_at IS NULL)`],
   ["other organization(s) this sign-in can open", `(SELECT COUNT(*) FROM org_memberships WHERE org_id<>$1 AND user_id=$2 AND revoked_at IS NULL)`],
@@ -71,6 +72,8 @@ async function main() {
   if (APPLY) for (const L of LOGINS) L.hash = await bcrypt.hash(L.to === "private" ? secret : crypto.randomBytes(32).toString("hex"), 12);
 
   await c.query(APPLY ? "BEGIN" : "BEGIN READ ONLY");
+  const MINE = mineSql(await n(`(SELECT COUNT(*) FROM pg_attribute WHERE attrelid=to_regclass('webhook_endpoints') AND attname='api_key_id' AND NOT attisdropped)`) > 0);
+  const BY_HAND = byHandSql(MINE);
   const found = [];
   for (const L of LOGINS) {
     const [o] = await q(`SELECT name, org_kind FROM orgs WHERE id=$1`, [L.org]);
