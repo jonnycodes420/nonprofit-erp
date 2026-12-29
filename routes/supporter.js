@@ -210,8 +210,8 @@ async function whatTheyGave(orgId, personId) {
     orgTz(orgId).then(tz => donorTotals(query, { ...tz, id: orgId }, [personId])),
     PERSON.row(orgId, personId),
     query(
-      `SELECT g.id, ROUND(g.amount * 100)::bigint AS amount_cents, g.date, ${require("../server/shared/publicFacts").DONOR_FUND_NAME("f")} AS fund_name, ${IN_IMPORT("g")} AS in_import
-         FROM gifts g LEFT JOIN fin_funds f ON f.id=g.fund_id AND f.org_id=g.org_id
+      `SELECT g.id, ROUND(g.amount * 100)::bigint AS amount_cents, g.date, ${require("../server/shared/publicFacts").GIFT_FUND_NAME("g")} AS fund_name, ${IN_IMPORT("g")} AS in_import
+         FROM gifts g
         WHERE g.org_id=? AND g.donor_id=? AND ${MONEY("g")}
         ORDER BY g.date DESC NULLS LAST, g.created_at DESC NULLS LAST, g.id DESC`, [orgId, personId]),
     query(

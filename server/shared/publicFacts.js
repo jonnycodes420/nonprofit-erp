@@ -32,8 +32,23 @@ async function saveOrgPageWords(orgId, { fullGiftLine, signer, clearLogo } = {})
 // a fund without one isn't offered on a page and isn't named to a donor anywhere (fin_funds.name is the books' word,
 // "4010 Gen Op Unrestr"). Every donor-facing read of a fund name goes through DONOR_FUND_NAME.
 const DONOR_FUND_NAME = (alias = "") => `NULLIF(TRIM(${alias ? alias + "." : ""}public_name), '')`;
-// The same, for the gift `g` (FIX-236).
-const GIFT_FUND_NAME = g => `(SELECT ${DONOR_FUND_NAME("pf")} FROM fin_funds pf WHERE pf.id = ${g}.fund_id AND pf.org_id = ${g}.org_id)`;
+// FIX-236: where the gift `g` went, for a donor to read. A gift split between funds (gift_fund_lines; gifts.fund_id is only its largest
+// part) went to no one of them, so it has a name only when every part's fund has that same one.
+const GIFT_PARTS = (what, g) => `(SELECT ${what} FROM ${require("../../shared/numbers/fundLines").GIFT_FUND_ROWS(g)} gp LEFT JOIN fin_funds pf ON pf.id = gp.fund_id AND pf.org_id = ${g}.org_id)`;
+const GIFT_FUND_NAME = g => GIFT_PARTS(`CASE WHEN COUNT(*) = COUNT(${DONOR_FUND_NAME("pf")}) AND COUNT(DISTINCT ${DONOR_FUND_NAME("pf")}) = 1 THEN MIN(${DONOR_FUND_NAME("pf")}) END`, g);
+const GIFT_FUND_UNNAMED = g => GIFT_PARTS(`COALESCE(BOOL_OR(gp.fund_id IS NOT NULL AND ${DONOR_FUND_NAME("pf")} IS NULL), FALSE)`, g);   // a part's fund has no name for donors
+const GIFT_SPLIT = g => GIFT_PARTS("COUNT(*) > 1", g);
+// Map gift id → { name, split, fundId }, read with the caller's own connection.
+async function giftFunds(q, orgId, giftIds) {
+  const rows = await q(`SELECT g.id, g.fund_id, ${GIFT_FUND_NAME("g")} AS name, ${GIFT_SPLIT("g")} AS split FROM gifts g WHERE g.org_id = ? AND g.id = ANY(?::text[])`, [orgId, giftIds]);
+  return new Map(rows.map(r => [r.id, { name: r.name, split: r.split, fundId: r.fund_id || null }]));
+}
+const giftFundName = async (orgId, giftId) => ((await giftFunds(query, orgId, [giftId])).get(giftId) || {}).name || null;
+// Every name the org's funds have, a donor's and the books', longest first.
+async function everyFundName(orgId) {
+  const rows = await query(`SELECT TRIM(name) AS n FROM fin_funds WHERE org_id = ? UNION SELECT ${DONOR_FUND_NAME()} FROM fin_funds WHERE org_id = ?`, [orgId, orgId]);
+  return rows.map(r => r.n).filter(Boolean).sort((a, b) => b.length - a.length);
+}
 // Every fund of the org with the name a donor reads ("" for one without a public name, so a form keeps its routing
 // but never shows it), for the form spec (shared/formConfig.js offers only the named ones).
 async function fundsForDonors(orgId, { retired = true } = {}) {
@@ -63,4 +78,4 @@ async function libraryPhotos(orgId, limit = 500) {
   return rows.map(r => ({ id: r.id, title: r.title || "", alt: r.alt || "", url: `/portal-assets/${r.asset_id}`, width: r.width, height: r.height }));
 }
 
-module.exports = { orgPayState, orgPageWords, saveOrgPageWords, fundNames, fundPublicName, DONOR_FUND_NAME, GIFT_FUND_NAME, fundsForDonors, offeredFunds, libraryPhotos };
+module.exports = { orgPayState, orgPageWords, saveOrgPageWords, fundNames, fundPublicName, DONOR_FUND_NAME, GIFT_FUND_NAME, GIFT_FUND_UNNAMED, GIFT_SPLIT, giftFunds, giftFundName, everyFundName, fundsForDonors, offeredFunds, libraryPhotos };

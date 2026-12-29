@@ -26,6 +26,30 @@ async function funds(ORG) {
 const until = async (read, done) => { let r; for (let i = 0; i < 40; i++) { r = await read(); if (done(r)) break; await new Promise(z => setTimeout(z, 100)); } return r; };
 const thanks = body => (/Thank you[^\n]*/.exec(String(body)) || [""])[0];
 
+// The words alone: every sentence stays, every mention of a fund is restated, and no draft can keep the server busy.
+function draftSentences() {
+  const file = require.resolve("../../shared/numbers/giftText"), src = require("fs").readFileSync(file, "utf8");
+  const say = (t, g, ms = 1000) => { try { return require("vm").runInNewContext(`${src}\n;module.exports.restateGift(module.exports.restateFirst(t, n), g)`, { module: { exports: {} }, t, g, n: g.earlier || 0 }, { timeout: ms }); } catch (e) { return `(${e.message})`; } };
+  const none = { known: ["Spring Drive"], names: ["4010 Zebra Restr", "4015 St. Wombat Rsv.", "Summer Camp"], cents: [150000], date: "2026-12-20", fund: null, general: false }, camp = { ...none, fund: "Summer Camp" };
+  const N = 1000, many = { ...none, cents: Array(N).fill(500) }, list = `${Array(N - 1).fill("$5").join(", ")} and $5`;
+  ok("FIX-236 a draft that lists 1,000 gifts, before a sentence Steward never wrote, is read at once", say(`Thank you for your gifts of ${list} to 4010 Zebra Restr. It fed forty people.`, many) === `Thank you for your gifts of ${list}. It fed forty people.`
+    && say(`Your gifts of ${list}`, many) === `Your gifts of ${list}`, say(`Thank you for your gifts of ${list} to 4010 Zebra Restr. It fed forty people.`, many).slice(-60));
+  const START = " Starting here means a great deal, and we would like you to see what it does.", SEVEN = " That is 7 now, and giving again and again is its own kind of message.", REAL = " It is a real help, and we are grateful you thought of us.";
+  const cases = [
+    ["the sixth gift, as written in October", `Thank you for your gift of $1,500 to 4010 Zebra Restr.${SEVEN}`, `Thank you for your gift of $1,500.${SEVEN}`, `Thank you for your gift of $1,500 to Summer Camp.${SEVEN}`],
+    ["a name with full stops, before it", `Thank you for your gift of $1,500 to 4015 St. Wombat Rsv..${SEVEN}`, `Thank you for your gift of $1,500.${SEVEN}`, `Thank you for your gift of $1,500 to Summer Camp.${SEVEN}`],
+    ["a name nobody has now, with a full stop", `Thank you for your gift of $1,500 to St. Quokka Hall. It fed forty people.`, `Thank you for your gift of $1,500. It fed forty people.`, `Thank you for your gift of $1,500 to Summer Camp. It fed forty people.`],
+    ["a large first gift, as written in October", `Thank you for your first gift to 4010 Zebra Restr, and for making it $1,500.${START}`, `Thank you for your first gift, and for making it $1,500.${START}`, `Thank you for your first gift to Summer Camp, and for making it $1,500.${START}`],
+    ["her own words, then the gift", `Thank you for your gift of $1,500 to 4010 Zebra Restr. It fed forty people.\n\nThank you for your gift of $1,500 on December 20, 2026 to 4010 Zebra Restr.${REAL}`, `Thank you for your gift of $1,500. It fed forty people.\n\nThank you for your gift of $1,500 on December 20, 2026.${REAL}`,
+      `Thank you for your gift of $1,500 to Summer Camp. It fed forty people.\n\nThank you for your gift of $1,500 on December 20, 2026 to Summer Camp.${REAL}`],
+    ["her own words that only look like a fund", "Your gifts of $1,500 to date have done so much. Thank you.", "Your gifts of $1,500 to date have done so much. Thank you.".replace("gifts of", "gift of"), "Your gift of $1,500 to date have done so much. Thank you."],
+    ["her own words after a name", "Your gift of $1,500 to 4010 Zebra Restr, and your kindness, moved me. Come by on Friday.", "Your gift of $1,500, and your kindness, moved me. Come by on Friday.", "Your gift of $1,500 to Summer Camp, and your kindness, moved me. Come by on Friday."],
+  ];
+  for (const [label, was, without, named] of cases) { const a = say(was, none), b = say(was, camp); ok(`FIX-236 ${label}: no sentence is lost and every mention is restated`, a === without && b === named, [a, b]); }
+  const later = say(`Thank you for your first gift to 4010 Zebra Restr, and for making it $1,500.${START}`, { ...none, earlier: 2 });
+  ok("FIX-236 a large first gift that is no longer the first: no fund's own name", !inside(later) && /for making it \$1,500\./.test(later), later);
+}
+
 async function inWords({ tok, ORG, person, gift, download, pdfPages, docxText, day }) {
   const F = await funds(ORG), D = `${require("../../shared/numbers/giftText").longDay(day)}`;
   await q(`UPDATE donors SET created_at = created_at - interval '1 year' WHERE org_id=$1`, [ORG]);   // it began a year ago, so these gifts are owed a thank-you
@@ -62,6 +86,25 @@ async function inWords({ tok, ORG, person, gift, download, pdfPages, docxText, d
   ok("FIX-236 a list of gifts prints for everybody: the name in brackets, or no brackets", (gl.letters || []).length === 7 && new RegExp(`${D}  \\$82\\.00\\n`).test(lines["Nell Marsh"]) && lines["Cam Marsh"].includes(`${D}  $84.00  (Summer Camp)`) && !inside(JSON.stringify(gl)), lines);
   const notPrinted = await download("/acknowledgments/letters/pdf", tok, { giftIds: G.none, templateId: typed });
   ok("FIX-236 nothing prints when nobody's letter can, and the answer says which gifts", notPrinted.status === 409 && JSON.parse(notPrinted.buf).skipped[0].giftIds.join() === G.none.join(), notPrinted.status);
+
+  // ── a gift split between funds went to no one of them ──
+  draftSentences();
+  await q(`INSERT INTO fin_funds (id,org_id,name,public_name,restricted) VALUES ($1,$2,'4040 Ibex Two','The New Boat',true)`, [F.boat = `ff236_boat_${ORG}`, ORG]);
+  const half = {};
+  for (const [k, name, a, b] of [["boats", "Ida Split", "camp", "boat"], ["nameless", "Jo Split", "camp", "none"], ["alike", "Kay Split", "camp", "same"], ["general", "Lou Split", "gen", "none"]]) {
+    const d = await person(`d236_s${k}`, name), id = await gift(tok, d, { amount: 500, date: day, fundLines: [{ fundId: F[a], amount: 300 }, { fundId: F[b], amount: 200 }] });
+    const [w] = await until(() => q(`SELECT id, body FROM thank_you_drafts WHERE org_id=$1 AND donor_id=$2`, [ORG, d]), r => r.length) || [];
+    const see = async t => { const p = (await api("POST", "/acknowledgments/letters/preview", tok, { giftIds: [id], templateId: t })).body || {}; return ((p.letters || [])[0] || {}).text || ((p.skipped || [])[0] || {}).why; };
+    // saved as it was before: all of it to the larger part
+    await q(`UPDATE thank_you_drafts SET body=$1 WHERE id=$2`, [`Dear Tess,\n\nThank you for your gift of $500 on ${D} to Summer Camp. It is a real help, and we are grateful you thought of us.`, w.id]);
+    const old = (((await api("GET", `/thank-yous?draft=${w.id}`, tok)).body.drafts || [])[0] || {}).body, wait = (((await api("GET", "/agent/waiting", tok)).body.items || []).find(x => x.id === w.id) || {}).body;
+    const m = (await api("POST", "/templates/thanks_first/preview", tok, { donorId: d, subject: "T", body: "To {{fund}}." })).body || {};
+    half[k] = { fund: await see(typed), list: await see(list), draft: w.body, old, wait, mail: m.body, missing: (m.missing || []).join() };
+  }
+  for (const [k, why] of [["boats", "nothing to put in {{fund}}"], ["nameless", WHY], ["general", WHY]]) { const h = half[k];
+    ok(`FIX-236 a gift split between two funds (${k}): a letter, a list, a draft new and saved, and an email name neither`, h.fund === why && /\$500\.00\n/.test(h.list) && [h.draft, h.old, h.wait].every(b => thanks(b).includes(`$500 on ${D}. `)) && h.missing === "fund"
+      && !inside(JSON.stringify(h)) && !/Summer Camp|New Boat|needed most/.test(JSON.stringify(h)), h); }
+  ok("FIX-236 split between two funds donors know by one name, it reads that name", /to Summer Camp\./.test(half.alike.fund) && /\(Summer Camp\)/.test(half.alike.list) && [half.alike.draft, half.alike.old, half.alike.wait].every(b => thanks(b).includes(` on ${D} to Summer Camp. `) || b === half.alike.draft) && half.alike.mail === "To Summer Camp.", half.alike);
 
   // ── thank-you drafts, as written and as saved before this ──
   const draftsOf = id => q(`SELECT id, body FROM thank_you_drafts WHERE org_id=$1 AND donor_id=$2 AND sent_at IS NULL ORDER BY created_at`, [ORG, id]);
@@ -137,9 +180,16 @@ async function onPages({ ORG, slug, tok, insert, person, page, portal, day }) {
     const token = crypto.randomBytes(12).toString("hex");
     await insert("recurring_proposals", { id: `rp236_${k}`, org_id: ORG, donor_id: d, kind: "create", proposed_amount: 25, proposed_interval: "month", proposed_fund_id: F[k], token_hash: crypto.createHash("sha256").update(token).digest("hex"),
       expires_at: new Date(testNow() + 864e5), created_by: ACT[0], created_by_name: ACT[1] });
-    const h = await (await fetch(`${BASE}/recurring/proposal?token=${token}`)).text(), said = (/start a recurring gift of[\s\S]*?<\/p>/.exec(h) || [""])[0].replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    const h = await (await fetch(`${BASE}/recurring/proposal?token=${token}`)).text(), said = (/start a recurring gift of[\s\S]*?<\/p>/.exec(h) || [""])[0].split("<").map(x => x.slice(x.indexOf(">") + 1)).join("").replace(/\s+/g, " ");
     ok(`FIX-236 the invitation to give monthly${says ? " names it" : " names no fund"}`, said === `start a recurring gift of $25/month${says ? `, supporting ${says}` : ""}.` && !inside(h), said);
   }
+  // split between two: the day and nothing after it, here and in the portal
+  const s = await person("fundsplit");
+  await insert("gifts", { id: "g236_split", org_id: ORG, donor_id: s, amount: 25, date: day, type: "cash", fund_id: F.camp, created_by: ACT[0], created_by_name: ACT[1] });
+  for (const [f, amount] of [["camp", 15], ["none", 10]]) await insert("gift_fund_lines", { id: `l236_${f}`, org_id: ORG, gift_id: "g236_split", fund_id: F[f], amount, created_by: ACT[0], created_by_name: ACT[1] });
+  const sp = await page(s), sw = (sp.rows[0] || {}).words || "", sme = JSON.stringify(await portal(s));
+  ok("FIX-236 a gift split between two funds is put in neither, on Your page or in the portal", sp.rows.length === 1 && /\d{4}$/.test(sw) && !/Summer Camp/.test(sme) && !inside(sp.text + sme), sw);
+  await q(`DELETE FROM gift_fund_lines WHERE org_id=$1`, [ORG]);
   await q(`DELETE FROM recurring_proposals WHERE org_id=$1`, [ORG]);
   await q(`DELETE FROM gifts WHERE org_id=$1 AND fund_id IS NOT NULL`, [ORG]);
   await q(`UPDATE orgs SET default_fund_id=NULL WHERE id=$1`, [ORG]);
@@ -167,6 +217,24 @@ async function unprintedUnticked({ page, APP, tok, ORG }) {
     const s = await state();
     ok(`FIX-236 ${press === "ack-print" ? "Print letters" : "Preview"}: the gifts whose letter wasn't printed are unticked, and it says so`, people.length > 1 && before === all && s.ticked === all - off && s.line === LINE && s.says.includes(`(${WHY})`), { all, off, before, s });
   }
+  // The look at which letters can be printed is lost: nothing is left ticked that wasn't printed, and it says so.
+  const fresh = async () => { await page.goto(`${APP}/app/fundraising?fr=acknowledgments`, { waitUntil: "domcontentloaded" }); await page.locator(`${T("ack-template")} option[value="${tpl}"]`).waitFor({ state: "attached", timeout: 20000 }); await page.selectOption(T("ack-template"), tpl); };
+  const LOOK = "**/acknowledgments/letters/preview", printed = [];
+  await page.route("**/acknowledgments/letters/pdf", r => { printed.push(JSON.parse(r.request().postData()).giftIds); return r.continue(); });
+  await fresh(); await page.route(LOOK, r => r.abort()); await page.click(T("ack-print")); await page.waitForTimeout(2500);
+  const lost = { ticked: await state0(), says: await page.locator(`${T("ack-view")} [role=status]`).first().innerText({ timeout: 2000 }).catch(() => ""), printed: printed.length };
+  ok("FIX-236 Print, and the look at which can be printed is lost: nothing is printed, and it says so", lost.printed === 0 && /[Nn]othing was printed/.test(lost.says), lost);
+  await page.unroute(LOOK);
+  // A colleague's gift arrives while it looks.
+  await fresh(); await page.route(LOOK, async r => { const x = await r.fetch(); await new Promise(z => setTimeout(z, 3000)); await r.fulfill({ response: x }); });
+  await page.click(T("ack-print")); await page.waitForTimeout(700);
+  const made = await api("POST", `/donors/${people[1]}/gifts`, tok, { amount: 15, date: String(waiting[0].date).slice(0, 10), type: "cash", payment_method: "check", idempotencyKey: crypto.randomUUID() });
+  const late = (made.body.gift || made.body).id;
+  await page.waitForFunction(([s, n]) => document.querySelectorAll(s).length === n, [`${T("ack-view")} label input[type=checkbox]`, all + 1], { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(4000);
+  const busy = { ...(await state()), rows: await page.locator(`${T("ack-view")} label input[type=checkbox]`).count(), printed: printed.map(p => p.length), hasLate: printed.some(p => p.includes(late)) };
+  ok("FIX-236 a gift typed by a colleague while it looks comes in unticked, and the ones not printed are unticked all the same", busy.rows === all + 1 && busy.ticked === all - off && busy.line === LINE && !busy.hasLate && busy.printed.join() === `${all - off}`, busy);
+  await page.unroute(LOOK); await page.unroute("**/acknowledgments/letters/pdf");
+  await api("DELETE", `/gifts/${late}`, tok); await fresh(); await page.click(T("ack-preview")); await page.locator(T("ack-unticked")).waitFor({ timeout: 10000 }).catch(() => {}); await page.waitForTimeout(600);
   const box = page.locator(`${T("ack-view")} label input[type=checkbox]:not(:checked)`).first();
   await box.click(); await page.waitForTimeout(200);
   ok("FIX-236 she can tick one again", await state0() === all - off + 1);

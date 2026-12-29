@@ -25,10 +25,11 @@ async function merged(client, { orgId, keptId, since }) {
   const before = open.filter(t => at.has(t.gift_id)).sort((a, b) => at.get(a.gift_id) - at.get(b.gift_id));
   if (before.length < 2) return null;
   const named = gifts.filter(g => before.some(t => t.gift_id === g.id || (t.also_gift_ids || []).includes(g.id)));
-  const [f] = named, oneFund = named.every(g => g.fundId === f.fundId), oneDay = named.every(g => g.day === f.day);
-  const general = oneFund && !!f.fundId && !f.fundPublic && f.fundId === await require("../../../shared/numbers/defaultFund").defaultFundId(q, orgId);
+  const went = await require("../../shared/publicFacts").giftFunds(q, orgId, named.map(g => g.id));   // FIX-236
+  const [f] = named, to = went.get(f.id), oneFund = named.every(g => g.fundId === f.fundId && (named.length < 2 || !went.get(g.id).split)), oneDay = named.every(g => g.day === f.day);
+  const general = oneFund && !to.split && !!f.fundId && !to.name && f.fundId === await require("../../../shared/numbers/defaultFund").defaultFundId(q, orgId);
   const D = await import("../../../shared/draftNote.js");
-  const draft = D.thankYouDraft({ donorName: f.person.name, giftsCents: named.map(g => g.cents), fundName: oneFund ? f.fundPublic : null, generalFund: general,
+  const draft = D.thankYouDraft({ donorName: f.person.name, giftsCents: named.map(g => g.cents), fundName: oneFund ? to.name : null, generalFund: general,
     orgName: f.org.name, voice: D.voiceFrom(f.org.samples), person: f.person, date: oneDay ? f.day : null });
   const [keep, ...rest] = before;
   await runTx(client, "DELETE FROM thank_you_drafts WHERE org_id = ? AND id = ANY(?::text[])", [orgId, rest.map(t => t.id)]);

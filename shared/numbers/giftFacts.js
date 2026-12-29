@@ -8,8 +8,8 @@
 //   first    the earliest, in firstGift.js's order (FIRST_GIFT_ORDER)
 //   last     the latest, in lastGift.js's order (LAST_GIFT_ORDER)
 //   largest  the largest; on a tie, the earlier
-// Each is { cents, date, fundId, tributeType, tributeName } or null. FIX-236: the fund by id, because an email names it only by the
-// name donors know (server/shared/publicFacts.js fundPublicName).
+// Each is { id, cents, date, tributeType, tributeName } or null. FIX-236: the fund is asked for by the gift, because an email names it
+// only by the name donors know (server/shared/publicFacts.js giftFundName).
 "use strict";
 const { COUNTED } = require("./giftCount");
 const { FIRST_GIFT_ORDER } = require("./firstGift");
@@ -22,11 +22,11 @@ async function giftFacts(query, orgId, donorId) {
   const out = {};
   for (const [k, order] of Object.entries(ORDERS)) {
     const [r] = await query(
-      `SELECT ROUND(g.amount * 100)::bigint AS cents, LEFT(g.date, 10) AS date, g.tribute_type, g.tribute_name, g.fund_id
+      `SELECT ROUND(g.amount * 100)::bigint AS cents, LEFT(g.date, 10) AS date, g.tribute_type, g.tribute_name, g.id
          FROM gifts g
         WHERE g.org_id = ? AND g.donor_id = ? AND g.date IS NOT NULL AND ${COUNTED("g")}
         ORDER BY ${order} LIMIT 1`, [orgId, donorId]);
-    out[k] = r ? { cents: Number(r.cents), date: r.date, fundId: r.fund_id || null, tributeType: r.tribute_type || null, tributeName: r.tribute_name || null } : null;
+    out[k] = r ? { cents: Number(r.cents), date: r.date, id: r.id, tributeType: r.tribute_type || null, tributeName: r.tribute_name || null } : null;
   }
   return out;
 }
