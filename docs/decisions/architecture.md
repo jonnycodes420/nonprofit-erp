@@ -705,7 +705,7 @@ and changes no statement and no answer. The next part makes the database itself 
 - **"An answer held another organization's rows"** is the serious one: code working for one organization was given another's. One ops
   alert a day for a place. It is an urgent fix of its own, and its details never go in a public PR.
 - **What it can't see:** a total, a change, or an answer without `org_id` in it. A zero is not proof.
-- `/health` is public, so it has `walls` ("watching" or "off") and two counts, never a place. `DB_WALLS=off` turns the watch off at a restart.
+- `/health` is public, so it has `walls` ("watching", "starting" until the tables are known, or "off") and two counts, never a place. `DB_WALLS=off` turns the watch off at a restart.
 - **Every new connection in both pools first sends `SET ROLE NONE`** (`pools.js` `asItself`). Today it does nothing. When the next part
   works as a weaker database user, a rollback to this build could be handed a pooled connection still set to that user, and see no rows.
 
