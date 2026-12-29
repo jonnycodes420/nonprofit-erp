@@ -171,6 +171,19 @@ async function fix262(org, why, { ok, q, api, waitFor }) {
   ok("17w. somebody who died with nothing left: the year's list says it goes, as the page does, and it does", JSON.stringify(k.gone) === JSON.stringify(["f2kf"]) && line(K0, "nothing").n === 1 && !line(K0, "deceased").n && K0.foots && k.L.foots, [K0.lines, k.gone]);
   await o.end();
 
+  o = await org("l");   // the same moves, when the old statements had gone out
+  for (const [h, n] of [["f2lone", "The Fern Household"], ["f2ltwo", "The Gorse Household"], ["f2lold", "The Hazel Household"], ["f2lnew", "The Iris Household"]]) await o.house(h, n, h === "f2lnew" ? "f2lolda" : `${h}a`);
+  for (const [h, x, n] of [["f2lone", "a", "Ada Fern"], ["f2lone", "b", "Ben Fern"], ["f2ltwo", "a", "Ann Gorse"], ["f2ltwo", "b", "Bob Gorse"], ["f2lold", "a", "Amy Hazel"], ["f2lold", "b", "Bill Hazel"]]) { await o.person(h + x, n, { house: h, at: `${h} Lane` }); await o.gift(`${h}${x}g`, h + x, 100, `${Y}-03-10`); }
+  await o.run(); await q(`UPDATE receipts SET sent_at=NOW() WHERE org_id=$1`, [o.O]);
+  const paperOf = async h => (await q(`SELECT id, receipt_number AS n, replaces_id, snapshot::jsonb ->> 'replaces' AS says FROM receipts WHERE org_id=$1 AND household_id=$2 AND voided_at IS NULL`, [o.O, h]))[0] || {};
+  const one = await paperOf("f2lone"), two = await paperOf("f2ltwo"), was = await paperOf("f2lold");
+  await q(`UPDATE receipts SET created_at = (SELECT created_at FROM receipts WHERE id=$2) + INTERVAL '1 second' WHERE id=$1`, [one.id, two.id]);   // the one they came from is the newer
+  await q(`UPDATE donors SET household_id='f2ltwo', address='f2ltwo Lane' WHERE id='f2loneb'`); await q(`UPDATE donors SET household_id='f2lnew' WHERE id IN ('f2lolda','f2loldb')`);
+  await press(o); const two2 = await paperOf("f2ltwo"), now = await paperOf("f2lnew");
+  ok("17w. somebody joins a household: its new statement names the one that household holds, not the one they came from", (two2.says || "").includes(`#${two.n},`) && two2.replaces_id === two.id, [one, two, two2]);
+  ok("17w. a couple in another household, whose old one went out: a new one is made, and it names the old", (now.says || "").includes(`#${was.n},`) && now.replaces_id === was.id && !(await paperOf("f2lold")).id && (await o.ready()).outOfDateTotal === 0 && (await o.ready()).none === 0, [was, now]);
+  await o.end();
+
   o = await org("j");   // the books agree and the rows below cancel out
   await o.person("f2ja", "Ann Whitlow"); await o.person("f2jb", "Eli Garland"); await o.gift("f2jag", "f2ja", 100, `${Y}-03-01`); await o.gift("f2jbg", "f2jb", 40, `${Y}-03-02`); await o.refund("f2jbg", 40);
   const b = (await o.run()).books;
