@@ -13,8 +13,8 @@ Steward reading a month and day with no year; any form in a dialog (Back after t
 **Clicks to try for the next three nights:**
 1. **(Read only.)** Open /status. The heading says "Everything is working" only when every service was checked and working
    on all 90 days; otherwise "Working now · no checks were stored <dates>", with a line under it naming the stretch and
-   any service that has nothing to measure. Each card says its own unchecked stretch. The Stripe gift sync line says what
-   "Last real gift read" means.
+   any service that has nothing to measure. Each card says its own unchecked stretch. The Stripe gift sync line says
+   whether online gifts are coming through (FIX-176 replaced "Last real gift read").
 2. **(Read only.)** Open /about → "What we believe": no "Prices on the website". /faq: no seat count.
 3. **(Read only.)** Home: the Thank-yous tab reads "Thank-yous · N drafts ready"; the rail card beside it reads "M gifts
    waiting for a thank-you". On Harborlight, N and M may differ; both say what they count.
