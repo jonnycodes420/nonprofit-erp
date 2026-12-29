@@ -31,13 +31,13 @@ export function settingsToSend(was, now) {
   return out;
 }
 
-// The server's answer to a save, laid into the settings on her screen whatever she left as the
-// server last had it (`was`) becomes what the server has now, and whatever she has changed since stays hers.
-export function catchUp(mine, was, answer) {
+// The server's answer to a save, laid into the settings on her screen. What she left as that save had it (`sent`)
+// becomes what the server has now, and whatever she has changed since stays hers: also a change back to how it was.
+export function catchUp(mine, sent, answer) {
   if (!mine || !answer) return mine;
   const out = { ...mine };
   for (const k of Object.keys(answer)) {
-    const w = (was || {})[k];
+    const w = (sent || {})[k];
     if ((k === "form" || k === "design") && part(answer[k]) && part(w) && part(mine[k])) out[k] = catchUp(mine[k], w, answer[k]);
     else if (same(mine[k], w)) out[k] = answer[k];
   }

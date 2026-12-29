@@ -317,6 +317,20 @@ module.exports = ({ ok, api, q, pub, tok, ORG }) => {
       await pn.waitForTimeout(600);
       ok("§22 alone on a slow line, nothing asks and everything she did is live", code === 200 && g.title === "FIX-165 one two three" && g.showGoal === false && (await none(pn)) && (await pn.locator('[data-testid="editor-newer"]').count()) === 0, { code, title: g.title, bar: g.showGoal });
       pn.via = null;
+      // Undo, or the old choice picked again, while the save of the new one is on its way: its answer never brings the new one back.
+      const u = await page("undone while saving"), pu = await editor(u.id);
+      const put = () => pu.waitForRequest(r => r.method() === "PUT" && r.url().endsWith("/page/settings"));
+      const fundIs = async (p, fund) => { await layer(p, "Fund"); await seen(p, 'select:has(option:text-is("Garden beds"))').selectOption(fund); };
+      await type(pu, "FIX-165 kept"); await fundIs(pu, GARDEN); await pu.waitForTimeout(2000);
+      pu.via = [/\/page\/settings$/, async r => { await new Promise(go => setTimeout(go, 1500)); await r.continue(); }];
+      const wentW = put(); await type(pu, "FIX-165 kept word"); await wentW;
+      await seen(pu, '[data-testid="editor-undo"]').click(); await pu.waitForTimeout(4500);
+      const boxU = await pu.locator('[data-testid="layer-headline"]').inputValue(), rowU = (await row(u.id)).draft_settings || {};
+      ok("§22 Undo while a save is on its way: the word is gone from the box and from the page", boxU === "FIX-165 kept" && rowU.title === "FIX-165 kept" && rowU.fundId === GARDEN && (await none(pu)), { boxU, title: rowU.title, fund: rowU.fundId });
+      const wentF = put(); await fundIs(pu, ""); await wentF; await fundIs(pu, GARDEN); await pu.waitForTimeout(4500);
+      const rowF = (await row(u.id)).draft_settings || {}, boxF = await seen(pu, 'select:has(option:text-is("Garden beds"))').inputValue();
+      ok("§22 …a fund picked again in that moment is the one on the screen and the one saved", boxF === GARDEN && rowF.fundId === GARDEN && (await none(pu)), { boxF, fund: rowF.fundId });
+      await pu.context().close();
       // The answer to a save is lost on the way back; the save itself landed.
       let cut = 1; pn.via = [/\/page\/settings$/, async r => { if (cut-- > 0) { await r.fetch(); await r.abort(); } else await r.continue(); }];
       await type(pn, "FIX-165 its answer was lost"); await pn.waitForFunction(() => /Save failed/.test(document.body.innerText));
