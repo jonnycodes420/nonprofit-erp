@@ -38,7 +38,7 @@ const only = (process.env.F199_ONLY || "").split(",").filter(Boolean), runs = n 
 
 // ── the stand-in Stripe ──
 const subs = new Map(), invoices = new Map(), asked = [], answered = new Map();
-const setups = new Map(), charges = [], gates = new Set();   // FIX-235. gates: each is asked about every request, and may hold it, drop it ("drop"), do it and say nothing ("lose"), or answer it itself ([status, body])
+const setups = new Map(), charges = [], gates = new Set();   // FIX-235. gates: each is asked about every request, and may hold it, drop it ("drop"), do it and say nothing ("lose"), do it and stop half way through the answer ("half"), or answer it itself ([status, body])
 const how = { write: "ok", read: "ok", slow: 0, hold: null };   // write: ok | no | lost-done | lost-not | busy | broken (both: nothing done yet) | noplan (invoices yes, the plan no). read: ok | down | after (down once a change was sent)
 const err = (st, code, message) => [st, { error: { type: st >= 500 ? "api_error" : "invalid_request_error", code, message } }];
 const shown = s => ({ ...s, latest_invoice: s.latest_invoice || null });
@@ -75,6 +75,7 @@ const mock = http.createServer((rq, rs) => { let raw = ""; rq.on("data", c => { 
   const u = new URL(rq.url, "http://x"), say = ([st, o]) => { rs.writeHead(st, { "Content-Type": "application/json" }); rs.end(JSON.stringify(o)); };
   let gate = null; for (const g of [...gates]) gate = (await g(rq.method, u.pathname)) || gate;
   if (gate === "drop") return rs.destroy();
+  if (gate === "half") { if (/\/pay$/.test(u.pathname)) write(rq.method, u.pathname, new URLSearchParams(raw)); rs.writeHead(200, { "Content-Type": "application/json", "Content-Length": "900" }); return rs.write('{"id":"x_1",'); }
   if (Array.isArray(gate)) return say(gate);
   if (rq.method === "GET") {
     const si = /^\/v1\/setup_intents\/([^/]+)$/.exec(u.pathname); if (si) return say([200, setups.get(si[1])]);
@@ -440,7 +441,9 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     await plan("vearly", "past_due"); await q("UPDATE recurring_subscriptions SET status='canceled', canceled_at=NOW()-interval '2 days', next_dunning_at=NULL WHERE id=$1", [R("vearly")]); subs.get(S("vearly")).cancel_at_period_end = true;
     await plan("vgone", "past_due"); subs.get(S("vgone")).status = "canceled";
     await plan("vend", "past_due"); subs.get(S("vend")).cancel_at_period_end = true;
-    const bad2 = [...await is("vhalt", await newCard("vhalt"), { ...NO, at: "canceled" }), ...await is("vearly", await newCard("vearly"), { ...NO, at: "canceled" }), ...await is("vgone", await newCard("vgone"), { ...NO, at: "past_due" }),
+    const endAt = k => subs.get(S(k)).items.data[0].current_period_end;   // Stripe's newer way to say "ends at the end of its period" is a day, and a day further on is a gift still running
+    await plan("vendat", "past_due"); subs.get(S("vendat")).cancel_at = endAt("vendat"); await plan("vfar", "past_due"); subs.get(S("vfar")).cancel_at = endAt("vfar") + 90 * DAY;
+    const bad2 = [...await is("vendat", await newCard("vendat"), { ...KEPT, at: "past_due" }), ...await is("vfar", await newCard("vfar"), { ...KEPT, n: 1, at: "recovered" }), ...await is("vhalt", await newCard("vhalt"), { ...NO, at: "canceled" }), ...await is("vearly", await newCard("vearly"), { ...NO, at: "canceled" }), ...await is("vgone", await newCard("vgone"), { ...NO, at: "past_due" }),
       ...await is("vend", await newCard("vend"), { ...KEPT, at: "past_due" })];
     ok("§9 a stopped gift with an unpaid invoice still open: no card is saved and nothing is charged. One ending in Stripe by itself isn't charged either", !bad2.length, bad2);
 
@@ -504,6 +507,16 @@ const sink = http.createServer((rq, rs) => { let b = ""; rq.on("data", d => { b 
     await plan("vprop", "past_due"); await q(`INSERT INTO recurring_proposals (id,org_id,donor_id,subscription_id,kind,token_hash,expires_at,created_by,created_by_name) VALUES ($1,$2,$3,$4,'card_update',$1,NOW()+interval '7 days',${SYS})`, ["rp_v" + T, ORG, D("vprop"), R("vprop")]);
     const pr = await is("vprop", await newCard("vprop", { proposal: "rp_v" + T }), { ...KEPT, n: 1, at: "recovered" }), [ps] = await q("SELECT status FROM recurring_proposals WHERE id=$1", ["rp_v" + T]);
     ok("§9 a card asked for in a proposal: the same, and the proposal is done", !pr.length && ps.status === "completed", [pr, ps]);
+
+    // an answer that starts and never finishes
+    const badH = [];
+    await Promise.all([["vhplan", "GET", `/v1/subscriptions/${S("vhplan")}`, 0], ["vhpay", "POST", `/v1/invoices/${INV("vhpay")}/pay`, 1]].map(async ([k, m, path, n]) => {
+      await plan(k, "past_due"); let first = true, at; const seen = new Promise(z => { at = z; }), g = (mm, p) => { if (first && mm === m && p === path) { first = false; at(); return "half"; } }; gates.add(g);
+      const c = newCard(k); await Promise.race([seen, wait(3000)]); const t = performance.now(), b = await portal(k, "cancel"), ms = Math.round(performance.now() - t), a = await Promise.race([c, wait(3000).then(() => "nothing")]); gates.delete(g);
+      if (b.status !== 200) badH.push(`${k}: Stop answered ${b.status} after ${ms} ms`);
+      badH.push(...await is(k, a, { ...(n ? KEPT : NO), n, at: "canceled", answer: n ? 200 : 500 }));
+    }));
+    ok("§9 Stripe's answer starts and never finishes, for the plan and for the payment: the gift is let go, Stop goes through, and at most the payment already asked for is taken", !badH.length, badH);
 
     // a Stripe that takes 20 seconds
     const slow = [["vsplan", "GET", new RegExp(S("vsplan") + "$")], ["vssave", "POST", new RegExp(S("vssave") + "$")], ["vspay", "POST", new RegExp(INV("vspay") + "/pay$")]], bad9 = [];
