@@ -24,12 +24,12 @@
 // Usage (LOCAL by default — writes real data, so prod is opt-in):
 //   BASE=http://localhost:5601 node scripts/once/seed-build45-asks.js
 //   BASE=https://nonprofit-erp-production.up.railway.app \
-//     DEMO_EMAIL=admin@creoarts.org DEMO_PASSWORD=demo1234 \
+//     DEMO_EMAIL=admin@creoarts.org DEMO_PASSWORD=… \
 //     node scripts/once/seed-build45-asks.js                 # prod (deliberate)
 
 const BASE = require("../lib/prodGuard").writerBase("http://localhost:5601"); // loopback default + --i-know-this-is-prod for remote (BUILD-55)
 const EMAIL = process.env.DEMO_EMAIL || "admin@creoarts.org";
-const PASSWORD = process.env.DEMO_PASSWORD || "demo1234";
+const PASSWORD = require("../lib/demoPassword").needPassword("DEMO_PASSWORD");
 
 // Mirrors server.js STAGE_WEIGHT — printed so the weighted forecast reconciles
 // by hand without running anything.
