@@ -104,6 +104,7 @@ async function withJourneys(c, donorId, keys, fn) {
 // ── GROUPS BY RULE ── A tag, a stage, a city or the Volunteer role can put somebody in a group that fills itself, and the hourly look
 // starts that group's journey later, when the action is long written down. So whatever the action was: the `group:` journeys of theirs
 // since then whose rule holds them now, and doesn't once it is taken back, come off too. Held by the rule for another reason, they stay.
+// That reason can be a later change of Steward's own, so one that an undone change wrote down is looked for again, whenever it started.
 async function peopleOf(c) {
   const ids = [];
   for (const w of c.writes) {
@@ -117,7 +118,11 @@ async function peopleOf(c) {
 }
 async function withRules(c, back) {
   const w = c.writes[0], known = list((w.after_row || {}).ruled), holds = p => T.part("ruleHolds")(c.orgId, String(p.trigger_event).split(":")[1], p.donor_id), held = [];
-  for (const p of await T.part("startedPlans")(c.orgId, await peopleOf(c), [{ starts: "group:", from: c.from, to: null }])) if (known.includes(p.id) || await holds(p)) held.push(p);
+  const who = await peopleOf(c), since = from => T.part("startedPlans")(c.orgId, who, [{ starts: "group:", from, to: null }]), mine = await since(c.from);
+  const before = (await since(new Date(0).toISOString())).filter(p => !mine.some(m => m.id === p.id));
+  const left = !before.length ? [] : (await query(`SELECT DISTINCT r.id FROM agent_writes w CROSS JOIN LATERAL jsonb_array_elements_text(w.after_row->'ruled') r(id)
+      WHERE w.org_id=? AND w.undone_at IS NOT NULL AND jsonb_typeof(w.after_row->'ruled')='array' AND r.id = ANY(?::text[])`, [c.orgId, before.map(p => p.id)])).map(r => r.id);
+  for (const p of [...mine, ...before.filter(p => known.includes(p.id) || left.includes(p.id))]) if (known.includes(p.id) || await holds(p)) held.push(p);
   if (held.some(p => !known.includes(p.id))) {   // written down first, so a press that was cut off after the change is finished by the next
     w.after_row = { ...(w.after_row || {}), ruled: held.map(p => p.id) };
     await run("UPDATE agent_writes SET after_row=? WHERE id=? AND org_id=?", [JSON.stringify(w.after_row), w.id, c.orgId]);

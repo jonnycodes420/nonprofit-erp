@@ -31,7 +31,7 @@ module.exports = async function fix240({ ok, api, q, mail, atlasSaved }) {
   // moment left out. The one that was closed meanwhile is history, as the journey page's own Undo leaves it.
   const sameStep = (t, r) => (t === "threads" ? `${r.donor_id}:${r.closed_at ? "closed:" + r.id : "open:" + r.next_step_label}` : t === "tasks" && r.thread_id ? `${r.donor_id}:${Number(r.done) ? "done:" + r.id : "open:" + r.title}` : null);
   const STEP = ["donor_id", "owner_id", "assigned_to", "next_step_type", "next_step_label", "due_date", "title", "due", "type", "priority", "done", "closed_at"];
-  const at = v => (typeof v === "string" ? v.replace(/(T\d\d:\d\d:\d\d\.\d{3})\d+/, "$1") : v);   // a moment is kept to the millisecond
+  const at = v => (typeof v === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?[+-]\d\d:\d\d$/.test(v) ? new Date(v).toISOString() : v);   // a moment, kept to the millisecond (Postgres drops the zeros at its end)
   const snap = async org => {
     const out = {};
     for (const t of TABLES) for (const { r } of await q(`SELECT to_jsonb(x) r FROM "${t}" x WHERE org_id=$1`, [org])) out[`${t}|${sameStep(t, r) || r.id || `${r.group_id || ""}:${r.donor_id || JSON.stringify(r)}`}`] = r;
@@ -304,7 +304,7 @@ module.exports = async function fix240({ ok, api, q, mail, atlasSaved }) {
     set_owner: { setup: c => q("UPDATE donors SET assigned_to=$2, assigned_to_name='Oren Desk', assigned_by=$2, assigned_by_name='Oren Desk', assigned_at=NOW()-INTERVAL '9 days' WHERE id=$1", [c.ada, c.staffId]), step: c => ({ ownerUserId: c.user }),
       since: c => fine(c.api("PATCH", `/donors/${c.ada}/assign`, { assignedTo: null })) },
     add_to_group: { setup: c => c.group(), step: c => ({ groupId: c.k("grp") }), since: async c => { await c.api("POST", `/groups/${c.k("grp")}/members/remove`, { donorIds: [c.ada] }); await fine(c.api("POST", `/groups/${c.k("grp")}/members`, { donorIds: [c.ada] })); } },
-    remove_from_group: { setup: async c => { await c.group(); await c.api("POST", `/groups/${c.k("grp")}/members`, { donorIds: [c.ada] }); }, step: c => ({ groupId: c.k("grp") }), since: c => q("UPDATE audiences SET kind='dynamic' WHERE id=$1", [c.k("grp")]), says: /rule/ },
+    remove_from_group: { setup: async c => { await c.group(); await c.api("POST", `/groups/${c.k("grp")}/members`, { donorIds: [c.ada] }); await q("UPDATE group_members SET added_at = date_trunc('minute', added_at) + interval '1.060556 seconds' WHERE donor_id=$1", [c.ada]); }, step: c => ({ groupId: c.k("grp") }), since: c => q("UPDATE audiences SET kind='dynamic' WHERE id=$1", [c.k("grp")]), says: /rule/ },
     add_to_household: { setup: async c => { const e = await O.person(c.tok, "Bo Lane"), f = await O.person(c.tok, "Cy Lane"), h = (await c.api("POST", "/households", { name: "Lane household", memberIds: [e, f], primaryDonorId: e })).body; c.home = h.id || h.household.id; c.others = [e, f]; },
       step: c => ({ householdId: c.home }), since: c => fine(c.api("PUT", `/households/${c.home}`, { memberIds: [...c.others, c.ada], primaryDonorId: c.ada })), says: /main person/ },
     log_conversation: { step: { kind: "call", note: "Called about the garden", date: dayOffset(0) }, since: async c => fine(c.api("PUT", `/interactions/${(await row("SELECT id FROM interactions WHERE org_id=$1 AND type='call'", c.id)).id}`, { note: "Called about the pond" })) },
@@ -421,6 +421,22 @@ module.exports = async function fix240({ ok, api, q, mail, atlasSaved }) {
       const l = diff(before, await c.snap()), m = await c.morning();
       check("stays off when theirs is undone too, and the one before it runs again", u.status === 200 && mid.join() === "0,0,1" && x.status === 200 && none(l) && m.sent === 0, { ...brief(u), mid, x: x.status, l, m });
     }]),
+    ...[["make_volunteer", "log_hours", "oldest"], ["sign_up_shift", "log_hours", "oldest"], ["add_tag", "add_tag", "oldest"], ["add_tag", "add_tag", "newest"]].map(([one, two, first]) => [`§18 a group by rule that two of Steward's own hold them in, ${one} then ${two}, undone ${first} first`, async check => {
+      const c = await fresh(), tags = ["Gardener", "Friend"]; for (const t of [one, two]) if (t === "sign_up_shift") await CASES[t].setup(c);
+      await ruled(c, one === "add_tag" ? { where: JSON.stringify({ join: "or", conditions: tags.map(value => ({ field: "tags", op: "is", value })) }) } : { role: "volunteer" });
+      const step = t => ({ tool: t, donorId: c.ada, ...(t === "add_tag" ? { tag: tags.shift() } : typeof CASES[t].step === "function" ? CASES[t].step(c) : CASES[t].step) });
+      const before = await c.snap(), lines = [await act(c, step(one))];
+      await hourly(c); const started = await inIt(c, "jm"); lines.push(await act(c, step(two))); if (first === "newest") lines.reverse();
+      const u = await c.undo(lines[0].id); await settle(c.id); const mid = await inIt(c, "jm"), v = await c.undo(lines[1].id); await settle(c.id);
+      const l = diff(before, await c.snap()), m = await c.morning();
+      check("stays after the first, comes off with the second, and nobody is emailed", started === 1 && mid === 1 && u.status === 200 && v.status === 200 && none(l) && m.mail === 0, { started, mid, u: brief(u), v: brief(v), l, m });
+    }]),
+    ["§18 a group by rule that somebody's own tag held them in, then took off", async check => {
+      const c = await fresh(); await ruled(c, { where: JSON.stringify({ join: "or", conditions: ["Gardener", "Friend"].map(value => ({ field: "tags", op: "is", value })) }) });
+      const a = await act(c, { tool: "add_tag", donorId: c.ada, tag: "Gardener" }); await hourly(c); await q("UPDATE donors SET tags='[\"Gardener\",\"Friend\"]' WHERE id=$1", [c.ada]); await c.undo(a.id);
+      await q("UPDATE donors SET tags='[]' WHERE id=$1", [c.ada]); const b = await act(c, { tool: "set_stage", donorId: c.ada, stage: "solicit" }), u = await c.undo(b.id); await settle(c.id);
+      check("undoing something else leaves that journey alone", u.status === 200 && await inIt(c, "jm") === 1, brief(u));
+    }],
     ["§18 two of Steward's own, one journey replacing the other, undone newest first", async check => {
       const c = await fresh(); await c.group(); await c.journey("ja", "Group calls", "joined_group", null, { when: { groupId: c.k("grp") }, exclusive: true, priority: 20 }); await c.journey("jb", "Hand calls", "by_hand", null, { exclusive: true, priority: 50 }); await settle(c.id);
       const before = await c.snap(), one = await act(c, { tool: "add_to_group", donorId: c.ada, groupId: c.k("grp") }), two = await act(c, { tool: "start_journey", donorId: c.ada, journeyId: c.k("jb") }), u = await c.undo(two.id); await settle(c.id);
