@@ -29,6 +29,7 @@ import { useNavigate } from "react-router-dom";
 import { tabHref } from "../lib/appUrls";
 import { RecordLink } from "./RecordLink";
 import { WhyLink } from "./WhyAnswer";
+import { PrintNames } from "./reports/PrintNames";   // FIX-200: names for the annual report
 import { WhatWorked } from "./Insights";   // INSIGHTS-1
 import EventRaised from "./EventRaised";   // HOME-3
 import { yoyView } from "./YearOverYear";   // HISTORY-1
@@ -69,6 +70,7 @@ const REPORT_DEFS = [
   { key: "three-year", label: "3-year comparison" },
   { key: "year-over-year", label: "Year over year" },   // HISTORY-1
   { key: "annual", label: "Annual report" },
+  { key: "annual-names", label: "Names for the annual report" },   // FIX-200: a page of its own (reports/PrintNames.jsx)
   { key: "solicitations", label: "Solicitations", team: true },
   // BUILD-87 Part 4 — the file the person who reconciles the bank actually
   // needs. Fixed columns, one row per gift, and a totals-by-fund section.
@@ -226,7 +228,8 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
     if (href !== window.location.pathname + window.location.search) routerNavigate(href, { replace: !push, state: { internal: true } });
   }, [active, tab]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const isTab = isTabReport(active);
+  const onNames = active === "annual-names";   // FIX-200: reads, draws and downloads for itself
+  const isTab = isTabReport(active) && !onNames;
   // NAV-1 §2 — a dashboard is neither a tab report, a standard one nor a saved
   // one; it is the Dashboards screen. Declared beside isTab so every branch
   // below reads one word instead of a prefix test.
@@ -798,10 +801,11 @@ export function Reports({ appData, onNavigate, initialReport, initialParams, ini
         {onYourDash && <YourDashboard onPick={pick} />}
         {onStored && <StoredReports onNavigate={onNavigate} />}
         {onWorked && <WhatWorked />}
+        {onNames && <PrintNames year={year} yearMode={yearMode} onYearMode={setYearMode} onOpenPerson={openPerson} />}
         {/* INT-BUILD-1 Part 6, FIX-64 item 1: its own place in the list (fleet: the table stood under every report) */}
         {onStaffMeetings && <MeetingsByStaffCard />}
 
-        {!onHome && !isTab && !onDashboard && !onSavedDashboard && !onBoardPack && !onNewDashboard && !onStored && !onWorked && !onYourDash && !onStaffMeetings && active !== BUILD_ID && !onSavedReport
+        {!onHome && !isTab && !onNames && !onDashboard && !onSavedDashboard && !onBoardPack && !onNewDashboard && !onStored && !onWorked && !onYourDash && !onStaffMeetings && active !== BUILD_ID && !onSavedReport
           && <ReportRunView id={active} meta={stdMeta} onOpen={openPerson}
                onListChanged={back => { loadList(); if (back === null) pick(""); else if (back) pick(back); }} />}
 
