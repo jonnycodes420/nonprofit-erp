@@ -183,6 +183,7 @@ const AUDIENCE_WORDS = {
   unsubscribed: n => `${n === 1 ? "has" : "have"} unsubscribed`, unsubscribe: n => `${n === 1 ? "has" : "have"} unsubscribed`,
   bounced: n => `${n === 1 ? "has an address that bounced" : "have addresses that bounced"}`,
   do_not_ask: () => "marked do not ask for money",   // FIX-125
+  in_trash: () => "in the Trash", nobody_found: () => "no longer in Steward",   // FIX-169
   complained: n => `marked a past email as spam`, blocked_address: () => "on the list Steward never mails",
   sample_donor: () => "sample records, not real people",
   no_first_gift_version: n => `${n === 1 ? "has" : "have"} never given and wait for a first-gift version`,   // FLOWS-15 item 1

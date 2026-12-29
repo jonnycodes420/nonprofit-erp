@@ -41,7 +41,7 @@ function mount(deps) {
     const from = await donorFromAddress(orgId).catch(() => undefined);
     // SEND-GATE-2: she pressed Send for this person; SENDS-2: for more than one, on the list she was shown.
     const confirm = await require("../mail/sendGate").recordStaffConfirm({ orgId, to: d.email, what: "Reconnect-your-gift note", by: actor(req) });
-    const ok = await sendDonorLifecycleEmail("reconnect", d.email, `Reconnect your monthly gift to ${dfName}`, html, from, orgId, confirm);
+    const ok = await sendDonorLifecycleEmail("reconnect", d.email, `Reconnect your monthly gift to ${dfName}`, html, from, orgId, confirm, {}, d.id);
     if (ok) {
       await run(
         `INSERT INTO reconnect_sends (id, org_id, donor_id, historical_amount, historical_interval, sent_by)
