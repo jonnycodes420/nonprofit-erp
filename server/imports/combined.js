@@ -373,6 +373,7 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // inside SAVEPOINTs so one bad batch is survivable AND counted, instead of
   // killing the request or (as before) vanishing into a warning nobody reads.
   const pendingGiftCredit = [];   // BUILD-98 Part 1 — soft credits/tributes/matches, applied after commit
+  let owedCredits = [];   // FIX-163: …and saved with the file until they are (server/imports/owedCredits.js)
   const recentGiftsToRecord = [];   // LIVE-1 — gifts from the last 30 days, written by recordGift after commit
   let recentQueued = 0;
   // FIX-138: what this request wrote, by id, for the receipt it reads back after the commit
@@ -1053,6 +1054,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
     queued.pledgePayments = queued.ids.filter((_, i) => recentGiftsToRecord[i].pledgePayment);
   }
 
+  owedCredits = await require("./owedCredits").save(onTx, orgId, jobRunId, pendingGiftCredit);
+
   // NUMBERS-2: before the recompute below, a stated total the file's gifts do
   // not reach is kept as its own figure, in this same transaction.
   await keepImportedTotals((sql, params) => queryTx(txc, sql, params), orgId,
@@ -1191,8 +1194,8 @@ app.post("/donors/import-combined", requireAuth, checkWriteAccess, wrapImport(as
   // AFTER the gifts committed (they point at gift rows). A name that cannot be
   // placed is counted and named, never guessed.
   let giftCredit = null;
-  if (pendingGiftCredit.length) {
-    try { giftCredit = await importGiftExtras(orgId, pendingGiftCredit, actor(req)); }
+  if (pendingGiftCredit.length) {   // FIX-163: what a stop or a failure leaves, the background job writes
+    try { giftCredit = await require("./owedCredits").writeForAnswer({ query, run, withAdvisoryLock }, { orgId, importId: jobRunId, ids: owedCredits, who: actor(req), importGiftExtras }); }
     catch (e) { console.error("[combined-import] gift credit failed:", e.message); giftCredit = { error: e.message }; }
   }
 

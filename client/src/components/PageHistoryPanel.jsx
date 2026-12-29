@@ -11,7 +11,7 @@ import { T } from "./shared";
 const E = { ink: T.ink, bg3: T.bg3, terra: T.ink, muted: T.ink3, white: T.white, editLine: T.bg3, body: T.ink, cream: T.ground, line: T.green650 };
 const btnQuiet = { background: "transparent", color: E.cream, border: "1px solid " + E.line, borderRadius: 9, padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" };
 
-export default function HistoryPanel({ apiBase, onClose, onRestored }) {
+export default function HistoryPanel({ apiBase, send, onClose, onRestored }) {
   const [rows, setRows] = useState(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState("");
@@ -24,8 +24,9 @@ export default function HistoryPanel({ apiBase, onClose, onRestored }) {
   const restore = async (v) => {
     if (!(await askConfirm({ title: `Put version ${v.number} back?`, body: "It goes live straight away, at the same link. The page as it is now stays in this list, so you can come back to it.", yes: "Restore" }))) return;
     setBusy(v.id); setErr("");
-    try { await apiFetch(`${apiBase}/history/${encodeURIComponent(v.id)}/restore`, { method: "POST", body: "{}" }); await onRestored(); load(); }
-    catch (e) { setErr(errorMessage(e, "Could not restore that version.")); }
+    // FIX-165: `send` never puts a version back over a newer one. It has asked her by the time it says "stopped".
+    try { await send(`/history/${encodeURIComponent(v.id)}/restore`); await onRestored(); load(); }
+    catch (e) { if (!e.stopped) setErr(errorMessage(e, "Could not restore that version.")); }
     setBusy("");
   };
   return (

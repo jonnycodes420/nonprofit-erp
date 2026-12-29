@@ -18,6 +18,8 @@
 // (server/shared/journeyStart.js, maybeStartJourney → maybeStartJourneyNow
 // directly), and §1 is red on every round: the step is pending, no Thread.
 //
+//   §6 A FILE BEING IMPORTED HOLDS UP NOBODY ELSE'S GIFTS (FIX-233; tests/lib/race1FileHeld.js).
+//
 // Its own fixture org (org_race1), made-up people, never the demo org.
 "use strict";
 
@@ -263,6 +265,8 @@ async function laterWorkWaits() {
 (async () => {
   const twoDoors = () => require("./lib/race1Gifts")({ ok, q, api, login, BASE, civilToday, civilPlusDays, STRIPE_MOCK_PORT });
   if (process.env.RACE1_PART === "gifts") { await twoDoors(); await closeDb(); return summary(); }   // a local run of §4; CI runs every part
+  const fileHeld = () => require("./lib/race1FileHeld")({ ok, q, login, BASE, civilToday });
+  if (process.env.RACE1_PART === "file") { await fileHeld(); await closeDb(); return summary(); }   // a local run of §6
   await freshOrg();
   const tok = await login(ADMIN);
   await journeyRace(tok);
@@ -273,7 +277,8 @@ async function laterWorkWaits() {
   await receipts(tok);
   await gifts(tok);
   await twoDoors();
-  await locksLetGo(tok);
+  await fileHeld();
+  await locksLetGo(tok);   // last: it closes the pool
   console.log(`race1: ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   await closeDb();
   summary();
