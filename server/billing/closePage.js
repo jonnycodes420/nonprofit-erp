@@ -11,6 +11,7 @@ const crypto = require("crypto");
 const F = require("../../shared/numbers/orderFigures");
 const CT = require("./closeTerms");
 const ORG = require("../orgs/billingOrg");
+const ONE = require("./oneCheckout");
 const { closePlan, checkoutSessionParams, formatChargeDate } = require("./closeLink");
 const { rateLimit } = require("../auth/rateLimitStore");
 
@@ -88,9 +89,12 @@ function mount(app, d) {
     const failed = why => { console.error(`[close-page] ${row.id}: ${why}`); return res.status(503).json({ error: "checkout_unavailable", message: "The card page couldn't be opened just now. Nothing was charged. Try again in a minute, or tell your Steward contact." }); };
     if (!billingStripe || !t.fromRow) return failed(billingStripe ? "the link has no price of its own" : "no billing key");
     if (row.target_org_id) {
-      if (ORG.subscribed(await ORG.orgById(query, row.target_org_id))) return res.status(409).json({ error: "already_subscribed", message: `${row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
+      const org = await ORG.orgById(query, row.target_org_id), held = await ORG.runningFor(billingStripe, org, org && org[d.billingCustomerColumn()]);   // FIX-175
+      if (held.state === "unread") return failed("Stripe couldn't say whether the organization's subscription is running");
+      if (held.state === "running") return res.status(409).json({ error: "already_subscribed", message: `${row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
     }
     try {
+      if (row.target_org_id && !(await ONE.closeOthers({ query, stripe: billingStripe }, row.target_org_id, row.id))) return res.status(409).json({ error: "already_subscribed", message: `${row.org_name} already has a Steward plan, so this link isn't needed. Nothing was charged.` });
       if (row.stripe_session_id) {
         const prev = await billingStripe.checkout.sessions.retrieve(row.stripe_session_id);
         if (prev.status === "complete") { const r = pageBody(row, "completed", now); return res.status(409).json({ error: "completed", ...r.body }); }
