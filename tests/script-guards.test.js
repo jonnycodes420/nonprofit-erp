@@ -509,6 +509,9 @@ const PROD_READONLY = [
   "fix163-doubled-import-gifts-readonly",
   // FIX-93: counts, by org, online gifts and running plans that landed on a person already in the Trash; READ ONLY session, no --apply.
   "fix93-gifts-in-trash-readonly",
+  // FIX-161: counts people in the Trash with a plan that can still charge and, with --stripe, lists plans Steward has no row of; ids,
+  // dollars and dates, READ ONLY session, Stripe only listed, no --apply.
+  "fix161-lost-plans-readonly",
   // FIX-209: counts, by org, people and gifts a "Not a gift" group left half saved; ids, counts and dollars, READ ONLY session, no --apply.
   "fix209-half-saved-groups-readonly",
   // FIX-162: lists Stripe accounts no org has, and orgs nobody can sign in to, with plans that can still charge; ids, dollars and dates,
