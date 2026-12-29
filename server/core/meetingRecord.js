@@ -6,7 +6,7 @@
 const { query, run } = require("../db/query");
 const OUTBOX = require("../shared/outbox");
 
-// The key the form sends with the gift it saves (client/src/lib/meetingSave.js): one for one meeting and person.
+// The key the form sends with the gift it saves (meetingKey in the client's meetingSave.js): one for one meeting and person.
 const giftKey = (eventId, donorId) => `meeting:${eventId}:${donorId}:gift`;
 
 // This meeting's gifts, by person: when each was saved, to the microsecond.

@@ -28,7 +28,7 @@ import { askConfirm } from "./ConfirmDialog";
 import BeforeYourMeeting from "./BeforeYourMeeting";   // VOICE-3
 import { Figure } from "./Figure";
 import { errorMessage } from "../lib/domainError";
-import { meetingKey, noAnswer, heldAs, alreadySaved, savedWords, stoppedWords } from "../lib/meetingSave";   // FIX-242
+import { meetingKey, findSaved, noAnswer, heldAs, alreadySaved, savedWords, stoppedWords } from "../lib/meetingSave";   // FIX-242
 import { sendAsking } from "../lib/farOutside";   // SAFE-6 item 3: the meeting's gift asks like the gift form
 import { civilDayOf, daysAgo, orgTodayPlus, orgTodayCivil } from "../lib/orgToday";
 import { TaskTick } from "./profile/TaskTick";   // FLOWS-17: the box beside a task ticks it
@@ -921,11 +921,7 @@ export function AfterMeetingForm({ meeting, onDone }) {
   // FIX-242: THE MONEY FIRST, THE NOTE LAST, so the meeting keeps asking until everything she confirmed is in. The note
   // used to go first: when the pledge's own request then failed, Save again was refused ("already has a note") and the
   // pledge was lost. The money carries a key made of the meeting and the person, so pressing again never makes a second.
-  const isIn = async kind => {   // is this meeting's pledge or gift on the record? Throws when nobody can say.
-    const r = await apiFetch(`/donors/${person.id}${kind === "pledge" ? "/pledges" : ""}`, { quiet: true });
-    const row = ((kind === "pledge" ? r : r.gifts) || []).find(x => x.idempotency_key === meetingKey(meeting.id, person.id, kind));
-    return row ? heldAs(kind, row) : null;
-  };
+  const isIn = kind => findSaved(meeting.id, person.id, kind);
   const save = async e => {
     e.preventDefault();
     if (!amountsOk(askAmount)) return;   // FIX-70 item 4: nothing is sent while a box says it can't read the amount

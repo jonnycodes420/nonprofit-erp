@@ -2,6 +2,7 @@
 //
 // One press of "Save" after a meeting is up to three saves: the pledge, the gift, then the note. Every sentence here says
 // only what is known: what is in, what is not, and what nobody can say because no answer came back.
+import { apiFetch } from "../api";
 import { isNetworkFailure, errorMessage } from "./domainError";
 import AMOUNT_READER from "../../../shared/numbers/amount.js";   // MONEY-1: the one amount reader
 
@@ -20,6 +21,14 @@ export const noAnswer = e => isNetworkFailure(e) || e?.code === "request_timeout
 // What the server holds for this ask, read back from its answer or its list.
 export function heldAs(kind, row) {
   return { kind, amount: centsOf(row.amount) / 100, payments: +row.installment_count || 1, fundId: row.fund_id || null };
+}
+
+// Is this meeting's pledge or gift on the record? Asked at the press, and nothing of it is kept or shown as a list. Throws
+// when nobody can say.
+export async function findSaved(meetingId, personId, kind) {
+  const r = await apiFetch(`/donors/${personId}${kind === "pledge" ? "/pledges" : ""}`, { quiet: true });
+  const row = ((kind === "pledge" ? r : r.gifts) || []).find(x => x.idempotency_key === meetingKey(meetingId, personId, kind));
+  return row ? heldAs(kind, row) : null;
 }
 
 // What she confirmed now against what is already in. A second is never written, so the difference is said.
