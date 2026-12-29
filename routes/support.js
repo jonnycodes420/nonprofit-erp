@@ -170,7 +170,9 @@ app.post("/support/handoff", requireAuth, wrap(async (req, res) => {
   if (!messages.length) return res.status(400).json({ error: "Tell us what you need, in a sentence or two." });
   const screen = String((req.body && req.body.screen) || "").slice(0, 80) || null;
   const reason = String((req.body && req.body.reason) || "").replace(/[^a-z_]/g, "").slice(0, 30) || null;
-  const [u] = await query(`SELECT id, name, email, role FROM users WHERE id=? AND org_id=?`, [req.user.userId, req.user.orgId]);
+  // FIX-172: the person by id, and the role they hold in the organization they are in.
+  const role = await require("../server/auth/access").liveRoleIn(req.user.userId, req.user.orgId);
+  const [person] = await query(`SELECT id, name, email FROM users WHERE id=?`, [req.user.userId]), u = role && person ? { ...person, role } : null;
   const [o] = await query(`SELECT id, name FROM orgs WHERE id=?`, [req.user.orgId]);
   if (!u || !o) return res.status(404).json({ error: "not_found" });
   const mail = E.handoffEmail({ messages, org: o, user: u, screen, reason });

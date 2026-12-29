@@ -465,6 +465,7 @@
       "shared/numberCensus.js",
       "shared/ownFieldWords.js",
       "shared/oauth.js",
+      "shared/ownAccount.cjs",
       "shared/package.json",
       "shared/pageLayers.js",
       "shared/paidFactRows.js",
