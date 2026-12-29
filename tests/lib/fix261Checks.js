@@ -137,6 +137,14 @@ async function refundsAreNotGifts({ ok, q, api, tok, ORG, P, today }) {
   const after = await said(), [og] = await q(`SELECT refunded_in_full AS f FROM gifts WHERE id=$1`, [olderGifts[1]]);
   ok("§6 a refund that is undone: the gift stands again, and they read as the person who never asked", undone.status < 300 && og.f !== true && after.older.list === after.quiet.list && after.older.rail === after.quiet.rail, [undone.status, undone.body, og, after.older]);
 
+  // Drift's whole list is kept too. One the code before this left, today, with nothing in the organization changed since.
+  const url = "/drift?all=1&includeMedium=1", names = async () => (await api("GET", url, tok)).body.list.map(r => r.donorName);
+  await names(); const kept = await q(`SELECT key, body FROM org_summary WHERE org_key=$1 AND path=$2`, [ORG, url]);
+  await q(`INSERT INTO org_summary (org_key,key,path,user_id,body,snap_xmin,computed_for) SELECT org_key, 'drift|' || split_part(key,'|',2) || '|' || split_part(key,'|',3), path, user_id, $3, snap_xmin, computed_for FROM org_summary WHERE org_key=$1 AND path=$2
+             ON CONFLICT (org_key,key) DO UPDATE SET body=EXCLUDED.body`, [ORG, url, JSON.stringify({ ...JSON.parse(kept[0].body), list: [{ donorName: "Kept from before" }] })]);
+  const shown = await names();
+  ok("§6 the list Drift kept before the update is not shown after it", kept.length === 1 && kept[0].key.startsWith(`drift-${drift.ANSWER_V}|`) && shown.length > 1 && !shown.includes("Kept from before"), [kept[0].key, shown]);
+
   // ── §7 staff get one task for one quiet spell ─────────────────────────────
   console.log("\n§7 FIX-261: the \"goes quiet\" task");
   // Their last gift was 130 days ago and $20 of it went back 100 days ago. The code before this one read the refund's day as
@@ -202,7 +210,53 @@ async function refundsAreNotGifts({ ok, q, api, tok, ORG, P, today }) {
   await q(`UPDATE donor_rhythm SET expected_next=$2 WHERE donor_id=$1`, [D.fresh.id, right.expected_next]);
   await look();
   ok("§8 …control: somebody who joins Cooling afterwards does start the journey", (await inIt("fresh")).journeys === 1, await inIt("fresh"));
-  await q(`UPDATE cultivation_templates SET journey_enabled=false WHERE id=$1`, [jid]);
+
+  // The "They are lapsing" journey and the at-risk sequence read the stored day themselves. Lena gave every three months, the last
+  // nine months and four days ago, and one more 40 days ago that went back: the old code held her on time until next quarter.
+  const nine = [...Array(30).keys()].map(i => 260 + i).find(n => ago(n) === require("../../shared/numbers/lapseRule").bounds(today).lapsingOnOrBefore);
+  const QUARTERS = [270, 180, 90, 0].map(n => nine + 4 + n);
+  await person("lena", "Lena Marsh"); await gives("lena", 2000, QUARTERS); g = await give("lena", 2000, 40); await back(g, 2000, 30);
+  await person("cora", "Cora Finch"); await gives("cora", 2000, QUARTERS);
+  // Gives once a year, so she is not late yet, with or without the gift that went back.
+  await person("yearly", "Yara Dunn"); await gives("yearly", 2000, [nine + 4 + 730, nine + 4 + 365, nine + 4]); g = await give("yearly", 2000, 40); await back(g, 2000, 30);
+  await drainQueue({ orgId: ORG, scores: true, timeout: 120000 });
+  const THREE = ["lena", "cora", "yearly"].map(k => D[k].id);
+  await q(`UPDATE donors SET email = lower(split_part(name,' ',1)) || '@fix261.invalid' WHERE id = ANY($1)`, [THREE]);
+  const lj = await api("POST", "/journeys", tok, { name: "Lapsing call (261)", trigger: "lapsing", enabled: true, steps: [{ label: "Call them", type: "follow_up", channel: "call", offsetDays: 1, daysAfter: 1, dayOffset: 1 }] });
+  const ljid = (lj.body.journey || lj.body).id;
+  const pass = async () => { const r = await api("POST", "/sequences/process", tok, {}); if (r.status !== 200) throw new Error("sequences " + r.status); };
+  await pass(); await q(`UPDATE sequences SET status='active' WHERE org_id=$1 AND trigger='at_risk'`, [ORG]);
+  const began = async k => [(await q(`SELECT 1 FROM cultivation_plans WHERE template_id=$1 AND donor_id=$2`, [ljid, D[k].id])).length,
+    (await q(`SELECT 1 FROM sequence_enrollments e JOIN sequences s ON s.id=e.sequence_id AND s.trigger='at_risk' WHERE e.org_id=$1 AND e.donor_id=$2`, [ORG, D[k].id])).length].join();
+  const known = async k => (await q(`SELECT 1 FROM journey_start_skips WHERE org_id=$1 AND donor_id=$2 AND template_id='*'`, [ORG, D[k].id])).length;
+  const held = k => q(`UPDATE donor_rhythm SET expected_next=$2, drift_state='ok', last_door='gift_form' WHERE donor_id=$1`, [D[k].id, ago(-50)]);
+  const again = async () => { if (R) await q(`INSERT INTO ops_alert_marks (hour_key) VALUES ($1) ON CONFLICT DO NOTHING`, [R.waitingKey(ORG)]); };
+  const file = async () => {
+    const rows = [["Name", "Email", "Amount", "Date"], ["Lena Marsh", "lena@fix261.invalid", "2000", ago(nine + 4 + 360)]];
+    const r = await api("POST", "/sheet-import/commit", tok, { fileName: "older.csv", sheets: [{ name: "Sheet1", grid: rows }], useModel: false, answers: {}, background: true });
+    await until(async () => { const j = await api("GET", `/sheet-import/jobs/${encodeURIComponent(r.body.importId)}`, tok); return j.status === 200 && j.body.status !== "running"; });
+  };
+  for (const [what, first] of [["the job", () => enqueue({ name: "rhythmsAfterRefunds", payload: {} })], ["the hourly look", () => look()], ["a call logged with her", () => api("POST", `/donors/${D.lena.id}/interactions`, tok, { type: "call", note: "Said hello" })],
+    ["a file with an older gift of hers", file]]) {
+    for (const k of ["lena", "cora", "yearly"]) await held(k);
+    if (R) await q(`DELETE FROM journey_start_skips WHERE org_id=$1 AND template_id='*'`, [ORG]);
+    await pass(); const before = await began("lena");
+    await again(); await first();
+    const done = R ? await until(async () => !(await waiting())) : false;
+    await drainQueue({ orgId: ORG, timeout: 120000 });
+    await look(); await pass(); await look(new Date(require("../clock").testNow() + 3600e3).toISOString()); await pass();
+    // cut off before it was marked done, it is done over
+    await again(); await enqueue({ name: "rhythmsAfterRefunds", payload: {} }); await until(async () => !(await waiting())); await look(); await pass();
+    const now = await stored("lena");
+    ok(`§8 ${what} comes first: she reads as lapsing, and neither the lapsing journey nor the at-risk sequence starts, then, an hour later or when it is done over`,
+      done && before === "0,0" && now.expected_next < today && (await began("lena")) === "0,0" && (await known("lena")) === 1, { done, before, now, began: await began("lena"), known: await known("lena") });
+    ok(`§8 …and somebody whose usual time is still ahead is not written down, so the day she lapses is news`, (await stored("yearly")).expected_next >= today && (await known("yearly")) === 0 && (await began("yearly")) === "0,0", [await stored("yearly"), await known("yearly")]);
+  }
+  ok("§8 …to begin with, nobody else had started either", (await began("cora")) === "0,0", await began("cora"));
+  await q(`UPDATE donor_rhythm SET expected_next=$2 WHERE donor_id = ANY($1)`, [[D.cora.id, D.yearly.id], ago(1)]);
+  await look(); await pass();
+  ok("§8 …control: somebody who starts lapsing for real starts both", (await began("cora")) === "1,1" && (await began("yearly")) === "1,1" && (await began("lena")) === "0,0", [await began("cora"), await began("yearly"), await began("lena")]);
+  await q(`UPDATE cultivation_templates SET journey_enabled=false WHERE id = ANY($1)`, [[jid, ljid]]); await q(`UPDATE sequences SET status='paused' WHERE org_id=$1 AND trigger='at_risk'`, [ORG]);
 
   // ── §9 the other places that count somebody's gifts ───────────────────────
   console.log("\n§9 FIX-261: gave again within a year, the thank-you draft, \"3 gifts since\", volunteers, and monthly givers from a file");

@@ -4,9 +4,11 @@
 // (On track, Cooling, Lapsing), the groups by rule and the "joins a group" journeys all read it. The rule changed; what was
 // stored did not. Left alone, each person would be put right by their next gift or call, and that would look like news: a
 // journey would start for somebody who cooled months ago. So the people with a gift given back in full go through the
-// after-change step one time, as history: who moved into a group is noted, and no journey starts.
+// after-change step one time, as history: who moved into a group is noted, and no journey starts. Two more read the stored day
+// themselves, the "They are lapsing" journey and the at-risk sequence, so whoever it moves into lapsing is written down as known
+// to both (server/outreach/lapsingKnown.js).
 //
-// Once per organization, and before anything else could notice. Three things ask first (`putRight`): the job, a live change to
+// Once per organization, and before anything else could notice. Three things ask first (`putRight`): the job, any other change to
 // anybody in the organization (afterChange.js), and the hourly look for who joined a group (groups.js dynamicJoins).
 //
 // What is left to do is kept as marks in ops_alert_marks: one that the list was made, and one per organization still waiting.
@@ -15,6 +17,8 @@
 // is safe: the step works everything out afresh.
 "use strict";
 const { query, withPinnedLock, inAmbientTransaction } = require("../db/query");
+const { orgToday } = require("../../shared/numbers/orgTime");
+const KNOWN = require("./lapsingKnown");
 
 const LISTED = "returned_gifts:listed";
 const waitingKey = orgId => `returned_gifts:org:${orgId}`;
@@ -43,9 +47,15 @@ async function putRight(orgId) {
     const ids = (await query(
       `SELECT DISTINCT g.donor_id FROM gifts g JOIN donors d ON d.id = g.donor_id AND d.org_id = g.org_id
         WHERE g.org_id=? AND g.refunded_in_full IS TRUE AND d.erased_at IS NULL ORDER BY g.donor_id`, [orgId])).map(r => r.donor_id);
+    const [org] = await query(`SELECT id, timezone FROM orgs WHERE id=?`, [orgId]);
     for (let i = 0; i < ids.length; i += BATCH) {
-      const r = await afterChangeNow(orgId, ids.slice(i, i + BATCH), { door: "returned_gifts", history: true, recalc: false });
+      const some = ids.slice(i, i + BATCH), today = orgToday(org);   // ORG_TZ_SEAM_OK
+      await KNOWN.expect(orgId, some, today);
+      const r = await afterChangeNow(orgId, some, { door: "returned_gifts", history: true, recalc: false });
       if (r.error) throw new Error(`returned gifts, ${orgId}: ${r.error}`);
+      // Somebody whose gifts moved meanwhile is put right by that change's own step, so their spell stays written down.
+      const later = new Set(r.rhythmSkipped || []);
+      await KNOWN.settle(orgId, some.filter(id => !later.has(id)), today);
     }
     await query(`DELETE FROM ops_alert_marks WHERE hour_key=?`, [waitingKey(orgId)]);
     return { people: ids.length };

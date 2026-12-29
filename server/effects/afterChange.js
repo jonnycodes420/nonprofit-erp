@@ -174,8 +174,8 @@ async function afterChangeNow(orgId, donorIds, { door, history = false, fire = n
   if (!deps || !orgId || !ids.length) { logRun({ ...result, orgId, at: new Date().toISOString() }); return result; }
   const today = deps.orgToday(await deps.orgTz(orgId));   // ORG_TZ_SEAM_OK
   try {
-    // FIX-261: what the old rule stored is put right first, as history, or this live change would look like the one that moved them.
-    if (!history) await require("./returnedGifts").putRight(orgId).catch(e => console.error("[after-change]", e.message));
+    // FIX-261: what the old rule stored is put right first, as history, or this change would look like the one that moved them.
+    if (door !== "returned_gifts") await require("./returnedGifts").putRight(orgId).catch(e => console.error("[after-change]", e.message));
     if (recalc) await recalcDonorSummaryBatch(deps.query, ids, orgId);
     // FIX-60: a pledge is giving activity; an automatic Lapsed it outlived goes.
     if (deps.unlapseHeldByPledge) await deps.unlapseHeldByPledge(orgId, ids);

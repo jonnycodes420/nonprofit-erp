@@ -104,7 +104,7 @@ async function autoEnroll({ orgId = null } = {}) {
         // event, so the plain existing-enrollment-row check + ON CONFLICT DO
         // NOTHING in the generic loop further down (same as lapsed_90/180) is
         // sufficient — no per-donor key tracking needed.
-        donors = await computeAtRiskCandidates(seq.org_id);
+        donors = await require("../effects/lapsingKnown").newsPeople(seq.org_id, await computeAtRiskCandidates(seq.org_id));   // FIX-261
       } else if (seq.trigger === "milestone") {
         // Distinct handling: each donor can hit MANY different milestones over
         // time (crossing $500, then later $1000, then a 1-year anniversary...),
