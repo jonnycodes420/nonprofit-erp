@@ -467,7 +467,8 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       "a file with no gift IDs": o => api("POST", "/donors/import-combined", o.tok, { importId: `imp_f163q${++runs}abcdefgh`, linkToExisting: true, donors: [{ name: "Lu Recent", email: o.mail("lu") }], gifts: [{ donorIndex: 0, amount: 211, date: back(60) }] }),
       "a file with gift IDs": o => api("POST", "/donors/import-combined", o.tok, { importId: `imp_f163q${++runs}abcdefgh`, linkToExisting: true, donors: [{ name: "Lu Recent", email: o.mail("lu") }], gifts: [{ donorIndex: 0, amount: 211, date: back(60), externalId: "Q-1" }] }),
       "the spreadsheet reader": async o => {
-        const file = { fileName: "gifts.csv", sheets: [{ name: "Sheet1", grid: [["Date", "Donor", "Email", "Amount"], [back(60), "Lu Recent", o.mail("lu"), "211"]] }] };
+        const file = { fileName: "gifts.csv", sheets: [{ name: "Sheet1", grid: [["Name", "Email", "Gift ID", "Type", "Amount", "Date", "Pledge ID"], ["Lu Recent", o.mail("lu"), "P-1", "Pledge", "844", back(110), ""],
+          ["Lu Recent", o.mail("lu"), "G-1", "Pledge Payment", "211", back(60), "P-1"]] }] };   // it names the pledge it pays, and never another
         await api("POST", "/sheet-import/understand", o.tok, file);
         return api("POST", "/sheet-import/commit", o.tok, file);
       },
@@ -491,9 +492,9 @@ async function kill(p) { if (p.child.exitCode === null && !p.child.signalCode) p
       const r = await one(`SELECT COUNT(*)::int AS gifts, SUM(amount)::float AS dollars, (SELECT total_giving::float FROM donors WHERE id=$2) AS lifetime, (SELECT gift_count FROM donors WHERE id=$2)::int AS counted,
         (SELECT status FROM gift_duplicate_questions WHERE org_id=$1) AS question FROM gifts WHERE org_id=$1`, [o.id, lu]);
       same(`§7 ${what}: pressed again, there are two gifts and the question is answered`, r, { gifts: 2, dollars: 422, lifetime: 422, counted: 2, question: "kept_both" });
-      const rest = await one(`SELECT (SELECT string_agg(status, ',') FROM pledges WHERE org_id=$1) AS pledge, (SELECT COUNT(*)::int FROM pledge_installments WHERE org_id=$1 AND paid_gift_id=$2) AS paid,
+      const rest = await one(`SELECT (SELECT string_agg(p.amount::float || ' ' || p.status || ' ' || (SELECT COALESCE(SUM(x.amount), 0)::float FROM gifts x WHERE x.pledge_id=p.id), ', ' ORDER BY p.amount) FROM pledges p WHERE p.org_id=$1) AS pledges,
         (SELECT COUNT(*)::int FROM interactions WHERE org_id=$1 AND gift_id=$2) AS lines, (SELECT bool_and(ready) FROM events_outbox WHERE org_id=$1 AND type='gift.recorded' AND payload->>'giftId'=$2) AS finished`, [o.id, again.body.giftId || ""]);
-      same(`§7 ${what}: …with the pledge it pays shown as paid, and one line on the timeline`, rest, { pledge: "fulfilled", paid: 1, lines: 1, finished: true });
+      same(`§7 ${what}: …paid onto the pledge an answer nobody stopped pays, and one line on the timeline`, rest, { pledges: what === "the spreadsheet reader" ? "211 open 0, 844 open 211" : "211 fulfilled 211", lines: 1, finished: true });
       ok(`§7 ${what}: …and the answer names the second gift`, again.status === 200 && !!again.body.giftId && (await one("SELECT COUNT(*)::int AS n FROM gifts WHERE id=$1 AND org_id=$2", [again.body.giftId, o.id])).n === 1, again);
     }
   } catch (e) { ok("the suite ran to its end", false, e.stack); }

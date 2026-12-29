@@ -53,8 +53,9 @@ async function unfinished(query, orgId, importId, giftIds) {
 // What gift `giftId` is missing, done now. `deps`: query, run, recalcPledgePayment, onPledgeSettled,
 // applyGiftAsMembershipRenewal, giftFactsNow. The gift is read as it stands: an amount she changed since is the amount. A
 // pledge she closed is not open, so nothing pays it, and one she put the gift on herself is left as she put it. Answers what
-// couldn't be done: one step's fault never stops the others.
-async function finish(deps, orgId, ev) {
+// couldn't be done: one step's fault never stops the others. `applyInstallment: false` is recordGift's own: a door that names the
+// pledge itself, or none, says so, and no other pledge of the same amount is paid. A payment already on an installment is still finished.
+async function finish(deps, orgId, ev, { applyInstallment = true } = {}) {
   const { query, run } = deps, wrong = [];
   const step = async (what, fn) => { try { return await fn(); } catch (e) { console.error(`[gift] finish, ${what}:`, e.message); wrong.push(e.message); return null; } };
   const [g] = await query(
@@ -66,7 +67,7 @@ async function finish(deps, orgId, ev) {
   await step("donor role", () => donorToo(run, orgId, g.donor_id));
   if (!g.told) await step("timeline", () => toldOnce(run, { orgId, giftId: g.id, donorId: g.donor_id, note: g.notes, date: g.date, ...who, source: ev.source }));
   let paid = await PAID.paidBy(deps, orgId, g.id);
-  if (!paid && !g.pledge_id) paid = await step("pledge payment", () => PAID.payInstallment(deps, { orgId, donorId: g.donor_id, giftId: g.id, cents }));
+  if (!paid && !g.pledge_id && applyInstallment) paid = await step("pledge payment", () => PAID.payInstallment(deps, { orgId, donorId: g.donor_id, giftId: g.id, cents }));
   else if (paid && !g.pledge_id) await step("pledge payment", () => PAID.putOnPledge(deps, orgId, g.id, paid.pledgeId));
   // In the order it happened: the gift paid the pledge, then what staff gave back of it while Steward was stopped opened it again.
   // The other way round, a pledge that was paid once would go on with its reminders. Whether it is finished, and thanked for as

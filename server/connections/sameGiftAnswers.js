@@ -131,7 +131,7 @@ async function addFromFile(ctx, { orgId, q, row, who }) {
   // It was in already: the press before this one stopped, maybe before the gift's own last step (its pledge payment, its timeline line).
   if (giftId && w.duplicate) {
     const at = (await giftsNow(ctx.query, orgId, [giftId])).get(giftId) || {};
-    const ev = (await unfinished(ctx.query, orgId, at.import_id, [giftId])).get(giftId), wrong = ev ? await finish(orgId, ev) : [];
+    const ev = (await unfinished(ctx.query, orgId, at.import_id, [giftId])).get(giftId), wrong = ev ? await finish(orgId, ev, { applyInstallment: args.applyInstallment !== false }) : [];
     if (wrong.length) throw new Error(wrong.join(" "));
   }
   if (giftId) await said(ctx, { orgId, q, row, giftId, importId, who });
