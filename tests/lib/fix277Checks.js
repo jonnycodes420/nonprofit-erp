@@ -98,6 +98,13 @@ async function server({ ok, api, q, waitFor, captured, tok, org, giver, never })
   if (sentAll.status === 200) await over(id);
   const mail = captured.slice(at);
   ok("§9 plain: every field the send fills is let through and filled", sentAll.status === 200 && mail.length === 2 && mail.every(m => !/[{}]/.test(m.subject + m.html.replace(/<style[\s\S]*?<\/style>/g, ""))), [sentAll.status, sentAll.body, mail.map(m => m.subject)]);
+  for (const g of ["Dear {{name}},", "Hi {{full_name}},", "Dear {{ donor_name }},", "Good morning {{Name}},"]) {
+    const from = captured.length, c = (await make("plain", g, { subject: g })).body.id, r = await api("POST", `/campaigns/${c}/send`, tok, {});
+    if (r.status === 200) await over(c);
+    const got = captured.slice(from);
+    ok(`§9 plain: "${g}" goes, filled`, r.status === 200 && got.length === 2 && got.every(m => !/[{}]/.test(m.subject + m.html.replace(/<style[\s\S]*?<\/style>/g, ""))), [r.status, r.body, got.map(m => m.subject)]);
+  }
+  await refused("plain, {{name}} away from a greeting, which nothing fills", (await make("plain", "{{name}} gave.")).body.id, PLAIN("{{name}}"));
   await refused("plain, {{ first_name }} with spaces, which that send doesn't fill", (await make("plain", "Dear {{ first_name }},")).body.id, `{{ first_name }} ${WOULD}`);
   ok("§9 a field Steward doesn't have can't be scheduled either", (await make("blocks", "Dear {{address2}},", { save: { scheduledAt: LATER(), status: "scheduled" } })).status === 400);
 

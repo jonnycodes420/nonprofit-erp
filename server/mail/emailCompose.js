@@ -228,7 +228,7 @@ const answer = (problems, unfilled) => (problems.length ? { ok: false, problems,
 
 // FIX-277: what a plain campaign would still show once its fields are filled. "Dear ," is left to the send gate, as before.
 async function plainPreflight(campaign) {
-  const BK = await import("../../shared/brandKit.js"), fill = t => require("../outreach/plainFields").fillPlain(t, () => "x");   // the send's own list
+  const BK = await import("../../shared/brandKit.js"), fill = await require("../outreach/plainFields").plainFiller("x", () => "x");   // the send's own
   const left = new Set();
   for (const w of [campaign.subject, campaign.body]) {
     for (const raw of UNFILLED.unfilledAfter(w, fill)) left.add(raw);

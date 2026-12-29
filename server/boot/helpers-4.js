@@ -314,11 +314,11 @@ async function legacyCampaignBody(body, donor, orgName, year, { text = false } =
   // FLOWS-14 (W-1116-Fundraising-15X): the person's last GIFT (shared/numbers/lastGift.js), never the newest row ("$-25" was a refund).
   const giftRows    = [await require("../donors/lastGiftWords").lastGiftRow(query, donor.org_id, donor.id)].filter(Boolean);
   const giftAmount  = giftRows[0] ? `$${Number(giftRows[0].amount).toLocaleString()}` : "";   // TRUST-1: no gift, no gift sentence (shared/giftSentence.js)
-  const words = (await GREET_READY).greetMerge((await import("../../shared/giftSentence.js")).withoutMissingGift(body || "", { hasGift: !!giftRows[0], hasTotal: Number(donor.total_giving) > 0 }), e(GREET.greetingName(donor)));
-  // FIX-277: the list of fields is the one the check before a send reads.
+  const words = (await import("../../shared/giftSentence.js")).withoutMissingGift(body || "", { hasGift: !!giftRows[0], hasTotal: Number(donor.total_giving) > 0 });
+  // FIX-277: what is filled, the greeting included, is what the check before a send fills.
   const values = { first_name: firstName, last_name: lastName, donor_name: e(donor.name), org_name: e(displayNameCase(orgName)),
     gift_amount: giftAmount, last_gift_amount: giftAmount, total_giving: totalGiving, year };   // FLOWS-18: last_gift_amount is the starters' name for the same gift
-  return require("../outreach/plainFields").fillPlain(words, f => values[f]);
+  return (await require("../outreach/plainFields").plainFiller(e(GREET.greetingName(donor)), f => values[f]))(words);
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 439
