@@ -266,6 +266,8 @@ function AppShell() {
   const [bannerDismissed,setBannerDismissed]=useState(false);
   const [exportingBanner,setExportingBanner]=useState(false);
   const [showPlanPicker,setShowPlanPicker]=useState(false);
+  const [billingSaid,setBillingSaid]=useState("");   // FIX-214: what a bar's button answered, beside the button
+  const [owed,setOwed]=useState(null);
   const [keeping,setKeeping]=useState(false); // FIX-32 Keep Steward in flight
   const [showInstallPrompt,setShowInstallPrompt]=useState(false);
   const [deferredPrompt,setDeferredPrompt]=useState(null);
@@ -660,6 +662,10 @@ function AppShell() {
   const BASE = {minHeight:"100vh",background:T.bg,fontFamily:"var(--font-sans)",overflowX:CLIP_X,maxWidth:"100vw"};
 
   const navPortfolio=usePortfolio(auth?.user?.role||null);   // ACCESS-2: only their people, so only the pages that answer (a hook: above the early returns)
+  // FIX-214: read-only over a failed payment: what is owed, for the bar's button. Reads only.
+  const owesRead=billing?.accessState==="read_only"&&billing?.subscriptionStatus==="past_due"&&auth?.user?.role==="admin";
+  useEffect(()=>{ if(owesRead) apiFetch("/billing/owed").then(setOwed).catch(()=>{}); },[owesRead]);
+
   if(loading) return <div style={{...BASE,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:16}}>
     <GlobalStyles/>
     <AppFonts/>
@@ -771,19 +777,35 @@ function AppShell() {
   const showTrialBanner=!bannerDismissed&&subStatus==="trialing"&&billing?.trialDaysLeft<=14;
   const showWarningBanner=accessState==="warning";
   const showReadOnlyBanner=isReadOnly;
+  const owes=showReadOnlyBanner&&subStatus==="past_due", isAdminHere=auth?.user?.role==="admin";
+  const refreshBilling=()=>apiFetch("/billing/status").then(setBilling).catch(()=>{});
 
   // FIX-32: "Keep Steward": a new Checkout on the plan already chosen. The
   // server carries the org's own trial end onto it, so the first charge stays
   // on the date the org was first promised.
   async function keepSteward(){
-    setKeeping(true);
+    setKeeping(true); setBillingSaid("");
     try{
       const r=await apiFetch("/billing/create-checkout",{method:"POST",body:JSON.stringify({keep:true,plan:billing?.plan})});
       window.location.href=r.url;
     }catch(e){
       setKeeping(false);
-      alert(billingErrorMessage(e,"Checkout could not be opened. Please try again."));
+      setBillingSaid(billingErrorMessage(e,"Checkout could not be opened. Please try again."));
+      if(e?.reopened) setTimeout(refreshBilling,6000);   // she reads it before the bar goes
     }
+  }
+  // FIX-214: somebody whose payment failed still has a plan, so the bar goes to Stripe's page for that payment and never
+  // to a second signup. `owed` is what Stripe says is unpaid, read when the bar is shown and again when it's pressed.
+  async function payOwed(){
+    setKeeping(true); setBillingSaid("");
+    try{
+      const o=await apiFetch("/billing/owed"); setOwed(o);
+      if(o.payUrl){ window.location.href=o.payUrl; return; }
+      if(o.message) setBillingSaid(o.message);
+      else if(o.state==="none"||!billing?.plan) setShowPlanPicker(true);
+      else { setKeeping(false); return keepSteward(); }   // paid already: the answer says so and opens her account
+    }catch(e){ setBillingSaid(billingErrorMessage(e,"What's owed couldn't be read just now. Please try again.")); }
+    setKeeping(false);
   }
   async function openPortal(){
     try{
@@ -1071,10 +1093,12 @@ function AppShell() {
         </button>
       </div>
     )}
-    {showReadOnlyBanner&&<div style={{background:T.terra700,borderBottom:"1px solid "+T.terracotta,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.terra200,flexWrap:"wrap"}}>
-      <span style={{flex:1,minWidth:200}}><strong style={{color:T.terra100}}>Your account is read-only.</strong> {subStatus==="trial_expired"?"Your free trial has ended.":"Your subscription has ended."} Export your data or reactivate to continue.</span>
-      {auth?.user?.role==="admin"&&<button onClick={exportDataFromBanner} disabled={exportingBanner} style={{background:"none",border:"1px solid "+T.terra200,borderRadius:8,color:T.terra200,fontSize:12,fontWeight:700,cursor:exportingBanner?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:exportingBanner?0.7:1}}>{exportingBanner?"Exporting…":"Export data →"}</button>}
-      <button onClick={()=>setShowPlanPicker(true)} style={{background:T.terra100,border:"none",borderRadius:8,color:T.terraText,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>Reactivate →</button>
+    {showReadOnlyBanner&&<div style={{background:T.terra700,borderBottom:"1px solid "+T.terracotta,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.inkInverse,flexWrap:"wrap"}}>
+      <span style={{flex:1,minWidth:200}}><strong style={{color:T.onFill}}>Your account is read-only.</strong> {owes?<span data-testid="owed-words">{billing?.payBy==="check"?"Your Steward invoice is past due. When it's paid, everything opens again.":owed?.count>1&&owed.message?owed.message:"Your last payment didn't go through. Pay it and everything opens again."}</span>:<>{subStatus==="trial_expired"?"Your free trial has ended.":"Your subscription has ended."} Export your data or reactivate to continue.</>}{billingSaid&&<span role="status" data-testid="billing-said" style={{display:"block",marginTop:4,color:T.terra100}}>{billingSaid}</span>}</span>
+      {auth?.user?.role==="admin"&&<button onClick={exportDataFromBanner} disabled={exportingBanner} style={{background:"none",border:"1px solid "+T.inkInverse,borderRadius:8,color:T.inkInverse,fontSize:12,fontWeight:700,cursor:exportingBanner?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:exportingBanner?0.7:1}}>{exportingBanner?"Exporting…":"Export data →"}</button>}
+      {owes
+        ?isAdminHere&&(billing?.payBy!=="check"||owed?.payUrl)&&<button data-testid="pay-owed" onClick={payOwed} disabled={keeping} title={keeping?"Opening Stripe's page":undefined} style={{background:T.terra100,border:"none",borderRadius:8,color:T.terraText,fontSize:12,fontWeight:700,cursor:keeping?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:keeping?0.7:1}}>{keeping?"Opening…":"Pay what's owed →"}</button>
+        :<button onClick={()=>setShowPlanPicker(true)} style={{background:T.terra100,border:"none",borderRadius:8,color:T.terraText,fontSize:12,fontWeight:700,cursor:"pointer",padding:"4px 12px",whiteSpace:"nowrap"}}>Reactivate →</button>}
     </div>}
     {!showReadOnlyBanner&&showWarningBanner&&subStatus==="past_due"&&<div style={{background:T.brassDeep,borderBottom:"1px solid "+T.gold600,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.gold100,flexWrap:"wrap"}}>
       <span style={{flex:1,minWidth:200}}>{billing?.payBy==="check"?<><strong style={{color:T.inkInverse}}>Your Steward invoice is past due.</strong> If your check is in the mail, there's nothing else to do.</>:<><strong style={{color:T.inkInverse}}>Your last payment didn't go through.</strong> Update your payment method to keep Steward active.</>}</span>
@@ -1091,6 +1115,7 @@ function AppShell() {
         the plan already chosen, on the same date. */}
     {billing?.trialCanceled&&<div data-testid="trial-canceled-banner" style={{background:T.bgElevated,borderBottom:"1px solid "+T.greenLine,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:T.sage400,flexWrap:"wrap"}}>
       <span style={{flex:1,minWidth:200}}><strong style={{color:T.inkInverse}}>{billing.trialCanceledSentence}</strong> Everything stays open until then.</span>
+      {billingSaid&&<span role="status" data-testid="billing-said" style={{flex:"1 1 260px",color:T.inkInverse}}>{billingSaid}</span>}
       {auth?.user?.role==="admin"&&<button data-testid="keep-steward" onClick={keepSteward} disabled={keeping} style={{background:T.gold500,border:"none",borderRadius:8,color:T.onBrass,fontSize:12,fontWeight:700,cursor:keeping?"not-allowed":"pointer",padding:"4px 12px",whiteSpace:"nowrap",opacity:keeping?0.7:1}}>{keeping?"Opening checkout...":"Keep Steward"}</button>}
     </div>}
     {showTrialBanner&&<div style={{background:billing.trialDaysLeft<=3?T.brassDeep:T.bgElevated,borderBottom:`1px solid ${billing.trialDaysLeft<=3?T.gold600:T.greenLine}`,padding:"9px 24px",display:"flex",alignItems:"center",gap:12,fontSize:13,color:billing.trialDaysLeft<=3?T.gold100:T.sage400}}>
@@ -1208,7 +1233,7 @@ function AppShell() {
     </ErrorBoundary>
     </div>
     </div>{/* /app-main */}
-    {showPlanPicker&&<Suspense fallback={null}><PlanPicker open={showPlanPicker} onClose={()=>setShowPlanPicker(false)}/></Suspense>}
+    {showPlanPicker&&<Suspense fallback={null}><PlanPicker open={showPlanPicker} onClose={()=>setShowPlanPicker(false)} onReopened={refreshBilling}/></Suspense>}
     {/* SHELVED — voice capture works but unproven adoption assumption, revisit later.
         Code intact, re-enable by uncommenting.
     {showVoiceMemo&&<VoiceMemoModal donors onClose={()=>setShowVoiceMemo(false)} onSaved={()=>loadData()}/>}

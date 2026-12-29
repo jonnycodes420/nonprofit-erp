@@ -35,7 +35,7 @@ if (!LOOPBACK && !process.argv.includes("--i-know-this-is-prod")) {
   process.exit(1);
 }
 const EMAIL = process.env.DEMO_EMAIL || "admin@creoarts.org";
-const PASSWORD = process.env.DEMO_PASSWORD || "demo1234";
+const PASSWORD = require("../lib/demoPassword").needPassword("DEMO_PASSWORD");
 const DRY = process.argv.includes("--dry-run");
 
 // ── A seeded PRNG, so the file is the same file every time ─────────────────

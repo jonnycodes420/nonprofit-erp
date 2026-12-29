@@ -24,6 +24,11 @@ async function run({ query, stripe, deps, now = Date.now() }) {
   const nc = await deps.nextCharges.nextCharges({ query, stripe }, { now });
   const charges = new Map();
   for (const r of nc.rows) if (r.orgId && r.on && r.on.startsWith(jan + "-") && WAITS.has(r.state) && !charges.has(r.orgId)) charges.set(r.orgId, r);
+  // FIX-214: an organization can have two rows, and what is wrong on either is wrong here.
+  for (const [id, row] of charges) {
+    const said = nc.rows.filter(r => r.orgId === id), extra = said.some(r => r.subscriptionId);
+    if (said.length > 1) charges.set(id, { ...row, problems: [...new Set(said.flatMap(r => r.problems))].filter(p => !(extra && p === deps.nextCharges.LISTED)) });
+  }
   const live = await LIVE.liveOrgIds(query, { fresh: true });
   const ids = [...new Set([...charges.keys(), ...live])];
   const orgs = ids.length ? await query(`SELECT * FROM orgs WHERE id = ANY(?) AND archived_at IS NULL ORDER BY name, id`, [ids]) : [];
@@ -32,8 +37,9 @@ async function run({ query, stripe, deps, now = Date.now() }) {
     const row = charges.get(org.id) || null;
     if (!row && org.org_kind === "demo") continue;
     let card = null;
-    if (row && stripe && nc.stripeRead && org.stripe_subscription_id) {
-      try { card = J.cardOfSub(await stripe.subscriptions.retrieve(org.stripe_subscription_id, { expand: deps.nextCharges.SUB_EXPAND })); }
+    const subId = row && (row.subscriptionId || org.stripe_subscription_id);
+    if (row && stripe && nc.stripeRead && subId) {
+      try { card = J.cardOfSub(await stripe.subscriptions.retrieve(subId, { expand: deps.nextCharges.SUB_EXPAND })); }
       catch (e) { if (e.code !== "resource_missing") console.warn(`[onboard6] card for ${org.id}: ${e.message}`); }
     }
     const c = await J.checksFor({ query, deps, org, row, card, jan, stripeRead: nc.stripeRead, stripeError: nc.stripeError, now });

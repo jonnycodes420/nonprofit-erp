@@ -25,7 +25,7 @@ const path = require("path");
 const guard = require("../lib/prodGuard");
 const BASE = guard.writerBase("http://localhost:5601"); // loopback default + --i-know-this-is-prod for remote (BUILD-55)
 const EMAIL = process.env.DEMO_EMAIL || "admin@creoarts.org";
-const PASSWORD = process.env.DEMO_PASSWORD || "demo1234";
+const PASSWORD = require("../lib/demoPassword").needPassword("DEMO_PASSWORD");
 const APPLY = process.argv.includes("--apply");
 
 const demoPhoto = (file) => "data:image/jpeg;base64," +

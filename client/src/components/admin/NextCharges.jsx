@@ -56,7 +56,7 @@ export default function NextCharges({ fetcher, A, SH }) {
                     style={{ borderBottom: `1px solid ${A.borderSub}`, boxShadow: bad ? `inset 3px 0 0 ${A.red}` : "none" }}>
                     <td style={{ ...td, fontSize: 13, fontWeight: 600, color: A.ink }}>
                       {r.orgName || "No organization"}
-                      {bad && <div data-testid="next-charge-problem" style={{ color: A.red, fontWeight: 500, fontSize: 12.5, marginTop: 4, maxWidth: 380, lineHeight: 1.5 }}>{r.problems.join(" ")}</div>}
+                      {bad && <div data-testid="next-charge-problem" style={{ color: A.red, fontWeight: 500, fontSize: 12.5, marginTop: 4, maxWidth: 380, lineHeight: 1.5 }}>{r.problems.join(" ")}{r.stripeUrl && <>{" "}<a data-testid="next-charge-stripe" href={r.stripeUrl} target="_blank" rel="noopener noreferrer" style={{ color: A.ink, fontWeight: 600, textDecoration: "underline", whiteSpace: "nowrap" }}>Open in Stripe</a></>}</div>}
                     </td>
                     <td style={td}>{r.plan || "Not set"}</td>
                     <td data-testid="next-charge-amount" style={{ ...td, color: A.ink, fontWeight: 600, whiteSpace: "nowrap" }}>{["canceling", "none"].includes(r.state) ? "Nothing" : usd(r.amountCents)}</td>

@@ -246,8 +246,8 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
     try{
       const r=await apiFetch("/billing/cancel",{method:"POST"});
       setCancelNote(r?.when==="now"
-        ? "Cancelled. You were never charged."
-        : "Cancelled. You will not be charged again and you keep access until the end of this billing period.");
+        ? (r.neverCharged ? "Cancelled. You were never charged." : "Cancelled. You will not be charged again.")
+        : r?.message||"Cancelled. You will not be charged again and you keep access until the end of this billing period.");
       apiFetch("/billing/status").then(setBilling).catch(()=>{});
     }catch(e){ setCancelNote(billingErrorMessage(e,"Couldn't cancel. Please try again, or reply to your Steward email and we'll do it for you.")); }
     finally{ setCancelBusy(false); }
@@ -256,12 +256,14 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
   // FIX-32: "Keep Steward" after a cancel inside the trial: a new Checkout
   // on the plan already chosen, ending its free period on the same date.
   const [keepBusy,setKeepBusy]=useState(false);
+  const [keepNote,setKeepNote]=useState("");   // FIX-214: said beside the button
   async function keepSteward(){
-    setKeepBusy(true);
+    setKeepBusy(true); setKeepNote("");
     try{
       const r=await apiFetch("/billing/create-checkout",{method:"POST",body:JSON.stringify({keep:true,plan:billing?.plan})});
       window.location.href=r.url;
-    }catch(e){ setKeepBusy(false); setCancelNote(billingErrorMessage(e,"Checkout could not be opened. Please try again.")); }
+    }catch(e){ setKeepBusy(false); setKeepNote(billingErrorMessage(e,"Checkout could not be opened. Please try again."));
+      if(e?.reopened) apiFetch("/billing/status").then(setBilling).catch(()=>{}); }
   }
 
   async function openBillingPortal(){
@@ -1078,8 +1080,10 @@ export function Settings({auth,logout,initialSection,initialTab,initialFocus,onN
               <div data-testid="settings-trial-canceled" style={{fontSize:13,color:T.ink,lineHeight:1.55,background:T.bg,border:`1px solid ${T.hair}`,borderRadius:10,padding:"12px 14px",display:"flex",alignItems:"center",gap:12,flexWrap:"wrap"}}>
                 <span style={{flex:1,minWidth:200}}><strong>{billing.trialCanceledSentence}</strong> Everything stays open until then.</span>
                 {isAdmin&&<button data-testid="settings-keep-steward" onClick={keepSteward} disabled={keepBusy} style={{background:T.greenMid,border:"none",borderRadius:8,padding:"9px 18px",color:T.onFill,fontSize:13,fontWeight:700,cursor:keepBusy?"wait":"pointer",opacity:keepBusy?0.7:1}}>{keepBusy?"Opening checkout...":"Keep Steward"}</button>}
+                {keepNote&&<div role="status" data-testid="settings-keep-note" style={{flex:"1 1 100%"}}>{keepNote}</div>}
               </div>
             )}
+            {keepNote&&!billing.trialCanceled&&<div role="status" data-testid="settings-keep-note" style={{fontSize:13,color:T.ink,lineHeight:1.55}}>{keepNote}</div>}
             {billing.firstChargeSentence&&(
               <div style={{fontSize:13,color:T.ink,lineHeight:1.55,background:T.bg,border:`1px solid ${T.hair}`,borderRadius:10,padding:"12px 14px"}}>
                 <strong>{billing.firstChargeSentence}</strong> Cancel any time before then and you pay nothing{billing.setupFee?.paid?" more":""}.

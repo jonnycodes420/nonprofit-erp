@@ -424,15 +424,17 @@ app.post("/admin/orgs/:id/change-plan", requireAuth, requireSuperAdmin, wrap(asy
   // nothing (there is no subscription) but told Settings, the band check and
   // `orgPlanTier` that the free period was over on the day it began.
   const [before] = await query(
-    `SELECT name, subscription_status, trial_ends_at, stripe_subscription_id, ${billingCustomerColumn()} AS customer FROM orgs WHERE id=?`, [req.params.id]);
+    `SELECT id, name, subscription_status, trial_ends_at, stripe_subscription_id, ${billingCustomerColumn()} AS customer FROM orgs WHERE id=?`, [req.params.id]);
   if (!before) return res.status(404).json({ error: "Org not found" });
   const trialRunning = before.subscription_status === "trialing"
     && before.trial_ends_at && new Date(before.trial_ends_at).getTime() > Date.now();
   let status = (plan === "trial" || trialRunning) ? "trialing" : "active";
 
   // FIX-175: with a subscription on file, the status is never this button's to say. Stripe is asked, and only read.
-  const held = await ORG.runningFor(billingStripe, before, before.customer);
-  if (held.state === "unread") return res.status(503).json({ error: "stripe_unreachable", message: ORG.UNREAD });
+  // FIX-214: asked by the organization's own id too, because one can run with no Stripe customer on file, and Next charges
+  // says to come here. With nothing on file at all a plan can still be granted while Stripe is away.
+  const held = await ORG.runningFor(billingStripe, before, before.customer), onFile = !!(before.customer || before.stripe_subscription_id);
+  if (held.state === "unread" && onFile) return res.status(503).json({ error: "stripe_unreachable", message: ORG.UNREAD });
   // Hers ended, or none is on file, and another runs for the same customer: Steward holds that one from here. Two or more
   // are charging her more than once, and which one to keep isn't Steward's to pick.
   if (held.count > 1) return res.status(409).json({ error: "several_running", message: `Stripe has ${held.count} running subscriptions for ${before.name}, so nothing was changed. Cancel the extra ones in Stripe, then pick the plan again.` });
@@ -443,8 +445,8 @@ app.post("/admin/orgs/:id/change-plan", requireAuth, requireSuperAdmin, wrap(asy
   if (held.state === "ended") sets.push("stripe_subscription_id=NULL", "billing_cancel_at=NULL", "billing_failed_cents=NULL", "billing_failed_at=NULL", "billing_next_attempt_at=NULL", "grace_until=NULL");
   if (held.other) {
     const D = require("./stripeDates");
-    sets.push("stripe_subscription_id=?", "billing_cancel_at=?", "current_period_end=COALESCE(?, current_period_end)", "trial_ends_at=COALESCE(?, trial_ends_at)");
-    params.push(held.sub.id, D.cancelDayOf(held.sub), D.periodEndOf(held.sub), D.iso(held.sub.trial_end));
+    sets.push("stripe_subscription_id=?", "billing_cancel_at=?", "current_period_end=COALESCE(?, current_period_end)", "trial_ends_at=COALESCE(?, trial_ends_at)", `${billingCustomerColumn()}=COALESCE(?, ${billingCustomerColumn()})`);
+    params.push(held.sub.id, D.cancelDayOf(held.sub), D.periodEndOf(held.sub), D.iso(held.sub.trial_end), D.idOf(held.sub.customer));
     if (status !== "past_due") sets.push("billing_failed_cents=NULL", "billing_failed_at=NULL", "billing_next_attempt_at=NULL", "grace_until=NULL");
   }
   // Newly past due here: the same seven days a failed payment gives.

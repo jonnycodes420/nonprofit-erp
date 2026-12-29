@@ -58,7 +58,7 @@ async function seedData() {
     [orgId, "CREO Arts", "Transformative arts education for underserved NYC youth", "47-1234567", 1]
   );
 
-  const hash = bcrypt.hashSync("demo1234", 10);
+  const hash = bcrypt.hashSync(require("../lib/demoPassword").bootPassword(), 10);
   await pool.query(
     // BUILD-86 C.3 — a REAL first name. The greeting, the actor stamp on every
     // write and the officer chip on every row all render this; "Admin User" on
