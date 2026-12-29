@@ -12,6 +12,7 @@ import { fmtDollars } from "./TaxReceiptsManager";
 import { fundDisplayName } from "../../../../shared/giftWords.js";   // FLOWS-15 item 4
 import AmountInput from "../inputs/AmountInput";   // FIX-70 item 4: the one money box
 import { amountsOk } from "../../lib/amountInput";
+import { goalChanged, onlyChanged } from "../../lib/onlyChanged";   // FIX-165
 
 // QrCodeBlock/EmbedCodeBlock now live in ./ShareBlocks (factored out so
 // non-Settings pages, e.g. the public peer-fundraiser manage page, can
@@ -208,11 +209,11 @@ export function FormOptionsBlock({pageId,isReadOnly}){
   },[pageId]);
   async function flip(key){
     if(!cfg||isReadOnly)return;
-    const next={...cfg,[key]:!cfg[key]};
     setBusy(key);setMsg("");
     try{
-      await apiFetch(`/giving-pages/${pageId}/form`,{method:"PUT",body:JSON.stringify({config:next})});
-      setCfg(next);
+      // FIX-165: only this choice is sent; the server changes it on the form as it is saved now.
+      const r=await apiFetch(`/giving-pages/${pageId}/form`,{method:"PUT",body:JSON.stringify({change:{[key]:!cfg[key]}})});
+      setCfg(r.config);
     }catch(e){setMsg(errorMessage(e,"That setting did not save."));}
     setBusy("");
   }
@@ -295,9 +296,10 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
     setSlugTouched(false);
     setShowAdd(true);
   }
+  const formOf=p=>({title:p.title,goalAmount:p.goal_amount!=null?String(p.goal_amount):"",story:p.story||"",imageUrl:p.image_url||"",fundId:p.fund_id||"",slug:p.slug,status:p.status,campaignId:p.campaign_id||""});
   function openEdit(p){
     setEditing(p);
-    setForm({title:p.title,goalAmount:p.goal_amount!=null?String(p.goal_amount):"",story:p.story||"",imageUrl:p.image_url||"",fundId:p.fund_id||"",slug:p.slug,status:p.status,campaignId:p.campaign_id||""});
+    setForm(formOf(p));
     setSlugTouched(true);
     setShowAdd(true);
   }
@@ -314,7 +316,8 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
     try{
       const body={title:form.title,goalAmount:form.goalAmount,story:form.story,imageUrl:form.imageUrl,fundId:form.fundId,slug:form.slug,status:form.status,campaignId:form.campaignId};
       if(editing){
-        const updated=await apiFetch(`/giving-pages/${editing.id}`,{method:"PUT",body:JSON.stringify(body)});
+        // FIX-165: only what she changed is sent. The rest is this list's copy, which can be older than the page.
+        const updated=await apiFetch(`/giving-pages/${editing.id}`,{method:"PUT",body:JSON.stringify(goalChanged(formOf(editing),body))});
         setPages(prev=>prev.map(p=>p.id===editing.id?updated:p));
       }else{
         const created=await apiFetch("/giving-pages",{method:"POST",body:JSON.stringify(body)});
@@ -347,13 +350,14 @@ export function GivingPagesManager({orgSlug,isAdmin,isReadOnly}){
   // the shared Undo putting both back.
   async function saveVolLink(p){
     if(!volLink||!volLink.title.trim())return;
+    const sent=onlyChanged({title:p.title,slug:p.slug},{title:volLink.title.trim(),slug:volLink.slug.trim()||volLink.title.trim()});   // FIX-165
     setSaving(true);
     try{
-      const updated=await apiFetch(`/giving-pages/${p.id}`,{method:"PUT",body:JSON.stringify({title:volLink.title.trim(),slug:volLink.slug.trim()||volLink.title.trim()})});
+      const updated=await apiFetch(`/giving-pages/${p.id}`,{method:"PUT",body:JSON.stringify(sent)});
       setPages(prev=>prev.map(x=>x.id===p.id?{...x,...updated,public_url:p.public_url?p.public_url.replace(/[^/]+$/,updated.slug):p.public_url}:x));
       setVolLink(null);
       offerUndo({undoAction:async()=>{
-        const back=await apiFetch(`/giving-pages/${p.id}`,{method:"PUT",body:JSON.stringify({title:p.title,slug:p.slug})});
+        const back=await apiFetch(`/giving-pages/${p.id}`,{method:"PUT",body:JSON.stringify(Object.fromEntries(Object.keys(sent).map(k=>[k,p[k]])))});
         setPages(prev=>prev.map(x=>x.id===p.id?{...x,...back,public_url:p.public_url}:x));
         return back;
       },message:`The link is now /${updated.slug}.`},"Saved");
