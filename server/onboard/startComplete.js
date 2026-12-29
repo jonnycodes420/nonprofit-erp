@@ -79,7 +79,7 @@ async function onCheckoutCompleted(session, { payBy = null } = {}) {
     const plan = (session.metadata && session.metadata.plan) || `${link.tier_id}_monthly`;
     const status = door.sub ? standing(door.sub) : "trialing";
     NEWS.kept(await run(`UPDATE orgs SET plan=?, subscription_status=?, trial_ends_at=?, stripe_subscription_id=?,
-                 signed_at = COALESCE(signed_at, ?), ${NEWS.paidUp(status)}, billing_cancel_at=?,
+                 signed_at = COALESCE(signed_at, ?), ${status === "past_due" ? NEWS.OWES : NEWS.PAID_UP}, billing_cancel_at=?,
                  billing_card_saved_at = ${byCheck ? "billing_card_saved_at" : "COALESCE(billing_card_saved_at, NOW())"},
                  billing_card_brand = COALESCE(?, billing_card_brand), billing_card_last4 = COALESCE(?, billing_card_last4)
                  ${customerId ? `, ${billingCustomerColumn()} = ?` : ""}

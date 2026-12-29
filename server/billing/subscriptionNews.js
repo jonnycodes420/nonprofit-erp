@@ -61,7 +61,7 @@ async function attaching({ query, stripe }, orgId, subId) {
 }
 // The row changed while Stripe was being asked: not saved, so it is told again and read afresh.
 const kept = (r, orgId) => { if (!r.changes) throw new Error(`${orgId}'s subscription changed while a Checkout was being saved`); };
-// What a new subscription on her row does to the last one's failed payment. SQL, for the UPDATE that attaches it.
-const paidUp = status => (status === "past_due" ? "grace_until=COALESCE(grace_until, NOW() + INTERVAL '7 days')"
-  : "grace_until=NULL, billing_failed_cents=NULL, billing_failed_at=NULL, billing_next_attempt_at=NULL");
-module.exports = { newsFor, attaching, kept, paidUp };
+// What a new subscription on her row does to the last one's failed payment. Fixed SQL, for the UPDATE that attaches it.
+const OWES = "grace_until=COALESCE(grace_until, NOW() + INTERVAL '7 days')";
+const PAID_UP = "grace_until=NULL, billing_failed_cents=NULL, billing_failed_at=NULL, billing_next_attempt_at=NULL";
+module.exports = { newsFor, attaching, kept, OWES, PAID_UP };

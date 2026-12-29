@@ -14,7 +14,7 @@ const CLOSE = require("../billing/closeDone");   // BILL-1: the one door to clos
 const FOOTER = require("../../shared/billing/invoiceFooter");   // PAYCHECK-1: the check line on her invoices
 const { CHECK_LINE } = require("../../shared/billing/payByCheck");
 const ORG = require("../orgs/billingOrg");
-const { newsFor, attaching, kept, paidUp } = require("../billing/subscriptionNews");   // FIX-175
+const { newsFor, attaching, kept, OWES, PAID_UP } = require("../billing/subscriptionNews");   // FIX-175
 const { withTransaction, queryTx, runTx } = require("../db/query");
 const ORG_KIND = require("../orgs/orgKind");   // ADMIN-CLEAN: real subscription amounts
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
@@ -133,7 +133,7 @@ app.post("/billing/webhook", express.raw({ type: "application/json" }), async (r
         if (door.attach) kept(await run(
           `UPDATE orgs SET plan=?, subscription_status=?, stripe_subscription_id=?, current_period_end=?,
                   trial_ends_at=COALESCE(?, trial_ends_at),
-                  ${paidUp(status)}, billing_cancel_at=? WHERE ${HELD}`,
+                  ${status === "past_due" ? OWES : PAID_UP}, billing_cancel_at=? WHERE ${HELD}`,
           [plan, status, STRIPE_DATES.idOf(obj.subscription), periodEnd, trialEnd, cancelDay, orgId, door.held]
         ), orgId);
         if (subMrrCents != null && door.attach) await recordBillingMrr(orgId, subMrrCents);
@@ -506,7 +506,7 @@ async function provisionOrgFromCloseLink(session) {
     }
     const standing = sub ? ORG.standing(sub) : "trialing";
     kept(await run(
-      `UPDATE orgs SET plan=?, subscription_status=?, signed_at=?, trial_ends_at=?, ${paidUp(standing)}, billing_cancel_at=?,
+      `UPDATE orgs SET plan=?, subscription_status=?, signed_at=?, trial_ends_at=?, ${standing === "past_due" ? OWES : PAID_UP}, billing_cancel_at=?,
                        stripe_subscription_id=?, close_link_id=?, ${billingCustomerColumn()}=?
         WHERE ${HELD}`,
       [plan.id, standing, signedAt.toISOString(), trialEndsAt.toISOString(), STRIPE_DATES.cancelDayOf(sub), subId, closeLinkId, customerId, attachToOrgId, door.held]
