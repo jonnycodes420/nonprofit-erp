@@ -151,7 +151,7 @@ async function meetingsOnTheOrgClock({ ORG, APP, ok, q, api, signedIn, leg }) {
   };
   const row = async id => (await q(`SELECT starts_at, ends_at FROM calendar_events WHERE id=$1`, [id]))[0];
   const stepOf = async id => { const [s] = await q(`SELECT due_date::text AS d, due_time AS t FROM threads WHERE org_id=$1 AND calendar_event_id=$2`, [ORG, id]); return s ? `${s.d.slice(0, 10)}T${s.t}` : null; };
-  const onDay = async (p, day) => { await p.goto(`${APP}/app/calendar?day=${day}`, { waitUntil: "domcontentloaded" }); const b = p.locator('[data-testid="cal-item"][data-type="meeting"]').first(); await b.waitFor({ timeout: 30000 }); return b; };
+  const onDay = async (p, day) => { await p.goto(`${APP}/app/calendar?day=${day}`, { waitUntil: "domcontentloaded" }); const b = p.locator(`[data-testid="cal-col"][data-day="${day}"] [data-testid="cal-item"][data-type="meeting"]`).first(); await b.waitFor({ timeout: 30000 }); return b; };
   const moved = p => p.waitForResponse(r => /\/move$/.test(r.url()) && r.request().method() === "POST", { timeout: 15000 });
 
   await leg("§2c Reschedule over a clock change", async () => {
@@ -178,9 +178,9 @@ async function meetingsOnTheOrgClock({ ORG, APP, ok, q, api, signedIn, leg }) {
     const ctx = await signedIn({ timezoneId: "America/Los_Angeles", viewport: { width: 1440, height: 1000 } }), p = await ctx.newPage();
     try {
       const m = await at9("d_f222_drag", plus(spring, -1), "14"), b = await (await onDay(p, plus(spring, -1))).boundingBox(), w = (await T(p, "cal-col").first().boundingBox()).width;
-      const done = moved(p); await p.mouse.move(b.x + 20, b.y + 10); await p.mouse.down(); await p.mouse.move(b.x + 20 + w / 2, b.y + 10); await p.mouse.move(b.x + 20 + w, b.y + 10); await p.mouse.up(); await done;
+      const done = moved(p); await p.mouse.move(b.x + 20, b.y + 10); await p.mouse.down(); await p.mouse.move(b.x + 20 + w / 2, b.y + 10); await p.mouse.move(b.x + 20 + w, b.y + 10); await p.mouse.up(); const sent = await done;
       const r = await row(m.id);
-      ok("§2c a drag from Saturday 9 AM to the Sunday the clocks change lands on 9 AM, for an hour", wall(r.starts_at) === `${spring}T09:00` && r.ends_at - r.starts_at === 3600e3, wall(r.starts_at));
+      ok("§2c a drag from Saturday 9 AM to the Sunday the clocks change lands on 9 AM, for an hour", wall(r.starts_at) === `${spring}T09:00` && r.ends_at - r.starts_at === 3600e3, { at: wall(r.starts_at), sent: sent.request().postData(), said: await sent.text() });
     } finally { await ctx.close(); }
   });
   await leg("§2c moved elsewhere while Move it is open", async () => {

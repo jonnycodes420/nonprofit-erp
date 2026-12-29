@@ -112,22 +112,22 @@ function TimeForm({ startsAt = null, endsAt = null, onSubmit, submitLabel, busy,
   const held = (new Date(endsAt) - new Date(startsAt)) / 60000, given = { at: startsAt || nextWeek, long: startsAt && held > 0 ? held : 60 };
   const [typed, setTyped] = useState({});   // only what she changed
   const [err, setErr] = useState("");
-  const saving = useRef(false), [pressed, setPressed] = useState(false);   // it says Saving… from the press: the zone is waited for first
+  const going = useRef(false), [pressed, setPressed] = useState(false), saving = busy || pressed;   // it says Saving… from the press: the zone is waited for first
   const was = orgClock(given.at, zone), shownLong = Math.max(1, Math.round(given.long));
   const { date = was.slice(0, 10), time = was.slice(11), mins = shownLong } = typed;
   const sameStart = startsAt && `${date}T${time}` === was, sameLong = Number(mins) === shownLong;
   const type = x => { setErr(""); setTyped(t => ({ ...t, ...x })); };
   const go = async e => {
     e.preventDefault();
-    if (saving.current) return;
+    if (going.current) return;
     const why = !date ? "Choose the day first." : !time ? "Choose the time first." : !(Number(mins) > 0) ? "Say how many minutes it is." : "";
     if (why) { setErr(why); return; }
-    saving.current = true; setPressed(true); setErr("");
+    going.current = true; setPressed(true); setErr("");
     try {
       await sure();
       await onSubmit({ ...(sameStart ? { startsAt } : { date, time, zone }), ...(sameStart && sameLong ? { endsAt } : { minutes: sameLong ? given.long : Number(mins) }) });
     } catch (x) { setErr(x?.sentence || errorMessage(x, "Nothing was saved.")); }
-    saving.current = false; setPressed(false);
+    going.current = false; setPressed(false);
   };
   const note = meetingNote(`${date}T${time}`, zone, sameStart ? Date.parse(startsAt) : undefined);
   return (
@@ -141,7 +141,7 @@ function TimeForm({ startsAt = null, endsAt = null, onSubmit, submitLabel, busy,
       {note && <div data-testid="meeting-time-note" style={{ width: "100%", fontSize: 13, lineHeight: 1.45 }}>{note}</div>}
       {extra}
       {err && <div role="alert" data-testid="meeting-time-why" style={{ width: "100%", fontSize: 13, lineHeight: 1.45 }}>{err}</div>}
-      <button type="submit" disabled={busy || pressed} style={{ ...btnPrimary, opacity: busy || pressed ? 0.6 : 1 }}>{busy || pressed ? "Saving…" : submitLabel}</button>
+      <button type="submit" disabled={saving} style={{ ...btnPrimary, opacity: saving ? 0.6 : 1 }}>{saving ? "Saving…" : submitLabel}</button>
     </form>
   );
 }
