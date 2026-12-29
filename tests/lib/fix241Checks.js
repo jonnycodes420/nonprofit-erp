@@ -172,8 +172,10 @@ async function checks({ ok, api, q, tok, ORG, slug, BASE, findAnywhere, totals }
   for (const [id, who] of [["sc_fx1", right], ["sc_fx2", twin]]) await q("INSERT INTO gift_soft_credits (id, org_id, gift_id, donor_id, amount, created_by) VALUES ($1,$2,$3,$4,40,'system:test')", [id, ORG, shared, who]);
   const credits = async () => JSON.stringify(await q("SELECT id, donor_id, amount::text FROM gift_soft_credits WHERE org_id=$1 AND gift_id=$2 ORDER BY id", [ORG, shared]));
   const two2 = async () => JSON.stringify(await q("SELECT to_jsonb(d.*) - 'updated_at' AS d FROM donors d WHERE id = ANY($1) ORDER BY id", [[right, twin]]));
-  const creditsWas = await credits(), twoWas = await two2();
   await api("POST", `/data-health/merges/${await merge(right, slip)}/undo`, tok, {});
+  // The same phone, but Alban's own now: typed for them after the Undo.
+  await q("UPDATE donors SET phone='555-0195' WHERE id=$1", [right]);
+  const creditsWas = await credits(), twoWas = await two2();
   const next = await merge(twin, right), copy = async () => JSON.stringify(await q("SELECT set_aside, gift_undo, kept_before, merged_before FROM donor_merges WHERE id=$1", [next])), copyWas = await copy();
   ok("setup: the right merge set a credit aside", (await q("SELECT jsonb_array_length(set_aside) AS n FROM donor_merges WHERE id=$1", [next]))[0].n === 1);
   await erase(slip);
