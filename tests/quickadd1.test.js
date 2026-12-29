@@ -294,6 +294,17 @@ const donorNamed = async name => (await q(`SELECT * FROM donors WHERE org_id=$1 
     ok("§B8 after Save and add another, the next letters typed are in From", (await tid("record-gift-who").inputValue().catch(() => "gone")) === "Jasper Qui", await at());
     await tid("record-gift-matches").getByText("Jasper Quillon").first().click({ timeout: 10000 }); await pg.waitForTimeout(200);
     ok("§B8 choosing a person puts the cursor in Amount", (await at()) === "record-gift-amount", await at());
+    // Jarvis, 29 Dec: Enter in From picked nobody, so the amount was typed into the name. Red: take onKeyDown off From.
+    await tid("record-gift-who").fill(""); await tid("record-gift-who").focus();
+    await pg.keyboard.type("Jasper Quil"); await pg.keyboard.press("Enter"); await pg.waitForFunction(() => document.activeElement?.dataset.testid === "record-gift-amount", null, { timeout: 8000 }).catch(() => {});
+    ok("§B8 Enter in From picks the one match, pressed even before the matches are in, and the cursor is in Amount", (await at()) === "record-gift-amount" && (await tid("record-gift-who").inputValue()) === "Jasper Quillon", await at());
+    await tid("record-gift-who").fill("qa1.example.org"); await tid("record-gift-match").nth(1).waitFor({ timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(500);
+    await tid("record-gift-who").press("Enter"); await pg.waitForTimeout(200);
+    const many = await pg.locator('[data-testid="record-gift-match"]').evaluateAll(els => els.map(e => [e.getAttribute("aria-selected"), e.querySelector("span").textContent]));
+    ok("§B8 with several matches the first Enter only marks one: nobody is picked unseen", many.length > 1 && many[0][0] === "true" && many.filter(m => m[0] === "true").length === 1 && (await at()) === "record-gift-who", { many, at: await at() });
+    await pg.keyboard.press("ArrowDown"); await pg.keyboard.press("Enter"); await pg.waitForTimeout(300);
+    ok("§B8 the arrow moves the mark, and Enter picks the marked person", (await tid("record-gift-who").inputValue()) === (many[1] && many[1][1]) && (await at()) === "record-gift-amount", { many, who: await tid("record-gift-who").inputValue() });
+    await tid("record-gift-who").fill("Jasper Quillon"); await tid("record-gift-match").first().click({ timeout: 10000 }); await pg.waitForTimeout(200);
     await pg.route("**/donors/*/gifts", r => (r.request().method() === "POST" ? r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"no"}' }) : r.continue()));
     await pg.keyboard.type("25"); await tid("record-gift-save-another").click();
     await tid("record-gift").getByRole("alert").first().waitFor({ timeout: 10000 }).catch(() => {}); await pg.waitForTimeout(300);

@@ -356,6 +356,21 @@ async function fix192ArchivedTakesNobody(tok) {
   ok("§FIX-192 a payment under way when the event was archived is kept: the gift, the place and the email",
     (await gifts()).length === giftsBefore + 1 && ivyGift && ivyGift.amount === 40 && ivyGift.event_id === EVENT && ivy.status !== "cancelled" && Number(ivy.quantity) === 1 && !!ivyMail, { ivy, ivyGift, mail: !!ivyMail });
 
+  // Jarvis, 29 Dec: the page was taken down while somebody was paying, and Stripe sent them back to a bare "Not found".
+  // Red: look the event up by its address only.
+  await q(`UPDATE event_seat_holds SET stripe_session_id='cs_ev2_192' WHERE org_id=$1 AND LOWER(email)='ivy@ev2.test'`, [ORG]);
+  await q(`UPDATE events SET public_slug=NULL, previous_slug=NULL WHERE id=$1`, [EVENT]);
+  const back = async path => { const r = await fetch(`${BASE}/e/${SLUG}${path}`); return { status: r.status, html: await r.text() }; };
+  const paidBack = await back("/thanks?s=cs_ev2_192"), stranger = await back("/thanks?s=cs_nobody"), gaveBack = await back("?gave=1"), plainBack = await back("");
+  ok("§FIX-192 paid while the page was being taken down: they come back to their ticket, with no link to the address that is gone",
+    paidBack.status === 200 && /You are coming, Ivy/.test(paidBack.html) && !/\/e\/null|calendar\.ics/.test(paidBack.html), { status: paidBack.status, html: paidBack.html.slice(-400) });
+  ok("§FIX-192 ...an unknown payment shows nothing about the event", stranger.status === 404 && !/Shore Run|Ivy/.test(stranger.html) && /That page is not here/.test(stranger.html), stranger.status);
+  ok("§FIX-192 ...and somebody who gave is thanked, and told about their receipt", /If you finished paying, your gift went through/.test(gaveBack.html) && /That page is not here/.test(plainBack.html), gaveBack.status);
+  await q(`UPDATE events SET status='cancelled' WHERE id=$1`, [EVENT]);
+  const cancelledBack = await back("/thanks?s=cs_ev2_192");
+  ok("§FIX-192 ...and if the event was cancelled it says so, never \"You are coming\"", cancelledBack.status === 200 && /This event has been cancelled/.test(cancelledBack.html) && !/You are coming/.test(cancelledBack.html), cancelledBack.status);
+  await q(`UPDATE events SET status='upcoming', public_slug=$2 WHERE id=$1`, [EVENT, SLUG]);
+
   const backAgain = await api("POST", `/events/${EVENT}/unarchive`, tok, {});
   const again = await page(), againDoors = await doors();
   ok("§FIX-192 brought back, everything opens again", backAgain.status === 200 && !again.html.includes(CLOSED) && /action="[^"]*\/(checkout|register)"/.test(again.html) && allOpen(againDoors), againDoors);
