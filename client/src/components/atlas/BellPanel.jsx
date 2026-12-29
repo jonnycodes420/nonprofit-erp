@@ -25,7 +25,7 @@ function Glyph({ of: G, lit }) {
 const btn = (primary, tall) => ({ background: primary ? T.greenDk : T.white, color: primary ? T.onFill : T.ink, border: "1px solid " + (primary ? T.greenLine : T.bg3), borderRadius: 8,
   padding: "0 13px", fontSize: 13.5, fontWeight: 500, cursor: "pointer", minHeight: tall ? 44 : 32, fontFamily: "inherit" });
 
-function Line({ it, lit, busy, act, open, onGift, tall }) {
+function Line({ it, lit, busy, act, open, onGift, tall, stayed }) {
   const go = open(it), letGo = letGoPath(it), record = it.waits && TAP[it.kind];
   const buttons = (it.waits && it.opens) || record || letGo || it.undoable || (it.undoAll && it.requestId);
   const words = <>
@@ -45,10 +45,11 @@ function Line({ it, lit, busy, act, open, onGift, tall }) {
       {buttons && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: `0 ${PAD}px 12px ${PAD + 44}px` }}>
         {it.waits && it.opens && <button type="button" data-testid="atlas-note-answer" disabled={busy} onClick={go} style={btn(true, tall)}>Answer</button>}
         {record && <button type="button" data-testid="atlas-note-tap" disabled={busy} onClick={() => (it.kind === "gift" || it.kind === "pledge" ? onGift(it) : act(`/atlas/actions/${it.id}/yes`, { cardToken: it.token }))} style={btn(true, tall)}>{record}</button>}
-        {it.undoable && <button type="button" data-testid="atlas-note-undo" disabled={busy} onClick={() => act(`/atlas/actions/${it.id}/undo`)} style={btn(false, tall)}>Undo</button>}
-        {!it.undoable && it.undoAll && it.requestId && <button type="button" data-testid="atlas-note-undo-all" disabled={busy} onClick={() => act(`/atlas/${encodeURIComponent(it.requestId)}/undo`)} style={btn(false, tall)}>Undo all</button>}
+        {it.undoable && <button type="button" data-testid="atlas-note-undo" disabled={busy} onClick={() => act(`/atlas/actions/${it.id}/undo`, null, it.id)} style={btn(false, tall)}>Undo</button>}
+        {!it.undoable && it.undoAll && it.requestId && <button type="button" data-testid="atlas-note-undo-all" disabled={busy} onClick={() => act(`/atlas/${encodeURIComponent(it.requestId)}/undo`, null, it.id)} style={btn(false, tall)}>Undo all</button>}
         {letGo && <button type="button" data-testid="atlas-note-letgo" aria-label={DISMISS_SAYS[it.kind] || "Dismiss"} title={DISMISS_SAYS[it.kind] || "Dismiss"} disabled={busy} onClick={() => act(letGo)} style={btn(false, tall)}>Dismiss</button>}
       </div>}
+      {stayed && <div role="status" data-testid="atlas-note-stayed" style={{ fontSize: 13, lineHeight: 1.4, color: T.ink, padding: `0 ${PAD}px 12px ${PAD + 44}px`, overflowWrap: "anywhere" }}>{stayed}</div>}
     </div>
   );
 }
@@ -65,7 +66,7 @@ const phoneRows = ({ cents, mine }) => {
 
 // shut() closes the panel and leaves the focus to what opens next; close() hands it back to the bell. fresh: the ids that are
 // new to her, kept until the panel closes.
-export function BellPanel({ data, fresh, busy, act, onNavigate, shut, onGift, close, closeRef, retry, phoneSize }) {
+export function BellPanel({ data, stay, fresh, busy, act, onNavigate, shut, onGift, close, closeRef, retry, phoneSize }) {
   const [more, setMore] = useState(() => (phoneSize ? phoneRows(phoneSize) : null));   // the line whose rows are open ("26 more gifts of $250 or more")
   useEffect(() => { if (closeRef.current) closeRef.current.focus(); }, [closeRef]);
   const tall = isPhone(), failed = data.failed || [];
@@ -100,7 +101,7 @@ export function BellPanel({ data, fresh, busy, act, onNavigate, shut, onGift, cl
         {sections.map(([name, list]) => (
           <section key={name} aria-label={name}>
             <h3 style={{ margin: 0, fontSize: 13, fontWeight: 500, color: T.ink3, padding: `12px ${PAD}px 6px`, fontFamily: "inherit" }}>{name}</h3>
-            {list.map(it => <Line key={it.id} it={it} lit={!it.waits && fresh.has(it.id)} busy={busy} act={act} open={open} onGift={onGift} tall={tall} />)}
+            {list.map(it => <Line key={it.id} it={it} lit={!it.waits && fresh.has(it.id)} busy={busy} act={act} open={open} onGift={onGift} tall={tall} stayed={stay && stay.id === it.id ? stay.sentence : null} />)}
           </section>))}
       </div>
       <div style={{ flex: "none", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: `12px ${PAD}px`, borderTop: "1px solid " + T.hair }}>
