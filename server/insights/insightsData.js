@@ -27,8 +27,9 @@ async function rowsFor(orgId) {
                   CASE WHEN imported_import_id IS NOT NULL THEN ROUND(COALESCE(imported_last_gift_amount, 0) * 100)::bigint ELSE 0 END AS stated_last_cents,
                   CASE WHEN imported_import_id IS NOT NULL THEN LEFT(imported_first_gift_date::text, 10) END AS stated_first,
                   CASE WHEN imported_import_id IS NOT NULL THEN LEFT(imported_last_gift_date::text, 10) END AS stated_last
-             FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(is_sample,false)=false`, [orgId]),
-    query(`SELECT id, name FROM households WHERE org_id=?`, [orgId]),
+             FROM donors WHERE org_id=? AND deleted_at IS NULL AND erased_at IS NULL AND COALESCE(is_sample,false)=false
+            ORDER BY total_giving DESC NULLS LAST, id`, [orgId]),   // one order; the household's main person is put first below
+    query(`SELECT id, name, primary_donor_id FROM households WHERE org_id=?`, [orgId]),
     // FIX-81 item 3: a gift is worth what is left of it after a refund (shared/numbers/refunds.js), in every ask and sum here
     query(`SELECT g.id, g.donor_id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS amount, g.date::text AS date, g.memo, g.notes, g.campaign, g.payment_method, g.gift_type, g.type,
                   ${require("../../shared/numbers/thanks").THANKED("g")} AS thanked,   -- FIX-85: "thanked" is said only where it is on record
@@ -59,6 +60,10 @@ async function rowsFor(orgId) {
     query(`SELECT DISTINCT ON (kind, item_key) kind, item_key, state, until::text AS until FROM insight_outcomes WHERE org_id=? ORDER BY kind, item_key, created_at DESC`, [orgId]),
     query(`SELECT id, name FROM imports WHERE org_id=?`, [orgId]),
   ]);
+  // One order for a household's people: its main person, then who gave most (householdExport.js's rule). The first of them is
+  // the one its move starts with, and with no order the database could put a different one first on the next read.
+  const main = new Set(households.map(h => h.primary_donor_id).filter(Boolean));
+  people.sort((a, b) => main.has(b.id) - main.has(a.id));   // a stable sort: the rest keep the order they were read in
   const inst = new Map();
   for (const i of installments) (inst.get(i.pledge_id) || inst.set(i.pledge_id, []).get(i.pledge_id)).push(i);
   return {
@@ -99,7 +104,7 @@ async function roomKnownFor(orgId, rows) {
 // day's answer built on the old code stayed "fresh" until a gift moved
 // ("Create tasks for Nov 1" and a $75,000 ask after the fix was live).
 // Bump it whenever computeInsights' output changes for the same rows.
-const ENGINE = "fix159-2026-12-28";   // FIX-159: nobody in a household marked do not ask for money is a move that asks. FIX-92: nobody is asked while a gift of theirs is on its way. FIX-85: a call needs a number, an ask on record holds the next, a running monthly gift is never slipping. FIX-81: a gift partly refunded counts at what is left. HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
+const ENGINE = "household-order1-2026-12-29";   // HOUSEHOLD-ORDER-1: a household starts with its main person, then who gave most. FIX-159: nobody in a household marked do not ask for money is a move that asks. FIX-92: nobody is asked while a gift of theirs is on its way. FIX-85: a call needs a number, an ask on record holds the next, a running monthly gift is never slipping. FIX-81: a gift partly refunded counts at what is left. HONEST-16: an amount nobody confirmed is at no stake. HONEST-15: nobody held for a thank-you is asked. NUMBERS-11: a move counts gifts, not days, and names each gift of a day (was flows14-2026-11-16)
 async function fingerprint(orgId) {
   // FIX-96: read when one of the tables it names changes, not on every open; its answer is the same words either way.
   const [f] = await require("../orgs/orgFacts").rows(orgId, ["gifts", "pledges", "donors", "insight_outcomes", "insight_reviews", "insight_links", "orgs"], `SELECT

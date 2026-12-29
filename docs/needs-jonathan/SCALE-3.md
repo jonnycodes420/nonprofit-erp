@@ -4,7 +4,7 @@ Do nothing until the Capacity card on /ops (Machine tab) says to. It reads each 
 
 **When it says "Add a second web replica"** (web event-loop lag p95 over 100 ms, or request p95 over 800 ms, three days in a row):
 0. SCALE-4: first the connection budget. Two replicas need web replicas × 13 × 2 + 6 = 58 connections during a deploy, and the pooler holds 40. The card now says when a replica does not fit; do Option A or B in `docs/needs-jonathan/SCALE-4.md` before step 1.
-1. Railway, project nonprofit-erp, production, service `nonprofit-erp` (web): Variables, add `STEWARD_PROCESS=web` (if not already there) and `WEB_REPLICAS=2`.
+1. Railway, project nonprofit-erp, production, service `Steward` (web): Variables, add `STEWARD_PROCESS=web` (if not already there) and `WEB_REPLICAS=2`.
 2. Same service, Settings, Deploy, **Replicas 2**. Save; Railway redeploys.
 3. Check: the Capacity card shows two "Web event-loop lag" lines within ten minutes, one per replica, and `npm run status` is green.
 To undo: Replicas 1 and `WEB_REPLICAS=1` (or remove it).

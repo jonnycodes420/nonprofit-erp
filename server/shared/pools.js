@@ -3,6 +3,7 @@
 "use strict";
 const { Pool } = require("pg");
 const LIMITS = require("./requestLimits");
+const LOST = require("./connectionLost");   // FIX-197
 const { toQuery } = require("../db/sql");   // REDTEAM-2
 const { carry } = require("../db/orgScope");   // FIX-99
 
@@ -59,7 +60,7 @@ const asItself = (client, done) => {
   client.query("SET ROLE NONE", end);
 };
 function setPool() {
-  return _setPool || (_setPool = new Pool({
+  return _setPool || (_setPool = LOST.survive(new Pool({
     Client: require("../db/changeActor").marked(require("pg").Client),   // FIX-99: its statements are watched as the main pool's are
     verify: asItself,
     ...require("./dbTls").poolTls(),   // REDTEAM-2: the same certificate check as the main pool
@@ -76,15 +77,10 @@ function setPool() {
     max: SET_POOL_MAX,
     idleTimeoutMillis: 5 * 60 * 1000,
     allowExitOnIdle: true,
-  }));
-}
-function setPoolReady() {
-  const p = setPool();
-  if (!p.listenerCount("error")) p.on("error", err => console.error("[db] set-wise pool connection dropped:", err.message));
-  return p;
+  }), "set-wise pool"));
 }
 // LOAD-1: under a web request's limit and cancel, like every main-pool read.
-const checkoutSet = () => LIMITS.checkout(setPoolReady());
+const checkoutSet = () => LIMITS.checkout(setPool());
 // ? as Postgres's $1, $2, ..., as query.js's helpers do it.
 function dollarParams(text) { let i = 0; return String(text).replace(/\?/g, () => "$" + (++i)); }
 async function querySetwise(statement, params = []) {
@@ -125,6 +121,7 @@ function poolSignalsNow() {
 function stats(main) {
   return { max: POOL_MAX, total: main.totalCount, idle: main.idleCount, waiting: main.waitingCount,
     set: { max: SET_POOL_MAX, total: _setPool ? _setPool.totalCount : 0 }, name: PROCESS_NAME,
+    dropped: LOST.stats(),   // FIX-197: connections that dropped since this process started, and when the last one did
     // LOAD-1: waits for a connection that gave up, statements stopped at their limit, reads cancelled.
     limits: LIMITS.stats(), perRequest: { max: PER_REQUEST_MAX, peak: LIMITS.stats().perRequestPeak, waits: LIMITS.stats().capWaits, overCap: LIMITS.stats().overCap,
       personPeak: LIMITS.stats().personPeak },
@@ -134,4 +131,4 @@ function stats(main) {
     reportLane: require("./reportLane").stats() };
 }
 
-module.exports = { asItself, PER_REQUEST_MAX, POOL_MAX, SET_POOL_MAX, PROCESS_NAME, APP_NAME, isPoolFull, setPool, setPoolReady, querySetwise, stats };
+module.exports = { asItself, PER_REQUEST_MAX, POOL_MAX, SET_POOL_MAX, PROCESS_NAME, APP_NAME, isPoolFull, setPool, querySetwise, stats };

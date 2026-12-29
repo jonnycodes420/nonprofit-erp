@@ -574,12 +574,13 @@ async function main() {
   const wantSplit = addrCells.filter(r => CLEAN_ADDR.test(cell(r, 4))).length, wantCheck = addrCells.length - wantSplit;
   const wantPhoneBad = cRows.filter(r => cell(r, 2) && /incorrect number|wrong number/i.test(cell(r, 5))).length;
   const wantAddrBad = cRows.filter(r => cell(r, 4) && /got returned|returned mail/i.test(cell(r, 5))).length;
-  // rows that name one person: the same email, or the same name (no email that disagrees)
+  // rows that name one person: the same email and the same name, or the same name (no email that disagrees). Two couples in the file
+  // share an email (rows 298 and 299, 588 and 589), and each of the four is their own person (FIX-152)
   const comp = cRows.map((_, i) => i), root = i => (comp[i] === i ? i : (comp[i] = root(comp[i])));
   const firstBy = new Map();
   cRows.forEach((r, i) => {
     const em = cell(r, 3).toLowerCase(), nm = `${cell(r, 1).replace(/^(dr|mr|mrs|ms|rev)\.?\s+/i, "")} ${cell(r, 0)}`.trim().toLowerCase();   // "Dr. Sellie" is Sellie
-    for (const k of [em && "e:" + em, "n:" + nm].filter(Boolean)) {
+    for (const k of [em && `e:${em} ${nm}`, "n:" + nm].filter(Boolean)) {
       if (!firstBy.has(k)) { firstBy.set(k, i); continue; }
       const j = firstBy.get(k), ej = cell(cRows[j], 3).toLowerCase();
       if (k.startsWith("n:") && em && ej && em !== ej) continue;
@@ -595,6 +596,9 @@ async function main() {
      wilin.address === "1815 Juniper Way" && wilin.city === "Lexington" && wilin.state === "KY" && wilin.zip === "40502" && !wilin.address2
      && ex.from === "1815 Juniper Way, Lexington Kentucky 40502" && ex.city === "Lexington" && ex.state === "KY", JSON.stringify([wilin, ex]));
   const ra = CU.rowAccount || {};
+  const sharing = (CU.sharedEmails || { rows: [] }).rows.map(r => r.sentence).sort();
+  ok("FIX-152: the two couples who share an email are named, and stay two people each",
+     JSON.stringify(sharing) === JSON.stringify(["Ulwen Linville and Ivoen Linville share an email. They stay two people.", "Wilett Elland and Selana Elland share an email. They stay two people."]), sharing);
   ok(`§5 7c: "${CK.rows} rows · ${CK.people} people · ${CK.merged_rows} merged with a near-duplicate", and the rows open`,
      ra.rows === CK.rows && ra.people === CK.people && ra.merged === CK.merged_rows && wantMerged === CK.merged_rows && ra.balanced === true
      && ra.sentence === `${CK.rows} rows · ${CK.people} people · ${CK.merged_rows} merged with a near-duplicate` && (CU.merged || []).length === CK.merged_rows

@@ -98,7 +98,9 @@ async function openSourceReader(orgId, source, { adapter = null, fetchImpl = und
     if (!tok.ok) throw Object.assign(new Error(tok.body.sentence), { status: 401, step: "auth" });
     credentials = { ...credentials, accessToken: tok.accessToken };
   }
-  return { use, credentials, http: sourceAdapters.readOnlyHttp(source.provider, fetchImpl ? { fetchImpl } : {}) };
+  // FIX-204: whoever reads through here (a check, its preview, its refunds) reads in the organization's own days.
+  const { timezone } = await orgTz(orgId), inDays = fn => fn && (o => fn.call(use, { ...o, timezone }));
+  return { use: { ...use, fetchRows: inDays(use.fetchRows), fetchRefunds: inDays(use.fetchRefunds) }, credentials, http: sourceAdapters.readOnlyHttp(source.provider, fetchImpl ? { fetchImpl } : {}) };
 }
 
 async function syncSource(orgId, sourceId, opts = {}) {
@@ -434,7 +436,12 @@ async function writeSourceRow(orgId, source, plan, ctx) {
   // CONNECT-5: given back in full. With a gift here, recordSourceRefunds below records the refund on it.
   if (action === "refunded") { if (!gift) summary.refundsSkipped++; return; }
   if (action === "on_file") { if (gift && gift.donor_id) touchedDonors.add(gift.donor_id); summary.duplicates++; return; }
-  if (action === "asked") { summary.duplicateQuestions++; return; }
+  if (action === "asked") {
+    // FIX-204: a question asked before the day was the organization's takes the right day while it waits, so "Two gifts" writes it.
+    await run(`UPDATE gift_duplicate_questions SET occurred_at=?, candidate = jsonb_set(candidate, '{occurredAt}', to_jsonb(?::text))
+      WHERE org_id=? AND external_key=? AND door IS NULL AND status='open' AND occurred_at <> ?`, [row.occurredAt, row.occurredAt, orgId, key, row.occurredAt]);
+    summary.duplicateQuestions++; return;
+  }
   if (action === "taken_out") { summary.takenOut++; return; }
   if (action === "nobody") {
     summary.dropped.no_donor_identity = (summary.dropped.no_donor_identity || 0) + 1;

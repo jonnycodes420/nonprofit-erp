@@ -130,7 +130,7 @@ money, so Steward refuses to store one unless it can seal it.
    ```
    openssl rand -base64 32
    ```
-2. Railway → the `nonprofit-erp` service → Variables → add
+2. Railway → the `Steward` service → Variables → add
    `STEWARD_CREDENTIAL_KEY=<the value>`. Redeploy.
 3. Confirm: `GET /giving-sources/providers` as any signed-in user returns
    `"credentialsReady": true`.
@@ -146,7 +146,7 @@ disconnected and connected again.
 ### DONE 2026-09-22 — the key is set on prod
 
 `STEWARD_CREDENTIAL_KEY` is present on Railway project **nonprofit-erp** →
-service **nonprofit-erp** → environment `production`. Verified by listing the
+service **Steward** → environment `production`. Verified by listing the
 service's variables; the value itself was not read back. Giving-source connects
 no longer answer 503 for want of a sealing key, so **PayPal, Zeffy, Stripe and
 Givebutter can now be connected.**
@@ -286,12 +286,12 @@ is the correct failure — an unverified webhook endpoint is worse than none.
    `steward-data-handling.md`.)
 4. **Add** → the webhook's detail page now shows a **Signing Secret** beginning
    `whsec_`. Click **Reveal** → copy it.
-5. Railway → project **nonprofit-erp** → service **nonprofit-erp** →
+5. Railway → project **nonprofit-erp** → service **Steward** →
    **Variables** → **New Variable**:
    - name `RESEND_WEBHOOK_SECRET`
    - value the `whsec_…` you just copied
    → **Add**, then let the service redeploy.
-   (Or: `railway variables --set RESEND_WEBHOOK_SECRET=whsec_… --service nonprofit-erp`.)
+   (Or: `railway variables --set RESEND_WEBHOOK_SECRET=whsec_… --service 799fdd60-1918-499c-84da-fd572d8abdef`.)
 6. **Verify it, don't assume it.** Back on the Resend webhook page → **Send
    test event** → pick `email.bounced` → **Send**. Resend's own delivery log
    must show **200**. A **400** means the secret does not match what Railway
@@ -328,12 +328,12 @@ base, nothing to operate, 2,500 lookups free per day then $1.00 per 1,000.
 
 1. <https://dash.geocod.io> → sign in → **API Keys** → create a key with
    geocoding permission.
-2. Railway → project **nonprofit-erp** → service **nonprofit-erp** →
+2. Railway → project **nonprofit-erp** → service **Steward** →
    **Variables** → **New Variable**:
    - name `GEOCODIO_API_KEY`
    - value the key you just created
    → **Add**, then let the service redeploy.
-   (Or: `railway variables --set GEOCODIO_API_KEY=… --service nonprofit-erp`.)
+   (Or: `railway variables --set GEOCODIO_API_KEY=… --service 799fdd60-1918-499c-84da-fd572d8abdef`.)
 3. **Verify:** `GET /geocode/status` as any signed-in user stops reporting
    `unconfigured`. The map then fills in on the next five-minute tick — **no
    re-import is needed**: geocoding is triggered at write time and the standing
@@ -357,7 +357,7 @@ Provider decided: Geocodio (US+Canada, 2,500 free lookups/day). `NEEDS-JONATHAN.
 Set the night of 22 September after production delivered three real emails
 built from invented data. Full account: `INCIDENT-2026-09-22-outbound-email.md`.
 
-On Railway → project **nonprofit-erp** → service **nonprofit-erp** →
+On Railway → project **nonprofit-erp** → service **Steward** →
 environment `production`:
 
 | Variable | Value | Why |
@@ -377,9 +377,9 @@ mail off and no onboarding drip.
 ### Restoring, once the fix is live and verified
 
 1. Read the backup value (never paste it into a terminal that logs):
-   `railway variables --service nonprofit-erp --json | python3 -c "import sys,json;print(json.load(sys.stdin)['RESEND_API_KEY_INCIDENT_BACKUP'])"`
+   `railway variables --service 799fdd60-1918-499c-84da-fd572d8abdef --json | python3 -c "import sys,json;print(json.load(sys.stdin)['RESEND_API_KEY_INCIDENT_BACKUP'])"`
 2. Set `RESEND_API_KEY` back to it.
-3. `railway variables --service nonprofit-erp --set "DISABLE_BACKGROUND_TICKS=0"`
+3. `railway variables --service 799fdd60-1918-499c-84da-fd572d8abdef --set "DISABLE_BACKGROUND_TICKS=0"`
 4. Confirm `/health` is ok and the boot log no longer says "background ticks DISABLED".
 5. Then, and only then, add the seeded addresses to Resend suppressions.
 
@@ -405,7 +405,7 @@ without it.
 ### 1. Set the key
 
 ```
-railway variables --service nonprofit-erp --set "ANTHROPIC_API_KEY=sk-ant-…"
+railway variables --service 799fdd60-1918-499c-84da-fd572d8abdef --set "ANTHROPIC_API_KEY=sk-ant-…"
 ```
 
 Use a key **created for this service only**, so it can be revoked without

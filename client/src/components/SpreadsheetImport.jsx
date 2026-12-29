@@ -35,7 +35,7 @@ import { SheetKinds } from "./import/SheetKinds";   // IMPORT-11: what each shee
 import { RowChecksPreview, RowChecksCounted } from "./import/RowChecks";   // IMPORT-11: the cap, copies, far outside, future-dated
 import { EventSuggest, EventMatchQuestion, dayOf } from "./import/EventPick";   // IMPORT-10: the event you meant
 import { ImportedBefore } from "./import/ImportedBefore";   // IMPORT-10: the same file twice is asked
-import { FileChoices, UnreadMarks, FILE_CHOICE_IDS } from "./import/FileChoices";   // IMPORT-13: unreadable dates, email-only rows, changed gifts, notes
+import { FileChoices, UnreadMarks, DeathsHeld, FILE_CHOICE_IDS } from "./import/FileChoices";   // IMPORT-13: unreadable dates, email-only rows, changed gifts, notes
 import { PeopleQuestions, MatchedList } from "./import/PeopleQuestions";   // IMPORT-14: who is already here, asked in groups
 import { NewFunds } from "./import/NewFunds";   // IMPORT-14: funds the org doesn't have are asked
 import { told } from "../lib/stewardTold";   // HOME-3: the pages behind the window re-read
@@ -359,9 +359,10 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
   const giftsQ = eventGiftsQ || (typeof answers.useEventDate === "boolean" && answers.eventDate ? giftsAsked : null);
   const pledgeQ = pledgeDueQ || (answers.pledgeDue ? pledgeAsked : null);
   useEffect(() => { const q = u && u.questions.find(x => x.id === "date"); if (q && !dateAsked) setDateAsked(q); }, [u, dateAsked]);
-  const otherQs = u ? u.questions.filter(q => !["date", "event", "eventGifts", "pledgeDue", "nearDuplicates", "giftsDeposited", "spouseLinks", "auctionValue", "eventMatch", "importedBefore", ...FILE_CHOICE_IDS].includes(q.id) && q.kind !== "column" && q.kind !== "personFlag" && q.kind !== "newFunds" && q.kind !== "deletedPerson" && q.kind !== "dateOrder" && q.kind !== "person") : [];
+  const otherQs = u ? u.questions.filter(q => !["date", "event", "eventGifts", "pledgeDue", "nearDuplicates", "sameEmail", "giftsDeposited", "spouseLinks", "auctionValue", "eventMatch", "importedBefore", ...FILE_CHOICE_IDS].includes(q.id) && q.kind !== "column" && q.kind !== "personFlag" && q.kind !== "newFunds" && q.kind !== "deletedPerson" && q.kind !== "dateOrder" && q.kind !== "person") : [];
   const dateOrderQs = u ? u.questions.filter(q => q.kind === "dateOrder") : [];   // IMPORT-9
   // FIX-59: two defaulted questions, each answered once for the file
+  const emailQ = u ? u.questions.find(q => q.id === "sameEmail") : null;   // FIX-152
   const nearQ = u ? u.questions.find(q => q.id === "nearDuplicates") : null;
   const depositQ = u ? u.questions.find(q => q.id === "giftsDeposited") : null;
   const spouseQ = u ? u.questions.find(q => q.id === "spouseLinks") : null;   // IMPORT-8
@@ -622,6 +623,29 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
               </div>
             )}
 
+            {/* FIX-152: two close names at one email, one card, Same person unless she says Two people */}
+            {emailQ && (
+              <div style={{ ...box, borderColor: T.gold500 }} data-testid="sheet-question-same-email">
+                <div style={h3}>{emailQ.text}</div>
+                <div style={small}>{emailQ.hint}</div>
+                {emailQ.pairs.map(p => {
+                  const chosen = (answers.sameEmail || {})[p.key];
+                  return (
+                    <div key={p.key} data-testid="sheet-same-email-pair" style={{ borderTop: "1px solid " + T.hair, padding: "8px 0", marginTop: 6, fontSize: 13, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+                      <div style={{ flex: "1 1 260px", minWidth: 0 }}><div>{p.text}</div><div style={{ ...small, overflowWrap: "anywhere" }}>{p.sentence}</div></div>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        {emailQ.options.map(o => {
+                          const suggested = !chosen && o.key === emailQ.default;
+                          return <button type="button" key={o.key} data-testid={`sheet-same-email-${o.key}`} aria-pressed={chosen === o.key} data-suggested={suggested ? "1" : undefined}
+                            style={{ ...btn(chosen === o.key), padding: "6px 10px", fontSize: 12, ...(suggested ? { border: "1px dashed " + T.greenLine } : {}) }}
+                            onClick={() => setAnswer({ sameEmail: { ...(answers.sameEmail || {}), [p.key]: o.key } })}>{o.label}</button>;
+                        })}
+                      </div>
+                    </div>);
+                })}
+              </div>
+            )}
+
             {/* FIX-59: the same person spelled two ways on two lists of the event, one card, Same person unless she says Different */}
             {nearQ && (
               <div style={{ ...box, borderColor: T.gold500 }} data-testid="sheet-question-near">
@@ -658,6 +682,7 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
             )}
 
             <FileChoices questions={u.questions} answers={answers} setAnswer={setAnswer} disabled={rereading} />
+            <DeathsHeld list={u.deathsHeld} />
             <UnreadMarks list={u.unreadMarks} />
             <NewFunds q={u.questions.find(q => q.kind === "newFunds")} answers={answers} setAnswers={setAnswers} disabled={rereading} />
             {/* FIX-59: gifts from a file were almost always banked already; Yes unless she says No */}
@@ -795,6 +820,11 @@ export default function SpreadsheetImport({ file: fileProp, onClose, onImported 
                             {(u.merged || []).slice(0, 50).map(m => <span key={m.sheet + m.line} style={{ display: "block" }}>{`Row ${m.line}: ${m.name}, read into ${m.into} (row ${String(m.intoLine || "").split(":")[1] || m.intoLine}) by ${m.by === "name" ? "the same name" : m.by}.`}</span>)}
                           </span>}
                         </span>,
+                        // FIX-152: people with different names who share an email, each one said
+                        u.sharedEmails && <span key="se" data-testid="sheet-shared-emails" style={{ color: T.ink }}>{u.sharedEmails.sentence}
+                          {u.sharedEmails.count > 1 && <details style={{ marginTop: 2 }}><summary style={{ cursor: "pointer" }}>See the {u.sharedEmails.count.toLocaleString("en-US")} emails</summary>
+                            {u.sharedEmails.rows.slice(0, 200).map(r => <span key={r.email} style={{ display: "block", overflowWrap: "anywhere" }}>{r.email}: {r.sentence}</span>)}
+                            {u.sharedEmails.rows.length > 200 && <span style={{ display: "block" }}>And {(u.sharedEmails.rows.length - 200).toLocaleString("en-US")} more.</span>}</details>}</span>,
                         u.householdLine && <span key="hh" data-testid="sheet-household-line">{u.householdLine.sentence}.</span>,
                         // IMPORT-8: on a workbook, the rows combined into a person above, named
                         ...(!u.rowAccount ? (u.mergedLines || []).map(x => <span key={"m" + x.by} data-testid="sheet-merged-line">{x.sentence}.</span>) : []),

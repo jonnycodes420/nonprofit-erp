@@ -271,6 +271,21 @@ the morning email unless the person turned on its own reminder, so no step goes 
 - **Decide every donor-facing send through `donorMailDecision(kind, email, orgId)`, and add a new kind to
   `DONOR_MAIL_POLICY` before it can send.** An unclassified kind fails closed; `getSuppressionReason` may be
   called only from there (source-scan pinned in `tests/mail-suppression.test.js`). (BUILD-58)
+- **Mail is decided by the person, not only the address (FIX-169).** Always pass `donorId`. The marks are read by address among people
+  on file, so somebody in the Trash has none there. In the Trash is `in_trash`, nobody found is `nobody_found`, and merged since is the
+  kept person's answer (`heldWho`). The lookup is never caught: if it can't be read, nothing goes. `donorMailDecisions` (a whole list)
+  doesn't look, so give it only people read with `deleted_at IS NULL`.
+- **What still reaches somebody in the Trash, by itself:** a receipt for a payment just taken, the notice that their own monthly gift
+  changed, and a sign-in link they asked for (`GOES_FROM_TRASH`). A person pressing Send on a receipt is refused. (FIX-169)
+- **A refusal for the Trash changes nothing that is waiting (FIX-169).** The draft, the held email, the pledge's next reminder and the failed-card
+  count stay as they are, and are there again after Restore. A job passes over them in its query, because a refusal moves a count on.
+  Lists of waiting email leave them out; a send list names them under who won't get it. The one thing that ends is a sequence: the
+  place is closed as `removed` in both jobs, and Restore doesn't start it again.
+- **A sender with a person says who, `_stewardDonorId`.** Without it the send gate puts a held email down to somebody found at the address,
+  and for two people who share one that can be the wrong one. The held row's payload keeps the id, so a row without it is known to be a
+  guess: somebody else on file at that address is enough for it to go, by their own marks. Receipts, year-end statements and pledge reminders
+  always said whose they were, so they never use the guess. A new sender passes the donor id (`sendDonorLifecycleEmail`, last argument). (FIX-169)
+- **Failed-card emails keep the days between them,** however late one goes (`dueAfter`). (FIX-169)
 - **Transactional mail ignores the marketing opt-out but never deliverability.** Receipts, year-end,
   dunning, recovered thank-you, recurring changes and card-expiring skip `email_suppressions` opt-outs and
   still honour bounced/complained, `email_unreachable` and `deceased`. (BUILD-58, BUILD-94)
@@ -426,6 +441,15 @@ the morning email unless the person turned on its own reminder, so no step goes 
   `mailbox_sync_runs` row, ok or not, with the one plain sentence of what went wrong. The health panel, the Home
   banner, `/health.mailboxSync` and the prod smoke read only those rows. A provider that refuses every request is a
   failed read, never "nothing new". Outlook is asked twice: the inbox by sender, Sent Items by recipient.
+- **A mailbox is read only while its owner is on the team (FIX-186).** `server/core/mailboxDoors.js` holds the one
+  test (`ON_TEAM`: an account not removed, at home in that organization or a member of it) and is what every caller asks;
+  `server/mail/mailboxAccess.js` does every closing and registers itself there.
+  Removing somebody closes theirs at once; every background read asks first and closes instead when the owner has gone;
+  the five-minute fan-out closes paused and refused ones too. New background work on a mailbox calls `closeLeft` before
+  it starts, then `watch`: `still()` before each request to the provider, `still(true)` before each thing it files or
+  writes on their calendar. It throws, so nothing after it runs, and `leftWhile` keeps that from being recorded as a
+  failed read. A refreshed token is saved through `keepToken`. An admin still can't see,
+  pause or disconnect a colleague's mailbox.
 - **A Gmail read asks as many addresses per search as Gmail runs (SCALE-2).** `mailboxFetch.js`: one `{}` group
   per search up to `GMAIL_QUERY_MAX` encoded characters (6,000); a search Gmail refuses as too long (400, 413,
   414) is split and every later search shrinks to three quarters of it, so no address is ever dropped. Kept in
@@ -613,6 +637,18 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **Send carries what the box said** (`expect: { who, count }`). The route compares it with the list it is about to mail, and answers
   409 `audience_changed` with the new one, before anything is claimed. A call without `expect` works as before.
 - **Schedule asks before it saves,** so Cancel changes nothing. Approve has no such box yet (FIX-134).
+
+## Which version of an email a save started from (FIX-164)
+- **A save names the version it started from, and a newer one is never written over.** `PUT /campaigns/:id` and the editor's Send carry
+  `version`; it is compared under the row's own lock, and a different one writes nothing and answers 409 `changed_elsewhere`.
+  Saving what is saved already is a success. No button saves over the newer one, on purpose.
+- **A version is `versionOf` in `server/outreach/campaignVersion.js` and nothing else.** Never `updated_at`: a goal or a date moves it.
+  Approve (FIX-134) and anything else that must know an email changed uses this one.
+- **A new way to save or open a campaign carries the version.** Every answer that can open the editor has it (read one, create, save,
+  from-template, take-template). One without it leaves the first save unprotected. A list never makes one for each row.
+- **In the editor every save goes through `useCampaignSave`.** Null means she was told, so nothing after it happens: no test, no
+  schedule, no approval, no send. An email opens by reading it again, never from the row a list is holding.
+- **Who saved it comes from the audit trail,** the name from `users`. When the trail can't account for the last change, it is Somebody.
 
 ## An ask a person presses Send on (FIX-159)
 - **An ask invites money the person hasn't already given or promised.** When Steward isn't sure, it is an ask.

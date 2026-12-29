@@ -11,7 +11,7 @@ const __boot = require("./share");
 const __share = __boot.share;
 const SENDS_OFF = require("../outreach/sendsOff");   // SENDS-1: Off means nothing goes out
 const DRAFT_KEYS = require("../../shared/numbers/draftRender");   // TRUTH-3: a draft stores figure keys, never numbers
-let BRIEF_CATCH_UP_HOURS, DRAFT_CHECK, DRIFT_STORE_OFF, GREET, GREET_READY, ItemRefs, MEANINGFUL_CONTACT_TYPES, MILESTONE_THRESHOLDS, NOTE_MILESTONE_KEYS, SEQ_PLACES, SYS_AUTO, WEEKLY_CATCH_UP_HOURS, WEEKLY_HOUR, WEEKLY_LIST_CAP, WEEKLY_TASK_KINDS, anthropicFor, briefSettings, composeDailyTaskReminder, composeThreadNudgeQueue, digestEsc, digestMoney, displayNameCase, donorFromAddress, donorMailDecision, donorOnly, donorSendOpts, driftEngine, escHtmlWf, escapeHtml, figureSources, greetFor, lapseRule, mailPolicy, morningBriefSubject, newId, openingLine, orgMaySendEmail, orgTime, orgToday, orgTz, publicAppUrl, query, recordAiFallback, resend, reserveDigest, run, sendDigestEmail, solicitableSql, staffLinks, staffUnsubscribeUrl, threadShapeMod, unsubscribeEmailFooterHtml, userWantsEmail, weeklyIsEmpty;
+let BRIEF_CATCH_UP_HOURS, DRAFT_CHECK, DRIFT_STORE_OFF, GREET, GREET_READY, ItemRefs, MEANINGFUL_CONTACT_TYPES, MILESTONE_THRESHOLDS, NOTE_MILESTONE_KEYS, SEQ_PLACES, SYS_AUTO, WEEKLY_CATCH_UP_HOURS, WEEKLY_HOUR, WEEKLY_LIST_CAP, WEEKLY_TASK_KINDS, anthropicFor, briefSettings, closeEnrollment, composeDailyTaskReminder, composeThreadNudgeQueue, digestEsc, digestMoney, displayNameCase, donorFromAddress, donorMailDecision, donorOnly, donorSendOpts, driftEngine, escHtmlWf, escapeHtml, figureSources, greetFor, lapseRule, mailPolicy, morningBriefSubject, newId, openingLine, orgMaySendEmail, orgTime, orgToday, orgTz, publicAppUrl, query, recordAiFallback, resend, reserveDigest, run, sendDigestEmail, solicitableSql, staffLinks, staffUnsubscribeUrl, threadShapeMod, unsubscribeEmailFooterHtml, userWantsEmail, weeklyIsEmpty;
 __boot.register(c => {
   if ("BRIEF_CATCH_UP_HOURS" in c) BRIEF_CATCH_UP_HOURS = c.BRIEF_CATCH_UP_HOURS;
   if ("DRAFT_CHECK" in c) DRAFT_CHECK = c.DRAFT_CHECK;
@@ -23,6 +23,7 @@ __boot.register(c => {
   if ("MILESTONE_THRESHOLDS" in c) MILESTONE_THRESHOLDS = c.MILESTONE_THRESHOLDS;
   if ("NOTE_MILESTONE_KEYS" in c) NOTE_MILESTONE_KEYS = c.NOTE_MILESTONE_KEYS;
   if ("SEQ_PLACES" in c) SEQ_PLACES = c.SEQ_PLACES;
+  if ("closeEnrollment" in c) closeEnrollment = c.closeEnrollment;
   if ("SYS_AUTO" in c) SYS_AUTO = c.SYS_AUTO;
   if ("WEEKLY_CATCH_UP_HOURS" in c) WEEKLY_CATCH_UP_HOURS = c.WEEKLY_CATCH_UP_HOURS;
   if ("WEEKLY_HOUR" in c) WEEKLY_HOUR = c.WEEKLY_HOUR;
@@ -648,7 +649,10 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
             ["Not sent: the onboarding sequence is off for good", enr.id]);
           continue;
         }
-        const [recipient] = await query("SELECT id, name, email, salutation, spouse_name, kind, total_giving, last_gift_amount FROM donors WHERE id = ? AND org_id = ?", [enr.donor_id, enr.org_id]);
+        const [recipient] = await query("SELECT id, name, email, salutation, spouse_name, kind, total_giving, last_gift_amount FROM donors WHERE id = ? AND org_id = ? AND deleted_at IS NULL", [enr.donor_id, enr.org_id]);
+        // FIX-169: in the Trash the place is closed, as the builder's job does it, before a draft or a note reminder is written.
+        const removed = () => closeEnrollment(enr.id, "stopped", "removed");
+        if (!recipient) { await removed(); continue; }
         // "Write a note" reminders are handled before the email-presence
         // check below — they're an in-app nudge for staff to write a real
         // note, not an email send, so a donor without an email on file can
@@ -672,7 +676,7 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
             continue;
           }
         }
-        if (!recipient || !recipient.email) {
+        if (!recipient.email) {
           const nxt = steps[enr.current_step + 1];
           if (nxt) {
             await run(
@@ -700,6 +704,7 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
             await run("UPDATE sequence_enrollments SET status='completed', completed_at=NOW(), current_step=current_step+1 WHERE id=?", [enr.id]);
           }
         };
+        if (["in_trash", "nobody_found"].includes(seqDecision.reason)) { await removed(); continue; }   // moved there since the line above
         if (seqDecision.reason === "do_not_ask") {
           await ASK.noteSequenceSkip({ orgId: enr.org_id, donorId: enr.donor_id, enrollmentId: enr.id, stepOrder: step.step_order, name: enr.seq_name, subject: step.subject });
           await moveOn();
@@ -809,7 +814,7 @@ async function processSequences({ orgId = null } = {}) {   // TRUST-1: a request
           try {
             // BUILD-88c C.1: a DONOR-facing sequence carries the org's own identity.
             const sendOpts = { ...(await donorSendOpts(enr.org_id, recipient.email, "sequence")),
-                               to: recipient.email, subject, html: bodyHtml };
+                               to: recipient.email, subject, html: bodyHtml, _stewardDonorId: recipient.id };
             const { error: sendErr } = await resend.emails.send(sendOpts);
             if (sendErr) { seqErr = sendErr.message || "refused"; console.error("[seq] send error:", sendErr.message); }
             else seqDelivered = true;
@@ -1006,7 +1011,9 @@ async function computeDriftForDonors(orgId, { donorIds = null, store = true } = 
                   d.assigned_to, d.assigned_to_name, d.stripe_subscription_status,
                   d.created_at::date::text AS created_date
              FROM donors d WHERE d.org_id = ? AND d.deleted_at IS NULL AND d.erased_at IS NULL   -- TRUTH-2: an erased person has no rhythm to read
-                                AND ${donorOnly("d")}${idFilter}`, [orgId, ...idParams]),
+                                AND ${donorOnly("d")}${idFilter}
+            -- the whole org, always in one order: Drift, the first few on Home and Atlas keep it for people who usually give the same
+            ${donorIds ? "" : `ORDER BY d.name COLLATE "C", d.id`}`, [orgId, ...idParams]),
     // Every status that means "this donor is ON a subscription": active,
     // failing (past_due/recovering — the failed-payment path owns those),
     // recovered (billing again), and paused (a deliberate, known state with

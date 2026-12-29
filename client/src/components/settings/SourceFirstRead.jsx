@@ -158,6 +158,7 @@ export function SameGiftList({ sourceId = null, door = null, onCard = false, dis
       {list.slice(0, ON_CARD).map((x, i) => (
         <div key={x.id} data-testid="gs-same-gift-row" style={i ? { borderTop: "1px solid " + T.bg3, marginTop: 12, paddingTop: 10 } : undefined}>
           <div style={{ fontSize: 12.5, color: T.ink, lineHeight: 1.5, overflowWrap: "anywhere" }}>{x.sentence}</div>
+          <div data-testid="gs-same-gift-who" style={{ fontSize: 12, color: T.ink3, lineHeight: 1.5, overflowWrap: "anywhere" }}>Sent for {x.donorName || x.payer || "somebody with no name"}, dated {displayDate(x.occurredAt)}.</div>
           {buttons(x)}
         </div>))}
       {list.length > ON_CARD && <div data-testid="gs-same-gift-more" style={{ fontSize: 12, color: T.ink3, marginTop: 10 }}>{(list.length - ON_CARD).toLocaleString("en-US")} more after these.</div>}

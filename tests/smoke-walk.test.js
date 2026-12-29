@@ -602,7 +602,7 @@ async function demoDoor(browser) {
 async function publicPagesUnderTheCsp(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: "block" });
   const page = await ctx.newPage();
-  for (const p of ["/", "/pricing", "/security", "/login", "/book", "/give/harborlight", "/give/harborlight/harbor-run", "/portal/harborlight"]) {
+  for (const p of ["/", "/pricing", "/security", "/login", "/forgot-password", "/reset-password?token=x", "/book", "/give/harborlight", "/give/harborlight/harbor-run", "/portal/harborlight"]) {
     const errors = [];
     const onErr = e => errors.push(e.message.slice(0, 160));
     page.on("pageerror", onErr);
@@ -610,6 +610,14 @@ async function publicPagesUnderTheCsp(browser) {
     const drawn = await page.evaluate(() => (document.body.innerText || "").trim().length);
     page.off("pageerror", onErr);
     ok(`§csp ${p} draws and throws nothing`, drawn > 0 && errors.length === 0, { drawn, errors: errors.slice(0, 3) });
+  }
+  // FIX-178: on a phone the password pages fit. Red on main: the page slid 73 and 100 px, the boxes were 83 and 110 px wide.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const p of ["/forgot-password", "/reset-password?token=x"]) {
+    await page.goto(APP + p, { waitUntil: "networkidle", timeout: 45000 });
+    await page.locator("form input").first().waitFor({ timeout: 15000 });
+    const fit = await page.evaluate(() => ({ slide: document.documentElement.scrollWidth - innerWidth, box: Math.round(document.querySelector("form input").getBoundingClientRect().width) }));
+    ok(`§fix178 ${p} fits a phone: no sideways slide, and its first box is at least 250 wide`, fit.slide <= 0 && fit.box >= 250, fit);
   }
   await ctx.close();
 }
@@ -1446,7 +1454,7 @@ async function donorScreensSayNothingWrong(browser) {
   const once = (name, cond, got) => { if (runs("tabs") || !cond) ok(name, cond, got); };
   // SWEEP-6: SMOKE_LEG=<a leg below> runs that one leg alone (how a leg's red on main is watched).
   const live2WriteLeg = b => require("./lib/live2WriteLeg")(b, { ok, q: require("./helpers").q, api, APP, BASE });   // LIVE-2: screens move from what a write changed
-  const LEGS = { donorScreensSayNothingWrong, givingSideAndPhoneSayNothingWrong, commsScreensSayNothingWrong, moneyScreensSayNothingWrong, eventsAndPledgesSayNothingWrong, homeSaysNothingWrong, live2WriteLeg, ...require("./lib/numbers13Walk").legs({ api, ok, APP, path, ROOT }), ...require("./lib/dialogLeave").legs({ api, ok, APP, DEMO }), ...require("./lib/safe6GiftAsk").legs({ api, ok, APP, DEMO }), ...require("./lib/busyNoticeLeg").legs({ api, ok, APP, DEMO }), ...require("./lib/firstFrameLeg").legs({ api, ok, APP, DEMO }), ...require("./settings1/walk").legs({ api, ok, APP, DEMO }), ...require("./lib/freshPhotoLeg").legs({ api, ok, APP, q: require("./helpers").q }) };   // NUMBERS-13; SAFE-5 item 4; SAFE-6; POOL-2 item 4; FIX-74 item 1
+  const LEGS = { donorScreensSayNothingWrong, givingSideAndPhoneSayNothingWrong, commsScreensSayNothingWrong, moneyScreensSayNothingWrong, eventsAndPledgesSayNothingWrong, homeSaysNothingWrong, live2WriteLeg, ...require("./lib/numbers13Walk").legs({ api, ok, APP, path, ROOT }), ...require("./lib/dialogLeave").legs({ api, ok, APP, DEMO }), ...require("./lib/safe6GiftAsk").legs({ api, ok, APP, DEMO }), ...require("./lib/busyNoticeLeg").legs({ api, ok, APP, DEMO }), ...require("./lib/firstFrameLeg").legs({ api, ok, APP, DEMO }), ...require("./settings1/walk").legs({ api, ok, APP, DEMO }), ...require("./lib/freshPhotoLeg").legs({ api, ok, APP, q: require("./helpers").q }), ...require("./lib/writeToThemLeg").legs({ api, ok, APP, BASE, q: require("./helpers").q }) };   // NUMBERS-13; SAFE-5 item 4; SAFE-6; POOL-2 item 4; FIX-74 item 1
   if (process.env.SMOKE_LEG) { const b = await chromium.launch(); await LEGS[process.env.SMOKE_LEG](b); await b.close(); await closeDb(); return summary("smoke-walk"); }
   const login = await api("POST", "/auth/login", null, DEMO);
   if (login.status !== 200) {
@@ -1641,6 +1649,7 @@ async function donorScreensSayNothingWrong(browser) {
     await look(`tab ${id}`);
     if (FR_PART_TABS[id]) ok(`tab ${id}: opens the Fundraising part "${FR_PART_TABS[id]}"`,
       await page.locator(`[data-fr-view="${FR_PART_TABS[id]}"]`).count() === 1, page.url());
+    if (id === "donors") await page.waitForSelector(".dir-donor-row", { timeout: 10000 }).catch(() => {});   // the list has arrived, as for the report below; none in 10 s is red
     if (id === "donors") await namesAreLinks("Donors", () => [...document.querySelectorAll(".dir-donor-row")].map(row => {
       const a = row.querySelector("a[href]"); return { href: a && a.getAttribute("href"), id: a && a.getAttribute("data-donor-link") };
     }));
@@ -1912,7 +1921,7 @@ async function donorScreensSayNothingWrong(browser) {
   await donorScreensSayNothingWrong(browser);
   await homeSaysNothingWrong(browser); await looks.appearanceWalk(browser, { ok, api, APP, auth, officer: (await api("POST", "/auth/login", null, { ...DEMO, email: "officer@harborlight.demo" })).body, donorPage: "/give/harborlight" });   // SWEEP-1 · APPEAR-1
   }
-  if (runs("writes")) for (const leg of ["live2WriteLeg", "numbers13", "safe5Dialogs", "safe6GiftAsk", "busyNeverBlank", "firstFrame", "everySetting", "freshPagesHavePhotos", "thanksUndoAtOnce"]) await LEGS[leg](browser);   // NUMBERS-13: every /app/* address typed, the Transactions foot, Home's Today, Thread and Undo; SAFE-5: no dialog traps her; POOL-2: busy is never blank
+  if (runs("writes")) for (const leg of ["live2WriteLeg", "numbers13", "safe5Dialogs", "safe6GiftAsk", "busyNeverBlank", "firstFrame", "everySetting", "freshPagesHavePhotos", "thanksUndoAtOnce", "writeToThem"]) await LEGS[leg](browser);   // NUMBERS-13: every /app/* address typed, the Transactions foot, Home's Today, Thread and Undo; SAFE-5: no dialog traps her; POOL-2: busy is never blank
   if (runs("controls")) await require("./lib/deadControlWalk").everyControlAnswers(browser, { auth, api, password: DEMO.password, APP, ok, tabs: want, donorId: three[0] && three[0].id, profileTabs: PROFILE_TABS });   // GUARD-1: last, its clicks write
 
   // SECURE-2 item 5: the policy is really served (so a clean walk means

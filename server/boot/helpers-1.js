@@ -336,6 +336,18 @@ async function maybeStartJourneyFromServer(orgId, donorId, trigger, opts) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 189
 
+// What a gift's gift.recorded event is decided on, stated just before it is marked ready.
+async function giftFactsNow(orgId, giftId, donorId) {
+  const [d] = await query(
+    `SELECT d.gift_count, d.stage, d.status, d.stripe_subscription_status,
+            (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = d.org_id AND x.donor_id = d.id AND x.id <> ?
+                AND (x.notes ILIKE '%recurring%' OR x.type = 'recurring')) AS prior_recurring_noted,
+            (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = d.org_id AND x.donor_id = d.id AND x.id <> ? AND x.amount > 0
+                AND (x.recurring_subscription_id IS NOT NULL OR x.type = 'recurring')) AS prior_recurring
+       FROM donors d WHERE d.id = ? AND d.org_id = ?`, [giftId, giftId, donorId, orgId]);
+  return { giftCount: d ? Number(d.gift_count) : null, status: d ? d.status : null, stage: d ? d.stage : null, subscriptionStatus: d ? d.stripe_subscription_status || null : null,
+    priorRecurringNoted: d ? d.prior_recurring_noted : null, priorRecurring: d ? d.prior_recurring : null };
+}
 async function recordGift(o) {
   const orgId = o.orgId;
   const amount = round2(Number(o.amount) || 0);
@@ -529,20 +541,12 @@ async function recordGift(o) {
   // as its own figure and a gift its period already covers is not counted twice.
   // BUILD-94 Part 2 — A VOLUNTEER WHO GIVES BECOMES A DONOR TOO, on the SAME
   // record. Never a second row: the same person twice is the thing a CRM
-  // exists to prevent. The `person_types` CASE below lives here, in the ONE
+  // exists to prevent. The `person_types` CASE (finishGift.js donorToo) runs here, in the ONE
   // place every money path already rolls up through (BUILD-88a), so no giving
   // route can forget it. "other" means "we do not know what they are" — a gift
   // answers that, so it is REPLACED rather than accumulated beside "donor".
-  await run(
-    `UPDATE donors
-        SET person_types = CASE
-              WHEN person_types IS NULL THEN '["donor"]'::jsonb
-              WHEN person_types @> '["donor"]'::jsonb THEN person_types
-              ELSE (person_types - 'other') || '["donor"]'::jsonb
-            END,
-            updated_at = NOW()
-      WHERE id = ? AND org_id = ?`,
-    [o.donorId, orgId]);
+  const STEPS = require("../money/finishGift");   // FIX-163: the steps a stopped gift may still owe
+  await STEPS.donorToo(run, orgId, o.donorId);
   await require("../../shared/numbers/donorTotals").recomputeStoredTotals(run, orgId, [o.donorId]);   // NUMBERS-6: the one writer
   // FIX-49 decision 7: the giving level is one rule (donorStatus.js, the
   // org's cut points over the last 12 months), read live. The lifetime
@@ -572,13 +576,7 @@ async function recordGift(o) {
   // off the gift this row points at.
   let interactionId = null;
   if (o.timeline !== false) {
-    interactionId = newId("int");
-    await run(
-      `INSERT INTO interactions (id,org_id,donor_id,type,note,date,created_by,logged_by_name,gift_id,metadata)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`,
-      [interactionId, orgId, o.donorId, "gift", String(o.timelineNote || o.notes || "").slice(0, 2000),
-       date, actorId, actorName, giftId,
-       o.source ? JSON.stringify({ via: o.source }) : null]);
+    interactionId = await STEPS.toldOnce(run, { orgId, giftId, donorId: o.donorId, note: o.timelineNote || o.notes, date, actorId, actorName, source: o.source });
   }
 
   const [gift] = await query("SELECT * FROM gifts WHERE id=?", [giftId]);
@@ -607,32 +605,11 @@ async function recordGift(o) {
       // CHECK-2: a check whose memo named the payment ("pledge pmt 2 of 4")
       // and that she confirmed onto it names the instalment; the amount may
       // differ from the schedule, because she said which one it is.
-      const [inst] = o.applyToInstallmentId
-        ? await query(
-          `SELECT i.id, i.pledge_id FROM pledge_installments i
-             JOIN pledges p ON p.id = i.pledge_id AND p.org_id = i.org_id
-            WHERE i.org_id=? AND p.donor_id=? AND i.id=? AND i.paid_gift_id IS NULL AND p.status='open'`,
-          [orgId, o.donorId, String(o.applyToInstallmentId)]).catch(() => [])
-        : await query(
-        `SELECT i.id, i.pledge_id FROM pledge_installments i
-           JOIN pledges p ON p.id = i.pledge_id AND p.org_id = i.org_id
-          WHERE i.org_id=? AND p.donor_id=? AND i.paid_gift_id IS NULL
-            AND p.status='open' AND round(i.amount::numeric * 100)::bigint = ?
-            AND (?::text IS NULL OR p.id = ?)
-          ORDER BY i.due_date ASC, i.seq ASC LIMIT 1`,
-        // GIFTS-1: a payment made against one pledge is applied to that
-        // pledge's oldest unpaid installment, never another pledge's.
-        [orgId, o.donorId, Math.round(amount * 100), o.pledgeId || null, o.pledgeId || null]).catch(() => []);
-      if (inst) {
-        const upd = await query(
-          `UPDATE pledge_installments SET paid_gift_id=?, paid_at=NOW()
-            WHERE id=? AND org_id=? AND paid_gift_id IS NULL RETURNING id`, [giftId, inst.id, orgId]);
-        if (upd.length) {
-          await run("UPDATE gifts SET pledge_id=COALESCE(pledge_id,?), type=CASE WHEN type='cash' THEN 'pledge payment' ELSE type END WHERE id=?", [inst.pledge_id, giftId]);
-          appliedInstallment = { installmentId: inst.id, pledgeId: inst.pledge_id };
-          await recalcPledgePayment(inst.pledge_id, orgId).catch(e => console.error("[pledge] recalc:", e.message));
-          await onPledgeSettled(orgId, inst.pledge_id).catch(e => console.error("[pledge] settle:", e.message));
-        }
+      appliedInstallment = await require("../core/pledgePaid").payInstallment({ query, run }, { orgId, donorId: o.donorId, giftId, cents: Math.round(amount * 100),
+        pledgeId: o.pledgeId || null, namedId: o.applyToInstallmentId || null });
+      if (appliedInstallment) {
+        await recalcPledgePayment(appliedInstallment.pledgeId, orgId).catch(e => console.error("[pledge] recalc:", e.message));
+        await onPledgeSettled(orgId, appliedInstallment.pledgeId).catch(e => console.error("[pledge] settle:", e.message));
       }
     } catch (e) { console.error("[pledge] installment auto-apply:", e.message); }
   } else if (o.pledgeId) {
@@ -698,17 +675,8 @@ async function recordGift(o) {
   await require("../money/giftAudit").afterGift(query, { orgId, giftId, donorId: o.donorId, amount, date, door: o.door || o.source || null, actorId, actorName, posted, reference: o.stripePaymentId || o.externalId || null });
   // FIX-45/57: a caller a person is waiting on (To confirm) passes
   // `deferTriggers`, and the relay waits for its start(), after the answer.
-  const [after] = await query(
-    `SELECT d.gift_count, d.stage, d.status, d.stripe_subscription_status,
-            (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = d.org_id AND x.donor_id = d.id AND x.id <> ?
-                AND (x.notes ILIKE '%recurring%' OR x.type = 'recurring')) AS prior_recurring_noted,
-            (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = d.org_id AND x.donor_id = d.id AND x.id <> ? AND x.amount > 0
-                AND (x.recurring_subscription_id IS NOT NULL OR x.type = 'recurring')) AS prior_recurring
-       FROM donors d WHERE d.id = ? AND d.org_id = ?`, [giftId, giftId, o.donorId, orgId]);
   await OUTBOX.markReady(ev.id, {
-    giftCount: after ? Number(after.gift_count) : null, status: after ? after.status : null, stage: after ? after.stage : null,
-    subscriptionStatus: after ? after.stripe_subscription_status || null : null,
-    priorRecurringNoted: after ? after.prior_recurring_noted : null, priorRecurring: after ? after.prior_recurring : null,
+    ...(await giftFactsNow(orgId, giftId, o.donorId)),
     appliedInstallment: !!appliedInstallment, appliedMembership: !!appliedMembership,
   });
   let later = null, start = null;
@@ -907,7 +875,9 @@ async function writeGiftExtras(orgId, gift, extras, { actorId = null, actorName 
     // expected amount, on or after this gift, not already paying another
     // pledge, is that match, linked as it is written and its installment paid.
     let alreadyId = null;
-    const w = await PW.writePledge({ orgId, donorId: m.employerId, amountCents: m.cents, dueDate: due,
+    // FIX-163: the match, the check that pays it and its installment are saved together. A stop between them left a match with no
+    // installment, which the company's check could then never pay.
+    const w = await require("../core/signals").together(() => PW.writePledge({ orgId, donorId: m.employerId, amountCents: m.cents, dueDate: due,
       notes: "Expected matching gift", isMatch: true, matchesGiftId: gift.id, createdBy: actorId, createdByName: actorName,
       plan: { firstDue: due },
       link: async pledgeId => {
@@ -919,8 +889,9 @@ async function writeGiftExtras(orgId, gift, extras, { actorId = null, actorName 
         await run("UPDATE gifts SET pledge_id=? WHERE id=? AND org_id=?", [pledgeId, already.id, orgId]);
         alreadyId = already.id;
         return [already.id];
-      } }, { door: "pledge" });
+      } }, { afterChange: false }));
     if (w.created) {
+      require("../effects/afterChange").afterChangeSoon(orgId, [m.employerId], { door: "pledge", recalc: false });
       const pid = w.id;
       await run("UPDATE gifts SET match_employer_id=?, match_pledge_id=? WHERE id=? AND org_id=?", [m.employerId, pid, gift.id, orgId]);
       result.matchPledgeId = pid;
@@ -929,8 +900,13 @@ async function writeGiftExtras(orgId, gift, extras, { actorId = null, actorName 
         result.matchAlreadyReceived = alreadyId;
       }
     } else {
-      const [existing] = await query("SELECT id FROM pledges WHERE matches_gift_id=? AND org_id=?", [gift.id, orgId]);
+      const [existing] = await query("SELECT id, donor_id FROM pledges WHERE matches_gift_id=? AND org_id=?", [gift.id, orgId]);
       result.matchPledgeId = existing?.id || null;
+      // FIX-163: the pledge was made and Steward stopped before it was put on the gift, or before it was marked paid: finish both.
+      if (existing) {
+        await run("UPDATE gifts SET match_employer_id=?, match_pledge_id=? WHERE id=? AND org_id=? AND match_pledge_id IS NULL", [existing.donor_id, existing.id, gift.id, orgId]);
+        await recalcPledgePayment(existing.id, orgId).catch(e => console.error("[match] recalc:", e.message));
+      }
     }
   }
   return result;
@@ -1390,4 +1366,4 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
 }
 // SPLIT-2 end
 
-__share({ _logOutboundEmail, orgTz, orgTzName, actor, makeOAuth2Client, retryWords, rateLimitHandler, registerJourneyNudge, refreshReconcileDenominator, reconciliationHealth, guardState, guardsOk, webhookSubHealth, ensureOrgLedger, orgUnrestrictedFundId, registerJourneyEngine, runVolunteerRemindersTick, maybeStartJourneyFromServer, recordGift, recomputeScoresForOrg, signInternalToken, refreshStoredDrift, recomputeAllScores, greetFor, openingLine, orgDonorIds, checkGiftExtras, writeGiftExtras, givingSourcesMod, sourceConfig, secretBoxMod, openSourceCredentials, firstNameOfDonor, openMissedRecurringThread, refreshRecurringForDonors, sweepMissedRecurring, raiseToldFailures, ingestPosSale, sweepQuietConnections });
+__share({ giftFactsNow, _logOutboundEmail, orgTz, orgTzName, actor, makeOAuth2Client, retryWords, rateLimitHandler, registerJourneyNudge, refreshReconcileDenominator, reconciliationHealth, guardState, guardsOk, webhookSubHealth, ensureOrgLedger, orgUnrestrictedFundId, registerJourneyEngine, runVolunteerRemindersTick, maybeStartJourneyFromServer, recordGift, recomputeScoresForOrg, signInternalToken, refreshStoredDrift, recomputeAllScores, greetFor, openingLine, orgDonorIds, checkGiftExtras, writeGiftExtras, givingSourcesMod, sourceConfig, secretBoxMod, openSourceCredentials, firstNameOfDonor, openMissedRecurringThread, refreshRecurringForDonors, sweepMissedRecurring, raiseToldFailures, ingestPosSale, sweepQuietConnections });

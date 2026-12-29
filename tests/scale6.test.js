@@ -94,8 +94,11 @@ async function perRowReads(sql, args) {
 //      goes ahead as soon as one comes back. A background callback's own second
 //      statement is never held back (a transaction cannot wait on itself).
 //   c. The client asks a read again once on "busy", and never a write.
+//   d. FIX-166: work that keeps a connection isn't kept waiting behind work that doesn't, a
+//      place counts from when it is given, and background work never has the tenth.
+//   e. FIX-166: what still can't end gives up after HOLD_WAIT_MS, with a line in the log.
 // Planted, each red: the wait clock at the scope's limit (§2a); the background gate
-// off (§2b).
+// off (§2b). For §2d and §2e, red on main and with each part out: docs/history/FIX-166.md.
 async function section2() {
   const LIMITS = require("../server/shared/requestLimits");
   const { Pool } = require("pg");
@@ -147,12 +150,120 @@ async function section2() {
   LIMITS.release(outer);
   while (held.length) LIMITS.release(held.pop());
 
+  await section2d(LIMITS, pool);
+
   console.log("\n§2c the browser asks a busy read again once, never a write");
   const BR = await import(require("url").pathToFileURL(require("path").join(__dirname, "../client/src/lib/busyRetry.js")).href);
   ok("§2c busy is a 503 whose code is busy, and only that", BR.isBusyAnswer(503, { code: "busy" }) && !BR.isBusyAnswer(503, { code: "request_timeout" }) && !BR.isBusyAnswer(500, { code: "busy" }));
   ok("§2c a GET is asked again, a POST, PUT, PATCH or DELETE never", BR.retriesOnBusy("GET") && BR.retriesOnBusy(undefined) && !["POST", "PUT", "PATCH", "DELETE"].some(m => BR.retriesOnBusy(m)));
   const api = require("fs").readFileSync(require("path").join(__dirname, "../client/src/api.js"), "utf8");
   ok("§2c api.js asks again once (busyTries 0 only), with the retry's wait", /busyTries === 0 && res\.status === 503 && err && err\.code === "busy"/.test(api) && /B\.isBusyAnswer\(res\.status, err\) && B\.retriesOnBusy\(options\.method\)\) \{ await B\.waitBeforeRetry\(\)/.test(api) && /return apiFetchNow\(path, options, 1(, meta)?(, tokenRetried)?\)/.test(api));
+}
+
+async function section2d(LIMITS, pool) {
+  const DB = require("../db"), { EventEmitter } = require("events");
+  const nap = ms => new Promise(r => setTimeout(r, ms));
+  const max = pool.options.max, inUse = () => pool.totalCount - pool.idleCount;
+  // Work of a request: its answer has gone before it starts ("gone"), or goes while it runs ("leaves").
+  const request = (how, fn) => new Promise((yes, no) => {
+    const res = Object.assign(new EventEmitter(), { json() {}, writableFinished: true });
+    LIMITS.middleware(async () => {})({ path: "/x", method: "POST" }, res, () => {
+      if (how === "gone") res.emit("finish"); else if (how === "leaves") setTimeout(() => res.emit("finish"), 60);
+      Promise.resolve().then(fn).then(yes, no);
+    });
+  });
+  const page = () => { const t = performance.now(); return request("page", () => DB.query("SELECT 1 AS up")).then(() => Math.round(performance.now() - t), e => e.message); };
+  const many = (n, how, fn) => { const s = { done: 0, busy: 0, other: [] };
+    s.all = Promise.all(Array.from({ length: n }, (_, i) => request(how, () => fn(i)).then(() => { s.done++; }, e => { if (e.code === "busy") s.busy++; else s.other.push(e.message); })));
+    return s; };
+  const within = (p, ms) => Promise.race([p.then(() => true), nap(ms).then(() => false)]);
+  const lock = (i, fn) => DB.withAdvisoryLock(`scale6-2d:${process.pid}:${i}`, fn);
+  const one = () => DB.queryOutside("SELECT pg_sleep(0.02)");
+  const letGo = async (held) => { for (const c of held) LIMITS.release(c); await nap(100); };
+  await Promise.all(Array.from({ length: max }, () => DB.query("SELECT pg_sleep(0.05)")));   // open the pool, so nothing below waits on a new connection
+  await nap(100);
+
+  console.log("\n§2d work that keeps a connection isn't kept waiting behind work that doesn't");
+  let most = 0; const watch = setInterval(() => { most = Math.max(most, inUse()); }, 1);
+  const twenty = many(20, "gone", () => DB.queryOutside("SELECT pg_sleep(0.05)"));
+  const all20 = await within(twenty.all, 8000);
+  ok(`§2d twenty that ask in the same instant all finish, and never have the last ${LIMITS.RESERVE}`, all20 && twenty.done === 20 && most <= max - LIMITS.RESERVE, { most, done: twenty.done });
+  most = 0;
+  let kept8 = 0; const ask = {}; ask.when = new Promise(r => { ask.now = r; });   // all eight ask in the same instant
+  const eight = many(max - LIMITS.RESERVE, "gone", i => lock(i, async () => { if (++kept8 === max - LIMITS.RESERVE) setTimeout(ask.now, 150); await ask.when; await one(); }));
+  await nap(100);
+  const opened = await page();
+  const all8 = await within(eight.all, 8000);
+  clearInterval(watch);
+  ok("§2d eight whose answers have gone, each keeping one and asking for one, all finish", all8 && eight.done === max - LIMITS.RESERVE, { done: eight.done, busy: eight.busy, other: eight.other });
+  ok("§2d they never have the tenth, and a page opens meanwhile", most < max && opened < 1000, { most, opened });
+  if (!all8) return ok("§2d the rest can't be tried: the pool is stuck", false);
+
+  // Nine in use, by work that keeps them. The next holder waits; the page doesn't.
+  const held = [];
+  await request("page", async () => { for (let i = 0; i < 5; i++) held.push(await LIMITS.checkout(pool)); });
+  await request("page", async () => { while (held.length < max - 2) held.push(await LIMITS.checkout(pool)); });
+  let got = null, order = [];
+  const holder = lock("nine", async () => { const c = await LIMITS.checkout(pool); got = c; order.push("holder"); LIMITS.release(c); });
+  const fresh = DB.queryOutside("SELECT 1").then(() => order.push("new"));
+  await nap(300);
+  const p9 = await page();
+  ok("§2d with nine in use a holder waits for the next one, and a page opens at once", !got && inUse() <= max - 1 && p9 < 1000, { got: !!got, inUse: inUse(), p9 });
+  await letGo(held.splice(0, 1));
+  await within(holder, 1000);
+  ok("§2d the next one free is the holder's, before new work's", order[0] === "holder", order);
+  if (!got) return ok("§2d the rest can't be tried: the holder is stuck", false);
+  await letGo(held); await within(fresh, 1000);
+
+  // Left running once its lock is let go: it keeps nothing, so it waits like anybody else.
+  let left; const start = {}; start.when = new Promise(r => { start.now = r; });
+  await request("gone", () => lock("left", async () => { left = start.when.then(() => DB.queryOutside("SELECT 1")); }));
+  const full = []; for (let i = 0; i < max - LIMITS.RESERVE; i++) full.push(await LIMITS.checkout(pool));
+  start.now();
+  const early = await within(left, 300);
+  await letGo(full);
+  ok("§2d work left running after its lock went back waits like new work", !early && await within(left, 1000), { early });
+
+  // Pages keep eight and the holder one, for longer than a page would wait: a holder takes its turn among them.
+  const pages = [], go = {}; go.when = new Promise(r => { go.now = r; });
+  const slow = lock("pages", () => go.when.then(one));
+  await nap(100);
+  for (const n of [5, 3]) await request("page", async () => { pages.push(...await Promise.all(Array.from({ length: n }, () => LIMITS.checkout(pool)))); });
+  go.now();
+  const soon = await within(slow, 300);
+  ok("§2d pages that keep the rest hold a holder up as long as a page waits, and no longer", !soon && await within(slow, LIMITS.WAIT_MS + 1000), { soon, inUse: inUse() });
+  await letGo(pages); await within(slow, 1000);
+
+  console.log("\n§2e a wait that can't end gives up, and everybody else moves again");
+  // In a process of its own, with the minute set to a second.
+  const run = require("child_process").spawnSync(process.execPath, ["-e", `(${giveUps.toString()})().catch(e => { console.log("RESULT " + JSON.stringify({ error: e.message })); process.exit(0); })`],
+    { cwd: require("path").join(__dirname, ".."), encoding: "utf8", timeout: 45000, env: { ...process.env, HOLD_WAIT_MS: "1000", STEWARD_PROCESS: "web" } });
+  const r = JSON.parse(((run.stdout || "").match(/RESULT (.*)/) || [])[1] || "{}");
+  const lines = ((run.stderr || "").match(/\[conn-hold\] .* gave up: it kept a connection and waited \d+ s for another\. Holding now: /g) || []).length;
+  ok("§2e twelve that keep two and ask for a third all end: some done, some busy", r.done > 0 && r.busy > 0 && r.done + r.busy === 12, { ...r, err: (run.stderr || "").slice(-300) });
+  ok("§2e a page and a new piece of work both go through afterwards, and no lock is left", r.page === true && r.fresh === true && r.locks === 0, r);
+  ok("§2e each that gave up is counted, and is one line in the log", r.busy > 0 && r.gaveUp === r.busy && lines === r.busy, { ...r, lines });
+  ok("§2e a line longer than the wait, but moving, all goes through", r.moved === true, r.moved);
+  ok("§2e it is a minute unless a test says otherwise", process.env.HOLD_WAIT_MS ? true : LIMITS.HOLD_WAIT_MS === 60000, LIMITS.HOLD_WAIT_MS);
+}
+// Runs in the child process above: nothing from this file is in reach.
+async function giveUps() {
+  const DB = require("./db"), LIMITS = require("./server/shared/requestLimits"), { EventEmitter } = require("events");
+  const nap = ms => new Promise(r => setTimeout(r, ms)), mw = LIMITS.middleware(async () => {});
+  const request = (gone, fn) => new Promise((yes, no) => { const res = Object.assign(new EventEmitter(), { json() {}, writableFinished: true });
+    mw({ path: "/x", method: "POST" }, res, () => { if (gone) res.emit("finish"); Promise.resolve().then(fn).then(yes, no); }); });
+  let done = 0, busy = 0;
+  const all = Promise.all(Array.from({ length: 12 }, (_, i) => request(true, () => DB.withAdvisoryLock(`scale6-2e:${process.pid}:${i}`, async () => {
+    await nap(50); return DB.withAmbientTransaction(async () => { await nap(50); await DB.queryOutside("SELECT 1"); }); })).then(() => { done++; }, e => { if (e.code === "busy") busy++; })));
+  await Promise.race([all, nap(25000)]);
+  const goes = p => Promise.race([p.then(() => true, () => false), nap(4000).then(() => false)]);
+  const page = await goes(request(false, () => DB.query("SELECT 1"))), fresh = await goes(DB.query("SELECT 1"));
+  const gaveUp = LIMITS.stats().gaveUp;
+  // One lock with sixty statements at once: the last waits longer than the second, but the line never stands still.
+  let moved = await Promise.race([request(true, () => DB.withAdvisoryLock(`scale6-2e:${process.pid}:0`, () => Promise.all(Array.from({ length: 60 }, () => DB.queryOutside("SELECT pg_sleep(0.25)"))))).then(() => true, e => e.message), nap(12000).then(() => "stuck")]);
+  const [l] = page && fresh ? await DB.query("SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype='advisory' AND objid IN (SELECT hashtext('scale6-2e:' || ? || ':' || i)::bigint & 4294967295 FROM generate_series(0, 11) i)", [String(process.pid)]) : [{ n: -1 }];
+  console.log("RESULT " + JSON.stringify({ done, busy, page, fresh, locks: l.n, gaveUp, moved }));
+  process.exit(0);
 }
 
 // ── §3 THE FIRST SCREEN AFTER A SAVE SHOWS THE NEW ANSWER (item 3) ─────────

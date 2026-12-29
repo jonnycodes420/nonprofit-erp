@@ -160,6 +160,18 @@ function refusals() {
   };
   const run = sql => `exports.run = async db => { await db.query(\`${sql}\`); };\n`;
   const X = D + "2027-01-05-x.js";
+  // Two suites may fetch in the same second, and git refuses the second while the first holds its lock: that is a wait, not an answer.
+  const origin = path.join(tmp, "origin"), shallow = path.join(tmp, "shallow"), g = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.test", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  fs.mkdirSync(origin); g(origin, "init", "-q"); g(origin, "config", "uploadpack.allowAnySHA1InWant", "true");
+  for (const m of ["one", "two", "three"]) g(origin, "commit", "-q", "--allow-empty", "-m", m);
+  const sha = g(origin, "rev-parse", "HEAD~2"), event = path.join(tmp, "event.json"), env = { GITHUB_ACTIONS: process.env.GITHUB_ACTIONS, GITHUB_EVENT_PATH: process.env.GITHUB_EVENT_PATH };
+  g(tmp, "clone", "-q", "--depth=1", `file://${origin}`, shallow);
+  fs.writeFileSync(event, JSON.stringify({ pull_request: { base: { sha } } }));
+  const lock = path.join(shallow, ".git", "shallow.lock"); fs.writeFileSync(lock, "");
+  spawn("sh", ["-c", 'sleep 2; rm "$1"', "sh", lock], { stdio: "ignore" });
+  Object.assign(process.env, { GITHUB_ACTIONS: "true", GITHUB_EVENT_PATH: event });
+  let base; try { base = require("../scripts/ci/schema-changes").baseOf(shallow); } finally { for (const k of Object.keys(env)) if (env[k] == null) delete process.env[k]; else process.env[k] = env[k]; }
+  ok("§5 the commit it is built on is read though another fetch holds git's lock", base.sha === sha, base);
   ok("§5 the tree as it is passes", judge({}) === "", judge({}));
   ok("§5 a change that only adds passes", judge({ [X]: run("ALTER TABLE donors ADD COLUMN IF NOT EXISTS came_from TEXT NOT NULL DEFAULT ''") + run("ALTER TABLE donors ADD CONSTRAINT came_from_ok CHECK (came_from IS NOT NULL)") }) === "", judge({ [X]: run("ALTER TABLE donors ADD COLUMN IF NOT EXISTS came_from TEXT NOT NULL DEFAULT ''") }));
   ok("§5 a new file in server/db/ddl/ is refused, and told where to go", /server\/db\/ddl\/ is closed.*server\/db\/changes\//.test(judge({ "server/db/ddl/builds/2027-01-05-x.js": run("SELECT 1") })));

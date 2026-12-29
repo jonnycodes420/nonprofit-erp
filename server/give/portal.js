@@ -18,6 +18,7 @@ const routers = {
   r1: express.Router(),
 };
 
+const { lockKept } = require("../db/query");
 function mount(ctx) {
 const {
   brandEmailHeaderHtml, buildCardUpdateUrl, clearPortalCookie, crypto, displayNameCase, donateLimiter,
@@ -174,7 +175,7 @@ async function sendPortalMagicLinkEmail(org, email, token, returnTo = null) {
 // Donor-facing confirmation for every money mutation (R-8). Transactional —
 // sent on the ORG's letterhead, no unsubscribe footer, suppression does not
 // block it (a donor must always learn their schedule changed).
-async function sendPortalMutationEmail(org, email, subject, bodyText) {
+async function sendPortalMutationEmail(org, { id, email }, subject, bodyText) {
   if (!process.env.RESEND_API_KEY) return;
   const theme = portalThemePayload(org);
   const html = await brandEmailHeaderHtml(org.id) + `
@@ -190,7 +191,7 @@ async function sendPortalMutationEmail(org, email, subject, bodyText) {
       from: ident.from,
       ...(ident.replyTo ? { replyTo: ident.replyTo } : {}),
       to: email, subject: `${subject} · ${theme.displayName}`, html,
-      _stewardOrgId: org.id, _stewardKind: "portal_change",   // MAIL-1: the org's mail policy applies
+      _stewardOrgId: org.id, _stewardKind: "portal_change", _stewardDonorId: id,   // MAIL-1: the org's mail policy applies
     });
     if (sendErr) console.error("[portal] mutation email error:", sendErr.message);
   } catch (e) { console.error("[portal] mutation email failed:", e.message); }
@@ -431,7 +432,7 @@ async function sendExpressLinkEmail(org, donor, token) {
     // the org id, not an identity), so the message carried no From and no org
     // tag, and the provider refused every one while the result went unread.
     const out = await resend.emails.send({
-      ...(await donorSendOpts(org.id, donor.email, "express_link")),
+      ...(await donorSendOpts(org.id, donor.email, "express_link")), _stewardDonorId: donor.id || null,
       to: donor.email,
       subject: `Your one-tap giving link for ${orgName}`,
       html: `${await brandEmailHeaderHtml(org.id)}<div style="font-family:Georgia,serif;font-size:16px;line-height:1.6;color:#0F1A12">
@@ -945,6 +946,7 @@ app.post("/portal/:orgSlug/recurring/:subId/pause", portalMutationLimiter, requi
       return res.status(409).json({ error: "not_pausable", message: "This gift can't be paused in its current state." });
     }
     if (!stripe || !org.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
+    await lockKept();   // FIX-197
     await stripe.subscriptions.update(sub.stripe_subscription_id, {
       pause_collection: { behavior: "void", ...(resumeAt ? { resumes_at: Math.floor(resumeAt.getTime() / 1000) } : {}) },
     }, { stripeAccount: org.stripe_account_id });
@@ -956,7 +958,7 @@ app.post("/portal/:orgSlug/recurring/:subId/pause", portalMutationLimiter, requi
       { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "donor" });
     await portalTimeline(org.id, donor.id, `Portal: paused their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${resumeAt ? ` until ${resumeOn}` : ""}`, "recurring_pause");
     portalDriftAlert(org, donor, sub, "recurring_pause", resumeAt ? `auto-resumes ${resumeOn}` : "no resume date set").catch(() => {});
-    sendPortalMutationEmail(org, email, "Your recurring gift is paused",
+    sendPortalMutationEmail(org, { id: donor.id, email }, "Your recurring gift is paused",
       `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift is paused${resumeAt ? ` and will resume automatically on ${resumeOn}` : ""}. No charges will occur while paused.`).catch(() => {});
     res.json({ ok: true, status: "paused", resumeAt });
   });
@@ -972,13 +974,14 @@ app.post("/portal/:orgSlug/recurring/:subId/resume", portalMutationLimiter, requ
     const [cur] = await query(`SELECT status FROM recurring_subscriptions WHERE id = ?`, [sub.id]);
     if (!cur || cur.status !== "paused") return res.status(409).json({ error: "not_paused" });
     if (!stripe || !org.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
+    await lockKept();   // FIX-197
     await stripe.subscriptions.update(sub.stripe_subscription_id, { pause_collection: "" }, { stripeAccount: org.stripe_account_id });
     await run(`UPDATE recurring_subscriptions SET status='active', paused_at=NULL, resume_at=NULL, updated_at=NOW() WHERE id=?`, [sub.id]);
     await portalAudit(org.id, donor.id, email, "recurring_resume", req, { subId: sub.id });
     await logRecurringChange(org.id, sub.id, donor.id, "resumed",
       { newAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "donor" });
     await portalTimeline(org.id, donor.id, `Portal: resumed their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift`, "recurring_resume");
-    sendPortalMutationEmail(org, email, "Your recurring gift has resumed",
+    sendPortalMutationEmail(org, { id: donor.id, email }, "Your recurring gift has resumed",
       `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift is active again. Thank you for your continued support.`).catch(() => {});
     res.json({ ok: true, status: "active" });
   });
@@ -1011,6 +1014,7 @@ app.post("/portal/:orgSlug/recurring/:subId/amount", portalMutationLimiter, requ
     // real Stripe rejects it (the local mock accepted anything, so this
     // donor-facing reprice had never actually worked against real Stripe).
     const productId = await ensureRecurringGiftProduct(org.stripe_account_id, await donorFacingOrgName(org.id, org.name));   // POLISH-9
+    await lockKept();   // FIX-197
     await stripe.subscriptions.update(sub.stripe_subscription_id, {
       items: [{ id: item.id, price_data: {
         currency: item.price?.currency || "usd",
@@ -1029,7 +1033,7 @@ app.post("/portal/:orgSlug/recurring/:subId/amount", portalMutationLimiter, requ
         { oldAmount: oldAmt, newAmount: newAmt, interval: sub.interval, actor: "donor" });
     }
     await portalTimeline(org.id, donor.id, `Portal: changed their recurring gift from $${oldAmt.toLocaleString()} to $${newAmt.toLocaleString()}/${sub.interval || "month"}`, "recurring_amount");
-    sendPortalMutationEmail(org, email, "Your recurring gift amount changed",
+    sendPortalMutationEmail(org, { id: donor.id, email }, "Your recurring gift amount changed",
       `Your recurring gift is now $${newAmt.toLocaleString()}/${sub.interval || "month"} (was $${oldAmt.toLocaleString()}). The new amount takes effect on your next scheduled charge.`).catch(() => {});
     res.json({ ok: true, amount: newAmt });
   });
@@ -1047,6 +1051,7 @@ app.post("/portal/:orgSlug/recurring/:subId/cancel", portalMutationLimiter, requ
     const [cur] = await query(`SELECT status FROM recurring_subscriptions WHERE id = ?`, [sub.id]);
     if (!cur || cur.status === "canceled") return res.status(409).json({ error: "already_canceled" });
     if (!stripe || !org.stripe_account_id) return res.status(503).json({ error: "stripe_unavailable" });
+    await lockKept();   // FIX-197
     await stripe.subscriptions.update(sub.stripe_subscription_id, { cancel_at_period_end: true }, { stripeAccount: org.stripe_account_id });
     await run(
       `UPDATE recurring_subscriptions SET status='canceled', canceled_at=NOW(), next_dunning_at=NULL, updated_at=NOW() WHERE id=?`,
@@ -1057,7 +1062,7 @@ app.post("/portal/:orgSlug/recurring/:subId/cancel", portalMutationLimiter, requ
       { oldAmount: parseFloat(sub.amount) || null, interval: sub.interval, actor: "donor" });
     await portalTimeline(org.id, donor.id, `Portal: canceled their $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift${reason ? ` reason: ${reason}` : ""}`, "recurring_cancel");
     portalDriftAlert(org, donor, sub, "recurring_cancel", reason).catch(() => {});
-    sendPortalMutationEmail(org, email, "Your recurring gift is canceled",
+    sendPortalMutationEmail(org, { id: donor.id, email }, "Your recurring gift is canceled",
       `Your $${Number(sub.amount).toLocaleString()}/${sub.interval || "month"} recurring gift is canceled. You won't be charged again. Thank you for everything you've given.`).catch(() => {});
     res.json({ ok: true, status: "canceled" });
   });

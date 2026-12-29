@@ -214,6 +214,7 @@ async function sequenceStopFor(enr, donor, step) {
   if (donor.do_not_email === true) return "do_not_email";
   const decision = await donorMailDecision("sequence", donor.email, enr.org_id, { donorId: donor.id || enr.donor_id, asks: await require("../shared/askRule").emailAsks(step) });
   if (decision.reason === "do_not_ask") return "do_not_ask";   // FIX-125: this email only, not the person's place in it
+  if (decision.reason === "in_trash" || decision.reason === "nobody_found") return "removed";   // FIX-169: moved there since they were read
   if (!decision.send) return decision.reason === "bounced" ? "bounced" : "unsubscribed";
   // A SECOND GIFT DURING A FIRST-GIFT SEQUENCE skips what is left — a welcome
   // series must not ask for a gift the week after one arrived. A step marked
@@ -308,7 +309,7 @@ async function sendStaffWrittenEmail(orgId, donor, subjectTpl, bodyTpl, source) 
   if (process.env.RESEND_API_KEY) {
     delivered = false;
     try {
-      const opts = { ...(await donorSendOpts(orgId, donor.email, source)), to: donor.email, subject: subj.text, html };
+      const opts = { ...(await donorSendOpts(orgId, donor.email, source)), to: donor.email, subject: subj.text, html, _stewardDonorId: donor.id || null };
       asked = true;
       const { error: sendErr } = await resend.emails.send(opts);
       if (sendErr) { errText = sendErr.message || String(sendErr); unsure = SEQ_PLACES.noAnswer(sendErr); }
@@ -516,7 +517,9 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
        JOIN donors d ON d.id = rs.donor_id AND d.org_id = rs.org_id
        JOIN orgs o ON o.id = rs.org_id
        WHERE rs.status IN ('past_due','recovering') AND rs.next_dunning_at <= NOW()
-         AND d.is_sample IS NOT TRUE AND ${mailPolicy.orgSendsSql("o")}${orgId ? " AND rs.org_id = ?" : ""}`,
+         AND d.is_sample IS NOT TRUE AND ${mailPolicy.orgSendsSql("o")}${orgId ? " AND rs.org_id = ?" : ""}
+         AND d.deleted_at IS NULL   -- FIX-169: passed over in the Trash, so the count waits where it is
+      `,
       orgId ? [orgId] : []
     );
     picked.push(...rows.map(r => ({ orgId: r.org_id, subscriptionId: r.id })));
@@ -538,6 +541,7 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
         // logs nothing and leaves next_dunning_at alone so the next tick
         // retries — the absence of a row is the truth.
         const dunningResult = await sendDunningEmail(org, { name: rs.donor_name, email: rs.donor_email }, rs);
+        if (dunningResult.refused === "in_trash") continue;   // FIX-169: moved there since the list was read
         if (dunningResult.sent) {
           await logRecoveryEvent(rs.org_id, rs.donor_id, rs.stripe_subscription_id, "dunning_sent", null, { step: rs.dunning_step });
         } else if (dunningResult.refused) {
@@ -549,8 +553,10 @@ async function processDunning({ orgId = null } = {}) {   // TRUST-1: a request p
 
         const nextStep = rs.dunning_step + 1;
         const nextDelayDays = DUNNING_SCHEDULE_DAYS[nextStep];
+        // FIX-169: its day counted from the failure, and never sooner after this one than the days between the two, so
+        // somebody brought back after weeks isn't sent them all in one morning (dueAfter, as the builder's sequences).
         const nextDunningAt = nextDelayDays != null
-          ? new Date(new Date(rs.first_failed_at).getTime() + nextDelayDays * 86400000).toISOString()
+          ? SEQ_PLACES.dueAfter(rs.first_failed_at, { delay_days: nextDelayDays }, { delay_days: DUNNING_SCHEDULE_DAYS[rs.dunning_step] }, new Date())
           : null; // exhausted the cadence — Stripe's own retries continue, but WE stop emailing
         await run(
           `UPDATE recurring_subscriptions SET status='recovering', dunning_step=?, next_dunning_at=?, updated_at=NOW() WHERE id=?`,
@@ -771,12 +777,12 @@ async function notifyUserOnce({ org, userId, email, eventKey, channel, prefKind,
 // a silently-lost reset email locks a donor out.
 // MAIL-1: an org-to-supporter kind passes `orgId`; a refusal by the org's mail
 // policy is a decision, not a failure, so it is never queued for retry.
-async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverride, orgId = null, confirm = null, told = {}) {   // FIX-90 item 2: `told` carries why it did not go
+async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverride, orgId = null, confirm = null, told = {}, donorId = null) {   // FIX-90 item 2: `told` carries why it did not go. FIX-169: `donorId`, whose it is, when it has a person
   if (orgId) {
     const gate = await orgMaySendEmail(orgId, mailPolicy.CATEGORY.DONOR);
     if (!gate.send) { console.log(`[mail-policy] ${kind} not sent for org ${orgId} (${gate.reason})`); told.reason = gate.reason; return false; }
   }
-  const tag = orgId ? { orgId, kind, confirm } : null;
+  const tag = orgId ? { orgId, kind, confirm, donorId } : null;
   const ok = await sendRawEmail(toEmail, subject, html, fromOverride, tag);
   if (ok) return true;
   // SEND-GATE-1: a person whose automatic emails are off is an answer, not an
@@ -787,8 +793,8 @@ async function sendDonorLifecycleEmail(kind, toEmail, subject, html, fromOverrid
     await run(
       `INSERT INTO notification_failures (id,org_id,event_key,recipient_user_id,recipient_email,channel,subject,body_html,attempts,last_error,next_retry_at)
        VALUES (?,?,?,?,?,?,?,?,1,?,NOW())`,
-      // SEND-GATE-1: the org rides in the key, so the retry is gated like the first try.
-      [newId("nf"), DONOR_EMAIL_ORG, kind + (orgId ? "@" + orgId : "") + ":" + Date.now(), "donor", toEmail,
+      // SEND-GATE-1: the org rides in the key, so the retry is gated like the first try. FIX-169: and whose it is.
+      [newId("nf"), DONOR_EMAIL_ORG, kind + (orgId ? "@" + orgId : "") + ":" + Date.now() + (orgId && donorId ? ":" + donorId : ""), "donor", toEmail,
        "donor_" + kind, subject, html, "send_rejected"]);
     notifyFailedPending++; __share({ notifyFailedPending });
   } catch (e) { console.error("[donor-email] failed to queue for retry:", e.message); }
@@ -813,8 +819,8 @@ async function retryFailedNotifications({ force = false } = {}) {
     // Donor-account lifecycle rows: resend the stored html raw (no org
     // context, no staff dedup reservation) — see DONOR_EMAIL_ORG above.
     if (f.org_id === DONOR_EMAIL_ORG) {
-      const km = String(f.event_key || "").match(/^([^@:]+)@([^:]+):/);
-      const okD = await sendRawEmail(f.recipient_email, f.subject, f.body_html, null, km ? { orgId: km[2], kind: km[1] } : null);
+      const km = String(f.event_key || "").match(/^([^@:]+)@([^:]+):(?:\d+:(.+))?/);
+      const okD = await sendRawEmail(f.recipient_email, f.subject, f.body_html, null, km ? { orgId: km[2], kind: km[1], donorId: km[3] || null } : null);
       if (okD) { await run(`DELETE FROM notification_failures WHERE id=?`, [f.id]); delivered++; }
       else {
         const attemptsD = (f.attempts || 1) + 1;

@@ -7,6 +7,7 @@ const { setupStep } = require("./setup");
 const REFUNDS = require("./sourceRefunds");   // CONNECT-5
 
 const WAITING = require("./waiting");   // FIX-113
+const { addDays } = require("../../shared/numbers/orgTime.js");
 
 const PREVIEW_KEPT = 200;
 const ASK_KEPT = 5000;   // every one that looks like a gift here is listed, with its key: "Match them all" answers these and no others
@@ -20,7 +21,9 @@ async function previewSource(orgId, sourceId, { today = null, adapter = null } =
   // FIX-113: a source read long ago may hold payments a look back found. The same preview, of those and nothing else.
   const waits = state.needed ? null : (await WAITING.rowsOf(deps.query, orgId, [source])).filter(r => r.state === "found");
   if (!state.needed && !waits.length) return { ok: true, needed: false };
-  const only = waits && new Set(waits.map(r => r.externalId)), from = waits && waits.reduce((a, r) => (!a || r.since < a ? r.since : a), null);
+  const only = waits && new Set(waits.map(r => r.externalId));
+  // FIX-204: a day early, as the read itself asks (waiting.js): the organization's day can start before the company's.
+  const from = waits && addDays(waits.reduce((a, r) => (!a || r.since < a ? r.since : a), null), -1);
   const day = today || await deps.today();
   const tally = () => ({ count: 0, cents: 0, rows: [] });
   const p = { ok: true, needed: true, ...(only ? { found: true } : {}), sourceName: source.display_name, locationIds: state.pending, since: null,
