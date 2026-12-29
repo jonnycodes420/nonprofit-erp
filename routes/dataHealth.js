@@ -609,11 +609,6 @@ app.get("/data-health/pair", requireAuth, wrap(async (req, res) => {
   if (body.status) return res.status(body.status).json(body.json);
   res.json(body);
 }));
-// FIX-236: people's Lifetime and gift count worked out now, not read off the record, with their gift rows' sum: Map id -> { cents, life, n }.
-// A stored total can be behind (a scheduled gift whose day came overnight); the compare screen promised from it, and the merge would
-// have folded it into the new old total for good. One statement for everybody (SPEED-2).
-const totalsNow = async (q, orgId, ids) => new Map((await q(`SELECT d.id, s.total::text AS t, s.n, (SELECT COALESCE(SUM(round(g.amount*100)),0)::bigint FROM gifts g WHERE g.org_id=d.org_id AND g.donor_id=d.id) AS c
-    FROM donors d CROSS JOIN LATERAL ${require("../server/donors/donorSummary").SUMMARY_OF("d")} s WHERE d.org_id=? AND d.id = ANY(?)`, [orgId, ids])).map(r => [r.id, { cents: Number(r.c), life: cents(r.t), n: Number(r.n) || 0 }]));
 async function pairBody(req) {
   const { a, b } = req.query;
   // ATLAS-24 item 5: a record is never compared with itself.
@@ -633,9 +628,9 @@ async function pairBody(req) {
   const [households, judged, movingA, movingB, users, now, shared] = await Promise.all([
     query("SELECT id, name FROM households WHERE org_id=? AND id = ANY(?)", [req.user.orgId, [A.household_id, B.household_id].filter(Boolean)]).catch(() => []),
     judge(A, B), movingCounts(req.user.orgId, A.id), movingCounts(req.user.orgId, B.id),
-    require("../server/dataHealth/pairOwners").ownersByName(query, req.user.orgId, [A.assigned_to, B.assigned_to]), totalsNow(query, req.user.orgId, [A.id, B.id]),
+    require("../server/dataHealth/pairOwners").ownersByName(query, req.user.orgId, [A.assigned_to, B.assigned_to]), require("../shared/numbers/donorTotals").totalsNow(query, req.user.orgId, [A.id, B.id]),
     who(req).then(by => MG.pairs(query, req.user.orgId, kept.id, other.id, { by, keptId: kept.id }))]);   // ATLAS-24 item 5, FIX-63 item 4
-  for (const d of [A, B]) Object.assign(d, { total_giving: now.get(d.id).life / 100, gift_count: now.get(d.id).n });   // FIX-236
+  for (const d of [A, B]) Object.assign(d, { total_giving: now.get(d.id).cents / 100, gift_count: now.get(d.id).n });   // FIX-236: worked out now, so this screen promises what the merge will do
   return {
     keptId: kept.id, otherId: other.id,
     records: { [A.id]: A, [B.id]: B },
@@ -690,8 +685,10 @@ function mergeInTx(orgId, keptId, mergedId, { choices, me, confidence, reasons, 
     const client = require("../db").countedClient(raw);   // SPEED-2: TEST_MODE counts each statement; prod: the same client
     const { kept: keptJ, merged: mergedJ, back } = await TRASH.lockPair(require("../db"), client, { orgId, keptId, mergedId, fromTrash });   // FIX-137
     if (!keptJ || !mergedJ) { const e = new MergeRefused("One of these people is no longer on file."); e.status = 404; throw e; }
-    const now = await totalsNow((s, a) => queryTx(client, s, a), orgId, [keptId, mergedId]);   // FIX-236
-    const was = now.get(keptId), wasOther = now.get(mergedId);
+    const [keptCentsBefore, mergedCentsBefore] = await giftCentsTx(client, orgId, [keptId, mergedId]);   // SPEED-2: one statement for both
+    // FIX-236: each one's Lifetime and gift count worked out now, not read off the record.
+    const now = await require("../shared/numbers/donorTotals").totalsNow((s, a) => queryTx(client, s, a), orgId, [keptId, mergedId]);
+    const was = { cents: keptCentsBefore, life: now.get(keptId).cents, n: now.get(keptId).n }, wasOther = { cents: mergedCentsBefore, life: now.get(mergedId).cents, n: now.get(mergedId).n };
     // IMPORT-14 item 5: the dialog's Lifetime is the profile's: what donors.total_giving holds (donorSummary.js,
     // shared/numbers/lifetime.js's rule, scheduled gifts out per TRUTH-6), the figure the merge preview showed.
     // The raw row sums above stay the footing check: every row moves, scheduled or not. The fleet read
