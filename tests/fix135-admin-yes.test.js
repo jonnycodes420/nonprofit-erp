@@ -18,6 +18,7 @@
 //   §13 a rename from Fundraising   §14 an odd list of people is a change
 //   §15 a report's old mailing draft (FIX-154), scheduled while the screens said nobody gets it, goes back to a draft
 //   §16 FIX-134: an admin's Schedule on one that waits schedules it, staff's doesn't, and a test of it leaves it waiting
+//   §17 FIX-222: a time is read on the clock the screen was showing, one that doesn't exist is refused, and an untouched one stays
 //   §10 one place says "scheduled", and the read-only list finds the ones from before
 //
 // HOW IT GOES RED: on main §1, §2, §6 and §9 mail people nobody said yes to. Planted: statusFor's "create"
@@ -409,6 +410,47 @@ const HOLE = frame(words("Hello {{first_name}},", "[your news here]"));
   }
   const again16 = await waiting("scheduled, then changed"); await put(admin, again16.id, mk(again16.name, { scheduledAt: T, status: "scheduled" })); await put(staff, again16.id, mk(again16.name, { subject: "Staff's", scheduledAt: T, status: "scheduled" }));
   await waits("§16 staff change it after that yes", again16.id);
+
+  // ── §17 (FIX-222) ──────────────────────────────────────────────────────────
+  console.log("\n§17 a send time is the organization's time");
+  const at17 = async id => { const r = await row(id); return r.scheduled_at && r.scheduled_at.toISOString(); }, NINE = "2031-01-05T14:00:00.000Z", TEXT = "2031-01-05T09:00";
+  const zoneIs = tz => q(`UPDATE orgs SET timezone=$2 WHERE id=$1`, [ORG, tz]);
+  for (const [what, x, want] of [["no zone", {}, NINE], ["the zone her screen showed", { scheduledZone: "America/Los_Angeles" }, "2031-01-05T17:00:00.000Z"], ["a made-up zone", { scheduledZone: "Mars/Base" }, NINE], ["a moment, whatever zone it says", { scheduledAt: NINE, scheduledZone: "Asia/Kolkata" }, NINE]]) {
+    const c = await post(admin, mk(`time, ${what}`, { scheduledAt: TEXT, ...x })), d = await post(admin, mk(`saved, ${what}`, { status: "draft" })); await put(admin, d.id, mk(d.name, { status: "scheduled", scheduledAt: TEXT, ...x }));
+    ok(`§17 ${what}: a new one and a saved one`, await at17(c.id) === want && await at17(d.id) === want && (await row(d.id)).status === "scheduled", [await at17(c.id), await at17(d.id)]);
+  }
+  const zc = await post(admin, mk("zone changed", { scheduledAt: TEXT }));
+  await zoneIs("America/Denver"); await put(admin, zc.id, mk("zone changed", { status: "scheduled", scheduledAt: "2031-01-05T10:00", scheduledZone: "America/New_York" })); await zoneIs("America/New_York");
+  ok("§17 the organization's zone changed while she wrote: the time she read", await at17(zc.id) === "2031-01-05T15:00:00.000Z", await at17(zc.id));
+  // The clocks skip this hour. Nothing is saved, new or old, draft or scheduled.
+  const none17 = "There is no 2:30 AM on March 14, 2027, because the clocks change that night. Pick another time.", sk = await post(admin, mk("skipped", { scheduledAt: TEXT })), skWas = JSON.stringify(await row(sk.id));
+  const count17 = async () => (await q(`SELECT COUNT(*)::int AS n FROM campaigns WHERE org_id=$1`, [ORG]))[0].n, n17 = await count17();
+  for (const status of ["draft", "scheduled"]) for (const [scheduledAt, error, says] of [["2027-03-14T02:30", "no_such_time", none17], ["2031-02-31T09:00", "time_unreadable", "Steward couldn't read that time. Pick it again."], ["soon", "time_unreadable", "Steward couldn't read that time. Pick it again."]]) {
+    const x = { subject: "Not saved", status, scheduledAt }, made17 = await api("POST", "/campaigns", admin, mk("skipped new", x)), kept17 = await api("PUT", `/campaigns/${sk.id}`, admin, mk("skipped", x));
+    ok(`§17 ${scheduledAt}, ${status}: refused, and nothing is saved`, [made17, kept17].every(r => r.status === 400 && r.body.error === error && r.body.sentence === says) && await count17() === n17 && JSON.stringify(await row(sk.id)) === skWas, [made17.body, kept17.body]);
+  }
+  const fall = await post(admin, mk("fall", { scheduledAt: "2031-11-02T01:30" })), later = await post(admin, mk("fall later", { scheduledAt: "2031-11-02T06:30:00.000Z" }));
+  await put(admin, later.id, mk("fall later", { status: "scheduled", scheduledAt: await at17(later.id) }));
+  ok("§17 an hour that happens twice is the earlier one, and one saved for the later stays there", await at17(fall.id) === "2031-11-02T05:30:00.000Z" && await at17(later.id) === "2031-11-02T06:30:00.000Z", [await at17(fall.id), await at17(later.id)]);
+  // Staff open it, touch nothing and save: the editor sends the moment back.
+  const same17 = await approved("untouched", { scheduledAt: TEXT, segment: ALL }); await put(staff, same17.id, mk("untouched", { status: "draft", segment: ALL, scheduledAt: await at17(same17.id) }));
+  const s17 = await row(same17.id); ok("§17 staff's untouched save keeps the time, the schedule and the yes", s17.status === "scheduled" && !!s17.approved_at && await at17(same17.id) === NINE, s17.status);
+  await q(`UPDATE campaigns SET scheduled_at=NOW() + INTERVAL '1 minute' WHERE id=$1`, [same17.id]); const early17 = MAIL.length; await jobs.processScheduledCampaigns(); await wait(150);
+  ok("§17 a minute before its time nobody is mailed", MAIL.length === early17 && (await row(same17.id)).status === "scheduled", MAIL.length - early17);
+  await goes("§17 at its time, each person", same17.id, "ada,bo,cy", "untouched");
+  // The read-only list: a save that moved it by the hours to Los Angeles, and one moved by two days.
+  const three = await post(admin, mk("three hours", { scheduledAt: TEXT })), two = await post(admin, mk("two days", { scheduledAt: TEXT }));
+  await put(staff, three.id, mk("three hours", { status: "draft", scheduledAt: "2031-01-05T06:00" })); await put(admin, two.id, mk("two days", { status: "scheduled", scheduledAt: "2031-01-07T09:00" }));
+  let moved17 = "";
+  for (let n = 0; n < 40; n++) {   // the audit row lands just after the answer
+    if ((await q(`SELECT 1 FROM fin_audit_log WHERE org_id=$1 AND entity_id = ANY($2) AND request_method='PUT'`, [ORG, [three.id, two.id]])).length === 2) break;
+    await wait(100);
+  }
+  moved17 = require("child_process").execFileSync(process.execPath, [path.join(ROOT, "scripts/ops/fix222-moved-times-readonly.js"), "--org", ORG], { encoding: "utf8", env: process.env });
+  const first17 = moved17.slice(0, moved17.indexOf("\n2. "));
+  ok("§17 the read-only list finds the three hours, still to go, with its lost approval, and not the two days", first17.includes(three.id) && /from 2031-01-05 09:00 to 2031-01-05 06:00 \(America\/New_York\), and lost its approval\n +fits a computer in America\/Los_Angeles\n/.test(first17) && !moved17.includes(two.id), moved17);
+  ok("§17 …with no name, subject or address in it", !/three hours|untouched|@fix135|wren/i.test(moved17), moved17);
+  await q(`UPDATE campaigns SET status='draft' WHERE org_id=$1 AND status='scheduled'`, [ORG]);
 
   // ── §10 ────────────────────────────────────────────────────────────────────
   console.log("\n§10 one place says scheduled");
