@@ -12,13 +12,13 @@
 "use strict";
 const { Pool } = require("pg");
 const { dbHost } = require("../lib/dbHost");
-const W = require("../../server/core/asWritten");
+const { namesOf } = require("../../server/dataHealth/writtenApart");
 const DB_URL = process.env.DATABASE_URL, UNDO_DAYS = 30;
 if (!DB_URL) { console.error("Set DATABASE_URL."); process.exit(1); }
 const n = (k, one, many) => `${k.toLocaleString("en-US")} ${k === 1 ? one : many}`;
 
 async function main() {
-  const { namesSayTwo } = await import("../../shared/importShape/twoPeople.js");
+  const { writtenAs, saysTwo } = await import("../../shared/importShape/twoPeople.js");
   const pool = new Pool({ connectionString: DB_URL, ssl: /localhost|127\.0\.0\.1/.test(DB_URL) ? false : { rejectUnauthorized: false }, max: 1 });
   const c = await pool.connect();
   try {
@@ -26,7 +26,8 @@ async function main() {
     console.log("MODE: READ ONLY (no writes)\n");
     await c.query("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY");
     const { rows } = await c.query("SELECT id, org_id, kept_id, merged_id, kept_before, merged_before, bulk, created_at FROM donor_merges WHERE undone_at IS NULL ORDER BY org_id, created_at, id");
-    const two = rows.filter(m => m.kept_before && m.merged_before && namesSayTwo(W.seen(m.kept_before), W.seen(m.merged_before)) === "two");
+    const said = d => { const [name, ...others] = namesOf(d); return writtenAs(name, others); };
+    const two = rows.filter(m => m.kept_before && m.merged_before && saysTwo(said(m.kept_before), said(m.merged_before)) === "two");
     console.log(`${n(rows.length, "merge", "merges")} read. ${two.length.toLocaleString("en-US")} joined two people.`);
     let org = null;
     for (const m of two) {

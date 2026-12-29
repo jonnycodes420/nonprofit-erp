@@ -290,14 +290,17 @@ function findPairs(rows, { orgId, dismissed = new Set(), near = null, says = nul
   const byId = new Map(live.map(d => [d.id, d]));
   for (const key of sameGift.keys()) { const [x, y] = key.split("|"); if (byId.has(x) && byId.has(y)) candidates.add(key); }
   // FIX-294 item 2: with Mr., Mrs. and a plain Rex Vane, nobody can tell whose record the plain one is. `apart`: everybody whose
-  // namesake is somebody else, worked out before a dismissal is looked at: a pair she said no to is still two people.
+  // namesake is somebody else, worked out before a dismissal is looked at: a pair she said no to is still two people, and with
+  // two plain ones it is her no that says so.
   const apart = new Set(), sures = [], judged = new Map();
+  const no = key => dismissed.has(key) || giftDismissed.has(key);
   const look = (key) => {
     const [x, y] = key.split("|"), a = byId.get(x), b = byId.get(y), names = judgeNames(a, b, { near, shared }), said = names && says ? says(a, b) : null;
-    if (names && names.alike && !names.family) { if (said === "two") apart.add(x).add(y); else if (names.confidence === "high") sures.push([x, y]); }
+    if (names ? names.alike && !names.family : no(key) && nameRelation(a.name, b.name) === "same") { if (said === "two" || no(key)) apart.add(x).add(y); else if (names.confidence === "high") sures.push([x, y]); }
     judged.set(key, { names, j: asWritten(names, said) });
   };
   for (const key of candidates) look(key);
+  for (const key of [...dismissed, ...giftDismissed]) if (!judged.has(key) && key.split("|").every(id => byId.has(id))) look(key);   // they may share no more than a name
   // a sure read compares nobody on a name alone, so there the few whose names say something are compared here
   if (sure && says) {
     const more = new Set();

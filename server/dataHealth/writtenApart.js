@@ -29,12 +29,20 @@ async function mergedNames(query, orgId) {
   return out;
 }
 
+// One record's names: what it is called now, then the whole name its file gave. A name somebody corrected still came from "Mrs. Sam",
+// and "Reed, Sam Jr." has its suffix after the comma: W.seen, which the import reads too, sets both aside. A file's name that is
+// nothing like the record's own is somebody it isn't any more, and is left out.
+function namesOf(d) {
+  const f = W.filed(d);
+  return f && require("./dataHealth").nameRelation(d.name, f.saved) ? [W.seen(d), f] : [W.seen(d)];
+}
+
 // says(a, b) for one organization's rows (donors rows with COLS and name). Each row is read once.
 async function writtenApart(query, orgId) {
   const [T, merged] = await Promise.all([reader(), mergedNames(query, orgId)]);
   const { nameRelation } = require("./dataHealth"), read = new WeakMap();
   const of = d => {
-    if (!read.has(d)) read.set(d, T.writtenAs(W.seen(d), (merged.get(d.id) || []).filter(m => nameRelation(d.name, m.name)).map(W.seen)));
+    if (!read.has(d)) read.set(d, T.writtenAs(W.seen(d), [d, ...(merged.get(d.id) || []).filter(m => nameRelation(d.name, m.name))].flatMap((x, i) => namesOf(x).slice(i ? 0 : 1))));
     return read.get(d);
   };
   const says = (a, b) => T.saysTwo(of(a), of(b));
@@ -46,4 +54,4 @@ async function writtenApart(query, orgId) {
 const recordsAmong = (query, orgId, ids) => query(`SELECT id, name, email, salutation, middle_name, suffix, file_name_as_written, created_import_id
   FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND deleted_at IS NULL`, [orgId, ids]);
 
-module.exports = { register, writtenApart, recordsAmong };
+module.exports = { register, writtenApart, namesOf, recordsAmong };

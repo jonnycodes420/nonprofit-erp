@@ -108,6 +108,38 @@ module.exports = async function fix294({ call, token }) {
   const larks = await q("SELECT id FROM donors WHERE org_id=$1 AND name='Jo Lark' AND deleted_at IS NULL", [o]);
   ok("a file with Mr. and Mrs. of one name makes two people, and Data health doesn't pair them", larks.length === 2 && !(await pairOf(tok, larks[0].id, larks[1].id)), `${imp.status} ${larks.length}`);
 
+  // ── what a file and a person do to a name, through a real import and both reads ─
+  const L = "org_clean1l", tl = await org(L);
+  const bring = async (rows, head = "Name,Email,Date,Amount") => call(tl, "POST", "/sheet-import/commit", { fileName: `g${rows.length}.csv`, sheets: [{ name: "Sheet1", grid: R.gridFromText([head, ...rows].join("\n")) }], answers: {} });
+  const at = email => q("SELECT id, name, total_giving::float8 AS t, file_name_as_written->>'name' AS w FROM donors WHERE org_id=$1 AND email=$2 || '@example.org' AND deleted_at IS NULL ORDER BY total_giving, id", [L, email]);
+  const rename = async (id, name, email) => (await call(tl, "PUT", `/donors/${id}`, { name, email })).status;
+  const press = async () => { const keys = (await call(tl, "GET", "/data-health/bulk-preview")).body.pairs.map(p => p.key); return keys.length ? (await call(tl, "POST", "/data-health/bulk-merge", { keys })).body.merged.length : 0; };
+  const FILES = [["Kerr, Lou Jr.", "Kerr, Lou Sr."], ["Marsh, Ada, Jr.", "Marsh, Ada, Sr."], ["Finch, Cy II", "Finch, Cy III"]], FIXED = [["Mr. Sam Reed", "Mrs. Sam Reed", "Samantha Reed"], ["Mr. Kim Vale", "Mrs. Kim Vale", "Kim K. Vale"]];
+  const row = (n, e, d) => `"${n}",${e}@example.org,2026-03-0${d},${d}0`;
+  await bring([...FILES.flatMap(([a, b], i) => [row(a, `file${i}`, 2), row(b, `file${i}`, 3)]), ...FIXED.flatMap(([a, b], i) => [row(a, `fixed${i}`, 2), row(b, `fixed${i}`, 3)])]);
+  const paired = async e => { const l = await at(e); return l.length !== 2 ? `${l.length} people` : (await pairOf(tl, l[0].id, l[1].id))?.confidence || null; };
+  for (const [i, [a, b]] of FILES.entries()) ok(`"${a}" and "${b}" in a file: two people, not a pair`, await paired(`file${i}`) === null, String(await paired(`file${i}`)));
+  for (const [i, [, w, to]] of FIXED.entries()) {
+    const her = (await at(`fixed${i}`)).find(d => d.w === w), st = her && await rename(her.id, to, `fixed${i}@example.org`);
+    ok(`"${w}" corrected to "${to}": still not a pair with him`, st === 200 && await paired(`fixed${i}`) === null, `${st} ${await paired(`fixed${i}`)}`);
+  }
+  // two plain ones she said are two people, and a third of the name that holds the gift
+  await add(L, "no_a", "Vic Moss", "vic@example.org", 0); await add(L, "no_b", "Vic Moss", "vic@example.org", 0);
+  await call(tl, "POST", "/data-health/pairs/dismiss", { a: `${L}_no_a`, b: `${L}_no_b` });
+  await add(L, "no_c", "Vic Moss", "vic@example.org", 50);
+  const third = await pairOf(tl, `${L}_no_a`, `${L}_no_c`);
+  ok("\"Not a duplicate\" on two plain ones: the third of the name is offered with each, never sure", third?.confidence === "medium" && words(third.reasons).includes(SAKE), JSON.stringify(third));
+  const pressed = [await press(), await press()];
+  const left = [...await Promise.all([...FILES.map((_, i) => at(`file${i}`)), ...FIXED.map((_, i) => at(`fixed${i}`))]), await at("vic")].map(l => l.length);
+  ok("pressed twice, nobody in any of these is joined, and each keeps their own gift", pressed.join() === "0,0" && left.join() === "2,2,2,2,2,3", `${pressed} · ${left}`);
+  // the quick read finds the "no" too, when the two she answered about share nothing but the third
+  const three = [["a", "v@example.org", null], ["b", null, "859-234-7788"], ["c", "v@example.org", "859-234-7788"]].map(([id, email, phone]) => ({ id, org_id: "o", name: "Vic Moss", email, phone }));
+  for (const sure of [true, false]) ok(`a "no" on two who share only a name is heard by the ${sure ? "quick" : "full"} read`, !DH.findDuplicatePairs(three, { orgId: "o", sure, dismissed: new Set(["a|b"]) }).some(p => p.confidence === "high"));
+  // the list Jonathan runs reads a merge the same way
+  const [k1, k2] = await at("file0"), hand = await call(tl, "POST", "/data-health/merge", { keptId: k1.id, mergedId: k2.id });
+  const list = require("child_process").execFileSync(process.execPath, [require("path").join(__dirname, "../../scripts/ops/fix294-joined-readonly.js")], { env: process.env, encoding: "utf8" });
+  ok("the read-only list of joined people names that merge by its id, and nobody by name", hand.status === 201 && list.includes(hand.body.mergeId) && !/Kerr|Reed|Moss/.test(list), list.slice(0, 200));
+
   // ── the reading itself ───────────────────────────────────────────────────
   const { namesSayTwo } = await import("../../shared/importShape/twoPeople.js"), says = (a, b) => namesSayTwo(typeof a === "string" ? { name: a } : a, typeof b === "string" ? { name: b } : b);
   for (const [a, b, want] of [
