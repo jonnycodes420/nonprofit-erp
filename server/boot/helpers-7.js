@@ -328,22 +328,19 @@ function prevMonthKey(key, back = 1) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 601
 
-// PRICING-2 · WHEN RECORDS CROSS INTO ANOTHER BAND. Count, record this month,
-// compare with the band the org's plan is priced at. A different band raises
-// ONE open notice, in the app only (Settings → Billing for the admin, /ops for
-// Jonathan), dated the org's next renewal. NOTHING IS EMAILED, and nothing
-// here touches the subscription: the price moves only in applyBandMovesAtRenewal,
-// at that renewal, never mid-cycle. An org with terms set on /ops (a rate, a
-// quote, free until a date) or a price agreed before PRICING-2 is never
-// measured; nor is an org on an earlier plan, which keeps what it pays until
-// Jonathan sets its terms.
+// FIX-293 · EVERY MONTH'S RECORDS ARE COUNTED, AND NOTHING ELSE HAPPENS. The Customer Agreement (section 2) says a price
+// moves only after two months over, a note, thirty days and the owner's yes, and that a signed order keeps its price. The
+// note and the yes are FIX-293 PR 2. Until then this writes the month's count (PR 2 needs two in a row) and raises no
+// notice, because a notice said the price would change on its own. An org with a signed order, terms from /ops, a price
+// agreed before PRICING-2 or an earlier plan is never measured. What a signed order is: priceTerms.js ON_ORDER.
 async function checkRecordBand(orgId, { now = Date.now() } = {}) {
+  const T = require("../admin/priceTerms");
   const [org] = await query(
-    `SELECT id, plan, COALESCE(current_period_end, trial_ends_at) AS renews_at, tier_notice_band, tier_notice_effective_at, custom_price_cents
-       FROM orgs WHERE id=?`, [orgId]);
+    `SELECT id, plan, custom_price_cents, ${T.ON_ORDER} AS on_order FROM orgs WHERE id=?`, [orgId]);
   if (!org) return { checked: false, reason: "org_not_found" };
   const count = await countRecords(orgId);
-  const terms = await require("../admin/priceTerms").openTermsFor(query, orgId);
+  if (org.on_order) return { checked: false, reason: "order", count, plan: org.plan };
+  const terms = await T.openTermsFor(query, orgId);
   if (org.custom_price_cents != null || terms.some(t => t.kind !== "setup_waived"))
     return { checked: false, reason: "terms", count, plan: org.plan };
   const band = bandOfPlan(org.plan);
@@ -358,27 +355,7 @@ async function checkRecordBand(orgId, { now = Date.now() } = {}) {
        over=EXCLUDED.over, measured_at=NOW()`,
     [orgId, month, count, band.id, fits.id !== band.id]);
 
-  if (fits.id === band.id) {
-    // Back inside the band it pays for: the open notice is withdrawn.
-    if (org.tier_notice_band) {
-      await run(`UPDATE orgs SET tier_notice_band=NULL, tier_notice_at=NULL, tier_notice_effective_at=NULL,
-                   tier_notice_count=NULL, tier_notice_dismissed_at=NULL, tier_notice_agreed_at=NULL, tier_notice_agreed_by=NULL
-                 WHERE id=?`, [orgId]);
-    }
-    return { checked: true, moved: false, count, band: band.id, month };
-  }
-  // The next renewal: the end of the period paid for, or the trial's first charge.
-  const effectiveAt = org.renews_at ? new Date(org.renews_at).toISOString() : null;
-  if (org.tier_notice_band === fits.id) {
-    await run(`UPDATE orgs SET tier_notice_count=?, tier_notice_effective_at=? WHERE id=?`, [count, effectiveAt, orgId]);
-    return { checked: true, count, band: band.id, nextBand: fits.id, noted: true, alreadyNoticed: true, effectiveAt, month };
-  }
-  await run(
-    `UPDATE orgs SET tier_notice_band=?, tier_notice_at=NOW(), tier_notice_effective_at=?,
-       tier_notice_count=?, tier_notice_dismissed_at=NULL, tier_notice_agreed_at=NULL, tier_notice_agreed_by=NULL WHERE id=?`,
-    [fits.id, effectiveAt, count, orgId]);
-  console.log(`[band] ${orgId} has ${count} records: ${band.id} → ${fits.id} at its next renewal (${effectiveAt || "no renewal date"}). In-app notice only.`);
-  return { checked: true, count, band: band.id, nextBand: fits.id, noted: true, effectiveAt, month };
+  return { checked: true, moved: false, count, band: band.id, ...(fits.id !== band.id ? { nextBand: fits.id } : {}), month };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 602
@@ -388,44 +365,48 @@ async function checkAllRecordBands({ now = Date.now() } = {}) {
   const orgs = await query(
     `SELECT id FROM orgs WHERE plan ~ '_(monthly|yearly)$' AND custom_price_cents IS NULL
         AND COALESCE(org_kind, '') NOT IN ('demo', 'internal_test', 'fixture')`, []);
-  const out = { checked: 0, noted: 0, orgs: [] };
+  const out = { checked: 0, outside: 0 };
   for (const o of orgs) {
     const r = await checkRecordBand(o.id, { now }).catch(e => ({ error: e.message }));
     if (r && r.checked) out.checked++;
-    if (r && r.noted && !r.alreadyNoticed) { out.noted++; out.orgs.push(o.id); }
+    if (r && r.nextBand) out.outside++;
   }
   return out;
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 603
 
-// The daily job: measure every banded org, then apply the changes whose
-// renewal has come.
+// The daily job: count every banded org, and take down the notices the old rule raised (each said the price would change
+// at the renewal on its own). A yes kept from before goes with its notice: nobody is moved until they are asked again.
+// It returns the orgs it wrote to, so each has its audit row, in words its own admin can read.
 async function processRecordBands({ now = Date.now() } = {}) {
   const checked = await checkAllRecordBands({ now });
-  const moved = await applyAgreedBandMoves({ now });
-  const orgs = [...new Set([...checked.orgs, ...moved.moved.map(m => m.id)])];
-  return { orgs, detail: `${checked.checked} measured, ${checked.noted} noted, ${moved.moved.length} moved at renewal, ${moved.skipped.length} skipped` };
+  const down = await query(
+    `UPDATE orgs SET tier_notice_band=NULL, tier_notice_at=NULL, tier_notice_effective_at=NULL, tier_notice_count=NULL,
+       tier_notice_dismissed_at=NULL, tier_notice_agreed_at=NULL, tier_notice_agreed_by=NULL
+     WHERE tier_notice_band IS NOT NULL AND COALESCE(org_kind, '') NOT IN ('demo', 'internal_test', 'fixture') RETURNING id`, []);
+  return { orgs: down.map(o => o.id), summary: "Took down the note about your plan changing at your next renewal. Your price has not changed.",
+    detail: `${checked.checked} counted, ${checked.outside} outside their band, ${down.length} old notices taken down, no price moved` };
 }
 // SPLIT-2 end
 // SPLIT-2 server.js piece 604
 
-// THE ONLY PLACE A BAND PRICE MOVES (PRICING-2): at the org's renewal. On
-// the day before current_period_end (or after it, if the job missed that
-// day), swap the subscription's one recurring price with NO proration, so the
-// renewal invoice is the first one at the new price and nothing is charged
-// mid-cycle. A quote is never applied here: Jonathan sets it on /ops.
+// THE ONLY PLACE A BAND PRICE MOVES. FIX-293: only with the owner's yes, and never on a signed order. The daily job doesn't
+// call it: nothing can give that yes until PR 2, which calls it again. On the day before the renewal it swaps the
+// subscription's one recurring price with NO proration. A quote is never applied here: Jonathan sets it on /ops.
 const RENEWAL_LEAD_MS = 24 * 60 * 60 * 1000;
 async function applyAgreedBandMoves({ now = Date.now(), orgId = null } = {}) {
+  const T = require("../admin/priceTerms");
   const out = { moved: [], skipped: [], up: [], down: [] };
   const rows = await query(
     `SELECT id, plan, stripe_subscription_id, tier_notice_band, tier_notice_effective_at, current_period_end
        FROM orgs
       WHERE custom_price_cents IS NULL AND stripe_subscription_id IS NOT NULL AND (?::text IS NULL OR id = ?)
         AND tier_notice_band IS NOT NULL AND tier_notice_effective_at IS NOT NULL
+        AND tier_notice_agreed_at IS NOT NULL AND NOT ${T.ON_ORDER}
         AND tier_notice_effective_at <= to_timestamp(? / 1000.0)`,
     [orgId, orgId, now + RENEWAL_LEAD_MS]);
-  const termsByOrg = await require("../admin/priceTerms").openTermsByOrg(query, rows.map(r => r.id));
+  const termsByOrg = await T.openTermsByOrg(query, rows.map(r => r.id));
   for (const o of rows) {
     if ((termsByOrg[o.id] || []).some(t => t.kind !== "setup_waived")) { out.skipped.push({ id: o.id, reason: "terms" }); continue; }
     const from = bandOfPlan(o.plan);

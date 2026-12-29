@@ -468,7 +468,7 @@ orgs for task changes when the job hands none.
 | runConnectionChecks | connection_checks | `system:connections/checks` | array | |
 | processQboAutoSync | gift_bookkeeping_syncs | `system:qbo/auto-sync` | array | |
 | processReportSchedules | report sends; sends | `system:report-schedules` | array | |
-| processRecordBands | org_record_months, orgs plan | none | array | **gap:** no actor on the orgs row |
+| processRecordBands | org_record_months; clears old `orgs.tier_notice_*` | none | array (orgs whose notice it took down) | **gap:** no actor on the orgs row. Never a price (FIX-293) |
 | expireAtlasGroups | deletes audiences | (delete) | array | |
 | syncHubspotCloses | close_links | `system:hubspot-close` | `[]` on purpose | platform org only |
 | processGivingSources | gifts (recordGift: its own audit rows), threads | `system:giving-source`, `system:auto` | count | noted |

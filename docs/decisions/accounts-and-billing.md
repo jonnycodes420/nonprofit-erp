@@ -136,10 +136,11 @@ Read this when you touch sign-in, signup, onboarding, invites, roles, super admi
   (not deleted, sample or erased) with a money.js GIFT (above $0, not refunded in full, already dated)
   dated on or after the org's today minus 24 months, in the org's own zone; that day counts. Billing,
   the band check, /ops, the census and Billing's records-gap line read it.
-- **A band change applies at the next renewal, never mid-cycle, and is never emailed** (PRICING-2).
-  The daily check raises one in-app notice dated the renewal (`tier_notice_*`); the day before it,
-  `applyAgreedBandMoves` swaps the subscription's price with no proration. No yes is asked; the old
-  agree and move-down routes answer 410. An org with terms or on an earlier plan is never moved.
+- **No plan's price moves without the owner's yes, and a signed order's never moves** (FIX-293, replacing
+  PRICING-2's move at the renewal). The daily job counts and takes down old notices; it raises none and calls
+  nothing in Stripe. `applyAgreedBandMoves`, the one function that changes a band's price, needs
+  `tier_notice_agreed_at` and no signed order (`start_links.order_json`, signed or completed), and nothing
+  calls it until the note and the yes exist (FIX-293, 2 of 2). An org on a signed order isn't measured either.
 - **A plan id is `<band>_<cadence>`** (`t5000_yearly`). A yearly plan's first charge is the YEARLY
   figure: read it with `planAmountUsd(plan)`, never `plan.monthlyUsd`, which is still the monthly
   number on purpose. `planInterval(plan)` is what the Stripe price-check compares cadence against.
