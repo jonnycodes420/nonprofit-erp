@@ -27,6 +27,9 @@
 //       there both HAVE the group's tag afterwards; it comes off when they
 //       leave; a tag that was theirs stays; every tag call carries is_syncing;
 //       501 people take a press and a night, each once.
+//   §9  FIX-159: somebody marked do not ask for money carries that tag there, put
+//       on at night too; it comes off only when the mark does, and only where
+//       Steward put it.
 //
 // HOW IT WOULD GO RED: let a 400 on one member escape `pushAudience` (§1 and
 // §3 go red: the run 502s and the card is broken); drop the `demo-file` or
@@ -78,7 +81,10 @@ function mock(req, res) {
         return send(200, { members: [
           { email_address: E("marion"), status: "unsubscribed", last_changed: today },
           { email_address: STRANGER, status: "unsubscribed", last_changed: today }] });
-      return send(200, { members: [], total_items: 0 });
+      if (seen.refuseList && !status) return send(500, {});
+      if (seen.onList && !status) await seen.onList();
+      const all = status ? [] : [...members.values()], from = Number(url.searchParams.get("offset") || 0);
+      return send(200, { members: all.slice(from, from + 1000).map(m => ({ email_address: m.email, status: m.status || "subscribed", tags_count: m.tags.size, tags: [...m.tags].slice(0, 50).map((name, i) => ({ id: i, name })) })), total_items: all.length });
     }
     if (req.method === "GET" && path === "/campaigns")
       return send(200, { campaigns: [{ id: "camp1", settings: { title: "October letter", subject_line: "October" },
@@ -305,6 +311,83 @@ const card = async tok => {
     seen.onPut = () => q(`UPDATE donors SET do_not_contact=true WHERE id=$1`, [id("gus")]);
     await read();
     ok("§8 marked do not contact while the read is going, or by the other person at the address: not added", seen.puts.join() === E("fay") && tagsOf("fay") === "Mid", seen.puts.join());
+
+    // ── §9 · FIX-159 item 6, THE TAG FOR SOMEBODY MARKED DO NOT ASK FOR MONEY ──
+    const DNA = "Do not ask for money", has = n => tagsOf(n).split(",").includes(DNA), mark = (n, on = true) => q(`UPDATE donors SET do_not_solicit=$2 WHERE id=$1`, [id(n), on]);
+    for (const [n, name] of [["ora", "Ora Finch"], ["pip", "Pip Dale"], ["rue", "Rue Ash"], ["sol", "Sol Birch"], ["tam", "Tam Reed"], ["uma", "Uma Clay"], ["vin", "Vin Hale"], ["zoe", "Zoe Lark"]]) await add(n, name);
+    await mark("ora"); await mark("vin");
+    await q(`UPDATE donors SET email=$2, do_not_solicit=true WHERE id=$1`, [id("sol"), E("rue")]);   // Rue isn't marked; Sol, at the same address, is
+    const news = await group("News", ["ora", "pip", "rue"]); await map({ [news]: "News" });
+    const there = (n, tags) => members.set(md5(E(n)), { email: E(n), tags: new Set(tags) });
+    there("tam", ["Board"]); there("uma", [DNA]);
+    const pre = (await api("POST", "/email-marketing/mailchimp/preview", tok3, { groups: { [news]: "News" } })).body;
+    ok("§9 the preview says how many are marked, and what Steward can't do", pre.noAsk && pre.noAsk.count === 1 && pre.noAsk.says === "is marked do not ask for money."
+      && pre.noAsk.sentence === 'They still get your news. Steward adds the tag "Do not ask for money" to them in Mailchimp. Steward can\'t stop an appeal you send from Mailchimp, so leave that tag out when you send one.', JSON.stringify(pre.noAsk));
+    const src = (pre.noAsk || {}).source || {}, names = (await api("GET", `/figures/${src.key}/rows?${new URLSearchParams(src.params || {})}`, tok3)).body;
+    ok("§9 …and the number opens the names", (names.rows || []).map(r => r.name).join() === "Ora Finch" && names.value === 1, JSON.stringify(names).slice(0, 300));
+    ok("§9 the line above the groups names the tag", /the tags you chose, and the tag "Do not ask for money" for people marked that way\. It never sends gift amounts/.test((await api("GET", "/email-marketing", tok3)).body.fieldsSentence));
+    await read();
+    ok("§9 marked: they get the news and the tag. Unmarked: no tag", tagsOf("ora") === "Do not ask for money,News" && tagsOf("pip") === "News", `${tagsOf("ora")} | ${tagsOf("pip")}`);
+    ok("§9 two people at one address and one is marked: the tag goes on", has("rue"), tagsOf("rue"));
+    ok("§9 marked and not in that audience: nobody is added to be tagged", !members.has(md5(E("vin"))));
+    // Marked since: the night puts it on, for somebody in no group too, and starts nothing else.
+    await mark("pip"); await mark("tam"); seen.puts.length = 0; const at9 = seen.tagCalls.length; await night();
+    ok("§9 newly marked: the night puts the tag on, and adds nobody", has("pip") && tagsOf("tam") === "Board,Do not ask for money" && !seen.puts.length && !members.has(md5(E("vin"))), `${tagsOf("pip")} | ${tagsOf("tam")} | ${seen.puts.join()}`);
+    ok("§9 …only that tag, and never starting an automation", seen.tagCalls.length === at9 + 2 && seen.tagCalls.slice(at9).every(c => c.is_syncing === true && c.tags.map(t => t.name).join() === DNA), JSON.stringify(seen.tagCalls.slice(at9)));
+    const quiet9 = seen.tagCalls.length; await night();
+    ok("§9 nothing changed: the next night makes no tag call", seen.tagCalls.length === quiet9);
+    // Taken off only when the mark is gone, and only where Steward put it.
+    await mark("uma"); await night(); await mark("uma", false); await mark("pip", false); await night();
+    ok("§9 the mark removed: the night takes the tag off", !has("pip") && tagsOf("pip") === "News", tagsOf("pip"));
+    ok("§9 …and one staff put on by hand stays", has("uma"), tagsOf("uma"));
+    // Not having the person on file any more isn't the mark being removed.
+    await api("DELETE", `/donors/${id("ora")}`, tok3); await q(`UPDATE donors SET email=$2 WHERE id=$1`, [id("tam"), E("tam2")]); await night();
+    ok("§9 moved to the Trash, or given a new address: the tag stays where it is", has("ora") && has("tam"), `${tagsOf("ora")} | ${tagsOf("tam")}`);
+    // Merged: the kept record says it. The copy in the Trash was marked, and that doesn't hold the tag on for good.
+    await add("max", "Max Dunn"); await add("max2", "Max Dunn"); await q(`UPDATE donors SET email=$2, do_not_solicit=true WHERE id=$1`, [id("max2"), E("max")]); there("max", []); await night();
+    const put9 = has("max"), mg = await api("POST", "/donors/merge", tok3, { primaryId: id("max"), secondaryId: id("max2") });
+    const [kept9] = await q(`SELECT do_not_solicit AS m FROM donors WHERE id=$1`, [id("max")]); await night(); const still9 = has("max"); await mark("max", false); await night();
+    ok("§9 merged: the kept record has the mark and the tag, and taking the mark off takes the tag off", put9 && mg.status === 200 && kept9.m === true && still9 && !has("max"), `${put9} ${mg.status} ${JSON.stringify(mg.body).slice(0, 160)} ${still9} ${tagsOf("max")}`);
+    // The mark comes back while the read is going.
+    await mark("zoe"); there("zoe", []); await night(); const had9 = has("zoe"); await mark("zoe", false);
+    seen.onList = async () => { await mark("zoe"); }; await night(); seen.onList = null;
+    ok("§9 marked again while the read is going: it isn't taken off", had9 && has("zoe"), tagsOf("zoe"));
+    // It fails: it is named, asked again, and never a clean read.
+    await add("wes", "Wes Moor"); await mark("wes"); there("wes", []); seen.refuseTags = true; await night(); seen.refuseTags = false;
+    ok("§9 the tag refused: the card says which tag and how many", /The tag "Do not ask for money" didn't reach 1 person in Mailchimp\./.test((await card(tok3)).sentence || ""), (await card(tok3)).sentence);
+    await night(); ok("§9 …and the next night it goes on, and the card stops saying it", has("wes") && !/didn't reach/.test((await card(tok3)).sentence || ""), (await card(tok3)).sentence);
+    seen.refuseList = true; await night(); seen.refuseList = false;
+    ok("§9 the audience can't be read: it says so, and the card stays healthy", /couldn't check who in Mailchimp needs the tag "Do not ask for money"/.test((await card(tok3)).sentence || "") && (await card(tok3)).status === "healthy", (await card(tok3)).sentence);
+    // The review: the audience holds somebody under an address that isn't their main one now, or isn't anybody's on file.
+    const move = (n, to) => q(`UPDATE donors SET email=$2 WHERE id=$1`, [id(n), E(to)]), dbl = (n, to) => q(`UPDATE donors SET email2=$2 WHERE id=$1`, [id(n), E(to)]);
+    for (const [n, name] of [["hugo", "Hugo Orr"], ["ida", "Ida Voss"], ["jon", "Jon Pike"], ["kay", "Kay Lunt"], ["kay2", "Kay Lunt"], ["liv", "Liv Shaw"], ["ned", "Ned Frost"], ["oda", "Oda Quill"]]) await add(n, name);
+    for (const n of ["hugo", "ida", "jon", "kay2", "liv"]) await mark(n);
+    await move("hugo", "hugo-new"); await api("DELETE", `/donors/${id("ida")}`, tok3); await dbl("jon", "jon-two");
+    const mg2 = await api("POST", "/donors/merge", tok3, { primaryId: id("kay"), secondaryId: id("kay2") });
+    await move("liv", "liv-new"); await q(`UPDATE donors SET email=$2 WHERE id=$1`, [id("ned"), E("liv")]);   // Liv's old address is Ned's now, and Ned isn't marked
+    for (const n of ["hugo", "ida", "jon-two", "kay2", "liv"]) there(n, []);
+    seen.puts.length = 0; await night();
+    ok("§9 the tag goes on at an old address, a second one, a merged record's, and for somebody moved to the Trash before the night", has("hugo") && has("ida") && has("jon-two") && has("kay2") && mg2.status === 200,
+      ["hugo", "ida", "jon-two", "kay2"].map(n => `${n}:${tagsOf(n)}`).join(" "));
+    ok("§9 …not at an address that is somebody else's now, and nobody is added", !has("liv") && !seen.puts.length && !["hugo-new", "jon", "kay", "liv-new"].some(n => members.has(md5(E(n)))), tagsOf("liv"));
+    await mark("hugo", false); await mark("jon", false); await night();
+    ok("§9 …and it comes off there when the mark does", !has("hugo") && !has("jon-two") && has("kay2"), `${tagsOf("hugo")} | ${tagsOf("jon-two")}`);
+    // They said no twice: the tool still has them subscribed, so an appeal from there still reaches them.
+    await mark("ned"); await q(`UPDATE donors SET do_not_contact=true WHERE id=$1`, [id("ned")]); await mark("oda"); there("oda", ["Board"]);
+    await q(`INSERT INTO email_suppressions (id,org_id,email,reason,source) VALUES ('sup_mc_oda',$1,$2,'unsubscribed','test')`, [ORG, E("oda")]);
+    await add("quin", "Quin Moss"); await mark("quin"); there("quin", []); members.get(md5(E("quin"))).status = "unsubscribed"; await night();
+    ok("§9 marked, and do not contact or unsubscribed in Steward only: tagged, and nothing else of theirs is touched", has("liv") && tagsOf("oda") === "Board,Do not ask for money", `${tagsOf("liv")} | ${tagsOf("oda")}`);
+    ok("§9 …unsubscribed in Mailchimp: left alone", tagsOf("quin") === "", tagsOf("quin"));
+    await mark("oda", false); await night(); ok("§9 …and it stays on while they are still unsubscribed", has("oda"), tagsOf("oda"));
+    // Her own group carries a tag with the same words.
+    await add("sid", "Sid Holt"); await add("tess", "Tess Ives"); await add("uri", "Uri Lane"); await mark("uri");
+    const own = await group("Hers", ["sid", "tess", "uri"]); await map({ [news]: "News", [own]: DNA }); await read();
+    const onAll = has("sid") && has("tess") && has("uri"); await map({ [news]: "News" }); await night();
+    ok("§9 her own group has the same tag, unticked: the night leaves it on people nobody unmarked", onAll && has("sid") && has("tess"), `${onAll} ${tagsOf("sid")} | ${tagsOf("tess")}`);
+    await map({ [news]: "News", [own]: DNA }); await read(); await q(`DELETE FROM audiences WHERE id=$1`, [own]); await night();
+    ok("§9 …and so it does when the group is deleted", has("sid") && has("tess"), `${tagsOf("sid")} | ${tagsOf("tess")}`);
+    await map({ [news]: "News" }); await read();
+    ok("§9 …a press takes it off them, and never off somebody marked", !has("sid") && !has("tess") && has("uri"), ["sid", "tess", "uri"].map(tagsOf).join(" | "));
   } catch (e) {
     ok("suite ran without throwing", false, e.stack);
   } finally {
