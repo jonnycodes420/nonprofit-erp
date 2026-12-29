@@ -25,7 +25,7 @@ import MetricBreakdownPanel from "../MetricBreakdownPanel";
 import { censusById } from "../../../../shared/numberCensus.js";
 import { openCheckSnap } from "../CheckSnap";
 import { countLabel } from "../../../../shared/countWords.js";
-import { renderCustomValue } from "../../../../shared/customFieldShape";
+import { showCustomValue } from "../../../../shared/customFieldShape";
 import { thankState, REFUNDED_WORDS } from "../../../../shared/thankState.js";   // FLOWS-14, THANKS-1
 import { MailTypeSwitches } from "../MailTypes";
 import { pledgeMoneyWords } from "../../../../shared/pledgeWords.js";
@@ -429,8 +429,8 @@ function GivingTab({setGiftErr,rc,acceptSuggestion,addAsk,addGift,addGiftForm,ad
                               <ReceiptCell g={g} rc={rc} isReadOnly={isReadOnly}/>
                             </td>
                             <td style={{padding:"9px 12px",color:T.ink3,maxWidth:180,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}
-                              title={[g.notes,...giftCfDefs.map(d=>{const v=(g.custom_fields||{})[d.key];return (v!==null&&v!==undefined&&v!=="")?`${d.label}: ${renderCustomValue(d,v)}`:null;}).filter(Boolean)].filter(Boolean).join(" · ")}>
-                              {[g.notes,...giftCfDefs.map(d=>{const v=(g.custom_fields||{})[d.key];return (v!==null&&v!==undefined&&v!=="")?`${d.label}: ${renderCustomValue(d,v)}`:null;}).filter(Boolean)].filter(Boolean).join(" · ")}</td>
+                              title={[g.notes,...giftCfDefs.map(d=>{const v=(g.custom_fields||{})[d.key];return (v!==null&&v!==undefined&&v!=="")?`${d.label}: ${showCustomValue(d,v)}`:null;}).filter(Boolean)].filter(Boolean).join(" · ")}>
+                              {[g.notes,...giftCfDefs.map(d=>{const v=(g.custom_fields||{})[d.key];return (v!==null&&v!==undefined&&v!=="")?`${d.label}: ${showCustomValue(d,v)}`:null;}).filter(Boolean)].filter(Boolean).join(" · ")}</td>
                             <td style={{padding:"9px 12px",whiteSpace:"nowrap"}}>
                               {/* MONEY-4: a refund row is kept as written (append-only, like the ledger); a mistaken one is refunded back by its gift's own edit. */}
                               {!g.refund_of&&<button onClick={()=>openGiftEdit(g)} style={{background:"none",border:"none",color:T.ink3,fontSize:12,cursor:"pointer",padding:"2px 6px"}}>Edit</button>}

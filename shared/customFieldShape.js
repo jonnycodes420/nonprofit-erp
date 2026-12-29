@@ -12,6 +12,7 @@
 // silent false/today/empty-string. That is the BUILD-77 Part 2 rule applied
 // to a wider surface.
 
+import { displayDate } from "./displayDate.js";
 import { normalizeDate, normalizeMoney } from "./importShape.js";
 import { countLabel } from "./countWords.js";
 import { doNotHeader } from "./doNotWords.js";
@@ -152,6 +153,29 @@ export function renderCustomValue(def, stored) {
       return String(stored); // text / long_text / date (ISO) / select label
   }
 }
+
+// ── showCustomValue(def, stored) — the same value for a person to read ─────
+// FIX-196: a screen says "Feb 7, 2027", "$1,234.50", "Yes". renderCustomValue
+// above is the export's and must read back in exactly, so a screen never uses
+// it and an export never uses this. A value from before the types were checked
+// (a date field holding "spring") shows as it was stored.
+export function showCustomValue(def, stored) {
+  const plain = renderCustomValue(def, stored);
+  if (!plain) return "";
+  switch (def.type) {
+    case "date":
+      return displayDate(plain) || plain;
+    case "money":
+      return Number.isInteger(stored) ? (stored / 100).toLocaleString("en-US", { style: "currency", currency: "USD" }) : plain;
+    case "checkbox":
+      return stored === true ? "Yes" : stored === false ? "No" : plain;
+    case "multi_select":
+      return Array.isArray(stored) ? stored.join(", ") : plain;
+    default:
+      return plain;
+  }
+}
+
 // ── BUILD-78 Part 2 — the ask gate is not extensible ───────────────────────
 // A custom field may NEVER be the source of an ask-gate decision. These
 // probes detect exclusion-shaped COLUMNS (by header, and by content for the
