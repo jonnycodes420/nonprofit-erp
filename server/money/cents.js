@@ -53,6 +53,11 @@ const AMOUNT = require("../../shared/numbers/amount");   // MONEY-1: the one amo
 // preview and the receipt alike (shared/importRowChecks.js keeps the same words).
 const OVER_CAP_WORDS = "over $100,000,000, the most one gift can be in Steward";
 
+const readText = text => { const r = AMOUNT.readAmount(text); return r.cents == null ? null : clamp(r.cents); };
+// A year's statements read the same few stored amounts ("50.00") a quarter of a million times. The one reader reads each
+// once and its answer, a whole number of cents or null, is kept. Only bare digits, as the database writes them.
+const PLAIN = /^-?\d{1,10}(\.\d{1,20})?$/, READ = new Map();
+
 // Parse ANYTHING that arrived from outside — a JSON body, a CSV cell, a Stripe
 // payload, a form field — into an integer number of cents.
 //
@@ -71,8 +76,9 @@ function toCents(input) {
   if (typeof input !== "string") return null;
   // MONEY-1: text is read by the one reader (shared/numbers/amount.js), in
   // integer cents. It used to strip every comma, so "6345,50" became $634,550.
-  const r = AMOUNT.readAmount(input);
-  return r.cents == null ? null : clamp(r.cents);
+  if (!PLAIN.test(input)) return readText(input);
+  if (!READ.has(input)) { if (READ.size >= 20000) READ.clear(); READ.set(input, readText(input)); }
+  return READ.get(input);
 }
 
 // `n * 100` is the one place binary floating point can bite: 33.33 * 100 is

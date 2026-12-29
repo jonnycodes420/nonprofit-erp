@@ -21,16 +21,28 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
     return { ...o, display };
   }
 
+  // Steward's own letter, chosen by this id. An own letter's id starts alt_, so none can be it.
+  const standardLetter = ACK => ({ id: "standard", name: "Standard thank-you", body: ACK.DEFAULT_ACK_TEMPLATE, is_default: false, builtIn: true });
+  // FIX-238: every letter she can choose, Steward's own included, and the one that prints when nobody chooses.
+  // ackTemplate decides that one, so the box and the paper can't differ. It comes first: an older page shows the
+  // first and sends nothing.
+  async function letterChoices(orgId) {
+    const ACK = await ACK_READY;
+    const own = await query(`SELECT id, name, body, is_default, created_by_name, updated_at, (layout IS NOT NULL) AS from_word, source_name, not_carried
+                               FROM ack_letter_templates WHERE org_id=? ORDER BY name, created_at`, [orgId]);
+    const startId = (await ackTemplate(orgId, null)).id;
+    return { startId, templates: [...own, standardLetter(ACK)].map(t => ({ ...t, is_default: t.id === startId })).sort((a, b) => Number(b.is_default) - Number(a.is_default)) };
+  }
+
   async function ackTemplate(orgId, templateId) {
     const ACK = await ACK_READY;
-    if (templateId) {
-      const [t] = await query("SELECT * FROM ack_letter_templates WHERE id=? AND org_id=?", [templateId, orgId]);
-      return t || null;
-    }
+    if (templateId === "standard") return standardLetter(ACK);
     // Only a template somebody MARKED default stands in for "no choice". Taking
     // whichever saved template came first would print the wrong letter.
-    const [t] = await query("SELECT * FROM ack_letter_templates WHERE org_id=? AND is_default=true ORDER BY created_at ASC LIMIT 1", [orgId]);
-    return t || { id: null, name: "Standard thank-you", body: ACK.DEFAULT_ACK_TEMPLATE, is_default: true, builtIn: true };
+    const asked = templateId || null;
+    const [t] = await query("SELECT * FROM ack_letter_templates WHERE org_id=? AND CASE WHEN ?::text IS NULL THEN is_default ELSE id=? END ORDER BY created_at ASC LIMIT 1", [orgId, asked, asked]);
+    if (asked) return t || null;
+    return t || standardLetter(ACK);
   }
 
   // The signer rule (BUILD-98) is unchanged: the org's receipt signer, else the
@@ -110,7 +122,7 @@ function makeLetterSet({ query, ACK_READY, donorFacingOrgName }) {
              notFound: ids.filter(id => !found.has(id)).length };
   }
 
-  return { ackOrg, ackTemplate, ackLetterSet, signerOf };
+  return { ackOrg, letterChoices, ackTemplate, ackLetterSet, signerOf };
 }
 
 module.exports = { makeLetterSet };

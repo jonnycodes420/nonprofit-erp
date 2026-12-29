@@ -23,12 +23,13 @@ const toBase64 = file => new Promise((resolve, reject) => {
   r.readAsDataURL(file);
 });
 
-export default function UploadWordLetter({ onClose, onSaved }) {
+// FIX-238: `startUsual` ticks "Use it unless I choose another" to begin with (Setup: she is giving Steward her thank-you letter).
+export default function UploadWordLetter({ startUsual = false, onClose, onSaved }) {
   const [file, setFile] = useState(null);
   const [read, setRead] = useState(null);
   const [fields, setFields] = useState({});
   const [name, setName] = useState("");
-  const [isDefault, setIsDefault] = useState(false);
+  const [isDefault, setIsDefault] = useState(startUsual);
   const [pdfUrl, setPdfUrl] = useState("");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
@@ -79,7 +80,7 @@ export default function UploadWordLetter({ onClose, onSaved }) {
     setBusy("save"); setErr("");
     try {
       await apiFetch("/acknowledgments/templates", { method: "POST", body: JSON.stringify({ name, isDefault, layout: read.layout, fields: chosen(), sourceName: file.name, notCarried: read.notCarried }) });
-      onSaved && onSaved();
+      onSaved && onSaved({ isDefault, name: name.trim() });
     } catch (e) { setErr(errorMessage(e, "The letter could not be saved.")); }
     setBusy("");
   };

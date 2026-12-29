@@ -624,6 +624,14 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - What an older gift's row credits, dedicates or matches (more than 30 days old, `server/imports/combined.js`) is saved in the
   file's own transaction (`import_owed_credits`, `server/imports/owedCredits.js`), written after the response 50 at a time, and
   cleared as each 50 is in. A restart finishes what is left. Undo forgets it. Nothing a file said is ever held only in memory. (FIX-163)
+- Whether a spreadsheet is in is asked of its `imports` row, which is written in the file's transaction: never of the job's progress, and
+  never of its gifts (a list of people has none). `readJob` (`server/imports/sheetFinish.js`) is the one reading of a job; it writes nothing.
+  Nothing that runs after the commit may say "rolled back". What is left to do is saved in the same transaction (`import_finish`) and
+  taken by the import, or by the `importFinish` job when its server stopped. A step added there is safe to run twice or claimed with
+  `once()`, sends nothing, and never keeps "done" from her. Undo wins. (FIX-237)
+- **After a COMMIT that lost its answer, ask Postgres how the transaction ended** (`howItEnded`), never whether the row is there yet: it can
+  land seconds later. What a newer file or a person can change since (her column answers) is saved in the file's own transaction,
+  never by the last steps. (FIX-237)
 - Undo now also removes the timeline lines an import's journeys wrote ("Journey started", each step), so a
   person the file created is removed rather than kept alive by them.
 
@@ -815,3 +823,7 @@ The sections below were moved verbatim from the old CLAUDE.md. Build entries the
 - **A time that names its zone, or stands under a UTC header, is the organization's day** (FIX-210, `shared/sheetRead/moments.js`). A cell with only a
   day keeps it. A row carries the day as written (`fileDay`), and matching by ID reads both. Without an ID, the import a saved gift
   came from says which day it saved (`summary_json.giftDays`, `server/imports/savedDays.js`). Never match on either day: two evenings in a row mix up.
+
+## FIX-236 · what an old total covers (29 Dec 2026)
+
+- **One rule, `lifetime.js` `AFTER_IMPORT`** (or `IN_IMPORT`), says which gifts an old system's total already holds. Never write it out again, and ask `IS NOT TRUE`, never `NOT`: with no date it answers null. The one copy by hand is `check-numbers.js`, on purpose.

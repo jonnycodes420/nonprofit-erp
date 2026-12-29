@@ -121,6 +121,9 @@ run on staging.
 - **Staging takes every green merge until 1:00 AM ET and holds only from 1:00 to 3:15 AM.** Until
   13 Dec the hold began at 11:30 PM, and a build merged at 12:27 AM got one hour of fleet time.
 - **Atlas is asked after the walk** (ATLAS-28): `staging/atlas`, shown on the Ship card. It does not turn Ship off; the walk does.
+  Its own job (`staging-atlas`), because Ship is off while `staging-walk` runs. Out of questions for the hour, it waits for the hour
+  to turn and asks again. `success` and `failure` mean the answers were judged; `pending` is not judged yet and `error` is not
+  judged (it couldn't ask, or staging had moved on to another commit). Never green unjudged, and the question limit isn't raised for it.
 - **What lands mid-walk is named.** /ops's Ship card lists, under "Landed during the walk", every
   staging deploy between 11:30 PM and 7:30 AM ET on the latest night, with its time and the fleet
   file of every merge it carried. One source: the `staging/walk` statuses `deploy-staging` writes.
@@ -144,10 +147,10 @@ run on staging.
 
 ## For Muse: signing in to staging
 
-Staging is `https://staging.stewardapp.dev`. Sign in as the Harborlight director,
-`director@harborlight.demo`, password `demo-harbor-2026` (the officer is
-`officer@harborlight.demo`, the same password). Those are the demo's own accounts, the same as on
-prod's demo, and every person in that org is made up. Walk Harborlight only: the CI walk
+Staging is `https://staging.stewardapp.dev`. Sign in as the walker and switch to Harborlight Youth Collective from the
+menu under the organization's name ("The fleet: one sign-in, both orgs", below). Nobody signs in to Harborlight to walk it,
+and no password is written here: staging's demo organizations take theirs from staging's own private setting (FIX-250).
+Every person in Harborlight is made up. Walk Harborlight only: the CI walk
 writes to its own org after each merge, so Harborlight's numbers stay where the last rebuild
 left them (the seed prints them, and `SHAPE` and `DRIFTED` in `scripts/ci/seed-demo.js` say
 what they should be). `/health` on the staging API says which commit you are walking. Mail

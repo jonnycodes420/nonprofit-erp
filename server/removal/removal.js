@@ -23,6 +23,7 @@
 // Pure where it can be: plan() reads, decide/sentence are plain functions,
 // and apply()/undo() take the transaction client the route opens.
 
+const ownRules = require("../core/ownRules");   // FIX-181: what a product's own records say about a group
 const n = (x, one, many) => `${x} ${x === 1 ? one : (many || one + "s")}`;
 // "Ana Ruiz", "Ana Ruiz and Ben Ode", "Ana Ruiz, Ben Ode and 3 others" (EVENTS-4)
 const listNames = (names, max = 5) => {
@@ -201,9 +202,11 @@ const KINDS = {
   },
   group: {
     noun: "group", table: "audiences",
-    attached: async () => ({}),
+    // FIX-181: what is set to go to it, here or through another group (server/outreach/campaignPeople.js says so).
+    attached: async (q, orgId, r) => { const used = await ownRules.ask("audiences", "usedBy", q, orgId, r.id); return used && used.length ? { used } : {}; },
     decide: () => "delete",
-    words: () => "The people in it are not touched. A draft that named it reaches nobody until you choose another group.",
+    words: (r, a) => a.used ? `${ownRules.say("audiences", "usedWords", a.used)} The people in the group are not touched.`
+      : "The people in it are not touched. A draft that named it reaches nobody until you choose another group.",
   },
   // BUILDER-2A: a block an org saved to use again in its emails. Every email
   // that used it holds its own copy, so nothing that was sent or drafted changes.
@@ -339,6 +342,10 @@ function bulkSentence(kind, plans) {
   if (kind === "guest") {
     const paid = ok.filter(p => p.attached.paid).length;
     if (paid) lines.push(`${n(paid, "of them paid", "of them paid")}. No refund is made; refund in Stripe if you need to.`);
+  }
+  if (kind === "group") {
+    const used = [...new Map(ok.flatMap(p => p.attached.used || []).map(c => [c.id, c])).values()];
+    if (used.length) lines.push(`${ownRules.say("audiences", "usedWords", used, true)} The people in the groups are not touched.`);
   }
   if (plans.length > ok.length) lines.push(`${plans.length - ok.length} cannot be removed and ${plans.length - ok.length === 1 ? "stays" : "stay"} as ${plans.length - ok.length === 1 ? "it is" : "they are"}.`);
   const many = K.people ? n(ok.length, K.noun) : n(ok.length, K.noun);

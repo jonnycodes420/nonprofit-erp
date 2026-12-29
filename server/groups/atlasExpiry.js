@@ -6,7 +6,7 @@
 // and a group Atlas made goes after 30 days unless somebody kept it:
 //   · renamed it (audiences.renamed_at, set by PATCH /groups/:id),
 //   · pinned it (audiences.pinned_at, POST /groups/:id/pin),
-//   · or used it in a campaign (a campaign's segment names its id);
+//   · or used it in a campaign (a campaign's segment names its id), or inside another group's rule (FIX-181);
 //   · and a journey or survey that points at it keeps it too.
 // The people are never touched; only the list goes (group_members cascades).
 // Run daily by the expireAtlasGroups job (routes/jobs.js), which records one
@@ -27,6 +27,8 @@ function isFromAtlas(row) {
 
 // `query(sql, params)` with $n placeholders: the server's pool or a suite's.
 async function expireAtlasGroups(query, { orgId = null, now = new Date() } = {}) {
+  const named = await require("../core/ownRules").ask("audiences", "insideOthers", query);
+  const inside = named || [];
   const rows = await query(
     `DELETE FROM audiences a
       WHERE a.made_by = 'atlas' AND a.pinned_at IS NULL AND a.renamed_at IS NULL
@@ -34,13 +36,14 @@ async function expireAtlasGroups(query, { orgId = null, now = new Date() } = {})
         AND ($2::text IS NULL OR a.org_id = $2)
         AND NOT EXISTS (SELECT 1 FROM campaigns c
                          WHERE c.org_id = a.org_id AND COALESCE(c.segment, '') LIKE '%' || a.id || '%')
+        AND NOT (a.id = ANY($4::text[]))
         -- and never one a journey or a survey still points at (it would leave them pointing at nothing)
         AND NOT EXISTS (SELECT 1 FROM workflows w
                          WHERE w.org_id = a.org_id
                            AND (COALESCE(w.trigger, '') || COALESCE(w.config::text, '') || COALESCE(w.conditions::text, '') || COALESCE(w.actions::text, '')) LIKE '%' || a.id || '%')
         AND NOT EXISTS (SELECT 1 FROM surveys s WHERE s.org_id = a.org_id AND COALESCE(s.audience, '') LIKE '%' || a.id || '%')
       RETURNING a.id, a.org_id`,
-    [new Date(now).toISOString(), orgId, KEEP_DAYS]);
+    [new Date(now).toISOString(), orgId, KEEP_DAYS, inside]);
   const list = Array.isArray(rows) ? rows : (rows && rows.rows) || [];
   const perOrg = {};
   for (const r of list) perOrg[r.org_id] = (perOrg[r.org_id] || 0) + 1;

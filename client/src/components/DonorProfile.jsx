@@ -55,7 +55,6 @@ import { RelatedModal } from "./profile/RelatedModal";
 import { MergeWithModal } from "./profile/MergeWith";
 import { GivingTab } from "./profile/GivingTab";
 import { ProfileHeader } from "./profile/ProfileHeader";
-import { displayOrgDateShort } from "../lib/orgDay";
 // SPLIT-2: the profile's state and handlers live in these hooks, called below in order.
 import { useProfileRecord } from "./profile/useProfileRecord";
 import { useProfileActions } from "./profile/useProfileActions";
@@ -63,6 +62,7 @@ import { useProfilePipeline } from "./profile/useProfilePipeline";
 import { useProfileGiving } from "./profile/useProfileGiving";
 import { useProfileFiles } from "./profile/useProfileFiles";
 import { useProfileRail } from "./profile/useProfileRail";
+import { HowDidItGo } from "./profile/HowDidItGo";   // FIX-242
 import { useStuckTabs } from "./profile/useStuckTabs"; import { ProfileTabsRow } from "./profile/ProfileTabsRow";   // PROFILE-4
 
 function DonorProfile({donor,onClose,onStageChange,onLogTouchpoint,aiMap,aiErr={},loadingKey,getAI,isAdmin,onEdit,onDelete,tasks=[],onAddTask,orgName="",orgTeam=[],onReassign,onCfSaved,onInteractionAdded,onRecordChanged,isReadOnly=false,onSelectRelatedDonor,onNavigate,initialOpenConversation=false,initialOpenCompose=false,initialOpenBrief=false,initialAddGift=null,org=null}){
@@ -72,6 +72,9 @@ function DonorProfile({donor,onClose,onStageChange,onLogTouchpoint,aiMap,aiErr={
   const { pickJourney, confirmAddToJourney, saveGiftEdit, deleteGift, addGift, addPledge, setPledgeStatus, deletePledge, pledgeEdit, setPledgeEdit, savePledgeEdit, resendPledgeReminder, addPlannedGift, deletePlannedGift, uploadMaterial } = useProfileGiving({ givingOpen, setFigs, setGiftsFull, donor, journey, setJourneyList, setJourneySuggest, setAddPick, setAddPreview, setAddErr, onInteractionAdded, setJourney, journeyBusy, setJourneyBusy, addPick, setGiftLoading, loadGiftsFull, loadPlannedGifts, loadPledges, dpTab, fundAffinity, loadMaterials, loadFundAffinity, campaigns, setCampaigns, sequences, setSequences, giftCfDefs, giftsFull, setGiftEditId, giftEditForm, setGiftSaving, receiptForGift, addGiftForm, setAddGiftForm, setGiftErr, addGiftIdemRef, setAddGiftOpen, refreshSoftCredit, addPledgeIdemRef, pledgeForm, setPledgeForm, setAddPledgeOpen, setPledgeSaving, setPledgeResendBusyId, setPledgeResentIds, pgForm, setPgForm, setAddPgOpen, setPgSaving, matNote, setMatNote, setMatUploading });
   const { viewMaterial, deleteMaterial, impactPdfLoading, videoThanksOpen, setVideoThanksOpen, volOpen, setVolOpen, makeVolOpen, setMakeVolOpen, setMadeVol, isVolunteer, yourPageMsg, sendYourPageLink, downloadImpactSummary, exportGiftsCSV, saveStep, deleteStep, openForNextMove, yearDrill, setYearDrill, snoozing, snoozeErr, snoozeThread, contactPerson, headName, callName, noGifts, headTags, aboutStatusTags } = useProfileFiles({ givingOpen, loadPlannedGifts, reloadOnce, loadMaterials, donor, onInteractionAdded, setToldNonce, loadRel, reloadProps, loadDpThread, loadGiftsFull, giftCfDefs, giftsFull, stepEdit, setStepEdit, setStepBusy, localInts, rel, dpTab, setDpTab, pledges, actMode, recurringSub, dpItems, openProposals, aiMap, getAI, dpItemsLoaded, gifts, giftLoading, giftReadErr, figs, status, railData });
   const { railNextNode, railPledgeNode, nothingLogged, nextMoveNode } = useProfileRail({ donor, isReadOnly, rel, setLogMeeting, stepEdit, setStepEdit, stepBusy, dpThread, dpItems, setConvoOpen, setPlanOpen, openProposals, proposalsKnown, loadDpThread, saveStep, deleteStep, snoozing, snoozeErr, snoozeThread, callName, setDpTab, pledges, setAddGiftForm, setAddGiftOpen, tasks, gifts, giftLoading, giftReadErr, giftsFull, tlCounts, getAI, org, setSuggestOpen, isTeam, openForNextMove });
+  // FIX-242: whichever way the form closes, part of it may be in, so the record is read again; said is what it saved.
+  const [meetingSaid,setMeetingSaid]=useState(null);
+  const meetingOver=said=>{setMeetingSaid(said?{person:donor.id,text:said}:null);setLogMeeting(null);loadRel();loadGiftsFull();loadPledges();loadDpThread();onInteractionAdded&&onInteractionAdded();};
   const { onTaskOutcome, finishUi } = useProfileFinish({ donor });   // FLOWS-20: a call or meeting ticked on the profile opens the Tasks page's finish dialog
   const askedMeeting = useAskedMeeting({ donorId: donor.id, rel, loadRel, setDpTab }); const stuckTabs = useStuckTabs({ isPhone, dpTab });   // PROFILE-4: the tab row sticks with the name; FIX-61: a meeting pressed on any tab opens
 
@@ -142,15 +145,8 @@ function DonorProfile({donor,onClose,onStageChange,onLogTouchpoint,aiMap,aiErr={
             <MeetingCards asked={askedMeeting} rel={rel} donor={donor} before={before} onReload={()=>{loadRel();loadDpThread();}}/>
             {/* VOICE-3 · a meeting logged ahead by hand has no calendar card, so the brief stands alone. */}
             {before&&!(rel?.nextMeeting&&before.meeting.id===rel.nextMeeting.id)&&<BeforeYourMeeting data={before}/>}
-            {/* FIX-33 · once the meeting time has passed, the profile asks. */}
-            {(()=>{
-              const due=(rel?.past||[]).find(m=>!m.loggedAt&&m.startsAt&&Date.now()-new Date(m.endsAt||m.startsAt).getTime()<7*864e5);
-              if(!due||isReadOnly)return null;
-              return <section data-testid="dp-how-did-it-go" style={{background:T.white,border:"1px solid "+T.bg3,borderRadius:12,padding:"14px 18px",display:"flex",gap:12,alignItems:"center",flexWrap:"wrap",justifyContent:"space-between"}}>
-                <div style={{fontSize:14,fontWeight:700,color:T.ink}}>How did it go? {due.title}, {displayOrgDateShort(due.date||due.startsAt,new Date())}</div>
-                <button type="button" onClick={()=>setLogMeeting(due)} style={{background:T.white,border:"1.5px solid "+T.ink,borderRadius:9,padding:"8px 14px",color:T.ink,fontSize:13,fontWeight:700,cursor:"pointer"}}>Write it down</button>
-              </section>;
-            })()}
+            {/* FIX-33 · once the meeting time has passed, the profile asks. FIX-242 · then it says what was saved. */}
+            <HowDidItGo person={donor.id} past={rel?.past} said={meetingSaid} onSaid={setMeetingSaid} onWrite={setLogMeeting} isReadOnly={isReadOnly}/>
             {/* FIX-14 Part 1 — what Steward heard in the newest conversation
                 logged by hand: a next step with its date, the spouse named,
                 a planned gift mentioned. Each is a chip; nothing changes until
@@ -176,8 +172,8 @@ function DonorProfile({donor,onClose,onStageChange,onLogTouchpoint,aiMap,aiErr={
             {/* AGENT-5: what Atlas did for this person, in order, with Undo. */}
             <AtlasNote place="person" id={donor.id} onNavigate={onNavigate}/>
             {rel&&!nothingLogged&&<ProfileTimeline byMonth noChips search={tlSearch} heading="Everything, by month" extras={tlExtras} onTaskOutcome={onTaskOutcome} canWrite={!isReadOnly} inboxConnected={inboxConnected} rel={rel} donor={donor} gifts={giftsFull} pledges={pledges} interactions={localInts??donor.interactions??[]} onLog={m=>setLogMeeting(m)} renderActions={intActions} onChanged={()=>{loadRel();loadGiftsFull();loadDpThread();onInteractionAdded&&onInteractionAdded();}}/>}
-            {logMeeting&&<Modal onClose={()=>setLogMeeting(null)} width={560} title="">
-              <AfterMeetingForm meeting={{...logMeeting,people:[{id:donor.id,name:donor.name}]}} onDone={()=>{setLogMeeting(null);loadRel();loadGiftsFull();loadDpThread();onInteractionAdded&&onInteractionAdded();}}/>
+            {logMeeting&&<Modal onClose={()=>meetingOver()} width={560} title="">
+              <AfterMeetingForm meeting={{...logMeeting,people:[{id:donor.id,name:donor.name}]}} onDone={meetingOver}/>
             </Modal>}
           </div>}
 

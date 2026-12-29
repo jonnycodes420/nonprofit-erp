@@ -764,7 +764,7 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   const writes = runIds.length ? await query("SELECT * FROM agent_writes WHERE org_id=? AND run_id = ANY(?::text[]) AND undone_at IS NULL ORDER BY created_at DESC, id DESC", [orgId, runIds]) : [];
   const UN = require("../server/atlas/undo"), read = j(m.read) || {};
   const reopened = read.meeting ? await reopenMeeting(orgId, read.meeting) : false;   // first: the step it closed no longer stands on the conversation
-  const back = await UN.takeBack({ query, run, orgId, who: actor(req), press: (method, path, body) => asHer(req, method, path, body) }, writes);   // FIX-240: the one way back
+  const back = await UN.takeBack({ query, run, orgId, who: actor(req), req, press: (method, path, body) => asHer(req, method, path, body) }, writes);   // FIX-240: the one way back
   let undone = back.undone + (reopened ? 1 : 0);
   const failed = back.stays.map(x => x.tool);
   // VOICE-4: the one Undo covers the whole memo, her yeses included. The gift

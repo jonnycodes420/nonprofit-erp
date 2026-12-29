@@ -709,7 +709,7 @@ require("../../routes/webhooks").mount({
   displayNameCase, donorByNameOrCreate, donorFacingOrgName, donorFromAddress, donorMailDecision,
   donorSendOpts, enrollMembership, ensureOrgLedger, express, fireWorkflows, firstChargeSentence, planAmountUsd,
   inboundMod, inviteeDisplayName, issueGiftReceipt, linkEmailToAccounts, logRecoveryEvent,
-  logRecurringChange, mbCents, money, openGiftThread, openSustainerLapseThread, orgToday, orgTz,
+  logRecurringChange, mbCents, money, opsAlert, openGiftThread, openSustainerLapseThread, orgToday, orgTz,
   orgTzName, planFromSubscription, portalTimeline, provisionNewOrgWorkflows, publicAppUrl, query,
   recalcDonorSummary, recalcPledgePayment, recordAutoMove, recordGift, registerForEvent,
   renewMembership, requireAdmin, requireAuth, requireFlag, resend, run, runTx, stripe, toCents,
@@ -719,6 +719,7 @@ require("../../routes/webhooks").mount({
 // SPLIT-2 end
 // SPLIT-2 server.js piece 750
 require("../../routes/billing").mount({
+  planFromSubscription, billingFacts: require("../billing/oneCheckout"),   // FIX-214
   CLOSE_PLANS, PLAN_LIMITS, PLAN_PRICE_ENV, RECOVERY_SECRET, SYS_AUTO, bcrypt, billingConfigError,
   billingCustomerColumn, billingStripe, billingStripeMode, checkBillingPriceModes, checkPlanLimit,
   checkWebhookSubscriptions, checkoutSessionParams, closePlan, computeTrialEnd, crypto,
@@ -1117,6 +1118,7 @@ DB_READY.then(() => {
 });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 805
+const campaignPeople = require("../outreach/campaignPeople");   // FIX-181: who an approved email was approved for
 require("../../routes/jobs").mount({
   // INT-5 — the webhook delivery pass, on the existing tick.
   deliverWebhooks,
@@ -1126,7 +1128,7 @@ require("../../routes/jobs").mount({
   syncMailbox, syncCalendar, pushStewardDates, refreshMailboxSyncHealth,
   // PUSH-1: the tick keeps each connection's instant-update channels alive.
   mailboxAccessToken,
-  RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate,
+  RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate, campaignAudience, campaignPeople,
   checkWebhookSubscriptions, getOrgAccessState, monthBounds, notifyExpiringCards, orgTime,
   processDunning, processGeocodeQueue, processGivingSources, processGrantMilestones,
   // HONEST-1: the quiet-feed sweep's six-hour tick (it read "is not a function" without this).

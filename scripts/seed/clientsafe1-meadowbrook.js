@@ -14,7 +14,6 @@ const bcrypt = require("bcryptjs");
 
 const MEADOWBROOK = "org_meadowbrook_demo";
 const EMAIL = "director@meadowbrook.demo";
-const PASSWORD = "demo-meadowbrook-2026";
 const USER = "u_meadowbrook_demo";
 const HELD = "Mentioned a health matter. Open it in your mailbox.";
 
@@ -32,7 +31,8 @@ const PEOPLE = [
   ["d_mb_saito", "Kenji Saito", "kenji.saito@example.org", true, 0],
 ];
 
-async function seedClientSafe1(q, { teardownOrg, TZ = "America/New_York", TODAY } = {}) {
+async function seedClientSafe1(q, { teardownOrg, password, TZ = "America/New_York", TODAY } = {}) {
+  if (!password) throw new Error("seedClientSafe1: password is required (scripts/lib/demoPassword.js); none is written here");
   if (!teardownOrg) throw new Error("clientsafe1 seed: teardownOrg is required, so a re-seed starts from nothing");
   const td = await teardownOrg(q, MEADOWBROOK, { exit: false });
   if (td && td.ok === false) throw new Error("clientsafe1 seed: the previous Meadowbrook could not be removed: " + td.message);
@@ -42,7 +42,7 @@ async function seedClientSafe1(q, { teardownOrg, TZ = "America/New_York", TODAY 
                              inbound_email_enabled,client_privacy,client_privacy_changed_at,client_privacy_changed_by)
            VALUES ($1,'Meadowbrook Riding Center','meadowbrook-demo',1,'active','team',$2,NOW(),false,true,false,false,true,NOW(),'Wren Calloway')`, [MEADOWBROOK, TZ]);
   await q(`INSERT INTO users (id,org_id,email,password_hash,name,role) VALUES ($1,$2,$3,$4,'Wren Calloway','admin')`,
-    [USER, MEADOWBROOK, EMAIL, bcrypt.hashSync(PASSWORD, 10)]);
+    [USER, MEADOWBROOK, EMAIL, bcrypt.hashSync(password, 10)]);
   for (const [id, name, email, client, dollars] of PEOPLE) {
     await q(`INSERT INTO donors (id,org_id,name,email,stage,is_client,total_giving,first_gift_date,last_gift_date,created_by,created_by_name)
              VALUES ($1,$2,$3,$4,'active',$5,$6,$7,$7,$8,$9)`,
@@ -71,4 +71,4 @@ async function seedClientSafe1(q, { teardownOrg, TZ = "America/New_York", TODAY 
   console.log(`[seed] CLIENT-SAFE-1: Meadowbrook Riding Center, privacy mode on, 6 clients, 2 held-back details (${EMAIL})`);
 }
 
-module.exports = { seedClientSafe1, MEADOWBROOK, EMAIL, PASSWORD };
+module.exports = { seedClientSafe1, MEADOWBROOK, EMAIL };

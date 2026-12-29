@@ -10,7 +10,8 @@
 let user = null;
 // u: { question(orgId, field) -> null | { title, sentence, confirm, keep, journeys, dates },
 //      putAway(client, orgId, field, who) -> [names turned off],
-//      valuesSaved(orgId, donorId), imported(orgId, donorIds) -> [...] }
+//      valuesSaved(orgId, donorId), imported(orgId, donorIds) -> [...],
+//      importSays(orgId, donorIds) -> [...], importStarts(orgId, donorIds) }
 const register = u => { user = u; };
 // The question to ask before the field is archived, or null when nothing uses it.
 const question = async (orgId, field) => (user ? user.question(orgId, field) : null);
@@ -26,4 +27,8 @@ async function imported(orgId, donorIds) {
   if (!user || !donorIds.length) return [];
   try { return await user.imported(orgId, donorIds); } catch (e) { console.error("[custom fields] after an import:", e.message); return []; }
 }
-module.exports = { register, question, putAway, valuesSaved, imported };
+// FIX-237: the two halves of it, for an import that keeps what is left until it is done. importStarts ends when they have started, with
+// their first step open, and it says when it failed. Safe to run twice.
+const importSays = async (orgId, donorIds) => (user && donorIds.length ? user.importSays(orgId, donorIds) : []);
+const importStarts = async (orgId, donorIds) => { if (user && donorIds.length) await user.importStarts(orgId, donorIds); };
+module.exports = { register, question, putAway, valuesSaved, imported, importSays, importStarts };

@@ -224,7 +224,7 @@ const WAYS = {
     const theirs = id !== then && m && m.added_at && new Date(m.added_at) < new Date(c.from);   // merged into a record that was in the group already
     if (m && !theirs && await T.part("groupKind")(c.orgId, gid) === "dynamic") stay("This group is worked out by its rule now, so nobody can be taken out of it by hand.");
     await withJourneys(c, then, [near(`group:${gid}:`, w, { starts: true })], async () => {
-      if (m && !theirs) must(await c.press("POST", `/groups/${encodeURIComponent(gid)}/members/remove`, { donorIds: [id] }));
+      if (m && !theirs) { const r = must(await c.press("POST", `/groups/${encodeURIComponent(gid)}/members/remove`, { donorIds: [id] })); if (r.body && r.body.waits) c.notes.push(r.body.waits); }   // FIX-181
       if (m && !theirs && await T.memberOf(c.orgId, gid, id)) throw new Error("they are still in the group");
     });
   } },
@@ -235,7 +235,8 @@ const WAYS = {
     const kind = await T.part("groupKind")(c.orgId, gid);
     if (!kind) stay("This group has been deleted since, so they can't go back in it.");
     if (kind !== "static") stay("This group is worked out by its rule now, so nobody can be put in it by hand.");
-    await T.memberBack(c.orgId, gid, id, w.before_row || {});
+    const { said } = await require("../core/ownRules").around("audiences", c.req, gid, () => T.memberBack(c.orgId, gid, id, w.before_row || {}));
+    if (said) c.notes.push(said);   // FIX-181: an approved email that waits again because of it
   } },
 
   mark_volunteer: { back: async c => {

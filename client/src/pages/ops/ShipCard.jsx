@@ -19,7 +19,8 @@ const btn = (primary, disabled) => ({ minHeight: 40, padding: "8px 16px", border
 const short = s => (s ? String(s).slice(0, 7) : "none");
 const walkWord = w => (!w || !w.state ? "not walked" : w.state === "success" ? "passed" : w.state === "pending" ? "walking" : "failed");
 const walkGood = w => (!w || !w.state || w.state === "pending" ? null : w.state === "success");
-const atlasWord = a => (!a || !a.state ? "not checked" : a.state === "success" ? "agree with the app" : a.state === "pending" ? "checking" : "failed");   // ATLAS-28
+const atlasWord = a => (!a || !a.state ? "not checked" : a.state === "success" ? "agree with the app" : a.state === "pending" ? "not judged yet" : a.state === "error" ? "not judged" : "wrong answer");   // ATLAS-28
+const atlasGood = a => (a && a.state === "success" ? true : a && a.state === "failure" ? false : null);
 const runWord = r => (!r ? "none yet" : r.status !== "completed" ? "running" : r.conclusion === "success" ? "live, smoke passed" : r.conclusion || "stopped");
 
 // GATE-1 item 4: what the fleet has not verified yet, by its check ID.
@@ -73,7 +74,7 @@ export function ShipView({ data, error, busy, onShip, onRollback, result }) {
       <tr><td style={{ ...cell, fontWeight: 600 }}>Staging</td><td style={cell}>{!st.configured ? "not set up yet" : st.error ? st.error
         : <>web {short(st.web)} · worker {short(st.worker)} · frontend {short(st.frontend)} · walk <span style={pill(walkGood(data.walk))}>{walkWord(data.walk)}</span>
           {data.walk && data.walk.url ? <> <a href={data.walk.url} style={{ color: EMERALD }}>the run</a></> : null}</>}</td></tr>
-      <tr data-testid="ship-atlas"><td style={{ ...cell, fontWeight: 600 }}>Atlas's answers</td><td style={cell}><span style={pill(walkGood(data.atlas))}>{atlasWord(data.atlas)}</span>
+      <tr data-testid="ship-atlas"><td style={{ ...cell, fontWeight: 600 }}>Atlas's answers</td><td style={cell}><span style={pill(atlasGood(data.atlas))}>{atlasWord(data.atlas)}</span>
         {data.atlas && data.atlas.says ? <> {data.atlas.says}</> : null}
         {data.atlas && data.atlas.url ? <> <a href={data.atlas.url} style={{ color: EMERALD }}>the run</a></> : null}</td></tr>
       {st.configured && st.web ? <tr><td style={{ ...cell, fontWeight: 600 }}>Fleet verdict</td><td style={cell}><FleetVerdict v={data.fleetVerdict} commit={st.web} /></td></tr> : null}

@@ -743,7 +743,7 @@ const AGENT_EXECUTORS = {
     const [m] = await query("SELECT 1 AS y FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?", [ctx.orgId, gid, donor.id]);
     if (!m) return { failed: "they are not in the group when Steward looks" };
     await agentWrite(ctx, { tool: "add_to_group", table: "group_members", entityId: `${gid}:${donor.id}`, before: null, after: { group_id: gid, donor_id: donor.id, plans: await startedNow(ctx.orgId, donor.id, from, [{ starts: `group:${gid}:` }]) }, cites: step.citesRows });
-    return { donorId: donor.id, id: gid };
+    return { donorId: donor.id, id: gid, note: r.body && r.body.waits };   // FIX-181: an approved email that waits again because of it
   },
 
   async remove_from_group(ctx, step) {
@@ -757,7 +757,7 @@ const AGENT_EXECUTORS = {
     const [m] = await query("SELECT 1 AS y FROM group_members WHERE org_id=? AND group_id=? AND donor_id=?", [ctx.orgId, gid, donor.id]);
     if (m) return { failed: "they are still in the group when Steward looks" };
     await agentWrite(ctx, { tool: "remove_from_group", table: "group_members", entityId: `${gid}:${donor.id}`, before: had, after: { removed: true }, cites: step.citesRows });
-    return { donorId: donor.id, id: gid };
+    return { donorId: donor.id, id: gid, note: r.body && r.body.waits };
   },
 
   async add_to_household(ctx, step) {
@@ -2327,7 +2327,7 @@ app.post("/agent/writes/:id/undo", requireAuth, checkWriteAccess, wrap(async (re
   if (age > A.UNDO_DAYS * 86400000)
     return res.status(409).json({ error: "outside_undo_window", days: A.UNDO_DAYS });
   const UN = require("../server/atlas/undo"), run_ = await query("SELECT * FROM agent_writes WHERE org_id=? AND (run_id=? OR id=?) AND undone_at IS NULL", [req.user.orgId, w.run_id, w.id]);
-  const r = await UN.takeBack({ query, run, orgId: req.user.orgId, who: actor(req), press: (method, path, body) => AC.asHer(req, method, path, body) }, run_, { only: w.id });
+  const r = await UN.takeBack({ query, run, orgId: req.user.orgId, who: actor(req), req, press: (method, path, body) => AC.asHer(req, method, path, body) }, run_, { only: w.id });
   if (r.stays.length) return res.status(409).json({ error: "not_undone", sentence: UN.lineStayed(r.stays[0]) });
   const sentence = UN.doneSentence(r);
   res.json({ ok: true, action: w.before_row ? "restored" : "deleted", ...(sentence ? { sentence } : {}) });

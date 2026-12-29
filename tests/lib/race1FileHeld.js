@@ -149,6 +149,16 @@ module.exports = async function fileHeld({ ok, q, login, BASE, civilToday }) {
     ok("§6c a transaction inside another waits for the outer one, so neither keeps a row the other needs", order.join() === "outer still open,outer,inner", order);
     await Q.withPinnedClient(async () => { Q.afterCommit("race1:pin", () => { order.push("pinned"); }); order.push("after"); });
     ok("§6c on a kept connection with no transaction it runs at once", order.slice(3).join() === "pinned,after", order);
+    // FIX-192: a job's few writes on the connection it keeps. Told after that commit too, by work that uses the same connection.
+    boom = false; told.length = 0;
+    const steps = { said: null, failed: null };
+    await Q.withPinnedClient(async () => {
+      steps.said = await Q.inOneStep(async () => { await event(ORG); Q.afterCommit("race1:step", async () => { steps.after = (await Q.query("SELECT 1 AS one"))[0].one; }); steps.early = told.length; return "in"; }).catch(e => e.message);
+      steps.told = told.map(t => t.inside);
+      steps.failed = await Q.inOneStep(async () => { await event(ORG); throw new Error("taken back"); }).catch(e => e.message);
+    });
+    ok("§6c in a step on a kept connection it runs once, after that step's commit, and not when the step fails",
+      steps.said === "in" && steps.early === 0 && steps.after === 1 && JSON.stringify(steps.told) === "[false]" && steps.failed === "taken back" && told.length === 1, { steps, told });
   } finally {
     if (held) await held.release();
     await noTrigger(); await clean();

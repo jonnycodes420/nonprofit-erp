@@ -72,6 +72,7 @@ const JOB_WRITES = {
 // changes a donor, moves money or reaches anybody, so there is nothing for an
 // audit row to be about. Each one says why it is here.
 const JOB_READS_ONLY = {
+  finishImports:          "FIX-237: finds a spreadsheet import whose server stopped and queues its last steps (the import has its own audit entry); a file that was saved is finished, and one that wasn't is marked not imported",
   processGeocodeQueue:    "turns an address already on file into coordinates; no donor field a human entered changes",
   processPhotoQueue:      "resizes a photo already uploaded",
   processNetworkGate:     "recomputes a gate from data that is already there",

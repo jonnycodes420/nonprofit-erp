@@ -84,6 +84,8 @@ const SILENT = [
   /^template_folders$/,
   // FIX-119: the phones a staff member's alerts go to: only her own Settings card shows them, and it updates itself.
   /^push_devices$/,
+  // FIX-181: who an approved email was approved for. No figure or screen reads it; the email it belongs to announces itself.
+  /^campaign_yes_people$/,
 ];
 
 // The topics a write to `table` reaches: [] for a silent table, ["other"] for

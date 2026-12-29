@@ -230,10 +230,13 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
     const lane = async () => {
       for (let e = queue.shift(); e; e = queue.shift()) {
         try {
-          const opts = { by, includeHours: R.include_hours, keepSame: true, swap: true, shared, inRun: true, leaveRight: again === true };
+          // FIX-192: a new statement's line is saved with it (statementIssue.js); one left as it was gets its line here.
+          const line = (receiptId, change) => run("INSERT INTO statement_run_items (run_id, org_id, entry_key, receipt_id, change) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING", [runId, orgId, e.key, receiptId, change]);
+          const opts = { by, includeHours: R.include_hours, keepSame: true, swap: true, shared, inRun: true, leaveRight: again === true, runLine: line,
+            inRunAlready: async () => (await query("SELECT 1 FROM statement_run_items WHERE run_id = ? AND entry_key = ?", [runId, e.key])).length > 0 };
           const out = e.household ? await issuer.issueHousehold(org, e.household.id, year, opts) : await issuer.issuePerson(org, e.people[0].id, year, opts);
-          if (out.receipt) await run("INSERT INTO statement_run_items (run_id, org_id, entry_key, receipt_id, change) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING", [runId, orgId, e.key, out.receipt.id, out.change]);
-          else failed.push({ key: e.key, donorId: e.people[0].id, why: out.sentence || "Their gifts changed while the run was going." });
+          if (out.receipt) { if (!out.created) await line(out.receipt.id, out.change); }
+          else if (out.skipped !== "in_run") failed.push({ key: e.key, donorId: e.people[0].id, why: out.sentence || "Their gifts changed while the run was going." });
         } catch (err) {
           console.error(`[year-end] ${runId} ${e.key}:`, err.message);
           failed.push({ key: e.key, donorId: e.people[0].id, why: "Their statement could not be drawn. Run it again, and tell Steward support if it stays." });
@@ -315,9 +318,16 @@ function mount(app, { query, run, requireAuth, requireAdmin, checkWriteAccess, w
         AND created_at > (SELECT created_at FROM statement_runs WHERE id = ?) ORDER BY created_at DESC LIMIT 1`, [org.id, r.tax_year, r.id, r.id]);
     let p = null, recon = null, leftCents = new Map(), all, cents;
     try {
-      p = await PLAN.planYear(query, org.id, r.tax_year, { today, filter: r.filter });   // the one read of the year's gifts; the list below reads it too
-      all = await SEND.channels(org, r, { plan: p }); cents = add(all, w => toCents(String(w.r.amount)));
-      ({ leftCents, ...recon } = await RECON.reconcile(query, org.id, p, { today, papers: all.map(w => ({ key: w.r.entry_key, donorId: w.r.donor_id, name: w.name, cents: toCents(String(w.r.amount)) })) }));
+      // A gift saved while this is being read is in one sum and not in the other, which said "Don't send until it is" for
+      // nothing. So a gap is read once more, whole, before it is shown; a real one is still there the second time.
+      for (let read = 1, moved = true; moved && read <= 2; read++) {
+        // Asked for now, so the database answers while the plan is worked out. If the plan fails, nobody is left waiting on them.
+        const early = { rows: SEND.standing(org.id, r.id), lines: OLD.yearLines(query, org.id, r.tax_year) };
+        early.rows.catch(() => {});
+        p = await PLAN.planYear(query, org.id, r.tax_year, { today, filter: r.filter });   // the one read of the year's gifts; the list below reads it too
+        all = await SEND.channels(org, r, { plan: p, early }); cents = add(all, w => toCents(String(w.r.amount)));
+        ({ leftCents, moved, ...recon } = await RECON.reconcile(query, org.id, p, { today, papers: all.map(w => ({ key: w.r.entry_key, donorId: w.r.donor_id, name: w.name, cents: toCents(String(w.r.amount)) })) }));
+      }
     } catch (e) { if (!e.sentence) throw e; p = { leftOut: [] }; all = await SEND.channels(org, r); cents = add(all, w => toCents(String(w.r.amount))); }   // the list it was made for is gone
     const nameOf = new Map(all.map(w => [w.r.id, w.name])), waiting = all.filter(isWaiting), leftOut = leftOutRows(p.leftOut || [], leftCents, recon);
     const failedNames = new Map((r.failed || []).length ? (await query("SELECT id, name FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND erased_at IS NULL", [org.id, r.failed.map(f => f.donorId)])).map(d => [d.id, d.name]) : []);

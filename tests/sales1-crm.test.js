@@ -455,6 +455,7 @@ function pdfText6(buf) {
         if (req.method === "POST" && u === "/v1/checkout/sessions") return res.end(JSON.stringify({ id: "cs_test_sales6", object: "checkout.session", url: "https://checkout.stripe.test/sales6" }));
         if (req.method === "GET" && /^\/v1\/prices\//.test(u)) return res.end(JSON.stringify({ id: u.split("/")[3], object: "price", product: "prod_test_steward", unit_amount: 29900, currency: "usd", recurring: { interval: "month" } }));
         if (req.method === "POST" && u === "/v1/customers") return res.end(JSON.stringify({ id: "cus_sales6", object: "customer" }));
+        if (req.method === "GET" && ["/v1/subscriptions", "/v1/checkout/sessions"].includes(u)) return res.end(JSON.stringify({ object: "list", has_more: false, data: [] }));   // FIX-214: asked before anything is sold
         res.statusCode = 404; res.end(JSON.stringify({ error: { message: "mock: " + req.url } }));
       });
     });

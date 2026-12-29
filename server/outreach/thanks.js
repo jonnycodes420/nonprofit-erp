@@ -303,7 +303,7 @@ app.post("/tribute-notices/:id/skip", requireAuth, wrap(async (req, res) => {
 
 // LETTERS-1: the letter batch and its PDF live in server/receipts/ (letterSet.js,
 // letterPdf.js), shared with the letters for an event or a campaign.
-const { ackOrg, ackLetterSet } = require("../receipts/letterSet").makeLetterSet({ query, ACK_READY, donorFacingOrgName });
+const { ackOrg, ackTemplate, letterChoices, ackLetterSet } = require("../receipts/letterSet").makeLetterSet({ query, ACK_READY, donorFacingOrgName });
 const { renderLettersPdf } = require("../receipts/letterPdf");
 
 function renderLabelsPdf(addresses) {
@@ -328,13 +328,15 @@ function renderLabelsPdf(addresses) {
 // ── ACKNOWLEDGMENT ROUTES ──────────────────────────────────────────────────
 app.get("/acknowledgments/templates", requireAuth, wrap(async (req, res) => {
   await ACK_READY;
-  const rows = await query(`SELECT id, name, body, is_default, created_by_name, updated_at, (layout IS NOT NULL) AS from_word, source_name, not_carried
-                                FROM ack_letter_templates WHERE org_id=? ORDER BY is_default DESC, name`, [req.user.orgId]);
   res.json({
-    templates: rows.length ? rows : [{ id: null, name: "Standard thank-you", body: ACK.DEFAULT_ACK_TEMPLATE, is_default: true, builtIn: true }],
+    ...(await letterChoices(req.user.orgId)),
     mergeFields: ACK.ACK_MERGE_FIELDS,
   });
 }));
+
+// FIX-238: one usual letter for an organization, whoever presses at the same moment: making, choosing and deleting
+// a letter take turns, and each is one statement.
+const oneUsual = (orgId, fn) => require("../db/query").withAdvisoryLock(`usual-letter:${orgId}`, fn, { giveUpMs: 30000 });
 
 app.post("/acknowledgments/templates", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   await ACK_READY;
@@ -349,10 +351,9 @@ app.post("/acknowledgments/templates", requireAuth, checkWriteAccess, wrap(async
   if (!v.ok) return res.status(400).json({ error: v.errors.join(" ") });
   const id = newId("alt");
   const makeDefault = req.body?.isDefault === true;
-  if (makeDefault) await run("UPDATE ack_letter_templates SET is_default=false WHERE org_id=?", [req.user.orgId]);
-  await run(`INSERT INTO ack_letter_templates (id,org_id,name,body,is_default,created_by,created_by_name,layout,source_name,not_carried) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-    [id, req.user.orgId, name, body, makeDefault, actor(req).id, actor(req).name,
-     word.layout ? JSON.stringify(word.layout) : null, word.sourceName, word.notCarried ? JSON.stringify(word.notCarried) : null]);
+  await oneUsual(req.user.orgId, () => run(`${makeDefault ? "WITH cleared AS (UPDATE ack_letter_templates SET is_default=false WHERE org_id=? AND is_default)\n     " : ""}INSERT INTO ack_letter_templates (id,org_id,name,body,is_default,created_by,created_by_name,layout,source_name,not_carried) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    [...(makeDefault ? [req.user.orgId] : []), id, req.user.orgId, name, body, makeDefault, actor(req).id, actor(req).name,
+     word.layout ? JSON.stringify(word.layout) : null, word.sourceName, word.notCarried ? JSON.stringify(word.notCarried) : null]));
   res.status(201).json({ id });
 }));
 
@@ -360,23 +361,36 @@ app.put("/acknowledgments/templates/:id", requireAuth, checkWriteAccess, wrap(as
   await ACK_READY;
   const [t] = await query("SELECT id, body, (layout IS NOT NULL) AS from_word FROM ack_letter_templates WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
   if (!t) return res.status(404).json({ error: "Not found" });
+  const usual = req.body?.isDefault === true;
+  // FIX-238: "Make it the usual letter" sends only that, so a page open since before a change can't put old words back.
+  const words = !(usual && req.body.name === undefined && req.body.body === undefined);
   const name = String(req.body?.name || "").trim().slice(0, 120);
   // LETTERS-1: a Word letter's words are its layout's; renaming it or making
   // it the default keeps them. To change the words she uploads it again.
   const body = t.from_word ? t.body : String(req.body?.body || "");
-  const v = ACK.validateTemplate(body);
-  if (!name) return res.status(400).json({ error: "Give the letter a name." });
-  if (!v.ok) return res.status(400).json({ error: v.errors.join(" ") });
-  if (req.body?.isDefault === true) await run("UPDATE ack_letter_templates SET is_default=false WHERE org_id=?", [req.user.orgId]);
-  await run("UPDATE ack_letter_templates SET name=?, body=?, is_default=COALESCE(?, is_default), updated_at=NOW() WHERE id=? AND org_id=?",
-    [name, body, req.body?.isDefault === true ? true : null, t.id, req.user.orgId]);
+  if (words) {
+    const v = ACK.validateTemplate(body);
+    if (!name) return res.status(400).json({ error: "Give the letter a name." });
+    if (!v.ok) return res.status(400).json({ error: v.errors.join(" ") });
+  }
+  const orgId = req.user.orgId, set = words ? "name=?, body=?, " : "", said = words ? [name, body] : [];
+  const { changes } = await oneUsual(orgId, async () => {
+    if (!usual) return run(`UPDATE ack_letter_templates SET ${set}updated_at=NOW() WHERE id=? AND org_id=?`, [...said, t.id, orgId]);
+    // Clears the rest only if this one is still there, so a letter deleted meanwhile never leaves them with none.
+    return run(`WITH it AS (SELECT id FROM ack_letter_templates WHERE id=? AND org_id=?),
+                     cleared AS (UPDATE ack_letter_templates SET is_default=false WHERE org_id=? AND is_default AND id<>? AND EXISTS (SELECT 1 FROM it))
+                UPDATE ack_letter_templates SET ${set}is_default=true, updated_at=NOW() WHERE id IN (SELECT id FROM it)`, [t.id, orgId, orgId, t.id, ...said]);
+  });
+  if (!changes) return res.status(404).json({ error: "Not found" });
   res.json({ ok: true });
 }));
 
-app.delete("/acknowledgments/templates/:id", requireAuth, wrap(async (req, res) => {
-  const { changes } = await run("DELETE FROM ack_letter_templates WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
-  if (!changes) return res.status(404).json({ error: "Not found" });
-  res.json({ ok: true });
+app.delete("/acknowledgments/templates/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const orgId = req.user.orgId;
+  const [gone] = await oneUsual(orgId, () => query("DELETE FROM ack_letter_templates WHERE id=? AND org_id=? RETURNING is_default", [req.params.id, orgId]));
+  if (!gone) return res.status(404).json({ error: "Not found" });
+  const now = await ackTemplate(orgId, null);
+  res.json({ ok: true, wasUsual: gone.is_default === true, usual: { id: now.id, name: now.name, builtIn: !!now.builtIn } });
 }));
 
 // The backlog: gifts nobody has thanked, older than the org's own N days.
@@ -432,7 +446,7 @@ app.post("/acknowledgments/letters/pdf", requireAuth, wrap(async (req, res) => {
   if (await require("../auth/exportGuard").largeExportRefused(req, res, set.letters.length)) return;   // SECURE-2 item 8
   const pdf = await renderLettersPdf(set.org, set.letters, { dateLine: ACK.formatLetterDate(today), signature: set.signer.image });
   res.setHeader("Content-Type", "application/pdf");
-  if (req.audit) req.audit.rows(set.letters.length);   // SECURE-2 item 8: one letter per person
+  if (req.audit) { req.audit.rows(set.letters.length); req.audit.label(set.template.name); }   // SECURE-2 item 8: one letter per person; FIX-238: and which letter
   res.setHeader("Content-Disposition", `attachment; filename="thank-you-letters-${today}.pdf"`);
   res.setHeader("X-Letters-Printed", String(set.letters.length));
   res.setHeader("X-Letters-Skipped", String(set.skipped.length));

@@ -98,7 +98,7 @@ const HELD = [
 if (process.env.HELD) Q.splice(0, Q.length, ...HELD);
 
 async function run(label) {
-  const { token } = await fetch(API + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "director@harborlight.demo", password: "demo-harbor-2026" }) }).then(r => r.json());
+  const { token } = await fetch(API + "/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "director@harborlight.demo", password: require("../../scripts/lib/demoPassword").SCRATCH_PASSWORD }) }).then(r => r.json());
   const out = [];
   for (const [n, q] of Q) {
     const a = await fetch(API + "/ask", { method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + token }, body: JSON.stringify({ text: q }) }).then(r => r.json());

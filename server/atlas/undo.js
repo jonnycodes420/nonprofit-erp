@@ -92,7 +92,7 @@ function stepsOf(writes) {
 }
 // writes: agent_writes rows not undone yet. press(method, path, body) presses a screen's own route as the person who pressed Undo.
 // → { undone: how many changes, stays: [{ tool, run, reason, own }], gone: [{ who, subject }], notes: [sentence] }
-async function takeBack({ query, run, orgId, who, press }, writes, { only = null } = {}) {
+async function takeBack({ query, run, orgId, who, press, req }, writes, { only = null } = {}) {
   const T = require("../core/takeBack"), out = { undone: 0, stays: [], gone: [], notes: [] }, people = new Set(), plans = new Set();
   // In the order they were made as the database has it: two in one millisecond look the same to a JavaScript Date.
   const order = new Map((await query("SELECT id FROM agent_writes WHERE org_id=? AND id = ANY(?::text[]) ORDER BY created_at, id", [orgId, writes.map(w => w.id)])).map((r, i) => [r.id, i]));
@@ -100,7 +100,7 @@ async function takeBack({ query, run, orgId, who, press }, writes, { only = null
   const began = new Map((await query("SELECT id, started_at FROM agent_runs WHERE org_id=? AND id = ANY(?::text[])", [orgId, [...new Set(all.map(w => w.run_id))]])).map(r => [r.id, r.started_at]));
   for (const step of stepsOf(all).reverse()) {
     if (only && !step.writes.some(w => w.id === only)) continue;
-    const c = { orgId, press, writes: step.writes, from: began.get(step.writes[0].run_id) || new Date(new Date(step.writes[0].created_at).getTime() - ALONE_MS).toISOString(), plans: [], notes: [], people };
+    const c = { orgId, press, req, writes: step.writes, from: began.get(step.writes[0].run_id) || new Date(new Date(step.writes[0].created_at).getTime() - ALONE_MS).toISOString(), plans: [], notes: [], people };
     try {
       await withRules(c, step.way.back);
       for (const w of step.writes) await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=?, after_row=? WHERE id=? AND org_id=?",
@@ -144,7 +144,7 @@ function make({ query, run, parse, actor, asHer, syncFromCards }) {
       ({ undone, stayed } = await GA.undoLine({ query, orgId, asHer: (method, path, body) => asHer(req, method, path, body) }, a));
     } else if (a.run_id) {
       const writes = await query("SELECT * FROM agent_writes WHERE org_id=? AND run_id=? AND undone_at IS NULL", [orgId, a.run_id]);
-      const r = await takeBack({ query, run, orgId, who, press: (method, path, body) => asHer(req, method, path, body) }, writes);
+      const r = await takeBack({ query, run, orgId, who, req, press: (method, path, body) => asHer(req, method, path, body) }, writes);
       ({ undone, gone, notes } = r);
       const said = [...new Set(r.stays.filter(s => s.own).map(s => andStop(s.reason)))].join(" ");
       if (said) stayed = { reason: said, own: true, part: undone > 0 || r.stays.some(s => !s.own || s.part) };

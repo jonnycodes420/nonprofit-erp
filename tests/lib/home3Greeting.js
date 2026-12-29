@@ -109,18 +109,21 @@ async function greetingFirst(browser, demoAuth, { ok, api, APP }) {
     await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
       [org.token, JSON.stringify(org.user), JSON.stringify(org.org)]);
     const page = await ctx.newPage();
+    let stopped = null;
+    if (later) {
+      // SHIFT-2: a checklist that misses Home's first frame is drawn in the rail for that visit, where there is no
+      // "I'll finish later". Visiting again until it was in time failed on a slow runner (f24d56c8, 29 Dec: four late visits,
+      // nothing to press, and no word of it), so Home's own code waits here for the checklist's answer.
+      const answered = page.waitForResponse(r => /setup-status/.test(decodeURIComponent(r.url())), { timeout: 45000 }).then(r => r.finished()).catch(e => { stopped = `the checklist never came: ${e.message.split("\n")[0]}`; });
+      await page.route(/\/assets\/Dashboard-[^/]*\.js/, async route => { await answered; await route.continue(); });
+    }
     await page.goto(`${APP}/dashboard`, { waitUntil: "domcontentloaded", timeout: 45000 });
     await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 30000 }).catch(() => {});
     if (later) {
-      // SHIFT-2: a checklist that misses Home's first frame is drawn in the rail for that visit, where there is no
-      // "I'll finish later"; the next visit puts it on top. So visit again, as the checks above do, before pressing it.
-      for (let again = 0; again < 3 && !(await page.locator('[data-testid="setup-later"]').count()); again++) {
-        await page.reload({ waitUntil: "domcontentloaded" });
-        await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 30000 }).catch(() => {});
-      }
       // The reload waits for the save's own answer: a fixed 0.5 s let a slow runner reload over it (APPEAR-1).
-      const saved = page.waitForResponse(r => r.request().method() !== "GET" && /setup/.test(r.url()), { timeout: 20000 }).catch(() => {});
-      await page.click('[data-testid="setup-later"]', { timeout: 10000 }).catch(() => {});
+      const saved = page.waitForResponse(r => r.request().method() === "PUT" && /\/org\/setup-card/.test(r.url()), { timeout: 20000 })
+        .then(r => { if (r.status() !== 200) stopped = stopped || `the save answered ${r.status()}`; }, () => { stopped = stopped || "nothing was saved"; });
+      await page.click('[data-testid="setup-later"]', { timeout: 10000 }).catch(e => { stopped = stopped || `"I'll finish later" could not be pressed: ${e.message.split("\n")[0]}`; });
       await saved;
       await page.reload({ waitUntil: "domcontentloaded" });
       await page.waitForSelector('[data-testid="home-rail"][data-ready="1"]', { timeout: 30000 }).catch(() => {});
@@ -130,7 +133,7 @@ async function greetingFirst(browser, demoAuth, { ok, api, APP }) {
       top: !!document.querySelector('[data-testid="home-rail"] > [data-testid="home-setup-rail"]:first-child') }));
     ok(later ? "§home-4 \"I'll finish later\" moves the new org's setup card to the top of the rail, and it stays there"
              : "§home-4 three steps done: setup is the rail's first card, with the count, the next step and its steps folded (Show the steps, HOME-6)",
-       s2.first === 0 && s2.top && /Set up Steward · \d+ of \d+/.test(s2.rail || "") && /Show the steps/.test(s2.rail || "") && (later || /Next:/.test(s2.rail || "")), s2);
+       s2.first === 0 && s2.top && /Set up Steward · \d+ of \d+/.test(s2.rail || "") && /Show the steps/.test(s2.rail || "") && (later ? !stopped : /Next:/.test(s2.rail || "")), stopped ? { ...s2, stopped } : s2);
     await ctx.close();
   }
   // HOTFIX-GREETING: at 1 AM in the org's zone there is no "Good ___": Home says "Hi Robin".

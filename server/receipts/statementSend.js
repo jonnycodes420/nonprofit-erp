@@ -120,11 +120,11 @@ function mount({ query, run, actor, issuer, donorMailDecision, donorMailDecision
   // Every statement in the run, sorted by how it can go out. One read of the year's gifts; one of the people's mail flags.
   // `plan` is the year's plan when the caller has it already. `mail` false leaves out who may be emailed (canEmail, why):
   // the year's one sum asks only what still stands.
-  async function channels(org, runRow, { plan = null, mail = true } = {}) {
-    const rows = await standing(org.id, runRow.id);
+  async function channels(org, runRow, { plan = null, mail = true, early = {} } = {}) {
+    const rows = await (early.rows || standing(org.id, runRow.id));
     const today = await issuer.today(org.id);
     const now = plan || await PLAN.planYear(query, org.id, runRow.tax_year, { today });
-    const who = [], on = await issuer.dayIn(org.id), ctx = await contextFor(query, org.id, Number(runRow.tax_year), rows, { plan: now, today });
+    const who = [], on = await issuer.dayIn(org.id), ctx = await contextFor(query, org.id, Number(runRow.tax_year), rows, { plan: now, today, lines: early.lines });
     for (const r of rows) {
       const e = ctx.want.get(r.entry_key) || null, j = judge(r, ctx);
       // Right, and today's list has these people on another statement, or leaves them out: it waits as it always has.
