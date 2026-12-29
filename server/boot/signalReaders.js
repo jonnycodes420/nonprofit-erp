@@ -45,3 +45,7 @@ require("../volunteers/since");   // FIX-128: when somebody first signed up to v
 require("../majorGifts/stageMoves");   // FIX-109: the moves, for the list of stage changes another tool reads (server/core/stageChanges.js)
 require("../outreach/campaignName");   // FIX-109: what a gift's campaign is called now (server/core/campaignName.js)
 require("../outreach/phoneAlerts");   // FIX-119: her meetings, and what her phone was sent (server/core/phone/door.js)
+require("../majorGifts/takeBack");   // FIX-240: what an Undo asks before it takes a row back (server/core/takeBack.js)
+require("../outreach/takeBack");
+require("../events/takeBack");
+require("../volunteers/takeBack");

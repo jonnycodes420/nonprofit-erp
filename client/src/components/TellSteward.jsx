@@ -254,7 +254,7 @@ export default function TellSteward({ donor, onClose, onNavigate, initialText = 
     try {
       const r = await apiFetch(path, { method: "POST", body: JSON.stringify(body || {}) });
       if (r.request) setRequest(r.request);
-      setAgain(!!r.stayed); if (r.stayed) setErr(r.sentence);   // FIX-198: what Undo could not take back, and why
+      setAgain(!!r.stayed); if (r.sentence && path.endsWith("/undo")) setErr(r.sentence);   // FIX-198: what Undo could not take back, and why; FIX-240: an email that had already gone
       told({ memoId: r.request && r.request.id });
     } catch (e) { setErr(said(e)); if (e && e.request) setRequest(e.request); }
     setBusy(false);

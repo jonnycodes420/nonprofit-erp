@@ -38,16 +38,7 @@ const AS = () => import("../shared/agentShape.js");
 const PS = () => import("../shared/agentPersonas.js");
 const engine = () => require("./agent").routers.engine;
 
-// Her own click on one of Steward's routes, in-process, with her session. Not
-// marked as the Agent: a yes on a card is hers.
-async function asHer(req, method, path, body) {
-  const port = process.env.PORT || 3001;
-  const r = await fetch(`http://127.0.0.1:${port}${path}`, { method,
-    headers: { "content-type": "application/json", authorization: req.headers.authorization || "" },
-    body: body === undefined ? undefined : JSON.stringify(body) });
-  let out = null; try { out = await r.json(); } catch { out = null; }
-  return { status: r.status, body: out };
-}
+const { asHer } = require("../server/ai/agentCall");   // her own click on one of Steward's routes, in-process, with her session
 const j = v => (typeof v === "string" ? (() => { try { return JSON.parse(v); } catch { return null; } })() : v);
 
 async function orgFunds(orgId) {
@@ -213,13 +204,15 @@ async function closeMeeting(req, { donorId, date, how, today, interactionId }) {
     effects: effects.map(e => e.id) };
 }
 async function reopenMeeting(orgId, mt) {
-  if (!mt || !mt.eventId) return;
-  await run(`UPDATE calendar_events SET logged_at=NULL, logged_by=NULL, interaction_id=NULL, updated_at=NOW() WHERE id=? AND org_id=? AND interaction_id=?`, [mt.eventId, orgId, mt.interactionId]);
+  if (!mt || !mt.eventId) return false;
+  const open = await run(`UPDATE calendar_events SET logged_at=NULL, logged_by=NULL, interaction_id=NULL, updated_at=NOW() WHERE id=? AND org_id=? AND interaction_id=?`, [mt.eventId, orgId, mt.interactionId]);
+  if (!open.changes) return false;   // reopened already, by a press before this one
   // A step comes back only if nothing else has opened since (one open step per person).
   for (const tid of mt.threadIds || [])
     await run(`UPDATE threads t SET closed_at=NULL, close_kind=NULL, closing_interaction_id=NULL WHERE t.org_id=? AND t.id=?
                  AND NOT EXISTS (SELECT 1 FROM threads o WHERE o.org_id=t.org_id AND o.donor_id=t.donor_id AND o.closed_at IS NULL)`, [orgId, tid]);
   if ((mt.taskIds || []).length) await run(`UPDATE tasks SET done=0, completed_at=NULL, completed_by_name=NULL, updated_at=NOW() WHERE org_id=? AND id = ANY(?::text[])`, [orgId, mt.taskIds]);
+  return true;
 }
 
 // ── BUILD THE PLAN AND RUN IT ──────────────────────────────────────────────
@@ -769,13 +762,11 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   if (!took || took.changes === 0) return res.status(409).json({ error: "already_undone" });
   const runIds = j(m.run_ids) || [];
   const writes = runIds.length ? await query("SELECT * FROM agent_writes WHERE org_id=? AND run_id = ANY(?::text[]) AND undone_at IS NULL ORDER BY created_at DESC, id DESC", [orgId, runIds]) : [];
-  let undone = 0;
-  const failed = [];
-  for (const w of writes) {
-    const r = await engine().agentUndoWrite(w, orgId);
-    if (r.ok) { undone++; await run("UPDATE agent_writes SET undone_at=NOW(), undone_by=?, undone_by_name=? WHERE id=? AND org_id=?", [actor(req).id, actor(req).name, w.id, orgId]); }
-    else failed.push(w.tool);
-  }
+  const UN = require("../server/atlas/undo"), read = j(m.read) || {};
+  const reopened = read.meeting ? await reopenMeeting(orgId, read.meeting) : false;   // first: the step it closed no longer stands on the conversation
+  const back = await UN.takeBack({ query, run, orgId, who: actor(req), press: (method, path, body) => asHer(req, method, path, body) }, writes);   // FIX-240: the one way back
+  let undone = back.undone + (reopened ? 1 : 0);
+  const failed = back.stays.map(x => x.tool);
   // VOICE-4: the one Undo covers the whole memo, her yeses included. The gift
   // she confirmed comes off through the gift's own delete, a changed flag or
   // ask goes back to what it was, and the meeting it marked happened is open
@@ -785,7 +776,7 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
   // receipt cannot be deleted, and the receipt was for this memo's gift.
   const savedCards = (j(m.cards) || []).filter(x => x.state === "saved").sort((a, b) => (a.kind === "thanks" ? 0 : 1) - (b.kind === "thanks" ? 0 : 1));
   const stays = new Set();
-  const UN = require("../server/atlas/undo"), onFile = [];   // FIX-198: what would not come off, and why: it keeps its card, and the memo can be undone again
+  const onFile = [];   // FIX-198: what would not come off, and why: it keeps its card, and the memo can be undone again
   for (const c of savedCards) {
     let ok = true;
     if (c.kind === "thanks" && c.receiptId) {
@@ -807,19 +798,20 @@ app.post("/voice/memos/:id/undo", requireAuth, checkWriteAccess, wrap(async (req
       await run(`UPDATE tasks SET done=0, completed_at=NULL, completed_by_name=NULL, updated_at=NOW() WHERE org_id=? AND id = ANY(?::text[])`, [orgId, c.closedTaskIds]);
   }
   for (const s of onFile) stays.add(s.c.id);
-  if (onFile.length) await run("UPDATE voice_memos SET undone_at=NULL, undone_by=NULL, undone_by_name=NULL, status=? WHERE id=? AND org_id=?", [m.status, m.id, orgId]);
+  if (onFile.length || back.stays.length) await run("UPDATE voice_memos SET undone_at=NULL, undone_by=NULL, undone_by_name=NULL, status=? WHERE id=? AND org_id=?", [m.status, m.id, orgId]);
   const V$ = onFile.length ? (await VM()).cents$ : null;
   const names = await require("../server/core/orgRow").namesOf(query, orgId, onFile.map(s => s.c.donorId));
-  const stayed = UN.stayedSentence(onFile.map(({ c, reason, cents }) => ({ reason, cents, a: { kind: c.moneyKind === "pledge" ? "pledge" : "gift", donor_id: c.donorId, line: `Recorded the ${V$(c.cents)} ${c.moneyKind === "pledge" ? "pledge" : "gift"}` } })), names);
-  const read = j(m.read) || {};
-  if (read.meeting) { await reopenMeeting(orgId, read.meeting); undone++; }
+  const did = back.stays.length ? await query("SELECT id, plan FROM agent_runs WHERE org_id=? AND id = ANY(?::text[])", [orgId, back.stays.map(x => x.run)]) : [];
+  const lineOf = x => { const s = (((j((did.find(r => r.id === x.run) || {}).plan) || {}).steps) || []).find(p => p.tool === x.tool) || {}; return s.line || s.describes || "one of the changes"; };
+  const stayed = UN.stayedSentence([...back.stays.map(x => ({ ...x, a: { kind: x.tool, line: lineOf(x) } })), ...onFile.map(({ c, reason, cents }) => ({ reason, cents, a: { kind: c.moneyKind === "pledge" ? "pledge" : "gift", donor_id: c.donorId, line: `Recorded the ${V$(c.cents)} ${c.moneyKind === "pledge" ? "pledge" : "gift"}` } }))], names);
+  const also = [UN.goneSentence(back.gone), ...back.notes].filter(Boolean).join(" ");
   for (const c of j(m.cards) || []) {
     if (c.state === "waiting") await patchCard(run, orgId, m.id, c.id, { state: "discarded", ...(c.kind === "sensitive" ? { quote: null } : {}) }, "waiting");
     else if (c.state === "saved" && c.kind !== "thanks" && !stays.has(c.id)) await patchCard(run, orgId, m.id, c.id, { state: "undone" });
   }
   res.json({ ok: true, undone, failed, memo: await memoOut(orgId, await memoRow(orgId, m.id)),
     sentence: `Undone: ${undone} ${undone === 1 ? "change" : "changes"} taken back.`
-      + (sentStays ? " The receipt and thank-you already sent are not taken back." : "") + (stayed ? ` ${stayed}` : "") });
+      + (sentStays ? " The receipt and thank-you already sent are not taken back." : "") + (also ? ` ${also}` : "") + (stayed ? ` ${stayed}` : "") });
 }));
 
 // ── VOICE-3 · TALK TO STEWARD ───────────────────────────────────────────────

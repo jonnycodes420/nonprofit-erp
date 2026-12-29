@@ -526,6 +526,21 @@ and they are not fixed here: AUDIT-3's invariant is tasks.
 - **The box makes the add's id before it sends** and looks it up when the answer is lost. The same id with another journey, other
   people or another choice is refused (409).
 
+## FIX-240 · Undo takes back all of what Steward did, and says what it can't (2026-12-29)
+
+- **A new action in `AGENT_EXECUTORS` names its way back in `server/atlas/undoWays.js` in the same commit.** `tests/agent5-atlas.test.js` §16 goes
+  red without it, and wants a case that does it, undoes it and finds every row as it was, and one with somebody's change in between.
+- **All three doors call `takeBack`** (`server/atlas/undo.js`): a line, `/agent/writes/:id/undo` and a voice memo. Never write a fourth way.
+- **Press the screen's own route, as the person who pressed Undo.** A direct write is only for putting back a column or removing a row no
+  route does, through `server/core/takeBack.js`, whose list of tables is closed.
+- **Journeys first.** What an action starts is found by `trigger_event`, that person and the moments of the run, never "their newest journey".
+  An action that can start one gives its keys to `withJourneys`, which looks again after the row is gone.
+- **Ask before putting back.** A row or a column that no longer says what Steward wrote stays: throw `stay("a whole sentence")`. The line then
+  keeps its tick and its Undo. A row that is gone already is done, so a second press finishes one that was cut off.
+- **An executor that finds the thing already so answers `skipped`** and writes no line. A line for something that was there before would let
+  Undo take away somebody else's work.
+- **Undo never says it worked over an email that had gone.** `doneSentence` names it. The email's line on the timeline stays.
+
 ## HONEST-13 · The Privacy tab says what goes to a model (2026-12-15)
 - A new kind of data sent to a model adds its line to `shared/aiDisclosure.js` in the same commit, and stays in step with
   `shared/subprocessors.js`. The card names Atlas, Anthropic and OpenAI, and links the one switch in Your Data.

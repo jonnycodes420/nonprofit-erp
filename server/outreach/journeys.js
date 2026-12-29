@@ -10,6 +10,8 @@
 const express = require("express");
 const { orgTzSql, orgTodaySql, orgDateOfSql } = require("../../shared/numbers/orgTime");   // CLOCK-1: the org's day, not the database's
 const DTAGS = require("../donors/donorTags");   // FIX-33: internal flags never reach a screen as tags
+const { withAmbientTransaction } = require("../db/query");
+const { withPersonLock } = require("../shared/personLock");
 const { newId } = require("../shared/newId");   // IDS-1: every new row id is prefix + 20 hex
 // EMAIL-1 — a template rendered for one person (the send, the test, drafts).
 const emailCompose = require("../mail/emailCompose");
@@ -1197,10 +1199,14 @@ app.post("/journeys/:id/apply/undo", requireAuth, checkWriteAccess, wrap(async (
     `SELECT * FROM cultivation_plans WHERE org_id=? AND template_id=? AND status='active' AND id = ANY(?::text[])`,
     [orgId, t.id, want]) : [];
   if (!plans.length) return res.status(404).json({ error: "nothing_to_undo", sentence: "Those people are no longer in it, so there is nothing to undo." });
-  await takeOutPlans(orgId, plans);
-  for (const donorId of [...new Set(plans.map(p => p.donor_id))]) {
+  // FIX-240: a person at a time, each whole, so one cut off partway is finished by the next press. A step somebody did stays done.
+  for (const donorId of [...new Set(plans.map(p => p.donor_id))]) await withAmbientTransaction(() => withPersonLock("journey", orgId, donorId, async () => {
+    const theirs = plans.filter(p => p.donor_id === donorId).map(p => p.id), live = (await require("../core/takeBack").part("plansById")(orgId, theirs)).filter(p => p.status === "active");
+    if (!live.length) return;
+    await takeOutPlans(orgId, live, { keepDone: `Stopped by Undo by ${actor(req).name || "a person"}. Steps already done stay done.` });
+    await run("UPDATE journey_sends SET status='skipped', reason='batch_undone', updated_at=NOW() WHERE org_id=? AND plan_id = ANY(?::text[]) AND status IN ('scheduled','failed')", [orgId, theirs]);
     await advanceCultivationPlan(orgId, donorId, { actorId: actor(req).id, actorName: actor(req).name });
-  }
+  }));
   await adds.closeIfEmptied(req, [...new Set(plans.map(p => p.batch_id).filter(Boolean))]);   // FIX-206
   if (req.audit) req.audit.entity("journey", t.id, t.name);
   res.json({ journeyId: t.id, undone: plans.length,

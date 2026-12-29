@@ -97,15 +97,7 @@ const first = name => String(name || "").split(/\s+/)[0];
 // ATLAS-5: the org's civil today, from its own timezone (shared/atlasDates.js todayIn).
 const atlasToday = async (orgId, tz = null) => (await ADm()).todayIn((tz || await orgTz(orgId)).timezone);
 
-// Her own click on one of Steward's routes, in-process, with her session.
-async function asHer(req, method, path, body, { signal } = {}) {
-  const port = process.env.PORT || 3001;
-  const r = await fetch(`http://127.0.0.1:${port}${path}`, { method, signal,
-    headers: { "content-type": "application/json", authorization: req.headers.authorization || "" },
-    body: body === undefined ? undefined : JSON.stringify(body) });
-  let out = null; try { out = await r.json(); } catch { out = null; }
-  return { status: r.status, body: out };
-}
+const { asHer } = require("../server/ai/agentCall");   // her own click on one of Steward's routes, in-process, with her session
 
 // ── WHO SHE MEANT ───────────────────────────────────────────────────────────
 // { state: "matched", id } | { state: "choices", options } | { state: "none" }.
@@ -1392,7 +1384,7 @@ app.post("/atlas/actions/:id/dismiss", requireAuth, checkWriteAccess, wrap(async
 
 // ── UNDO: ONE LINE, OR THE WHOLE REQUEST ────────────────────────────────────
 // FIX-198: server/atlas/undo.js takes it back and says what stayed.
-const UN = require("../server/atlas/undo"), UNDO = UN.make({ query, run, parse: j, actor, asHer, engine, syncFromCards });
+const UN = require("../server/atlas/undo"), UNDO = UN.make({ query, run, parse: j, actor, asHer, syncFromCards });
 app.post("/atlas/actions/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
   const A = await AS();
@@ -1402,8 +1394,9 @@ app.post("/atlas/actions/:id/undo", requireAuth, checkWriteAccess, wrap(async (r
   if (Date.now() - new Date(a.created_at).getTime() > A.UNDO_DAYS * 86400000) return res.status(409).json({ error: "outside_undo_window", sentence: `It has been more than ${A.UNDO_DAYS} days, so this can't be undone here.` });
   const u = await UNDO.oneAtATime(orgId, a.request_id, async () => { const now = await actionRow(orgId, a.id); return now.state === "done" ? UNDO.undoAction(req, now) : {}; });
   if (u.busy) return res.status(409).json(UN.BUSY);
-  if (u.value.stayed) return res.status(409).json({ error: "not_undone", sentence: UN.lineStayed(u.value.stayed.reason) });   // ATLAS-21: never "Undone" over a write that stayed
-  res.json({ ok: true, request: await requestOut(orgId, a.request_id), action: actionOut(await actionRow(orgId, a.id)) });
+  if (u.value.stayed) return res.status(409).json({ error: "not_undone", sentence: UN.lineStayed(u.value.stayed) });   // ATLAS-21: never "Undone" over a write that stayed
+  const sentence = UN.doneSentence(u.value);   // FIX-240: an email that had already gone
+  res.json({ ok: true, ...(sentence ? { sentence } : {}), request: await requestOut(orgId, a.request_id), action: actionOut(await actionRow(orgId, a.id)) });
 }));
 app.post("/atlas/:id/undo", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   const orgId = req.user.orgId;
