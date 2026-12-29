@@ -112,10 +112,22 @@ module.exports = async function stagingPeopleChecks(ok) {
     await mends("a practice campaign left waiting for approval is approved again", `UPDATE campaigns SET status='awaiting_approval', subject='x' WHERE org_id=$1`, [ORG], camp, async () => { const c = await camps(); return c.length === 1 && right(c[0]); });
     await mends("…and one moved to next week goes back to 2099", `UPDATE campaigns SET scheduled_at=NOW() + INTERVAL '7 days' WHERE org_id=$1`, [ORG], camp, async () => { const c = await camps(); return c.length === 1 && right(c[0]); });
     await mends("…and so does one moved within 2099", `UPDATE campaigns SET scheduled_at='2099-02-06T15:00:00Z' WHERE org_id=$1`, [ORG], camp, async () => right((await camps())[0]));
+    await q(`INSERT INTO campaigns (id,org_id,name,type,subject,body,segment,status,scheduled_at,created_by,created_by_name) VALUES
+      ('c_st1p_twin',$1,$2,'newsletter',$3,$4,'{"mode":"all"}','scheduled','2027-01-05T15:00:00Z','u_st1p_admin','Test'), ('c_st1p_other',$1,$5,'newsletter','x','x','{"mode":"all"}','draft',NULL,'u_st1p_admin','Test')`,
+      [ORG, N.PRACTICE.name, N.PRACTICE.subject, N.PRACTICE.body, N.PRACTICE.name + " 2"]);
+    await mends("a second one with the same name is deleted, and the right one stays", `SELECT 1`, [], camp, async r => { const c = await camps(); return c.length === 1 && right(c[0]) && r.id === c[0].id && c[0].id !== "c_st1p_twin"; });
+    ok("§8c …one with another name is never touched", (await q(`DELETE FROM campaigns WHERE id='c_st1p_other' RETURNING status, name`))[0]?.status === "draft");
+    ok("§8c …and the next run writes nothing", (await count(camp)).n === 0);
     await mends("a staff person removed from the team is followed by the second address", `UPDATE users SET deactivated_at=NOW() WHERE email=$1`, [first], staff, async r => r.email === `st1-officer-2${D}` && r.user.role === "staff");
     ok("§8c …which is not asked for again on the next run", (await count(staff)).n === 0);
     await mends("…and one made an admin, by the third", `UPDATE users SET role='admin' WHERE email=$1`, [`st1-officer-2${D}`], staff, async r => r.email === `st1-officer-3${D}` && r.user.role === "staff");
     await mends("a coordinator removed is followed by the second address", `UPDATE users SET deactivated_at=NOW() WHERE email=$1`, [`st1-coordinator${D}`], coord, async r => r.email === `st1-coordinator-2${D}` && r.user.role === "volunteer_coordinator");
+    // Three testers, three changes: a password of their own, two-step sign-in, and a removal.
+    for (const n of ["", "-2", "-3"]) await user(`u_st1p_worn${n}`, ORG, `st1-worn${n}${D}`, "staff", n === "-3");
+    await q(`UPDATE users SET password_hash=$1 WHERE id='u_st1p_worn'`, [bcrypt.hashSync("another-password-1", 4)]);
+    await q(`UPDATE users SET mfa_enabled_at=NOW(), mfa_method='totp' WHERE id='u_st1p_worn-2'`);
+    const worn = () => P.ensurePerson({ api, token, password: PW, who: { ...STAFF, stem: "st1-worn" } }), worn1 = await count(worn), worn2 = await count(worn);
+    ok("§8c three addresses spoiled three ways, and the fourth takes over and stays", worn1.r.ok && worn1.r.made && worn1.r.email === `st1-worn-4${D}` && worn2.r.ok && worn2.n === 0 && worn2.r.email === worn1.r.email, [worn1.r.why, worn2.r.why, worn1.writes]);
     const busy = { "POST /auth/login": () => ({ status: 429, body: { error: "rate_limited" } }) };
     over = busy; const wait = await count(staff); over = {};
     ok("§8c a sign-in told to wait is a failure, and never costs an address", !wait.r.ok && wait.n === 0 && /429 rate_limited/.test(wait.r.why), wait);
@@ -183,11 +195,13 @@ module.exports = async function stagingPeopleChecks(ok) {
       return { ok: W.steps.length > 0 && W.steps.every(s => s.ok), steps: [...W.steps], skips: [...W.skips], line: W.summaryLine(W.steps, W.skips) }; };
     const good = await walk();
     ok("§8c step 8 passes as staff and as a volunteer coordinator, and leaves no draft behind", good.ok && good.steps.length > 15 && !(await q(`SELECT 1 FROM campaigns WHERE org_id=$1 AND name <> $2`, [ORG, N.PRACTICE.name])).length, good.steps.filter(s => !s.ok));
-    for (const [stem, role] of [["st1-gone-s", "staff"], ["st1-gone-c", "volunteer_coordinator"]]) for (const n of ["", "-2", "-3"]) await user(`u_${stem}${n}`, ORG, stem + n + D, role, true);
+    for (const [stem, role] of [["st1-gone-s", "staff"], ["st1-gone-c", "volunteer_coordinator"]]) for (const n of ["", "-2", "-3", "-4", "-5", "-6", "-7", "-8", "-9"]) await user(`u_${stem}${n}`, ORG, stem + n + D, role, true);
     const noStaff = await walk({ staff: { ...STAFF, stem: "st1-gone-s" } }), noCoord = await walk({ coordinator: { ...COORD, stem: "st1-gone-c" } });
     const red = (w, what) => !w.ok && w.steps.some(s => !s.ok && s.name === `8 there is no ${what} on staging` && s.why) && /^\d+ of \d+ failed/.test(w.line) && !w.skips.some(s => /role checks|officer|staff person/.test(s.name));
     ok("§8c with no staff person the walk fails, it doesn't skip", red(noStaff, "staff person"), [noStaff.line, noStaff.skips]);
     ok("§8c with no volunteer coordinator it fails too", red(noCoord, "volunteer coordinator"), [noCoord.line, noCoord.skips]);
+
+    ok("§8c …and either line says a full rebuild is the cure, inside its 140 characters", [noStaff, noCoord].every(w => w.line.length <= 140 && /Run a full staging rebuild/.test(w.line)), [noStaff.line, noCoord.line]);
 
     // ── the commit's line ──
     const many = [...Array(60)].map((_, i) => ({ name: `4 thing ${i}`, ok: true })).concat({ name: "8 the staff person signs in", ok: true }, { name: "8 the volunteer coordinator signs in", ok: true });

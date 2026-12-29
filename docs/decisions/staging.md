@@ -185,9 +185,10 @@ name so `/ops` shows it as Muse's latest staging walk.
   (`coordinator@walk.staging.invalid`, volunteer coordinator). Both sign in with the Walk Account's password. Nobody sets a
   password for them, and `STAGING_WALK_OFFICER_PASSWORD` is read by nothing.
 - **Change them if a check needs it; the next merge puts them back.** Major Gifts goes off and "Sees" goes to everyone.
-  Somebody removed, or given another role, is followed by `officer-2@` or `coordinator-2@`, then `-3@`, because a removed
-  account can't be invited again. The walk's log says which address is in use. With all three used up the walk fails, and a
-  full rebuild starts again at the first.
+  Somebody removed, or given another role, is followed by `officer-2@` or `coordinator-2@`, and so on to `-9@`, because a
+  removed account can't be invited again. So is one whose password was changed or whose two-step sign-in was turned on. The
+  walk's log says which address is in use. With all nine used up the walk fails and says to run a full rebuild, which starts
+  again at the first.
 - **To look at screens as one of them, use a separate browser window** (a Chrome profile is best). Signing in replaces the
   account you are in. **For a viewer,** switch to Harborlight, where the walker's seat only looks (FIX-92).
 - **Step 8 never skips the people.** With no staff person or no coordinator it fails. As staff: the pipeline and the
@@ -196,7 +197,8 @@ name so `/ops` shows it as Muse's latest staging walk.
   refused, and a volunteer's window with no giving in it.
 - **"Practice campaign, never sent" is always scheduled, for 6 January 2099** (`scripts/ops/stagingWalkNeeds.js`). Its date,
   the walk organization's donor mail and its automatic campaign emails (both off), and staging's own mail rule each keep it
-  from going. Never switch either on for it. Moved, waiting for approval, sent or deleted, it is put back on the next merge.
+  from going. Never switch either on for it. Moved, waiting for approval, sent or deleted, it is put back on the next merge,
+  and a second open one with exactly that name is deleted.
 - **A second organization to switch to is `org_stagefixtures`:** `walker@` is staff there, and Walk Coordinator is a
   coordinator there once FIX-172 lets a coordinator hold two seats. Until then the walk names that seat as skipped. Trouble
   there is said and never turns the walk red, because only the fleet needs it. Never use Harborlight for this.

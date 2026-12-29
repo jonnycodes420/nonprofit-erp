@@ -28,8 +28,9 @@ const SECOND = { org: "org_stagefixtures", email: "fixtures" + DOMAIN };   // ma
 const WALKER = "walker" + DOMAIN;
 const IDLE_MINUTES = 480;
 
-// A removed account can't be invited again (Steward says 409, on purpose), so each person has two spare addresses.
-const addressesOf = who => ["", "-2", "-3"].map(n => who.stem + n + DOMAIN);
+// A removed account can't be invited again (Steward says 409, on purpose), so each person has eight spare addresses. Not many
+// more: one that can't sign in costs a sign-in on every walk, and Steward allows 20 per 15 minutes from one place.
+const addressesOf = who => ["", 2, 3, 4, 5, 6, 7, 8, 9].map(n => who.stem + (n && `-${n}`) + DOMAIN);
 const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
 
 // "409 already_user": the status, and the error only when it is a name. A sentence could hold anything, so it is left out.
@@ -119,7 +120,8 @@ const ensurePerson = guarded(async ({ api, token, password, who }) => {
     if (!i.taken) return fail(`${email}: ${i.why}`);
     tried.push(`${email} can't be used again`);
   }
-  return fail(`none of the three addresses can be used: ${tried.join("; ")}`);
+  // The cure first: the commit's line keeps 140 characters, and only a rebuild gives the addresses back.
+  return fail(`all ${on.size} addresses are used up. Run a full staging rebuild. (${tried.join("; ")})`);
 });
 
 // Somebody on the volunteer list who has given and has hours. { ok, id, made, sentence }

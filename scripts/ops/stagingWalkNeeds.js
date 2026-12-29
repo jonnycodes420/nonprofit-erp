@@ -106,9 +106,16 @@ const practiceCampaign = guarded(async ({ api, token }) => {
   const me = await api("GET", "/me", token), tz = (me.body && me.body.org && me.body.org.timezone) || "America/New_York";
   const list = await api("GET", "/campaigns", token);
   if (list.status !== 200 || !Array.isArray(list.body)) return { ok: false, why: `the campaigns couldn't be read (${said(list)})` };
-  const open = list.body.filter(c => c.name === PRACTICE.name && ["draft", "scheduled", "awaiting_approval"].includes(c.status));
-  const there = open.find(c => asLeft(c, tz));
-  if (there) return { ok: true, made: false, id: there.id, sentence: `"${PRACTICE.name}" is scheduled for 2099.` };
+  // Oldest first, so two walks at the same moment keep the same one.
+  const open = list.body.filter(c => c.name === PRACTICE.name && ["draft", "scheduled", "awaiting_approval"].includes(c.status))
+    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at) || String(a.id).localeCompare(String(b.id)));
+  const there = open.find(c => asLeft(c, tz)), keep = there || open[0];
+  // One and no more: a second one could be scheduled for any day. Exactly this name, and never one that has gone.
+  for (const c of open) if (c !== keep) {
+    const gone = await api("DELETE", `/campaigns/${encodeURIComponent(c.id)}`, token);
+    if (gone.status !== 200 && gone.status !== 404) return { ok: false, why: `a second "${PRACTICE.name}" couldn't be deleted (${said(gone)})` };
+  }
+  if (there) return { ok: true, made: open.length > 1, id: there.id, sentence: `"${PRACTICE.name}" is scheduled for 2099.` };
   let r = open.length ? await api("PUT", `/campaigns/${encodeURIComponent(open[0].id)}`, token, PRACTICE) : await api("POST", "/campaigns", token, PRACTICE);
   const id = r.body && r.body.id;
   // An admin's save of one that waits for approval leaves it waiting: the approval is its own step.
