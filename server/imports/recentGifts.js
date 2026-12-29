@@ -17,9 +17,9 @@ function mount(ctx) {
 const {
   IT, JQ, RECENT_WORK_ACTOR, importGiftExtras, kickRecentWork, orgToday, orgTz, query,
   recalcDonorSummaryBatch, recentJobs, recordGift, run, withAdvisoryLock, writeImportReadoutOnce,
-  applyGiftAsMembershipRenewal, onPledgeSettled, recalcPledgePayment,
+  applyGiftAsMembershipRenewal, giftFactsNow, onPledgeSettled, recalcPledgePayment,
 } = ctx;
-const finishing = { query, run, applyGiftAsMembershipRenewal, onPledgeSettled, recalcPledgePayment };   // FIX-163
+const finishing = { query, run, applyGiftAsMembershipRenewal, giftFactsNow, onPledgeSettled, recalcPledgePayment };   // FIX-163
 
 // Set-based recalc for MANY donors in ONE query — the import hang fix. The
 // per-donor recalcDonorSummary loop was ~2 round trips per donor; at 1,500+

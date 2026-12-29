@@ -336,6 +336,18 @@ async function maybeStartJourneyFromServer(orgId, donorId, trigger, opts) {
 // SPLIT-2 end
 // SPLIT-2 server.js piece 189
 
+// What a gift's gift.recorded event is decided on, stated just before it is marked ready.
+async function giftFactsNow(orgId, giftId, donorId) {
+  const [d] = await query(
+    `SELECT d.gift_count, d.stage, d.status, d.stripe_subscription_status,
+            (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = d.org_id AND x.donor_id = d.id AND x.id <> ?
+                AND (x.notes ILIKE '%recurring%' OR x.type = 'recurring')) AS prior_recurring_noted,
+            (SELECT COUNT(*)::int FROM gifts x WHERE x.org_id = d.org_id AND x.donor_id = d.id AND x.id <> ? AND x.amount > 0
+                AND (x.recurring_subscription_id IS NOT NULL OR x.type = 'recurring')) AS prior_recurring
+       FROM donors d WHERE d.id = ? AND d.org_id = ?`, [giftId, giftId, donorId, orgId]);
+  return { giftCount: d ? Number(d.gift_count) : null, status: d ? d.status : null, stage: d ? d.stage : null, subscriptionStatus: d ? d.stripe_subscription_status || null : null,
+    priorRecurringNoted: d ? d.prior_recurring_noted : null, priorRecurring: d ? d.prior_recurring : null };
+}
 async function recordGift(o) {
   const orgId = o.orgId;
   const amount = round2(Number(o.amount) || 0);
@@ -593,7 +605,7 @@ async function recordGift(o) {
       // CHECK-2: a check whose memo named the payment ("pledge pmt 2 of 4")
       // and that she confirmed onto it names the instalment; the amount may
       // differ from the schedule, because she said which one it is.
-      appliedInstallment = await STEPS.payInstallment({ query, run }, { orgId, donorId: o.donorId, giftId, cents: Math.round(amount * 100),
+      appliedInstallment = await require("../core/pledgePaid").payInstallment({ query, run }, { orgId, donorId: o.donorId, giftId, cents: Math.round(amount * 100),
         pledgeId: o.pledgeId || null, namedId: o.applyToInstallmentId || null });
       if (appliedInstallment) {
         await recalcPledgePayment(appliedInstallment.pledgeId, orgId).catch(e => console.error("[pledge] recalc:", e.message));
@@ -664,7 +676,7 @@ async function recordGift(o) {
   // FIX-45/57: a caller a person is waiting on (To confirm) passes
   // `deferTriggers`, and the relay waits for its start(), after the answer.
   await OUTBOX.markReady(ev.id, {
-    ...(await STEPS.factsNow(query, orgId, giftId, o.donorId)),
+    ...(await giftFactsNow(orgId, giftId, o.donorId)),
     appliedInstallment: !!appliedInstallment, appliedMembership: !!appliedMembership,
   });
   let later = null, start = null;
@@ -1354,4 +1366,4 @@ async function sweepQuietConnections({ orgId = null, today = null, notify = true
 }
 // SPLIT-2 end
 
-__share({ _logOutboundEmail, orgTz, orgTzName, actor, makeOAuth2Client, retryWords, rateLimitHandler, registerJourneyNudge, refreshReconcileDenominator, reconciliationHealth, guardState, guardsOk, webhookSubHealth, ensureOrgLedger, orgUnrestrictedFundId, registerJourneyEngine, runVolunteerRemindersTick, maybeStartJourneyFromServer, recordGift, recomputeScoresForOrg, signInternalToken, refreshStoredDrift, recomputeAllScores, greetFor, openingLine, orgDonorIds, checkGiftExtras, writeGiftExtras, givingSourcesMod, sourceConfig, secretBoxMod, openSourceCredentials, firstNameOfDonor, openMissedRecurringThread, refreshRecurringForDonors, sweepMissedRecurring, raiseToldFailures, ingestPosSale, sweepQuietConnections });
+__share({ giftFactsNow, _logOutboundEmail, orgTz, orgTzName, actor, makeOAuth2Client, retryWords, rateLimitHandler, registerJourneyNudge, refreshReconcileDenominator, reconciliationHealth, guardState, guardsOk, webhookSubHealth, ensureOrgLedger, orgUnrestrictedFundId, registerJourneyEngine, runVolunteerRemindersTick, maybeStartJourneyFromServer, recordGift, recomputeScoresForOrg, signInternalToken, refreshStoredDrift, recomputeAllScores, greetFor, openingLine, orgDonorIds, checkGiftExtras, writeGiftExtras, givingSourcesMod, sourceConfig, secretBoxMod, openSourceCredentials, firstNameOfDonor, openMissedRecurringThread, refreshRecurringForDonors, sweepMissedRecurring, raiseToldFailures, ingestPosSale, sweepQuietConnections });
