@@ -196,6 +196,7 @@
       "client/src/components/publicPages/PageCard.jsx",
       "client/src/components/publicPages/PagePicture.jsx",
       "client/src/components/publicPages/ppParts.jsx",
+      "client/src/components/StewardLogo.jsx",
       "client/src/components/shared.jsx",
       "client/src/components/touchIcons.jsx",
       "client/src/lib/addADate.js",
