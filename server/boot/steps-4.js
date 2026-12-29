@@ -1121,6 +1121,7 @@ DB_READY.then(() => {
 });
 // SPLIT-2 end
 // SPLIT-2 server.js piece 805
+const campaignPeople = require("../outreach/campaignPeople");   // FIX-181: who an approved email was approved for
 require("../../routes/jobs").mount({
   // INT-5 — the webhook delivery pass, on the existing tick.
   deliverWebhooks,
@@ -1130,7 +1131,7 @@ require("../../routes/jobs").mount({
   syncMailbox, syncCalendar, pushStewardDates, refreshMailboxSyncHealth,
   // PUSH-1: the tick keeps each connection's instant-update channels alive.
   mailboxAccessToken,
-  RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate,
+  RECONCILE_INTERVAL_MIN, autoEnroll, autoLapseOrg, backgroundTicksDisabled, bulkSendAddressGate, campaignAudience, campaignPeople,
   checkWebhookSubscriptions, getOrgAccessState, monthBounds, notifyExpiringCards, orgTime,
   processDunning, processGeocodeQueue, processGivingSources, processGrantMilestones,
   // HONEST-1: the quiet-feed sweep's six-hour tick (it read "is not a function" without this).
