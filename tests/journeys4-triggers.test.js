@@ -88,14 +88,20 @@ async function manyAtOnce(orgTables) {
     const pages = (async () => { while (on) { const t = performance.now(); const r = await call("GET", "/journeys", tokens.reader).catch(() => ({ status: 0 })); slowest = Math.max(slowest, Math.round(performance.now() - t)); if (r.status !== 200) refused++; await nap(150); } })();
     const answers = await Promise.all(os.map(o => go(o).then(r => r.status, () => 0)));
     const want = os.length * 30;
+    // Gifts typed in the same second keep a small server busy by themselves (12 to 20 seconds, measured), and background work
+    // waits meanwhile, as it should. So the time to finish in is counted from when they have been answered.
+    await Promise.all(typed.splice(0));
     await until(async () => await withStep(os) >= want, 25000);
-    on = false; await pages; await nap(300);
-    const n = { ...await started(os), step: await withStep(os) }, left = await locksLeft(os);
+    on = false; await pages;
+    const n = { ...await started(os), step: await withStep(os) };
+    // The last step is there a moment before its check ends, and a save's next check may just have begun: either has its lock now.
+    // One that was left is there every time it looks, for five seconds.
+    let left = 0; await until(async () => (left = await locksLeft(os)) === 0, 5000);
     ok(`§6 ${os.length} organizations ${what} in the same instant: all ${want} people are started, once each, with their first step`, answers.every(s => s === 200) && n.n === want && n.people === want && n.step === want, { ...n, want, answers: [...new Set(answers)] });
     ok(`§6 … ${pagesToo ? "pages open while it runs, and " : ""}no check's lock is left`, (!pagesToo || (!refused && slowest < 3000)) && left === 0, { refused, slowest, left });
     return n.people === want && n.step === want;
   }
-  const tokens = {}, said = [];
+  const tokens = {}, said = [], typed = [];
   try {
     const up = await until(async () => { if (child.exitCode !== null) throw new Error("the server stopped: " + log.slice(-600)); return (await fetch(base + "/ready").catch(() => null))?.status === 200; }, 90000);
     if (!up) throw new Error("the server did not start: " + log.slice(-600));
@@ -106,7 +112,7 @@ async function manyAtOnce(orgTables) {
     for (let k = 0; k < 10; k++) busy.push(await org("b" + k, false));
     const turnOn = o => call("PATCH", "/journeys/" + o.j, o.tok, { ...o.body, enabled: true }).then(r => { if (r.status === 200) said.push(r.changed); return r; });
     const fine = await rush("save", savers, save) && await rush("turn a date journey on", doors, turnOn) && await rush("turn one on while gifts are typed", busy, o => {
-      for (const k of [1, 2, 3]) call("POST", `/donors/${o.id}_p${k}/gifts`, o.tok, { amount: 70 + k, date: civilPlusDays(-2), type: "cash", paymentMethod: "Check" }).catch(() => {});   // the rush; its answers aren't what is tried
+      for (const k of [1, 2, 3]) typed.push(call("POST", `/donors/${o.id}_p${k}/gifts`, o.tok, { amount: 70 + k, date: civilPlusDays(-2), type: "cash", paymentMethod: "Check" }).catch(() => {}));   // the rush; its answers aren't what is tried
       return turnOn(o);
     }, false);   // typing that many gifts in one second makes pages wait by itself
     ok("§6 … and each answer tells her screens the check wrote on people's Threads and timelines", said.length > 0 && said.every(s => /\bnote\b/.test(s) && /\btask\b/.test(s)), [...new Set(said)]);
