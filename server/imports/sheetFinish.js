@@ -169,11 +169,12 @@ async function finishLater(orgId, importId) {
 
 // Every import that has gone quiet with something left. One that used up its tries stays stopped until a person retries it.
 async function sweep() {
+  const gaveUp = (await JQ.deadKeys("importFinish")).map(k => k.slice("importFinish:".length));
   const rows = await outside(`SELECT x.id, x.org_id FROM (
         SELECT j.id, j.org_id FROM sheet_import_jobs j WHERE j.status='running' AND j.updated_at < NOW() - ${QUIET}
         UNION SELECT f.import_id, f.org_id FROM import_finish f LEFT JOIN sheet_import_jobs j ON j.id=f.import_id AND j.org_id=f.org_id
                WHERE COALESCE(j.updated_at, f.created_at) < NOW() - ${QUIET}) x
-     WHERE NOT EXISTS (SELECT 1 FROM job_queue q WHERE q.key = 'importFinish:' || x.id AND q.status = 'dead') LIMIT 50`, []);
+     WHERE x.id <> ALL(?::text[]) LIMIT 50`, [gaveUp]);
   for (const r of rows) await JQ.enqueue({ name: "importFinish", orgId: r.org_id, key: `importFinish:${r.id}`, payload: { orgId: r.org_id, importId: r.id }, priority: JQ.PRIORITY.PERSON });
   return rows.length ? `queued ${rows.length} to finish` : null;
 }
