@@ -706,14 +706,8 @@ async function everyPageScrolls(pw, auth) {
           const moved = await page.waitForFunction(() => window.scrollY > 0, null, { timeout: 2000 }).then(() => true).catch(() => false);
           await page.evaluate(() => document.body.removeAttribute("tabindex"));
           ok(`${tag} — Page Down moves the page`, moved);
-          // The end of the page, as a person reaches it: some parts load only as she comes near them (Home's year-end card in
-          // December and January, HomeCards.jsx) and move the end down after the jump, so she scrolls on, ten times at most.
-          // What no scrolling can reach is still below the screen afterwards, and red.
-          for (let i = 0; i < 10; i++) {
-            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-            await page.waitForTimeout(300);
-            if (await page.evaluate(() => window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2)) break;
-          }
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await page.waitForTimeout(300);
           // The lowest thing a person can see: visible, sized, and not inside a
           // closed fold or a box that scrolls on its own (the allowed ones).
           const last = await page.evaluate(() => {
