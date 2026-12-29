@@ -29,7 +29,7 @@ const IDENTITY = {
   address: "14 Millrace Lane, Alderwick, VT 05000",
   mission: "We keep Alderwick Woods open to everyone: cleared trails, clean streams, and free days outdoors for every child in the valley.",
   signer: { name: "Rowena Hartsfield", title: "Executive Director" },
-  contact: "hello@alderwickwoods.example.org",
+  contact: "hello@alderwick.stewardapp.dev",
   // The ground, button and paper read on every look. No accent can read on a dark ground and a light paper both
   // (4.5:1 against each needs a pure black and a pure white), so Morning and Editorial deepen this one.
   colors: { ground: "#16261E", accent: "#E0A458", button: "#B5532A", paper: "#F8F4EA" },

@@ -1011,9 +1011,8 @@ require("../../routes/voice").mount({ query, run, wrap, requireAuth, checkWriteA
 require("../../routes/atlas").mount({ query, run, wrap, requireAuth, checkWriteAccess, actor, uuid, orgTz, orgToday, agentGate, AGENT_MODEL, maybeStartJourneyFromServer, computeRetentionRate, computeDriftForDonors });   // AGENT-5
 // SPLIT-2 end
 // SPLIT-2 server.js piece 802
-// CONNECT-5: what the "Same gift?" answers and a source's refunds ask of Money and Imports, handed over.
+// CONNECT-5: what the "Same gift?" answers and a source's refunds ask of Money, handed over (Imports hands over its own: server/imports/helpers.js).
 require("../connections/sourceRefunds").registerBooks({ giftPosted: require("../finance/booksFacts").giftPosted });
-require("../connections/sameGiftAnswers").registerDoor("file", { stands: require("../imports/runStands").runStands });
 require("../connections/sameGiftAnswers").registerDoor("stripe", require("../connections/stripeSameGift"));   // its answers: { same, two }
 require("../connections/sameGiftAnswers").registerDoor("api", require("../connections/apiSameGift"));   // FIX-110
 require("../../routes/give").mount({ eventPageOpen: e => require("../events/pageOpen").pageOpen(e, orgTz),   // FIX-192: is an event's page still taking people? Money and the public pages ask this, and name no table for it

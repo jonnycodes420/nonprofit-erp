@@ -34,7 +34,7 @@ function ConfirmHost() {
   const done = v => { setQ(null); q.resolve(v); };
   const btn = { font: "inherit", borderRadius: 10, padding: "9px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" };
   return (
-    <Modal onClose={() => done(false)} title={q.title || "Are you sure?"} width={440} zIndex={CONFIRM_Z}
+    <Modal onClose={() => done(false)} title={q.title || "Are you sure?"} width={440} zIndex={CONFIRM_Z} overlayStyle={{ fontFamily: "var(--font-sans)" }}
       footer={<>
         <button type="button" data-testid="confirm-no" onClick={() => done(false)}
           style={{ ...btn, background: T.white, color: T.ink, border: "1px solid " + T.ink }}>{q.no || "Cancel"}</button>
