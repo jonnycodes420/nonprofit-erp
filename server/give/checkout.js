@@ -220,12 +220,12 @@ const donateHandler = async (req, res) => {
     const memberPriceCents = Number(eventLevel.member_price) > 0 ? Math.round(Number(eventLevel.member_price) * 100) : null;
     if (memberPriceCents && await emailHoldsMembership(org.id, email)) eventMemberPriced = true;
     baseCents = (eventMemberPriced ? memberPriceCents : Math.round(Number(eventLevel.price) * 100)) * eventQty;
-    if (eventLevel.capacity != null) {
-      eventHoldId = newId("esh");
-      await run(`INSERT INTO event_seat_holds (id,org_id,event_id,level_id,qty,email,expires_at)
-                 VALUES (?,?,?,?,?,?, NOW() + (? || ' minutes')::interval)`,
-        [eventHoldId, org.id, eventRow.id, eventLevel.id, eventQty, email, String(EVENT_HOLD_MINUTES)]);
-    }
+    // FIX-192: written for a ticket with no limit too. It counts against nothing there, and it is how the thank-you page
+    // finds what was paid for.
+    eventHoldId = newId("esh");
+    await run(`INSERT INTO event_seat_holds (id,org_id,event_id,level_id,qty,email,expires_at)
+               VALUES (?,?,?,?,?,?, NOW() + (? || ' minutes')::interval)`,
+      [eventHoldId, org.id, eventRow.id, eventLevel.id, eventQty, email, String(EVENT_HOLD_MINUTES)]);
   }
   let memLevel = null;
   if (membershipLevelId) {
