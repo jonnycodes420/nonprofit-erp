@@ -17,6 +17,7 @@
 //   · the note closing every contact step (answerSteps without the gift)              → L
 //   · the note sparing only the gift's journey (moneyFrom without the pledges)          → M
 //   · the pledge and gift routes not asking meetingMoneyRefused                       → N, O
+//   · a refusal after a lost answer said as "not saved yet" (MeetingPanels.jsx)          → P, Q
 //   · writeRows outside together() (server/pledges/pledgeWrite.js)                    → K
 "use strict";
 const { civilDay } = require("../clock");
@@ -232,6 +233,29 @@ async function run({ ORG, tok, login, api, q, ok, person, browser, APP }) {
     const one = await press(c.p);
     ok("§6 O the meeting was written up another way, with its pledge, while the form was open: nothing is saved twice, and she is told", one === "open: This meeting already has a note, so nothing was saved. Check Giving before you add the $500 pledge there. Your words are still here to copy."
       && await counts(c.donor) === PLEDGE, { one, counts: await counts(c.donor) });
+    return c;
+  };
+  // Pressed again after a lost answer, and refused for something else: what nobody could say is still not known, unless Steward can look.
+  const refused = r => r.fulfill({ status: 429, contentType: "application/json", headers: cors, body: JSON.stringify({ error: "Too many requests." }) });
+  CASES.P = async () => {
+    let hit = 0, look = false;
+    const c = await start("p242", "Petronella Ashby", GAVE, "Gift $500");
+    await c.p.route("**/donors/*/gifts", r => r.request().method() !== "POST" ? r.continue() : ++hit === 1 ? lose(r) : hit <= 3 ? refused(r) : r.continue());
+    await c.p.route(`**/donors/${c.donor}`, r => r.request().method() === "GET" && !look ? refused(r) : r.continue());
+    const one = await press(c.p), two = await press(c.p);
+    look = true;
+    const three = await press(c.p);
+    ok("§6 P the gift's answer is lost and the next press is refused: it is never called unsaved, and once Steward can look, it is found", one === "open: Steward lost the connection before it heard back, so the $500 gift may or may not be in. Press Save again. Nothing is recorded twice."
+      && two === "open: Steward could not check, so the $500 gift may or may not be in. Press Save again. Nothing is recorded twice." && three === "closed: Saved the $500 gift and your note." && await counts(c.donor) === GIFT, { one, two, three, counts: await counts(c.donor) });
+    return c;
+  };
+  CASES.Q = async () => {
+    let hit = 0;
+    const c = await start("q242", "Quentin Larkmoor", GAVE, "Gift $500");
+    await c.p.route("**/calendar/events/*/log", r => ++hit === 1 ? lose(r) : hit === 2 ? refused(r) : r.continue());
+    const one = await press(c.p), two = await press(c.p), three = await press(c.p);
+    ok("§6 Q the same with the note", /so your note may or may not be in\. /.test(one) && two === "open: The $500 gift is saved. Steward could not check, so your note may or may not be in. Press Save again. Nothing is recorded twice."
+      && three === "closed: Saved the $500 gift and your note." && await counts(c.donor) === GIFT, { one, two, three, counts: await counts(c.donor) });
     return c;
   };
   const only = Object.keys(CASES);
