@@ -596,7 +596,7 @@ async function applyGiftAsMembershipRenewal({ orgId, donorId, giftId, amount, ac
 // Idempotent: the thread is remembered on the item, and an item whose winner
 // already holds an open step waits for the next pass. Sends nothing.
 async function processAuctionUnpaid(onlyOrgId = null) {
-  const AC = require("../events/auctionCore");
+  const AC = require("../events/auctionCore"), AP = require("../events/auctionPaid");
   const out = { auctions: 0, opened: 0, waiting: 0, orgs: [] };
   const auctions = await query(
     `SELECT a.id, a.org_id, a.title, a.closes_at FROM auctions a
@@ -609,18 +609,21 @@ async function processAuctionUnpaid(onlyOrgId = null) {
   for (const a of auctions) {
     out.auctions++;
     const items = await AC.itemStates(query, a.org_id, a.id);
+    const maybe = await AP.fits(a.org_id, a, items, await orgTz(a.org_id));   // FIX-231: they may have paid already
     for (const it of items) {
-      if (!it.closed || !it.bid_id || it.paid_gift_id || it.paid_at || !it.bidder_donor_id) continue;
+      if (!AP.unpaidWinner(it) || !it.bidder_donor_id) continue;
       const closedAt = Math.min(new Date(a.closes_at).getTime(), it.closed_at ? new Date(it.closed_at).getTime() : Infinity);
       if (closedAt > cutoff) continue;
       const [row] = await query(`SELECT unpaid_thread_id FROM auction_items WHERE id=? AND org_id=?`, [it.id, a.org_id]);
       if (!row || row.unpaid_thread_id) continue;
       const amount = Number(it.high_amount || 0).toLocaleString("en-US", { style: "currency", currency: "USD" });
       const th = await openCareThread(a.org_id, it.bidder_donor_id, {
-        label: `Won ${it.title} for ${amount}, not paid yet: send the pay link`, dueInDays: 1, path: "auction-unpaid" });
+        label: `Won ${it.title} for ${amount}, not paid yet: ${maybe.has(it.id) ? "a gift on file may be the payment, look at the auction" : it.card_closed ? "record their check or cash" : "send the pay link"}`, dueInDays: 1, path: "auction-unpaid" });
       if (!th) { out.waiting++; continue; }
       await run(`UPDATE auction_items SET unpaid_thread_id=?, updated_at=NOW() WHERE id=? AND org_id=? AND unpaid_thread_id IS NULL`,
         [th.id, it.id, a.org_id]);
+      const now = (await AC.itemStates(query, a.org_id, a.id)).find(s => s.id === it.id);
+      if (now && now.paid_gift_id) { await AP.settle(a.org_id, it.id, now.paid_gift_id, { id: "system:auction-unpaid", name: SYS_AUTO.name }); continue; }   // FIX-231: paid while the step was opening
       out.opened++;
       if (!out.orgs.includes(a.org_id)) out.orgs.push(a.org_id);
     }

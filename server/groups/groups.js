@@ -509,7 +509,7 @@ async function buildDonorFilter(orgId, q = {}, opts = {}) {
                   JOIN auction_bidders bw ON bw.id = tb.bidder_id AND bw.org_id = ai.org_id
                  WHERE ai.org_id = donors.org_id AND bw.donor_id = donors.id
                    AND LEAST(au.closes_at, COALESCE(ai.closed_at, au.closes_at)) <= NOW()
-                   ${q.auctionWinner === "unpaid" ? "AND ai.paid_at IS NULL" : ""})`);
+                   ${q.auctionWinner === "unpaid" ? `AND NOT ${require("../events/auctionPaid").PAID_SQL("ai")}` : ""})`);
   }
   if (q.funder === "1") where.push(`EXISTS (SELECT 1 FROM grants gf WHERE gf.org_id = donors.org_id AND gf.funder_donor_id = donors.id)`);
   if (q.openTask === "1") {

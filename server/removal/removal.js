@@ -24,6 +24,7 @@
 // and apply()/undo() take the transaction client the route opens.
 
 const ownRules = require("../core/ownRules");   // FIX-181: what a product's own records say about a group
+const itemPaid = (...a) => require("../events/auctionPaid").itemPaid(...a);   // FIX-231: the one answer to "is this item paid?"
 const n = (x, one, many) => `${x} ${x === 1 ? one : (many || one + "s")}`;
 // "Ana Ruiz", "Ana Ruiz and Ben Ode", "Ana Ruiz, Ben Ode and 3 others" (EVENTS-4)
 const listNames = (names, max = 5) => {
@@ -102,7 +103,7 @@ const KINDS = {
     label: r => r.title,
     attached: async (q, orgId, r) => ({
       bids: await count(q, `SELECT COUNT(*)::int n FROM auction_bids WHERE org_id=? AND item_id=?`, [orgId, r.id]),
-      paid: !!(r.paid_at || r.paid_gift_id),
+      paid: await itemPaid(q, orgId, r.id),
       inKind: !!r.in_kind_gift_id,
     }),
     decide: a => (a.bids > 0 || a.paid || a.inKind) ? "retire" : "delete",
@@ -116,10 +117,10 @@ const KINDS = {
   auction_winner: {
     noun: "winner", table: "auction_items", unassigns: true,
     label: r => r.title,
-    attached: async () => ({}),
+    attached: async (q, orgId, r) => ({ paid: await itemPaid(q, orgId, r.id) }),
     // The winner is read from auctionCore.itemStates by the route (it needs the
     // bid ordering); the route passes it in as r.winner.
-    decide: (a, r) => (r.paid_at || r.paid_gift_id) ? "refuse" : "unassign",
+    decide: a => a.paid ? "refuse" : "unassign",
     refuse: () => "This item is paid for, so its winner stays. Steward never touches a payment; refund in Stripe if you need to, and the item stays as it was.",
     words: r => `${r.winner ? r.winner + " is" : "The winner is"} taken off ${r.title}, and the item goes back to unassigned. No payment is touched, and their bid stays on record.`,
   },

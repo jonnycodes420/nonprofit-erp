@@ -18,6 +18,8 @@
 // `paid_payment_id` CASE) and §2 records two gifts; drop the expire call in
 // donateHandler and §1 goes red. Both were planted and watched fail.
 //
+// FIX-231 (a check, cash, a gift already on file, and a payment taken away) is tests/lib/fix231Checks.js, run at the end.
+//
 // It runs against the scratch server + scratch Postgres, never production.
 const http = require("http");
 const Stripe = require("stripe");
@@ -31,6 +33,7 @@ const stripeLib = new Stripe("sk_test_dummy");
 // A Stripe stand-in that knows three verbs on a checkout session.
 const sessions = new Map();   // id -> { status, metadata, unitAmount }
 const calls = [];
+const stripe = { down: false };   // FIX-231: Stripe can't be read
 let mock;
 function startStripeMock(port = STRIPE_MOCK_PORT) {
   return new Promise(resolve => {
@@ -40,6 +43,7 @@ function startStripeMock(port = STRIPE_MOCK_PORT) {
         res.setHeader("Content-Type", "application/json");
         const path = req.url.split("?")[0];
         let m;
+        if (stripe.down) { res.statusCode = 500; return res.end(JSON.stringify({ error: { type: "api_error", message: "down" } })); }
         if (req.method === "POST" && (m = /^\/v1\/checkout\/sessions\/([^/]+)\/expire$/.exec(path))) {
           calls.push({ verb: "expire", id: m[1] });
           const s = sessions.get(m[1]);
@@ -79,7 +83,7 @@ const settle = (ms = 1500) => new Promise(r => setTimeout(r, ms));
 async function reset() {
   for (const t of ["auction_refund_flags", "auction_bidder_devices", "auction_bids", "auction_bidders", "auction_items", "auctions",
     "milestone_drafts", "receipts", "fin_audit_log", "fin_transactions", "gift_soft_credits", "gifts", "interactions", "tasks",
-    "threads", "workflow_runs", "notification_sends"])
+    "threads", "workflow_runs", "notification_sends", "mail_blocked", "ledger_post_batches"])
     await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   for (const t of ["donors", "fin_funds", "accounts", "users"]) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
   await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
@@ -175,6 +179,7 @@ const piEvent = (n, metadata) => ({ id: "evt_fix20auc_" + n, type: "payment_inte
   ok("the item is marked paid by the one gift", paid && gifts[0] && paid.paid_gift_id === gifts[0].id, paid);
 
   await reset();
+  await require("./lib/fix231Checks")({ ok, api, q, sessions, calls, stripe, fire, settle });
   if (mock) mock.close();
   await closeDb();
   summary();

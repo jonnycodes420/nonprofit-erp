@@ -250,7 +250,7 @@ const ENTITIES = {
     row: { id: "ai.id", name: "ai.title", date: "LEFT(au.closes_at::text,10)", amount: "ai.fmv", detail: "au.title" },
     fields: {
       title: f("ai.title", T.text, "item"), auction: f("au.title", T.text, "auction"), value: f("ai.fmv", T.money, "fair market value"),
-      paid: f("(ai.paid_gift_id IS NOT NULL)", T.bool, "paid"), closes: f("LEFT(au.closes_at::text,10)", T.date, "auction closes"),
+      paid: f(require("../events/auctionPaid").PAID_SQL("ai"), T.bool, "paid"), closes: f("LEFT(au.closes_at::text,10)", T.date, "auction closes"),
     },
   },
   journeys: {
