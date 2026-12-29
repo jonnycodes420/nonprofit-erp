@@ -498,6 +498,11 @@ Read this when you touch the person record: donors, organisations, non-donors, h
   what came through the volunteer page. That row is what puts them in the Volunteers group. The fields
   are edited on the profile's Volunteer tab. (FIX-24, VOL-3; a pre-VOL-3 staff application is read as
   the record until `scripts/ops/vol3-staff-records.js` moves it)
+- **A public address names its organization, or is refused when anybody holds it (FIX-306).** An opportunity is at
+  `/volunteer-with/<organization>/<opportunity>`, written only by `volPath` and read only by `opportunityAt`
+  (`server/volunteers/address.js`), which takes the organization. Addresses shared before (`/volunteer/<word>`) still
+  answer: one organization, straight there; more than one, a page asks which; a form already open goes by its shift. `apply` is the
+  application form's. Events take the other half of the rule: their address is refused when it is taken.
 - **A volunteer applies; a coordinator approves.** `volunteer_applications` holds what the public page
   sent and is not a person. Approve matches by email under `withAdvisoryLock('donor:org:email')`: one match
   is that person (a donor stays one record, now also a Volunteer); two or more and staff choose; none and

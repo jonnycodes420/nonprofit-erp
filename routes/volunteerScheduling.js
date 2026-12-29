@@ -27,6 +27,7 @@
 //   · An hour milestone writes a DRAFT for the coordinator. It does not thank
 //     anybody. The line that is never crossed.
 const SL = require("../server/mail/surveyLinks");   // SURVEY-1: the volunteer follow-up link
+const ADDR = require("../server/volunteers/address");   // FIX-306: an opportunity's public address, and who it opens
 const ONE = require("../shared/numbers/oneDraft"), orgTime = require("../shared/numbers/orgTime");   // FIX-70 item 3: one hours letter a person; CAL-1: weekly repeat of a shift (civil days)
 const express = require("express");
 const PM = require("../server/shared/personMatch");   // WIRE-1 rule 1: one record per person
@@ -131,12 +132,13 @@ app.get("/volunteer-hub/opportunities", requireAuth, wrap(async (req, res) => {
     if (!byOpp.has(s.opportunity_id)) byOpp.set(s.opportunity_id, []);
     byOpp.get(s.opportunity_id).push(shapeSlot(s));
   }
+  const orgSlug = await ADDR.orgSlugOf(query, orgId);
   res.json({
     opportunities: opps.map(o => ({
       id: o.id, name: o.name, slug: o.slug, description: o.description, location: o.location,
       program: o.program, isPublic: o.is_public !== false,
       requiresWaiver: !!o.requires_waiver, requiresBackgroundCheck: !!o.requires_background_check,
-      publicUrl: `${publicAppUrl()}/volunteer/${o.slug}`,
+      publicUrl: `${publicAppUrl()}${ADDR.volPath({ org_slug: orgSlug, slug: o.slug })}`,
       slots: byOpp.get(o.id) || [],
     })),
     today,
@@ -154,19 +156,14 @@ app.post("/volunteer-hub/opportunities", requireAuth, checkWriteAccess, wrap(asy
   // The slug is what the public URL reads. A collision gets a suffix rather
   // than a refusal: two "Saturday clean-up" opportunities is a real thing an
   // org does, and making somebody rename one is making them do paperwork.
-  let s = slug(v.opportunity.name);
-  for (let n = 2; n < 60; n++) {
-    const [clash] = await query("SELECT id FROM volunteer_opportunities WHERE org_id=? AND slug=?", [req.user.orgId, s]);
-    if (!clash) break;
-    s = slug(v.opportunity.name) + "-" + n;
-  }
+  const s = await ADDR.freeSlug(query, req.user.orgId, slug(v.opportunity.name));
   await run(
     `INSERT INTO volunteer_opportunities (id,org_id,name,slug,description,location,program,is_public,requires_waiver,requires_background_check,created_by,created_by_name)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
     [id, req.user.orgId, v.opportunity.name, s, v.opportunity.description, v.opportunity.location,
      v.opportunity.program, v.opportunity.isPublic, v.opportunity.requiresWaiver,
      v.opportunity.requiresBackgroundCheck, who.id, who.name]);
-  res.status(201).json({ id, slug: s, publicUrl: `${publicAppUrl()}/volunteer/${s}` });
+  res.status(201).json({ id, slug: s, publicUrl: `${publicAppUrl()}${ADDR.volPath({ org_slug: await ADDR.orgSlugOf(query, req.user.orgId), slug: s })}` });
 }));
 
 app.patch("/volunteer-hub/opportunities/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
@@ -702,33 +699,17 @@ async function cancelSignUp(orgId, signupId, { by }) {
 // no session: somebody who wants to help on Saturday should not have to make
 // an account to say so.
 
-async function publicOpportunity(orgSlug, oppSlug) {
-  // The slug is unique per org, and the URL carries only the opportunity's.
-  // An org's public pages are found through its own domain/slug elsewhere;
-  // here the opportunity slug is looked up across public opportunities only,
-  // which is why is_public is in the WHERE and not checked afterwards.
-  const [o] = await query(
-    `SELECT vo.*, org.id AS org_id, org.name AS org_name
-       FROM volunteer_opportunities vo JOIN orgs org ON org.id = vo.org_id
-      WHERE vo.slug=? AND vo.archived_at IS NULL AND vo.is_public = TRUE
-      ${orgSlug ? "AND org.org_slug=?" : ""}
-      ORDER BY vo.created_at LIMIT 1`, orgSlug ? [oppSlug, orgSlug] : [oppSlug]);
-  return o || null;
-}
+// FIX-306: the address names the organization (server/volunteers/address.js), and every read here is given it.
+const notHere = () => publicPage({ title: "Not found", brand: { band: "#0d5c3a", bandFg: "#fff", displayName: "" }, body: `<div class="card"><h1>That page is not here.</h1></div>` });
 
-app.get("/volunteer/:slug", donateLimiter, wrap(async (req, res, next) => {
+// The addresses shared before (/volunteer/<name>) are answered there too.
+ADDR.mount(app, { ready: READY, query, wrap, donateLimiter, urlencoded: express.urlencoded({ extended: false }), publicPage, brandOf, takeSignup, escapeHtml });
+
+app.get("/volunteer-with/:orgSlug/:slug", donateLimiter, wrap(async (req, res, next) => {
+  if (ADDR.isForm(req.params.slug)) return next();   // the application form, below
   await READY;
-  // `/volunteer/join` and `/volunteer/log` are the FIX-1 routes and are
-  // registered on another router; this must not swallow them.
-  if (["join", "log", "me", "kiosk", "checkin"].includes(req.params.slug)) return next();
-  const o = await publicOpportunity(null, req.params.slug);
-  // HONEST-3 item 5: no opportunity by that name, but an org: its volunteer page. Neither: say so.
-  if (!o) {
-    const SL = require("../server/public/shortLinks");
-    const to = await SL.volunteerTarget(query, req.params.slug);
-    if (to) return res.redirect(302, to);
-    return res.status(404).send(publicPage({ title: SL.NOT_FOUND_TITLE, brand: { band: "#0d5c3a", bandFg: "#fff", displayName: "" }, body: SL.notFoundBody() }));
-  }
+  const o = await ADDR.opportunityAt(query, req.params.orgSlug, req.params.slug);
+  if (!o) return res.status(404).send(notHere());
   const brand = await brandOf(o.org_id);
   const today = orgToday(await orgTz(o.org_id));                   // ORG_TZ_SEAM_OK
   const slots = await query(
@@ -747,7 +728,7 @@ app.get("/volunteer/:slug", donateLimiter, wrap(async (req, res, next) => {
       : s.full ? `<span class="pill full">Full</span>`
       : `<span class="pill open">${s.unlimited ? "Open" : s.remaining + " left"}</span>`;
     const cta = s.closed ? "" :
-      `<form method="get" action="/volunteer/${escapeHtml(o.slug)}/signup">
+      `<form method="get" action="${escapeHtml(ADDR.volPath(o))}/signup">
          <input type="hidden" name="slot" value="${escapeHtml(s.id)}">
          <button class="btn" type="submit">${s.full ? "Join the waiting list" : "Sign up"}</button>
        </form>`;
@@ -774,17 +755,16 @@ app.get("/volunteer/:slug", donateLimiter, wrap(async (req, res, next) => {
     ${cards}` }));
 }));
 
-app.get("/volunteer/:slug/signup", donateLimiter, wrap(async (req, res) => {
+app.get("/volunteer-with/:orgSlug/:slug/signup", donateLimiter, wrap(async (req, res) => {
   await READY;
-  const o = await publicOpportunity(null, req.params.slug);
-  if (!o) return res.status(404).send(publicPage({ title: "Not found", brand: { band: "#0d5c3a", bandFg: "#fff", displayName: "" },
-    body: `<div class="card"><h1>That page is not here.</h1></div>` }));
+  const o = await ADDR.opportunityAt(query, req.params.orgSlug, req.params.slug);
+  if (!o) return res.status(404).send(notHere());
   const brand = await brandOf(o.org_id);
   const [r] = await query(`SELECT s.*, ${SLOT_COUNTS} FROM volunteer_slots s
                             WHERE s.id=? AND s.opportunity_id=? AND s.cancelled_at IS NULL AND s.published IS NOT FALSE`,
     [String(req.query.slot || ""), o.id]);
   if (!r) return res.status(404).send(publicPage({ title: "Shift not found", brand,
-    body: `<div class="card"><h1>That shift is not here.</h1><p class="muted"><a href="/volunteer/${escapeHtml(o.slug)}">See the other dates</a>.</p></div>` }));
+    body: `<div class="card"><h1>That shift is not here.</h1><p class="muted"><a href="${escapeHtml(ADDR.volPath(o))}">See the other dates</a>.</p></div>` }));
   const s = shapeSlot(r);
   // PARITY-3 — a shift with roles asks which one. Each says how many places
   // it has left, and a full one says that choosing it is the waiting list.
@@ -801,7 +781,7 @@ app.get("/volunteer/:slug/signup", donateLimiter, wrap(async (req, res) => {
       <p class="muted">${escapeHtml(o.name)} · ${escapeHtml(s.when)}</p>
       <p class="small">${escapeHtml(s.sentence)}</p>
       ${s.full ? `<div class="ok">This shift is full. Sign up and you go on the waiting list; if somebody drops out, the first person waiting takes the place and the organization will be in touch.</div>` : ""}
-      <form method="post" action="/volunteer/${escapeHtml(o.slug)}/signup">
+      <form method="post" action="${escapeHtml(ADDR.volPath(o))}/signup">
         <input type="hidden" name="slot" value="${escapeHtml(s.id)}">
         <div class="hp" aria-hidden="true"><label>Leave this empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
         <label for="n">Your name</label><input id="n" name="name" required maxlength="200" autocomplete="name">
@@ -815,15 +795,16 @@ app.get("/volunteer/:slug/signup", donateLimiter, wrap(async (req, res) => {
     </div>` }));
 }));
 
-app.post("/volunteer/:slug/signup", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
+app.post("/volunteer-with/:orgSlug/:slug/signup", donateLimiter, express.urlencoded({ extended: false }), wrap(async (req, res) => {
+  await takeSignup(req, res, await ADDR.opportunityAt(query, req.params.orgSlug, req.params.slug));
+}));
+async function takeSignup(req, res, o) {
   await READY;
-  const o = await publicOpportunity(null, req.params.slug);
-  if (!o) return res.status(404).send(publicPage({ title: "Not found", brand: { band: "#0d5c3a", bandFg: "#fff", displayName: "" },
-    body: `<div class="card"><h1>That page is not here.</h1></div>` }));
+  if (!o) return res.status(404).send(notHere());
   const brand = await brandOf(o.org_id);
   const thanks = extra => publicPage({ title: "Thank you", brand, body: `
     <div class="card"><h1>Thank you.</h1>${extra}
-    <p class="small"><a href="/volunteer/${escapeHtml(o.slug)}">See the other dates</a>.</p></div>` });
+    <p class="small"><a href="${escapeHtml(ADDR.volPath(o))}">See the other dates</a>.</p></div>` });
   // The honeypot: a bot is thanked and nothing is written.
   if (String(req.body?.website || "").trim()) return res.send(thanks("<p>You are signed up.</p>"));
   const name = String(req.body?.name || "").trim().slice(0, 200);
@@ -833,12 +814,12 @@ app.post("/volunteer/:slug/signup", donateLimiter, express.urlencoded({ extended
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return res.status(400).send(publicPage({ title: "Check the form", brand, body:
       `<div class="card"><div class="err">Please give your name and an email address.</div>
-       <p><a href="/volunteer/${escapeHtml(o.slug)}/signup?slot=${encodeURIComponent(String(req.body?.slot || ""))}">Go back</a></p></div>` }));
+       <p><a href="${escapeHtml(ADDR.volPath(o))}/signup?slot=${encodeURIComponent(String(req.body?.slot || ""))}">Go back</a></p></div>` }));
   }
   const [slot] = await query("SELECT id FROM volunteer_slots WHERE id=? AND opportunity_id=? AND cancelled_at IS NULL AND published IS NOT FALSE",
     [String(req.body?.slot || ""), o.id]);
   if (!slot) return res.status(404).send(publicPage({ title: "Shift not found", brand,
-    body: `<div class="card"><h1>That shift is not here any more.</h1><p class="muted"><a href="/volunteer/${escapeHtml(o.slug)}">See the other dates</a>.</p></div>` }));
+    body: `<div class="card"><h1>That shift is not here any more.</h1><p class="muted"><a href="${escapeHtml(ADDR.volPath(o))}">See the other dates</a>.</p></div>` }));
 
   const pid = await findOrCreatePerson(o.org_id, { name, email }, SYS_PUBLIC, null);
   if (phone) await run("UPDATE donors SET phone = COALESCE(NULLIF(phone,''), ?) WHERE id=? AND org_id=?", [phone, pid, o.org_id]);
@@ -847,7 +828,7 @@ app.post("/volunteer/:slug/signup", donateLimiter, express.urlencoded({ extended
   if (r.error) {
     const word = r.error === "full" ? "full" : "closed";   // DONOR-2: full, with its waiting list off
     return res.send(publicPage({ title: `That shift is ${word}`, brand,
-      body: `<div class="card"><h1>That shift is ${word}.</h1><p class="muted"><a href="/volunteer/${escapeHtml(o.slug)}">See the other dates</a>.</p></div>` }));
+      body: `<div class="card"><h1>That shift is ${word}.</h1><p class="muted"><a href="${escapeHtml(ADDR.volPath(o))}">See the other dates</a>.</p></div>` }));
   }
   // THREAD-2a — signing up to help is the new_volunteer trigger. After the
   // response is composed, never in front of it.
@@ -861,7 +842,7 @@ app.post("/volunteer/:slug/signup", donateLimiter, express.urlencoded({ extended
       ? `<p>You are on the waiting list. If somebody drops out, the first person waiting takes the place and ${escapeHtml(brand.displayName || "the organization")} will be in touch.</p>`
       : `<p>You are signed up.</p>`;
   res.send(thanks(body + `<p class="small">Your shifts, in one place: <a href="${escapeHtml(link)}">open your volunteer page</a>. Keep the link; it works for thirty days.</p>`));
-}));
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 //  THE VOLUNTEER'S OWN PAGE — by magic link. Mobile first.
@@ -2140,6 +2121,10 @@ app.get("/volunteer-with/:orgSlug", donateLimiter, wrap(async (req, res) => {
   await P2_READY;
   const o = await orgBySlugPublic(req.params.orgSlug);
   const rec = o ? await recruitmentOf(o.id) : null;
+  if (o && !rec.published) {   // FIX-306: emails carry this address; when her published volunteer page is the other kind, it opens
+    const to = await require("../server/public/shortLinks").volunteerTarget(query, o.org_slug);
+    if (to && to.startsWith("/volunteer-page/")) return res.redirect(302, to);
+  }
   if (!o || !rec.published) return res.status(404).send(publicPage({ title: "Not found", brand: { band: "#0d5c3a", bandFg: "#fff", displayName: "" },
     body: `<div class="card"><h1>That page is not here.</h1><p class="muted">Ask the organization for its current link.</p></div>` }));
   const brand = await brandOf(o.id);
@@ -2159,7 +2144,7 @@ app.get("/volunteer-with/:orgSlug", donateLimiter, wrap(async (req, res) => {
       ${x.location ? `<p class="muted">${escapeHtml(x.location)}</p>` : ""}
       ${x.description ? `<p class="small">${escapeHtml(x.description)}</p>` : ""}
       <p class="small">${x.shifts} ${x.shifts === 1 ? "date" : "dates"} coming up, the next on ${escapeHtml(dayWords(x.next_date))}.</p>
-      <a class="btn quiet" href="/volunteer/${escapeHtml(x.slug)}">See the dates</a>
+      <a class="btn quiet" href="${escapeHtml(ADDR.volPath({ org_slug: o.org_slug, slug: x.slug }))}">See the dates</a>
     </div>`).join("") : `<div class="card"><p class="muted">No dates are up just now. Apply below and we will be in touch.</p></div>`;
   res.send(publicPage({ title: `${rec.title} · ${brand.displayName}`, brand, wide: true, body: `
     <style>.rich img{max-width:100%;height:auto;border-radius:10px}.rich iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:10px}.rich h2{margin:18px 0 6px}</style>
