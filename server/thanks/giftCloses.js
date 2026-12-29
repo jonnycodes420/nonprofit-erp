@@ -5,8 +5,8 @@
 // the Thread step. Every door that thanks a gift passes through giftSignals.thanked, so the closing sits there:
 //
 //   close     the gift's own thank-you tasks (thankPair.THANK_TASK) are done, and the person's open thank-you step closes
-//             once no gift of theirs is still owed thanks (mayAsk.OWED: with one left, the step names that one,
-//             server/tasks/thankGift.js). Each close is a write_effects effect under the gift.
+//             once no gift of theirs still needs it (stepGift.js newestForStep: with one left, the step names that one,
+//             server/tasks/thankGift.js; FIX-285: a gift with a task of its own doesn't need the step). Each close is a write_effects effect under the gift.
 //   reopen    the gift is not thanked after all (Undo, Mark not thanked, the box un-ticked): exactly what its thanks
 //             closed is open again. A task she finished herself, or a step closed another way, stays as it is.
 //   settleStale   tasks left open by a gift thanked before this build: closed by the hourly job, with the reason.
@@ -46,7 +46,7 @@ async function close(orgId, giftIds, who, { interactionId = null, keepTask = nul
   const steps = people.length ? (await query(
     `SELECT id, donor_id, next_step_type, next_step_label FROM threads
       WHERE org_id = ? AND donor_id = ANY(?::text[]) AND closed_at IS NULL AND id IS DISTINCT FROM ?::text`, [orgId, people, keepThread])).filter(TP.isThankThread) : [];
-  const owed = steps.length ? await require("../../shared/numbers/mayAsk").newestOwed(query, orgId, steps.map(s => s.donor_id)) : new Map();
+  const owed = steps.length ? await require("./stepGift").newestForStep(query, orgId, steps.map(s => s.donor_id)) : new Map();
   const ended = steps.filter(s => !owed.has(s.donor_id));
   if (ended.length) {
     out.threads = (await query(`UPDATE threads SET closed_at = NOW(), close_kind = ?, close_reason = ?, closing_interaction_id = ?

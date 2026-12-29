@@ -802,7 +802,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
   // is not a follow-up and does not belong on a donor's record.
   const taskRows = await query(
     `SELECT k.id, k.title, k.due, k.type, k.donor_id, k.assigned_to, k.assigned_to_name, k.calendar_event_id,
-            k.created_at, k.source_gift_id, k.gift_start_id, gs.started_at AS gift_started_at, gs.declined_at AS gift_declined_at, d.name AS donor_name, d.email AS donor_email, d.total_giving, d.gift_count,
+            k.created_at, k.source_gift_id, ${require("../thanks/thankPair").THANK_TASK("k")} AS thanks, k.gift_start_id, gs.started_at AS gift_started_at, gs.declined_at AS gift_declined_at, d.name AS donor_name, d.email AS donor_email, d.total_giving, d.gift_count,
             sg.amount AS source_gift_amount, sg.date AS source_gift_date
        FROM tasks k
        JOIN donors d ON d.id = k.donor_id AND d.org_id = k.org_id
@@ -817,7 +817,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
                          WHERE m.id = k.milestone_id AND m.org_id = k.org_id AND k.link_kind = 'deadline')
         ${donorId ? "AND k.donor_id = ?" : ""}
         ${effScope === "all" || !userId ? "" : "AND (k.assigned_to = ? OR (k.assigned_to IS NULL AND d.assigned_to = ?))"}${vis.sql}
-      ORDER BY k.due ASC, k.id ASC`,
+      ORDER BY k.due ASC, sg.date DESC NULLS LAST, k.id ASC`,
     [...(donorId
       ? (effScope === "all" || !userId ? [orgId, donorId] : [orgId, donorId, userId, userId])
       : (effScope === "all" || !userId ? [orgId] : [orgId, userId, userId])), ...vis.args]);
@@ -903,6 +903,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
       // FIX-14: the rail's next step shows "Edited" from these.
       edited_at: t.edited_at || null, edited_by_name: t.edited_by_name || null,
       owner: t.owner_id ? { id: t.owner_id, name: t.owner_name } : null,
+      thankYou: require("../thanks/thankPair").isThankThread(t),   // FIX-285
       calendarEventId: t.calendar_event_id || null,   // FIX-33: a meeting step opens its meeting
       lastTouch, snoozedUntil: snoozedOut ? t.snoozed_until : null,
       followon: t.followon_type ? { type: t.followon_type, label: t.followon_label, due: t.followon_due } : null,
@@ -947,6 +948,7 @@ async function composeThreads(orgId, { donorId = null, scope = "mine", userId = 
       stepRef: k.calendar_event_id ? { kind: "meeting", id: k.calendar_event_id, donorId: k.donor_id, date: due } : { kind: "task", id: k.id, donorId: k.donor_id },
       // JOURNEYS-5: an unfinished gift reads as what happened, and the step is the note.
       nextStep: { type: k.type || "task", label: k.gift_start_id && !k.gift_declined_at ? GIFT_START_NEXT : k.title, due, time: null, originalDue: null },
+      thankYou: k.thanks === true,   // FIX-285: this line is a gift's thank-you, with its own Mark done on the person's page
       // FIX-33: a meeting's prep and after tasks open the meeting they belong to.
       calendarEventId: k.calendar_event_id || null,
       // FIX-34: Done on a task row finishes THAT task, through its own route,

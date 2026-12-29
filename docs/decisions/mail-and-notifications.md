@@ -542,6 +542,9 @@ plain-text table into `mailbox_connections`, sealed. Why, and the rules that rep
 privacy policy says so in section 6 (FIX-177), so bringing sending back changes that page and Google's review. Write
 "does not send", never "can't": an account connected before that day may still hold the old permission at Google.
 
+INT-4 let a synced email finish an open "Send thank-you note". FIX-285 changed that, because the email may be about anything, or be theirs: it still gives up the
+place on the Thread, but while the gift waits for thanks its thank-you goes on as the gift's own task (`server/thanks/contactStep.js`).
+
 ### Tables
 - `mailbox_connections` — one row per person and provider (Google, Microsoft), tokens in `credentials_sealed`. The old `gmail_connections` table keeps its rows with the token columns emptied (`server/db/ddl/part1.js`)
 - `interactions.metadata JSONB` — added column; Gmail interactions store `{ gmail_message_id, from, to, subject, direction: 'inbound'|'outbound' }`

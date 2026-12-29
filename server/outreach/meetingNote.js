@@ -21,6 +21,7 @@ const { newId } = require("../shared/newId");
 const { withPersonLock } = require("../shared/personLock");
 const OUTBOX = require("../shared/outbox");
 const R = require("../core/meetingRecord");
+const THANKS = require("../thanks/contactStep");
 
 // Every journey write takes the person's turn, so this one does too, and before it holds any row.
 const inTurn = (orgId, ids, fn) => ids.length ? withPersonLock("journey", orgId, ids[0], () => inTurn(orgId, ids.slice(1), fn)) : fn();
@@ -33,16 +34,11 @@ async function moneyFrom(orgId, eventId, people) {
     { at: [gifts.get(d)?.at, pledges.get(d)?.at].filter(Boolean).sort()[0], giftId: gifts.get(d)?.id || null }]));
 }
 
-// Close the contact steps the meeting answers: the ones that were open before the money. One statement: the gift's step
-// opens a moment after the gift answers, so a look and then a close can miss it.
-async function answerSteps(orgId, donorId, date, intId, money) {
-  const { CONTACT_STEP_TYPES } = await import("../../shared/mailboxLog.js");
+// The contact steps the meeting answers: the ones that were open before the money. FIX-285: a gift's thank-you isn't one of
+// them; its step gives way and its task goes on (server/thanks/contactStep.js).
+async function answerSteps(orgId, donorId, date, intId, money, gifts = false) {
   const spared = (await journeysSince(orgId, donorId, money)).map(s => s.threadId);
-  await run(
-    `UPDATE threads SET closed_at=NOW(), close_kind='outcome', closing_interaction_id=?
-      WHERE org_id=? AND donor_id=? AND closed_at IS NULL AND next_step_type = ANY(?) AND opened_on <= ?
-        AND (?::timestamptz IS NULL OR created_at < ?::timestamptz) AND NOT (id = ANY(?::text[]))`,
-    [intId, orgId, donorId, CONTACT_STEP_TYPES, date, money ? money.at : null, money ? money.at : null, spared]);
+  await THANKS.contact(orgId, donorId, intId, { date, before: money ? money.at : null, spared, gift: money ? money.giftId : null, gifts });
 }
 
 // What the money opened by itself gives way to the step she typed.
@@ -65,6 +61,7 @@ async function openTyped(orgId, donorId, step, money) {
       `INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,opening_interaction_id,owner_id,owner_name,created_by,created_by_name)
        VALUES (?,?,?,'follow_up',?,?,?,?,?,?,?,?) ON CONFLICT (org_id, donor_id) WHERE closed_at IS NULL DO NOTHING RETURNING id`,
       [newId("th"), orgId, donorId, step.label, step.due, step.today, step.interactionId, step.who.id, step.userName, step.who.id, step.who.name]);
+    if (put.length && money?.giftId) await THANKS.keep(orgId, donorId, money.giftId);   // FIX-285: hers has the place, so the gift's thank-you is its task
     if (put.length || !money) return;
   }
 }
@@ -79,6 +76,7 @@ async function saveMeetingNote(orgId, m) {
   const firstId = newId("int");
   const saved = await withAmbientTransaction(() => inTurn(orgId, given, async () => {
     await R.holdPeople(orgId, people);
+    for (const id of [...people].sort()) await withPersonLock("thank-you", orgId, id, async () => {});   // FIX-285: each is held to the commit, in one order, so two notes about one couple take turns
     const mine = await query(
       `UPDATE calendar_events SET note=?, next_step=?, logged_at=NOW(), logged_by=?, interaction_id=?, updated_at=NOW()
         WHERE id=? AND org_id=? AND logged_at IS NULL RETURNING id`, [m.note || null, m.nextStep, m.who.id, firstId, c.id, orgId]);
@@ -97,6 +95,8 @@ async function saveMeetingNote(orgId, m) {
     for (const donorId of people) {
       const money = brought.get(donorId);
       // A next step with a date becomes the person's open step.
+      // FIX-285: a thank-you whose step the booked meeting had taken over is back in the place now, and gives way to hers too.
+      if (m.nextStep && m.nextStepDate) await answerSteps(orgId, donorId, m.date, firstId, money, true);
       if (m.nextStep && m.nextStepDate) await openTyped(orgId, donorId, { label: m.nextStep, due: m.nextStepDate, today: m.today, interactionId: firstId, who: m.who, userName: m.userName }, money);
       else if (money?.giftId) { const id = await R.tellAgain(orgId, donorId, money.giftId, m.who); if (id) again.push(id); }
       else if (money) onward.push(donorId);

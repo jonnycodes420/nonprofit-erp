@@ -36,10 +36,10 @@ async function openThankStep(orgId, donorId) {
   return th || null;
 }
 
-async function thankYouTaskOnce({ orgId, donorId = null, giftId, title, actor, priority = "high", due = null, assignee = null }) {
+async function thankYouTaskOnce({ orgId, donorId = null, giftId, title, actor, priority = "high", due = null, assignee = null, again = false }) {
   if (!orgId || !giftId) return { skipped: "no_gift" };
   return withPersonLock("thank-you", orgId, donorId || `gift:${giftId}`, async () => {
-    const [has] = await query(`SELECT id FROM tasks WHERE org_id=? AND (thanks_gift_id=? OR source_gift_id=?) AND voided_at IS NULL LIMIT 1`, [orgId, giftId, giftId]);
+    const [has] = await query(`SELECT id FROM tasks WHERE org_id=? AND (thanks_gift_id=? OR source_gift_id=?) AND voided_at IS NULL${again ? " AND NOT (thread_id IS NOT NULL AND done = 1)" : ""} LIMIT 1`, [orgId, giftId, giftId]);   // FIX-285 (`again`): the row of the gift's own closed step is no thank-you while it is owed
     if (has) return { id: has.id, existed: true };
     // FIX-73 item 2: nobody is told to thank someone who has died or is marked do not contact
     if (donorId && (await query(`SELECT 1 FROM donors WHERE id=? AND org_id=? AND (deceased IS TRUE OR do_not_contact IS TRUE)`, [donorId, orgId])).length) return { skipped: "do_not_contact" };
