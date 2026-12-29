@@ -43,6 +43,9 @@ Read this when you touch a test, a guard, the battery, the pre-push hook, CI, a 
   marketing lane covers marketing and docs, docs covers docs), read from the run's own jobs.
   A marketing or docs run tested only the change, so it is trusted only when main's own run for the
   commit the push sits on (`github.event.before`) passed; otherwise main runs the battery.
+  FASTLANE-2: until 2026-12-29 it didn't for a marketing push: that push kept the marketing lane, so 6d02da62 could reach
+  staging over ten merges nobody had finished testing. Now every push takes the full lane, and an untrusted marketing
+  push runs the battery with the marketing job beside it.
   FIX-129: its `test` passed (or was skipped because that tree had passed) is enough while its staging deploy and walk are
   still going. `test` running, red, cancelled or missing is not, nor is a run that ended red after it.
   docs-only is unchanged. `tests/change-lane.test.js` holds the rule.
