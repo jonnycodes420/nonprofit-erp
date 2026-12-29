@@ -28,7 +28,9 @@ const ENTITY = { nbsp: " ", lt: "<", gt: ">", quot: "\"", apos: "'", rsquo: "’
 const letter = n => (n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : " ");
 const LINES = new Set("p div hr h1 h2 h3 h4 h5 h6 ul ol li table tbody tr td th blockquote".split(" "));
 const PIECE = /<!--|<(style|script)\b|(?<!<)<\/?([a-z][a-z0-9]*)[^<>]*>|&(?:#(\d+)|#x([0-9a-f]+)|([a-z]+));/gi;
-const CLOSES = { comment: /-->/g, style: /<\/style\s*>/gi, script: /<\/script\s*>/gi };
+// Where a browser ends each: --!> closes a comment too, <!--> is a whole one, and </style x> closes a style sheet.
+// It looks 200 characters for the end of that tag, no further, so a long run of them stays quick to read.
+const CLOSES = { comment: /--!?>/g, style: /<\/style(?=[\s/>])(?:[^>]{0,200}>)?/gi, script: /<\/script(?=[\s/>])(?:[^>]{0,200}>)?/gi };
 // Read once, left to right, so nothing taken out can make a tag of what is around it. For searching: never put on a page.
 // A comment or a style sheet that is never closed is read as words: better to find too much than to miss a field.
 function wordsOfHtml(html) {
@@ -39,7 +41,7 @@ function wordsOfHtml(html) {
     let end = m.index + all.length, words;
     if (all === "<!--" || sheet) {
       const kind = sheet ? sheet.toLowerCase() : "comment", close = CLOSES[kind];
-      close.lastIndex = end;
+      close.lastIndex = sheet ? end : m.index + 2;
       const shut = open.has(kind) ? null : close.exec(text);
       if (shut) { end = shut.index + shut[0].length; words = " "; } else { open.add(kind); words = all; }
     } else if (tag) words = LINES.has(tag.toLowerCase()) ? "\n" : /^br$/i.test(tag) ? " " : "";

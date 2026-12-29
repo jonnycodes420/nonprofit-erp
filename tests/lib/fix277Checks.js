@@ -24,7 +24,9 @@ async function pure({ ok }) {
     ["<style>p{color} .a{b}</style><!--[if mso]>{x}<![endif]--><p style=\"--a:{b}\">Hi</p>", []], ["<p>{one</p><p>two}</p>", []], ["<!-- <b>Dear {first name}", ["{first name}"]], ["<style>{a}</style><!-- {b} --><p>{first name}", ["{first name}"]], ["<p>Dear {{first_name}},</p>", []],
   ];
   for (const [h, want] of HTML) ok(`§9 an email is read as a person reads it: ${h}`, same(u.unfilledIn(u.wordsOfHtml(h)), want), u.unfilledIn(u.wordsOfHtml(h)));
-  const AFTER = [["<p>Dear {first\nname},</p>", ["{first name}"]], ["Dear {first<br>name},", ["{first name}"]], ["<p>Dear {{first_<b>name</b>}},</p>", ["{{first_name}}"]], ["<p>Dear {{<span>first_name</span>}},</p>", ["{{first_name}}"]], ["<p>Dear {{first_name}},</p>", []], ["Dear {{{first_name}}},", ["{{{first_name}}}"]]];
+  // A browser ends a comment at --!> too, and at <!-->, and a style sheet at </style x>: what follows is read by the donor.
+  const HIDES = ["<!-- a --!>Dear {first name}<!-- b -->", "<!-->Dear {first name}<!-- b -->", "<!--->Dear {first name}<!-- b -->", "<style>p{}</style x>Dear {first name}<style>p{}</style>"];
+  const AFTER = [...HIDES.map(h => [h, ["{first name}"]]), ["<p>Dear {first\nname},</p>", ["{first name}"]], ["Dear {first<br>name},", ["{first name}"]], ["<p>Dear {{first_<b>name</b>}},</p>", ["{{first_name}}"]], ["<p>Dear {{<span>first_name</span>}},</p>", ["{{first_name}}"]], ["<p>Dear {{first_name}},</p>", []], ["Dear {{{first_name}}},", ["{{{first_name}}}"]]];
   for (const [h, want] of AFTER) ok(`§9 what a send leaves behind: ${JSON.stringify(h)}`, same(u.unfilledAfter(h), want), u.unfilledAfter(h));
   // MUST NEVER HAPPEN: one of Steward's own starters is held.
   const M = await Promise.all(["emailTemplateLibrary", "emailTemplates", "brandKit", "ackLetter", "emailReadyBlocks"].map(f => import(`../../shared/${f}.js`)));
