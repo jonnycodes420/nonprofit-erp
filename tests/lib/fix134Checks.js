@@ -193,17 +193,18 @@ async function screens({ h, b, ORG, NEWS, gid, tok, admin, D, run }) {
       const c = await ask("Read under her"), p = await page(wren, "/app/communications?subtab=sending"), pics = []; p.on("request", r => { if (r.url().includes(`/picture/campaign/${c.id}`)) pics.push(r.url()); });
       await rowOf(p, c).first().waitFor({ timeout: 30000 }); await rowOf(p, c).locator(".fx39-pic").first().click(); await T(p, "campaign-approve").waitFor({ timeout: 15000 }); const first = pics.length;
       await put(c, { subject: "Words she never saw", status: "scheduled" }); const again = p.waitForResponse(r => /\/campaigns$/.test(new URL(r.url()).pathname) && r.request().method() === "GET", { timeout: 40000 }).then(() => true, () => false);
-      await p.evaluate(() => { window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange")); }); const reread = await again; await p.waitForTimeout(1200);
+      await p.evaluate(org => new BroadcastChannel("steward-changes").postMessage({ org, kinds: ["fund"], path: "/campaigns", method: "PUT" }), ORG);   // as a save in her other tab says it (lib/changes.js); else it is a minute's wait
+      const reread = await again; await p.waitForTimeout(1200);
       ok(`§10 ${L}: the list was read again and the picture is drawn again`, reread && first > 0 && pics.length > first, { reread, first, pics });
       await press(p, "campaign-approve"); await box(p); await press(p, "confirm-yes"); await waitFor(async () => p.alerts.length, { timeout: 10000 }).catch(() => {}); const r = await row(c);
       ok(`§10 ${L}: her yes is to the email she opened, so the newer words aren't approved`, r.status === WAIT && !r.approved_at && /^Kit Rowan changed this while you had it open/.test(p.alerts.join()), [r, p.alerts]); }],
     ["the box is open past the send time", async L => {
       for (const where of ["list", "editor"]) {
-        const c = await ask(`Nearly time, ${where}`), p = await page(wren, where === "list" ? "/app/communications?subtab=sending" : "/app"), at = await p.evaluate(() => Date.now() + 30000);
+        const c = await ask(`Nearly time, ${where}`), p = await page(wren, where === "list" ? "/app/communications?subtab=sending" : "/app"), at = Number(testNow()) + 30000;
         await q(`UPDATE campaigns SET scheduled_at=$2 WHERE id=$1`, [c.id, new Date(at)]);
         if (where === "list") { await p.reload({ waitUntil: "domcontentloaded" }); await rowOf(p, c).first().waitFor({ timeout: 30000 }); await rowOf(p, c).locator(".fx39-pic").first().click(); await press(p, "campaign-approve"); }
         else { await review(p, c); await inEditor(p); await press(p, "campaign-editor-approve"); }
-        const w1 = await box(p); await p.waitForFunction(t => Date.now() > t + 500, at, { timeout: 40000 }); await press(p, "confirm-yes");
+        const w1 = await box(p); await p.waitForTimeout(Math.max(0, at + 700 - Number(testNow()))); await press(p, "confirm-yes");
         const w2 = await waitFor(async () => { const w = await box(p); return /within five minutes/.test(w) && w; }, { timeout: 15000 }).catch(() => ""), held = await row(c);
         ok(`§10 ${L}, ${where}: she is asked again, and nothing is approved yet`, /You can change it until then\.$|You can change it until then\. /.test(w1) && /within five minutes\. Once it goes, it can't be taken back\./.test(w2) && held.status === WAIT, [w1, w2, held]);
         await press(p, "confirm-no"); await p.waitForTimeout(400); ok(`§10 ${L}, ${where}: No leaves it waiting`, (await row(c)).status === WAIT); await q(`UPDATE campaigns SET status='failed' WHERE id=$1`, [c.id]);
