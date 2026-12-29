@@ -38,7 +38,7 @@ module.exports = async function fieldDate({ ok, q, api, sleep, makeOrg, section,
   const lock = async (sql, params) => {
     const c = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false });
     await c.connect(); await c.query("BEGIN"); await c.query(sql, params);
-    return { pid: c.processID, end: async () => { await c.query("COMMIT"); await c.end(); } };
+    return { pid: c.processID, end: async () => { await c.query("COMMIT"); await c.end(); }, letGo: async () => { await c.query("ROLLBACK"); await c.end(); } };
   };
   const waited = async h => { for (let i = 0; i < 80; i++) { if ((await q(`SELECT 1 FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid)) LIMIT 1`, [h.pid])).length) return true; await sleep(100); } return false; };
   const names = list => list.map(r => r.name).sort().join(", ");
@@ -211,12 +211,20 @@ module.exports = async function fieldDate({ ok, q, api, sleep, makeOrg, section,
     ok("§6 (9) undone, those 5 stop, and a reminder doesn't keep a person the file made", un.status === 200 && n === 0 && kept[0].n === 0 && await threads("fd_here") === 0, JSON.stringify({ n, kept, un: un.body }).slice(0, 400));
 
     // And a start that had read somebody just before they went to the trash.
-    await person(ORG, "fd_gone", "Gwen Gone", { [K]: add(today, 2) });
-    const bin = await lock(`UPDATE donors SET deleted_at=NOW() WHERE org_id=$1 AND id='fd_gone'`, [ORG]);
+    // The server's own sweep can start them between being added and being held (PR 1036's CI, run 52418594359): that start was
+    // before the trash, so it proves nothing here. Take their date away again and hold somebody nobody has started.
+    let gone, bin;
+    for (let i = 1; i <= 10 && !bin; i++) {
+      gone = `fd_gone${i}`;
+      await person(ORG, gone, `Gwen Gone ${i}`, { [K]: add(today, 2) });
+      const h = await lock(`UPDATE donors SET deleted_at=NOW() WHERE org_id=$1 AND id=$2`, [ORG, gone]);
+      if ((await live(j, gone)).length === 0) bin = h; else { await h.letGo(); await put(tok, gone, K, null); }
+    }
+    ok("§6 (9) somebody is held who hasn't been started", !!bin, gone);
     const sweeping = sweep(tok), late = await waited(bin);
     await bin.end();
     await sweeping;
-    ok("§6 (9) a start already under way doesn't land on somebody moved to the trash", late && (await live(j, "fd_gone")).length === 0, JSON.stringify({ late, live: await live(j, "fd_gone") }).slice(0, 300));
+    ok("§6 (9) a start already under way doesn't land on somebody moved to the trash", late && (await live(j, gone)).length === 0, JSON.stringify({ late, live: await live(j, gone) }).slice(0, 300));
 
     // The spreadsheet door took "Site tour" for the gifts' date, and on a list of people the dates went nowhere.
     const grid = [["Name", "Email", "Site tour"], ["Sue Sheet", "sue@fdfile.test", add(today, 3)], ["Stan Sheet", "stan@fdfile.test", add(today, 60)], ["Stella Sheet", "stella@fdfile.test", "after lunch"]];
