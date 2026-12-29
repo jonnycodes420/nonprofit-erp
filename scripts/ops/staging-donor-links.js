@@ -56,8 +56,18 @@ function checkSettings(env) {
   if (live.length) refuse(`${live.join(", ")} holds a live Stripe key. Staging has test keys only.`);
   if (!/^(sk|rk)_test_/.test(env.STRIPE_SECRET_KEY || "")) refuse("STRIPE_SECRET_KEY isn't a Stripe test key.");
 }
-function checkServer(env) {
+const HERE = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+const isHere = base => { try { return HERE.has(new URL(base).hostname); } catch { return false; } };
+// The host the driver will really dial: it reads the whole address, `?host=` too, so no search of the text can be fooled.
+const databaseIsHere = url => { try { return HERE.has(String(new Client({ connectionString: url }).host).toLowerCase()); } catch { return false; } };
+// A server on this machine can't speak for a database that isn't, nor the other way round. Only https leaves this machine.
+function checkPlace(base, url) {
+  if (!isHere(base) && !/^https:\/\//i.test(base)) refuse("the server's address isn't https.");
+  if (isHere(base) !== databaseIsHere(url)) refuse(isHere(base) ? "the server is on this machine and the database isn't." : "the database is on this machine and the server isn't.");
+}
+function checkServer(env, url) {
   if (!env.BASE && env.RAILWAY_PUBLIC_DOMAIN) env.BASE = `https://${env.RAILWAY_PUBLIC_DOMAIN}`;
+  checkPlace(env.BASE || "http://localhost:5601", url);
   const base = guard.writerBase("http://localhost:5601");
   const health = guard.assertServerIdentity(base);
   if (health.env !== "staging") refuse(`the server at ${base} says it is "${health.env}", not staging.`);
@@ -144,13 +154,19 @@ function said({ people, links, skipped }) {
 async function main(argv = process.argv.slice(2), env = process.env) {
   const flags = readFlags(argv);
   checkSettings(env);
-  const base = checkServer(env), app = checkAddress(base);
   const url = env.DATABASE_PUBLIC_URL || env.DATABASE_URL;
   if (!url) refuse("DATABASE_URL isn't set.");
-  const client = new Client({ connectionString: url, ssl: /localhost|127\.0\.0\.1/.test(url) ? false : { rejectUnauthorized: false } });
+  const base = checkServer(env, url), app = checkAddress(base);
+  const client = new Client({ connectionString: url, ssl: databaseIsHere(url) ? false : { rejectUnauthorized: false } });
+  // A connection that drops between two questions has nobody waiting to hear it. Without this, Node stops with a stack.
+  let dropped = false;
+  client.on("error", () => { dropped = true; });
   // The driver's own words can name the database's address, so only its code is said.
   await client.connect().catch(e => refuse(`the database didn't answer (${e.code || "no code"}).`));
-  const q = (sql, p = []) => client.query(sql, p).then(r => r.rows);
+  const q = (sql, p = []) => client.query(sql, p).then(r => r.rows, e => {
+    if (dropped || e.code === "57P01" || /Connection terminated|not queryable/.test(e.message)) throw Object.assign(new Error("the database connection dropped. Run it again."), { dropped: true });
+    throw e;
+  });
   try {
     await guard.assertSameDatabase(base, q);
     const org = await checkOrg(q);

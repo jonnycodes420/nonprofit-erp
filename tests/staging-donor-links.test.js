@@ -131,6 +131,11 @@ const listen = fn => new Promise(r => { const s = http.createServer((rq, rs) => 
     await refused("a flag it doesn't know", /"--aply" isn't a flag/, ["--staging", "--aply"]);
     await refused("staging's server with production's database", /not to the database/, both, { DATABASE_URL: urlOf(PROD) });
     await refused("the public address of production's database beside staging's own", /not to the database/, both, { DATABASE_PUBLIC_URL: urlOf(PROD) });
+    // a local server that says staging, vouching for a database somewhere else: said by its host, and hidden two ways
+    const away = [["", "db.example.invalid", ""], ["localhost in its password", "db.example.invalid", "localhost"], ["localhost in front and another host behind", "localhost", "", "?host=db.example.invalid"]];
+    for (const [how, host, pw, tail = ""] of away) await refused(`a server on this machine with a database that isn't${how && ", " + how}`, /the server is on this machine and the database isn't/, both, { DATABASE_URL: `postgresql://u:${pw}@${host}:5432/x${tail}` });
+    await refused("a server elsewhere with a database on this machine", /the database is on this machine and the server isn't/, both, { BASE: "https://staging.example.invalid" });
+    await refused("a server elsewhere over plain http", /isn't https/, both, { BASE: "http://staging.example.invalid", DATABASE_URL: "postgresql://u@db.example.invalid:5432/x" });
     await refused("settings that don't say staging", /aren't staging's/, both, { STEWARD_ENV: "" });
     await refused("a live Stripe key", /holds a live Stripe key/, both, { STRIPE_SECRET_KEY: "sk_live_" + "x".repeat(12) });
     await refused("a live Stripe key for Steward's own billing", /STRIPE_BILLING_SECRET_KEY holds a live Stripe key/, both, { STRIPE_BILLING_SECRET_KEY: "rk_live_" + "x".repeat(12) });
@@ -150,6 +155,10 @@ const listen = fn => new Promise(r => { const s = http.createServer((rq, rs) => 
     const files = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "server.js", "db.js", "worker.js", "routes", "server", "shared", "middleware", "client"], { cwd: ROOT, maxBuffer: 64 << 20 }).toString().split("\0").filter(f => /\.(m?js|jsx|cjs|json|html)$/.test(f) && fs.existsSync(path.join(ROOT, f)));
     const loads = files.filter(f => /staging-donor-links|stagingLatePlan/.test(fs.readFileSync(path.join(ROOT, f), "utf8")));
     ok("§2 no file the app runs names the command or its helper", files.length > 500 && loads.length === 0, { read: files.length, loads });
+
+    const { askOnce } = require("../scripts/ci/atlas-consistency"), code = crypto.randomBytes(32).toString("base64url");
+    const heard = await Promise.all([["ask", { sentence: `$1,250 from 3 people. ${stag.base}/you/x/enter#t=${code} and ${code}` }], ["atlas", { request: { lines: [{ kind: "answer", line: `$1,250 from 3 people. HTTPS://x.example.invalid/#t=${code}` }] } }], ["help", { text: `$1,250 from 3 people. x/enter#t=${code}` }]].map(([door, body]) => askOnce(async () => ({ status: 200, body }), door, "?")));
+    ok("§2 the Atlas check keeps an answer's figures and none of its links", heard.every(a => a.text.startsWith("$1,250 from 3 people.") && !a.text.includes(code)), heard.map(a => a.text.length));
 
     // ═══ §3 ═══
     const roomToSignIn = () => stag.q("DELETE FROM rate_limit_hits");   // the server is asked to try a sign-in on every run, and an address has 20
@@ -231,6 +240,14 @@ const listen = fn => new Promise(r => { const s = http.createServer((rq, rs) => 
     silent = true;
     const a5 = await LATE.run({ ...args, org: await org() }); silent = false;
     ok("§6 when Stripe's message never comes it says so, and writes no row itself", a5.ok === false && /Steward hadn't written it after 2 seconds/.test(a5.sentence) && !(await lates()).length, a5);
+    // the database hangs up while the command waits for Stripe's message
+    silent = true; await roomToSignIn();
+    const had = new Set(subs.keys()), cut = run(["--staging", "--late-plan"]), late6 = () => [...subs.values()].find(s => !had.has(s.id) && s.status === "past_due");
+    for (let i = 0; i < 200 && !late6(); i++) await new Promise(r => setTimeout(r, 100));
+    await new Promise(r => setTimeout(r, 300));
+    const mine = late6()?.id, cutOff = await stag.q("SELECT pg_terminate_backend(pid) AS cut FROM pg_locks WHERE locktype = 'advisory' AND granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database()) AND ((classid::bigint << 32) | objid::bigint) = hashtext($1)::bigint", [BY]);
+    const a6 = await cut; silent = false;
+    ok("§6 a database that hangs up is said plainly, and the plan it left in Stripe is canceled", !!mine && cutOff.length === 1 && a6.code === 1 && /stopped partway: the database connection dropped\. Run it again\.$/.test(a6.out) && !/\n\s+at /.test(a6.out) && !/Stripe didn't/.test(a6.out) && canceled.includes(mine) && await silentOut(a6), { mine, cutOff, a6 });
     await stag.q("UPDATE orgs SET stripe_account_id = 'acct_steward_itself' WHERE id = $1", [W]);
     const before = subs.size, own = await LATE.run({ ...args, org: await org() });
     await stag.q("UPDATE orgs SET stripe_account_id = $2 WHERE id = $1", [W, ACCT]);

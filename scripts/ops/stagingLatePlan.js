@@ -87,6 +87,7 @@ async function run({ q, base, org, env, stripe = client(env), waitMs = 60000 }) 
   } catch (e) {
     // One left on trial would charge the good test card in a week, so it is ended here. If that fails too, the next run ends it.
     if (sub) await stripe.subscriptions.cancel(sub.id, {}, on).catch(() => {});
+    if (e.dropped) throw e;   // the database, not Stripe: the command says so
     return no(`Stripe didn't do it (${e.code || e.type || e.message})`);
   }
 }
