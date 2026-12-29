@@ -191,11 +191,7 @@ function mount(ctx) {
   // as its edit route.
   async function mayRemove(req, K, kind) {
     if (req.user.role === "volunteer_coordinator" && !VOLUNTEER_KINDS.has(kind)) return false;
-    if (K.admin) {
-      const [u] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
-      if (!u || u.role !== "admin") return false;
-    }
-    return true;
+    return !K.admin || await isAdminHere(req);   // FIX-172: the role here, never the home organization's
   }
 
   // The winner's name, for "Remove the winner of …": read through the same
@@ -216,11 +212,10 @@ function mount(ctx) {
     const p = await R.plan(query, kind, req.user.orgId, String(id), extra);
     if (p.error === "not_found") return { status: 404, body: { error: "not_found" } };
     // SECURE-1 (gifts, pledges, grants): whoever entered it, or an admin.
-    if (K.ownerOrAdmin && p.row.created_by !== req.user.userId) {
-      const [u] = await query("SELECT role FROM users WHERE id=?", [req.user.userId]);
-      if (!u || u.role !== "admin") return { status: 403, body: { error: "not_yours", message: `Only whoever entered this ${K.noun}, or an admin, can remove it.` } };
-    }
-    const no = await ownRules.ask(K.table, "mayMove", p.row, await isAdminHere(req));   // FIX-135: a campaign past its draft is an admin's
+    const adminHere = await isAdminHere(req);
+    if (K.ownerOrAdmin && p.row.created_by !== req.user.userId && !adminHere)
+      return { status: 403, body: { error: "not_yours", message: `Only whoever entered this ${K.noun}, or an admin, can remove it.` } };
+    const no = await ownRules.ask(K.table, "mayMove", p.row, adminHere);   // FIX-135: a campaign past its draft is an admin's
     if (no) return { status: 403, body: { error: "admin_only", message: no } };
     if (kind === "auction_winner" && !extra.hasWinner && p.mode !== "refuse")
       return { status: 409, body: { error: "no_winner", message: "This item has no winner to remove." } };
@@ -282,8 +277,7 @@ function mount(ctx) {
   };
   app.get("/recent-changes", requireAuth, wrap(async (req, res) => {
     const orgId = req.user.orgId, userId = req.user.userId;
-    const [me] = await query("SELECT role FROM users WHERE id=? AND org_id=?", [userId, orgId]);
-    const isAdmin = !!(me && me.role === "admin");
+    const isAdmin = await isAdminHere(req);
     const [trash, skipped, added] = await Promise.all([
       query(`SELECT t.id, t.table_name, t.record_id, t.row_data, t.created_at, d.name AS donor_name
                FROM deleted_records t
@@ -398,10 +392,7 @@ function mount(ctx) {
             const [t] = await queryTx(tx, `SELECT * FROM deleted_records WHERE id=? AND org_id=? FOR UPDATE`, [id, orgId]);
             if (!t) { const e = new Error("not_found"); e.status = 404; throw e; }
             if (t.restored_at) { const e = new Error("already"); e.status = 409; throw e; }
-            if (t.created_by !== req.user.userId) {
-              const [u] = await queryTx(tx, "SELECT role FROM users WHERE id=?", [req.user.userId]);
-              if (!u || u.role !== "admin") { const e = new Error("not_yours"); e.status = 403; throw e; }
-            }
+            if (t.created_by !== req.user.userId && !adminHere) { const e = new Error("not_yours"); e.status = 403; throw e; }
             const data = typeof t.row_data === "string" ? JSON.parse(t.row_data) : t.row_data;
             if (String(t.table_name).startsWith("removal:")) {
               const K = R.kindOf(data.kind);

@@ -13,7 +13,10 @@
 //                                                           → §5 goes red.
 //   · take the role out of a staff email's recipients query → §7 goes red;
 //   · answer the organization's row as it is stored         → §6 goes red;
-//   · say who gives in an application or a file's preview    → §8 goes red.
+//   · say who gives in an application or a file's preview    → §8 goes red;
+//   · name a tenth route under /donors, or match one by prefix → §2, §3 go red;
+//   · take the role out of the email switches                 → §7 goes red;
+//   · keep two reasons in an undone file's answer            → §8 goes red.
 // All of them were planted and watched go red before this was trusted.
 //
 // It is a PURE test of the allowlist plus a live-server check of what a
@@ -47,9 +50,11 @@ const GIVER = "d_vol1s_giver", BOTH = "d_vol1s_both";   // one only gives, one g
 // The two gifts on file and what they add up to, however an answer writes them.
 const GIVING = /(?<![\d.])(4,?411|8,?123|12,?534)(?!\d)/;
 // The last import's own facts, kept on the organization, and its other income.
-const ORG_FACTS = /9,?321\.77|6,?204\.55|Zzfern Importgift|last_import_stats|66,?117/;
+const ORG_FACTS = /9,?321\.77|6,?204\.55|Zzfern Importgift|last_import_stats|66,?117|zz_mail_secret|912,?345/;
 // Any way an answer says that somebody gives: the key, the count, or the words.
 const WHO_GIVES = /"(gives|alsoGives?|giving)":(?!null)|already gives?\b|somebody who gives|have given|"donor"/;
+// Where the rows behind an hours figure are read: the same words for everybody, whether or not they give.
+const HOURS_FROM = /"source":\{"key":"volunteer-hours","params":\{[^{}]*\}\}/g;
 const addDays = (day, n) => { const d = new Date(day + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const textOf = b => (typeof b === "string" ? b : JSON.stringify(b === undefined ? "" : b));
 
@@ -64,7 +69,7 @@ async function seed() {
   await wipe();
   await q(`INSERT INTO orgs (id,name,org_slug,onboarding_complete,plan,subscription_status,org_kind) VALUES ($1,'Zzvireo Garden Trust','vol1-scope',1,'team','active','customer')
            ON CONFLICT (id) DO UPDATE SET plan='team', subscription_status='active', org_kind='customer'`, [ORG]);
-  await q(`UPDATE orgs SET last_import_stats=$2, other_income_this_year=66117.25, onboarded_at=NOW(), staff_mail_enabled=true, emails_enabled=true WHERE id=$1`, [ORG,
+  await q(`UPDATE orgs SET last_import_stats=$2, other_income_this_year=66117.25, annual_budget='912345', smtp_pass='zz_mail_secret', smtp_user='zz_mail_secret', onboarded_at=NOW(), staff_mail_enabled=true, emails_enabled=true WHERE id=$1`, [ORG,
     JSON.stringify({ rows: 9, refused: 1, refusedDollars: 6204.55, largestGifts: [{ name: "Zzfern Importgift", dollars: 9321.77, line: 2 }] })]);
   const hash = bcrypt.hashSync(PW, 4);
   for (const [k, [id, email, role]] of Object.entries(WHO)) {
@@ -103,7 +108,7 @@ async function live() {
   for (const p of paths) {
     const r = await api("GET", p, tok.coord);
     if (r.status === 200) answered.push(p);
-    const said = textOf(r.body);
+    const said = textOf(r.body).replace(HOURS_FROM, "");
     if (GIVING.test(said)) carried.push(p);
     if (ORG_FACTS.test(said)) orgFacts.push(p);
     if (r.status === 200 && WHO_GIVES.test(said) && p !== "/volunteer-hub/import/presets") whoGives.push(p);
@@ -115,12 +120,23 @@ async function live() {
   ok("§6 none says who gives", whoGives.length === 0, whoGives);
   for (const k of ["coord", "staff"]) {
     const signedIn = await api("POST", "/auth/login", null, { email: WHO[k][1], password: PW });
-    ok(`§6 the ${k} sign-in answer carries none of the last import's facts`, signedIn.status === 200 && signedIn.body.org.id === ORG && !/Zzfern|last_import_stats/.test(textOf(signedIn.body)), signedIn.status);
+    ok(`§6 the ${k} sign-in answer carries none of the last import's facts`, signedIn.status === 200 && signedIn.body.org.id === ORG && !/Zzfern|last_import_stats|zz_mail_secret|smtp_/.test(textOf(signedIn.body)), signedIn.status);
   }
   const staffOrg = await api("GET", "/org", tok.staff);
   ok("§6 staff's organization keeps its other income (the control)", /66,?117/.test(textOf(staffOrg.body)) && !/last_import_stats/.test(textOf(staffOrg.body)), staffOrg.status);
+  for (const k of ["admin", "staff"]) for (const p of ["/org", "/me"]) {
+    const r = await api("GET", p, tok[k]);
+    ok(`§6 ${k}'s ${p} keeps the yearly budget and never carries the old mail settings`, /912345/.test(textOf(r.body)) && !/zz_mail_secret|"smtp_/.test(textOf(r.body)), r.status);
+  }
+  // Whatever is planted in the row, a coordinator gets the named fields and nothing else.
+  const { orgForBrowser, COORDINATOR_KEEPS } = require("../server/org/orgForBrowser");
+  const [row] = await q(`SELECT * FROM orgs WHERE id=$1`, [ORG]);
+  const theirs = orgForBrowser({ ...row, a_new_column: "x" }, VOLUNTEER_COORDINATOR), staffs = orgForBrowser({ ...row, a_new_column: "x" }, "staff");
+  ok("§6 a coordinator's organization is the named fields only, so a new column isn't theirs", Object.keys(theirs).every(k => COORDINATOR_KEEPS.includes(k)) && theirs.name === row.name && !("a_new_column" in theirs) && "a_new_column" in staffs, Object.keys(theirs));
+  const money = COORDINATOR_KEEPS.filter(k => /cents|budget|income|revenue|stripe|billing|receipt|smtp|import|price|goal|failed/.test(k));
+  ok("§6 …and none of those fields is about money", money.length === 0, money);
   // Every door that answers with the organization's row goes through the one function.
-  for (const f of ["server/org/me.js", "server/org/routes.js", "server/org/switchOrg.js", "server/org/joinOrg.js", "server/billing/signIn.js", "server/onboard/orderSignin.js"]) {
+  for (const f of ["server/org/me.js", "server/org/routes.js", "server/org/switchOrg.js", "server/org/joinOrg.js", "server/billing/signIn.js", "server/billing/orders.js", "server/onboard/orderSignin.js"]) {
     const src = require("fs").readFileSync(require("path").join(__dirname, "..", f), "utf8");
     const bare = src.match(/\borg: (orgs\[0\]|full\b|\{ \.\.\.org,|org \? \{ \.\.\.org,)|res\.json\((orgs\[0\]\)|\{ \.\.\.org,)/g) || [];
     ok(`§6 ${f} answers with orgForBrowser, never the stored row`, /orgForBrowser\(/.test(src) && bare.length === 0, bare);
@@ -134,7 +150,37 @@ async function live() {
     ok(`§6 ${m} ${p} is refused with the role's own sentence`, r.status === 403 && r.body.error === "coordinator_scope" && /volunteers and hours/.test(r.body.message), r.status);
   }
 
+  // FIX-172 · the nine a volunteer's window asks, answered, and with no giving in any of them. Zzlark gives AND volunteers.
+  await q(`INSERT INTO donors (id,org_id,name,email,total_giving,gift_count,last_gift_date,person_types,created_by,created_by_name) VALUES ('d_vol1s_new',$1,'Zztern Newhelper','d_vol1s_new@example.org',4411.07,1,$2,'["donor"]','system:test','test')`, [ORG, civilDay()]);
+  const asked = [["GET", `/donors/${BOTH}/volunteer-hours`], ["POST", `/donors/${BOTH}/volunteer-hours`, { hours: 2, date: civilDay() }], ["GET", `/donors/${BOTH}/volunteer-hours.csv`], ["GET", `/donors/${BOTH}/volunteer-profile`],
+    ["POST", `/donors/d_vol1s_new/make-volunteer`, {}], ["POST", `/donors/${BOTH}/volunteer-link`, {}], ["PATCH", `/donors/d_vol1s_new/volunteer-record`, { hoursPerWeek: 3 }],
+    ["POST", `/donors/d_vol1s_new/volunteer-status`, { status: "paused" }], ["POST", `/donors/d_vol1s_new/volunteer-status/undo`, {}], ["POST", `/donors/d_vol1s_new/volunteer-qualifications`, { kind: "skill", name: "Driving" }]];
+  for (const [m, p, body] of asked) {
+    const r = await api(m, p, tok.coord, body), said = textOf(r.body).replace(HOURS_FROM, "");
+    ok(`§6 a coordinator's ${m} ${p.replace(/d_vol1s_\w+/, ":id")} is answered, with no giving in it`, r.status < 300 && !GIVING.test(said) && !WHO_GIVES.test(said), [r.status, (said.match(GIVING) || said.match(WHO_GIVES) || [])[0], said.slice(0, 200)]);
+  }
+  for (const [m, p] of [["GET", `/donors/${BOTH}`], ["GET", `/donors/${BOTH}/profile`], ["GET", `/donors/${BOTH}/pledges`], ["POST", `/donors/${BOTH}/gifts`]]) {
+    const r = await api(m, p, tok.coord);
+    ok(`§6 and ${m} ${p.replace(BOTH, ":id")} is still refused`, r.status === 403 && r.body.error === "coordinator_scope", r.status);
+  }
+
   // ── §7 · the staff emails that carry giving aren't written for one ───────
+  // Nor can one be turned on. The morning email leaves giving out for them, so it can; turning any of them off always works.
+  const cols = { weekly: "notify_weekly", weekInReview: "notify_week_in_review", monthlyReport: "notify_monthly_report", meetingBrief: "notify_meeting_brief", portfolioGifts: "notify_portfolio_gifts", taskAssignments: "notify_task_assignments", stepReminder: "notify_step_reminder" };
+  const refusedOn = [];
+  for (const [k, col] of Object.entries(cols)) {
+    await q(`UPDATE users SET ${col}=false WHERE id=$1`, [WHO.coord[0]]);
+    const r = await api("PUT", "/me/notification-prefs", tok.coord, { [k]: true, morningEmail: true });
+    const [now] = await q(`SELECT ${col} AS v FROM users WHERE id=$1`, [WHO.coord[0]]);
+    if (r.status === 403 && r.body.error === "coordinator_scope" && /volunteers and hours/.test(r.body.message) && now.v === false) refusedOn.push(k);
+    await q(`UPDATE users SET ${col}=true WHERE id=$1`, [WHO.coord[0]]);
+  }
+  ok("§7 the email switches follow the role, and the refusal says why", refusedOn.length === Object.keys(cols).length, refusedOn);
+  const am = await api("PUT", "/me/notification-prefs", tok.coord, { morningEmail: true, weekly: false });
+  ok("§7 …the morning email can be turned on, and the weekly one off", am.status === 200 && am.body.notifications.morningEmail === true && am.body.notifications.weekly === false, am.body);
+  const sOn = await api("PUT", "/me/notification-prefs", tok.staff, { portfolioGifts: true, weekly: true });
+  ok("§7 …and staff turn on what they like (the control)", sOn.status === 200 && sOn.body.notifications.portfolioGifts === true, sOn.status);
+  await q(`UPDATE users SET notify_weekly=true WHERE id=$1`, [WHO.coord[0]]);
   // Composed only (dryRun): nothing is sent and nothing is reserved. Every one of the three people has all four turned on.
   const today = civilDay();
   const run = (path, body) => api("POST", path, tok.admin, { dryRun: true, ...body }).then(r => r.body);
@@ -182,12 +228,21 @@ async function live() {
   ok("§8 a coordinator's file preview doesn't say who gives", !WHO_GIVES.test(words.coord.prev), words.coord.prev);
   const yes = await api("POST", "/volunteer-hub/applications/va_vol1s_giver/approve", tok.coord, {});
   ok("§8 approving one says they were on file, and not that they give", yes.status === 200 && /already on file/.test(yes.body.message) && !WHO_GIVES.test(textOf(yes.body)), yes.body);
-  // An import undone: somebody who gave since is kept, and the coordinator is told only that they have something on their record.
-  const imp = await api("POST", "/volunteer-hub/import", tok.coord, file("vol1s-imported@example.org"));
-  const [added] = await q(`SELECT id FROM donors WHERE org_id=$1 AND email='vol1s-imported@example.org'`, [ORG]);
-  await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ('g_vol1s_since',$1,$2,25,$3,'cash','system:test','test')`, [ORG, added.id, today]);
-  const undone = await api("POST", `/volunteer-hub/import/${imp.body.importId}/undo`, tok.coord, {});
-  ok("§8 undoing a file keeps somebody with a gift, and doesn't say why in giving's words", undone.status === 200 && undone.body.kept.length === 1 && !!undone.body.kept[0].reason && !WHO_GIVES.test(textOf(undone.body)), undone.body);
+  // An import undone: one is kept for a gift and one for hours this file didn't write. A coordinator reads the same words for both.
+  for (const k of ["coord", "staff"]) {
+    const two = { headers: ["Name", "Email", "Date", "Hours"], rows: ["gave", "came"].map(x => ({ Name: `Zz${k} ${x}by`, Email: `vol1s-${k}-${x}@example.org`, Date: today, Hours: "2" })) };
+    const imp = await api("POST", "/volunteer-hub/import", tok[k], two);
+    const idOf = async x => (await q(`SELECT id FROM donors WHERE org_id=$1 AND email=$2`, [ORG, `vol1s-${k}-${x}@example.org`]))[0].id;
+    const gave = await idOf("gave"), came = await idOf("came");
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,25,$4,'cash','system:test','test')`, ["g_vol1s_" + k, ORG, gave, today]);
+    await q(`INSERT INTO volunteer_shifts (id,org_id,person_id,date,hours,created_by,created_by_name) VALUES ($1,$2,$3,$4,1,'system:test','test')`, ["vs_vol1s_" + k, ORG, came, today]);
+    const undone = await api("POST", `/volunteer-hub/import/${imp.body.importId}/undo`, tok[k], {});
+    const why = Object.fromEntries((undone.body.kept || []).map(x => [x.id, x.reason]));
+    const [{ n }] = await q(`SELECT COUNT(*)::int AS n FROM donors WHERE id = ANY($1) AND deleted_at IS NULL`, [[gave, came]]);
+    ok(`§8 undoing a file keeps both people (${k})`, undone.status === 200 && Object.keys(why).length === 2 && n === 2, undone.body);
+    ok(k === "coord" ? "§8 …and a coordinator reads one reason for both, which doesn't say who gives" : "§8 …and staff read which is which (the control)",
+      k === "coord" ? why[gave] === "they have something on their record now" && why[gave] === why[came] && !WHO_GIVES.test(textOf(undone.body)) : /given since/.test(why[gave]) && /hours or a shift/.test(why[came]), why);
+  }
   await wipe();
 }
 
@@ -206,8 +261,13 @@ async function live() {
     "/volunteer-hub/report/export.csv", "/volunteer-hub/kiosk/vsl_1", "/volunteer-hub/checkin",
     "/volunteer-hub/signup-link", "/volunteer-shifts/vs_1", "/volunteer-hours/import",
     "/people/photos",
+    // FIX-172: their own account, whichever organization they are in, and what a volunteer's window asks.
+    "POST /auth/switch-org", "POST /auth/invite/accept", "POST /auth/logout", "POST /me/password", "PUT /me/profile", "PUT /me/bell-prefs", "POST /me/bell-seen", "POST /perf/page-ready",
+    "/donors/d_1/volunteer-hours", "POST /donors/d_1/volunteer-hours", "/donors/d_1/volunteer-hours.csv", "/donors/d_1/volunteer-profile", "POST /donors/d_1/volunteer-link", "POST /donors/d_1/make-volunteer",
+    "POST /donors/d_1/volunteer-status", "POST /donors/d_1/volunteer-status/undo", "PATCH /donors/d_1/volunteer-record", "POST /donors/d_1/volunteer-qualifications",
   ];
-  for (const p of MUST_REACH) ok(`§2 a coordinator may reach ${p}`, coordinatorMayReach(p) === true, p);
+  const reaches = line => { const [m, p] = line.includes(" ") ? line.split(" ") : ["GET", line]; return coordinatorMayReach(p, m); };
+  for (const p of MUST_REACH) ok(`§2 a coordinator may reach ${p}`, reaches(p) === true, p);
 
   // ── §3 · what a coordinator MUST NOT reach ──────────────────────────────
   // Money, donors, and everything that is somebody else's job. An allowlist
@@ -222,8 +282,11 @@ async function live() {
     "/people", "/people/d_1", "/people/d_1/roles", "/people/everyone-breakdown",
     // The near-misses that a sloppy prefix would let through.
     "/donorsomething", "/peopleexport", "/people/photos/d_1", "/volunteers-of-other-things",
+    // FIX-172: beside the nine, and beside their own account. The whole path and the method, never the start of one.
+    "/donors/d_1/volunteer-hoursx", "/donors/d_1/volunteer-hours/x", "/donors/d_1/x/volunteer-hours", "/donors/volunteer-hours", "DELETE /donors/d_1/volunteer-hours", "/donors/d_1/volunteer-link", "DELETE /donors/d_1", "PATCH /donors/d_1",
+    "/me/anything-new", "/auth/switch-org", "PUT /me/phone-alerts", "/groups", "/email-templates", "/public-pages/volunteers",
   ];
-  for (const p of MUST_NOT_REACH) ok(`§3 a coordinator is refused ${p}`, coordinatorMayReach(p) === false, p);
+  for (const p of MUST_NOT_REACH) ok(`§3 a coordinator is refused ${p}`, reaches(p) === false, p);
 
   // ── §4 · the roster hands a coordinator no giving ───────────────────────
   // The allowlist lets them READ the roster; this is the other half of the
