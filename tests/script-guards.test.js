@@ -300,6 +300,10 @@ const GUARDED_WRITERS = [
   // FIX-146: marks people who pressed unsubscribe before the link marked the person; --apply (and --moved) writes only that
   // mark through writerDbUrl, stamped system:fix146. org_creo and the demo left out.
   "fix146-unsubscribed-then-moved",
+  // FIX-153: do not ask for money on people whose imported "Do Not Solicit" was stored as Do not contact, and the mark a kept
+  // field names. Read only by default (the session is set read-only); --apply only adds marks, through writerDbUrl, stamped
+  // system:fix153-repair. org_creo and the demo left out.
+  "fix153-do-not-repair",
   // HONEST-12 item 4: drafts Mark not thanked brought back while their thank-you task stayed done; --apply opens the
   // task or step again. Dry run by default; --apply writes through writerDbUrl, stamped system:honest12-thanks-repair.
   // org_creo and the demo left out.
