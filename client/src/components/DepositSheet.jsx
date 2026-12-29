@@ -45,6 +45,9 @@ const cents = c => fmtFull((Number(c) || 0) / 100);
 // deposit has been undone: until then, a slip that is read again or changed is still this sheet's slip.
 const newSlipId = () => "imp_" + Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, "0")).join("");
 const LOST = "Steward lost the connection before it heard back. Press Record again. If this deposit is already in, it won't be recorded twice.";
+// No word on whether it was saved: the connection dropped, or something in front of Steward answered for it (a 502, 503 or 504 page
+// while the server restarts). Steward's own refusals carry a code, and keep their own sentence.
+const noWord = e => isNetworkFailure(e) || (!!e && [502, 503, 504].includes(e.status) && e.code !== "busy" && !/^[a-z]+(_[a-z]+)*$/.test(String(e.error || "")));
 
 export function DepositSheetModal({ onClose, onRecorded, today }) {
   const [paste, setPaste] = useState("");
@@ -227,7 +230,7 @@ export function DepositSheetModal({ onClose, onRecorded, today }) {
     } catch (e) {
       rethrowProgrammerError(e);
       if (e.code === "deposit_undone") wasUndone.current = true;
-      setErr(isNetworkFailure(e) ? LOST : errorMessage(e, "Steward could not record that deposit."));
+      setErr(noWord(e) ? LOST : errorMessage(e, "Steward could not record that deposit."));
     }
     setBusy(false);
   };

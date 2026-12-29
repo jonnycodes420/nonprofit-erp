@@ -9,7 +9,8 @@
 // the process really died (signalCode SIGKILL), or for { cut } and { fail } that the file is gone.
 // FIX-255: { at, n } ends the process once the n-th such statement has answered, in a transaction or out of one, and { fail, n } answers
 // the n-th with an error and ends nothing, as a statement that took too long does. `only` is a text its values must hold (an
-// organization's id), so that the server's own work beside the request is never counted.
+// organization's id), so that the server's own work beside the request is never counted. { hold, n } ends nothing: the n-th has its answer kept
+// back for `ms`, and the file is gone once it is being held, so that somebody else's work can be put in between.
 "use strict";
 let seen = 0;
 const fs = require("fs"), ARM = process.env.KILL_AT_COMMIT;
@@ -24,11 +25,15 @@ if (ARM) {
     if (!arm) { if (commit || back) this.inTx = this.hit = false; return send.call(this, c, ...rest); }
     if (back) this.inTx = this.hit = false;
     const values = JSON.stringify((c && c.values) || (Array.isArray(rest[0]) ? rest[0] : []));
-    if (arm.at || arm.fail) {
-      if (!new RegExp(arm.at || arm.fail, "i").test(text) || (arm.only && !values.includes(arm.only)) || ++seen !== (arm.n || 1)) return send.call(this, c, ...rest);
+    if (arm.at || arm.fail || arm.hold) {
+      if (!new RegExp(arm.at || arm.fail || arm.hold, "i").test(text) || (arm.only && !values.includes(arm.only)) || ++seen !== (arm.n || 1)) return send.call(this, c, ...rest);
       seen = 0;
       const cb = typeof rest[rest.length - 1] === "function" ? rest.pop() : null;   // the pool asks with a callback, a transaction with a promise
       if (arm.at) { const p = send.call(this, c, ...rest).then(die); return cb ? void p.catch(cb) : p; }
+      if (arm.hold) {
+        const p = send.call(this, c, ...rest).then(r => { fs.rmSync(ARM, { force: true }); return new Promise(ok => setTimeout(() => ok(r), arm.ms || 1000)); });
+        return cb ? void p.then(r => cb(null, r), cb) : p;
+      }
       fs.rmSync(ARM, { force: true });
       const e = Object.assign(new Error("canceling statement due to statement timeout"), { code: "57014" });
       return cb ? void process.nextTick(cb, e) : Promise.reject(e);

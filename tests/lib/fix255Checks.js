@@ -5,8 +5,9 @@
 // three days before; a $20 bookstore payment. A server of its own dies, or has one statement fail, at each place the save goes through
 // (killAtCommit.js). What is left is read from the rows, never from an answer.
 //
-// Seen red: on main, 47 of the 93 checks of the suite. With one thing taken out: the transaction, 28; the sheet's id, 12; the question, 4;
+// Seen red: on main, 47 of the suite's first 93 checks. With one thing taken out: the transaction, 28; the sheet's id, 12; the question, 4;
 // the line in depositKnown.js, 2.
+// The colleague's merge and the Trash (review, round 1) were seen red at b1b3df8f: a deadlock, and two gifts on somebody who was gone.
 "use strict";
 const { spawn } = require("child_process");
 const fs = require("fs"), net = require("net"), os = require("os"), path = require("path");
@@ -71,7 +72,7 @@ async function left(o) {
       (SELECT COUNT(*) FROM gifts g WHERE org_id=$1 AND NOT EXISTS (SELECT 1 FROM imports i WHERE i.reversed_at IS NULL AND i.id IN (g.import_id, SUBSTR(g.deposit_ref, 13))) AND (import_id IS NOT NULL OR deposit_ref IS NOT NULL))::int AS loose,
       (SELECT COUNT(*) FROM events_outbox WHERE org_id=$1 AND relayed_at IS NULL)::int AS untold,
       (SELECT COUNT(*) FROM donors d CROSS JOIN LATERAL (SELECT ROUND(COALESCE(SUM(amount),0)*100) AS c, COUNT(*) AS n FROM gifts g WHERE g.donor_id=d.id) t
-        WHERE d.org_id=$1 AND (ROUND(COALESCE(d.total_giving,0)::numeric*100) <> t.c OR COALESCE(d.gift_count,0) <> t.n))::int AS off`, [o.id]);
+        WHERE d.org_id=$1 AND d.deleted_at IS NULL AND (ROUND(COALESCE(d.total_giving,0)::numeric*100) <> t.c OR COALESCE(d.gift_count,0) <> t.n))::int AS off`, [o.id]);
   r.open = (((await api("GET", "/finance/deposits/open", o.tok)).body || {}).gifts || []).map(g => g.cents).join();
   return r;
 }
@@ -136,6 +137,8 @@ async function fix255Checks() {
   const again = async () => {
     const o = await set("again"), two = await set("other"), body = o.slip(), r = await press(o, body);
     alike("recorded once, the slip is whole", { status: r.status, ...await left(o) }, { status: 201, ...WHOLE });
+    const order = (await q("SELECT ROUND(amount*100)::int AS c FROM gifts WHERE org_id=$1 AND import_id=$2 ORDER BY created_at", [o.id, r.body.id])).map(g => g.c).join(" ");
+    ok("its gifts stand in the order of the slip", order === "5000 6000 10000 7000 8000", order);
     const t = await press(o, body);
     alike("the same press again is told what is in, and nothing is written", { status: t.status, already: t.body.already, id: t.body.id, held: `${t.body.depositGifts} ${t.body.depositCents}`, ...await left(o) }, { status: 200, already: true, id: r.body.id, held: "6 51000", ...WHOLE });
     const CHANGED = "This slip was already recorded, before your last change. Undo that deposit first, then record it again.";
@@ -174,10 +177,53 @@ async function fix255Checks() {
     const p = await set("tabs"), [c, d] = await Promise.all([press(p, p.slip()), sleep(60).then(() => press(p, p.slip()))]);
     alike("two tabs with the same slip record it once, and the second is asked", { told: [c.status, d.status].sort().join(), ...await left(p) }, { told: "201,409", ...WHOLE });
   };
+
+  // A colleague merges somebody on the slip, or puts them in the Trash, while it is being saved. `hold` is where the save stands
+  // still for a second and a half meanwhile.
+  const GONE = "Somebody on this slip was merged or moved to the Trash since you read it, so nothing was recorded. Read the slip again.";
+  const meanwhile = async ([what, hold, who, how, fits], i) => {
+    const o = await set("m" + i), w = await breakable("m" + i), body = o.slip(), kept = await person(o.tok, "Bea Hart");
+    const [{ id }] = await q("SELECT id FROM donors WHERE org_id=$1 AND name=$2", [o.id, who]), start = await left(o);
+    try {
+      w.arm({ only: o.id, hold, ms: 1500 });
+      const slip = w.press(o, body);
+      for (let n = 0; !w.fired() && n < 400; n++) await sleep(25);
+      const theirs = how === "merge" ? await api("POST", "/data-health/merge", o.tok, { keptId: kept, mergedId: id, choices: {} }) : await api("DELETE", `/donors/${id}`, o.tok);
+      const r = await slip;
+      const [{ lost }] = await q("SELECT COUNT(*)::int AS lost FROM gifts g JOIN donors d ON d.id=g.donor_id WHERE g.org_id=$1 AND g.import_id IS NOT NULL AND d.deleted_at IS NOT NULL", [o.id]);
+      ok(`${what}: the colleague's change goes through`, theirs.status < 300, [theirs.status, said(theirs)]);
+      ok(`${what}: no gift of the slip is on somebody who is gone`, lost === 0, lost);
+      if (fits) alike(`${what}: the slip is saved first, whole`, { status: r.status, ...await left(o) }, { status: 201, ...WHOLE, thanks: 4 });   // the merge folds one person's two thank-yous into one
+      else {
+        ok(`${what}: she is told why, and to read the slip again`, r.status === 409 && said(r) === GONE, [r.status, said(r)]);
+        const l = await left(o);
+        alike(`${what}: nothing of the slip is saved`, { gifts: l.gifts, deposits: l.deposits, marks: l.marks, payments: l.payments, paid: l.paid }, { gifts: start.gifts, deposits: 0, marks: 0, payments: 0, paid: 0 });
+      }
+      const s = await assertSurfacesAgree(o.id, { token: o.tok, q, soft: true, label: what });
+      ok(`${what}: every screen agrees on the money`, s.ok, s.diffs.slice(0, 4));
+    } finally { await w.end(); }
+  };
+  const ON = "UPDATE gifts SET deposited_on", READ = "SELECT actor_user_name AS who FROM imports";   // the check has gone on; the slip has just been read again
+  const RACES = [
+    ["the older check's person is merged as the check goes on", ON, "Ben Cole", "merge", true],
+    ["a person on the slip is merged once it has been read", READ, "Ana Birch", "merge", false],
+    ["the older check's person goes to the Trash once it has been read", READ, "Ben Cole", "trash", false],
+  ];
+  const early = async () => {
+    const o = await set("early"), w = await breakable("early"), body = o.slip();
+    try {
+      w.arm({ only: body.depositId, fail: "SELECT \\* FROM imports WHERE id" });
+      const r = await w.press(o, body);
+      ok("the look for this sheet's deposit fails: she is never told what isn't known", w.fired() && r.status === 503 && /^Steward lost the connection before it heard back\. Press Record again\./.test(said(r) || ""), [w.fired(), r.status, said(r)]);
+    } finally { await w.end(); }
+    alike("the look for this sheet's deposit fails: nothing is saved", await left(o), o.start);
+  };
+  if (only === "races") return void await Promise.all([early(), ...RACES.map(meanwhile)]);
   if (only === "again") return void await Promise.all([again(), atOnce()]);
   if (only) return void await Promise.all(PLACES.filter(p => p[0].startsWith(only)).map((p, i) => broken(p, i)));
   await Promise.all([again(), atOnce(),
     ...[["the answer to the save itself is lost", { cut: "INSERT INTO imports" }], ["starting what follows its gifts fails", { fail: "SET relayed_at = NOW.. WHERE id = ANY", only: "" }], ["the audit entry fails", { fail: "SELECT id, name, source_filename, donors_created" }]].map(late)]);
+  await Promise.all([early(), ...RACES.map(meanwhile)]);
   for (let i = 0; i < PLACES.length; i += 5) await Promise.all(PLACES.slice(i, i + 5).map((p, k) => broken(p, i + k)));
 }
 module.exports = { fix255Checks };

@@ -12,7 +12,9 @@
 //                          with these done gift by gift, and the typed gift was refused; now they take under 5.
 //
 //   open(deps, orgId, { funds, today })       before the transaction. Builds the chart of accounts if there is none.
-//   people(deps, slip, orgId, ids)            inside it, before the first gift. Holds their rows, in the order every other door takes them
+//   people(deps, slip, orgId, ids)            inside it, before anything of theirs. Holds their rows, in the order every other
+//                                             door takes them. false: one of them is gone (merged, or in the Trash)
+//   added(slip, id, name)                     a person the slip itself has just added
 //   apart(what, fn)                           a step that may say no without stopping the deposit
 //   close(query, run, slip, orgId)            inside it, after the last gift. Gives back the gifts' events, to relay after the save.
 "use strict";
@@ -28,11 +30,14 @@ async function open({ query, ensureOrgLedger }, orgId, { today }) {
 }
 
 async function people({ query, membersAmong }, slip, orgId, ids) {
-  const rows = await query(`SELECT d.id, d.name, d.gift_count FROM donors d WHERE d.org_id=? AND d.id = ANY(?::text[]) ORDER BY d.id FOR NO KEY UPDATE OF d`, [orgId, ids]);
+  const rows = await query(`SELECT d.id, d.name, d.gift_count FROM donors d WHERE d.org_id=? AND d.id = ANY(?::text[]) AND d.deleted_at IS NULL ORDER BY d.id FOR NO KEY UPDATE OF d`, [orgId, ids]);
   slip.names = new Map(rows.map(r => [r.id, r.name]));
   slip.before = new Map(rows.map(r => [r.id, Number(r.gift_count) || 0]));
+  if (rows.length !== new Set(ids).size) return false;
   slip.members = await membersAmong(orgId, ids);
+  return true;
 }
+const added = (slip, id, name) => { slip.names.set(id, name); slip.before.set(id, 0); };
 
 // A step that may rightly say no (somebody else renewed that membership first) is apart: its no is taken back and logged, and the
 // gift stands, as at every other door. Anything else that goes wrong stops the deposit.
@@ -75,4 +80,4 @@ async function close(query, run, slip, orgId) {
   return g.map(x => x.eventId);
 }
 
-module.exports = { open, people, apart, close };
+module.exports = { open, people, added, apart, close };

@@ -457,6 +457,14 @@ app.post("/deposits/plan", requireAuth, wrap(async (req, res) => {
 const NOT_SAVED = "Steward couldn't record this deposit, so nothing from it was saved. Press Record again.";
 const NO_WORD = "Steward lost the connection before it heard back. Press Record again. If this deposit is already in, it won't be recorded twice.";
 app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res) => {
+  const at = { sure: false };   // sure: it is known that no deposit is in under this sheet's id
+  try { return await recordSlip(req, res, at); } catch (e) {
+    if (res.headersSent || (Number(e.status) >= 400 && Number(e.status) < 500)) throw e;
+    console.error("[deposit] a step outside the save failed org=%s rid=%s", req.user.orgId, req.id || "-", e);
+    return res.status(503).json({ error: "deposit_not_saved", message: at.sure ? NOT_SAVED : NO_WORD });
+  }
+}));
+async function recordSlip(req, res, at) {
   const orgId = req.user.orgId;
   const org = await orgTz(orgId);
   const today = orgToday(org);                                     // ORG_TZ_SEAM_OK
@@ -473,7 +481,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     if (a.status === 200 && req.audit) req.audit.skip("the same press of Record again: nothing was written");
     return res.status(a.status).json(a.body);
   };
-  { const { was } = await ONCE.find(orgId, givenId); if (was) return again(was); }
+  { const { was } = await ONCE.find(orgId, givenId); if (was) return again(was); at.sure = true; }
 
   // BUILD-95 — the cheque photographs, stored BEFORE any gift is written, so
   // a gift is never written pointing at bytes that failed to save. A photo
@@ -535,9 +543,16 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     // SAFE-5 item 1: a line far outside the pattern asks first, like the gift form (server/imports/depositFar.js)
     { const far = await require("./depositFar").depositFarAsk(query, orgId, plan.lines, body.confirmFarOutsideLines); if (far) refuse(409, far); }
 
-    // FIX-86 item 5: the gifts on file this slip names go on its deposit, first and all together. One that another deposit
-    // took since she read the slip stops everything here, before a gift is written.
+    // THE PEOPLE FIRST, THEN THEIR GIFTS: the order every other door takes them in (server/donors/manyGifts.js), or a colleague merging
+    // one of them meanwhile and this slip would each hold what the other waits for. Held until the slip is saved, so nobody on it can
+    // be merged or put in the Trash under it. One who was, since the plan was read, stops it here.
     const onIds = plan.lines.filter(l => l.state === "on_file" && l.goesOn).map(l => l.onFileGiftId);
+    const onSlip = plan.lines.filter(l => l.donorId && (l.state !== "on_file" || l.goesOn)).map(l => l.donorId);
+    if (!await SLIP.people({ query, membersAmong }, slip, orgId, onSlip))
+      refuse(409, { error: "deposit_not_ready", message: "Somebody on this slip was merged or moved to the Trash since you read it, so nothing was recorded. Read the slip again.", counts: plan.counts, totals: plan.totals });
+
+    // FIX-86 item 5: the gifts on file this slip names go on its deposit, before any new one and all together. One that another deposit
+    // took since she read the slip stops everything here, before a gift is written.
     if (onIds.length) {
       const put = await MARKS.putOn(DB.countedClient(DB.ambientClient()), orgId, onIds,
         { batchId: importId2, importId: importId2, day: depositDate, ref: MARKS.runRef(importId2), who: actorInfo });
@@ -563,11 +578,11 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
          `Added from the deposit of ${depositDate}.`, actorInfo.id, actorInfo.name, importId2,
          np.email ? np.email.toLowerCase() : "", np.phone || "", np.address || null, np.city || null, np.state || null, np.zip || null]);
       newDonorIds.set(key, did);
+      SLIP.added(slip, did, l.donorName);
       created.donors++;
     }
 
     await PEOPLE.snapshot(query, orgId, importId2, plan.lines.filter(l => l.state === "placed").map(l => l.donorId));   // FIX-95: the stage and roles a gift below may change
-    await SLIP.people({ query, membersAmong }, slip, orgId, [...plan.lines.filter(l => l.state === "placed").map(l => l.donorId), ...newDonorIds.values()]);
     const pledges = new Set();
     let orgLine = null;   // what is far outside for this organization, read once for the slip
     const saidYes = new Set((Array.isArray(body.confirmFarOutsideLines) ? body.confirmFarOutsideLines : []).map(Number));   // HONEST-16
@@ -631,7 +646,8 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
       }
     }
     const giftIds = written.map(w => w.giftId);
-    await run("UPDATE gifts SET import_id=? WHERE org_id=? AND id = ANY(?::text[])", [importId2, orgId, giftIds]);
+    // One transaction is one NOW(), so each gift is stamped a thousandth after the one above it: a thank-you lists them as the slip does.
+    await run("UPDATE gifts SET import_id=?, created_at = created_at + (array_position(?::text[], id) - 1) * INTERVAL '1 millisecond' WHERE org_id=? AND id = ANY(?::text[])", [importId2, giftIds, orgId, giftIds]);
     await run("UPDATE interactions SET import_id=? WHERE org_id=? AND gift_id = ANY(?::text[])", [importId2, orgId, giftIds]);
     for (const id of pledges) await recalcPledgePayment(id, orgId);
     const events = await SLIP.close(query, run, slip, orgId);
@@ -686,6 +702,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
       return res.headersSent ? undefined : res.status(503).json({ error: "deposit_not_saved", message: ended === "aborted" ? NOT_SAVED : NO_WORD });
     }
   }
+  at.sure = false;
   if (saved.was) return again(saved.was);
 
   // IT IS IN. Nothing from here on may tell her that it isn't.
@@ -713,7 +730,7 @@ app.post("/deposits/commit", requireAuth, checkWriteAccess, wrap(async (req, res
     chequeFailures,
     reversibleUntil: new Date(Date.now() + DEPOSIT_REVERSE_HOURS * 3600e3).toISOString(),
   });
-}));
+}
 
 // The merge review list — every fold the importer made, newest import first.
 app.get("/import-merges", requireAuth, wrap(async (req, res) => {
