@@ -92,7 +92,7 @@ async function server({ ok, api, q, waitFor, captured, tok, org, giver, never })
   for (const [b, f] of [["<p>Dear {first\nname},</p>", "{first name}"], ["<p>Dear {{first_<b>name</b>}},</p>", "{{first_name}}"], ["<p>Dear {{address2}},</p>", "{{address2}}"]])
     await refused(`plain, ${JSON.stringify(b)}`, (await make("plain", "", { save: { body: b } })).body.id, PLAIN(f));
   // Every field the plain send fills goes, filled, in the subject and the body. The send and the check read one list.
-  const SENDS = /{{[a-z_]+}}/g, all = require("../../server/mail/plainFields").PLAIN_FIELDS, src = require("fs").readFileSync(require("path").join(__dirname, "../../server/boot/helpers-4.js"), "utf8");
+  const SENDS = /{{[a-z_]+}}/g, all = require("../../server/mail/emailCompose").PLAIN_FIELDS, src = require("fs").readFileSync(require("path").join(__dirname, "../../server/boot/helpers-4.js"), "utf8");
   ok("§9 the plain send fills from that list and from nowhere else", all.includes("last_name") && !(src.slice(src.indexOf("async function legacyCampaignBody"), src.indexOf("async function runCampaignSend")).match(SENDS) || []).length);
   const every = all.map(f => `{{${f}}}`).join(" / "), at = captured.length, id = (await make("plain", every, { subject: every })).body.id, sentAll = await api("POST", `/campaigns/${id}/send`, tok, {});
   if (sentAll.status === 200) await over(id);

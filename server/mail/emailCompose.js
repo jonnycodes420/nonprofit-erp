@@ -226,9 +226,19 @@ async function campaignPreflight(campaign, orgId) {
 // `unfilled`: the fields nobody filled, as she wrote them. Empty when only something else is wrong.
 const answer = (problems, unfilled) => (problems.length ? { ok: false, problems, unfilled, message: refusalSentence(problems) } : { ok: true, unfilled: [] });
 
+// FIX-277: the fields a plain campaign fills. The send (legacyCampaignBody) and the check below both fill with this, so a
+// field the send fills is never refused, and one it doesn't fill is never missed. Two steps, in this order: the name after
+// "Dear" or "Hi" ({{donor_name}}, {{full_name}} or {{name}}, shared/greeting.js), then the list, spelled exactly.
+const PLAIN_FIELDS = ["first_name", "last_name", "donor_name", "org_name", "gift_amount", "last_gift_amount", "total_giving", "year"];
+// `greeting` is the name to greet and `valueOf(field)` the words, both already escaped for where they go.
+async function plainFiller(greeting, valueOf) {
+  const { greetMerge } = await import("../../shared/greeting.js");
+  return words => PLAIN_FIELDS.reduce((s, f) => s.replaceAll(`{{${f}}}`, () => valueOf(f)), greetMerge(words, greeting));
+}
+
 // FIX-277: what a plain campaign would still show once its fields are filled. "Dear ," is left to the send gate, as before.
 async function plainPreflight(campaign) {
-  const BK = await import("../../shared/brandKit.js"), fill = await require("./plainFields").plainFiller("x", () => "x");   // the send's own
+  const BK = await import("../../shared/brandKit.js"), fill = await plainFiller("x", () => "x");   // the send's own
   const left = new Set();
   for (const w of [campaign.subject, campaign.body]) {
     for (const raw of UNFILLED.unfilledAfter(w, fill)) left.add(raw);
@@ -348,7 +358,7 @@ async function campaignFromTemplate(req, res, { run, uuid, actor }) {
 }
 
 module.exports = {
-  campaignFromTemplate,
+  campaignFromTemplate, PLAIN_FIELDS, plainFiller,
   configure, blocksMod, hasBlocks, orgRenderContext, personFields, sampleFields, giveLink,
   render, withFooter, subjectFor, blockingProblems, refusalSentence, campaignPreflight, missedTime, templateFor, templateTextFor, toArray, templateMergeGaps,
 };
