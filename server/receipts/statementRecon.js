@@ -46,9 +46,12 @@ function lineOf(key, rows) {
     rows: sorted.slice(0, ROWS), rest: rest.length ? { n: rest.length, cents: add(rest, r => r.cents) } : null };
 }
 
+// All giving dated in the year. The review asks for it before the plan is worked out, so neither waits for the other.
+const yearFigure = (query, orgId, year, today) => givingBetween(query, orgId, { from: `${year}-01-01`, to: `${year}-12-31`, today, byId: true });
+
 // `plan` is planYear's; `papers` the statements on the screen, [{ key, donorId, name, cents }] (the run's own), which can be
 // behind the gifts as they are now. Returns the figures in cents and the lines between them.
-async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
+async function reconcile(query, orgId, plan, { today, papers = null, figure: early = null } = {}) {
   const { year } = plan, from = `${year}-01-01`, to = `${year}-12-31`;
   const on = new Map();   // gift id -> cents on a statement in this list
   for (const e of plan.entries) for (const l of e.lines) on.set(l.id, l.amountCents);
@@ -88,7 +91,7 @@ async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
     for (const p of papers) if (!now.has(p.key) && p.cents) behind.push({ id: p.key, donorId: p.donorId, name: p.name, date: null, cents: -p.cents });
     if (behind.length) lines.push(lineOf("changed", behind));
   }
-  const figure = await givingBetween(query, orgId, { from, to, today, byId: true });
+  const figure = await (early || yearFigure(query, orgId, year, today));
   const unexplained = figure.cents - (shown + add(lines, l => l.cents));
   if (unexplained) lines.push({ key: "unexplained", cents: unexplained, gifts: null, rows: [], rest: null, sentence: `Not explained by any of these. Don't send until it is: open the gifts for ${year} and tell Steward support.` });
   // People: Reports' count of who gave, and where each of them is.
@@ -115,4 +118,4 @@ async function reconcile(query, orgId, plan, { today, papers = null } = {}) {
   };
 }
 
-module.exports = { reconcile, usd };
+module.exports = { reconcile, yearFigure, usd };

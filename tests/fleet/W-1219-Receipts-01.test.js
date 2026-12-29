@@ -54,8 +54,12 @@ run(async () => {
   await q(`INSERT INTO receipts (id,org_id,donor_id,type,tax_year,receipt_number,amount,deductible_amount,snapshot,pdf_data,created_by,created_by_name)
     SELECT 'r_w1219_'||i,$1,'d_w1219_'||i,'year_end',$3::int,$3::int||'-W'||i,20+i%9,20+i%9,jsonb_build_object('type','year_end','orgLegalName','Fleet Harbor Trust, Incorporated','orgEin','00-4821935','orgAddress','18 Ferry Landing','donorName','Giver '||i,'orgLogo',repeat(md5(i::text),150),'lineItems',(SELECT jsonb_agg(jsonb_build_object('date',mon||' 3, '||$3::int,'kind','gift','amount',(20+i%9)/4.0,'paymentMethod','Check','deductibleAmount',(20+i%9)/4.0) ORDER BY n) FROM unnest(ARRAY['February','March','April','May']) WITH ORDINALITY t(mon,n))),'x',${by} FROM generate_series(1,$2::int) i`, [ORG, N, Y]);
   await q(`INSERT INTO statement_run_items (run_id,org_id,entry_key,receipt_id,change) SELECT 'yer_w1219big',$1,'d:d_w1219_'||i,'r_w1219_'||i,'new' FROM generate_series(1,$2::int) i`, [ORG, N]);
+  // As the database is just after so many rows arrive: it still believes the tables are nearly empty, and plans for that.
+  await q("DELETE FROM pg_statistic WHERE starelid IN ('gifts'::regclass,'donors'::regclass,'receipts'::regclass,'statement_run_items'::regclass)");
+  await q("UPDATE pg_class SET reltuples=1, relpages=GREATEST(relpages, pg_relation_size(oid)/8192) WHERE oid IN ('gifts'::regclass,'donors'::regclass,'receipts'::regclass,'statement_run_items'::regclass)");
   const a = await get(`/receipts/year-end/ready?year=${Y}`), b = await get(`/receipts/year-end/runs?year=${Y}`), c = await get("/receipts/year-end/runs/yer_w1219big");
   ok(`the screen's three reads each open in under ${LIMIT} ms`, [a, b, c].every(x => x.status === 200 && x.ms < LIMIT), [a, b, c].map(x => [x.status, x.ms]));
+  await q("ANALYZE gifts, donors, receipts, statement_run_items");
   ok("the year's sum still foots", b.body.ledger && b.body.ledger.foots && b.body.ledger.runs.yer_w1219big.made === N, b.body.ledger && b.body.ledger.runs);
   const again = await get(`/receipts/year-end/ready?year=${Y}`), p2 = await get("/receipts/year-end/runs/yer_w1219big/statements?page=2&size=25"), who = await get("/receipts/year-end/runs/yer_w1219big/statements?q=Giver%208999");
   ok("a second visit reads the same answer", JSON.stringify(again.body) === JSON.stringify(a.body), { a: a.body, again: again.body });
