@@ -129,6 +129,10 @@ Read this when you touch gifts, `recordGift`, funds and methods, attribution, ca
   linked as it is written become paid installments oldest first, each exactly its gift's amount (a shell's
   remainder is undated). `writePledgeInstallments` only rewrites the schedule of a pledge that exists. A history
   import's pledges carry its run id, so Undo import removes them and their installments.
+  The pledge and its payments are one transaction: there is never one without the other. (FIX-242)
+- **After a meeting, the money goes first and the note last (FIX-242).** The form sends the pledge and the gift through their ordinary
+  routes with a key made of the meeting and the person, so one meeting has one of each whoever presses. A changed amount is
+  said, never written as a second. The note (`server/outreach/meetingNote.js`) never answers that gift's own thank-you.
 - **SECURE-1 (2026-10-28): who may delete money.** A gift, pledge or grant is deleted by the
   person who entered it (`created_by`) or by an admin (`mayEditLogged`), never by another staff
   member. An imported gift (a `system:` actor) is an admin's to delete.

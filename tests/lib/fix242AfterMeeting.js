@@ -1,0 +1,196 @@
+// tests/lib/fix242AfterMeeting.js · FIX-242, called by tests/gifts1-money.test.js §6.
+//
+// A PLEDGE OR GIFT CONFIRMED AFTER A MEETING IS SAVED ONCE, OR SHE IS TOLD IT ISN'T SAVED YET.
+//
+// One press of Save after a meeting is up to three saves. Each case here cuts it off between two of them, presses again,
+// and counts the pledges, payments, gifts, books lines and notes, beside the sentence on screen.
+//
+// RED ON MAIN (all seen): the pledge's or gift's own request fails once and Save again is refused, so the money is lost;
+// the note's answer is lost and the money is never sent; the same note twice at once makes two; a note rewritten after a
+// confirmation records the new amount; a stop between a pledge and its payments leaves a pledge with none.
+//
+// HOW IT GOES RED (planted, seen red, then put back):
+//   · the note sent before the money (MeetingPanels.jsx save)                         → A, B, C, F
+//   · no idempotencyKey on the pledge and the gift                                    → C, D, F, G
+//   · the claim without `AND logged_at IS NULL` (server/outreach/meetingNote.js)        → J
+//   · chips confirmed by their place in the list (chipId answering the index)         → E
+//   · the note closing every contact step (answerSteps without the gift)              → L
+//   · writeRows outside together() (server/pledges/pledgeWrite.js)                    → K
+"use strict";
+const { civilDay } = require("../clock");
+const day = () => civilDay();
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function run({ ORG, tok, login, api, q, ok, person, browser, APP }) {
+  let n = 0;
+  const meet = async (key, name) => {
+    const donor = await person(key, name), ev = `cal_${ORG}_${key}`;
+    await q(`INSERT INTO calendar_events (id,org_id,owner_user_id,provider,provider_event_id,title,starts_at,ends_at,location,person_ids,created_by,created_by_name)
+             VALUES ($1,$2,$3,'google',$1,'Coffee',NOW()-INTERVAL '10 minutes',NOW()-INTERVAL '5 minutes','Harbor Cafe',$4,'system:test','test')`, [ev, ORG, `u_${ORG}`, [donor]]);
+    n++;
+    return { donor, ev };
+  };
+  // pledges/payments/gifts/books/notes, for one person
+  const counts = async d => { const [r] = await q(
+    `SELECT (SELECT COUNT(*) FROM pledges WHERE donor_id=$1) || ' pledges ' || (SELECT COALESCE(SUM(amount),0)::int FROM pledges WHERE donor_id=$1)
+         || ', ' || (SELECT COUNT(*) FROM pledge_installments i JOIN pledges p ON p.id=i.pledge_id WHERE p.donor_id=$1) || ' payments, '
+         || (SELECT COUNT(*) FROM gifts WHERE donor_id=$1) || ' gifts ' || (SELECT COALESCE(SUM(amount),0)::int FROM gifts WHERE donor_id=$1)
+         || ', ' || (SELECT COUNT(*) FROM fin_transactions t JOIN gifts g ON g.id=t.gift_id WHERE g.donor_id=$1) || ' books, '
+         || (SELECT COUNT(*) FROM interactions WHERE donor_id=$1 AND type='meeting') || ' notes' AS s`, [d]); return r.s; };
+  const steps = async d => (await q(`SELECT next_step_label l, COALESCE(close_kind,'open') k FROM threads WHERE org_id=$1 AND donor_id=$2 ORDER BY closed_at NULLS LAST, created_at`, [ORG, d])).map(t => `${t.l}: ${t.k}`).join("; ");
+  const until = async (read, want) => { let v; for (let i = 0; i < 60; i++) { v = await read(); if (v === want) return v; await wait(250); } return v; };
+  const NONE = "0 pledges 0, 0 payments, 0 gifts 0, 0 books, 0 notes", PLEDGE = "1 pledges 500, 1 payments, 0 gifts 0, 0 books, 1 notes", GIFT = "0 pledges 0, 0 payments, 1 gifts 500, 1 books, 1 notes";
+
+  // ── the server's half ──────────────────────────────────────────────────
+  const j = await meet("j242", "Isolde Marrowby");
+  const log = (m, body) => api("POST", `/calendar/events/${m.ev}/log`, tok, body);
+  const same = { note: "Good talk.", nextStep: "Call Isolde", nextStepDate: "2027-02-01", takeaways: "Loves the camp" };
+  const three = await Promise.all([1, 2, 3].map(() => log(j, same)));
+  ok("§6 J the same note pressed three times at once is one note and one step, and each press is told it is saved",
+    three.every(r => r.status === 200) && await counts(j.donor) === "0 pledges 0, 0 payments, 0 gifts 0, 0 books, 1 notes" && await steps(j.donor) === "Call Isolde: open",
+    { said: three.map(r => r.status), counts: await counts(j.donor), steps: await steps(j.donor) });
+  const other = [await log(j, { ...same, note: "Other words." }), await log(j, { ...same, takeaways: "Something else" })];
+  ok("§6 J …and different words, or a different card, are refused as before", other.every(r => r.status === 409 && r.body.error === "already_logged"), other.map(r => r.body));
+
+  // A payment that can't be saved is what a stop between the pledge and its payments leaves: the first is in, the second isn't.
+  const k = await meet("k242", "Osric Penhallow");
+  const plan = { amount: 1200, dueDate: "2027-01-05", installmentCount: 4, frequency: "quarterly", idempotencyKey: `half:${k.donor}` };
+  await q(`CREATE OR REPLACE FUNCTION fix242_stop() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+             IF NEW.org_id = '${ORG}' THEN RAISE EXCEPTION 'stopped here by a test'; END IF; RETURN NEW; END $$`);
+  await q(`DROP TRIGGER IF EXISTS fix242_stop ON pledge_installments`);
+  await q(`CREATE TRIGGER fix242_stop BEFORE INSERT ON pledge_installments FOR EACH ROW EXECUTE FUNCTION fix242_stop()`);
+  let cut, half;
+  try { cut = await api("POST", `/donors/${k.donor}/pledges`, tok, plan); half = await counts(k.donor); }
+  finally { await q(`DROP TRIGGER IF EXISTS fix242_stop ON pledge_installments`); await q(`DROP FUNCTION IF EXISTS fix242_stop()`); }
+  const whole = await api("POST", `/donors/${k.donor}/pledges`, tok, plan);
+  ok("§6 K a pledge whose payments could not be saved is not there without them, and sent again it is whole",
+    cut.status >= 500 && half === NONE && whole.status === 201 && await counts(k.donor) === "1 pledges 1200, 4 payments, 0 gifts 0, 0 books, 0 notes",
+    { cut: cut.status, half, whole: whole.status, after: await counts(k.donor) });
+
+  // The money goes first, so the gift's own thank-you can be open when the note lands. The note never answers it.
+  const give = m => api("POST", `/donors/${m.donor}/gifts`, tok, { amount: 500, date: day(), idempotencyKey: `meeting:${m.ev}:${m.donor}:gift`, askIfOnFile: true });
+  const thanks = async (key, name, { older, typed, first }) => {
+    const m = await meet(key, name);
+    if (older) await q(`INSERT INTO threads (id,org_id,donor_id,next_step_type,next_step_label,due_date,opened_on,created_by,created_by_name,created_at)
+                        VALUES ($1,$2,$3,'follow_up','Older follow-up','2026-01-05','2026-01-02','system:test','test',NOW()-INTERVAL '3 days')`, [`th_${m.donor}`, ORG, m.donor]);
+    const g = await give(m);
+    if (first) await until(() => steps(m.donor), first);   // the gift's own step has opened (or found one in its way)
+    if (older) await until(async () => String((await q(`SELECT COUNT(*)::int n FROM events_outbox e JOIN job_queue j ON j.key = 'ev:' || e.id || ':journeys' AND j.status = 'done' WHERE e.org_id=$1 AND e.payload->>'giftId'=$2`, [ORG, g.body.gift.id]))[0].n), "1");
+    const l = await log(m, { note: "Good talk.", ...(typed ? { nextStep: "Send photos", nextStepDate: "2027-01-05" } : {}) });
+    return { m, codes: [g.status, l.status].join() };
+  };
+  const T = "Send thank-you note";
+  const cases = await Promise.all([
+    thanks("l1", "Perpetua Dunmore", { first: `${T}: open` }).then(async r => ["with no next step the thank-you stays open", r, `${T}: open`]),
+    thanks("l2", "Quillon Ashdown", { first: `${T}: open`, typed: true }).then(async r => ["a next step she typed is the open one, and the thank-you is set aside, never done", r, `${T}: dismissed; Send photos: open`]),
+    thanks("l3", "Rosamund Tilbury", { older: true }).then(async r => ["an older step in its way is answered by the meeting, and then the thank-you opens", r, `Older follow-up: outcome; ${T}: open`]),
+  ]);
+  for (const [what, r, want] of cases) { const got = await until(() => steps(r.m.donor), want); ok(`§6 L ${what}`, r.codes === "201,200" && got === want, { codes: r.codes, got, want }); }
+
+  if (!browser) return;
+  // ── the form, in the app ───────────────────────────────────────────────
+  const lg = (await login()).body;
+  const cors = { "access-control-allow-origin": APP, "access-control-allow-credentials": "true" };
+  const busy = r => r.fulfill({ status: 503, contentType: "application/json", headers: cors, body: JSON.stringify({ error: "Steward is busy, try again.", code: "busy", sentence: "Steward is busy, try again." }) });
+  const PLEDGED = "Great talk. She pledged $500 for the camp.", GAVE = "Great talk. She gave $500 for the camp.";
+  const form = p => p.locator('[data-testid="after-meeting"]').first();
+  const chip = (p, words) => form(p).locator("[data-chip]", { hasText: words }).first();
+  // Opens the form for a new person, writes the note, confirms the chip.
+  const start = async (key, name, note, chipWords, cut = []) => {
+    const m = await meet(key, name);
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, serviceWorkers: "block" });
+    await ctx.addInitScript(([t, u, o]) => { localStorage.setItem("npe_token", t); localStorage.setItem("npe_user", u); localStorage.setItem("npe_org", o); },
+      [lg.token, JSON.stringify(lg.user), JSON.stringify(lg.org)]);
+    const p = await ctx.newPage();
+    for (const [url, how] of cut) { let hit = 0; await p.route(url, async r => (r.request().method() === "POST" && !hit++ ? how(r) : r.continue())); }
+    await p.goto(`${APP}/donors/${m.donor}`, { waitUntil: "domcontentloaded", timeout: 60000 });
+    await p.getByRole("button", { name: "Write it down" }).first().click({ timeout: 30000 });
+    await write(p, note);
+    if (chipWords) await confirmIt(p, chipWords);
+    return { ...m, p, ctx };
+  };
+  const write = async (p, note) => { await form(p).locator("textarea").first().fill(note); const no = form(p).getByRole("checkbox").last(); if (!(await no.isChecked())) await no.check(); };
+  const confirmIt = async (p, words) => { await chip(p, words).locator("button").first().click({ timeout: 15000 }); await chip(p, "✓").waitFor({ timeout: 5000 }); };
+  // Presses Save and reads what she is told: the form's own line, or the profile's once it has closed.
+  const press = async p => {
+    await form(p).locator("button[type=submit]").click();
+    const line = p.locator('[data-testid="after-meeting-said"], [data-testid="dp-meeting-saved"] span');
+    await wait(150);
+    await p.waitForFunction(() => { const f = document.querySelector('[data-testid="after-meeting"]'); const b = f && f.querySelector("button[type=submit]"); return !f || !/Saving/.test(b.innerText); }, null, { timeout: 30000 }).catch(() => {});
+    const text = (await line.first().innerText({ timeout: 5000 }).catch(() => "(nothing)")).replace(/\s+/g, " ").trim();
+    return `${await form(p).count() ? "open" : "closed"}: ${text}`;
+  };
+  const lose = async r => { await r.fetch(); return r.abort("connectionreset"); };   // the server did it, and its answer never came
+  const CASES = {
+    async A() {
+      const c = await start("a242", "Ada Lanewood", PLEDGED, "Pledge $500", [["**/donors/*/pledges", busy]]);
+      await form(c.p).locator('input[id^="next-"]').fill("Send the camp photos");
+      const one = await press(c.p), then = await counts(c.donor), two = await press(c.p);
+      ok("§6 A the pledge's request fails once: nothing is in, and she is told so", one === "open: Steward is busy. The $500 pledge and your note are not saved yet. Press Save again, or turn off the pledge to save your note alone." && then === NONE, { one, then });
+      ok("§6 A …pressed again: one pledge, one payment, one note, and the profile says what was saved", two === "closed: Saved the $500 pledge, your note and the next step." && await counts(c.donor) === PLEDGE, { two, counts: await counts(c.donor) });
+      return c;
+    },
+    async B() {
+      const c = await start("b242", "Bettina Farrow", GAVE, "Gift $500", [["**/donors/*/gifts", busy]]);
+      const one = await press(c.p), then = await counts(c.donor), two = await press(c.p);
+      ok("§6 B the same with a gift: told it is not saved, then one gift, in the books once, and one note", one === "open: Steward is busy. The $500 gift and your note are not saved yet. Press Save again, or turn off the gift to save your note alone." && then === NONE
+        && two === "closed: Saved the $500 gift and your note." && await counts(c.donor) === GIFT, { one, then, two, counts: await counts(c.donor) });
+      return c;
+    },
+    async C() {
+      const c = await start("c242", "Corin Westlake", PLEDGED, "Pledge $500", [["**/calendar/events/*/log", lose]]);
+      const one = await press(c.p), two = await press(c.p);
+      ok("§6 C the note's answer is lost: she is told what is known, and pressed again there is still one of each", one === "open: The $500 pledge is saved. Steward lost the connection before it heard back, so your note may or may not be in. Press Save again. Nothing is recorded twice."
+        && two === "closed: Saved the $500 pledge and your note." && await counts(c.donor) === PLEDGE, { one, two, counts: await counts(c.donor) });
+      return c;
+    },
+    async D() {
+      const c = await start("d242", "Delphine Marsh", PLEDGED, "Pledge $500", [["**/donors/*/pledges", lose]]);
+      const one = await press(c.p);
+      await chip(c.p, "Pledge $500").locator("button").first().click();   // turned off: her note alone, and it still tells the truth
+      const two = await press(c.p);
+      ok("§6 D the pledge's answer is lost and she turns it off: the last line says it is in, because it is", one === "open: Steward lost the connection before it heard back, so the $500 pledge may or may not be in. Press Save again. Nothing is recorded twice."
+        && two === "closed: Saved the $500 pledge and your note." && await counts(c.donor) === PLEDGE, { one, two, counts: await counts(c.donor) });
+      return c;
+    },
+    async E() {
+      const c = await start("e242", "Edmund Hartley", "She pledged $500.", "Pledge $500");
+      await write(c.p, "She pledged $5,000 for the building, not now, she will think about it.");
+      await chip(c.p, "Pledge $5,000").waitFor({ timeout: 15000 });
+      const asks = (await chip(c.p, "Pledge $5,000").innerText()).replace(/\s+/g, " "), one = await press(c.p);
+      ok("§6 E the note changes after she confirmed: the chip asks again, and what she didn't press is not recorded", /^Confirm Pledge \$5,000/.test(asks) && one === "closed: Saved your note."
+        && await counts(c.donor) === "0 pledges 0, 0 payments, 0 gifts 0, 0 books, 1 notes", { asks, one, counts: await counts(c.donor) });
+      return c;
+    },
+    async F() {
+      const c = await start("f242", "Fenella Brook", PLEDGED, "Pledge $500", [["**/calendar/events/*/log", busy]]);
+      const one = await press(c.p);
+      await write(c.p, "Great talk. She pledged $600 for the camp."); await confirmIt(c.p, "Pledge $600");
+      const two = await press(c.p);
+      ok("§6 F the pledge is in and the note is not: she is told which", one === "open: The $500 pledge is saved. Steward is busy. Your note is not saved yet. Press Save again.", one);
+      ok("§6 F …and a changed amount never makes a second", two === "closed: Saved the $500 pledge and your note. The $500 pledge was already saved, so $600 was not. Change it on the profile."
+        && await counts(c.donor) === PLEDGE, { two, counts: await counts(c.donor) });
+      return c;
+    },
+    async G() {
+      const c = await start("g242", "Gideon Falk", GAVE, "Gift $500", [["**/donors/*/gifts", async r => { await r.fetch(); return busy(r); }]]);
+      const one = await press(c.p);
+      ok("§6 G a gift that was saved just before Steward said it was busy is found, never called unsaved", one === "closed: Saved the $500 gift and your note." && await counts(c.donor) === GIFT, { one, counts: await counts(c.donor) });
+      return c;
+    },
+    async H() {
+      const c = await start("h242", "Harriet Vale", GAVE, "Gift $500");
+      await api("POST", `/donors/${c.donor}/gifts`, tok, { amount: 500, date: day() });
+      await form(c.p).locator("button[type=submit]").click();
+      await c.p.getByRole("button", { name: /^It's the same/ }).click({ timeout: 15000 });
+      const line = await c.p.locator('[data-testid="dp-meeting-saved"] span').innerText({ timeout: 15000 }).catch(() => "(nothing)");
+      ok("§6 H \"It's the same, don't save\": the profile says the gift was not recorded, and there is one", line === "Saved your note. The gift was not recorded." && await counts(c.donor) === GIFT, { line, counts: await counts(c.donor) });
+      return c;
+    },
+  };
+  const only = Object.keys(CASES);
+  for (let i = 0; i < only.length; i += 4) await Promise.all(only.slice(i, i + 4).map(async name => {
+    try { const c = await CASES[name](); await c.ctx.close(); } catch (e) { ok(`§6 ${name} ran to its end`, false, String(e.message).slice(0, 400)); }
+  }));
+}
+module.exports = { run };

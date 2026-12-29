@@ -91,34 +91,8 @@ function applyPayments(plan, payments) {
 const PCOLS = ["id", "org_id", "donor_id", "amount", "due_date", "status", "notes", "idempotency_key", "frequency", "installment_count",
                "created_by", "created_by_name", "import_id", "event_id", "gift_type", "campaign_id", "is_match", "matches_gift_id"];
 
-// writePledges(items) → [{ id, created, installments }], in the order given.
-// Each item: { orgId, donorId, amountCents, dueDate, status, notes,
-//   idempotencyKey, importId, eventId, giftType, campaignId, isMatch,
-//   matchesGiftId, createdBy, createdByName, id?,
-//   plan: { schedule, frequency, count, firstDue, undatedOk },
-//   link?: async (pledgeId) => [giftId, …]   gifts to link once it is written }
-// A pledge that conflicts with one already there (the same idempotency key,
-// the same matched gift) is not written again: created false, nothing else.
-// Plans every item before writing any, so a bad schedule writes nothing.
-// opts: { door, history } names the after-change step (LIVE-1) run, a moment
-// later and once, for the people whose pledges were written (recalc: false, a
-// pledge is not money). A caller inside a transaction that runs the step itself
-// after its commit (the file import) passes afterChange: false.
-async function writePledges(items, opts = {}) {
-  if (!items.length) return [];
-  const prepared = [];
-  for (const it of items) {
-    if (!it.orgId || !it.donorId) throw new Error("writePledges: orgId and donorId are required");
-    if (!it.createdBy) throw new Error("writePledges: the actor (createdBy) is required on every pledge");
-    const amountCents = Math.round(Number(it.amountCents));
-    if (!(amountCents > 0)) { const e = new Error("A positive amount is required"); e.code = "bad_amount"; throw e; }
-    const p = it.plan || {};
-    const firstDue = p.firstDue !== undefined ? p.firstDue : it.dueDate;
-    const rows = await planInstallments({ amountCents, schedule: p.schedule, frequency: p.frequency, count: p.count,
-                                          firstDue, undatedOk: !!p.undatedOk });
-    prepared.push({ it, id: it.id || newId("pl"), amountCents, rows,
-                    frequency: p.frequency || it.frequency || null });
-  }
+// The pledges, what they link to, and their payments. Always inside writePledges' one transaction.
+async function writeRows(prepared) {
   const BATCH = 200;
   const madeIds = new Set();
   for (let k = 0; k < prepared.length; k += BATCH) {
@@ -164,6 +138,40 @@ async function writePledges(items, opts = {}) {
                VALUES ${slice.map(() => "(?,?,?,?,?,?,?, CASE WHEN ?::text IS NULL THEN NULL ELSE NOW() END)").join(",")}`,
       slice.flatMap(r => [...r, r[ICOLS - 1]]));
   }
+  return out;
+}
+
+// writePledges(items) → [{ id, created, installments }], in the order given.
+// Each item: { orgId, donorId, amountCents, dueDate, status, notes,
+//   idempotencyKey, importId, eventId, giftType, campaignId, isMatch,
+//   matchesGiftId, createdBy, createdByName, id?,
+//   plan: { schedule, frequency, count, firstDue, undatedOk },
+//   link?: async (pledgeId) => [giftId, …]   gifts to link once it is written }
+// A pledge that conflicts with one already there (the same idempotency key,
+// the same matched gift) is not written again: created false, nothing else.
+// Plans every item before writing any, so a bad schedule writes nothing.
+// opts: { door, history } names the after-change step (LIVE-1) run, a moment
+// later and once, for the people whose pledges were written (recalc: false, a
+// pledge is not money). A caller inside a transaction that runs the step itself
+// after its commit (the file import) passes afterChange: false.
+async function writePledges(items, opts = {}) {
+  if (!items.length) return [];
+  const prepared = [];
+  for (const it of items) {
+    if (!it.orgId || !it.donorId) throw new Error("writePledges: orgId and donorId are required");
+    if (!it.createdBy) throw new Error("writePledges: the actor (createdBy) is required on every pledge");
+    const amountCents = Math.round(Number(it.amountCents));
+    if (!(amountCents > 0)) { const e = new Error("A positive amount is required"); e.code = "bad_amount"; throw e; }
+    const p = it.plan || {};
+    const firstDue = p.firstDue !== undefined ? p.firstDue : it.dueDate;
+    const rows = await planInstallments({ amountCents, schedule: p.schedule, frequency: p.frequency, count: p.count,
+                                          firstDue, undatedOk: !!p.undatedOk });
+    prepared.push({ it, id: it.id || newId("pl"), amountCents, rows,
+                    frequency: p.frequency || it.frequency || null });
+  }
+  // FIX-242: a pledge and its payments are saved together or not at all. A stop between the two left a pledge with no
+  // payments, and sending it again found the pledge there and did not repair it.
+  const out = await SIG.together(() => writeRows(prepared));
   if (opts.afterChange !== false) {
     const byOrg = new Map();
     prepared.forEach((pr, i) => { if (out[i].created) (byOrg.get(pr.it.orgId) || byOrg.set(pr.it.orgId, new Set()).get(pr.it.orgId)).add(pr.it.donorId); });

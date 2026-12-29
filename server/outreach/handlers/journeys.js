@@ -36,6 +36,13 @@ OUTBOX.on("gift.recorded", "journeys", async (raw, deps) => {
   const p = await giftFacts(raw, deps);
   if (!p) return;
   const failed = fires(p) && p.amount > 0 ? await startJourneys(p, deps) : [];
+  // FIX-242: the note of the meeting this gift came from has answered the step that was in its way (server/outreach/meetingNote.js).
+  // A journey that was waiting takes its turn first; a thank-you already opened, or already said, isn't asked for again.
+  if (raw.afterMeeting) {
+    await deps.advanceCultivationPlan(p.orgId, p.donorId, { actorId: "system:journey", actorName: "Steward (journey)" });
+    const [opened] = await deps.query(`SELECT 1 FROM threads WHERE org_id = ? AND opening_gift_id = ?`, [p.orgId, p.giftId]);
+    if (opened || await require("../../core/meetingRecord").isThanked(p.giftId)) return;
+  }
   if (p.thread) await deps.openGiftThread(p.orgId, p.donorId, { giftId: p.giftId, actorId: p.thread.actorId, actorName: p.thread.actorName });
   // SENDS-1: the gift's step is its thank-you; a task written for the same gift a moment earlier is voided.
   await require("../../shared/thankYouOnce").settleThankYous(p.orgId, p.donorId, p.giftId).catch(e => console.error("[thank-you] settle:", e.message));
