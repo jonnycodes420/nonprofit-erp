@@ -167,6 +167,11 @@ jobs:
       - name: Lint guards (no-undef, rules-of-hooks)
         run: npm run lint --prefix client
 
+      # FIX-199 follow-up · the same rule for the server: a name a file uses and never defined answers 500 on the first press
+      # (a donor's portal sign-in did). The self-test plants one and watches it caught. Ten seconds.
+      - name: Undefined names in the server
+        run: node scripts/ci/undef-scan.js --self-test && node scripts/ci/undef-scan.js
+
       # ── TDZ self-references — the one class that reaches a browser past every
       # ── other gate. `const INK = INK;` parses, type-checks, lints clean and
       # passes every server suite, then throws ReferenceError at runtime and

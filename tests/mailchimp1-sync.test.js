@@ -142,8 +142,13 @@ async function seal(token) {
 }
 
 async function reset() {
-  for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
-  await q(`DELETE FROM orgs WHERE id=$1`, [ORG]).catch(() => {});
+  // The server may still be finishing work for the last part (a merge's duplicate check saves its row half a second
+  // later), and a row that lands in here keeps the organization: clear again, until it is gone or say what holds it.
+  for (let i = 1; ; i++) {
+    for (const t of TABLES) await q(`DELETE FROM ${t} WHERE org_id=$1`, [ORG]).catch(() => {});
+    try { return void await q(`DELETE FROM orgs WHERE id=$1`, [ORG]); }
+    catch (e) { if (i === 20) throw e; await new Promise(r => setTimeout(r, 250)); }
+  }
 }
 
 async function setup(push) {
