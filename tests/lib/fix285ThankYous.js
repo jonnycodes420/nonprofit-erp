@@ -16,7 +16,7 @@
 //   · contactStep.js: `declined` answering nobody                                                             → P10
 //   · server/outreach/meetingNote.js: no second answerSteps before openTyped                                   → P14 twice
 //   · server/thanks/giftCloses.js close: newestForStep in place of newestOwed                                   → P15
-//   · contactStep.js holdAll: no gifts held; or giftSignals.js thanked: no `thanking` first                     → P16
+//   · contactStep.js holdAll: no gifts held; giftSignals.js thanked: no `thanking` first; core/thankable.js: no NOWAIT → P16
 //   · contactStep.js tasksFor: no step owner in `thankable`                                                    → P17
 //   · contactStep.js stoodFor: renewals not left out                                                           → P18
 //   · contactStep.js declined: `away` not read                                                                 → P19
@@ -185,22 +185,24 @@ async function run({ ORG, tok, api, q, ok, person }) {
       await is("P15 …and taking that back: each has its own again", d, "$20: task, $40: step", { plan: held });
     })(),
     (async () => {
-      // A couple's gifts are taken in one order by the note and by "Mark as thanked". Somebody else holds the gift with the
-      // lower id: whoever waits for it may not have taken the other one first, or two of them stop each other ("deadlock detected").
-      const a = await who("p19", "Dorothea Wren"), b = await who("p20", "Edmund Wren"), ga = await give(a, 20, 3), gb = await give(b, 30, 3);
-      const [low, high] = ga < gb ? [ga, gb] : [gb, ga], ev = await meet(...(high === ga ? [a, b] : [b, a]));
-      const holding = async act => {
-        const c = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false }); await c.connect(); let going, free = true;
+      // Somebody else holds one of a couple's two gifts and then asks for the other, as deleting a gift does. The note and
+      // "Mark as thanked" wait meanwhile, and may not have kept the other one, or the two stop each other ("deadlock detected").
+      const a = await who("p19", "Dorothea Wren"), b = await who("p20", "Edmund Wren"), ga = await give(a, 20, 3), gb = await give(b, 30, 3), two = [ga, gb].sort();
+      const against = async (first, then, act) => {
+        const c = new (require("pg").Client)({ connectionString: process.env.DATABASE_URL || "postgresql://steward@localhost:5544/steward_loadtest", ssl: false }); await c.connect(); let done = false, other = "taken", early;
         try {
-          await c.query("BEGIN"); await c.query("SELECT id FROM gifts WHERE id=$1 FOR UPDATE", [low]); going = act();
-          for (let i = 0; i < 40; i++) { const [w] = await q(`SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND pg_backend_pid() <> pid AND $1 = ANY(pg_blocking_pids(pid))`, [c.processID]); if (w) break; await wait(50); if (i === 39) free = "nobody waited"; }
-          await q("SELECT id FROM gifts WHERE id=$1 FOR UPDATE NOWAIT", [high]).catch(() => { free = false; });
-        } finally { await c.query("ROLLBACK"); await c.end(); }
-        return { free, status: await going };
+          await c.query("BEGIN"); await c.query("SELECT id FROM gifts WHERE id=$1 FOR UPDATE", [first]); const going = act().then(r => { done = true; return r; });
+          await wait(700); early = done; await c.query("SELECT id FROM gifts WHERE id=$1 FOR UPDATE", [then]).catch(e => { other = e.message; });
+          await c.query("ROLLBACK"); return `${early ? "did not wait" : "waited"}, ${other}, ${await going}`;
+        } finally { await c.end(); }
       };
-      const n1 = await holding(() => note(ev)); await q("UPDATE gifts SET id=id WHERE id=$1", [low]);   // the lower one is stored last now, so an UPDATE in no set order meets the other first
-      const n2 = await holding(async () => (await api("POST", "/acknowledgments/mark", tok, { giftIds: [high, low], via: "email" })).status);
-      ok("§6 P16 a couple: their meeting's note, and \"Mark as thanked\", wait for one gift without holding the other", n1.free === true && n1.status === 200 && n2.free === true && n2.status === 200, { note: n1, mark: n2 });
+      const said = [], mark = async () => (await api("POST", "/acknowledgments/mark", tok, { giftIds: [two[1], two[0]], via: "email" })).status;
+      for (const [x, y] of [two, [...two].reverse()]) { const ev = await meet(a, b); said.push(await against(x, y, () => note(ev))); }
+      for (const [x, y] of [two, [...two].reverse()]) {
+        await q("UPDATE gifts SET id=id WHERE id=$1", [x]);   // stored last now, so an UPDATE in no set order meets the other one first
+        said.push(await against(x, y, mark)); for (const g of two) await api("POST", `/gifts/${g}/not-thanked`, tok); await settle();
+      }
+      ok("§6 P16 a couple: their meeting's note, and \"Mark as thanked\", wait for one gift without holding the other", said.every(s => s === "waited, taken, 200"), said);
     })(),
     (async () => {
       const d = await who("p21", "Florian Teague"); await give(d, 20, 3);

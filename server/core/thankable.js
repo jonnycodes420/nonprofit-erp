@@ -2,11 +2,24 @@
 "use strict";
 
 // Inside a transaction: these gifts stay as they are until it commits, so one being thanked or deleted at the same moment
-// waits, or is waited for. In id order, as every door that takes more than one does.
-const holdGifts = (query, orgId, ids) => query("SELECT id FROM gifts WHERE org_id=? AND id = ANY(?::text[]) ORDER BY id FOR SHARE", [orgId, ids]);
-
-// The other side of it: a door that thanks many at once takes them all first, in the same order.
-const thanking = (query, orgId, ids) => query("SELECT id FROM gifts WHERE org_id=? AND id = ANY(?::text[]) ORDER BY id FOR UPDATE", [orgId, [].concat(ids || []).filter(Boolean).map(String)]);
+// waits, or is waited for. ALL OF THEM OR NONE: a delete holds its own gift and then asks for the day's others, so holding
+// one while waiting for the next would stop them both. While somebody has one, none is kept and it asks again.
+const BUSY = "55P03", PATIENCE_MS = 15000;   // lock_not_available; after that it waits in line like any other
+async function takeAll(query, orgId, ids, how) {
+  const sql = `SELECT id FROM gifts WHERE org_id=? AND id = ANY(?::text[]) ORDER BY id ${how}`, args = [orgId, [...new Set([].concat(ids || []).filter(Boolean).map(String))]];
+  if (!args[1].length) return [];
+  if (args[1].length === 1) return query(sql, args);
+  for (let until = Date.now() + PATIENCE_MS, pause = 10; Date.now() < until; pause = Math.min(200, pause * 2)) {
+    await query("SAVEPOINT thank_gifts");
+    try { const got = await query(sql + " NOWAIT", args); await query("RELEASE SAVEPOINT thank_gifts"); return got; }
+    catch (e) { await query("ROLLBACK TO SAVEPOINT thank_gifts"); if (e.code !== BUSY) throw e; }
+    await new Promise(r => setTimeout(r, pause + Math.floor(Math.random() * 10)));
+  }
+  return query(sql, args);
+}
+const holdGifts = (query, orgId, ids) => takeAll(query, orgId, ids, "FOR SHARE");
+// The other side of it: a door that thanks many at once takes them all first.
+const thanking = (query, orgId, ids) => takeAll(query, orgId, ids, "FOR UPDATE");
 
 // Of these gifts, the ones a Done answered "No thank-you needed" for, while that Done stands.
 const declinedByDone = async (query, orgId, ids) => (await query(
