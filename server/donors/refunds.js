@@ -16,7 +16,7 @@
 // What a refund writes is refundCore.js (CONNECT-5), which a giving source's refund goes through too.
 //
 // FIX-205 · ONCE, HOWEVER OFTEN IT IS PRESSED. The window sends what it showed as left (leftCents): if less or more is left
-// now, it stops before Stripe. Stripe is asked how much of the charge has gone back in all, so when somebody else wrote
+// now, it stops before Stripe. Stripe's refunds of the charge are added up, so when somebody else wrote
 // this refund first (another press, or Stripe's own message) it is not written again. After Stripe has made a refund every
 // path either writes it or says what will: nothing here ever says "nothing happened" once the card was refunded.
 //   GET  /gifts/:id/refunds   what has been refunded, and what is left to refund
@@ -68,7 +68,7 @@ function mount(ctx) {
     const orgId = req.user.orgId, card = !!g.stripe_payment_id, who = actor(req);
     for (let was = k, go = 0; go < 4; go++) {
       if (card) {
-        // Still to write down, by Stripe's own total. An answer without the total: only what appeared since this began.
+        // Still to write down, by Stripe's own refunds. An answer without them: only what appeared since this began.
         const toWrite = back != null ? back - was.known : cents - Math.max(0, was.known - k.known);
         if (toWrite <= 0) {
           if (req.audit) { req.audit.entity("gift", g.id, g.donor_name || null); req.audit.action("refunded"); req.audit.summary(`Pressed Refund for ${usd(cents)} of ${g.donor_name || "a donor"}'s gift. That refund was already on it, so nothing was written`); }
@@ -86,11 +86,11 @@ function mount(ctx) {
         return LATER(cents);
       }
       if (w.moved) { was = w.now; continue; }
-      const { refundId, voided, reissued, netC, full, words } = w;
+      const { refundId, voided, reissued, receiptLeft, netC, full, words } = w;
       if (req.audit) { req.audit.entity("gift", g.id, g.donor_name || null); req.audit.action("refunded");
         req.audit.summary(`Refunded ${usd(cents)} of ${g.donor_name || "a donor"}'s ${usd(was.giftC)} gift on ${day}. Reason: ${reason}`); }
       return { status: 201, body: {
-        refundId, giftId: g.id, cents, full, netCents: netC, stripe: card, voided, reissued,
+        refundId, giftId: g.id, cents, full, netCents: netC, stripe: card, voided, reissued, ...(receiptLeft ? { receiptLeft } : {}),
         sentence: [`Recorded a ${usd(cents)} refund of the ${usd(was.giftC)} gift${full ? ", refunded in full" : `; ${usd(netC)} remains`}.`,
           card ? `Stripe is refunding ${usd(cents)} to the card.` : null,
           ...words].filter(Boolean).join(" "),
@@ -147,10 +147,11 @@ function mount(ctx) {
         // One key for one refund of the gift as it stands. When Stripe took part off the gift itself, only a window that has
         // seen that may start a second refund of the same size: an older one is asking for the first again.
         const key = `steward-refund:${g.id}:${k.rows}:${cents}${seen != null && k.facts > 0 ? `:${k.left}` : ""}`;
+        // Her reason stays in Steward: Stripe refuses a key asked again with other details, and she may word it differently.
         try {
-          const r = await ctx.stripe.refunds.create({ payment_intent: now.stripe_payment_id, amount: cents, metadata: { steward_gift_id: g.id, reason: reason.slice(0, 200) }, expand: ["charge"] },
+          const r = await ctx.stripe.refunds.create({ payment_intent: now.stripe_payment_id, amount: cents, metadata: { steward_gift_id: g.id }, expand: ["charge.refunds"] },
             { stripeAccount: org.stripe_account_id, idempotencyKey: key });
-          if (r.charge && Number.isInteger(r.charge.amount_refunded)) back = r.charge.amount_refunded;
+          back = require("../../shared/numbers/refunds").stripeGivenBackCents(r, cents);
         } catch (e) {
           if (saidNo(e)) return { status: 502, body: { error: "stripe_refused", sentence: `Stripe did not make the refund: ${e.message}. Nothing was recorded.` } };
           console.error(`[refund] gift ${g.id}: Stripe's answer never came (${e.type || e.name})`);

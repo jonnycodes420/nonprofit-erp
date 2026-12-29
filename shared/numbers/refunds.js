@@ -112,5 +112,15 @@ const rowsBack = async (query, orgId, giftIds) => (giftIds.length ? await query(
 // FIX-112 · after an Undo took refund rows away: a gift with some of it left again is no longer refunded in full. `x` binds $n (a transaction's client).
 const unmarkInFull = async (x, orgId, giftIds) => { if (giftIds.length) await x(`UPDATE gifts SET refunded_in_full = FALSE WHERE org_id = $1 AND id = ANY($2::text[]) AND refunded_in_full AND ${NET_AMOUNT("gifts")} > 0`, [orgId, giftIds]); };
 
-module.exports = { heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
+// FIX-205 · EVERYTHING STRIPE HAS GIVEN BACK ON A CHARGE, the refund it just answered with (r, of `cents`) included. The
+// charge's own total isn't used: Stripe doesn't say whether that already counts this one. So the charge's refunds are added
+// up (not the ones that failed or were canceled), with this one if it isn't among them. null when there is no list, or it
+// goes on: then what is on file says what to write.
+function stripeGivenBackCents(r, cents) {
+  const l = r.charge && r.charge.refunds;
+  if (!l || !Array.isArray(l.data) || l.has_more) return null;
+  return l.data.reduce((n, x) => n + (x.id === r.id || x.status === "failed" || x.status === "canceled" ? 0 : Number(x.amount) || 0), cents);
+}
+
+module.exports = { stripeGivenBackCents, heldBack, rowsBack, unmarkInFull, refundsByGift, refundsIn, refundRowsIn, withBasis, basisLine, REFUNDED_CENTS_SQL, NET_AMOUNT, AS_ITS_GIFT, REMARK_IN_FULL_SQL,
   RETURNED_CENTS, GIFTS_AFFECTED, returnedWords, affectedWords, refundWords, SENTENCE };

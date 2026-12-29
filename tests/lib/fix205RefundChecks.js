@@ -15,8 +15,10 @@ const until = async (f, ms = 15000) => { for (const t = performance.now(); perfo
 
 // ── Stripe ──
 function card() {
-  const st = { refunds: [], keys: new Map(), sessions: [], paid: {}, waiting: null, lose: false, noCharge: false };
-  st.back = pi => st.refunds.filter(r => r.pi === pi).reduce((n, r) => n + r.cents, 0);
+  // noCharge: answers come without the charge. late: with the charge as it was before this refund. more: its list of refunds goes on.
+  const st = { refunds: [], keys: new Map(), sessions: [], paid: {}, waiting: null, lose: false, noCharge: false, late: false, more: false };
+  const stands = pi => st.refunds.filter(r => r.pi === pi && r.status !== "failed");
+  st.back = pi => stands(pi).reduce((n, r) => n + r.cents, 0);
   // Every answer waits until open(); inside() counts who is waiting.
   st.hold = () => { let open, n = 0; const p = new Promise(r => { open = r; }); st.waiting = () => { n++; return p; }; return { inside: k => until(() => n >= k), open: () => { st.waiting = null; open(); } }; };
   const js = (res, code, body) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
@@ -24,12 +26,21 @@ function card() {
     const f = new URLSearchParams(body), key = req.headers["idempotency-key"], say = async o => { if (st.waiting) await st.waiting(); return st.lose ? res.destroy() : js(res, 200, o); };
     if (req.method === "POST" && req.url === "/v1/refunds") {
       const pi = f.get("payment_intent"), cents = Number(f.get("amount"));
-      let r = st.keys.get(key);
-      if (!r) {
-        if (st.paid[pi] != null && st.back(pi) + cents > st.paid[pi]) return js(res, 400, { error: { type: "invalid_request_error", message: "Refund amount is greater than unrefunded amount on charge" } });
-        r = { id: `re_${st.refunds.length + 1}`, pi, cents }; st.refunds.push(r); r.total = st.back(pi); st.keys.set(key, r);
+      // As Stripe's documentation has it: a key asked again gets the first answer, a no included, and never with other details.
+      let k = st.keys.get(key);
+      if (k && k.body !== body) return js(res, 400, { error: { type: "idempotency_error", message: "Keys for idempotent requests can only be used with the same parameters they were first used with." } });
+      if (!k) {
+        k = { body }; st.keys.set(key, k);
+        if (st.paid[pi] != null && st.back(pi) + cents > st.paid[pi]) k.no = { error: { type: "invalid_request_error", message: "Refund amount is greater than unrefunded amount on charge" } };
+        else {
+          const before = stands(pi), was = st.back(pi), r = { id: `re_${st.refunds.length + 1}`, pi, cents }; st.refunds.push(r);
+          const list = st.late ? before : st.more ? [r] : st.refunds.filter(x => x.pi === pi), exp = f.get("expand[0]") || "";
+          const charge = { id: `ch_${pi}`, object: "charge", amount_refunded: st.late ? was : st.back(pi),
+            ...(exp === "charge.refunds" ? { refunds: { object: "list", has_more: st.more, data: list.map(x => ({ id: x.id, object: "refund", amount: x.cents, status: x.status || "succeeded" })) } } : {}) };
+          k.yes = { id: r.id, object: "refund", status: "succeeded", amount: cents, charge: /^charge/.test(exp) && !st.noCharge ? charge : `ch_${pi}` };
+        }
       }
-      return say({ id: r.id, object: "refund", status: "succeeded", amount: r.cents, charge: f.get("expand[0]") === "charge" && !st.noCharge ? { id: `ch_${pi}`, object: "charge", amount_refunded: r.total } : `ch_${pi}` });
+      return k.no ? js(res, 400, k.no) : say(k.yes);
     }
     if (req.method === "POST" && req.url === "/v1/checkout/sessions") { const s = { id: `cs_${st.sessions.length + 1}`, object: "checkout.session", status: "open", url: `https://pay.test/${st.sessions.length + 1}` }; st.sessions.push(s); return say({ ...s }); }
     const m = req.url.match(/^\/v1\/checkout\/sessions\/([^/?]+)(\/expire)?/), s = m && st.sessions.find(x => x.id === m[1]);
@@ -65,8 +76,8 @@ function kit({ ok, q, base, st, secret }) {
     return g;
   };
   // Refund pressed. `left`: what the window showed, in dollars; none is an older tab.
-  K.press = (o, g, dollars, left) => call(o, "POST", `/gifts/${g.id}/refund`, { amount: dollars, reason: "Charged twice", ...(g.pi ? { confirmStripe: true, confirmAmount: dollars } : {}), ...(left == null ? {} : { leftCents: left * 100 }) });
-  K.inStripe = (g, dollars) => st.refunds.push({ id: `re_${st.refunds.length + 1}`, pi: g.pi, cents: dollars * 100 });   // somebody refunds in Stripe's own page
+  K.press = (o, g, dollars, left, reason = "Charged twice") => call(o, "POST", `/gifts/${g.id}/refund`, { amount: dollars, reason, ...(g.pi ? { confirmStripe: true, confirmAmount: dollars } : {}), ...(left == null ? {} : { leftCents: left * 100 }) });
+  K.inStripe = (g, dollars, status) => st.refunds.push({ id: `re_${st.refunds.length + 1}`, pi: g.pi, cents: dollars * 100, status });   // somebody refunds in Stripe's own page
   K.tell = (o, g, dollars = st.back(g.pi) / 100) => {
     const payload = JSON.stringify({ id: `evt_${tag}_${++n}`, object: "event", type: "charge.refunded", account: `acct_${o.id}`, data: { object: { id: `ch_${g.pi}`, object: "charge", payment_intent: g.pi, amount: 12000, amount_refunded: dollars * 100 } } });
     return fetch(`${base()}/stripe/webhook`, { method: "POST", body: payload, headers: { "Content-Type": "application/json", "stripe-signature": stripeLib.webhooks.generateTestHeaderString({ payload, secret }) } }).then(r => r.status);
@@ -145,6 +156,22 @@ async function beside(t) {
       const b = await press(o, g, 50, 120); await foots(`${name}: $70 left`, g, 70, x => u.status === 200 && b.status === 201 && x.refunds.length === 1, [a, u, b].map(text));
     },
     "v a refund Stripe refuses": async () => { const g = await K.gift(o); st.paid[g.pi] = 1000; const a = await press(o, g, 50, 120); ok("v a refund Stripe refuses keeps its sentence, and nothing is written", a.status === 502 && /^Stripe did not make the refund: .*Nothing was recorded\.$/.test(text(a)) && (await K.see(g)).total === 120, a); },
+    "aa Stripe's charge doesn't show the refund it just made": async name => {
+      for (const how of ["late", "more"]) {
+        const g = await K.gift(o); st[how] = true; const a = await press(o, g, 50, 120); inStripe(g, 20); await tell(o, g, 50); await tell(o, g); const b = await press(o, g, 10, 50); st[how] = false; await tell(o, g);
+        await foots(`${name} (${how === "late" ? "as it was before" : "a list that goes on"}): all three are on the gift, $40 left`, g, 40, x => a.status === 201 && b.status === 201 && x.times === 3 && x.refunds.join() === "50,20,10" && x.receipts.join() === "40", [a, b].map(text));
+      }
+    },
+    "ab an earlier refund that failed in Stripe": async name => {
+      const g = await K.gift(o); inStripe(g, 50, "failed"); st.lose = true; await press(o, g, 50); st.lose = false; await tell(o, g); const b = await press(o, g, 50);
+      await foots(`${name} isn't counted: the real one is written once`, g, 70, () => b.status === 200 && text(b) === ALREADY(50), text(b));
+    },
+    "ac pressed again with another reason": async name => {
+      const g = await K.gift(o); st.lose = true; await press(o, g, 50, 120); st.lose = false; const b = await press(o, g, 50, 120, "Charged twice, she called");
+      await foots(`${name}, after an answer that was lost: saved, once`, g, 70, x => b.status === 201 && x.refunds.length === 1, text(b));
+      const n = await K.gift(o); st.paid[n.pi] = 1000; await press(o, n, 50, 120); const c = await press(o, n, 50, 120, "Charged twice, she called");
+      ok(`${name}, after Stripe's plain no: it still reads as a no`, /^Stripe did not make the refund: /.test(text(c)) && (await K.see(n)).total === 120, c);
+    },
     "z a gift staff corrected to $150, then $50 back in Stripe, told twice": async name => {
       const g = await K.gift(o); await q("UPDATE gifts SET amount=150 WHERE id=$1", [g.id]); await q("UPDATE fin_transactions SET amount=150 WHERE gift_id=$1", [g.id]);
       inStripe(g, 50); await tell(o, g); await tell(o, g); const r = await K.see(g); ok(`${name}: $50 comes off, once`, r.total === 100 && r.books === 100 && r.gift === 100 && r.facts === 50, r);
@@ -160,7 +187,8 @@ async function beside(t) {
 
 async function dropped(t) {
   const K = kit(t), { ok, st, q, one, press, tell, inStripe, foots } = K, { drop } = t, o = await K.org();
-  const refuse = async (table, when, fn) => { await q(`CREATE FUNCTION f205_no() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'planted' USING ERRCODE='check_violation'; END $$`); await q(`CREATE TRIGGER f205_no BEFORE INSERT OR UPDATE ON ${table} FOR EACH ROW ${when} EXECUTE FUNCTION f205_no()`); try { return await fn(); } finally { await q(`DROP TRIGGER f205_no ON ${table}`); await q("DROP FUNCTION f205_no()"); } };
+  // The database says no to `table` while fn runs: every time, or only the first `times`.
+  const refuse = async (table, when, fn, times = 1e9) => { await q("CREATE SEQUENCE IF NOT EXISTS f205_n"); await q("SELECT setval('f205_n', 1, false)"); await q(`CREATE FUNCTION f205_no() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF nextval('f205_n') <= ${times} THEN RAISE EXCEPTION 'planted' USING ERRCODE='check_violation'; END IF; RETURN NEW; END $$`); await q(`CREATE TRIGGER f205_no BEFORE INSERT OR UPDATE ON ${table} FOR EACH ROW ${when} EXECUTE FUNCTION f205_no()`); try { return await fn(); } finally { await q(`DROP TRIGGER f205_no ON ${table}`); await q("DROP FUNCTION f205_no()"); } };
   // The first press waits for Stripe, its lock's connection drops, and `then` runs before Stripe answers.
   const mid = async (g, dollars, then) => { const h = st.hold(), a = press(o, g, dollars, 120); await h.inside(1); const gone = await drop(`gift:${g.id}`); await K.sleep(150); const b = await then(h); h.open(); return { gone, r: [await a, await b.r] }; };
   await each(ok, {
@@ -202,6 +230,22 @@ async function dropped(t) {
       ok(`${name}: she reads that the money went back and isn't on the gift yet`, a.status === 502 && text(a) === "$50 went back to the card, but Steward couldn't save it just now. Steward records it as soon as Stripe says so. Look at the gift again in a few minutes before you refund more.", a);
       await tell(o, g); await foots("x and Stripe's message records it", g, 70);
     },
+    "ba the refund is saved, and its receipt can't be": async name => {
+      const number = async g => (await one("SELECT receipt_number n FROM receipts WHERE gift_id=$1 AND voided_at IS NULL", [g.id]) || {}).n;
+      const drift = async g => ((await K.call(o, "GET", `/donors/${g.d}/receipts`)).body.find(r => !r.voided_at) || {}).drift;
+      for (const how of ["Card", "Check"]) for (const [what, all, when] of [["nothing of it", 0, ""], ["only the new one", 0, "WHEN (NEW.amount = 70)"], ["all of it back", 1, ""]]) {
+        const g = await K.gift(o, how), nr = await number(g), d = all ? 120 : 50, a = await refuse("receipts", when, () => press(o, g, d, 120)), r = await K.see(g), w = await drift(g);
+        ok(`${name} (${how}, ${what}): she reads that it is recorded, and what is left to do`, a.status === 201 && a.body.voided == null && a.body.receiptLeft === true
+          && text(a).startsWith(`Recorded a $${d} refund of the $120 gift${all ? ", refunded in full" : "; $70 remains"}.${how === "Card" ? ` Stripe is refunding $${d} to the card.` : ""} Receipt #${nr} could not be updated just now, so it still says $120. Use "${all ? "Void this receipt" : "Void and reissue"}" beside it on the Giving tab.`), a);
+        ok(`ba (${how}, ${what}) the refund is right, the old receipt stands, and the button she is sent to is there`, r.total === 120 - d && r.books === 120 - d && r.refunds.join() === String(d) && r.receipts.join() === "120" && w && w.action === (all ? "Void this receipt" : "Void and reissue"), { r, w });
+      }
+    },
+    "bb the receipt is refused once, and then not": async name => { const g = await K.gift(o), a = await refuse("receipts", "WHEN (NEW.amount = 70)", () => press(o, g, 50, 120), 1); await foots(`${name}: she never hears of it`, g, 70, x => a.status === 201 && !a.body.receiptLeft && x.receipts.join() === "70", text(a)); },
+    "bc Stripe's message is saved, and its receipt can't be": async name => {
+      const g = await K.gift(o); await press(o, g, 30, 120); inStripe(g, 20); const a = await refuse("receipts", "", () => tell(o, g)), r = await K.see(g);
+      ok(`${name}: it isn't asked for again, and the old receipt stands`, a === 200 && r.total === 70 && r.refunds.join() === "30,20" && r.receipts.join() === "90", { a, r });
+    },
+    "bd the refund is saved, and what Recent changes keeps can't be": async name => { for (const how of ["Card", "Check"]) { const g = await K.gift(o, how), a = await refuse("write_effects", "", () => press(o, g, 50, 120)); await foots(`${name} (${how}): recorded, with its receipt`, g, 70, x => a.status === 201 && x.receipts.join() === "70" && /It could not be added to Recent changes\./.test(text(a)), text(a)); } },
     "y Stripe's message can't be saved": async name => { const g = await K.gift(o); inStripe(g, 50); const a = await refuse("gifts", "", () => tell(o, g)), b = await tell(o, g); await foots(`${name}: Stripe is asked to say it again, and then it is`, g, 70, () => a === 500 && b === 200, { a, b }); },
   });
 }
