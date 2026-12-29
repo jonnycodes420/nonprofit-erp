@@ -79,7 +79,8 @@ async function facts(orgId, donorId, viewer = null) {
                              FROM donors d JOIN orgs o ON o.id = d.org_id WHERE d.id=? AND d.org_id=? AND d.deleted_at IS NULL`, [donorId, orgId]);
   if (!d) return null;
   const [conv] = await query(`SELECT type, date, note FROM interactions WHERE org_id=? AND donor_id=? AND COALESCE(note,'') <> '' AND type = ANY(ARRAY['call','meeting','email','visit','ask','note','stewardship']) ORDER BY date DESC NULLS LAST, created_at DESC LIMIT 1`, [orgId, donorId]);
-  const [task] = await query(`SELECT title, due FROM tasks WHERE org_id=? AND donor_id=? AND COALESCE(done,0)=0 AND voided_at IS NULL ORDER BY due NULLS LAST LIMIT 1`, [orgId, donorId]).catch(() => []);
+  const theirs = require("../server/auth/portfolio").taskSql(viewer, orgId, "tasks");   // FIX-232
+  const [task] = await query(`SELECT title, due FROM tasks WHERE org_id=? AND donor_id=? AND COALESCE(done,0)=0 AND voided_at IS NULL${theirs ? ` AND ${theirs.sql}` : ""} ORDER BY due NULLS LAST LIMIT 1`, [orgId, donorId, ...(theirs ? theirs.args : [])]).catch(() => []);
   const { OPEN_STAGE_KEYS } = await import("../shared/proposalShape.js");
   const [ask] = await query(`SELECT name, target_amount FROM opportunities WHERE org_id=? AND donor_id=? AND proposal_stage = ANY(?::text[]) ORDER BY expected_close NULLS LAST LIMIT 1`, [orgId, donorId, OPEN_STAGE_KEYS]).catch(() => []);
   // HONEST-15: while a gift of theirs waits for a thank-you, the call is the thank-you: no script raises an ask.

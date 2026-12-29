@@ -33,8 +33,8 @@ async function backfillLinkedTasks() {
 // already in two different households is left as it is (merging two
 // households is a person's choice) and counted. Organisations and anonymous
 // records never join a household. Safe to run again: a pair in one household
-// is skipped. `orgId` narrows it to one org.
-async function householdsFromLinks(pool, orgId = null) {
+// is skipped. `orgId` narrows it to one org, and `pair` to the two people just linked (FIX-232).
+async function householdsFromLinks(pool, orgId = null, pair = null) {
   const q = (sql, args) => pool.query(sql, args).then(r => r.rows);
   const pairs = await q(
     `SELECT dr.org_id, dr.donor_id_a AS a, dr.donor_id_b AS b
@@ -43,8 +43,8 @@ async function householdsFromLinks(pool, orgId = null) {
        JOIN donors db ON db.id = dr.donor_id_b AND db.org_id = dr.org_id AND db.deleted_at IS NULL
       WHERE dr.relationship_type IN ('spouse', 'partner', 'household')
         AND COALESCE(da.kind, 'person') NOT IN ('organisation', 'anonymous') AND COALESCE(db.kind, 'person') NOT IN ('organisation', 'anonymous')
-        AND (da.household_id IS NULL OR db.household_id IS NULL OR da.household_id <> db.household_id)${orgId ? " AND dr.org_id = $1" : ""}
-      ORDER BY dr.created_at, dr.id`, orgId ? [orgId] : []);
+        AND (da.household_id IS NULL OR db.household_id IS NULL OR da.household_id <> db.household_id)${orgId ? " AND dr.org_id = $1" : ""}${orgId && pair ? " AND dr.donor_id_a = ANY($2) AND dr.donor_id_b = ANY($2)" : ""}
+      ORDER BY dr.created_at, dr.id`, orgId ? (pair ? [orgId, pair] : [orgId]) : []);
   let joined = 0, made = 0, apart = 0;
   for (const p of pairs) {
     const rows = await q(`SELECT id, name, household_id FROM donors WHERE org_id = $1 AND id = ANY($2)`, [p.org_id, [p.a, p.b]]);

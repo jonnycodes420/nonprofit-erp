@@ -267,7 +267,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
   atGate.leave();
   if (written.duplicate) {
     const dupGift = await query("SELECT * FROM gifts WHERE org_id=? AND idempotency_key=?", [req.user.orgId, idemKey]);
-    const dupDonor = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]);
+    const dupDonor = await require("../auth/portfolio").asSeen(req.user, req.user.orgId, await query("SELECT * FROM donors WHERE id=? AND org_id=?", [req.params.id, req.user.orgId]));
     return res.status(200).json({ gift: dupGift[0] || null, donor: dupDonor[0] || null, duplicate: true });
   }
   if (fundLines) await GFL.writeLines(run, req.user.orgId, giftId, fundLines, actor(req));
@@ -290,7 +290,7 @@ app.post("/donors/:id/gifts", requireAuth, checkWriteAccess, wrap(giftForm.body 
     await recalcPledgePayment(pledgeRow.id, req.user.orgId);
   }
   const giftRows  = [fundLines ? (await query("SELECT * FROM gifts WHERE id=?", [giftId]))[0] : written.gift];
-  const donorRows = await query("SELECT * FROM donors WHERE id = ?", [req.params.id]);
+  const donorRows = await require("../auth/portfolio").asSeen(req.user, req.user.orgId, await query("SELECT * FROM donors WHERE id = ?", [req.params.id]));   // FIX-232
   calcWealthScore(req.params.id, req.user.orgId).catch(e => console.error("score recalc:", e.message));
   // BUILD-22 — a lapsed donor who just gave auto-moves out of Lapsed to Steward
   // (logged move + timeline entry, editable). No-op unless they were lapsed.

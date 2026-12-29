@@ -276,11 +276,12 @@ app.post("/tasks/parse", requireAuth, wrap(async (req, res) => {
 app.get("/donors/:id/tasks", requireAuth, wrap(async (req, res) => {
   if (!(await orgOwns("donors", req.params.id, req.user.orgId)))
     return res.status(404).json({ error: "Donor not found" });
+  const theirs = require("../auth/portfolio").taskSql(req.user, req.user.orgId);   // FIX-232
   const tasks = await query(
     // FLOWS-5: the Calendar's rule too (server/tasks/openTaskRule.js), so a thank-you shows once in both.
-    `SELECT t.* FROM tasks t WHERE t.org_id = ? AND t.donor_id = ? AND ${require("./openTaskRule").SHOWN("t")} AND ${require("./openTaskRule").ONE_THANKS("t")}
+    `SELECT t.* FROM tasks t WHERE t.org_id = ? AND t.donor_id = ? AND ${require("./openTaskRule").SHOWN("t")} AND ${require("./openTaskRule").ONE_THANKS("t")}${theirs ? ` AND ${theirs.sql}` : ""}
       ORDER BY t.done ASC, t.due ASC NULLS LAST, t.created_at DESC`,
-    [req.user.orgId, req.params.id]
+    [req.user.orgId, req.params.id, ...(theirs ? theirs.args : [])]
   );
   res.json(tasks);
 }));

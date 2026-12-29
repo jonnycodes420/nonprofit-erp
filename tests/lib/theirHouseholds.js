@@ -8,7 +8,8 @@
 //   whole      two of theirs in one household: it still shows everything
 //
 // Watched go red: ownHouseholds answering for every household → 9a, 9b, 9c, 9d; taskSql without its household line → 9d;
-// keptFor answering with everybody named → 9e.
+// keptFor answering with everybody named → 9e; the rhythm, a kept question, a link, a save or a person's tasks read without
+// who is asking → 9a, 9e, 9f.
 "use strict";
 const PAIRS = {
   col:   { mine: ["d_acc2h_bo", "Bo Zzfernley"], other: ["d_acc2h_harriet", "Harriet Zzcolwood"], hh: ["h_acc2h_col", "The Zzcolwood household"], amt: 4111.17,
@@ -41,6 +42,7 @@ async function run({ ok, q, api, ORG, U, tok, reads, civilDay }) {
       await q(`UPDATE donors SET household_id=$1 WHERE id = ANY($2)`, [s.hh[0], [s.mine[0], s.other[0]]]);
     } else await q(`INSERT INTO donor_relationships (id,org_id,donor_id_a,donor_id_b,relationship_type) VALUES ($1,$2,$3,$4,'spouse')`, [`r_acc2h_${k}`, ORG, s.mine[0], s.other[0]]);
     await gift(`g_acc2h_${k}_m`, s.mine[0], 100, ago(900));
+    for (const [i, n] of [940, 850, 760, 670, 580, 490, 400].entries()) await gift(`g_acc2h_${k}_r${i}_m`, s.mine[0], 25, ago(n));   // so they have a rhythm of their own, and it is late
     await gift(`g_acc2h_${k}_o`, s.other[0], s.amt, ago(12));
     await gift(`g_acc2h_${k}_o2`, s.other[0], 75, ago(420));
     if (s.hold) await q(`UPDATE donors SET do_not_solicit=true WHERE id=$1`, [s.other[0]]);
@@ -101,6 +103,13 @@ async function run({ ok, q, api, ORG, U, tok, reads, civilDay }) {
   await calm(false);
   ok(`§9b on ${about.length} reads their person reads exactly as somebody in no household`, !differs.length, differs.slice(0, 20));
 
+  const rhythm = async () => (((await api("GET", `/donors/${PAIRS.link.mine[0]}/rail`, tok.port)).body || {}).rhythm);
+  const linked = await rhythm();
+  await q(`UPDATE donor_relationships SET relationship_type='family' WHERE id='r_acc2h_link'`);
+  const unlinked = await rhythm();
+  await q(`UPDATE donor_relationships SET relationship_type='spouse' WHERE id='r_acc2h_link'`);
+  ok("§9b their giving rhythm is their own, late, as somebody with no link", !!linked && linked.late === true && !linked.through && JSON.stringify(linked) === JSON.stringify(unlinked), [linked, unlinked]);
+
   // ── 9c · LISTS, THE FILE, THE TOP 100; AND A WHOLE HOUSEHOLD ──────────────
   const door = [];
   for (const s of [PAIRS.col, PAIRS.loose]) for (const [m, p, b] of [["GET", ""], ["PUT", "", { name: "Renamed" }], ["DELETE", ""]]) { const r = await api(m, `/households/${s.hh[0]}${p}`, tok.port, b); if (r.status !== 404) door.push([m, s.hh[0], r.status]); }
@@ -138,6 +147,12 @@ async function run({ ok, q, api, ORG, U, tok, reads, civilDay }) {
   const move = await api("PUT", `/tasks/t_acc2h_by`, tok.port, { household_id: C.hh[0] }); if (move.status !== 404) openTo.push(`moved to a household → ${move.status}`);
   ok("§9d a task is theirs when its person and its household are, and one about neither when it is assigned to them or they made it", !openTo.length && !short.length, { openTo: openTo.slice(0, 30), short });
   ok("§9d the others are as they were", had === await rows());
+  const own = await api("GET", `/donors/${C.mine[0]}/tasks`, tok.port), ownA = await api("GET", `/donors/${C.mine[0]}/tasks`, tok.admin);
+  const { query } = require("../../db"), [u] = await query("SELECT * FROM users WHERE id=?", [port]);
+  await q(`UPDATE tasks SET due=$2 WHERE id=$1`, ["t_acc2h_both", ago(30)]);
+  const script = JSON.stringify(await require("../../routes/atlasMore").facts(ORG, C.mine[0], { userId: port, orgId: ORG, role: u.role, portfolio: { sees: u.sees } }));
+  await q(`UPDATE tasks SET due=$2 WHERE id=$1`, ["t_acc2h_both", day]);
+  ok("§9d a person's own tasks, and a call script's facts, are the same tasks", own.text.includes('t_acc2h_mine"') && !own.text.includes("t_acc2h_both") && ownA.text.includes("t_acc2h_both") && script.includes("zztask") && !script.includes("t_acc2h_both"), [own.status, script.slice(0, 600)]);
   const doors = []; for (const id of yes) { const g = await api("GET", `/tasks/${id}`, tok.port), p = await api("PUT", `/tasks/${id}`, tok.port, { title: "zztask " + id + " again", due: day }); if (g.status !== 200 || p.status !== 200) doors.push([id, g.status, p.status]); }
   ok("§9d and theirs open and change", !doors.length, doors);
   const counts = (await api("GET", "/tasks/counts?scope=all", tok.port)).body || {}, listed = (await api("GET", "/tasks?scope=all", tok.port)).body;
@@ -151,8 +166,8 @@ async function run({ ok, q, api, ORG, U, tok, reads, civilDay }) {
   await q(`INSERT INTO interactions (id,org_id,donor_id,type,date,note) VALUES ('i_acc2h_none',$1,NULL,'note',$2,'zznone')`, [ORG, day]);
   const loose = []; for (const u of ["/gifts/g_acc2h_none", "/interactions/i_acc2h_none"]) for (const m of ["GET", "PUT", "DELETE"]) { const r = await api(m, u, tok.port, m === "PUT" ? { note: "x" } : undefined); if (r.status !== 404) loose.push(`${m} ${u} → ${r.status}`); }
   ok("§9d a gift or a note with no person on it is nobody's", !loose.length, loose);
-  const { query } = require("../../db"), MB = require("../../server/mail/morningBrief");
-  const [org] = await query("SELECT * FROM orgs WHERE id=?", [ORG]), [u] = await query("SELECT * FROM users WHERE id=?", [port]);
+  const MB = require("../../server/mail/morningBrief");
+  const [org] = await query("SELECT * FROM orgs WHERE id=?", [ORG]);
   const mail = JSON.stringify(await MB.composeFor(org, u, day, null));
   ok("§9d the morning email lists the same tasks", yes.some(id => mail.includes(id)) && !no.some(id => new RegExp(`${id}"`).test(mail)) && !all.some(s => says(mail, s).length), { listed: [...new Set(mail.match(/t_acc2h_[a-z]+/g))], says: all.flatMap(s => says(mail, s)) });
 
@@ -170,7 +185,7 @@ async function run({ ok, q, api, ORG, U, tok, reads, civilDay }) {
   const before = await conv(tok.port);
   await q(`UPDATE donors SET assigned_to=$1 WHERE id=$2`, [admin, D.mine[0]]);
   const after = await conv(tok.port), follow = [];
-  for (const text of ["how much did they give in total?", "tell me more", "draft them a thank you"]) { const f = await ask(tok.port, text, { followsId: first.id }); if (f.text.includes(D.mine[1]) || f.text.includes("$100") || f.status >= 500) follow.push([text, f.text.slice(0, 200)]); }
+  for (const text of ["how much did they give in total?", "tell me more", "draft them a thank you"]) { const f = await ask(tok.port, text, { followsId: first.id }); if (f.text.includes(D.mine[1]) || f.text.includes("$275") || f.status >= 500) follow.push([text, f.text.slice(0, 200)]); }
   const doorNow = await api("GET", `/atlas/${first.id}`, tok.port), bell = await api("GET", "/atlas/activity", tok.port);
   ok("§9e a conversation about somebody given to a colleague starts empty, and its request is not found", JSON.stringify(before).includes(D.mine[1]) && !after.length && doorNow.status === 404 && !bell.text.includes(first.id), [before.length, after.length, doorNow.status]);
   ok("§9e a follow-up question reads only people who are theirs now", !follow.length, follow);
@@ -179,7 +194,39 @@ async function run({ ok, q, api, ORG, U, tok, reads, civilDay }) {
   await q(`UPDATE voice_memos SET read = read - 'took' WHERE id=$1`, [first.id]);
   ok("§9e a request kept before lines carried what they took isn't shown to them", (await api("GET", `/atlas/${first.id}`, tok.port)).status === 404 && (await api("GET", `/atlas/${first.id}`, tok.admin)).status === 200);
   const af = await ask(tok.admin, "Tell me about " + PAIRS.col.mine[1]), af2 = await ask(tok.admin, "how much did they give in total?", { followsId: af.id });
-  ok("§9e an admin's conversation and follow-up are as they were", (await conv(tok.admin)).length > 0 && af2.text.includes("$100"), af2.text.slice(0, 200));
+  ok("§9e an admin's conversation and follow-up are as they were", (await conv(tok.admin)).length > 0 && af2.text.includes("$275"), af2.text.slice(0, 200));
+  // A question asked back, "Which Cam?": its choices are people who are theirs now.
+  const L = PAIRS.loose, two = ["d_acc2h_cam2", "Cam Zzbirchall"], give = (id, to) => q(`UPDATE donors SET assigned_to=$1 WHERE id=$2`, [to, id]);
+  await person(two, port); await gift("g_acc2h_cam2_m", two[0], 30, ago(500)); await q(`UPDATE donors SET total_giving=30, gift_count=1 WHERE id=$1`, [two[0]]);
+  const which = await ask(tok.port, "Brief me on Cam"), places = [`/atlas/${which.id}`, "/atlas/conversation"];
+  const seen = async t => { const out = []; for (const p of places) { const r = await api("GET", p, t); out.push(r.status >= 500 ? "500" : [L.mine, two].map(x => (r.text.includes(x[1]) || r.text.includes(`"${x[0]}"`) ? 1 : 0)).join("")); } return out.join(); };
+  const both = await seen(tok.port); await give(L.mine[0], admin);
+  const asked = async () => ((await api("GET", "/atlas/activity", tok.port)).text.match(new RegExp(`"q_${which.id}".*?"line":"([^"]*)`)) || [])[1] || "";
+  const one = await seen(tok.port), oneB = await asked(), oneQ = ((await api("GET", `/atlas/${which.id}`, tok.port)).body.request || {}).questions; await give(two[0], admin);
+  const none = await seen(tok.port), waits = await asked(); await give(L.mine[0], port); await give(two[0], port);
+  ok("§9e a question asked back offers only people who are theirs now, and waits for nobody when none is left", both === "11,11" && one === "01,01" && oneQ.length === 1 && oneQ[0].sentence === `Did you mean ${two[1]}?` && oneB.startsWith(`Did you mean ${two[1]}?`) && none === "00,00" && !waits && await seen(tok.port) === both, { both, one, oneB, oneQ, none, waits });
+
+  // ── 9f · PUT TOGETHER, AND SAVED ──────────────────────────────────────────
+  const eve = ["d_acc2h_eve", "Eve Zzalder"], fay = ["d_acc2h_fay", "Fay Zzaspen"], K = PAIRS.col, no1 = `${K.mine[1]} can't be grouped from your account. An admin can do it.`;
+  await person(eve, port); await person(fay, port);
+  const link = (a, c, relationshipType, t = tok.port) => api("POST", `/donors/${a}/relationships`, t, { relatedDonorId: c, relationshipType });
+  const homes = async () => Object.fromEntries((await q(`SELECT id, household_id FROM donors WHERE org_id=$1 AND id LIKE 'd_acc2h_%' ORDER BY id`, [ORG])).map(d => [d.id, d.household_id]));
+  const links = async () => (await q(`SELECT COUNT(*)::int AS n FROM donor_relationships WHERE org_id=$1`, [ORG]))[0].n;
+  const h0 = await homes(), l0 = await links(), refused = [await api("POST", "/households", tok.port, { memberIds: [K.mine[0], eve[0]] })];
+  for (const type of ["spouse", "partner", "household"]) refused.push(await link(eve[0], K.mine[0], type), await link(K.mine[0], eve[0], type));
+  const kept = l0 === await links(), fam = await link(eve[0], K.mine[0], "family");
+  for (const type of ["spouse", "partner", "household"]) refused.push(await api("PUT", `/donor-relationships/${fam.body.id}`, tok.port, { relationshipType: type }));
+  ok("§9f a link that groups two people is refused as the household is, in the same words", refused.every(r => r.status === 400 && r.body.error === no1) && kept && fam.status === 201 && JSON.stringify(h0) === JSON.stringify(await homes())
+    && (await q(`SELECT relationship_type AS t FROM donor_relationships WHERE id=$1`, [fam.body.id]))[0].t === "family", refused.map(r => [r.status, r.body && r.body.error]));
+  const pair = await link(eve[0], fay[0], "spouse"), h1 = await homes(), theirsNow = h1[eve[0]];
+  ok("§9f theirs groups the two they linked and nobody else", pair.status === 201 && !!theirsNow && h1[fay[0]] === theirsNow && Object.keys(h1).every(id => [eve[0], fay[0]].includes(id) || h1[id] === h0[id]) && (await api("GET", `/donors/${PAIRS.link.other[0]}`, tok.port)).status === 404, h1);
+  const saved = [];
+  for (const s of [PAIRS.col, PAIRS.loose, WHOLE]) {
+    const p = await api("PUT", `/donors/${s.mine[0]}`, tok.port, { name: s.mine[1], email: s.mine[0] + "@example.org" }), gb = { amount: 46, date: day, type: "check", idempotencyKey: "k_" + s.mine[0] };
+    const g = await api("POST", `/donors/${s.mine[0]}/gifts`, tok.port, gb), again = await api("POST", `/donors/${s.mine[0]}/gifts`, tok.port, gb);
+    for (const [r, d] of [[p, p.body], [g, g.body.donor], [again, again.body.donor]]) if (r.status >= 300 || !d || (d.household_id || null) !== (s === WHOLE ? s.hh[0] : null)) saved.push([s.mine[1], r.status, d && d.household_id]);
+  }
+  ok("§9f what a save answers with is what the page reads", !saved.length, saved);
   await wipe(q, ORG);
 }
 module.exports = { run, wipe };

@@ -586,7 +586,7 @@ app.get("/portfolio/:officerId", requireAuth, wrap(async (req, res) => {
     // open step on the person, the Thread's and their tasks, and the soonest due
     // today or later, else the most overdue. It was the Thread's step alone, so
     // a May step stood over a December task.
-    for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today))
+    for (const [id, n] of await require("../tasks/nextStep").nextStepsFor(query, orgId, ids, today, req.user))
       nextStep.set(id, { label: n.label, type: n.type, due: n.due || null, time: n.time, overdue: !!n.overdue, kind: n.kind });
   }
 

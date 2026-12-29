@@ -60,12 +60,15 @@ async function run({ ok, q, api, ORG, U, tok, PERSON, isMajor }) {
       const reads = [["bell", "/atlas/activity"], ["request", `/atlas/${a.id}`], ["conversation", "/atlas/conversation"], ["notes", "/atlas/notes?place=home"], ["notes", "/atlas/notes?place=top100"], ...closed.map(l => ["list", `/atlas/actions/${l.id}/list`]), ...closed.map(l => ["Donors", `/donors?fromAtlas=${l.id}`])];
       for (const [k, p] of reads) { const r = await api("GET", p, tok[who]); if (secret(r.text || "") || (k === "list" && r.status !== 404) || (k === "Donors" && r.body && r.body.total) || r.status >= 500) kept.push([who, text, k, r.status]); }
       const one = await api("GET", `/atlas/${a.id}`, tok[who]);
+      const memo = await api("GET", `/voice/memos/${a.id}`, tok[who]), memos = await api("GET", "/voice/memos", tok[who]);
+      if (memo.status !== (open.length ? 200 : 404) || memos.status !== 200 || memos.text.includes(a.id) !== open.length > 0) kept.push([who, text, "the notes list", memo.status, memos.status, open.length]);
       if (open.length ? one.status !== 200 || !open.every(l => one.text.includes(l.id)) : one.status !== 404) kept.push([who, text, "the request", one.status, open.length]);
       for (const l of closed) { const g = await api("POST", `/atlas/actions/${l.id}/group`, tok[who], {}); if (g.status < 400) kept.push([who, text, "saved as a group", g.status]); }
       const later = JSON.stringify(await ask(who, "tell me more", { followsId: a.id }));
       if (secret(later) || (!open.length && NAMES.some(n => later.includes(n)))) kept.push([who, text, "a follow-up"]);
     }
     const mg = await api("GET", `/atlas/${a.id}`, tok.staffMG), bell = await api("GET", "/atlas/activity", tok.staffMG);
+    if ((await api("GET", `/voice/memos/${a.id}`, tok.staffMG)).status !== 200 || !(await api("GET", "/voice/memos", tok.staffMG)).text.includes(a.id)) lost.push([text, "the notes list"]);
     if (mg.status !== 200 || !closed.every(l => mg.text.includes(l.id)) || !closed.some(l => bell.text.includes(l.id))) lost.push([text, mg.status]);
   }
   ok(`§7b each of the ${questions.length} answers says what it took to read (the control)`, questions.length >= 6 && !unmarked.length, unmarked);

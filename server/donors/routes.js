@@ -608,7 +608,7 @@ app.get("/donors/:id/rail", requireAuth, wrap(async (req, res) => {
     // the usual gap (rhythm.js nextGift), "Due now" once that day has passed.
     const nextGift = aR && aR.nextGift ? String(aR.nextGift).slice(0, 10) : exp;
     rhythm = { sentence: said, expectedNext: nextGift, dueNow: !!(aR && aR.dueNow), late: !!aR.late, source: lifetimeSrc };
-    rhythm = await require("./rhythmUnit").rhythmForUnit(query, orgId, id, rhythm, today);   // FLOWS-6: the tag's giving unit
+    rhythm = await require("./rhythmUnit").rhythmForUnit(query, orgId, id, rhythm, today, req.user);   // FLOWS-6: the tag's giving unit
   }
   }, null);
 
@@ -892,7 +892,7 @@ app.put("/donors/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
   try { await markDonorsForGeocoding(req.user.orgId, { donorIds: [req.params.id] }); }
   catch (e) { console.error("[geocode] mark after donor edit failed:", e.message); }
 
-  const rows = await query("SELECT * FROM donors WHERE id = ?", [req.params.id]);
+  const rows = await require("../auth/portfolio").asSeen(req.user, req.user.orgId, await query("SELECT * FROM donors WHERE id = ?", [req.params.id]));   // FIX-232
   const d = rows[0];
   d.tags = DTAGS.visibleTags(d.tags);
   d.matching_gift = lookupMatchingGift(d.employer);

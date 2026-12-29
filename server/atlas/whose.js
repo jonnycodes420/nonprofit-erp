@@ -86,6 +86,12 @@ async function requestOpen(req, id) {
     [orgId, String(id), orgId, String(id), ...mine.args]);
   return r.open === true;
 }
+// " AND …" over voice_memos: the requests a list may name, by the same rule.
+async function requestsSql(req) {
+  if (await readsAll(req.user)) return { sql: "", args: [] };
+  const mine = await linesSql(req), lines = "SELECT 1 FROM atlas_actions WHERE org_id = voice_memos.org_id AND request_id = voice_memos.id";
+  return { sql: ` AND (NOT EXISTS (${lines}) OR EXISTS (${lines}${mine.sql}))`, args: mine.args };
+}
 P.registerOpen("atlasaction", lineOpen);   // the Donors list, opened on the people one answer found
 // After requireAuth on every route that names a request or a line.
 async function door(req, res, next) {
@@ -136,4 +142,4 @@ async function keepTook(run, orgId, requestId, lineId, needs) {
   if (requestId && what) await run(`UPDATE voice_memos SET read = jsonb_set(read, ARRAY['took', ?::text], to_jsonb(?::text)) WHERE id=? AND org_id=?`, [lineId, what, requestId, orgId]);
 }
 
-module.exports = { linesSql, lineOpen, requestOpen, door, planNeeds, planOpen, keptFor, tookBack, keepTook, TOP100 };
+module.exports = { linesSql, lineOpen, requestOpen, requestsSql, door, planNeeds, planOpen, keptFor, tookBack, keepTook, TOP100 };
