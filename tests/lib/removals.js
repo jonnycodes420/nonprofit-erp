@@ -30,7 +30,7 @@ const VIA = {
   "POST /events/:id/archive": "events", "POST /events/:id/unarchive": "events", "DELETE /finance/transactions/:id": "fin_transactions",
   "POST /donors/:id/volunteer-status/undo": "volunteer_records", "POST /qbo/read/undo": "gifts", "POST /capture/:id/undo": "capture_items", "POST /setup/runs/:id/undo": "setup_runs",
   "POST /data-health/merge": "donors", "POST /data-health/merges/:id/undo": "donors", "POST /data-health/couples/undo": "name_fixes", "POST /data-health/names/undo": "name_fixes",
-  "POST /data-health/suggestions/undo": "name_fixes", "POST /insights/review/:giftId/undo": "insight_reviews",
+  "POST /data-health/suggestions/undo": "name_fixes", "POST /insights/review/:giftId/undo": "insight_reviews", "POST /insights/review-group/:batchId/undo": "insight_reviews",
   "POST /sheets/:id/remove": "stored_sheets", "POST /sheets/:id/restore": "stored_sheets", "POST /media/:id/remove": "media_items", "POST /media/:id/restore": "media_items",
   "POST /email-templates/:id/archive": "email_templates", "POST /email-templates/:id/restore": "email_templates", "DELETE /email-blocks/:id": "email_saved_blocks",
   "DELETE /groups/:id": "audiences", "DELETE /audiences/:id": "audiences",
