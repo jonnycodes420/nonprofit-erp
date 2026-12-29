@@ -117,6 +117,8 @@ const RULES = [
   // DONOR-3: three shorter headlines are suggestions; nothing is saved until she picks one.
   [/^\/email-headlines$/, []],
   [/^\/settings\/(inbound-email\/switch|gift-check)$/, ["org"]],
+  // FIX-238: a printed letter added, deleted or made the usual one: every open letter box reads its list again (letters.choice).
+  [/^\/acknowledgments\/templates\b/, ["org"]],
   [/^\/giving-sources\/([^/]+\/(import|match-all)|duplicates\/[^/]+\/(same-gift|keep-both))$/, GIFT],
   // FLOWS-13 item 1 (Area 5): the org's name, logo, brand kit and team. The Brand Identity
   // preview ran one save behind a rename, and the Team list held a revoked invite.
