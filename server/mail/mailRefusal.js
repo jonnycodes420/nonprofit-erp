@@ -20,9 +20,11 @@
 
 // donorMailDecision / orgMaySendEmail reasons that are about the org, not the
 // person. Everything else a decision refuses is about the person: permanent.
+// FIX-169: except somebody in the Trash. They can be brought back, so it waits and is never marked failed.
 const ORG_WAIT_REASONS = new Set([
   "org_emails_disabled", "not_onboarded", "demo_org", "org_not_found", "org_gate_unreadable", "no_org",
   "donor_mail_off", "staff_mail_off", "billing_mail_off", "not_a_customer",
+  "in_trash",
 ]);
 
 function classifyDecision(reason) {

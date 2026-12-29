@@ -1096,6 +1096,8 @@ app.post("/gifts/:id/receipt", requireAuth, checkWriteAccess, wrap(async (req, r
   if (!org.receipts_enabled) return res.status(400).json({ error: "Tax receipts are not enabled for this org yet, set it up in Settings first." });
   const [donor] = await query("SELECT * FROM donors WHERE id=? AND org_id=?", [gift.donor_id, orgId]);
   if (!donor) return res.status(404).json({ error: "Donor not found" });
+  // FIX-169: before a receipt number is used. Making one without emailing it (send: false) is as before.
+  if (donor.deleted_at && !(req.body && req.body.send === false)) return res.status(409).json({ error: "in_trash", message: WNS.notSentSentence("The receipt", { reason: "in_trash" }) });
 
   const existingRows = await query("SELECT * FROM receipts WHERE gift_id=? AND voided_at IS NULL AND type='gift'", [gift.id]);
   // FEEL-1: a $0 gift has nothing to receipt (the profile no longer offers it either).

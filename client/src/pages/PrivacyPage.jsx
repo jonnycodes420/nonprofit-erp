@@ -32,7 +32,7 @@ const S = {
   page: { background: PAL.cream, minHeight: "100vh", fontFamily: "var(--font-sans)" },
   body: { maxWidth: 720, margin: "0 auto", padding: "56px 32px 80px" },
   h1: { fontFamily: "var(--font-serif)", fontSize: 40, fontWeight: 400, color: PAL.ink, letterSpacing: "-0.02em", lineHeight: 1.15, margin: "0 0 8px" },
-  meta: { fontSize: 13, color: "rgba(240,237,230,0.7)", marginBottom: 48 },
+  meta: { fontSize: 13, color: PAL.bodyText, marginBottom: 48 },
   h2: { fontFamily: "var(--font-serif)", fontSize: 22, fontWeight: 400, color: PAL.ink, letterSpacing: "-0.01em", margin: "40px 0 12px", paddingTop: 8, borderTop: "1px solid "+PAL.rule },
   p: { fontSize: 15, color: PAL.bodyText, lineHeight: 1.75, margin: "0 0 16px" },
   li: { fontSize: 15, color: PAL.bodyText, lineHeight: 1.75, marginBottom: 6 },

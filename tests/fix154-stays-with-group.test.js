@@ -14,6 +14,7 @@
 //   §5 a group that isn't this organization's, a group kind with no group, and a kind nobody knows: nobody
 //   §6 the box before Send and Schedule names who gets it and how many, and the emails that go are that many. A cancelled
 //      Schedule changes nothing; if who gets it changes while the box is open, or can't be read, nothing goes
+//   §7 FIX-164: an older tab never puts back an old email (tests/lib/fix164Checks.js)
 //
 // HOW IT GOES RED: on main §1 sends a group's email to all five, §2 sends a new email to the group, §3 loses the
 // choice with no question, §4 reaches nobody, §6 asks "everyone on the list" and Schedule asks nothing. Planted: the people taken out of the request that creates the draft (§1).
@@ -332,6 +333,10 @@ async function main() {
       await listOf(await row("oldback", { mode: "group", audienceId: gid })); await T("edit-in-editor").first().click(); await reach(2);
       await T("segment-group").locator(`option[value="${gid}"]`).waitFor({ state: "attached" }); await T("segment-mode-all").click(); await reach(5); await back(); await p.waitForTimeout(500);
       const left = await dialog().catch(() => "no box"); ok("§6 Back names the group of an old report draft too", /The saved draft still goes to the group Board circle\./.test(left), left); }
+    // FIX-164. Fay and Gus came with §6. Without an address they get nothing, and all donors are the first five again.
+    await q(`UPDATE donors SET email=NULL WHERE id = ANY($1)`, [[D("fay"), D("gus")]]);
+    await ctx.close();
+    await require("./lib/fix164Checks")({ h, b, ORG, MAIL, NEWS, gid, tpl, tok, otherTok, admin: mail(ORG), D });
   } finally { await b.browser.close(); }
 }
 
