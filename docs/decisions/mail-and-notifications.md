@@ -628,13 +628,15 @@ privacy policy says so in section 6 (FIX-177), so bringing sending back changes 
 `POST /sequences/process` is declared BEFORE `GET /sequences/:id` routes to prevent Express matching "process" as an :id param
 
 - **A draft's total is read today (TRUTH-3), and nothing else in it is guessed at (FIX-279).** Keys `{{total_giving}}`,
-  `{{giving_this_year}}`, `{{last_gift_amount}}`, `{{gift_count}}` and `{{gift:<gift id>}}` (`shared/numbers/draftRender.js`) are
+  `{{giving_this_year}}`, `{{last_gift_amount}}`, `{{gift_count}}`, a gift's (`giftKey`) and a year's (`yearKey`, `shared/numbers/draftRender.js`) are
   filled on every open, preview and send by one function (`server/core/draftText.js` `wordsOf`), signature included. Every list or
   send of `milestone_drafts` or `agent_drafts` reads words through `renderDrafts` or `readDrafts`, never the row.
 - **Keys go in when words are saved, never when they are read (FIX-279).** A writer that knows the figure writes its key; the
   AI's words go through `wordsToSave`; her edit through `editToSave`. Then `words_rule` = 1, and the draft is only ever filled. A
   draft with no mark is an older version's: only in Steward's own words, until she saves or reviews it, is a plain figure read as the
   total, and only where the sentence says so (`saysTotal`: a short list of sure forms, never a list of exceptions).
+- **A draft's key is letters and underscores only (FIX-279).** An older server, after a Roll back, holds an email with a key it doesn't
+  know only when `placeholdersIn` sees it. An editor of a draft sends the words it opened with (`opened`) beside the edit.
 - **An amount Steward can't be sure of is a blank she fills (FIX-279):** `[gift amount]`, `[year total]`. A draft that holds one
   isn't sent, and says why (`shared/numbers/oneDraft.js` `refusalOf`).
 

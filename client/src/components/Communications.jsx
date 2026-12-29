@@ -753,7 +753,7 @@ function MilestoneDraftsPanel({ highlightDraftId, onEditTemplate, onReady = null
     if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [highlightDraftId, loading]);
 
-  const startEdit = (d) => { setEditingId(d.id); setEditForm({ subject: d.subject, body: d.body }); };
+  const startEdit = (d) => { setEditingId(d.id); setEditForm({ subject: d.subject, body: d.body, opened: { subject: d.subject, body: d.body } }); };   // FIX-279: a gift can land while she edits, so Save says what she was shown
   const cancelEdit = () => { setEditingId(null); };
 
   const saveEdit = async (id) => {

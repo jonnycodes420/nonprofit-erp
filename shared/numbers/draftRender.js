@@ -15,8 +15,11 @@
 //   {{giving_this_year}}  this fiscal year to date (givingBetween.js)
 //   {{last_gift_amount}}  the latest gift above zero (lastGift.js)
 //   {{gift_count}}        gifts counted by the one rule (giftCount.js)
-//   {{gift:<gift id>}}    that one gift as it is now, less its refunds (server/core/draftText.js reads it, for this organization
+//   {{gift_<letters>}}    that one gift (giftKey spells its id) as it is now, less its refunds (server/core/draftText.js reads it, for this organization
 //                         and this person only). Gone, refunded in full or not theirs, it is a blank.
+//   {{year_total_<letters>}}  what they gave in that calendar year (yearKey), as the year-end template says it
+// A KEY IS LETTERS AND UNDERSCORES ONLY. After a Roll back an older server reads these drafts. It can't fill a key it doesn't
+// know, and it holds the email only if the key looks like the ones it has always known (brandKit.js placeholdersIn).
 //
 // FIX-279: WORDS ARE SAVED AS THEY WERE WRITTEN. From TRUTH-3 until this build, every read and every saved edit turned EVERY
 // dollar figure in a sentence with a word like "in all" or "so far" into the lifetime, so "Your gift of $211 means you have
@@ -43,10 +46,16 @@ const KEYS = {
   last_gift_amount: F => (F.lastGift ? dollars(F.lastGift.amount) : "your gift"),
   gift_count: F => String(F.giftCount || 0),
 };
-const TOKEN = /\{\{(total_giving|giving_this_year|last_gift_amount|gift_count|gift:([^{}\s]+))\}\}/g;
+const TOKEN = /\{\{(total_giving|giving_this_year|last_gift_amount|gift_count|gift_((?:[a-p]{2})+)|year_total_([a-j]{4}))\}\}/g;
 const WORDS_RULE = 1;
-const giftKey = id => `{{gift:${id}}}`;
-const giftIdsIn = (...texts) => texts.flatMap(t => [...String(t || "").matchAll(TOKEN)].map(m => m[2]).filter(Boolean));
+// An id as letters a to p, two for each byte, and back; a year as letters a to j.
+const letters = id => Buffer.from(String(id), "utf8").toString("hex").replace(/./g, h => "abcdefghijklmnop"[parseInt(h, 16)]);
+const idOf = l => Buffer.from(l.replace(/./g, c => "abcdefghijklmnop".indexOf(c).toString(16)), "hex").toString("utf8");
+const yearOf = l => l.replace(/./g, c => "abcdefghij".indexOf(c));
+const giftKey = id => `{{gift_${letters(id)}}}`;
+const yearKey = year => `{{year_total_${String(year).replace(/\d/g, n => "abcdefghij"[n])}}}`;
+const giftIdsIn = (...texts) => texts.flatMap(t => [...String(t || "").matchAll(TOKEN)].map(m => m[2]).filter(Boolean).map(idOf));
+const asksYear = text => /\{\{year_total_/.test(String(text || ""));
 
 // TRUTH-3's own list, kept as it was: the old rule fired on these, so only a sentence with one can have lost an amount.
 const TOTAL_WORDS = /\b(now given|have given|you've given|given (?:us )?(?:a total|in total|in all|altogether|so far|to date)|in total|in all|altogether|so far|to date|lifetime|cumulative|total(?:ling|ed)?|has (?:now )?(?:reached|passed|grown to)|now (?:reached|passed|stands at))\b/i;
@@ -177,12 +186,13 @@ function blankIn(d) {
   return [GIFT_BLANK, YEAR_BLANK].find(b => words.includes(b)) || null;
 }
 
-// Pure: the keys filled from figures F (draftFigures.js; F.giftAmount(id) is one gift in dollars, or null). Without F, the
+// Pure: the keys filled from figures F (draftFigures.js; F.giftAmount(id) is one gift in dollars and F.yearTotal(year) a year's, or null). Without F, the
 // words as stored.
-const sayGift = (F, id) => { const v = F.giftAmount ? F.giftAmount(id) : null; return v > 0 ? dollars(v) : GIFT_BLANK; };
+const say = (v, blank) => (v > 0 ? dollars(v) : blank);
+const sayGift = (F, id) => say(F.giftAmount && F.giftAmount(id), GIFT_BLANK), sayYear = (F, year) => say(F.yearTotal && F.yearTotal(year), YEAR_BLANK);
 function fill(text, F) {
   if (text == null || !F) return text;
-  return String(text).replace(TOKEN, (_, k, id) => (id ? sayGift(F, id) : KEYS[k](F)));
+  return String(text).replace(TOKEN, (_, k, gift, year) => (gift ? sayGift(F, idOf(gift)) : year ? sayYear(F, yearOf(year)) : KEYS[k](F)));
 }
 
 // Pure: words the AI has just written for figures F. A figure becomes a key only when its sentence says it is the person's
@@ -202,36 +212,37 @@ function keysAtWrite(text, F, orgName = null) {
   });
 }
 
-// Pure: what is saved when she saves `typed`. `keyed` is the draft she was shown, with its keys, and F the figures it was
-// filled from. A key goes back only where the sentence around it is the one she was shown, whole, with that figure still in
-// its place; another figure in it may be changed. A sentence she reworded keeps the figures she typed: a key put back there by
-// its amount alone would turn "Last year you gave $361" into next month's total.
+// Pure: what is saved when she saves `typed`. `keyed` is the draft with its keys, F the figures today, and `opened` the words
+// the editor opened with: a gift can land, or be corrected, while it is open, and the figure she left alone is the one she was
+// shown, not today's. Without them (an older tab), she was shown today's.
+// A key goes back only where the sentence around it is the one she was shown, whole, with that figure still in its place;
+// another figure in it may be changed. A sentence she reworded keeps the figures she typed: a key put back there by its amount
+// alone would turn "Last year you gave $361" into next month's total.
 const reEsc = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SLOT = new RegExp(`${MONEY.source}|${TOKEN.source}|\\[(?:gift amount|year total)\\]`, "gi");
-const IN_A_SLOT = `(${MONEY.source}|\\[gift amount\\]|\\[year total\\])`;
-function keepKeys(keyed, F, typed) {
+const IN_A_SLOT = `${MONEY.source}|\\[gift amount\\]|\\[year total\\]`;
+const sentences = text => { const parts = []; bySentence(String(text == null ? "" : text), part => { parts.push(part); return part; }); return parts; };
+function keepKeys(keyed, F, typed, opened = null) {
   if (typed == null || keyed == null || !F) return typed;
-  const shown = new Map();   // the sentence as a pattern → the ones shown, in order: [{ key, said } | null for each figure]
-  bySentence(String(keyed), part => {
-    const p = part.trim(), slots = [];
-    if (!hasKeys(p)) return part;
-    let at = 0, like = "";
+  const shown = new Map();   // the sentence as a pattern → the ones it stands for, in order: [the key, or null for a figure, …]
+  for (const p of sentences(keyed).map(x => x.trim()).filter(hasKeys)) {
+    const slots = []; let at = 0, like = "";
     for (const m of p.matchAll(SLOT)) {
-      const said = fill(m[0], F), isKey = m[0].startsWith("{{"), figure = !isKey || new RegExp(`^${IN_A_SLOT}$`, "i").test(said);
-      like += reEsc(p.slice(at, m.index)) + (figure ? IN_A_SLOT : `(${reEsc(said)})`);
-      slots.push(isKey ? { key: m[0], said } : null); at = m.index + m[0].length;
+      const isKey = m[0].startsWith("{{"), said = isKey ? fill(m[0], F) : "";
+      like += reEsc(p.slice(at, m.index)) + (m[0] === "{{gift_count}}" ? "(\\d+)" : `(${IN_A_SLOT}${isKey && !new RegExp(`^(?:${IN_A_SLOT})$`, "i").test(said) ? `|${reEsc(said)}` : ""}${m[0] === "{{last_gift_amount}}" ? "|your gift" : ""})`);
+      slots.push(isKey ? m[0] : null); at = m.index + m[0].length;
     }
     like = `^${like}${reEsc(p.slice(at))}$`;
     shown.set(like, [...(shown.get(like) || []), slots]);
-    return part;
-  });
+  }
   if (!shown.size) return typed;
-  const parts = []; bySentence(String(typed), part => { parts.push(part); return part; });
+  const parts = sentences(typed), was = sentences(opened), today = sentences(fill(keyed, F));
   for (const [like, were] of shown) {
-    const re = new RegExp(like, "d"), mine = parts.map((p, i) => [i, p.length - p.trimStart().length, p.trim().match(re)]).filter(x => x[2]);
-    if (mine.length !== were.length) continue;   // one of two alike is gone: which one can't be told
-    mine.forEach(([i, lead, m], n) => were[n].map((slot, k) => [slot, m.indices[k + 1], m[k + 1]]).reverse().forEach(([slot, [from, to], said]) => {
-      if (slot && slot.said === said) parts[i] = parts[i].slice(0, lead + from) + slot.key + parts[i].slice(lead + to);
+    const re = new RegExp(like, "d"), found = ps => { const f = ps.map((p, i) => [i, p.length - p.trimStart().length, p.trim().match(re)]).filter(x => x[2]); return f.length === were.length ? f : null; };
+    const mine = found(parts), read = found(was) || found(today);
+    if (!mine || !read) continue;   // one of two alike is gone: which one can't be told
+    mine.forEach(([i, lead, m], n) => were[n].map((key, k) => [key, m.indices[k + 1], m[k + 1] === read[n][2][k + 1]]).reverse().forEach(([key, [from, to], same]) => {
+      if (key && same) parts[i] = parts[i].slice(0, lead + from) + key + parts[i].slice(lead + to);
     }));
   }
   return parts.join("");
@@ -250,4 +261,4 @@ function lifetimeHeader(F) {
   return `${dollars(F.lifetime)} lifetime giving${before}`;
 }
 
-module.exports = { WORDS_RULE, giftKey, giftIdsIn, keysAtWrite, keepKeys, keyTotal, blankLost, blankAll, blankIn, isYearEnd, claimsTotal, isGift, isAnotherTimes, MONEY, fill, render, hasKeys, lifetimeHeader, dollars, KEYS, TOTAL_WORDS };
+module.exports = { WORDS_RULE, giftKey, yearKey, giftIdsIn, asksYear, keysAtWrite, keepKeys, keyTotal, blankLost, blankAll, blankIn, isYearEnd, claimsTotal, isGift, isAnotherTimes, MONEY, fill, render, hasKeys, lifetimeHeader, dollars, KEYS, TOTAL_WORDS };

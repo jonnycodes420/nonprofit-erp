@@ -134,10 +134,10 @@ async function factsFor(org, donorId, signer = null, kind = null) {
   const c = v => money.toCents(String(v ?? "0")) ?? 0;
   const k = kitOf(org);
   // FIX-279: a DRAFT says which gift and which total, not how much: filled each time it is read (server/core/draftText.js). A
-  // preview and a printed letter say the amounts. The year's total and a monthly amount have no key: the fiscal year's is another.
+  // preview and a printed letter say the amounts. A monthly amount has no key.
   const K = require("../shared/numbers/draftRender"), gk = x => (x ? K.giftKey(x.id) : "");
   const keys = { gift_amount: gk(pick), first_gift_amount: gk(facts.first), last_gift_amount: gk(facts.last), largest_gift_amount: gk(facts.largest),
-    lifetime_total: money.toCents(tot.life) > 0 ? "{{total_giving}}" : "" };
+    lifetime_total: money.toCents(tot.life) > 0 ? "{{total_giving}}" : "", year_total: money.toCents(tot.yr) > 0 ? K.yearKey(year) : "" };
   return {
     keys, donor: { id: d.id, name: d.name, email: d.email || "", address: [d.address, [d.city, d.state, d.zip].filter(Boolean).join(" ")].filter(Boolean).join("\n") },
     values: {

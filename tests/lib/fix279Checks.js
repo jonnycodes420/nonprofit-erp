@@ -11,7 +11,7 @@ const http = require("http");
 const { ok, api, q, BASE, SINK_PORT, waitFor } = require("../helpers");
 const R = require("../../shared/numbers/draftRender");
 
-const T = "{{total_giving}}";
+const T = "{{total_giving}}", K = id => R.giftKey(id);
 const F = { lifetime: 361, thisYear: 211, giftCount: 2, lastGift: { amount: 211 } };
 const BLANK = w => `Steward can't be sure of an amount in this email. Choose Edit, type it where it says [${w}], then save. Nothing was sent.`;
 
@@ -223,19 +223,30 @@ function theKeys() {
     ["So far this year you have given $211.", "So far this year you have given {{giving_this_year}}."], ["Last year you gave $361 in total.", "Last year you gave $361 in total."], ["We raised $361 in all.", "We raised $361 in all."],
     ...NOT_HERS.map(s => s.replace("$150", "$361")).map(s => [s, s])])
     ok(`FIX-279 as it is written, only the total that is the total becomes a key: ${s}`, at(s, F) === want, at(s, F));
-  ok("FIX-279 a gift's key says what that gift is now, and one that is gone is a blank", R.fill("{{gift:g1}} and {{gift:g9}}", G) === "$211 and [gift amount]", R.fill("{{gift:g1}} and {{gift:g9}}", G));
-  const letter = `Dear Fable,\n\nYour gift of {{gift:g1}} means you have now given ${T} to St. Mary's, and every year of it has counted.\n\nWith thanks,\nWren`;
+  ok("FIX-279 a gift's key says what that gift is now, and one that is gone is a blank", R.fill(`${K("g1")} and ${K("g9")}`, G) === "$211 and [gift amount]", R.fill(`${K("g1")} and ${K("g9")}`, G));
+  const letter = `Dear Fable,\n\nYour gift of ${K("g1")} means you have now given ${T} to St. Mary's, and every year of it has counted.\n\nWith thanks,\nWren`;
   const shown = R.fill(letter, G), edit = (from, to) => keep(letter, G, shown.replace(from, () => to));
   for (const [what, got, want] of [["nothing", keep(letter, G, shown), letter], ["the greeting", edit("Dear Fable", "Hello Fable"), letter.replace("Dear", "Hello")],
     ["Windows line ends", keep(letter, G, shown.replace(/\n/g, "\r\n")), letter.replace(/\n/g, "\r\n")],
-    ["the gift", edit("$211", "$200"), letter.replace("{{gift:g1}}", "$200")], ["the total", edit("$361", "$400"), letter.replace(T, "$400")],
+    ["the gift", edit("$211", "$200"), letter.replace(K("g1"), "$200")], ["the total", edit("$361", "$400"), letter.replace(T, "$400")],
     ["the sentence", edit(/Your gift .*counted\./, "Last year you gave $361 in total, $211 of it in May."), shown.replace(/Your gift .*counted\./, "Last year you gave $361 in total, $211 of it in May.")],
     ["the two amounts, swapped", edit("$211 means you have now given $361", "$361 means you have now given $211"), shown.replace("$211 means you have now given $361", "$361 means you have now given $211")]])
     ok(`FIX-279 she changes ${what}, and what she typed is what is kept`, got === want, got);
-  const same = "Your gift of {{gift:g2}} brings you to {{total_giving}} in all.", S = { ...G, lifetime: 150 };
+  const same = `Your gift of ${K("g2")} brings you to ${T} in all.`, S = { ...G, lifetime: 150 };
   ok("FIX-279 a first gift, where both amounts are the same: each key goes back to its own place", keep(same, S, "Your gift of $150 brings you to $150 in all.") === same);
   ok("FIX-279 and turned around in her words, neither is guessed at", keep(same, S, "You are at $150 in all, with your gift of $150.") === "You are at $150 in all, with your gift of $150.");
-  ok("FIX-279 one of two sentences alike taken out: neither is guessed at", keep("That is {{gift:g1}}. That is {{gift:g1}}.", G, "That is $211.") === "That is $211.");
+  // Review of part two: the truth moved while the editor was open. `opened` is what she was shown.
+  const N = { ...G, lifetime: 400, giftCount: 3, giftAmount: id => ({ g1: 200 }[id] ?? null) }, late = (typed, opened = shown) => keep(letter, N, typed, opened);
+  ok("FIX-279 the amounts moved while she edited the greeting: both stay live", late(shown.replace("Dear", "Hello")) === letter.replace("Dear", "Hello"), late(shown.replace("Dear", "Hello")));
+  ok("FIX-279 and the one she typed over is hers, even when it is today's", late(shown.replace("$361", "$400")) === letter.replace(T, "$400"), late(shown.replace("$361", "$400")));
+  ok("FIX-279 with no word of what she was shown, an amount that moved stays as she sent it", keep(letter, N, shown) === shown, keep(letter, N, shown));
+  ok("FIX-279 words she was shown that aren't this draft's put no key back by themselves", late(shown, "Something else.") === shown, late(shown, "Something else."));
+  const counted = `Dear Fable, ${T} across {{gift_count}} gifts.`;
+  ok("FIX-279 a number of gifts that moved stays live too", keep(counted, N, "Hello Fable, $361 across 2 gifts.".replace("Hello", "Dear"), R.fill(counted, G)) === counted);
+  // The older server a Roll back puts back holds an email by this pattern. Its own words, kept here: brandKit.js before part two.
+  const olderGate = /\{\{\s*[a-z_]+\s*\}\}/gi;
+  for (const key of [K("g_d5afe740ca53b4ad98df"), K("G-Über 1:2"), R.yearKey ? R.yearKey("2026") : "none"]) ok(`FIX-279 a key an older server can't fill is held by it, never sent: ${key}`, (key.match(olderGate) || []).join() === key, key);
+  ok("FIX-279 one of two sentences alike taken out: neither is guessed at", keep(`That is ${K("g1")}. That is ${K("g1")}.`, G, "That is $211.") === "That is $211.");
 }
 
 // The real routes.
@@ -245,7 +256,7 @@ async function part2({ tok, ORG, RUN, today, person, listed, plain, send, store,
   const both = (gift, total) => `Your gift of $${gift} means you have now given $${total}`;
   const has = (d, w) => String(d.body).includes(w), raw = async id => (await q("SELECT * FROM milestone_drafts WHERE id=$1", [id]))[0];
   const a = await person(), d = await make("thanks_renewal", a), g = await amountOf(a, 211);
-  ok("FIX-279 a template's draft saves which gift it is and that it is the total, and no amount", (await raw(d.id)).body.includes(`gift of {{gift:${g}}} means you have now given ${T}`), (await raw(d.id)).body);
+  ok("FIX-279 a template's draft saves which gift it is and that it is the total, and no amount", (await raw(d.id)).body.includes(`gift of ${K(g)} means you have now given ${T}`), (await raw(d.id)).body);
   await give(a, 90);
   ok("FIX-279 another gift moves the total and not the gift", has(await listed(d.id), both(211, 451)), (await listed(d.id)).body);
   await api("PUT", `/gifts/${g}`, tok, { amount: 212 });
@@ -263,6 +274,25 @@ async function part2({ tok, ORG, RUN, today, person, listed, plain, send, store,
   await give(a, 5);
   const later = (await api("GET", `/emails/journey/${d.id}/as-sent`, tok)).body || {};
   ok("FIX-279 Emails sent shows the words that went, then and after another gift", went.body === seen.body && later.body === seen.body, { went: went.body, seen: seen.body });
+
+  // Review of part two: she opens Edit, then the gift is corrected and another comes in, and she saves only a new greeting.
+  { const b = await person(), e = await make("thanks_renewal", b), opened = await listed(e.id), typed = String(opened.body).replace("Dear", "Hello");
+    await api("PUT", `/gifts/${await amountOf(b, 211)}`, tok, { amount: 200 }); await give(b, 39);
+    const p = await api("PUT", `/milestone-drafts/${e.id}`, tok, { subject: opened.subject, body: typed, opened: { subject: opened.subject, body: opened.body } });
+    ok("FIX-279 an edit saved after the amounts moved answers with the true ones", String(p.body.body).startsWith("Hello") && has(p.body, both(200, 389)), p.body.body);
+    await give(b, 1);
+    const o = await send(e.id, b.email);
+    ok("FIX-279 and the email says them, one more gift later", !!o.words && o.words.includes(both(200, 390)), o); }
+
+  // The year's total in a year-end email, and the largest gift after what was given back.
+  { const b = await person(), e = await make("year_end", b); await give(b, 39);
+    ok("FIX-279 a year-end email's total moves with another gift", has(await listed(e.id), "$250 in all"), (await listed(e.id)).body);
+    await api("PUT", `/gifts/${await amountOf(b, 211)}`, tok, { amount: 200 });
+    const l = await listed(e.id), o = await send(e.id, b.email);
+    ok("FIX-279 and with a correction, on the screen and in the email", has(l, "$239 in all") && !!o.words && o.words.includes("$239 in all"), { l: l.body, o });
+    await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,refund_of,created_by,created_by_name) VALUES ($1,$2,$3,-190,$4,'gift',$5,'system:test','test')`, [`g_279m_${RUN}`, ORG, b.id, today, await amountOf(b, 200)]);
+    const m = await make("thanks_major", b);
+    ok("FIX-279 a major gift's thank-you is for the largest after refunds", /gift of \$150\b/.test((await listed(m.id)).body) && /gift of \$150\b/.test(m.preview), (await listed(m.id)).body); }
 
   // A first gift: the two amounts are the same until there is a second.
   { const b = await person(150, 0), e = await make("thanks_renewal", b), first = await listed(e.id);
@@ -283,7 +313,7 @@ async function part2({ tok, ORG, RUN, today, person, listed, plain, send, store,
     await q("DELETE FROM gifts WHERE refund_of=$1", [id]); await q("DELETE FROM gifts WHERE id=$1", [id]);
     const gone = await listed(e.id), no = await send(e.id, b.email), pl = await api("POST", "/send-plans", tok, { kind: "milestone_reviewed", ids: [e.id] });
     ok("FIX-279 a gift that is gone is a blank on the screen, and neither Send nor Send all reviewed lets it go", has(gone, "Your gift of [gift amount] means") && no.refused === BLANK("gift amount") && !pl.body.count, { gone: gone.body, no, pl: pl.body });
-    const other = await amountOf(b, 150), s = await store(a, `Dear Fable, your gift of {{gift:${other}}} came.`, { source: "template" });
+    const other = await amountOf(b, 150), s = await store(a, `Dear Fable, your gift of ${K(other)} came.`, { source: "template" });
     ok("FIX-279 another person's gift is never read into this one's email", has(await listed(s), "your gift of [gift amount] came"), (await listed(s)).body); }
 
   // Started from a template, and put back: no key reaches the screen, and what was there comes back as it was.
@@ -313,7 +343,7 @@ async function part2({ tok, ORG, RUN, today, person, listed, plain, send, store,
       .join("\n").replace(/\[([^\]]*)\] TJ/g, (_, r) => [...r.matchAll(/<([0-9a-f]*)>/g)].map(h => Buffer.from(h[1], "hex").toString("latin1")).join("") + " ").replace(/\s+/g, " ");
     ok("FIX-279 the printed letter says both amounts, and no curly bracket", text.includes("$211") && text.includes("$361") && !/\{\{|\}\}/.test(text), text.slice(0, 500));
     const { placeholdersIn } = await import("../../shared/brandKit.js");
-    ok("FIX-279 a gift's key nobody filled is held by the send gate", placeholdersIn(`Your gift of {{gift:${g}}} came.`).length === 1); }
+    ok("FIX-279 a gift's key nobody filled is held by the send gate", placeholdersIn(`Your gift of ${K(g)} came.`).length === 1); }
 
   // What else shows a waiting draft: Home, the volunteers' list, what was dismissed, and a note's line on the record.
   { const b = await person(), v = await store(b, "Dear Fable, you have now given {{total_giving}}.\n\nWarmly,\nOwner", { source: "volunteer_message" });

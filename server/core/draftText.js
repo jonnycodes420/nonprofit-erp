@@ -19,18 +19,18 @@ const { storedCents } = require("../money/cents");
 
 // figures(orgId, donorId) with one read per person per call site. read.gifts(ids) reads the gifts drafts name, together.
 function figureReader(orgId) {
-  const cache = new Map(), gifts = new Map();
-  let fy = null;
+  const cache = new Map(), gifts = new Map(), years = new Map();
+  let fy = null, org = null;
   const read = async donorId => {
     if (!donorId) return null;
     if (!cache.has(donorId)) {
       if (!fy) {
-        const [org] = await query("SELECT * FROM orgs WHERE id = ?", [orgId]);
+        [org] = await query("SELECT * FROM orgs WHERE id = ?", [orgId]);
         fy = N.fiscalYear.fiscalYearToDate(org || {});
         read.orgName = (org && org.name) || null;   // a name can look like a figure or a fund (draftRender.js named)
       }
       const F = await N.draftFigures.draftFigures(query, orgId, donorId, fy);
-      cache.set(donorId, F && { ...F, giftAmount: id => { const g = gifts.get(id); return g && g.donor_id === donorId ? storedCents(g.net) / 100 : null; } });
+      cache.set(donorId, F && { ...F, giftAmount: id => { const g = gifts.get(id); return g && g.donor_id === donorId ? storedCents(g.net) / 100 : null; }, yearTotal: y => (years.get(donorId) || {})[y] ?? null });
     }
     return cache.get(donorId);
   };
@@ -38,6 +38,10 @@ function figureReader(orgId) {
     const ask = [...new Set(ids)].filter(id => !gifts.has(id));
     for (const g of ask.length ? await query(`SELECT g.id, g.donor_id, ${require("../../shared/numbers/refunds").NET_AMOUNT("g")} AS net FROM gifts g
         WHERE g.org_id = ? AND g.id = ANY(?::text[]) AND ${N.giftCount.COUNTED("g")}`, [orgId, ask]) : []) gifts.set(g.id, g);
+  };
+  // What the person gave in each calendar year, as the year-end template says it (routes/templates.js).
+  read.years = async donorId => {
+    if (await read(donorId) && !years.has(donorId)) years.set(donorId, Object.fromEntries((await N.donorTotals.donorTotals(query, org, [donorId], { byYear: true })).byYear.map(y => [y.year, y.total])));
   };
   return read;
 }
@@ -61,6 +65,7 @@ async function wordsOf(row, read, signer) {
   const signed = signedAs(row, signer);
   if (!R.hasKeys(`${row.subject}\n${row.body}`) && !(guessed(row) && stewardsOwn(row))) return { ...both(signed, w => w), keyed: both(signed, w => w) };
   await read.gifts(R.giftIdsIn(row.subject, row.body));
+  if (R.asksYear(`${row.subject}\n${row.body}`)) await read.years(row.donor_id);
   const F = await read(row.donor_id);
   if (!F) return both(signed, w => w);
   const keyed = withKeys(signed, read.orgName);
@@ -98,10 +103,10 @@ async function wordsToSave(orgId, donorId, words) {
   const read = figureReader(orgId), F = R.claimsTotal(`${words.subject}\n${words.body}`) ? await read(donorId) : null;
   return both(words, w => R.keysAtWrite(w, F, read.orgName));
 }
-// Her edit of `row`: her words, with the keys of the sentences she left alone.
-async function editToSave(orgId, row, typed) {
+// Her edit of `row`: her words, with the keys of the sentences she left alone. `opened`: the words her editor opened with.
+async function editToSave(orgId, row, typed, opened = null) {
   const { keyed, F } = await wordsOf(row, figureReader(orgId), await signerOf(orgId));
-  return keyed && F ? { subject: R.keepKeys(keyed.subject, F, typed.subject), body: R.keepKeys(keyed.body, F, typed.body) } : both(typed, w => w);
+  return keyed && F ? { subject: R.keepKeys(keyed.subject, F, typed.subject, opened && opened.subject), body: R.keepKeys(keyed.body, F, typed.body, opened && opened.body) } : both(typed, w => w);
 }
 // A draft with no mark that she has read and says is right: the words she read, so nothing about it is guessed at again.
 async function readToSave(orgId, row) {

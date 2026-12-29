@@ -519,11 +519,11 @@ app.get("/milestone-drafts", requireAuth, wrap(async (req, res) => {
 const waitingDraft = async req => (await query("SELECT * FROM milestone_drafts WHERE id=? AND org_id=? AND status='pending_review'", [req.params.id, req.user.orgId]))[0];
 
 app.put("/milestone-drafts/:id", requireAuth, checkWriteAccess, wrap(async (req, res) => {
-  const { subject, body } = req.body;
+  const { subject, body, opened } = req.body;   // `opened`: what the editor showed her when she pressed Edit
   if (!subject || !body) return res.status(400).json({ error: "subject and body required" });
   const was = await waitingDraft(req);
   if (!was) return res.status(404).json({ error: "Not found or already sent" });
-  const words = await DRAFT_WORDS.editToSave(req.user.orgId, was, { subject: String(subject), body: String(body) });   // FIX-279: her words are hers
+  const words = await DRAFT_WORDS.editToSave(req.user.orgId, was, { subject: String(subject), body: String(body) }, opened && typeof opened === "object" ? { subject: String(opened.subject || ""), body: String(opened.body || "") } : null);   // FIX-279: her words are hers
   const affected = await run(
     // Saving her own edit is reviewing it: she has just read every word.
     "UPDATE milestone_drafts SET subject=?, body=?, words_rule=?, reviewed_at=NOW(), reviewed_by=?, reviewed_by_name=? WHERE id=? AND org_id=? AND status='pending_review'",

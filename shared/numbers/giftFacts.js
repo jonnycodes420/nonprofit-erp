@@ -7,7 +7,7 @@
 // not refunded in full, not scheduled), dated, and
 //   first    the earliest, in firstGift.js's order (FIRST_GIFT_ORDER)
 //   last     the latest, in lastGift.js's order (LAST_GIFT_ORDER)
-//   largest  the largest; on a tie, the earlier
+//   largest  the largest, less its refunds; on a tie, the earlier
 // Each is { id, cents, date, tributeType, tributeName } or null. FIX-236: the fund is asked for by the gift, because an email names it
 // only by the name donors know (server/shared/publicFacts.js giftFundName).
 "use strict";
@@ -16,7 +16,7 @@ const { NET_AMOUNT } = require("./refunds");   // FIX-279: a gift partly given b
 const { FIRST_GIFT_ORDER } = require("./firstGift");
 const { LAST_GIFT_ORDER } = require("./lastGift");
 
-const LARGEST_GIFT_ORDER = "g.amount DESC, g.date ASC, g.created_at ASC, g.id ASC";
+const LARGEST_GIFT_ORDER = `${NET_AMOUNT("g")} DESC, g.date ASC, g.created_at ASC, g.id ASC`;
 const ORDERS = { first: FIRST_GIFT_ORDER, last: LAST_GIFT_ORDER, largest: LARGEST_GIFT_ORDER };
 
 async function giftFacts(query, orgId, donorId) {
