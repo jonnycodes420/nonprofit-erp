@@ -22,6 +22,7 @@ const crypto = require("crypto");
 const { agoWords } = require("../../../shared/numbers/ago");   // FIX-72 item 1: the one relative day
 const { newId } = require("../../shared/newId");
 const PRICING = require("../../billing/pricing");
+const ORG = require("../../orgs/billingOrg");
 const PRICING_SHARED = require("../../../shared/pricing.js");
 
 const PLANT = process.env.TEST_MODE === "1" ? process.env.SALES3_PLANT || "" : "";
@@ -342,8 +343,10 @@ async function scheduleBilling(ctx, q, billing) {
   const col = b.billingCustomerColumn ? b.billingCustomerColumn() : "stripe_customer_id";
   const [o] = await ctx.query(`SELECT id, name, plan, timezone, stripe_subscription_id, subscription_status, ${col} AS customer FROM orgs WHERE id = ?`, [q.steward_org_id]);
   if (!o) return fail("Signed, but the linked Steward org no longer exists.");
-  if (o.stripe_subscription_id && !["canceled", "cancelled", "incomplete_expired"].includes(o.subscription_status || ""))
-    return fail(`Signed, but ${o.name} already has a Stripe subscription (${o.subscription_status || "unknown"}). Change its price in Billing; nothing new was scheduled.`);
+  const held = await ORG.runningFor(stripe, o, o.customer);   // FIX-175
+  if (held.state === "unread") return fail("Signed, but Stripe couldn't be read, so billing isn't scheduled yet. Try again in a minute.");
+  if (held.state === "running")
+    return fail(`Signed, but ${o.name} already has a Stripe subscription (${held.sub.status}). ${held.other ? "Steward isn't holding it: pick its plan again in Organizations" : "Change its price in Billing"}; nothing new was scheduled.`);
   const tier = PRICING.tierById(q.tier_id || "") || tierOr();
   const priceId = process.env[tier.envMonthly];
   if (!priceId) return fail(`Signed, but no Stripe price is configured for ${tier.name} (${tier.envMonthly}), so billing isn't scheduled yet.`);

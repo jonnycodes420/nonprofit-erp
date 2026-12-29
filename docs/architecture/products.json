@@ -386,6 +386,7 @@
       "server/billing/plans.js",
       "server/billing/signIn.js",
       "server/billing/stripeDates.js",
+      "server/billing/subscriptionNews.js",
       "server/events/ticketPick.js",
       "server/finance/connectionSeams.js",
       "server/finance/connections.js",
