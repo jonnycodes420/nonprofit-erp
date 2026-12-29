@@ -26,12 +26,13 @@ Object.assign(process.env, { PORT: String(PORT), BASE: `http://localhost:${PORT}
 
 const bcrypt = require("bcryptjs"), crypto = require("crypto");
 const { ok, summary, login, api, q, closeDb, mailTypesOn, untilReady, waitFor } = require("./helpers");
-const { testNow } = require("./clock");
+const { testNow, civilDay, civilYear, dayOffset } = require("./clock");
 const run = crypto.randomBytes(3).toString("hex"), sys = "'system:test','test'", PW = "loadtest1234", OWN = `org_f190${run}%`;
+const UTC = civilDay(testNow(), "UTC");   // the card job reads its month in UTC
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const now = () => new Date(testNow()).getTime(), at = days => new Date(now() + days * 864e5).toISOString(), day = days => at(days).slice(0, 10);
+const now = () => testNow(), at = days => new Date(now() + days * 864e5).toISOString(), day = dayOffset;
 // The journeys and the builder's sequences go mid-morning on a working day: the next Tuesday but one, 10 AM in New York.
-const MORNING = (() => { const d = new Date(now() + 7 * 864e5); while (d.getUTCDay() !== 2) d.setTime(d.getTime() + 864e5); d.setUTCHours(15, 0, 0, 0); return d.toISOString(); })();
+const MORNING = [7, 8, 9, 10, 11, 12, 13].map(n => `${dayOffset(n)}T15:00:00Z`).find(t => new Date(t).getUTCDay() === 2);
 
 // The mail service. "ok" answers with a number, "noid" says yes with no number, "drop" takes it and hangs up, "no" refuses.
 const MAIL = []; let mode = "ok", slow = 0, onMail = null, silent = null;   // silent: the one address that never gets an answer
@@ -73,7 +74,7 @@ const sentTo = (e, from = 0) => MAIL.slice(from).filter(t => t.includes(e)).leng
   const pledgeSays = async o => { const [r] = await q(`SELECT reminder_step AS s, next_reminder_at AS n, reminder_error AS e FROM pledges WHERE org_id=$1`, [o]);
     return `${r.s} counted, timeline: ${await lines("interactions", o)}, next in ${inDays(r.n)}${r.e ? ", " + r.e : ""}`; };
   const sub = (o, p, x) => q(`INSERT INTO recurring_subscriptions (id,org_id,donor_id,stripe_subscription_id,amount,interval,status,first_failed_at,last_failed_at,next_dunning_at,dunning_step,card_exp_year,card_exp_month,card_last4,card_checked_at)
-      VALUES ($1,$2,$3,$4,25,'month',$5,$6,NOW(),$7,0,$8,$9,'4242',NOW())`, ["rs_" + o, o, p.id, "sub_" + o, x.card ? "active" : "past_due", at(-30), x.card ? null : at(-0.001), x.card ? new Date(testNow()).getUTCFullYear() : null, x.card ? new Date(testNow()).getUTCMonth() + 1 : null]);
+      VALUES ($1,$2,$3,$4,25,'month',$5,$6,NOW(),$7,0,$8,$9,'4242',NOW())`, ["rs_" + o, o, p.id, "sub_" + o, x.card ? "active" : "past_due", at(-30), x.card ? null : at(-0.001), x.card ? Number(UTC.slice(0, 4)) : null, x.card ? Number(UTC.slice(5, 7)) : null]);
   const subSays = async o => { const [r] = await q(`SELECT dunning_step AS s, next_dunning_at AS n, card_expiry_notified_for AS t, status FROM recurring_subscriptions WHERE org_id=$1`, [o]);
     return `${r.s} counted, told: ${r.t ? "yes" : "no"}, log: ${await lines("payment_recovery_events", o)}, next in ${inDays(r.n)}`; };
   const seq = async (o, p, tracks) => { const id = "sq_" + o;
@@ -179,7 +180,7 @@ const sentTo = (e, from = 0) => MAIL.slice(from).filter(t => t.includes(e)).leng
     ok(`§4 Resend reminder, ${{ ok: "confirmed", noid: "no number", drop: "no answer" }[how]}: ${how === "ok" ? "said sent" : "said it may have gone, never sent and never not sent"}`,
       sentTo(c.p.e, c.from) === 1 && (how === "ok" ? r.status === 200 && r.body.sent === true : r.status === 502 && r.body.sent === false && r.body.error === MAYBE), r.body);
   }
-  const Y = new Date(testNow()).getUTCFullYear() - 1, o4 = await org(), tok = await staff(o4), s1 = await person(o4, "s"), s2 = await person(o4, "t"), s3 = await person(o4, "u");
+  const Y = civilYear() - 1, o4 = await org(), tok = await staff(o4), s1 = await person(o4, "s"), s2 = await person(o4, "t"), s3 = await person(o4, "u");
   for (const p of [s1, s2, s3]) await q(`INSERT INTO gifts (id,org_id,donor_id,amount,date,type,created_by,created_by_name) VALUES ($1,$2,$3,100,$4,'cash',${sys})`, ["g_" + p.id, o4, p.id, `${Y}-05-04`]);
   const made = await api("POST", "/receipts/year-end-run", tok, { year: Y }), runId = made.body && made.body.runId;
   ok("§4 the statements are being made", !!runId, made.body);
