@@ -39,6 +39,7 @@ run(async () => {
       (SELECT COUNT(*)::int FROM tasks WHERE org_id=$1 AND donor_id=$2) AS tasks,
       (SELECT COUNT(*)::int FROM pledges WHERE org_id=$1 AND donor_id=$2) AS pledges,
       (SELECT COUNT(*)::int FROM gifts WHERE org_id=$1 AND donor_id=$2) AS gifts,
+      (SELECT CONCAT(tags, stage, assigned_to, in_pipeline) FROM donors WHERE org_id=$1 AND id=$2) AS worked,
       (SELECT COALESCE(email,'') || COALESCE(phone,'') FROM donors WHERE org_id=$1 AND id=$2) AS contact`, [ORG, d]))[0];
   const today = dayOffset(0);
   const WRITES = [
@@ -60,6 +61,13 @@ run(async () => {
     ["Start an email thread", "POST", `/donors/${d}/threads`, {}],
     ["Record a gift", "POST", `/donors/${d}/gifts`, { amount: 5, date: today }],
     ["Year-end statement", "POST", `/donors/${d}/year-end-statement`, {}],
+    // FIX-241: a bulk change to people picked on a list, wherever on the list they are.
+    ["Tag people in bulk", "POST", "/donors/bulk-tag", { ids: [keep, d], tag: "Probe", action: "add" }],
+    ["Tag people in bulk, last of 6,000", "POST", "/donors/bulk-tag", { ids: [...Array.from({ length: 5999 }, (_, i) => `d_nobody_${i}`), d], tag: "Probe", action: "add" }],
+    ["Move people to a stage in bulk", "PATCH", "/donors/bulk-stage", { ids: [d], stage: "solicit" }],
+    ["Give people an owner in bulk", "PATCH", "/donors/bulk-assign", { ids: [d], assignedTo: `u_${ORG}` }],
+    ["Add people to the pipeline", "POST", "/pipeline/add", { ids: [d] }],
+    ["Automatic emails in bulk", "POST", "/donors/auto-email/bulk", { ids: [d], mode: "always" }],
     ["Add a relationship", "POST", `/donors/${d}/relationships`, { other: keep, type: "friend" }],
   ];
   for (const [label, m, p, b] of WRITES) {
@@ -74,6 +82,7 @@ run(async () => {
       (SELECT COUNT(*)::int FROM tasks WHERE org_id=$1 AND donor_id=$2) AS tasks,
       (SELECT COUNT(*)::int FROM pledges WHERE org_id=$1 AND donor_id=$2) AS pledges,
       (SELECT COUNT(*)::int FROM gifts WHERE org_id=$1 AND donor_id=$2) AS gifts,
+      (SELECT CONCAT(tags, stage, assigned_to, in_pipeline) FROM donors WHERE org_id=$1 AND id=$2) AS worked,
       (SELECT COALESCE(email,'') || COALESCE(phone,'') FROM donors WHERE org_id=$1 AND id=$2) AS contact`, [ORG, d]))[0];
   ok("§1 nothing was written to the record", JSON.stringify(after) === JSON.stringify(before) && after.contact === "", { before, after });
   ok("§1 their $5 gift stays (the books keep it)", after.gifts === 1, after);

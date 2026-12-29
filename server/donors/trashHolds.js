@@ -41,14 +41,18 @@ async function whoStays(q, orgId, ids = null) {
 }
 
 // The same question about one person wherever their record is: erasing asks it of somebody on file. Null when no card can be charged,
-// else { plans }, empty when the plan is known only from their own record.
-async function planLeft(q, orgId, id) {
-  const [d] = await q("SELECT stripe_subscription_id AS s, stripe_subscription_status AS st FROM donors WHERE org_id = ? AND id = ? AND is_sample IS NOT TRUE", [orgId, id]);
-  if (!d) return null;
-  const running = await plans().canCharge(q, orgId, [id]);
+// else { plans }, empty when the plan is known only from their own record, and then `on` is whose. `ids`: one person, or theirs and
+// the records merged into theirs (FIX-241). A merge copies the subscription across, so one of them marked canceled settles it.
+async function planLeft(q, orgId, ids) {
+  const list = [].concat(ids);
+  const mine = await q("SELECT id, stripe_subscription_id AS s, stripe_subscription_status AS st FROM donors WHERE org_id = ? AND id = ANY(?::text[]) AND is_sample IS NOT TRUE", [orgId, list]);
+  if (!mine.length) return null;
+  const running = await plans().canCharge(q, orgId, mine.map(d => d.id));
   if (running.length) return { plans: running };
-  const own = d.s && !["canceled", "cancelled"].includes(d.st || "active") && !(await plans().known(q, orgId, [d.s])).size;
-  return own ? { plans: [] } : null;
+  const ended = new Set(mine.filter(d => ["canceled", "cancelled"].includes(d.st || "active")).map(d => d.s)), named = mine.filter(d => d.s && !ended.has(d.s));
+  const known = named.length ? await plans().known(q, orgId, named.map(d => d.s)) : new Set();
+  const own = named.filter(d => !known.has(d.s)).sort((a, b) => list.indexOf(a.id) - list.indexOf(b.id))[0];
+  return own ? { plans: [], on: own.id } : null;
 }
 
 const per = p => `${TL.lineMoney(p.amount)} ${TL.intervalWords(p.interval || "month")}`;
